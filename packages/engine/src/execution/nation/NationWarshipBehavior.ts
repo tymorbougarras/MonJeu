@@ -6,6 +6,7 @@ import {
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { CARRIER_AIR_ZONE } from "@sovnation/engine-lib/game/Balance";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
   readVersioned,
@@ -21,11 +22,25 @@ import type {
   SnapshotWriter,
 } from "../../snapshot/SnapshotContext";
 import { ConstructionExecution } from "../ConstructionExecution";
+import { MoveWarshipExecution } from "../MoveWarshipExecution";
+import { nearestWater } from "../utils/NavalFormation";
 import {
   EMOJI_WARSHIP_RETALIATION,
   NationEmojiBehavior,
 } from "./NationEmojiBehavior";
 import type { NukeFund } from "./NationUtils";
+
+/** Warships it takes to sink a carrier (measured in tests/Navy.test.ts). */
+export const CARRIER_PACK = 5;
+/**
+ * A pack strikes once its ships stand within this band of distances from
+ * the carrier, so that they reach it together rather than one by one.
+ */
+const PACK_BAND = 40;
+/** A submarine of ours this close to the carrier is already after it. */
+const SUB_ON_IT_RANGE = 90;
+/** Lone warships pull back this far past an enemy carrier's air zone. */
+const AIR_ZONE_MARGIN = 20;
 
 export class NationWarshipBehavior {
   // Track our transport ships we currently own
@@ -276,6 +291,12 @@ export class NationWarshipBehavior {
 
     // One of ours already patrols there (sent by any trigger): don't pile up more
     if (this.warshipsCovering(tile).length > 0) {
+      return;
+    }
+
+    // A lone ship sent under an enemy carrier's fighters is sunk for nothing:
+    // answerCarriers deals with those waters.
+    if (this.hostileCarrierCovering(tile) !== null) {
       return;
     }
 
@@ -603,6 +624,213 @@ export class NationWarshipBehavior {
       ),
     );
     this.emojiBehavior.sendEmoji(AllPlayers, EMOJI_WARSHIP_RETALIATION);
+  }
+
+  /**
+   * An enemy carrier sinks warships one by one from beyond their guns. Hard
+   * and Impossible nations answer one that rules their waters: a submarine
+   * when they can afford it, else a pack big enough to
+   * sink it, gathered out of reach before it strikes. Until then, lone ships
+   * pull out of its air zone instead of waiting there to be bombed.
+   */
+  answerCarriers(): void {
+    const config = this.game.config();
+    const { difficulty } = config.gameConfig();
+    if (difficulty === Difficulty.Easy || difficulty === Difficulty.Medium) {
+      return;
+    }
+    if (config.isUnitDisabled(UnitType.Warship)) return;
+    const carrier = this.threateningCarrier();
+    if (carrier === null) return;
+    if (this.submarineOn(carrier)) {
+      this.pullOutOfAirZone(carrier);
+      return;
+    }
+    const pack = this.carrierPack(carrier);
+    if (pack.length >= CARRIER_PACK) {
+      this.strikeWithPack(carrier, pack);
+      return;
+    }
+    this.pullOutOfAirZone(carrier);
+  }
+
+  /**
+   * The nearest hostile carrier within a patrol's reach of its air zone
+   * from our ships or ports: it rules our waters.
+   */
+  private threateningCarrier(): Unit | null {
+    const reach = CARRIER_AIR_ZONE + this.game.config().warshipPatrolRange();
+    let best: Unit | null = null;
+    let bestDist = Infinity;
+    for (const carrier of this.game.units(UnitType.AircraftCarrier)) {
+      if (!this.isHostileCarrier(carrier)) continue;
+      for (const { unit, distSquared } of this.game.nearbyUnits(
+        carrier.tile(),
+        reach,
+        [UnitType.Warship, UnitType.Port],
+      )) {
+        if (unit.owner() !== this.player || distSquared >= bestDist) continue;
+        bestDist = distSquared;
+        best = carrier;
+      }
+    }
+    return best;
+  }
+
+  private hostileCarrierCovering(tile: TileRef): Unit | null {
+    for (const { unit } of this.game.nearbyUnits(
+      tile,
+      CARRIER_AIR_ZONE,
+      UnitType.AircraftCarrier,
+    )) {
+      if (this.isHostileCarrier(unit)) return unit;
+    }
+    return null;
+  }
+
+  private isHostileCarrier(carrier: Unit): boolean {
+    const enemy = carrier.owner();
+    return (
+      carrier.isActive() &&
+      enemy !== this.player &&
+      !enemy.isFriendly(this.player) &&
+      enemy.canAttackPlayer(this.player, true)
+    );
+  }
+
+  /** One of our submarines is after it, or one sets out now if affordable. */
+  private submarineOn(carrier: Unit): boolean {
+    const range2 = SUB_ON_IT_RANGE * SUB_ON_IT_RANGE;
+    const onIt = this.player.units(UnitType.Submarine).some((sub) => {
+      const station = sub.warshipState().patrolTile ?? sub.tile();
+      return (
+        this.game.euclideanDistSquared(sub.tile(), carrier.tile()) <= range2 ||
+        this.game.euclideanDistSquared(station, carrier.tile()) <= range2
+      );
+    });
+    if (onIt) return true;
+    if (this.game.config().isUnitDisabled(UnitType.Submarine)) return false;
+    if (this.spareGold() < this.cost(UnitType.Submarine)) return false;
+    if (this.player.canBuild(UnitType.Submarine, carrier.tile()) === false) {
+      return false;
+    }
+    this.game.addExecution(
+      new ConstructionExecution(
+        this.player,
+        UnitType.Submarine,
+        carrier.tile(),
+      ),
+    );
+    return true;
+  }
+
+  /** Our seaworthy warships on the carrier's water, nearest first. */
+  private carrierPack(carrier: Unit): Unit[] {
+    const component = this.game.getWaterComponent(carrier.tile());
+    return this.player
+      .units(UnitType.Warship)
+      .filter(
+        (w) =>
+          w.isActive() &&
+          w.warshipState().state === "patrolling" &&
+          w.health() * 2 >= w.maxHealth() &&
+          this.game.getWaterComponent(w.tile()) === component,
+      )
+      .sort(
+        (a, b) =>
+          this.game.euclideanDistSquared(a.tile(), carrier.tile()) -
+            this.game.euclideanDistSquared(b.tile(), carrier.tile()) ||
+          a.id() - b.id(),
+      )
+      .slice(0, CARRIER_PACK + 1);
+  }
+
+  /**
+   * Sends the pack at the carrier once its ships stand at about the same
+   * distance from it; until then they gather around the rearmost one, out
+   * of the air zone. Once in gun range, the ships fight on their own.
+   */
+  private strikeWithPack(carrier: Unit, pack: Unit[]): void {
+    const range = this.game.config().warshipTargettingRange();
+    const dists = pack.map((w) =>
+      Math.sqrt(this.game.euclideanDistSquared(w.tile(), carrier.tile())),
+    );
+    const nearest = Math.min(...dists);
+    const ids = pack.map((w) => w.id());
+    // Already sent at it: follow it while out of range, then let them fight.
+    const sent = pack.filter((w) => {
+      const station = w.warshipState().patrolTile;
+      return (
+        station !== undefined &&
+        this.game.euclideanDistSquared(station, carrier.tile()) <= range * range
+      );
+    }).length;
+    if (sent >= CARRIER_PACK) {
+      if (nearest > range) {
+        this.game.addExecution(
+          new MoveWarshipExecution(this.player, ids, carrier.tile()),
+        );
+      }
+      return;
+    }
+    if (Math.max(...dists) - nearest <= PACK_BAND) {
+      this.game.addExecution(
+        new MoveWarshipExecution(this.player, ids, carrier.tile()),
+      );
+      return;
+    }
+    const rearmost = pack[dists.indexOf(Math.max(...dists))];
+    if (
+      this.game.euclideanDistSquared(rearmost.tile(), carrier.tile()) <=
+      CARRIER_AIR_ZONE * CARRIER_AIR_ZONE
+    ) {
+      this.pullOutOfAirZone(carrier);
+      return;
+    }
+    this.game.addExecution(
+      new MoveWarshipExecution(this.player, ids, rearmost.tile()),
+    );
+  }
+
+  /** Our warships under its fighters sail out of the air zone, straight away from it. */
+  private pullOutOfAirZone(carrier: Unit): void {
+    const zone = CARRIER_AIR_ZONE + AIR_ZONE_MARGIN;
+    const component = this.game.getWaterComponent(carrier.tile());
+    const cx = this.game.x(carrier.tile());
+    const cy = this.game.y(carrier.tile());
+    for (const w of this.player.units(UnitType.Warship)) {
+      const state = w.warshipState();
+      if (!w.isActive() || state.state !== "patrolling") continue;
+      const station = state.patrolTile ?? w.tile();
+      if (
+        this.game.euclideanDistSquared(w.tile(), carrier.tile()) >
+          CARRIER_AIR_ZONE * CARRIER_AIR_ZONE &&
+        this.game.euclideanDistSquared(station, carrier.tile()) >
+          CARRIER_AIR_ZONE * CARRIER_AIR_ZONE
+      ) {
+        continue;
+      }
+      let dx = this.game.x(w.tile()) - cx;
+      let dy = this.game.y(w.tile()) - cy;
+      const len = Math.sqrt(dx * dx + dy * dy);
+      if (len === 0) {
+        dx = 1;
+        dy = 0;
+      } else {
+        dx /= len;
+        dy /= len;
+      }
+      const away = nearestWater(
+        this.game,
+        cx + dx * zone,
+        cy + dy * zone,
+        component,
+        30,
+      );
+      if (away === null) continue;
+      w.updateWarshipState({ patrolTile: away });
+      w.setTargetTile(undefined);
+    }
   }
 
   /** Gold for warships that don't stop an invasion: not what's set aside for nukes at the runaway leader, and with atom bombs disabled, silo owners keep a hydrogen bomb's price. */
