@@ -25,6 +25,7 @@ import {
   loadedCardBackgroundUrl,
   stillBackdropLayers,
 } from "../../components/card/StillCardBackdrop";
+import type { OfIconName } from "../../components/OfIcon";
 import { Controller } from "../../Controller";
 import { fetchCosmetics, getCachedCosmetics } from "../../Cosmetics";
 import {
@@ -56,8 +57,9 @@ import {
 } from "../PlayerIcons";
 import { ShowPlayerChatEvent } from "./ChatModal";
 import { ShowPlayerEmojiMenuEvent } from "./EmojiTable";
-import { ImmunityBarVisibleEvent } from "./ImmunityTimer";
 import "./RelationSmiley";
+import "../../components/OfIcon";
+import { ImmunityBarVisibleEvent } from "./ImmunityTimer";
 import { CloseRadialMenuEvent } from "./RadialMenu";
 import { SpawnBarVisibleEvent } from "./SpawnTimer";
 import { visiblePlayerCard } from "./VisiblePlayerCard";
@@ -124,6 +126,19 @@ const UNIT_TYPE_KEY: Partial<Record<UnitType, string>> = {
   [UnitType.FighterJet]: "fighter_jet",
   [UnitType.CargoPlane]: "cargo_plane",
   [UnitType.TransportPlane]: "transport_plane",
+  [UnitType.Army]: "army",
+};
+
+/** The icon drawn on a hovered unit's card. */
+const UNIT_ICON: Partial<Record<UnitType, OfIconName>> = {
+  [UnitType.Warship]: "warship",
+  [UnitType.AircraftCarrier]: "carrier",
+  [UnitType.Submarine]: "submarine",
+  [UnitType.TradeShip]: "trade-ship",
+  [UnitType.TransportShip]: "boat",
+  [UnitType.FighterJet]: "airport",
+  [UnitType.CargoPlane]: "airport",
+  [UnitType.TransportPlane]: "airlift",
   [UnitType.Army]: "army",
 };
 
@@ -1121,41 +1136,123 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     `;
   }
 
+  /**
+   * The card of a hovered ship, plane or army: its icon on its owner's
+   * colour, what it is and whose (yours, an ally's), a health bar, the troops
+   * it carries and where it is heading.
+   */
   private renderUnitInfo(unit: UnitView) {
-    const isAlly =
-      (unit.owner() === this.game.myPlayer() ||
-        this.game.myPlayer()?.isFriendly(unit.owner())) ??
-      false;
-
+    const me = this.game.myPlayer();
+    const owner = unit.owner();
+    const relation =
+      owner === me
+        ? "you"
+        : me !== null && me.isFriendly(owner)
+          ? "ally"
+          : "other";
+    const maxHealth = unit.hasHealth()
+      ? (this.game.config().unitInfo(unit.type()).maxHealth ?? 0)
+      : 0;
+    const health =
+      maxHealth > 0 ? Math.max(0, Math.min(1, unit.health() / maxHealth)) : 0;
+    const carries =
+      unit.type() === UnitType.TransportShip ||
+      unit.type() === UnitType.TransportPlane ||
+      unit.type() === UnitType.Army;
+    const heading = this.unitHeading(unit);
+    const icon = UNIT_ICON[unit.type()];
     return html`
-      <div class="p-2">
-        <div class="font-bold mb-1 ${isAlly ? "text-green-500" : "text-white"}">
-          ${unit.owner().displayName()}
+      <div class="sov-unit-card" data-relation=${relation}>
+        <div
+          class="sov-unit-badge"
+          style="--owner:${owner.territoryColor().toRgbString()}"
+        >
+          ${
+            icon !== undefined
+              ? html`<of-icon name=${icon} size="22"></of-icon>`
+              : ""
+          }
         </div>
-        <div class="mt-1">
-          <div class="text-sm opacity-80">
+        <div class="sov-unit-main">
+          <div class="sov-unit-title">
             ${translateText("unit_type." + UNIT_TYPE_KEY[unit.type()])}
           </div>
+          <div class="sov-unit-owner">
+            <span
+              class="sov-unit-swatch"
+              style="background:${owner.territoryColor().toRgbString()}"
+            ></span>
+            <span class="sov-unit-name">${owner.displayName()}</span>
+            ${
+              relation === "other"
+                ? ""
+                : html`<span class="sov-unit-tag"
+                    >${translateText(`unit_info.${relation}`)}</span
+                  >`
+            }
+          </div>
           ${
-            unit.hasHealth()
-              ? html`<div class="text-sm">
-                  ${translateText("unit_info.health")}: ${unit.health()}
+            maxHealth > 0
+              ? html`<div
+                  class="sov-unit-hp"
+                  title=${translateText("unit_info.health")}
+                >
+                  <span class="sov-unit-health"
+                    ><span
+                      class="sov-unit-health-fill"
+                      data-low=${health < 0.35}
+                      style="width:${Math.round(health * 100)}%"
+                    ></span
+                  ></span>
+                  <span class="sov-unit-hp-n">${unit.health()}</span>
                 </div>`
               : ""
           }
           ${
-            unit.type() === UnitType.TransportShip ||
-            unit.type() === UnitType.TransportPlane ||
-            unit.type() === UnitType.Army
-              ? html`<div class="text-sm">
-                  ${translateText("unit_info.troops")}:
-                  ${renderTroops(unit.troops())}
+            carries || heading !== null
+              ? html`<div class="sov-unit-facts">
+                  ${
+                    carries
+                      ? html`<span
+                          ><of-icon name="troops" size="12"></of-icon
+                          >${renderTroops(unit.troops())}</span
+                        >`
+                      : ""
+                  }
+                  ${
+                    heading !== null
+                      ? html`<span
+                          ><of-icon name="chevron-right" size="12"></of-icon
+                          ><span
+                            class="sov-unit-swatch"
+                            style="background:${heading
+                              .territoryColor()
+                              .toRgbString()}"
+                          ></span
+                          >${heading.displayName()}</span
+                        >`
+                      : ""
+                  }
                 </div>`
               : ""
           }
         </div>
       </div>
     `;
+  }
+
+  /** Whose port or land a ship or army is making for, if anyone's. */
+  private unitHeading(unit: UnitView): PlayerView | null {
+    const targetId = unit.targetUnitId();
+    if (targetId !== undefined) {
+      const target = this.game.unit(targetId);
+      const owner = target?.owner();
+      if (owner !== undefined && owner !== unit.owner()) return owner;
+    }
+    const tile = unit.targetTile();
+    if (tile === undefined) return null;
+    const owner = this.game.owner(tile);
+    return owner instanceof PlayerView && owner !== unit.owner() ? owner : null;
   }
 
   render() {
@@ -1180,7 +1277,11 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
       >
         <div
           class="hud-panel min-[1200px]:rounded-lg sm:rounded-b-lg text-white text-lg lg:text-base w-full ${
-            this.showShortcutButtons() ? "sm:w-[598px]" : "sm:w-[500px]"
+            this.unit !== null && this.player === null
+              ? "sm:w-[340px]"
+              : this.showShortcutButtons()
+                ? "sm:w-[598px]"
+                : "sm:w-[500px]"
           } lg:max-w-full overflow-hidden ${containerClasses}"
           @mouseenter=${this.onPanelEnter}
           @mouseleave=${this.onPanelLeave}

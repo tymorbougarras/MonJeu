@@ -66,6 +66,7 @@ export const OF_ICONS = {
   "missile-silo": { file: "MissileSiloIconWhite.svg" },
   "sam-launcher": { file: "SamLauncherIconWhite.svg" },
   warship: { file: "BattleshipIconWhite.svg" },
+  "trade-ship": { file: "TradeShipIconWhite.svg" },
   boat: { file: "BoatIconWhite.svg" },
   "atom-bomb": { file: "NukeIconWhite.svg" },
   "hydrogen-bomb": { file: "MushroomCloudIconWhite.svg" },

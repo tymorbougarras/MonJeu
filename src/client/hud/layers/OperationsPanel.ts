@@ -19,6 +19,7 @@ import { translateText } from "../../Utils";
 import { GameView } from "../../view";
 import { BuildBarChangedEvent, FLEET_KIND_TYPES } from "../BuildCategories";
 import { compactHud, onCompactHud } from "./lib/compactHud";
+import { smoothFold } from "./lib/ghostLeave";
 
 const FLEET_KINDS: FleetKind[] = ["warships", "carriers", "submarines", "all"];
 const FLEET_PERCENTS = [25, 50, 75, 100] as const;
@@ -183,7 +184,15 @@ export class OperationsPanel extends LitElement implements Controller {
             type="button"
             class="ops-head"
             aria-expanded=${this.open ? "true" : "false"}
-            @click=${() => (this.open = !this.open)}
+            @click=${(e: Event) => {
+              const next = !this.open;
+              void smoothFold(
+                this,
+                (e.currentTarget as Element).closest(".ops-panel"),
+                next,
+                () => (this.open = next),
+              );
+            }}
           >
             <span>${translateText("operations.title")}</span>
             <of-icon

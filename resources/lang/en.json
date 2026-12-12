@@ -1521,8 +1521,9 @@
   },
   "fronts": {
     "go_hint": "Show where the fighting is",
-    "more": "+{count} more",
-    "title": "Fronts ({count})"
+    "others": "+{count} other wars",
+    "title": "Fronts ({count})",
+    "title_none": "Fronts"
   },
   "fullscreen": {
     "enter": "Enter fullscreen",
@@ -4021,8 +4022,10 @@
     "title": "Tutorial"
   },
   "unit_info": {
+    "ally": "Ally",
     "health": "Health",
-    "troops": "Troops"
+    "troops": "Troops",
+    "you": "Yours"
   },
   "unit_type": {
     "aircraft_carrier": "Aircraft Carrier",

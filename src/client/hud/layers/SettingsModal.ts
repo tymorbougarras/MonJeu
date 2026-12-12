@@ -1,8 +1,9 @@
 import { CustomGameMap, GameType } from "@sovnation/engine-api/game/GameTypes";
 import "../../sovnation/SovDayNight";
 import { GameConfig } from "@sovnation/engine-api/Schemas";
+import { GameEnv } from "@sovnation/shared/configuration/Env";
 import { EventBus } from "@sovnation/shared/EventBus";
-import { html, LitElement } from "lit";
+import { html, LitElement, nothing } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";
 import { gamePortal } from "src/client/GamePortal";
 import { PauseGameIntentEvent } from "src/client/Transport";
@@ -33,6 +34,7 @@ import { prefersReducedMotion } from "../../utilities/ReducedMotion";
 import { exitGame, getMapName, translateText } from "../../Utils";
 import type { GameView } from "../../view/GameView";
 import { HUD_LABEL, hudModalHeader, hudSwitch } from "../HudModal";
+import { ghostLeave } from "./lib/ghostLeave";
 
 const ROW_BASE =
   "flex min-h-12 w-full items-center gap-3 rounded-lg px-2 py-1 text-start " +
@@ -62,6 +64,15 @@ export class ShowSettingsModalEvent {
  * the non-inline `#game-settings` instance so both entry points render the
  * same UI.
  */
+/** A dev build (npm run dev); false when the page has no bootstrap config. */
+function isDevBuild(): boolean {
+  try {
+    return ClientEnv.env() === GameEnv.Dev;
+  } catch {
+    return false;
+  }
+}
+
 @customElement("settings-modal")
 export class SettingsModal extends LitElement implements Controller {
   public eventBus: EventBus;
@@ -195,6 +206,7 @@ export class SettingsModal extends LitElement implements Controller {
   }
 
   public closeModal({ keepPause = false }: { keepPause?: boolean } = {}) {
+    if (this.isVisible) ghostLeave(this.querySelector(".hud-modal"));
     this.isVisible = false;
     this.requestUpdate();
     if (!keepPause) this.pauseGame(false);
@@ -634,6 +646,29 @@ export class SettingsModal extends LitElement implements Controller {
   }
 
   private renderBottomActions() {
+    // SovNation: the renderer's tuning panel is for us while developing, not
+    // for players, so the published game does not list it.
+    const devTools = isDevBuild();
+    return html`
+      ${devTools ? this.renderDevTools() : nothing}
+
+      <div class="mt-2 border-t border-white/10 pt-2">
+        <button class=${EXIT_ROW} @click="${this.onExitButtonClick}">
+          <of-icon name="exit" size="20"></of-icon>
+          <div class="flex min-w-0 flex-1 flex-col">
+            <div class="text-sm font-semibold">
+              ${translateText("user_setting.exit_game_label")}
+            </div>
+            <div class="text-xs text-white/55">
+              ${translateText("user_setting.exit_game_info")}
+            </div>
+          </div>
+        </button>
+      </div>
+    `;
+  }
+
+  private renderDevTools() {
     return html`
       <div class="mt-2 border-t border-white/10 pt-2">
         <div class="px-2 py-1 ${HUD_LABEL}">
@@ -655,20 +690,6 @@ export class SettingsModal extends LitElement implements Controller {
             size="16"
             class="text-white/55 rtl:-scale-x-100"
           ></of-icon>
-        </button>
-      </div>
-
-      <div class="mt-2 border-t border-white/10 pt-2">
-        <button class=${EXIT_ROW} @click="${this.onExitButtonClick}">
-          <of-icon name="exit" size="20"></of-icon>
-          <div class="flex min-w-0 flex-1 flex-col">
-            <div class="text-sm font-semibold">
-              ${translateText("user_setting.exit_game_label")}
-            </div>
-            <div class="text-xs text-white/55">
-              ${translateText("user_setting.exit_game_info")}
-            </div>
-          </div>
         </button>
       </div>
     `;

@@ -1,0 +1,187 @@
+import { matchHudZoom } from "../../../HudScale";
+
+/** How long a closing card takes to fade away. */
+const LEAVE_MS = 170;
+
+function motionReduced(): boolean {
+  return (
+    document.documentElement.classList.contains("reduce-motion") ||
+    (typeof matchMedia === "function" &&
+      matchMedia("(prefers-reduced-motion: reduce)").matches)
+  );
+}
+
+/**
+ * A copy of `el` that only looks like it. Its custom elements become plain
+ * boxes of the same size and display: attached as they are, they would come
+ * to life and draw their content a second time (Lit draws into what it
+ * finds), and could listen to the game. What a shadow root held is left out.
+ */
+function stillCopy(el: HTMLElement): HTMLElement {
+  const copy = el.cloneNode(true) as HTMLElement;
+  const from = [...el.querySelectorAll("*")];
+  const to = [...copy.querySelectorAll("*")];
+  for (let i = 0; i < from.length && i < to.length; i++) {
+    if (from[i].localName.includes("-"))
+      to[i].replaceWith(plainBox(from[i], to[i]));
+  }
+  return el.localName.includes("-") ? plainBox(el, copy) : copy;
+}
+
+function plainBox(original: Element, copy: Element): HTMLElement {
+  const look = getComputedStyle(original);
+  const box = document.createElement(
+    look.display.startsWith("inline") ? "span" : "div",
+  );
+  for (const a of copy.attributes) box.setAttribute(a.name, a.value);
+  box.style.display = look.display;
+  box.style.width = look.width;
+  box.style.height = look.height;
+  box.append(...copy.childNodes);
+  return box;
+}
+
+/**
+ * Lets a HUD card that is about to close fade out instead of blinking off.
+ * A copy of it is drawn where it stood, under <body>, at the same zoom, and
+ * sinks and fades away; the copy takes no clicks and nothing reads it. The
+ * card's own state still changes at once, so nothing waits on the
+ * animation. Call it just before the change that removes the card.
+ */
+export function ghostLeave(el: Element | null | undefined): void {
+  if (!(el instanceof HTMLElement) || !el.isConnected) return;
+  if (motionReduced() || typeof el.animate !== "function") return;
+  const box = el.getBoundingClientRect();
+  if (box.width < 4 || box.height < 4) return;
+  const ghost = stillCopy(el);
+  for (const named of [ghost, ...ghost.querySelectorAll("[id]")]) {
+    named.removeAttribute("id");
+  }
+  ghost.setAttribute("aria-hidden", "true");
+  ghost.inert = true;
+  const zoom = matchHudZoom(ghost, el) || 1;
+  Object.assign(ghost.style, {
+    position: "fixed",
+    left: `${box.left / zoom}px`,
+    top: `${box.top / zoom}px`,
+    width: `${box.width / zoom}px`,
+    height: `${box.height / zoom}px`,
+    right: "auto",
+    bottom: "auto",
+    margin: "0",
+    translate: "none",
+    transform: "none",
+    animation: "none",
+    pointerEvents: "none",
+    zIndex: "10050",
+  });
+  document.body.appendChild(ghost);
+  // A copy starts scrolled to the top: put back where a list was scrolled.
+  const from = el.querySelectorAll("*");
+  const to = ghost.querySelectorAll("*");
+  for (let i = 0; i < from.length && i < to.length; i++) {
+    if (from[i].scrollTop > 0) to[i].scrollTop = from[i].scrollTop;
+  }
+  const leave = ghost.animate(
+    [
+      { opacity: 1, transform: "none" },
+      { opacity: 0, transform: "translateY(8px) scale(0.97)" },
+    ],
+    {
+      duration: LEAVE_MS,
+      easing: "cubic-bezier(0.4, 0, 1, 1)",
+      fill: "forwards",
+    },
+  );
+  leave.finished.catch(() => {}).finally(() => ghost.remove());
+}
+
+/** The last fold asked of each panel, so a quick second click wins. */
+const folds = new WeakMap<HTMLElement, number>();
+
+/**
+ * Folds or unfolds a HUD panel without a jump: what leaves fades out first,
+ * the panel glides to its new size, and what arrives fades in. `apply` makes
+ * the change (e.g. flips `open`); the panel's first child, its title, stays
+ * put. Returns once the change is made, before the glide ends.
+ */
+export async function smoothFold(
+  host: { updateComplete: Promise<unknown> },
+  panel: Element | null | undefined,
+  opening: boolean,
+  apply: () => void,
+): Promise<void> {
+  if (
+    !(panel instanceof HTMLElement) ||
+    motionReduced() ||
+    typeof panel.animate !== "function"
+  ) {
+    apply();
+    return;
+  }
+  const turn = (folds.get(panel) ?? 0) + 1;
+  folds.set(panel, turn);
+  for (const a of panel.getAnimations({ subtree: true })) a.cancel();
+  const zoom = panel.currentCSSZoom || 1;
+  if (!opening) {
+    const leaving = [...panel.children].slice(1).map((child) =>
+      child.animate(
+        [
+          { opacity: 1, transform: "none" },
+          { opacity: 0, transform: "translateY(-4px)" },
+        ],
+        {
+          duration: 110,
+          easing: "cubic-bezier(0.4, 0, 1, 1)",
+          fill: "forwards",
+        },
+      ),
+    );
+    await Promise.all(leaving.map((a) => a.finished.catch(() => {})));
+    // A newer click took over while this one faded out.
+    if (folds.get(panel) !== turn) return;
+  }
+  const before = panel.getBoundingClientRect();
+  apply();
+  await host.updateComplete;
+  const after = panel.getBoundingClientRect();
+  if (
+    Math.abs(after.height - before.height) < 2 &&
+    Math.abs(after.width - before.width) < 2
+  ) {
+    return;
+  }
+  const overflow = panel.style.overflow;
+  panel.style.overflow = "hidden";
+  const glide = panel.animate(
+    [
+      {
+        height: `${before.height / zoom}px`,
+        width: `${before.width / zoom}px`,
+      },
+      { height: `${after.height / zoom}px`, width: `${after.width / zoom}px` },
+    ],
+    { duration: 240, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+  );
+  if (after.height > before.height) {
+    [...panel.children].slice(1).forEach((child, i) =>
+      child.animate(
+        [
+          { opacity: 0, transform: "translateY(-4px)" },
+          { opacity: 1, transform: "none" },
+        ],
+        {
+          duration: 200,
+          delay: 40 + i * 22,
+          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+          fill: "backwards",
+        },
+      ),
+    );
+  }
+  void glide.finished
+    .catch(() => {})
+    .finally(() => {
+      panel.style.overflow = overflow;
+    });
+}

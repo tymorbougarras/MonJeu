@@ -11,9 +11,16 @@ import { translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
 import { LeaderboardVisibleEvent } from "./GameLeftSidebar";
 import { compactHud, onCompactHud } from "./lib/compactHud";
+import { smoothFold } from "./lib/ghostLeave";
 
 /** Rows shown before the list folds the rest into "+N". */
 const MAX_ROWS = 10;
+/**
+ * Wars that touch neither me nor an ally: only the biggest few are listed,
+ * the rest is one quiet "+N other wars" line (12 Dec: with 100 nations the
+ * panel listed 70 far-away wars and buried mine).
+ */
+const WORLD_ROWS = 3;
 /** Gap kept between the leaderboard and the panel under it. */
 const GAP_PX = 8;
 /** Room kept free at the bottom for the control bar. */
@@ -22,7 +29,10 @@ const BOTTOM_RESERVE_PX = 150;
 const MIN_LIST_PX = 110;
 
 interface FrontRow {
+  /** The pair's biggest attack: the camera goes to it. */
   attack: AttackUpdate;
+  /** Every attack the attacker runs on the target, summed. */
+  troops: number;
   attacker: PlayerView;
   target: PlayerView;
   /** "in": against me, "out": mine, "ally": involves an ally, "world". */
@@ -30,10 +40,12 @@ interface FrontRow {
 }
 
 /**
- * SovNation "Fronts": every war going on in the world, on the left edge.
- * Attacks on me come first, then mine, then my allies', then the rest,
- * biggest first. Each row names who attacks whom with how many troops, and
- * its button flies the camera to where the fighting is.
+ * SovNation "Fronts": the wars going on, on the left edge, one row per
+ * attacker and target (several attacks between the same two are one front).
+ * Attacks on me come first, then mine, then my allies', then the biggest
+ * few elsewhere in the world, biggest first. Each row names who attacks whom
+ * with how many troops, and its button flies the camera to where the
+ * fighting is. The title counts the fronts that touch me or an ally.
  */
 @customElement("fronts-panel")
 export class FrontsPanel extends LitElement implements Controller {
@@ -43,6 +55,8 @@ export class FrontsPanel extends LitElement implements Controller {
   @state() private open = !compactHud();
   @state() private rows: FrontRow[] = [];
   @state() private folded = 0;
+  /** Fronts that touch me or an ally, for the title. */
+  @state() private near = 0;
   private ticks = 0;
   private leaderboardOpen = false;
   /** The panel folded itself for the leaderboard (not the player's choice). */
@@ -113,8 +127,15 @@ export class FrontsPanel extends LitElement implements Controller {
     const rows: FrontRow[] = [];
     for (const attacker of this.game.playerViews()) {
       if (!attacker.isAlive()) continue;
+      const pairs = new Map<number, FrontRow>();
       for (const attack of attacker.outgoingAttacks()) {
         if (attack.retreating || attack.targetID === 0) continue;
+        const same = pairs.get(attack.targetID);
+        if (same !== undefined) {
+          same.troops += attack.troops;
+          if (attack.troops > same.attack.troops) same.attack = attack;
+          continue;
+        }
         const target = this.game.playerBySmallID(attack.targetID);
         if (!(target instanceof PlayerView)) continue;
         let tone: FrontRow["tone"] = "world";
@@ -125,16 +146,21 @@ export class FrontsPanel extends LitElement implements Controller {
           (me.isFriendly(attacker) || me.isFriendly(target))
         )
           tone = "ally";
-        rows.push({ attack, attacker, target, tone });
+        const row = { attack, troops: attack.troops, attacker, target, tone };
+        pairs.set(attack.targetID, row);
+        rows.push(row);
       }
     }
     const rank = { in: 0, out: 1, ally: 2, world: 3 } as const;
-    rows.sort(
-      (a, b) =>
-        rank[a.tone] - rank[b.tone] || b.attack.troops - a.attack.troops,
+    rows.sort((a, b) => rank[a.tone] - rank[b.tone] || b.troops - a.troops);
+    const near = rows.filter((r) => r.tone !== "world").length;
+    const shown = Math.min(
+      MAX_ROWS,
+      near + Math.min(WORLD_ROWS, rows.length - near),
     );
-    this.folded = Math.max(0, rows.length - MAX_ROWS);
-    this.rows = rows.slice(0, MAX_ROWS);
+    this.near = near;
+    this.folded = rows.length - shown;
+    this.rows = rows.slice(0, shown);
   }
 
   private async goTo(row: FrontRow) {
@@ -164,20 +190,31 @@ export class FrontsPanel extends LitElement implements Controller {
     if (!this.game || (this.rows.length === 0 && this.folded === 0)) {
       return html``;
     }
-    const total = this.rows.length + this.folded;
     return html`
       <section class="fronts-panel hud-panel ${this.open ? "" : "is-closed"}">
         <button
           type="button"
           class="fronts-head"
           aria-expanded=${this.open ? "true" : "false"}
-          @click=${() => {
-            this.open = !this.open;
+          @click=${(e: Event) => {
+            const next = !this.open;
             this.autoFolded = false;
+            void smoothFold(
+              this,
+              (e.currentTarget as Element).closest(".fronts-panel"),
+              next,
+              () => (this.open = next),
+            );
           }}
         >
           <of-icon name="sword" size="14"></of-icon>
-          <span>${translateText("fronts.title", { count: total })}</span>
+          <span
+            >${
+              this.near > 0
+                ? translateText("fronts.title", { count: this.near })
+                : translateText("fronts.title_none")
+            }</span
+          >
         </button>
         ${
           this.open
@@ -198,6 +235,8 @@ export class FrontsPanel extends LitElement implements Controller {
                           <span class="fronts-name"
                             >${r.attacker.displayName()}</span
                           >
+                        </span>
+                        <span class="fronts-meta">
                           <of-icon
                             name="chevron-right"
                             size="12"
@@ -207,10 +246,8 @@ export class FrontsPanel extends LitElement implements Controller {
                           <span class="fronts-name"
                             >${r.target.displayName()}</span
                           >
-                        </span>
-                        <span class="fronts-meta">
                           <span class="fronts-troops"
-                            >${renderTroops(r.attack.troops)}</span
+                            >${renderTroops(r.troops)}</span
                           >
                           <of-icon
                             name="focus"
@@ -224,7 +261,9 @@ export class FrontsPanel extends LitElement implements Controller {
                 ${
                   this.folded > 0
                     ? html`<li class="fronts-more">
-                        ${translateText("fronts.more", { count: this.folded })}
+                        ${translateText("fronts.others", {
+                          count: this.folded,
+                        })}
                       </li>`
                     : nothing
                 }

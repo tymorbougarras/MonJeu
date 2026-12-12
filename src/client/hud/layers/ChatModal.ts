@@ -17,6 +17,7 @@ import {
   hudModalHeader,
   hudSwitch,
 } from "../HudModal";
+import { ghostLeave } from "./lib/ghostLeave";
 
 export type QuickChatPhrase = {
   key: string;
@@ -468,6 +469,7 @@ export class ChatModal extends LitElement {
   }
 
   public close() {
+    if (this.isOpen) ghostLeave(this.querySelector(".hud-modal"));
     this.isOpen = false;
     this.pending = null;
     this.search = "";

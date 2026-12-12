@@ -53,6 +53,7 @@ import {
   isBulkBuyable,
 } from "../BuildCategories";
 import { TutorialHighlight, TutorialHighlightEvent } from "../Tutorial";
+import { ghostLeave } from "./lib/ghostLeave";
 
 /** Why a unit can or cannot be picked: no gold for it, or something it needs is missing. */
 type BuildState = "ready" | "poor" | "locked";
@@ -1152,6 +1153,7 @@ export class UnitDisplay extends LitElement implements Controller {
     this.quantityCloseTimer = setTimeout(() => {
       this.quantityCloseTimer = null;
       if (this.overQuantityMenu) return;
+      ghostLeave(this.querySelector(".unit-display-tooltip"));
       this._hoveredUnitTooltip = null;
       this.requestUpdate();
     }, 220);

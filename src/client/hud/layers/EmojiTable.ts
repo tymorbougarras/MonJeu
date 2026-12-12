@@ -24,6 +24,7 @@ import { UserSettings } from "../../UserSettings";
 import { translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
 import { HUD_LABEL, hudModalHeader } from "../HudModal";
+import { ghostLeave } from "./lib/ghostLeave";
 
 /** Opens the emoji table aimed at a specific player. */
 export class ShowPlayerEmojiMenuEvent implements GameEvent {
@@ -306,6 +307,7 @@ export class EmojiTable extends LitElement {
     // come.
     this.dragged = null;
     this.dragOverSlot = null;
+    if (this.isVisible) ghostLeave(this.querySelector(".hud-modal"));
     this.isVisible = false;
     this.eventBus?.emit(new EmojiTableVisibleEvent(false));
     this.requestUpdate();

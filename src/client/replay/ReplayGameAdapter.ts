@@ -68,6 +68,10 @@ class ReplayUnitView {
   health(): number {
     return this.state.health ?? 0;
   }
+  /** The unit it is making for (a trade ship's port), if any. */
+  targetUnitId(): number | undefined {
+    return this.state.targetUnitId ?? undefined;
+  }
   /** Where a nuke will land, if it's heading somewhere. */
   targetTile(): TileRef | undefined {
     return (this.state.targetTile ?? undefined) as TileRef | undefined;

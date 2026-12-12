@@ -68,6 +68,7 @@ import { EmojiTable, ShowPlayerEmojiMenuEvent } from "./EmojiTable";
 import "./PlayerModerationModal";
 import "./PlayerReportModal";
 import "./SendResourceModal";
+import { ghostLeave } from "./lib/ghostLeave";
 import { visiblePlayerCard } from "./VisiblePlayerCard";
 
 export function emptyPlayerActions(): PlayerActions {
@@ -316,6 +317,9 @@ export class PlayerPanel extends LitElement implements Controller {
   }
 
   public hide() {
+    if (this.isVisible && this.isConnected) {
+      ghostLeave(this.querySelector('[role="dialog"]'));
+    }
     this.pendingOpenRequest = null;
     this.suppressNextHide = false;
     this.isVisible = false;
