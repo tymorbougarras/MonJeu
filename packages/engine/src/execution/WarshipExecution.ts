@@ -1,5 +1,5 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
-import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { PlayerType, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
   zFinite,
@@ -16,6 +16,7 @@ import {
   Game,
   isUnit,
   OwnerComp,
+  Player,
   Unit,
   UnitParams,
 } from "../game/Game";
@@ -572,6 +573,16 @@ export class WarshipExecution implements Execution {
     if (this.sailTo(this.chaseDst) !== PathStatus.NEXT) this.chaseDst = null;
   }
 
+  /**
+   * SovNation tolls: on a routine course (patrol, back to port) an AI's
+   * warship skirts foreign coastal batteries when the detour is short. A
+   * player's ships, and every chase, go straight.
+   */
+  private tollAvoider(): Player | null {
+    const owner = this.warship.owner();
+    return owner.type() === PlayerType.Human ? null : owner;
+  }
+
   /** One step along the water path to `dst`. */
   private sailTo(dst: TileRef): PathStatus {
     const result = this.pathfinder.next(this.warship.tile(), dst);
@@ -1044,7 +1055,12 @@ export class WarshipExecution implements Execution {
     }
 
     this.warship.setTargetTile(retreatPortTile);
-    const result = this.pathfinder.next(this.warship.tile(), retreatPortTile);
+    const result = this.pathfinder.next(
+      this.warship.tile(),
+      retreatPortTile,
+      undefined,
+      this.tollAvoider(),
+    );
     switch (result.status) {
       case PathStatus.COMPLETE:
         this.warship.move(result.node);
@@ -1337,6 +1353,8 @@ export class WarshipExecution implements Execution {
     const result = this.pathfinder.next(
       this.warship.tile(),
       this.warship.targetTile()!,
+      undefined,
+      this.tollAvoider(),
     );
     switch (result.status) {
       case PathStatus.COMPLETE:
