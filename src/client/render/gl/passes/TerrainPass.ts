@@ -158,6 +158,11 @@ export class TerrainPass {
   }
 
   /** Render the terrain. Call with depth test disabled, no blending. */
+  /** The baked terrain texture (colour + kind/height tag in alpha). */
+  texture(): WebGLTexture {
+    return this.tex;
+  }
+
   /** SovNation: whether this map has frozen poles (the Earth). */
   setPolar(polar: boolean): void {
     this.polar = polar;

@@ -22,6 +22,7 @@ import type {
   GhostPreviewData,
   WorldEventVisual,
   RegionHighlight,
+  CoastalBatteryVisual,
   NameEntry,
   NukeTelegraphData,
   NukeTrajectoryData,
@@ -404,6 +405,10 @@ export class MapRenderer {
 
   /** SovNation world events to animate on the map. */
   private polar = false;
+
+  setCoastalBatteries(batteries: readonly CoastalBatteryVisual[]): void {
+    this.renderer?.setCoastalBatteries(batteries);
+  }
 
   setPolarClimate(polar: boolean): void {
     this.polar = polar;

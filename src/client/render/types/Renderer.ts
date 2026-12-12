@@ -237,6 +237,20 @@ export interface RegionHighlight {
   state: "open" | "held" | "full";
 }
 
+/** A SovNation coastal battery as the map draws it (CoastalWallPass). */
+export interface CoastalBatteryVisual {
+  id: number;
+  /** Centre, in tiles. */
+  x: number;
+  y: number;
+  /** Zone radius, in tiles. */
+  radius: number;
+  /** Owner's small id. */
+  owner: number;
+  /** Owner's tone, 0..1 RGB. */
+  color: [number, number, number];
+}
+
 /** A SovNation world event as the map draws it (see WorldEventPass). */
 export interface WorldEventVisual {
   id: number;

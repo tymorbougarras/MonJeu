@@ -26,6 +26,7 @@ export type {
   UnitState,
   WorldEventVisual,
   RegionHighlight,
+  CoastalBatteryVisual,
 } from "./Renderer";
 
 // Frame data — boundary contract between game integration and features

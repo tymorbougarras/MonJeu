@@ -21,6 +21,7 @@ import type {
   GhostPreviewData,
   WorldEventVisual,
   RegionHighlight,
+  CoastalBatteryVisual,
   NameEntry,
   NukeTelegraphData,
   NukeTrajectoryData,
@@ -36,6 +37,7 @@ import { GLUnavailableError, initGL } from "./initGL";
 import { BarPass } from "./passes/BarPass";
 import { BorderComputePass } from "./passes/BorderComputePass";
 import { BorderStampPass } from "./passes/BorderStampPass";
+import { CoastalWallPass } from "./passes/CoastalWallPass";
 import { CoordinateGridPass } from "./passes/CoordinateGridPass";
 import { CrosshairPass } from "./passes/CrosshairPass";
 import { DefenseCoveragePass } from "./passes/DefenseCoveragePass";
@@ -157,6 +159,7 @@ export class GPURenderer {
   private rangeCirclePass: RangeCirclePass;
   private worldEventPass: WorldEventPass;
   private regionHighlightPass: RegionHighlightPass;
+  private coastalWallPass: CoastalWallPass;
   private samRadiusPass: SAMRadiusPass;
   private crosshairPass: CrosshairPass;
   private railroadPass: RailroadPass;
@@ -428,6 +431,11 @@ export class GPURenderer {
       this.settings,
     );
     this.res.borderTex = this.borderPass.getBorderTex();
+    this.coastalWallPass = new CoastalWallPass(
+      gl,
+      () => this.terrainPass.texture(),
+      this.res.tileTex,
+    );
 
     // --- Defense coverage (needs tileTex) — per-tile "defended by same-owner
     // post" flag, stamped one instanced circle per post. Replaces the old
@@ -1089,6 +1097,10 @@ export class GPURenderer {
     this.regionHighlightPass.setRegions(regions);
   }
 
+  setCoastalBatteries(batteries: readonly CoastalBatteryVisual[]): void {
+    this.coastalWallPass.setBatteries(batteries);
+  }
+
   /** SovNation: frozen poles drawn on the Earth map. */
   setPolarClimate(polar: boolean): void {
     this.terrainPass.setPolar(polar);
@@ -1435,6 +1447,8 @@ export class GPURenderer {
     this.regionHighlightPass.draw(cam);
     if (pe.borderStamp) this.borderStampPass.draw(cam);
     if (pe.railroad) this.railroadPass.draw(cam, zoom);
+    // Over the border line, which runs along the same shore tiles.
+    if (!this.altView) this.coastalWallPass.draw(cam);
     this.unitPass.setZoom(this.camera.zoom);
     if (pe.unit) this.unitPass.drawGround(cam);
     if (pe.falloutBloom) this.bloomPass.draw(cam, this.frameTick);
@@ -1581,6 +1595,7 @@ export class GPURenderer {
     this.rangeCirclePass.dispose();
     this.worldEventPass.dispose();
     this.regionHighlightPass.dispose();
+    this.coastalWallPass.dispose();
     this.samRadiusPass.dispose();
     this.crosshairPass.dispose();
     this.structurePass.dispose();

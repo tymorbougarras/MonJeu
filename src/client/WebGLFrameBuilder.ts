@@ -1,5 +1,6 @@
-import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import { PlayerType, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import { coastalBatteryRange } from "@sovnation/engine-lib/game/CoastalBattery";
 import { WorldEventPhase } from "@sovnation/engine-lib/game/WorldEvents";
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import {
@@ -280,6 +281,7 @@ export class WebGLFrameBuilder {
     this.syncTerrainDeltas(gameView);
     this.syncNukeImpacts(gameView);
     this.syncWorldEvents(gameView);
+    this.syncCoastalBatteries(gameView);
     this.resolveDeadUnitExplosions(gameView);
     uploadFrameData(this.view, gameView.frameData());
   }
@@ -384,6 +386,31 @@ export class WebGLFrameBuilder {
    * ended (local time), and hand the live ones to the map.
    */
   private polarSent = false;
+  private batteriesKey = "";
+
+  /** SovNation: the walls of the coastal batteries, redrawn when they change. */
+  private syncCoastalBatteries(gameView: GameView): void {
+    const units = gameView.units(UnitType.CoastalBattery);
+    let key = "";
+    for (const u of units) {
+      key += `${u.id()}:${u.level()}:${u.owner().smallID()}|`;
+    }
+    if (key === this.batteriesKey) return;
+    this.batteriesKey = key;
+    this.view.setCoastalBatteries(
+      units.map((u) => {
+        const rgb = u.owner().territoryColor().toRgb();
+        return {
+          id: u.id(),
+          x: gameView.x(u.tile()),
+          y: gameView.y(u.tile()),
+          radius: coastalBatteryRange(u.level()),
+          owner: u.owner().smallID(),
+          color: [rgb.r / 255, rgb.g / 255, rgb.b / 255],
+        };
+      }),
+    );
+  }
 
   private syncWorldEvents(gameView: GameView): void {
     if (!this.polarSent) {

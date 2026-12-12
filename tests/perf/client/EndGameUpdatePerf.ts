@@ -149,6 +149,7 @@ function createGlStub() {
     updateSmallPlayerGlow: noop("updateSmallPlayerGlow"),
     setWorldEvents: noop("setWorldEvents"),
     setPolarClimate: noop("setPolarClimate"),
+    setCoastalBatteries: noop("setCoastalBatteries"),
     updateSpiralRibbons: noop("updateSpiralRibbons"),
   };
   return {
