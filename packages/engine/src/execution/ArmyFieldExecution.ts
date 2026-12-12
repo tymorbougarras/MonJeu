@@ -60,7 +60,8 @@ export class ArmyFieldExecution implements Execution {
     // G beyond the sea: the army gathered on the coast sails on.
     field.onEmbark = (p: Player, tile: TileRef, troops: number) => {
       if (!p.isAlive()) return;
-      mg.addExecution(new TransportShipExecution(p, tile, troops));
+      // The troops are on the coast: the boat leaves at once.
+      mg.addExecution(new TransportShipExecution(p, tile, troops, true));
     };
   }
 
@@ -163,6 +164,8 @@ const ArmyFieldExecStateSchema = z.object({
         id: zInt(),
         restCells: z.array(zInt()),
         restMass: z.array(z.number()),
+        stayCells: z.array(zInt()).optional(),
+        stayMass: z.array(z.number()).optional(),
         posture: z.array(zInt()).optional(),
         postureSpread: z.boolean().optional(),
         orders: z.array(OrderSchema),

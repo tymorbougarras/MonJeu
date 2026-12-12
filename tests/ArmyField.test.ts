@@ -13,6 +13,7 @@ import {
   CELL,
   FALLBACK_LOSS,
   FIELD_STEP,
+  GUARD_EVERY,
   OrderKind,
 } from "@sovnation/engine/game/ArmyField";
 import { Game, Player } from "@sovnation/engine/game/Game";
@@ -147,21 +148,88 @@ describe("living army", () => {
     expect(onBorder.reduce((s2, [, v]) => s2 + v, 0)).toBeCloseTo(f.total(), 0);
     const density = onBorder.map(([c, v]) => v / f.land.get(c)!);
     expect(Math.max(...density)).toBeLessThan(Math.min(...density) * 1.001);
-    // A G inside: the army goes there, and new troops join it there.
+    // A G inside: the army goes there and stays (stationed), while new
+    // troops join the guard on the border.
     game.addExecution(new ArmyExecution(me, game.ref(70, 70), me.troops()));
     run(400);
     expect(f.orders).toHaveLength(0);
     const before = massNear(me, 70, 70, 1);
+    expect(before).toBeGreaterThan(me.troops() * 0.9);
     me.addTroops(50_000);
     run(FIELD_STEP);
-    expect(massNear(me, 70, 70, 1) - before).toBeGreaterThan(49_000);
-    // H: new troops go back to the borders.
-    game.addExecution(new BorderGarrisonExecution(me, 0));
-    run(1);
-    const inside = massNear(me, 70, 70, 3);
-    me.addTroops(20_000);
+    expect(massNear(me, 70, 70, 1)).toBeCloseTo(before, 0);
+    let onEdge = 0;
+    for (const [c, v] of f.rest) if (border.has(c)) onEdge += v;
+    expect(onEdge).toBeGreaterThan(49_000);
+    // Long after, the troops G put there are still there.
+    run(400);
+    expect(massNear(me, 70, 70, 1)).toBeCloseTo(before, 0);
+    // H: they go to the borders too.
+    game.addExecution(new BorderGarrisonExecution(me, me.troops()));
+    run(1000);
+    expect(massNear(me, 70, 70, 3)).toBeLessThan(me.troops() * 0.01);
+  });
+
+  test("the guard: troops left inside walk to the border as it moves", () => {
+    const f = field.field(me);
+    // The border moves on: everything once on it is now deep inside.
+    parkAt(me, 70, 70);
+    const total = f.total();
+    run(FIELD_STEP * GUARD_EVERY + 1);
+    expect(f.orders.some((o) => o.kind === OrderKind.Spread)).toBe(true);
+    run(1500);
+    expect(massNear(me, 70, 70, 3)).toBeLessThan(total * 0.02);
+    const border = new Set(field.borderCells(me).enemy);
+    for (const c of field.borderCells(me).wild) border.add(c);
+    let onEdge = 0;
+    for (const [c, v] of f.rest) if (border.has(c)) onEdge += v;
+    expect(onEdge).toBeGreaterThan(f.total() * 0.9);
+  });
+
+  test("the guard runs to meet an attack, with what that front lacks", () => {
+    const f = field.field(me);
+    // The army stands on the west border, far from the enemy in the east.
+    f.rest.clear();
+    const total = me.troops();
+    const west: number[] = [];
+    for (let y = 24; y < 120; y += CELL) west.push(cellAt(21, y));
+    for (const c of west) f.rest.set(c, total / west.length);
+    // A big attack: it lasts, and asks for more than the guard may give.
+    const attack = Math.floor(total * 3);
+    enemy.addTroops(attack);
     run(FIELD_STEP);
-    expect(massNear(me, 70, 70, 3)).toBeCloseTo(inside, 0);
+    // Its troops stand on its west border, facing us (an attack on a
+    // country leaves with the troops at the front).
+    const ef = field.field(enemy);
+    let all = 0;
+    for (const v of ef.rest.values()) all += v;
+    ef.rest.clear();
+    for (let y = 24; y < 120; y += CELL) {
+      ef.rest.set(cellAt(124, y), all / 12);
+    }
+    game.addExecution(new AttackExecution(attack, enemy, me.id(), null, true));
+    run(2);
+    const incoming = me.incomingAttacks().filter((a) => a.isActive());
+    expect(incoming).toHaveLength(1);
+    const hit = new Set<number>();
+    for (const t of incoming[0].borderTiles()) hit.add(field.cellOf(t));
+    // Within a look of the guard, troops set off for that front.
+    let sent = 0;
+    for (let t = 0; t < FIELD_STEP * GUARD_EVERY * 2 && sent === 0; t++) {
+      run(1);
+      for (const o of f.orders) {
+        if (o.kind !== OrderKind.Spread) continue;
+        if (!o.goals.some((g) => field.cellX(g) >= 12)) continue;
+        for (const v of o.carried.values()) sent += v;
+      }
+    }
+    expect(hit.size).toBeGreaterThan(0);
+    expect(sent).toBeGreaterThan(total * 0.3);
+    expect(sent).toBeLessThanOrEqual(total * 0.6 + 1);
+    // The west is not stripped bare.
+    let westMass = 0;
+    for (const c of west) westMass += f.rest.get(c) ?? 0;
+    expect(westMass).toBeGreaterThan(total * 0.3);
   });
 
   test("spamming G never makes troops nor units", () => {
@@ -321,21 +389,27 @@ describe("living army", () => {
     expect(massNear(me, 100, 100, 0)).toBeGreaterThanOrEqual(total / 2 - 1);
     // Held still: it stays one block in the order, under the cursor.
     run(100);
-    expect(f.orders).toHaveLength(1);
-    expect(f.orders[0].hold).toBe(true);
+    const moves = () => f.orders.filter((o) => o.kind === OrderKind.Move);
+    expect(moves()).toHaveLength(1);
+    expect(moves()[0].hold).toBe(true);
     // The cursor moves: only the part grabbed follows (troops 0: nobody joins).
     game.addExecution(new ArmyExecution(me, game.ref(70, 60), 0, true));
     run(300);
     expect(massNear(me, 70, 60, 1)).toBeGreaterThan(total * 0.45);
-    expect(massNear(me, 100, 100, 1)).toBeGreaterThanOrEqual(total / 2 - 1);
-    expect(f.orders).toHaveLength(1);
-    // Let go: it settles there.
+    expect(moves()).toHaveLength(1);
+    carried = 0;
+    for (const v of moves()[0].carried.values()) carried += v;
+    expect(carried).toBeCloseTo(total / 2, 0);
+    // Let go: it settles there, and stays (the guard takes the other half
+    // to the border, not this one).
     game.addExecution(
       new ArmyExecution(me, game.ref(70, 60), 0, true, 0, true),
     );
     run(50);
-    expect(f.orders).toHaveLength(0);
+    expect(moves()).toHaveLength(0);
+    run(1000);
     expect(massNear(me, 70, 60, 1)).toBeGreaterThan(total * 0.45);
+    expect(massNear(me, 100, 100, 1)).toBeLessThan(total * 0.05);
     expect(f.total()).toBeCloseTo(me.troops(), 0);
   });
 
@@ -434,9 +508,7 @@ describe("living army", () => {
     // The enemy east attacks with a fifth of our army.
     const attack = Math.floor(me.troops() / 5);
     enemy.addTroops(attack);
-    game.addExecution(
-      new AttackExecution(attack, enemy, me.id(), null, true),
-    );
+    game.addExecution(new AttackExecution(attack, enemy, me.id(), null, true));
     run(2);
     const incoming = me.incomingAttacks().filter((a) => a.isActive());
     expect(incoming).toHaveLength(1);

@@ -7,8 +7,8 @@ import { customElement, state } from "lit/decorators.js";
 import "../../components/OfIcon";
 import type { OfIconName } from "../../components/OfIcon";
 import { Controller } from "../../Controller";
+import { SpreadArmyEvent } from "../../InputHandler";
 import { GoToPlayerEvent } from "../../TransformHandler";
-import { SendGarrisonIntentEvent } from "../../Transport";
 import {
   DEFAULT_FLEET_ORDER,
   FleetKind,
@@ -100,10 +100,9 @@ export class OperationsPanel extends LitElement implements Controller {
   private holdBorders() {
     const me = this.me();
     if (me === null) return;
-    // H moves the whole army, like the key.
-    const troops = Math.floor(me.troops());
-    if (troops < 1) return;
-    this.eventBus.emit(new SendGarrisonIntentEvent(troops));
+    // Exactly like the key H (the whole army, the banner, G let go).
+    if (me.troops() < 1) return;
+    this.eventBus.emit(new SpreadArmyEvent());
   }
 
   private findMe() {

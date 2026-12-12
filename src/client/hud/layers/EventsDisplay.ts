@@ -1147,6 +1147,14 @@ export class EventsDisplay extends LitElement implements Controller {
     const info = WORLD_EVENTS[kind];
     if (info === undefined) return;
     if (update.phase === WorldEventPhase.Strike) return;
+    // Only what touches me: an event over someone else's land or sea is
+    // not news. Its end shows only if its warning did.
+    if (update.phase === WorldEventPhase.End) {
+      if (!this.worldEventsShown.delete(update.id)) return;
+    } else {
+      if (!this.worldEventTouchesMe(update)) return;
+      this.worldEventsShown.add(update.id);
+    }
     const regionKey = worldEventRegionKey(kind, update.region);
     const region = translateText(
       regionKey === null
@@ -1169,6 +1177,43 @@ export class EventsDisplay extends LitElement implements Controller {
       createdAt: this.game.ticks(),
       focusTile: update.radius > 0 ? update.tile : undefined,
     });
+  }
+
+  /** World events whose warning was shown (their end shows too). */
+  private worldEventsShown = new Set<number>();
+
+  /**
+   * Whether a world event reaches my land or my units: everywhere events
+   * always do; the others when they cover a tile of mine or a unit of mine
+   * (a margin of a few tiles: it is near enough to matter).
+   */
+  private worldEventTouchesMe(update: WorldEventUpdate): boolean {
+    if (update.radius <= 0) return true;
+    const me = this.game.myPlayer();
+    if (me === null || !me.isAlive()) return false;
+    const r = update.radius + 6;
+    const cx = this.game.x(update.tile);
+    const cy = this.game.y(update.tile);
+    const r2 = r * r;
+    for (const u of me.units()) {
+      const t = u.tile();
+      const dx = this.game.x(t) - cx;
+      const dy = this.game.y(t) - cy;
+      if (dx * dx + dy * dy <= r2) return true;
+    }
+    const mine = me.smallID();
+    const w = this.game.width();
+    const h = this.game.height();
+    // Every other tile is enough to catch any piece of land worth naming.
+    for (let y = Math.max(0, cy - r); y <= Math.min(h - 1, cy + r); y += 2) {
+      for (let x = Math.max(0, cx - r); x <= Math.min(w - 1, cx + r); x += 2) {
+        const dx = x - cx;
+        const dy = y - cy;
+        if (dx * dx + dy * dy > r2) continue;
+        if (this.game.ownerID(this.game.ref(x, y)) === mine) return true;
+      }
+    }
+    return false;
   }
 
   onDonateEvent(update: DonateEventUpdate) {

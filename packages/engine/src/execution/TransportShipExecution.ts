@@ -37,6 +37,9 @@ import { isWalledCoast } from "./CoastalBatteryExecution";
 
 const malusForRetreat = 25;
 
+/** Cells around the coast whose troops board a player's boat at once. */
+const BOARD_RADIUS = 2;
+
 export class TransportShipExecution implements Execution {
   private active = true;
 
@@ -61,6 +64,8 @@ export class TransportShipExecution implements Execution {
     private attacker: Player,
     private ref: TileRef,
     private troops: number,
+    /** The troops already walked to the coast for it (see orderEmbark). */
+    private fromField = false,
   ) {
     this.originalOwner = this.attacker;
   }
@@ -148,9 +153,28 @@ export class TransportShipExecution implements Execution {
 
     this.src = src;
 
-    // SovNation living army: the troops nearest the coast embark, wherever
-    // they stand, without a column crossing the country.
+    // SovNation living army: a player's troops walk to the coast first,
+    // then board (orderEmbark launches this boat again once they are all
+    // there); those already on that coast sail at once. Nations' boats
+    // take the troops nearest the coast, wherever they stand.
     const field = armyField(mg);
+    if (
+      field !== null &&
+      !this.fromField &&
+      this.attacker.type() === PlayerType.Human &&
+      field.restNear(this.attacker, src, BOARD_RADIUS) < this.troops * 0.9
+    ) {
+      const sent = field.orderEmbark(this.attacker, src, this.ref, this.troops);
+      if (sent < 1) {
+        mg.displayMessage(
+          "events_display.boat_no_troops_free",
+          MessageType.ATTACK_FAILED,
+          this.attacker.id(),
+        );
+      }
+      this.active = false;
+      return;
+    }
     if (field !== null) {
       const taken = field.take(this.attacker, src, this.troops, Infinity);
       this.troops = Math.floor(taken);
@@ -406,6 +430,7 @@ export class TransportShipExecution implements Execution {
       attacker: w.player(this.attacker),
       ref: this.ref,
       troops: this.troops,
+      ...(this.fromField ? { fromField: true } : {}),
     });
   }
 
@@ -428,6 +453,7 @@ export class TransportShipExecution implements Execution {
     this.attacker = r.player(s.attacker);
     this.ref = s.ref;
     this.troops = s.troops;
+    this.fromField = s.fromField ?? false;
   }
 }
 
@@ -450,6 +476,7 @@ const TransportShipExecutionStateSchema = z.object({
   // Unvalidated until init() checks it.
   ref: zInt(),
   troops: zFinite(),
+  fromField: z.boolean().optional(),
 });
 type TransportShipExecutionState = z.infer<
   typeof TransportShipExecutionStateSchema

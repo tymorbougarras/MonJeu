@@ -108,24 +108,48 @@ beforeAll(async () => {
 });
 
 describe("living army boats", () => {
-  test("a boat takes the troops nearest its coast at once, without a column", () => {
+  test("a player's boat: the troops walk to the coast first, then sail", () => {
     const f = field.field(me);
     const total = f.total();
     // Everybody far inland, at the capital.
     f.rest.clear();
     f.rest.set(field.cellOf(me.spawnTile()!), total);
-    f.posture = [field.cellOf(me.spawnTile()!)];
-    f.postureSpread = false;
     expect(field.restNear(me, src, LOCAL_RADIUS)).toBeLessThan(1);
+    const before = transports(me).length;
     game.addExecution(new TransportShipExecution(me, dst, 20_000));
     run(2);
-    const boats = transports(me);
-    expect(boats).toHaveLength(1);
-    expect(boats[0].troops()).toBe(20_000);
-    // Nothing set off on a march.
-    expect(f.orders).toHaveLength(0);
+    // No boat full of troops out of nowhere: a column sets off for the coast.
+    expect(transports(me)).toHaveLength(before);
+    const march = f.orders.filter((o) => o.embark >= 0);
+    expect(march).toHaveLength(1);
+    let carried = 0;
+    for (const v of march[0].carried.values()) carried += v;
+    expect(carried).toBeCloseTo(20_000, 0);
+    // Once all on the coast, they board and sail.
+    let boats = transports(me);
+    for (let t = 0; t < 3000 && boats.length === before; t++) {
+      run(1);
+      boats = transports(me);
+    }
+    expect(boats).toHaveLength(before + 1);
+    expect(boats[boats.length - 1].troops()).toBeGreaterThan(19_000);
+    expect(f.orders.filter((o) => o.embark >= 0)).toHaveLength(0);
     run(5);
     expect(f.total()).toBeCloseTo(me.troops(), 0);
+  });
+
+  test("troops already on that coast board at once", () => {
+    const f = field.field(me);
+    const total = f.total();
+    f.rest.clear();
+    f.rest.set(field.cellOf(src), total);
+    const before = new Set(transports(me));
+    game.addExecution(new TransportShipExecution(me, dst, 20_000));
+    run(2);
+    const boats = transports(me).filter((b) => !before.has(b));
+    expect(boats).toHaveLength(1);
+    expect(boats[0].troops()).toBe(20_000);
+    expect(f.orders.filter((o) => o.embark >= 0)).toHaveLength(0);
   });
 
   test("G on land beyond the sea: the army walks to the coast, then sails there", () => {
