@@ -1,8 +1,8 @@
 /**
  * ArmyTintPass — SovNation living army: each country's troops darken its
  * own colour where they stand (see ArmyTint.ts and the engine's ArmyField).
- * One quad over the map, multiplied onto what is drawn below it, so the
- * result is the country's hue, at most ARMY_TINT_MAX darker, never black.
+ * One quad over the map: black at most ARMY_TINT_MAX opaque over the
+ * country, i.e. its own hue at most that much darker, never black.
  */
 
 import { createProgram, createTexture2D, shaderSrc } from "../utils/GlUtils";
@@ -115,12 +115,12 @@ export class ArmyTintPass {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.fieldTex);
     gl.uniform1i(this.uField, 1);
-    // Multiply: darker shade of whatever colour is below.
-    gl.blendFunc(gl.DST_COLOR, gl.ZERO);
+    // Black at up to uMax opacity over the country's colour: the colour
+    // times (1 - a), its own hue, darker (the overlays draw into a
+    // transparent target, so a multiply blend would have nothing to scale).
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
     gl.bindVertexArray(null);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.activeTexture(gl.TEXTURE0);
   }
 

@@ -7,8 +7,8 @@ precision highp usampler2D;
 // between cells (no squares) and between two field steps (uAlpha follows
 // game ticks, so a paused game stands still). Pixel-art finish: an ordered
 // dither turns the darkness into a few steps of darker pixels, more of them
-// where the mass is denser. Drawn with multiplicative blending: the result
-// stays the country's own hue, at most ARMY_TINT_MAX darker, never black.
+// where the mass is denser. Black at most uMax opaque over the colour: the
+// country's own hue, at most that much darker, never black.
 
 uniform usampler2D uTiles; // R16UI, owner in the low bits
 uniform usampler2D uField; // RGBA16UI: ownerA, prevA<<8|nextA, ownerB, prevB<<8|nextB
@@ -21,7 +21,16 @@ out vec4 fragColor;
 
 const uint OWNER = uint(OWNER_MASK);
 
-// Darkness 0..1 of `owner` in cell `c`, or -1 when it has none there.
+// Whether `owner` holds the middle tile of cell `c`.
+bool ownsCell(ivec2 c, uint owner) {
+  ivec2 t = ivec2((vec2(c) + 0.5) * uCell);
+  ivec2 size = textureSize(uTiles, 0);
+  t = clamp(t, ivec2(0), size - 1);
+  return (texelFetch(uTiles, t, 0).r & OWNER) == owner;
+}
+
+// Darkness 0..1 of `owner` in cell `c`: 0 where it holds the land but has
+// no troops, -1 where the cell is someone else's (or the sea).
 float cellValue(ivec2 c, uint owner) {
   ivec2 size = textureSize(uField, 0);
   if (c.x < 0 || c.y < 0 || c.x >= size.x || c.y >= size.y) return -1.0;
@@ -29,7 +38,7 @@ float cellValue(ivec2 c, uint owner) {
   uint pn;
   if (v.r == owner) pn = v.g;
   else if (v.b == owner) pn = v.a;
-  else return -1.0;
+  else return ownsCell(c, owner) ? 0.0 : -1.0;
   float prev = float(pn >> 8u) / 255.0;
   float next = float(pn & 255u) / 255.0;
   return mix(prev, next, uAlpha);
@@ -67,9 +76,10 @@ void main() {
   float d = mix(mix(v00, v10, f.x), mix(v01, v11, f.x), f.y);
   if (d <= 0.004) discard;
 
-  // A soft curve (a thin presence still reads), then 5 dithered steps.
-  float g = clamp(sqrt(d) * 0.6 + d * 0.4, 0.0, 1.0);
+  // Contrast: a country spread thin stays light, a packed army reads dark;
+  // then 5 dithered steps.
+  float g = smoothstep(0.04, 0.7, d);
   float q = floor(g * 4.0 + bayer4(t)) / 4.0;
   if (q <= 0.0) discard;
-  fragColor = vec4(vec3(1.0 - uMax * q), 1.0);
+  fragColor = vec4(0.0, 0.0, 0.0, uMax * q);
 }

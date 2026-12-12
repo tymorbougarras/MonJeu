@@ -138,12 +138,13 @@ export class ArmyTintState {
 }
 
 /**
- * How dark (0..1 of ARMY_TINT_MAX) a normalised density (0..1) shows: a
- * soft curve, so a thin presence still reads and a packed army is darkest.
+ * How dark (0..1 of ARMY_TINT_MAX) a normalised density (0..1) shows (the
+ * shader's smoothstep): a country spread thin stays light, a packed army
+ * reads dark.
  */
 export function tintCurve(d: number): number {
-  const x = Math.min(1, Math.max(0, d));
-  return Math.sqrt(x) * 0.6 + x * 0.4;
+  const x = Math.min(1, Math.max(0, (d - 0.04) / (0.7 - 0.04)));
+  return x * x * (3 - 2 * x);
 }
 
 /** The darkest a country's colour gets under a packed army (40 % darker). */

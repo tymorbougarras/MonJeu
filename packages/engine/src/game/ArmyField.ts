@@ -918,7 +918,7 @@ export class ArmyField {
       }
       let total = 0;
       for (const s of sources) total += s.w;
-      for (const s of sources) this.blob(f, s.cell, (delta * s.w) / total, 2);
+      for (const s of sources) this.blob(f, s.cell, (delta * s.w) / total, 1);
       return;
     }
     let need = -delta;

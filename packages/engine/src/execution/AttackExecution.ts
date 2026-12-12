@@ -11,7 +11,10 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import { renderTroops } from "@sovnation/engine-lib/Format";
 import { isFrozenTile } from "@sovnation/engine-lib/game/Climate";
-import { frontSegment } from "@sovnation/engine-lib/game/Front";
+import {
+  frontSegment,
+  nearestSharedBorderTile,
+} from "@sovnation/engine-lib/game/Front";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
   SnapshotError,
@@ -155,10 +158,18 @@ export class AttackExecution implements Execution {
       const pool = this._owner.troops();
       const wanted = Math.min(pool, this.startTroops);
       const field = armyField(this.mg);
+      // The troops leave from our side of the border, where it was clicked.
       const front =
-        this.sourceTile === null
-          ? (this.frontTile ?? this.nearestOwnBorderTile())
-          : null;
+        this.sourceTile !== null
+          ? null
+          : ((this.frontTile !== null
+              ? nearestSharedBorderTile(
+                  this.map,
+                  this.ownerSmallID,
+                  this.targetSmallID,
+                  this.frontTile,
+                )
+              : null) ?? this.nearestOwnBorderTile());
       if (field !== null && front !== null) {
         // SovNation living army: the mass standing near the click leaves
         // at once; what it lacks runs in from the nearest mass, in forced
