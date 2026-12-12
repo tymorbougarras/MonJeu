@@ -99,7 +99,12 @@ export class Executor {
       case "boat":
         return new TransportShipExecution(player, intent.dst, intent.troops);
       case "army":
-        return new ArmyExecution(player, intent.tile, intent.troops);
+        return new ArmyExecution(
+          player,
+          intent.tile,
+          intent.troops,
+          intent.follow ?? false,
+        );
       case "garrison":
         return new BorderGarrisonExecution(player, intent.troops);
       case "cheat":

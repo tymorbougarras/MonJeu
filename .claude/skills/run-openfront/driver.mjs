@@ -24,7 +24,7 @@ export const BASE_URL = process.env.OPENFRONT_URL ?? "http://localhost:9000";
 //                   main thread (timers, the singleplayer turn loop, input).
 //                   ~1000 is a good value; frames still render for screenshots.
 //   args          - extra Chromium flags appended to the defaults.
-export async function launch({ viewport, rafIntervalMs, args } = {}) {
+export async function launch({ viewport, rafIntervalMs, args, scale } = {}) {
   const env = { ...process.env };
   const libs = path.join(CACHE, "extracted", "usr", "lib", "x86_64-linux-gnu");
   if (fs.existsSync(libs)) {
@@ -39,6 +39,7 @@ export async function launch({ viewport, rafIntervalMs, args } = {}) {
   });
   const context = await browser.newContext({
     viewport: viewport ?? { width: 1400, height: 1000 },
+    deviceScaleFactor: scale ?? 1,
   });
   // The client gates software WebGL (render/gl/initGL.ts); SwiftShader is all we have.
   await context.addInitScript(() => {

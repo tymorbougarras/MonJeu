@@ -21,6 +21,12 @@ export class ArmyTintState {
   private texelData: Uint16Array;
   /** Bumped whenever the texels change. */
   version = 0;
+  /** My smallID (0: none): my army reads stronger than the others'. */
+  mine = 0;
+  /** G held: my army lights up (eased in and out, see focus()). */
+  private focusOn = false;
+  private focusFrom = 0;
+  private focusAt = 0;
 
   private stepTick = -1;
   private stepTicks = 5;
@@ -118,6 +124,23 @@ export class ArmyTintState {
     );
     const a = (this.lastTick + frac - this.stepTick) / this.stepTicks;
     return Math.min(1, Math.max(0, a));
+  }
+
+  /** G held down (or let go): my army lights up, eased over 160 ms. */
+  setFocus(mine: number, on: boolean, nowMs: number): void {
+    this.mine = mine;
+    if (on === this.focusOn) return;
+    this.focusFrom = this.focus(nowMs);
+    this.focusOn = on;
+    this.focusAt = nowMs;
+  }
+
+  /** How lit (0..1) my army is now. */
+  focus(nowMs: number): number {
+    const t = Math.min(1, Math.max(0, (nowMs - this.focusAt) / 160));
+    const e = t * t * (3 - 2 * t);
+    const to = this.focusOn ? 1 : 0;
+    return this.focusFrom + (to - this.focusFrom) * e;
   }
 
   texels(): Uint16Array {

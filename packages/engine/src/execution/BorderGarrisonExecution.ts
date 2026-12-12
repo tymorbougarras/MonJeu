@@ -14,10 +14,10 @@ import type {
 } from "../snapshot/SnapshotContext";
 
 /**
- * SovNation "spread on the borders": `troops` worth of the mass at rest
- * (as a share of the player's troops) flows to the nearest border of each
- * cell: borders with other countries first, then the wilderness, then
- * allies, and coasts only when there is no land border (see ArmyField).
+ * SovNation H, "spread on the borders": `troops` of the mass at rest spread
+ * evenly over the border (the same mass on every border cell): borders with
+ * other countries and the wilderness, else allies, else coasts. New troops
+ * then go there too (see ArmyField).
  */
 export class BorderGarrisonExecution implements Execution {
   constructor(
@@ -28,9 +28,8 @@ export class BorderGarrisonExecution implements Execution {
   init(mg: Game, _ticks: number): void {
     const field = armyField(mg);
     if (field === null || !this.owner.isAlive()) return;
-    const pool = this.owner.troops();
-    if (!(this.troops >= 1) || pool <= 0) return;
-    if (!field.orderSpread(this.owner, Math.min(1, this.troops / pool))) {
+    if (!(this.troops >= 0)) return;
+    if (!field.orderSpread(this.owner, this.troops)) {
       mg.displayMessage(
         "events_display.army_no_border",
         MessageType.ATTACK_FAILED,

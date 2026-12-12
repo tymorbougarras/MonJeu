@@ -479,16 +479,17 @@ export const SpawnIntentSchema = z.object({
   tile: zb.uint(),
 });
 
-// SovNation: send `troops` of the national pool marching to `tile` (see
-// ArmyExecution): stationed inside the country, or attacking on that side.
+// SovNation G: send `troops` of the army, nearest first, marching to `tile`
+// (see ArmyExecution). `follow` (G held down): the army already marching
+// to the last G turns toward `tile` instead.
 export const ArmyIntentSchema = z.object({
   type: z.literal("army"),
   troops: zb.float({ min: 0 }),
   tile: zb.uint(),
+  follow: z.boolean().optional(),
 });
 
-// SovNation "hold the borders": spread `troops` of the pool along the
-// borders as stationed armies.
+// SovNation H: spread `troops` of the army evenly over the borders.
 export const GarrisonIntentSchema = z.object({
   type: z.literal("garrison"),
   troops: zb.float({ min: 0 }),

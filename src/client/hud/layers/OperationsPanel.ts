@@ -22,7 +22,6 @@ import { compactHud, onCompactHud } from "./lib/compactHud";
 
 const FLEET_KINDS: FleetKind[] = ["warships", "carriers", "submarines", "all"];
 const FLEET_PERCENTS = [25, 50, 75, 100] as const;
-const SHARE_STEPS = [10, 25, 50, 75, 100] as const;
 
 /** Which order the panel has armed: the next click on the map carries it. */
 type Armed = "march" | "airlift" | "fleet" | null;
@@ -30,9 +29,10 @@ type Armed = "march" | "airlift" | "fleet" | null;
 /**
  * SovNation "Opérations": everything that moves forces you already have,
  * kept apart from what you buy. On the right edge of the map:
- *  - the share of the army the orders use (the attack ratio);
- *  - march the army (key G, or click here then on the map);
- *  - spread on the borders: the share of the mass at rest flows to them;
+ *  - the share of the army the orders use (the attack ratio, set by the
+ *    one slider at the bottom);
+ *  - move the army (hold G, or click here then on the map);
+ *  - spread on the borders (H): that share spreads evenly over them;
  *  - airlift and fleet orders (pick the ships and their share first);
  *  - find me: back to my country, like a maps app.
  */
@@ -95,11 +95,6 @@ export class OperationsPanel extends LitElement implements Controller {
     if (next === "fleet") ui.fleetOrder ??= { ...DEFAULT_FLEET_ORDER };
     if (next !== null) ui.ghostStructure = null;
     this.eventBus.emit(new BuildBarChangedEvent());
-    this.requestUpdate();
-  }
-
-  private setShare(percent: number) {
-    this.uiState.attackRatio = percent / 100;
     this.requestUpdate();
   }
 
@@ -203,7 +198,7 @@ export class OperationsPanel extends LitElement implements Controller {
             this.open && me !== null
               ? html`
                   <div class="ops-troops">
-                    <span title=${translateText("operations.pool_hint")}
+                    <span title=${translateText("operations.pool_hint2")}
                       ><of-icon name="troops" size="14"></of-icon>
                       ${renderTroops(resting)}</span
                     >
@@ -211,48 +206,25 @@ export class OperationsPanel extends LitElement implements Controller {
                       ><of-icon name="army" size="14"></of-icon>
                       ${renderTroops(marching)}</span
                     >
-                  </div>
-                  <div class="ops-share" role="group">
-                    <span class="ops-share-label"
-                      >${translateText("operations.share", { share })}</span
+                    <span
+                      class="ops-share-now"
+                      title=${translateText("operations.share_hint", { share })}
+                      >${share}%</span
                     >
-                    <input
-                      type="range"
-                      min="1"
-                      max="100"
-                      .value=${String(share)}
-                      aria-label=${translateText("operations.share_label")}
-                      @input=${(e: Event) =>
-                        this.setShare(
-                          Number((e.target as HTMLInputElement).value),
-                        )}
-                    />
-                    <div class="ops-chips">
-                      ${SHARE_STEPS.map(
-                        (p) =>
-                          html`<button
-                            type="button"
-                            class="ops-chip ${share === p ? "is-picked" : ""}"
-                            @click=${() => this.setShare(p)}
-                          >
-                            ${p}%
-                          </button>`,
-                      )}
-                    </div>
                   </div>
                   ${this.button(
                     "army",
                     translateText("operations.march"),
-                    translateText("operations.march_hint"),
+                    translateText("operations.march_hint2"),
                     () => this.arm("march"),
                     { pressed: armed === "march", key: "G" },
                   )}
                   ${this.button(
                     "shield",
                     translateText("operations.hold_borders"),
-                    translateText("operations.hold_borders_hint"),
+                    translateText("operations.hold_borders_hint2"),
                     () => this.holdBorders(),
-                    { disabled: pool < 1 },
+                    { disabled: pool < 1, key: "H" },
                   )}
                   ${this.button(
                     "airlift",
@@ -311,7 +283,11 @@ export class OperationsPanel extends LitElement implements Controller {
                   ${
                     armed !== null
                       ? html`<p class="ops-armed-hint">
-                          ${translateText(`operations.armed_${armed}`)}
+                          ${translateText(
+                            armed === "march"
+                              ? "operations.armed_march2"
+                              : `operations.armed_${armed}`,
+                          )}
                         </p>`
                       : nothing
                   }

@@ -67,16 +67,17 @@ import { OnboardingOverlay } from "./hud/layers/OnboardingOverlay";
 import { UnitDisplay } from "./hud/layers/UnitDisplay";
 import { showInGameAlert } from "./InGameModal";
 import {
+  ArmyHoldEvent,
   AutoUpgradeEvent,
   DoBoatAttackEvent,
   DoBreakAllianceEvent,
-  DoGroundAttackEvent,
   DoRequestAllianceEvent,
   DoRetaliateAttackEvent,
   DoTargetPlayerEvent,
   InputHandler,
   MouseMoveEvent,
   MouseUpEvent,
+  SpreadArmyEvent,
   TickMetricsEvent,
   ToggleRenderDebugGuiEvent,
 } from "./InputHandler";
@@ -126,6 +127,7 @@ import {
   SendAttackIntentEvent,
   SendBoatAttackIntentEvent,
   SendBreakAllianceIntentEvent,
+  SendGarrisonIntentEvent,
   SendHashEvent,
   SendSpawnIntentEvent,
   SendTargetPlayerIntentEvent,
@@ -838,7 +840,9 @@ function mountWebGLFrameLoop(
     if (me === null || !gameView.isValidRef(tile)) return;
     view.showMoveIndicator(gameView.x(tile), gameView.y(tile), me.smallID());
   };
-  eventBus.on(SendArmyIntentEvent, (e) => showOrderTarget(e.tile));
+  eventBus.on(SendArmyIntentEvent, (e) => {
+    if (e.mark) showOrderTarget(e.tile);
+  });
   eventBus.on(SendAirliftIntentEvent, (e) => showOrderTarget(e.tile));
 
   // Self-driving RAF: syncCamera reads the latest camera state from
@@ -1319,7 +1323,8 @@ export class ClientGameRunner {
     this.onBus(MouseMoveEvent, (e) => this.onMouseMove(e));
     this.onBus(AutoUpgradeEvent, (e) => this.autoUpgradeEvent(e));
     this.onBus(DoBoatAttackEvent, (e) => this.doBoatAttackUnderCursor(e));
-    this.onBus(DoGroundAttackEvent, () => this.doGroundAttackUnderCursor());
+    this.onBus(ArmyHoldEvent, (e) => this.onArmyHold(e.down));
+    this.onBus(SpreadArmyEvent, () => this.spreadArmy());
     this.onBus(DoRetaliateAttackEvent, () =>
       this.doRetaliateAttackMostRecent(),
     );
@@ -1642,16 +1647,10 @@ export class ClientGameRunner {
     if (this.renderer.uiState.marchArmed) {
       this.renderer.uiState.marchArmed = false;
       this.eventBus.emit(new BuildBarChangedEvent());
-      if (this.gameView.isLand(tile)) {
-        this.eventBus.emit(
-          new SendArmyIntentEvent(
-            Math.floor(
-              this.myPlayer.troops() * this.renderer.uiState.attackRatio,
-            ),
-            tile,
-          ),
-        );
-      }
+      // On land or toward the sea (the army gathers on the coast).
+      this.eventBus.emit(
+        new SendArmyIntentEvent(this.armyTroops(this.myPlayer), tile),
+      );
       return;
     }
     // SovNation: an armed airlift lands the attack-ratio share there.
@@ -1859,29 +1858,101 @@ export class ClientGameRunner {
       });
   }
 
-  /**
-   * SovNation key G: march the attack-ratio share of the army toward the
-   * cursor. Inside our land it stations there and guards the area; at a
-   * border it attacks from that side only.
-   */
-  private doGroundAttackUnderCursor(): void {
-    if (!this.isActive || this.gameView.inSpawnPhase()) return;
-    const tile = this.getTileUnderCursor();
-    if (tile === null || !this.gameView.isLand(tile)) return;
+  /** G held down: the army follows the cursor (see onArmyHold). */
+  private armyHold: {
+    cell: number;
+    sentAt: number;
+    moved: boolean;
+    retry: ReturnType<typeof setTimeout> | null;
+  } | null = null;
 
+  private me(): PlayerView | null {
     if (this.myPlayer === null) {
-      if (!this.clientID) return;
-      const myPlayer = this.gameView.playerByClientID(this.clientID);
-      if (myPlayer === null) return;
-      this.myPlayer = myPlayer;
+      if (!this.clientID) return null;
+      this.myPlayer = this.gameView.playerByClientID(this.clientID);
     }
-    if (!this.myPlayer.isAlive()) return;
-    this.eventBus.emit(
-      new SendArmyIntentEvent(
-        Math.floor(this.myPlayer.troops() * this.renderer.uiState.attackRatio),
-        tile,
-      ),
+    return this.myPlayer !== null && this.myPlayer.isAlive()
+      ? this.myPlayer
+      : null;
+  }
+
+  private armyTroops(me: PlayerView): number {
+    return Math.floor(me.troops() * this.renderer.uiState.attackRatio);
+  }
+
+  private cellKey(tile: TileRef): number {
+    return (
+      (this.gameView.y(tile) >> 3) * this.gameView.width() +
+      (this.gameView.x(tile) >> 3)
     );
+  }
+
+  /**
+   * SovNation key G. Pressed: the attack-ratio share of the army (the
+   * troops nearest first) marches to the cursor, on land or toward the sea.
+   * Held: it follows the cursor. Let go: it goes to that last spot.
+   */
+  private onArmyHold(down: boolean): void {
+    const ui = this.renderer.uiState;
+    if (down) {
+      if (this.armyHold !== null) return;
+      if (!this.isActive || this.gameView.inSpawnPhase()) return;
+      const tile = this.getTileUnderCursor();
+      const me = this.me();
+      if (tile === null || me === null) return;
+      this.eventBus.emit(new SendArmyIntentEvent(this.armyTroops(me), tile));
+      this.armyHold = {
+        cell: this.cellKey(tile),
+        sentAt: performance.now(),
+        moved: false,
+        retry: null,
+      };
+      ui.armyHold = true;
+      document.body.classList.add("sov-army-hold");
+      return;
+    }
+    const h = this.armyHold;
+    if (h === null) return;
+    if (h.retry !== null) clearTimeout(h.retry);
+    this.followCursor(true);
+    this.armyHold = null;
+    ui.armyHold = false;
+    document.body.classList.remove("sov-army-hold");
+  }
+
+  /** G held: the marching army turns toward the cursor's cell. */
+  private followCursor(release = false): void {
+    const h = this.armyHold;
+    if (h === null) return;
+    const tile = this.getTileUnderCursor();
+    const me = this.me();
+    if (tile === null || me === null) return;
+    const cell = this.cellKey(tile);
+    if (cell === h.cell && !(release && h.moved)) return;
+    const now = performance.now();
+    const wait = 200 - (now - h.sentAt);
+    if (!release && wait > 0) {
+      // Too soon after the last turn: try again once the wait is over.
+      h.retry ??= setTimeout(() => {
+        h.retry = null;
+        this.followCursor();
+      }, wait);
+      return;
+    }
+    this.eventBus.emit(
+      new SendArmyIntentEvent(this.armyTroops(me), tile, true, release),
+    );
+    h.cell = cell;
+    h.sentAt = now;
+    h.moved = true;
+  }
+
+  /** SovNation key H: the attack-ratio share spreads evenly on the borders. */
+  private spreadArmy(): void {
+    if (!this.isActive || this.gameView.inSpawnPhase()) return;
+    const me = this.me();
+    if (me === null) return;
+    this.eventBus.emit(new SendGarrisonIntentEvent(this.armyTroops(me)));
   }
 
   private doRetaliateAttackMostRecent(): void {
@@ -2100,6 +2171,7 @@ export class ClientGameRunner {
 
   private onMouseMove(event: MouseMoveEvent) {
     this.lastMousePosition = { x: event.x, y: event.y };
+    if (this.armyHold !== null) this.followCursor();
   }
 
   private onConnectionCheck() {

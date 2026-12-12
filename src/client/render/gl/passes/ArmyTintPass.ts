@@ -26,6 +26,8 @@ export class ArmyTintPass {
   private uAlpha: WebGLUniformLocation | null;
   private uCell: WebGLUniformLocation | null;
   private uMax: WebGLUniformLocation | null;
+  private uMine: WebGLUniformLocation | null;
+  private uFocus: WebGLUniformLocation | null;
 
   constructor(
     private gl: WebGL2RenderingContext,
@@ -46,6 +48,8 @@ export class ArmyTintPass {
     this.uAlpha = gl.getUniformLocation(this.program, "uAlpha");
     this.uCell = gl.getUniformLocation(this.program, "uCell");
     this.uMax = gl.getUniformLocation(this.program, "uMax");
+    this.uMine = gl.getUniformLocation(this.program, "uMine");
+    this.uFocus = gl.getUniformLocation(this.program, "uFocus");
     this.vao = gl.createVertexArray()!;
     gl.bindVertexArray(this.vao);
     this.quad = gl.createBuffer()!;
@@ -109,6 +113,8 @@ export class ArmyTintPass {
     gl.uniform1f(this.uAlpha, s.alpha(nowMs));
     gl.uniform1f(this.uCell, s.cell);
     gl.uniform1f(this.uMax, ARMY_TINT_MAX);
+    gl.uniform1ui(this.uMine, s.mine);
+    gl.uniform1f(this.uFocus, s.focus(nowMs));
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tileTex);
     gl.uniform1i(this.uTiles, 0);

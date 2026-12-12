@@ -458,6 +458,11 @@ export interface ArmyFieldUpdate {
    * any (the others have none). The rest of a player's troops are at rest.
    */
   marching: number[];
+  /**
+   * Humans' armies on the march after a G, 6 numbers each: [ownerSmallID,
+   * targetTile, troops, centreX, centreY, etaTicks] (centre in tiles).
+   */
+  armies: number[];
 }
 
 /** Side of a troop field cell, in tiles. */

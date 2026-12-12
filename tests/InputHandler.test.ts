@@ -3745,42 +3745,42 @@ describe("InputHandler prevent building stacking hold", () => {
   });
 
   test("holds only until key release, blur, teardown or rebinding", () => {
-    key("keydown", "KeyH");
+    key("keydown", "KeyV");
     expect(state.preventStacking).toBe(true);
-    key("keyup", "KeyH");
-    expect(state.preventStacking).toBe(false);
-    key("keydown", "KeyH");
-    window.dispatchEvent(new Event("blur"));
-    expect(state.preventStacking).toBe(false);
-    key("keydown", "KeyH");
-    settings.setKeybinds({ preventStacking: "KeyV" });
-    expect(state.preventStacking).toBe(false);
-    key("keydown", "KeyH");
+    key("keyup", "KeyV");
     expect(state.preventStacking).toBe(false);
     key("keydown", "KeyV");
+    window.dispatchEvent(new Event("blur"));
+    expect(state.preventStacking).toBe(false);
+    key("keydown", "KeyV");
+    settings.setKeybinds({ preventStacking: "KeyZ" });
+    expect(state.preventStacking).toBe(false);
+    key("keydown", "KeyV");
+    expect(state.preventStacking).toBe(false);
+    key("keydown", "KeyZ");
     expect(state.preventStacking).toBe(true);
     handler.destroy();
     expect(state.preventStacking).toBe(false);
   });
 
-  test.each(["KeyH", "ShiftLeft", "ShiftRight"])(
-    "releasing %s clears Shift+H",
+  test.each(["KeyV", "ShiftLeft", "ShiftRight"])(
+    "releasing %s clears Shift+V",
     (code) => {
-      settings.setKeybinds({ preventStacking: "Shift+KeyH" });
-      key("keydown", "KeyH", { shiftKey: true });
+      settings.setKeybinds({ preventStacking: "Shift+KeyV" });
+      key("keydown", "KeyV", { shiftKey: true });
       expect(state.preventStacking).toBe(true);
-      key("keyup", code, { shiftKey: code === "KeyH" });
+      key("keyup", code, { shiftKey: code === "KeyV" });
       expect(state.preventStacking).toBe(false);
     },
   );
 
   test.each(["MetaLeft", "MetaRight"])(
-    "clears on %s release when macOS swallows H keyup",
+    "clears on %s release when macOS swallows V keyup",
     (code) => {
-      key("keydown", "KeyH");
+      key("keydown", "KeyV");
       key("keydown", code, { metaKey: true });
       expect(state.preventStacking).toBe(true);
-      // No H keyup arrives. Focus may also move into a text field in a menu.
+      // No V keyup arrives. Focus may also move into a text field in a menu.
       const input = document.createElement("input");
       document.body.append(input);
       input.dispatchEvent(new KeyboardEvent("keyup", { code, bubbles: true }));
@@ -3788,11 +3788,11 @@ describe("InputHandler prevent building stacking hold", () => {
     },
   );
 
-  test("typing H in a text field does not activate the hold", () => {
+  test("typing V in a text field does not activate the hold", () => {
     const input = document.createElement("input");
     document.body.append(input);
     input.dispatchEvent(
-      new KeyboardEvent("keydown", { code: "KeyH", bubbles: true }),
+      new KeyboardEvent("keydown", { code: "KeyV", bubbles: true }),
     );
     expect(state.preventStacking).not.toBe(true);
   });

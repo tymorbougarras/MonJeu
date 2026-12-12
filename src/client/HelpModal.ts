@@ -599,12 +599,13 @@ export class HelpModal extends BaseModal {
             >
               ${(
                 [
-                  "army_shade",
-                  "army_move",
-                  "army_attack",
+                  "army_shade2",
+                  "army_g",
+                  "army_h",
+                  "army_attack2",
                   "army_front",
                   "army_defence",
-                  "army_boats",
+                  "army_boats2",
                 ] as const
               ).map((k) => html`<li>${translateText(`help_modal.${k}`)}</li>`)}
             </ul>

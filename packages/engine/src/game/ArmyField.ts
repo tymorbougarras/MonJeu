@@ -1,5 +1,5 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
-import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
 import { marchCost } from "@sovnation/engine-lib/game/Climate";
 import { nearestSharedBorderTile } from "@sovnation/engine-lib/game/Front";
 import { worldEventArmySpeed } from "@sovnation/engine-lib/game/WorldEvents";
@@ -11,23 +11,30 @@ import { worldEvents } from "./WorldEventState";
  *
  * The map is cut into CELL×CELL cells. In every cell where a player owns
  * land it keeps an amount of troops: the mass AT REST, which stays and
- * defends, and the mass ON THE MARCH, carried by an order (G, spread on the
- * borders, reinforcements of an attack). The rest plus the marching mass
+ * defends, and the mass ON THE MARCH, carried by an order (G, H "spread on
+ * the borders", an AI's reinforcements). The rest plus the marching mass
  * always add up to the player's troops (Player.troops()): every few ticks
- * (FIELD_STEP) any difference is settled, new troops appearing around the
- * capital, cities and farms, missing ones taken from everywhere in
- * proportion. Troops in an attack or a boat are out of the field and come
- * back where the attack or the boat ends.
+ * (FIELD_STEP) any difference is settled. New troops join the player's
+ * POSTURE, set by its last order: spread evenly on its borders (H, and at
+ * the start), or where it last sent the army (G). Missing ones are taken
+ * from everywhere in proportion. Troops in an attack or a boat are out of
+ * the field and come back where the attack or the boat ends.
+ *
+ * The army moves only on orders, as a block: all the mass of a cell walks
+ * on together, MARCH_CELLS cells a step on plains.
  *
  * The client draws the field as a darker shade of the owner's colour.
  */
 export const CELL = 8;
 /** Ticks between two steps of the field (movement, regrowth, losses). */
 export const FIELD_STEP = 5;
-/** Share of a cell's marching mass that moves on each step, on plains. */
-export const MARCH_RATE = 0.3;
-/** Reinforcements of an attack march this many times faster. */
-export const FORCED_MARCH = 2;
+/**
+ * Cells a marching army covers per step on plains: 0.625 cells (5 tiles)
+ * per half second is 10 tiles a second at 10 ticks a second.
+ */
+export const MARCH_CELLS = 0.625;
+/** An AI's reinforcements march this many times faster (one cell a step). */
+export const FORCED_MARCH = 1.6;
 /** Cells (Chebyshev) around a click whose mass leaves at once to attack. */
 export const LOCAL_RADIUS = 3;
 /** Cells around a tile whose mass defends it. */
@@ -45,7 +52,13 @@ export const BORDER_HALF_WIDTH = 3;
 /** Mass per tile at this multiple of a full country's average is darkest. */
 export const DARKEST_DENSITY = 2.5;
 /** At most this many orders per player; the oldest stops where it is. */
-export const MAX_ORDERS = 12;
+export const MAX_ORDERS = 32;
+/** H cuts the border into at most this many stretches, each fed its share. */
+export const SPREAD_STRETCHES = 12;
+/** Border cells per stretch of H, roughly. */
+export const STRETCH_CELLS = 8;
+/** Steps between two looks at the border a spread posture feeds. */
+export const POSTURE_REFRESH = 10;
 /**
  * Tiles around an attack's front where reinforcements still find the
  * target's border; farther, the front is gone and they stop.
@@ -61,7 +74,10 @@ export enum OrderKind {
 export interface FieldOrder {
   id: number;
   kind: OrderKind;
-  /** Move: the target tile. Reinforce: the attack's front tile. */
+  /**
+   * Move: the target tile. Reinforce: the attack's front tile. Spread: the
+   * middle of its stretch of border. The mass walks toward it.
+   */
   target: TileRef;
   /** Reinforce: smallID of the attacked player (0 = wilderness). */
   targetSmallID: number;
@@ -73,7 +89,11 @@ export interface FieldOrder {
   /** Whether goals are a border stretch (mass spreads over them). */
   spreadGoals: boolean;
   carried: Map<number, number>;
+  /** How far (0..1) the mass of each carried cell is into the next cell. */
+  prog: Map<number, number>;
   // Not stored: recomputed on demand.
+  /** The cell each carried cell's mass walks into next (for the client). */
+  next: Map<number, number>;
   dist: Map<number, number> | null;
   distStep: number;
   distVersion: number;
@@ -93,6 +113,13 @@ export class PlayerField {
   lossVersion = 0;
   /** Cells gained since the last march (distances are extended over them). */
   gained: number[] = [];
+  /**
+   * Where new troops go: evenly over these cells when `postureSpread` (the
+   * border, looked at again every POSTURE_REFRESH steps), else where the
+   * last G sent the army. Empty: the border, looked at on the next birth.
+   */
+  posture: number[] = [];
+  postureSpread = true;
   constructor(readonly smallID: number) {}
 
   total(): number {
@@ -431,10 +458,185 @@ export class ArmyField {
     f.orders.push(o);
     while (f.orders.length > MAX_ORDERS) {
       const old = f.orders.shift()!;
-      for (const [c, m] of old.carried) {
-        this.setRest(f, c, (f.rest.get(c) ?? 0) + m);
+      this.stop(f, old);
+    }
+  }
+
+  /** An order's marching mass stops where it stands. */
+  private stop(f: PlayerField, o: FieldOrder): void {
+    for (const [c, m] of o.carried) {
+      this.setRest(f, c, (f.rest.get(c) ?? 0) + m);
+    }
+    o.carried.clear();
+    o.prog.clear();
+    o.next.clear();
+  }
+
+  private newOrder(
+    kind: OrderKind,
+    target: TileRef,
+    goals: number[],
+    spreadGoals: boolean,
+    carried: Map<number, number>,
+  ): FieldOrder {
+    return {
+      id: this.nextOrderId++,
+      kind,
+      target,
+      targetSmallID: 0,
+      launch: false,
+      speed: 1,
+      goals,
+      spreadGoals,
+      carried,
+      prog: new Map(),
+      next: new Map(),
+      dist: null,
+      distStep: -1,
+      distVersion: -1,
+      distLoss: -1,
+    };
+  }
+
+  /** Gives `o` the distances `dist`, built afresh over today's land. */
+  private setDistances(
+    f: PlayerField,
+    o: FieldOrder,
+    dist: Map<number, number>,
+  ): void {
+    o.dist = dist;
+    o.distStep = this.stepCount;
+    o.distVersion = f.cellVersion;
+    o.distLoss = f.lossVersion;
+  }
+
+  /**
+   * G: `amount` troops of the mass at rest, nearest `tile` first (by the
+   * way over own land), walk to `tile`. With `follow`, the army already on
+   * the march to the last G turns toward `tile` instead (G held down: the
+   * army follows the cursor). On the sea, the army goes to the own coast
+   * nearest the spot. Returns false (and moves nothing) when no mass can
+   * get there.
+   */
+  orderMove(p: Player, tile: TileRef, amount: number, follow = false): boolean {
+    this.ensureLand();
+    const f = this.field(p);
+    const goals = this.moveGoals(p, f, tile);
+    if (goals === null) return false;
+    if (follow) {
+      for (let i = f.orders.length - 1; i >= 0; i--) {
+        const o = f.orders[i];
+        if (o.kind !== OrderKind.Move) continue;
+        o.target = tile;
+        o.goals = goals.cells;
+        o.spreadGoals = goals.spread;
+        o.dist = null;
+        this.setPosture(f, goals.cells, false);
+        return true;
       }
     }
+    const dist = this.distances(f, goals.cells);
+    const near: number[] = [];
+    for (const [c, m] of f.rest) if (m > 0 && dist.has(c)) near.push(c);
+    near.sort((a, b) => dist.get(a)! - dist.get(b)! || a - b);
+    const carried = new Map<number, number>();
+    let taken = 0;
+    for (const c of near) {
+      if (taken >= amount) break;
+      const m = f.rest.get(c)!;
+      const t = Math.min(m, amount - taken);
+      this.setRest(f, c, m - t);
+      carried.set(c, t);
+      taken += t;
+    }
+    if (carried.size === 0) return false;
+    const o = this.newOrder(
+      OrderKind.Move,
+      tile,
+      goals.cells,
+      goals.spread,
+      carried,
+    );
+    this.setDistances(f, o, dist);
+    this.addOrder(f, o);
+    this.setPosture(f, goals.cells, false);
+    return true;
+  }
+
+  /**
+   * H, spread on the borders: `amount` troops of the mass at rest (taken
+   * from every cell in proportion) spread EVENLY over the border, the same
+   * mass on every border cell. The border is cut into stretches; each gets
+   * its share, from the mass nearest it. A new spread replaces the last.
+   */
+  orderSpread(p: Player, amount: number): boolean {
+    this.ensureLand();
+    const f = this.field(p);
+    const border = this.spreadGoals(p, f);
+    if (border.length === 0) return false;
+    for (const o of f.orders) if (o.kind === OrderKind.Spread) this.stop(f, o);
+    f.orders = f.orders.filter((o) => o.carried.size > 0);
+    this.setPosture(f, border, true);
+    let rest = 0;
+    for (const m of f.rest.values()) rest += m;
+    // Nothing at rest: the posture alone changes (new troops go there).
+    if (!(rest > 0) || !(amount > 0)) return true;
+    const lifted = this.lift(f, amount / rest);
+    const stretches = this.stretches(f, border);
+    const dists = stretches.map((s) => this.distances(f, s));
+    let total = 0;
+    for (const m of lifted.values()) total += m;
+    const quota = stretches.map((s) => (total * s.length) / border.length);
+    // Every (cell, stretch) pair, nearest first: each stretch takes the
+    // mass nearest it until it has its share.
+    const pc: number[] = [];
+    const pk: number[] = [];
+    const pd: number[] = [];
+    for (const c of lifted.keys()) {
+      for (let k = 0; k < stretches.length; k++) {
+        const d = dists[k].get(c);
+        if (d === undefined) continue;
+        pc.push(c);
+        pk.push(k);
+        pd.push(d);
+      }
+    }
+    const order = pc.map((_, i) => i);
+    order.sort((i, j) => pd[i] - pd[j] || pc[i] - pc[j] || pk[i] - pk[j]);
+    const carried = stretches.map(() => new Map<number, number>());
+    for (const i of order) {
+      const c = pc[i];
+      const k = pk[i];
+      const left = lifted.get(c)!;
+      if (left <= 1e-9 || quota[k] <= 1e-9) continue;
+      const t = Math.min(left, quota[k]);
+      lifted.set(c, left - t);
+      quota[k] -= t;
+      carried[k].set(c, (carried[k].get(c) ?? 0) + t);
+    }
+    // What found no stretch (cut off, or rounding) stays where it was.
+    for (const [c, m] of lifted) {
+      if (m > 1e-9) this.setRest(f, c, (f.rest.get(c) ?? 0) + m);
+    }
+    for (let k = 0; k < stretches.length; k++) {
+      if (carried[k].size === 0) continue;
+      const s = stretches[k];
+      const o = this.newOrder(
+        OrderKind.Spread,
+        this.cellCentre(s[s.length >> 1]),
+        s,
+        true,
+        carried[k],
+      );
+      this.setDistances(f, o, dists[k]);
+      this.addOrder(f, o);
+    }
+    return true;
+  }
+
+  private setPosture(f: PlayerField, cells: number[], spread: boolean) {
+    f.posture = [...cells];
+    f.postureSpread = spread;
   }
 
   /** Moves `share` of every cell's mass at rest into a new order. */
@@ -452,64 +654,48 @@ export class ArmyField {
   }
 
   /**
-   * G: `share` of the mass at rest flows to `tile`. Returns false (and
-   * moves nothing) when the target cannot be reached over own land.
+   * The border cut into stretches of about STRETCH_CELLS cells (at most
+   * SPREAD_STRETCHES), in turn around the middle of the country.
    */
-  orderMove(p: Player, tile: TileRef, share: number): boolean {
-    this.ensureLand();
-    const f = this.field(p);
-    const goals = this.moveGoals(p, f, tile);
-    if (goals === null) return false;
-    const carried = this.lift(f, share);
-    if (carried.size === 0) return false;
-    this.addOrder(f, {
-      id: this.nextOrderId++,
-      kind: OrderKind.Move,
-      target: tile,
-      targetSmallID: 0,
-      launch: false,
-      speed: 1,
-      goals: goals.cells,
-      spreadGoals: goals.spread,
-      carried,
-      dist: null,
-      distStep: -1,
-      distVersion: -1,
-      distLoss: -1,
-    });
-    return true;
-  }
-
-  /** Spread on the borders: `share` of the mass at rest flows to them. */
-  orderSpread(p: Player, share: number): boolean {
-    this.ensureLand();
-    const f = this.field(p);
-    const goals = this.spreadGoals(p, f);
-    if (goals.length === 0) return false;
-    const carried = this.lift(f, share);
-    if (carried.size === 0) return false;
-    this.addOrder(f, {
-      id: this.nextOrderId++,
-      kind: OrderKind.Spread,
-      target: 0,
-      targetSmallID: 0,
-      launch: false,
-      speed: 1,
-      goals,
-      spreadGoals: false,
-      carried,
-      dist: null,
-      distStep: -1,
-      distVersion: -1,
-      distLoss: -1,
-    });
-    return true;
+  private stretches(f: PlayerField, border: number[]): number[][] {
+    let sx = 0;
+    let sy = 0;
+    let n = 0;
+    for (const [c, l] of f.land) {
+      sx += this.cellX(c) * l;
+      sy += this.cellY(c) * l;
+      n += l;
+    }
+    const cx = n > 0 ? sx / n : 0;
+    const cy = n > 0 ? sy / n : 0;
+    const angle = new Map<number, number>();
+    for (const c of border) {
+      angle.set(c, pseudoAngle(this.cellX(c) - cx, this.cellY(c) - cy));
+    }
+    const sorted = [...border].sort(
+      (a, b) => angle.get(a)! - angle.get(b)! || a - b,
+    );
+    const k = Math.max(
+      1,
+      Math.min(SPREAD_STRETCHES, Math.round(sorted.length / STRETCH_CELLS)),
+    );
+    const out: number[][] = [];
+    for (let i = 0; i < k; i++) {
+      const s = sorted.slice(
+        Math.floor((i * sorted.length) / k),
+        Math.floor(((i + 1) * sorted.length) / k),
+      );
+      if (s.length > 0) out.push(s);
+    }
+    return out;
   }
 
   /**
-   * Reinforcements: `amount` of mass at rest, nearest `front` first, runs
-   * there in forced march and joins the attack on `targetSmallID`.
-   * Returns the mass set on the march.
+   * An AI's reinforcements: `amount` of mass at rest, nearest `front`
+   * first, runs there in forced march and joins the attack on
+   * `targetSmallID` (the AI's own G before an attack; a player's attack
+   * only takes the troops standing there). Returns the mass set on the
+   * march.
    */
   reinforce(
     p: Player,
@@ -546,21 +732,11 @@ export class ArmyField {
       }
       return 0;
     }
-    this.addOrder(f, {
-      id: this.nextOrderId++,
-      kind: OrderKind.Reinforce,
-      target: front,
-      targetSmallID,
-      launch,
-      speed: FORCED_MARCH,
-      goals,
-      spreadGoals: false,
-      carried,
-      dist: null,
-      distStep: -1,
-      distVersion: -1,
-      distLoss: -1,
-    });
+    const o = this.newOrder(OrderKind.Reinforce, front, goals, false, carried);
+    o.targetSmallID = targetSmallID;
+    o.launch = launch;
+    o.speed = FORCED_MARCH;
+    this.addOrder(f, o);
     return taken;
   }
 
@@ -622,6 +798,12 @@ export class ArmyField {
     return b.coast.filter((c) => f.land.has(c));
   }
 
+  /**
+   * Where G at `tile` sends the army: that cell of own land; the stretch of
+   * border nearest it when it lies near a border or beyond one; on the sea,
+   * or beyond the sea, the stretch of own coast nearest it. Null when the
+   * player holds no land at all.
+   */
   private moveGoals(
     p: Player,
     f: PlayerField,
@@ -633,38 +815,57 @@ export class ArmyField {
     let borders = [...new Set([...b.enemy, ...b.wild])];
     if (borders.length === 0) borders = b.ally;
     borders = borders.filter((c) => f.land.has(c)).sort((x, y) => x - y);
-    let nearest: number | null = null;
-    let nearestD = Infinity;
+    const coast = b.coast.filter((c) => f.land.has(c));
     const tx = this.cellX(tc);
     const ty = this.cellY(tc);
-    for (const c of borders) {
-      const dx = this.cellX(c) - tx;
-      const dy = this.cellY(c) - ty;
-      const d = dx * dx + dy * dy;
-      if (d < nearestD) {
-        nearestD = d;
-        nearest = c;
+    const nearestOf = (cells: number[]): number | null => {
+      let best: number | null = null;
+      let bestD = Infinity;
+      for (const c of cells) {
+        const dx = this.cellX(c) - tx;
+        const dy = this.cellY(c) - ty;
+        const d = dx * dx + dy * dy;
+        if (d < bestD) {
+          bestD = d;
+          best = c;
+        }
       }
+      return best;
+    };
+    const stretch = (cells: number[], at: number) =>
+      cells.filter((c) => this.cheb(c, at) <= BORDER_HALF_WIDTH);
+    if (!this.mg.map().isLand(tile)) {
+      // The sea: the army gathers on the coast nearest the spot.
+      const c = nearestOf(coast);
+      if (c === null) return null;
+      return { cells: stretch(coast, c), spread: true };
     }
+    const nearest = nearestOf(borders);
     const nearBorder =
       nearest !== null && this.cheb(nearest, tc) <= BORDER_SNAP;
     if (mine && !nearBorder) {
       if (!f.land.has(tc)) return null;
       return { cells: [tc], spread: false };
     }
+    if (!mine) {
+      // Beyond the sea rather than over a land border: to the coast.
+      const c = nearestOf(coast);
+      if (
+        c !== null &&
+        (nearest === null ||
+          this.cheb(c, tc) + BORDER_SNAP + 1 < this.cheb(nearest, tc))
+      ) {
+        return { cells: stretch(coast, c), spread: true };
+      }
+    }
     if (nearest === null) {
-      // No land border: go to the own cell nearest the target.
       if (!mine) {
         const n = this.nearestOwnCell(f, tc, 12);
         return n === null ? null : { cells: [n], spread: false };
       }
       return { cells: [tc], spread: false };
     }
-    if (!mine && this.cheb(nearest, tc) > 12) return null;
-    const stretch = borders.filter(
-      (c) => this.cheb(c, nearest) <= BORDER_HALF_WIDTH,
-    );
-    return { cells: stretch, spread: true };
+    return { cells: stretch(borders, nearest), spread: true };
   }
 
   // ---- the step ---------------------------------------------------------
@@ -762,22 +963,29 @@ export class ArmyField {
       }
       o.distVersion = f.cellVersion;
       const dist = o.dist;
-      // Flat move lists (from, to, amount): no tuple per move.
-      const movesFrom: number[] = [];
-      const movesTo: number[] = [];
-      const movesV: number[] = [];
+      const aim = this.cellOf(o.target);
+      // The block moves: each cell's whole mass walks into one next cell
+      // once it has crossed its own. Built anew, so a cell that leaves and
+      // one that arrives never mix up.
+      const carried = new Map<number, number>();
+      const prog = new Map<number, number>();
+      const put = (c: number, m: number, q: number) => {
+        const had = carried.get(c) ?? 0;
+        const all = had + m;
+        // Mass that merges walks on at its mass-weighted progress.
+        prog.set(c, all > 0 ? ((prog.get(c) ?? 0) * had + q * m) / all : 0);
+        carried.set(c, all);
+      };
       let arrived = 0;
       const arrivedAt: number[] = [];
       for (const [c, m] of o.carried) {
         const d = dist.get(c);
         if (d === undefined) {
           // Cut off from the goal: it stops here.
-          o.carried.delete(c);
           this.setRest(f, c, (f.rest.get(c) ?? 0) + m);
           continue;
         }
         if (d === 0) {
-          o.carried.delete(c);
           if (o.kind === OrderKind.Reinforce) {
             // Gathered, then handed over once per step (see joinAttack).
             this.setRest(f, c, (f.rest.get(c) ?? 0) + m);
@@ -789,56 +997,73 @@ export class ArmyField {
           continue;
         }
         if (m < 1) {
-          o.carried.delete(c);
           this.setRest(f, c, (f.rest.get(c) ?? 0) + m);
           continue;
         }
-        // Downhill neighbours share the moving part.
-        const next: number[] = [];
-        const cx = this.cellX(c);
-        const cy = this.cellY(c);
-        for (let i = 0; i < 8; i++) {
-          const x = cx + NX[i];
-          const y = cy + NY[i];
-          if (x < 0 || y < 0 || x >= this.cw || y >= this.ch) continue;
-          const n = y * this.cw + x;
-          if (dist.get(n) === d - 1) next.push(n);
+        const n = this.nextCell(c, d, dist, aim);
+        if (n < 0) {
+          put(c, m, o.prog.get(c) ?? 0);
+          continue;
         }
-        if (next.length === 0) continue;
-        const centre = this.cellCentre(next[0]);
+        const centre = this.cellCentre(n);
         let speed = o.speed / marchCost(map, centre, polar);
         if (events.length > 0) {
           speed *= worldEventArmySpeed(map, events, centre, tick);
         }
-        const rate = Math.min(0.9, MARCH_RATE * speed);
-        const moving = m * rate;
-        for (const n of next) {
-          movesFrom.push(c);
-          movesTo.push(n);
-          movesV.push(moving / next.length);
-        }
+        const q = (o.prog.get(c) ?? 0) + Math.min(1, MARCH_CELLS * speed);
+        if (q >= 1) put(n, m, q - 1);
+        else put(c, m, q);
       }
-      for (let k = 0; k < movesFrom.length; k++) {
-        const from = movesFrom[k];
-        const to = movesTo[k];
-        const v = movesV[k];
-        const left = (o.carried.get(from) ?? 0) - v;
-        if (left > 1e-9) o.carried.set(from, left);
-        else o.carried.delete(from);
-        o.carried.set(to, (o.carried.get(to) ?? 0) + v);
+      o.carried = carried;
+      o.prog = prog;
+      // Where each cell walks next, for the client's smooth motion.
+      o.next.clear();
+      for (const c of carried.keys()) {
+        const d = dist.get(c);
+        if (d === undefined || d === 0) continue;
+        const n = this.nextCell(c, d, dist, aim);
+        if (n >= 0) o.next.set(c, n);
       }
       if (arrived > 0 && !this.joinAttack(p, f, o, arrived, arrivedAt)) {
         // The front is gone: the rest of the column stops where it is.
-        for (const [c, m] of o.carried) {
-          this.setRest(f, c, (f.rest.get(c) ?? 0) + m);
-        }
-        o.carried.clear();
+        this.stop(f, o);
       }
       if (o.carried.size === 0) done.push(o);
     }
     if (done.length > 0) f.orders = f.orders.filter((o) => !done.includes(o));
     // Every order's distances now cover the cells gained so far.
     f.gained.length = 0;
+  }
+
+  /**
+   * The neighbour one step nearer the goals (`dist` one less) that lies
+   * nearest `aim`, so the army walks straight; -1 if none.
+   */
+  private nextCell(
+    c: number,
+    d: number,
+    dist: Map<number, number>,
+    aim: number,
+  ): number {
+    const cx = this.cellX(c);
+    const cy = this.cellY(c);
+    const ax = this.cellX(aim);
+    const ay = this.cellY(aim);
+    let best = -1;
+    let bestD = Infinity;
+    for (let i = 0; i < 8; i++) {
+      const x = cx + NX[i];
+      const y = cy + NY[i];
+      if (x < 0 || y < 0 || x >= this.cw || y >= this.ch) continue;
+      const n = y * this.cw + x;
+      if (dist.get(n) !== d - 1) continue;
+      const e = (x - ax) * (x - ax) + (y - ay) * (y - ay);
+      if (e < bestD) {
+        bestD = e;
+        best = n;
+      }
+    }
+    return best;
   }
 
   /** New goals for an order whose goals were all lost. */
@@ -986,7 +1211,9 @@ export class ArmyField {
     m: number,
   ): void {
     if (o.kind === OrderKind.Spread) {
-      this.setRest(f, c, (f.rest.get(c) ?? 0) + m);
+      // H: the same mass on every cell of its stretch.
+      const each = m / o.goals.length;
+      for (const g of o.goals) this.setRest(f, g, (f.rest.get(g) ?? 0) + each);
       return;
     }
     if (o.spreadGoals && o.goals.length > 1) {
@@ -1023,10 +1250,7 @@ export class ArmyField {
     for (const o of f.orders) {
       if (o.kind !== OrderKind.Reinforce || o.targetSmallID !== targetSmallID)
         continue;
-      for (const [c, m] of o.carried) {
-        this.setRest(f, c, (f.rest.get(c) ?? 0) + m);
-      }
-      o.carried.clear();
+      this.stop(f, o);
     }
     f.orders = f.orders.filter((o) => o.carried.size > 0);
   }
@@ -1052,26 +1276,29 @@ export class ArmyField {
   }
 
   /**
-   * Makes the field add up to the player's troops: new troops appear around
-   * the capital, cities and farms; missing ones leave every cell in
-   * proportion.
+   * Makes the field add up to the player's troops: new troops join the
+   * posture (evenly on the border, or where the last G sent the army);
+   * missing ones leave every cell in proportion.
    */
   private settle(p: Player, f: PlayerField): void {
     const delta = p.troops() - f.total();
     if (Math.abs(delta) < 1e-6) return;
     if (delta > 0) {
-      const sources = this.sources(p, f);
-      if (sources.length === 0) {
-        // No source on own land: anywhere it holds land.
+      const cells = this.postureCells(p, f);
+      if (cells.length === 0) {
+        // No border at all: anywhere it holds land.
         let first = -1;
         for (const c of f.land.keys()) if (first < 0 || c < first) first = c;
         if (first < 0) return;
         this.setRest(f, first, (f.rest.get(first) ?? 0) + delta);
         return;
       }
-      let total = 0;
-      for (const s of sources) total += s.w;
-      for (const s of sources) this.blob(f, s.cell, (delta * s.w) / total, 1);
+      if (!f.postureSpread && cells.length === 1) {
+        this.blob(f, cells[0], delta, 1);
+        return;
+      }
+      const each = delta / cells.length;
+      for (const c of cells) this.setRest(f, c, (f.rest.get(c) ?? 0) + each);
       return;
     }
     let need = -delta;
@@ -1098,55 +1325,23 @@ export class ArmyField {
     }
   }
 
-  /** Where troops are born: capital ×3, cities ×2×level, farms ×level. */
-  private sources(p: Player, f: PlayerField): { cell: number; w: number }[] {
-    const out: { cell: number; w: number }[] = [];
-    const spawn = p.spawnTile();
-    if (spawn !== undefined && this.mg.owner(spawn) === p) {
-      out.push({ cell: this.cellOf(spawn), w: 3 });
+  /**
+   * The own cells new troops go to. A spread posture looks at the border
+   * again every POSTURE_REFRESH steps (and when none of its cells is left);
+   * a G posture whose cells were all lost falls back to the border.
+   */
+  private postureCells(p: Player, f: PlayerField): number[] {
+    let cells = f.posture.filter((c) => f.land.has(c));
+    if (!f.postureSpread && cells.length > 0) return cells;
+    if (
+      !f.postureSpread ||
+      cells.length === 0 ||
+      this.stepCount % POSTURE_REFRESH === 0
+    ) {
+      this.setPosture(f, this.spreadGoals(p, f), true);
+      cells = f.posture;
     }
-    for (const u of p.units(UnitType.City, UnitType.Farm)) {
-      if (!u.isActive() || u.isUnderConstruction()) continue;
-      if (this.mg.owner(u.tile()) !== p) continue;
-      const lv = Math.max(1, u.level());
-      out.push({
-        cell: this.cellOf(u.tile()),
-        w: (u.type() === UnitType.City ? 2 : 1) * lv,
-      });
-    }
-    if (out.length === 0) {
-      // Captured capital, no city or farm: the heart of what is left.
-      const c = this.heartCell(f);
-      if (c !== null) out.push({ cell: c, w: 1 });
-    }
-    return out.filter((s) => f.land.has(s.cell));
-  }
-
-  private heartCell(f: PlayerField): number | null {
-    let sx = 0;
-    let sy = 0;
-    let n = 0;
-    for (const [c, l] of f.land) {
-      sx += this.cellX(c) * l;
-      sy += this.cellY(c) * l;
-      n += l;
-    }
-    if (n === 0) return null;
-    const cx = sx / n;
-    const cy = sy / n;
-    let best: number | null = null;
-    let bestD = Infinity;
-    for (const c of f.land.keys()) {
-      const dx = this.cellX(c) - cx;
-      const dy = this.cellY(c) - cy;
-      const d = dx * dx + dy * dy;
-      // Ties by cell index: the land map's order differs after a restore.
-      if (d < bestD || (d === bestD && best !== null && c < best)) {
-        bestD = d;
-        best = c;
-      }
-    }
-    return best;
+    return cells;
   }
 
   // ---- for the client -----------------------------------------------
@@ -1169,7 +1364,15 @@ export class ArmyField {
       if (f !== undefined && p.isAlive() && p.numTilesOwned() > 0) {
         const mass = new Map<number, number>(f.rest);
         for (const o of f.orders) {
-          for (const [c, v] of o.carried) mass.set(c, (mass.get(c) ?? 0) + v);
+          for (const [c, v] of o.carried) {
+            // Marching mass shows part-way into the cell it walks into,
+            // so the client sees it glide instead of hop.
+            const n = o.next.get(c);
+            const q =
+              n !== undefined && f.land.has(n) ? (o.prog.get(c) ?? 0) : 0;
+            mass.set(c, (mass.get(c) ?? 0) + v * (1 - q));
+            if (q > 0) mass.set(n!, (mass.get(n!) ?? 0) + v * q);
+          }
         }
         // Troops fighting in an attack stand on its front.
         for (const a of p.outgoingAttacks()) {
@@ -1219,6 +1422,45 @@ export class ArmyField {
     return out;
   }
 
+  /**
+   * The armies humans have on the march after a G, for the client's
+   * arrows: [ownerSmallID, targetTile, troops, centreX, centreY, etaTicks]
+   * per order, flat. The centre is the marching mass's, in tiles; the time
+   * left is the mean march left on plains.
+   */
+  armies(): number[] {
+    const out: number[] = [];
+    for (const p of this.mg.allPlayers()) {
+      if (p.type() !== PlayerType.Human) continue;
+      const f = this.players.get(p.smallID());
+      if (f === undefined) continue;
+      for (const o of f.orders) {
+        if (o.kind !== OrderKind.Move || o.dist === null) continue;
+        let m = 0;
+        let sx = 0;
+        let sy = 0;
+        let left = 0;
+        for (const [c, v] of o.carried) {
+          m += v;
+          sx += (this.cellX(c) * CELL + CELL / 2) * v;
+          sy += (this.cellY(c) * CELL + CELL / 2) * v;
+          left += ((o.dist.get(c) ?? 0) - (o.prog.get(c) ?? 0)) * v;
+        }
+        if (m < 1) continue;
+        const steps = Math.max(0, left / m) / MARCH_CELLS;
+        out.push(
+          p.smallID(),
+          o.target,
+          Math.round(m),
+          Math.round(sx / m),
+          Math.round(sy / m),
+          Math.ceil(steps * FIELD_STEP),
+        );
+      }
+    }
+    return out;
+  }
+
   // ---- snapshot -------------------------------------------------------
 
   toState(): ArmyFieldState {
@@ -1227,11 +1469,20 @@ export class ArmyField {
       (a, b) => a.smallID - b.smallID,
     );
     for (const f of fields) {
-      if (f.rest.size === 0 && f.orders.length === 0) continue;
+      if (
+        f.rest.size === 0 &&
+        f.orders.length === 0 &&
+        f.posture.length === 0 &&
+        f.postureSpread
+      ) {
+        continue;
+      }
       players.push({
         id: f.smallID,
         restCells: [...f.rest.keys()],
         restMass: [...f.rest.values()],
+        posture: [...f.posture],
+        postureSpread: f.postureSpread,
         orders: f.orders.map((o) => ({
           id: o.id,
           kind: o.kind,
@@ -1243,6 +1494,7 @@ export class ArmyField {
           spreadGoals: o.spreadGoals,
           cells: [...o.carried.keys()],
           mass: [...o.carried.values()],
+          prog: [...o.carried.keys()].map((c) => o.prog.get(c) ?? 0),
         })),
       });
     }
@@ -1264,10 +1516,15 @@ export class ArmyField {
       for (let i = 0; i < ps.restCells.length; i++) {
         f.rest.set(ps.restCells[i], ps.restMass[i]);
       }
+      f.posture = [...(ps.posture ?? [])];
+      f.postureSpread = ps.postureSpread ?? true;
       for (const os of ps.orders) {
         const carried = new Map<number, number>();
+        const prog = new Map<number, number>();
         for (let i = 0; i < os.cells.length; i++) {
           carried.set(os.cells[i], os.mass[i]);
+          const q = os.prog?.[i] ?? 0;
+          if (q > 0) prog.set(os.cells[i], q);
         }
         f.orders.push({
           id: os.id,
@@ -1279,6 +1536,8 @@ export class ArmyField {
           goals: [...os.goals],
           spreadGoals: os.spreadGoals,
           carried,
+          prog,
+          next: new Map(),
           dist: null,
           distStep: -1,
           distVersion: -1,
@@ -1297,6 +1556,8 @@ export interface ArmyFieldState {
     id: number;
     restCells: number[];
     restMass: number[];
+    posture?: number[];
+    postureSpread?: boolean;
     orders: {
       id: number;
       kind: number;
@@ -1308,6 +1569,7 @@ export interface ArmyFieldState {
       spreadGoals: boolean;
       cells: number[];
       mass: number[];
+      prog?: number[];
     }[];
   }[];
 }
@@ -1342,4 +1604,17 @@ export function returnTroopsAt(
   p.addTroops(amount);
   const field = armyField(mg);
   if (field !== null && tile !== null) field.deposit(p, tile, amount);
+}
+
+/**
+ * An angle-like number in [0, 4) that grows anticlockwise with the
+ * direction (dx, dy), from plain arithmetic (no trigonometry, so it is the
+ * same on every machine).
+ */
+function pseudoAngle(dx: number, dy: number): number {
+  const s = Math.abs(dx) + Math.abs(dy);
+  if (s === 0) return 0;
+  const p = dy / s;
+  if (dx < 0) return 2 - p;
+  return dy < 0 ? 4 + p : p;
 }

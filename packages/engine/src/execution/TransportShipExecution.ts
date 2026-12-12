@@ -16,7 +16,7 @@ import {
   zTile,
 } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
-import { armyField, LOCAL_RADIUS, returnTroopsAt } from "../game/ArmyField";
+import { armyField, returnTroopsAt } from "../game/ArmyField";
 import { Execution, Game, Player, Unit } from "../game/Game";
 import { targetTransportTile } from "../game/TransportShipUtils";
 import { WaterPathFinder } from "../pathfinding/PathFinder";
@@ -36,12 +36,6 @@ import { AttackExecution } from "./AttackExecution";
 import { isWalledCoast } from "./CoastalBatteryExecution";
 
 const malusForRetreat = 25;
-
-/**
- * SovNation living army: a boat waits until at least this share of the
- * troops asked for stands on its coast.
- */
-export const BOAT_MIN_SHARE = 0.25;
 
 export class TransportShipExecution implements Execution {
   private active = true;
@@ -154,37 +148,24 @@ export class TransportShipExecution implements Execution {
 
     this.src = src;
 
-    // SovNation living army: the boat takes the mass standing on that coast,
-    // and nothing else.
+    // SovNation living army: the troops nearest the coast embark, wherever
+    // they stand, without a column crossing the country.
     const field = armyField(mg);
     if (field !== null) {
-      const onCoast = field.restNear(this.attacker, src, LOCAL_RADIUS);
-      if (onCoast < Math.max(1, this.troops * BOAT_MIN_SHARE)) {
-        // (Almost) nobody on that coast: what is missing marches there
-        // instead (as with G), and the next boat order embarks them. No
-        // boat leaves with a handful of men.
-        const f = field.field(this.attacker);
-        const rest = f.total() - f.marching() - onCoast;
-        const missing = this.troops - onCoast;
-        const marching =
-          rest >= 1 &&
-          field.orderMove(this.attacker, src, Math.min(1, missing / rest));
+      const taken = field.take(this.attacker, src, this.troops, Infinity);
+      this.troops = Math.floor(taken);
+      if (taken > this.troops) {
+        field.deposit(this.attacker, src, taken - this.troops);
+      }
+      if (this.troops <= 0) {
         mg.displayMessage(
-          marching
-            ? "events_display.boat_troops_marching"
-            : "events_display.boat_no_troops_on_coast",
+          "events_display.boat_no_troops_free",
           MessageType.ATTACK_FAILED,
           this.attacker.id(),
         );
         this.active = false;
         return;
       }
-      this.troops = Math.floor(Math.min(this.troops, onCoast));
-      if (this.troops <= 0) {
-        this.active = false;
-        return;
-      }
-      field.take(this.attacker, src, this.troops, LOCAL_RADIUS);
     }
 
     this.boat = this.attacker.buildUnit(UnitType.TransportShip, this.src, {

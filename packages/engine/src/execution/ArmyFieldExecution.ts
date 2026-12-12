@@ -82,6 +82,7 @@ export class ArmyFieldExecution implements Execution {
     if (d.cells.length === 0 && marching.length === 0 && !this.hadMarching) {
       return;
     }
+    const armies = this.field.armies();
     this.hadMarching = marching.length > 0;
     this.mg.addUpdate({
       type: GameUpdateType.ArmyField,
@@ -91,6 +92,7 @@ export class ArmyFieldExecution implements Execution {
       cells: d.cells,
       values: d.values,
       marching,
+      armies,
     });
   }
 
@@ -139,6 +141,7 @@ const OrderSchema = z.object({
   spreadGoals: z.boolean(),
   cells: z.array(zInt()),
   mass: z.array(z.number()),
+  prog: z.array(z.number()).optional(),
 });
 
 const ArmyFieldExecStateSchema = z.object({
@@ -151,6 +154,8 @@ const ArmyFieldExecStateSchema = z.object({
         id: zInt(),
         restCells: z.array(zInt()),
         restMass: z.array(z.number()),
+        posture: z.array(zInt()).optional(),
+        postureSpread: z.boolean().optional(),
         orders: z.array(OrderSchema),
       }),
     ),

@@ -10,6 +10,8 @@ export interface UIState {
   buildCategory?: number | null;
   /** SovNation: the next click on the map marches the army there (as G). */
   marchArmed?: boolean;
+  /** SovNation: G is held down; the army follows the cursor. */
+  armyHold?: boolean;
   /** SovNation: the next click on the map drops an airlift there. */
   airliftArmed?: boolean;
   /** SovNation: the next click on the sea sends part of a fleet there. */

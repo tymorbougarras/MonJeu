@@ -289,7 +289,16 @@ export class DoBoatAttackEvent implements GameEvent {
   constructor(public readonly tile?: TileRef) {}
 }
 
-export class DoGroundAttackEvent implements GameEvent {}
+/**
+ * SovNation G: pressed (down) or let go. While it is held, the army
+ * follows the cursor (ClientGameRunner) and lights up (ArmyOrdersController).
+ */
+export class ArmyHoldEvent implements GameEvent {
+  constructor(public readonly down: boolean) {}
+}
+
+/** SovNation H: spread the army evenly on all the borders. */
+export class SpreadArmyEvent implements GameEvent {}
 
 export class DoRetaliateAttackEvent implements GameEvent {}
 
@@ -422,6 +431,8 @@ export class InputHandler {
   private shiftHeld = false;
   private keybinds: Record<string, string> = {};
   private keybindAndEvent: Array<[string, KeybindEntry]> = [];
+  /** SovNation: G is held down. */
+  private armyHeld = false;
   private coordinateGridEnabled = false;
 
   private readonly PAN_SPEED = 5;
@@ -575,8 +586,9 @@ export class InputHandler {
     this.addKeybindAndEvent(this.keybinds.boatAttack, () => {
       this.eventBus.emit(new DoBoatAttackEvent());
     });
-    this.addKeybindAndEvent(this.keybinds.groundAttack, () => {
-      this.eventBus.emit(new DoGroundAttackEvent());
+    // G is held, not tapped: see the keydown and keyup listeners.
+    this.addKeybindAndEvent(this.keybinds.spreadArmy, () => {
+      this.eventBus.emit(new SpreadArmyEvent());
     });
     this.addKeybindAndEvent(this.keybinds.retaliateAttack, () => {
       this.eventBus.emit(new DoRetaliateAttackEvent());
@@ -840,6 +852,10 @@ export class InputHandler {
       () => {
         this.activeKeys.clear();
         this.uiState.preventStacking = false;
+        if (this.armyHeld) {
+          this.armyHeld = false;
+          this.eventBus.emit(new ArmyHoldEvent(false));
+        }
         this.zoomKeysHeldBeforeControl.clear();
         this.shiftHeld = false;
         if (this.alternateView) {
@@ -960,6 +976,15 @@ export class InputHandler {
 
         if (this.keybindMatchesEvent(e, this.keybinds.preventStacking)) {
           this.uiState.preventStacking = true;
+        }
+        // SovNation G: the army follows the cursor while the key is held.
+        if (
+          this.keybindMatchesEvent(e, this.keybinds.groundAttack) &&
+          !e.repeat &&
+          !this.armyHeld
+        ) {
+          this.armyHeld = true;
+          this.eventBus.emit(new ArmyHoldEvent(true));
         }
         if (this.keybindMatchesEvent(e, this.keybinds.toggleView)) {
           e.preventDefault();
@@ -1112,6 +1137,13 @@ export class InputHandler {
     window.addEventListener(
       "keyup",
       (e) => {
+        if (
+          this.armyHeld &&
+          e.code === this.parseKeybind(this.keybinds.groundAttack).code
+        ) {
+          this.armyHeld = false;
+          this.eventBus.emit(new ArmyHoldEvent(false));
+        }
         const hold = this.parseKeybind(this.keybinds.preventStacking);
         // macOS can swallow H's keyup while Cmd is held. Reset on Cmd release
         // before the text-input guard as focus may have moved into a menu.

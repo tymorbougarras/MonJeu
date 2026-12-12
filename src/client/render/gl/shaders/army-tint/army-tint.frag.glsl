@@ -8,13 +8,17 @@ precision highp usampler2D;
 // game ticks, so a paused game stands still). Pixel-art finish: an ordered
 // dither turns the darkness into a few steps of darker pixels, more of them
 // where the mass is denser. Black at most uMax opaque over the colour: the
-// country's own hue, at most that much darker, never black.
+// country's own hue, at most that much darker, never black. Other
+// countries' armies read a little lighter than mine; while G is held
+// (uFocus), mine glows champagne and the others fade.
 
 uniform usampler2D uTiles; // R16UI, owner in the low bits
 uniform usampler2D uField; // RGBA16UI: ownerA, prevA<<8|nextA, ownerB, prevB<<8|nextB
 uniform float uAlpha;
 uniform float uCell;
 uniform float uMax;
+uniform uint uMine;   // my smallID (0: none)
+uniform float uFocus; // 0..1: G held, my army lights up
 
 in vec2 vTile;
 out vec4 fragColor;
@@ -78,8 +82,15 @@ void main() {
 
   // Contrast: a country spread thin stays light, a packed army reads dark;
   // then 5 dithered steps.
-  float g = smoothstep(0.04, 0.7, d);
+  bool mine = uMine != 0u && owner == uMine;
+  float g = smoothstep(mine ? 0.02 : 0.04, 0.7, d);
   float q = floor(g * 4.0 + bayer4(t)) / 4.0;
   if (q <= 0.0) discard;
-  fragColor = vec4(0.0, 0.0, 0.0, uMax * q);
+  if (mine) {
+    // Champagne light over my army while G is held, dark otherwise.
+    vec3 lit = vec3(0.95, 0.86, 0.62);
+    fragColor = vec4(lit * uFocus, uMax * q * (1.0 + 0.4 * uFocus));
+    return;
+  }
+  fragColor = vec4(0.0, 0.0, 0.0, uMax * q * (0.8 - 0.5 * uFocus));
 }

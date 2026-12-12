@@ -42,7 +42,9 @@ async function start() {
     "big_plains",
     { infiniteGold: true, instantBuild: true },
     [
-      new PlayerInfo("me", PlayerType.Human, null, "me_id"),
+      // An AI: only AIs' attacks pull reinforcements (a player brings the
+      // army with G first).
+      new PlayerInfo("me", PlayerType.Nation, null, "me_id"),
       new PlayerInfo("enemy", PlayerType.Human, null, "enemy_id"),
     ],
     undefined,
@@ -71,6 +73,12 @@ async function start() {
 
 /** A surprise attack from the far capital: all of it comes in forced march. */
 function surpriseAttack() {
+  const f = field.field(me);
+  const total = f.total();
+  f.rest.clear();
+  f.rest.set(field.cellOf(game.ref(28, 28)), total);
+  f.posture = [field.cellOf(game.ref(28, 28))];
+  f.postureSpread = false;
   game.addExecution(
     new AttackExecution(50_000, me, enemy.id(), null, true, game.ref(119, 70)),
   );

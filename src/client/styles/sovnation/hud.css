@@ -592,22 +592,11 @@ body.in-game .ops-troops span {
   align-items: center;
   gap: 4px;
 }
-body.in-game .ops-share {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 6px;
-  border-radius: var(--hud-radius-sm);
-  background: rgb(255 255 255 / 0.04);
+body.in-game .ops-share-now {
+  padding: 0 8px;
+  border-radius: 999px;
   border: 1px solid var(--hud-hairline);
-}
-body.in-game .ops-share-label {
-  font-size: 12px;
-  color: rgb(243 236 225 / 0.8);
-}
-body.in-game .ops-share input[type="range"] {
-  width: 100%;
-  accent-color: #8b3fd9;
+  color: var(--sn-title-cream, #e8d9b5);
 }
 body.in-game .ops-chips {
   display: flex;
@@ -784,9 +773,12 @@ body.in-game .fronts-more {
    army, airlift, fleet), the pointer over the map turns into a gold
    crosshair with the order's badge: you see at once that the next click
    places it. OperationsPanel toggles the body classes. */
-body.in-game.sov-armed-march #game-input-overlay {
+/* The army cursor (G held, or Move the army armed): an aim ring and a
+   banner, so it is plain the army is being moved. */
+body.in-game.sov-armed-march #game-input-overlay,
+body.in-game.sov-army-hold #game-input-overlay {
   cursor:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32' shape-rendering='crispEdges'%3E%3Ccircle cx='9' cy='9' r='6' fill='none' stroke='%231c1424' stroke-width='4'/%3E%3Ccircle cx='9' cy='9' r='6' fill='none' stroke='%23f1dca6' stroke-width='2'/%3E%3Crect x='8' y='8' width='2' height='2' fill='%23f1dca6'/%3E%3Crect x='14' y='14' width='17' height='17' rx='6' fill='%231c1424'/%3E%3Crect x='15' y='15' width='15' height='15' rx='5' fill='%238e1a3c' stroke='%23d7b46a' stroke-width='1.5'/%3E%3Cpolyline points='18,18 22,22.5 18,27' fill='none' stroke='%23f3ece1' stroke-width='2.2'/%3E%3Cpolyline points='23,18 27,22.5 23,27' fill='none' stroke='%23f3ece1' stroke-width='2.2'/%3E%3C/svg%3E")
+    url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='32'%20height='32'%20viewBox='0%200%2032%2032'%3E%3Ccircle%20cx='9'%20cy='9'%20r='6.5'%20fill='none'%20stroke='%231c1424'%20stroke-width='4'/%3E%3Ccircle%20cx='9'%20cy='9'%20r='6.5'%20fill='none'%20stroke='%23f1dca6'%20stroke-width='2'/%3E%3Crect%20x='8'%20y='8'%20width='2'%20height='2'%20fill='%23f1dca6'/%3E%3Crect%20x='12'%20y='12'%20width='20'%20height='20'%20rx='7'%20fill='%231c1424'/%3E%3Crect%20x='13'%20y='13'%20width='18'%20height='18'%20rx='6'%20fill='%238e1a3c'%20stroke='%23d7b46a'%20stroke-width='1.5'/%3E%3Crect%20x='17'%20y='16'%20width='2'%20height='12'%20rx='1'%20fill='%23f3ece1'/%3E%3Cpath%20d='M19%2016.5%20L28%2019%20L19%2022.5%20Z'%20fill='%23f3ece1'/%3E%3C/svg%3E")
       9 9,
     crosshair !important;
 }
@@ -826,4 +818,65 @@ body.in-game button.sn-hud-btn.bg-malibu-blue:not(:disabled) {
   box-shadow:
     0 4px 0 0 rgb(0 0 0 / 0.45),
     0 8px 26px -8px rgb(179 33 77 / 0.55) !important;
+}
+
+/* ------------------------------------------------------- army arrows */
+
+/* Where my army marches (ArmyOrdersController): a dashed cream arrow from
+   the marching mass to its target, and a pill "troops · time left". */
+.sov-army-orders {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 2;
+  overflow: visible;
+}
+.sov-army-orders .sao-shadow,
+.sov-army-orders .sao-head-shadow {
+  fill: none;
+  stroke: rgb(20 12 26 / 0.75);
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sov-army-orders .sao-line {
+  fill: none;
+  stroke: #f1dca6;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 10 9;
+  animation: sao-march 0.9s linear infinite;
+}
+.sov-army-orders .sao-head {
+  fill: none;
+  stroke: #f1dca6;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@keyframes sao-march {
+  to {
+    stroke-dashoffset: -19;
+  }
+}
+.sov-army-orders .sao-label rect {
+  fill: rgb(28 20 36 / 0.92);
+  stroke: rgb(215 180 106 / 0.85);
+  stroke-width: 1.5;
+}
+.sov-army-orders .sao-label text {
+  fill: #f3ece1;
+  font: 16px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.sov-army-orders .sao-ring {
+  fill: none;
+  stroke: #f1dca6;
+  stroke-width: 3;
+  stroke-dasharray: 6 6;
+}
+:root.reduce-motion .sov-army-orders .sao-line {
+  animation: none;
 }

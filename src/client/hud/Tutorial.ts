@@ -119,7 +119,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   // attacks leave from them.
   {
     id: "army_info",
-    bullets: ["army_info", "army_move", "army_front", "army_spread"],
+    bullets: ["army_info2", "army_g", "army_h", "army_front"],
     manual: true,
   },
   // Long-running: stays up (with the nearest tribes marked with the target

@@ -503,6 +503,13 @@ export class MapRenderer {
   /** Set multiple selected units (multi-select). Pass [] to clear. */
   /** SovNation living army: what the troop field drawn as tint holds. */
   private armyTint: ArmyTintState | null = null;
+  private armyFocus = { mine: 0, on: false };
+
+  /** SovNation: G held down (or let go): my army lights up on the map. */
+  setArmyFocus(mine: number, on: boolean): void {
+    this.armyFocus = { mine, on };
+    this.armyTint?.setFocus(mine, on, performance.now());
+  }
 
   /** SovNation living army: a field step (engine ArmyFieldUpdate). */
   applyArmyField(
@@ -517,6 +524,11 @@ export class MapRenderer {
         this.header.mapWidth,
         this.header.mapHeight,
         ARMY_FIELD_CELL,
+      );
+      this.armyTint.setFocus(
+        this.armyFocus.mine,
+        this.armyFocus.on,
+        performance.now(),
       );
       this.renderer?.setArmyTint(this.armyTint);
       // Dev builds: let in-game audits read the tint the GPU draws.

@@ -146,6 +146,10 @@ export class SendArmyIntentEvent implements GameEvent {
   constructor(
     public readonly troops: number,
     public readonly tile: number,
+    /** G held: the army already marching to the last G turns there. */
+    public readonly follow = false,
+    /** Whether to mark the target on the map (not while following). */
+    public readonly mark = true,
   ) {}
 }
 
@@ -1008,7 +1012,12 @@ export class Transport {
 
   private onSendArmyIntent(event: SendArmyIntentEvent) {
     if (!this.isSendableTroops("army", event.troops)) return;
-    this.sendIntent({ type: "army", troops: event.troops, tile: event.tile });
+    this.sendIntent({
+      type: "army",
+      troops: event.troops,
+      tile: event.tile,
+      ...(event.follow ? { follow: true } : {}),
+    });
   }
 
   private onSendGarrisonIntent(event: SendGarrisonIntentEvent) {

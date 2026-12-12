@@ -174,34 +174,95 @@ export class AttackExecution implements Execution {
           ? null
           : (sharedStart ?? this.nearestOwnBorderTile());
       if (field !== null && front !== null) {
-        // SovNation living army: the mass standing near the click leaves
-        // at once; what it lacks runs in from the nearest mass, in forced
-        // march, and joins the attack on arrival.
-        this.startTroops = takeTroopsNear(
-          this.mg,
-          this._owner,
-          front,
-          wanted,
-          LOCAL_RADIUS,
-        );
-        this.lastTile = front;
-        const missing = wanted - this.startTroops;
-        if (this.pullReinforcements && missing >= 1) {
-          field.reinforce(
+        const targetPlayer = this.target.isPlayer()
+          ? (this.target as Player)
+          : null;
+        const versusCountry =
+          targetPlayer !== null && targetPlayer.type() !== PlayerType.Bot;
+        if (versusCountry && this._owner.type() === PlayerType.Human) {
+          // SovNation living army: a player's attack on a country leaves
+          // with the troops standing on that front, and only them. Bring
+          // the army there first (G) for a strong blow.
+          this.startTroops = takeTroopsNear(
+            this.mg,
             this._owner,
             front,
-            this.targetSmallID,
-            missing,
-            this.startTroops < 1,
+            wanted,
+            LOCAL_RADIUS,
           );
-        }
-        if (this.startTroops < 1) {
-          // Nothing here yet: the reinforcements open the attack.
-          if (this.startTroops > 0) {
-            returnTroopsAt(this.mg, this._owner, front, this.startTroops);
+          this.lastTile = front;
+          if (this.startTroops < 1) {
+            if (this.startTroops > 0) {
+              returnTroopsAt(this.mg, this._owner, front, this.startTroops);
+            }
+            this.mg.displayMessage(
+              "events_display.attack_no_troops_here",
+              MessageType.ATTACK_FAILED,
+              this._owner.id(),
+            );
+            this.active = false;
+            return;
           }
-          this.active = false;
-          return;
+          if (
+            this.startTroops < wanted * 0.9 &&
+            wanted - this.startTroops >= 1
+          ) {
+            this.mg.displayMessage(
+              "events_display.attack_few_troops_here",
+              MessageType.ATTACK_FAILED,
+              this._owner.id(),
+              undefined,
+              { troops: renderTroops(this.startTroops) },
+            );
+          }
+        } else if (versusCountry && this.pullReinforcements) {
+          // An AI's attack on a country: the mass near the front leaves at
+          // once; what it lacks runs in from the nearest mass in forced
+          // march and joins the attack on arrival (the AI's own G).
+          this.startTroops = takeTroopsNear(
+            this.mg,
+            this._owner,
+            front,
+            wanted,
+            LOCAL_RADIUS,
+          );
+          this.lastTile = front;
+          const missing = wanted - this.startTroops;
+          if (missing >= 1) {
+            field.reinforce(
+              this._owner,
+              front,
+              this.targetSmallID,
+              missing,
+              this.startTroops < 1,
+            );
+          }
+          if (this.startTroops < 1) {
+            // Nothing here yet: the reinforcements open the attack.
+            if (this.startTroops > 0) {
+              returnTroopsAt(this.mg, this._owner, front, this.startTroops);
+            }
+            this.active = false;
+            return;
+          }
+        } else {
+          // Free land, tribes (and reinforcements that arrived): the
+          // nearest troops leave at once, without a column.
+          this.startTroops = takeTroopsNear(
+            this.mg,
+            this._owner,
+            front,
+            wanted,
+            Infinity,
+          );
+          this.lastTile = front;
+          if (this.startTroops < 1) {
+            if (this.startTroops > 0) {
+              returnTroopsAt(this.mg, this._owner, front, this.startTroops);
+            }
+            this.active = false;
+            return;
+          }
         }
       } else {
         // Take the amount that was actually deducted, not the amount asked

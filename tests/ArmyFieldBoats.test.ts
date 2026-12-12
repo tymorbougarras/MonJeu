@@ -4,6 +4,7 @@ import {
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { ArmyExecution } from "@sovnation/engine/execution/ArmyExecution";
 import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
 import { TransportShipExecution } from "@sovnation/engine/execution/TransportShipExecution";
 import {
@@ -107,30 +108,40 @@ beforeAll(async () => {
 });
 
 describe("living army boats", () => {
-  test("a boat from an empty coast does not leave: its troops march to the coast", () => {
+  test("a boat takes the troops nearest its coast at once, without a column", () => {
+    const f = field.field(me);
+    const total = f.total();
+    // Everybody far inland, at the capital.
+    f.rest.clear();
+    f.rest.set(field.cellOf(me.spawnTile()!), total);
+    f.posture = [field.cellOf(me.spawnTile()!)];
+    f.postureSpread = false;
     expect(field.restNear(me, src, LOCAL_RADIUS)).toBeLessThan(1);
-    const before = me.troops();
-    game.addExecution(new TransportShipExecution(me, dst, 20_000));
-    run(2);
-    expect(transports(me)).toHaveLength(0);
-    expect(me.troops()).toBeGreaterThanOrEqual(before);
-    // The share asked for is on its way, nothing more.
-    expect(field.field(me).orders).toHaveLength(1);
-    const lifted = field.field(me).marching();
-    expect(lifted).toBeGreaterThan(15_000);
-    expect(lifted).toBeLessThan(25_000);
-  });
-
-  test("once the army stands on the coast, the boat carries it", () => {
-    for (let i = 0; i < 300 && field.field(me).orders.length > 0; i++) run(5);
-    const onCoast = field.restNear(me, src, LOCAL_RADIUS);
-    expect(onCoast).toBeGreaterThan(10_000);
     game.addExecution(new TransportShipExecution(me, dst, 20_000));
     run(2);
     const boats = transports(me);
     expect(boats).toHaveLength(1);
-    expect(boats[0].troops()).toBeGreaterThan(0);
-    expect(boats[0].troops()).toBeLessThanOrEqual(20_000);
+    expect(boats[0].troops()).toBe(20_000);
+    // Nothing set off on a march.
+    expect(f.orders).toHaveLength(0);
+    run(5);
+    expect(f.total()).toBeCloseTo(me.troops(), 0);
+  });
+
+  test("once the army stands on the coast, the boat carries it", () => {
+    game.addExecution(new ArmyExecution(me, src, 60_000));
+    run(1);
+    for (let i = 0; i < 300 && field.field(me).orders.length > 0; i++) run(5);
+    const onCoast = field.restNear(me, src, LOCAL_RADIUS);
+    expect(onCoast).toBeGreaterThan(10_000);
+    const sailing = transports(me).length;
+    game.addExecution(new TransportShipExecution(me, dst, 20_000));
+    run(2);
+    const boats = transports(me);
+    expect(boats).toHaveLength(sailing + 1);
+    const boat = boats[boats.length - 1];
+    expect(boat.troops()).toBeGreaterThan(0);
+    expect(boat.troops()).toBeLessThanOrEqual(20_000);
     // The field and the pool still agree.
     run(5);
     expect(field.field(me).total()).toBeCloseTo(me.troops(), 0);

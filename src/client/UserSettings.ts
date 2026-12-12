@@ -26,7 +26,9 @@ import type { RandomNameStyle } from "./PlayerName";
 export function getDefaultKeybinds(isMac: boolean): Record<string, string> {
   return {
     toggleView: "Space",
-    preventStacking: "KeyH",
+    // SovNation: H spreads the army on the borders; V keeps a new building
+    // from stacking onto (upgrading) a nearby one.
+    preventStacking: "KeyV",
     coordinateGrid: "KeyM",
     performanceOverlay: "Shift+KeyD",
     buildCity: "Digit1",
@@ -43,6 +45,7 @@ export function getDefaultKeybinds(isMac: boolean): Record<string, string> {
     attackRatioUp: "KeyY",
     boatAttack: "KeyB",
     groundAttack: "KeyG",
+    spreadArmy: "KeyH",
     retaliateAttack: "Shift+KeyR",
     requestAlliance: "KeyK",
     breakAlliance: "KeyL",
