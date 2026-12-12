@@ -215,15 +215,15 @@ describe("Nation economy at the start", () => {
     },
   );
 
-  // Real city costs: 500k for the third, 1M from the fourth on. Harder nations start saving
-  // later and inflate cities less while they do.
+  // Real city costs: 500k for the third, 1M for the fourth, then 500k more each (SovNation).
+  // Harder nations start saving later and inflate cities less while they do.
   it.each([
     [Difficulty.Medium, 2, 500_000n],
-    [Difficulty.Medium, 4, 4_200_000n],
+    [Difficulty.Medium, 4, 6_300_000n],
     [Difficulty.Hard, 3, 1_000_000n],
-    [Difficulty.Hard, 4, 3_400_000n],
-    [Difficulty.Impossible, 4, 1_000_000n],
-    [Difficulty.Impossible, 5, 3_000_000n],
+    [Difficulty.Hard, 4, 5_100_000n],
+    [Difficulty.Impossible, 4, 1_500_000n],
+    [Difficulty.Impossible, 5, 6_000_000n],
   ])(
     "%s: with %i cities the next one feels like %i",
     (difficulty, owned, perceived) => {
@@ -237,14 +237,14 @@ describe("Nation economy at the start", () => {
     },
   );
 
-  // A MIRV and a hydrogen bomb cost 30M: Hard saves for it within 5 minutes of income, Impossible
+  // A MIRV and a hydrogen bomb cost 38M: Hard saves for it within 5 minutes of income, Impossible
   // within 6, and income earned so far counts twice as the current rate
   it.each([
-    [Difficulty.Medium, 4, 0n, 4_200_000n],
-    [Difficulty.Hard, 4, 2_900_000n, 1_000_000n],
-    [Difficulty.Hard, 4, 3_000_000n, 3_400_000n],
-    [Difficulty.Impossible, 5, 2_400_000n, 1_000_000n],
-    [Difficulty.Impossible, 5, 2_500_000n, 3_000_000n],
+    [Difficulty.Medium, 4, 0n, 6_300_000n],
+    [Difficulty.Hard, 4, 3_700_000n, 1_500_000n],
+    [Difficulty.Hard, 4, 3_800_000n, 5_100_000n],
+    [Difficulty.Impossible, 5, 3_100_000n, 2_000_000n],
+    [Difficulty.Impossible, 5, 3_200_000n, 6_000_000n],
   ])(
     "%s: with %i cities and %i gold earned in the first minute, the next city feels like %i",
     (difficulty, owned, income, perceived) => {
@@ -370,7 +370,7 @@ describe("Nation structure upgrades", () => {
   });
 
   // A SAM guarding a level-10 city and a level-6 SAM guarding a level-100 city. 15M beyond the
-  // 30M savings pays for five SAM levels at 3M.
+  // 38M savings pays for five SAM levels at 3M.
   it.each([
     ["first raises a SAM below level 5 to 5", 1, 5, 6],
     ["then the one guarding the most", 5, 5, 11],
@@ -388,7 +388,7 @@ describe("Nation structure upgrades", () => {
     };
     const small = guarded(20, smallLevel, 10);
     const big = guarded(120, 6, 100);
-    nation.addGold(45_000_000n);
+    nation.addGold(53_000_000n);
     game.endSpawnPhase();
     expect(behavior["maybeSpawnStructure"](UnitType.SAMLauncher)).toBe(true);
     game.executeNextTick();
@@ -397,7 +397,7 @@ describe("Nation structure upgrades", () => {
   });
 
   // Ports are due (cities disabled: one city per 2000 tiles), and nothing else is. Without silos
-  // the nation saves up for a SAM (1.5M).
+  // the nation saves up for a SAM (1M).
   function withPort(
     difficulty: Difficulty,
     { shortCoast, gold = 5_000_000n }: { shortCoast: boolean; gold?: bigint },
@@ -450,7 +450,7 @@ describe("Nation structure upgrades", () => {
   // The next port levels cost 250k, 500k, then 1M each. With four city equivalents the nation
   // wants three ports, so two more levels.
   it.each([
-    ["what the gold beyond the 1.5M savings pays for", 2_000_000n, 1],
+    ["what the gold beyond the 1M savings pays for", 1_500_000n, 1],
     ["what the port ratio asks for", 1_000_000_000n, 2],
   ])("upgrades its port by %s", (_, gold, levels) => {
     const { game, behavior, port } = withPort(Difficulty.Hard, {
@@ -474,7 +474,8 @@ describe("Nation structure upgrades", () => {
     const { game, nation, cities } = setup;
     cities(2);
     nation.buildUnit(UnitType.Port, game.ref(24, 50), {});
-    nation.addGold(1_000_000_000n);
+    // SovNation prices keep climbing past 1M, so 50 city levels cost ~640M.
+    nation.addGold(5_000_000_000n);
     expect(setup.behavior.handleStructures()).toBe(true);
     game.endSpawnPhase();
     game.executeNextTick();
@@ -668,18 +669,18 @@ describe("Nation nuke reserve from a high starting gold", () => {
     return { ...setup, spendAll };
   }
 
-  // On top of the 30M saved for a MIRV and a hydrogen bomb
+  // On top of the 38M saved for a MIRV and a hydrogen bomb; bought bombs count at 8M each
   it.each([
     [Difficulty.Hard, 0, 60_000_000n],
     [Difficulty.Impossible, 0, 100_000_000n],
-    [Difficulty.Impossible, 10, 50_000_000n],
+    [Difficulty.Impossible, 10, 20_000_000n],
   ])(
     "%s with %i hydrogen bombs bought keeps %i for nukes",
     (difficulty, nukes, reserve) => {
       const { nation, spendAll } = richNation(difficulty, nukes);
       spendAll();
       expect(nation.gold()).toBeGreaterThanOrEqual(reserve);
-      expect(nation.gold()).toBeLessThan(reserve + 31_000_000n);
+      expect(nation.gold()).toBeLessThan(reserve + 39_000_000n);
     },
   );
 
@@ -702,7 +703,7 @@ describe("Nation nuke reserve from a high starting gold", () => {
     });
     game.recordMirvLaunch();
     game.recordMirvLaunch();
-    expect(behavior["nukeReserve"]()).toBe(100_000_000n - 25_000_000n);
+    expect(behavior["nukeReserve"]()).toBe(100_000_000n - 30_000_000n);
   });
 
   it.each([
@@ -714,11 +715,12 @@ describe("Nation nuke reserve from a high starting gold", () => {
   });
 });
 
-// After first saving up a MIRV and a hydrogen bomb (30M), structures pause every other 15s
+// After first saving up a MIRV and a hydrogen bomb (38M), structures pause every other 15s
+// until twice that is saved
 describe("Nation structure pauses after saving up", () => {
   it.each([
     [40_000_000n, true],
-    [60_000_000n, false],
+    [80_000_000n, false],
   ])("with %i gold, pauses: %s", (gold, paused) => {
     const { game, nation, behavior } = setupCoast({
       difficulty: Difficulty.Hard,

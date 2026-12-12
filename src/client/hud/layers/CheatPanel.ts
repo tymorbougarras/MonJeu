@@ -4,6 +4,7 @@ import { EventBus } from "@sovnation/shared/EventBus";
 import { html, LitElement, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { Controller } from "../../Controller";
+import { AttackRatioEvent } from "../../InputHandler";
 import { SendCheatIntentEvent } from "../../Transport";
 import { translateText } from "../../Utils";
 import { GameView } from "../../view";
@@ -29,6 +30,9 @@ export class CheatPanel extends LitElement implements Controller {
   @state() private lastCheat: SoloCheat | null = null;
   private progress = 0;
   private swallowed = new Set<string>();
+  // The code's first letter still reaches the game (T lowers the attack
+  // ratio by default): what it changed is undone once the code is complete.
+  private ratioDrift = 0;
 
   createRenderRoot() {
     return this;
@@ -38,14 +42,21 @@ export class CheatPanel extends LitElement implements Controller {
     this.open = false;
     this.lastCheat = null;
     this.progress = 0;
+    this.ratioDrift = 0;
     window.addEventListener("keydown", this.onKeyDown, { capture: true });
     window.addEventListener("keyup", this.onKeyUp, { capture: true });
+    this.eventBus.on(AttackRatioEvent, this.onAttackRatio);
     return () => {
       window.removeEventListener("keydown", this.onKeyDown, { capture: true });
       window.removeEventListener("keyup", this.onKeyUp, { capture: true });
+      this.eventBus.off(AttackRatioEvent, this.onAttackRatio);
       this.open = false;
     };
   }
+
+  private onAttackRatio = (e: AttackRatioEvent) => {
+    if (this.progress > 0) this.ratioDrift += e.attackRatio;
+  };
 
   private isSolo(): boolean {
     return this.game?.config().gameConfig().gameType === GameType.Singleplayer;
@@ -73,6 +84,7 @@ export class CheatPanel extends LitElement implements Controller {
       this.progress++;
     } else {
       this.progress = key === CHEAT_CODE[0] ? 1 : 0;
+      this.ratioDrift = 0;
     }
     if (this.progress >= 2) {
       e.preventDefault();
@@ -82,6 +94,9 @@ export class CheatPanel extends LitElement implements Controller {
     if (this.progress === CHEAT_CODE.length) {
       this.progress = 0;
       this.open = true;
+      const drift = this.ratioDrift;
+      this.ratioDrift = 0;
+      if (drift !== 0) this.eventBus.emit(new AttackRatioEvent(-drift));
     }
   };
 

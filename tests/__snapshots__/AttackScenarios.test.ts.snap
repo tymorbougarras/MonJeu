@@ -2,134 +2,134 @@
 
 exports[`attack scenarios > big_plains equal 20k tiles each, 1M vs 1M, attack 200k 1`] = `
 {
-  "attackerLossPerSecond": 10200,
-  "attackerLossPerTile": 105.2,
+  "attackerLossPerSecond": 10870,
+  "attackerLossPerTile": 157.7,
   "attackerTiles": 20000,
   "attackerTroopsLost": 200000,
   "defenderEliminated": false,
-  "defenderLossPerSecond": 4852,
+  "defenderLossPerSecond": 3446,
   "defenderLossPerTile": 50,
   "defenderTiles": 20000,
-  "defenderTroopsLost": 95100,
+  "defenderTroopsLost": 63400,
   "finished": true,
-  "ticks": 196,
-  "tilesConquered": 1902,
-  "tilesPerSecond": 97.04,
+  "ticks": 184,
+  "tilesConquered": 1268,
+  "tilesPerSecond": 68.91,
 }
 `;
 
 exports[`attack scenarios > big_plains equal 20k tiles each, 200k vs 200k, attack 40k 1`] = `
 {
-  "attackerLossPerSecond": 7407,
-  "attackerLossPerTile": 80.16,
+  "attackerLossPerSecond": 8000,
+  "attackerLossPerTile": 120.1,
   "attackerTiles": 20000,
   "attackerTroopsLost": 40000,
   "defenderEliminated": false,
-  "defenderLossPerSecond": 924.1,
+  "defenderLossPerSecond": 666,
   "defenderLossPerTile": 10,
   "defenderTiles": 20000,
-  "defenderTroopsLost": 4990,
+  "defenderTroopsLost": 3330,
   "finished": true,
-  "ticks": 54,
-  "tilesConquered": 499,
-  "tilesPerSecond": 92.41,
+  "ticks": 50,
+  "tilesConquered": 333,
+  "tilesPerSecond": 66.6,
 }
 `;
 
 exports[`attack scenarios > giant 1M vs 600k tiles, 8M troops all-in vs 1M defender 1`] = `
 {
-  "attackerLossPerSecond": 49070,
-  "attackerLossPerTile": 10.12,
+  "attackerLossPerSecond": 101500,
+  "attackerLossPerTile": 33.64,
   "attackerTiles": 1010406,
-  "attackerTroopsLost": 4671843,
+  "attackerTroopsLost": 8000000,
   "defenderEliminated": false,
-  "defenderLossPerSecond": 7769,
-  "defenderLossPerTile": 1.603,
+  "defenderLossPerSecond": 3709,
+  "defenderLossPerTile": 1.229,
   "defenderTiles": 591663,
-  "defenderTroopsLost": 739638,
+  "defenderTroopsLost": 292290,
   "finished": true,
-  "ticks": 952,
-  "tilesConquered": 461482,
-  "tilesPerSecond": 4848,
+  "ticks": 788,
+  "tilesConquered": 237808,
+  "tilesPerSecond": 3018,
 }
 `;
 
 exports[`attack scenarios > giant 1M vs 600k tiles, 8M vs 8M troops, attack 2M 1`] = `
 {
-  "attackerLossPerSecond": 41410,
-  "attackerLossPerTile": 40.47,
+  "attackerLossPerSecond": 27250,
+  "attackerLossPerTile": 102.7,
   "attackerTiles": 1010406,
   "attackerTroopsLost": 2000000,
   "defenderEliminated": false,
-  "defenderLossPerSecond": 13300,
+  "defenderLossPerSecond": 3447,
   "defenderLossPerTile": 13,
   "defenderTiles": 591663,
-  "defenderTroopsLost": 642512,
+  "defenderTroopsLost": 253045,
   "finished": true,
-  "ticks": 483,
-  "tilesConquered": 49424,
-  "tilesPerSecond": 1023,
+  "ticks": 734,
+  "tilesConquered": 19465,
+  "tilesPerSecond": 265.2,
 }
 `;
 
 exports[`attack scenarios > giant 1M-tile attacker, 8M troops, attack 2M vs 400-tile turtle with 4M (10k/tile) 1`] = `
 {
-  "attackerLossPerSecond": 1555000,
-  "attackerLossPerTile": 4810,
+  "attackerLossPerSecond": 588200,
+  "attackerLossPerTile": 9709,
   "attackerTiles": 1010018,
-  "attackerTroopsLost": 1866286,
-  "defenderEliminated": true,
-  "defenderLossPerSecond": 2483000,
-  "defenderLossPerTile": 7679,
+  "attackerTroopsLost": 2000000,
+  "defenderEliminated": false,
+  "defenderLossPerSecond": 624600,
+  "defenderLossPerTile": 10310,
   "defenderTiles": 388,
-  "defenderTroopsLost": 2979310,
+  "defenderTroopsLost": 2123654,
   "finished": true,
-  "ticks": 12,
-  "tilesConquered": 388,
-  "tilesPerSecond": 323.3,
+  "ticks": 34,
+  "tilesConquered": 206,
+  "tilesPerSecond": 60.59,
 }
 `;
 
 exports[`attack scenarios > giant 1M-tile attacker, 8M troops, attack 2M vs 400-tile turtle with 400k (1k/tile) 1`] = `
 {
-  "attackerLossPerSecond": 144800,
-  "attackerLossPerTile": 149.3,
+  "attackerLossPerSecond": 109200,
+  "attackerLossPerTile": 309.6,
   "attackerTiles": 1010018,
-  "attackerTroopsLost": 57911,
+  "attackerTroopsLost": 120112,
   "defenderEliminated": true,
-  "defenderLossPerSecond": 744800,
+  "defenderLossPerSecond": 270800,
   "defenderLossPerTile": 767.9,
   "defenderTiles": 388,
   "defenderTroopsLost": 297931,
   "finished": true,
-  "ticks": 4,
+  "ticks": 11,
   "tilesConquered": 388,
-  "tilesPerSecond": 970,
+  "tilesPerSecond": 352.7,
 }
 `;
 
 exports[`attack scenarios > giant 400-tile attacker, 1M troops all-in vs 1M-tile defender with 1M 1`] = `
 {
-  "attackerLossPerSecond": 20410,
-  "attackerLossPerTile": 43.02,
+  "attackerLossPerSecond": 16030,
+  "attackerLossPerTile": 55.9,
   "attackerTiles": 388,
   "attackerTroopsLost": 1000000,
   "defenderEliminated": false,
-  "defenderLossPerSecond": 270,
-  "defenderLossPerTile": 0.569,
+  "defenderLossPerSecond": 126.1,
+  "defenderLossPerTile": 0.44,
   "defenderTiles": 1010018,
-  "defenderTroopsLost": 13228,
+  "defenderTroopsLost": 7871,
   "finished": true,
-  "ticks": 490,
-  "tilesConquered": 23246,
-  "tilesPerSecond": 474.4,
+  "ticks": 624,
+  "tilesConquered": 17889,
+  "tilesPerSecond": 286.7,
 }
 `;
 
 exports[`attack scenarios > giant 400-tile attacker, 100k troops, attack 50k vs 1M-tile sparse defender with 1M 1`] = `
 {
-  "attackerLossPerSecond": 1497,
-  "attackerLossPerTile": 53.48,
+  "attackerLossPerSecond": 1623,
+  "attackerLossPerTile": 69.64,
   "attackerTiles": 388,
   "attackerTroopsLost": 50000,
   "defenderEliminated": false,
@@ -138,27 +138,27 @@ exports[`attack scenarios > giant 400-tile attacker, 100k troops, attack 50k vs 
   "defenderTiles": 1010018,
   "defenderTroopsLost": 0,
   "finished": true,
-  "ticks": 334,
-  "tilesConquered": 935,
-  "tilesPerSecond": 27.99,
+  "ticks": 308,
+  "tilesConquered": 718,
+  "tilesPerSecond": 23.31,
 }
 `;
 
 exports[`attack scenarios > giant 600k vs 1M tiles, 1M troops attack 500k vs 8M defender 1`] = `
 {
-  "attackerLossPerSecond": 10640,
-  "attackerLossPerTile": 43.43,
+  "attackerLossPerSecond": 10270,
+  "attackerLossPerTile": 94.5,
   "attackerTiles": 591663,
   "attackerTroopsLost": 500000,
   "defenderEliminated": false,
-  "defenderLossPerSecond": 1715,
+  "defenderLossPerSecond": 760.5,
   "defenderLossPerTile": 7,
   "defenderTiles": 1010406,
-  "defenderTroopsLost": 80584,
+  "defenderTroopsLost": 37037,
   "finished": true,
-  "ticks": 470,
-  "tilesConquered": 11512,
-  "tilesPerSecond": 244.9,
+  "ticks": 487,
+  "tilesConquered": 5291,
+  "tilesPerSecond": 108.6,
 }
 `;
 
@@ -182,26 +182,26 @@ exports[`attack scenarios > plains 1-troop attack vs 50k defender 1`] = `
 
 exports[`attack scenarios > plains 10M-troop attack vs defender with 1 troop 1`] = `
 {
-  "attackerLossPerSecond": 14720,
-  "attackerLossPerTile": 21.78,
+  "attackerLossPerSecond": 19450,
+  "attackerLossPerTile": 43.57,
   "attackerTiles": 5000,
-  "attackerTroopsLost": 108913,
+  "attackerTroopsLost": 217833,
   "defenderEliminated": true,
   "defenderLossPerSecond": 0,
   "defenderLossPerTile": 0,
   "defenderTiles": 5000,
   "defenderTroopsLost": 0,
   "finished": true,
-  "ticks": 74,
+  "ticks": 112,
   "tilesConquered": 5000,
-  "tilesPerSecond": 675.7,
+  "tilesPerSecond": 446.4,
 }
 `;
 
 exports[`attack scenarios > plains 50k attack vs defender with 0 troops 1`] = `
 {
-  "attackerLossPerSecond": 14290,
-  "attackerLossPerTile": 22.22,
+  "attackerLossPerSecond": 18520,
+  "attackerLossPerTile": 44.44,
   "attackerTiles": 5000,
   "attackerTroopsLost": 50000,
   "defenderEliminated": false,
@@ -210,18 +210,18 @@ exports[`attack scenarios > plains 50k attack vs defender with 0 troops 1`] = `
   "defenderTiles": 5000,
   "defenderTroopsLost": 0,
   "finished": true,
-  "ticks": 35,
-  "tilesConquered": 2250,
-  "tilesPerSecond": 642.9,
+  "ticks": 27,
+  "tilesConquered": 1125,
+  "tilesPerSecond": 416.7,
 }
 `;
 
 exports[`attack scenarios > plains 100-tile turtle, 1M troops: conquered outright after one tile 1`] = `
 {
-  "attackerLossPerSecond": 31580,
-  "attackerLossPerTile": 63.15,
+  "attackerLossPerSecond": 47360,
+  "attackerLossPerTile": 94.72,
   "attackerTiles": 9900,
-  "attackerTroopsLost": 6315,
+  "attackerTroopsLost": 9472,
   "defenderEliminated": true,
   "defenderLossPerSecond": 50000,
   "defenderLossPerTile": 100,
@@ -254,73 +254,73 @@ exports[`attack scenarios > plains 100-troop attack vs 1M defender 1`] = `
 
 exports[`attack scenarios > plains 400-tile turtle, 4M troops (10k/tile) under a defense post, attacked with 1M 1`] = `
 {
-  "attackerLossPerSecond": 588200,
-  "attackerLossPerTile": 31250,
+  "attackerLossPerSecond": 555600,
+  "attackerLossPerTile": 32260,
   "attackerTiles": 9600,
   "attackerTroopsLost": 1000000,
   "defenderEliminated": false,
-  "defenderLossPerSecond": 188200,
+  "defenderLossPerSecond": 172200,
   "defenderLossPerTile": 10000,
   "defenderTiles": 400,
-  "defenderTroopsLost": 320000,
+  "defenderTroopsLost": 310000,
   "finished": true,
-  "ticks": 17,
-  "tilesConquered": 32,
-  "tilesPerSecond": 18.82,
+  "ticks": 18,
+  "tilesConquered": 31,
+  "tilesPerSecond": 17.22,
 }
 `;
 
 exports[`attack scenarios > plains 400-tile turtle, 400k troops (1k/tile), attacked with 400k 1`] = `
 {
-  "attackerLossPerSecond": 77570,
-  "attackerLossPerTile": 193.9,
+  "attackerLossPerSecond": 95320,
+  "attackerLossPerTile": 333.6,
   "attackerTiles": 9600,
-  "attackerTroopsLost": 77569,
+  "attackerTroopsLost": 133452,
   "defenderEliminated": true,
-  "defenderLossPerSecond": 301000,
+  "defenderLossPerSecond": 215000,
   "defenderLossPerTile": 752.5,
   "defenderTiles": 400,
   "defenderTroopsLost": 301000,
   "finished": true,
-  "ticks": 10,
+  "ticks": 14,
   "tilesConquered": 400,
-  "tilesPerSecond": 400,
+  "tilesPerSecond": 285.7,
 }
 `;
 
 exports[`attack scenarios > plains big attacker (9500 tiles) vs small defender (500 tiles) 1`] = `
 {
   "attackerLossPerSecond": 7143,
-  "attackerLossPerTile": 135.1,
+  "attackerLossPerTile": 204.1,
   "attackerTiles": 9500,
   "attackerTroopsLost": 10000,
   "defenderEliminated": false,
-  "defenderLossPerSecond": 5286,
+  "defenderLossPerSecond": 3500,
   "defenderLossPerTile": 100,
   "defenderTiles": 500,
-  "defenderTroopsLost": 7400,
+  "defenderTroopsLost": 4900,
   "finished": true,
   "ticks": 14,
-  "tilesConquered": 74,
-  "tilesPerSecond": 52.86,
+  "tilesConquered": 49,
+  "tilesPerSecond": 35,
 }
 `;
 
 exports[`attack scenarios > plains bot vs human defender 1`] = `
 {
-  "attackerLossPerSecond": 4167,
-  "attackerLossPerTile": 80,
+  "attackerLossPerSecond": 4545,
+  "attackerLossPerTile": 120.5,
   "attackerTiles": 5000,
   "attackerTroopsLost": 10000,
   "defenderEliminated": false,
-  "defenderLossPerSecond": 520.8,
+  "defenderLossPerSecond": 377.3,
   "defenderLossPerTile": 10,
   "defenderTiles": 5000,
-  "defenderTroopsLost": 1250,
+  "defenderTroopsLost": 830,
   "finished": true,
-  "ticks": 24,
-  "tilesConquered": 125,
-  "tilesPerSecond": 52.08,
+  "ticks": 22,
+  "tilesConquered": 83,
+  "tilesPerSecond": 37.73,
 }
 `;
 
@@ -344,163 +344,163 @@ exports[`attack scenarios > plains bot vs terra nullius, attack 2k 1`] = `
 
 exports[`attack scenarios > plains defender with defense posts covering the whole border 1`] = `
 {
-  "attackerLossPerSecond": 9091,
-  "attackerLossPerTile": 400,
+  "attackerLossPerSecond": 7143,
+  "attackerLossPerTile": 416.7,
   "attackerTiles": 5000,
   "attackerTroopsLost": 10000,
   "defenderEliminated": false,
-  "defenderLossPerSecond": 227.3,
+  "defenderLossPerSecond": 171.4,
   "defenderLossPerTile": 10,
   "defenderTiles": 5000,
-  "defenderTroopsLost": 250,
+  "defenderTroopsLost": 240,
   "finished": true,
-  "ticks": 11,
-  "tilesConquered": 25,
-  "tilesPerSecond": 22.73,
+  "ticks": 14,
+  "tilesConquered": 24,
+  "tilesPerSecond": 17.14,
 }
 `;
 
 exports[`attack scenarios > plains defender with one defense post at the border 1`] = `
 {
-  "attackerLossPerSecond": 7692,
-  "attackerLossPerTile": 256.4,
+  "attackerLossPerSecond": 6667,
+  "attackerLossPerTile": 277.8,
   "attackerTiles": 5000,
   "attackerTroopsLost": 10000,
   "defenderEliminated": false,
-  "defenderLossPerSecond": 300,
+  "defenderLossPerSecond": 240,
   "defenderLossPerTile": 10,
   "defenderTiles": 5000,
-  "defenderTroopsLost": 390,
+  "defenderTroopsLost": 360,
   "finished": true,
-  "ticks": 13,
-  "tilesConquered": 39,
-  "tilesPerSecond": 30,
+  "ticks": 15,
+  "tilesConquered": 36,
+  "tilesPerSecond": 24,
 }
 `;
 
 exports[`attack scenarios > plains dense defender (200k on 5k tiles, 40/tile, ~half the no-city cap), stack 1.67x their army 1`] = `
 {
-  "attackerLossPerSecond": 19680,
-  "attackerLossPerTile": 29.12,
+  "attackerLossPerSecond": 26000,
+  "attackerLossPerTile": 58.25,
   "attackerTiles": 5000,
-  "attackerTroopsLost": 145611,
+  "attackerTroopsLost": 291229,
   "defenderEliminated": true,
-  "defenderLossPerSecond": 26490,
+  "defenderLossPerSecond": 17500,
   "defenderLossPerTile": 39.21,
   "defenderTiles": 5000,
   "defenderTroopsLost": 196040,
   "finished": true,
-  "ticks": 74,
+  "ticks": 112,
   "tilesConquered": 5000,
-  "tilesPerSecond": 675.7,
+  "tilesPerSecond": 446.4,
 }
 `;
 
 exports[`attack scenarios > plains dense defender (200k on 5k tiles, 40/tile, ~half the no-city cap), stack 1/4 their army 1`] = `
 {
-  "attackerLossPerSecond": 6173,
-  "attackerLossPerTile": 99.01,
+  "attackerLossPerSecond": 6494,
+  "attackerLossPerTile": 148.4,
   "attackerTiles": 5000,
   "attackerTroopsLost": 50000,
   "defenderEliminated": false,
-  "defenderLossPerSecond": 2494,
+  "defenderLossPerSecond": 1751,
   "defenderLossPerTile": 40,
   "defenderTiles": 5000,
-  "defenderTroopsLost": 20200,
+  "defenderTroopsLost": 13480,
   "finished": true,
-  "ticks": 81,
-  "tilesConquered": 505,
-  "tilesPerSecond": 62.35,
+  "ticks": 77,
+  "tilesConquered": 337,
+  "tilesPerSecond": 43.77,
 }
 `;
 
 exports[`attack scenarios > plains dense defender (200k on 5k tiles, 40/tile, ~half the no-city cap), stack 1x their army 1`] = `
 {
-  "attackerLossPerSecond": 19230,
-  "attackerLossPerTile": 65.72,
+  "attackerLossPerSecond": 16810,
+  "attackerLossPerTile": 108.6,
   "attackerTiles": 5000,
   "attackerTroopsLost": 200000,
   "defenderEliminated": false,
-  "defenderLossPerSecond": 11700,
+  "defenderLossPerSecond": 6188,
   "defenderLossPerTile": 40,
   "defenderTiles": 5000,
-  "defenderTroopsLost": 121720,
+  "defenderTroopsLost": 73640,
   "finished": true,
-  "ticks": 104,
-  "tilesConquered": 3043,
-  "tilesPerSecond": 292.6,
+  "ticks": 119,
+  "tilesConquered": 1841,
+  "tilesPerSecond": 154.7,
 }
 `;
 
 exports[`attack scenarios > plains dense defender (200k on 5k tiles, 40/tile, ~half the no-city cap), stack 3/4 their army 1`] = `
 {
-  "attackerLossPerSecond": 14020,
-  "attackerLossPerTile": 88.18,
+  "attackerLossPerSecond": 13510,
+  "attackerLossPerTile": 134.3,
   "attackerTiles": 5000,
   "attackerTroopsLost": 150000,
   "defenderEliminated": false,
-  "defenderLossPerSecond": 6359,
+  "defenderLossPerSecond": 4025,
   "defenderLossPerTile": 40,
   "defenderTiles": 5000,
-  "defenderTroopsLost": 68040,
+  "defenderTroopsLost": 44680,
   "finished": true,
-  "ticks": 107,
-  "tilesConquered": 1701,
-  "tilesPerSecond": 159,
+  "ticks": 111,
+  "tilesConquered": 1117,
+  "tilesPerSecond": 100.6,
 }
 `;
 
 exports[`attack scenarios > plains equal 50k vs 50k, attack 10k 1`] = `
 {
-  "attackerLossPerSecond": 4167,
-  "attackerLossPerTile": 80,
+  "attackerLossPerSecond": 4545,
+  "attackerLossPerTile": 120.5,
   "attackerTiles": 5000,
   "attackerTroopsLost": 10000,
   "defenderEliminated": false,
-  "defenderLossPerSecond": 520.8,
+  "defenderLossPerSecond": 377.3,
   "defenderLossPerTile": 10,
   "defenderTiles": 5000,
-  "defenderTroopsLost": 1250,
+  "defenderTroopsLost": 830,
   "finished": true,
-  "ticks": 24,
-  "tilesConquered": 125,
-  "tilesPerSecond": 52.08,
+  "ticks": 22,
+  "tilesConquered": 83,
+  "tilesPerSecond": 37.73,
 }
 `;
 
 exports[`attack scenarios > plains equal 50k vs 50k, attack 25k 1`] = `
 {
-  "attackerLossPerSecond": 7353,
-  "attackerLossPerTile": 80.13,
+  "attackerLossPerSecond": 7813,
+  "attackerLossPerTile": 120.2,
   "attackerTiles": 5000,
   "attackerTroopsLost": 25000,
   "defenderEliminated": false,
-  "defenderLossPerSecond": 917.6,
+  "defenderLossPerSecond": 650,
   "defenderLossPerTile": 10,
   "defenderTiles": 5000,
-  "defenderTroopsLost": 3120,
+  "defenderTroopsLost": 2080,
   "finished": true,
-  "ticks": 34,
-  "tilesConquered": 312,
-  "tilesPerSecond": 91.76,
+  "ticks": 32,
+  "tilesConquered": 208,
+  "tilesPerSecond": 65,
 }
 `;
 
 exports[`attack scenarios > plains equal 50k vs 50k, attack 50k (all-in) 1`] = `
 {
-  "attackerLossPerSecond": 11630,
-  "attackerLossPerTile": 62.11,
+  "attackerLossPerSecond": 11900,
+  "attackerLossPerTile": 94.34,
   "attackerTiles": 5000,
   "attackerTroopsLost": 50000,
   "defenderEliminated": false,
-  "defenderLossPerSecond": 1872,
+  "defenderLossPerSecond": 1262,
   "defenderLossPerTile": 10,
   "defenderTiles": 5000,
-  "defenderTroopsLost": 8050,
+  "defenderTroopsLost": 5300,
   "finished": true,
-  "ticks": 43,
-  "tilesConquered": 805,
-  "tilesPerSecond": 187.2,
+  "ticks": 42,
+  "tilesConquered": 530,
+  "tilesPerSecond": 126.2,
 }
 `;
 
@@ -578,217 +578,217 @@ exports[`attack scenarios > plains nation vs bot defender 1`] = `
 
 exports[`attack scenarios > plains outmatched 20k vs 200k, attack 4k 1`] = `
 {
-  "attackerLossPerSecond": 1481,
-  "attackerLossPerTile": 97.56,
+  "attackerLossPerSecond": 1818,
+  "attackerLossPerTile": 148.1,
   "attackerTiles": 5000,
   "attackerTroopsLost": 4000,
   "defenderEliminated": false,
-  "defenderLossPerSecond": 607.4,
+  "defenderLossPerSecond": 490.9,
   "defenderLossPerTile": 40,
   "defenderTiles": 5000,
-  "defenderTroopsLost": 1640,
+  "defenderTroopsLost": 1080,
   "finished": true,
-  "ticks": 27,
-  "tilesConquered": 41,
-  "tilesPerSecond": 15.19,
+  "ticks": 22,
+  "tilesConquered": 27,
+  "tilesPerSecond": 12.27,
 }
 `;
 
 exports[`attack scenarios > plains outmatched 20k vs 200k, attack 20k (all-in) 1`] = `
 {
-  "attackerLossPerSecond": 3922,
-  "attackerLossPerTile": 99.01,
+  "attackerLossPerSecond": 4348,
+  "attackerLossPerTile": 148.1,
   "attackerTiles": 5000,
   "attackerTroopsLost": 20000,
   "defenderEliminated": false,
-  "defenderLossPerSecond": 1584,
+  "defenderLossPerSecond": 1174,
   "defenderLossPerTile": 40,
   "defenderTiles": 5000,
-  "defenderTroopsLost": 8080,
+  "defenderTroopsLost": 5400,
   "finished": true,
-  "ticks": 51,
-  "tilesConquered": 202,
-  "tilesPerSecond": 39.61,
+  "ticks": 46,
+  "tilesConquered": 135,
+  "tilesPerSecond": 29.35,
 }
 `;
 
 exports[`attack scenarios > plains overwhelming 200k vs 20k, attack 40k 1`] = `
 {
-  "attackerLossPerSecond": 13330,
-  "attackerLossPerTile": 33.78,
+  "attackerLossPerSecond": 13790,
+  "attackerLossPerTile": 60.15,
   "attackerTiles": 5000,
   "attackerTroopsLost": 40000,
   "defenderEliminated": false,
-  "defenderLossPerSecond": 1579,
+  "defenderLossPerSecond": 917.2,
   "defenderLossPerTile": 4,
   "defenderTiles": 5000,
-  "defenderTroopsLost": 4736,
+  "defenderTroopsLost": 2660,
   "finished": true,
-  "ticks": 30,
-  "tilesConquered": 1184,
-  "tilesPerSecond": 394.7,
+  "ticks": 29,
+  "tilesConquered": 665,
+  "tilesPerSecond": 229.3,
 }
 `;
 
 exports[`attack scenarios > plains small attacker (500 tiles) vs big defender (9500 tiles) 1`] = `
 {
-  "attackerLossPerSecond": 3846,
-  "attackerLossPerTile": 76.92,
+  "attackerLossPerSecond": 4167,
+  "attackerLossPerTile": 114.9,
   "attackerTiles": 500,
   "attackerTroopsLost": 10000,
   "defenderEliminated": false,
-  "defenderLossPerSecond": 250,
+  "defenderLossPerSecond": 181.3,
   "defenderLossPerTile": 5,
   "defenderTiles": 9500,
-  "defenderTroopsLost": 650,
+  "defenderTroopsLost": 435,
   "finished": true,
-  "ticks": 26,
-  "tilesConquered": 130,
-  "tilesPerSecond": 50,
+  "ticks": 24,
+  "tilesConquered": 87,
+  "tilesPerSecond": 36.25,
 }
 `;
 
 exports[`attack scenarios > plains traitor defender 1`] = `
 {
-  "attackerLossPerSecond": 2564,
-  "attackerLossPerTile": 40.16,
+  "attackerLossPerSecond": 2703,
+  "attackerLossPerTile": 60.24,
   "attackerTiles": 5000,
   "attackerTroopsLost": 10000,
   "defenderEliminated": false,
-  "defenderLossPerSecond": 638.5,
+  "defenderLossPerSecond": 448.6,
   "defenderLossPerTile": 10,
   "defenderTiles": 5000,
-  "defenderTroopsLost": 2490,
+  "defenderTroopsLost": 1660,
   "finished": true,
-  "ticks": 39,
-  "tilesConquered": 249,
-  "tilesPerSecond": 63.85,
+  "ticks": 37,
+  "tilesConquered": 166,
+  "tilesPerSecond": 44.86,
 }
 `;
 
 exports[`attack scenarios > plains very dense defender (650k on 5k tiles, 130/tile, ~1 city over cap), stack 1.67x their army 1`] = `
 {
-  "attackerLossPerSecond": 30840,
-  "attackerLossPerTile": 45.64,
+  "attackerLossPerSecond": 40750,
+  "attackerLossPerTile": 91.27,
   "attackerTiles": 5000,
-  "attackerTroopsLost": 228183,
+  "attackerTroopsLost": 456373,
   "defenderEliminated": true,
-  "defenderLossPerSecond": 86100,
+  "defenderLossPerSecond": 56890,
   "defenderLossPerTile": 127.4,
   "defenderTiles": 5000,
   "defenderTroopsLost": 637130,
   "finished": true,
-  "ticks": 74,
+  "ticks": 112,
   "tilesConquered": 5000,
-  "tilesPerSecond": 675.7,
+  "tilesPerSecond": 446.4,
 }
 `;
 
 exports[`attack scenarios > plains very dense defender (650k on 5k tiles, 130/tile, ~1 city over cap), stack 1/4 their army 1`] = `
 {
-  "attackerLossPerSecond": 10160,
-  "attackerLossPerTile": 155.1,
+  "attackerLossPerSecond": 10480,
+  "attackerLossPerTile": 232.5,
   "attackerTiles": 5000,
   "attackerTroopsLost": 162500,
   "defenderEliminated": false,
-  "defenderLossPerSecond": 8515,
+  "defenderLossPerSecond": 5863,
   "defenderLossPerTile": 130,
   "defenderTiles": 5000,
-  "defenderTroopsLost": 136240,
+  "defenderTroopsLost": 90870,
   "finished": true,
-  "ticks": 160,
-  "tilesConquered": 1048,
-  "tilesPerSecond": 65.5,
+  "ticks": 155,
+  "tilesConquered": 699,
+  "tilesPerSecond": 45.1,
 }
 `;
 
 exports[`attack scenarios > plains very dense defender (650k on 5k tiles, 130/tile, ~1 city over cap), stack 1x their army 1`] = `
 {
-  "attackerLossPerSecond": 35860,
-  "attackerLossPerTile": 55.95,
+  "attackerLossPerSecond": 41260,
+  "attackerLossPerTile": 100.7,
   "attackerTiles": 5000,
-  "attackerTroopsLost": 279743,
+  "attackerTroopsLost": 503412,
   "defenderEliminated": true,
-  "defenderLossPerSecond": 81680,
+  "defenderLossPerSecond": 52220,
   "defenderLossPerTile": 127.4,
   "defenderTiles": 5000,
   "defenderTroopsLost": 637130,
   "finished": true,
-  "ticks": 78,
+  "ticks": 122,
   "tilesConquered": 5000,
-  "tilesPerSecond": 641,
+  "tilesPerSecond": 409.8,
 }
 `;
 
 exports[`attack scenarios > plains very dense defender (650k on 5k tiles, 130/tile, ~1 city over cap), stack 3/4 their army 1`] = `
 {
-  "attackerLossPerSecond": 32720,
-  "attackerLossPerTile": 119.3,
+  "attackerLossPerSecond": 24870,
+  "attackerLossPerTile": 202.1,
   "attackerTiles": 5000,
   "attackerTroopsLost": 487500,
   "defenderEliminated": false,
-  "defenderLossPerSecond": 35650,
+  "defenderLossPerSecond": 16000,
   "defenderLossPerTile": 130,
   "defenderTiles": 5000,
-  "defenderTroopsLost": 531180,
+  "defenderTroopsLost": 313560,
   "finished": true,
-  "ticks": 149,
-  "tilesConquered": 4086,
-  "tilesPerSecond": 274.2,
+  "ticks": 196,
+  "tilesConquered": 2412,
+  "tilesPerSecond": 123.1,
 }
 `;
 
 exports[`attack scenarios > world highland/mountain region, 100k vs 100k, attack 20k 1`] = `
 {
-  "attackerLossPerSecond": 4444,
-  "attackerLossPerTile": 146,
+  "attackerLossPerSecond": 4762,
+  "attackerLossPerTile": 215.1,
   "attackerTiles": 5000,
   "attackerTroopsLost": 20000,
   "defenderEliminated": false,
-  "defenderLossPerSecond": 608.9,
+  "defenderLossPerSecond": 442.9,
   "defenderLossPerTile": 20,
   "defenderTiles": 5000,
-  "defenderTroopsLost": 2740,
+  "defenderTroopsLost": 1860,
   "finished": true,
-  "ticks": 45,
-  "tilesConquered": 137,
-  "tilesPerSecond": 30.44,
+  "ticks": 42,
+  "tilesConquered": 93,
+  "tilesPerSecond": 22.14,
 }
 `;
 
 exports[`attack scenarios > world huge empires (~150k tiles each), 2M vs 2M, attack 400k 1`] = `
 {
-  "attackerLossPerSecond": 10960,
-  "attackerLossPerTile": 96.55,
+  "attackerLossPerSecond": 12620,
+  "attackerLossPerTile": 148.3,
   "attackerTiles": 108968,
   "attackerTroopsLost": 400000,
   "defenderEliminated": false,
-  "defenderLossPerSecond": 1816,
+  "defenderLossPerSecond": 1361,
   "defenderLossPerTile": 16,
   "defenderTiles": 121741,
-  "defenderTroopsLost": 66288,
+  "defenderTroopsLost": 43152,
   "finished": true,
-  "ticks": 365,
-  "tilesConquered": 4143,
-  "tilesPerSecond": 113.5,
+  "ticks": 317,
+  "tilesConquered": 2697,
+  "tilesPerSecond": 85.08,
 }
 `;
 
 exports[`attack scenarios > world mountain region, 100k vs 100k, attack 20k 1`] = `
 {
-  "attackerLossPerSecond": 4348,
-  "attackerLossPerTile": 160,
+  "attackerLossPerSecond": 4878,
+  "attackerLossPerTile": 238.1,
   "attackerTiles": 5000,
   "attackerTroopsLost": 20000,
   "defenderEliminated": false,
-  "defenderLossPerSecond": 543.5,
+  "defenderLossPerSecond": 409.8,
   "defenderLossPerTile": 20,
   "defenderTiles": 5000,
-  "defenderTroopsLost": 2500,
+  "defenderTroopsLost": 1680,
   "finished": true,
-  "ticks": 46,
-  "tilesConquered": 125,
-  "tilesPerSecond": 27.17,
+  "ticks": 41,
+  "tilesConquered": 84,
+  "tilesPerSecond": 20.49,
 }
 `;
 
@@ -812,18 +812,18 @@ exports[`attack scenarios > world mountain region, human vs terra nullius, attac
 
 exports[`attack scenarios > world plains-ish region, 100k vs 100k, attack 20k 1`] = `
 {
-  "attackerLossPerSecond": 4651,
-  "attackerLossPerTile": 99.5,
+  "attackerLossPerSecond": 4878,
+  "attackerLossPerTile": 146,
   "attackerTiles": 5000,
   "attackerTroopsLost": 20000,
   "defenderEliminated": false,
-  "defenderLossPerSecond": 934.9,
+  "defenderLossPerSecond": 668.3,
   "defenderLossPerTile": 20,
   "defenderTiles": 5000,
-  "defenderTroopsLost": 4020,
+  "defenderTroopsLost": 2740,
   "finished": true,
-  "ticks": 43,
-  "tilesConquered": 201,
-  "tilesPerSecond": 46.74,
+  "ticks": 41,
+  "tilesConquered": 137,
+  "tilesPerSecond": 33.41,
 }
 `;

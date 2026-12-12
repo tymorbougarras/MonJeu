@@ -177,8 +177,9 @@ export class Config {
   spawnImmunityDuration(): Tick {
     return this._gameConfig.spawnImmunityDuration ?? SPAWN_PROTECTION_TICKS;
   }
+  // SovNation: nations get the same start protection as players.
   nationSpawnImmunityDuration(): Tick {
-    return SPAWN_PROTECTION_TICKS;
+    return this._gameConfig.spawnImmunityDuration ?? SPAWN_PROTECTION_TICKS;
   }
   hasExtendedSpawnImmunity(): boolean {
     return this.spawnImmunityDuration() > DEFAULT_SPAWN_IMMUNITY_TICKS;
@@ -411,7 +412,7 @@ export class Config {
 
   /** Minute of play the endgame opens for everyone. */
   endgameMinute(): number {
-    return ENDGAME_MINUTE;
+    return this._gameConfig.endgameMinute ?? ENDGAME_MINUTE;
   }
   deletionMarkDuration(): Tick {
     return 30 * 10;
@@ -553,7 +554,9 @@ export class Config {
     const max = this.maxTroops(player);
     const held = this.heldTroops(player);
 
-    let toAdd = (10 + pow(held, 0.73) / 4) * TROOP_REGEN_MULT;
+    // The onboarding tutorial keeps the pace it was tuned for.
+    const regenMult = this._gameConfig.tutorial ? 1 : TROOP_REGEN_MULT;
+    let toAdd = (10 + pow(held, 0.73) / 4) * regenMult;
 
     const ratio = 1 - held / max;
     toAdd *= ratio;
@@ -590,8 +593,8 @@ export class Config {
 
   /**
    * SovNation farms: troop regrowth x(1 + FARM_MAX_BONUS * (1 - FARM_DECAY^L))
-   * for L farm levels in service: about +7.5% for the first level, fading
-   * toward +50%, so a breadbasket helps but cannot be stacked forever.
+   * for L farm levels in service: about +10% for the first level, fading
+   * toward +80%, so a breadbasket helps but cannot be stacked forever.
    */
   farmRegenMultiplier(player: PlayerLike): number {
     let levels = 0;

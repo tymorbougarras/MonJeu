@@ -16,7 +16,7 @@ import { NukeExecution } from "@sovnation/engine/execution/NukeExecution";
 import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
 
-const HYDRO_PRICE = 5_000_000n;
+const HYDRO_PRICE = 8_000_000n;
 
 /**
  * Full-height stripes on the 200x200 all-land map, left to right:
@@ -110,7 +110,7 @@ describe("Nations setting gold aside for nukes at a runaway leader", () => {
     [Difficulty.Easy, 0n, 0n],
     [Difficulty.Medium, 1_000_000n, 2_000_000n],
     [Difficulty.Hard, 2_000_000n, 4_000_000n],
-    [Difficulty.Impossible, 3_000_000n, HYDRO_PRICE],
+    [Difficulty.Impossible, 3_000_000n, 6_000_000n],
   ])(
     "%s keeps %d of 10M income from structures, %d of 20M",
     async (difficulty, afterOne, afterTwo) => {
@@ -143,7 +143,7 @@ describe("Nations setting gold aside for nukes at a runaway leader", () => {
       nation,
     );
     structures.handleStructures();
-    nation.addGold(20_000_000n);
+    nation.addGold(30_000_000n);
     structures.handleStructures();
     expect(structures.nukeFund()).toBe(HYDRO_PRICE);
 

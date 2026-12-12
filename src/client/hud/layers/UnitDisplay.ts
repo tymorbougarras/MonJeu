@@ -12,7 +12,6 @@ import { renderNumber } from "@sovnation/engine-lib/Format";
 import {
   ENDGAME_UNITS,
   ENDGAME_URANIUM_MINUTE,
-  holdsUranium,
 } from "@sovnation/engine-lib/game/Balance";
 import { isResourceType } from "@sovnation/engine-lib/game/Resources";
 import { EventBus } from "@sovnation/shared/EventBus";
@@ -771,15 +770,17 @@ export class UnitDisplay extends LitElement implements Controller {
   // reads them once here instead of once per tile.
   private buildNeeds(): BuildNeeds {
     const player = this.game?.myPlayer();
+    // The rules already open the endgame earlier with uranium.
+    const endgameOpensAt = player
+      ? this.game.config().endgameOpensAtSeconds(player)
+      : 0;
     return {
       gold: player?.gold() ?? 0n,
       hasSilo: (player?.units(UnitType.MissileSilo).length ?? 0) > 0,
       hasPort: (player?.units(UnitType.Port).length ?? 0) > 0,
       elapsed: this.game?.elapsedGameSeconds() ?? 0,
-      endgameOpensAt: player
-        ? this.game.config().endgameOpensAtSeconds(player)
-        : 0,
-      hasUranium: player ? holdsUranium(player) : false,
+      endgameOpensAt,
+      hasUranium: endgameOpensAt <= ENDGAME_URANIUM_MINUTE * 60,
     };
   }
 

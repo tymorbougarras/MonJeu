@@ -363,6 +363,9 @@ export const GameConfigSchema = z.compile(
     customAllianceDuration: zb.uint({ max: 15 }).nullable().optional(), // In minutes; 0 disables alliances
     startDelay: zb.uint({ max: 600 }).nullable().optional(), // In seconds
     spawnImmunityDuration: zb.uint().nullable().optional(), // In ticks
+    // SovNation: minute of play the endgame units (nukes, silos, airports,
+    // carriers, submarines) unlock; 30 when unset (Balance.ts).
+    endgameMinute: zb.uint({ max: 120 }).nullable().optional(),
     disabledUnits: z.enum(UnitType).array().optional(),
     playerTeams: TeamCountConfigSchema.optional(),
     goldMultiplier: zb.float({ min: 0.1, max: 1000 }).nullable().optional(),

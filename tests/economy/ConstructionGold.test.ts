@@ -73,7 +73,7 @@ describe("Construction economy", () => {
 
   test("MIRV gets more expensive with each launch", () => {
     expect(game.config().unitInfo(UnitType.MIRV).cost(game, other)).toBe(
-      25_000_000n,
+      30_000_000n,
     );
 
     player.addGold(100_000_000n);
@@ -93,7 +93,7 @@ describe("Construction economy", () => {
 
     // Price of the MIRV increases for everyone with each launch.
     expect(game.config().unitInfo(UnitType.MIRV).cost(game, other)).toBe(
-      40_000_000n,
+      45_000_000n,
     );
   });
 });

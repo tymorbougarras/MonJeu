@@ -11,6 +11,9 @@ export class TestConfig extends EngineConfig {
   private _defaultNukeSpeed: number = 4;
   private _spawnImmunityDuration: number = 0;
   private _nationSpawnImmunityDuration: number = 0;
+  // Tests build nukes, silos and airports from tick 0: the endgame is open
+  // unless a test sets a minute.
+  private _endgameMinute: number = 0;
 
   disableNavMesh(): boolean {
     return this.gameConfig().disableNavMesh ?? true;
@@ -68,6 +71,14 @@ export class TestConfig extends EngineConfig {
 
   nationSpawnImmunityDuration(): Tick {
     return this._nationSpawnImmunityDuration;
+  }
+
+  setEndgameMinute(minute: number): void {
+    this._endgameMinute = minute;
+  }
+
+  endgameMinute(): number {
+    return this._endgameMinute;
   }
 
   attackLogic(_input: AttackLogicInput): AttackLogicResult {

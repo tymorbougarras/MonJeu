@@ -594,7 +594,8 @@ describe("Attack immunity", () => {
     expect(playerA.units(UnitType.TransportShip)).toHaveLength(0);
   });
 
-  test("Nation can attack human during PVP immunity", async () => {
+  // SovNation: the start protection holds against AI nations and tribes too.
+  test("Nation cannot attack human during PVP immunity", async () => {
     const nationInfo = new PlayerInfo(
       "nation",
       PlayerType.Nation,
@@ -606,23 +607,23 @@ describe("Attack immunity", () => {
     game.executeNextTick();
     giveBorderTile(playerA, nation);
 
-    // Nation attacks playerA during PVP immunity - should succeed
+    // Nation attacks playerA during PVP immunity - should fail
     game.addExecution(new AttackExecution(null, nation, "playerA_id", null));
     game.executeNextTick();
-    expect(nation.outgoingAttacks()).toHaveLength(1);
+    expect(nation.outgoingAttacks()).toHaveLength(0);
   });
 
-  test("Bot can attack human during PVP immunity", async () => {
+  test("Bot cannot attack human during PVP immunity", async () => {
     const botInfo = new PlayerInfo("bot", PlayerType.Bot, null, "bot_id");
     const bot = addPlayerToGame(botInfo, game, game.ref(15, 0));
     game.executeNextTick();
     game.executeNextTick();
     giveBorderTile(playerA, bot);
 
-    // Bot attacks playerA during PVP immunity - should succeed
+    // Bot attacks playerA during PVP immunity - should fail
     game.addExecution(new AttackExecution(null, bot, "playerA_id", null));
     game.executeNextTick();
-    expect(bot.outgoingAttacks()).toHaveLength(1);
+    expect(bot.outgoingAttacks()).toHaveLength(0);
   });
 
   test("Nation can attack nation during PVP immunity", async () => {

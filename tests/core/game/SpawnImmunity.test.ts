@@ -23,15 +23,13 @@ describe("SpawnImmunity", () => {
     expect(isSpawnImmune(player(PlayerType.Bot), game(true, true))).toBe(false);
   });
 
-  test("only a human attacker is held back", () => {
+  // SovNation: AI nations and tribes respect the start protection too.
+  test("every attacker is held back", () => {
     const g = game(true, true);
     const target = player(PlayerType.Human);
-    expect(spawnImmunityBlocksAttack(player(PlayerType.Human), target, g)).toBe(
-      true,
-    );
-    expect(
-      spawnImmunityBlocksAttack(player(PlayerType.Nation), target, g),
-    ).toBe(false);
+    for (const type of [PlayerType.Human, PlayerType.Nation, PlayerType.Bot]) {
+      expect(spawnImmunityBlocksAttack(player(type), target, g)).toBe(true);
+    }
     expect(
       spawnImmunityBlocksAttack(
         player(PlayerType.Human),

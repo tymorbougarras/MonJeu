@@ -300,6 +300,8 @@ describe("Nation boat routes on open water", () => {
       for (let x = 0; x < width; x++) grid.push(isLand(x, y) ? L : W);
     }
     const game = createGame({ width, height, grid }, { difficulty });
+    // The start protection holds against AI attackers too (SovNation).
+    game.endSpawnPhase();
     for (const id of ["nation", "enemy", "navy"]) {
       game.addPlayer(new PlayerInfo(id, PlayerType.Nation, null, `${id}_id`));
     }

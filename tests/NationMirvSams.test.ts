@@ -119,7 +119,7 @@ describe("Nations and MIRVs at players close to winning", () => {
       game,
       nation,
     );
-    expect(behavior["getSaveUpTarget"]()).toBe(30_000_000n);
+    expect(behavior["getSaveUpTarget"]()).toBe(38_000_000n);
   });
 });
 
@@ -155,12 +155,12 @@ describe("Nations and MIRVs at small targets", () => {
     vi.restoreAllMocks();
   });
 
-  // With 80-tile hydrogen bomb blasts, Hard wants a target of 20k tiles for a MIRV at its 25M base
-  // price and 44k at 55M; the leader has 30k
+  // With 80-tile hydrogen bomb blasts and 8M hydrogen bombs, Hard wants a target of 15k tiles for a
+  // MIRV at its 30M base price and 37.5k at 75M; the leader has 30k
   it.each([
     [Difficulty.Hard, 0, true],
-    [Difficulty.Hard, 2, false],
-    [Difficulty.Easy, 2, true],
+    [Difficulty.Hard, 3, false],
+    [Difficulty.Easy, 3, true],
   ])(
     "%s with %i MIRVs launched before MIRVs the leader: %s",
     (difficulty, launched, launches) => {
@@ -194,9 +194,9 @@ describe("Nations and MIRVs against SAM-covered leaders", () => {
   });
 
   it.each([
-    [Difficulty.Hard, false, 30_000_000n], // a MIRV and a hydrogen bomb
-    [Difficulty.Hard, true, 25_000_000n], // five hydrogen bombs
-    [Difficulty.Easy, true, 30_000_000n],
+    [Difficulty.Hard, false, 38_000_000n], // a MIRV and a hydrogen bomb
+    [Difficulty.Hard, true, 40_000_000n], // five hydrogen bombs
+    [Difficulty.Easy, true, 38_000_000n],
   ])(
     "%s, leader under SAMs: %s, saves up %i",
     (difficulty, sams, saveUpTarget) => {
@@ -213,7 +213,7 @@ describe("Nations and MIRVs against SAM-covered leaders", () => {
   // Hard & Impossible keep pacing their nukes even when no MIRV is worth saving for
   it.each([
     [Difficulty.Medium, false, 20_000_000n],
-    [Difficulty.Medium, true, 5_000_000n],
+    [Difficulty.Medium, true, 8_000_000n],
     [Difficulty.Hard, true, 20_000_000n],
   ])(
     "%s, leader under SAMs: %s, a hydrogen bomb launched just now makes the next feel like %i",

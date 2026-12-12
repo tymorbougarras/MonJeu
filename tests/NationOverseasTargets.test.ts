@@ -27,6 +27,8 @@ function setupSea(
     for (let x = 0; x < width; x++) grid.push(ownerAt(x, y) === null ? W : L);
   }
   const game = createGame({ width, height, grid }, { difficulty });
+  // The start protection holds against AI attackers too (SovNation).
+  game.endSpawnPhase();
   const player = (name: string): Player => {
     const id = `${name}_id`;
     if (!game.hasPlayer(id)) {
@@ -129,9 +131,10 @@ describe("Nation targets across the water", () => {
     return sea;
   };
 
+  // Hard wants two hydrogen bombs' worth (8M each in SovNation), Impossible one.
   it.each([
-    [Difficulty.Hard, 12_000_000n, true],
-    [Difficulty.Hard, 8_000_000n, false],
+    [Difficulty.Hard, 20_000_000n, true],
+    [Difficulty.Hard, 12_000_000n, false],
     [Difficulty.Impossible, 8_000_000n, true],
     [Difficulty.Impossible, 3_000_000n, false],
   ])(

@@ -100,17 +100,19 @@ const TERRA_NULLIUS_MAX_COST = 100;
 // tail that every defender used to get. DENSITY sets which stack size pays
 // the old 0.0052 density weight: at 0.0039 a stack of 3/4 the defender's
 // army matches the old cost, bigger stacks pay less, smaller pay more.
-// SovNation: x DEFENDER_ADVANTAGE (1.5) on both weights, so attacking a
-// player costs 1.5x OpenFront's losses; free land is unchanged.
-const ATTACKER_LOSS_BASE = 0.463 * DEFENDER_ADVANTAGE;
+// SovNation: x DEFENDER_ADVANTAGE (1.5) on both weights against a player
+// or a nation (see pvpFactor), so attacking them costs 1.5x OpenFront's
+// losses; tribes (bots) and free land are unchanged, so expansion stays quick.
+const ATTACKER_LOSS_BASE = 0.463;
 /** Defender troops per attacking troop at or below which the attacker's losses stop shrinking */
 export const CHEAPEST_TROOP_RATIO = BALANCE_CHEAPEST_TROOP_RATIO;
-const ATTACKER_LOSS_PER_DENSITY = 0.0039 * DEFENDER_ADVANTAGE;
+const ATTACKER_LOSS_PER_DENSITY = 0.0039;
 // Speed divisor: 8.25 / 0.965, absorbing the same sigmoid tail. 8.25 is the
 // old 7.5 raised ~10%: v34 pace feedback said attacks felt a bit too slow, so
 // every player-vs-player attack lands ~10% faster across the board.
-// SovNation: fronts move FRONT_SLOWDOWN (1.5) times slower than OpenFront.
-const SPEED_COST_DIVISOR = 8.55 / FRONT_SLOWDOWN;
+// SovNation: fronts against a player or a nation move FRONT_SLOWDOWN (1.5)
+// times slower than OpenFront (see pvpFactor).
+const SPEED_COST_DIVISOR = 8.55;
 // Speed-only: the attacker's territory bonus runs a touch deeper for speed
 // than the 0.7 loss depth above (floor 0.27x vs 0.3x). Paired with the 0.82
 // sub-parity floor on the ratio curve, an overwhelming push lands ~18%
@@ -403,7 +405,11 @@ export class EngineConfig extends Config {
           UnitType.Factory,
         );
       case UnitType.AtomBomb:
-        return this.costWrapper(() => 1_500_000, UnitType.AtomBomb);
+        // The tutorial's captured silo fires one at OpenFront's price.
+        return this.costWrapper(
+          () => (this._gameConfig.tutorial ? 750_000 : 1_500_000),
+          UnitType.AtomBomb,
+        );
       case UnitType.HydrogenBomb:
         return this.costWrapper(() => 8_000_000, UnitType.HydrogenBomb);
       case UnitType.MIRV:
@@ -691,9 +697,17 @@ export class EngineConfig extends Config {
     // tile) scales a cost made of a base plus the defender's troop density
     // (packed land is expensive, spread-thin land is cheap).
     const troopRatio = defender.troops / attackTroops;
+    // SovNation: a player or a nation defends better and its fronts move
+    // slower; a tribe (bot) falls as fast as in OpenFront, and the
+    // onboarding tutorial keeps the pace it was tuned for.
+    const pvp =
+      defender.type !== PlayerType.Bot && !(this._gameConfig.tutorial ?? false);
+    const lossFactor = pvp ? DEFENDER_ADVANTAGE : 1;
+    const slowdown = pvp ? FRONT_SLOWDOWN : 1;
     const attackerTroopLoss =
       mag *
       traitorLossMod *
+      lossFactor *
       within(troopRatio, CHEAPEST_TROOP_RATIO, 2) *
       (ATTACKER_LOSS_BASE * largeAttackerBonus * largeDefenderBonus +
         ATTACKER_LOSS_PER_DENSITY * defenderTroopLoss);
@@ -703,7 +717,9 @@ export class EngineConfig extends Config {
     // faster), then rising linearly (saturating at 7.5x), with a second ramp
     // for hopeless attacks past 20x.
     const speedCost =
-      (within(troopRatio, 0.82, 7.5) * within(troopRatio / 20, 1, 50)) /
+      (within(troopRatio, 0.82, 7.5) *
+        within(troopRatio / 20, 1, 50) *
+        slowdown) /
       SPEED_COST_DIVISOR;
     const largeAttackerSpeedBonus = largeTerritoryBonus(
       attacker.numTiles,

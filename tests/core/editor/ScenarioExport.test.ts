@@ -227,7 +227,9 @@ test("an exported scenario restores onto its map files and plays", async () => {
   expect(count(game, SAMLauncherExecution)).toBe(1);
   expect(count(game, MissileSiloExecution)).toBe(1);
 
-  for (let turn = 0; turn < 300; turn++) {
+  // SovNation troops regrow at 0.4x OpenFront's pace (Balance.ts), so the
+  // nations need longer to send their first expansions.
+  for (let turn = 0; turn < 750; turn++) {
     runner.addTurn({ turnNumber: turn, intents: [] });
     expect(runner.executeNextTick()).toBe(true);
   }
