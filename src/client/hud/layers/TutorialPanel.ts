@@ -1,4 +1,5 @@
 import {
+  PlayerBuildableUnitType,
   PlayerType,
   Relation,
   UnitType,
@@ -16,6 +17,7 @@ import { UserSettings } from "../../UserSettings";
 import { resolveKeybindLabel, textDirection, translateText } from "../../Utils";
 import { GameView } from "../../view";
 import { PlayerView } from "../../view/PlayerView";
+import { BUILD_CATEGORIES, categoryOf } from "../BuildCategories";
 import { HUD_ICON_BUTTON } from "../HudModal";
 import {
   TutorialContext,
@@ -413,6 +415,16 @@ export class TutorialPanel extends LitElement implements Controller {
 
   private hotkeyFor(step: TutorialStep): string {
     if (!step.hotkey) return "";
+    // SovNation build bar: the digits open a category, then pick its item.
+    if (step.unit !== undefined) {
+      const cat = categoryOf(step.unit as PlayerBuildableUnitType);
+      if (cat >= 0) {
+        const item = BUILD_CATEGORIES[cat].items.findIndex(
+          (i) => i.kind === "unit" && i.type === step.unit,
+        );
+        if (item >= 0) return `${cat + 1} → ${item + 1}`;
+      }
+    }
     this.keybinds ??= this.userSettings.parsedUserKeybinds();
     const entry = this.keybinds[step.hotkey];
     const defaultCode = HOTKEY_FALLBACKS[step.hotkey] || "";

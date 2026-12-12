@@ -37,6 +37,12 @@ import { isWalledCoast } from "./CoastalBatteryExecution";
 
 const malusForRetreat = 25;
 
+/**
+ * SovNation living army: a boat waits until at least this share of the
+ * troops asked for stands on its coast.
+ */
+export const BOAT_MIN_SHARE = 0.25;
+
 export class TransportShipExecution implements Execution {
   private active = true;
 
@@ -153,9 +159,20 @@ export class TransportShipExecution implements Execution {
     const field = armyField(mg);
     if (field !== null) {
       const onCoast = field.restNear(this.attacker, src, LOCAL_RADIUS);
-      if (onCoast < 1) {
+      if (onCoast < Math.max(1, this.troops * BOAT_MIN_SHARE)) {
+        // (Almost) nobody on that coast: what is missing marches there
+        // instead (as with G), and the next boat order embarks them. No
+        // boat leaves with a handful of men.
+        const f = field.field(this.attacker);
+        const rest = f.total() - f.marching() - onCoast;
+        const missing = this.troops - onCoast;
+        const marching =
+          rest >= 1 &&
+          field.orderMove(this.attacker, src, Math.min(1, missing / rest));
         mg.displayMessage(
-          "events_display.boat_no_troops_on_coast",
+          marching
+            ? "events_display.boat_troops_marching"
+            : "events_display.boat_no_troops_on_coast",
           MessageType.ATTACK_FAILED,
           this.attacker.id(),
         );

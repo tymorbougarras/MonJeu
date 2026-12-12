@@ -1363,6 +1363,7 @@
     "betrayal_description": "You broke your alliance with {name}, making you a TRAITOR ({malusPercent}% defense debuff for {durationText})",
     "betrayed_you": "{name} broke their alliance with you",
     "boat_no_troops_on_coast": "No troops on that coast: bring some there with G first.",
+    "boat_troops_marching": "No troops on that coast yet: they are marching there. Send the boat again once they arrive.",
     "conquered_no_gold": "Conquered {name} (didn't play, no gold awarded)",
     "duration_second": "1 second",
     "duration_seconds_plural": "{seconds} seconds",
@@ -3939,6 +3940,9 @@
     "skip": "Skip",
     "step": {
       "alliance_info": "Allies can't attack each other. You can break an alliance at any time — but doing so marks you as a traitor.",
+      "army_info": "Your army is the darker shade on your country: the darker, the more troops stand there. New troops are born around your capital, cities and farms.",
+      "army_move": "Point at your land near a border and press G (or Move the army in Operations, then click): that share of your troops marches there. Attacks leave from where your troops stand, so bring them first.",
+      "army_spread": "Spread on borders (in Operations) lays your troops along all your borders to hold them.",
       "atom_info": "Atom Bomb — small tactical strikes that take out structures.",
       "attack_nations": "Nations have cut you off from the tribes. Attack a neighboring nation instead — they're stronger than tribes, so bring plenty of troops. The nearest ones are marked with a target. Conquer them until you have {cost} gold for a City.",
       "attack_ratio": "The attack ratio bar sets how many of your troops are sent out with each attack. Drag the slider to adjust it.",

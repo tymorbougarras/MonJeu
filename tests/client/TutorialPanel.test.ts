@@ -80,7 +80,7 @@ describe("TutorialPanel card", () => {
 
   it("counts the steps with the step_counter translation", async () => {
     const { panel, progress } = await mount();
-    const counter = 'tutorial.step_counter:{"current":1,"total":5}';
+    const counter = 'tutorial.step_counter:{"current":1,"total":6}';
     expect(panel.textContent).toContain(counter);
     // Phones hide the visible counter; the progress line still says it.
     expect(progress()?.getAttribute("aria-valuetext")).toBe(counter);
@@ -88,7 +88,7 @@ describe("TutorialPanel card", () => {
 
   it("fills the progress line as steps complete", async () => {
     const { me, tick, progress } = await mount();
-    expect(progress()?.getAttribute("aria-valuemax")).toBe("5");
+    expect(progress()?.getAttribute("aria-valuemax")).toBe("6");
     expect(progress()?.getAttribute("aria-valuenow")).toBe("0");
 
     me.spawned = true;
@@ -142,7 +142,7 @@ describe("TutorialPanel card", () => {
     button("tutorial.skip")!.click();
     await tick();
     expect(panel.textContent).toContain(
-      'tutorial.step_counter:{"current":2,"total":5}',
+      'tutorial.step_counter:{"current":2,"total":6}',
     );
   });
 
@@ -175,13 +175,13 @@ describe("TutorialPanel card", () => {
 
   it("shows the closing message and a full line once finished", async () => {
     const { panel, tick, button, progress } = await mount();
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 6; i++) {
       button("tutorial.skip")!.click();
       await tick();
     }
     expect(panel.textContent).toContain("tutorial.complete");
     expect(panel.textContent).not.toContain("tutorial.step_counter");
-    expect(progress()?.getAttribute("aria-valuenow")).toBe("5");
+    expect(progress()?.getAttribute("aria-valuenow")).toBe("6");
     expect(button("tutorial.skip")).toBeUndefined();
   });
 });

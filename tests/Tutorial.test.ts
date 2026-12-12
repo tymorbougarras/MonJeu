@@ -75,6 +75,9 @@ describe("TutorialProgress", () => {
     );
     expect(p.stepDone()).toBe(true);
     settle(p, ctx({ hasSpawned: true, attacking: true }));
+    expect(p.current()?.id).toBe("army_info");
+    p.acknowledge();
+    settle(p, ctx({ hasSpawned: true, attacking: true }));
     expect(p.current()?.id).toBe("capture_tribes");
 
     settle(
@@ -171,6 +174,9 @@ describe("TutorialProgress", () => {
     settle(p, c);
     expect(p.current()?.id).toBe("attack_ratio");
     p.update({ ...c, attackRatioMoved: true });
+    settle(p, c);
+    expect(p.current()?.id).toBe("army_info");
+    p.acknowledge();
     settle(p, c);
     expect(p.finished()).toBe(true);
     expect(p.current()).toBeNull();
@@ -290,6 +296,7 @@ describe("TutorialProgress.skip", () => {
     p.skip();
     p.update(ctx({ botsExist: false }));
     expect(p.current()?.id).toBe("troops");
+    p.skip();
     p.skip();
     p.skip();
     p.skip();

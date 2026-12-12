@@ -107,17 +107,21 @@ beforeAll(async () => {
 });
 
 describe("living army boats", () => {
-  test("a boat from an empty coast does not leave, and costs nothing", () => {
+  test("a boat from an empty coast does not leave: its troops march to the coast", () => {
     expect(field.restNear(me, src, LOCAL_RADIUS)).toBeLessThan(1);
     const before = me.troops();
     game.addExecution(new TransportShipExecution(me, dst, 20_000));
     run(2);
     expect(transports(me)).toHaveLength(0);
     expect(me.troops()).toBeGreaterThanOrEqual(before);
+    // The share asked for is on its way, nothing more.
+    expect(field.field(me).orders).toHaveLength(1);
+    const lifted = field.field(me).marching();
+    expect(lifted).toBeGreaterThan(15_000);
+    expect(lifted).toBeLessThan(25_000);
   });
 
   test("once the army stands on the coast, the boat carries it", () => {
-    expect(field.orderMove(me, src, 1)).toBe(true);
     for (let i = 0; i < 300 && field.field(me).orders.length > 0; i++) run(5);
     const onCoast = field.restNear(me, src, LOCAL_RADIUS);
     expect(onCoast).toBeGreaterThan(10_000);

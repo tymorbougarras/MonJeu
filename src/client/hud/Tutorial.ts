@@ -115,6 +115,13 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     highlight: "attack_ratio",
     isDone: (c) => c.attackRatioMoved,
   },
+  // SovNation living army: where troops stand, how to move them, and that
+  // attacks leave from them.
+  {
+    id: "army_info",
+    bullets: ["army_info", "army_move", "army_spread"],
+    manual: true,
+  },
   // Long-running: stays up (with the nearest tribes marked with the target
   // crosshair) until the player has banked enough gold for the City step.
   {
