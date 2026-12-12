@@ -73,7 +73,9 @@ export const modalHeader = ({
         </button>
         ${
           titleContent ??
-          html`<span class="${resolvedTitleClass}">${title}</span>`
+          html`<span class="sn-modal-title ${resolvedTitleClass}"
+            >${title}</span
+          >`
         }
       </div>
       ${rightContent ?? ""}

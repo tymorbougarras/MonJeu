@@ -8,9 +8,13 @@ and at whole multiples of it.
   of the interface (SovSerif is emboldened by one pixel).
 - SovSans (16px) and SovSansL (24px): from Inter Bold, for numbers and
   tables.
+- SovDisplay (24px) and SovDisplayL (32px): from Anton, the tall condensed
+  capitals of MUN'int's titles.
 
-Usage: python3 scripts/sovnation/rasterfont.py (needs DejaVu and Inter
-installed, as on Debian/Ubuntu).
+Usage: python3 scripts/sovnation/rasterfont.py [Family ...] (needs DejaVu
+and Inter installed, as on Debian/Ubuntu, and Anton as a TTF at $SOV_ANTON:
+`npm pack @fontsource/anton`, then convert its latin .woff with fontTools).
+With family names, only those are rebuilt.
 """
 import os
 import sys
@@ -25,6 +29,7 @@ OUT = os.path.join(HERE, "..", "..", "src", "client", "fonts", "sovnation")
 INTER_BOLD = "/usr/share/fonts/opentype/inter/Inter-Bold.otf"
 SERIF = "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf"
 SERIF_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
+ANTON = os.environ.get("SOV_ANTON", "/tmp/fontdl/Anton.ttf")
 U = 100  # font units per pixel
 
 CHARS = (
@@ -138,7 +143,14 @@ def build(family, src, px, tracking, out_name, embolden=False, credit="Inter, Co
 
 
 DEJAVU = "DejaVu fonts, Copyright 2003 Bitstream, Inc. and the DejaVu authors (Bitstream Vera licence)"
-build("SovSans", INTER_BOLD, 16, 1, "SovSans")
-build("SovSansL", INTER_BOLD, 24, 1, "SovSansL")
-build("SovSerif", SERIF, 16, 0, "SovSerif", embolden=True, credit=DEJAVU)
-build("SovSerifL", SERIF_BOLD, 24, 1, "SovSerifL", credit=DEJAVU)
+ANTON_CREDIT = "Anton, Copyright 2020 The Anton Project Authors"
+FACES = {
+    "SovSans": lambda: build("SovSans", INTER_BOLD, 16, 1, "SovSans"),
+    "SovSansL": lambda: build("SovSansL", INTER_BOLD, 24, 1, "SovSansL"),
+    "SovSerif": lambda: build("SovSerif", SERIF, 16, 0, "SovSerif", embolden=True, credit=DEJAVU),
+    "SovSerifL": lambda: build("SovSerifL", SERIF_BOLD, 24, 1, "SovSerifL", credit=DEJAVU),
+    "SovDisplay": lambda: build("SovDisplay", ANTON, 24, 1, "SovDisplay", credit=ANTON_CREDIT),
+    "SovDisplayL": lambda: build("SovDisplayL", ANTON, 32, 2, "SovDisplayL", credit=ANTON_CREDIT),
+}
+for name in sys.argv[1:] or FACES:
+    FACES[name]()

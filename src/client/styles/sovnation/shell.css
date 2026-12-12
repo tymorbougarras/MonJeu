@@ -34,12 +34,18 @@ sov-nav {
   justify-content: space-between;
   gap: 16px;
   padding: 12px clamp(16px, 4vw, 48px) 14px;
+  position: relative;
   background: var(--sn-night);
-  /* A champagne rule, a gap, a bordeaux rule: the sheets' double line. */
-  box-shadow:
-    0 2px 0 0 var(--sn-champagne),
-    0 6px 0 0 var(--sn-bordeaux);
-  margin-bottom: 6px;
+}
+/* MUN'int's thin bordeaux-to-violet line under the bar. */
+.sn-nav::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--sn-accent);
 }
 :root:not(.reduce-motion) .sn-nav {
   animation: sn-drop 360ms steps(6, end) backwards;
@@ -80,49 +86,32 @@ sov-nav {
 }
 .sn-nav-links {
   display: flex;
-  gap: clamp(12px, 2.5vw, 36px);
+  gap: clamp(4px, 1vw, 12px);
+  padding: 4px;
+  border: 1px solid var(--sn-hairline);
+  border-radius: 999px;
 }
+/* MUN'int's pill menu: the page you are on is a cream pill. */
 .sn-nav-link {
-  position: relative;
   font-family: var(--font-sans);
   font-size: 16px;
   letter-spacing: 0.06em;
   color: var(--sn-cream-dim);
-  padding: 6px 0;
+  padding: 6px 16px;
+  border-radius: 999px !important;
   cursor: pointer;
   background: none;
-}
-.sn-nav-link::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  right: 50%;
-  bottom: -2px;
-  height: 2px;
-  background: var(--sn-champagne);
   transition:
-    left 200ms steps(5, end),
-    right 200ms steps(5, end);
+    background-color 160ms steps(2, end),
+    color 160ms steps(2, end);
 }
-.sn-nav-link:hover,
-.sn-nav-link.active {
+.sn-nav-link:hover {
   color: var(--sn-white);
-  text-shadow: var(--sn-neon-text);
+  background: rgb(255 255 255 / 0.08);
 }
-.sn-nav-link:hover::after,
-.sn-nav-link.active::after {
-  left: 0;
-  right: 0;
-}
-.sn-nav-link.active::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: -12px;
-  width: 7px;
-  height: 7px;
-  margin-left: -3px;
-  background: var(--sn-diamond) center / 7px 7px no-repeat;
+.sn-nav-link.active {
+  color: var(--sn-ink);
+  background: var(--sn-title-cream);
 }
 
 /* --------------------------------------------------------------- homepage */
@@ -284,12 +273,13 @@ sov-home {
   }
 }
 .sn-tagline {
-  font-size: 16px;
-  letter-spacing: 0.1em;
+  font-family: var(--font-title);
+  font-size: 24px;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--sn-champagne);
+  color: var(--sn-title-cream);
   max-width: 30rem;
-  line-height: 1.8;
+  line-height: 1.4;
   text-wrap: balance;
   text-shadow:
     0 2px 0 var(--sn-ink),
@@ -309,8 +299,15 @@ sov-home {
 .sn-divider span {
   height: 2px;
   flex: 0 1 112px;
-  background: var(--sn-champagne);
-  box-shadow: 0 2px 0 var(--sn-gold-lo);
+  background: var(--sn-accent);
+}
+.sn-ornament span:first-child,
+.sn-divider span:first-child {
+  background: linear-gradient(90deg, transparent, #b3214d);
+}
+.sn-ornament span:last-child,
+.sn-divider span:last-child {
+  background: linear-gradient(90deg, #8b3fd9, transparent);
 }
 .sn-ornament i,
 .sn-divider i {
@@ -327,9 +324,11 @@ sov-home {
 
 .sn-card {
   position: relative;
-  background-color: rgb(28 20 36 / 0.94);
-  background-image: var(--sn-dither);
-  padding: 14px 16px 12px;
+  background-color: var(--sn-glass);
+  border: 1px solid var(--sn-hairline);
+  border-radius: 20px;
+  padding: 16px 18px 14px;
+  box-shadow: 0 10px 30px -12px rgb(0 0 0 / 0.6);
 }
 .sn-label {
   display: block;
@@ -347,34 +346,44 @@ sov-home {
   grid-template-columns: 1fr 1fr;
   gap: 14px;
 }
+.sn-actions-even .sn-btn {
+  padding-inline: 12px;
+}
+.sn-actions-even .sn-btn-label {
+  white-space: nowrap;
+}
 
-/* Buttons: a vivid fill under a hard gloss, inside the pixel button frame;
-   on hover the white neon lights up and a reflection sweeps across in
-   pixel steps; pressed, they sink. */
+/* Buttons: MUN'int's pills. A shaded fill under a white hairline and a
+   soft glow of their own colour; on hover the hairline lights up and a
+   reflection sweeps across in pixel steps; pressed, they sink. */
 .sn-btn {
-  --fill: var(--sn-bordeaux);
+  --fill: linear-gradient(180deg, #9c1a40 0%, #7d0f2f 55%, #5e0a23 100%);
+  --glow: rgb(179 33 77 / 0.45);
+  --edge: rgb(255 255 255 / 0.22);
   --text: var(--sn-white);
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 2px;
   min-height: 56px;
-  padding: 10px 16px;
+  padding: 10px 24px;
   color: var(--text);
   cursor: pointer;
-  border: 1px solid transparent;
-  border-image: var(--sn-px-btn) 16 / 16px / 4px stretch;
-  border-radius: 10px;
+  border: 2px solid var(--edge);
+  border-image: none;
+  border-radius: 999px !important;
   background:
     var(--sn-sheen) 150% 0 / 300% 100% no-repeat,
-    var(--sn-gloss),
     var(--fill);
-  box-shadow: 0 4px 0 0 rgb(0 0 0 / 0.5);
+  box-shadow:
+    0 4px 0 0 rgb(0 0 0 / 0.45),
+    0 6px 24px -8px var(--glow);
   transition:
     transform 150ms steps(3, end),
-    box-shadow 150ms steps(3, end);
+    box-shadow 150ms steps(3, end),
+    border-color 150ms steps(3, end);
 }
 .sn-btn-label {
   font-family: var(--font-sans);
@@ -390,9 +399,11 @@ sov-home {
 }
 .sn-btn:hover,
 .sn-btn:focus-visible {
-  border-image-source: var(--sn-px-btn-hover);
+  border-color: rgb(255 255 255 / 0.6);
   transform: translateY(-2px);
-  box-shadow: 0 6px 0 0 rgb(0 0 0 / 0.5);
+  box-shadow:
+    0 6px 0 0 rgb(0 0 0 / 0.45),
+    0 8px 28px -6px var(--glow);
 }
 :root:not(.reduce-motion) .sn-btn:is(:hover, :focus-visible) {
   animation: sn-btn-sheen 640ms steps(8, end) both;
@@ -401,18 +412,15 @@ sov-home {
   from {
     background-position:
       150% 0,
-      0 0,
       0 0;
   }
   to {
     background-position:
       -60% 0,
-      0 0,
       0 0;
   }
 }
 .sn-btn:active {
-  border-image-source: var(--sn-px-btn-pressed);
   transform: translateY(4px);
   box-shadow: none;
   transition-duration: 40ms;
@@ -422,10 +430,11 @@ sov-home {
   min-height: 84px;
 }
 .sn-btn-primary .sn-btn-label {
-  font-family: var(--font-large);
-  font-size: 24px;
-  letter-spacing: 0.08em;
-  text-transform: none;
+  font-family: var(--font-title-l);
+  font-size: 32px;
+  line-height: 1.1;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 :root:not(.reduce-motion) .sn-btn-primary:not(:hover) {
   animation: sn-idle-sheen 4.5s steps(14, end) 1.5s infinite;
@@ -435,21 +444,28 @@ sov-home {
   70% {
     background-position:
       150% 0,
-      0 0,
       0 0;
   }
   100% {
     background-position:
       -60% 0,
-      0 0,
       0 0;
   }
 }
+/* Outlined pills, as on the club's site: ink glass, a white hairline. */
+.sn-btn-outline {
+  --fill: rgb(16 11 22 / 0.72);
+  --edge: rgb(255 255 255 / 0.4);
+  --glow: rgb(255 255 255 / 0.12);
+}
 .sn-btn-mauve {
-  --fill: var(--sn-mauve);
+  --fill: linear-gradient(180deg, #9a52e6 0%, #8b3fd9 55%, #6a29b8 100%);
+  --glow: rgb(139 63 217 / 0.5);
 }
 .sn-btn-cream {
-  --fill: var(--sn-cream);
+  --fill: linear-gradient(180deg, #f6efe2 0%, #e8d9b5 100%);
+  --edge: rgb(255 255 255 / 0.7);
+  --glow: rgb(232 217 181 / 0.25);
   --text: var(--sn-ink);
 }
 .sn-btn-cream .sn-btn-label {
@@ -468,7 +484,7 @@ sov-footer {
 }
 .sn-footer {
   position: relative;
-  padding: 16px 120px 18px;
+  padding: 0 120px 18px;
   text-align: center;
   /* A dark band so the credits stay readable over the lit skyline. */
   background: linear-gradient(
@@ -482,8 +498,76 @@ sov-footer {
   height: 2px;
   margin: 0 auto 14px;
   width: min(40rem, 90%);
-  background: var(--sn-gold);
-  box-shadow: 0 4px 0 -2px var(--sn-bordeaux);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #b3214d 20%,
+    #8b3fd9 80%,
+    transparent
+  );
+}
+
+/* MUN'int's band of delegations: flags and country names sliding by. It
+   spans the whole width, out of the footer's padding. */
+.sn-band {
+  margin: 0 -120px 14px;
+  padding: 10px 0;
+  overflow: hidden;
+  border-block: 1px solid var(--sn-hairline);
+  background: rgb(12 8 18 / 0.7);
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #000 6%,
+    #000 94%,
+    transparent
+  );
+}
+.sn-band-track {
+  display: flex;
+  width: max-content;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:root:not(.reduce-motion) .sn-band-track {
+  animation: sn-band 70s linear infinite;
+}
+.sn-band:hover .sn-band-track {
+  animation-play-state: paused;
+}
+@keyframes sn-band {
+  to {
+    transform: translateX(-50%);
+  }
+}
+.sn-band-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 22px;
+  font-family: var(--font-title);
+  font-size: 24px;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: rgb(232 217 181 / 0.75);
+}
+.sn-band-item::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-left: 32px;
+  background: var(--sn-diamond) center / 7px 7px no-repeat;
+  opacity: 0.6;
+}
+.sn-band-flag {
+  width: 30px;
+  height: 20px;
+  object-fit: cover;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px var(--sn-hairline);
 }
 .sn-footer-row {
   display: flex;
@@ -509,8 +593,7 @@ sov-footer {
 .sn-lang {
   position: absolute;
   right: 16px;
-  top: 50%;
-  transform: translateY(-40%);
+  bottom: 8px;
 }
 
 /* The language toggle: EN | FR, two pixel keys. */
@@ -575,7 +658,10 @@ sov-footer {
 }
 @media (max-width: 640px) {
   .sn-footer {
-    padding: 16px 16px 64px;
+    padding: 0 16px 64px;
+  }
+  .sn-band {
+    margin-inline: -16px;
   }
   /* Phones: the emblem alone in the top bar, links tighter. */
   .sn-nav {

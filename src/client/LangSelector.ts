@@ -194,9 +194,16 @@ export class LangSelector extends LitElement {
       "tutorial-panel",
       // Re-sends its strings to the clan map frame.
       "clan-map-view",
+      // The flags band's country names.
+      "sov-footer",
     ];
 
     document.title = this.translateText("main.title") ?? document.title;
+    // The page's language: screen readers, and the homepage backdrop's
+    // giant word, follow it.
+    if (this.currentLang !== "debug") {
+      document.documentElement.lang = this.currentLang;
+    }
 
     document.querySelectorAll("[data-i18n]").forEach((element) => {
       const key = element.getAttribute("data-i18n");

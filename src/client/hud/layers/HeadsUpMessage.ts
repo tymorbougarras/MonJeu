@@ -280,8 +280,10 @@ export class HeadsUpMessage extends LitElement implements Controller {
         ${
           this.isVisible
             ? html`
+                <!-- Below the player card that opens at the top on hover
+                     (PlayerInfoOverlay), never under it. -->
                 <div
-                  class="fixed top-[15%] left-1/2 -translate-x-1/2 z-[799]
+                  class="fixed top-[max(15%,9.5rem)] left-1/2 -translate-x-1/2 z-[799]
                             inline-flex items-center justify-center min-h-8 lg:min-h-10
                             w-fit max-w-[90vw]
                             hud-panel rounded-md lg:rounded-lg

@@ -11,7 +11,11 @@ Inc. (Bitstream Vera) and the DejaVu authors, used under the Bitstream Vera
 Fonts licence; as that licence asks, the renamed derivatives carry these
 notices. https://dejavu-fonts.github.io/License.html
 
-SovText, SovDeco, SovSans and SovSansL are released under the SIL Open Font License, Version 1.1:
+SovDisplay and SovDisplayL are pixel renderings of Anton made for SovNation
+(same script). Anton is Copyright 2020 The Anton Project Authors
+(https://github.com/googlefonts/AntonFont), SIL Open Font License 1.1.
+
+SovText, SovDeco, SovSans, SovSansL, SovDisplay and SovDisplayL are released under the SIL Open Font License, Version 1.1:
 https://openfontlicense.org/open-font-license-official-text/
 
 SovNation wordmark (resources/images/SovWordmark.png, scripts/sovnation/wordmark.py)

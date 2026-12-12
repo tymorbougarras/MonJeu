@@ -4,6 +4,8 @@
    SovSerifL: the same on a 24px grid, for headings.
    SovSans / SovSansL: pixel Inter Bold, for numbers and tables.
    SovDeco: Art deco capitals for the big titles (14px grid: 42, 56px).
+   SovDisplay / SovDisplayL: pixel Anton, MUN'int's tall condensed title
+   face (24px grid: 24, 48px; 32px grid: 32, 64px).
    SovText: the first pixel face, now only a fallback for symbols
    (☀ ☾ ◐) that SovSans lacks. */
 
@@ -53,4 +55,20 @@
   font-weight: 100 900;
   font-display: block;
   src: url("../../fonts/sovnation/SovDeco.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "SovDisplay";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: block;
+  src: url("../../fonts/sovnation/SovDisplay.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "SovDisplayL";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: block;
+  src: url("../../fonts/sovnation/SovDisplayL.woff2") format("woff2");
 }

@@ -1,9 +1,56 @@
+import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { LitElement, html } from "lit";
 import { customElement } from "lit/decorators.js";
 
 /** The repository this fork's source is published in (AGPL v3 §13). */
 export const SOURCE_URL = "https://github.com/tymorbougarras/MonJeu";
 const UPSTREAM_URL = "https://github.com/openfrontio/OpenFrontIO";
+
+/**
+ * The flags band: delegations of a model UN from every continent, as on
+ * MUN'int's pages.
+ */
+const BAND = [
+  "fr",
+  "tn",
+  "br",
+  "jp",
+  "sn",
+  "de",
+  "in",
+  "mx",
+  "ma",
+  "gb",
+  "kr",
+  "za",
+  "it",
+  "eg",
+  "ca",
+  "ar",
+  "ua",
+  "ng",
+  "es",
+  "au",
+  "tr",
+  "id",
+  "us",
+  "dz",
+  "cn",
+  "ke",
+  "sa",
+];
+
+function regionName(code: string, lang: string): string {
+  try {
+    return (
+      new Intl.DisplayNames([lang], { type: "region" }).of(
+        code.toUpperCase(),
+      ) ?? code.toUpperCase()
+    );
+  } catch {
+    return code.toUpperCase();
+  }
+}
 
 /**
  * SovNation's footer: the licence notice OpenFront's AGPL terms require,
@@ -16,9 +63,31 @@ export class SovFooter extends LitElement {
     return this;
   }
 
+  private band() {
+    const lang = document.documentElement.lang || "en";
+    const items = BAND.map(
+      (code) =>
+        html`<li class="sn-band-item">
+          <img
+            class="sn-band-flag"
+            src=${assetUrl(`flags/${code}.svg`)}
+            alt=""
+            loading="lazy"
+          />${regionName(code, lang)}
+        </li>`,
+    );
+    // Two copies side by side: the band slides by one copy, then loops.
+    return html`<div class="sn-band" aria-hidden="true">
+      <ul class="sn-band-track">
+        ${items}${items}
+      </ul>
+    </div>`;
+  }
+
   render() {
     return html`
       <footer class="sn-footer">
+        ${this.band()}
         <div class="sn-footer-rule" aria-hidden="true"></div>
         <div class="sn-footer-row">
           <a

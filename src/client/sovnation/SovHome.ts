@@ -117,7 +117,7 @@ export class SovHome extends LitElement {
             }
             <button
               type="button"
-              class="sn-btn"
+              class="sn-btn sn-btn-outline"
               ?disabled=${soloOnly}
               @click=${this.host}
             >
@@ -132,7 +132,7 @@ export class SovHome extends LitElement {
             </button>
             <button
               type="button"
-              class="sn-btn sn-btn-mauve"
+              class="sn-btn sn-btn-outline"
               ?disabled=${soloOnly}
               @click=${this.join}
             >

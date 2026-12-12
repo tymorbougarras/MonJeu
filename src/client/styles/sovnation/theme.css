@@ -38,6 +38,13 @@
   --sn-white: #ffffff;
   --sn-cream-dim: #cbbfd8;
   --sn-line: rgb(241 220 166 / 0.35);
+  /* MUN'int's site (munint.fr): ink glass, white hairlines, a bordeaux to
+     violet accent line, tall condensed titles in white and cream. */
+  --sn-glass: rgb(16 11 22 / 0.86);
+  --sn-hairline: rgb(255 255 255 / 0.12);
+  --sn-hairline-hi: rgb(255 255 255 / 0.32);
+  --sn-title-cream: #e8d9b5;
+  --sn-accent: linear-gradient(90deg, #b3214d, #8b3fd9);
 
   /* Pixel images. */
   --sn-px-btn: url("./px/btn.png");
@@ -104,6 +111,9 @@
   --font-large: "SovSerifL", "SovSerif", ui-serif, serif;
   --font-display: "SovDeco", "SovSerifL", serif;
   --font-mono: "SovSans", "SovText", ui-monospace, monospace;
+  /* Pixel Anton, MUN'int's title face: 24px grid (24, 48), 32px grid (32, 64). */
+  --font-title: "SovDisplay", "SovSerifL", sans-serif;
+  --font-title-l: "SovDisplayL", "SovDisplay", sans-serif;
 
   /* Never smaller than 16px: readability first. */
   --text-xs: 16px;
@@ -365,40 +375,39 @@ a[class*="bg-"]:not([class*="rounded-full"]) {
 
 /* ------------------------------------------------- surfaces and frames */
 
-/* Panels and dialogs: ink, dithered, inside MUN'int's double frame — a
-   champagne line outside, a bordeaux line inside, gold diamonds in the
-   corners — drawn as a pixel 9-slice that overhangs the box by 4px. */
+/* Panels and dialogs, after MUN'int's site: ink glass under a white
+   hairline, large radii, MUN'int's bordeaux-to-violet line along the top
+   edge and a faint light falling from it. */
 .bg-surface,
 [class*="bg-surface/"],
 .graphics-panel-surface,
 [class*="bg-hud-panel"],
 [class*="bg-hud-modal"],
-.sn-panel {
-  background-color: rgb(28 20 36 / 0.94) !important;
-  background-image: var(--sn-dither) !important;
+.sn-panel,
+:host aside > div > section {
+  background-color: rgb(16 11 22 / 0.96) !important;
+  background-image:
+    var(--sn-accent),
+    linear-gradient(180deg, rgb(139 63 217 / 0.07), transparent 160px) !important;
+  background-size:
+    100% 2px,
+    100% 100% !important;
+  background-repeat: no-repeat !important;
   backdrop-filter: none !important;
-  border-style: solid !important;
-  border-color: transparent !important;
-  border-image: var(--sn-px-panel) 24 / 24px / 4px stretch;
-  border-radius: 16px !important;
-  box-shadow: 0 6px 0 0 rgb(0 0 0 / 0.45) !important;
+  border: 1px solid var(--sn-hairline) !important;
+  border-image: none !important;
+  border-radius: 24px !important;
+  box-shadow:
+    0 30px 60px -24px rgb(0 0 0 / 0.75),
+    0 0 0 1px rgb(0 0 0 / 0.35) !important;
 }
 :host aside.fixed {
-  background: rgb(11 6 20 / 0.82);
+  background: rgb(8 5 12 / 0.78);
   backdrop-filter: none;
 }
-:host aside > div > section {
-  background-color: var(--sn-ink) !important;
-  background-image: var(--sn-dither) !important;
-  border-style: solid !important;
-  border-color: transparent !important;
-  border-image: var(--sn-px-panel) 24 / 24px / 4px stretch;
-  border-radius: 16px !important;
-  box-shadow: 0 8px 0 0 rgb(0 0 0 / 0.55);
-}
 
-/* Smaller framed blocks (bordered cards and list rows): one champagne
-   line, pixel-rounded. */
+/* Smaller framed blocks (bordered cards and list rows): a white hairline
+   on a faint lift, rounded. */
 :is(.border, [class*="border-white/"])[class*="bg-"]:not(
     button,
     input,
@@ -410,12 +419,10 @@ a[class*="bg-"]:not([class*="rounded-full"]) {
     [class*="bg-surface/"],
     [class*="bg-hud-panel"],
     [class*="bg-hud-modal"]
-  ),
-.sn-card {
-  border-style: solid !important;
-  border-color: transparent !important;
-  border-image: var(--sn-px-card) 16 / 16px / 4px stretch;
-  border-radius: 10px !important;
+  ) {
+  border: 1px solid var(--sn-hairline) !important;
+  border-image: none !important;
+  border-radius: 16px !important;
   box-shadow: none;
 }
 
@@ -455,10 +462,9 @@ textarea {
   font-family: var(--font-sans);
 }
 
-/* Filled buttons: their own fill colour under a hard gloss, inside the
-   pixel button frame (dark outline, light top-left edge, dark base, a faint
-   white neon). On hover the neon lights up white and a reflection sweeps
-   across in pixel steps; pressed, it sinks. */
+/* Filled buttons: their own fill colour, shaded from a lighter top, under
+   a white hairline, well rounded. On hover the hairline lights up and a
+   reflection sweeps across in pixel steps; pressed, it sinks. */
 button[class*="bg-"]:not(
     [role="tab"],
     [class*="bg-transparent"],
@@ -467,10 +473,11 @@ button[class*="bg-"]:not(
 a[class*="bg-"][class*="px-"],
 .sn-px-btn {
   position: relative;
-  border-style: solid !important;
-  border-color: transparent !important;
-  border-image: var(--sn-px-btn) 16 / 16px / 4px stretch;
-  background-image: var(--sn-sheen), var(--sn-gloss);
+  border: 1px solid rgb(255 255 255 / 0.2) !important;
+  border-image: none !important;
+  background-image:
+    var(--sn-sheen),
+    linear-gradient(180deg, rgb(255 255 255 / 0.14), rgb(0 0 0 / 0.18));
   background-size:
     300% 100%,
     100% 100%;
@@ -478,7 +485,7 @@ a[class*="bg-"][class*="px-"],
     150% 0,
     0 0;
   background-repeat: no-repeat;
-  border-radius: 10px !important;
+  border-radius: 14px !important;
   box-shadow: 0 4px 0 0 rgb(0 0 0 / 0.45);
   font-family: var(--font-sans);
   letter-spacing: 0.04em;
@@ -495,7 +502,7 @@ a[class*="bg-"][class*="px-"],
     a[class*="bg-"][class*="px-"],
     .sn-px-btn
   ):is(:hover, :focus-visible):not(:disabled) {
-  border-image-source: var(--sn-px-btn-hover);
+  border-color: rgb(255 255 255 / 0.55) !important;
   transform: translateY(-2px);
   box-shadow: 0 6px 0 0 rgb(0 0 0 / 0.45);
 }
@@ -520,7 +527,6 @@ a[class*="bg-"][class*="px-"],
     a[class*="bg-"][class*="px-"],
     .sn-px-btn
   ):active:not(:disabled) {
-  border-image-source: var(--sn-px-btn-pressed);
   transform: translateY(4px);
   box-shadow: none;
   transition-duration: 40ms;
@@ -529,16 +535,18 @@ button:disabled {
   filter: grayscale(0.7) brightness(0.8);
 }
 
-/* Selected things (tabs, chosen maps, toggled options) light up in white
-   neon with a champagne line, and a reflection crosses them once. */
+/* Selected things (chosen maps, toggled options) wear MUN'int's cream
+   outline and a soft cream glow, and a reflection crosses them once. */
 :is([aria-pressed="true"], [aria-checked="true"]):is(
     button,
     [role="button"]
   ):not(.nav-menu-item, .sn-lang-btn) {
-  border-style: solid !important;
-  border-color: transparent !important;
-  border-image: var(--sn-px-card-selected) 16 / 16px / 4px stretch !important;
-  border-radius: 10px !important;
+  border: 2px solid var(--sn-title-cream) !important;
+  border-image: none !important;
+  border-radius: 16px !important;
+  box-shadow:
+    0 0 0 3px rgb(232 217 181 / 0.14),
+    0 8px 24px -10px rgb(232 217 181 / 0.45) !important;
 }
 :root:not(.reduce-motion)
   :is(
@@ -574,13 +582,12 @@ input:not(
 ),
 select,
 textarea {
-  background-color: rgb(11 6 20 / 0.85) !important;
-  border-style: solid !important;
-  border-color: transparent !important;
-  border-image: var(--sn-px-input) 16 / 16px / 4px stretch;
-  border-radius: 10px !important;
+  background-color: rgb(8 5 12 / 0.8) !important;
+  border: 1px solid var(--sn-hairline-hi) !important;
+  border-image: none !important;
+  border-radius: 14px !important;
   color: var(--sn-white);
-  box-shadow: none !important;
+  box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.45) !important;
   caret-color: var(--sn-champagne);
 }
 input:not(
@@ -592,7 +599,10 @@ input:not(
   ):focus,
 select:focus,
 textarea:focus {
-  border-image-source: var(--sn-px-input-focus);
+  border-color: var(--sn-mauve-hi) !important;
+  box-shadow:
+    inset 0 2px 6px rgb(0 0 0 / 0.45),
+    0 0 0 3px rgb(139 63 217 / 0.3) !important;
   outline: none !important;
 }
 input::placeholder,
@@ -608,19 +618,16 @@ input[type="radio"] {
   height: 20px;
   flex: none;
   border-radius: 6px;
-  background: var(--sn-night);
-  box-shadow:
-    inset 0 0 0 2px var(--sn-gold),
-    inset 2px 2px 0 2px rgb(0 0 0 / 0.5);
+  background: rgb(8 5 12 / 0.8);
+  box-shadow: inset 0 0 0 1px var(--sn-hairline-hi);
   cursor: pointer;
 }
 input[type="checkbox"]:checked,
 input[type="radio"]:checked {
   background:
-    linear-gradient(var(--sn-champagne), var(--sn-champagne)) center / 10px 10px
-      no-repeat,
-    var(--sn-bordeaux);
-  box-shadow: inset 0 0 0 2px var(--sn-white);
+    linear-gradient(var(--sn-ink), var(--sn-ink)) center / 8px 8px no-repeat,
+    var(--sn-title-cream);
+  box-shadow: inset 0 0 0 1px var(--sn-white);
 }
 
 /* Range sliders: a sunken track and a square champagne knob. */
@@ -671,16 +678,36 @@ input[type="range"]::-moz-range-thumb {
 }
 [role="tab"][aria-selected="true"] {
   color: var(--sn-white) !important;
-  text-shadow: var(--sn-neon-text);
 }
 [role="tab"][aria-selected="true"] > div {
-  height: 4px !important;
+  height: 3px !important;
   border-radius: 2px;
-  background: var(--sn-champagne) !important;
-  box-shadow: 0 2px 0 var(--sn-gold-lo);
+  background: var(--sn-accent) !important;
+  box-shadow: 0 0 10px rgb(179 33 77 / 0.5);
 }
 :root:not(.reduce-motion) [role="tab"][aria-selected="true"] > div {
   animation: sn-grow-x 280ms steps(7, end) backwards;
+}
+
+/* Dialog titles in MUN'int's tall condensed capitals, white. */
+.sn-modal-title {
+  font-family: var(--font-title-l) !important;
+  font-size: 32px !important;
+  line-height: 1.1;
+  font-weight: 400 !important;
+  letter-spacing: 0.05em !important;
+  color: var(--sn-white) !important;
+  text-shadow: none !important;
+}
+
+/* Section titles in capitals: the club's condensed face, cream. */
+:is(h2, h3)[class*="uppercase"] {
+  font-family: var(--font-title) !important;
+  font-size: 24px !important;
+  line-height: 1.2 !important;
+  font-weight: 400 !important;
+  letter-spacing: 0.05em !important;
+  color: var(--sn-title-cream) !important;
 }
 
 /* Section titles carry MUN'int's gold diamond. */
