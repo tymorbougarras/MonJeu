@@ -1492,6 +1492,15 @@ export class PlayerImpl implements Player {
     if (this.mg.config().isUnitDisabled(unitType)) {
       return false;
     }
+    // SovNation phase 3: nukes, airports, carriers… open at 30 min (20 with
+    // uranium).
+    if (
+      this.mg
+        .config()
+        .isEndgameLocked(unitType, this, this.mg.elapsedGameSeconds())
+    ) {
+      return false;
+    }
     const cost = knownCost ?? this.mg.unitInfo(unitType).cost(this.mg, this);
     if (this._gold < cost) {
       return false;

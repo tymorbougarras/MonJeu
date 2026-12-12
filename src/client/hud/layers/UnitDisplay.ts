@@ -9,6 +9,11 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { renderNumber } from "@sovnation/engine-lib/Format";
+import {
+  ENDGAME_UNITS,
+  ENDGAME_URANIUM_MINUTE,
+  holdsUranium,
+} from "@sovnation/engine-lib/game/Balance";
 import { isResourceType } from "@sovnation/engine-lib/game/Resources";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { html, LitElement, nothing } from "lit";
@@ -58,6 +63,16 @@ interface BuildNeeds {
   gold: Gold;
   hasSilo: boolean;
   hasPort: boolean;
+  /** Seconds of play so far, and when the endgame (phase 3) opens for me. */
+  elapsed: number;
+  endgameOpensAt: number;
+  hasUranium: boolean;
+}
+
+/** 1800 seconds as "30:00". */
+function clockLabel(seconds: number): string {
+  const s = Math.max(0, Math.ceil(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
 /** Quantities the hover menu offers, before "max". */
@@ -182,7 +197,14 @@ export class UnitDisplay extends LitElement implements Controller {
   public inputHandler: InputHandler;
   private playerBuildables: BuildableUnit[] | null = null;
   // What this render builds from, read once in willUpdate().
-  private needs: BuildNeeds = { gold: 0n, hasSilo: false, hasPort: false };
+  private needs: BuildNeeds = {
+    gold: 0n,
+    hasSilo: false,
+    hasPort: false,
+    elapsed: 0,
+    endgameOpensAt: 0,
+    hasUranium: false,
+  };
   // drawnState() as of the bar's last render, whatever asked for it.
   private lastDrawnState: string | null = null;
   // A measure of the hidden actions waits for the next frame.
@@ -753,12 +775,18 @@ export class UnitDisplay extends LitElement implements Controller {
       gold: player?.gold() ?? 0n,
       hasSilo: (player?.units(UnitType.MissileSilo).length ?? 0) > 0,
       hasPort: (player?.units(UnitType.Port).length ?? 0) > 0,
+      elapsed: this.game?.elapsedGameSeconds() ?? 0,
+      endgameOpensAt: player
+        ? this.game.config().endgameOpensAtSeconds(player)
+        : 0,
+      hasUranium: player ? holdsUranium(player) : false,
     };
   }
 
   // A missing silo or port wins over missing gold: more gold would not help.
   private buildState(item: UnitType, needs = this.buildNeeds()): BuildState {
     if (this.game?.config().isUnitDisabled(item)) return "locked";
+    if (this.endgameLocked(item, needs)) return "locked";
     switch (item) {
       case UnitType.AtomBomb:
       case UnitType.HydrogenBomb:
@@ -778,12 +806,29 @@ export class UnitDisplay extends LitElement implements Controller {
     return this.buildState(item) === "ready";
   }
 
+  /** SovNation phase 3: nukes, airports, carriers… wait for the endgame. */
+  private endgameLocked(item: UnitType, needs: BuildNeeds): boolean {
+    return ENDGAME_UNITS.has(item) && needs.elapsed < needs.endgameOpensAt;
+  }
+
   /** Why a drawn unit cannot be picked. A unit the game disables has no tile. */
   private unbuildableReason(
     item: UnitType,
     state: Exclude<BuildState, "ready">,
+    needs = this.buildNeeds(),
   ): string {
     if (state === "poor") return translateText("build_menu.not_enough_money");
+    if (this.endgameLocked(item, needs)) {
+      const opens = translateText("build_menu.endgame_locked", {
+        time: clockLabel(needs.endgameOpensAt),
+      });
+      return needs.hasUranium ||
+        needs.endgameOpensAt <= ENDGAME_URANIUM_MINUTE * 60
+        ? opens
+        : `${opens} ${translateText("build_menu.endgame_uranium", {
+            time: clockLabel(ENDGAME_URANIUM_MINUTE * 60),
+          })}`;
+    }
     return translateText("build_menu.requires", {
       unit: translateText(
         item === UnitType.Warship ||
@@ -1347,7 +1392,9 @@ export class UnitDisplay extends LitElement implements Controller {
     const label = [
       name,
       ...(number !== null && state !== "locked" ? [renderNumber(number)] : []),
-      ...(state === "ready" ? [] : [this.unbuildableReason(unitType, state)]),
+      ...(state === "ready"
+        ? []
+        : [this.unbuildableReason(unitType, state, needs)]),
     ].join(", ");
 
     return html`
@@ -1604,7 +1651,7 @@ export class UnitDisplay extends LitElement implements Controller {
           state === "ready" || fleet
             ? nothing
             : html`<div class="mb-0.5 ${REASON_STATE[state]}">
-                ${this.unbuildableReason(tooltip.unitType, state)}
+                ${this.unbuildableReason(tooltip.unitType, state, needs)}
               </div>`
         }
         ${fleet && !peek ? this.renderFleetPanel() : nothing}

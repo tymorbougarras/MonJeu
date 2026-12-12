@@ -30,6 +30,7 @@ import { AttacksDisplay } from "./layers/AttacksDisplay";
 import { BuildMenu } from "./layers/BuildMenu";
 import { ChatDisplay } from "./layers/ChatDisplay";
 import { ChatModal } from "./layers/ChatModal";
+import { CheatPanel } from "./layers/CheatPanel";
 import { ControlPanel } from "./layers/ControlPanel";
 import { EmojiTable } from "./layers/EmojiTable";
 import { EventsDisplay } from "./layers/EventsDisplay";
@@ -161,6 +162,13 @@ export function createRenderer(
   }
   frontsPanel.eventBus = eventBus;
   frontsPanel.game = game;
+  // SovNation: the solo cheat panel (typed cheat code).
+  const cheatPanel = document.querySelector("cheat-panel") as CheatPanel;
+  if (!(cheatPanel instanceof CheatPanel)) {
+    console.error("cheat panel not found");
+  }
+  cheatPanel.eventBus = eventBus;
+  cheatPanel.game = game;
 
   const chatDisplay = document.querySelector("chat-display") as ChatDisplay;
   if (!(chatDisplay instanceof ChatDisplay)) {
@@ -380,6 +388,7 @@ export function createRenderer(
     attacksDisplay,
     operationsPanel,
     frontsPanel,
+    cheatPanel,
     chatDisplay,
     buildMenu,
     new MainRadialMenu(
@@ -419,6 +428,7 @@ export function createRenderer(
     attacksDisplay,
     operationsPanel,
     frontsPanel,
+    cheatPanel,
     chatDisplay,
     buildMenu,
     spawnTimer,

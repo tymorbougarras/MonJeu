@@ -13,7 +13,22 @@ import { PlayerLike } from "@sovnation/engine-api/game/ReadViews";
 import { TeamCountConfig } from "@sovnation/engine-api/Schemas";
 import { NukeType } from "@sovnation/engine-api/StatsSchemas";
 import { Config } from "@sovnation/engine-lib/configuration/Config";
-import { exp, log, pow2 } from "@sovnation/engine-lib/DetMath";
+import { exp, log } from "@sovnation/engine-lib/DetMath";
+import {
+  CHEAPEST_TROOP_RATIO as BALANCE_CHEAPEST_TROOP_RATIO,
+  CONQUEST_GOLD_SHARE_PERMILLE,
+  DEFENDER_ADVANTAGE,
+  DEFENSE_POST_LOSS_MULT,
+  DEFENSE_POST_SLOW_MULT,
+  DONATE_COOLDOWN_SECONDS,
+  FRONT_SLOWDOWN,
+  LARGE_ATTACKER_LOSS_DEPTH,
+  LARGE_ATTACKER_SPEED_DEPTH as BALANCE_LARGE_ATTACKER_SPEED_DEPTH,
+  LARGE_DEFENDER_DEPTH as BALANCE_LARGE_DEFENDER_DEPTH,
+  RESOURCE_COST_PER_GOLD_TICK,
+  TRADE_GOLD_MULT,
+  doublingThenSteps,
+} from "@sovnation/engine-lib/game/Balance";
 import {
   FROZEN_ATTACK_LOSS_MULT,
   FROZEN_ATTACK_SPEED_MULT,
@@ -66,14 +81,16 @@ export interface AttackLogicResult {
 
 // attackLogic tunables
 /** The first MIRV's price; each MIRV launched raises it */
-export const MIRV_BASE_COST = 25_000_000n;
+export const MIRV_BASE_COST = 30_000_000n;
 
 const LARGE_TERRITORY_MIDPOINT = 300_000;
 const LARGE_TERRITORY_STEEPNESS = 2.5;
 // Floors: a huge attacker's bonus bottoms at 0.3x (losses; speed uses the
 // deeper LARGE_ATTACKER_SPEED_DEPTH below), a huge defender's at 0.7x.
-const LARGE_ATTACKER_DEPTH = 0.7;
-const LARGE_DEFENDER_DEPTH = 0.3;
+// SovNation balance (Balance.ts): halved for the attacker (OpenFront 0.7),
+// deeper for the defender (OpenFront 0.3): size helps, it no longer snowballs.
+const LARGE_ATTACKER_DEPTH = LARGE_ATTACKER_LOSS_DEPTH;
+const LARGE_DEFENDER_DEPTH = BALANCE_LARGE_DEFENDER_DEPTH;
 const BOT_DEFENDER_LOSS_MULT = 0.7;
 const TERRA_NULLIUS_COST_SCALE = 2000;
 const TERRA_NULLIUS_MIN_COST = 5;
@@ -83,19 +100,22 @@ const TERRA_NULLIUS_MAX_COST = 100;
 // tail that every defender used to get. DENSITY sets which stack size pays
 // the old 0.0052 density weight: at 0.0039 a stack of 3/4 the defender's
 // army matches the old cost, bigger stacks pay less, smaller pay more.
-const ATTACKER_LOSS_BASE = 0.463;
+// SovNation: x DEFENDER_ADVANTAGE (1.5) on both weights, so attacking a
+// player costs 1.5x OpenFront's losses; free land is unchanged.
+const ATTACKER_LOSS_BASE = 0.463 * DEFENDER_ADVANTAGE;
 /** Defender troops per attacking troop at or below which the attacker's losses stop shrinking */
-export const CHEAPEST_TROOP_RATIO = 0.6;
-const ATTACKER_LOSS_PER_DENSITY = 0.0039;
+export const CHEAPEST_TROOP_RATIO = BALANCE_CHEAPEST_TROOP_RATIO;
+const ATTACKER_LOSS_PER_DENSITY = 0.0039 * DEFENDER_ADVANTAGE;
 // Speed divisor: 8.25 / 0.965, absorbing the same sigmoid tail. 8.25 is the
 // old 7.5 raised ~10%: v34 pace feedback said attacks felt a bit too slow, so
 // every player-vs-player attack lands ~10% faster across the board.
-const SPEED_COST_DIVISOR = 8.55;
+// SovNation: fronts move FRONT_SLOWDOWN (1.5) times slower than OpenFront.
+const SPEED_COST_DIVISOR = 8.55 / FRONT_SLOWDOWN;
 // Speed-only: the attacker's territory bonus runs a touch deeper for speed
 // than the 0.7 loss depth above (floor 0.27x vs 0.3x). Paired with the 0.82
 // sub-parity floor on the ratio curve, an overwhelming push lands ~18%
 // faster for a small attacker, ~20% at the 300k midpoint, ~25% for giants.
-const LARGE_ATTACKER_SPEED_DEPTH = 0.73;
+const LARGE_ATTACKER_SPEED_DEPTH = BALANCE_LARGE_ATTACKER_SPEED_DEPTH;
 
 /**
  * Logistic in log(tiles): ~1 for small territories, easing down to
@@ -163,11 +183,11 @@ export class EngineConfig extends Config {
   }
 
   defensePostDefenseBonus(): number {
-    return 5;
+    return DEFENSE_POST_LOSS_MULT;
   }
 
   defensePostSpeedBonus(): number {
-    return 3;
+    return DEFENSE_POST_SLOW_MULT;
   }
 
   playerTeams(): TeamCountConfig {
@@ -277,7 +297,7 @@ export class EngineConfig extends Config {
         break;
     }
     const distPenalty = citiesVisited * 5_000;
-    const gold = Math.max(5000, baseGold - distPenalty);
+    const gold = Math.max(5000, baseGold - distPenalty) * TRADE_GOLD_MULT;
     return toInt(gold * this.goldMultiplierFor(player));
   }
 
@@ -291,7 +311,9 @@ export class EngineConfig extends Config {
   tradeShipGold(dist: number, player: PlayerLike): Gold {
     // Sigmoid: concave start, sharp S-curve middle, linear end - heavily punishes trades under range debuff.
     const debuff = this.tradeShipShortRangeDebuff();
-    const baseGold = 75_000 / (1 + exp(-0.03 * (dist - debuff))) + 50 * dist;
+    const baseGold =
+      (75_000 / (1 + exp(-0.03 * (dist - debuff))) + 50 * dist) *
+      TRADE_GOLD_MULT;
     return BigInt(Math.floor(baseGold * this.goldMultiplierFor(player)));
   }
 
@@ -349,6 +371,11 @@ export class EngineConfig extends Config {
     return (hc?.infiniteGold ?? false) && player.isLobbyCreator();
   }
 
+  protected override clearUnitInfoCache(): void {
+    super.clearUnitInfoCache();
+    this.engineUnitInfoCache.clear();
+  }
+
   override unitInfo(type: UnitType): EngineUnitInfo {
     const cached = this.engineUnitInfoCache.get(type);
     if (cached !== undefined) {
@@ -361,21 +388,24 @@ export class EngineConfig extends Config {
 
   private unitCost(type: UnitType): EngineUnitInfo["cost"] {
     switch (type) {
+      // SovNation balance: prices double up to OpenFront's cap, then keep
+      // rising by a step instead of staying flat (doublingThenSteps).
       case UnitType.Warship:
         return this.costWrapper(
-          (numUnits: number) => Math.min(1_000_000, (numUnits + 1) * 250_000),
+          (numUnits: number) => Math.min(2_000_000, (numUnits + 1) * 250_000),
           UnitType.Warship,
         );
       case UnitType.Port:
         return this.costWrapper(
-          (numUnits: number) => Math.min(1_000_000, pow2(numUnits) * 125_000),
+          (numUnits: number) =>
+            doublingThenSteps(numUnits, 125_000, 1_000_000, 500_000),
           UnitType.Port,
           UnitType.Factory,
         );
       case UnitType.AtomBomb:
-        return this.costWrapper(() => 750_000, UnitType.AtomBomb);
+        return this.costWrapper(() => 1_500_000, UnitType.AtomBomb);
       case UnitType.HydrogenBomb:
-        return this.costWrapper(() => 5_000_000, UnitType.HydrogenBomb);
+        return this.costWrapper(() => 8_000_000, UnitType.HydrogenBomb);
       case UnitType.MIRV:
         return (game: Game, player: Player) => {
           if (
@@ -387,31 +417,41 @@ export class EngineConfig extends Config {
           return MIRV_BASE_COST + BigInt(game.mirvsLaunched()) * 15_000_000n;
         };
       case UnitType.MissileSilo:
-        return this.costWrapper(() => 1_000_000, UnitType.MissileSilo);
+        // Was a flat 1M: silos were bought in bulk.
+        return this.costWrapper(
+          (numUnits: number) =>
+            Math.min(6_000_000, 2_000_000 + numUnits * 1_000_000),
+          UnitType.MissileSilo,
+        );
       case UnitType.DefensePost:
         return this.costWrapper(
-          (numUnits: number) => Math.min(250_000, (numUnits + 1) * 50_000),
+          (numUnits: number) => Math.min(300_000, (numUnits + 1) * 30_000),
           UnitType.DefensePost,
         );
       case UnitType.SAMLauncher:
+        // Cheaper than the atom bomb it stops.
         return this.costWrapper(
-          (numUnits: number) => Math.min(3_000_000, (numUnits + 1) * 1_500_000),
+          (numUnits: number) => Math.min(3_000_000, (numUnits + 1) * 1_000_000),
           UnitType.SAMLauncher,
         );
       case UnitType.City:
         return this.costWrapper(
-          (numUnits: number) => Math.min(1_000_000, pow2(numUnits) * 125_000),
+          (numUnits: number) =>
+            doublingThenSteps(numUnits, 125_000, 1_000_000, 500_000),
           UnitType.City,
         );
       case UnitType.Factory:
         return this.costWrapper(
-          (numUnits: number) => Math.min(1_000_000, pow2(numUnits) * 125_000),
+          (numUnits: number) =>
+            doublingThenSteps(numUnits, 125_000, 1_000_000, 500_000),
           UnitType.Factory,
           UnitType.Port,
         );
       case UnitType.Airport:
+        // The endgame's port (phase 3).
         return this.costWrapper(
-          (numUnits: number) => Math.min(2_000_000, pow2(numUnits) * 250_000),
+          (numUnits: number) =>
+            doublingThenSteps(numUnits, 500_000, 4_000_000, 1_000_000),
           UnitType.Airport,
         );
       case UnitType.OilWell:
@@ -423,9 +463,9 @@ export class EngineConfig extends Config {
       case UnitType.GasField:
       case UnitType.GrainFields:
       case UnitType.LumberCamp: {
-        // Pays for itself in about 2–3 minutes; each further site of the
-        // same kind costs more.
-        const base = RESOURCES[type].goldPerTick * 12_000;
+        // Pays for itself in 4 minutes (RESOURCE_COST_PER_GOLD_TICK); each
+        // further site of the same kind costs more.
+        const base = RESOURCES[type].goldPerTick * RESOURCE_COST_PER_GOLD_TICK;
         return this.costWrapper(
           (numUnits: number) => Math.min(base * 4, base * (1 + numUnits / 2)),
           type,
@@ -438,7 +478,8 @@ export class EngineConfig extends Config {
         );
       case UnitType.Farm:
         return this.costWrapper(
-          (numUnits: number) => Math.min(800_000, pow2(numUnits) * 100_000),
+          (numUnits: number) =>
+            doublingThenSteps(numUnits, 100_000, 800_000, 400_000),
           UnitType.Farm,
         );
       case UnitType.AircraftCarrier:
@@ -448,7 +489,8 @@ export class EngineConfig extends Config {
         );
       case UnitType.Submarine:
         return this.costWrapper(
-          (numUnits: number) => Math.min(8_000_000, (numUnits + 1) * 4_000_000),
+          (numUnits: number) =>
+            Math.min(9_000_000, 5_000_000 + numUnits * 4_000_000),
           UnitType.Submarine,
         );
       case UnitType.TransportShip:
@@ -484,15 +526,9 @@ export class EngineConfig extends Config {
     return base;
   }
 
+  /** SovNation: 30% of the eliminated country's gold, whoever it was. */
   public conquerGoldAmount(captured: PlayerLike): Gold {
-    if (
-      captured.type() === PlayerType.Bot ||
-      captured.type() === PlayerType.Nation
-    ) {
-      return captured.gold();
-    } else {
-      return captured.gold() / 2n;
-    }
+    return (captured.gold() * CONQUEST_GOLD_SHARE_PERMILLE) / 1000n;
   }
 
   private startingGoldFor(playerInfo: PlayerInfo): Gold {
@@ -529,7 +565,7 @@ export class EngineConfig extends Config {
     return Math.floor(sender.troops() / 3);
   }
   donateCooldown(): Tick {
-    return 10 * 10;
+    return DONATE_COOLDOWN_SECONDS * 10;
   }
   embargoAllCooldown(): Tick {
     return 10 * 10;

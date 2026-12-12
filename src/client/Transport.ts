@@ -14,6 +14,7 @@ import {
   Intent,
   Winner,
 } from "@sovnation/engine-api/Schemas";
+import type { SoloCheat } from "@sovnation/engine-lib/configuration/Config";
 import {
   CloseCode,
   CloseReason,
@@ -134,6 +135,11 @@ export class SendAirliftIntentEvent implements GameEvent {
 /** SovNation "hold the borders": spread `troops` of the pool on the borders. */
 export class SendGarrisonIntentEvent implements GameEvent {
   constructor(public readonly troops: number) {}
+}
+
+/** SovNation solo cheat code (cheat panel). */
+export class SendCheatIntentEvent implements GameEvent {
+  constructor(public readonly cheat: SoloCheat) {}
 }
 
 export class SendArmyIntentEvent implements GameEvent {
@@ -364,6 +370,9 @@ export class Transport {
     this.subscribe(SendSpawnIntentEvent, (e) => this.onSendSpawnIntentEvent(e));
     this.subscribe(SendAttackIntentEvent, (e) => this.onSendAttackIntent(e));
     this.subscribe(SendArmyIntentEvent, (e) => this.onSendArmyIntent(e));
+    this.subscribe(SendCheatIntentEvent, (e) =>
+      this.sendIntent({ type: "cheat", cheat: e.cheat }),
+    );
     this.subscribe(SendGarrisonIntentEvent, (e) =>
       this.onSendGarrisonIntent(e),
     );
