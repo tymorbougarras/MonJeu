@@ -64,6 +64,17 @@ export const TRAITOR_SECONDS = 60;
  * (0.25 left the AI nations too poor to build until minute 40).
  */
 export const TRADE_GOLD_MULT = 0.4;
+/**
+ * Toll a coastal battery's owner earns when a foreign ship enters its zone
+ * (once per passage, whatever the number of batteries covering it). The
+ * ship's owner pays nothing: the gold is new. Tymor wants it tiny: about 1%
+ * of a trade ship's cargo, like the real Suez toll. In a 111-nation AI game
+ * on Terre, Suez and Gibraltar see ~65 ships a minute from minute 15 (13k
+ * gold/min at 200), Malacca and the Channel ~15; open sea next to nothing,
+ * since automated ships go round when they can.
+ */
+export const COASTAL_TOLL_GOLD = 200;
+
 /** A resource site's price, per gold/tick it pays: pays back in 4 min. */
 export const RESOURCE_COST_PER_GOLD_TICK = 2_400;
 /** Share of an eliminated country's gold the conqueror takes. */

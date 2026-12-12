@@ -173,7 +173,11 @@ export class TransportShipExecution implements Execution {
       targetTile: this.dst,
     });
 
-    const fullPath = this.pathFinder.findPath(this.src, this.dst) ?? [this.src];
+    const fullPath = this.pathFinder.findPath(
+      this.src,
+      this.dst,
+      this.tollAvoider(),
+    ) ?? [this.src];
     if (fullPath.length === 0 || fullPath[0] !== this.src) {
       fullPath.unshift(this.src);
     }
@@ -272,7 +276,12 @@ export class TransportShipExecution implements Execution {
       }
     }
 
-    const result = this.pathFinder.next(this.boat.tile(), this.dst);
+    const result = this.pathFinder.next(
+      this.boat.tile(),
+      this.dst,
+      undefined,
+      this.tollAvoider(),
+    );
     switch (result.status) {
       case PathStatus.COMPLETE:
         if (this.mg.owner(this.dst) === this.attacker) {
@@ -348,9 +357,11 @@ export class TransportShipExecution implements Execution {
 
     if (this.dst !== null && this.dst !== this.motionPlanDst) {
       this.motionPlanId++;
-      const fullPath = this.pathFinder.findPath(this.boat.tile(), this.dst) ?? [
+      const fullPath = this.pathFinder.findPath(
         this.boat.tile(),
-      ];
+        this.dst,
+        this.tollAvoider(),
+      ) ?? [this.boat.tile()];
       if (fullPath.length === 0 || fullPath[0] !== this.boat.tile()) {
         fullPath.unshift(this.boat.tile());
       }
@@ -407,6 +418,14 @@ export class TransportShipExecution implements Execution {
       ref: this.ref,
       troops: this.troops,
     });
+  }
+
+  /**
+   * SovNation: the AI's boats skirt foreign coastal batteries' zones when the
+   * detour is short; a player's boats go where they were sent.
+   */
+  private tollAvoider(): Player | null {
+    return this.attacker.type() === PlayerType.Human ? null : this.attacker;
   }
 
   restoreSnapshot(s: TransportShipExecutionState, r: SnapshotReader): void {
