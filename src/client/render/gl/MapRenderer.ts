@@ -20,6 +20,7 @@ import type {
   ConquestFx,
   DeadUnitFx,
   GhostPreviewData,
+  WorldEventVisual,
   NameEntry,
   NukeTelegraphData,
   NukeTrajectoryData,
@@ -391,6 +392,11 @@ export class MapRenderer {
   /** Update ghost structure preview (build-mode visualization). null = clear. */
   updateGhostPreview(data: GhostPreviewData | null): void {
     this.renderer?.updateGhostPreview(data);
+  }
+
+  /** SovNation world events to animate on the map. */
+  setWorldEvents(events: readonly WorldEventVisual[]): void {
+    this.renderer?.setWorldEvents(events);
   }
 
   // ---- Nuke UI ----

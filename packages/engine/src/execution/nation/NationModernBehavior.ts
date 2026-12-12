@@ -10,8 +10,13 @@ import {
   RESOURCES,
   resourceRegionTiles,
 } from "@sovnation/engine-lib/game/Resources";
+import {
+  worldEventArmySpeed,
+  worldEventFlagAt,
+} from "@sovnation/engine-lib/game/WorldEvents";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { Game, Player } from "../../game/Game";
+import { worldEvents } from "../../game/WorldEventState";
 import { AirliftExecution } from "../air/AirliftExecution";
 import {
   AIRLIFT_RANGE,
@@ -147,6 +152,18 @@ export class NationModernBehavior {
     if (front === null) return;
     // On our side of the border it stations; on theirs it attacks.
     const dst = attack ? (this.enemySide(front, enemy) ?? front) : front;
+    // An offensive waits out a flood, a great cold or a sandstorm on the way.
+    if (
+      attack &&
+      worldEventArmySpeed(
+        this.game,
+        worldEvents(this.game),
+        dst,
+        this.game.ticks(),
+      ) < 1
+    ) {
+      return;
+    }
     this.game.addExecution(new ArmyExecution(this.player, dst, troops));
   }
 
@@ -194,6 +211,15 @@ export class NationModernBehavior {
       if (owner.troops() > this.player.troops() * 0.5) continue;
       const from = nearestAirBase(this.game, this.player, tile);
       if (from === null) return;
+      // Planes don't fly through volcanic ash.
+      const events = worldEvents(this.game);
+      const now = this.game.ticks();
+      if (
+        worldEventFlagAt(this.game, events, tile, now, "groundsAir") ||
+        worldEventFlagAt(this.game, events, from.tile(), now, "groundsAir")
+      ) {
+        return;
+      }
       const troops = Math.min(
         airliftCapacity(from),
         Math.floor(this.player.troops() * 0.1),

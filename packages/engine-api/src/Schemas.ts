@@ -323,6 +323,8 @@ export const GameConfigSchema = z.compile(
     infiniteGold: z.boolean(),
     infiniteTroops: z.boolean(),
     instantBuild: z.boolean(),
+    // SovNation world events (pirates, hurricanes…). On unless false.
+    worldEvents: z.boolean().optional(),
     disableNavMesh: z.boolean().optional(),
     disableAlliances: z.boolean().nullable().optional(),
     disableClanTags: z.boolean().optional(),

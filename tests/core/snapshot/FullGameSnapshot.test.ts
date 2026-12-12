@@ -198,7 +198,13 @@ describe.each(VARIANTS)("full game snapshots: %s", (_, overrides) => {
       // alive at a tick boundary. BasicExecutions.test.ts covers it directly.
       // CrowdControl needs a crowdControl game; CrowdControlExecution.test.ts.
       // ResourceSite needs the Earth map's regions; Resources.test.ts.
-      const neverStored = new Set(["Pause", "CrowdControl", "ResourceSite"]);
+      // WorldEvents too; WorldEvents.test.ts.
+      const neverStored = new Set([
+        "Pause",
+        "CrowdControl",
+        "ResourceSite",
+        "WorldEvents",
+      ]);
       const missing = EXECUTION_SNAPSHOT_TYPES.map((t) => t.name).filter(
         (name) => !reference.execTypes.has(name) && !neverStored.has(name),
       );

@@ -1,6 +1,7 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { marchCost } from "@sovnation/engine-lib/game/Climate";
+import { worldEventArmySpeed } from "@sovnation/engine-lib/game/WorldEvents";
 import {
   zFinite,
   zInt,
@@ -11,6 +12,7 @@ import {
 } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Execution, Game, Player, Unit } from "../game/Game";
+import { worldEvents } from "../game/WorldEventState";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import type {
   ExecRecord,
@@ -134,7 +136,15 @@ export class ArmyExecution implements Execution {
     while (this.pathIndex < this.path.length) {
       const next = this.path[this.pathIndex];
       // Mountains and frozen land take several plains-tiles of marching.
-      const cost = marchCost(this.mg, next, this.mg.config().polarClimate());
+      // Floods, great cold and sandstorms slow the march further.
+      const cost =
+        marchCost(this.mg, next, this.mg.config().polarClimate()) /
+        worldEventArmySpeed(
+          this.mg,
+          worldEvents(this.mg),
+          next,
+          this.mg.ticks(),
+        );
       if (this.progress < cost) break;
       if (this.mg.owner(next) !== this.owner_) {
         // The way was cut: find another one from here.

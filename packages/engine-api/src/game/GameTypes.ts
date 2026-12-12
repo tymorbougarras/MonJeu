@@ -531,6 +531,7 @@ export enum MessageType {
   DONATION_RECEIVED,
   CHAT,
   RENEW_ALLIANCE,
+  WORLD_EVENT,
 }
 
 // Message categories used for filtering events in the EventsDisplay
@@ -540,6 +541,7 @@ export enum MessageCategory {
   ALLIANCE = "ALLIANCE",
   TRADE = "TRADE",
   CHAT = "CHAT",
+  WORLD = "WORLD",
 }
 
 // Ensures that all message types are included in a category
@@ -566,6 +568,7 @@ export const MESSAGE_TYPE_CATEGORIES: Record<MessageType, MessageCategory> = {
   [MessageType.DONATION_SENT]: MessageCategory.TRADE,
   [MessageType.DONATION_RECEIVED]: MessageCategory.TRADE,
   [MessageType.CHAT]: MessageCategory.CHAT,
+  [MessageType.WORLD_EVENT]: MessageCategory.WORLD,
 } as const;
 
 /**

@@ -1523,7 +1523,8 @@
     "starting": "Starting…",
     "starting_gold": "Starting Gold (Millions)",
     "water_nukes": "Water nukes",
-    "win_threshold": "Win threshold (%)"
+    "win_threshold": "Win threshold (%)",
+    "world_events": "World events"
   },
   "game_starting_modal": {
     "code_license": "Code licensed under AGPL-3.0 (no warranty)",
@@ -4243,5 +4244,179 @@
     "you_won": "You Won!",
     "your_team": "Your team won!",
     "youtube_tutorial": "Need some help?"
+  },
+  "world_event": {
+    "coup": {
+      "ended": "The coup in {region} is over.",
+      "title": "Coup",
+      "warning": "A coup is brewing in {region}: a piece of land is about to break away."
+    },
+    "drought": {
+      "ended": "The drought in {region} is over.",
+      "title": "Drought",
+      "warning": "Drought in {region}: income and troop growth fall there."
+    },
+    "earthquake": {
+      "ended": "The aftershocks in {region} have stopped.",
+      "title": "Earthquake",
+      "warning": "An earthquake shakes {region}: troops are lost and buildings damaged."
+    },
+    "epidemic": {
+      "ended": "The epidemic in {region} is over.",
+      "title": "Epidemic",
+      "warning": "An epidemic breaks out in {region}: troops are lost and growth slows there."
+    },
+    "everywhere": "the whole world",
+    "flood": {
+      "ended": "The floods in {region} are receding.",
+      "title": "Floods",
+      "warning": "Floods in {region}: income falls there and armies march slower."
+    },
+    "forest_fire": {
+      "ended": "The fires in {region} are out.",
+      "title": "Forest fire",
+      "warning": "Forest fires in {region}: income and troops are lost there."
+    },
+    "great_cold": {
+      "ended": "The cold in {region} is easing.",
+      "title": "Great cold",
+      "warning": "A great cold grips {region}: troop growth slows and armies march slower."
+    },
+    "heatwave": {
+      "ended": "The heatwave in {region} is over.",
+      "title": "Heatwave",
+      "warning": "A heatwave is hitting {region}: troop growth slows there."
+    },
+    "help": "World events strike real regions every few minutes: they are announced a few seconds ahead with a gold ring on the map. Their effects are mild and temporary.",
+    "hurricane": {
+      "ended": "The hurricane over {region} has passed.",
+      "title": "Hurricane",
+      "warning": "A hurricane is heading for {region}: troop growth and income fall there, ships and buildings are battered."
+    },
+    "locusts": {
+      "ended": "The locusts have left {region}.",
+      "title": "Locusts",
+      "warning": "A locust swarm descends on {region}: income and troop growth fall there."
+    },
+    "market_crash": {
+      "ended": "Markets have settled.",
+      "title": "Market crash",
+      "warning": "Stock market crash: every nation is about to lose a tenth of its gold."
+    },
+    "new_deposit": {
+      "ended": "The deposit in {region} is spent.",
+      "title": "New deposit",
+      "warning": "A rich deposit is found in {region}: land there earns more gold for a while."
+    },
+    "pirates": {
+      "ended": "Pirate raids off {region} are over.",
+      "title": "Pirates",
+      "warning": "Pirates are raiding the waters off {region}: trade ships may be seized and landings lose troops."
+    },
+    "port_strike": {
+      "ended": "The port strike around {region} is over.",
+      "title": "Port strike",
+      "warning": "Dockers are striking around {region}: ports there send no trade ships."
+    },
+    "resource_boom": {
+      "ended": "The boom in {region} is over.",
+      "title": "Resource boom",
+      "warning": "Boom in {region}: resource sites there pay double for a while."
+    },
+    "sandstorm": {
+      "ended": "The sandstorm over {region} has died down.",
+      "title": "Sandstorm",
+      "warning": "A sandstorm sweeps over {region}: armies march slower and income falls."
+    },
+    "sea_ice": {
+      "ended": "The ice around {region} is breaking up.",
+      "title": "Sea ice",
+      "warning": "The sea freezes over around {region}: ports there are icebound and ships are scraped."
+    },
+    "sea_storm": {
+      "ended": "The storm over {region} has passed.",
+      "title": "Sea storm",
+      "warning": "A storm is rising over {region}: ships take damage and trade ships may sink."
+    },
+    "toast_title": "World event",
+    "tsunami": {
+      "ended": "The waters off {region} are calm again.",
+      "title": "Tsunami",
+      "warning": "A tsunami is heading for {region}: coastal buildings and ships are hit."
+    },
+    "volcano": {
+      "ended": "The ash over {region} has cleared.",
+      "title": "Volcanic eruption",
+      "warning": "A volcano erupts in {region}: its ash grounds every plane in the area."
+    }
+  },
+  "world_region": {
+    "alaska": "Alaska",
+    "algeria": "Algeria",
+    "amazon": "the Amazon",
+    "andes": "the Andes",
+    "arabia": "Arabia",
+    "argentina": "Argentina",
+    "australia": "Australia",
+    "baltic": "the Baltic",
+    "bay_of_bengal": "the Bay of Bengal",
+    "bering": "the Bering Sea",
+    "brazil": "Brazil",
+    "california": "California",
+    "canada": "Canada",
+    "caribbean": "the Caribbean",
+    "central_africa": "Central Africa",
+    "central_america": "Central America",
+    "chile": "Chile",
+    "china": "China",
+    "china_coast": "the Chinese coast",
+    "congo_basin": "the Congo Basin",
+    "east_africa": "East Africa",
+    "europe": "Europe",
+    "florida": "Florida",
+    "france": "France",
+    "gobi": "the Gobi",
+    "gulf_of_guinea": "the Gulf of Guinea",
+    "hudson": "Hudson Bay",
+    "iceland": "Iceland",
+    "india": "India",
+    "indonesia": "Indonesia",
+    "italy": "Italy",
+    "japan": "Japan",
+    "kazakhstan": "Kazakhstan",
+    "malacca": "the Strait of Malacca",
+    "mediterranean": "the Mediterranean",
+    "middle_east": "the Middle East",
+    "mississippi": "the Mississippi",
+    "mongolia": "Mongolia",
+    "newfoundland": "Newfoundland",
+    "niger": "Niger",
+    "nigeria": "Nigeria",
+    "north_atlantic": "the North Atlantic",
+    "north_pacific": "the North Pacific",
+    "north_sea": "the North Sea",
+    "norway": "Norway",
+    "persian_gulf": "the Persian Gulf",
+    "peru": "Peru",
+    "philippines": "the Philippines",
+    "sahara": "the Sahara",
+    "sahel": "the Sahel",
+    "scandinavia": "Scandinavia",
+    "siberia": "Siberia",
+    "somalia": "the Horn of Africa",
+    "south_africa": "South Africa",
+    "south_asia": "South Asia",
+    "south_atlantic": "the South Atlantic",
+    "south_australia": "South Australia",
+    "southeast_asia": "Southeast Asia",
+    "texas": "Texas",
+    "turkey": "Turkey",
+    "turkmenistan": "Turkmenistan",
+    "ukraine": "Ukraine",
+    "us_east_coast": "the US East Coast",
+    "us_midwest": "the US Midwest",
+    "venezuela": "Venezuela",
+    "west_africa": "West Africa",
+    "western_australia": "Western Australia"
   }
 }

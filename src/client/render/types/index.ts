@@ -24,6 +24,7 @@ export type {
   RendererConfig,
   TerrainRect,
   UnitState,
+  WorldEventVisual,
 } from "./Renderer";
 
 // Frame data — boundary contract between game integration and features

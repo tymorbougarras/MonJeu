@@ -83,6 +83,7 @@ const UPDATE_TYPE_ROUTING: Record<
   GamePaused: "misc",
   DonateEvent: "misc",
   NukeLaunchBlocked: "dropped",
+  WorldEvent: "misc",
 };
 
 /**

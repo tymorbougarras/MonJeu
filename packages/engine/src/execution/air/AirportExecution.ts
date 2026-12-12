@@ -1,4 +1,5 @@
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { worldEventFlagAt } from "@sovnation/engine-lib/game/WorldEvents";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
   zInt,
@@ -7,6 +8,7 @@ import {
 } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Execution, Game, Unit } from "../../game/Game";
+import { worldEvents } from "../../game/WorldEventState";
 import { execSnapshotType } from "../../snapshot/ExecutionSnapshot";
 import type {
   ExecRecord,
@@ -88,6 +90,18 @@ export class AirportExecution implements Execution {
     );
 
     if (this.mg.unitCount(UnitType.CargoPlane) >= MAX_CARGO_PLANES) return;
+    // Volcanic ash grounds cargo flights.
+    if (
+      worldEventFlagAt(
+        this.mg,
+        worldEvents(this.mg),
+        this.airport.tile(),
+        ticks,
+        "groundsAir",
+      )
+    ) {
+      return;
+    }
     for (let i = 0; i < this.airport.level(); i++) {
       if (!this.random.chance(CARGO_SPAWN_ODDS)) continue;
       const dst = this.pickDestination();

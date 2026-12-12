@@ -1,6 +1,7 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { MessageType, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { renderTroops } from "@sovnation/engine-lib/Format";
+import { worldEventFlagAt } from "@sovnation/engine-lib/game/WorldEvents";
 import {
   zFinite,
   zPlayerRef,
@@ -9,6 +10,7 @@ import {
 } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Execution, Game, Player, Unit } from "../../game/Game";
+import { worldEvents } from "../../game/WorldEventState";
 import { execSnapshotType } from "../../snapshot/ExecutionSnapshot";
 import type {
   ExecRecord,
@@ -60,6 +62,15 @@ export class AirliftExecution implements Execution {
     }
     const base = nearestAirBase(mg, this.owner_, this.dst);
     if (base === null) {
+      this.active = false;
+      return;
+    }
+    // Volcanic ash: no drop into the cloud, no take-off from under it.
+    const events = worldEvents(mg);
+    if (
+      worldEventFlagAt(mg, events, this.dst, mg.ticks(), "groundsAir") ||
+      worldEventFlagAt(mg, events, base.tile(), mg.ticks(), "groundsAir")
+    ) {
       this.active = false;
       return;
     }

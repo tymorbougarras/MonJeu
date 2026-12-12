@@ -54,6 +54,7 @@ import { TribeExecutionSnapshot } from "../execution/TribeExecution";
 import { UpgradeStructureExecutionSnapshot } from "../execution/UpgradeStructureExecution";
 import { WarshipExecutionSnapshot } from "../execution/WarshipExecution";
 import { WinCheckExecutionSnapshot } from "../execution/WinCheckExecution";
+import { WorldEventsSnapshot } from "../execution/WorldEventsExecution";
 import type { ExecutionSnapshotType } from "./ExecutionSnapshot";
 
 /**
@@ -70,6 +71,7 @@ export const EXECUTION_SNAPSHOT_TYPES = [
   AircraftCarrierSnapshot,
   SubmarineSnapshot,
   CoastalBatterySnapshot,
+  WorldEventsSnapshot,
   ResourceSiteSnapshot,
   AirliftSnapshot,
   AirportSnapshot,

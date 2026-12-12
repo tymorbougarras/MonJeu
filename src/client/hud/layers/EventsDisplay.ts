@@ -11,7 +11,13 @@ import {
   GameUpdateType,
   TargetPlayerUpdate,
   UnitIncomingUpdate,
+  WorldEventUpdate,
 } from "@sovnation/engine-api/game/GameUpdates";
+import {
+  WORLD_EVENTS,
+  WorldEventKind,
+  WorldEventPhase,
+} from "@sovnation/engine-lib/game/WorldEvents";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { html, LitElement } from "lit";
 import { customElement, query, state } from "lit/decorators.js";
@@ -19,14 +25,19 @@ import { DirectiveResult } from "lit/directive.js";
 import { keyed } from "lit/directives/keyed.js";
 import { repeat } from "lit/directives/repeat.js";
 import { unsafeHTML, UnsafeHTMLDirective } from "lit/directives/unsafe-html.js";
-import "../../components/OfIcon";
 import type { OfIconName } from "../../components/OfIcon";
+import "../../components/OfIcon";
 import { Controller } from "../../Controller";
 import { SendAllianceRequestIntentEvent } from "../../Transport";
 import { UserSettings } from "../../UserSettings";
 import { prefersReducedMotion } from "../../utilities/ReducedMotion";
+import { isGoodWorldEvent, worldEventRegionKey } from "../WorldEventText";
 
-import { GoToPlayerEvent, GoToUnitEvent } from "../../TransformHandler";
+import {
+  GoToPlayerEvent,
+  GoToPositionEvent,
+  GoToUnitEvent,
+} from "../../TransformHandler";
 import { GameView, PlayerView, UnitView } from "../../view";
 import { onlyImages } from "./OnlyImages";
 
@@ -59,6 +70,8 @@ interface GameEvent {
   createdAt: number;
   onDelete?: () => void;
   focusID?: number;
+  /** A tile the row takes the camera to (a world event's centre). */
+  focusTile?: number;
   unitView?: UnitView;
   /** Replaces the type's icon, when the type alone does not say enough. */
   icon?: OfIconName;
@@ -128,6 +141,7 @@ const TIER_1_TYPES: ReadonlySet<MessageType> = new Set([
   MessageType.CONQUERED_PLAYER,
   MessageType.CHAT,
   MessageType.DONATION_RECEIVED,
+  MessageType.WORLD_EVENT,
 ]);
 
 const isImportant = (event: GameEvent): boolean =>
@@ -180,6 +194,7 @@ const EVENT_ICONS: Record<MessageType, OfIconName> = {
   [MessageType.DONATION_RECEIVED]: "donate-gold",
   [MessageType.CHAT]: "chat",
   [MessageType.RENEW_ALLIANCE]: "alliance",
+  [MessageType.WORLD_EVENT]: "warning",
 };
 
 // Good news about gold or troops: important, but not a warning, so it reads
@@ -407,6 +422,7 @@ export class EventsDisplay extends LitElement implements Controller {
     [GameUpdateType.UnitIncoming, this.onUnitIncomingEvent.bind(this)],
     [GameUpdateType.AllianceExpired, this.onAllianceExpiredEvent.bind(this)],
     [GameUpdateType.DonateEvent, this.onDonateEvent.bind(this)],
+    [GameUpdateType.WorldEvent, this.onWorldEvent.bind(this)],
   ] as const;
 
   constructor() {
@@ -1104,6 +1120,39 @@ export class EventsDisplay extends LitElement implements Controller {
     });
   }
 
+  /**
+   * A world event: announced with what it does and where (the row takes the
+   * camera there), and a quieter line when it is over.
+   */
+  onWorldEvent(update: WorldEventUpdate) {
+    const kind = update.kind as WorldEventKind;
+    const info = WORLD_EVENTS[kind];
+    if (info === undefined) return;
+    if (update.phase === WorldEventPhase.Strike) return;
+    const regionKey = worldEventRegionKey(kind, update.region);
+    const region = translateText(
+      regionKey === null
+        ? "world_event.everywhere"
+        : `world_region.${regionKey}`,
+    );
+    const ended = update.phase === WorldEventPhase.End;
+    this.addEvent({
+      ...sentence(
+        `world_event.${info.key}.${ended ? "ended" : "warning"}`,
+        {
+          region,
+        },
+        ["region"],
+      ),
+      type: MessageType.WORLD_EVENT,
+      icon: isGoodWorldEvent(kind) ? "gold" : "warning",
+      highlight: !ended,
+      minor: ended,
+      createdAt: this.game.ticks(),
+      focusTile: update.radius > 0 ? update.tile : undefined,
+    });
+  }
+
   onDonateEvent(update: DonateEventUpdate) {
     const myPlayer = this.game.myPlayer();
     if (!myPlayer) return;
@@ -1398,12 +1447,20 @@ export class EventsDisplay extends LitElement implements Controller {
           : ""
       }
     `;
-    const { focusID, unitView } = event;
+    const { focusID, focusTile, unitView } = event;
     const goTo = focusID
       ? () => this.emitGoToPlayerEvent(focusID)
       : unitView
         ? () => this.emitGoToUnitEvent(unitView)
-        : undefined;
+        : focusTile !== undefined
+          ? () =>
+              this.eventBus.emit(
+                new GoToPositionEvent(
+                  this.game.x(focusTile),
+                  this.game.y(focusTile),
+                ),
+              )
+          : undefined;
     // A leaving row is inert, so a click or a key meant for it cannot go
     // to its player, or to the row that glides into its place.
     return html`

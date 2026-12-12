@@ -226,6 +226,22 @@ export interface PlayerStatusData {
 }
 
 /** Ghost structure preview data for build-mode visualization. */
+/** A SovNation world event as the map draws it (see WorldEventPass). */
+export interface WorldEventVisual {
+  id: number;
+  /** WorldEventKind. */
+  kind: number;
+  /** Centre, in tiles. */
+  x: number;
+  y: number;
+  /** In tiles; 0 draws nothing. */
+  radius: number;
+  /** performance.now() of each phase, null until it happens. */
+  warnedAt: number;
+  struckAt: number | null;
+  endedAt: number | null;
+}
+
 export interface GhostPreviewData {
   snapToPlacement?: boolean; // Keep displaced structure previews at the resolved build tile.
   ghostType: string; // UnitType string ("City", "Port", etc.)

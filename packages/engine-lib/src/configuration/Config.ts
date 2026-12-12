@@ -334,6 +334,13 @@ export class Config {
   resourceRegions(): boolean {
     return hasPolarClimate(this._gameConfig.gameMap);
   }
+  /** SovNation: world events, on the Earth map unless the host turned them off. */
+  worldEvents(): boolean {
+    return (
+      this._gameConfig.worldEvents !== false &&
+      hasPolarClimate(this._gameConfig.gameMap)
+    );
+  }
 
   allianceRequestDuration(): Tick {
     return 20 * 10;

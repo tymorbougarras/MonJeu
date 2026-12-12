@@ -1,4 +1,5 @@
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { worldEventFlagAt } from "@sovnation/engine-lib/game/WorldEvents";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
   zInt,
@@ -7,6 +8,7 @@ import {
 } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Execution, Game, Unit } from "../game/Game";
+import { worldEvents } from "../game/WorldEventState";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import type {
   ExecRecord,
@@ -59,6 +61,19 @@ export class PortExecution implements Execution {
 
     // Only check every 10 ticks for performance.
     if ((this.mg.ticks() + this.checkOffset) % 10 !== 0) {
+      return;
+    }
+
+    // A strike or sea ice keeps the port's ships at the quay.
+    if (
+      worldEventFlagAt(
+        this.mg,
+        worldEvents(this.mg),
+        this.port.tile(),
+        this.mg.ticks(),
+        "closesPorts",
+      )
+    ) {
       return;
     }
 
