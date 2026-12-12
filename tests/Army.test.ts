@@ -178,3 +178,41 @@ describe("armies", () => {
     expect(me.troops()).toBeGreaterThanOrEqual(pool + 5_000);
   });
 });
+
+describe("troop conservation", () => {
+  const held = () =>
+    me.troops() + armies(me).reduce((s, a) => s + a.troops(), 0);
+
+  test("sending an army never creates or loses troops", () => {
+    const before = held();
+    game.addExecution(new ArmyExecution(me, game.ref(55, 45), 10_000));
+    game.executeNextTick();
+    const [army] = armies(me);
+    expect(army.troops()).toBe(10_000);
+    // Only one tick of regrowth may differ, never another 10k.
+    expect(Math.abs(held() - before)).toBeLessThan(2_000);
+  });
+
+  test("pressing G again and again keeps the total, and regrowth stops at the cap", () => {
+    const max = game.config().maxTroops(me);
+    me.addTroops(max - me.troops());
+    expect(held()).toBeCloseTo(max, -1);
+    for (let i = 0; i < 10; i++) {
+      game.addExecution(
+        new ArmyExecution(me, game.ref(55, 35 + i * 2), me.troops() * 0.3),
+      );
+      run(3);
+    }
+    run(100);
+    expect(armies(me).length).toBeGreaterThan(0);
+    // Armies count toward the cap: no new troops grew behind them.
+    expect(held()).toBeLessThanOrEqual(max + 1);
+    expect(held()).toBeGreaterThan(max * 0.99);
+  });
+
+  test("the cap counts armies on the client's rules too", () => {
+    game.addExecution(new ArmyExecution(me, game.ref(55, 45), 10_000));
+    game.executeNextTick();
+    expect(game.config().heldTroops(me)).toBe(held());
+  });
+});

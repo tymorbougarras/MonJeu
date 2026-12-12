@@ -36,6 +36,7 @@ export interface UnitLike {
   lastTile(): TileRef;
   isActive(): boolean;
   isUnderConstruction(): boolean;
+  troops(): number;
   level(): number;
 }
 

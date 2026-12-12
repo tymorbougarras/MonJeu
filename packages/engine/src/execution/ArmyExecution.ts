@@ -80,9 +80,8 @@ export class ArmyExecution implements Execution {
       this.active = false;
       return;
     }
-    const taken = this.owner_.removeTroops(
-      Math.min(this.troops, this.owner_.troops()),
-    );
+    // buildUnit takes the troops out of the pool (once): they now march.
+    const taken = Math.floor(Math.min(this.troops, this.owner_.troops()));
     if (taken < 1) {
       this.active = false;
       return;

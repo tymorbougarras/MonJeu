@@ -446,12 +446,24 @@ export class Config {
     }
   }
 
+  /**
+   * SovNation: every troop a player owns, the pool plus its marching and
+   * stationed armies. The cap and the regrowth both count it, so moving
+   * troops into armies never makes new ones grow.
+   */
+  heldTroops(player: PlayerLike): number {
+    let held = player.troops();
+    for (const army of player.units(UnitType.Army)) held += army.troops();
+    return held;
+  }
+
   troopIncreaseRate(player: PlayerLike): number {
     const max = this.maxTroops(player);
+    const held = this.heldTroops(player);
 
-    let toAdd = 10 + pow(player.troops(), 0.73) / 4;
+    let toAdd = 10 + pow(held, 0.73) / 4;
 
-    const ratio = 1 - player.troops() / max;
+    const ratio = 1 - held / max;
     toAdd *= ratio;
 
     if (player.type() === PlayerType.Bot) {
@@ -479,7 +491,9 @@ export class Config {
 
     toAdd *= this.farmRegenMultiplier(player);
 
-    return Math.min(player.troops() + toAdd, max) - player.troops();
+    // Never above the cap, counting the armies; over it (land lost), the
+    // pool shrinks back, but never below zero.
+    return Math.max(Math.min(held + toAdd, max) - held, -player.troops());
   }
 
   /**
