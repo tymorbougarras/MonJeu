@@ -537,6 +537,33 @@ export class WorkerClient {
     });
   }
 
+  /** SovNation: the troops on each side of a front near `tile`. */
+  armyFront(
+    playerID: PlayerID,
+    targetSmallID: number,
+    tile: TileRef,
+  ): Promise<{ mine: number; theirs: number }> {
+    return new Promise((resolve, reject) => {
+      if (!this.isInitialized) {
+        reject(new Error("Worker not initialized"));
+        return;
+      }
+      const messageId = generateID();
+      this.messageHandlers.set(messageId, (message) => {
+        if (message.type === "army_front_result") {
+          resolve({ mine: message.mine, theirs: message.theirs });
+        }
+      });
+      this.worker!.postMessage({
+        type: "army_front",
+        id: messageId,
+        playerID,
+        targetSmallID,
+        tile,
+      });
+    });
+  }
+
   cleanup() {
     this.worker?.terminate();
     this.messageHandlers.clear();

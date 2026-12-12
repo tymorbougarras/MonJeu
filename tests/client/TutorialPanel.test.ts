@@ -146,31 +146,14 @@ describe("TutorialPanel card", () => {
     );
   });
 
-  it("hides the card for this game", async () => {
-    const { panel, setTutorialDismissed, tick, button, progress } =
-      await mount();
-    const close = button("tutorial.close")!;
-    expect(close.getAttribute("aria-expanded")).toBe("false");
-    close.click();
-    await panel.updateComplete;
-    expect(close.getAttribute("aria-expanded")).toBe("true");
-    expect(button("tutorial.skip")).toBeUndefined();
-
-    button("tutorial.hide_for_game")!.click();
-    await tick();
-    expect(progress()).toBeNull();
-    expect(setTutorialDismissed).not.toHaveBeenCalled();
-  });
-
-  it("can be dismissed for good", async () => {
-    const { panel, setTutorialDismissed, tick, button, progress } =
-      await mount();
+  it("the X closes it in one click, for good", async () => {
+    const { setTutorialDismissed, tick, button, progress } = await mount();
     button("tutorial.close")!.click();
-    await panel.updateComplete;
-    button("tutorial.never_show")!.click();
+    expect(setTutorialDismissed).toHaveBeenCalledWith(true);
+    // It slides away first, then is gone.
+    await new Promise((r) => setTimeout(r, 300));
     await tick();
     expect(progress()).toBeNull();
-    expect(setTutorialDismissed).toHaveBeenCalledWith(true);
   });
 
   it("shows the closing message and a full line once finished", async () => {

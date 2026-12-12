@@ -459,8 +459,10 @@ export interface ArmyFieldUpdate {
    */
   marching: number[];
   /**
-   * Humans' armies on the march after a G, 6 numbers each: [ownerSmallID,
-   * targetTile, troops, centreX, centreY, etaTicks] (centre in tiles).
+   * Humans' armies on the march after a G, 9 numbers each: [ownerSmallID,
+   * targetTile, troops, centreX, centreY, etaTicks, reach, orderId, held]
+   * (centre and reach, the block's half-size, in tiles; held 1 while G
+   * still holds it).
    */
   armies: number[];
 }

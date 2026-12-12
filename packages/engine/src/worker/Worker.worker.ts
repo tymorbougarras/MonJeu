@@ -22,6 +22,7 @@ import {
   RunTurnsResultMessage,
   SnapshotResultMessage,
   TransportShipSpawnResultMessage,
+  ArmyFrontResultMessage,
   WorkerMessage,
 } from "@sovnation/engine-api/worker/WorkerMessages";
 import {
@@ -458,6 +459,26 @@ async function onMessage(e: MessageEvent<MainThreadMessage>) {
         } as TransportShipSpawnResultMessage);
       } catch (error) {
         console.error("Failed to spawn transport ship:", error);
+      }
+      break;
+    case "army_front":
+      if (!gameRunner) {
+        throw new Error("Game runner not initialized");
+      }
+      try {
+        const r = (await gameRunner).armyFront(
+          message.playerID,
+          message.targetSmallID,
+          message.tile,
+        );
+        sendMessage({
+          type: "army_front_result",
+          id: message.id,
+          mine: r.mine,
+          theirs: r.theirs,
+        } as ArmyFrontResultMessage);
+      } catch (error) {
+        console.error("Failed to read the army front:", error);
       }
       break;
     case "snapshot": {

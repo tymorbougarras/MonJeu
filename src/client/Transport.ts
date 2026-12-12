@@ -150,6 +150,10 @@ export class SendArmyIntentEvent implements GameEvent {
     public readonly follow = false,
     /** Whether to mark the target on the map (not while following). */
     public readonly mark = true,
+    /** G pressed over the army: only its patch within this many tiles goes. */
+    public readonly grab = 0,
+    /** G let go: the part grabbed settles where it now goes. */
+    public readonly release = false,
   ) {}
 }
 
@@ -1017,6 +1021,8 @@ export class Transport {
       troops: event.troops,
       tile: event.tile,
       ...(event.follow ? { follow: true } : {}),
+      ...(event.grab > 0 ? { grab: Math.round(event.grab) } : {}),
+      ...(event.release ? { release: true } : {}),
     });
   }
 

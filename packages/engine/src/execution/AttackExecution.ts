@@ -32,6 +32,7 @@ import { AttackLogicInput } from "../configuration/EngineConfig";
 import {
   armyField,
   DEFENSE_RADIUS,
+  ATTACK_FOLLOW_RADIUS,
   LOCAL_RADIUS,
   returnTroopsAt,
   takeTroopsNear,
@@ -191,19 +192,31 @@ export class AttackExecution implements Execution {
             LOCAL_RADIUS,
           );
           this.lastTile = front;
+          // The rest of the group G brought to this front follows the
+          // attack and feeds it (no need to send it again).
+          const following = field.followAttack(
+            this._owner,
+            front,
+            this.targetSmallID,
+            ATTACK_FOLLOW_RADIUS,
+            this.startTroops < 1,
+          );
           if (this.startTroops < 1) {
             if (this.startTroops > 0) {
               returnTroopsAt(this.mg, this._owner, front, this.startTroops);
             }
-            this.mg.displayMessage(
-              "events_display.attack_no_troops_here",
-              MessageType.ATTACK_FAILED,
-              this._owner.id(),
-            );
+            if (following < 1) {
+              this.mg.displayMessage(
+                "events_display.attack_no_troops_here",
+                MessageType.ATTACK_FAILED,
+                this._owner.id(),
+              );
+            }
             this.active = false;
             return;
           }
           if (
+            following < 1 &&
             this.startTroops < wanted * 0.9 &&
             wanted - this.startTroops >= 1
           ) {

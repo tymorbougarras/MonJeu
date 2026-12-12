@@ -145,6 +145,8 @@ import { GameView, PlayerView } from "./view";
 import { WebGLFrameBuilder } from "./WebGLFrameBuilder";
 import { WorkerClient } from "./WorkerClient";
 
+/** G grabs the part of the army within this many screen pixels. */
+const ARMY_GRAB_PX = 140;
 export interface LobbyConfig {
   cosmetics: PlayerCosmeticRefs;
   anonymize?: ClientAnonymize;
@@ -1861,6 +1863,7 @@ export class ClientGameRunner {
   /** G held down: the army follows the cursor (see onArmyHold). */
   private armyHold: {
     cell: number;
+    tile: TileRef;
     sentAt: number;
     moved: boolean;
     retry: ReturnType<typeof setTimeout> | null;
@@ -1876,8 +1879,9 @@ export class ClientGameRunner {
       : null;
   }
 
+  /** G and H move the whole army (the slider is for attacks only). */
   private armyTroops(me: PlayerView): number {
-    return Math.floor(me.troops() * this.renderer.uiState.attackRatio);
+    return Math.floor(me.troops());
   }
 
   private cellKey(tile: TileRef): number {
@@ -1888,9 +1892,10 @@ export class ClientGameRunner {
   }
 
   /**
-   * SovNation key G. Pressed: the attack-ratio share of the army (the
-   * troops nearest first) marches to the cursor, on land or toward the sea.
-   * Held: it follows the cursor. Let go: it goes to that last spot.
+   * SovNation key G: grab a part of the army. Pressed: the patch of the
+   * army under the cursor (or the nearest one), within ARMY_GRAB_PX of
+   * screen, sets off toward the cursor. Held: it follows the cursor, on
+   * land, toward the sea or beyond it. Let go: it goes to that last spot.
    */
   private onArmyHold(down: boolean): void {
     const ui = this.renderer.uiState;
@@ -1900,9 +1905,14 @@ export class ClientGameRunner {
       const tile = this.getTileUnderCursor();
       const me = this.me();
       if (tile === null || me === null) return;
-      this.eventBus.emit(new SendArmyIntentEvent(this.armyTroops(me), tile));
+      const scale = Math.max(0.05, this.renderer.transformHandler.scale);
+      const grab = Math.min(240, Math.max(16, ARMY_GRAB_PX / scale));
+      this.eventBus.emit(
+        new SendArmyIntentEvent(this.armyTroops(me), tile, false, true, grab),
+      );
       this.armyHold = {
         cell: this.cellKey(tile),
+        tile,
         sentAt: performance.now(),
         moved: false,
         retry: null,
@@ -1924,11 +1934,12 @@ export class ClientGameRunner {
   private followCursor(release = false): void {
     const h = this.armyHold;
     if (h === null) return;
-    const tile = this.getTileUnderCursor();
+    // Let go off the map: it settles where it was last sent.
+    const tile = this.getTileUnderCursor() ?? (release ? h.tile : null);
     const me = this.me();
     if (tile === null || me === null) return;
     const cell = this.cellKey(tile);
-    if (cell === h.cell && !(release && h.moved)) return;
+    if (cell === h.cell && !release) return;
     const now = performance.now();
     const wait = 200 - (now - h.sentAt);
     if (!release && wait > 0) {
@@ -1939,19 +1950,35 @@ export class ClientGameRunner {
       }, wait);
       return;
     }
+    // Only the part grabbed follows: nobody else joins it (troops 0).
     this.eventBus.emit(
-      new SendArmyIntentEvent(this.armyTroops(me), tile, true, release),
+      new SendArmyIntentEvent(0, tile, true, release && h.moved, 0, release),
     );
     h.cell = cell;
+    h.tile = tile;
     h.sentAt = now;
     h.moved = true;
   }
 
-  /** SovNation key H: the attack-ratio share spreads evenly on the borders. */
+  /**
+   * SovNation key H: the whole army spreads on the borders and meets the
+   * attacks under way. It cancels G: a part still grabbed is let go (no
+   * more following, no arrow) and runs to the borders with the rest.
+   */
   private spreadArmy(): void {
     if (!this.isActive || this.gameView.inSpawnPhase()) return;
     const me = this.me();
     if (me === null) return;
+    const h = this.armyHold;
+    if (h !== null) {
+      if (h.retry !== null) clearTimeout(h.retry);
+      this.armyHold = null;
+      this.renderer.uiState.armyHold = false;
+      document.body.classList.remove("sov-army-hold");
+      // The arrow and the glow listen for the end of G (armyHold is
+      // already cleared, so this sends no release).
+      this.eventBus.emit(new ArmyHoldEvent(false));
+    }
     this.eventBus.emit(new SendGarrisonIntentEvent(this.armyTroops(me)));
   }
 

@@ -14,6 +14,7 @@ import { Platform } from "../../Platform";
 import { GoToPlayerEvent } from "../../TransformHandler";
 import { UIState } from "../../UIState";
 import { UserSettings } from "../../UserSettings";
+import { prefersReducedMotion } from "../../utilities/ReducedMotion";
 import { resolveKeybindLabel, textDirection, translateText } from "../../Utils";
 import { GameView } from "../../view";
 import { PlayerView } from "../../view/PlayerView";
@@ -51,6 +52,8 @@ const UNIT_NAME_KEYS: Partial<Record<UnitType, string>> = {
   [UnitType.MissileSilo]: "missile_silo",
   [UnitType.AtomBomb]: "atom_bomb",
 };
+/** How long the card takes to slide away after the X (ms). */
+const LEAVE_MS = 220;
 /** Ticks the "you're ready" message stays up before the panel closes. */
 const COMPLETE_LINGER_TICKS = 50;
 
@@ -101,7 +104,7 @@ export class TutorialPanel extends LitElement implements Controller {
   public uiState: UIState;
 
   @state() private active = false;
-  @state() private confirmingClose = false;
+  private closing = false;
   @state() private ctx: TutorialContext | null = null;
 
   private progress = new TutorialProgress();
@@ -455,6 +458,26 @@ export class TutorialPanel extends LitElement implements Controller {
     this.setActive(false);
   }
 
+  /**
+   * The X: one click and the tutorial is gone, for good (it comes back
+   * only from the tutorial button of the solo menu). The card slides away
+   * first.
+   */
+  private closeNow() {
+    if (this.closing) return;
+    this.closing = true;
+    this.userSettings.setTutorialDismissed(true);
+    if (prefersReducedMotion()) {
+      this.setActive(false);
+      return;
+    }
+    this.classList.add("sov-leaving");
+    setTimeout(() => {
+      this.classList.remove("sov-leaving");
+      this.setActive(false);
+    }, LEAVE_MS);
+  }
+
   render() {
     if (!this.active) return nothing;
     // One DOM, two layouts, CSS only: a wrapping row where progress and step
@@ -485,15 +508,14 @@ export class TutorialPanel extends LitElement implements Controller {
           }
         </span>
         ${this.ctx ? this.renderProgress(this.ctx) : nothing}
-        ${this.confirmingClose ? this.renderCloseChoice() : this.renderStep()}
+        ${this.renderStep()}
         <div class="-order-1 ms-auto flex items-center gap-2 sm:contents">
-          ${this.confirmingClose ? nothing : this.renderActions()}
+          ${this.renderActions()}
           <button
             class="${HUD_ICON_BUTTON} sm:order-first"
             title=${translateText("tutorial.close")}
             aria-label=${translateText("tutorial.close")}
-            aria-expanded=${this.confirmingClose}
-            @click=${() => (this.confirmingClose = !this.confirmingClose)}
+            @click=${() => this.closeNow()}
           >
             <of-icon name="close" size="16"></of-icon>
           </button>
@@ -579,25 +601,6 @@ export class TutorialPanel extends LitElement implements Controller {
               </button>`
             : nothing
         }
-      </div>
-    `;
-  }
-
-  private renderCloseChoice() {
-    return html`
-      <div class="flex basis-full flex-col gap-2">
-        <button
-          class="h-9 rounded-lg bg-white/6 px-3 text-sm font-semibold ring-1 ring-inset ring-white/15 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-aquarius"
-          @click=${() => this.setActive(false)}
-        >
-          ${translateText("tutorial.hide_for_game")}
-        </button>
-        <button
-          class="h-9 rounded-lg bg-white/6 px-3 text-sm font-semibold ring-1 ring-inset ring-white/15 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-aquarius"
-          @click=${() => this.dismissForever()}
-        >
-          ${translateText("tutorial.never_show")}
-        </button>
       </div>
     `;
   }

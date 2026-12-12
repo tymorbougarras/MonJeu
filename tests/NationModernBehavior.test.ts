@@ -10,7 +10,7 @@ import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { NationModernBehavior } from "@sovnation/engine/execution/nation/NationModernBehavior";
-import { armyField } from "@sovnation/engine/game/ArmyField";
+import { armyField, OrderKind } from "@sovnation/engine/game/ArmyField";
 import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
 import { executeTicks } from "./util/utils";
@@ -69,7 +69,7 @@ describe("NationModernBehavior", () => {
     expect(nation.units(UnitType.Army)).toHaveLength(0);
   });
 
-  test("Easy never sends armies", async () => {
+  test("Easy only spreads its army on its borders (H), never marches it", async () => {
     await start(Difficulty.Easy, "big_plains");
     own(nation, 0, 100, 0, 200);
     own(enemy, 100, 200, 0, 200);
@@ -78,9 +78,58 @@ describe("NationModernBehavior", () => {
       new AttackExecution(100_000, enemy, nation.id(), null, true),
     );
     executeTicks(game, 12);
-    new NationModernBehavior(new PseudoRandom(1), game, nation).act();
-    executeTicks(game, 2);
-    expect(orders(nation)).toHaveLength(0);
+    // Its army stands far from the border (else H settles it at once).
+    const field = armyField(game)!;
+    const f = field.field(nation);
+    let all = 0;
+    for (const v of f.rest.values()) all += v;
+    f.rest.clear();
+    f.rest.set(field.cellOf(game.ref(10, 100)), all);
+    const behavior = new NationModernBehavior(
+      new PseudoRandom(1),
+      game,
+      nation,
+    );
+    let spread = 0;
+    for (let i = 0; i < 60; i++) {
+      behavior.act();
+      executeTicks(game, 1);
+      const o = orders(nation);
+      expect(o.filter((x) => x.kind === OrderKind.Move)).toHaveLength(0);
+      if (o.some((x) => x.kind === OrderKind.Spread)) spread++;
+    }
+    expect(spread).toBeGreaterThan(0);
+  });
+
+  test("Medium masses its army on the weakest stretch of a weak neighbour", async () => {
+    await start(Difficulty.Medium, "big_plains");
+    own(nation, 0, 100, 0, 200);
+    own(enemy, 100, 200, 0, 200);
+    nation.addTroops(500_000);
+    enemy.addTroops(50_000);
+    executeTicks(game, 30);
+    // The enemy holds the north of the shared border, the south is bare.
+    const ef = armyField(game)!.field(enemy);
+    const total = [...ef.rest.values()].reduce((a, b) => a + b, 0);
+    ef.rest.clear();
+    ef.rest.set(armyField(game)!.cellOf(game.ref(104, 20)), total);
+    ef.posture = [armyField(game)!.cellOf(game.ref(104, 20))];
+    ef.postureSpread = false;
+    const behavior = new NationModernBehavior(
+      new PseudoRandom(5),
+      game,
+      nation,
+    );
+    let move = null;
+    for (let i = 0; i < 80 && move === null; i++) {
+      behavior.act();
+      executeTicks(game, 1);
+      move = orders(nation).find((x) => x.kind === OrderKind.Move) ?? null;
+    }
+    expect(move).not.toBeNull();
+    // Toward the shared border, away from the enemy's mass in the north.
+    expect(game.x(move!.target)).toBeGreaterThanOrEqual(95);
+    expect(game.y(move!.target)).toBeGreaterThan(60);
   });
 
   test("Impossible builds carriers and submarines at its ports", async () => {

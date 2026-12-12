@@ -7,6 +7,8 @@ import { AircraftCarrierExecution } from "@sovnation/engine/execution/air/Aircra
 import { AirliftExecution } from "@sovnation/engine/execution/air/AirliftExecution";
 import { AirportExecution } from "@sovnation/engine/execution/air/AirportExecution";
 import {
+  AIRDROP_HOLD,
+  AIRDROP_RADIUS,
   AIRLIFT_TROOPS_PER_LEVEL,
   CARRIER_FIGHTERS,
   FIGHTER_ZONE,
@@ -106,6 +108,34 @@ describe("air power", () => {
     expect(me.units(UnitType.TransportPlane)).toHaveLength(0);
     expect(game.owner(drop)).toBe(me);
     expect(me.outgoingAttacks().length).toBeGreaterThan(0);
+  });
+
+  test("an airlift into a country seizes a drop zone and digs in part of its troops", () => {
+    // Their land runs right up to the drop point.
+    rect(them, 80, 10, 140, 60);
+    airport(me, 30, 30);
+    executeTicks(game, 2);
+    const drop = game.ref(100, 30);
+    game.addExecution(new AirliftExecution(me, drop, 50_000));
+    executeTicks(game, 2);
+    const inFlight = me.troops();
+    executeTicks(game, 60);
+    expect(me.units(UnitType.TransportPlane)).toHaveLength(0);
+    // The whole zone around the drop point at once, not a single tile.
+    let zone = 0;
+    for (let dy = -AIRDROP_RADIUS; dy <= AIRDROP_RADIUS; dy++) {
+      for (let dx = -AIRDROP_RADIUS; dx <= AIRDROP_RADIUS; dx++) {
+        if (dx * dx + dy * dy > AIRDROP_RADIUS * AIRDROP_RADIUS) continue;
+        if (game.owner(game.ref(100 + dx, 30 + dy)) === me) zone++;
+      }
+    }
+    expect(zone).toBeGreaterThanOrEqual(45);
+    // A share of the troops holds it; the rest attacks from its edge.
+    expect(me.troops()).toBeGreaterThanOrEqual(
+      inFlight + Math.floor(AIRLIFT_TROOPS_PER_LEVEL * AIRDROP_HOLD) - 1,
+    );
+    const attack = me.outgoingAttacks().find((a) => a.target() === them);
+    expect(attack).toBeDefined();
   });
 
   test("an airlift whose drop zone sinks flies its troops home", () => {

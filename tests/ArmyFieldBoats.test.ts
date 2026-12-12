@@ -53,6 +53,42 @@ function landAround(start: TileRef, radius: number): TileRef[] {
   return out;
 }
 
+/**
+ * Land across open water from my boat coast, with no land way to mine
+ * nearby: walk out over the sea until land comes again.
+ */
+function landBeyondTheSea(strict = true): TileRef | null {
+  const sx = game.x(src);
+  const sy = game.y(src);
+  for (let a = 0; a < 64; a++) {
+    const ang = (a / 64) * 2 * Math.PI;
+    let water = 0;
+    for (let r = 1; r < 400; r++) {
+      const x = Math.round(sx + r * Math.cos(ang));
+      const y = Math.round(sy + r * Math.sin(ang));
+      if (!game.isValidCoord(x, y)) break;
+      const t = game.ref(x, y);
+      if (!game.isLand(t)) {
+        water++;
+        continue;
+      }
+      if (
+        water >= 25 &&
+        game.isShore(t) &&
+        (strict
+          ? game.owner(t) !== me &&
+            !landAround(t, 60).some((l) => game.owner(l) === me)
+          : // Another landmass than my coast's.
+            !landAround(t, 150).includes(src))
+      ) {
+        return t;
+      }
+      if (water > 0) break;
+    }
+  }
+  return null;
+}
+
 beforeAll(async () => {
   game = await setup("world", { infiniteGold: true, instantBuild: true }, [
     new PlayerInfo("me", PlayerType.Human, null, "me_id"),
@@ -108,22 +144,74 @@ beforeAll(async () => {
 });
 
 describe("living army boats", () => {
-  test("a boat takes the troops nearest its coast at once, without a column", () => {
+  test("a player's boat: the troops walk to the coast first, then sail", () => {
     const f = field.field(me);
     const total = f.total();
     // Everybody far inland, at the capital.
     f.rest.clear();
     f.rest.set(field.cellOf(me.spawnTile()!), total);
-    f.posture = [field.cellOf(me.spawnTile()!)];
-    f.postureSpread = false;
     expect(field.restNear(me, src, LOCAL_RADIUS)).toBeLessThan(1);
+    const before = transports(me).length;
     game.addExecution(new TransportShipExecution(me, dst, 20_000));
     run(2);
-    const boats = transports(me);
+    // No boat full of troops out of nowhere: a column sets off for the coast.
+    expect(transports(me)).toHaveLength(before);
+    const march = f.orders.filter((o) => o.embark >= 0);
+    expect(march).toHaveLength(1);
+    let carried = 0;
+    for (const v of march[0].carried.values()) carried += v;
+    expect(carried).toBeCloseTo(20_000, 0);
+    // Once all on the coast, they board and sail.
+    let boats = transports(me);
+    for (let t = 0; t < 3000 && boats.length === before; t++) {
+      run(1);
+      boats = transports(me);
+    }
+    expect(boats).toHaveLength(before + 1);
+    expect(boats[boats.length - 1].troops()).toBeGreaterThan(19_000);
+    expect(f.orders.filter((o) => o.embark >= 0)).toHaveLength(0);
+    run(5);
+    expect(f.total()).toBeCloseTo(me.troops(), 0);
+  });
+
+  test("troops already on that coast board at once", () => {
+    const f = field.field(me);
+    const total = f.total();
+    f.rest.clear();
+    f.rest.set(field.cellOf(src), total);
+    const before = new Set(transports(me));
+    game.addExecution(new TransportShipExecution(me, dst, 20_000));
+    run(2);
+    const boats = transports(me).filter((b) => !before.has(b));
     expect(boats).toHaveLength(1);
     expect(boats[0].troops()).toBe(20_000);
-    // Nothing set off on a march.
-    expect(f.orders).toHaveLength(0);
+    expect(f.orders.filter((o) => o.embark >= 0)).toHaveLength(0);
+  });
+
+  test("G on land beyond the sea: the army walks to the coast, then sails there", () => {
+    const beyond = landBeyondTheSea();
+    expect(beyond).not.toBeNull();
+    const f = field.field(me);
+    const total = f.total();
+    f.orders = [];
+    f.rest.clear();
+    f.rest.set(field.cellOf(me.spawnTile()!), total);
+    const boatsBefore = transports(me).length;
+    game.addExecution(new ArmyExecution(me, beyond!, 30_000));
+    run(1);
+    expect(f.orders).toHaveLength(1);
+    expect(f.orders[0].embark).toBe(beyond);
+    // No boat yet: the army first marches to the coast.
+    expect(transports(me).length).toBe(boatsBefore);
+    let sailed = false;
+    for (let i = 0; i < 600 && !sailed; i++) {
+      run(5);
+      sailed = transports(me).length > boatsBefore;
+    }
+    expect(sailed).toBe(true);
+    const boat = transports(me)[transports(me).length - 1];
+    expect(boat.troops()).toBeGreaterThan(25_000);
+    expect(f.orders.filter((o) => o.embark >= 0)).toHaveLength(0);
     run(5);
     expect(f.total()).toBeCloseTo(me.troops(), 0);
   });
@@ -145,5 +233,46 @@ describe("living army boats", () => {
     // The field and the pool still agree.
     run(5);
     expect(field.field(me).total()).toBeCloseTo(me.troops(), 0);
+  });
+
+  // Last: it gives me land beyond the sea.
+  test("G held, dragged onto my own land across the sea and let go: that part sails there", () => {
+    // (An earlier test may have landed there already.)
+    // The earlier tests' boats land first (at most boatMaxNumber at sea).
+    for (let i = 0; i < 600 && transports(me).length > 0; i++) run(5);
+    expect(transports(me)).toHaveLength(0);
+    const beyond = landBeyondTheSea(false)!;
+    expect(beyond).not.toBeNull();
+    for (const t of landAround(beyond, 8)) me.conquer(t);
+    run(10);
+    const f = field.field(me);
+    const total = f.total();
+    f.orders = [];
+    f.rest.clear();
+    f.rest.set(field.cellOf(me.spawnTile()!), total);
+    const boatsBefore = transports(me).length;
+    // Grabbed at the capital, dragged over the sea, let go on my far land.
+    game.addExecution(new ArmyExecution(me, me.spawnTile()!, total, false, 16));
+    run(1);
+    game.addExecution(new ArmyExecution(me, beyond, 0, true));
+    run(5);
+    const held = f.orders.filter((o) => o.embark >= 0);
+    expect(held).toHaveLength(1);
+    expect(held[0].hold).toBe(true);
+    game.addExecution(new ArmyExecution(me, beyond, 0, true, 0, true));
+    let sailed = false;
+    for (let i = 0; i < 600 && !sailed; i++) {
+      run(5);
+      sailed = transports(me).length > boatsBefore;
+    }
+    expect(sailed).toBe(true);
+    const boat = transports(me)[transports(me).length - 1];
+    expect(boat.troops()).toBeGreaterThan(total * 0.9);
+    // A transfer, not a landing: they all arrive, and stay there.
+    const sent = boat.troops();
+    for (let i = 0; i < 600 && transports(me).length > 0; i++) run(5);
+    expect(transports(me)).toHaveLength(0);
+    run(200);
+    expect(field.restNear(me, beyond, 4)).toBeGreaterThan(sent * 0.95);
   });
 });
