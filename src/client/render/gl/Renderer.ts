@@ -37,6 +37,7 @@ import { GLUnavailableError, initGL } from "./initGL";
 import { BarPass } from "./passes/BarPass";
 import { BorderComputePass } from "./passes/BorderComputePass";
 import { BorderStampPass } from "./passes/BorderStampPass";
+import { BuiltLandPass } from "./passes/BuiltLandPass";
 import { CoastalWallPass } from "./passes/CoastalWallPass";
 import { CoordinateGridPass } from "./passes/CoordinateGridPass";
 import { CrosshairPass } from "./passes/CrosshairPass";
@@ -160,6 +161,7 @@ export class GPURenderer {
   private worldEventPass: WorldEventPass;
   private regionHighlightPass: RegionHighlightPass;
   private coastalWallPass: CoastalWallPass;
+  private builtLandPass: BuiltLandPass;
   private samRadiusPass: SAMRadiusPass;
   private crosshairPass: CrosshairPass;
   private railroadPass: RailroadPass;
@@ -436,6 +438,7 @@ export class GPURenderer {
       () => this.terrainPass.texture(),
       this.res.tileTex,
     );
+    this.builtLandPass = new BuiltLandPass(gl, this.res.tileTex);
 
     // --- Defense coverage (needs tileTex) — per-tile "defended by same-owner
     // post" flag, stamped one instanced circle per post. Replaces the old
@@ -1010,6 +1013,7 @@ export class GPURenderer {
   updateStructures(units: Map<number, UnitState>): void {
     this.lastStructures = units;
     this.structurePass.updateStructures(units, this.sunTick);
+    this.builtLandPass.update(units, this.mapW);
     this.structureLevelPass.updateStructures(units);
     this.samRadiusPass.updateStructures(units);
     this.unitPass.setStructures(units);
@@ -1448,6 +1452,7 @@ export class GPURenderer {
     this.spawnOverlayPass.draw(cam);
     // World events tint the land under the borders and units.
     if (!this.altView) this.worldEventPass.draw(cam);
+    if (!this.altView) this.builtLandPass.draw(cam);
     this.regionHighlightPass.draw(cam);
     if (pe.borderStamp) this.borderStampPass.draw(cam);
     if (pe.railroad) this.railroadPass.draw(cam, zoom);
@@ -1600,6 +1605,7 @@ export class GPURenderer {
     this.worldEventPass.dispose();
     this.regionHighlightPass.dispose();
     this.coastalWallPass.dispose();
+    this.builtLandPass.dispose();
     this.samRadiusPass.dispose();
     this.crosshairPass.dispose();
     this.structurePass.dispose();
