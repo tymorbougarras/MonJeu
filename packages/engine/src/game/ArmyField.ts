@@ -7,6 +7,22 @@ import type { Game, Player } from "./Game";
 import { worldEvents } from "./WorldEventState";
 
 /**
+ * How many plains cells one cell of land is worth to a march over our own
+ * land, from the terrain's full cost (Climate's marchCost).
+ */
+export function homeMarchCost(terrainCost: number): number {
+  return Math.min(MAX_MARCH_COST, 1 + (terrainCost - 1) * TERRAIN_MARCH_SHARE);
+}
+
+function fieldMarchCost(
+  map: ReturnType<Game["map"]>,
+  tile: TileRef,
+  polar: boolean,
+): number {
+  return homeMarchCost(marchCost(map, tile, polar));
+}
+
+/**
  * SovNation "living army": where a country's troops stand.
  *
  * The map is cut into CELL×CELL cells. In every cell where a player owns
@@ -33,6 +49,13 @@ export const FIELD_STEP = 5;
  * per half second is 10 tiles a second at 10 ticks a second.
  */
 export const MARCH_CELLS = 0.625;
+/**
+ * Over its own land the army feels only this share of the terrain's slowness
+ * (Climate's marchCost), and never more than MAX_MARCH_COST: frozen
+ * mountains (8.75x) made it crawl, as if stuck. Attacks keep the full cost.
+ */
+export const TERRAIN_MARCH_SHARE = 0.4;
+export const MAX_MARCH_COST = 2.2;
 /** An AI's reinforcements march this many times faster (one cell a step). */
 export const FORCED_MARCH = 1.6;
 /** Cells (Chebyshev) around a click whose mass leaves at once to attack. */
@@ -591,7 +614,15 @@ export class ArmyField {
   ): boolean {
     this.ensureLand();
     const f = this.field(p);
-    const goals = this.moveGoals(p, f, tile);
+    // G held over our own land: the part grabbed goes right under the
+    // cursor (no snapping to a border nearby, or a small country's army
+    // would hug its border wherever the cursor went). Let go near a border,
+    // it wraps that stretch.
+    const tc = this.cellOf(tile);
+    const goals: { cells: number[]; spread: boolean; sea?: boolean } | null =
+      follow && !release && this.mg.owner(tile) === p && f.land.has(tc)
+        ? { cells: [tc], spread: false }
+        : this.moveGoals(p, f, tile);
     if (goals === null) return false;
     const dist = this.distances(f, goals.cells);
     if (follow) {
@@ -1644,7 +1675,7 @@ export class ArmyField {
           continue;
         }
         const centre = this.cellCentre(n);
-        let speed = o.speed / marchCost(map, centre, polar);
+        let speed = o.speed / fieldMarchCost(map, centre, polar);
         if (events.length > 0) {
           speed *= worldEventArmySpeed(map, events, centre, tick);
         }
@@ -2090,6 +2121,8 @@ export class ArmyField {
    */
   armies(): number[] {
     const out: number[] = [];
+    const map = this.mg.map();
+    const polar = this.mg.config().polarClimate();
     for (const p of this.mg.allPlayers()) {
       if (p.type() !== PlayerType.Human) continue;
       const f = this.players.get(p.smallID());
@@ -2104,7 +2137,10 @@ export class ArmyField {
           m += v;
           sx += (this.cellX(c) * CELL + CELL / 2) * v;
           sy += (this.cellY(c) * CELL + CELL / 2) * v;
-          left += ((o.dist.get(c) ?? 0) - (o.prog.get(c) ?? 0)) * v;
+          left +=
+            ((o.dist.get(c) ?? 0) - (o.prog.get(c) ?? 0)) *
+            v *
+            fieldMarchCost(map, this.cellCentre(c), polar);
         }
         if (m < 1) continue;
         const steps = Math.max(0, left / m) / MARCH_CELLS;

@@ -14,6 +14,8 @@ import {
   FALLBACK_LOSS,
   FIELD_STEP,
   GUARD_EVERY,
+  homeMarchCost,
+  MAX_MARCH_COST,
   OrderKind,
 } from "@sovnation/engine/game/ArmyField";
 import { Game, Player } from "@sovnation/engine/game/Game";
@@ -411,6 +413,32 @@ describe("living army", () => {
     expect(massNear(me, 70, 60, 1)).toBeGreaterThan(total * 0.45);
     expect(massNear(me, 100, 100, 1)).toBeLessThan(total * 0.05);
     expect(f.total()).toBeCloseTo(me.troops(), 0);
+  });
+
+  test("G held on the border: the part grabbed follows the cursor inward, not along the border", () => {
+    const f = field.field(me);
+    parkAt(me, 116, 70);
+    const total = f.total();
+    // Grabbed on the enemy border, then dragged one cell inland: still
+    // within BORDER_SNAP of that border, yet it must leave it.
+    game.addExecution(
+      new ArmyExecution(me, game.ref(117, 70), total, false, 23),
+    );
+    run(FIELD_STEP);
+    game.addExecution(new ArmyExecution(me, game.ref(106, 72), 0, true));
+    run(100);
+    expect(massNear(me, 106, 72, 0)).toBeGreaterThan(total * 0.9);
+    expect(f.orders.filter((o) => o.kind === OrderKind.Move)).toHaveLength(1);
+  });
+
+  test("at home, terrain slows the army but never makes it crawl", () => {
+    expect(homeMarchCost(1)).toBe(1);
+    // Mountains (3.5) and highlands (1.6) still slow it down...
+    expect(homeMarchCost(3.5)).toBeGreaterThan(homeMarchCost(1.6));
+    expect(homeMarchCost(1.6)).toBeGreaterThan(1);
+    // ...but frozen mountains (3.5 x 2.5) no longer freeze it in place.
+    expect(homeMarchCost(3.5 * 2.5)).toBe(MAX_MARCH_COST);
+    expect(MAX_MARCH_COST).toBeLessThanOrEqual(2.5);
   });
 
   test("pause freezes the field", () => {

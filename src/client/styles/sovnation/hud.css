@@ -832,13 +832,14 @@ body.in-game button.sn-hud-btn.bg-malibu-blue:not(:disabled) {
 }
 .sov-army-orders .sao-shadow {
   fill: none;
-  stroke: rgb(20 12 26 / 0.3);
-  stroke-width: 4.5;
+  /* Dark outline: the cream line stays readable on snow and deserts. */
+  stroke: rgb(20 12 26 / 0.42);
+  stroke-width: 5;
   stroke-linecap: round;
 }
 .sov-army-orders .sao-line {
   fill: none;
-  stroke: rgb(241 220 166 / 0.62);
+  stroke: rgb(241 220 166 / 0.72);
   stroke-width: 2;
   stroke-linecap: round;
   stroke-dasharray: 6 9;
@@ -846,7 +847,7 @@ body.in-game button.sn-hud-btn.bg-malibu-blue:not(:disabled) {
 }
 .sov-army-orders .sao-head {
   fill: none;
-  stroke: rgb(241 220 166 / 0.72);
+  stroke: rgb(241 220 166 / 0.8);
   stroke-width: 2.25;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -858,8 +859,8 @@ body.in-game button.sn-hud-btn.bg-malibu-blue:not(:disabled) {
 }
 .sov-army-orders .sao-group-shadow {
   fill: none;
-  stroke: rgb(20 12 26 / 0.25);
-  stroke-width: 4;
+  stroke: rgb(20 12 26 / 0.38);
+  stroke-width: 4.5;
 }
 .sov-army-orders .sao-group {
   fill: rgb(241 220 166 / 0.04);
