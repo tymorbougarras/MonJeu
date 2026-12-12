@@ -1,4 +1,5 @@
 import { CustomGameMap, GameType } from "@openfront/engine-api/game/GameTypes";
+import "../../sovnation/SovDayNight";
 import { GameConfig } from "@openfront/engine-api/Schemas";
 import { EventBus } from "@openfront/shared/EventBus";
 import { html, LitElement } from "lit";
@@ -568,6 +569,8 @@ export class SettingsModal extends LitElement implements Controller {
   private renderTopActions() {
     return html`
       ${this.renderSaveRow()}
+
+      <sov-day-night></sov-day-night>
 
       <button
         type="button"

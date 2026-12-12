@@ -10,6 +10,10 @@
  */
 
 import type { RenderSettings } from "../RenderSettings";
+import type { SunState } from "../utils/SunPosition";
+
+/** How dark full night is: dark enough for city lights, light enough to play. */
+const NIGHT_AMBIENT = 0.42;
 import { createFullscreenQuad, createProgram } from "../utils/GlUtils";
 
 import compositeFragSrc from "../shaders/day-night/composite.frag.glsl?raw";
@@ -22,6 +26,12 @@ export class NightCompositePass {
   // Composite program
   private compositeProg: WebGLProgram;
   private uCompositeAmbient: WebGLUniformLocation;
+  private uSunMode: WebGLUniformLocation | null;
+  private uSun: WebGLUniformLocation | null;
+  private uCamera: WebGLUniformLocation | null;
+  private uMapSize: WebGLUniformLocation | null;
+  private uNightAmbient: WebGLUniformLocation | null;
+  private sun: SunState = { mode: "off" };
   private quadVao: WebGLVertexArrayObject;
 
   constructor(gl: WebGL2RenderingContext, settings: RenderSettings) {
@@ -39,6 +49,14 @@ export class NightCompositePass {
       this.compositeProg,
       "uAmbient",
     )!;
+    this.uSunMode = gl.getUniformLocation(this.compositeProg, "uSunMode");
+    this.uSun = gl.getUniformLocation(this.compositeProg, "uSun");
+    this.uCamera = gl.getUniformLocation(this.compositeProg, "uCamera");
+    this.uMapSize = gl.getUniformLocation(this.compositeProg, "uMapSize");
+    this.uNightAmbient = gl.getUniformLocation(
+      this.compositeProg,
+      "uNightAmbient",
+    );
     gl.useProgram(this.compositeProg);
     gl.uniform1i(gl.getUniformLocation(this.compositeProg, "uSceneTex"), 0);
     gl.uniform1i(gl.getUniformLocation(this.compositeProg, "uLightTex"), 1);
@@ -52,7 +70,18 @@ export class NightCompositePass {
   // -------------------------------------------------------------------------
 
   getAmbient(): number {
+    if (this.sun.mode === "night") return NIGHT_AMBIENT;
     return this.settings.lighting.ambient;
+  }
+
+  /** The sun to light the map with this frame (SovNation day/night). */
+  setSun(sun: SunState): void {
+    this.sun = sun;
+  }
+
+  /** True when the sun darkens some of the map, so compositing must run. */
+  isSunActive(): boolean {
+    return this.sun.mode === "sun" || this.sun.mode === "night";
   }
 
   // -------------------------------------------------------------------------
@@ -60,12 +89,26 @@ export class NightCompositePass {
   // -------------------------------------------------------------------------
 
   /** Pure combiner — receives captured scene + lightmap textures, outputs to screen. */
-  draw(sceneTex: WebGLTexture, lightmapTex: WebGLTexture): void {
+  draw(
+    sceneTex: WebGLTexture,
+    lightmapTex: WebGLTexture,
+    cameraMatrix?: Float32Array,
+    mapW = 1,
+    mapH = 1,
+  ): void {
     const gl = this.gl;
     gl.disable(gl.BLEND);
 
     gl.useProgram(this.compositeProg);
     gl.uniform1f(this.uCompositeAmbient, this.getAmbient());
+    const sun = this.sun;
+    gl.uniform1i(this.uSunMode, sun.mode === "sun" && cameraMatrix ? 1 : 0);
+    if (sun.mode === "sun" && cameraMatrix) {
+      gl.uniform2f(this.uSun, sun.longitude, sun.declination);
+      gl.uniformMatrix3fv(this.uCamera, false, cameraMatrix);
+      gl.uniform2f(this.uMapSize, mapW, mapH);
+      gl.uniform1f(this.uNightAmbient, NIGHT_AMBIENT);
+    }
 
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, sceneTex);

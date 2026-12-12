@@ -2260,9 +2260,6 @@
     "title": "Parties sauvegardées",
     "unshare": "Ne plus partager"
   },
-  "select_lang": {
-    "title": "Sélectionner une langue"
-  },
   "send_gold_modal": {
     "aria_slider": "Curseur de quantité",
     "available_tooltip": "Votre or disponible",
@@ -2882,13 +2879,21 @@
   "sovnation": {
     "based_on": "Basé sur OpenFront (AGPL v3)",
     "create_game": "Créer une partie",
+    "day_night": "Jour et nuit",
+    "day_night_cycle": "Cycle",
+    "day_night_cycle_desc": "Le soleil fait le tour de la Terre, un jour toutes les 8 minutes.",
+    "day_night_day": "Jour",
+    "day_night_day_desc": "Toujours le jour.",
+    "day_night_night": "Nuit",
+    "day_night_night_desc": "Toujours la nuit, villes allumées.",
+    "day_night_real": "Temps réel",
+    "day_night_real_desc": "Le soleil là où il est vraiment en ce moment.",
     "join_game": "Rejoindre une partie",
     "multiplayer": "Entre amis",
     "nav_help": "Aide",
     "nav_play": "Jouer",
     "nav_settings": "Paramètres",
     "play_solo": "Jouer en solo",
-    "solo_kicker": "Contre les nations",
     "source_code": "Code source",
     "tagline": "Conquiers la carte, une province à la fois",
     "tutorial": "Tutoriel",

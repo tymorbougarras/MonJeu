@@ -17,12 +17,12 @@
     "nameDebug": false
   },
   "terrain": {
-    "backgroundColor": "#3c3c3c",
-    "oceanColor": "#4785b5",
-    "sandColor": "#CCCB9E",
-    "plainsColor": "#BEDC8A",
-    "highlandColor": "#DCCB9E",
-    "mountainColor": "#e6e6e6"
+    "backgroundColor": "#0b0614",
+    "oceanColor": "#2b2470",
+    "sandColor": "#F1DCA6",
+    "plainsColor": "#E6D8B8",
+    "highlandColor": "#CDB68A",
+    "mountainColor": "#ECE2D0"
   },
   "falloutBloom": {
     "broilSpeedCold": 0.0018,

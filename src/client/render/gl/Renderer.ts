@@ -86,6 +86,11 @@ import {
   type GPUResources,
 } from "./utils/GpuResources";
 import { HeatManager } from "./utils/HeatManager";
+import {
+  type DayNightMode,
+  loadDayNightMode,
+  sunFor,
+} from "./utils/SunPosition";
 
 /** Ghost types that trigger SAM radius overlay (matches upstream SAMRadiusLayer). */
 const SAM_RADIUS_GHOST_TYPES = new Set([
@@ -556,6 +561,7 @@ export class GPURenderer {
 
     // --- Night composite ---
     this.nightCompositePass = new NightCompositePass(gl, this.settings);
+    window.addEventListener("sov-day-night", this.onDayNight);
 
     // --- Railroad (needs tileTex, paletteTex, effectTex) ---
     this.railroadPass = new RailroadPass(
@@ -1311,7 +1317,13 @@ export class GPURenderer {
       );
       const lightTex = this.lightmapPass.draw(cam, cw, ch, this.frameTick);
       toScreen(this.gl, cw, ch, () =>
-        this.nightCompositePass.draw(sceneTex, lightTex),
+        this.nightCompositePass.draw(
+          sceneTex,
+          lightTex,
+          cam,
+          this.mapW,
+          this.mapH,
+        ),
       );
     } else {
       toScreen(this.gl, cw, ch, () => this.drawBaseLayer(cam));
@@ -1321,8 +1333,24 @@ export class GPURenderer {
   }
 
   private isLightCompositingActive(): boolean {
-    return this.settings.lighting.enabled;
+    this.nightCompositePass.setSun(
+      sunFor(
+        this.dayNightMode,
+        new Date(),
+        (performance.now() - this.dayNightStart) / 1000,
+      ),
+    );
+    return (
+      this.settings.lighting.enabled || this.nightCompositePass.isSunActive()
+    );
   }
+
+  // SovNation day/night: the player's mode, kept in sync with the setting.
+  private dayNightMode: DayNightMode = loadDayNightMode();
+  private readonly dayNightStart = performance.now();
+  private readonly onDayNight = (e: Event) => {
+    this.dayNightMode = (e as CustomEvent<DayNightMode>).detail;
+  };
 
   private resizeSceneTargetIfNeeded(cw: number, ch: number): void {
     if (this.sceneTarget.w === cw && this.sceneTarget.h === ch) return;
@@ -1353,7 +1381,7 @@ export class GPURenderer {
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.disable(gl.BLEND);
     if (pe.terrain) {
-      this.terrainPass.draw(cam);
+      this.terrainPass.draw(cam, this.camera.zoom);
     }
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -1511,6 +1539,7 @@ export class GPURenderer {
     this.falloutLightPass.dispose();
     this.lightmapPass.dispose();
     this.nightCompositePass.dispose();
+    window.removeEventListener("sov-day-night", this.onDayNight);
     this.heatManager.dispose();
     this.affiliationPalette.dispose();
     this.coordinateGridPass.dispose();

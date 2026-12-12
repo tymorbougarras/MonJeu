@@ -1,0 +1,67 @@
+import { LitElement, html } from "lit";
+import { customElement, state } from "lit/decorators.js";
+import {
+  DAY_NIGHT_MODES,
+  type DayNightMode,
+  loadDayNightMode,
+  saveDayNightMode,
+} from "../render/gl/utils/SunPosition";
+import { translateText } from "../Utils";
+
+const GLYPH: Record<DayNightMode, string> = {
+  cycle: "◐",
+  real: "●",
+  day: "☀",
+  night: "☾",
+};
+
+/**
+ * The day/night picker: four pixel keys (moving cycle, real time, always
+ * day, always night). The map's renderer follows the choice at once.
+ */
+@customElement("sov-day-night")
+export class SovDayNight extends LitElement {
+  @state() private mode: DayNightMode = loadDayNightMode();
+
+  createRenderRoot() {
+    return this;
+  }
+
+  private pick(mode: DayNightMode) {
+    this.mode = mode;
+    saveDayNightMode(mode);
+  }
+
+  render() {
+    return html`
+      <div class="sn-daynight">
+        <div class="sn-daynight-head">
+          <span class="sn-daynight-title"
+            >${translateText("sovnation.day_night")}</span
+          >
+          <span class="sn-daynight-desc"
+            >${translateText(`sovnation.day_night_${this.mode}_desc`)}</span
+          >
+        </div>
+        <div class="sn-daynight-keys" role="radiogroup">
+          ${DAY_NIGHT_MODES.map(
+            (m) => html`
+              <button
+                type="button"
+                role="radio"
+                class="sn-daynight-key"
+                aria-checked=${this.mode === m ? "true" : "false"}
+                @click=${() => this.pick(m)}
+              >
+                <span class="sn-daynight-glyph" aria-hidden="true"
+                  >${GLYPH[m]}</span
+                >
+                ${translateText(`sovnation.day_night_${m}`)}
+              </button>
+            `,
+          )}
+        </div>
+      </div>
+    `;
+  }
+}

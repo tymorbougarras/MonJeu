@@ -32,6 +32,9 @@ export class TerrainPass {
   private tex: WebGLTexture;
   private vao: WebGLVertexArrayObject;
   private uCamera: WebGLUniformLocation;
+  private uTime: WebGLUniformLocation | null;
+  private uZoom: WebGLUniformLocation | null;
+  private readonly startMs = performance.now();
   private mapW: number;
   private mapH: number;
   // Base ocean (deep water) color; reused by applyTerrainRects and rebuilds.
@@ -62,6 +65,8 @@ export class TerrainPass {
       "TerrainPass",
     );
     this.uCamera = gl.getUniformLocation(this.program, "uCamera")!;
+    this.uTime = gl.getUniformLocation(this.program, "uTime");
+    this.uZoom = gl.getUniformLocation(this.program, "uZoom");
 
     this.tex = createTexture2D(gl, {
       width: mapW,
@@ -147,10 +152,12 @@ export class TerrainPass {
   }
 
   /** Render the terrain. Call with depth test disabled, no blending. */
-  draw(cameraMatrix: Float32Array): void {
+  draw(cameraMatrix: Float32Array, zoom = 1): void {
     const gl = this.gl;
     gl.useProgram(this.program);
     gl.uniformMatrix3fv(this.uCamera, false, cameraMatrix);
+    gl.uniform1f(this.uTime, (performance.now() - this.startMs) / 1000);
+    gl.uniform1f(this.uZoom, zoom);
 
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tex);

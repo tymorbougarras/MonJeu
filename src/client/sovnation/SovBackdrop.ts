@@ -4,8 +4,9 @@
  *
  * Layers, back to front: a dithered night sky, an Art deco sunburst turning
  * slowly from the horizon, drifting motes, and a stepped Art deco skyline
- * whose windows light up and go out. Colours are MUN'int's: ink, mauve,
- * bordeaux and cream.
+ * whose windows light up and go out. Colours are MUN'int's: ink, a deep
+ * bordeaux horizon, champagne gold and white, kept dark so the page reads
+ * on top of it.
  *
  * It pauses while a game runs (body.in-game) or the tab is hidden, and draws
  * a single still frame when Reduce motion is on.
@@ -14,12 +15,15 @@
 type RGB = readonly [number, number, number];
 
 const NIGHT: RGB = [11, 6, 20];
-const INK: RGB = [26, 15, 43];
-const MAUVE_LO: RGB = [64, 22, 118];
-const MAUVE: RGB = [139, 63, 217];
+const INK: RGB = [28, 20, 36];
+const WINE: RGB = [52, 8, 26];
 const BORDEAUX_LO: RGB = [110, 10, 38];
 const BORDEAUX: RGB = [176, 18, 62];
-const CREAM: RGB = [255, 247, 238];
+const RAY_NEAR: RGB = [96, 72, 40];
+const RAY_FAR: RGB = [52, 38, 34];
+const GOLD: RGB = [215, 180, 106];
+const CHAMPAGNE: RGB = [241, 220, 166];
+const WHITE: RGB = [255, 255, 255];
 
 // 4×4 Bayer matrix, normalised to 0..1: the dithering threshold per pixel.
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(
@@ -162,7 +166,7 @@ export class SovBackdrop {
         if (t < 0.5) {
           c = t * 2 > b ? INK : NIGHT;
         } else {
-          c = (t - 0.5) * 2 > b + 0.15 ? MAUVE_LO : INK;
+          c = (t - 0.5) * 2 > b + 0.15 ? WINE : INK;
         }
         this.sky[i * 4] = c[0];
         this.sky[i * 4 + 1] = c[1];
@@ -264,16 +268,11 @@ export class SovBackdrop {
         let a = (this.angle[i] + turn) / rayWidth;
         a -= Math.floor(a);
         const lit = a < 0.5;
-        const strength = (1 - d / 0.95) * breathe * (lit ? 0.75 : 0.32);
+        if (!lit) continue;
+        const strength = (1 - d / 0.95) * breathe * 0.6;
         const b = BAYER[(y & 3) * 4 + (x & 3)];
         if (strength > b) {
-          const c = lit
-            ? d < 0.22
-              ? BORDEAUX
-              : BORDEAUX_LO
-            : d < 0.3
-              ? MAUVE
-              : MAUVE_LO;
+          const c = d < 0.25 ? RAY_NEAR : RAY_FAR;
           px[i * 4] = c[0];
           px[i * 4 + 1] = c[1];
           px[i * 4 + 2] = c[2];
@@ -294,13 +293,13 @@ export class SovBackdrop {
         if (dd <= r) {
           // Horizontal bands, like a deco sun.
           const band = Math.floor((y - (sunY - r)) / 3) % 2 === 0;
-          c = band ? BORDEAUX : mix(BORDEAUX, MAUVE, 0.5);
+          c = band ? GOLD : mix(GOLD, BORDEAUX, 0.55);
         } else if (dd <= r + 1.2) {
           c =
             Math.sin(time * 1.3) * 0.5 + 0.5 >
             BAYER[(y & 3) * 4 + (x & 3)] * 0.8
-              ? CREAM
-              : BORDEAUX;
+              ? WHITE
+              : CHAMPAGNE;
         }
         if (c) {
           px[i] = c[0];
@@ -317,7 +316,7 @@ export class SovBackdrop {
       const tw = Math.sin(time * 2 + m.phase);
       if (tw < -0.2) continue;
       const i = (Math.floor(y) * w + Math.floor(x)) * 4;
-      const c = tw > 0.7 ? CREAM : m.mauve ? MAUVE : BORDEAUX;
+      const c = tw > 0.7 ? WHITE : m.mauve ? CHAMPAGNE : BORDEAUX;
       px[i] = c[0];
       px[i + 1] = c[1];
       px[i + 2] = c[2];
@@ -335,7 +334,7 @@ export class SovBackdrop {
       const on = Math.sin(time * win.speed + win.phase);
       if (on < 0.35) continue;
       const i = (win.y * w + win.x) * 4;
-      const c = on > 0.9 ? CREAM : on > 0.6 ? BORDEAUX : MAUVE;
+      const c = on > 0.9 ? WHITE : on > 0.6 ? CHAMPAGNE : BORDEAUX_LO;
       px[i] = c[0];
       px[i + 1] = c[1];
       px[i + 2] = c[2];

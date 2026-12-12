@@ -1,0 +1,4 @@
+SovText and SovDeco are pixel fonts drawn for SovNation (2026).
+They are generated from the bitmaps in scripts/sovnation/ (python3 buildfont.py) and are
+released under the SIL Open Font License, Version 1.1:
+https://openfontlicense.org/open-font-license-official-text/

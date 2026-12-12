@@ -7,6 +7,7 @@ import {
 import { assetUrl } from "@openfront/shared/AssetUrls";
 import { html, LitElement, nothing, type PropertyValues } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";
+import { SOV_DEFAULT_MAP } from "../../sovnation/SovFeatures";
 import {
   loadCachedManifest,
   terrainMapFileLoader,
@@ -86,7 +87,7 @@ function loadAtlasPaths(): Promise<AtlasPaths> {
 
 @customElement("atlas-map")
 export class AtlasMap extends LitElement {
-  @property({ type: String }) selectedMap: GameMapId = GameMapType.World;
+  @property({ type: String }) selectedMap: GameMapId = SOV_DEFAULT_MAP;
   @property({ type: Boolean }) useRandomMap = false;
   @property({ attribute: false }) onSelectMap?: (map: GameMapType) => void;
   @state() private paths: AtlasPaths = { sphere: "", land: "" };

@@ -61,7 +61,7 @@ import { SinglePlayerModal } from "../../src/client/SinglePlayerModal";
 
 describe("LobbyPresets logic and schema", () => {
   const sampleConfig: LobbyPresetConfig = {
-    gameMap: GameMapType.World,
+    gameMap: GameMapType.World4000,
     useRandomMap: false,
     compactMap: true,
     difficulty: Difficulty.Medium,
@@ -116,7 +116,7 @@ describe("LobbyPresets logic and schema", () => {
     expect(parsed).toHaveLength(1);
     expect(parsed[0].name).toBe("My Favorite FFA");
     expect(parsed[0].createdAt).toBe(123456789);
-    expect(parsed[0].config.gameMap).toBe(GameMapType.World);
+    expect(parsed[0].config.gameMap).toBe(GameMapType.World4000);
     expect(parsed[0].config.difficulty).toBe(Difficulty.Medium);
     expect(parsed[0].config.disabledUnits).toEqual([
       UnitType.AtomBomb,
@@ -138,7 +138,7 @@ describe("LobbyPresets logic and schema", () => {
         name: "Valid",
         createdAt: 100,
         config: {
-          gameMap: GameMapType.World,
+          gameMap: GameMapType.World4000,
           difficulty: Difficulty.Easy,
           gameMode: GameMode.FFA,
           teamCount: 2,
@@ -149,7 +149,7 @@ describe("LobbyPresets logic and schema", () => {
         name: "Invalid missing difficulty",
         createdAt: 101,
         config: {
-          gameMap: GameMapType.World,
+          gameMap: GameMapType.World4000,
           gameMode: GameMode.FFA,
           teamCount: 2,
           bots: 5,
@@ -616,7 +616,7 @@ describe("<lobby-preset-controls> component", () => {
       name: "Default Pro",
       createdAt: 1000,
       config: {
-        gameMap: GameMapType.World,
+        gameMap: GameMapType.World4000,
         difficulty: Difficulty.Hard,
         gameMode: GameMode.FFA,
         teamCount: 2,
@@ -1038,7 +1038,7 @@ describe("HostLobbyModal preset integration", () => {
   });
 
   it("handles preset save, load, and delete events", async () => {
-    modal.selectedMap = GameMapType.World;
+    modal.selectedMap = GameMapType.World4000;
     modal.bots = 40;
 
     modal.handlePresetSave(
@@ -1056,7 +1056,7 @@ describe("HostLobbyModal preset integration", () => {
       new CustomEvent("preset-load", { detail: "World 40 Bots" }),
     );
 
-    expect(modal.selectedMap).toBe(GameMapType.World);
+    expect(modal.selectedMap).toBe(GameMapType.World4000);
     expect(modal.bots).toBe(40);
 
     // Delete preset
@@ -1078,7 +1078,7 @@ describe("HostLobbyModal preset integration", () => {
         config: {
           ...modal.exportPresetConfig(),
           bots: 40,
-          gameMap: GameMapType.World,
+          gameMap: GameMapType.World4000,
         },
       },
     ];
@@ -1183,7 +1183,7 @@ describe("SinglePlayerModal preset integration", () => {
   });
 
   it("exports valid preset config and imports it accurately", async () => {
-    modal.selectedMap = GameMapType.World;
+    modal.selectedMap = GameMapType.World4000;
     modal.gameMode = GameMode.FFA;
     modal.selectedDifficulty = Difficulty.Medium;
     modal.bots = 15;
@@ -1199,7 +1199,7 @@ describe("SinglePlayerModal preset integration", () => {
     const targetModal: any = new SinglePlayerModal();
     await targetModal.importPresetConfig(exported);
 
-    expect(targetModal.selectedMap).toBe(GameMapType.World);
+    expect(targetModal.selectedMap).toBe(GameMapType.World4000);
     expect(targetModal.gameMode).toBe(GameMode.FFA);
     expect(targetModal.selectedDifficulty).toBe(Difficulty.Medium);
     expect(targetModal.bots).toBe(15);
@@ -1237,7 +1237,7 @@ describe("SinglePlayerModal preset integration", () => {
   });
 
   it("handles preset save, load, and delete events", async () => {
-    modal.selectedMap = GameMapType.World;
+    modal.selectedMap = GameMapType.World4000;
     modal.bots = 12;
 
     modal.handlePresetSave(
@@ -1254,7 +1254,7 @@ describe("SinglePlayerModal preset integration", () => {
       new CustomEvent("preset-load", { detail: "SP FFA 12" }),
     );
 
-    expect(modal.selectedMap).toBe(GameMapType.World);
+    expect(modal.selectedMap).toBe(GameMapType.World4000);
     expect(modal.bots).toBe(12);
 
     modal.handlePresetDelete(

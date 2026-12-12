@@ -371,11 +371,11 @@ describe("Impassable Terrain", () => {
   test("encodeTerrainTile renders impassable as the map background colour", () => {
     const out = new Uint8Array(4);
     encodeTerrainTile(IMPASSABLE, out, 0);
-    // Must match the clear colour in Renderer.ts drawBaseLayer():
-    // gl.clearColor(60/255, 60/255, 60/255) → rgb(60, 60, 60).
-    expect(out[0]).toBe(60);
-    expect(out[1]).toBe(60);
-    expect(out[2]).toBe(60);
+    // Must match the clear colour in Renderer.ts drawBaseLayer(), which is
+    // terrain.backgroundColor (#0b0614 → rgb(11, 6, 20)).
+    expect(out[0]).toBe(11);
+    expect(out[1]).toBe(6);
+    expect(out[2]).toBe(20);
     expect(out[3]).toBe(255);
   });
 
@@ -391,10 +391,10 @@ describe("Impassable Terrain", () => {
   test("encodeTerrainTile renders plains normally (not background)", () => {
     const out = new Uint8Array(4);
     encodeTerrainTile(LAND_PLAINS, out, 0);
-    // Plains: r=190, g=220, b=138 — clearly different from background.
-    expect(out[0]).toBe(190);
-    expect(out[1]).toBe(220);
-    expect(out[2]).toBe(138);
+    // Plains: #E6D8B8 → r=230, g=216, b=184 — clearly different from background.
+    expect(out[0]).toBe(230);
+    expect(out[1]).toBe(216);
+    expect(out[2]).toBe(184);
   });
 
   // ── Nation AI: nearby() next to impassable terrain ───────────────────

@@ -18,6 +18,11 @@ import {
 } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
+import {
+  SOV_MAPS,
+  SOV_DEFAULT_MAP,
+  SOV_SIMPLE_MAP_PICKER,
+} from "../../sovnation/SovFeatures";
 import { translateText } from "../../Utils";
 import "./AtlasMap";
 import "./MapDisplay";
@@ -41,7 +46,7 @@ function mapsInCategory(category: MapCategory): MapInfo[] {
 
 @customElement("map-picker")
 export class MapPicker extends LitElement {
-  @property({ type: String }) selectedMap: GameMapId = GameMapType.World;
+  @property({ type: String }) selectedMap: GameMapId = SOV_DEFAULT_MAP;
   @property({ type: Boolean }) useRandomMap = false;
   @property({ type: Boolean }) showMedals = false;
   @property({ type: Boolean }) randomMapDivider = false;
@@ -365,6 +370,14 @@ export class MapPicker extends LitElement {
   }
 
   render() {
+    if (SOV_SIMPLE_MAP_PICKER && this.activeTab !== "custom") {
+      // SovNation: only the maps it offers, no tabs, no random map.
+      return this.renderMapGrid(
+        SOV_MAPS.map((type) => maps.find((m) => m.type === type)).filter(
+          (m): m is MapInfo => m !== undefined,
+        ),
+      );
+    }
     const isSearching = this.searchQuery.trim().length > 0;
     return html`
       <div class="space-y-8">

@@ -5,9 +5,10 @@ import { whenModalLoaded } from "../LazyModals";
 import type { UsernameInput } from "../UsernameInput";
 
 /**
- * SovNation's homepage, written from scratch. Left: your player name and
- * the four doors — solo, tutorial, create a game, join a game. Right: the
- * emblem (a pixel globe turning in MUN'int-style laurels) and the name. It keeps the
+ * SovNation's homepage, written from scratch. Left: the emblem (a pixel
+ * globe turning in MUN'int-style laurels) and the name. Right: your player
+ * name and the doors — create or join a game with friends first, then solo
+ * and the tutorial. It keeps the
  * #page-play id that Navigation.ts shows and hides.
  */
 @customElement("sov-home")
@@ -47,60 +48,7 @@ export class SovHome extends LitElement {
              state through it; SovNation shows its own buttons instead. -->
         <game-mode-selector hidden></game-mode-selector>
 
-        <!-- Left: get into a game. -->
-        <div class="sn-col sn-col-play">
-          <div class="sn-card sn-identity">
-            <label class="sn-label" data-i18n="sovnation.your_name"></label>
-            <username-input class="sn-username" simple></username-input>
-          </div>
-
-          <button
-            type="button"
-            class="sn-btn sn-btn-primary"
-            @click=${this.solo}
-          >
-            <span
-              class="sn-btn-kicker"
-              data-i18n="sovnation.solo_kicker"
-            ></span>
-            <span class="sn-btn-label" data-i18n="sovnation.play_solo"></span>
-          </button>
-
-          <button
-            type="button"
-            class="sn-btn sn-btn-cream"
-            @click=${this.tutorial}
-          >
-            <span class="sn-btn-label" data-i18n="sovnation.tutorial"></span>
-          </button>
-
-          <div class="sn-divider" aria-hidden="true">
-            <span></span><i></i><span></span>
-          </div>
-          <p class="sn-label sn-center" data-i18n="sovnation.multiplayer"></p>
-
-          <div class="sn-actions-even">
-            <button
-              type="button"
-              class="sn-btn sn-btn-mauve"
-              @click=${this.host}
-            >
-              <span
-                class="sn-btn-label"
-                data-i18n="sovnation.create_game"
-              ></span>
-            </button>
-            <button
-              type="button"
-              class="sn-btn sn-btn-mauve"
-              @click=${this.join}
-            >
-              <span class="sn-btn-label" data-i18n="sovnation.join_game"></span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Right: the emblem and the name. -->
+        <!-- Left: the emblem and the name. -->
         <div class="sn-col sn-col-brand">
           <div class="sn-emblem" aria-hidden="true">
             <span class="sn-emblem-halo"></span>
@@ -115,6 +63,51 @@ export class SovHome extends LitElement {
             <span></span><i></i><span></span>
           </div>
           <p class="sn-tagline" data-i18n="sovnation.tagline"></p>
+        </div>
+
+        <!-- Right: get into a game. Playing with friends comes first. -->
+        <div class="sn-col sn-col-play">
+          <div class="sn-card sn-identity">
+            <label class="sn-label" data-i18n="sovnation.your_name"></label>
+            <username-input class="sn-username" simple></username-input>
+          </div>
+
+          <button
+            type="button"
+            class="sn-btn sn-btn-primary"
+            @click=${this.host}
+          >
+            <span
+              class="sn-btn-kicker"
+              data-i18n="sovnation.multiplayer"
+            ></span>
+            <span class="sn-btn-label" data-i18n="sovnation.create_game"></span>
+          </button>
+
+          <button type="button" class="sn-btn sn-btn-mauve" @click=${this.join}>
+            <span class="sn-btn-label" data-i18n="sovnation.join_game"></span>
+          </button>
+
+          <div class="sn-divider" aria-hidden="true">
+            <span></span><i></i><span></span>
+          </div>
+
+          <div class="sn-actions-even">
+            <button
+              type="button"
+              class="sn-btn sn-btn-cream"
+              @click=${this.solo}
+            >
+              <span class="sn-btn-label" data-i18n="sovnation.play_solo"></span>
+            </button>
+            <button
+              type="button"
+              class="sn-btn sn-btn-cream"
+              @click=${this.tutorial}
+            >
+              <span class="sn-btn-label" data-i18n="sovnation.tutorial"></span>
+            </button>
+          </div>
         </div>
       </section>
     `;
