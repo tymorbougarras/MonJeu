@@ -423,8 +423,11 @@ export class ArmyField {
     return taken;
   }
 
-  /** Puts `amount` at rest around `tile` (on the owner's cells near it). */
-  deposit(p: Player, tile: TileRef, amount: number): void {
+  /**
+   * Puts `amount` at rest around `tile` (on the owner's cells near it);
+   * `stay`: stationed there, the guard leaves it (an airdrop's garrison).
+   */
+  deposit(p: Player, tile: TileRef, amount: number, stay = false): void {
     if (!(amount > 0)) return;
     this.ensureLand();
     const f = this.field(p);
@@ -434,7 +437,7 @@ export class ArmyField {
       // Nowhere near: the settle step places it at the sources.
       return;
     }
-    this.blob(f, target, amount, 1);
+    this.blob(f, target, amount, 1, stay);
   }
 
   /** Spreads `amount` over own cells within `r` of `c0`, peaking at c0. */
@@ -2241,11 +2244,12 @@ export function returnTroopsAt(
   p: Player,
   tile: TileRef | null,
   amount: number,
+  stay = false,
 ): void {
   if (!(amount > 0)) return;
   p.addTroops(amount);
   const field = armyField(mg);
-  if (field !== null && tile !== null) field.deposit(p, tile, amount);
+  if (field !== null && tile !== null) field.deposit(p, tile, amount, stay);
 }
 
 /**
