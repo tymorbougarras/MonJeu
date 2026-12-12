@@ -429,6 +429,13 @@ describe("living army", () => {
     run(100);
     expect(massNear(me, 106, 72, 0)).toBeGreaterThan(total * 0.9);
     expect(f.orders.filter((o) => o.kind === OrderKind.Move)).toHaveLength(1);
+    // Let go there, near the border but not on it: it stays where dropped.
+    game.addExecution(
+      new ArmyExecution(me, game.ref(106, 72), 0, true, 0, true),
+    );
+    run(300);
+    expect(f.orders.filter((o) => o.kind === OrderKind.Move)).toHaveLength(0);
+    expect(massNear(me, 106, 72, 1)).toBeGreaterThan(total * 0.9);
   });
 
   test("at home, terrain slows the army but never makes it crawl", () => {

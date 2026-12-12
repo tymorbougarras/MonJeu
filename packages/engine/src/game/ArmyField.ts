@@ -615,14 +615,17 @@ export class ArmyField {
     this.ensureLand();
     const f = this.field(p);
     // G held over our own land: the part grabbed goes right under the
-    // cursor (no snapping to a border nearby, or a small country's army
-    // would hug its border wherever the cursor went). Let go near a border,
-    // it wraps that stretch.
+    // cursor, and stays there when let go (no snapping to a border nearby,
+    // or a small country's army would hug its border wherever the cursor
+    // went). Let go ON a border, it wraps that stretch.
     const tc = this.cellOf(tile);
+    const exact =
+      follow &&
+      this.mg.owner(tile) === p &&
+      f.land.has(tc) &&
+      !(release && this.isBorderCell(p, tc));
     const goals: { cells: number[]; spread: boolean; sea?: boolean } | null =
-      follow && !release && this.mg.owner(tile) === p && f.land.has(tc)
-        ? { cells: [tc], spread: false }
-        : this.moveGoals(p, f, tile);
+      exact ? { cells: [tc], spread: false } : this.moveGoals(p, f, tile);
     if (goals === null) return false;
     const dist = this.distances(f, goals.cells);
     if (follow) {
@@ -1367,6 +1370,12 @@ export class ArmyField {
    * it does not own. Enemy (non-friendly) borders, wilderness, allies,
    * then coasts.
    */
+  /** Whether cell `c` lies on `p`'s border with land not its own. */
+  private isBorderCell(p: Player, c: number): boolean {
+    const b = this.borderCells(p);
+    return b.enemy.includes(c) || b.wild.includes(c) || b.ally.includes(c);
+  }
+
   borderCells(p: Player): {
     enemy: number[];
     wild: number[];
