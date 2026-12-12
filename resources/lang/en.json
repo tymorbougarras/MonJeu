@@ -244,7 +244,7 @@
       "airport": "Sends cargo planes trading with other airports and bases fighters that guard the skies around it.",
       "atom_bomb": "Small explosion",
       "city": "Increases max population",
-      "coastal_battery": "Walls the coast in its zone (landings lose half their troops) and shells enemy ships that come close.",
+      "coastal_battery": "Walls the coast in its zone (landings lose half their troops), shells enemy ships that come close, and takes a small toll from every foreign ship that sails in. Best on a strait or a canal: elsewhere, ships go round.",
       "defense_post": "Increases defenses of nearby borders",
       "factory": "Creates railroads and spawns trains",
       "farm": "Feeds your troops: faster troop growth. Plains only. Each level adds less.",
