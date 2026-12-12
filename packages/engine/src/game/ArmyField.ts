@@ -49,8 +49,10 @@ export const FALLBACK_RADIUS = 3;
 export const BORDER_SNAP = 2;
 /** Cells on each side of the border point an arriving mass covers. */
 export const BORDER_HALF_WIDTH = 3;
-/** Mass per tile at this multiple of a full country's average is darkest. */
-export const DARKEST_DENSITY = 2.5;
+/** Mass per tile at this multiple of the army's average is darkest. */
+export const DARKEST_DENSITY = 2;
+/** Darkness is measured against at least this share of the troop ceiling. */
+export const ARMY_FLOOR = 0.3;
 /** At most this many orders per player; the oldest stops where it is. */
 export const MAX_ORDERS = 32;
 /** H cuts the border into at most this many stretches, each fed its share. */
@@ -523,6 +525,7 @@ export class ArmyField {
     const f = this.field(p);
     const goals = this.moveGoals(p, f, tile);
     if (goals === null) return false;
+    const dist = this.distances(f, goals.cells);
     if (follow) {
       for (let i = f.orders.length - 1; i >= 0; i--) {
         const o = f.orders[i];
@@ -530,25 +533,24 @@ export class ArmyField {
         o.target = tile;
         o.goals = goals.cells;
         o.spreadGoals = goals.spread;
-        o.dist = null;
+        // Short of the share asked (the first spot was out of reach of
+        // most of the army): the mass at rest nearest the new spot joins.
+        let have = 0;
+        for (const v of o.carried.values()) have += v;
+        if (have < amount) {
+          for (const [c, t] of this.takeNearest(f, dist, amount - have)) {
+            const had = o.carried.get(c) ?? 0;
+            o.carried.set(c, had + t);
+            const q = o.prog.get(c) ?? 0;
+            if (q > 0) o.prog.set(c, (q * had) / (had + t));
+          }
+        }
+        this.setDistances(f, o, dist);
         this.setPosture(f, goals.cells, false);
         return true;
       }
     }
-    const dist = this.distances(f, goals.cells);
-    const near: number[] = [];
-    for (const [c, m] of f.rest) if (m > 0 && dist.has(c)) near.push(c);
-    near.sort((a, b) => dist.get(a)! - dist.get(b)! || a - b);
-    const carried = new Map<number, number>();
-    let taken = 0;
-    for (const c of near) {
-      if (taken >= amount) break;
-      const m = f.rest.get(c)!;
-      const t = Math.min(m, amount - taken);
-      this.setRest(f, c, m - t);
-      carried.set(c, t);
-      taken += t;
-    }
+    const carried = this.takeNearest(f, dist, amount);
     if (carried.size === 0) return false;
     const o = this.newOrder(
       OrderKind.Move,
@@ -561,6 +563,28 @@ export class ArmyField {
     this.addOrder(f, o);
     this.setPosture(f, goals.cells, false);
     return true;
+  }
+
+  /** Up to `amount` of the mass at rest, nearest first by `dist`. */
+  private takeNearest(
+    f: PlayerField,
+    dist: Map<number, number>,
+    amount: number,
+  ): Map<number, number> {
+    const near: number[] = [];
+    for (const [c, m] of f.rest) if (m > 0 && dist.has(c)) near.push(c);
+    near.sort((a, b) => dist.get(a)! - dist.get(b)! || a - b);
+    const taken = new Map<number, number>();
+    let total = 0;
+    for (const c of near) {
+      if (total >= amount) break;
+      const m = f.rest.get(c)!;
+      const t = Math.min(m, amount - total);
+      this.setRest(f, c, m - t);
+      taken.set(c, t);
+      total += t;
+    }
+    return taken;
   }
 
   /**
@@ -1349,8 +1373,8 @@ export class ArmyField {
   /**
    * The darkness (0..255) of every (owner, cell) that changed since the
    * last call: the owner's mass there (with its attacks spread along their
-   * fronts) per tile of its land, against DARKEST_DENSITY times its full
-   * average.
+   * fronts) per tile of its land, against DARKEST_DENSITY times the
+   * average of the army it has now.
    */
   delta(phase = -1): FieldDelta {
     const out: FieldDelta = { owners: [], cells: [], values: [] };
@@ -1387,9 +1411,14 @@ export class ArmyField {
           const each = a.troops() / cells.size;
           for (const c of cells) mass.set(c, (mass.get(c) ?? 0) + each);
         }
-        const full =
-          (this.mg.config().maxTroops(p) / Math.max(1, p.numTilesOwned())) *
-          DARKEST_DENSITY;
+        // Against the army it has NOW (not its ceiling), so where the mass
+        // stands always reads dark; a nearly empty country stays light
+        // (ARMY_FLOOR). Stepped by 5 % so a growing army doesn't resend
+        // every cell each step.
+        const max = this.mg.config().maxTroops(p);
+        const share = Math.max(p.troops(), ARMY_FLOOR * max) / Math.max(1, max);
+        const army = Math.min(1, Math.ceil(share * 20) / 20) * max;
+        const full = (army / Math.max(1, p.numTilesOwned())) * DARKEST_DENSITY;
         for (const [c, m] of mass) {
           const land = f.land.get(c);
           if (land === undefined) continue;
