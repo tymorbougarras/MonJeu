@@ -46,6 +46,11 @@ import { isDesktopShell } from "./DesktopShell";
 import { GameHealth } from "./GameHealth";
 import { GameMetrics } from "./GameMetrics";
 import { GraphicsMonitor } from "./GraphicsMonitor";
+import {
+  BuildBarChangedEvent,
+  FLEET_KIND_TYPES,
+  pickFleet,
+} from "./hud/BuildCategories";
 import { createRenderer, GameRenderer } from "./hud/GameRenderer";
 import {
   HUD_BUTTON_MAIN,
@@ -112,6 +117,8 @@ import {
   NewLobbyEvent,
   SendAllianceExtensionIntentEvent,
   SendAllianceRequestIntentEvent,
+  SendAirliftIntentEvent,
+  SendArmyIntentEvent,
   SendAttackIntentEvent,
   SendBoatAttackIntentEvent,
   SendBreakAllianceIntentEvent,
@@ -121,6 +128,7 @@ import {
   SendUpgradeStructureIntentEvent,
   Transport,
 } from "./Transport";
+import { DEFAULT_FLEET_ORDER } from "./UIState";
 import {
   GRAPHICS_KEY,
   USER_SETTINGS_CHANGED_EVENT,
@@ -1587,6 +1595,8 @@ export class ClientGameRunner {
     if (!this.isActive || this.renderer.uiState.ghostStructure !== null) {
       return;
     }
+    // On the globe the map is curved: a click wouldn't land where it shows.
+    if ((this.renderer.transformHandler.globeAmount?.() ?? 0) > 0.15) return;
     const cell = this.renderer.transformHandler.screenToWorldCoordinates(
       event.x,
       event.y,
@@ -1614,6 +1624,47 @@ export class ClientGameRunner {
       if (myPlayer === null) return;
       this.myPlayer = myPlayer;
     }
+    // SovNation: an armed march sends the attack-ratio share there (as G).
+    if (this.renderer.uiState.marchArmed) {
+      this.renderer.uiState.marchArmed = false;
+      this.eventBus.emit(new BuildBarChangedEvent());
+      if (this.gameView.isLand(tile)) {
+        this.eventBus.emit(
+          new SendArmyIntentEvent(
+            Math.floor(
+              this.myPlayer.troops() * this.renderer.uiState.attackRatio,
+            ),
+            tile,
+          ),
+        );
+      }
+      return;
+    }
+    // SovNation: an armed airlift lands the attack-ratio share there.
+    if (this.renderer.uiState.airliftArmed) {
+      this.renderer.uiState.airliftArmed = false;
+      this.eventBus.emit(new BuildBarChangedEvent());
+      if (this.gameView.isLand(tile)) {
+        this.eventBus.emit(
+          new SendAirliftIntentEvent(
+            Math.floor(
+              this.myPlayer.troops() * this.renderer.uiState.attackRatio,
+            ),
+            tile,
+          ),
+        );
+      }
+      return;
+    }
+    // SovNation: an armed fleet order sends a share of my ships there.
+    if (this.renderer.uiState.fleetArmed) {
+      if (!this.gameView.isLand(tile)) {
+        this.sendFleetOrder(tile);
+        this.renderer.uiState.fleetArmed = false;
+        this.eventBus.emit(new BuildBarChangedEvent());
+      }
+      return;
+    }
     this.myPlayer
       .actions(tile, [UnitType.TransportShip])
       .then((actions) => {
@@ -1622,6 +1673,8 @@ export class ClientGameRunner {
             new SendAttackIntentEvent(
               this.gameView.owner(tile).id(),
               this.myPlayer!.troops() * this.renderer.uiState.attackRatio,
+              // SovNation: the attack opens on the side that was clicked.
+              tile,
             ),
           );
         } else if (this.canAutoBoat(actions.buildableUnits, tile)) {
@@ -1772,11 +1825,15 @@ export class ClientGameRunner {
       });
   }
 
+  /**
+   * SovNation key G: march the attack-ratio share of the army toward the
+   * cursor. Inside our land it stations there and guards the area; at a
+   * border it attacks from that side only.
+   */
   private doGroundAttackUnderCursor(): void {
+    if (!this.isActive || this.gameView.inSpawnPhase()) return;
     const tile = this.getTileUnderCursor();
-    if (tile === null) {
-      return;
-    }
+    if (tile === null || !this.gameView.isLand(tile)) return;
 
     if (this.myPlayer === null) {
       if (!this.clientID) return;
@@ -1784,22 +1841,13 @@ export class ClientGameRunner {
       if (myPlayer === null) return;
       this.myPlayer = myPlayer;
     }
-
-    this.myPlayer
-      .actions(tile, null)
-      .then((actions) => {
-        if (actions.canAttack) {
-          this.eventBus.emit(
-            new SendAttackIntentEvent(
-              this.gameView.owner(tile).id(),
-              this.myPlayer!.troops() * this.renderer.uiState.attackRatio,
-            ),
-          );
-        }
-      })
-      .catch((error) => {
-        console.warn("Failed to check ground attack actions:", error);
-      });
+    if (!this.myPlayer.isAlive()) return;
+    this.eventBus.emit(
+      new SendArmyIntentEvent(
+        Math.floor(this.myPlayer.troops() * this.renderer.uiState.attackRatio),
+        tile,
+      ),
+    );
   }
 
   private doRetaliateAttackMostRecent(): void {
@@ -1968,6 +2016,34 @@ export class ClientGameRunner {
       new SendBoatAttackIntentEvent(
         tile,
         this.myPlayer.troops() * this.renderer.uiState.attackRatio,
+      ),
+    );
+  }
+
+  /**
+   * The fleet order: the picked share of my ships of the picked kind, the
+   * closest first, sail to `tile`. Ships on another sea stay (the engine
+   * checks that too).
+   */
+  private sendFleetOrder(tile: TileRef) {
+    const me = this.myPlayer;
+    if (me === null) return;
+    const order = this.renderer.uiState.fleetOrder ?? DEFAULT_FLEET_ORDER;
+    const ships = me
+      .units(...FLEET_KIND_TYPES[order.kind])
+      .filter((ship) => ship.isActive());
+    const tx = this.gameView.x(tile);
+    const ty = this.gameView.y(tile);
+    const picked = pickFleet(ships, order.percent, (ship) => {
+      const dx = this.gameView.x(ship.tile()) - tx;
+      const dy = this.gameView.y(ship.tile()) - ty;
+      return dx * dx + dy * dy;
+    });
+    if (picked.length === 0) return;
+    this.eventBus.emit(
+      new MoveWarshipIntentEvent(
+        picked.map((ship) => ship.id()),
+        tile,
       ),
     );
   }

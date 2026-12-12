@@ -1411,6 +1411,7 @@ export class GameImpl implements Game {
     params?: Record<string, string | number>,
     unitID?: number,
     focusPlayerID?: PlayerID,
+    focusTile?: TileRef,
   ): void {
     let id: number | null = null;
     if (playerID !== null) {
@@ -1429,6 +1430,8 @@ export class GameImpl implements Game {
       params: params,
       unitID: unitID,
       focusPlayerID: focusID,
+      // Only set when given, so the other messages keep their shape.
+      ...(focusTile !== undefined ? { focusTile } : {}),
     });
   }
 

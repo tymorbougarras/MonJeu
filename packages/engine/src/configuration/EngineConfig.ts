@@ -15,6 +15,14 @@ import { NukeType } from "@sovnation/engine-api/StatsSchemas";
 import { Config } from "@sovnation/engine-lib/configuration/Config";
 import { exp, log, pow2 } from "@sovnation/engine-lib/DetMath";
 import {
+  FROZEN_ATTACK_LOSS_MULT,
+  FROZEN_ATTACK_SPEED_MULT,
+} from "@sovnation/engine-lib/game/Climate";
+import {
+  RESOURCES,
+  resourceIncome,
+} from "@sovnation/engine-lib/game/Resources";
+import {
   assertNever,
   sigmoid,
   toInt,
@@ -37,6 +45,10 @@ export interface AttackLogicInput {
   } | null;
   /** A defense post owned by the defender is in range of the tile. */
   defenderHasDefensePost: boolean;
+  /** A stationed army of the defender guards the tile's area. */
+  defenderHasArmy?: boolean;
+  /** SovNation: the tile is frozen polar land. */
+  frozen?: boolean;
   /** Fraction of land tiles with fallout, or null if the tile has no fallout. */
   falloutRatio: number | null;
   /** Tiles on the attack front this tick (plus jitter); fixed for the tick. */
@@ -55,6 +67,10 @@ export interface AttackLogicResult {
 }
 
 // attackLogic tunables
+/** Attacker loss multiplier where a stationed enemy army stands guard. */
+export const ARMY_DEFENSE_LOSS_MULT = 2;
+/** Tile cost multiplier (slowdown) where a stationed enemy army stands guard. */
+export const ARMY_DEFENSE_SPEED_MULT = 2.5;
 /** The first MIRV's price; each MIRV launched raises it */
 export const MIRV_BASE_COST = 25_000_000n;
 
@@ -110,10 +126,12 @@ function terrainAttackBase(terrain: TerrainType): {
   switch (terrain) {
     case TerrainType.Plains:
       return { mag: 80, tileCost: 16.5 };
+    // SovNation: high ground is much harder to take than in OpenFront
+    // (was 100/20 and 120/25): mountain ranges are real barriers.
     case TerrainType.Highland:
-      return { mag: 100, tileCost: 20 };
+      return { mag: 115, tileCost: 27 };
     case TerrainType.Mountain:
-      return { mag: 120, tileCost: 25 };
+      return { mag: 170, tileCost: 50 };
     case TerrainType.Impassable:
       throw new Error(`impassable terrain cannot be attacked`);
     default:
@@ -397,12 +415,58 @@ export class EngineConfig extends Config {
           UnitType.Factory,
           UnitType.Port,
         );
+      case UnitType.Airport:
+        return this.costWrapper(
+          (numUnits: number) => Math.min(2_000_000, pow2(numUnits) * 250_000),
+          UnitType.Airport,
+        );
+      case UnitType.OilWell:
+      case UnitType.GoldMine:
+      case UnitType.UraniumMine:
+      case UnitType.Plantation:
+      case UnitType.Fishery:
+      case UnitType.RareEarthMine:
+      case UnitType.GasField:
+      case UnitType.GrainFields:
+      case UnitType.LumberCamp: {
+        // Pays for itself in about 2–3 minutes; each further site of the
+        // same kind costs more.
+        const base = RESOURCES[type].goldPerTick * 12_000;
+        return this.costWrapper(
+          (numUnits: number) => Math.min(base * 4, base * (1 + numUnits / 2)),
+          type,
+        );
+      }
+      case UnitType.CoastalBattery:
+        return this.costWrapper(
+          (numUnits: number) => Math.min(1_500_000, (numUnits + 1) * 300_000),
+          UnitType.CoastalBattery,
+        );
+      case UnitType.Farm:
+        return this.costWrapper(
+          (numUnits: number) => Math.min(800_000, pow2(numUnits) * 100_000),
+          UnitType.Farm,
+        );
+      case UnitType.AircraftCarrier:
+        return this.costWrapper(
+          (numUnits: number) => Math.min(6_000_000, (numUnits + 1) * 2_500_000),
+          UnitType.AircraftCarrier,
+        );
+      case UnitType.Submarine:
+        return this.costWrapper(
+          (numUnits: number) => Math.min(8_000_000, (numUnits + 1) * 4_000_000),
+          UnitType.Submarine,
+        );
       case UnitType.TransportShip:
       case UnitType.Shell:
       case UnitType.SAMMissile:
       case UnitType.MIRVWarhead:
       case UnitType.TradeShip:
       case UnitType.Train:
+      case UnitType.Army:
+      case UnitType.CargoPlane:
+      case UnitType.FighterJet:
+      case UnitType.TransportPlane:
         return () => 0n;
       default:
         assertNever(type);
@@ -538,6 +602,15 @@ export class EngineConfig extends Config {
     if (defender !== null && input.defenderHasDefensePost) {
       mag *= this.defensePostDefenseBonus();
       tileCost *= this.defensePostSpeedBonus();
+    }
+    if (defender !== null && input.defenderHasArmy) {
+      // A dug-in army: bloodier and much slower to push through.
+      mag *= ARMY_DEFENSE_LOSS_MULT;
+      tileCost *= ARMY_DEFENSE_SPEED_MULT;
+    }
+    if (input.frozen) {
+      mag *= FROZEN_ATTACK_LOSS_MULT;
+      tileCost *= FROZEN_ATTACK_SPEED_MULT;
     }
     if (input.falloutRatio !== null) {
       const fallout = this.falloutDefenseModifier(input.falloutRatio);
@@ -683,7 +756,9 @@ export class EngineConfig extends Config {
     } else {
       baseRate = 100n;
     }
-    return BigInt(Math.floor(Number(baseRate) * multiplier));
+    return BigInt(
+      Math.floor((Number(baseRate) + resourceIncome(player)) * multiplier),
+    );
   }
 
   nukeSpeed(unitType: UnitType): number {

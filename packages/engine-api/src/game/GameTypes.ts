@@ -220,6 +220,39 @@ export enum UnitType {
   MIRVWarhead = "MIRV Warhead",
   Train = "Train",
   Factory = "Factory",
+  // SovNation: a body of troops marching over its own land (no teleport),
+  // stationed to defend, or opening an attack on the side it marched to.
+  Army = "Army",
+  // SovNation air power. An airport is a port for planes: cargo planes trade
+  // between airports, fighters patrol around their base and hunt enemy
+  // planes, transport planes fly troops over mountains, ice and sea.
+  Airport = "Airport",
+  CargoPlane = "Cargo Plane",
+  FighterJet = "Fighter Jet",
+  TransportPlane = "Transport Plane",
+  // A mobile air base: a huge, slow ship whose fighters guard the sea
+  // around it and which can launch transport planes.
+  AircraftCarrier = "Aircraft Carrier",
+  // Farms speed up troop regrowth (cities raise the cap). Plains only.
+  Farm = "Farm",
+  // A nuclear missile submarine: a mobile silo that carries one atom bomb.
+  // Stealthy: hidden unless near enemy ships, ports or airports, and
+  // revealed for a while after it fires.
+  Submarine = "Submarine",
+  // A gun on the coast: covers a round zone, walls its coasts and shells
+  // enemy ships that come close.
+  CoastalBattery = "Coastal Battery",
+  // Regional resources (engine-lib/game/Resources.ts): gold every tick,
+  // buildable only in the regions known for them.
+  OilWell = "Oil Well",
+  GasField = "Gas Field",
+  GoldMine = "Gold Mine",
+  GrainFields = "Grain Fields",
+  UraniumMine = "Uranium Mine",
+  Plantation = "Plantation",
+  Fishery = "Fishery",
+  RareEarthMine = "Rare Earth Mine",
+  LumberCamp = "Lumber Camp",
 }
 
 export enum TrainType {
@@ -240,6 +273,8 @@ export const BuildableAttacks = unitTypeGroup([
   UnitType.HydrogenBomb,
   UnitType.MIRV,
   UnitType.Warship,
+  UnitType.AircraftCarrier,
+  UnitType.Submarine,
 ] as const);
 
 export const Structures = unitTypeGroup([
@@ -249,6 +284,18 @@ export const Structures = unitTypeGroup([
   UnitType.MissileSilo,
   UnitType.Port,
   UnitType.Factory,
+  UnitType.Airport,
+  UnitType.Farm,
+  UnitType.CoastalBattery,
+  UnitType.OilWell,
+  UnitType.GasField,
+  UnitType.GoldMine,
+  UnitType.GrainFields,
+  UnitType.UraniumMine,
+  UnitType.Plantation,
+  UnitType.Fishery,
+  UnitType.RareEarthMine,
+  UnitType.LumberCamp,
 ] as const);
 
 export const BuildMenus = unitTypeGroup([
@@ -484,6 +531,9 @@ export enum MessageType {
   DONATION_RECEIVED,
   CHAT,
   RENEW_ALLIANCE,
+  WORLD_EVENT,
+  /** SovNation: someone started a land attack on me (client-side). */
+  UNDER_ATTACK,
 }
 
 // Message categories used for filtering events in the EventsDisplay
@@ -493,6 +543,7 @@ export enum MessageCategory {
   ALLIANCE = "ALLIANCE",
   TRADE = "TRADE",
   CHAT = "CHAT",
+  WORLD = "WORLD",
 }
 
 // Ensures that all message types are included in a category
@@ -519,6 +570,8 @@ export const MESSAGE_TYPE_CATEGORIES: Record<MessageType, MessageCategory> = {
   [MessageType.DONATION_SENT]: MessageCategory.TRADE,
   [MessageType.DONATION_RECEIVED]: MessageCategory.TRADE,
   [MessageType.CHAT]: MessageCategory.CHAT,
+  [MessageType.WORLD_EVENT]: MessageCategory.WORLD,
+  [MessageType.UNDER_ATTACK]: MessageCategory.ATTACK,
 } as const;
 
 /**

@@ -1,0 +1,96 @@
+import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import {
+  inArea,
+  RESOURCES,
+  type ResourceType,
+} from "@sovnation/engine-lib/game/Resources";
+import { readFileSync } from "fs";
+import path from "path";
+
+/**
+ * The resource outlines against the real Earth: each one holds real land,
+ * and the countries they are named after stand inside them.
+ */
+const W = 2060;
+const H = 1030;
+const land = (() => {
+  const bin = readFileSync(
+    path.join(__dirname, "../resources/maps/world4000/map4x.bin"),
+  );
+  return (x: number, y: number) => (bin[y * W + x] & 0x80) !== 0;
+})();
+const nations = new Map<string, [number, number]>(
+  (
+    JSON.parse(
+      readFileSync(
+        path.join(__dirname, "../resources/maps/world4000/manifest.json"),
+        "utf8",
+      ),
+    ) as { nations: { name: string; coordinates: [number, number] }[] }
+  ).nations.map((n) => [n.name, [n.coordinates[0] / 4, n.coordinates[1] / 4]]),
+);
+
+describe("resource outlines", () => {
+  test("inArea is an even-odd polygon test", () => {
+    const square = [
+      [0, 0],
+      [10, 0],
+      [10, 10],
+      [0, 10],
+    ] as const;
+    expect(inArea(square, 5, 5)).toBe(true);
+    expect(inArea(square, 11, 5)).toBe(false);
+    expect(inArea(square, -1, -1)).toBe(false);
+  });
+
+  test("every region is mostly land, never open sea", () => {
+    for (const info of Object.values(RESOURCES)) {
+      for (const region of info.regions) {
+        let inside = 0;
+        let onLand = 0;
+        // Map4x pixels are half a thumbnail pixel.
+        for (let y = 0; y < H; y++) {
+          for (let x = 0; x < W; x++) {
+            if (!inArea(region.area, (x + 0.5) / 2, (y + 0.5) / 2)) continue;
+            inside++;
+            if (land(x, y)) onLand++;
+          }
+        }
+        expect(inside, region.name).toBeGreaterThan(0);
+        // Fisheries hug a coast; the others sit on land.
+        expect(onLand / inside, region.name).toBeGreaterThan(
+          info.coastal ? 0.2 : 0.25,
+        );
+      }
+    }
+  });
+
+  test("the namesake countries stand in their regions", () => {
+    const expectIn = (
+      resource: ResourceType,
+      region: string,
+      nation: string,
+    ) => {
+      const r = RESOURCES[resource].regions.find((g) => g.name === region)!;
+      const [x, y] = nations.get(nation)!;
+      expect(inArea(r.area, x, y), `${nation} in ${region}`).toBe(true);
+    };
+    expectIn(UnitType.GrainFields, "france", "France");
+    expectIn(UnitType.GrainFields, "argentina", "Argentina");
+    expectIn(UnitType.OilWell, "texas", "Texas");
+    expectIn(UnitType.OilWell, "venezuela", "Venezuela");
+    expectIn(UnitType.OilWell, "nigeria", "Nigeria");
+    expectIn(UnitType.GasField, "turkmenistan", "Turkmenistan");
+    expectIn(UnitType.GasField, "algeria", "Algeria");
+    expectIn(UnitType.UraniumMine, "kazakhstan", "Kazakhstan");
+    expectIn(UnitType.UraniumMine, "niger", "Niger");
+    expectIn(UnitType.Plantation, "brazil", "Brazil");
+    expectIn(UnitType.Plantation, "southeast_asia", "Malaysia");
+    expectIn(UnitType.Fishery, "japan", "Japan");
+    expectIn(UnitType.Fishery, "peru", "Peru");
+    expectIn(UnitType.Fishery, "norway", "Norway");
+    expectIn(UnitType.RareEarthMine, "china", "China");
+    expectIn(UnitType.RareEarthMine, "mongolia", "Mongolia");
+    expectIn(UnitType.LumberCamp, "congo_basin", "DR Congo");
+  });
+});

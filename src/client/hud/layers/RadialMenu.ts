@@ -138,7 +138,7 @@ export class RadialMenu implements Controller {
   private submenuHoverTimeout: number | null = null;
   private backButtonHoverTimeout: number | null = null;
   private originalCenterButtonIcon: string = "";
-  private readonly defaultCenterButtonColor = "#0f2744";
+  private readonly defaultCenterButtonColor = "#2a1838";
   private centerButtonColor: string;
   private centerButtonIconSize: number;
 
@@ -156,7 +156,7 @@ export class RadialMenu implements Controller {
       centerButtonSize: config.centerButtonSize ?? 30,
       iconSize: config.iconSize ?? 32,
       centerIconSize: config.centerIconSize ?? 48,
-      disabledColor: config.disabledColor ?? d3.rgb(128, 128, 128).toString(),
+      disabledColor: config.disabledColor ?? "#4a4256",
       menuTransitionDuration: config.menuTransitionDuration ?? 120,
       mainMenuInnerRadius: config.mainMenuInnerRadius ?? 40,
       centerButtonIcon: config.centerButtonIcon ?? "",
@@ -434,7 +434,7 @@ export class RadialMenu implements Controller {
         const color = disabled
           ? this.config.disabledColor
           : (resolveColor(d.data, this.params) ?? "#1e3a5f");
-        const opacity = disabled ? 0.4 : 0.82;
+        const opacity = disabled ? 0.4 : 0.92;
 
         if (d.data.id === this.selectedItemId && this.currentLevel > level) {
           return color;
@@ -442,7 +442,9 @@ export class RadialMenu implements Controller {
 
         return d3.color(color)?.copy({ opacity: opacity })?.toString() ?? color;
       })
-      .attr("stroke", "none")
+      // A champagne hairline between the slices, as on the HUD's panels.
+      .attr("stroke", "rgb(241 220 166 / 0.28)")
+      .attr("stroke-width", 1.5)
       .style("cursor", (d) =>
         this.params === null || d.data.disabled(this.params)
           ? "not-allowed"
@@ -465,7 +467,7 @@ export class RadialMenu implements Controller {
         const baseColor = disabled
           ? this.config.disabledColor
           : (resolveColor(d.data, this.params) ?? "#1e3a5f");
-        const opacity = disabled ? 0.4 : 0.82;
+        const opacity = disabled ? 0.4 : 0.92;
 
         const normalColor =
           d3.color(baseColor)?.copy({ opacity: opacity })?.toString() ??
@@ -582,7 +584,7 @@ export class RadialMenu implements Controller {
       const color = disabled
         ? this.config.disabledColor
         : (resolveColor(d.data, this.params) ?? "#333333");
-      const opacity = disabled ? 0.4 : 0.82;
+      const opacity = disabled ? 0.4 : 0.92;
 
       if (d.data.timerFraction) {
         path.attr("fill", `url(#timer-gradient-${d.data.id})`);
@@ -1230,7 +1232,7 @@ export class RadialMenu implements Controller {
         const color = disabled
           ? this.config.disabledColor
           : (resolveColor(item, this.params) ?? "#333333");
-        const opacity = disabled ? 0.4 : 0.82;
+        const opacity = disabled ? 0.4 : 0.92;
 
         // Update path appearance (skip fill for timer items — gradient handles it)
         if (!item.timerFraction) {

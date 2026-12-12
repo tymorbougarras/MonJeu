@@ -51,6 +51,7 @@ import { RecomputeRailClusterExecution } from "./execution/RecomputeRailClusterE
 import { SpawnTimerExecution } from "./execution/SpawnTimerExecution";
 import { WarshipExecution } from "./execution/WarshipExecution";
 import { WinCheckExecution } from "./execution/WinCheckExecution";
+import { WorldEventsExecution } from "./execution/WorldEventsExecution";
 import { Game, Player } from "./game/Game";
 import { createGame } from "./game/GameImpl";
 import { humanDisconnects, humanStatsSnapshot } from "./game/HumanStats";
@@ -291,6 +292,11 @@ export class GameRunner {
   /** What every running game has, however it started. */
   private addRunningGameExecutions(): void {
     this.game.addExecution(new WinCheckExecution());
+    if (this.game.config().worldEvents()) {
+      this.game.addExecution(
+        new WorldEventsExecution(simpleHash(this.execManager.gameID())),
+      );
+    }
     if (this.game.config().doomsdayClockConfig().enabled) {
       this.game.addExecution(new DoomsdayClockExecution());
     }

@@ -8,6 +8,7 @@
  * so each terrain cell stays pixel-crisp at every zoom level.
  */
 
+import { temperateRows } from "@sovnation/engine-lib/game/Climate";
 import type { TerrainRect } from "../../types";
 import terrainFragSrc from "../shaders/terrain/terrain.frag.glsl?raw";
 import terrainVertSrc from "../shaders/terrain/terrain.vert.glsl?raw";
@@ -34,6 +35,9 @@ export class TerrainPass {
   private uCamera: WebGLUniformLocation;
   private uTime: WebGLUniformLocation | null;
   private uZoom: WebGLUniformLocation | null;
+  private uPolar: WebGLUniformLocation | null;
+  private uTemperateRows: WebGLUniformLocation | null;
+  private polar = false;
   private readonly startMs = performance.now();
   private mapW: number;
   private mapH: number;
@@ -67,6 +71,8 @@ export class TerrainPass {
     this.uCamera = gl.getUniformLocation(this.program, "uCamera")!;
     this.uTime = gl.getUniformLocation(this.program, "uTime");
     this.uZoom = gl.getUniformLocation(this.program, "uZoom");
+    this.uPolar = gl.getUniformLocation(this.program, "uPolar");
+    this.uTemperateRows = gl.getUniformLocation(this.program, "uTemperateRows");
 
     this.tex = createTexture2D(gl, {
       width: mapW,
@@ -152,12 +158,25 @@ export class TerrainPass {
   }
 
   /** Render the terrain. Call with depth test disabled, no blending. */
+  /** The baked terrain texture (colour + kind/height tag in alpha). */
+  texture(): WebGLTexture {
+    return this.tex;
+  }
+
+  /** SovNation: whether this map has frozen poles (the Earth). */
+  setPolar(polar: boolean): void {
+    this.polar = polar;
+  }
+
   draw(cameraMatrix: Float32Array, zoom = 1): void {
     const gl = this.gl;
     gl.useProgram(this.program);
     gl.uniformMatrix3fv(this.uCamera, false, cameraMatrix);
     gl.uniform1f(this.uTime, (performance.now() - this.startMs) / 1000);
     gl.uniform1f(this.uZoom, zoom);
+    gl.uniform1f(this.uPolar, this.polar ? 1 : 0);
+    const rows = temperateRows(this.mapH);
+    gl.uniform2f(this.uTemperateRows, rows.from, rows.to);
 
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tex);

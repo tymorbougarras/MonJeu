@@ -52,7 +52,10 @@ void main() {
   float shapeScale = uShapeScales[shapeIdx];
   vShapeScale = shapeScale;
 
-  float halfSize = uIconSize * iconScale * 0.5 / uZoom * shapeScale;
+  // SovNation: the quad is a little larger than the shape so the token's
+  // side and its cast shadow fit (see the fragment shader).
+  const float PAD = 1.3;
+  float halfSize = uIconSize * iconScale * 0.5 / uZoom * shapeScale * PAD;
 
   vec2 center = vec2(worldX + 0.5, worldY + 0.5);
   vec2 worldPos = center + (aPos - 0.5) * halfSize * 2.0;
@@ -60,13 +63,13 @@ void main() {
   vec3 clip = uCamera * vec3(worldPos, 1.0);
   gl_Position = vec4(clip.xy, 0.0, 1.0);
 
-  vLocalPos = aPos - 0.5;
+  vLocalPos = (aPos - 0.5) * PAD;
 
   // Atlas UV: icons stay the same world size regardless of shape scaling,
   // and are further shrunk by per-shape iconFill (0-1) to add padding inside the frame.
   float uvExpand = shapeScale / uIconFills[shapeIdx];
-  float scaledX = 0.5 + (aPos.x - 0.5) * uvExpand;
-  float scaledY = 0.5 + (aPos.y - 0.5) * uvExpand;
+  float scaledX = 0.5 + (aPos.x - 0.5) * uvExpand * PAD;
+  float scaledY = 0.5 + (aPos.y - 0.5) * uvExpand * PAD;
   float colU = (aInst1.x + scaledX) / float(ATLAS_COLS);
   vAtlasUV = vec2(colU, scaledY);
 }

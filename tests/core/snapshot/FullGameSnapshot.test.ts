@@ -31,6 +31,15 @@ function hash(game: Game): number {
   return (game as unknown as { hash(): number }).hash();
 }
 
+function waterGraphDirty(game: Game): boolean {
+  const wm = (
+    game as unknown as {
+      _waterManager: { snapshot(): { waterGraphDirty: boolean } };
+    }
+  )._waterManager;
+  return wm.snapshot().waterGraphDirty;
+}
+
 function execTypesIn(bytes: Uint8Array, into: Set<string>): void {
   const root = decodeSnapshotValue(bytes) as { execs: { t: string }[] };
   for (const e of root.execs) into.add(e.t);
@@ -155,14 +164,20 @@ describe.each(VARIANTS)("full game snapshots: %s", (_, overrides) => {
         reference.checkpoints.get(0)!,
       );
       let winnerTick: number | null = null;
+      let restoreDue = false;
       while (runner.game.ticks() < TICKS) {
         stepScripted(runner);
         expectOnTrack(runner, reference);
         if (winnerTick === null && runner.game.getWinner() !== null) {
           winnerTick = runner.game.ticks();
         }
-        if (runner.game.ticks() % CHECK_EVERY === 0) {
+        if (runner.game.ticks() % CHECK_EVERY === 0) restoreDue = true;
+        // WaterManager.restoreSnapshot: while the water graph waits for its
+        // throttled rebuild after a water nuke, the live game routes on the
+        // stale graph, which a restore cannot reproduce. Restore once clean.
+        if (restoreDue && !waterGraphDirty(runner.game)) {
           runner = await restoreScriptedRunner(MAP, start, runner.snapshot());
+          restoreDue = false;
         }
       }
       expect(diffSnapshots(runner.snapshot(), reference.final)).toEqual([]);
@@ -197,7 +212,16 @@ describe.each(VARIANTS)("full game snapshots: %s", (_, overrides) => {
       // Runs during the spawn phase and finishes inside init, so it is never
       // alive at a tick boundary. BasicExecutions.test.ts covers it directly.
       // CrowdControl needs a crowdControl game; CrowdControlExecution.test.ts.
-      const neverStored = new Set(["Pause", "CrowdControl"]);
+      // ResourceSite needs the Earth map's regions; Resources.test.ts.
+      // WorldEvents too; WorldEvents.test.ts.
+      const neverStored = new Set([
+        "Pause",
+        "CrowdControl",
+        "ResourceSite",
+        "WorldEvents",
+        // Spawns its armies in init and ends there.
+        "BorderGarrison",
+      ]);
       const missing = EXECUTION_SNAPSHOT_TYPES.map((t) => t.name).filter(
         (name) => !reference.execTypes.has(name) && !neverStored.has(name),
       );

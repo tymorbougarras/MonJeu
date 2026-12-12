@@ -1,0 +1,699 @@
+/* SovNation in-game HUD, v2: "ink glass".
+ *
+ * Tymor's brief (12 Dec 2026): look modern, keep MUN'int's art direction
+ * and the fonts, change shapes, backgrounds and colours; gentle on the eyes;
+ * as fluid as possible; no overlap.
+ *
+ *  - Surfaces: deep ink glass (a soft vertical gradient, a frosted blur),
+ *    one champagne hairline, large radii, a soft long shadow. No pixel
+ *    9-slice, no dither in game.
+ *  - Accents: bordeaux for you and for danger, mauve for what is picked or
+ *    focused, champagne gold for gold and headings, cream for text.
+ *  - Motion: everything eases (no frame steps in game), 160–260 ms, rising
+ *    in on appear, lifting on hover.
+ *
+ * Scoped to body.in-game, loaded after theme.css (Main.ts): the homepage
+ * keeps its pixel look.
+ */
+
+body.in-game {
+  --hud-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --hud-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --hud-fast: 160ms;
+  --hud-med: 240ms;
+
+  --hud-glass-top: rgb(38 26 48 / calc(0.86 * var(--hud-opacity, 1)));
+  --hud-glass-bottom: rgb(16 10 24 / calc(0.9 * var(--hud-opacity, 1)));
+  --hud-hairline: rgb(241 220 166 / 0.16);
+  --hud-hairline-strong: rgb(241 220 166 / 0.32);
+  --hud-shadow:
+    0 14px 36px -10px rgb(0 0 0 / 0.65), 0 2px 6px rgb(0 0 0 / 0.25),
+    inset 0 1px 0 rgb(255 255 255 / 0.06);
+  --hud-radius: 18px;
+  --hud-radius-sm: 12px;
+
+  /* Eased, not stepped: the theme's tokens follow. */
+  --default-transition-duration: var(--hud-fast);
+  --default-transition-timing-function: var(--hud-ease);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-out: var(--hud-ease);
+  --ease-in-out: var(--hud-ease-in-out);
+  --shadow-hud-panel: var(--hud-shadow);
+  --shadow-hud-modal: var(--hud-shadow);
+  --backdrop-blur-hud: 14px;
+  --text-shadow-hud-rim: 0 1px 2px rgb(11 6 20 / 0.9);
+  --animate-hud-rise: hud2-rise var(--hud-med) var(--hud-ease) both;
+  --animate-card-open: hud2-pop var(--hud-med) var(--hud-ease);
+  --animate-card-rise: hud2-rise var(--hud-med) var(--hud-ease) 60ms both;
+  --animate-gold-pop: gold-pop 1.8s var(--hud-ease) both;
+  --animate-gold-pop-bump: gold-pop-bump 200ms var(--hud-ease);
+  --animate-event-out: event-out 220ms var(--hud-ease) both;
+  --animate-event-alarm: event-alarm 700ms var(--hud-ease-in-out) 3;
+  --animate-event-alarm-sign: event-alarm-sign 700ms var(--hud-ease-in-out) 3;
+  --animate-card-accepted: card-fold 180ms var(--hud-ease) 360ms forwards;
+  --animate-card-declined: card-fold 180ms var(--hud-ease) 280ms forwards;
+  --animate-card-answer-pop: card-answer-pop 200ms var(--hud-ease) 40ms both;
+  --animate-pulse: pulse 2s var(--hud-ease-in-out) infinite;
+  --animate-ping: ping 1s var(--hud-ease) infinite;
+  --animate-bounce: bounce 1s var(--hud-ease-in-out) infinite;
+}
+
+/* ------------------------------------------------------------- surfaces */
+
+body.in-game
+  :is(.hud-panel, [class*="hud-panel"]:not([class*="bg-hud-panel/"])),
+body.in-game :is([class*="bg-hud-panel"], [class*="bg-hud-modal"], .hud-modal) {
+  background-color: transparent !important;
+  background-image: linear-gradient(
+    180deg,
+    var(--hud-glass-top),
+    var(--hud-glass-bottom)
+  ) !important;
+  backdrop-filter: blur(var(--backdrop-blur-hud)) saturate(1.15) !important;
+  border: 1px solid var(--hud-hairline) !important;
+  border-image: none !important;
+  border-radius: var(--hud-radius) !important;
+  box-shadow: var(--hud-shadow) !important;
+}
+body.in-game .hud-modal,
+body.in-game [class*="bg-hud-modal"] {
+  --hud-glass-top: rgb(40 27 50 / 0.96);
+  --hud-glass-bottom: rgb(18 11 26 / 0.97);
+  border-color: var(--hud-hairline-strong) !important;
+  border-radius: 22px !important;
+}
+
+/* Rows and inner cards: flat, a hairline between them. */
+body.in-game
+  :is(.hud-panel, .hud-modal, [class*="bg-hud-panel"], [class*="bg-hud-modal"])
+  :is(.border, [class*="border-white/"])[class*="bg-"]:not(button) {
+  border-image: none !important;
+  border-width: 0 0 1px !important;
+  border-style: solid !important;
+  border-color: rgb(241 220 166 / 0.08) !important;
+  border-radius: 10px !important;
+}
+
+/* -------------------------------------------------------------- buttons */
+
+/* Icon buttons (pause, speed, settings, exit…): round glass, bordeaux
+   glow, lifted on hover. */
+body.in-game
+  :is(.hud-panel, [class*="hud-panel"])
+  :is(.cursor-pointer, button):has(> img:only-child, > of-icon:only-child) {
+  border-radius: 999px !important;
+  background:
+    radial-gradient(
+      120% 90% at 50% 0%,
+      rgb(255 255 255 / 0.16),
+      transparent 60%
+    ),
+    linear-gradient(180deg, #8e1a3c, #560a22);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.12),
+    0 6px 14px -6px rgb(125 15 47 / 0.8);
+  transition:
+    transform var(--hud-fast) var(--hud-ease),
+    box-shadow var(--hud-fast) var(--hud-ease),
+    background var(--hud-fast) var(--hud-ease);
+}
+body.in-game
+  :is(.hud-panel, [class*="hud-panel"])
+  :is(.cursor-pointer, button):has(
+    > img:only-child,
+    > of-icon:only-child
+  ):hover {
+  background:
+    radial-gradient(
+      120% 90% at 50% 0%,
+      rgb(255 255 255 / 0.22),
+      transparent 60%
+    ),
+    linear-gradient(180deg, #9a52e6, #5a1f9e);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.2),
+    0 8px 18px -6px rgb(139 63 217 / 0.85);
+  transform: translateY(-1px);
+}
+body.in-game
+  :is(.hud-panel, [class*="hud-panel"])
+  :is(.cursor-pointer, button):has(
+    > img:only-child,
+    > of-icon:only-child
+  ):active {
+  transform: translateY(0) scale(0.96);
+}
+
+/* Every other button in game eases too. */
+body.in-game :is(button, [role="button"]) {
+  transition:
+    background-color var(--hud-fast) var(--hud-ease),
+    border-color var(--hud-fast) var(--hud-ease),
+    color var(--hud-fast) var(--hud-ease),
+    opacity var(--hud-fast) var(--hud-ease),
+    transform var(--hud-fast) var(--hud-ease),
+    box-shadow var(--hud-fast) var(--hud-ease);
+}
+
+/* ---------------------------------------------------------- appearance */
+
+:root:not(.reduce-motion) body.in-game [class*="bg-hud-panel"],
+:root:not(.reduce-motion) body.in-game .hud-panel {
+  animation: hud2-rise var(--hud-med) var(--hud-ease) backwards;
+}
+
+@keyframes hud2-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes hud2-pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+}
+
+/* ------------------------------------------------------------ build bar */
+
+/* Tiles: rounded glass keys with a soft inner light; the picked one glows
+   mauve; each lifts under the pointer. */
+body.in-game .unit-display-grid [role="button"] {
+  border-radius: 16px !important;
+  border-color: rgb(241 220 166 / 0.14) !important;
+  background:
+    radial-gradient(
+      120% 80% at 50% 0%,
+      rgb(255 255 255 / 0.08),
+      transparent 60%
+    ),
+    linear-gradient(180deg, rgb(58 38 70 / 0.75), rgb(28 18 38 / 0.75));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.07),
+    0 6px 12px -8px rgb(0 0 0 / 0.8);
+}
+body.in-game .unit-display-grid [role="button"]:hover {
+  transform: translateY(-2px);
+  border-color: rgb(241 220 166 / 0.32) !important;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.1),
+    0 10px 18px -8px rgb(0 0 0 / 0.85);
+}
+body.in-game .unit-display-grid [role="button"][aria-pressed="true"] {
+  border-color: rgb(186 140 255 / 0.85) !important;
+  background:
+    radial-gradient(
+      120% 80% at 50% 0%,
+      rgb(255 255 255 / 0.16),
+      transparent 60%
+    ),
+    linear-gradient(180deg, #7a3ec7, #3f1a72);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.14),
+    0 0 0 3px rgb(139 63 217 / 0.25),
+    0 10px 20px -8px rgb(139 63 217 / 0.9);
+}
+body.in-game .unit-display-grid [role="button"]:active {
+  transform: translateY(0) scale(0.96);
+}
+
+/* Category names under their tiles, quiet. */
+body.in-game .unit-display-category-name {
+  margin-top: 3px;
+  font-size: 11px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: rgb(243 236 225 / 0.72);
+  white-space: nowrap;
+}
+body.in-game .unit-display-back .unit-display-category-name {
+  color: #d7b46a;
+}
+
+/* Opening a category: the items rise in one after the other. */
+:root:not(.reduce-motion) body.in-game .unit-display-grid > div {
+  animation: hud2-pop var(--hud-med) var(--hud-ease) backwards;
+}
+:root:not(.reduce-motion) body.in-game .unit-display-grid > div:nth-child(2) {
+  animation-delay: 25ms;
+}
+:root:not(.reduce-motion) body.in-game .unit-display-grid > div:nth-child(3) {
+  animation-delay: 50ms;
+}
+:root:not(.reduce-motion) body.in-game .unit-display-grid > div:nth-child(4) {
+  animation-delay: 75ms;
+}
+:root:not(.reduce-motion) body.in-game .unit-display-grid > div:nth-child(5) {
+  animation-delay: 100ms;
+}
+:root:not(.reduce-motion) body.in-game .unit-display-grid > div:nth-child(6) {
+  animation-delay: 125ms;
+}
+:root:not(.reduce-motion) body.in-game .unit-display-grid > div:nth-child(7) {
+  animation-delay: 150ms;
+}
+:root:not(.reduce-motion) body.in-game .unit-display-grid > div:nth-child(8) {
+  animation-delay: 175ms;
+}
+:root:not(.reduce-motion) body.in-game .unit-display-grid > div:nth-child(9) {
+  animation-delay: 200ms;
+}
+:root:not(.reduce-motion) body.in-game .unit-display-grid > div:nth-child(10) {
+  animation-delay: 225ms;
+}
+
+/* The quantity menu in an item's card: rounded chips, price under each. */
+body.in-game .unit-display-quantity {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgb(241 220 166 / 0.12);
+}
+body.in-game .unit-display-qty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 52px;
+  padding: 5px 8px;
+  border-radius: 12px;
+  border: 1px solid rgb(241 220 166 / 0.16);
+  background: linear-gradient(180deg, rgb(70 46 84 / 0.8), rgb(34 22 46 / 0.8));
+  color: #f3ece1;
+  cursor: pointer;
+}
+body.in-game .unit-display-qty:hover {
+  transform: translateY(-1px);
+  border-color: rgb(241 220 166 / 0.4);
+}
+body.in-game .unit-display-qty.is-picked {
+  border-color: rgb(186 140 255 / 0.9);
+  background: linear-gradient(180deg, #7a3ec7, #3f1a72);
+}
+body.in-game .unit-display-qty .qty-n {
+  font-size: 13px;
+  font-weight: 700;
+}
+body.in-game .unit-display-qty .qty-price {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  color: #d7b46a;
+}
+body.in-game .unit-display-qty-hint {
+  margin-top: 6px;
+  font-size: 11px;
+  color: rgb(243 236 225 / 0.55);
+}
+
+/* ---------------------------------------------------------- alerts */
+
+/* "See" on a threat row (attack, bomb, invasion): a small bordeaux pill
+   that lights up with the row, so the row reads as a way to get there. */
+body.in-game .sov-see-it {
+  color: #f3ece1;
+  background: linear-gradient(
+    180deg,
+    rgb(150 30 60 / 0.9),
+    rgb(96 16 40 / 0.9)
+  );
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.18),
+    0 0 0 1px rgb(241 220 166 / 0.22);
+  transition:
+    transform var(--hud-fast) var(--hud-ease),
+    filter var(--hud-fast) var(--hud-ease);
+}
+body.in-game button:hover > .sov-see-it,
+body.in-game button:focus-visible > .sov-see-it {
+  transform: translateX(-2px) scale(1.05);
+  filter: brightness(1.15);
+}
+
+/* The fleet order's two rows of chips sit tight under each other. */
+body.in-game
+  .unit-display-fleet
+  .unit-display-quantity
+  + .unit-display-quantity {
+  margin-top: 6px;
+  padding-top: 0;
+  border-top: 0;
+}
+body.in-game .unit-display-qty:disabled {
+  opacity: 0.4;
+  cursor: default;
+  transform: none;
+}
+
+/* ------------------------------------------------ buttons, v2 (audit) */
+
+/* The homepage's pixel 9-slice button frame (theme.css) caught every in-game
+   button whose classes merely mention a bg- state (hover:bg-…, aria-pressed:
+   bg-…): square bordeaux frames all over the HUD. In game, buttons are glass:
+   a hairline, rounded, eased, no stepped sheen. */
+body.in-game
+  :is(
+    button[class*="bg-"]:not([role="tab"], [class*="bg-transparent"]),
+    a[class*="bg-"][class*="px-"],
+    .sn-px-btn
+  ) {
+  border-image: none !important;
+  border: 1px solid rgb(241 220 166 / 0.18) !important;
+  border-radius: 14px !important;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.08),
+    0 6px 14px -8px rgb(0 0 0 / 0.6) !important;
+  animation: none !important;
+  letter-spacing: 0.02em;
+  transition:
+    transform var(--hud-fast) var(--hud-ease),
+    box-shadow var(--hud-fast) var(--hud-ease),
+    background-color var(--hud-fast) var(--hud-ease),
+    border-color var(--hud-fast) var(--hud-ease) !important;
+}
+body.in-game
+  :is(
+    button[class*="bg-"]:not([role="tab"], [class*="bg-transparent"]),
+    a[class*="bg-"][class*="px-"],
+    .sn-px-btn
+  ):is(:hover, :focus-visible):not(:disabled) {
+  border-color: rgb(186 140 255 / 0.7) !important;
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.12),
+    0 8px 18px -8px rgb(139 63 217 / 0.7) !important;
+}
+/* Icon-only buttons (a lone icon inside): round. */
+body.in-game
+  :is(button, [role="button"]):has(> of-icon:only-child, > img:only-child) {
+  border-radius: 999px !important;
+}
+/* The small icon buttons of a panel's header bar: no frame at rest, a soft
+   mauve disc when pressed or hovered. */
+body.in-game :is(game-left-sidebar, player-info-overlay) button.size-8 {
+  border-color: transparent !important;
+  background-color: transparent;
+  box-shadow: none !important;
+}
+body.in-game
+  :is(game-left-sidebar, player-info-overlay)
+  button.size-8:is(:hover, [aria-pressed="true"], [aria-expanded="true"]) {
+  background:
+    radial-gradient(
+      120% 90% at 50% 0%,
+      rgb(255 255 255 / 0.18),
+      transparent 60%
+    ),
+    linear-gradient(180deg, #7a3ec7, #3f1a72) !important;
+  color: #fff;
+}
+
+/* ------------------------------------------------ operations and fronts */
+
+/* SovNation Operations (right edge) and Fronts (left edge): two slim glass
+   columns at mid-height, clear of the top and bottom HUD rows. */
+body.in-game operations-panel {
+  position: fixed;
+  right: calc(10px + env(safe-area-inset-right));
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 190;
+  pointer-events: none;
+}
+body.in-game fronts-panel {
+  position: fixed;
+  left: calc(10px + env(safe-area-inset-left));
+  top: 46%;
+  transform: translateY(-50%);
+  z-index: 190;
+  pointer-events: none;
+}
+body.in-game .ops-column {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+body.in-game .ops-locate {
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  color: #f3ece1;
+  background:
+    radial-gradient(
+      120% 90% at 50% 0%,
+      rgb(255 255 255 / 0.18),
+      transparent 60%
+    ),
+    linear-gradient(180deg, #8e1a3c, #560a22);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.14),
+    0 8px 18px -6px rgb(0 0 0 / 0.7);
+  transition: transform var(--hud-fast) var(--hud-ease);
+}
+body.in-game .ops-locate:hover {
+  transform: translateY(-1px) scale(1.05);
+  background:
+    radial-gradient(
+      120% 90% at 50% 0%,
+      rgb(255 255 255 / 0.22),
+      transparent 60%
+    ),
+    linear-gradient(180deg, #9a52e6, #5a1f9e);
+}
+body.in-game .ops-panel,
+body.in-game .fronts-panel {
+  pointer-events: auto;
+  width: 212px;
+  padding: 8px;
+  border-radius: var(--hud-radius);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #f3ece1;
+  animation: var(--animate-hud-rise);
+}
+body.in-game .fronts-panel {
+  width: 248px;
+}
+body.in-game .ops-panel.is-closed,
+body.in-game .fronts-panel.is-closed {
+  width: auto;
+}
+body.in-game .ops-head,
+body.in-game .fronts-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 4px;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #d7b46a;
+}
+body.in-game .fronts-head {
+  justify-content: flex-start;
+}
+body.in-game .ops-chevron {
+  transition: transform var(--hud-fast) var(--hud-ease);
+  transform: rotate(90deg);
+}
+body.in-game .ops-panel.is-closed .ops-chevron {
+  transform: rotate(180deg);
+}
+body.in-game .ops-troops {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  padding: 0 4px;
+}
+body.in-game .ops-troops span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+body.in-game .ops-share {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border-radius: var(--hud-radius-sm);
+  background: rgb(255 255 255 / 0.04);
+  border: 1px solid var(--hud-hairline);
+}
+body.in-game .ops-share-label {
+  font-size: 12px;
+  color: rgb(243 236 225 / 0.8);
+}
+body.in-game .ops-share input[type="range"] {
+  width: 100%;
+  accent-color: #8b3fd9;
+}
+body.in-game .ops-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+body.in-game .ops-chip {
+  flex: 1 0 auto;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  border: 1px solid var(--hud-hairline);
+  background: linear-gradient(180deg, rgb(70 46 84 / 0.8), rgb(34 22 46 / 0.8));
+  transition:
+    transform var(--hud-fast) var(--hud-ease),
+    border-color var(--hud-fast) var(--hud-ease);
+}
+body.in-game .ops-chip:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--hud-hairline-strong);
+}
+body.in-game .ops-chip.is-picked {
+  border-color: rgb(186 140 255 / 0.9);
+  background: linear-gradient(180deg, #7a3ec7, #3f1a72);
+}
+body.in-game .ops-chip:disabled {
+  opacity: 0.4;
+}
+body.in-game .ops-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 999px;
+  text-align: start;
+  font-size: 13px;
+  border: 1px solid var(--hud-hairline);
+  background: linear-gradient(
+    180deg,
+    rgb(70 46 84 / 0.75),
+    rgb(30 19 40 / 0.85)
+  );
+  transition:
+    transform var(--hud-fast) var(--hud-ease),
+    background var(--hud-fast) var(--hud-ease),
+    box-shadow var(--hud-fast) var(--hud-ease);
+}
+body.in-game .ops-btn:hover:not(:disabled) {
+  transform: translateX(-2px);
+  border-color: var(--hud-hairline-strong);
+}
+body.in-game .ops-btn.is-armed {
+  background: linear-gradient(180deg, #9a52e6, #5a1f9e);
+  box-shadow:
+    0 0 0 2px rgb(186 140 255 / 0.35),
+    0 6px 16px -6px rgb(139 63 217 / 0.9);
+}
+body.in-game .ops-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+body.in-game .ops-label {
+  flex: 1;
+}
+body.in-game .ops-key {
+  font-size: 10px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.12);
+}
+body.in-game .ops-fleet {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 2px;
+}
+body.in-game .ops-armed-hint {
+  font-size: 11px;
+  color: rgb(243 236 225 / 0.65);
+  padding: 0 4px;
+}
+
+body.in-game .fronts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 40vh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+body.in-game .fronts-go {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 4px 6px;
+  border-radius: var(--hud-radius-sm);
+  font-size: 12px;
+  background: rgb(255 255 255 / 0.03);
+  border: 1px solid transparent;
+  transition:
+    background var(--hud-fast) var(--hud-ease),
+    border-color var(--hud-fast) var(--hud-ease);
+}
+body.in-game .fronts-go:hover {
+  background: rgb(255 255 255 / 0.08);
+  border-color: var(--hud-hairline-strong);
+}
+body.in-game .fronts-row.is-in .fronts-go {
+  background: linear-gradient(
+    90deg,
+    rgb(142 26 60 / 0.55),
+    rgb(142 26 60 / 0.15)
+  );
+  border-color: rgb(220 80 110 / 0.5);
+}
+body.in-game .fronts-row.is-out .fronts-go {
+  background: linear-gradient(
+    90deg,
+    rgb(139 63 217 / 0.4),
+    rgb(139 63 217 / 0.1)
+  );
+}
+body.in-game .fronts-row.is-ally .fronts-go {
+  background: rgb(215 180 106 / 0.12);
+}
+body.in-game .fronts-swatch {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.4);
+}
+body.in-game .fronts-name {
+  min-width: 0;
+  max-width: 62px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body.in-game .fronts-arrow {
+  opacity: 0.6;
+  flex: none;
+}
+body.in-game .fronts-troops {
+  margin-inline-start: auto;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+body.in-game .fronts-eye {
+  flex: none;
+  opacity: 0.7;
+}
+body.in-game .fronts-more {
+  font-size: 11px;
+  opacity: 0.6;
+  padding: 0 6px;
+}

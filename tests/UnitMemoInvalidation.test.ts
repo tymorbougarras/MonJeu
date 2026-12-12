@@ -236,12 +236,12 @@ describe("structure spawn tile selection", () => {
   });
 
   test("tiles within structureMinDist of an existing structure are excluded", () => {
-    const minDist = g.config().structureMinDist(); // 15
+    const minDist = g.config().structureMinDist(); // 6
     const y = 20;
     for (let x = 0; x <= 28; x++) p.conquer(g.ref(x, y));
     p.buildUnit(UnitType.City, g.ref(5, y), {});
-    const spawn = p.canBuild(UnitType.City, g.ref(14, y));
-    // x 15..19 are inside minDist of the city; (5 + minDist, y) is the first
+    const spawn = p.canBuild(UnitType.City, g.ref(5 + minDist - 2, y));
+    // the click sits inside minDist of the city; (5 + minDist, y) is the first
     // tile at exactly minDist (the check is strict <) and the closest valid
     expect(spawn).toBe(g.ref(5 + minDist, y));
   });
@@ -255,15 +255,16 @@ describe("structure spawn tile selection", () => {
       p.conquer(g.ref(14, y - dy));
       p.conquer(g.ref(14, y + dy));
     }
-    p.buildUnit(UnitType.City, g.ref(5, y), {});
-    p.buildUnit(UnitType.City, g.ref(23, y), {});
+    p.buildUnit(UnitType.City, g.ref(9, y), {});
+    p.buildUnit(UnitType.City, g.ref(19, y), {});
     const spawn = p.canBuild(UnitType.City, g.ref(14, y));
-    // valid ⇔ ≥ minDist from both cities: on the arms that is |dy| ≥ 12
-    // ((14-5)² + 12² = 225); north and south tie at distance 12
-    expect([g.ref(14, y - 12), g.ref(14, y + 12)]).toContain(spawn);
+    // valid ⇔ ≥ minDist (6) from both cities: on the arms that is |dy| ≥ 4
+    // ((14-9)² + 4² = 41 ≥ 36); north and south tie at distance 4, nearer
+    // than the strip's free ends
+    expect([g.ref(14, y - 4), g.ref(14, y + 4)]).toContain(spawn);
     // pin the traversal-order winner so a refactor that changes the flood
     // order (GameMap.bfs stack, N/S/W/E pushes) fails loudly here
-    expect(spawn).toBe(g.ref(14, y + 12));
+    expect(spawn).toBe(g.ref(14, y + 4));
   });
 });
 

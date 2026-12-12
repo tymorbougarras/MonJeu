@@ -7,6 +7,12 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import { EventBus, GameEvent } from "@sovnation/shared/EventBus";
 import { favoriteSlotForKey } from "./EmojiKeys";
+import {
+  BUILD_CATEGORIES,
+  BuildBarChangedEvent,
+  digitOfCode,
+  isBulkBuyable,
+} from "./hud/BuildCategories";
 import { Platform } from "./Platform";
 import { UIState } from "./UIState";
 import {
@@ -139,6 +145,8 @@ export function highlightTypesForUnit(
     case UnitType.HydrogenBomb:
       return [UnitType.MissileSilo, UnitType.SAMLauncher];
     case UnitType.Warship:
+    case UnitType.AircraftCarrier:
+    case UnitType.Submarine:
       return [UnitType.Port];
     case UnitType.MIRV:
       return [UnitType.MissileSilo];
@@ -725,6 +733,12 @@ export class InputHandler {
       this.addKeybindAndEvent(
         i,
         (e: KeyboardEvent) => {
+          // SovNation: the digits drive the build bar's categories.
+          const digit = digitOfCode(e.code);
+          if (digit !== null && !e.shiftKey) {
+            this.onBuildDigit(digit);
+            return;
+          }
           const matchedBuild = this.resolveBuildKeybind(e.code, e.shiftKey);
 
           if (matchedBuild !== null) {
@@ -733,6 +747,7 @@ export class InputHandler {
         },
         () => this.canUseBuildKeybinds(),
         (e: KeyboardEvent) =>
+          (digitOfCode(e.code) !== null && !e.shiftKey) ||
           this.resolveBuildKeybind(e.code, e.shiftKey) !== null,
       );
     }
@@ -971,6 +986,23 @@ export class InputHandler {
 
           if (this.uiState.ghostStructure !== null) {
             this.setGhostStructure(null);
+            closedUI = true;
+          } else if (
+            this.uiState.airliftArmed ||
+            this.uiState.fleetArmed ||
+            this.uiState.marchArmed
+          ) {
+            this.uiState.airliftArmed = false;
+            this.uiState.fleetArmed = false;
+            this.uiState.marchArmed = false;
+            this.eventBus.emit(new BuildBarChangedEvent());
+            closedUI = true;
+          } else if (
+            this.uiState.buildCategory !== undefined &&
+            this.uiState.buildCategory !== null
+          ) {
+            this.uiState.buildCategory = null;
+            this.eventBus.emit(new BuildBarChangedEvent());
             closedUI = true;
           }
 
@@ -1828,40 +1860,6 @@ export class InputHandler {
     return ["Minus", "Equal", "NumpadAdd", "NumpadSubtract", ...configured];
   }
 
-  /**
-   * Extracts the digit character from KeyboardEvent.code.
-   * Codes look like "Digit0".."Digit9" (6 chars, digit at index 5) and
-   * "Numpad0".."Numpad9" (7 chars, digit at index 6). Returns null if not a digit key.
-   */
-  private digitFromKeyCode(code: string): string | null {
-    if (
-      code?.length === 6 &&
-      code.startsWith("Digit") &&
-      /^[0-9]$/.test(code[5])
-    )
-      return code[5];
-    if (
-      code?.length === 7 &&
-      code.startsWith("Numpad") &&
-      /^[0-9]$/.test(code[6])
-    )
-      return code[6];
-    return null;
-  }
-
-  /** Digit/Numpad alias match: used only when no exact match was found. */
-  private buildKeybindMatchesDigit(
-    code: string,
-    shiftKey: boolean,
-    keybindValue: string,
-  ): boolean {
-    const parsed = this.parseKeybind(keybindValue);
-    if (shiftKey !== parsed.shift) return false;
-    const digit = this.digitFromKeyCode(code);
-    const bindDigit = this.digitFromKeyCode(parsed.code);
-    return digit !== null && bindDigit !== null && digit === bindDigit;
-  }
-
   /** Whether the reset-graphics modifier (keybinds.altKey) is held. */
   private resetGfxModifierHeld(e: KeyboardEvent): boolean {
     if (
@@ -1944,15 +1942,89 @@ export class InputHandler {
       { key: "buildWarship", type: UnitType.Warship },
       { key: "buildMIRV", type: UnitType.MIRV },
     ];
+    // SovNation: the plain digits belong to the build bar's categories; a
+    // build keybind still works on a letter or with Shift, and Shift+Numpad
+    // stands for Shift+Digit.
+    const digit = digitOfCode(code);
+    if (digit !== null && !shiftKey) return null;
     for (const { key, type } of buildKeybinds) {
       if (this.keybindMatchesEvent({ code, shiftKey }, this.keybinds[key]))
         return type;
     }
-    for (const { key, type } of buildKeybinds) {
-      if (this.buildKeybindMatchesDigit(code, shiftKey, this.keybinds[key]))
-        return type;
+    if (digit !== null) {
+      const alias = code.startsWith("Numpad")
+        ? `Digit${digit % 10}`
+        : `Numpad${digit % 10}`;
+      for (const { key, type } of buildKeybinds) {
+        if (
+          this.keybindMatchesEvent(
+            { code: alias, shiftKey },
+            this.keybinds[key],
+          )
+        )
+          return type;
+      }
     }
     return null;
+  }
+
+  /** Most of a unit the gold buys at once, given by the build bar. */
+  private bulkLimit: (type: UnitType) => number = () => 1;
+
+  setBulkLimit(limit: (type: UnitType) => number): void {
+    this.bulkLimit = limit;
+  }
+
+  /**
+   * SovNation build bar keys: with no category open, 1–5 opens one; inside,
+   * 1–9 picks an item and the same key again buys one more of it, up to
+   * what the gold allows (then back to one).
+   */
+  private onBuildDigit(digit: number): void {
+    const ui = this.uiState;
+    if (this.gameView.config().gameConfig().tutorial) {
+      if (digit === 1) this.setGhostStructure(UnitType.AtomBomb);
+      return;
+    }
+    const open = ui.buildCategory ?? null;
+    if (open === null) {
+      if (digit <= BUILD_CATEGORIES.length) {
+        ui.buildCategory = digit - 1;
+        this.eventBus.emit(new BuildBarChangedEvent());
+      }
+      return;
+    }
+    const item = BUILD_CATEGORIES[open]?.items[digit - 1];
+    if (item === undefined) return;
+    if (item.kind === "airlift") {
+      this.setGhostStructure(null);
+      ui.fleetArmed = false;
+      ui.airliftArmed = !(ui.airliftArmed ?? false);
+      this.eventBus.emit(new BuildBarChangedEvent());
+      return;
+    }
+    if (item.kind === "fleet") {
+      this.setGhostStructure(null);
+      ui.airliftArmed = false;
+      ui.fleetArmed = !(ui.fleetArmed ?? false);
+      this.eventBus.emit(new BuildBarChangedEvent());
+      return;
+    }
+    ui.airliftArmed = false;
+    ui.fleetArmed = false;
+    if (this.gameView.config().isUnitDisabled(item.type)) return;
+    if (ui.ghostStructure === item.type) {
+      if (isBulkBuyable(item.type)) {
+        const max = Math.max(1, this.bulkLimit(item.type));
+        ui.upgradeMultiplier =
+          (ui.upgradeMultiplier ?? 1) >= max
+            ? 1
+            : (ui.upgradeMultiplier ?? 1) + 1;
+      }
+    } else {
+      this.setGhostStructure(item.type);
+    }
+    this.eventBus.emit(new BuildBarChangedEvent());
   }
 
   // Dead players and spectators keep the build hotkeys: their ghost can't

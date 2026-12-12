@@ -16,9 +16,11 @@ import fr from "../../resources/lang/fr.json";
 import { OF_ICONS } from "../../src/client/components/OfIcon";
 // Side-effect import: the @customElement decorator registers <events-display>.
 import "../../src/client/hud/layers/EventsDisplay";
+import type { AttackUpdate } from "@sovnation/engine-api/game/GameUpdates";
 import type { EventsDisplay } from "../../src/client/hud/layers/EventsDisplay";
 import {
   GoToPlayerEvent,
+  GoToPositionEvent,
   GoToUnitEvent,
 } from "../../src/client/TransformHandler";
 import { SendAllianceRequestIntentEvent } from "../../src/client/Transport";
@@ -37,6 +39,8 @@ function player(smallID: number) {
     isTraitor: () => false,
     getTraitorRemainingTicks: () => 0,
     isRequestingAllianceWith: () => false,
+    incomingAttacks: (): AttackUpdate[] => [],
+    attackClusteredPositions: async () => [{ positions: [{ x: 7, y: 9 }] }],
   };
 }
 
@@ -80,6 +84,7 @@ describe("events-display", () => {
   let catchingUp: boolean;
   let goTo: GoToPlayerEvent[];
   let goToUnit: GoToUnitEvent[];
+  let goToPosition: GoToPositionEvent[];
 
   const feed = () => display as unknown as Feed;
   // The rows in the feed, not those folding away after it.
@@ -145,6 +150,7 @@ describe("events-display", () => {
         "events_display.other_players_count":
           en.events_display.other_players_count,
         "events_display.unit_destroyed": "Your {unit} was destroyed",
+        "events_display.under_attack": en.events_display.under_attack,
       },
     });
     document.body.appendChild(langSelector);
@@ -162,6 +168,8 @@ describe("events-display", () => {
     const eventBus = new EventBus();
     eventBus.on(GoToPlayerEvent, (e) => goTo.push(e));
     eventBus.on(GoToUnitEvent, (e) => goToUnit.push(e));
+    goToPosition = [];
+    eventBus.on(GoToPositionEvent, (e) => goToPosition.push(e));
 
     display = document.createElement("events-display") as EventsDisplay;
     display.eventBus = eventBus;
@@ -173,6 +181,8 @@ describe("events-display", () => {
       playerBySmallID: (id: number) => players.get(id),
       player: (id: string) => [...players.values()].find((p) => p.id() === id),
       unit: (id: number) => bomb(id),
+      x: (tile: number) => tile % 100,
+      y: (tile: number) => Math.floor(tile / 100),
       updatesSinceLastTick: () => {
         const since = updates;
         updates = null;
@@ -936,7 +946,10 @@ describe("events-display", () => {
       await advanceTo(1);
 
       const line = rowSaying("inbound");
-      expect(line.textContent?.trim()).toBe("Player2 - 2 atom bombs inbound");
+      // Less the "See" pill at the end of a threat row.
+      expect(
+        line.textContent?.replace("events_display.see_where", "").trim(),
+      ).toBe("Player2 - 2 atom bombs inbound");
       expect(strong(line)).toEqual(["Player2"]);
     });
 
@@ -1771,6 +1784,7 @@ describe("events-display", () => {
         rowSaying("atom bomb inbound"),
         rowSaying("hydrogen_bomb_inbound"),
         rowSaying("landed"),
+        rowSaying("naval"),
       ]);
       for (const row of threats()) {
         expect(mark(row)).not.toBeNull();
@@ -1781,13 +1795,14 @@ describe("events-display", () => {
         "warn",
         "warn",
         "fail",
+        "warn",
       ]);
 
       // The MIRV keeps its alarm; the other rows keep their tint.
       const mirv = rowSaying("MIRV INBOUND");
       expect(mirv.dataset.threat).toBeUndefined();
       expect(mirv.dataset.alarm).toBeDefined();
-      for (const text of ["naval", "broke"]) {
+      for (const text of ["broke"]) {
         expect(mark(rowSaying(text))).toBeNull();
         expect(tint(rowSaying(text))).not.toBeNull();
       }
@@ -1805,6 +1820,75 @@ describe("events-display", () => {
 
       expect(threats()).toEqual([line]);
       expect(mark(line)).toBe(before);
+    });
+  });
+
+  describe("attack alerts", () => {
+    const strong = (row: HTMLElement) =>
+      [...row.querySelectorAll("strong")].map((el) => el.textContent);
+    const attack = (id: string, troops = 5000): AttackUpdate => ({
+      attackerID: ENEMY,
+      targetID: ME,
+      troops,
+      id,
+      retreating: false,
+    });
+    const under = (list: AttackUpdate[]) => {
+      (players.get(ME) as any).incomingAttacks = () => list;
+    };
+
+    it("names who attacks me and takes me to the front", async () => {
+      under([attack("a1")]);
+      await advanceTo(1);
+
+      const row = rowSaying("is attacking you");
+      expect(row.dataset.tier).toBe("important");
+      expect(row.dataset.threat).toBeDefined();
+      expect(strong(row)).toContain("Player2");
+      expect(row.querySelector("[data-see-it]")).not.toBeNull();
+
+      row.querySelector("button")!.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(goToPosition.map((e) => [e.x, e.y])).toEqual([[7, 9]]);
+    });
+
+    it("tells of each attack once, and of one attacker once in 15 s", async () => {
+      under([attack("a1")]);
+      await advanceTo(1);
+      under([attack("a1"), attack("a2")]);
+      await advanceTo(2);
+      expect(
+        rows().filter((r) => r.textContent?.includes("attacking")),
+      ).toHaveLength(1);
+
+      under([attack("a1"), attack("a2"), attack("a3")]);
+      await advanceTo(200);
+      expect(
+        rows().filter((r) => r.textContent?.includes("attacking")),
+      ).toHaveLength(1);
+      expect(rows()[rows().length - 1]?.textContent).toContain("attacking");
+    });
+
+    it("takes me to where a bomb landed", async () => {
+      updates = {
+        [GameUpdateType.DisplayEvent]: [
+          {
+            type: GameUpdateType.DisplayEvent,
+            message: "events_display.atom_bomb_detonated",
+            messageType: MessageType.NUKE_DETONATED,
+            playerID: ME,
+            params: { name: "Player2" },
+            focusPlayerID: ENEMY,
+            focusTile: 1234,
+          } as DisplayMessageUpdate,
+        ],
+      } as any;
+      await advanceTo(1);
+
+      rowSaying("detonated").querySelector("button")!.click();
+      expect(goToPosition.map((e) => [e.x, e.y])).toEqual([[34, 12]]);
+      expect(goTo).toEqual([]);
     });
   });
 });

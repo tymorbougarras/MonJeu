@@ -69,6 +69,11 @@ export interface UnitParamsMap {
     targetTile?: TileRef;
   };
 
+  [UnitType.Army]: {
+    troops: number;
+    targetTile?: TileRef;
+  };
+
   [UnitType.Warship]: {
     patrolTile: TileRef;
   };
@@ -121,6 +126,42 @@ export interface UnitParamsMap {
   [UnitType.SAMLauncher]: Record<string, never>;
 
   [UnitType.City]: Record<string, never>;
+
+  [UnitType.Airport]: Record<string, never>;
+
+  [UnitType.Farm]: Record<string, never>;
+
+  /** targetUnit: the destination airport. */
+  [UnitType.CargoPlane]: {
+    targetUnit: Unit;
+  };
+
+  /** targetUnit: the fighter's base (airport or carrier). */
+  [UnitType.FighterJet]: {
+    targetUnit: Unit;
+  };
+
+  [UnitType.TransportPlane]: {
+    troops: number;
+    targetTile: TileRef;
+  };
+
+  [UnitType.AircraftCarrier]: {
+    patrolTile: TileRef;
+  };
+  [UnitType.Submarine]: {
+    patrolTile: TileRef;
+  };
+  [UnitType.CoastalBattery]: Record<string, never>;
+  [UnitType.OilWell]: Record<string, never>;
+  [UnitType.GoldMine]: Record<string, never>;
+  [UnitType.UraniumMine]: Record<string, never>;
+  [UnitType.Plantation]: Record<string, never>;
+  [UnitType.Fishery]: Record<string, never>;
+  [UnitType.RareEarthMine]: Record<string, never>;
+  [UnitType.GasField]: Record<string, never>;
+  [UnitType.GrainFields]: Record<string, never>;
+  [UnitType.LumberCamp]: Record<string, never>;
 }
 
 // Type helper to get params type for a specific unit type
@@ -155,6 +196,9 @@ export interface Attack {
   delete(): void;
   // The tile the attack originated from, mostly used for boat attacks.
   sourceTile(): TileRef | null;
+  // SovNation: the border tile a single-front attack was aimed at, or null
+  // for an attack along the whole shared border.
+  frontTile(): TileRef | null;
   addBorderTile(tile: TileRef): void;
   removeBorderTile(tile: TileRef): void;
   clearBorder(): void;
@@ -276,6 +320,11 @@ export interface Unit extends UnitLike {
   recordKill(targetType: UnitType): void;
   /** Record this warship capturing a trade ship (drives veterancy gain). */
   recordTradeCapture(): void;
+
+  /** A captured structure still converting to its new owner. */
+  isConverting(): boolean;
+  /** Tick at which the conversion ends (0 if never captured). */
+  conversionEnd(): number;
 
   // Troops
   setTroops(troops: number): void;
@@ -514,6 +563,7 @@ export interface Player extends PlayerLike {
     troops: number,
     sourceTile: TileRef | null,
     border: Set<number>,
+    frontTile?: TileRef | null,
   ): Attack;
   outgoingAttacks(): Attack[];
   incomingAttacks(): Attack[];
@@ -657,6 +707,7 @@ export interface Game extends GameLike {
     params?: Record<string, string | number>,
     unitID?: number,
     focusPlayerID?: PlayerID,
+    focusTile?: TileRef,
   ): void;
   displayIncomingUnit(
     unitID: number,

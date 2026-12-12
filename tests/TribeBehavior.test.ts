@@ -22,7 +22,8 @@ let tribe: Player;
 async function setupStripes(stripes: [string, PlayerType][]) {
   game = await setup(
     "big_plains",
-    {},
+    // Timed alliances: renewal only exists when the host sets a duration.
+    { customAllianceDuration: 5 },
     stripes.map(([id, type]) => new PlayerInfo(id, type, null, id)),
   );
   const owners = stripes.map(([id]) => game.player(id));

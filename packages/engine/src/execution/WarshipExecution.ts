@@ -33,6 +33,10 @@ import type {
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
 import { ShellExecution } from "./ShellExecution";
+import { hasWaterLineOfSight } from "./utils/WaterLineOfSight";
+
+/** A transport within this many tiles of its owner's warship is escorted. */
+export const CONVOY_ESCORT_RADIUS = 12;
 
 export class WarshipExecution implements Execution {
   private random: PseudoRandom;
@@ -134,8 +138,12 @@ export class WarshipExecution implements Execution {
       return;
     }
 
-    // Priority 2: Fight enemy warship if in range
-    if (this.warship.targetUnit()?.type() === UnitType.Warship) {
+    // Priority 2: Fight enemy warship (or carrier) if in range
+    if (
+      this.warship.targetUnit()?.type() === UnitType.Warship ||
+      this.warship.targetUnit()?.type() === UnitType.AircraftCarrier ||
+      this.warship.targetUnit()?.type() === UnitType.Submarine
+    ) {
       this.shootTarget();
       this.patrol();
       return;
@@ -247,12 +255,23 @@ export class WarshipExecution implements Execution {
   }
 
   private findRetreatAggroTarget(): Unit | undefined {
-    return this.findBestTarget([UnitType.TransportShip, UnitType.Warship]);
+    return this.findBestTarget([
+      UnitType.TransportShip,
+      UnitType.Warship,
+      UnitType.AircraftCarrier,
+      UnitType.Submarine,
+    ]);
   }
 
   private findTargetUnit(): Unit | undefined {
     return this.findBestTarget(
-      [UnitType.TransportShip, UnitType.Warship, UnitType.TradeShip],
+      [
+        UnitType.TransportShip,
+        UnitType.Warship,
+        UnitType.AircraftCarrier,
+        UnitType.Submarine,
+        UnitType.TradeShip,
+      ],
       true,
     );
   }
@@ -303,6 +322,26 @@ export class WarshipExecution implements Execution {
 
       const type = unit.type();
 
+      // A submerged submarine can't be targeted until it is revealed.
+      if (type === UnitType.Submarine && !unit.isTargetable()) continue;
+
+      // SovNation: warships only fire at what they see across open water.
+      if (!hasWaterLineOfSight(mg, this.warship.tile(), unit.tile())) continue;
+
+      // SovNation convoys: a transport sailing next to one of its owner's
+      // warships is escorted; the escort must be sunk first.
+      if (
+        type === UnitType.TransportShip &&
+        mg.anyUnitNearby(
+          unit.tile(),
+          CONVOY_ESCORT_RADIUS,
+          [UnitType.Warship],
+          (w) => w.isActive() && w.owner() === unit.owner(),
+        )
+      ) {
+        continue;
+      }
+
       if (includeTradeShips && type === UnitType.TradeShip) {
         if (warshipComponent === undefined) {
           warshipComponent = mg.getWaterComponent(this.warship.tile());
@@ -337,7 +376,13 @@ export class WarshipExecution implements Execution {
       }
 
       const typePriority =
-        type === UnitType.TransportShip ? 0 : type === UnitType.Warship ? 1 : 2;
+        type === UnitType.TransportShip
+          ? 0
+          : type === UnitType.Warship ||
+              type === UnitType.AircraftCarrier ||
+              type === UnitType.Submarine
+            ? 1
+            : 2;
 
       if (
         bestUnit === undefined ||

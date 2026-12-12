@@ -7,12 +7,15 @@ import {
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { simpleHash } from "@sovnation/engine-lib/Util";
 import { Execution, Game } from "../game/Game";
+import { AirliftExecution } from "./air/AirliftExecution";
 import { AllianceExtensionExecution } from "./alliance/AllianceExtensionExecution";
 import { AllianceRejectExecution } from "./alliance/AllianceRejectExecution";
 import { AllianceRequestExecution } from "./alliance/AllianceRequestExecution";
 import { BreakAllianceExecution } from "./alliance/BreakAllianceExecution";
+import { ArmyExecution } from "./ArmyExecution";
 import { AttackExecution } from "./AttackExecution";
 import { BoatRetreatExecution } from "./BoatRetreatExecution";
+import { BorderGarrisonExecution } from "./BorderGarrisonExecution";
 import { ConstructionExecution } from "./ConstructionExecution";
 import { CrowdControlExecution } from "./CrowdControlExecution";
 import { DeleteUnitExecution } from "./DeleteUnitExecution";
@@ -73,6 +76,8 @@ export class Executor {
           player,
           intent.targetID,
           null,
+          true,
+          intent.frontTile ?? null,
         );
       }
       case "cancel_attack":
@@ -92,6 +97,12 @@ export class Executor {
         );
       case "boat":
         return new TransportShipExecution(player, intent.dst, intent.troops);
+      case "army":
+        return new ArmyExecution(player, intent.tile, intent.troops);
+      case "garrison":
+        return new BorderGarrisonExecution(player, intent.troops);
+      case "airlift":
+        return new AirliftExecution(player, intent.tile, intent.troops);
       case "allianceRequest":
         return new AllianceRequestExecution(player, intent.recipient);
       case "allianceReject":

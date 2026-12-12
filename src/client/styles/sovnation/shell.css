@@ -519,24 +519,40 @@ sov-footer {
   gap: 6px;
 }
 .sn-lang-btn {
-  min-width: 44px;
-  padding: 6px 8px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50% !important;
   font-family: var(--font-sans);
-  font-size: 16px;
-  letter-spacing: 0.1em;
+  font-size: 14px;
+  letter-spacing: 0.06em;
   color: var(--sn-cream-dim);
-  background: var(--sn-night);
-  border: 1px solid transparent;
-  border-image: var(--sn-px-card) 16 / 16px / 4px stretch;
+  background: radial-gradient(
+    circle at 35% 30%,
+    #3a2a48 0%,
+    var(--sn-night) 70%
+  );
+  border: 2px solid rgba(215, 180, 106, 0.45);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.08),
+    0 2px 6px rgba(0, 0, 0, 0.35);
   cursor: pointer;
+  transition:
+    transform 160ms ease,
+    color 160ms ease,
+    border-color 160ms ease;
 }
 .sn-lang-btn:hover {
   color: var(--sn-white);
+  border-color: var(--sn-champagne);
+  transform: translateY(-1px);
 }
 .sn-lang-btn[aria-pressed="true"] {
   color: var(--sn-ink);
-  background: var(--sn-champagne);
-  border-image-source: var(--sn-px-card-selected);
+  background: radial-gradient(circle at 35% 30%, #f3e2b4 0%, #d7b46a 75%);
+  border-color: #f3ece1;
 }
 
 @media (max-width: 860px) {
@@ -781,4 +797,33 @@ sov-day-night {
   border-radius: 6px;
   background: none;
   cursor: pointer;
+}
+
+/* The static test build: online play greyed out under a "Soon" ribbon. */
+.sn-actions-even.is-soon {
+  position: relative;
+}
+.sn-actions-even.is-soon .sn-btn {
+  filter: grayscale(0.75) brightness(0.8);
+  cursor: not-allowed;
+  pointer-events: none;
+}
+.sn-soon-badge {
+  position: absolute;
+  z-index: 2;
+  top: -10px;
+  left: 50%;
+  transform: translateX(-50%) rotate(-3deg);
+  padding: 3px 14px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #e8cf8f, var(--sn-gold, #d7b46a));
+  color: var(--sn-ink, #1c1424);
+  font-weight: 700;
+  font-size: 0.85rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  box-shadow:
+    0 2px 0 rgb(0 0 0 / 0.35),
+    inset 0 1px 0 rgb(255 255 255 / 0.6);
+  white-space: nowrap;
 }

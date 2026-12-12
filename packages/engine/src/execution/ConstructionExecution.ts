@@ -20,14 +20,20 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
+import { AircraftCarrierExecution } from "./air/AircraftCarrierExecution";
+import { AirportExecution } from "./air/AirportExecution";
 import { CityExecution } from "./CityExecution";
+import { CoastalBatteryExecution } from "./CoastalBatteryExecution";
 import { DefensePostExecution } from "./DefensePostExecution";
 import { FactoryExecution } from "./FactoryExecution";
+import { FarmExecution } from "./FarmExecution";
 import { MirvExecution } from "./MIRVExecution";
 import { MissileSiloExecution } from "./MissileSiloExecution";
 import { NukeExecution } from "./NukeExecution";
 import { PortExecution } from "./PortExecution";
+import { ResourceSiteExecution } from "./ResourceSiteExecution";
 import { SAMLauncherExecution } from "./SAMLauncherExecution";
+import { SubmarineExecution } from "./SubmarineExecution";
 import { WarshipExecution } from "./WarshipExecution";
 
 /**
@@ -49,6 +55,22 @@ export function structureExecution(structure: Unit): Execution {
       return new CityExecution(structure);
     case UnitType.Factory:
       return new FactoryExecution(structure);
+    case UnitType.Airport:
+      return new AirportExecution(structure);
+    case UnitType.Farm:
+      return new FarmExecution(structure);
+    case UnitType.CoastalBattery:
+      return new CoastalBatteryExecution(structure);
+    case UnitType.OilWell:
+    case UnitType.GoldMine:
+    case UnitType.UraniumMine:
+    case UnitType.Plantation:
+    case UnitType.Fishery:
+    case UnitType.RareEarthMine:
+    case UnitType.GasField:
+    case UnitType.GrainFields:
+    case UnitType.LumberCamp:
+      return new ResourceSiteExecution(structure);
     default:
       throw new Error(`${structure.type()} is not a structure`);
   }
@@ -85,6 +107,25 @@ export class ConstructionExecution implements Execution {
       console.warn(`cannot build construction invalid tile ${this.tile}`);
       this.active = false;
       return;
+    }
+
+    // SovNation bulk buying: a new structure bought ×N is N structures, each
+    // on the next free spot around the click and each paid for on its own.
+    // They follow this one in order, so each sees the ones before it.
+    if (this.isStructure(this.constructionType) && (this.amount ?? 1) > 1) {
+      for (let i = 1; i < this.amount!; i++) {
+        this.mg.addExecution(
+          new ConstructionExecution(
+            this.player,
+            this.constructionType,
+            this.tile,
+            this.rocketDirectionUp,
+            1,
+            this.allowBetrayal,
+          ),
+        );
+      }
+      this.amount = 1;
     }
   }
 
@@ -211,10 +252,31 @@ export class ConstructionExecution implements Execution {
           new MirvExecution(player, this.tile, this.allowBetrayal),
         );
         break;
+      // SovNation bulk buying: `amount` ships, each paid for when it is
+      // launched (the executions stop once the gold runs out).
       case UnitType.Warship:
-        this.mg.addExecution(
-          new WarshipExecution({ owner: player, patrolTile: this.tile }),
-        );
+        for (let i = 0; i < (this.amount ?? 1); i++) {
+          this.mg.addExecution(
+            new WarshipExecution({ owner: player, patrolTile: this.tile }),
+          );
+        }
+        break;
+      case UnitType.Submarine:
+        for (let i = 0; i < (this.amount ?? 1); i++) {
+          this.mg.addExecution(
+            new SubmarineExecution({ owner: player, patrolTile: this.tile }),
+          );
+        }
+        break;
+      case UnitType.AircraftCarrier:
+        for (let i = 0; i < (this.amount ?? 1); i++) {
+          this.mg.addExecution(
+            new AircraftCarrierExecution({
+              owner: player,
+              patrolTile: this.tile,
+            }),
+          );
+        }
         break;
       case UnitType.Port:
       case UnitType.MissileSilo:
@@ -222,6 +284,18 @@ export class ConstructionExecution implements Execution {
       case UnitType.SAMLauncher:
       case UnitType.City:
       case UnitType.Factory:
+      case UnitType.Airport:
+      case UnitType.Farm:
+      case UnitType.CoastalBattery:
+      case UnitType.OilWell:
+      case UnitType.GoldMine:
+      case UnitType.UraniumMine:
+      case UnitType.Plantation:
+      case UnitType.Fishery:
+      case UnitType.RareEarthMine:
+      case UnitType.GasField:
+      case UnitType.GrainFields:
+      case UnitType.LumberCamp:
         this.mg.addExecution(structureExecution(this.structure!));
         break;
       default:
@@ -240,6 +314,18 @@ export class ConstructionExecution implements Execution {
       case UnitType.SAMLauncher:
       case UnitType.City:
       case UnitType.Factory:
+      case UnitType.Airport:
+      case UnitType.Farm:
+      case UnitType.CoastalBattery:
+      case UnitType.OilWell:
+      case UnitType.GoldMine:
+      case UnitType.UraniumMine:
+      case UnitType.Plantation:
+      case UnitType.Fishery:
+      case UnitType.RareEarthMine:
+      case UnitType.GasField:
+      case UnitType.GrainFields:
+      case UnitType.LumberCamp:
         return true;
       default:
         return false;

@@ -242,6 +242,7 @@ import "./styles/core/variables.css";
 import "./styles/layout/container.css";
 import "./styles/layout/header.css";
 import "./styles/sovnation/theme.css";
+import "./styles/sovnation/hud.css";
 
 type RampUserProfile = { format: "UUP1"; heid: { sha256: string } };
 

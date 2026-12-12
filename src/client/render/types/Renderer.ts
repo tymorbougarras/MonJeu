@@ -110,6 +110,9 @@ export interface UnitState {
   markedForDeletion: number | false; // -1 -> false, else tick
   health: number | null;
   underConstruction: boolean;
+  /** SovNation: tick range of a captured structure's conversion, or null. */
+  conversionStart?: number | null;
+  conversionEnd?: number | null;
   targetUnitId: number | null;
   targetTile: number | null;
   troops: number;
@@ -223,6 +226,50 @@ export interface PlayerStatusData {
 }
 
 /** Ghost structure preview data for build-mode visualization. */
+/**
+ * The land where a SovNation resource site may stand, lit while the player
+ * hovers or places it (RegionHighlightPass): one byte per tile of the box
+ * [x0, x0 + w) × [y0, y0 + h). 0: not there; 1: open; 2: open, and the
+ * player already has sites in that region; 3: the region is full.
+ */
+export interface RegionMask {
+  x0: number;
+  y0: number;
+  w: number;
+  h: number;
+  data: Uint8Array;
+}
+
+/** A SovNation coastal battery as the map draws it (CoastalWallPass). */
+export interface CoastalBatteryVisual {
+  id: number;
+  /** Centre, in tiles. */
+  x: number;
+  y: number;
+  /** Zone radius, in tiles. */
+  radius: number;
+  /** Owner's small id. */
+  owner: number;
+  /** Owner's tone, 0..1 RGB. */
+  color: [number, number, number];
+}
+
+/** A SovNation world event as the map draws it (see WorldEventPass). */
+export interface WorldEventVisual {
+  id: number;
+  /** WorldEventKind. */
+  kind: number;
+  /** Centre, in tiles. */
+  x: number;
+  y: number;
+  /** In tiles; 0 draws nothing. */
+  radius: number;
+  /** performance.now() of each phase, null until it happens. */
+  warnedAt: number;
+  struckAt: number | null;
+  endedAt: number | null;
+}
+
 export interface GhostPreviewData {
   snapToPlacement?: boolean; // Keep displaced structure previews at the resolved build tile.
   ghostType: string; // UnitType string ("City", "Port", etc.)

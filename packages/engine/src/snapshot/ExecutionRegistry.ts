@@ -1,11 +1,19 @@
 // Every entry is `<ClassName>Snapshot`, exported next to its class.
+import { AircraftCarrierSnapshot } from "../execution/air/AircraftCarrierExecution";
+import { AirliftSnapshot } from "../execution/air/AirliftExecution";
+import { AirportSnapshot } from "../execution/air/AirportExecution";
+import { CargoPlaneSnapshot } from "../execution/air/CargoPlaneExecution";
+import { FighterJetSnapshot } from "../execution/air/FighterJetExecution";
 import { AllianceExtensionExecutionSnapshot } from "../execution/alliance/AllianceExtensionExecution";
 import { AllianceRejectExecutionSnapshot } from "../execution/alliance/AllianceRejectExecution";
 import { AllianceRequestExecutionSnapshot } from "../execution/alliance/AllianceRequestExecution";
 import { BreakAllianceExecutionSnapshot } from "../execution/alliance/BreakAllianceExecution";
+import { ArmyExecutionSnapshot } from "../execution/ArmyExecution";
 import { AttackExecutionSnapshot } from "../execution/AttackExecution";
 import { BoatRetreatExecutionSnapshot } from "../execution/BoatRetreatExecution";
+import { BorderGarrisonSnapshot } from "../execution/BorderGarrisonExecution";
 import { CityExecutionSnapshot } from "../execution/CityExecution";
+import { CoastalBatterySnapshot } from "../execution/CoastalBatteryExecution";
 import { ConstructionExecutionSnapshot } from "../execution/ConstructionExecution";
 import { CrowdControlExecutionSnapshot } from "../execution/CrowdControlExecution";
 import { DefensePostExecutionSnapshot } from "../execution/DefensePostExecution";
@@ -17,6 +25,7 @@ import { EmbargoAllExecutionSnapshot } from "../execution/EmbargoAllExecution";
 import { EmbargoExecutionSnapshot } from "../execution/EmbargoExecution";
 import { EmojiExecutionSnapshot } from "../execution/EmojiExecution";
 import { FactoryExecutionSnapshot } from "../execution/FactoryExecution";
+import { FarmExecutionSnapshot } from "../execution/FarmExecution";
 import { MarkDisconnectedExecutionSnapshot } from "../execution/MarkDisconnectedExecution";
 import { MirvExecutionSnapshot } from "../execution/MIRVExecution";
 import { MissileSiloExecutionSnapshot } from "../execution/MissileSiloExecution";
@@ -29,12 +38,14 @@ import { PlayerExecutionSnapshot } from "../execution/PlayerExecution";
 import { PortExecutionSnapshot } from "../execution/PortExecution";
 import { QuickChatExecutionSnapshot } from "../execution/QuickChatExecution";
 import { RecomputeRailClusterExecutionSnapshot } from "../execution/RecomputeRailClusterExecution";
+import { ResourceSiteSnapshot } from "../execution/ResourceSiteExecution";
 import { RetreatExecutionSnapshot } from "../execution/RetreatExecution";
 import { SAMLauncherExecutionSnapshot } from "../execution/SAMLauncherExecution";
 import { SAMMissileExecutionSnapshot } from "../execution/SAMMissileExecution";
 import { ShellExecutionSnapshot } from "../execution/ShellExecution";
 import { SpawnExecutionSnapshot } from "../execution/SpawnExecution";
 import { SpawnTimerExecutionSnapshot } from "../execution/SpawnTimerExecution";
+import { SubmarineSnapshot } from "../execution/SubmarineExecution";
 import { TargetPlayerExecutionSnapshot } from "../execution/TargetPlayerExecution";
 import { TradeShipExecutionSnapshot } from "../execution/TradeShipExecution";
 import { TrainExecutionSnapshot } from "../execution/TrainExecution";
@@ -44,6 +55,7 @@ import { TribeExecutionSnapshot } from "../execution/TribeExecution";
 import { UpgradeStructureExecutionSnapshot } from "../execution/UpgradeStructureExecution";
 import { WarshipExecutionSnapshot } from "../execution/WarshipExecution";
 import { WinCheckExecutionSnapshot } from "../execution/WinCheckExecution";
+import { WorldEventsSnapshot } from "../execution/WorldEventsExecution";
 import type { ExecutionSnapshotType } from "./ExecutionSnapshot";
 
 /**
@@ -57,6 +69,18 @@ export const EXECUTION_SNAPSHOT_TYPES = [
   AllianceExtensionExecutionSnapshot,
   AllianceRejectExecutionSnapshot,
   AllianceRequestExecutionSnapshot,
+  AircraftCarrierSnapshot,
+  SubmarineSnapshot,
+  CoastalBatterySnapshot,
+  WorldEventsSnapshot,
+  ResourceSiteSnapshot,
+  AirliftSnapshot,
+  AirportSnapshot,
+  ArmyExecutionSnapshot,
+  BorderGarrisonSnapshot,
+  CargoPlaneSnapshot,
+  FarmExecutionSnapshot,
+  FighterJetSnapshot,
   AttackExecutionSnapshot,
   BoatRetreatExecutionSnapshot,
   BreakAllianceExecutionSnapshot,

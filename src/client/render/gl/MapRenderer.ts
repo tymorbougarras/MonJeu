@@ -20,6 +20,9 @@ import type {
   ConquestFx,
   DeadUnitFx,
   GhostPreviewData,
+  WorldEventVisual,
+  RegionMask,
+  CoastalBatteryVisual,
   NameEntry,
   NukeTelegraphData,
   NukeTrajectoryData,
@@ -133,6 +136,8 @@ export class MapRenderer {
 
     this.lastGpu = this.renderer.gpu;
     this.rendererStartedAt = performance.now();
+    // A restored context gets a new renderer: give it the climate again.
+    this.renderer.setPolarClimate(this.polar);
 
     const rect = this.canvas.getBoundingClientRect();
     if (rect.width > 0) this.renderer.resize(rect.width, rect.height);
@@ -393,6 +398,31 @@ export class MapRenderer {
     this.renderer?.updateGhostPreview(data);
   }
 
+  /** SovNation resource regions to light during placement. */
+  setRegionHighlights(mask: RegionMask | null): void {
+    this.renderer?.setRegionHighlights(mask);
+  }
+
+  setFrontHover(mask: RegionMask | null): void {
+    this.renderer?.setFrontHover(mask);
+  }
+
+  /** SovNation world events to animate on the map. */
+  private polar = false;
+
+  setCoastalBatteries(batteries: readonly CoastalBatteryVisual[]): void {
+    this.renderer?.setCoastalBatteries(batteries);
+  }
+
+  setPolarClimate(polar: boolean): void {
+    this.polar = polar;
+    this.renderer?.setPolarClimate(polar);
+  }
+
+  setWorldEvents(events: readonly WorldEventVisual[]): void {
+    this.renderer?.setWorldEvents(events);
+  }
+
   // ---- Nuke UI ----
 
   /** Update nuke trajectory preview arc. null = hide. */
@@ -468,6 +498,11 @@ export class MapRenderer {
   // ---- Selection box ----
 
   /** Set multiple selected units (multi-select). Pass [] to clear. */
+  /** SovNation: troops as density on the land (TroopDensityPass blobs). */
+  setTroopDensity(blobs: Float32Array): void {
+    this.renderer?.setTroopDensity(blobs);
+  }
+
   setSelectedUnits(unitIds: readonly number[]): void {
     this.renderer?.setSelectedUnits(unitIds);
   }

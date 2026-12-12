@@ -31,10 +31,15 @@ export class AttackImpl implements Attack {
     private _sourceTile: TileRef | null,
     private _border: Set<number>,
     private _mg: GameImpl,
+    private _frontTile: TileRef | null = null,
   ) {}
 
   sourceTile(): TileRef | null {
     return this._sourceTile;
+  }
+
+  frontTile(): TileRef | null {
+    return this._frontTile;
   }
 
   target(): Player | TerraNullius {
@@ -208,6 +213,7 @@ export class AttackImpl implements Attack {
       attacker: w.player(this._attacker),
       troops: this._troops,
       sourceTile: this._sourceTile,
+      frontTile: this._frontTile,
       border: w.tiles(this._border),
       borderSize: this._borderSize,
       isActive: this._isActive,
@@ -224,6 +230,7 @@ export class AttackImpl implements Attack {
     this._attacker = r.player(s.attacker);
     this._troops = s.troops;
     this._sourceTile = s.sourceTile;
+    this._frontTile = s.frontTile ?? null;
     this._border = new Set(s.border);
     this._borderSize = s.borderSize;
     this._isActive = s.isActive;
@@ -241,6 +248,8 @@ export const AttackSnapshot = snapshotType({
     attacker: zPlayerRef(),
     troops: zFinite(),
     sourceTile: zTile().nullable(),
+    // Optional: snapshots from before single-front attacks have none.
+    frontTile: zTile().nullable().optional(),
     border: zTiles(),
     borderSize: zInt(),
     isActive: z.boolean(),

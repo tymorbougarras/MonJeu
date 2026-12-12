@@ -125,6 +125,7 @@ export enum GameUpdateType {
   GamePaused,
   DonateEvent,
   NukeLaunchBlocked,
+  WorldEvent,
 }
 
 export type GameUpdate =
@@ -151,7 +152,8 @@ export type GameUpdate =
   | SpawnPhaseEndUpdate
   | GamePausedUpdate
   | DonateEventUpdate
-  | NukeLaunchBlockedUpdate;
+  | NukeLaunchBlockedUpdate
+  | WorldEventUpdate;
 
 export interface BonusEventUpdate {
   type: GameUpdateType.BonusEvent;
@@ -217,6 +219,8 @@ export interface UnitUpdate {
   targetTile?: TileRef; // Only for nukes
   health?: number;
   underConstruction?: boolean;
+  /** SovNation: a captured structure converting to its new owner (ticks). */
+  conversion?: { start: number; end: number };
   missileTimerQueue: number[];
   level: number;
   hasTrainStation: boolean;
@@ -354,6 +358,8 @@ export interface DisplayMessageUpdate {
   params?: Record<string, string | number>;
   unitID?: number;
   focusPlayerID?: number;
+  /** A tile to take the camera to (where a bomb landed). */
+  focusTile?: number;
 }
 
 export type DisplayChatMessageUpdate = {
@@ -407,4 +413,24 @@ export interface NukeLaunchBlockedUpdate {
   type: GameUpdateType.NukeLaunchBlocked;
   playerID: number;
   tile: TileRef;
+}
+
+/**
+ * SovNation world event (see engine-lib/game/WorldEvents.ts): announced,
+ * striking, then over. Sent to everyone.
+ */
+export interface WorldEventUpdate {
+  type: GameUpdateType.WorldEvent;
+  id: number;
+  /** WorldEventKind. */
+  kind: number;
+  /** Index of the region in the kind's list (resource boom: type*16+region). */
+  region: number;
+  tile: TileRef;
+  /** In tiles; 0 for an event that hits everyone. */
+  radius: number;
+  /** WorldEventPhase. */
+  phase: number;
+  startAt: number;
+  endAt: number;
 }

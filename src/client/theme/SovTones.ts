@@ -1,6 +1,7 @@
 import { type Colord, colord, extend } from "colord";
 import labPlugin from "colord/plugins/lab";
 import lchPlugin from "colord/plugins/lch";
+import { ASSIGNED_TONES } from "./SovToneAssignments";
 
 extend([lchPlugin, labPlugin]);
 
@@ -204,12 +205,28 @@ export function flagKey(flagPath: string | undefined): string | null {
   return m ? m[1] : null;
 }
 
-/** Softened tones for a flag, or null when the flag isn't listed. */
+const toneCache = new Map<string, Tones | null>();
+
+/**
+ * Tones for a flag, or null when the flag isn't listed. Nations of the
+ * Earth map use the rarity-balanced pair from ASSIGNED_TONES (see
+ * scripts/sovnation/assign_tones.ts), so neighbours never share a colour;
+ * other flags fall back to their softened flag colours.
+ */
 export function flagTones(flagPath: string | undefined): Tones | null {
   const key = flagKey(flagPath);
   if (key === null) return null;
+  const cached = toneCache.get(key);
+  if (cached !== undefined) return cached;
+  const assigned = ASSIGNED_TONES[key];
   const pair = FLAG_TONES[key];
-  return pair ? soften(pair[0], pair[1]) : null;
+  const tones = assigned
+    ? { primary: colord(assigned[0]), secondary: colord(assigned[1]) }
+    : pair
+      ? soften(pair[0], pair[1])
+      : null;
+  toneCache.set(key, tones);
+  return tones;
 }
 
 /** Every pair of TONE_PAIRS, softened. */

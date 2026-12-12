@@ -3,11 +3,13 @@ import { Controller } from "../Controller";
 import { AmbienceController } from "../controllers/AmbienceController";
 import { AttackingTroopsController } from "../controllers/AttackingTroopsController";
 import { BuildPreviewController } from "../controllers/BuildPreviewController";
+import { FrontHoverController } from "../controllers/FrontHoverController";
 import { HoverHighlightController } from "../controllers/HoverHighlightController";
 import { LiveStatsController } from "../controllers/LiveStatsController";
 import { MapLayerController } from "../controllers/MapLayerController";
 import { SoundEffectController } from "../controllers/SoundEffectController";
 import { StructureHighlightController } from "../controllers/StructureHighlightController";
+import { TroopDensityController } from "../controllers/TroopDensityController";
 import { ViewModeController } from "../controllers/ViewModeController";
 import { WarshipSelectionController } from "../controllers/WarshipSelectionController";
 import { GameStartingModal } from "../GameStartingModal";
@@ -32,6 +34,7 @@ import { ChatModal } from "./layers/ChatModal";
 import { ControlPanel } from "./layers/ControlPanel";
 import { EmojiTable } from "./layers/EmojiTable";
 import { EventsDisplay } from "./layers/EventsDisplay";
+import { FrontsPanel } from "./layers/FrontsPanel";
 import { GameLeftSidebar } from "./layers/GameLeftSidebar";
 import { GameRightSidebar } from "./layers/GameRightSidebar";
 import { HeadsUpMessage } from "./layers/HeadsUpMessage";
@@ -41,6 +44,7 @@ import { MainRadialMenu } from "./layers/MainRadialMenu";
 import { MultiTabModal } from "./layers/MultiTabModal";
 import { NewLobbyPrompt } from "./layers/NewLobbyPrompt";
 import { OnboardingOverlay } from "./layers/OnboardingOverlay";
+import { OperationsPanel } from "./layers/OperationsPanel";
 import { PerformanceOverlay } from "./layers/PerformanceOverlay";
 import { PlayerInfoOverlay } from "./layers/PlayerInfoOverlay";
 import { PlayerPanel } from "./layers/PlayerPanel";
@@ -141,6 +145,23 @@ export function createRenderer(
   attacksDisplay.eventBus = eventBus;
   attacksDisplay.game = game;
   attacksDisplay.uiState = uiState;
+
+  // SovNation: the Operations panel (right) and the Fronts list (left).
+  const operationsPanel = document.querySelector(
+    "operations-panel",
+  ) as OperationsPanel;
+  if (!(operationsPanel instanceof OperationsPanel)) {
+    console.error("operations panel not found");
+  }
+  operationsPanel.eventBus = eventBus;
+  operationsPanel.game = game;
+  operationsPanel.uiState = uiState;
+  const frontsPanel = document.querySelector("fronts-panel") as FrontsPanel;
+  if (!(frontsPanel instanceof FrontsPanel)) {
+    console.error("fronts panel not found");
+  }
+  frontsPanel.eventBus = eventBus;
+  frontsPanel.game = game;
 
   const chatDisplay = document.querySelector("chat-display") as ChatDisplay;
   if (!(chatDisplay instanceof ChatDisplay)) {
@@ -347,8 +368,10 @@ export function createRenderer(
       userSettings,
     ),
     new HoverHighlightController(game, eventBus, transformHandler, view),
+    new FrontHoverController(game, eventBus, transformHandler, view, uiState),
     new LiveStatsController(game, eventBus),
     new StructureHighlightController(eventBus, view),
+    new TroopDensityController(game, view),
     new ViewModeController(eventBus, view),
     new AttackingTroopsController(game, eventBus, userSettings, view),
     new SoundEffectController(game, eventBus),
@@ -357,6 +380,8 @@ export function createRenderer(
     eventsDisplay,
     actionableEvents,
     attacksDisplay,
+    operationsPanel,
+    frontsPanel,
     chatDisplay,
     buildMenu,
     new MainRadialMenu(
@@ -394,6 +419,8 @@ export function createRenderer(
     eventsDisplay,
     actionableEvents,
     attacksDisplay,
+    operationsPanel,
+    frontsPanel,
     chatDisplay,
     buildMenu,
     spawnTimer,

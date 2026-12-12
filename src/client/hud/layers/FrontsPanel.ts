@@ -1,0 +1,171 @@
+import { AttackUpdate } from "@sovnation/engine-api/game/GameUpdates";
+import { renderTroops } from "@sovnation/engine-lib/Format";
+import { EventBus } from "@sovnation/shared/EventBus";
+import { html, LitElement, nothing } from "lit";
+import { customElement, state } from "lit/decorators.js";
+import { repeat } from "lit/directives/repeat.js";
+import "../../components/OfIcon";
+import { Controller } from "../../Controller";
+import { GoToPlayerEvent, GoToPositionEvent } from "../../TransformHandler";
+import { translateText } from "../../Utils";
+import { GameView, PlayerView } from "../../view";
+
+/** Rows shown before the list folds the rest into "+N". */
+const MAX_ROWS = 10;
+
+interface FrontRow {
+  attack: AttackUpdate;
+  attacker: PlayerView;
+  target: PlayerView;
+  /** "in": against me, "out": mine, "ally": involves an ally, "world". */
+  tone: "in" | "out" | "ally" | "world";
+}
+
+/**
+ * SovNation "Fronts": every war going on in the world, on the left edge.
+ * Attacks on me come first, then mine, then my allies', then the rest,
+ * biggest first. Each row names who attacks whom with how many troops, and
+ * its button flies the camera to where the fighting is.
+ */
+@customElement("fronts-panel")
+export class FrontsPanel extends LitElement implements Controller {
+  public game: GameView;
+  public eventBus: EventBus;
+
+  @state() private open = true;
+  @state() private rows: FrontRow[] = [];
+  @state() private folded = 0;
+  private ticks = 0;
+
+  createRenderRoot() {
+    return this;
+  }
+
+  init() {}
+
+  tick() {
+    if (!this.game) return;
+    if (this.ticks++ % 5 !== 0) return;
+    this.refresh();
+  }
+
+  private refresh() {
+    const me = this.game.myPlayer();
+    const rows: FrontRow[] = [];
+    for (const attacker of this.game.playerViews()) {
+      if (!attacker.isAlive()) continue;
+      for (const attack of attacker.outgoingAttacks()) {
+        if (attack.retreating || attack.targetID === 0) continue;
+        const target = this.game.playerBySmallID(attack.targetID);
+        if (!(target instanceof PlayerView)) continue;
+        let tone: FrontRow["tone"] = "world";
+        if (me !== null && target === me) tone = "in";
+        else if (me !== null && attacker === me) tone = "out";
+        else if (
+          me !== null &&
+          (me.isFriendly(attacker) || me.isFriendly(target))
+        )
+          tone = "ally";
+        rows.push({ attack, attacker, target, tone });
+      }
+    }
+    const rank = { in: 0, out: 1, ally: 2, world: 3 } as const;
+    rows.sort(
+      (a, b) =>
+        rank[a.tone] - rank[b.tone] || b.attack.troops - a.attack.troops,
+    );
+    this.folded = Math.max(0, rows.length - MAX_ROWS);
+    this.rows = rows.slice(0, MAX_ROWS);
+  }
+
+  private async goTo(row: FrontRow) {
+    try {
+      const clusters = await row.attacker.attackClusteredPositions(
+        row.attack.id,
+      );
+      const pos = clusters[0]?.positions[0];
+      if (pos) {
+        this.eventBus.emit(new GoToPositionEvent(pos.x, pos.y));
+        return;
+      }
+    } catch {
+      // The attack ended meanwhile: show the defender instead.
+    }
+    this.eventBus.emit(new GoToPlayerEvent(row.target));
+  }
+
+  private swatch(p: PlayerView) {
+    return html`<span
+      class="fronts-swatch"
+      style="background:${p.territoryColor().toRgbString()}"
+    ></span>`;
+  }
+
+  render() {
+    if (!this.game || (this.rows.length === 0 && this.folded === 0)) {
+      return html``;
+    }
+    const total = this.rows.length + this.folded;
+    return html`
+      <section class="fronts-panel hud-panel ${this.open ? "" : "is-closed"}">
+        <button
+          type="button"
+          class="fronts-head"
+          aria-expanded=${this.open ? "true" : "false"}
+          @click=${() => (this.open = !this.open)}
+        >
+          <of-icon name="sword" size="14"></of-icon>
+          <span>${translateText("fronts.title", { count: total })}</span>
+        </button>
+        ${
+          this.open
+            ? html`<ul class="fronts-list">
+                ${repeat(
+                  this.rows,
+                  (r) => r.attack.id,
+                  (r) =>
+                    html`<li class="fronts-row is-${r.tone}">
+                      <button
+                        type="button"
+                        class="fronts-go"
+                        title=${translateText("fronts.go_hint")}
+                        @click=${() => this.goTo(r)}
+                      >
+                        ${this.swatch(r.attacker)}
+                        <span class="fronts-name"
+                          >${r.attacker.displayName()}</span
+                        >
+                        <of-icon
+                          name="chevron-right"
+                          size="12"
+                          class="fronts-arrow"
+                        ></of-icon>
+                        ${this.swatch(r.target)}
+                        <span class="fronts-name"
+                          >${r.target.displayName()}</span
+                        >
+                        <span class="fronts-troops"
+                          >${renderTroops(r.attack.troops)}</span
+                        >
+                        <of-icon
+                          name="focus"
+                          size="14"
+                          class="fronts-eye"
+                        ></of-icon>
+                      </button>
+                    </li>`,
+                )}
+                ${
+                  this.folded > 0
+                    ? html`<li class="fronts-more">
+                        ${translateText("fronts.more", { count: this.folded })}
+                      </li>`
+                    : nothing
+                }
+              </ul>`
+            : nothing
+        }
+      </section>
+    `;
+  }
+}

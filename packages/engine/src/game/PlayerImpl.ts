@@ -33,7 +33,13 @@ import {
 } from "@sovnation/engine-api/game/GameUpdates";
 import { ReadonlyTileSet } from "@sovnation/engine-api/game/ReadViews";
 import { ClientID } from "@sovnation/engine-api/Schemas";
+import { isFarmland } from "@sovnation/engine-lib/game/Climate";
 import { andFN, manhattanDistFN } from "@sovnation/engine-lib/game/GameMapImpl";
+import {
+  RESOURCES,
+  ResourceType,
+  resourceRegionAt,
+} from "@sovnation/engine-lib/game/Resources";
 import {
   isSpawnImmune,
   spawnImmunityBlocksAttack,
@@ -562,7 +568,7 @@ export class PlayerImpl implements Player {
     let total = 0;
     for (const unit of this._units) {
       if (unit.type() === type) {
-        if (unit.isUnderConstruction()) {
+        if (unit.isUnderConstruction() && !unit.isConverting()) {
           total++;
         } else {
           total += unit.level();
@@ -1576,11 +1582,11 @@ export class PlayerImpl implements Player {
       const buildNew =
         canBuild !== false && (canUpgrade === false || includeBuildPreview);
 
-      // Cumulative bulk-upgrade totals. Each upgrade raises the unit's level
-      // and the constructed count, so step n costs the same as if the player
-      // already had n extra units — cost(mg, this, n).
+      // Cumulative bulk totals. Each upgrade, like each extra new structure
+      // of a bulk order, raises the constructed count, so step n costs the
+      // same as if the player already had n extra units — cost(mg, this, n).
       let upgradeCosts: Gold[] | undefined;
-      if (canUpgrade !== false) {
+      if (canUpgrade !== false || canBuild !== false || tile === null) {
         upgradeCosts = new Array<Gold>(MAX_UPGRADE_AMOUNT);
         let total = 0n;
         for (let n = 0; n < MAX_UPGRADE_AMOUNT; n++) {
@@ -1637,9 +1643,16 @@ export class PlayerImpl implements Player {
       case UnitType.MIRVWarhead:
         return targetTile;
       case UnitType.Port:
+      case UnitType.CoastalBattery:
         return this.portSpawn(targetTile, validTiles);
       case UnitType.Warship:
+      case UnitType.AircraftCarrier:
+      case UnitType.Submarine:
         return this.warshipSpawn(targetTile);
+      case UnitType.CargoPlane:
+      case UnitType.FighterJet:
+      case UnitType.TransportPlane:
+        return targetTile;
       case UnitType.Shell:
       case UnitType.SAMMissile:
         return targetTile;
@@ -1649,12 +1662,32 @@ export class PlayerImpl implements Player {
         return this.tradeShipSpawn(targetTile);
       case UnitType.Train:
         return this.landBasedUnitSpawn(targetTile);
+      case UnitType.Army:
+        return this.mg.owner(targetTile) === this ? targetTile : false;
       case UnitType.MissileSilo:
       case UnitType.DefensePost:
       case UnitType.SAMLauncher:
       case UnitType.City:
       case UnitType.Factory:
+      case UnitType.Airport:
         return this.landBasedStructureSpawn(targetTile, validTiles);
+      case UnitType.OilWell:
+      case UnitType.GoldMine:
+      case UnitType.UraniumMine:
+      case UnitType.Plantation:
+      case UnitType.Fishery:
+      case UnitType.RareEarthMine:
+      case UnitType.GasField:
+      case UnitType.GrainFields:
+      case UnitType.LumberCamp:
+        return this.resourceSpawn(unitType, targetTile, validTiles);
+      case UnitType.Farm:
+        return this.landBasedStructureSpawn(
+          targetTile,
+          (validTiles ?? this.validStructureSpawnTiles(targetTile)).filter(
+            (t) => isFarmland(this.mg, t, this.mg.config().polarClimate()),
+          ),
+        );
       default:
         assertNever(unitType);
     }
@@ -1705,11 +1738,45 @@ export class PlayerImpl implements Player {
       (silo) =>
         silo.isActive() && !silo.isInCooldown() && !silo.isUnderConstruction(),
     );
+    // Submarines carry atom bombs only.
+    if (nukeType === UnitType.AtomBomb) {
+      for (const sub of this.units(UnitType.Submarine)) {
+        if (sub.isActive() && !sub.isInCooldown()) readySilos.push(sub);
+      }
+    }
     readySilos.sort(
       (a, b) =>
         mg.manhattanDist(a.tile(), tile) - mg.manhattanDist(b.tile(), tile),
     );
     return readySilos[0]?.tile() ?? false;
+  }
+
+  /**
+   * A resource site: on a tile of a region known for it (a shore tile for a
+   * fishery) whose cap is not reached yet, counting every owner's sites.
+   */
+  resourceSpawn(
+    type: ResourceType,
+    tile: TileRef,
+    validTiles: TileRef[] | null,
+  ): TileRef | false {
+    const regions = this.mg.config().resourceRegions();
+    const full = new Set<number>();
+    const counts = new Map<number, number>();
+    for (const site of this.mg.units(type)) {
+      const r = resourceRegionAt(this.mg, type, site.tile(), regions);
+      if (r < 0) continue;
+      const n = (counts.get(r) ?? 0) + 1;
+      counts.set(r, n);
+      if (n >= RESOURCES[type].regions[r].cap) full.add(r);
+    }
+    const tiles = (validTiles ?? this.validStructureSpawnTiles(tile)).filter(
+      (t) => {
+        const r = resourceRegionAt(this.mg, type, t, regions);
+        return r >= 0 && !full.has(r);
+      },
+    );
+    return tiles[0] ?? false;
   }
 
   portSpawn(tile: TileRef, validTiles: TileRef[] | null): TileRef | false {
@@ -1756,8 +1823,12 @@ export class PlayerImpl implements Player {
     return tiles[0];
   }
 
-  private validStructureSpawnTiles(tile: TileRef): TileRef[] {
-    if (this.mg.owner(tile) !== this) {
+  private validStructureSpawnTiles(click: TileRef): TileRef[] {
+    // SovNation: a click just off the coast (or just over the border) still
+    // builds on the nearest own tile, so ports and batteries are easy to set.
+    const tile =
+      this.mg.owner(click) === this ? click : this.nearestOwnTile(click, 6);
+    if (tile === null) {
       return [];
     }
     const searchRadius = 15;
@@ -1826,6 +1897,33 @@ export class PlayerImpl implements Player {
         this.mg.euclideanDistSquared(b, tile),
     );
     return valid;
+  }
+
+  /** The own tile nearest `from` within `radius` (Chebyshev rings). */
+  private nearestOwnTile(from: TileRef, radius: number): TileRef | null {
+    const fx = this.mg.x(from);
+    const fy = this.mg.y(from);
+    for (let r = 1; r <= radius; r++) {
+      let best: TileRef | null = null;
+      let bestD = Infinity;
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const x = fx + dx;
+          const y = fy + dy;
+          if (!this.mg.isValidCoord(x, y)) continue;
+          const t = this.mg.ref(x, y);
+          if (this.mg.owner(t) !== this) continue;
+          const d = dx * dx + dy * dy;
+          if (d < bestD) {
+            bestD = d;
+            best = t;
+          }
+        }
+      }
+      if (best !== null) return best;
+    }
+    return null;
   }
 
   tradeShipSpawn(targetTile: TileRef): TileRef | false {
@@ -1905,6 +2003,7 @@ export class PlayerImpl implements Player {
     troops: number,
     sourceTile: TileRef | null,
     border: Set<number>,
+    frontTile: TileRef | null = null,
   ): Attack {
     const attack = new AttackImpl(
       this._pseudo_random.nextID(),
@@ -1914,6 +2013,7 @@ export class PlayerImpl implements Player {
       sourceTile,
       border,
       this.mg,
+      frontTile,
     );
     this._outgoingAttacks.push(attack);
     if (target.isPlayer()) {

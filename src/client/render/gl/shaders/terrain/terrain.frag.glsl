@@ -10,6 +10,9 @@ precision highp float;
 uniform sampler2D uTerrain;
 uniform float uTime; // seconds
 uniform float uZoom; // screen pixels per tile
+// SovNation: 1 on the Earth, where land past the polar circles is frozen.
+uniform float uPolar;
+uniform vec2 uTemperateRows; // first and last+1 temperate rows
 
 in vec2 vUV;
 out vec4 fragColor;
@@ -48,15 +51,53 @@ void main() {
   float ft = floor(uTime * 6.0) / 6.0;
   float detail = clamp((uZoom - 0.6) / 1.4, 0.0, 1.0);
 
-  if (tag >= TAG_LAND && tag <= TAG_BEACH) {
-    // Land: light from the north-west, a step of shade per height step,
-    // and a faint per-tile grain.
+  bool land = tag >= TAG_LAND && tag <= TAG_BEACH;
+  if (land) {
+    // Land in relief: a hillshade lit from the north-west (the slope from
+    // the four neighbours), and the shadow a high ridge casts to its
+    // south-east, so ranges stand up off the map. Plus a faint grain.
     float h = heightOf(tag);
-    float hNW = heightOf(tagAt(t + ivec2(-1, -1)));
-    float shade = clamp(h - hNW, -3.0, 3.0) * 0.035;
+    float hW = max(heightOf(tagAt(t + ivec2(-1, 0))), 0.0);
+    float hE = max(heightOf(tagAt(t + ivec2(1, 0))), 0.0);
+    float hN = max(heightOf(tagAt(t + ivec2(0, -1))), 0.0);
+    float hS = max(heightOf(tagAt(t + ivec2(0, 1))), 0.0);
+    vec3 n = normalize(vec3((hW - hE) * 0.55, (hN - hS) * 0.55, 1.0));
+    vec3 light = normalize(vec3(-0.6, -0.6, 0.55));
+    float lambert = dot(n, light) - light.z;
+    float shade = clamp(lambert, -0.45, 0.35);
+    float shadowed = 0.0;
+    for (int k = 1; k <= 5; k++) {
+      float hk = heightOf(tagAt(t + ivec2(-k, -k)));
+      shadowed = max(shadowed, step(float(k) * 1.4, hk - h));
+    }
     float grain = (hash(tf) - 0.5) * 0.06;
-    col *= 1.0 + (shade + grain) * detail;
-  } else if (tag == TAG_SHORE) {
+    // The relief shows from afar too, the grain only up close.
+    col *= 1.0 + shade * 0.55 - shadowed * 0.14;
+    col *= 1.0 + grain * detail;
+  }
+  // Frozen land: a cold glaze with a few glints of ice, so the land planes
+  // fly over and armies avoid can be told at a glance.
+  float row = tf.y;
+  bool frozen =
+    uPolar > 0.5 && (row < uTemperateRows.x || row >= uTemperateRows.y);
+  if (frozen && land) {
+    col = mix(col, vec3(0.84, 0.9, 1.0), 0.28);
+    // Faint diagonal frost hatching: hard ground, like the mountains.
+    float hatch = step(mod(tf.x + tf.y, 9.0), 0.9);
+    col = mix(col, vec3(0.55, 0.7, 0.92), hatch * 0.22);
+    float glint = step(0.985, hash(tf + floor(ft * 0.5) * 7.0));
+    col = mix(col, vec3(1.0), glint * 0.6 * detail);
+  }
+  // The polar circles: a dotted ice-blue line across land and sea.
+  if (
+    uPolar > 0.5 &&
+    (abs(row - (uTemperateRows.x - 1.0)) < 1.5 ||
+      abs(row - uTemperateRows.y) < 1.5) &&
+    mod(tf.x, 8.0) < 5.0
+  ) {
+    col = mix(col, vec3(0.75, 0.9, 1.0), 0.7);
+  }
+  if (tag == TAG_SHORE) {
     // Shore water: foam that laps in and out along the coast.
     float w = sin(tf.x * 0.8 + tf.y * 0.6 + ft * 2.4 + hash(floor(tf / 6.0)) * 6.0);
     if (w > 0.45) col = mix(col, vec3(0.97, 0.93, 0.86), 0.5 * detail);

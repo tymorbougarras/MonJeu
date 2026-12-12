@@ -7,7 +7,7 @@
  * is valid, and pushes preview data straight to the WebGL view.
  */
 
-import { TileRef } from "@sovnation/engine-api/game/GameMap";
+import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   BuildableUnit,
   bulkCost,
@@ -21,8 +21,17 @@ import {
   classifyNukeAllianceWarning,
   listNukeBreakAlliance,
 } from "@sovnation/engine-lib/execution/NukeAlliance";
+import { coastalBatteryRange } from "@sovnation/engine-lib/game/CoastalBattery";
+import {
+  isResourceType,
+  RESOURCES,
+  resourceRegionAt,
+  resourceRegionTiles,
+  type ResourceType,
+} from "@sovnation/engine-lib/game/Resources";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
+import { isBulkBuyable } from "../hud/BuildCategories";
 import {
   ConfirmGhostStructureEvent,
   MouseMoveEvent,
@@ -38,7 +47,11 @@ import {
   buildNukeTrajectory,
   type SAMInfo,
 } from "../render/gl/utils/NukeTrajectory";
-import type { GhostPreviewData, RangeWarning } from "../render/types";
+import type {
+  GhostPreviewData,
+  RangeWarning,
+  RegionMask,
+} from "../render/types";
 import { TransformHandler } from "../TransformHandler";
 import {
   BuildUnitIntentEvent,
@@ -339,6 +352,11 @@ export class BuildPreviewController implements Controller {
 
   init() {
     this.eventBus.on(MouseMoveEvent, (e) => this.moveGhost(e));
+    this.eventBus.on(ToggleStructureEvent, (e) => {
+      const t = e.structureTypes?.find((u) => isResourceType(u)) ?? null;
+      this.hoveredResource = t !== null && isResourceType(t) ? t : null;
+      this.syncRegionHighlights();
+    });
     this.eventBus.on(MouseUpEvent, (e) => this.requestConfirmStructure(e));
     this.eventBus.on(TouchGhostPlacementEvent, (e) =>
       this.handleTouchPlacement(e),
@@ -651,12 +669,56 @@ export class BuildPreviewController implements Controller {
 
   tick() {
     this.handleNukeLaunchBlockedUpdates();
+    this.syncRegionHighlights();
     // Re-query buildables periodically (world state can change — tiles may
     // become buildable as troops/territory move).
     this.syncGhostState();
     if (!this.isQueryInFlight) {
       this.renderGhost();
     }
+  }
+
+  /** What the region highlights were last drawn from. */
+  private regionKey = "";
+  /** The resource whose build button the pointer is over, if any. */
+  private hoveredResource: ResourceType | null = null;
+
+  /**
+   * SovNation: while a resource site is hovered in the build bar or being
+   * placed, light every land tile where it may stand (open, already held,
+   * or in a full region). Tile-exact: water and the wrong coast stay dark.
+   */
+  private syncRegionHighlights(): void {
+    const ghost = this.uiState.ghostStructure;
+    const type =
+      ghost !== null && isResourceType(ghost) ? ghost : this.hoveredResource;
+    const hasRegions = type !== null && this.game.config().resourceRegions();
+    if (type === null || !hasRegions) {
+      if (this.regionKey !== "") {
+        this.regionKey = "";
+        this.view.setRegionHighlights(null);
+      }
+      return;
+    }
+    const regions = RESOURCES[type].regions;
+    const total = regions.map(() => 0);
+    const mine = regions.map(() => 0);
+    const me = this.game.myPlayer();
+    const map = this.game as unknown as GameMap;
+    for (const site of this.game.units(type)) {
+      const i = resourceRegionAt(map, type, site.tile(), hasRegions);
+      if (i < 0) continue;
+      total[i]++;
+      if (me !== null && site.owner() === me) mine[i]++;
+    }
+    const key = `${type}|${total.join()}|${mine.join()}`;
+    if (key === this.regionKey) return;
+    this.regionKey = key;
+    this.view.setRegionHighlights(
+      buildRegionMask(map, type, (i) =>
+        total[i] >= regions[i].cap ? 3 : mine[i] > 0 ? 2 : 1,
+      ),
+    );
   }
 
   /**
@@ -780,7 +842,7 @@ export class BuildPreviewController implements Controller {
       return;
     }
 
-    const unit = buildables.find(
+    const unit = guardSelfNuke(this.game, buildables, tileRef).find(
       (u) => u.type === this.ghostUnit!.buildableUnit.type,
     );
     if (!unit) {
@@ -1064,6 +1126,8 @@ export class BuildPreviewController implements Controller {
         return this.game.config().nukeMagnitudes(u.type).outer;
       case UnitType.Factory:
         return this.game.config().trainStationMaxRange();
+      case UnitType.CoastalBattery:
+        return coastalBatteryRange(this.resolveGhostRangeLevel(u) ?? 1);
       case UnitType.DefensePost:
         return this.game.config().defensePostRange();
       default:
@@ -1093,8 +1157,11 @@ export class BuildPreviewController implements Controller {
     u: BuildableUnit,
   ): { cost: number; multiplier: number; canAfford: boolean } {
     const isNuke = u.type === UnitType.AtomBomb;
+    // SovNation: ships and new structures can be bought several at once
+    // too, except in a held placement, which puts down one new structure.
     const multiplier =
-      u.canUpgrade !== false || isNuke
+      u.canUpgrade !== false ||
+      (isBulkBuyable(u.type) && !this.uiState.preventStacking)
         ? (this.uiState.upgradeMultiplier ?? 1)
         : 1;
     const cost = bulkCost(u, multiplier);
@@ -1312,9 +1379,11 @@ export class BuildPreviewController implements Controller {
           return;
         }
 
-        const unit = buildables.find(
-          (candidate) => candidate.type === confirmation.ghostType,
-        );
+        const unit = guardSelfNuke(
+          this.game,
+          buildables,
+          confirmation.tile,
+        ).find((candidate) => candidate.type === confirmation.ghostType);
         const batchSize = this.confirmationBatchSize(confirmation);
         if (
           !unit ||
@@ -1487,7 +1556,6 @@ export class BuildPreviewController implements Controller {
         return;
       }
 
-      const isNuke = unitType === UnitType.AtomBomb;
       const rocketDirectionUp =
         unitType === UnitType.AtomBomb || unitType === UnitType.HydrogenBomb
           ? this.uiState.rocketDirectionUp
@@ -1497,7 +1565,9 @@ export class BuildPreviewController implements Controller {
           unitType,
           targetTile,
           rocketDirectionUp,
-          isNuke ? this.uiState.upgradeMultiplier || 1 : undefined,
+          isBulkBuyable(unitType)
+            ? this.uiState.upgradeMultiplier || 1
+            : undefined,
           resolvedAllowBetrayal,
         ),
       );
@@ -1778,4 +1848,71 @@ export class BuildPreviewController implements Controller {
     }
     return 1;
   }
+}
+
+/**
+ * The tiles where a site of `type` may stand on the Earth map, in the box
+ * around all its regions: `state(i)` for the tiles of region i, 0 elsewhere.
+ */
+export function buildRegionMask(
+  map: GameMap,
+  type: ResourceType,
+  state: (region: number) => number,
+): RegionMask | null {
+  const regions = RESOURCES[type].regions;
+  if (regions.length === 0) return null;
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (const region of regions) {
+    const [a, b, c, d] = resourceRegionTiles(map, region);
+    x0 = Math.min(x0, a);
+    y0 = Math.min(y0, b);
+    x1 = Math.max(x1, c);
+    y1 = Math.max(y1, d);
+  }
+  x0 = Math.max(0, x0);
+  y0 = Math.max(0, y0);
+  x1 = Math.min(map.width(), x1);
+  y1 = Math.min(map.height(), y1);
+  const w = x1 - x0;
+  const h = y1 - y0;
+  if (w <= 0 || h <= 0) return null;
+  const data = new Uint8Array(w * h);
+  regions.forEach((region, i) => {
+    const [a, b, c, d] = resourceRegionTiles(map, region);
+    const v = state(i);
+    for (let y = Math.max(b, y0); y < Math.min(d, y1); y++) {
+      for (let x = Math.max(a, x0); x < Math.min(c, x1); x++) {
+        const tile = map.ref(x, y);
+        if (resourceRegionAt(map, type, tile, true) !== i) continue;
+        data[(y - y0) * w + (x - x0)] = v;
+      }
+    }
+  });
+  return { x0, y0, w, h, data };
+}
+
+/**
+ * SovNation: a bomb aimed at your own land can't be fired from the map (a
+ * misclick there once wiped out a player's own cities): its ghost turns
+ * red and the click does nothing.
+ */
+export function guardSelfNuke(
+  game: GameView,
+  buildables: BuildableUnit[],
+  tile: TileRef | undefined | null,
+): BuildableUnit[] {
+  const isBomb = (t: UnitType) =>
+    t === UnitType.AtomBomb || t === UnitType.HydrogenBomb;
+  if (tile === undefined || tile === null) return buildables;
+  if (!buildables.some((u) => isBomb(u.type) && u.canBuild !== false)) {
+    return buildables;
+  }
+  const me = game.myPlayer();
+  if (me === null || game.owner(tile) !== me) return buildables;
+  return buildables.map((u) =>
+    isBomb(u.type) && u.canBuild !== false ? { ...u, canBuild: false } : u,
+  );
 }

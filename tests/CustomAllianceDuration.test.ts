@@ -1,5 +1,8 @@
 import { GameConfig } from "@sovnation/engine-api/Schemas";
-import { Config } from "@sovnation/engine-lib/configuration/Config";
+import {
+  Config,
+  PERMANENT_ALLIANCE_TICKS,
+} from "@sovnation/engine-lib/configuration/Config";
 import { describe, expect, it } from "vitest";
 
 // The "custom alliances" lobby control writes customAllianceDuration (minutes):
@@ -25,10 +28,10 @@ describe("custom alliance duration", () => {
     );
   });
 
-  it("unset falls back to the 5 minute default with alliances on", () => {
+  it("unset makes alliances permanent (SovNation)", () => {
     const c = cfg({});
     expect(c.disableAlliances()).toBe(false);
-    expect(c.allianceDuration()).toBe(300 * 10);
+    expect(c.allianceDuration()).toBe(PERMANENT_ALLIANCE_TICKS);
   });
 
   it("the legacy disableAlliances boolean still disables", () => {

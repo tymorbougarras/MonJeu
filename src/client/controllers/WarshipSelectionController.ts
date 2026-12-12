@@ -19,6 +19,13 @@ import { MoveWarshipIntentEvent } from "../Transport";
 import { GameView, UnitView } from "../view";
 
 const WARSHIP_SELECTION_RADIUS = 10;
+/** SovNation: every combat ship answers to selection and move orders the
+ *  same way (MoveWarshipExecution moves all three). */
+const SELECTABLE_SHIPS = [
+  UnitType.Warship,
+  UnitType.AircraftCarrier,
+  UnitType.Submarine,
+] as const;
 
 /**
  * Controller for warship selection state + click handling.
@@ -143,7 +150,7 @@ export class WarshipSelectionController implements Controller {
     const myPlayer = this.game.myPlayer();
     if (!myPlayer) return [];
     return this.game
-      .units(UnitType.Warship)
+      .units(...SELECTABLE_SHIPS)
       .filter(
         (unit) =>
           unit.isActive() &&
@@ -262,7 +269,7 @@ export class WarshipSelectionController implements Controller {
     const myPlayer = this.game.myPlayer();
     if (!myPlayer) return;
 
-    const selected = this.game.units(UnitType.Warship).filter((unit) => {
+    const selected = this.game.units(...SELECTABLE_SHIPS).filter((unit) => {
       if (!unit.isActive() || unit.owner() !== myPlayer) return false;
       const screen = this.transformHandler.worldToScreenCoordinates(
         new Cell(this.game.x(unit.tile()), this.game.y(unit.tile())),
@@ -283,7 +290,7 @@ export class WarshipSelectionController implements Controller {
     const myPlayer = this.game.myPlayer();
     if (!myPlayer) return [];
     return this.game
-      .units(UnitType.Warship)
+      .units(...SELECTABLE_SHIPS)
       .filter((u) => u.isActive() && u.owner() === myPlayer);
   }
 

@@ -1,4 +1,7 @@
-import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import { PlayerType, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import { coastalBatteryRange } from "@sovnation/engine-lib/game/CoastalBattery";
+import { WorldEventPhase } from "@sovnation/engine-lib/game/WorldEvents";
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import {
   type EffectAttributesFor,
@@ -20,6 +23,7 @@ import {
   MAX_NUKE_EXPLOSION_COLORS,
   type NukeExplosionRenderParams,
   type UnitState,
+  type WorldEventVisual,
 } from "./render/types";
 // Value import from the leaf module (not the ./render/gl barrel) so non-Vite
 // consumers don't pull in GPURenderer and its shaders — see note above.
@@ -154,6 +158,7 @@ export class WebGLFrameBuilder {
    * just first-seen — re-uploads only when the tile actually changes.
    */
   private readonly lastSpawnTile = new Map<number, number>();
+  private worldEventVisuals = new Map<number, WorldEventVisual>();
   /** Skin atlas allocated once on first syncPlayers — player set is locked at game start. */
   private skinsInitialized = false;
   // The renderer needs to know which player is "me" so affiliation tint,
@@ -275,6 +280,8 @@ export class WebGLFrameBuilder {
     this.syncSmallPlayerGlow(gameView);
     this.syncTerrainDeltas(gameView);
     this.syncNukeImpacts(gameView);
+    this.syncWorldEvents(gameView);
+    this.syncCoastalBatteries(gameView);
     this.resolveDeadUnitExplosions(gameView);
     uploadFrameData(this.view, gameView.frameData());
   }
@@ -374,6 +381,78 @@ export class WebGLFrameBuilder {
    * terrain-changed subset.  Batches tile updates per layer for a single
    * GPU texture upload per nukeable layer.
    */
+  /**
+   * SovNation world events: remember when each one was announced, struck and
+   * ended (local time), and hand the live ones to the map.
+   */
+  private polarSent = false;
+  private batteriesKey = "";
+
+  /** SovNation: the walls of the coastal batteries, redrawn when they change. */
+  private syncCoastalBatteries(gameView: GameView): void {
+    const units = gameView.units(UnitType.CoastalBattery);
+    let key = "";
+    for (const u of units) {
+      key += `${u.id()}:${u.level()}:${u.owner().smallID()}|`;
+    }
+    if (key === this.batteriesKey) return;
+    this.batteriesKey = key;
+    this.view.setCoastalBatteries(
+      units.map((u) => {
+        const rgb = u.owner().territoryColor().toRgb();
+        return {
+          id: u.id(),
+          x: gameView.x(u.tile()),
+          y: gameView.y(u.tile()),
+          radius: coastalBatteryRange(u.level()),
+          owner: u.owner().smallID(),
+          color: [rgb.r / 255, rgb.g / 255, rgb.b / 255],
+        };
+      }),
+    );
+  }
+
+  private syncWorldEvents(gameView: GameView): void {
+    if (!this.polarSent) {
+      this.polarSent = true;
+      this.view.setPolarClimate(gameView.config().resourceRegions());
+    }
+    const updates =
+      gameView.updatesSinceLastTick()?.[GameUpdateType.WorldEvent];
+    const now = performance.now();
+    let changed = false;
+    for (const u of updates ?? []) {
+      let visual = this.worldEventVisuals.get(u.id);
+      if (visual === undefined) {
+        visual = {
+          id: u.id,
+          kind: u.kind,
+          x: gameView.x(u.tile),
+          y: gameView.y(u.tile),
+          radius: u.radius,
+          warnedAt: now,
+          struckAt: null,
+          endedAt: null,
+        };
+        this.worldEventVisuals.set(u.id, visual);
+      }
+      if (u.phase === WorldEventPhase.Strike) visual.struckAt = now;
+      if (u.phase === WorldEventPhase.End) {
+        visual.struckAt ??= now;
+        visual.endedAt = now;
+      }
+      changed = true;
+    }
+    // Ended ones linger while they fade.
+    for (const [id, v] of this.worldEventVisuals) {
+      if (v.endedAt !== null && now - v.endedAt > 3000) {
+        this.worldEventVisuals.delete(id);
+        changed = true;
+      }
+    }
+    if (changed) this.view.setWorldEvents([...this.worldEventVisuals.values()]);
+  }
+
   private syncNukeImpacts(gameView: GameView): void {
     const nukedTiles = gameView.recentlyNukedTiles();
     if (nukedTiles.length === 0) return;

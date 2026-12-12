@@ -218,20 +218,48 @@
     "reason_label": "Reason",
     "title": "Your account is banned"
   },
+  "build_category": {
+    "defense": "Defence",
+    "economy": "Economy",
+    "forces": "Forces",
+    "nuclear": "Nuclear",
+    "resources": "Resources"
+  },
   "build_menu": {
+    "airlift_armed": "Click where the troops should land. Esc to cancel.",
+    "back": "Back",
     "desc": {
+      "aircraft_carrier": "A floating airbase: its fighters escort it and it can launch airlifts far from home.",
+      "airlift": "Fly a share of your troops from your nearest airport or carrier to the place you click.",
+      "airport": "Sends cargo planes trading with other airports and bases fighters that guard the skies around it.",
       "atom_bomb": "Small explosion",
       "city": "Increases max population",
+      "coastal_battery": "Walls the coast in its zone (landings lose half their troops) and shells enemy ships that come close.",
       "defense_post": "Increases defenses of nearby borders",
       "factory": "Creates railroads and spawns trains",
+      "farm": "Feeds your troops: faster troop growth. Plains only. Each level adds less.",
+      "fishery": "Pays gold every second. On your coast in Norway, Peru, Japan and Newfoundland.",
+      "fleet_order": "Send part of your fleet to a spot at sea, to guard a coast or press a country. Carriers bring their fighters along.",
+      "gas_field": "Pays gold every second. Only in Siberia, Algeria and Turkmenistan.",
+      "gold_mine": "Pays gold every second. Only in South Africa, Western Australia and the Andes.",
+      "grain_fields": "Pays gold every second. Only in Ukraine, France, the US Midwest and Argentina.",
       "hydrogen_bomb": "Large explosion",
+      "lumber_camp": "Pays gold every second. Only in Canada, Scandinavia and the Congo Basin.",
       "mirv": "Huge explosion, only targets selected player",
       "missile_silo": "Used to launch nukes",
+      "oil_well": "Pays gold every second. Only in the Persian Gulf, Texas, Venezuela and Nigeria.",
+      "plantation": "Pays gold every second. Only in Brazil, Southeast Asia and West Africa.",
       "port": "Sends trade ships to generate gold",
+      "rare_earth_mine": "Pays gold every second. Only in China and Mongolia.",
       "sam_launcher": "Defends against incoming nukes",
+      "submarine": "A hidden missile silo at sea: one atom bomb, slow to reload. Seen only near enemy ships, ports and airports.",
+      "uranium_mine": "Pays gold every second. Only in Kazakhstan, Niger and South Australia.",
       "warship": "Captures trade ships, destroys ships and boats"
     },
+    "max": "Max",
     "not_enough_money": "Not enough money",
+    "quantity_hint": "Press the key again to buy one more",
+    "regions_hint": "Allowed regions are lit on the map",
     "requires": "Requires {unit}",
     "upgrade_amount": "x{amount}",
     "warship_shift_hint": "Hold Shift and drag to select multiple warships at once"
@@ -1355,6 +1383,7 @@
     "renew_alliance": "Request to renew",
     "request_alliance": "{name} requests an alliance!",
     "retreating": "retreating",
+    "see_where": "See",
     "sent_emoji": "Sent {name}: {emoji}",
     "sent_emoji_all": "Sent everyone: {emoji}",
     "sent_gold_to_player": "Sent {gold} gold to {name}",
@@ -1362,6 +1391,7 @@
     "time_to_answer": "{seconds, plural, one {# second} other {# seconds}} to answer",
     "trade_ship_captured": "Your trade ship was captured by {name}",
     "trade_ships_captured": "Lost {count, plural, other {# trade ships}} to {names}",
+    "under_attack": "{name} is attacking you with {troops} troops",
     "unit_destroyed": "Your {unit} was destroyed",
     "unit_voluntarily_deleted": "Unit voluntarily deleted",
     "wants_to_renew_alliance": "{name} wants to renew your alliance"
@@ -1410,6 +1440,14 @@
     "tier_up": "Promoted to {tier}",
     "title": "FFA Rating"
   },
+  "fleet_order": {
+    "all": "All",
+    "armed": "Click on the sea to send them. Esc cancels.",
+    "carriers": "Carriers",
+    "pick_then_click": "Pick the ships and the share, click the tile, then the sea.",
+    "submarines": "Subs",
+    "warships": "Warships"
+  },
   "free_play": {
     "account": "Your account, stats, friends and cosmetics",
     "ad_free_steam": "No ads in the Steam app, ever",
@@ -1451,6 +1489,11 @@
     "team_info": "Friends are placed on the same team.",
     "withdraw": "Withdraw",
     "your_friends": "Your Friends"
+  },
+  "fronts": {
+    "go_hint": "Show where the fighting is",
+    "more": "+{count} more",
+    "title": "Fronts ({count})"
   },
   "fullscreen": {
     "enter": "Enter fullscreen",
@@ -1523,7 +1566,8 @@
     "starting": "Starting…",
     "starting_gold": "Starting Gold (Millions)",
     "water_nukes": "Water nukes",
-    "win_threshold": "Win threshold (%)"
+    "win_threshold": "Win threshold (%)",
+    "world_events": "World events"
   },
   "game_starting_modal": {
     "code_license": "Code licensed under AGPL-3.0 (no warranty)",
@@ -2688,6 +2732,26 @@
     "won_body": "You know the basics. Now try a real game: a guide will show you buildings, alliances, nukes and more.",
     "won_title": "You won!"
   },
+  "operations": {
+    "airlift_hint": "Click, then click the map: planes fly that share of the troops there from your nearest airport or carrier.",
+    "airlift_locked": "Needs an airport or an aircraft carrier.",
+    "armed_airlift": "Click where the planes should land. Esc cancels.",
+    "armed_fleet": "Click the sea where the ships should go. Esc cancels.",
+    "armed_march": "Click your land, or a border, to march there. Esc cancels.",
+    "armies_hint": "Troops in your armies (marching or holding a spot)",
+    "find_me": "Find my country",
+    "find_me_hint": "Back to my country",
+    "fleet_hint": "Pick which ships and what share, then click the sea: they sail there.",
+    "fleet_locked": "You have no ships to send.",
+    "hold_borders": "Hold the borders",
+    "hold_borders_hint": "Spreads that share of the unassigned troops along your borders, as armies that make them much harder to take.",
+    "march": "March the army",
+    "march_hint": "Click, then click the map: that share of the troops marches there (or press G over the map). Inside your land it holds the spot; at a border it attacks from that side.",
+    "pool_hint": "Unassigned troops: they gather around your cities and farms",
+    "share": "Orders use {share}% of the troops",
+    "share_label": "Share of the troops the orders use",
+    "title": "Operations"
+  },
   "overtime": {
     "first_place": "1st: {name} ({pct}%)",
     "started": "Overtime! The territory needed to win is now dropping.",
@@ -3506,10 +3570,12 @@
     "nav_play": "Play",
     "nav_settings": "Settings",
     "no_country": "No country",
+    "online_soon": "Online games are coming soon. For now, play solo.",
     "play_as": "Play as",
     "play_solo": "Play solo",
     "search_country": "Search a country…",
     "solo_kicker": "Against the nations of the world",
+    "soon": "Soon",
     "source_code": "Source code",
     "tagline": "Conquer the map, one province at a time",
     "tutorial": "Tutorial",
@@ -3816,6 +3882,12 @@
     "teal": "Teal",
     "yellow": "Yellow"
   },
+  "terrain_note": {
+    "frozen": "Frozen land: marches 2.5× slower, attacks slower and bloodier. Planes fly over it.",
+    "frozen_mountains": "Frozen mountains: the hardest ground there is. Go by plane.",
+    "highland": "Highlands: armies march slower and attacks cost more here.",
+    "mountains": "Mountains: very slow and bloody to cross. Planes fly over them."
+  },
   "territory_patterns": {
     "pattern": {
       "default": "Default"
@@ -3909,17 +3981,42 @@
     },
     "title": "Tutorial"
   },
+  "unit_info": {
+    "health": "Health",
+    "troops": "Troops"
+  },
   "unit_type": {
+    "aircraft_carrier": "Aircraft Carrier",
+    "airlift": "Airlift",
+    "airport": "Airport",
+    "army": "Army",
     "atom_bomb": "Atom Bomb",
     "boat": "Boat",
+    "cargo_plane": "Cargo Plane",
     "city": "City",
+    "coastal_battery": "Coastal Battery",
     "defense_post": "Defense Post",
     "factory": "Factory",
+    "farm": "Farm",
+    "fighter_jet": "Fighter Jet",
+    "fishery": "Fishery",
+    "fleet_order": "Fleet order",
+    "gas_field": "Gas Field",
+    "gold_mine": "Gold Mine",
+    "grain_fields": "Grain Fields",
     "hydrogen_bomb": "Hydrogen Bomb",
+    "lumber_camp": "Lumber Camp",
     "mirv": "MIRV",
     "missile_silo": "Missile Silo",
+    "oil_well": "Oil Well",
+    "plantation": "Plantation",
     "port": "Port",
+    "rare_earth_mine": "Rare Earth Mine",
     "sam_launcher": "SAM Launcher",
+    "submarine": "Nuclear Submarine",
+    "trade_ship": "Trade Ship",
+    "transport_plane": "Transport Plane",
+    "uranium_mine": "Uranium Mine",
     "warship": "Warship"
   },
   "update_available": {
@@ -4044,8 +4141,8 @@
     "graphics_preset_label": "Graphics Preset",
     "graphics_refresh_modifier": "Graphics refresh modifier",
     "graphics_refresh_modifier_desc": "Hold this key and {key} to refresh graphics.",
-    "ground_attack": "Ground Attack",
-    "ground_attack_desc": "Send a ground attack to the tile under your cursor.",
+    "ground_attack": "Send the army",
+    "ground_attack_desc": "March the attack-ratio share of your army toward the cursor. In your land it stations and guards the area; at a border it attacks from that side only.",
     "halloween_theme_desc": "Show the Halloween look on the home page.",
     "halloween_theme_label": "Halloween Theme",
     "help_messages_desc": "Show contextual tips and warnings during gameplay, such as army limit warnings and general gameplay advice.",
@@ -4229,5 +4326,157 @@
     "you_won": "You Won!",
     "your_team": "Your team won!",
     "youtube_tutorial": "Need some help?"
+  },
+  "world_event": {
+    "coup": {
+      "ended": "The coup in {region} is over.",
+      "warning": "A coup is brewing in {region}: a piece of land is about to break away."
+    },
+    "drought": {
+      "ended": "The drought in {region} is over.",
+      "warning": "Drought in {region}: income and troop growth fall there."
+    },
+    "earthquake": {
+      "ended": "The aftershocks in {region} have stopped.",
+      "warning": "An earthquake shakes {region}: troops are lost and buildings damaged."
+    },
+    "epidemic": {
+      "ended": "The epidemic in {region} is over.",
+      "warning": "An epidemic breaks out in {region}: troops are lost and growth slows there."
+    },
+    "everywhere": "the whole world",
+    "flood": {
+      "ended": "The floods in {region} are receding.",
+      "warning": "Floods in {region}: income falls there and armies march slower."
+    },
+    "forest_fire": {
+      "ended": "The fires in {region} are out.",
+      "warning": "Forest fires in {region}: income and troops are lost there."
+    },
+    "great_cold": {
+      "ended": "The cold in {region} is easing.",
+      "warning": "A great cold grips {region}: troop growth slows and armies march slower."
+    },
+    "heatwave": {
+      "ended": "The heatwave in {region} is over.",
+      "warning": "A heatwave is hitting {region}: troop growth slows there."
+    },
+    "hurricane": {
+      "ended": "The hurricane over {region} has passed.",
+      "warning": "A hurricane is heading for {region}: troop growth and income fall there, ships and buildings are battered."
+    },
+    "locusts": {
+      "ended": "The locusts have left {region}.",
+      "warning": "A locust swarm descends on {region}: income and troop growth fall there."
+    },
+    "market_crash": {
+      "ended": "Markets have settled.",
+      "warning": "Stock market crash: every nation is about to lose a tenth of its gold."
+    },
+    "new_deposit": {
+      "ended": "The deposit in {region} is spent.",
+      "warning": "A rich deposit is found in {region}: land there earns more gold for a while."
+    },
+    "pirates": {
+      "ended": "Pirate raids off {region} are over.",
+      "warning": "Pirates are raiding the waters off {region}: trade ships may be seized and landings lose troops."
+    },
+    "port_strike": {
+      "ended": "The port strike around {region} is over.",
+      "warning": "Dockers are striking around {region}: ports there send no trade ships."
+    },
+    "resource_boom": {
+      "ended": "The boom in {region} is over.",
+      "warning": "Boom in {region}: resource sites there pay double for a while."
+    },
+    "sandstorm": {
+      "ended": "The sandstorm over {region} has died down.",
+      "warning": "A sandstorm sweeps over {region}: armies march slower and income falls."
+    },
+    "sea_ice": {
+      "ended": "The ice around {region} is breaking up.",
+      "warning": "The sea freezes over around {region}: ports there are icebound and ships are scraped."
+    },
+    "sea_storm": {
+      "ended": "The storm over {region} has passed.",
+      "warning": "A storm is rising over {region}: ships take damage and trade ships may sink."
+    },
+    "tsunami": {
+      "ended": "The waters off {region} are calm again.",
+      "warning": "A tsunami is heading for {region}: coastal buildings and ships are hit."
+    },
+    "volcano": {
+      "ended": "The ash over {region} has cleared.",
+      "warning": "A volcano erupts in {region}: its ash grounds every plane in the area."
+    }
+  },
+  "world_region": {
+    "alaska": "Alaska",
+    "algeria": "Algeria",
+    "amazon": "the Amazon",
+    "andes": "the Andes",
+    "arabia": "Arabia",
+    "argentina": "Argentina",
+    "australia": "Australia",
+    "baltic": "the Baltic",
+    "bay_of_bengal": "the Bay of Bengal",
+    "bering": "the Bering Sea",
+    "brazil": "Brazil",
+    "california": "California",
+    "canada": "Canada",
+    "caribbean": "the Caribbean",
+    "central_africa": "Central Africa",
+    "central_america": "Central America",
+    "chile": "Chile",
+    "china": "China",
+    "china_coast": "the Chinese coast",
+    "congo_basin": "the Congo Basin",
+    "east_africa": "East Africa",
+    "europe": "Europe",
+    "florida": "Florida",
+    "france": "France",
+    "gobi": "the Gobi",
+    "gulf_of_guinea": "the Gulf of Guinea",
+    "hudson": "Hudson Bay",
+    "iceland": "Iceland",
+    "india": "India",
+    "indonesia": "Indonesia",
+    "italy": "Italy",
+    "japan": "Japan",
+    "kazakhstan": "Kazakhstan",
+    "malacca": "the Strait of Malacca",
+    "mediterranean": "the Mediterranean",
+    "middle_east": "the Middle East",
+    "mississippi": "the Mississippi",
+    "mongolia": "Mongolia",
+    "newfoundland": "Newfoundland",
+    "niger": "Niger",
+    "nigeria": "Nigeria",
+    "north_atlantic": "the North Atlantic",
+    "north_pacific": "the North Pacific",
+    "north_sea": "the North Sea",
+    "norway": "Norway",
+    "persian_gulf": "the Persian Gulf",
+    "peru": "Peru",
+    "philippines": "the Philippines",
+    "sahara": "the Sahara",
+    "sahel": "the Sahel",
+    "scandinavia": "Scandinavia",
+    "siberia": "Siberia",
+    "somalia": "the Horn of Africa",
+    "south_africa": "South Africa",
+    "south_asia": "South Asia",
+    "south_atlantic": "the South Atlantic",
+    "south_australia": "South Australia",
+    "southeast_asia": "Southeast Asia",
+    "texas": "Texas",
+    "turkey": "Turkey",
+    "turkmenistan": "Turkmenistan",
+    "ukraine": "Ukraine",
+    "us_east_coast": "the US East Coast",
+    "us_midwest": "the US Midwest",
+    "venezuela": "Venezuela",
+    "west_africa": "West Africa",
+    "western_australia": "Western Australia"
   }
 }

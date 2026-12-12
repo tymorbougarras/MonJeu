@@ -1,3 +1,4 @@
+import { hasLevels } from "@sovnation/engine-lib/game/Resources";
 /**
  * <scenario-editor>, the full-page scenario editor (docs/ScenarioEditor.md,
  * "Editor runtime"). Main opens it for `#scenario-editor=<draftID>`
@@ -215,6 +216,18 @@ const UNIT_NAMES: Record<UnitPick, string> = {
   [UnitType.MissileSilo]: "unit_type.missile_silo",
   [UnitType.Port]: "unit_type.port",
   [UnitType.Factory]: "unit_type.factory",
+  [UnitType.Airport]: "unit_type.airport",
+  [UnitType.Farm]: "unit_type.farm",
+  [UnitType.CoastalBattery]: "unit_type.coastal_battery",
+  [UnitType.OilWell]: "unit_type.oil_well",
+  [UnitType.GoldMine]: "unit_type.gold_mine",
+  [UnitType.UraniumMine]: "unit_type.uranium_mine",
+  [UnitType.Plantation]: "unit_type.plantation",
+  [UnitType.Fishery]: "unit_type.fishery",
+  [UnitType.RareEarthMine]: "unit_type.rare_earth_mine",
+  [UnitType.GasField]: "unit_type.gas_field",
+  [UnitType.GrainFields]: "unit_type.grain_fields",
+  [UnitType.LumberCamp]: "unit_type.lumber_camp",
   [UnitType.Warship]: "unit_type.warship",
 };
 
@@ -2384,7 +2397,7 @@ export class ScenarioEditor extends LitElement {
     const types = this.unitTypes(doc);
     const picked = this.placedType(doc);
     const warship = picked === UnitType.Warship;
-    const levels = !warship && picked !== UnitType.DefensePost;
+    const levels = !warship && hasLevels(picked);
     const nation = this.selectedNation();
     return html`
       <label class="flex flex-col gap-1">

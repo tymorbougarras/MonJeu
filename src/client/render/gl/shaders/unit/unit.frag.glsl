@@ -1,6 +1,7 @@
 #version 300 es
 precision highp float;
 
+uniform float uShadow; // 1 = draw the unit's cast shadow only
 uniform sampler2D uPalette;
 uniform sampler2D uAtlas;
 uniform sampler2D uAffiliation;   // 256×2 RGBA8 — row 1 = unit affiliation
@@ -28,6 +29,7 @@ in vec2  vQuadPos;
 in vec2  vCellUV;
 in vec2  vWorldPos;
 flat in float vAtlasCol;
+flat in float vFar;
 flat in float vOwnerID;
 flat in float vFlags;
 flat in float vHash;
@@ -103,22 +105,34 @@ void main() {
   // The sprite lives in the central cell-space region [0,1]; for the enlarged
   // hydrogen-bomb quad, anything outside that range is glow-only margin.
   vec4 texel = vec4(0.0);
-  bool inSprite = vCellUV.x >= 0.0 && vCellUV.x <= 1.0 &&
-                  vCellUV.y >= 0.0 && vCellUV.y <= 1.0;
-  // Ships (transport, trade ship, warship) are side-view sprites facing
-  // right; UnitPass sets the hash byte to 255 for a ship sailing left, and
-  // ships never flicker, so the byte is free to carry the facing.
-  bool isShip = vAtlasCol < float(WARSHIP_COL) + 0.5;
-  float cellX = (isShip && vHash > 0.5) ? 1.0 - vCellUV.x : vCellUV.x;
+  // SovNation: every unit is a top-down sprite pointing right; UnitPass
+  // puts its heading in the hash byte (it also seeds the flicker phase) and
+  // the sprite turns to face it, far-zoom badges included. Ships, planes
+  // and the army use the ink/highlight bands.
+  bool isSide = vAtlasCol < float(SIDE_LAST_COL) + 0.5;
+  bool isShip = isSide || abs(vAtlasCol - float(ARMY_COL)) < 0.5;
+  vec2 cellUV = vCellUV;
+  {
+    float a = vHash * (255.0 / 256.0) * 6.28318530718;
+    float c = cos(a);
+    float s = sin(a);
+    vec2 p = vCellUV - 0.5;
+    cellUV = vec2(c * p.x + s * p.y, -s * p.x + c * p.y) + 0.5;
+  }
+  bool inSprite = cellUV.x >= 0.0 && cellUV.x <= 1.0 &&
+                  cellUV.y >= 0.0 && cellUV.y <= 1.0;
   if (inSprite) {
-    vec2 atlasUV = vec2((vAtlasCol + cellX) / float(ATLAS_COLS), vCellUV.y);
+    vec2 atlasUV = vec2(
+      (vAtlasCol + cellUV.x) / float(ATLAS_COLS),
+      (cellUV.y + vFar) * 0.5
+    );
     texel = texture(uAtlas, atlasUV);
   }
 
   // Outside the sprite: render the steady soft glow under the hydrogen bomb,
   // otherwise discard. Glow is suppressed in alt (affiliation) view.
   if (texel.a < 0.01) {
-    if (vGlow > 0.5 && uAltView == 0) {
+    if (vGlow > 0.5 && uAltView == 0 && uShadow < 0.5) {
       float d = length(vQuadPos - 0.5) * 2.0; // 0 at center → ~1 at quad edge
       float g = (1.0 - smoothstep(uHBombGlowInner, 1.0, d)) * uHBombGlowStrength;
       if (g > 0.001) {
@@ -127,6 +141,13 @@ void main() {
       }
     }
     discard;
+  }
+
+  // SovNation 3D: the shadow pass draws each unit's silhouette, offset by
+  // its height (see the vertex shader), as a soft dark stain on the map.
+  if (uShadow > 0.5) {
+    fragColor = vec4(0.04, 0.03, 0.07, texel.a * 0.32 * alphaMul);
+    return;
   }
 
   float gray = texel.r;

@@ -1,3 +1,4 @@
+import { hasLevels } from "@sovnation/engine-lib/game/Resources";
 /**
  * The scenario document (docs/ScenarioEditor.md, "1. Scenario document"):
  * the editor's own format and the only thing it edits. It holds what the
@@ -675,8 +676,8 @@ function checkStructure(doc: ScenarioDocument, s: ScenarioStructure): void {
   if (doc.config.disabledUnits?.includes(s.type)) {
     throw new Error(`${s.type} is disabled in this scenario`);
   }
-  // The one structure Config doesn't make upgradable.
-  if (s.level > 1 && s.type === UnitType.DefensePost) {
+  // The structures Config doesn't make upgradable.
+  if (s.level > 1 && !hasLevels(s.type)) {
     throw new Error(`${s.type} has no levels`);
   }
 }

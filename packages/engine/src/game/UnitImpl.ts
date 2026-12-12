@@ -3,6 +3,7 @@ import {
   MessageType,
   NukeState,
   SamLauncherState,
+  Structures,
   TerraNullius,
   Tick,
   TrainType,
@@ -36,6 +37,19 @@ import { AllUnitParams, EngineUnitInfo, Player, Unit } from "./Game";
 import { GameImpl } from "./GameImpl";
 import { PlayerImpl } from "./PlayerImpl";
 
+/** Ticks a captured structure takes to serve its new owner (30 s + 10 s
+ * per level, at most 2.5 min). */
+export const CAPTURE_CONVERSION_BASE_TICKS = 300;
+export const CAPTURE_CONVERSION_TICKS_PER_LEVEL = 100;
+export const CAPTURE_CONVERSION_MAX_TICKS = 1500;
+
+export function captureConversionTicks(level: number): number {
+  return Math.min(
+    CAPTURE_CONVERSION_MAX_TICKS,
+    CAPTURE_CONVERSION_BASE_TICKS + CAPTURE_CONVERSION_TICKS_PER_LEVEL * level,
+  );
+}
+
 export class UnitImpl implements Unit {
   private _active = true;
   private _targetTile: TileRef | undefined;
@@ -51,6 +65,10 @@ export class UnitImpl implements Unit {
   private _destroyer: Player | undefined = undefined;
   private _lastSetSafeFromPirates: number; // Only for trade ships
   private _underConstruction: boolean = false;
+  // SovNation: a captured structure converts to its new owner over time
+  // and serves no one until then (see CAPTURE_CONVERSION_*).
+  private _conversionStart = 0;
+  private _conversionEnd = 0;
   private _lastOwner: PlayerImpl | null = null;
   private _troops: number;
   // Number of missiles in cooldown, if empty all missiles are ready.
@@ -192,6 +210,10 @@ export class UnitImpl implements Unit {
       lastPos: this._lastTile,
       health: this.hasHealth() ? Number(this._health) : undefined,
       underConstruction: this._underConstruction,
+      conversion:
+        this._conversionEnd > this.mg.ticks()
+          ? { start: this._conversionStart, end: this._conversionEnd }
+          : undefined,
       targetUnitId: this._targetUnit?.id() ?? undefined,
       targetTile: this.targetTile() ?? undefined,
       missileTimerQueue: this._missileTimerQueue,
@@ -271,6 +293,17 @@ export class UnitImpl implements Unit {
       case UnitType.TransportShip:
         this.mg.stats().boatCapturedTroops(newOwner, this._owner);
         break;
+    }
+    if (Structures.has(this._type)) {
+      if (this.isConverting() && newOwner === this._lastOwner) {
+        // Retaken before it changed hands for good: back in service.
+        this._conversionStart = 0;
+        this._conversionEnd = 0;
+      } else {
+        this._conversionStart = this.mg.ticks();
+        this._conversionEnd =
+          this.mg.ticks() + captureConversionTicks(this._level);
+      }
     }
     this._lastOwner = this._owner;
     this._lastOwner._units = this._lastOwner._units.filter((u) => u !== this);
@@ -539,8 +572,20 @@ export class UnitImpl implements Unit {
     this.mg.addUpdate(this.toUpdate());
   }
 
+  /**
+   * Under construction, or captured and still converting: either way the
+   * structure serves nobody yet.
+   */
   isUnderConstruction(): boolean {
-    return this._underConstruction;
+    return this._underConstruction || this.isConverting();
+  }
+
+  isConverting(): boolean {
+    return this._conversionEnd > this.mg.ticks();
+  }
+
+  conversionEnd(): number {
+    return this._conversionEnd;
   }
 
   setUnderConstruction(underConstruction: boolean): void {
@@ -856,6 +901,8 @@ export class UnitImpl implements Unit {
       destroyer: w.playerOrNull(this._destroyer),
       lastSetSafeFromPirates: this._lastSetSafeFromPirates,
       underConstruction: this._underConstruction,
+      conversionStart: this._conversionStart,
+      conversionEnd: this._conversionEnd,
       lastOwner: w.playerOrNull(this._lastOwner),
       troops: this._troops,
       missileTimerQueue: [...this._missileTimerQueue],
@@ -908,6 +955,8 @@ export class UnitImpl implements Unit {
     this._destroyer = r.playerOrNull(s.destroyer) ?? undefined;
     this._lastSetSafeFromPirates = s.lastSetSafeFromPirates;
     this._underConstruction = s.underConstruction;
+    this._conversionStart = s.conversionStart ?? 0;
+    this._conversionEnd = s.conversionEnd ?? 0;
     this._lastOwner = r.playerOrNull(s.lastOwner) as PlayerImpl | null;
     this._troops = s.troops;
     this._missileTimerQueue = [...s.missileTimerQueue];
@@ -964,6 +1013,8 @@ export const UnitSnapshot = snapshotType({
     destroyer: zPlayerRef().nullable(),
     lastSetSafeFromPirates: zInt(),
     underConstruction: z.boolean(),
+    conversionStart: zInt().optional(),
+    conversionEnd: zInt().optional(),
     lastOwner: zPlayerRef().nullable(),
     troops: zFinite(),
     missileTimerQueue: z.array(zInt()),

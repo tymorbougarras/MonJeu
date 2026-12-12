@@ -160,7 +160,8 @@ describe("AllianceBehavior.handleAllianceExtensionRequests", () => {
   async function setupRenewal(allyTroops: number) {
     const game = await setup(
       "big_plains",
-      { difficulty: Difficulty.Impossible },
+      // Timed alliances: renewal only exists when the host sets a duration.
+      { difficulty: Difficulty.Impossible, customAllianceDuration: 5 },
       [
         new PlayerInfo("nation", PlayerType.Nation, null, "nation"),
         new PlayerInfo("ally", PlayerType.Human, null, "ally"),

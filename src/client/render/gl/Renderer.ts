@@ -19,6 +19,9 @@ import type {
   ConquestFx,
   DeadUnitFx,
   GhostPreviewData,
+  WorldEventVisual,
+  RegionMask,
+  CoastalBatteryVisual,
   NameEntry,
   NukeTelegraphData,
   NukeTrajectoryData,
@@ -34,12 +37,16 @@ import { GLUnavailableError, initGL } from "./initGL";
 import { BarPass } from "./passes/BarPass";
 import { BorderComputePass } from "./passes/BorderComputePass";
 import { BorderStampPass } from "./passes/BorderStampPass";
+import { BuiltLandPass } from "./passes/BuiltLandPass";
+import { CoastalWallPass } from "./passes/CoastalWallPass";
 import { CoordinateGridPass } from "./passes/CoordinateGridPass";
 import { CrosshairPass } from "./passes/CrosshairPass";
 import { DefenseCoveragePass } from "./passes/DefenseCoveragePass";
 import { FalloutBloomPass } from "./passes/FalloutBloomPass";
 import { FalloutLightPass } from "./passes/FalloutLightPass";
 import { FxPass } from "./passes/fx-pass";
+import { Fx3DPass } from "./passes/Fx3DPass";
+import { GlobePass } from "./passes/GlobePass";
 import { LightmapPass } from "./passes/LightmapPass";
 import { MapLayerPass } from "./passes/MapLayerPass";
 import { MoveIndicatorPass } from "./passes/MoveIndicatorPass";
@@ -50,6 +57,7 @@ import { NukeTrajectoryPass } from "./passes/NukeTrajectoryPass";
 import { PointLightPass } from "./passes/PointLightPass";
 import { RailroadPass } from "./passes/RailroadPass";
 import { RangeCirclePass } from "./passes/RangeCirclePass";
+import { RegionHighlightPass } from "./passes/RegionHighlightPass";
 import { SAMRadiusPass } from "./passes/SamRadiusPass";
 import { SelectionBoxPass } from "./passes/SelectionBoxPass";
 import { SkinAtlasArray } from "./passes/SkinAtlasArray";
@@ -62,7 +70,9 @@ import { StructurePass } from "./passes/StructurePass";
 import { TerrainPass } from "./passes/TerrainPass";
 import { TerritoryPass } from "./passes/TerritoryPass";
 import { TrailPass } from "./passes/TrailPass";
+import { TroopDensityPass } from "./passes/TroopDensityPass";
 import { UnitPass } from "./passes/UnitPass";
+import { WorldEventPass } from "./passes/WorldEventPass";
 import { WorldTextPass } from "./passes/WorldTextPass";
 import type { RenderSettings } from "./RenderSettings";
 import { AffiliationPalette } from "./utils/Affiliation";
@@ -73,6 +83,7 @@ import {
   MAX_TRAIL_COLORS,
 } from "./utils/ColorUtils";
 import { renderDpr } from "./utils/Dpr";
+import { globeAmount, globePitch } from "./utils/Globe";
 import {
   createTexture2D,
   toScreen,
@@ -151,6 +162,15 @@ export class GPURenderer {
   private namePass: NamePass;
   private fxPass: FxPass;
   private rangeCirclePass: RangeCirclePass;
+  private worldEventPass: WorldEventPass;
+  private regionHighlightPass: RegionHighlightPass;
+  private frontHoverPass: RegionHighlightPass;
+  private coastalWallPass: CoastalWallPass;
+  private builtLandPass: BuiltLandPass;
+  private troopDensityPass: TroopDensityPass;
+  private globePass: GlobePass;
+  private fx3dPass: Fx3DPass;
+  private msPerTick: number;
   private samRadiusPass: SAMRadiusPass;
   private crosshairPass: CrosshairPass;
   private railroadPass: RailroadPass;
@@ -422,6 +442,14 @@ export class GPURenderer {
       this.settings,
     );
     this.res.borderTex = this.borderPass.getBorderTex();
+    this.coastalWallPass = new CoastalWallPass(
+      gl,
+      () => this.terrainPass.texture(),
+      this.res.tileTex,
+    );
+    this.builtLandPass = new BuiltLandPass(gl, this.res.tileTex);
+    this.troopDensityPass = new TroopDensityPass(gl, this.res.tileTex);
+    this.globePass = new GlobePass(gl, mapW, mapH);
 
     // --- Defense coverage (needs tileTex) — per-tile "defended by same-owner
     // post" flag, stamped one instanced circle per post. Replaces the old
@@ -577,6 +605,9 @@ export class GPURenderer {
 
     // --- Range circle (ghost preview radius) ---
     this.rangeCirclePass = new RangeCirclePass(gl, this.settings);
+    this.worldEventPass = new WorldEventPass(gl);
+    this.regionHighlightPass = new RegionHighlightPass(gl);
+    this.frontHoverPass = new RegionHighlightPass(gl);
 
     // --- SAM radius overlay (dashed green circles during build mode) ---
     this.samRadiusPass = new SAMRadiusPass(gl, mapW, this.settings);
@@ -610,6 +641,9 @@ export class GPURenderer {
       config,
     );
     this.fxPass = new FxPass(gl, header, this.settings, config);
+    this.fx3dPass = new Fx3DPass(gl, mapW);
+    this.msPerTick =
+      typeof config.msPerTick === "function" ? config.msPerTick() : 100;
     this.barPass = new BarPass(gl, header, this.settings, config);
     this.worldTextPass = new WorldTextPass(gl, this.settings, config);
     this.worldTextPass.setMapWidth(this.mapW);
@@ -948,7 +982,12 @@ export class GPURenderer {
     this.frameTick++;
     this.unitPass.setFrameTick(this.frameTick);
     this.unitPass.updateUnits(units, gameTick);
+    this.fx3dPass.updateUnits(units);
     this.samRadiusPass.setTick(gameTick);
+    // Converting structures' rings move with the game.
+    if (this.structurePass.hasConverting) {
+      this.structurePass.updateStructures(this.lastStructures, gameTick);
+    }
     this.barPass.updateBars(units, this.lastStructures, gameTick);
     this.pointLightPass.updateLights(units);
     this.heatManager.decayHeat();
@@ -989,7 +1028,8 @@ export class GPURenderer {
 
   updateStructures(units: Map<number, UnitState>): void {
     this.lastStructures = units;
-    this.structurePass.updateStructures(units);
+    this.structurePass.updateStructures(units, this.sunTick);
+    this.builtLandPass.update(units, this.mapW);
     this.structureLevelPass.updateStructures(units);
     this.samRadiusPass.updateStructures(units);
     this.unitPass.setStructures(units);
@@ -1008,7 +1048,10 @@ export class GPURenderer {
   }
 
   applyDeadUnits(deadUnits: DeadUnitFx[]): void {
-    if (deadUnits.length > 0) this.fxPass.applyDeadUnits(deadUnits);
+    if (deadUnits.length > 0) {
+      this.fxPass.applyDeadUnits(deadUnits);
+      this.fx3dPass.applyDeadUnits(deadUnits, this.msPerTick);
+    }
   }
 
   applyRailroadDust(tileRefs: number[]): void {
@@ -1075,6 +1118,28 @@ export class GPURenderer {
 
   updateAttackRings(rings: AttackRingInput[]): void {
     this.fxPass.updateAttackRings(rings);
+  }
+
+  setRegionHighlights(mask: RegionMask | null): void {
+    this.regionHighlightPass.setMask(mask);
+  }
+
+  /** The stretch of border a click would attack (FrontHoverController). */
+  setFrontHover(mask: RegionMask | null): void {
+    this.frontHoverPass.setMask(mask);
+  }
+
+  setCoastalBatteries(batteries: readonly CoastalBatteryVisual[]): void {
+    this.coastalWallPass.setBatteries(batteries);
+  }
+
+  /** SovNation: frozen poles drawn on the Earth map. */
+  setPolarClimate(polar: boolean): void {
+    this.terrainPass.setPolar(polar);
+  }
+
+  setWorldEvents(events: readonly WorldEventVisual[]): void {
+    this.worldEventPass.setEvents(events);
   }
 
   updateGhostPreview(data: GhostPreviewData | null): void {
@@ -1198,6 +1263,11 @@ export class GPURenderer {
   // Selection box (warship selection)
   // ---------------------------------------------------------------------------
 
+  /** SovNation troop density blobs (TroopDensityPass layout). */
+  setTroopDensity(blobs: Float32Array): void {
+    this.troopDensityPass.setBlobs(blobs);
+  }
+
   setSelectedUnits(unitIds: readonly number[]): void {
     // Copy in (callers may mutate their array).
     this.selectedUnitIds.length = 0;
@@ -1312,6 +1382,11 @@ export class GPURenderer {
     const zoom = this.camera.zoom;
     const cw = this.canvas.width;
     const ch = this.canvas.height;
+    const morph = globeAmount(zoom, cw, ch, this.mapW, this.mapH);
+    if (morph > 0.001) {
+      this.renderGlobe(cam, cw, ch, morph);
+      return;
+    }
     const compositingActive = this.isLightCompositingActive();
 
     if (compositingActive) {
@@ -1334,6 +1409,67 @@ export class GPURenderer {
     }
 
     this.renderOverlays(cam, zoom);
+  }
+
+  /**
+   * SovNation globe: the whole flat map (with its borders, names and
+   * structures) drawn into the globe's texture, then wrapped on the ball.
+   */
+  private renderGlobe(
+    cam: Float32Array,
+    cw: number,
+    ch: number,
+    morph: number,
+  ): void {
+    const gl = this.gl;
+    const whole = GlobePass.wholeMapMatrix(this.mapW, this.mapH);
+    const t = this.globePass.target;
+    // Same day/night as the flat map, so the switch doesn't pop.
+    if (this.isLightCompositingActive()) {
+      const scene = this.globePass.sceneTarget;
+      const sceneTex = toTarget(gl, scene, () => this.drawBaseLayer(whole));
+      const lightTex = this.lightmapPass.draw(whole, t.w, t.h, this.frameTick);
+      this.nightCompositePass.setSmoothTerminator(true);
+      toTarget(gl, t, () =>
+        this.nightCompositePass.draw(
+          sceneTex,
+          lightTex,
+          whole,
+          this.mapW,
+          this.mapH,
+        ),
+      );
+      this.nightCompositePass.setSmoothTerminator(false);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
+      gl.viewport(0, 0, t.w, t.h);
+      this.renderOverlays(whole, t.w / this.mapW);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    } else {
+      toTarget(gl, t, () => {
+        this.drawBaseLayer(whole);
+        this.renderOverlays(whole, t.w / this.mapW);
+      });
+    }
+    const [bgR, bgG, bgB] = hexToRgb(this.settings.terrain.backgroundColor) ?? [
+      60, 60, 60,
+    ];
+    const frontLon = (this.camera.offsetX / this.mapW - 0.5) * 2 * Math.PI;
+    // Dragging the globe up or down turns it toward a pole, as dragging it
+    // sideways turns it round.
+    const frontLat = globePitch(this.camera.offsetY, this.mapH);
+    toScreen(gl, cw, ch, () =>
+      this.globePass.draw(
+        cam,
+        this.mapW,
+        this.mapH,
+        cw,
+        ch,
+        morph,
+        frontLon,
+        [bgR / 255, bgG / 255, bgB / 255],
+        frontLat,
+      ),
+    );
   }
 
   private isLightCompositingActive(): boolean {
@@ -1409,8 +1545,18 @@ export class GPURenderer {
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
     this.spawnOverlayPass.draw(cam);
+    // World events tint the land under the borders and units.
+    if (!this.altView) this.worldEventPass.draw(cam);
+    if (!this.altView) this.builtLandPass.draw(cam);
+    // Troops as density: darker pixels where a country keeps its troops.
+    if (!this.altView) this.troopDensityPass.draw(cam);
+    this.regionHighlightPass.draw(cam);
+    if (!this.altView) this.frontHoverPass.draw(cam);
     if (pe.borderStamp) this.borderStampPass.draw(cam);
     if (pe.railroad) this.railroadPass.draw(cam, zoom);
+    // Over the border line, which runs along the same shore tiles.
+    if (!this.altView) this.coastalWallPass.draw(cam);
+    this.unitPass.setZoom(this.camera.zoom);
     if (pe.unit) this.unitPass.drawGround(cam);
     if (pe.falloutBloom) this.bloomPass.draw(cam, this.frameTick);
     this.samRadiusPass.draw(cam);
@@ -1435,6 +1581,7 @@ export class GPURenderer {
     if (pe.fx) {
       this.fxPass.tick();
       this.fxPass.draw(cam, zoom);
+      if (!this.altView) this.fx3dPass.draw(cam);
     }
 
     // Grid shows on either trigger; names hide only under alt-view (space
@@ -1554,6 +1701,14 @@ export class GPURenderer {
     this.smallPlayerGlowPass.dispose();
     this.railroadPass.dispose();
     this.rangeCirclePass.dispose();
+    this.worldEventPass.dispose();
+    this.regionHighlightPass.dispose();
+    this.frontHoverPass.dispose();
+    this.coastalWallPass.dispose();
+    this.builtLandPass.dispose();
+    this.troopDensityPass.dispose();
+    this.globePass.dispose();
+    this.fx3dPass.dispose();
     this.samRadiusPass.dispose();
     this.crosshairPass.dispose();
     this.structurePass.dispose();

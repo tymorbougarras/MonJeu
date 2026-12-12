@@ -182,7 +182,19 @@ export class UnitView implements UnitLike {
     throw new Error("recordTradeCapture is not supported on UnitView");
   }
   isUnderConstruction(): boolean {
-    return this.state.underConstruction;
+    return this.state.underConstruction || this.isConverting();
+  }
+  /** SovNation: captured and still converting to its new owner. */
+  isConverting(): boolean {
+    const end = this.state.conversionEnd ?? null;
+    return end !== null && end > this.gameView.ticks();
+  }
+  /** Conversion progress 0..1 (1 when not converting). */
+  conversionProgress(): number {
+    const s = this.state.conversionStart ?? null;
+    const e = this.state.conversionEnd ?? null;
+    if (s === null || e === null || e <= s) return 1;
+    return Math.min(1, Math.max(0, (this.gameView.ticks() - s) / (e - s)));
   }
   isInCooldown(): boolean {
     return this.state.missileTimerQueue.length === this.state.level;

@@ -1,13 +1,16 @@
-import { TileRef } from "@sovnation/engine-api/game/GameMap";
+import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   PlayerProfile,
   PlayerType,
   Relation,
+  TerrainType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { AllianceView } from "@sovnation/engine-api/game/GameUpdates";
 import { UnitLike } from "@sovnation/engine-api/game/ReadViews";
+import { isPermanentAlliance } from "@sovnation/engine-lib/configuration/Config";
 import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
+import { isFrozenTile } from "@sovnation/engine-lib/game/Climate";
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import {
   EventBus,
@@ -95,6 +98,34 @@ function distSortUnitWorld(coord: { x: number; y: number }, game: GameView) {
     return distA - distB;
   };
 }
+
+/** Ships the hover panel finds anywhere within 50 tiles over the sea. */
+const NAVAL_HOVER_TYPES = [
+  UnitType.Warship,
+  UnitType.AircraftCarrier,
+  UnitType.Submarine,
+  UnitType.TradeShip,
+  UnitType.TransportShip,
+];
+/** Units the hover panel names when the cursor is right on them. */
+const HOVER_UNIT_TYPES = [
+  ...NAVAL_HOVER_TYPES,
+  UnitType.FighterJet,
+  UnitType.CargoPlane,
+  UnitType.TransportPlane,
+  UnitType.Army,
+];
+const UNIT_TYPE_KEY: Partial<Record<UnitType, string>> = {
+  [UnitType.Warship]: "warship",
+  [UnitType.AircraftCarrier]: "aircraft_carrier",
+  [UnitType.Submarine]: "submarine",
+  [UnitType.TradeShip]: "trade_ship",
+  [UnitType.TransportShip]: "boat",
+  [UnitType.FighterJet]: "fighter_jet",
+  [UnitType.CargoPlane]: "cargo_plane",
+  [UnitType.TransportPlane]: "transport_plane",
+  [UnitType.Army]: "army",
+};
 
 @customElement("player-info-overlay")
 export class PlayerInfoOverlay extends LitElement implements Controller {
@@ -278,6 +309,36 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     this.setVisible(false);
     this.unit = null;
     this.player = null;
+    this.terrainNote = null;
+  }
+
+  /**
+   * SovNation: what makes the hovered land hard going (mountains, frozen
+   * ground), as a translation key, or null on easy land.
+   */
+  private terrainNote: string | null = null;
+
+  private terrainNoteAt(tile: TileRef): string | null {
+    if (!this.game.isLand(tile)) return null;
+    const frozen = isFrozenTile(
+      this.game as unknown as GameMap,
+      tile,
+      this.game.config().resourceRegions(),
+    );
+    const type = this.game.terrainType(tile);
+    if (frozen && type === TerrainType.Mountain)
+      return "terrain_note.frozen_mountains";
+    if (frozen) return "terrain_note.frozen";
+    if (type === TerrainType.Mountain) return "terrain_note.mountains";
+    if (type === TerrainType.Highland) return "terrain_note.highland";
+    return null;
+  }
+
+  /** A submerged enemy submarine stays secret, as on the map. */
+  private hiddenSub(u: UnitView): boolean {
+    if (u.type() !== UnitType.Submarine || u.targetable()) return false;
+    const me = this.game.myPlayer();
+    return me === null || (u.owner() !== me && !me.isFriendly(u.owner()));
   }
 
   public maybeShow(x: number, y: number) {
@@ -291,6 +352,25 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     if (!tile) return;
 
     const owner = this.game.owner(tile);
+    this.terrainNote = this.terrainNoteAt(tile);
+
+    // SovNation: a ship, plane or army under the cursor (within ~18 screen
+    // px) names its owner first, over land as over sea.
+    const reach = Math.max(1.5, 18 / Math.max(this.transform.scale, 1e-3));
+    const hovered = this.game
+      .units(...HOVER_UNIT_TYPES)
+      .filter(
+        (u) =>
+          u.isActive() &&
+          !this.hiddenSub(u) &&
+          euclideanDistWorld(worldCoord, u.tile(), this.game) < reach,
+      )
+      .sort(distSortUnitWorld(worldCoord, this.game));
+    if (hovered.length > 0) {
+      this.unit = hovered[0];
+      this.setVisible(true);
+      return;
+    }
 
     if (owner && owner.isPlayer()) {
       this.player = owner as PlayerView;
@@ -304,14 +384,21 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
       this.setVisible(true);
     } else if (!this.game.isLand(tile)) {
       const units = this.game
-        .units(UnitType.Warship, UnitType.TradeShip, UnitType.TransportShip)
-        .filter((u) => euclideanDistWorld(worldCoord, u.tile(), this.game) < 50)
+        .units(...NAVAL_HOVER_TYPES)
+        .filter(
+          (u) =>
+            !this.hiddenSub(u) &&
+            euclideanDistWorld(worldCoord, u.tile(), this.game) < 50,
+        )
         .sort(distSortUnitWorld(worldCoord, this.game));
 
       if (units.length > 0) {
         this.unit = units[0];
         this.setVisible(true);
       }
+    } else if (this.terrainNote !== null) {
+      // Wild hard land: the panel tells only how hard it is.
+      this.setVisible(true);
     }
   }
 
@@ -424,6 +511,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   private allianceExpirationText(alliance: AllianceView) {
     const { expiresAt } = alliance;
     const remainingTicks = expiresAt - this.game.ticks();
+    if (isPermanentAlliance(remainingTicks)) return "";
     let remainingSeconds = 0;
     if (remainingTicks > 0) {
       remainingSeconds = Math.max(0, Math.floor(remainingTicks / 10)); // 10 ticks per second
@@ -1046,19 +1134,24 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
           ${unit.owner().displayName()}
         </div>
         <div class="mt-1">
-          <div class="text-sm opacity-80">${unit.type()}</div>
+          <div class="text-sm opacity-80">
+            ${translateText("unit_type." + UNIT_TYPE_KEY[unit.type()])}
+          </div>
           ${
             unit.hasHealth()
-              ? html` <div class="text-sm">Health: ${unit.health()}</div> `
+              ? html`<div class="text-sm">
+                  ${translateText("unit_info.health")}: ${unit.health()}
+                </div>`
               : ""
           }
           ${
-            unit.type() === UnitType.TransportShip
-              ? html`
-                  <div class="text-sm">
-                    Troops: ${renderTroops(unit.troops())}
-                  </div>
-                `
+            unit.type() === UnitType.TransportShip ||
+            unit.type() === UnitType.TransportPlane ||
+            unit.type() === UnitType.Army
+              ? html`<div class="text-sm">
+                  ${translateText("unit_info.troops")}:
+                  ${renderTroops(unit.troops())}
+                </div>`
               : ""
           }
         </div>
@@ -1095,9 +1188,22 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
         >
           ${this.player ? this.renderPlayerInfo(this.player) : ""}
           ${this.unit ? this.renderUnitInfo(this.unit) : ""}
+          ${this.renderTerrainNote()}
         </div>
       </div>
     `;
+  }
+
+  /** The hovered land's hardship, in one line under the panel's content. */
+  private renderTerrainNote() {
+    if (this.terrainNote === null || this.unit !== null) return "";
+    return html`<div
+      data-terrain-note
+      class="flex items-center gap-2 px-3 py-1.5 text-sm text-[#cfe3ff] border-t border-white/10"
+    >
+      <of-icon name="warning" size="14"></of-icon>
+      <span>${translateText(this.terrainNote)}</span>
+    </div>`;
   }
 
   createRenderRoot() {

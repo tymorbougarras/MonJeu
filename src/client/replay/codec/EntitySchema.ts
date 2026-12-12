@@ -416,6 +416,11 @@ export const UNIT_FIELDS: readonly FieldDef<UnitFields>[] = [
     ["samUpgradeTargetLevel", maybe(F64, null)],
     ["samUpgradeDuration", maybe(F64, null)],
   ),
+  // SovNation: captured structures converting to their new owner.
+  field(
+    ["conversionStart", maybe(F64, null)],
+    ["conversionEnd", maybe(F64, null)],
+  ),
 ];
 
 for (const [name, schema] of [

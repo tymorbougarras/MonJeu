@@ -8,6 +8,7 @@ import {
   Relation,
 } from "@sovnation/engine-api/game/GameTypes";
 import { Emoji, flattenedEmojiTable } from "@sovnation/engine-api/Schemas";
+import { isPermanentAlliance } from "@sovnation/engine-lib/configuration/Config";
 import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
 import type { UserMeResponse } from "@sovnation/shared/ApiSchemas";
 import { assetUrl } from "@sovnation/shared/AssetUrls";
@@ -265,7 +266,7 @@ export class PlayerPanel extends LitElement implements Controller {
             Math.floor(ticksToSeconds(remainingTicks)),
           );
 
-          if (remainingTicks > 0) {
+          if (remainingTicks > 0 && !isPermanentAlliance(remainingTicks)) {
             this.allianceExpirySeconds = remainingSeconds;
             this.allianceExpiryText = renderDuration(remainingSeconds);
           } else {
@@ -985,7 +986,8 @@ export class PlayerPanel extends LitElement implements Controller {
     const remainingTicksFor = (ally: PlayerView): number | null => {
       const expiresAt = expiryByAlly.get(ally.id());
       if (expiresAt === undefined) return null;
-      return Math.max(0, expiresAt - this.g.ticks());
+      const left = Math.max(0, expiresAt - this.g.ticks());
+      return isPermanentAlliance(left) ? null : left;
     };
     const remainingSecondsFor = (ally: PlayerView): number | null => {
       const remainingTicks = remainingTicksFor(ally);

@@ -39,7 +39,7 @@ const PANEL =
 // chip over the ratio label in the first column. That column's 6.5rem is
 // RATE's width: keep the two equal.
 const GRID =
-  "grid grid-cols-[auto_minmax(0,8fr)_auto_minmax(0,5fr)] items-center gap-x-2 side-bar:grid-cols-[auto_minmax(0,1fr)_auto] lg:grid-cols-[6.5rem_minmax(0,1fr)_auto] lg:gap-y-1";
+  "grid grid-cols-[auto_minmax(0,8fr)_auto_minmax(0,5fr)] items-center gap-x-2 side-bar:grid-cols-[auto_minmax(0,1fr)_auto] lg:grid-cols-[minmax(6.5rem,max-content)_minmax(0,1fr)_auto] lg:gap-y-1";
 const CHIP = "flex h-6 items-center rounded-sm font-bold tabular-nums";
 const BAR_TEXT_SHADOW = "drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]";
 // The well is darker than the panel on purpose: it keeps the white numbers

@@ -245,8 +245,24 @@ export class TerritoryPass {
     }
   }
 
-  /** Drain one drip bucket into cpuTileState. Called once per render frame. */
+  /**
+   * Drain the drip buckets due since the last frame: one per 60 Hz frame, so
+   * a slow frame rate (a weak machine, a busy tab) drains several at once.
+   * Draining only one per frame there left conquered land half-drawn for
+   * seconds: stripes of border colour over bare terrain.
+   */
   drainDripBucket(): void {
+    const now = performance.now();
+    const last = this.lastDrainAt;
+    this.lastDrainAt = now;
+    const due = last === 0 ? 1 : Math.round((now - last) / (1000 / 60));
+    const count = Math.max(1, Math.min(this.nBuckets, due));
+    for (let i = 0; i < count; i++) this.drainOneBucket();
+  }
+
+  private lastDrainAt = 0;
+
+  private drainOneBucket(): void {
     const bucket = this.dripBuckets[this.currentBucket];
     if (bucket.length > 0) {
       const ts = this.cpuTileState;

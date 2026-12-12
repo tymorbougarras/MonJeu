@@ -4,6 +4,7 @@ import { EventBus } from "@sovnation/shared/EventBus";
 import { describe, expect, test, vi } from "vitest";
 import {
   BuildPreviewController,
+  guardSelfNuke,
   samThreatensNukePreview,
   shouldPreserveGhostAfterBuild,
 } from "../../../src/client/controllers/BuildPreviewController";
@@ -100,6 +101,7 @@ describe("BuildPreviewController nuke range warning", () => {
       isDisconnected: () => ally.isDisconnected,
     }));
     const game = {
+      owner: () => null,
       myPlayer: () => ({ smallID: () => 1, allies: () => allyPlayers }),
       config: () => ({
         nukeMagnitudes: () => ({ inner: 1, outer: 2 }),
@@ -156,6 +158,7 @@ describe("BuildPreviewController confirm with the pointer off the map", () => {
     const width = 10;
     const height = 10;
     const game = {
+      owner: () => null,
       isImpassable: () => false,
       isValidCoord: (x: number, y: number) =>
         x >= 0 && y >= 0 && x < width && y < height,
@@ -560,6 +563,7 @@ describe("BuildPreviewController idle diffing optimization", () => {
     };
 
     const game = {
+      owner: () => null,
       isValidCoord: (x: number, y: number) =>
         x >= 0 && y >= 0 && x < 20 && y < 20,
       ref: (x: number, y: number) => y * 20 + x,
@@ -1053,6 +1057,7 @@ describe("BuildPreviewController 0-allocation mutable render buffer", () => {
     };
 
     const game = {
+      owner: () => null,
       isValidCoord: (x: number, y: number) =>
         x >= 0 && y >= 0 && x < 20 && y < 20,
       ref: (x: number, y: number) => y * 20 + x,
@@ -1325,6 +1330,7 @@ describe("BuildPreviewController Single-Flight Coalescing Guard with Tile-Change
     };
 
     const game = {
+      owner: () => null,
       isValidCoord: (x: number, y: number) =>
         x >= 0 && y >= 0 && x < width && y < height,
       ref: (x: number, y: number) => y * width + x,
@@ -1798,6 +1804,7 @@ describe("BuildPreviewController touch preview", () => {
     const controller = new BuildPreviewController(
       {
         myPlayer: () => player,
+        owner: () => null,
         players: () => [player],
         units: () => [],
         unit: () => null,
@@ -3822,5 +3829,28 @@ describe("BuildPreviewController synchronous rangeWarning, allowBetrayal, and Nu
       (e): e is BuildUnitIntentEvent => e instanceof BuildUnitIntentEvent,
     );
     expect(intents.map((i) => i.allowBetrayal)).toEqual([false, true]);
+  });
+});
+
+describe("guardSelfNuke", () => {
+  const bu = (type: UnitType) =>
+    ({ type, canBuild: 7, canUpgrade: false, cost: 1n }) as any;
+  const me = { smallID: () => 1 };
+  const game = (owner: unknown) =>
+    ({ myPlayer: () => me, owner: () => owner }) as any;
+
+  test("a bomb aimed at my own land can't be fired", () => {
+    const out = guardSelfNuke(
+      game(me),
+      [bu(UnitType.AtomBomb), bu(UnitType.City)],
+      5,
+    );
+    expect(out[0].canBuild).toBe(false);
+    expect(out[1].canBuild).toBe(7);
+  });
+
+  test("a bomb aimed at someone else's land is untouched", () => {
+    const out = guardSelfNuke(game({}), [bu(UnitType.HydrogenBomb)], 5);
+    expect(out[0].canBuild).toBe(7);
   });
 });

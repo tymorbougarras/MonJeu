@@ -27,6 +27,9 @@ export type Intent =
   | AttackIntent
   | CancelAttackIntent
   | BoatAttackIntent
+  | ArmyIntent
+  | GarrisonIntent
+  | AirliftIntent
   | CancelBoatIntent
   | AllianceRequestIntent
   | AllianceRejectIntent
@@ -56,6 +59,9 @@ export type AttackIntent = z.infer<typeof AttackIntentSchema>;
 export type CancelAttackIntent = z.infer<typeof CancelAttackIntentSchema>;
 export type SpawnIntent = z.infer<typeof SpawnIntentSchema>;
 export type BoatAttackIntent = z.infer<typeof BoatAttackIntentSchema>;
+export type ArmyIntent = z.infer<typeof ArmyIntentSchema>;
+export type GarrisonIntent = z.infer<typeof GarrisonIntentSchema>;
+export type AirliftIntent = z.infer<typeof AirliftIntentSchema>;
 export type EmbargoAllIntent = z.infer<typeof EmbargoAllIntentSchema>;
 export type CancelBoatIntent = z.infer<typeof CancelBoatIntentSchema>;
 export type AllianceRequestIntent = z.infer<typeof AllianceRequestIntentSchema>;
@@ -319,6 +325,8 @@ export const GameConfigSchema = z.compile(
     infiniteGold: z.boolean(),
     infiniteTroops: z.boolean(),
     instantBuild: z.boolean(),
+    // SovNation world events (pirates, hurricanes…). On unless false.
+    worldEvents: z.boolean().optional(),
     disableNavMesh: z.boolean().optional(),
     disableAlliances: z.boolean().nullable().optional(),
     disableClanTags: z.boolean().optional(),
@@ -451,12 +459,39 @@ export const AttackIntentSchema = z.object({
   type: z.literal("attack"),
   targetID: MappedID.nullable(),
   troops: zb.float({ min: 0 }).nullable(),
+  // SovNation single-front attack: a tile on the shared border. The attack
+  // only advances along the border segment holding it, and pressing again
+  // on the same front adds troops to that front alone.
+  frontTile: zb.uint().optional(),
 });
 
 export const SpawnIntentSchema = z.object({
   type: z.literal("spawn"),
   // A TileRef indexes the typed-array terrain buffers, so it must be a
   // non-negative integer. Fractional refs silently corrupt those lookups.
+  tile: zb.uint(),
+});
+
+// SovNation: send `troops` of the national pool marching to `tile` (see
+// ArmyExecution): stationed inside the country, or attacking on that side.
+export const ArmyIntentSchema = z.object({
+  type: z.literal("army"),
+  troops: zb.float({ min: 0 }),
+  tile: zb.uint(),
+});
+
+// SovNation "hold the borders": spread `troops` of the pool along the
+// borders as stationed armies.
+export const GarrisonIntentSchema = z.object({
+  type: z.literal("garrison"),
+  troops: zb.float({ min: 0 }),
+});
+
+// SovNation: fly `troops` (capped by the base) from the nearest airport or
+// carrier to a land tile: reinforce own land or attack from there.
+export const AirliftIntentSchema = z.object({
+  type: z.literal("airlift"),
+  troops: zb.float({ min: 0 }),
   tile: zb.uint(),
 });
 
@@ -751,6 +786,9 @@ export const IntentSchema = z.compile(
     SetLobbyScenarioIntentSchema,
     CrowdControlIntentSchema,
     SetLobbyMapIntentSchema,
+    ArmyIntentSchema,
+    AirliftIntentSchema,
+    GarrisonIntentSchema,
   ]),
 );
 
