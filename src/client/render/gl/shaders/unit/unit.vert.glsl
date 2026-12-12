@@ -10,6 +10,7 @@ layout(location = 2) in vec3 aInstFlags; // atlasIdx, flags, flickerHash (uint8�
 uniform mat3  uCamera;
 
 uniform float uUnitSize;
+uniform float uZoom; // screen pixels per tile
 uniform float uHBombGlowScale; // quad enlargement for the hydrogen bomb glow halo
 
 out vec2  vQuadPos;     // quad coords [0,1] — drives the radial glow falloff
@@ -20,6 +21,7 @@ flat out float vOwnerID;
 flat out float vFlags;  // 0.0 = normal, 1.0 = flicker, 2.0 = angry
 flat out float vHash;   // per-instance hash for flicker phase offset
 flat out float vGlow;   // 1.0 if this instance is a hydrogen bomb (draw glow), else 0.0
+flat out float vFar;    // 1.0: draw the far-zoom badge (atlas row 1)
 
 void main() {
   float worldX = aInstPos.x;
@@ -41,9 +43,16 @@ void main() {
   vGlow = isHBomb;
   float scale = mix(1.0, uHBombGlowScale, isHBomb);
 
-  // UNIT_SIZE is in world-space tiles — no zoom division needed.
-  // Units scale with the map like territory tiles do.
-  float halfSize = uUnitSize * 0.5 * scale;
+  // UNIT_SIZE is in world-space tiles: units scale with the map, but never
+  // shrink below MIN_UNIT_PX on screen. Small on screen, they switch to
+  // their round far-zoom badge so they stay readable.
+  float zoom = max(uZoom, 1e-4);
+  vFar = step(uUnitSize * zoom, float(FAR_UNIT_PX));
+  float size = max(uUnitSize, float(MIN_UNIT_PX) / zoom);
+  // SovNation: the aircraft carrier is a much bigger ship.
+  float isCarrier = step(abs(atlasCol - float(CARRIER_COL)), 0.5);
+  size *= mix(1.0, 1.6, isCarrier * (1.0 - vFar));
+  float halfSize = size * 0.5 * scale;
 
   vec2 center = vec2(worldX + 0.5, worldY + 0.5);
   vec2 worldPos = center + (aPos - 0.5) * halfSize * 2.0;

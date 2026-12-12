@@ -1,4 +1,9 @@
 // Every entry is `<ClassName>Snapshot`, exported next to its class.
+import { AircraftCarrierSnapshot } from "../execution/air/AircraftCarrierExecution";
+import { AirliftSnapshot } from "../execution/air/AirliftExecution";
+import { AirportSnapshot } from "../execution/air/AirportExecution";
+import { CargoPlaneSnapshot } from "../execution/air/CargoPlaneExecution";
+import { FighterJetSnapshot } from "../execution/air/FighterJetExecution";
 import { AllianceExtensionExecutionSnapshot } from "../execution/alliance/AllianceExtensionExecution";
 import { AllianceRejectExecutionSnapshot } from "../execution/alliance/AllianceRejectExecution";
 import { AllianceRequestExecutionSnapshot } from "../execution/alliance/AllianceRequestExecution";
@@ -18,6 +23,7 @@ import { EmbargoAllExecutionSnapshot } from "../execution/EmbargoAllExecution";
 import { EmbargoExecutionSnapshot } from "../execution/EmbargoExecution";
 import { EmojiExecutionSnapshot } from "../execution/EmojiExecution";
 import { FactoryExecutionSnapshot } from "../execution/FactoryExecution";
+import { FarmExecutionSnapshot } from "../execution/FarmExecution";
 import { MarkDisconnectedExecutionSnapshot } from "../execution/MarkDisconnectedExecution";
 import { MirvExecutionSnapshot } from "../execution/MIRVExecution";
 import { MissileSiloExecutionSnapshot } from "../execution/MissileSiloExecution";
@@ -58,7 +64,13 @@ export const EXECUTION_SNAPSHOT_TYPES = [
   AllianceExtensionExecutionSnapshot,
   AllianceRejectExecutionSnapshot,
   AllianceRequestExecutionSnapshot,
+  AircraftCarrierSnapshot,
+  AirliftSnapshot,
+  AirportSnapshot,
   ArmyExecutionSnapshot,
+  CargoPlaneSnapshot,
+  FarmExecutionSnapshot,
+  FighterJetSnapshot,
   AttackExecutionSnapshot,
   BoatRetreatExecutionSnapshot,
   BreakAllianceExecutionSnapshot,

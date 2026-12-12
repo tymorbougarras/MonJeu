@@ -28,6 +28,7 @@ in vec2  vQuadPos;
 in vec2  vCellUV;
 in vec2  vWorldPos;
 flat in float vAtlasCol;
+flat in float vFar;
 flat in float vOwnerID;
 flat in float vFlags;
 flat in float vHash;
@@ -108,10 +109,17 @@ void main() {
   // Ships (transport, trade ship, warship) are side-view sprites facing
   // right; UnitPass sets the hash byte to 255 for a ship sailing left, and
   // ships never flicker, so the byte is free to carry the facing.
-  bool isShip = vAtlasCol < float(WARSHIP_COL) + 0.5;
-  float cellX = (isShip && vHash > 0.5) ? 1.0 - vCellUV.x : vCellUV.x;
+  // SovNation: ships and planes (columns up to SIDE_LAST_COL) face their
+  // heading; they and the army use the ink/highlight bands. Badges (far
+  // zoom, atlas row 1) never flip.
+  bool isSide = vAtlasCol < float(SIDE_LAST_COL) + 0.5;
+  bool isShip = isSide || abs(vAtlasCol - float(ARMY_COL)) < 0.5;
+  float cellX = (isSide && vHash > 0.5 && vFar < 0.5) ? 1.0 - vCellUV.x : vCellUV.x;
   if (inSprite) {
-    vec2 atlasUV = vec2((vAtlasCol + cellX) / float(ATLAS_COLS), vCellUV.y);
+    vec2 atlasUV = vec2(
+      (vAtlasCol + cellX) / float(ATLAS_COLS),
+      (vCellUV.y + vFar) * 0.5
+    );
     texel = texture(uAtlas, atlasUV);
   }
 

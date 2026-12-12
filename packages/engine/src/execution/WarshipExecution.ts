@@ -34,6 +34,9 @@ import type {
 } from "../snapshot/SnapshotContext";
 import { ShellExecution } from "./ShellExecution";
 
+/** A transport within this many tiles of its owner's warship is escorted. */
+export const CONVOY_ESCORT_RADIUS = 12;
+
 export class WarshipExecution implements Execution {
   private random: PseudoRandom;
   private warship: Unit;
@@ -134,8 +137,11 @@ export class WarshipExecution implements Execution {
       return;
     }
 
-    // Priority 2: Fight enemy warship if in range
-    if (this.warship.targetUnit()?.type() === UnitType.Warship) {
+    // Priority 2: Fight enemy warship (or carrier) if in range
+    if (
+      this.warship.targetUnit()?.type() === UnitType.Warship ||
+      this.warship.targetUnit()?.type() === UnitType.AircraftCarrier
+    ) {
       this.shootTarget();
       this.patrol();
       return;
@@ -247,12 +253,21 @@ export class WarshipExecution implements Execution {
   }
 
   private findRetreatAggroTarget(): Unit | undefined {
-    return this.findBestTarget([UnitType.TransportShip, UnitType.Warship]);
+    return this.findBestTarget([
+      UnitType.TransportShip,
+      UnitType.Warship,
+      UnitType.AircraftCarrier,
+    ]);
   }
 
   private findTargetUnit(): Unit | undefined {
     return this.findBestTarget(
-      [UnitType.TransportShip, UnitType.Warship, UnitType.TradeShip],
+      [
+        UnitType.TransportShip,
+        UnitType.Warship,
+        UnitType.AircraftCarrier,
+        UnitType.TradeShip,
+      ],
       true,
     );
   }
@@ -303,6 +318,20 @@ export class WarshipExecution implements Execution {
 
       const type = unit.type();
 
+      // SovNation convoys: a transport sailing next to one of its owner's
+      // warships is escorted; the escort must be sunk first.
+      if (
+        type === UnitType.TransportShip &&
+        mg.anyUnitNearby(
+          unit.tile(),
+          CONVOY_ESCORT_RADIUS,
+          [UnitType.Warship],
+          (w) => w.isActive() && w.owner() === unit.owner(),
+        )
+      ) {
+        continue;
+      }
+
       if (includeTradeShips && type === UnitType.TradeShip) {
         if (warshipComponent === undefined) {
           warshipComponent = mg.getWaterComponent(this.warship.tile());
@@ -337,7 +366,11 @@ export class WarshipExecution implements Execution {
       }
 
       const typePriority =
-        type === UnitType.TransportShip ? 0 : type === UnitType.Warship ? 1 : 2;
+        type === UnitType.TransportShip
+          ? 0
+          : type === UnitType.Warship || type === UnitType.AircraftCarrier
+            ? 1
+            : 2;
 
       if (
         bestUnit === undefined ||

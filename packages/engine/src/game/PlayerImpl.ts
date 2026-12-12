@@ -33,6 +33,7 @@ import {
 } from "@sovnation/engine-api/game/GameUpdates";
 import { ReadonlyTileSet } from "@sovnation/engine-api/game/ReadViews";
 import { ClientID } from "@sovnation/engine-api/Schemas";
+import { isFarmland } from "@sovnation/engine-lib/game/Climate";
 import { andFN, manhattanDistFN } from "@sovnation/engine-lib/game/GameMapImpl";
 import {
   isSpawnImmune,
@@ -562,7 +563,7 @@ export class PlayerImpl implements Player {
     let total = 0;
     for (const unit of this._units) {
       if (unit.type() === type) {
-        if (unit.isUnderConstruction()) {
+        if (unit.isUnderConstruction() && !unit.isConverting()) {
           total++;
         } else {
           total += unit.level();
@@ -1639,7 +1640,12 @@ export class PlayerImpl implements Player {
       case UnitType.Port:
         return this.portSpawn(targetTile, validTiles);
       case UnitType.Warship:
+      case UnitType.AircraftCarrier:
         return this.warshipSpawn(targetTile);
+      case UnitType.CargoPlane:
+      case UnitType.FighterJet:
+      case UnitType.TransportPlane:
+        return targetTile;
       case UnitType.Shell:
       case UnitType.SAMMissile:
         return targetTile;
@@ -1656,7 +1662,15 @@ export class PlayerImpl implements Player {
       case UnitType.SAMLauncher:
       case UnitType.City:
       case UnitType.Factory:
+      case UnitType.Airport:
         return this.landBasedStructureSpawn(targetTile, validTiles);
+      case UnitType.Farm:
+        return this.landBasedStructureSpawn(
+          targetTile,
+          (validTiles ?? this.validStructureSpawnTiles(targetTile)).filter(
+            (t) => isFarmland(this.mg, t, this.mg.config().polarClimate()),
+          ),
+        );
       default:
         assertNever(unitType);
     }

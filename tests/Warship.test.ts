@@ -324,6 +324,27 @@ describe("Warship", () => {
     expect(tradeShip.owner().id()).toBe(player2.id());
   });
 
+  test("Warship engages a convoy's escort before its transport", async () => {
+    game.config().warshipShellAttackRate = () => Number.MAX_SAFE_INTEGER;
+    const warship = player1.buildUnit(
+      UnitType.Warship,
+      game.ref(coastX + 1, 10),
+      { patrolTile: game.ref(coastX + 1, 10) },
+    );
+    player2.buildUnit(UnitType.Warship, game.ref(coastX + 2, 10), {
+      patrolTile: game.ref(coastX + 2, 10),
+    });
+    player2.buildUnit(UnitType.TransportShip, game.ref(coastX + 1, 11), {
+      targetTile: game.ref(coastX + 1, 11),
+    });
+    game.addExecution(new WarshipExecution(warship));
+    for (let i = 0; i < 5; i++) {
+      game.executeNextTick();
+      expect(warship.targetUnit()?.type()).not.toBe(UnitType.TransportShip);
+    }
+    expect(warship.targetUnit()?.type()).toBe(UnitType.Warship);
+  });
+
   test("Warship prioritizes transport ships over warships", async () => {
     game.config().warshipShellAttackRate = () => Number.MAX_SAFE_INTEGER;
 
@@ -334,9 +355,6 @@ describe("Warship", () => {
         patrolTile: game.ref(coastX + 1, 10),
       },
     );
-    player2.buildUnit(UnitType.Warship, game.ref(coastX + 2, 10), {
-      patrolTile: game.ref(coastX + 2, 10),
-    });
     player2.buildUnit(UnitType.TransportShip, game.ref(coastX + 1, 11), {
       targetTile: game.ref(coastX + 1, 11),
     });

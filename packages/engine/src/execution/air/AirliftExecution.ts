@@ -1,0 +1,190 @@
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
+import { MessageType, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { renderTroops } from "@sovnation/engine-lib/Format";
+import {
+  zFinite,
+  zPlayerRef,
+  zRef,
+  zTile,
+} from "@sovnation/engine-lib/snapshot/SnapshotType";
+import { z } from "zod";
+import { Execution, Game, Player, Unit } from "../../game/Game";
+import { execSnapshotType } from "../../snapshot/ExecutionSnapshot";
+import type {
+  ExecRecord,
+  SnapshotReader,
+  SnapshotWriter,
+} from "../../snapshot/SnapshotContext";
+import { AttackExecution } from "../AttackExecution";
+import {
+  AIRLIFT_SPEED,
+  airliftCapacity,
+  Flight,
+  nearestAirBase,
+} from "./AirRules";
+
+/**
+ * An airlift: a transport plane takes troops from the nearest airport or
+ * carrier (within AIRLIFT_RANGE of the drop point) straight to a land tile,
+ * over sea, mountains and ice alike. Over its own land it reinforces the
+ * pool; anywhere else it lands and attacks from the drop point, like a
+ * beach landing. Hostile fighters can shoot it down, troops and all.
+ */
+export class AirliftExecution implements Execution {
+  private active = true;
+  private mg: Game;
+  private plane: Unit | null = null;
+  private flight = new Flight(0, 0);
+
+  constructor(
+    private owner_: Player,
+    private dst: TileRef,
+    private troops: number,
+  ) {}
+
+  init(mg: Game, _ticks: number): void {
+    this.mg = mg;
+    if (!mg.isLand(this.dst) || mg.isImpassable(this.dst)) {
+      this.active = false;
+      return;
+    }
+    const target = mg.owner(this.dst);
+    if (
+      target.isPlayer() &&
+      target !== this.owner_ &&
+      (this.owner_.isFriendly(target as Player) ||
+        !this.owner_.canAttackPlayer(target as Player))
+    ) {
+      this.active = false;
+      return;
+    }
+    const base = nearestAirBase(mg, this.owner_, this.dst);
+    if (base === null) {
+      this.active = false;
+      return;
+    }
+    const troops = Math.min(
+      this.troops,
+      airliftCapacity(base),
+      this.owner_.troops(),
+    );
+    if (troops < 1) {
+      this.active = false;
+      return;
+    }
+    this.troops = this.owner_.removeTroops(troops);
+    this.plane = this.owner_.buildUnit(UnitType.TransportPlane, base.tile(), {
+      troops: this.troops,
+      targetTile: this.dst,
+    });
+    this.flight = Flight.from(mg, base.tile());
+  }
+
+  tick(_ticks: number): void {
+    const plane = this.plane;
+    if (plane === null || !plane.isActive()) {
+      // Shot down: the troops are lost.
+      this.active = false;
+      return;
+    }
+    const arrived = this.flight.stepToward(
+      this.mg.x(this.dst),
+      this.mg.y(this.dst),
+      AIRLIFT_SPEED,
+    );
+    const tile = this.flight.tile(this.mg);
+    if (tile !== plane.tile()) plane.move(tile);
+    if (arrived) this.land(plane);
+  }
+
+  private land(plane: Unit) {
+    const owner = plane.owner();
+    const troops = plane.troops();
+    plane.delete(false);
+    this.active = false;
+    const target = this.mg.owner(this.dst);
+    if (target === owner) {
+      owner.addTroops(troops);
+      return;
+    }
+    if (
+      target.isPlayer() &&
+      (owner.isFriendly(target as Player) ||
+        !owner.canAttackPlayer(target as Player))
+    ) {
+      // Became an ally mid-flight: the troops go home.
+      owner.addTroops(troops);
+      this.mg.displayMessage(
+        "events_display.airlift_returned",
+        MessageType.ATTACK_CANCELLED,
+        owner.id(),
+        undefined,
+        { troops: renderTroops(troops) },
+      );
+      return;
+    }
+    owner.conquer(this.dst);
+    this.mg.addExecution(
+      new AttackExecution(troops, owner, target.id(), this.dst, false),
+    );
+  }
+
+  isActive(): boolean {
+    return this.active;
+  }
+
+  activeDuringSpawnPhase(): boolean {
+    return false;
+  }
+
+  snapshot(w: SnapshotWriter): ExecRecord {
+    return AirliftSnapshot.write({
+      active: this.active,
+      owner: w.player(this.owner_),
+      dst: this.dst,
+      troops: this.troops,
+      init:
+        this.mg === undefined
+          ? null
+          : {
+              plane: this.plane === null ? null : w.unit(this.plane),
+              x: this.flight.x,
+              y: this.flight.y,
+            },
+    });
+  }
+
+  restoreSnapshot(s: AirliftState, r: SnapshotReader): void {
+    this.active = s.active;
+    this.owner_ = r.player(s.owner);
+    this.dst = s.dst;
+    this.troops = s.troops;
+    if (s.init !== null) {
+      this.mg = r.game;
+      this.plane = s.init.plane === null ? null : r.unit(s.init.plane);
+      this.flight = new Flight(s.init.x, s.init.y);
+    }
+  }
+}
+
+const AirliftStateSchema = z.object({
+  active: z.boolean(),
+  owner: zPlayerRef(),
+  dst: zTile(),
+  troops: zFinite(),
+  init: z
+    .object({
+      plane: zRef().nullable(),
+      x: zFinite(),
+      y: zFinite(),
+    })
+    .nullable(),
+});
+type AirliftState = z.infer<typeof AirliftStateSchema>;
+
+export const AirliftSnapshot = execSnapshotType({
+  name: "Airlift",
+  version: 1,
+  schema: AirliftStateSchema,
+  cls: () => AirliftExecution,
+});

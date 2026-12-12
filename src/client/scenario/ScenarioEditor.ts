@@ -215,6 +215,8 @@ const UNIT_NAMES: Record<UnitPick, string> = {
   [UnitType.MissileSilo]: "unit_type.missile_silo",
   [UnitType.Port]: "unit_type.port",
   [UnitType.Factory]: "unit_type.factory",
+  [UnitType.Airport]: "unit_type.airport",
+  [UnitType.Farm]: "unit_type.farm",
   [UnitType.Warship]: "unit_type.warship",
 };
 

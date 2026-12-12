@@ -126,6 +126,29 @@ export interface UnitParamsMap {
   [UnitType.SAMLauncher]: Record<string, never>;
 
   [UnitType.City]: Record<string, never>;
+
+  [UnitType.Airport]: Record<string, never>;
+
+  [UnitType.Farm]: Record<string, never>;
+
+  /** targetUnit: the destination airport. */
+  [UnitType.CargoPlane]: {
+    targetUnit: Unit;
+  };
+
+  /** targetUnit: the fighter's base (airport or carrier). */
+  [UnitType.FighterJet]: {
+    targetUnit: Unit;
+  };
+
+  [UnitType.TransportPlane]: {
+    troops: number;
+    targetTile: TileRef;
+  };
+
+  [UnitType.AircraftCarrier]: {
+    patrolTile: TileRef;
+  };
 }
 
 // Type helper to get params type for a specific unit type
@@ -284,6 +307,11 @@ export interface Unit extends UnitLike {
   recordKill(targetType: UnitType): void;
   /** Record this warship capturing a trade ship (drives veterancy gain). */
   recordTradeCapture(): void;
+
+  /** A captured structure still converting to its new owner. */
+  isConverting(): boolean;
+  /** Tick at which the conversion ends (0 if never captured). */
+  conversionEnd(): number;
 
   // Troops
   setTroops(troops: number): void;

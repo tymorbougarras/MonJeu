@@ -1,5 +1,6 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { marchCost } from "@sovnation/engine-lib/game/Climate";
 import {
   zFinite,
   zInt,
@@ -130,8 +131,11 @@ export class ArmyExecution implements Execution {
       return; // stationed
     }
     this.progress += ARMY_TILES_PER_TICK;
-    while (this.progress >= 1 && this.pathIndex < this.path.length) {
+    while (this.pathIndex < this.path.length) {
       const next = this.path[this.pathIndex];
+      // Mountains and frozen land take several plains-tiles of marching.
+      const cost = marchCost(this.mg, next, this.mg.config().polarClimate());
+      if (this.progress < cost) break;
       if (this.mg.owner(next) !== this.owner_) {
         // The way was cut: find another one from here.
         this.planPath(army.tile());
@@ -142,7 +146,7 @@ export class ArmyExecution implements Execution {
       }
       army.move(next);
       this.pathIndex++;
-      this.progress -= 1;
+      this.progress -= cost;
     }
     if (this.pathIndex >= this.path.length) this.arrive();
   }

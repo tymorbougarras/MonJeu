@@ -21,6 +21,13 @@ export const UT_SAM_MISSILE = "SAMMissile" as const;
 export const UT_SHELL = "Shell" as const;
 export const UT_MIRV_WARHEAD = "MIRV Warhead" as const;
 export const UT_TRAIN = "Train" as const;
+// SovNation
+export const UT_ARMY = "Army" as const;
+export const UT_AIRCRAFT_CARRIER = "Aircraft Carrier" as const;
+export const UT_CARGO_PLANE = "Cargo Plane" as const;
+export const UT_FIGHTER_JET = "Fighter Jet" as const;
+export const UT_TRANSPORT_PLANE = "Transport Plane" as const;
+export const UT_AIRPORT = "Airport" as const;
 
 // Structures
 export const UT_CITY = "City" as const;
@@ -41,6 +48,7 @@ export const STRUCTURE_TYPES: ReadonlySet<string> = new Set([
   UT_DEFENSE_POST,
   UT_SAM_LAUNCHER,
   UT_MISSILE_SILO,
+  UT_AIRPORT,
 ]);
 
 export const NUKE_TYPES: ReadonlySet<string> = new Set([
@@ -99,4 +107,10 @@ export const ALL_UNIT_TYPES = [
   UT_SAM_LAUNCHER,
   UT_MISSILE_SILO,
   UT_TRAIN,
+  UT_ARMY,
+  UT_AIRCRAFT_CARRIER,
+  UT_CARGO_PLANE,
+  UT_FIGHTER_JET,
+  UT_TRANSPORT_PLANE,
+  UT_AIRPORT,
 ] as const;

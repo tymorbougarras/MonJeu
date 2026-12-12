@@ -7,6 +7,7 @@ import {
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { simpleHash } from "@sovnation/engine-lib/Util";
 import { Execution, Game } from "../game/Game";
+import { AirliftExecution } from "./air/AirliftExecution";
 import { AllianceExtensionExecution } from "./alliance/AllianceExtensionExecution";
 import { AllianceRejectExecution } from "./alliance/AllianceRejectExecution";
 import { AllianceRequestExecution } from "./alliance/AllianceRequestExecution";
@@ -97,6 +98,8 @@ export class Executor {
         return new TransportShipExecution(player, intent.dst, intent.troops);
       case "army":
         return new ArmyExecution(player, intent.tile, intent.troops);
+      case "airlift":
+        return new AirliftExecution(player, intent.tile, intent.troops);
       case "allianceRequest":
         return new AllianceRequestExecution(player, intent.recipient);
       case "allianceReject":

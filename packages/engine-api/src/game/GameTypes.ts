@@ -223,6 +223,18 @@ export enum UnitType {
   // SovNation: a body of troops marching over its own land (no teleport),
   // stationed to defend, or opening an attack on the side it marched to.
   Army = "Army",
+  // SovNation air power. An airport is a port for planes: cargo planes trade
+  // between airports, fighters patrol around their base and hunt enemy
+  // planes, transport planes fly troops over mountains, ice and sea.
+  Airport = "Airport",
+  CargoPlane = "Cargo Plane",
+  FighterJet = "Fighter Jet",
+  TransportPlane = "Transport Plane",
+  // A mobile air base: a huge, slow ship whose fighters guard the sea
+  // around it and which can launch transport planes.
+  AircraftCarrier = "Aircraft Carrier",
+  // Farms speed up troop regrowth (cities raise the cap). Plains only.
+  Farm = "Farm",
 }
 
 export enum TrainType {
@@ -243,6 +255,7 @@ export const BuildableAttacks = unitTypeGroup([
   UnitType.HydrogenBomb,
   UnitType.MIRV,
   UnitType.Warship,
+  UnitType.AircraftCarrier,
 ] as const);
 
 export const Structures = unitTypeGroup([
@@ -252,6 +265,8 @@ export const Structures = unitTypeGroup([
   UnitType.MissileSilo,
   UnitType.Port,
   UnitType.Factory,
+  UnitType.Airport,
+  UnitType.Farm,
 ] as const);
 
 export const BuildMenus = unitTypeGroup([

@@ -7,6 +7,7 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import { AllianceView } from "@sovnation/engine-api/game/GameUpdates";
 import { UnitLike } from "@sovnation/engine-api/game/ReadViews";
+import { isPermanentAlliance } from "@sovnation/engine-lib/configuration/Config";
 import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import {
@@ -424,6 +425,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   private allianceExpirationText(alliance: AllianceView) {
     const { expiresAt } = alliance;
     const remainingTicks = expiresAt - this.game.ticks();
+    if (isPermanentAlliance(remainingTicks)) return "";
     let remainingSeconds = 0;
     if (remainingTicks > 0) {
       remainingSeconds = Math.max(0, Math.floor(remainingTicks / 10)); // 10 ticks per second

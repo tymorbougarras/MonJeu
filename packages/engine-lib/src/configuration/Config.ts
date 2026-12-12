@@ -9,6 +9,7 @@ import {
 import { PlayerLike } from "@sovnation/engine-api/game/ReadViews";
 import { GameConfig } from "@sovnation/engine-api/Schemas";
 import { pow } from "../DetMath";
+import { hasPolarClimate } from "../game/Climate";
 import { DoomsdayClockSpeed } from "../game/DoomsdayClock";
 import { assertNever } from "../Util";
 
@@ -83,6 +84,18 @@ const OVERTIME_DEFAULTS = {
   startMinutes: 30,
   dropPercentPerMinute: 2,
 };
+
+/** Farms' regrowth bonus tends toward this (see farmRegenMultiplier). */
+export const FARM_MAX_BONUS = 0.5;
+export const FARM_DECAY = 0.85;
+
+/** An alliance this long (30 days of game time) never needs renewing. */
+export const PERMANENT_ALLIANCE_TICKS = 30 * 24 * 60 * 60 * 10;
+
+/** Whether an alliance with this many ticks left is a permanent one. */
+export function isPermanentAlliance(remainingTicks: number): boolean {
+  return remainingTicks > 24 * 60 * 60 * 10;
+}
 
 export class Config {
   private unitInfoCache = new Map<UnitType, UnitInfo>();
@@ -214,6 +227,15 @@ export class Config {
       case UnitType.Warship:
         info = { maxHealth: 1000 };
         break;
+      case UnitType.AircraftCarrier:
+        info = { maxHealth: 3000 };
+        break;
+      case UnitType.Airport:
+        info = {
+          constructionDuration: this.instantBuild() ? 0 : 8 * 10,
+          upgradable: true,
+        };
+        break;
       case UnitType.Shell:
         info = { damage: 250 };
         break;
@@ -242,6 +264,7 @@ export class Config {
         break;
       case UnitType.City:
       case UnitType.Factory:
+      case UnitType.Farm:
         info = {
           constructionDuration: this.instantBuild() ? 0 : 2 * 10,
           upgradable: true,
@@ -256,6 +279,9 @@ export class Config {
       case UnitType.TradeShip:
       case UnitType.Train:
       case UnitType.Army:
+      case UnitType.CargoPlane:
+      case UnitType.FighterJet:
+      case UnitType.TransportPlane:
         info = {};
         break;
       default:
@@ -280,6 +306,11 @@ export class Config {
   deleteUnitCooldown(): Tick {
     return 30 * 10;
   }
+  /** SovNation: the map spans the globe, so its polar land is frozen. */
+  polarClimate(): boolean {
+    return hasPolarClimate(this._gameConfig.gameMap);
+  }
+
   allianceRequestDuration(): Tick {
     return 20 * 10;
   }
@@ -288,7 +319,8 @@ export class Config {
     // alliances (see disableAlliances). Falls back to the 5 minute default.
     const m = this._gameConfig.customAllianceDuration;
     if (typeof m === "number" && m > 0) return m * 60 * 10;
-    return 300 * 10; // 5 minutes.
+    // SovNation: alliances last until broken; no renewal to babysit.
+    return PERMANENT_ALLIANCE_TICKS;
   }
 
   // The win bar in tenths of a percent (800 = 80.0%). Integer math, so the
@@ -414,7 +446,23 @@ export class Config {
       }
     }
 
+    toAdd *= this.farmRegenMultiplier(player);
+
     return Math.min(player.troops() + toAdd, max) - player.troops();
+  }
+
+  /**
+   * SovNation farms: troop regrowth x(1 + FARM_MAX_BONUS * (1 - FARM_DECAY^L))
+   * for L farm levels in service: about +7.5% for the first level, fading
+   * toward +50%, so a breadbasket helps but cannot be stacked forever.
+   */
+  farmRegenMultiplier(player: PlayerLike): number {
+    let levels = 0;
+    for (const farm of player.units(UnitType.Farm)) {
+      if (!farm.isUnderConstruction()) levels += farm.level();
+    }
+    if (levels === 0) return 1;
+    return 1 + FARM_MAX_BONUS * (1 - pow(FARM_DECAY, levels));
   }
 
   nukeMagnitudes(unitType: UnitType): NukeMagnitude {

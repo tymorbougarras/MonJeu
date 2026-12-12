@@ -806,6 +806,8 @@ function createBaseUnitState(
     markedForDeletion: false,
     health: null,
     underConstruction: false,
+    conversionStart: null,
+    conversionEnd: null,
     targetUnitId: null,
     targetTile: null,
     troops: 10,

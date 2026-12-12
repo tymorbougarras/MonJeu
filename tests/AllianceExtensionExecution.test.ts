@@ -13,7 +13,13 @@ describe("AllianceExtensionExecution", () => {
   beforeEach(async () => {
     game = await setup(
       "ocean_and_land",
-      { infiniteGold: true, instantBuild: true, infiniteTroops: true },
+      {
+        infiniteGold: true,
+        instantBuild: true,
+        infiniteTroops: true,
+        // Renewal only matters for timed alliances (the default is permanent).
+        customAllianceDuration: 5,
+      },
       [
         playerInfo("player1", PlayerType.Human),
         playerInfo("player2", PlayerType.Human),

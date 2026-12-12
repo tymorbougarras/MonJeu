@@ -28,6 +28,7 @@ export type Intent =
   | CancelAttackIntent
   | BoatAttackIntent
   | ArmyIntent
+  | AirliftIntent
   | CancelBoatIntent
   | AllianceRequestIntent
   | AllianceRejectIntent
@@ -58,6 +59,7 @@ export type CancelAttackIntent = z.infer<typeof CancelAttackIntentSchema>;
 export type SpawnIntent = z.infer<typeof SpawnIntentSchema>;
 export type BoatAttackIntent = z.infer<typeof BoatAttackIntentSchema>;
 export type ArmyIntent = z.infer<typeof ArmyIntentSchema>;
+export type AirliftIntent = z.infer<typeof AirliftIntentSchema>;
 export type EmbargoAllIntent = z.infer<typeof EmbargoAllIntentSchema>;
 export type CancelBoatIntent = z.infer<typeof CancelBoatIntentSchema>;
 export type AllianceRequestIntent = z.infer<typeof AllianceRequestIntentSchema>;
@@ -474,6 +476,14 @@ export const ArmyIntentSchema = z.object({
   tile: zb.uint(),
 });
 
+// SovNation: fly `troops` (capped by the base) from the nearest airport or
+// carrier to a land tile: reinforce own land or attack from there.
+export const AirliftIntentSchema = z.object({
+  type: z.literal("airlift"),
+  troops: zb.float({ min: 0 }),
+  tile: zb.uint(),
+});
+
 export const BoatAttackIntentSchema = z.object({
   type: z.literal("boat"),
   // Not an int: troops are fractional throughout the sim (attackRatio *
@@ -766,6 +776,7 @@ export const IntentSchema = z.compile(
     CrowdControlIntentSchema,
     SetLobbyMapIntentSchema,
     ArmyIntentSchema,
+    AirliftIntentSchema,
   ]),
 );
 

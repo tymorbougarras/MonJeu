@@ -122,6 +122,14 @@ export class SendAttackIntentEvent implements GameEvent {
   ) {}
 }
 
+/** SovNation: march a share of the army toward a tile (key G). */
+export class SendArmyIntentEvent implements GameEvent {
+  constructor(
+    public readonly troops: number,
+    public readonly tile: number,
+  ) {}
+}
+
 /**
  * Troops for a counter-attack: the incoming attack's size, capped at what the
  * player would send. An attack whose count is not a finite number is ignored
@@ -342,6 +350,7 @@ export class Transport {
     this.subscribe(SetIntentGateEvent, (e) => (this.intentGate = e.gate));
     this.subscribe(SendSpawnIntentEvent, (e) => this.onSendSpawnIntentEvent(e));
     this.subscribe(SendAttackIntentEvent, (e) => this.onSendAttackIntent(e));
+    this.subscribe(SendArmyIntentEvent, (e) => this.onSendArmyIntent(e));
     this.subscribe(SendUpgradeStructureIntentEvent, (e) =>
       this.onSendUpgradeStructureIntent(e),
     );
@@ -969,6 +978,11 @@ export class Transport {
       troops: event.troops,
       ...(event.frontTile !== null ? { frontTile: event.frontTile } : {}),
     });
+  }
+
+  private onSendArmyIntent(event: SendArmyIntentEvent) {
+    if (!this.isSendableTroops("army", event.troops)) return;
+    this.sendIntent({ type: "army", troops: event.troops, tile: event.tile });
   }
 
   private onSendBoatAttackIntent(event: SendBoatAttackIntentEvent) {

@@ -20,9 +20,12 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
+import { AircraftCarrierExecution } from "./air/AircraftCarrierExecution";
+import { AirportExecution } from "./air/AirportExecution";
 import { CityExecution } from "./CityExecution";
 import { DefensePostExecution } from "./DefensePostExecution";
 import { FactoryExecution } from "./FactoryExecution";
+import { FarmExecution } from "./FarmExecution";
 import { MirvExecution } from "./MIRVExecution";
 import { MissileSiloExecution } from "./MissileSiloExecution";
 import { NukeExecution } from "./NukeExecution";
@@ -49,6 +52,10 @@ export function structureExecution(structure: Unit): Execution {
       return new CityExecution(structure);
     case UnitType.Factory:
       return new FactoryExecution(structure);
+    case UnitType.Airport:
+      return new AirportExecution(structure);
+    case UnitType.Farm:
+      return new FarmExecution(structure);
     default:
       throw new Error(`${structure.type()} is not a structure`);
   }
@@ -216,12 +223,22 @@ export class ConstructionExecution implements Execution {
           new WarshipExecution({ owner: player, patrolTile: this.tile }),
         );
         break;
+      case UnitType.AircraftCarrier:
+        this.mg.addExecution(
+          new AircraftCarrierExecution({
+            owner: player,
+            patrolTile: this.tile,
+          }),
+        );
+        break;
       case UnitType.Port:
       case UnitType.MissileSilo:
       case UnitType.DefensePost:
       case UnitType.SAMLauncher:
       case UnitType.City:
       case UnitType.Factory:
+      case UnitType.Airport:
+      case UnitType.Farm:
         this.mg.addExecution(structureExecution(this.structure!));
         break;
       default:
@@ -240,6 +257,8 @@ export class ConstructionExecution implements Execution {
       case UnitType.SAMLauncher:
       case UnitType.City:
       case UnitType.Factory:
+      case UnitType.Airport:
+      case UnitType.Farm:
         return true;
       default:
         return false;

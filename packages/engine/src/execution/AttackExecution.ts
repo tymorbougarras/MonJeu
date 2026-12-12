@@ -10,6 +10,7 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { renderTroops } from "@sovnation/engine-lib/Format";
+import { isFrozenTile } from "@sovnation/engine-lib/game/Climate";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
   SnapshotError,
@@ -543,6 +544,7 @@ export class AttackExecution implements Execution {
             },
       defenderHasDefensePost,
       defenderHasArmy: army !== null,
+      frozen: isFrozenTile(this.map, tile, this.mg.config().polarClimate()),
       falloutRatio: this.mg.hasFallout(tile)
         ? this.mg.numTilesWithFallout() / this.mg.numLandTiles()
         : null,

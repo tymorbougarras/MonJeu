@@ -1,0 +1,159 @@
+import {
+  PlayerInfo,
+  PlayerType,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
+import { AircraftCarrierExecution } from "@sovnation/engine/execution/air/AircraftCarrierExecution";
+import { AirliftExecution } from "@sovnation/engine/execution/air/AirliftExecution";
+import { AirportExecution } from "@sovnation/engine/execution/air/AirportExecution";
+import {
+  AIRLIFT_TROOPS_PER_LEVEL,
+  CARRIER_FIGHTERS,
+  FIGHTER_ZONE,
+} from "@sovnation/engine/execution/air/AirRules";
+import { CargoPlaneExecution } from "@sovnation/engine/execution/air/CargoPlaneExecution";
+import { Game, Player, Unit } from "@sovnation/engine/game/Game";
+import { setup } from "./util/Setup";
+import { executeTicks } from "./util/utils";
+
+/**
+ * SovNation air power on big_plains (200×200, all land): airports, their
+ * fighters, cargo planes and airlifts.
+ */
+let game: Game;
+let me: Player;
+let them: Player;
+
+function rect(p: Player, x0: number, y0: number, x1: number, y1: number) {
+  for (let x = x0; x < x1; x++) {
+    for (let y = y0; y < y1; y++) p.conquer(game.ref(x, y));
+  }
+}
+
+function airport(p: Player, x: number, y: number): Unit {
+  const a = p.buildUnit(UnitType.Airport, game.ref(x, y), {});
+  game.addExecution(new AirportExecution(a));
+  return a;
+}
+
+describe("air power", () => {
+  beforeEach(async () => {
+    game = await setup("big_plains", { instantBuild: true }, [
+      new PlayerInfo("me", PlayerType.Human, null, "me_id"),
+      new PlayerInfo("them", PlayerType.Human, null, "them_id"),
+    ]);
+    me = game.player("me_id");
+    them = game.player("them_id");
+    rect(me, 10, 10, 60, 60);
+    rect(them, 140, 140, 190, 190);
+    me.addTroops(200_000);
+    them.addTroops(200_000);
+    executeTicks(game, 5);
+  });
+
+  test("an airport keeps one fighter per level in the air", () => {
+    const a = airport(me, 30, 30);
+    executeTicks(game, 30);
+    const jets = me.units(UnitType.FighterJet);
+    expect(jets).toHaveLength(1);
+    expect(jets[0].targetUnit()).toBe(a);
+    // It never leaves its zone.
+    executeTicks(game, 300);
+    for (const jet of me.units(UnitType.FighterJet)) {
+      expect(
+        game.euclideanDistSquared(jet.tile(), a.tile()),
+      ).toBeLessThanOrEqual(FIGHTER_ZONE * FIGHTER_ZONE);
+    }
+  });
+
+  test("fighters crash when their airport is lost", () => {
+    const a = airport(me, 30, 30);
+    executeTicks(game, 30);
+    expect(me.units(UnitType.FighterJet)).toHaveLength(1);
+    a.delete(false);
+    executeTicks(game, 2);
+    expect(me.units(UnitType.FighterJet)).toHaveLength(0);
+  });
+
+  test("a cargo plane pays both airports' owners on landing", () => {
+    const mine = airport(me, 20, 20);
+    const theirs = airport(them, 180, 180);
+    const goldMe = me.gold();
+    const goldThem = them.gold();
+    game.addExecution(new CargoPlaneExecution(me, mine, theirs));
+    executeTicks(game, 2);
+    const [plane] = me.units(UnitType.CargoPlane);
+    expect(plane.targetUnit()).toBe(theirs);
+    // ~226 tiles at 2 tiles per tick.
+    executeTicks(game, 130);
+    expect(plane.isActive()).toBe(false);
+    expect(me.gold()).toBeGreaterThan(goldMe);
+    expect(them.gold()).toBeGreaterThan(goldThem);
+  });
+
+  test("an airlift into the wilderness lands and attacks from there", () => {
+    airport(me, 30, 30);
+    executeTicks(game, 2);
+    const pool = me.troops();
+    const drop = game.ref(100, 30);
+    game.addExecution(new AirliftExecution(me, drop, 50_000));
+    executeTicks(game, 2);
+    const [plane] = me.units(UnitType.TransportPlane);
+    // Capped by the airport's level.
+    expect(plane.troops()).toBe(AIRLIFT_TROOPS_PER_LEVEL);
+    expect(me.troops()).toBeLessThan(pool);
+    executeTicks(game, 60);
+    expect(me.units(UnitType.TransportPlane)).toHaveLength(0);
+    expect(game.owner(drop)).toBe(me);
+    expect(me.outgoingAttacks().length).toBeGreaterThan(0);
+  });
+
+  test("an airlift needs an air base in range", () => {
+    game.addExecution(new AirliftExecution(me, game.ref(100, 30), 10_000));
+    executeTicks(game, 3);
+    expect(me.units(UnitType.TransportPlane)).toHaveLength(0);
+  });
+
+  test("hostile fighters shoot down a transport plane in their zone", () => {
+    airport(me, 30, 30);
+    airport(them, 160, 160);
+    executeTicks(game, 30);
+    expect(them.units(UnitType.FighterJet)).toHaveLength(1);
+    // Fly straight over their airport.
+    game.addExecution(new AirliftExecution(me, game.ref(165, 165), 10_000));
+    executeTicks(game, 150);
+    expect(me.units(UnitType.TransportPlane)).toHaveLength(0);
+    // Shot down, never landed.
+    expect(game.owner(game.ref(165, 165))).toBe(them);
+  });
+});
+
+describe("aircraft carrier", () => {
+  test("is built at a port, carries fighters and sails to its station", async () => {
+    game = await setup(
+      "half_land_half_ocean",
+      { infiniteGold: true, instantBuild: true },
+      [new PlayerInfo("me", PlayerType.Human, null, "me_id")],
+    );
+    me = game.player("me_id");
+    for (let x = 0; x < 8; x++) {
+      for (let y = 0; y < 16; y++) {
+        if (game.isLand(game.ref(x, y))) me.conquer(game.ref(x, y));
+      }
+    }
+    me.buildUnit(UnitType.Port, game.ref(7, 8), {});
+    const station = game.ref(14, 3);
+    expect(game.isWater(station)).toBe(true);
+    game.addExecution(
+      new AircraftCarrierExecution({ owner: me, patrolTile: station }),
+    );
+    executeTicks(game, 2);
+    const [carrier] = me.units(UnitType.AircraftCarrier);
+    expect(carrier).toBeDefined();
+    executeTicks(game, 400);
+    expect(carrier.tile()).toBe(station);
+    expect(
+      me.units(UnitType.FighterJet).filter((j) => j.targetUnit() === carrier),
+    ).toHaveLength(CARRIER_FIGHTERS);
+  });
+});

@@ -112,6 +112,7 @@ import {
   NewLobbyEvent,
   SendAllianceExtensionIntentEvent,
   SendAllianceRequestIntentEvent,
+  SendArmyIntentEvent,
   SendAttackIntentEvent,
   SendBoatAttackIntentEvent,
   SendBreakAllianceIntentEvent,
@@ -1772,11 +1773,15 @@ export class ClientGameRunner {
       });
   }
 
+  /**
+   * SovNation key G: march the attack-ratio share of the army toward the
+   * cursor. Inside our land it stations there and guards the area; at a
+   * border it attacks from that side only.
+   */
   private doGroundAttackUnderCursor(): void {
+    if (!this.isActive || this.gameView.inSpawnPhase()) return;
     const tile = this.getTileUnderCursor();
-    if (tile === null) {
-      return;
-    }
+    if (tile === null || !this.gameView.isLand(tile)) return;
 
     if (this.myPlayer === null) {
       if (!this.clientID) return;
@@ -1784,22 +1789,13 @@ export class ClientGameRunner {
       if (myPlayer === null) return;
       this.myPlayer = myPlayer;
     }
-
-    this.myPlayer
-      .actions(tile, null)
-      .then((actions) => {
-        if (actions.canAttack) {
-          this.eventBus.emit(
-            new SendAttackIntentEvent(
-              this.gameView.owner(tile).id(),
-              this.myPlayer!.troops() * this.renderer.uiState.attackRatio,
-            ),
-          );
-        }
-      })
-      .catch((error) => {
-        console.warn("Failed to check ground attack actions:", error);
-      });
+    if (!this.myPlayer.isAlive()) return;
+    this.eventBus.emit(
+      new SendArmyIntentEvent(
+        Math.floor(this.myPlayer.troops() * this.renderer.uiState.attackRatio),
+        tile,
+      ),
+    );
   }
 
   private doRetaliateAttackMostRecent(): void {

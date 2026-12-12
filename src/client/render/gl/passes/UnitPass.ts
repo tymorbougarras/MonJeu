@@ -40,7 +40,11 @@ import type { RendererConfig, UnitState } from "../../types";
 import {
   SMOOTHED_NUKE_TYPES,
   TrainType,
+  UT_AIRCRAFT_CARRIER,
+  UT_ARMY,
   UT_ATOM_BOMB,
+  UT_CARGO_PLANE,
+  UT_FIGHTER_JET,
   UT_HYDROGEN_BOMB,
   UT_MIRV,
   UT_MIRV_WARHEAD,
@@ -49,6 +53,7 @@ import {
   UT_TRADE_SHIP,
   UT_TRAIN,
   UT_TRANSPORT,
+  UT_TRANSPORT_PLANE,
   UT_WARSHIP,
 } from "../../types";
 import { DynamicInstanceBuffer } from "../DynamicBuffer";
@@ -78,12 +83,17 @@ const UNIT_ORDER = [
   UT_TRANSPORT,
   UT_TRADE_SHIP,
   UT_WARSHIP,
+  UT_AIRCRAFT_CARRIER,
+  UT_CARGO_PLANE,
+  UT_FIGHTER_JET,
+  UT_TRANSPORT_PLANE,
   UT_ATOM_BOMB,
   UT_HYDROGEN_BOMB,
   UT_MIRV,
   UT_SAM_MISSILE,
   UT_SHELL,
   UT_MIRV_WARHEAD,
+  UT_ARMY,
   "TrainEngine",
   "TrainCarriage",
   "TrainCarriageLoaded",
@@ -96,6 +106,18 @@ const HYDROGEN_BOMB_COL = UNIT_ORDER.indexOf(UT_HYDROGEN_BOMB);
 
 /** Atlas column of the warship — gates the warship cosmetic effect. */
 const WARSHIP_COL = UNIT_ORDER.indexOf(UT_WARSHIP);
+
+/** Columns 0..SIDE_LAST_COL are side views (ships, planes): they face their
+ *  heading and carry the ink/highlight bands. */
+const SIDE_LAST_COL = UNIT_ORDER.indexOf(UT_TRANSPORT_PLANE);
+const ARMY_COL = UNIT_ORDER.indexOf(UT_ARMY);
+const CARRIER_COL = UNIT_ORDER.indexOf(UT_AIRCRAFT_CARRIER);
+
+/** Units never shrink below this many screen pixels. */
+const MIN_UNIT_PX = 16;
+/** Below this many screen pixels a unit draws its far-zoom badge (atlas
+ *  row 1) instead of its side view. */
+const FAR_UNIT_PX = 34;
 
 /** First atlas column of the train sprites (engine, carriage, loaded
  *  carriage are contiguous) — gates the train cosmetic effect. */
@@ -210,6 +232,8 @@ export class UnitPass {
   private uTick: WebGLUniformLocation;
   private uTime: WebGLUniformLocation;
   private uUnitSize: WebGLUniformLocation;
+  private uZoom: WebGLUniformLocation;
+  private zoom = 1;
   private uFlickerSpeed: WebGLUniformLocation;
   private uAngryColor: WebGLUniformLocation;
   private uAltView: WebGLUniformLocation;
@@ -294,11 +318,19 @@ export class UnitPass {
     // Compile shaders
     this.program = createProgram(
       gl,
-      shaderSrc(unitVertSrc, { ATLAS_COLS, HYDROGEN_BOMB_COL }),
+      shaderSrc(unitVertSrc, {
+        ATLAS_COLS,
+        HYDROGEN_BOMB_COL,
+        CARRIER_COL,
+        MIN_UNIT_PX,
+        FAR_UNIT_PX,
+      }),
       shaderSrc(unitFragSrc, {
         PALETTE_SIZE: getPaletteSize(),
         ATLAS_COLS,
         WARSHIP_COL,
+        SIDE_LAST_COL,
+        ARMY_COL,
         WARSHIP_EFFECT_ROW_BASE: WARSHIP_EFFECT_BLOCK * MAX_TRAIL_COLORS,
         TRAIN_FIRST_COL,
         TRAIN_EFFECT_ROW_BASE: TRAIN_EFFECT_BLOCK * MAX_TRAIL_COLORS,
@@ -309,6 +341,7 @@ export class UnitPass {
     this.uTick = gl.getUniformLocation(this.program, "uTick")!;
     this.uTime = gl.getUniformLocation(this.program, "uTime")!;
     this.uUnitSize = gl.getUniformLocation(this.program, "uUnitSize")!;
+    this.uZoom = gl.getUniformLocation(this.program, "uZoom")!;
     this.uFlickerSpeed = gl.getUniformLocation(this.program, "uFlickerSpeed")!;
     this.uAngryColor = gl.getUniformLocation(this.program, "uAngryColor")!;
 
@@ -447,6 +480,11 @@ export class UnitPass {
     this.missileCount++;
   }
 
+  /** Screen pixels per tile; drives the minimum size and far badges. */
+  setZoom(zoom: number): void {
+    this.zoom = zoom;
+  }
+
   setFrameTick(frameTick: number): void {
     this.frameTick = frameTick;
   }
@@ -547,9 +585,9 @@ export class UnitPass {
           const ly = (unit.lastPos - lx) / this.mapW;
           this.emitMissile(lx, ly, unit.ownerID, atlasIdx, flags);
         }
-      } else if (atlasIdx <= WARSHIP_COL) {
-        // Ships are side-view sprites: the hash byte carries their facing
-        // (255 = sailing left), kept while the ship is stopped.
+      } else if (atlasIdx <= SIDE_LAST_COL) {
+        // Ships and planes are side-view sprites: the hash byte carries their
+        // facing (255 = heading left), kept while they are stopped.
         let left = this.shipFacingLeft.get(unit.id) ?? false;
         if (unit.lastPos !== unit.pos) {
           const dx = x - (unit.lastPos % this.mapW);
@@ -619,6 +657,7 @@ export class UnitPass {
     gl.uniform1f(this.uTick, this.frameTick);
     gl.uniform1f(this.uTime, (performance.now() - this.startTime) / 1000);
     gl.uniform1f(this.uUnitSize, us.unitSize);
+    gl.uniform1f(this.uZoom, this.zoom);
     gl.uniform1f(this.uFlickerSpeed, us.flickerSpeed);
     gl.uniform3f(this.uAngryColor, us.angryR, us.angryG, us.angryB);
     gl.uniform1i(this.uAltView, this.altView ? 1 : 0);

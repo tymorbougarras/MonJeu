@@ -110,6 +110,9 @@ export interface UnitState {
   markedForDeletion: number | false; // -1 -> false, else tick
   health: number | null;
   underConstruction: boolean;
+  /** SovNation: tick range of a captured structure's conversion, or null. */
+  conversionStart?: number | null;
+  conversionEnd?: number | null;
   targetUnitId: number | null;
   targetTile: number | null;
   troops: number;
