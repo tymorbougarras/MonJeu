@@ -11,6 +11,7 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import { renderTroops } from "@sovnation/engine-lib/Format";
 import { isFrozenTile } from "@sovnation/engine-lib/game/Climate";
+import { frontSegment } from "@sovnation/engine-lib/game/Front";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
   SnapshotError,
@@ -43,14 +44,8 @@ export const INSTANT_CONQUEST_TILES = 100;
 /** How far (in tiles) a front press may land from an attack's front line and
  * still reinforce it rather than open a new front. */
 const FRONT_MERGE_DISTANCE = 12;
-/** How far from the pressed tile the shared border is looked for. */
-const FRONT_SEARCH_RADIUS = 48;
 /** Stationed armies this close to a front join the attack launched on it. */
 export const FRONT_ARMY_JOIN_RADIUS = 24;
-/** Half the width of a front opened on the wilderness. */
-const FRONT_WILD_HALF_WIDTH = 10;
-/** The most shared-border tiles one front takes in at once. */
-const FRONT_MAX_TILES = 300;
 
 export class AttackExecution implements Execution {
   private active: boolean = true;
@@ -286,33 +281,19 @@ export class AttackExecution implements Execution {
    * advances from the tiles it conquers, never elsewhere.
    */
   private seedFront(front: TileRef) {
-    const start = this.nearestSharedBorderTile(front);
-    if (start === null) {
+    const segment = frontSegment(
+      this.map,
+      this.ownerSmallID,
+      this.targetSmallID,
+      front,
+      !this.target.isPlayer(),
+    );
+    if (segment.length === 0) {
       // Pressed far from any shared border: attack along all of it.
       this.refreshToConquer();
       return;
     }
-    // The wilderness wraps around a country in one unbroken border: there
-    // the front is the stretch within FRONT_WILD_HALF_WIDTH of the point.
-    const wild = !this.target.isPlayer();
-    const sx = this.map.x(start);
-    const sy = this.map.y(start);
-    const inReach = (t: TileRef) =>
-      !wild ||
-      Math.max(Math.abs(this.map.x(t) - sx), Math.abs(this.map.y(t) - sy)) <=
-        FRONT_WILD_HALF_WIDTH;
-    const seen = new Set<TileRef>([start]);
-    const queue: TileRef[] = [start];
-    for (let qi = 0; qi < queue.length && qi < FRONT_MAX_TILES; qi++) {
-      const t = queue[qi];
-      this.addNeighbors(t);
-      this.mg.forEachNeighborWithDiag(t, (n) => {
-        if (!seen.has(n) && inReach(n) && this.isSharedBorder(n)) {
-          seen.add(n);
-          queue.push(n);
-        }
-      });
-    }
+    for (const t of segment) this.addNeighbors(t);
   }
 
   /** Takes `share` of every own stationed army within reach of `front`. */
@@ -337,43 +318,6 @@ export class AttackExecution implements Execution {
       }
     }
     return taken;
-  }
-
-  /** An owner tile with a target tile next to it (4-neighbourhood). */
-  private isSharedBorder(tile: TileRef): boolean {
-    if (this.map.ownerID(tile) !== this.ownerSmallID) return false;
-    const n = this.map.neighbors4(tile, this.nbuf2);
-    for (let i = 0; i < n; i++) {
-      const nb = this.nbuf2[i];
-      if (
-        this.map.ownerID(nb) === this.targetSmallID &&
-        this.map.isLand(nb) &&
-        !this.map.isImpassable(nb)
-      ) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /** The shared-border tile nearest to `front` within FRONT_SEARCH_RADIUS. */
-  private nearestSharedBorderTile(front: TileRef): TileRef | null {
-    const fx = this.map.x(front);
-    const fy = this.map.y(front);
-    for (let r = 0; r <= FRONT_SEARCH_RADIUS; r++) {
-      // Ring of Chebyshev radius r, scanned in a fixed order (determinism).
-      for (let dy = -r; dy <= r; dy++) {
-        for (let dx = -r; dx <= r; dx++) {
-          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-          const x = fx + dx;
-          const y = fy + dy;
-          if (!this.map.isValidCoord(x, y)) continue;
-          const t = this.map.ref(x, y);
-          if (this.isSharedBorder(t)) return t;
-        }
-      }
-    }
-    return null;
   }
 
   private refreshToConquer() {

@@ -164,6 +164,7 @@ export class GPURenderer {
   private rangeCirclePass: RangeCirclePass;
   private worldEventPass: WorldEventPass;
   private regionHighlightPass: RegionHighlightPass;
+  private frontHoverPass: RegionHighlightPass;
   private coastalWallPass: CoastalWallPass;
   private builtLandPass: BuiltLandPass;
   private troopDensityPass: TroopDensityPass;
@@ -606,6 +607,7 @@ export class GPURenderer {
     this.rangeCirclePass = new RangeCirclePass(gl, this.settings);
     this.worldEventPass = new WorldEventPass(gl);
     this.regionHighlightPass = new RegionHighlightPass(gl);
+    this.frontHoverPass = new RegionHighlightPass(gl);
 
     // --- SAM radius overlay (dashed green circles during build mode) ---
     this.samRadiusPass = new SAMRadiusPass(gl, mapW, this.settings);
@@ -1122,6 +1124,11 @@ export class GPURenderer {
     this.regionHighlightPass.setMask(mask);
   }
 
+  /** The stretch of border a click would attack (FrontHoverController). */
+  setFrontHover(mask: RegionMask | null): void {
+    this.frontHoverPass.setMask(mask);
+  }
+
   setCoastalBatteries(batteries: readonly CoastalBatteryVisual[]): void {
     this.coastalWallPass.setBatteries(batteries);
   }
@@ -1533,6 +1540,7 @@ export class GPURenderer {
     // Troops as density: darker pixels where a country keeps its troops.
     if (!this.altView) this.troopDensityPass.draw(cam);
     this.regionHighlightPass.draw(cam);
+    if (!this.altView) this.frontHoverPass.draw(cam);
     if (pe.borderStamp) this.borderStampPass.draw(cam);
     if (pe.railroad) this.railroadPass.draw(cam, zoom);
     // Over the border line, which runs along the same shore tiles.
@@ -1684,6 +1692,7 @@ export class GPURenderer {
     this.rangeCirclePass.dispose();
     this.worldEventPass.dispose();
     this.regionHighlightPass.dispose();
+    this.frontHoverPass.dispose();
     this.coastalWallPass.dispose();
     this.builtLandPass.dispose();
     this.troopDensityPass.dispose();

@@ -403,6 +403,10 @@ export class MapRenderer {
     this.renderer?.setRegionHighlights(mask);
   }
 
+  setFrontHover(mask: RegionMask | null): void {
+    this.renderer?.setFrontHover(mask);
+  }
+
   /** SovNation world events to animate on the map. */
   private polar = false;
 

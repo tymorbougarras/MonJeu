@@ -4,7 +4,9 @@ precision highp float;
 // Where a resource site may stand: each such land tile glows fluo green,
 // brighter along the zone's edge, under a slow shimmer of light. Tiles of
 // a full region are grey. The mask holds 0 (no), 1 (open), 2 (open, and the
-// player already has sites there) or 3 (full), one byte per tile.
+// player already has sites there) or 3 (full), one byte per tile; 4 to 6
+// mark the border stretch a click would attack and its glow, fading across
+// the line (FrontHoverController).
 
 in vec2 vTile;
 
@@ -29,6 +31,21 @@ void main() {
     cell(t + ivec2(1, 0)) == 0 || cell(t - ivec2(1, 0)) == 0 ||
     cell(t + ivec2(0, 1)) == 0 || cell(t - ivec2(0, 1)) == 0;
 
+  if (v >= 4) {
+    // A front a click would attack: a warm button-like glow that pulses,
+    // brightest on the line and fading into the land across it.
+    float pulse = 0.5 + 0.5 * sin(uTime * 5.0);
+    vec3 gold = vec3(1.0, 0.84, 0.45);
+    vec3 hot = vec3(1.0, 0.97, 0.88);
+    if (v == 4) {
+      fragColor = vec4(mix(gold, hot, pulse), 0.95);
+    } else if (v == 5) {
+      fragColor = vec4(gold, 0.55 + 0.25 * pulse);
+    } else {
+      fragColor = vec4(gold, 0.22 + 0.18 * pulse);
+    }
+    return;
+  }
   vec3 green = vec3(0.24, 1.0, 0.38);
   vec3 grey = vec3(0.62, 0.64, 0.66);
   vec3 col = v == 3 ? grey : green;
