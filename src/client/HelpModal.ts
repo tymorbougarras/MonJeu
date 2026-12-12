@@ -575,6 +575,34 @@ export class HelpModal extends BaseModal {
             </div>
           </section>
 
+          <!-- SovNation: the living army -->
+          <section class="mb-8 mt-8">
+            <div class="flex items-center gap-3 mb-6">
+              <h3
+                class="text-xl font-bold uppercase tracking-widest text-white/90"
+              >
+                ${translateText("help_modal.army_title")}
+              </h3>
+              <div
+                class="flex-1 h-px bg-gradient-to-r from-blue-500/50 to-transparent"
+              ></div>
+            </div>
+            <ul
+              class="bg-black/20 rounded-xl border border-white/10 p-6 flex flex-col gap-3 text-white/70 text-sm leading-relaxed list-disc ps-10"
+            >
+              ${(
+                [
+                  "army_shade",
+                  "army_move",
+                  "army_attack",
+                  "army_front",
+                  "army_defence",
+                  "army_boats",
+                ] as const
+              ).map((k) => html`<li>${translateText(`help_modal.${k}`)}</li>`)}
+            </ul>
+          </section>
+
           <!-- UI Interface Section -->
           <section class="mb-8 mt-8">
             <div class="flex items-center gap-3 mb-6">

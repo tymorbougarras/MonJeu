@@ -12,10 +12,8 @@ export function initLayout() {
       sidebar.style.display = "flex";
     }
 
-    if (!hb) {
-      console.error("Hamburger button not found");
-      return;
-    }
+    // SovNation's top bar (sov-nav) has its links in view and no hamburger.
+    if (!hb) return;
 
     // Disable fallback inline handler now that JS is loaded
     hb.onclick = null;
