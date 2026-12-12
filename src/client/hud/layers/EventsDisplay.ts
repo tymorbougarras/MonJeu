@@ -70,8 +70,10 @@ interface GameEvent {
   createdAt: number;
   onDelete?: () => void;
   focusID?: number;
-  /** A tile the row takes the camera to (a world event's centre). */
+  /** A tile the row takes the camera to (a world event's centre, a blast). */
   focusTile?: number;
+  /** Where the row takes the camera, when neither a player nor a tile says. */
+  goTo?: () => void;
   unitView?: UnitView;
   /** Replaces the type's icon, when the type alone does not say enough. */
   icon?: OfIconName;
@@ -142,6 +144,7 @@ const TIER_1_TYPES: ReadonlySet<MessageType> = new Set([
   MessageType.CHAT,
   MessageType.DONATION_RECEIVED,
   MessageType.WORLD_EVENT,
+  MessageType.UNDER_ATTACK,
 ]);
 
 const isImportant = (event: GameEvent): boolean =>
@@ -195,6 +198,7 @@ const EVENT_ICONS: Record<MessageType, OfIconName> = {
   [MessageType.CHAT]: "chat",
   [MessageType.RENEW_ALLIANCE]: "alliance",
   [MessageType.WORLD_EVENT]: "warning",
+  [MessageType.UNDER_ATTACK]: "sword",
 };
 
 // Good news about gold or troops: important, but not a warning, so it reads
@@ -236,9 +240,17 @@ const LEAVING = "grid animate-event-out";
 // would fight the important block's stick-to-bottom scrolling.
 const ROW_BODY =
   "relative grid w-full grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2 ps-2 pe-2.5 text-start animate-hud-rise motion-reduce:animate-none";
+// With a "see" pill: a third column for it.
+const ROW_BODY_SEE = ROW_BODY.replace(
+  "grid-cols-[1.25rem_minmax(0,1fr)]",
+  "grid-cols-[1.25rem_minmax(0,1fr)_auto]",
+);
 const GO_TO =
   "pointer-fine:hover:bg-white/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aquarius";
 const ICON_BOX = "flex items-center justify-center";
+// The "see where" pill at the end of a threat row.
+const SEE_IT =
+  "sov-see-it ms-auto shrink-0 self-center inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px]/4 font-semibold";
 const TEXT = "min-w-0 wrap-anywhere";
 // Important rows: 15px text in 32px rows, 16px in 36px from lg. Routine
 // rows: 13px in 24px, 14px in 28px from lg, and dimmer. The sentence is in a
@@ -284,6 +296,8 @@ const THREATS: Partial<Record<MessageType, string>> = {
   [MessageType.NUKE_INBOUND]: "text-yellow-300",
   [MessageType.HYDROGEN_BOMB_INBOUND]: "text-yellow-300",
   [MessageType.NUKE_DETONATED]: "text-red-500",
+  [MessageType.UNDER_ATTACK]: "text-red-400",
+  [MessageType.NAVAL_INVASION_INBOUND]: "text-orange-300",
 };
 const THREAT_MARK =
   "pointer-events-none absolute inset-0 border-s-3 border-current bg-linear-to-r rtl:bg-linear-to-l from-current/30 via-current/10 via-70% to-current/6";
@@ -466,6 +480,8 @@ export class EventsDisplay extends LitElement implements Controller {
     this.initGeneration++;
     this.unsubscribeBus();
     this.events = [];
+    this.seenAttacks.clear();
+    this.lastAttackAlert.clear();
     // The element outlives the game: a row still folding would come back
     // in the next one.
     this.leaving = [];
@@ -542,6 +558,7 @@ export class EventsDisplay extends LitElement implements Controller {
         updates[ut]?.forEach(fn as (event: unknown) => void);
       }
     }
+    this.watchIncomingAttacks(myPlayer);
 
     // Important events are read out once, as they arrive, and a MIRV line
     // again when a new one joins it; routine ones would drown them. Not in a
@@ -901,6 +918,7 @@ export class EventsDisplay extends LitElement implements Controller {
       unsafeDescription: true,
       unitView: unitView,
       focusID: event.focusPlayerID,
+      focusTile: event.focusTile,
     });
   }
 
@@ -1286,6 +1304,53 @@ export class EventsDisplay extends LitElement implements Controller {
     }
   }
 
+  /** Incoming land attacks already announced, by id. */
+  private seenAttacks = new Set<string>();
+  /** The tick of the last alert about each attacker, by small id. */
+  private lastAttackAlert = new Map<number, number>();
+
+  /**
+   * SovNation: a new land attack on me gets its own alert, naming the
+   * attacker, that takes the camera to the front.
+   */
+  private watchIncomingAttacks(me: PlayerView) {
+    const current = new Set<string>();
+    for (const attack of me.incomingAttacks()) {
+      current.add(attack.id);
+      if (this.seenAttacks.has(attack.id) || attack.retreating) continue;
+      const found = this.game.playerBySmallID(attack.attackerID);
+      if (!found.isPlayer()) continue;
+      const attacker = found as PlayerView;
+      // One alert per attacker every 15 s: a bot sending wave after wave
+      // must not bury the other alerts.
+      const last = this.lastAttackAlert.get(attack.attackerID);
+      if (last !== undefined && this.game.ticks() - last < 150) continue;
+      this.lastAttackAlert.set(attack.attackerID, this.game.ticks());
+      this.addEvent({
+        ...sentence(
+          "events_display.under_attack",
+          { name: attacker.displayName(), troops: renderTroops(attack.troops) },
+          ["name", "troops"],
+        ),
+        createdAt: this.game.ticks(),
+        highlight: true,
+        type: MessageType.UNDER_ATTACK,
+        unsafeDescription: false,
+        goTo: () => void this.goToAttack(attacker, attack.id),
+      });
+      this.eventBus.emit(new PlaySoundEffectEvent("message"));
+    }
+    this.seenAttacks = current;
+  }
+
+  /** The camera to the front of an attack, or to the attacker without one. */
+  private async goToAttack(attacker: PlayerView, attackID: string) {
+    const clusters = await attacker.attackClusteredPositions(attackID);
+    const pos = clusters[0]?.positions[0];
+    if (pos) this.eventBus.emit(new GoToPositionEvent(pos.x, pos.y));
+    else this.emitGoToPlayerEvent(attacker.smallID());
+  }
+
   onUnitIncomingEvent(event: UnitIncomingUpdate) {
     const myPlayer = this.game.myPlayer();
 
@@ -1448,19 +1513,31 @@ export class EventsDisplay extends LitElement implements Controller {
       }
     `;
     const { focusID, focusTile, unitView } = event;
-    const goTo = focusID
-      ? () => this.emitGoToPlayerEvent(focusID)
-      : unitView
-        ? () => this.emitGoToUnitEvent(unitView)
-        : focusTile !== undefined
-          ? () =>
-              this.eventBus.emit(
-                new GoToPositionEvent(
-                  this.game.x(focusTile),
-                  this.game.y(focusTile),
-                ),
-              )
-          : undefined;
+    // The place wins over the player: a row about a blast takes the camera
+    // to where it landed, not to the sender's capital.
+    const goTo =
+      event.goTo ??
+      (focusTile !== undefined
+        ? () =>
+            this.eventBus.emit(
+              new GoToPositionEvent(
+                this.game.x(focusTile),
+                this.game.y(focusTile),
+              ),
+            )
+        : focusID
+          ? () => this.emitGoToPlayerEvent(focusID)
+          : unitView
+            ? () => this.emitGoToUnitEvent(unitView)
+            : undefined);
+    // A threat row says plainly that it can take me there.
+    const seeIt =
+      goTo !== undefined && threat !== undefined
+        ? html`<span data-see-it aria-hidden="true" class="${SEE_IT}"
+            ><of-icon name="target" size="14"></of-icon
+            >${translateText("events_display.see_where")}</span
+          >`
+        : "";
     // A leaving row is inert, so a click or a key meant for it cannot go
     // to its player, or to the row that glides into its place.
     return html`
@@ -1499,11 +1576,11 @@ export class EventsDisplay extends LitElement implements Controller {
           goTo
             ? html`<button
                 type="button"
-                class="${ROW_BODY} ${look.body} ${GO_TO}"
+                class="${seeIt ? ROW_BODY_SEE : ROW_BODY} ${look.body} ${GO_TO}"
                 @mousedown=${pressWithoutFocus}
                 @click=${goTo}
               >
-                ${content}
+                ${content}${seeIt}
               </button>`
             : html`<div class="${ROW_BODY} ${look.body}">${content}</div>`
         }

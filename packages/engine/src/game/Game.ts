@@ -707,6 +707,7 @@ export interface Game extends GameLike {
     params?: Record<string, string | number>,
     unitID?: number,
     focusPlayerID?: PlayerID,
+    focusTile?: TileRef,
   ): void;
   displayIncomingUnit(
     unitID: number,

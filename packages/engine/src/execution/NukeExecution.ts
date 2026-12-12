@@ -568,6 +568,7 @@ export class NukeExecution implements Execution {
           { name: this.player.displayName() },
           undefined,
           this.player.id(),
+          this.dst,
         );
       }
     }

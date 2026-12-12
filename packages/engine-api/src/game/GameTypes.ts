@@ -532,6 +532,8 @@ export enum MessageType {
   CHAT,
   RENEW_ALLIANCE,
   WORLD_EVENT,
+  /** SovNation: someone started a land attack on me (client-side). */
+  UNDER_ATTACK,
 }
 
 // Message categories used for filtering events in the EventsDisplay
@@ -569,6 +571,7 @@ export const MESSAGE_TYPE_CATEGORIES: Record<MessageType, MessageCategory> = {
   [MessageType.DONATION_RECEIVED]: MessageCategory.TRADE,
   [MessageType.CHAT]: MessageCategory.CHAT,
   [MessageType.WORLD_EVENT]: MessageCategory.WORLD,
+  [MessageType.UNDER_ATTACK]: MessageCategory.ATTACK,
 } as const;
 
 /**

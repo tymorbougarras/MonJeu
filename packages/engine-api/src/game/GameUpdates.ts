@@ -358,6 +358,8 @@ export interface DisplayMessageUpdate {
   params?: Record<string, string | number>;
   unitID?: number;
   focusPlayerID?: number;
+  /** A tile to take the camera to (where a bomb landed). */
+  focusTile?: number;
 }
 
 export type DisplayChatMessageUpdate = {

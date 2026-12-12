@@ -309,3 +309,27 @@ body.in-game .unit-display-qty-hint {
   font-size: 11px;
   color: rgb(243 236 225 / 0.55);
 }
+
+/* ---------------------------------------------------------- alerts */
+
+/* "See" on a threat row (attack, bomb, invasion): a small bordeaux pill
+   that lights up with the row, so the row reads as a way to get there. */
+body.in-game .sov-see-it {
+  color: #f3ece1;
+  background: linear-gradient(
+    180deg,
+    rgb(150 30 60 / 0.9),
+    rgb(96 16 40 / 0.9)
+  );
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.18),
+    0 0 0 1px rgb(241 220 166 / 0.22);
+  transition:
+    transform var(--hud-fast) var(--hud-ease),
+    filter var(--hud-fast) var(--hud-ease);
+}
+body.in-game button:hover > .sov-see-it,
+body.in-game button:focus-visible > .sov-see-it {
+  transform: translateX(-2px) scale(1.05);
+  filter: brightness(1.15);
+}
