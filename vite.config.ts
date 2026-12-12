@@ -319,11 +319,11 @@ export default defineConfig(({ mode }) => {
       cdnBase,
     ),
     desktopLogoImageUrl: buildAssetUrl(
-      "images/OpenFront.png",
+      "images/SovNation.png",
       assetManifest,
       cdnBase,
     ),
-    mobileLogoImageUrl: buildAssetUrl("images/OF.png", assetManifest, cdnBase),
+    mobileLogoImageUrl: buildAssetUrl("images/SN.png", assetManifest, cdnBase),
   };
 
   // Vite's HTML transform replaces the source <script src="/src/client/Main.ts">
@@ -565,6 +565,8 @@ export default defineConfig(({ mode }) => {
       port: 9000,
       strictPort: true,
       host: process.env.VITE_HOST === "lan",
+      // GitHub Codespaces forwards the port under *.app.github.dev.
+      allowedHosts: [".app.github.dev"],
       // Automatically open the browser when the server starts
       open: process.env.SKIP_BROWSER_OPEN !== "true",
       proxy: {
