@@ -77,7 +77,13 @@ export class PublicLobbySocket {
     // only fail, and since the slow retry never stops, an idle replay tab
     // would re-dial every GAVE_UP_RETRY_MS for as long as it stays open.
     // Report it as given up so a caller showing the list stops spinning.
-    if (isReplayShellHost(window.location.hostname)) {
+    // The Solo-only static site (jeu.munint.fr) has no game server: there is
+    // no lobby feed to dial, and every failed dial ended in a "Connection
+    // error!" alert. Same as a replay shell: report it as given up.
+    if (
+      isReplayShellHost(window.location.hostname) ||
+      (globalThis as { __SOV_SOLO_ONLY__?: boolean }).__SOV_SOLO_ONLY__ === true
+    ) {
       this.stop();
       this.onGaveUp?.();
       return;
