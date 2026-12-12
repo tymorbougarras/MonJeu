@@ -94,6 +94,17 @@ body.in-game
   border-radius: 10px !important;
 }
 
+/* Phones held upright: the build bar leaves the bottom panel for a fixed
+   column on the right edge. A backdrop-filter on the panel would make that
+   panel the column's containing block (and push it off the screen), so the
+   panel drops its blur there, as upstream's side-bar:backdrop-blur-none
+   meant to. */
+@media (width < 64rem) and (orientation: portrait) {
+  body.in-game [class*="side-bar:backdrop-blur-none"] {
+    backdrop-filter: none !important;
+  }
+}
+
 /* -------------------------------------------------------------- buttons */
 
 /* Icon buttons (pause, speed, settings, exit…): round glass, bordeaux
@@ -431,6 +442,8 @@ body.in-game fronts-panel {
   transform: translateY(-50%);
   z-index: 190;
   pointer-events: none;
+  /* Slides under the leaderboard when it opens (FrontsPanel.place). */
+  transition: top var(--hud-fast) var(--hud-ease);
 }
 body.in-game .ops-column {
   display: flex;
@@ -482,6 +495,26 @@ body.in-game .fronts-panel {
 }
 body.in-game .fronts-panel {
   width: 248px;
+}
+/* Small screens (phones, short windows): both columns start folded
+   (OperationsPanel/FrontsPanel read compactHud()), stay narrower, and an
+   opened one scrolls inside the screen instead of running past it. */
+@media (max-width: 640px), (max-height: 560px) {
+  body.in-game .ops-panel,
+  body.in-game .fronts-panel {
+    width: min(212px, 48vw);
+    max-height: calc(100dvh - 120px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  body.in-game .ops-panel.is-closed,
+  body.in-game .fronts-panel.is-closed {
+    width: auto;
+  }
+  body.in-game .ops-locate {
+    width: 36px;
+    height: 36px;
+  }
 }
 body.in-game .ops-panel.is-closed,
 body.in-game .fronts-panel.is-closed {
@@ -625,7 +658,7 @@ body.in-game .fronts-list {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  max-height: 40vh;
+  max-height: min(40vh, calc(var(--fronts-max, 100vh) - 44px));
   overflow-y: auto;
   scrollbar-width: thin;
 }

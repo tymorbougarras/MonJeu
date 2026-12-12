@@ -9,9 +9,17 @@ import { Controller } from "../../Controller";
 import { GoToPlayerEvent, GoToPositionEvent } from "../../TransformHandler";
 import { translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
+import { LeaderboardVisibleEvent } from "./GameLeftSidebar";
+import { compactHud } from "./lib/compactHud";
 
 /** Rows shown before the list folds the rest into "+N". */
 const MAX_ROWS = 10;
+/** Gap kept between the leaderboard and the panel under it. */
+const GAP_PX = 8;
+/** Room kept free at the bottom for the control bar. */
+const BOTTOM_RESERVE_PX = 150;
+/** Below this much room the list folds into its title. */
+const MIN_LIST_PX = 110;
 
 interface FrontRow {
   attack: AttackUpdate;
@@ -32,21 +40,68 @@ export class FrontsPanel extends LitElement implements Controller {
   public game: GameView;
   public eventBus: EventBus;
 
-  @state() private open = true;
+  @state() private open = !compactHud();
   @state() private rows: FrontRow[] = [];
   @state() private folded = 0;
   private ticks = 0;
+  private leaderboardOpen = false;
+  /** The panel folded itself for the leaderboard (not the player's choice). */
+  private autoFolded = false;
 
   createRenderRoot() {
     return this;
   }
 
-  init() {}
+  init() {
+    this.eventBus?.on(LeaderboardVisibleEvent, (e) => {
+      this.leaderboardOpen = e.visible;
+      // The table animates open: place again once it has its height.
+      this.place();
+      requestAnimationFrame(() => this.place());
+      setTimeout(() => this.place(), 350);
+    });
+    window.addEventListener("resize", () => this.place());
+  }
 
   tick() {
     if (!this.game) return;
     if (this.ticks++ % 5 !== 0) return;
     this.refresh();
+    this.place();
+  }
+
+  /**
+   * The panel sits at mid-height on the left, where the leaderboard opens
+   * too. While the leaderboard is open the panel moves under it, with its
+   * list cut to the room left, and folds into its title when that room is
+   * too small; it unfolds again when the leaderboard closes.
+   */
+  private place() {
+    const table = this.leaderboardOpen
+      ? document.querySelector("game-left-sidebar aside")
+      : null;
+    if (table === null) {
+      this.style.top = "";
+      this.style.transform = "";
+      this.style.removeProperty("--fronts-max");
+      if (this.autoFolded) {
+        this.autoFolded = false;
+        this.open = true;
+      }
+      return;
+    }
+    const top = table.getBoundingClientRect().bottom + GAP_PX;
+    const room = window.innerHeight - top - BOTTOM_RESERVE_PX;
+    this.style.top = `${Math.round(top)}px`;
+    this.style.transform = "none";
+    this.style.setProperty("--fronts-max", `${Math.max(0, Math.round(room))}px`);
+    if (room < MIN_LIST_PX && this.open) {
+      this.open = false;
+      this.autoFolded = true;
+    } else if (room >= MIN_LIST_PX && this.autoFolded) {
+      this.autoFolded = false;
+      this.open = true;
+    }
   }
 
   private refresh() {
@@ -112,7 +167,10 @@ export class FrontsPanel extends LitElement implements Controller {
           type="button"
           class="fronts-head"
           aria-expanded=${this.open ? "true" : "false"}
-          @click=${() => (this.open = !this.open)}
+          @click=${() => {
+            this.open = !this.open;
+            this.autoFolded = false;
+          }}
         >
           <of-icon name="sword" size="14"></of-icon>
           <span>${translateText("fronts.title", { count: total })}</span>

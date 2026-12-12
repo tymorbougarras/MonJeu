@@ -519,6 +519,11 @@ export class MapRenderer {
         ARMY_FIELD_CELL,
       );
       this.renderer?.setArmyTint(this.armyTint);
+      // Dev builds: let in-game audits read the tint the GPU draws.
+      if (import.meta.env.DEV) {
+        (globalThis as { __sovArmyTint?: ArmyTintState }).__sovArmyTint =
+          this.armyTint;
+      }
     }
     this.armyTint.applyStep(tick, stepTicks, owners, cells, values);
   }

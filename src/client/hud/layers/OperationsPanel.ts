@@ -18,6 +18,7 @@ import {
 import { translateText } from "../../Utils";
 import { GameView } from "../../view";
 import { BuildBarChangedEvent, FLEET_KIND_TYPES } from "../BuildCategories";
+import { compactHud } from "./lib/compactHud";
 
 const FLEET_KINDS: FleetKind[] = ["warships", "carriers", "submarines", "all"];
 const FLEET_PERCENTS = [25, 50, 75, 100] as const;
@@ -41,7 +42,7 @@ export class OperationsPanel extends LitElement implements Controller {
   public eventBus: EventBus;
   public uiState: UIState;
 
-  @state() private open = true;
+  @state() private open = !compactHud();
   /** Bumped a few times a second: troops and units change every tick. */
   @state() private rev = 0;
   private ticks = 0;
