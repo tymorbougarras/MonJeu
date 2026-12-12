@@ -26,7 +26,12 @@ import {
 } from "../../InputHandler";
 import { KeyboardLayoutController } from "../../KeyboardLayout";
 import { KEYBOARD_DETECTED_EVENT, Platform } from "../../Platform";
-import { UIState } from "../../UIState";
+import {
+  DEFAULT_FLEET_ORDER,
+  FleetKind,
+  FleetOrder,
+  UIState,
+} from "../../UIState";
 import { UserSettings } from "../../UserSettings";
 import {
   compactKeyLabel,
@@ -39,6 +44,7 @@ import {
   BUILD_CATEGORIES,
   BuildBarChangedEvent,
   BuildCategory,
+  FLEET_KIND_TYPES,
   isBulkBuyable,
 } from "../BuildCategories";
 import { TutorialHighlight, TutorialHighlightEvent } from "../Tutorial";
@@ -55,6 +61,8 @@ interface BuildNeeds {
 
 /** Quantities the hover menu offers, before "max". */
 const QUANTITY_STEPS = [1, 2, 5, 10] as const;
+// The shares a fleet order can send.
+const FLEET_PERCENTS = [25, 50, 75, 100] as const;
 
 // Look. Sizes, colours, radii and spacing of each part live here, so a
 // change of look is one edit. The templates below only hold structure.
@@ -839,6 +847,9 @@ export class UnitDisplay extends LitElement implements Controller {
       this.uiState?.ghostStructure,
       this.uiState?.buildCategory,
       this.uiState?.airliftArmed,
+      this.uiState?.fleetArmed,
+      this.uiState?.fleetOrder?.kind,
+      this.uiState?.fleetOrder?.percent,
       this.uiState?.upgradeMultiplier,
       this.hasAirBase,
       ...this.counts.values(),
@@ -921,6 +932,7 @@ export class UnitDisplay extends LitElement implements Controller {
     return html`${category.items.map((item, i) => {
       const hotkey = keys ? `${i + 1}` : "";
       if (item.kind === "airlift") return this.renderAirliftTile(hotkey);
+      if (item.kind === "fleet") return this.renderFleetTile(hotkey);
       return this.renderUnitItem(
         item.icon,
         item.counted ? (this.counts.get(item.type) ?? 0) : null,
@@ -934,7 +946,10 @@ export class UnitDisplay extends LitElement implements Controller {
 
   private openCategory(index: number | null) {
     this.uiState.buildCategory = index;
-    if (index === null) this.uiState.airliftArmed = false;
+    if (index === null) {
+      this.uiState.airliftArmed = false;
+      this.uiState.fleetArmed = false;
+    }
     this._hoveredUnitTooltip = null;
     this.requestUpdate();
   }
@@ -945,7 +960,7 @@ export class UnitDisplay extends LitElement implements Controller {
     hotkey: string,
   ) {
     const shown = category.items.some(
-      (item) => item.kind === "airlift" || this.isUnitDisplayed(item.type),
+      (item) => item.kind !== "unit" || this.isUnitDisplayed(item.type),
     );
     if (!shown) return nothing;
     const name = translateText(`build_category.${category.key}`);
@@ -1170,8 +1185,139 @@ export class UnitDisplay extends LitElement implements Controller {
     if (!this.hasAirBase) return;
     const armed = !(this.uiState.airliftArmed === true);
     this.inputHandler.setGhostStructure(null, "GUIclick");
+    this.uiState.fleetArmed = false;
     this.uiState.airliftArmed = armed;
     this.requestUpdate();
+  }
+
+  toggleFleet() {
+    if (this.fleetCount("all") === 0) return;
+    const armed = !(this.uiState.fleetArmed === true);
+    this.inputHandler.setGhostStructure(null, "GUIclick");
+    this.uiState.airliftArmed = false;
+    this.uiState.fleetArmed = armed;
+    this.uiState.fleetOrder ??= { ...DEFAULT_FLEET_ORDER };
+    this.requestUpdate();
+  }
+
+  /** How many ships of a fleet-order kind I have. */
+  private fleetCount(kind: FleetKind): number {
+    return FLEET_KIND_TYPES[kind].reduce(
+      (sum, type) => sum + (this.counts.get(type) ?? 0),
+      0,
+    );
+  }
+
+  private setFleetOrder(change: Partial<FleetOrder>) {
+    this.uiState.fleetOrder = {
+      ...(this.uiState.fleetOrder ?? DEFAULT_FLEET_ORDER),
+      ...change,
+    };
+    this.requestUpdate();
+  }
+
+  /** The fleet order: picks ships and a share, then arms a click on the sea. */
+  private renderFleetTile(hotkey: string) {
+    const armed = this.uiState.fleetArmed === true;
+    const state: BuildState = this.fleetCount("all") > 0 ? "ready" : "locked";
+    const name = translateText("unit_type.fleet_order");
+    return html`
+      <div
+        class="flex flex-col items-center relative"
+        data-unit="fleet_order"
+        @mouseenter=${(event: MouseEvent) => {
+          this.cancelTooltipClose();
+          this._hoveredUnitTooltip = {
+            unitType: UnitType.Warship,
+            structureKey: "fleet_order",
+            hotkey,
+            element: event.currentTarget as HTMLElement,
+          };
+          this.requestUpdate();
+        }}
+        @mouseleave=${() => this.scheduleTooltipClose()}
+      >
+        <div
+          class="${TILE} ${TILE_SELECTION[armed ? "selected" : "idle"]}"
+          role="button"
+          aria-label=${name}
+          aria-pressed=${armed}
+          aria-disabled=${state !== "ready"}
+          data-build-state=${state}
+          @click=${() => this.toggleFleet()}
+        >
+          <div class="${CONTENT} ${hotkey ? COLUMNS.two : COLUMNS.one}">
+            <of-icon
+              name="fleet-order"
+              size="24"
+              class="${ICON} ${ICON_STATE[state]}"
+            ></of-icon>
+            ${
+              hotkey
+                ? html`<span class="unit-display-hotkey ${HOTKEY}"
+                    >${compactKeyLabel(hotkey)}</span
+                  >`
+                : nothing
+            }
+            ${
+              state === "locked"
+                ? html`<of-icon
+                    name="lock"
+                    size="12"
+                    data-unit-lock
+                    class=${LOCK}
+                  ></of-icon>`
+                : nothing
+            }
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  /** The fleet order's choices: which ships, what share, and how to send. */
+  private renderFleetPanel() {
+    const order = this.uiState.fleetOrder ?? DEFAULT_FLEET_ORDER;
+    const kinds: FleetKind[] = ["warships", "carriers", "submarines", "all"];
+    return html`
+      <div class="unit-display-fleet" role="group">
+        <div class="unit-display-quantity">
+          ${kinds.map((kind) => {
+            const count = this.fleetCount(kind);
+            return html`<button
+              type="button"
+              class="unit-display-qty ${order.kind === kind ? "is-picked" : ""}"
+              data-fleet-kind=${kind}
+              ?disabled=${count === 0}
+              @click=${() => this.setFleetOrder({ kind })}
+            >
+              <span class="qty-n">${translateText(`fleet_order.${kind}`)}</span>
+              <span class="qty-price">${count}</span>
+            </button>`;
+          })}
+        </div>
+        <div class="unit-display-quantity">
+          ${FLEET_PERCENTS.map(
+            (percent) =>
+              html`<button
+                type="button"
+                class="unit-display-qty ${order.percent === percent ? "is-picked" : ""}"
+                data-fleet-percent=${percent}
+                @click=${() => this.setFleetOrder({ percent })}
+              >
+                <span class="qty-n">${percent}%</span>
+              </button>`,
+          )}
+        </div>
+        <div class="unit-display-qty-hint">
+          ${translateText(
+            this.uiState.fleetArmed
+              ? "fleet_order.armed"
+              : "fleet_order.pick_then_click",
+          )}
+        </div>
+      </div>
+    `;
   }
 
   private getHotkey(action: string, defaultCode: string): string {
@@ -1356,8 +1502,24 @@ export class UnitDisplay extends LitElement implements Controller {
     // A peek wins over a hover: it is the one the player asked for by
     // holding the button.
     const peek = this._peekedUnitTooltip;
-    const tooltip = peek ?? this._hoveredUnitTooltip;
+    // An armed fleet order keeps its choices open by its tile.
+    const fleetTile =
+      this.uiState?.fleetArmed === true
+        ? this.querySelector<HTMLElement>('[data-unit="fleet_order"]')
+        : null;
+    const tooltip =
+      peek ??
+      this._hoveredUnitTooltip ??
+      (fleetTile !== null
+        ? {
+            unitType: UnitType.Warship as PlayerBuildableUnitType,
+            structureKey: "fleet_order",
+            hotkey: "",
+            element: fleetTile,
+          }
+        : null);
     if (!tooltip) return nothing;
+    const fleet = tooltip.structureKey === "fleet_order";
     // The item can go away (a unit gets disabled) while it is hovered.
     if (!tooltip.element.isConnected) return nothing;
     const state = this.buildState(tooltip.unitType, needs);
@@ -1431,7 +1593,9 @@ export class UnitDisplay extends LitElement implements Controller {
             : nothing
         }
         ${
-          tooltip.unitType === UnitType.Warship && Platform.hasKeyboard
+          tooltip.unitType === UnitType.Warship &&
+          Platform.hasKeyboard &&
+          !fleet
             ? html`<div
                 class="mt-1 px-2 py-1 text-[10px] text-cyan-300 border-t border-white/10"
               >
@@ -1440,14 +1604,15 @@ export class UnitDisplay extends LitElement implements Controller {
             : null
         }
         ${
-          state === "ready"
+          state === "ready" || fleet
             ? nothing
             : html`<div class="mb-0.5 ${REASON_STATE[state]}">
                 ${this.unbuildableReason(tooltip.unitType, state)}
               </div>`
         }
+        ${fleet && !peek ? this.renderFleetPanel() : nothing}
         ${
-          tooltip.structureKey === "airlift"
+          tooltip.structureKey === "airlift" || fleet
             ? nothing
             : html`<div class="flex items-center justify-center gap-1">
                 <of-icon name="gold" size="13"></of-icon>
@@ -1456,7 +1621,11 @@ export class UnitDisplay extends LitElement implements Controller {
                 >
               </div>`
         }
-        ${peek ? nothing : this.renderQuantityMenu(tooltip.unitType, needs.gold)}
+        ${
+          peek || fleet
+            ? nothing
+            : this.renderQuantityMenu(tooltip.unitType, needs.gold)
+        }
       </div>
     `;
   }

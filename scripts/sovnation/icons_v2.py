@@ -181,6 +181,14 @@ ICONS: dict[str, str] = {
         + f'<path d="M7 21 L21 34 M41 21 L27 34 M18 20 L22 34 M30 20 L26 34" {sw(1.8)}/>'
         + rr(18, 33, 12, 12, 2) + rr(18, 37.5, 12, 1.8, 0.6, K)
     ),
+    # A fleet sent somewhere: two hulls under an arrow to the target.
+    "fleet-order": (
+        poly([(2, 38), (28, 38), (24, 46), (6, 46)]) + rr(10, 31, 9, 7, 1.5)
+        + poly([(14, 27), (34, 27), (31, 33), (17, 33)]) + rr(20, 22, 7, 5, 1.2)
+        + f'<path d="M24 18 L39 7" {sw(3.6)}/>'
+        + poly([(45, 3), (43, 16), (32, 5)])
+        + f'<circle cx="41" cy="34" r="5.5" {sw(2.6)}/>' + circ(41, 34, 1.8)
+    ),
     "army": (
         circ(24, 11, 7)
         + path("M15 9 C15 3 33 3 33 9 L35 11 H13 Z")

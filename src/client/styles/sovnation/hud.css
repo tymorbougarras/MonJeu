@@ -333,3 +333,18 @@ body.in-game button:focus-visible > .sov-see-it {
   transform: translateX(-2px) scale(1.05);
   filter: brightness(1.15);
 }
+
+/* The fleet order's two rows of chips sit tight under each other. */
+body.in-game
+  .unit-display-fleet
+  .unit-display-quantity
+  + .unit-display-quantity {
+  margin-top: 6px;
+  padding-top: 0;
+  border-top: 0;
+}
+body.in-game .unit-display-qty:disabled {
+  opacity: 0.4;
+  cursor: default;
+  transform: none;
+}

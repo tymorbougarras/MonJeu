@@ -2221,3 +2221,44 @@ describe("what a build tile holds", () => {
     });
   });
 });
+
+describe("the fleet order", () => {
+  test("is locked without ships, and arms with its choices once I have some", async () => {
+    const { display } = makeDisplay();
+    try {
+      reveal(display, "warship");
+      await display.updateComplete;
+      const tile = () =>
+        display.querySelector<HTMLElement>(
+          '[data-unit="fleet_order"] > [role="button"]',
+        );
+      expect(tile()?.dataset.buildState).toBe("locked");
+      tile()?.click();
+      expect(display.uiState.fleetArmed).toBeFalsy();
+
+      (display as any).counts.set(UnitType.Warship, 4);
+      display.requestUpdate();
+      await display.updateComplete;
+      expect(tile()?.dataset.buildState).toBe("ready");
+      tile()?.click();
+      await display.updateComplete;
+      expect(display.uiState.fleetArmed).toBe(true);
+      expect(display.uiState.fleetOrder).toEqual({
+        kind: "warships",
+        percent: 50,
+      });
+
+      // Armed, its choices stay open by the tile.
+      const panel = display.querySelector(".unit-display-fleet");
+      expect(panel).not.toBeNull();
+      expect(
+        panel?.querySelector<HTMLButtonElement>('[data-fleet-kind="carriers"]')
+          ?.disabled,
+      ).toBe(true);
+      panel?.querySelector<HTMLElement>('[data-fleet-percent="75"]')?.click();
+      expect(display.uiState.fleetOrder?.percent).toBe(75);
+    } finally {
+      display.remove();
+    }
+  });
+});

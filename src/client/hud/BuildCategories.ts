@@ -20,7 +20,8 @@ export type BuildItem =
       /** Show how many the player has. */
       counted: boolean;
     }
-  | { kind: "airlift"; icon: "airlift"; key: "airlift" };
+  | { kind: "airlift"; icon: "airlift"; key: "airlift" }
+  | { kind: "fleet"; icon: "fleet-order"; key: "fleet_order" };
 
 export interface BuildCategory {
   /** Key under build_category in the language files. */
@@ -65,6 +66,7 @@ export const BUILD_CATEGORIES: readonly BuildCategory[] = [
       unit(UnitType.AircraftCarrier, "carrier", "aircraft_carrier"),
       unit(UnitType.Submarine, "submarine", "submarine"),
       { kind: "airlift", icon: "airlift", key: "airlift" },
+      { kind: "fleet", icon: "fleet-order", key: "fleet_order" },
     ],
   },
   {
@@ -93,6 +95,35 @@ export const BUILD_CATEGORIES: readonly BuildCategory[] = [
     ],
   },
 ];
+
+/** Unit types each fleet-order kind moves. */
+export const FLEET_KIND_TYPES = {
+  warships: [UnitType.Warship],
+  carriers: [UnitType.AircraftCarrier],
+  submarines: [UnitType.Submarine],
+  all: [UnitType.Warship, UnitType.AircraftCarrier, UnitType.Submarine],
+} as const;
+
+/**
+ * The ships a fleet order sends: the `percent` share (at least one) of
+ * `ships`, the closest to the target first, so the rest keep their posts.
+ */
+export function pickFleet<T>(
+  ships: readonly T[],
+  percent: number,
+  distance: (ship: T) => number,
+): T[] {
+  if (ships.length === 0 || percent <= 0) return [];
+  const count = Math.max(
+    1,
+    Math.min(ships.length, Math.round((ships.length * percent) / 100)),
+  );
+  return [...ships]
+    .map((ship) => ({ ship, d: distance(ship) }))
+    .sort((a, b) => a.d - b.d)
+    .slice(0, count)
+    .map((entry) => entry.ship);
+}
 
 /** The category holding `type`, or -1. */
 export function categoryOf(type: PlayerBuildableUnitType): number {

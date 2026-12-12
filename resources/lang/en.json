@@ -240,6 +240,7 @@
       "factory": "Creates railroads and spawns trains",
       "farm": "Feeds your troops: faster troop growth. Plains only. Each level adds less.",
       "fishery": "Pays gold every second. On your coast in Norway, Peru, Japan and Newfoundland.",
+      "fleet_order": "Send part of your fleet to a spot at sea, to guard a coast or press a country. Carriers bring their fighters along.",
       "gas_field": "Pays gold every second. Only in Siberia, Algeria and Turkmenistan.",
       "gold_mine": "Pays gold every second. Only in South Africa, Western Australia and the Andes.",
       "grain_fields": "Pays gold every second. Only in Ukraine, France, the US Midwest and Argentina.",
@@ -1439,6 +1440,14 @@
     },
     "tier_up": "Promoted to {tier}",
     "title": "FFA Rating"
+  },
+  "fleet_order": {
+    "all": "All",
+    "armed": "Click on the sea to send them. Esc cancels.",
+    "carriers": "Carriers",
+    "pick_then_click": "Pick the ships and the share, click the tile, then the sea.",
+    "submarines": "Subs",
+    "warships": "Warships"
   },
   "free_play": {
     "account": "Your account, stats, friends and cosmetics",
@@ -3952,6 +3961,7 @@
     "factory": "Factory",
     "farm": "Farm",
     "fishery": "Fishery",
+    "fleet_order": "Fleet order",
     "gas_field": "Gas Field",
     "gold_mine": "Gold Mine",
     "grain_fields": "Grain Fields",

@@ -985,8 +985,9 @@ export class InputHandler {
           if (this.uiState.ghostStructure !== null) {
             this.setGhostStructure(null);
             closedUI = true;
-          } else if (this.uiState.airliftArmed) {
+          } else if (this.uiState.airliftArmed || this.uiState.fleetArmed) {
             this.uiState.airliftArmed = false;
+            this.uiState.fleetArmed = false;
             this.eventBus.emit(new BuildBarChangedEvent());
             closedUI = true;
           } else if (
@@ -1990,11 +1991,20 @@ export class InputHandler {
     if (item === undefined) return;
     if (item.kind === "airlift") {
       this.setGhostStructure(null);
+      ui.fleetArmed = false;
       ui.airliftArmed = !(ui.airliftArmed ?? false);
       this.eventBus.emit(new BuildBarChangedEvent());
       return;
     }
+    if (item.kind === "fleet") {
+      this.setGhostStructure(null);
+      ui.airliftArmed = false;
+      ui.fleetArmed = !(ui.fleetArmed ?? false);
+      this.eventBus.emit(new BuildBarChangedEvent());
+      return;
+    }
     ui.airliftArmed = false;
+    ui.fleetArmed = false;
     if (this.gameView.config().isUnitDisabled(item.type)) return;
     if (ui.ghostStructure === item.type) {
       if (isBulkBuyable(item.type)) {

@@ -1187,6 +1187,16 @@ describe("InputHandler AutoUpgrade", () => {
       expect(inputHandler["uiState"].upgradeMultiplier).toBe(1);
     });
 
+    test("Forces then 5 arms the fleet order, and Esc puts it down", () => {
+      press("Digit3");
+      press("Digit5");
+      expect(inputHandler["uiState"].fleetArmed).toBe(true);
+      expect(inputHandler["uiState"].airliftArmed).toBeFalsy();
+      window.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape" }));
+      window.dispatchEvent(new KeyboardEvent("keyup", { code: "Escape" }));
+      expect(inputHandler["uiState"].fleetArmed).toBe(false);
+    });
+
     test("sets the preview ghost when the player is dead", () => {
       mockGameView.myPlayer = () =>
         ({ isAlive: () => false }) as unknown as PlayerView;

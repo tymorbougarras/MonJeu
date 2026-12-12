@@ -46,7 +46,11 @@ import { isDesktopShell } from "./DesktopShell";
 import { GameHealth } from "./GameHealth";
 import { GameMetrics } from "./GameMetrics";
 import { GraphicsMonitor } from "./GraphicsMonitor";
-import { BuildBarChangedEvent } from "./hud/BuildCategories";
+import {
+  BuildBarChangedEvent,
+  FLEET_KIND_TYPES,
+  pickFleet,
+} from "./hud/BuildCategories";
 import { createRenderer, GameRenderer } from "./hud/GameRenderer";
 import {
   HUD_BUTTON_MAIN,
@@ -124,6 +128,7 @@ import {
   SendUpgradeStructureIntentEvent,
   Transport,
 } from "./Transport";
+import { DEFAULT_FLEET_ORDER } from "./UIState";
 import {
   GRAPHICS_KEY,
   USER_SETTINGS_CHANGED_EVENT,
@@ -1633,6 +1638,15 @@ export class ClientGameRunner {
       }
       return;
     }
+    // SovNation: an armed fleet order sends a share of my ships there.
+    if (this.renderer.uiState.fleetArmed) {
+      if (!this.gameView.isLand(tile)) {
+        this.sendFleetOrder(tile);
+        this.renderer.uiState.fleetArmed = false;
+        this.eventBus.emit(new BuildBarChangedEvent());
+      }
+      return;
+    }
     this.myPlayer
       .actions(tile, [UnitType.TransportShip])
       .then((actions) => {
@@ -1982,6 +1996,34 @@ export class ClientGameRunner {
       new SendBoatAttackIntentEvent(
         tile,
         this.myPlayer.troops() * this.renderer.uiState.attackRatio,
+      ),
+    );
+  }
+
+  /**
+   * The fleet order: the picked share of my ships of the picked kind, the
+   * closest first, sail to `tile`. Ships on another sea stay (the engine
+   * checks that too).
+   */
+  private sendFleetOrder(tile: TileRef) {
+    const me = this.myPlayer;
+    if (me === null) return;
+    const order = this.renderer.uiState.fleetOrder ?? DEFAULT_FLEET_ORDER;
+    const ships = me
+      .units(...FLEET_KIND_TYPES[order.kind])
+      .filter((ship) => ship.isActive());
+    const tx = this.gameView.x(tile);
+    const ty = this.gameView.y(tile);
+    const picked = pickFleet(ships, order.percent, (ship) => {
+      const dx = this.gameView.x(ship.tile()) - tx;
+      const dy = this.gameView.y(ship.tile()) - ty;
+      return dx * dx + dy * dy;
+    });
+    if (picked.length === 0) return;
+    this.eventBus.emit(
+      new MoveWarshipIntentEvent(
+        picked.map((ship) => ship.id()),
+        tile,
       ),
     );
   }

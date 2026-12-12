@@ -77,6 +77,7 @@ export const OF_ICONS = {
   submarine: { file: "sov/submarine.svg" },
   "coastal-battery": { file: "sov/coastal-battery.svg" },
   airlift: { file: "sov/airlift.svg" },
+  "fleet-order": { file: "sov/fleet-order.svg" },
   army: { file: "sov/army.svg" },
   "oil-well": { file: "sov/oil-well.svg" },
   "gas-field": { file: "sov/gas-field.svg" },
