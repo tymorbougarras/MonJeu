@@ -152,6 +152,7 @@ export interface UnitParamsMap {
   [UnitType.Submarine]: {
     patrolTile: TileRef;
   };
+  [UnitType.CoastalBattery]: Record<string, never>;
 }
 
 // Type helper to get params type for a specific unit type

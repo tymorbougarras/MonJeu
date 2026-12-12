@@ -4,6 +4,7 @@ import {
   Gold,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { coastalBatteryRange } from "@sovnation/engine-lib/game/CoastalBattery";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { Game, Player } from "../../game/Game";
 import { AirliftExecution } from "../air/AirliftExecution";
@@ -34,6 +35,7 @@ interface Tuning {
   airliftOdds: number; // 1 in N attack ticks (0 = never)
   carriers: number;
   submarines: number;
+  batteryThreat: boolean; // builds coastal batteries where enemy ships roam
 }
 
 const TUNING: Record<Difficulty, Tuning> = {
@@ -44,6 +46,7 @@ const TUNING: Record<Difficulty, Tuning> = {
     airliftOdds: 0,
     carriers: 0,
     submarines: 0,
+    batteryThreat: false,
   },
   [Difficulty.Medium]: {
     armyShare: 0.1,
@@ -52,6 +55,7 @@ const TUNING: Record<Difficulty, Tuning> = {
     airliftOdds: 0,
     carriers: 0,
     submarines: 0,
+    batteryThreat: true,
   },
   [Difficulty.Hard]: {
     armyShare: 0.15,
@@ -60,6 +64,7 @@ const TUNING: Record<Difficulty, Tuning> = {
     airliftOdds: 8,
     carriers: 1,
     submarines: 1,
+    batteryThreat: true,
   },
   [Difficulty.Impossible]: {
     armyShare: 0.2,
@@ -68,6 +73,7 @@ const TUNING: Record<Difficulty, Tuning> = {
     airliftOdds: 4,
     carriers: 2,
     submarines: 2,
+    batteryThreat: true,
   },
 };
 
@@ -95,6 +101,7 @@ export class NationModernBehavior {
     if (t.carriers > 0)
       this.maybeBuildShip(UnitType.AircraftCarrier, t.carriers);
     if (t.submarines > 0) this.maybeBuildShip(UnitType.Submarine, t.submarines);
+    if (t.batteryThreat) this.maybeBuildBattery();
   }
 
   private maybeSendArmy(t: Tuning): void {
@@ -183,6 +190,50 @@ export class NationModernBehavior {
       if (troops < 1000) return;
       this.game.addExecution(new AirliftExecution(this.player, tile, troops));
       return;
+    }
+  }
+
+  /** Guard a port that enemy warships or transports sail close to. */
+  private maybeBuildBattery(): void {
+    if (this.game.config().isUnitDisabled(UnitType.CoastalBattery)) return;
+    if (!this.random.chance(4)) return;
+    const batteries = this.player.units(UnitType.CoastalBattery);
+    for (const port of this.player.units(UnitType.Port)) {
+      if (!port.isActive() || port.isUnderConstruction()) continue;
+      const guarded = batteries.some(
+        (b) =>
+          this.game.euclideanDistSquared(b.tile(), port.tile()) <=
+          coastalBatteryRange(b.level()) ** 2,
+      );
+      if (guarded) continue;
+      const threatened = this.game.anyUnitNearby(
+        port.tile(),
+        60,
+        [UnitType.Warship, UnitType.TransportShip, UnitType.AircraftCarrier],
+        (u) =>
+          u.owner() !== this.player &&
+          this.player.canAttackPlayer(u.owner(), true),
+      );
+      if (!threatened) continue;
+      const cost: Gold = this.game
+        .unitInfo(UnitType.CoastalBattery)
+        .cost(this.game, this.player);
+      if (this.player.gold() < cost) return;
+      // Structures keep their distance: look along the coast nearby.
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const x = this.game.x(port.tile()) + this.random.nextInt(-12, 12);
+        const y = this.game.y(port.tile()) + this.random.nextInt(-12, 12);
+        if (!this.game.isValidCoord(x, y)) continue;
+        const tile = this.game.ref(x, y);
+        if (this.game.owner(tile) !== this.player) continue;
+        if (this.player.canBuild(UnitType.CoastalBattery, tile) === false) {
+          continue;
+        }
+        this.game.addExecution(
+          new ConstructionExecution(this.player, UnitType.CoastalBattery, tile),
+        );
+        return;
+      }
     }
   }
 

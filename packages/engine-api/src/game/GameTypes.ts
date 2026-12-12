@@ -239,6 +239,9 @@ export enum UnitType {
   // Stealthy: hidden unless near enemy ships, ports or airports, and
   // revealed for a while after it fires.
   Submarine = "Submarine",
+  // A gun on the coast: covers a round zone, walls its coasts and shells
+  // enemy ships that come close.
+  CoastalBattery = "Coastal Battery",
 }
 
 export enum TrainType {
@@ -272,6 +275,7 @@ export const Structures = unitTypeGroup([
   UnitType.Factory,
   UnitType.Airport,
   UnitType.Farm,
+  UnitType.CoastalBattery,
 ] as const);
 
 export const BuildMenus = unitTypeGroup([

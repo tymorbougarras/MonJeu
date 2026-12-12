@@ -107,6 +107,18 @@ export class AirliftExecution implements Execution {
       owner.addTroops(troops);
       return;
     }
+    // The drop zone can vanish mid-flight (a water nuke): fly home.
+    if (!this.mg.isLand(this.dst) || this.mg.isImpassable(this.dst)) {
+      owner.addTroops(troops);
+      this.mg.displayMessage(
+        "events_display.airlift_returned",
+        MessageType.ATTACK_CANCELLED,
+        owner.id(),
+        undefined,
+        { troops: renderTroops(troops) },
+      );
+      return;
+    }
     if (
       target.isPlayer() &&
       (owner.isFriendly(target as Player) ||

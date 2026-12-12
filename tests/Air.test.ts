@@ -108,6 +108,19 @@ describe("air power", () => {
     expect(me.outgoingAttacks().length).toBeGreaterThan(0);
   });
 
+  test("an airlift whose drop zone sinks flies its troops home", () => {
+    airport(me, 30, 30);
+    executeTicks(game, 2);
+    const drop = game.ref(100, 30);
+    game.addExecution(new AirliftExecution(me, drop, 10_000));
+    executeTicks(game, 2);
+    const inFlight = me.troops();
+    game.map().setWater(drop);
+    executeTicks(game, 60);
+    expect(me.units(UnitType.TransportPlane)).toHaveLength(0);
+    expect(me.troops()).toBeGreaterThanOrEqual(inFlight + 10_000);
+  });
+
   test("an airlift needs an air base in range", () => {
     game.addExecution(new AirliftExecution(me, game.ref(100, 30), 10_000));
     executeTicks(game, 3);

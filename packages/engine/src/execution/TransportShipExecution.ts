@@ -6,6 +6,7 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { renderTroops } from "@sovnation/engine-lib/Format";
+import { COASTAL_WALL_LANDING_LOSS } from "@sovnation/engine-lib/game/CoastalBattery";
 import { MotionPlanRecord } from "@sovnation/engine-lib/game/MotionPlans";
 import {
   zFinite,
@@ -31,6 +32,7 @@ import type {
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
 import { AttackExecution } from "./AttackExecution";
+import { isWalledCoast } from "./CoastalBatteryExecution";
 
 const malusForRetreat = 25;
 
@@ -273,6 +275,16 @@ export class TransportShipExecution implements Execution {
             );
           }
           return;
+        }
+        // SovNation: a coastal battery's wall bleeds a landing.
+        if (
+          this.target.isPlayer() &&
+          !this.attacker.isFriendly(this.target) &&
+          isWalledCoast(this.mg, this.target, this.dst)
+        ) {
+          this.boat.setTroops(
+            this.boat.troops() * (1 - COASTAL_WALL_LANDING_LOSS),
+          );
         }
         this.attacker.conquer(this.dst);
         if (this.target.isPlayer() && this.attacker.isFriendly(this.target)) {

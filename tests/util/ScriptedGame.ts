@@ -276,6 +276,7 @@ const STRUCTURES = [
   UnitType.MissileSilo,
   UnitType.Airport,
   UnitType.Farm,
+  UnitType.CoastalBattery,
 ] as const;
 
 function nearbyWater(
@@ -345,7 +346,7 @@ function buildStructureIntent(
     if (picked === null) return null;
     unit = picked;
   }
-  if (unit === UnitType.Port) {
+  if (unit === UnitType.Port || unit === UnitType.CoastalBattery) {
     const tile = pick(rand, shores);
     if (tile === null || p.canBuild(unit, tile) === false) return null;
     return { type: "build_unit", unit, tile };
@@ -464,6 +465,19 @@ function playIntent(game: Game, p: Player, rand: PseudoRandom): Intent | null {
   ) {
     const warshipIntent = buildWarshipIntent(game, p, rand);
     if (warshipIntent !== null) return warshipIntent;
+  }
+  // Both scripted humans get an airport early, so cargo planes fly between them.
+  if (
+    p.units(UnitType.Airport).length === 0 &&
+    canAfford(game, p, UnitType.Airport) &&
+    rand.chance(2)
+  ) {
+    for (let i = 0; i < 10; i++) {
+      const tile = randomOwnedTile(rand, p);
+      if (tile !== null && p.canBuild(UnitType.Airport, tile) !== false) {
+        return { type: "build_unit", unit: UnitType.Airport, tile };
+      }
+    }
   }
   const others = game.players().filter((o) => o !== p && o.isPlayer());
   const other = pick(rand, others);

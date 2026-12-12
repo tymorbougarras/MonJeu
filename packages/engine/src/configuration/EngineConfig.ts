@@ -416,6 +416,11 @@ export class EngineConfig extends Config {
           (numUnits: number) => Math.min(2_000_000, pow2(numUnits) * 250_000),
           UnitType.Airport,
         );
+      case UnitType.CoastalBattery:
+        return this.costWrapper(
+          (numUnits: number) => Math.min(1_500_000, (numUnits + 1) * 300_000),
+          UnitType.CoastalBattery,
+        );
       case UnitType.Farm:
         return this.costWrapper(
           (numUnits: number) => Math.min(800_000, pow2(numUnits) * 100_000),

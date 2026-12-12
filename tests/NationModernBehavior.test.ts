@@ -86,4 +86,26 @@ describe("NationModernBehavior", () => {
     expect(nation.units(UnitType.AircraftCarrier)).toHaveLength(2);
     expect(nation.units(UnitType.Submarine)).toHaveLength(2);
   });
+
+  test("Medium guards a threatened port with a coastal battery", async () => {
+    await start(Difficulty.Medium, "half_land_half_ocean");
+    // The test map's coast is only 16 tiles long.
+    vi.spyOn(game.config(), "structureMinDist").mockReturnValue(4);
+    own(nation, 0, 8, 0, 16);
+    nation.buildUnit(UnitType.Port, game.ref(7, 8), {});
+    nation.addGold(100_000_000n);
+    enemy.buildUnit(UnitType.Warship, game.ref(12, 8), {
+      patrolTile: game.ref(12, 8),
+    });
+    const behavior = new NationModernBehavior(
+      new PseudoRandom(3),
+      game,
+      nation,
+    );
+    for (let i = 0; i < 40; i++) {
+      behavior.act();
+      executeTicks(game, 1);
+    }
+    expect(nation.units(UnitType.CoastalBattery)).toHaveLength(1);
+  });
 });

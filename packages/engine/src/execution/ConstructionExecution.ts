@@ -23,6 +23,7 @@ import type {
 import { AircraftCarrierExecution } from "./air/AircraftCarrierExecution";
 import { AirportExecution } from "./air/AirportExecution";
 import { CityExecution } from "./CityExecution";
+import { CoastalBatteryExecution } from "./CoastalBatteryExecution";
 import { DefensePostExecution } from "./DefensePostExecution";
 import { FactoryExecution } from "./FactoryExecution";
 import { FarmExecution } from "./FarmExecution";
@@ -57,6 +58,8 @@ export function structureExecution(structure: Unit): Execution {
       return new AirportExecution(structure);
     case UnitType.Farm:
       return new FarmExecution(structure);
+    case UnitType.CoastalBattery:
+      return new CoastalBatteryExecution(structure);
     default:
       throw new Error(`${structure.type()} is not a structure`);
   }
@@ -245,6 +248,7 @@ export class ConstructionExecution implements Execution {
       case UnitType.Factory:
       case UnitType.Airport:
       case UnitType.Farm:
+      case UnitType.CoastalBattery:
         this.mg.addExecution(structureExecution(this.structure!));
         break;
       default:
@@ -265,6 +269,7 @@ export class ConstructionExecution implements Execution {
       case UnitType.Factory:
       case UnitType.Airport:
       case UnitType.Farm:
+      case UnitType.CoastalBattery:
         return true;
       default:
         return false;
