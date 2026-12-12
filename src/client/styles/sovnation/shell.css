@@ -1,0 +1,642 @@
+/* SovNation's own shell: the animated backdrop, top bar, homepage and
+ * footer (src/client/sovnation/). Tokens come from theme.css. */
+
+/* ------------------------------------------------------------- backdrop */
+
+#sov-backdrop-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: -50;
+  pointer-events: none;
+  background: var(--sn-night);
+}
+#sov-backdrop {
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  display: block;
+}
+/* A soft vignette and a faint grain over the pixels. */
+#sov-backdrop-wrap::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      ellipse at 50% 40%,
+      transparent 35%,
+      rgb(11 6 20 / 0.75) 100%
+    ),
+    var(--sn-dither);
+}
+.in-game #sov-backdrop-wrap {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- top bar */
+
+sov-nav {
+  display: block;
+  position: sticky;
+  top: 0;
+  z-index: 60;
+}
+.in-game sov-nav,
+.page-open sov-nav {
+  /* Pages bring their own close button; the bar stays reachable. */
+}
+.sn-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem clamp(1rem, 4vw, 3rem);
+  background: linear-gradient(
+    to bottom,
+    rgb(11 6 20 / 0.92),
+    rgb(11 6 20 / 0.55)
+  );
+  backdrop-filter: blur(6px);
+  border-bottom: 1px solid var(--sn-line);
+  box-shadow: 0 4px 0 -3px rgb(176 18 62 / 0.7);
+}
+:root:not(.reduce-motion) .sn-nav {
+  animation: sn-drop 400ms steps(6, end) backwards;
+}
+@keyframes sn-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+}
+.sn-brand {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  background: none;
+  cursor: pointer;
+}
+.sn-brand {
+  align-items: center;
+}
+.sn-brand-mark {
+  width: 36px;
+  height: 36px;
+  image-rendering: pixelated;
+  transition: transform 200ms steps(3, end);
+}
+.sn-brand:hover .sn-brand-mark {
+  transform: translateY(-3px) rotate(-8deg);
+}
+.sn-brand-word {
+  font-family: var(--font-display);
+  font-size: clamp(1.25rem, 2.2vw, 1.6rem);
+  line-height: 1;
+  color: var(--sn-cream);
+  letter-spacing: 0.04em;
+  transition: text-shadow 300ms var(--sn-ease);
+}
+.sn-brand-word em {
+  font-style: normal;
+  color: var(--sn-bordeaux-hi);
+}
+.sn-brand:hover .sn-brand-word {
+  text-shadow: 0 0 14px rgb(232 58 104 / 0.7);
+}
+.sn-version {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  color: var(--sn-mauve-hi);
+  letter-spacing: 0.1em;
+}
+.sn-nav-links {
+  display: flex;
+  gap: clamp(0.75rem, 2.5vw, 2.25rem);
+}
+.sn-nav-link {
+  position: relative;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--sn-cream-dim);
+  padding: 0.35rem 0;
+  cursor: pointer;
+  background: none;
+  transition: color 220ms var(--sn-ease);
+}
+.sn-nav-link::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  right: 50%;
+  bottom: -2px;
+  height: 2px;
+  background: var(--sn-bordeaux-hi);
+  border-radius: 2px;
+  transition:
+    left 240ms steps(5, end),
+    right 240ms steps(5, end);
+}
+.sn-nav-link:hover,
+.sn-nav-link.active {
+  color: var(--sn-cream);
+}
+.sn-nav-link:hover::after,
+.sn-nav-link.active::after {
+  left: 0;
+  right: 0;
+}
+.sn-nav-link.active::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -9px;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  background: var(--sn-diamond) center / contain no-repeat;
+  image-rendering: pixelated;
+}
+
+/* --------------------------------------------------------------- homepage */
+
+sov-home {
+  display: contents;
+}
+.sn-home {
+  width: min(100%, 64rem);
+  margin: clamp(1.5rem, 6vh, 4rem) auto 2rem;
+  padding: 0 1.5rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(1.5rem, 5vw, 4.5rem);
+}
+.sn-home.hidden {
+  display: none;
+}
+.sn-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+.sn-col-brand {
+  align-items: center;
+  text-align: center;
+  min-width: 0;
+}
+.sn-col-brand .sn-tagline {
+  max-width: 22rem;
+  line-height: 1.7;
+}
+
+/* Entrances, frame by frame. */
+:root:not(.reduce-motion) .sn-home:not(.hidden) .sn-col-play > * {
+  animation: sn-slide-in 480ms steps(8, end) backwards;
+}
+:root:not(.reduce-motion) .sn-col-play > :nth-child(2) {
+  animation-delay: 90ms !important;
+}
+:root:not(.reduce-motion) .sn-col-play > :nth-child(3) {
+  animation-delay: 160ms !important;
+}
+:root:not(.reduce-motion) .sn-col-play > :nth-child(4) {
+  animation-delay: 230ms !important;
+}
+:root:not(.reduce-motion) .sn-col-play > :nth-child(n + 5) {
+  animation-delay: 300ms !important;
+}
+@keyframes sn-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+}
+:root:not(.reduce-motion) .sn-home:not(.hidden) .sn-col-brand {
+  animation: sn-pop 600ms steps(8, end) 120ms backwards;
+}
+
+/* The emblem: a sprite of 16 frames, scaled up without smoothing, with a
+   halo that pulses and a reflection that crosses it now and then. */
+.sn-emblem {
+  --size: clamp(12rem, 22vw, 17rem);
+  position: relative;
+  width: var(--size);
+  height: var(--size);
+}
+.sn-emblem-sprite {
+  position: absolute;
+  inset: 0;
+  background-repeat: no-repeat;
+  background-size: calc(var(--size) * 16) var(--size);
+  image-rendering: pixelated;
+  filter: drop-shadow(0 6px 0 rgb(0 0 0 / 0.45));
+}
+:root:not(.reduce-motion) .sn-emblem-sprite {
+  animation: sn-globe 2.4s steps(16) infinite;
+}
+@keyframes sn-globe {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: calc(var(--size) * -16) 0;
+  }
+}
+:root:not(.reduce-motion) .sn-emblem {
+  animation: sn-bob 2.4s steps(4, end) infinite;
+}
+@keyframes sn-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+.sn-emblem-halo {
+  position: absolute;
+  inset: 8%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgb(181 123 255 / 0.55),
+    rgb(232 58 104 / 0.25) 45%,
+    transparent 70%
+  );
+  filter: blur(10px);
+}
+:root:not(.reduce-motion) .sn-emblem-halo {
+  animation: sn-halo 2.4s steps(6, end) infinite;
+}
+@keyframes sn-halo {
+  50% {
+    opacity: 0.55;
+    transform: scale(1.08);
+  }
+}
+.sn-emblem-shine {
+  position: absolute;
+  inset: 22%;
+  border-radius: 50%;
+  background: var(--sn-sheen);
+  background-size: 300% 100%;
+  background-position: 150% 0;
+  background-repeat: no-repeat;
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+:root:not(.reduce-motion) .sn-emblem-shine {
+  animation: sn-emblem-shine 4s steps(12, end) infinite;
+}
+@keyframes sn-emblem-shine {
+  0%,
+  60% {
+    background-position: 150% 0;
+  }
+  100% {
+    background-position: -60% 0;
+  }
+}
+
+.sn-title {
+  font-family: var(--font-display);
+  font-size: clamp(2.4rem, 4.6vw, 3.9rem);
+  white-space: nowrap;
+  line-height: 1;
+  color: #fff;
+  letter-spacing: 0.03em;
+  margin: 0.4rem 0 0;
+  text-shadow:
+    0 3px 0 var(--sn-bordeaux),
+    0 6px 0 var(--sn-mauve-lo),
+    0 0 30px rgb(181 123 255 / 0.55);
+}
+.sn-title em {
+  font-style: normal;
+  background: linear-gradient(
+    to bottom,
+    #ffd2de 0%,
+    var(--sn-bordeaux-hi) 45%,
+    var(--sn-bordeaux) 55%,
+    #ff6f95 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.sn-title::before {
+  display: none;
+}
+.sn-tagline {
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--sn-cream-dim);
+}
+
+/* A deco rule: two lines and a pixel diamond. */
+.sn-ornament,
+.sn-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+  width: 100%;
+}
+.sn-ornament span,
+.sn-divider span {
+  height: 2px;
+  border-radius: 2px;
+  flex: 0 1 7rem;
+  background: linear-gradient(
+    to var(--dir, right),
+    transparent,
+    var(--sn-mauve-hi)
+  );
+}
+.sn-ornament span:last-child,
+.sn-divider span:last-child {
+  --dir: left;
+}
+.sn-ornament i,
+.sn-divider i {
+  width: 14px;
+  height: 14px;
+  background: var(--sn-diamond) center / contain no-repeat;
+  image-rendering: pixelated;
+}
+:root:not(.reduce-motion) .sn-ornament i {
+  animation: sn-spin-steps 3s steps(4, end) infinite;
+}
+@keyframes sn-spin-steps {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.sn-divider {
+  margin-top: 0.4rem;
+}
+.sn-divider span {
+  flex: 1 1 auto;
+}
+
+.sn-card {
+  position: relative;
+  border-radius: 16px;
+  background-color: rgb(26 15 43 / 0.88);
+  background-image: var(--sn-gloss), var(--sn-dither);
+  box-shadow:
+    var(--sn-bevel),
+    inset 0 0 0 1px rgb(255 255 255 / 0.18),
+    0 0 0 2px var(--sn-mauve),
+    0 14px 30px -12px rgb(0 0 0 / 0.8);
+  padding: 0.9rem 1rem 0.8rem;
+  backdrop-filter: blur(4px);
+}
+.sn-label {
+  display: block;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--sn-mauve-hi);
+  margin-bottom: 0.45rem;
+}
+.sn-center {
+  text-align: center;
+  margin: -0.4rem 0 0;
+}
+.sn-username {
+  display: block;
+}
+.sn-actions-even {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.8rem;
+}
+
+/* Buttons: a saturated fill under a gloss, lit from the top left, sitting
+   on a darker base edge; on hover they rise and a reflection sweeps across
+   in pixel steps; pressed, they sink onto the base. */
+.sn-btn {
+  --fill-hi: var(--sn-bordeaux-hi);
+  --fill: var(--sn-bordeaux);
+  --fill-lo: var(--sn-bordeaux-lo);
+  --edge: #3d0414;
+  --text: #fff;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  min-height: 3.6rem;
+  padding: 0.75rem 1rem 0.7rem;
+  border-radius: 14px;
+  color: var(--text);
+  cursor: pointer;
+  background:
+    var(--sn-sheen) 150% 0 / 300% 100% no-repeat,
+    var(--sn-gloss),
+    linear-gradient(to bottom, var(--fill-hi), var(--fill) 55%, var(--fill-lo));
+  box-shadow:
+    inset 0 2px 0 0 rgb(255 255 255 / 0.45),
+    inset 0 -3px 0 0 rgb(0 0 0 / 0.3),
+    inset 0 0 0 1px rgb(255 255 255 / 0.15),
+    0 6px 0 0 var(--edge),
+    0 16px 24px -10px rgb(0 0 0 / 0.75);
+  transition:
+    transform 150ms steps(3, end),
+    box-shadow 150ms steps(3, end),
+    filter 150ms steps(3, end);
+}
+.sn-btn-label {
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  text-shadow: 0 2px 0 rgb(0 0 0 / 0.3);
+}
+.sn-btn-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.55rem;
+  letter-spacing: 0.15em;
+  opacity: 0.85;
+}
+.sn-btn:hover,
+.sn-btn:focus-visible {
+  transform: translateY(-3px);
+  filter: brightness(1.1) saturate(1.15);
+  box-shadow:
+    inset 0 2px 0 0 rgb(255 255 255 / 0.55),
+    inset 0 -3px 0 0 rgb(0 0 0 / 0.3),
+    inset 0 0 0 1px rgb(255 255 255 / 0.25),
+    0 9px 0 0 var(--edge),
+    0 22px 30px -10px rgb(181 123 255 / 0.55);
+}
+:root:not(.reduce-motion) .sn-btn:is(:hover, :focus-visible) {
+  animation: sn-btn-sheen 640ms steps(8, end) both;
+}
+@keyframes sn-btn-sheen {
+  from {
+    background-position:
+      150% 0,
+      0 0,
+      0 0;
+  }
+  to {
+    background-position:
+      -60% 0,
+      0 0,
+      0 0;
+  }
+}
+.sn-btn:active {
+  transform: translateY(5px);
+  box-shadow:
+    inset 0 3px 0 0 rgb(0 0 0 / 0.3),
+    inset 0 -1px 0 0 rgb(255 255 255 / 0.25),
+    0 1px 0 0 var(--edge);
+  transition-duration: 50ms;
+}
+
+.sn-btn-primary {
+  min-height: 5.4rem;
+}
+.sn-btn-primary .sn-btn-label {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 1.7rem;
+  letter-spacing: 0.06em;
+  text-transform: none;
+}
+:root:not(.reduce-motion) .sn-btn-primary:not(:hover) {
+  animation: sn-idle-sheen 4.5s steps(14, end) 1.5s infinite;
+}
+@keyframes sn-idle-sheen {
+  0%,
+  70% {
+    background-position:
+      150% 0,
+      0 0,
+      0 0;
+  }
+  100% {
+    background-position:
+      -60% 0,
+      0 0,
+      0 0;
+  }
+}
+
+.sn-btn-cream {
+  --fill-hi: #ffffff;
+  --fill: #fff4e8;
+  --fill-lo: #ead9e8;
+  --edge: #8a6f9c;
+  --text: var(--sn-ink);
+}
+.sn-btn-cream .sn-btn-label {
+  text-shadow: none;
+}
+
+.sn-btn-mauve {
+  --fill-hi: var(--sn-mauve-hi);
+  --fill: var(--sn-mauve);
+  --fill-lo: var(--sn-mauve-lo);
+  --edge: #2c0b5a;
+}
+
+/* ----------------------------------------------------------------- footer */
+
+sov-footer {
+  display: block;
+  width: 100%;
+}
+.in-game sov-footer,
+.page-open sov-footer {
+  display: none;
+}
+.sn-footer {
+  position: relative;
+  padding: 1rem 4.5rem 1.2rem;
+  text-align: center;
+}
+.sn-footer-rule {
+  height: 1px;
+  margin: 0 auto 0.9rem;
+  width: min(40rem, 90%);
+  background: linear-gradient(
+    to right,
+    transparent,
+    var(--sn-line-strong),
+    transparent
+  );
+}
+.sn-footer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem 0.9rem;
+  font-size: 0.72rem;
+  color: var(--sn-cream-dim);
+}
+.sn-footer-link {
+  color: var(--sn-cream-dim);
+  transition: color 200ms var(--sn-ease);
+}
+.sn-footer-link:hover {
+  color: var(--sn-cream);
+}
+.sn-footer-sep {
+  width: 5px;
+  height: 5px;
+  background: var(--sn-diamond) center / contain no-repeat;
+  image-rendering: pixelated;
+}
+.sn-lang {
+  position: absolute;
+  right: 1rem;
+  top: 50%;
+  transform: translateY(-40%);
+}
+
+@media (max-width: 860px) {
+  .sn-home {
+    grid-template-columns: 1fr;
+    max-width: 30rem;
+  }
+  .sn-col-brand {
+    order: -1;
+  }
+  .sn-emblem {
+    --size: 10rem;
+  }
+}
+@media (max-width: 640px) {
+  .sn-nav-link {
+    font-size: 0.68rem;
+    letter-spacing: 0.14em;
+  }
+  .sn-footer {
+    padding: 1rem 1rem 4rem;
+  }
+  .sn-lang {
+    top: auto;
+    bottom: 0.6rem;
+    right: 50%;
+    transform: translateX(50%);
+  }
+}
+
+/* Room for the two-column homepage: the original layout capped the content
+   at 20cm. */
+main-layout > main > div {
+  max-width: min(100%, 72rem) !important;
+}
+game-mode-selector[hidden] { display: none !important; }

@@ -1,0 +1,122 @@
+import { assetUrl } from "@openfront/shared/AssetUrls";
+import { LitElement, html } from "lit";
+import { customElement } from "lit/decorators.js";
+import { whenModalLoaded } from "../LazyModals";
+import type { UsernameInput } from "../UsernameInput";
+
+/**
+ * SovNation's homepage, written from scratch. Left: your player name and
+ * the four doors — solo, tutorial, create a game, join a game. Right: the
+ * emblem (a pixel globe turning in MUN'int-style laurels) and the name. It keeps the
+ * #page-play id that Navigation.ts shows and hides.
+ */
+@customElement("sov-home")
+export class SovHome extends LitElement {
+  createRenderRoot() {
+    return this;
+  }
+
+  private canPlay(): boolean {
+    const input = document.querySelector(
+      "username-input",
+    ) as UsernameInput | null;
+    return input ? input.canPlay() : true;
+  }
+
+  private open(tag: string) {
+    if (!this.canPlay()) return;
+    whenModalLoaded(tag, () => {
+      (document.querySelector(tag) as { open?: () => void } | null)?.open?.();
+    });
+  }
+
+  private solo = () => this.open("single-player-modal");
+  private host = () => this.open("host-lobby-modal");
+  private join = () => this.open("join-lobby-modal");
+  private tutorial = () => {
+    if (!this.canPlay()) return;
+    document.dispatchEvent(new CustomEvent("start-tutorial"));
+  };
+
+  render() {
+    const sprite = assetUrl("images/SovEmblemSprite.png");
+    return html`
+      <section id="page-play" class="sn-home">
+        <rewards-modal class="absolute"></rewards-modal>
+        <!-- Kept for Main.ts, which drives the public-lobby feed and join
+             state through it; SovNation shows its own buttons instead. -->
+        <game-mode-selector hidden></game-mode-selector>
+
+        <!-- Left: get into a game. -->
+        <div class="sn-col sn-col-play">
+          <div class="sn-card sn-identity">
+            <label class="sn-label" data-i18n="sovnation.your_name"></label>
+            <username-input class="sn-username" simple></username-input>
+          </div>
+
+          <button
+            type="button"
+            class="sn-btn sn-btn-primary"
+            @click=${this.solo}
+          >
+            <span
+              class="sn-btn-kicker"
+              data-i18n="sovnation.solo_kicker"
+            ></span>
+            <span class="sn-btn-label" data-i18n="sovnation.play_solo"></span>
+          </button>
+
+          <button
+            type="button"
+            class="sn-btn sn-btn-cream"
+            @click=${this.tutorial}
+          >
+            <span class="sn-btn-label" data-i18n="sovnation.tutorial"></span>
+          </button>
+
+          <div class="sn-divider" aria-hidden="true">
+            <span></span><i></i><span></span>
+          </div>
+          <p class="sn-label sn-center" data-i18n="sovnation.multiplayer"></p>
+
+          <div class="sn-actions-even">
+            <button
+              type="button"
+              class="sn-btn sn-btn-mauve"
+              @click=${this.host}
+            >
+              <span
+                class="sn-btn-label"
+                data-i18n="sovnation.create_game"
+              ></span>
+            </button>
+            <button
+              type="button"
+              class="sn-btn sn-btn-mauve"
+              @click=${this.join}
+            >
+              <span class="sn-btn-label" data-i18n="sovnation.join_game"></span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Right: the emblem and the name. -->
+        <div class="sn-col sn-col-brand">
+          <div class="sn-emblem" aria-hidden="true">
+            <span class="sn-emblem-halo"></span>
+            <span
+              class="sn-emblem-sprite"
+              style="background-image: url(${sprite})"
+            ></span>
+            <span class="sn-emblem-shine"></span>
+          </div>
+          <h1 class="sn-title">Sov<em>Nation</em></h1>
+          <div class="sn-ornament" aria-hidden="true">
+            <span></span><i></i><span></span>
+          </div>
+          <p class="sn-tagline" data-i18n="sovnation.tagline"></p>
+        </div>
+      </section>
+    `;
+  }
+}

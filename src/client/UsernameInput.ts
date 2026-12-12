@@ -1,6 +1,6 @@
 import { UserMeResponse } from "@openfront/shared/ApiSchemas";
 import { sanitizeClanTag } from "@openfront/shared/SharedUtil";
-import { html, LitElement } from "lit";
+import { html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { unsafeSVG } from "lit/directives/unsafe-svg.js";
 import maskIcon from "../../resources/images/MaskIcon.svg?raw";
@@ -200,6 +200,12 @@ export class UsernameInput extends LitElement {
   private readonly onSteam = steamSDK.isOnSteam();
 
   @property({ type: String }) validationError: string = "";
+  /**
+   * SovNation's homepage: just the name and the random-name button, without
+   * OpenFront's clan tag picker and verified-name controls (they need its
+   * account API).
+   */
+  @property({ type: Boolean }) simple = false;
   // Ownership-check feedback (i18n key) shown inline beneath the tag input. Only
   // "not a member" gates the buttons (see emitValidity); the rest is advisory.
   @state() private clanTagOwnershipError: string = "";
@@ -990,7 +996,8 @@ export class UsernameInput extends LitElement {
       <!-- The name field takes whatever the tag picker and trailing button
            leave, so the row always fills the strip. -->
       <div class="flex items-center w-full h-full gap-1.5 sm:gap-2">
-        ${this.renderClanControl()} ${this.renderNameControl()}
+        ${this.simple ? nothing : this.renderClanControl()}
+        ${this.renderNameControl()}
       </div>
       <!-- One positioned slot, stacked. An error and the reservation reminder
            are not alternatives: the error is transient and self-inflicted
@@ -1258,13 +1265,17 @@ export class UsernameInput extends LitElement {
       <!-- The buttons differ in width, so this resizes the name field — which
            is transparent and left-aligned, so only its invisible right edge
            moves. -->
-      <div class="no-game-portal shrink-0 h-full max-h-[44px]">
-        ${
-          this.verifiedActive
-            ? this.renderUseCustomButton()
-            : this.renderUseVerifiedButton()
-        }
-      </div>
+      ${
+        this.simple
+          ? nothing
+          : html`<div class="no-game-portal shrink-0 h-full max-h-[44px]">
+              ${
+                this.verifiedActive
+                  ? this.renderUseCustomButton()
+                  : this.renderUseVerifiedButton()
+              }
+            </div>`
+      }
     `;
   }
 
