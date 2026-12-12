@@ -69,6 +69,11 @@ export interface UnitParamsMap {
     targetTile?: TileRef;
   };
 
+  [UnitType.Army]: {
+    troops: number;
+    targetTile?: TileRef;
+  };
+
   [UnitType.Warship]: {
     patrolTile: TileRef;
   };

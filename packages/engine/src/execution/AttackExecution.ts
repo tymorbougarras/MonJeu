@@ -24,13 +24,14 @@ import {
 import { assertNever } from "@sovnation/engine-lib/Util";
 import { z } from "zod";
 import { AttackLogicInput } from "../configuration/EngineConfig";
-import { Attack, Execution, Game, Player } from "../game/Game";
+import { Attack, Execution, Game, Player, Unit } from "../game/Game";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import type {
   ExecRecord,
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
+import { ARMY_DEFENSE_RANGE, isStationed } from "./ArmyExecution";
 import { FlatBinaryHeap } from "./utils/FlatBinaryHeap"; // adjust path if needed
 
 const malusForRetreat = 25;
@@ -43,6 +44,8 @@ export const INSTANT_CONQUEST_TILES = 100;
 const FRONT_MERGE_DISTANCE = 12;
 /** How far from the pressed tile the shared border is looked for. */
 const FRONT_SEARCH_RADIUS = 16;
+/** Half the width of a front opened on the wilderness. */
+const FRONT_WILD_HALF_WIDTH = 10;
 /** The most shared-border tiles one front takes in at once. */
 const FRONT_MAX_TILES = 300;
 
@@ -272,13 +275,22 @@ export class AttackExecution implements Execution {
   private seedFront(front: TileRef) {
     const start = this.nearestSharedBorderTile(front);
     if (start === null) return;
+    // The wilderness wraps around a country in one unbroken border: there
+    // the front is the stretch within FRONT_WILD_HALF_WIDTH of the point.
+    const wild = !this.target.isPlayer();
+    const sx = this.map.x(start);
+    const sy = this.map.y(start);
+    const inReach = (t: TileRef) =>
+      !wild ||
+      Math.max(Math.abs(this.map.x(t) - sx), Math.abs(this.map.y(t) - sy)) <=
+        FRONT_WILD_HALF_WIDTH;
     const seen = new Set<TileRef>([start]);
     const queue: TileRef[] = [start];
     for (let qi = 0; qi < queue.length && qi < FRONT_MAX_TILES; qi++) {
       const t = queue[qi];
       this.addNeighbors(t);
       this.mg.forEachNeighborWithDiag(t, (n) => {
-        if (!seen.has(n) && this.isSharedBorder(n)) {
+        if (!seen.has(n) && inReach(n) && this.isSharedBorder(n)) {
           seen.add(n);
           queue.push(n);
         }
@@ -451,11 +463,44 @@ export class AttackExecution implements Execution {
       troopCount -= attackerTroopLoss;
       this.attack.setTroops(troopCount);
       if (targetPlayer) {
-        targetPlayer.removeTroops(defenderTroopLoss);
+        // A defending army bears its share of the losses.
+        const army = this.defendingArmy(tileToConquer, targetPlayer);
+        if (army !== null) {
+          const total = targetPlayer.troops() + army.troops();
+          const share = total > 0 ? army.troops() / total : 0;
+          army.setTroops(army.troops() - defenderTroopLoss * share);
+          targetPlayer.removeTroops(defenderTroopLoss * (1 - share));
+        } else {
+          targetPlayer.removeTroops(defenderTroopLoss);
+        }
       }
       this._owner.conquer(tileToConquer);
       this.handleDeadDefender();
     }
+  }
+
+  /** The defender's largest stationed army covering `tile`, if any. */
+  private defendingArmy(tile: TileRef, defender: Player): Unit | null {
+    if (
+      !this.mg.hasUnitNearby(
+        tile,
+        ARMY_DEFENSE_RANGE,
+        UnitType.Army,
+        defender.id(),
+      )
+    ) {
+      return null;
+    }
+    let best: Unit | null = null;
+    for (const { unit } of this.mg.nearbyUnits(
+      tile,
+      ARMY_DEFENSE_RANGE,
+      UnitType.Army,
+    )) {
+      if (unit.owner() !== defender || !isStationed(unit)) continue;
+      if (best === null || unit.troops() > best.troops()) best = unit;
+    }
+    return best;
   }
 
   private attackLogicInput(
@@ -464,6 +509,7 @@ export class AttackExecution implements Execution {
     borderSize: number,
   ): AttackLogicInput {
     const defender = this.target.isPlayer() ? this.target : null;
+    const army = defender === null ? null : this.defendingArmy(tile, defender);
     // Same test as scanning nearbyUnits() for a post owned by the defender
     // (active, not under construction, within range), without building a
     // result array per conquered tile — this runs for every tile of every
@@ -489,12 +535,14 @@ export class AttackExecution implements Execution {
           : {
               type: defender.type(),
               numTiles: defender.numTilesOwned(),
-              troops: defender.troops(),
+              // A stationed army adds its troops to the defence of its area.
+              troops: defender.troops() + (army?.troops() ?? 0),
               isTraitor: defender.isTraitor(),
               isDisconnectedTeammate:
                 defender.isDisconnected() && this._owner.isOnSameTeam(defender),
             },
       defenderHasDefensePost,
+      defenderHasArmy: army !== null,
       falloutRatio: this.mg.hasFallout(tile)
         ? this.mg.numTilesWithFallout() / this.mg.numLandTiles()
         : null,

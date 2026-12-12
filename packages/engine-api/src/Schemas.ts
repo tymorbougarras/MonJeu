@@ -27,6 +27,7 @@ export type Intent =
   | AttackIntent
   | CancelAttackIntent
   | BoatAttackIntent
+  | ArmyIntent
   | CancelBoatIntent
   | AllianceRequestIntent
   | AllianceRejectIntent
@@ -56,6 +57,7 @@ export type AttackIntent = z.infer<typeof AttackIntentSchema>;
 export type CancelAttackIntent = z.infer<typeof CancelAttackIntentSchema>;
 export type SpawnIntent = z.infer<typeof SpawnIntentSchema>;
 export type BoatAttackIntent = z.infer<typeof BoatAttackIntentSchema>;
+export type ArmyIntent = z.infer<typeof ArmyIntentSchema>;
 export type EmbargoAllIntent = z.infer<typeof EmbargoAllIntentSchema>;
 export type CancelBoatIntent = z.infer<typeof CancelBoatIntentSchema>;
 export type AllianceRequestIntent = z.infer<typeof AllianceRequestIntentSchema>;
@@ -464,6 +466,14 @@ export const SpawnIntentSchema = z.object({
   tile: zb.uint(),
 });
 
+// SovNation: send `troops` of the national pool marching to `tile` (see
+// ArmyExecution): stationed inside the country, or attacking on that side.
+export const ArmyIntentSchema = z.object({
+  type: z.literal("army"),
+  troops: zb.float({ min: 0 }),
+  tile: zb.uint(),
+});
+
 export const BoatAttackIntentSchema = z.object({
   type: z.literal("boat"),
   // Not an int: troops are fractional throughout the sim (attackRatio *
@@ -755,6 +765,7 @@ export const IntentSchema = z.compile(
     SetLobbyScenarioIntentSchema,
     CrowdControlIntentSchema,
     SetLobbyMapIntentSchema,
+    ArmyIntentSchema,
   ]),
 );
 

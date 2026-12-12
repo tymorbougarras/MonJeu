@@ -220,6 +220,9 @@ export enum UnitType {
   MIRVWarhead = "MIRV Warhead",
   Train = "Train",
   Factory = "Factory",
+  // SovNation: a body of troops marching over its own land (no teleport),
+  // stationed to defend, or opening an attack on the side it marched to.
+  Army = "Army",
 }
 
 export enum TrainType {
