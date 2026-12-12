@@ -239,8 +239,24 @@ void main() {
   }
   vec3 finalRGB = mix(bgColor.rgb, glyphColor, iconAlpha);
 
+  // SovNation: a captured structure converting: a gold ring sweeps round
+  // it as it comes over, over a darker track.
+  if (vMarkedForDeletion >= 2.0) {
+    float p = vMarkedForDeletion - 2.0;
+    float ringR = radius * 0.82;
+    float ringW = max(radius * 0.11, fw * 1.5);
+    float onRing = 1.0 - smoothstep(ringW - fw, ringW + fw, abs(dist - ringR));
+    // Clockwise from the top.
+    float a = atan(vLocalPos.x, -vLocalPos.y) / 6.2831853 + 0.5;
+    float filled = step(a, p);
+    vec3 ringColor = mix(vec3(0.18, 0.12, 0.22), vec3(0.95, 0.78, 0.38), filled);
+    finalRGB = mix(finalRGB, ringColor, onRing * 0.95);
+    // Shape dimmed a little: not yours to use yet.
+    finalRGB *= 1.0 - 0.18 * (1.0 - onRing);
+  }
+
   // Red X overlay for units marked for deletion
-  if (vMarkedForDeletion > 0.5) {
+  if (vMarkedForDeletion > 0.5 && vMarkedForDeletion < 1.5) {
     float lineW = max(0.025, fw * 1.5);
     float d1 = abs(vLocalPos.x - vLocalPos.y) * 0.7071; // dist to y=x diagonal
     float d2 = abs(vLocalPos.x + vLocalPos.y) * 0.7071; // dist to y=-x diagonal

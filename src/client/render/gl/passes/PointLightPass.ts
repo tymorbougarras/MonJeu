@@ -9,7 +9,21 @@ import type { Config } from "@sovnation/engine-lib/configuration/Config";
 import type { RendererConfig, UnitState } from "../../types";
 import {
   SMOOTHED_NUKE_TYPES,
+  UT_AIRCRAFT_CARRIER,
+  UT_AIRPORT,
   UT_ATOM_BOMB,
+  UT_CARGO_PLANE,
+  UT_COASTAL_BATTERY,
+  UT_FARM,
+  UT_FISHERY,
+  UT_GAS_FIELD,
+  UT_GOLD_MINE,
+  UT_GRAIN_FIELDS,
+  UT_LUMBER_CAMP,
+  UT_OIL_WELL,
+  UT_PLANTATION,
+  UT_RARE_EARTH_MINE,
+  UT_URANIUM_MINE,
   UT_CITY,
   UT_DEFENSE_POST,
   UT_FACTORY,
@@ -60,6 +74,29 @@ const LIGHT_CONFIGS: Record<string, LightConfig> = {
   // lights blend additively — keep per-unit intensity low (~a trade ship's
   // brightness ÷ car count) so the train corridor doesn't blow out.
   [UT_TRAIN]: { r: 1.0, g: 0.85, b: 0.5, radius: 6, intensity: 0.5 },
+  // SovNation structures: built land glows at night. Farms and fields are
+  // dim farmhouse lamps; airports a cool runway white; extraction sites a
+  // warm work light, oil and gas a flare. Submarines stay dark (stealth).
+  [UT_FARM]: { r: 1.0, g: 0.82, b: 0.5, radius: 10, intensity: 0.6 },
+  [UT_AIRPORT]: { r: 0.85, g: 0.92, b: 1.0, radius: 16, intensity: 1.2 },
+  [UT_COASTAL_BATTERY]: {
+    r: 1.0,
+    g: 0.78,
+    b: 0.45,
+    radius: 12,
+    intensity: 1.0,
+  },
+  [UT_AIRCRAFT_CARRIER]: { r: 0.9, g: 0.9, b: 1.0, radius: 12, intensity: 2.6 },
+  [UT_CARGO_PLANE]: { r: 1.0, g: 0.95, b: 0.85, radius: 5, intensity: 1.6 },
+  [UT_OIL_WELL]: { r: 1.0, g: 0.55, b: 0.2, radius: 12, intensity: 1.3 },
+  [UT_GAS_FIELD]: { r: 1.0, g: 0.6, b: 0.25, radius: 12, intensity: 1.3 },
+  [UT_GOLD_MINE]: { r: 1.0, g: 0.8, b: 0.45, radius: 10, intensity: 0.8 },
+  [UT_URANIUM_MINE]: { r: 0.7, g: 1.0, b: 0.6, radius: 10, intensity: 0.8 },
+  [UT_RARE_EARTH_MINE]: { r: 0.85, g: 0.8, b: 1.0, radius: 10, intensity: 0.8 },
+  [UT_LUMBER_CAMP]: { r: 1.0, g: 0.7, b: 0.4, radius: 8, intensity: 0.6 },
+  [UT_GRAIN_FIELDS]: { r: 1.0, g: 0.82, b: 0.5, radius: 8, intensity: 0.5 },
+  [UT_PLANTATION]: { r: 1.0, g: 0.82, b: 0.5, radius: 8, intensity: 0.5 },
+  [UT_FISHERY]: { r: 0.95, g: 0.88, b: 0.7, radius: 9, intensity: 0.7 },
 };
 
 const FLOATS_PER_LIGHT = 6;

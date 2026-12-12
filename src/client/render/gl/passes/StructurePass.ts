@@ -312,8 +312,12 @@ export class StructurePass {
     this.hoverOwner = ownerID;
   }
 
-  updateStructures(units: Map<number, UnitState>): void {
+  /** Whether some structure is converting (its ring moves each tick). */
+  hasConverting = false;
+
+  updateStructures(units: Map<number, UnitState>, tick = 0): void {
     let count = 0;
+    this.hasConverting = false;
 
     for (const unit of units.values()) {
       if (!unit.isActive) continue;
@@ -328,11 +332,25 @@ export class StructurePass {
 
       this.instanceBuf.float32[off + 0] = x;
       this.instanceBuf.float32[off + 1] = y;
-      this.instanceBuf.float32[off + 2] = unit.ownerID;
+      // SovNation: a captured structure keeps its old owner's colour while
+      // it converts, with a gold ring filling as it does (2 + progress in
+      // the deletion slot).
+      const start = unit.conversionStart ?? null;
+      const end = unit.conversionEnd ?? null;
+      const converting =
+        start !== null && end !== null && end > start && tick < end;
+      if (converting) this.hasConverting = true;
+      this.instanceBuf.float32[off + 2] =
+        converting && unit.lastOwnerID !== null
+          ? unit.lastOwnerID
+          : unit.ownerID;
       this.instanceBuf.float32[off + 3] = unit.underConstruction ? 1 : 0;
       this.instanceBuf.float32[off + 4] = atlasIdx;
-      this.instanceBuf.float32[off + 5] =
-        unit.markedForDeletion !== false ? 1 : 0;
+      this.instanceBuf.float32[off + 5] = converting
+        ? 2 + Math.min(0.999, Math.max(0, (tick - start) / (end - start)))
+        : unit.markedForDeletion !== false
+          ? 1
+          : 0;
 
       count++;
     }

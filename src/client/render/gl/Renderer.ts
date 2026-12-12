@@ -965,6 +965,10 @@ export class GPURenderer {
     this.unitPass.setFrameTick(this.frameTick);
     this.unitPass.updateUnits(units, gameTick);
     this.samRadiusPass.setTick(gameTick);
+    // Converting structures' rings move with the game.
+    if (this.structurePass.hasConverting) {
+      this.structurePass.updateStructures(this.lastStructures, gameTick);
+    }
     this.barPass.updateBars(units, this.lastStructures, gameTick);
     this.pointLightPass.updateLights(units);
     this.heatManager.decayHeat();
@@ -1005,7 +1009,7 @@ export class GPURenderer {
 
   updateStructures(units: Map<number, UnitState>): void {
     this.lastStructures = units;
-    this.structurePass.updateStructures(units);
+    this.structurePass.updateStructures(units, this.sunTick);
     this.structureLevelPass.updateStructures(units);
     this.samRadiusPass.updateStructures(units);
     this.unitPass.setStructures(units);
