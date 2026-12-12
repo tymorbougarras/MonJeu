@@ -540,7 +540,7 @@ button:disabled {
 :is([aria-pressed="true"], [aria-checked="true"]):is(
     button,
     [role="button"]
-  ):not(.nav-menu-item, .sn-lang-btn) {
+  ):not(.nav-menu-item, .sn-lang-btn, .sn-on, .sn-on *) {
   border: 2px solid var(--sn-title-cream) !important;
   border-image: none !important;
   border-radius: 16px !important;
@@ -687,6 +687,61 @@ input[type="range"]::-moz-range-thumb {
 }
 :root:not(.reduce-motion) [role="tab"][aria-selected="true"] > div {
   animation: sn-grow-x 280ms steps(7, end) backwards;
+}
+
+/* o-button, the dialogs' action buttons: MUN'int's pills. The primary
+   one is the club's bordeaux, shaded, with a glow of its colour; the big
+   ones speak in the title face. */
+button.sn-obtn.sn-obtn:not(.sn-obtn-dangerLink, .sn-obtn-ghost) {
+  border-radius: 999px !important;
+}
+button.sn-obtn-primary.sn-obtn-primary:not(:disabled) {
+  background-color: #7d0f2f !important;
+  background-image:
+    var(--sn-sheen),
+    linear-gradient(180deg, #a01c44 0%, #7d0f2f 55%, #5c0a22 100%) !important;
+  box-shadow:
+    0 4px 0 0 rgb(0 0 0 / 0.45),
+    0 8px 26px -8px rgb(179 33 77 / 0.55) !important;
+}
+.sn-obtn-lg:not([class*="w-12"]) {
+  font-family: var(--font-title-l) !important;
+  font-size: 32px !important;
+  font-weight: 400 !important;
+  line-height: 1.1 !important;
+  letter-spacing: 0.06em !important;
+}
+@media (max-height: 700px) {
+  .sn-obtn-lg:not([class*="w-12"]) {
+    font-family: var(--font-title) !important;
+    font-size: 24px !important;
+  }
+}
+
+/* Picked cards (map, difficulty, mode, team count…): the cream outline of
+   selected things, over their bordeaux tint. */
+[class*="border-malibu-blue/50"][class*="bg-"][class] {
+  border: 2px solid var(--sn-title-cream) !important;
+  border-image: none !important;
+  box-shadow:
+    0 0 0 3px rgb(232 217 181 / 0.14),
+    0 8px 24px -10px rgb(232 217 181 / 0.45) !important;
+}
+
+/* On/off cards that are on (options, units): the bordeaux tint and a
+   quiet cream line, no glow; many are on at once. */
+.sn-on.sn-on[class] {
+  border: 1px solid rgb(232 217 181 / 0.42) !important;
+  border-image: none !important;
+  box-shadow: none !important;
+}
+
+/* Section heads of the game settings: an ink tile with a cream icon. */
+.sn-section-icon {
+  background: rgb(255 255 255 / 0.05) !important;
+  color: var(--sn-title-cream) !important;
+  box-shadow: inset 0 0 0 1px var(--sn-hairline);
+  border-radius: 10px !important;
 }
 
 /* Dialog titles in MUN'int's tall condensed capitals, white. */

@@ -71,12 +71,14 @@ sov-nav {
 .sn-brand:hover .sn-brand-mark {
   transform: translateY(-2px);
 }
-/* The wordmark is pixel art (scripts/sovnation/wordmark.py): shown at a
-   whole-number scale only, so every art pixel stays square. */
+/* The name in the club's condensed capitals (pixel Anton, whole sizes of
+   its 24px grid): SOV white, NATION cream. */
 .sn-brand-word {
-  width: 137px;
-  height: 25px;
-  image-rendering: pixelated;
+  font-family: var(--font-title);
+  font-size: 24px;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  color: var(--sn-white);
 }
 .sn-brand:hover .sn-brand-word {
   filter: brightness(1.12);
@@ -205,17 +207,16 @@ sov-home {
   }
 }
 .sn-emblem-halo {
-  /* MUN'int sets its logo on a disc with a gold ring around it: here a
-     night disc, so the emblem never sits on the busy backdrop, a gold ring,
-     and a ring of white dots turning a step at a time. */
+  /* A night disc under the emblem, so it never sits on the busy backdrop,
+     and a ring of faint white dots turning a step at a time, like the
+     dotted elements of MUN'int's site. */
   position: absolute;
   inset: -14%;
   background: radial-gradient(
     circle closest-side,
-    var(--sn-night) 0 72%,
-    var(--sn-gold) 72% 75%,
-    transparent 75% 84%,
-    rgb(255 255 255 / 0.85) 84% 87%,
+    var(--sn-night) 0 74%,
+    transparent 74% 84%,
+    rgb(255 255 255 / 0.55) 84% 87%,
     transparent 87%
   );
   mask:
@@ -258,18 +259,27 @@ sov-home {
 
 .sn-title {
   margin: 12px 0 0;
-  line-height: 0;
+  font-family: var(--font-title-l);
+  font-weight: 400;
+  font-size: 64px;
+  line-height: 1;
+  letter-spacing: 0.05em;
+  color: var(--sn-white);
+  text-shadow: 0 4px 0 rgb(0 0 0 / 0.4);
 }
-.sn-wordmark {
-  width: 411px; /* 3× the 137px art */
-  max-width: 100%;
-  height: auto;
-  image-rendering: pixelated;
-  filter: drop-shadow(0 6px 0 rgb(0 0 0 / 0.35));
+/* NATION in champagne, shaded down to gold. */
+.sn-title > span > span,
+.sn-brand-word > span {
+  color: var(--sn-champagne);
+  background: linear-gradient(180deg, #fff3d4 0%, #f1dca6 45%, #d7b46a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 @media (max-width: 480px) {
-  .sn-wordmark {
-    width: 274px; /* 2× */
+  .sn-title {
+    font-family: var(--font-title);
+    font-size: 48px;
   }
 }
 .sn-tagline {
@@ -653,7 +663,8 @@ sov-footer {
     --size: 160px;
   }
   .sn-title {
-    font-size: 42px;
+    font-family: var(--font-title);
+    font-size: 48px;
   }
 }
 @media (max-width: 640px) {

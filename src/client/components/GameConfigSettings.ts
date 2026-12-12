@@ -33,14 +33,18 @@ import type { MapPicker } from "./map/MapPicker";
 
 const ACTIVE_CARD =
   "bg-malibu-blue/20 border-malibu-blue/50 shadow-[var(--shadow-malibu-blue)]";
+// On/off cards (options, units, sliders) wear a quieter "on" than the
+// single choices (map, difficulty, mode): many of them are on at once.
+const ON_CARD = "bg-malibu-blue/20 border-malibu-blue/40 sn-on";
 const INACTIVE_CARD =
   "bg-white/5 border-white/10 hover:bg-white/10 hover:border-white/20";
 
 const DISABLED_CARD =
   "w-full rounded-xl border transition-all duration-200 opacity-30 grayscale cursor-not-allowed bg-white/5 border-white/5";
 
-function cardClass(active: boolean, extra = ""): string {
-  return `w-full rounded-xl border cursor-pointer transition-all duration-200 active:scale-95 ${extra} ${active ? ACTIVE_CARD : INACTIVE_CARD}`;
+function cardClass(active: boolean, extra = "", onOff = false): string {
+  const on = onOff ? ON_CARD : ACTIVE_CARD;
+  return `w-full rounded-xl border cursor-pointer transition-all duration-200 active:scale-95 ${extra} ${active ? on : INACTIVE_CARD}`;
 }
 
 const CARD_LABEL_CLASS =
@@ -77,6 +81,7 @@ function renderTextCardButton(
       class="${cardClass(
         active,
         cardExtraClass,
+        true,
       )} flex items-center justify-center"
       @click=${onClick}
     >
@@ -158,9 +163,11 @@ function renderSectionHeader(
   headerAction?: TemplateResult,
 ): TemplateResult {
   return html`
-    <div class="flex items-center gap-4 pb-2 border-b border-white/10">
+    <div
+      class="sn-section-head flex items-center gap-4 pb-2 border-b border-white/10"
+    >
       <div
-        class="w-8 h-8 rounded-lg flex items-center justify-center ${bgClass} ${colorClass}"
+        class="sn-section-icon w-8 h-8 rounded-lg flex items-center justify-center ${bgClass} ${colorClass}"
       >
         <svg
           xmlns="http://www.w3.org/2000/svg"
@@ -271,7 +278,7 @@ export class GameConfigSettings extends LitElement {
       data-advanced-settings-toggle
       @click=${this.toggleAdvanced}
       class="w-full flex items-center gap-3 px-4 py-3 rounded-xl border text-sm font-bold text-white uppercase tracking-wider transition-all duration-200 active:scale-[0.99] ${
-        expanded ? "bg-malibu-blue/20 border-malibu-blue/50" : INACTIVE_CARD
+        expanded ? ON_CARD : INACTIVE_CARD
       }"
     >
       <svg
@@ -388,6 +395,7 @@ export class GameConfigSettings extends LitElement {
           // Centered label; when checked the dropdown is added below it so the
           // label shifts up and the dropdown is reachable.
           "p-4 flex flex-col items-center justify-center gap-2 text-center",
+          true,
         )}"
         @click=${() => this.handleOptionToggle(toggle)}
       >
@@ -422,7 +430,7 @@ export class GameConfigSettings extends LitElement {
       const isEnabled = !disabledUnits.includes(type);
       return html`
         <button
-          class="${cardClass(isEnabled, "p-4 text-center")}"
+          class="${cardClass(isEnabled, "p-4 text-center", true)}"
           aria-pressed=${isEnabled}
           @click=${() => this.handleUnitToggle(type, isEnabled)}
         >
@@ -624,9 +632,7 @@ export class GameConfigSettings extends LitElement {
                 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
                   <div
                     class="col-span-2 rounded-xl p-4 flex flex-col justify-center border transition-all duration-200 ${
-                      settings.options.bots.value > 0
-                        ? ACTIVE_CARD
-                        : INACTIVE_CARD
+                      settings.options.bots.value > 0 ? ON_CARD : INACTIVE_CARD
                     }"
                   >
                     <fluent-slider
@@ -656,7 +662,7 @@ export class GameConfigSettings extends LitElement {
                       ? html`<div
                           class="col-span-2 rounded-xl p-4 flex flex-col justify-center border transition-all duration-200 ${
                             settings.options.nations.value > 0
-                              ? ACTIVE_CARD
+                              ? ON_CARD
                               : INACTIVE_CARD
                           }"
                         >

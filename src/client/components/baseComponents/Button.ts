@@ -100,7 +100,9 @@ export class OButton extends LitElement {
         : translateText(this.translationKey);
     const iconOnly = this.iconPosition === "only";
     const casing = this.uppercase ? "uppercase" : "normal-case";
-    const classes = `${this.BASE} ${casing} ${this.variantClasses()} ${this.sizeClasses()} ${this.widthClasses()}`;
+    // sn-obtn-*: SovNation's theme styles the variants and sizes (theme.css).
+    const sov = `sn-obtn sn-obtn-${this.variant} sn-obtn-${this.size}`;
+    const classes = `${this.BASE} ${casing} ${this.variantClasses()} ${this.sizeClasses()} ${this.widthClasses()} ${sov}`;
 
     return html`
       <button

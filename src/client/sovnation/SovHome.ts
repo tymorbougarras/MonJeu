@@ -71,12 +71,10 @@ export class SovHome extends LitElement {
             ></span>
             <span class="sn-emblem-shine"></span>
           </div>
-          <h1 class="sn-title">
-            <img
-              class="sn-wordmark"
-              src=${assetUrl("images/SovWordmark.png")}
-              alt="SovNation"
-            />
+          <!-- The name in MUN'int's condensed capitals: SOV white,
+               NATION cream. -->
+          <h1 class="sn-title" aria-label="SovNation">
+            <span aria-hidden="true">SOV<span>NATION</span></span>
           </h1>
           <div class="sn-ornament" aria-hidden="true">
             <span></span><i></i><span></span>
