@@ -41,6 +41,7 @@ import {
   SMOOTHED_NUKE_TYPES,
   TrainType,
   UT_AIRCRAFT_CARRIER,
+  UT_SUBMARINE,
   UT_ARMY,
   UT_ATOM_BOMB,
   UT_CARGO_PLANE,
@@ -84,6 +85,7 @@ const UNIT_ORDER = [
   UT_TRADE_SHIP,
   UT_WARSHIP,
   UT_AIRCRAFT_CARRIER,
+  UT_SUBMARINE,
   UT_CARGO_PLANE,
   UT_FIGHTER_JET,
   UT_TRANSPORT_PLANE,
@@ -501,6 +503,15 @@ export class UnitPass {
 
     for (const unit of units.values()) {
       if (!unit.isActive || unit.waitTicks > 0) continue;
+      // A submerged submarine is only seen by its owner and allies.
+      if (
+        unit.unitType === UT_SUBMARINE &&
+        !unit.targetable &&
+        unit.ownerID !== this.localPlayerID &&
+        !this.friendlyOwners.has(unit.ownerID)
+      ) {
+        continue;
+      }
 
       let atlasIdx = this.typeToAtlasCol.get(unit.unitType);
 

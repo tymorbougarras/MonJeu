@@ -27,7 +27,7 @@ export class MoveWarshipExecution implements Execution {
     // Cache warship list and build a lookup map — avoids repeated iteration
     const warshipMap = new Map(
       this.owner
-        .units(UnitType.Warship, UnitType.AircraftCarrier)
+        .units(UnitType.Warship, UnitType.AircraftCarrier, UnitType.Submarine)
         .map((u) => [u.id(), u]),
     );
     // Deduplicate ids so each warship is only moved once

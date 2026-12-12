@@ -1,0 +1,89 @@
+import {
+  Difficulty,
+  PlayerInfo,
+  PlayerType,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
+import { NationModernBehavior } from "@sovnation/engine/execution/nation/NationModernBehavior";
+import { Game, Player } from "@sovnation/engine/game/Game";
+import { setup } from "./util/Setup";
+import { executeTicks } from "./util/utils";
+
+/** Nations use armies, carriers and submarines by difficulty. */
+let game: Game;
+let nation: Player;
+let enemy: Player;
+
+async function start(difficulty: Difficulty, map: string) {
+  game = await setup(
+    map,
+    { infiniteGold: true, instantBuild: true, difficulty },
+    [
+      new PlayerInfo("nation", PlayerType.Nation, null, "nation_id"),
+      new PlayerInfo("enemy", PlayerType.Human, null, "enemy_id"),
+    ],
+  );
+  nation = game.player("nation_id");
+  enemy = game.player("enemy_id");
+}
+
+function own(p: Player, x0: number, x1: number, y0: number, y1: number) {
+  for (let x = x0; x < x1; x++) {
+    for (let y = y0; y < y1; y++) {
+      if (game.isLand(game.ref(x, y))) p.conquer(game.ref(x, y));
+    }
+  }
+}
+
+describe("NationModernBehavior", () => {
+  test("Medium stations an army facing an incoming attack", async () => {
+    await start(Difficulty.Medium, "big_plains");
+    own(nation, 0, 100, 0, 200);
+    own(enemy, 100, 200, 0, 200);
+    nation.addTroops(500_000);
+    enemy.addTroops(500_000);
+    game.addExecution(
+      new AttackExecution(100_000, enemy, nation.id(), null, true),
+    );
+    executeTicks(game, 3);
+    expect(nation.incomingAttacks().length).toBeGreaterThan(0);
+    new NationModernBehavior(new PseudoRandom(1), game, nation).act();
+    executeTicks(game, 2);
+    const [army] = nation.units(UnitType.Army);
+    expect(army).toBeDefined();
+  });
+
+  test("Easy never sends armies", async () => {
+    await start(Difficulty.Easy, "big_plains");
+    own(nation, 0, 100, 0, 200);
+    own(enemy, 100, 200, 0, 200);
+    nation.addTroops(500_000);
+    game.addExecution(
+      new AttackExecution(100_000, enemy, nation.id(), null, true),
+    );
+    executeTicks(game, 3);
+    new NationModernBehavior(new PseudoRandom(1), game, nation).act();
+    executeTicks(game, 2);
+    expect(nation.units(UnitType.Army)).toHaveLength(0);
+  });
+
+  test("Impossible builds carriers and submarines at its ports", async () => {
+    await start(Difficulty.Impossible, "half_land_half_ocean");
+    own(nation, 0, 8, 0, 16);
+    nation.buildUnit(UnitType.Port, game.ref(7, 8), {});
+    nation.addGold(100_000_000n);
+    const behavior = new NationModernBehavior(
+      new PseudoRandom(7),
+      game,
+      nation,
+    );
+    for (let i = 0; i < 300; i++) {
+      behavior.act();
+      executeTicks(game, 1);
+    }
+    expect(nation.units(UnitType.AircraftCarrier)).toHaveLength(2);
+    expect(nation.units(UnitType.Submarine)).toHaveLength(2);
+  });
+});

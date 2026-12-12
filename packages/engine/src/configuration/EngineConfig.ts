@@ -426,6 +426,11 @@ export class EngineConfig extends Config {
           (numUnits: number) => Math.min(6_000_000, (numUnits + 1) * 2_500_000),
           UnitType.AircraftCarrier,
         );
+      case UnitType.Submarine:
+        return this.costWrapper(
+          (numUnits: number) => Math.min(8_000_000, (numUnits + 1) * 4_000_000),
+          UnitType.Submarine,
+        );
       case UnitType.TransportShip:
       case UnitType.Shell:
       case UnitType.SAMMissile:

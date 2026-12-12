@@ -230,6 +230,9 @@ export class Config {
       case UnitType.AircraftCarrier:
         info = { maxHealth: 3000 };
         break;
+      case UnitType.Submarine:
+        info = { maxHealth: 600 };
+        break;
       case UnitType.Airport:
         info = {
           constructionDuration: this.instantBuild() ? 0 : 8 * 10,

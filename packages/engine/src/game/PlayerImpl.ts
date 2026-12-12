@@ -1641,6 +1641,7 @@ export class PlayerImpl implements Player {
         return this.portSpawn(targetTile, validTiles);
       case UnitType.Warship:
       case UnitType.AircraftCarrier:
+      case UnitType.Submarine:
         return this.warshipSpawn(targetTile);
       case UnitType.CargoPlane:
       case UnitType.FighterJet:
@@ -1721,6 +1722,12 @@ export class PlayerImpl implements Player {
       (silo) =>
         silo.isActive() && !silo.isInCooldown() && !silo.isUnderConstruction(),
     );
+    // Submarines carry atom bombs only.
+    if (nukeType === UnitType.AtomBomb) {
+      for (const sub of this.units(UnitType.Submarine)) {
+        if (sub.isActive() && !sub.isInCooldown()) readySilos.push(sub);
+      }
+    }
     readySilos.sort(
       (a, b) =>
         mg.manhattanDist(a.tile(), tile) - mg.manhattanDist(b.tile(), tile),

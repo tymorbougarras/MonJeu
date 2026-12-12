@@ -55,6 +55,7 @@ export const PACKED_UNIT_TYPES: readonly UnitType[] = [
   UnitType.TransportPlane, // 21
   UnitType.AircraftCarrier, // 22
   UnitType.Farm, // 23
+  UnitType.Submarine, // 24
 ] as const;
 
 const UNIT_TYPE_TO_INT = new Map<UnitType, number>(

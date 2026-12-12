@@ -235,6 +235,10 @@ export enum UnitType {
   AircraftCarrier = "Aircraft Carrier",
   // Farms speed up troop regrowth (cities raise the cap). Plains only.
   Farm = "Farm",
+  // A nuclear missile submarine: a mobile silo that carries one atom bomb.
+  // Stealthy: hidden unless near enemy ships, ports or airports, and
+  // revealed for a while after it fires.
+  Submarine = "Submarine",
 }
 
 export enum TrainType {
@@ -256,6 +260,7 @@ export const BuildableAttacks = unitTypeGroup([
   UnitType.MIRV,
   UnitType.Warship,
   UnitType.AircraftCarrier,
+  UnitType.Submarine,
 ] as const);
 
 export const Structures = unitTypeGroup([

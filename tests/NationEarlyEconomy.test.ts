@@ -406,7 +406,14 @@ describe("Nation structure upgrades", () => {
       {
         difficulty,
         gameMode: ffa,
-        disabledUnits: [UnitType.City, UnitType.Factory, UnitType.MissileSilo],
+        // Farms and airports are SovNation's, tested in their own files.
+        disabledUnits: [
+          UnitType.City,
+          UnitType.Factory,
+          UnitType.MissileSilo,
+          UnitType.Farm,
+          UnitType.Airport,
+        ],
       },
       { size: 200 },
     );
@@ -459,7 +466,11 @@ describe("Nation structure upgrades", () => {
   // Two cities and a port leave nothing else due, and are dense enough to upgrade a city.
   // The nation saves up 30M for a MIRV and a hydrogen bomb.
   function withCities(difficulty: Difficulty) {
-    const setup = setupCoast({ difficulty, gameMode: ffa });
+    const setup = setupCoast({
+      difficulty,
+      gameMode: ffa,
+      disabledUnits: [UnitType.Farm, UnitType.Airport],
+    });
     const { game, nation, cities } = setup;
     cities(2);
     nation.buildUnit(UnitType.Port, game.ref(24, 50), {});
@@ -717,5 +728,44 @@ describe("Nation structure pauses after saving up", () => {
     expect(behavior["isInPostSaveUpBlockedPhase"]()).toBe(false);
     behavior["_postSaveUpStartTick"] = game.ticks() - 150;
     expect(behavior["isInPostSaveUpBlockedPhase"]()).toBe(paused);
+  });
+});
+
+describe("SovNation structures", () => {
+  it.each([Difficulty.Hard, Difficulty.Impossible])(
+    "%s builds farms and an airport once its cities need them",
+    (difficulty) => {
+      const { game, nation, behavior, cities, built } = setupCoast({
+        difficulty,
+        gameMode: GameMode.FFA,
+      });
+      cities(4);
+      nation.buildUnit(UnitType.Port, game.ref(24, 50), {});
+      nation.addGold(1_000_000_000n);
+      game.endSpawnPhase();
+      for (let i = 0; i < 60; i++) {
+        behavior.handleStructures();
+        game.executeNextTick();
+      }
+      expect(built()).toContain(UnitType.Farm);
+      expect(built()).toContain(UnitType.Airport);
+    },
+  );
+
+  it("Easy never builds an airport", () => {
+    const { game, nation, behavior, cities, built } = setupCoast({
+      difficulty: Difficulty.Easy,
+      gameMode: GameMode.FFA,
+    });
+    cities(4);
+    nation.buildUnit(UnitType.Port, game.ref(24, 50), {});
+    nation.addGold(1_000_000_000n);
+    game.endSpawnPhase();
+    for (let i = 0; i < 60; i++) {
+      behavior.handleStructures();
+      game.executeNextTick();
+    }
+    expect(built()).toContain(UnitType.Farm);
+    expect(built()).not.toContain(UnitType.Airport);
   });
 });

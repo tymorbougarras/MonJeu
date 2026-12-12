@@ -102,6 +102,21 @@ KHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHK
 ...KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK...
 """
 
+# Long, low, rounded black cigar barely above the water: a sail (fin)
+# with dive planes, a missile hatch row, a vertical rudder at the stern.
+SUBMARINE = """
+...............KKK.............
+..............KBBBK............
+.............KKBHBKK...........
+.............KBBBBBK...........
+.KK......KKKKKBBBBBKKKKKKKK....
+KBK...KKKBBBBBBBBBBBBBBBBBBKKK.
+KBBKKKBBBCBBCBBCBBBBBBBBBBBBBBK
+KTBBBBBBBBBBBBBBBBBBBBBBBBBBBHK
+KBK..KKKMMMMMMMMMMMMMMMMMMMMKK.
+.KK.....KKKKKKKKKKKKKKKKKKKK...
+"""
+
 CARGO_PLANE = """
 .KKK.....................
 .KTTK....................
@@ -201,6 +216,19 @@ XX...X...XX
 ..XXXXXXX..
 ....XXX....
 """,
+    "submarine": """
+...........
+....XX.....
+....XX.....
+...XXXX....
+.XXXXXXXXX.
+XXXXXXXXXXX
+.XXXXXXXXX.
+...........
+.X.X.X.X.X.
+...........
+...........
+""",
     "carrier": """
 .....X.....
 ....XXX....
@@ -273,10 +301,11 @@ BADGES = {
     1: "trade",
     2: "warship",
     3: "carrier",
-    4: "cargo_plane",
-    5: "fighter",
-    6: "transport_plane",
-    13: "army",
+    4: "submarine",
+    5: "cargo_plane",
+    6: "fighter",
+    7: "transport_plane",
+    14: "army",
 }
 
 
@@ -328,6 +357,7 @@ COLUMNS = [
     TRADE_SHIP,
     WARSHIP,
     AIRCRAFT_CARRIER,
+    SUBMARINE,
     CARGO_PLANE,
     FIGHTER_JET,
     TRANSPORT_PLANE,
@@ -437,6 +467,7 @@ def main() -> None:
         ("tradeship", TRADE_SHIP),
         ("warship", WARSHIP),
         ("aircraftcarrier", AIRCRAFT_CARRIER),
+        ("submarine", SUBMARINE),
         ("cargoplane", CARGO_PLANE),
         ("fighterjet", FIGHTER_JET),
         ("transportplane", TRANSPORT_PLANE),

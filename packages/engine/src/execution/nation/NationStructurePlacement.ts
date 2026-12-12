@@ -4,6 +4,7 @@ import {
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { isFarmland } from "@sovnation/engine-lib/game/Climate";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { assertNever } from "@sovnation/engine-lib/Util";
 import { Game, Player, Unit } from "../../game/Game";
@@ -165,6 +166,10 @@ export class NationStructurePlacement {
         return this.portValue();
       case UnitType.SAMLauncher:
         return this.samLauncherValue(coverLand);
+      case UnitType.Farm:
+        return this.spreadInteriorValue(UnitType.Farm, true);
+      case UnitType.Airport:
+        return this.spreadInteriorValue(UnitType.Airport, false);
       default:
         throw new Error(`Value function not implemented for ${type}`);
     }
@@ -174,6 +179,33 @@ export class NationStructurePlacement {
    * Value function for MissileSilo.
    * Prefers high elevation, distance from border, and spacing from same-type structures.
    */
+  /**
+   * SovNation farms and airports: away from the border, spread out from
+   * their own kind. Farms only score on farmland (temperate plains).
+   */
+  private spreadInteriorValue(
+    type: UnitType,
+    farmland: boolean,
+  ): (tile: TileRef) => number {
+    const game = this.game;
+    const borderTiles = this.player.borderTiles();
+    const otherTiles = new Set(this.player.units(type).map((u) => u.tile()));
+    const { borderSpacing, structureSpacing } = this.spacingConstants();
+    const polar = game.config().polarClimate();
+    return (tile) => {
+      if (farmland && !isFarmland(game, tile, polar)) return -1_000_000;
+      let w = Math.min(
+        nearestTileDistCapped(game, borderTiles, tile, borderSpacing),
+        borderSpacing,
+      );
+      const others = new Set(otherTiles);
+      others.delete(tile);
+      const d = nearestTileDist(game, others, tile);
+      if (d !== Infinity) w += Math.min(d, structureSpacing * 2);
+      return w;
+    };
+  }
+
   private missileSiloValue(): (tile: TileRef) => number {
     const game = this.game;
     const borderTiles = this.player.borderTiles();

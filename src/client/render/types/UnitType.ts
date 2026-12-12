@@ -24,6 +24,7 @@ export const UT_TRAIN = "Train" as const;
 // SovNation
 export const UT_ARMY = "Army" as const;
 export const UT_AIRCRAFT_CARRIER = "Aircraft Carrier" as const;
+export const UT_SUBMARINE = "Submarine" as const;
 export const UT_CARGO_PLANE = "Cargo Plane" as const;
 export const UT_FIGHTER_JET = "Fighter Jet" as const;
 export const UT_TRANSPORT_PLANE = "Transport Plane" as const;
@@ -109,6 +110,7 @@ export const ALL_UNIT_TYPES = [
   UT_TRAIN,
   UT_ARMY,
   UT_AIRCRAFT_CARRIER,
+  UT_SUBMARINE,
   UT_CARGO_PLANE,
   UT_FIGHTER_JET,
   UT_TRANSPORT_PLANE,

@@ -274,6 +274,8 @@ const STRUCTURES = [
   UnitType.DefensePost,
   UnitType.SAMLauncher,
   UnitType.MissileSilo,
+  UnitType.Airport,
+  UnitType.Farm,
 ] as const;
 
 function nearbyWater(
@@ -361,6 +363,10 @@ function buildWarshipIntent(
   game: Game,
   p: Player,
   rand: PseudoRandom,
+  unit:
+    | UnitType.Warship
+    | UnitType.AircraftCarrier
+    | UnitType.Submarine = UnitType.Warship,
 ): Intent | null {
   const ports = p
     .units(UnitType.Port)
@@ -368,10 +374,10 @@ function buildWarshipIntent(
   const port = pick(rand, ports);
   if (port === null) return null;
   const water = nearbyWater(game, port.tile(), rand);
-  if (water === null || p.canBuild(UnitType.Warship, water) === false) {
+  if (water === null || p.canBuild(unit, water) === false) {
     return null;
   }
-  return { type: "build_unit", unit: UnitType.Warship, tile: water };
+  return { type: "build_unit", unit, tile: water };
 }
 
 function launchBombIntent(
@@ -381,7 +387,7 @@ function launchBombIntent(
   other: Player | null,
 ): Intent | null {
   const readySilos = p
-    .units(UnitType.MissileSilo)
+    .units(UnitType.MissileSilo, UnitType.Submarine)
     .filter(
       (s) => s.isActive() && !s.isInCooldown() && !s.isUnderConstruction(),
     );
@@ -484,7 +490,7 @@ function playIntent(game: Game, p: Player, rand: PseudoRandom): Intent | null {
     if (bombIntent !== null) return bombIntent;
   }
 
-  switch (rand.nextInt(0, 22)) {
+  switch (rand.nextInt(0, 25)) {
     case 0:
     case 1:
     case 2: {
@@ -585,6 +591,24 @@ function playIntent(game: Game, p: Player, rand: PseudoRandom): Intent | null {
         type: "mark_disconnected",
         isDisconnected: !p.isDisconnected() && rand.chance(3),
       };
+    case 22:
+      return buildWarshipIntent(
+        game,
+        p,
+        rand,
+        rand.chance(2) ? UnitType.AircraftCarrier : UnitType.Submarine,
+      );
+    case 23: {
+      if (other === null) return null;
+      const tile = randomOwnedTile(rand, other);
+      if (tile === null) return null;
+      return { type: "airlift", troops: p.troops() / 10, tile };
+    }
+    case 24: {
+      const tile = randomOwnedTile(rand, p);
+      if (tile === null) return null;
+      return { type: "army", troops: p.troops() / 10, tile };
+    }
   }
   return null;
 }

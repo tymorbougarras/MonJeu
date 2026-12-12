@@ -56,6 +56,22 @@ const SAM_RATIO_BY_DIFFICULTY: Record<Difficulty, number> = {
   [Difficulty.Impossible]: 0.3,
 };
 
+/** SovNation farm levels per city, keyed by difficulty */
+const FARM_RATIO_BY_DIFFICULTY: Record<Difficulty, number> = {
+  [Difficulty.Easy]: 0.25,
+  [Difficulty.Medium]: 0.4,
+  [Difficulty.Hard]: 0.5,
+  [Difficulty.Impossible]: 0.6,
+};
+
+/** SovNation airport levels per city, keyed by difficulty (none on Easy) */
+const AIRPORT_RATIO_BY_DIFFICULTY: Record<Difficulty, number> = {
+  [Difficulty.Easy]: 0,
+  [Difficulty.Medium]: 0.15,
+  [Difficulty.Hard]: 0.25,
+  [Difficulty.Impossible]: 0.3,
+};
+
 /** Port ratio per city in team games (not on Easy), where teammates are safe trade partners */
 const TEAM_PORT_RATIO = 1;
 
@@ -85,6 +101,15 @@ function getStructureRatios(
     },
     [UnitType.MissileSilo]: {
       ratioPerCity: 0.2,
+      perceivedCostIncreasePerOwned: 1,
+    },
+    // SovNation: farms keep the armies coming, airports bring air power.
+    [UnitType.Farm]: {
+      ratioPerCity: FARM_RATIO_BY_DIFFICULTY[difficulty],
+      perceivedCostIncreasePerOwned: 1,
+    },
+    [UnitType.Airport]: {
+      ratioPerCity: AIRPORT_RATIO_BY_DIFFICULTY[difficulty],
       perceivedCostIncreasePerOwned: 1,
     },
   };
@@ -748,7 +773,9 @@ export class NationStructureBehavior implements NukeFund {
     const buildOrder: UnitType[] = [
       UnitType.Port,
       UnitType.Factory,
+      UnitType.Farm,
       UnitType.SAMLauncher,
+      UnitType.Airport,
       UnitType.MissileSilo,
     ];
 

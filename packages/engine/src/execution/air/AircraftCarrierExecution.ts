@@ -12,6 +12,11 @@ import {
 import { WaterPathFinder } from "../../pathfinding/PathFinder";
 import { PathStatus } from "../../pathfinding/types";
 import { execSnapshotType } from "../../snapshot/ExecutionSnapshot";
+import {
+  restoreWaterPathFinder,
+  WaterPathFinderSchema,
+  waterPathFinderState,
+} from "../../snapshot/PathfinderSnapshots";
 import type {
   ExecRecord,
   SnapshotReader,
@@ -60,6 +65,7 @@ export class AircraftCarrierExecution implements Execution {
     this.carrier = this.input.owner.buildUnit(UnitType.AircraftCarrier, spawn, {
       patrolTile: this.input.patrolTile,
     });
+    this.input = this.carrier;
   }
 
   tick(ticks: number): void {
@@ -105,6 +111,7 @@ export class AircraftCarrierExecution implements Execution {
       return AircraftCarrierSnapshot.write({
         active: this.active,
         carrier: null,
+        pathfinder: null,
         owner: w.player(this.input.owner),
         patrolTile: this.input.patrolTile,
         lastFighterLaunch: this.lastFighterLaunch,
@@ -114,6 +121,7 @@ export class AircraftCarrierExecution implements Execution {
     return AircraftCarrierSnapshot.write({
       active: this.active,
       carrier: w.unit(carrier),
+      pathfinder: waterPathFinderState(this.pathfinder),
       owner: w.player(carrier.owner()),
       patrolTile: carrier.tile(),
       lastFighterLaunch: this.lastFighterLaunch,
@@ -127,7 +135,10 @@ export class AircraftCarrierExecution implements Execution {
       this.carrier = r.unit(s.carrier);
       this.input = this.carrier;
       this.mg = r.game;
-      this.pathfinder = new WaterPathFinder(r.game);
+      this.pathfinder =
+        s.pathfinder !== null
+          ? restoreWaterPathFinder(r.game, s.pathfinder)
+          : new WaterPathFinder(r.game);
     } else {
       this.carrier = null;
       this.input = { owner: r.player(s.owner), patrolTile: s.patrolTile };
@@ -138,6 +149,7 @@ export class AircraftCarrierExecution implements Execution {
 const CarrierStateSchema = z.object({
   active: z.boolean(),
   carrier: zRef().nullable(),
+  pathfinder: WaterPathFinderSchema.nullable(),
   owner: zInt(),
   patrolTile: zInt(),
   lastFighterLaunch: zInt(),

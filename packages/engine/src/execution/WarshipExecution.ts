@@ -140,7 +140,8 @@ export class WarshipExecution implements Execution {
     // Priority 2: Fight enemy warship (or carrier) if in range
     if (
       this.warship.targetUnit()?.type() === UnitType.Warship ||
-      this.warship.targetUnit()?.type() === UnitType.AircraftCarrier
+      this.warship.targetUnit()?.type() === UnitType.AircraftCarrier ||
+      this.warship.targetUnit()?.type() === UnitType.Submarine
     ) {
       this.shootTarget();
       this.patrol();
@@ -257,6 +258,7 @@ export class WarshipExecution implements Execution {
       UnitType.TransportShip,
       UnitType.Warship,
       UnitType.AircraftCarrier,
+      UnitType.Submarine,
     ]);
   }
 
@@ -266,6 +268,7 @@ export class WarshipExecution implements Execution {
         UnitType.TransportShip,
         UnitType.Warship,
         UnitType.AircraftCarrier,
+        UnitType.Submarine,
         UnitType.TradeShip,
       ],
       true,
@@ -318,6 +321,9 @@ export class WarshipExecution implements Execution {
 
       const type = unit.type();
 
+      // A submerged submarine can't be targeted until it is revealed.
+      if (type === UnitType.Submarine && !unit.isTargetable()) continue;
+
       // SovNation convoys: a transport sailing next to one of its owner's
       // warships is escorted; the escort must be sunk first.
       if (
@@ -368,7 +374,9 @@ export class WarshipExecution implements Execution {
       const typePriority =
         type === UnitType.TransportShip
           ? 0
-          : type === UnitType.Warship || type === UnitType.AircraftCarrier
+          : type === UnitType.Warship ||
+              type === UnitType.AircraftCarrier ||
+              type === UnitType.Submarine
             ? 1
             : 2;
 

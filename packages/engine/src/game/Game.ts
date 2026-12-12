@@ -149,6 +149,9 @@ export interface UnitParamsMap {
   [UnitType.AircraftCarrier]: {
     patrolTile: TileRef;
   };
+  [UnitType.Submarine]: {
+    patrolTile: TileRef;
+  };
 }
 
 // Type helper to get params type for a specific unit type

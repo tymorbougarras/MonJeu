@@ -3923,6 +3923,7 @@
     "missile_silo": "Missile Silo",
     "port": "Port",
     "sam_launcher": "SAM Launcher",
+    "submarine": "Nuclear Submarine",
     "warship": "Warship"
   },
   "update_available": {
