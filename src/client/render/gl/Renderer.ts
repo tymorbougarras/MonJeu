@@ -45,6 +45,7 @@ import { DefenseCoveragePass } from "./passes/DefenseCoveragePass";
 import { FalloutBloomPass } from "./passes/FalloutBloomPass";
 import { FalloutLightPass } from "./passes/FalloutLightPass";
 import { FxPass } from "./passes/fx-pass";
+import { GlobePass } from "./passes/GlobePass";
 import { LightmapPass } from "./passes/LightmapPass";
 import { MapLayerPass } from "./passes/MapLayerPass";
 import { MoveIndicatorPass } from "./passes/MoveIndicatorPass";
@@ -80,6 +81,7 @@ import {
   MAX_TRAIL_COLORS,
 } from "./utils/ColorUtils";
 import { renderDpr } from "./utils/Dpr";
+import { globeAmount } from "./utils/Globe";
 import {
   createTexture2D,
   toScreen,
@@ -162,6 +164,7 @@ export class GPURenderer {
   private regionHighlightPass: RegionHighlightPass;
   private coastalWallPass: CoastalWallPass;
   private builtLandPass: BuiltLandPass;
+  private globePass: GlobePass;
   private samRadiusPass: SAMRadiusPass;
   private crosshairPass: CrosshairPass;
   private railroadPass: RailroadPass;
@@ -439,6 +442,7 @@ export class GPURenderer {
       this.res.tileTex,
     );
     this.builtLandPass = new BuiltLandPass(gl, this.res.tileTex);
+    this.globePass = new GlobePass(gl, mapW, mapH);
 
     // --- Defense coverage (needs tileTex) — per-tile "defended by same-owner
     // post" flag, stamped one instanced circle per post. Replaces the old
@@ -1353,6 +1357,11 @@ export class GPURenderer {
     const zoom = this.camera.zoom;
     const cw = this.canvas.width;
     const ch = this.canvas.height;
+    const morph = globeAmount(zoom, cw, ch, this.mapW, this.mapH);
+    if (morph > 0.001) {
+      this.renderGlobe(cam, cw, ch, morph);
+      return;
+    }
     const compositingActive = this.isLightCompositingActive();
 
     if (compositingActive) {
@@ -1375,6 +1384,56 @@ export class GPURenderer {
     }
 
     this.renderOverlays(cam, zoom);
+  }
+
+  /**
+   * SovNation globe: the whole flat map (with its borders, names and
+   * structures) drawn into the globe's texture, then wrapped on the ball.
+   */
+  private renderGlobe(
+    cam: Float32Array,
+    cw: number,
+    ch: number,
+    morph: number,
+  ): void {
+    const gl = this.gl;
+    const whole = GlobePass.wholeMapMatrix(this.mapW, this.mapH);
+    const t = this.globePass.target;
+    // Same day/night as the flat map, so the switch doesn't pop.
+    if (this.isLightCompositingActive()) {
+      const scene = this.globePass.sceneTarget;
+      const sceneTex = toTarget(gl, scene, () => this.drawBaseLayer(whole));
+      const lightTex = this.lightmapPass.draw(whole, t.w, t.h, this.frameTick);
+      toTarget(gl, t, () =>
+        this.nightCompositePass.draw(
+          sceneTex,
+          lightTex,
+          whole,
+          this.mapW,
+          this.mapH,
+        ),
+      );
+      gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
+      gl.viewport(0, 0, t.w, t.h);
+      this.renderOverlays(whole, t.w / this.mapW);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    } else {
+      toTarget(gl, t, () => {
+        this.drawBaseLayer(whole);
+        this.renderOverlays(whole, t.w / this.mapW);
+      });
+    }
+    const [bgR, bgG, bgB] = hexToRgb(this.settings.terrain.backgroundColor) ?? [
+      60, 60, 60,
+    ];
+    const frontLon = (this.camera.offsetX / this.mapW - 0.5) * 2 * Math.PI;
+    toScreen(gl, cw, ch, () =>
+      this.globePass.draw(cam, this.mapW, this.mapH, cw, ch, morph, frontLon, [
+        bgR / 255,
+        bgG / 255,
+        bgB / 255,
+      ]),
+    );
   }
 
   private isLightCompositingActive(): boolean {
@@ -1606,6 +1665,7 @@ export class GPURenderer {
     this.regionHighlightPass.dispose();
     this.coastalWallPass.dispose();
     this.builtLandPass.dispose();
+    this.globePass.dispose();
     this.samRadiusPass.dispose();
     this.crosshairPass.dispose();
     this.structurePass.dispose();

@@ -98,6 +98,8 @@ describe("PlayerInfoOverlay", () => {
   const makeGame = (myPlayer: unknown, isReplay = false) => ({
     isValidCoord: () => true,
     ref: () => 42,
+    // Water: no terrain note.
+    isLand: () => false,
     owner: () => hovered,
     myPlayer: () => myPlayer,
     inSpawnPhase: () => false,

@@ -1595,6 +1595,8 @@ export class ClientGameRunner {
     if (!this.isActive || this.renderer.uiState.ghostStructure !== null) {
       return;
     }
+    // On the globe the map is curved: a click wouldn't land where it shows.
+    if ((this.renderer.transformHandler.globeAmount?.() ?? 0) > 0.15) return;
     const cell = this.renderer.transformHandler.screenToWorldCoordinates(
       event.x,
       event.y,

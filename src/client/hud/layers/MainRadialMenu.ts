@@ -102,6 +102,8 @@ export class MainRadialMenu implements Controller {
       const request = {};
       this.menuRequest = request;
       this.pendingDonations.clear();
+      // Not on the globe: the curved map doesn't match the click.
+      if ((this.transformHandler.globeAmount?.() ?? 0) > 0.15) return;
       const worldCoords = this.transformHandler.screenToWorldCoordinates(
         event.x,
         event.y,

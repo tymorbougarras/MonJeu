@@ -64,6 +64,7 @@ describe("EventsDisplay handlers", () => {
     isAlive: () => true,
     isFriendly: (p: { smallID: () => number }) => p.smallID() === 2,
     isRequestingAllianceWith: () => true,
+    incomingAttacks: () => [],
   };
   const friend = {
     smallID: () => 2,

@@ -30,6 +30,7 @@ vi.mock("../../src/client/render/gl/Renderer", () => ({
     setLayerAlpha() {}
     setLayerDestroyedMask() {}
     flushTileDrip() {}
+    setPolarClimate() {}
   },
 }));
 

@@ -6,6 +6,7 @@ import {
   ZOOM_DELTA_DIVISOR,
   ZoomEvent,
 } from "./InputHandler";
+import { globeAmount, minGlobeZoom } from "./render/gl/utils/Globe";
 import { GameView, PlayerView, UnitView } from "./view";
 
 export class GoToPlayerEvent implements GameEvent {
@@ -316,8 +317,9 @@ export class TransformHandler {
     const zoomFactor = 1 + event.delta / ZOOM_DELTA_DIVISOR;
     this.scale /= zoomFactor;
 
-    // Clamp the scale to prevent extreme zooming
-    this.scale = Math.max(0.2, Math.min(20, this.scale));
+    // Clamp the scale to prevent extreme zooming. Below the whole flat map
+    // the view rolls up into the globe, down to the whole globe.
+    this.scale = Math.max(this.minScale(), Math.min(20, this.scale));
 
     const canvasCoords = this.screenToCanvasCoordinates(event.x, event.y);
 
@@ -333,7 +335,39 @@ export class TransformHandler {
     this.offsetY =
       zoomPointY - (canvasCoords.y - this.game.height() / 2) / this.scale;
     this.clampOffsets();
+    this.centerForGlobe();
     this.changed = true;
+  }
+
+  private minScale(): number {
+    const { width, height } = this.boundingRect();
+    return Math.min(
+      0.2,
+      minGlobeZoom(width, height, this.game.width(), this.game.height()),
+    );
+  }
+
+  /** How much of the globe is showing (0 = flat map, 1 = whole globe). */
+  globeAmount(): number {
+    const { width, height } = this.boundingRect();
+    return globeAmount(
+      this.scale,
+      width,
+      height,
+      this.game.width(),
+      this.game.height(),
+    );
+  }
+
+  /** As the map rolls up into the globe, ease the view to the map's centre. */
+  private centerForGlobe() {
+    const t = this.globeAmount();
+    if (t <= 0) return;
+    const { width, height } = this.boundingRect();
+    const cx = -(width - this.game.width()) / (2 * this.scale);
+    const cy = -(height - this.game.height()) / (2 * this.scale);
+    this.offsetX += (cx - this.offsetX) * t;
+    this.offsetY += (cy - this.offsetY) * t;
   }
 
   private clampOffsets() {
