@@ -1,4 +1,4 @@
-import type { Cosmetics } from "@openfront/shared/CosmeticSchemas";
+import type { Cosmetics } from "@sovnation/shared/CosmeticSchemas";
 
 // After a failed catalogue fetch, the next request waits this long. The lobby
 // tag, hover summary and panel ask on every render (the summary and panel

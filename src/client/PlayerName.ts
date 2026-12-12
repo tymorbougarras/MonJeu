@@ -1,13 +1,13 @@
 import {
   RENDERABLE_NAME_CHAR_RE,
   RENDERABLE_NAME_HAS_ALNUM_RE,
-} from "@openfront/engine-api/Schemas";
-import { resolveTribeNameData } from "@openfront/engine-lib/execution/utils/TribeNames";
-import { ANON_WORDS, anonWordName } from "@openfront/shared/AnonNames";
+} from "@sovnation/engine-api/Schemas";
+import { resolveTribeNameData } from "@sovnation/engine-lib/execution/utils/TribeNames";
+import { ANON_WORDS, anonWordName } from "@sovnation/shared/AnonNames";
 import {
   isTemporaryUsername,
   type UserMeResponse,
-} from "@openfront/shared/ApiSchemas";
+} from "@sovnation/shared/ApiSchemas";
 import {
   ACCOUNT_NAME_CHAR_RE,
   MAX_ACCOUNT_USERNAME_LENGTH,

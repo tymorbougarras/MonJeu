@@ -1,4 +1,4 @@
-import { AllPlayers, MessageType } from "@openfront/engine-api/game/GameTypes";
+import { AllPlayers, MessageType } from "@sovnation/engine-api/game/GameTypes";
 import {
   AllianceExpiredUpdate,
   AllianceRequestReplyUpdate,
@@ -11,8 +11,8 @@ import {
   GameUpdateType,
   TargetPlayerUpdate,
   UnitIncomingUpdate,
-} from "@openfront/engine-api/game/GameUpdates";
-import { EventBus } from "@openfront/shared/EventBus";
+} from "@sovnation/engine-api/game/GameUpdates";
+import { EventBus } from "@sovnation/shared/EventBus";
 import { html, LitElement } from "lit";
 import { customElement, query, state } from "lit/decorators.js";
 import { DirectiveResult } from "lit/directive.js";
@@ -30,7 +30,7 @@ import { GoToPlayerEvent, GoToUnitEvent } from "../../TransformHandler";
 import { GameView, PlayerView, UnitView } from "../../view";
 import { onlyImages } from "./OnlyImages";
 
-import { renderNumber, renderTroops } from "@openfront/engine-lib/Format";
+import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
 import { PlaySoundEffectEvent } from "../../sound/Sounds";
 import { UIState } from "../../UIState";
 import {

@@ -5,9 +5,9 @@ import {
   PlayerType,
   RankedType,
   Team,
-} from "@openfront/engine-api/game/GameTypes";
-import { WinCheckExecution } from "@openfront/engine/execution/WinCheckExecution";
-import { Player } from "@openfront/engine/game/Game";
+} from "@sovnation/engine-api/game/GameTypes";
+import { WinCheckExecution } from "@sovnation/engine/execution/WinCheckExecution";
+import { Player } from "@sovnation/engine/game/Game";
 import { playerInfo, setup } from "../../util/Setup";
 
 describe("WinCheckExecution", () => {

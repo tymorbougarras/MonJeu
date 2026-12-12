@@ -31,7 +31,7 @@ vi.mock("../../../src/client/Utils", () => ({
     params ? `${key} ${JSON.stringify(params)}` : key,
 }));
 
-import type { JingleJamPackTier } from "@openfront/shared/ApiSchemas";
+import type { JingleJamPackTier } from "@sovnation/shared/ApiSchemas";
 import { JingleJamPackModal } from "../../../src/client/JingleJamPackModal";
 import {
   isTiltifyDonateUrl,

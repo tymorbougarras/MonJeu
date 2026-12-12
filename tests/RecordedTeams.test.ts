@@ -11,25 +11,25 @@ import {
   PlayerType,
   Quads,
   Trios,
-} from "@openfront/engine-api/game/GameTypes";
-import { MapManifest } from "@openfront/engine-api/game/MapFiles";
-import { maps } from "@openfront/engine-api/game/Maps.gen";
-import { GameConfig, TeamCountConfig } from "@openfront/engine-api/Schemas";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
-import { simpleHash } from "@openfront/engine-lib/Util";
-import { createNationsForGame } from "@openfront/engine/game/NationCreation";
+} from "@sovnation/engine-api/game/GameTypes";
+import { MapManifest } from "@sovnation/engine-api/game/MapFiles";
+import { maps } from "@sovnation/engine-api/game/Maps.gen";
+import { GameConfig, TeamCountConfig } from "@sovnation/engine-api/Schemas";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { simpleHash } from "@sovnation/engine-lib/Util";
+import { createNationsForGame } from "@sovnation/engine/game/NationCreation";
 import {
   createPartialGameRecord,
   replacer,
   toWireGameStartInfo,
-} from "@openfront/shared/SharedUtil";
+} from "@sovnation/shared/SharedUtil";
 import {
   ArchivedAnalyticsRecordSchema,
   GameRecordSchema,
   PlayerRecord,
   WireGameStartInfo,
   WirePlayerSchema,
-} from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/WireSchemas";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";

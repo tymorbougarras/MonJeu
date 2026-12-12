@@ -2,8 +2,8 @@ import {
   CustomGameMap,
   GameMapSize,
   GameMapType,
-} from "@openfront/engine-api/game/GameTypes";
-import type { UserMeResponse } from "@openfront/shared/ApiSchemas";
+} from "@sovnation/engine-api/game/GameTypes";
+import type { UserMeResponse } from "@sovnation/shared/ApiSchemas";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../src/client/Cosmetics", () => ({

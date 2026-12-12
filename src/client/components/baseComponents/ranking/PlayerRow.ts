@@ -1,5 +1,5 @@
-import { renderNumber } from "@openfront/engine-lib/Format";
-import { assetUrl } from "@openfront/shared/AssetUrls";
+import { renderNumber } from "@sovnation/engine-lib/Format";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
 import {
   LitElement,
   html,

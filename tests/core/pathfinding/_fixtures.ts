@@ -7,11 +7,11 @@ import {
   GameMode,
   GameType,
   TeamGameSpawnAreas,
-} from "@openfront/engine-api/game/GameTypes";
-import { GameConfig } from "@openfront/engine-api/Schemas";
-import { GameMapImpl } from "@openfront/engine-lib/game/GameMapImpl";
-import { Game } from "@openfront/engine/game/Game";
-import { createGame as createGameImpl } from "@openfront/engine/game/GameImpl";
+} from "@sovnation/engine-api/game/GameTypes";
+import { GameConfig } from "@sovnation/engine-api/Schemas";
+import { GameMapImpl } from "@sovnation/engine-lib/game/GameMapImpl";
+import { Game } from "@sovnation/engine/game/Game";
+import { createGame as createGameImpl } from "@sovnation/engine/game/GameImpl";
 import { TestConfig } from "../../util/TestConfig";
 
 export const W = "W"; // Water

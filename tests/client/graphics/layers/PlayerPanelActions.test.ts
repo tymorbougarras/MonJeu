@@ -23,7 +23,7 @@ vi.mock("../../../../src/client/Utils", () => ({
   renderDuration: vi.fn(),
   showToast: vi.fn(),
 }));
-vi.mock("@openfront/engine-lib/Format", () => ({
+vi.mock("@sovnation/engine-lib/Format", () => ({
   renderNumber: vi.fn(),
   renderTroops: vi.fn(),
 }));
@@ -43,9 +43,9 @@ import {
   AllPlayers,
   GameType,
   PlayerType,
-} from "@openfront/engine-api/game/GameTypes";
-import { flattenedEmojiTable } from "@openfront/engine-api/Schemas";
-import { EventBus } from "@openfront/shared/EventBus";
+} from "@sovnation/engine-api/game/GameTypes";
+import { flattenedEmojiTable } from "@sovnation/engine-api/Schemas";
+import { EventBus } from "@sovnation/shared/EventBus";
 import { actionButton } from "../../../../src/client/components/ui/ActionButton";
 import { ShowPlayerChatEvent } from "../../../../src/client/hud/layers/ChatModal";
 import { ShowPlayerEmojiMenuEvent } from "../../../../src/client/hud/layers/EmojiTable";

@@ -1,6 +1,6 @@
-import { Emoji, flattenedEmojiTable } from "@openfront/engine-api/Schemas";
-import { Cosmetics } from "@openfront/shared/CosmeticSchemas";
-import { PlayerPattern } from "@openfront/shared/WireSchemas";
+import { Emoji, flattenedEmojiTable } from "@sovnation/engine-api/Schemas";
+import { Cosmetics } from "@sovnation/shared/CosmeticSchemas";
+import { PlayerPattern } from "@sovnation/shared/WireSchemas";
 import {
   LOBBY_PRESETS_KEY,
   LobbyPreset,

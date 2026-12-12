@@ -1,14 +1,14 @@
-import { GameMode } from "@openfront/engine-api/game/GameTypes";
+import { GameMode } from "@sovnation/engine-api/game/GameTypes";
 import {
   ID,
   isValidGameID,
   MAX_USERNAME_LENGTH,
-} from "@openfront/engine-api/Schemas";
-import { adjustForTeams } from "@openfront/engine-lib/game/TeamAssignment";
-import { CloseCode, CloseReason } from "@openfront/shared/CloseCodes";
-import { GameEnv } from "@openfront/shared/configuration/Env";
-import type { PlayerCardRefs } from "@openfront/shared/PlayerCardSchemas";
-import { generateID, replacer } from "@openfront/shared/SharedUtil";
+} from "@sovnation/engine-api/Schemas";
+import { adjustForTeams } from "@sovnation/engine-lib/game/TeamAssignment";
+import { CloseCode, CloseReason } from "@sovnation/shared/CloseCodes";
+import { GameEnv } from "@sovnation/shared/configuration/Env";
+import type { PlayerCardRefs } from "@sovnation/shared/PlayerCardSchemas";
+import { generateID, replacer } from "@sovnation/shared/SharedUtil";
 import {
   ClientMessage,
   ClientPlatformSchema,
@@ -21,15 +21,15 @@ import {
   parseClientAnonymize,
   ScheduledPublicGameTypeSchema,
   ServerErrorMessage,
-} from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/WireSchemas";
 import {
   CreateGameInputSchema,
   isPrivateGameInput,
-} from "@openfront/shared/WorkerSchemas";
+} from "@sovnation/shared/WorkerSchemas";
 import {
   decodeClientMessage,
   encodeServerMessage,
-} from "@openfront/shared/ZbinWire";
+} from "@sovnation/shared/ZbinWire";
 import compression from "compression";
 import express, { NextFunction, Request, Response } from "express";
 import rateLimit from "express-rate-limit";

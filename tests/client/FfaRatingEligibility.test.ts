@@ -3,8 +3,8 @@ import {
   GameType,
   PlayerType,
   RankedType,
-} from "@openfront/engine-api/game/GameTypes";
-import type { GameConfig } from "@openfront/engine-api/Schemas";
+} from "@sovnation/engine-api/game/GameTypes";
+import type { GameConfig } from "@sovnation/engine-api/Schemas";
 import { describe, expect, it } from "vitest";
 import {
   ffaRatingGameOf,

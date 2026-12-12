@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import { GameMapType, GameMode } from "@openfront/engine-api/game/GameTypes";
-import type { GameConfig } from "@openfront/engine-api/Schemas";
+import { GameMapType, GameMode } from "@sovnation/engine-api/game/GameTypes";
+import type { GameConfig } from "@sovnation/engine-api/Schemas";
 import type {
   PublicGameInfo,
   PublicGames,
-} from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/WireSchemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ClientEnv } from "../src/client/ClientEnv";
 // This named import also registers <game-mode-selector> as a side effect.

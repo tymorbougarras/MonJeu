@@ -1,11 +1,11 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { NukeExecution } from "@openfront/engine/execution/NukeExecution";
-import { Game, Player } from "@openfront/engine/game/Game";
+} from "@sovnation/engine-api/game/GameTypes";
+import { NukeExecution } from "@sovnation/engine/execution/NukeExecution";
+import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "../util/Setup";
 import { constructionExecution } from "../util/utils";
 

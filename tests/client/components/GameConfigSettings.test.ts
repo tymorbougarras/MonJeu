@@ -2,7 +2,7 @@ import {
   Difficulty,
   GameMapType,
   GameMode,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import "../../../src/client/components/GameConfigSettings";
 import type {
   GameConfigSettings,

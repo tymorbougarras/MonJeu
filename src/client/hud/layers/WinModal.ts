@@ -1,18 +1,18 @@
-import { GameType } from "@openfront/engine-api/game/GameTypes";
-import { GameUpdateType } from "@openfront/engine-api/game/GameUpdates";
+import { GameType } from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import type {
   AllPlayersStats,
   ClientID,
   Winner,
-} from "@openfront/engine-api/Schemas";
+} from "@sovnation/engine-api/Schemas";
 import type {
   GameXpEligible,
   Progress,
   UserMeResponse,
-} from "@openfront/shared/ApiSchemas";
-import { assetUrl } from "@openfront/shared/AssetUrls";
-import type { Cosmetics, Pattern } from "@openfront/shared/CosmeticSchemas";
-import { EventBus } from "@openfront/shared/EventBus";
+} from "@sovnation/shared/ApiSchemas";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
+import type { Cosmetics, Pattern } from "@sovnation/shared/CosmeticSchemas";
+import { EventBus } from "@sovnation/shared/EventBus";
 import { html, LitElement, nothing, PropertyValues, TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import {
@@ -101,6 +101,7 @@ import {
 } from "../../ProvisionalXpAtDeath";
 import { requeueModeForGame } from "../../RequeueUrl";
 import { PlaySoundEffectEvent } from "../../sound/Sounds";
+import { sovPromos } from "../../sovnation/SovFeatures";
 import { StoreTracker } from "../../StoreTracking";
 import { SendWinnerEvent } from "../../Transport";
 import { UserSettings } from "../../UserSettings";
@@ -784,6 +785,7 @@ export class WinModal extends LitElement implements Controller {
     // Poki doesn't allow promoting other platforms (see SteamWishlist), and
     // an outbound Discord link is the same kind of thing.
     if (gamePortal.name() === "poki") return nothing;
+    if (!sovPromos.enabled) return nothing;
 
     switch (this.promo()) {
       case "steam":

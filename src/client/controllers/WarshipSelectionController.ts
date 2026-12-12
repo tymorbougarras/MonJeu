@@ -1,6 +1,6 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
-import { Cell, UnitType } from "@openfront/engine-api/game/GameTypes";
-import { EventBus } from "@openfront/shared/EventBus";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
+import { Cell, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
 import {
   CloseViewEvent,

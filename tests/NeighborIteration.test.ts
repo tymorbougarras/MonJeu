@@ -1,9 +1,9 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
-import { PlayerInfo, PlayerType } from "@openfront/engine-api/game/GameTypes";
-import { GameID } from "@openfront/engine-api/Schemas";
-import { AttackExecution } from "@openfront/engine/execution/AttackExecution";
-import { SpawnExecution } from "@openfront/engine/execution/SpawnExecution";
-import { Game, Player } from "@openfront/engine/game/Game";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
+import { PlayerInfo, PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import { GameID } from "@sovnation/engine-api/Schemas";
+import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
+import { SpawnExecution } from "@sovnation/engine/execution/SpawnExecution";
+import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
 
 let game: Game;

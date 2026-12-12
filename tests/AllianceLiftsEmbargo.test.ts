@@ -1,9 +1,9 @@
-import { PlayerType } from "@openfront/engine-api/game/GameTypes";
-import { AllianceRequestExecution } from "@openfront/engine/execution/alliance/AllianceRequestExecution";
-import { AttackExecution } from "@openfront/engine/execution/AttackExecution";
-import { EmbargoExecution } from "@openfront/engine/execution/EmbargoExecution";
-import { RetreatExecution } from "@openfront/engine/execution/RetreatExecution";
-import { Game, Player } from "@openfront/engine/game/Game";
+import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import { AllianceRequestExecution } from "@sovnation/engine/execution/alliance/AllianceRequestExecution";
+import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
+import { EmbargoExecution } from "@sovnation/engine/execution/EmbargoExecution";
+import { RetreatExecution } from "@sovnation/engine/execution/RetreatExecution";
+import { Game, Player } from "@sovnation/engine/game/Game";
 import { playerInfo, setup } from "./util/Setup";
 
 // An attack puts a temporary embargo on the attacker; forming an alliance

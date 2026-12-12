@@ -21,7 +21,7 @@ vi.mock("../../src/client/Utils", async () => {
   };
 });
 
-import type { Cosmetics } from "@openfront/shared/CosmeticSchemas";
+import type { Cosmetics } from "@sovnation/shared/CosmeticSchemas";
 import { cardChangeLine } from "../../src/client/components/inventory/CardChangeText";
 
 const COSMETICS = {

@@ -4,13 +4,13 @@ import {
   GameMode,
   GameType,
   RankedType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   PartialGameRecord,
   ServerLobbyInfoMessage,
   ServerStartGameMessage,
   WireGameStartInfo,
-} from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/WireSchemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Client } from "../../src/server/Client";
 import {

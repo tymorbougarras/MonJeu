@@ -1,6 +1,6 @@
-import { PlayerType } from "@openfront/engine-api/game/GameTypes";
-import type { GameConfig } from "@openfront/engine-api/Schemas";
-import type { WireGameStartInfo } from "@openfront/shared/WireSchemas";
+import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import type { GameConfig } from "@sovnation/engine-api/Schemas";
+import type { WireGameStartInfo } from "@sovnation/shared/WireSchemas";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ downloadScenarioBundle: vi.fn() }));

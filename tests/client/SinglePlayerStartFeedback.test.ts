@@ -1,5 +1,5 @@
-import { GameMapType } from "@openfront/engine-api/game/GameTypes";
-import type { PlayerCosmetics } from "@openfront/shared/WireSchemas";
+import { GameMapType } from "@sovnation/engine-api/game/GameTypes";
+import type { PlayerCosmetics } from "@sovnation/shared/WireSchemas";
 import { render } from "lit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 

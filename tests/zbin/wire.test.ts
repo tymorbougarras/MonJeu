@@ -6,14 +6,14 @@ import {
   GameMode,
   GameType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   ADMIN_BOT_CLIENT_ID,
   GameConfig,
   StampedIntent,
   Turn,
-} from "@openfront/engine-api/Schemas";
-import { replacer } from "@openfront/shared/SharedUtil";
+} from "@sovnation/engine-api/Schemas";
+import { replacer } from "@sovnation/shared/SharedUtil";
 import {
   ClientMessage,
   ClientMessageSchema,
@@ -23,7 +23,7 @@ import {
   ServerLobbyInfoMessageSchema,
   ServerMessage,
   ServerMessageSchema,
-} from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/WireSchemas";
 import {
   createGameWireContext,
   decodeClientMessage,
@@ -32,8 +32,8 @@ import {
   encodeClientMessage,
   encodeLobbyMessage,
   encodeServerMessage,
-} from "@openfront/shared/ZbinWire";
-import { ZbDecodeError } from "@openfront/zbin";
+} from "@sovnation/shared/ZbinWire";
+import { ZbDecodeError } from "@sovnation/zbin";
 import { describe, expect, it } from "vitest";
 
 const PLAYERS = [

@@ -1,5 +1,5 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
-import { PlayerType, UnitType } from "@openfront/engine-api/game/GameTypes";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
+import { PlayerType, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import {
   CROWD_CONTROL_LAND_MIN,
   CROWD_CONTROL_MAX_DURATION_SEC,
@@ -8,8 +8,8 @@ import {
   CrowdControlGameEffects,
   CrowdControlTimedEffect,
   CrowdControlTimedEffects,
-} from "@openfront/engine-api/Schemas";
-import { spawnImmunityBlocksAttack } from "@openfront/engine-lib/game/SpawnImmunity";
+} from "@sovnation/engine-api/Schemas";
+import { spawnImmunityBlocksAttack } from "@sovnation/engine-lib/game/SpawnImmunity";
 import type { GameView, PlayerView } from "../view";
 
 // Screen effects only change what the streamer sees, so they skip the engine

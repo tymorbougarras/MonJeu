@@ -9,8 +9,8 @@
 // A failure here means the wire format changed. Since zbin has no version byte
 // and peers are expected to run the same build, that is fine to do
 // deliberately — update the vector — but it must never happen by accident.
-import { ClientInfoSchema } from "@openfront/shared/WireSchemas";
-import { zb } from "@openfront/zbin";
+import { ClientInfoSchema } from "@sovnation/shared/WireSchemas";
+import { zb } from "@sovnation/zbin";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 

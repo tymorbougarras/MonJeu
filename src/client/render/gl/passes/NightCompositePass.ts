@@ -103,11 +103,11 @@ export class NightCompositePass {
     gl.uniform1f(this.uCompositeAmbient, this.getAmbient());
     const sun = this.sun;
     gl.uniform1i(this.uSunMode, sun.mode === "sun" && cameraMatrix ? 1 : 0);
+    gl.uniform1f(this.uNightAmbient, NIGHT_AMBIENT);
     if (sun.mode === "sun" && cameraMatrix) {
       gl.uniform2f(this.uSun, sun.longitude, sun.declination);
       gl.uniformMatrix3fv(this.uCamera, false, cameraMatrix);
       gl.uniform2f(this.uMapSize, mapW, mapH);
-      gl.uniform1f(this.uNightAmbient, NIGHT_AMBIENT);
     }
 
     gl.activeTexture(gl.TEXTURE0);

@@ -38,7 +38,7 @@ vi.mock("../../src/client/StoreTracking", () => ({
   },
 }));
 
-import type { Cosmetics } from "@openfront/shared/CosmeticSchemas";
+import type { Cosmetics } from "@sovnation/shared/CosmeticSchemas";
 import { MAX_LOOK_ITEMS } from "../../src/client/components/card/LoadoutItems";
 import {
   buildPlayerCardView,

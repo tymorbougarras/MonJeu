@@ -2,12 +2,12 @@ import {
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   PortExecution,
   WeightedPort,
-} from "@openfront/engine/execution/PortExecution";
-import { Game, Player } from "@openfront/engine/game/Game";
+} from "@sovnation/engine/execution/PortExecution";
+import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
 
 const totalWeight = (ports: WeightedPort[]) =>

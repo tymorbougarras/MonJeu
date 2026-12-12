@@ -1,5 +1,5 @@
-import type { UserMeResponse } from "@openfront/shared/ApiSchemas";
-import type { Promotion } from "@openfront/shared/CosmeticSchemas";
+import type { UserMeResponse } from "@sovnation/shared/ApiSchemas";
+import type { Promotion } from "@sovnation/shared/CosmeticSchemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountSettingsPanel } from "../../../src/client/components/AccountSettingsPanel";
 import {

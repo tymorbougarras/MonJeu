@@ -9,13 +9,13 @@ import {
   GameType,
   PlayerID,
   PlayerType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   ErrorUpdate,
   GameUpdateViewData,
-} from "@openfront/engine-api/game/GameUpdates";
-import { MapFiles } from "@openfront/engine-api/game/MapFiles";
-import { ClientID, GameStartInfo, Turn } from "@openfront/engine-api/Schemas";
+} from "@sovnation/engine-api/game/GameUpdates";
+import { MapFiles } from "@sovnation/engine-api/game/MapFiles";
+import { ClientID, GameStartInfo, Turn } from "@sovnation/engine-api/Schemas";
 import { SpawnExecution } from "../execution/SpawnExecution";
 import { Player } from "../game/Game";
 import { createGameRunner } from "../GameRunner";

@@ -1,4 +1,4 @@
-import type { FxLayer } from "@openfront/shared/CardBackgroundAnimation";
+import type { FxLayer } from "@sovnation/shared/CardBackgroundAnimation";
 import fs from "fs";
 import path from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

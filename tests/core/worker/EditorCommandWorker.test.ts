@@ -4,11 +4,11 @@
  * result.
  */
 
-import type { EditorCommand } from "@openfront/engine-api/EditorCommands";
+import type { EditorCommand } from "@sovnation/engine-api/EditorCommands";
 import {
   CustomGameMap,
   GameMapSize,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import type {
   EditorCommandResultMessage,
   GameUpdateBatchMessage,
@@ -16,15 +16,15 @@ import type {
   MainThreadMessage,
   RunTurnsResultMessage,
   WorkerMessage,
-} from "@openfront/engine-api/worker/WorkerMessages";
-import { loadMapFiles } from "@openfront/shared/GameMapLoader";
+} from "@sovnation/engine-api/worker/WorkerMessages";
+import { loadMapFiles } from "@sovnation/shared/GameMapLoader";
 import { scriptedGameStart, TestDataMapLoader } from "../../util/ScriptedGame";
 
 const self = Object.assign(new EventTarget(), { postMessage: vi.fn() });
 
 beforeAll(async () => {
   vi.stubGlobal("self", self);
-  await import("@openfront/engine/worker/Worker.worker");
+  await import("@sovnation/engine/worker/Worker.worker");
 });
 
 afterAll(() => {

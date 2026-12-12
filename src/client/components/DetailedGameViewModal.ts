@@ -2,9 +2,9 @@ import {
   GameMapType,
   listedMaps,
   type MapInfo,
-} from "@openfront/engine-api/game/GameTypes";
-import { UserMeResponse } from "@openfront/shared/ApiSchemas";
-import { PublicGameInfo, PublicGames } from "@openfront/shared/WireSchemas";
+} from "@sovnation/engine-api/game/GameTypes";
+import { UserMeResponse } from "@sovnation/shared/ApiSchemas";
+import { PublicGameInfo, PublicGames } from "@sovnation/shared/WireSchemas";
 import { html, nothing, type PropertyValues, TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";

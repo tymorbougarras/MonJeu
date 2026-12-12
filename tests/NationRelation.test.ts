@@ -5,14 +5,14 @@ import {
   PlayerInfo,
   PlayerType,
   Relation,
-} from "@openfront/engine-api/game/GameTypes";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
-import { AllianceRequestExecution } from "@openfront/engine/execution/alliance/AllianceRequestExecution";
-import { AttackExecution } from "@openfront/engine/execution/AttackExecution";
-import { NationAllianceBehavior } from "@openfront/engine/execution/nation/NationAllianceBehavior";
-import { NationEmojiBehavior } from "@openfront/engine/execution/nation/NationEmojiBehavior";
-import { NationExecution } from "@openfront/engine/execution/NationExecution";
-import { Game, Player } from "@openfront/engine/game/Game";
+} from "@sovnation/engine-api/game/GameTypes";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { AllianceRequestExecution } from "@sovnation/engine/execution/alliance/AllianceRequestExecution";
+import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
+import { NationAllianceBehavior } from "@sovnation/engine/execution/nation/NationAllianceBehavior";
+import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
+import { NationExecution } from "@sovnation/engine/execution/NationExecution";
+import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
 
 let game: Game;

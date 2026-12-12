@@ -22,9 +22,10 @@
 :root,
 :host {
   /* MUN'int palette, vivid. */
-  --sn-bordeaux: #b0123e;
-  --sn-bordeaux-hi: #e83a68;
-  --sn-bordeaux-lo: #6e0a26;
+  /* The club's deep bordeaux, not a faded pink. */
+  --sn-bordeaux: #7d0f2f;
+  --sn-bordeaux-hi: #b3214d;
+  --sn-bordeaux-lo: #4a0619;
   --sn-mauve: #8b3fd9;
   --sn-mauve-hi: #b57bff;
   --sn-mauve-lo: #5a1f9e;
@@ -96,23 +97,26 @@
     0 calc(100% - 4px)
   );
 
-  /* Fonts: SovNation's pixel faces only. */
-  --font-sans: "SovText", ui-monospace, monospace;
-  --font-display: "SovDeco", "SovText", monospace;
-  --font-mono: "SovText", ui-monospace, monospace;
+  /* Fonts. SovSans is the readable face, used for nearly everything; it is
+     drawn on a 16px grid (SovSansL on a 24px one), so sizes stay whole
+     multiples. SovDeco is kept for the few big titles. */
+  --font-sans: "SovSans", "SovText", ui-sans-serif, sans-serif;
+  --font-large: "SovSansL", "SovSans", ui-sans-serif, sans-serif;
+  --font-display: "SovDeco", "SovSansL", sans-serif;
+  --font-mono: "SovSans", "SovText", ui-monospace, monospace;
 
-  /* Text sizes on the fonts' 14px grid, so pixels stay whole. */
-  --text-xs: 14px;
-  --text-sm: 14px;
-  --text-base: 14px;
-  --text-lg: 14px;
-  --text-xl: 28px;
-  --text-2xl: 28px;
-  --text-3xl: 42px;
-  --text-4xl: 42px;
-  --text-5xl: 56px;
-  --text-6xl: 56px;
-  --text-7xl: 70px;
+  /* Never smaller than 16px: readability first. */
+  --text-xs: 16px;
+  --text-sm: 16px;
+  --text-base: 16px;
+  --text-lg: 16px;
+  --text-xl: 24px;
+  --text-2xl: 24px;
+  --text-3xl: 32px;
+  --text-4xl: 32px;
+  --text-5xl: 48px;
+  --text-6xl: 48px;
+  --text-7xl: 64px;
 
   /* Colours of the original components, mapped onto the palette. */
   --color-malibu-blue: var(--sn-bordeaux);
@@ -170,16 +174,18 @@
   --color-neutral-900: #17111d;
   --color-neutral-800: #120d16;
 
-  /* No smooth curves: corners are pixel steps drawn by the frames. */
-  --radius-xs: 0;
-  --radius-sm: 0;
-  --radius-md: 0;
-  --radius-lg: 0;
-  --radius-xl: 0;
-  --radius-2xl: 0;
-  --radius-3xl: 0;
-  --radius-4xl: 0;
-  --radius-hud-modal: 0;
+  /* Rounded everywhere: the frames draw the corners in pixel steps, the
+     radius clips the fill underneath to the same curve. */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 14px;
+  --radius-2xl: 16px;
+  --radius-3xl: 20px;
+  --radius-4xl: 24px;
+  --radius-hud-modal: 16px;
+  --sn-radius: 12px;
 
   /* Hard pixel shadows, offset, never blurred. */
   --shadow-sm: 0 2px 0 0 rgb(0 0 0 / 0.45);
@@ -258,18 +264,51 @@ body {
   font-style: normal;
 }
 
+/* Titles: SovDeco only where it is big enough to read (h1 and display
+   text from 48px); smaller headings use the readable large face. */
 h1,
+.font-display:is(.text-5xl, .text-6xl, .text-7xl) {
+  font-family: var(--font-display);
+  letter-spacing: 0.06em;
+  color: var(--sn-white);
+}
 h2,
 h3,
 .font-display {
-  font-family: var(--font-display);
-  letter-spacing: 0.08em;
+  font-family: var(--font-large);
+  letter-spacing: 0.03em;
   color: var(--sn-white);
+}
+.text-xl,
+.text-2xl,
+.text-5xl,
+.text-6xl {
+  font-family: var(--font-large);
+}
+
+/* Readability first: no text under 16px, whatever size a component asks. */
+.text-\[9px\],
+.text-\[10px\],
+.text-\[10\.5px\],
+.text-\[11px\],
+.text-\[12px\],
+.text-\[12\.5px\],
+.text-\[13px\],
+.text-\[14px\],
+.text-\[15px\] {
+  font-size: 16px !important;
+  line-height: 1.25 !important;
+}
+.text-\[28px\] {
+  font-size: 24px !important;
+}
+.text-\[36px\] {
+  font-size: 32px !important;
 }
 
 /* Small capitals labels, as MUN'int sets its captions: in champagne. */
 [class*="uppercase"]:not(h1, h2, h3, button, button *) {
-  letter-spacing: 0.14em;
+  letter-spacing: 0.06em;
 }
 .sn-label,
 label[class*="uppercase"],
@@ -292,7 +331,7 @@ label[class*="uppercase"],
 }
 ::-webkit-scrollbar-thumb {
   background: var(--sn-gold);
-  border-radius: 0;
+  border-radius: 8px;
   box-shadow:
     inset 2px 2px 0 var(--sn-champagne),
     inset -2px -2px 0 var(--sn-gold-lo);
@@ -306,24 +345,15 @@ label[class*="uppercase"],
   outline-offset: 4px;
 }
 
-/* No curves left: arbitrary radii too. Circles stay circles, but pixel
-   ones, drawn by a mask. */
-[class*="rounded-["],
-[class*="rounded-t-"],
-[class*="rounded-b-"],
-[class*="rounded-l-"],
-[class*="rounded-r-"] {
-  border-radius: 0 !important;
-}
+/* Round everywhere: pills stay pills, and every button, even one that
+   asked for square corners, is rounded. */
 [class*="rounded-full"]:not(input) {
-  border-radius: 0 !important;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges'%3E%3Cpath d='M4 0h4v1h2v1h1v2h1v4h-1v2h-1v1H8v1H4v-1H2v-1H1V8H0V4h1V2h1V1h2z'/%3E%3C/svg%3E")
-    center / 100% 100% no-repeat;
+  border-radius: 9999px !important;
 }
-:is(img, span, label, a, input, select)[class*="rounded"]:not(
-    [class*="rounded-full"]
-  ) {
-  clip-path: var(--sn-corners);
+button:not([class*="rounded-full"]),
+[role="button"]:not([class*="rounded-full"]),
+a[class*="bg-"]:not([class*="rounded-full"]) {
+  border-radius: var(--sn-radius);
 }
 
 /* ------------------------------------------------- surfaces and frames */
@@ -343,6 +373,7 @@ label[class*="uppercase"],
   border-style: solid !important;
   border-color: transparent !important;
   border-image: var(--sn-px-panel) 24 / 24px / 4px stretch;
+  border-radius: 16px !important;
   box-shadow: 0 6px 0 0 rgb(0 0 0 / 0.45) !important;
 }
 :host aside.fixed {
@@ -355,7 +386,7 @@ label[class*="uppercase"],
   border-style: solid !important;
   border-color: transparent !important;
   border-image: var(--sn-px-panel) 24 / 24px / 4px stretch;
-  border-radius: 0 !important;
+  border-radius: 16px !important;
   box-shadow: 0 8px 0 0 rgb(0 0 0 / 0.55);
 }
 
@@ -376,7 +407,8 @@ label[class*="uppercase"],
 .sn-card {
   border-style: solid !important;
   border-color: transparent !important;
-  border-image: var(--sn-px-card) 12 / 12px / 4px stretch;
+  border-image: var(--sn-px-card) 16 / 16px / 4px stretch;
+  border-radius: 10px !important;
   box-shadow: none;
 }
 
@@ -390,12 +422,13 @@ label[class*="uppercase"],
   backdrop-filter: none !important;
   border-style: solid !important;
   border-color: transparent !important;
-  border-image: var(--sn-px-card) 12 / 12px / 4px stretch;
-  border-radius: 0 !important;
+  border-image: var(--sn-px-card) 16 / 16px / 4px stretch;
+  border-radius: 10px !important;
 }
 .hud-modal {
   background-color: var(--sn-ink);
   border-image: var(--sn-px-panel) 24 / 24px / 4px stretch;
+  border-radius: 16px !important;
 }
 :is(.hud-panel, .hud-modal)
   :is(.border, [class*="border-white/"])[class*="bg-"]:not(button) {
@@ -429,7 +462,7 @@ a[class*="bg-"][class*="px-"],
   position: relative;
   border-style: solid !important;
   border-color: transparent !important;
-  border-image: var(--sn-px-btn) 12 / 12px / 4px stretch;
+  border-image: var(--sn-px-btn) 16 / 16px / 4px stretch;
   background-image: var(--sn-sheen), var(--sn-gloss);
   background-size:
     300% 100%,
@@ -438,9 +471,10 @@ a[class*="bg-"][class*="px-"],
     150% 0,
     0 0;
   background-repeat: no-repeat;
+  border-radius: 10px !important;
   box-shadow: 0 4px 0 0 rgb(0 0 0 / 0.45);
-  font-family: var(--font-display);
-  letter-spacing: 0.08em;
+  font-family: var(--font-sans);
+  letter-spacing: 0.04em;
   transition:
     transform 150ms steps(3, end),
     box-shadow 150ms steps(3, end);
@@ -496,7 +530,8 @@ button:disabled {
   ):not(.nav-menu-item, .sn-lang-btn) {
   border-style: solid !important;
   border-color: transparent !important;
-  border-image: var(--sn-px-card-selected) 12 / 12px / 4px stretch !important;
+  border-image: var(--sn-px-card-selected) 16 / 16px / 4px stretch !important;
+  border-radius: 10px !important;
 }
 :root:not(.reduce-motion)
   :is(
@@ -535,8 +570,8 @@ textarea {
   background-color: rgb(11 6 20 / 0.85) !important;
   border-style: solid !important;
   border-color: transparent !important;
-  border-image: var(--sn-px-input) 12 / 12px / 4px stretch;
-  border-radius: 0 !important;
+  border-image: var(--sn-px-input) 16 / 16px / 4px stretch;
+  border-radius: 10px !important;
   color: var(--sn-white);
   box-shadow: none !important;
   caret-color: var(--sn-champagne);
@@ -562,9 +597,10 @@ textarea::placeholder {
 input[type="checkbox"],
 input[type="radio"] {
   appearance: none;
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   flex: none;
+  border-radius: 6px;
   background: var(--sn-night);
   box-shadow:
     inset 0 0 0 2px var(--sn-gold),
@@ -574,7 +610,7 @@ input[type="radio"] {
 input[type="checkbox"]:checked,
 input[type="radio"]:checked {
   background:
-    linear-gradient(var(--sn-champagne), var(--sn-champagne)) center / 8px 8px
+    linear-gradient(var(--sn-champagne), var(--sn-champagne)) center / 10px 10px
       no-repeat,
     var(--sn-bordeaux);
   box-shadow: inset 0 0 0 2px var(--sn-white);
@@ -587,7 +623,8 @@ input[type="range"] {
   background: transparent;
 }
 input[type="range"]::-webkit-slider-runnable-track {
-  height: 6px;
+  height: 8px;
+  border-radius: 4px;
   background: var(--sn-night);
   box-shadow:
     inset 0 0 0 2px var(--sn-gold-lo),
@@ -595,9 +632,10 @@ input[type="range"]::-webkit-slider-runnable-track {
 }
 input[type="range"]::-webkit-slider-thumb {
   appearance: none;
-  width: 12px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   margin-top: -5px;
+  border-radius: 9px;
   background: var(--sn-champagne);
   box-shadow:
     inset -2px -2px 0 var(--sn-gold-lo),
@@ -605,23 +643,24 @@ input[type="range"]::-webkit-slider-thumb {
     0 0 0 2px var(--sn-night);
 }
 input[type="range"]::-moz-range-track {
-  height: 6px;
+  height: 8px;
+  border-radius: 4px;
   background: var(--sn-night);
   box-shadow: inset 0 0 0 2px var(--sn-gold-lo);
 }
 input[type="range"]::-moz-range-thumb {
-  width: 12px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border: 0;
-  border-radius: 0;
+  border-radius: 9px;
   background: var(--sn-champagne);
   box-shadow: 0 0 0 2px var(--sn-night);
 }
 
 /* Tabs: a champagne bar that grows in pixel steps. */
 [role="tab"] {
-  font-family: var(--font-display);
-  letter-spacing: 0.08em;
+  font-family: var(--font-sans);
+  letter-spacing: 0.04em;
 }
 [role="tab"][aria-selected="true"] {
   color: var(--sn-white) !important;
@@ -629,7 +668,7 @@ input[type="range"]::-moz-range-thumb {
 }
 [role="tab"][aria-selected="true"] > div {
   height: 4px !important;
-  border-radius: 0;
+  border-radius: 2px;
   background: var(--sn-champagne) !important;
   box-shadow: 0 2px 0 var(--sn-gold-lo);
 }
@@ -653,6 +692,54 @@ input[type="range"]::-moz-range-thumb {
 img[src$=".svg"],
 svg {
   shape-rendering: crispEdges;
+}
+
+/* In-game icon buttons (settings, pause, speed, exit…): round, glossy,
+   coloured buttons with big icons, never a bare glyph. */
+:is(.hud-panel, [class*="hud-panel"])
+  :is(.cursor-pointer, button):has(> img:only-child, > of-icon:only-child) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 6px;
+  border-radius: 12px !important;
+  background:
+    linear-gradient(to bottom, rgb(255 255 255 / 0.22) 0 45%, transparent 45%),
+    linear-gradient(to bottom, var(--sn-bordeaux-hi), var(--sn-bordeaux-lo));
+  box-shadow:
+    inset 0 0 0 2px rgb(11 6 20 / 0.9),
+    inset 0 3px 0 rgb(255 255 255 / 0.25),
+    inset 0 -4px 0 rgb(0 0 0 / 0.35),
+    0 3px 0 rgb(0 0 0 / 0.5);
+  transition: transform 120ms steps(2, end);
+}
+:is(.hud-panel, [class*="hud-panel"])
+  :is(.cursor-pointer, button):has(
+    > img:only-child,
+    > of-icon:only-child
+  ):hover {
+  background:
+    linear-gradient(to bottom, rgb(255 255 255 / 0.3) 0 45%, transparent 45%),
+    linear-gradient(to bottom, var(--sn-mauve-hi), var(--sn-mauve-lo));
+  transform: translateY(-2px);
+}
+:is(.hud-panel, [class*="hud-panel"])
+  :is(.cursor-pointer, button)
+  > img:only-child {
+  width: 26px !important;
+  height: 26px !important;
+  image-rendering: pixelated;
+}
+
+/* The build bar: rounded tiles with a soft gloss. */
+.unit-display-grid > * > [role="button"] {
+  background-image: linear-gradient(
+    to bottom,
+    rgb(255 255 255 / 0.12) 0 45%,
+    rgb(0 0 0 / 0.15) 100%
+  );
 }
 
 /* ------------------------------------------------------------ keyframes */
@@ -749,11 +836,10 @@ body.halloween-theme {
   --halloween-off: 1;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 1ms !important;
-    animation-iteration-count: 1 !important;
-  }
+/* Reduce motion (the setting, which follows the system by default). */
+:root.reduce-motion *,
+:root.reduce-motion *::before,
+:root.reduce-motion *::after {
+  animation-duration: 1ms !important;
+  animation-iteration-count: 1 !important;
 }

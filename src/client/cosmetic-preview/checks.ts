@@ -1,5 +1,5 @@
-// The DOM-free entry of @openfront/cosmetic-preview
-// (`@openfront/cosmetic-preview/checks`): the card background schema and
+// The DOM-free entry of @sovnation/cosmetic-preview
+// (`@sovnation/cosmetic-preview/checks`): the card background schema and
 // checks, for a host's server to re-check what its page already checked.
 // Nothing here may import the renderer, CSS or anything that needs a
 // document.
@@ -7,7 +7,7 @@
 import {
   type LayerAnimation,
   LayerAnimationSchema,
-} from "@openfront/shared/CardBackgroundAnimation";
+} from "@sovnation/shared/CardBackgroundAnimation";
 import {
   type CardBackgroundFiles,
   type CardIssue,
@@ -15,7 +15,7 @@ import {
   checkLayerSources,
   isCatalogueLayerSrc,
   type LayerSrcOptions,
-} from "@openfront/shared/CardBackgroundChecks";
+} from "@sovnation/shared/CardBackgroundChecks";
 import { z } from "zod/v4";
 
 export {
@@ -24,8 +24,8 @@ export {
   isCatalogueLayerSrc,
   MAX_LAYERS,
   MAX_SET_BYTES,
-} from "@openfront/shared/CardBackgroundChecks";
-export type { LayerSrcOptions } from "@openfront/shared/CardBackgroundChecks";
+} from "@sovnation/shared/CardBackgroundChecks";
+export type { LayerSrcOptions } from "@sovnation/shared/CardBackgroundChecks";
 // The card check types, as the package root also exports them, so a server
 // can import everything it needs from this entry.
 export type {

@@ -1,10 +1,10 @@
 import { LitElement, html } from "lit";
 import { customElement, state } from "lit/decorators.js";
 
-import { PlayerType } from "@openfront/engine-api/game/GameTypes";
+import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
 import { GameView, PlayerView } from "../../view";
 
-import { EventBus, GameEvent } from "@openfront/shared/EventBus";
+import { EventBus, GameEvent } from "@sovnation/shared/EventBus";
 import quickChatData from "resources/QuickChat.json";
 import { CloseViewEvent, ShowChatMenuEvent } from "../../InputHandler";
 import "../../components/OfIcon";

@@ -10,8 +10,8 @@ import {
   AllPlayers,
   EmojiMessage,
   PlayerType,
-} from "@openfront/engine-api/game/GameTypes";
-import { GameUpdateType } from "@openfront/engine-api/game/GameUpdates";
+} from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { beforeEach, describe, expect, it } from "vitest";
 import { UserSettings } from "../../../src/client/UserSettings";
 import { PlayerView } from "../../../src/client/view/PlayerView";

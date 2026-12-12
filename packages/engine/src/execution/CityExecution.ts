@@ -1,5 +1,5 @@
-import { UnitType } from "@openfront/engine-api/game/GameTypes";
-import { zRef } from "@openfront/engine-lib/snapshot/SnapshotType";
+import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { zRef } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Execution, Game, Unit } from "../game/Game";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";

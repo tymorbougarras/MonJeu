@@ -4,7 +4,7 @@
  * (imageTerrain in engine-lib/mapgen).
  */
 
-import { imageTerrain } from "@openfront/engine-lib/mapgen/GenerateMap";
+import { imageTerrain } from "@sovnation/engine-lib/mapgen/GenerateMap";
 import {
   MAX_SIDE,
   MIN_SIDE,

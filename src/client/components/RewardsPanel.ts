@@ -1,4 +1,4 @@
-import { isRewardClaimable, Reward } from "@openfront/shared/ApiSchemas";
+import { isRewardClaimable, Reward } from "@sovnation/shared/ApiSchemas";
 import { html, LitElement, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import {

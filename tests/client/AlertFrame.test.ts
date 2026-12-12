@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { GameUpdateType } from "@openfront/engine-api/game/GameUpdates";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 // Side-effect import: the @customElement decorator registers <alert-frame>.
 import type { AlertFrame } from "../../src/client/hud/layers/AlertFrame";
 import "../../src/client/hud/layers/AlertFrame";

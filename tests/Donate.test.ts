@@ -2,11 +2,11 @@ import {
   PlayerInfo,
   PlayerType,
   Relation,
-} from "@openfront/engine-api/game/GameTypes";
-import { GameID } from "@openfront/engine-api/Schemas";
-import { DonateGoldExecution } from "@openfront/engine/execution/DonateGoldExecution";
-import { DonateTroopsExecution } from "@openfront/engine/execution/DonateTroopExecution";
-import { SpawnExecution } from "@openfront/engine/execution/SpawnExecution";
+} from "@sovnation/engine-api/game/GameTypes";
+import { GameID } from "@sovnation/engine-api/Schemas";
+import { DonateGoldExecution } from "@sovnation/engine/execution/DonateGoldExecution";
+import { DonateTroopsExecution } from "@sovnation/engine/execution/DonateTroopExecution";
+import { SpawnExecution } from "@sovnation/engine/execution/SpawnExecution";
 import { setup } from "./util/Setup";
 
 describe("Donate troops to an ally", () => {

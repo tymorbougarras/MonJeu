@@ -10,4 +10,4 @@ Pour rejouer plus tard : **Code** → **Codespaces** → clique sur ton codespac
 Pense à l'arrêter quand tu as fini (GitHub offre environ 60 heures gratuites par mois).
 
 Les erreurs « fetch failed » vers le port 8787 dans le terminal sont normales :
-ce sont les serveurs privés d'OpenFront, le jeu solo marche sans eux.
+ce sont des serveurs de comptes que SovNation n’utilise pas, le jeu marche sans eux.

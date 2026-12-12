@@ -1,4 +1,4 @@
-import type { FriendEntry } from "@openfront/shared/ApiSchemas";
+import type { FriendEntry } from "@sovnation/shared/ApiSchemas";
 import { html, LitElement, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import {

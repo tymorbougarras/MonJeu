@@ -5,11 +5,11 @@ vi.mock("../../src/client/Utils", () => ({
     params ? `${key}:${JSON.stringify(params)}` : key,
 }));
 
-import { GameType } from "@openfront/engine-api/game/GameTypes";
+import { GameType } from "@sovnation/engine-api/game/GameTypes";
 import {
   type GameXpEligible,
   GameXpResponseSchema,
-} from "@openfront/shared/ApiSchemas";
+} from "@sovnation/shared/ApiSchemas";
 import {
   PastGameXpCard,
   type PastGameXpView,

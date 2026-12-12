@@ -2,8 +2,8 @@ import {
   GameConfigPatch,
   LobbyScenario,
   SetLobbyMapIntent,
-} from "@openfront/engine-api/Schemas";
-import { GameEvent } from "@openfront/shared/EventBus";
+} from "@sovnation/engine-api/Schemas";
+import { GameEvent } from "@sovnation/shared/EventBus";
 
 // Sent from the lobby screens, which load before the game client: here, not
 // in Transport, so emitting them doesn't pull the connection into the

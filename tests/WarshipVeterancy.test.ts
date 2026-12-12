@@ -2,9 +2,9 @@ import {
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { ShellExecution } from "@openfront/engine/execution/ShellExecution";
-import { Game, Player, Unit } from "@openfront/engine/game/Game";
+} from "@sovnation/engine-api/game/GameTypes";
+import { ShellExecution } from "@sovnation/engine/execution/ShellExecution";
+import { Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
 
 const coastX = 7;

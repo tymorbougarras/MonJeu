@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { PlayerType } from "@openfront/engine-api/game/GameTypes";
-import type { EventBus } from "@openfront/shared/EventBus";
+import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import type { EventBus } from "@sovnation/shared/EventBus";
 import { colord } from "colord";
 import { goldRateTracker } from "../src/client/hud/layers/lib/GoldRateTracker";
 import {

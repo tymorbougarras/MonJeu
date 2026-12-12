@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import type { UserMeResponse } from "@openfront/shared/ApiSchemas";
-import { Cosmetics, CosmeticsSchema } from "@openfront/shared/CosmeticSchemas";
+import type { UserMeResponse } from "@sovnation/shared/ApiSchemas";
+import { Cosmetics, CosmeticsSchema } from "@sovnation/shared/CosmeticSchemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ACTIVE_LOADOUT_KEY,

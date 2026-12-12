@@ -5,7 +5,7 @@
  * API checks.
  */
 
-import { ID } from "@openfront/engine-api/Schemas";
+import { ID } from "@sovnation/engine-api/Schemas";
 import { z } from "zod";
 import { getApiBase } from "../Api";
 import { getAuthHeader } from "../Auth";

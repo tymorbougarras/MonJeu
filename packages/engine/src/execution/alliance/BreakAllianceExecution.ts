@@ -1,5 +1,5 @@
-import { PlayerID } from "@openfront/engine-api/game/GameTypes";
-import { zPlayerRef } from "@openfront/engine-lib/snapshot/SnapshotType";
+import { PlayerID } from "@sovnation/engine-api/game/GameTypes";
+import { zPlayerRef } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Execution, Game, Player } from "../../game/Game";
 import { execSnapshotType } from "../../snapshot/ExecutionSnapshot";

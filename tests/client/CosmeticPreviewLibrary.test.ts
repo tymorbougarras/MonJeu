@@ -1,4 +1,4 @@
-import { assetUrl } from "@openfront/shared/AssetUrls";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
 import type { CosmeticPreviewRequest } from "../../src/client/cosmetic-preview/api";
 import {
   configurePreviewAssets,

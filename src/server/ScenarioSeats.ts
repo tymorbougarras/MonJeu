@@ -1,4 +1,4 @@
-import type { LobbyScenario } from "@openfront/engine-api/Schemas";
+import type { LobbyScenario } from "@sovnation/engine-api/Schemas";
 import { randomInt } from "crypto";
 
 /**

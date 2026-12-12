@@ -1,4 +1,4 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   SnapshotError,
   zInt,
@@ -6,7 +6,7 @@ import {
   zRef,
   zTile,
   zTiles,
-} from "@openfront/engine-lib/snapshot/SnapshotType";
+} from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Game } from "../game/Game";
 import { TrainStation } from "../game/TrainStation";

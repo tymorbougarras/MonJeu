@@ -1,4 +1,4 @@
-import type { SeasonResult } from "@openfront/shared/ApiSchemas";
+import type { SeasonResult } from "@sovnation/shared/ApiSchemas";
 import { html, nothing, type TemplateResult } from "lit";
 import { translateText } from "../Utils";
 

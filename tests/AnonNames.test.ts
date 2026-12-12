@@ -1,5 +1,5 @@
-import { UsernameSchema } from "@openfront/engine-api/Schemas";
-import { ANON_WORDS, anonWordName } from "@openfront/shared/AnonNames";
+import { UsernameSchema } from "@sovnation/engine-api/Schemas";
+import { ANON_WORDS, anonWordName } from "@sovnation/shared/AnonNames";
 import { MAX_USERNAME_LENGTH } from "../src/client/validations/username";
 
 describe("ANON_WORDS", () => {

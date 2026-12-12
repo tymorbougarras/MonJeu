@@ -4,11 +4,11 @@
  * they were at that tick once later ticks have run.
  */
 
-import { GameMapType, PlayerType } from "@openfront/engine-api/game/GameTypes";
-import { GameUpdateViewData } from "@openfront/engine-api/game/GameUpdates";
-import { createGameRunner } from "@openfront/engine/GameRunner";
-import { loadMapFiles } from "@openfront/shared/GameMapLoader";
-import { toWireGameStartInfo } from "@openfront/shared/SharedUtil";
+import { GameMapType, PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateViewData } from "@sovnation/engine-api/game/GameUpdates";
+import { createGameRunner } from "@sovnation/engine/GameRunner";
+import { loadMapFiles } from "@sovnation/shared/GameMapLoader";
+import { toWireGameStartInfo } from "@sovnation/shared/SharedUtil";
 import {
   config,
   human,

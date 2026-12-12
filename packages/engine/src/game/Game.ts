@@ -1,4 +1,4 @@
-import { GameMap, TileRef } from "@openfront/engine-api/game/GameMap";
+import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   AllianceInfo,
   AllPlayers,
@@ -27,25 +27,25 @@ import {
   UnitInfo,
   UnitType,
   WarshipState,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   GameUpdate,
   PlayerUpdate,
   UnitUpdate,
-} from "@openfront/engine-api/game/GameUpdates";
+} from "@sovnation/engine-api/game/GameUpdates";
 import {
   GameLike,
   PlayerLike,
   ReadonlyTileSet,
   UnitLike,
   UnitPredicate,
-} from "@openfront/engine-api/game/ReadViews";
+} from "@sovnation/engine-api/game/ReadViews";
 import {
   AllPlayersStats,
   ClientID,
   GameID,
-} from "@openfront/engine-api/Schemas";
-import { MotionPlanRecord } from "@openfront/engine-lib/game/MotionPlans";
+} from "@sovnation/engine-api/Schemas";
+import { MotionPlanRecord } from "@sovnation/engine-lib/game/MotionPlans";
 import type { EngineConfig } from "../configuration/EngineConfig";
 import { AbstractGraph } from "../pathfinding/algorithms/AbstractGraph";
 import { PathFinder } from "../pathfinding/types";

@@ -2,15 +2,15 @@ import {
   CustomGameMap,
   GameMapSize,
   GameMapType,
-} from "@openfront/engine-api/game/GameTypes";
-import { GameConfigSchema } from "@openfront/engine-api/Schemas";
-import { loadTerrainMap } from "@openfront/engine-lib/game/TerrainMapLoader";
-import { createGameRunner } from "@openfront/engine/GameRunner";
+} from "@sovnation/engine-api/game/GameTypes";
+import { GameConfigSchema } from "@sovnation/engine-api/Schemas";
+import { loadTerrainMap } from "@sovnation/engine-lib/game/TerrainMapLoader";
+import { createGameRunner } from "@sovnation/engine/GameRunner";
 import {
   loadMapFiles,
   mapFilesTransfer,
-} from "@openfront/shared/GameMapLoader";
-import { zb } from "@openfront/zbin";
+} from "@sovnation/shared/GameMapLoader";
+import { zb } from "@sovnation/zbin";
 import path from "path";
 import { fileURLToPath } from "url";
 import { NodeGameMapLoader } from "../../perf/fullgame/NodeGameMapLoader";

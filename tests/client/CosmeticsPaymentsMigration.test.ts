@@ -45,7 +45,7 @@ import type {
   Cosmetics,
   Pack,
   Pattern,
-} from "@openfront/shared/CosmeticSchemas";
+} from "@sovnation/shared/CosmeticSchemas";
 import {
   changeSubscriptionTier,
   getUserMe,

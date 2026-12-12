@@ -1,19 +1,19 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   PlayerProfile,
   PlayerType,
   Relation,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { AllianceView } from "@openfront/engine-api/game/GameUpdates";
-import { UnitLike } from "@openfront/engine-api/game/ReadViews";
-import { renderNumber, renderTroops } from "@openfront/engine-lib/Format";
-import { assetUrl } from "@openfront/shared/AssetUrls";
+} from "@sovnation/engine-api/game/GameTypes";
+import { AllianceView } from "@sovnation/engine-api/game/GameUpdates";
+import { UnitLike } from "@sovnation/engine-api/game/ReadViews";
+import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
 import {
   EventBus,
   type EventConstructor,
   type GameEvent,
-} from "@openfront/shared/EventBus";
+} from "@sovnation/shared/EventBus";
 import { html, LitElement, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { ifDefined } from "lit/directives/if-defined.js";

@@ -1,4 +1,4 @@
-import type { Cosmetics, Promotion } from "@openfront/shared/CosmeticSchemas";
+import type { Cosmetics, Promotion } from "@sovnation/shared/CosmeticSchemas";
 import { afterEach, describe, expect, it } from "vitest";
 import en from "../../../resources/lang/en.json";
 import {

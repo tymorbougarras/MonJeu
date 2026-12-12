@@ -1,5 +1,5 @@
-import { ComponentCheckTransformer } from "@openfront/engine/pathfinding/transformers/ComponentCheckTransformer";
-import { PathFinder } from "@openfront/engine/pathfinding/types";
+import { ComponentCheckTransformer } from "@sovnation/engine/pathfinding/transformers/ComponentCheckTransformer";
+import { PathFinder } from "@sovnation/engine/pathfinding/types";
 import { describe, expect, it } from "vitest";
 
 describe("ComponentCheckTransformer", () => {

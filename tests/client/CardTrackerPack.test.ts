@@ -5,8 +5,8 @@ vi.mock("../../src/client/Utils", async (importOriginal) => ({
   translateText: (key: string) => key,
 }));
 
-import type { UserMeResponse } from "@openfront/shared/ApiSchemas";
-import type { Cosmetics } from "@openfront/shared/CosmeticSchemas";
+import type { UserMeResponse } from "@sovnation/shared/ApiSchemas";
+import type { Cosmetics } from "@sovnation/shared/CosmeticSchemas";
 import { isPreviewableCosmetic } from "../../src/client/components/CosmeticPreviewBubble";
 import "../../src/client/components/CosmeticPreview";
 import "../../src/client/components/PackContentsDialog";

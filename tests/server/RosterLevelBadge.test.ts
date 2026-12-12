@@ -1,16 +1,16 @@
-import { GameType } from "@openfront/engine-api/game/GameTypes";
-import { GameConfig } from "@openfront/engine-api/Schemas";
-import { UserMeResponseSchema } from "@openfront/shared/ApiSchemas";
+import { GameType } from "@sovnation/engine-api/game/GameTypes";
+import { GameConfig } from "@sovnation/engine-api/Schemas";
+import { UserMeResponseSchema } from "@sovnation/shared/ApiSchemas";
 import {
   LevelBadge,
   packLevelBadge,
   unpackLevelBadge,
-} from "@openfront/shared/LevelBadgeWire";
-import { GameInfo, ServerMessage } from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/LevelBadgeWire";
+import { GameInfo, ServerMessage } from "@sovnation/shared/WireSchemas";
 import {
   decodeServerMessage,
   encodeServerMessage,
-} from "@openfront/shared/ZbinWire";
+} from "@sovnation/shared/ZbinWire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   levelBadgeForPlayer,

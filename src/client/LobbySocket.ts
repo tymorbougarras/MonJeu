@@ -1,6 +1,6 @@
-import { CloseCode } from "@openfront/shared/CloseCodes";
-import { PublicGames } from "@openfront/shared/WireSchemas";
-import { decodeLobbyMessage } from "@openfront/shared/ZbinWire";
+import { CloseCode } from "@sovnation/shared/CloseCodes";
+import { PublicGames } from "@sovnation/shared/WireSchemas";
+import { decodeLobbyMessage } from "@sovnation/shared/ZbinWire";
 import { ClientEnv, NoServerError } from "src/client/ClientEnv";
 import { clientPlatform } from "./ClientPlatform";
 import { showInGameAlert } from "./InGameModal";

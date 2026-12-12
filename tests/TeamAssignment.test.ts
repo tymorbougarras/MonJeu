@@ -6,8 +6,8 @@ import {
   PlayerType,
   Quads,
   Trios,
-} from "@openfront/engine-api/game/GameTypes";
-import { TeamCountConfig } from "@openfront/engine-api/Schemas";
+} from "@sovnation/engine-api/game/GameTypes";
+import { TeamCountConfig } from "@sovnation/engine-api/Schemas";
 import {
   adjustForTeams,
   assignTeams,
@@ -17,7 +17,7 @@ import {
   packPinsAndClans,
   resolveTeamBounds,
   resolveTeamsList,
-} from "@openfront/engine-lib/game/TeamAssignment";
+} from "@sovnation/engine-lib/game/TeamAssignment";
 
 const teams = [ColoredTeams.Red, ColoredTeams.Blue];
 

@@ -1,5 +1,5 @@
-import { PlayerActions } from "@openfront/engine-api/game/GameTypes";
-import { EventBus } from "@openfront/shared/EventBus";
+import { PlayerActions } from "@sovnation/engine-api/game/GameTypes";
+import { EventBus } from "@sovnation/shared/EventBus";
 import { describe, expect, test, vi } from "vitest";
 
 vi.mock("../../src/client/hud/layers/ChatIntegration", () => ({

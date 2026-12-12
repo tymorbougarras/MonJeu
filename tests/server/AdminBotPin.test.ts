@@ -1,4 +1,4 @@
-import { createGameWireContext } from "@openfront/shared/ZbinWire";
+import { createGameWireContext } from "@sovnation/shared/ZbinWire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   cid,

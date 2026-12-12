@@ -13,12 +13,12 @@ import {
   GameMapSize,
   GameMode,
   GameType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   generateID,
   generateSingleplayerGameID,
-} from "@openfront/shared/SharedUtil";
-import type { PlayerCosmetics } from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/SharedUtil";
+import type { PlayerCosmetics } from "@sovnation/shared/WireSchemas";
 import type { JoinLobbyEvent } from "../Main";
 import { readSnapshotHeader, UnreadableSnapshotError } from "../WorkerClient";
 import {

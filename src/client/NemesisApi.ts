@@ -1,4 +1,4 @@
-import { NEMESIS_MIN_ELIMINATIONS } from "@openfront/shared/PlayerCardSchemas";
+import { NEMESIS_MIN_ELIMINATIONS } from "@sovnation/shared/PlayerCardSchemas";
 import { z } from "zod";
 import { getApiBase } from "./ApiBase";
 import { getAuthHeader } from "./Auth";

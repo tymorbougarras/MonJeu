@@ -4,24 +4,24 @@ import {
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { GameUpdateType } from "@openfront/engine-api/game/GameUpdates";
+} from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import {
   BOMB_INDEX_LAND,
   BOMB_INDEX_LAUNCH,
   OTHER_INDEX_DESTROY,
-} from "@openfront/engine-api/StatsSchemas";
-import { ConstructionExecution } from "@openfront/engine/execution/ConstructionExecution";
-import { Executor } from "@openfront/engine/execution/ExecutionManager";
-import { MirvExecution } from "@openfront/engine/execution/MIRVExecution";
-import { MissileSiloExecution } from "@openfront/engine/execution/MissileSiloExecution";
-import { NukeExecution } from "@openfront/engine/execution/NukeExecution";
-import { Game, Player } from "@openfront/engine/game/Game";
-import { snapshotGame } from "@openfront/engine/snapshot/GameSnapshot";
+} from "@sovnation/engine-api/StatsSchemas";
+import { ConstructionExecution } from "@sovnation/engine/execution/ConstructionExecution";
+import { Executor } from "@sovnation/engine/execution/ExecutionManager";
+import { MirvExecution } from "@sovnation/engine/execution/MIRVExecution";
+import { MissileSiloExecution } from "@sovnation/engine/execution/MissileSiloExecution";
+import { NukeExecution } from "@sovnation/engine/execution/NukeExecution";
+import { Game, Player } from "@sovnation/engine/game/Game";
+import { snapshotGame } from "@sovnation/engine/snapshot/GameSnapshot";
 import {
   decodeSnapshotValue,
   encodeSnapshotValue,
-} from "@openfront/engine/snapshot/SnapshotCodec";
+} from "@sovnation/engine/snapshot/SnapshotCodec";
 import { setup } from "../../util/Setup";
 import { restoreTestGame } from "../../util/Snapshot";
 import { TestConfig } from "../../util/TestConfig";

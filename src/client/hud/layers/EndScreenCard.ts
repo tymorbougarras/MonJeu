@@ -2,8 +2,8 @@ import {
   PlayerType,
   RankedType,
   type Team,
-} from "@openfront/engine-api/game/GameTypes";
-import type { ClientID, Winner } from "@openfront/engine-api/Schemas";
+} from "@sovnation/engine-api/game/GameTypes";
+import type { ClientID, Winner } from "@sovnation/engine-api/Schemas";
 
 // Which card the end screen shows (if any): the player who eliminated you,
 // the winner, or, for a Clan Wars win, the winning clan. A player's card only

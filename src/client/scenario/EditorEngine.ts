@@ -5,19 +5,19 @@
  * that map.
  */
 
-import { authoredTerrain } from "@openfront/engine-api/EditorCommands";
+import { authoredTerrain } from "@sovnation/engine-api/EditorCommands";
 import {
   CustomGameMap,
   Difficulty,
   GameMapSize,
   GameMode,
   GameType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import type {
   MapFiles,
   MapManifest,
-} from "@openfront/engine-api/game/MapFiles";
-import type { GameStartInfo } from "@openfront/engine-api/Schemas";
+} from "@sovnation/engine-api/game/MapFiles";
+import type { GameStartInfo } from "@sovnation/engine-api/Schemas";
 import {
   isScenarioSize,
   newScenarioDocument,

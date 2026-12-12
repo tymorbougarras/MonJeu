@@ -6,19 +6,19 @@ import {
   PlayerType,
   Team,
   formatPlayerDisplayName,
-} from "@openfront/engine-api/game/GameTypes";
-import { ClientID, TeamCountConfig } from "@openfront/engine-api/Schemas";
+} from "@sovnation/engine-api/game/GameTypes";
+import { ClientID, TeamCountConfig } from "@sovnation/engine-api/Schemas";
 import {
   assignTeamsLobbyPreview,
   namedTeamSize,
-} from "@openfront/engine-lib/game/TeamAssignment";
-import type { Cosmetics } from "@openfront/shared/CosmeticSchemas";
+} from "@sovnation/engine-lib/game/TeamAssignment";
+import type { Cosmetics } from "@sovnation/shared/CosmeticSchemas";
 import {
   type LevelBadge,
   unpackLevelBadge,
-} from "@openfront/shared/LevelBadgeWire";
-import { createRandomName } from "@openfront/shared/SharedUtil";
-import { ClientInfo } from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/LevelBadgeWire";
+import { createRandomName } from "@sovnation/shared/SharedUtil";
+import { ClientInfo } from "@sovnation/shared/WireSchemas";
 import { LitElement, html } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { ifDefined } from "lit/directives/if-defined.js";
@@ -399,7 +399,7 @@ export class LobbyTeamView extends LitElement {
     return html`<button
       @click=${() => this.onToggleNameReveal?.(clientID)}
       title=${translateText("host_modal.toggle_name_reveal")}
-      style="background:none;border:none;cursor:pointer;font-size:13px;line-height:1;margin-left:4px;opacity:${
+      style="background:none;border:none;cursor:pointer;font-size: 16px;line-height:1;margin-left:4px;opacity:${
         on ? "1" : "0.35"
       };"
     >

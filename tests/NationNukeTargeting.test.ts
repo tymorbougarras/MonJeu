@@ -1,26 +1,26 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   Difficulty,
   GameMode,
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   Config,
   NukeMagnitude,
-} from "@openfront/engine-lib/configuration/Config";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
-import { AllianceRequestExecution } from "@openfront/engine/execution/alliance/AllianceRequestExecution";
-import { AttackExecution } from "@openfront/engine/execution/AttackExecution";
-import { MirvExecution } from "@openfront/engine/execution/MIRVExecution";
-import { NationAllianceBehavior } from "@openfront/engine/execution/nation/NationAllianceBehavior";
-import { NationAttackBehavior } from "@openfront/engine/execution/nation/NationAttackBehavior";
-import { NationEmojiBehavior } from "@openfront/engine/execution/nation/NationEmojiBehavior";
-import { NationNukeBehavior } from "@openfront/engine/execution/nation/NationNukeBehavior";
-import { incomingNukes } from "@openfront/engine/execution/nation/NationNukePlanning";
-import { NationWarshipBehavior } from "@openfront/engine/execution/nation/NationWarshipBehavior";
-import { Game, Player, Unit } from "@openfront/engine/game/Game";
+} from "@sovnation/engine-lib/configuration/Config";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { AllianceRequestExecution } from "@sovnation/engine/execution/alliance/AllianceRequestExecution";
+import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
+import { MirvExecution } from "@sovnation/engine/execution/MIRVExecution";
+import { NationAllianceBehavior } from "@sovnation/engine/execution/nation/NationAllianceBehavior";
+import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";
+import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
+import { NationNukeBehavior } from "@sovnation/engine/execution/nation/NationNukeBehavior";
+import { incomingNukes } from "@sovnation/engine/execution/nation/NationNukePlanning";
+import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
+import { Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
 import { TestConfig } from "./util/TestConfig";
 

@@ -96,13 +96,13 @@
 }
 
 .graphics-settings-panel .text-base {
-  font-size: 0.875rem;
+  font-size: 16px;
   font-weight: 500;
 }
 
 .graphics-settings-panel [class~="text-white/50"] {
   color: var(--color-slate-400);
-  font-size: 0.75rem;
+  font-size: 16px;
 }
 
 .graphics-settings-panel graphics-advanced-settings > .text-xs {
@@ -293,7 +293,7 @@ body.page-open {
 .copy-success {
   position: relative;
   color: green;
-  font-size: 14px;
+  font-size: 16px;
   margin-top: 5px;
 }
 
@@ -309,7 +309,7 @@ body.page-open {
 }
 
 .lobby-id {
-  font-size: 14px;
+  font-size: 16px;
   color: #fff;
   text-align: center;
   font-family: monospace;
@@ -326,7 +326,7 @@ body.page-open {
   padding: 8px 12px;
   margin: 4px;
   border-radius: 16px;
-  font-size: 14px;
+  font-size: 16px;
 }
 
 .player-tag.current-player {
@@ -534,7 +534,7 @@ unit-display .tutorial-highlight::after {
   bottom: calc(100% + 3px);
   left: 50%;
   color: #ffd700;
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
   transform: translate(-50%, 0);
@@ -617,7 +617,7 @@ unit-display .tutorial-highlight::after {
 }
 
 .host-badge {
-  font-size: 11px;
+  font-size: 16px;
   font-weight: bold;
   color: #4caf50;
 }

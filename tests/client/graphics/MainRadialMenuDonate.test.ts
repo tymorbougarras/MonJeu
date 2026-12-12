@@ -10,11 +10,11 @@ vi.mock("../../../src/client/hud/layers/ChatIntegration", () => ({
 vi.mock("../../../src/client/Utils", () => ({
   translateText: (key: string) => key,
 }));
-vi.mock("@openfront/engine-lib/Format", () => ({
+vi.mock("@sovnation/engine-lib/Format", () => ({
   renderNumber: (num: number) => num.toString(),
 }));
 
-import { EventBus } from "@openfront/shared/EventBus";
+import { EventBus } from "@sovnation/shared/EventBus";
 import { MainRadialMenu } from "../../../src/client/hud/layers/MainRadialMenu";
 import {
   CloseViewEvent,

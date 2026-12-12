@@ -1,4 +1,4 @@
-import { TribeStatsResponse } from "@openfront/shared/ApiSchemas";
+import { TribeStatsResponse } from "@sovnation/shared/ApiSchemas";
 import { html, LitElement, nothing, PropertyValues, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { fetchTribeStats } from "../Api";

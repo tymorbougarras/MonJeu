@@ -1,20 +1,20 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   Difficulty,
   GameType,
   PlayerInfo,
   PlayerType,
-} from "@openfront/engine-api/game/GameTypes";
-import { GameUpdateType } from "@openfront/engine-api/game/GameUpdates";
-import { GameID } from "@openfront/engine-api/Schemas";
-import { AllianceRequestExecution } from "@openfront/engine/execution/alliance/AllianceRequestExecution";
-import { AttackExecution } from "@openfront/engine/execution/AttackExecution";
-import { NationExecution } from "@openfront/engine/execution/NationExecution";
-import { SpawnExecution } from "@openfront/engine/execution/SpawnExecution";
-import { SpawnTimerExecution } from "@openfront/engine/execution/SpawnTimerExecution";
-import { TribeExecution } from "@openfront/engine/execution/TribeExecution";
-import { Game, Player } from "@openfront/engine/game/Game";
-import { GameImpl } from "@openfront/engine/game/GameImpl";
+} from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import { GameID } from "@sovnation/engine-api/Schemas";
+import { AllianceRequestExecution } from "@sovnation/engine/execution/alliance/AllianceRequestExecution";
+import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
+import { NationExecution } from "@sovnation/engine/execution/NationExecution";
+import { SpawnExecution } from "@sovnation/engine/execution/SpawnExecution";
+import { SpawnTimerExecution } from "@sovnation/engine/execution/SpawnTimerExecution";
+import { TribeExecution } from "@sovnation/engine/execution/TribeExecution";
+import { Game, Player } from "@sovnation/engine/game/Game";
+import { GameImpl } from "@sovnation/engine/game/GameImpl";
 import { setup } from "../../util/Setup";
 
 const gameID: GameID = "game_id";

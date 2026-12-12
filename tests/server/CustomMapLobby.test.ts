@@ -4,15 +4,15 @@ import {
   GameMapType,
   GameMode,
   GameType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   GameStartInfo,
   IntentSchema,
   LobbyScenario,
   Turn,
-} from "@openfront/engine-api/Schemas";
-import type { ReplayedWinner } from "@openfront/engine/WinnerReplay";
-import { PartialGameRecord } from "@openfront/shared/WireSchemas";
+} from "@sovnation/engine-api/Schemas";
+import type { ReplayedWinner } from "@sovnation/engine/WinnerReplay";
+import { PartialGameRecord } from "@sovnation/shared/WireSchemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Client } from "../../src/server/Client";
 import { GameServer } from "../../src/server/GameServer";

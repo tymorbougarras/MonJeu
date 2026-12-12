@@ -2,10 +2,10 @@ import {
   CustomGameMap,
   GameMapType,
   PlayerType,
-} from "@openfront/engine-api/game/GameTypes";
-import { resolveTribeNameData } from "@openfront/engine-lib/execution/utils/TribeNames";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
-import { createRandomName } from "@openfront/shared/SharedUtil";
+} from "@sovnation/engine-api/game/GameTypes";
+import { resolveTribeNameData } from "@sovnation/engine-lib/execution/utils/TribeNames";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { createRandomName } from "@sovnation/shared/SharedUtil";
 
 describe("resolveTribeNameData", () => {
   test("returns default theme when called with no arguments", () => {

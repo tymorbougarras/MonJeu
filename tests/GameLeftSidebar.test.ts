@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { GameMode } from "@openfront/engine-api/game/GameTypes";
-import { EventBus } from "@openfront/shared/EventBus";
+import { GameMode } from "@sovnation/engine-api/game/GameTypes";
+import { EventBus } from "@sovnation/shared/EventBus";
 import { colord } from "colord";
 import type { ColumnPicker } from "../src/client/hud/layers/ColumnPicker";
 import { GameLeftSidebar } from "../src/client/hud/layers/GameLeftSidebar";

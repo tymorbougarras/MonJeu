@@ -1,4 +1,4 @@
-import type { ColourSetOffer } from "@openfront/shared/ApiSchemas";
+import type { ColourSetOffer } from "@sovnation/shared/ApiSchemas";
 import { fetchColourSetOffers, getUserMe } from "./Api";
 import { currentSessionSub } from "./Auth";
 

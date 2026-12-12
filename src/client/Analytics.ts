@@ -1,7 +1,7 @@
 import type {
   StoreOpenSource,
   StorePlacement,
-} from "@openfront/shared/ApiSchemas";
+} from "@sovnation/shared/ApiSchemas";
 import { getApiBase } from "./ApiBase";
 import { peekAuthHeader } from "./Auth";
 import { crazyGamesSDK } from "./CrazyGamesSDK";

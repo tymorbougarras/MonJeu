@@ -1,5 +1,5 @@
-import { GameMapType, GameType } from "@openfront/engine-api/game/GameTypes";
-import { GameConfigSchema } from "@openfront/engine-api/Schemas";
+import { GameMapType, GameType } from "@sovnation/engine-api/game/GameTypes";
+import { GameConfigSchema } from "@sovnation/engine-api/Schemas";
 import { z } from "zod";
 
 // `pool` points joiners at other lobbies, so only the authenticated admin-bot

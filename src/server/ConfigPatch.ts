@@ -1,6 +1,6 @@
-import { GameMode } from "@openfront/engine-api/game/GameTypes";
-import { GameConfig, GameConfigPatch } from "@openfront/engine-api/Schemas";
-import { adjustForTeams } from "@openfront/engine-lib/game/TeamAssignment";
+import { GameMode } from "@sovnation/engine-api/game/GameTypes";
+import { GameConfig, GameConfigPatch } from "@sovnation/engine-api/Schemas";
+import { adjustForTeams } from "@sovnation/engine-lib/game/TeamAssignment";
 
 // The host edits its lobby through update_game_config, which carries a
 // partial GameConfig. Only the keys listed here are taken from it. gameType

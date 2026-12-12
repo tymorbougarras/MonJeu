@@ -1,5 +1,5 @@
-import type { UserMeResponse } from "@openfront/shared/ApiSchemas";
-import type { Cosmetics, Pack } from "@openfront/shared/CosmeticSchemas";
+import type { UserMeResponse } from "@sovnation/shared/ApiSchemas";
+import type { Cosmetics, Pack } from "@sovnation/shared/CosmeticSchemas";
 import { resolveCosmetics, type ResolvedCosmetic } from "./Cosmetics";
 import { sellsOnlyThroughPlay } from "./Payments";
 import { shownPrice } from "./ShownPrice";

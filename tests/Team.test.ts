@@ -4,8 +4,8 @@ import {
   GameMode,
   PlayerInfo,
   PlayerType,
-} from "@openfront/engine-api/game/GameTypes";
-import { Game } from "@openfront/engine/game/Game";
+} from "@sovnation/engine-api/game/GameTypes";
+import { Game } from "@sovnation/engine/game/Game";
 import { playerInfo, setup } from "./util/Setup";
 
 let game: Game;

@@ -11,18 +11,18 @@ import {
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { type MapManifest } from "@openfront/engine-api/game/MapFiles";
+} from "@sovnation/engine-api/game/GameTypes";
+import { type MapManifest } from "@sovnation/engine-api/game/MapFiles";
 import {
   genTerrainFromBin,
   type TerrainMapData,
-} from "@openfront/engine-lib/game/TerrainMapLoader";
-import { AttackExecution } from "@openfront/engine/execution/AttackExecution";
-import { ConstructionExecution } from "@openfront/engine/execution/ConstructionExecution";
-import { NukeExecution } from "@openfront/engine/execution/NukeExecution";
-import { SpawnExecution } from "@openfront/engine/execution/SpawnExecution";
-import { TransportShipExecution } from "@openfront/engine/execution/TransportShipExecution";
-import { Execution, Game } from "@openfront/engine/game/Game";
+} from "@sovnation/engine-lib/game/TerrainMapLoader";
+import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
+import { ConstructionExecution } from "@sovnation/engine/execution/ConstructionExecution";
+import { NukeExecution } from "@sovnation/engine/execution/NukeExecution";
+import { SpawnExecution } from "@sovnation/engine/execution/SpawnExecution";
+import { TransportShipExecution } from "@sovnation/engine/execution/TransportShipExecution";
+import { Execution, Game } from "@sovnation/engine/game/Game";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";

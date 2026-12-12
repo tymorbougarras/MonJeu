@@ -1,8 +1,8 @@
-import { PlayerType } from "@openfront/engine-api/game/GameTypes";
-import { GameUpdateType } from "@openfront/engine-api/game/GameUpdates";
-import { QuickChatKeySchema } from "@openfront/engine-api/Schemas";
-import { QuickChatExecution } from "@openfront/engine/execution/QuickChatExecution";
-import { Game, Player } from "@openfront/engine/game/Game";
+import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import { QuickChatKeySchema } from "@sovnation/engine-api/Schemas";
+import { QuickChatExecution } from "@sovnation/engine/execution/QuickChatExecution";
+import { Game, Player } from "@sovnation/engine/game/Game";
 import en from "../resources/lang/en.json";
 import quickChatData from "../resources/QuickChat.json";
 import { playerInfo, setup } from "./util/Setup";

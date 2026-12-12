@@ -75,11 +75,11 @@ vi.mock("../../../../src/client/CrazyGamesSDK", () => ({
   },
 }));
 
-import type { HumanStatsSnapshot } from "@openfront/engine-api/game/GameTypes";
-import { GameMode, GameType } from "@openfront/engine-api/game/GameTypes";
-import { GameUpdateType } from "@openfront/engine-api/game/GameUpdates";
-import type { AllPlayersStats, Winner } from "@openfront/engine-api/Schemas";
-import { EventBus } from "@openfront/shared/EventBus";
+import type { HumanStatsSnapshot } from "@sovnation/engine-api/game/GameTypes";
+import { GameMode, GameType } from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import type { AllPlayersStats, Winner } from "@sovnation/engine-api/Schemas";
+import { EventBus } from "@sovnation/shared/EventBus";
 import "../../../../src/client/components/GameXpPanel";
 import type { GameXpPanel } from "../../../../src/client/components/GameXpPanel";
 import "../../../../src/client/hud/layers/WinModal";

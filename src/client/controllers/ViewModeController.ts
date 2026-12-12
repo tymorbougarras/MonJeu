@@ -7,7 +7,7 @@
  *   grid shows but names stay visible.
  */
 
-import { EventBus } from "@openfront/shared/EventBus";
+import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
 import { AlternateViewEvent, ToggleCoordinateGridEvent } from "../InputHandler";
 import { MapRenderer } from "../render/gl";

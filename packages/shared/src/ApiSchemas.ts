@@ -4,12 +4,12 @@ import {
   GameType,
   HumansVsNations,
   RankedType,
-} from "@openfront/engine-api/game/GameTypes";
-import { ClanTagSchema } from "@openfront/engine-api/Schemas";
+} from "@sovnation/engine-api/game/GameTypes";
+import { ClanTagSchema } from "@sovnation/engine-api/Schemas";
 import {
   BigIntStringSchema,
   PlayerStatsSchema,
-} from "@openfront/engine-api/StatsSchemas";
+} from "@sovnation/engine-api/StatsSchemas";
 import { z } from "zod";
 import { base64urlToUuid } from "./Base64";
 import {

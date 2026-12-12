@@ -1,12 +1,12 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
-import { TerraNullius } from "@openfront/engine-api/game/GameTypes";
-import { AllPlayersStats, ClientID } from "@openfront/engine-api/Schemas";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
+import { TerraNullius } from "@sovnation/engine-api/game/GameTypes";
+import { AllPlayersStats, ClientID } from "@sovnation/engine-api/Schemas";
 import {
   BoatUnitType,
   NukeType,
   OtherUnitType,
   PlayerStats,
-} from "@openfront/engine-api/StatsSchemas";
+} from "@sovnation/engine-api/StatsSchemas";
 import { Player } from "./Game";
 
 export interface Stats {

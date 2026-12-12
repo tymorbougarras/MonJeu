@@ -1,6 +1,6 @@
-import { PlayerType } from "@openfront/engine-api/game/GameTypes";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
-import { Versioned } from "@openfront/engine-lib/snapshot/SnapshotType";
+import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { Versioned } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { Player } from "../game/Game";
 import type {
   SnapshotReader,

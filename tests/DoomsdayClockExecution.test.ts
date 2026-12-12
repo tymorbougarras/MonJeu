@@ -1,10 +1,10 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   GameMode,
   PlayerType,
   Team,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   doomsdayClockDrain,
   doomsdayClockRequiredTiles,
@@ -14,10 +14,10 @@ import {
   ROT_NOISE_SCALE,
   rotFrontNoise,
   rotSpeckleNoise,
-} from "@openfront/engine-lib/game/DoomsdayClock";
-import { DoomsdayClockExecution } from "@openfront/engine/execution/DoomsdayClockExecution";
-import { PlayerExecution } from "@openfront/engine/execution/PlayerExecution";
-import { Game, Player } from "@openfront/engine/game/Game";
+} from "@sovnation/engine-lib/game/DoomsdayClock";
+import { DoomsdayClockExecution } from "@sovnation/engine/execution/DoomsdayClockExecution";
+import { PlayerExecution } from "@sovnation/engine/execution/PlayerExecution";
+import { Game, Player } from "@sovnation/engine/game/Game";
 import { vi } from "vitest";
 import { playerInfo, setup } from "./util/Setup";
 

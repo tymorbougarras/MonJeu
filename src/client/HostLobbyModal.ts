@@ -5,22 +5,22 @@ import {
   GameMapType,
   GameMode,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   ClientID,
   GameConfigPatch,
   isValidGameID,
   MAX_BOTS,
   TeamCountConfig,
-} from "@openfront/engine-api/Schemas";
-import { DoomsdayClockSpeed } from "@openfront/engine-lib/game/DoomsdayClock";
-import { GameEnv } from "@openfront/shared/configuration/Env";
-import { EventBus } from "@openfront/shared/EventBus";
+} from "@sovnation/engine-api/Schemas";
+import { DoomsdayClockSpeed } from "@sovnation/engine-lib/game/DoomsdayClock";
+import { GameEnv } from "@sovnation/shared/configuration/Env";
+import { EventBus } from "@sovnation/shared/EventBus";
 import {
   ClientInfo,
   LOBBY_QUEUE_CUTOFF_MS,
   LobbyInfoEvent,
-} from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/WireSchemas";
 import { html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { ClientEnv } from "src/client/ClientEnv";

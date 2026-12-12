@@ -3,8 +3,8 @@
  * document"): what it accepts, what it rejects, and that it round-trips.
  */
 
-import { UnitType } from "@openfront/engine-api/game/GameTypes";
-import { ID } from "@openfront/engine-api/Schemas";
+import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { ID } from "@sovnation/engine-api/Schemas";
 import {
   decodeOwnership,
   encodeOwnership,

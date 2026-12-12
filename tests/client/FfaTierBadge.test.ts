@@ -5,7 +5,7 @@ vi.mock("../../src/client/Utils", () => ({
     p ? `${k}:${JSON.stringify(p)}` : k,
 }));
 
-import { assetUrl } from "@openfront/shared/AssetUrls";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { existsSync } from "fs";
 import { resolve } from "path";
 import { parseFfaTier } from "../../src/client/components/ffaRating/FfaTier";

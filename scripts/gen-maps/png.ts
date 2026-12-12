@@ -6,7 +6,7 @@
 // (straight alpha, 8 bits). We keep those as "nrgba8". Every other format
 // (RGB8, Gray, palette, 16-bit) we expand to "rgba64": the premultiplied
 // 16-bit values Go's RGBA()/RGBA64At() return for that image type.
-import type { MapImage } from "@openfront/engine-lib/mapgen/GenerateMap";
+import type { MapImage } from "@sovnation/engine-lib/mapgen/GenerateMap";
 import { crc32, inflateSync } from "node:zlib";
 
 export type DecodedPNG = MapImage;

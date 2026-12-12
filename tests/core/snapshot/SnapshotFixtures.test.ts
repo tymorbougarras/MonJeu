@@ -1,10 +1,10 @@
-import { PlayerType } from "@openfront/engine-api/game/GameTypes";
-import { NationExecution } from "@openfront/engine/execution/NationExecution";
-import { SpawnExecution } from "@openfront/engine/execution/SpawnExecution";
+import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import { NationExecution } from "@sovnation/engine/execution/NationExecution";
+import { SpawnExecution } from "@sovnation/engine/execution/SpawnExecution";
 import {
   readSnapshotHeader,
   SNAPSHOT_FORMAT_VERSION,
-} from "@openfront/engine/snapshot/GameSnapshot";
+} from "@sovnation/engine/snapshot/GameSnapshot";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";

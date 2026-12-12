@@ -2,8 +2,8 @@ import {
   ColoredTeams,
   PlayerType,
   Team,
-} from "@openfront/engine-api/game/GameTypes";
-import { simpleHash } from "@openfront/engine-lib/Util";
+} from "@sovnation/engine-api/game/GameTypes";
+import { simpleHash } from "@sovnation/engine-lib/Util";
 import { Colord, colord, LabaColor } from "colord";
 import { PALETTE_NAMES } from "../render/gl/GraphicsOverrides";
 import {
@@ -14,6 +14,7 @@ import {
 import { UserSettings } from "../UserSettings";
 import { PlayerView } from "../view";
 import { ColorAllocator } from "./ColorAllocator";
+import { flagTones, SOFT_PAIRS } from "./SovTones";
 
 /**
  * The color surface consumed by PlayerView and HUD components. Built from
@@ -24,8 +25,14 @@ export interface Theme {
   teamColor(team: Team): Colord;
   // Don't call directly, use PlayerView
   territoryColor(playerInfo: PlayerView): Colord;
+  // Don't call directly, use PlayerView. The player's second tone (borders,
+  // units, ships, buildings), or null to derive it from the territory.
+  secondaryColor(playerInfo: PlayerView): Colord | null;
   // Don't call directly, use PlayerView
-  structureColors(territoryColor: Colord): { light: Colord; dark: Colord };
+  structureColors(
+    territoryColor: Colord,
+    secondaryColor?: Colord | null,
+  ): { light: Colord; dark: Colord };
   // Don't call directly, use PlayerView
   borderColor(territoryColor: Colord): Colord;
   // Don't call directly, use PlayerView
@@ -85,6 +92,9 @@ export class SettingsTheme implements Theme {
   private humanColorAllocator: ColorAllocator;
   private nationColorAllocator: ColorAllocator;
   private classicBotColorAllocator: ColorAllocator;
+  private humanPairAllocator: ColorAllocator;
+  private nationPairAllocator: ColorAllocator;
+  private pairSecondary = new Map<string, Colord>();
   private teamPalettes: Map<Team, Colord[]>;
   private teamPlayerColors = new Map<string, Colord>();
 
@@ -98,7 +108,14 @@ export class SettingsTheme implements Theme {
   private _focusedBorderColor: Colord;
   private _spawnHighlightColor: Colord;
 
-  constructor(private settings: ThemeSettings) {
+  /**
+   * @param twoTone SovNation's two-tone flag and pair colours. Off for the
+   * colour-blind palette, which keeps its own accessible colours.
+   */
+  constructor(
+    private settings: ThemeSettings,
+    private twoTone = true,
+  ) {
     const humanColors = settings.humanColors.map(colord);
     const nationColors = settings.nationColors.map(colord);
     const classicBotColors = settings.classicBotColors.map(colord);
@@ -111,6 +128,14 @@ export class SettingsTheme implements Theme {
       classicBotColors,
     );
     this.teamPalettes = buildTeamPalettes(settings);
+
+    // SovNation's two-tone pairs.
+    const primaries = SOFT_PAIRS.map((p) => p.primary);
+    for (const p of SOFT_PAIRS) {
+      this.pairSecondary.set(p.primary.toHex(), p.secondary);
+    }
+    this.humanPairAllocator = new ColorAllocator(primaries, primaries);
+    this.nationPairAllocator = new ColorAllocator(primaries, primaries);
 
     this._focusedBorderColor = colord(settings.focusedBorderColor);
     this._spawnHighlightColor = colord(settings.spawnHighlightColor);
@@ -158,7 +183,9 @@ export class SettingsTheme implements Theme {
       return this.teamColorForPlayer(team, player.id());
     }
     if (player.type() === PlayerType.Human) {
-      return this.humanColorAllocator.assignColor(player.id());
+      return this.twoTone
+        ? this.humanPairAllocator.assignColor(player.id())
+        : this.humanColorAllocator.assignColor(player.id());
     }
     if (player.type() === PlayerType.Bot) {
       if (this.useClassicBotColors) {
@@ -167,7 +194,25 @@ export class SettingsTheme implements Theme {
       // Tribes use the same palette in every mode: the flat Bot team color.
       return this.teamColorForPlayer(ColoredTeams.Bot, player.id());
     }
-    return this.nationColorAllocator.assignColor(player.id());
+    if (!this.twoTone)
+      return this.nationColorAllocator.assignColor(player.id());
+    const tones = flagTones(player.cosmetics?.flag);
+    if (tones !== null) return tones.primary;
+    return this.nationPairAllocator.assignColor(player.id());
+  }
+
+  /**
+   * A player's second tone: from the nation's flag, or the partner of the
+   * pair its main colour came from. Teams and tribes keep a derived border.
+   */
+  secondaryColor(player: PlayerView): Colord | null {
+    if (!this.twoTone || player.team() !== null) return null;
+    if (player.type() === PlayerType.Bot) return null;
+    if (player.type() === PlayerType.Nation) {
+      const tones = flagTones(player.cosmetics?.flag);
+      if (tones !== null) return tones.secondary;
+    }
+    return this.pairSecondary.get(this.territoryColor(player).toHex()) ?? null;
   }
 
   /**
@@ -175,11 +220,22 @@ export class SettingsTheme implements Theme {
    * territory, nudging luminance until the two reach a minimum contrast so the
    * icon stays legible on any fill.
    */
-  structureColors(territoryColor: Colord): { light: Colord; dark: Colord } {
-    // Convert territory color to LAB color space. Territory color is rendered in game with alpha = 150/255, use that here.
-    const lightLAB = territoryColor.alpha(150 / 255).toLab();
-    // Get "border color" from territory color & convert to LAB color space
-    const darkLAB = this.borderColor(territoryColor).toLab();
+  structureColors(
+    territoryColor: Colord,
+    secondaryColor: Colord | null = null,
+  ): { light: Colord; dark: Colord } {
+    // SovNation: with a second tone, icons, units and ships wear both — the
+    // lighter of the two as the body, the darker as the outline.
+    let lightBase = territoryColor.alpha(150 / 255);
+    let darkBase = this.borderColor(territoryColor);
+    if (secondaryColor) {
+      const a = territoryColor;
+      const b = secondaryColor;
+      [lightBase, darkBase] =
+        a.brightness() >= b.brightness() ? [a, b] : [b, a];
+    }
+    const lightLAB = lightBase.toLab();
+    const darkLAB = darkBase.toLab();
     // Calculate the contrast of the two provided colors
     let contrast = this.contrast(lightLAB, darkLAB);
 
@@ -301,7 +357,7 @@ function createThemes(): Record<ThemeName, SettingsTheme> {
   return Object.fromEntries(
     PALETTE_NAMES.map((name) => [
       name,
-      new SettingsTheme(createThemeSettings(name)),
+      new SettingsTheme(createThemeSettings(name), name === "default"),
     ]),
   ) as Record<ThemeName, SettingsTheme>;
 }

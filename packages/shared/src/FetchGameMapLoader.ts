@@ -2,8 +2,8 @@ import {
   CustomGameMap,
   GameMapId,
   GameMapType,
-} from "@openfront/engine-api/game/GameTypes";
-import { MapFiles } from "@openfront/engine-api/game/MapFiles";
+} from "@sovnation/engine-api/game/GameTypes";
+import { MapFiles } from "@sovnation/engine-api/game/MapFiles";
 import { GameMapLoader, MapData } from "./GameMapLoader";
 
 export class FetchGameMapLoader implements GameMapLoader {

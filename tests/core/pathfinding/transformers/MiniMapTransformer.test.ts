@@ -1,6 +1,6 @@
-import { GameMapImpl } from "@openfront/engine-lib/game/GameMapImpl";
-import { MiniMapTransformer } from "@openfront/engine/pathfinding/transformers/MiniMapTransformer";
-import { PathFinder } from "@openfront/engine/pathfinding/types";
+import { GameMapImpl } from "@sovnation/engine-lib/game/GameMapImpl";
+import { MiniMapTransformer } from "@sovnation/engine/pathfinding/transformers/MiniMapTransformer";
+import { PathFinder } from "@sovnation/engine/pathfinding/types";
 import { describe, expect, it } from "vitest";
 
 describe("MiniMapTransformer", () => {

@@ -1,4 +1,4 @@
-import { PlayerType } from "@openfront/engine-api/game/GameTypes";
+import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
 import { Game, Player } from "../../game/Game";
 
 /**

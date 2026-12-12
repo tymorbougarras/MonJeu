@@ -5,8 +5,8 @@ uniform sampler2D uSceneTex;
 uniform sampler2D uLightTex;
 uniform float uAmbient;
 
-// SovNation's day/night cycle. uSunMode 0: one ambient for the whole map
-// (uAmbient). 1: the real sun: each point of the map is lit by where the
+// SovNation's day/night cycle. uSunMode 0: one light level for the whole
+// map (uAmbient). 1: the real sun: each point of the map is lit by where the
 // sun stands over the Earth (subsolar longitude uSun.x, declination uSun.y,
 // radians); the map is read as an equirectangular Earth.
 uniform int uSunMode;
@@ -19,45 +19,52 @@ in vec2 vUV;
 out vec4 fragColor;
 
 const float PI = 3.14159265;
-// 4×4 Bayer matrix for a dithered pixel terminator.
-const float BAYER[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0,
-                                  3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+
+// Night keeps the map readable: instead of going black, colours turn to a
+// moonlit version of themselves — darker and bluer, but more saturated,
+// with lifted shadows — so every country still shows its colours.
+vec3 moonlit(vec3 c) {
+  float l = dot(c, vec3(0.299, 0.587, 0.114));
+  vec3 vivid = mix(vec3(l), c, 1.4);
+  vec3 moon = vivid * vec3(0.5, 0.52, 0.78) + vec3(0.03, 0.025, 0.07);
+  return clamp(moon, 0.0, 1.0);
+}
 
 void main() {
   vec3 scene = texture(uSceneTex, vUV).rgb;
   vec3 light = texture(uLightTex, vUV).rgb;
 
-  float ambient = uAmbient;
-  vec3 tint = vec3(1.0);
+  // 1 = full day, 0 = full night.
+  float level = clamp((uAmbient - uNightAmbient) / (1.0 - uNightAmbient), 0.0, 1.0);
+  float dusk = 0.0;
   vec2 ndc = vUV * 2.0 - 1.0;
   vec2 world = (ndc - vec2(uCamera[2][0], uCamera[2][1])) /
                vec2(uCamera[0][0], uCamera[1][1]);
   bool onMap = all(greaterThanEqual(world, vec2(0.0))) &&
                all(lessThan(world, uMapSize));
-  if (uSunMode == 1 && onMap) {
+  if (uSunMode == 1) {
+    if (!onMap) {
+      fragColor = vec4(scene, 1.0);
+      return;
+    }
     vec2 w = world / uMapSize;
     float lon = w.x * 2.0 * PI - PI;
     float lat = (0.5 - w.y) * PI;
     float cosZ = sin(lat) * sin(uSun.y) + cos(lat) * cos(uSun.y) * cos(lon - uSun.x);
-    // Day above the horizon, night below, a dithered twilight band.
-    float day = clamp((cosZ + 0.1) / 0.2, 0.0, 1.0);
-    // Pixel-art terminator: a 4-level ramp, ordered-dithered in 3px
-    // screen pixels so it reads as pixel art at every zoom.
-    ivec2 b = ivec2(mod(floor(gl_FragCoord.xy / 3.0), 4.0));
-    float threshold = (BAYER[b.y * 4 + b.x] + 0.5) / 16.0;
-    float level = floor(day * 4.0) / 4.0;
-    if (fract(day * 4.0) > threshold) level += 0.25;
-    level = clamp(level, 0.0, 1.0);
-    ambient = mix(uNightAmbient, 1.0, level);
-    // Night is a deep mauve blue; twilight warms to bordeaux and gold.
-    vec3 nightTint = vec3(0.62, 0.55, 1.0);
-    vec3 duskTint = vec3(1.18, 0.82, 0.78);
-    float dusk = 1.0 - abs(level - 0.5) * 2.0;
-    tint = mix(nightTint, vec3(1.0), level);
-    tint = mix(tint, duskTint, dusk * 0.6);
+    // Summer light: the day reaches past the geometric horizon (long
+    // twilights), so more of the Earth is lit than dark.
+    float day = clamp((cosZ + 0.32) / 0.24, 0.0, 1.0);
+    // Pixel-art terminator: five clean bands, no dithering noise.
+    level = floor(day * 5.0 + 0.5) / 5.0;
+    // A warm band where the sun sets or rises.
+    dusk = 1.0 - abs(day - 0.5) * 2.0;
+    dusk = step(0.2, dusk) * dusk;
   }
 
-  // Lights scale inversely with ambient: invisible by day, full at night.
-  vec3 illumination = min(vec3(ambient) * tint + light * (1.0 - ambient), vec3(1.2));
-  fragColor = vec4(scene * illumination, 1.0);
+  vec3 lit = mix(moonlit(scene), scene, level);
+  // Sunset glow: champagne and rose on the dusk bands.
+  lit *= mix(vec3(1.0), vec3(1.12, 0.94, 0.86), dusk * 0.7);
+  // City lights glow only in the dark.
+  lit += light * (1.0 - level) * 0.55;
+  fragColor = vec4(min(lit, vec3(1.0)), 1.0);
 }

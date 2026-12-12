@@ -1,4 +1,4 @@
-import type { ColorPalette, Pattern } from "@openfront/shared/CosmeticSchemas";
+import type { ColorPalette, Pattern } from "@sovnation/shared/CosmeticSchemas";
 import { html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { invalidateUserMe } from "../Api";

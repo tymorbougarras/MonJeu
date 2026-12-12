@@ -1,10 +1,10 @@
-import { EventBus } from "@openfront/shared/EventBus";
-import { ServerMessage } from "@openfront/shared/WireSchemas";
+import { EventBus } from "@sovnation/shared/EventBus";
+import { ServerMessage } from "@sovnation/shared/WireSchemas";
 import {
   createGameWireContext,
   decodeClientMessage,
   encodeServerMessage,
-} from "@openfront/shared/ZbinWire";
+} from "@sovnation/shared/ZbinWire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { testGameConfig } from "../util/Wire";
 
@@ -50,11 +50,11 @@ vi.mock("../../src/client/Utils", () => ({
   }),
 }));
 
-import { UnitType } from "@openfront/engine-api/game/GameTypes";
+import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import {
   GameUpdateType,
   type GameUpdateViewData,
-} from "@openfront/engine-api/game/GameUpdates";
+} from "@sovnation/engine-api/game/GameUpdates";
 import type { LobbyConfig } from "../../src/client/ClientGameRunner";
 import { SendKickPlayerIntentEvent } from "../../src/client/LobbyEvents";
 import { FrameNormalizer } from "../../src/client/replay/codec/FrameNormalizer";

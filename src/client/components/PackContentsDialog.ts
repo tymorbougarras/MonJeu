@@ -1,4 +1,4 @@
-import { CosmeticPack } from "@openfront/shared/CosmeticSchemas";
+import { CosmeticPack } from "@sovnation/shared/CosmeticSchemas";
 import {
   html,
   LitElement,

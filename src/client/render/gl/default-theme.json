@@ -1,15 +1,15 @@
 {
   "teamColors": {
-    "Red": "#eb3333",
-    "Blue": "#2962ff",
-    "Teal": "#06b6d4",
-    "Purple": "#9234ea",
-    "Yellow": "#e7b008",
-    "Orange": "#ff7f0e",
-    "Green": "#41be52",
-    "Bot": "#d1cdc7",
-    "Humans": "#2962ff",
-    "Nations": "#eb3333"
+    "Red": "#b84a4a",
+    "Blue": "#4a6fa5",
+    "Teal": "#3a9a9e",
+    "Purple": "#8a5ab0",
+    "Yellow": "#c9a447",
+    "Orange": "#cf7f3e",
+    "Green": "#5a9a5a",
+    "Bot": "#8f8478",
+    "Humans": "#4a6fa5",
+    "Nations": "#b84a4a"
   },
   "humanColors": [
     "#a3e635",

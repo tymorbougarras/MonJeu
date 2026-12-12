@@ -3,14 +3,14 @@ import {
   ClientID,
   StampedIntent,
   Turn,
-} from "@openfront/engine-api/Schemas";
-import { EventBus } from "@openfront/shared/EventBus";
+} from "@sovnation/engine-api/Schemas";
+import { EventBus } from "@sovnation/shared/EventBus";
 import {
   createPartialGameRecord,
   decompressGameRecord,
   keptWhilePaused,
   replacer,
-} from "@openfront/shared/SharedUtil";
+} from "@sovnation/shared/SharedUtil";
 import {
   ClientMessage,
   ClientSendWinnerMessage,
@@ -19,7 +19,7 @@ import {
   PlayerRecord,
   ServerMessage,
   ServerStartGameMessage,
-} from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/WireSchemas";
 import { ClientEnv } from "src/client/ClientEnv";
 import { z } from "zod";
 import { getApiBase } from "./Api";

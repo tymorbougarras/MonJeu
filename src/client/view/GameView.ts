@@ -1,4 +1,4 @@
-import { GameMap, TileRef } from "@openfront/engine-api/game/GameMap";
+import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   Cell,
   formatPlayerDisplayName,
@@ -11,31 +11,31 @@ import {
   Tick,
   UnitInfo,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   GameUpdateType,
   GameUpdateViewData,
   SpawnPhaseEndUpdate,
   UnitUpdate,
-} from "@openfront/engine-api/game/GameUpdates";
+} from "@sovnation/engine-api/game/GameUpdates";
 import {
   GameLike,
   ReadonlyTileSet,
   UnitPredicate,
-} from "@openfront/engine-api/game/ReadViews";
-import { ClientID, GameID } from "@openfront/engine-api/Schemas";
-import { Config } from "@openfront/engine-lib/configuration/Config";
-import { unpackMotionPlans } from "@openfront/engine-lib/game/MotionPlans";
+} from "@sovnation/engine-api/game/ReadViews";
+import { ClientID, GameID } from "@sovnation/engine-api/Schemas";
+import { Config } from "@sovnation/engine-lib/configuration/Config";
+import { unpackMotionPlans } from "@sovnation/engine-lib/game/MotionPlans";
 import {
   PackedUnitUpdateDecoder,
   UNIT_UPDATE_STRIDE,
   unpackUnitUpdates,
-} from "@openfront/engine-lib/game/PackedUnitUpdates";
-import { TerrainMapData } from "@openfront/engine-lib/game/TerrainMapLoader";
-import { TerraNulliusImpl } from "@openfront/engine-lib/game/TerraNulliusImpl";
-import { UnitGrid } from "@openfront/engine-lib/game/UnitGrid";
-import type { PlayerCard } from "@openfront/shared/PlayerCardSchemas";
-import { PlayerCosmetics, WirePlayer } from "@openfront/shared/WireSchemas";
+} from "@sovnation/engine-lib/game/PackedUnitUpdates";
+import { TerrainMapData } from "@sovnation/engine-lib/game/TerrainMapLoader";
+import { TerraNulliusImpl } from "@sovnation/engine-lib/game/TerraNulliusImpl";
+import { UnitGrid } from "@sovnation/engine-lib/game/UnitGrid";
+import type { PlayerCard } from "@sovnation/shared/PlayerCardSchemas";
+import { PlayerCosmetics, WirePlayer } from "@sovnation/shared/WireSchemas";
 import { computeAllianceClusters } from "../render/frame/derive/AllianceClusters";
 import { extractAttackRings } from "../render/frame/derive/AttackRings";
 import { extractNukeTelegraphs } from "../render/frame/derive/NukeTelegraphs";
@@ -1017,7 +1017,7 @@ export class GameView implements GameLike {
     return this._map.terrainVersion();
   }
   /** Map layers defined in the map's info.json, if any. */
-  layers(): import("@openfront/engine-api/game/MapFiles").MapLayer[] {
+  layers(): import("@sovnation/engine-api/game/MapFiles").MapLayer[] {
     return this._mapData.layers ?? [];
   }
   /** Nations the map's manifest defines, whether or not they spawned. */

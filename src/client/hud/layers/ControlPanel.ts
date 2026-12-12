@@ -1,14 +1,14 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
-import { GameMode, GameType, Gold } from "@openfront/engine-api/game/GameTypes";
-import { GameUpdateType } from "@openfront/engine-api/game/GameUpdates";
-import { ClientID } from "@openfront/engine-api/Schemas";
-import { Config } from "@openfront/engine-lib/configuration/Config";
-import { renderNumber, renderTroops } from "@openfront/engine-lib/Format";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
+import { GameMode, GameType, Gold } from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import { ClientID } from "@sovnation/engine-api/Schemas";
+import { Config } from "@sovnation/engine-lib/configuration/Config";
+import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
 import {
   EventBus,
   type EventConstructor,
   type GameEvent,
-} from "@openfront/shared/EventBus";
+} from "@sovnation/shared/EventBus";
 import { LitElement, html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { keyed } from "lit/directives/keyed.js";

@@ -1,7 +1,7 @@
 import type {
   JingleJamFeed,
   JingleJamPackTier,
-} from "@openfront/shared/ApiSchemas";
+} from "@sovnation/shared/ApiSchemas";
 import { getJingleJam } from "./Api";
 import { isDesktopShell, isIosAppShell, isSteamShell } from "./DesktopShell";
 import { FeedPoller } from "./FeedPoller";

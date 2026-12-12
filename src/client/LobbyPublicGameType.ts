@@ -1,5 +1,5 @@
-import type { GameID } from "@openfront/engine-api/Schemas";
-import type { PublicGameType } from "@openfront/shared/WireSchemas";
+import type { GameID } from "@sovnation/engine-api/Schemas";
+import type { PublicGameType } from "@sovnation/shared/WireSchemas";
 
 // The public lobby slot (ffa/team/special/hosted) from the last lobby_info
 // this tab was sent. The game config doesn't say which slot a game filled,

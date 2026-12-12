@@ -3,8 +3,8 @@ import {
   paidSubscriptionOf,
   UserMeResponse,
   UserSubscription,
-} from "@openfront/shared/ApiSchemas";
-import { Cosmetics } from "@openfront/shared/CosmeticSchemas";
+} from "@sovnation/shared/ApiSchemas";
+import { Cosmetics } from "@sovnation/shared/CosmeticSchemas";
 import { html, nothing, TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { renderFreePlayPerks } from "./components/FreePlayPerks";

@@ -29,7 +29,7 @@ import {
   isSteamGrant,
   paidSubscriptionOf,
   type UserMeResponse,
-} from "@openfront/shared/ApiSchemas";
+} from "@sovnation/shared/ApiSchemas";
 
 /** localStorage key holding the SteamGrantStore below. */
 export const STEAM_GRANT_NOTICE_KEY = "steamGrantNotice";

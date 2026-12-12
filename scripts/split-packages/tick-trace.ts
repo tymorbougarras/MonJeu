@@ -23,21 +23,21 @@ import {
   GameMapType,
   GameMode,
   GameType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   ErrorUpdate,
   GameUpdateType,
   GameUpdateViewData,
   HashUpdate,
-} from "@openfront/engine-api/game/GameUpdates";
-import { GameStartInfo, Turn } from "@openfront/engine-api/Schemas";
-import { createGameRunner } from "@openfront/engine/GameRunner";
-import { loadMapFiles } from "@openfront/shared/GameMapLoader";
+} from "@sovnation/engine-api/game/GameUpdates";
+import { GameStartInfo, Turn } from "@sovnation/engine-api/Schemas";
+import { createGameRunner } from "@sovnation/engine/GameRunner";
+import { loadMapFiles } from "@sovnation/shared/GameMapLoader";
 import {
   decompressGameRecord,
   toWireGameStartInfo,
-} from "@openfront/shared/SharedUtil";
-import { GameRecord } from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/SharedUtil";
+import { GameRecord } from "@sovnation/shared/WireSchemas";
 import { createHash, Hash } from "crypto";
 import fs from "fs";
 import path from "path";

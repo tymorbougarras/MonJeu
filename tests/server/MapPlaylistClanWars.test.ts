@@ -3,8 +3,8 @@ import {
   GameMapType,
   GameMode,
   RankedType,
-} from "@openfront/engine-api/game/GameTypes";
-import { GameConfigSchema, MAX_BOTS } from "@openfront/engine-api/Schemas";
+} from "@sovnation/engine-api/game/GameTypes";
+import { GameConfigSchema, MAX_BOTS } from "@sovnation/engine-api/Schemas";
 import { describe, expect, it } from "vitest";
 import { MapPlaylist } from "../../src/server/MapPlaylist";
 

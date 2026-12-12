@@ -1,6 +1,6 @@
-import { Difficulty } from "@openfront/engine-api/game/GameTypes";
-import { renderTroops } from "@openfront/engine-lib/Format";
-import { assetUrl } from "@openfront/shared/AssetUrls";
+import { Difficulty } from "@sovnation/engine-api/game/GameTypes";
+import { renderTroops } from "@sovnation/engine-lib/Format";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { translateText } from "../Utils";

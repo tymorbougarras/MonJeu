@@ -138,8 +138,8 @@ beforeEach(() => {
   );
 });
 
-import { RankedType } from "@openfront/engine-api/game/GameTypes";
-import { RankedLeaderboardResponseSchema } from "@openfront/shared/ApiSchemas";
+import { RankedType } from "@sovnation/engine-api/game/GameTypes";
+import { RankedLeaderboardResponseSchema } from "@sovnation/shared/ApiSchemas";
 import "../../src/client/components/baseComponents/Modal";
 import type { FfaTierBadge } from "../../src/client/components/ffaRating/FfaTierBadge";
 import { LeaderboardModal } from "../../src/client/LeaderboardModal";

@@ -1,9 +1,9 @@
-import { assetUrl } from "@openfront/shared/AssetUrls";
-import { EventBus } from "@openfront/shared/EventBus";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
+import { EventBus } from "@sovnation/shared/EventBus";
 import {
   ReportReason,
   ReportReasonSchema,
-} from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/WireSchemas";
 import { html, LitElement } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { SendPlayerReportEvent } from "../../Transport";

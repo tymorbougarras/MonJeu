@@ -1,8 +1,8 @@
 import {
   EditorCommand,
   EditorCommandSchema,
-} from "@openfront/engine-api/EditorCommands";
-import { GameMap, TileRef } from "@openfront/engine-api/game/GameMap";
+} from "@sovnation/engine-api/EditorCommands";
+import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   AllPlayers,
   BuildableUnit,
@@ -24,23 +24,23 @@ import {
   PlayerType,
   Structures,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   ErrorUpdate,
   GameUpdateType,
   GameUpdateViewData,
   UnitUpdate,
-} from "@openfront/engine-api/game/GameUpdates";
+} from "@sovnation/engine-api/game/GameUpdates";
 import {
   MapFiles,
   MapManifest,
   MapMetadata,
-} from "@openfront/engine-api/game/MapFiles";
-import { ClientID, GameStartInfo, Turn } from "@openfront/engine-api/Schemas";
-import { packUnitUpdates } from "@openfront/engine-lib/game/PackedUnitUpdates";
-import { loadTerrainMap } from "@openfront/engine-lib/game/TerrainMapLoader";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
-import { simpleHash } from "@openfront/engine-lib/Util";
+} from "@sovnation/engine-api/game/MapFiles";
+import { ClientID, GameStartInfo, Turn } from "@sovnation/engine-api/Schemas";
+import { packUnitUpdates } from "@sovnation/engine-lib/game/PackedUnitUpdates";
+import { loadTerrainMap } from "@sovnation/engine-lib/game/TerrainMapLoader";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { simpleHash } from "@sovnation/engine-lib/Util";
 import { EngineConfig } from "./configuration/EngineConfig";
 import { applyEditorCommand } from "./editor/EditorCommands";
 import { structureExecution } from "./execution/ConstructionExecution";

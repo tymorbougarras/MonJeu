@@ -1,4 +1,4 @@
-import { CardBackgroundAnimationSchema } from "@openfront/shared/CardBackgroundAnimation";
+import { CardBackgroundAnimationSchema } from "@sovnation/shared/CardBackgroundAnimation";
 import {
   type CardBackgroundFiles,
   type CardCheckImage,
@@ -8,7 +8,7 @@ import {
   checkCardBackground,
   checkLayerSources,
   MAX_SET_BYTES,
-} from "@openfront/shared/CardBackgroundChecks";
+} from "@sovnation/shared/CardBackgroundChecks";
 import fs from "fs";
 import path from "path";
 import { describe, expect, test } from "vitest";

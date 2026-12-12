@@ -1,11 +1,11 @@
 import {
   CardBackgroundAnimationSchema,
   FX_DEFAULTS,
-} from "@openfront/shared/CardBackgroundAnimation";
+} from "@sovnation/shared/CardBackgroundAnimation";
 import {
   CardBackgroundSchema,
   CosmeticsSchema,
-} from "@openfront/shared/CosmeticSchemas";
+} from "@sovnation/shared/CosmeticSchemas";
 import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";

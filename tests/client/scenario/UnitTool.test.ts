@@ -5,7 +5,7 @@
  * says why not.
  */
 
-import { UnitType } from "@openfront/engine-api/game/GameTypes";
+import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import {
   DocumentEditor,
   type Edit,

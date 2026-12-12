@@ -2,10 +2,10 @@ import {
   formatPlayerDisplayName,
   GameMode,
   maps,
-} from "@openfront/engine-api/game/GameTypes";
-import { ClanTagSchema, UsernameSchema } from "@openfront/engine-api/Schemas";
-import { buildAssetUrl } from "@openfront/shared/AssetPaths";
-import { GameInfo } from "@openfront/shared/WireSchemas";
+} from "@sovnation/engine-api/game/GameTypes";
+import { ClanTagSchema, UsernameSchema } from "@sovnation/engine-api/Schemas";
+import { buildAssetUrl } from "@sovnation/shared/AssetPaths";
+import { GameInfo } from "@sovnation/shared/WireSchemas";
 import { z } from "zod";
 import { getRuntimeAssetManifest } from "./RuntimeAssetManifest";
 import { ServerEnv } from "./ServerEnv";

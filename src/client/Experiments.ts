@@ -3,7 +3,7 @@ import {
   type ExperimentExposureBody,
   type ExperimentExposureSurface,
   ExperimentsResponseSchema,
-} from "@openfront/shared/ApiSchemas";
+} from "@sovnation/shared/ApiSchemas";
 import { getApiBase } from "./ApiBase";
 import { peekAuthHeader, userAuth } from "./Auth";
 import { storePlatform } from "./StoreTracking";

@@ -42,9 +42,9 @@ vi.mock("../../../../src/client/InGameModal", () => ({
   showInGameAlert: vi.fn(),
 }));
 
-import { GameType, PlayerType } from "@openfront/engine-api/game/GameTypes";
-import type { UserMeResponse } from "@openfront/shared/ApiSchemas";
-import { packLevelBadge } from "@openfront/shared/LevelBadgeWire";
+import { GameType, PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import type { UserMeResponse } from "@sovnation/shared/ApiSchemas";
+import { packLevelBadge } from "@sovnation/shared/LevelBadgeWire";
 import {
   ownLevelBadgeFrom,
   PlayerPanel,

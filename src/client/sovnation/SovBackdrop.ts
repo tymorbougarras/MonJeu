@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from "../utilities/ReducedMotion";
 /**
  * SovNation's animated homepage background, drawn in pixels on a small canvas
  * that CSS scales up without smoothing.
@@ -14,13 +15,15 @@
 
 type RGB = readonly [number, number, number];
 
-const NIGHT: RGB = [11, 6, 20];
-const INK: RGB = [28, 20, 36];
-const WINE: RGB = [52, 8, 26];
+// A dusk sky, brighter towards the horizon; the skyline stays near black.
+const SKYLINE: RGB = [11, 6, 20];
+const NIGHT: RGB = [30, 16, 48];
+const INK: RGB = [62, 30, 78];
+const WINE: RGB = [118, 26, 62];
 const BORDEAUX_LO: RGB = [110, 10, 38];
-const BORDEAUX: RGB = [176, 18, 62];
-const RAY_NEAR: RGB = [96, 72, 40];
-const RAY_FAR: RGB = [52, 38, 34];
+const BORDEAUX: RGB = [125, 15, 47];
+const RAY_NEAR: RGB = [168, 128, 70];
+const RAY_FAR: RGB = [104, 66, 62];
 const GOLD: RGB = [215, 180, 106];
 const CHAMPAGNE: RGB = [241, 220, 166];
 const WHITE: RGB = [255, 255, 255];
@@ -106,10 +109,7 @@ export class SovBackdrop {
   }
 
   private get reduceMotion(): boolean {
-    return (
-      document.documentElement.classList.contains("reduce-motion") ||
-      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true
-    );
+    return prefersReducedMotion();
   }
 
   private sync = () => {
@@ -325,9 +325,9 @@ export class SovBackdrop {
     // Skyline in front, then its windows.
     for (let i = 0; i < w * h; i++) {
       if (this.skyline[i]) {
-        px[i * 4] = NIGHT[0];
-        px[i * 4 + 1] = NIGHT[1];
-        px[i * 4 + 2] = NIGHT[2];
+        px[i * 4] = SKYLINE[0];
+        px[i * 4 + 1] = SKYLINE[1];
+        px[i * 4 + 2] = SKYLINE[2];
       }
     }
     for (const win of this.windows) {

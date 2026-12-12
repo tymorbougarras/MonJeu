@@ -1,4 +1,4 @@
-import { GameMapType } from "@openfront/engine-api/game/GameTypes";
+import { GameMapType } from "@sovnation/engine-api/game/GameTypes";
 import { logger } from "./Logger";
 import { readMapFile } from "./MapFiles";
 

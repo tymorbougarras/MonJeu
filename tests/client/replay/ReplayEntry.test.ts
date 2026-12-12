@@ -5,7 +5,7 @@
  * viewer sent the game back.
  */
 
-import type { GameRecord } from "@openfront/shared/WireSchemas";
+import type { GameRecord } from "@sovnation/shared/WireSchemas";
 import { ClientEnv } from "../../../src/client/ClientEnv";
 import {
   classicReplayHref,

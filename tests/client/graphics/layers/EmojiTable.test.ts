@@ -1,6 +1,6 @@
-import { AllPlayers } from "@openfront/engine-api/game/GameTypes";
-import { flattenedEmojiTable } from "@openfront/engine-api/Schemas";
-import { EventBus } from "@openfront/shared/EventBus";
+import { AllPlayers } from "@sovnation/engine-api/game/GameTypes";
+import { flattenedEmojiTable } from "@sovnation/engine-api/Schemas";
+import { EventBus } from "@sovnation/shared/EventBus";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   type EmojiTable,

@@ -1,16 +1,16 @@
-import { deriveTerrain } from "@openfront/engine-lib/mapgen/DeriveTerrain";
+import { deriveTerrain } from "@sovnation/engine-lib/mapgen/DeriveTerrain";
 import {
   generateMap,
   imageTerrain,
-} from "@openfront/engine-lib/mapgen/GenerateMap";
-import { removeSmallBodies } from "@openfront/engine-lib/mapgen/SmallBodies";
+} from "@sovnation/engine-lib/mapgen/GenerateMap";
+import { removeSmallBodies } from "@sovnation/engine-lib/mapgen/SmallBodies";
 import {
   downscaleTerrain,
   IMPASSABLE_BYTE,
   KIND_LAND,
   KIND_WATER,
-} from "@openfront/engine-lib/mapgen/TerrainBytes";
-import { thumbnailPixels } from "@openfront/engine-lib/mapgen/Thumbnail";
+} from "@sovnation/engine-lib/mapgen/TerrainBytes";
+import { thumbnailPixels } from "@sovnation/engine-lib/mapgen/Thumbnail";
 import { describe, expect, test } from "vitest";
 
 const W = 0; // water

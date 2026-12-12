@@ -1,5 +1,5 @@
-import { ShoreCoercingTransformer } from "@openfront/engine/pathfinding/transformers/ShoreCoercingTransformer";
-import { PathFinder } from "@openfront/engine/pathfinding/types";
+import { ShoreCoercingTransformer } from "@sovnation/engine/pathfinding/transformers/ShoreCoercingTransformer";
+import { PathFinder } from "@sovnation/engine/pathfinding/types";
 import { describe, expect, it } from "vitest";
 import { createGameMap, createIslandMap, L, W } from "../_fixtures";
 

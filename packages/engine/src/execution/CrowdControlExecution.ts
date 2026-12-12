@@ -1,11 +1,11 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   ColoredTeams,
   PlayerInfo,
   PlayerType,
   Team,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   CROWD_CONTROL_LAND_MAX,
   CROWD_CONTROL_LAND_MIN,
@@ -14,10 +14,10 @@ import {
   CrowdControlInstantEffect,
   crowdControlNukeMinTiles,
   GameID,
-} from "@openfront/engine-api/Schemas";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
-import { zInt, zPlayerRef } from "@openfront/engine-lib/snapshot/SnapshotType";
-import { assertNever } from "@openfront/engine-lib/Util";
+} from "@sovnation/engine-api/Schemas";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { zInt, zPlayerRef } from "@sovnation/engine-lib/snapshot/SnapshotType";
+import { assertNever } from "@sovnation/engine-lib/Util";
 import { z } from "zod";
 import { Execution, Game, Player, Unit } from "../game/Game";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";

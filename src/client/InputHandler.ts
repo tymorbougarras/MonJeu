@@ -1,11 +1,11 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   MAX_UPGRADE_AMOUNT,
   PlayerBuildableUnitType,
   PlayerID,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { EventBus, GameEvent } from "@openfront/shared/EventBus";
+} from "@sovnation/engine-api/game/GameTypes";
+import { EventBus, GameEvent } from "@sovnation/shared/EventBus";
 import { favoriteSlotForKey } from "./EmojiKeys";
 import { Platform } from "./Platform";
 import { UIState } from "./UIState";

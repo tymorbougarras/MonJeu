@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { GameType } from "@openfront/engine-api/game/GameTypes";
-import { EventBus } from "@openfront/shared/EventBus";
+import { GameType } from "@sovnation/engine-api/game/GameTypes";
+import { EventBus } from "@sovnation/shared/EventBus";
 import { GameRightSidebar } from "../src/client/hud/layers/GameRightSidebar";
 import { ImmunityBarVisibleEvent } from "../src/client/hud/layers/ImmunityTimer";
 import { SpawnBarVisibleEvent } from "../src/client/hud/layers/SpawnTimer";

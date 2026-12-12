@@ -2,9 +2,9 @@ import {
   GameMode,
   GameType,
   PlayerType,
-} from "@openfront/engine-api/game/GameTypes";
-import type { UserMeResponse } from "@openfront/shared/ApiSchemas";
-import type { PublicGameType } from "@openfront/shared/WireSchemas";
+} from "@sovnation/engine-api/game/GameTypes";
+import type { UserMeResponse } from "@sovnation/shared/ApiSchemas";
+import type { PublicGameType } from "@sovnation/shared/WireSchemas";
 import type { GameView } from "../../view";
 
 // Pure and light (types and engine-api enums only): the win screen imports it

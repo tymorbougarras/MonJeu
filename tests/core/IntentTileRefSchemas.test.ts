@@ -1,4 +1,4 @@
-import { UnitType } from "@openfront/engine-api/game/GameTypes";
+import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import {
   AttackIntentSchema,
   BoatAttackIntentSchema,
@@ -12,8 +12,8 @@ import {
   SpawnIntentSchema,
   StampedIntentSchema,
   UpgradeStructureIntentSchema,
-} from "@openfront/engine-api/Schemas";
-import { zb } from "@openfront/zbin";
+} from "@sovnation/engine-api/Schemas";
+import { zb } from "@sovnation/zbin";
 import { describe, expect, it } from "vitest";
 
 const RECIPIENT = "aaaaaaaa";

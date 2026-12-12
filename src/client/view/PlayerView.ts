@@ -1,4 +1,4 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   BuildableUnit,
   Cell,
@@ -14,17 +14,17 @@ import {
   Team,
   Tick,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   AllianceView,
   AttackUpdate,
   PlayerUpdate,
-} from "@openfront/engine-api/game/GameUpdates";
-import { PlayerLike } from "@openfront/engine-api/game/ReadViews";
-import { ClientID } from "@openfront/engine-api/Schemas";
-import { PatternDecoder } from "@openfront/shared/PatternDecoder";
-import { createRandomName } from "@openfront/shared/SharedUtil";
-import { PlayerCosmetics } from "@openfront/shared/WireSchemas";
+} from "@sovnation/engine-api/game/GameUpdates";
+import { PlayerLike } from "@sovnation/engine-api/game/ReadViews";
+import { ClientID } from "@sovnation/engine-api/Schemas";
+import { PatternDecoder } from "@sovnation/shared/PatternDecoder";
+import { createRandomName } from "@sovnation/shared/SharedUtil";
+import { PlayerCosmetics } from "@sovnation/shared/WireSchemas";
 import { Colord, colord } from "colord";
 import { base64url } from "jose";
 import { PlayerState, PlayerStatic, PlayerTypeEnum } from "../render/types";
@@ -141,10 +141,14 @@ export class PlayerView implements PlayerLike {
       this.cosmetics,
       this.team(),
       this.game.myClientID() === this.static.clientID,
+      theme.secondaryColor(this),
     );
     this._territoryColor = colors.territory;
     this._borderColor = colors.border;
-    this._structureColors = theme.structureColors(this._territoryColor);
+    this._structureColors = theme.structureColors(
+      this._territoryColor,
+      theme.secondaryColor(this),
+    );
 
     // Rail color (only used for the local player's rails): white for
     // visibility, flipped to black when the territory is too light for white

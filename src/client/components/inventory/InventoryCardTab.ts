@@ -1,14 +1,14 @@
-import type { UserMeResponse } from "@openfront/shared/ApiSchemas";
+import type { UserMeResponse } from "@sovnation/shared/ApiSchemas";
 import {
   type CardTracker,
   type Cosmetics,
   ownsPlayerCard,
-} from "@openfront/shared/CosmeticSchemas";
+} from "@sovnation/shared/CosmeticSchemas";
 import {
   FREE_TRACKER_STATS,
   isFreeTrackerStat,
   type TrackerStat,
-} from "@openfront/shared/PlayerCardSchemas";
+} from "@sovnation/shared/PlayerCardSchemas";
 import { html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type { ResolvedCosmetic } from "../../Cosmetics";

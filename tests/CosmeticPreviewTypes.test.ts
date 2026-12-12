@@ -31,7 +31,7 @@ function compile(
 ): { ok: boolean; output: string } {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cosmetic-preview-types-"));
   dirs.push(dir);
-  const pkg = path.join(dir, "node_modules", "@openfront", "cosmetic-preview");
+  const pkg = path.join(dir, "node_modules", "@sovnation", "cosmetic-preview");
   fs.mkdirSync(pkg, { recursive: true });
   const api = fs.readFileSync(
     path.join(root, "src", "client", "cosmetic-preview", "api.ts"),
@@ -46,7 +46,7 @@ function compile(
   fs.writeFileSync(
     path.join(pkg, "package.json"),
     JSON.stringify({
-      name: "@openfront/cosmetic-preview",
+      name: "@sovnation/cosmetic-preview",
       type: "module",
       exports: {
         ".": { types: "./index.d.ts", import: "./index.js" },
@@ -113,7 +113,7 @@ const ANIMATION = path
   .split(path.sep)
   .join("/");
 const AGAINST_SOURCE = `
-import type * as D from "@openfront/cosmetic-preview/checks";
+import type * as D from "@sovnation/cosmetic-preview/checks";
 import type * as R from "${SOURCE}";
 import type { LayerAnimation } from "${ANIMATION}";
 
@@ -173,8 +173,8 @@ import {
   checkCardBackground,
   isCatalogueLayerSrc,
   parseCardAnimation,
-} from "@openfront/cosmetic-preview/checks";
-import type { CardBackgroundFiles, CardIssue } from "@openfront/cosmetic-preview";
+} from "@sovnation/cosmetic-preview/checks";
+import type { CardBackgroundFiles, CardIssue } from "@sovnation/cosmetic-preview";
 
 declare const files: CardBackgroundFiles;
 const options: LayerSrcOptions = { allowedLayerHosts: ["https://cdn.example.com"] };
@@ -201,7 +201,7 @@ import {
   parseCardAnimation,
   type CardBackgroundFiles,
   type CardIssue,
-} from "@openfront/cosmetic-preview/checks";
+} from "@sovnation/cosmetic-preview/checks";
 
 const files: CardBackgroundFiles = {
   base: {
@@ -235,8 +235,8 @@ export const out = [issues.length, parsed.ok];
 
   test("the option is typed, not any", () => {
     const result = compile(`
-import { checkCardBackground } from "@openfront/cosmetic-preview/checks";
-import type { CardBackgroundFiles } from "@openfront/cosmetic-preview";
+import { checkCardBackground } from "@sovnation/cosmetic-preview/checks";
+import type { CardBackgroundFiles } from "@sovnation/cosmetic-preview";
 declare const files: CardBackgroundFiles;
 checkCardBackground(files, {}, { allowedLayerHosts: "https://cdn.example.com" });
 `);

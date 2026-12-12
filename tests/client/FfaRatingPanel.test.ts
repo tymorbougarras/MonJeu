@@ -5,7 +5,7 @@ vi.mock("../../src/client/Utils", () => ({
     p ? `${k}:${JSON.stringify(p)}` : k,
 }));
 
-import type { FfaGameRatingResponse } from "@openfront/shared/ApiSchemas";
+import type { FfaGameRatingResponse } from "@sovnation/shared/ApiSchemas";
 import {
   FFA_RATING_MIN_HUMANS,
   type FfaRatingPanel,

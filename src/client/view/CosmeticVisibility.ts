@@ -1,5 +1,5 @@
-import { effectTypeForSlot } from "@openfront/shared/CosmeticSchemas";
-import type { PlayerCosmetics } from "@openfront/shared/WireSchemas";
+import { effectTypeForSlot } from "@sovnation/shared/CosmeticSchemas";
+import type { PlayerCosmetics } from "@sovnation/shared/WireSchemas";
 import type { GraphicsOverrides } from "../render/gl/GraphicsOverrides";
 
 export type CosmeticVisibility = NonNullable<GraphicsOverrides["cosmetics"]>;

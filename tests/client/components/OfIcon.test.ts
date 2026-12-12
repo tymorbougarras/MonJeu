@@ -31,16 +31,17 @@ describe("of-icon", () => {
     expect(el.children).toHaveLength(1);
     const node = el.firstElementChild as HTMLElement;
     expect(node.getAttribute("aria-hidden")).toBe("true");
-    expect(node.style.width).toBe("20px");
-    expect(node.style.height).toBe("20px");
+    // SovNation draws icons 1.4× larger than asked, never under 20px.
+    expect(node.style.width).toBe("28px");
+    expect(node.style.height).toBe("28px");
     expect(node.getAttribute("style")).toContain("images/SwapIconWhite.svg");
   });
 
-  it("defaults to 16px", async () => {
+  it("defaults to 16px, drawn at 22px", async () => {
     const el = await mount("close");
     const node = el.firstElementChild as HTMLElement;
-    expect(node.style.width).toBe("16px");
-    expect(node.style.height).toBe("16px");
+    expect(node.style.width).toBe("22px");
+    expect(node.style.height).toBe("22px");
   });
 
   it("keeps the colours of multi-colour art in an image with no alt text", async () => {
@@ -49,7 +50,7 @@ describe("of-icon", () => {
     expect(img).not.toBeNull();
     expect(img!.getAttribute("alt")).toBe("");
     expect(img!.getAttribute("src")).toContain("images/GoldCoinIcon.svg");
-    expect(img!.getAttribute("width")).toBe("16");
+    expect(img!.getAttribute("width")).toBe("22");
   });
 
   it("renders nothing for an unknown name", async () => {

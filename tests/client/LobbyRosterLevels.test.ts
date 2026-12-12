@@ -1,5 +1,5 @@
-import type { UserMeResponse } from "@openfront/shared/ApiSchemas";
-import { packLevelBadge } from "@openfront/shared/LevelBadgeWire";
+import type { UserMeResponse } from "@sovnation/shared/ApiSchemas";
+import { packLevelBadge } from "@sovnation/shared/LevelBadgeWire";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   lobbyLevelBadge,

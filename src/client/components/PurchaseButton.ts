@@ -1,4 +1,4 @@
-import { Product } from "@openfront/shared/CosmeticSchemas";
+import { Product } from "@sovnation/shared/CosmeticSchemas";
 import { html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type {

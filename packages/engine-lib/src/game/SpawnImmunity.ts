@@ -1,5 +1,5 @@
-import { PlayerType } from "@openfront/engine-api/game/GameTypes";
-import { GameLike, PlayerLike } from "@openfront/engine-api/game/ReadViews";
+import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import { GameLike, PlayerLike } from "@sovnation/engine-api/game/ReadViews";
 
 export function isSpawnImmune(player: PlayerLike, game: GameLike): boolean {
   switch (player.type()) {

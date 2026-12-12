@@ -33,7 +33,7 @@ vi.mock("../../src/client/Utils", () => ({
   getSvgAspectRatio: vi.fn(() => 1),
   formatKeyForDisplay: vi.fn(() => "F"),
 }));
-vi.mock("@openfront/engine-lib/Format", () => ({
+vi.mock("@sovnation/engine-lib/Format", () => ({
   renderNumber: vi.fn(() => "0"),
   renderTroops: vi.fn(() => "0"),
 }));
@@ -58,8 +58,8 @@ vi.mock("../../src/client/Cosmetics", () => ({
   },
 }));
 
-import { PlayerType } from "@openfront/engine-api/game/GameTypes";
-import type { PlayerCard } from "@openfront/shared/PlayerCardSchemas";
+import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import type { PlayerCard } from "@sovnation/shared/PlayerCardSchemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   loadedCardBackgroundUrl,

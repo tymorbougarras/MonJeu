@@ -2,9 +2,9 @@ import {
   GameMode,
   GameType,
   RankedType,
-} from "@openfront/engine-api/game/GameTypes";
-import { GameUpdateType } from "@openfront/engine-api/game/GameUpdates";
-import { matchRules } from "@openfront/engine-api/game/MatchRules";
+} from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import { matchRules } from "@sovnation/engine-api/game/MatchRules";
 import { LitElement, html } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { Controller } from "../../Controller";

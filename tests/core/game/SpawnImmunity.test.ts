@@ -1,9 +1,9 @@
-import { PlayerType } from "@openfront/engine-api/game/GameTypes";
-import { GameLike, PlayerLike } from "@openfront/engine-api/game/ReadViews";
+import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import { GameLike, PlayerLike } from "@sovnation/engine-api/game/ReadViews";
 import {
   isSpawnImmune,
   spawnImmunityBlocksAttack,
-} from "@openfront/engine-lib/game/SpawnImmunity";
+} from "@sovnation/engine-lib/game/SpawnImmunity";
 
 const player = (type: PlayerType) => ({ type: () => type }) as PlayerLike;
 const game = (human: boolean, nation: boolean) =>

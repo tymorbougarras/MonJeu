@@ -80,10 +80,14 @@ export function sunFor(
         longitude: wrap(
           -20 * DEG - (2 * Math.PI * elapsedSeconds) / CYCLE_SECONDS,
         ),
-        declination: solarDeclination(now),
+        // Always northern summer: long days over most of the land.
+        declination: SUMMER_DECLINATION,
       };
   }
 }
+
+/** The sun's declination at the June solstice. */
+export const SUMMER_DECLINATION = 23.44 * DEG;
 
 const STORAGE_KEY = "sovnation:day-night";
 

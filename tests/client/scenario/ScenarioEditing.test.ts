@@ -6,21 +6,21 @@
  * holds what a fresh replay of the document gives.
  */
 
-import type { EditorCommand } from "@openfront/engine-api/EditorCommands";
+import type { EditorCommand } from "@sovnation/engine-api/EditorCommands";
 import {
   CustomGameMap,
   Difficulty,
   GameMapSize,
   Structures,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   ErrorUpdate,
   GameUpdateViewData,
-} from "@openfront/engine-api/game/GameUpdates";
-import { MapFiles } from "@openfront/engine-api/game/MapFiles";
-import { GameStartInfo } from "@openfront/engine-api/Schemas";
-import { createGameRunner, GameRunner } from "@openfront/engine/GameRunner";
+} from "@sovnation/engine-api/game/GameUpdates";
+import { MapFiles } from "@sovnation/engine-api/game/MapFiles";
+import { GameStartInfo } from "@sovnation/engine-api/Schemas";
+import { createGameRunner, GameRunner } from "@sovnation/engine/GameRunner";
 import {
   DocumentEditor,
   type Edit,

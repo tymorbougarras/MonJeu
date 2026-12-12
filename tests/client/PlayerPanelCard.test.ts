@@ -50,9 +50,9 @@ vi.mock("../../src/client/Cosmetics", async (importOriginal) => ({
   },
 }));
 
-import { PlayerType } from "@openfront/engine-api/game/GameTypes";
-import { packLevelBadge } from "@openfront/shared/LevelBadgeWire";
-import type { PlayerCard } from "@openfront/shared/PlayerCardSchemas";
+import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import { packLevelBadge } from "@sovnation/shared/LevelBadgeWire";
+import type { PlayerCard } from "@sovnation/shared/PlayerCardSchemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PlayerPanel } from "../../src/client/hud/layers/PlayerPanel";
 import { rememberLobbyRoster } from "../../src/client/LobbyRosterLevels";

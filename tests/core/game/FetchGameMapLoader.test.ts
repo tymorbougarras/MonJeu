@@ -2,9 +2,9 @@ import {
   CustomGameMap,
   GameMapSize,
   GameMapType,
-} from "@openfront/engine-api/game/GameTypes";
-import { MapFiles } from "@openfront/engine-api/game/MapFiles";
-import { FetchGameMapLoader } from "@openfront/shared/FetchGameMapLoader";
+} from "@sovnation/engine-api/game/GameTypes";
+import { MapFiles } from "@sovnation/engine-api/game/MapFiles";
+import { FetchGameMapLoader } from "@sovnation/shared/FetchGameMapLoader";
 import { describe, expect, test, vi } from "vitest";
 
 describe("FetchGameMapLoader", () => {

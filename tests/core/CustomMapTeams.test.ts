@@ -11,14 +11,14 @@ import {
   GameMode,
   GameType,
   PlayerType,
-} from "@openfront/engine-api/game/GameTypes";
-import { createGameRunner } from "@openfront/engine/GameRunner";
-import { loadMapFiles } from "@openfront/shared/GameMapLoader";
+} from "@sovnation/engine-api/game/GameTypes";
+import { createGameRunner } from "@sovnation/engine/GameRunner";
+import { loadMapFiles } from "@sovnation/shared/GameMapLoader";
 import {
   createPartialGameRecord,
   toWireGameStartInfo,
-} from "@openfront/shared/SharedUtil";
-import { PlayerRecord } from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/SharedUtil";
+import { PlayerRecord } from "@sovnation/shared/WireSchemas";
 import { config, human, mapLoader } from "../client/replay/util/ArchiveGame";
 
 test("a Duos game on a custom map puts humans and nations on teams, and records them", async () => {

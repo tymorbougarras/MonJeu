@@ -3,8 +3,8 @@ import {
   GameMapSize,
   GameMode,
   GameType,
-} from "@openfront/engine-api/game/GameTypes";
-import type { GameConfig } from "@openfront/engine-api/Schemas";
+} from "@sovnation/engine-api/game/GameTypes";
+import type { GameConfig } from "@sovnation/engine-api/Schemas";
 import { html, type TemplateResult } from "lit";
 import { formatGameType as formatGameTypeBase } from "../components/baseComponents/stats/GameTypeLabels";
 import { renderDuration, translateText } from "../Utils";

@@ -1,4 +1,4 @@
-// The hand-written declarations @openfront/cosmetic-preview publishes. Kept
+// The hand-written declarations @sovnation/cosmetic-preview publishes. Kept
 // apart from buildCosmeticPreview.ts so a test can compile a consumer against
 // them without running the Vite build.
 

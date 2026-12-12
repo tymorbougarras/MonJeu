@@ -1,7 +1,7 @@
 import type {
   ClientDevice,
   ClientPlatform,
-} from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/WireSchemas";
 import { isSteamShell } from "./DesktopShell";
 import { gamePortal } from "./GamePortal";
 import { Platform } from "./Platform";

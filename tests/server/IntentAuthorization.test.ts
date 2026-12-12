@@ -1,5 +1,5 @@
-import { GameType } from "@openfront/engine-api/game/GameTypes";
-import { GameConfigPatch, Intent } from "@openfront/engine-api/Schemas";
+import { GameType } from "@sovnation/engine-api/game/GameTypes";
+import { GameConfigPatch, Intent } from "@sovnation/engine-api/Schemas";
 import { describe, expect, it } from "vitest";
 import {
   authorizeIntent,

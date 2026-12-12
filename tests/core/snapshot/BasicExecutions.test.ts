@@ -4,32 +4,32 @@ import {
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { AllianceExtensionExecution } from "@openfront/engine/execution/alliance/AllianceExtensionExecution";
-import { AllianceRejectExecution } from "@openfront/engine/execution/alliance/AllianceRejectExecution";
-import { AllianceRequestExecution } from "@openfront/engine/execution/alliance/AllianceRequestExecution";
-import { BreakAllianceExecution } from "@openfront/engine/execution/alliance/BreakAllianceExecution";
-import { BoatRetreatExecution } from "@openfront/engine/execution/BoatRetreatExecution";
-import { CityExecution } from "@openfront/engine/execution/CityExecution";
-import { DefensePostExecution } from "@openfront/engine/execution/DefensePostExecution";
-import { DeleteUnitExecution } from "@openfront/engine/execution/DeleteUnitExecution";
-import { DonateGoldExecution } from "@openfront/engine/execution/DonateGoldExecution";
-import { DonateTroopsExecution } from "@openfront/engine/execution/DonateTroopExecution";
-import { EmbargoAllExecution } from "@openfront/engine/execution/EmbargoAllExecution";
-import { EmbargoExecution } from "@openfront/engine/execution/EmbargoExecution";
-import { EmojiExecution } from "@openfront/engine/execution/EmojiExecution";
-import { FactoryExecution } from "@openfront/engine/execution/FactoryExecution";
-import { MarkDisconnectedExecution } from "@openfront/engine/execution/MarkDisconnectedExecution";
-import { MissileSiloExecution } from "@openfront/engine/execution/MissileSiloExecution";
-import { MoveWarshipExecution } from "@openfront/engine/execution/MoveWarshipExecution";
-import { PauseExecution } from "@openfront/engine/execution/PauseExecution";
-import { PlayerExecution } from "@openfront/engine/execution/PlayerExecution";
-import { QuickChatExecution } from "@openfront/engine/execution/QuickChatExecution";
-import { RetreatExecution } from "@openfront/engine/execution/RetreatExecution";
-import { SpawnExecution } from "@openfront/engine/execution/SpawnExecution";
-import { TargetPlayerExecution } from "@openfront/engine/execution/TargetPlayerExecution";
-import { UpgradeStructureExecution } from "@openfront/engine/execution/UpgradeStructureExecution";
-import { Game, Player } from "@openfront/engine/game/Game";
+} from "@sovnation/engine-api/game/GameTypes";
+import { AllianceExtensionExecution } from "@sovnation/engine/execution/alliance/AllianceExtensionExecution";
+import { AllianceRejectExecution } from "@sovnation/engine/execution/alliance/AllianceRejectExecution";
+import { AllianceRequestExecution } from "@sovnation/engine/execution/alliance/AllianceRequestExecution";
+import { BreakAllianceExecution } from "@sovnation/engine/execution/alliance/BreakAllianceExecution";
+import { BoatRetreatExecution } from "@sovnation/engine/execution/BoatRetreatExecution";
+import { CityExecution } from "@sovnation/engine/execution/CityExecution";
+import { DefensePostExecution } from "@sovnation/engine/execution/DefensePostExecution";
+import { DeleteUnitExecution } from "@sovnation/engine/execution/DeleteUnitExecution";
+import { DonateGoldExecution } from "@sovnation/engine/execution/DonateGoldExecution";
+import { DonateTroopsExecution } from "@sovnation/engine/execution/DonateTroopExecution";
+import { EmbargoAllExecution } from "@sovnation/engine/execution/EmbargoAllExecution";
+import { EmbargoExecution } from "@sovnation/engine/execution/EmbargoExecution";
+import { EmojiExecution } from "@sovnation/engine/execution/EmojiExecution";
+import { FactoryExecution } from "@sovnation/engine/execution/FactoryExecution";
+import { MarkDisconnectedExecution } from "@sovnation/engine/execution/MarkDisconnectedExecution";
+import { MissileSiloExecution } from "@sovnation/engine/execution/MissileSiloExecution";
+import { MoveWarshipExecution } from "@sovnation/engine/execution/MoveWarshipExecution";
+import { PauseExecution } from "@sovnation/engine/execution/PauseExecution";
+import { PlayerExecution } from "@sovnation/engine/execution/PlayerExecution";
+import { QuickChatExecution } from "@sovnation/engine/execution/QuickChatExecution";
+import { RetreatExecution } from "@sovnation/engine/execution/RetreatExecution";
+import { SpawnExecution } from "@sovnation/engine/execution/SpawnExecution";
+import { TargetPlayerExecution } from "@sovnation/engine/execution/TargetPlayerExecution";
+import { UpgradeStructureExecution } from "@sovnation/engine/execution/UpgradeStructureExecution";
+import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "../../util/Setup";
 import { expectSnapshotRoundTrip } from "../../util/Snapshot";
 

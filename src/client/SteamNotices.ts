@@ -1,7 +1,7 @@
 import {
   paidSubscriptionOf,
   type UserMeResponse,
-} from "@openfront/shared/ApiSchemas";
+} from "@sovnation/shared/ApiSchemas";
 import { steamGrantOf } from "./SteamGrantNotices";
 
 export const STEAM_LICENCE_INTRO_NOTICE = "steam_licence_intro";

@@ -1,4 +1,4 @@
-import { GameMode, RankedType } from "@openfront/engine-api/game/GameTypes";
+import { GameMode, RankedType } from "@sovnation/engine-api/game/GameTypes";
 import type { MatchmakingMode } from "./Matchmaking";
 
 // Kept tiny and free of game-client imports: Main (the homepage chunk) loads

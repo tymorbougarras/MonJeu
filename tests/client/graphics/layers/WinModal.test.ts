@@ -3,11 +3,11 @@ import {
   GameType,
   PlayerType,
   RankedType,
-} from "@openfront/engine-api/game/GameTypes";
-import { GameUpdateType } from "@openfront/engine-api/game/GameUpdates";
-import { GAME_ID_REGEX, type Winner } from "@openfront/engine-api/Schemas";
-import type { Cosmetics } from "@openfront/shared/CosmeticSchemas";
-import { EventBus } from "@openfront/shared/EventBus";
+} from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import { GAME_ID_REGEX, type Winner } from "@sovnation/engine-api/Schemas";
+import type { Cosmetics } from "@sovnation/shared/CosmeticSchemas";
+import { EventBus } from "@sovnation/shared/EventBus";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FfaRatingPanel } from "../../../../src/client/components/ffaRating/FfaRatingPanel";
 import type { PurchaseButton } from "../../../../src/client/components/PurchaseButton";
@@ -21,6 +21,12 @@ import {
 import { COSMETICS_CHANGED } from "../../../../src/client/Experiments";
 import "../../../../src/client/hud/layers/WinModal";
 import type { WinModal } from "../../../../src/client/hud/layers/WinModal";
+import { sovPromos } from "../../../../src/client/sovnation/SovFeatures";
+
+// SovNation hides OpenFront's end-screen promos; these tests cover the
+// kept code, so they switch them back on.
+sovPromos.enabled = true;
+
 import { rememberLobbyPublicGameType } from "../../../../src/client/LobbyPublicGameType";
 import { resolveXpAccount } from "../../../../src/client/ProgressionAccount";
 import type { GameView } from "../../../../src/client/view";

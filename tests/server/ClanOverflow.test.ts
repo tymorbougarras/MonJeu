@@ -5,7 +5,7 @@ import {
   Quads,
   RankedType,
   Trios,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import { describe, expect, it } from "vitest";
 import {
   clanOverflowApplies,

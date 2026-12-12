@@ -10,10 +10,10 @@ import {
   GameType,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { GameUpdateType } from "@openfront/engine-api/game/GameUpdates";
-import { Config } from "@openfront/engine-lib/configuration/Config";
-import { EventBus } from "@openfront/shared/EventBus";
+} from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import { Config } from "@sovnation/engine-lib/configuration/Config";
+import { EventBus } from "@sovnation/shared/EventBus";
 import "../../../src/client/hud/layers/EventsDisplay";
 import type { EventsDisplay } from "../../../src/client/hud/layers/EventsDisplay";
 import "../../../src/client/hud/layers/PlayerInfoOverlay";

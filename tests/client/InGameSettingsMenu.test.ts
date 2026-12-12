@@ -6,9 +6,9 @@ import {
   GameMode,
   GameType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { GameConfig } from "@openfront/engine-api/Schemas";
-import { EventBus } from "@openfront/shared/EventBus";
+} from "@sovnation/engine-api/game/GameTypes";
+import { GameConfig } from "@sovnation/engine-api/Schemas";
+import { EventBus } from "@sovnation/shared/EventBus";
 import type { GraphicsSettingsModal } from "../../src/client/components/GraphicsSettingsModal";
 import { gamePortal } from "../../src/client/GamePortal";
 import {

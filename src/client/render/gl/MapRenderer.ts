@@ -11,8 +11,8 @@
  * touch MapRenderer — they never import GPURenderer or Camera.
  */
 
-import type { MapLayer } from "@openfront/engine-api/game/MapFiles";
-import type { Config } from "@openfront/engine-lib/configuration/Config";
+import type { MapLayer } from "@sovnation/engine-api/game/MapFiles";
+import type { Config } from "@sovnation/engine-lib/configuration/Config";
 import type { SpiralRibbon } from "../frame/SpiralTrails";
 import type {
   AttackRingInput,

@@ -8,12 +8,12 @@ import {
   Quads,
   Trios,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { MAX_BOTS, TeamCountConfig } from "@openfront/engine-api/Schemas";
+} from "@sovnation/engine-api/game/GameTypes";
+import { MAX_BOTS, TeamCountConfig } from "@sovnation/engine-api/Schemas";
 import {
   DOOMSDAY_CLOCK_SPEEDS,
   DoomsdayClockSpeed,
-} from "@openfront/engine-lib/game/DoomsdayClock";
+} from "@sovnation/engine-lib/game/DoomsdayClock";
 import {
   LitElement,
   SVGTemplateResult,
@@ -23,11 +23,12 @@ import {
   svg,
 } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import { translateText } from "../Utils";
+import { SOV_SIMPLE_MAP_PICKER } from "../sovnation/SovFeatures";
 import "./Difficulties";
 import "./DifficultyInfo";
 import "./FluentSlider";
 import "./map/MapPicker";
+import { translateText } from "../Utils";
 import type { MapPicker } from "./map/MapPicker";
 
 const ACTIVE_CARD =
@@ -434,7 +435,8 @@ export class GameConfigSettings extends LitElement {
   }
 
   private renderMapSearchInput(): TemplateResult {
-    return html`<div class="relative">
+    // One map for now: nothing to search (the field stays for the Custom tab).
+    return html`<div class="relative ${SOV_SIMPLE_MAP_PICKER ? "hidden" : ""}">
       <input
         type="text"
         placeholder="${translateText("map_component.search_maps")}"

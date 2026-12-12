@@ -1,9 +1,9 @@
-import type { UserMeResponse } from "@openfront/shared/ApiSchemas";
+import type { UserMeResponse } from "@sovnation/shared/ApiSchemas";
 import {
   CloseCode,
   CloseReason,
   isTerminalClose,
-} from "@openfront/shared/CloseCodes";
+} from "@sovnation/shared/CloseCodes";
 import type { Mock } from "vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 

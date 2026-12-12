@@ -10,7 +10,7 @@ vi.mock("../../src/client/Auth", () => ({
   userAuth: vi.fn(async () => false),
 }));
 
-import { ColourSetOffersResponseSchema } from "@openfront/shared/ApiSchemas";
+import { ColourSetOffersResponseSchema } from "@sovnation/shared/ApiSchemas";
 import { fetchColourSetOffers, purchaseColourSet } from "../../src/client/Api";
 import { logOut } from "../../src/client/Auth";
 import {

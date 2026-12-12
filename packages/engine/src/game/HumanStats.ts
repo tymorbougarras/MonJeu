@@ -2,8 +2,8 @@ import {
   HumanDisconnects,
   HumanStatsSnapshot,
   PlayerType,
-} from "@openfront/engine-api/game/GameTypes";
-import { ClientID } from "@openfront/engine-api/Schemas";
+} from "@sovnation/engine-api/game/GameTypes";
+import { ClientID } from "@sovnation/engine-api/Schemas";
 import { Game } from "./Game";
 
 /**

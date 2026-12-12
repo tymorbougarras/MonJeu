@@ -1,4 +1,4 @@
-import { allowPageAssetUrls } from "@openfront/shared/AssetPaths";
+import { allowPageAssetUrls } from "@sovnation/shared/AssetPaths";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
 // Two bundled copies of the package on one page share the custom-element

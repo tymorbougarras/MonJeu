@@ -6,9 +6,9 @@
  * scenario and current map are kept.
  */
 
-import type { SnapshotHeader } from "@openfront/engine-api/game/SnapshotHeader";
-import type { GameConfig, ScenarioStart } from "@openfront/engine-api/Schemas";
-import type { WireGameStartInfo } from "@openfront/shared/WireSchemas";
+import type { SnapshotHeader } from "@sovnation/engine-api/game/SnapshotHeader";
+import type { GameConfig, ScenarioStart } from "@sovnation/engine-api/Schemas";
+import type { WireGameStartInfo } from "@sovnation/shared/WireSchemas";
 import {
   checkSnapshotNations,
   loadMapBundle,

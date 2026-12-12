@@ -25,8 +25,8 @@ vi.mock("lit/directives/unsafe-html.js", () => ({
   unsafeHTML: (s: string) => s,
 }));
 
-import { MessageType } from "@openfront/engine-api/game/GameTypes";
-import { GameUpdateType } from "@openfront/engine-api/game/GameUpdates";
+import { MessageType } from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatDisplay } from "../../../../src/client/hud/layers/ChatDisplay";
 

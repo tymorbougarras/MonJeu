@@ -2,15 +2,15 @@ import {
   CustomGameMap,
   GameMapId,
   GameMapSize,
-} from "@openfront/engine-api/game/GameTypes";
-import { MapManifest } from "@openfront/engine-api/game/MapManifest";
+} from "@sovnation/engine-api/game/GameTypes";
+import { MapManifest } from "@sovnation/engine-api/game/MapManifest";
 import {
   loadTerrainMap,
   TerrainMapData,
-} from "@openfront/engine-lib/game/TerrainMapLoader";
-import { assetUrl } from "@openfront/shared/AssetUrls";
-import { FetchGameMapLoader } from "@openfront/shared/FetchGameMapLoader";
-import { loadMapFiles } from "@openfront/shared/GameMapLoader";
+} from "@sovnation/engine-lib/game/TerrainMapLoader";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
+import { FetchGameMapLoader } from "@sovnation/shared/FetchGameMapLoader";
+import { loadMapFiles } from "@sovnation/shared/GameMapLoader";
 
 export const terrainMapFileLoader = new FetchGameMapLoader((path) =>
   assetUrl(`maps/${path}`),

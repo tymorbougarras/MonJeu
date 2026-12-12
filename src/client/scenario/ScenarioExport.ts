@@ -8,15 +8,15 @@
  * carries on.
  */
 
-import type { EditorCommand } from "@openfront/engine-api/EditorCommands";
-import { GameMode } from "@openfront/engine-api/game/GameTypes";
-import type { MapFiles } from "@openfront/engine-api/game/MapFiles";
+import type { EditorCommand } from "@sovnation/engine-api/EditorCommands";
+import { GameMode } from "@sovnation/engine-api/game/GameTypes";
+import type { MapFiles } from "@sovnation/engine-api/game/MapFiles";
 import {
   type MapManifest,
   MapManifestSchema,
-} from "@openfront/engine-api/game/MapManifest";
-import type { GameStartInfo } from "@openfront/engine-api/Schemas";
-import { thumbnailPixels as mapThumbnailPixels } from "@openfront/engine-lib/mapgen/Thumbnail";
+} from "@sovnation/engine-api/game/MapManifest";
+import type { GameStartInfo } from "@sovnation/engine-api/Schemas";
+import { thumbnailPixels as mapThumbnailPixels } from "@sovnation/engine-lib/mapgen/Thumbnail";
 import { WorkerClient } from "../WorkerClient";
 import { editorStartInfo } from "./EditorEngine";
 import {

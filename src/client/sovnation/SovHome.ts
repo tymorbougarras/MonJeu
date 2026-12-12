@@ -1,4 +1,4 @@
-import { assetUrl } from "@openfront/shared/AssetUrls";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { LitElement, html } from "lit";
 import { customElement } from "lit/decorators.js";
 import { whenModalLoaded } from "../LazyModals";
@@ -65,7 +65,7 @@ export class SovHome extends LitElement {
           <p class="sn-tagline" data-i18n="sovnation.tagline"></p>
         </div>
 
-        <!-- Right: get into a game. Playing with friends comes first. -->
+        <!-- Right: get into a game. Solo comes first until multiplayer ships. -->
         <div class="sn-col sn-col-play">
           <div class="sn-card sn-identity">
             <label class="sn-label" data-i18n="sovnation.your_name"></label>
@@ -75,39 +75,46 @@ export class SovHome extends LitElement {
           <button
             type="button"
             class="sn-btn sn-btn-primary"
-            @click=${this.host}
+            @click=${this.solo}
           >
             <span
               class="sn-btn-kicker"
-              data-i18n="sovnation.multiplayer"
+              data-i18n="sovnation.solo_kicker"
             ></span>
-            <span class="sn-btn-label" data-i18n="sovnation.create_game"></span>
+            <span class="sn-btn-label" data-i18n="sovnation.play_solo"></span>
           </button>
 
-          <button type="button" class="sn-btn sn-btn-mauve" @click=${this.join}>
-            <span class="sn-btn-label" data-i18n="sovnation.join_game"></span>
-          </button>
+          <div class="sn-actions-even">
+            <button type="button" class="sn-btn" @click=${this.host}>
+              <span
+                class="sn-btn-kicker"
+                data-i18n="sovnation.multiplayer"
+              ></span>
+              <span
+                class="sn-btn-label"
+                data-i18n="sovnation.create_game"
+              ></span>
+            </button>
+            <button
+              type="button"
+              class="sn-btn sn-btn-mauve"
+              @click=${this.join}
+            >
+              <span class="sn-btn-label" data-i18n="sovnation.join_game"></span>
+            </button>
+          </div>
 
           <div class="sn-divider" aria-hidden="true">
             <span></span><i></i><span></span>
           </div>
 
-          <div class="sn-actions-even">
-            <button
-              type="button"
-              class="sn-btn sn-btn-cream"
-              @click=${this.solo}
-            >
-              <span class="sn-btn-label" data-i18n="sovnation.play_solo"></span>
-            </button>
-            <button
-              type="button"
-              class="sn-btn sn-btn-cream"
-              @click=${this.tutorial}
-            >
-              <span class="sn-btn-label" data-i18n="sovnation.tutorial"></span>
-            </button>
-          </div>
+          <button
+            type="button"
+            class="sn-btn sn-btn-cream"
+            @click=${this.tutorial}
+          >
+            <span class="sn-btn-label" data-i18n="sovnation.tutorial"></span>
+          </button>
         </div>
       </section>
     `;

@@ -1,4 +1,4 @@
-import { EventBus } from "@openfront/shared/EventBus";
+import { EventBus } from "@sovnation/shared/EventBus";
 import { LitElement, css, html } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { Controller } from "../../Controller";
@@ -259,7 +259,7 @@ export class PerformanceOverlay extends LitElement implements Controller {
       padding: 32px 16px 8px;
       border-radius: 4px;
       font-family: monospace;
-      font-size: 12px;
+      font-size: 16px;
       z-index: 9999;
       user-select: none;
       cursor: default;
@@ -317,7 +317,7 @@ export class PerformanceOverlay extends LitElement implements Controller {
       background: rgba(0, 0, 0, 0.4);
       color: white;
       font-family: monospace;
-      font-size: 12px;
+      font-size: 16px;
       line-height: 1;
       cursor: pointer;
       user-select: none;
@@ -367,7 +367,7 @@ export class PerformanceOverlay extends LitElement implements Controller {
       background-color: rgba(0, 0, 0, 0.8);
       border-radius: 4px;
       color: white;
-      font-size: 14px;
+      font-size: 16px;
       font-weight: bold;
       cursor: pointer;
       display: flex;
@@ -387,7 +387,7 @@ export class PerformanceOverlay extends LitElement implements Controller {
       background-color: rgba(0, 0, 0, 0.8);
       border-radius: 4px;
       color: white;
-      font-size: 10px;
+      font-size: 16px;
       border: none;
       cursor: pointer;
       display: flex;
@@ -407,7 +407,7 @@ export class PerformanceOverlay extends LitElement implements Controller {
       background-color: rgba(0, 0, 0, 0.8);
       border-radius: 4px;
       color: white;
-      font-size: 10px;
+      font-size: 16px;
       border: none;
       cursor: pointer;
       display: flex;
@@ -428,7 +428,7 @@ export class PerformanceOverlay extends LitElement implements Controller {
       display: flex;
       align-items: center;
       gap: 6px;
-      font-size: 11px;
+      font-size: 16px;
       margin-top: 2px;
       padding: 2px 4px;
       border-radius: 3px;
@@ -444,7 +444,7 @@ export class PerformanceOverlay extends LitElement implements Controller {
     .layer-row.table-header {
       background: none;
       opacity: 0.75;
-      font-size: 11px;
+      font-size: 16px;
       margin-top: 4px;
     }
 

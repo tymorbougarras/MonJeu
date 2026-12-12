@@ -1,6 +1,6 @@
-import { PlayerInfo, PlayerType } from "@openfront/engine-api/game/GameTypes";
-import { EmbargoAllExecution } from "@openfront/engine/execution/EmbargoAllExecution";
-import { Game, Player } from "@openfront/engine/game/Game";
+import { PlayerInfo, PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import { EmbargoAllExecution } from "@sovnation/engine/execution/EmbargoAllExecution";
+import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "../../util/Setup";
 import { executeTicks } from "../../util/utils";
 

@@ -1,4 +1,4 @@
-import { PlayerType, RankedType } from "@openfront/engine-api/game/GameTypes";
+import { PlayerType, RankedType } from "@sovnation/engine-api/game/GameTypes";
 import { describe, expect, it } from "vitest";
 import {
   eliminatedByCard,

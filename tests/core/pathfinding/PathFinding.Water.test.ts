@@ -1,10 +1,10 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
-import { Game } from "@openfront/engine/game/Game";
-import { PathFinding } from "@openfront/engine/pathfinding/PathFinder";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
+import { Game } from "@sovnation/engine/game/Game";
+import { PathFinding } from "@sovnation/engine/pathfinding/PathFinder";
 import {
   PathStatus,
   SteppingPathFinder,
-} from "@openfront/engine/pathfinding/types";
+} from "@sovnation/engine/pathfinding/types";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { setup } from "../../util/Setup";
 import { createGame, L, W } from "./_fixtures";

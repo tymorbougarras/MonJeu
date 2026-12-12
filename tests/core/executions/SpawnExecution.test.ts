@@ -1,12 +1,12 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   GameType,
   PlayerInfo,
   PlayerType,
-} from "@openfront/engine-api/game/GameTypes";
-import { SpawnExecution } from "@openfront/engine/execution/SpawnExecution";
-import { getSpawnTiles } from "@openfront/engine/execution/Util";
-import { Game } from "@openfront/engine/game/Game";
+} from "@sovnation/engine-api/game/GameTypes";
+import { SpawnExecution } from "@sovnation/engine/execution/SpawnExecution";
+import { getSpawnTiles } from "@sovnation/engine/execution/Util";
+import { Game } from "@sovnation/engine/game/Game";
 import { describe, expect, it } from "vitest";
 import { playerInfo, setup } from "../../util/Setup";
 

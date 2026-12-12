@@ -19,7 +19,7 @@ import {
   renewalPushedBy,
   type RenewalPushedBy,
   type UserMeResponse,
-} from "@openfront/shared/ApiSchemas";
+} from "@sovnation/shared/ApiSchemas";
 import type { DesktopUpdateState } from "./DesktopShell";
 import { lapseNoticeDue } from "./PlayerName";
 import { PROMOTIONS_PROMPT_KEYS } from "./Promotions";

@@ -1,4 +1,4 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   AllPlayers,
   BuildableAttacks,
@@ -10,12 +10,12 @@ import {
   STRUCTURE_BULK_STEPS,
   Structures,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { Emoji, flattenedEmojiTable } from "@openfront/engine-api/Schemas";
-import { Config } from "@openfront/engine-lib/configuration/Config";
-import { renderNumber } from "@openfront/engine-lib/Format";
-import { findClosestBy } from "@openfront/engine-lib/Util";
-import { assetUrl } from "@openfront/shared/AssetUrls";
+} from "@sovnation/engine-api/game/GameTypes";
+import { Emoji, flattenedEmojiTable } from "@sovnation/engine-api/Schemas";
+import { Config } from "@sovnation/engine-lib/configuration/Config";
+import { renderNumber } from "@sovnation/engine-lib/Format";
+import { findClosestBy } from "@sovnation/engine-lib/Util";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { UIState } from "../../UIState";
 import { translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
@@ -26,7 +26,7 @@ import { PlayerActionHandler } from "./PlayerActionHandler";
 import { PlayerPanel } from "./PlayerPanel";
 import { TooltipItem } from "./RadialMenu";
 
-import { EventBus } from "@openfront/shared/EventBus";
+import { EventBus } from "@sovnation/shared/EventBus";
 import {
   BuildUnitIntentEvent,
   SendUpgradeStructureIntentEvent,

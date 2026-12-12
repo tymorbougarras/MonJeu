@@ -2,10 +2,10 @@ import {
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { ConstructionExecution } from "@openfront/engine/execution/ConstructionExecution";
-import { MirvExecution } from "@openfront/engine/execution/MIRVExecution";
-import { Game, Player } from "@openfront/engine/game/Game";
+} from "@sovnation/engine-api/game/GameTypes";
+import { ConstructionExecution } from "@sovnation/engine/execution/ConstructionExecution";
+import { MirvExecution } from "@sovnation/engine/execution/MIRVExecution";
+import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "../util/Setup";
 import { TestConfig } from "../util/TestConfig";
 

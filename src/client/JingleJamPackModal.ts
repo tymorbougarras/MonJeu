@@ -1,4 +1,4 @@
-import type { JingleJamPackTier } from "@openfront/shared/ApiSchemas";
+import type { JingleJamPackTier } from "@sovnation/shared/ApiSchemas";
 import { html, nothing, type TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { BaseModal } from "./components/BaseModal";

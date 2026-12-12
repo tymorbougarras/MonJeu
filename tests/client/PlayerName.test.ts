@@ -1,6 +1,6 @@
-import { UsernameSchema } from "@openfront/engine-api/Schemas";
-import { resolveTribeNameData } from "@openfront/engine-lib/execution/utils/TribeNames";
-import type { UserMeResponse } from "@openfront/shared/ApiSchemas";
+import { UsernameSchema } from "@sovnation/engine-api/Schemas";
+import { resolveTribeNameData } from "@sovnation/engine-lib/execution/utils/TribeNames";
+import type { UserMeResponse } from "@sovnation/shared/ApiSchemas";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   accountNameHeld,

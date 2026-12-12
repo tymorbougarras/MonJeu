@@ -5,14 +5,14 @@ import {
   GameMode,
   GameType,
   Nation,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   AdditionalNation,
   Nation as ManifestNation,
-} from "@openfront/engine-api/game/MapFiles";
-import { GameConfig, GameStartInfo } from "@openfront/engine-api/Schemas";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
-import { createNationsForGame } from "@openfront/engine/game/NationCreation";
+} from "@sovnation/engine-api/game/MapFiles";
+import { GameConfig, GameStartInfo } from "@sovnation/engine-api/Schemas";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { createNationsForGame } from "@sovnation/engine/game/NationCreation";
 
 function makeManifestNations(count: number): ManifestNation[] {
   const result: ManifestNation[] = [];

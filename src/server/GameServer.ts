@@ -5,7 +5,7 @@ import {
   GameType,
   HumansVsNations,
   RankedType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   AllPlayersStats,
   ClientID,
@@ -20,15 +20,15 @@ import {
   Tribe,
   Turn,
   Winner,
-} from "@openfront/engine-api/Schemas";
-import { adjustForTeams } from "@openfront/engine-lib/game/TeamAssignment";
-import { isAdminRole } from "@openfront/shared/ApiSchemas";
-import { CloseCode, CloseReason } from "@openfront/shared/CloseCodes";
-import { GameEnv } from "@openfront/shared/configuration/Env";
+} from "@sovnation/engine-api/Schemas";
+import { adjustForTeams } from "@sovnation/engine-lib/game/TeamAssignment";
+import { isAdminRole } from "@sovnation/shared/ApiSchemas";
+import { CloseCode, CloseReason } from "@sovnation/shared/CloseCodes";
+import { GameEnv } from "@sovnation/shared/configuration/Env";
 import {
   createPartialGameRecord,
   keptWhilePaused,
-} from "@openfront/shared/SharedUtil";
+} from "@sovnation/shared/SharedUtil";
 import {
   ClientMessage,
   ClientReportMessage,
@@ -52,12 +52,12 @@ import {
   ServerTurnMessage,
   WireGameStartInfo,
   WireGameStartInfoSchema,
-} from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/WireSchemas";
 import {
   createGameWireContext,
   encodeServerMessage,
-} from "@openfront/shared/ZbinWire";
-import { ZbContext } from "@openfront/zbin";
+} from "@sovnation/shared/ZbinWire";
+import { ZbContext } from "@sovnation/zbin";
 import { createHash, randomBytes } from "crypto";
 import ipAnonymize from "ip-anonymize";
 import { Logger } from "winston";

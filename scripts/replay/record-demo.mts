@@ -9,7 +9,7 @@
  * record from its own commit.
  */
 
-import { generateID } from "@openfront/shared/SharedUtil";
+import { generateID } from "@sovnation/shared/SharedUtil";
 import { execSync } from "child_process";
 import fs from "fs";
 import path from "path";

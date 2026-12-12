@@ -1,12 +1,12 @@
-import { GameID } from "@openfront/engine-api/Schemas";
-import { simpleHash } from "@openfront/engine-lib/Util";
-import { ClusterConfig } from "@openfront/shared/ClusterConfig";
+import { GameID } from "@sovnation/engine-api/Schemas";
+import { simpleHash } from "@sovnation/engine-lib/Util";
+import { ClusterConfig } from "@sovnation/shared/ClusterConfig";
 import {
   GameEnv,
   JwksSchema,
   parseGameEnv,
-} from "@openfront/shared/configuration/Env";
-import { ServerList } from "@openfront/shared/ServerList";
+} from "@sovnation/shared/configuration/Env";
+import { ServerList } from "@sovnation/shared/ServerList";
 import { JWK } from "jose";
 import { z } from "zod";
 

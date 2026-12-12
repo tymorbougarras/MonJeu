@@ -1,4 +1,4 @@
-import type { Cosmetics } from "@openfront/shared/CosmeticSchemas";
+import type { Cosmetics } from "@sovnation/shared/CosmeticSchemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Store experiments, client side (src/client/Experiments.ts): the player's

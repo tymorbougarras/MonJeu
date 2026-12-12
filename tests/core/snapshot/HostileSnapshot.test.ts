@@ -2,23 +2,23 @@ import {
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { SnapshotError } from "@openfront/engine-lib/snapshot/SnapshotType";
-import { AttackExecution } from "@openfront/engine/execution/AttackExecution";
-import { ConstructionExecution } from "@openfront/engine/execution/ConstructionExecution";
-import { DoomsdayClockExecution } from "@openfront/engine/execution/DoomsdayClockExecution";
-import { MirvExecution } from "@openfront/engine/execution/MIRVExecution";
-import { SpawnExecution } from "@openfront/engine/execution/SpawnExecution";
-import { TrainStationExecution } from "@openfront/engine/execution/TrainStationExecution";
-import { TransportShipExecution } from "@openfront/engine/execution/TransportShipExecution";
-import { WinCheckExecution } from "@openfront/engine/execution/WinCheckExecution";
-import { Game, Player } from "@openfront/engine/game/Game";
-import { GameImpl } from "@openfront/engine/game/GameImpl";
-import { snapshotGame } from "@openfront/engine/snapshot/GameSnapshot";
+} from "@sovnation/engine-api/game/GameTypes";
+import { SnapshotError } from "@sovnation/engine-lib/snapshot/SnapshotType";
+import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
+import { ConstructionExecution } from "@sovnation/engine/execution/ConstructionExecution";
+import { DoomsdayClockExecution } from "@sovnation/engine/execution/DoomsdayClockExecution";
+import { MirvExecution } from "@sovnation/engine/execution/MIRVExecution";
+import { SpawnExecution } from "@sovnation/engine/execution/SpawnExecution";
+import { TrainStationExecution } from "@sovnation/engine/execution/TrainStationExecution";
+import { TransportShipExecution } from "@sovnation/engine/execution/TransportShipExecution";
+import { WinCheckExecution } from "@sovnation/engine/execution/WinCheckExecution";
+import { Game, Player } from "@sovnation/engine/game/Game";
+import { GameImpl } from "@sovnation/engine/game/GameImpl";
+import { snapshotGame } from "@sovnation/engine/snapshot/GameSnapshot";
 import {
   decodeSnapshotValue,
   encodeSnapshotValue,
-} from "@openfront/engine/snapshot/SnapshotCodec";
+} from "@sovnation/engine/snapshot/SnapshotCodec";
 import { setup } from "../../util/Setup";
 import { restoreTestGame } from "../../util/Snapshot";
 import { executeTicks } from "../../util/utils";

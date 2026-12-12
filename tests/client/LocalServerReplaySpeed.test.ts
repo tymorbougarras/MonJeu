@@ -1,6 +1,6 @@
-import type { GameStartInfo } from "@openfront/engine-api/Schemas";
-import { EventBus } from "@openfront/shared/EventBus";
-import type { ServerMessage } from "@openfront/shared/WireSchemas";
+import type { GameStartInfo } from "@sovnation/engine-api/Schemas";
+import { EventBus } from "@sovnation/shared/EventBus";
+import type { ServerMessage } from "@sovnation/shared/WireSchemas";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../src/client/Auth", () => ({

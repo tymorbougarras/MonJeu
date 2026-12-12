@@ -1,5 +1,5 @@
-import { ADMIN_BOT_CLIENT_ID, Intent } from "@openfront/engine-api/Schemas";
-import { createGameWireContext } from "@openfront/shared/ZbinWire";
+import { ADMIN_BOT_CLIENT_ID, Intent } from "@sovnation/engine-api/Schemas";
+import { createGameWireContext } from "@sovnation/shared/ZbinWire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   cid,

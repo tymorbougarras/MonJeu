@@ -1,4 +1,4 @@
-import { MAX_USERNAME_LENGTH } from "@openfront/engine-api/Schemas";
+import { MAX_USERNAME_LENGTH } from "@sovnation/engine-api/Schemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ViverseSDK } from "../../src/client/ViverseSDK";
 

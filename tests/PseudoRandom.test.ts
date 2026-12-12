@@ -1,4 +1,4 @@
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 
 describe("PseudoRandom", () => {
   test("same seed produces an identical sequence", () => {

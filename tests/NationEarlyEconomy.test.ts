@@ -5,12 +5,12 @@ import {
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
-import { ConstructionExecution } from "@openfront/engine/execution/ConstructionExecution";
-import { NationStructureBehavior } from "@openfront/engine/execution/nation/NationStructureBehavior";
-import { UpgradeStructureExecution } from "@openfront/engine/execution/UpgradeStructureExecution";
-import type { Game } from "@openfront/engine/game/Game";
+} from "@sovnation/engine-api/game/GameTypes";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { ConstructionExecution } from "@sovnation/engine/execution/ConstructionExecution";
+import { NationStructureBehavior } from "@sovnation/engine/execution/nation/NationStructureBehavior";
+import { UpgradeStructureExecution } from "@sovnation/engine/execution/UpgradeStructureExecution";
+import type { Game } from "@sovnation/engine/game/Game";
 import { createGame, L, W } from "./core/pathfinding/_fixtures";
 
 // size x size with a lake in the middle half: `nation` owns the west coast, `other` the

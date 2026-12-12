@@ -7,27 +7,27 @@
  * starts it and gives the two workers a channel to talk on directly.
  */
 
-import type { Difficulty } from "@openfront/engine-api/game/GameTypes";
+import type { Difficulty } from "@sovnation/engine-api/game/GameTypes";
 import type {
   ConnectMessage,
   ExtractSnapshotMessage,
   WorkerMessage,
-} from "@openfront/engine-api/worker/WorkerMessages";
-import { assetUrl, getCdnBase } from "@openfront/shared/AssetUrls";
-import { FetchGameMapLoader } from "@openfront/shared/FetchGameMapLoader";
+} from "@sovnation/engine-api/worker/WorkerMessages";
+import { assetUrl, getCdnBase } from "@sovnation/shared/AssetUrls";
+import { FetchGameMapLoader } from "@sovnation/shared/FetchGameMapLoader";
 import {
   GameMapLoader,
   loadMapFiles,
   mapFilesTransfer,
-} from "@openfront/shared/GameMapLoader";
+} from "@sovnation/shared/GameMapLoader";
 import {
   decompressGameRecord,
   generateSingleplayerGameID,
-} from "@openfront/shared/SharedUtil";
+} from "@sovnation/shared/SharedUtil";
 import type {
   GameRecord,
   WireGameStartInfo,
-} from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/WireSchemas";
 import { createGameWorker } from "../WorkerClient";
 import type { ReplayAppend, ReplayBase } from "./codec/ReplayTypes";
 import { wireGameStartInfo } from "./processor/ReplayProcessor";

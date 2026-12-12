@@ -3,13 +3,13 @@ import {
   PrestigeResponse,
   PublicProgress,
   UserMeResponse,
-} from "@openfront/shared/ApiSchemas";
-import { assetUrl } from "@openfront/shared/AssetUrls";
+} from "@sovnation/shared/ApiSchemas";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
 import {
   type Cosmetics,
   effectiveCardBackground,
   ownsPlayerCard,
-} from "@openfront/shared/CosmeticSchemas";
+} from "@sovnation/shared/CosmeticSchemas";
 import { html, nothing, PropertyValues, TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import "./components/card/PlayerCard";

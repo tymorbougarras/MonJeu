@@ -1,6 +1,6 @@
-import { GAME_ID_REGEX } from "@openfront/engine-api/Schemas";
-import { replacer } from "@openfront/shared/SharedUtil";
-import { GameInfo } from "@openfront/shared/WireSchemas";
+import { GAME_ID_REGEX } from "@sovnation/engine-api/Schemas";
+import { replacer } from "@sovnation/shared/SharedUtil";
+import { GameInfo } from "@sovnation/shared/WireSchemas";
 import type { Express, Request } from "express";
 import fsPromises from "fs/promises";
 import { parse } from "node-html-parser";

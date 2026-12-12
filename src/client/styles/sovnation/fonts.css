@@ -1,7 +1,26 @@
-/* SovNation's own pixel fonts (src/client/fonts/sovnation/, SIL OFL 1.1),
-   drawn on a 14-row grid, so they are sharp at 14, 28, 42 and 56px.
-   SovDeco: Art deco capitals for titles and buttons.
-   SovText: a readable pixel face for everything else. */
+/* SovNation's pixel fonts (src/client/fonts/sovnation/, SIL OFL 1.1).
+   SovSans: the readable face, used for nearly everything. Pixel rendering
+   of Inter Bold on a 16px grid: sharp at 16, 32 and 48px.
+   SovSansL: the same on a 24px grid, for 24px headings.
+   SovDeco: Art deco capitals for the big titles (14px grid: 42, 56px).
+   SovText: the first pixel face, now only a fallback for symbols
+   (☀ ☾ ◐) that SovSans lacks. */
+
+@font-face {
+  font-family: "SovSans";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: block;
+  src: url("../../fonts/sovnation/SovSans.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "SovSansL";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: block;
+  src: url("../../fonts/sovnation/SovSansL.woff2") format("woff2");
+}
 
 @font-face {
   font-family: "SovText";

@@ -3,13 +3,13 @@ import {
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { readVersioned } from "@openfront/engine-lib/snapshot/SnapshotType";
+} from "@sovnation/engine-api/game/GameTypes";
+import { readVersioned } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import {
   MirvExecution,
   MirvExecutionSnapshot,
-} from "@openfront/engine/execution/MIRVExecution";
-import { Game, Player } from "@openfront/engine/game/Game";
+} from "@sovnation/engine/execution/MIRVExecution";
+import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "../../util/Setup";
 import { executeTicks } from "../../util/utils";
 
@@ -635,9 +635,9 @@ describe("MIRVExecution", () => {
     executeTicks(game, 2);
 
     const { snapshotGame } =
-      await import("@openfront/engine/snapshot/GameSnapshot");
+      await import("@sovnation/engine/snapshot/GameSnapshot");
     const { decodeSnapshotValue, encodeSnapshotValue } =
-      await import("@openfront/engine/snapshot/SnapshotCodec");
+      await import("@sovnation/engine/snapshot/SnapshotCodec");
     const { restoreTestGame } = await import("../../util/Snapshot");
 
     // Take snapshot and downgrade MIRV execution record to v1

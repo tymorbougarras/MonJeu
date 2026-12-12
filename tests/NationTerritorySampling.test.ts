@@ -1,6 +1,6 @@
-import { PlayerInfo, PlayerType } from "@openfront/engine-api/game/GameTypes";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
-import { randTerritoryTileArray } from "@openfront/engine/execution/nation/NationUtils";
+import { PlayerInfo, PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { randTerritoryTileArray } from "@sovnation/engine/execution/nation/NationUtils";
 import { createGame, L } from "./core/pathfinding/_fixtures";
 
 describe("randTerritoryTileArray", () => {

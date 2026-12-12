@@ -1,5 +1,5 @@
-import { Duos, GameMode } from "@openfront/engine-api/game/GameTypes";
-import type { ClientInfo } from "@openfront/shared/WireSchemas";
+import { Duos, GameMode } from "@sovnation/engine-api/game/GameTypes";
+import type { ClientInfo } from "@sovnation/shared/WireSchemas";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../../../src/client/components/LobbyPlayerView";
 import type { LobbyTeamView } from "../../../src/client/components/LobbyPlayerView";

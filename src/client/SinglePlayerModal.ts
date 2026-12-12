@@ -7,17 +7,17 @@ import {
   GameType,
   listedMaps,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import type { SnapshotHeader } from "@openfront/engine-api/game/SnapshotHeader";
-import { MAX_BOTS, TeamCountConfig } from "@openfront/engine-api/Schemas";
-import { DoomsdayClockSpeed } from "@openfront/engine-lib/game/DoomsdayClock";
-import { UserMeResponse } from "@openfront/shared/ApiSchemas";
-import { assetUrl } from "@openfront/shared/AssetUrls";
+} from "@sovnation/engine-api/game/GameTypes";
+import type { SnapshotHeader } from "@sovnation/engine-api/game/SnapshotHeader";
+import { MAX_BOTS, TeamCountConfig } from "@sovnation/engine-api/Schemas";
+import { DoomsdayClockSpeed } from "@sovnation/engine-lib/game/DoomsdayClock";
+import { UserMeResponse } from "@sovnation/shared/ApiSchemas";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
 import {
   generateID,
   generateSingleplayerGameID,
-} from "@openfront/shared/SharedUtil";
-import { PlayerCosmetics } from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/SharedUtil";
+import { PlayerCosmetics } from "@sovnation/shared/WireSchemas";
 import { html, TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { showToast, translateText } from "../client/Utils";
@@ -66,7 +66,11 @@ import {
 } from "./scenario/ScenarioPicker";
 import type { ScenarioSelection } from "./scenario/ScenarioPickerPanel";
 import "./scenario/ScenarioPickerPanel";
-import { SOV_DEFAULT_MAP, SOV_MAPS } from "./sovnation/SovFeatures";
+import {
+  SOV_DEFAULT_MAP,
+  SOV_MAPS,
+  SOV_ACCOUNTS,
+} from "./sovnation/SovFeatures";
 import { lastUserMeResponse } from "./UserMeBroadcast";
 import { UsernameInput } from "./UsernameInput";
 import { UserSettings } from "./UserSettings";
@@ -374,7 +378,7 @@ export class SinglePlayerModal extends BaseModal {
   };
 
   private renderNotLoggedInBanner(): TemplateResult {
-    if (gamePortal.isOnGamePortal()) {
+    if (!SOV_ACCOUNTS || gamePortal.isOnGamePortal()) {
       return html``;
     }
     return html`<button

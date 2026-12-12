@@ -1,9 +1,9 @@
-import { CloseCode } from "@openfront/shared/CloseCodes";
+import { CloseCode } from "@sovnation/shared/CloseCodes";
 import {
   PublicGameType,
   PublicGameTypeSchema,
   ScheduledPublicGameTypeSchema,
-} from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/WireSchemas";
 import winston from "winston";
 import WebSocket from "ws";
 import { z } from "zod";

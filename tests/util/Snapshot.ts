@@ -1,27 +1,27 @@
-import { GameMap } from "@openfront/engine-api/game/GameMap";
-import { MapManifest } from "@openfront/engine-api/game/MapFiles";
-import { genTerrainFromBin } from "@openfront/engine-lib/game/TerrainMapLoader";
-import { TileSet } from "@openfront/engine-lib/game/TileSet";
-import { EngineConfig } from "@openfront/engine/configuration/EngineConfig";
-import { FlatBinaryHeap } from "@openfront/engine/execution/utils/FlatBinaryHeap";
-import { Game } from "@openfront/engine/game/Game";
-import { AStar } from "@openfront/engine/pathfinding/algorithms/AStar";
-import { AbstractGraphAStar } from "@openfront/engine/pathfinding/algorithms/AStar.AbstractGraph";
-import { AStarRail } from "@openfront/engine/pathfinding/algorithms/AStar.Rail";
-import { AStarWater } from "@openfront/engine/pathfinding/algorithms/AStar.Water";
-import { AStarWaterBounded } from "@openfront/engine/pathfinding/algorithms/AStar.WaterBounded";
-import { AStarWaterHierarchical } from "@openfront/engine/pathfinding/algorithms/AStar.WaterHierarchical";
-import { BFSGrid } from "@openfront/engine/pathfinding/algorithms/BFS.Grid";
+import { GameMap } from "@sovnation/engine-api/game/GameMap";
+import { MapManifest } from "@sovnation/engine-api/game/MapFiles";
+import { genTerrainFromBin } from "@sovnation/engine-lib/game/TerrainMapLoader";
+import { TileSet } from "@sovnation/engine-lib/game/TileSet";
+import { EngineConfig } from "@sovnation/engine/configuration/EngineConfig";
+import { FlatBinaryHeap } from "@sovnation/engine/execution/utils/FlatBinaryHeap";
+import { Game } from "@sovnation/engine/game/Game";
+import { AStar } from "@sovnation/engine/pathfinding/algorithms/AStar";
+import { AbstractGraphAStar } from "@sovnation/engine/pathfinding/algorithms/AStar.AbstractGraph";
+import { AStarRail } from "@sovnation/engine/pathfinding/algorithms/AStar.Rail";
+import { AStarWater } from "@sovnation/engine/pathfinding/algorithms/AStar.Water";
+import { AStarWaterBounded } from "@sovnation/engine/pathfinding/algorithms/AStar.WaterBounded";
+import { AStarWaterHierarchical } from "@sovnation/engine/pathfinding/algorithms/AStar.WaterHierarchical";
+import { BFSGrid } from "@sovnation/engine/pathfinding/algorithms/BFS.Grid";
 import {
   BucketQueue,
   MinHeap,
-} from "@openfront/engine/pathfinding/algorithms/PriorityQueue";
-import { WaterPathMemo } from "@openfront/engine/pathfinding/PathFinder";
+} from "@sovnation/engine/pathfinding/algorithms/PriorityQueue";
+import { WaterPathMemo } from "@sovnation/engine/pathfinding/PathFinder";
 import {
   restoreGame,
   snapshotGame,
-} from "@openfront/engine/snapshot/GameSnapshot";
-import { decodeSnapshotValue } from "@openfront/engine/snapshot/SnapshotCodec";
+} from "@sovnation/engine/snapshot/GameSnapshot";
+import { decodeSnapshotValue } from "@sovnation/engine/snapshot/SnapshotCodec";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";

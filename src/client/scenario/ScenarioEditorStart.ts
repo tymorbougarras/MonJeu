@@ -4,7 +4,7 @@
  * document to the editor, which the URL opens on it.
  */
 
-import type { MapFiles } from "@openfront/engine-api/game/MapFiles";
+import type { MapFiles } from "@sovnation/engine-api/game/MapFiles";
 import { translateText } from "../Utils";
 import type { ScenarioDocument } from "./ScenarioDocument";
 import type { ScenarioApiError } from "./ScenariosApi";

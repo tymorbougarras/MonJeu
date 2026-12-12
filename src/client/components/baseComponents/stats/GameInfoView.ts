@@ -1,9 +1,9 @@
 import type {
   GameMapType,
   GameType,
-} from "@openfront/engine-api/game/GameTypes";
-import type { GameConfig } from "@openfront/engine-api/Schemas";
-import type { GameEndInfo } from "@openfront/shared/WireSchemas";
+} from "@sovnation/engine-api/game/GameTypes";
+import type { GameConfig } from "@sovnation/engine-api/Schemas";
+import type { GameEndInfo } from "@sovnation/shared/WireSchemas";
 import {
   html,
   LitElement,

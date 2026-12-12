@@ -2,7 +2,7 @@ import type {
   PaymentsProvider,
   StorePlacement,
   UserMeResponse,
-} from "@openfront/shared/ApiSchemas";
+} from "@sovnation/shared/ApiSchemas";
 import {
   createPaymentsCheckout,
   finalizeGooglePurchase,

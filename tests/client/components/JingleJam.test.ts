@@ -1,7 +1,7 @@
 import {
   JingleJamFeed,
   JingleJamFeedSchema,
-} from "@openfront/shared/ApiSchemas";
+} from "@sovnation/shared/ApiSchemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import jingleJamFallback from "../../../resources/jinglejam.json";
 import en from "../../../resources/lang/en.json";

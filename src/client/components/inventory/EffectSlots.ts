@@ -1,7 +1,7 @@
 import {
   EFFECT_TYPES,
   NUKE_EXPLOSION_TYPES,
-} from "@openfront/shared/CosmeticSchemas";
+} from "@sovnation/shared/CosmeticSchemas";
 
 /**
  * Every effect selection slot, in list order: one per effect type, except

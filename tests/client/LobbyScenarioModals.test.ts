@@ -20,8 +20,8 @@ vi.mock("../../src/client/scenario/ScenarioName", () => ({
   scenarioThumbnailUrl: vi.fn((id: string, v: number) => `/thumbs/${id}/${v}`),
 }));
 
-import { CustomGameMap, GameMode } from "@openfront/engine-api/game/GameTypes";
-import { LobbyInfoEvent, PublicGameInfo } from "@openfront/shared/WireSchemas";
+import { CustomGameMap, GameMode } from "@sovnation/engine-api/game/GameTypes";
+import { LobbyInfoEvent, PublicGameInfo } from "@sovnation/shared/WireSchemas";
 import { DetailedGameViewModal } from "../../src/client/components/DetailedGameViewModal";
 import type { ListLobbyDialog } from "../../src/client/components/ListLobbyDialog";
 import { mapAspectRatios } from "../../src/client/components/LobbyCard";

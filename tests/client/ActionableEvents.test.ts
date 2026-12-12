@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AllianceRequestUpdate,
   GameUpdateType,
-} from "@openfront/engine-api/game/GameUpdates";
-import { EventBus } from "@openfront/shared/EventBus";
+} from "@sovnation/engine-api/game/GameUpdates";
+import { EventBus } from "@sovnation/shared/EventBus";
 // Side-effect import: the @customElement decorator registers <actionable-events>.
 import "../../src/client/hud/layers/ActionableEvents";
 import type { ActionableEvents } from "../../src/client/hud/layers/ActionableEvents";

@@ -8,26 +8,26 @@
  * scenario, a map ("Map bundles"), or both.
  */
 
-import type { EditorCommand } from "@openfront/engine-api/EditorCommands";
+import type { EditorCommand } from "@sovnation/engine-api/EditorCommands";
 import {
   CustomGameMap,
   GameMapSize,
   GameMode,
   Structures,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   ErrorUpdate,
   GameUpdateViewData,
-} from "@openfront/engine-api/game/GameUpdates";
-import { MapFiles } from "@openfront/engine-api/game/MapFiles";
-import { GameStartInfo } from "@openfront/engine-api/Schemas";
+} from "@sovnation/engine-api/game/GameUpdates";
+import { MapFiles } from "@sovnation/engine-api/game/MapFiles";
+import { GameStartInfo } from "@sovnation/engine-api/Schemas";
 import {
   createGameRunner,
   createGameRunnerFromSnapshot,
   GameRunner,
-} from "@openfront/engine/GameRunner";
-import { loadMapFiles } from "@openfront/shared/GameMapLoader";
+} from "@sovnation/engine/GameRunner";
+import { loadMapFiles } from "@sovnation/shared/GameMapLoader";
 import { createHash } from "node:crypto";
 import { afterEach, expect, test, vi } from "vitest";
 import {

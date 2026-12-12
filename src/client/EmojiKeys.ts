@@ -1,4 +1,4 @@
-import { Emoji } from "@openfront/engine-api/Schemas";
+import { Emoji } from "@sovnation/engine-api/Schemas";
 
 export interface EmojiSection {
   /** translateText key for the section heading. */

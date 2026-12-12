@@ -1,4 +1,4 @@
-import { GameMapImpl } from "@openfront/engine-lib/game/GameMapImpl";
+import { GameMapImpl } from "@sovnation/engine-lib/game/GameMapImpl";
 import { describe, expect, it } from "vitest";
 
 const LAND = 1 << 7;

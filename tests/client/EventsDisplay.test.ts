@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MessageType } from "@openfront/engine-api/game/GameTypes";
+import { MessageType } from "@sovnation/engine-api/game/GameTypes";
 import {
   AllianceRequestReplyUpdate,
   AllianceRequestUpdate,
@@ -9,8 +9,8 @@ import {
   EmojiUpdate,
   GameUpdateType,
   UnitIncomingUpdate,
-} from "@openfront/engine-api/game/GameUpdates";
-import { EventBus } from "@openfront/shared/EventBus";
+} from "@sovnation/engine-api/game/GameUpdates";
+import { EventBus } from "@sovnation/shared/EventBus";
 import en from "../../resources/lang/en.json";
 import fr from "../../resources/lang/fr.json";
 import { OF_ICONS } from "../../src/client/components/OfIcon";

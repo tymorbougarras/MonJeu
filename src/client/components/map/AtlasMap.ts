@@ -3,8 +3,8 @@ import {
   GameMapType,
   listedMaps,
   MapInfo,
-} from "@openfront/engine-api/game/GameTypes";
-import { assetUrl } from "@openfront/shared/AssetUrls";
+} from "@sovnation/engine-api/game/GameTypes";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { html, LitElement, nothing, type PropertyValues } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";
 import { SOV_DEFAULT_MAP } from "../../sovnation/SovFeatures";

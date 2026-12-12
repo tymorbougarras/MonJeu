@@ -1,4 +1,4 @@
-import { Subscription } from "@openfront/shared/CosmeticSchemas";
+import { Subscription } from "@sovnation/shared/CosmeticSchemas";
 import { html, LitElement, nothing, TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import {
@@ -173,7 +173,7 @@ if (!document.getElementById(COSMETIC_CARD_STYLE_ID)) {
       z-index: 11;
       display: block;
       color: rgba(255,220,100,0.9);
-      font-size: 10px;
+      font-size: 16px;
       line-height: 1;
       opacity: 0;
       text-shadow: 0 0 6px rgba(255,200,60,1);

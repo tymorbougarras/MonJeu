@@ -1,14 +1,14 @@
 // First: before any component module fetches the catalog.
 import "./ExpectExperiments";
-import { GAME_ID_REGEX } from "@openfront/engine-api/Schemas";
+import { GAME_ID_REGEX } from "@sovnation/engine-api/Schemas";
 import {
   clientAuth,
   isRewardClaimable,
   UserMeResponse,
-} from "@openfront/shared/ApiSchemas";
-import { GameEnv } from "@openfront/shared/configuration/Env";
-import { EventBus } from "@openfront/shared/EventBus";
-import { toWireGameStartInfo } from "@openfront/shared/SharedUtil";
+} from "@sovnation/shared/ApiSchemas";
+import { GameEnv } from "@sovnation/shared/configuration/Env";
+import { EventBus } from "@sovnation/shared/EventBus";
+import { toWireGameStartInfo } from "@sovnation/shared/SharedUtil";
 import {
   encodeClientAnonymize,
   GameInfo,
@@ -17,7 +17,7 @@ import {
   LobbyInfoEvent,
   PublicGameInfo,
   WireGameStartInfo,
-} from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/WireSchemas";
 import { ClientEnv } from "src/client/ClientEnv";
 import { renderNavVersion } from "src/client/GameVersion";
 import { responseHasLinkedIdentity } from "./AccountIdentity";

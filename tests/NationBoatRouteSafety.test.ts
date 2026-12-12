@@ -3,18 +3,18 @@ import {
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
-import { ConstructionExecution } from "@openfront/engine/execution/ConstructionExecution";
-import { NationAllianceBehavior } from "@openfront/engine/execution/nation/NationAllianceBehavior";
-import { NationAttackBehavior } from "@openfront/engine/execution/nation/NationAttackBehavior";
-import { NationEmojiBehavior } from "@openfront/engine/execution/nation/NationEmojiBehavior";
-import { NationWarshipBehavior } from "@openfront/engine/execution/nation/NationWarshipBehavior";
-import { TransportShipExecution } from "@openfront/engine/execution/TransportShipExecution";
-import type { BoatRoute } from "@openfront/engine/execution/utils/AiAttackBehavior";
-import { Game, Player, Unit } from "@openfront/engine/game/Game";
-import { canBuildTransportShip } from "@openfront/engine/game/TransportShipUtils";
-import { SpatialQuery } from "@openfront/engine/pathfinding/spatial/SpatialQuery";
+} from "@sovnation/engine-api/game/GameTypes";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { ConstructionExecution } from "@sovnation/engine/execution/ConstructionExecution";
+import { NationAllianceBehavior } from "@sovnation/engine/execution/nation/NationAllianceBehavior";
+import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";
+import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
+import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
+import { TransportShipExecution } from "@sovnation/engine/execution/TransportShipExecution";
+import type { BoatRoute } from "@sovnation/engine/execution/utils/AiAttackBehavior";
+import { Game, Player, Unit } from "@sovnation/engine/game/Game";
+import { canBuildTransportShip } from "@sovnation/engine/game/TransportShipUtils";
+import { SpatialQuery } from "@sovnation/engine/pathfinding/spatial/SpatialQuery";
 import { createGame, L, W } from "./core/pathfinding/_fixtures";
 import { setup } from "./util/Setup";
 

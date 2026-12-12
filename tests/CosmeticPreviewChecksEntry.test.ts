@@ -7,7 +7,7 @@ import {
   parseCardAnimation,
 } from "../src/client/cosmetic-preview/checks";
 
-// The package's DOM-free entry (@openfront/cosmetic-preview/checks): what a
+// The package's DOM-free entry (@sovnation/cosmetic-preview/checks): what a
 // host's server uses to re-check a submission against the game's schema.
 describe("cosmetic-preview checks entry", () => {
   test("parses a layer animation with the game's schema", () => {

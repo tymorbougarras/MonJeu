@@ -1,4 +1,4 @@
-import { LiveStream, StreamsFeed } from "@openfront/shared/ApiSchemas";
+import { LiveStream, StreamsFeed } from "@sovnation/shared/ApiSchemas";
 import { getStreams } from "./Api";
 import { FeedPoller } from "./FeedPoller";
 

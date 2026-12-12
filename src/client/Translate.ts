@@ -93,10 +93,21 @@ export const isRTL = (lang?: string): boolean => {
  */
 export const textDirection = (): "rtl" | "ltr" => (isRTL() ? "rtl" : "ltr");
 
+/**
+ * SovNation's own names for things whose keys are generated from upstream
+ * data (map names come from the maps' info.json): the original key stays
+ * valid, the text shown is SovNation's.
+ */
+const SOV_KEY_OVERRIDES: Record<string, string> = {
+  "map.world4000": "sovnation.map_earth",
+  "map_description.world4000": "sovnation.map_earth_desc",
+};
+
 export const translateText = (
-  key: string,
+  rawKey: string,
   params?: Record<string, string | number>,
 ): string => {
+  const key = SOV_KEY_OVERRIDES[rawKey] ?? rawKey;
   const self = translateText as any;
   self.formatterCache ??= new Map();
   self.lastLang ??= null;

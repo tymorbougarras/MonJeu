@@ -1,5 +1,5 @@
-import { GameMode, GameType, Team } from "@openfront/engine-api/game/GameTypes";
-import { EventBus, GameEvent } from "@openfront/shared/EventBus";
+import { GameMode, GameType, Team } from "@sovnation/engine-api/game/GameTypes";
+import { EventBus, GameEvent } from "@sovnation/shared/EventBus";
 import { LitElement, html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { Controller } from "../../Controller";

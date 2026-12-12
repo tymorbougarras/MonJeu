@@ -8,7 +8,7 @@ vi.mock("../../src/client/ApiBase", () => ({
   getApiBase: () => "https://api.test",
 }));
 
-import type { FfaGameRatingResponse } from "@openfront/shared/ApiSchemas";
+import type { FfaGameRatingResponse } from "@sovnation/shared/ApiSchemas";
 import { getAuthHeader } from "../../src/client/Auth";
 import {
   fetchMyFfaGameRating,

@@ -1,6 +1,6 @@
-import { GameType } from "@openfront/engine-api/game/GameTypes";
-import { GAME_ID_REGEX } from "@openfront/engine-api/Schemas";
-import { EventBus } from "@openfront/shared/EventBus";
+import { GameType } from "@sovnation/engine-api/game/GameTypes";
+import { GAME_ID_REGEX } from "@sovnation/engine-api/Schemas";
+import { EventBus } from "@sovnation/shared/EventBus";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const copyToClipboardMock = vi.hoisted(() =>

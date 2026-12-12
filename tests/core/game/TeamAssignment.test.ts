@@ -6,8 +6,8 @@ import {
   PlayerType,
   Quads,
   Team,
-} from "@openfront/engine-api/game/GameTypes";
-import { Game } from "@openfront/engine/game/Game";
+} from "@sovnation/engine-api/game/GameTypes";
+import { Game } from "@sovnation/engine/game/Game";
 import { describe, expect, test } from "vitest";
 import { setup } from "../../util/Setup";
 

@@ -1,8 +1,8 @@
-import { GameConfigSchema } from "@openfront/engine-api/Schemas";
+import { GameConfigSchema } from "@sovnation/engine-api/Schemas";
 import {
   PublicGameInfoSchema,
   PublicGameTypeSchema,
-} from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/WireSchemas";
 import { z } from "zod";
 
 export type InternalGameInfo = z.infer<typeof InternalGameInfoSchema>;

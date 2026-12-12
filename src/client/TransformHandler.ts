@@ -1,5 +1,5 @@
-import { Cell } from "@openfront/engine-api/game/GameTypes";
-import { EventBus, GameEvent } from "@openfront/shared/EventBus";
+import { Cell } from "@sovnation/engine-api/game/GameTypes";
+import { EventBus, GameEvent } from "@sovnation/shared/EventBus";
 import {
   CenterCameraEvent,
   DragEvent,

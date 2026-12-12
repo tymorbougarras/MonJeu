@@ -1,8 +1,8 @@
 import {
   allowPageAssetUrls,
   buildAssetUrl,
-} from "@openfront/shared/AssetPaths";
-import { rewriteAssetsForCdn } from "@openfront/shared/AssetUrls";
+} from "@sovnation/shared/AssetPaths";
+import { rewriteAssetsForCdn } from "@sovnation/shared/AssetUrls";
 import { afterEach, describe, expect, test } from "vitest";
 
 describe("AssetUrls", () => {

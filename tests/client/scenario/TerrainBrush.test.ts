@@ -4,7 +4,7 @@
  * DocumentEditor.
  */
 
-import type { EditorCommand } from "@openfront/engine-api/EditorCommands";
+import type { EditorCommand } from "@sovnation/engine-api/EditorCommands";
 import { DocumentEditor } from "../../../src/client/scenario/DocumentEditor";
 import {
   IMPASSABLE,

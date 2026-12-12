@@ -6,10 +6,10 @@
  * so the game starts without blocking on layer images.
  */
 
-import { GameMapId, GameMapSize } from "@openfront/engine-api/game/GameTypes";
-import { MapLayer } from "@openfront/engine-api/game/MapFiles";
-import { TerrainMapData } from "@openfront/engine-lib/game/TerrainMapLoader";
-import { GameMapLoader } from "@openfront/shared/GameMapLoader";
+import { GameMapId, GameMapSize } from "@sovnation/engine-api/game/GameTypes";
+import { MapLayer } from "@sovnation/engine-api/game/MapFiles";
+import { TerrainMapData } from "@sovnation/engine-lib/game/TerrainMapLoader";
+import { GameMapLoader } from "@sovnation/shared/GameMapLoader";
 import { Controller } from "../Controller";
 import { pushMapLayerState } from "../MapLayerSettings";
 import { MapRenderer } from "../render/gl";

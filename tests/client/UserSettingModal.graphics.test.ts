@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { MapLayer } from "@openfront/engine-api/game/MapFiles";
+import type { MapLayer } from "@sovnation/engine-api/game/MapFiles";
 import "../../src/client/UserSettingModal";
 import type { GraphicsPresetTools } from "../../src/client/components/GraphicsPresetTools";
 import type { GraphicsSettingsModal } from "../../src/client/components/GraphicsSettingsModal";

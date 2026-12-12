@@ -1,4 +1,4 @@
-import type { FriendEntry, UserMeResponse } from "@openfront/shared/ApiSchemas";
+import type { FriendEntry, UserMeResponse } from "@sovnation/shared/ApiSchemas";
 import { ReactiveController, ReactiveControllerHost } from "lit";
 import version from "resources/version.txt?raw";
 import { responseHasLinkedIdentity } from "../AccountIdentity";

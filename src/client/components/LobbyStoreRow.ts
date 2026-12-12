@@ -1,4 +1,4 @@
-import type { StorePlacement } from "@openfront/shared/ApiSchemas";
+import type { StorePlacement } from "@sovnation/shared/ApiSchemas";
 import { html, LitElement, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { getUserMe } from "../Api";

@@ -1,5 +1,5 @@
-import { PlayerType, UnitType } from "@openfront/engine-api/game/GameTypes";
-import type { GameImpl } from "@openfront/engine/game/GameImpl";
+import { PlayerType, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import type { GameImpl } from "@sovnation/engine/game/GameImpl";
 import { playerInfo, setup } from "../../util/Setup";
 
 describe("Game.structureVersion", () => {

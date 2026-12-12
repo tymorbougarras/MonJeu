@@ -1,5 +1,5 @@
-import { PlayerType, UnitType } from "@openfront/engine-api/game/GameTypes";
-import { renderNumber, renderTroops } from "@openfront/engine-lib/Format";
+import { PlayerType, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
 import type { OfIconName } from "../../../components/OfIcon";
 import type { ColumnId, StatsTableKind } from "../../../StatsConstants";
 import { translateText } from "../../../Utils";

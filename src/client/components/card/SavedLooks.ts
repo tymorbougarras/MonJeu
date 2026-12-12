@@ -1,5 +1,5 @@
-import type { ClientID, GameID } from "@openfront/engine-api/Schemas";
-import { ownsPlayerCard } from "@openfront/shared/CosmeticSchemas";
+import type { ClientID, GameID } from "@sovnation/engine-api/Schemas";
+import { ownsPlayerCard } from "@sovnation/shared/CosmeticSchemas";
 import { type LoadoutItem, MAX_LOOK_ITEMS } from "./LoadoutItems";
 
 // Looks the viewer saved from the player panel ("Get the look") to buy on the

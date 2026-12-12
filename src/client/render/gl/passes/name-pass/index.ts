@@ -16,7 +16,7 @@
  *   - types          — shared interfaces + constants
  */
 
-import type { Config } from "@openfront/engine-lib/configuration/Config";
+import type { Config } from "@sovnation/engine-lib/configuration/Config";
 import type {
   NameEntry,
   PlayerState,
@@ -28,7 +28,7 @@ import { PlayerTypeEnum } from "../../../types";
 import type { RenderSettings } from "../../RenderSettings";
 import { createFullscreenQuad } from "../../utils/GlUtils";
 
-import { renderTroops } from "@openfront/engine-lib/Format";
+import { renderTroops } from "@sovnation/engine-lib/Format";
 import type { GlyphTables } from "./AtlasData";
 import {
   buildEmojiLookup,
@@ -750,9 +750,10 @@ export class NamePass {
     d[off + 11] = 1.0;
 
     // Column 3: nameLen, troopLen, nameShade, nameHalfWidth
-    // Name fill darkens by type: human black, nation a bit gray, bot greyer.
+    // SovNation: names are light on a dark outline, for legibility. Humans
+    // are pure white, nations and tribes a touch dimmer.
     const ns = this.settings.name;
-    let nameShade = 0.0;
+    let nameShade = 1.0;
     if (slot.static.playerType === PlayerTypeEnum.Nation) {
       nameShade = ns.nameShadeNation;
     } else if (slot.static.playerType === PlayerTypeEnum.Bot) {

@@ -1,4 +1,4 @@
-import { normalizeAssetPath } from "@openfront/shared/AssetPaths";
+import { normalizeAssetPath } from "@sovnation/shared/AssetPaths";
 import fs from "fs/promises";
 import os from "os";
 import path from "path";
@@ -440,18 +440,11 @@ describe("PublicAssetManifest", () => {
     expect(() => buildRootFilesIndex(publicDir)).toThrow(/press\/kit\.xyz/);
   });
 
-  test("indexes the real resources/public/, policy pages included", () => {
+  test("indexes the real resources/public/", () => {
+    // SovNation removed OpenFront's policy pages, press kit, ads.txt and
+    // app-link files; robots.txt is what is left.
     const index = buildRootFilesIndex(getPublicDir(path.resolve("resources")));
-    expect(index["privacy-policy.html"].type).toBe("text/html; charset=utf-8");
-    expect(index["terms-of-service.html"].type).toBe(
-      "text/html; charset=utf-8",
-    );
-    expect(
-      index[".well-known/apple-developer-merchantid-domain-association"].type,
-    ).toBe("text/plain; charset=utf-8");
-    // Android only accepts the App Links file served as JSON.
-    expect(index[".well-known/assetlinks.json"].type).toBe("application/json");
-    expect(index["press/"]).toEqual(index["press/index.html"]);
+    expect(index["robots.txt"].type).toBe("text/plain; charset=utf-8");
   });
 
   test("hashes exactly OFstats's 30 FFA tier emblems", async () => {

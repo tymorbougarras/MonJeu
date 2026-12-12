@@ -1,20 +1,20 @@
 import countries from "resources/countries.json";
 
-import { isTemporaryUsername } from "@openfront/shared/ApiSchemas";
+import { isTemporaryUsername } from "@sovnation/shared/ApiSchemas";
 import {
   Cosmetics,
   findEffectForSlot,
   cardTrackerNamedByStat,
   effectiveCardBackground,
   ownsPlayerCard,
-} from "@openfront/shared/CosmeticSchemas";
-import { decodePatternData } from "@openfront/shared/PatternDecoder";
+} from "@sovnation/shared/CosmeticSchemas";
+import { decodePatternData } from "@sovnation/shared/PatternDecoder";
 import {
   isFreeTrackerStat,
   MAX_CARD_TRACKERS,
   PlayerCard,
   PlayerCardRefs,
-} from "@openfront/shared/PlayerCardSchemas";
+} from "@sovnation/shared/PlayerCardSchemas";
 import {
   PlayerColor,
   PlayerCosmeticRefs,
@@ -23,7 +23,7 @@ import {
   PlayerEffect,
   PlayerPattern,
   PlayerSkin,
-} from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/WireSchemas";
 
 const countryCodes = countries.filter((c) => !c.restricted).map((c) => c.code);
 

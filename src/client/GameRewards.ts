@@ -2,7 +2,7 @@ import {
   type GameXpFlare,
   type GameXpReward,
   isRewardClaimable,
-} from "@openfront/shared/ApiSchemas";
+} from "@sovnation/shared/ApiSchemas";
 import {
   cosmeticSelectionLabel,
   cosmeticTypeLabel,

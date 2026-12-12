@@ -3,14 +3,14 @@ import {
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
-import { AttackExecution } from "@openfront/engine/execution/AttackExecution";
-import { ConstructionExecution } from "@openfront/engine/execution/ConstructionExecution";
-import { NationStructureBehavior } from "@openfront/engine/execution/nation/NationStructureBehavior";
-import { NationStructurePlacement } from "@openfront/engine/execution/nation/NationStructurePlacement";
-import { Game, Player } from "@openfront/engine/game/Game";
-import { Cluster } from "@openfront/engine/game/TrainStation";
+} from "@sovnation/engine-api/game/GameTypes";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
+import { ConstructionExecution } from "@sovnation/engine/execution/ConstructionExecution";
+import { NationStructureBehavior } from "@sovnation/engine/execution/nation/NationStructureBehavior";
+import { NationStructurePlacement } from "@sovnation/engine/execution/nation/NationStructurePlacement";
+import { Game, Player } from "@sovnation/engine/game/Game";
+import { Cluster } from "@sovnation/engine/game/TrainStation";
 import { vi } from "vitest";
 import { createGame, L, W } from "./core/pathfinding/_fixtures";
 

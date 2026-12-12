@@ -2,16 +2,16 @@ import {
   GameMode,
   PlayerType,
   Team,
-} from "@openfront/engine-api/game/GameTypes";
-import { renderTroops } from "@openfront/engine-lib/Format";
+} from "@sovnation/engine-api/game/GameTypes";
+import { renderTroops } from "@sovnation/engine-lib/Format";
 import {
   doomsdayClockDrain,
   doomsdayClockRequiredTiles,
   doomsdayClockRotQuota,
   doomsdayClockTroopFloor,
   doomsdayClockWaveState,
-} from "@openfront/engine-lib/game/DoomsdayClock";
-import { assetUrl } from "@openfront/shared/AssetUrls";
+} from "@sovnation/engine-lib/game/DoomsdayClock";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { html, LitElement } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { themeProvider } from "../theme/ThemeProvider";

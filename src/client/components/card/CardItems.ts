@@ -5,8 +5,8 @@ import {
   cardTrackerNamedByStat,
   type Cosmetics,
   type PlayerCardItem,
-} from "@openfront/shared/CosmeticSchemas";
-import { isFreeTrackerStat } from "@openfront/shared/PlayerCardSchemas";
+} from "@sovnation/shared/CosmeticSchemas";
+import { isFreeTrackerStat } from "@sovnation/shared/PlayerCardSchemas";
 import { translateText } from "../../Translate";
 
 // The player card cosmetics, as the client lists and sells them. Taunts are

@@ -1,4 +1,4 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   AllPlayers,
   GameType,
@@ -6,18 +6,18 @@ import {
   PlayerProfile,
   PlayerType,
   Relation,
-} from "@openfront/engine-api/game/GameTypes";
-import { Emoji, flattenedEmojiTable } from "@openfront/engine-api/Schemas";
-import { renderNumber, renderTroops } from "@openfront/engine-lib/Format";
-import type { UserMeResponse } from "@openfront/shared/ApiSchemas";
-import { assetUrl } from "@openfront/shared/AssetUrls";
-import type { Cosmetics } from "@openfront/shared/CosmeticSchemas";
-import { EventBus } from "@openfront/shared/EventBus";
+} from "@sovnation/engine-api/game/GameTypes";
+import { Emoji, flattenedEmojiTable } from "@sovnation/engine-api/Schemas";
+import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
+import type { UserMeResponse } from "@sovnation/shared/ApiSchemas";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
+import type { Cosmetics } from "@sovnation/shared/CosmeticSchemas";
+import { EventBus } from "@sovnation/shared/EventBus";
 import {
   type LevelBadge,
   packLevelBadge,
-} from "@openfront/shared/LevelBadgeWire";
-import type { PlayerCard } from "@openfront/shared/PlayerCardSchemas";
+} from "@sovnation/shared/LevelBadgeWire";
+import type { PlayerCard } from "@sovnation/shared/PlayerCardSchemas";
 import { html, LitElement } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import Countries from "resources/countries.json" with { type: "json" };

@@ -2,7 +2,7 @@ import {
   CustomGameMap,
   GameMode,
   GameType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   ADMIN_BOT_CLIENT_ID,
   type GameConfig,
@@ -10,12 +10,12 @@ import {
   type GameID,
   ID,
   IntentSchema,
-} from "@openfront/engine-api/Schemas";
+} from "@sovnation/engine-api/Schemas";
 import {
   type LobbyAccent,
   LobbyAccentSchema,
   LobbyLabelSchema,
-} from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/WireSchemas";
 import crypto from "crypto";
 import type {
   Express,

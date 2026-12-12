@@ -2,13 +2,13 @@ import {
   GameUpdateType,
   GameUpdateViewData,
   UnitUpdate,
-} from "@openfront/engine-api/game/GameUpdates";
-import { GameMapImpl } from "@openfront/engine-lib/game/GameMapImpl";
-import { unpackUnitUpdates } from "@openfront/engine-lib/game/PackedUnitUpdates";
-import { loadTerrainMap } from "@openfront/engine-lib/game/TerrainMapLoader";
-import { createGameRunnerFromSnapshot } from "@openfront/engine/GameRunner";
-import { readSnapshotHeader } from "@openfront/engine/snapshot/GameSnapshot";
-import { loadMapFiles } from "@openfront/shared/GameMapLoader";
+} from "@sovnation/engine-api/game/GameUpdates";
+import { GameMapImpl } from "@sovnation/engine-lib/game/GameMapImpl";
+import { unpackUnitUpdates } from "@sovnation/engine-lib/game/PackedUnitUpdates";
+import { loadTerrainMap } from "@sovnation/engine-lib/game/TerrainMapLoader";
+import { createGameRunnerFromSnapshot } from "@sovnation/engine/GameRunner";
+import { readSnapshotHeader } from "@sovnation/engine/snapshot/GameSnapshot";
+import { loadMapFiles } from "@sovnation/shared/GameMapLoader";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";

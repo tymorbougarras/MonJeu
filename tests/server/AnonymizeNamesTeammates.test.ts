@@ -1,6 +1,6 @@
-import { GameType } from "@openfront/engine-api/game/GameTypes";
-import { GameStartInfo } from "@openfront/engine-api/Schemas";
-import { ServerLobbyInfoMessage } from "@openfront/shared/WireSchemas";
+import { GameType } from "@sovnation/engine-api/game/GameTypes";
+import { GameStartInfo } from "@sovnation/engine-api/Schemas";
+import { ServerLobbyInfoMessage } from "@sovnation/shared/WireSchemas";
 import { Client } from "../../src/server/Client";
 import { GameServer } from "../../src/server/GameServer";
 import { NameVisibility } from "../../src/server/NameVisibility";
