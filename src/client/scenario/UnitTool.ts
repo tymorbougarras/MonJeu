@@ -1,3 +1,4 @@
+import { hasLevels } from "@sovnation/engine-lib/game/Resources";
 /**
  * The units tool: what a click does. A click on or near a unit, a
  * structure or a warship, removes the nearest. A click elsewhere places one
@@ -62,8 +63,8 @@ export function unitClick(
       type,
       tile,
       nation: doc.nations[owner - 1].id,
-      // A defense post has no levels.
-      level: type === UnitType.DefensePost ? 1 : level,
+      // A defense post and resource sites have no levels.
+      level: hasLevels(type) ? level : 1,
     },
   };
 }

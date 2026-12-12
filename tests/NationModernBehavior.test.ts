@@ -4,6 +4,8 @@ import {
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { GameMapType } from "@sovnation/engine-api/game/Maps.gen";
+import { RESOURCE_TYPES } from "@sovnation/engine-lib/game/Resources";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { NationModernBehavior } from "@sovnation/engine/execution/nation/NationModernBehavior";
@@ -107,5 +109,31 @@ describe("NationModernBehavior", () => {
       executeTicks(game, 1);
     }
     expect(nation.units(UnitType.CoastalBattery)).toHaveLength(1);
+  });
+
+  test("Hard claims resource sites in regions it holds", async () => {
+    game = await setup(
+      "big_plains",
+      {
+        gameMap: GameMapType.World4000,
+        instantBuild: true,
+        difficulty: Difficulty.Hard,
+      },
+      [new PlayerInfo("nation", PlayerType.Nation, null, "nation_id")],
+    );
+    nation = game.player("nation_id");
+    own(nation, 0, 200, 0, 200);
+    nation.addGold(1_000_000_000n);
+    const behavior = new NationModernBehavior(
+      new PseudoRandom(5),
+      game,
+      nation,
+    );
+    for (let i = 0; i < 200; i++) {
+      behavior.act();
+      executeTicks(game, 1);
+    }
+    const sites = RESOURCE_TYPES.flatMap((t) => nation.units(t));
+    expect(sites.length).toBeGreaterThan(0);
   });
 });

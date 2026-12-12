@@ -19,6 +19,10 @@ import {
   FROZEN_ATTACK_SPEED_MULT,
 } from "@sovnation/engine-lib/game/Climate";
 import {
+  RESOURCES,
+  resourceIncome,
+} from "@sovnation/engine-lib/game/Resources";
+import {
   assertNever,
   sigmoid,
   toInt,
@@ -416,6 +420,23 @@ export class EngineConfig extends Config {
           (numUnits: number) => Math.min(2_000_000, pow2(numUnits) * 250_000),
           UnitType.Airport,
         );
+      case UnitType.OilWell:
+      case UnitType.GoldMine:
+      case UnitType.UraniumMine:
+      case UnitType.Plantation:
+      case UnitType.Fishery:
+      case UnitType.RareEarthMine:
+      case UnitType.GasField:
+      case UnitType.GrainFields:
+      case UnitType.LumberCamp: {
+        // Pays for itself in about 2–3 minutes; each further site of the
+        // same kind costs more.
+        const base = RESOURCES[type].goldPerTick * 12_000;
+        return this.costWrapper(
+          (numUnits: number) => Math.min(base * 4, base * (1 + numUnits / 2)),
+          type,
+        );
+      }
       case UnitType.CoastalBattery:
         return this.costWrapper(
           (numUnits: number) => Math.min(1_500_000, (numUnits + 1) * 300_000),
@@ -735,7 +756,9 @@ export class EngineConfig extends Config {
     } else {
       baseRate = 100n;
     }
-    return BigInt(Math.floor(Number(baseRate) * multiplier));
+    return BigInt(
+      Math.floor((Number(baseRate) + resourceIncome(player)) * multiplier),
+    );
   }
 
   nukeSpeed(unitType: UnitType): number {

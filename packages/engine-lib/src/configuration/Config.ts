@@ -257,6 +257,17 @@ export class Config {
       case UnitType.DefensePost:
         info = { constructionDuration: this.instantBuild() ? 0 : 5 * 10 };
         break;
+      case UnitType.OilWell:
+      case UnitType.GoldMine:
+      case UnitType.UraniumMine:
+      case UnitType.Plantation:
+      case UnitType.Fishery:
+      case UnitType.RareEarthMine:
+      case UnitType.GasField:
+      case UnitType.GrainFields:
+      case UnitType.LumberCamp:
+        info = { constructionDuration: this.instantBuild() ? 0 : 8 * 10 };
+        break;
       case UnitType.CoastalBattery:
         info = {
           constructionDuration: this.instantBuild() ? 0 : 6 * 10,
@@ -317,6 +328,10 @@ export class Config {
   }
   /** SovNation: the map spans the globe, so its polar land is frozen. */
   polarClimate(): boolean {
+    return hasPolarClimate(this._gameConfig.gameMap);
+  }
+  /** SovNation: regional resources exist on the Earth map only. */
+  resourceRegions(): boolean {
     return hasPolarClimate(this._gameConfig.gameMap);
   }
 

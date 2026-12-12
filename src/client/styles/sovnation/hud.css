@@ -1,0 +1,176 @@
+/* SovNation in-game HUD, v2: "ink glass".
+ *
+ * Tymor's brief (12 Dec 2026): look modern, keep MUN'int's art direction
+ * and the fonts, change shapes, backgrounds and colours; gentle on the eyes;
+ * as fluid as possible; no overlap.
+ *
+ *  - Surfaces: deep ink glass (a soft vertical gradient, a frosted blur),
+ *    one champagne hairline, large radii, a soft long shadow. No pixel
+ *    9-slice, no dither in game.
+ *  - Accents: bordeaux for you and for danger, mauve for what is picked or
+ *    focused, champagne gold for gold and headings, cream for text.
+ *  - Motion: everything eases (no frame steps in game), 160–260 ms, rising
+ *    in on appear, lifting on hover.
+ *
+ * Scoped to body.in-game, loaded after theme.css (Main.ts): the homepage
+ * keeps its pixel look.
+ */
+
+body.in-game {
+  --hud-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --hud-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --hud-fast: 160ms;
+  --hud-med: 240ms;
+
+  --hud-glass-top: rgb(38 26 48 / calc(0.86 * var(--hud-opacity, 1)));
+  --hud-glass-bottom: rgb(16 10 24 / calc(0.9 * var(--hud-opacity, 1)));
+  --hud-hairline: rgb(241 220 166 / 0.16);
+  --hud-hairline-strong: rgb(241 220 166 / 0.32);
+  --hud-shadow:
+    0 14px 36px -10px rgb(0 0 0 / 0.65), 0 2px 6px rgb(0 0 0 / 0.25),
+    inset 0 1px 0 rgb(255 255 255 / 0.06);
+  --hud-radius: 18px;
+  --hud-radius-sm: 12px;
+
+  /* Eased, not stepped: the theme's tokens follow. */
+  --default-transition-duration: var(--hud-fast);
+  --default-transition-timing-function: var(--hud-ease);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-out: var(--hud-ease);
+  --ease-in-out: var(--hud-ease-in-out);
+  --shadow-hud-panel: var(--hud-shadow);
+  --shadow-hud-modal: var(--hud-shadow);
+  --backdrop-blur-hud: 14px;
+  --text-shadow-hud-rim: 0 1px 2px rgb(11 6 20 / 0.9);
+  --animate-hud-rise: hud2-rise var(--hud-med) var(--hud-ease) both;
+  --animate-card-open: hud2-pop var(--hud-med) var(--hud-ease);
+  --animate-card-rise: hud2-rise var(--hud-med) var(--hud-ease) 60ms both;
+  --animate-gold-pop: gold-pop 1.8s var(--hud-ease) both;
+  --animate-gold-pop-bump: gold-pop-bump 200ms var(--hud-ease);
+  --animate-event-out: event-out 220ms var(--hud-ease) both;
+  --animate-event-alarm: event-alarm 700ms var(--hud-ease-in-out) 3;
+  --animate-event-alarm-sign: event-alarm-sign 700ms var(--hud-ease-in-out) 3;
+  --animate-card-accepted: card-fold 180ms var(--hud-ease) 360ms forwards;
+  --animate-card-declined: card-fold 180ms var(--hud-ease) 280ms forwards;
+  --animate-card-answer-pop: card-answer-pop 200ms var(--hud-ease) 40ms both;
+  --animate-pulse: pulse 2s var(--hud-ease-in-out) infinite;
+  --animate-ping: ping 1s var(--hud-ease) infinite;
+  --animate-bounce: bounce 1s var(--hud-ease-in-out) infinite;
+}
+
+/* ------------------------------------------------------------- surfaces */
+
+body.in-game
+  :is(.hud-panel, [class*="hud-panel"]:not([class*="bg-hud-panel/"])),
+body.in-game :is([class*="bg-hud-panel"], [class*="bg-hud-modal"], .hud-modal) {
+  background-color: transparent !important;
+  background-image: linear-gradient(
+    180deg,
+    var(--hud-glass-top),
+    var(--hud-glass-bottom)
+  ) !important;
+  backdrop-filter: blur(var(--backdrop-blur-hud)) saturate(1.15) !important;
+  border: 1px solid var(--hud-hairline) !important;
+  border-image: none !important;
+  border-radius: var(--hud-radius) !important;
+  box-shadow: var(--hud-shadow) !important;
+}
+body.in-game .hud-modal,
+body.in-game [class*="bg-hud-modal"] {
+  --hud-glass-top: rgb(40 27 50 / 0.96);
+  --hud-glass-bottom: rgb(18 11 26 / 0.97);
+  border-color: var(--hud-hairline-strong) !important;
+  border-radius: 22px !important;
+}
+
+/* Rows and inner cards: flat, a hairline between them. */
+body.in-game
+  :is(.hud-panel, .hud-modal, [class*="bg-hud-panel"], [class*="bg-hud-modal"])
+  :is(.border, [class*="border-white/"])[class*="bg-"]:not(button) {
+  border-image: none !important;
+  border-width: 0 0 1px !important;
+  border-style: solid !important;
+  border-color: rgb(241 220 166 / 0.08) !important;
+  border-radius: 10px !important;
+}
+
+/* -------------------------------------------------------------- buttons */
+
+/* Icon buttons (pause, speed, settings, exit…): round glass, bordeaux
+   glow, lifted on hover. */
+body.in-game
+  :is(.hud-panel, [class*="hud-panel"])
+  :is(.cursor-pointer, button):has(> img:only-child, > of-icon:only-child) {
+  border-radius: 999px !important;
+  background:
+    radial-gradient(
+      120% 90% at 50% 0%,
+      rgb(255 255 255 / 0.16),
+      transparent 60%
+    ),
+    linear-gradient(180deg, #8e1a3c, #560a22);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.12),
+    0 6px 14px -6px rgb(125 15 47 / 0.8);
+  transition:
+    transform var(--hud-fast) var(--hud-ease),
+    box-shadow var(--hud-fast) var(--hud-ease),
+    background var(--hud-fast) var(--hud-ease);
+}
+body.in-game
+  :is(.hud-panel, [class*="hud-panel"])
+  :is(.cursor-pointer, button):has(
+    > img:only-child,
+    > of-icon:only-child
+  ):hover {
+  background:
+    radial-gradient(
+      120% 90% at 50% 0%,
+      rgb(255 255 255 / 0.22),
+      transparent 60%
+    ),
+    linear-gradient(180deg, #9a52e6, #5a1f9e);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.2),
+    0 8px 18px -6px rgb(139 63 217 / 0.85);
+  transform: translateY(-1px);
+}
+body.in-game
+  :is(.hud-panel, [class*="hud-panel"])
+  :is(.cursor-pointer, button):has(
+    > img:only-child,
+    > of-icon:only-child
+  ):active {
+  transform: translateY(0) scale(0.96);
+}
+
+/* Every other button in game eases too. */
+body.in-game :is(button, [role="button"]) {
+  transition:
+    background-color var(--hud-fast) var(--hud-ease),
+    border-color var(--hud-fast) var(--hud-ease),
+    color var(--hud-fast) var(--hud-ease),
+    opacity var(--hud-fast) var(--hud-ease),
+    transform var(--hud-fast) var(--hud-ease),
+    box-shadow var(--hud-fast) var(--hud-ease);
+}
+
+/* ---------------------------------------------------------- appearance */
+
+:root:not(.reduce-motion) body.in-game [class*="bg-hud-panel"],
+:root:not(.reduce-motion) body.in-game .hud-panel {
+  animation: hud2-rise var(--hud-med) var(--hud-ease) backwards;
+}
+
+@keyframes hud2-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes hud2-pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+}

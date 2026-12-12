@@ -242,6 +242,17 @@ export enum UnitType {
   // A gun on the coast: covers a round zone, walls its coasts and shells
   // enemy ships that come close.
   CoastalBattery = "Coastal Battery",
+  // Regional resources (engine-lib/game/Resources.ts): gold every tick,
+  // buildable only in the regions known for them.
+  OilWell = "Oil Well",
+  GasField = "Gas Field",
+  GoldMine = "Gold Mine",
+  GrainFields = "Grain Fields",
+  UraniumMine = "Uranium Mine",
+  Plantation = "Plantation",
+  Fishery = "Fishery",
+  RareEarthMine = "Rare Earth Mine",
+  LumberCamp = "Lumber Camp",
 }
 
 export enum TrainType {
@@ -276,6 +287,15 @@ export const Structures = unitTypeGroup([
   UnitType.Airport,
   UnitType.Farm,
   UnitType.CoastalBattery,
+  UnitType.OilWell,
+  UnitType.GasField,
+  UnitType.GoldMine,
+  UnitType.GrainFields,
+  UnitType.UraniumMine,
+  UnitType.Plantation,
+  UnitType.Fishery,
+  UnitType.RareEarthMine,
+  UnitType.LumberCamp,
 ] as const);
 
 export const BuildMenus = unitTypeGroup([

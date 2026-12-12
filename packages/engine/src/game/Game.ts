@@ -153,6 +153,15 @@ export interface UnitParamsMap {
     patrolTile: TileRef;
   };
   [UnitType.CoastalBattery]: Record<string, never>;
+  [UnitType.OilWell]: Record<string, never>;
+  [UnitType.GoldMine]: Record<string, never>;
+  [UnitType.UraniumMine]: Record<string, never>;
+  [UnitType.Plantation]: Record<string, never>;
+  [UnitType.Fishery]: Record<string, never>;
+  [UnitType.RareEarthMine]: Record<string, never>;
+  [UnitType.GasField]: Record<string, never>;
+  [UnitType.GrainFields]: Record<string, never>;
+  [UnitType.LumberCamp]: Record<string, never>;
 }
 
 // Type helper to get params type for a specific unit type

@@ -1,0 +1,94 @@
+import {
+  PlayerInfo,
+  PlayerType,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
+import { GameMapType } from "@sovnation/engine-api/game/Maps.gen";
+import {
+  RESOURCES,
+  resourceRegionAt,
+  resourceRegionTiles,
+} from "@sovnation/engine-lib/game/Resources";
+import { ResourceSiteExecution } from "@sovnation/engine/execution/ResourceSiteExecution";
+import { Game, Player } from "@sovnation/engine/game/Game";
+import { setup } from "./util/Setup";
+import { executeTicks } from "./util/utils";
+
+/**
+ * Regional resources, on big_plains (200×200, all land) played as the Earth
+ * map, so the regions scale onto it.
+ */
+let game: Game;
+let me: Player;
+
+const GULF = RESOURCES[UnitType.OilWell].regions[0];
+
+function gulfCentre(): { x: number; y: number } {
+  const [x0, y0, x1, y1] = resourceRegionTiles(game, GULF);
+  return { x: Math.floor((x0 + x1) / 2), y: Math.floor((y0 + y1) / 2) };
+}
+
+describe("regional resources", () => {
+  beforeEach(async () => {
+    game = await setup(
+      "big_plains",
+      {
+        gameMap: GameMapType.World4000,
+        infiniteGold: true,
+        instantBuild: true,
+      },
+      [new PlayerInfo("me", PlayerType.Human, null, "me_id")],
+    );
+    me = game.player("me_id");
+    for (let x = 0; x < 200; x++) {
+      for (let y = 0; y < 200; y++) me.conquer(game.ref(x, y));
+    }
+    executeTicks(game, 5);
+  });
+
+  test("a site stands only in a region known for it", () => {
+    const { x, y } = gulfCentre();
+    expect(me.canBuild(UnitType.OilWell, game.ref(x, y))).not.toBe(false);
+    // The middle of the Pacific has no oil.
+    expect(me.canBuild(UnitType.OilWell, game.ref(5, 100))).toBe(false);
+    // big_plains has no shore: no fishery anywhere.
+    expect(me.canBuild(UnitType.Fishery, game.ref(x, y))).toBe(false);
+  });
+
+  test("a region holds a capped number of sites", () => {
+    // The scaled-down region is too small for structures 15 tiles apart.
+    vi.spyOn(game.config(), "structureMinDist").mockReturnValue(2);
+    const [x0, y0, x1, y1] = resourceRegionTiles(game, GULF);
+    for (let x = x0; x < x1; x += 2) {
+      for (let y = y0; y < y1; y += 2) {
+        const tile = me.canBuild(UnitType.OilWell, game.ref(x, y));
+        if (tile === false) continue;
+        me.buildUnit(UnitType.OilWell, tile, {});
+      }
+    }
+    // The search around a tile can also reach a neighbouring region.
+    const inGulf = game
+      .units(UnitType.OilWell)
+      .filter(
+        (u) => resourceRegionAt(game, UnitType.OilWell, u.tile(), true) === 0,
+      );
+    expect(inGulf).toHaveLength(GULF.cap);
+  });
+
+  test("a finished site pays gold every tick", () => {
+    const { x, y } = gulfCentre();
+    const base = game.config().goldAdditionRate(me);
+    const tile = me.canBuild(UnitType.OilWell, game.ref(x, y));
+    expect(tile).not.toBe(false);
+    const well = me.buildUnit(UnitType.OilWell, tile as number, {});
+    game.addExecution(new ResourceSiteExecution(well));
+    expect(game.config().goldAdditionRate(me)).toBeGreaterThan(base);
+  });
+
+  test("there are no regions on other maps", () => {
+    const tile = game.ref(gulfCentre().x, gulfCentre().y);
+    expect(
+      resourceRegionAt(game, UnitType.OilWell, tile, /* hasRegions */ false),
+    ).toBe(-1);
+  });
+});

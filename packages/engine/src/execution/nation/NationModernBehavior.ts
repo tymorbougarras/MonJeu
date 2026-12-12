@@ -5,6 +5,11 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { coastalBatteryRange } from "@sovnation/engine-lib/game/CoastalBattery";
+import {
+  RESOURCE_TYPES,
+  RESOURCES,
+  resourceRegionTiles,
+} from "@sovnation/engine-lib/game/Resources";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { Game, Player } from "../../game/Game";
 import { AirliftExecution } from "../air/AirliftExecution";
@@ -36,6 +41,7 @@ interface Tuning {
   carriers: number;
   submarines: number;
   batteryThreat: boolean; // builds coastal batteries where enemy ships roam
+  resources: boolean; // builds regional resource sites on land it holds
 }
 
 const TUNING: Record<Difficulty, Tuning> = {
@@ -47,6 +53,7 @@ const TUNING: Record<Difficulty, Tuning> = {
     carriers: 0,
     submarines: 0,
     batteryThreat: false,
+    resources: false,
   },
   [Difficulty.Medium]: {
     armyShare: 0.1,
@@ -56,6 +63,7 @@ const TUNING: Record<Difficulty, Tuning> = {
     carriers: 0,
     submarines: 0,
     batteryThreat: true,
+    resources: true,
   },
   [Difficulty.Hard]: {
     armyShare: 0.15,
@@ -65,6 +73,7 @@ const TUNING: Record<Difficulty, Tuning> = {
     carriers: 1,
     submarines: 1,
     batteryThreat: true,
+    resources: true,
   },
   [Difficulty.Impossible]: {
     armyShare: 0.2,
@@ -74,6 +83,7 @@ const TUNING: Record<Difficulty, Tuning> = {
     carriers: 2,
     submarines: 2,
     batteryThreat: true,
+    resources: true,
   },
 };
 
@@ -102,6 +112,7 @@ export class NationModernBehavior {
       this.maybeBuildShip(UnitType.AircraftCarrier, t.carriers);
     if (t.submarines > 0) this.maybeBuildShip(UnitType.Submarine, t.submarines);
     if (t.batteryThreat) this.maybeBuildBattery();
+    if (t.resources) this.maybeBuildResource();
   }
 
   private maybeSendArmy(t: Tuning): void {
@@ -234,6 +245,30 @@ export class NationModernBehavior {
         );
         return;
       }
+    }
+  }
+
+  /** Claim a free resource site in a region it holds land in. */
+  private maybeBuildResource(): void {
+    const cfg = this.game.config();
+    if (!cfg.resourceRegions() || !this.random.chance(3)) return;
+    const type = this.random.randElement([...RESOURCE_TYPES]);
+    if (cfg.isUnitDisabled(type)) return;
+    const cost: Gold = this.game.unitInfo(type).cost(this.game, this.player);
+    if (this.player.gold() < cost) return;
+    const region = this.random.randElement([...RESOURCES[type].regions]);
+    const [x0, y0, x1, y1] = resourceRegionTiles(this.game, region);
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const x = this.random.nextInt(x0, x1);
+      const y = this.random.nextInt(y0, y1);
+      if (!this.game.isValidCoord(x, y)) continue;
+      const tile = this.game.ref(x, y);
+      if (this.game.owner(tile) !== this.player) continue;
+      if (this.player.canBuild(type, tile) === false) continue;
+      this.game.addExecution(
+        new ConstructionExecution(this.player, type, tile),
+      );
+      return;
     }
   }
 

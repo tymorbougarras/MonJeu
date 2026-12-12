@@ -57,6 +57,15 @@ export const PACKED_UNIT_TYPES: readonly UnitType[] = [
   UnitType.Farm, // 23
   UnitType.Submarine, // 24
   UnitType.CoastalBattery, // 25
+  UnitType.OilWell, // 26
+  UnitType.GoldMine, // 27
+  UnitType.UraniumMine, // 28
+  UnitType.Plantation, // 29
+  UnitType.Fishery, // 30
+  UnitType.RareEarthMine, // 31
+  UnitType.GasField, // 32
+  UnitType.GrainFields, // 33
+  UnitType.LumberCamp, // 34
 ] as const;
 
 const UNIT_TYPE_TO_INT = new Map<UnitType, number>(
@@ -106,7 +115,7 @@ export const intToTrainType = (val: number): TrainType | undefined => {
   }
 };
 
-// Packed A: ownerID (12 bits), lastOwnerID (12 bits), unitType (5 bits)
+// Packed A: ownerID (12 bits), lastOwnerID (12 bits), unitType (7 bits)
 export const packA = (
   ownerID: number,
   lastOwnerID: number | undefined,
@@ -114,7 +123,7 @@ export const packA = (
 ): number => {
   const oID = ownerID & 0xfff;
   const lID = lastOwnerID !== undefined ? lastOwnerID & 0xfff : 0xfff;
-  const uType = unitTypeToInt(unitType) & 0x1f;
+  const uType = unitTypeToInt(unitType) & 0x7f;
   return oID | (lID << 12) | (uType << 24);
 };
 
@@ -124,7 +133,7 @@ export const unpackALastOwnerID = (packed: number): number | undefined => {
   return val === 0xfff ? undefined : val;
 };
 export const unpackAUnitType = (packed: number): UnitType =>
-  intToUnitType((packed >> 24) & 0x1f);
+  intToUnitType((packed >>> 24) & 0x7f);
 
 // Packed B: level (8 bits), warshipState (2 bits), flags (many bits)
 export const packB = (update: UnitUpdate): number => {

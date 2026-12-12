@@ -36,6 +36,11 @@ import { ClientID } from "@sovnation/engine-api/Schemas";
 import { isFarmland } from "@sovnation/engine-lib/game/Climate";
 import { andFN, manhattanDistFN } from "@sovnation/engine-lib/game/GameMapImpl";
 import {
+  RESOURCES,
+  ResourceType,
+  resourceRegionAt,
+} from "@sovnation/engine-lib/game/Resources";
+import {
   isSpawnImmune,
   spawnImmunityBlocksAttack,
 } from "@sovnation/engine-lib/game/SpawnImmunity";
@@ -1666,6 +1671,16 @@ export class PlayerImpl implements Player {
       case UnitType.Factory:
       case UnitType.Airport:
         return this.landBasedStructureSpawn(targetTile, validTiles);
+      case UnitType.OilWell:
+      case UnitType.GoldMine:
+      case UnitType.UraniumMine:
+      case UnitType.Plantation:
+      case UnitType.Fishery:
+      case UnitType.RareEarthMine:
+      case UnitType.GasField:
+      case UnitType.GrainFields:
+      case UnitType.LumberCamp:
+        return this.resourceSpawn(unitType, targetTile, validTiles);
       case UnitType.Farm:
         return this.landBasedStructureSpawn(
           targetTile,
@@ -1734,6 +1749,34 @@ export class PlayerImpl implements Player {
         mg.manhattanDist(a.tile(), tile) - mg.manhattanDist(b.tile(), tile),
     );
     return readySilos[0]?.tile() ?? false;
+  }
+
+  /**
+   * A resource site: on a tile of a region known for it (a shore tile for a
+   * fishery) whose cap is not reached yet, counting every owner's sites.
+   */
+  resourceSpawn(
+    type: ResourceType,
+    tile: TileRef,
+    validTiles: TileRef[] | null,
+  ): TileRef | false {
+    const regions = this.mg.config().resourceRegions();
+    const full = new Set<number>();
+    const counts = new Map<number, number>();
+    for (const site of this.mg.units(type)) {
+      const r = resourceRegionAt(this.mg, type, site.tile(), regions);
+      if (r < 0) continue;
+      const n = (counts.get(r) ?? 0) + 1;
+      counts.set(r, n);
+      if (n >= RESOURCES[type].regions[r].cap) full.add(r);
+    }
+    const tiles = (validTiles ?? this.validStructureSpawnTiles(tile)).filter(
+      (t) => {
+        const r = resourceRegionAt(this.mg, type, t, regions);
+        return r >= 0 && !full.has(r);
+      },
+    );
+    return tiles[0] ?? false;
   }
 
   portSpawn(tile: TileRef, validTiles: TileRef[] | null): TileRef | false {
