@@ -1,8 +1,8 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="proprietary/images/OpenFrontLogoDark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="proprietary/images/OpenFrontLogo.svg">
-    <img src="proprietary/images/OpenFrontLogo.svg" alt="OpenFrontIO Logo" width="300">
+    <source media="(prefers-color-scheme: dark)" srcset="resources/images/SovNationLogo.svg">
+    <source media="(prefers-color-scheme: light)" srcset="resources/images/SovNationLogoDark.svg">
+    <img src="resources/images/SovNationLogoDark.svg" alt="SovNation Logo" width="300">
   </picture>
 </p>
 

@@ -158,13 +158,13 @@ body.halloween-theme:not(.in-game) mobile-nav-bar .nav-menu-item.active {
 }
 
 /* Nav Bar Logo Image (Blue -> Orange with Jack-o'-Lantern candlelight flicker) */
-body.halloween-theme:not(.in-game) desktop-nav-bar img[src*="OpenFrontLogo"],
-body.halloween-theme:not(.in-game) mobile-nav-bar img[src*="OpenFrontLogo"],
+body.halloween-theme:not(.in-game) desktop-nav-bar img[src*="SovNationLogo"],
+body.halloween-theme:not(.in-game) mobile-nav-bar img[src*="SovNationLogo"],
 body.halloween-theme:not(.in-game)
   play-page
   div.fixed
-  img[src*="OpenFrontLogo"],
-body.halloween-theme:not(.in-game) img[src*="OpenFrontLogo"] {
+  img[src*="SovNationLogo"],
+body.halloween-theme:not(.in-game) img[src*="SovNationLogo"] {
   filter: hue-rotate(150deg) saturate(1.5) brightness(1.15)
     drop-shadow(0 0 6px rgba(234, 112, 8, 0.5));
   animation: hw-candle-flicker 3.2s infinite ease-in-out !important;
@@ -575,19 +575,19 @@ body.halloween-theme:not(.in-game)
 :where(:root.reduce-motion)
   body.halloween-theme:not(.in-game)
   desktop-nav-bar
-  img[src*="OpenFrontLogo"],
+  img[src*="SovNationLogo"],
 :where(:root.reduce-motion)
   body.halloween-theme:not(.in-game)
   mobile-nav-bar
-  img[src*="OpenFrontLogo"],
+  img[src*="SovNationLogo"],
 :where(:root.reduce-motion)
   body.halloween-theme:not(.in-game)
   play-page
   div.fixed
-  img[src*="OpenFrontLogo"],
+  img[src*="SovNationLogo"],
 :where(:root.reduce-motion)
   body.halloween-theme:not(.in-game)
-  img[src*="OpenFrontLogo"],
+  img[src*="SovNationLogo"],
 :where(:root.reduce-motion)
   body.halloween-theme:not(.in-game)
   .l-header__highlightText {
