@@ -31,6 +31,7 @@ vi.mock("../../src/client/render/gl/Renderer", () => ({
     setLayerDestroyedMask() {}
     flushTileDrip() {}
     setPolarClimate() {}
+    setTroopDensity() {}
   },
 }));
 

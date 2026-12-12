@@ -1,4 +1,8 @@
-import { PlayerInfo, PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import {
+  PlayerInfo,
+  PlayerType,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
@@ -147,8 +151,7 @@ describe("single-front attack", () => {
     expect(ownedDefenderTilesTakenIn(50, 90)).toBeGreaterThan(0);
   });
 
-  test("a front press far from any shared border does nothing and refunds", () => {
-    const before = attacker.troops();
+  test("a front press far from any shared border attacks along all of it", () => {
     game.addExecution(
       new AttackExecution(
         5_000,
@@ -156,11 +159,37 @@ describe("single-front attack", () => {
         defender.id(),
         null,
         true,
-        game.ref(80, 80),
+        game.ref(95, 95),
+      ),
+    );
+    run(30);
+    expect(ownedDefenderTilesTakenIn(0, 40)).toBeGreaterThan(0);
+    expect(ownedDefenderTilesTakenIn(50, 90)).toBeGreaterThan(0);
+  });
+
+  test("stationed armies near the pressed front join with the same share", () => {
+    const near = attacker.buildUnit(UnitType.Army, game.ref(15, 10), {
+      troops: 10_000,
+    });
+    const far = attacker.buildUnit(UnitType.Army, game.ref(5, 70), {
+      troops: 10_000,
+    });
+    const pool = attacker.troops();
+    game.addExecution(
+      new AttackExecution(
+        pool * 0.5,
+        attacker,
+        defender.id(),
+        null,
+        true,
+        game.ref(19, 10),
       ),
     );
     game.executeNextTick();
-    expect(attacker.outgoingAttacks()).toHaveLength(0);
-    expect(attacker.troops()).toBeGreaterThanOrEqual(before - 1);
+    const [attack] = attacker.outgoingAttacks();
+    expect(near.troops()).toBe(5_000);
+    expect(far.troops()).toBe(10_000);
+    // The pool's half plus the nearby army's half, less one tick of fighting.
+    expect(attack.troops()).toBeGreaterThan(pool * 0.5 + 4_000);
   });
 });

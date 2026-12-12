@@ -70,6 +70,7 @@ import { StructurePass } from "./passes/StructurePass";
 import { TerrainPass } from "./passes/TerrainPass";
 import { TerritoryPass } from "./passes/TerritoryPass";
 import { TrailPass } from "./passes/TrailPass";
+import { TroopDensityPass } from "./passes/TroopDensityPass";
 import { UnitPass } from "./passes/UnitPass";
 import { WorldEventPass } from "./passes/WorldEventPass";
 import { WorldTextPass } from "./passes/WorldTextPass";
@@ -165,6 +166,7 @@ export class GPURenderer {
   private regionHighlightPass: RegionHighlightPass;
   private coastalWallPass: CoastalWallPass;
   private builtLandPass: BuiltLandPass;
+  private troopDensityPass: TroopDensityPass;
   private globePass: GlobePass;
   private fx3dPass: Fx3DPass;
   private msPerTick: number;
@@ -445,6 +447,7 @@ export class GPURenderer {
       this.res.tileTex,
     );
     this.builtLandPass = new BuiltLandPass(gl, this.res.tileTex);
+    this.troopDensityPass = new TroopDensityPass(gl, this.res.tileTex);
     this.globePass = new GlobePass(gl, mapW, mapH);
 
     // --- Defense coverage (needs tileTex) — per-tile "defended by same-owner
@@ -1253,6 +1256,11 @@ export class GPURenderer {
   // Selection box (warship selection)
   // ---------------------------------------------------------------------------
 
+  /** SovNation troop density blobs (TroopDensityPass layout). */
+  setTroopDensity(blobs: Float32Array): void {
+    this.troopDensityPass.setBlobs(blobs);
+  }
+
   setSelectedUnits(unitIds: readonly number[]): void {
     // Copy in (callers may mutate their array).
     this.selectedUnitIds.length = 0;
@@ -1522,6 +1530,8 @@ export class GPURenderer {
     // World events tint the land under the borders and units.
     if (!this.altView) this.worldEventPass.draw(cam);
     if (!this.altView) this.builtLandPass.draw(cam);
+    // Troops as density: darker pixels where a country keeps its troops.
+    if (!this.altView) this.troopDensityPass.draw(cam);
     this.regionHighlightPass.draw(cam);
     if (pe.borderStamp) this.borderStampPass.draw(cam);
     if (pe.railroad) this.railroadPass.draw(cam, zoom);
@@ -1676,6 +1686,7 @@ export class GPURenderer {
     this.regionHighlightPass.dispose();
     this.coastalWallPass.dispose();
     this.builtLandPass.dispose();
+    this.troopDensityPass.dispose();
     this.globePass.dispose();
     this.fx3dPass.dispose();
     this.samRadiusPass.dispose();

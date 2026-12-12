@@ -203,6 +203,7 @@ function createGlStub() {
     updateSmallPlayerGlow: noop("updateSmallPlayerGlow"),
     setWorldEvents: noop("setWorldEvents"),
     setPolarClimate: noop("setPolarClimate"),
+    setTroopDensity: noop("setTroopDensity"),
     setCoastalBatteries: noop("setCoastalBatteries"),
     updateSpiralRibbons: noop("updateSpiralRibbons"),
   };

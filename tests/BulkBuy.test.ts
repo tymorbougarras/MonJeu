@@ -25,16 +25,29 @@ describe("bulk buying", () => {
     executeTicks(game, 50);
   });
 
-  test("a new city bought ×3 comes up at level 3", () => {
-    // The test map is too small for structures 15 tiles apart.
+  test("cities bought ×3 are three cities, side by side", () => {
+    // The test map is too small for structures 6 tiles apart.
     vi.spyOn(game.config(), "structureMinDist").mockReturnValue(3);
     me.addGold(100_000_000n);
     game.addExecution(
       new ConstructionExecution(me, UnitType.City, game.ref(2, 2), false, 3),
     );
     executeTicks(game, 5);
-    const [city] = me.units(UnitType.City);
-    expect(city.level()).toBe(3);
+    const cities = me.units(UnitType.City);
+    expect(cities).toHaveLength(3);
+    expect(new Set(cities.map((c) => c.tile())).size).toBe(3);
+    for (const c of cities) expect(c.level()).toBe(1);
+  });
+
+  test("a structure order stops when the gold runs out", () => {
+    vi.spyOn(game.config(), "structureMinDist").mockReturnValue(3);
+    const one = game.unitInfo(UnitType.City).cost(game, me);
+    me.addGold(one - me.gold() + one / 2n);
+    game.addExecution(
+      new ConstructionExecution(me, UnitType.City, game.ref(2, 2), false, 3),
+    );
+    executeTicks(game, 5);
+    expect(me.units(UnitType.City)).toHaveLength(1);
   });
 
   test("warships bought ×3 launch three ships", () => {

@@ -132,6 +132,7 @@ function makeOverlay(
     owner: () => hovered,
     // Plains in the tropics: no terrain note.
     isLand: () => true,
+    units: () => [],
     terrainType: () => 0,
     y: () => 100,
     height: () => 200,

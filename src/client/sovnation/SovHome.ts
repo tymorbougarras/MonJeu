@@ -3,6 +3,7 @@ import { LitElement, html } from "lit";
 import { customElement } from "lit/decorators.js";
 import { whenModalLoaded } from "../LazyModals";
 import type { UsernameInput } from "../UsernameInput";
+import { translateText } from "../Utils";
 import "./SovCountryPicker";
 
 /**
@@ -12,6 +13,16 @@ import "./SovCountryPicker";
  * and the tutorial. It keeps the
  * #page-play id that Navigation.ts shows and hides.
  */
+/**
+ * The static test build (scripts/sovnation/buildStatic.ts) has no game
+ * server: only solo works there, so online play shows as coming soon.
+ */
+export function isSoloOnlyBuild(): boolean {
+  return (
+    (globalThis as { __SOV_SOLO_ONLY__?: boolean }).__SOV_SOLO_ONLY__ === true
+  );
+}
+
 @customElement("sov-home")
 export class SovHome extends LitElement {
   createRenderRoot() {
@@ -42,6 +53,7 @@ export class SovHome extends LitElement {
 
   render() {
     const sprite = assetUrl("images/SovEmblemSprite.png");
+    const soloOnly = isSoloOnlyBuild();
     return html`
       <section id="page-play" class="sn-home">
         <rewards-modal class="absolute"></rewards-modal>
@@ -92,8 +104,23 @@ export class SovHome extends LitElement {
             <span class="sn-btn-label" data-i18n="sovnation.play_solo"></span>
           </button>
 
-          <div class="sn-actions-even">
-            <button type="button" class="sn-btn" @click=${this.host}>
+          <div
+            class="sn-actions-even ${soloOnly ? "is-soon" : ""}"
+            title=${soloOnly ? translateText("sovnation.online_soon") : ""}
+          >
+            ${
+              soloOnly
+                ? html`<span class="sn-soon-badge"
+                    >${translateText("sovnation.soon")}</span
+                  >`
+                : ""
+            }
+            <button
+              type="button"
+              class="sn-btn"
+              ?disabled=${soloOnly}
+              @click=${this.host}
+            >
               <span
                 class="sn-btn-kicker"
                 data-i18n="sovnation.multiplayer"
@@ -106,6 +133,7 @@ export class SovHome extends LitElement {
             <button
               type="button"
               class="sn-btn sn-btn-mauve"
+              ?disabled=${soloOnly}
               @click=${this.join}
             >
               <span class="sn-btn-label" data-i18n="sovnation.join_game"></span>

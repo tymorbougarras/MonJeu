@@ -11,6 +11,7 @@ import { BreakAllianceExecutionSnapshot } from "../execution/alliance/BreakAllia
 import { ArmyExecutionSnapshot } from "../execution/ArmyExecution";
 import { AttackExecutionSnapshot } from "../execution/AttackExecution";
 import { BoatRetreatExecutionSnapshot } from "../execution/BoatRetreatExecution";
+import { BorderGarrisonSnapshot } from "../execution/BorderGarrisonExecution";
 import { CityExecutionSnapshot } from "../execution/CityExecution";
 import { CoastalBatterySnapshot } from "../execution/CoastalBatteryExecution";
 import { ConstructionExecutionSnapshot } from "../execution/ConstructionExecution";
@@ -76,6 +77,7 @@ export const EXECUTION_SNAPSHOT_TYPES = [
   AirliftSnapshot,
   AirportSnapshot,
   ArmyExecutionSnapshot,
+  BorderGarrisonSnapshot,
   CargoPlaneSnapshot,
   FarmExecutionSnapshot,
   FighterJetSnapshot,

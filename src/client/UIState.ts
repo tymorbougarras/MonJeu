@@ -8,6 +8,8 @@ export interface UIState {
   upgradeMultiplier: number;
   /** SovNation build bar: the open category (BuildCategories), or null. */
   buildCategory?: number | null;
+  /** SovNation: the next click on the map marches the army there (as G). */
+  marchArmed?: boolean;
   /** SovNation: the next click on the map drops an airlift there. */
   airliftArmed?: boolean;
   /** SovNation: the next click on the sea sends part of a fleet there. */

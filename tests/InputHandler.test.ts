@@ -1153,15 +1153,17 @@ describe("InputHandler AutoUpgrade", () => {
       expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.City);
     });
 
-    test("Digit4 then Digit1 picks the Missile Silo", () => {
+    test("Digit4 then Digit1 picks the submarine, Digit2 the Missile Silo", () => {
       press("Digit4");
       press("Digit1");
+      expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.Submarine);
+      press("Digit2");
       expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.MissileSilo);
     });
 
-    test("Numpad4 then Numpad4 picks the MIRV", () => {
+    test("Numpad4 then Numpad5 picks the MIRV", () => {
       press("Numpad4");
-      press("Numpad4");
+      press("Numpad5");
       expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.MIRV);
     });
 
@@ -1187,13 +1189,23 @@ describe("InputHandler AutoUpgrade", () => {
       expect(inputHandler["uiState"].upgradeMultiplier).toBe(1);
     });
 
-    test("Forces then 5 arms the fleet order, and Esc puts it down", () => {
+    test("Forces then 2 picks the carrier; orders live in Operations", () => {
+      press("Digit3");
+      press("Digit2");
+      expect(inputHandler["uiState"].ghostStructure).toBe(
+        UnitType.AircraftCarrier,
+      );
       press("Digit3");
       press("Digit5");
-      expect(inputHandler["uiState"].fleetArmed).toBe(true);
-      expect(inputHandler["uiState"].airliftArmed).toBeFalsy();
+      expect(inputHandler["uiState"].fleetArmed).toBeFalsy();
+    });
+
+    test("Esc puts down an armed march, fleet or airlift order", () => {
+      inputHandler["uiState"].marchArmed = true;
+      inputHandler["uiState"].fleetArmed = true;
       window.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape" }));
       window.dispatchEvent(new KeyboardEvent("keyup", { code: "Escape" }));
+      expect(inputHandler["uiState"].marchArmed).toBe(false);
       expect(inputHandler["uiState"].fleetArmed).toBe(false);
     });
 

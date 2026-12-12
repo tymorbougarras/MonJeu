@@ -228,10 +228,36 @@ export class ArmyExecution implements Execution {
   }
 
   /**
-   * Where the troops muster: the owned land tile nearest the middle of the
-   * country (its centroid), so an army always has to walk.
+   * Where the troops muster: they grow in the cities and farms (and at the
+   * capital), so an army leaves from the one of those nearest its target.
+   * A country with none of them musters at its centre.
    */
   private heartTile(): TileRef | null {
+    const sources: TileRef[] = [];
+    for (const u of this.owner_.units(UnitType.City, UnitType.Farm)) {
+      if (u.isActive() && !u.isUnderConstruction()) sources.push(u.tile());
+    }
+    const capital = this.owner_.spawnTile();
+    if (capital !== undefined) sources.push(capital);
+    const tx = this.mg.x(this.targetTile);
+    const ty = this.mg.y(this.targetTile);
+    let best: TileRef | null = null;
+    let bestD = Infinity;
+    for (const t of sources) {
+      if (this.mg.owner(t) !== this.owner_ || !this.mg.isLand(t)) continue;
+      const dx = this.mg.x(t) - tx;
+      const dy = this.mg.y(t) - ty;
+      const d = dx * dx + dy * dy;
+      if (d < bestD || (d === bestD && best !== null && t < best)) {
+        bestD = d;
+        best = t;
+      }
+    }
+    return best ?? this.centreTile();
+  }
+
+  /** The owned land tile nearest the country's centroid. */
+  private centreTile(): TileRef | null {
     const tiles = this.owner_.tiles();
     if (tiles.size === 0) return null;
     let sx = 0;

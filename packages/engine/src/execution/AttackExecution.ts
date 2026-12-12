@@ -44,7 +44,9 @@ export const INSTANT_CONQUEST_TILES = 100;
  * still reinforce it rather than open a new front. */
 const FRONT_MERGE_DISTANCE = 12;
 /** How far from the pressed tile the shared border is looked for. */
-const FRONT_SEARCH_RADIUS = 16;
+const FRONT_SEARCH_RADIUS = 48;
+/** Stationed armies this close to a front join the attack launched on it. */
+export const FRONT_ARMY_JOIN_RADIUS = 24;
 /** Half the width of a front opened on the wilderness. */
 const FRONT_WILD_HALF_WIDTH = 10;
 /** The most shared-border tiles one front takes in at once. */
@@ -147,12 +149,22 @@ export class AttackExecution implements Execution {
       .config()
       .attackAmount(this._owner, this.target);
     if (this.removeTroops) {
-      this.startTroops = Math.min(this._owner.troops(), this.startTroops);
+      const pool = this._owner.troops();
+      this.startTroops = Math.min(pool, this.startTroops);
       // Take the amount that was actually deducted, not the amount asked for.
       // removeTroops() floors, so a fractional request leaves the attack
       // holding troops the owner never paid for — and retreat refunds the
       // combined total, turning the leftover fractions into free troops.
       this.startTroops = this._owner.removeTroops(this.startTroops);
+      // SovNation density: the denser that side, the harder it hits.
+      // Stationed armies near the front commit the same share of their
+      // troops as the press takes from the pool.
+      if (this.frontTile !== null && this.sourceTile === null && pool > 0) {
+        this.startTroops += this.takeFromArmiesNear(
+          this.frontTile,
+          this.startTroops / pool,
+        );
+      }
     }
     this.attack = this._owner.createAttack(
       this.target,
@@ -275,7 +287,11 @@ export class AttackExecution implements Execution {
    */
   private seedFront(front: TileRef) {
     const start = this.nearestSharedBorderTile(front);
-    if (start === null) return;
+    if (start === null) {
+      // Pressed far from any shared border: attack along all of it.
+      this.refreshToConquer();
+      return;
+    }
     // The wilderness wraps around a country in one unbroken border: there
     // the front is the stretch within FRONT_WILD_HALF_WIDTH of the point.
     const wild = !this.target.isPlayer();
@@ -297,6 +313,30 @@ export class AttackExecution implements Execution {
         }
       });
     }
+  }
+
+  /** Takes `share` of every own stationed army within reach of `front`. */
+  private takeFromArmiesNear(front: TileRef, share: number): number {
+    const k = Math.min(1, Math.max(0, share));
+    if (k <= 0) return 0;
+    let taken = 0;
+    for (const { unit } of this.mg.nearbyUnits(
+      front,
+      FRONT_ARMY_JOIN_RADIUS,
+      UnitType.Army,
+    )) {
+      if (unit.owner() !== this._owner || !isStationed(unit)) continue;
+      const t = Math.floor(unit.troops() * k);
+      if (t < 1) continue;
+      if (t >= unit.troops() - 1) {
+        taken += unit.troops();
+        unit.delete(false);
+      } else {
+        unit.setTroops(unit.troops() - t);
+        taken += t;
+      }
+    }
+    return taken;
   }
 
   /** An owner tile with a target tile next to it (4-neighbourhood). */

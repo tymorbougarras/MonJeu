@@ -131,6 +131,11 @@ export class SendAirliftIntentEvent implements GameEvent {
 }
 
 /** SovNation: march a share of the army toward a tile (key G). */
+/** SovNation "hold the borders": spread `troops` of the pool on the borders. */
+export class SendGarrisonIntentEvent implements GameEvent {
+  constructor(public readonly troops: number) {}
+}
+
 export class SendArmyIntentEvent implements GameEvent {
   constructor(
     public readonly troops: number,
@@ -359,6 +364,9 @@ export class Transport {
     this.subscribe(SendSpawnIntentEvent, (e) => this.onSendSpawnIntentEvent(e));
     this.subscribe(SendAttackIntentEvent, (e) => this.onSendAttackIntent(e));
     this.subscribe(SendArmyIntentEvent, (e) => this.onSendArmyIntent(e));
+    this.subscribe(SendGarrisonIntentEvent, (e) =>
+      this.onSendGarrisonIntent(e),
+    );
     this.subscribe(SendAirliftIntentEvent, (e) => this.onSendAirliftIntent(e));
     this.subscribe(SendUpgradeStructureIntentEvent, (e) =>
       this.onSendUpgradeStructureIntent(e),
@@ -992,6 +1000,11 @@ export class Transport {
   private onSendArmyIntent(event: SendArmyIntentEvent) {
     if (!this.isSendableTroops("army", event.troops)) return;
     this.sendIntent({ type: "army", troops: event.troops, tile: event.tile });
+  }
+
+  private onSendGarrisonIntent(event: SendGarrisonIntentEvent) {
+    if (!this.isSendableTroops("garrison", event.troops)) return;
+    this.sendIntent({ type: "garrison", troops: event.troops });
   }
 
   private onSendAirliftIntent(event: SendAirliftIntentEvent) {

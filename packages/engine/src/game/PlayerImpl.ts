@@ -1582,11 +1582,11 @@ export class PlayerImpl implements Player {
       const buildNew =
         canBuild !== false && (canUpgrade === false || includeBuildPreview);
 
-      // Cumulative bulk-upgrade totals. Each upgrade raises the unit's level
-      // and the constructed count, so step n costs the same as if the player
-      // already had n extra units — cost(mg, this, n).
+      // Cumulative bulk totals. Each upgrade, like each extra new structure
+      // of a bulk order, raises the constructed count, so step n costs the
+      // same as if the player already had n extra units — cost(mg, this, n).
       let upgradeCosts: Gold[] | undefined;
-      if (canUpgrade !== false) {
+      if (canUpgrade !== false || canBuild !== false || tile === null) {
         upgradeCosts = new Array<Gold>(MAX_UPGRADE_AMOUNT);
         let total = 0n;
         for (let n = 0; n < MAX_UPGRADE_AMOUNT; n++) {

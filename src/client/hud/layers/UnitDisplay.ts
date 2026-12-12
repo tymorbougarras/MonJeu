@@ -4,6 +4,7 @@ import {
   bulkCost,
   maxBulkAmount,
   Gold,
+  MAX_UPGRADE_AMOUNT,
   PlayerBuildableUnitType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
@@ -1114,14 +1115,12 @@ export class UnitDisplay extends LitElement implements Controller {
     if (!isBulkBuyable(type)) return 1;
     const bu = (this.playerBuildables ?? []).find((b) => b.type === type);
     if (bu === undefined) return 0;
-    let max = maxBulkAmount(
-      bu.upgradeCosts === undefined ? bu : { ...bu, upgradeCosts: undefined },
-      gold,
-    );
+    let max = maxBulkAmount(bu, gold);
     if (type === UnitType.AtomBomb) {
       max = Math.min(max, this.game.myPlayer()?.readyMissileCount?.() ?? 0);
     }
-    return max;
+    // An order above the intent's cap would be refused by the server.
+    return Math.min(max, MAX_UPGRADE_AMOUNT);
   }
 
   /** Picks `type` with `amount` to buy at once. */
@@ -1129,7 +1128,10 @@ export class UnitDisplay extends LitElement implements Controller {
     if (this.uiState.ghostStructure !== type) {
       this.inputHandler.setGhostStructure(type, "GUIclick");
     }
-    this.uiState.upgradeMultiplier = Math.max(1, amount);
+    this.uiState.upgradeMultiplier = Math.min(
+      MAX_UPGRADE_AMOUNT,
+      Math.max(1, amount),
+    );
     this.requestUpdate();
   }
 
@@ -1149,12 +1151,7 @@ export class UnitDisplay extends LitElement implements Controller {
       <div class="unit-display-quantity" role="group">
         ${steps.map((n, i) => {
           const isMax = i === steps.length - 1 && n === max && max > 1;
-          const price = bulkCost(
-            bu.upgradeCosts === undefined
-              ? bu
-              : { ...bu, upgradeCosts: undefined },
-            n,
-          );
+          const price = bulkCost(bu, n);
           return html`<button
             type="button"
             class="unit-display-qty ${picked === n ? "is-picked" : ""}"

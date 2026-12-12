@@ -21,6 +21,7 @@ import {
   classifyNukeAllianceWarning,
   listNukeBreakAlliance,
 } from "@sovnation/engine-lib/execution/NukeAlliance";
+import { coastalBatteryRange } from "@sovnation/engine-lib/game/CoastalBattery";
 import {
   isResourceType,
   RESOURCES,
@@ -1120,6 +1121,8 @@ export class BuildPreviewController implements Controller {
         return this.game.config().nukeMagnitudes(u.type).outer;
       case UnitType.Factory:
         return this.game.config().trainStationMaxRange();
+      case UnitType.CoastalBattery:
+        return coastalBatteryRange(this.resolveGhostRangeLevel(u) ?? 1);
       case UnitType.DefensePost:
         return this.game.config().defensePostRange();
       default:

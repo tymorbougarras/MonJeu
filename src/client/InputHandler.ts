@@ -987,9 +987,14 @@ export class InputHandler {
           if (this.uiState.ghostStructure !== null) {
             this.setGhostStructure(null);
             closedUI = true;
-          } else if (this.uiState.airliftArmed || this.uiState.fleetArmed) {
+          } else if (
+            this.uiState.airliftArmed ||
+            this.uiState.fleetArmed ||
+            this.uiState.marchArmed
+          ) {
             this.uiState.airliftArmed = false;
             this.uiState.fleetArmed = false;
+            this.uiState.marchArmed = false;
             this.eventBus.emit(new BuildBarChangedEvent());
             closedUI = true;
           } else if (

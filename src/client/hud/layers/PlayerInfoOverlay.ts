@@ -362,6 +362,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
       .filter(
         (u) =>
           u.isActive() &&
+          !this.hiddenSub(u) &&
           euclideanDistWorld(worldCoord, u.tile(), this.game) < reach,
       )
       .sort(distSortUnitWorld(worldCoord, this.game));
@@ -1139,9 +1140,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
           ${
             unit.hasHealth()
               ? html`<div class="text-sm">
-                  ${translateText("unit_info.health", {
-                    health: unit.health(),
-                  })}
+                  ${translateText("unit_info.health")}: ${unit.health()}
                 </div>`
               : ""
           }
@@ -1150,9 +1149,8 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
             unit.type() === UnitType.TransportPlane ||
             unit.type() === UnitType.Army
               ? html`<div class="text-sm">
-                  ${translateText("unit_info.troops", {
-                    troops: renderTroops(unit.troops()),
-                  })}
+                  ${translateText("unit_info.troops")}:
+                  ${renderTroops(unit.troops())}
                 </div>`
               : ""
           }

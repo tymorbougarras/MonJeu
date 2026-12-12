@@ -1490,6 +1490,11 @@
     "withdraw": "Withdraw",
     "your_friends": "Your Friends"
   },
+  "fronts": {
+    "go_hint": "Show where the fighting is",
+    "more": "+{count} more",
+    "title": "Fronts ({count})"
+  },
   "fullscreen": {
     "enter": "Enter fullscreen",
     "exit": "Exit fullscreen"
@@ -2727,6 +2732,26 @@
     "won_body": "You know the basics. Now try a real game: a guide will show you buildings, alliances, nukes and more.",
     "won_title": "You won!"
   },
+  "operations": {
+    "airlift_hint": "Click, then click the map: planes fly that share of the troops there from your nearest airport or carrier.",
+    "airlift_locked": "Needs an airport or an aircraft carrier.",
+    "armed_airlift": "Click where the planes should land. Esc cancels.",
+    "armed_fleet": "Click the sea where the ships should go. Esc cancels.",
+    "armed_march": "Click your land, or a border, to march there. Esc cancels.",
+    "armies_hint": "Troops in your armies (marching or holding a spot)",
+    "find_me": "Find my country",
+    "find_me_hint": "Back to my country",
+    "fleet_hint": "Pick which ships and what share, then click the sea: they sail there.",
+    "fleet_locked": "You have no ships to send.",
+    "hold_borders": "Hold the borders",
+    "hold_borders_hint": "Spreads that share of the unassigned troops along your borders, as armies that make them much harder to take.",
+    "march": "March the army",
+    "march_hint": "Click, then click the map: that share of the troops marches there (or press G over the map). Inside your land it holds the spot; at a border it attacks from that side.",
+    "pool_hint": "Unassigned troops: they gather around your cities and farms",
+    "share": "Orders use {share}% of the troops",
+    "share_label": "Share of the troops the orders use",
+    "title": "Operations"
+  },
   "overtime": {
     "first_place": "1st: {name} ({pct}%)",
     "started": "Overtime! The territory needed to win is now dropping.",
@@ -3545,10 +3570,12 @@
     "nav_play": "Play",
     "nav_settings": "Settings",
     "no_country": "No country",
+    "online_soon": "Online games are coming soon. For now, play solo.",
     "play_as": "Play as",
     "play_solo": "Play solo",
     "search_country": "Search a country…",
     "solo_kicker": "Against the nations of the world",
+    "soon": "Soon",
     "source_code": "Source code",
     "tagline": "Conquer the map, one province at a time",
     "tutorial": "Tutorial",
@@ -3955,8 +3982,8 @@
     "title": "Tutorial"
   },
   "unit_info": {
-    "health": "Health: {health}",
-    "troops": "Troops: {troops}"
+    "health": "Health",
+    "troops": "Troops"
   },
   "unit_type": {
     "aircraft_carrier": "Aircraft Carrier",

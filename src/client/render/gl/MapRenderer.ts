@@ -494,6 +494,11 @@ export class MapRenderer {
   // ---- Selection box ----
 
   /** Set multiple selected units (multi-select). Pass [] to clear. */
+  /** SovNation: troops as density on the land (TroopDensityPass blobs). */
+  setTroopDensity(blobs: Float32Array): void {
+    this.renderer?.setTroopDensity(blobs);
+  }
+
   setSelectedUnits(unitIds: readonly number[]): void {
     this.renderer?.setSelectedUnits(unitIds);
   }

@@ -53,7 +53,12 @@ describe("coastal battery", () => {
     expect(me.canBuild(UnitType.CoastalBattery, game.ref(7, 4))).not.toBe(
       false,
     );
-    expect(me.canBuild(UnitType.CoastalBattery, game.ref(10, 4))).toBe(false);
+    // A click on the water just off the coast snaps to the shore; far out at
+    // sea there is nothing to build on.
+    expect(me.canBuild(UnitType.CoastalBattery, game.ref(10, 4))).not.toBe(
+      false,
+    );
+    expect(me.canBuild(UnitType.CoastalBattery, game.ref(15, 4))).toBe(false);
   });
 
   test("shells an enemy warship in its zone", () => {

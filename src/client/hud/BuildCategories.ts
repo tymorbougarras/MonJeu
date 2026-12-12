@@ -64,8 +64,8 @@ export const BUILD_CATEGORIES: readonly BuildCategory[] = [
     items: [
       unit(UnitType.Warship, "warship", "warship"),
       unit(UnitType.AircraftCarrier, "carrier", "aircraft_carrier"),
-      { kind: "airlift", icon: "airlift", key: "airlift" },
-      { kind: "fleet", icon: "fleet-order", key: "fleet_order" },
+      // The airlift and the fleet order move forces you already have: they
+      // live in the Operations panel, not among what you buy.
     ],
   },
   {

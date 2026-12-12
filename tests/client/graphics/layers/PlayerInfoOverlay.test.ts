@@ -100,6 +100,7 @@ describe("PlayerInfoOverlay", () => {
     ref: () => 42,
     // Water: no terrain note.
     isLand: () => false,
+    units: () => [],
     owner: () => hovered,
     myPlayer: () => myPlayer,
     inSpawnPhase: () => false,

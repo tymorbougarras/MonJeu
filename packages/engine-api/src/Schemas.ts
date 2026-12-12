@@ -28,6 +28,7 @@ export type Intent =
   | CancelAttackIntent
   | BoatAttackIntent
   | ArmyIntent
+  | GarrisonIntent
   | AirliftIntent
   | CancelBoatIntent
   | AllianceRequestIntent
@@ -59,6 +60,7 @@ export type CancelAttackIntent = z.infer<typeof CancelAttackIntentSchema>;
 export type SpawnIntent = z.infer<typeof SpawnIntentSchema>;
 export type BoatAttackIntent = z.infer<typeof BoatAttackIntentSchema>;
 export type ArmyIntent = z.infer<typeof ArmyIntentSchema>;
+export type GarrisonIntent = z.infer<typeof GarrisonIntentSchema>;
 export type AirliftIntent = z.infer<typeof AirliftIntentSchema>;
 export type EmbargoAllIntent = z.infer<typeof EmbargoAllIntentSchema>;
 export type CancelBoatIntent = z.infer<typeof CancelBoatIntentSchema>;
@@ -478,6 +480,13 @@ export const ArmyIntentSchema = z.object({
   tile: zb.uint(),
 });
 
+// SovNation "hold the borders": spread `troops` of the pool along the
+// borders as stationed armies.
+export const GarrisonIntentSchema = z.object({
+  type: z.literal("garrison"),
+  troops: zb.float({ min: 0 }),
+});
+
 // SovNation: fly `troops` (capped by the base) from the nearest airport or
 // carrier to a land tile: reinforce own land or attack from there.
 export const AirliftIntentSchema = z.object({
@@ -779,6 +788,7 @@ export const IntentSchema = z.compile(
     SetLobbyMapIntentSchema,
     ArmyIntentSchema,
     AirliftIntentSchema,
+    GarrisonIntentSchema,
   ]),
 );
 

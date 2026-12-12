@@ -34,7 +34,6 @@ import { PortExecution } from "./PortExecution";
 import { ResourceSiteExecution } from "./ResourceSiteExecution";
 import { SAMLauncherExecution } from "./SAMLauncherExecution";
 import { SubmarineExecution } from "./SubmarineExecution";
-import { UpgradeStructureExecution } from "./UpgradeStructureExecution";
 import { WarshipExecution } from "./WarshipExecution";
 
 /**
@@ -108,6 +107,25 @@ export class ConstructionExecution implements Execution {
       console.warn(`cannot build construction invalid tile ${this.tile}`);
       this.active = false;
       return;
+    }
+
+    // SovNation bulk buying: a new structure bought ×N is N structures, each
+    // on the next free spot around the click and each paid for on its own.
+    // They follow this one in order, so each sees the ones before it.
+    if (this.isStructure(this.constructionType) && (this.amount ?? 1) > 1) {
+      for (let i = 1; i < this.amount!; i++) {
+        this.mg.addExecution(
+          new ConstructionExecution(
+            this.player,
+            this.constructionType,
+            this.tile,
+            this.rocketDirectionUp,
+            1,
+            this.allowBetrayal,
+          ),
+        );
+      }
+      this.amount = 1;
     }
   }
 
@@ -279,20 +297,6 @@ export class ConstructionExecution implements Execution {
       case UnitType.GrainFields:
       case UnitType.LumberCamp:
         this.mg.addExecution(structureExecution(this.structure!));
-        // SovNation bulk buying: a new structure bought ×N comes up with
-        // N levels, each paid as an upgrade.
-        if (
-          (this.amount ?? 1) > 1 &&
-          this.mg.config().unitInfo(this.constructionType).upgradable
-        ) {
-          this.mg.addExecution(
-            new UpgradeStructureExecution(
-              player,
-              this.structure!.id(),
-              this.amount! - 1,
-            ),
-          );
-        }
         break;
       default:
         console.warn(

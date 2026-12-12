@@ -1624,6 +1624,22 @@ export class ClientGameRunner {
       if (myPlayer === null) return;
       this.myPlayer = myPlayer;
     }
+    // SovNation: an armed march sends the attack-ratio share there (as G).
+    if (this.renderer.uiState.marchArmed) {
+      this.renderer.uiState.marchArmed = false;
+      this.eventBus.emit(new BuildBarChangedEvent());
+      if (this.gameView.isLand(tile)) {
+        this.eventBus.emit(
+          new SendArmyIntentEvent(
+            Math.floor(
+              this.myPlayer.troops() * this.renderer.uiState.attackRatio,
+            ),
+            tile,
+          ),
+        );
+      }
+      return;
+    }
     // SovNation: an armed airlift lands the attack-ratio share there.
     if (this.renderer.uiState.airliftArmed) {
       this.renderer.uiState.airliftArmed = false;
@@ -1657,6 +1673,8 @@ export class ClientGameRunner {
             new SendAttackIntentEvent(
               this.gameView.owner(tile).id(),
               this.myPlayer!.troops() * this.renderer.uiState.attackRatio,
+              // SovNation: the attack opens on the side that was clicked.
+              tile,
             ),
           );
         } else if (this.canAutoBoat(actions.buildableUnits, tile)) {

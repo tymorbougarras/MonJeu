@@ -15,6 +15,7 @@ import { BreakAllianceExecution } from "./alliance/BreakAllianceExecution";
 import { ArmyExecution } from "./ArmyExecution";
 import { AttackExecution } from "./AttackExecution";
 import { BoatRetreatExecution } from "./BoatRetreatExecution";
+import { BorderGarrisonExecution } from "./BorderGarrisonExecution";
 import { ConstructionExecution } from "./ConstructionExecution";
 import { CrowdControlExecution } from "./CrowdControlExecution";
 import { DeleteUnitExecution } from "./DeleteUnitExecution";
@@ -98,6 +99,8 @@ export class Executor {
         return new TransportShipExecution(player, intent.dst, intent.troops);
       case "army":
         return new ArmyExecution(player, intent.tile, intent.troops);
+      case "garrison":
+        return new BorderGarrisonExecution(player, intent.troops);
       case "airlift":
         return new AirliftExecution(player, intent.tile, intent.troops);
       case "allianceRequest":

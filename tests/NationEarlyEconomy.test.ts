@@ -419,12 +419,12 @@ describe("Nation structure upgrades", () => {
     );
     const { game, nation, coast } = setup;
     if (shortCoast) {
-      // Leave the nation 12 tiles of shore, all too close to its port for another one
+      // Leave the nation 10 tiles of shore, all too close to its port for another one
       game.map().forEachTile((tile) => {
         if (
           game.owner(tile) === nation &&
           game.x(tile) >= 45 &&
-          game.y(tile) >= 12
+          game.y(tile) >= 10
         ) {
           coast.conquer(tile);
         }

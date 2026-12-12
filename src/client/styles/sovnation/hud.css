@@ -411,3 +411,289 @@ body.in-game
     linear-gradient(180deg, #7a3ec7, #3f1a72) !important;
   color: #fff;
 }
+
+/* ------------------------------------------------ operations and fronts */
+
+/* SovNation Operations (right edge) and Fronts (left edge): two slim glass
+   columns at mid-height, clear of the top and bottom HUD rows. */
+body.in-game operations-panel {
+  position: fixed;
+  right: calc(10px + env(safe-area-inset-right));
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 190;
+  pointer-events: none;
+}
+body.in-game fronts-panel {
+  position: fixed;
+  left: calc(10px + env(safe-area-inset-left));
+  top: 46%;
+  transform: translateY(-50%);
+  z-index: 190;
+  pointer-events: none;
+}
+body.in-game .ops-column {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+body.in-game .ops-locate {
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  color: #f3ece1;
+  background:
+    radial-gradient(
+      120% 90% at 50% 0%,
+      rgb(255 255 255 / 0.18),
+      transparent 60%
+    ),
+    linear-gradient(180deg, #8e1a3c, #560a22);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.14),
+    0 8px 18px -6px rgb(0 0 0 / 0.7);
+  transition: transform var(--hud-fast) var(--hud-ease);
+}
+body.in-game .ops-locate:hover {
+  transform: translateY(-1px) scale(1.05);
+  background:
+    radial-gradient(
+      120% 90% at 50% 0%,
+      rgb(255 255 255 / 0.22),
+      transparent 60%
+    ),
+    linear-gradient(180deg, #9a52e6, #5a1f9e);
+}
+body.in-game .ops-panel,
+body.in-game .fronts-panel {
+  pointer-events: auto;
+  width: 212px;
+  padding: 8px;
+  border-radius: var(--hud-radius);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #f3ece1;
+  animation: var(--animate-hud-rise);
+}
+body.in-game .fronts-panel {
+  width: 248px;
+}
+body.in-game .ops-panel.is-closed,
+body.in-game .fronts-panel.is-closed {
+  width: auto;
+}
+body.in-game .ops-head,
+body.in-game .fronts-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 4px;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #d7b46a;
+}
+body.in-game .fronts-head {
+  justify-content: flex-start;
+}
+body.in-game .ops-chevron {
+  transition: transform var(--hud-fast) var(--hud-ease);
+  transform: rotate(90deg);
+}
+body.in-game .ops-panel.is-closed .ops-chevron {
+  transform: rotate(180deg);
+}
+body.in-game .ops-troops {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  padding: 0 4px;
+}
+body.in-game .ops-troops span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+body.in-game .ops-share {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border-radius: var(--hud-radius-sm);
+  background: rgb(255 255 255 / 0.04);
+  border: 1px solid var(--hud-hairline);
+}
+body.in-game .ops-share-label {
+  font-size: 12px;
+  color: rgb(243 236 225 / 0.8);
+}
+body.in-game .ops-share input[type="range"] {
+  width: 100%;
+  accent-color: #8b3fd9;
+}
+body.in-game .ops-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+body.in-game .ops-chip {
+  flex: 1 0 auto;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  border: 1px solid var(--hud-hairline);
+  background: linear-gradient(180deg, rgb(70 46 84 / 0.8), rgb(34 22 46 / 0.8));
+  transition:
+    transform var(--hud-fast) var(--hud-ease),
+    border-color var(--hud-fast) var(--hud-ease);
+}
+body.in-game .ops-chip:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--hud-hairline-strong);
+}
+body.in-game .ops-chip.is-picked {
+  border-color: rgb(186 140 255 / 0.9);
+  background: linear-gradient(180deg, #7a3ec7, #3f1a72);
+}
+body.in-game .ops-chip:disabled {
+  opacity: 0.4;
+}
+body.in-game .ops-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 999px;
+  text-align: start;
+  font-size: 13px;
+  border: 1px solid var(--hud-hairline);
+  background: linear-gradient(
+    180deg,
+    rgb(70 46 84 / 0.75),
+    rgb(30 19 40 / 0.85)
+  );
+  transition:
+    transform var(--hud-fast) var(--hud-ease),
+    background var(--hud-fast) var(--hud-ease),
+    box-shadow var(--hud-fast) var(--hud-ease);
+}
+body.in-game .ops-btn:hover:not(:disabled) {
+  transform: translateX(-2px);
+  border-color: var(--hud-hairline-strong);
+}
+body.in-game .ops-btn.is-armed {
+  background: linear-gradient(180deg, #9a52e6, #5a1f9e);
+  box-shadow:
+    0 0 0 2px rgb(186 140 255 / 0.35),
+    0 6px 16px -6px rgb(139 63 217 / 0.9);
+}
+body.in-game .ops-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+body.in-game .ops-label {
+  flex: 1;
+}
+body.in-game .ops-key {
+  font-size: 10px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.12);
+}
+body.in-game .ops-fleet {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 2px;
+}
+body.in-game .ops-armed-hint {
+  font-size: 11px;
+  color: rgb(243 236 225 / 0.65);
+  padding: 0 4px;
+}
+
+body.in-game .fronts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 40vh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+body.in-game .fronts-go {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 4px 6px;
+  border-radius: var(--hud-radius-sm);
+  font-size: 12px;
+  background: rgb(255 255 255 / 0.03);
+  border: 1px solid transparent;
+  transition:
+    background var(--hud-fast) var(--hud-ease),
+    border-color var(--hud-fast) var(--hud-ease);
+}
+body.in-game .fronts-go:hover {
+  background: rgb(255 255 255 / 0.08);
+  border-color: var(--hud-hairline-strong);
+}
+body.in-game .fronts-row.is-in .fronts-go {
+  background: linear-gradient(
+    90deg,
+    rgb(142 26 60 / 0.55),
+    rgb(142 26 60 / 0.15)
+  );
+  border-color: rgb(220 80 110 / 0.5);
+}
+body.in-game .fronts-row.is-out .fronts-go {
+  background: linear-gradient(
+    90deg,
+    rgb(139 63 217 / 0.4),
+    rgb(139 63 217 / 0.1)
+  );
+}
+body.in-game .fronts-row.is-ally .fronts-go {
+  background: rgb(215 180 106 / 0.12);
+}
+body.in-game .fronts-swatch {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.4);
+}
+body.in-game .fronts-name {
+  min-width: 0;
+  max-width: 62px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body.in-game .fronts-arrow {
+  opacity: 0.6;
+  flex: none;
+}
+body.in-game .fronts-troops {
+  margin-inline-start: auto;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+body.in-game .fronts-eye {
+  flex: none;
+  opacity: 0.7;
+}
+body.in-game .fronts-more {
+  font-size: 11px;
+  opacity: 0.6;
+  padding: 0 6px;
+}
