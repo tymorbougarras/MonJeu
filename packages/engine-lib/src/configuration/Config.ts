@@ -540,8 +540,10 @@ export class Config {
     return 150;
   }
 
+  /** SovNation: with farms, airports, batteries and resource sites there
+   *  are many more structures, so they may stand closer than OpenFront's 15. */
   structureMinDist(): number {
-    return 15;
+    return 10;
   }
 
   /** Max-health boost per veterancy level, as an integer percent of base max

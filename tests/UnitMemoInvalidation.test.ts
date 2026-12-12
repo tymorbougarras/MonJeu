@@ -236,7 +236,7 @@ describe("structure spawn tile selection", () => {
   });
 
   test("tiles within structureMinDist of an existing structure are excluded", () => {
-    const minDist = g.config().structureMinDist(); // 15
+    const minDist = g.config().structureMinDist(); // 10
     const y = 20;
     for (let x = 0; x <= 28; x++) p.conquer(g.ref(x, y));
     p.buildUnit(UnitType.City, g.ref(5, y), {});
@@ -258,12 +258,12 @@ describe("structure spawn tile selection", () => {
     p.buildUnit(UnitType.City, g.ref(5, y), {});
     p.buildUnit(UnitType.City, g.ref(23, y), {});
     const spawn = p.canBuild(UnitType.City, g.ref(14, y));
-    // valid ⇔ ≥ minDist from both cities: on the arms that is |dy| ≥ 12
-    // ((14-5)² + 12² = 225); north and south tie at distance 12
-    expect([g.ref(14, y - 12), g.ref(14, y + 12)]).toContain(spawn);
+    // valid ⇔ ≥ minDist (10) from both cities: on the arms that is |dy| ≥ 5
+    // ((14-5)² + 5² = 106 ≥ 100); north and south tie at distance 5
+    expect([g.ref(14, y - 5), g.ref(14, y + 5)]).toContain(spawn);
     // pin the traversal-order winner so a refactor that changes the flood
     // order (GameMap.bfs stack, N/S/W/E pushes) fails loudly here
-    expect(spawn).toBe(g.ref(14, y + 12));
+    expect(spawn).toBe(g.ref(14, y + 5));
   });
 });
 

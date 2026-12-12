@@ -1823,8 +1823,12 @@ export class PlayerImpl implements Player {
     return tiles[0];
   }
 
-  private validStructureSpawnTiles(tile: TileRef): TileRef[] {
-    if (this.mg.owner(tile) !== this) {
+  private validStructureSpawnTiles(click: TileRef): TileRef[] {
+    // SovNation: a click just off the coast (or just over the border) still
+    // builds on the nearest own tile, so ports and batteries are easy to set.
+    const tile =
+      this.mg.owner(click) === this ? click : this.nearestOwnTile(click, 6);
+    if (tile === null) {
       return [];
     }
     const searchRadius = 15;
@@ -1893,6 +1897,33 @@ export class PlayerImpl implements Player {
         this.mg.euclideanDistSquared(b, tile),
     );
     return valid;
+  }
+
+  /** The own tile nearest `from` within `radius` (Chebyshev rings). */
+  private nearestOwnTile(from: TileRef, radius: number): TileRef | null {
+    const fx = this.mg.x(from);
+    const fy = this.mg.y(from);
+    for (let r = 1; r <= radius; r++) {
+      let best: TileRef | null = null;
+      let bestD = Infinity;
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const x = fx + dx;
+          const y = fy + dy;
+          if (!this.mg.isValidCoord(x, y)) continue;
+          const t = this.mg.ref(x, y);
+          if (this.mg.owner(t) !== this) continue;
+          const d = dx * dx + dy * dy;
+          if (d < bestD) {
+            bestD = d;
+            best = t;
+          }
+        }
+      }
+      if (best !== null) return best;
+    }
+    return null;
   }
 
   tradeShipSpawn(targetTile: TileRef): TileRef | false {
