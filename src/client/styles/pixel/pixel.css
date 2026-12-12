@@ -161,10 +161,61 @@
 
 /* --------------------------------------------------------------- tokens */
 
+/* MUN'int's palette (munint.fr): bordeaux, mauve and ink, here on black and
+   white. Every blue of the original theme maps onto it. */
+:root,
+:host {
+  --sn-bordeaux: #8c2638;
+  --sn-bordeaux-light: #b0405a;
+  --sn-mauve: #5b3e8c;
+  --sn-mauve-light: #8a6cc0;
+  --sn-ink: #1c1424;
+  --sn-cream: #f3ece1;
+  --sn-accent: var(--sn-bordeaux);
+  --sn-accent-2: var(--sn-mauve-light);
+
+  --color-malibu-blue: var(--sn-bordeaux);
+  --color-aquarius: var(--sn-bordeaux-light);
+  --color-bright-blue: var(--sn-mauve);
+  --color-dawn-blue: #d9d3dc;
+  --color-hex-cyan: var(--sn-mauve);
+  --color-deep-navy: #0b0810;
+  --color-surface: #0f0b13;
+  --default-ring-color: var(--sn-mauve-light);
+
+  /* Tailwind's blue, sky, cyan and indigo scales become mauve, so the
+     components' bg-blue-500, text-sky-300… follow the palette too. */
+  --color-blue-100: #ece4f6;
+  --color-blue-200: #d6c6ec;
+  --color-blue-300: #bba2de;
+  --color-blue-400: #9b7fcb;
+  --color-blue-500: #7354a8;
+  --color-blue-600: #5b3e8c;
+  --color-blue-700: #4a3273;
+  --color-blue-800: #38265a;
+  --color-blue-900: #261a3e;
+  --color-sky-200: #d6c6ec;
+  --color-sky-300: #bba2de;
+  --color-sky-400: #9b7fcb;
+  --color-sky-500: #7354a8;
+  --color-sky-600: #5b3e8c;
+  --color-cyan-300: #bba2de;
+  --color-cyan-400: #9b7fcb;
+  --color-cyan-500: #7354a8;
+  --color-indigo-400: #9b7fcb;
+  --color-indigo-500: #7354a8;
+  --color-indigo-600: #5b3e8c;
+  --color-slate-900: #121014;
+  --color-slate-800: #1d1a20;
+  --color-zinc-900: #111012;
+  --color-zinc-800: #1c1b1e;
+  --color-cyber-yellow: var(--sn-cream);
+}
+
 :root,
 :host {
   --px: 3px; /* one "pixel" of the UI's chunky frames */
-  --px-ink: #050b16; /* the dark outline every frame is drawn with */
+  --px-ink: #000000; /* the dark outline every frame is drawn with */
   --px-light: rgb(255 255 255 / 0.22); /* bevel highlight, top-left */
   --px-dark: rgb(0 0 0 / 0.4); /* bevel shade, bottom-right */
   --px-ease: cubic-bezier(0.22, 1, 0.36, 1); /* soft landing */
@@ -196,17 +247,20 @@
   --shadow-lg: 6px 6px 0 0 var(--px-dark);
   --shadow-xl: 8px 8px 0 0 var(--px-dark);
   --shadow-2xl: 10px 10px 0 0 var(--px-dark);
-  --shadow-malibu-blue: 0 0 0 var(--px) #0084d1, 6px 6px 0 0 var(--px-dark);
+  --shadow-malibu-blue:
+    0 0 0 var(--px) var(--sn-accent), 6px 6px 0 0 var(--px-dark);
   --shadow-malibu-blue-soft:
-    0 0 0 2px rgb(0 132 209 / 0.6), 4px 4px 0 0 var(--px-dark);
+    0 0 0 2px rgb(140 38 56 / 0.6), 4px 4px 0 0 var(--px-dark);
   --shadow-malibu-blue-strong:
-    0 0 0 var(--px) #3fa9f5, 6px 6px 0 0 var(--px-dark);
-  --shadow-malibu-blue-pill: 0 0 0 2px #0084d1, 3px 3px 0 0 var(--px-dark);
-  --shadow-malibu-blue-ring-sm: 0 0 0 4px rgb(0 132 209 / 0.35);
-  --shadow-malibu-blue-ring-lg: 0 0 0 6px rgb(0 132 209 / 0.45);
-  --shadow-lobby-card-hover: 0 0 0 var(--px) #3fa9f5, 8px 8px 0 0 var(--px-ink);
+    0 0 0 var(--px) var(--sn-accent-2), 6px 6px 0 0 var(--px-dark);
+  --shadow-malibu-blue-pill:
+    0 0 0 2px var(--sn-accent), 3px 3px 0 0 var(--px-dark);
+  --shadow-malibu-blue-ring-sm: 0 0 0 4px rgb(140 38 56 / 0.35);
+  --shadow-malibu-blue-ring-lg: 0 0 0 6px rgb(140 38 56 / 0.45);
+  --shadow-lobby-card-hover:
+    0 0 0 var(--px) var(--sn-accent-2), 8px 8px 0 0 var(--px-ink);
   --shadow-action-card-hover:
-    0 0 0 var(--px) #3fa9f5, 6px 6px 0 0 var(--px-ink);
+    0 0 0 var(--px) var(--sn-accent-2), 6px 6px 0 0 var(--px-ink);
   --shadow-hud-panel: 4px 4px 0 0 rgb(0 0 0 / 0.45);
   --shadow-hud-modal: 8px 8px 0 0 rgb(0 0 0 / 0.55);
 
@@ -226,7 +280,7 @@ html {
   letter-spacing: 0.02em;
   /* A chunky pixel arrow. */
   cursor:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' shape-rendering='crispEdges'%3E%3Cpath d='M3 2v17l4-4 3 7 3-1-3-7h6z' fill='%23ffffff' stroke='%23050b16' stroke-width='2'/%3E%3C/svg%3E")
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' shape-rendering='crispEdges'%3E%3Cpath d='M3 2v17l4-4 3 7 3-1-3-7h6z' fill='%23ffffff' stroke='%23000000' stroke-width='2'/%3E%3C/svg%3E")
       2 2,
     auto;
 }
@@ -236,7 +290,7 @@ html {
 ),
 .cursor-pointer {
   cursor:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' shape-rendering='crispEdges'%3E%3Cpath d='M3 2v17l4-4 3 7 3-1-3-7h6z' fill='%233fa9f5' stroke='%23050b16' stroke-width='2'/%3E%3C/svg%3E")
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' shape-rendering='crispEdges'%3E%3Cpath d='M3 2v17l4-4 3 7 3-1-3-7h6z' fill='%23c98aa0' stroke='%23000000' stroke-width='2'/%3E%3C/svg%3E")
       2 2,
     pointer;
 }
@@ -260,7 +314,7 @@ canvas,
 
 /* Pixel scrollbars. */
 * {
-  scrollbar-color: #0084d1 rgb(5 11 22 / 0.6);
+  scrollbar-color: var(--sn-accent) rgb(5 11 22 / 0.6);
 }
 ::-webkit-scrollbar {
   width: 12px;
@@ -270,22 +324,22 @@ canvas,
   background: rgb(5 11 22 / 0.6);
 }
 ::-webkit-scrollbar-thumb {
-  background: #0084d1;
+  background: var(--sn-accent);
   border: 3px solid rgb(5 11 22 / 0.6);
   box-shadow: inset -2px -2px 0 var(--px-dark);
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #3fa9f5;
+  background: var(--sn-accent-2);
 }
 
 ::selection {
-  background: #0084d1;
+  background: var(--sn-accent);
   color: #fff;
 }
 
 /* Keyboard focus: a dashed pixel outline that steps in. */
 :focus-visible {
-  outline: var(--px) dashed #3fa9f5 !important;
+  outline: var(--px) dashed var(--sn-accent-2) !important;
   outline-offset: 3px;
 }
 
@@ -359,12 +413,12 @@ select:focus,
 textarea:focus {
   box-shadow:
     inset var(--px) var(--px) 0 0 rgb(0 0 0 / 0.45),
-    0 0 0 var(--px) #0084d1;
+    0 0 0 var(--px) var(--sn-accent);
 }
 
 /* Range sliders: square thumb on a stepped track. */
 input[type="range"] {
-  accent-color: #0084d1;
+  accent-color: var(--sn-accent);
 }
 input[type="range"]::-webkit-slider-thumb {
   border-radius: 0;
@@ -488,12 +542,12 @@ input[type="range"]::-moz-range-thumb {
 @keyframes px-pulse-ring {
   0% {
     box-shadow:
-      0 0 0 0 rgb(63 169 245 / 0.7),
+      0 0 0 0 rgb(176 64 90 / 0.7),
       4px 4px 0 0 var(--px-ink);
   }
   100% {
     box-shadow:
-      0 0 0 10px rgb(63 169 245 / 0),
+      0 0 0 10px rgb(176 64 90 / 0),
       4px 4px 0 0 var(--px-ink);
   }
 }
@@ -525,25 +579,25 @@ input[type="range"]::-moz-range-thumb {
   background: transparent;
   box-shadow:
     7vw 12vh #fff,
-    18vw 64vh #3fa9f5,
+    18vw 64vh var(--sn-accent-2),
     26vw 31vh #fff,
     33vw 82vh #fff,
-    41vw 8vh #3fa9f5,
+    41vw 8vh var(--sn-accent-2),
     49vw 47vh #fff,
     57vw 71vh #fff,
-    63vw 19vh #3fa9f5,
+    63vw 19vh var(--sn-accent-2),
     71vw 58vh #fff,
     78vw 36vh #fff,
-    86vw 88vh #3fa9f5,
+    86vw 88vh var(--sn-accent-2),
     93vw 14vh #fff,
     12vw 92vh #fff,
     22vw 6vh #fff,
-    37vw 55vh #3fa9f5,
+    37vw 55vh var(--sn-accent-2),
     53vw 26vh #fff,
     67vw 95vh #fff,
-    82vw 4vh #3fa9f5,
+    82vw 4vh var(--sn-accent-2),
     96vw 52vh #fff,
-    4vw 44vh #3fa9f5;
+    4vw 44vh var(--sn-accent-2);
   opacity: 0.6;
 }
 :root:not(.reduce-motion) #hex-grid::before {
@@ -580,7 +634,7 @@ input[type="range"]::-moz-range-thumb {
     filter 220ms var(--px-ease);
 }
 :is(desktop-nav-bar, mobile-nav-bar) img[src*="Logo"]:hover {
-  filter: drop-shadow(0 0 0 #3fa9f5) brightness(1.15);
+  filter: drop-shadow(0 0 0 var(--sn-accent-2)) brightness(1.15);
 }
 
 /* Nav links: a pixel underline that grows from the centre. */
@@ -597,7 +651,7 @@ desktop-nav-bar nav :is(a, button):not([class*="bg-"])::after {
   right: 50%;
   bottom: -6px;
   height: 3px;
-  background: #3fa9f5;
+  background: var(--sn-accent-2);
   transition:
     left 220ms var(--px-ease),
     right 220ms var(--px-ease);
@@ -756,7 +810,7 @@ button[class*="bg-"]:not([role="tab"]):not([class*="bg-transparent"]) {
 input[type="checkbox"],
 input[type="radio"] {
   border-radius: 0;
-  accent-color: #0084d1;
+  accent-color: var(--sn-accent);
 }
 
 /* In game: HUD panels slide in softly and keep their hard frame. */
@@ -789,4 +843,79 @@ input[type="radio"] {
 }
 [class*="truncate"]:is(h1, h2, h3, [class*="uppercase"]) {
   letter-spacing: 0;
+}
+
+/* ------------------------------------------------------ MUN'int touches */
+
+/* Black and white background: the world map loses its colour, and a faint
+   mauve-to-bordeaux wash sits over it. */
+#background-layer {
+  filter: grayscale(1) contrast(1.15) brightness(0.8) !important;
+}
+#hex-grid {
+  background: #000;
+}
+#hex-grid > div:first-child::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    160deg,
+    rgb(91 62 140 / 0.35),
+    transparent 45%,
+    rgb(140 38 56 / 0.3)
+  );
+  mix-blend-mode: color;
+}
+
+/* The double frame of MUN'int's sheets, drawn in pixels: a black line, a
+   bordeaux line, then the hard shadow. On dialog windows and on cards. */
+:host aside.fixed > div > section,
+[class*="shadow-lobby-card-hover"],
+[class*="shadow-action-card-hover"] {
+  box-shadow:
+    0 0 0 2px #000,
+    0 0 0 5px var(--sn-bordeaux),
+    0 0 0 7px #000,
+    9px 9px 0 5px rgb(0 0 0 / 0.55);
+}
+[class*="shadow-lobby-card-hover"]:hover,
+[class*="shadow-action-card-hover"]:hover {
+  box-shadow:
+    0 0 0 2px #000,
+    0 0 0 5px var(--sn-mauve-light),
+    0 0 0 7px #000,
+    12px 12px 0 5px rgb(0 0 0 / 0.6);
+}
+
+/* Section titles get MUN'int's diamond. */
+:is(h2, h3)[class*="uppercase"]::before {
+  content: "\25C6";
+  color: var(--sn-bordeaux-light);
+  margin-inline-end: 0.5em;
+  font-size: 0.7em;
+  vertical-align: 0.15em;
+}
+
+/* The cream button (Tutorial) reads in ink, like MUN'int's cream pages. */
+button:is(.bg-cyber-yellow, .bg-yellow-300, .bg-yellow-400, .bg-yellow-500) {
+  color: var(--sn-ink) !important;
+}
+
+/* Text selection and links in the palette. */
+a:not([class*="bg-"]):hover {
+  color: var(--sn-cream);
+}
+
+/* The MUN'int credit in the footer. */
+.munint-credit {
+  color: var(--sn-bordeaux-light);
+  transition: color 180ms var(--px-ease);
+}
+.munint-credit::before {
+  content: "\25C6 ";
+  color: var(--sn-mauve-light);
+}
+.munint-credit:hover {
+  color: var(--sn-cream);
 }
