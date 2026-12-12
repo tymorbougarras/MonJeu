@@ -2,7 +2,8 @@
  * UnitPass — GPU-rendered mobile unit sprites.
  *
  * Renders all mobile (non-structure) units: boats, nukes, shells, SAM
- * missiles, and MIRV warheads. All unit types are rotationally symmetric
+ * missiles, and MIRV warheads. Ships are side-view sprites mirrored by heading;
+ * the other unit types are rotationally symmetric
  * — no rotation needed. Sprites are tiny grayscale PNGs colorized on the
  * GPU using the standard 3-band gray replacement (180/130/70). MIRV
  * Warhead uses a programmatic 3×3 white square (colorized to border
@@ -13,10 +14,11 @@
  *   Ground/sea (boats, trains) → rendered below structures
  *   Missiles (nukes, shells, SAM, MIRV warheads) → rendered above structures
  *
- * Atlas layout (12 columns × 13px cells, pre-built by generate-sprite-atlases.mjs):
- *   Col 0: Transport (5×5)
- *   Col 1: Trade Ship (5×5)
- *   Col 2: Warship (11×11)
+ * Atlas layout (12 columns × 13-tile cells, 3 art pixels per tile, built by
+ * scripts/sovnation/unit_atlas.py):
+ *   Col 0: Transport (side view, 7 tiles long, mirrored when sailing left)
+ *   Col 1: Trade Ship (side view, 8 tiles long, mirrored)
+ *   Col 2: Warship (side view, 11 tiles long, mirrored)
  *   Col 3: Atom Bomb (7×7)
  *   Col 4: Hydrogen Bomb (9×9)
  *   Col 5: MIRV (13×13, grayscale colorized)
@@ -244,6 +246,8 @@ export class UnitPass {
   private paletteTex: WebGLTexture;
   private effectTex: WebGLTexture;
   private atlasTex: WebGLTexture;
+  /** Ship id → sailing left, so a stopped ship keeps its last facing. */
+  private shipFacingLeft = new Map<number, boolean>();
 
   /** Render frame counter received from renderer — drives uTick shader uniform and flicker effects */
   private frameTick = 0;
@@ -410,6 +414,7 @@ export class UnitPass {
     ownerID: number,
     atlasIdx: number,
     flags: number,
+    hashByte: number,
   ): void {
     this.groundBuf.ensureCapacity(this.groundCount + 1);
     const off = this.groundCount * FLOATS_PER_INSTANCE;
@@ -419,7 +424,7 @@ export class UnitPass {
     const byteOff = this.groundCount * BYTES_PER_INSTANCE;
     this.groundBuf.uint8[byteOff + 12] = atlasIdx;
     this.groundBuf.uint8[byteOff + 13] = flags;
-    this.groundBuf.uint8[byteOff + 14] = flickerHashByte(x, y);
+    this.groundBuf.uint8[byteOff + 14] = hashByte;
     this.groundCount++;
   }
 
@@ -454,6 +459,7 @@ export class UnitPass {
     this.groundCount = 0;
     this.missileCount = 0;
     this.smoothSegs.length = 0;
+    const seenShips = new Map<number, boolean>();
 
     for (const unit of units.values()) {
       if (!unit.isActive || unit.waitTicks > 0) continue;
@@ -541,10 +547,28 @@ export class UnitPass {
           const ly = (unit.lastPos - lx) / this.mapW;
           this.emitMissile(lx, ly, unit.ownerID, atlasIdx, flags);
         }
+      } else if (atlasIdx <= WARSHIP_COL) {
+        // Ships are side-view sprites: the hash byte carries their facing
+        // (255 = sailing left), kept while the ship is stopped.
+        let left = this.shipFacingLeft.get(unit.id) ?? false;
+        if (unit.lastPos !== unit.pos) {
+          const dx = x - (unit.lastPos % this.mapW);
+          if (dx !== 0) left = dx < 0;
+        }
+        seenShips.set(unit.id, left);
+        this.emitGround(x, y, unit.ownerID, atlasIdx, flags, left ? 255 : 0);
       } else {
-        this.emitGround(x, y, unit.ownerID, atlasIdx, flags);
+        this.emitGround(
+          x,
+          y,
+          unit.ownerID,
+          atlasIdx,
+          flags,
+          flickerHashByte(x, y),
+        );
       }
     }
+    this.shipFacingLeft = seenShips;
 
     const gl = this.gl;
     if (this.groundCount > 0) {

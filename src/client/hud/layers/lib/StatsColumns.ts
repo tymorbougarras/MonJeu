@@ -106,8 +106,9 @@ export const COLUMN_DEFS: readonly ColumnDef[] = [
     id: "rank",
     labelKey: "leaderboard.rank",
     headerVisual: { kind: "text", text: "#" },
-    // Three-digit ranks at 11px, with the cell's padding.
-    width: "30px",
+    // Three-digit ranks at SovNation's 16px minimum, the trend mark and the
+    // cell's padding.
+    width: "44px",
     widest: () => [],
     align: "center",
     isHideable: false,

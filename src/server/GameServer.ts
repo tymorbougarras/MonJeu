@@ -29,6 +29,7 @@ import {
   createPartialGameRecord,
   keptWhilePaused,
 } from "@sovnation/shared/SharedUtil";
+import { countryOfFlag } from "@sovnation/shared/SovCountry";
 import {
   ClientMessage,
   ClientReportMessage,
@@ -1483,6 +1484,7 @@ export class GameServer {
         clanTag: this.startClanTag(c),
         clientID: c.clientID,
         cosmetics: c.cosmetics,
+        nation: countryOfFlag(c.cosmetics?.flag),
         isLobbyCreator: this.lobbyCreatorID === c.clientID,
         friends: friendsFor(c),
         teamIndex:

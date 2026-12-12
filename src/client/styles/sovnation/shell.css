@@ -65,18 +65,15 @@ sov-nav {
 .sn-brand:hover .sn-brand-mark {
   transform: translateY(-2px);
 }
+/* The wordmark is pixel art (scripts/sovnation/wordmark.py): shown at a
+   whole-number scale only, so every art pixel stays square. */
 .sn-brand-word {
-  font-family: var(--font-display);
-  font-size: 28px;
-  line-height: 1;
-  color: var(--sn-white);
-  letter-spacing: 0.06em;
-}
-.sn-brand-word em {
-  color: var(--sn-bordeaux-hi);
+  width: 137px;
+  height: 25px;
+  image-rendering: pixelated;
 }
 .sn-brand:hover .sn-brand-word {
-  text-shadow: var(--sn-neon-text);
+  filter: brightness(1.12);
 }
 .sn-version {
   display: none;
@@ -271,64 +268,32 @@ sov-home {
 }
 
 .sn-title {
-  font-family: var(--font-display);
-  font-size: 56px;
-  white-space: nowrap;
-  line-height: 1;
-  letter-spacing: 0.06em;
-  margin: 8px 0 0;
-  color: var(--sn-white);
-  /* White pixel neon, then a bordeaux and a mauve hard drop. */
-  text-shadow:
-    var(--sn-neon-text),
-    0 4px 0 var(--sn-bordeaux),
-    0 8px 0 var(--sn-mauve-lo);
+  margin: 12px 0 0;
+  line-height: 0;
 }
-.sn-title em {
-  /* Banded champagne gold, lit from above: hard stops, no gradient. */
-  background: linear-gradient(
-    to bottom,
-    var(--sn-white) 0 16%,
-    var(--sn-champagne) 16% 48%,
-    var(--sn-gold) 48% 80%,
-    var(--sn-gold-lo) 80%
-  );
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  text-shadow: none;
-  filter: drop-shadow(0 4px 0 var(--sn-bordeaux))
-    drop-shadow(0 4px 0 var(--sn-mauve-lo));
+.sn-wordmark {
+  width: 411px; /* 3× the 137px art */
+  max-width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 6px 0 rgb(0 0 0 / 0.35));
 }
-:root:not(.reduce-motion) .sn-title {
-  animation: sn-neon 5s steps(1) infinite;
-}
-@keyframes sn-neon {
-  0%,
-  92%,
-  96% {
-    text-shadow:
-      var(--sn-neon-text),
-      0 4px 0 var(--sn-bordeaux),
-      0 8px 0 var(--sn-mauve-lo);
+@media (max-width: 480px) {
+  .sn-wordmark {
+    width: 274px; /* 2× */
   }
-  94%,
-  98% {
-    text-shadow:
-      0 4px 0 var(--sn-bordeaux),
-      0 8px 0 var(--sn-mauve-lo);
-  }
-}
-.sn-title::before {
-  display: none;
 }
 .sn-tagline {
   font-size: 16px;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--sn-champagne);
-  max-width: 24rem;
-  line-height: 2;
+  max-width: 30rem;
+  line-height: 1.8;
+  text-wrap: balance;
+  text-shadow:
+    0 2px 0 var(--sn-ink),
+    0 0 8px var(--sn-ink);
 }
 
 /* A deco rule: two champagne lines and a gold diamond. */
@@ -505,6 +470,13 @@ sov-footer {
   position: relative;
   padding: 16px 120px 18px;
   text-align: center;
+  /* A dark band so the credits stay readable over the lit skyline. */
+  background: linear-gradient(
+    to top,
+    rgb(11 6 20 / 0.94),
+    rgb(11 6 20 / 0.75) 70%,
+    rgb(11 6 20 / 0)
+  );
 }
 .sn-footer-rule {
   height: 2px;
@@ -652,4 +624,161 @@ sov-day-night {
   font-family: var(--font-sans);
   font-size: 28px;
   line-height: 1;
+}
+
+/* The loading card: the turning emblem over the licence notice. */
+.sn-starting-emblem {
+  --size: 128px;
+}
+
+/* "Play as a country" picker on the home card. */
+.sn-country {
+  position: relative;
+  margin-top: 14px;
+}
+.sn-country-current {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 14px;
+  color: var(--sn-white);
+  cursor: pointer;
+  border: 1px solid transparent;
+  border-image: var(--sn-px-input) 16 / 16px / 4px stretch;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #2a1d36, #1c1424);
+  font-size: 16px;
+  text-align: left;
+}
+.sn-country-current:hover,
+.sn-country-current:focus-visible {
+  border-image-source: var(--sn-px-input-focus);
+}
+.sn-country-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sn-chevron {
+  color: var(--sn-champagne);
+}
+.sn-flag {
+  width: 36px;
+  height: 24px;
+  flex: none;
+  object-fit: cover;
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 2px var(--sn-ink),
+    0 0 0 3px var(--sn-gold-lo);
+  image-rendering: pixelated;
+}
+.sn-flag-none {
+  display: inline-block;
+  background: repeating-linear-gradient(45deg, #3a2c48 0 4px, #2a1d36 4px 8px);
+}
+.sn-swatch {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 6px;
+  box-shadow:
+    0 0 0 2px var(--sn-ink),
+    0 0 0 3px var(--sn-champagne);
+}
+.sn-country-panel {
+  position: absolute;
+  z-index: 30;
+  left: 0;
+  right: 0;
+  top: calc(100% - 52px);
+  padding: 12px;
+  border: 1px solid transparent;
+  border-image: var(--sn-px-panel) 16 / 16px / 4px stretch;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #24182f, #140d1c);
+  box-shadow: 0 10px 0 rgb(0 0 0 / 0.45);
+}
+.sn-country-search {
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 12px;
+  margin-bottom: 10px;
+  color: var(--sn-white);
+  font-size: 16px;
+  border-radius: 10px;
+  border: 2px solid var(--sn-gold-lo);
+  background: #120b19;
+}
+.sn-country-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 6px;
+  max-height: 300px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.sn-country-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 4px 8px;
+  color: var(--sn-cream);
+  font-size: 16px;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.03);
+}
+.sn-country-item:hover,
+.sn-country-item:focus-visible {
+  background: rgb(139 63 217 / 0.25);
+  color: var(--sn-white);
+}
+.sn-country-item.is-selected {
+  background: linear-gradient(
+    180deg,
+    var(--sn-bordeaux-hi),
+    var(--sn-bordeaux)
+  );
+  color: var(--sn-white);
+}
+.sn-country-colors {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+}
+.sn-chip {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 10px;
+  font-size: 16px;
+  color: var(--sn-cream-dim);
+  cursor: pointer;
+  border-radius: 999px;
+  border: 2px solid var(--sn-line);
+  background: linear-gradient(180deg, #2a1d36, #1c1424);
+}
+.sn-chip.is-on {
+  color: var(--sn-white);
+  border-color: var(--sn-gold);
+  background: linear-gradient(180deg, var(--sn-mauve), var(--sn-mauve-lo));
+}
+.sn-chip input[type="color"] {
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  border: 2px solid var(--sn-ink);
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
 }

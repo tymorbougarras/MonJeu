@@ -21,7 +21,7 @@ import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
  */
 export function createNationsForGame(
   gameStart: GameStartInfo,
-  manifestNations: ManifestNation[],
+  allManifestNations: ManifestNation[],
   additionalNations: AdditionalNation[],
   numHumans: number,
   random: PseudoRandom,
@@ -43,6 +43,17 @@ export function createNationsForGame(
         n.flag ?? null,
       ),
     );
+
+  // SovNation: a human playing as a country replaces that country's nation.
+  const takenByHumans = new Set(
+    gameStart.players.flatMap((p) => (p.nation ? [p.nation] : [])),
+  );
+  const manifestNations =
+    takenByHumans.size > 0 && allManifestNations
+      ? allManifestNations.filter(
+          (n) => n.flag === undefined || !takenByHumans.has(n.flag),
+        )
+      : allManifestNations;
 
   // `?.`: a manifest can leave out `nations` (the plains test map does),
   // which only a game with nations disabled gets away with.

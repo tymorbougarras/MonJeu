@@ -1,11 +1,16 @@
-"""SovSans: SovNation's readability-first pixel face.
+"""SovNation's readable pixel faces.
 
-Inter Bold (SIL OFL 1.1, The Inter Project Authors) rendered by FreeType's
-monochrome hinter at one pixel size, then rebuilt as a font made only of
-whole pixels. The result is sharp at the strike size and at whole multiples
-of it (SovSans: 16, 32, 48px; SovSansL: 24, 48px).
+An outline font rendered by FreeType's monochrome hinter at one pixel size,
+then rebuilt as a font made only of whole pixels: sharp at the strike size
+and at whole multiples of it.
 
-Usage: python3 scripts/sovnation/rasterfont.py [path/to/Inter-Bold.otf]
+- SovSerif (16px) and SovSerifL (24px): from DejaVu Serif, the classic face
+  of the interface (SovSerif is emboldened by one pixel).
+- SovSans (16px) and SovSansL (24px): from Inter Bold, for numbers and
+  tables.
+
+Usage: python3 scripts/sovnation/rasterfont.py (needs DejaVu and Inter
+installed, as on Debian/Ubuntu).
 """
 import os
 import sys
@@ -17,9 +22,10 @@ from PIL import ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "..", "src", "client", "fonts", "sovnation")
-SRC = sys.argv[1] if len(sys.argv) > 1 else "/usr/share/fonts/opentype/inter/Inter-Bold.otf"
+INTER_BOLD = "/usr/share/fonts/opentype/inter/Inter-Bold.otf"
+SERIF = "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf"
+SERIF_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
 U = 100  # font units per pixel
-SRC_CMAP = TTFont(SRC).getBestCmap()
 
 CHARS = (
     [chr(c) for c in range(0x21, 0x7F)]
@@ -28,8 +34,23 @@ CHARS = (
 )
 
 
-def build(family, px, tracking, out_name):
-    font = ImageFont.truetype(SRC, px)
+def _to_img(mask):
+    from PIL import Image
+
+    w, h = mask.size
+    img = Image.new("1", (w, h), 0)
+    for y in range(h):
+        for x in range(w):
+            if mask.getpixel((x, y)):
+                img.putpixel((x, y), 1)
+    return img
+
+
+def build(family, src, px, tracking, out_name, embolden=False, credit="Inter, Copyright 2016 The Inter Project Authors"):
+    """`embolden` widens every stroke by one pixel to the right (and the
+    advance by one), which gives a light face pixel-solid stems."""
+    SRC_CMAP = TTFont(src).getBestCmap()
+    font = ImageFont.truetype(src, px)
     ascent, descent = font.getmetrics()
     upm = px * U
     order = [".notdef", "space"]
@@ -44,6 +65,14 @@ def build(family, px, tracking, out_name):
         w, h = mask.size
         if w == 0 or h == 0:
             continue
+        if embolden:
+            from PIL import Image, ImageChops
+
+            img = Image.new("1", (w + 1, h), 0)
+            img.paste(_to_img(mask), (0, 0))
+            img = ImageChops.logical_or(img, ImageChops.offset(img, 1, 0))
+            mask = img
+            w += 1
         # Code points Inter lacks fall through to the CSS fallback (SovText).
         if ord(ch) not in SRC_CMAP:
             continue
@@ -69,7 +98,7 @@ def build(family, px, tracking, out_name):
         glyphs[name] = pen.glyph()
         order.append(name)
         cmap[ord(ch)] = name
-        adv[name] = (round(font.getlength(ch)) + tracking) * U
+        adv[name] = (round(font.getlength(ch)) + tracking + (1 if embolden else 0)) * U
 
     empty = TTGlyphPen(None).glyph()
     glyphs[".notdef"] = empty
@@ -85,7 +114,7 @@ def build(family, px, tracking, out_name):
         {
             "familyName": family,
             "styleName": "Regular",
-            "copyright": "Pixel rendering for SovNation. Outlines from Inter, Copyright 2016 The Inter Project Authors.",
+            "copyright": "Pixel rendering for SovNation. Outlines from " + credit + ".",
             "licenseDescription": "SIL Open Font License 1.1",
             "licenseInfoURL": "https://openfontlicense.org",
         }
@@ -108,5 +137,8 @@ def build(family, px, tracking, out_name):
     print(out_name, "px", px, "ascent", ascent, "descent", descent, len(order), "glyphs")
 
 
-build("SovSans", 16, 1, "SovSans")
-build("SovSansL", 24, 1, "SovSansL")
+DEJAVU = "DejaVu fonts, Copyright 2003 Bitstream, Inc. and the DejaVu authors (Bitstream Vera licence)"
+build("SovSans", INTER_BOLD, 16, 1, "SovSans")
+build("SovSansL", INTER_BOLD, 24, 1, "SovSansL")
+build("SovSerif", SERIF, 16, 0, "SovSerif", embolden=True, credit=DEJAVU)
+build("SovSerifL", SERIF_BOLD, 24, 1, "SovSerifL", credit=DEJAVU)

@@ -789,6 +789,9 @@ export const PlayerSchema = z.object({
   // game's team list). Feeds deterministic team assignment, so it must be
   // identical for every client (like clanTag/friends).
   teamIndex: zb.uint().optional(),
+  // SovNation: the map nation this player plays as (its flag key, e.g.
+  // "fr"). That nation is left out of the game, so there is one France.
+  nation: SafeString.max(64).optional(),
 });
 
 // A purchased bot tribe name in use this game (active names are globally

@@ -21,12 +21,14 @@ out vec4 fragColor;
 const float PI = 3.14159265;
 
 // Night keeps the map readable: instead of going black, colours turn to a
-// moonlit version of themselves — darker and bluer, but more saturated,
-// with lifted shadows — so every country still shows its colours.
+// moonlit version of themselves — darker, but more saturated, with lifted
+// shadows — so every country still shows its colours.
 vec3 moonlit(vec3 c) {
   float l = dot(c, vec3(0.299, 0.587, 0.114));
-  vec3 vivid = mix(vec3(l), c, 1.4);
-  vec3 moon = vivid * vec3(0.5, 0.52, 0.78) + vec3(0.03, 0.025, 0.07);
+  vec3 vivid = mix(vec3(l), c, 1.3);
+  // Blue is held back so the sea goes to a dark slate, not navy; warm
+  // colours (land, countries) keep more of themselves.
+  vec3 moon = vivid * vec3(0.52, 0.5, 0.55) + vec3(0.025, 0.025, 0.04);
   return clamp(moon, 0.0, 1.0);
 }
 

@@ -1528,7 +1528,7 @@
   "game_starting_modal": {
     "code_license": "Code licensed under AGPL-3.0 (no warranty)",
     "credits": "Credits",
-    "title": "Game is Starting..."
+    "title": "Preparing the world…"
   },
   "game_timer": {
     "one_minute_remaining": "One minute remaining!"
@@ -3484,6 +3484,7 @@
     "toggle_achievements": "Toggle achievements"
   },
   "sovnation": {
+    "auto_colors": "Automatic colours",
     "based_on": "Based on OpenFront (AGPL v3)",
     "create_game": "Create a game",
     "day_night": "Day and night",
@@ -3495,14 +3496,19 @@
     "day_night_night_desc": "Always night, city lights on.",
     "day_night_real": "Real time",
     "day_night_real_desc": "The sun where it really is right now.",
+    "flag_colors": "Flag colours",
     "join_game": "Join a game",
     "map_earth": "Earth",
     "map_earth_desc": "The whole Earth in high detail, with its islands, straits and rivers. Map by Patrick Plays Badly.",
     "multiplayer": "With friends",
+    "my_color": "My colour",
     "nav_help": "Help",
     "nav_play": "Play",
     "nav_settings": "Settings",
+    "no_country": "No country",
+    "play_as": "Play as",
     "play_solo": "Play solo",
+    "search_country": "Search a country…",
     "solo_kicker": "Against the nations of the world",
     "source_code": "Source code",
     "tagline": "Conquer the map, one province at a time",

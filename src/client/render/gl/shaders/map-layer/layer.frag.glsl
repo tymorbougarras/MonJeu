@@ -56,5 +56,11 @@ void main() {
     if (destroyed > 0u) discard;
   }
 
-  fragColor = vec4(layer.rgb, layer.a * uAlpha);
+  vec3 rgb = layer.rgb;
+  if (uPlacement == 1) {
+    // SovNation's daylight sea: lighter and greener than the satellite's
+    // deep navy, so day and night read apart (night darkens it again).
+    rgb = mix(rgb, vec3(0.26, 0.48, 0.62), 0.45) * 1.12;
+  }
+  fragColor = vec4(min(rgb, vec3(1.0)), layer.a * uAlpha);
 }

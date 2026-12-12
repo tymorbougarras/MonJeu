@@ -34,14 +34,28 @@ describe("resolvePlayerColors", () => {
     ]);
   });
 
-  test("a colour cosmetic colours territory and border, but not a team's territory", () => {
+  test("a colour cosmetic colours the territory (not a team's); the border stays a second tone", () => {
     const cosmetics = { color: { name: "red", color: "#ff0000" } };
+    // SovNation: never one flat colour — the border is derived from it…
     expect(
       hex(resolvePlayerColors(theme, themed, cosmetics, null, false)),
-    ).toEqual(["#ff0000", "#ff0000"]);
+    ).toEqual(["#ff0000", "#111111"]);
     expect(
       hex(resolvePlayerColors(theme, themed, cosmetics, "Red", false)),
-    ).toEqual(["#336699", "#ff0000"]);
+    ).toEqual(["#336699", "#111111"]);
+    // …or is the country flag's second tone when there is one.
+    expect(
+      hex(
+        resolvePlayerColors(
+          theme,
+          themed,
+          cosmetics,
+          null,
+          false,
+          colord("#f5f0e6"),
+        ),
+      ),
+    ).toEqual(["#ff0000", "#f5f0e6"]);
   });
 
   test("a pattern's palette wins over the border colour", () => {

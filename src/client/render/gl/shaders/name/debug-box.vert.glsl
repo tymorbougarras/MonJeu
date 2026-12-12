@@ -57,6 +57,12 @@ void main() {
   // Zoom-based culling
   float cameraScale = length(vec2(uCamera[0][0], uCamera[1][0]));
   float screenSize  = nameWorldScale * uFontBase * cameraScale;
+  // SovNation: names stay discreet. Past a set on-screen size (clip
+  // units: 2.0 is the screen's height) they stop growing as you zoom in.
+  const float NAME_MAX_SCREEN = 0.04;
+  float capF = min(1.0, NAME_MAX_SCREEN / max(screenSize, 1e-6));
+  nameWorldScale *= capF;
+  screenSize *= capF;
   if (screenSize < uCullThreshold) {
     gl_Position = vec4(0.0);
     vUV = vec2(0.0);

@@ -5,5 +5,16 @@ SovSans and SovSansL are pixel renderings of Inter Bold made for SovNation
 (python3 scripts/sovnation/rasterfont.py). Inter is
 Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter).
 
-All four are released under the SIL Open Font License, Version 1.1:
+SovSerif and SovSerifL are pixel renderings of DejaVu Serif made for
+SovNation (same script). DejaVu fonts are Copyright (c) 2003 Bitstream,
+Inc. (Bitstream Vera) and the DejaVu authors, used under the Bitstream Vera
+Fonts licence; as that licence asks, the renamed derivatives carry these
+notices. https://dejavu-fonts.github.io/License.html
+
+SovText, SovDeco, SovSans and SovSansL are released under the SIL Open Font License, Version 1.1:
 https://openfontlicense.org/open-font-license-official-text/
+
+SovNation wordmark (resources/images/SovWordmark.png, scripts/sovnation/wordmark.py)
+-------------------------------------------------------------------------------
+The wordmark's letters are rasterised from Caladea Bold, Copyright 2012
+Huerta Tipográfica, licensed under the Apache License 2.0.

@@ -58,7 +58,7 @@ const ICON_SIZE = {
   cancel: 12,
   retreating: 13,
 } as const;
-const BOAT_ICON = "size-4.5 shrink-0";
+const BOAT_ICON = "h-4 w-auto shrink-0";
 const TROOPS = "shrink-0 font-bold tabular-nums";
 const NAME = "min-w-0 truncate";
 const NAME_IN = "text-white/90";

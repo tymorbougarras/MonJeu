@@ -115,6 +115,12 @@ void main() {
   // uCamera[0][0] is the x-scale component of the camera matrix
   float cameraScale = length(vec2(uCamera[0][0], uCamera[1][0]));
   float screenSize = nameWorldScale * uBase * cameraScale;
+  // SovNation: names stay discreet. Past a set on-screen size (clip
+  // units: 2.0 is the screen's height) they stop growing as you zoom in.
+  const float NAME_MAX_SCREEN = 0.04;
+  float capF = min(1.0, NAME_MAX_SCREEN / max(screenSize, 1e-6));
+  nameWorldScale *= capF; worldScale *= capF;
+  screenSize *= capF;
   // Targeted names bypass the cull, boosted to the smallest size that
   // survives it, so a mark set from across the map is still visible.
   if (isTargeted && screenSize < uCullThreshold) {

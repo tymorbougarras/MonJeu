@@ -75,7 +75,8 @@ void main() {
     alpha = 1.0 - (t - solidEnd) / (1.0 - solidEnd);
   }
   if (alpha <= 0.0) discard;
-  // Opacity pulses 65% → 100% in phase with the radius.
-  alpha *= 0.65 + 0.35 * uBreathRadius;
+  // Opacity pulses 40% → 65% in phase with the radius: SovNation keeps the
+  // halo soft, a glow rather than a solid disc over the map.
+  alpha *= 0.4 + 0.25 * uBreathRadius;
   fragColor = vec4(color, alpha);
 }

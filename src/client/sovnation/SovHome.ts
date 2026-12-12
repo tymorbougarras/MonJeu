@@ -3,6 +3,7 @@ import { LitElement, html } from "lit";
 import { customElement } from "lit/decorators.js";
 import { whenModalLoaded } from "../LazyModals";
 import type { UsernameInput } from "../UsernameInput";
+import "./SovCountryPicker";
 
 /**
  * SovNation's homepage, written from scratch. Left: the emblem (a pixel
@@ -58,7 +59,13 @@ export class SovHome extends LitElement {
             ></span>
             <span class="sn-emblem-shine"></span>
           </div>
-          <h1 class="sn-title">Sov<em>Nation</em></h1>
+          <h1 class="sn-title">
+            <img
+              class="sn-wordmark"
+              src=${assetUrl("images/SovWordmark.png")}
+              alt="SovNation"
+            />
+          </h1>
           <div class="sn-ornament" aria-hidden="true">
             <span></span><i></i><span></span>
           </div>
@@ -70,6 +77,7 @@ export class SovHome extends LitElement {
           <div class="sn-card sn-identity">
             <label class="sn-label" data-i18n="sovnation.your_name"></label>
             <username-input class="sn-username" simple></username-input>
+            <sov-country-picker></sov-country-picker>
           </div>
 
           <button

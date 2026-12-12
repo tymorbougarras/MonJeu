@@ -2872,6 +2872,7 @@ export async function getPlayerCosmeticsRefs(
 
   return {
     flag: flag ?? undefined,
+    color: userSettings.getSovColor() ?? undefined,
     patternName: pattern?.name ?? undefined,
     patternColorPaletteName: pattern?.colorPalette?.name ?? undefined,
     skinName,

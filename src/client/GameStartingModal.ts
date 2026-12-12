@@ -1,3 +1,4 @@
+import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { LitElement, html } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { translateText } from "./Utils";
@@ -20,31 +21,40 @@ export class GameStartingModal extends LitElement {
         }"
       ></div>
       <div
-        class="fixed top-1/2 left-1/2 bg-zinc-900/90 backdrop-blur-md border border-white/10 p-6 rounded-2xl z-[9999] shadow-2xl text-white w-[400px] text-center transition-all duration-150 motion-reduce:transition-[opacity,visibility] -translate-x-1/2 ${
+        class="sn-starting fixed top-1/2 left-1/2 bg-surface p-8 z-[9999] text-white w-[420px] max-w-[92vw] text-center transition-all duration-150 motion-reduce:transition-[opacity,visibility] -translate-x-1/2 ${
           isVisible
             ? "opacity-100 visible -translate-y-1/2"
             : "opacity-0 invisible -translate-y-[48%]"
         }"
       >
         <div
-          class="text-base font-medium tracking-wider uppercase text-white/40 mb-3"
+          class="sn-emblem sn-starting-emblem mx-auto mb-4"
+          aria-hidden="true"
         >
-          ${translateText("main.copyright")}
+          <span
+            class="sn-emblem-sprite"
+            style="background-image: url(${assetUrl("images/SovEmblemSprite.png")})"
+          ></span>
         </div>
-        <a
-          href="https://github.com/openfrontio/OpenFrontIO/blob/main/CREDITS.md"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="block mb-4 text-lg font-medium tracking-wider uppercase text-malibu-blue no-underline transition-colors duration-200 hover:text-aquarius"
-          >${translateText("game_starting_modal.credits")}</a
-        >
-        <p class="text-base text-white/40 mb-4">
-          ${translateText("game_starting_modal.code_license")}
-        </p>
-        <p
-          class="text-xl font-medium tracking-wider text-white bg-white/5 border border-white/10 px-4 py-3 rounded-xl"
-        >
+        <p class="font-display text-2xl text-white mb-2">
           ${translateText("game_starting_modal.title")}
+        </p>
+        <div class="sn-ornament mb-4" aria-hidden="true">
+          <span></span><i></i><span></span>
+        </div>
+        <!-- The licence asks for this notice on the loading screen. -->
+        <p class="sn-legal text-sm text-white/55">
+          ${translateText("main.copyright")} ·
+          <a
+            href="https://github.com/tymorbougarras/MonJeu/blob/main/CREDITS.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="underline text-white/70 hover:text-white"
+            >${translateText("game_starting_modal.credits")}</a
+          >
+        </p>
+        <p class="sn-legal text-sm text-white/40 mt-1">
+          ${translateText("game_starting_modal.code_license")}
         </p>
       </div>
     `;

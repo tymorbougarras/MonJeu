@@ -183,9 +183,12 @@ export class SettingsTheme implements Theme {
       return this.teamColorForPlayer(team, player.id());
     }
     if (player.type() === PlayerType.Human) {
-      return this.twoTone
-        ? this.humanPairAllocator.assignColor(player.id())
-        : this.humanColorAllocator.assignColor(player.id());
+      if (!this.twoTone)
+        return this.humanColorAllocator.assignColor(player.id());
+      // Playing as a country: its flag's colours.
+      const tones = flagTones(player.cosmetics?.flag);
+      if (tones !== null) return tones.primary;
+      return this.humanPairAllocator.assignColor(player.id());
     }
     if (player.type() === PlayerType.Bot) {
       if (this.useClassicBotColors) {
@@ -208,10 +211,10 @@ export class SettingsTheme implements Theme {
   secondaryColor(player: PlayerView): Colord | null {
     if (!this.twoTone || player.team() !== null) return null;
     if (player.type() === PlayerType.Bot) return null;
-    if (player.type() === PlayerType.Nation) {
-      const tones = flagTones(player.cosmetics?.flag);
-      if (tones !== null) return tones.secondary;
-    }
+    const tones = flagTones(player.cosmetics?.flag);
+    if (tones !== null) return tones.secondary;
+    // A human's own colour has no partner: the border is derived from it.
+    if (player.cosmetics?.color) return null;
     return this.pairSecondary.get(this.territoryColor(player).toHex()) ?? null;
   }
 

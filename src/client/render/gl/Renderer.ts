@@ -940,6 +940,10 @@ export class GPURenderer {
   }
 
   updateUnits(units: Map<number, UnitState>, gameTick: number): void {
+    if (gameTick !== this.sunTick) {
+      this.sunTick = gameTick;
+      this.sunTickAt = performance.now();
+    }
     this.lastUnits = units;
     this.frameTick++;
     this.unitPass.setFrameTick(this.frameTick);
@@ -1334,11 +1338,7 @@ export class GPURenderer {
 
   private isLightCompositingActive(): boolean {
     this.nightCompositePass.setSun(
-      sunFor(
-        this.dayNightMode,
-        new Date(),
-        (performance.now() - this.dayNightStart) / 1000,
-      ),
+      sunFor(this.dayNightMode, new Date(), this.gameSeconds()),
     );
     return (
       this.settings.lighting.enabled || this.nightCompositePass.isSunActive()
@@ -1347,7 +1347,14 @@ export class GPURenderer {
 
   // SovNation day/night: the player's mode, kept in sync with the setting.
   private dayNightMode: DayNightMode = loadDayNightMode();
-  private readonly dayNightStart = performance.now();
+  // The cycle runs on game time, so it stops when the game is paused: ten
+  // ticks a second, smoothed between ticks (at most one tick ahead).
+  private sunTick = 0;
+  private sunTickAt = performance.now();
+  private gameSeconds(): number {
+    const since = Math.min(1, (performance.now() - this.sunTickAt) / 100);
+    return (this.sunTick + since) / 10;
+  }
   private readonly onDayNight = (e: Event) => {
     this.dayNightMode = (e as CustomEvent<DayNightMode>).detail;
   };

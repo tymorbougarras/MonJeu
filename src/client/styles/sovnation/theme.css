@@ -97,12 +97,12 @@
     0 calc(100% - 4px)
   );
 
-  /* Fonts. SovSans is the readable face, used for nearly everything; it is
-     drawn on a 16px grid (SovSansL on a 24px one), so sizes stay whole
-     multiples. SovDeco is kept for the few big titles. */
-  --font-sans: "SovSans", "SovText", ui-sans-serif, sans-serif;
-  --font-large: "SovSansL", "SovSans", ui-sans-serif, sans-serif;
-  --font-display: "SovDeco", "SovSansL", sans-serif;
+  /* Fonts. SovSerif is the readable, classic face of the interface, on a
+     16px grid (SovSerifL on a 24px one), so sizes stay whole multiples.
+     SovSans sets numbers and tables; SovDeco the few big titles. */
+  --font-sans: "SovSerif", "SovText", ui-serif, serif;
+  --font-large: "SovSerifL", "SovSerif", ui-serif, serif;
+  --font-display: "SovDeco", "SovSerifL", serif;
   --font-mono: "SovSans", "SovText", ui-monospace, monospace;
 
   /* Never smaller than 16px: readability first. */
@@ -284,6 +284,13 @@ h3,
 .text-5xl,
 .text-6xl {
   font-family: var(--font-large);
+}
+
+/* Numbers (counters, tables) in the plainer SovSans, whose figures line up. */
+.tabular-nums,
+.font-mono,
+table td {
+  font-family: var(--font-mono);
 }
 
 /* Readability first: no text under 16px, whatever size a component asks. */
