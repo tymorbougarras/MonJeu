@@ -7,6 +7,7 @@ precision highp float;
 
 uniform sampler2D uMap;   // the whole flat map, rendered this frame
 uniform float uMorph;
+uniform float uEdge;      // share of the map width left out at each edge
 
 in vec2 vUV;
 in vec3 vNormal;
@@ -14,9 +15,14 @@ out vec4 fragColor;
 
 void main() {
   // Render targets keep row 0 at the bottom: the map's top is v = 1. The
-  // very first and last rows are kept off, so the poles don't pinch dark.
-  float v = clamp(vUV.y, 0.012, 0.988);
-  vec3 base = texture(uMap, vec2(vUV.x, 1.0 - v)).rgb;
+  // first and last rows (dark margin, rounded corners) are kept off, so
+  // the poles don't pinch dark.
+  float v = clamp(vUV.y, 0.03, 0.97);
+  // The left and right edges meet at the back meridian. The flat map is
+  // drawn with a dark margin at each side: leave it out, so the two sides
+  // join without a dark seam from pole to pole.
+  float u = uEdge + vUV.x * (1.0 - 2.0 * uEdge);
+  vec3 base = texture(uMap, vec2(u, 1.0 - v)).rgb;
   vec3 n = normalize(vNormal);
   float e = uMorph;
 

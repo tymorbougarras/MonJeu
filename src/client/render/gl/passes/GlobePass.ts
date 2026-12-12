@@ -57,6 +57,7 @@ export class GlobePass {
       "uMorph",
       "uFront",
       "uTilt",
+      "uEdge",
       "uRadius",
       "uMap",
       "uLift",
@@ -143,6 +144,7 @@ export class GlobePass {
     morph: number,
     frontLon: number,
     flatBg: [number, number, number],
+    frontLat = 0,
   ): void {
     const gl = this.gl;
     const now = performance.now();
@@ -181,8 +183,13 @@ export class GlobePass {
     gl.uniform2f(this.gu.uView, viewW, viewH);
     gl.uniform1f(this.gu.uMorph, morph);
     gl.uniform1f(this.gu.uFront, frontLon + this.spin);
-    gl.uniform1f(this.gu.uTilt, 0.32 * morph);
+    // A little of the north shows at rest; dragging turns toward a pole.
+    const tilt = Math.max(-1.5, Math.min(1.5, 0.32 + frontLat));
+    gl.uniform1f(this.gu.uTilt, tilt * morph);
     gl.uniform1f(this.gu.uRadius, radius);
+    // The Earth map is drawn with a dark margin of about 35 tiles at each
+    // side (rounded at the corners): leave it off the ball.
+    gl.uniform1f(this.gu.uEdge, Math.min(0.012, 40 / Math.max(1, mapW)));
     gl.uniform1f(this.gu.uLift, lift);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.target.tex);

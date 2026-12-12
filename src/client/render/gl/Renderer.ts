@@ -83,7 +83,7 @@ import {
   MAX_TRAIL_COLORS,
 } from "./utils/ColorUtils";
 import { renderDpr } from "./utils/Dpr";
-import { globeAmount } from "./utils/Globe";
+import { globeAmount, globePitch } from "./utils/Globe";
 import {
   createTexture2D,
   toScreen,
@@ -1429,6 +1429,7 @@ export class GPURenderer {
       const scene = this.globePass.sceneTarget;
       const sceneTex = toTarget(gl, scene, () => this.drawBaseLayer(whole));
       const lightTex = this.lightmapPass.draw(whole, t.w, t.h, this.frameTick);
+      this.nightCompositePass.setSmoothTerminator(true);
       toTarget(gl, t, () =>
         this.nightCompositePass.draw(
           sceneTex,
@@ -1438,6 +1439,7 @@ export class GPURenderer {
           this.mapH,
         ),
       );
+      this.nightCompositePass.setSmoothTerminator(false);
       gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
       gl.viewport(0, 0, t.w, t.h);
       this.renderOverlays(whole, t.w / this.mapW);
@@ -1452,12 +1454,21 @@ export class GPURenderer {
       60, 60, 60,
     ];
     const frontLon = (this.camera.offsetX / this.mapW - 0.5) * 2 * Math.PI;
+    // Dragging the globe up or down turns it toward a pole, as dragging it
+    // sideways turns it round.
+    const frontLat = globePitch(this.camera.offsetY, this.mapH);
     toScreen(gl, cw, ch, () =>
-      this.globePass.draw(cam, this.mapW, this.mapH, cw, ch, morph, frontLon, [
-        bgR / 255,
-        bgG / 255,
-        bgB / 255,
-      ]),
+      this.globePass.draw(
+        cam,
+        this.mapW,
+        this.mapH,
+        cw,
+        ch,
+        morph,
+        frontLon,
+        [bgR / 255, bgG / 255, bgB / 255],
+        frontLat,
+      ),
     );
   }
 

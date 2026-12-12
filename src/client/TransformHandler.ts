@@ -314,7 +314,14 @@ export class TransformHandler {
   onZoom(event: ZoomEvent) {
     this.clearTarget();
     const oldScale = this.scale;
-    const zoomFactor = 1 + event.delta / ZOOM_DELTA_DIVISOR;
+    // While the map rolls into the globe, each wheel step does less, so
+    // the 2D↔3D unrolling plays out over several steps, not one jump.
+    const rolling =
+      this.globeAmount() > 0 ||
+      this.globeAmountAt(this.scale / (1 + event.delta / ZOOM_DELTA_DIVISOR)) >
+        0;
+    const delta = rolling ? event.delta * 0.35 : event.delta;
+    const zoomFactor = 1 + delta / ZOOM_DELTA_DIVISOR;
     this.scale /= zoomFactor;
 
     // Clamp the scale to prevent extreme zooming. Below the whole flat map
@@ -349,9 +356,13 @@ export class TransformHandler {
 
   /** How much of the globe is showing (0 = flat map, 1 = whole globe). */
   globeAmount(): number {
+    return this.globeAmountAt(this.scale);
+  }
+
+  private globeAmountAt(scale: number): number {
     const { width, height } = this.boundingRect();
     return globeAmount(
-      this.scale,
+      scale,
       width,
       height,
       this.game.width(),

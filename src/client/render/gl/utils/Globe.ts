@@ -46,3 +46,18 @@ export function minGlobeZoom(
 ): number {
   return fitZoom(viewW, viewH, mapW, mapH) * GLOBE_FULL;
 }
+
+/** The farthest the globe turns toward a pole (rad): the pole in full view. */
+export const GLOBE_MAX_PITCH = 1.85;
+
+/**
+ * Latitude (rad, north positive) the globe faces for a view centred at
+ * world y `centreY`: the middle of the map faces the equator, and dragging
+ * toward the top or the bottom edge turns the ball toward that pole.
+ */
+export function globePitch(centreY: number, mapH: number): number {
+  if (!(mapH > 0)) return 0;
+  const k = (mapH / 2 - centreY) / (mapH / 2);
+  const p = k * (Math.PI / 2);
+  return Math.max(-GLOBE_MAX_PITCH, Math.min(GLOBE_MAX_PITCH, p));
+}
