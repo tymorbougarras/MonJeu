@@ -114,6 +114,10 @@ const WARSHIP_COL = UNIT_ORDER.indexOf(UT_WARSHIP);
 const SIDE_LAST_COL = UNIT_ORDER.indexOf(UT_TRANSPORT_PLANE);
 const ARMY_COL = UNIT_ORDER.indexOf(UT_ARMY);
 const CARRIER_COL = UNIT_ORDER.indexOf(UT_AIRCRAFT_CARRIER);
+/** Planes, then missiles: they cast their shadow further (height). */
+const AIR_FIRST_COL = UNIT_ORDER.indexOf(UT_CARGO_PLANE);
+const AIR_LAST_COL = UNIT_ORDER.indexOf(UT_TRANSPORT_PLANE);
+const MISSILE_LAST_COL = UNIT_ORDER.indexOf(UT_MIRV_WARHEAD);
 
 /** Units never shrink below this many screen pixels. */
 const MIN_UNIT_PX = 16;
@@ -230,6 +234,7 @@ export class UnitPass {
   private settings: RenderSettings;
   private program: WebGLProgram;
 
+  private uShadow: WebGLUniformLocation | null;
   private uCamera: WebGLUniformLocation;
   private uTick: WebGLUniformLocation;
   private uTime: WebGLUniformLocation;
@@ -324,6 +329,9 @@ export class UnitPass {
         ATLAS_COLS,
         HYDROGEN_BOMB_COL,
         CARRIER_COL,
+        AIR_FIRST_COL,
+        AIR_LAST_COL,
+        MISSILE_LAST_COL,
         MIN_UNIT_PX,
         FAR_UNIT_PX,
       }),
@@ -340,6 +348,7 @@ export class UnitPass {
       "UnitPass",
     );
     this.uCamera = gl.getUniformLocation(this.program, "uCamera")!;
+    this.uShadow = gl.getUniformLocation(this.program, "uShadow");
     this.uTick = gl.getUniformLocation(this.program, "uTick")!;
     this.uTime = gl.getUniformLocation(this.program, "uTime")!;
     this.uUnitSize = gl.getUniformLocation(this.program, "uUnitSize")!;
@@ -665,6 +674,7 @@ export class UnitPass {
 
     const us = this.settings.unit;
     gl.uniformMatrix3fv(this.uCamera, false, cameraMatrix);
+    gl.uniform1f(this.uShadow, 0);
     gl.uniform1f(this.uTick, this.frameTick);
     gl.uniform1f(this.uTime, (performance.now() - this.startTime) / 1000);
     gl.uniform1f(this.uUnitSize, us.unitSize);
@@ -707,7 +717,18 @@ export class UnitPass {
     this.bindProgram(cameraMatrix);
     const gl = this.gl;
     gl.bindVertexArray(this.groundVao);
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.groundCount);
+    this.drawWithShadow(this.groundCount);
+  }
+
+  /** SovNation 3D: the instances' cast shadows first, then the units. */
+  private drawWithShadow(count: number): void {
+    const gl = this.gl;
+    if (!this.altView) {
+      gl.uniform1f(this.uShadow, 1);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
+      gl.uniform1f(this.uShadow, 0);
+    }
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
   }
 
   /** Draw missiles/projectiles (nukes, shells, SAM, MIRV warheads). Render above structures. */
@@ -717,7 +738,7 @@ export class UnitPass {
     this.bindProgram(cameraMatrix);
     const gl = this.gl;
     gl.bindVertexArray(this.missileVao);
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.missileCount);
+    this.drawWithShadow(this.missileCount);
   }
 
   /** Lerp smoothed nukes lastPos→pos by wall-clock progress through the

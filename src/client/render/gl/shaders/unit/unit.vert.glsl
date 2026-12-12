@@ -8,6 +8,7 @@ layout(location = 1) in vec3 aInstPos;   // x, y, ownerID
 layout(location = 2) in vec3 aInstFlags; // atlasIdx, flags, flickerHash (uint8→float)
 
 uniform mat3  uCamera;
+uniform float uShadow; // 1 = shadow pass: offset by the unit's height
 
 uniform float uUnitSize;
 uniform float uZoom; // screen pixels per tile
@@ -55,6 +56,15 @@ void main() {
   float halfSize = size * 0.5 * scale;
 
   vec2 center = vec2(worldX + 0.5, worldY + 0.5);
+  // Shadow pass: the light is up-left, so shadows fall down-right, further
+  // for what flies (planes) and furthest for missiles high in their arc.
+  if (uShadow > 0.5) {
+    float lift = 0.14;                                   // ships, carriers
+    if (atlasCol > float(AIR_FIRST_COL) - 0.5) lift = 0.9;   // planes
+    if (atlasCol > float(AIR_LAST_COL) + 0.5) lift = 1.4;    // missiles
+    if (atlasCol > float(MISSILE_LAST_COL) + 0.5) lift = 0.08; // army, trains
+    center += vec2(0.55, 0.8) * size * lift;
+  }
   vec2 worldPos = center + (aPos - 0.5) * halfSize * 2.0;
   vWorldPos = worldPos;
 

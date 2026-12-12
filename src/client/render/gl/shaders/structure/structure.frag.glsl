@@ -150,7 +150,17 @@ void main() {
   float highlightOutlineW = uHighlightMask != 0 ? uHighlightOutlineW / vShapeScale : 0.0;
   float outerAlpha = 1.0 - smoothstep(-fw, fw, sdf - highlightOutlineW);
 
-  if (outerAlpha <= 0.0) discard;
+  // SovNation 3D: each structure is a thick token standing on the map. Its
+  // side shows below the face (y grows downward on screen) and it casts a
+  // soft shadow to the lower right, away from the light.
+  float th = 0.075;
+  float sdfSide = min(shapeSDF(vLocalPos - vec2(0.0, th * 0.5), radius),
+                      shapeSDF(vLocalPos - vec2(0.0, th), radius));
+  float sideAlpha = 1.0 - smoothstep(-fw, fw, sdfSide);
+  float sdfShadow = shapeSDF(vLocalPos - vec2(0.06, th + 0.05), radius);
+  float shadowAlpha = 0.34 * (1.0 - smoothstep(-0.03, 0.09, sdfShadow));
+
+  if (outerAlpha <= 0.0 && sideAlpha <= 0.0 && shadowAlpha <= 0.004) discard;
 
   float borderMask = 1.0 - smoothstep(-fw, fw, sdf + borderWidth);
 
@@ -199,6 +209,13 @@ void main() {
   }
 
   vec4 bgColor = mix(borderColor, fillColor, borderMask);
+  // Lit from the upper left: the face brightens toward the top, the rim
+  // catches light on its upper-left edge and falls dark on the lower right.
+  vec2 nrm = dist > 1e-4 ? vLocalPos / dist : vec2(0.0);
+  float rimLight = dot(nrm, normalize(vec2(-0.6, -0.8)));
+  float onRim = 1.0 - borderMask;
+  bgColor.rgb *= 1.0 + onRim * 0.28 * rimLight;
+  bgColor.rgb *= 1.0 + (1.0 - onRim) * (-vLocalPos.y) * 0.32;
 
   // Sample icon from atlas (white on transparent)
   // Only show icon detail when zoomed in enough
@@ -289,5 +306,19 @@ void main() {
     }
   }
 
-  fragColor = vec4(finalRGB, finalAlpha);
+  // Under the face: the token's side (the rim colour in shade, a little
+  // lighter toward its middle) over its cast shadow.
+  float faceA = outerAlpha <= 0.0 ? 0.0 : finalAlpha;
+  float underScale = uGhostAlpha * uIconAlpha *
+      (uHighlightMask != 0 && (uHighlightMask & (1 << int(vAtlasIdx + 0.5))) == 0
+           ? uHighlightDimAlpha : 1.0);
+  vec3 sideRGB = borderColor.rgb * (0.5 + 0.18 * (1.0 - abs(vLocalPos.x) / radius));
+  float sideA = sideAlpha * underScale;
+  float shA = shadowAlpha * underScale * (1.0 - sideAlpha);
+  vec3 underRGB = sideA > 0.0 ? sideRGB : vec3(0.05, 0.03, 0.08);
+  float underA = max(sideA, shA);
+  float outA = faceA + underA * (1.0 - faceA);
+  if (outA <= 0.002) discard;
+  vec3 outRGB = (finalRGB * faceA + underRGB * underA * (1.0 - faceA)) / outA;
+  fragColor = vec4(outRGB, outA);
 }

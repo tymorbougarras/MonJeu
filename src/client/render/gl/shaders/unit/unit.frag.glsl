@@ -1,6 +1,7 @@
 #version 300 es
 precision highp float;
 
+uniform float uShadow; // 1 = draw the unit's cast shadow only
 uniform sampler2D uPalette;
 uniform sampler2D uAtlas;
 uniform sampler2D uAffiliation;   // 256×2 RGBA8 — row 1 = unit affiliation
@@ -126,7 +127,7 @@ void main() {
   // Outside the sprite: render the steady soft glow under the hydrogen bomb,
   // otherwise discard. Glow is suppressed in alt (affiliation) view.
   if (texel.a < 0.01) {
-    if (vGlow > 0.5 && uAltView == 0) {
+    if (vGlow > 0.5 && uAltView == 0 && uShadow < 0.5) {
       float d = length(vQuadPos - 0.5) * 2.0; // 0 at center → ~1 at quad edge
       float g = (1.0 - smoothstep(uHBombGlowInner, 1.0, d)) * uHBombGlowStrength;
       if (g > 0.001) {
@@ -135,6 +136,13 @@ void main() {
       }
     }
     discard;
+  }
+
+  // SovNation 3D: the shadow pass draws each unit's silhouette, offset by
+  // its height (see the vertex shader), as a soft dark stain on the map.
+  if (uShadow > 0.5) {
+    fragColor = vec4(0.04, 0.03, 0.07, texel.a * 0.32 * alphaMul);
+    return;
   }
 
   float gray = texel.r;
