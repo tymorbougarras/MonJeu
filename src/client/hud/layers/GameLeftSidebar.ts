@@ -1,4 +1,8 @@
-import { GameMode, type Team } from "@sovnation/engine-api/game/GameTypes";
+import {
+  GameMode,
+  GameType,
+  type Team,
+} from "@sovnation/engine-api/game/GameTypes";
 import type { EventBus, GameEvent } from "@sovnation/shared/EventBus";
 import { Colord } from "colord";
 import { html, LitElement } from "lit";
@@ -331,7 +335,10 @@ export class GameLeftSidebar extends LitElement implements Controller {
     const players = translateText("help_modal.icon_alt_player_leaderboard");
     const teams = translateText("help_modal.icon_alt_team_leaderboard");
     const view = translateText("user_setting.toggle_view_desc");
-    const gameId = isTableShown ? (this.game?.gameID() ?? "") : "";
+    // SovNation: a solo game has no one to share its id with.
+    const solo =
+      this.game?.config().gameConfig().gameType === GameType.Singleplayer;
+    const gameId = isTableShown && !solo ? (this.game?.gameID() ?? "") : "";
     const columns = translateText("leaderboard.settings");
     const tables: StatsTableKind[] = [];
     if (this.isPlayerStatsShown) tables.push("player");

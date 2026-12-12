@@ -372,10 +372,11 @@ describe("Impassable Terrain", () => {
     const out = new Uint8Array(4);
     encodeTerrainTile(IMPASSABLE, out, 0);
     // Must match the clear colour in Renderer.ts drawBaseLayer(), which is
-    // terrain.backgroundColor (#0b0614 → rgb(11, 6, 20)).
-    expect(out[0]).toBe(11);
-    expect(out[1]).toBe(6);
-    expect(out[2]).toBe(20);
+    // terrain.backgroundColor (#1b3245 → rgb(27, 50, 69)): SovNation's deep
+    // sea, so the void past the map's edge reads as more ocean.
+    expect(out[0]).toBe(27);
+    expect(out[1]).toBe(50);
+    expect(out[2]).toBe(69);
     expect(out[3]).toBe(255);
   });
 

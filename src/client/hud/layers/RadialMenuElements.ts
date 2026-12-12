@@ -92,22 +92,24 @@ export interface CenterButtonElement {
   action: (params: MenuElementParams) => void;
 }
 
+// SovNation: MUN'int's deep tones (bordeaux, mauve, champagne, plum), so
+// the menu sits with the rest of the HUD and white icons stay readable.
 export const COLORS = {
-  build: "#e6c74a",
-  building: "#1e3a5f",
-  boat: "#2a82c9",
-  disabled: "#94a3b8",
-  ally: "#4ade80",
-  breakAlly: "#dc2626",
-  breakAllyNoDebuff: "#d97706",
-  delete: "#ef4444",
-  info: "#475569",
-  target: "#ef4444",
-  attack: "#ef4444",
-  infoDetails: "#7f8c8d",
-  infoEmoji: "#fbbf24",
-  trade: "#0891b2",
-  embargo: "#7c3aed",
+  build: "#a9822f",
+  building: "#2b1f3a",
+  boat: "#2f5d8a",
+  disabled: "#5b5266",
+  ally: "#3c8a66",
+  breakAlly: "#8e1a3c",
+  breakAllyNoDebuff: "#a8652a",
+  delete: "#8e1a3c",
+  info: "#4a3a5c",
+  target: "#a3243f",
+  attack: "#8e1a3c",
+  infoDetails: "#5a4a6a",
+  infoEmoji: "#a9822f",
+  trade: "#2f7a80",
+  embargo: "#6b3fa8",
   tooltip: {
     cost: "#f59e0b",
     count: "#94a3b8",

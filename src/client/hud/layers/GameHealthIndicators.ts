@@ -85,34 +85,54 @@ export class GameHealthIndicators extends LitElement {
       transform: translateX(-50%);
       z-index: 800;
       pointer-events: none;
-      font:
-        13px/1.4 system-ui,
-        sans-serif;
+      font: 13px/1.4 var(--font-sans, system-ui, sans-serif);
     }
     .warnings {
       display: flex;
       gap: 2px;
     }
+    /* SovNation: an ink-glass pill with the icon and its name, so it reads
+       as a warning and not as a mystery button. */
     button {
-      display: grid;
-      place-items: center;
-      width: 44px;
-      height: 44px;
-      border: 1px solid #fbbf2455;
-      border-radius: 8px;
-      background: #111827d9;
-      color: #fbbf24;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 12px 0 9px;
+      border: 1px solid rgb(215 180 106 / 0.45);
+      border-radius: 999px;
+      background: linear-gradient(
+        180deg,
+        rgb(38 26 48 / 0.92),
+        rgb(16 10 24 / 0.94)
+      );
+      box-shadow:
+        0 8px 22px -8px rgb(0 0 0 / 0.6),
+        inset 0 1px 0 rgb(255 255 255 / 0.06);
+      color: #f1d99a;
+      font: 600 12px/1 inherit;
       cursor: help;
       pointer-events: auto;
       touch-action: manipulation;
+      animation: rise 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    button span {
+      color: #f3ece1;
+      white-space: nowrap;
+    }
+    @keyframes rise {
+      from {
+        opacity: 0;
+        transform: translateY(-6px);
+      }
     }
     button:focus-visible {
       outline: 2px solid white;
       outline-offset: 2px;
     }
     svg {
-      width: 22px;
-      height: 22px;
+      width: 18px;
+      height: 18px;
       fill: none;
       stroke: currentColor;
       stroke-width: 2;
@@ -121,15 +141,16 @@ export class GameHealthIndicators extends LitElement {
     }
     [role="tooltip"] {
       position: absolute;
-      top: 50px;
+      top: 42px;
       left: 50%;
       transform: translateX(-50%);
       width: max-content;
       max-width: min(260px, calc(100vw - 24px));
       padding: 8px 12px;
-      border-radius: 6px;
-      background: #111827f2;
-      color: white;
+      border-radius: 12px;
+      border: 1px solid rgb(241 220 166 / 0.16);
+      background: rgb(22 14 32 / 0.96);
+      color: #f3ece1;
       text-align: center;
     }
   `;
@@ -230,6 +251,9 @@ export class GameHealthIndicators extends LitElement {
               }}
             >
               ${this.icon(warning)}
+              <span aria-hidden="true"
+                >${translateText(`game_health.${key}`)}</span
+              >
             </button>
           `,
         )}
