@@ -38,10 +38,14 @@ export function resolvePlayerColors(
           cosmetics.color?.color ?? palette?.primaryColor ?? themed.toHex(),
         )
       : themed;
+  // A chosen colour keeps the country's second tone (its flag's), or a
+  // border derived from it; it is never one flat colour.
+  const own = cosmetics.color?.color;
   const border = colord(
     palette?.secondaryColor ??
-      cosmetics.color?.color ??
-      (focused ? theme.focusedBorderColor() : themedBorder).toHex(),
+      (own !== undefined
+        ? (secondary ?? theme.borderColor(colord(own))).toHex()
+        : (focused ? theme.focusedBorderColor() : themedBorder).toHex()),
   );
   return { territory, border };
 }

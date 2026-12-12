@@ -35,7 +35,11 @@ export class SovNav extends LitElement {
             src=${assetUrl("images/SovEmblem.png")}
             alt=""
           />
-          <span class="sn-brand-word">Sov<em>Nation</em></span>
+          <img
+            class="sn-brand-word pixelated"
+            src=${assetUrl("images/SovWordmark.png")}
+            alt=""
+          />
           <span id="game-version" class="sn-version"></span>
         </button>
         <div class="sn-nav-links">

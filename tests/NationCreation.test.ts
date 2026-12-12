@@ -338,3 +338,75 @@ describe("createNationsForGame: additionalNations pool", () => {
     expect(new Set(names).size).toBe(8);
   });
 });
+
+describe("createNationsForGame: playing as a country", () => {
+  function manifestWithFlags(): ManifestNation[] {
+    return [
+      { coordinates: [1, 1], flag: "fr", name: "France" },
+      { coordinates: [2, 2], flag: "tn", name: "Tunisia" },
+      { coordinates: [3, 3], flag: "es", name: "Spain" },
+    ];
+  }
+
+  function startWith(
+    nations: GameStartInfo["config"]["nations"],
+    humanNations: (string | undefined)[],
+  ): GameStartInfo {
+    const start = makeGameStart(0);
+    start.config.nations = nations;
+    start.players = humanNations.map((nation, i) => ({
+      clientID: `client${i}`,
+      username: `Player${i}`,
+      clanTag: null,
+      ...(nation ? { nation } : {}),
+    }));
+    return start;
+  }
+
+  test("a human's country leaves the game: there is only one France", () => {
+    const nations = createNationsForGame(
+      startWith("default", ["fr"]),
+      manifestWithFlags(),
+      [],
+      1,
+      new PseudoRandom(3),
+    );
+    expect(nationNames(nations)).toEqual(["Tunisia", "Spain"]);
+  });
+
+  test("every country taken by a human is removed, others stay", () => {
+    const nations = createNationsForGame(
+      startWith("default", ["fr", undefined, "es"]),
+      manifestWithFlags(),
+      [],
+      3,
+      new PseudoRandom(3),
+    );
+    expect(nationNames(nations)).toEqual(["Tunisia"]);
+  });
+
+  test("a random draw never picks a country a human plays", () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const nations = createNationsForGame(
+        startWith(2, ["tn"]),
+        manifestWithFlags(),
+        [],
+        1,
+        new PseudoRandom(seed),
+      );
+      expect(nationNames(nations)).not.toContain("Tunisia");
+      expect(nations).toHaveLength(2);
+    }
+  });
+
+  test("without a country, every nation stays", () => {
+    const nations = createNationsForGame(
+      startWith("default", [undefined]),
+      manifestWithFlags(),
+      [],
+      1,
+      new PseudoRandom(3),
+    );
+    expect(nations).toHaveLength(3);
+  });
+});

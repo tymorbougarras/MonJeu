@@ -17,6 +17,7 @@ import {
   generateID,
   generateSingleplayerGameID,
 } from "@sovnation/shared/SharedUtil";
+import { countryOfFlag } from "@sovnation/shared/SovCountry";
 import { PlayerCosmetics } from "@sovnation/shared/WireSchemas";
 import { html, TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
@@ -839,6 +840,7 @@ export class SinglePlayerModal extends BaseModal {
               username: resolvedName.name,
               clanTag: this.resolveClanTag(usernameInput, GameMode.FFA),
               cosmetics,
+              nation: countryOfFlag(cosmetics.flag),
             },
           ],
           config: {
@@ -1542,6 +1544,7 @@ export class SinglePlayerModal extends BaseModal {
               username: resolvedName.name,
               clanTag: this.resolveClanTag(usernameInput, this.gameMode),
               cosmetics,
+              nation: countryOfFlag(cosmetics.flag),
             },
           ],
           config: {

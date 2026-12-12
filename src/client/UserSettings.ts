@@ -228,6 +228,9 @@ export function normalizedFlagKey(flag: string): string {
 
 export const PATTERN_KEY = "territoryPattern";
 export const FLAG_KEY = "flag";
+/** SovNation: the player's own country colour (#rrggbb), when they chose one
+ * instead of their flag's colours. */
+export const SOV_COLOR_KEY = "sov-color";
 export const CROWN_KEY = "crown";
 export const PERFORMANCE_OVERLAY_KEY = "settings.performanceOverlay";
 // Kept out of the graphics overrides so picking a preset doesn't turn it back on.
@@ -847,6 +850,17 @@ export class UserSettings {
     } else {
       this.setCached(CROWN_KEY, name);
     }
+  }
+
+  /** The country colour the player picked, or null for their flag's. */
+  getSovColor(): string | null {
+    const c = this.getCached(SOV_COLOR_KEY);
+    return c && /^#[0-9a-fA-F]{6}$/.test(c) ? c : null;
+  }
+
+  setSovColor(color: string | null): void {
+    if (color === null) this.removeCached(SOV_COLOR_KEY);
+    else this.setCached(SOV_COLOR_KEY, color);
   }
 
   getFlag(): string | null {

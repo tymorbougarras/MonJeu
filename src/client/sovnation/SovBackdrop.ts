@@ -18,12 +18,12 @@ type RGB = readonly [number, number, number];
 // A dusk sky, brighter towards the horizon; the skyline stays near black.
 const SKYLINE: RGB = [11, 6, 20];
 const NIGHT: RGB = [30, 16, 48];
-const INK: RGB = [62, 30, 78];
-const WINE: RGB = [118, 26, 62];
+const INK: RGB = [50, 27, 66];
+const WINE: RGB = [88, 26, 58];
 const BORDEAUX_LO: RGB = [110, 10, 38];
 const BORDEAUX: RGB = [125, 15, 47];
-const RAY_NEAR: RGB = [168, 128, 70];
-const RAY_FAR: RGB = [104, 66, 62];
+const RAY_NEAR: RGB = [138, 104, 72];
+const RAY_FAR: RGB = [82, 52, 64];
 const GOLD: RGB = [215, 180, 106];
 const CHAMPAGNE: RGB = [241, 220, 166];
 const WHITE: RGB = [255, 255, 255];
@@ -269,7 +269,8 @@ export class SovBackdrop {
         a -= Math.floor(a);
         const lit = a < 0.5;
         if (!lit) continue;
-        const strength = (1 - d / 0.95) * breathe * 0.6;
+        // Kept low: the backdrop must stay gentle on the eyes behind the menu.
+        const strength = (1 - d / 0.95) * breathe * 0.4;
         const b = BAYER[(y & 3) * 4 + (x & 3)];
         if (strength > b) {
           const c = d < 0.25 ? RAY_NEAR : RAY_FAR;

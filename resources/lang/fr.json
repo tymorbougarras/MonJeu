@@ -1044,7 +1044,7 @@
   "game_starting_modal": {
     "code_license": "Code sous licence AGPL-3.0 (sans garantie)",
     "credits": "Crédits",
-    "title": "La partie est en train de commencer..."
+    "title": "Préparation du monde…"
   },
   "game_timer": {
     "one_minute_remaining": "Une minute restante !"
@@ -2896,7 +2896,13 @@
     "nav_help": "Aide",
     "nav_play": "Jouer",
     "nav_settings": "Paramètres",
+    "play_as": "Jouer en tant que",
     "play_solo": "Jouer en solo",
+    "no_country": "Aucun pays",
+    "search_country": "Chercher un pays…",
+    "flag_colors": "Couleurs du drapeau",
+    "auto_colors": "Couleurs automatiques",
+    "my_color": "Ma couleur",
     "solo_kicker": "Contre les nations du monde",
     "source_code": "Code source",
     "tagline": "Conquiers la carte, une province à la fois",

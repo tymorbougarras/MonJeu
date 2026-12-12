@@ -105,8 +105,13 @@ void main() {
   vec4 texel = vec4(0.0);
   bool inSprite = vCellUV.x >= 0.0 && vCellUV.x <= 1.0 &&
                   vCellUV.y >= 0.0 && vCellUV.y <= 1.0;
+  // Ships (transport, trade ship, warship) are side-view sprites facing
+  // right; UnitPass sets the hash byte to 255 for a ship sailing left, and
+  // ships never flicker, so the byte is free to carry the facing.
+  bool isShip = vAtlasCol < float(WARSHIP_COL) + 0.5;
+  float cellX = (isShip && vHash > 0.5) ? 1.0 - vCellUV.x : vCellUV.x;
   if (inSprite) {
-    vec2 atlasUV = vec2((vAtlasCol + vCellUV.x) / float(ATLAS_COLS), vCellUV.y);
+    vec2 atlasUV = vec2((vAtlasCol + cellX) / float(ATLAS_COLS), vCellUV.y);
     texel = texture(uAtlas, atlasUV);
   }
 
@@ -204,7 +209,13 @@ void main() {
   vec3 centerColor = mix(territoryColor, vec3(0.0), retreatBlink);
 
   vec3 color;
-  if (gray > 0.6) {
+  if (isShip && gray > 0.8) {
+    // Ship highlight (230) -> territory colour lit from above
+    color = mix(territoryColor, vec3(1.0), 0.35);
+  } else if (isShip && gray < 0.18) {
+    // Ship ink outline (30) -> border colour, darkened
+    color = borderColor * 0.35;
+  } else if (gray > 0.6) {
     // Light band (180) -> territory color
     color = territoryColor;
   } else if (gray > 0.45) {

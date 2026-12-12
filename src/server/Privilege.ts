@@ -315,11 +315,15 @@ export class PrivilegeCheckerImpl implements PrivilegeChecker {
     }
   }
 
+  /**
+   * SovNation has no shop: any player may pick their own country colour, as
+   * long as it is a plain #rrggbb colour. A colour flare still works.
+   */
   isColorAllowed(flares: string[], color: string): PlayerColor {
-    const allowedColors = flares
+    const fromFlare = flares
       .filter((flare) => flare.startsWith("color:"))
       .map((flare) => flare.split(":")[1]);
-    if (!allowedColors.includes(color)) {
+    if (!fromFlare.includes(color) && !/^#[0-9a-fA-F]{6}$/.test(color)) {
       throw new Error(`Color ${color} not allowed`);
     }
     return { color };
@@ -344,10 +348,18 @@ export class FailOpenPrivilegeChecker implements PrivilegeChecker {
     // Catalog cosmetics can't be resolved without the cosmetics data, but the
     // verified intent isn't a catalog item — pass it through; the Worker's
     // resolveVerifiedJoin decides it against the account at join.
-    return {
-      type: "allowed",
-      cosmetics: refs.verified === true ? { verified: true } : {},
-    };
+    // SovNation: a country flag and a plain colour are free for everyone and
+    // need no catalog, so they pass too ("play as a country").
+    const cosmetics: PlayerCosmetics =
+      refs.verified === true ? { verified: true } : {};
+    if (refs.flag?.startsWith("country:")) {
+      const code = refs.flag.slice("country:".length);
+      if (countryCodes.includes(code)) cosmetics.flag = `/flags/${code}.svg`;
+    }
+    if (refs.color && /^#[0-9a-fA-F]{6}$/.test(refs.color)) {
+      cosmetics.color = { color: refs.color };
+    }
+    return { type: "allowed", cosmetics };
   }
 
   // No reserved-tag list while cosmetics infra is unavailable (e.g. during

@@ -159,6 +159,12 @@ void main() {
   // Zoom-based culling (same as name shader)
   float cameraScale = length(vec2(uCamera[0][0], uCamera[1][0]));
   float screenSize  = nameWorldScale * uFontBase * cameraScale;
+  // SovNation: names stay discreet. Past a set on-screen size (clip
+  // units: 2.0 is the screen's height) they stop growing as you zoom in.
+  const float NAME_MAX_SCREEN = 0.04;
+  float capF = min(1.0, NAME_MAX_SCREEN / max(screenSize, 1e-6));
+  nameWorldScale *= capF;
+  screenSize *= capF;
   // Targeted players' icons (incl. the crosshair) stay visible at any zoom,
   // boosted in lockstep with name.vert.glsl so the layout stays aligned.
   if (statusFlag[5] > 0.5 && screenSize < uCullThreshold) {

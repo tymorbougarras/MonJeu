@@ -490,5 +490,5 @@
   "defendedBorderDarkenDark": 0.4,
   "structureContrastTarget": 0.5,
   "focusedBorderColor": "#e6e6e6",
-  "spawnHighlightColor": "#ffd54f"
+  "spawnHighlightColor": "#f1dca6"
 }
