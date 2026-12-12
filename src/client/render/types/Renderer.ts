@@ -226,15 +226,18 @@ export interface PlayerStatusData {
 }
 
 /** Ghost structure preview data for build-mode visualization. */
-/** A SovNation resource region lit during placement (RegionHighlightPass). */
-export interface RegionHighlight {
-  /** Box in tiles, [x0, x1) × [y0, y1). */
+/**
+ * The land where a SovNation resource site may stand, lit while the player
+ * hovers or places it (RegionHighlightPass): one byte per tile of the box
+ * [x0, x0 + w) × [y0, y0 + h). 0: not there; 1: open; 2: open, and the
+ * player already has sites in that region; 3: the region is full.
+ */
+export interface RegionMask {
   x0: number;
   y0: number;
-  x1: number;
-  y1: number;
-  /** open: room left; held: the player has sites there; full: capped. */
-  state: "open" | "held" | "full";
+  w: number;
+  h: number;
+  data: Uint8Array;
 }
 
 /** A SovNation coastal battery as the map draws it (CoastalWallPass). */

@@ -1,29 +1,25 @@
 /**
  * RegionHighlightPass — SovNation resource regions, lit while the player
- * places a resource site: where it may stand, which regions are full, and
- * where the player already has sites. One rounded box per region.
+ * hovers or places a resource site: every land tile where it may stand
+ * glows fluo green, tile-exact (the coast, lakes and rivers cut the light),
+ * with a brighter rim and a slow shimmer. Regions already full are grey.
  */
 
-import type { RegionHighlight } from "../../types";
+import type { RegionMask } from "../../types";
 import { createProgram } from "../utils/GlUtils";
 
 import fragSrc from "../shaders/region-highlight/region-highlight.frag.glsl?raw";
 import vertSrc from "../shaders/region-highlight/region-highlight.vert.glsl?raw";
 
-const COLORS: Record<RegionHighlight["state"], [number, number, number]> = {
-  open: [0.84, 0.71, 0.42],
-  held: [0.62, 0.38, 0.92],
-  full: [0.55, 0.55, 0.58],
-};
-
 export class RegionHighlightPass {
   private gl: WebGL2RenderingContext;
   private program: WebGLProgram;
   private vao: WebGLVertexArrayObject;
-  private regions: readonly RegionHighlight[] = [];
+  private tex: WebGLTexture;
+  private mask: RegionMask | null = null;
   private uCamera: WebGLUniformLocation;
   private uBox: WebGLUniformLocation;
-  private uColor: WebGLUniformLocation;
+  private uMask: WebGLUniformLocation;
   private uTime: WebGLUniformLocation;
 
   constructor(gl: WebGL2RenderingContext) {
@@ -32,7 +28,7 @@ export class RegionHighlightPass {
     const u = (name: string) => gl.getUniformLocation(this.program, name)!;
     this.uCamera = u("uCamera");
     this.uBox = u("uBox");
-    this.uColor = u("uColor");
+    this.uMask = u("uMask");
     this.uTime = u("uTime");
     this.vao = gl.createVertexArray()!;
     gl.bindVertexArray(this.vao);
@@ -46,29 +42,55 @@ export class RegionHighlightPass {
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindVertexArray(null);
+    this.tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.bindTexture(gl.TEXTURE_2D, null);
   }
 
-  setRegions(regions: readonly RegionHighlight[]): void {
-    this.regions = regions;
+  setMask(mask: RegionMask | null): void {
+    this.mask = mask !== null && mask.w > 0 && mask.h > 0 ? mask : null;
+    if (this.mask === null) return;
+    const gl = this.gl;
+    gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.R8,
+      this.mask.w,
+      this.mask.h,
+      0,
+      gl.RED,
+      gl.UNSIGNED_BYTE,
+      this.mask.data,
+    );
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.bindTexture(gl.TEXTURE_2D, null);
   }
 
   draw(cameraMatrix: Float32Array): void {
-    if (this.regions.length === 0) return;
+    const m = this.mask;
+    if (m === null) return;
     const gl = this.gl;
     gl.useProgram(this.program);
     gl.uniformMatrix3fv(this.uCamera, false, cameraMatrix);
     gl.uniform1f(this.uTime, performance.now() / 1000);
+    gl.uniform4f(this.uBox, m.x0, m.y0, m.w, m.h);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    gl.uniform1i(this.uMask, 0);
     gl.bindVertexArray(this.vao);
-    for (const r of this.regions) {
-      gl.uniform4f(this.uBox, r.x0, r.y0, r.x1, r.y1);
-      const [cr, cg, cb] = COLORS[r.state];
-      gl.uniform3f(this.uColor, cr, cg, cb);
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
-    }
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.bindVertexArray(null);
   }
 
   dispose(): void {
     this.gl.deleteProgram(this.program);
     this.gl.deleteVertexArray(this.vao);
+    this.gl.deleteTexture(this.tex);
   }
 }

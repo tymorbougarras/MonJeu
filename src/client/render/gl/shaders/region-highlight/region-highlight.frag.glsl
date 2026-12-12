@@ -1,35 +1,47 @@
 #version 300 es
 precision highp float;
 
-// A resource region lit while its resource is being placed: a rounded box
-// with a soft fill and a breathing champagne rim. Full regions are grey;
-// regions where the player already has sites are mauve.
+// Where a resource site may stand: each such land tile glows fluo green,
+// brighter along the zone's edge, under a slow shimmer of light. Tiles of
+// a full region are grey. The mask holds 0 (no), 1 (open), 2 (open, and the
+// player already has sites there) or 3 (full), one byte per tile.
 
 in vec2 vTile;
 
 uniform vec4 uBox;
-uniform vec3 uColor;
+uniform sampler2D uMask;
 uniform float uTime;
 
 out vec4 fragColor;
 
-float sdRoundBox(vec2 p, vec2 b, float r) {
-  vec2 q = abs(p) - b + r;
-  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+int cell(ivec2 t) {
+  ivec2 size = ivec2(uBox.zw);
+  if (t.x < 0 || t.y < 0 || t.x >= size.x || t.y >= size.y) return 0;
+  return int(texelFetch(uMask, t, 0).r * 255.0 + 0.5);
 }
 
 void main() {
-  vec2 c = (uBox.xy + uBox.zw) * 0.5;
-  vec2 b = (uBox.zw - uBox.xy) * 0.5;
-  float r = min(min(b.x, b.y) * 0.35, 10.0);
-  float d = sdRoundBox(vTile - c, b, r);
-  float breathe = 0.75 + 0.25 * sin(uTime * 2.4);
-  // Rim and glow in screen pixels, so the box reads at every zoom.
-  float px = max(fwidth(d), 1e-4);
-  float rim = smoothstep(3.0, 1.0, abs(d) / px) * breathe;
-  float fill = d < 0.0 ? 0.2 : 0.0;
-  float glow = d > 0.0 ? smoothstep(14.0, 0.0, d / px) * 0.35 * breathe : 0.0;
-  float a = max(max(rim * 0.95, fill), glow);
-  if (a < 0.003) discard;
-  fragColor = vec4(uColor, a);
+  vec2 local = vTile - uBox.xy;
+  ivec2 t = ivec2(floor(local));
+  int v = cell(t);
+  if (v == 0) discard;
+  bool edge =
+    cell(t + ivec2(1, 0)) == 0 || cell(t - ivec2(1, 0)) == 0 ||
+    cell(t + ivec2(0, 1)) == 0 || cell(t - ivec2(0, 1)) == 0;
+
+  vec3 green = vec3(0.24, 1.0, 0.38);
+  vec3 grey = vec3(0.62, 0.64, 0.66);
+  vec3 col = v == 3 ? grey : green;
+  // A soft light travelling across the zone, never a flat fill.
+  float wave = 0.5 + 0.5 * sin(vTile.x * 0.045 + vTile.y * 0.03 - uTime * 1.6);
+  float breathe = 0.85 + 0.15 * sin(uTime * 2.2);
+  float a = v == 3 ? 0.22 : (0.3 + 0.16 * wave) * breathe;
+  if (edge) {
+    a = v == 3 ? 0.5 : 0.92;
+    col = v == 3 ? grey : mix(green, vec3(0.85, 1.0, 0.85), 0.35);
+  } else if (v == 2) {
+    // Held: a little whiter, so the player sees where they already are.
+    col = mix(green, vec3(1.0), 0.25);
+  }
+  fragColor = vec4(col, a);
 }

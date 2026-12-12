@@ -25,7 +25,7 @@ export type {
   TerrainRect,
   UnitState,
   WorldEventVisual,
-  RegionHighlight,
+  RegionMask,
   CoastalBatteryVisual,
 } from "./Renderer";
 

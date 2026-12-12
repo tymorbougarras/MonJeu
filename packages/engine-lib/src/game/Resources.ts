@@ -7,9 +7,10 @@ import { UnitType } from "@sovnation/engine-api/game/GameTypes";
  * per region. Taking the land they stand on is the way to get them, which
  * turns the oil of the Gulf or the diamonds of the Congo into war aims.
  *
- * Regions are boxes on the Earth map (World 4000), given in the 1030×515
- * thumbnail's pixels and scaled to the map. On any other map there are no
- * regions, so no sites.
+ * Regions are outlines on the Earth map (World 4000), drawn over its land
+ * and given in the 1030×515 thumbnail's pixels (a map tile is a quarter of
+ * one). Only the land inside an outline counts. On any other map there are
+ * no regions, so no sites.
  */
 export type ResourceType =
   | UnitType.OilWell
@@ -37,8 +38,8 @@ export const RESOURCE_TYPES: readonly ResourceType[] = [
 export interface ResourceRegion {
   /** Key under resources.region in the language files. */
   name: string;
-  /** [x0, y0, x1, y1) in thumbnail pixels (1030×515). */
-  box: readonly [number, number, number, number];
+  /** The region's outline, a polygon in thumbnail pixels (1030×515). */
+  area: readonly (readonly [number, number])[];
   /** Most sites of this resource the region can hold. */
   cap: number;
 }
@@ -69,83 +70,429 @@ export const RESOURCES: Readonly<Record<ResourceType, ResourceInfo>> = {
     goldPerTick: 55,
     coastal: false,
     regions: [
-      { name: "persian_gulf", box: [590, 165, 665, 215], cap: 4 },
-      { name: "texas", box: [183, 165, 222, 197], cap: 3 },
-      { name: "venezuela", box: [250, 222, 300, 250], cap: 3 },
-      { name: "nigeria", box: [505, 203, 540, 228], cap: 3 },
+      {
+        name: "persian_gulf",
+        area: [
+          [603, 160],
+          [622, 160],
+          [640, 170],
+          [648, 182],
+          [645, 192],
+          [640, 200],
+          [620, 204],
+          [606, 196],
+          [600, 178],
+        ],
+        cap: 4,
+      },
+      {
+        name: "texas",
+        area: [
+          [185, 150],
+          [205, 148],
+          [215, 158],
+          [218, 175],
+          [205, 182],
+          [190, 175],
+          [182, 162],
+        ],
+        cap: 3,
+      },
+      {
+        name: "venezuela",
+        area: [
+          [268, 232],
+          [290, 226],
+          [315, 232],
+          [318, 245],
+          [295, 250],
+          [270, 248],
+        ],
+        cap: 3,
+      },
+      {
+        name: "nigeria",
+        area: [
+          [498, 236],
+          [515, 232],
+          [525, 240],
+          [522, 252],
+          [505, 252],
+          [496, 246],
+        ],
+        cap: 3,
+      },
     ],
   },
   [UnitType.GasField]: {
     goldPerTick: 60,
     coastal: false,
     regions: [
-      { name: "siberia", box: [640, 78, 740, 122], cap: 4 },
-      { name: "algeria", box: [455, 150, 520, 182], cap: 3 },
-      { name: "turkmenistan", box: [620, 135, 656, 157], cap: 2 },
+      {
+        name: "siberia",
+        area: [
+          [645, 60],
+          [700, 50],
+          [725, 60],
+          [722, 95],
+          [690, 100],
+          [648, 98],
+        ],
+        cap: 4,
+      },
+      {
+        name: "algeria",
+        area: [
+          [478, 165],
+          [505, 160],
+          [515, 170],
+          [512, 195],
+          [485, 198],
+          [475, 182],
+        ],
+        cap: 3,
+      },
+      {
+        name: "turkmenistan",
+        area: [
+          [624, 136],
+          [645, 135],
+          [662, 145],
+          [663, 160],
+          [645, 162],
+          [626, 158],
+        ],
+        cap: 2,
+      },
     ],
   },
   [UnitType.GoldMine]: {
     goldPerTick: 60,
     coastal: false,
     regions: [
-      { name: "south_africa", box: [525, 328, 578, 372], cap: 3 },
-      { name: "western_australia", box: [800, 312, 850, 380], cap: 3 },
-      { name: "andes", box: [248, 250, 292, 330], cap: 3 },
+      {
+        name: "south_africa",
+        area: [
+          [545, 330],
+          [575, 328],
+          [582, 345],
+          [570, 358],
+          [548, 355],
+        ],
+        cap: 3,
+      },
+      {
+        name: "western_australia",
+        area: [
+          [806, 330],
+          [830, 322],
+          [845, 330],
+          [848, 360],
+          [830, 368],
+          [808, 365],
+        ],
+        cap: 3,
+      },
+      {
+        name: "andes",
+        area: [
+          [262, 262],
+          [275, 262],
+          [290, 300],
+          [295, 330],
+          [290, 360],
+          [278, 362],
+          [275, 330],
+          [270, 300],
+          [258, 280],
+        ],
+        cap: 3,
+      },
     ],
   },
   [UnitType.GrainFields]: {
     goldPerTick: 40,
     coastal: false,
     regions: [
-      { name: "ukraine", box: [555, 105, 600, 128], cap: 3 },
-      { name: "france", box: [460, 113, 492, 140], cap: 2 },
-      { name: "us_midwest", box: [190, 140, 235, 165], cap: 3 },
-      { name: "argentina", box: [275, 332, 315, 372], cap: 3 },
+      {
+        name: "ukraine",
+        area: [
+          [552, 108],
+          [585, 104],
+          [605, 110],
+          [608, 125],
+          [590, 128],
+          [575, 126],
+          [560, 124],
+          [550, 118],
+        ],
+        cap: 3,
+      },
+      {
+        name: "france",
+        area: [
+          [469, 120],
+          [478, 116],
+          [486, 115],
+          [492, 112],
+          [499, 110],
+          [503, 122],
+          [498, 137],
+          [486, 140],
+          [478, 133],
+        ],
+        cap: 2,
+      },
+      {
+        name: "us_midwest",
+        area: [
+          [190, 132],
+          [225, 128],
+          [242, 135],
+          [240, 150],
+          [215, 154],
+          [190, 152],
+        ],
+        cap: 3,
+      },
+      {
+        name: "argentina",
+        area: [
+          [285, 338],
+          [315, 330],
+          [328, 345],
+          [320, 380],
+          [290, 382],
+          [283, 360],
+        ],
+        cap: 3,
+      },
     ],
   },
   [UnitType.Plantation]: {
     goldPerTick: 45,
     coastal: false,
     regions: [
-      { name: "brazil", box: [290, 240, 380, 320], cap: 4 },
-      { name: "southeast_asia", box: [755, 212, 848, 292], cap: 4 },
-      { name: "west_africa", box: [470, 200, 505, 226], cap: 2 },
+      {
+        name: "brazil",
+        area: [
+          [300, 262],
+          [330, 255],
+          [352, 275],
+          [350, 300],
+          [335, 330],
+          [312, 335],
+          [300, 305],
+        ],
+        cap: 4,
+      },
+      {
+        name: "southeast_asia",
+        area: [
+          [755, 240],
+          [770, 235],
+          [795, 250],
+          [830, 252],
+          [825, 285],
+          [800, 295],
+          [770, 290],
+          [752, 258],
+        ],
+        cap: 4,
+      },
+      {
+        name: "west_africa",
+        area: [
+          [452, 232],
+          [475, 228],
+          [498, 232],
+          [498, 248],
+          [470, 250],
+          [450, 248],
+        ],
+        cap: 2,
+      },
     ],
   },
   [UnitType.Fishery]: {
     goldPerTick: 35,
     coastal: true,
     regions: [
-      { name: "norway", box: [478, 58, 522, 102], cap: 3 },
-      { name: "peru", box: [243, 252, 272, 302], cap: 3 },
-      { name: "japan", box: [835, 122, 897, 182], cap: 3 },
-      { name: "newfoundland", box: [288, 122, 332, 157], cap: 2 },
+      {
+        name: "norway",
+        area: [
+          [493, 78],
+          [510, 70],
+          [545, 58],
+          [560, 60],
+          [555, 72],
+          [520, 82],
+          [508, 98],
+          [496, 98],
+        ],
+        cap: 3,
+      },
+      {
+        name: "peru",
+        area: [
+          [250, 265],
+          [262, 265],
+          [275, 300],
+          [282, 318],
+          [272, 320],
+          [260, 300],
+          [248, 280],
+        ],
+        cap: 3,
+      },
+      {
+        name: "japan",
+        area: [
+          [866, 142],
+          [878, 128],
+          [898, 126],
+          [898, 140],
+          [888, 145],
+          [886, 162],
+          [862, 172],
+          [850, 175],
+          [850, 162],
+          [866, 155],
+        ],
+        cap: 3,
+      },
+      {
+        name: "newfoundland",
+        area: [
+          [298, 100],
+          [318, 98],
+          [335, 110],
+          [330, 128],
+          [300, 128],
+          [292, 115],
+        ],
+        cap: 2,
+      },
     ],
   },
   [UnitType.RareEarthMine]: {
     goldPerTick: 80,
     coastal: false,
     regions: [
-      { name: "china", box: [725, 140, 825, 202], cap: 3 },
-      { name: "mongolia", box: [740, 110, 822, 138], cap: 2 },
+      {
+        name: "china",
+        area: [
+          [760, 140],
+          [800, 135],
+          [830, 150],
+          [825, 190],
+          [800, 200],
+          [770, 195],
+          [755, 170],
+        ],
+        cap: 3,
+      },
+      {
+        name: "mongolia",
+        area: [
+          [740, 112],
+          [790, 105],
+          [815, 118],
+          [805, 138],
+          [770, 142],
+          [745, 132],
+        ],
+        cap: 2,
+      },
     ],
   },
   [UnitType.LumberCamp]: {
     goldPerTick: 45,
     coastal: false,
     regions: [
-      { name: "canada", box: [110, 95, 300, 135], cap: 4 },
-      { name: "scandinavia", box: [500, 62, 560, 100], cap: 3 },
-      { name: "congo_basin", box: [520, 235, 572, 292], cap: 3 },
+      {
+        name: "canada",
+        area: [
+          [125, 100],
+          [175, 95],
+          [205, 105],
+          [250, 112],
+          [290, 108],
+          [305, 120],
+          [270, 130],
+          [220, 124],
+          [170, 118],
+          [130, 118],
+        ],
+        cap: 4,
+      },
+      {
+        name: "scandinavia",
+        area: [
+          [508, 72],
+          [545, 62],
+          [575, 66],
+          [580, 95],
+          [550, 98],
+          [530, 97],
+          [512, 95],
+        ],
+        cap: 3,
+      },
+      {
+        name: "congo_basin",
+        area: [
+          [512, 252],
+          [545, 248],
+          [565, 262],
+          [560, 292],
+          [530, 295],
+          [512, 280],
+        ],
+        cap: 3,
+      },
     ],
   },
   [UnitType.UraniumMine]: {
     goldPerTick: 65,
     coastal: false,
     regions: [
-      { name: "kazakhstan", box: [630, 105, 700, 135], cap: 3 },
-      { name: "niger", box: [490, 180, 540, 203], cap: 2 },
-      { name: "south_australia", box: [855, 330, 905, 378], cap: 2 },
+      {
+        name: "kazakhstan",
+        area: [
+          [618, 112],
+          [660, 105],
+          [700, 108],
+          [705, 128],
+          [680, 138],
+          [650, 134],
+          [625, 132],
+        ],
+        cap: 3,
+      },
+      {
+        name: "niger",
+        area: [
+          [495, 195],
+          [520, 192],
+          [528, 205],
+          [520, 218],
+          [498, 218],
+        ],
+        cap: 2,
+      },
+      {
+        name: "south_australia",
+        area: [
+          [850, 340],
+          [875, 335],
+          [885, 350],
+          [878, 368],
+          [855, 368],
+          [848, 355],
+        ],
+        cap: 2,
+      },
     ],
   },
 };
@@ -171,22 +518,43 @@ export function resourceRegionAt(
   const ty = (map.y(tile) * THUMB_H) / map.height();
   const regions = info.regions;
   for (let i = 0; i < regions.length; i++) {
-    const [x0, y0, x1, y1] = regions[i].box;
-    if (tx < x0 || tx >= x1 || ty < y0 || ty >= y1) continue;
+    if (!inArea(regions[i].area, tx, ty)) continue;
     if (info.coastal && !map.isShore(tile)) continue;
     return i;
   }
   return -1;
 }
 
-/** A region's box in map tiles, [x0, y0, x1, y1). */
+/** Even-odd point-in-polygon test (exact: comparisons and one division). */
+export function inArea(
+  area: readonly (readonly [number, number])[],
+  x: number,
+  y: number,
+): boolean {
+  let inside = false;
+  for (let i = 0, j = area.length - 1; i < area.length; j = i++) {
+    const [xi, yi] = area[i];
+    const [xj, yj] = area[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+/** The box around a region's outline in map tiles, [x0, y0, x1, y1). */
 export function resourceRegionTiles(
   map: { width(): number; height(): number },
   region: ResourceRegion,
 ): [number, number, number, number] {
   const sx = map.width() / THUMB_W;
   const sy = map.height() / THUMB_H;
-  const [x0, y0, x1, y1] = region.box;
+  const xs = region.area.map((p) => p[0]);
+  const ys = region.area.map((p) => p[1]);
+  const x0 = Math.min(...xs);
+  const y0 = Math.min(...ys);
+  const x1 = Math.max(...xs);
+  const y1 = Math.max(...ys);
   return [
     Math.floor(x0 * sx),
     Math.floor(y0 * sy),

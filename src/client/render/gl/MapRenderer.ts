@@ -21,7 +21,7 @@ import type {
   DeadUnitFx,
   GhostPreviewData,
   WorldEventVisual,
-  RegionHighlight,
+  RegionMask,
   CoastalBatteryVisual,
   NameEntry,
   NukeTelegraphData,
@@ -399,8 +399,8 @@ export class MapRenderer {
   }
 
   /** SovNation resource regions to light during placement. */
-  setRegionHighlights(regions: readonly RegionHighlight[]): void {
-    this.renderer?.setRegionHighlights(regions);
+  setRegionHighlights(mask: RegionMask | null): void {
+    this.renderer?.setRegionHighlights(mask);
   }
 
   /** SovNation world events to animate on the map. */

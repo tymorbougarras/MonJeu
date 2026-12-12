@@ -20,7 +20,7 @@ import type {
   DeadUnitFx,
   GhostPreviewData,
   WorldEventVisual,
-  RegionHighlight,
+  RegionMask,
   CoastalBatteryVisual,
   NameEntry,
   NukeTelegraphData,
@@ -1118,8 +1118,8 @@ export class GPURenderer {
     this.fxPass.updateAttackRings(rings);
   }
 
-  setRegionHighlights(regions: readonly RegionHighlight[]): void {
-    this.regionHighlightPass.setRegions(regions);
+  setRegionHighlights(mask: RegionMask | null): void {
+    this.regionHighlightPass.setMask(mask);
   }
 
   setCoastalBatteries(batteries: readonly CoastalBatteryVisual[]): void {
