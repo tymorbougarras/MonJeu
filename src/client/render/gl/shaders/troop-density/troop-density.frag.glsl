@@ -40,6 +40,6 @@ void main() {
   float h = hash(cell);
   float drift = 0.06 * sin(uTime * 0.7 + h * 6.2831);
   float dark = step(h + drift, f * 0.95);
-  float a = dark * (0.18 + 0.3 * f) + 0.07 * f;
+  float a = dark * (0.16 + 0.44 * f) + 0.08 * f;
   fragColor = vec4(0.06, 0.03, 0.09, a);
 }

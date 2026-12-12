@@ -45,7 +45,7 @@ export const INSTANT_CONQUEST_TILES = 100;
  * still reinforce it rather than open a new front. */
 const FRONT_MERGE_DISTANCE = 12;
 /** Stationed armies this close to a front join the attack launched on it. */
-export const FRONT_ARMY_JOIN_RADIUS = 24;
+export const FRONT_ARMY_JOIN_RADIUS = 32;
 
 export class AttackExecution implements Execution {
   private active: boolean = true;

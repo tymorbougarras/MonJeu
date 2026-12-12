@@ -11,6 +11,7 @@ import { Controller } from "../Controller";
 import { MapRenderer } from "../render/gl";
 import {
   DENSITY_FLOATS,
+  DensityScale,
   densityRadius,
   densityStrength,
 } from "../render/gl/passes/TroopDensityPass";
@@ -34,14 +35,21 @@ export class TroopDensityController implements Controller {
     if (this.ticks++ % REFRESH_TICKS !== 0) return;
     if (this.game.inSpawnPhase()) return;
     const out: number[] = [];
+    let scale: DensityScale = { maxTroops: 1, tiles: 1 };
     const push = (x: number, y: number, troops: number, owner: number) => {
       if (troops < 1) return;
-      const r = densityRadius(troops);
-      out.push(x, y, r, densityStrength(troops, r), owner);
+      const r = densityRadius(troops, scale);
+      const f = densityStrength(troops, r, scale);
+      if (f < 0.02) return;
+      out.push(x, y, r, f, owner);
     };
     for (const p of this.game.playerViews()) {
       if (!p.isAlive() || p.numTilesOwned() === 0) continue;
       const owner = p.smallID();
+      scale = {
+        maxTroops: this.game.config().maxTroops(p),
+        tiles: p.numTilesOwned(),
+      };
       for (const army of p.units(UnitType.Army)) {
         push(
           this.game.x(army.tile()),

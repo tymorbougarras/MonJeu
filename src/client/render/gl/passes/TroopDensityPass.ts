@@ -88,13 +88,34 @@ export class TroopDensityPass {
   }
 }
 
-/** A blob's radius (tiles) for a number of troops. */
-export function densityRadius(troops: number): number {
-  return Math.min(70, Math.max(5, 5 + Math.sqrt(Math.max(0, troops)) / 12));
+/**
+ * How a country's troops are scaled into density. Everything is relative to
+ * the country itself: its size and the most troops it can hold. Spread
+ * evenly, a full country reads light; an army holding half of it reads as a
+ * dark, compact mass; land with no troops near it stays bare.
+ */
+export interface DensityScale {
+  maxTroops: number;
+  tiles: number;
 }
 
-/** A blob's peak strength (0..1): troops per tile of its area, scaled. */
-export function densityStrength(troops: number, radius: number): number {
-  const perTile = troops / (Math.PI * radius * radius);
-  return Math.min(1, perTile / 35);
+/** A blob's radius (tiles): compact, growing with its share of the troops. */
+export function densityRadius(troops: number, scale: DensityScale): number {
+  const share = Math.max(0, troops) / Math.max(1, scale.maxTroops);
+  const span = Math.sqrt(Math.max(1, scale.tiles));
+  return Math.min(60, Math.max(4, span * (0.12 + 0.35 * Math.sqrt(share))));
+}
+
+/**
+ * A blob's peak strength (0..1): its troops per tile against the country's
+ * average when full. 2.5 times the average is the darkest.
+ */
+export function densityStrength(
+  troops: number,
+  radius: number,
+  scale: DensityScale,
+): number {
+  const perTile = (Math.max(0, troops) * 2.2) / (Math.PI * radius * radius);
+  const average = Math.max(1, scale.maxTroops) / Math.max(1, scale.tiles);
+  return Math.min(1, perTile / (average * 2.5));
 }

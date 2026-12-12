@@ -14,9 +14,9 @@ import type {
 import { ArmyExecution } from "./ArmyExecution";
 
 /** The most armies one "hold the borders" order splits into. */
-export const GARRISON_MAX_POSTS = 8;
+export const GARRISON_MAX_POSTS = 12;
 /** Border tiles per post: a short border gets fewer, larger posts. */
-const GARRISON_TILES_PER_POST = 60;
+const GARRISON_TILES_PER_POST = 20;
 /** The smallest army a post gets; below it, fewer posts. */
 const GARRISON_MIN_TROOPS = 500;
 
