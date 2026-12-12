@@ -2,6 +2,7 @@ import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   Difficulty,
   Gold,
+  PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { coastalBatteryRange } from "@sovnation/engine-lib/game/CoastalBattery";
@@ -15,7 +16,7 @@ import {
   worldEventFlagAt,
 } from "@sovnation/engine-lib/game/WorldEvents";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
-import { armyField } from "../../game/ArmyField";
+import { armyField, LOCAL_RADIUS } from "../../game/ArmyField";
 import { Game, Player } from "../../game/Game";
 import { worldEvents } from "../../game/WorldEventState";
 import { AirliftExecution } from "../air/AirliftExecution";
@@ -34,17 +35,20 @@ import { ConstructionExecution } from "../ConstructionExecution";
  * randomness comes from the nation's own PseudoRandom), so it needs no
  * snapshot of its own.
  *
- *  - Easy: none of it.
- *  - Medium: spreads its mass on its borders now and then, and brings it
- *    where it is attacked.
- *  - Hard: also brings mass to the front it attacks, airlifts troops
- *    behind weak enemies, and keeps one carrier and one submarine.
+ *  - Easy: only spreads its army on its borders (H) now and then.
+ *  - Medium: also brings its mass where it is attacked, to the front it
+ *    attacks, and masses it before an attack on the weakest stretch of a
+ *    weak neighbour's border.
+ *  - Hard: bigger armies, airlifts troops behind weak enemies, and keeps
+ *    one carrier and one submarine.
  *  - Impossible: bigger armies, more airlifts, two carriers and two subs.
  */
 interface Tuning {
   armyShare: number; // share of the mass moved per order
   maxArmies: number; // orders on the march at once
   offensiveArmies: boolean;
+  spreadOdds: number; // 1 in N quiet act ticks: spread on the borders (H)
+  massOdds: number; // 1 in N quiet act ticks: mass on a weak neighbour (0 = never)
   airliftOdds: number; // 1 in N attack ticks (0 = never)
   carriers: number;
   submarines: number;
@@ -54,9 +58,11 @@ interface Tuning {
 
 const TUNING: Record<Difficulty, Tuning> = {
   [Difficulty.Easy]: {
-    armyShare: 0,
-    maxArmies: 0,
+    armyShare: 0.5,
+    maxArmies: 1,
     offensiveArmies: false,
+    spreadOdds: 10,
+    massOdds: 0,
     airliftOdds: 0,
     carriers: 0,
     submarines: 0,
@@ -64,9 +70,11 @@ const TUNING: Record<Difficulty, Tuning> = {
     resources: false,
   },
   [Difficulty.Medium]: {
-    armyShare: 0.1,
+    armyShare: 0.15,
     maxArmies: 1,
-    offensiveArmies: false,
+    offensiveArmies: true,
+    spreadOdds: 6,
+    massOdds: 6,
     airliftOdds: 0,
     carriers: 0,
     submarines: 0,
@@ -74,9 +82,11 @@ const TUNING: Record<Difficulty, Tuning> = {
     resources: true,
   },
   [Difficulty.Hard]: {
-    armyShare: 0.15,
+    armyShare: 0.25,
     maxArmies: 2,
     offensiveArmies: true,
+    spreadOdds: 6,
+    massOdds: 4,
     airliftOdds: 8,
     carriers: 1,
     submarines: 1,
@@ -84,9 +94,11 @@ const TUNING: Record<Difficulty, Tuning> = {
     resources: true,
   },
   [Difficulty.Impossible]: {
-    armyShare: 0.2,
+    armyShare: 0.35,
     maxArmies: 3,
     offensiveArmies: true,
+    spreadOdds: 6,
+    massOdds: 3,
     airliftOdds: 4,
     carriers: 2,
     submarines: 2,
@@ -97,6 +109,8 @@ const TUNING: Record<Difficulty, Tuning> = {
 
 /** Border tiles inspected when looking for the front with a given enemy. */
 const FRONT_SEARCH_LIMIT = 4000;
+/** Border tiles sampled (evenly) when choosing where on a front to go. */
+const FRONT_SAMPLES = 400;
 
 export class NationModernBehavior {
   constructor(
@@ -136,8 +150,19 @@ export class NationModernBehavior {
     const troops = Math.floor(this.player.troops() * t.armyShare);
     if (troops < 500) return;
 
+    // Easy: only the borders, now and then.
+    if (t.massOdds === 0 && !t.offensiveArmies && t.spreadOdds > 0) {
+      if (mine.orders.length === 0 && this.random.chance(t.spreadOdds)) {
+        this.game.addExecution(
+          new BorderGarrisonExecution(this.player, troops),
+        );
+      }
+      return;
+    }
+
     // Defend first: bring mass to the biggest incoming attack.
     let enemy: Player | null = null;
+    let offense = false;
     let biggest = 0;
     for (const a of this.player.incomingAttacks()) {
       if (a.sourceTile() !== null) continue;
@@ -151,20 +176,26 @@ export class NationModernBehavior {
         const target = a.target();
         if (target.isPlayer() && a.sourceTile() === null) {
           enemy = target;
+          offense = true;
           break;
         }
       }
     }
+    if (enemy === null && t.massOdds > 0 && this.random.chance(t.massOdds)) {
+      // Quiet: mass on the weakest neighbouring country, ready to strike.
+      enemy = this.weakNeighbour();
+      offense = enemy !== null;
+    }
     if (enemy === null) {
       // Quiet: thicken the borders from time to time.
-      if (this.random.chance(6)) {
+      if (this.random.chance(t.spreadOdds)) {
         this.game.addExecution(
           new BorderGarrisonExecution(this.player, troops),
         );
       }
       return;
     }
-    const front = this.frontTile(enemy);
+    const front = this.frontTile(enemy, offense);
     if (front === null) return;
     // A march waits out a flood, a great cold or a sandstorm on the way.
     if (
@@ -180,18 +211,70 @@ export class NationModernBehavior {
     this.game.addExecution(new ArmyExecution(this.player, front, troops));
   }
 
-  /** One of our border tiles touching `enemy`'s land, or null. */
-  private frontTile(enemy: Player): TileRef | null {
+  /**
+   * One of our border tiles touching `enemy`'s land, or null: to strike
+   * (`offense`), where the enemy has the fewest troops; to defend, where we
+   * have the fewest.
+   */
+  private frontTile(enemy: Player, offense = false): TileRef | null {
     const found: TileRef[] = [];
+    // About FRONT_SAMPLES border tiles, spread over the whole border.
+    const border = this.player.borderTiles();
+    const stride = Math.max(1, Math.floor(border.size / FRONT_SAMPLES));
+    let i = 0;
+    for (const tile of border) {
+      if (i++ % stride !== 0) continue;
+      if (this.enemySide(tile, enemy) !== null) found.push(tile);
+    }
+    if (found.length === 0) return null;
+    const field = armyField(this.game);
+    if (field === null) return this.random.randElement(found);
+    // A handful of spots along the front, weighed by the troops near each.
+    let best: TileRef | null = null;
+    let bestMass = Infinity;
+    for (let i = 0; i < 8; i++) {
+      const tile = this.random.randElement(found);
+      const mass = field.restNear(
+        offense ? enemy : this.player,
+        tile,
+        LOCAL_RADIUS,
+      );
+      if (mass < bestMass) {
+        bestMass = mass;
+        best = tile;
+      }
+    }
+    return best;
+  }
+
+  /** The hostile neighbouring country with the fewest troops, or null. */
+  private weakNeighbour(): Player | null {
+    const ids = new Set<number>();
+    const buf: TileRef[] = [0, 0, 0, 0];
+    const me = this.player.smallID();
     let seen = 0;
     for (const tile of this.player.borderTiles()) {
       if (++seen > FRONT_SEARCH_LIMIT) break;
-      if (this.enemySide(tile, enemy) !== null) {
-        found.push(tile);
-        if (found.length >= 16) break;
+      const k = this.game.neighbors4(tile, buf);
+      for (let i = 0; i < k; i++) {
+        const o = this.game.ownerID(buf[i]);
+        if (o !== 0 && o !== me) ids.add(o);
       }
     }
-    return found.length === 0 ? null : this.random.randElement(found);
+    let best: Player | null = null;
+    for (const id of [...ids].sort((a, b) => a - b)) {
+      const n = this.game.playerBySmallID(id);
+      if (!n.isPlayer()) continue;
+      const other = n as Player;
+      if (other.type() === PlayerType.Bot) continue;
+      if (this.player.isFriendly(other) || !this.player.canAttackPlayer(other))
+        continue;
+      if (best === null || other.troops() < best.troops()) best = other;
+    }
+    // Only a neighbour clearly weaker than us is worth massing for.
+    if (best === null || best.troops() > this.player.troops() * 0.8)
+      return null;
+    return best;
   }
 
   private enemySide(tile: TileRef, enemy: Player): TileRef | null {
