@@ -193,3 +193,83 @@ describe("single-front attack", () => {
     expect(attack.troops()).toBeGreaterThan(pool * 0.5 + 4_000);
   });
 });
+
+describe("opposing attacks cancel only where they meet", () => {
+  test("a landing from the sea doesn't cancel against an attack elsewhere", () => {
+    defender.addTroops(50_000);
+    game.addExecution(
+      new AttackExecution(10_000, defender, attacker.id(), null, true),
+    );
+    game.executeNextTick();
+    expect(defender.outgoingAttacks()).toHaveLength(1);
+    // A boat lands on the south front and attacks from there.
+    game.addExecution(
+      new AttackExecution(
+        5_000,
+        attacker,
+        defender.id(),
+        game.ref(19, 70),
+        false,
+      ),
+    );
+    game.executeNextTick();
+    expect(defender.outgoingAttacks()).toHaveLength(1);
+    expect(attacker.outgoingAttacks()).toHaveLength(1);
+  });
+
+  test("two fronts far apart both go on", () => {
+    defender.addTroops(50_000);
+    game.addExecution(
+      new AttackExecution(
+        10_000,
+        defender,
+        attacker.id(),
+        null,
+        true,
+        game.ref(15, 10),
+      ),
+    );
+    game.executeNextTick();
+    game.addExecution(
+      new AttackExecution(
+        10_000,
+        attacker,
+        defender.id(),
+        null,
+        true,
+        game.ref(25, 70),
+      ),
+    );
+    game.executeNextTick();
+    expect(defender.outgoingAttacks()).toHaveLength(1);
+    expect(attacker.outgoingAttacks()).toHaveLength(1);
+  });
+
+  test("two fronts on the same stretch cancel out", () => {
+    defender.addTroops(50_000);
+    game.addExecution(
+      new AttackExecution(
+        10_000,
+        defender,
+        attacker.id(),
+        null,
+        true,
+        game.ref(15, 10),
+      ),
+    );
+    game.executeNextTick();
+    game.addExecution(
+      new AttackExecution(
+        4_000,
+        attacker,
+        defender.id(),
+        null,
+        true,
+        game.ref(25, 10),
+      ),
+    );
+    game.executeNextTick();
+    expect(attacker.outgoingAttacks()).toHaveLength(0);
+    expect(defender.outgoingAttacks()[0].troops()).toBeLessThan(10_000);
+  });
+});

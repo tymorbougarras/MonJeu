@@ -283,7 +283,7 @@ export class TransportShipExecution implements Execution {
           isWalledCoast(this.mg, this.target, this.dst)
         ) {
           this.boat.setTroops(
-            this.boat.troops() * (1 - COASTAL_WALL_LANDING_LOSS),
+            Math.floor(this.boat.troops() * (1 - COASTAL_WALL_LANDING_LOSS)),
           );
         }
         this.attacker.conquer(this.dst);

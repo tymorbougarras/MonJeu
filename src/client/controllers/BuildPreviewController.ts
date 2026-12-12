@@ -692,8 +692,7 @@ export class BuildPreviewController implements Controller {
     const ghost = this.uiState.ghostStructure;
     const type =
       ghost !== null && isResourceType(ghost) ? ghost : this.hoveredResource;
-    const hasRegions =
-      type !== null && this.game.config().resourceRegions();
+    const hasRegions = type !== null && this.game.config().resourceRegions();
     if (type === null || !hasRegions) {
       if (this.regionKey !== "") {
         this.regionKey = "";
@@ -843,7 +842,7 @@ export class BuildPreviewController implements Controller {
       return;
     }
 
-    const unit = buildables.find(
+    const unit = guardSelfNuke(this.game, buildables, tileRef).find(
       (u) => u.type === this.ghostUnit!.buildableUnit.type,
     );
     if (!unit) {
@@ -1380,9 +1379,11 @@ export class BuildPreviewController implements Controller {
           return;
         }
 
-        const unit = buildables.find(
-          (candidate) => candidate.type === confirmation.ghostType,
-        );
+        const unit = guardSelfNuke(
+          this.game,
+          buildables,
+          confirmation.tile,
+        ).find((candidate) => candidate.type === confirmation.ghostType);
         const batchSize = this.confirmationBatchSize(confirmation);
         if (
           !unit ||
@@ -1891,4 +1892,27 @@ export function buildRegionMask(
     }
   });
   return { x0, y0, w, h, data };
+}
+
+/**
+ * SovNation: a bomb aimed at your own land can't be fired from the map (a
+ * misclick there once wiped out a player's own cities): its ghost turns
+ * red and the click does nothing.
+ */
+export function guardSelfNuke(
+  game: GameView,
+  buildables: BuildableUnit[],
+  tile: TileRef | undefined | null,
+): BuildableUnit[] {
+  const isBomb = (t: UnitType) =>
+    t === UnitType.AtomBomb || t === UnitType.HydrogenBomb;
+  if (tile === undefined || tile === null) return buildables;
+  if (!buildables.some((u) => isBomb(u.type) && u.canBuild !== false)) {
+    return buildables;
+  }
+  const me = game.myPlayer();
+  if (me === null || game.owner(tile) !== me) return buildables;
+  return buildables.map((u) =>
+    isBomb(u.type) && u.canBuild !== false ? { ...u, canBuild: false } : u,
+  );
 }

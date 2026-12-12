@@ -181,7 +181,7 @@ export class AttackExecution implements Execution {
     this.mg.stats().attack(this._owner, this.target, this.startTroops);
 
     for (const incoming of this._owner.incomingAttacks()) {
-      if (incoming.attacker() === this.target) {
+      if (incoming.attacker() === this.target && this.clashesWith(incoming)) {
         // Target has opposing attack, cancel them out
         if (incoming.troops() > this.attack.troops()) {
           incoming.setTroops(incoming.troops() - this.attack.troops());
@@ -258,6 +258,22 @@ export class AttackExecution implements Execution {
    * whole border, or both single-front attacks whose fronts touch (the new
    * front tile lies near the other attack's current front line).
    */
+  /**
+   * Whether an attack the target is making on us meets this one, so the two
+   * cancel out. A landing from the sea meets nothing, and two fronts far
+   * apart on the border don't meet either: each goes its own way.
+   */
+  private clashesWith(other: Attack): boolean {
+    if (this.attack?.sourceTile() !== null || other.sourceTile() !== null) {
+      return false;
+    }
+    const mine = this.attack?.frontTile() ?? null;
+    const theirs = other.frontTile();
+    // An attack along the whole border meets every other one.
+    if (mine === null || theirs === null) return true;
+    return this.sameFront(other);
+  }
+
   private sameFront(other: Attack): boolean {
     const mine = this.attack?.frontTile() ?? null;
     const theirs = other.frontTile();
