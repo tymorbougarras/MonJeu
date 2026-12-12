@@ -33,6 +33,7 @@ import type {
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
 import { ShellExecution } from "./ShellExecution";
+import { hasWaterLineOfSight } from "./utils/WaterLineOfSight";
 
 /** A transport within this many tiles of its owner's warship is escorted. */
 export const CONVOY_ESCORT_RADIUS = 12;
@@ -323,6 +324,9 @@ export class WarshipExecution implements Execution {
 
       // A submerged submarine can't be targeted until it is revealed.
       if (type === UnitType.Submarine && !unit.isTargetable()) continue;
+
+      // SovNation: warships only fire at what they see across open water.
+      if (!hasWaterLineOfSight(mg, this.warship.tile(), unit.tile())) continue;
 
       // SovNation convoys: a transport sailing next to one of its owner's
       // warships is escorted; the escort must be sunk first.
