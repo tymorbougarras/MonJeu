@@ -64,7 +64,6 @@ export const BUILD_CATEGORIES: readonly BuildCategory[] = [
     items: [
       unit(UnitType.Warship, "warship", "warship"),
       unit(UnitType.AircraftCarrier, "carrier", "aircraft_carrier"),
-      unit(UnitType.Submarine, "submarine", "submarine"),
       { kind: "airlift", icon: "airlift", key: "airlift" },
       { kind: "fleet", icon: "fleet-order", key: "fleet_order" },
     ],
@@ -73,6 +72,8 @@ export const BUILD_CATEGORIES: readonly BuildCategory[] = [
     key: "nuclear",
     icon: "cat-nuclear",
     items: [
+      // The nuclear submarine is a mobile silo: it belongs with the bombs.
+      unit(UnitType.Submarine, "submarine", "submarine"),
       unit(UnitType.MissileSilo, "missile-silo", "missile_silo"),
       unit(UnitType.AtomBomb, "atom-bomb", "atom_bomb", false),
       unit(UnitType.HydrogenBomb, "hydrogen-bomb", "hydrogen_bomb", false),

@@ -3954,17 +3954,24 @@
     },
     "title": "Tutorial"
   },
+  "unit_info": {
+    "health": "Health: {health}",
+    "troops": "Troops: {troops}"
+  },
   "unit_type": {
     "aircraft_carrier": "Aircraft Carrier",
     "airlift": "Airlift",
     "airport": "Airport",
+    "army": "Army",
     "atom_bomb": "Atom Bomb",
     "boat": "Boat",
+    "cargo_plane": "Cargo Plane",
     "city": "City",
     "coastal_battery": "Coastal Battery",
     "defense_post": "Defense Post",
     "factory": "Factory",
     "farm": "Farm",
+    "fighter_jet": "Fighter Jet",
     "fishery": "Fishery",
     "fleet_order": "Fleet order",
     "gas_field": "Gas Field",
@@ -3980,6 +3987,8 @@
     "rare_earth_mine": "Rare Earth Mine",
     "sam_launcher": "SAM Launcher",
     "submarine": "Nuclear Submarine",
+    "trade_ship": "Trade Ship",
+    "transport_plane": "Transport Plane",
     "uranium_mine": "Uranium Mine",
     "warship": "Warship"
   },

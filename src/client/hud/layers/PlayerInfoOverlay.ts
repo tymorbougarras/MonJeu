@@ -99,6 +99,34 @@ function distSortUnitWorld(coord: { x: number; y: number }, game: GameView) {
   };
 }
 
+/** Ships the hover panel finds anywhere within 50 tiles over the sea. */
+const NAVAL_HOVER_TYPES = [
+  UnitType.Warship,
+  UnitType.AircraftCarrier,
+  UnitType.Submarine,
+  UnitType.TradeShip,
+  UnitType.TransportShip,
+];
+/** Units the hover panel names when the cursor is right on them. */
+const HOVER_UNIT_TYPES = [
+  ...NAVAL_HOVER_TYPES,
+  UnitType.FighterJet,
+  UnitType.CargoPlane,
+  UnitType.TransportPlane,
+  UnitType.Army,
+];
+const UNIT_TYPE_KEY: Partial<Record<UnitType, string>> = {
+  [UnitType.Warship]: "warship",
+  [UnitType.AircraftCarrier]: "aircraft_carrier",
+  [UnitType.Submarine]: "submarine",
+  [UnitType.TradeShip]: "trade_ship",
+  [UnitType.TransportShip]: "boat",
+  [UnitType.FighterJet]: "fighter_jet",
+  [UnitType.CargoPlane]: "cargo_plane",
+  [UnitType.TransportPlane]: "transport_plane",
+  [UnitType.Army]: "army",
+};
+
 @customElement("player-info-overlay")
 export class PlayerInfoOverlay extends LitElement implements Controller {
   @property({ type: Object })
@@ -306,6 +334,13 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     return null;
   }
 
+  /** A submerged enemy submarine stays secret, as on the map. */
+  private hiddenSub(u: UnitView): boolean {
+    if (u.type() !== UnitType.Submarine || u.targetable()) return false;
+    const me = this.game.myPlayer();
+    return me === null || (u.owner() !== me && !me.isFriendly(u.owner()));
+  }
+
   public maybeShow(x: number, y: number) {
     this.hide();
     const worldCoord = this.transform.screenToWorldCoordinates(x, y);
@@ -319,6 +354,23 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     const owner = this.game.owner(tile);
     this.terrainNote = this.terrainNoteAt(tile);
 
+    // SovNation: a ship, plane or army under the cursor (within ~18 screen
+    // px) names its owner first, over land as over sea.
+    const reach = Math.max(1.5, 18 / Math.max(this.transform.scale, 1e-3));
+    const hovered = this.game
+      .units(...HOVER_UNIT_TYPES)
+      .filter(
+        (u) =>
+          u.isActive() &&
+          euclideanDistWorld(worldCoord, u.tile(), this.game) < reach,
+      )
+      .sort(distSortUnitWorld(worldCoord, this.game));
+    if (hovered.length > 0) {
+      this.unit = hovered[0];
+      this.setVisible(true);
+      return;
+    }
+
     if (owner && owner.isPlayer()) {
       this.player = owner as PlayerView;
       this.tile = tile;
@@ -331,8 +383,12 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
       this.setVisible(true);
     } else if (!this.game.isLand(tile)) {
       const units = this.game
-        .units(UnitType.Warship, UnitType.TradeShip, UnitType.TransportShip)
-        .filter((u) => euclideanDistWorld(worldCoord, u.tile(), this.game) < 50)
+        .units(...NAVAL_HOVER_TYPES)
+        .filter(
+          (u) =>
+            !this.hiddenSub(u) &&
+            euclideanDistWorld(worldCoord, u.tile(), this.game) < 50,
+        )
         .sort(distSortUnitWorld(worldCoord, this.game));
 
       if (units.length > 0) {
@@ -1077,19 +1133,27 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
           ${unit.owner().displayName()}
         </div>
         <div class="mt-1">
-          <div class="text-sm opacity-80">${unit.type()}</div>
+          <div class="text-sm opacity-80">
+            ${translateText("unit_type." + UNIT_TYPE_KEY[unit.type()])}
+          </div>
           ${
             unit.hasHealth()
-              ? html` <div class="text-sm">Health: ${unit.health()}</div> `
+              ? html`<div class="text-sm">
+                  ${translateText("unit_info.health", {
+                    health: unit.health(),
+                  })}
+                </div>`
               : ""
           }
           ${
-            unit.type() === UnitType.TransportShip
-              ? html`
-                  <div class="text-sm">
-                    Troops: ${renderTroops(unit.troops())}
-                  </div>
-                `
+            unit.type() === UnitType.TransportShip ||
+            unit.type() === UnitType.TransportPlane ||
+            unit.type() === UnitType.Army
+              ? html`<div class="text-sm">
+                  ${translateText("unit_info.troops", {
+                    troops: renderTroops(unit.troops()),
+                  })}
+                </div>`
               : ""
           }
         </div>

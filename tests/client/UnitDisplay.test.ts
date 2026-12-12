@@ -1982,7 +1982,7 @@ describe("what a build tile holds", () => {
       expect(key(display, "city")?.textContent?.trim()).toBe("1");
       expect(key(display, "port")?.textContent?.trim()).toBe("4");
       expect(key(display, "defense_post")?.textContent?.trim()).toBe("1");
-      expect(key(display, "atom_bomb")?.textContent?.trim()).toBe("2");
+      expect(key(display, "atom_bomb")?.textContent?.trim()).toBe("3");
       expect(classes(key(display, "city"))).toEqual(
         expect.arrayContaining(["bg-white/10", "rounded-[5px]", "truncate"]),
       );
