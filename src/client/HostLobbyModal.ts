@@ -107,7 +107,7 @@ const PENDING_SCENARIO_MS = 10_000;
 @customElement("host-lobby-modal")
 export class HostLobbyModal extends BaseModal {
   @state() private selectedMap: GameMapType = SOV_DEFAULT_MAP;
-  @state() private selectedDifficulty: Difficulty = Difficulty.Easy;
+  @state() private selectedDifficulty: Difficulty = Difficulty.Medium;
   @state() private nations: number = 0;
   @state() private defaultNationCount: number = 0;
   @state() private gameMode: GameMode = GameMode.FFA;
@@ -1348,7 +1348,7 @@ export class HostLobbyModal extends BaseModal {
     // Reset all transient form state to ensure clean slate
     this.selectedPresetName = "";
     this.selectedMap = SOV_DEFAULT_MAP;
-    this.selectedDifficulty = Difficulty.Easy;
+    this.selectedDifficulty = Difficulty.Medium;
     this.nations = 0;
     this.defaultNationCount = 0;
     this.gameMode = GameMode.FFA;

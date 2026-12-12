@@ -156,7 +156,8 @@ const TUTORIAL_DISABLED_UNITS: UnitType[] = [
 
 const DEFAULT_OPTIONS = {
   selectedMap: SOV_DEFAULT_MAP,
-  selectedDifficulty: Difficulty.Easy,
+  // SovNation: Medium nations build, mass and strike; Easy ones barely move.
+  selectedDifficulty: Difficulty.Medium,
   bots: 400,
   infiniteGold: false,
   infiniteTroops: false,
