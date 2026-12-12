@@ -200,7 +200,14 @@ describe("Tutorial scenario", () => {
         if (e === undefined) return [];
         const intents: StampedIntent[] = [];
         const mySilo = me.units(UnitType.MissileSilo)[0];
-        if (!nuked && mySilo !== undefined && !mySilo.isInCooldown()) {
+        // A silo taken while the kingdom was still building it fires once
+        // it is finished, as the build menu allows.
+        if (
+          !nuked &&
+          mySilo !== undefined &&
+          !mySilo.isInCooldown() &&
+          !mySilo.isUnderConstruction()
+        ) {
           nuked = true;
           // At their port, as the overlay asks.
           intents.push({

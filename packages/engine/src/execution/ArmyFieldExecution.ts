@@ -2,7 +2,12 @@ import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { zInt } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
-import { ArmyField, armyField, FIELD_STEP } from "../game/ArmyField";
+import {
+  ArmyField,
+  armyField,
+  FIELD_STEP,
+  FieldDelta,
+} from "../game/ArmyField";
 import { Execution, Game, Player } from "../game/Game";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import type {
@@ -22,6 +27,8 @@ export class ArmyFieldExecution implements Execution {
   private pending: ReturnType<ArmyField["toState"]> | null = null;
   /** Whether the last update told of marching troops (to send the end). */
   private hadMarching = false;
+  /** Changes of the players stepped since the last update. */
+  private gathered: FieldDelta = { owners: [], cells: [], values: [] };
 
   init(mg: Game): void {
     this.mg = mg;
@@ -53,9 +60,20 @@ export class ArmyFieldExecution implements Execution {
 
   tick(ticks: number): void {
     if (this.mg === null || this.field === null) return;
-    if (ticks % FIELD_STEP !== 0) return;
-    this.field.step();
-    const d = this.field.delta();
+    // One share of the players steps on each tick (see stepPhase), and
+    // their changes are gathered; they go to the client together once per
+    // FIELD_STEP ticks.
+    const phase = ticks % FIELD_STEP;
+    this.field.stepPhase(phase);
+    const part = this.field.delta(phase);
+    const d = this.gathered;
+    for (let i = 0; i < part.cells.length; i++) {
+      d.owners.push(part.owners[i]);
+      d.cells.push(part.cells[i]);
+      d.values.push(part.values[i]);
+    }
+    if (phase !== FIELD_STEP - 1) return;
+    this.gathered = { owners: [], cells: [], values: [] };
     const marching: number[] = [];
     for (const f of this.field.allFields()) {
       const m = f.marching();
@@ -95,6 +113,8 @@ export class ArmyFieldExecution implements Execution {
   }
 
   restoreSnapshot(s: ArmyFieldExecState, r: SnapshotReader): void {
+    // Not stored: the restored field sends every cell anew anyway.
+    this.gathered = { owners: [], cells: [], values: [] };
     if (s.initialized) {
       this.mg = r.game;
       this.field = armyField(r.game) ?? new ArmyField(r.game);

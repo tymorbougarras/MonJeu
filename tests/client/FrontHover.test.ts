@@ -1,0 +1,92 @@
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
+import { PlayerInfo, PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import { frontSegment } from "@sovnation/engine-lib/game/Front";
+import { Game, Player } from "@sovnation/engine/game/Game";
+import {
+  frontGlowDepth,
+  frontHoverRadius,
+  frontMask,
+  frontTargetNear,
+  FRONT_HOVER_RADIUS,
+  FRONT_MASK_VALUE,
+} from "../../src/client/controllers/FrontHoverController";
+import type { GameView, PlayerView } from "../../src/client/view";
+import { setup } from "../util/Setup";
+
+/**
+ * The front under the cursor, from either side of the line. On plains
+ * (100×100, all land): a holds x∈[0,20), b x∈[20,40), for y∈[0,40); the
+ * rest is wilderness. The engine Game answers the same questions as the
+ * client's GameView here.
+ */
+let game: Game;
+let a: Player;
+let b: Player;
+
+function rect(p: Player, x0: number, y0: number, x1: number, y1: number) {
+  for (let x = x0; x < x1; x++) {
+    for (let y = y0; y < y1; y++) p.conquer(game.ref(x, y));
+  }
+}
+
+const view = () => game as unknown as GameView;
+const me = () => a as unknown as PlayerView;
+
+beforeEach(async () => {
+  game = await setup("plains", {}, [
+    new PlayerInfo("a", PlayerType.Human, null, "a_id"),
+    new PlayerInfo("b", PlayerType.Human, null, "b_id"),
+  ]);
+  a = game.player("a_id");
+  b = game.player("b_id");
+  rect(a, 0, 0, 20, 40);
+  rect(b, 20, 0, 40, 40);
+});
+
+test("on the enemy's land, the press attacks its owner", () => {
+  expect(frontTargetNear(view(), me(), game.ref(25, 10), 10)).toBe(b.smallID());
+});
+
+test("on our own land near the line, it attacks the neighbour across", () => {
+  expect(frontTargetNear(view(), me(), game.ref(15, 10), 10)).toBe(b.smallID());
+  // Nearer the wilderness to the south: the wilderness.
+  expect(frontTargetNear(view(), me(), game.ref(10, 37), 10)).toBe(0);
+  // Deep inside, out of reach: nothing.
+  expect(frontTargetNear(view(), me(), game.ref(5, 15), 10)).toBeNull();
+});
+
+test("an ally's border is never a front", () => {
+  vi.spyOn(a, "isFriendly").mockImplementation((p) => p === b);
+  expect(frontTargetNear(view(), me(), game.ref(25, 10), 10)).toBeNull();
+  // From our side, the wilderness further away is the front instead.
+  expect(frontTargetNear(view(), me(), game.ref(18, 33), 10)).toBe(0);
+});
+
+test("zoomed out, the reach and the glow grow so they stay visible", () => {
+  expect(frontHoverRadius(4)).toBe(FRONT_HOVER_RADIUS);
+  expect(frontHoverRadius(0.5)).toBeGreaterThan(FRONT_HOVER_RADIUS);
+  expect(frontHoverRadius(0.01)).toBe(48);
+  expect(frontGlowDepth(4)).toBe(4);
+  expect(frontGlowDepth(0.5)).toBeGreaterThan(4);
+});
+
+test("the lit band covers both sides of the line", () => {
+  const seg = frontSegment(
+    game.map(),
+    a.smallID(),
+    b.smallID(),
+    game.ref(15, 10),
+    false,
+    10,
+  );
+  expect(seg.length).toBe(40);
+  const mask = frontMask(game.map(), seg, b.smallID(), a.smallID(), 4);
+  const at = (t: TileRef) =>
+    mask.data[(game.y(t) - mask.y0) * mask.w + (game.x(t) - mask.x0)];
+  expect(at(game.ref(19, 10))).toBe(FRONT_MASK_VALUE);
+  // The enemy side, 4 deep; our side, 2 deep.
+  expect(at(game.ref(23, 10))).toBe(FRONT_MASK_VALUE + 2);
+  expect(at(game.ref(17, 10))).toBeGreaterThan(FRONT_MASK_VALUE);
+  expect(mask.x0).toBe(17);
+  expect(mask.x0 + mask.w - 1).toBe(23);
+});

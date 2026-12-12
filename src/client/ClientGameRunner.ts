@@ -38,6 +38,10 @@ import { ClientEnv } from "../client/ClientEnv";
 import { exitGame, reloadForUpdate, translateText } from "../client/Utils";
 import { rememberAdmitted } from "./AdmittedLobbies";
 import { clearSavedLooks } from "./components/card/SavedLooks";
+import {
+  frontHoverRadius,
+  frontTargetNear,
+} from "./controllers/FrontHoverController";
 import { MapLayerController } from "./controllers/MapLayerController";
 import { cancelPendingResume, setGameInProgress } from "./Cosmetics";
 import { CrowdControlController } from "./crowdcontrol/CrowdControlController";
@@ -826,6 +830,16 @@ function mountWebGLFrameLoop(
     if (firstUnit === undefined) return;
     view.showMoveIndicator(tx, ty, firstUnit.owner().smallID());
   });
+  // SovNation: the same chevrons where an army march (G, the Move the army
+  // button, a boat's troops) or an airlift is headed, so every order shows
+  // where it goes at once, before the tint gets there.
+  const showOrderTarget = (tile: number) => {
+    const me = gameView.myPlayer();
+    if (me === null || !gameView.isValidRef(tile)) return;
+    view.showMoveIndicator(gameView.x(tile), gameView.y(tile), me.smallID());
+  };
+  eventBus.on(SendArmyIntentEvent, (e) => showOrderTarget(e.tile));
+  eventBus.on(SendAirliftIntentEvent, (e) => showOrderTarget(e.tile));
 
   // Self-driving RAF: syncCamera reads the latest camera state from
   // TransformHandler, pushes it to WebGL, and synchronously invokes the
@@ -1664,6 +1678,26 @@ export class ClientGameRunner {
         this.eventBus.emit(new BuildBarChangedEvent());
       }
       return;
+    }
+    // SovNation: a press on our own land near a border attacks the stretch
+    // lit under the cursor (FrontHoverController), from our side.
+    if (this.gameView.owner(tile) === this.myPlayer) {
+      const target = frontTargetNear(
+        this.gameView,
+        this.myPlayer,
+        tile,
+        frontHoverRadius(this.renderer.transformHandler.scale),
+      );
+      if (target !== null) {
+        this.eventBus.emit(
+          new SendAttackIntentEvent(
+            this.gameView.playerBySmallID(target).id(),
+            this.myPlayer.troops() * this.renderer.uiState.attackRatio,
+            tile,
+          ),
+        );
+        return;
+      }
     }
     this.myPlayer
       .actions(tile, [UnitType.TransportShip])

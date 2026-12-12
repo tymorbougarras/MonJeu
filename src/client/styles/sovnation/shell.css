@@ -217,29 +217,29 @@ sov-home {
 }
 .sn-emblem-halo {
   /* MUN'int sets its logo on a disc with a gold ring around it: here a
-     night disc, so the emblem never sits on the busy backdrop, and gold
-     pixel rays turning a step at a time around it. */
+     night disc, so the emblem never sits on the busy backdrop, a gold ring,
+     and a ring of white dots turning a step at a time. */
   position: absolute;
   inset: -14%;
-  background:
-    radial-gradient(
-      circle closest-side,
-      var(--sn-night) 0 74%,
-      transparent 74%
-    ),
-    repeating-conic-gradient(
-      from 0deg,
-      rgb(215 180 106 / 0.32) 0 5deg,
-      transparent 5deg 22.5deg
-    );
-  mask: radial-gradient(circle closest-side, #000 0 100%, transparent 100%);
+  background: radial-gradient(
+    circle closest-side,
+    var(--sn-night) 0 72%,
+    var(--sn-gold) 72% 75%,
+    transparent 75% 84%,
+    rgb(255 255 255 / 0.85) 84% 87%,
+    transparent 87%
+  );
+  mask:
+    radial-gradient(circle closest-side, #000 0 80%, transparent 80%),
+    repeating-conic-gradient(from 0deg, #000 0 6deg, transparent 6deg 30deg);
+  mask-composite: add;
 }
 :root:not(.reduce-motion) .sn-emblem-halo {
-  animation: sn-rays 8s steps(8) infinite;
+  animation: sn-rays 12s steps(12) infinite;
 }
 @keyframes sn-rays {
   to {
-    transform: rotate(22.5deg);
+    transform: rotate(30deg);
   }
 }
 .sn-emblem-shine {
@@ -557,8 +557,14 @@ sov-footer {
 
 @media (max-width: 860px) {
   .sn-home {
-    grid-template-columns: 1fr;
+    /* minmax(0, …): a long name or the tagline never widens the column
+       past the screen. */
+    grid-template-columns: minmax(0, 1fr);
     max-width: 30rem;
+    padding: 0 16px;
+  }
+  .sn-col {
+    min-width: 0;
   }
   .sn-emblem {
     --size: 160px;
@@ -570,6 +576,16 @@ sov-footer {
 @media (max-width: 640px) {
   .sn-footer {
     padding: 16px 16px 64px;
+  }
+  /* Phones: the emblem alone in the top bar, links tighter. */
+  .sn-nav {
+    padding-inline: 12px;
+  }
+  .sn-brand-word {
+    display: none;
+  }
+  .sn-nav-link {
+    font-size: 15px;
   }
   .sn-lang {
     top: auto;

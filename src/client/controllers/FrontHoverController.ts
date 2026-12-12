@@ -1,13 +1,18 @@
 /**
  * FrontHoverController — SovNation: with the pointer near a border it can
- * attack, the stretch a click would attack lights up like a button, on both
- * sides of the line. It is the very stretch the engine attacks
+ * attack, on either side of the line, the stretch a click would attack
+ * lights up like a button. It is the very stretch the engine attacks
  * (engine-lib/game/Front), so the player sees where the blow will land,
  * wherever their troops stand: a surprise attack is always one click away.
+ * A click on the player's own land near the line attacks that stretch too
+ * (see frontTargetNear and ClientGameRunner.inputEvent).
  */
 
 import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
-import { frontSegment } from "@sovnation/engine-lib/game/Front";
+import {
+  FRONT_SEARCH_RADIUS,
+  frontSegment,
+} from "@sovnation/engine-lib/game/Front";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
 import { MouseMoveEvent } from "../InputHandler";
@@ -17,8 +22,69 @@ import { TransformHandler } from "../TransformHandler";
 import { UIState } from "../UIState";
 import { GameView, PlayerView } from "../view";
 
-/** How near the border the pointer has to be, in tiles. */
+/** How near the border the pointer has to be, in tiles, zoomed in. */
 export const FRONT_HOVER_RADIUS = 10;
+/** ...and in screen pixels zoomed out, so a far view still finds it. */
+const FRONT_HOVER_PX = 28;
+
+/** The hover reach in tiles at `scale` (screen pixels per tile). */
+export function frontHoverRadius(scale: number): number {
+  const r = Math.round(FRONT_HOVER_PX / Math.max(0.05, scale));
+  return Math.max(FRONT_HOVER_RADIUS, Math.min(FRONT_SEARCH_RADIUS, r));
+}
+
+/**
+ * Who a press at `tile` attacks: the owner of the land there when it is
+ * attackable, or, on the player's own land, the attackable neighbour whose
+ * border is nearest within `radius` (0 for the wilderness). Null when the
+ * press attacks nobody.
+ */
+export function frontTargetNear(
+  game: GameView,
+  me: PlayerView,
+  tile: TileRef,
+  radius: number,
+): number | null {
+  if (!game.isLand(tile) || game.isImpassable(tile)) return null;
+  const mine = me.smallID();
+  const attackable = (owner: number) => {
+    if (owner === mine) return false;
+    if (owner === 0) return true;
+    const other = game.playerBySmallID(owner);
+    return (
+      other.isPlayer() &&
+      !me.isFriendly(other as PlayerView) &&
+      !(other as PlayerView).isFriendly(me)
+    );
+  };
+  const owner = game.ownerID(tile);
+  if (owner !== mine) return attackable(owner) ? owner : null;
+  // Own land: the nearest of our border tiles with attackable land beside.
+  const fx = game.x(tile);
+  const fy = game.y(tile);
+  const buf: TileRef[] = [0, 0, 0, 0];
+  const map = game as unknown as GameMap;
+  for (let r = 0; r <= radius; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const x = fx + dx;
+        const y = fy + dy;
+        if (!game.isValidCoord(x, y)) continue;
+        const t = game.ref(x, y);
+        if (game.ownerID(t) !== mine) continue;
+        const n = map.neighbors4(t, buf);
+        for (let i = 0; i < n; i++) {
+          const nb = buf[i];
+          if (!game.isLand(nb) || game.isImpassable(nb)) continue;
+          const o = game.ownerID(nb);
+          if (attackable(o)) return o;
+        }
+      }
+    }
+  }
+  return null;
+}
 /** Mask value the highlight pass draws as a front. */
 export const FRONT_MASK_VALUE = 4;
 
@@ -79,79 +145,76 @@ export class FrontHoverController implements Controller {
       return;
     }
     const tile = this.game.ref(cell.x, cell.y);
-    if (!this.game.isLand(tile) || this.game.isImpassable(tile)) {
+    const scale = this.transformHandler.scale;
+    const radius = frontHoverRadius(scale);
+    const target = frontTargetNear(this.game, me, tile, radius);
+    if (target === null) {
       this.clear();
       return;
     }
-    const target = this.game.ownerID(tile);
     const mine = me.smallID();
-    if (target === mine) {
-      this.clear();
-      return;
-    }
-    if (target !== 0) {
-      const other = this.game.playerBySmallID(target);
-      if (
-        !other.isPlayer() ||
-        me.isFriendly(other as PlayerView) ||
-        (other as PlayerView).isFriendly(me)
-      ) {
-        this.clear();
-        return;
-      }
-    }
-    const key = `${target}|${cell.x >> 2}|${cell.y >> 2}`;
+    const key = `${target}|${cell.x >> 2}|${cell.y >> 2}|${radius}`;
     if (!force && key === this.lastKey) return;
     const map = this.game as unknown as GameMap;
-    const segment = frontSegment(
-      map,
-      mine,
-      target,
-      tile,
-      target === 0,
-      FRONT_HOVER_RADIUS,
-    );
+    const segment = frontSegment(map, mine, target, tile, target === 0, radius);
     if (segment.length === 0) {
       this.clear();
       return;
     }
     this.lastKey = key;
-    this.view.setFrontHover(frontMask(map, segment, target));
+    this.view.setFrontHover(
+      frontMask(map, segment, target, mine, frontGlowDepth(scale)),
+    );
   }
 }
 
-/** How deep the glow reaches across the line, in tiles. */
+/** How deep the glow reaches across the line, in tiles, zoomed in. */
 const FRONT_GLOW_DEPTH = 4;
+/** ...and in screen pixels zoomed out, so the band stays easy to see. */
+const FRONT_GLOW_PX = 9;
+
+export function frontGlowDepth(scale: number): number {
+  const d = Math.round(FRONT_GLOW_PX / Math.max(0.05, scale));
+  return Math.max(FRONT_GLOW_DEPTH, Math.min(24, d));
+}
 
 /**
- * The lit band of a front: the owner's segment tiles (FRONT_MASK_VALUE)
- * and the target's land behind them, fading over FRONT_GLOW_DEPTH tiles
- * (FRONT_MASK_VALUE + 1 for the first half, + 2 beyond).
+ * The lit band of a front: the owner's segment tiles (FRONT_MASK_VALUE),
+ * the target's land behind them fading over `glow` tiles (FRONT_MASK_VALUE
+ * + 1 for the first half, + 2 beyond) and a thinner fade on the owner's
+ * side, so the line reads like a button on both sides.
  */
 export function frontMask(
   map: GameMap,
   segment: readonly TileRef[],
   target: number,
+  owner: number = -1,
+  glow: number = FRONT_GLOW_DEPTH,
 ): RegionMask {
   const depth = new Map<TileRef, number>();
   for (const t of segment) depth.set(t, 0);
   const buf: TileRef[] = [0, 0, 0, 0];
-  let layer: TileRef[] = [...segment];
-  for (let d = 1; d <= FRONT_GLOW_DEPTH && layer.length > 0; d++) {
-    const next: TileRef[] = [];
-    for (const t of layer) {
-      const n = map.neighbors4(t, buf);
-      for (let i = 0; i < n; i++) {
-        const nb = buf[i];
-        if (depth.has(nb) || map.ownerID(nb) !== target || !map.isLand(nb)) {
-          continue;
+  const spread = (side: number, reach: number) => {
+    let layer: TileRef[] = [...segment];
+    for (let d = 1; d <= reach && layer.length > 0; d++) {
+      const next: TileRef[] = [];
+      for (const t of layer) {
+        const n = map.neighbors4(t, buf);
+        for (let i = 0; i < n; i++) {
+          const nb = buf[i];
+          if (depth.has(nb) || map.ownerID(nb) !== side || !map.isLand(nb)) {
+            continue;
+          }
+          // Scaled to the target side's depth, so both fade alike.
+          depth.set(nb, Math.max(1, Math.round((d * glow) / reach)));
+          next.push(nb);
         }
-        depth.set(nb, d);
-        next.push(nb);
       }
+      layer = next;
     }
-    layer = next;
-  }
+  };
+  spread(target, glow);
+  if (owner >= 0) spread(owner, Math.max(1, Math.round(glow / 2)));
   let x0 = Infinity;
   let y0 = Infinity;
   let x1 = -Infinity;
@@ -169,7 +232,7 @@ export function frontMask(
     const v =
       d === 0
         ? FRONT_MASK_VALUE
-        : d <= FRONT_GLOW_DEPTH / 2
+        : d <= glow / 2
           ? FRONT_MASK_VALUE + 1
           : FRONT_MASK_VALUE + 2;
     data[(map.y(t) - y0) * w + (map.x(t) - x0)] = v;

@@ -494,18 +494,17 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   }
 
   private displayUnitCount(player: PlayerView, type: UnitType, icon: string) {
-    return !this.game.config().isUnitDisabled(type)
-      ? html`<div
-          class="flex items-center justify-center gap-0.5 lg:gap-1 p-0.5 lg:p-1 border rounded-md border-gray-500 text-[10px] lg:text-xs w-9 lg:w-12 h-6 lg:h-7"
-          translate="no"
-        >
-          <img
-            src=${icon}
-            class="w-3 h-3 lg:w-4 lg:h-4 object-contain shrink-0"
-          />
-          <span>${player.totalUnitLevels(type)}</span>
-        </div>`
-      : "";
+    if (this.game.config().isUnitDisabled(type)) return "";
+    // SovNation: only what the country has; a row of zeros is noise.
+    const count = player.totalUnitLevels(type);
+    if (count === 0) return "";
+    return html`<div
+      class="flex items-center justify-center gap-0.5 lg:gap-1 p-0.5 lg:p-1 border rounded-md border-gray-500 text-[10px] lg:text-xs w-9 lg:w-12 h-6 lg:h-7"
+      translate="no"
+    >
+      <img src=${icon} class="w-3 h-3 lg:w-4 lg:h-4 object-contain shrink-0" />
+      <span>${count}</span>
+    </div>`;
   }
 
   private allianceExpirationText(alliance: AllianceView) {

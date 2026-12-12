@@ -95,7 +95,10 @@ export class FrontsPanel extends LitElement implements Controller {
     const room = window.innerHeight - top - BOTTOM_RESERVE_PX;
     this.style.top = `${Math.round(top)}px`;
     this.style.transform = "none";
-    this.style.setProperty("--fronts-max", `${Math.max(0, Math.round(room))}px`);
+    this.style.setProperty(
+      "--fronts-max",
+      `${Math.max(0, Math.round(room))}px`,
+    );
     if (room < MIN_LIST_PX && this.open) {
       this.open = false;
       this.autoFolded = true;
@@ -187,30 +190,34 @@ export class FrontsPanel extends LitElement implements Controller {
                       <button
                         type="button"
                         class="fronts-go"
-                        title=${translateText("fronts.go_hint")}
+                        title=${`${r.attacker.displayName()} → ${r.target.displayName()} · ${translateText("fronts.go_hint")}`}
                         @click=${() => this.goTo(r)}
                       >
-                        ${this.swatch(r.attacker)}
-                        <span class="fronts-name"
-                          >${r.attacker.displayName()}</span
-                        >
-                        <of-icon
-                          name="chevron-right"
-                          size="12"
-                          class="fronts-arrow"
-                        ></of-icon>
-                        ${this.swatch(r.target)}
-                        <span class="fronts-name"
-                          >${r.target.displayName()}</span
-                        >
-                        <span class="fronts-troops"
-                          >${renderTroops(r.attack.troops)}</span
-                        >
-                        <of-icon
-                          name="focus"
-                          size="14"
-                          class="fronts-eye"
-                        ></of-icon>
+                        <span class="fronts-pair">
+                          ${this.swatch(r.attacker)}
+                          <span class="fronts-name"
+                            >${r.attacker.displayName()}</span
+                          >
+                          <of-icon
+                            name="chevron-right"
+                            size="12"
+                            class="fronts-arrow"
+                          ></of-icon>
+                          ${this.swatch(r.target)}
+                          <span class="fronts-name"
+                            >${r.target.displayName()}</span
+                          >
+                        </span>
+                        <span class="fronts-meta">
+                          <span class="fronts-troops"
+                            >${renderTroops(r.attack.troops)}</span
+                          >
+                          <of-icon
+                            name="focus"
+                            size="14"
+                            class="fronts-eye"
+                          ></of-icon>
+                        </span>
                       </button>
                     </li>`,
                 )}

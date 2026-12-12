@@ -685,8 +685,9 @@ body.in-game .fronts-list {
 }
 body.in-game .fronts-go {
   display: flex;
-  align-items: center;
-  gap: 4px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
   width: 100%;
   padding: 4px 6px;
   border-radius: var(--hud-radius-sm);
@@ -726,12 +727,21 @@ body.in-game .fronts-swatch {
   border-radius: 999px;
   box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.4);
 }
+/* Names on their own line (full width), troops and the focus eye below. */
+body.in-game .fronts-pair,
+body.in-game .fronts-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
 body.in-game .fronts-name {
   min-width: 0;
-  max-width: 62px;
+  flex: 0 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: start;
 }
 body.in-game .fronts-arrow {
   opacity: 0.6;
@@ -750,4 +760,29 @@ body.in-game .fronts-more {
   font-size: 11px;
   opacity: 0.6;
   padding: 0 6px;
+}
+
+/* ------------------------------------------------ armed orders (cursor) */
+
+/* While an order from the Operations panel waits for its spot (Move the
+   army, airlift, fleet), the pointer over the map turns into a gold
+   crosshair with the order's badge: you see at once that the next click
+   places it. OperationsPanel toggles the body classes. */
+body.in-game.sov-armed-march #game-input-overlay {
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32' shape-rendering='crispEdges'%3E%3Ccircle cx='9' cy='9' r='6' fill='none' stroke='%231c1424' stroke-width='4'/%3E%3Ccircle cx='9' cy='9' r='6' fill='none' stroke='%23f1dca6' stroke-width='2'/%3E%3Crect x='8' y='8' width='2' height='2' fill='%23f1dca6'/%3E%3Crect x='14' y='14' width='17' height='17' rx='6' fill='%231c1424'/%3E%3Crect x='15' y='15' width='15' height='15' rx='5' fill='%238e1a3c' stroke='%23d7b46a' stroke-width='1.5'/%3E%3Cpolyline points='18,18 22,22.5 18,27' fill='none' stroke='%23f3ece1' stroke-width='2.2'/%3E%3Cpolyline points='23,18 27,22.5 23,27' fill='none' stroke='%23f3ece1' stroke-width='2.2'/%3E%3C/svg%3E")
+      9 9,
+    crosshair !important;
+}
+body.in-game.sov-armed-airlift #game-input-overlay {
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32' shape-rendering='crispEdges'%3E%3Ccircle cx='9' cy='9' r='6' fill='none' stroke='%231c1424' stroke-width='4'/%3E%3Ccircle cx='9' cy='9' r='6' fill='none' stroke='%23f1dca6' stroke-width='2'/%3E%3Crect x='8' y='8' width='2' height='2' fill='%23f1dca6'/%3E%3Crect x='14' y='14' width='17' height='17' rx='6' fill='%231c1424'/%3E%3Crect x='15' y='15' width='15' height='15' rx='5' fill='%238e1a3c' stroke='%23d7b46a' stroke-width='1.5'/%3E%3Cpath d='M22.5 17 L27 21 L24 21 L24 27 L21 27 L21 21 L18 21 Z' fill='%23f3ece1'/%3E%3C/svg%3E")
+      9 9,
+    crosshair !important;
+}
+body.in-game.sov-armed-fleet #game-input-overlay {
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32' shape-rendering='crispEdges'%3E%3Ccircle cx='9' cy='9' r='6' fill='none' stroke='%231c1424' stroke-width='4'/%3E%3Ccircle cx='9' cy='9' r='6' fill='none' stroke='%23f1dca6' stroke-width='2'/%3E%3Crect x='8' y='8' width='2' height='2' fill='%23f1dca6'/%3E%3Crect x='14' y='14' width='17' height='17' rx='6' fill='%231c1424'/%3E%3Crect x='15' y='15' width='15' height='15' rx='5' fill='%238e1a3c' stroke='%23d7b46a' stroke-width='1.5'/%3E%3Cpath d='M17.5 23 Q20 20.5 22.5 23 T27.5 23' fill='none' stroke='%23f3ece1' stroke-width='2'/%3E%3Cpath d='M17.5 27 Q20 24.5 22.5 27 T27.5 27' fill='none' stroke='%23f3ece1' stroke-width='2'/%3E%3Crect x='21.5' y='17' width='2' height='4' fill='%23f3ece1'/%3E%3C/svg%3E")
+      9 9,
+    crosshair !important;
 }

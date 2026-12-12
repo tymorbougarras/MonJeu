@@ -154,6 +154,16 @@ export class AttackExecution implements Execution {
     this.startTroops ??= this.mg
       .config()
       .attackAmount(this._owner, this.target);
+    // The shared border nearest the press, looked up once (seedFront too).
+    const sharedStart =
+      this.sourceTile === null && this.frontTile !== null
+        ? nearestSharedBorderTile(
+            this.map,
+            this.ownerSmallID,
+            this.targetSmallID,
+            this.frontTile,
+          )
+        : null;
     if (this.removeTroops) {
       const pool = this._owner.troops();
       const wanted = Math.min(pool, this.startTroops);
@@ -162,14 +172,7 @@ export class AttackExecution implements Execution {
       const front =
         this.sourceTile !== null
           ? null
-          : ((this.frontTile !== null
-              ? nearestSharedBorderTile(
-                  this.map,
-                  this.ownerSmallID,
-                  this.targetSmallID,
-                  this.frontTile,
-                )
-              : null) ?? this.nearestOwnBorderTile());
+          : (sharedStart ?? this.nearestOwnBorderTile());
       if (field !== null && front !== null) {
         // SovNation living army: the mass standing near the click leaves
         // at once; what it lacks runs in from the nearest mass, in forced
@@ -220,7 +223,7 @@ export class AttackExecution implements Execution {
     if (this.sourceTile !== null) {
       this.addNeighbors(this.sourceTile);
     } else if (this.frontTile !== null) {
-      this.seedFront(this.frontTile);
+      this.seedFront(sharedStart);
     } else {
       this.refreshToConquer();
     }
@@ -340,18 +343,22 @@ export class AttackExecution implements Execution {
 
   /**
    * Single-front attack: queue only the target tiles along the segment of
-   * the shared border that holds (or lies nearest to) `front`. The segment
+   * the shared border from `start`, the shared-border tile nearest the
+   * press (null: none within reach). The segment
    * ends where the border does: at the sea or at a third country. It then
    * advances from the tiles it conquers, never elsewhere.
    */
-  private seedFront(front: TileRef) {
-    const segment = frontSegment(
-      this.map,
-      this.ownerSmallID,
-      this.targetSmallID,
-      front,
-      !this.target.isPlayer(),
-    );
+  private seedFront(start: TileRef | null) {
+    const segment =
+      start === null
+        ? []
+        : frontSegment(
+            this.map,
+            this.ownerSmallID,
+            this.targetSmallID,
+            start,
+            !this.target.isPlayer(),
+          );
     if (segment.length === 0) {
       // Pressed far from any shared border: attack along all of it.
       this.refreshToConquer();
@@ -365,21 +372,18 @@ export class AttackExecution implements Execution {
    * an attack along the whole border): where its troops are taken from.
    */
   private nearestOwnBorderTile(): TileRef | null {
-    let best: TileRef | null = null;
-    this._owner.borderTiles().forEach((t) => {
-      if (best !== null) return;
+    for (const t of this._owner.borderTiles()) {
       const n = this.map.neighbors4(t, this.nbuf);
       for (let i = 0; i < n; i++) {
         if (
           this.map.ownerID(this.nbuf[i]) === this.targetSmallID &&
           this.map.isLand(this.nbuf[i])
         ) {
-          best = t;
-          return;
+          return t;
         }
       }
-    });
-    return best;
+    }
+    return null;
   }
 
   private refreshToConquer() {

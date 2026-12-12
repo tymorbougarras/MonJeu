@@ -152,6 +152,15 @@ export class OperationsPanel extends LitElement implements Controller {
     </button>`;
   }
 
+  updated() {
+    // The armed order's cursor over the map (hud.css, "armed orders").
+    const armed = this.armed();
+    const body = document.body.classList;
+    body.toggle("sov-armed-march", armed === "march");
+    body.toggle("sov-armed-airlift", armed === "airlift");
+    body.toggle("sov-armed-fleet", armed === "fleet");
+  }
+
   render() {
     if (!this.game || !this.uiState) return html``;
     const me = this.me();
