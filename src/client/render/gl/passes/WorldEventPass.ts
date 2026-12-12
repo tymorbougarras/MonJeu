@@ -30,6 +30,7 @@ export class WorldEventPass {
   private uWarn: WebGLUniformLocation;
   private uStrike: WebGLUniformLocation;
   private uFade: WebGLUniformLocation;
+  private uSeed: WebGLUniformLocation;
 
   constructor(gl: WebGL2RenderingContext) {
     this.gl = gl;
@@ -43,6 +44,7 @@ export class WorldEventPass {
     this.uWarn = u("uWarn");
     this.uStrike = u("uStrike");
     this.uFade = u("uFade");
+    this.uSeed = u("uSeed");
 
     this.vao = gl.createVertexArray()!;
     gl.bindVertexArray(this.vao);
@@ -89,6 +91,7 @@ export class WorldEventPass {
       gl.uniform1f(this.uWarn, warn);
       gl.uniform1f(this.uStrike, sinceStrike);
       gl.uniform1f(this.uFade, fade);
+      gl.uniform1f(this.uSeed, (e.id * 0.618) % 17);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
   }

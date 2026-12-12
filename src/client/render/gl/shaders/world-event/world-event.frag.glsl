@@ -12,6 +12,7 @@ uniform float uTime;     // seconds, local clock
 uniform float uWarn;     // 1 while announced, fades to 0 as it strikes
 uniform float uStrike;   // seconds since it struck (< 0 before)
 uniform float uFade;     // overall 0..1 (fades in on strike, out at the end)
+uniform float uSeed;     // per event, so no two zones share a shape
 
 out vec4 fragColor;
 
@@ -72,14 +73,37 @@ float sparkles(vec2 p, float t, float density) {
   return smoothstep(0.18, 0.0, d) * tw;
 }
 
+// A zone is never a circle: its outline is a few soft lobes of noise that
+// slowly swell, shrink and drift, and the space inside is warped too, so
+// every ring drawn from it (edges, warnings, shock waves) wobbles like a
+// cloud or a stain. 1 at the outline.
+float shapeDist(vec2 v, float t) {
+  vec2 seed = vec2(uSeed * 3.17, uSeed * 1.73);
+  // Stretched along an axis of its own: a band, a tongue, never a disc.
+  float th = uSeed * 2.4;
+  mat2 rot = mat2(cos(th), sin(th), -sin(th), cos(th));
+  vec2 q = rot * v;
+  q.y *= 1.45;
+  q = q * 0.92;
+  float len = max(length(q), 1e-4);
+  vec2 dir = q / len;
+  float lobes = fbm(dir * 1.9 + seed + vec2(t * 0.06, -t * 0.045));
+  vec2 warp = vec2(
+    fbm(q * 2.2 + seed + vec2(t * 0.07, 0.0)),
+    fbm(q * 2.2 - seed.yx + vec2(0.0, -t * 0.06))
+  ) - 0.47;
+  return length(q + warp * 0.5) / (0.6 + 0.55 * lobes);
+}
+
 void main() {
-  float r = length(vLocal);         // 1 at the zone's edge
-  vec2 w = vLocal * uRadius;        // tiles from the centre
   float t = uTime;
+  float r = shapeDist(vLocal, t);   // 1 at the zone's (organic) edge
+  vec2 w = vLocal * uRadius;        // tiles from the centre
   float ang = atan(vLocal.y, vLocal.x);
 
-  // Soft disc: the effect fades towards the edge.
-  float disc = 1.0 - smoothstep(0.75, 1.0, r);
+  // Soft body: the effect frays out towards a ragged, drifting edge.
+  float fray = fbm(w * 0.07 + vec2(t * 0.08, -t * 0.06) + uSeed) - 0.5;
+  float disc = 1.0 - smoothstep(0.5, 1.0, r + 0.3 * fray);
   vec3 col = vec3(0.0);
   float a = 0.0;
 
@@ -199,8 +223,10 @@ void main() {
 
   // Strong enough to be noticed at a glance: boost the pattern, add a soft
   // tinted veil and a rim in the event's colour so the zone always reads.
-  float rim = smoothstep(0.07, 0.0, abs(r - 0.97));
-  a = min(a * 1.8, 0.75) + disc * 0.07 + rim * 0.45;
+  // No stamped outline: a faint, broken glow where the edge frays.
+  float rim = smoothstep(0.14, 0.0, abs(r + 0.3 * fray - 0.9)) *
+    smoothstep(0.35, 0.75, fbm(w * 0.12 - vec2(t * 0.15, 0.0) + uSeed));
+  a = min(a * 1.8, 0.75) + disc * 0.07 + rim * 0.3;
   a *= uFade;
 
   // Announced: a gold ring closing in on the zone, beating.
