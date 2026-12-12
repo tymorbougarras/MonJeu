@@ -9,6 +9,7 @@ import { AllianceRejectExecutionSnapshot } from "../execution/alliance/AllianceR
 import { AllianceRequestExecutionSnapshot } from "../execution/alliance/AllianceRequestExecution";
 import { BreakAllianceExecutionSnapshot } from "../execution/alliance/BreakAllianceExecution";
 import { ArmyExecutionSnapshot } from "../execution/ArmyExecution";
+import { ArmyFieldSnapshot } from "../execution/ArmyFieldExecution";
 import { AttackExecutionSnapshot } from "../execution/AttackExecution";
 import { BoatRetreatExecutionSnapshot } from "../execution/BoatRetreatExecution";
 import { BorderGarrisonSnapshot } from "../execution/BorderGarrisonExecution";
@@ -77,6 +78,7 @@ export const EXECUTION_SNAPSHOT_TYPES = [
   AirliftSnapshot,
   AirportSnapshot,
   ArmyExecutionSnapshot,
+  ArmyFieldSnapshot,
   BorderGarrisonSnapshot,
   CargoPlaneSnapshot,
   FarmExecutionSnapshot,

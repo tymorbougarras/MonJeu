@@ -15,6 +15,7 @@ import {
   worldEventFlagAt,
 } from "@sovnation/engine-lib/game/WorldEvents";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { armyField } from "../../game/ArmyField";
 import { Game, Player } from "../../game/Game";
 import { worldEvents } from "../../game/WorldEventState";
 import { AirliftExecution } from "../air/AirliftExecution";
@@ -24,6 +25,7 @@ import {
   nearestAirBase,
 } from "../air/AirRules";
 import { ArmyExecution } from "../ArmyExecution";
+import { BorderGarrisonExecution } from "../BorderGarrisonExecution";
 import { ConstructionExecution } from "../ConstructionExecution";
 
 /**
@@ -33,14 +35,15 @@ import { ConstructionExecution } from "../ConstructionExecution";
  * snapshot of its own.
  *
  *  - Easy: none of it.
- *  - Medium: stations an army where it is attacked.
- *  - Hard: also pushes armies at the front it attacks, airlifts troops
+ *  - Medium: spreads its mass on its borders now and then, and brings it
+ *    where it is attacked.
+ *  - Hard: also brings mass to the front it attacks, airlifts troops
  *    behind weak enemies, and keeps one carrier and one submarine.
  *  - Impossible: bigger armies, more airlifts, two carriers and two subs.
  */
 interface Tuning {
-  armyShare: number; // share of troops sent per army
-  maxArmies: number;
+  armyShare: number; // share of the mass moved per order
+  maxArmies: number; // orders on the march at once
   offensiveArmies: boolean;
   airliftOdds: number; // 1 in N attack ticks (0 = never)
   carriers: number;
@@ -120,51 +123,61 @@ export class NationModernBehavior {
     if (t.resources) this.maybeBuildResource();
   }
 
+  /**
+   * The living army, through the same orders as a player's: G toward a
+   * front (to answer an attack, or before pushing one) and "spread on the
+   * borders" now and then.
+   */
   private maybeSendArmy(t: Tuning): void {
-    const cfg = this.game.config();
-    if (cfg.isUnitDisabled(UnitType.Army)) return;
-    if (this.player.units(UnitType.Army).length >= t.maxArmies) return;
+    const field = armyField(this.game);
+    if (field === null) return;
+    const mine = field.field(this.player);
+    if (mine.orders.length >= t.maxArmies) return;
     const troops = Math.floor(this.player.troops() * t.armyShare);
-    if (troops < 1000) return;
+    if (troops < 500) return;
 
-    // Defend first: station an army facing the biggest incoming attack.
+    // Defend first: bring mass to the biggest incoming attack.
     let enemy: Player | null = null;
     let biggest = 0;
     for (const a of this.player.incomingAttacks()) {
+      if (a.sourceTile() !== null) continue;
       if (a.troops() > biggest) {
         biggest = a.troops();
         enemy = a.attacker();
       }
     }
-    let attack = false;
     if (enemy === null && t.offensiveArmies) {
       for (const a of this.player.outgoingAttacks()) {
         const target = a.target();
-        if (target.isPlayer()) {
+        if (target.isPlayer() && a.sourceTile() === null) {
           enemy = target;
-          attack = true;
           break;
         }
       }
     }
-    if (enemy === null) return;
+    if (enemy === null) {
+      // Quiet: thicken the borders from time to time.
+      if (this.random.chance(6)) {
+        this.game.addExecution(
+          new BorderGarrisonExecution(this.player, troops),
+        );
+      }
+      return;
+    }
     const front = this.frontTile(enemy);
     if (front === null) return;
-    // On our side of the border it stations; on theirs it attacks.
-    const dst = attack ? (this.enemySide(front, enemy) ?? front) : front;
-    // An offensive waits out a flood, a great cold or a sandstorm on the way.
+    // A march waits out a flood, a great cold or a sandstorm on the way.
     if (
-      attack &&
       worldEventArmySpeed(
         this.game,
         worldEvents(this.game),
-        dst,
+        front,
         this.game.ticks(),
       ) < 1
     ) {
       return;
     }
-    this.game.addExecution(new ArmyExecution(this.player, dst, troops));
+    this.game.addExecution(new ArmyExecution(this.player, front, troops));
   }
 
   /** One of our border tiles touching `enemy`'s land, or null. */

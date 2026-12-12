@@ -610,6 +610,10 @@ export interface Game extends GameLike {
   allPlayers(): Player[];
   playerByClientID(id: ClientID): Player | null;
   playerBySmallID(id: number): Player | TerraNullius;
+  /** SovNation army field: told of every change of a tile's owner. */
+  setTileOwnerListener(
+    fn: ((tile: TileRef, prev: number, next: number) => void) | null,
+  ): void;
   hasPlayer(id: PlayerID): boolean;
   addPlayer(playerInfo: PlayerInfo): Player;
   terraNullius(): TerraNullius;

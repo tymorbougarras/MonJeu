@@ -16,6 +16,7 @@ import {
   zTile,
 } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
+import { armyField, LOCAL_RADIUS, returnTroopsAt } from "../game/ArmyField";
 import { Execution, Game, Player, Unit } from "../game/Game";
 import { targetTransportTile } from "../game/TransportShipUtils";
 import { WaterPathFinder } from "../pathfinding/PathFinder";
@@ -147,6 +148,28 @@ export class TransportShipExecution implements Execution {
 
     this.src = src;
 
+    // SovNation living army: the boat takes the mass standing on that coast,
+    // and nothing else.
+    const field = armyField(mg);
+    if (field !== null) {
+      const onCoast = field.restNear(this.attacker, src, LOCAL_RADIUS);
+      if (onCoast < 1) {
+        mg.displayMessage(
+          "events_display.boat_no_troops_on_coast",
+          MessageType.ATTACK_FAILED,
+          this.attacker.id(),
+        );
+        this.active = false;
+        return;
+      }
+      this.troops = Math.floor(Math.min(this.troops, onCoast));
+      if (this.troops <= 0) {
+        this.active = false;
+        return;
+      }
+      field.take(this.attacker, src, this.troops, LOCAL_RADIUS);
+    }
+
     this.boat = this.attacker.buildUnit(UnitType.TransportShip, this.src, {
       troops: this.troops,
       targetTile: this.dst,
@@ -238,7 +261,7 @@ export class TransportShipExecution implements Execution {
         console.warn(
           `TransportShipExecution: retreating but no retreat destination found`,
         );
-        this.attacker.addTroops(this.boat.troops());
+        returnTroopsAt(this.mg, this.attacker, this.src, this.boat.troops());
         this.boat.delete(false);
         this.active = false;
         return;
@@ -257,7 +280,7 @@ export class TransportShipExecution implements Execution {
         if (this.mg.owner(this.dst) === this.attacker) {
           const deaths = this.boat.troops() * (malusForRetreat / 100);
           const survivors = this.boat.troops() - deaths;
-          this.attacker.addTroops(survivors);
+          returnTroopsAt(this.mg, this.attacker, this.dst, survivors);
           this.boat.delete(false);
           this.active = false;
 
@@ -288,7 +311,7 @@ export class TransportShipExecution implements Execution {
         }
         this.attacker.conquer(this.dst);
         if (this.target.isPlayer() && this.attacker.isFriendly(this.target)) {
-          this.attacker.addTroops(this.boat.troops());
+          returnTroopsAt(this.mg, this.attacker, this.dst, this.boat.troops());
         } else {
           this.mg.addExecution(
             new AttackExecution(
@@ -318,7 +341,7 @@ export class TransportShipExecution implements Execution {
         console.warn(
           `TransportShip path not found: boat@(${map.x(boatTile)},${map.y(boatTile)}) -> dst@(${map.x(this.dst)},${map.y(this.dst)}), attacker=${this.attacker.id()}, target=${this.target.id()}`,
         );
-        this.attacker.addTroops(this.boat.troops());
+        returnTroopsAt(this.mg, this.attacker, this.src, this.boat.troops());
         this.boat.delete(false);
         this.active = false;
         return;

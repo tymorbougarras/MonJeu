@@ -45,8 +45,6 @@ export interface AttackLogicInput {
   } | null;
   /** A defense post owned by the defender is in range of the tile. */
   defenderHasDefensePost: boolean;
-  /** A stationed army of the defender guards the tile's area. */
-  defenderHasArmy?: boolean;
   /** SovNation: the tile is frozen polar land. */
   frozen?: boolean;
   /** Fraction of land tiles with fallout, or null if the tile has no fallout. */
@@ -67,10 +65,6 @@ export interface AttackLogicResult {
 }
 
 // attackLogic tunables
-/** Attacker loss multiplier where a stationed enemy army stands guard. */
-export const ARMY_DEFENSE_LOSS_MULT = 2;
-/** Tile cost multiplier (slowdown) where a stationed enemy army stands guard. */
-export const ARMY_DEFENSE_SPEED_MULT = 2.5;
 /** The first MIRV's price; each MIRV launched raises it */
 export const MIRV_BASE_COST = 25_000_000n;
 
@@ -602,11 +596,6 @@ export class EngineConfig extends Config {
     if (defender !== null && input.defenderHasDefensePost) {
       mag *= this.defensePostDefenseBonus();
       tileCost *= this.defensePostSpeedBonus();
-    }
-    if (defender !== null && input.defenderHasArmy) {
-      // A dug-in army: bloodier and much slower to push through.
-      mag *= ARMY_DEFENSE_LOSS_MULT;
-      tileCost *= ARMY_DEFENSE_SPEED_MULT;
     }
     if (input.frozen) {
       mag *= FROZEN_ATTACK_LOSS_MULT;

@@ -1117,6 +1117,16 @@ export class GameImpl implements Game {
     this._map.forEachNeighborWithDiag(tile, callback);
   }
 
+  private tileOwnerListener:
+    | ((tile: TileRef, prev: number, next: number) => void)
+    | null = null;
+
+  setTileOwnerListener(
+    fn: ((tile: TileRef, prev: number, next: number) => void) | null,
+  ): void {
+    this.tileOwnerListener = fn;
+  }
+
   conquer(owner: PlayerImpl, tile: TileRef): void {
     if (!this.isLand(tile)) {
       throw Error(`cannot conquer water`);
@@ -1132,7 +1142,9 @@ export class GameImpl implements Game {
       previousOwner._borderTiles.delete(tile);
     }
     this._territoryVersion++;
+    const prevID = this._map.ownerID(tile);
     this._map.setOwnerID(tile, owner.smallID());
+    this.tileOwnerListener?.(tile, prevID, owner.smallID());
     owner._tiles.add(tile);
     owner._lastTileChange = this._ticks;
     owner._tileChangeVersion++;
@@ -1156,7 +1168,9 @@ export class GameImpl implements Game {
     previousOwner._borderTiles.delete(tile);
 
     this._territoryVersion++;
+    const prevID = this._map.ownerID(tile);
     this._map.setOwnerID(tile, 0);
+    this.tileOwnerListener?.(tile, prevID, 0);
     this.updateBorders(tile);
     this.recordTileUpdate(tile);
   }

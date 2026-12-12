@@ -447,14 +447,12 @@ export class Config {
   }
 
   /**
-   * SovNation: every troop a player owns, the pool plus its marching and
-   * stationed armies. The cap and the regrowth both count it, so moving
-   * troops into armies never makes new ones grow.
+   * SovNation: every troop a player holds at home. With the living army the
+   * mass at rest and on the march is the pool itself (see the engine's
+   * ArmyField), so this is the pool.
    */
   heldTroops(player: PlayerLike): number {
-    let held = player.troops();
-    for (const army of player.units(UnitType.Army)) held += army.troops();
-    return held;
+    return player.troops();
   }
 
   troopIncreaseRate(player: PlayerLike): number {

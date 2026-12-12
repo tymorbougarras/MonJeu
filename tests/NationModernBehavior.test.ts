@@ -7,8 +7,10 @@ import {
 import { GameMapType } from "@sovnation/engine-api/game/Maps.gen";
 import { RESOURCE_TYPES } from "@sovnation/engine-lib/game/Resources";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { NationModernBehavior } from "@sovnation/engine/execution/nation/NationModernBehavior";
+import { armyField } from "@sovnation/engine/game/ArmyField";
 import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
 import { executeTicks } from "./util/utils";
@@ -29,6 +31,11 @@ async function start(difficulty: Difficulty, map: string) {
   );
   nation = game.player("nation_id");
   enemy = game.player("enemy_id");
+  game.addExecution(new ArmyFieldExecution());
+}
+
+function orders(p: Player) {
+  return armyField(game)?.field(p).orders ?? [];
 }
 
 function own(p: Player, x0: number, x1: number, y0: number, y1: number) {
@@ -40,21 +47,26 @@ function own(p: Player, x0: number, x1: number, y0: number, y1: number) {
 }
 
 describe("NationModernBehavior", () => {
-  test("Medium stations an army facing an incoming attack", async () => {
+  test("Medium brings its mass to an incoming attack", async () => {
     await start(Difficulty.Medium, "big_plains");
     own(nation, 0, 100, 0, 200);
     own(enemy, 100, 200, 0, 200);
     nation.addTroops(500_000);
     enemy.addTroops(500_000);
+    // Past the first field step, so the mass stands somewhere.
+    executeTicks(game, 12);
     game.addExecution(
       new AttackExecution(100_000, enemy, nation.id(), null, true),
     );
-    executeTicks(game, 3);
+    // The attack opens once the enemy's mass reaches the border.
+    for (let i = 0; i < 400 && nation.incomingAttacks().length === 0; i++) {
+      executeTicks(game, 1);
+    }
     expect(nation.incomingAttacks().length).toBeGreaterThan(0);
     new NationModernBehavior(new PseudoRandom(1), game, nation).act();
     executeTicks(game, 2);
-    const [army] = nation.units(UnitType.Army);
-    expect(army).toBeDefined();
+    expect(orders(nation).length).toBeGreaterThan(0);
+    expect(nation.units(UnitType.Army)).toHaveLength(0);
   });
 
   test("Easy never sends armies", async () => {
@@ -65,10 +77,10 @@ describe("NationModernBehavior", () => {
     game.addExecution(
       new AttackExecution(100_000, enemy, nation.id(), null, true),
     );
-    executeTicks(game, 3);
+    executeTicks(game, 12);
     new NationModernBehavior(new PseudoRandom(1), game, nation).act();
     executeTicks(game, 2);
-    expect(nation.units(UnitType.Army)).toHaveLength(0);
+    expect(orders(nation)).toHaveLength(0);
   });
 
   test("Impossible builds carriers and submarines at its ports", async () => {
@@ -104,9 +116,11 @@ describe("NationModernBehavior", () => {
       game,
       nation,
     );
+    // Nations act every few ticks, never on two ticks in a row (a queued
+    // structure only stands the tick after).
     for (let i = 0; i < 40; i++) {
       behavior.act();
-      executeTicks(game, 1);
+      executeTicks(game, 2);
     }
     expect(nation.units(UnitType.CoastalBattery)).toHaveLength(1);
   });

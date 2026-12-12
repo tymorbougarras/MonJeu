@@ -166,32 +166,6 @@ describe("single-front attack", () => {
     expect(ownedDefenderTilesTakenIn(0, 40)).toBeGreaterThan(0);
     expect(ownedDefenderTilesTakenIn(50, 90)).toBeGreaterThan(0);
   });
-
-  test("stationed armies near the pressed front join with the same share", () => {
-    const near = attacker.buildUnit(UnitType.Army, game.ref(15, 10), {
-      troops: 10_000,
-    });
-    const far = attacker.buildUnit(UnitType.Army, game.ref(5, 70), {
-      troops: 10_000,
-    });
-    const pool = attacker.troops();
-    game.addExecution(
-      new AttackExecution(
-        pool * 0.5,
-        attacker,
-        defender.id(),
-        null,
-        true,
-        game.ref(19, 10),
-      ),
-    );
-    game.executeNextTick();
-    const [attack] = attacker.outgoingAttacks();
-    expect(near.troops()).toBe(5_000);
-    expect(far.troops()).toBe(10_000);
-    // The pool's half plus the nearby army's half, less one tick of fighting.
-    expect(attack.troops()).toBeGreaterThan(pool * 0.5 + 4_000);
-  });
 });
 
 describe("opposing attacks cancel only where they meet", () => {

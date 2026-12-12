@@ -26,14 +26,20 @@ import {
 import { assertNever } from "@sovnation/engine-lib/Util";
 import { z } from "zod";
 import { AttackLogicInput } from "../configuration/EngineConfig";
-import { Attack, Execution, Game, Player, Unit } from "../game/Game";
+import {
+  armyField,
+  DEFENSE_RADIUS,
+  LOCAL_RADIUS,
+  returnTroopsAt,
+  takeTroopsNear,
+} from "../game/ArmyField";
+import { Attack, Execution, Game, Player } from "../game/Game";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import type {
   ExecRecord,
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
-import { ARMY_DEFENSE_RANGE, isStationed } from "./ArmyExecution";
 import { FlatBinaryHeap } from "./utils/FlatBinaryHeap"; // adjust path if needed
 
 const malusForRetreat = 25;
@@ -44,8 +50,6 @@ export const INSTANT_CONQUEST_TILES = 100;
 /** How far (in tiles) a front press may land from an attack's front line and
  * still reinforce it rather than open a new front. */
 const FRONT_MERGE_DISTANCE = 12;
-/** Stationed armies this close to a front join the attack launched on it. */
-export const FRONT_ARMY_JOIN_RADIUS = 32;
 
 export class AttackExecution implements Execution {
   private active: boolean = true;
@@ -67,6 +71,8 @@ export class AttackExecution implements Execution {
   // Reusable neighbor buffers to avoid closures/allocation in hot loops.
   private nbuf: TileRef[] = [0, 0, 0, 0];
   private nbuf2: TileRef[] = [0, 0, 0, 0];
+  /** The last tile taken: survivors stand there when the attack ends. */
+  private lastTile: TileRef | null = null;
 
   constructor(
     private startTroops: number | null = null,
@@ -75,6 +81,8 @@ export class AttackExecution implements Execution {
     private sourceTile: TileRef | null = null,
     private removeTroops: boolean = true,
     private frontTile: TileRef | null = null,
+    /** SovNation: what the local mass lacks comes as reinforcements. */
+    private pullReinforcements: boolean = true,
   ) {}
 
   public targetID(): PlayerID | null {
@@ -145,20 +153,49 @@ export class AttackExecution implements Execution {
       .attackAmount(this._owner, this.target);
     if (this.removeTroops) {
       const pool = this._owner.troops();
-      this.startTroops = Math.min(pool, this.startTroops);
-      // Take the amount that was actually deducted, not the amount asked for.
-      // removeTroops() floors, so a fractional request leaves the attack
-      // holding troops the owner never paid for — and retreat refunds the
-      // combined total, turning the leftover fractions into free troops.
-      this.startTroops = this._owner.removeTroops(this.startTroops);
-      // SovNation density: the denser that side, the harder it hits.
-      // Stationed armies near the front commit the same share of their
-      // troops as the press takes from the pool.
-      if (this.frontTile !== null && this.sourceTile === null && pool > 0) {
-        this.startTroops += this.takeFromArmiesNear(
-          this.frontTile,
-          this.startTroops / pool,
+      const wanted = Math.min(pool, this.startTroops);
+      const field = armyField(this.mg);
+      const front =
+        this.sourceTile === null
+          ? (this.frontTile ?? this.nearestOwnBorderTile())
+          : null;
+      if (field !== null && front !== null) {
+        // SovNation living army: the mass standing near the click leaves
+        // at once; what it lacks runs in from the nearest mass, in forced
+        // march, and joins the attack on arrival.
+        this.startTroops = takeTroopsNear(
+          this.mg,
+          this._owner,
+          front,
+          wanted,
+          LOCAL_RADIUS,
         );
+        this.lastTile = front;
+        const missing = wanted - this.startTroops;
+        if (this.pullReinforcements && missing >= 1) {
+          field.reinforce(
+            this._owner,
+            front,
+            this.targetSmallID,
+            missing,
+            this.startTroops < 1,
+          );
+        }
+        if (this.startTroops < 1) {
+          // Nothing here yet: the reinforcements open the attack.
+          if (this.startTroops > 0) {
+            returnTroopsAt(this.mg, this._owner, front, this.startTroops);
+          }
+          this.active = false;
+          return;
+        }
+      } else {
+        // Take the amount that was actually deducted, not the amount asked
+        // for. removeTroops() floors, so a fractional request leaves the
+        // attack holding troops the owner never paid for — and retreat
+        // refunds the combined total, turning the leftover fractions into
+        // free troops.
+        this.startTroops = this._owner.removeTroops(wanted);
       }
     }
     this.attack = this._owner.createAttack(
@@ -312,28 +349,26 @@ export class AttackExecution implements Execution {
     for (const t of segment) this.addNeighbors(t);
   }
 
-  /** Takes `share` of every own stationed army within reach of `front`. */
-  private takeFromArmiesNear(front: TileRef, share: number): number {
-    const k = Math.min(1, Math.max(0, share));
-    if (k <= 0) return 0;
-    let taken = 0;
-    for (const { unit } of this.mg.nearbyUnits(
-      front,
-      FRONT_ARMY_JOIN_RADIUS,
-      UnitType.Army,
-    )) {
-      if (unit.owner() !== this._owner || !isStationed(unit)) continue;
-      const t = Math.floor(unit.troops() * k);
-      if (t < 1) continue;
-      if (t >= unit.troops() - 1) {
-        taken += unit.troops();
-        unit.delete(false);
-      } else {
-        unit.setTroops(unit.troops() - t);
-        taken += t;
+  /**
+   * The own border tile next to the target nearest the target's land (for
+   * an attack along the whole border): where its troops are taken from.
+   */
+  private nearestOwnBorderTile(): TileRef | null {
+    let best: TileRef | null = null;
+    this._owner.borderTiles().forEach((t) => {
+      if (best !== null) return;
+      const n = this.map.neighbors4(t, this.nbuf);
+      for (let i = 0; i < n; i++) {
+        if (
+          this.map.ownerID(this.nbuf[i]) === this.targetSmallID &&
+          this.map.isLand(this.nbuf[i])
+        ) {
+          best = t;
+          return;
+        }
       }
-    }
-    return taken;
+    });
+    return best;
   }
 
   private refreshToConquer() {
@@ -370,12 +405,20 @@ export class AttackExecution implements Execution {
     }
 
     const survivors = this.attack.troops() - deaths;
-    this._owner.addTroops(survivors);
+    // Survivors stand where the attack ended (the beachhead for a landing).
+    returnTroopsAt(
+      this.mg,
+      this._owner,
+      this.lastTile ?? this.sourceTile ?? this.frontTile,
+      survivors,
+    );
     this.attack.delete();
     this.active = false;
 
     // Not all retreats are canceled attacks
     if (this.attack.retreated()) {
+      // Called off: the reinforcements on their way stop too.
+      armyField(this.mg)?.cancelReinforcements(this._owner, this.targetSmallID);
       // Record stats
       this.mg.stats().attackCancel(this._owner, this.target, survivors);
     }
@@ -464,44 +507,19 @@ export class AttackExecution implements Execution {
       troopCount -= attackerTroopLoss;
       this.attack.setTroops(troopCount);
       if (targetPlayer) {
-        // A defending army bears its share of the losses.
-        const army = this.defendingArmy(tileToConquer, targetPlayer);
-        if (army !== null) {
-          const total = targetPlayer.troops() + army.troops();
-          const share = total > 0 ? army.troops() / total : 0;
-          army.setTroops(army.troops() - defenderTroopLoss * share);
-          targetPlayer.removeTroops(defenderTroopLoss * (1 - share));
-        } else {
-          targetPlayer.removeTroops(defenderTroopLoss);
-        }
+        // The defender's losses come out of its mass around the tile.
+        takeTroopsNear(
+          this.mg,
+          targetPlayer,
+          tileToConquer,
+          defenderTroopLoss,
+          DEFENSE_RADIUS,
+        );
       }
       this._owner.conquer(tileToConquer);
+      this.lastTile = tileToConquer;
       this.handleDeadDefender();
     }
-  }
-
-  /** The defender's largest stationed army covering `tile`, if any. */
-  private defendingArmy(tile: TileRef, defender: Player): Unit | null {
-    if (
-      !this.mg.hasUnitNearby(
-        tile,
-        ARMY_DEFENSE_RANGE,
-        UnitType.Army,
-        defender.id(),
-      )
-    ) {
-      return null;
-    }
-    let best: Unit | null = null;
-    for (const { unit } of this.mg.nearbyUnits(
-      tile,
-      ARMY_DEFENSE_RANGE,
-      UnitType.Army,
-    )) {
-      if (unit.owner() !== defender || !isStationed(unit)) continue;
-      if (best === null || unit.troops() > best.troops()) best = unit;
-    }
-    return best;
   }
 
   private attackLogicInput(
@@ -510,7 +528,17 @@ export class AttackExecution implements Execution {
     borderSize: number,
   ): AttackLogicInput {
     const defender = this.target.isPlayer() ? this.target : null;
-    const army = defender === null ? null : this.defendingArmy(tile, defender);
+    // SovNation living army: the defence is the defender's mass around the
+    // tile (with a small militia where it has none), counted as if its whole
+    // country were that dense.
+    const field = armyField(this.mg);
+    const defenderTroops =
+      defender === null
+        ? 0
+        : field === null
+          ? defender.troops()
+          : field.localDensity(defender, tile) *
+            Math.max(1, defender.numTilesOwned());
     // Same test as scanning nearbyUnits() for a post owned by the defender
     // (active, not under construction, within range), without building a
     // result array per conquered tile — this runs for every tile of every
@@ -536,14 +564,12 @@ export class AttackExecution implements Execution {
           : {
               type: defender.type(),
               numTiles: defender.numTilesOwned(),
-              // A stationed army adds its troops to the defence of its area.
-              troops: defender.troops() + (army?.troops() ?? 0),
+              troops: defenderTroops,
               isTraitor: defender.isTraitor(),
               isDisconnectedTeammate:
                 defender.isDisconnected() && this._owner.isOnSameTeam(defender),
             },
       defenderHasDefensePost,
-      defenderHasArmy: army !== null,
       frozen: isFrozenTile(this.map, tile, this.mg.config().polarClimate()),
       falloutRatio: this.mg.hasFallout(tile)
         ? this.mg.numTilesWithFallout() / this.mg.numLandTiles()
@@ -676,6 +702,8 @@ export class AttackExecution implements Execution {
       sourceTile: this.sourceTile,
       removeTroops: this.removeTroops,
       frontTile: this.frontTile,
+      pullReinforcements: this.pullReinforcements,
+      lastTile: this.lastTile,
     });
   }
 
@@ -717,6 +745,8 @@ export class AttackExecution implements Execution {
     this.sourceTile = s.sourceTile;
     this.removeTroops = s.removeTroops;
     this.frontTile = s.frontTile ?? null;
+    this.pullReinforcements = s.pullReinforcements ?? true;
+    this.lastTile = s.lastTile ?? null;
   }
 }
 
@@ -743,6 +773,9 @@ const AttackExecutionStateSchema = z.object({
   removeTroops: z.boolean(),
   // Optional: snapshots from before single-front attacks have none.
   frontTile: zTile().nullable().optional(),
+  // Optional: snapshots from before the living army have neither.
+  pullReinforcements: z.boolean().optional(),
+  lastTile: zTile().nullable().optional(),
 });
 type AttackExecutionState = z.infer<typeof AttackExecutionStateSchema>;
 

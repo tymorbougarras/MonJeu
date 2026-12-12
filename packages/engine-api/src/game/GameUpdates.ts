@@ -126,6 +126,7 @@ export enum GameUpdateType {
   DonateEvent,
   NukeLaunchBlocked,
   WorldEvent,
+  ArmyField,
 }
 
 export type GameUpdate =
@@ -153,7 +154,8 @@ export type GameUpdate =
   | GamePausedUpdate
   | DonateEventUpdate
   | NukeLaunchBlockedUpdate
-  | WorldEventUpdate;
+  | WorldEventUpdate
+  | ArmyFieldUpdate;
 
 export interface BonusEventUpdate {
   type: GameUpdateType.BonusEvent;
@@ -434,3 +436,24 @@ export interface WorldEventUpdate {
   startAt: number;
   endAt: number;
 }
+
+/**
+ * SovNation living army: how dark each (owner, cell) of the troop field is
+ * now, for the cells that changed since the last one. Cells are
+ * ARMY_FIELD_CELL tiles square, numbered row by row; a value of 0 means the
+ * owner has no troops left there.
+ */
+export interface ArmyFieldUpdate {
+  type: GameUpdateType.ArmyField;
+  /** The tick of the field step. */
+  tick: number;
+  /** Ticks between two steps. */
+  stepTicks: number;
+  owners: number[];
+  cells: number[];
+  /** Darkness 0..255. */
+  values: number[];
+}
+
+/** Side of a troop field cell, in tiles. */
+export const ARMY_FIELD_CELL = 8;

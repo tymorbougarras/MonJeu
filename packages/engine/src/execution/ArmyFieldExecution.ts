@@ -1,0 +1,135 @@
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import { zInt } from "@sovnation/engine-lib/snapshot/SnapshotType";
+import { z } from "zod";
+import { ArmyField, armyField, FIELD_STEP } from "../game/ArmyField";
+import { Execution, Game, Player } from "../game/Game";
+import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
+import type {
+  ExecRecord,
+  SnapshotReader,
+  SnapshotWriter,
+} from "../snapshot/SnapshotContext";
+import { AttackExecution } from "./AttackExecution";
+
+/**
+ * Runs the living army (game/ArmyField.ts): one step every FIELD_STEP
+ * ticks, and what changed goes to the client. Every running game has one.
+ */
+export class ArmyFieldExecution implements Execution {
+  private mg: Game | null = null;
+  private field: ArmyField | null = null;
+  private pending: ReturnType<ArmyField["toState"]> | null = null;
+
+  init(mg: Game): void {
+    this.mg = mg;
+    this.field = armyField(mg) ?? new ArmyField(mg);
+    this.wire();
+    if (this.pending !== null) {
+      this.field.fromState(this.pending);
+      this.pending = null;
+    }
+  }
+
+  private wire() {
+    const field = this.field!;
+    const mg = this.mg!;
+    field.onLaunch = (
+      p: Player,
+      targetSmallID: number,
+      front: TileRef,
+      troops: number,
+    ) => {
+      const target = mg.playerBySmallID(targetSmallID);
+      if (target.isPlayer() && !p.canAttackPlayer(target as Player)) return;
+      // The troops that arrived open the attack; no new reinforcements.
+      mg.addExecution(
+        new AttackExecution(troops, p, target.id(), null, true, front, false),
+      );
+    };
+  }
+
+  tick(ticks: number): void {
+    if (this.mg === null || this.field === null) return;
+    if (ticks % FIELD_STEP !== 0) return;
+    this.field.step();
+    const d = this.field.delta();
+    if (d.cells.length === 0) return;
+    this.mg.addUpdate({
+      type: GameUpdateType.ArmyField,
+      tick: ticks,
+      stepTicks: FIELD_STEP,
+      owners: d.owners,
+      cells: d.cells,
+      values: d.values,
+    });
+  }
+
+  isActive(): boolean {
+    return true;
+  }
+
+  activeDuringSpawnPhase(): boolean {
+    return false;
+  }
+
+  snapshot(w: SnapshotWriter): ExecRecord {
+    void w;
+    const state =
+      this.field !== null ? this.field.toState() : (this.pending ?? null);
+    return ArmyFieldSnapshot.write({
+      initialized: this.mg !== null,
+      state: state ?? { nextOrderId: 1, stepCount: 0, players: [] },
+    });
+  }
+
+  restoreSnapshot(s: ArmyFieldExecState, r: SnapshotReader): void {
+    if (s.initialized) {
+      this.mg = r.game;
+      this.field = armyField(r.game) ?? new ArmyField(r.game);
+      this.field.fromState(s.state);
+      this.wire();
+    } else {
+      this.mg = null;
+      this.field = null;
+      this.pending = s.state;
+    }
+  }
+}
+
+const OrderSchema = z.object({
+  id: zInt(),
+  kind: zInt(),
+  target: zInt(),
+  targetSmallID: zInt(),
+  launch: z.boolean(),
+  speed: z.number(),
+  goals: z.array(zInt()),
+  spreadGoals: z.boolean(),
+  cells: z.array(zInt()),
+  mass: z.array(z.number()),
+});
+
+const ArmyFieldExecStateSchema = z.object({
+  initialized: z.boolean(),
+  state: z.object({
+    nextOrderId: zInt(),
+    stepCount: zInt(),
+    players: z.array(
+      z.object({
+        id: zInt(),
+        restCells: z.array(zInt()),
+        restMass: z.array(z.number()),
+        orders: z.array(OrderSchema),
+      }),
+    ),
+  }),
+});
+type ArmyFieldExecState = z.infer<typeof ArmyFieldExecStateSchema>;
+
+export const ArmyFieldSnapshot = execSnapshotType({
+  name: "ArmyField",
+  version: 1,
+  schema: ArmyFieldExecStateSchema,
+  cls: () => ArmyFieldExecution,
+});

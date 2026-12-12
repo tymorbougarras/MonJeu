@@ -43,6 +43,7 @@ import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { simpleHash } from "@sovnation/engine-lib/Util";
 import { EngineConfig } from "./configuration/EngineConfig";
 import { applyEditorCommand } from "./editor/EditorCommands";
+import { ArmyFieldExecution } from "./execution/ArmyFieldExecution";
 import { structureExecution } from "./execution/ConstructionExecution";
 import { DoomsdayClockExecution } from "./execution/DoomsdayClockExecution";
 import { Executor } from "./execution/ExecutionManager";
@@ -292,6 +293,8 @@ export class GameRunner {
   /** What every running game has, however it started. */
   private addRunningGameExecutions(): void {
     this.game.addExecution(new WinCheckExecution());
+    // SovNation living army: where every country's troops stand.
+    this.game.addExecution(new ArmyFieldExecution());
     if (this.game.config().worldEvents()) {
       this.game.addExecution(
         new WorldEventsExecution(simpleHash(this.execManager.gameID())),
