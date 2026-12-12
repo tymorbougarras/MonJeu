@@ -45,6 +45,7 @@ import { DefenseCoveragePass } from "./passes/DefenseCoveragePass";
 import { FalloutBloomPass } from "./passes/FalloutBloomPass";
 import { FalloutLightPass } from "./passes/FalloutLightPass";
 import { FxPass } from "./passes/fx-pass";
+import { Fx3DPass } from "./passes/Fx3DPass";
 import { GlobePass } from "./passes/GlobePass";
 import { LightmapPass } from "./passes/LightmapPass";
 import { MapLayerPass } from "./passes/MapLayerPass";
@@ -165,6 +166,8 @@ export class GPURenderer {
   private coastalWallPass: CoastalWallPass;
   private builtLandPass: BuiltLandPass;
   private globePass: GlobePass;
+  private fx3dPass: Fx3DPass;
+  private msPerTick: number;
   private samRadiusPass: SAMRadiusPass;
   private crosshairPass: CrosshairPass;
   private railroadPass: RailroadPass;
@@ -633,6 +636,9 @@ export class GPURenderer {
       config,
     );
     this.fxPass = new FxPass(gl, header, this.settings, config);
+    this.fx3dPass = new Fx3DPass(gl, mapW);
+    this.msPerTick =
+      typeof config.msPerTick === "function" ? config.msPerTick() : 100;
     this.barPass = new BarPass(gl, header, this.settings, config);
     this.worldTextPass = new WorldTextPass(gl, this.settings, config);
     this.worldTextPass.setMapWidth(this.mapW);
@@ -971,6 +977,7 @@ export class GPURenderer {
     this.frameTick++;
     this.unitPass.setFrameTick(this.frameTick);
     this.unitPass.updateUnits(units, gameTick);
+    this.fx3dPass.updateUnits(units);
     this.samRadiusPass.setTick(gameTick);
     // Converting structures' rings move with the game.
     if (this.structurePass.hasConverting) {
@@ -1036,7 +1043,10 @@ export class GPURenderer {
   }
 
   applyDeadUnits(deadUnits: DeadUnitFx[]): void {
-    if (deadUnits.length > 0) this.fxPass.applyDeadUnits(deadUnits);
+    if (deadUnits.length > 0) {
+      this.fxPass.applyDeadUnits(deadUnits);
+      this.fx3dPass.applyDeadUnits(deadUnits, this.msPerTick);
+    }
   }
 
   applyRailroadDust(tileRefs: number[]): void {
@@ -1542,6 +1552,7 @@ export class GPURenderer {
     if (pe.fx) {
       this.fxPass.tick();
       this.fxPass.draw(cam, zoom);
+      if (!this.altView) this.fx3dPass.draw(cam);
     }
 
     // Grid shows on either trigger; names hide only under alt-view (space
@@ -1666,6 +1677,7 @@ export class GPURenderer {
     this.coastalWallPass.dispose();
     this.builtLandPass.dispose();
     this.globePass.dispose();
+    this.fx3dPass.dispose();
     this.samRadiusPass.dispose();
     this.crosshairPass.dispose();
     this.structurePass.dispose();
