@@ -541,9 +541,10 @@ export class Config {
   }
 
   /** SovNation: with farms, airports, batteries and resource sites there
-   *  are many more structures, so they may stand closer than OpenFront's 15. */
+   *  are many more structures, so they pack tight (OpenFront kept 15):
+   *  icons may overlap, the land is what counts (Tymor, 12 Dec). */
   structureMinDist(): number {
-    return 10;
+    return 6;
   }
 
   /** Max-health boost per veterancy level, as an integer percent of base max
