@@ -10,7 +10,7 @@ import { GoToPlayerEvent, GoToPositionEvent } from "../../TransformHandler";
 import { translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
 import { LeaderboardVisibleEvent } from "./GameLeftSidebar";
-import { compactHud } from "./lib/compactHud";
+import { compactHud, onCompactHud } from "./lib/compactHud";
 
 /** Rows shown before the list folds the rest into "+N". */
 const MAX_ROWS = 10;
@@ -61,6 +61,7 @@ export class FrontsPanel extends LitElement implements Controller {
       setTimeout(() => this.place(), 350);
     });
     window.addEventListener("resize", () => this.place());
+    onCompactHud(() => (this.open = false));
   }
 
   tick() {

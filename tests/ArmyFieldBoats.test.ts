@@ -1,0 +1,134 @@
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
+import {
+  PlayerInfo,
+  PlayerType,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
+import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
+import { TransportShipExecution } from "@sovnation/engine/execution/TransportShipExecution";
+import {
+  ArmyField,
+  armyField,
+  LOCAL_RADIUS,
+} from "@sovnation/engine/game/ArmyField";
+import { Game, Player } from "@sovnation/engine/game/Game";
+import { setup } from "./util/Setup";
+
+/**
+ * Living army and boats, on the world test map: a boat only carries the mass
+ * standing on its coast. "me" holds a stretch of land around a shore tile
+ * with its capital far inland; "enemy" holds a shore tile further along the
+ * same sea.
+ */
+let game: Game;
+let me: Player;
+let enemy: Player;
+let field: ArmyField;
+let src: TileRef;
+let dst: TileRef;
+
+function run(ticks: number) {
+  for (let i = 0; i < ticks; i++) game.executeNextTick();
+}
+
+function transports(p: Player) {
+  return p.units(UnitType.TransportShip);
+}
+
+/** Land tiles within `radius` (BFS steps over land) of `start`, nearest first. */
+function landAround(start: TileRef, radius: number): TileRef[] {
+  const seen = new Map<TileRef, number>([[start, 0]]);
+  const out: TileRef[] = [start];
+  for (let i = 0; i < out.length; i++) {
+    const t = out[i];
+    const d = seen.get(t)!;
+    if (d >= radius) continue;
+    for (const n of game.neighbors(t)) {
+      if (!game.isLand(n) || seen.has(n)) continue;
+      seen.set(n, d + 1);
+      out.push(n);
+    }
+  }
+  return out;
+}
+
+beforeAll(async () => {
+  game = await setup("world", { infiniteGold: true, instantBuild: true }, [
+    new PlayerInfo("me", PlayerType.Human, null, "me_id"),
+    new PlayerInfo("enemy", PlayerType.Human, null, "enemy_id"),
+  ]);
+  me = game.player("me_id");
+  enemy = game.player("enemy_id");
+  // A shore with a big hinterland: my land is everything within 70 steps.
+  let mine: TileRef[] = [];
+  outer: for (let y = 250; y < 750; y += 9) {
+    for (let x = 0; x < game.width(); x += 9) {
+      const t = game.ref(x, y);
+      if (!game.isLand(t) || !game.isOceanShore(t)) continue;
+      const land = landAround(t, 70);
+      if (land.length < 6000) continue;
+      // An enemy shore tile along the same sea, outside my land.
+      const inMine = new Set(land);
+      for (let dy = -120; dy <= 120; dy += 3) {
+        for (let dx = -120; dx <= 120; dx += 3) {
+          if (!game.isValidCoord(x + dx, y + dy)) continue;
+          const e = game.ref(x + dx, y + dy);
+          if (!game.isLand(e) || !game.isOceanShore(e) || inMine.has(e))
+            continue;
+          if (game.manhattanDist(e, t) < 60) continue;
+          for (const l of land) me.conquer(l);
+          enemy.conquer(e);
+          const s = me.canBuild(UnitType.TransportShip, e);
+          if (s === false) {
+            for (const l of land) me.relinquish(l);
+            enemy.relinquish(e);
+            continue;
+          }
+          src = s;
+          dst = e;
+          mine = land;
+          break outer;
+        }
+      }
+    }
+  }
+  expect(mine.length).toBeGreaterThan(0);
+  // The capital: my tile farthest from the boat's coast.
+  let far = mine[0];
+  for (const l of mine) {
+    if (game.manhattanDist(l, src) > game.manhattanDist(far, src)) far = l;
+  }
+  me.setSpawnTile(far);
+  enemy.setSpawnTile(dst);
+  me.addTroops(100_000);
+  game.addExecution(new ArmyFieldExecution());
+  run(20);
+  field = armyField(game)!;
+});
+
+describe("living army boats", () => {
+  test("a boat from an empty coast does not leave, and costs nothing", () => {
+    expect(field.restNear(me, src, LOCAL_RADIUS)).toBeLessThan(1);
+    const before = me.troops();
+    game.addExecution(new TransportShipExecution(me, dst, 20_000));
+    run(2);
+    expect(transports(me)).toHaveLength(0);
+    expect(me.troops()).toBeGreaterThanOrEqual(before);
+  });
+
+  test("once the army stands on the coast, the boat carries it", () => {
+    expect(field.orderMove(me, src, 1)).toBe(true);
+    for (let i = 0; i < 300 && field.field(me).orders.length > 0; i++) run(5);
+    const onCoast = field.restNear(me, src, LOCAL_RADIUS);
+    expect(onCoast).toBeGreaterThan(10_000);
+    game.addExecution(new TransportShipExecution(me, dst, 20_000));
+    run(2);
+    const boats = transports(me);
+    expect(boats).toHaveLength(1);
+    expect(boats[0].troops()).toBeGreaterThan(0);
+    expect(boats[0].troops()).toBeLessThanOrEqual(20_000);
+    // The field and the pool still agree.
+    run(5);
+    expect(field.field(me).total()).toBeCloseTo(me.troops(), 0);
+  });
+});

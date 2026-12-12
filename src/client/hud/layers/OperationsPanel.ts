@@ -18,7 +18,7 @@ import {
 import { translateText } from "../../Utils";
 import { GameView } from "../../view";
 import { BuildBarChangedEvent, FLEET_KIND_TYPES } from "../BuildCategories";
-import { compactHud } from "./lib/compactHud";
+import { compactHud, onCompactHud } from "./lib/compactHud";
 
 const FLEET_KINDS: FleetKind[] = ["warships", "carriers", "submarines", "all"];
 const FLEET_PERCENTS = [25, 50, 75, 100] as const;
@@ -53,6 +53,7 @@ export class OperationsPanel extends LitElement implements Controller {
 
   init() {
     this.eventBus?.on(BuildBarChangedEvent, () => this.requestUpdate());
+    onCompactHud(() => (this.open = false));
   }
 
   /** My troops on the march (the living army), from the last field step. */
