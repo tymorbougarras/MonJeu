@@ -23,6 +23,8 @@ describe("Nation warships keep gold for nukes", () => {
       { width, height, grid },
       { difficulty: Difficulty.Impossible, disabledUnits },
     );
+    // The start protection holds against AI attackers too (SovNation).
+    game.endSpawnPhase();
     game.addPlayer(
       new PlayerInfo("nation", PlayerType.Nation, null, "nation_id"),
     );

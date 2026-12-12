@@ -180,8 +180,9 @@ const DEFAULT_OPTIONS = {
   worldEvents: true,
   doomsdayClock: false,
   doomsdayClockSpeed: "normal" as DoomsdayClockSpeed,
-  overtime: false,
-  overtimeStartMinutes: undefined as number | undefined,
+  // SovNation: on by default at 50 min, so a 45–60 min game always ends.
+  overtime: true,
+  overtimeStartMinutes: 50 as number | undefined,
 } as const;
 
 // A map earns achievements only if it has nations to conquer — the same rule
@@ -1018,7 +1019,7 @@ export class SinglePlayerModal extends BaseModal {
     this.worldEvents = config.worldEvents ?? true;
     this.doomsdayClock = config.doomsdayClock ?? false;
     this.doomsdayClockSpeed = config.doomsdayClockSpeed ?? "normal";
-    this.overtime = config.overtime ?? false;
+    this.overtime = config.overtime ?? DEFAULT_OPTIONS.overtime;
     this.overtimeStartMinutes = config.overtimeStartMinutes;
 
     await this.loadNationCount();
@@ -1610,14 +1611,9 @@ export class SinglePlayerModal extends BaseModal {
                   },
                 }
               : {}),
-            ...(this.overtime
-              ? {
-                  overtime: {
-                    enabled: true,
-                    startMinutes: this.overtimeStartMinutes ?? 30,
-                  },
-                }
-              : {}),
+            overtime: this.overtime
+              ? { enabled: true, startMinutes: this.overtimeStartMinutes ?? 50 }
+              : { enabled: false },
           },
           lobbyCreatedAt: Date.now(), // ms; server should be authoritative in MP
         },

@@ -51,6 +51,7 @@ const HUD_TAGS = [
   "onboarding-overlay",
   "operations-panel",
   "fronts-panel",
+  "cheat-panel",
 ] as const;
 
 describe("createRenderer", () => {

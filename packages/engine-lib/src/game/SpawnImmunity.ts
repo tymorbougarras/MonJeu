@@ -12,11 +12,12 @@ export function isSpawnImmune(player: PlayerLike, game: GameLike): boolean {
   }
 }
 
-// Only human attackers respect spawn immunity.
+// SovNation: the start protection holds against everyone, AI nations and
+// tribes included (OpenFront: only human attackers respected it).
 export function spawnImmunityBlocksAttack(
-  attacker: PlayerLike,
+  _attacker: PlayerLike,
   target: PlayerLike,
   game: GameLike,
 ): boolean {
-  return attacker.type() === PlayerType.Human && isSpawnImmune(target, game);
+  return isSpawnImmune(target, game);
 }

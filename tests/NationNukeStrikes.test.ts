@@ -450,8 +450,8 @@ describe("Nation nuke saving", () => {
   it.each([
     [Difficulty.Medium, false, 3000, 10_000_000n],
     [Difficulty.Hard, false, 0, 10_000_000n],
-    [Difficulty.Hard, false, 1500, 5_375_000n],
-    [Difficulty.Impossible, false, 3000, 750_000n],
+    [Difficulty.Hard, false, 1500, 5_750_000n],
+    [Difficulty.Impossible, false, 3000, 1_500_000n],
     [Difficulty.Hard, true, 3000, 10_000_000n],
   ])(
     "%s, teams: %s, %i ticks after a launch, an atom bomb that felt like 10M feels like %i",
@@ -481,7 +481,7 @@ describe("Nation nuke saving", () => {
     nukeBehavior["sendNuke"](game.ref(150, 100), UnitType.AtomBomb, human);
 
     expect(nukeBehavior["getPerceivedNukeCost"](UnitType.AtomBomb)).toBe(
-      1_125_000n,
+      2_250_000n,
     );
   });
 

@@ -131,11 +131,11 @@ function expectWarGoldStatIsIncreasedAfterKill(
   const attackerStats = game.stats().stats()[attacker.clientID()!];
   const defenderStats = game.stats().stats()[defender.clientID()!];
 
-  // Conqueror receives 50% of human defender's gold as war gold
+  // Conqueror receives 30% of the defender's gold as war gold (SovNation)
   expect(attackerStats?.gold?.[GOLD_INDEX_WAR]).toBeDefined();
   expect(defenderStats?.gold?.[GOLD_INDEX_WORK]).toBeDefined();
   expect(attackerStats?.gold?.[GOLD_INDEX_WAR]).toBe(
-    (defenderStats?.gold?.reduce((acc, g) => acc + g, 0n) ?? 0n) / 2n,
+    ((defenderStats?.gold?.reduce((acc, g) => acc + g, 0n) ?? 0n) * 3n) / 10n,
   );
 }
 

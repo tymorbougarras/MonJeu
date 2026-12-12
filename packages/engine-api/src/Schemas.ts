@@ -30,6 +30,7 @@ export type Intent =
   | ArmyIntent
   | GarrisonIntent
   | AirliftIntent
+  | CheatIntent
   | CancelBoatIntent
   | AllianceRequestIntent
   | AllianceRejectIntent
@@ -62,6 +63,7 @@ export type BoatAttackIntent = z.infer<typeof BoatAttackIntentSchema>;
 export type ArmyIntent = z.infer<typeof ArmyIntentSchema>;
 export type GarrisonIntent = z.infer<typeof GarrisonIntentSchema>;
 export type AirliftIntent = z.infer<typeof AirliftIntentSchema>;
+export type CheatIntent = z.infer<typeof CheatIntentSchema>;
 export type EmbargoAllIntent = z.infer<typeof EmbargoAllIntentSchema>;
 export type CancelBoatIntent = z.infer<typeof CancelBoatIntentSchema>;
 export type AllianceRequestIntent = z.infer<typeof AllianceRequestIntentSchema>;
@@ -361,6 +363,9 @@ export const GameConfigSchema = z.compile(
     customAllianceDuration: zb.uint({ max: 15 }).nullable().optional(), // In minutes; 0 disables alliances
     startDelay: zb.uint({ max: 600 }).nullable().optional(), // In seconds
     spawnImmunityDuration: zb.uint().nullable().optional(), // In ticks
+    // SovNation: minute of play the endgame units (nukes, silos, airports,
+    // carriers, submarines) unlock; 30 when unset (Balance.ts).
+    endgameMinute: zb.uint({ max: 120 }).nullable().optional(),
     disabledUnits: z.enum(UnitType).array().optional(),
     playerTeams: TeamCountConfigSchema.optional(),
     goldMultiplier: zb.float({ min: 0.1, max: 1000 }).nullable().optional(),
@@ -371,6 +376,8 @@ export const GameConfigSchema = z.compile(
         infiniteTroops: z.boolean().optional(),
         goldMultiplier: zb.float({ min: 0.1, max: 1000 }).nullable().optional(),
         startingGold: zb.uint({ max: 1000000000 }).nullable().optional(),
+        // SovNation: the endgame units (nukes, airports…) open at once.
+        unlockEndgame: z.boolean().optional(),
       })
       .optional(),
     // Lets players' Crowd Control viewers buy crowd_control effects on them.
@@ -493,6 +500,13 @@ export const AirliftIntentSchema = z.object({
   type: z.literal("airlift"),
   troops: zb.float({ min: 0 }),
   tile: zb.uint(),
+});
+
+// SovNation solo cheat code (typed in game): only a solo game's human may
+// use it; CheatExecution ignores it anywhere else.
+export const CheatIntentSchema = z.object({
+  type: z.literal("cheat"),
+  cheat: z.enum(["gold", "troops", "unlock", "instant"]),
 });
 
 export const BoatAttackIntentSchema = z.object({
@@ -789,6 +803,7 @@ export const IntentSchema = z.compile(
     ArmyIntentSchema,
     AirliftIntentSchema,
     GarrisonIntentSchema,
+    CheatIntentSchema,
   ]),
 );
 

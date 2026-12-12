@@ -9,6 +9,18 @@ import {
 import { PlayerLike } from "@sovnation/engine-api/game/ReadViews";
 import { GameConfig } from "@sovnation/engine-api/Schemas";
 import { pow } from "../DetMath";
+import {
+  ENDGAME_MINUTE,
+  ENDGAME_UNITS,
+  ENDGAME_URANIUM_MINUTE,
+  FARM_DECAY,
+  FARM_MAX_BONUS,
+  SILO_RELOAD_SECONDS,
+  SPAWN_PROTECTION_SECONDS,
+  TRAITOR_SECONDS,
+  TROOP_REGEN_MULT,
+  endgameOpensAtSeconds,
+} from "../game/Balance";
 import { hasPolarClimate } from "../game/Climate";
 import { DoomsdayClockSpeed } from "../game/DoomsdayClock";
 import { assertNever } from "../Util";
@@ -18,7 +30,10 @@ export interface NukeMagnitude {
   outer: number;
 }
 
+/** OpenFront's spawn immunity; a longer one counts as "extended" (HUD timer). */
 const DEFAULT_SPAWN_IMMUNITY_TICKS = 5 * 10;
+/** SovNation: nobody attacks a player or a nation for the first 3 minutes. */
+const SPAWN_PROTECTION_TICKS = SPAWN_PROTECTION_SECONDS * 10;
 
 /** SAM launcher construction duration in ticks (non-instant-build). */
 export const SAM_CONSTRUCTION_TICKS = 30 * 10;
@@ -81,13 +96,16 @@ const PERCENT_TILES_OWNED_TO_WIN = 80;
 // `startMinutes` are wire-configurable.
 const OVERTIME_DEFAULTS = {
   enabled: false,
-  startMinutes: 30,
+  // SovNation: games last 45–60 min, so the bar starts sinking at 50.
+  startMinutes: 50,
   dropPercentPerMinute: 2,
 };
 
 /** Farms' regrowth bonus tends toward this (see farmRegenMultiplier). */
-export const FARM_MAX_BONUS = 0.5;
-export const FARM_DECAY = 0.85;
+export { FARM_DECAY, FARM_MAX_BONUS };
+
+/** Cheats typed in a solo game (the cheat panel, CheatExecution). */
+export type SoloCheat = "gold" | "troops" | "unlock" | "instant";
 
 /** An alliance this long (30 days of game time) never needs renewing. */
 export const PERMANENT_ALLIANCE_TICKS = 30 * 24 * 60 * 60 * 10;
@@ -119,7 +137,7 @@ export class Config {
     return 0.5;
   }
   traitorDuration(): number {
-    return 30 * 10; // 30 seconds
+    return TRAITOR_SECONDS * 10;
   }
 
   // Doomsday Clock config, resolved against defaults. One read per tick.
@@ -157,12 +175,11 @@ export class Config {
     };
   }
   spawnImmunityDuration(): Tick {
-    return (
-      this._gameConfig.spawnImmunityDuration ?? DEFAULT_SPAWN_IMMUNITY_TICKS
-    );
+    return this._gameConfig.spawnImmunityDuration ?? SPAWN_PROTECTION_TICKS;
   }
+  // SovNation: nations get the same start protection as players.
   nationSpawnImmunityDuration(): Tick {
-    return DEFAULT_SPAWN_IMMUNITY_TICKS;
+    return this._gameConfig.spawnImmunityDuration ?? SPAWN_PROTECTION_TICKS;
   }
   hasExtendedSpawnImmunity(): boolean {
     return this.spawnImmunityDuration() > DEFAULT_SPAWN_IMMUNITY_TICKS;
@@ -182,7 +199,7 @@ export class Config {
     return 90;
   }
   SiloCooldown(): number {
-    return 90;
+    return SILO_RELOAD_SECONDS * 10;
   }
 
   defensePostRange(): number {
@@ -316,8 +333,86 @@ export class Config {
     if (this.infiniteTroops()) return true;
     return (
       (this._gameConfig.hostCheats?.infiniteTroops ?? false) &&
-      player.isLobbyCreator()
+      this.isCheatHolder(player)
     );
+  }
+
+  /**
+   * Who the host cheats apply to: the lobby creator, or in a solo game the
+   * human playing it (the cheat panel, typed in game).
+   */
+  isCheatHolder(player: PlayerLike): boolean {
+    return (
+      player.isLobbyCreator() ||
+      (this._gameConfig.gameType === GameType.Singleplayer &&
+        player.type() === PlayerType.Human)
+    );
+  }
+
+  /**
+   * SovNation solo cheats. The engine applies one when CheatExecution runs;
+   * the client applies the same to its own copy of the rules, so the HUD
+   * (troop cap, build times) agrees. "gold" changes no rule.
+   */
+  applySoloCheat(cheat: SoloCheat): void {
+    const hc = { ...this._gameConfig.hostCheats };
+    switch (cheat) {
+      case "gold":
+        return;
+      case "troops":
+        hc.infiniteTroops = true;
+        break;
+      case "unlock":
+        hc.unlockEndgame = true;
+        break;
+      case "instant":
+        this._gameConfig = { ...this._gameConfig, instantBuild: true };
+        this.clearUnitInfoCache();
+        return;
+      default:
+        assertNever(cheat);
+    }
+    this._gameConfig = { ...this._gameConfig, hostCheats: hc };
+  }
+
+  protected clearUnitInfoCache(): void {
+    this.unitInfoCache.clear();
+  }
+
+  /**
+   * Whether `type` still waits for the endgame (phase 3) for `player`,
+   * `elapsedSeconds` into the game (spawn phase excluded).
+   */
+  isEndgameLocked(
+    type: UnitType,
+    player: PlayerLike,
+    elapsedSeconds: number,
+  ): boolean {
+    return (
+      ENDGAME_UNITS.has(type) &&
+      elapsedSeconds < this.endgameOpensAtSeconds(player)
+    );
+  }
+
+  /** Seconds of play from which `player` may build the endgame units. */
+  endgameOpensAtSeconds(player: PlayerLike): number {
+    if (this._gameConfig.tutorial) return 0;
+    if (
+      (this._gameConfig.hostCheats?.unlockEndgame ?? false) &&
+      this.isCheatHolder(player)
+    ) {
+      return 0;
+    }
+    return endgameOpensAtSeconds(
+      player,
+      this.endgameMinute(),
+      ENDGAME_URANIUM_MINUTE,
+    );
+  }
+
+  /** Minute of play the endgame opens for everyone. */
+  endgameMinute(): number {
+    return this._gameConfig.endgameMinute ?? ENDGAME_MINUTE;
   }
   deletionMarkDuration(): Tick {
     return 30 * 10;
@@ -459,7 +554,9 @@ export class Config {
     const max = this.maxTroops(player);
     const held = this.heldTroops(player);
 
-    let toAdd = 10 + pow(held, 0.73) / 4;
+    // The onboarding tutorial keeps the pace it was tuned for.
+    const regenMult = this._gameConfig.tutorial ? 1 : TROOP_REGEN_MULT;
+    let toAdd = (10 + pow(held, 0.73) / 4) * regenMult;
 
     const ratio = 1 - held / max;
     toAdd *= ratio;
@@ -496,8 +593,8 @@ export class Config {
 
   /**
    * SovNation farms: troop regrowth x(1 + FARM_MAX_BONUS * (1 - FARM_DECAY^L))
-   * for L farm levels in service: about +7.5% for the first level, fading
-   * toward +50%, so a breadbasket helps but cannot be stacked forever.
+   * for L farm levels in service: about +10% for the first level, fading
+   * toward +80%, so a breadbasket helps but cannot be stacked forever.
    */
   farmRegenMultiplier(player: PlayerLike): number {
     let levels = 0;

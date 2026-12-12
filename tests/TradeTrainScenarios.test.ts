@@ -208,9 +208,10 @@ async function runTradeScenario(s: TradeScenario): Promise<{
       game.config(),
       totalPorts,
     );
-  // Port cost doubles per port up to 1M each; enough for any fleet size.
-  a.addGold(10_000_000_000n);
-  b.addGold(10_000_000_000n);
+  // Port cost doubles up to 1M, then 500k more per port (SovNation): enough
+  // for a thousand ports.
+  a.addGold(400_000_000_000n);
+  b.addGold(400_000_000_000n);
   const portsA = buildPorts(game, a, s.a);
   const portsB = buildPorts(game, b, s.b);
   // Register the spawners one tick apart: PortExecution seeds its

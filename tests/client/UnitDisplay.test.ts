@@ -45,9 +45,11 @@ function makeDisplay(
   display.game = {
     myPlayer: () => player,
     inSpawnPhase: () => false,
+    elapsedGameSeconds: () => 0,
     config: () => ({
       isUnitDisabled: (unitType: UnitType) => disabledUnits.includes(unitType),
       gameConfig: () => ({ tutorial }),
+      endgameOpensAtSeconds: () => 0,
     }),
   } as any;
   display.eventBus = eventBus;

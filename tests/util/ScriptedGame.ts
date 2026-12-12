@@ -90,6 +90,10 @@ export function scriptedGameStart(
       instantBuild: false,
       randomSpawn: false,
       doomsdayClock: { enabled: true, speed: "veryfast" },
+      // A short game that exercises everything: the endgame open from the
+      // start and OpenFront's 5 s start protection (SovNation: 30 min, 3 min).
+      endgameMinute: 0,
+      spawnImmunityDuration: 5 * 10,
       ...overrides,
     },
     players: SCRIPTED_HUMANS.map((clientID, i) => ({

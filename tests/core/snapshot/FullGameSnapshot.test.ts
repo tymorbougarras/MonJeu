@@ -222,6 +222,8 @@ describe.each(VARIANTS)("full game snapshots: %s", (_, overrides) => {
         // Living army orders: handed to the army field in init, ending there.
         "BorderGarrison",
         "Army",
+        // Solo cheats act in init; Balance.test.ts covers them.
+        "Cheat",
       ]);
       const missing = EXECUTION_SNAPSHOT_TYPES.map((t) => t.name).filter(
         (name) => !reference.execTypes.has(name) && !neverStored.has(name),

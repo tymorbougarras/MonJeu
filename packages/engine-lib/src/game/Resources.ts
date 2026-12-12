@@ -47,7 +47,9 @@ export interface ResourceRegion {
 export interface ResourceInfo {
   /**
    * Gold per tick a finished site pays its owner (a human's base is 100).
-   * A resource found in fewer regions pays more per site.
+   * A resource found in fewer regions pays more per site. SovNation's
+   * balance made sites the main gold of the fronts phase (5x OpenFront-era
+   * values: 175 to 400 a tick, 105k to 240k a minute).
    */
   goldPerTick: number;
   /**
@@ -67,7 +69,7 @@ const THUMB_H = 515;
  */
 export const RESOURCES: Readonly<Record<ResourceType, ResourceInfo>> = {
   [UnitType.OilWell]: {
-    goldPerTick: 55,
+    goldPerTick: 275,
     coastal: false,
     regions: [
       {
@@ -125,7 +127,7 @@ export const RESOURCES: Readonly<Record<ResourceType, ResourceInfo>> = {
     ],
   },
   [UnitType.GasField]: {
-    goldPerTick: 60,
+    goldPerTick: 300,
     coastal: false,
     regions: [
       {
@@ -167,7 +169,7 @@ export const RESOURCES: Readonly<Record<ResourceType, ResourceInfo>> = {
     ],
   },
   [UnitType.GoldMine]: {
-    goldPerTick: 60,
+    goldPerTick: 300,
     coastal: false,
     regions: [
       {
@@ -211,7 +213,7 @@ export const RESOURCES: Readonly<Record<ResourceType, ResourceInfo>> = {
     ],
   },
   [UnitType.GrainFields]: {
-    goldPerTick: 40,
+    goldPerTick: 200,
     coastal: false,
     regions: [
       {
@@ -270,7 +272,7 @@ export const RESOURCES: Readonly<Record<ResourceType, ResourceInfo>> = {
     ],
   },
   [UnitType.Plantation]: {
-    goldPerTick: 45,
+    goldPerTick: 225,
     coastal: false,
     regions: [
       {
@@ -315,7 +317,7 @@ export const RESOURCES: Readonly<Record<ResourceType, ResourceInfo>> = {
     ],
   },
   [UnitType.Fishery]: {
-    goldPerTick: 35,
+    goldPerTick: 175,
     coastal: true,
     regions: [
       {
@@ -376,7 +378,7 @@ export const RESOURCES: Readonly<Record<ResourceType, ResourceInfo>> = {
     ],
   },
   [UnitType.RareEarthMine]: {
-    goldPerTick: 80,
+    goldPerTick: 400,
     coastal: false,
     regions: [
       {
@@ -407,7 +409,7 @@ export const RESOURCES: Readonly<Record<ResourceType, ResourceInfo>> = {
     ],
   },
   [UnitType.LumberCamp]: {
-    goldPerTick: 45,
+    goldPerTick: 225,
     coastal: false,
     regions: [
       {
@@ -454,7 +456,7 @@ export const RESOURCES: Readonly<Record<ResourceType, ResourceInfo>> = {
     ],
   },
   [UnitType.UraniumMine]: {
-    goldPerTick: 65,
+    goldPerTick: 325,
     coastal: false,
     regions: [
       {

@@ -136,12 +136,15 @@ export class CrowdControlExecution implements Execution {
         break;
       }
       case "famine": {
-        // Growth landed earlier this tick at the count before it, so undo it
-        // at that count: undoing it at this one drains a small army.
+        // Growth landed earlier this tick, as whole troops, at the count
+        // before it: find that count and go back to it. Undoing the rate at
+        // this count drains a small army a troop at a time.
+        const now = this.player.troops();
         const after = config.troopIncreaseRate(this.player);
         if (after <= 0) break;
-        this.player.removeTroops(after);
-        this.player.addTroops(after - config.troopIncreaseRate(this.player));
+        this.player.setTroops(now - Math.floor(after));
+        const grown = Math.floor(config.troopIncreaseRate(this.player));
+        this.player.setTroops(now - Math.max(0, grown));
         break;
       }
     }

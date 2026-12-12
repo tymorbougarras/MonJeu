@@ -1,5 +1,6 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { SUBMARINE_RELOAD_SECONDS } from "@sovnation/engine-lib/game/Balance";
 import { zInt, zRef } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import {
@@ -29,7 +30,7 @@ export const SUBMARINE_DETECTION_RANGE = 30;
 /** After firing, a submarine stays revealed this long (ticks, 20 s). */
 export const SUBMARINE_REVEAL_TICKS = 200;
 /** Reload time of its single atom bomb (ticks, 2 min). */
-export const SUBMARINE_RELOAD_TICKS = 1200;
+export const SUBMARINE_RELOAD_TICKS = SUBMARINE_RELOAD_SECONDS * 10;
 /** Moves one tile every this many ticks. */
 export const SUBMARINE_TICKS_PER_TILE = 2;
 /** Detection is re-checked every this many ticks. */

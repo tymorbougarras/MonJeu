@@ -256,6 +256,8 @@
       "uranium_mine": "Pays gold every second. Only in Kazakhstan, Niger and South Australia.",
       "warship": "Captures trade ships, destroys ships and boats"
     },
+    "endgame_locked": "Endgame unit: unlocks at {time} of play",
+    "endgame_uranium": "({time} if you hold a uranium mine)",
     "max": "Max",
     "not_enough_money": "Not enough money",
     "quantity_hint": "Press the key again to buy one more",
@@ -403,6 +405,16 @@
       "strong": "[P1] is strong.",
       "weak": "[P1] is weak."
     }
+  },
+  "cheats": {
+    "close": "Close",
+    "done": "Cheat on: {name}",
+    "gold": "+10M gold",
+    "instant": "Instant construction",
+    "subtitle": "Test tools, solo games only",
+    "title": "Cheats (solo)",
+    "troops": "Infinite troops (+1M now)",
+    "unlock": "Unlock the endgame now"
   },
   "clan_map": {
     "activity_active_date": "Active {date}",

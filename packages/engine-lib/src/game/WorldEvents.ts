@@ -276,7 +276,8 @@ export const WORLD_EVENTS: Readonly<Record<WorldEventKind, WorldEventInfo>> = {
     seconds: 120,
     weight: 2,
     positive: true,
-    resourceBoost: 2,
+    // Sites already pay 5x since the balance pass: a softer boom.
+    resourceBoost: 1.5,
   },
   [WorldEventKind.MarketCrash]: {
     key: "market_crash",

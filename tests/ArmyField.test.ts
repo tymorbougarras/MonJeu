@@ -279,11 +279,12 @@ describe("living army", () => {
       peak = Math.max(peak, t);
     }
     expect(peak).toBeGreaterThan(5_000);
-    // All of them arrived and fought: the enemy lost a good part of its land.
+    // All of them arrived and fought: the enemy lost a good part of its land
+    // (fronts against a player move slower than OpenFront's, Balance.ts).
     expect(
       field.field(me).orders.filter((o) => o.kind === OrderKind.Reinforce),
     ).toHaveLength(0);
-    expect(enemy.numTilesOwned()).toBeLessThan(4000 - 500);
+    expect(enemy.numTilesOwned()).toBeLessThan(4000 - 400);
     // Troops never appear from nowhere.
     const inAttacks = me.outgoingAttacks().reduce((s, a) => s + a.troops(), 0);
     expect(me.troops() + inAttacks).toBeLessThanOrEqual(all + 1);
