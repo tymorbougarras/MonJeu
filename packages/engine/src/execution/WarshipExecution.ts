@@ -33,10 +33,57 @@ import type {
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
 import { ShellExecution } from "./ShellExecution";
+import {
+  CONVOY_ESCORT_RADIUS,
+  isEscorted,
+  sameSide,
+  underCarrierCover,
+} from "./utils/NavalCombat";
+import { launchTile, shipSeed } from "./utils/NavalFormation";
 import { hasWaterLineOfSight } from "./utils/WaterLineOfSight";
 
-/** A transport within this many tiles of its owner's warship is escorted. */
-export const CONVOY_ESCORT_RADIUS = 12;
+export { CONVOY_ESCORT_RADIUS };
+
+/**
+ * SovNation warship tactics (all within a leash of WARSHIP_LEASH_MULT times
+ * the patrol range around its patrol tile, so orders still hold):
+ * - it closes in on an enemy warship, carrier or revealed submarine to
+ *   ENGAGE_DIST, then manoeuvres around it instead of sailing off;
+ * - several warships fire at the same target, the most damaged first;
+ * - outnumbered by OUTNUMBERED_MARGIN or more, it falls back on the
+ *   nearest friendly ships (or a port) while firing;
+ * - when a target slips away, it searches where it was last seen;
+ * - idle, it escorts one of its side's landing craft sailing nearby (an
+ *   escorted transport can't be shot until its escort is sunk);
+ * - badly hurt, it repairs at a port, or alongside one of its carriers if
+ *   that is closer;
+ * - patrol waypoints keep clear of its sister ships.
+ */
+export const ENGAGE_DIST = 60;
+const WARSHIP_LEASH_MULT = 1.5;
+const SKIRMISH_RADIUS = 12;
+const OUTNUMBERED_MARGIN = 2;
+/** Friendly warships this close count as support. */
+const SUPPORT_RANGE = 30;
+/** Ships whose targets a warship joins (focus fire). */
+const FOCUS_RANGE = 40;
+const THINK_INTERVAL = 10;
+const REGROUP_MAX_TICKS = 150;
+const CONTACT_MAX_TICKS = 200;
+const ESCORT_SEARCH = 50;
+const ESCORT_KEEP_DIST = 4;
+/** Within this, it holds alongside the carrier it repairs at. */
+const CARRIER_BERTH = 6;
+/** Patrol waypoints stay this far from a sister ship. */
+const PATROL_SPACING = 8;
+/** It sails to help a sister ship fighting this close. */
+const HELP_RANGE = 60;
+/** An enemy fighter this close gives its carrier away. */
+const AIR_ALERT_RANGE = 40;
+/** Re-plans a chase toward a moving ship at most this often. */
+const CHASE_REPLAN_TICKS = 10;
+
+type Mode = "patrol" | "regroup" | "contact" | "escort" | "carrierRepair";
 
 export class WarshipExecution implements Execution {
   private random: PseudoRandom;
@@ -49,6 +96,14 @@ export class WarshipExecution implements Execution {
   private lastObservedPatrolTile: TileRef | undefined;
   private activeHealingRemainder = 0;
   private lastEmittedCombat = false;
+  private mode: Mode = "patrol";
+  /** regroup: where it falls back to; contact: where the target was last seen. */
+  private modeTile: TileRef | null = null;
+  /** escort: the transport; carrierRepair: the carrier. */
+  private modeUnit: Unit | null = null;
+  private modeUntil = 0;
+  private chaseDst: TileRef | null = null;
+  private chaseAt = -CHASE_REPLAN_TICKS;
 
   constructor(
     private input: (UnitParams<UnitType.Warship> & OwnerComp) | Unit,
@@ -57,26 +112,31 @@ export class WarshipExecution implements Execution {
   init(mg: Game, ticks: number): void {
     this.mg = mg;
     this.pathfinder = new WaterPathFinder(mg);
-    this.random = new PseudoRandom(mg.ticks());
     if (isUnit(this.input)) {
       this.warship = this.input;
     } else {
-      const spawn = this.input.owner.canBuild(
-        UnitType.Warship,
-        this.input.patrolTile,
-      );
+      const owner = this.input.owner;
+      const spawn = owner.canBuild(UnitType.Warship, this.input.patrolTile);
       if (spawn === false) {
         console.warn(
-          `Failed to spawn warship for ${this.input.owner.name()} at ${this.input.patrolTile}`,
+          `Failed to spawn warship for ${owner.name()} at ${this.input.patrolTile}`,
         );
+        this.random = new PseudoRandom(mg.ticks());
         return;
       }
-      this.warship = this.input.owner.buildUnit(
-        UnitType.Warship,
+      // Ships launched in the same tick leave from different water.
+      const start = launchTile(
+        mg,
         spawn,
-        this.input,
+        mg.getWaterComponent(this.input.patrolTile),
+        new PseudoRandom(
+          ticks * 7919 + owner.smallID() * 131 + owner.units().length,
+        ),
       );
+      this.warship = owner.buildUnit(UnitType.Warship, start, this.input);
     }
+    // Its own random stream: ships built together never share waypoints.
+    this.random = new PseudoRandom(shipSeed(mg.ticks(), this.warship.id()));
     this.lastObservedPatrolTile = this.warship.warshipState().patrolTile;
   }
 
@@ -121,41 +181,459 @@ export class WarshipExecution implements Execution {
       return;
     }
 
+    if (this.mode === "carrierRepair" && this.handleCarrierRepair()) {
+      return;
+    }
+
     // Priority 1: Check if need to heal before doing anything else
     if (this.shouldStartRepairRetreat(healthBeforeHealing)) {
-      this.startRepairRetreat();
-      if (this.handleRepairRetreat()) {
-        return;
+      if (this.startCarrierRepair()) {
+        if (this.handleCarrierRepair()) return;
+      } else {
+        this.startRepairRetreat();
+        if (this.handleRepairRetreat()) {
+          return;
+        }
       }
     }
 
     this.warship.setTargetUnit(this.findTargetUnit());
+    const target = this.warship.targetUnit();
 
     // Priority 1: Shoot transport ship if in range
-    if (this.warship.targetUnit()?.type() === UnitType.TransportShip) {
+    if (target?.type() === UnitType.TransportShip) {
       this.shootTarget();
-      this.patrol();
+      this.idleMove(ticks);
       return;
     }
 
-    // Priority 2: Fight enemy warship (or carrier) if in range
+    // Priority 2: Fight enemy warship (or carrier, or revealed submarine)
     if (
-      this.warship.targetUnit()?.type() === UnitType.Warship ||
-      this.warship.targetUnit()?.type() === UnitType.AircraftCarrier ||
-      this.warship.targetUnit()?.type() === UnitType.Submarine
+      target !== undefined &&
+      (target.type() === UnitType.Warship ||
+        target.type() === UnitType.AircraftCarrier ||
+        target.type() === UnitType.Submarine)
     ) {
       this.shootTarget();
-      this.patrol();
+      this.fight(target, ticks);
       return;
     }
 
     // Priority 3: Hunt trade ship only if not healing and no enemy warship
-    if (this.warship.targetUnit()?.type() === UnitType.TradeShip) {
+    if (target?.type() === UnitType.TradeShip) {
       this.huntDownTradeShip();
       return;
     }
 
+    this.idleMove(ticks);
+  }
+
+  // ---- Tactics -------------------------------------------------------------
+
+  private leashRange(): number {
+    return Math.floor(
+      this.mg.config().warshipPatrolRange() * WARSHIP_LEASH_MULT,
+    );
+  }
+
+  /** Whether `tile` is within the leash around its patrol tile. */
+  private onLeash(tile: TileRef): boolean {
+    const patrolTile = this.warship.warshipState().patrolTile;
+    if (patrolTile === undefined || !this.mg.isValidRef(patrolTile)) {
+      return false;
+    }
+    const r = this.leashRange();
+    return this.mg.euclideanDistSquared(patrolTile, tile) <= r * r;
+  }
+
+  private setMode(mode: Mode, tile: TileRef | null = null, unit?: Unit) {
+    if (mode !== this.mode) this.warship.setTargetTile(undefined);
+    this.mode = mode;
+    this.modeTile = tile;
+    this.modeUnit = unit ?? null;
+    this.chaseDst = null;
+  }
+
+  /**
+   * An enemy warship, carrier or revealed submarine is in range: fall back
+   * if outnumbered, else close in and manoeuvre around it.
+   */
+  private fight(target: Unit, ticks: number) {
+    if (this.mode === "escort" || this.mode === "contact") {
+      this.setMode("patrol");
+    }
+    if (this.mode === "regroup") {
+      if (
+        ticks >= this.modeUntil ||
+        (ticks % THINK_INTERVAL === 0 && !this.outnumbered())
+      ) {
+        this.setMode("patrol");
+      }
+    } else if (ticks % THINK_INTERVAL === 0 && this.outnumbered()) {
+      const refuge = this.fallbackTile();
+      if (refuge !== null) {
+        this.setMode("regroup", refuge);
+        this.modeUntil = ticks + REGROUP_MAX_TICKS;
+      }
+    }
+    if (this.mode === "regroup" && this.modeTile !== null) {
+      if (
+        this.mg.euclideanDistSquared(this.warship.tile(), this.modeTile) <=
+          SKIRMISH_RADIUS * SKIRMISH_RADIUS ||
+        this.sailTo(this.modeTile) === PathStatus.NOT_FOUND
+      ) {
+        this.setMode("patrol");
+      }
+      return;
+    }
+    // Remember where it was, to search there if it slips away.
+    this.modeTile = target.tile();
+    this.modeUntil = ticks + CONTACT_MAX_TICKS;
+    if (!this.onLeash(target.tile())) {
+      this.patrol();
+      return;
+    }
+    const d2 = this.mg.euclideanDistSquared(this.warship.tile(), target.tile());
+    if (d2 > ENGAGE_DIST * ENGAGE_DIST) {
+      this.chase(target.tile(), ticks);
+    } else {
+      this.skirmish();
+    }
+  }
+
+  /** Hostile warships in gun range against its side's warships close by. */
+  private outnumbered(): boolean {
+    const owner = this.warship.owner();
+    let hostile = 0;
+    for (const { unit } of this.mg.nearbyUnits(
+      this.warship.tile(),
+      this.mg.config().warshipTargettingRange(),
+      UnitType.Warship,
+    )) {
+      if (!unit.isActive() || sameSide(unit.owner(), owner)) continue;
+      if (unit.warshipState().state === "docked") continue;
+      if (!owner.canAttackPlayer(unit.owner(), true)) continue;
+      hostile++;
+    }
+    if (hostile < 1 + OUTNUMBERED_MARGIN) return false;
+    let friends = 0;
+    for (const { unit } of this.mg.nearbyUnits(
+      this.warship.tile(),
+      SUPPORT_RANGE,
+      [UnitType.Warship, UnitType.AircraftCarrier],
+    )) {
+      if (unit.isActive() && sameSide(unit.owner(), owner)) friends++;
+    }
+    return hostile >= friends + OUTNUMBERED_MARGIN;
+  }
+
+  /**
+   * Where to fall back: the nearest friendly warship or carrier beyond the
+   * fight (but within twice the gun range), else the nearest own port on
+   * the same sea.
+   */
+  private fallbackTile(): TileRef | null {
+    const owner = this.warship.owner();
+    const here = this.warship.tile();
+    const component = this.mg.getWaterComponent(here);
+    const range = this.mg.config().warshipTargettingRange() * 2;
+    let best: TileRef | null = null;
+    let bestD = Infinity;
+    for (const { unit, distSquared } of this.mg.nearbyUnits(here, range, [
+      UnitType.Warship,
+      UnitType.AircraftCarrier,
+    ])) {
+      if (unit === this.warship || !unit.isActive()) continue;
+      if (!sameSide(unit.owner(), owner)) continue;
+      if (distSquared <= SUPPORT_RANGE * SUPPORT_RANGE) continue;
+      if (
+        component !== null &&
+        !this.mg.hasWaterComponent(unit.tile(), component)
+      ) {
+        continue;
+      }
+      if (distSquared < bestD) {
+        best = unit.tile();
+        bestD = distSquared;
+      }
+    }
+    return best ?? this.findNearestPort() ?? null;
+  }
+
+  /** No target: search the last contact, escort a landing, or patrol. */
+  private idleMove(ticks: number) {
+    if (this.mode === "regroup") this.setMode("patrol");
+    if (
+      this.mode === "patrol" &&
+      this.modeTile !== null &&
+      ticks < this.modeUntil &&
+      this.onLeash(this.modeTile)
+    ) {
+      this.mode = "contact";
+      this.warship.setTargetTile(undefined);
+    }
+    if (this.mode === "contact") {
+      const tile = this.modeTile;
+      if (
+        tile === null ||
+        ticks >= this.modeUntil ||
+        this.mg.euclideanDistSquared(this.warship.tile(), tile) <= 25 ||
+        this.sailTo(tile) === PathStatus.NOT_FOUND
+      ) {
+        this.setMode("patrol");
+      } else {
+        return;
+      }
+    }
+    if (this.mode === "patrol") this.modeTile = null;
+
+    if (this.mode === "escort") {
+      const transport = this.modeUnit;
+      if (
+        transport === null ||
+        !transport.isActive() ||
+        transport.owner() !== this.warship.owner() ||
+        !this.onLeash(transport.tile())
+      ) {
+        this.setMode("patrol");
+      } else {
+        const d2 = this.mg.euclideanDistSquared(
+          this.warship.tile(),
+          transport.tile(),
+        );
+        if (d2 > ESCORT_KEEP_DIST * ESCORT_KEEP_DIST) {
+          this.chase(transport.tile(), ticks);
+        }
+        return;
+      }
+    }
+    if (ticks % THINK_INTERVAL === 0) {
+      // Bombed from beyond its guns: go after the carrier the planes came from.
+      const enemy = this.carrierOverhead() ?? this.sisterInFight();
+      if (enemy !== null) {
+        this.setMode("contact", enemy.tile());
+        this.modeUntil = ticks + CONTACT_MAX_TICKS;
+        this.sailTo(enemy.tile());
+        return;
+      }
+      const transport = this.findTransportToEscort();
+      if (transport !== null) {
+        this.setMode("escort", null, transport);
+        this.chase(transport.tile(), ticks);
+        return;
+      }
+    }
     this.patrol();
+  }
+
+  /**
+   * The hostile carrier whose fighters dive on it (an enemy fighter within
+   * AIR_ALERT_RANGE targeting nothing but ships), if within its leash.
+   */
+  private carrierOverhead(): Unit | null {
+    const owner = this.warship.owner();
+    for (const { unit } of this.mg.nearbyUnits(
+      this.warship.tile(),
+      AIR_ALERT_RANGE,
+      UnitType.FighterJet,
+    )) {
+      if (!unit.isActive() || sameSide(unit.owner(), owner)) continue;
+      const base = unit.targetUnit();
+      if (
+        base === undefined ||
+        !base.isActive() ||
+        base.type() !== UnitType.AircraftCarrier ||
+        !owner.canAttackPlayer(base.owner(), true) ||
+        !this.onLeash(base.tile())
+      ) {
+        continue;
+      }
+      return base;
+    }
+    return null;
+  }
+
+  /**
+   * A sister ship close by is fighting a warship, carrier or submarine:
+   * the enemy it fights, so the squadron joins in.
+   */
+  private sisterInFight(): Unit | null {
+    const owner = this.warship.owner();
+    for (const { unit } of this.mg.nearbyUnits(
+      this.warship.tile(),
+      HELP_RANGE,
+      UnitType.Warship,
+    )) {
+      if (unit === this.warship || unit.owner() !== owner) continue;
+      const enemy = unit.targetUnit();
+      if (
+        enemy === undefined ||
+        !enemy.isActive() ||
+        (enemy.type() !== UnitType.Warship &&
+          enemy.type() !== UnitType.AircraftCarrier &&
+          enemy.type() !== UnitType.Submarine) ||
+        !this.onLeash(enemy.tile())
+      ) {
+        continue;
+      }
+      return enemy;
+    }
+    return null;
+  }
+
+  /** One of its side's landing craft nearby that nobody escorts yet. */
+  private findTransportToEscort(): Unit | null {
+    const owner = this.warship.owner();
+    let best: Unit | null = null;
+    let bestD = Infinity;
+    for (const { unit, distSquared } of this.mg.nearbyUnits(
+      this.warship.tile(),
+      ESCORT_SEARCH,
+      UnitType.TransportShip,
+    )) {
+      if (!unit.isActive() || unit.owner() !== owner) continue;
+      if (unit.transportShipState().isRetreating) continue;
+      if (!this.onLeash(unit.tile())) continue;
+      const escorted = this.mg.anyUnitNearby(
+        unit.tile(),
+        CONVOY_ESCORT_RADIUS + 4,
+        [UnitType.Warship],
+        (w) => w !== this.warship && w.isActive() && w.owner() === owner,
+      );
+      if (escorted) continue;
+      if (
+        distSquared < bestD ||
+        (distSquared === bestD && best !== null && unit.id() < best.id())
+      ) {
+        best = unit;
+        bestD = distSquared;
+      }
+    }
+    return best;
+  }
+
+  /** Short manoeuvres around where it stands, keeping the target in range. */
+  private skirmish() {
+    const current = this.warship.targetTile();
+    if (
+      current === undefined ||
+      this.mg.euclideanDistSquared(this.warship.tile(), current) >
+        (SKIRMISH_RADIUS * 2) ** 2
+    ) {
+      this.warship.setTargetTile(this.randomTileAround(this.warship.tile()));
+    }
+    const dst = this.warship.targetTile();
+    if (dst === undefined) return;
+    if (this.sailTo(dst) !== PathStatus.NEXT) {
+      this.warship.setTargetTile(undefined);
+    }
+  }
+
+  private randomTileAround(center: TileRef): TileRef | undefined {
+    const component = this.mg.getWaterComponent(center);
+    for (let i = 0; i < 20; i++) {
+      const x =
+        this.mg.x(center) +
+        this.random.nextInt(-SKIRMISH_RADIUS, SKIRMISH_RADIUS + 1);
+      const y =
+        this.mg.y(center) +
+        this.random.nextInt(-SKIRMISH_RADIUS, SKIRMISH_RADIUS + 1);
+      if (!this.mg.isValidCoord(x, y)) continue;
+      const tile = this.mg.ref(x, y);
+      if (!this.mg.isWater(tile)) continue;
+      if (component !== null && !this.mg.hasWaterComponent(tile, component)) {
+        continue;
+      }
+      return tile;
+    }
+    return undefined;
+  }
+
+  /**
+   * Sails toward a moving ship: greedy when close, else along a path
+   * re-planned at most every CHASE_REPLAN_TICKS.
+   */
+  private chase(tile: TileRef, ticks: number) {
+    if (this.mg.manhattanDist(this.warship.tile(), tile) <= 20) {
+      const next = this.bestNeighborToward(tile);
+      if (next !== undefined) {
+        this.warship.move(next);
+        return;
+      }
+    }
+    if (this.chaseDst === null || ticks - this.chaseAt >= CHASE_REPLAN_TICKS) {
+      this.chaseDst = tile;
+      this.chaseAt = ticks;
+    }
+    if (this.sailTo(this.chaseDst) !== PathStatus.NEXT) this.chaseDst = null;
+  }
+
+  /** One step along the water path to `dst`. */
+  private sailTo(dst: TileRef): PathStatus {
+    const result = this.pathfinder.next(this.warship.tile(), dst);
+    if (
+      result.status === PathStatus.NEXT ||
+      result.status === PathStatus.COMPLETE
+    ) {
+      if (result.node !== this.warship.tile()) this.warship.move(result.node);
+    }
+    return result.status;
+  }
+
+  // ---- Repair alongside a carrier ----------------------------------------
+
+  /**
+   * Badly hurt and one of its carriers is closer than any free port (or
+   * there is no port): repair alongside it. False when no carrier fits.
+   */
+  private startCarrierRepair(): boolean {
+    const owner = this.warship.owner();
+    const here = this.warship.tile();
+    const component = this.mg.getWaterComponent(here);
+    const carrier = findMinimumBy(
+      owner.units(UnitType.AircraftCarrier),
+      (c) => this.mg.euclideanDistSquared(c.tile(), here),
+      (c) =>
+        c.isActive() &&
+        component !== null &&
+        this.mg.hasWaterComponent(c.tile(), component),
+    );
+    if (carrier === null) return false;
+    const port = this.nearestAvailablePortTile(this.warship);
+    if (
+      port !== undefined &&
+      port.distSquared <= this.mg.euclideanDistSquared(carrier.tile(), here)
+    ) {
+      return false;
+    }
+    this.setMode("carrierRepair", null, carrier);
+    this.warship.setTargetUnit(undefined);
+    return true;
+  }
+
+  /** True while it is busy repairing at its carrier. */
+  private handleCarrierRepair(): boolean {
+    const carrier = this.modeUnit;
+    if (
+      carrier === null ||
+      !carrier.isActive() ||
+      carrier.owner() !== this.warship.owner() ||
+      this.isFullyHealed()
+    ) {
+      this.setMode("patrol");
+      return false;
+    }
+    const aggro = this.findRetreatAggroTarget();
+    this.warship.setTargetUnit(aggro);
+    if (aggro !== undefined) this.shootTarget();
+    const d2 = this.mg.euclideanDistSquared(
+      this.warship.tile(),
+      carrier.tile(),
+    );
+    if (d2 > CARRIER_BERTH * CARRIER_BERTH) {
+      this.chase(carrier.tile(), this.mg.ticks());
+    }
+    return true;
   }
 
   private healWarship(): void {
@@ -226,8 +704,11 @@ export class WarshipExecution implements Execution {
     if (healthBeforeHealing >= retreatThreshold) {
       return false;
     }
-    const ports = this.warship.owner().units(UnitType.Port);
-    return ports.length > 0;
+    // Somewhere to repair: a port, or one of its carriers.
+    return (
+      this.warship.owner().units(UnitType.Port).length > 0 ||
+      this.warship.owner().units(UnitType.AircraftCarrier).length > 0
+    );
   }
 
   private findNearestPort(): TileRef | undefined {
@@ -307,6 +788,9 @@ export class WarshipExecution implements Execution {
     let bestUnit: Unit | undefined = undefined;
     let bestTypePriority = 0;
     let bestDistSquared = 0;
+    let bestFocus = 0;
+    let bestHealth = 0;
+    let focusTargets: Set<Unit> | undefined;
 
     for (const { unit, distSquared } of ships) {
       if (
@@ -330,15 +814,7 @@ export class WarshipExecution implements Execution {
 
       // SovNation convoys: a transport sailing next to one of its owner's
       // warships is escorted; the escort must be sunk first.
-      if (
-        type === UnitType.TransportShip &&
-        mg.anyUnitNearby(
-          unit.tile(),
-          CONVOY_ESCORT_RADIUS,
-          [UnitType.Warship],
-          (w) => w.isActive() && w.owner() === unit.owner(),
-        )
-      ) {
+      if (type === UnitType.TransportShip && isEscorted(mg, unit)) {
         continue;
       }
 
@@ -363,6 +839,8 @@ export class WarshipExecution implements Execution {
           !hasReachablePort ||
           patrolTile === undefined ||
           unit.isSafeFromPirates() ||
+          // A carrier's fighters fly cover over its side's merchants.
+          underCarrierCover(mg, unit.owner(), unit.tile()) ||
           unit.targetUnit()?.owner() === owner ||
           unit.targetUnit()?.owner().isFriendly(owner)
         ) {
@@ -384,18 +862,51 @@ export class WarshipExecution implements Execution {
             ? 1
             : 2;
 
+      // Among fighting ships: join a sister ship's target (focus fire),
+      // then finish the most damaged, then the nearest.
+      let focus = 0;
+      let healthBucket = 0;
+      if (typePriority === 1) {
+        focusTargets ??= this.sisterTargets();
+        focus = focusTargets.has(unit) ? 0 : 1;
+        healthBucket = Math.floor(unit.health() / 100);
+      }
+
       if (
         bestUnit === undefined ||
         typePriority < bestTypePriority ||
-        (typePriority === bestTypePriority && distSquared < bestDistSquared)
+        (typePriority === bestTypePriority &&
+          (focus < bestFocus ||
+            (focus === bestFocus &&
+              (healthBucket < bestHealth ||
+                (healthBucket === bestHealth &&
+                  distSquared < bestDistSquared)))))
       ) {
         bestUnit = unit;
         bestTypePriority = typePriority;
         bestDistSquared = distSquared;
+        bestFocus = focus;
+        bestHealth = healthBucket;
       }
     }
 
     return bestUnit;
+  }
+
+  /** What its side's warships close by are shooting at. */
+  private sisterTargets(): Set<Unit> {
+    const owner = this.warship.owner();
+    const out = new Set<Unit>();
+    for (const { unit } of this.mg.nearbyUnits(
+      this.warship.tile(),
+      FOCUS_RANGE,
+      UnitType.Warship,
+    )) {
+      if (unit === this.warship || unit.owner() !== owner) continue;
+      const t = unit.targetUnit();
+      if (t !== undefined && t.isActive()) out.add(t);
+    }
+    return out;
   }
 
   private startRepairRetreat(): void {
@@ -432,6 +943,9 @@ export class WarshipExecution implements Execution {
       if (this.warship.warshipState().state !== "patrolling") {
         this.cancelRepairRetreat(false);
       }
+      // Its owner's order beats any tactic it was following.
+      if (this.mode !== "patrol") this.setMode("patrol");
+      this.modeTile = null;
     }
     this.lastObservedPatrolTile = patrolTile;
   }
@@ -821,6 +1335,7 @@ export class WarshipExecution implements Execution {
     const maxAttemptBeforeExpand: number = 500;
     let attempts: number = 0;
     let expandCount: number = 0;
+    let crowdedRetries = 0;
 
     // Get warship's water component for connectivity check
     const warshipComponent = this.mg.getWaterComponent(this.warship.tile());
@@ -873,6 +1388,11 @@ export class WarshipExecution implements Execution {
         }
         continue;
       }
+      // Keep clear of sister ships, so a squadron spreads over its zone.
+      if (crowdedRetries < 4 && this.crowded(tile)) {
+        crowdedRetries++;
+        continue;
+      }
       return tile;
     }
     console.warn(
@@ -883,6 +1403,29 @@ export class WarshipExecution implements Execution {
       return this.randomTile(true);
     }
     return undefined;
+  }
+
+  /** A sister ship sails at or toward `tile`. */
+  private crowded(tile: TileRef): boolean {
+    const owner = this.warship.owner();
+    for (const { unit } of this.mg.nearbyUnits(
+      tile,
+      PATROL_SPACING * 3,
+      UnitType.Warship,
+    )) {
+      if (unit === this.warship || unit.owner() !== owner) continue;
+      const near = (t: TileRef | undefined) =>
+        t !== undefined &&
+        this.mg.euclideanDistSquared(t, tile) <=
+          PATROL_SPACING * PATROL_SPACING;
+      if (near(unit.tile()) || near(unit.targetTile())) return true;
+    }
+    return false;
+  }
+
+  /** Its current tactic (for tests). */
+  tactic(): Mode {
+    return this.mode;
   }
 
   snapshot(w: SnapshotWriter): ExecRecord {
@@ -906,6 +1449,14 @@ export class WarshipExecution implements Execution {
       lastObservedPatrolTile: this.lastObservedPatrolTile,
       activeHealingRemainder: this.activeHealingRemainder,
       lastEmittedCombat: this.lastEmittedCombat,
+      tactics: {
+        mode: this.mode,
+        tile: this.modeTile,
+        unit: this.modeUnit === null ? null : w.unit(this.modeUnit),
+        until: this.modeUntil,
+        chaseDst: this.chaseDst,
+        chaseAt: this.chaseAt,
+      },
     });
   }
 
@@ -927,6 +1478,13 @@ export class WarshipExecution implements Execution {
     this.lastObservedPatrolTile = s.lastObservedPatrolTile;
     this.activeHealingRemainder = s.activeHealingRemainder;
     this.lastEmittedCombat = s.lastEmittedCombat;
+    const t = s.tactics;
+    this.mode = t?.mode ?? "patrol";
+    this.modeTile = t?.tile ?? null;
+    this.modeUnit = t?.unit === null || t === undefined ? null : r.unit(t.unit);
+    this.modeUntil = t?.until ?? 0;
+    this.chaseDst = t?.chaseDst ?? null;
+    this.chaseAt = t?.chaseAt ?? -CHASE_REPLAN_TICKS;
   }
 }
 
@@ -948,6 +1506,17 @@ const WarshipExecutionStateSchema = z.object({
   lastObservedPatrolTile: zTile().optional(),
   activeHealingRemainder: zFinite(),
   lastEmittedCombat: z.boolean(),
+  /** Absent in snapshots from before warship tactics. */
+  tactics: z
+    .object({
+      mode: z.enum(["patrol", "regroup", "contact", "escort", "carrierRepair"]),
+      tile: zTile().nullable(),
+      unit: zRef().nullable(),
+      until: zInt(),
+      chaseDst: zTile().nullable(),
+      chaseAt: zInt(),
+    })
+    .optional(),
 });
 type WarshipExecutionState = z.infer<typeof WarshipExecutionStateSchema>;
 

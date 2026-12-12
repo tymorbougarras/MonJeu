@@ -9,6 +9,7 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
+import { formationSpacing, formationTile } from "./utils/NavalFormation";
 
 export class MoveWarshipExecution implements Execution {
   constructor(
@@ -30,7 +31,10 @@ export class MoveWarshipExecution implements Execution {
         .units(UnitType.Warship, UnitType.AircraftCarrier, UnitType.Submarine)
         .map((u) => [u.id(), u]),
     );
-    // Deduplicate ids so each warship is only moved once
+    // Deduplicate ids so each warship is only moved once. SovNation: a
+    // group fans out in formation around the spot (the first ship takes the
+    // spot itself) instead of piling onto one tile.
+    let slot = 0;
     for (const unitId of new Set(this.unitIds)) {
       const warship = warshipMap.get(unitId);
       if (!warship) {
@@ -45,9 +49,13 @@ export class MoveWarshipExecution implements Execution {
       if (!mg.hasWaterComponent(warship.tile(), newPatrolTileWaterComponent!)) {
         continue;
       }
-      warship.updateWarshipState({
-        patrolTile: this.position,
-      });
+      const patrolTile = formationTile(
+        mg,
+        this.position,
+        slot++,
+        formationSpacing(warship.type()),
+      );
+      warship.updateWarshipState({ patrolTile });
       warship.setTargetTile(undefined);
     }
   }

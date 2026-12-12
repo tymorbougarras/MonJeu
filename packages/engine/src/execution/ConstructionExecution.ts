@@ -34,6 +34,7 @@ import { PortExecution } from "./PortExecution";
 import { ResourceSiteExecution } from "./ResourceSiteExecution";
 import { SAMLauncherExecution } from "./SAMLauncherExecution";
 import { SubmarineExecution } from "./SubmarineExecution";
+import { formationSpacing, formationTile } from "./utils/NavalFormation";
 import { WarshipExecution } from "./WarshipExecution";
 
 /**
@@ -253,18 +254,25 @@ export class ConstructionExecution implements Execution {
         );
         break;
       // SovNation bulk buying: `amount` ships, each paid for when it is
-      // launched (the executions stop once the gold runs out).
+      // launched (the executions stop once the gold runs out). They fan out
+      // in formation around the spot clicked instead of sharing one tile.
       case UnitType.Warship:
         for (let i = 0; i < (this.amount ?? 1); i++) {
           this.mg.addExecution(
-            new WarshipExecution({ owner: player, patrolTile: this.tile }),
+            new WarshipExecution({
+              owner: player,
+              patrolTile: this.slot(i, UnitType.Warship),
+            }),
           );
         }
         break;
       case UnitType.Submarine:
         for (let i = 0; i < (this.amount ?? 1); i++) {
           this.mg.addExecution(
-            new SubmarineExecution({ owner: player, patrolTile: this.tile }),
+            new SubmarineExecution({
+              owner: player,
+              patrolTile: this.slot(i, UnitType.Submarine),
+            }),
           );
         }
         break;
@@ -273,7 +281,7 @@ export class ConstructionExecution implements Execution {
           this.mg.addExecution(
             new AircraftCarrierExecution({
               owner: player,
-              patrolTile: this.tile,
+              patrolTile: this.slot(i, UnitType.AircraftCarrier),
             }),
           );
         }
@@ -330,6 +338,12 @@ export class ConstructionExecution implements Execution {
       default:
         return false;
     }
+  }
+
+  /** The i-th ship of a bulk order's place in its formation. */
+  private slot(i: number, type: UnitType): TileRef {
+    if (!this.mg.isWater(this.tile)) return this.tile;
+    return formationTile(this.mg, this.tile, i, formationSpacing(type));
   }
 
   isActive(): boolean {

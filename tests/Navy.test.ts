@@ -1,0 +1,367 @@
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
+import {
+  PlayerInfo,
+  PlayerType,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
+import {
+  CARRIER_MAX_HEALTH,
+  CARRIER_REPAIR_PER_TICK,
+} from "@sovnation/engine-lib/game/Balance";
+import { AircraftCarrierExecution } from "@sovnation/engine/execution/air/AircraftCarrierExecution";
+import { CargoPlaneExecution } from "@sovnation/engine/execution/air/CargoPlaneExecution";
+import { ConstructionExecution } from "@sovnation/engine/execution/ConstructionExecution";
+import { MoveWarshipExecution } from "@sovnation/engine/execution/MoveWarshipExecution";
+import { SubmarineExecution } from "@sovnation/engine/execution/SubmarineExecution";
+import { TradeShipExecution } from "@sovnation/engine/execution/TradeShipExecution";
+import { WarshipExecution } from "@sovnation/engine/execution/WarshipExecution";
+import { Game, Player, Unit } from "@sovnation/engine/game/Game";
+import { setup } from "./util/Setup";
+import { executeTicks } from "./util/utils";
+
+/**
+ * SovNation navy: ships spread out, warships fight as squadrons, carriers
+ * rule the sea through their fighters, submarines hunt carriers, and
+ * warships hunt submarines.
+ */
+let game: Game;
+let me: Player;
+let them: Player;
+
+/** A few land tiles each, so both players are alive and can launch planes. */
+function giveLand(players: Player[]) {
+  let k = 0;
+  const total = game.width() * game.height();
+  for (let i = 0; i < total && k < 20 * players.length; i += 997) {
+    if (game.isLand(i) && !game.hasOwner(i)) {
+      players[k % players.length].conquer(i);
+      k++;
+    }
+  }
+}
+
+async function smallSea(extra: PlayerInfo[] = []) {
+  game = await setup(
+    "half_land_half_ocean",
+    { infiniteGold: true, instantBuild: true },
+    [
+      new PlayerInfo("me", PlayerType.Human, null, "me_id"),
+      new PlayerInfo("them", PlayerType.Human, null, "them_id"),
+      ...extra,
+    ],
+  );
+  me = game.player("me_id");
+  them = game.player("them_id");
+  // Land is x <= 7; open water x >= 8.
+  for (let y = 0; y < 8; y++) me.conquer(game.ref(0, y));
+  for (let y = 8; y < 16; y++) them.conquer(game.ref(0, y));
+  executeTicks(game, 2);
+}
+
+/** Open ocean on the world test map: water for 110 tiles around (CX, CY). */
+const CX = 720;
+const CY = 340;
+
+async function openSea() {
+  game = await setup("world", { infiniteGold: true, instantBuild: true }, [
+    new PlayerInfo("me", PlayerType.Human, null, "me_id"),
+    new PlayerInfo("them", PlayerType.Human, null, "them_id"),
+  ]);
+  me = game.player("me_id");
+  them = game.player("them_id");
+  giveLand([me, them]);
+  for (let dx = -110; dx <= 110; dx += 10) {
+    for (let dy = -110; dy <= 110; dy += 10) {
+      expect(game.isWater(game.ref(CX + dx, CY + dy))).toBe(true);
+    }
+  }
+}
+
+function at(dx: number, dy = 0): TileRef {
+  return game.ref(CX + dx, CY + dy);
+}
+
+function warship(p: Player, tile: TileRef): [Unit, WarshipExecution] {
+  const w = p.buildUnit(UnitType.Warship, tile, { patrolTile: tile });
+  const ex = new WarshipExecution(w);
+  game.addExecution(ex);
+  return [w, ex];
+}
+
+function carrier(p: Player, tile: TileRef): Unit {
+  const c = p.buildUnit(UnitType.AircraftCarrier, tile, { patrolTile: tile });
+  game.addExecution(new AircraftCarrierExecution(c));
+  return c;
+}
+
+function submarine(p: Player, tile: TileRef): Unit {
+  const s = p.buildUnit(UnitType.Submarine, tile, { patrolTile: tile });
+  s.setTargetable(false);
+  game.addExecution(new SubmarineExecution(s));
+  return s;
+}
+
+/** Runs until `done` or `max` ticks; returns the ticks run. */
+function runUntil(max: number, done: () => boolean): number {
+  for (let t = 0; t < max; t++) {
+    if (done()) return t;
+    game.executeNextTick();
+  }
+  return max;
+}
+
+describe("ships spread out", () => {
+  beforeEach(() => smallSea());
+
+  test("warships bought together leave from different water and never stack", () => {
+    me.buildUnit(UnitType.Port, game.ref(7, 4), {});
+    game.addExecution(
+      new ConstructionExecution(
+        me,
+        UnitType.Warship,
+        game.ref(12, 8),
+        false,
+        3,
+      ),
+    );
+    executeTicks(game, 3);
+    const ships = me.units(UnitType.Warship);
+    expect(ships).toHaveLength(3);
+    // Each its own place in the formation, all on water.
+    const stations = ships.map((s) => s.warshipState().patrolTile!);
+    expect(new Set(stations).size).toBe(3);
+    expect(stations[0]).toBe(game.ref(12, 8));
+    for (const t of stations) expect(game.isWater(t)).toBe(true);
+    // Their own random streams: never all on one tile again.
+    let stacked = 0;
+    for (let i = 0; i < 20; i++) {
+      executeTicks(game, 10);
+      if (new Set(ships.map((s) => s.tile())).size === 1) stacked++;
+    }
+    expect(stacked).toBe(0);
+  });
+
+  test("a fleet order fans the ships out around the spot", () => {
+    const ships = [9, 10, 11].map((y) =>
+      me.buildUnit(UnitType.AircraftCarrier, game.ref(9, y), {
+        patrolTile: game.ref(9, y),
+      }),
+    );
+    const spot = game.ref(12, 8);
+    game.addExecution(
+      new MoveWarshipExecution(
+        me,
+        ships.map((s) => s.id()),
+        spot,
+      ),
+    );
+    executeTicks(game, 1);
+    const stations = ships.map((s) => s.warshipState().patrolTile!);
+    expect(stations[0]).toBe(spot);
+    expect(new Set(stations).size).toBe(3);
+    for (const t of stations) expect(game.isWater(t)).toBe(true);
+  });
+});
+
+describe("carriers", () => {
+  test("its fighters bomb a warship beyond the warship's guns, which then hunts the carrier", async () => {
+    await openSea();
+    const c = carrier(me, at(-70));
+    // Two fighters up.
+    executeTicks(game, 130);
+    expect(me.units(UnitType.FighterJet).length).toBeGreaterThanOrEqual(2);
+    // 135 tiles away: beyond a warship's 130, within the carrier's 140.
+    const [w, ex] = warship(them, at(65));
+    const t = runUntil(200, () => w.health() < w.maxHealth());
+    expect(t).toBeLessThan(200);
+    expect(c.health()).toBe(CARRIER_MAX_HEALTH);
+    // Bombed from afar, it goes after the carrier.
+    executeTicks(game, 20);
+    if (w.isActive()) {
+      expect(["contact", "patrol"]).toContain(ex.tactic());
+      expect(game.euclideanDistSquared(w.tile(), c.tile())).toBeLessThan(
+        135 * 135,
+      );
+    }
+  });
+
+  test("a carrier sinks three warships; a tight squadron of five sinks it", async () => {
+    for (const [n, carrierWins] of [
+      [3, true],
+      [5, false],
+    ] as const) {
+      await openSea();
+      const c = carrier(me, at(-60));
+      // Full air wing.
+      executeTicks(game, 700);
+      const fleet: Unit[] = [];
+      for (let i = 0; i < n; i++) fleet.push(warship(them, at(85, i * 3))[0]);
+      runUntil(3000, () => !c.isActive() || fleet.every((w) => !w.isActive()));
+      expect(c.isActive()).toBe(carrierWins);
+      expect(fleet.some((w) => w.isActive())).toBe(!carrierWins);
+    }
+  });
+
+  test("its fighters shoot down a hostile cargo plane flying past, not one coming to trade with us", async () => {
+    await smallSea([
+      new PlayerInfo("third", PlayerType.Human, null, "third_id"),
+    ]);
+    const third = game.player("third_id");
+    third.conquer(game.ref(1, 15));
+    carrier(me, game.ref(11, 8));
+    executeTicks(game, 10);
+    expect(me.units(UnitType.FighterJet)).toHaveLength(1);
+
+    const theirs = them.buildUnit(UnitType.Airport, game.ref(1, 1), {});
+    const thirds = third.buildUnit(UnitType.Airport, game.ref(1, 15), {});
+    const mine = me.buildUnit(UnitType.Airport, game.ref(2, 6), {});
+    game.addExecution(new CargoPlaneExecution(them, theirs, thirds));
+    executeTicks(game, 2);
+    const [passing] = them.units(UnitType.CargoPlane);
+    const thirdGold = third.gold();
+    runUntil(60, () => !passing.isActive());
+    expect(passing.isActive()).toBe(false);
+    expect(third.gold()).toBe(thirdGold);
+
+    const myGold = me.gold();
+    game.addExecution(new CargoPlaneExecution(them, theirs, mine));
+    executeTicks(game, 2);
+    const [trading] = them.units(UnitType.CargoPlane);
+    runUntil(60, () => !trading.isActive());
+    // It landed and paid us.
+    expect(me.gold()).toBeGreaterThan(myGold);
+  });
+
+  test("it repairs its warships around it, even with no port", async () => {
+    await smallSea();
+    carrier(me, game.ref(12, 4));
+    const [w] = warship(me, game.ref(12, 8));
+    executeTicks(game, 1);
+    w.modifyHealth(-200);
+    const before = w.health();
+    executeTicks(game, 10);
+    expect(w.health()).toBeGreaterThanOrEqual(
+      before + 9 * CARRIER_REPAIR_PER_TICK,
+    );
+  });
+
+  test("its side's trade ships near it can't be captured", async () => {
+    await smallSea();
+    const myPort = me.buildUnit(UnitType.Port, game.ref(7, 2), {});
+    const myOtherPort = me.buildUnit(UnitType.Port, game.ref(7, 6), {});
+    them.buildUnit(UnitType.Port, game.ref(7, 14), {});
+    const [pirate] = warship(them, game.ref(10, 10));
+    executeTicks(game, 1);
+    carrier(me, game.ref(13, 4));
+    game.addExecution(new TradeShipExecution(me, myPort, myOtherPort));
+    executeTicks(game, 20);
+    expect(pirate.targetUnit()?.type()).not.toBe(UnitType.TradeShip);
+    expect(them.units(UnitType.TradeShip)).toHaveLength(0);
+  });
+
+  test("a badly damaged warship far from port repairs alongside its carrier", async () => {
+    await openSea();
+    // Past the start, when retreats are allowed.
+    executeTicks(game, 60);
+    const c = carrier(me, at(-40));
+    const [w, ex] = warship(me, at(20));
+    executeTicks(game, 1);
+    w.modifyHealth(-500);
+    executeTicks(game, 2);
+    expect(ex.tactic()).toBe("carrierRepair");
+    runUntil(120, () => game.euclideanDistSquared(w.tile(), c.tile()) <= 36);
+    expect(game.euclideanDistSquared(w.tile(), c.tile())).toBeLessThanOrEqual(
+      36,
+    );
+    runUntil(400, () => w.health() >= w.maxHealth());
+    expect(w.health()).toBe(w.maxHealth());
+    executeTicks(game, 2);
+    expect(ex.tactic()).not.toBe("carrierRepair");
+  });
+});
+
+describe("submarines", () => {
+  test("a submarine sinks a lone carrier; with a warship escort, the submarine sinks", async () => {
+    await openSea();
+    const sub = submarine(me, at(-50));
+    const c = carrier(them, at(0));
+    runUntil(1500, () => !sub.isActive() || !c.isActive());
+    expect(c.isActive()).toBe(false);
+    expect(sub.isActive()).toBe(true);
+
+    await openSea();
+    const sub2 = submarine(me, at(-50));
+    const c2 = carrier(them, at(0));
+    warship(them, at(-5));
+    runUntil(1500, () => !sub2.isActive() || !c2.isActive());
+    expect(sub2.isActive()).toBe(false);
+    expect(c2.isActive()).toBe(true);
+  });
+
+  test("it torpedoes a landing boat in range and dives away from a warship", async () => {
+    await openSea();
+    const sub = submarine(me, at(0));
+    const boat = them.buildUnit(UnitType.TransportShip, at(12), {
+      troops: 1000,
+      targetTile: at(12),
+    });
+    runUntil(80, () => !boat.isActive());
+    expect(boat.isActive()).toBe(false);
+
+    const [hunter] = warship(them, at(0, 25));
+    executeTicks(game, 6);
+    const d0 = game.euclideanDistSquared(sub.tile(), hunter.tile());
+    executeTicks(game, 40);
+    // Well away from its station, out of the warship's way.
+    expect(game.euclideanDistSquared(sub.tile(), at(0))).toBeGreaterThan(
+      10 * 10,
+    );
+    expect(game.euclideanDistSquared(sub.tile(), at(0, 25))).toBeGreaterThan(
+      d0,
+    );
+  });
+});
+
+describe("warship tactics", () => {
+  beforeEach(() => openSea());
+
+  test("sister ships fire at the same target and come to help", async () => {
+    const [a] = warship(me, at(-120));
+    const [b] = warship(me, at(-121, 3));
+    const [helper, helperEx] = warship(me, at(-150, 5));
+    const [e1] = warship(them, at(0));
+    warship(them, at(0, 20));
+    executeTicks(game, 12);
+    expect(a.targetUnit()).toBeDefined();
+    expect(b.targetUnit()).toBe(a.targetUnit());
+    // The third was out of range: it sails in to join.
+    expect(["contact", "patrol"]).toContain(helperEx.tactic());
+    expect(game.euclideanDistSquared(helper.tile(), e1.tile())).toBeLessThan(
+      150 * 150,
+    );
+  });
+
+  test("an outnumbered warship falls back on its squadron", async () => {
+    const [lone, ex] = warship(me, at(-40));
+    warship(me, at(-100));
+    for (let i = 0; i < 3; i++) warship(them, at(60, i * 4));
+    runUntil(20, () => ex.tactic() === "regroup");
+    expect(ex.tactic()).toBe("regroup");
+    const d0 = game.euclideanDistSquared(lone.tile(), at(-100));
+    executeTicks(game, 10);
+    expect(game.euclideanDistSquared(lone.tile(), at(-100))).toBeLessThan(d0);
+  });
+
+  test("an idle warship escorts its side's landing boat", async () => {
+    const [w, ex] = warship(me, at(0));
+    const boat = me.buildUnit(UnitType.TransportShip, at(30, 10), {
+      troops: 1000,
+      targetTile: at(30, 10),
+    });
+    runUntil(60, () => game.euclideanDistSquared(w.tile(), boat.tile()) <= 16);
+    expect(ex.tactic()).toBe("escort");
+    expect(
+      game.euclideanDistSquared(w.tile(), boat.tile()),
+    ).toBeLessThanOrEqual(16);
+  });
+});
