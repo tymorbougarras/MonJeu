@@ -15,7 +15,7 @@ import {
 } from "@sovnation/engine-lib/game/Front";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
-import { MouseMoveEvent } from "../InputHandler";
+import { ArmyHoldEvent, MouseMoveEvent } from "../InputHandler";
 import type { MapRenderer } from "../render/gl";
 import type { RegionMask } from "../render/types";
 import { TransformHandler } from "../TransformHandler";
@@ -109,6 +109,11 @@ export class FrontHoverController implements Controller {
       this.lastAt = now;
       this.update();
     });
+    // G held moves the army, it doesn't attack: no front glow meanwhile.
+    this.eventBus.on(ArmyHoldEvent, (e) => {
+      if (e.down) this.clear();
+      else this.update(true);
+    });
   }
 
   tick() {
@@ -133,6 +138,7 @@ export class FrontHoverController implements Controller {
       this.game.inSpawnPhase() ||
       ui.ghostStructure !== null ||
       ui.marchArmed === true ||
+      ui.armyHold === true ||
       ui.fleetArmed === true ||
       ui.airliftArmed === true
     ) {

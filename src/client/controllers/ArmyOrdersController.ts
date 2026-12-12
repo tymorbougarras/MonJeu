@@ -185,7 +185,12 @@ export class ArmyOrdersController implements Controller {
         : this.screen(this.game.x(a.target) + 0.5, this.game.y(a.target) + 0.5);
       this.arrow(svg, from, to);
       const left = Math.max(0, a.eta - (tickNow - a.etaTick));
-      const label = `${renderTroops(a.troops)} · ${formatEta((left * tickMs) / 1000)}`;
+      // Under a second left: the troops only, no "0 s".
+      const eta = (left * tickMs) / 1000;
+      const label =
+        eta < 0.5
+          ? renderTroops(a.troops)
+          : `${renderTroops(a.troops)} · ${formatEta(eta)}`;
       this.label(svg, from.x, from.y - 26, label);
     });
     if (this.holding && this.armies.length === 0 && this.mouse !== null) {
