@@ -350,7 +350,7 @@
     "gradientSolidEnd": 0.1
   },
   "smallPlayerGlow": {
-    "color": [1.0, 0.12, 0.1],
+    "color": [0.96, 0.82, 0.5],
     "alpha": 0.9,
     "pulseSpeed": 0.003,
     "strength": 0.35

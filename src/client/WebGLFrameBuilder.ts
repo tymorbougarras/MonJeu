@@ -583,10 +583,15 @@ export class WebGLFrameBuilder {
     const set = this.highlightSetBuf;
     set.fill(0);
     let any = false;
+    // SovNation: the glow points out OTHER small humans. On my own land it
+    // pulsed red for the first minutes of every game, which read as an
+    // attack ("constantly red"), and in Solo it was the only one.
+    const me = gameView.myPlayer();
     for (const p of gameView.players()) {
       if (!p.isPlayer() || p.type() !== PlayerType.Human || !p.isAlive()) {
         continue;
       }
+      if (me !== null && p.smallID() === me.smallID()) continue;
       if (p.numTilesOwned() / denom <= SMALL_PLAYER_MAX_MAP_FRACTION) {
         set[p.smallID()] = 1;
         any = true;
