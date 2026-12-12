@@ -47,6 +47,11 @@ import type {
 import { FlatBinaryHeap } from "./utils/FlatBinaryHeap"; // adjust path if needed
 
 const malusForRetreat = 25;
+/**
+ * An AI strikes a country at once only with this share of the troops it
+ * wants already near that front; otherwise it gathers them first.
+ */
+export const STRIKE_READY = 0.6;
 
 /** A player under this many tiles falls whole to the first tile an attack takes from it */
 export const INSTANT_CONQUEST_TILES = 100;
@@ -229,9 +234,27 @@ export class AttackExecution implements Execution {
             );
           }
         } else if (versusCountry && this.pullReinforcements) {
-          // An AI's attack on a country: the mass near the front leaves at
-          // once; what it lacks runs in from the nearest mass in forced
-          // march and joins the attack on arrival (the AI's own G).
+          // An AI's attack on a country. Not massed on that front yet: the
+          // nearest troops gather there in forced march and strike in one
+          // blow once most have arrived (see ArmyField.handOver); sending
+          // the few at hand first only nibbled and died. Massed: the mass
+          // near the front leaves at once, what it lacks runs in and joins.
+          if (
+            field.restNear(this._owner, front, LOCAL_RADIUS) <
+            wanted * STRIKE_READY
+          ) {
+            if (!field.gathering(this._owner, this.targetSmallID)) {
+              field.reinforce(
+                this._owner,
+                front,
+                this.targetSmallID,
+                wanted,
+                true,
+              );
+            }
+            this.active = false;
+            return;
+          }
           this.startTroops = takeTroopsNear(
             this.mg,
             this._owner,

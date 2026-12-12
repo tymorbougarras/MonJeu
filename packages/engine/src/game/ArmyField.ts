@@ -99,6 +99,11 @@ export const DEFEND_MAX_SHARE = 0.6;
 export const GUARD_EVERY = 4;
 /** The guard moves the troops inside once they are this share of the army. */
 export const GUARD_MIN_SHARE = 0.02;
+/**
+ * An AI's column opens its attack once what still marches is at most this
+ * share of what already stands at the front (see handOver).
+ */
+export const GATHER_LEFT = 0.25;
 /** Steps between two looks at the border a spread posture feeds. */
 export const POSTURE_REFRESH = 10;
 /**
@@ -1289,6 +1294,20 @@ export class ArmyField {
    * only takes the troops standing there). Returns the mass set on the
    * march.
    */
+  /** Whether `p` has a column gathering to open an attack on that target. */
+  gathering(p: Player, targetSmallID: number): boolean {
+    const f = this.players.get(p.smallID());
+    return (
+      f !== undefined &&
+      f.orders.some(
+        (o) =>
+          o.kind === OrderKind.Reinforce &&
+          o.launch &&
+          o.targetSmallID === targetSmallID,
+      )
+    );
+  }
+
   reinforce(
     p: Player,
     front: TileRef,
@@ -1754,7 +1773,9 @@ export class ArmyField {
         const n = this.nextCell(c, d, dist, aim);
         if (n >= 0) o.next.set(c, n);
       }
-      if (arrived > 0 && !this.joinAttack(p, f, o, arrived, arrivedAt)) {
+      if (o.kind === OrderKind.Reinforce) {
+        this.handOver(p, f, o, arrived, arrivedAt);
+      } else if (arrived > 0 && !this.joinAttack(p, f, o, arrived, arrivedAt)) {
         // The front is gone: the rest of the column stops where it is.
         this.stop(f, o);
       }
@@ -1905,6 +1926,46 @@ export class ArmyField {
    * the number of cells they arrived on. Returns false when the target no
    * longer borders the front: the order is over.
    */
+  /**
+   * Reinforcements that reached the front this step. An AI's column that
+   * is to open the attack gathers first (`landed` counts what stands at
+   * the front) and strikes once most of it is there, in one blow: opening
+   * with the first arrivals only nibbled 50 tiles at a time, and the
+   * attack died before the rest came. Otherwise they join (or open) the
+   * attack at once.
+   */
+  private handOver(
+    p: Player,
+    f: PlayerField,
+    o: FieldOrder,
+    arrived: number,
+    at: number[],
+  ): void {
+    // Nothing new at the front (and nothing gathered left to send).
+    if (arrived <= 0 && !(o.carried.size === 0 && o.landed >= 1)) return;
+    const gather =
+      o.launch &&
+      p.type() !== PlayerType.Human &&
+      this.findAttack(p, o) === null;
+    if (!gather) {
+      if (arrived > 0 && !this.joinAttack(p, f, o, arrived, at)) {
+        // The front is gone: the rest of the column stops where it is.
+        this.stop(f, o);
+      }
+      return;
+    }
+    o.landed += arrived;
+    if (o.landed < 1) return;
+    let left = 0;
+    for (const v of o.carried.values()) left += v;
+    if (left > o.landed * GATHER_LEFT) return;
+    const amount = o.landed;
+    o.landed = 0;
+    // Most of the column stands at the front: it opens the attack with
+    // all of it (the attack takes the troops nearest the front).
+    if (!this.joinAttack(p, f, o, amount, at)) this.stop(f, o);
+  }
+
   private joinAttack(
     p: Player,
     f: PlayerField,
@@ -2279,7 +2340,9 @@ export class ArmyField {
           cells: [...o.carried.keys()],
           mass: [...o.carried.values()],
           prog: [...o.carried.keys()].map((c) => o.prog.get(c) ?? 0),
-          ...(o.embark >= 0 ? { embark: o.embark, landed: o.landed } : {}),
+          ...(o.embark >= 0 ? { embark: o.embark } : {}),
+          // Boats: mass on the coast; AI columns: mass gathered at the front.
+          ...(o.landed !== 0 ? { landed: o.landed } : {}),
           ...(o.hold ? { hold: true } : {}),
         })),
       });

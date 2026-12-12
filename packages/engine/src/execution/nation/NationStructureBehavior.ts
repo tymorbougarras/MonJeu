@@ -115,6 +115,9 @@ function getStructureRatios(
   };
 }
 
+/** Nations start saving for nukes this long before the endgame opens. */
+const NUKE_SAVE_LEAD_SECONDS = 5 * 60;
+
 /** Perceived cost increase percentage per city owned */
 const CITY_PERCEIVED_COST_INCREASE_PER_OWNED = 1;
 
@@ -671,7 +674,10 @@ export class NationStructureBehavior implements NukeFund {
   // 15s ON / 15s OFF, alternating, to allow NationNukeBehavior to spend the gold.
   // Not while the gold covers the target twice, as bulk upgrades leave the target for nukes.
   private isInPostSaveUpBlockedPhase(): boolean {
-    if (this.game.config().isUnitDisabled(UnitType.MissileSilo)) {
+    if (
+      this.game.config().isUnitDisabled(UnitType.MissileSilo) ||
+      !this.nukesSoon()
+    ) {
       return false;
     }
     const saveUpTarget = this.getSaveUpTarget();
@@ -961,6 +967,12 @@ export class NationStructureBehavior implements NukeFund {
   private getPerceivedCost(type: UnitType): Gold {
     const realCost = this.cost(type);
 
+    // SovNation: nukes wait for the endgame (minute 30): saving for them
+    // before then only kept nations from building anything at all.
+    if (!this.nukesSoon()) {
+      return realCost;
+    }
+
     const saveUpTarget = this.getSaveUpTarget();
     if (
       saveUpTarget === 0n ||
@@ -1003,6 +1015,17 @@ export class NationStructureBehavior implements NukeFund {
     // Formula: realCost * (1 + increasePerOwned * owned)
     const multiplier = 1 + increasePerOwned * owned;
     return BigInt(Math.ceil(Number(realCost) * multiplier));
+  }
+
+  /**
+   * Whether this nation may build missile silos within NUKE_SAVE_LEAD_SECONDS
+   * (SovNation's endgame opens at minute 30, 20 with a uranium mine).
+   */
+  private nukesSoon(): boolean {
+    return (
+      this.game.elapsedGameSeconds() + NUKE_SAVE_LEAD_SECONDS >=
+      this.game.config().endgameOpensAtSeconds(this.player)
+    );
   }
 
   /**

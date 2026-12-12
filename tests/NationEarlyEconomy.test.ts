@@ -12,6 +12,7 @@ import { NationStructureBehavior } from "@sovnation/engine/execution/nation/Nati
 import { UpgradeStructureExecution } from "@sovnation/engine/execution/UpgradeStructureExecution";
 import type { Game } from "@sovnation/engine/game/Game";
 import { createGame, L, W } from "./core/pathfinding/_fixtures";
+import { TestConfig } from "./util/TestConfig";
 
 // size x size with a lake in the middle half: `nation` owns the west coast, `other` the
 // east coast, optionally with team spawn areas on either shore. When landlocked, `coast`
@@ -143,11 +144,12 @@ describe("Nation economy at the start", () => {
   });
 
   // The second city costs 250k, and feels like 500k while saving up for nukes. In team
-  // games one port per city is due, so the first port (125k) comes first.
+  // games one port per city is due, so the first port (125k) comes first. Easy, with
+  // no income yet, does not save for nukes out of reach (SovNation's cost 38M).
   it.each([
     [Difficulty.Hard, ffa, [UnitType.City]],
     [Difficulty.Hard, team, [UnitType.Port]],
-    [Difficulty.Easy, ffa, []],
+    [Difficulty.Easy, ffa, [UnitType.City]],
   ])(
     "%s %s: with one city and 300k gold builds %j",
     (difficulty, gameMode, expected) => {
@@ -237,10 +239,27 @@ describe("Nation economy at the start", () => {
     },
   );
 
-  // A MIRV and a hydrogen bomb cost 38M: Hard saves for it within 5 minutes of income, Impossible
-  // within 6, and income earned so far counts twice as the current rate
+  // SovNation: nukes wait for the endgame (minute 30): long before it, nobody saves for
+  // them, and the next city feels like its price (the fifth city costs 1.5M)
+  it.each([Difficulty.Medium, Difficulty.Hard, Difficulty.Impossible])(
+    "%s: no saving for nukes far from the endgame",
+    (difficulty) => {
+      const { game, behavior, cities, earned } = setupCoast({
+        difficulty,
+        gameMode: ffa,
+      });
+      (game.config() as TestConfig).setEndgameMinute(30);
+      cities(4);
+      earned(10_000_000n);
+      expect(behavior["getPerceivedCost"](UnitType.City)).toBe(1_500_000n);
+    },
+  );
+
+  // A MIRV and a hydrogen bomb cost 38M: Medium saves for it within 8 minutes of income, Hard
+  // within 5, Impossible within 6, and income earned so far counts twice as the current rate
   it.each([
-    [Difficulty.Medium, 4, 0n, 6_300_000n],
+    [Difficulty.Medium, 4, 0n, 1_500_000n],
+    [Difficulty.Medium, 4, 2_400_000n, 6_300_000n],
     [Difficulty.Hard, 4, 3_700_000n, 1_500_000n],
     [Difficulty.Hard, 4, 3_800_000n, 5_100_000n],
     [Difficulty.Impossible, 5, 3_100_000n, 2_000_000n],

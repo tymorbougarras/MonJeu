@@ -26,9 +26,11 @@ export function startsInTeamSpawnArea(game: Game, player: Player): boolean {
 }
 
 /** Most minutes of income a nation saves up for; a target further off isn't worth holding back for, keyed by difficulty */
+// SovNation: nukes cost far more (an H bomb 8M, a MIRV 30M): with no
+// horizon, Easy and Medium nations saved forever and stopped building.
 const SAVE_UP_HORIZON_MINUTES: Record<Difficulty, number> = {
-  [Difficulty.Easy]: Infinity,
-  [Difficulty.Medium]: Infinity,
+  [Difficulty.Easy]: 10,
+  [Difficulty.Medium]: 8,
   [Difficulty.Hard]: 5,
   [Difficulty.Impossible]: 6,
 };

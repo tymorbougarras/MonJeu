@@ -715,6 +715,61 @@ describe("living army", () => {
     expect(me.troops() + inAttacks).toBeLessThanOrEqual(all + 1);
   });
 
+  test("an AI far from the front gathers first, then strikes in one blow", async () => {
+    await start(true, PlayerType.Nation);
+    // Part of the army halfway to the front, the rest far away: the column
+    // (nearest first) arrives in two parts.
+    parkAt(me, 28, 28);
+    const f = field.field(me);
+    const total = f.total();
+    f.rest.set(cellAt(28, 28), total - 25_000);
+    f.rest.set(cellAt(76, 70), 25_000);
+    game.addExecution(
+      new AttackExecution(
+        50_000,
+        me,
+        enemy.id(),
+        null,
+        true,
+        game.ref(119, 70),
+      ),
+    );
+    run(1);
+    // No attack with the few at hand: a column sets off.
+    expect(me.outgoingAttacks()).toHaveLength(0);
+    const column = () =>
+      field.field(me).orders.filter((o) => o.kind === OrderKind.Reinforce);
+    expect(column()).toHaveLength(1);
+    // Asked again while it marches: still one column.
+    game.addExecution(
+      new AttackExecution(
+        50_000,
+        me,
+        enemy.id(),
+        null,
+        true,
+        game.ref(119, 70),
+      ),
+    );
+    run(1);
+    expect(column()).toHaveLength(1);
+    // The first troops reach the front long before the attack opens.
+    let opened = -1;
+    let firstAtFront = -1;
+    for (let i = 0; i < 1500 && opened < 0; i++) {
+      run(1);
+      if (firstAtFront < 0 && field.restNear(me, game.ref(119, 70), 1) > 1000) {
+        firstAtFront = i;
+      }
+      if (me.outgoingAttacks().length > 0) opened = i;
+    }
+    expect(firstAtFront).toBeGreaterThanOrEqual(0);
+    expect(opened).toBeGreaterThan(firstAtFront);
+    // One blow with most of the column.
+    const blow = me.outgoingAttacks().reduce((s2, a) => s2 + a.troops(), 0);
+    expect(blow).toBeGreaterThan(50_000 * 0.7);
+  });
+
   test("a lost cell's mass falls back, an encircled one is lost", () => {
     // Park everything in one cell in the east of our land.
     const f = field.field(me);
