@@ -359,8 +359,13 @@ sov-home {
 .sn-actions-even .sn-btn {
   padding-inline: 12px;
 }
+.sn-actions-even .sn-btn {
+  min-width: 0;
+}
+/* Longer labels (French) wrap onto two even lines inside the pill. */
 .sn-actions-even .sn-btn-label {
-  white-space: nowrap;
+  text-wrap: balance;
+  text-align: center;
 }
 
 /* Buttons: MUN'int's pills. A shaded fill under a white hairline and a
