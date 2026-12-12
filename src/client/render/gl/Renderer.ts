@@ -34,6 +34,8 @@ import type {
 } from "../types";
 import { Camera } from "./Camera";
 import { GLUnavailableError, initGL } from "./initGL";
+import type { ArmyTintState } from "./passes/ArmyTint";
+import { ArmyTintPass } from "./passes/ArmyTintPass";
 import { BarPass } from "./passes/BarPass";
 import { BorderComputePass } from "./passes/BorderComputePass";
 import { BorderStampPass } from "./passes/BorderStampPass";
@@ -70,7 +72,6 @@ import { StructurePass } from "./passes/StructurePass";
 import { TerrainPass } from "./passes/TerrainPass";
 import { TerritoryPass } from "./passes/TerritoryPass";
 import { TrailPass } from "./passes/TrailPass";
-import { TroopDensityPass } from "./passes/TroopDensityPass";
 import { UnitPass } from "./passes/UnitPass";
 import { WorldEventPass } from "./passes/WorldEventPass";
 import { WorldTextPass } from "./passes/WorldTextPass";
@@ -167,7 +168,7 @@ export class GPURenderer {
   private frontHoverPass: RegionHighlightPass;
   private coastalWallPass: CoastalWallPass;
   private builtLandPass: BuiltLandPass;
-  private troopDensityPass: TroopDensityPass;
+  private armyTintPass: ArmyTintPass;
   private globePass: GlobePass;
   private fx3dPass: Fx3DPass;
   private msPerTick: number;
@@ -448,7 +449,7 @@ export class GPURenderer {
       this.res.tileTex,
     );
     this.builtLandPass = new BuiltLandPass(gl, this.res.tileTex);
-    this.troopDensityPass = new TroopDensityPass(gl, this.res.tileTex);
+    this.armyTintPass = new ArmyTintPass(gl, this.res.tileTex, mapW, mapH);
     this.globePass = new GlobePass(gl, mapW, mapH);
 
     // --- Defense coverage (needs tileTex) — per-tile "defended by same-owner
@@ -1263,9 +1264,9 @@ export class GPURenderer {
   // Selection box (warship selection)
   // ---------------------------------------------------------------------------
 
-  /** SovNation troop density blobs (TroopDensityPass layout). */
-  setTroopDensity(blobs: Float32Array): void {
-    this.troopDensityPass.setBlobs(blobs);
+  /** SovNation living army: the troop field to draw (ArmyTintPass). */
+  setArmyTint(state: ArmyTintState): void {
+    this.armyTintPass.setState(state);
   }
 
   setSelectedUnits(unitIds: readonly number[]): void {
@@ -1548,8 +1549,8 @@ export class GPURenderer {
     // World events tint the land under the borders and units.
     if (!this.altView) this.worldEventPass.draw(cam);
     if (!this.altView) this.builtLandPass.draw(cam);
-    // Troops as density: darker pixels where a country keeps its troops.
-    if (!this.altView) this.troopDensityPass.draw(cam);
+    // The living army: a darker shade of each country where its troops are.
+    if (!this.altView) this.armyTintPass.draw(cam, performance.now());
     this.regionHighlightPass.draw(cam);
     if (!this.altView) this.frontHoverPass.draw(cam);
     if (pe.borderStamp) this.borderStampPass.draw(cam);
@@ -1706,7 +1707,7 @@ export class GPURenderer {
     this.frontHoverPass.dispose();
     this.coastalWallPass.dispose();
     this.builtLandPass.dispose();
-    this.troopDensityPass.dispose();
+    this.armyTintPass.dispose();
     this.globePass.dispose();
     this.fx3dPass.dispose();
     this.samRadiusPass.dispose();

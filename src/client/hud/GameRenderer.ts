@@ -9,7 +9,6 @@ import { LiveStatsController } from "../controllers/LiveStatsController";
 import { MapLayerController } from "../controllers/MapLayerController";
 import { SoundEffectController } from "../controllers/SoundEffectController";
 import { StructureHighlightController } from "../controllers/StructureHighlightController";
-import { TroopDensityController } from "../controllers/TroopDensityController";
 import { ViewModeController } from "../controllers/ViewModeController";
 import { WarshipSelectionController } from "../controllers/WarshipSelectionController";
 import { GameStartingModal } from "../GameStartingModal";
@@ -371,7 +370,6 @@ export function createRenderer(
     new FrontHoverController(game, eventBus, transformHandler, view, uiState),
     new LiveStatsController(game, eventBus),
     new StructureHighlightController(eventBus, view),
-    new TroopDensityController(game, view),
     new ViewModeController(eventBus, view),
     new AttackingTroopsController(game, eventBus, userSettings, view),
     new SoundEffectController(game, eventBus),

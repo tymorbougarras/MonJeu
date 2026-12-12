@@ -20,6 +20,8 @@ export class ArmyFieldExecution implements Execution {
   private mg: Game | null = null;
   private field: ArmyField | null = null;
   private pending: ReturnType<ArmyField["toState"]> | null = null;
+  /** Whether the last update told of marching troops (to send the end). */
+  private hadMarching = false;
 
   init(mg: Game): void {
     this.mg = mg;
@@ -54,7 +56,15 @@ export class ArmyFieldExecution implements Execution {
     if (ticks % FIELD_STEP !== 0) return;
     this.field.step();
     const d = this.field.delta();
-    if (d.cells.length === 0) return;
+    const marching: number[] = [];
+    for (const f of this.field.allFields()) {
+      const m = f.marching();
+      if (m >= 1) marching.push(f.smallID, Math.round(m));
+    }
+    if (d.cells.length === 0 && marching.length === 0 && !this.hadMarching) {
+      return;
+    }
+    this.hadMarching = marching.length > 0;
     this.mg.addUpdate({
       type: GameUpdateType.ArmyField,
       tick: ticks,
@@ -62,6 +72,7 @@ export class ArmyFieldExecution implements Execution {
       owners: d.owners,
       cells: d.cells,
       values: d.values,
+      marching,
     });
   }
 

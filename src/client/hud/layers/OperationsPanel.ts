@@ -1,4 +1,5 @@
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { renderTroops } from "@sovnation/engine-lib/Format";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { html, LitElement, nothing } from "lit";
@@ -30,7 +31,7 @@ type Armed = "march" | "airlift" | "fleet" | null;
  * kept apart from what you buy. On the right edge of the map:
  *  - the share of the army the orders use (the attack ratio);
  *  - march the army (key G, or click here then on the map);
- *  - hold the borders: spread the unassigned troops along every border;
+ *  - spread on the borders: the share of the mass at rest flows to them;
  *  - airlift and fleet orders (pick the ships and their share first);
  *  - find me: back to my country, like a maps app.
  */
@@ -53,8 +54,20 @@ export class OperationsPanel extends LitElement implements Controller {
     this.eventBus?.on(BuildBarChangedEvent, () => this.requestUpdate());
   }
 
+  /** My troops on the march (the living army), from the last field step. */
+  private marching = 0;
+
   tick() {
     this.ticks++;
+    const steps =
+      this.game?.updatesSinceLastTick()?.[GameUpdateType.ArmyField] ?? [];
+    const myID = this.game?.myPlayer()?.smallID();
+    for (const u of steps) {
+      this.marching = 0;
+      for (let i = 0; i + 1 < u.marching.length; i += 2) {
+        if (u.marching[i] === myID) this.marching = u.marching[i + 1];
+      }
+    }
     if (this.ticks % 4 === 0) this.rev++;
   }
 
@@ -142,9 +155,9 @@ export class OperationsPanel extends LitElement implements Controller {
     const me = this.me();
     const share = Math.round((this.uiState.attackRatio ?? 0.2) * 100);
     const armed = this.armed();
-    const armies = me?.units(UnitType.Army) ?? [];
-    const assigned = armies.reduce((s, a) => s + a.troops(), 0);
     const pool = me?.troops() ?? 0;
+    const marching = Math.min(pool, this.marching);
+    const resting = pool - marching;
     const hasAirBase =
       this.count([UnitType.Airport, UnitType.AircraftCarrier]) > 0;
     const ships = this.count(FLEET_KIND_TYPES.all);
@@ -181,11 +194,11 @@ export class OperationsPanel extends LitElement implements Controller {
                   <div class="ops-troops">
                     <span title=${translateText("operations.pool_hint")}
                       ><of-icon name="troops" size="14"></of-icon>
-                      ${renderTroops(pool)}</span
+                      ${renderTroops(resting)}</span
                     >
                     <span title=${translateText("operations.armies_hint")}
                       ><of-icon name="army" size="14"></of-icon>
-                      ${renderTroops(assigned)}</span
+                      ${renderTroops(marching)}</span
                     >
                   </div>
                   <div class="ops-share" role="group">

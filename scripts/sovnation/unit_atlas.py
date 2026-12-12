@@ -17,7 +17,8 @@ rotates them to their heading (UnitPass passes it in the hash byte).
 
 Readability from afar comes first: every type has its own silhouette and
 its own dominant band, so a glance tells them apart even at a few pixels:
-  transport   squat landing barge, a row of helmets, tall bow ramp (T)
+  transport   slim hull, pointed bow, rounded stern, deck full of troops;
+              small like a trade ship, no far badge
   trade ship  long pale hull (H) under coloured containers
   warship     dark, low, sharp (B), turrets with long guns, tall mast
   carrier     very long flat deck with an island and parked jets
@@ -119,19 +120,22 @@ class Pix:
 
 
 def transport() -> Image.Image:
-    """Landing barge: boxy hull, open well deck full of helmets, bow ramp."""
-    p = Pix(27, 15)
-    p.poly([(2, 1), (24, 1), (26, 3), (26, 11), (24, 13), (2, 13), (0, 11), (0, 3)], "T")
+    """Troop transport seen from above: a slim hull with a pointed bow and a
+    rounded stern, in the owner's two colours, its deck full of troops."""
+    p = Pix(29, 11)
+    # Rounded stern (left), straight flanks, long pointed bow (right).
+    p.ellipse(0, 0, 9, 10, "T")
+    p.poly([(4, 0), (19, 0), (28, 5), (19, 10), (4, 10)], "T")
     p.outline()
     p.shade("T", "H")
-    p.rect(5, 4, 21, 10, "M")  # well deck
-    for row, y in enumerate((5, 7, 9)):
-        for x in range(6 + (row % 2), 21, 3):
-            p.dot(x, y, "H")
-    p.rect(22, 3, 24, 11, "B")  # bow ramp
-    p.rect(22, 3, 22, 11, "K")  # ramp hinge
-    p.rect(1, 5, 3, 9, "H")  # wheelhouse
-    p.rect(1, 7, 3, 7, "K")
+    # Deck: a mid-band well with rows of helmets (the embarked army).
+    p.poly([(4, 3), (18, 3), (21, 5), (18, 7), (4, 7)], "B")
+    for x in range(5, 19, 2):
+        p.dot(x, 4, "H")
+        p.dot(x + 1, 6, "H")
+    # Bridge at the stern, and the bow's keel line.
+    p.rect(2, 4, 3, 6, "M")
+    p.rect(22, 5, 26, 5, "M")
     return p.image()
 
 
@@ -484,7 +488,6 @@ XXXXXXX....
 }
 
 BADGES = {
-    0: "transport",
     1: "trade",
     2: "warship",
     3: "carrier",

@@ -11,6 +11,7 @@
  * touch MapRenderer — they never import GPURenderer or Camera.
  */
 
+import { ARMY_FIELD_CELL } from "@sovnation/engine-api/game/GameUpdates";
 import type { MapLayer } from "@sovnation/engine-api/game/MapFiles";
 import type { Config } from "@sovnation/engine-lib/configuration/Config";
 import type { SpiralRibbon } from "../frame/SpiralTrails";
@@ -33,6 +34,7 @@ import type {
   TerrainRect,
   UnitState,
 } from "../types";
+import { ArmyTintState } from "./passes/ArmyTint";
 import type { SpawnCenter } from "./passes/SpawnOverlayPass";
 import type { AttackTroopLabel } from "./passes/WorldTextPass";
 import { type GpuInfo, GPURenderer } from "./Renderer";
@@ -138,6 +140,7 @@ export class MapRenderer {
     this.rendererStartedAt = performance.now();
     // A restored context gets a new renderer: give it the climate again.
     this.renderer.setPolarClimate(this.polar);
+    if (this.armyTint !== null) this.renderer.setArmyTint(this.armyTint);
 
     const rect = this.canvas.getBoundingClientRect();
     if (rect.width > 0) this.renderer.resize(rect.width, rect.height);
@@ -498,9 +501,31 @@ export class MapRenderer {
   // ---- Selection box ----
 
   /** Set multiple selected units (multi-select). Pass [] to clear. */
-  /** SovNation: troops as density on the land (TroopDensityPass blobs). */
-  setTroopDensity(blobs: Float32Array): void {
-    this.renderer?.setTroopDensity(blobs);
+  /** SovNation living army: what the troop field drawn as tint holds. */
+  private armyTint: ArmyTintState | null = null;
+
+  /** SovNation living army: a field step (engine ArmyFieldUpdate). */
+  applyArmyField(
+    tick: number,
+    stepTicks: number,
+    owners: readonly number[],
+    cells: readonly number[],
+    values: readonly number[],
+  ): void {
+    if (this.armyTint === null) {
+      this.armyTint = new ArmyTintState(
+        this.header.mapWidth,
+        this.header.mapHeight,
+        ARMY_FIELD_CELL,
+      );
+      this.renderer?.setArmyTint(this.armyTint);
+    }
+    this.armyTint.applyStep(tick, stepTicks, owners, cells, values);
+  }
+
+  /** SovNation living army: a game tick arrived (the tint's clock). */
+  armyTick(tick: number): void {
+    this.armyTint?.onTick(tick, performance.now());
   }
 
   setSelectedUnits(unitIds: readonly number[]): void {

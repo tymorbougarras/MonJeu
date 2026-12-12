@@ -281,6 +281,7 @@ export class WebGLFrameBuilder {
     this.syncTerrainDeltas(gameView);
     this.syncNukeImpacts(gameView);
     this.syncWorldEvents(gameView);
+    this.syncArmyField(gameView);
     this.syncCoastalBatteries(gameView);
     this.resolveDeadUnitExplosions(gameView);
     uploadFrameData(this.view, gameView.frameData());
@@ -410,6 +411,22 @@ export class WebGLFrameBuilder {
         };
       }),
     );
+  }
+
+  /** SovNation living army: field steps and the tint's tick clock. */
+  private syncArmyField(gameView: GameView): void {
+    for (const u of gameView.updatesSinceLastTick()?.[
+      GameUpdateType.ArmyField
+    ] ?? []) {
+      this.view.applyArmyField(
+        u.tick,
+        u.stepTicks,
+        u.owners,
+        u.cells,
+        u.values,
+      );
+    }
+    this.view.armyTick(gameView.ticks());
   }
 
   private syncWorldEvents(gameView: GameView): void {

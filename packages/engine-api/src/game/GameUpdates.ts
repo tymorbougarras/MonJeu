@@ -453,6 +453,11 @@ export interface ArmyFieldUpdate {
   cells: number[];
   /** Darkness 0..255. */
   values: number[];
+  /**
+   * Troops on the march, as [smallID, troops] pairs, for every player with
+   * any (the others have none). The rest of a player's troops are at rest.
+   */
+  marching: number[];
 }
 
 /** Side of a troop field cell, in tiles. */

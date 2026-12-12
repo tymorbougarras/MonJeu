@@ -51,10 +51,13 @@ void main() {
   // SovNation: civilian traffic (trade ships, cargo planes) stays small and
   // discreet at every zoom, with no far badge; warships and carriers are the
   // ones that stand out from afar.
+  // Troop transports (column 0) are as small and discreet as trade ships.
+  bool transport = atlasCol < 0.5;
   bool civil = abs(atlasCol - float(TRADE_COL)) < 0.5 ||
-               abs(atlasCol - float(AIR_FIRST_COL)) < 0.5;
+               abs(atlasCol - float(AIR_FIRST_COL)) < 0.5 || transport;
   float typeScale = 1.0;
-  if (civil) typeScale = 0.55;
+  if (transport) typeScale = 0.7;
+  else if (civil) typeScale = 0.55;
   else if (abs(atlasCol - float(CARRIER_COL)) < 0.5) typeScale = 1.6;
   else if (abs(atlasCol - float(WARSHIP_COL)) < 0.5) typeScale = 1.15;
   else if (abs(atlasCol - float(FIGHTER_COL)) < 0.5) typeScale = 0.8;
