@@ -62,6 +62,8 @@ export { CONVOY_ESCORT_RADIUS };
 export const ENGAGE_DIST = 60;
 const WARSHIP_LEASH_MULT = 1.5;
 const SKIRMISH_RADIUS = 12;
+/** Skirmish manoeuvres keep this far from sister ships. */
+const SKIRMISH_SPACING = 4;
 const OUTNUMBERED_MARGIN = 2;
 /** Friendly warships this close count as support. */
 const SUPPORT_RANGE = 30;
@@ -544,6 +546,8 @@ export class WarshipExecution implements Execution {
       if (component !== null && !this.mg.hasWaterComponent(tile, component)) {
         continue;
       }
+      // Manoeuvre clear of sister ships rather than onto them.
+      if (i < 15 && this.crowded(tile, SKIRMISH_SPACING)) continue;
       return tile;
     }
     return undefined;
@@ -791,6 +795,7 @@ export class WarshipExecution implements Execution {
     let bestFocus = 0;
     let bestHealth = 0;
     let focusTargets: Set<Unit> | undefined;
+    let hunts: Map<Unit, number> | undefined;
 
     for (const { unit, distSquared } of ships) {
       if (
@@ -870,6 +875,13 @@ export class WarshipExecution implements Execution {
         focusTargets ??= this.sisterTargets();
         focus = focusTargets.has(unit) ? 0 : 1;
         healthBucket = Math.floor(unit.health() / 100);
+      } else if (typePriority === 2) {
+        // Merchants are the opposite: one hunter per prey. A merchant that a
+        // nearer sister ship is already after is left to it, instead of the
+        // whole pack running onto the same ship.
+        hunts ??= this.sisterHunts();
+        const theirs = hunts.get(unit);
+        if (theirs !== undefined && theirs <= distSquared) continue;
       }
 
       if (
@@ -905,6 +917,30 @@ export class WarshipExecution implements Execution {
       if (unit === this.warship || unit.owner() !== owner) continue;
       const t = unit.targetUnit();
       if (t !== undefined && t.isActive()) out.add(t);
+    }
+    return out;
+  }
+
+  /**
+   * Merchants its side's warships close by are hunting, each with the
+   * squared distance of its nearest hunter.
+   */
+  private sisterHunts(): Map<Unit, number> {
+    const owner = this.warship.owner();
+    const out = new Map<Unit, number>();
+    for (const { unit } of this.mg.nearbyUnits(
+      this.warship.tile(),
+      FOCUS_RANGE,
+      UnitType.Warship,
+    )) {
+      if (unit === this.warship || unit.owner() !== owner) continue;
+      const t = unit.targetUnit();
+      if (t === undefined || !t.isActive() || t.type() !== UnitType.TradeShip) {
+        continue;
+      }
+      const d = this.mg.euclideanDistSquared(unit.tile(), t.tile());
+      const prev = out.get(t);
+      if (prev === undefined || d < prev) out.set(t, d);
     }
     return out;
   }
@@ -1406,18 +1442,17 @@ export class WarshipExecution implements Execution {
   }
 
   /** A sister ship sails at or toward `tile`. */
-  private crowded(tile: TileRef): boolean {
+  private crowded(tile: TileRef, spacing = PATROL_SPACING): boolean {
     const owner = this.warship.owner();
     for (const { unit } of this.mg.nearbyUnits(
       tile,
-      PATROL_SPACING * 3,
+      spacing * 3,
       UnitType.Warship,
     )) {
       if (unit === this.warship || unit.owner() !== owner) continue;
       const near = (t: TileRef | undefined) =>
         t !== undefined &&
-        this.mg.euclideanDistSquared(t, tile) <=
-          PATROL_SPACING * PATROL_SPACING;
+        this.mg.euclideanDistSquared(t, tile) <= spacing * spacing;
       if (near(unit.tile()) || near(unit.targetTile())) return true;
     }
     return false;

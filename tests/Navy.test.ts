@@ -161,6 +161,30 @@ describe("ships spread out", () => {
     expect(new Set(stations).size).toBe(3);
     for (const t of stations) expect(game.isWater(t)).toBe(true);
   });
+  test("a pack hunting merchants splits up, one hunter per prey", () => {
+    me.buildUnit(UnitType.Port, game.ref(7, 2), {});
+    const theirPort = them.buildUnit(UnitType.Port, game.ref(7, 12), {});
+    const prey = [game.ref(9, 5), game.ref(9, 14)].map((t) =>
+      them.buildUnit(UnitType.TradeShip, t, {
+        targetUnit: theirPort,
+        lastSetSafeFromPirates: -1000,
+      }),
+    );
+    // The first merchant is the nearest for both hunters.
+    const [a] = warship(me, game.ref(15, 3));
+    const [b] = warship(me, game.ref(15, 7));
+    // Neither ever chases the other's prey nor sails onto its tile, and
+    // both merchants are taken.
+    let clashes = 0;
+    for (let i = 0; i < 12; i++) {
+      game.executeNextTick();
+      const t = a.targetUnit();
+      if (t !== undefined && t === b.targetUnit()) clashes++;
+      if (a.tile() === b.tile()) clashes++;
+    }
+    expect(clashes).toBe(0);
+    expect(prey.every((u) => u.owner() === me)).toBe(true);
+  });
 });
 
 describe("carriers", () => {
