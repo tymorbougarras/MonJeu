@@ -244,6 +244,106 @@ body.in-game .unit-display-grid [role="button"]:active {
   transform: translateY(0) scale(0.96);
 }
 
+/* Can I buy it? Said three ways at a glance (Tymor, 12 Dec): a tile I can
+   afford has a champagne-gold edge, a full gold bar and its price in gold;
+   one I cannot has its icon dimmed, a rose bar that fills as my gold grows
+   toward the price, and its price in rose. The bar moves in pixel steps. */
+@property --afford {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+body.in-game .unit-display-grid [role="button"][data-build-state]::before {
+  content: "";
+  position: absolute;
+  left: 11px;
+  right: 11px;
+  bottom: 3px;
+  height: 3px;
+  border-radius: 1px;
+  pointer-events: none;
+  transition: --afford 480ms steps(8);
+}
+body.in-game
+  .unit-display-grid
+  [role="button"][data-build-state="poor"]::before {
+  background: linear-gradient(
+    90deg,
+    #d9607f calc(var(--afford) * 100%),
+    rgb(255 255 255 / 0.13) 0
+  );
+}
+body.in-game
+  .unit-display-grid
+  [role="button"][data-build-state="ready"]::before {
+  background: linear-gradient(90deg, #b8913f, #f1dca6 50%, #d7b46a);
+  box-shadow: 0 0 6px rgb(215 180 106 / 0.55);
+}
+body.in-game
+  .unit-display-grid
+  [role="button"][data-build-state="ready"]:not([aria-pressed="true"]) {
+  border-color: rgb(215 180 106 / 0.5) !important;
+}
+body.in-game
+  .unit-display-grid
+  [role="button"][data-build-state="ready"]:not([aria-pressed="true"]):hover {
+  border-color: rgb(241 220 166 / 0.9) !important;
+}
+body.in-game
+  .unit-display-grid
+  [role="button"][data-build-state="poor"]:not([aria-pressed="true"]) {
+  background: linear-gradient(
+    180deg,
+    rgb(38 26 46 / 0.78),
+    rgb(20 13 28 / 0.78)
+  );
+}
+/* The moment a unit becomes affordable its icon lights up once. */
+:root:not(.reduce-motion)
+  body.in-game
+  .unit-display-grid
+  [role="button"][data-build-state="ready"]
+  of-icon:first-child {
+  animation: sn-afford 560ms steps(7) backwards;
+}
+@keyframes sn-afford {
+  0% {
+    transform: scale(0.82);
+    filter: brightness(2.4) drop-shadow(0 0 4px #f1dca6);
+  }
+  55% {
+    transform: scale(1.14);
+    filter: brightness(1.6) drop-shadow(0 0 3px #d7b46a);
+  }
+}
+/* The price under each tile, where a category's name sits. */
+body.in-game .unit-display-price {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 3px;
+  font-size: 11px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: color 200ms steps(3);
+}
+body.in-game .unit-display-price[data-build-state="ready"] {
+  color: #e6c77f;
+}
+body.in-game .unit-display-price[data-build-state="poor"] {
+  color: #f08ba3;
+}
+body.in-game .unit-display-price[data-build-state="poor"] of-icon {
+  filter: grayscale(0.7);
+  opacity: 0.7;
+}
+@media (width < 64rem) and (orientation: portrait) {
+  body.in-game .unit-display-price {
+    display: none;
+  }
+}
+
 /* Category names under their tiles, quiet. */
 body.in-game .unit-display-category-name {
   margin-top: 3px;

@@ -68,6 +68,16 @@ interface BuildNeeds {
   hasUranium: boolean;
 }
 
+/**
+ * How much of a unit's price I already have, 0 to 1, for the bar under its
+ * icon: full when I can buy it, empty when it is locked.
+ */
+function affordShare(gold: Gold, price: Gold, state: BuildState): number {
+  if (state === "locked") return 0;
+  if (state === "ready" || price <= 0n) return 1;
+  return Math.min(1, Number((gold * 1000n) / price) / 1000);
+}
+
 /** 1800 seconds as "30:00". */
 function clockLabel(seconds: number): string {
   const s = Math.max(0, Math.ceil(seconds));
@@ -1389,6 +1399,7 @@ export class UnitDisplay extends LitElement implements Controller {
     const state = this.buildState(unitType, needs);
     const name = translateText("unit_type." + structureKey);
     const highlighted = this.tutorialHighlight === unitType;
+    const price = this.cost(unitType);
     // The label stands in for what the tile holds, so the count goes in it.
     const label = [
       name,
@@ -1428,6 +1439,7 @@ export class UnitDisplay extends LitElement implements Controller {
           aria-pressed=${selected}
           aria-disabled=${!selected && state !== "ready"}
           data-build-state=${state}
+          style="--afford:${affordShare(needs.gold, price, state)}"
           @click=${(event: Event) =>
             this.onUnitClick(event, unitType, selected)}
           @pointerenter=${(event: PointerEvent) =>
@@ -1486,6 +1498,15 @@ export class UnitDisplay extends LitElement implements Controller {
             }
           </div>
         </div>
+        ${
+          state === "locked" || price === 0n
+            ? nothing
+            : html`<span class="unit-display-price" data-build-state=${state}
+                ><of-icon name="gold" size="10"></of-icon>${renderNumber(
+                  price,
+                )}</span
+              >`
+        }
       </div>
     `;
   }
