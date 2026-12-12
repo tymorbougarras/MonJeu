@@ -383,7 +383,13 @@ export class WebGLFrameBuilder {
    * SovNation world events: remember when each one was announced, struck and
    * ended (local time), and hand the live ones to the map.
    */
+  private polarSent = false;
+
   private syncWorldEvents(gameView: GameView): void {
+    if (!this.polarSent) {
+      this.polarSent = true;
+      this.view.setPolarClimate(gameView.config().resourceRegions());
+    }
     const updates =
       gameView.updatesSinceLastTick()?.[GameUpdateType.WorldEvent];
     const now = performance.now();

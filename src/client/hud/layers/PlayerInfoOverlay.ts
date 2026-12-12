@@ -1,14 +1,16 @@
-import { TileRef } from "@sovnation/engine-api/game/GameMap";
+import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   PlayerProfile,
   PlayerType,
   Relation,
+  TerrainType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { AllianceView } from "@sovnation/engine-api/game/GameUpdates";
 import { UnitLike } from "@sovnation/engine-api/game/ReadViews";
 import { isPermanentAlliance } from "@sovnation/engine-lib/configuration/Config";
 import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
+import { isFrozenTile } from "@sovnation/engine-lib/game/Climate";
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import {
   EventBus,
@@ -279,6 +281,29 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     this.setVisible(false);
     this.unit = null;
     this.player = null;
+    this.terrainNote = null;
+  }
+
+  /**
+   * SovNation: what makes the hovered land hard going (mountains, frozen
+   * ground), as a translation key, or null on easy land.
+   */
+  private terrainNote: string | null = null;
+
+  private terrainNoteAt(tile: TileRef): string | null {
+    if (!this.game.isLand(tile)) return null;
+    const frozen = isFrozenTile(
+      this.game as unknown as GameMap,
+      tile,
+      this.game.config().resourceRegions(),
+    );
+    const type = this.game.terrainType(tile);
+    if (frozen && type === TerrainType.Mountain)
+      return "terrain_note.frozen_mountains";
+    if (frozen) return "terrain_note.frozen";
+    if (type === TerrainType.Mountain) return "terrain_note.mountains";
+    if (type === TerrainType.Highland) return "terrain_note.highland";
+    return null;
   }
 
   public maybeShow(x: number, y: number) {
@@ -292,6 +317,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     if (!tile) return;
 
     const owner = this.game.owner(tile);
+    this.terrainNote = this.terrainNoteAt(tile);
 
     if (owner && owner.isPlayer()) {
       this.player = owner as PlayerView;
@@ -313,6 +339,9 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
         this.unit = units[0];
         this.setVisible(true);
       }
+    } else if (this.terrainNote !== null) {
+      // Wild hard land: the panel tells only how hard it is.
+      this.setVisible(true);
     }
   }
 
@@ -1097,9 +1126,22 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
         >
           ${this.player ? this.renderPlayerInfo(this.player) : ""}
           ${this.unit ? this.renderUnitInfo(this.unit) : ""}
+          ${this.renderTerrainNote()}
         </div>
       </div>
     `;
+  }
+
+  /** The hovered land's hardship, in one line under the panel's content. */
+  private renderTerrainNote() {
+    if (this.terrainNote === null || this.unit !== null) return "";
+    return html`<div
+      data-terrain-note
+      class="flex items-center gap-2 px-3 py-1.5 text-sm text-[#cfe3ff] border-t border-white/10"
+    >
+      <of-icon name="warning" size="14"></of-icon>
+      <span>${translateText(this.terrainNote)}</span>
+    </div>`;
   }
 
   createRenderRoot() {

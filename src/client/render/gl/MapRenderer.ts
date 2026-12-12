@@ -135,6 +135,8 @@ export class MapRenderer {
 
     this.lastGpu = this.renderer.gpu;
     this.rendererStartedAt = performance.now();
+    // A restored context gets a new renderer: give it the climate again.
+    this.renderer.setPolarClimate(this.polar);
 
     const rect = this.canvas.getBoundingClientRect();
     if (rect.width > 0) this.renderer.resize(rect.width, rect.height);
@@ -401,6 +403,13 @@ export class MapRenderer {
   }
 
   /** SovNation world events to animate on the map. */
+  private polar = false;
+
+  setPolarClimate(polar: boolean): void {
+    this.polar = polar;
+    this.renderer?.setPolarClimate(polar);
+  }
+
   setWorldEvents(events: readonly WorldEventVisual[]): void {
     this.renderer?.setWorldEvents(events);
   }

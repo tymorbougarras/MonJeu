@@ -3856,6 +3856,12 @@
     "teal": "Teal",
     "yellow": "Yellow"
   },
+  "terrain_note": {
+    "frozen": "Frozen land: marches 2.5× slower, attacks slower and bloodier. Planes fly over it.",
+    "frozen_mountains": "Frozen mountains: the hardest ground there is. Go by plane.",
+    "highland": "Highlands: armies march slower and attacks cost more here.",
+    "mountains": "Mountains: very slow and bloody to cross. Planes fly over them."
+  },
   "territory_patterns": {
     "pattern": {
       "default": "Default"

@@ -1089,6 +1089,11 @@ export class GPURenderer {
     this.regionHighlightPass.setRegions(regions);
   }
 
+  /** SovNation: frozen poles drawn on the Earth map. */
+  setPolarClimate(polar: boolean): void {
+    this.terrainPass.setPolar(polar);
+  }
+
   setWorldEvents(events: readonly WorldEventVisual[]): void {
     this.worldEventPass.setEvents(events);
   }

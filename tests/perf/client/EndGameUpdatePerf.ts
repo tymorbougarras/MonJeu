@@ -148,6 +148,7 @@ function createGlStub() {
     setSAMAllianceClusters: noop("setSAMAllianceClusters"),
     updateSmallPlayerGlow: noop("updateSmallPlayerGlow"),
     setWorldEvents: noop("setWorldEvents"),
+    setPolarClimate: noop("setPolarClimate"),
     updateSpiralRibbons: noop("updateSpiralRibbons"),
   };
   return {
