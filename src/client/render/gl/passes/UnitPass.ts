@@ -109,9 +109,36 @@ const HYDROGEN_BOMB_COL = UNIT_ORDER.indexOf(UT_HYDROGEN_BOMB);
 /** Atlas column of the warship — gates the warship cosmetic effect. */
 const WARSHIP_COL = UNIT_ORDER.indexOf(UT_WARSHIP);
 
-/** Columns 0..SIDE_LAST_COL are side views (ships, planes): they face their
- *  heading and carry the ink/highlight bands. */
+/** Columns 0..SIDE_LAST_COL are top-down ships and planes: they rotate to
+ *  their heading and carry the ink/highlight bands. */
 const SIDE_LAST_COL = UNIT_ORDER.indexOf(UT_TRANSPORT_PLANE);
+const TAU = Math.PI * 2;
+
+/** Eases a unit's heading toward its last step. Without a previous heading
+ *  it takes the step's direction at once (0 = east when it has not moved). */
+export function smoothHeading(
+  prev: number | undefined,
+  lastPos: number,
+  pos: number,
+  mapW: number,
+): number {
+  if (lastPos === pos) return prev ?? 0;
+  const lx = lastPos % mapW;
+  const dx = (pos % mapW) - lx;
+  const dy = (pos - (pos % mapW)) / mapW - (lastPos - lx) / mapW;
+  const target = Math.atan2(dy, dx);
+  if (prev === undefined) return target;
+  let diff = target - prev;
+  diff -= Math.round(diff / TAU) * TAU;
+  return prev + diff * 0.45;
+}
+
+/** A heading as one byte: 0..255 maps to one full turn. */
+export function headingByte(heading: number): number {
+  const turns = heading / TAU;
+  return Math.round((turns - Math.floor(turns)) * 256) & 255;
+}
+
 const ARMY_COL = UNIT_ORDER.indexOf(UT_ARMY);
 const CARRIER_COL = UNIT_ORDER.indexOf(UT_AIRCRAFT_CARRIER);
 /** Planes, then missiles: they cast their shadow further (height). */
@@ -277,8 +304,9 @@ export class UnitPass {
   private paletteTex: WebGLTexture;
   private effectTex: WebGLTexture;
   private atlasTex: WebGLTexture;
-  /** Ship id → sailing left, so a stopped ship keeps its last facing. */
-  private shipFacingLeft = new Map<number, boolean>();
+  /** Ship/plane id → smoothed heading (radians, y down), kept while it is
+   *  stopped so it does not snap back. */
+  private shipHeading = new Map<number, number>();
 
   /** Render frame counter received from renderer — drives uTick shader uniform and flicker effects */
   private frameTick = 0;
@@ -329,6 +357,9 @@ export class UnitPass {
         ATLAS_COLS,
         HYDROGEN_BOMB_COL,
         CARRIER_COL,
+        TRADE_COL: UNIT_ORDER.indexOf(UT_TRADE_SHIP),
+        WARSHIP_COL,
+        FIGHTER_COL: UNIT_ORDER.indexOf(UT_FIGHTER_JET),
         AIR_FIRST_COL,
         AIR_LAST_COL,
         MISSILE_LAST_COL,
@@ -478,6 +509,7 @@ export class UnitPass {
     ownerID: number,
     atlasIdx: number,
     flags: number,
+    hash: number,
   ): void {
     this.missileBuf.ensureCapacity(this.missileCount + 1);
     const off = this.missileCount * FLOATS_PER_INSTANCE;
@@ -487,7 +519,7 @@ export class UnitPass {
     const byteOff = this.missileCount * BYTES_PER_INSTANCE;
     this.missileBuf.uint8[byteOff + 12] = atlasIdx;
     this.missileBuf.uint8[byteOff + 13] = flags;
-    this.missileBuf.uint8[byteOff + 14] = flickerHashByte(x, y);
+    this.missileBuf.uint8[byteOff + 14] = hash;
     this.missileCount++;
   }
 
@@ -508,7 +540,7 @@ export class UnitPass {
     this.groundCount = 0;
     this.missileCount = 0;
     this.smoothSegs.length = 0;
-    const seenShips = new Map<number, boolean>();
+    const seenShips = new Map<number, number>();
 
     for (const unit of units.values()) {
       if (!unit.isActive || unit.waitTicks > 0) continue;
@@ -597,36 +629,43 @@ export class UnitPass {
           const ly = (unit.lastPos - lx) / this.mapW;
           this.smoothSegs.push(this.missileCount, lx, ly, x, y);
         }
-        this.emitMissile(x, y, unit.ownerID, atlasIdx, flags);
+        const heading = smoothHeading(
+          this.shipHeading.get(unit.id),
+          unit.lastPos,
+          unit.pos,
+          this.mapW,
+        );
+        seenShips.set(unit.id, heading);
+        const hb = headingByte(heading);
+        this.emitMissile(x, y, unit.ownerID, atlasIdx, flags, hb);
 
         // Shells emit a second instance at lastPos (2-pixel trail effect)
         if (unit.unitType === UT_SHELL && unit.lastPos !== unit.pos) {
           const lx = unit.lastPos % this.mapW;
           const ly = (unit.lastPos - lx) / this.mapW;
-          this.emitMissile(lx, ly, unit.ownerID, atlasIdx, flags);
+          this.emitMissile(lx, ly, unit.ownerID, atlasIdx, flags, hb);
         }
-      } else if (atlasIdx <= SIDE_LAST_COL) {
-        // Ships and planes are side-view sprites: the hash byte carries their
-        // facing (255 = heading left), kept while they are stopped.
-        let left = this.shipFacingLeft.get(unit.id) ?? false;
-        if (unit.lastPos !== unit.pos) {
-          const dx = x - (unit.lastPos % this.mapW);
-          if (dx !== 0) left = dx < 0;
-        }
-        seenShips.set(unit.id, left);
-        this.emitGround(x, y, unit.ownerID, atlasIdx, flags, left ? 255 : 0);
       } else {
+        // Every unit is a top-down sprite: the hash byte carries its
+        // heading, eased so tile-by-tile steps turn into smooth turns.
+        const heading = smoothHeading(
+          this.shipHeading.get(unit.id),
+          unit.lastPos,
+          unit.pos,
+          this.mapW,
+        );
+        seenShips.set(unit.id, heading);
         this.emitGround(
           x,
           y,
           unit.ownerID,
           atlasIdx,
           flags,
-          flickerHashByte(x, y),
+          headingByte(heading),
         );
       }
     }
-    this.shipFacingLeft = seenShips;
+    this.shipHeading = seenShips;
 
     const gl = this.gl;
     if (this.groundCount > 0) {

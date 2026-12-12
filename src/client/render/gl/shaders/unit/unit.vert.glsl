@@ -48,11 +48,22 @@ void main() {
   // shrink below MIN_UNIT_PX on screen. Small on screen, they switch to
   // their round far-zoom badge so they stay readable.
   float zoom = max(uZoom, 1e-4);
-  vFar = step(uUnitSize * zoom, float(FAR_UNIT_PX));
-  float size = max(uUnitSize, float(MIN_UNIT_PX) / zoom);
-  // SovNation: the aircraft carrier is a much bigger ship.
-  float isCarrier = step(abs(atlasCol - float(CARRIER_COL)), 0.5);
-  size *= mix(1.0, 1.6, isCarrier * (1.0 - vFar));
+  // SovNation: civilian traffic (trade ships, cargo planes) stays small and
+  // discreet at every zoom, with no far badge; warships and carriers are the
+  // ones that stand out from afar.
+  bool civil = abs(atlasCol - float(TRADE_COL)) < 0.5 ||
+               abs(atlasCol - float(AIR_FIRST_COL)) < 0.5;
+  float typeScale = 1.0;
+  if (civil) typeScale = 0.55;
+  else if (abs(atlasCol - float(CARRIER_COL)) < 0.5) typeScale = 1.6;
+  else if (abs(atlasCol - float(WARSHIP_COL)) < 0.5) typeScale = 1.15;
+  else if (abs(atlasCol - float(FIGHTER_COL)) < 0.5) typeScale = 0.8;
+  vFar = civil ? 0.0 : step(uUnitSize * zoom, float(FAR_UNIT_PX));
+  float minPx = civil ? 7.0 : float(MIN_UNIT_PX);
+  float size = max(uUnitSize * typeScale, minPx / zoom);
+  // Far badges keep one size for every type, the carrier's a bit larger.
+  if (vFar > 0.5) size = max(uUnitSize, float(MIN_UNIT_PX) / zoom) *
+    (abs(atlasCol - float(CARRIER_COL)) < 0.5 ? 1.3 : 1.0);
   float halfSize = size * 0.5 * scale;
 
   vec2 center = vec2(worldX + 0.5, worldY + 0.5);
