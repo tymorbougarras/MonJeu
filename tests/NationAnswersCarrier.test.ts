@@ -34,11 +34,15 @@ function behavior(seed = 7): NationWarshipBehavior {
   );
 }
 
-async function start(map: string, gold: boolean) {
+async function start(
+  map: string,
+  gold: boolean,
+  difficulty: Difficulty = Difficulty.Hard,
+) {
   game = await setup(map, {
     infiniteGold: gold,
     instantBuild: true,
-    difficulty: Difficulty.Hard,
+    difficulty,
   });
   game.addPlayer(
     new PlayerInfo("nation", PlayerType.Nation, null, "nation_id"),
@@ -119,6 +123,29 @@ describe("nations answer an enemy carrier", () => {
     expect(dist(station, carrier.tile())).toBeGreaterThan(CARRIER_AIR_ZONE);
     // Straight away from the carrier, not past it.
     expect(game.x(station)).toBeLessThan(game.x(lone.tile()));
+  });
+
+  test("Medium nations pull out too, but send no submarine; Easy ones do nothing", async () => {
+    for (const difficulty of [Difficulty.Medium, Difficulty.Easy]) {
+      await start("half_land_half_ocean", true, difficulty);
+      for (let y = 0; y < 8; y++) nation.conquer(game.ref(0, y));
+      for (let y = 8; y < 16; y++) enemy.conquer(game.ref(0, y));
+      nation.buildUnit(UnitType.Port, game.ref(7, 4), {});
+      nation.addGold(100_000_000n);
+      const tile = game.ref(10, 2);
+      const lone = nation.buildUnit(UnitType.Warship, tile, {
+        patrolTile: tile,
+      });
+      enemyCarrierAt(13, 10);
+      executeTicks(game, 2);
+
+      behavior().answerCarriers();
+      executeTicks(game, 3);
+
+      expect(nation.units(UnitType.Submarine)).toHaveLength(0);
+      const moved = lone.warshipState().patrolTile !== tile;
+      expect(moved).toBe(difficulty === Difficulty.Medium);
+    }
   });
 
   test("a scattered pack gathers out of reach, then strikes as one", async () => {

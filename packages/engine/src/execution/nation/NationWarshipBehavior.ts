@@ -628,7 +628,8 @@ export class NationWarshipBehavior {
 
   /**
    * An enemy carrier sinks warships one by one from beyond their guns. Hard
-   * and Impossible nations answer one that rules their waters: a submarine
+   * and Impossible nations answer one that rules their waters (Medium ones
+   * only pull their ships out of its air zone): a submarine
    * when they can afford it, else a pack big enough to
    * sink it, gathered out of reach before it strikes. Until then, lone ships
    * pull out of its air zone instead of waiting there to be bombed.
@@ -636,12 +637,15 @@ export class NationWarshipBehavior {
   answerCarriers(): void {
     const config = this.game.config();
     const { difficulty } = config.gameConfig();
-    if (difficulty === Difficulty.Easy || difficulty === Difficulty.Medium) {
-      return;
-    }
+    if (difficulty === Difficulty.Easy) return;
     if (config.isUnitDisabled(UnitType.Warship)) return;
     const carrier = this.threateningCarrier();
     if (carrier === null) return;
+    // Medium only learns to keep its ships out from under the fighters.
+    if (difficulty === Difficulty.Medium) {
+      this.pullOutOfAirZone(carrier);
+      return;
+    }
     if (this.submarineOn(carrier)) {
       this.pullOutOfAirZone(carrier);
       return;
