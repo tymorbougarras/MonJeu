@@ -1,5 +1,5 @@
 import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
-import { Game } from "../game/Game";
+import { Game, Player } from "../game/Game";
 import { TrainStation } from "../game/TrainStation";
 import { AStarRail } from "./algorithms/AStar.Rail";
 import { AStarWater } from "./algorithms/AStar.Water";
@@ -11,6 +11,7 @@ import {
 import { StationPathFinder } from "./PathFinder.Station";
 import { PathFinderBuilder } from "./PathFinderBuilder";
 import { PathFinderStepper, StepperConfig } from "./PathFinderStepper";
+import { avoidTollZones } from "./TollDetour";
 import { ComponentCheckTransformer } from "./transformers/ComponentCheckTransformer";
 import { MiniMapTransformer } from "./transformers/MiniMapTransformer";
 import { ShoreCoercingTransformer } from "./transformers/ShoreCoercingTransformer";
@@ -234,6 +235,9 @@ export class WaterPathFinder implements SteppingPathFinder<TileRef> {
   private stepper: PathFinderStepper<TileRef>;
   private _waterGraphVersion: number;
   private _rebuilt = false;
+  // SovNation: whose ship asks, while a query that skirts foreign coastal
+  // batteries' zones runs (TollDetour). Null between queries.
+  private tollAvoider: Player | null = null;
 
   // Stagger support: spread pathfinder rebuilds over multiple ticks so all
   // ships don't re-run A* simultaneously after a water-nuke.
@@ -251,11 +255,22 @@ export class WaterPathFinder implements SteppingPathFinder<TileRef> {
     private readonly _memoized: boolean = false,
   ) {
     this.stepper = new PathFinderStepper(
-      sharedWaterChain(game, _memoized),
+      this.detouring(sharedWaterChain(game, _memoized)),
       tileStepperConfig(game),
     );
     this._waterGraphVersion = game.waterGraphVersion();
     this._staggerCountdown = 0;
+  }
+
+  private detouring(chain: PathFinder<TileRef>): PathFinder<TileRef> {
+    return {
+      findPath: (from, to) => {
+        const path = chain.findPath(from, to);
+        const owner = this.tollAvoider;
+        if (path === null || owner === null) return path;
+        return avoidTollZones(this.game, path, owner);
+      },
+    };
   }
 
   /** Spread to use when auto-staggering ship pathfinders */
@@ -289,21 +304,48 @@ export class WaterPathFinder implements SteppingPathFinder<TileRef> {
     // which forces an A* re-run on the next call against the new graph.
     this._waterGraphVersion = v;
     this.stepper = new PathFinderStepper(
-      sharedWaterChain(this.game, this._memoized),
+      this.detouring(sharedWaterChain(this.game, this._memoized)),
       tileStepperConfig(this.game),
     );
     this._rebuilt = true;
   }
 
-  next(from: TileRef, to: TileRef, dist?: number): PathResult<TileRef> {
+  /**
+   * @param avoidTollsOf - SovNation: the ship's owner, for an automated ship
+   *   (trade ships, the AI's boats) that skirts foreign coastal batteries'
+   *   zones when the detour is short (pathfinding/TollDetour.ts). A route
+   *   already planned keeps its course. Leave it out for a player's own
+   *   orders: they go where they point.
+   */
+  next(
+    from: TileRef,
+    to: TileRef,
+    dist?: number,
+    avoidTollsOf: Player | null = null,
+  ): PathResult<TileRef> {
     this.ensureFresh();
-    return this.stepper.next(from, to, dist);
+    return this.withTolls(avoidTollsOf, () =>
+      this.stepper.next(from, to, dist),
+    );
   }
 
   /** Runs a one-shot query without changing the path consumed by next(). */
-  findPath(from: TileRef | TileRef[], to: TileRef): TileRef[] | null {
+  findPath(
+    from: TileRef | TileRef[],
+    to: TileRef,
+    avoidTollsOf: Player | null = null,
+  ): TileRef[] | null {
     this.ensureFresh();
-    return this.stepper.findPath(from, to);
+    return this.withTolls(avoidTollsOf, () => this.stepper.findPath(from, to));
+  }
+
+  private withTolls<R>(owner: Player | null, query: () => R): R {
+    this.tollAvoider = owner;
+    try {
+      return query();
+    } finally {
+      this.tollAvoider = null;
+    }
   }
 
   /**
@@ -311,10 +353,15 @@ export class WaterPathFinder implements SteppingPathFinder<TileRef> {
    * If refreshing the water graph replaced the stepper, fall back to the same
    * one-shot query used before traversal paths were reusable.
    */
-  pathForTraversal(from: TileRef, to: TileRef): TileRef[] | Uint32Array {
+  pathForTraversal(
+    from: TileRef,
+    to: TileRef,
+    avoidTollsOf: Player | null = null,
+  ): TileRef[] | Uint32Array {
     this.ensureFresh();
     const path =
-      this.stepper.pathAfterNext() ?? this.stepper.findPath(from, to);
+      this.stepper.pathAfterNext() ??
+      this.withTolls(avoidTollsOf, () => this.stepper.findPath(from, to));
     if (path === null || path.length === 0) return [from];
     return path[0] === from ? path : [from, ...path];
   }

@@ -25,6 +25,7 @@ import {
   LARGE_ATTACKER_LOSS_DEPTH,
   LARGE_ATTACKER_SPEED_DEPTH as BALANCE_LARGE_ATTACKER_SPEED_DEPTH,
   LARGE_DEFENDER_DEPTH as BALANCE_LARGE_DEFENDER_DEPTH,
+  COASTAL_TOLL_GOLD,
   RESOURCE_COST_PER_GOLD_TICK,
   TRADE_GOLD_MULT,
   doublingThenSteps,
@@ -308,6 +309,13 @@ export class EngineConfig extends Config {
   }
   railroadMaxSize(): number {
     return this.trainStationMaxRange() * 1.4142;
+  }
+
+  /** SovNation: what a coastal battery's owner earns per passing ship. */
+  coastalTollGold(batteryOwner: PlayerLike): Gold {
+    return BigInt(
+      Math.floor(COASTAL_TOLL_GOLD * this.goldMultiplierFor(batteryOwner)),
+    );
   }
 
   tradeShipGold(dist: number, player: PlayerLike): Gold {

@@ -141,14 +141,25 @@ export class TradeShipExecution implements Execution {
     }
 
     const dst = this._dstPort.tile();
-    const result = this.pathFinder.next(curTile, dst);
+    // SovNation: nobody steers a trade ship, so it skirts foreign coastal
+    // batteries' zones (their tolls) when the detour is short.
+    const result = this.pathFinder.next(
+      curTile,
+      dst,
+      undefined,
+      tradeShipOwner,
+    );
 
     switch (result.status) {
       case PathStatus.NEXT:
         if (dst !== this.motionPlanDst) {
           this.motionPlanId++;
           const from = result.node;
-          const path = this.pathFinder.pathForTraversal(from, dst);
+          const path = this.pathFinder.pathForTraversal(
+            from,
+            dst,
+            tradeShipOwner,
+          );
 
           this.mg.recordMotionPlan({
             kind: "grid",

@@ -86,6 +86,7 @@ import type {
 } from "../snapshot/SnapshotContext";
 import { AllianceImpl } from "./AllianceImpl";
 import { AllianceRequestImpl } from "./AllianceRequestImpl";
+import { chargeCoastalToll } from "./CoastalToll";
 import {
   Alliance,
   AllianceRequest,
@@ -795,6 +796,8 @@ export class GameImpl implements Game {
   onUnitMoved(unit: Unit): void {
     this.updateUnitTile(unit);
     this.maybeAddUnitUpdate(unit);
+    // SovNation: a ship entering a foreign coastal battery's zone pays a toll.
+    if (unit.isActive()) chargeCoastalToll(this, unit);
   }
 
   drainPackedMotionPlans(): Uint32Array | null {
