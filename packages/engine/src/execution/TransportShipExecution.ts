@@ -20,6 +20,7 @@ import { armyField, returnTroopsAt } from "../game/ArmyField";
 import { Execution, Game, Player, Unit } from "../game/Game";
 import { targetTransportTile } from "../game/TransportShipUtils";
 import { WaterPathFinder } from "../pathfinding/PathFinder";
+import { SpatialQuery } from "../pathfinding/spatial/SpatialQuery";
 import { PathStatus } from "../pathfinding/types";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import {
@@ -66,6 +67,8 @@ export class TransportShipExecution implements Execution {
     private troops: number,
     /** The troops already walked to the coast for it (see orderEmbark). */
     private fromField = false,
+    /** Where they stand (a tile of that coast), for a transfer's start. */
+    private from: TileRef | null = null,
   ) {
     this.originalOwner = this.attacker;
   }
@@ -102,7 +105,16 @@ export class TransportShipExecution implements Execution {
       return;
     }
 
-    if (this.target.isPlayer()) {
+    // SovNation: the army's own boats (fromField) may carry troops to the
+    // player's own land beyond the sea, a transfer; any other boat to one's
+    // own land is refused.
+    const transfer = this.target === this.attacker;
+    if (transfer && !this.fromField) {
+      this.active = false;
+      return;
+    }
+
+    if (this.target.isPlayer() && !transfer) {
       const targetPlayer = this.target as Player;
       if (
         targetPlayer.type() !== PlayerType.Bot &&
@@ -112,12 +124,11 @@ export class TransportShipExecution implements Execution {
       }
     }
 
-    if (this.target === this.attacker) {
-      this.active = false;
-      return;
-    }
-
-    if (this.target.isPlayer() && !this.attacker.canAttackPlayer(this.target)) {
+    if (
+      !transfer &&
+      this.target.isPlayer() &&
+      !this.attacker.canAttackPlayer(this.target)
+    ) {
       this.active = false;
       return;
     }
@@ -141,7 +152,21 @@ export class TransportShipExecution implements Execution {
       return;
     }
 
-    const src = this.attacker.canBuild(UnitType.TransportShip, this.dst);
+    // A transfer sails from our coast where the troops stand, not from our
+    // shore nearest the landing (that would be the landing itself).
+    let src: TileRef | false;
+    if (transfer) {
+      src =
+        new SpatialQuery(mg).closestReachableShore(
+          this.attacker,
+          this.attacker,
+          this.from ?? this.dst,
+          60,
+        ) ?? false;
+      if (src === this.dst) src = false;
+    } else {
+      src = this.attacker.canBuild(UnitType.TransportShip, this.dst);
+    }
 
     if (src === false) {
       console.warn(
@@ -214,7 +239,7 @@ export class TransportShipExecution implements Execution {
     this.motionPlanDst = this.dst;
 
     // Notify the target player about the incoming naval invasion
-    if (this.target.isPlayer()) {
+    if (this.target.isPlayer() && !transfer) {
       mg.displayIncomingUnit(
         this.boat.id(),
         "events_display.naval_invasion_inbound",
@@ -300,9 +325,21 @@ export class TransportShipExecution implements Execution {
     switch (result.status) {
       case PathStatus.COMPLETE:
         if (this.mg.owner(this.dst) === this.attacker) {
-          const deaths = this.boat.troops() * (malusForRetreat / 100);
+          // A transfer to our own land lands whole; a landing whose target
+          // became ours on the way counts as a retreat.
+          const deaths =
+            this.target === this.attacker
+              ? 0
+              : this.boat.troops() * (malusForRetreat / 100);
           const survivors = this.boat.troops() - deaths;
-          returnTroopsAt(this.mg, this.attacker, this.dst, survivors);
+          // Sent there with G: they stay where they landed.
+          returnTroopsAt(
+            this.mg,
+            this.attacker,
+            this.dst,
+            survivors,
+            this.target === this.attacker,
+          );
           this.boat.delete(false);
           this.active = false;
 
@@ -431,6 +468,7 @@ export class TransportShipExecution implements Execution {
       ref: this.ref,
       troops: this.troops,
       ...(this.fromField ? { fromField: true } : {}),
+      ...(this.from !== null ? { from: this.from } : {}),
     });
   }
 
@@ -454,6 +492,7 @@ export class TransportShipExecution implements Execution {
     this.ref = s.ref;
     this.troops = s.troops;
     this.fromField = s.fromField ?? false;
+    this.from = s.from ?? null;
   }
 }
 
@@ -477,6 +516,7 @@ const TransportShipExecutionStateSchema = z.object({
   ref: zInt(),
   troops: zFinite(),
   fromField: z.boolean().optional(),
+  from: zTile().optional(),
 });
 type TransportShipExecutionState = z.infer<
   typeof TransportShipExecutionStateSchema

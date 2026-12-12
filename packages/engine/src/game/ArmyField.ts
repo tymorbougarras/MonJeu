@@ -632,25 +632,38 @@ export class ArmyField {
       for (let i = f.orders.length - 1; i >= 0; i--) {
         const o = f.orders[i];
         if (o.kind !== OrderKind.Move) continue;
+        let g = goals;
+        let d = dist;
+        // The spot is on land of ours the part grabbed cannot walk to (an
+        // island, the far side of a strait): it sails there from the coast
+        // of its own landmass nearest the spot.
+        const from = [...o.carried.keys()];
+        if (from.length > 0 && !from.some((c) => d.has(c))) {
+          const sea = this.coastGoalsFrom(p, f, tile, from);
+          if (sea !== null) {
+            g = sea;
+            d = this.distances(f, sea.cells);
+          }
+        }
         o.target = tile;
-        o.goals = goals.cells;
-        o.spreadGoals = goals.spread;
-        if (goals.sea !== true) o.landed = 0;
-        o.embark = goals.sea === true ? tile : -1;
+        o.goals = g.cells;
+        o.spreadGoals = g.spread;
+        if (g.sea !== true) o.landed = 0;
+        o.embark = g.sea === true ? tile : -1;
         if (release) o.hold = false;
         // Short of the share asked (the first spot was out of reach of
         // most of the army): the mass at rest nearest the new spot joins.
         let have = 0;
         for (const v of o.carried.values()) have += v;
         if (have < amount) {
-          for (const [c, t] of this.takeNearest(f, dist, amount - have)) {
+          for (const [c, t] of this.takeNearest(f, d, amount - have)) {
             const had = o.carried.get(c) ?? 0;
             o.carried.set(c, had + t);
             const q = o.prog.get(c) ?? 0;
             if (q > 0) o.prog.set(c, (q * had) / (had + t));
           }
         }
-        this.setDistances(f, o, dist);
+        this.setDistances(f, o, d);
         return true;
       }
     }
@@ -1370,6 +1383,41 @@ export class ArmyField {
    * it does not own. Enemy (non-friendly) borders, wilderness, allies,
    * then coasts.
    */
+  /**
+   * The stretch of coast nearest `tile` on the landmass of `from` (cells of
+   * the army), for a part of the army that must sail to `tile`; null when
+   * that landmass has no coast.
+   */
+  private coastGoalsFrom(
+    p: Player,
+    f: PlayerField,
+    tile: TileRef,
+    from: number[],
+  ): { cells: number[]; spread: boolean; sea: boolean } | null {
+    const mass = this.distances(f, from);
+    const coast = this.borderCells(p).coast.filter((c) => mass.has(c));
+    if (coast.length === 0) return null;
+    const tc = this.cellOf(tile);
+    const tx = this.cellX(tc);
+    const ty = this.cellY(tc);
+    let best = coast[0];
+    let bestD = Infinity;
+    for (const c of coast) {
+      const dx = this.cellX(c) - tx;
+      const dy = this.cellY(c) - ty;
+      const d = dx * dx + dy * dy;
+      if (d < bestD || (d === bestD && c < best)) {
+        bestD = d;
+        best = c;
+      }
+    }
+    return {
+      cells: coast.filter((c) => this.cheb(c, best) <= BORDER_HALF_WIDTH),
+      spread: true,
+      sea: true,
+    };
+  }
+
   /** Whether cell `c` lies on `p`'s border with land not its own. */
   private isBorderCell(p: Player, c: number): boolean {
     const b = this.borderCells(p);
@@ -1650,6 +1698,7 @@ export class ArmyField {
       };
       let arrived = 0;
       const arrivedAt: number[] = [];
+      let landedAt = -1;
       for (const [c, m] of o.carried) {
         const d = dist.get(c);
         if (d === undefined) {
@@ -1671,7 +1720,10 @@ export class ArmyField {
             continue;
           }
           this.arrive(p, f, o, c, m);
-          if (o.embark >= 0) o.landed += m;
+          if (o.embark >= 0) {
+            o.landed += m;
+            landedAt = c;
+          }
           continue;
         }
         if (m < 1) {
@@ -1710,7 +1762,13 @@ export class ArmyField {
         done.push(o);
         // Gathered on the coast: the army sails on to the land beyond.
         if (o.embark >= 0 && o.landed >= 1 && this.onEmbark !== null) {
-          this.onEmbark(p, o.embark, o.landed);
+          const at = landedAt >= 0 ? landedAt : (o.goals[0] ?? -1);
+          this.onEmbark(
+            p,
+            o.embark,
+            o.landed,
+            at >= 0 ? this.cellCentre(at) : o.embark,
+          );
         }
       }
     }
@@ -1935,7 +1993,9 @@ export class ArmyField {
    * Set by ArmyFieldExecution: boats take `troops` (the army just gathered
    * on the coast) to `tile` beyond the sea.
    */
-  onEmbark: ((p: Player, tile: TileRef, troops: number) => void) | null = null;
+  onEmbark:
+    | ((p: Player, tile: TileRef, troops: number, from: TileRef) => void)
+    | null = null;
 
   /** Reinforcements on their way to an attack on `targetSmallID` stop. */
   cancelReinforcements(p: Player, targetSmallID: number): void {

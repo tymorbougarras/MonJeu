@@ -58,10 +58,15 @@ export class ArmyFieldExecution implements Execution {
       );
     };
     // G beyond the sea: the army gathered on the coast sails on.
-    field.onEmbark = (p: Player, tile: TileRef, troops: number) => {
+    field.onEmbark = (
+      p: Player,
+      tile: TileRef,
+      troops: number,
+      from: TileRef,
+    ) => {
       if (!p.isAlive()) return;
       // The troops are on the coast: the boat leaves at once.
-      mg.addExecution(new TransportShipExecution(p, tile, troops, true));
+      mg.addExecution(new TransportShipExecution(p, tile, troops, true, from));
     };
   }
 
