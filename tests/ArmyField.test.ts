@@ -605,6 +605,43 @@ describe("living army", () => {
     expect(troops).toBeGreaterThan(45_000);
   });
 
+  test("the group G brought to the front follows the attack and feeds it", () => {
+    game.addExecution(new ArmyExecution(me, game.ref(108, 70), me.troops()));
+    run(1500);
+    const f = field.field(me);
+    let group = 0;
+    for (const v of f.stay.values()) group += v;
+    expect(group).toBeGreaterThan(me.troops() * 0.5);
+    // A small first wave (the slider): the rest of the group follows.
+    game.addExecution(
+      new AttackExecution(
+        10_000,
+        me,
+        enemy.id(),
+        null,
+        true,
+        game.ref(119, 70),
+      ),
+    );
+    run(1);
+    const first = me.outgoingAttacks().reduce((s, a) => s + a.troops(), 0);
+    expect(first).toBeLessThanOrEqual(10_000);
+    expect(
+      f.orders.filter((o) => o.kind === OrderKind.Reinforce).length,
+    ).toBeGreaterThan(0);
+    // The attack swells as they reach the front.
+    let peak = 0;
+    for (let i = 0; i < 20; i++) {
+      run(1);
+      const now = me.outgoingAttacks().reduce((s, a) => s + a.troops(), 0);
+      peak = Math.max(peak, now);
+    }
+    expect(peak).toBeGreaterThan(first * 4);
+    let left = 0;
+    for (const v of f.stay.values()) left += v;
+    expect(left).toBeLessThan(group * 0.05);
+  });
+
   test("an AI's reinforcements join its attack in forced march", async () => {
     await start(true, PlayerType.Nation);
     parkAt(me, 28, 28);

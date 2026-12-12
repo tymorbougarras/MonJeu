@@ -14,6 +14,7 @@ import { Platform } from "../../Platform";
 import { GoToPlayerEvent } from "../../TransformHandler";
 import { UIState } from "../../UIState";
 import { UserSettings } from "../../UserSettings";
+import { prefersReducedMotion } from "../../utilities/ReducedMotion";
 import { resolveKeybindLabel, textDirection, translateText } from "../../Utils";
 import { GameView } from "../../view";
 import { PlayerView } from "../../view/PlayerView";
@@ -466,10 +467,7 @@ export class TutorialPanel extends LitElement implements Controller {
     if (this.closing) return;
     this.closing = true;
     this.userSettings.setTutorialDismissed(true);
-    const reduce =
-      document.documentElement.classList.contains("reduce-motion") ||
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
-    if (reduce) {
+    if (prefersReducedMotion()) {
       this.setActive(false);
       return;
     }

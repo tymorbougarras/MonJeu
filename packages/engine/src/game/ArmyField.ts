@@ -37,6 +37,8 @@ export const MARCH_CELLS = 0.625;
 export const FORCED_MARCH = 1.6;
 /** Cells (Chebyshev) around a click whose mass leaves at once to attack. */
 export const LOCAL_RADIUS = 3;
+/** Cells around an attack's front whose troops a G put there follow it. */
+export const ATTACK_FOLLOW_RADIUS = 6;
 /** Cells around a tile whose mass defends it. */
 export const DEFENSE_RADIUS = 2;
 /** Undefended land still resists like this share of the country average. */
@@ -1272,6 +1274,52 @@ export class ArmyField {
     if (goals.length === 0) {
       for (const [c, m] of carried) {
         this.setRest(f, c, (f.rest.get(c) ?? 0) + m);
+      }
+      return 0;
+    }
+    const o = this.newOrder(OrderKind.Reinforce, front, goals, false, carried);
+    o.targetSmallID = targetSmallID;
+    o.launch = launch;
+    o.speed = FORCED_MARCH;
+    this.addOrder(f, o);
+    return taken;
+  }
+
+  /**
+   * A player's attack on a country: the troops a G stationed near its
+   * front (within `r` cells) follow it in forced march and join it as they
+   * reach the front (with `launch`, the first to arrive opens it). Returns
+   * the mass set on the march.
+   */
+  followAttack(
+    p: Player,
+    front: TileRef,
+    targetSmallID: number,
+    r: number,
+    launch: boolean,
+  ): number {
+    this.ensureLand();
+    const f = this.field(p);
+    const carried = new Map<number, number>();
+    let taken = 0;
+    this.forCellsAround(this.cellOf(front), r, (c) => {
+      const st = f.stay.get(c) ?? 0;
+      if (st <= 1e-9) return;
+      f.stay.delete(c);
+      this.setRest(f, c, (f.rest.get(c) ?? 0) - st);
+      carried.set(c, st);
+      taken += st;
+    });
+    if (taken <= 0) return 0;
+    const fc = this.cellOf(front);
+    const goals: number[] = [];
+    this.forCellsAround(fc, 1, (c) => {
+      if (f.land.has(c)) goals.push(c);
+    });
+    if (goals.length === 0) {
+      for (const [c, m] of carried) {
+        this.setRest(f, c, (f.rest.get(c) ?? 0) + m);
+        this.addStay(f, c, m);
       }
       return 0;
     }
