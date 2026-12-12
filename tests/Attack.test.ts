@@ -146,7 +146,8 @@ describe("Attack", () => {
 
   test("Boat penalty on retreat Transport Ship arrival", async () => {
     const player_start_troops = defender.troops();
-    const boat_troops = player_start_troops * 0.5;
+    // Whole troops: a ship carries no half troop.
+    const boat_troops = Math.floor(player_start_troops * 0.5);
 
     sendBoat(game.ref(15, 8), boat_troops);
 

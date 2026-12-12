@@ -100,9 +100,9 @@ const TERRA_NULLIUS_MAX_COST = 100;
 // tail that every defender used to get. DENSITY sets which stack size pays
 // the old 0.0052 density weight: at 0.0039 a stack of 3/4 the defender's
 // army matches the old cost, bigger stacks pay less, smaller pay more.
-// SovNation: x DEFENDER_ADVANTAGE (1.5) on both weights against a player
-// or a nation (see pvpFactor), so attacking them costs 1.5x OpenFront's
-// losses; tribes (bots) and free land are unchanged, so expansion stays quick.
+// SovNation: x DEFENDER_ADVANTAGE (Balance.ts) on both weights against a
+// player or a nation (see `pvp` in attackLogic); tribes (bots) and free land
+// are unchanged, so expansion stays quick.
 const ATTACKER_LOSS_BASE = 0.463;
 /** Defender troops per attacking troop at or below which the attacker's losses stop shrinking */
 export const CHEAPEST_TROOP_RATIO = BALANCE_CHEAPEST_TROOP_RATIO;
@@ -110,8 +110,8 @@ const ATTACKER_LOSS_PER_DENSITY = 0.0039;
 // Speed divisor: 8.25 / 0.965, absorbing the same sigmoid tail. 8.25 is the
 // old 7.5 raised ~10%: v34 pace feedback said attacks felt a bit too slow, so
 // every player-vs-player attack lands ~10% faster across the board.
-// SovNation: fronts against a player or a nation move FRONT_SLOWDOWN (1.5)
-// times slower than OpenFront (see pvpFactor).
+// SovNation: fronts against a player or a nation move FRONT_SLOWDOWN
+// (Balance.ts) times slower than OpenFront (see `pvp` in attackLogic).
 const SPEED_COST_DIVISOR = 8.55;
 // Speed-only: the attacker's territory bonus runs a touch deeper for speed
 // than the 0.7 loss depth above (floor 0.27x vs 0.3x). Paired with the 0.82

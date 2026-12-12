@@ -12,8 +12,11 @@ import type {
 
 /** Gold one "gold" cheat adds. */
 export const CHEAT_GOLD = 10_000_000n;
-/** Troops one "troops" cheat adds, on top of lifting the troop cap. */
-export const CHEAT_TROOPS = 1_000_000;
+/**
+ * Troops one "troops" cheat adds, on top of lifting the troop cap: the HUD
+ * shows troops divided by ten (renderTroops), so this reads as +1M.
+ */
+export const CHEAT_TROOPS = 10_000_000;
 
 /**
  * SovNation solo cheat code, for testing features without starting a new

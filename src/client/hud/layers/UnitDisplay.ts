@@ -1667,7 +1667,8 @@ export class UnitDisplay extends LitElement implements Controller {
               </div>`
         }
         ${
-          peek || fleet
+          // Nothing to buy in bulk while it can't be built at all.
+          peek || fleet || state === "locked"
             ? nothing
             : this.renderQuantityMenu(tooltip.unitType, needs.gold)
         }

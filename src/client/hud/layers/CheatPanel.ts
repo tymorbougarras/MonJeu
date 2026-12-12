@@ -119,7 +119,7 @@ export class CheatPanel extends LitElement implements Controller {
     if (!this.open || !this.isSolo()) return nothing;
     return html`
       <div
-        class="hud-modal fixed left-1/2 top-24 z-[300] w-72 -translate-x-1/2 rounded-xl p-3 text-white"
+        class="hud-modal fixed left-1/2 top-1/2 z-[300] w-72 -translate-x-1/2 -translate-y-1/2 rounded-xl p-3 text-white"
         role="dialog"
         aria-label=${translateText("cheats.title")}
       >

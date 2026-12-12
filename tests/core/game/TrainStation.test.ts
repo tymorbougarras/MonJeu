@@ -233,37 +233,37 @@ describe("EngineConfig.trainGold trade stop penalty", () => {
     mockPlayer = { isLobbyCreator: () => false } as unknown as Player;
   });
 
-  // SovNation balance: trains pay TRADE_GOLD_MULT (a quarter) of the
+  // SovNation balance: trains pay TRADE_GOLD_MULT (0.4) of the
   // OpenFront amounts the comments give.
   it("returns full base gold within free window (stops 0-9)", () => {
     // first 10 stops (0-9) are free — no penalty
-    expect(config.trainGold("self", 0, mockPlayer)).toBe(2_500n);
-    expect(config.trainGold("self", 9, mockPlayer)).toBe(2_500n);
+    expect(config.trainGold("self", 0, mockPlayer)).toBe(4_000n);
+    expect(config.trainGold("self", 9, mockPlayer)).toBe(4_000n);
   });
 
   it("reduces gold by 5k per stop after the free window", () => {
     // stop 10: effective = 10-9 = 1 -> 10k - 5k = 5k
-    expect(config.trainGold("self", 10, mockPlayer)).toBe(1_250n);
+    expect(config.trainGold("self", 10, mockPlayer)).toBe(2_000n);
   });
 
   it("floors at 5k when penalty exceeds base gold", () => {
     // stop 12: effective = 3 -> 10k - 15k -> floor at 5k
-    expect(config.trainGold("self", 12, mockPlayer)).toBe(1_250n);
+    expect(config.trainGold("self", 12, mockPlayer)).toBe(2_000n);
   });
 
   it("floors at 5k for ally base even with heavy penalty", () => {
     // ally base 35k, stop 20: effective = 11 -> penalty 55k -> floor at 5k
-    expect(config.trainGold("ally", 20, mockPlayer)).toBe(1_250n);
+    expect(config.trainGold("ally", 20, mockPlayer)).toBe(2_000n);
   });
 
   it("ally base gold reduces correctly after free window", () => {
     // ally base 35k, stop 11: effective = 2 -> 35k - 10k = 25k
-    expect(config.trainGold("ally", 11, mockPlayer)).toBe(6_250n);
+    expect(config.trainGold("ally", 11, mockPlayer)).toBe(10_000n);
   });
 
   it("other/team base gold reduces correctly after free window", () => {
     // other base 25k, stop 10: effective = 1 -> 25k - 5k = 20k
-    expect(config.trainGold("other", 10, mockPlayer)).toBe(5_000n);
-    expect(config.trainGold("team", 10, mockPlayer)).toBe(5_000n);
+    expect(config.trainGold("other", 10, mockPlayer)).toBe(8_000n);
+    expect(config.trainGold("team", 10, mockPlayer)).toBe(8_000n);
   });
 });

@@ -14,9 +14,12 @@ import { PlayerLike } from "@sovnation/engine-api/game/ReadViews";
 
 /**
  * Troop regrowth, all players. OpenFront refills an army from 5% to 90% of
- * its cap in 45–90 s; at 0.4 it takes 2–4 min, so losing a battle costs.
+ * its cap in 45–90 s; at 0.6 it takes 1.5–2.5 min, so losing a battle costs.
+ * Tuned on 70-minute AI games on the Earth map (12 Dec 2026): 0.4, with the
+ * 1.5 defence below, froze the middle game (the leader stuck under 10% of
+ * the land from minute 10 to 50).
  */
-export const TROOP_REGEN_MULT = 0.4;
+export const TROOP_REGEN_MULT = 0.6;
 
 /** Farms: regrowth x(1 + MAX * (1 - DECAY^levels)); +10% at level 1. */
 export const FARM_MAX_BONUS = 0.8;
@@ -27,10 +30,13 @@ export const DONATE_COOLDOWN_SECONDS = 60;
 
 // ---- Combat --------------------------------------------------------------
 
-/** Attacker losses against a player (not against free land): defence 1.5x. */
-export const DEFENDER_ADVANTAGE = 1.5;
-/** Fronts against a player move this many times slower. */
-export const FRONT_SLOWDOWN = 1.5;
+/**
+ * Attacker losses against a player or a nation (not against tribes or free
+ * land): defence 1.3x. 1.5 froze the fronts in the same AI games.
+ */
+export const DEFENDER_ADVANTAGE = 1.3;
+/** Fronts against a player or a nation move this many times slower. */
+export const FRONT_SLOWDOWN = 1.3;
 /** Most a huge attacker saves on losses / on time (OpenFront: 0.7 / 0.73). */
 export const LARGE_ATTACKER_LOSS_DEPTH = 0.35;
 export const LARGE_ATTACKER_SPEED_DEPTH = 0.35;
@@ -42,8 +48,9 @@ export const LARGE_DEFENDER_DEPTH = 0.4;
  */
 export const CHEAPEST_TROOP_RATIO = 0.8;
 /**
- * A defense post's own multipliers (OpenFront: x5 losses, x3 slower). With
- * the 1.5x defence everywhere, x3.5 keeps a post as strong as before.
+ * A defense post's own multipliers (OpenFront: x5 losses, x3 slower). On top
+ * of the 1.3x defence against any attack on a player, these keep a post
+ * about as strong as before (x4.5 and x3.25).
  */
 export const DEFENSE_POST_LOSS_MULT = 3.5;
 export const DEFENSE_POST_SLOW_MULT = 2.5;
@@ -52,8 +59,11 @@ export const TRAITOR_SECONDS = 60;
 
 // ---- Economy -------------------------------------------------------------
 
-/** Trade ships, cargo planes and trains pay this share of OpenFront's gold. */
-export const TRADE_GOLD_MULT = 0.25;
+/**
+ * Trade ships, cargo planes and trains pay this share of OpenFront's gold
+ * (0.25 left the AI nations too poor to build until minute 40).
+ */
+export const TRADE_GOLD_MULT = 0.4;
 /** A resource site's price, per gold/tick it pays: pays back in 4 min. */
 export const RESOURCE_COST_PER_GOLD_TICK = 2_400;
 /** Share of an eliminated country's gold the conqueror takes. */

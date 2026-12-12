@@ -87,7 +87,7 @@ describe("TrainExecution", () => {
 
     expect(exec.isActive()).toBe(true);
     expect(onTrainStop).toHaveBeenCalledTimes(1);
-    expect(player.trainGold()).toBe(2_500n); // 10k x TRADE_GOLD_MULT
+    expect(player.trainGold()).toBe(4_000n); // 10k x TRADE_GOLD_MULT
   });
 
   it("does not visit or pay a station inserted behind the engine", async () => {
@@ -116,7 +116,7 @@ describe("TrainExecution", () => {
     exec.tick(3);
 
     expect(onTrainStop).toHaveBeenCalledTimes(1);
-    expect(player.trainGold()).toBe(2_500n); // 10k x TRADE_GOLD_MULT
+    expect(player.trainGold()).toBe(4_000n); // 10k x TRADE_GOLD_MULT
   });
 
   it("does not revisit a passed station while travelling in reverse", async () => {

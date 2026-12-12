@@ -280,7 +280,7 @@ describe("living army", () => {
     }
     expect(peak).toBeGreaterThan(5_000);
     // All of them arrived and fought: the enemy lost a good part of its land
-    // (fronts against a player move 1.5x slower than OpenFront's, Balance.ts).
+    // (fronts against a player move slower than OpenFront's, Balance.ts).
     expect(
       field.field(me).orders.filter((o) => o.kind === OrderKind.Reinforce),
     ).toHaveLength(0);

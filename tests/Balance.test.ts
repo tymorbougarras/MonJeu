@@ -14,6 +14,7 @@ import {
 import { spawnImmunityBlocksAttack } from "@sovnation/engine-lib/game/SpawnImmunity";
 import {
   CHEAT_GOLD,
+  CHEAT_TROOPS,
   CheatExecution,
 } from "@sovnation/engine/execution/CheatExecution";
 import { Game, Player } from "@sovnation/engine/game/Game";
@@ -127,7 +128,7 @@ describe("in a game", () => {
     game.addExecution(new CheatExecution(me, "troops"));
     game.executeNextTick();
     expect(me.gold() - gold).toBeGreaterThanOrEqual(CHEAT_GOLD);
-    expect(me.troops() - troops).toBeGreaterThanOrEqual(1_000_000);
+    expect(me.troops() - troops).toBeGreaterThanOrEqual(CHEAT_TROOPS);
     expect(game.config().maxTroops(me)).toBeGreaterThan(100_000_000);
   });
 
