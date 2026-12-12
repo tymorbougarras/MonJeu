@@ -28,6 +28,10 @@ process.env.TURNSTILE_SITE_KEY ??= "1x00000000000000000000AA";
 process.env.GIT_COMMIT ??= "solo";
 process.env.CDN_BASE ??= "";
 
+// Only Earth is playable; the tutorial and the settings preview (Australia)
+// need their own maps. The rest (~800 MB) stays out of the upload.
+const KEEP_MAPS = new Set(["world4000", "tutorial", "australia"]);
+
 const SOLO_FLAG = "<script>window.__SOV_SOLO_ONLY__ = true;</script>";
 
 // OVH and other Apache hosts: right types for the map and sprite files,
@@ -70,10 +74,21 @@ async function main() {
     perServer: false,
   });
   if (!html.includes("</head>")) throw new Error("index.html has no </head>");
+  // Turnstile only guards online games: no third-party script in solo.
+  html = html.replace(
+    /\s*<!-- Cloudflare Turnstile -->\s*<script\s+src="https:\/\/challenges\.cloudflare\.com[^>]*><\/script>/,
+    "",
+  );
   html = html.replace("</head>", `  ${SOLO_FLAG}\n  </head>`);
 
   await fs.rm(outDir, { recursive: true, force: true });
   await fs.cp(staticDir, outDir, { recursive: true });
+  const mapsDir = path.join(outDir, "_assets", "maps");
+  for (const name of await fs.readdir(mapsDir)) {
+    if (!KEEP_MAPS.has(name)) {
+      await fs.rm(path.join(mapsDir, name), { recursive: true, force: true });
+    }
+  }
   await fs.writeFile(path.join(outDir, "index.html"), html);
   await fs.writeFile(path.join(outDir, ".htaccess"), HTACCESS);
   console.log(`Solo build written to ${outDir}`);
