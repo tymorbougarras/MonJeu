@@ -1,0 +1,18 @@
+{
+  "name": "SovNation",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:24",
+  "hostRequirements": { "cpus": 4, "memory": "8gb" },
+  "postCreateCommand": "npm install -g npm@12 && npm run inst",
+  "postAttachCommand": {
+    "game": "SKIP_BROWSER_OPEN=true npm run dev"
+  },
+  "forwardPorts": [9000],
+  "portsAttributes": {
+    "9000": { "label": "SovNation", "onAutoForward": "openBrowser" },
+    "3000": { "onAutoForward": "silent" },
+    "3001": { "onAutoForward": "silent" },
+    "3002": { "onAutoForward": "silent" },
+    "8787": { "onAutoForward": "silent" }
+  },
+  "otherPortsAttributes": { "onAutoForward": "silent" }
+}
