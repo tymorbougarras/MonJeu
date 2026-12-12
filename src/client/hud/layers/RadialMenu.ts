@@ -1,5 +1,5 @@
-import { assetUrl } from "@openfront/shared/AssetUrls";
-import { EventBus, GameEvent } from "@openfront/shared/EventBus";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
+import { EventBus, GameEvent } from "@sovnation/shared/EventBus";
 import * as d3 from "d3";
 import { Controller } from "../../Controller";
 import {
@@ -341,7 +341,7 @@ export class RadialMenu implements Controller {
     style.textContent = `
       .radial-tooltip .title {
         font-weight: bold;
-        font-size: 14px;
+        font-size: 16px;
         margin-bottom: 4px;
       }
 

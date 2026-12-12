@@ -1,8 +1,8 @@
-import { UserMeResponseSchema } from "@openfront/shared/ApiSchemas";
+import { UserMeResponseSchema } from "@sovnation/shared/ApiSchemas";
 import {
   FREE_TRACKER_STATS,
   isFreeTrackerStat,
-} from "@openfront/shared/CardTrackers";
+} from "@sovnation/shared/CardTrackers";
 import {
   CosmeticPackItemSchema,
   CosmeticsSchema,
@@ -10,15 +10,15 @@ import {
   effectiveCardBackground,
   ownedCardBackgrounds,
   ownsPlayerCard,
-} from "@openfront/shared/CosmeticSchemas";
+} from "@sovnation/shared/CosmeticSchemas";
 import {
   PlayerCard,
   PlayerCardRefsSchema,
   PlayerCardSchema,
   TrackerStatSchema,
-} from "@openfront/shared/PlayerCardSchemas";
-import { WirePlayer, WirePlayerSchema } from "@openfront/shared/WireSchemas";
-import { zb } from "@openfront/zbin";
+} from "@sovnation/shared/PlayerCardSchemas";
+import { WirePlayer, WirePlayerSchema } from "@sovnation/shared/WireSchemas";
+import { zb } from "@sovnation/zbin";
 import { describe, expect, it } from "vitest";
 
 const CARD: PlayerCard = {

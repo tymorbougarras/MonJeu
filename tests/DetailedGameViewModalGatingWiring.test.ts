@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-import { GameMapType, GameMode } from "@openfront/engine-api/game/GameTypes";
-import type { GameConfig } from "@openfront/engine-api/Schemas";
-import type { UserMeResponse } from "@openfront/shared/ApiSchemas";
+import { GameMapType, GameMode } from "@sovnation/engine-api/game/GameTypes";
+import type { GameConfig } from "@sovnation/engine-api/Schemas";
+import type { UserMeResponse } from "@sovnation/shared/ApiSchemas";
 import type {
   PublicGameInfo,
   PublicGames,
   PublicGameType,
-} from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/WireSchemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ClientEnv } from "../src/client/ClientEnv";
 import type { DesktopUpdateState } from "../src/client/DesktopShell";

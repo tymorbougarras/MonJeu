@@ -5,7 +5,7 @@ export {
   clientAuth,
   isSteamAuthenticated,
   type ClientAuth,
-} from "@openfront/shared/ApiSchemas";
+} from "@sovnation/shared/ApiSchemas";
 
 const JoinVerifyVerdictSchema = z.discriminatedUnion("status", [
   z.object({

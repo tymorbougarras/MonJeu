@@ -6,7 +6,7 @@
  * nation picked in the nations panel (see addWarship).
  */
 
-import { UnitType } from "@openfront/engine-api/game/GameTypes";
+import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import type { Edit } from "./DocumentEditor";
 import {
   isShore,

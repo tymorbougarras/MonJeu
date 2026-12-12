@@ -13,8 +13,8 @@ import {
   MAX_TERRAIN_BATCH,
   type ScenarioTeam,
   SetNationCommandSchema,
-} from "@openfront/engine-api/EditorCommands";
-import { UnitType } from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/EditorCommands";
+import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { z } from "zod";
 import {
   addAlliance,

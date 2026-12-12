@@ -5,9 +5,9 @@ import {
   GameType,
   HumansVsNations,
   Quads,
-} from "@openfront/engine-api/game/GameTypes";
-import { GameConfig } from "@openfront/engine-api/Schemas";
-import { PublicGameInfo } from "@openfront/shared/WireSchemas";
+} from "@sovnation/engine-api/game/GameTypes";
+import { GameConfig } from "@sovnation/engine-api/Schemas";
+import { PublicGameInfo } from "@sovnation/shared/WireSchemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_FILTER_PROFILE_KEY,

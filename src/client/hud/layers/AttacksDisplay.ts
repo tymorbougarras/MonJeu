@@ -2,14 +2,14 @@ import {
   MessageType,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   AttackUpdate,
   GameUpdateType,
   UnitIncomingUpdate,
-} from "@openfront/engine-api/game/GameUpdates";
-import { renderTroops } from "@openfront/engine-lib/Format";
-import { EventBus } from "@openfront/shared/EventBus";
+} from "@sovnation/engine-api/game/GameUpdates";
+import { renderTroops } from "@sovnation/engine-lib/Format";
+import { EventBus } from "@sovnation/shared/EventBus";
 import { html, LitElement, nothing, TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";

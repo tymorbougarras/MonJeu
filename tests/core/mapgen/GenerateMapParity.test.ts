@@ -5,7 +5,7 @@
  * byte for byte. CI runs the small maps; MAPGEN_PARITY=all runs every map
  * (world10000 alone takes a few seconds and ~4 GB).
  */
-import { generateMap } from "@openfront/engine-lib/mapgen/GenerateMap";
+import { generateMap } from "@sovnation/engine-lib/mapgen/GenerateMap";
 import fs from "fs";
 import path from "path";
 import { describe, expect, test } from "vitest";

@@ -1,9 +1,9 @@
-import { GameMapImpl } from "@openfront/engine-lib/game/GameMapImpl";
-import { AStar } from "@openfront/engine/pathfinding/algorithms/AStar";
+import { GameMapImpl } from "@sovnation/engine-lib/game/GameMapImpl";
+import { AStar } from "@sovnation/engine/pathfinding/algorithms/AStar";
 import {
   AStarRail,
   RailAdapter,
-} from "@openfront/engine/pathfinding/algorithms/AStar.Rail";
+} from "@sovnation/engine/pathfinding/algorithms/AStar.Rail";
 import { describe, expect, it } from "vitest";
 import { createGameMap, L, W } from "./_fixtures";
 

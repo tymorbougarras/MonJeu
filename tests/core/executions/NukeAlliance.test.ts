@@ -1,13 +1,13 @@
-import type { TileRef } from "@openfront/engine-api/game/GameMap";
+import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   classifyNukeAllianceWarning,
   wouldNukeBreakAlliance,
-} from "@openfront/engine-lib/execution/NukeAlliance";
+} from "@sovnation/engine-lib/execution/NukeAlliance";
 import { describe, expect, test } from "vitest";
 import { setup } from "../../util/Setup";
 

@@ -1,4 +1,4 @@
-import { CloseReason } from "@openfront/shared/CloseCodes";
+import { CloseReason } from "@sovnation/shared/CloseCodes";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LobbyConfig } from "../../src/client/ClientGameRunner";
 
@@ -34,8 +34,8 @@ vi.mock("src/client/ClientEnv", async (importOriginal) => {
   };
 });
 
-import { EventBus } from "@openfront/shared/EventBus";
-import { encodeServerMessage } from "@openfront/shared/ZbinWire";
+import { EventBus } from "@sovnation/shared/EventBus";
+import { encodeServerMessage } from "@sovnation/shared/ZbinWire";
 import { Transport } from "../../src/client/Transport";
 
 const ENTRY = "aaaa1111";

@@ -33,8 +33,8 @@ vi.mock("../../src/client/Cosmetics", async (importOriginal) => ({
 import {
   StorePlacementSchema,
   type UserMeResponse,
-} from "@openfront/shared/ApiSchemas";
-import type { Cosmetics } from "@openfront/shared/CosmeticSchemas";
+} from "@sovnation/shared/ApiSchemas";
+import type { Cosmetics } from "@sovnation/shared/CosmeticSchemas";
 import { CardEditor } from "../../src/client/components/inventory/CardDraft";
 import "../../src/client/components/inventory/InventoryCardTab";
 import type { InventoryCardTab } from "../../src/client/components/inventory/InventoryCardTab";

@@ -12,25 +12,25 @@ import {
   GameMapSize,
   GameType,
   PlayerType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   ErrorUpdate,
   GameUpdateViewData,
-} from "@openfront/engine-api/game/GameUpdates";
-import { MapFiles } from "@openfront/engine-api/game/MapFiles";
-import { GameStartInfo } from "@openfront/engine-api/Schemas";
+} from "@sovnation/engine-api/game/GameUpdates";
+import { MapFiles } from "@sovnation/engine-api/game/MapFiles";
+import { GameStartInfo } from "@sovnation/engine-api/Schemas";
 import {
   createGameRunner,
   createGameRunnerFromSnapshot,
   GameRunner,
-} from "@openfront/engine/GameRunner";
-import { readSnapshotHeader } from "@openfront/engine/snapshot/GameSnapshot";
+} from "@sovnation/engine/GameRunner";
+import { readSnapshotHeader } from "@sovnation/engine/snapshot/GameSnapshot";
 import {
   decodeSnapshotValue,
   encodeSnapshotValue,
-} from "@openfront/engine/snapshot/SnapshotCodec";
-import { loadMapFiles } from "@openfront/shared/GameMapLoader";
-import { WireGameStartInfoSchema } from "@openfront/shared/WireSchemas";
+} from "@sovnation/engine/snapshot/SnapshotCodec";
+import { loadMapFiles } from "@sovnation/shared/GameMapLoader";
+import { WireGameStartInfoSchema } from "@sovnation/shared/WireSchemas";
 import { expect, test, vi } from "vitest";
 import { DocumentEditor } from "../../../src/client/scenario/DocumentEditor";
 import {
@@ -64,7 +64,7 @@ const worker = vi.hoisted(() => ({
 }));
 vi.mock("../../../src/client/WorkerClient", async (importOriginal) => {
   const { readSnapshotHeader } =
-    await import("@openfront/engine/snapshot/GameSnapshot");
+    await import("@sovnation/engine/snapshot/GameSnapshot");
   return {
     ...(await importOriginal<
       typeof import("../../../src/client/WorkerClient")

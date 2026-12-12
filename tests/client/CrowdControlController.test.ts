@@ -1,5 +1,5 @@
-import { PlayerType, UnitType } from "@openfront/engine-api/game/GameTypes";
-import { EventBus } from "@openfront/shared/EventBus";
+import { PlayerType, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { EventBus } from "@sovnation/shared/EventBus";
 import { CrowdControlController } from "../../src/client/crowdcontrol/CrowdControlController";
 import {
   CrowdControlEffectHandler,

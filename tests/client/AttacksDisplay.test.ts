@@ -4,12 +4,12 @@ import {
   MessageType,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   AttackUpdate,
   GameUpdateType,
-} from "@openfront/engine-api/game/GameUpdates";
-import { EventBus } from "@openfront/shared/EventBus";
+} from "@sovnation/engine-api/game/GameUpdates";
+import { EventBus } from "@sovnation/shared/EventBus";
 // Side-effect import: the @customElement decorator registers <attacks-display>.
 import "../../src/client/hud/layers/AttacksDisplay";
 import type { AttacksDisplay } from "../../src/client/hud/layers/AttacksDisplay";

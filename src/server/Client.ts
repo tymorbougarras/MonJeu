@@ -1,16 +1,16 @@
-import { Tick } from "@openfront/engine-api/game/GameTypes";
-import { ClientID, Winner } from "@openfront/engine-api/Schemas";
-import { TokenPayload } from "@openfront/shared/ApiSchemas";
+import { Tick } from "@sovnation/engine-api/game/GameTypes";
+import { ClientID, Winner } from "@sovnation/engine-api/Schemas";
+import { TokenPayload } from "@sovnation/shared/ApiSchemas";
 import {
   type LevelBadge,
   packLevelBadge,
-} from "@openfront/shared/LevelBadgeWire";
-import type { PlayerCard } from "@openfront/shared/PlayerCardSchemas";
+} from "@sovnation/shared/LevelBadgeWire";
+import type { PlayerCard } from "@sovnation/shared/PlayerCardSchemas";
 import {
   ClientDevice,
   ClientPlatform,
   PlayerCosmetics,
-} from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/WireSchemas";
 import WebSocket from "ws";
 
 export type SpectatorReason = "voluntary" | "clan_overflow" | null;

@@ -1,4 +1,4 @@
-// Card backgrounds in @openfront/cosmetic-preview: the game's own player card
+// Card backgrounds in @sovnation/cosmetic-preview: the game's own player card
 // (<player-card>, <card-background>, CardFx) and still backdrops, mounted at
 // each size the game shows a background, so an artist sees exactly what
 // players will. Loaded with the rest of the renderer by preview.ts.
@@ -6,12 +6,12 @@
 import {
   LayerAnimationSchema,
   type LayerAnimation,
-} from "@openfront/shared/CardBackgroundAnimation";
+} from "@sovnation/shared/CardBackgroundAnimation";
 import {
   checkCardBackground,
   type CardBackgroundFiles as SharedFiles,
   type CardIssue as SharedIssue,
-} from "@openfront/shared/CardBackgroundChecks";
+} from "@sovnation/shared/CardBackgroundChecks";
 import { z } from "zod/v4";
 import {
   anyCardFxStopped,
@@ -103,7 +103,7 @@ const SAMPLE_TRACKERS: PlayerCardView["trackers"] = [
 const PLAYER_TAG_STYLE =
   "display:inline-flex;align-items:center;gap:8px;background:#2a2a2a;" +
   "border:1px solid transparent;color:#fff;padding:8px 12px;margin:4px;" +
-  "border-radius:16px;font-size:14px;";
+  "border-radius:16px;font-size: 16px;";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 

@@ -4,7 +4,7 @@ import {
   renewalPushedBy,
   subscriptionsOf,
   UserMeResponseSchema,
-} from "@openfront/shared/ApiSchemas";
+} from "@sovnation/shared/ApiSchemas";
 import { describe, expect, it } from "vitest";
 
 function samplePlayer() {

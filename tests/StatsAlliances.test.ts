@@ -1,5 +1,5 @@
-import { PlayerInfo, PlayerType } from "@openfront/engine-api/game/GameTypes";
-import { AllPlayersStats } from "@openfront/engine-api/Schemas";
+import { PlayerInfo, PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import { AllPlayersStats } from "@sovnation/engine-api/Schemas";
 import {
   ALLIANCE_INDEX_BROKEN_BY_OTHER,
   ALLIANCE_INDEX_EXPIRED,
@@ -7,10 +7,10 @@ import {
   ALLIANCE_INDEX_HELD_TO_END,
   ALLIANCE_INDEX_LONGEST_HELD,
   PlayerStats,
-} from "@openfront/engine-api/StatsSchemas";
-import { AllianceRequestExecution } from "@openfront/engine/execution/alliance/AllianceRequestExecution";
-import { Game } from "@openfront/engine/game/Game";
-import { StatsImpl } from "@openfront/engine/game/StatsImpl";
+} from "@sovnation/engine-api/StatsSchemas";
+import { AllianceRequestExecution } from "@sovnation/engine/execution/alliance/AllianceRequestExecution";
+import { Game } from "@sovnation/engine/game/Game";
+import { StatsImpl } from "@sovnation/engine/game/StatsImpl";
 import { setup } from "./util/Setup";
 
 describe("alliance stats", () => {

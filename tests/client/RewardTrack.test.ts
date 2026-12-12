@@ -25,8 +25,8 @@ import type {
   Reward,
   TrackFlare,
   UserMeResponse,
-} from "@openfront/shared/ApiSchemas";
-import { ProgressionConfigSchema } from "@openfront/shared/ApiSchemas";
+} from "@sovnation/shared/ApiSchemas";
+import { ProgressionConfigSchema } from "@sovnation/shared/ApiSchemas";
 import {
   POP_CAP,
   ProfileProgression,

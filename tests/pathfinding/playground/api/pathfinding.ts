@@ -1,7 +1,7 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
-import { PathFinding } from "@openfront/engine/pathfinding/PathFinder";
-import { SteppingPathFinder } from "@openfront/engine/pathfinding/types";
-import { DebugSpan } from "@openfront/engine/utilities/DebugSpan";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
+import { PathFinding } from "@sovnation/engine/pathfinding/PathFinder";
+import { SteppingPathFinder } from "@sovnation/engine/pathfinding/types";
+import { DebugSpan } from "@sovnation/engine/utilities/DebugSpan";
 import { getAdapter } from "../../utils.js";
 import { COMPARISON_ADAPTERS, loadMap } from "./maps.js";
 

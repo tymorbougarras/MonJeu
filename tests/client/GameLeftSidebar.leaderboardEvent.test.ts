@@ -1,4 +1,4 @@
-import { EventBus } from "@openfront/shared/EventBus";
+import { EventBus } from "@sovnation/shared/EventBus";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   GameLeftSidebar,

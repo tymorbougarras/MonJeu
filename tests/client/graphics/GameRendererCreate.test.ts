@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // GameRenderer only uses GameStartingModal as a type, so importing it there
 // never registers the custom element; register it here.
-import { EventBus } from "@openfront/shared/EventBus";
+import { EventBus } from "@sovnation/shared/EventBus";
 import type { Controller } from "../../../src/client/Controller";
 import "../../../src/client/GameStartingModal";
 import {

@@ -1,4 +1,4 @@
-import type { Cosmetics, Promotion } from "@openfront/shared/CosmeticSchemas";
+import type { Cosmetics, Promotion } from "@sovnation/shared/CosmeticSchemas";
 import type { TemplateResult } from "lit";
 import { html, LitElement, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";

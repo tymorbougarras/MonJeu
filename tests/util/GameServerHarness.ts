@@ -6,13 +6,13 @@
 // "p1" / "creator-cid" placeholders older tests used — those tests could only
 // pass by mocking the Schemas module. Use cid() to spell a readable id.
 
-import { GameConfig } from "@openfront/engine-api/Schemas";
+import { GameConfig } from "@sovnation/engine-api/Schemas";
 import {
   ClientMessage,
   PublicGameType,
   ServerMessage,
-} from "@openfront/shared/WireSchemas";
-import { ZbContext } from "@openfront/zbin";
+} from "@sovnation/shared/WireSchemas";
+import { ZbContext } from "@sovnation/zbin";
 import { vi } from "vitest";
 import { Client } from "../../src/server/Client";
 import { GameServer, GameServerDeps } from "../../src/server/GameServer";

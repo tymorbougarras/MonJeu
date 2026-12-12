@@ -1,4 +1,4 @@
-import type { UserMeResponse } from "@openfront/shared/ApiSchemas";
+import type { UserMeResponse } from "@sovnation/shared/ApiSchemas";
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ScenarioBundleHeader } from "../../../src/client/scenario/ScenarioBundle";

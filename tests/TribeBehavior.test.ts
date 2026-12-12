@@ -2,15 +2,15 @@ import {
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
-import { AllianceExtensionExecution } from "@openfront/engine/execution/alliance/AllianceExtensionExecution";
-import { AllianceRequestExecution } from "@openfront/engine/execution/alliance/AllianceRequestExecution";
-import { AttackExecution } from "@openfront/engine/execution/AttackExecution";
-import { DeleteUnitExecution } from "@openfront/engine/execution/DeleteUnitExecution";
-import { TribeAttackBehavior } from "@openfront/engine/execution/TribeAttackBehavior";
-import { TribeExecution } from "@openfront/engine/execution/TribeExecution";
-import { Game, Player } from "@openfront/engine/game/Game";
+} from "@sovnation/engine-api/game/GameTypes";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { AllianceExtensionExecution } from "@sovnation/engine/execution/alliance/AllianceExtensionExecution";
+import { AllianceRequestExecution } from "@sovnation/engine/execution/alliance/AllianceRequestExecution";
+import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
+import { DeleteUnitExecution } from "@sovnation/engine/execution/DeleteUnitExecution";
+import { TribeAttackBehavior } from "@sovnation/engine/execution/TribeAttackBehavior";
+import { TribeExecution } from "@sovnation/engine/execution/TribeExecution";
+import { Game, Player } from "@sovnation/engine/game/Game";
 import { MockInstance } from "vitest";
 import { setup } from "./util/Setup";
 import { executeTicks } from "./util/utils";

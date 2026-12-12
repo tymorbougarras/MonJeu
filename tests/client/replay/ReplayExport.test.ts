@@ -1,5 +1,5 @@
-import { PlayerType, UnitType } from "@openfront/engine-api/game/GameTypes";
-import { GameUpdateType } from "@openfront/engine-api/game/GameUpdates";
+import { PlayerType, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import {
   PlayerTypeEnum,
   type PlayerStatic,
@@ -109,23 +109,23 @@ async function buildSampleReplay(frames = 25, keyframeInterval = 10) {
 describe("ReplayExport utilities", () => {
   test("exportFilename generates sanitized filenames per format", () => {
     expect(exportFilename("abCD_12", "png", 420)).toBe(
-      "openfront-abCD_12-t420.png",
+      "sovnation-abCD_12-t420.png",
     );
-    expect(exportFilename("abCD_12", "mp4")).toBe("openfront-abCD_12-full.mp4");
+    expect(exportFilename("abCD_12", "mp4")).toBe("sovnation-abCD_12-full.mp4");
     expect(exportFilename("abCD_12", "mp4", 0, "webm")).toBe(
-      "openfront-abCD_12-full.webm",
+      "sovnation-abCD_12-full.webm",
     );
     expect(exportFilename("abCD_12", "webm")).toBe(
-      "openfront-abCD_12-timelapse.webm",
+      "sovnation-abCD_12-timelapse.webm",
     );
     expect(exportFilename("abCD_12", "json")).toBe(
-      "openfront-abCD_12-replay.json",
+      "sovnation-abCD_12-replay.json",
     );
     expect(exportFilename("abCD_12", "csv")).toBe(
-      "openfront-abCD_12-stats.csv",
+      "sovnation-abCD_12-stats.csv",
     );
     expect(exportFilename("../bad/id!", "json")).toBe(
-      "openfront-badid-replay.json",
+      "sovnation-badid-replay.json",
     );
   });
 

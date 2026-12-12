@@ -1,4 +1,4 @@
-import type { FfaGameRatingResponse } from "@openfront/shared/ApiSchemas";
+import type { FfaGameRatingResponse } from "@sovnation/shared/ApiSchemas";
 import { LitElement, TemplateResult, html, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { pollFfaGameRating } from "../../FfaRatingApi";

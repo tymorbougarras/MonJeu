@@ -1,10 +1,10 @@
-import { CloseCode, CloseReason } from "@openfront/shared/CloseCodes";
-import { EventBus } from "@openfront/shared/EventBus";
-import { ServerMessage } from "@openfront/shared/WireSchemas";
+import { CloseCode, CloseReason } from "@sovnation/shared/CloseCodes";
+import { EventBus } from "@sovnation/shared/EventBus";
+import { ServerMessage } from "@sovnation/shared/WireSchemas";
 import {
   decodeClientMessage,
   encodeServerMessage,
-} from "@openfront/shared/ZbinWire";
+} from "@sovnation/shared/ZbinWire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LobbyConfig } from "../../src/client/ClientGameRunner";
 import {

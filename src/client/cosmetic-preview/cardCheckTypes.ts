@@ -1,5 +1,5 @@
 // The card background check types, shared by both of
-// @openfront/cosmetic-preview's entries. Types only, no imports, and nothing
+// @sovnation/cosmetic-preview's entries. Types only, no imports, and nothing
 // from the DOM: scripts/buildCosmeticPreview.ts ships this file as is as
 // cardCheckTypes.d.ts, which the DOM-free checks entry imports, so a server
 // with no DOM lib can compile against it.

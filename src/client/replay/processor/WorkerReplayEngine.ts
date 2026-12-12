@@ -6,14 +6,14 @@
  * between ticks.
  */
 
-import type { MapFiles } from "@openfront/engine-api/game/MapFiles";
-import type { GameStartInfo, Turn } from "@openfront/engine-api/Schemas";
+import type { MapFiles } from "@sovnation/engine-api/game/MapFiles";
+import type { GameStartInfo, Turn } from "@sovnation/engine-api/Schemas";
 import type {
   MainThreadMessage,
   RunTurnsResultMessage,
   WorkerMessage,
-} from "@openfront/engine-api/worker/WorkerMessages";
-import { mapFilesTransfer } from "@openfront/shared/GameMapLoader";
+} from "@sovnation/engine-api/worker/WorkerMessages";
+import { mapFilesTransfer } from "@sovnation/shared/GameMapLoader";
 import type { ReplayEngine } from "./ReplayProcessor";
 
 /** How long the engine gets to build the map and start the game. */

@@ -3,17 +3,17 @@ import {
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
-import { NationAllianceBehavior } from "@openfront/engine/execution/nation/NationAllianceBehavior";
-import { NationAttackBehavior } from "@openfront/engine/execution/nation/NationAttackBehavior";
-import { NationEmojiBehavior } from "@openfront/engine/execution/nation/NationEmojiBehavior";
-import { NationNukeBehavior } from "@openfront/engine/execution/nation/NationNukeBehavior";
-import { NationStructureBehavior } from "@openfront/engine/execution/nation/NationStructureBehavior";
-import { NukeFund } from "@openfront/engine/execution/nation/NationUtils";
-import { NationWarshipBehavior } from "@openfront/engine/execution/nation/NationWarshipBehavior";
-import { NukeExecution } from "@openfront/engine/execution/NukeExecution";
-import { Game, Player } from "@openfront/engine/game/Game";
+} from "@sovnation/engine-api/game/GameTypes";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { NationAllianceBehavior } from "@sovnation/engine/execution/nation/NationAllianceBehavior";
+import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";
+import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
+import { NationNukeBehavior } from "@sovnation/engine/execution/nation/NationNukeBehavior";
+import { NationStructureBehavior } from "@sovnation/engine/execution/nation/NationStructureBehavior";
+import { NukeFund } from "@sovnation/engine/execution/nation/NationUtils";
+import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
+import { NukeExecution } from "@sovnation/engine/execution/NukeExecution";
+import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
 
 const HYDRO_PRICE = 5_000_000n;

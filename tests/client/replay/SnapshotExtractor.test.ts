@@ -6,24 +6,24 @@ import {
   GameMode,
   GameType,
   PlayerType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   ErrorUpdate,
   GameUpdateViewData,
-} from "@openfront/engine-api/game/GameUpdates";
-import { NationExecution } from "@openfront/engine/execution/NationExecution";
-import { SpawnTimerExecution } from "@openfront/engine/execution/SpawnTimerExecution";
-import { TribeExecution } from "@openfront/engine/execution/TribeExecution";
-import { Player } from "@openfront/engine/game/Game";
+} from "@sovnation/engine-api/game/GameUpdates";
+import { NationExecution } from "@sovnation/engine/execution/NationExecution";
+import { SpawnTimerExecution } from "@sovnation/engine/execution/SpawnTimerExecution";
+import { TribeExecution } from "@sovnation/engine/execution/TribeExecution";
+import { Player } from "@sovnation/engine/game/Game";
 import {
   createGameRunner,
   createGameRunnerFromSnapshot,
-} from "@openfront/engine/GameRunner";
-import { readSnapshotHeader } from "@openfront/engine/snapshot/GameSnapshot";
-import { extractSnapshot } from "@openfront/engine/snapshot/SnapshotExtractor";
-import { GameMapLoader, loadMapFiles } from "@openfront/shared/GameMapLoader";
-import { decompressGameRecord, generateID } from "@openfront/shared/SharedUtil";
-import { GameRecord } from "@openfront/shared/WireSchemas";
+} from "@sovnation/engine/GameRunner";
+import { readSnapshotHeader } from "@sovnation/engine/snapshot/GameSnapshot";
+import { extractSnapshot } from "@sovnation/engine/snapshot/SnapshotExtractor";
+import { GameMapLoader, loadMapFiles } from "@sovnation/shared/GameMapLoader";
+import { decompressGameRecord, generateID } from "@sovnation/shared/SharedUtil";
+import { GameRecord } from "@sovnation/shared/WireSchemas";
 import { describe, expect, test } from "vitest";
 import { wireGameStartInfo } from "../../../src/client/replay/processor/ReplayProcessor";
 import {

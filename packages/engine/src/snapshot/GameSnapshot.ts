@@ -1,17 +1,17 @@
-import { GameMap } from "@openfront/engine-api/game/GameMap";
+import { GameMap } from "@sovnation/engine-api/game/GameMap";
 import {
   Nation,
   TeamGameSpawnAreas,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import type {
   SnapshotHeader,
   SnapshotHeaderPlayer,
-} from "@openfront/engine-api/game/SnapshotHeader";
-import { GameConfig, GameConfigSchema } from "@openfront/engine-api/Schemas";
+} from "@sovnation/engine-api/game/SnapshotHeader";
+import { GameConfig, GameConfigSchema } from "@sovnation/engine-api/Schemas";
 import {
   GameMapImpl,
   GameMapSnapshot,
-} from "@openfront/engine-lib/game/GameMapImpl";
+} from "@sovnation/engine-lib/game/GameMapImpl";
 import {
   readVersioned,
   SnapshotError,
@@ -19,7 +19,7 @@ import {
   Versioned,
   VersionedSchema,
   withRestoreTileCount,
-} from "@openfront/engine-lib/snapshot/SnapshotType";
+} from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { EngineConfig } from "../configuration/EngineConfig";
 import { NationExecutionSnapshot } from "../execution/NationExecution";

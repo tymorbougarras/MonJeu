@@ -1,4 +1,4 @@
-import type { LevelBadge } from "@openfront/shared/LevelBadgeWire";
+import type { LevelBadge } from "@sovnation/shared/LevelBadgeWire";
 import { html, LitElement, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { translateText } from "../../Utils";

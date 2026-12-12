@@ -17,8 +17,8 @@ vi.mock("../../src/client/Auth", async (importOriginal) => ({
   isOtherSession: (sub: string) => session.sub !== null && session.sub !== sub,
 }));
 
-import type { UserMeResponse } from "@openfront/shared/ApiSchemas";
-import type { Cosmetics } from "@openfront/shared/CosmeticSchemas";
+import type { UserMeResponse } from "@sovnation/shared/ApiSchemas";
+import type { Cosmetics } from "@sovnation/shared/CosmeticSchemas";
 import {
   CARD_SLOT_KINDS,
   CardEditor,

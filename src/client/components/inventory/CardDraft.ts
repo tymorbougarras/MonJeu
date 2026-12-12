@@ -1,13 +1,13 @@
-import type { UserMeResponse } from "@openfront/shared/ApiSchemas";
+import type { UserMeResponse } from "@sovnation/shared/ApiSchemas";
 import {
   type Cosmetics,
   effectiveCardBackground,
-} from "@openfront/shared/CosmeticSchemas";
+} from "@sovnation/shared/CosmeticSchemas";
 import {
   isFreeTrackerStat,
   MAX_CARD_TRACKERS,
   type TrackerStat,
-} from "@openfront/shared/PlayerCardSchemas";
+} from "@sovnation/shared/PlayerCardSchemas";
 import { currentPublicId, currentSessionSub, isOtherSession } from "../../Auth";
 import { type CardLoadoutBody, saveCardLoadout } from "../../CardLoadoutApi";
 import type { CardItem, CardItemType } from "../card/CardItems";

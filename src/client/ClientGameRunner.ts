@@ -1,4 +1,4 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   BuildableUnit,
   CustomGameMap,
@@ -6,24 +6,24 @@ import {
   PlayerType,
   Structures,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   ErrorUpdate,
   GameUpdateType,
   GameUpdateViewData,
   HashUpdate,
-} from "@openfront/engine-api/game/GameUpdates";
-import { ClientID, GameID } from "@openfront/engine-api/Schemas";
-import { Config } from "@openfront/engine-lib/configuration/Config";
-import { TerrainMapData } from "@openfront/engine-lib/game/TerrainMapLoader";
-import { findClosestBy } from "@openfront/engine-lib/Util";
+} from "@sovnation/engine-api/game/GameUpdates";
+import { ClientID, GameID } from "@sovnation/engine-api/Schemas";
+import { Config } from "@sovnation/engine-lib/configuration/Config";
+import { TerrainMapData } from "@sovnation/engine-lib/game/TerrainMapLoader";
+import { findClosestBy } from "@sovnation/engine-lib/Util";
 import {
   EventBus,
   type EventConstructor,
   type GameEvent,
-} from "@openfront/shared/EventBus";
-import { GameMapLoader } from "@openfront/shared/GameMapLoader";
-import { replacer } from "@openfront/shared/SharedUtil";
+} from "@sovnation/shared/EventBus";
+import { GameMapLoader } from "@sovnation/shared/GameMapLoader";
+import { replacer } from "@sovnation/shared/SharedUtil";
 import {
   ClientAnonymize,
   GameRecord,
@@ -32,7 +32,7 @@ import {
   PlayerCosmeticRefs,
   ServerMessage,
   WireGameStartInfo,
-} from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/WireSchemas";
 import { html, render as litRender } from "lit";
 import { ClientEnv } from "../client/ClientEnv";
 import { exitGame, reloadForUpdate, translateText } from "../client/Utils";

@@ -1,4 +1,4 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   AllianceInfo,
   AllPlayers,
@@ -22,7 +22,7 @@ import {
   TerraNullius,
   Tick,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   AllianceView,
   ATTACK_DELTA_INCOMING,
@@ -30,16 +30,16 @@ import {
   AttackUpdate,
   GameUpdateType,
   PlayerUpdate,
-} from "@openfront/engine-api/game/GameUpdates";
-import { ReadonlyTileSet } from "@openfront/engine-api/game/ReadViews";
-import { ClientID } from "@openfront/engine-api/Schemas";
-import { andFN, manhattanDistFN } from "@openfront/engine-lib/game/GameMapImpl";
+} from "@sovnation/engine-api/game/GameUpdates";
+import { ReadonlyTileSet } from "@sovnation/engine-api/game/ReadViews";
+import { ClientID } from "@sovnation/engine-api/Schemas";
+import { andFN, manhattanDistFN } from "@sovnation/engine-lib/game/GameMapImpl";
 import {
   isSpawnImmune,
   spawnImmunityBlocksAttack,
-} from "@openfront/engine-lib/game/SpawnImmunity";
-import { TileSet } from "@openfront/engine-lib/game/TileSet";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
+} from "@sovnation/engine-lib/game/SpawnImmunity";
+import { TileSet } from "@sovnation/engine-lib/game/TileSet";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
   snapshotType,
   zInt,
@@ -49,7 +49,7 @@ import {
   zRef,
   zTile,
   zTiles,
-} from "@openfront/engine-lib/snapshot/SnapshotType";
+} from "@sovnation/engine-lib/snapshot/SnapshotType";
 import {
   assertNever,
   findClosestBy,
@@ -57,7 +57,7 @@ import {
   simpleHash,
   toInt,
   within,
-} from "@openfront/engine-lib/Util";
+} from "@sovnation/engine-lib/Util";
 import { z } from "zod";
 import {
   newPlayerInfo,

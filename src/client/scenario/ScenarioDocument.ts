@@ -15,10 +15,10 @@ import {
   SCENARIO_TEAMS,
   type ScenarioTeam,
   SetNationCommandSchema,
-} from "@openfront/engine-api/EditorCommands";
-import { Difficulty, UnitType } from "@openfront/engine-api/game/GameTypes";
-import { GameConfigSchema, ID } from "@openfront/engine-api/Schemas";
-import { generateID } from "@openfront/shared/SharedUtil";
+} from "@sovnation/engine-api/EditorCommands";
+import { Difficulty, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { GameConfigSchema, ID } from "@sovnation/engine-api/Schemas";
+import { generateID } from "@sovnation/shared/SharedUtil";
 import { z } from "zod";
 
 /** The version of the stored form. A change to it gets a new one. */

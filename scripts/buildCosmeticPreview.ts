@@ -1,4 +1,4 @@
-// Builds @openfront/cosmetic-preview: the store's cosmetic preview as a package
+// Builds @sovnation/cosmetic-preview: the store's cosmetic preview as a package
 // other OpenFront apps install (openfrontio/opendash#74).
 //
 //   npm run build:cosmetic-preview
@@ -18,7 +18,7 @@ import { previewPackageVersion } from "./cosmeticPreviewVersion";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = path.join(root, "dist", "cosmetic-preview");
-const PACKAGE_NAME = "@openfront/cosmetic-preview";
+const PACKAGE_NAME = "@sovnation/cosmetic-preview";
 const BASE_VERSION = "0.1.0";
 
 /** Run Git in the repository root and return its trimmed standard output. */

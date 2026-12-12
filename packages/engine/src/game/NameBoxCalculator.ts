@@ -1,5 +1,5 @@
-import { NameViewData } from "@openfront/engine-api/game/GameTypes";
-import { calculateBoundingBox } from "@openfront/engine-lib/Util";
+import { NameViewData } from "@sovnation/engine-api/game/GameTypes";
+import { calculateBoundingBox } from "@sovnation/engine-lib/Util";
 import { Game, Player } from "./Game";
 
 export interface Point {

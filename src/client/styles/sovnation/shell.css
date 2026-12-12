@@ -87,9 +87,9 @@ sov-nav {
 }
 .sn-nav-link {
   position: relative;
-  font-family: var(--font-display);
-  font-size: 14px;
-  letter-spacing: 0.16em;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  letter-spacing: 0.06em;
   color: var(--sn-cream-dim);
   padding: 6px 0;
   cursor: pointer;
@@ -323,7 +323,7 @@ sov-home {
   display: none;
 }
 .sn-tagline {
-  font-size: 14px;
+  font-size: 16px;
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--sn-champagne);
@@ -368,8 +368,8 @@ sov-home {
 }
 .sn-label {
   display: block;
-  font-size: 14px;
-  letter-spacing: 0.18em;
+  font-size: 16px;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--sn-champagne);
   margin-bottom: 8px;
@@ -400,7 +400,8 @@ sov-home {
   color: var(--text);
   cursor: pointer;
   border: 1px solid transparent;
-  border-image: var(--sn-px-btn) 12 / 12px / 4px stretch;
+  border-image: var(--sn-px-btn) 16 / 16px / 4px stretch;
+  border-radius: 10px;
   background:
     var(--sn-sheen) 150% 0 / 300% 100% no-repeat,
     var(--sn-gloss),
@@ -411,15 +412,15 @@ sov-home {
     box-shadow 150ms steps(3, end);
 }
 .sn-btn-label {
-  font-family: var(--font-display);
-  font-size: 14px;
-  letter-spacing: 0.14em;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   text-shadow: 0 2px 0 rgb(0 0 0 / 0.35);
 }
 .sn-btn-kicker {
-  font-size: 14px;
-  letter-spacing: 0.12em;
+  font-size: 16px;
+  letter-spacing: 0.06em;
   color: var(--sn-champagne);
 }
 .sn-btn:hover,
@@ -456,7 +457,8 @@ sov-home {
   min-height: 84px;
 }
 .sn-btn-primary .sn-btn-label {
-  font-size: 28px;
+  font-family: var(--font-large);
+  font-size: 24px;
   letter-spacing: 0.08em;
   text-transform: none;
 }
@@ -517,7 +519,7 @@ sov-footer {
   align-items: center;
   justify-content: center;
   gap: 6px 14px;
-  font-size: 14px;
+  font-size: 16px;
   color: var(--sn-cream-dim);
 }
 .sn-footer-link {
@@ -547,13 +549,13 @@ sov-footer {
 .sn-lang-btn {
   min-width: 44px;
   padding: 6px 8px;
-  font-family: var(--font-display);
-  font-size: 14px;
+  font-family: var(--font-sans);
+  font-size: 16px;
   letter-spacing: 0.1em;
   color: var(--sn-cream-dim);
   background: var(--sn-night);
   border: 1px solid transparent;
-  border-image: var(--sn-px-card) 12 / 12px / 4px stretch;
+  border-image: var(--sn-px-card) 16 / 16px / 4px stretch;
   cursor: pointer;
 }
 .sn-lang-btn:hover {
@@ -611,13 +613,13 @@ sov-day-night {
   margin-bottom: 10px;
 }
 .sn-daynight-title {
-  font-family: var(--font-display);
-  font-size: 14px;
-  letter-spacing: 0.12em;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  letter-spacing: 0.06em;
   color: var(--sn-champagne);
 }
 .sn-daynight-desc {
-  font-size: 14px;
+  font-size: 16px;
   color: var(--sn-cream-dim);
 }
 .sn-daynight-keys {
@@ -631,12 +633,12 @@ sov-day-night {
   align-items: center;
   gap: 2px;
   padding: 6px 4px;
-  font-family: var(--font-display);
-  font-size: 14px;
+  font-family: var(--font-sans);
+  font-size: 16px;
   color: var(--sn-cream-dim);
   background: var(--sn-night);
   border: 1px solid transparent;
-  border-image: var(--sn-px-card) 12 / 12px / 4px stretch;
+  border-image: var(--sn-px-card) 16 / 16px / 4px stretch;
   cursor: pointer;
 }
 .sn-daynight-key:hover {

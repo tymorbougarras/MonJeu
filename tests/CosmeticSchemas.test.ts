@@ -14,12 +14,12 @@ import {
   NukeExplosionAttributesSchema,
   SubscriptionSchema,
   TrailEffectAttributesSchema,
-} from "@openfront/shared/CosmeticSchemas";
+} from "@sovnation/shared/CosmeticSchemas";
 import {
   PlayerCosmeticRefsSchema,
   PlayerCosmeticsSchema,
   PlayerEffectSchema,
-} from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/WireSchemas";
 
 describe("Effect cosmetic schemas", () => {
   const base = {

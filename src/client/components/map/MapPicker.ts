@@ -8,8 +8,8 @@ import {
   listedMaps,
   MapInfo,
   maps,
-} from "@openfront/engine-api/game/GameTypes";
-import { assetUrl } from "@openfront/shared/AssetUrls";
+} from "@sovnation/engine-api/game/GameTypes";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
 import {
   html,
   LitElement,

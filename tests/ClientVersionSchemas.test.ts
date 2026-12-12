@@ -5,8 +5,8 @@ import {
   PublicLobbyMessageSchema,
   ServerErrorSchema,
   ServerMessageSchema,
-} from "@openfront/shared/WireSchemas";
-import { zb } from "@openfront/zbin";
+} from "@sovnation/shared/WireSchemas";
+import { zb } from "@sovnation/zbin";
 
 const COMMIT = "a".repeat(40);
 

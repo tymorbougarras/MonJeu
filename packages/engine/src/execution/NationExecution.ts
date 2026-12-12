@@ -1,4 +1,4 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   Difficulty,
   GameMode,
@@ -8,17 +8,17 @@ import {
   Relation,
   TerrainType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { GameID } from "@openfront/engine-api/Schemas";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
+} from "@sovnation/engine-api/game/GameTypes";
+import { GameID } from "@sovnation/engine-api/Schemas";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
   VersionedSchema,
   zFinite,
   zNum,
   zPlayerRef,
   zRandom,
-} from "@openfront/engine-lib/snapshot/SnapshotType";
-import { assertNever, simpleHash } from "@openfront/engine-lib/Util";
+} from "@sovnation/engine-lib/snapshot/SnapshotType";
+import { assertNever, simpleHash } from "@sovnation/engine-lib/Util";
 import { z } from "zod";
 import { Execution, Game, Player } from "../game/Game";
 import {

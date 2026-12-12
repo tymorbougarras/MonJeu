@@ -1,9 +1,9 @@
-import { GameMode } from "@openfront/engine-api/game/GameTypes";
-import { GameConfig, GameStartInfo } from "@openfront/engine-api/Schemas";
-import { Game } from "@openfront/engine/game/Game";
-import { GameRunner } from "@openfront/engine/GameRunner";
-import { EXECUTION_SNAPSHOT_TYPES } from "@openfront/engine/snapshot/ExecutionRegistry";
-import { decodeSnapshotValue } from "@openfront/engine/snapshot/SnapshotCodec";
+import { GameMode } from "@sovnation/engine-api/game/GameTypes";
+import { GameConfig, GameStartInfo } from "@sovnation/engine-api/Schemas";
+import { Game } from "@sovnation/engine/game/Game";
+import { GameRunner } from "@sovnation/engine/GameRunner";
+import { EXECUTION_SNAPSHOT_TYPES } from "@sovnation/engine/snapshot/ExecutionRegistry";
+import { decodeSnapshotValue } from "@sovnation/engine/snapshot/SnapshotCodec";
 import {
   createScriptedRunner,
   restoreScriptedRunner,

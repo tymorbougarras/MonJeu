@@ -9,7 +9,7 @@ vi.mock("../../src/client/Translate", () => ({
   translateText: (key: string, params?: Record<string, string | number>) =>
     params ? `${key}:${JSON.stringify(params)}` : key,
 }));
-import type { Cosmetics } from "@openfront/shared/CosmeticSchemas";
+import type { Cosmetics } from "@sovnation/shared/CosmeticSchemas";
 import { CardBackground } from "../../src/client/components/card/CardBackground";
 import { PlayerCard } from "../../src/client/components/card/PlayerCard";
 import {

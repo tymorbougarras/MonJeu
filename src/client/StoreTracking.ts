@@ -1,7 +1,7 @@
 import type {
   StoreOpenSource,
   StorePlacement,
-} from "@openfront/shared/ApiSchemas";
+} from "@sovnation/shared/ApiSchemas";
 import { analytics, type EventTracker } from "./Analytics";
 import { crazyGamesSDK } from "./CrazyGamesSDK";
 import { isSteamShell } from "./DesktopShell";

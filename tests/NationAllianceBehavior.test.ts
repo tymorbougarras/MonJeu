@@ -5,13 +5,13 @@ import {
   PlayerType,
   Tick,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
-import { AllianceExtensionExecution } from "@openfront/engine/execution/alliance/AllianceExtensionExecution";
-import { AllianceRequestExecution } from "@openfront/engine/execution/alliance/AllianceRequestExecution";
-import { NationAllianceBehavior } from "@openfront/engine/execution/nation/NationAllianceBehavior";
-import { NationEmojiBehavior } from "@openfront/engine/execution/nation/NationEmojiBehavior";
-import { AllianceRequest, Game, Player } from "@openfront/engine/game/Game";
+} from "@sovnation/engine-api/game/GameTypes";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { AllianceExtensionExecution } from "@sovnation/engine/execution/alliance/AllianceExtensionExecution";
+import { AllianceRequestExecution } from "@sovnation/engine/execution/alliance/AllianceRequestExecution";
+import { NationAllianceBehavior } from "@sovnation/engine/execution/nation/NationAllianceBehavior";
+import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
+import { AllianceRequest, Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
 
 let game: Game;

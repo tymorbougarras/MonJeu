@@ -1,4 +1,4 @@
-import { PartialGameRecord } from "@openfront/shared/WireSchemas";
+import { PartialGameRecord } from "@sovnation/shared/WireSchemas";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { finalizeGameRecord } from "../../src/server/Archive";
 import {

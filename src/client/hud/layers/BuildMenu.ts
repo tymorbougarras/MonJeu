@@ -1,14 +1,14 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   BuildableUnit,
   BuildMenus,
   Gold,
   PlayerBuildableUnitType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { renderNumber } from "@openfront/engine-lib/Format";
-import { assetUrl } from "@openfront/shared/AssetUrls";
-import { EventBus } from "@openfront/shared/EventBus";
+} from "@sovnation/engine-api/game/GameTypes";
+import { renderNumber } from "@sovnation/engine-lib/Format";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
+import { EventBus } from "@sovnation/shared/EventBus";
 import { css, html, LitElement } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { translateText } from "../../../client/Utils";
@@ -186,7 +186,7 @@ export class BuildMenu extends LitElement implements Controller {
       overflow-y: auto;
     }
     .build-description {
-      font-size: 0.6rem;
+      font-size: 16px;
     }
     .build-row {
       display: flex;
@@ -241,13 +241,13 @@ export class BuildMenu extends LitElement implements Controller {
       margin-bottom: 5px;
     }
     .build-name {
-      font-size: 14px;
+      font-size: 16px;
       font-weight: bold;
       margin-bottom: 5px;
       text-align: center;
     }
     .build-cost {
-      font-size: 14px;
+      font-size: 16px;
     }
     .hidden {
       display: none !important;
@@ -263,7 +263,7 @@ export class BuildMenu extends LitElement implements Controller {
       transition:
         background-color 0.1s,
         border-color 0.1s;
-      font-size: 12px;
+      font-size: 16px;
       display: flex;
       justify-content: center;
       align-content: center;
@@ -283,7 +283,7 @@ export class BuildMenu extends LitElement implements Controller {
     }
     .build-count {
       font-weight: bold;
-      font-size: 14px;
+      font-size: 16px;
     }
 
     @media (max-width: 768px) {
@@ -303,15 +303,15 @@ export class BuildMenu extends LitElement implements Controller {
         font-size: 28px;
       }
       .build-name {
-        font-size: 12px;
+        font-size: 16px;
         margin-bottom: 3px;
       }
       .build-cost {
-        font-size: 11px;
+        font-size: 16px;
       }
       .build-count {
         font-weight: bold;
-        font-size: 10px;
+        font-size: 16px;
       }
       .build-count-chip {
         padding: 1px 5px;
@@ -334,15 +334,15 @@ export class BuildMenu extends LitElement implements Controller {
         font-size: 24px;
       }
       .build-name {
-        font-size: 10px;
+        font-size: 16px;
         margin-bottom: 2px;
       }
       .build-cost {
-        font-size: 9px;
+        font-size: 16px;
       }
       .build-count {
         font-weight: bold;
-        font-size: 8px;
+        font-size: 16px;
       }
       .build-count-chip {
         padding: 0 3px;

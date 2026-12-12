@@ -1,7 +1,7 @@
-import { UnitType } from "@openfront/engine-api/game/GameTypes";
-import { GameConfig } from "@openfront/engine-api/Schemas";
-import { Config } from "@openfront/engine-lib/configuration/Config";
-import { EngineConfig } from "@openfront/engine/configuration/EngineConfig";
+import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { GameConfig } from "@sovnation/engine-api/Schemas";
+import { Config } from "@sovnation/engine-lib/configuration/Config";
+import { EngineConfig } from "@sovnation/engine/configuration/EngineConfig";
 import { describe, expect, it } from "vitest";
 
 describe("EngineConfig.unitInfo", () => {

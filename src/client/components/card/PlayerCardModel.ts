@@ -1,10 +1,10 @@
-import type { Cosmetics } from "@openfront/shared/CosmeticSchemas";
-import type { LevelBadge } from "@openfront/shared/LevelBadgeWire";
+import type { Cosmetics } from "@sovnation/shared/CosmeticSchemas";
+import type { LevelBadge } from "@sovnation/shared/LevelBadgeWire";
 import type {
   PlayerCard,
   PlayerCardRefs,
   TrackerStat,
-} from "@openfront/shared/PlayerCardSchemas";
+} from "@sovnation/shared/PlayerCardSchemas";
 
 // Everything one player card shows, resolved: equipped items looked up in
 // the catalogue (an item the catalogue doesn't have is null, so the card

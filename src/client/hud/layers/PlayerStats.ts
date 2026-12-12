@@ -1,4 +1,4 @@
-import type { EventBus } from "@openfront/shared/EventBus";
+import type { EventBus } from "@sovnation/shared/EventBus";
 import { customElement } from "lit/decorators.js";
 import {
   type RowMark,

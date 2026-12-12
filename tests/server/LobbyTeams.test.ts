@@ -8,9 +8,9 @@ import {
   HumansVsNations,
   PlayerInfo,
   PlayerType,
-} from "@openfront/engine-api/game/GameTypes";
-import { GameMapType } from "@openfront/engine-api/game/Maps.gen";
-import { GameConfig } from "@openfront/engine-api/Schemas";
+} from "@sovnation/engine-api/game/GameTypes";
+import { GameMapType } from "@sovnation/engine-api/game/Maps.gen";
+import { GameConfig } from "@sovnation/engine-api/Schemas";
 import { describe, expect, it } from "vitest";
 import {
   indexAssignedTeams,

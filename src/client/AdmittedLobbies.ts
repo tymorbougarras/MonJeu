@@ -1,4 +1,4 @@
-import type { GameID } from "@openfront/engine-api/Schemas";
+import type { GameID } from "@sovnation/engine-api/Schemas";
 import { getPersistentID } from "./Auth";
 
 // The games this tab has been let into, per account. The server remembers

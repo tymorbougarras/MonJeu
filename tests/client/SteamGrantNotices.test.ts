@@ -1,4 +1,4 @@
-import type { UserMeResponse } from "@openfront/shared/ApiSchemas";
+import type { UserMeResponse } from "@sovnation/shared/ApiSchemas";
 import { describe, expect, it } from "vitest";
 import {
   GIFT_ENDING_NOTICE_MS,

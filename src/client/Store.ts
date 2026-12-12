@@ -8,15 +8,15 @@ import {
   StorePlacementTab,
   StorePlacementTabSchema,
   UserMeResponse,
-} from "@openfront/shared/ApiSchemas";
+} from "@sovnation/shared/ApiSchemas";
 import {
   CosmeticPack,
   Cosmetics,
   Pattern,
   Product,
   Subscription,
-} from "@openfront/shared/CosmeticSchemas";
-import type { LevelBadge } from "@openfront/shared/LevelBadgeWire";
+} from "@sovnation/shared/CosmeticSchemas";
+import type { LevelBadge } from "@sovnation/shared/LevelBadgeWire";
 import type { PropertyValues, TemplateResult } from "lit";
 import { html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";

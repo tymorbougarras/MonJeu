@@ -1,12 +1,12 @@
-import { GameType } from "@openfront/engine-api/game/GameTypes";
+import { GameType } from "@sovnation/engine-api/game/GameTypes";
 import {
   AllPlayersStats,
   GameStartInfo,
   Turn,
   Winner,
-} from "@openfront/engine-api/Schemas";
-import type { ReplayedWinner } from "@openfront/engine/WinnerReplay";
-import { PartialGameRecord } from "@openfront/shared/WireSchemas";
+} from "@sovnation/engine-api/Schemas";
+import type { ReplayedWinner } from "@sovnation/engine/WinnerReplay";
+import { PartialGameRecord } from "@sovnation/shared/WireSchemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Client } from "../../src/server/Client";
 import {

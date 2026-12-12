@@ -2,14 +2,14 @@ import {
   Difficulty,
   PlayerInfo,
   PlayerType,
-} from "@openfront/engine-api/game/GameTypes";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
-import { NationAllianceBehavior } from "@openfront/engine/execution/nation/NationAllianceBehavior";
-import { NationAttackBehavior } from "@openfront/engine/execution/nation/NationAttackBehavior";
-import { NationEmojiBehavior } from "@openfront/engine/execution/nation/NationEmojiBehavior";
-import { NationNukeBehavior } from "@openfront/engine/execution/nation/NationNukeBehavior";
-import { NationWarshipBehavior } from "@openfront/engine/execution/nation/NationWarshipBehavior";
-import { Game, Player } from "@openfront/engine/game/Game";
+} from "@sovnation/engine-api/game/GameTypes";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { NationAllianceBehavior } from "@sovnation/engine/execution/nation/NationAllianceBehavior";
+import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";
+import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
+import { NationNukeBehavior } from "@sovnation/engine/execution/nation/NationNukeBehavior";
+import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
+import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
 
 type Widths = {

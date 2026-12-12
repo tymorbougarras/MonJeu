@@ -1,4 +1,4 @@
-import type { Cosmetics } from "@openfront/shared/CosmeticSchemas";
+import type { Cosmetics } from "@sovnation/shared/CosmeticSchemas";
 import { translateText } from "../../Utils";
 import { cardItemName } from "../card/CardItems";
 import {

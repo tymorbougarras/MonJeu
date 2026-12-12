@@ -1,11 +1,11 @@
-import { GameMapType } from "@openfront/engine-api/game/GameTypes";
+import { GameMapType } from "@sovnation/engine-api/game/GameTypes";
 import {
   type FfaRatingGameDelta,
   type PlayerGameModeFilter,
   type PlayerGameTypeFilter,
   type PublicPlayerGame,
-} from "@openfront/shared/ApiSchemas";
-import { assetUrl } from "@openfront/shared/AssetUrls";
+} from "@sovnation/shared/ApiSchemas";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
 import {
   html,
   LitElement,

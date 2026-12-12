@@ -6,13 +6,13 @@ import {
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
-import { ConstructionExecution } from "@openfront/engine/execution/ConstructionExecution";
-import { NationEmojiBehavior } from "@openfront/engine/execution/nation/NationEmojiBehavior";
-import { NationWarshipBehavior } from "@openfront/engine/execution/nation/NationWarshipBehavior";
-import { NationExecution } from "@openfront/engine/execution/NationExecution";
-import { Player } from "@openfront/engine/game/Game";
+} from "@sovnation/engine-api/game/GameTypes";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { ConstructionExecution } from "@sovnation/engine/execution/ConstructionExecution";
+import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
+import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
+import { NationExecution } from "@sovnation/engine/execution/NationExecution";
+import { Player } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
 
 // The half_land_half_ocean map is 16x16:

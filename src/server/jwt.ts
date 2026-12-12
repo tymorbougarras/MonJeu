@@ -3,10 +3,10 @@ import {
   TokenPayloadSchema,
   UserMeResponse,
   UserMeResponseSchema,
-} from "@openfront/shared/ApiSchemas";
-import { CloseCode, CloseReason } from "@openfront/shared/CloseCodes";
-import { GameEnv } from "@openfront/shared/configuration/Env";
-import { PersistentIdSchema } from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/ApiSchemas";
+import { CloseCode, CloseReason } from "@sovnation/shared/CloseCodes";
+import { GameEnv } from "@sovnation/shared/configuration/Env";
+import { PersistentIdSchema } from "@sovnation/shared/WireSchemas";
 import { jwtVerify } from "jose";
 import { z } from "zod";
 import { ServerEnv } from "./ServerEnv";

@@ -8,8 +8,8 @@ vi.mock("../../src/client/Cosmetics", () => ({
   purchaseCosmetic: vi.fn(),
 }));
 
-import { StorePlacementSubTabSchema } from "@openfront/shared/ApiSchemas";
-import type { Cosmetics } from "@openfront/shared/CosmeticSchemas";
+import { StorePlacementSubTabSchema } from "@sovnation/shared/ApiSchemas";
+import type { Cosmetics } from "@sovnation/shared/CosmeticSchemas";
 import { CardStoreGrid } from "../../src/client/components/card/CardStoreGrid";
 import { purchaseCosmetic } from "../../src/client/Cosmetics";
 import { shownPrice } from "../../src/client/ShownPrice";

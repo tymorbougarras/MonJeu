@@ -1,4 +1,4 @@
-import { GameEnv } from "@openfront/shared/configuration/Env";
+import { GameEnv } from "@sovnation/shared/configuration/Env";
 import cluster, { Worker } from "cluster";
 import crypto from "crypto";
 import express from "express";

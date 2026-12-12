@@ -4,9 +4,9 @@ import {
   type PlayerStatsTree,
   type PublicProgress,
   type SeasonResult,
-} from "@openfront/shared/ApiSchemas";
-import type { Cosmetics } from "@openfront/shared/CosmeticSchemas";
-import type { PlayerCardRefs } from "@openfront/shared/PlayerCardSchemas";
+} from "@sovnation/shared/ApiSchemas";
+import type { Cosmetics } from "@sovnation/shared/CosmeticSchemas";
+import type { PlayerCardRefs } from "@sovnation/shared/PlayerCardSchemas";
 import { html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { ClientEnv } from "src/client/ClientEnv";

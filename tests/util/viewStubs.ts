@@ -10,18 +10,18 @@ import {
   NameViewData,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   GameUpdateType,
   GameUpdateViewData,
   PlayerUpdate,
   UnitUpdate,
-} from "@openfront/engine-api/game/GameUpdates";
-import { Player } from "@openfront/engine-api/Schemas";
-import { Config } from "@openfront/engine-lib/configuration/Config";
-import { GameMapImpl } from "@openfront/engine-lib/game/GameMapImpl";
-import { TerrainMapData } from "@openfront/engine-lib/game/TerrainMapLoader";
-import { PlayerCosmetics } from "@openfront/shared/WireSchemas";
+} from "@sovnation/engine-api/game/GameUpdates";
+import { Player } from "@sovnation/engine-api/Schemas";
+import { Config } from "@sovnation/engine-lib/configuration/Config";
+import { GameMapImpl } from "@sovnation/engine-lib/game/GameMapImpl";
+import { TerrainMapData } from "@sovnation/engine-lib/game/TerrainMapLoader";
+import { PlayerCosmetics } from "@sovnation/shared/WireSchemas";
 import { colord } from "colord";
 import { Theme } from "../../src/client/theme/ThemeProvider";
 import { GameView } from "../../src/client/view/GameView";
@@ -36,6 +36,7 @@ function stubTheme(): Theme {
   return {
     teamColor: () => white,
     territoryColor: () => white,
+    secondaryColor: () => null,
     structureColors: () => defended,
     borderColor: () => grey,
     defendedBorderColors: () => defended,

@@ -1,9 +1,9 @@
-import type { UserMeResponse } from "@openfront/shared/ApiSchemas";
+import type { UserMeResponse } from "@sovnation/shared/ApiSchemas";
 import {
   type Cosmetics,
   type EffectType,
   type NukeExplosionType,
-} from "@openfront/shared/CosmeticSchemas";
+} from "@sovnation/shared/CosmeticSchemas";
 import type { LitElement } from "lit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getUserMe } from "../../src/client/Api";

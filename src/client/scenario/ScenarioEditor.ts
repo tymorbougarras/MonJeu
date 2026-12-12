@@ -20,22 +20,22 @@ import {
   type ScenarioTeam,
   SCENARIO_TEAMS,
   SetNationCommandSchema,
-} from "@openfront/engine-api/EditorCommands";
-import type { GameMap } from "@openfront/engine-api/game/GameMap";
+} from "@sovnation/engine-api/EditorCommands";
+import type { GameMap } from "@sovnation/engine-api/game/GameMap";
 import {
   Cell,
   Difficulty,
   Structures,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import type { MapFiles } from "@openfront/engine-api/game/MapFiles";
-import { Config } from "@openfront/engine-lib/configuration/Config";
+} from "@sovnation/engine-api/game/GameTypes";
+import type { MapFiles } from "@sovnation/engine-api/game/MapFiles";
+import { Config } from "@sovnation/engine-lib/configuration/Config";
 import {
   DOOMSDAY_CLOCK_SPEEDS,
   type DoomsdayClockSpeed,
-} from "@openfront/engine-lib/game/DoomsdayClock";
-import { loadTerrainMap } from "@openfront/engine-lib/game/TerrainMapLoader";
-import { EventBus } from "@openfront/shared/EventBus";
+} from "@sovnation/engine-lib/game/DoomsdayClock";
+import { loadTerrainMap } from "@sovnation/engine-lib/game/TerrainMapLoader";
+import { EventBus } from "@sovnation/shared/EventBus";
 import { html, LitElement, nothing } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";
 import { live } from "lit/directives/live.js";

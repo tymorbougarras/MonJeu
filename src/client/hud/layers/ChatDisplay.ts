@@ -1,9 +1,9 @@
-import { MessageType } from "@openfront/engine-api/game/GameTypes";
+import { MessageType } from "@sovnation/engine-api/game/GameTypes";
 import {
   DisplayMessageUpdate,
   GameUpdateType,
-} from "@openfront/engine-api/game/GameUpdates";
-import { EventBus } from "@openfront/shared/EventBus";
+} from "@sovnation/engine-api/game/GameUpdates";
+import { EventBus } from "@sovnation/shared/EventBus";
 import { html, LitElement } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { DirectiveResult } from "lit/directive.js";

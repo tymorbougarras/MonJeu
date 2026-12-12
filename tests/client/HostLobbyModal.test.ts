@@ -4,13 +4,13 @@ import {
   GameMapType,
   GameMode,
   GameType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import type {
   GameConfig,
   GameConfigPatch,
-} from "@openfront/engine-api/Schemas";
-import { EventBus } from "@openfront/shared/EventBus";
-import { LobbyInfoEvent } from "@openfront/shared/WireSchemas";
+} from "@sovnation/engine-api/Schemas";
+import { EventBus } from "@sovnation/shared/EventBus";
+import { LobbyInfoEvent } from "@sovnation/shared/WireSchemas";
 import { render } from "lit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 

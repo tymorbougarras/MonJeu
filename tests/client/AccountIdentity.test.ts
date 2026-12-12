@@ -1,4 +1,4 @@
-import { UserMeResponse } from "@openfront/shared/ApiSchemas";
+import { UserMeResponse } from "@sovnation/shared/ApiSchemas";
 import { describe, expect, it } from "vitest";
 import {
   hasLinkedIdentity,

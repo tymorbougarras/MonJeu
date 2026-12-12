@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from "../utilities/ReducedMotion";
 /**
  * SovNation's page transition: whenever the shown page changes (Navigation
  * dispatches "showPage"), a pixel curtain covers the screen and dissolves
@@ -17,10 +18,7 @@ let timer: number | undefined;
 let lastPage: string | null = null;
 
 function reducedMotion(): boolean {
-  return (
-    document.documentElement.classList.contains("reduce-motion") ||
-    window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true
-  );
+  return prefersReducedMotion();
 }
 
 function ensureCanvas(): HTMLCanvasElement {

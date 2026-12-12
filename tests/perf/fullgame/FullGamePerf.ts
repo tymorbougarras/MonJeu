@@ -38,21 +38,21 @@ import {
   GameMapType,
   GameMode,
   GameType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   GameUpdateType,
   HashUpdate,
-} from "@openfront/engine-api/game/GameUpdates";
-import { GameConfig, GameStartInfo } from "@openfront/engine-api/Schemas";
-import { loadTerrainMap } from "@openfront/engine-lib/game/TerrainMapLoader";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
-import { simpleHash } from "@openfront/engine-lib/Util";
-import { EngineConfig } from "@openfront/engine/configuration/EngineConfig";
-import { Executor } from "@openfront/engine/execution/ExecutionManager";
-import { createGame } from "@openfront/engine/game/GameImpl";
-import { createNationsForGame } from "@openfront/engine/game/NationCreation";
-import { GameRunner } from "@openfront/engine/GameRunner";
-import { loadMapFiles } from "@openfront/shared/GameMapLoader";
+} from "@sovnation/engine-api/game/GameUpdates";
+import { GameConfig, GameStartInfo } from "@sovnation/engine-api/Schemas";
+import { loadTerrainMap } from "@sovnation/engine-lib/game/TerrainMapLoader";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { simpleHash } from "@sovnation/engine-lib/Util";
+import { EngineConfig } from "@sovnation/engine/configuration/EngineConfig";
+import { Executor } from "@sovnation/engine/execution/ExecutionManager";
+import { createGame } from "@sovnation/engine/game/GameImpl";
+import { createNationsForGame } from "@sovnation/engine/game/NationCreation";
+import { GameRunner } from "@sovnation/engine/GameRunner";
+import { loadMapFiles } from "@sovnation/shared/GameMapLoader";
 import fs from "fs";
 import v8 from "node:v8";
 import path from "path";

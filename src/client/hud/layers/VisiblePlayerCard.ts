@@ -1,6 +1,6 @@
-import { PlayerType } from "@openfront/engine-api/game/GameTypes";
-import type { ClientID } from "@openfront/engine-api/Schemas";
-import type { PlayerCard } from "@openfront/shared/PlayerCardSchemas";
+import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import type { ClientID } from "@sovnation/engine-api/Schemas";
+import type { PlayerCard } from "@sovnation/shared/PlayerCardSchemas";
 import type { GameView, PlayerView } from "../../view";
 
 // The card a viewer may see for `player` in a running game, for the panel and

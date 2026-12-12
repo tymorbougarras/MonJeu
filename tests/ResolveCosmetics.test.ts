@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { UserMeResponse } from "@openfront/shared/ApiSchemas";
-import { CosmeticPack, Cosmetics } from "@openfront/shared/CosmeticSchemas";
+import { UserMeResponse } from "@sovnation/shared/ApiSchemas";
+import { CosmeticPack, Cosmetics } from "@sovnation/shared/CosmeticSchemas";
 import {
   groupCosmeticVariants,
   ownedPackItems,

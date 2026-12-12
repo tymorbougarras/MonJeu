@@ -21,26 +21,26 @@
  *
  * Exits non-zero if the replay diverges from the recorded hashes.
  */
-import { PlayerInfo, PlayerType } from "@openfront/engine-api/game/GameTypes";
+import { PlayerInfo, PlayerType } from "@sovnation/engine-api/game/GameTypes";
 import {
   GameUpdateType,
   HashUpdate,
-} from "@openfront/engine-api/game/GameUpdates";
-import { GameStartInfo } from "@openfront/engine-api/Schemas";
-import { loadTerrainMap } from "@openfront/engine-lib/game/TerrainMapLoader";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
-import { simpleHash } from "@openfront/engine-lib/Util";
-import { EngineConfig } from "@openfront/engine/configuration/EngineConfig";
-import { Executor } from "@openfront/engine/execution/ExecutionManager";
-import { createGame } from "@openfront/engine/game/GameImpl";
-import { createNationsForGame } from "@openfront/engine/game/NationCreation";
-import { GameRunner } from "@openfront/engine/GameRunner";
-import { loadMapFiles } from "@openfront/shared/GameMapLoader";
+} from "@sovnation/engine-api/game/GameUpdates";
+import { GameStartInfo } from "@sovnation/engine-api/Schemas";
+import { loadTerrainMap } from "@sovnation/engine-lib/game/TerrainMapLoader";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { simpleHash } from "@sovnation/engine-lib/Util";
+import { EngineConfig } from "@sovnation/engine/configuration/EngineConfig";
+import { Executor } from "@sovnation/engine/execution/ExecutionManager";
+import { createGame } from "@sovnation/engine/game/GameImpl";
+import { createNationsForGame } from "@sovnation/engine/game/NationCreation";
+import { GameRunner } from "@sovnation/engine/GameRunner";
+import { loadMapFiles } from "@sovnation/shared/GameMapLoader";
 import {
   decompressGameRecord,
   toWireGameStartInfo,
-} from "@openfront/shared/SharedUtil";
-import { GameRecord, GameRecordSchema } from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/SharedUtil";
+import { GameRecord, GameRecordSchema } from "@sovnation/shared/WireSchemas";
 import { execSync } from "child_process";
 import fs from "fs";
 import path from "path";

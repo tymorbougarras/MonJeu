@@ -7,8 +7,8 @@ import {
   GameType,
   Trios,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { GameConfig, GameConfigPatch } from "@openfront/engine-api/Schemas";
+} from "@sovnation/engine-api/game/GameTypes";
+import { GameConfig, GameConfigPatch } from "@sovnation/engine-api/Schemas";
 import { describe, expect, it } from "vitest";
 import {
   applyGameConfigPatch,

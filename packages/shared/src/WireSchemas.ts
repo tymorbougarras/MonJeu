@@ -1,10 +1,10 @@
-import { GameMapSize } from "@openfront/engine-api/game/GameTypes";
+import { GameMapSize } from "@sovnation/engine-api/game/GameTypes";
 import {
   ArchivedPlayerStatsSchema,
   PlayerStatsSchema,
-} from "@openfront/engine-api/StatsSchemas";
-import { LOBBY_LABEL_MAX } from "@openfront/engine-lib/Util";
-import { zb } from "@openfront/zbin";
+} from "@sovnation/engine-api/StatsSchemas";
+import { LOBBY_LABEL_MAX } from "@sovnation/engine-lib/Util";
+import { zb } from "@sovnation/zbin";
 import { z } from "zod";
 import {
   ColorPaletteSchema,
@@ -30,7 +30,7 @@ import {
   TurnSchema,
   UsernameSchema,
   WinnerSchema,
-} from "@openfront/engine-api/Schemas";
+} from "@sovnation/engine-api/Schemas";
 
 export type ClientMessage =
   | ClientSendWinnerMessage

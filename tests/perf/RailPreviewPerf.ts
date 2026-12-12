@@ -13,9 +13,9 @@
  * The script depends only on the public RailNetwork API, so the same file runs
  * against another checkout (e.g. main) for a before/after comparison.
  */
-import { PlayerType, UnitType } from "@openfront/engine-api/game/GameTypes";
-import { FactoryExecution } from "@openfront/engine/execution/FactoryExecution";
-import type { RailPathFinderService } from "@openfront/engine/game/RailNetworkImpl";
+import { PlayerType, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { FactoryExecution } from "@sovnation/engine/execution/FactoryExecution";
+import type { RailPathFinderService } from "@sovnation/engine/game/RailNetworkImpl";
 import { performance } from "node:perf_hooks";
 import { playerInfo, setup } from "../util/Setup";
 

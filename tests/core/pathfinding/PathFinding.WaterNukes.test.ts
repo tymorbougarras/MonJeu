@@ -1,8 +1,8 @@
-import { GameMap, TileRef } from "@openfront/engine-api/game/GameMap";
-import { Game } from "@openfront/engine/game/Game";
-import { AbstractGraphBuilder } from "@openfront/engine/pathfinding/algorithms/AbstractGraph";
-import { ConnectedComponents } from "@openfront/engine/pathfinding/algorithms/ConnectedComponents";
-import { PathFinding } from "@openfront/engine/pathfinding/PathFinder";
+import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
+import { Game } from "@sovnation/engine/game/Game";
+import { AbstractGraphBuilder } from "@sovnation/engine/pathfinding/algorithms/AbstractGraph";
+import { ConnectedComponents } from "@sovnation/engine/pathfinding/algorithms/ConnectedComponents";
+import { PathFinding } from "@sovnation/engine/pathfinding/PathFinder";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { setup } from "../../util/Setup";
 

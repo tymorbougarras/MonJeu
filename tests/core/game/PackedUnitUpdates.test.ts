@@ -1,15 +1,15 @@
-import { TrainType, UnitType } from "@openfront/engine-api/game/GameTypes";
+import { TrainType, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import {
   GameUpdateType,
   UnitUpdate,
-} from "@openfront/engine-api/game/GameUpdates";
+} from "@sovnation/engine-api/game/GameUpdates";
 import {
   intToUnitType,
   PackedUnitUpdateDecoder,
   packUnitUpdates as packUnitUpdatesFn,
   unpackUnitUpdates as unpackUnitUpdatesFn,
   unitTypeToInt,
-} from "@openfront/engine-lib/game/PackedUnitUpdates";
+} from "@sovnation/engine-lib/game/PackedUnitUpdates";
 import { describe, expect, it } from "vitest";
 
 describe("PackedUnitUpdates", () => {

@@ -12,12 +12,12 @@ import {
   Cell,
   Difficulty,
   PlayerType,
-} from "@openfront/engine-api/game/GameTypes";
-import type { GameStartInfo } from "@openfront/engine-api/Schemas";
-import { Config } from "@openfront/engine-lib/configuration/Config";
-import { EventBus } from "@openfront/shared/EventBus";
-import { generateID } from "@openfront/shared/SharedUtil";
-import type { GameRecord } from "@openfront/shared/WireSchemas";
+} from "@sovnation/engine-api/game/GameTypes";
+import type { GameStartInfo } from "@sovnation/engine-api/Schemas";
+import { Config } from "@sovnation/engine-lib/configuration/Config";
+import { EventBus } from "@sovnation/shared/EventBus";
+import { generateID } from "@sovnation/shared/SharedUtil";
+import type { GameRecord } from "@sovnation/shared/WireSchemas";
 import { html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { MapLayerController } from "../controllers/MapLayerController";

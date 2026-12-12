@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { GameUpdateType } from "@openfront/engine-api/game/GameUpdates";
-import { EventBus } from "@openfront/shared/EventBus";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import { EventBus } from "@sovnation/shared/EventBus";
 // Side-effect import: the @customElement decorator registers <control-panel>
 // when the module is evaluated, and a type-only reference would not evaluate it.
 import type { ControlPanel } from "../../src/client/hud/layers/ControlPanel";

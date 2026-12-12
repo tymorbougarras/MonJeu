@@ -2,9 +2,9 @@ import {
   CustomGameMap,
   GameMapId,
   GameMapType,
-} from "@openfront/engine-api/game/GameTypes";
-import { UserMeResponse } from "@openfront/shared/ApiSchemas";
-import { PublicGameInfo } from "@openfront/shared/WireSchemas";
+} from "@sovnation/engine-api/game/GameTypes";
+import { UserMeResponse } from "@sovnation/shared/ApiSchemas";
+import { PublicGameInfo } from "@sovnation/shared/WireSchemas";
 import { html, nothing, svg, TemplateResult } from "lit";
 import { responseHasLinkedIdentity } from "../AccountIdentity";
 import { gamePortal } from "../GamePortal";

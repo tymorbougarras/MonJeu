@@ -1,4 +1,4 @@
-// Entry point of @openfront/cosmetic-preview (built by
+// Entry point of @sovnation/cosmetic-preview (built by
 // scripts/buildCosmeticPreview.ts). Deliberately tiny: it configures where the
 // game assets live, and only then loads the renderer, whose modules resolve
 // asset URLs as they load.

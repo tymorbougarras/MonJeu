@@ -1,7 +1,7 @@
-import { CustomGameMap, GameType } from "@openfront/engine-api/game/GameTypes";
+import { CustomGameMap, GameType } from "@sovnation/engine-api/game/GameTypes";
 import "../../sovnation/SovDayNight";
-import { GameConfig } from "@openfront/engine-api/Schemas";
-import { EventBus } from "@openfront/shared/EventBus";
+import { GameConfig } from "@sovnation/engine-api/Schemas";
+import { EventBus } from "@sovnation/shared/EventBus";
 import { html, LitElement } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";
 import { gamePortal } from "src/client/GamePortal";

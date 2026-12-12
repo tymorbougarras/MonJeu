@@ -1,4 +1,4 @@
-import type { TokenPayload } from "@openfront/shared/ApiSchemas";
+import type { TokenPayload } from "@sovnation/shared/ApiSchemas";
 import { describe, expect, it } from "vitest";
 import { GameManager } from "../../src/server/GameManager";
 import {

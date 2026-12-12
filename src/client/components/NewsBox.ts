@@ -1,6 +1,6 @@
-import type { NewsItem, UserMeResponse } from "@openfront/shared/ApiSchemas";
-import type { Cosmetics } from "@openfront/shared/CosmeticSchemas";
-import type { ClientPlatform } from "@openfront/shared/WireSchemas";
+import type { NewsItem, UserMeResponse } from "@sovnation/shared/ApiSchemas";
+import type { Cosmetics } from "@sovnation/shared/CosmeticSchemas";
+import type { ClientPlatform } from "@sovnation/shared/WireSchemas";
 import { LitElement, html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { getNews } from "../Api";

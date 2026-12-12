@@ -1,11 +1,11 @@
 import {
   GameMode,
   HumansVsNations,
-} from "@openfront/engine-api/game/GameTypes";
-import { ClientID, GameConfig } from "@openfront/engine-api/Schemas";
-import { simpleHash } from "@openfront/engine-lib/Util";
-import { anonWordName } from "@openfront/shared/AnonNames";
-import { GameInfo, WireGameStartInfo } from "@openfront/shared/WireSchemas";
+} from "@sovnation/engine-api/game/GameTypes";
+import { ClientID, GameConfig } from "@sovnation/engine-api/Schemas";
+import { simpleHash } from "@sovnation/engine-lib/Util";
+import { anonWordName } from "@sovnation/shared/AnonNames";
+import { GameInfo, WireGameStartInfo } from "@sovnation/shared/WireSchemas";
 import { Client } from "./Client";
 
 // Who may see whose real identity, and what each viewer is shown instead.

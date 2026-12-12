@@ -1,13 +1,13 @@
-import { authoredTerrain } from "@openfront/engine-api/EditorCommands";
-import { GameMap, TileRef } from "@openfront/engine-api/game/GameMap";
-import { GameMapImpl } from "@openfront/engine-lib/game/GameMapImpl";
-import { deriveTerrain } from "@openfront/engine-lib/mapgen/DeriveTerrain";
+import { authoredTerrain } from "@sovnation/engine-api/EditorCommands";
+import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
+import { GameMapImpl } from "@sovnation/engine-lib/game/GameMapImpl";
+import { deriveTerrain } from "@sovnation/engine-lib/mapgen/DeriveTerrain";
 import {
   countLandTiles,
   downscaledTile,
   downscaleTerrain,
   terrainKind,
-} from "@openfront/engine-lib/mapgen/TerrainBytes";
+} from "@sovnation/engine-lib/mapgen/TerrainBytes";
 import {
   SnapshotError,
   snapshotType,
@@ -15,7 +15,7 @@ import {
   zInt,
   zTiles,
   zU16Array,
-} from "@openfront/engine-lib/snapshot/SnapshotType";
+} from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import {
   AbstractGraph,

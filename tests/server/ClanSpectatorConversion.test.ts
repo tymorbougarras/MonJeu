@@ -3,13 +3,13 @@ import {
   GameType,
   Quads,
   RankedType,
-} from "@openfront/engine-api/game/GameTypes";
-import { PoolConfig } from "@openfront/engine-api/Schemas";
+} from "@sovnation/engine-api/game/GameTypes";
+import { PoolConfig } from "@sovnation/engine-api/Schemas";
 import {
   ServerLobbyInfoMessage,
   ServerStartGameMessage,
-} from "@openfront/shared/WireSchemas";
-import { createGameWireContext } from "@openfront/shared/ZbinWire";
+} from "@sovnation/shared/WireSchemas";
+import { createGameWireContext } from "@sovnation/shared/ZbinWire";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createLogger } from "winston";
 import type WebSocket from "ws";

@@ -1,10 +1,10 @@
-import { GameID } from "@openfront/engine-api/Schemas";
-import { replacer } from "@openfront/shared/SharedUtil";
+import { GameID } from "@sovnation/engine-api/Schemas";
+import { replacer } from "@sovnation/shared/SharedUtil";
 import {
   GameRecord,
   GameRecordSchema,
   PartialGameRecord,
-} from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/WireSchemas";
 import z from "zod";
 import { registeredSite } from "./ClusterCheckin";
 import { deploymentLastActiveAt } from "./DeploymentActivity";

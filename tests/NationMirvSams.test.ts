@@ -4,17 +4,17 @@ import {
   PlayerType,
   TerraNullius,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
-import { MirvExecution } from "@openfront/engine/execution/MIRVExecution";
-import { NationEmojiBehavior } from "@openfront/engine/execution/nation/NationEmojiBehavior";
+} from "@sovnation/engine-api/game/GameTypes";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { MirvExecution } from "@sovnation/engine/execution/MIRVExecution";
+import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
 import {
   mirvLeakShare,
   NationMIRVBehavior,
-} from "@openfront/engine/execution/nation/NationMIRVBehavior";
-import { NationNukeBehavior } from "@openfront/engine/execution/nation/NationNukeBehavior";
-import { NationStructureBehavior } from "@openfront/engine/execution/nation/NationStructureBehavior";
-import { Game, Player } from "@openfront/engine/game/Game";
+} from "@sovnation/engine/execution/nation/NationMIRVBehavior";
+import { NationNukeBehavior } from "@sovnation/engine/execution/nation/NationNukeBehavior";
+import { NationStructureBehavior } from "@sovnation/engine/execution/nation/NationStructureBehavior";
+import { Game, Player } from "@sovnation/engine/game/Game";
 import { vi } from "vitest";
 import { createGame, L, W } from "./core/pathfinding/_fixtures";
 

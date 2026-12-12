@@ -7,13 +7,13 @@ import {
   Nation,
   PlayerInfo,
   PlayerType,
-} from "@openfront/engine-api/game/GameTypes";
-import { MapManifest } from "@openfront/engine-api/game/MapFiles";
-import { GameConfig } from "@openfront/engine-api/Schemas";
-import { genTerrainFromBin } from "@openfront/engine-lib/game/TerrainMapLoader";
-import { EngineConfig } from "@openfront/engine/configuration/EngineConfig";
-import { Game } from "@openfront/engine/game/Game";
-import { createGame } from "@openfront/engine/game/GameImpl";
+} from "@sovnation/engine-api/game/GameTypes";
+import { MapManifest } from "@sovnation/engine-api/game/MapFiles";
+import { GameConfig } from "@sovnation/engine-api/Schemas";
+import { genTerrainFromBin } from "@sovnation/engine-lib/game/TerrainMapLoader";
+import { EngineConfig } from "@sovnation/engine/configuration/EngineConfig";
+import { Game } from "@sovnation/engine/game/Game";
+import { createGame } from "@sovnation/engine/game/GameImpl";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";

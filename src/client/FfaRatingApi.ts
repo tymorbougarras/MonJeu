@@ -1,7 +1,7 @@
 import {
   type FfaGameRatingResponse,
   FfaGameRatingResponseSchema,
-} from "@openfront/shared/ApiSchemas";
+} from "@sovnation/shared/ApiSchemas";
 // ApiBase rather than Api: this module is imported by in-game UI (WinModal)
 // whose tests stub Api wholesale.
 import { getApiBase } from "./ApiBase";

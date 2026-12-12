@@ -1,6 +1,6 @@
-import { MapInfo } from "@openfront/engine-api/game/GameTypes";
-import { MapManifest } from "@openfront/engine-api/game/MapManifest";
-import { mapPlayerCounts } from "@openfront/shared/MapPlayerCounts";
+import { MapInfo } from "@sovnation/engine-api/game/GameTypes";
+import { MapManifest } from "@sovnation/engine-api/game/MapManifest";
+import { mapPlayerCounts } from "@sovnation/shared/MapPlayerCounts";
 import { html, LitElement, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { translateText } from "../../Utils";

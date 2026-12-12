@@ -1,4 +1,4 @@
-import { allowPageAssetUrls } from "@openfront/shared/AssetPaths";
+import { allowPageAssetUrls } from "@sovnation/shared/AssetPaths";
 
 // The game assets the preview fetches at runtime, relative to resources/.
 // The package ships exactly these under assets/, and the host serves them.

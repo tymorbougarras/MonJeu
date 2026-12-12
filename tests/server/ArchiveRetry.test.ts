@@ -1,4 +1,4 @@
-import { GameRecord, GameRecordSchema } from "@openfront/shared/WireSchemas";
+import { GameRecord, GameRecordSchema } from "@sovnation/shared/WireSchemas";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 // archive() is the only path a finished game takes to the API. A POST lost to

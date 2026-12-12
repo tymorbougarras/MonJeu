@@ -5,16 +5,16 @@ import {
   PlayerType,
   Relation,
   Tick,
-} from "@openfront/engine-api/game/GameTypes";
-import { flattenedEmojiTable } from "@openfront/engine-api/Schemas";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
+} from "@sovnation/engine-api/game/GameTypes";
+import { flattenedEmojiTable } from "@sovnation/engine-api/Schemas";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
   readVersioned,
   snapshotType,
   Versioned,
   zInt,
   zPlayerRef,
-} from "@openfront/engine-lib/snapshot/SnapshotType";
+} from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Game, Player } from "../../game/Game";
 import type {

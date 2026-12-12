@@ -9,10 +9,10 @@ import {
   Quads,
   Team,
   Trios,
-} from "@openfront/engine-api/game/GameTypes";
-import { GameConfig } from "@openfront/engine-api/Schemas";
-import { DoomsdayClockSpeed } from "@openfront/engine-lib/game/DoomsdayClock";
-import { stripVersionPrefix } from "@openfront/shared/ServerList";
+} from "@sovnation/engine-api/game/GameTypes";
+import { GameConfig } from "@sovnation/engine-api/Schemas";
+import { DoomsdayClockSpeed } from "@sovnation/engine-lib/game/DoomsdayClock";
+import { stripVersionPrefix } from "@sovnation/shared/ServerList";
 import { ClientEnv } from "./ClientEnv";
 import type { KeyboardLayoutMap } from "./KeyboardLayout";
 import { pagePin } from "./PagePin";

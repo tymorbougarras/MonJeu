@@ -1,7 +1,7 @@
-import { AllPlayers } from "@openfront/engine-api/game/GameTypes";
-import { Emoji, flattenedEmojiTable } from "@openfront/engine-api/Schemas";
-import { TerraNulliusImpl } from "@openfront/engine-lib/game/TerraNulliusImpl";
-import { EventBus, GameEvent } from "@openfront/shared/EventBus";
+import { AllPlayers } from "@sovnation/engine-api/game/GameTypes";
+import { Emoji, flattenedEmojiTable } from "@sovnation/engine-api/Schemas";
+import { TerraNulliusImpl } from "@sovnation/engine-lib/game/TerraNulliusImpl";
+import { EventBus, GameEvent } from "@sovnation/shared/EventBus";
 import { LitElement, html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import {

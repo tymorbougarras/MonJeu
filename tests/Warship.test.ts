@@ -1,13 +1,13 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { MoveWarshipExecution } from "@openfront/engine/execution/MoveWarshipExecution";
-import { WarshipExecution } from "@openfront/engine/execution/WarshipExecution";
-import { Game, Player, Unit } from "@openfront/engine/game/Game";
-import { PathStatus } from "@openfront/engine/pathfinding/types";
+} from "@sovnation/engine-api/game/GameTypes";
+import { MoveWarshipExecution } from "@sovnation/engine/execution/MoveWarshipExecution";
+import { WarshipExecution } from "@sovnation/engine/execution/WarshipExecution";
+import { Game, Player, Unit } from "@sovnation/engine/game/Game";
+import { PathStatus } from "@sovnation/engine/pathfinding/types";
 import { setup } from "./util/Setup";
 import { executeTicks } from "./util/utils";
 

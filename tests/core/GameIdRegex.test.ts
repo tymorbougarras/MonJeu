@@ -2,12 +2,12 @@ import {
   GAME_ID_REGEX,
   ID,
   isValidGameID,
-} from "@openfront/engine-api/Schemas";
+} from "@sovnation/engine-api/Schemas";
 import {
   generateGameID,
   generateID,
   generateSingleplayerGameID,
-} from "@openfront/shared/SharedUtil";
+} from "@sovnation/shared/SharedUtil";
 import { describe, expect, it } from "vitest";
 
 // Game ids are permanent archive keys, so the accepted range must cover every

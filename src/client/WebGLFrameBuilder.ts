@@ -1,5 +1,5 @@
-import { PlayerType } from "@openfront/engine-api/game/GameTypes";
-import { assetUrl } from "@openfront/shared/AssetUrls";
+import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
 import {
   type EffectAttributesFor,
   type EffectType,
@@ -7,7 +7,7 @@ import {
   isNukeExplosionEffect,
   type NukeExplosionAttributes,
   type NukeExplosionType,
-} from "@openfront/shared/CosmeticSchemas";
+} from "@sovnation/shared/CosmeticSchemas";
 import { colord } from "colord";
 import { getCachedCosmetics } from "./CosmeticsCache";
 import { buildTerrainRowSpans } from "./render/frame/derive/TerrainRowSpans";

@@ -1,4 +1,4 @@
-import type { TrackerStat } from "@openfront/shared/PlayerCardSchemas";
+import type { TrackerStat } from "@sovnation/shared/PlayerCardSchemas";
 import { getApiBase } from "./ApiBase";
 import { getAuthHeader, logOut } from "./Auth";
 import { broadcastFreshUserMe } from "./Cosmetics";

@@ -3,8 +3,8 @@ import {
   GameMode,
   GameType,
   HumansVsNations,
-} from "@openfront/engine-api/game/GameTypes";
-import { GameConfig } from "@openfront/engine-api/Schemas";
+} from "@sovnation/engine-api/game/GameTypes";
+import { GameConfig } from "@sovnation/engine-api/Schemas";
 
 // Which nations a game gets: the rules createNationsForGame (engine
 // NationCreation.ts) follows, here so code outside the simulation can count

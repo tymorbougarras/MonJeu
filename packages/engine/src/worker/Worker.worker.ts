@@ -1,8 +1,8 @@
 import {
   ErrorUpdate,
   GameUpdateViewData,
-} from "@openfront/engine-api/game/GameUpdates";
-import { MapFiles } from "@openfront/engine-api/game/MapFiles";
+} from "@sovnation/engine-api/game/GameUpdates";
+import { MapFiles } from "@sovnation/engine-api/game/MapFiles";
 import {
   AttackClusteredPositionsResultMessage,
   EditorCommandResultMessage,
@@ -23,7 +23,7 @@ import {
   SnapshotResultMessage,
   TransportShipSpawnResultMessage,
   WorkerMessage,
-} from "@openfront/engine-api/worker/WorkerMessages";
+} from "@sovnation/engine-api/worker/WorkerMessages";
 import {
   createGameRunner,
   createGameRunnerFromSnapshot,

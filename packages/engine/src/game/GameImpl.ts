@@ -1,4 +1,4 @@
-import { GameMap, TileRef } from "@openfront/engine-api/game/GameMap";
+import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   Cell,
   ColoredTeams,
@@ -23,34 +23,34 @@ import {
   Tick,
   Trios,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   GameUpdate,
   GameUpdateType,
-} from "@openfront/engine-api/game/GameUpdates";
+} from "@sovnation/engine-api/game/GameUpdates";
 import {
   ReadonlyTileSet,
   UnitPredicate,
-} from "@openfront/engine-api/game/ReadViews";
+} from "@sovnation/engine-api/game/ReadViews";
 import {
   AllPlayersStats,
   ClientID,
   GameID,
   Winner,
-} from "@openfront/engine-api/Schemas";
-import { ATTACK_INDEX_SENT } from "@openfront/engine-api/StatsSchemas";
-import { renderNumber } from "@openfront/engine-lib/Format";
-import { GameMapImpl } from "@openfront/engine-lib/game/GameMapImpl";
+} from "@sovnation/engine-api/Schemas";
+import { ATTACK_INDEX_SENT } from "@sovnation/engine-api/StatsSchemas";
+import { renderNumber } from "@sovnation/engine-lib/Format";
+import { GameMapImpl } from "@sovnation/engine-lib/game/GameMapImpl";
 import {
   MotionPlanRecord,
   packMotionPlans,
-} from "@openfront/engine-lib/game/MotionPlans";
+} from "@sovnation/engine-lib/game/MotionPlans";
 import {
   assignTeams,
   resolveTeamsList,
-} from "@openfront/engine-lib/game/TeamAssignment";
-import { TerraNulliusImpl } from "@openfront/engine-lib/game/TerraNulliusImpl";
-import { UnitGrid } from "@openfront/engine-lib/game/UnitGrid";
+} from "@sovnation/engine-lib/game/TeamAssignment";
+import { TerraNulliusImpl } from "@sovnation/engine-lib/game/TerraNulliusImpl";
+import { UnitGrid } from "@sovnation/engine-lib/game/UnitGrid";
 import {
   readVersioned,
   SnapshotError,
@@ -59,8 +59,8 @@ import {
   zInt,
   zPlayerRef,
   zRef,
-} from "@openfront/engine-lib/snapshot/SnapshotType";
-import { simpleHash } from "@openfront/engine-lib/Util";
+} from "@sovnation/engine-lib/snapshot/SnapshotType";
+import { simpleHash } from "@sovnation/engine-lib/Util";
 import { z } from "zod";
 import { EngineConfig } from "../configuration/EngineConfig";
 import {

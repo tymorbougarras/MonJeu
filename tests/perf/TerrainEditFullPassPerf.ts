@@ -7,15 +7,15 @@
  *
  * Run with: npx tsx tests/perf/TerrainEditFullPassPerf.ts [map folder]
  */
-import type { EditorCommand } from "@openfront/engine-api/EditorCommands";
-import { TileRef } from "@openfront/engine-api/game/GameMap";
+import type { EditorCommand } from "@sovnation/engine-api/EditorCommands";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   CustomGameMap,
   GameMapSize,
-} from "@openfront/engine-api/game/GameTypes";
-import { MapManifest } from "@openfront/engine-api/game/MapFiles";
-import { createGameRunner } from "@openfront/engine/GameRunner";
-import { DebugSpan } from "@openfront/engine/utilities/DebugSpan";
+} from "@sovnation/engine-api/game/GameTypes";
+import { MapManifest } from "@sovnation/engine-api/game/MapFiles";
+import { createGameRunner } from "@sovnation/engine/GameRunner";
+import { DebugSpan } from "@sovnation/engine/utilities/DebugSpan";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";

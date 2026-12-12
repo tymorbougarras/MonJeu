@@ -3,8 +3,8 @@ import {
   GameMapType,
   GameMode,
   GameType,
-} from "@openfront/engine-api/game/GameTypes";
-import { PublicGameInfo, PublicGames } from "@openfront/shared/WireSchemas";
+} from "@sovnation/engine-api/game/GameTypes";
+import { PublicGameInfo, PublicGames } from "@sovnation/shared/WireSchemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import en from "../../resources/lang/en.json";
 import { ClientEnv } from "../../src/client/ClientEnv";

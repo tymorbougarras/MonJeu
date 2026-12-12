@@ -1,4 +1,4 @@
-// The renderer half of @openfront/cosmetic-preview, loaded by index.ts only
+// The renderer half of @sovnation/cosmetic-preview, loaded by index.ts only
 // once the asset base is configured (see assets.ts for why the order matters).
 
 // Named imports, so the bundle keeps these sections and drops the rest of

@@ -1,13 +1,13 @@
-import { AllPlayersStats } from "@openfront/engine-api/Schemas";
+import { AllPlayersStats } from "@sovnation/engine-api/Schemas";
 import {
   ClientSendWinnerMessage,
   LiveStats,
-} from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/WireSchemas";
 import {
   createGameWireContext,
   decodeClientMessage,
   encodeClientMessage,
-} from "@openfront/shared/ZbinWire";
+} from "@sovnation/shared/ZbinWire";
 import { describe, expect, it } from "vitest";
 import {
   LiveStatsVote,

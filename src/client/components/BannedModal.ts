@@ -1,4 +1,4 @@
-import type { UserMeResponse } from "@openfront/shared/ApiSchemas";
+import type { UserMeResponse } from "@sovnation/shared/ApiSchemas";
 import { html, LitElement } from "lit";
 import { customElement, query, state } from "lit/decorators.js";
 import { getCurrentLanguage, translateText } from "../Utils";

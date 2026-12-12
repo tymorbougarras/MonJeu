@@ -10,9 +10,9 @@ import {
   isTrailEffect,
   TRAIL_EFFECT_TYPES,
   type Cosmetics,
-} from "@openfront/shared/CosmeticSchemas";
-import { decodePatternData } from "@openfront/shared/PatternDecoder";
-import type { PlayerCosmetics } from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/CosmeticSchemas";
+import { decodePatternData } from "@sovnation/shared/PatternDecoder";
+import type { PlayerCosmetics } from "@sovnation/shared/WireSchemas";
 import type { Colord } from "colord";
 import { base64url } from "jose";
 import type { SpiralParams } from "../../frame/SpiralTrails";

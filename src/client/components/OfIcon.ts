@@ -1,4 +1,4 @@
-import { assetUrl } from "@openfront/shared/AssetUrls";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { html, LitElement } from "lit";
 import { customElement, property } from "lit/decorators.js";
 
@@ -90,7 +90,16 @@ export class OfIcon extends LitElement {
     return this;
   }
 
+  /**
+   * SovNation draws every icon larger than asked, never under 20px: the
+   * pixel icons must read at a glance.
+   */
+  private get px(): number {
+    return Math.max(20, Math.round(this.size * 1.4));
+  }
+
   render() {
+    const px = this.px;
     const icon: IconFile | undefined = OF_ICONS[this.name];
     if (icon === undefined) {
       return html``;
@@ -99,8 +108,8 @@ export class OfIcon extends LitElement {
     if (icon.multicolor) {
       return html`<img
         src=${src}
-        width=${this.size}
-        height=${this.size}
+        width=${px}
+        height=${px}
         alt=""
         aria-hidden="true"
         draggable="false"
@@ -114,7 +123,7 @@ export class OfIcon extends LitElement {
     return html`<span
       aria-hidden="true"
       class="block bg-current"
-      style="width:${this.size}px; height:${this.size}px; mask:${mask}; -webkit-mask:${mask};"
+      style="width:${px}px; height:${px}px; mask:${mask}; -webkit-mask:${mask};"
     ></span>`;
   }
 }

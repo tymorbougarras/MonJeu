@@ -2,11 +2,11 @@ import {
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { WinCheckExecution } from "@openfront/engine/execution/WinCheckExecution";
-import { Game } from "@openfront/engine/game/Game";
-import { GameImpl } from "@openfront/engine/game/GameImpl";
-import { snapshotGame } from "@openfront/engine/snapshot/GameSnapshot";
+} from "@sovnation/engine-api/game/GameTypes";
+import { WinCheckExecution } from "@sovnation/engine/execution/WinCheckExecution";
+import { Game } from "@sovnation/engine/game/Game";
+import { GameImpl } from "@sovnation/engine/game/GameImpl";
+import { snapshotGame } from "@sovnation/engine/snapshot/GameSnapshot";
 import { setup } from "../../util/Setup";
 import { diffGraphs, diffSnapshots, roundTrip } from "../../util/Snapshot";
 

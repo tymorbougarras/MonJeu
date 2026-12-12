@@ -1,6 +1,6 @@
-import { GameConfig } from "@openfront/engine-api/Schemas";
-import { CloseCode, CloseReason } from "@openfront/shared/CloseCodes";
-import { boostWouldMoveLobby } from "@openfront/shared/LobbyBoost";
+import { GameConfig } from "@sovnation/engine-api/Schemas";
+import { CloseCode, CloseReason } from "@sovnation/shared/CloseCodes";
+import { boostWouldMoveLobby } from "@sovnation/shared/LobbyBoost";
 import {
   ClientPlatform,
   ClientPlatformSchema,
@@ -8,8 +8,8 @@ import {
   PublicGames,
   PublicLobbyMessage,
   ScheduledPublicGameType,
-} from "@openfront/shared/WireSchemas";
-import { encodeLobbyMessage } from "@openfront/shared/ZbinWire";
+} from "@sovnation/shared/WireSchemas";
+import { encodeLobbyMessage } from "@sovnation/shared/ZbinWire";
 import http from "http";
 import { WebSocket, WebSocketServer } from "ws";
 import { noteDeploymentActive } from "./DeploymentActivity";

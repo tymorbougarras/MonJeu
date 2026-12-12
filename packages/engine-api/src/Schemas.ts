@@ -1,4 +1,4 @@
-import { zb } from "@openfront/zbin";
+import { zb } from "@sovnation/zbin";
 import quickChatData from "resources/QuickChat.json";
 import { z } from "zod";
 import {

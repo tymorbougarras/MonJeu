@@ -1,5 +1,5 @@
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
-import { sortByColumn } from "@openfront/engine/execution/Util";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { sortByColumn } from "@sovnation/engine/execution/Util";
 
 // Large inputs take a counting sort; it must order exactly like the stable comparison sort
 describe("sortByColumn", () => {

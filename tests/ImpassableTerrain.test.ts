@@ -1,4 +1,4 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   Difficulty,
   GameMapSize,
@@ -9,15 +9,15 @@ import {
   PlayerType,
   TerrainType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { GameConfig } from "@openfront/engine-api/Schemas";
-import { genTerrainFromBin } from "@openfront/engine-lib/game/TerrainMapLoader";
-import { AttackExecution } from "@openfront/engine/execution/AttackExecution";
-import { NukeExecution } from "@openfront/engine/execution/NukeExecution";
-import { PlayerExecution } from "@openfront/engine/execution/PlayerExecution";
-import { Game, Player } from "@openfront/engine/game/Game";
-import { createGame } from "@openfront/engine/game/GameImpl";
-import { PathFinding } from "@openfront/engine/pathfinding/PathFinder";
+} from "@sovnation/engine-api/game/GameTypes";
+import { GameConfig } from "@sovnation/engine-api/Schemas";
+import { genTerrainFromBin } from "@sovnation/engine-lib/game/TerrainMapLoader";
+import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
+import { NukeExecution } from "@sovnation/engine/execution/NukeExecution";
+import { PlayerExecution } from "@sovnation/engine/execution/PlayerExecution";
+import { Game, Player } from "@sovnation/engine/game/Game";
+import { createGame } from "@sovnation/engine/game/GameImpl";
+import { PathFinding } from "@sovnation/engine/pathfinding/PathFinder";
 import { encodeTerrainTile } from "../src/client/render/gl/utils/ColorUtils";
 import { TestConfig } from "./util/TestConfig";
 import { executeTicks } from "./util/utils";

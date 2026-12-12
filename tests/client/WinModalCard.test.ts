@@ -70,6 +70,12 @@ import {
 } from "../../src/client/components/card/SavedLooks";
 import { COSMETICS_CHANGED } from "../../src/client/Experiments";
 import { WinModal } from "../../src/client/hud/layers/WinModal";
+import { sovPromos } from "../../src/client/sovnation/SovFeatures";
+
+// SovNation hides OpenFront's end-screen promos; these tests cover the
+// kept code, so they switch them back on.
+sovPromos.enabled = true;
+
 import { UserSettings } from "../../src/client/UserSettings";
 
 if (!customElements.get("win-modal")) {

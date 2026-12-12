@@ -1,4 +1,4 @@
-import { RankedType } from "@openfront/engine-api/game/GameTypes";
+import { RankedType } from "@sovnation/engine-api/game/GameTypes";
 import { describe, expect, it } from "vitest";
 import { MapPlaylist } from "../../src/server/MapPlaylist";
 

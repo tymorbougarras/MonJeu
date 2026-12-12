@@ -5,8 +5,8 @@
  * Also a published map's, for the Solo modal's Custom maps ("Playing a map").
  */
 
-import type { GameConfig } from "@openfront/engine-api/Schemas";
-import type { UserMeResponse } from "@openfront/shared/ApiSchemas";
+import type { GameConfig } from "@sovnation/engine-api/Schemas";
+import type { UserMeResponse } from "@sovnation/shared/ApiSchemas";
 import type { DesktopWorkshopBridge } from "../DesktopShell";
 import {
   loadMapBundle,

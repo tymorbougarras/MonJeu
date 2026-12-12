@@ -7,16 +7,16 @@ import {
   Quads,
   Team,
   Trios,
-} from "@openfront/engine-api/game/GameTypes";
-import { maps } from "@openfront/engine-api/game/Maps.gen";
-import { ClientID, GameConfig } from "@openfront/engine-api/Schemas";
-import { nationCountForGame } from "@openfront/engine-lib/game/NationCount";
+} from "@sovnation/engine-api/game/GameTypes";
+import { maps } from "@sovnation/engine-api/game/Maps.gen";
+import { ClientID, GameConfig } from "@sovnation/engine-api/Schemas";
+import { nationCountForGame } from "@sovnation/engine-lib/game/NationCount";
 import {
   assignTeams,
   getMaxTeamSize,
   resolveTeamBounds,
   resolveTeamsList,
-} from "@openfront/engine-lib/game/TeamAssignment";
+} from "@sovnation/engine-lib/game/TeamAssignment";
 
 /** Minimal client fields required for lobby team assignment and preview. */
 export interface LobbyTeamClient {

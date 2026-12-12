@@ -5,8 +5,8 @@
  * LocalProcessing.ts.
  */
 
-import { assetUrl } from "@openfront/shared/AssetUrls";
-import { FetchGameMapLoader } from "@openfront/shared/FetchGameMapLoader";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
+import { FetchGameMapLoader } from "@sovnation/shared/FetchGameMapLoader";
 import { gzipInBrowser } from "./BrowserGzip";
 import {
   processGameRecord,

@@ -1,8 +1,8 @@
-import { PlayerType, UnitType } from "@openfront/engine-api/game/GameTypes";
-import { AllianceRejectExecution } from "@openfront/engine/execution/alliance/AllianceRejectExecution";
-import { AllianceRequestExecution } from "@openfront/engine/execution/alliance/AllianceRequestExecution";
-import { NukeExecution } from "@openfront/engine/execution/NukeExecution";
-import { Game, Player } from "@openfront/engine/game/Game";
+import { PlayerType, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { AllianceRejectExecution } from "@sovnation/engine/execution/alliance/AllianceRejectExecution";
+import { AllianceRequestExecution } from "@sovnation/engine/execution/alliance/AllianceRequestExecution";
+import { NukeExecution } from "@sovnation/engine/execution/NukeExecution";
+import { Game, Player } from "@sovnation/engine/game/Game";
 import { playerInfo, setup } from "./util/Setup";
 import { constructionExecution } from "./util/utils";
 

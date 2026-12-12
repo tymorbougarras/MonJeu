@@ -1,6 +1,6 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
-import { BuildableUnit, UnitType } from "@openfront/engine-api/game/GameTypes";
-import { EventBus } from "@openfront/shared/EventBus";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
+import { BuildableUnit, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { EventBus } from "@sovnation/shared/EventBus";
 import Benchmark from "benchmark";
 // @ts-expect-error jsdom lacks bundled type declarations in this environment
 import { JSDOM } from "jsdom";

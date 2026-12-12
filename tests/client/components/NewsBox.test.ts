@@ -1,4 +1,4 @@
-import type { Cosmetics } from "@openfront/shared/CosmeticSchemas";
+import type { Cosmetics } from "@sovnation/shared/CosmeticSchemas";
 import newsItems from "../../../resources/news.json";
 import { getNews } from "../../../src/client/Api";
 import {

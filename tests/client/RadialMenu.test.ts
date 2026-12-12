@@ -1,4 +1,4 @@
-import { EventBus } from "@openfront/shared/EventBus";
+import { EventBus } from "@sovnation/shared/EventBus";
 import { selectAll, timerFlush } from "d3";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {

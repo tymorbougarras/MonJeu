@@ -3,8 +3,8 @@
  * nothing itself, and a failed start doesn't leave the worker running.
  */
 
-import { GameMapSize, GameMapType } from "@openfront/engine-api/game/GameTypes";
-import type { GameStartInfo } from "@openfront/engine-api/Schemas";
+import { GameMapSize, GameMapType } from "@sovnation/engine-api/game/GameTypes";
+import type { GameStartInfo } from "@sovnation/engine-api/Schemas";
 import {
   readSnapshotHeader,
   WorkerClient,
@@ -18,7 +18,7 @@ const worker = vi.hoisted(() => ({
 }));
 const mapFiles = vi.hoisted(() => ({ fail: false }));
 
-vi.mock("@openfront/engine/worker/Worker.worker?worker&inline", () => ({
+vi.mock("@sovnation/engine/worker/Worker.worker?worker&inline", () => ({
   default: class {
     addEventListener(type: string, l: (e: any) => void) {
       if (type === "error") worker.errorListeners.push(l);

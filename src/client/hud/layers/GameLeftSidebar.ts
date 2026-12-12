@@ -1,5 +1,5 @@
-import { GameMode, type Team } from "@openfront/engine-api/game/GameTypes";
-import type { EventBus, GameEvent } from "@openfront/shared/EventBus";
+import { GameMode, type Team } from "@sovnation/engine-api/game/GameTypes";
+import type { EventBus, GameEvent } from "@sovnation/shared/EventBus";
 import { Colord } from "colord";
 import { html, LitElement } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";

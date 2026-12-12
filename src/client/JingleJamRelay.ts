@@ -3,7 +3,7 @@ import {
   JingleJamMyRewardsSchema,
   type JingleJamPackTier,
   JingleJamRelayResponseSchema,
-} from "@openfront/shared/ApiSchemas";
+} from "@sovnation/shared/ApiSchemas";
 import { getApiBase } from "./ApiBase";
 import { isSessionActive, logOut, sessionUncertain, userAuth } from "./Auth";
 

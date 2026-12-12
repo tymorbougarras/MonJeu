@@ -5,10 +5,10 @@ import {
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { MirvExecution } from "@openfront/engine/execution/MIRVExecution";
-import { MissileSiloExecution } from "@openfront/engine/execution/MissileSiloExecution";
-import { NationExecution } from "@openfront/engine/execution/NationExecution";
+} from "@sovnation/engine-api/game/GameTypes";
+import { MirvExecution } from "@sovnation/engine/execution/MIRVExecution";
+import { MissileSiloExecution } from "@sovnation/engine/execution/MissileSiloExecution";
+import { NationExecution } from "@sovnation/engine/execution/NationExecution";
 import { setup } from "./util/Setup";
 import { executeTicks } from "./util/utils";
 

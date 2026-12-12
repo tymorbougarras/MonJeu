@@ -1,17 +1,17 @@
 import {
   GameMode,
   HumansVsNations,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import type {
   GameConfig,
   TeamCountConfig,
-} from "@openfront/engine-api/Schemas";
+} from "@sovnation/engine-api/Schemas";
 import {
   isValidTeamPin,
   namedTeamSize,
   packPinsAndClans,
   resolveTeamBounds,
-} from "@openfront/engine-lib/game/TeamAssignment";
+} from "@sovnation/engine-lib/game/TeamAssignment";
 import type { SpectatorReason } from "./Client";
 
 /** Generic lobby seat entry used by pure clan-overflow reconciliation. */

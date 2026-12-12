@@ -5,11 +5,11 @@ import {
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { EngineConfig } from "@openfront/engine/configuration/EngineConfig";
-import { NationExecution } from "@openfront/engine/execution/NationExecution";
-import { SpawnExecution } from "@openfront/engine/execution/SpawnExecution";
-import { Game } from "@openfront/engine/game/Game";
+} from "@sovnation/engine-api/game/GameTypes";
+import { EngineConfig } from "@sovnation/engine/configuration/EngineConfig";
+import { NationExecution } from "@sovnation/engine/execution/NationExecution";
+import { SpawnExecution } from "@sovnation/engine/execution/SpawnExecution";
+import { Game } from "@sovnation/engine/game/Game";
 import { setup } from "../../util/Setup";
 import { expectSnapshotRoundTrip } from "../../util/Snapshot";
 import { TestConfig, UseRealAttackLogic } from "../../util/TestConfig";

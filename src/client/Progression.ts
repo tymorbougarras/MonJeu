@@ -1,5 +1,5 @@
-import { GameType } from "@openfront/engine-api/game/GameTypes";
-import type { XpBreakdown } from "@openfront/shared/ApiSchemas";
+import { GameType } from "@sovnation/engine-api/game/GameTypes";
+import type { XpBreakdown } from "@sovnation/shared/ApiSchemas";
 
 // Pure helpers behind the level / XP UI. No DOM, no fetches — so the rules the
 // components follow are unit-testable on their own.

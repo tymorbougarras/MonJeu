@@ -1,6 +1,6 @@
-import { ClientID, GameID } from "@openfront/engine-api/Schemas";
-import { LevelBadge, unpackLevelBadge } from "@openfront/shared/LevelBadgeWire";
-import { ClientInfo } from "@openfront/shared/WireSchemas";
+import { ClientID, GameID } from "@sovnation/engine-api/Schemas";
+import { LevelBadge, unpackLevelBadge } from "@sovnation/shared/LevelBadgeWire";
+import { ClientInfo } from "@sovnation/shared/WireSchemas";
 import {
   ownHiddenLevelBadge,
   refreshOwnHiddenLevelBadge,

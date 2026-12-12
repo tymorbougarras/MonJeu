@@ -10,7 +10,7 @@
  * which the parsed record does have, so a reload follows the same player.
  */
 
-import { GAME_ID_REGEX } from "@openfront/engine-api/Schemas";
+import { GAME_ID_REGEX } from "@sovnation/engine-api/Schemas";
 
 /** The public id every deleted account shares (docs/API.md): no one person. */
 const DELETED_PUBLIC_ID = "REDACTED";

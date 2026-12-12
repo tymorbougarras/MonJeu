@@ -7,7 +7,7 @@
  * is valid, and pushes preview data straight to the WebGL view.
  */
 
-import { TileRef } from "@openfront/engine-api/game/GameMap";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   BuildableUnit,
   bulkCost,
@@ -15,13 +15,13 @@ import {
   PlayerBuildableUnitType,
   Structures,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { GameUpdateType } from "@openfront/engine-api/game/GameUpdates";
+} from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import {
   classifyNukeAllianceWarning,
   listNukeBreakAlliance,
-} from "@openfront/engine-lib/execution/NukeAlliance";
-import { EventBus } from "@openfront/shared/EventBus";
+} from "@sovnation/engine-lib/execution/NukeAlliance";
+import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
 import {
   ConfirmGhostStructureEvent,

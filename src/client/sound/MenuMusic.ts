@@ -1,4 +1,4 @@
-import { assetUrl } from "@openfront/shared/AssetUrls";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { Howl } from "howler";
 import { AudioMixer, streamsMusic } from "./AudioMixer";
 

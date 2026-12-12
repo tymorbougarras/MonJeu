@@ -24,7 +24,7 @@ vi.mock("../../src/client/Translate", () => ({
     params ? `${key}:${JSON.stringify(params)}` : key,
 }));
 
-import type { Progress, UserMeResponse } from "@openfront/shared/ApiSchemas";
+import type { Progress, UserMeResponse } from "@sovnation/shared/ApiSchemas";
 import { NavAccountMenu } from "../../src/client/components/NavAccountMenu";
 
 const progress: Progress = {

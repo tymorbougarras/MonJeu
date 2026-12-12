@@ -24,20 +24,20 @@ import {
   GameUpdateType,
   GameUpdateViewData,
   HashUpdate,
-} from "@openfront/engine-api/game/GameUpdates";
-import { MapFiles } from "@openfront/engine-api/game/MapFiles";
-import { GameStartInfo, Turn } from "@openfront/engine-api/Schemas";
-import { loadTerrainMap } from "@openfront/engine-lib/game/TerrainMapLoader";
-import { GameMapLoader, loadMapFiles } from "@openfront/shared/GameMapLoader";
+} from "@sovnation/engine-api/game/GameUpdates";
+import { MapFiles } from "@sovnation/engine-api/game/MapFiles";
+import { GameStartInfo, Turn } from "@sovnation/engine-api/Schemas";
+import { loadTerrainMap } from "@sovnation/engine-lib/game/TerrainMapLoader";
+import { GameMapLoader, loadMapFiles } from "@sovnation/shared/GameMapLoader";
 import {
   decompressGameRecord,
   toWireGameStartInfo,
-} from "@openfront/shared/SharedUtil";
+} from "@sovnation/shared/SharedUtil";
 import {
   GameRecord,
   WireGameStartInfo,
   WireGameStartInfoSchema,
-} from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/WireSchemas";
 import { StreamingEncoder } from "../codec/encode/StreamingEncoder";
 import type { GzipFn, ReplayAppend, ReplayBase } from "../codec/ReplayTypes";
 import { terrainOf } from "../codec/Terrain";

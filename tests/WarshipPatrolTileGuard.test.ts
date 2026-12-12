@@ -2,9 +2,9 @@ import {
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { WarshipExecution } from "@openfront/engine/execution/WarshipExecution";
-import { Game, Unit } from "@openfront/engine/game/Game";
+} from "@sovnation/engine-api/game/GameTypes";
+import { WarshipExecution } from "@sovnation/engine/execution/WarshipExecution";
+import { Game, Unit } from "@sovnation/engine/game/Game";
 import { beforeEach, describe, expect, it } from "vitest";
 import { setup } from "./util/Setup";
 

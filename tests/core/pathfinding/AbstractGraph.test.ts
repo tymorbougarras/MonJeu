@@ -1,5 +1,5 @@
-import { AbstractGraphBuilder } from "@openfront/engine/pathfinding/algorithms/AbstractGraph";
-import { AStarWaterHierarchical } from "@openfront/engine/pathfinding/algorithms/AStar.WaterHierarchical";
+import { AbstractGraphBuilder } from "@sovnation/engine/pathfinding/algorithms/AbstractGraph";
+import { AStarWaterHierarchical } from "@sovnation/engine/pathfinding/algorithms/AStar.WaterHierarchical";
 import { describe, expect, it } from "vitest";
 import { createGameMap, L, W } from "./_fixtures";
 

@@ -1,4 +1,4 @@
-import type { LiveStream, StreamsFeed } from "@openfront/shared/ApiSchemas";
+import type { LiveStream, StreamsFeed } from "@sovnation/shared/ApiSchemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { streamsFeed } from "../../../src/client/StreamsFeed";
 

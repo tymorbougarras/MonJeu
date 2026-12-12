@@ -1,8 +1,8 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
-import { PlayerInfo, PlayerType } from "@openfront/engine-api/game/GameTypes";
-import { SpawnExecution } from "@openfront/engine/execution/SpawnExecution";
-import { Game, Player } from "@openfront/engine/game/Game";
-import { SpatialQuery } from "@openfront/engine/pathfinding/spatial/SpatialQuery";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
+import { PlayerInfo, PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import { SpawnExecution } from "@sovnation/engine/execution/SpawnExecution";
+import { Game, Player } from "@sovnation/engine/game/Game";
+import { SpatialQuery } from "@sovnation/engine/pathfinding/spatial/SpatialQuery";
 import { describe, expect, it } from "vitest";
 import { createGame, L, W } from "./_fixtures";
 

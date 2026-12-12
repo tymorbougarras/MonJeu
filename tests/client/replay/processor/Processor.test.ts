@@ -6,8 +6,8 @@
  * against the hashes the "live" clients recorded.
  */
 
-import { GameMapType, GameMode } from "@openfront/engine-api/game/GameTypes";
-import { WirePlayer } from "@openfront/shared/WireSchemas";
+import { GameMapType, GameMode } from "@sovnation/engine-api/game/GameTypes";
+import { WirePlayer } from "@sovnation/shared/WireSchemas";
 import { PlayerTypeEnum } from "../../../../src/client/render/types";
 import { ReplayReader } from "../../../../src/client/replay/codec/decode/ReplayReader";
 import type {

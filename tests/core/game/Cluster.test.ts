@@ -1,5 +1,5 @@
-import { UnitType } from "@openfront/engine-api/game/GameTypes";
-import { Cluster, TrainStation } from "@openfront/engine/game/TrainStation";
+import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { Cluster, TrainStation } from "@sovnation/engine/game/TrainStation";
 
 const createStation = (id: number = 1): TrainStation => {
   const station = new TrainStation(

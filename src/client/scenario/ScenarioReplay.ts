@@ -7,7 +7,7 @@
 import {
   type EditorCommand,
   MAX_TERRAIN_BATCH,
-} from "@openfront/engine-api/EditorCommands";
+} from "@sovnation/engine-api/EditorCommands";
 import { type ScenarioDocument, WATER } from "./ScenarioDocument";
 
 /**

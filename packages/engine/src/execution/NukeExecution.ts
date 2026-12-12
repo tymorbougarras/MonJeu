@@ -1,24 +1,24 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   MessageType,
   Structures,
   TerraNullius,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { GameUpdateType } from "@openfront/engine-api/game/GameUpdates";
-import { ReadonlyTileSet } from "@openfront/engine-api/game/ReadViews";
-import { NukeType } from "@openfront/engine-api/StatsSchemas";
-import { atan2 } from "@openfront/engine-lib/DetMath";
-import { listNukeBreakAlliance } from "@openfront/engine-lib/execution/NukeAlliance";
-import { TileSet } from "@openfront/engine-lib/game/TileSet";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
+} from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import { ReadonlyTileSet } from "@sovnation/engine-api/game/ReadViews";
+import { NukeType } from "@sovnation/engine-api/StatsSchemas";
+import { atan2 } from "@sovnation/engine-lib/DetMath";
+import { listNukeBreakAlliance } from "@sovnation/engine-lib/execution/NukeAlliance";
+import { TileSet } from "@sovnation/engine-lib/game/TileSet";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
   zInt,
   zNum,
   zPlayerRef,
   zRef,
   zTile,
-} from "@openfront/engine-lib/snapshot/SnapshotType";
+} from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Execution, Game, isUnit, Player, Unit } from "../game/Game";
 import { UniversalPathFinding } from "../pathfinding/PathFinder";

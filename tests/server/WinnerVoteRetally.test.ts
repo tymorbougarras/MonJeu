@@ -1,6 +1,6 @@
-import { GameType } from "@openfront/engine-api/game/GameTypes";
-import { Winner } from "@openfront/engine-api/Schemas";
-import { PartialGameRecord } from "@openfront/shared/WireSchemas";
+import { GameType } from "@sovnation/engine-api/game/GameTypes";
+import { Winner } from "@sovnation/engine-api/Schemas";
+import { PartialGameRecord } from "@sovnation/shared/WireSchemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Client } from "../../src/server/Client";
 import {

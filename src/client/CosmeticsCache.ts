@@ -3,7 +3,7 @@
 // importing the store, auth and payment code that file needs. The cosmetic
 // preview package ships the renderer to other sites.
 
-import type { Cosmetics } from "@openfront/shared/CosmeticSchemas";
+import type { Cosmetics } from "@sovnation/shared/CosmeticSchemas";
 
 let cached: Cosmetics | null = null;
 

@@ -1,6 +1,6 @@
-import { GAME_ID_REGEX } from "@openfront/engine-api/Schemas";
-import { ClusterConfigSchema } from "@openfront/shared/ClusterConfig";
-import { generateGameID } from "@openfront/shared/SharedUtil";
+import { GAME_ID_REGEX } from "@sovnation/engine-api/Schemas";
+import { ClusterConfigSchema } from "@sovnation/shared/ClusterConfig";
+import { generateGameID } from "@sovnation/shared/SharedUtil";
 import { describe, expect, it } from "vitest";
 
 const entry = (host: string, numWorkers = 2) => ({ host, numWorkers });

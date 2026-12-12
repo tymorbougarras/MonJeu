@@ -1,5 +1,5 @@
-import { UserMeResponse } from "@openfront/shared/ApiSchemas";
-import { sanitizeClanTag } from "@openfront/shared/SharedUtil";
+import { UserMeResponse } from "@sovnation/shared/ApiSchemas";
+import { sanitizeClanTag } from "@sovnation/shared/SharedUtil";
 import { html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { unsafeSVG } from "lit/directives/unsafe-svg.js";

@@ -1,4 +1,4 @@
-import { AllPlayersStats } from "@openfront/engine-api/Schemas";
+import { AllPlayersStats } from "@sovnation/engine-api/Schemas";
 import {
   ALLIANCE_INDEX_LONGEST_HELD,
   ATTACK_INDEX_MAX_RECV,
@@ -8,17 +8,17 @@ import {
   GOLD_INDEX_DONATE_RECV,
   PlayerStatsSchema,
   TILE_INDEX_DRAWDOWN_TROUGH,
-} from "@openfront/engine-api/StatsSchemas";
+} from "@sovnation/engine-api/StatsSchemas";
 import {
   PlayerStatsLeafSchema,
   PlayerStatsTreeSchema,
-} from "@openfront/shared/ApiSchemas";
-import { ClientSendWinnerMessage } from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/ApiSchemas";
+import { ClientSendWinnerMessage } from "@sovnation/shared/WireSchemas";
 import {
   createGameWireContext,
   decodeClientMessage,
   encodeClientMessage,
-} from "@openfront/shared/ZbinWire";
+} from "@sovnation/shared/ZbinWire";
 
 const CLIENT = "AbCdEfGh";
 

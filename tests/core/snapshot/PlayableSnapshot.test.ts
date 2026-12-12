@@ -3,7 +3,7 @@
  * and players from snapshots written before it existed read as unplayable.
  */
 
-import { PlayerInfo, PlayerType } from "@openfront/engine-api/game/GameTypes";
+import { PlayerInfo, PlayerType } from "@sovnation/engine-api/game/GameTypes";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";

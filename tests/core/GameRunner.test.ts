@@ -3,10 +3,10 @@ import {
   Nation,
   PlayerInfo,
   PlayerType,
-} from "@openfront/engine-api/game/GameTypes";
-import { GameConfig, GameID } from "@openfront/engine-api/Schemas";
-import { NationExecution } from "@openfront/engine/execution/NationExecution";
-import { SpawnExecution } from "@openfront/engine/execution/SpawnExecution";
+} from "@sovnation/engine-api/game/GameTypes";
+import { GameConfig, GameID } from "@sovnation/engine-api/Schemas";
+import { NationExecution } from "@sovnation/engine/execution/NationExecution";
+import { SpawnExecution } from "@sovnation/engine/execution/SpawnExecution";
 import { setup } from "../util/Setup";
 import { executeTicks } from "../util/utils";
 

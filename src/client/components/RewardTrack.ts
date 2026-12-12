@@ -3,7 +3,7 @@ import {
   type ProgressionConfig,
   type Reward,
   type TrackFlare,
-} from "@openfront/shared/ApiSchemas";
+} from "@sovnation/shared/ApiSchemas";
 import { html, LitElement, nothing, PropertyValues, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import {
@@ -1163,7 +1163,7 @@ reward-track .rt-strip:focus-visible .rt-rail {
 }
 reward-track .rt-labels {
   position: absolute; left: 0; right: 0; top: 0; height: 12px; line-height: 12px;
-  font-size: 10px; font-weight: 800; color: rgba(255, 255, 255, 0.45);
+  font-size: 16px; font-weight: 800; color: rgba(255, 255, 255, 0.45);
   white-space: nowrap;
 }
 reward-track .rt-labels > span { position: absolute; top: 0; }
@@ -1252,7 +1252,7 @@ reward-track .rt-chip {
   display: flex; align-items: center; gap: 2px; padding: 2px 7px 2px 3px;
   border-radius: 999px; border: 1px solid rgba(74, 222, 128, 0.65);
   background: rgba(20, 83, 45, 0.9); color: #4ade80;
-  font-weight: 900; font-size: 11px; white-space: nowrap;
+  font-weight: 900; font-size: 16px; white-space: nowrap;
 }
 reward-track .rt-callout, reward-track .rt-tag {
   display: flex; align-items: center; gap: 6px; padding: 3px 9px 3px 3px;
@@ -1270,25 +1270,25 @@ reward-track .rt-preview {
   background: rgba(0, 0, 0, 0.25); --tier: #c084fc;
 }
 reward-track .rt-preview svg { max-width: 100%; max-height: 100%; }
-reward-track .rt-cname { color: #fff; font-weight: 900; font-size: 11px; line-height: 1.15; }
+reward-track .rt-cname { color: #fff; font-weight: 900; font-size: 16px; line-height: 1.15; }
 reward-track .rt-ctype {
-  color: #d8b4fe; font-size: 9px; font-weight: 800; line-height: 1.15;
+  color: #d8b4fe; font-size: 16px; font-weight: 800; line-height: 1.15;
   letter-spacing: 0.06em; text-transform: uppercase;
 }
 reward-track .rt-tag-for {
-  color: #facc15; font-size: 9px; font-weight: 800; line-height: 1.15; letter-spacing: 0.04em;
+  color: #facc15; font-size: 16px; font-weight: 800; line-height: 1.15; letter-spacing: 0.04em;
 }
 reward-track .rt-callout-pu {
   display: flex; align-items: center; gap: 2px; padding-left: 6px; margin-left: 2px;
   border-left: 1px solid rgba(255, 255, 255, 0.18);
-  color: #4ade80; font-weight: 900; font-size: 11px;
+  color: #4ade80; font-weight: 900; font-size: 16px;
 }
 reward-track .rt-dotwrap {
   height: 40px; display: grid; place-items: center; position: relative; z-index: 1;
 }
 reward-track .rt-dot {
   width: 28px; height: 28px; border-radius: 999px; display: grid; place-items: center;
-  font-weight: 800; font-size: 12px; background: #1f2330; color: rgba(255, 255, 255, 0.7);
+  font-weight: 800; font-size: 16px; background: #1f2330; color: rgba(255, 255, 255, 0.7);
   border: 2px solid rgba(255, 255, 255, 0.22);
 }
 reward-track .rt-dot[data-passed] { background: #facc15; color: #1a1300; border-color: #fde68a; }
@@ -1311,11 +1311,11 @@ reward-track .rt-node[data-status="locked"] .rt-under,
 reward-track .rt-node[data-status="pending"] .rt-under { opacity: 0.65; }
 reward-track .rt-caps {
   display: flex; align-items: center; gap: 2px; height: 14px; white-space: nowrap;
-  color: #fff; font-weight: 800; font-size: 11px;
+  color: #fff; font-weight: 800; font-size: 16px;
 }
 reward-track .rt-status { height: 13px; display: flex; align-items: center; }
 reward-track .rt-you-label {
-  color: #facc15; font-weight: 900; font-size: 10px; letter-spacing: 0.08em;
+  color: #facc15; font-weight: 900; font-size: 16px; letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 reward-track .rt-ready {
@@ -1340,21 +1340,21 @@ reward-track .rt-end[data-legend] {
 }
 reward-track .rt-end-head { display: flex; align-items: center; gap: 10px; }
 reward-track .rt-kicker {
-  color: #facc15; font-weight: 800; font-size: 9px; letter-spacing: 0.14em;
+  color: #facc15; font-weight: 800; font-size: 16px; letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 reward-track .rt-end[data-legend] .rt-kicker { color: #f0abfc; }
-reward-track .rt-end-title { color: #fff; font-weight: 900; font-size: 14px; }
-reward-track .rt-end-sub { margin-top: 1px; color: rgba(255, 255, 255, 0.6); font-size: 11px; }
+reward-track .rt-end-title { color: #fff; font-weight: 900; font-size: 16px; }
+reward-track .rt-end-sub { margin-top: 1px; color: rgba(255, 255, 255, 0.6); font-size: 16px; }
 reward-track .rt-end-caps {
   display: flex; align-items: center; gap: 3px; margin-top: 2px;
-  color: #fff; font-weight: 900; font-size: 12px;
+  color: #fff; font-weight: 900; font-size: 16px;
 }
 reward-track .rt-tag { align-self: stretch; }
 
 reward-track .rt-key {
   margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px;
-  color: rgba(255, 255, 255, 0.45); font-size: 11px;
+  color: rgba(255, 255, 255, 0.45); font-size: 16px;
 }
 reward-track .rt-key-item { display: inline-flex; align-items: center; gap: 5px; }
 

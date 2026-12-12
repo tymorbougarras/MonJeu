@@ -3,14 +3,14 @@ import {
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
-import { CHEAPEST_TROOP_RATIO } from "@openfront/engine/configuration/EngineConfig";
-import { AttackExecution } from "@openfront/engine/execution/AttackExecution";
-import { planBotAttacks } from "@openfront/engine/execution/nation/BotAnnexation";
-import { NationAttackBehavior } from "@openfront/engine/execution/nation/NationAttackBehavior";
-import { PlayerExecution } from "@openfront/engine/execution/PlayerExecution";
-import { Game, Player } from "@openfront/engine/game/Game";
+} from "@sovnation/engine-api/game/GameTypes";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { CHEAPEST_TROOP_RATIO } from "@sovnation/engine/configuration/EngineConfig";
+import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
+import { planBotAttacks } from "@sovnation/engine/execution/nation/BotAnnexation";
+import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";
+import { PlayerExecution } from "@sovnation/engine/execution/PlayerExecution";
+import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
 import { UseRealAttackLogic } from "./util/TestConfig";
 import { executeTicks } from "./util/utils";

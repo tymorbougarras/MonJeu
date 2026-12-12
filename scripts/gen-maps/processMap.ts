@@ -4,12 +4,12 @@ import {
   generateMap,
   MIN_ISLAND_SIZE,
   MIN_LAKE_SIZE,
-} from "@openfront/engine-lib/mapgen/GenerateMap";
-import type { RemovedBody } from "@openfront/engine-lib/mapgen/SmallBodies";
+} from "@sovnation/engine-lib/mapgen/GenerateMap";
+import type { RemovedBody } from "@sovnation/engine-lib/mapgen/SmallBodies";
 import {
   KIND_LAND,
   KIND_WATER,
-} from "@openfront/engine-lib/mapgen/TerrainBytes";
+} from "@sovnation/engine-lib/mapgen/TerrainBytes";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseLayers, sortedJSON } from "./codegen";

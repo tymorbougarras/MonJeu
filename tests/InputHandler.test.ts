@@ -2,8 +2,8 @@
 import {
   UnitType,
   MAX_UPGRADE_AMOUNT,
-} from "@openfront/engine-api/game/GameTypes";
-import { EventBus } from "@openfront/shared/EventBus";
+} from "@sovnation/engine-api/game/GameTypes";
+import { EventBus } from "@sovnation/shared/EventBus";
 import {
   AlternateViewEvent,
   AttackRatioEvent,

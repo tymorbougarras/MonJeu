@@ -1,5 +1,5 @@
-import { GameMode, RankedType } from "@openfront/engine-api/game/GameTypes";
-import { matchRules } from "@openfront/engine-api/game/MatchRules";
+import { GameMode, RankedType } from "@sovnation/engine-api/game/GameTypes";
+import { matchRules } from "@sovnation/engine-api/game/MatchRules";
 import { describe, expect, it } from "vitest";
 
 describe("matchRules", () => {

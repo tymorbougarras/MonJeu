@@ -1,6 +1,6 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
-import { UnitType } from "@openfront/engine-api/game/GameTypes";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
+import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
   zFinite,
   zInt,
@@ -8,8 +8,8 @@ import {
   zRandom,
   zRef,
   zTile,
-} from "@openfront/engine-lib/snapshot/SnapshotType";
-import { findMinimumBy } from "@openfront/engine-lib/Util";
+} from "@sovnation/engine-lib/snapshot/SnapshotType";
+import { findMinimumBy } from "@sovnation/engine-lib/Util";
 import { z } from "zod";
 import {
   Execution,

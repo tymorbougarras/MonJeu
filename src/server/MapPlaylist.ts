@@ -13,13 +13,13 @@ import {
   RankedType,
   Trios,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { GameConfig, TeamCountConfig } from "@openfront/engine-api/Schemas";
-import { SAM_CONSTRUCTION_TICKS } from "@openfront/engine-lib/configuration/Config";
-import { namedTeamSize } from "@openfront/engine-lib/game/TeamAssignment";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
-import { mapPlayerCounts } from "@openfront/shared/MapPlayerCounts";
-import { ScheduledPublicGameType } from "@openfront/shared/WireSchemas";
+} from "@sovnation/engine-api/game/GameTypes";
+import { GameConfig, TeamCountConfig } from "@sovnation/engine-api/Schemas";
+import { SAM_CONSTRUCTION_TICKS } from "@sovnation/engine-lib/configuration/Config";
+import { namedTeamSize } from "@sovnation/engine-lib/game/TeamAssignment";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { mapPlayerCounts } from "@sovnation/shared/MapPlayerCounts";
+import { ScheduledPublicGameType } from "@sovnation/shared/WireSchemas";
 import { logger } from "./Logger";
 import { getMapLandTiles } from "./MapLandTiles";
 import { MapWeights } from "./MapWeights";

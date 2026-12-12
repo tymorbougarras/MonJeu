@@ -1,12 +1,12 @@
-import { PlayerInfo, PlayerType } from "@openfront/engine-api/game/GameTypes";
-import { AttackExecution } from "@openfront/engine/execution/AttackExecution";
-import { MarkDisconnectedExecution } from "@openfront/engine/execution/MarkDisconnectedExecution";
-import { SpawnExecution } from "@openfront/engine/execution/SpawnExecution";
-import { Game } from "@openfront/engine/game/Game";
+import { PlayerInfo, PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
+import { MarkDisconnectedExecution } from "@sovnation/engine/execution/MarkDisconnectedExecution";
+import { SpawnExecution } from "@sovnation/engine/execution/SpawnExecution";
+import { Game } from "@sovnation/engine/game/Game";
 import {
   humanDisconnects,
   humanStatsSnapshot,
-} from "@openfront/engine/game/HumanStats";
+} from "@sovnation/engine/game/HumanStats";
 import { describe, expect, it } from "vitest";
 import { setup } from "../../util/Setup";
 import { executeTicks } from "../../util/utils";

@@ -5,8 +5,8 @@
  * from the file, and the trail effects resolved against the catalog.
  */
 
-import type { Cosmetics } from "@openfront/shared/CosmeticSchemas";
-import type { PlayerCosmetics } from "@openfront/shared/WireSchemas";
+import type { Cosmetics } from "@sovnation/shared/CosmeticSchemas";
+import type { PlayerCosmetics } from "@sovnation/shared/WireSchemas";
 import { colord } from "colord";
 import { createThemeSettings } from "../../../src/client/render/gl/RenderSettings";
 import {
@@ -49,7 +49,10 @@ function themeColors(
   players: PlayerStatic[],
   palette: "default" | "colorblind" = "default",
 ) {
-  const theme = new SettingsTheme(createThemeSettings(palette));
+  const theme = new SettingsTheme(
+    createThemeSettings(palette),
+    palette === "default",
+  );
   return players.map((p) =>
     theme
       .territoryColor({
@@ -101,7 +104,8 @@ describe("player appearance", () => {
     const built = buildReplayPalette(
       players,
       new Map(),
-      new SettingsTheme(createThemeSettings("colorblind")),
+      // As ThemeProvider builds it: the colour-blind palette has no two tones.
+      new SettingsTheme(createThemeSettings("colorblind"), false),
     );
     expect(built.players.map((p) => p.color)).toEqual(
       themeColors(players, "colorblind"),

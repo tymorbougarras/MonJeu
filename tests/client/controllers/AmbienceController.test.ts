@@ -1,5 +1,5 @@
-import { UnitType } from "@openfront/engine-api/game/GameTypes";
-import { EventBus } from "@openfront/shared/EventBus";
+import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { EventBus } from "@sovnation/shared/EventBus";
 import { AmbienceController } from "../../../src/client/controllers/AmbienceController";
 import { SetAmbienceEvent } from "../../../src/client/sound/Sounds";
 

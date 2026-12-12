@@ -3,7 +3,7 @@ import type {
   Progress,
   ProgressionConfig,
   TrackFlare,
-} from "@openfront/shared/ApiSchemas";
+} from "@sovnation/shared/ApiSchemas";
 import {
   html,
   LitElement,

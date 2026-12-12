@@ -1,13 +1,13 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { NukeExecution } from "@openfront/engine/execution/NukeExecution";
-import { PlayerExecution } from "@openfront/engine/execution/PlayerExecution";
-import { Game, Player } from "@openfront/engine/game/Game";
-import { tileTraversalScratch } from "@openfront/engine/game/TileTraversalScratch";
+} from "@sovnation/engine-api/game/GameTypes";
+import { NukeExecution } from "@sovnation/engine/execution/NukeExecution";
+import { PlayerExecution } from "@sovnation/engine/execution/PlayerExecution";
+import { Game, Player } from "@sovnation/engine/game/Game";
+import { tileTraversalScratch } from "@sovnation/engine/game/TileTraversalScratch";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { setup } from "../../util/Setup";
 import { TestConfig } from "../../util/TestConfig";

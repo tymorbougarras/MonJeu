@@ -1,7 +1,7 @@
-import { GameMapSize } from "@openfront/engine-api/game/GameTypes";
-import type { MapFiles } from "@openfront/engine-api/game/MapFiles";
-import { maps } from "@openfront/engine-api/game/Maps.gen";
-import { loadMapFiles } from "@openfront/shared/GameMapLoader";
+import { GameMapSize } from "@sovnation/engine-api/game/GameTypes";
+import type { MapFiles } from "@sovnation/engine-api/game/MapFiles";
+import { maps } from "@sovnation/engine-api/game/Maps.gen";
+import { loadMapFiles } from "@sovnation/shared/GameMapLoader";
 import { html, nothing, type TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { BaseModal } from "../components/BaseModal";

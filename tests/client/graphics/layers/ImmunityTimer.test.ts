@@ -1,5 +1,5 @@
-import { GameMode } from "@openfront/engine-api/game/GameTypes";
-import { EventBus } from "@openfront/shared/EventBus";
+import { GameMode } from "@sovnation/engine-api/game/GameTypes";
+import { EventBus } from "@sovnation/shared/EventBus";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ImmunityBarVisibleEvent } from "../../../../src/client/hud/layers/ImmunityTimer";
 import type { ImmunityTimer } from "../../../../src/client/hud/layers/ImmunityTimer";

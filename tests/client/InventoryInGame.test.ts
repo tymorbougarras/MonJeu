@@ -1,8 +1,8 @@
 import {
   StorePlacementSchema,
   type UserMeResponse,
-} from "@openfront/shared/ApiSchemas";
-import type { Cosmetics } from "@openfront/shared/CosmeticSchemas";
+} from "@sovnation/shared/ApiSchemas";
+import type { Cosmetics } from "@sovnation/shared/CosmeticSchemas";
 import {
   afterAll,
   afterEach,

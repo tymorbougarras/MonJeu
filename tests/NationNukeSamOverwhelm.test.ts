@@ -6,23 +6,23 @@ import {
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   Config,
   NukeMagnitude,
-} from "@openfront/engine-lib/configuration/Config";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
-import { MissileSiloExecution } from "@openfront/engine/execution/MissileSiloExecution";
-import { NationAllianceBehavior } from "@openfront/engine/execution/nation/NationAllianceBehavior";
-import { NationAttackBehavior } from "@openfront/engine/execution/nation/NationAttackBehavior";
-import { NationEmojiBehavior } from "@openfront/engine/execution/nation/NationEmojiBehavior";
-import { NationNukeBehavior } from "@openfront/engine/execution/nation/NationNukeBehavior";
-import { NukeFund } from "@openfront/engine/execution/nation/NationUtils";
-import { NationWarshipBehavior } from "@openfront/engine/execution/nation/NationWarshipBehavior";
-import { NationExecution } from "@openfront/engine/execution/NationExecution";
-import { SAMLauncherExecution } from "@openfront/engine/execution/SAMLauncherExecution";
-import { UpgradeStructureExecution } from "@openfront/engine/execution/UpgradeStructureExecution";
-import { Game, Player } from "@openfront/engine/game/Game";
+} from "@sovnation/engine-lib/configuration/Config";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { MissileSiloExecution } from "@sovnation/engine/execution/MissileSiloExecution";
+import { NationAllianceBehavior } from "@sovnation/engine/execution/nation/NationAllianceBehavior";
+import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";
+import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
+import { NationNukeBehavior } from "@sovnation/engine/execution/nation/NationNukeBehavior";
+import { NukeFund } from "@sovnation/engine/execution/nation/NationUtils";
+import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
+import { NationExecution } from "@sovnation/engine/execution/NationExecution";
+import { SAMLauncherExecution } from "@sovnation/engine/execution/SAMLauncherExecution";
+import { UpgradeStructureExecution } from "@sovnation/engine/execution/UpgradeStructureExecution";
+import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
 import { TestConfig } from "./util/TestConfig";
 import { executeTicks } from "./util/utils";

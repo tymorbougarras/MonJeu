@@ -1,6 +1,6 @@
-import { GameMap, TileRef } from "@openfront/engine-api/game/GameMap";
-import { PlayerID, UnitType } from "@openfront/engine-api/game/GameTypes";
-import { UnitLike, UnitPredicate } from "@openfront/engine-api/game/ReadViews";
+import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
+import { PlayerID, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { UnitLike, UnitPredicate } from "@sovnation/engine-api/game/ReadViews";
 import { SnapshotError } from "../snapshot/SnapshotType";
 
 export class UnitGrid<U extends UnitLike = UnitLike> {

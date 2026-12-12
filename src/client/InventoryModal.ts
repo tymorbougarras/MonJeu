@@ -1,5 +1,5 @@
-import { UserMeResponse } from "@openfront/shared/ApiSchemas";
-import { assetUrl } from "@openfront/shared/AssetUrls";
+import { UserMeResponse } from "@sovnation/shared/ApiSchemas";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
 import {
   Cosmetics,
   Effect,
@@ -10,7 +10,7 @@ import {
   ownsPlayerCard,
   Pattern,
   Skin,
-} from "@openfront/shared/CosmeticSchemas";
+} from "@sovnation/shared/CosmeticSchemas";
 import type { TemplateResult } from "lit";
 import { html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";

@@ -1,4 +1,4 @@
-import { zb } from "@openfront/zbin";
+import { zb } from "@sovnation/zbin";
 import { z } from "zod/v4";
 import { MAX_CARD_TRACKERS, TrackerStatSchema } from "./CardTrackers";
 import { CosmeticNameSchema } from "./CosmeticSchemas";

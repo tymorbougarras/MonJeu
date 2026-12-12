@@ -3,14 +3,14 @@ import {
   Nation,
   PlayerInfo,
   PlayerType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   AdditionalNation,
   Nation as ManifestNation,
-} from "@openfront/engine-api/game/MapFiles";
-import { GameStartInfo } from "@openfront/engine-api/Schemas";
-import { nationPickForGame } from "@openfront/engine-lib/game/NationCount";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
+} from "@sovnation/engine-api/game/MapFiles";
+import { GameStartInfo } from "@sovnation/engine-api/Schemas";
+import { nationPickForGame } from "@sovnation/engine-lib/game/NationCount";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 
 /**
  * Creates the nations array for a game, picked by nationPickForGame

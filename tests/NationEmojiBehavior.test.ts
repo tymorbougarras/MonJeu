@@ -5,10 +5,10 @@ import {
   PlayerInfo,
   PlayerType,
   Relation,
-} from "@openfront/engine-api/game/GameTypes";
-import { flattenedEmojiTable } from "@openfront/engine-api/Schemas";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
-import { EmojiExecution } from "@openfront/engine/execution/EmojiExecution";
+} from "@sovnation/engine-api/game/GameTypes";
+import { flattenedEmojiTable } from "@sovnation/engine-api/Schemas";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { EmojiExecution } from "@sovnation/engine/execution/EmojiExecution";
 import {
   EMOJI_CLOWN,
   EMOJI_CONFUSED,
@@ -17,8 +17,8 @@ import {
   EMOJI_LOVE,
   EMOJI_VICTORY,
   NationEmojiBehavior,
-} from "@openfront/engine/execution/nation/NationEmojiBehavior";
-import { Game, Player } from "@openfront/engine/game/Game";
+} from "@sovnation/engine/execution/nation/NationEmojiBehavior";
+import { Game, Player } from "@sovnation/engine/game/Game";
 import { MockInstance } from "vitest";
 import { setup } from "./util/Setup";
 

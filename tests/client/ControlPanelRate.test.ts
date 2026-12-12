@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { EventBus } from "@openfront/shared/EventBus";
+import { EventBus } from "@sovnation/shared/EventBus";
 import type { ControlPanel } from "../../src/client/hud/layers/ControlPanel";
 // Side-effect import: registers <control-panel>.
 import "../../src/client/hud/layers/ControlPanel";

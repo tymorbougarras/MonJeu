@@ -1,4 +1,4 @@
-import type { FxLayer } from "@openfront/shared/CardBackgroundAnimation";
+import type { FxLayer } from "@sovnation/shared/CardBackgroundAnimation";
 import { describe, expect, it } from "vitest";
 import {
   driftOffset,

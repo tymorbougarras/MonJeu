@@ -5,17 +5,17 @@ import {
   GameMode,
   GameType,
   Trios,
-} from "@openfront/engine-api/game/GameTypes";
-import { LOBBY_LABEL_MAX } from "@openfront/engine-lib/Util";
-import { GameEnv } from "@openfront/shared/configuration/Env";
-import { sanitizeLobbyLabel } from "@openfront/shared/SharedUtil";
+} from "@sovnation/engine-api/game/GameTypes";
+import { LOBBY_LABEL_MAX } from "@sovnation/engine-lib/Util";
+import { GameEnv } from "@sovnation/shared/configuration/Env";
+import { sanitizeLobbyLabel } from "@sovnation/shared/SharedUtil";
 import {
   FEATURED_LOBBY_AUTO_START_MS,
   HOSTED_LOBBY_AUTO_START_MS,
   LobbyLabelSchema,
   MAX_HOSTED_LOBBIES,
   MAX_HOSTED_LOBBY_PLAYERS,
-} from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/WireSchemas";
 import EventEmitter from "events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";

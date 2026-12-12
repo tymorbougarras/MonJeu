@@ -1,11 +1,11 @@
-import { RankedType } from "@openfront/engine-api/game/GameTypes";
+import { RankedType } from "@sovnation/engine-api/game/GameTypes";
 import {
   PlayerLeaderboardEntry,
   RankedLeaderboardEntry,
   RankedLeaderboardResponse,
   SeasonStandingsResponse,
-} from "@openfront/shared/ApiSchemas";
-import { assetUrl } from "@openfront/shared/AssetUrls";
+} from "@sovnation/shared/ApiSchemas";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { html, LitElement, nothing, PropertyValues, TemplateResult } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";
 import {

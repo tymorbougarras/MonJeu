@@ -18,16 +18,16 @@
  * tests rely on that.
  */
 
-import type { TileRef } from "@openfront/engine-api/game/GameMap";
+import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import type {
   PlayerType,
   Team,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { GameUpdateType } from "@openfront/engine-api/game/GameUpdates";
-import type { ClientID } from "@openfront/engine-api/Schemas";
-import type { Config } from "@openfront/engine-lib/configuration/Config";
-import type { PlayerCard } from "@openfront/shared/PlayerCardSchemas";
+} from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import type { ClientID } from "@sovnation/engine-api/Schemas";
+import type { Config } from "@sovnation/engine-lib/configuration/Config";
+import type { PlayerCard } from "@sovnation/shared/PlayerCardSchemas";
 import { type Colord, colord } from "colord";
 import { OWNER_MASK } from "../render/gl/utils/TileCodec";
 import type {

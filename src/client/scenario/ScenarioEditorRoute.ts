@@ -5,8 +5,8 @@
  * ScenarioEditor so Main and the menu can use it without loading the editor.
  */
 
-import { GAME_ID_REGEX } from "@openfront/engine-api/Schemas";
-import type { UserMeResponse } from "@openfront/shared/ApiSchemas";
+import { GAME_ID_REGEX } from "@sovnation/engine-api/Schemas";
+import type { UserMeResponse } from "@sovnation/shared/ApiSchemas";
 
 /**
  * The admin-granted account flare that, like owning the Deluxe DLC on Steam,

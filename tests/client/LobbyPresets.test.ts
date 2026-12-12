@@ -3,7 +3,7 @@ import {
   GameMapType,
   GameMode,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LobbyPresetControls } from "../../src/client/components/LobbyPresetControls";
 import {

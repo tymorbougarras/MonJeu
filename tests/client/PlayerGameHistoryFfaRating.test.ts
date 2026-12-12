@@ -1,4 +1,4 @@
-import type { FfaRatingGameDelta } from "@openfront/shared/ApiSchemas";
+import type { FfaRatingGameDelta } from "@sovnation/shared/ApiSchemas";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../src/client/Api", () => ({

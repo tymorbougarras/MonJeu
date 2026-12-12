@@ -1,6 +1,6 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
-import { PlayerType, TerraNullius } from "@openfront/engine-api/game/GameTypes";
-import { AllPlayersStats, ClientID } from "@openfront/engine-api/Schemas";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
+import { PlayerType, TerraNullius } from "@sovnation/engine-api/game/GameTypes";
+import { AllPlayersStats, ClientID } from "@sovnation/engine-api/Schemas";
 import {
   ALLIANCE_INDEX_BROKEN_BY_OTHER,
   ALLIANCE_INDEX_EXPIRED,
@@ -52,8 +52,8 @@ import {
   unitTypeToBoatUnit,
   unitTypeToBombUnit,
   unitTypeToOtherUnit,
-} from "@openfront/engine-api/StatsSchemas";
-import { snapshotType } from "@openfront/engine-lib/snapshot/SnapshotType";
+} from "@sovnation/engine-api/StatsSchemas";
+import { snapshotType } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Player } from "./Game";
 import { Stats } from "./Stats";

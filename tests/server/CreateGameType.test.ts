@@ -1,9 +1,9 @@
-import { CustomGameMap, GameType } from "@openfront/engine-api/game/GameTypes";
-import { GameConfigPatchSchema } from "@openfront/engine-api/Schemas";
+import { CustomGameMap, GameType } from "@sovnation/engine-api/game/GameTypes";
+import { GameConfigPatchSchema } from "@sovnation/engine-api/Schemas";
 import {
   CreateGameInputSchema,
   isPrivateGameInput,
-} from "@openfront/shared/WorkerSchemas";
+} from "@sovnation/shared/WorkerSchemas";
 import { describe, expect, it } from "vitest";
 import { testGameConfig } from "../util/Wire";
 

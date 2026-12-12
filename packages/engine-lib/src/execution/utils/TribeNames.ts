@@ -1,9 +1,9 @@
-import type { GameMapId } from "@openfront/engine-api/game/GameTypes";
+import type { GameMapId } from "@sovnation/engine-api/game/GameTypes";
 import {
   type CustomTribe,
   type MapInfo,
   maps,
-} from "@openfront/engine-api/game/Maps.gen";
+} from "@sovnation/engine-api/game/Maps.gen";
 import tribeNameThemesData from "resources/tribeNameThemes.json";
 
 export interface TribeNameData {

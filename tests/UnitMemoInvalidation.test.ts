@@ -1,14 +1,14 @@
-import { TileRef } from "@openfront/engine-api/game/GameMap";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { Game, Player } from "@openfront/engine/game/Game";
+} from "@sovnation/engine-api/game/GameTypes";
+import { Game, Player } from "@sovnation/engine/game/Game";
 import {
   WaterPathFinder,
   WaterPathMemo,
-} from "@openfront/engine/pathfinding/PathFinder";
+} from "@sovnation/engine/pathfinding/PathFinder";
 import { setup } from "./util/Setup";
 
 let game: Game;

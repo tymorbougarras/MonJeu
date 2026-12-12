@@ -9,21 +9,21 @@
 import {
   type EditorCommand,
   MAX_TERRAIN_BATCH,
-} from "@openfront/engine-api/EditorCommands";
-import { GameMap, TileRef } from "@openfront/engine-api/game/GameMap";
+} from "@sovnation/engine-api/EditorCommands";
+import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   CustomGameMap,
   GameMapSize,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { GameUpdateViewData } from "@openfront/engine-api/game/GameUpdates";
-import { MapManifest } from "@openfront/engine-api/game/MapFiles";
-import { GameStartInfo } from "@openfront/engine-api/Schemas";
-import { GameMapImpl } from "@openfront/engine-lib/game/GameMapImpl";
-import { PseudoRandom } from "@openfront/engine-lib/PseudoRandom";
-import { createGameRunner, GameRunner } from "@openfront/engine/GameRunner";
-import { snapshotGame } from "@openfront/engine/snapshot/GameSnapshot";
-import { loadMapFiles } from "@openfront/shared/GameMapLoader";
+} from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateViewData } from "@sovnation/engine-api/game/GameUpdates";
+import { MapManifest } from "@sovnation/engine-api/game/MapFiles";
+import { GameStartInfo } from "@sovnation/engine-api/Schemas";
+import { GameMapImpl } from "@sovnation/engine-lib/game/GameMapImpl";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { createGameRunner, GameRunner } from "@sovnation/engine/GameRunner";
+import { snapshotGame } from "@sovnation/engine/snapshot/GameSnapshot";
+import { loadMapFiles } from "@sovnation/shared/GameMapLoader";
 import fs from "fs";
 import path from "path";
 import { scriptedGameStart, TestDataMapLoader } from "../../util/ScriptedGame";

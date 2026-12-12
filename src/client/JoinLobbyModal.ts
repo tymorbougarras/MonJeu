@@ -3,15 +3,15 @@ import {
   GameMode,
   GameType,
   maps,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   ClientID,
   GAME_ID_REGEX,
   GameConfig,
-} from "@openfront/engine-api/Schemas";
-import { assetUrl } from "@openfront/shared/AssetUrls";
-import { EventBus } from "@openfront/shared/EventBus";
-import { boostWouldMoveLobby } from "@openfront/shared/LobbyBoost";
+} from "@sovnation/engine-api/Schemas";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
+import { EventBus } from "@sovnation/shared/EventBus";
+import { boostWouldMoveLobby } from "@sovnation/shared/LobbyBoost";
 import {
   ClientInfo,
   GameInfo,
@@ -21,7 +21,7 @@ import {
   PublicGames,
   ScheduledPublicGameType,
   ScheduledPublicGameTypeSchema,
-} from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/WireSchemas";
 import { html, nothing, PropertyValues, TemplateResult } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";
 import { ClientEnv } from "src/client/ClientEnv";

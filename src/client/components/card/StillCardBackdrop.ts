@@ -1,5 +1,5 @@
-import { assetUrl } from "@openfront/shared/AssetUrls";
-import type { Cosmetics } from "@openfront/shared/CosmeticSchemas";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
+import type { Cosmetics } from "@sovnation/shared/CosmeticSchemas";
 
 // A card background as a still backdrop behind text that isn't a card: the
 // lobby name tag and the hover player summary. Never animated: these places

@@ -2,7 +2,7 @@ import type {
   NewsItem,
   StorePlacement,
   StreamsFeed,
-} from "@openfront/shared/ApiSchemas";
+} from "@sovnation/shared/ApiSchemas";
 import {
   ClaimAllRewardsResponse,
   ClaimAllRewardsResponseSchema,
@@ -61,12 +61,12 @@ import {
   UserMeResponse,
   UserMeResponseSchema,
   VisibilityResponseSchema,
-} from "@openfront/shared/ApiSchemas";
+} from "@sovnation/shared/ApiSchemas";
 import {
   AnalyticsRecord,
   ArchivedAnalyticsRecordSchema,
   GameInfo,
-} from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/WireSchemas";
 import jingleJamFallback from "resources/jinglejam.json";
 import newsItemsFallback from "resources/news.json";
 import streamsFallback from "resources/streams.json";

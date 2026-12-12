@@ -1,12 +1,12 @@
-import type { ClientID, GameID } from "@openfront/engine-api/Schemas";
-import { UserMeResponse } from "@openfront/shared/ApiSchemas";
-import { assetUrl } from "@openfront/shared/AssetUrls";
+import type { ClientID, GameID } from "@sovnation/engine-api/Schemas";
+import { UserMeResponse } from "@sovnation/shared/ApiSchemas";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
 import {
   Cosmetics,
   Effect,
   isNukeExplosionEffect,
-} from "@openfront/shared/CosmeticSchemas";
-import { PlayerCosmetics } from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/CosmeticSchemas";
+import { PlayerCosmetics } from "@sovnation/shared/WireSchemas";
 import { html, LitElement, nothing, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { getUserMe } from "../Api";

@@ -9,8 +9,8 @@ import {
   Pattern,
   Skin,
   Subscription,
-} from "@openfront/shared/CosmeticSchemas";
-import { PlayerPattern } from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/CosmeticSchemas";
+import { PlayerPattern } from "@sovnation/shared/WireSchemas";
 import { html, LitElement, nothing, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { ResolvedCosmetic } from "../Cosmetics";

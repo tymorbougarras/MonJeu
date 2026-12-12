@@ -23,17 +23,17 @@ import {
   CustomGameMap,
   GameMapSize,
   PlayerType,
-} from "@openfront/engine-api/game/GameTypes";
-import type { MapFiles } from "@openfront/engine-api/game/MapFiles";
+} from "@sovnation/engine-api/game/GameTypes";
+import type { MapFiles } from "@sovnation/engine-api/game/MapFiles";
 import {
   type MapManifest,
   MapManifestSchema,
-} from "@openfront/engine-api/game/MapManifest";
+} from "@sovnation/engine-api/game/MapManifest";
 import type {
   SnapshotHeader,
   SnapshotHeaderPlayer,
-} from "@openfront/engine-api/game/SnapshotHeader";
-import { ID, SCENARIO_TEAMS } from "@openfront/engine-api/Schemas";
+} from "@sovnation/engine-api/game/SnapshotHeader";
+import { ID, SCENARIO_TEAMS } from "@sovnation/engine-api/Schemas";
 import { z } from "zod";
 import {
   gunzipInBrowser,

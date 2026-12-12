@@ -17,7 +17,7 @@ import {
   type Effect,
   type Pattern,
   type Skin,
-} from "@openfront/shared/CosmeticSchemas";
+} from "@sovnation/shared/CosmeticSchemas";
 import { z } from "zod";
 import type { ResolvedCosmetic } from "../Cosmetics";
 

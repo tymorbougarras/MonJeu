@@ -4,16 +4,16 @@ import {
   GameMapType,
   GameMode,
   GameType,
-} from "@openfront/engine-api/game/GameTypes";
-import { GameConfig } from "@openfront/engine-api/Schemas";
+} from "@sovnation/engine-api/game/GameTypes";
+import { GameConfig } from "@sovnation/engine-api/Schemas";
 import {
   GOLD_INDEX_STEAL,
   GOLD_INDEX_TRADE,
   GOLD_INDEX_TRAIN_OTHER,
   GOLD_INDEX_TRAIN_SELF,
   GOLD_INDEX_WAR,
-} from "@openfront/engine-api/StatsSchemas";
-import { AnalyticsRecord } from "@openfront/shared/WireSchemas";
+} from "@sovnation/engine-api/StatsSchemas";
+import { AnalyticsRecord } from "@sovnation/shared/WireSchemas";
 import {
   Ranking,
   RankType,

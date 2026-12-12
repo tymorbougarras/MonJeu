@@ -3,7 +3,7 @@
 // dictionary-mapped sender id, wrapped in a turn message — the shape zbin is
 // designed for. Verifies cross-peer context sync, JSON-path equivalence,
 // escape-path ids, and byte budgets.
-import { zb, ZbDecodeError } from "@openfront/zbin";
+import { zb, ZbDecodeError } from "@sovnation/zbin";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 

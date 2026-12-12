@@ -1,7 +1,7 @@
 import {
   type Cosmetics,
   ownsPlayerCard,
-} from "@openfront/shared/CosmeticSchemas";
+} from "@sovnation/shared/CosmeticSchemas";
 import {
   type CardItem,
   type CardItemType,

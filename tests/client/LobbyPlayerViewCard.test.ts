@@ -1,7 +1,7 @@
-import { GameMode } from "@openfront/engine-api/game/GameTypes";
-import type { UserMeResponse } from "@openfront/shared/ApiSchemas";
-import type { Cosmetics } from "@openfront/shared/CosmeticSchemas";
-import type { ClientInfo } from "@openfront/shared/WireSchemas";
+import { GameMode } from "@sovnation/engine-api/game/GameTypes";
+import type { UserMeResponse } from "@sovnation/shared/ApiSchemas";
+import type { Cosmetics } from "@sovnation/shared/CosmeticSchemas";
+import type { ClientInfo } from "@sovnation/shared/WireSchemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../../src/client/components/LobbyPlayerView";
 import { resetCardBackdropLoadsForTests } from "../../src/client/components/card/StillCardBackdrop";

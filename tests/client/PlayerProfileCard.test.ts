@@ -68,7 +68,7 @@ vi.mock(
   },
 );
 
-import { PlayerProfileSchema } from "@openfront/shared/ApiSchemas";
+import { PlayerProfileSchema } from "@sovnation/shared/ApiSchemas";
 import type { PlayerCardView } from "../../src/client/components/card/PlayerCardModel";
 import { modalRouter } from "../../src/client/ModalRouter";
 import { initNavigation } from "../../src/client/Navigation";

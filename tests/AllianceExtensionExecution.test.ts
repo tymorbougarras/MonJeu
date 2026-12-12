@@ -1,7 +1,7 @@
-import { MessageType, PlayerType } from "@openfront/engine-api/game/GameTypes";
-import { AllianceExtensionExecution } from "@openfront/engine/execution/alliance/AllianceExtensionExecution";
-import { AllianceRequestExecution } from "@openfront/engine/execution/alliance/AllianceRequestExecution";
-import { Game, Player } from "@openfront/engine/game/Game";
+import { MessageType, PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import { AllianceExtensionExecution } from "@sovnation/engine/execution/alliance/AllianceExtensionExecution";
+import { AllianceRequestExecution } from "@sovnation/engine/execution/alliance/AllianceRequestExecution";
+import { Game, Player } from "@sovnation/engine/game/Game";
 import { playerInfo, setup } from "./util/Setup";
 
 let game: Game;

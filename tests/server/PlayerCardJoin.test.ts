@@ -1,16 +1,16 @@
-import { GameMode, GameType } from "@openfront/engine-api/game/GameTypes";
-import { GameConfig } from "@openfront/engine-api/Schemas";
-import { Cosmetics } from "@openfront/shared/CosmeticSchemas";
-import { PlayerCard } from "@openfront/shared/PlayerCardSchemas";
+import { GameMode, GameType } from "@sovnation/engine-api/game/GameTypes";
+import { GameConfig } from "@sovnation/engine-api/Schemas";
+import { Cosmetics } from "@sovnation/shared/CosmeticSchemas";
+import { PlayerCard } from "@sovnation/shared/PlayerCardSchemas";
 import {
   GameInfo,
   ServerMessage,
   WireGameStartInfo,
-} from "@openfront/shared/WireSchemas";
+} from "@sovnation/shared/WireSchemas";
 import {
   decodeServerMessage,
   encodeServerMessage,
-} from "@openfront/shared/ZbinWire";
+} from "@sovnation/shared/ZbinWire";
 import { describe, expect, it } from "vitest";
 import { NameVisibility } from "../../src/server/NameVisibility";
 import {

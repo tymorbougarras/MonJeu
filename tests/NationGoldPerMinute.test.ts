@@ -29,11 +29,11 @@ import {
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { EngineConfig } from "@openfront/engine/configuration/EngineConfig";
-import { NationExecution } from "@openfront/engine/execution/NationExecution";
-import { RecomputeRailClusterExecution } from "@openfront/engine/execution/RecomputeRailClusterExecution";
-import { Game, Player } from "@openfront/engine/game/Game";
+} from "@sovnation/engine-api/game/GameTypes";
+import { EngineConfig } from "@sovnation/engine/configuration/EngineConfig";
+import { NationExecution } from "@sovnation/engine/execution/NationExecution";
+import { RecomputeRailClusterExecution } from "@sovnation/engine/execution/RecomputeRailClusterExecution";
+import { Game, Player } from "@sovnation/engine/game/Game";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";

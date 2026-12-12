@@ -1,4 +1,4 @@
-// The public face of @openfront/cosmetic-preview: the store's own cosmetic
+// The public face of @sovnation/cosmetic-preview: the store's own cosmetic
 // preview (CosmeticRenderCanvas), packaged for other OpenFront apps — the
 // dashboard first (openfrontio/opendash#74) — so they show a cosmetic exactly
 // as the store does instead of reimplementing the renderer.

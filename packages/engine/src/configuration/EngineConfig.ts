@@ -8,18 +8,18 @@ import {
   TerraNullius,
   Tick,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { PlayerLike } from "@openfront/engine-api/game/ReadViews";
-import { TeamCountConfig } from "@openfront/engine-api/Schemas";
-import { NukeType } from "@openfront/engine-api/StatsSchemas";
-import { Config } from "@openfront/engine-lib/configuration/Config";
-import { exp, log, pow2 } from "@openfront/engine-lib/DetMath";
+} from "@sovnation/engine-api/game/GameTypes";
+import { PlayerLike } from "@sovnation/engine-api/game/ReadViews";
+import { TeamCountConfig } from "@sovnation/engine-api/Schemas";
+import { NukeType } from "@sovnation/engine-api/StatsSchemas";
+import { Config } from "@sovnation/engine-lib/configuration/Config";
+import { exp, log, pow2 } from "@sovnation/engine-lib/DetMath";
 import {
   assertNever,
   sigmoid,
   toInt,
   within,
-} from "@openfront/engine-lib/Util";
+} from "@sovnation/engine-lib/Util";
 import type { EngineUnitInfo, Game, Player, Unit } from "../game/Game";
 
 export interface AttackLogicInput {

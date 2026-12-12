@@ -5,7 +5,7 @@
  * (tests/core/mapgen tests the rules themselves).
  */
 
-import { authoredTerrain } from "@openfront/engine-api/EditorCommands";
+import { authoredTerrain } from "@sovnation/engine-api/EditorCommands";
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";

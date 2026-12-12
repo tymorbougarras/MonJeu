@@ -4,13 +4,13 @@ import {
   PlayerType,
   UnitType,
   type GameUpdates,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   GameUpdateType,
   type GameUpdateViewData,
   type PlayerUpdate,
   type UnitUpdate,
-} from "@openfront/engine-api/game/GameUpdates";
+} from "@sovnation/engine-api/game/GameUpdates";
 
 function emptyUpdates(): GameUpdates {
   const updates = {} as Record<number, unknown[]>;

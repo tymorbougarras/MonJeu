@@ -1,4 +1,4 @@
-import { Cell } from "@openfront/engine-api/game/GameTypes";
+import { Cell } from "@sovnation/engine-api/game/GameTypes";
 import { describe, expect, test } from "vitest";
 import {
   alignClusterOrder,

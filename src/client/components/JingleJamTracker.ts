@@ -1,4 +1,4 @@
-import type { JingleJamFeed } from "@openfront/shared/ApiSchemas";
+import type { JingleJamFeed } from "@sovnation/shared/ApiSchemas";
 import { html, LitElement, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import {

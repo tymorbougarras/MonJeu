@@ -9,41 +9,41 @@
 import type {
   EditorCommand,
   ScenarioTeam,
-} from "@openfront/engine-api/EditorCommands";
-import { TileRef } from "@openfront/engine-api/game/GameMap";
+} from "@sovnation/engine-api/EditorCommands";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   ColoredTeams,
   CustomGameMap,
   GameMapSize,
   GameMode,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   ErrorUpdate,
   GameUpdateViewData,
-} from "@openfront/engine-api/game/GameUpdates";
-import { MapFiles } from "@openfront/engine-api/game/MapFiles";
-import { GameStartInfo } from "@openfront/engine-api/Schemas";
-import { GameMapImpl } from "@openfront/engine-lib/game/GameMapImpl";
-import { AllianceExtensionExecution } from "@openfront/engine/execution/alliance/AllianceExtensionExecution";
-import { CityExecution } from "@openfront/engine/execution/CityExecution";
-import { DefensePostExecution } from "@openfront/engine/execution/DefensePostExecution";
-import { DoomsdayClockExecution } from "@openfront/engine/execution/DoomsdayClockExecution";
-import { FactoryExecution } from "@openfront/engine/execution/FactoryExecution";
-import { MissileSiloExecution } from "@openfront/engine/execution/MissileSiloExecution";
-import { NationExecution } from "@openfront/engine/execution/NationExecution";
-import { PlayerExecution } from "@openfront/engine/execution/PlayerExecution";
-import { PortExecution } from "@openfront/engine/execution/PortExecution";
-import { RecomputeRailClusterExecution } from "@openfront/engine/execution/RecomputeRailClusterExecution";
-import { SAMLauncherExecution } from "@openfront/engine/execution/SAMLauncherExecution";
-import { WarshipExecution } from "@openfront/engine/execution/WarshipExecution";
-import { WinCheckExecution } from "@openfront/engine/execution/WinCheckExecution";
-import { Execution, Game } from "@openfront/engine/game/Game";
+} from "@sovnation/engine-api/game/GameUpdates";
+import { MapFiles } from "@sovnation/engine-api/game/MapFiles";
+import { GameStartInfo } from "@sovnation/engine-api/Schemas";
+import { GameMapImpl } from "@sovnation/engine-lib/game/GameMapImpl";
+import { AllianceExtensionExecution } from "@sovnation/engine/execution/alliance/AllianceExtensionExecution";
+import { CityExecution } from "@sovnation/engine/execution/CityExecution";
+import { DefensePostExecution } from "@sovnation/engine/execution/DefensePostExecution";
+import { DoomsdayClockExecution } from "@sovnation/engine/execution/DoomsdayClockExecution";
+import { FactoryExecution } from "@sovnation/engine/execution/FactoryExecution";
+import { MissileSiloExecution } from "@sovnation/engine/execution/MissileSiloExecution";
+import { NationExecution } from "@sovnation/engine/execution/NationExecution";
+import { PlayerExecution } from "@sovnation/engine/execution/PlayerExecution";
+import { PortExecution } from "@sovnation/engine/execution/PortExecution";
+import { RecomputeRailClusterExecution } from "@sovnation/engine/execution/RecomputeRailClusterExecution";
+import { SAMLauncherExecution } from "@sovnation/engine/execution/SAMLauncherExecution";
+import { WarshipExecution } from "@sovnation/engine/execution/WarshipExecution";
+import { WinCheckExecution } from "@sovnation/engine/execution/WinCheckExecution";
+import { Execution, Game } from "@sovnation/engine/game/Game";
 import {
   createGameRunner,
   createGameRunnerFromSnapshot,
   GameRunner,
-} from "@openfront/engine/GameRunner";
+} from "@sovnation/engine/GameRunner";
 import { scriptedGameStart } from "../../util/ScriptedGame";
 
 const W = 200;

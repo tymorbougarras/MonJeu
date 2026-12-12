@@ -1,12 +1,12 @@
-import { GameMap, TileRef } from "@openfront/engine-api/game/GameMap";
+import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   Cell,
   PlayerType,
   Structures,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { zInt, zPlayerRef } from "@openfront/engine-lib/snapshot/SnapshotType";
-import { getMode, simpleHash } from "@openfront/engine-lib/Util";
+} from "@sovnation/engine-api/game/GameTypes";
+import { zInt, zPlayerRef } from "@sovnation/engine-lib/snapshot/SnapshotType";
+import { getMode, simpleHash } from "@sovnation/engine-lib/Util";
 import { z } from "zod";
 import { EngineConfig } from "../configuration/EngineConfig";
 import { Execution, Game, Player } from "../game/Game";

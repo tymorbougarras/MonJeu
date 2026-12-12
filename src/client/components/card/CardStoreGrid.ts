@@ -1,10 +1,10 @@
-import type { StorePlacement } from "@openfront/shared/ApiSchemas";
+import type { StorePlacement } from "@sovnation/shared/ApiSchemas";
 import {
   type CardTracker,
   type Cosmetics,
   ownsPlayerCard,
-} from "@openfront/shared/CosmeticSchemas";
-import type { LevelBadge } from "@openfront/shared/LevelBadgeWire";
+} from "@sovnation/shared/CosmeticSchemas";
+import type { LevelBadge } from "@sovnation/shared/LevelBadgeWire";
 import {
   html,
   LitElement,

@@ -1,12 +1,12 @@
-import type { EditorCommand } from "@openfront/engine-api/EditorCommands";
-import { TileRef } from "@openfront/engine-api/game/GameMap";
+import type { EditorCommand } from "@sovnation/engine-api/EditorCommands";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   PlayerID,
   PlayerInfo,
   PlayerType,
   Structures,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import { Game, Player, Unit } from "../game/Game";
 
 /**

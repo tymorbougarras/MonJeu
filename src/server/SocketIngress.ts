@@ -1,11 +1,11 @@
-import { ClientID, Intent } from "@openfront/engine-api/Schemas";
-import { CloseCode, CloseReason } from "@openfront/shared/CloseCodes";
+import { ClientID, Intent } from "@sovnation/engine-api/Schemas";
+import { CloseCode, CloseReason } from "@sovnation/shared/CloseCodes";
 import {
   ClientMessage,
   ClientMessageSchema,
-} from "@openfront/shared/WireSchemas";
-import { decodeClientMessageUnvalidated } from "@openfront/shared/ZbinWire";
-import { ZbContext } from "@openfront/zbin";
+} from "@sovnation/shared/WireSchemas";
+import { decodeClientMessageUnvalidated } from "@sovnation/shared/ZbinWire";
+import { ZbContext } from "@sovnation/zbin";
 import { Logger } from "winston";
 import { z } from "zod";
 import { Client } from "./Client";

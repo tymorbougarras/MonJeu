@@ -1,4 +1,4 @@
-import { GameMode, RankedType } from "@openfront/engine-api/game/GameTypes";
+import { GameMode, RankedType } from "@sovnation/engine-api/game/GameTypes";
 import { describe, expect, it, vi } from "vitest";
 import {
   consumeRequeueUrl,

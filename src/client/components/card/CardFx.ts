@@ -1,11 +1,11 @@
-import { assetUrl } from "@openfront/shared/AssetUrls";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
 import {
   type FlickerRate,
   type FxLayer,
   FX_DEFAULTS,
   type LayerAnimation,
   LayerAnimationSchema,
-} from "@openfront/shared/CardBackgroundAnimation";
+} from "@sovnation/shared/CardBackgroundAnimation";
 import { prefersReducedMotion } from "../../utilities/ReducedMotion";
 
 // Effect layers for animated card backgrounds: the effect maths (pure, so

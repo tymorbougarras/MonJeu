@@ -8,7 +8,7 @@ import {
 
 // The checks an artist's card background must pass before it's submitted,
 // from the Animated Card Backgrounds artist guide. Pure: the dashboard's
-// previewer (through @openfront/cosmetic-preview) decodes the files and hands
+// previewer (through @sovnation/cosmetic-preview) decodes the files and hands
 // over their pixels, so a rule change here reaches it on the next re-vendor.
 //
 // Issues carry a code and numbers, never text: the host writes the words.

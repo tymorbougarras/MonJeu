@@ -2,8 +2,8 @@ import {
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { UnitGrid } from "@openfront/engine-lib/game/UnitGrid";
+} from "@sovnation/engine-api/game/GameTypes";
+import { UnitGrid } from "@sovnation/engine-lib/game/UnitGrid";
 import { setup } from "./util/Setup";
 
 async function checkRange(

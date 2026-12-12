@@ -1,10 +1,10 @@
-import { UserMeResponse } from "@openfront/shared/ApiSchemas";
+import { UserMeResponse } from "@sovnation/shared/ApiSchemas";
 import {
   CloseCode,
   CloseReason,
   isTerminalClose,
-} from "@openfront/shared/CloseCodes";
-import { isCommitLike } from "@openfront/shared/ServerList";
+} from "@sovnation/shared/CloseCodes";
+import { isCommitLike } from "@sovnation/shared/ServerList";
 import { html } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { ClientEnv } from "src/client/ClientEnv";

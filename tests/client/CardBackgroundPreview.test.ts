@@ -1,4 +1,4 @@
-import { allowPageAssetUrls } from "@openfront/shared/AssetPaths";
+import { allowPageAssetUrls } from "@sovnation/shared/AssetPaths";
 import {
   afterAll,
   afterEach,

@@ -4,9 +4,9 @@ import {
   Gold,
   PlayerBuildableUnitType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { renderNumber } from "@openfront/engine-lib/Format";
-import { EventBus } from "@openfront/shared/EventBus";
+} from "@sovnation/engine-api/game/GameTypes";
+import { renderNumber } from "@sovnation/engine-lib/Format";
+import { EventBus } from "@sovnation/shared/EventBus";
 import { html, LitElement, nothing } from "lit";
 import { customElement } from "lit/decorators.js";
 import "../../components/OfIcon";
@@ -56,7 +56,7 @@ interface BuildNeeds {
 // to 36px, instead of scrolling. From 586px tall they stay 48px. Without a
 // mouse the column is 30px wide, for its 24px icons.
 const TILE =
-  "relative flex w-full items-center justify-center rounded-sm border px-0.5 text-white cursor-pointer transition-colors h-7.5 lg:min-w-11 side-bar:h-[clamp(2.25rem,calc((100dvh/var(--hud-zoom,1)-6.625rem)/10),3rem)] side-bar:min-w-6.5";
+  "relative flex w-full items-center justify-center rounded-xl border px-1.5 text-white cursor-pointer transition-colors h-13 lg:min-w-17 side-bar:h-[clamp(2.25rem,calc((100dvh/var(--hud-zoom,1)-6.625rem)/10),3rem)] side-bar:min-w-6.5";
 // The armed unit (picked, waiting for a spot on the map) is filled blue.
 const TILE_SELECTION = {
   idle: "border-white/15 pointer-fine:hover:bg-white/10 active:bg-white/15",
@@ -88,7 +88,7 @@ const ICON_STATE: Record<BuildState, string> = {
 // Without a keyboard (a touch screen nobody has typed on) there are no keys
 // to show: the column's icons are then 24px (KEYLESS).
 const CONTENT =
-  "grid min-w-0 grid-rows-[0.75rem_0.625rem] items-center gap-x-0.5 gap-y-0.5 side-bar:size-full side-bar:[container-type:size] side-bar:grid-cols-1 side-bar:grid-rows-[1fr_auto_1fr] side-bar:gap-0 side-bar:justify-items-center";
+  "grid min-w-0 grid-rows-[1.25rem_1.25rem] items-center gap-x-1 gap-y-0.5 side-bar:size-full side-bar:[container-type:size] side-bar:grid-cols-1 side-bar:grid-rows-[1fr_auto_1fr] side-bar:gap-0 side-bar:justify-items-center";
 const ICON = "col-start-1 row-span-2 side-bar:row-[2]";
 // With a key over it, the column's icon is as big as in a row: in a 26px tile
 // a larger one would touch the sides. On the shortest tiles (under 38.5px) it
@@ -136,7 +136,7 @@ const DETAILS_PRICE: Record<BuildState, string> = {
 // tooltip has it in full. The 32px is a plain length from lg: there the
 // column is sized by its content, and a percentage of it would not hold.
 const HOTKEY =
-  "col-start-2 row-start-1 justify-self-end h-[12px] min-w-[12px] max-w-8 max-lg:max-w-[min(2rem,100%)] truncate rounded-[3px] bg-white/10 px-0.5 text-center text-[10px] leading-[12px] text-white/60 side-bar:col-[1] side-bar:row-[1] side-bar:justify-self-center side-bar:my-[1.5px] side-bar:max-w-full";
+  "col-start-2 row-start-1 justify-self-end h-[18px] min-w-[18px] max-w-10 max-lg:max-w-[min(2.5rem,100%)] truncate rounded-[5px] bg-white/10 px-0.5 text-center text-[10px] leading-[18px] text-white/60 side-bar:col-[1] side-bar:row-[1] side-bar:justify-self-center side-bar:my-[1.5px] side-bar:max-w-full";
 // A column tile under 48px has no room for a key, an icon and a lock: a
 // locked unit cannot be picked, so its key goes first.
 const HOTKEY_LOCKED = "side-bar:[@container(height<46px)]:hidden";
@@ -1028,7 +1028,7 @@ export class UnitDisplay extends LitElement implements Controller {
           >
             <of-icon
               name=${icon}
-              size="20"
+              size="24"
               class="${ICON} ${ICON_STATE[state]} ${
                 hotkey
                   ? `${ICON_KEYED} ${state === "locked" ? ICON_CROWDED : ""}`
@@ -1060,7 +1060,7 @@ export class UnitDisplay extends LitElement implements Controller {
               state === "locked"
                 ? html`<of-icon
                     name="lock"
-                    size="10"
+                    size="12"
                     data-unit-lock
                     class=${LOCK}
                   ></of-icon>`

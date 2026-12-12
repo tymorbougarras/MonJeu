@@ -1,11 +1,11 @@
-import { PlayerType } from "@openfront/engine-api/game/GameTypes";
+import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
 import {
   AllianceView,
   AttackUpdate,
   GameUpdateType,
   PlayerUpdate,
-} from "@openfront/engine-api/game/GameUpdates";
-import { diffPlayerUpdate } from "@openfront/engine/game/GameUpdateUtils";
+} from "@sovnation/engine-api/game/GameUpdates";
+import { diffPlayerUpdate } from "@sovnation/engine/game/GameUpdateUtils";
 import Benchmark from "benchmark";
 
 /**

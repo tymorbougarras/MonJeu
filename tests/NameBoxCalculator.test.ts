@@ -1,4 +1,4 @@
-import { PlayerInfo, PlayerType } from "@openfront/engine-api/game/GameTypes";
+import { PlayerInfo, PlayerType } from "@sovnation/engine-api/game/GameTypes";
 import { describe, expect, it } from "vitest";
 import {
   calculateFontSize,

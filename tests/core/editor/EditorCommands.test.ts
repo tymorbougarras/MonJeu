@@ -9,25 +9,25 @@ import {
   type EditorCommand,
   SCENARIO_TEAMS,
   SetTerrainCommandSchema,
-} from "@openfront/engine-api/EditorCommands";
-import { TileRef } from "@openfront/engine-api/game/GameMap";
+} from "@sovnation/engine-api/EditorCommands";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   CustomGameMap,
   GameMapSize,
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   GameUpdateType,
   GameUpdateViewData,
   PlayerUpdate,
-} from "@openfront/engine-api/game/GameUpdates";
-import { GameStartInfo } from "@openfront/engine-api/Schemas";
-import { resolveTeamsList } from "@openfront/engine-lib/game/TeamAssignment";
-import { createGameRunner, GameRunner } from "@openfront/engine/GameRunner";
-import { snapshotGame } from "@openfront/engine/snapshot/GameSnapshot";
-import { loadMapFiles } from "@openfront/shared/GameMapLoader";
+} from "@sovnation/engine-api/game/GameUpdates";
+import { GameStartInfo } from "@sovnation/engine-api/Schemas";
+import { resolveTeamsList } from "@sovnation/engine-lib/game/TeamAssignment";
+import { createGameRunner, GameRunner } from "@sovnation/engine/GameRunner";
+import { snapshotGame } from "@sovnation/engine/snapshot/GameSnapshot";
+import { loadMapFiles } from "@sovnation/shared/GameMapLoader";
 import { scriptedGameStart, TestDataMapLoader } from "../../util/ScriptedGame";
 
 const MAP = "half_land_half_ocean";

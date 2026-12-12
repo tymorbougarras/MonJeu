@@ -4,8 +4,8 @@ import {
   PlayerInfo,
   PlayerType,
   Team,
-} from "@openfront/engine-api/game/GameTypes";
-import { maps } from "@openfront/engine-api/game/Maps.gen";
+} from "@sovnation/engine-api/game/GameTypes";
+import { maps } from "@sovnation/engine-api/game/Maps.gen";
 import {
   GameConfig,
   GameID,
@@ -15,11 +15,11 @@ import {
   Tribe,
   Turn,
   Winner,
-} from "@openfront/engine-api/Schemas";
-import { resolveTribeNameData } from "@openfront/engine-lib/execution/utils/TribeNames";
-import { nationCountForGame } from "@openfront/engine-lib/game/NationCount";
-import { humanTeams } from "@openfront/engine-lib/game/TeamAssignment";
-import { LOBBY_LABEL_MAX, simpleHash } from "@openfront/engine-lib/Util";
+} from "@sovnation/engine-api/Schemas";
+import { resolveTribeNameData } from "@sovnation/engine-lib/execution/utils/TribeNames";
+import { nationCountForGame } from "@sovnation/engine-lib/game/NationCount";
+import { humanTeams } from "@sovnation/engine-lib/game/TeamAssignment";
+import { LOBBY_LABEL_MAX, simpleHash } from "@sovnation/engine-lib/Util";
 import { customAlphabet } from "nanoid";
 import {
   GameRecord,

@@ -1,12 +1,12 @@
-import { GameMapSize, RankedType } from "@openfront/engine-api/game/GameTypes";
+import { GameMapSize, RankedType } from "@sovnation/engine-api/game/GameTypes";
 import {
   GameUpdateType,
   WinUpdate,
-} from "@openfront/engine-api/game/GameUpdates";
-import { GameStartInfo, Turn } from "@openfront/engine-api/Schemas";
-import { createGameRunner } from "@openfront/engine/GameRunner";
-import { replayWinner } from "@openfront/engine/WinnerReplay";
-import { loadMapFiles } from "@openfront/shared/GameMapLoader";
+} from "@sovnation/engine-api/game/GameUpdates";
+import { GameStartInfo, Turn } from "@sovnation/engine-api/Schemas";
+import { createGameRunner } from "@sovnation/engine/GameRunner";
+import { replayWinner } from "@sovnation/engine/WinnerReplay";
+import { loadMapFiles } from "@sovnation/shared/GameMapLoader";
 import { describe, expect, it } from "vitest";
 import { scriptedGameStart, TestDataMapLoader } from "../util/ScriptedGame";
 

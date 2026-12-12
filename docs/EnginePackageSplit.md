@@ -2,7 +2,7 @@
 
 Status: implemented (2026-10-05); see [As built](#as-built) for where it differs from the plan. Tracks [#1701](https://github.com/openfrontio/OpenFrontIO/issues/1701). The split landed; the codemod it used is [disabled](#the-codemod) until TypeScript 7.1 ships a compiler API again.
 
-One PR turns `src/core` into three npm workspace packages, `@openfront/engine-api`, `@openfront/engine` and `@openfront/shared`, with no behaviour change. It's built as ordered commits: the code changes first, each small enough to read, then one generated commit that only moves files. Analysis is against `main` at `89fe8a704`.
+One PR turns `src/core` into three npm workspace packages, `@sovnation/engine-api`, `@sovnation/engine` and `@sovnation/shared`, with no behaviour change. It's built as ordered commits: the code changes first, each small enough to read, then one generated commit that only moves files. Analysis is against `main` at `89fe8a704`.
 
 ## Scope and exit criteria
 
@@ -23,7 +23,7 @@ One PR turns `src/core` into three npm workspace packages, `@openfront/engine-ap
 **Done when:**
 
 - [ ] Nothing in `packages/engine` or `packages/engine-api` imports `src/client`, `src/server` or `packages/shared`.
-- [ ] `src/client` and `src/server` import `@openfront/engine` only through the worker entry.
+- [ ] `src/client` and `src/server` import `@sovnation/engine` only through the worker entry.
 - [ ] Tick traces (engine hash, update-stream hash, periodic full-snapshot hash) are identical to the pre-refactor baseline on every tick of every test game.
 - [ ] Wire frames are byte-identical: the zbin tests pass unchanged.
 - [ ] `tsc`, `npm test`, `npm run lint`, `npm run build-prod` and a Docker build all pass.
@@ -33,11 +33,11 @@ One PR turns `src/core` into three npm workspace packages, `@openfront/engine-ap
 
 These are defaults for the plan's open questions, chosen to keep the PR moving. Any of them can be flipped in review.
 
-1. **Names and location.** `packages/engine-api` → `@openfront/engine-api`, `packages/engine` → `@openfront/engine`, `packages/shared` → `@openfront/shared`. `zbin/` becomes `packages/zbin` → `@openfront/zbin`, because the engine's schemas use `zb` annotations. `src/client` and `src/server` stay where they are, in the root package.
+1. **Names and location.** `packages/engine-api` → `@sovnation/engine-api`, `packages/engine` → `@sovnation/engine`, `packages/shared` → `@sovnation/shared`. `zbin/` becomes `packages/zbin` → `@sovnation/zbin`, because the engine's schemas use `zb` annotations. `src/client` and `src/server` stay where they are, in the root package.
 2. **Paths inside a package mirror today's.** `src/core/game/GameMap.ts` becomes `packages/engine-api/src/game/GameMap.ts`, so the move is one destination per file and reviewers can check it from `moves.json` alone.
 3. **Packages ship TypeScript source.** Each `package.json` has `"exports": {"./*": "./src/*.ts"}` and no build step. Vite, Vitest, `tsx` and `tsc` (with `moduleResolution: bundler`) already resolve that.
-4. **Allowed imports.** `engine-api` imports only `zod`, `jose`, `@openfront/zbin` and `resources/*.json`. `engine` adds `engine-api`. `shared` may import `engine-api`, but never `engine`. Client and server import `engine-api` + `shared`, and `engine` only through its worker entry.
-5. **One temporary exception:** `src/client/replay/processor/` runs `createGameRunner` inside its own worker and may import `@openfront/engine`. It's listed in the boundary test, and the engine-host follow-up removes it.
+4. **Allowed imports.** `engine-api` imports only `zod`, `jose`, `@sovnation/zbin` and `resources/*.json`. `engine` adds `engine-api`. `shared` may import `engine-api`, but never `engine`. Client and server import `engine-api` + `shared`, and `engine` only through its worker entry.
+5. **One temporary exception:** `src/client/replay/processor/` runs `createGameRunner` inside its own worker and may import `@sovnation/engine`. It's listed in the boundary test, and the engine-host follow-up removes it.
 6. **`jose` is allowed in `engine-api`,** for `base64url` decoding in the cosmetic pattern schema. That's pure and deterministic. `dompurify` (needs a DOM) and `nanoid` (random) are not.
 7. **Formatters move into `engine-api`.** `renderNumber`/`renderTroops` keep producing the same strings, so game messages and replays don't change.
 8. **No re-export shims.** Every importer is rewritten, so the old paths stop existing in the same commit.
@@ -45,16 +45,16 @@ These are defaults for the plan's open questions, chosen to keep the PR moving. 
 
 ## Target layout
 
-The engine becomes a sealed box that only the browser worker loads; everything else talks to it through about 30 files in `engine-api`. The server imports no `@openfront/engine` code at all.
+The engine becomes a sealed box that only the browser worker loads; everything else talks to it through about 30 files in `engine-api`. The server imports no `@sovnation/engine` code at all.
 
 ```mermaid
 flowchart TD
   client["src/client<br/>UI and rendering; gains UserSettings,<br/>WorkerClient, applyStateUpdate"]
   server["src/server<br/>relay, lobbies, archive, votes"]
-  engine["@openfront/engine (~110 files)<br/>executions, *Impl, pathfinding,<br/>snapshot, GameRunner"]
-  shared["@openfront/shared (~16 files)<br/>wire + HTTP schemas, ZbinWire,<br/>env, asset URLs"]
-  api["@openfront/engine-api (~30 files)<br/>game types + enums, GameMap, updates,<br/>engine schemas, rules Config, UnitGrid, read views"]
-  zbin["@openfront/zbin"]
+  engine["@sovnation/engine (~110 files)<br/>executions, *Impl, pathfinding,<br/>snapshot, GameRunner"]
+  shared["@sovnation/shared (~16 files)<br/>wire + HTTP schemas, ZbinWire,<br/>env, asset URLs"]
+  api["@sovnation/engine-api (~30 files)<br/>game types + enums, GameMap, updates,<br/>engine schemas, rules Config, UnitGrid, read views"]
+  zbin["@sovnation/zbin"]
   client -. "worker entry only" .-> engine
   client --> shared
   client --> api
@@ -149,7 +149,7 @@ One script, `scripts/split-packages/run.ts`, built on the `typescript` compiler 
 
 1. Builds a `Program` from the root tsconfig covering `src/`, `tests/`, `scripts/`, `packages/` and `vite.config.ts`.
 2. Visits every module reference: `import`/`export … from`, `import type`, `import()`, `vi.mock`/`vi.importActual`/`vi.doMock` string arguments, and specifiers with Vite queries (`?worker&inline`). It resolves each one with the compiler's own resolver.
-3. **File moves:** if the target moved, it writes the new specifier. Inside the same package it stays relative; across a package boundary it becomes `@openfront/<pkg>/<path>` with no extension; from a package to the root app it's an error, because that edge is forbidden.
+3. **File moves:** if the target moved, it writes the new specifier. Inside the same package it stays relative; across a package boundary it becomes `@sovnation/<pkg>/<path>` with no extension; from a package to the root app it's an error, because that edge is forbidden.
 4. **Symbol moves:** splits the import declaration by name, keeping `type` modifiers, aliases and order. `import { UnitType, Game } from "./Game"` becomes two declarations, one per source file. Namespace imports and `export *` of a split file are flagged for a hand fix rather than guessed.
 5. Runs `git mv` for each file move, after rewriting specifiers inside the moved files relative to their new location.
 6. Prints a summary (files moved, specifiers rewritten per file, anything flagged) and exits non-zero if anything is flagged.
@@ -168,12 +168,12 @@ All of these land in commit 7 except where noted. CI only builds Docker in `depl
 | File                                                                | Change                                                                                                                                                                                                                                                           |
 | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `package.json`                                                      | `"workspaces": ["packages/*"]`; root keeps its dependencies. Lockfile regenerated with `npm install --package-lock-only --ignore-scripts`                                                                                                                        |
-| `packages/*/package.json`                                           | `name`, `"private": true`, `"type": "module"`, `"exports": {"./*": "./src/*.ts"}`, and the package's own deps (`engine-api`: `zod`, `jose`, `@openfront/zbin`; `shared`: adds `dompurify`, `nanoid`, `@openfront/engine-api`; `engine`: `@openfront/engine-api`) |
+| `packages/*/package.json`                                           | `name`, `"private": true`, `"type": "module"`, `"exports": {"./*": "./src/*.ts"}`, and the package's own deps (`engine-api`: `zod`, `jose`, `@sovnation/zbin`; `shared`: adds `dompurify`, `nanoid`, `@sovnation/engine-api`; `engine`: `@sovnation/engine-api`) |
 | `tsconfig.base.json` (new)                                          | Today's compiler options plus `paths` for `resources/*`. Root `tsconfig.json` extends it and swaps `zbin/**/*` for `packages/**/*` in `include`                                                                                                                  |
 | `packages/*/tsconfig.json`                                          | Extend the base; in commit 8 they narrow `lib`/`types` for `engine` + `engine-api`                                                                                                                                                                               |
 | `Dockerfile` (build + prod-deps stages)                             | Copy each `packages/<pkg>/package.json` before `npm ci`, so npm can link the workspaces                                                                                                                                                                          |
 | `Dockerfile` (final stage)                                          | `COPY packages ./packages` beside `src`; drop `COPY zbin`                                                                                                                                                                                                        |
-| `vite.config.ts`                                                    | `./src/core/AssetUrls` import becomes `@openfront/shared/AssetUrls`                                                                                                                                                                                              |
+| `vite.config.ts`                                                    | `./src/core/AssetUrls` import becomes `@sovnation/shared/AssetUrls`                                                                                                                                                                                              |
 | `scripts/buildAssetHashes.ts`                                       | `coreVersion` hashes `packages/engine/src` + `packages/engine-api/src` (+ `packages/zbin/src`), with paths prefixed by package so renames still change the hash                                                                                                  |
 | `eslint.config.js` (historical; now `.oxlintrc.json`)               | DetMath rule `files`/`ignores` globs move from `src/core/**` to `packages/engine*/src/**`; the restrictions now live in Oxlint overrides                                                                                                                         |
 | `map-generator/codegen.go` (+ its README)                           | Output path for `Maps.gen.ts` becomes `packages/engine-api/src/game/Maps.gen.ts`; rebuild and confirm `npm run gen-maps` writes the same bytes                                                                                                                   |
@@ -221,7 +221,7 @@ Run on the final branch after the merge-day regeneration; the first five also ru
 - [ ] Tick check: `tick-trace --compare .tick-baseline/` passes for all five games
 - [ ] Boundary test strict: the allowlist holds only the replay-processor exception
 - [ ] Codemod idempotent, and the move-commit diff check passes (renames + import lines only)
-- [ ] Clean install: delete `node_modules`, run `npm run inst`, and confirm `node_modules/@openfront/*` link to `packages/*`
+- [ ] Clean install: delete `node_modules`, run `npm run inst`, and confirm `node_modules/@sovnation/*` link to `packages/*`
 - [ ] `npm run build-prod` succeeds and writes `static/core-version.txt`
 - [ ] `docker build .` succeeds; the container boots and serves `/desktop/version.json` with a `coreVersion`
 - [ ] Bundle: the main client chunk contains no executions or pathfinding, and total size is within a few KB of `main`
@@ -236,9 +236,9 @@ Run on the final branch after the merge-day regeneration; the first five also ru
 | `main` squash-merges by default, which would fold the eight commits into one                                                         | Use "Create a merge commit" (allowed in repo settings; `rebase` is not). Then `.git-blame-ignore-revs` can list only commit 7, and bisect keeps the logic commits separate                                                                           |
 | CI never builds Docker; only deploy/release do                                                                                       | The Docker gate is run by hand, and the Dockerfile changes are in the tooling table                                                                                                                                                                  |
 | The final image deletes `resources/maps` ("not used by the server")                                                                  | Fine for this PR. The engine-host follow-up must keep the maps, or server-side replays can't load them                                                                                                                                               |
-| `node_modules/@openfront/*` are symlinks into `packages/`                                                                            | The final image must copy `packages/`, or the links dangle and the server dies at boot                                                                                                                                                               |
+| `node_modules/@sovnation/*` are symlinks into `packages/`                                                                            | The final image must copy `packages/`, or the links dangle and the server dies at boot                                                                                                                                                               |
 | `zbin` is imported by its root (`../../zbin`), not a subpath                                                                         | `packages/zbin/package.json` also exports `".": "./src/index.ts"`                                                                                                                                                                                    |
-| `WorkerClient` imports the worker as `./Worker.worker.ts?worker&inline`                                                              | After the move it becomes `@openfront/engine/worker/Worker.worker?worker&inline`. Vite should strip the query before resolving the export; confirm in commit 7. Fallback: a relative path into `packages/engine`, allowlisted for that one specifier |
+| `WorkerClient` imports the worker as `./Worker.worker.ts?worker&inline`                                                              | After the move it becomes `@sovnation/engine/worker/Worker.worker?worker&inline`. Vite should strip the query before resolving the export; confirm in commit 7. Fallback: a relative path into `packages/engine`, allowlisted for that one specifier |
 | `Schemas.ts` ↔ `CosmeticSchemas.ts` ↔ `PatternDecoder.ts` form a cycle today, type-only (`PlayerPattern`), so it's elided at runtime | `CosmeticRefs.ts` removes it. Any split that changes module evaluation order can surface "cannot access X before initialization" only at runtime, so the dev smoke test and a server boot are required gates                                         |
 | `Config` takes `Player \| PlayerView`; views must satisfy `PlayerLike` structurally                                                  | Return types are covariant: `owner()` on a view returns a view, which is fine if it satisfies `PlayerLike`. Mismatches get small adapter methods on the view, never engine changes                                                                   |
 | `TerraNulliusImpl` is used by the client but implements an engine interface                                                          | `TerraNullius` (four methods: `isPlayer`, `id`, `clientID`, `smallID`) moves to `GameTypes.ts` with it                                                                                                                                               |
@@ -253,19 +253,19 @@ None of these block starting commits 1–6; question 1 matters on merge day.
 
 1. **Merge method:** OK to use "Create a merge commit" for this one PR instead of squash?
 2. **Landing window:** which release cut should this land just before, and is a short heads-up to authors of open `src/core` PRs wanted?
-3. **Replay-processor exception:** fine to leave `src/client/replay/processor/` importing `@openfront/engine` until the engine-host PR, or should this PR move its sim loop into an engine worker entry too? That adds a real behaviour change to a refactor PR, so I'd leave it.
+3. **Replay-processor exception:** fine to leave `src/client/replay/processor/` importing `@sovnation/engine` until the engine-host PR, or should this PR move its sim loop into an engine worker entry too? That adds a real behaviour change to a refactor PR, so I'd leave it.
 4. **Commit 8 (no-DOM tsconfigs):** keep it in this PR, or split it out if the `console`/`performance`/WebWorker typing gets fiddly?
 
 ## As built
 
 The plan's eight commits landed, plus two. Where the implementation differs:
 
-- **A fifth package, `engine-lib`.** The closure of what client and server reach turned out to be two different things: the contract with the engine, and engine code that also runs outside it (the tile grid the client keeps a copy of, the terrain loader, the rules `Config`, `UnitGrid`, PRNG, `DetMath`). An extra commit before the move splits them: `@openfront/engine-api` is the contract (schemas, game types, `GameUpdates`, the worker protocol, the `GameMap` and read-view interfaces) and `@openfront/engine-lib` holds the shared implementations. `engine-api` imports nothing from `engine-lib`; to get there, `GameMapImpl` moves out of `GameMap.ts` into its own file, and a few types and pure helpers move into the API (`ReadonlyTileSet`, `UnitPredicate`, the map manifest types, the emoji table, `formatPlayerDisplayName`).
+- **A fifth package, `engine-lib`.** The closure of what client and server reach turned out to be two different things: the contract with the engine, and engine code that also runs outside it (the tile grid the client keeps a copy of, the terrain loader, the rules `Config`, `UnitGrid`, PRNG, `DetMath`). An extra commit before the move splits them: `@sovnation/engine-api` is the contract (schemas, game types, `GameUpdates`, the worker protocol, the `GameMap` and read-view interfaces) and `@sovnation/engine-lib` holds the shared implementations. `engine-api` imports nothing from `engine-lib`; to get there, `GameMapImpl` moves out of `GameMap.ts` into its own file, and a few types and pure helpers move into the API (`ReadonlyTileSet`, `UnitPredicate`, the map manifest types, the emoji table, `formatPlayerDisplayName`).
 - **Package sizes** follow the closure: `engine-api` 9 files, `engine-lib` 21, `engine` 112, `shared` 15, `zbin` 5. `Stats.ts` and `pathfinding/types.ts` stay in `engine`, since nothing outside the engine reaches them once `Game.ts` is split. `execution/utils/TribeNames.ts` (pure data, needed by `createRandomName` in `shared`) and `FetchGameMapLoader.ts` (the client loads maps with it too) join `engine-lib`.
 - **Cosmetics stay out of the engine contract.** The engine never reads them, but the lobby's player schema carried them, so the plan put the cosmetic refs in `engine-api` (`CosmeticRefs.ts`, and `jose` for the pattern check). Instead a second extra commit gives each side its own view: `engine-api`'s `PlayerSchema`/`GameStartInfoSchema` hold what the engine reads, and `shared`'s `WirePlayerSchema`/`WireGameStartInfoSchema` add cosmetics, keeping `cosmetics` after `clanTag` so the wire bytes don't change. The start message, the records and the two parsers that must keep cosmetics use the wire schemas. `CosmeticRefs.ts` is gone, `PatternDecoder` lives in `shared`, and `engine-api` has no `jose`.
 - **Read interfaces.** A few rules only the engine evaluates read state the views don't carry (`unitsOwned`/`unitsConstructed` for build costs, `mirvsLaunched`, `samLauncherState`, `borderTiles`). Those take `EnginePlayerLike`/`EngineUnitLike`/`EngineGameLike`, which extend the shared interfaces, instead of fake adapters on the views. `UnitGrid` became `UnitGrid<U extends UnitLike>`.
 - **`CLIENT_ID_MAPPING` stays in `Schemas.ts`**: intents encode client ids through `MappedID`, which `WireSchemas.ts` now imports.
 - **`BinaryLoaderGameMapLoader.ts` is deleted.** Nothing imported it, and it was the last engine file reading the asset globals.
 - **The final commit uses `lib: ["ES2022", "WebWorker"]`** with no `@types/node` for `engine`, `engine-api` and `engine-lib`, instead of `ES2022` plus a `globals.d.ts`. The map loaders and snapshot gzip need `fetch`, `ImageBitmap` and web streams, which would have meant hand-typing most of the WebWorker lib. `window`, `document` and `process` still fail to type-check.
-- **Tooling the plan missed:** `.npmrc` needs `allow-directory=root` (with `none`, `npm install` refuses the root's own workspace links); the Docker images also need `tsconfig.base.json`, and `.dockerignore` drops `scripts/split-packages/` like `scripts/replay/`; `shared/AssetUrls.ts` marks its type import `type`, because Vite's config loader hands `@openfront/*` imports to Node's type stripping; the translation-key and close-code tests scan `packages/` as well as `src/`.
+- **Tooling the plan missed:** `.npmrc` needs `allow-directory=root` (with `none`, `npm install` refuses the root's own workspace links); the Docker images also need `tsconfig.base.json`, and `.dockerignore` drops `scripts/split-packages/` like `scripts/replay/`; `shared/AssetUrls.ts` marks its type import `type`, because Vite's config loader hands `@sovnation/*` imports to Node's type stripping; the translation-key and close-code tests scan `packages/` as well as `src/`.
 - **Tick traces.** The 1v1 record replays in sync with the hashes prod recorded. The team and FFA records diverge from prod around turn 460 (prod runs the v34 nation AI), so they serve as fixed, deterministic intent streams rather than proof against prod.

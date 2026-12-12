@@ -1,5 +1,5 @@
 {
-  "name": "@openfront/engine",
+  "name": "@sovnation/engine",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -7,9 +7,9 @@
     "./*": "./src/*.ts"
   },
   "dependencies": {
-    "@openfront/engine-api": "0.0.0",
-    "@openfront/engine-lib": "0.0.0",
-    "@openfront/zbin": "0.0.0",
+    "@sovnation/engine-api": "0.0.0",
+    "@sovnation/engine-lib": "0.0.0",
+    "@sovnation/zbin": "0.0.0",
     "zod": "^4.6.7"
   }
 }

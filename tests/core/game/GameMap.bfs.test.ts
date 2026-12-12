@@ -1,5 +1,5 @@
-import { GameMapImpl } from "@openfront/engine-lib/game/GameMapImpl";
-import { TileSet } from "@openfront/engine-lib/game/TileSet";
+import { GameMapImpl } from "@sovnation/engine-lib/game/GameMapImpl";
+import { TileSet } from "@sovnation/engine-lib/game/TileSet";
 import { describe, expect, it } from "vitest";
 
 describe("GameMap BFS & bfsSearch", () => {

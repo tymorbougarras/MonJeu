@@ -2,8 +2,8 @@ import {
   BuildMenus,
   PlayerBuildableUnitType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { EventBus } from "@openfront/shared/EventBus";
+} from "@sovnation/engine-api/game/GameTypes";
+import { EventBus } from "@sovnation/shared/EventBus";
 import { describe, expect, test, vi } from "vitest";
 import type { UnitDisplay } from "../../src/client/hud/layers/UnitDisplay";
 import "../../src/client/hud/layers/UnitDisplay";
@@ -1932,7 +1932,7 @@ describe("what a build tile holds", () => {
       // The others keep their default digits.
       expect(key(display, "defense_post")?.textContent?.trim()).toBe("4");
       expect(classes(key(display, "city"))).toEqual(
-        expect.arrayContaining(["bg-white/10", "rounded-[3px]", "truncate"]),
+        expect.arrayContaining(["bg-white/10", "rounded-[5px]", "truncate"]),
       );
     } finally {
       display.remove();

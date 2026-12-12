@@ -4,8 +4,8 @@ import {
   PlayerType,
   RankedType,
   Team,
-} from "@openfront/engine-api/game/GameTypes";
-import { matchRules } from "@openfront/engine-api/game/MatchRules";
+} from "@sovnation/engine-api/game/GameTypes";
+import { matchRules } from "@sovnation/engine-api/game/MatchRules";
 import { z } from "zod";
 import { Execution, Game } from "../game/Game";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";

@@ -1,6 +1,6 @@
 // Writes map-generator/info.schema.json from MapInfoSchema so editors can
 // check info.json as it is typed. Run by `npm run gen-maps`.
-import { MapInfoSchema } from "@openfront/engine-api/game/MapManifest";
+import { MapInfoSchema } from "@sovnation/engine-api/game/MapManifest";
 import fs from "fs";
 import path from "path";
 import { z } from "zod";

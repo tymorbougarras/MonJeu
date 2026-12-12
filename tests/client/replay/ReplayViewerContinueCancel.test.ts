@@ -1,4 +1,4 @@
-import { Difficulty } from "@openfront/engine-api/game/GameTypes";
+import { Difficulty } from "@sovnation/engine-api/game/GameTypes";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { extractSnapshotInWorker } from "../../../src/client/replay/LocalProcessing";
 import { fetchReplayRecord } from "../../../src/client/replay/ReplayRecord";
@@ -18,7 +18,7 @@ vi.mock("../../../src/client/replay/ReplayStore", () => ({
 }));
 
 vi.mock(
-  "@openfront/engine-lib/game/TerrainMapLoader",
+  "@sovnation/engine-lib/game/TerrainMapLoader",
   async (importOriginal) => ({
     ...(await importOriginal<object>()),
     loadTerrainMap: vi.fn(),

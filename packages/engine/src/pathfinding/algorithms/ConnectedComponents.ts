@@ -1,7 +1,7 @@
 // Connected Component Labeling using flood-fill
 
-import { GameMap, TileRef } from "@openfront/engine-api/game/GameMap";
-import { SnapshotError } from "@openfront/engine-lib/snapshot/SnapshotType";
+import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
+import { SnapshotError } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { DebugSpan } from "../../utilities/DebugSpan";
 
 export const LAND_MARKER = 0xff; // Uint8Array sentinel — upgraded to 0xFFFF on Uint16Array promotion

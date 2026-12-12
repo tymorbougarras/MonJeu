@@ -1,4 +1,4 @@
-import type { StorePlacement } from "@openfront/shared/ApiSchemas";
+import type { StorePlacement } from "@sovnation/shared/ApiSchemas";
 import type {
   StripeExpressCheckoutElement,
   StripeExpressCheckoutElementConfirmEvent,

@@ -13,16 +13,16 @@ import {
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
-import { unpackMotionPlans } from "@openfront/engine-lib/game/MotionPlans";
-import { AllianceRequestExecution } from "@openfront/engine/execution/alliance/AllianceRequestExecution";
-import { BreakAllianceExecution } from "@openfront/engine/execution/alliance/BreakAllianceExecution";
-import { AttackExecution } from "@openfront/engine/execution/AttackExecution";
-import { ConstructionExecution } from "@openfront/engine/execution/ConstructionExecution";
-import { NukeExecution } from "@openfront/engine/execution/NukeExecution";
-import { SpawnExecution } from "@openfront/engine/execution/SpawnExecution";
-import { TransportShipExecution } from "@openfront/engine/execution/TransportShipExecution";
-import { Game, Player } from "@openfront/engine/game/Game";
+} from "@sovnation/engine-api/game/GameTypes";
+import { unpackMotionPlans } from "@sovnation/engine-lib/game/MotionPlans";
+import { AllianceRequestExecution } from "@sovnation/engine/execution/alliance/AllianceRequestExecution";
+import { BreakAllianceExecution } from "@sovnation/engine/execution/alliance/BreakAllianceExecution";
+import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
+import { ConstructionExecution } from "@sovnation/engine/execution/ConstructionExecution";
+import { NukeExecution } from "@sovnation/engine/execution/NukeExecution";
+import { SpawnExecution } from "@sovnation/engine/execution/SpawnExecution";
+import { TransportShipExecution } from "@sovnation/engine/execution/TransportShipExecution";
+import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "../../../util/Setup";
 import { expectFrameMatchesTruth, expectReplayMatches } from "../util/Expect";
 import { openReader, recordGame } from "../util/RecordGame";

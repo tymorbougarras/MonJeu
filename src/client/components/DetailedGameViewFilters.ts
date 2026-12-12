@@ -5,8 +5,8 @@ import {
   listedMaps,
   Quads,
   Trios,
-} from "@openfront/engine-api/game/GameTypes";
-import { PublicGameInfo, PublicGames } from "@openfront/shared/WireSchemas";
+} from "@sovnation/engine-api/game/GameTypes";
+import { PublicGameInfo, PublicGames } from "@sovnation/shared/WireSchemas";
 import { UserSettings } from "../UserSettings";
 
 /**

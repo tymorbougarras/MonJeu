@@ -2,16 +2,16 @@ import {
   PlayerInfo,
   PlayerType,
   UnitType,
-} from "@openfront/engine-api/game/GameTypes";
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   ATTACK_INDEX_MAX_RECV,
   ATTACK_INDEX_RECV,
   PlayerStats,
-} from "@openfront/engine-api/StatsSchemas";
-import { Game, Player } from "@openfront/engine/game/Game";
-import { Stats } from "@openfront/engine/game/Stats";
-import { StatsImpl } from "@openfront/engine/game/StatsImpl";
-import { replacer } from "@openfront/shared/SharedUtil";
+} from "@sovnation/engine-api/StatsSchemas";
+import { Game, Player } from "@sovnation/engine/game/Game";
+import { Stats } from "@sovnation/engine/game/Stats";
+import { StatsImpl } from "@sovnation/engine/game/StatsImpl";
+import { replacer } from "@sovnation/shared/SharedUtil";
 import { setup } from "./util/Setup";
 
 let stats: Stats;
