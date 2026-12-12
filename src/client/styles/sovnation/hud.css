@@ -802,3 +802,28 @@ body.in-game.sov-armed-fleet #game-input-overlay {
       9 9,
     crosshair !important;
 }
+
+/* ------------------------------------------------------------ end screen */
+
+/* The headline (You won!, You died) in the club's condensed capitals, big. */
+body.in-game #win-modal-title[data-title-font="display"] {
+  font-family: var(--font-title) !important;
+  font-size: 48px !important;
+  font-weight: 400 !important;
+  line-height: 1 !important;
+  letter-spacing: 0.05em !important;
+}
+/* Dialog actions (keep playing, leave, got it) are MUN'int's pills; the
+   main one is the club's bordeaux, shaded, with a glow of its colour. */
+body.in-game button.sn-hud-btn.sn-hud-btn {
+  border-radius: 999px !important;
+}
+body.in-game button.sn-hud-btn.bg-malibu-blue:not(:disabled) {
+  background-color: #7d0f2f !important;
+  background-image:
+    var(--sn-sheen),
+    linear-gradient(180deg, #a01c44 0%, #7d0f2f 55%, #5c0a22 100%) !important;
+  box-shadow:
+    0 4px 0 0 rgb(0 0 0 / 0.45),
+    0 8px 26px -8px rgb(179 33 77 / 0.55) !important;
+}

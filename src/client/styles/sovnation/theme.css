@@ -728,6 +728,19 @@ button.sn-obtn-primary.sn-obtn-primary:not(:disabled) {
     0 8px 24px -10px rgb(232 217 181 / 0.45) !important;
 }
 
+/* Action buttons (a horizontal padding, one row of content) are MUN'int's
+   pills; cards that are buttons (map, difficulty, units: no px-, or a
+   column) keep their rounded corners. */
+button[class*="bg-"][class*="px-"]:not(
+    [role="tab"],
+    [class*="bg-transparent"],
+    [class*="flex-col"],
+    [class*="h-full"],
+    [class*="rounded-full"]
+  ) {
+  border-radius: 999px !important;
+}
+
 /* On/off cards that are on (options, units): the bordeaux tint and a
    quiet cream line, no glow; many are on at once. */
 .sn-on.sn-on[class] {

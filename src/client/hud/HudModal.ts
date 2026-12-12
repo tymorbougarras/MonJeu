@@ -12,8 +12,9 @@ export const HUD_ICON_BUTTON =
   "transition-colors hover:bg-white/10 hover:text-white active:bg-white/15 " +
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-aquarius";
 
+// sn-hud-btn: SovNation draws these as MUN'int's pills (hud.css).
 const BUTTON =
-  "inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border px-4 " +
+  "sn-hud-btn inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border px-4 " +
   "text-center text-sm font-bold uppercase tracking-widest text-white transition-colors " +
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-aquarius " +
   "disabled:opacity-50";

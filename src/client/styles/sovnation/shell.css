@@ -737,17 +737,23 @@ sov-day-night {
   font-family: var(--font-sans);
   font-size: 16px;
   color: var(--sn-cream-dim);
-  background: var(--sn-night);
-  border: 1px solid transparent;
-  border-image: var(--sn-px-card) 16 / 16px / 4px stretch;
+  background: rgb(255 255 255 / 0.04);
+  border: 1px solid var(--sn-hairline) !important;
+  border-image: none !important;
+  border-radius: 14px !important;
+  box-shadow: none !important;
   cursor: pointer;
 }
 .sn-daynight-key:hover {
   color: var(--sn-white);
+  border-color: var(--sn-hairline-hi) !important;
 }
+/* The chosen one: MUN'int's cream pill colours. */
 .sn-daynight-key[aria-checked="true"] {
   color: var(--sn-ink);
-  background: var(--sn-champagne);
+  /* A colour, not an image: the theme's reflection runs over it. */
+  background-color: #efe3c6 !important;
+  border-color: rgb(255 255 255 / 0.7) !important;
 }
 .sn-daynight-glyph {
   font-family: var(--font-sans);
