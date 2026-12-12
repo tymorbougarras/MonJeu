@@ -19,9 +19,11 @@ import type {
  * SovNation "move the army" (key G): `troops` of the mass at rest, nearest
  * `targetTile` first, walk over the player's own land to it. Near a border,
  * or on a neighbour, it wraps the nearest stretch of border; on the sea, it
- * gathers on the nearest coast (see ArmyField). With `follow` (G held
- * down), the army already marching to the last G turns toward
- * `targetTile` instead. It never creates troops and never makes units.
+ * gathers on the nearest coast (see ArmyField). With `grab` (G pressed
+ * over the army), only the patch of the army within `grab` tiles of
+ * `targetTile` sets off. With `follow` (G held down), the army already
+ * marching to the last G turns toward `targetTile` instead (`troops` 0:
+ * nobody joins it). It never creates troops and never makes units.
  */
 export class ArmyExecution implements Execution {
   constructor(
@@ -29,18 +31,23 @@ export class ArmyExecution implements Execution {
     private targetTile: TileRef,
     private troops: number,
     private follow = false,
+    private grab = 0,
+    private release = false,
   ) {}
 
   init(mg: Game, _ticks: number): void {
     const field = armyField(mg);
     if (field === null || !this.owner_.isAlive()) return;
     if (!mg.isValidRef(this.targetTile)) return;
-    if (!(this.troops > 0) || this.owner_.troops() <= 0) return;
+    if (!(this.troops >= 0) || this.owner_.troops() <= 0) return;
+    if (!this.follow && this.troops === 0) return;
     const ok = field.orderMove(
       this.owner_,
       this.targetTile,
       this.troops,
       this.follow,
+      this.grab,
+      this.release,
     );
     if (!ok && !this.follow) {
       mg.displayMessage(
@@ -71,6 +78,8 @@ export class ArmyExecution implements Execution {
       targetTile: this.targetTile,
       troops: this.troops,
       follow: this.follow,
+      ...(this.grab > 0 ? { grab: this.grab } : {}),
+      ...(this.release ? { release: true } : {}),
     });
   }
 
@@ -79,6 +88,8 @@ export class ArmyExecution implements Execution {
     this.targetTile = s.targetTile;
     this.troops = s.troops;
     this.follow = s.follow ?? false;
+    this.grab = s.grab ?? 0;
+    this.release = s.release ?? false;
   }
 }
 
@@ -87,6 +98,8 @@ const ArmyStateSchema = z.object({
   targetTile: zTile(),
   troops: zFinite(),
   follow: z.boolean().optional(),
+  grab: zFinite().optional(),
+  release: z.boolean().optional(),
 });
 type ArmyState = z.infer<typeof ArmyStateSchema>;
 

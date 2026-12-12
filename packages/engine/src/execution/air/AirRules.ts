@@ -40,6 +40,10 @@ export const AIRLIFT_RANGE = 350;
 export const AIRLIFT_SPEED = 1.5;
 /** Most troops one transport plane carries, per airport level. */
 export const AIRLIFT_TROOPS_PER_LEVEL = 20_000;
+/** An airlift seizes the land this close (tiles) to its drop point at once. */
+export const AIRDROP_RADIUS = 4;
+/** Share of an airlift's troops that digs in on the drop zone to hold it. */
+export const AIRDROP_HOLD = 0.35;
 /** Most troops one transport plane carries from a carrier. */
 export const CARRIER_AIRLIFT_TROOPS = 25_000;
 

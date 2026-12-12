@@ -13,6 +13,9 @@ import {
   CELL,
   FALLBACK_LOSS,
   FIELD_STEP,
+  GUARD_EVERY,
+  homeMarchCost,
+  MAX_MARCH_COST,
   OrderKind,
 } from "@sovnation/engine/game/ArmyField";
 import { Game, Player } from "@sovnation/engine/game/Game";
@@ -137,30 +140,98 @@ describe("living army", () => {
   });
 
   test("new troops join the posture: the borders, then where G sent the army", () => {
-    // At first, spread evenly on the border cells, none inside.
+    // At first, spread on the border cells (the same troops per tile of
+    // land), none inside.
     const f = field.field(me);
     const border = new Set(f.posture);
     expect(f.postureSpread).toBe(true);
     expect(border.size).toBeGreaterThan(20);
     const onBorder = [...f.rest].filter(([c]) => border.has(c));
     expect(onBorder.reduce((s2, [, v]) => s2 + v, 0)).toBeCloseTo(f.total(), 0);
-    const values = onBorder.map(([, v]) => v);
-    expect(Math.max(...values) - Math.min(...values)).toBeLessThan(1);
-    // A G inside: the army goes there, and new troops join it there.
+    const density = onBorder.map(([c, v]) => v / f.land.get(c)!);
+    expect(Math.max(...density)).toBeLessThan(Math.min(...density) * 1.001);
+    // A G inside: the army goes there and stays (stationed), while new
+    // troops join the guard on the border.
     game.addExecution(new ArmyExecution(me, game.ref(70, 70), me.troops()));
     run(400);
     expect(f.orders).toHaveLength(0);
     const before = massNear(me, 70, 70, 1);
+    expect(before).toBeGreaterThan(me.troops() * 0.9);
     me.addTroops(50_000);
     run(FIELD_STEP);
-    expect(massNear(me, 70, 70, 1) - before).toBeGreaterThan(49_000);
-    // H: new troops go back to the borders.
-    game.addExecution(new BorderGarrisonExecution(me, 0));
-    run(1);
-    const inside = massNear(me, 70, 70, 3);
-    me.addTroops(20_000);
+    expect(massNear(me, 70, 70, 1)).toBeCloseTo(before, 0);
+    let onEdge = 0;
+    for (const [c, v] of f.rest) if (border.has(c)) onEdge += v;
+    expect(onEdge).toBeGreaterThan(49_000);
+    // Long after, the troops G put there are still there.
+    run(400);
+    expect(massNear(me, 70, 70, 1)).toBeCloseTo(before, 0);
+    // H: they go to the borders too.
+    game.addExecution(new BorderGarrisonExecution(me, me.troops()));
+    run(1000);
+    expect(massNear(me, 70, 70, 3)).toBeLessThan(me.troops() * 0.01);
+  });
+
+  test("the guard: troops left inside walk to the border as it moves", () => {
+    const f = field.field(me);
+    // The border moves on: everything once on it is now deep inside.
+    parkAt(me, 70, 70);
+    const total = f.total();
+    run(FIELD_STEP * GUARD_EVERY + 1);
+    expect(f.orders.some((o) => o.kind === OrderKind.Spread)).toBe(true);
+    run(1500);
+    expect(massNear(me, 70, 70, 3)).toBeLessThan(total * 0.02);
+    const border = new Set(field.borderCells(me).enemy);
+    for (const c of field.borderCells(me).wild) border.add(c);
+    let onEdge = 0;
+    for (const [c, v] of f.rest) if (border.has(c)) onEdge += v;
+    expect(onEdge).toBeGreaterThan(f.total() * 0.9);
+  });
+
+  test("the guard runs to meet an attack, with what that front lacks", () => {
+    const f = field.field(me);
+    // The army stands on the west border, far from the enemy in the east.
+    f.rest.clear();
+    const total = me.troops();
+    const west: number[] = [];
+    for (let y = 24; y < 120; y += CELL) west.push(cellAt(21, y));
+    for (const c of west) f.rest.set(c, total / west.length);
+    // A big attack: it lasts, and asks for more than the guard may give.
+    const attack = Math.floor(total * 3);
+    enemy.addTroops(attack);
     run(FIELD_STEP);
-    expect(massNear(me, 70, 70, 3)).toBeCloseTo(inside, 0);
+    // Its troops stand on its west border, facing us (an attack on a
+    // country leaves with the troops at the front).
+    const ef = field.field(enemy);
+    let all = 0;
+    for (const v of ef.rest.values()) all += v;
+    ef.rest.clear();
+    for (let y = 24; y < 120; y += CELL) {
+      ef.rest.set(cellAt(124, y), all / 12);
+    }
+    game.addExecution(new AttackExecution(attack, enemy, me.id(), null, true));
+    run(2);
+    const incoming = me.incomingAttacks().filter((a) => a.isActive());
+    expect(incoming).toHaveLength(1);
+    const hit = new Set<number>();
+    for (const t of incoming[0].borderTiles()) hit.add(field.cellOf(t));
+    // Within a look of the guard, troops set off for that front.
+    let sent = 0;
+    for (let t = 0; t < FIELD_STEP * GUARD_EVERY * 2 && sent === 0; t++) {
+      run(1);
+      for (const o of f.orders) {
+        if (o.kind !== OrderKind.Spread) continue;
+        if (!o.goals.some((g) => field.cellX(g) >= 12)) continue;
+        for (const v of o.carried.values()) sent += v;
+      }
+    }
+    expect(hit.size).toBeGreaterThan(0);
+    expect(sent).toBeGreaterThan(total * 0.3);
+    expect(sent).toBeLessThanOrEqual(total * 0.6 + 1);
+    // The west is not stripped bare.
+    let westMass = 0;
+    for (const c of west) westMass += f.rest.get(c) ?? 0;
+    expect(westMass).toBeGreaterThan(total * 0.3);
   });
 
   test("spamming G never makes troops nor units", () => {
@@ -301,6 +372,82 @@ describe("living army", () => {
     expect(packed.values[i]).toBe(255);
   });
 
+  test("G grabs the part of the army under the cursor; held, it follows; let go, it settles", () => {
+    const f = field.field(me);
+    parkAt(me, 28, 28);
+    const total = f.total();
+    // Half of it far away, in another corner.
+    f.rest.set(cellAt(28, 28), total / 2);
+    f.rest.set(cellAt(100, 100), total / 2);
+    // G pressed over the first half (radius 16 tiles), still held.
+    game.addExecution(
+      new ArmyExecution(me, game.ref(30, 30), total, false, 16),
+    );
+    run(1);
+    expect(f.orders).toHaveLength(1);
+    let carried = 0;
+    for (const v of f.orders[0].carried.values()) carried += v;
+    expect(carried).toBeCloseTo(total / 2, 0);
+    expect(massNear(me, 100, 100, 0)).toBeGreaterThanOrEqual(total / 2 - 1);
+    // Held still: it stays one block in the order, under the cursor.
+    run(100);
+    const moves = () => f.orders.filter((o) => o.kind === OrderKind.Move);
+    expect(moves()).toHaveLength(1);
+    expect(moves()[0].hold).toBe(true);
+    // The cursor moves: only the part grabbed follows (troops 0: nobody joins).
+    game.addExecution(new ArmyExecution(me, game.ref(70, 60), 0, true));
+    run(300);
+    expect(massNear(me, 70, 60, 1)).toBeGreaterThan(total * 0.45);
+    expect(moves()).toHaveLength(1);
+    carried = 0;
+    for (const v of moves()[0].carried.values()) carried += v;
+    expect(carried).toBeCloseTo(total / 2, 0);
+    // Let go: it settles there, and stays (the guard takes the other half
+    // to the border, not this one).
+    game.addExecution(
+      new ArmyExecution(me, game.ref(70, 60), 0, true, 0, true),
+    );
+    run(50);
+    expect(moves()).toHaveLength(0);
+    run(1000);
+    expect(massNear(me, 70, 60, 1)).toBeGreaterThan(total * 0.45);
+    expect(massNear(me, 100, 100, 1)).toBeLessThan(total * 0.05);
+    expect(f.total()).toBeCloseTo(me.troops(), 0);
+  });
+
+  test("G held on the border: the part grabbed follows the cursor inward, not along the border", () => {
+    const f = field.field(me);
+    parkAt(me, 116, 70);
+    const total = f.total();
+    // Grabbed on the enemy border, then dragged one cell inland: still
+    // within BORDER_SNAP of that border, yet it must leave it.
+    game.addExecution(
+      new ArmyExecution(me, game.ref(117, 70), total, false, 23),
+    );
+    run(FIELD_STEP);
+    game.addExecution(new ArmyExecution(me, game.ref(106, 72), 0, true));
+    run(100);
+    expect(massNear(me, 106, 72, 0)).toBeGreaterThan(total * 0.9);
+    expect(f.orders.filter((o) => o.kind === OrderKind.Move)).toHaveLength(1);
+    // Let go there, near the border but not on it: it stays where dropped.
+    game.addExecution(
+      new ArmyExecution(me, game.ref(106, 72), 0, true, 0, true),
+    );
+    run(300);
+    expect(f.orders.filter((o) => o.kind === OrderKind.Move)).toHaveLength(0);
+    expect(massNear(me, 106, 72, 1)).toBeGreaterThan(total * 0.9);
+  });
+
+  test("at home, terrain slows the army but never makes it crawl", () => {
+    expect(homeMarchCost(1)).toBe(1);
+    // Mountains (3.5) and highlands (1.6) still slow it down...
+    expect(homeMarchCost(3.5)).toBeGreaterThan(homeMarchCost(1.6));
+    expect(homeMarchCost(1.6)).toBeGreaterThan(1);
+    // ...but frozen mountains (3.5 x 2.5) no longer freeze it in place.
+    expect(homeMarchCost(3.5 * 2.5)).toBe(MAX_MARCH_COST);
+    expect(MAX_MARCH_COST).toBeLessThanOrEqual(2.5);
+  });
+
   test("pause freezes the field", () => {
     parkAt(me, 28, 28);
     game.addExecution(new ArmyExecution(me, game.ref(100, 100), 100_000));
@@ -331,7 +478,7 @@ describe("living army", () => {
     expect(rows.size).toBeGreaterThanOrEqual(5);
   });
 
-  test("H spreads the army evenly over every border cell", () => {
+  test("H spreads the army over the border by its land, countries counting double", () => {
     parkAt(me, 28, 28);
     game.addExecution(new BorderGarrisonExecution(me, me.troops()));
     run(FIELD_STEP);
@@ -342,22 +489,99 @@ describe("living army", () => {
     const f = field.field(me);
     expect(f.orders).toHaveLength(0);
     // Our borders: wilderness on the west, north and south, the enemy east,
-    // even the far one (the army stood in the north-west corner).
+    // even the far one (the army stood in the north-west corner). The edge
+    // cells hold 4 or 8 columns of our land: troops go by tile, not by cell.
     const lo = Math.floor(20 / CELL);
     const hi = Math.floor(119 / CELL);
-    const edge: number[] = [];
+    const enemy = new Set(field.borderCells(me).enemy);
+    const wild: number[] = [];
+    const facing: number[] = [];
     let inside = 0;
     for (const [c, v] of f.rest) {
       const x = field.cellX(c);
       const y = field.cellY(c);
-      if (x === lo || y === lo || x === hi || y === hi) edge.push(v);
-      else inside += v;
+      if (x === lo || y === lo || x === hi || y === hi) {
+        (enemy.has(c) ? facing : wild).push(v / f.land.get(c)!);
+      } else inside += v;
     }
     expect(inside).toBeLessThan(f.total() * 0.01);
-    expect(Math.min(...edge)).toBeGreaterThan(Math.max(...edge) * 0.95);
-    let east = 0;
-    for (const [c, v] of f.rest) if (field.cellX(c) === hi) east += v;
-    expect(east).toBeGreaterThan(f.total() * 0.2);
+    expect(wild.length).toBeGreaterThan(10);
+    expect(facing.length).toBeGreaterThan(5);
+    expect(Math.min(...wild)).toBeGreaterThan(Math.max(...wild) * 0.95);
+    expect(Math.min(...facing)).toBeGreaterThan(Math.max(...facing) * 0.95);
+    const avg = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
+    // Twice as many per tile facing the enemy (new troops born meanwhile
+    // go evenly by land, which softens it a little).
+    expect(avg(facing) / avg(wild)).toBeGreaterThan(1.7);
+    expect(avg(facing) / avg(wild)).toBeLessThan(2.05);
+  });
+
+  test("H cancels G: a part grabbed and held is let go and runs to the border", () => {
+    parkAt(me, 28, 28);
+    const f = field.field(me);
+    const total = f.total();
+    game.addExecution(
+      new ArmyExecution(me, game.ref(70, 70), total, false, 16),
+    );
+    run(50);
+    expect(f.orders.some((o) => o.hold)).toBe(true);
+    game.addExecution(new BorderGarrisonExecution(me, me.troops()));
+    run(1);
+    expect(f.orders.some((o) => o.kind === OrderKind.Move)).toBe(false);
+    // A follow sent after H (the cursor still moving) finds nothing to move.
+    game.addExecution(new ArmyExecution(me, game.ref(60, 60), 0, true));
+    run(2000);
+    expect(f.orders).toHaveLength(0);
+    expect(massNear(me, 60, 60, 2)).toBeLessThan(total * 0.01);
+    expect(massNear(me, 70, 70, 2)).toBeLessThan(total * 0.01);
+    expect(f.total()).toBeCloseTo(me.troops(), 0);
+  });
+
+  test("H meets an attack under way where it hits, with as many troops as it has", () => {
+    parkAt(me, 28, 28);
+    const f = field.field(me);
+    // The enemy east attacks with a fifth of our army.
+    const attack = Math.floor(me.troops() / 5);
+    enemy.addTroops(attack);
+    game.addExecution(new AttackExecution(attack, enemy, me.id(), null, true));
+    run(2);
+    const incoming = me.incomingAttacks().filter((a) => a.isActive());
+    expect(incoming).toHaveLength(1);
+    const hit = new Set<number>();
+    for (const t of incoming[0].borderTiles()) hit.add(field.cellOf(t));
+    game.addExecution(new BorderGarrisonExecution(me, me.troops()));
+    run(2000);
+    let there = 0;
+    for (const [c, v] of f.rest) if (hit.has(c)) there += v;
+    // Its share of the border alone would be far less: the front gets the
+    // attack's size on top.
+    expect(there).toBeGreaterThan(incoming[0].troops() * 0.9);
+    expect(f.total()).toBeCloseTo(me.troops(), 0);
+  });
+
+  test("H gives a small island what its land calls for, not a full cell's share", () => {
+    parkAt(me, 28, 28);
+    const f = field.field(me);
+    // A one-tile-wide strip of our land in another cell, cut off from the
+    // rest of our land by a cell of wilderness (an island, as the mass sees it).
+    const island: number[] = [];
+    for (let y = 40; y < 48; y++) {
+      const t = game.ref(140, y);
+      if (game.isLand(t)) island.push(t);
+    }
+    expect(island.length).toBeGreaterThan(4);
+    for (const t of island) me.conquer(t);
+    run(FIELD_STEP);
+    game.addExecution(new BorderGarrisonExecution(me, me.troops()));
+    run(2000);
+    const c = field.cellOf(island[0]);
+    const per = (f.rest.get(c) ?? 0) / f.land.get(c)!;
+    // Troops per tile there: no more than on the rest of the border.
+    let most = 0;
+    for (const [cc, v] of f.rest) {
+      if (cc !== c) most = Math.max(most, v / f.land.get(cc)!);
+    }
+    expect(per).toBeLessThanOrEqual(most * 1.01);
   });
 
   test("a player's attack on a country leaves with the troops there only", () => {
@@ -414,6 +638,43 @@ describe("living army", () => {
     run(1);
     const troops = me.outgoingAttacks().reduce((s, a) => s + a.troops(), 0);
     expect(troops).toBeGreaterThan(45_000);
+  });
+
+  test("the group G brought to the front follows the attack and feeds it", () => {
+    game.addExecution(new ArmyExecution(me, game.ref(108, 70), me.troops()));
+    run(1500);
+    const f = field.field(me);
+    let group = 0;
+    for (const v of f.stay.values()) group += v;
+    expect(group).toBeGreaterThan(me.troops() * 0.5);
+    // A small first wave (the slider): the rest of the group follows.
+    game.addExecution(
+      new AttackExecution(
+        10_000,
+        me,
+        enemy.id(),
+        null,
+        true,
+        game.ref(119, 70),
+      ),
+    );
+    run(1);
+    const first = me.outgoingAttacks().reduce((s, a) => s + a.troops(), 0);
+    expect(first).toBeLessThanOrEqual(10_000);
+    expect(
+      f.orders.filter((o) => o.kind === OrderKind.Reinforce).length,
+    ).toBeGreaterThan(0);
+    // The attack swells as they reach the front.
+    let peak = 0;
+    for (let i = 0; i < 20; i++) {
+      run(1);
+      const now = me.outgoingAttacks().reduce((s, a) => s + a.troops(), 0);
+      peak = Math.max(peak, now);
+    }
+    expect(peak).toBeGreaterThan(first * 4);
+    let left = 0;
+    for (const v of f.stay.values()) left += v;
+    expect(left).toBeLessThan(group * 0.05);
   });
 
   test("an AI's reinforcements join its attack in forced march", async () => {

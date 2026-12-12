@@ -9,6 +9,7 @@ import {
   zTile,
 } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
+import { returnTroopsAt } from "../../game/ArmyField";
 import { Execution, Game, Player, Unit } from "../../game/Game";
 import { worldEvents } from "../../game/WorldEventState";
 import { execSnapshotType } from "../../snapshot/ExecutionSnapshot";
@@ -19,6 +20,8 @@ import type {
 } from "../../snapshot/SnapshotContext";
 import { AttackExecution } from "../AttackExecution";
 import {
+  AIRDROP_HOLD,
+  AIRDROP_RADIUS,
   AIRLIFT_SPEED,
   airliftCapacity,
   Flight,
@@ -146,9 +149,38 @@ export class AirliftExecution implements Execution {
       );
       return;
     }
+    // The drop zone: the paratroopers seize the land around the drop point
+    // at once, and a share of them digs in there, so the beachhead holds
+    // while the rest attacks from it. Without a counter-attack (or fighters
+    // to shoot the plane down), the drop gets a foothold.
     owner.conquer(this.dst);
+    const zone: TileRef[] = [this.dst];
+    const r = AIRDROP_RADIUS;
+    const x0 = this.mg.x(this.dst);
+    const y0 = this.mg.y(this.dst);
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (dx * dx + dy * dy > r * r) continue;
+        const x = x0 + dx;
+        const y = y0 + dy;
+        if (!this.mg.isValidCoord(x, y)) continue;
+        const t = this.mg.ref(x, y);
+        if (!this.mg.isLand(t) || this.mg.isImpassable(t)) continue;
+        if (this.mg.owner(t) !== target) continue;
+        owner.conquer(t);
+        zone.push(t);
+      }
+    }
+    const hold = Math.floor(troops * AIRDROP_HOLD);
+    returnTroopsAt(this.mg, owner, this.dst, hold, true);
+    // The others attack from the edge of the zone (its middle no longer
+    // touches the target's land).
+    const edge =
+      zone.find((t) =>
+        this.mg.neighbors(t).some((n) => this.mg.owner(n) === target),
+      ) ?? this.dst;
     this.mg.addExecution(
-      new AttackExecution(troops, owner, target.id(), this.dst, false),
+      new AttackExecution(troops - hold, owner, target.id(), edge, false),
     );
   }
 

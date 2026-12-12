@@ -196,9 +196,15 @@
   "account_settings_modal": {
     "title": "Account Settings"
   },
+  "army_front": {
+    "them": "Facing {troops}",
+    "you": "You {troops}"
+  },
   "army_orders": {
     "minutes": "{m} min {s}",
-    "seconds": "{s} s"
+    "seconds": "{s} s",
+    "spread": "The whole army to the borders · {troops}",
+    "spread_defend": "The whole army to the borders · {troops} · and against {count} attack(s) under way"
   },
   "ban_notice": {
     "appeal_prompt": "Think this is a mistake or want to appeal?",
@@ -1381,6 +1387,8 @@
     "betrayal_description": "You broke your alliance with {name}, making you a TRAITOR ({malusPercent}% defense debuff for {durationText})",
     "betrayed_you": "{name} broke their alliance with you",
     "boat_no_troops_free": "No troops at rest to embark: they are all marching or fighting.",
+    "boat_target_friendly": "{name} is your ally: your troops wait on the coast.",
+    "boat_target_protected": "{name} is still under start protection: your troops wait on the coast.",
     "conquered_no_gold": "Conquered {name} (didn't play, no gold awarded)",
     "duration_second": "1 second",
     "duration_seconds_plural": "{seconds} seconds",
@@ -1757,12 +1765,12 @@
     "ally_betray": "Betray your ally, ending the alliance, halting trade, and weakening your defense. Trading between you is paused for 5 minutes (or until you become allies again) and others may stop trading too. And unless the other player was a traitor themselves, you'll be marked a traitor for 30 seconds. During this time an icon will be above your name and you will have a 50% defense debuff. Tribes are less likely to ally with you and players will think twice before doing so.",
     "ally_donate": "Donate some of your troops to your ally. Used when they're low on troops and are being attacked, or when they need that extra power to crush an enemy.",
     "ally_donate_gold": "Donate some of your gold to your ally. Used when they're low on gold and need it for buildings, or when your team member is saving for that MIRV.",
-    "army_attack2": "An attack on a country leaves with the troops standing on that front, and only them: bring your army there with G first for a strong blow. Free land and tribes are taken with your nearest troops at once.",
-    "army_boats2": "Boats take your troops nearest their coast at once.",
+    "army_attack2": "An attack on a country leaves with the troops standing on that front, and only them (the slider at the bottom sets how many of them): bring your army there with G first for a strong blow. Free land and tribes are taken with your nearest troops at once.",
+    "army_boats2": "Boats take your troops nearest their coast at once. G on land beyond the sea does it for you: the army gathers on the coast, then sails.",
     "army_defence": "Land is defended by the troops standing around it: an empty border falls fast, a well-held one costs the attacker dearly.",
-    "army_front": "Hover a border, on either side of the line: the gold band is the stretch a click attacks. A click there strikes that part of the front only.",
-    "army_g": "G: hold G and your army marches to the cursor and follows it, quickly and as one block. The arrow shows where it goes, how many troops and how long. Let go and it stays there. Point at the sea and it gathers on your nearest coast. The slider sets the share of the army that moves, nearest troops first.",
-    "army_h": "H: your army spreads evenly over all your land borders, the same number of troops on each stretch.",
+    "army_front": "Hover a border, on either side of the line: the gold band is the stretch a click attacks, and the label beside the cursor compares your troops on that front with theirs. A click there strikes that part of the front only.",
+    "army_g": "G: put the cursor on a part of your army and hold G. That part is ringed in gold and follows the cursor, quickly and as one block; let go and it stays there. The arrow shows where it goes, how many troops and how long. Point at the sea and it gathers on your nearest coast; point at land beyond the sea and it walks to the coast, then sails there.",
+    "army_h": "H: your whole army goes to your borders, with no limit. Every stretch gets troops for the land it covers (a small island, a small share), twice as many where you face a country, and every attack under way is met with as many troops as it has. H also lets go of a G.",
     "army_shade2": "Your troops stand on your land: the darker shade of your colour shows where. They move only when you order it. New troops join your last order: spread on your borders (H, and at the start), or where you last sent the army (G).",
     "army_title": "Your army",
     "bomb_direction": "Atom / Hydrogen bomb arc direction",
@@ -2781,11 +2789,10 @@
     "fleet_hint": "Pick which ships and what share, then click the sea: they sail there.",
     "fleet_locked": "You have no ships to send.",
     "hold_borders": "Spread on borders",
-    "hold_borders_hint2": "H: that share of your army spreads evenly over all your land borders.",
+    "hold_borders_hint3": "H: your whole army to your borders, and against the attacks under way.",
     "march": "Move the army",
-    "march_hint2": "Hold G over the map (or click here, then on the map): that share of your army, nearest troops first, marches there. Held down, it follows the cursor.",
+    "march_hint3": "Hold G over a part of your army (or click here, then on it): it follows the cursor. Let go to leave it there.",
     "pool_hint2": "Troops at rest: they defend where they stand. New troops join your last order.",
-    "share_hint": "The slider at the bottom sets the share of the army orders and attacks use: {share}%",
     "title": "Operations"
   },
   "overtime": {
@@ -3972,9 +3979,9 @@
     "skip": "Skip",
     "step": {
       "alliance_info": "Allies can't attack each other. You can break an alliance at any time — but doing so marks you as a traitor.",
-      "army_front": "Hover a border, on either side: the gold band is the stretch a click attacks. Click there to strike just that part of the front.",
-      "army_g": "Hold G: your army marches to the cursor and follows it. Let go to station it there. Attacks on countries leave from where your troops stand, so bring them first.",
-      "army_h": "Press H: your army spreads evenly over all your borders to hold them.",
+      "army_front": "Hover a border, on either side: the gold band is the stretch a click attacks, and the label compares your troops there with theirs. Click to strike just that part of the front.",
+      "army_g": "Hold G over a part of your army: it is ringed in gold and follows the cursor, even over the sea (it sails from your coast). Let go to station it there. Attacks on countries leave from where your troops stand, so bring them first.",
+      "army_h": "Press H: your whole army goes back to your borders and meets any attack under way.",
       "army_info2": "Your army is the darker shade on your country. It moves only on your orders, and new troops join your last order.",
       "atom_info": "Atom Bomb — small tactical strikes that take out structures.",
       "attack_nations": "Nations have cut you off from the tribes. Attack a neighboring nation instead — they're stronger than tribes, so bring plenty of troops. The nearest ones are marked with a target. Conquer them until you have {cost} gold for a City.",
@@ -4182,7 +4189,7 @@
     "graphics_refresh_modifier": "Graphics refresh modifier",
     "graphics_refresh_modifier_desc": "Hold this key and {key} to refresh graphics.",
     "ground_attack": "Move the army (hold)",
-    "ground_attack_desc": "Hold: that share of your army, nearest troops first, marches to the cursor and follows it. Let go to station it there. On the sea, it gathers on your nearest coast.",
+    "ground_attack_desc2": "Hold: your whole army, nearest troops first, marches to the cursor and follows it. Let go to station it there. On the sea, it gathers on your nearest coast; on land beyond the sea, it sails there.",
     "halloween_theme_desc": "Show the Halloween look on the home page.",
     "halloween_theme_label": "Halloween Theme",
     "help_messages_desc": "Show contextual tips and warnings during gameplay, such as army limit warnings and general gameplay advice.",
@@ -4258,7 +4265,7 @@
     "special_effects_desc": "Toggle special effects. Deactivate to improve performances",
     "special_effects_label": "Special effects",
     "spread_army": "Spread the army",
-    "spread_army_desc": "Your army spreads evenly over all your land borders.",
+    "spread_army_desc": "Your whole army spreads evenly over all your land borders.",
     "steam_lobby_links_desc": "Open lobby links in the Steam app instead of joining in this browser.",
     "steam_lobby_links_label": "Open Lobby Links in Steam",
     "swap_direction": "Swap Rocket Direction",

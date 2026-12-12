@@ -1684,7 +1684,7 @@ export class UserSettingModal extends BaseModal {
       <setting-keybind
         action="groundAttack"
         label=${translateText("user_setting.ground_attack")}
-        description=${translateText("user_setting.ground_attack_desc")}
+        description=${translateText("user_setting.ground_attack_desc2")}
         defaultKey=${this.defaultKeybinds.groundAttack}
         .value=${this.getKeyValue("groundAttack")}
         .display=${this.getKeyChar("groundAttack")}

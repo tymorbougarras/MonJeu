@@ -592,12 +592,6 @@ body.in-game .ops-troops span {
   align-items: center;
   gap: 4px;
 }
-body.in-game .ops-share-now {
-  padding: 0 8px;
-  border-radius: 999px;
-  border: 1px solid var(--hud-hairline);
-  color: var(--sn-title-cream, #e8d9b5);
-}
 body.in-game .ops-chips {
   display: flex;
   flex-wrap: wrap;
@@ -833,50 +827,206 @@ body.in-game button.sn-hud-btn.bg-malibu-blue:not(:disabled) {
   z-index: 2;
   overflow: visible;
 }
-.sov-army-orders .sao-shadow,
-.sov-army-orders .sao-head-shadow {
+.sov-army-orders .sao-army {
+  transition: none;
+}
+.sov-army-orders .sao-shadow {
   fill: none;
-  stroke: rgb(20 12 26 / 0.75);
-  stroke-width: 7;
+  /* Dark outline: the cream line stays readable on snow and deserts. */
+  stroke: rgb(20 12 26 / 0.42);
+  stroke-width: 5;
   stroke-linecap: round;
-  stroke-linejoin: round;
 }
 .sov-army-orders .sao-line {
   fill: none;
-  stroke: #f1dca6;
-  stroke-width: 3;
+  stroke: rgb(241 220 166 / 0.72);
+  stroke-width: 2;
   stroke-linecap: round;
-  stroke-dasharray: 10 9;
-  animation: sao-march 0.9s linear infinite;
+  stroke-dasharray: 6 9;
+  animation: sao-march 1.1s linear infinite;
 }
 .sov-army-orders .sao-head {
   fill: none;
-  stroke: #f1dca6;
-  stroke-width: 3.5;
+  stroke: rgb(241 220 166 / 0.8);
+  stroke-width: 2.25;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 @keyframes sao-march {
   to {
-    stroke-dashoffset: -19;
+    stroke-dashoffset: -15;
+  }
+}
+.sov-army-orders .sao-group-shadow {
+  fill: none;
+  stroke: rgb(20 12 26 / 0.38);
+  stroke-width: 4.5;
+}
+.sov-army-orders .sao-group {
+  fill: rgb(241 220 166 / 0.04);
+  stroke: rgb(241 220 166 / 0.4);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 7;
+  animation: sao-march 1.6s linear infinite;
+  transition:
+    stroke 0.25s ease,
+    fill 0.25s ease,
+    stroke-width 0.25s ease;
+}
+.sov-army-orders .sao-group.sao-held {
+  fill: rgb(241 220 166 / 0.1);
+  stroke: rgb(241 220 166 / 0.85);
+  stroke-width: 2.25;
+  stroke-dasharray: none;
+  animation: sao-pulse 1.6s ease-in-out infinite;
+}
+@keyframes sao-pulse {
+  50% {
+    fill: rgb(241 220 166 / 0.16);
+    stroke: rgb(241 220 166 / 1);
   }
 }
 .sov-army-orders .sao-label rect {
-  fill: rgb(28 20 36 / 0.92);
-  stroke: rgb(215 180 106 / 0.85);
-  stroke-width: 1.5;
+  fill: rgb(20 14 28 / 0.6);
+  stroke: rgb(215 180 106 / 0.35);
+  stroke-width: 1;
 }
 .sov-army-orders .sao-label text {
-  fill: #f3ece1;
-  font: 16px/1 var(--font-sans);
+  fill: rgb(243 236 225 / 0.92);
+  font: 15px/1 var(--font-sans);
   font-variant-numeric: tabular-nums;
 }
 .sov-army-orders .sao-ring {
   fill: none;
-  stroke: #f1dca6;
-  stroke-width: 3;
-  stroke-dasharray: 6 6;
+  stroke: rgb(241 220 166 / 0.7);
+  stroke-width: 2;
+  stroke-dasharray: 4 6;
+  animation: sao-march 1.6s linear infinite;
 }
-:root.reduce-motion .sov-army-orders .sao-line {
+:root.reduce-motion .sov-army-orders .sao-line,
+:root.reduce-motion .sov-army-orders .sao-group,
+:root.reduce-motion .sov-army-orders .sao-ring {
   animation: none;
+}
+
+/* H: what the order does, for a moment, under the top bar. */
+.sov-army-banner {
+  position: fixed;
+  left: 50%;
+  top: 92px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 22px 10px 12px;
+  border-radius: 999px;
+  background: linear-gradient(
+    180deg,
+    rgb(36 26 46 / 0.94),
+    rgb(22 16 30 / 0.94)
+  );
+  border: 1px solid rgb(215 180 106 / 0.55);
+  box-shadow:
+    0 10px 30px rgb(0 0 0 / 0.35),
+    inset 0 1px 0 rgb(255 255 255 / 0.06);
+  color: #f3ece1;
+  font: 17px/1.2 var(--font-sans);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -12px) scale(0.96);
+}
+.sov-army-banner kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #e9cf8e, #c99f4f);
+  color: #1d1424;
+  font: 700 17px/1 var(--font-sans);
+  box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.2);
+}
+.sov-army-banner.sab-in {
+  animation: sab-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+.sov-army-banner.sab-out {
+  animation: sab-out 0.4s ease-in forwards;
+}
+@keyframes sab-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -12px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+@keyframes sab-out {
+  from {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -8px) scale(0.98);
+  }
+}
+:root.reduce-motion .sov-army-banner.sab-in {
+  animation: none;
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+:root.reduce-motion .sov-army-banner.sab-out {
+  animation: none;
+  opacity: 0;
+}
+
+/* Front hover: the forces on each side, beside the cursor. */
+.sov-front-odds {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgb(28 20 36 / 0.92);
+  border: 1.5px solid rgb(215 180 106 / 0.85);
+  color: #f3ece1;
+  font: 16px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.15s ease-out;
+}
+.sov-front-odds.sfo-on {
+  opacity: 1;
+}
+.sov-front-odds .sfo-you {
+  color: #f1dca6;
+}
+.sov-front-odds .sfo-you.sfo-weak {
+  color: #f0a8a0;
+}
+.sov-front-odds .sfo-sep {
+  opacity: 0.6;
+}
+.sov-front-odds .sfo-them {
+  color: #e9d6d0;
+}
+
+/* A HUD card leaving the screen (e.g. the tutorial after its X). */
+.sov-leaving {
+  animation: sov-leave 0.22s ease-in forwards;
+  pointer-events: none;
+}
+@keyframes sov-leave {
+  to {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
 }

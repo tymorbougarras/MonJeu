@@ -7,8 +7,8 @@ import { customElement, state } from "lit/decorators.js";
 import "../../components/OfIcon";
 import type { OfIconName } from "../../components/OfIcon";
 import { Controller } from "../../Controller";
+import { SpreadArmyEvent } from "../../InputHandler";
 import { GoToPlayerEvent } from "../../TransformHandler";
-import { SendGarrisonIntentEvent } from "../../Transport";
 import {
   DEFAULT_FLEET_ORDER,
   FleetKind,
@@ -29,10 +29,9 @@ type Armed = "march" | "airlift" | "fleet" | null;
 /**
  * SovNation "Opérations": everything that moves forces you already have,
  * kept apart from what you buy. On the right edge of the map:
- *  - the share of the army the orders use (the attack ratio, set by the
- *    one slider at the bottom);
- *  - move the army (hold G, or click here then on the map);
- *  - spread on the borders (H): that share spreads evenly over them;
+ *  - the troops at rest and on the march;
+ *  - move the whole army (hold G, or click here then on the map);
+ *  - spread the whole army evenly on the borders (H);
  *  - airlift and fleet orders (pick the ships and their share first);
  *  - find me: back to my country, like a maps app.
  */
@@ -101,9 +100,9 @@ export class OperationsPanel extends LitElement implements Controller {
   private holdBorders() {
     const me = this.me();
     if (me === null) return;
-    const troops = Math.floor(me.troops() * this.uiState.attackRatio);
-    if (troops < 1) return;
-    this.eventBus.emit(new SendGarrisonIntentEvent(troops));
+    // Exactly like the key H (the whole army, the banner, G let go).
+    if (me.troops() < 1) return;
+    this.eventBus.emit(new SpreadArmyEvent());
   }
 
   private findMe() {
@@ -159,7 +158,6 @@ export class OperationsPanel extends LitElement implements Controller {
   render() {
     if (!this.game || !this.uiState) return html``;
     const me = this.me();
-    const share = Math.round((this.uiState.attackRatio ?? 0.2) * 100);
     const armed = this.armed();
     const pool = me?.troops() ?? 0;
     const marching = Math.min(pool, this.marching);
@@ -206,23 +204,18 @@ export class OperationsPanel extends LitElement implements Controller {
                       ><of-icon name="army" size="14"></of-icon>
                       ${renderTroops(marching)}</span
                     >
-                    <span
-                      class="ops-share-now"
-                      title=${translateText("operations.share_hint", { share })}
-                      >${share}%</span
-                    >
                   </div>
                   ${this.button(
                     "army",
                     translateText("operations.march"),
-                    translateText("operations.march_hint2"),
+                    translateText("operations.march_hint3"),
                     () => this.arm("march"),
                     { pressed: armed === "march", key: "G" },
                   )}
                   ${this.button(
                     "shield",
                     translateText("operations.hold_borders"),
-                    translateText("operations.hold_borders_hint2"),
+                    translateText("operations.hold_borders_hint3"),
                     () => this.holdBorders(),
                     { disabled: pool < 1, key: "H" },
                   )}

@@ -9,6 +9,8 @@
  */
 
 import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
+import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import { renderTroops } from "@sovnation/engine-lib/Format";
 import {
   FRONT_SEARCH_RADIUS,
   frontSegment,
@@ -20,6 +22,7 @@ import type { MapRenderer } from "../render/gl";
 import type { RegionMask } from "../render/types";
 import { TransformHandler } from "../TransformHandler";
 import { UIState } from "../UIState";
+import { translateText } from "../Utils";
 import { GameView, PlayerView } from "../view";
 
 /** How near the border the pointer has to be, in tiles, zoomed in. */
@@ -92,6 +95,11 @@ export class FrontHoverController implements Controller {
   private lastKey = "";
   private lastAt = 0;
   private pending: { x: number; y: number } | null = null;
+  /** "You X · Facing Y" beside the cursor while a front is lit. */
+  private odds: HTMLDivElement | null = null;
+  private oddsKey = "";
+  private oddsAt = 0;
+  private oddsSeq = 0;
 
   constructor(
     private game: GameView,
@@ -104,6 +112,9 @@ export class FrontHoverController implements Controller {
   init() {
     this.eventBus.on(MouseMoveEvent, (e) => {
       this.pending = { x: e.x, y: e.y };
+      if (this.odds !== null && this.oddsKey !== "") {
+        this.odds.style.transform = `translate(${Math.round(e.x + 18)}px, ${Math.round(e.y - 40)}px)`;
+      }
       const now = performance.now();
       if (now - this.lastAt < 60) return;
       this.lastAt = now;
@@ -122,6 +133,7 @@ export class FrontHoverController implements Controller {
   }
 
   private clear() {
+    this.hideOdds();
     if (this.lastKey === "") return;
     this.lastKey = "";
     this.view.setFrontHover(null);
@@ -171,6 +183,59 @@ export class FrontHoverController implements Controller {
     this.view.setFrontHover(
       frontMask(map, segment, target, mine, frontGlowDepth(scale)),
     );
+    this.showOdds(me, target, segment[Math.floor(segment.length / 2)], key);
+  }
+
+  /**
+   * The forces on each side of the lit front: mine an attack from there
+   * leaves with (only the troops on that front against a country; the
+   * share of the whole army against tribes and free land), theirs facing.
+   */
+  private showOdds(me: PlayerView, target: number, at: TileRef, key: string) {
+    const p = this.pending;
+    if (p === null) return;
+    if (this.odds === null) {
+      this.odds = document.createElement("div");
+      this.odds.className = "sov-front-odds";
+      document.body.appendChild(this.odds);
+    }
+    this.odds.style.transform = `translate(${Math.round(p.x + 18)}px, ${Math.round(p.y - 40)}px)`;
+    const now = performance.now();
+    if (key === this.oddsKey && now - this.oddsAt < 500) return;
+    this.oddsKey = key;
+    this.oddsAt = now;
+    const seq = ++this.oddsSeq;
+    const share = me.troops() * this.uiState.attackRatio;
+    const other = target === 0 ? null : this.game.playerBySmallID(target);
+    const country =
+      other !== null &&
+      other.isPlayer() &&
+      (other as PlayerView).type() !== PlayerType.Bot;
+    this.game.worker
+      .armyFront(me.id(), target, at)
+      .then((r) => {
+        if (seq !== this.oddsSeq || this.odds === null) return;
+        const mine = country ? Math.min(r.mine, share) : share;
+        const you = translateText("army_front.you", {
+          troops: renderTroops(mine),
+        });
+        const them =
+          target === 0
+            ? ""
+            : `<span class="sfo-them">${translateText("army_front.them", {
+                troops: renderTroops(r.theirs),
+              })}</span>`;
+        const weak = country && mine < r.theirs;
+        this.odds.innerHTML = `<span class="sfo-you${weak ? " sfo-weak" : ""}">${you}</span>${them ? '<span class="sfo-sep">·</span>' + them : ""}`;
+        this.odds.classList.add("sfo-on");
+      })
+      .catch(() => {});
+  }
+
+  private hideOdds() {
+    this.oddsSeq++;
+    this.oddsKey = "";
+    this.odds?.classList.remove("sfo-on");
   }
 }
 
