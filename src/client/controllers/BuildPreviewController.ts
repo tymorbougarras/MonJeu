@@ -7,7 +7,7 @@
  * is valid, and pushes preview data straight to the WebGL view.
  */
 
-import { TileRef } from "@sovnation/engine-api/game/GameMap";
+import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   BuildableUnit,
   bulkCost,
@@ -21,8 +21,15 @@ import {
   classifyNukeAllianceWarning,
   listNukeBreakAlliance,
 } from "@sovnation/engine-lib/execution/NukeAlliance";
+import {
+  isResourceType,
+  RESOURCES,
+  resourceRegionAt,
+  resourceRegionTiles,
+} from "@sovnation/engine-lib/game/Resources";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
+import { isBulkBuyable } from "../hud/BuildCategories";
 import {
   ConfirmGhostStructureEvent,
   MouseMoveEvent,
@@ -651,12 +658,61 @@ export class BuildPreviewController implements Controller {
 
   tick() {
     this.handleNukeLaunchBlockedUpdates();
+    this.syncRegionHighlights();
     // Re-query buildables periodically (world state can change — tiles may
     // become buildable as troops/territory move).
     this.syncGhostState();
     if (!this.isQueryInFlight) {
       this.renderGhost();
     }
+  }
+
+  /** What the region highlights were last drawn from. */
+  private regionKey = "";
+
+  /**
+   * SovNation: while a resource site is being placed, light its regions on
+   * the map (open, already held, or full).
+   */
+  private syncRegionHighlights(): void {
+    const type = this.uiState.ghostStructure;
+    if (type === null || !isResourceType(type)) {
+      if (this.regionKey !== "") {
+        this.regionKey = "";
+        this.view.setRegionHighlights([]);
+      }
+      return;
+    }
+    const regions = RESOURCES[type].regions;
+    const hasRegions = this.game.config().resourceRegions();
+    const total = regions.map(() => 0);
+    const mine = regions.map(() => 0);
+    const me = this.game.myPlayer();
+    const map = this.game as unknown as GameMap;
+    for (const site of this.game.units(type)) {
+      const i = resourceRegionAt(map, type, site.tile(), hasRegions);
+      if (i < 0) continue;
+      total[i]++;
+      if (me !== null && site.owner() === me) mine[i]++;
+    }
+    const key = `${type}|${total.join()}|${mine.join()}`;
+    if (key === this.regionKey) return;
+    this.regionKey = key;
+    this.view.setRegionHighlights(
+      hasRegions
+        ? regions.map((region, i) => {
+            const [x0, y0, x1, y1] = resourceRegionTiles(this.game, region);
+            return {
+              x0,
+              y0,
+              x1,
+              y1,
+              state:
+                mine[i] > 0 ? "held" : total[i] >= region.cap ? "full" : "open",
+            };
+          })
+        : [],
+    );
   }
 
   /**
@@ -1093,8 +1149,11 @@ export class BuildPreviewController implements Controller {
     u: BuildableUnit,
   ): { cost: number; multiplier: number; canAfford: boolean } {
     const isNuke = u.type === UnitType.AtomBomb;
+    // SovNation: ships and new structures can be bought several at once
+    // too, except in a held placement, which puts down one new structure.
     const multiplier =
-      u.canUpgrade !== false || isNuke
+      u.canUpgrade !== false ||
+      (isBulkBuyable(u.type) && !this.uiState.preventStacking)
         ? (this.uiState.upgradeMultiplier ?? 1)
         : 1;
     const cost = bulkCost(u, multiplier);
@@ -1487,7 +1546,6 @@ export class BuildPreviewController implements Controller {
         return;
       }
 
-      const isNuke = unitType === UnitType.AtomBomb;
       const rocketDirectionUp =
         unitType === UnitType.AtomBomb || unitType === UnitType.HydrogenBomb
           ? this.uiState.rocketDirectionUp
@@ -1497,7 +1555,9 @@ export class BuildPreviewController implements Controller {
           unitType,
           targetTile,
           rocketDirectionUp,
-          isNuke ? this.uiState.upgradeMultiplier || 1 : undefined,
+          isBulkBuyable(unitType)
+            ? this.uiState.upgradeMultiplier || 1
+            : undefined,
           resolvedAllowBetrayal,
         ),
       );

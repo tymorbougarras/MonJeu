@@ -226,6 +226,17 @@ export interface PlayerStatusData {
 }
 
 /** Ghost structure preview data for build-mode visualization. */
+/** A SovNation resource region lit during placement (RegionHighlightPass). */
+export interface RegionHighlight {
+  /** Box in tiles, [x0, x1) × [y0, y1). */
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  /** open: room left; held: the player has sites there; full: capped. */
+  state: "open" | "held" | "full";
+}
+
 /** A SovNation world event as the map draws it (see WorldEventPass). */
 export interface WorldEventVisual {
   id: number;

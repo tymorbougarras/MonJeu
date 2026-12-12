@@ -20,6 +20,7 @@ import type {
   DeadUnitFx,
   GhostPreviewData,
   WorldEventVisual,
+  RegionHighlight,
   NameEntry,
   NukeTelegraphData,
   NukeTrajectoryData,
@@ -51,6 +52,7 @@ import { NukeTrajectoryPass } from "./passes/NukeTrajectoryPass";
 import { PointLightPass } from "./passes/PointLightPass";
 import { RailroadPass } from "./passes/RailroadPass";
 import { RangeCirclePass } from "./passes/RangeCirclePass";
+import { RegionHighlightPass } from "./passes/RegionHighlightPass";
 import { SAMRadiusPass } from "./passes/SamRadiusPass";
 import { SelectionBoxPass } from "./passes/SelectionBoxPass";
 import { SkinAtlasArray } from "./passes/SkinAtlasArray";
@@ -154,6 +156,7 @@ export class GPURenderer {
   private fxPass: FxPass;
   private rangeCirclePass: RangeCirclePass;
   private worldEventPass: WorldEventPass;
+  private regionHighlightPass: RegionHighlightPass;
   private samRadiusPass: SAMRadiusPass;
   private crosshairPass: CrosshairPass;
   private railroadPass: RailroadPass;
@@ -581,6 +584,7 @@ export class GPURenderer {
     // --- Range circle (ghost preview radius) ---
     this.rangeCirclePass = new RangeCirclePass(gl, this.settings);
     this.worldEventPass = new WorldEventPass(gl);
+    this.regionHighlightPass = new RegionHighlightPass(gl);
 
     // --- SAM radius overlay (dashed green circles during build mode) ---
     this.samRadiusPass = new SAMRadiusPass(gl, mapW, this.settings);
@@ -1081,6 +1085,10 @@ export class GPURenderer {
     this.fxPass.updateAttackRings(rings);
   }
 
+  setRegionHighlights(regions: readonly RegionHighlight[]): void {
+    this.regionHighlightPass.setRegions(regions);
+  }
+
   setWorldEvents(events: readonly WorldEventVisual[]): void {
     this.worldEventPass.setEvents(events);
   }
@@ -1419,6 +1427,7 @@ export class GPURenderer {
     this.spawnOverlayPass.draw(cam);
     // World events tint the land under the borders and units.
     if (!this.altView) this.worldEventPass.draw(cam);
+    this.regionHighlightPass.draw(cam);
     if (pe.borderStamp) this.borderStampPass.draw(cam);
     if (pe.railroad) this.railroadPass.draw(cam, zoom);
     this.unitPass.setZoom(this.camera.zoom);
@@ -1566,6 +1575,7 @@ export class GPURenderer {
     this.railroadPass.dispose();
     this.rangeCirclePass.dispose();
     this.worldEventPass.dispose();
+    this.regionHighlightPass.dispose();
     this.samRadiusPass.dispose();
     this.crosshairPass.dispose();
     this.structurePass.dispose();

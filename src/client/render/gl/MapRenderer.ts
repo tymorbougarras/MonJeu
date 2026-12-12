@@ -21,6 +21,7 @@ import type {
   DeadUnitFx,
   GhostPreviewData,
   WorldEventVisual,
+  RegionHighlight,
   NameEntry,
   NukeTelegraphData,
   NukeTrajectoryData,
@@ -392,6 +393,11 @@ export class MapRenderer {
   /** Update ghost structure preview (build-mode visualization). null = clear. */
   updateGhostPreview(data: GhostPreviewData | null): void {
     this.renderer?.updateGhostPreview(data);
+  }
+
+  /** SovNation resource regions to light during placement. */
+  setRegionHighlights(regions: readonly RegionHighlight[]): void {
+    this.renderer?.setRegionHighlights(regions);
   }
 
   /** SovNation world events to animate on the map. */

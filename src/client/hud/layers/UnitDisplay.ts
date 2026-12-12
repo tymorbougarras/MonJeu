@@ -1,15 +1,18 @@
 import {
   BuildableUnit,
   BuildMenus,
+  bulkCost,
+  maxBulkAmount,
   Gold,
   PlayerBuildableUnitType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { renderNumber } from "@sovnation/engine-lib/Format";
+import { isResourceType } from "@sovnation/engine-lib/game/Resources";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { html, LitElement, nothing } from "lit";
-import { customElement } from "lit/decorators.js";
 import "../../components/OfIcon";
+import { customElement } from "lit/decorators.js";
 import type { OfIconName } from "../../components/OfIcon";
 import { Controller } from "../../Controller";
 import {
@@ -32,6 +35,12 @@ import {
 } from "../../Utils";
 import { GameView } from "../../view";
 import type { PlayerView } from "../../view/PlayerView";
+import {
+  BUILD_CATEGORIES,
+  BuildBarChangedEvent,
+  BuildCategory,
+  isBulkBuyable,
+} from "../BuildCategories";
 import { TutorialHighlight, TutorialHighlightEvent } from "../Tutorial";
 
 /** Why a unit can or cannot be picked: no gold for it, or something it needs is missing. */
@@ -43,6 +52,9 @@ interface BuildNeeds {
   hasSilo: boolean;
   hasPort: boolean;
 }
+
+/** Quantities the hover menu offers, before "max". */
+const QUANTITY_STEPS = [1, 2, 5, 10] as const;
 
 // Look. Sizes, colours, radii and spacing of each part live here, so a
 // change of look is one edit. The templates below only hold structure.
@@ -168,13 +180,21 @@ export class UnitDisplay extends LitElement implements Controller {
   private measureQueued = false;
   private keybinds: Record<string, { value: string; key: string }> = {};
   private keyboardLayout = new KeyboardLayoutController(this);
-  private _cities = 0;
-  private _warships = 0;
-  private _factories = 0;
-  private _missileSilo = 0;
-  private _port = 0;
-  private _defensePost = 0;
-  private _samLauncher = 0;
+  /** Levels owned of each unit the bar counts, as of the last tick. */
+  // Every counted unit starts at 0, so the first tick that finds none
+  // changes nothing the bar draws.
+  private counts = new Map<UnitType, number>(
+    BUILD_CATEGORIES.flatMap((category) =>
+      category.items.flatMap((item): [UnitType, number][] =>
+        item.kind === "unit" && item.counted ? [[item.type, 0]] : [],
+      ),
+    ),
+  );
+  /** Whether the player has a base an airlift can fly from. */
+  private hasAirBase = false;
+  /** The quantity menu stays open while the pointer is over it. */
+  private overQuantityMenu = false;
+  private quantityCloseTimer: ReturnType<typeof setTimeout> | null = null;
   private allDisabled = false;
   private enabledUnitCount = 0;
   private tutorialMode = false;
@@ -272,6 +292,8 @@ export class UnitDisplay extends LitElement implements Controller {
       mirv: UnitType.MIRV,
       sam: UnitType.SAMLauncher,
     };
+    this.inputHandler?.setBulkLimit?.((type) => this.maxAffordable(type));
+    this.eventBus.on(BuildBarChangedEvent, () => this.requestUpdate());
     this.eventBus.on(TutorialHighlightEvent, (e) => {
       this.tutorialHighlight = (e.target && highlightUnits[e.target]) ?? null;
       this.requestUpdate();
@@ -735,6 +757,8 @@ export class UnitDisplay extends LitElement implements Controller {
         if (!needs.hasSilo) return "locked";
         break;
       case UnitType.Warship:
+      case UnitType.AircraftCarrier:
+      case UnitType.Submarine:
         if (!needs.hasPort) return "locked";
         break;
     }
@@ -753,7 +777,11 @@ export class UnitDisplay extends LitElement implements Controller {
     if (state === "poor") return translateText("build_menu.not_enough_money");
     return translateText("build_menu.requires", {
       unit: translateText(
-        item === UnitType.Warship ? "unit_type.port" : "unit_type.missile_silo",
+        item === UnitType.Warship ||
+          item === UnitType.AircraftCarrier ||
+          item === UnitType.Submarine
+          ? "unit_type.port"
+          : "unit_type.missile_silo",
       ),
     });
   }
@@ -774,13 +802,16 @@ export class UnitDisplay extends LitElement implements Controller {
         this.playerBuildables = buildables;
       })
       .catch((error) => console.warn("Failed to refresh unit costs", error));
-    this._cities = player.totalUnitLevels(UnitType.City);
-    this._missileSilo = player.totalUnitLevels(UnitType.MissileSilo);
-    this._port = player.totalUnitLevels(UnitType.Port);
-    this._defensePost = player.totalUnitLevels(UnitType.DefensePost);
-    this._samLauncher = player.totalUnitLevels(UnitType.SAMLauncher);
-    this._factories = player.totalUnitLevels(UnitType.Factory);
-    this._warships = player.totalUnitLevels(UnitType.Warship);
+    for (const category of BUILD_CATEGORIES) {
+      for (const item of category.items) {
+        if (item.kind === "unit" && item.counted) {
+          this.counts.set(item.type, player.totalUnitLevels(item.type));
+        }
+      }
+    }
+    this.hasAirBase =
+      player.units(UnitType.Airport).length > 0 ||
+      player.units(UnitType.AircraftCarrier).length > 0;
     // Most ticks change nothing the bar shows: it draws again only when
     // something did since it last drew, or while a tooltip (with its live
     // cost) is open.
@@ -806,13 +837,11 @@ export class UnitDisplay extends LitElement implements Controller {
       player.isAlive(),
       needs.hasSilo,
       this.uiState?.ghostStructure,
-      this._cities,
-      this._factories,
-      this._port,
-      this._defensePost,
-      this._missileSilo,
-      this._samLauncher,
-      this._warships,
+      this.uiState?.buildCategory,
+      this.uiState?.airliftArmed,
+      this.uiState?.upgradeMultiplier,
+      this.hasAirBase,
+      ...this.counts.values(),
       ...BuildMenus.types.map((type) => this.buildState(type, needs)),
     ].join();
   }
@@ -858,91 +887,291 @@ export class UnitDisplay extends LitElement implements Controller {
           <div
             class="unit-display-grid grid gap-0.5 lg:gap-1 grid-rows-1 grid-flow-col auto-cols-fr lg:auto-cols-max lg:w-fit lg:mx-auto side-bar:grid-rows-none side-bar:grid-flow-row side-bar:grid-cols-1"
           >
-            ${this.renderUnitItem(
-              "city",
-              this._cities,
-              UnitType.City,
-              "city",
-              this.getHotkey("buildCity", "Digit1"),
-              needs,
-            )}
-            ${this.renderUnitItem(
-              "factory",
-              this._factories,
-              UnitType.Factory,
-              "factory",
-              this.getHotkey("buildFactory", "Digit2"),
-              needs,
-            )}
-            ${this.renderUnitItem(
-              "port",
-              this._port,
-              UnitType.Port,
-              "port",
-              this.getHotkey("buildPort", "Digit3"),
-              needs,
-            )}
-            ${this.renderUnitItem(
-              "shield",
-              this._defensePost,
-              UnitType.DefensePost,
-              "defense_post",
-              this.getHotkey("buildDefensePost", "Digit4"),
-              needs,
-            )}
-            ${this.renderUnitItem(
-              "missile-silo",
-              this._missileSilo,
-              UnitType.MissileSilo,
-              "missile_silo",
-              this.getHotkey("buildMissileSilo", "Digit5"),
-              needs,
-            )}
-            ${this.renderUnitItem(
-              "sam-launcher",
-              this._samLauncher,
-              UnitType.SAMLauncher,
-              "sam_launcher",
-              this.getHotkey("buildSamLauncher", "Digit6"),
-              needs,
-            )}
-            ${this.renderUnitItem(
-              "warship",
-              this._warships,
-              UnitType.Warship,
-              "warship",
-              this.getHotkey("buildWarship", "Digit7"),
-              needs,
-            )}
-            ${this.renderUnitItem(
-              "atom-bomb",
-              null,
-              UnitType.AtomBomb,
-              "atom_bomb",
-              this.getHotkey("buildAtomBomb", "Digit8"),
-              needs,
-            )}
-            ${this.renderUnitItem(
-              "hydrogen-bomb",
-              null,
-              UnitType.HydrogenBomb,
-              "hydrogen_bomb",
-              this.getHotkey("buildHydrogenBomb", "Digit9"),
-              needs,
-            )}
-            ${this.renderUnitItem(
-              "mirv",
-              null,
-              UnitType.MIRV,
-              "mirv",
-              this.getHotkey("buildMIRV", "Digit0"),
-              needs,
-            )}
+            ${this.renderBarItems(needs)}
           </div>
         </div>
         ${this.renderUnitTooltip(needs)}
       </div>
     `;
+  }
+
+  /**
+   * The bar's tiles: the five categories, or, inside one, a back tile and
+   * its items numbered 1–9. The tutorial shows its one item flat.
+   */
+  private renderBarItems(needs: BuildNeeds) {
+    const keys = Platform.hasKeyboard;
+    if (this.tutorialMode) {
+      return this.renderUnitItem(
+        "atom-bomb",
+        null,
+        UnitType.AtomBomb,
+        "atom_bomb",
+        keys ? "1" : "",
+        needs,
+      );
+    }
+    const open = this.uiState.buildCategory ?? null;
+    const category = open === null ? null : BUILD_CATEGORIES[open];
+    if (category === undefined || category === null) {
+      return BUILD_CATEGORIES.map((c, i) =>
+        this.renderCategoryTile(c, i, keys ? `${i + 1}` : ""),
+      );
+    }
+    return html`${category.items.map((item, i) => {
+      const hotkey = keys ? `${i + 1}` : "";
+      if (item.kind === "airlift") return this.renderAirliftTile(hotkey);
+      return this.renderUnitItem(
+        item.icon,
+        item.counted ? (this.counts.get(item.type) ?? 0) : null,
+        item.type,
+        item.key,
+        hotkey,
+        needs,
+      );
+    })}${this.renderBackTile(category, keys)}`;
+  }
+
+  private openCategory(index: number | null) {
+    this.uiState.buildCategory = index;
+    if (index === null) this.uiState.airliftArmed = false;
+    this._hoveredUnitTooltip = null;
+    this.requestUpdate();
+  }
+
+  private renderCategoryTile(
+    category: BuildCategory,
+    index: number,
+    hotkey: string,
+  ) {
+    const shown = category.items.some(
+      (item) => item.kind === "airlift" || this.isUnitDisplayed(item.type),
+    );
+    if (!shown) return nothing;
+    const name = translateText(`build_category.${category.key}`);
+    return html`
+      <div
+        class="flex flex-col items-center relative unit-display-category"
+        data-category=${category.key}
+        style="--i:${index}"
+      >
+        <div
+          class="${TILE} ${TILE_SELECTION.idle} ${hotkey ? "" : KEYLESS.tile}"
+          role="button"
+          aria-label=${name}
+          @click=${() => this.openCategory(index)}
+        >
+          <div class="${CONTENT} ${hotkey ? COLUMNS.two : COLUMNS.one}">
+            <of-icon
+              name=${category.icon}
+              size="24"
+              class="${ICON} text-[#f3ece1]"
+            ></of-icon>
+            ${
+              hotkey
+                ? html`<span class="unit-display-hotkey ${HOTKEY}"
+                    >${compactKeyLabel(hotkey)}</span
+                  >`
+                : nothing
+            }
+          </div>
+        </div>
+        <span class="unit-display-category-name">${name}</span>
+      </div>
+    `;
+  }
+
+  private renderBackTile(category: BuildCategory, keys: boolean) {
+    return html`
+      <div
+        class="flex flex-col items-center relative unit-display-back"
+        data-category-open=${category.key}
+      >
+        <div
+          class="${TILE} ${TILE_SELECTION.idle}"
+          role="button"
+          aria-label=${translateText("build_menu.back")}
+          @click=${() => {
+            this.inputHandler.setGhostStructure(null, "GUIclick");
+            this.openCategory(null);
+          }}
+        >
+          <div class="${CONTENT} ${keys ? COLUMNS.two : COLUMNS.one}">
+            <of-icon
+              name=${category.icon}
+              size="24"
+              class="${ICON} text-[#d7b46a]"
+            ></of-icon>
+            ${
+              keys
+                ? html`<span class="unit-display-hotkey ${HOTKEY}">Esc</span>`
+                : nothing
+            }
+          </div>
+        </div>
+        <span class="unit-display-category-name"
+          >${translateText(`build_category.${category.key}`)}</span
+        >
+      </div>
+    `;
+  }
+
+  /** The airlift: an order that arms the next click on the map. */
+  private renderAirliftTile(hotkey: string) {
+    const armed = this.uiState.airliftArmed === true;
+    const state: BuildState = this.hasAirBase ? "ready" : "locked";
+    const name = translateText("unit_type.airlift");
+    return html`
+      <div
+        class="flex flex-col items-center relative"
+        data-unit="airlift"
+        @mouseenter=${(event: MouseEvent) => {
+          this.cancelTooltipClose();
+          this._hoveredUnitTooltip = {
+            unitType: UnitType.TransportPlane as PlayerBuildableUnitType,
+            structureKey: "airlift",
+            hotkey,
+            element: event.currentTarget as HTMLElement,
+          };
+          this.requestUpdate();
+        }}
+        @mouseleave=${() => this.scheduleTooltipClose()}
+      >
+        <div
+          class="${TILE} ${TILE_SELECTION[armed ? "selected" : "idle"]}"
+          role="button"
+          aria-label=${name}
+          aria-pressed=${armed}
+          aria-disabled=${state !== "ready"}
+          data-build-state=${state}
+          @click=${() => this.toggleAirlift()}
+        >
+          <div class="${CONTENT} ${hotkey ? COLUMNS.two : COLUMNS.one}">
+            <of-icon
+              name="airlift"
+              size="24"
+              class="${ICON} ${ICON_STATE[state]}"
+            ></of-icon>
+            ${
+              hotkey
+                ? html`<span class="unit-display-hotkey ${HOTKEY}"
+                    >${compactKeyLabel(hotkey)}</span
+                  >`
+                : nothing
+            }
+            ${
+              state === "locked"
+                ? html`<of-icon
+                    name="lock"
+                    size="12"
+                    data-unit-lock
+                    class=${LOCK}
+                  ></of-icon>`
+                : nothing
+            }
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  private scheduleTooltipClose() {
+    this.cancelTooltipClose();
+    this.quantityCloseTimer = setTimeout(() => {
+      this.quantityCloseTimer = null;
+      if (this.overQuantityMenu) return;
+      this._hoveredUnitTooltip = null;
+      this.requestUpdate();
+    }, 220);
+  }
+
+  private cancelTooltipClose() {
+    if (this.quantityCloseTimer === null) return;
+    clearTimeout(this.quantityCloseTimer);
+    this.quantityCloseTimer = null;
+  }
+
+  /** Most of `type` the gold buys at once (bulk buying), 0 if none. */
+  maxAffordable(
+    type: UnitType,
+    gold: bigint = this.game.myPlayer()?.gold() ?? 0n,
+  ): number {
+    if (!isBulkBuyable(type)) return 1;
+    const bu = (this.playerBuildables ?? []).find((b) => b.type === type);
+    if (bu === undefined) return 0;
+    let max = maxBulkAmount(
+      bu.upgradeCosts === undefined ? bu : { ...bu, upgradeCosts: undefined },
+      gold,
+    );
+    if (type === UnitType.AtomBomb) {
+      max = Math.min(max, this.game.myPlayer()?.readyMissileCount?.() ?? 0);
+    }
+    return max;
+  }
+
+  /** Picks `type` with `amount` to buy at once. */
+  private pickQuantity(type: PlayerBuildableUnitType, amount: number) {
+    if (this.uiState.ghostStructure !== type) {
+      this.inputHandler.setGhostStructure(type, "GUIclick");
+    }
+    this.uiState.upgradeMultiplier = Math.max(1, amount);
+    this.requestUpdate();
+  }
+
+  /** The quantity menu of the hovered item: x1, x2, x5, x10 and max. */
+  private renderQuantityMenu(type: PlayerBuildableUnitType, gold: bigint) {
+    if (!isBulkBuyable(type) || this.isSideBar()) return nothing;
+    const bu = (this.playerBuildables ?? []).find((b) => b.type === type);
+    if (bu === undefined) return nothing;
+    const max = this.maxAffordable(type, gold);
+    const steps = [
+      ...QUANTITY_STEPS.filter((n) => n < max || n === 1),
+      ...(max > 1 ? [max] : []),
+    ];
+    const picked =
+      this.uiState.ghostStructure === type ? this.uiState.upgradeMultiplier : 0;
+    return html`
+      <div class="unit-display-quantity" role="group">
+        ${steps.map((n, i) => {
+          const isMax = i === steps.length - 1 && n === max && max > 1;
+          const price = bulkCost(
+            bu.upgradeCosts === undefined
+              ? bu
+              : { ...bu, upgradeCosts: undefined },
+            n,
+          );
+          return html`<button
+            type="button"
+            class="unit-display-qty ${picked === n ? "is-picked" : ""}"
+            ?disabled=${n > max}
+            @mousedown=${(e: Event) => e.preventDefault()}
+            @click=${() => this.pickQuantity(type, n)}
+          >
+            <span class="qty-n"
+              >${
+                isMax ? `${translateText("build_menu.max")} ×${n}` : `×${n}`
+              }</span
+            >
+            <span class="qty-price"
+              ><of-icon name="gold" size="11"></of-icon>${renderNumber(
+                price,
+              )}</span
+            >
+          </button>`;
+        })}
+      </div>
+      <div class="unit-display-qty-hint">
+        ${translateText("build_menu.quantity_hint")}
+      </div>
+    `;
+  }
+
+  toggleAirlift() {
+    if (!this.hasAirBase) return;
+    const armed = !(this.uiState.airliftArmed === true);
+    this.inputHandler.setGhostStructure(null, "GUIclick");
+    this.uiState.airliftArmed = armed;
+    this.requestUpdate();
   }
 
   private getHotkey(action: string, defaultCode: string): string {
@@ -984,6 +1213,7 @@ export class UnitDisplay extends LitElement implements Controller {
         data-unit=${structureKey}
         @mouseenter=${(event: MouseEvent) => {
           const item = event.currentTarget as HTMLElement;
+          this.cancelTooltipClose();
           this._hoveredUnitTooltip = {
             unitType,
             structureKey,
@@ -992,10 +1222,7 @@ export class UnitDisplay extends LitElement implements Controller {
           };
           this.requestUpdate();
         }}
-        @mouseleave=${() => {
-          this._hoveredUnitTooltip = null;
-          this.requestUpdate();
-        }}
+        @mouseleave=${() => this.scheduleTooltipClose()}
         @pointerdown=${(event: PointerEvent) => {
           this.startPeek(event, unitType, structureKey, hotkey);
           this.armPlaceDrag(event, unitType);
@@ -1170,8 +1397,16 @@ export class UnitDisplay extends LitElement implements Controller {
 
     return html`
       <div
-        class="unit-display-tooltip ${peek ? "block" : "hidden pointer-fine:block"} absolute ${placement} text-white/70 text-center w-max break-words text-xs hud-modal rounded-md p-2 z-[100] pointer-events-none"
+        class="unit-display-tooltip ${peek ? "block pointer-events-none" : "hidden pointer-fine:block"} absolute ${placement} text-white/70 text-center w-max break-words text-xs hud-modal rounded-md p-2 z-[100]"
         style=${`left: ${left}px; top: ${top}px;`}
+        @mouseenter=${() => {
+          this.overQuantityMenu = true;
+          this.cancelTooltipClose();
+        }}
+        @mouseleave=${() => {
+          this.overQuantityMenu = false;
+          this.scheduleTooltipClose();
+        }}
       >
         <div class="font-bold text-sm text-white mb-1">
           ${translateText("unit_type." + tooltip.structureKey)}${
@@ -1181,6 +1416,20 @@ export class UnitDisplay extends LitElement implements Controller {
         <div class="p-2">
           ${translateText("build_menu.desc." + tooltip.structureKey)}
         </div>
+        ${
+          isResourceType(tooltip.unitType)
+            ? html`<div class="unit-display-qty-hint">
+                ${translateText("build_menu.regions_hint")}
+              </div>`
+            : nothing
+        }
+        ${
+          tooltip.structureKey === "airlift"
+            ? html`<div class="unit-display-qty-hint">
+                ${translateText("build_menu.airlift_armed")}
+              </div>`
+            : nothing
+        }
         ${
           tooltip.unitType === UnitType.Warship && Platform.hasKeyboard
             ? html`<div
@@ -1197,12 +1446,17 @@ export class UnitDisplay extends LitElement implements Controller {
                 ${this.unbuildableReason(tooltip.unitType, state)}
               </div>`
         }
-        <div class="flex items-center justify-center gap-1">
-          <of-icon name="gold" size="13"></of-icon>
-          <span class=${DETAILS_PRICE[state]}
-            >${renderNumber(this.cost(tooltip.unitType))}</span
-          >
-        </div>
+        ${
+          tooltip.structureKey === "airlift"
+            ? nothing
+            : html`<div class="flex items-center justify-center gap-1">
+                <of-icon name="gold" size="13"></of-icon>
+                <span class=${DETAILS_PRICE[state]}
+                  >${renderNumber(this.cost(tooltip.unitType))}</span
+                >
+              </div>`
+        }
+        ${peek ? nothing : this.renderQuantityMenu(tooltip.unitType, needs.gold)}
       </div>
     `;
   }

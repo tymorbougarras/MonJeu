@@ -46,6 +46,7 @@ import { isDesktopShell } from "./DesktopShell";
 import { GameHealth } from "./GameHealth";
 import { GameMetrics } from "./GameMetrics";
 import { GraphicsMonitor } from "./GraphicsMonitor";
+import { BuildBarChangedEvent } from "./hud/BuildCategories";
 import { createRenderer, GameRenderer } from "./hud/GameRenderer";
 import {
   HUD_BUTTON_MAIN,
@@ -112,6 +113,7 @@ import {
   NewLobbyEvent,
   SendAllianceExtensionIntentEvent,
   SendAllianceRequestIntentEvent,
+  SendAirliftIntentEvent,
   SendArmyIntentEvent,
   SendAttackIntentEvent,
   SendBoatAttackIntentEvent,
@@ -1614,6 +1616,22 @@ export class ClientGameRunner {
       const myPlayer = this.gameView.playerByClientID(this.clientID);
       if (myPlayer === null) return;
       this.myPlayer = myPlayer;
+    }
+    // SovNation: an armed airlift lands the attack-ratio share there.
+    if (this.renderer.uiState.airliftArmed) {
+      this.renderer.uiState.airliftArmed = false;
+      this.eventBus.emit(new BuildBarChangedEvent());
+      if (this.gameView.isLand(tile)) {
+        this.eventBus.emit(
+          new SendAirliftIntentEvent(
+            Math.floor(
+              this.myPlayer.troops() * this.renderer.uiState.attackRatio,
+            ),
+            tile,
+          ),
+        );
+      }
+      return;
     }
     this.myPlayer
       .actions(tile, [UnitType.TransportShip])

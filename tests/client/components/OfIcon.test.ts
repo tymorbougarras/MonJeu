@@ -20,9 +20,11 @@ describe("of-icon", () => {
   });
 
   it("points every icon at a file in resources/images", () => {
-    const files = new Set(fs.readdirSync(IMAGES_DIR));
     for (const [name, icon] of Object.entries(OF_ICONS)) {
-      expect(files.has(icon.file), `${name}: ${icon.file}`).toBe(true);
+      expect(
+        fs.existsSync(path.join(IMAGES_DIR, icon.file)),
+        `${name}: ${icon.file}`,
+      ).toBe(true);
     }
   });
 

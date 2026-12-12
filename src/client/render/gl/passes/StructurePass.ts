@@ -22,6 +22,10 @@ import {
   UT_MISSILE_SILO,
   UT_PORT,
   UT_SAM_LAUNCHER,
+  UT_AIRPORT,
+  UT_FARM,
+  UT_COASTAL_BATTERY,
+  RESOURCE_SITE_TYPES,
 } from "../../types";
 import { DynamicInstanceBuffer } from "../DynamicBuffer";
 import type { RenderSettings } from "../RenderSettings";
@@ -53,6 +57,10 @@ const STRUCTURE_ORDER = [
   UT_DEFENSE_POST,
   UT_SAM_LAUNCHER,
   UT_MISSILE_SILO,
+  UT_AIRPORT,
+  UT_FARM,
+  UT_COASTAL_BATTERY,
+  ...RESOURCE_SITE_TYPES,
 ] as const;
 
 const ATLAS_COLS = STRUCTURE_ORDER.length;

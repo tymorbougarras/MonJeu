@@ -122,6 +122,14 @@ export class SendAttackIntentEvent implements GameEvent {
   ) {}
 }
 
+/** SovNation: fly troops from the nearest air base to a tile (airlift). */
+export class SendAirliftIntentEvent implements GameEvent {
+  constructor(
+    public readonly troops: number,
+    public readonly tile: number,
+  ) {}
+}
+
 /** SovNation: march a share of the army toward a tile (key G). */
 export class SendArmyIntentEvent implements GameEvent {
   constructor(
@@ -351,6 +359,7 @@ export class Transport {
     this.subscribe(SendSpawnIntentEvent, (e) => this.onSendSpawnIntentEvent(e));
     this.subscribe(SendAttackIntentEvent, (e) => this.onSendAttackIntent(e));
     this.subscribe(SendArmyIntentEvent, (e) => this.onSendArmyIntent(e));
+    this.subscribe(SendAirliftIntentEvent, (e) => this.onSendAirliftIntent(e));
     this.subscribe(SendUpgradeStructureIntentEvent, (e) =>
       this.onSendUpgradeStructureIntent(e),
     );
@@ -983,6 +992,15 @@ export class Transport {
   private onSendArmyIntent(event: SendArmyIntentEvent) {
     if (!this.isSendableTroops("army", event.troops)) return;
     this.sendIntent({ type: "army", troops: event.troops, tile: event.tile });
+  }
+
+  private onSendAirliftIntent(event: SendAirliftIntentEvent) {
+    if (!this.isSendableTroops("airlift", event.troops)) return;
+    this.sendIntent({
+      type: "airlift",
+      troops: event.troops,
+      tile: event.tile,
+    });
   }
 
   private onSendBoatAttackIntent(event: SendBoatAttackIntentEvent) {

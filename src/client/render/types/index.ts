@@ -25,6 +25,7 @@ export type {
   TerrainRect,
   UnitState,
   WorldEventVisual,
+  RegionHighlight,
 } from "./Renderer";
 
 // Frame data — boundary contract between game integration and features
@@ -64,4 +65,7 @@ export {
   UT_TRANSPORT,
   UT_TRANSPORT_PLANE,
   UT_WARSHIP,
+  UT_FARM,
+  UT_COASTAL_BATTERY,
+  RESOURCE_SITE_TYPES,
 } from "./UnitType";

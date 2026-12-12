@@ -37,6 +37,31 @@ export const UT_FACTORY = "Factory" as const;
 export const UT_DEFENSE_POST = "Defense Post" as const;
 export const UT_SAM_LAUNCHER = "SAM Launcher" as const;
 export const UT_MISSILE_SILO = "Missile Silo" as const;
+// SovNation structures
+export const UT_FARM = "Farm" as const;
+export const UT_COASTAL_BATTERY = "Coastal Battery" as const;
+export const UT_OIL_WELL = "Oil Well" as const;
+export const UT_GAS_FIELD = "Gas Field" as const;
+export const UT_GOLD_MINE = "Gold Mine" as const;
+export const UT_GRAIN_FIELDS = "Grain Fields" as const;
+export const UT_PLANTATION = "Plantation" as const;
+export const UT_FISHERY = "Fishery" as const;
+export const UT_RARE_EARTH_MINE = "Rare Earth Mine" as const;
+export const UT_LUMBER_CAMP = "Lumber Camp" as const;
+export const UT_URANIUM_MINE = "Uranium Mine" as const;
+
+/** SovNation's regional resource sites, in the structure atlas's order. */
+export const RESOURCE_SITE_TYPES = [
+  UT_OIL_WELL,
+  UT_GAS_FIELD,
+  UT_GOLD_MINE,
+  UT_GRAIN_FIELDS,
+  UT_PLANTATION,
+  UT_FISHERY,
+  UT_RARE_EARTH_MINE,
+  UT_LUMBER_CAMP,
+  UT_URANIUM_MINE,
+] as const;
 
 // ---------------------------------------------------------------------------
 // Derived sets
@@ -50,6 +75,9 @@ export const STRUCTURE_TYPES: ReadonlySet<string> = new Set([
   UT_SAM_LAUNCHER,
   UT_MISSILE_SILO,
   UT_AIRPORT,
+  UT_FARM,
+  UT_COASTAL_BATTERY,
+  ...RESOURCE_SITE_TYPES,
 ]);
 
 export const NUKE_TYPES: ReadonlySet<string> = new Set([
@@ -115,4 +143,7 @@ export const ALL_UNIT_TYPES = [
   UT_FIGHTER_JET,
   UT_TRANSPORT_PLANE,
   UT_AIRPORT,
+  UT_FARM,
+  UT_COASTAL_BATTERY,
+  ...RESOURCE_SITE_TYPES,
 ] as const;
