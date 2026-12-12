@@ -138,6 +138,13 @@ export class Footer extends LitElement {
               target="_blank"
               class="hover:text-white transition-colors"
             ></a>
+            <a
+              href="https://munint.fr"
+              data-i18n="main.munint_credit"
+              target="_blank"
+              rel="noopener"
+              class="munint-credit"
+            ></a>
           </div>
         </div>
 
