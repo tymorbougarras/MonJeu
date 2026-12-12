@@ -884,24 +884,30 @@ export class PlayerPanel extends LitElement implements Controller {
   private renderResources(other: PlayerView) {
     return html`
       <div class="grid grid-cols-2 gap-2">
-        <div class="flex h-9 items-center gap-2 rounded-lg bg-white/6 px-3">
+        <div
+          class="flex h-9 items-center gap-2 rounded-lg bg-white/6 px-3"
+          title=${translateText("player_panel.gold")}
+        >
           <of-icon name="gold" size="16"></of-icon>
           <span translate="no" class="tabular-nums font-semibold">
             ${renderNumber(other.gold() || 0)}
           </span>
-          <span class="min-w-0 truncate text-white/70">
-            ${translateText("player_panel.gold")}</span
-          >
+          <!-- The icon says it; the word, cut to "Tr…" in the narrow
+               chip, is left to screen readers and the tooltip. -->
+          <span class="sr-only">${translateText("player_panel.gold")}</span>
         </div>
 
-        <div class="flex h-9 items-center gap-2 rounded-lg bg-white/6 px-3">
+        <div
+          class="flex h-9 items-center gap-2 rounded-lg bg-white/6 px-3"
+          title=${translateText("player_panel.troops")}
+        >
           <of-icon name="troops" size="16" class="text-aquarius"></of-icon>
           <span translate="no" class="tabular-nums font-semibold">
             ${renderTroops(other.troops() || 0)}
           </span>
-          <span class="min-w-0 truncate text-white/70">
-            ${translateText("player_panel.troops")}</span
-          >
+          <!-- The icon says it; the word, cut to "Tr…" in the narrow
+               chip, is left to screen readers and the tooltip. -->
+          <span class="sr-only">${translateText("player_panel.troops")}</span>
         </div>
       </div>
     `;
