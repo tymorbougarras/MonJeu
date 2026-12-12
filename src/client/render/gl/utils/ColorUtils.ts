@@ -74,6 +74,24 @@ const BACKGROUND_BASE: readonly [number, number, number] = hexToRgb(
   renderDefaults.terrain.backgroundColor,
 )!;
 
+// SovNation's Earth: champagne and cream land on an indigo-mauve sea, like
+// the continents of its emblem. All from render-settings.json.
+const SAND_BASE = hexToRgb(renderDefaults.terrain.sandColor)!;
+const PLAINS_BASE = hexToRgb(renderDefaults.terrain.plainsColor)!;
+const HIGHLAND_BASE = hexToRgb(renderDefaults.terrain.highlandColor)!;
+const MOUNTAIN_BASE = hexToRgb(renderDefaults.terrain.mountainColor)!;
+
+/**
+ * The terrain texture's alpha carries the tile's kind and height for the
+ * terrain shader (waves, foam, relief shading); the shader always draws
+ * opaque. 255 impassable, 128+magnitude land, 160 beach, 64 shore water,
+ * 32+depth deep water.
+ */
+export const TERRAIN_TAG_LAND = 128;
+export const TERRAIN_TAG_BEACH = 160;
+export const TERRAIN_TAG_SHORE_WATER = 64;
+export const TERRAIN_TAG_DEEP_WATER = 32;
+
 /**
  * Compute a static RGBA8 texture from raw terrain bytes.
  * The single source of truth for terrain colors.
@@ -117,14 +135,15 @@ export function encodeTerrainTile(
   const magnitude = tb & 0x1f;
 
   let r: number, g: number, b: number;
+  let tag: number;
 
   const terrainColors = {
     ocean: oceanColor ?? DEEP_WATER_BASE,
     shoreWater: [100, 143, 255],
-    sand: sandColor ?? [204, 203, 158],
-    plains: plainsColor ?? [190, 220, 138],
-    highland: highlandColor ?? [200, 183, 138],
-    mountain: mountainColor ?? [230, 230, 230],
+    sand: sandColor ?? SAND_BASE,
+    plains: plainsColor ?? PLAINS_BASE,
+    highland: highlandColor ?? HIGHLAND_BASE,
+    mountain: mountainColor ?? MOUNTAIN_BASE,
     peak: backgroundColor ?? BACKGROUND_BASE,
   };
 
@@ -133,9 +152,12 @@ export function encodeTerrainTile(
   // Renderer.ts drawBaseLayer() (settings.terrain.backgroundColor).
   if (isLand && magnitude === 31) {
     [r, g, b] = terrainColors.peak;
+    tag = 255;
   } else if (isLand && isShoreline) {
     [r, g, b] = terrainColors.sand;
+    tag = TERRAIN_TAG_BEACH;
   } else if (isLand) {
+    tag = TERRAIN_TAG_LAND + magnitude;
     if (magnitude < 10) {
       // Plains
       const base = terrainColors.plains;
@@ -161,6 +183,7 @@ export function encodeTerrainTile(
       b = Math.min(255, base[2] + m);
     }
   } else if (isShoreline) {
+    tag = TERRAIN_TAG_SHORE_WATER;
     // Shoreline water — computed dynamically by blending 70% ocean color and 30% white
     const base = oceanColor ?? DEEP_WATER_BASE;
     r = Math.round(0.7 * base[0] + 76.5);
@@ -170,6 +193,7 @@ export function encodeTerrainTile(
     // Deep water — darkens with depth (magnitude). The base color sets the
     // shallowest (brightest) shade; the per-depth gradient is preserved by
     // subtracting the depth from each channel.
+    tag = TERRAIN_TAG_DEEP_WATER + magnitude;
     const m = Math.min(magnitude, 10);
     const base = terrainColors.ocean;
     r = Math.max(0, base[0] - m);
@@ -180,7 +204,7 @@ export function encodeTerrainTile(
   out[offset] = r;
   out[offset + 1] = g;
   out[offset + 2] = b;
-  out[offset + 3] = 255;
+  out[offset + 3] = tag;
 }
 
 export function buildTerrainRGBA(

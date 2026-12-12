@@ -1,14 +1,17 @@
-/* SovNation theme: MUN'int's art direction (munint.fr) — Art deco titles,
- * double frames, diamonds, bordeaux and mauve on ink and cream — with pixel
- * details (dithering, pixel ornaments, the animated background).
+/* SovNation theme: MUN'int's art direction (munint.fr and its sheets) —
+ * ink, cream, vivid bordeaux and mauve, champagne gold, double frames, gold
+ * diamonds, Art deco capitals — redrawn entirely in pixels.
+ *
+ * Everything is pixel: the two fonts are SovNation's own bitmap faces
+ * (fonts.css); frames, buttons and fields are 9-slice pixel images
+ * (./px/, drawn by scripts/sovnation/slices.py) with pixel-rounded corners,
+ * a light top-left edge, a dark base and a white pixel neon; every
+ * animation moves frame by frame (steps()).
  *
  * Loaded after every other stylesheet (Main.ts). Its custom properties are
  * unlayered, so they win over Tailwind's @layer theme tokens: every colour,
- * radius, shadow and font utility of the remaining OpenFront components
- * follows the theme. Rules here are unlayered too and win over utilities.
- *
- * Animations sit behind :root:not(.reduce-motion), the class
- * ReducedMotion.ts sets from the player's Reduce motion setting.
+ * radius, font and size utility of the remaining components follows the
+ * theme. Animations sit behind :root:not(.reduce-motion).
  */
 
 @import "./fonts.css";
@@ -18,53 +21,113 @@
 
 :root,
 :host {
-  /* MUN'int palette */
+  /* MUN'int palette, vivid. */
   --sn-bordeaux: #b0123e;
   --sn-bordeaux-hi: #e83a68;
   --sn-bordeaux-lo: #6e0a26;
   --sn-mauve: #8b3fd9;
   --sn-mauve-hi: #b57bff;
   --sn-mauve-lo: #5a1f9e;
-  --sn-ink: #1a0f2b;
+  --sn-gold: #d7b46a;
+  --sn-champagne: #f1dca6;
+  --sn-gold-lo: #8f6d2e;
+  --sn-ink: #1c1424;
   --sn-night: #0b0614;
-  --sn-cream: #fff7ee;
-  --sn-cream-dim: #d9cde6;
-  --sn-line: rgb(255 247 238 / 0.22);
-  --sn-line-strong: rgb(255 247 238 / 0.55);
-  --sn-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --sn-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --sn-cream: #f3ece1;
+  --sn-white: #ffffff;
+  --sn-cream-dim: #cbbfd8;
+  --sn-line: rgb(241 220 166 / 0.35);
 
-  /* A pixel diamond, the MUN'int bullet, drawn on a 7×7 grid. */
-  --sn-diamond: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7' shape-rendering='crispEdges'%3E%3Cpath d='M3 0h1v1h1v1h1v1h1v1H6v1H5v1H4v1H3V6H2V5H1V4H0V3h1V2h1V1h1z' fill='%23e83a68'/%3E%3Cpath d='M3 2h1v1h1v1H4v1H3V4H2V3h1z' fill='%23ffffff'/%3E%3C/svg%3E");
-  /* 2×2 ordered dither, for pixel shading. */
-  --sn-dither: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' shape-rendering='crispEdges'%3E%3Crect width='2' height='2' fill='%23ffffff' fill-opacity='.05'/%3E%3Crect x='2' y='2' width='2' height='2' fill='%23ffffff' fill-opacity='.05'/%3E%3C/svg%3E");
+  /* Pixel images. */
+  --sn-px-btn: url("./px/btn.png");
+  --sn-px-btn-hover: url("./px/btn-hover.png");
+  --sn-px-btn-pressed: url("./px/btn-pressed.png");
+  --sn-px-input: url("./px/input.png");
+  --sn-px-input-focus: url("./px/input-focus.png");
+  --sn-px-panel: url("./px/panel.png");
+  --sn-px-card: url("./px/card.png");
+  --sn-px-card-selected: url("./px/card-selected.png");
 
-  /* The double frame of MUN'int's sheets: a fine cream line, a gap, a
-     bordeaux line. Drawn inside, so it never shifts the layout. */
-  --sn-frame:
-    inset 0 0 0 1px var(--sn-line-strong), inset 0 0 0 4px transparent,
-    inset 0 0 0 5px rgb(176 18 62 / 0.85);
-  --sn-glow: 0 18px 50px -12px rgb(0 0 0 / 0.75);
+  /* A gold pixel diamond, MUN'int's bullet, on a 7×7 grid. */
+  --sn-diamond: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7' shape-rendering='crispEdges'%3E%3Cpath d='M3 0h1v1h1v1h1v1h1v1H6v1H5v1H4v1H3V6H2V5H1V4H0V3h1V2h1V1h1z' fill='%23d7b46a'/%3E%3Cpath d='M3 1h1v1h1v1h1v1H5v1H4v1H3V5H2V4H1V3h1V2h1z' fill='%23f1dca6'/%3E%3Cpath d='M3 2h1v1H3z' fill='%23ffffff'/%3E%3C/svg%3E");
+  /* 2px checker dither for pixel shading. */
+  --sn-dither: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' shape-rendering='crispEdges'%3E%3Crect width='2' height='2' fill='%23ffffff' fill-opacity='.045'/%3E%3Crect x='2' y='2' width='2' height='2' fill='%23ffffff' fill-opacity='.045'/%3E%3C/svg%3E");
+  /* Hard-edged gloss: the upper half a touch lighter, no gradient. */
+  --sn-gloss: linear-gradient(
+    to bottom,
+    rgb(255 255 255 / 0.2) 0 4px,
+    rgb(255 255 255 / 0.1) 4px 50%,
+    transparent 50%
+  );
+  /* The moving reflection: two hard diagonal bands. */
+  --sn-sheen: linear-gradient(
+    115deg,
+    transparent 0 38%,
+    rgb(255 255 255 / 0.55) 38% 42%,
+    transparent 42% 46%,
+    rgb(255 255 255 / 0.3) 46% 52%,
+    transparent 52% 100%
+  );
+  /* Pixel neon: hard rings, no blur. */
+  --sn-neon-text:
+    2px 0 0 rgb(255 255 255 / 0.22), -2px 0 0 rgb(255 255 255 / 0.22),
+    0 2px 0 rgb(255 255 255 / 0.22), 0 -2px 0 rgb(255 255 255 / 0.22);
+  /* Stepped corners for small things that carry no frame. */
+  --sn-corners: polygon(
+    0 4px,
+    2px 4px,
+    2px 2px,
+    4px 2px,
+    4px 0,
+    calc(100% - 4px) 0,
+    calc(100% - 4px) 2px,
+    calc(100% - 2px) 2px,
+    calc(100% - 2px) 4px,
+    100% 4px,
+    100% calc(100% - 4px),
+    calc(100% - 2px) calc(100% - 4px),
+    calc(100% - 2px) calc(100% - 2px),
+    calc(100% - 4px) calc(100% - 2px),
+    calc(100% - 4px) 100%,
+    4px 100%,
+    4px calc(100% - 2px),
+    2px calc(100% - 2px),
+    2px calc(100% - 4px),
+    0 calc(100% - 4px)
+  );
 
-  /* Fonts */
-  --font-sans: "Josefin Sans", "Avenir Next", "Century Gothic", sans-serif;
-  --font-display: "Limelight", "Josefin Sans", serif;
-  --font-mono: "Silkscreen", ui-monospace, monospace;
+  /* Fonts: SovNation's pixel faces only. */
+  --font-sans: "SovText", ui-monospace, monospace;
+  --font-display: "SovDeco", "SovText", monospace;
+  --font-mono: "SovText", ui-monospace, monospace;
+
+  /* Text sizes on the fonts' 14px grid, so pixels stay whole. */
+  --text-xs: 14px;
+  --text-sm: 14px;
+  --text-base: 14px;
+  --text-lg: 14px;
+  --text-xl: 28px;
+  --text-2xl: 28px;
+  --text-3xl: 42px;
+  --text-4xl: 42px;
+  --text-5xl: 56px;
+  --text-6xl: 56px;
+  --text-7xl: 70px;
 
   /* Colours of the original components, mapped onto the palette. */
   --color-malibu-blue: var(--sn-bordeaux);
   --color-aquarius: var(--sn-bordeaux-hi);
   --color-bright-blue: var(--sn-mauve);
-  --color-bright-white: var(--sn-cream);
+  --color-bright-white: var(--sn-white);
   --color-dawn-blue: var(--sn-cream-dim);
   --color-hex-cyan: var(--sn-mauve);
   --color-deep-navy: var(--sn-night);
   --color-surface: var(--sn-ink);
-  --color-cyber-yellow: var(--sn-cream);
+  --color-cyber-yellow: var(--sn-champagne);
   --color-limestone: var(--sn-cream-dim);
-  --color-white: var(--sn-cream);
+  --color-white: var(--sn-white);
   --color-black: var(--sn-night);
-  --default-ring-color: var(--sn-mauve-hi);
+  --default-ring-color: var(--sn-white);
 
   --color-blue-100: #f3e9ff;
   --color-blue-200: #e2ccff;
@@ -86,9 +149,14 @@
   --color-indigo-400: #b57bff;
   --color-indigo-500: #9b55f0;
   --color-indigo-600: #8b3fd9;
-  --color-yellow-300: var(--sn-cream);
-  --color-yellow-400: #e2d6c4;
-  --color-yellow-500: #c9b79c;
+  --color-amber-300: var(--sn-champagne);
+  --color-amber-400: var(--sn-gold);
+  --color-amber-500: var(--sn-gold);
+  --color-yellow-200: var(--sn-champagne);
+  --color-yellow-300: var(--sn-champagne);
+  --color-yellow-400: var(--sn-gold);
+  --color-yellow-500: var(--sn-gold);
+  --color-yellow-600: var(--sn-gold-lo);
   --color-slate-950: var(--sn-night);
   --color-slate-900: #17111d;
   --color-slate-800: #241b2d;
@@ -102,52 +170,92 @@
   --color-neutral-900: #17111d;
   --color-neutral-800: #120d16;
 
-  /* Rounded, soft corners everywhere. */
-  --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 10px;
-  --radius-xl: 12px;
-  --radius-2xl: 14px;
-  --radius-3xl: 18px;
-  --radius-4xl: 22px;
-  --radius-hud-modal: 14px;
+  /* No smooth curves: corners are pixel steps drawn by the frames. */
+  --radius-xs: 0;
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+  --radius-xl: 0;
+  --radius-2xl: 0;
+  --radius-3xl: 0;
+  --radius-4xl: 0;
+  --radius-hud-modal: 0;
 
-  /* Deep soft shadows; glows in the palette. */
-  --shadow-sm: 0 2px 8px -2px rgb(0 0 0 / 0.6);
-  --shadow: 0 4px 14px -4px rgb(0 0 0 / 0.6);
-  --shadow-md: 0 8px 22px -6px rgb(0 0 0 / 0.65);
-  --shadow-lg: var(--sn-glow);
-  --shadow-xl: var(--sn-glow);
-  --shadow-2xl: 0 30px 70px -18px rgb(0 0 0 / 0.85);
-  --shadow-malibu-blue: 0 0 0 1px var(--sn-bordeaux), var(--sn-glow);
-  --shadow-malibu-blue-soft: 0 0 18px -4px rgb(176 18 62 / 0.6);
-  --shadow-malibu-blue-strong: 0 0 24px -4px rgb(232 58 104 / 0.75);
-  --shadow-malibu-blue-pill: 0 0 10px -2px rgb(176 18 62 / 0.7);
-  --shadow-malibu-blue-ring-sm: 0 0 0 3px rgb(181 123 255 / 0.3);
-  --shadow-malibu-blue-ring-lg: 0 0 0 5px rgb(181 123 255 / 0.35);
-  --shadow-lobby-card-hover:
-    var(--sn-frame), 0 0 30px -6px rgb(181 123 255 / 0.6);
-  --shadow-action-card-hover:
-    var(--sn-frame), 0 0 24px -6px rgb(232 58 104 / 0.7);
-  --shadow-hud-panel: 0 10px 30px -10px rgb(0 0 0 / 0.7);
+  /* Hard pixel shadows, offset, never blurred. */
+  --shadow-sm: 0 2px 0 0 rgb(0 0 0 / 0.45);
+  --shadow: 0 4px 0 0 rgb(0 0 0 / 0.45);
+  --shadow-md: 0 4px 0 0 rgb(0 0 0 / 0.5);
+  --shadow-lg: 0 6px 0 0 rgb(0 0 0 / 0.5);
+  --shadow-xl: 0 6px 0 0 rgb(0 0 0 / 0.5);
+  --shadow-2xl: 0 8px 0 0 rgb(0 0 0 / 0.55);
+  --shadow-malibu-blue: 0 0 0 2px var(--sn-bordeaux);
+  --shadow-malibu-blue-soft: 0 0 0 2px rgb(176 18 62 / 0.6);
+  --shadow-malibu-blue-strong: 0 0 0 2px var(--sn-white);
+  --shadow-malibu-blue-pill: 0 0 0 2px rgb(176 18 62 / 0.7);
+  --shadow-malibu-blue-ring-sm: 0 0 0 2px rgb(255 255 255 / 0.6);
+  --shadow-malibu-blue-ring-lg: 0 0 0 4px rgb(255 255 255 / 0.4);
+  --shadow-lobby-card-hover: 0 0 0 2px var(--sn-white);
+  --shadow-action-card-hover: 0 0 0 2px var(--sn-white);
+  --shadow-hud-panel: 0 4px 0 0 rgb(0 0 0 / 0.5);
   --shadow-hud-modal: var(--shadow-2xl);
 
-  --default-transition-duration: 220ms;
+  --default-transition-duration: 200ms;
   --default-transition-timing-function: steps(4, end);
+  /* Every easing moves frame by frame. */
+  --ease-in: steps(4, end);
+  --ease-out: steps(4, end);
+  --ease-in-out: steps(4, end);
+
+  /* In-game HUD tokens (styles/hud/tokens.css), in the palette. */
+  --color-hud-line: rgb(241 220 166 / calc(0.3 * var(--hud-opacity, 1)));
+  --shadow-hud-panel: 0 4px 0 rgb(0 0 0 / calc(0.45 * var(--hud-opacity, 1)));
+  --shadow-hud-modal: 0 8px 0 rgb(0 0 0 / 0.5);
+  --backdrop-blur-hud: 0px;
+  --text-shadow-hud-rim:
+    0 2px 0 rgb(11 6 20 / 0.95), 2px 0 0 rgb(11 6 20 / 0.7),
+    -2px 0 0 rgb(11 6 20 / 0.7), 0 -2px 0 rgb(11 6 20 / 0.6);
+  --animate-hud-rise: hud-rise 160ms steps(4, end) both;
+  --animate-card-open: card-open 160ms steps(4, end);
+  --animate-card-rise: hud-rise 160ms steps(4, end) 60ms both;
+  --animate-gold-pop: gold-pop 1.8s steps(18, end) both;
+  --animate-gold-pop-bump: gold-pop-bump 200ms steps(4, end);
+  --animate-hud-copied: hud-copied 1.4s steps(8, end) both;
+  --animate-traitor-glow: traitor-glow 2.4s steps(6, end) infinite;
+  --animate-event-out: event-out 200ms steps(4, end) both;
+  --animate-event-alarm: event-alarm 600ms steps(4, end) 3;
+  --animate-event-alarm-sign: event-alarm-sign 600ms steps(4, end) 3;
+  --animate-card-accepted: card-fold 120ms steps(3, end) 360ms forwards;
+  --animate-card-declined: card-fold 120ms steps(3, end) 280ms forwards;
+  --animate-card-answer-pop: card-answer-pop 160ms steps(4, end) 40ms both;
+  --animate-pulse: pulse 2s steps(4, end) infinite;
+  --animate-ping: ping 1s steps(5, end) infinite;
+  --animate-bounce: bounce 1s steps(4, end) infinite;
 }
 
 /* ------------------------------------------------------------ base look */
 
 html {
   font-family: var(--font-sans);
+  font-size: 16px;
   background: var(--sn-night);
   color: var(--sn-cream);
-  -webkit-font-smoothing: antialiased;
+  /* Every scaled image is drawn in pixels. */
+  image-rendering: pixelated;
+  -webkit-font-smoothing: none;
+  -moz-osx-font-smoothing: unset;
+  font-smooth: never;
+  text-rendering: optimizeSpeed;
+  font-synthesis: none;
 }
 
 body {
   background: transparent !important;
+}
+
+/* Pixel fonts have one weight; bold must not smear them. */
+* {
+  font-weight: 400 !important;
+  font-style: normal;
 }
 
 h1,
@@ -155,30 +263,27 @@ h2,
 h3,
 .font-display {
   font-family: var(--font-display);
-  font-weight: 400;
-  letter-spacing: 0.03em;
-  text-transform: none;
+  letter-spacing: 0.08em;
+  color: var(--sn-white);
 }
 
-/* Small capitals labels, the way MUN'int sets its captions. */
-[class*="uppercase"]:not(h1, h2, h3) {
-  letter-spacing: 0.16em;
-  font-weight: 600;
+/* Small capitals labels, as MUN'int sets its captions: in champagne. */
+[class*="uppercase"]:not(h1, h2, h3, button, button *) {
+  letter-spacing: 0.14em;
 }
-
-/* Pixel touches stay sharp. */
-canvas,
-.pixelated {
-  image-rendering: pixelated;
+.sn-label,
+label[class*="uppercase"],
+[class*="tracking-widest"] {
+  color: var(--sn-champagne);
 }
 
 ::selection {
   background: var(--sn-bordeaux);
-  color: var(--sn-cream);
+  color: var(--sn-white);
 }
 
 * {
-  scrollbar-color: var(--sn-mauve) transparent;
+  scrollbar-color: var(--sn-gold) transparent;
   scrollbar-width: thin;
 }
 ::-webkit-scrollbar {
@@ -186,99 +291,145 @@ canvas,
   height: 8px;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--sn-mauve);
+  background: var(--sn-gold);
   border-radius: 0;
+  box-shadow:
+    inset 2px 2px 0 var(--sn-champagne),
+    inset -2px -2px 0 var(--sn-gold-lo);
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 
 :focus-visible {
-  outline: 1px solid var(--sn-cream) !important;
-  outline-offset: 3px;
-  box-shadow: 0 0 0 4px rgb(181 123 255 / 0.35);
+  outline: 2px solid var(--sn-white) !important;
+  outline-offset: 4px;
+}
+
+/* No curves left: arbitrary radii too. Circles stay circles, but pixel
+   ones, drawn by a mask. */
+[class*="rounded-["],
+[class*="rounded-t-"],
+[class*="rounded-b-"],
+[class*="rounded-l-"],
+[class*="rounded-r-"] {
+  border-radius: 0 !important;
+}
+[class*="rounded-full"]:not(input) {
+  border-radius: 0 !important;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges'%3E%3Cpath d='M4 0h4v1h2v1h1v2h1v4h-1v2h-1v1H8v1H4v-1H2v-1H1V8H0V4h1V2h1V1h2z'/%3E%3C/svg%3E")
+    center / 100% 100% no-repeat;
+}
+:is(img, span, label, a, input, select)[class*="rounded"]:not(
+    [class*="rounded-full"]
+  ) {
+  clip-path: var(--sn-corners);
 }
 
 /* ------------------------------------------------- surfaces and frames */
 
-/* The design language: every surface is lit from the top left. A light
-   inner edge on top, a dark one at the bottom, a glossy reflection over its
-   upper half, and — on anything you can pick — a reflection that sweeps
-   across in pixel steps when you hover or select it. */
-:root,
-:host {
-  --sn-bevel:
-    inset 0 2px 0 0 rgb(255 255 255 / 0.28), inset 0 -3px 0 0 rgb(0 0 0 / 0.35),
-    inset 2px 0 0 0 rgb(255 255 255 / 0.08), inset -2px 0 0 0 rgb(0 0 0 / 0.18);
-  --sn-gloss: linear-gradient(
-    to bottom,
-    rgb(255 255 255 / 0.22) 0%,
-    rgb(255 255 255 / 0.07) 46%,
-    transparent 50%
-  );
-  /* The moving reflection: a pixel-stepped diagonal band. */
-  --sn-sheen: linear-gradient(
-    115deg,
-    transparent 0 38%,
-    rgb(255 255 255 / 0.5) 38% 42%,
-    transparent 42% 46%,
-    rgb(255 255 255 / 0.3) 46% 52%,
-    transparent 52% 100%
-  );
-}
-
-/* Panels: deep ink-purple, dithered, with the bevel and the double frame. */
+/* Panels and dialogs: ink, dithered, inside MUN'int's double frame — a
+   champagne line outside, a bordeaux line inside, gold diamonds in the
+   corners — drawn as a pixel 9-slice that overhangs the box by 4px. */
 .bg-surface,
 [class*="bg-surface/"],
-[class*="bg-black/"][class*="backdrop-blur"],
 .graphics-panel-surface,
 [class*="bg-hud-panel"],
-[class*="bg-hud-modal"] {
-  background-image: var(--sn-gloss), var(--sn-dither) !important;
+[class*="bg-hud-modal"],
+.sn-panel {
+  background-color: rgb(28 20 36 / 0.94) !important;
+  background-image: var(--sn-dither) !important;
+  backdrop-filter: none !important;
+  border-style: solid !important;
+  border-color: transparent !important;
+  border-image: var(--sn-px-panel) 24 / 24px / 4px stretch;
+  box-shadow: 0 6px 0 0 rgb(0 0 0 / 0.45) !important;
+}
+:host aside.fixed {
+  background: rgb(11 6 20 / 0.82);
+  backdrop-filter: none;
+}
+:host aside > div > section {
+  background-color: var(--sn-ink) !important;
+  background-image: var(--sn-dither) !important;
+  border-style: solid !important;
+  border-color: transparent !important;
+  border-image: var(--sn-px-panel) 24 / 24px / 4px stretch;
+  border-radius: 0 !important;
+  box-shadow: 0 8px 0 0 rgb(0 0 0 / 0.55);
 }
 
+/* Smaller framed blocks (bordered cards and list rows): one champagne
+   line, pixel-rounded. */
 :is(.border, [class*="border-white/"])[class*="bg-"]:not(
     button,
     input,
     select,
     textarea,
     [role="tab"],
-    [class*="rounded-full"]
-  ) {
-  border-color: var(--sn-line) !important;
-  box-shadow: var(--sn-bevel), var(--sn-frame);
+    [class*="rounded-full"],
+    .bg-surface,
+    [class*="bg-surface/"],
+    [class*="bg-hud-panel"],
+    [class*="bg-hud-modal"]
+  ),
+.sn-card {
+  border-style: solid !important;
+  border-color: transparent !important;
+  border-image: var(--sn-px-card) 12 / 12px / 4px stretch;
+  box-shadow: none;
 }
 
-/* Dialogs (o-modal adopts this sheet in its shadow root). */
-:host aside.fixed {
-  background: rgb(11 6 20 / 0.78);
-  backdrop-filter: blur(3px);
+/* In game: floating HUD panels and dialogs wear the lighter champagne
+   card frame; their rows stay flat, with a pixel rule between them. */
+.hud-panel,
+[class*="hud-panel"]:not([class*="bg-hud-panel/"]),
+.hud-modal {
+  background-color: rgb(11 6 20 / calc(0.9 * var(--hud-opacity, 1)));
+  background-image: var(--sn-dither);
+  backdrop-filter: none !important;
+  border-style: solid !important;
+  border-color: transparent !important;
+  border-image: var(--sn-px-card) 12 / 12px / 4px stretch;
+  border-radius: 0 !important;
 }
-:host aside > div > section {
+.hud-modal {
   background-color: var(--sn-ink);
-  background-image: var(--sn-gloss), var(--sn-dither);
-  border-color: var(--sn-line) !important;
-  border-radius: 18px !important;
-  box-shadow: var(--sn-bevel), var(--sn-frame), var(--shadow-2xl);
+  border-image: var(--sn-px-panel) 24 / 24px / 4px stretch;
+}
+:is(.hud-panel, .hud-modal)
+  :is(.border, [class*="border-white/"])[class*="bg-"]:not(button) {
+  border-image: none !important;
+  border-width: 0 0 2px !important;
+  border-style: solid !important;
+  border-color: rgb(241 220 166 / 0.14) !important;
 }
 
 /* ---------------------------------------------------------------- buttons */
 
 button,
-[role="button"] {
+[role="button"],
+input,
+select,
+textarea {
   font-family: var(--font-sans);
 }
 
-/* Filled buttons: their colour (now in the palette) under a gloss, with the
-   bevel, a drop shadow, and the sheen that sweeps on hover. */
+/* Filled buttons: their own fill colour under a hard gloss, inside the
+   pixel button frame (dark outline, light top-left edge, dark base, a faint
+   white neon). On hover the neon lights up white and a reflection sweeps
+   across in pixel steps; pressed, it sinks. */
 button[class*="bg-"]:not(
     [role="tab"],
     [class*="bg-transparent"],
     [class*="rounded-full"]
   ),
 a[class*="bg-"][class*="px-"],
-.sn-shiny {
+.sn-px-btn {
   position: relative;
+  border-style: solid !important;
+  border-color: transparent !important;
+  border-image: var(--sn-px-btn) 12 / 12px / 4px stretch;
   background-image: var(--sn-sheen), var(--sn-gloss);
   background-size:
     300% 100%,
@@ -287,28 +438,25 @@ a[class*="bg-"][class*="px-"],
     150% 0,
     0 0;
   background-repeat: no-repeat;
-  box-shadow:
-    var(--sn-bevel),
-    0 4px 0 0 rgb(0 0 0 / 0.35),
-    0 10px 20px -10px rgb(0 0 0 / 0.7);
+  box-shadow: 0 4px 0 0 rgb(0 0 0 / 0.45);
+  font-family: var(--font-display);
+  letter-spacing: 0.08em;
   transition:
-    transform 160ms steps(3, end),
-    box-shadow 160ms steps(3, end),
-    filter 160ms steps(3, end);
+    transform 150ms steps(3, end),
+    box-shadow 150ms steps(3, end);
 }
-button[class*="bg-"]:not(
-    [role="tab"],
-    [class*="bg-transparent"],
-    [class*="rounded-full"]
-  ):is(:hover, :focus-visible):not(:disabled),
-a[class*="bg-"][class*="px-"]:is(:hover, :focus-visible),
-.sn-shiny:is(:hover, :focus-visible) {
-  transform: translateY(-3px);
-  filter: brightness(1.12) saturate(1.1);
-  box-shadow:
-    var(--sn-bevel),
-    0 7px 0 0 rgb(0 0 0 / 0.35),
-    0 16px 26px -10px rgb(181 123 255 / 0.55);
+:is(
+    button[class*="bg-"]:not(
+        [role="tab"],
+        [class*="bg-transparent"],
+        [class*="rounded-full"]
+      ),
+    a[class*="bg-"][class*="px-"],
+    .sn-px-btn
+  ):is(:hover, :focus-visible):not(:disabled) {
+  border-image-source: var(--sn-px-btn-hover);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 0 0 rgb(0 0 0 / 0.45);
 }
 :root:not(.reduce-motion)
   :is(
@@ -318,40 +466,52 @@ a[class*="bg-"][class*="px-"]:is(:hover, :focus-visible),
         [class*="rounded-full"]
       ),
     a[class*="bg-"][class*="px-"],
-    .sn-shiny
+    .sn-px-btn
   ):is(:hover, :focus-visible):not(:disabled) {
-  animation: sn-sheen 720ms steps(9, end) both;
+  animation: sn-sheen 640ms steps(8, end) both;
 }
-button[class*="bg-"]:not(
-    [role="tab"],
-    [class*="bg-transparent"],
-    [class*="rounded-full"]
-  ):active:not(:disabled),
-a[class*="bg-"][class*="px-"]:active,
-.sn-shiny:active {
-  transform: translateY(3px);
-  box-shadow:
-    inset 0 3px 0 0 rgb(0 0 0 / 0.35),
-    inset 0 -1px 0 0 rgb(255 255 255 / 0.2),
-    0 1px 0 0 rgb(0 0 0 / 0.35);
-  transition-duration: 60ms;
+:is(
+    button[class*="bg-"]:not(
+        [role="tab"],
+        [class*="bg-transparent"],
+        [class*="rounded-full"]
+      ),
+    a[class*="bg-"][class*="px-"],
+    .sn-px-btn
+  ):active:not(:disabled) {
+  border-image-source: var(--sn-px-btn-pressed);
+  transform: translateY(4px);
+  box-shadow: none;
+  transition-duration: 40ms;
+}
+button:disabled {
+  filter: grayscale(0.7) brightness(0.8);
 }
 
-/* Selected things (tabs, chosen maps, toggled options) shine once. */
+/* Selected things (tabs, chosen maps, toggled options) light up in white
+   neon with a champagne line, and a reflection crosses them once. */
+:is([aria-pressed="true"], [aria-checked="true"]):is(
+    button,
+    [role="button"]
+  ):not(.nav-menu-item, .sn-lang-btn) {
+  border-style: solid !important;
+  border-color: transparent !important;
+  border-image: var(--sn-px-card-selected) 12 / 12px / 4px stretch !important;
+}
 :root:not(.reduce-motion)
   :is(
     [aria-selected="true"],
     [aria-pressed="true"],
     [aria-checked="true"],
     .active
-  ):not(.nav-menu-item) {
+  ):not(.nav-menu-item, .sn-lang-btn) {
   background-image: var(--sn-sheen);
   background-size: 300% 100%;
   background-repeat: no-repeat;
-  animation: sn-sheen 720ms steps(9, end) both;
+  animation: sn-sheen 640ms steps(8, end) both;
 }
 
-/* Cream buttons read in ink. */
+/* Light buttons read in ink. */
 button:is(
   .bg-cyber-yellow,
   .bg-yellow-300,
@@ -362,68 +522,137 @@ button:is(
   color: var(--sn-ink) !important;
 }
 
-/* Text fields and selects: sunken, the reverse bevel. */
-input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
+/* Text fields and selects: sunken pixel wells. */
+input:not(
+  [type="checkbox"],
+  [type="radio"],
+  [type="range"],
+  [type="color"],
+  [type="file"]
+),
 select,
 textarea {
-  font-family: var(--font-sans);
-  background-color: rgb(11 6 20 / 0.7);
-  border-color: var(--sn-line) !important;
-  border-radius: 10px;
-  color: var(--sn-cream);
-  box-shadow:
-    inset 0 3px 0 0 rgb(0 0 0 / 0.45),
-    inset 0 -1px 0 0 rgb(255 255 255 / 0.12);
-  transition:
-    border-color 160ms steps(3, end),
-    box-shadow 160ms steps(3, end);
+  background-color: rgb(11 6 20 / 0.85) !important;
+  border-style: solid !important;
+  border-color: transparent !important;
+  border-image: var(--sn-px-input) 12 / 12px / 4px stretch;
+  border-radius: 0 !important;
+  color: var(--sn-white);
+  box-shadow: none !important;
+  caret-color: var(--sn-champagne);
 }
 input:not(
     [type="checkbox"],
     [type="radio"],
     [type="range"],
-    [type="color"]
+    [type="color"],
+    [type="file"]
   ):focus,
 select:focus,
 textarea:focus {
-  border-color: var(--sn-mauve-hi) !important;
-  box-shadow:
-    inset 0 3px 0 0 rgb(0 0 0 / 0.45),
-    0 0 0 3px rgb(181 123 255 / 0.45);
+  border-image-source: var(--sn-px-input-focus);
+  outline: none !important;
 }
-input[type="range"],
+input::placeholder,
+textarea::placeholder {
+  color: rgb(203 191 216 / 0.6);
+}
+
+/* Checkboxes and radios: pixel boxes with a champagne tick. */
 input[type="checkbox"],
 input[type="radio"] {
-  accent-color: var(--sn-mauve);
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  background: var(--sn-night);
+  box-shadow:
+    inset 0 0 0 2px var(--sn-gold),
+    inset 2px 2px 0 2px rgb(0 0 0 / 0.5);
+  cursor: pointer;
+}
+input[type="checkbox"]:checked,
+input[type="radio"]:checked {
+  background:
+    linear-gradient(var(--sn-champagne), var(--sn-champagne)) center / 8px 8px
+      no-repeat,
+    var(--sn-bordeaux);
+  box-shadow: inset 0 0 0 2px var(--sn-white);
 }
 
-/* Tabs: a thick underline that grows in pixel steps. */
+/* Range sliders: a sunken track and a square champagne knob. */
+input[type="range"] {
+  appearance: none;
+  height: 16px;
+  background: transparent;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  background: var(--sn-night);
+  box-shadow:
+    inset 0 0 0 2px var(--sn-gold-lo),
+    0 2px 0 rgb(255 255 255 / 0.1);
+}
+input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 16px;
+  margin-top: -5px;
+  background: var(--sn-champagne);
+  box-shadow:
+    inset -2px -2px 0 var(--sn-gold-lo),
+    inset 2px 2px 0 var(--sn-white),
+    0 0 0 2px var(--sn-night);
+}
+input[type="range"]::-moz-range-track {
+  height: 6px;
+  background: var(--sn-night);
+  box-shadow: inset 0 0 0 2px var(--sn-gold-lo);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 12px;
+  height: 16px;
+  border: 0;
+  border-radius: 0;
+  background: var(--sn-champagne);
+  box-shadow: 0 0 0 2px var(--sn-night);
+}
+
+/* Tabs: a champagne bar that grows in pixel steps. */
 [role="tab"] {
-  font-family: var(--font-sans);
+  font-family: var(--font-display);
+  letter-spacing: 0.08em;
+}
+[role="tab"][aria-selected="true"] {
+  color: var(--sn-white) !important;
+  text-shadow: var(--sn-neon-text);
 }
 [role="tab"][aria-selected="true"] > div {
-  height: 3px !important;
-  border-radius: 3px;
-  background: linear-gradient(
-    90deg,
-    var(--sn-bordeaux-hi),
-    var(--sn-mauve-hi)
-  ) !important;
+  height: 4px !important;
+  border-radius: 0;
+  background: var(--sn-champagne) !important;
+  box-shadow: 0 2px 0 var(--sn-gold-lo);
 }
 :root:not(.reduce-motion) [role="tab"][aria-selected="true"] > div {
-  animation: sn-grow-x 280ms steps(6, end) backwards;
+  animation: sn-grow-x 280ms steps(7, end) backwards;
 }
 
-/* Section titles carry MUN'int's diamond. */
+/* Section titles carry MUN'int's gold diamond. */
 :is(h2, h3)::before {
   content: "";
   display: inline-block;
-  width: 0.55em;
-  height: 0.55em;
-  margin-inline-end: 0.55em;
-  vertical-align: 0.1em;
-  background: var(--sn-diamond) center / contain no-repeat;
-  image-rendering: pixelated;
+  width: 14px;
+  height: 14px;
+  margin-inline-end: 10px;
+  vertical-align: -1px;
+  background: var(--sn-diamond) center / 14px 14px no-repeat;
+}
+
+/* Icons: SVG icons are redrawn in pixels by the browser at small sizes
+   through a hard edge. */
+img[src$=".svg"],
+svg {
+  shape-rendering: crispEdges;
 }
 
 /* ------------------------------------------------------------ keyframes */
@@ -443,7 +672,7 @@ input[type="radio"] {
 @keyframes sn-rise {
   from {
     opacity: 0;
-    transform: translateY(18px);
+    transform: translateY(16px);
   }
 }
 @keyframes sn-fade {
@@ -454,7 +683,7 @@ input[type="radio"] {
 @keyframes sn-pop {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.97);
+    transform: translateY(8px) scale(0.96);
   }
 }
 @keyframes sn-grow-x {
@@ -462,17 +691,9 @@ input[type="radio"] {
     transform: scaleX(0);
   }
 }
-@keyframes sn-float {
+@keyframes sn-blink {
   50% {
-    transform: translateY(-5px);
-  }
-}
-@keyframes sn-shimmer {
-  from {
-    background-position: -200% 0;
-  }
-  to {
-    background-position: 200% 0;
+    opacity: 0.4;
   }
 }
 @keyframes sn-spin {
@@ -480,74 +701,50 @@ input[type="radio"] {
     transform: rotate(360deg);
   }
 }
-@keyframes sn-pulse {
-  0%,
-  100% {
-    opacity: 0.55;
-  }
-  50% {
-    opacity: 1;
-  }
-}
 
 /* ----------------------------------------------------- page animations */
 
-/* Pages opened from the menu rise in each time they are shown, and dialogs
-   fade in and pop. */
 :root:not(.reduce-motion) .page-content:not(.hidden) {
-  animation: sn-rise 420ms steps(7, end) backwards;
+  animation: sn-rise 400ms steps(6, end) backwards;
 }
 :host aside.fixed {
   animation: sn-fade 240ms steps(4, end) backwards;
 }
 :host aside.fixed > div {
-  animation: sn-pop 360ms steps(6, end) backwards;
+  animation: sn-pop 320ms steps(5, end) backwards;
 }
 :host aside.reduce-motion,
 :host aside.reduce-motion > div {
   animation: none;
 }
 
-/* Cards lift; their map zooms a touch. */
+/* Cards lift in two steps; their map zooms in pixels. */
 [class*="shadow-lobby-card-hover"],
 [class*="shadow-action-card-hover"] {
-  box-shadow: var(--sn-frame);
-  transition:
-    transform 200ms steps(4, end),
-    box-shadow 200ms steps(4, end) !important;
+  transition: transform 160ms steps(2, end) !important;
 }
 [class*="shadow-lobby-card-hover"]:hover,
 [class*="shadow-action-card-hover"]:hover {
   transform: translateY(-4px);
 }
-[class*="shadow-lobby-card-hover"] img {
-  transition: transform 400ms steps(5, end);
-}
-[class*="shadow-lobby-card-hover"]:hover img {
-  transform: scale(1.06);
-}
 
-/* In game, HUD panels slide in softly. */
 :root:not(.reduce-motion) [class*="bg-hud-panel"] {
   animation: sn-rise 300ms steps(5, end) backwards;
 }
 
-/* Loading spinners turn into a turning pixel diamond. */
+/* Loading spinners: a gold diamond that turns a quarter at a time. */
 [class*="animate-spin"][class*="rounded-full"] {
   border: 0 !important;
-  border-radius: 0 !important;
+  mask: none !important;
   background: var(--sn-diamond) center / 60% no-repeat;
-  image-rendering: pixelated;
+  animation: sn-spin 1s steps(4, end) infinite !important;
 }
 
-/* The licence notice keeps a plain, legible font. */
+/* The licence notice stays fully legible. */
 .sn-legal {
-  font-family: var(--font-sans);
   letter-spacing: 0.02em;
 }
 
-/* Halloween and other OpenFront seasonal skins are off: the old background
-   they recolour is gone. */
 body.halloween-theme {
   --halloween-off: 1;
 }

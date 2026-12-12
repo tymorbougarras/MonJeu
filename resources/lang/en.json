@@ -3464,10 +3464,6 @@
     "workshop_browse": "Browse Workshop",
     "workshop_empty": "No subscribed Workshop scenarios to show."
   },
-  "select_lang": {
-    "title": "Select Language",
-    "translated": "{percent}% translated"
-  },
   "send_gold_modal": {
     "aria_slider": "Amount slider",
     "available_tooltip": "Your current available gold",
@@ -3490,13 +3486,21 @@
   "sovnation": {
     "based_on": "Based on OpenFront (AGPL v3)",
     "create_game": "Create a game",
+    "day_night": "Day and night",
+    "day_night_cycle": "Cycle",
+    "day_night_cycle_desc": "The sun travels around the Earth, one day every 8 minutes.",
+    "day_night_day": "Day",
+    "day_night_day_desc": "Always day.",
+    "day_night_night": "Night",
+    "day_night_night_desc": "Always night, city lights on.",
+    "day_night_real": "Real time",
+    "day_night_real_desc": "The sun where it really is right now.",
     "join_game": "Join a game",
     "multiplayer": "With friends",
     "nav_help": "Help",
     "nav_play": "Play",
     "nav_settings": "Settings",
     "play_solo": "Play solo",
-    "solo_kicker": "Against the nations",
     "source_code": "Source code",
     "tagline": "Conquer the map, one province at a time",
     "tutorial": "Tutorial",

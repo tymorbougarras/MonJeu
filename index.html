@@ -453,11 +453,6 @@
           inline
           class="hidden w-full h-full page-content relative z-50"
         ></help-modal>
-        <language-modal
-          id="page-language"
-          inline
-          class="hidden w-full h-full page-content relative z-50"
-        ></language-modal>
         <inventory-modal
           id="page-inventory"
           inline
@@ -732,20 +727,8 @@
       });
     </script>
 
-    <!-- Analytics -->
-    <script>
-      __loadThirdPartyScript(
-        "https://static.cloudflareinsights.com/beacon.min.js",
-        { "data-cf-beacon": '{"token": "03d93e6fefb349c28ee69b408fa25a13"}' },
-      );
-    </script>
+    <!-- SovNation: OpenFront's Cloudflare analytics beacon removed. -->
     <script type="module" src="/src/client/Main.ts"></script>
-    <footer>
-      <script data-cfasync="false">
-        __loadThirdPartyScript("//cdn.intergient.com/1025558/75940/ramp.js", {
-          "data-cfasync": "false",
-        });
-      </script>
-    </footer>
+    <!-- SovNation: OpenFront's Playwire ad script (ramp.js) removed. -->
   </body>
 </html>

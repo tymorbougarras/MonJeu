@@ -233,6 +233,7 @@ import "./sovnation/SovFooter";
 import "./sovnation/SovHome";
 import "./sovnation/SovNav";
 import { startSovBackdrop } from "./sovnation/SovBackdrop";
+import { startSovTransitions } from "./sovnation/SovTransition";
 import "./components/baseComponents/Button";
 import "./components/baseComponents/Modal";
 import "./styles.css";
@@ -588,10 +589,6 @@ class Client {
     modalRouter.registerPath("profile", playerProfileRouteArgs);
     modalRouter.register("help", { tag: "help-modal", pageId: "page-help" });
     modalRouter.register("news", { tag: "news-modal" });
-    modalRouter.register("language", {
-      tag: "language-modal",
-      pageId: "page-language",
-    });
     modalRouter.register("single-player", {
       tag: "single-player-modal",
       pageId: "page-single-player",
@@ -1468,7 +1465,6 @@ class Client {
       "troubleshooting-modal",
       "inventory-modal",
       "store-modal",
-      "language-modal",
       "news-modal",
       "account-button",
       "leaderboard-button",
@@ -2854,6 +2850,7 @@ const bootstrap = () => {
   void new Client().initialize();
   initNavigation();
   startSovBackdrop();
+  startSovTransitions();
   prefetchGameClient();
   prefetchModals();
 

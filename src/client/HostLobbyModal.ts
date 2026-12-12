@@ -32,12 +32,13 @@ import {
   translateText,
 } from "../client/Utils";
 import { createLobby, getUserMe, queueLobby, setLobbyListed } from "./Api";
-import "./components/baseComponents/Modal";
 import { BaseModal } from "./components/BaseModal";
-import "./components/ConfirmDialog";
+import "./components/baseComponents/Modal";
 import { CopyButton } from "./components/CopyButton";
-import "./components/GameConfigSettings";
+import "./components/ConfirmDialog";
 import type { GameConfigSettings } from "./components/GameConfigSettings";
+import "./components/GameConfigSettings";
+import { SOV_DEFAULT_MAP } from "./sovnation/SovFeatures";
 import "./components/InputCard";
 import "./components/InsufficientCurrencyDialog";
 import "./components/JingleJamTracker";
@@ -105,7 +106,7 @@ const PENDING_SCENARIO_MS = 10_000;
 
 @customElement("host-lobby-modal")
 export class HostLobbyModal extends BaseModal {
-  @state() private selectedMap: GameMapType = GameMapType.World;
+  @state() private selectedMap: GameMapType = SOV_DEFAULT_MAP;
   @state() private selectedDifficulty: Difficulty = Difficulty.Easy;
   @state() private nations: number = 0;
   @state() private defaultNationCount: number = 0;
@@ -1341,7 +1342,7 @@ export class HostLobbyModal extends BaseModal {
 
     // Reset all transient form state to ensure clean slate
     this.selectedPresetName = "";
-    this.selectedMap = GameMapType.World;
+    this.selectedMap = SOV_DEFAULT_MAP;
     this.selectedDifficulty = Difficulty.Easy;
     this.nations = 0;
     this.defaultNationCount = 0;

@@ -1,5 +1,5 @@
-/* SovNation's own shell: the animated backdrop, top bar, homepage and
- * footer (src/client/sovnation/). Tokens come from theme.css. */
+/* SovNation's own shell: the animated backdrop, top bar, homepage, footer
+ * and language toggle (src/client/sovnation/). Tokens come from theme.css. */
 
 /* ------------------------------------------------------------- backdrop */
 
@@ -16,19 +16,6 @@
   image-rendering: pixelated;
   display: block;
 }
-/* A soft vignette and a faint grain over the pixels. */
-#sov-backdrop-wrap::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(
-      ellipse at 50% 40%,
-      transparent 35%,
-      rgb(11 6 20 / 0.75) 100%
-    ),
-    var(--sn-dither);
-}
 .in-game #sov-backdrop-wrap {
   display: none;
 }
@@ -41,89 +28,72 @@ sov-nav {
   top: 0;
   z-index: 60;
 }
-.in-game sov-nav,
-.page-open sov-nav {
-  /* Pages bring their own close button; the bar stays reachable. */
-}
 .sn-nav {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  padding: 0.9rem clamp(1rem, 4vw, 3rem);
-  background: linear-gradient(
-    to bottom,
-    rgb(11 6 20 / 0.92),
-    rgb(11 6 20 / 0.55)
-  );
-  backdrop-filter: blur(6px);
-  border-bottom: 1px solid var(--sn-line);
-  box-shadow: 0 4px 0 -3px rgb(176 18 62 / 0.7);
+  gap: 16px;
+  padding: 12px clamp(16px, 4vw, 48px) 14px;
+  background: var(--sn-night);
+  /* A champagne rule, a gap, a bordeaux rule: the sheets' double line. */
+  box-shadow:
+    0 2px 0 0 var(--sn-champagne),
+    0 6px 0 0 var(--sn-bordeaux);
+  margin-bottom: 6px;
 }
 :root:not(.reduce-motion) .sn-nav {
-  animation: sn-drop 400ms steps(6, end) backwards;
+  animation: sn-drop 360ms steps(6, end) backwards;
 }
 @keyframes sn-drop {
   from {
-    opacity: 0;
     transform: translateY(-100%);
   }
 }
 .sn-brand {
   display: flex;
-  align-items: baseline;
-  gap: 0.6rem;
+  align-items: center;
+  gap: 10px;
   background: none;
   cursor: pointer;
 }
-.sn-brand {
-  align-items: center;
-}
 .sn-brand-mark {
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   image-rendering: pixelated;
-  transition: transform 200ms steps(3, end);
+  transition: transform 160ms steps(2, end);
 }
 .sn-brand:hover .sn-brand-mark {
-  transform: translateY(-3px) rotate(-8deg);
+  transform: translateY(-2px);
 }
 .sn-brand-word {
   font-family: var(--font-display);
-  font-size: clamp(1.25rem, 2.2vw, 1.6rem);
+  font-size: 28px;
   line-height: 1;
-  color: var(--sn-cream);
-  letter-spacing: 0.04em;
-  transition: text-shadow 300ms var(--sn-ease);
+  color: var(--sn-white);
+  letter-spacing: 0.06em;
 }
 .sn-brand-word em {
-  font-style: normal;
   color: var(--sn-bordeaux-hi);
 }
 .sn-brand:hover .sn-brand-word {
-  text-shadow: 0 0 14px rgb(232 58 104 / 0.7);
+  text-shadow: var(--sn-neon-text);
 }
 .sn-version {
-  font-family: var(--font-mono);
-  font-size: 0.6rem;
-  color: var(--sn-mauve-hi);
-  letter-spacing: 0.1em;
+  display: none;
 }
 .sn-nav-links {
   display: flex;
-  gap: clamp(0.75rem, 2.5vw, 2.25rem);
+  gap: clamp(12px, 2.5vw, 36px);
 }
 .sn-nav-link {
   position: relative;
-  font-size: 0.8rem;
-  font-weight: 600;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
+  font-family: var(--font-display);
+  font-size: 14px;
+  letter-spacing: 0.16em;
   color: var(--sn-cream-dim);
-  padding: 0.35rem 0;
+  padding: 6px 0;
   cursor: pointer;
   background: none;
-  transition: color 220ms var(--sn-ease);
 }
 .sn-nav-link::after {
   content: "";
@@ -132,15 +102,15 @@ sov-nav {
   right: 50%;
   bottom: -2px;
   height: 2px;
-  background: var(--sn-bordeaux-hi);
-  border-radius: 2px;
+  background: var(--sn-champagne);
   transition:
-    left 240ms steps(5, end),
-    right 240ms steps(5, end);
+    left 200ms steps(5, end),
+    right 200ms steps(5, end);
 }
 .sn-nav-link:hover,
 .sn-nav-link.active {
-  color: var(--sn-cream);
+  color: var(--sn-white);
+  text-shadow: var(--sn-neon-text);
 }
 .sn-nav-link:hover::after,
 .sn-nav-link.active::after {
@@ -151,12 +121,11 @@ sov-nav {
   content: "";
   position: absolute;
   left: 50%;
-  bottom: -9px;
+  bottom: -12px;
   width: 7px;
   height: 7px;
-  margin-left: -3.5px;
-  background: var(--sn-diamond) center / contain no-repeat;
-  image-rendering: pixelated;
+  margin-left: -3px;
+  background: var(--sn-diamond) center / 7px 7px no-repeat;
 }
 
 /* --------------------------------------------------------------- homepage */
@@ -166,12 +135,12 @@ sov-home {
 }
 .sn-home {
   width: min(100%, 64rem);
-  margin: clamp(1.5rem, 6vh, 4rem) auto 2rem;
-  padding: 0 1.5rem;
+  margin: clamp(24px, 6vh, 64px) auto 32px;
+  padding: 0 24px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
-  gap: clamp(1.5rem, 5vw, 4.5rem);
+  gap: clamp(24px, 5vw, 72px);
 }
 .sn-home.hidden {
   display: none;
@@ -179,48 +148,41 @@ sov-home {
 .sn-col {
   display: flex;
   flex-direction: column;
-  gap: 0.9rem;
+  gap: 16px;
 }
 .sn-col-brand {
   align-items: center;
   text-align: center;
   min-width: 0;
 }
-.sn-col-brand .sn-tagline {
-  max-width: 22rem;
-  line-height: 1.7;
-}
 
-/* Entrances, frame by frame. */
+/* Entrances, frame by frame: the buttons slide in from the right. */
 :root:not(.reduce-motion) .sn-home:not(.hidden) .sn-col-play > * {
-  animation: sn-slide-in 480ms steps(8, end) backwards;
+  animation: sn-slide-in 420ms steps(7, end) backwards;
 }
 :root:not(.reduce-motion) .sn-col-play > :nth-child(2) {
-  animation-delay: 90ms !important;
+  animation-delay: 80ms !important;
 }
 :root:not(.reduce-motion) .sn-col-play > :nth-child(3) {
   animation-delay: 160ms !important;
 }
-:root:not(.reduce-motion) .sn-col-play > :nth-child(4) {
-  animation-delay: 230ms !important;
-}
-:root:not(.reduce-motion) .sn-col-play > :nth-child(n + 5) {
-  animation-delay: 300ms !important;
+:root:not(.reduce-motion) .sn-col-play > :nth-child(n + 4) {
+  animation-delay: 240ms !important;
 }
 @keyframes sn-slide-in {
   from {
     opacity: 0;
-    transform: translateX(-28px);
+    transform: translateX(32px);
   }
 }
 :root:not(.reduce-motion) .sn-home:not(.hidden) .sn-col-brand {
-  animation: sn-pop 600ms steps(8, end) 120ms backwards;
+  animation: sn-pop 560ms steps(7, end) 100ms backwards;
 }
 
-/* The emblem: a sprite of 16 frames, scaled up without smoothing, with a
-   halo that pulses and a reflection that crosses it now and then. */
+/* The emblem: a 16-frame pixel sprite scaled by whole pixels, a ring of
+   white neon that blinks, and a reflection that crosses it now and then. */
 .sn-emblem {
-  --size: clamp(12rem, 22vw, 17rem);
+  --size: 256px;
   position: relative;
   width: var(--size);
   height: var(--size);
@@ -231,10 +193,10 @@ sov-home {
   background-repeat: no-repeat;
   background-size: calc(var(--size) * 16) var(--size);
   image-rendering: pixelated;
-  filter: drop-shadow(0 6px 0 rgb(0 0 0 / 0.45));
+  filter: drop-shadow(0 8px 0 rgb(0 0 0 / 0.5));
 }
 :root:not(.reduce-motion) .sn-emblem-sprite {
-  animation: sn-globe 2.4s steps(16) infinite;
+  animation: sn-globe 3.2s steps(16) infinite;
 }
 @keyframes sn-globe {
   from {
@@ -245,7 +207,7 @@ sov-home {
   }
 }
 :root:not(.reduce-motion) .sn-emblem {
-  animation: sn-bob 2.4s steps(4, end) infinite;
+  animation: sn-bob 3.2s steps(2, end) infinite;
 }
 @keyframes sn-bob {
   0%,
@@ -253,38 +215,45 @@ sov-home {
     transform: translateY(0);
   }
   50% {
-    transform: translateY(-6px);
+    transform: translateY(-4px);
   }
 }
 .sn-emblem-halo {
+  /* MUN'int sets its logo on a disc with a gold ring around it: here a
+     night disc, so the emblem never sits on the busy backdrop, and gold
+     pixel rays turning a step at a time around it. */
   position: absolute;
-  inset: 8%;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    rgb(181 123 255 / 0.55),
-    rgb(232 58 104 / 0.25) 45%,
-    transparent 70%
-  );
-  filter: blur(10px);
+  inset: -14%;
+  background:
+    radial-gradient(
+      circle closest-side,
+      var(--sn-night) 0 74%,
+      transparent 74%
+    ),
+    repeating-conic-gradient(
+      from 0deg,
+      rgb(215 180 106 / 0.32) 0 5deg,
+      transparent 5deg 22.5deg
+    );
+  mask: radial-gradient(circle closest-side, #000 0 100%, transparent 100%);
 }
 :root:not(.reduce-motion) .sn-emblem-halo {
-  animation: sn-halo 2.4s steps(6, end) infinite;
+  animation: sn-rays 8s steps(8) infinite;
 }
-@keyframes sn-halo {
-  50% {
-    opacity: 0.55;
-    transform: scale(1.08);
+@keyframes sn-rays {
+  to {
+    transform: rotate(22.5deg);
   }
 }
 .sn-emblem-shine {
   position: absolute;
-  inset: 22%;
-  border-radius: 50%;
+  inset: 20%;
   background: var(--sn-sheen);
   background-size: 300% 100%;
   background-position: 150% 0;
   background-repeat: no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges'%3E%3Cpath d='M4 0h4v1h2v1h1v2h1v4h-1v2h-1v1H8v1H4v-1H2v-1H1V8H0V4h1V2h1V1h2z'/%3E%3C/svg%3E")
+    center / 100% 100% no-repeat;
   mix-blend-mode: screen;
   pointer-events: none;
 }
@@ -303,82 +272,89 @@ sov-home {
 
 .sn-title {
   font-family: var(--font-display);
-  font-size: clamp(2.4rem, 4.6vw, 3.9rem);
+  font-size: 56px;
   white-space: nowrap;
   line-height: 1;
-  color: #fff;
-  letter-spacing: 0.03em;
-  margin: 0.4rem 0 0;
+  letter-spacing: 0.06em;
+  margin: 8px 0 0;
+  color: var(--sn-white);
+  /* White pixel neon, then a bordeaux and a mauve hard drop. */
   text-shadow:
-    0 3px 0 var(--sn-bordeaux),
-    0 6px 0 var(--sn-mauve-lo),
-    0 0 30px rgb(181 123 255 / 0.55);
+    var(--sn-neon-text),
+    0 4px 0 var(--sn-bordeaux),
+    0 8px 0 var(--sn-mauve-lo);
 }
 .sn-title em {
-  font-style: normal;
+  /* Banded champagne gold, lit from above: hard stops, no gradient. */
   background: linear-gradient(
     to bottom,
-    #ffd2de 0%,
-    var(--sn-bordeaux-hi) 45%,
-    var(--sn-bordeaux) 55%,
-    #ff6f95 100%
+    var(--sn-white) 0 16%,
+    var(--sn-champagne) 16% 48%,
+    var(--sn-gold) 48% 80%,
+    var(--sn-gold-lo) 80%
   );
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 4px 0 var(--sn-bordeaux))
+    drop-shadow(0 4px 0 var(--sn-mauve-lo));
+}
+:root:not(.reduce-motion) .sn-title {
+  animation: sn-neon 5s steps(1) infinite;
+}
+@keyframes sn-neon {
+  0%,
+  92%,
+  96% {
+    text-shadow:
+      var(--sn-neon-text),
+      0 4px 0 var(--sn-bordeaux),
+      0 8px 0 var(--sn-mauve-lo);
+  }
+  94%,
+  98% {
+    text-shadow:
+      0 4px 0 var(--sn-bordeaux),
+      0 8px 0 var(--sn-mauve-lo);
+  }
 }
 .sn-title::before {
   display: none;
 }
 .sn-tagline {
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.3em;
+  font-size: 14px;
+  letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: var(--sn-cream-dim);
+  color: var(--sn-champagne);
+  max-width: 24rem;
+  line-height: 2;
 }
 
-/* A deco rule: two lines and a pixel diamond. */
+/* A deco rule: two champagne lines and a gold diamond. */
 .sn-ornament,
 .sn-divider {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.7rem;
+  gap: 10px;
   width: 100%;
 }
 .sn-ornament span,
 .sn-divider span {
   height: 2px;
-  border-radius: 2px;
-  flex: 0 1 7rem;
-  background: linear-gradient(
-    to var(--dir, right),
-    transparent,
-    var(--sn-mauve-hi)
-  );
-}
-.sn-ornament span:last-child,
-.sn-divider span:last-child {
-  --dir: left;
+  flex: 0 1 112px;
+  background: var(--sn-champagne);
+  box-shadow: 0 2px 0 var(--sn-gold-lo);
 }
 .sn-ornament i,
 .sn-divider i {
   width: 14px;
   height: 14px;
-  background: var(--sn-diamond) center / contain no-repeat;
-  image-rendering: pixelated;
+  background: var(--sn-diamond) center / 14px 14px no-repeat;
 }
 :root:not(.reduce-motion) .sn-ornament i {
-  animation: sn-spin-steps 3s steps(4, end) infinite;
-}
-@keyframes sn-spin-steps {
-  to {
-    transform: rotate(360deg);
-  }
-}
-.sn-divider {
-  margin-top: 0.4rem;
+  animation: sn-blink 2s steps(1) infinite;
 }
 .sn-divider span {
   flex: 1 1 auto;
@@ -386,29 +362,17 @@ sov-home {
 
 .sn-card {
   position: relative;
-  border-radius: 16px;
-  background-color: rgb(26 15 43 / 0.88);
-  background-image: var(--sn-gloss), var(--sn-dither);
-  box-shadow:
-    var(--sn-bevel),
-    inset 0 0 0 1px rgb(255 255 255 / 0.18),
-    0 0 0 2px var(--sn-mauve),
-    0 14px 30px -12px rgb(0 0 0 / 0.8);
-  padding: 0.9rem 1rem 0.8rem;
-  backdrop-filter: blur(4px);
+  background-color: rgb(28 20 36 / 0.94);
+  background-image: var(--sn-dither);
+  padding: 14px 16px 12px;
 }
 .sn-label {
   display: block;
-  font-size: 0.66rem;
-  font-weight: 700;
-  letter-spacing: 0.26em;
+  font-size: 14px;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: var(--sn-mauve-hi);
-  margin-bottom: 0.45rem;
-}
-.sn-center {
-  text-align: center;
-  margin: -0.4rem 0 0;
+  color: var(--sn-champagne);
+  margin-bottom: 8px;
 }
 .sn-username {
   display: block;
@@ -416,67 +380,53 @@ sov-home {
 .sn-actions-even {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0.8rem;
+  gap: 14px;
 }
 
-/* Buttons: a saturated fill under a gloss, lit from the top left, sitting
-   on a darker base edge; on hover they rise and a reflection sweeps across
-   in pixel steps; pressed, they sink onto the base. */
+/* Buttons: a vivid fill under a hard gloss, inside the pixel button frame;
+   on hover the white neon lights up and a reflection sweeps across in
+   pixel steps; pressed, they sink. */
 .sn-btn {
-  --fill-hi: var(--sn-bordeaux-hi);
   --fill: var(--sn-bordeaux);
-  --fill-lo: var(--sn-bordeaux-lo);
-  --edge: #3d0414;
-  --text: #fff;
+  --text: var(--sn-white);
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.15rem;
-  min-height: 3.6rem;
-  padding: 0.75rem 1rem 0.7rem;
-  border-radius: 14px;
+  gap: 4px;
+  min-height: 56px;
+  padding: 10px 16px;
   color: var(--text);
   cursor: pointer;
+  border: 1px solid transparent;
+  border-image: var(--sn-px-btn) 12 / 12px / 4px stretch;
   background:
     var(--sn-sheen) 150% 0 / 300% 100% no-repeat,
     var(--sn-gloss),
-    linear-gradient(to bottom, var(--fill-hi), var(--fill) 55%, var(--fill-lo));
-  box-shadow:
-    inset 0 2px 0 0 rgb(255 255 255 / 0.45),
-    inset 0 -3px 0 0 rgb(0 0 0 / 0.3),
-    inset 0 0 0 1px rgb(255 255 255 / 0.15),
-    0 6px 0 0 var(--edge),
-    0 16px 24px -10px rgb(0 0 0 / 0.75);
+    var(--fill);
+  box-shadow: 0 4px 0 0 rgb(0 0 0 / 0.5);
   transition:
     transform 150ms steps(3, end),
-    box-shadow 150ms steps(3, end),
-    filter 150ms steps(3, end);
+    box-shadow 150ms steps(3, end);
 }
 .sn-btn-label {
-  font-size: 0.9rem;
-  font-weight: 700;
-  letter-spacing: 0.22em;
+  font-family: var(--font-display);
+  font-size: 14px;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  text-shadow: 0 2px 0 rgb(0 0 0 / 0.3);
+  text-shadow: 0 2px 0 rgb(0 0 0 / 0.35);
 }
 .sn-btn-kicker {
-  font-family: var(--font-mono);
-  font-size: 0.55rem;
-  letter-spacing: 0.15em;
-  opacity: 0.85;
+  font-size: 14px;
+  letter-spacing: 0.12em;
+  color: var(--sn-champagne);
 }
 .sn-btn:hover,
 .sn-btn:focus-visible {
-  transform: translateY(-3px);
-  filter: brightness(1.1) saturate(1.15);
-  box-shadow:
-    inset 0 2px 0 0 rgb(255 255 255 / 0.55),
-    inset 0 -3px 0 0 rgb(0 0 0 / 0.3),
-    inset 0 0 0 1px rgb(255 255 255 / 0.25),
-    0 9px 0 0 var(--edge),
-    0 22px 30px -10px rgb(181 123 255 / 0.55);
+  border-image-source: var(--sn-px-btn-hover);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 0 0 rgb(0 0 0 / 0.5);
 }
 :root:not(.reduce-motion) .sn-btn:is(:hover, :focus-visible) {
   animation: sn-btn-sheen 640ms steps(8, end) both;
@@ -496,22 +446,18 @@ sov-home {
   }
 }
 .sn-btn:active {
-  transform: translateY(5px);
-  box-shadow:
-    inset 0 3px 0 0 rgb(0 0 0 / 0.3),
-    inset 0 -1px 0 0 rgb(255 255 255 / 0.25),
-    0 1px 0 0 var(--edge);
-  transition-duration: 50ms;
+  border-image-source: var(--sn-px-btn-pressed);
+  transform: translateY(4px);
+  box-shadow: none;
+  transition-duration: 40ms;
 }
 
 .sn-btn-primary {
-  min-height: 5.4rem;
+  min-height: 84px;
 }
 .sn-btn-primary .sn-btn-label {
-  font-family: var(--font-display);
-  font-weight: 400;
-  font-size: 1.7rem;
-  letter-spacing: 0.06em;
+  font-size: 28px;
+  letter-spacing: 0.08em;
   text-transform: none;
 }
 :root:not(.reduce-motion) .sn-btn-primary:not(:hover) {
@@ -532,23 +478,15 @@ sov-home {
       0 0;
   }
 }
-
+.sn-btn-mauve {
+  --fill: var(--sn-mauve);
+}
 .sn-btn-cream {
-  --fill-hi: #ffffff;
-  --fill: #fff4e8;
-  --fill-lo: #ead9e8;
-  --edge: #8a6f9c;
+  --fill: var(--sn-cream);
   --text: var(--sn-ink);
 }
 .sn-btn-cream .sn-btn-label {
   text-shadow: none;
-}
-
-.sn-btn-mauve {
-  --fill-hi: var(--sn-mauve-hi);
-  --fill: var(--sn-mauve);
-  --fill-lo: var(--sn-mauve-lo);
-  --edge: #2c0b5a;
 }
 
 /* ----------------------------------------------------------------- footer */
@@ -563,47 +501,68 @@ sov-footer {
 }
 .sn-footer {
   position: relative;
-  padding: 1rem 4.5rem 1.2rem;
+  padding: 16px 120px 18px;
   text-align: center;
 }
 .sn-footer-rule {
-  height: 1px;
-  margin: 0 auto 0.9rem;
+  height: 2px;
+  margin: 0 auto 14px;
   width: min(40rem, 90%);
-  background: linear-gradient(
-    to right,
-    transparent,
-    var(--sn-line-strong),
-    transparent
-  );
+  background: var(--sn-gold);
+  box-shadow: 0 4px 0 -2px var(--sn-bordeaux);
 }
 .sn-footer-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 0.4rem 0.9rem;
-  font-size: 0.72rem;
+  gap: 6px 14px;
+  font-size: 14px;
   color: var(--sn-cream-dim);
 }
 .sn-footer-link {
   color: var(--sn-cream-dim);
-  transition: color 200ms var(--sn-ease);
 }
 .sn-footer-link:hover {
-  color: var(--sn-cream);
+  color: var(--sn-white);
+  text-shadow: var(--sn-neon-text);
 }
 .sn-footer-sep {
-  width: 5px;
-  height: 5px;
-  background: var(--sn-diamond) center / contain no-repeat;
-  image-rendering: pixelated;
+  width: 7px;
+  height: 7px;
+  background: var(--sn-diamond) center / 7px 7px no-repeat;
 }
 .sn-lang {
   position: absolute;
-  right: 1rem;
+  right: 16px;
   top: 50%;
   transform: translateY(-40%);
+}
+
+/* The language toggle: EN | FR, two pixel keys. */
+.sn-lang-toggle {
+  display: inline-flex;
+  gap: 6px;
+}
+.sn-lang-btn {
+  min-width: 44px;
+  padding: 6px 8px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  letter-spacing: 0.1em;
+  color: var(--sn-cream-dim);
+  background: var(--sn-night);
+  border: 1px solid transparent;
+  border-image: var(--sn-px-card) 12 / 12px / 4px stretch;
+  cursor: pointer;
+}
+.sn-lang-btn:hover {
+  color: var(--sn-white);
+}
+.sn-lang-btn[aria-pressed="true"] {
+  color: var(--sn-ink);
+  background: var(--sn-champagne);
+  border-image-source: var(--sn-px-card-selected);
 }
 
 @media (max-width: 860px) {
@@ -611,24 +570,20 @@ sov-footer {
     grid-template-columns: 1fr;
     max-width: 30rem;
   }
-  .sn-col-brand {
-    order: -1;
-  }
   .sn-emblem {
-    --size: 10rem;
+    --size: 160px;
+  }
+  .sn-title {
+    font-size: 42px;
   }
 }
 @media (max-width: 640px) {
-  .sn-nav-link {
-    font-size: 0.68rem;
-    letter-spacing: 0.14em;
-  }
   .sn-footer {
-    padding: 1rem 1rem 4rem;
+    padding: 16px 16px 64px;
   }
   .sn-lang {
     top: auto;
-    bottom: 0.6rem;
+    bottom: 10px;
     right: 50%;
     transform: translateX(50%);
   }
@@ -639,4 +594,60 @@ sov-footer {
 main-layout > main > div {
   max-width: min(100%, 72rem) !important;
 }
-game-mode-selector[hidden] { display: none !important; }
+game-mode-selector[hidden] {
+  display: none !important;
+}
+
+/* ------------------------------------------------------- day/night picker */
+
+sov-day-night {
+  display: block;
+  padding: 8px 8px 12px;
+}
+.sn-daynight-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 10px;
+}
+.sn-daynight-title {
+  font-family: var(--font-display);
+  font-size: 14px;
+  letter-spacing: 0.12em;
+  color: var(--sn-champagne);
+}
+.sn-daynight-desc {
+  font-size: 14px;
+  color: var(--sn-cream-dim);
+}
+.sn-daynight-keys {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+.sn-daynight-key {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  color: var(--sn-cream-dim);
+  background: var(--sn-night);
+  border: 1px solid transparent;
+  border-image: var(--sn-px-card) 12 / 12px / 4px stretch;
+  cursor: pointer;
+}
+.sn-daynight-key:hover {
+  color: var(--sn-white);
+}
+.sn-daynight-key[aria-checked="true"] {
+  color: var(--sn-ink);
+  background: var(--sn-champagne);
+}
+.sn-daynight-glyph {
+  font-family: var(--font-sans);
+  font-size: 28px;
+  line-height: 1;
+}

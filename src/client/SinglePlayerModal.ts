@@ -22,19 +22,19 @@ import { html, TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { showToast, translateText } from "../client/Utils";
 import { responseHasLinkedIdentity } from "./AccountIdentity";
+import { BaseModal } from "./components/BaseModal";
 import "./components/baseComponents/Button";
 import "./components/baseComponents/Modal";
-import { BaseModal } from "./components/BaseModal";
-import "./components/GameConfigSettings";
 import type { GameConfigSettings } from "./components/GameConfigSettings";
-import "./components/LobbyPresetControls";
+import "./components/GameConfigSettings";
 import { MEDAL_ORDER, medalIcon } from "./components/map/Medals";
+import "./components/LobbyPresetControls";
 import {
   type LoadSavedGameDetail,
   savedGameIdFrom,
 } from "./components/SavedGamesPanel";
-import "./components/ToggleInputCard";
 import { modalHeader } from "./components/ui/ModalHeader";
+import "./components/ToggleInputCard";
 import { getPlayerCosmetics, prewarmCosmetics } from "./Cosmetics";
 import { crowdControl } from "./crowdcontrol/CrowdControlService";
 import { gamePortal } from "./GamePortal";
@@ -51,8 +51,8 @@ import { JoinLobbyEvent } from "./Main";
 import { fallbackPlayerName, ResolvedPlayerName } from "./PlayerName";
 import { downloadSavedGame } from "./SavedGamesApi";
 import { type BrowserPick, browserPickFrom } from "./scenario/BrowserPick";
-import "./scenario/CustomMapList";
 import type { CustomMapPick } from "./scenario/CustomMapList";
+import "./scenario/CustomMapList";
 import {
   type ScenarioBundle,
   ScenarioBundleError,
@@ -64,8 +64,9 @@ import {
   scenarioPickerAllowed,
   scenarioPlayErrorKey,
 } from "./scenario/ScenarioPicker";
-import "./scenario/ScenarioPickerPanel";
 import type { ScenarioSelection } from "./scenario/ScenarioPickerPanel";
+import "./scenario/ScenarioPickerPanel";
+import { SOV_DEFAULT_MAP, SOV_MAPS } from "./sovnation/SovFeatures";
 import { lastUserMeResponse } from "./UserMeBroadcast";
 import { UsernameInput } from "./UsernameInput";
 import { UserSettings } from "./UserSettings";
@@ -149,7 +150,7 @@ const TUTORIAL_DISABLED_UNITS: UnitType[] = [
 ];
 
 const DEFAULT_OPTIONS = {
-  selectedMap: GameMapType.World,
+  selectedMap: SOV_DEFAULT_MAP,
   selectedDifficulty: Difficulty.Easy,
   bots: 400,
   infiniteGold: false,
@@ -974,8 +975,12 @@ export class SinglePlayerModal extends BaseModal {
 
   private async importPresetConfig(config: LobbyPresetConfig) {
     this.clearCustomMap();
-    this.useRandomMap = config.useRandomMap ?? false;
-    this.selectedMap = this.useRandomMap ? getRandomMapType() : config.gameMap;
+    // SovNation offers only SOV_MAPS: a saved preset on another map, or a
+    // random one, falls back to the default.
+    this.useRandomMap = false;
+    this.selectedMap = SOV_MAPS.includes(config.gameMap)
+      ? config.gameMap
+      : SOV_DEFAULT_MAP;
     this.compactMap = config.compactMap ?? false;
     this.selectedDifficulty = config.difficulty;
     this.gameMode = config.gameMode;
