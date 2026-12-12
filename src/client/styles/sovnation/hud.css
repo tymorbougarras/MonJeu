@@ -592,12 +592,6 @@ body.in-game .ops-troops span {
   align-items: center;
   gap: 4px;
 }
-body.in-game .ops-share-now {
-  padding: 0 8px;
-  border-radius: 999px;
-  border: 1px solid var(--hud-hairline);
-  color: var(--sn-title-cream, #e8d9b5);
-}
 body.in-game .ops-chips {
   display: flex;
   flex-wrap: wrap;
@@ -861,6 +855,31 @@ body.in-game button.sn-hud-btn.bg-malibu-blue:not(:disabled) {
     stroke-dashoffset: -19;
   }
 }
+.sov-army-orders .sao-group-shadow {
+  fill: none;
+  stroke: rgb(20 12 26 / 0.6);
+  stroke-width: 6;
+}
+.sov-army-orders .sao-group {
+  fill: rgb(241 220 166 / 0.08);
+  stroke: rgb(241 220 166 / 0.7);
+  stroke-width: 2.5;
+  stroke-dasharray: 6 6;
+  animation: sao-march 1.4s linear infinite;
+}
+.sov-army-orders .sao-group.sao-held {
+  fill: rgb(241 220 166 / 0.16);
+  stroke: #f1dca6;
+  stroke-width: 3;
+  stroke-dasharray: none;
+  animation: sao-pulse 1.2s ease-in-out infinite;
+}
+@keyframes sao-pulse {
+  50% {
+    stroke-width: 4.5;
+    fill: rgb(241 220 166 / 0.24);
+  }
+}
 .sov-army-orders .sao-label rect {
   fill: rgb(28 20 36 / 0.92);
   stroke: rgb(215 180 106 / 0.85);
@@ -877,7 +896,8 @@ body.in-game button.sn-hud-btn.bg-malibu-blue:not(:disabled) {
   stroke-width: 3;
   stroke-dasharray: 6 6;
 }
-:root.reduce-motion .sov-army-orders .sao-line {
+:root.reduce-motion .sov-army-orders .sao-line,
+:root.reduce-motion .sov-army-orders .sao-group {
   animation: none;
 }
 

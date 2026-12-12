@@ -14,10 +14,10 @@ import type {
 } from "../snapshot/SnapshotContext";
 
 /**
- * SovNation H, "spread on the borders": `troops` of the mass at rest spread
- * evenly over the border (the same mass on every border cell): borders with
- * other countries and the wilderness, else allies, else coasts. New troops
- * then go there too (see ArmyField).
+ * SovNation H, "spread on the borders": it cancels G, meets the attacks
+ * under way, and spreads `troops` over the border in proportion to its land
+ * (borders with other countries and the wilderness, else allies, else
+ * coasts). New troops then go there too (see ArmyField.orderSpread).
  */
 export class BorderGarrisonExecution implements Execution {
   constructor(

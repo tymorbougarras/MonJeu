@@ -37,6 +37,9 @@ interface Army {
   /** Game ticks left when the update came, and that tick. */
   eta: number;
   etaTick: number;
+  /** Half-size of the block in tiles, and the drawn one easing to it. */
+  reach: number;
+  drawReach: number;
 }
 
 /** Seconds as "9 s" or "1 min 05". */
@@ -74,8 +77,9 @@ export class ArmyOrdersController implements Controller {
     });
     this.eventBus.on(ArmyHoldEvent, (e) => {
       this.holding = e.down;
+      // Only the part grabbed is marked (its ring), not the whole army.
       const me = this.game.myPlayer();
-      this.view.setArmyFocus(me?.smallID() ?? 0, e.down);
+      this.view.setArmyFocus(me?.smallID() ?? 0, false);
       this.wake();
     });
   }
@@ -93,7 +97,7 @@ export class ArmyOrdersController implements Controller {
     if (myID !== this.mine) {
       // My army reads stronger than the others' on the map.
       this.mine = myID;
-      this.view.setArmyFocus(myID, this.holding);
+      this.view.setArmyFocus(myID, false);
     }
     const steps =
       this.game.updatesSinceLastTick()?.[GameUpdateType.ArmyField] ?? [];
@@ -102,7 +106,7 @@ export class ArmyOrdersController implements Controller {
     const u = steps[steps.length - 1];
     const next: Army[] = [];
     const a = u.armies ?? [];
-    for (let i = 0; i + 5 < a.length; i += 6) {
+    for (let i = 0; i + 6 < a.length; i += 7) {
       if (a[i] !== me) continue;
       const target = a[i + 1];
       // Keep the drawn centre of the army already shown for that target
@@ -119,6 +123,8 @@ export class ArmyOrdersController implements Controller {
         drawY: old?.drawY ?? a[i + 4],
         eta: a[i + 5],
         etaTick: u.tick,
+        reach: a[i + 6],
+        drawReach: old?.drawReach ?? a[i + 6],
       });
     }
     this.armies = next;
@@ -143,6 +149,7 @@ export class ArmyOrdersController implements Controller {
     for (const a of this.armies) {
       a.drawX += (a.x - a.drawX) * k;
       a.drawY += (a.y - a.drawY) * k;
+      a.drawReach += (a.reach - a.drawReach) * k;
     }
     this.draw();
     if (this.armies.length > 0 || this.holding) {
@@ -183,7 +190,11 @@ export class ArmyOrdersController implements Controller {
       const to = follows
         ? this.mouse!
         : this.screen(this.game.x(a.target) + 0.5, this.game.y(a.target) + 0.5);
-      this.arrow(svg, from, to);
+      // The block itself, ringed: brighter while G holds it.
+      const scale = this.transformHandler.scale;
+      const r = Math.max(16, a.drawReach * scale + 6);
+      this.group(svg, from.x, from.y, r, follows);
+      this.arrow(svg, from, to, r);
       const left = Math.max(0, a.eta - (tickNow - a.etaTick));
       // Under a second left: the troops only, no "0 s".
       const eta = (left * tickMs) / 1000;
@@ -191,7 +202,7 @@ export class ArmyOrdersController implements Controller {
         eta < 0.5
           ? renderTroops(a.troops)
           : `${renderTroops(a.troops)} · ${formatEta(eta)}`;
-      this.label(svg, from.x, from.y - 26, label);
+      this.label(svg, from.x, from.y - r - 18, label);
     });
     if (this.holding && this.armies.length === 0 && this.mouse !== null) {
       // Pressed: the order is on its way to the engine; mark the spot.
@@ -199,20 +210,41 @@ export class ArmyOrdersController implements Controller {
     }
   }
 
+  private group(
+    svg: SVGSVGElement,
+    x: number,
+    y: number,
+    r: number,
+    held: boolean,
+  ) {
+    for (const cls of [
+      "sao-group-shadow",
+      held ? "sao-group sao-held" : "sao-group",
+    ]) {
+      const c = document.createElementNS(SVG_NS, "circle");
+      c.setAttribute("cx", x.toFixed(1));
+      c.setAttribute("cy", y.toFixed(1));
+      c.setAttribute("r", r.toFixed(1));
+      c.setAttribute("class", cls);
+      svg.appendChild(c);
+    }
+  }
+
   private arrow(
     svg: SVGSVGElement,
     from: { x: number; y: number },
     to: { x: number; y: number },
+    start = 10,
   ) {
     const dx = to.x - from.x;
     const dy = to.y - from.y;
     const len = Math.hypot(dx, dy);
-    if (len < 24) return;
+    if (len < start + 24) return;
     const ux = dx / len;
     const uy = dy / len;
-    // Leave room for the head; start a little off the army's centre.
-    const sx = from.x + ux * 10;
-    const sy = from.y + uy * 10;
+    // Leave room for the head; start at the block's ring.
+    const sx = from.x + ux * start;
+    const sy = from.y + uy * start;
     const ex = to.x - ux * 14;
     const ey = to.y - uy * 14;
     const line = `M${sx.toFixed(1)} ${sy.toFixed(1)} L${ex.toFixed(1)} ${ey.toFixed(1)}`;

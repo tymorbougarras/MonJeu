@@ -150,6 +150,7 @@ const OrderSchema = z.object({
   prog: z.array(z.number()).optional(),
   embark: zInt().optional(),
   landed: z.number().optional(),
+  hold: z.boolean().optional(),
 });
 
 const ArmyFieldExecStateSchema = z.object({

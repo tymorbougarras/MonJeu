@@ -78,6 +78,13 @@ describe("NationModernBehavior", () => {
       new AttackExecution(100_000, enemy, nation.id(), null, true),
     );
     executeTicks(game, 12);
+    // Its army stands far from the border (else H settles it at once).
+    const field = armyField(game)!;
+    const f = field.field(nation);
+    let all = 0;
+    for (const v of f.rest.values()) all += v;
+    f.rest.clear();
+    f.rest.set(field.cellOf(game.ref(10, 100)), all);
     const behavior = new NationModernBehavior(
       new PseudoRandom(1),
       game,
