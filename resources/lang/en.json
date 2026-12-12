@@ -196,6 +196,10 @@
   "account_settings_modal": {
     "title": "Account Settings"
   },
+  "army_front": {
+    "them": "Facing {troops}",
+    "you": "You {troops}"
+  },
   "army_orders": {
     "minutes": "{m} min {s}",
     "seconds": "{s} s"
@@ -1757,10 +1761,10 @@
     "ally_donate": "Donate some of your troops to your ally. Used when they're low on troops and are being attacked, or when they need that extra power to crush an enemy.",
     "ally_donate_gold": "Donate some of your gold to your ally. Used when they're low on gold and need it for buildings, or when your team member is saving for that MIRV.",
     "army_attack2": "An attack on a country leaves with the troops standing on that front, and only them: bring your army there with G first for a strong blow. Free land and tribes are taken with your nearest troops at once.",
-    "army_boats2": "Boats take your troops nearest their coast at once.",
+    "army_boats2": "Boats take your troops nearest their coast at once. G on land beyond the sea does it for you: the army gathers on the coast, then sails.",
     "army_defence": "Land is defended by the troops standing around it: an empty border falls fast, a well-held one costs the attacker dearly.",
-    "army_front": "Hover a border, on either side of the line: the gold band is the stretch a click attacks. A click there strikes that part of the front only.",
-    "army_g": "G: hold G and your army marches to the cursor and follows it, quickly and as one block. The arrow shows where it goes, how many troops and how long. Let go and it stays there. Point at the sea and it gathers on your nearest coast. The slider sets the share of the army that moves, nearest troops first.",
+    "army_front": "Hover a border, on either side of the line: the gold band is the stretch a click attacks, and the label beside the cursor compares your troops on that front with theirs. A click there strikes that part of the front only.",
+    "army_g": "G: hold G and your army marches to the cursor and follows it, quickly and as one block. The arrow shows where it goes, how many troops and how long. Let go and it stays there. Point at the sea and it gathers on your nearest coast; point at land beyond the sea and it gathers on the coast, then sails there by itself. The slider sets the share of the army that moves, nearest troops first.",
     "army_h": "H: your army spreads evenly over all your land borders, the same number of troops on each stretch.",
     "army_shade2": "Your troops stand on your land: the darker shade of your colour shows where. They move only when you order it. New troops join your last order: spread on your borders (H, and at the start), or where you last sent the army (G).",
     "army_title": "Your army",
@@ -3964,8 +3968,8 @@
     "skip": "Skip",
     "step": {
       "alliance_info": "Allies can't attack each other. You can break an alliance at any time — but doing so marks you as a traitor.",
-      "army_front": "Hover a border, on either side: the gold band is the stretch a click attacks. Click there to strike just that part of the front.",
-      "army_g": "Hold G: your army marches to the cursor and follows it. Let go to station it there. Attacks on countries leave from where your troops stand, so bring them first.",
+      "army_front": "Hover a border, on either side: the gold band is the stretch a click attacks, and the label compares your troops there with theirs. Click to strike just that part of the front.",
+      "army_g": "Hold G: your army marches to the cursor and follows it, even over the sea (it sails from your coast). Let go to station it there. Attacks on countries leave from where your troops stand, so bring them first.",
       "army_h": "Press H: your army spreads evenly over all your borders to hold them.",
       "army_info2": "Your army is the darker shade on your country. It moves only on your orders, and new troops join your last order.",
       "atom_info": "Atom Bomb — small tactical strikes that take out structures.",

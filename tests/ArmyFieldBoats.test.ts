@@ -128,6 +128,62 @@ describe("living army boats", () => {
     expect(f.total()).toBeCloseTo(me.troops(), 0);
   });
 
+  test("G on land beyond the sea: the army walks to the coast, then sails there", () => {
+    // Land across open water from my boat coast: walk out over the sea
+    // until land comes again.
+    let beyond: TileRef | null = null;
+    const sx = game.x(src);
+    const sy = game.y(src);
+    for (let a = 0; a < 64 && beyond === null; a++) {
+      const ang = (a / 64) * 2 * Math.PI;
+      let water = 0;
+      for (let r = 1; r < 400; r++) {
+        const x = Math.round(sx + r * Math.cos(ang));
+        const y = Math.round(sy + r * Math.sin(ang));
+        if (!game.isValidCoord(x, y)) break;
+        const t = game.ref(x, y);
+        if (!game.isLand(t)) {
+          water++;
+          continue;
+        }
+        if (
+          water >= 25 &&
+          game.owner(t) !== me &&
+          game.isShore(t) &&
+          // Truly beyond the sea: no land way to mine nearby.
+          !landAround(t, 60).some((l) => game.owner(l) === me)
+        ) {
+          beyond = t;
+        }
+        if (water > 0) break;
+      }
+    }
+    expect(beyond).not.toBeNull();
+    const f = field.field(me);
+    const total = f.total();
+    f.orders = [];
+    f.rest.clear();
+    f.rest.set(field.cellOf(me.spawnTile()!), total);
+    const boatsBefore = transports(me).length;
+    game.addExecution(new ArmyExecution(me, beyond!, 30_000));
+    run(1);
+    expect(f.orders).toHaveLength(1);
+    expect(f.orders[0].embark).toBe(beyond);
+    // No boat yet: the army first marches to the coast.
+    expect(transports(me).length).toBe(boatsBefore);
+    let sailed = false;
+    for (let i = 0; i < 600 && !sailed; i++) {
+      run(5);
+      sailed = transports(me).length > boatsBefore;
+    }
+    expect(sailed).toBe(true);
+    const boat = transports(me)[transports(me).length - 1];
+    expect(boat.troops()).toBeGreaterThan(25_000);
+    expect(f.orders.filter((o) => o.embark >= 0)).toHaveLength(0);
+    run(5);
+    expect(f.total()).toBeCloseTo(me.troops(), 0);
+  });
+
   test("once the army stands on the coast, the boat carries it", () => {
     game.addExecution(new ArmyExecution(me, src, 60_000));
     run(1);

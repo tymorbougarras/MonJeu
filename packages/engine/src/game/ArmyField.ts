@@ -47,6 +47,11 @@ export const FALLBACK_LOSS = 0.25;
 export const FALLBACK_RADIUS = 3;
 /** A target this close (cells) to a border sends the mass along it. */
 export const BORDER_SNAP = 2;
+/**
+ * G on land that isn't ours: without our land within this many steps over
+ * land, it lies beyond the sea and the army sails there.
+ */
+export const LAND_LINK_STEPS = 60;
 /** Cells on each side of the border point an arriving mass covers. */
 export const BORDER_HALF_WIDTH = 3;
 /** Mass per tile at this multiple of the army's average is darkest. */
@@ -93,6 +98,12 @@ export interface FieldOrder {
   carried: Map<number, number>;
   /** How far (0..1) the mass of each carried cell is into the next cell. */
   prog: Map<number, number>;
+  /**
+   * Move beyond the sea: the land tile the army sails to once it has
+   * gathered on the coast (-1: none). `landed` is the mass arrived so far.
+   */
+  embark: TileRef;
+  landed: number;
   // Not stored: recomputed on demand.
   /** The cell each carried cell's mass walks into next (for the client). */
   next: Map<number, number>;
@@ -492,6 +503,8 @@ export class ArmyField {
       spreadGoals,
       carried,
       prog: new Map(),
+      embark: -1,
+      landed: 0,
       next: new Map(),
       dist: null,
       distStep: -1,
@@ -533,6 +546,8 @@ export class ArmyField {
         o.target = tile;
         o.goals = goals.cells;
         o.spreadGoals = goals.spread;
+        if (goals.sea !== true) o.landed = 0;
+        o.embark = goals.sea === true ? tile : -1;
         // Short of the share asked (the first spot was out of reach of
         // most of the army): the mass at rest nearest the new spot joins.
         let have = 0;
@@ -559,6 +574,7 @@ export class ArmyField {
       goals.spread,
       carried,
     );
+    if (goals.sea === true) o.embark = tile;
     this.setDistances(f, o, dist);
     this.addOrder(f, o);
     this.setPosture(f, goals.cells, false);
@@ -832,7 +848,7 @@ export class ArmyField {
     p: Player,
     f: PlayerField,
     tile: TileRef,
-  ): { cells: number[]; spread: boolean } | null {
+  ): { cells: number[]; spread: boolean; sea?: boolean } | null {
     const tc = this.cellOf(tile);
     const mine = this.mg.owner(tile) === p;
     const b = this.borderCells(p);
@@ -872,14 +888,17 @@ export class ArmyField {
       return { cells: [tc], spread: false };
     }
     if (!mine) {
-      // Beyond the sea rather than over a land border: to the coast.
+      // Beyond the sea rather than over a land border: no land way to our
+      // land nearby, and our coast is about as near as our border (deep
+      // inside a far country, the army still goes to the border).
       const c = nearestOf(coast);
       if (
         c !== null &&
         (nearest === null ||
-          this.cheb(c, tc) + BORDER_SNAP + 1 < this.cheb(nearest, tc))
+          this.cheb(c, tc) <= this.cheb(nearest, tc) + BORDER_SNAP) &&
+        !this.landLinked(p, tile, LAND_LINK_STEPS)
       ) {
-        return { cells: stretch(coast, c), spread: true };
+        return { cells: stretch(coast, c), spread: true, sea: true };
       }
     }
     if (nearest === null) {
@@ -890,6 +909,30 @@ export class ArmyField {
       return { cells: [tc], spread: false };
     }
     return { cells: stretch(borders, nearest), spread: true };
+  }
+
+  /** Whether `p` holds land within `steps` steps over land from `tile`. */
+  private landLinked(p: Player, tile: TileRef, steps: number): boolean {
+    const map = this.mg.map();
+    const id = p.smallID();
+    const seen = new Set<TileRef>([tile]);
+    const buf: TileRef[] = [0, 0, 0, 0];
+    let layer: TileRef[] = [tile];
+    for (let d = 0; d < steps && layer.length > 0; d++) {
+      const next: TileRef[] = [];
+      for (const t of layer) {
+        const k = map.neighbors4(t, buf);
+        for (let i = 0; i < k; i++) {
+          const n = buf[i];
+          if (seen.has(n) || !map.isLand(n)) continue;
+          if (map.ownerID(n) === id) return true;
+          seen.add(n);
+          next.push(n);
+        }
+      }
+      layer = next;
+    }
+    return false;
   }
 
   // ---- the step ---------------------------------------------------------
@@ -1018,6 +1061,7 @@ export class ArmyField {
             continue;
           }
           this.arrive(p, f, o, c, m);
+          if (o.embark >= 0) o.landed += m;
           continue;
         }
         if (m < 1) {
@@ -1052,7 +1096,13 @@ export class ArmyField {
         // The front is gone: the rest of the column stops where it is.
         this.stop(f, o);
       }
-      if (o.carried.size === 0) done.push(o);
+      if (o.carried.size === 0) {
+        done.push(o);
+        // Gathered on the coast: the army sails on to the land beyond.
+        if (o.embark >= 0 && o.landed >= 1 && this.onEmbark !== null) {
+          this.onEmbark(p, o.embark, o.landed);
+        }
+      }
     }
     if (done.length > 0) f.orders = f.orders.filter((o) => !done.includes(o));
     // Every order's distances now cover the cells gained so far.
@@ -1267,6 +1317,12 @@ export class ArmyField {
         troops: number,
       ) => void)
     | null = null;
+
+  /**
+   * Set by ArmyFieldExecution: boats take `troops` (the army just gathered
+   * on the coast) to `tile` beyond the sea.
+   */
+  onEmbark: ((p: Player, tile: TileRef, troops: number) => void) | null = null;
 
   /** Reinforcements on their way to an attack on `targetSmallID` stop. */
   cancelReinforcements(p: Player, targetSmallID: number): void {
@@ -1524,6 +1580,7 @@ export class ArmyField {
           cells: [...o.carried.keys()],
           mass: [...o.carried.values()],
           prog: [...o.carried.keys()].map((c) => o.prog.get(c) ?? 0),
+          ...(o.embark >= 0 ? { embark: o.embark, landed: o.landed } : {}),
         })),
       });
     }
@@ -1566,6 +1623,8 @@ export class ArmyField {
           spreadGoals: os.spreadGoals,
           carried,
           prog,
+          embark: os.embark ?? -1,
+          landed: os.landed ?? 0,
           next: new Map(),
           dist: null,
           distStep: -1,
@@ -1599,6 +1658,8 @@ export interface ArmyFieldState {
       cells: number[];
       mass: number[];
       prog?: number[];
+      embark?: number;
+      landed?: number;
     }[];
   }[];
 }

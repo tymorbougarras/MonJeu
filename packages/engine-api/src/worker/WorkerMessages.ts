@@ -40,6 +40,8 @@ export type WorkerMessageType =
   | "attack_clustered_positions_result"
   | "transport_ship_spawn"
   | "transport_ship_spawn_result"
+  | "army_front"
+  | "army_front_result"
   | "snapshot"
   | "snapshot_result"
   | "read_snapshot_header"
@@ -213,6 +215,23 @@ export interface TransportShipSpawnResultMessage extends BaseWorkerMessage {
   result: TileRef | false;
 }
 
+/** SovNation: the troops on each side of a front, near `tile`. */
+export interface ArmyFrontMessage extends BaseWorkerMessage {
+  type: "army_front";
+  playerID: PlayerID;
+  /** smallID of the player across the front (0: wilderness). */
+  targetSmallID: number;
+  tile: TileRef;
+}
+
+export interface ArmyFrontResultMessage extends BaseWorkerMessage {
+  type: "army_front_result";
+  /** My troops an attack from there would leave with (before the share). */
+  mine: number;
+  /** The other side's troops facing them (0 for the wilderness). */
+  theirs: number;
+}
+
 export interface SnapshotMessage extends BaseWorkerMessage {
   type: "snapshot";
   gitCommit?: string;
@@ -310,6 +329,7 @@ export type MainThreadMessage =
   | PlayerBorderTilesMessage
   | AttackClusteredPositionsMessage
   | TransportShipSpawnMessage
+  | ArmyFrontMessage
   | SnapshotMessage
   | ReadSnapshotHeaderMessage
   | ExtractSnapshotMessage
@@ -332,6 +352,7 @@ export type WorkerMessage =
   | PlayerBorderTilesResultMessage
   | AttackClusteredPositionsResultMessage
   | TransportShipSpawnResultMessage
+  | ArmyFrontResultMessage
   | SnapshotResultMessage
   | ReadSnapshotHeaderResultMessage
   | ExtractSnapshotResultMessage

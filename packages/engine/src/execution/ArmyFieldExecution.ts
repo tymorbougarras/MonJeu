@@ -16,6 +16,7 @@ import type {
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
 import { AttackExecution } from "./AttackExecution";
+import { TransportShipExecution } from "./TransportShipExecution";
 
 /**
  * Runs the living army (game/ArmyField.ts): one step every FIELD_STEP
@@ -55,6 +56,11 @@ export class ArmyFieldExecution implements Execution {
       mg.addExecution(
         new AttackExecution(troops, p, target.id(), null, true, front, false),
       );
+    };
+    // G beyond the sea: the army gathered on the coast sails on.
+    field.onEmbark = (p: Player, tile: TileRef, troops: number) => {
+      if (!p.isAlive()) return;
+      mg.addExecution(new TransportShipExecution(p, tile, troops));
     };
   }
 
@@ -142,6 +148,8 @@ const OrderSchema = z.object({
   cells: z.array(zInt()),
   mass: z.array(z.number()),
   prog: z.array(z.number()).optional(),
+  embark: zInt().optional(),
+  landed: z.number().optional(),
 });
 
 const ArmyFieldExecStateSchema = z.object({

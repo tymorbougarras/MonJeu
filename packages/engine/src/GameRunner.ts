@@ -53,6 +53,7 @@ import { SpawnTimerExecution } from "./execution/SpawnTimerExecution";
 import { WarshipExecution } from "./execution/WarshipExecution";
 import { WinCheckExecution } from "./execution/WinCheckExecution";
 import { WorldEventsExecution } from "./execution/WorldEventsExecution";
+import { armyField, LOCAL_RADIUS } from "./game/ArmyField";
 import { Game, Player } from "./game/Game";
 import { createGame } from "./game/GameImpl";
 import { humanDisconnects, humanStatsSnapshot } from "./game/HumanStats";
@@ -674,6 +675,29 @@ export class GameRunner {
       throw new Error(`player with id ${playerID} not found`);
     }
     return player.bestTransportShipSpawn(targetTile);
+  }
+
+  /**
+   * SovNation front hover: my troops near `tile` (what an attack from
+   * there leaves with) and those of the player across the front.
+   */
+  public armyFront(
+    playerID: PlayerID,
+    targetSmallID: number,
+    tile: TileRef,
+  ): { mine: number; theirs: number } {
+    const player = this.game.player(playerID);
+    const field = armyField(this.game);
+    if (!player.isPlayer() || field === null) return { mine: 0, theirs: 0 };
+    const mine = field.restNear(player, tile, LOCAL_RADIUS);
+    let theirs = 0;
+    if (targetSmallID !== 0) {
+      const other = this.game.playerBySmallID(targetSmallID);
+      if (other.isPlayer()) {
+        theirs = field.restNear(other as Player, tile, LOCAL_RADIUS + 1);
+      }
+    }
+    return { mine, theirs };
   }
 }
 

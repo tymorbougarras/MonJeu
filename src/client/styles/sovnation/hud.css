@@ -880,3 +880,40 @@ body.in-game button.sn-hud-btn.bg-malibu-blue:not(:disabled) {
 :root.reduce-motion .sov-army-orders .sao-line {
   animation: none;
 }
+
+/* Front hover: the forces on each side, beside the cursor. */
+.sov-front-odds {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgb(28 20 36 / 0.92);
+  border: 1.5px solid rgb(215 180 106 / 0.85);
+  color: #f3ece1;
+  font: 16px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.15s ease-out;
+}
+.sov-front-odds.sfo-on {
+  opacity: 1;
+}
+.sov-front-odds .sfo-you {
+  color: #f1dca6;
+}
+.sov-front-odds .sfo-you.sfo-weak {
+  color: #f0a8a0;
+}
+.sov-front-odds .sfo-sep {
+  opacity: 0.6;
+}
+.sov-front-odds .sfo-them {
+  color: #e9d6d0;
+}
