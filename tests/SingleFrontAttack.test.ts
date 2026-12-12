@@ -1,8 +1,4 @@
-import {
-  PlayerInfo,
-  PlayerType,
-  UnitType,
-} from "@sovnation/engine-api/game/GameTypes";
+import { PlayerInfo, PlayerType } from "@sovnation/engine-api/game/GameTypes";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
