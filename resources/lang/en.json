@@ -3487,6 +3487,21 @@
     "sign_in_for_achievements": "Sign in for achievements",
     "toggle_achievements": "Toggle achievements"
   },
+  "sovnation": {
+    "based_on": "Based on OpenFront (AGPL v3)",
+    "create_game": "Create a game",
+    "join_game": "Join a game",
+    "multiplayer": "With friends",
+    "nav_help": "Help",
+    "nav_play": "Play",
+    "nav_settings": "Settings",
+    "play_solo": "Play solo",
+    "solo_kicker": "Against the nations",
+    "source_code": "Source code",
+    "tagline": "Conquer the map, one province at a time",
+    "tutorial": "Tutorial",
+    "your_name": "Your name"
+  },
   "spawn_timer": {
     "team_percent_tooltip": "{team}: {percent}"
   },

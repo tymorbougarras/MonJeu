@@ -1472,7 +1472,8 @@
     "troubleshooting": "Dépannage",
     "tutorial": "Tutoriel",
     "user_avatar_alt": "Avatar de {username}",
-    "wiki": "Wiki"
+    "wiki": "Wiki",
+    "munint_credit": "Un projet du club MUN'int"
   },
   "map": {
     "achiran": "Achiran",
@@ -2877,5 +2878,20 @@
     "step_scroll_and_tap": "Défilez vers le bas et tapotez",
     "step_share": "Tapotez le bouton \"Partager\" dans votre navigateur",
     "text": "Pour le grand écran, ajouter SovNation à votre écran d'accueil"
+  },
+  "sovnation": {
+    "based_on": "Basé sur OpenFront (AGPL v3)",
+    "create_game": "Créer une partie",
+    "join_game": "Rejoindre une partie",
+    "multiplayer": "Entre amis",
+    "nav_help": "Aide",
+    "nav_play": "Jouer",
+    "nav_settings": "Paramètres",
+    "play_solo": "Jouer en solo",
+    "solo_kicker": "Contre les nations",
+    "source_code": "Code source",
+    "tagline": "Conquiers la carte, une province à la fois",
+    "tutorial": "Tutoriel",
+    "your_name": "Ton nom"
   }
 }

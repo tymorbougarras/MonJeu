@@ -229,6 +229,10 @@ import "./components/Footer";
 import "./components/MainLayout";
 import "./components/MobileNavBar";
 import "./components/PlayPage";
+import "./sovnation/SovFooter";
+import "./sovnation/SovHome";
+import "./sovnation/SovNav";
+import { startSovBackdrop } from "./sovnation/SovBackdrop";
 import "./components/baseComponents/Button";
 import "./components/baseComponents/Modal";
 import "./styles.css";
@@ -236,7 +240,7 @@ import "./styles/core/typography.css";
 import "./styles/core/variables.css";
 import "./styles/layout/container.css";
 import "./styles/layout/header.css";
-import "./styles/pixel/pixel.css";
+import "./styles/sovnation/theme.css";
 
 type RampUserProfile = { format: "UUP1"; heid: { sha256: string } };
 
@@ -918,10 +922,9 @@ class Client {
       } else {
         updateAccountNavButton(userMeResponse);
       }
-      const isAdFree =
-        userMeResponse !== false && userMeResponse.player?.adfree === true;
-      window.adsEnabled =
-        !isAdFree && !gamePortal.isOnGamePortal() && !isDesktopShell();
+      // SovNation shows no ads: OpenFront's ad stack (Admiral, Playwire) and
+      // its hashed-email sync never load.
+      window.adsEnabled = false;
       syncHashedEmail(userMeResponse, window.adsEnabled).catch((e) =>
         console.warn("Hashed email sync failed", e),
       );
@@ -2850,6 +2853,7 @@ const bootstrap = () => {
   initLayout();
   void new Client().initialize();
   initNavigation();
+  startSovBackdrop();
   prefetchGameClient();
   prefetchModals();
 
