@@ -129,6 +129,19 @@ export class TransportShipExecution implements Execution {
       this.target.isPlayer() &&
       !this.attacker.canAttackPlayer(this.target)
     ) {
+      // Say why nothing sails (the army's troops wait on the coast).
+      if (this.attacker.type() === PlayerType.Human) {
+        const other = this.target as Player;
+        mg.displayMessage(
+          this.attacker.isFriendly(other)
+            ? "events_display.boat_target_friendly"
+            : "events_display.boat_target_protected",
+          MessageType.ATTACK_FAILED,
+          this.attacker.id(),
+          undefined,
+          { name: other.displayName() },
+        );
+      }
       this.active = false;
       return;
     }

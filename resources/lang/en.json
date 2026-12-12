@@ -1387,6 +1387,8 @@
     "betrayal_description": "You broke your alliance with {name}, making you a TRAITOR ({malusPercent}% defense debuff for {durationText})",
     "betrayed_you": "{name} broke their alliance with you",
     "boat_no_troops_free": "No troops at rest to embark: they are all marching or fighting.",
+    "boat_target_friendly": "{name} is your ally: your troops wait on the coast.",
+    "boat_target_protected": "{name} is still under start protection: your troops wait on the coast.",
     "conquered_no_gold": "Conquered {name} (didn't play, no gold awarded)",
     "duration_second": "1 second",
     "duration_seconds_plural": "{seconds} seconds",
