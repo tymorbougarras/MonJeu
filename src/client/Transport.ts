@@ -117,6 +117,8 @@ export class SendAttackIntentEvent implements GameEvent {
   constructor(
     public readonly targetID: PlayerID | null,
     public readonly troops: number,
+    /** SovNation: attack on this front only (a tile of the shared border). */
+    public readonly frontTile: number | null = null,
   ) {}
 }
 
@@ -965,6 +967,7 @@ export class Transport {
       type: "attack",
       targetID: event.targetID,
       troops: event.troops,
+      ...(event.frontTile !== null ? { frontTile: event.frontTile } : {}),
     });
   }
 

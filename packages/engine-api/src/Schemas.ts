@@ -451,6 +451,10 @@ export const AttackIntentSchema = z.object({
   type: z.literal("attack"),
   targetID: MappedID.nullable(),
   troops: zb.float({ min: 0 }).nullable(),
+  // SovNation single-front attack: a tile on the shared border. The attack
+  // only advances along the border segment holding it, and pressing again
+  // on the same front adds troops to that front alone.
+  frontTile: zb.uint().optional(),
 });
 
 export const SpawnIntentSchema = z.object({

@@ -155,6 +155,9 @@ export interface Attack {
   delete(): void;
   // The tile the attack originated from, mostly used for boat attacks.
   sourceTile(): TileRef | null;
+  // SovNation: the border tile a single-front attack was aimed at, or null
+  // for an attack along the whole shared border.
+  frontTile(): TileRef | null;
   addBorderTile(tile: TileRef): void;
   removeBorderTile(tile: TileRef): void;
   clearBorder(): void;
@@ -514,6 +517,7 @@ export interface Player extends PlayerLike {
     troops: number,
     sourceTile: TileRef | null,
     border: Set<number>,
+    frontTile?: TileRef | null,
   ): Attack;
   outgoingAttacks(): Attack[];
   incomingAttacks(): Attack[];

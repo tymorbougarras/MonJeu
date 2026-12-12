@@ -32,6 +32,7 @@ import { ChatModal } from "./layers/ChatModal";
 import { ControlPanel } from "./layers/ControlPanel";
 import { EmojiTable } from "./layers/EmojiTable";
 import { EventsDisplay } from "./layers/EventsDisplay";
+import { FrontButtons } from "./layers/FrontButtons";
 import { GameLeftSidebar } from "./layers/GameLeftSidebar";
 import { GameRightSidebar } from "./layers/GameRightSidebar";
 import { HeadsUpMessage } from "./layers/HeadsUpMessage";
@@ -276,6 +277,14 @@ export function createRenderer(
   }
   headsUpMessage.game = game;
 
+  // SovNation single-front attack buttons, over the map.
+  const frontButtons = new FrontButtons();
+  frontButtons.game = game;
+  frontButtons.eventBus = eventBus;
+  frontButtons.transformHandler = transformHandler;
+  frontButtons.uiState = uiState;
+  document.body.appendChild(frontButtons);
+
   const performanceOverlay = document.querySelector(
     "performance-overlay",
   ) as PerformanceOverlay;
@@ -388,6 +397,7 @@ export function createRenderer(
     onboardingOverlay,
     alertFrame,
     performanceOverlay,
+    frontButtons,
   ];
 
   const singletonLayers = new Set<Controller>([
@@ -415,6 +425,7 @@ export function createRenderer(
     onboardingOverlay,
     alertFrame,
     performanceOverlay,
+    frontButtons,
   ]);
 
   return new GameRenderer(

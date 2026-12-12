@@ -3484,6 +3484,7 @@
     "toggle_achievements": "Toggle achievements"
   },
   "sovnation": {
+    "attack_front": "Attack {name} on this front only",
     "auto_colors": "Automatic colours",
     "based_on": "Based on OpenFront (AGPL v3)",
     "create_game": "Create a game",

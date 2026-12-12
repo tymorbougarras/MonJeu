@@ -782,3 +782,52 @@ sov-day-night {
   background: none;
   cursor: pointer;
 }
+
+/* Single-front attack button: a round bordeaux pixel badge with crossed
+   swords, sitting in the middle of a stretch of shared border. */
+.sn-front-btn {
+  position: fixed;
+  z-index: 20;
+  width: 40px;
+  height: 40px;
+  margin: -20px 0 0 -20px;
+  padding: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  background: radial-gradient(circle at 35% 30%, #b3214d, #7d0f2f 60%, #4a0619);
+  box-shadow:
+    0 0 0 2px #1c1424,
+    0 0 0 4px #d7b46a,
+    0 0 0 6px #1c1424,
+    0 4px 0 6px rgb(0 0 0 / 0.35);
+  transition: transform 120ms steps(2, end);
+}
+.sn-front-btn:hover,
+.sn-front-btn:focus-visible {
+  transform: scale(1.15);
+  background: radial-gradient(circle at 35% 30%, #d23a66, #9b1840 60%, #4a0619);
+}
+.sn-front-btn:active {
+  transform: scale(0.95);
+}
+.sn-front-icon {
+  display: block;
+  width: 28px;
+  height: 28px;
+  margin: 6px;
+  image-rendering: pixelated;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' shape-rendering='crispEdges'%3E%3Cpath d='M1 1h2v1h1v1h1v1h1v1h1v1H6v1H5V6H4V5H3V4H2V3H1zM13 1h-2v1h-1v1H9v1H8v1H7v1h1v1h1V6h1V5h1V4h1V3h1z' fill='%23f3ece1'/%3E%3Cpath d='M7 7h1v1h1v1h1v1h1v1h1v1h-1v1h-1v-1H9v-1H8v-1H7V9H6v1H5v1H4v1H3v1H2v-1H1v-1h1v-1h1V9h1V8h1V7h1z' fill='%23d7b46a'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+:root:not(.reduce-motion) .sn-front-btn {
+  animation: sn-front-pulse 1.6s steps(4, end) infinite;
+}
+@keyframes sn-front-pulse {
+  50% {
+    box-shadow:
+      0 0 0 2px #1c1424,
+      0 0 0 4px #f1dca6,
+      0 0 0 6px #1c1424,
+      0 4px 0 6px rgb(0 0 0 / 0.35);
+  }
+}

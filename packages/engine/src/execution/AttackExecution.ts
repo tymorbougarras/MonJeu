@@ -38,6 +38,14 @@ const malusForRetreat = 25;
 /** A player under this many tiles falls whole to the first tile an attack takes from it */
 export const INSTANT_CONQUEST_TILES = 100;
 
+/** How far (in tiles) a front press may land from an attack's front line and
+ * still reinforce it rather than open a new front. */
+const FRONT_MERGE_DISTANCE = 12;
+/** How far from the pressed tile the shared border is looked for. */
+const FRONT_SEARCH_RADIUS = 16;
+/** The most shared-border tiles one front takes in at once. */
+const FRONT_MAX_TILES = 300;
+
 export class AttackExecution implements Execution {
   private active: boolean = true;
   private toConquer = new FlatBinaryHeap();
@@ -65,6 +73,7 @@ export class AttackExecution implements Execution {
     private _targetID: PlayerID | null,
     private sourceTile: TileRef | null = null,
     private removeTroops: boolean = true,
+    private frontTile: TileRef | null = null,
   ) {}
 
   public targetID(): PlayerID | null {
@@ -146,10 +155,13 @@ export class AttackExecution implements Execution {
       this.startTroops,
       this.sourceTile,
       new Set<TileRef>(),
+      this.sourceTile === null ? this.frontTile : null,
     );
 
     if (this.sourceTile !== null) {
       this.addNeighbors(this.sourceTile);
+    } else if (this.frontTile !== null) {
+      this.seedFront(this.frontTile);
     } else {
       this.refreshToConquer();
     }
@@ -176,7 +188,8 @@ export class AttackExecution implements Execution {
         outgoing !== this.attack &&
         outgoing.target() === this.attack.target() &&
         // Boat attacks (sourceTile is not null) are not combined with other attacks
-        this.attack.sourceTile() === null
+        this.attack.sourceTile() === null &&
+        this.sameFront(outgoing)
       ) {
         this.attack.setTroops(this.attack.troops() + outgoing.troops());
         outgoing.delete();
@@ -227,6 +240,87 @@ export class AttackExecution implements Execution {
         assertNever(difficulty);
     }
     this.target.updateRelation(this._owner, relationChange);
+  }
+
+  /**
+   * Whether `other` fights on the same front as this attack: both along the
+   * whole border, or both single-front attacks whose fronts touch (the new
+   * front tile lies near the other attack's current front line).
+   */
+  private sameFront(other: Attack): boolean {
+    const mine = this.attack?.frontTile() ?? null;
+    const theirs = other.frontTile();
+    if (mine === null || theirs === null) return mine === theirs;
+    const mx = this.map.x(mine);
+    const my = this.map.y(mine);
+    const near = (t: TileRef) =>
+      Math.abs(this.map.x(t) - mx) + Math.abs(this.map.y(t) - my) <=
+      FRONT_MERGE_DISTANCE;
+    if (near(theirs)) return true;
+    for (const t of other.borderTiles()) {
+      if (near(t)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Single-front attack: queue only the target tiles along the segment of
+   * the shared border that holds (or lies nearest to) `front`. The segment
+   * ends where the border does: at the sea or at a third country. It then
+   * advances from the tiles it conquers, never elsewhere.
+   */
+  private seedFront(front: TileRef) {
+    const start = this.nearestSharedBorderTile(front);
+    if (start === null) return;
+    const seen = new Set<TileRef>([start]);
+    const queue: TileRef[] = [start];
+    for (let qi = 0; qi < queue.length && qi < FRONT_MAX_TILES; qi++) {
+      const t = queue[qi];
+      this.addNeighbors(t);
+      this.mg.forEachNeighborWithDiag(t, (n) => {
+        if (!seen.has(n) && this.isSharedBorder(n)) {
+          seen.add(n);
+          queue.push(n);
+        }
+      });
+    }
+  }
+
+  /** An owner tile with a target tile next to it (4-neighbourhood). */
+  private isSharedBorder(tile: TileRef): boolean {
+    if (this.map.ownerID(tile) !== this.ownerSmallID) return false;
+    const n = this.map.neighbors4(tile, this.nbuf2);
+    for (let i = 0; i < n; i++) {
+      const nb = this.nbuf2[i];
+      if (
+        this.map.ownerID(nb) === this.targetSmallID &&
+        this.map.isLand(nb) &&
+        !this.map.isImpassable(nb)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** The shared-border tile nearest to `front` within FRONT_SEARCH_RADIUS. */
+  private nearestSharedBorderTile(front: TileRef): TileRef | null {
+    const fx = this.map.x(front);
+    const fy = this.map.y(front);
+    for (let r = 0; r <= FRONT_SEARCH_RADIUS; r++) {
+      // Ring of Chebyshev radius r, scanned in a fixed order (determinism).
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const x = fx + dx;
+          const y = fy + dy;
+          if (!this.map.isValidCoord(x, y)) continue;
+          const t = this.map.ref(x, y);
+          if (this.isSharedBorder(t)) return t;
+        }
+      }
+    }
+    return null;
   }
 
   private refreshToConquer() {
@@ -531,6 +625,7 @@ export class AttackExecution implements Execution {
       targetID: this._targetID,
       sourceTile: this.sourceTile,
       removeTroops: this.removeTroops,
+      frontTile: this.frontTile,
     });
   }
 
@@ -571,6 +666,7 @@ export class AttackExecution implements Execution {
     this._targetID = s.targetID;
     this.sourceTile = s.sourceTile;
     this.removeTroops = s.removeTroops;
+    this.frontTile = s.frontTile ?? null;
   }
 }
 
@@ -595,6 +691,8 @@ const AttackExecutionStateSchema = z.object({
   targetID: z.string().nullable(),
   sourceTile: zTile().nullable(),
   removeTroops: z.boolean(),
+  // Optional: snapshots from before single-front attacks have none.
+  frontTile: zTile().nullable().optional(),
 });
 type AttackExecutionState = z.infer<typeof AttackExecutionStateSchema>;
 

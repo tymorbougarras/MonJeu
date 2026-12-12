@@ -1905,6 +1905,7 @@ export class PlayerImpl implements Player {
     troops: number,
     sourceTile: TileRef | null,
     border: Set<number>,
+    frontTile: TileRef | null = null,
   ): Attack {
     const attack = new AttackImpl(
       this._pseudo_random.nextID(),
@@ -1914,6 +1915,7 @@ export class PlayerImpl implements Player {
       sourceTile,
       border,
       this.mg,
+      frontTile,
     );
     this._outgoingAttacks.push(attack);
     if (target.isPlayer()) {

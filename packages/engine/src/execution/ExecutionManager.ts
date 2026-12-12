@@ -73,6 +73,8 @@ export class Executor {
           player,
           intent.targetID,
           null,
+          true,
+          intent.frontTile ?? null,
         );
       }
       case "cancel_attack":
