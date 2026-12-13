@@ -1,4 +1,5 @@
 import { matchHudZoom } from "../../../HudScale";
+import { prefersReducedMotion } from "../../../utilities/ReducedMotion";
 
 /** How long a closing card takes to fade away. */
 const LEAVE_MS = 170;
@@ -6,8 +7,7 @@ const LEAVE_MS = 170;
 function motionReduced(): boolean {
   return (
     document.documentElement.classList.contains("reduce-motion") ||
-    (typeof matchMedia === "function" &&
-      matchMedia("(prefers-reduced-motion: reduce)").matches)
+    prefersReducedMotion()
   );
 }
 
