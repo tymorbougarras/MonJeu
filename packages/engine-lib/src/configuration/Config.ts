@@ -10,6 +10,7 @@ import { PlayerLike } from "@sovnation/engine-api/game/ReadViews";
 import { GameConfig } from "@sovnation/engine-api/Schemas";
 import { pow } from "../DetMath";
 import {
+  CARRIER_MAX_HEALTH,
   ENDGAME_MINUTE,
   ENDGAME_UNITS,
   ENDGAME_URANIUM_MINUTE,
@@ -245,7 +246,7 @@ export class Config {
         info = { maxHealth: 1000 };
         break;
       case UnitType.AircraftCarrier:
-        info = { maxHealth: 3000 };
+        info = { maxHealth: CARRIER_MAX_HEALTH };
         break;
       case UnitType.Submarine:
         info = { maxHealth: 600 };

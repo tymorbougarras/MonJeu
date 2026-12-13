@@ -15,9 +15,11 @@ import type {
 import { CARGO_GOLD_SHARE, CARGO_PLANE_SPEED, Flight } from "./AirRules";
 
 /**
- * A cargo plane flying straight from one airport to another. On landing,
- * both airports' owners earn gold, like a trade ship but faster, smaller
- * and immune to warships; only fighters can stop it.
+ * A cargo plane: the trade ship of the air. It flies straight from one
+ * airport to another, over land and sea, and on landing both airports'
+ * owners earn gold like a trade ship would for that distance (times
+ * CARGO_GOLD_SHARE, since planes are faster). Warships can't touch it;
+ * only the fighters of a hostile carrier it flies near shoot it down.
  */
 export class CargoPlaneExecution implements Execution {
   private active = true;

@@ -15,53 +15,28 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../../snapshot/SnapshotContext";
-import {
-  AIRPORT_FIGHTERS_PER_LEVEL,
-  AIRPORT_MAX_FIGHTERS,
-  CARGO_MIN_DIST,
-  CARGO_SPAWN_ODDS,
-  FIGHTER_RESPAWN_TICKS,
-  MAX_CARGO_PLANES,
-} from "./AirRules";
 import { CargoPlaneExecution } from "./CargoPlaneExecution";
-import { FighterJetExecution } from "./FighterJetExecution";
 
-/** Fighters currently based on `base`. */
-export function fightersOf(base: Unit): number {
-  let n = 0;
-  for (const jet of base.owner().units(UnitType.FighterJet)) {
-    if (jet.isActive() && jet.targetUnit() === base) n++;
-  }
-  return n;
+export interface WeightedAirport {
+  airport: Unit;
+  weight: number;
 }
 
 /**
- * Keeps `base` (an airport or a carrier) staffed with `wanted` fighters,
- * one launch per FIGHTER_RESPAWN_TICKS. Returns the tick of the last launch.
- */
-export function staffFighters(
-  mg: Game,
-  base: Unit,
-  wanted: number,
-  lastLaunch: number,
-): number {
-  if (mg.ticks() - lastLaunch < FIGHTER_RESPAWN_TICKS) return lastLaunch;
-  if (fightersOf(base) >= wanted) return lastLaunch;
-  mg.addExecution(new FighterJetExecution(base.owner(), base));
-  return mg.ticks();
-}
-
-/**
- * An airport: a port for planes. It keeps fighters patrolling its zone
- * (one per level, up to AIRPORT_MAX_FIGHTERS) and sends cargo planes to
- * the airports of players it can trade with.
+ * An airport: a port for planes. It sends cargo planes exactly the way a
+ * port sends trade ships (same cadence, pity timer and saturation, same
+ * partners: every player it is not under embargo with, enemies included,
+ * the nearest and friendly ones more often), except that planes fly
+ * straight over land and sea, so any airport in the world is a partner.
+ * It is also the base airlifts take off from. It has no fighters: those
+ * fly from carriers only.
  */
 export class AirportExecution implements Execution {
   private active = true;
   private mg: Game;
   private random: PseudoRandom;
   private checkOffset = 0;
-  private lastFighterLaunch = -FIGHTER_RESPAWN_TICKS;
+  private rejections = 0;
 
   constructor(private airport: Unit) {}
 
@@ -79,17 +54,6 @@ export class AirportExecution implements Execution {
     if (this.airport.isUnderConstruction()) return;
     if ((ticks + this.checkOffset) % 10 !== 0) return;
 
-    this.lastFighterLaunch = staffFighters(
-      this.mg,
-      this.airport,
-      Math.min(
-        AIRPORT_MAX_FIGHTERS,
-        AIRPORT_FIGHTERS_PER_LEVEL * this.airport.level(),
-      ),
-      this.lastFighterLaunch,
-    );
-
-    if (this.mg.unitCount(UnitType.CargoPlane) >= MAX_CARGO_PLANES) return;
     // Volcanic ash grounds cargo flights.
     if (
       worldEventFlagAt(
@@ -102,43 +66,71 @@ export class AirportExecution implements Execution {
     ) {
       return;
     }
-    for (let i = 0; i < this.airport.level(); i++) {
-      if (!this.random.chance(CARGO_SPAWN_ODDS)) continue;
-      const dst = this.pickDestination();
-      if (dst !== null) {
-        this.mg.addExecution(
-          new CargoPlaneExecution(this.airport.owner(), this.airport, dst),
-        );
-      }
-      return;
+    if (!this.shouldSendCargo()) return;
+    const dst = this.pickDestination(this.tradingAirports());
+    if (dst !== null) {
+      this.mg.addExecution(
+        new CargoPlaneExecution(this.airport.owner(), this.airport, dst),
+      );
     }
   }
 
-  /** A trading partner's airport, weighted by level, far enough away. */
-  private pickDestination(): Unit | null {
+  /** PortExecution.shouldSpawnTradeShip, for planes. */
+  private shouldSendCargo(): boolean {
+    const inFlight = this.mg.unitCount(UnitType.CargoPlane);
+    const levels = this.airport.owner().unitCount(UnitType.Airport);
+    for (let i = 0; i < this.airport.level(); i++) {
+      const rate = this.mg
+        .config()
+        .tradeShipSpawnRate(this.rejections, inFlight, levels);
+      if (this.random.chance(rate)) {
+        this.rejections = 0;
+        return true;
+      }
+      this.rejections++;
+    }
+    return false;
+  }
+
+  /**
+   * PortExecution.tradingPorts, for planes: every airport of a player we
+   * can trade with, weighted by level, x2 for the nearest few and x2 for
+   * friends, unless closer than the short-range debuff.
+   */
+  tradingAirports(): WeightedAirport[] {
     const owner = this.airport.owner();
     const here = this.airport.tile();
-    const options: Unit[] = [];
+    const config = this.mg.config();
+    const airports = this.mg
+      .players()
+      .filter((p) => p !== owner && p.canTrade(owner))
+      .flatMap((p) => p.units(UnitType.Airport))
+      .filter((a) => a.isActive() && !a.isUnderConstruction())
+      .sort(
+        (a, b) =>
+          this.mg.manhattanDist(here, a.tile()) -
+            this.mg.manhattanDist(here, b.tile()) || a.id() - b.id(),
+      );
+    const closeCount = config.proximityBonusPortsNb(airports.length);
+    return airports.map((other, i) => {
+      let multiplier = 1;
+      const tooClose =
+        this.mg.manhattanDist(here, other.tile()) <
+        config.tradeShipShortRangeDebuff();
+      if (!tooClose && i < closeCount) multiplier++;
+      if (!tooClose && owner.isFriendly(other.owner())) multiplier++;
+      return { airport: other, weight: other.level() * multiplier };
+    });
+  }
+
+  private pickDestination(options: WeightedAirport[]): Unit | null {
     let total = 0;
-    for (const p of this.mg.players()) {
-      if (p === owner || !owner.canTrade(p)) continue;
-      for (const a of p.units(UnitType.Airport)) {
-        if (!a.isActive() || a.isUnderConstruction()) continue;
-        if (
-          this.mg.euclideanDistSquared(here, a.tile()) <
-          CARGO_MIN_DIST * CARGO_MIN_DIST
-        ) {
-          continue;
-        }
-        options.push(a);
-        total += a.level();
-      }
-    }
+    for (const { weight } of options) total += weight;
     if (total === 0) return null;
     let roll = this.random.nextInt(0, total);
-    for (const a of options) {
-      if (roll < a.level()) return a;
-      roll -= a.level();
+    for (const { airport, weight } of options) {
+      if (roll < weight) return airport;
+      roll -= weight;
     }
     return null;
   }
@@ -161,7 +153,7 @@ export class AirportExecution implements Execution {
           : {
               random: w.random(this.random),
               checkOffset: this.checkOffset,
-              lastFighterLaunch: this.lastFighterLaunch,
+              rejections: this.rejections,
             },
     });
   }
@@ -173,7 +165,7 @@ export class AirportExecution implements Execution {
       this.mg = r.game;
       this.random = r.random(s.init.random);
       this.checkOffset = s.init.checkOffset;
-      this.lastFighterLaunch = s.init.lastFighterLaunch;
+      this.rejections = s.init.rejections ?? 0;
     }
   }
 }
@@ -185,7 +177,8 @@ const AirportStateSchema = z.object({
     .object({
       random: zRandom(),
       checkOffset: zInt(),
-      lastFighterLaunch: zInt(),
+      /** Absent in snapshots from before airports traded like ports. */
+      rejections: zInt().optional(),
     })
     .nullable(),
 });

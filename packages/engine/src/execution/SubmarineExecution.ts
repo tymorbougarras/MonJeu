@@ -1,7 +1,15 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
-import { SUBMARINE_RELOAD_SECONDS } from "@sovnation/engine-lib/game/Balance";
-import { zInt, zRef } from "@sovnation/engine-lib/snapshot/SnapshotType";
+import {
+  SUBMARINE_RELOAD_SECONDS,
+  TORPEDO_CARRIER_MULT,
+  TORPEDO_DAMAGE,
+  TORPEDO_RANGE,
+  TORPEDO_RELOAD_TICKS,
+  TORPEDO_REVEAL_TICKS,
+} from "@sovnation/engine-lib/game/Balance";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { zInt, zRef, zTile } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import {
   Execution,
@@ -24,6 +32,10 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
+import { ShellExecution } from "./ShellExecution";
+import { sameSide } from "./utils/NavalCombat";
+import { launchTile } from "./utils/NavalFormation";
+import { hasWaterLineOfSight } from "./utils/WaterLineOfSight";
 
 /** Enemy ships, ports and airports spot a submarine this close (tiles). */
 export const SUBMARINE_DETECTION_RANGE = 30;
@@ -35,47 +47,82 @@ export const SUBMARINE_RELOAD_TICKS = SUBMARINE_RELOAD_SECONDS * 10;
 export const SUBMARINE_TICKS_PER_TILE = 2;
 /** Detection is re-checked every this many ticks. */
 const DETECTION_INTERVAL = 5;
-
-const DETECTORS = [
-  UnitType.Warship,
-  UnitType.AircraftCarrier,
-  UnitType.Port,
-  UnitType.Airport,
-];
+/** It stalks carriers and landing craft this close to it... */
+export const SUBMARINE_HUNT_RANGE = 60;
+/** ...as long as the hunt stays this close to its station. */
+export const SUBMARINE_LEASH = 90;
+/** Targets are looked for every this many ticks. */
+const HUNT_INTERVAL = 5;
+/** Once spotted, it slips away for this long (ticks)... */
+const EVADE_TICKS = 120;
+/** ...or until this far from the warship that spotted it. */
+const EVADE_CLEARANCE = SUBMARINE_DETECTION_RANGE + 15;
 
 /**
- * A nuclear missile submarine (SSBN): a mobile silo built at a port and sent
- * where you click, like a warship. It carries one atom bomb with a slow
- * reload, and it is stealthy rather than invisible: it can't be targeted
- * (and enemies don't see it) unless it sails near an enemy warship,
- * carrier, port or airport, or has just fired. It has no gun.
+ * Sonar: warships, ports and airports. A carrier can't see below the waves:
+ * that is the submarine's prey.
+ */
+const DETECTORS = [UnitType.Warship, UnitType.Port, UnitType.Airport];
+
+/** What its torpedoes hit. */
+const TORPEDO_TARGETS = [
+  UnitType.AircraftCarrier,
+  UnitType.Warship,
+  UnitType.TransportShip,
+] as const;
+
+/**
+ * A nuclear attack submarine: a mobile silo built at a port and sent where
+ * you click, like a warship. It carries one atom bomb with a slow reload,
+ * and torpedoes. It is stealthy rather than invisible: it can't be targeted
+ * (and enemies don't see it) unless it sails near an enemy warship, port or
+ * airport, or has just fired. On its own it:
+ * - torpedoes enemy carriers (twice as hard: the carrier's bane), warships
+ *   and landing craft within TORPEDO_RANGE, across open water;
+ * - stalks carriers and landing craft near its station;
+ * - dives away from the warship that spotted it rather than duel it (a
+ *   warship's sonar and guns beat it), unless a carrier is in its sights.
  */
 export class SubmarineExecution implements Execution {
   private active = true;
   private mg: Game;
   private sub: Unit | null = null;
   private pathfinder: WaterPathFinder;
+  private torpedoReadyAt = 0;
+  private revealedUntil = 0;
+  /** What it is stalking, or null. */
+  private prey: Unit | null = null;
+  /** Where the warship that spotted it was, while it slips away. */
+  private evadeFrom: TileRef | null = null;
+  private evadeUntil = 0;
 
   constructor(
     private input: (UnitParams<UnitType.Submarine> & OwnerComp) | Unit,
   ) {}
 
-  init(mg: Game, _ticks: number): void {
+  init(mg: Game, ticks: number): void {
     this.mg = mg;
     this.pathfinder = new WaterPathFinder(mg);
     if (isUnit(this.input)) {
       this.sub = this.input;
       return;
     }
-    const spawn = this.input.owner.canBuild(
-      UnitType.Submarine,
-      this.input.patrolTile,
-    );
+    const owner = this.input.owner;
+    const spawn = owner.canBuild(UnitType.Submarine, this.input.patrolTile);
     if (spawn === false) {
       this.active = false;
       return;
     }
-    this.sub = this.input.owner.buildUnit(UnitType.Submarine, spawn, {
+    const random = new PseudoRandom(
+      ticks * 7919 + owner.smallID() * 131 + owner.units().length,
+    );
+    const start = launchTile(
+      mg,
+      spawn,
+      mg.getWaterComponent(this.input.patrolTile),
+      random,
+    );
+    this.sub = owner.buildUnit(UnitType.Submarine, start, {
       patrolTile: this.input.patrolTile,
     });
     this.input = this.sub;
@@ -103,14 +150,65 @@ export class SubmarineExecution implements Execution {
     }
 
     const firedRecently =
-      lastLaunch !== undefined && ticks - lastLaunch < SUBMARINE_REVEAL_TICKS;
+      (lastLaunch !== undefined &&
+        ticks - lastLaunch < SUBMARINE_REVEAL_TICKS) ||
+      ticks < this.revealedUntil;
     if (firedRecently) {
       sub.setTargetable(true);
     } else if (ticks % DETECTION_INTERVAL === 0) {
       sub.setTargetable(isSubmarineSpotted(this.mg, sub.tile(), sub));
     }
 
+    if (ticks >= this.torpedoReadyAt && ticks % HUNT_INTERVAL === 0) {
+      this.maybeFireTorpedo(sub, ticks);
+    }
     if (ticks % SUBMARINE_TICKS_PER_TILE !== 0) return;
+
+    // Spotted by a warship: dive away rather than duel it, and keep going
+    // until well clear (not back and forth on the edge of its sonar).
+    const hunter = this.nearestHostileWarship(sub);
+    if (hunter !== null && !this.carrierInSights(sub)) {
+      this.evadeFrom = hunter.tile();
+      this.evadeUntil = ticks + EVADE_TICKS;
+    }
+    if (
+      this.evadeFrom !== null &&
+      ticks < this.evadeUntil &&
+      this.mg.euclideanDistSquared(sub.tile(), this.evadeFrom) <
+        EVADE_CLEARANCE * EVADE_CLEARANCE
+    ) {
+      this.prey = null;
+      const away = this.stepAwayFrom(sub.tile(), this.evadeFrom);
+      if (away !== null) {
+        sub.move(away);
+        return;
+      }
+    } else {
+      this.evadeFrom = null;
+    }
+
+    if (ticks % (HUNT_INTERVAL * SUBMARINE_TICKS_PER_TILE) === 0) {
+      this.prey = this.findPrey(sub);
+    }
+    if (this.prey !== null && !this.validPrey(sub, this.prey)) {
+      this.prey = null;
+    }
+    if (this.prey !== null) {
+      const d2 = this.mg.euclideanDistSquared(sub.tile(), this.prey.tile());
+      // Close enough to fire: hold still, it's quieter.
+      if (
+        d2 <= (TORPEDO_RANGE - 4) * (TORPEDO_RANGE - 4) &&
+        hasWaterLineOfSight(this.mg, sub.tile(), this.prey.tile())
+      ) {
+        return;
+      }
+      const step = this.stepToward(sub.tile(), this.prey.tile());
+      if (step !== null) {
+        sub.move(step);
+        return;
+      }
+    }
+
     const dst = sub.warshipState().patrolTile;
     if (dst === undefined || dst === sub.tile()) return;
     const result = this.pathfinder.next(sub.tile(), dst);
@@ -119,6 +217,167 @@ export class SubmarineExecution implements Execution {
     } else if (result.status === PathStatus.NOT_FOUND) {
       sub.updateWarshipState({ patrolTile: sub.tile() });
     }
+  }
+
+  private hostile(sub: Unit, unit: Unit): boolean {
+    return (
+      unit.isActive() &&
+      !sameSide(unit.owner(), sub.owner()) &&
+      sub.owner().canAttackPlayer(unit.owner(), true)
+    );
+  }
+
+  /**
+   * Torpedoes the best target in range across open water: carriers first,
+   * then the most damaged warship, then landing craft. Firing gives it away
+   * for a moment.
+   */
+  private maybeFireTorpedo(sub: Unit, ticks: number) {
+    let best: Unit | null = null;
+    let bestKey: number[] | null = null;
+    for (const { unit, distSquared } of this.mg.nearbyUnits(
+      sub.tile(),
+      TORPEDO_RANGE,
+      TORPEDO_TARGETS,
+    )) {
+      if (!this.hostile(sub, unit)) continue;
+      if (
+        unit.type() === UnitType.Warship &&
+        unit.warshipState().state === "docked"
+      ) {
+        continue;
+      }
+      if (!hasWaterLineOfSight(this.mg, sub.tile(), unit.tile())) continue;
+      const rank =
+        unit.type() === UnitType.AircraftCarrier
+          ? 0
+          : unit.type() === UnitType.Warship
+            ? 1
+            : 2;
+      const key = [
+        rank,
+        unit.hasHealth() ? unit.health() : 0,
+        distSquared,
+        unit.id(),
+      ];
+      if (bestKey === null || lexLess(key, bestKey)) {
+        best = unit;
+        bestKey = key;
+      }
+    }
+    if (best === null) return;
+    const damage =
+      best.type() === UnitType.AircraftCarrier
+        ? TORPEDO_DAMAGE * TORPEDO_CARRIER_MULT
+        : TORPEDO_DAMAGE;
+    this.mg.addExecution(
+      new ShellExecution(sub.tile(), sub.owner(), sub, best, damage),
+    );
+    this.torpedoReadyAt = ticks + TORPEDO_RELOAD_TICKS;
+    this.revealedUntil = ticks + TORPEDO_REVEAL_TICKS;
+    sub.setTargetable(true);
+  }
+
+  /** A carrier it can torpedo now: worth staying for, even if spotted. */
+  private carrierInSights(sub: Unit): boolean {
+    return this.mg.anyUnitNearby(
+      sub.tile(),
+      TORPEDO_RANGE,
+      [UnitType.AircraftCarrier],
+      (c) => this.hostile(sub, c),
+    );
+  }
+
+  /** The nearest hostile warship that has it on sonar, or null. */
+  private nearestHostileWarship(sub: Unit): Unit | null {
+    let best: Unit | null = null;
+    let bestD = Infinity;
+    for (const { unit, distSquared } of this.mg.nearbyUnits(
+      sub.tile(),
+      SUBMARINE_DETECTION_RANGE,
+      UnitType.Warship,
+    )) {
+      if (!this.hostile(sub, unit)) continue;
+      if (
+        distSquared < bestD ||
+        (distSquared === bestD && best !== null && unit.id() < best.id())
+      ) {
+        best = unit;
+        bestD = distSquared;
+      }
+    }
+    return best;
+  }
+
+  /** Carriers, then landing craft, near it and near its station. */
+  private findPrey(sub: Unit): Unit | null {
+    let best: Unit | null = null;
+    let bestKey: number[] | null = null;
+    for (const { unit, distSquared } of this.mg.nearbyUnits(
+      sub.tile(),
+      SUBMARINE_HUNT_RANGE,
+      [UnitType.AircraftCarrier, UnitType.TransportShip],
+    )) {
+      if (!this.validPrey(sub, unit)) continue;
+      const key = [
+        unit.type() === UnitType.AircraftCarrier ? 0 : 1,
+        distSquared,
+        unit.id(),
+      ];
+      if (bestKey === null || lexLess(key, bestKey)) {
+        best = unit;
+        bestKey = key;
+      }
+    }
+    return best;
+  }
+
+  private validPrey(sub: Unit, prey: Unit): boolean {
+    if (!this.hostile(sub, prey)) return false;
+    const station = sub.warshipState().patrolTile ?? sub.tile();
+    if (
+      this.mg.euclideanDistSquared(station, prey.tile()) >
+      SUBMARINE_LEASH * SUBMARINE_LEASH
+    ) {
+      return false;
+    }
+    const component = this.mg.getWaterComponent(sub.tile());
+    return (
+      component === null || this.mg.hasWaterComponent(prey.tile(), component)
+    );
+  }
+
+  /** The water neighbour that gets closest to `to`, or null. */
+  private stepToward(from: TileRef, to: TileRef): TileRef | null {
+    let best: TileRef | null = null;
+    let bestD = this.mg.euclideanDistSquared(from, to);
+    for (const n of this.mg.neighbors(from)) {
+      if (!this.mg.isWater(n)) continue;
+      const d = this.mg.euclideanDistSquared(n, to);
+      if (d < bestD) {
+        best = n;
+        bestD = d;
+      }
+    }
+    if (best !== null) return best;
+    // Blocked by a cape: let the pathfinder go round.
+    const result = this.pathfinder.next(from, to, TORPEDO_RANGE - 4);
+    return result.status === PathStatus.NEXT ? result.node : null;
+  }
+
+  /** The water neighbour that gets farthest from `threat`, or null. */
+  private stepAwayFrom(from: TileRef, threat: TileRef): TileRef | null {
+    let best: TileRef | null = null;
+    let bestD = this.mg.euclideanDistSquared(from, threat);
+    for (const n of this.mg.neighbors(from)) {
+      if (!this.mg.isWater(n)) continue;
+      const d = this.mg.euclideanDistSquared(n, threat);
+      if (d > bestD) {
+        best = n;
+        bestD = d;
+      }
+    }
+    return best;
   }
 
   isActive(): boolean {
@@ -137,6 +396,11 @@ export class SubmarineExecution implements Execution {
         pathfinder: null,
         owner: w.player(this.input.owner),
         patrolTile: this.input.patrolTile,
+        torpedoReadyAt: this.torpedoReadyAt,
+        revealedUntil: this.revealedUntil,
+        prey: null,
+        evadeFrom: this.evadeFrom,
+        evadeUntil: this.evadeUntil,
       });
     }
     const sub = this.sub ?? (this.input as Unit);
@@ -146,11 +410,21 @@ export class SubmarineExecution implements Execution {
       pathfinder: waterPathFinderState(this.pathfinder),
       owner: w.player(sub.owner()),
       patrolTile: sub.tile(),
+      torpedoReadyAt: this.torpedoReadyAt,
+      revealedUntil: this.revealedUntil,
+      prey: this.prey === null ? null : w.unit(this.prey),
+      evadeFrom: this.evadeFrom,
+      evadeUntil: this.evadeUntil,
     });
   }
 
   restoreSnapshot(s: SubmarineState, r: SnapshotReader): void {
     this.active = s.active;
+    this.torpedoReadyAt = s.torpedoReadyAt ?? 0;
+    this.revealedUntil = s.revealedUntil ?? 0;
+    this.prey = s.prey === null || s.prey === undefined ? null : r.unit(s.prey);
+    this.evadeFrom = s.evadeFrom ?? null;
+    this.evadeUntil = s.evadeUntil ?? 0;
     if (s.sub !== null) {
       this.sub = r.unit(s.sub);
       this.input = this.sub;
@@ -166,7 +440,14 @@ export class SubmarineExecution implements Execution {
   }
 }
 
-/** True when an enemy warship, carrier, port or airport is close to `tile`. */
+function lexLess(a: readonly number[], b: readonly number[]): boolean {
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return a[i] < b[i];
+  }
+  return false;
+}
+
+/** True when an enemy warship, port or airport is close to `tile`. */
 export function isSubmarineSpotted(
   mg: Game,
   tile: TileRef,
@@ -191,6 +472,12 @@ const SubmarineStateSchema = z.object({
   pathfinder: WaterPathFinderSchema.nullable(),
   owner: zInt(),
   patrolTile: zInt(),
+  // Absent in snapshots from before torpedoes.
+  torpedoReadyAt: zInt().optional(),
+  revealedUntil: zInt().optional(),
+  prey: zRef().nullable().optional(),
+  evadeFrom: zTile().nullable().optional(),
+  evadeUntil: zInt().optional(),
 });
 type SubmarineState = z.infer<typeof SubmarineStateSchema>;
 

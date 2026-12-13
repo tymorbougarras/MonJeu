@@ -1,5 +1,10 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import {
+  CARGO_GOLD_SHARE,
+  CARRIER_AIR_ZONE,
+  CARRIER_FIGHTERS,
+} from "@sovnation/engine-lib/game/Balance";
 import { Game, Player, Unit } from "../../game/Game";
 
 /**
@@ -10,32 +15,25 @@ import { Game, Player, Unit } from "../../game/Game";
  * Distances are in tiles, speeds in tiles per tick (10 ticks = 1 s).
  */
 
-/** Fighters an airport keeps in the air, per level (capped). */
-export const AIRPORT_FIGHTERS_PER_LEVEL = 1;
-export const AIRPORT_MAX_FIGHTERS = 3;
-/** Fighters a carrier keeps in the air. */
-export const CARRIER_FIGHTERS = 2;
-/** Ticks between two fighter launches from the same base. */
-export const FIGHTER_RESPAWN_TICKS = 150;
-/** A fighter never strays farther than this from its base. */
-export const FIGHTER_ZONE = 80;
-/** It patrols waypoints within this distance of its base. */
+/** Fighters a carrier keeps in the air. Airports have none. */
+export { CARRIER_AIR_ZONE, CARRIER_FIGHTERS };
+/** Ticks between two fighter launches from the same carrier. */
+export const FIGHTER_RESPAWN_TICKS = 120;
+/** A fighter never strays farther than this from its carrier. */
+export const FIGHTER_ZONE = CARRIER_AIR_ZONE;
+/** It patrols waypoints within this distance of its carrier. */
 export const FIGHTER_PATROL_RADIUS = 45;
-/** How far it spots enemy planes from where it is. */
-export const FIGHTER_SIGHT = 40;
+/** Hostile planes this close to the carrier are shot down. */
+export const FIGHTER_INTERCEPT_RADIUS = 80;
 export const FIGHTER_SPEED = 3;
 /** Within this distance, a fighter engages its target. */
 export const FIGHTER_ENGAGE_DIST = 2;
+/** A fighter drops its bomb on a ship from this close (tiles). */
+export const FIGHTER_BOMB_DIST = 5;
 
 export const CARGO_PLANE_SPEED = 2;
-/** Airports closer than this do not trade by air. */
-export const CARGO_MIN_DIST = 80;
-/** Each check (every 10 ticks), 1 chance in N per airport level to send one. */
-export const CARGO_SPAWN_ODDS = 20;
-/** Cargo planes carry less than ships: this share of a ship's payout. */
-export const CARGO_GOLD_SHARE = 0.6;
-/** Planes in the air at once, worldwide, beyond which no cargo takes off. */
-export const MAX_CARGO_PLANES = 300;
+/** Cargo planes pay this share of a trade ship's gold (see Balance). */
+export { CARGO_GOLD_SHARE };
 
 /** Farthest an airlift can drop troops from its airport or carrier. */
 export const AIRLIFT_RANGE = 350;

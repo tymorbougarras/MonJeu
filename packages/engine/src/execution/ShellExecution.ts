@@ -37,6 +37,11 @@ export class ShellExecution implements Execution {
     private _owner: Player,
     private ownerUnit: Unit,
     private target: Unit,
+    /**
+     * SovNation: a fixed hit (a fighter's bomb, a submarine's torpedo)
+     * instead of the rolled shell damage.
+     */
+    private damage?: number,
   ) {}
 
   init(mg: Game, ticks: number): void {
@@ -95,6 +100,7 @@ export class ShellExecution implements Execution {
   }
 
   private effectOnTarget(): number {
+    if (this.damage !== undefined) return this.damage;
     const { damage } = this.mg.config().unitInfo(UnitType.Shell);
     const baseDamage = damage ?? 250;
 
@@ -142,6 +148,7 @@ export class ShellExecution implements Execution {
       owner: w.player(this._owner),
       ownerUnit: w.unit(this.ownerUnit),
       target: w.unit(this.target),
+      damage: this.damage ?? null,
     });
   }
 
@@ -158,6 +165,7 @@ export class ShellExecution implements Execution {
     this._owner = r.player(s.owner);
     this.ownerUnit = r.unit(s.ownerUnit);
     this.target = r.unit(s.target);
+    this.damage = s.damage ?? undefined;
   }
 }
 
@@ -172,6 +180,8 @@ const ShellStateSchema = z.object({
   owner: zPlayerRef(),
   ownerUnit: zRef(),
   target: zRef(),
+  /** Absent in snapshots from before fixed hits existed. */
+  damage: zInt().nullable().optional(),
 });
 type ShellState = z.infer<typeof ShellStateSchema>;
 

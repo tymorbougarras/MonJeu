@@ -105,6 +105,60 @@ export const SILO_RELOAD_SECONDS = 30;
 /** Seconds a nuclear submarine needs to reload its bomb (was 120). */
 export const SUBMARINE_RELOAD_SECONDS = 180;
 
+// ---- Navy and air ----------------------------------------------------------
+//
+// A triangle where each ship beats the next: the carrier's fighters out-range
+// and out-hit warships, a hidden submarine's torpedoes sink an unescorted
+// carrier, and warships' sonar and guns hunt submarines. Prices unchanged.
+
+/** A carrier's hull (was 3000; a warship has 1000). */
+export const CARRIER_MAX_HEALTH = 6000;
+/** Fighters a carrier keeps in the air (was 2; airports no longer have any). */
+export const CARRIER_FIGHTERS = 5;
+/**
+ * How far from its carrier a fighter strikes ships and chases planes.
+ * Warships fire up to 130 tiles, so a carrier can hit them first.
+ */
+export const CARRIER_AIR_ZONE = 140;
+/** A fighter's bomb on a ship (a warship's shell does 200 to 300). */
+export const FIGHTER_BOMB_DAMAGE = 350;
+/** Ticks a fighter needs to rearm after a strike on a ship (3 s). */
+export const FIGHTER_REARM_TICKS = 30;
+/**
+ * Chance, in percent, that a warship's anti-aircraft guns down a fighter
+ * diving on it, plus this much per other warship of its side within
+ * WARSHIP_AA_SUPPORT_RANGE, up to the max: a tight squadron is the answer
+ * to a carrier.
+ */
+export const WARSHIP_AA_PERCENT = 8;
+export const WARSHIP_AA_PER_ESCORT_PERCENT = 8;
+export const WARSHIP_AA_MAX_PERCENT = 40;
+export const WARSHIP_AA_SUPPORT_RANGE = 15;
+/** Own warships this close to a carrier are repaired this much per tick. */
+export const CARRIER_REPAIR_RANGE = 30;
+export const CARRIER_REPAIR_PER_TICK = 2;
+/** Own trade ships this close to a carrier can't be captured. */
+export const CARRIER_TRADE_COVER = 80;
+/** Carriers repair this much per tick near their own port, like warships. */
+export const CARRIER_PORT_REPAIR_PER_TICK = 1;
+
+/** A submarine fires torpedoes at ships within this many tiles. */
+export const TORPEDO_RANGE = 20;
+export const TORPEDO_DAMAGE = 450;
+/** Torpedoes hit a carrier's huge hull this many times harder. */
+export const TORPEDO_CARRIER_MULT = 2;
+/** Ticks between two torpedoes (6 s). */
+export const TORPEDO_RELOAD_TICKS = 60;
+/** A torpedo gives the submarine away for this many ticks (3 s). */
+export const TORPEDO_REVEAL_TICKS = 30;
+
+/**
+ * Cargo planes trade like trade ships (same cadence, every partner, same
+ * gold curve over the straight distance) but are faster and fly over
+ * anything, so they pay this share of a ship's gold.
+ */
+export const CARGO_GOLD_SHARE = 0.8;
+
 // ---- Phases --------------------------------------------------------------
 
 /** Seconds no one can attack a player or a nation at the start. */

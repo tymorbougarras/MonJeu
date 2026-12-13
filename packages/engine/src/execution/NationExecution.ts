@@ -268,6 +268,7 @@ export class NationExecution implements Execution {
     this.handleEmbargoesToHostileNations();
     this.attackBehavior.maybeAttack();
     this.warshipBehavior.counterWarshipInfestation();
+    this.warshipBehavior.answerCarriers();
     this.nukeBehavior.maybeSendNuke();
     new NationModernBehavior(this.random, this.mg, this.player).act();
   }

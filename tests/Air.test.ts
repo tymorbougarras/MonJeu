@@ -11,7 +11,7 @@ import {
   AIRDROP_RADIUS,
   AIRLIFT_TROOPS_PER_LEVEL,
   CARRIER_FIGHTERS,
-  FIGHTER_ZONE,
+  FIGHTER_RESPAWN_TICKS,
 } from "@sovnation/engine/execution/air/AirRules";
 import { CargoPlaneExecution } from "@sovnation/engine/execution/air/CargoPlaneExecution";
 import { Game, Player, Unit } from "@sovnation/engine/game/Game";
@@ -53,28 +53,35 @@ describe("air power", () => {
     executeTicks(game, 5);
   });
 
-  test("an airport keeps one fighter per level in the air", () => {
-    const a = airport(me, 30, 30);
-    executeTicks(game, 30);
-    const jets = me.units(UnitType.FighterJet);
-    expect(jets).toHaveLength(1);
-    expect(jets[0].targetUnit()).toBe(a);
-    // It never leaves its zone.
-    executeTicks(game, 300);
-    for (const jet of me.units(UnitType.FighterJet)) {
-      expect(
-        game.euclideanDistSquared(jet.tile(), a.tile()),
-      ).toBeLessThanOrEqual(FIGHTER_ZONE * FIGHTER_ZONE);
+  test("an airport bases no fighters: those fly from carriers only", () => {
+    airport(me, 30, 30);
+    executeTicks(game, 400);
+    expect(me.units(UnitType.FighterJet)).toHaveLength(0);
+  });
+
+  test("airports trade by air like ports by sea, enemies included", () => {
+    const mine = airport(me, 20, 20);
+    const theirs = airport(them, 180, 180);
+    // At war: trade still flows unless there is an embargo.
+    expect(me.isFriendly(them)).toBe(false);
+    executeTicks(game, 600);
+    const flown = [
+      ...me.units(UnitType.CargoPlane),
+      ...them.units(UnitType.CargoPlane),
+    ];
+    expect(me.tradeGold() + them.tradeGold()).toBeGreaterThan(0n);
+    for (const plane of flown) {
+      expect([mine, theirs]).toContain(plane.targetUnit());
     }
   });
 
-  test("fighters crash when their airport is lost", () => {
-    const a = airport(me, 30, 30);
-    executeTicks(game, 30);
-    expect(me.units(UnitType.FighterJet)).toHaveLength(1);
-    a.delete(false);
-    executeTicks(game, 2);
-    expect(me.units(UnitType.FighterJet)).toHaveLength(0);
+  test("no cargo flies to a player under embargo", () => {
+    airport(me, 20, 20);
+    airport(them, 180, 180);
+    me.addEmbargo(them, false);
+    executeTicks(game, 600);
+    expect(me.units(UnitType.CargoPlane)).toHaveLength(0);
+    expect(them.units(UnitType.CargoPlane)).toHaveLength(0);
   });
 
   test("a cargo plane pays both airports' owners on landing", () => {
@@ -156,19 +163,6 @@ describe("air power", () => {
     executeTicks(game, 3);
     expect(me.units(UnitType.TransportPlane)).toHaveLength(0);
   });
-
-  test("hostile fighters shoot down a transport plane in their zone", () => {
-    airport(me, 30, 30);
-    airport(them, 160, 160);
-    executeTicks(game, 30);
-    expect(them.units(UnitType.FighterJet)).toHaveLength(1);
-    // Fly straight over their airport.
-    game.addExecution(new AirliftExecution(me, game.ref(165, 165), 10_000));
-    executeTicks(game, 150);
-    expect(me.units(UnitType.TransportPlane)).toHaveLength(0);
-    // Shot down, never landed.
-    expect(game.owner(game.ref(165, 165))).toBe(them);
-  });
 });
 
 describe("aircraft carrier", () => {
@@ -193,7 +187,8 @@ describe("aircraft carrier", () => {
     executeTicks(game, 2);
     const [carrier] = me.units(UnitType.AircraftCarrier);
     expect(carrier).toBeDefined();
-    executeTicks(game, 400);
+    // One fighter launch every FIGHTER_RESPAWN_TICKS.
+    executeTicks(game, FIGHTER_RESPAWN_TICKS * CARRIER_FIGHTERS);
     expect(carrier.tile()).toBe(station);
     expect(
       me.units(UnitType.FighterJet).filter((j) => j.targetUnit() === carrier),
