@@ -1820,3 +1820,14 @@ body.in-game .stats-table-row.bg-hud-held[class*="bg-linear"] {
     scrollbar-width: thin;
   }
 }
+
+/* From lg the hover card floats beside the cursor (PlayerInfoOverlay puts
+   it there): no room kept for the warnings above it. */
+@media (min-width: 64rem) {
+  body.in-game player-info-overlay .sov-hover-card {
+    margin-top: 0 !important;
+    left: 50%;
+    top: 4.5rem;
+    pointer-events: auto;
+  }
+}

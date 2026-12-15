@@ -210,6 +210,15 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   }
 
   private lastMouseUpdate = 0;
+  /**
+   * SovNation (15 Dec overhaul): from lg the card stands next to the cursor
+   * instead of over the top middle of the screen, where it hid the centre
+   * messages. It is put down where the cursor was when it showed this
+   * player or unit, and stays there while the cursor moves over the same
+   * one, so the pointer can still reach its buttons.
+   */
+  private anchor: { x: number; y: number } | null = null;
+  private anchorKey: string | null = null;
   private initGeneration = 0;
   private eventUnsubscribers: Array<() => void> = [];
 
@@ -357,7 +366,9 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   }
 
   public maybeShow(x: number, y: number) {
+    const shownKey = this._isInfoVisible ? this.targetKey() : null;
     this.hide();
+    this.placeAt(x, y, shownKey);
     const worldCoord = this.transform.screenToWorldCoordinates(x, y);
     if (!this.game.isValidCoord(worldCoord.x, worldCoord.y)) {
       return;
@@ -480,6 +491,60 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   setVisible(visible: boolean) {
     this._isInfoVisible = visible;
     this.requestUpdate();
+  }
+
+  /** What the card shows, to tell a new target from the same one. */
+  private targetKey(): string | null {
+    if (this.unit !== null) return `u${this.unit.id()}`;
+    if (this.player !== null) return `p${this.player.smallID()}`;
+    if (this.terrainNote !== null) return `t${this.terrainNote}`;
+    return null;
+  }
+
+  /**
+   * Called before the new target is known: once it is (the end of the
+   * current task), a new target puts the card down at the cursor.
+   */
+  private placeAt(x: number, y: number, shownKey: string | null) {
+    queueMicrotask(() => {
+      if (!this._isInfoVisible) return;
+      const key = this.targetKey();
+      if (key !== shownKey || this.anchor === null) {
+        this.anchor = { x, y };
+        this.anchorKey = key;
+        this.requestUpdate();
+      }
+    });
+  }
+
+  private static wide(): boolean {
+    return (
+      typeof matchMedia === "function" &&
+      matchMedia("(min-width: 64rem)").matches
+    );
+  }
+
+  /** From lg: the card beside the anchor, turned back inside the window. */
+  private positionCard() {
+    const box = this.firstElementChild as HTMLElement | null;
+    if (box === null) return;
+    if (!PlayerInfoOverlay.wide() || this.anchor === null) {
+      box.style.removeProperty("left");
+      box.style.removeProperty("top");
+      return;
+    }
+    const zoom = box.currentCSSZoom ?? 1;
+    const w = box.offsetWidth * zoom;
+    const h = box.offsetHeight * zoom;
+    const gap = 18;
+    const { x, y } = this.anchor;
+    let left = x + gap;
+    if (left + w > innerWidth - 8) left = Math.max(8, x - gap - w);
+    let top = y + gap;
+    // Clear of the command bar at the bottom.
+    if (top + h > innerHeight - 170) top = Math.max(64, y - gap - h);
+    box.style.left = `${left / zoom}px`;
+    box.style.top = `${top / zoom}px`;
   }
 
   private getPlayerNameColor(isFriendly: boolean): string {
@@ -1067,6 +1132,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   // can't run any more ends here.
   updated() {
     if (this.troopGlide.check(this.troopFills())) this.requestUpdate();
+    this.positionCard();
   }
 
   private renderTroopBar(
@@ -1276,7 +1342,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     // it to clear the open leaderboard.
     return html`
       <div
-        class="max-lg:fixed max-lg:top-0 max-lg:left-0 max-lg:right-0 sm:max-lg:left-1/2 sm:max-lg:right-auto sm:max-lg:-translate-x-1/2 max-lg:z-[1001]"
+        class="sov-hover-card max-lg:fixed max-lg:top-0 max-lg:left-0 max-lg:right-0 sm:max-lg:left-1/2 sm:max-lg:right-auto sm:max-lg:-translate-x-1/2 max-lg:z-[1001] lg:fixed lg:z-[1001]"
         style="margin-top: calc(${this.barOffset}px / var(--hud-zoom, 1) + var(--game-health-offset, 0px));"
         @click=${() => this.hide()}
         @contextmenu=${(e: MouseEvent) => e.preventDefault()}

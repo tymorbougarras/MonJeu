@@ -38,7 +38,14 @@ export class BottomHudTop implements Controller {
     let lastHudScale = hudScale();
 
     const measure = () => {
-      if (
+      // From lg the card floats by the cursor (PlayerInfoOverlay): it no
+      // longer sits over the events column.
+      const floating =
+        typeof matchMedia === "function" &&
+        matchMedia("(min-width: 64rem)").matches;
+      if (floating) {
+        cardBottom = 0;
+      } else if (
         card !== null &&
         card.querySelector(".hud-panel.invisible") === null
       ) {
