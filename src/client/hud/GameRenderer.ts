@@ -52,6 +52,7 @@ import { PlayerPanel } from "./layers/PlayerPanel";
 import { ReplayPanel } from "./layers/ReplayPanel";
 import { SettingsModal } from "./layers/SettingsModal";
 import { SpawnTimer } from "./layers/SpawnTimer";
+import { TopStats } from "./layers/TopStats";
 import { TutorialPanel } from "./layers/TutorialPanel";
 import { UnitDisplay } from "./layers/UnitDisplay";
 import { WinModal } from "./layers/WinModal";
@@ -116,6 +117,14 @@ export function createRenderer(
   controlPanel.eventBus = eventBus;
   controlPanel.uiState = uiState;
   controlPanel.game = game;
+
+  // SovNation: the top bar's troops and gold (wide screens).
+  const topStats = document.querySelector("sov-top-stats") as TopStats;
+  if (!(topStats instanceof TopStats)) {
+    console.error("top stats not found");
+  }
+  topStats.eventBus = eventBus;
+  topStats.game = game;
 
   const eventsDisplay = document.querySelector(
     "events-display",
@@ -408,6 +417,7 @@ export function createRenderer(
     unitDisplay,
     gameRightSidebar,
     controlPanel,
+    topStats,
     playerInfo,
     new BottomHudTop(),
     winModal,
@@ -439,6 +449,7 @@ export function createRenderer(
     unitDisplay,
     gameRightSidebar,
     controlPanel,
+    topStats,
     playerInfo,
     winModal,
     newLobbyPrompt,

@@ -65,9 +65,6 @@ describe("TutorialProgress", () => {
 
     p.acknowledge();
     settle(p, ctx({ hasSpawned: true, attacking: true }));
-    expect(p.current()?.id).toBe("troop_rate");
-    p.acknowledge();
-    settle(p, ctx({ hasSpawned: true, attacking: true }));
     expect(p.current()?.id).toBe("attack_ratio");
     // Completed by moving the slider, which only shows up for a single tick.
     p.update(
@@ -130,7 +127,7 @@ describe("TutorialProgress", () => {
     p.acknowledge();
     expect(p.stepDone()).toBe(true);
     settle(p, c);
-    expect(p.current()?.id).toBe("troop_rate");
+    expect(p.current()?.id).toBe("attack_ratio");
   });
 
   it("ignores acknowledge on action steps", () => {
@@ -159,7 +156,7 @@ describe("TutorialProgress", () => {
       mirvDisabled: true,
       samDisabled: true,
     });
-    expect(p.total(c)).toBe(TUTORIAL_STEPS.length - 17);
+    expect(p.total(c)).toBe(TUTORIAL_STEPS.length - 6);
 
     settle(p, c);
     settle(p, c);
@@ -168,11 +165,8 @@ describe("TutorialProgress", () => {
 
     p.acknowledge();
     settle(p, c);
-    expect(p.current()?.id).toBe("troop_rate");
-    expect(p.position(c)).toBe(4);
-    p.acknowledge();
-    settle(p, c);
     expect(p.current()?.id).toBe("attack_ratio");
+    expect(p.position(c)).toBe(4);
     p.update({ ...c, attackRatioMoved: true });
     settle(p, c);
     expect(p.current()?.id).toBe("army_info");
@@ -182,7 +176,7 @@ describe("TutorialProgress", () => {
     expect(p.current()).toBeNull();
   });
 
-  it("asks for an alliance after the city, then explains traitors", () => {
+  it("asks for an alliance after the city, then goes on to the factory", () => {
     const first = TUTORIAL_STEPS.findIndex((s) => s.id === "propose_alliance");
     const p = new TutorialProgress(TUTORIAL_STEPS.slice(first));
     p.update(ctx());
@@ -190,12 +184,9 @@ describe("TutorialProgress", () => {
     expect(p.current()?.highlight).toBe("nation");
 
     settle(p, ctx({ allied: true }));
-    expect(p.current()?.id).toBe("alliance_info");
-    p.acknowledge();
-    settle(p, ctx({ allied: true }));
     expect(p.current()?.id).toBe("buy_factory");
 
-    // Without nations (or with alliances off) both steps are skipped.
+    // Without nations (or with alliances off) the step is skipped.
     const q = new TutorialProgress(TUTORIAL_STEPS.slice(first));
     q.update(ctx({ nationsExist: false }));
     expect(q.current()?.id).toBe("buy_factory");
@@ -224,60 +215,29 @@ describe("TutorialProgress", () => {
     expect(p.stepDone()).toBe(true);
   });
 
-  it("runs city, factory, port, warship, silo, pausing on each info step", () => {
+  it("ends on the factory, the port and the defence post", () => {
     const first = TUTORIAL_STEPS.findIndex((s) => s.id === "buy_factory");
     const p = new TutorialProgress(TUTORIAL_STEPS.slice(first));
     p.update(ctx());
     expect(p.current()?.id).toBe("buy_factory");
 
     settle(p, ctx({ factories: 1 }));
-    expect(p.current()?.id).toBe("factory_info");
-    for (let i = 0; i < 50; i++) p.update(ctx({ factories: 1 }));
-    expect(p.current()?.id).toBe("factory_info");
-    p.acknowledge();
-    settle(p, ctx({ factories: 1 }));
-
-    expect(p.current()?.id).toBe("send_boat");
-    settle(p, ctx({ factories: 1, boatSent: true }));
-
     expect(p.current()?.id).toBe("buy_port");
     expect(p.current()?.highlight).toBe("port");
-    settle(p, ctx({ factories: 1, ports: 1 }));
-    expect(p.current()?.id).toBe("port_info");
-    expect(p.current()?.bullets).toHaveLength(2);
-    p.acknowledge();
     settle(p, ctx({ factories: 1, ports: 1 }));
 
     expect(p.current()?.id).toBe("buy_defense_post");
     expect(p.current()?.highlight).toBe("defense_post");
     settle(p, ctx({ factories: 1, ports: 1, defensePosts: 1 }));
-
-    expect(p.current()?.id).toBe("buy_warship");
-    expect(p.current()?.highlight).toBe("warship");
-    settle(p, ctx({ factories: 1, ports: 1, warships: 1 }));
-
-    expect(p.current()?.id).toBe("buy_silo");
-    expect(p.current()?.highlight).toBe("silo");
-    p.update(ctx({ factories: 1, ports: 1, warships: 1 }));
-    expect(p.stepDone()).toBe(false);
-    settle(p, ctx({ factories: 1, ports: 1, warships: 1, silos: 1 }));
-
-    expect(p.current()?.id).toBe("launch_atom");
-    expect(p.current()?.highlight).toBe("atom");
-    settle(p, ctx({ silos: 1, atomLaunched: true }));
-
-    for (const [id, highlight] of [
-      ["atom_info", "atom"],
-      ["hydrogen_info", "hydrogen"],
-      ["mirv_info", "mirv"],
-      ["sam_info", "sam"],
-    ]) {
-      expect(p.current()?.id).toBe(id);
-      expect(p.current()?.highlight).toBe(highlight);
-      p.acknowledge();
-      settle(p, ctx({ silos: 1 }));
-    }
     expect(p.finished()).toBe(true);
+  });
+
+  it("is short: no warship, silo or bomb lessons (15 Dec overhaul)", () => {
+    expect(TUTORIAL_STEPS.length).toBeLessThanOrEqual(11);
+    const ids = TUTORIAL_STEPS.map((s) => s.id);
+    for (const gone of ["buy_warship", "buy_silo", "launch_atom", "sam_info"]) {
+      expect(ids).not.toContain(gone);
+    }
   });
 });
 

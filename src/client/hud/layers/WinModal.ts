@@ -587,7 +587,7 @@ export class WinModal extends LitElement implements Controller {
           : nothing
       }
       <p
-        class="m-0 mt-2 text-xs font-bold uppercase tracking-widest text-[#d7b46a]"
+        class="m-0 mt-2 text-xs font-bold uppercase tracking-widest text-[var(--hud-gold)]"
       >
         ${translateText("win_modal.next_time")}
       </p>

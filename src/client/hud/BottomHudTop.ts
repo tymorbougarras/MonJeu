@@ -23,6 +23,10 @@ export class BottomHudTop implements Controller {
     if (bottomHud === null) return () => {};
     const cardHost = document.querySelector("player-info-overlay");
     const rightHud = document.getElementById("game-right-hud");
+    // SovNation: from lg the right HUD dissolves into the top bar, and the
+    // Fronts list hangs under the bar on the right, over the events column.
+    const topBar = document.getElementById("sov-top-bar");
+    const fronts = document.querySelector("fronts-panel");
     // The card's wrapper, the child the overlay renders once it is active.
     let card: Element | null = null;
     // Where the card ended the last time it was shown.
@@ -34,15 +38,28 @@ export class BottomHudTop implements Controller {
     let lastHudScale = hudScale();
 
     const measure = () => {
-      if (
+      // From lg the card floats by the cursor (PlayerInfoOverlay): it no
+      // longer sits over the events column.
+      const floating =
+        typeof matchMedia === "function" &&
+        matchMedia("(min-width: 64rem)").matches;
+      if (floating) {
+        cardBottom = 0;
+      } else if (
         card !== null &&
         card.querySelector(".hud-panel.invisible") === null
       ) {
         cardBottom = card.getBoundingClientRect().bottom;
       }
+      const frontsBox = fronts?.getBoundingClientRect();
       const bottom = Math.max(
         cardBottom,
         rightHud?.getBoundingClientRect().bottom ?? 0,
+        topBar?.getBoundingClientRect().bottom ?? 0,
+        // Only where it stands on the right, over the events.
+        frontsBox && frontsBox.height > 0 && frontsBox.left > innerWidth / 2
+          ? frontsBox.bottom
+          : 0,
       );
       bottomHud.style.setProperty("--top-hud-bottom", `${Math.ceil(bottom)}px`);
     };
@@ -86,6 +103,8 @@ export class BottomHudTop implements Controller {
       resized.observe(rightHud);
       moved.observe(rightHud, style);
     }
+    if (topBar) resized.observe(topBar);
+    if (fronts) resized.observe(fronts);
     moved.observe(document.documentElement, style);
     window.addEventListener("resize", relayout);
     findCard();

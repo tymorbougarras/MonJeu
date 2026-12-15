@@ -16,11 +16,11 @@ import { smoothFold } from "./lib/ghostLeave";
 /** Rows shown before the list folds the rest into "+N". */
 const MAX_ROWS = 10;
 /**
- * Wars that touch neither me nor an ally: only the biggest few are listed,
- * the rest is one quiet "+N other wars" line (12 Dec: with 100 nations the
- * panel listed 70 far-away wars and buried mine).
+ * Wars that touch neither me nor an ally are not listed (15 Dec overhaul:
+ * the panel is about your wars; with 100 nations it used to list far-away
+ * ones and bury mine).
  */
-const WORLD_ROWS = 3;
+const WORLD_ROWS = 0;
 /** Gap kept between the leaderboard and the panel under it. */
 const GAP_PX = 8;
 /** Room kept free at the bottom for the control bar. */
@@ -42,8 +42,8 @@ interface FrontRow {
 /**
  * SovNation "Fronts": the wars going on, on the left edge, one row per
  * attacker and target (several attacks between the same two are one front).
- * Attacks on me come first, then mine, then my allies', then the biggest
- * few elsewhere in the world, biggest first. Each row names who attacks whom
+ * Attacks on me come first, then mine, then my allies'; wars elsewhere in
+ * the world are left out. Each row names who attacks whom
  * with how many troops, and its button flies the camera to where the
  * fighting is. The title counts the fronts that touch me or an ally.
  */
@@ -86,15 +86,21 @@ export class FrontsPanel extends LitElement implements Controller {
   }
 
   /**
-   * The panel sits at mid-height on the left, where the leaderboard opens
-   * too. While the leaderboard is open the panel moves under it, with its
+   * Below lg the panel sits at mid-height on the left, where the
+   * leaderboard opens too. While the leaderboard is open the panel moves under it, with its
    * list cut to the room left, and folds into its title when that room is
    * too small; it unfolds again when the leaderboard closes.
    */
   private place() {
-    const table = this.leaderboardOpen
-      ? document.querySelector("game-left-sidebar aside")
-      : null;
+    // From lg the panel hangs on the right under the top bar (hud.css), clear
+    // of the leaderboard: nothing to dodge.
+    const wide =
+      typeof matchMedia === "function" &&
+      matchMedia("(min-width: 64rem)").matches;
+    const table =
+      this.leaderboardOpen && !wide
+        ? document.querySelector("game-left-sidebar aside")
+        : null;
     if (table === null) {
       this.style.top = "";
       this.style.transform = "";
@@ -159,7 +165,7 @@ export class FrontsPanel extends LitElement implements Controller {
       near + Math.min(WORLD_ROWS, rows.length - near),
     );
     this.near = near;
-    this.folded = rows.length - shown;
+    this.folded = Math.max(0, near - shown);
     this.rows = rows.slice(0, shown);
   }
 

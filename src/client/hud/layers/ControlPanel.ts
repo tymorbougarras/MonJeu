@@ -715,7 +715,7 @@ export class ControlPanel extends LitElement implements Controller {
         data-troop-bar
         ?data-alert=${this._lowTroopsAlert}
         ?data-attacking=${this._attackingTroops > 0}
-        class="relative h-6 min-w-0 lg:col-start-2 lg:row-start-1 ${this.tutorialHighlightClass(
+        class="relative h-6 min-w-0 lg:hidden ${this.tutorialHighlightClass(
           "troops",
         )}"
       >
@@ -815,7 +815,7 @@ export class ControlPanel extends LitElement implements Controller {
     return html`
       <span
         data-gold
-        class="relative shrink-0 lg:col-start-3 lg:row-start-1 ${CHIP} ${GOLD} ${this.tutorialHighlightClass(
+        class="relative shrink-0 lg:hidden ${CHIP} ${GOLD} ${this.tutorialHighlightClass(
           "gold",
         )}"
         translate="no"
@@ -831,7 +831,7 @@ export class ControlPanel extends LitElement implements Controller {
     return html`
       <span
         data-attack-ratio-label
-        class="flex items-center side-bar:hidden lg:col-start-1 lg:row-start-2 ${RATIO}"
+        class="flex items-center side-bar:hidden lg:col-start-1 lg:row-start-1 ${RATIO}"
         translate="no"
       >
         ${this.renderRatioText()}
@@ -860,7 +860,7 @@ export class ControlPanel extends LitElement implements Controller {
   private renderRatioSlider() {
     return html`
       <div
-        class="relative min-w-0 side-bar:hidden lg:col-span-2 lg:col-start-2 lg:row-start-2 ${SLIDER} ${this.tutorialHighlightClass(
+        class="relative min-w-0 side-bar:hidden lg:col-span-2 lg:col-start-2 lg:row-start-1 ${SLIDER} ${this.tutorialHighlightClass(
           "attack_ratio",
         )}"
         translate="no"

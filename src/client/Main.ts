@@ -232,6 +232,7 @@ import "./components/PlayPage";
 import "./sovnation/SovFooter";
 import "./sovnation/SovHome";
 import "./sovnation/SovNav";
+import { applyHudTheme } from "./sovnation/HudTheme";
 import { startSovBackdrop } from "./sovnation/SovBackdrop";
 import { startSovTransitions } from "./sovnation/SovTransition";
 import "./components/baseComponents/Button";
@@ -468,6 +469,7 @@ class Client {
     // See PagePin.ts.
     capturePagePin();
     applyHudOpacity(this.userSettings.hudOpacity());
+    applyHudTheme();
     applyHudScale(this.userSettings);
     applyReducedMotion(this.userSettings);
 

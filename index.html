@@ -540,6 +540,12 @@
           <control-panel
             class="w-full side-bar:rounded-[inherit] side-bar:hud-backdrop"
           ></control-panel>
+          <!-- SovNation: Operations (army G/H, airlift, fleet). From lg a
+               row of the command bar, between the attack share and the
+               build tabs; below lg a column fixed on the right edge. -->
+          <operations-panel
+            class="[body:not(.in-game)_&]:hidden!"
+          ></operations-panel>
           <unit-display
             class="block w-full max-lg:landscape:order-first side-bar:w-auto side-bar:fixed side-bar:top-1/2 side-bar:-translate-y-1/2 side-bar:right-[env(safe-area-inset-right)]"
           ></unit-display>
@@ -583,10 +589,8 @@
     <!-- Game modals and overlays -->
     <emoji-table class="hud-zoom"></emoji-table>
     <build-menu class="hud-zoom"></build-menu>
-    <!-- SovNation: Operations on the right edge, the Fronts list on the left. -->
-    <operations-panel
-      class="hud-zoom [body:not(.in-game)_&]:hidden!"
-    ></operations-panel>
+    <!-- SovNation: the Fronts list on the left (Operations is in the
+         bottom HUD). -->
     <fronts-panel
       class="hud-zoom [body:not(.in-game)_&]:hidden!"
     ></fronts-panel>
@@ -606,26 +610,41 @@
     <div
       class="hidden in-[.in-game]:block fixed top-0 inset-x-0 z-[1100] h-[calc(env(safe-area-inset-top)+12px)] bg-neutral-800/1 pointer-events-none"
     ></div>
-    <!-- Top HUD: below lg each piece is fixed on its own. From lg, where the
-         leaderboard opens by default, they share one row, leaderboard | card |
-         sidebar: the card is centered when it fits and shifts right or narrows
-         to clear the open leaderboard instead of covering it. -->
+    <!-- Top HUD: below lg each piece is fixed on its own. From lg
+         (SovNation overhaul) one bar runs along the top: your country,
+         troops and gold on the left, the goal in the middle, the clock and
+         the buttons on the right (game-right-sidebar dissolves into it).
+         Under it one row, leaderboard | card | replay panel: the card is
+         centered when it fits and shifts right or narrows to clear the open
+         leaderboard instead of covering it. -->
     <div
-      class="[body:not(.in-game)_&]:hidden! contents lg:fixed lg:top-0 lg:inset-x-0 lg:z-1000 lg:grid lg:grid-cols-[minmax(max-content,1fr)_minmax(0,max-content)_minmax(max-content,1fr)] lg:items-start lg:pointer-events-none"
+      class="[body:not(.in-game)_&]:hidden! contents lg:fixed lg:top-0 lg:inset-x-0 lg:z-1000 lg:flex lg:flex-col lg:gap-2 lg:pointer-events-none"
     >
-      <game-left-sidebar
-        class="hud-zoom lg:col-start-1 lg:justify-self-start"
-      ></game-left-sidebar>
-      <player-info-overlay
-        class="hud-zoom lg:col-start-2 lg:min-w-0"
-      ></player-info-overlay>
       <div
-        id="game-right-hud"
-        style="margin-top: var(--game-health-offset, 0px)"
-        class="hud-zoom flex flex-col items-end gap-2 max-lg:fixed max-lg:top-0 max-lg:right-0 max-lg:z-1000 lg:col-start-3 lg:justify-self-end lg:pointer-events-auto"
+        id="sov-top-bar"
+        class="hud-panel contents lg:hud-zoom lg:flex lg:items-center lg:gap-5 lg:mx-2 lg:mt-2 lg:h-12 lg:px-3 lg:pointer-events-auto"
       >
-        <game-right-sidebar></game-right-sidebar>
-        <replay-panel></replay-panel>
+        <sov-top-stats class="hidden lg:block lg:shrink-0"></sov-top-stats>
+        <div
+          id="game-right-hud"
+          style="margin-top: var(--game-health-offset, 0px)"
+          class="max-lg:hud-zoom flex flex-col items-end gap-2 max-lg:fixed max-lg:top-0 max-lg:right-0 max-lg:z-1000 lg:contents"
+        >
+          <game-right-sidebar></game-right-sidebar>
+        </div>
+      </div>
+      <div
+        class="contents lg:grid lg:grid-cols-[minmax(max-content,1fr)_minmax(0,max-content)_minmax(max-content,1fr)] lg:items-start lg:pointer-events-none"
+      >
+        <game-left-sidebar
+          class="hud-zoom lg:col-start-1 lg:justify-self-start"
+        ></game-left-sidebar>
+        <player-info-overlay
+          class="hud-zoom lg:col-start-2 lg:min-w-0"
+        ></player-info-overlay>
+        <replay-panel
+          class="hud-zoom max-lg:fixed max-lg:top-24 max-lg:right-0 max-lg:z-1000 lg:col-start-3 lg:justify-self-end lg:pointer-events-auto"
+        ></replay-panel>
       </div>
     </div>
     <settings-modal class="hud-zoom"></settings-modal>

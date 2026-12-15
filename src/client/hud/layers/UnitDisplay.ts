@@ -1038,7 +1038,7 @@ export class UnitDisplay extends LitElement implements Controller {
             <of-icon
               name=${category.icon}
               size="24"
-              class="${ICON} text-[#f3ece1]"
+              class="${ICON} text-[rgb(var(--hud-text))]"
             ></of-icon>
             ${
               hotkey
@@ -1073,7 +1073,7 @@ export class UnitDisplay extends LitElement implements Controller {
             <of-icon
               name=${category.icon}
               size="24"
-              class="${ICON} text-[#d7b46a]"
+              class="${ICON} text-[var(--hud-gold)]"
             ></of-icon>
             ${
               keys
