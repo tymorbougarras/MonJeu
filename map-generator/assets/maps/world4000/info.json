@@ -553,22 +553,6 @@
       "coordinates": [3310, 890],
       "name": "Philippines",
       "flag": "ph"
-    },
-
-    {
-      "coordinates": [680, 1970],
-      "name": "Western Ice Sheet",
-      "flag": "aq"
-    },
-    {
-      "coordinates": [2120, 1920],
-      "name": "Antarctica",
-      "flag": "aq"
-    },
-    {
-      "coordinates": [3520, 1870],
-      "name": "Eastern Ice Sheet",
-      "flag": "aq"
     }
   ],
 

@@ -139,10 +139,11 @@ const GAUGE_FULL = 0.95;
 // The table has no surface of its own: it sits on the panel. Scrollbars keep
 // a fixed colour so they still show over the map at 0% HUD opacity.
 // The narrowest phones drop the colour chips and their room.
-// The name column fits the game's names (--stats-name-fit) from 1536px wide,
-// and never grows past 100px below.
+// The name column fits the game's names (--stats-name-fit) from 1536px wide.
+// Below it never grows past 100px, or 140px on a laptop screen (from 1024px):
+// at 100px the pixel font cut "Kazakhstan" and "North Korea".
 const TABLE =
-  "relative mt-1 text-xs md:text-[13px] text-white max-[360px]:[--stats-chip:0px] [--stats-name:min(var(--stats-name-fit,100px),100px)] 2xl:[--stats-name:var(--stats-name-fit,10rem)]";
+  "relative mt-1 text-xs md:text-[13px] text-white max-[360px]:[--stats-chip:0px] [--stats-name:min(var(--stats-name-fit,100px),100px)] lg:[--stats-name:min(var(--stats-name-fit,140px),140px)] 2xl:[--stats-name:var(--stats-name-fit,10rem)]";
 // How many names show whole (NameFit.ts). With few columns, room costs
 // nothing: nearly all of them, at most as wide as before. From MANY_COLUMNS
 // chosen columns the table is wide already: nine names in ten, and a lower

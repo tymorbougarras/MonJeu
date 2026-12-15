@@ -2936,7 +2936,7 @@ export const maps: readonly MapInfo[] = [
     type: GameMapType.World4000,
     translationKey: "map.world4000",
     categories: ["featured", "world"],
-    defaultNationCount: 111,
+    defaultNationCount: 108,
     featuredRank: 1,
     forcedModifiers: ["isCrowded:50"],
     layers: [

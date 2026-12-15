@@ -161,3 +161,63 @@ describe("HeadsUpMessage spawn message", () => {
     element.remove();
   });
 });
+
+describe("HeadsUpMessage truce", () => {
+  beforeEach(() => {
+    vi.stubGlobal("localStorage", {
+      getItem: () => null,
+      setItem: () => {},
+    });
+    if (!customElements.get("heads-up-message")) {
+      customElements.define("heads-up-message", HeadsUpMessage);
+    }
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("says the truce is over when it ends, however early the spawn phase closed", async () => {
+    const state = { ticks: 400, immune: true };
+    const element = document.createElement(
+      "heads-up-message",
+    ) as HeadsUpMessage;
+    element.game = {
+      ticks: () => state.ticks,
+      inSpawnPhase: () => false,
+      isSpawnImmunityActive: () => state.immune,
+      elapsedGameSeconds: () => state.ticks / 10,
+      updatesSinceLastTick: () => null,
+      config: () => ({
+        // Planned at 300 turns, but a solo game left it at tick 40.
+        numSpawnPhaseTurns: () => 300,
+        hasExtendedSpawnImmunity: () => true,
+        spawnImmunityDuration: () => 1800,
+        overtimeConfig: () => ({ enabled: false, startMinutes: 40 }),
+        isRandomSpawn: () => false,
+        isReplay: () => false,
+        isIntentionalSpectator: () => false,
+        gameConfig: () => ({ gameType: "Singleplayer", tutorial: false }),
+      }),
+    } as unknown as HeadsUpMessage["game"];
+    document.body.appendChild(element);
+    await element.updateComplete;
+
+    element.tick();
+    await element.updateComplete;
+    expect(element.textContent).not.toContain("heads_up_message.truce_over");
+
+    // The engine lifts the truce at tick 1840 (spawn at 40 + 1800).
+    state.ticks = 1841;
+    state.immune = false;
+    element.tick();
+    await element.updateComplete;
+    expect(element.textContent).toContain("heads_up_message.truce_over");
+
+    state.ticks = 1841 + 81;
+    element.tick();
+    await element.updateComplete;
+    expect(element.textContent).not.toContain("heads_up_message.truce_over");
+    element.remove();
+  });
+});

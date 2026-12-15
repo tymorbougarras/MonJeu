@@ -1144,6 +1144,16 @@ export class UnitDisplay extends LitElement implements Controller {
             }
           </div>
         </div>
+        <span class="unit-display-name" data-build-state=${state}
+          >${this.shortName("airlift", name)}</span
+        >
+        ${
+          state === "locked"
+            ? html`<span class="unit-display-lock-note"
+                >${translateText("build_menu.needs_airport_short")}</span
+              >`
+            : nothing
+        }
       </div>
     `;
   }
@@ -1500,17 +1510,51 @@ export class UnitDisplay extends LitElement implements Controller {
             }
           </div>
         </div>
+        <span class="unit-display-name" data-build-state=${state}
+          >${this.shortName(structureKey, name)}</span
+        >
         ${
-          state === "locked" || price === 0n
-            ? nothing
-            : html`<span class="unit-display-price" data-build-state=${state}
-                ><of-icon name="gold" size="10"></of-icon>${renderNumber(
-                  price,
-                )}</span
+          state === "locked"
+            ? html`<span class="unit-display-lock-note"
+                >${this.lockNote(unitType, needs)}</span
               >`
+            : price === 0n
+              ? nothing
+              : html`<span class="unit-display-price" data-build-state=${state}
+                  ><of-icon name="gold" size="10"></of-icon>${renderNumber(
+                    price,
+                  )}</span
+                >`
         }
       </div>
     `;
+  }
+
+  /** The few letters under a tile that say what it builds. */
+  private shortName(structureKey: string, name: string): string {
+    const key = "unit_short." + structureKey;
+    const short = translateText(key);
+    return short === key ? name : short;
+  }
+
+  /**
+   * Under a locked tile, what opens it, in two words: when the endgame
+   * starts, or the building it needs. The tooltip has the whole sentence.
+   */
+  private lockNote(item: UnitType, needs: BuildNeeds): string {
+    if (this.game?.config().isUnitDisabled(item)) return "";
+    if (this.endgameLocked(item, needs)) {
+      return translateText("build_menu.opens_short", {
+        time: clockLabel(needs.endgameOpensAt),
+      });
+    }
+    return translateText(
+      item === UnitType.Warship ||
+        item === UnitType.AircraftCarrier ||
+        item === UnitType.Submarine
+        ? "build_menu.needs_port_short"
+        : "build_menu.needs_silo_short",
+    );
   }
 
   private onUnitClick(

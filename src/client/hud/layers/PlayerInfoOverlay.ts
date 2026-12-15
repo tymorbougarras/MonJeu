@@ -464,6 +464,12 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   }
 
   tick() {
+    // A player who died while the mouse rested on them: the card would keep
+    // showing a country that is no longer on the map.
+    if (this._isInfoVisible && this.player?.isAlive?.() === false) {
+      this.hide();
+      return;
+    }
     // Keep the action buttons current while the mouse rests on a player.
     if (this._isInfoVisible && this.player && this.tile !== null) {
       this.refreshPlayerActions(this.player, this.tile);

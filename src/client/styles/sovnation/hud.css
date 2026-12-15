@@ -353,8 +353,30 @@ body.in-game .unit-display-price[data-build-state="poor"] of-icon {
   filter: grayscale(0.7);
   opacity: 0.7;
 }
+/* What the tile builds, in a word, and under a locked one what opens it. */
+body.in-game .unit-display-name,
+body.in-game .unit-display-lock-note {
+  margin-top: 3px;
+  max-width: 78px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 10px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+body.in-game .unit-display-name {
+  color: rgb(243 236 225 / 0.82);
+}
+body.in-game .unit-display-name[data-build-state="locked"] {
+  color: rgb(243 236 225 / 0.45);
+}
+body.in-game .unit-display-lock-note {
+  color: rgb(215 180 106 / 0.8);
+}
 @media (width < 64rem) and (orientation: portrait) {
-  body.in-game .unit-display-price {
+  body.in-game .unit-display-price,
+  body.in-game .unit-display-name,
+  body.in-game .unit-display-lock-note {
     display: none;
   }
 }

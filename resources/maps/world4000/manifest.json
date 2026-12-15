@@ -19,17 +19,17 @@
   ],
   "map": {
     "height": 2060,
-    "num_land_tiles": 2486582,
+    "num_land_tiles": 1966531,
     "width": 4120
   },
   "map16x": {
     "height": 515,
-    "num_land_tiles": 141729,
+    "num_land_tiles": 110670,
     "width": 1030
   },
   "map4x": {
     "height": 1030,
-    "num_land_tiles": 600603,
+    "num_land_tiles": 472600,
     "width": 2060
   },
   "name": "World 4000",
@@ -573,21 +573,6 @@
       "coordinates": [3310, 890],
       "flag": "ph",
       "name": "Philippines"
-    },
-    {
-      "coordinates": [680, 1970],
-      "flag": "aq",
-      "name": "Western Ice Sheet"
-    },
-    {
-      "coordinates": [2120, 1920],
-      "flag": "aq",
-      "name": "Antarctica"
-    },
-    {
-      "coordinates": [3520, 1870],
-      "flag": "aq",
-      "name": "Eastern Ice Sheet"
     }
   ],
   "translation_key": "map.world4000"

@@ -1703,8 +1703,8 @@ describe("events-display", () => {
     });
 
     it("leaves out the warning emoji a language still has from the old sentence", async () => {
-      // fr, fa, pt-BR, ro, uk and vi translated the old key with six ⚠️;
-      // until they translate the new one, the row falls back to English.
+      // French translated the old key with six ⚠️ and keeps it beside the
+      // new one: the row says the new sentence, in French, without them.
       const { translations: english } = langSelector as HTMLElement & {
         translations: Record<string, string>;
       };
@@ -1734,7 +1734,7 @@ describe("events-display", () => {
       expect(alarms()).toHaveLength(1);
       expect(alarms()[0].textContent).not.toContain("\u26A0");
       expect(said('[aria-live="assertive"]')).toEqual([
-        "Player2 - MIRV INBOUND",
+        "Player2 - MIRV EN APPROCHE",
       ]);
     });
   });

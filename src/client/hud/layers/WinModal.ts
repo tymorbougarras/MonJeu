@@ -560,11 +560,12 @@ export class WinModal extends LitElement implements Controller {
   // crush the buttons. In a narrow dialog (phones) a main action takes a full
   // row under the others, so its label stays on one line.
   private isSolo(): boolean {
-    const config = this.game?.config().gameConfig();
+    const rules = this.game?.config?.();
+    const config = rules?.gameConfig?.();
     return (
       config?.gameType === GameType.Singleplayer &&
       config.tutorial !== true &&
-      this.game?.config().isReplay() !== true
+      rules?.isReplay?.() !== true
     );
   }
 
@@ -602,11 +603,13 @@ export class WinModal extends LitElement implements Controller {
   private buildDebrief(): { tips: DebriefTip[] } {
     const tips: DebriefTip[] = [];
     const config = this.game.config();
-    const truceEnd =
-      (config.numSpawnPhaseTurns() + config.spawnImmunityDuration()) / 10;
-    const sinceTruce = this.game.ticks() / 10 - truceEnd;
-    if (config.hasExtendedSpawnImmunity() && sinceTruce < 120) {
-      tips.push({ key: "win_modal.tip_truce" });
+    // A game without the opening truce has no word about it.
+    if (config.hasExtendedSpawnImmunity?.() === true) {
+      const truceEnd =
+        (config.numSpawnPhaseTurns() + config.spawnImmunityDuration()) / 10;
+      if (this.game.ticks() / 10 - truceEnd < 120) {
+        tips.push({ key: "win_modal.tip_truce" });
+      }
     }
     if (this.lastAlive.gold >= DEBRIEF_UNSPENT_GOLD) {
       tips.push({
@@ -1804,16 +1807,21 @@ export class WinModal extends LitElement implements Controller {
 
   tick() {
     const myPlayer = this.game.myPlayer();
-    if (myPlayer?.isAlive() && this.game.ticks() % 10 === 0) {
+    // Only a solo death is debriefed: nothing to sample anywhere else.
+    if (this.isSolo() && myPlayer?.isAlive() && this.game.ticks() % 10 === 0) {
       this.lastAlive = {
-        gold: myPlayer.gold(),
-        cities: myPlayer.totalUnitLevels(UnitType.City),
-        peakTiles: Math.max(this.lastAlive.peakTiles, myPlayer.numTilesOwned()),
+        gold: myPlayer.gold?.() ?? 0n,
+        cities: myPlayer.totalUnitLevels?.(UnitType.City) ?? 0,
+        peakTiles: Math.max(
+          this.lastAlive.peakTiles,
+          myPlayer.numTilesOwned?.() ?? 0,
+        ),
       };
     }
-    if (myPlayer) {
-      const conquests =
-        this.game.updatesSinceLastTick()?.[GameUpdateType.ConquestEvent] ?? [];
+    // Read once: the death below and the win after it look at the same tick.
+    const updates = this.game.updatesSinceLastTick();
+    if (myPlayer && this.isSolo()) {
+      const conquests = updates?.[GameUpdateType.ConquestEvent] ?? [];
       for (const c of conquests) {
         if (c.conqueredId !== myPlayer.id()) continue;
         const by = this.game
@@ -1845,7 +1853,6 @@ export class WinModal extends LitElement implements Controller {
       void this.updateXp(false);
       void this.show();
     }
-    const updates = this.game.updatesSinceLastTick();
     const winUpdates = updates?.[GameUpdateType.Win] ?? [];
     if (winUpdates.length > 0) this.gameOverSeen = true;
     // Votes the result to the server. The result voted is what a figure from

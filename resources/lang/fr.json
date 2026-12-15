@@ -205,11 +205,39 @@
       "missile_silo": "Utilisé pour lancer des bombes nucléaires",
       "port": "Envoie des bateaux de commerce pour produire de l'or",
       "sam_launcher": "Protège contre les bombes nucléaires",
-      "warship": "Capture les bateaux de commerce, détruit les navires de guerre et les bateaux de transport"
+      "warship": "Capture les bateaux de commerce, détruit les navires de guerre et les bateaux de transport",
+      "aircraft_carrier": "Le grand prédateur des mers. Ses 5 chasseurs coulent les navires de guerre hors de portée de leurs canons et abattent les avions ennemis qui approchent. Il répare vos navires de guerre autour de lui, empêche la capture de vos navires marchands et lance des ponts aériens. Il ne voit pas les sous-marins : donnez-lui une escorte.",
+      "airlift": "Transporte par avion une part de vos troupes, depuis votre aéroport ou porte-avions le plus proche, jusqu'à l'endroit cliqué.",
+      "airport": "Envoie des avions-cargos commercer avec tous les autres aéroports, ennemis compris, comme les ports avec leurs navires marchands. Les avions survolent tout ; seuls les chasseurs d'un porte-avions ennemi peuvent les abattre. Lance aussi des ponts aériens.",
+      "coastal_battery": "Fortifie la côte de sa zone (les débarquements y perdent la moitié de leurs troupes), bombarde les navires ennemis qui approchent et prélève un petit péage sur chaque navire étranger qui entre. Idéale sur un détroit ou un canal : ailleurs, les navires la contournent.",
+      "farm": "Nourrit vos troupes : elles se reforment plus vite. En plaine seulement. Chaque niveau rapporte un peu moins.",
+      "fishery": "Rapporte de l'or chaque seconde. Sur votre côte en Norvège, au Pérou, au Japon et à Terre-Neuve.",
+      "fleet_order": "Envoie une partie de votre flotte vers un point en mer, pour garder une côte ou mettre un pays sous pression. Les porte-avions emmènent leurs chasseurs.",
+      "gas_field": "Rapporte de l'or chaque seconde. Uniquement en Sibérie, en Algérie et au Turkménistan.",
+      "gold_mine": "Rapporte de l'or chaque seconde. Uniquement en Afrique du Sud, en Australie-Occidentale et dans les Andes.",
+      "grain_fields": "Rapporte de l'or chaque seconde. Uniquement en Ukraine, en France, dans le Midwest américain et en Argentine.",
+      "lumber_camp": "Rapporte de l'or chaque seconde. Uniquement au Canada, en Scandinavie et dans le bassin du Congo.",
+      "oil_well": "Rapporte de l'or chaque seconde. Uniquement dans le golfe Persique, au Texas, au Venezuela et au Nigeria.",
+      "plantation": "Rapporte de l'or chaque seconde. Uniquement au Brésil, en Asie du Sud-Est et en Afrique de l'Ouest.",
+      "rare_earth_mine": "Rapporte de l'or chaque seconde. Uniquement en Chine et en Mongolie.",
+      "submarine": "Un chasseur invisible. Il torpille les porte-avions (dégâts doublés), les navires de guerre et les barges de débarquement proches, et tire une bombe atomique, lente à recharger. Il n'apparaît que près des navires de guerre, ports et aéroports ennemis, ou juste après un tir, et plonge pour fuir les navires de guerre.",
+      "uranium_mine": "Rapporte de l'or chaque seconde. Uniquement au Kazakhstan, au Niger et en Australie-Méridionale."
     },
     "not_enough_money": "Pas assez d'argent",
     "upgrade_amount": "x{amount}",
-    "warship_shift_hint": "Maintenir la touche Maj et glisser le curseur pour sélectionner plusieurs navires de guerre à la fois"
+    "warship_shift_hint": "Maintenir la touche Maj et glisser le curseur pour sélectionner plusieurs navires de guerre à la fois",
+    "airlift_armed": "Cliquez là où les troupes doivent atterrir. Échap pour annuler.",
+    "back": "Retour",
+    "endgame_locked": "Unité de fin de partie : disponible à {time} de jeu",
+    "endgame_uranium": "({time} si vous tenez une mine d'uranium)",
+    "max": "Max",
+    "quantity_hint": "Appuyez encore sur la touche pour en acheter un de plus",
+    "regions_hint": "Les régions autorisées sont éclairées sur la carte",
+    "requires": "Nécessite : {unit}",
+    "opens_short": "Dès {time}",
+    "needs_port_short": "Port requis",
+    "needs_silo_short": "Silo requis",
+    "needs_airport_short": "Aéroport requis"
   },
   "change_username_modal": {
     "title": "Changer le nom d'utilisateur",
@@ -593,7 +621,10 @@
     "ranked_limit_reached": "Vous êtes à court de matchs classés gratuits pour aujourd'hui.",
     "turnstile_failed": "La vérification du bot a échoué. Veuillez recharger la page et réessayer.",
     "unknown": "Le serveur a mis fin à la connexion.",
-    "wrong_worker": "Cette connexion a atteint le mauvais processus serveur. Veuillez recharger la page et réessayer."
+    "wrong_worker": "Cette connexion a atteint le mauvais processus serveur. Veuillez recharger la page et réessayer.",
+    "mode_retired": "Cette file n'existe plus. Choisissez un autre mode.",
+    "queue_closed": "Cette file est fermée pour le moment. Le menu classé indique quand elle ouvre.",
+    "turnstile_pass_required": "Votre vérification a expiré. Refaites le contrôle anti-robot puis réessayez."
   },
   "common": {
     "available": "Disponible",
@@ -647,7 +678,8 @@
     "attack_ratio": "{percent}%\n({troops})",
     "low_troops_warning": "Vous avez très peu de troupes - Vous devriez toujours garder des troupes pour la défense.",
     "teammate_afk_neighbor_info": "Vous pouvez attaquer les joueurs de votre équipe déconnectés.",
-    "traitor_neighbor_info": "Vous pouvez trahir quelqu'un en état de trahison sans risquer d'avoir le debuff de traître vous-même."
+    "traitor_neighbor_info": "Vous pouvez trahir quelqu'un en état de trahison sans risquer d'avoir le debuff de traître vous-même.",
+    "attack_ratio_button": "Part d'attaque : {percent} %"
   },
   "cosmetics": {
     "adfree": "Sans publicités à vie !",
@@ -798,7 +830,9 @@
     "tab_all": "Tout",
     "team_count": "Nombre d'équipes",
     "team_size": "Taille de l'équipe",
-    "title": "Vue détaillée"
+    "title": "Vue détaillée",
+    "maps": "Cartes",
+    "more_maps": "+{count} autres"
   },
   "difficulty": {
     "difficulty": "Difficulté des nations",
@@ -866,7 +900,8 @@
     "favorites_hint_touch": "Faites glisser des émojis ici pour les garder à portée de main",
     "gestures": "Signes de la main",
     "ranks": "Rangs",
-    "things": "Autres"
+    "things": "Autres",
+    "title": "Émojis"
   },
   "error_modal": {
     "connection_error": "Erreur de connexion !",
@@ -884,7 +919,10 @@
       "description": "La sélection automatique du spawn a échoué. Vous ne pouvez pas jouer à cette partie.",
       "title": "Échec du spawn"
     },
-    "turnstile_error": "Erreur de vérification : {code}. Merci d'actualiser et de réessayer."
+    "turnstile_error": "Erreur de vérification : {code}. Merci d'actualiser et de réessayer.",
+    "exit_game": "Quitter la partie",
+    "game_client_failed": "Le jeu n'a pas pu se charger. Vérifiez votre connexion et réessayez. Si le problème persiste, relancez SovNation.",
+    "turnstile_challenge_label": "Vérification requise"
   },
   "events_display": {
     "about_to_expire": "Votre alliance avec {name} est sur le point d'expirer!",
@@ -930,7 +968,29 @@
     "trade_ship_captured": "Votre bateau de commerce a été capturé par {name}",
     "unit_destroyed": "Votre {unit} a été détruit",
     "unit_voluntarily_deleted": "Unité volontairement supprimée",
-    "wants_to_renew_alliance": "{name} souhaite renouveler votre alliance"
+    "wants_to_renew_alliance": "{name} souhaite renouveler votre alliance",
+    "army_massing": "{name} masse des troupes à votre frontière. Amenez-y votre armée (G) ou frappez en premier.",
+    "army_no_border": "Vous n'avez aucune frontière où répartir votre armée.",
+    "army_unreachable": "Votre armée ne peut pas atteindre cet endroit.",
+    "atom_bomb_inbound_count": "{name} - {count, plural, one {# bombe atomique} other {# bombes atomiques}} en approche",
+    "attack_incoming": "Subie",
+    "attack_no_troops_here": "Aucune troupe disponible pour ce front. Amenez-y votre armée avec G.",
+    "attack_outgoing": "Lancée",
+    "attack_reinforcements_coming": "{troops} soldats attaquent tout de suite, {coming} autres marchent vers ce front.",
+    "attack_troops_marching": "{troops} soldats marchent vers ce front et attaqueront en arrivant.",
+    "boat_no_troops_free": "Aucune troupe au repos à embarquer : elles marchent ou combattent toutes.",
+    "boat_target_friendly": "{name} est votre allié : vos troupes attendent sur la côte.",
+    "boat_target_protected": "{name} est encore protégé par la trêve : vos troupes attendent sur la côte.",
+    "hydrogen_bomb_inbound_count": "{name} - {count, plural, one {# bombe H} other {# bombes H}} en approche",
+    "log_label": "Événements de la partie",
+    "mirv_inbound_alarm": "{name} - MIRV EN APPROCHE",
+    "mirv_inbound_alarm_count": "{name} - {count, plural, one {# MIRV} other {# MIRV}} EN APPROCHE",
+    "other_players_count": "{count, plural, one {# autre} other {# autres}}",
+    "see_where": "Voir",
+    "time_to_answer": "{seconds, plural, one {# seconde} other {# secondes}} pour répondre",
+    "trade_ships_captured": "{count, plural, one {# navire marchand perdu} other {# navires marchands perdus}} face à {names}",
+    "transport_plane_shot_down": "Votre avion de transport a été abattu par les chasseurs de {name}.",
+    "under_attack": "{name} vous attaque avec {troops} soldats"
   },
   "featured_stream": {
     "expand": "Agrandir",
@@ -1033,13 +1093,17 @@
     "mins_placeholder": "Mins",
     "nations": "Nations : ",
     "options": "Options",
-    "overtime": "Blitz après (minutes)",
+    "overtime": "Prolongations après (minutes)",
     "random_spawn": "Apparition aléatoire",
     "start": "Commencer la partie",
     "starting": "Lancement…",
     "starting_gold": "Or de départ (En millions)",
     "water_nukes": "Bombes à eau",
-    "win_threshold": "Seuil de victoire (%)"
+    "win_threshold": "Seuil de victoire (%)",
+    "advanced_settings": "Réglages avancés",
+    "bots_high_warning": "Beaucoup de tribus (plus de 400) peut faire ramer les appareils modestes.",
+    "crowd_control": "Crowd Control",
+    "world_events": "Événements mondiaux"
   },
   "game_starting_modal": {
     "code_license": "Code sous licence AGPL-3.0 (sans garantie)",
@@ -1181,11 +1245,12 @@
     "dont_show_again": "Ne plus montrer",
     "ffa_collusion": "Rappel : Il est interdit de faire équipe avec des amis en \"Chacun pour soi\", faites preuve de fairplay",
     "multiplayer_game_paused": "Jeu mis en pause par le créateur du salon",
-    "pvp_immunity_active": "Immunité des joueurs active pour {seconds}s",
+    "pvp_immunity_active": "Trêve de départ : aucun pays ne peut être attaqué pendant {seconds} s. Prenez les terres libres et construisez.",
     "random_spawn": "Le spawn aléatoire est activé. Sélection de l'emplacement de départ pour vous...",
     "random_spawn_spectator": "Apparition aléatoire activée",
-    "singleplayer_game_paused": "Jeu en pause",
-    "catching_up": "Rattrapage..."
+    "singleplayer_game_paused": "Partie en pause. Les ordres donnés maintenant partiront à la reprise.",
+    "catching_up": "Rattrapage...",
+    "truce_over": "La trêve est finie : les pays peuvent maintenant s'attaquer."
   },
   "help_modal": {
     "action_attack_altclick": "Attaquer (quand le clic gauche est configuré pour ouvrir le menu)",
@@ -1283,7 +1348,23 @@
     "ui_wilderness": "Région sauvage",
     "ui_your_team": "Votre équipe :",
     "video_tutorial": "Tutoriel vidéo",
-    "video_tutorial_title": "Tutoriel SovNation"
+    "video_tutorial_title": "Tutoriel SovNation",
+    "action_player_panel": "Ouvrir la fiche du joueur",
+    "army_attack2": "Une attaque contre un pays engage la part de votre armée réglée par le curseur du bas : les troupes présentes sur ce front partent aussitôt, le reste de la part arrive à marche forcée depuis vos troupes libres les plus proches et rejoint l'attaque. Amenez d'abord votre armée avec G pour frapper fort d'un seul coup. Les terres libres sont prises tout de suite par vos troupes les plus proches.",
+    "army_boats2": "Les bateaux embarquent aussitôt vos troupes les plus proches de leur côte. G sur une terre au-delà de la mer le fait pour vous : l'armée se rassemble sur la côte, puis prend la mer.",
+    "army_defence": "Une terre est défendue par les troupes qui se tiennent autour. Là où il n'y a personne, une milice levée sur toute votre armée résiste à moins de la moitié de sa force : une frontière vide cède vite, une frontière bien tenue coûte cher à l'attaquant.",
+    "army_front": "Survolez une frontière, d'un côté ou de l'autre : la bande dorée est le tronçon qu'un clic attaque, et l'étiquette près du curseur compare vos troupes sur ce front avec les leurs. Un clic ne frappe que cette partie du front.",
+    "army_g": "G : placez le curseur sur une partie de votre armée et maintenez G. Cette partie est cerclée d'or et suit le curseur, vite et d'un seul bloc ; relâchez et elle reste là. La flèche montre où elle va, combien de soldats et en combien de temps. Visez la mer et elle se rassemble sur votre côte la plus proche ; visez une terre au-delà de la mer et elle marche jusqu'à la côte puis embarque.",
+    "army_h": "H : toute votre armée rejoint vos frontières, sans limite. Chaque tronçon reçoit des troupes selon la terre qu'il couvre (une petite île, une petite part), deux fois plus face à un pays, et chaque attaque en cours reçoit autant de soldats qu'elle en compte. H libère aussi les troupes placées avec G.",
+    "army_shade2": "Vos troupes se tiennent sur vos terres : la teinte plus sombre de votre couleur montre où. Elles ne bougent que sur votre ordre. Les nouvelles troupes suivent votre dernier ordre : réparties aux frontières (H, et au départ), ou là où vous avez envoyé l'armée (G).",
+    "army_title": "Votre armée",
+    "navy_air": "Les aéroports n'ont pas de chasseurs. Ils commercent par les airs avec tous les autres aéroports, ennemis compris sauf embargo, et lancent des ponts aériens. Les chasseurs ne décollent que des porte-avions.",
+    "navy_carrier": "Un porte-avions garde 5 chasseurs en vol. Ils bombardent les navires ennemis jusqu'à 140 tuiles (un navire de guerre tire jusqu'à 130) et abattent les avions ennemis proches. Même à l'arrêt, il répare vos navires de guerre autour de lui et vos navires marchands proches ne peuvent pas être capturés. Seul face à une flotte, il se replie vers votre port.",
+    "navy_spread": "Les navires achetés ou envoyés ensemble se déploient en formation au lieu de s'empiler sur une seule tuile.",
+    "navy_sub": "Les sous-marins restent cachés, sauf près des navires de guerre, ports ou aéroports ennemis, ou juste après un tir. Ils traquent et torpillent les porte-avions et les barges de débarquement près de leur poste, et plongent pour fuir les navires de guerre.",
+    "navy_title": "Marine et aviation",
+    "navy_triangle": "Chaque navire bat le suivant : le porte-avions bat le navire de guerre, le sous-marin bat le porte-avions, le navire de guerre bat le sous-marin.",
+    "navy_warship": "Les navires de guerre combattent en escadre : ils se rapprochent, tirent sur la même cible, achèvent les navires touchés, poursuivent les fuyards, se portent secours, escortent vos barges et se replient en infériorité. Leurs canons peuvent abattre un chasseur en piqué, plus souvent en groupe serré."
   },
   "host_modal": {
     "anonymous_players": "Joueurs anonymes",
@@ -1297,7 +1378,7 @@
     "hard_nations": "Nations difficiles",
     "host_badge": "Hôte",
     "host_cheats": "Privilèges de l'hôte",
-    "leave_confirmation": "Es-tu sûr.e de vouloir quitter le salon ?",
+    "leave_confirmation": "Voulez-vous vraiment quitter le salon ?",
     "list_lobby_body": "Votre salon apparaîtra dans la liste des salons publics. Il se lancera automatiquement lorsque le timer arrivera à 0 ou lorsqu'il sera plein. Une fois le salon rendu public, vous ne pourrez plus en changer les paramètres.",
     "list_lobby_confirm": "Rendre le salon public",
     "list_lobby_max_players": "Nombre de joueurs max",
@@ -1339,7 +1420,11 @@
     "view_subscriptions": "Voir les abonnements",
     "visibility_private": "Privé",
     "visibility_public": "Public",
-    "waiting": "En attente de joueurs..."
+    "waiting": "En attente de joueurs...",
+    "crowd_control": "Crowd Control",
+    "disable_clan_tags": "Désactiver les tags de clan",
+    "list_lobby_scenario_players": "Joueurs max : {count}, un par nation du scénario",
+    "teams_hidden_anonymized": "Les équipes sont cachées jusqu'au début de la partie"
   },
   "inventory": {
     "equipped": "Équipé",
@@ -1398,7 +1483,37 @@
     "trainTradeGoldPerMin": "Or des trains/min",
     "troops": "Troupes",
     "type": "Type",
-    "warships": "Navires de guerre"
+    "warships": "Navires de guerre",
+    "columns_hint": "Clic droit pour afficher ou masquer des colonnes",
+    "desc_goldIncomePerMin": "Or gagné par minute, toutes sources confondues, en moyenne sur 2 minutes",
+    "desc_maxtroops": "Le maximum de troupes qu'il peut avoir. Augmente avec les terres et les villes",
+    "desc_owned": "Part des terres de la carte",
+    "desc_piracyGoldPerMin": "Or par minute tiré de la capture de navires marchands, en moyenne sur 2 minutes",
+    "desc_playerType": "Joueur, Nation (pays dirigé par l'IA) ou Tribu (bot)",
+    "desc_shipTradeGoldPerMin": "Or par minute venant des navires marchands, en moyenne sur 2 minutes",
+    "desc_trainTradeGoldPerMin": "Or par minute venant des trains, en moyenne sur 2 minutes",
+    "fewer_rows": "Moins de lignes",
+    "group_diplomacy": "Diplomatie",
+    "group_economy": "Économie",
+    "group_identity": "Identité",
+    "group_military": "Militaire",
+    "group_rows": "Lignes",
+    "group_units": "Unités",
+    "mark_ally": "Allié avec vous",
+    "mark_attacking_you": "Vous attaque",
+    "mark_disconnected": "Déconnecté",
+    "mark_embargo": "Embargo contre vous",
+    "mark_traitor": "Traître",
+    "more_rows": "Plus de lignes",
+    "players_alive": "Joueurs en vie",
+    "players_table": "Joueurs",
+    "rows": "Lignes affichées",
+    "rows_auto": "Auto",
+    "settings": "Réglages du classement",
+    "show_neighbours": "Afficher les joueurs classés près de vous",
+    "teams_table": "Équipes",
+    "trend_down": "A reculé ces 30 dernières secondes",
+    "trend_up": "A progressé ces 30 dernières secondes"
   },
   "leaderboard_modal": {
     "clan": "Clan",
@@ -1473,7 +1588,8 @@
     "tutorial": "Tutoriel",
     "user_avatar_alt": "Avatar de {username}",
     "wiki": "Wiki",
-    "munint_credit": "Un projet du club MUN'int"
+    "munint_credit": "Un projet du club MUN'int",
+    "login_apple": "Se connecter avec Apple"
   },
   "map": {
     "achiran": "Achiran",
@@ -1652,7 +1768,17 @@
     "eyeland": "Calque de carte : Ommatrypta (terrain)",
     "eyewater": "Calque de carte : Ommatrypta (eau)",
     "label": "libellé",
-    "brland": "Calque de carte : Brainrot "
+    "brland": "Calque de carte : Brainrot ",
+    "background": "arrière-plan",
+    "brainland": "Terre-Cerveau",
+    "impassable": "infranchissable",
+    "star": "étoile",
+    "w10kland": "Terre-10K",
+    "w10kwater": "Eau-10K",
+    "w2kland": "Terre-2K",
+    "w2kwater": "Eau-2K",
+    "w4kland": "Terre-4K",
+    "w4kwater": "Eau-4K"
   },
   "marketing_consent": {
     "body": "Recevoir les actualités et mises à jour par e-mail. Modifiez à tout moment depuis votre compte.",
@@ -1749,7 +1875,7 @@
     "warning": "AVERTISSEMENT"
   },
   "onboarding": {
-    "got_it": "J'ai compris",
+    "got_it": "Compris",
     "intro_body": "SovNation est un jeu stratégique où l'objectif est de faire grossir votre territoire et de conquérir vos voisins pour prendre le contrôle de la carte.",
     "intro_start": "Commencer",
     "intro_title": "Bienvenue sur SovNation",
@@ -1774,17 +1900,32 @@
       "nation_land_touch": "Maintenant, tapotez sur son territoire, et continuez jusqu'à votre victoire.",
       "nation_touch": "Et enfin : Red Empire. Tapotez sur sa côte puis y envoyer un bateau et causer sa chute.",
       "tribe": "C'est une tribu. Cliquez sur son territoire pour l'attaquer, continuez jusqu'à ce que celui-ci disparaisse.",
-      "tribe_touch": "C'est une tribu. Tapotez sur son territoire pour l'attaquer, continuez jusqu'à ce que celui-ci disparaisse."
+      "tribe_touch": "C'est une tribu. Tapotez sur son territoire pour l'attaquer, continuez jusqu'à ce que celui-ci disparaisse.",
+      "empire": "Le dernier : l'Empire rouge. Cliquez sur sa côte pour envoyer des bateaux jusqu'à sa chute.",
+      "empire_land": "Cliquez maintenant sur ses terres, et continuez jusqu'à sa chute.",
+      "empire_land_touch": "Touchez maintenant ses terres, et continuez jusqu'à sa chute.",
+      "empire_touch": "Le dernier : l'Empire rouge. Touchez sa côte pour envoyer des bateaux jusqu'à sa chute.",
+      "kingdom": "Voici le Royaume de fer, et il vous bombarde depuis son silo à missiles ! Cliquez sur ses terres pour attaquer, et continuez jusqu'à sa chute.",
+      "kingdom_touch": "Voici le Royaume de fer, et il vous bombarde depuis son silo à missiles ! Touchez ses terres pour attaquer, et continuez jusqu'à sa chute.",
+      "nuke": "Le silo est à vous ! Cliquez sur la bombe atomique en bas de l'écran.",
+      "nuke_aim": "Cliquez maintenant sur le port de l'Empire rouge pour le bombarder, ainsi que le navire de guerre à côté.",
+      "nuke_aim_touch": "Touchez maintenant le port de l'Empire rouge pour le bombarder, ainsi que le navire de guerre à côté.",
+      "nuke_reload": "Le silo recharge. Préparez-vous…",
+      "nuke_touch": "Le silo est à vous ! Touchez la bombe atomique en bas de l'écran."
     },
     "step_counter": "Étape {current} sur {total}",
     "won_body": "Vous connaissez les bases. Maintenant, lancez une vraie partie : un guide vous montrera les bâtiments, les alliances, les bombes atomiques et plus encore.",
     "won_title": "Vous avez gagné !"
   },
   "overtime": {
-    "first_place": "1er : {name} ({pct} %)",
-    "started": "Blitz ! Le territoire nécessaire pour gagner diminue de 1% toutes les 2 minutes désormais.",
-    "title": "Blitz",
-    "to_win": "Maintenez > {pct}% pour gagner"
+    "first_place": "1er : {name} {pct} %",
+    "started": "Prolongations ! La part de terres nécessaire pour gagner baisse maintenant chaque minute : la plus grande puissance l'emportera.",
+    "title": "Prolongations",
+    "to_win": "Tenir > {pct} %",
+    "goal": "Objectif",
+    "goal_hint": "Tenez plus de {pct} % des terres du monde pour gagner. À partir de la minute {minute}, la part nécessaire baisse de {drop} % par minute : la plus grande puissance finit par l'emporter.",
+    "goal_hint_fixed": "Tenez plus de {pct} % des terres du monde pour gagner.",
+    "you": "Vous {pct} %"
   },
   "performance_overlay": {
     "avg_60s": "Moy. (60s):",
@@ -1845,7 +1986,12 @@
     "target": "Cibler",
     "trading": "Commerce",
     "traitor": "Traître",
-    "troops": "Troupes"
+    "troops": "Troupes",
+    "cooldown": "{action} (en recharge)",
+    "get_the_look": "Adopter ce style",
+    "get_the_look_hint": "Garder le style de {name} pour l'acheter après la partie",
+    "look_saved": "Gardé",
+    "look_saved_hint": "Le style de {name} est gardé pour après la partie. Cliquez pour l'enlever"
   },
   "player_profile": {
     "current_run": "Run en cours",
@@ -2004,7 +2150,11 @@
     "spectating": "Mode spectateur ! Chargement de la partie...",
     "starting_gold": "Or de départ",
     "title": "Rejoindre un salon privé",
-    "version_mismatch": "Cette partie a été créée avec une version différente. Impossible de rejoindre."
+    "version_mismatch": "Cette partie a été créée avec une version différente. Impossible de rejoindre.",
+    "clan_team_full": "L'équipe de votre clan est complète. Vous entrerez automatiquement si une place se libère.",
+    "clan_team_promoted": "Une place s'est libérée : vous jouez !",
+    "listing_crowd_control_enabled": "Désactivez Crowd Control pour rendre votre salon public.",
+    "listing_max_players_too_high": "Trop de joueurs max pour rendre ce salon public."
   },
   "profile_card": {
     "lifetime_xp": "Exp. de tout temps"
@@ -2537,7 +2687,7 @@
     "close": "Fermer le tutoriel",
     "complete": "Vous êtes prêt ! Bonne chance.",
     "go_to": "Aller",
-    "got_it": "J'ai compris",
+    "got_it": "Compris",
     "hide_for_game": "Cacher pour cette partie",
     "never_show": "Ne plus afficher",
     "skip": "Passer",
@@ -2570,7 +2720,11 @@
       "spawn_wait": "Emplacement choisi ! Vous pouvez encore vous déplacer jusqu’à la fin du compte à rebours — la partie commencera à ce moment-là.",
       "traitor_info": "Les traîtres subissent une forte pénalité de défense pendant 30 secondes, alors soyez prudent.",
       "troop_rate": "Voici votre taux de croissance des troupes. La croissance ralentit et devient orange lorsque vos troupes approchent de la moitié de votre maximum.",
-      "troops": "Gardez un œil sur votre nombre de troupes. Attaquer avec trop peu de troupes vous rend vulnérable : laissez-les se reconstituer entre les attaques."
+      "troops": "Gardez un œil sur votre nombre de troupes. Attaquer avec trop peu de troupes vous rend vulnérable : laissez-les se reconstituer entre les attaques.",
+      "army_front": "Survolez une frontière, d'un côté ou de l'autre : la bande dorée est le tronçon qu'un clic attaque, et l'étiquette compare vos troupes à cet endroit avec les leurs. Cliquez pour ne frapper que cette partie du front.",
+      "army_g": "Maintenez G sur une partie de votre armée : elle est cerclée d'or et suit le curseur, même par-dessus la mer (elle embarque depuis votre côte). Relâchez pour la poster là. Une attaque est la plus forte là où vos troupes se tiennent déjà : amenez-les d'abord.",
+      "army_h": "Appuyez sur H : toute votre armée retourne à vos frontières et fait face aux attaques en cours.",
+      "army_info2": "Votre armée, c'est la teinte plus sombre sur votre pays. Elle ne bouge que sur vos ordres, et les nouvelles troupes suivent votre dernier ordre."
     },
     "step_counter": "Étape {current} sur {total}",
     "step_touch": {
@@ -2586,7 +2740,8 @@
       "send_boat": "Les bateaux transportent vos troupes sur l’eau. Touchez une côte ennemie située de l’autre côté de l’eau pour ouvrir le menu circulaire, puis sélectionnez le bateau.",
       "spawn": "Touchez n’importe où sur la carte pour choisir votre point d’apparition."
     },
-    "title": "Tutoriel"
+    "title": "Tutoriel",
+    "reading_pause": "La partie est en pause pendant que vous lisez."
   },
   "unit_type": {
     "aircraft_carrier": "Porte-avions",
@@ -2602,7 +2757,25 @@
     "missile_silo": "Silo à missiles",
     "port": "Port",
     "sam_launcher": "Lanceur de SAM",
-    "warship": "Navire de guerre"
+    "warship": "Navire de guerre",
+    "airlift": "Pont aérien",
+    "army": "Armée",
+    "cargo_plane": "Avion-cargo",
+    "coastal_battery": "Batterie côtière",
+    "fighter_jet": "Chasseur",
+    "fishery": "Pêcherie",
+    "fleet_order": "Ordre de flotte",
+    "gas_field": "Gisement de gaz",
+    "gold_mine": "Mine d'or",
+    "grain_fields": "Champs de blé",
+    "lumber_camp": "Exploitation forestière",
+    "oil_well": "Puits de pétrole",
+    "plantation": "Plantation",
+    "rare_earth_mine": "Mine de terres rares",
+    "submarine": "Sous-marin nucléaire",
+    "trade_ship": "Navire marchand",
+    "transport_plane": "Avion de transport",
+    "uranium_mine": "Mine d'uranium"
   },
   "update_available": {
     "desktop": "Une nouvelle version d’SovNation est disponible. Elle sera téléchargée en arrière-plan ; une fois prête, rechargez la page depuis la barre de mise à jour.",
@@ -2806,7 +2979,42 @@
     "build_missile_silo_desc": "Construire un silo à missile sous votre curseur.",
     "build_port_desc": "Construire un port sous votre curseur.",
     "build_sam_launcher_desc": "Construire un lanceur SAM sous votre curseur.",
-    "build_warship_desc": "Construire un navire de guerre sous votre curseur."
+    "build_warship_desc": "Construire un navire de guerre sous votre curseur.",
+    "anonymize_cosmetics_disable": "Tout désactiver",
+    "anonymize_cosmetics_mode_desc": "Choisissez les cosmétiques utilisés quand le mode anonyme est actif.",
+    "anonymize_cosmetics_mode_label": "Anonymiser les cosmétiques",
+    "anonymize_cosmetics_random": "Cosmétiques aléatoires",
+    "anonymize_cosmetics_random_loadouts": "Tenues aléatoires",
+    "anonymize_cosmetics_unchanged": "Inchangés",
+    "anonymize_hide_clan_tag_teams_desc": "En mode anonyme, cache votre tag de clan aux autres joueurs dans les parties en équipe, tout en vous regroupant avec votre clan.",
+    "anonymize_hide_clan_tag_teams_label": "Cacher le tag de clan en équipe",
+    "build_hotkey_desc": "Construit sous votre curseur. Répétez la touche sur une unité pour augmenter la quantité de 5 (jusqu'à 50).",
+    "build_multiplier_cycle_desc": "Appuyer plusieurs fois sur une touche de construction fait défiler le multiplicateur (x1 → x5 → x10…)",
+    "build_multiplier_cycle_label": "Multiplicateur par appuis répétés",
+    "donate_gold": "Donner de l'or",
+    "donate_gold_desc": "Ouvre le menu de don d'or pour l'allié ou le coéquipier dont la tuile est sous votre curseur.",
+    "donate_troops": "Donner des troupes",
+    "donate_troops_desc": "Envoie la part de troupes réglée par le curseur d'attaque à l'allié ou au coéquipier dont la tuile est sous votre curseur.",
+    "ground_attack_desc2": "Maintenir : toute votre armée, les troupes les plus proches d'abord, marche vers le curseur et le suit. Relâchez pour la poster là. Sur la mer, elle se rassemble sur votre côte la plus proche ; sur une terre au-delà de la mer, elle y embarque.",
+    "hud_scale_auto": "Automatique",
+    "hud_scale_desc": "Agrandit ou réduit les panneaux du jeu, le classement et les menus. Automatique les agrandit sur les grands écrans. Ils ne dépassent jamais ce que l'écran peut contenir.",
+    "hud_scale_label": "Taille de l'interface",
+    "notification_scale_desc": "Agrandit ou réduit le fil d'événements, les messages et les demandes d'alliance. Automatique les rend un peu plus grands que l'interface sur les grands écrans. Ils ne dépassent jamais ce que l'écran peut contenir.",
+    "notification_scale_label": "Taille des notifications",
+    "performance_overlay_keybind_desc": "Affiche ou masque le relevé de performances en jeu.",
+    "player_panel": "Fiche du joueur",
+    "player_panel_desc": "Ouvre ou ferme la fiche du joueur dont la tuile est sous votre curseur.",
+    "random_name_anon": "Anonyme (ex. AnonQuartz3)",
+    "random_name_style_desc": "Choisissez le format du nom donné par le bouton de nom aléatoire, à côté de votre nom.",
+    "random_name_style_label": "Style de nom aléatoire",
+    "random_name_tribe": "Tribu (ex. Empire romain)",
+    "reduce_motion_desc": "Les éléments apparaissent sur place au lieu de glisser, et rien ne clignote pour le décor. Reprend au départ le réglage de votre système.",
+    "reduce_motion_label": "Réduire les animations",
+    "spread_army": "Répartir l'armée",
+    "spread_army_desc": "Toute votre armée se répartit sur l'ensemble de vos frontières terrestres.",
+    "tab_attention_desc": "Fait clignoter le titre et l'icône de l'onglet quand la partie commence ou qu'il vous reste à choisir votre départ, si l'onglet est en arrière-plan.",
+    "tab_attention_label": "Faire clignoter l'onglet au début de la partie",
+    "tab_crowd_control": "Crowd Control"
   },
   "username": {
     "account_invalid_chars": "Les pseudonymes peuvent uniquement contenir des lettres, chiffres, tirets et espaces.",
@@ -2844,7 +3052,9 @@
     "verified_sub_required_confirm": "Voir la boutique",
     "verified_use": "Utiliser le pseudo vérifié",
     "verified_use_custom": "Revenir à un pseudo personnalisé",
-    "verified_use_hint": "Jouer avec votre pseudo de compte vérifié"
+    "verified_use_hint": "Jouer avec votre pseudo de compte vérifié",
+    "random_name": "Rend votre identité anonyme à chaque partie (nouveau nom, badge de niveau et profil cachés). Le style de nom, les cosmétiques et le tag de clan en équipe se règlent dans les Paramètres.",
+    "random_name_label": "Mode anonyme"
   },
   "win_modal": {
     "died": "Vous êtes mort·e.",
@@ -2865,7 +3075,37 @@
     "territory_pattern": "Achetez une décoration de territoire pour retirer les publicités !",
     "you_won": "Vous avez gagné !",
     "your_team": "Votre équipe a gagné !",
-    "youtube_tutorial": "Besoin d'aide ?"
+    "youtube_tutorial": "Besoin d'aide ?",
+    "conquered_by": "Conquis par {name}",
+    "edit_card": "Modifier ma carte",
+    "eliminated_by": "Éliminé par",
+    "get_look_players": "{n, plural, one {# joueur} other {# joueurs}}",
+    "get_the_look": "Adopter ce style",
+    "loadout_type_cardBackground": "Fond",
+    "loadout_type_cardTitle": "Titre",
+    "loadout_type_cardTracker": "Compteur",
+    "loadout_type_playerCard": "Carte de joueur",
+    "look_owned": "Possédé ✓",
+    "nemesis": "Votre bête noire · {n} fois cette semaine",
+    "nemesis_short": "Bête noire ×{n}",
+    "next_time": "La prochaine fois",
+    "play_again": "Rejouer",
+    "purchase_failed_not_charged": "L'achat a échoué : vous n'avez pas été débité.",
+    "purchase_unconfirmed": "Nous n'avons pas pu confirmer l'achat. Vérifiez votre solde avant de réessayer.",
+    "server_unreachable": "Serveur injoignable. Réessayez.",
+    "sign_in_leaves_game": "Se connecter fait quitter la partie. Se connecter pour acheter ?",
+    "sign_in_to_buy": "Se connecter pour acheter",
+    "stat_land": "Terres tenues",
+    "stat_rank": "Rang",
+    "stat_rank_value": "{rank}ᵉ sur {players}",
+    "stat_team_land": "Terres de votre équipe",
+    "stat_team_rank": "Rang dans votre équipe",
+    "stat_time": "Temps de jeu",
+    "tip_ally": "Un allié, c'est une frontière de moins à défendre : proposez des alliances à vos voisins.",
+    "tip_army": "Les nations attaquent quand elles ont plus de troupes que vous. Quand l'une d'elles masse des troupes à votre frontière, amenez-y votre armée avec G, ou appuyez sur H pour garder toutes vos frontières.",
+    "tip_city": "Vous n'avez construit aucune ville. Chacune relève votre plafond de troupes : sans villes, vos voisins vous dépassent.",
+    "tip_gold": "Il vous restait {gold} d'or non dépensé. Les villes relèvent votre plafond de troupes et les fermes accélèrent le recrutement : dépensez dès que vous pouvez vous en offrir une.",
+    "tip_truce": "Vous êtes tombé juste après la trêve. Pendant la trêve, prenez toutes les terres libres possibles et laissez vos troupes se reformer : les nations frappent d'abord le voisin le plus faible."
   },
   "ios_banner": {
     "got_it": "J'ai compris",
@@ -2908,8 +3148,301 @@
     "my_color": "Ma couleur",
     "solo_kicker": "Contre les nations du monde",
     "source_code": "Code source",
-    "tagline": "Conquiers la carte, une province à la fois",
+    "tagline": "Dirigez votre nation. Redessinez la carte.",
     "tutorial": "Tutoriel",
-    "your_name": "Ton nom"
+    "your_name": "Votre nom",
+    "online_soon": "Les parties en ligne arrivent bientôt. Pour l'instant, jouez en solo.",
+    "soon": "Bientôt"
+  },
+  "army_front": {
+    "them": "En face {troops}",
+    "you": "Vous {troops}"
+  },
+  "army_orders": {
+    "minutes": "{m} min {s}",
+    "seconds": "{s} s",
+    "spread": "Toute l'armée aux frontières · {troops}",
+    "spread_defend": "Toute l'armée aux frontières · {troops} · et contre {count} attaque(s) en cours"
+  },
+  "build_category": {
+    "defense": "Défense",
+    "economy": "Économie",
+    "forces": "Forces",
+    "nuclear": "Nucléaire",
+    "resources": "Ressources"
+  },
+  "cheats": {
+    "close": "Fermer",
+    "done": "Triche activée : {name}",
+    "gold": "+10 M d'or",
+    "instant": "Construction instantanée",
+    "subtitle": "Outils de test, parties solo uniquement",
+    "title": "Triche (solo)",
+    "troops": "Troupes infinies (+1 M tout de suite)",
+    "unlock": "Débloquer la fin de partie"
+  },
+  "fleet_order": {
+    "all": "Tous",
+    "armed": "Cliquez sur la mer pour les envoyer. Échap annule.",
+    "carriers": "Porte-avions",
+    "pick_then_click": "Choisissez les navires et la part, cliquez sur la tuile, puis sur la mer.",
+    "submarines": "Sous-marins",
+    "warships": "Navires de guerre"
+  },
+  "fronts": {
+    "go_hint": "Montrer où l'on se bat",
+    "others": "+{count} autres guerres",
+    "title": "Fronts ({count})",
+    "title_none": "Fronts"
+  },
+  "game_health": {
+    "connection_unstable": "Connexion instable",
+    "connection_unstable_description": "Les mises à jour de la partie arrivent en retard. Votre connexion ou le serveur a peut-être des ralentissements.",
+    "high_latency": "Latence élevée",
+    "high_latency_description": "Votre connexion au serveur est plus lente que d'habitude. Vos actions peuvent mettre plus de temps à arriver.",
+    "performance": "Performances faibles",
+    "performance_description": "Votre appareil peine à suivre la partie. Essayez de baisser les réglages graphiques."
+  },
+  "game_right_sidebar": {
+    "share_link": "Partager le lien"
+  },
+  "lobby_config": {
+    "preset": {
+      "delete": "Supprimer",
+      "delete_failed": "Impossible de supprimer le préréglage",
+      "deleted": "Préréglage supprimé",
+      "load": "Charger",
+      "loaded": "Préréglage chargé",
+      "no_custom_map": "Un préréglage ne peut pas enregistrer une carte personnalisée. Choisissez d'abord une carte du jeu.",
+      "no_presets": "Aucun préréglage enregistré",
+      "placeholder": "Nom du préréglage…",
+      "save": "Enregistrer les réglages actuels",
+      "save_failed": "Impossible d'enregistrer le préréglage",
+      "save_label": "Enregistrer un préréglage",
+      "saved": "Préréglage enregistré",
+      "select": "Choisir un préréglage…",
+      "select_label": "Préréglages enregistrés",
+      "title": "Préréglages"
+    }
+  },
+  "notifications": {
+    "empty": "Aucune nouvelle notification",
+    "friend_request": "Demande d'ami",
+    "new_version": "La version {version} est en ligne !",
+    "title": "Notifications",
+    "view_release_notes": "Voir les nouveautés"
+  },
+  "operations": {
+    "airlift_hint": "Cliquez ici, puis sur la carte : des avions y emmènent cette part de vos troupes depuis votre aéroport ou porte-avions le plus proche.",
+    "airlift_locked": "Nécessite un aéroport ou un porte-avions.",
+    "armed_airlift": "Cliquez là où les avions doivent atterrir. Échap annule.",
+    "armed_fleet": "Cliquez sur la mer là où les navires doivent aller. Échap annule.",
+    "armed_march2": "Cliquez là où l'armée doit aller : vos terres, une frontière ou la mer. Échap annule.",
+    "armies_hint": "Troupes en marche (G, H, renforts)",
+    "find_me": "Trouver mon pays",
+    "find_me_hint": "Revenir à mon pays",
+    "fleet_hint": "Choisissez quels navires et quelle part, puis cliquez sur la mer : ils s'y rendent.",
+    "fleet_locked": "Vous n'avez aucun navire à envoyer.",
+    "hold_borders": "Répartir aux frontières",
+    "hold_borders_hint3": "H : toute votre armée à vos frontières, et contre les attaques en cours.",
+    "march": "Déplacer l'armée",
+    "march_hint3": "Maintenez G sur une partie de votre armée (ou cliquez ici, puis dessus) : elle suit le curseur. Relâchez pour la laisser là.",
+    "pool_hint2": "Troupes au repos : elles défendent là où elles se trouvent. Les nouvelles troupes suivent votre dernier ordre.",
+    "title": "Opérations"
+  },
+  "tab_attention": {
+    "pick_spawn": "Choisissez votre départ !",
+    "starting": "La partie commence !"
+  },
+  "terrain_note": {
+    "frozen": "Terres gelées : marches 2,5 fois plus lentes, attaques plus lentes et plus meurtrières. Les avions les survolent.",
+    "frozen_mountains": "Montagnes gelées : le pire terrain qui soit. Passez par les airs.",
+    "highland": "Hautes terres : les armées y marchent moins vite et les attaques y coûtent plus cher.",
+    "mountains": "Montagnes : très lentes et meurtrières à franchir. Les avions les survolent."
+  },
+  "unit_info": {
+    "ally": "Allié",
+    "health": "État",
+    "troops": "Troupes",
+    "you": "À vous"
+  },
+  "world_event": {
+    "coup": {
+      "ended": "Fin du coup d'État · {region}.",
+      "warning": "Coup d'État en préparation · {region} : un morceau de territoire va faire sécession."
+    },
+    "drought": {
+      "ended": "Fin de la sécheresse · {region}.",
+      "warning": "Sécheresse · {region} : les revenus et la croissance des troupes y baissent."
+    },
+    "earthquake": {
+      "ended": "Fin des répliques · {region}.",
+      "warning": "Séisme · {region} : des troupes sont perdues et des bâtiments endommagés."
+    },
+    "epidemic": {
+      "ended": "Fin de l'épidémie · {region}.",
+      "warning": "Épidémie · {region} : des troupes sont perdues et la croissance y ralentit."
+    },
+    "everywhere": "Monde entier",
+    "flood": {
+      "ended": "Décrue · {region}.",
+      "warning": "Inondations · {region} : les revenus y baissent et les armées marchent moins vite."
+    },
+    "forest_fire": {
+      "ended": "Incendies éteints · {region}.",
+      "warning": "Feux de forêt · {region} : des revenus et des troupes y sont perdus."
+    },
+    "great_cold": {
+      "ended": "Le froid recule · {region}.",
+      "warning": "Grand froid · {region} : la croissance des troupes ralentit et les armées marchent moins vite."
+    },
+    "heatwave": {
+      "ended": "Fin de la canicule · {region}.",
+      "warning": "Canicule · {region} : la croissance des troupes y ralentit."
+    },
+    "hurricane": {
+      "ended": "L'ouragan est passé · {region}.",
+      "warning": "Ouragan en approche · {region} : la croissance des troupes et les revenus y baissent, navires et bâtiments sont malmenés."
+    },
+    "locusts": {
+      "ended": "Les criquets sont partis · {region}.",
+      "warning": "Nuée de criquets · {region} : les revenus et la croissance des troupes y baissent."
+    },
+    "market_crash": {
+      "ended": "Les marchés se sont calmés.",
+      "warning": "Krach boursier : chaque nation va perdre un dixième de son or."
+    },
+    "new_deposit": {
+      "ended": "Gisement épuisé · {region}.",
+      "warning": "Riche gisement découvert · {region} : les terres y rapportent plus d'or pendant un temps."
+    },
+    "pirates": {
+      "ended": "Fin des raids pirates · {region}.",
+      "warning": "Pirates au large · {region} : des navires marchands peuvent être saisis et les débarquements perdent des troupes."
+    },
+    "port_strike": {
+      "ended": "Fin de la grève des ports · {region}.",
+      "warning": "Grève des dockers · {region} : les ports n'y envoient plus de navires marchands."
+    },
+    "resource_boom": {
+      "ended": "Fin du boom · {region}.",
+      "warning": "Boom des ressources · {region} : les sites de ressources y rapportent le double pendant un temps."
+    },
+    "sandstorm": {
+      "ended": "La tempête de sable est retombée · {region}.",
+      "warning": "Tempête de sable · {region} : les armées marchent moins vite et les revenus baissent."
+    },
+    "sea_ice": {
+      "ended": "La glace se disloque · {region}.",
+      "warning": "La mer gèle · {region} : les ports y sont pris par les glaces et les navires sont abîmés."
+    },
+    "sea_storm": {
+      "ended": "La tempête est passée · {region}.",
+      "warning": "Tempête en mer · {region} : les navires subissent des dégâts et des navires marchands peuvent couler."
+    },
+    "tsunami": {
+      "ended": "La mer est redevenue calme · {region}.",
+      "warning": "Tsunami en approche · {region} : bâtiments côtiers et navires sont touchés."
+    },
+    "volcano": {
+      "ended": "Les cendres se sont dissipées · {region}.",
+      "warning": "Éruption volcanique · {region} : ses cendres clouent au sol tous les avions de la zone."
+    }
+  },
+  "world_region": {
+    "alaska": "Alaska",
+    "algeria": "Algérie",
+    "amazon": "Amazonie",
+    "andes": "Andes",
+    "arabia": "Arabie",
+    "argentina": "Argentine",
+    "australia": "Australie",
+    "baltic": "Baltique",
+    "bay_of_bengal": "Golfe du Bengale",
+    "bering": "Mer de Béring",
+    "brazil": "Brésil",
+    "california": "Californie",
+    "canada": "Canada",
+    "caribbean": "Caraïbes",
+    "central_africa": "Afrique centrale",
+    "central_america": "Amérique centrale",
+    "chile": "Chili",
+    "china": "Chine",
+    "china_coast": "Côte chinoise",
+    "congo_basin": "Bassin du Congo",
+    "east_africa": "Afrique de l'Est",
+    "europe": "Europe",
+    "florida": "Floride",
+    "france": "France",
+    "gobi": "Désert de Gobi",
+    "gulf_of_guinea": "Golfe de Guinée",
+    "hudson": "Baie d'Hudson",
+    "iceland": "Islande",
+    "india": "Inde",
+    "indonesia": "Indonésie",
+    "italy": "Italie",
+    "japan": "Japon",
+    "kazakhstan": "Kazakhstan",
+    "malacca": "Détroit de Malacca",
+    "mediterranean": "Méditerranée",
+    "middle_east": "Moyen-Orient",
+    "mississippi": "Mississippi",
+    "mongolia": "Mongolie",
+    "newfoundland": "Terre-Neuve",
+    "niger": "Niger",
+    "nigeria": "Nigeria",
+    "north_atlantic": "Atlantique Nord",
+    "north_pacific": "Pacifique Nord",
+    "north_sea": "Mer du Nord",
+    "norway": "Norvège",
+    "persian_gulf": "Golfe Persique",
+    "peru": "Pérou",
+    "philippines": "Philippines",
+    "sahara": "Sahara",
+    "sahel": "Sahel",
+    "scandinavia": "Scandinavie",
+    "siberia": "Sibérie",
+    "somalia": "Corne de l'Afrique",
+    "south_africa": "Afrique du Sud",
+    "south_asia": "Asie du Sud",
+    "south_atlantic": "Atlantique Sud",
+    "south_australia": "Australie-Méridionale",
+    "southeast_asia": "Asie du Sud-Est",
+    "texas": "Texas",
+    "turkey": "Turquie",
+    "turkmenistan": "Turkménistan",
+    "ukraine": "Ukraine",
+    "us_east_coast": "Côte est des États-Unis",
+    "us_midwest": "Midwest américain",
+    "venezuela": "Venezuela",
+    "west_africa": "Afrique de l'Ouest",
+    "western_australia": "Australie-Occidentale"
+  },
+  "unit_short": {
+    "city": "Ville",
+    "farm": "Ferme",
+    "factory": "Usine",
+    "port": "Port",
+    "airport": "Aéroport",
+    "defense_post": "Poste",
+    "sam_launcher": "SAM",
+    "coastal_battery": "Batterie",
+    "warship": "Navire",
+    "aircraft_carrier": "Porte-avions",
+    "airlift": "Pont aérien",
+    "submarine": "Sous-marin",
+    "missile_silo": "Silo",
+    "atom_bomb": "Atomique",
+    "hydrogen_bomb": "Bombe H",
+    "mirv": "MIRV",
+    "oil_well": "Pétrole",
+    "gas_field": "Gaz",
+    "gold_mine": "Or",
+    "grain_fields": "Blé",
+    "plantation": "Plantation",
+    "fishery": "Pêche",
+    "rare_earth_mine": "Terres rares",
+    "lumber_camp": "Bois",
+    "uranium_mine": "Uranium"
   }
 }

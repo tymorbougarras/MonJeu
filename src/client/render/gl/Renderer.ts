@@ -1474,8 +1474,12 @@ export class GPURenderer {
   }
 
   private isLightCompositingActive(): boolean {
+    // Choosing where to start: the whole world in daylight, so no half of
+    // it hides in the night while the player reads the map.
     this.nightCompositePass.setSun(
-      sunFor(this.dayNightMode, new Date(), this.gameSeconds()),
+      this.inSpawnPhase
+        ? { mode: "off" }
+        : sunFor(this.dayNightMode, new Date(), this.gameSeconds()),
     );
     return (
       this.settings.lighting.enabled || this.nightCompositePass.isSunActive()

@@ -370,6 +370,9 @@ export const GameConfigSchema = z.compile(
     playerTeams: TeamCountConfigSchema.optional(),
     goldMultiplier: zb.float({ min: 0.1, max: 1000 }).nullable().optional(),
     startingGold: zb.uint({ max: 1000000000 }).nullable().optional(),
+    // SovNation: gold each human player opens with, on top of startingGold.
+    // The nations do not get it: they open as before.
+    humanStartingGold: zb.uint({ max: 1000000000 }).nullable().optional(),
     hostCheats: z
       .object({
         infiniteGold: z.boolean().optional(),

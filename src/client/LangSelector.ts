@@ -196,6 +196,10 @@ export class LangSelector extends LitElement {
       "clan-map-view",
       // The flags band's country names.
       "sov-footer",
+      // The home page's own pieces: they render before the language loads.
+      "sov-home",
+      "sov-nav",
+      "sov-country-picker",
     ];
 
     document.title = this.translateText("main.title") ?? document.title;

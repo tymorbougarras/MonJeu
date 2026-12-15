@@ -546,7 +546,13 @@ export class EngineConfig extends Config {
   }
 
   private startingGoldFor(playerInfo: PlayerInfo): Gold {
-    const base = BigInt(this._gameConfig.startingGold ?? 0);
+    let base = BigInt(this._gameConfig.startingGold ?? 0);
+    // SovNation: the price of a first building, for the players only. Given
+    // to the nations too, they all opened with a city and a new player who
+    // built nothing was overrun the minute the truce ended.
+    if (playerInfo.playerType === PlayerType.Human) {
+      base += BigInt(this._gameConfig.humanStartingGold ?? 0);
+    }
     const hc = this._gameConfig.hostCheats;
     if (hc?.startingGold && playerInfo.isLobbyCreator) {
       return base + BigInt(hc.startingGold);

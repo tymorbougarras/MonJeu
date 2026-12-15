@@ -518,4 +518,60 @@ describe("WinModal title and stats", () => {
     expect(modal!.querySelector("[data-win-promo]")).toBeNull();
     expect(modal!.textContent).not.toContain("steam_wishlist.buy_on_steam");
   });
+  it("tells a solo player who conquered them and what to try next time", async () => {
+    const state = {
+      alive: true,
+      updates: {} as Record<number, unknown[]>,
+    };
+    const me = {
+      ...player(80),
+      isAlive: () => state.alive,
+      numTilesOwned: () => (state.alive ? 80 : 0),
+      id: () => "me",
+      gold: () => 300_000n,
+      totalUnitLevels: () => 0,
+    };
+    const rival = {
+      ...player(500),
+      id: () => "fr",
+      displayName: () => "France",
+    };
+    const game = {
+      ...makeGame({ winner: ["team", "Red"] }),
+      myPlayer: () => me,
+      playerViews: () => [rival, me],
+      // Ten seconds after a truce that ended at 190 s.
+      ticks: () => 2000,
+      updatesSinceLastTick: () => state.updates,
+      config: () => ({
+        gameConfig: () => ({
+          rankedType: undefined,
+          gameType: "Singleplayer",
+        }),
+        isReplay: () => false,
+        hasExtendedSpawnImmunity: () => true,
+        numSpawnPhaseTurns: () => 100,
+        spawnImmunityDuration: () => 1800,
+      }),
+    } as unknown as GameView;
+    await open(game);
+    expect(modal!.querySelector("[data-death-debrief]")).toBeNull();
+
+    state.alive = false;
+    state.updates = {
+      [GameUpdateType.ConquestEvent]: [
+        { conquerorId: "fr", conqueredId: "me" },
+      ],
+    };
+    modal!.tick();
+    await vi.waitFor(() =>
+      expect(modal!.querySelector("[data-death-debrief]")).not.toBeNull(),
+    );
+    const debrief = modal!.querySelector("[data-death-debrief]")!;
+    expect(debrief.textContent).toContain("win_modal.conquered_by");
+    expect(debrief.textContent).toContain("win_modal.tip_truce");
+    expect(debrief.textContent).toContain("win_modal.tip_gold");
+    expect(debrief.querySelectorAll("li")).toHaveLength(3);
+    expect(modal!.textContent).toContain("win_modal.play_again");
+  });
 });

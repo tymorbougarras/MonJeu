@@ -33,6 +33,8 @@ export class HeadsUpMessage extends LitElement implements Controller {
   @state()
   private isOvertimeNotice = false;
   private isTruceOver = false;
+  private truceWasOn = false;
+  private truceOverUntil = -1;
   // How long the "truce is over" banner stays up (ticks).
   private static readonly TRUCE_OVER_NOTICE_TICKS = 80;
 
@@ -164,17 +166,18 @@ export class HeadsUpMessage extends LitElement implements Controller {
 
     // The truce ending is the moment the game changes: say so for a few
     // seconds, a new player took the silence for safety.
-    this.isTruceOver = false;
-    if (
+    // Seen as it happens, not counted from the spawn phase's planned length:
+    // a solo game leaves that phase as soon as the player has spawned.
+    const truceOn =
       this.game.config().hasExtendedSpawnImmunity() &&
-      !this.game.inSpawnPhase()
-    ) {
-      const sinceTruceEnd =
-        ticksSinceSpawnEnd - this.game.config().spawnImmunityDuration();
-      this.isTruceOver =
-        sinceTruceEnd >= 0 &&
-        sinceTruceEnd < HeadsUpMessage.TRUCE_OVER_NOTICE_TICKS;
+      !this.game.inSpawnPhase() &&
+      this.game.isSpawnImmunityActive();
+    if (this.truceWasOn && !truceOn && !this.game.inSpawnPhase()) {
+      this.truceOverUntil =
+        this.game.ticks() + HeadsUpMessage.TRUCE_OVER_NOTICE_TICKS;
     }
+    this.truceWasOn = truceOn;
+    this.isTruceOver = this.game.ticks() < this.truceOverUntil;
 
     // Announce overtime in this banner (not the toast, which is a brief
     // notification slot). Window-based rather than a fired-once flag, so a

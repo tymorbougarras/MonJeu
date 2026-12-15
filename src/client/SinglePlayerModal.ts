@@ -160,6 +160,14 @@ const TUTORIAL_DISABLED_UNITS: UnitType[] = [
  * out of reach, and only the Overtime bar ever ended a game.
  */
 const SOLO_WIN_THRESHOLD_TENTHS = 600;
+/**
+ * The player opens a solo game with the price of a first building, so the
+ * first minute holds a choice (a city, a farm, a port, or saving for a
+ * resource) instead of two minutes of waiting for the treasury to fill.
+ * The nations do not get it (humanStartingGold): given to all, they opened
+ * with a city each and overran whoever had not built by the truce's end.
+ */
+const SOLO_STARTING_GOLD = 125_000;
 
 const DEFAULT_OPTIONS = {
   selectedMap: SOV_DEFAULT_MAP,
@@ -1607,7 +1615,7 @@ export class SinglePlayerModal extends BaseModal {
               ? {
                   startingGold: Math.round(this.startingGoldValue * 1_000_000),
                 }
-              : {}),
+              : { humanStartingGold: SOLO_STARTING_GOLD }),
             ...(this.customAlliances
               ? { customAllianceDuration: this.customAllianceMinutes ?? 0 }
               : {}),

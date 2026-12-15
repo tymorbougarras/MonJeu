@@ -20,6 +20,23 @@ const COUNTRIES: Country[] = (
   .sort((a, b) => a.name.localeCompare(b.name));
 
 /**
+ * The country's name in the page's language. Only real country codes have
+ * one; the map's regions (Texas, Quebec, Siberia…) keep their own name.
+ */
+function localName(c: Country, lang: string): string {
+  if (!/^[a-z]{2}$/.test(c.code) || c.code === "aq") return c.name;
+  try {
+    return (
+      new Intl.DisplayNames([lang], { type: "region" }).of(
+        c.code.toUpperCase(),
+      ) ?? c.name
+    );
+  } catch {
+    return c.name;
+  }
+}
+
+/**
  * "Play as a country": pick one of the Earth's nations to play as. You take
  * its flag and its two colours, and that nation leaves the game (there is
  * only one France). A colour of your own can replace the flag's.
@@ -78,11 +95,19 @@ export class SovCountryPicker extends LitElement {
   }
 
   render() {
-    const current = COUNTRIES.find((c) => c.code === this.code);
+    const lang = document.documentElement.lang || "en";
+    const countries =
+      lang === "en"
+        ? COUNTRIES
+        : COUNTRIES.map((c) => ({
+            code: c.code,
+            name: localName(c, lang),
+          })).sort((a, b) => a.name.localeCompare(b.name, lang));
+    const current = countries.find((c) => c.code === this.code);
     const q = this.query.trim().toLowerCase();
     const list = q
-      ? COUNTRIES.filter((c) => c.name.toLowerCase().includes(q))
-      : COUNTRIES;
+      ? countries.filter((c) => c.name.toLowerCase().includes(q))
+      : countries;
     return html`
       <div class="sn-country">
         <label class="sn-label">${translateText("sovnation.play_as")}</label>
