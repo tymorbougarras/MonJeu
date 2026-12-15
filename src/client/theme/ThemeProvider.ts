@@ -39,6 +39,12 @@ export interface Theme {
   defendedBorderColors(territoryColor: Colord): { light: Colord; dark: Colord };
   focusedBorderColor(): Colord;
   spawnHighlightColor(): Colord;
+  /**
+   * SovNation: give the human `id` (no country, no colour of their own) the
+   * vivid pair colour farthest from `neighbours`. False when the theme has
+   * no such pairs (colour-blind palette).
+   */
+  pinHumanColor?(id: string, neighbours: readonly Colord[]): boolean;
 }
 
 /**
@@ -95,6 +101,7 @@ export class SettingsTheme implements Theme {
   private humanPairAllocator: ColorAllocator;
   private nationPairAllocator: ColorAllocator;
   private pairSecondary = new Map<string, Colord>();
+  private pinnedHumans = new Map<string, Colord>();
   private teamPalettes: Map<Team, Colord[]>;
   private teamPlayerColors = new Map<string, Colord>();
 
@@ -183,6 +190,8 @@ export class SettingsTheme implements Theme {
       return this.teamColorForPlayer(team, player.id());
     }
     if (player.type() === PlayerType.Human) {
+      const pinned = this.pinnedHumans.get(player.id());
+      if (pinned !== undefined) return pinned;
       if (!this.twoTone)
         return this.humanColorAllocator.assignColor(player.id());
       // Playing as a country: its flag's colours.
@@ -202,6 +211,28 @@ export class SettingsTheme implements Theme {
     const tones = flagTones(player.cosmetics?.flag);
     if (tones !== null) return tones.primary;
     return this.nationPairAllocator.assignColor(player.id());
+  }
+
+  pinHumanColor(id: string, neighbours: readonly Colord[]): boolean {
+    if (!this.twoTone || neighbours.length === 0) return false;
+    // Vivid pairs only: the colour farthest from everything around is
+    // otherwise a muddy brown that reads as nobody's.
+    const vivid = SOFT_PAIRS.map((p) => p.primary).filter((c) => {
+      const { l, c: chroma } = c.toLch();
+      return chroma >= 30 && l >= 35 && l <= 78;
+    });
+    if (vivid.length === 0) return false;
+    let best = vivid[0];
+    let bestGap = -1;
+    for (const c of vivid) {
+      const gap = Math.min(...neighbours.map((n) => c.delta(n)));
+      if (gap > bestGap) {
+        bestGap = gap;
+        best = c;
+      }
+    }
+    this.pinnedHumans.set(id, best);
+    return true;
   }
 
   /**
