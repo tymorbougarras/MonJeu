@@ -3156,7 +3156,9 @@
     "hud_theme": "Thème de l'interface",
     "hud_theme_desc": "Les couleurs des panneaux, menus et alertes du jeu.",
     "hud_theme_light": "Clair",
-    "hud_theme_dark": "Sombre"
+    "hud_theme_dark": "Sombre",
+    "top_troops_hint": "Vos troupes, sur le maximum que votre territoire peut nourrir, et combien en arrivent chaque seconde.",
+    "top_gold_hint": "Votre or : il paie chaque bâtiment et chaque unité."
   },
   "army_front": {
     "them": "En face {troops}",

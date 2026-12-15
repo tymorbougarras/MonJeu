@@ -1478,3 +1478,206 @@ body.in-game .sov-unit-facts > span {
   gap: 4px;
   font-variant-numeric: tabular-nums;
 }
+
+/* ------------------------------------------------------------- top bar */
+/* SovNation overhaul (15 Dec 2026): from lg one bar along the top. Left:
+   country, troops, gold (sov-top-stats). Middle: the goal (overtime-panel,
+   laid out on one line). Right: the clock and the round buttons
+   (game-right-sidebar's aside). The pieces inside drop their own panel:
+   the bar is the panel. */
+@media (min-width: 64rem) {
+  body.in-game #sov-top-bar {
+    position: relative;
+    border-radius: var(--hud-radius) !important;
+  }
+  body.in-game #sov-top-bar game-right-sidebar,
+  body.in-game #sov-top-bar game-right-sidebar > div {
+    display: contents !important;
+  }
+  body.in-game #sov-top-bar .hud-panel {
+    background: none !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    animation: none !important;
+  }
+  body.in-game #sov-top-bar game-right-sidebar aside {
+    order: 3;
+    margin-left: auto;
+    padding: 0 !important;
+    transform: none !important;
+  }
+  body.in-game #sov-top-bar game-right-sidebar [data-game-timer] {
+    min-width: 3.6em;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: rgb(var(--hud-text));
+  }
+  body.in-game #sov-top-bar overtime-panel {
+    order: 2;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    display: flex !important;
+    justify-content: center;
+  }
+  body.in-game #sov-top-bar overtime-panel:empty,
+  body.in-game #sov-top-bar overtime-panel[style*="none"] {
+    visibility: hidden;
+  }
+  /* Two lines in the bar's height: the goal and where you stand over a
+     thin bar across both. */
+  body.in-game #sov-top-bar overtime-panel > div.hud-panel.max-lg\:hidden {
+    display: grid !important;
+    grid-template-columns: max-content minmax(0, max-content);
+    align-items: center;
+    gap: 4px 16px !important;
+    padding: 0 !important;
+    width: auto;
+    max-width: 100%;
+    font-size: 13px;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+  body.in-game #sov-top-bar overtime-panel > div.hud-panel.max-lg\:hidden > * {
+    width: auto !important;
+    min-width: 0;
+  }
+  body.in-game #sov-top-bar overtime-panel > div.hud-panel.max-lg\:hidden > :first-child {
+    grid-area: 1 / 1;
+    gap: 8px;
+  }
+  body.in-game
+    #sov-top-bar
+    overtime-panel
+    > div.hud-panel.max-lg\:hidden
+    > :nth-child(2) {
+    grid-area: 2 / 1 / 3 / 3;
+    height: 6px;
+  }
+  body.in-game
+    #sov-top-bar
+    overtime-panel
+    > div.hud-panel.max-lg\:hidden
+    > :nth-child(3) {
+    grid-area: 1 / 2;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    gap: 10px;
+    overflow: hidden;
+    font-size: 12px;
+  }
+  body.in-game
+    #sov-top-bar
+    overtime-panel
+    > div.hud-panel.max-lg\:hidden
+    > :nth-child(3)
+    > span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  body.in-game #sov-top-bar doomsday-clock-panel {
+    order: 2;
+  }
+  /* The warnings pill (low performance...) sits under the bar. */
+  body.in-game game-health-indicators {
+    top: 4.25rem !important;
+  }
+}
+
+sov-top-stats .sov-top-stats {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: rgb(var(--hud-text));
+}
+sov-top-stats .sov-top-country {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 11rem;
+  font-family: var(--font-title);
+  font-size: 22px;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--hud-title);
+}
+sov-top-stats .sov-top-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+sov-top-stats .sov-top-swatch {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgb(var(--hud-fg) / 0.35);
+}
+sov-top-stats .sov-top-troops,
+sov-top-stats .sov-top-gold {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgb(var(--hud-fg) / 0.06);
+  box-shadow: inset 0 0 0 1px var(--hud-hairline);
+  font-weight: 700;
+  font-size: 15px;
+}
+sov-top-stats .sov-top-troops > of-icon,
+sov-top-stats .sov-top-gold > of-icon {
+  color: var(--hud-acc);
+}
+sov-top-stats .sov-top-gold {
+  color: var(--hud-gold);
+}
+sov-top-stats .sov-top-gold > of-icon {
+  color: var(--hud-gold);
+}
+sov-top-stats .sov-top-figures {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 3px;
+}
+sov-top-stats .sov-top-value {
+  line-height: 1;
+}
+sov-top-stats .sov-top-cap {
+  font-weight: 500;
+  color: rgb(var(--hud-text) / 0.6);
+}
+sov-top-stats .sov-top-bar {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 6.5rem;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(var(--hud-fg) / 0.12);
+}
+sov-top-stats .sov-top-fill {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  border-radius: inherit;
+  background: var(--hud-acc);
+  transition: width 200ms var(--hud-ease, ease-out);
+}
+sov-top-stats .sov-top-fill.is-out {
+  background: #e0892f;
+}
+sov-top-stats .sov-top-troops[data-alert] .sov-top-bar {
+  background: rgb(194 38 79 / 0.35);
+}
+sov-top-stats .sov-top-rate {
+  font-size: 13px;
+  color: var(--hud-good);
+}
+sov-top-stats .sov-top-rate[data-falling] {
+  color: var(--hud-bad);
+}

@@ -3637,6 +3637,8 @@
     "soon": "Soon",
     "source_code": "Source code",
     "tagline": "Lead your nation. Redraw the map.",
+    "top_gold_hint": "Your gold: it pays for every building and unit.",
+    "top_troops_hint": "Your troops, out of the most your land can hold, and how many join each second.",
     "tutorial": "Tutorial",
     "your_name": "Your name"
   },
