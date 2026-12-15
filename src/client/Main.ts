@@ -232,9 +232,7 @@ import "./components/PlayPage";
 import "./sovnation/SovFooter";
 import "./sovnation/SovHome";
 import "./sovnation/SovNav";
-import { applyHudTheme } from "./sovnation/HudTheme";
-import { startSovBackdrop } from "./sovnation/SovBackdrop";
-import { startSovTransitions } from "./sovnation/SovTransition";
+import { startDaShell } from "./sovnation/DaShell";
 import "./components/baseComponents/Button";
 import "./components/baseComponents/Modal";
 import "./styles.css";
@@ -242,8 +240,8 @@ import "./styles/core/typography.css";
 import "./styles/core/variables.css";
 import "./styles/layout/container.css";
 import "./styles/layout/header.css";
-import "./styles/sovnation/theme.css";
 import "./styles/sovnation/hud.css";
+import "./styles/da/index.css";
 
 type RampUserProfile = { format: "UUP1"; heid: { sha256: string } };
 
@@ -469,7 +467,9 @@ class Client {
     // See PagePin.ts.
     capturePagePin();
     applyHudOpacity(this.userSettings.hudOpacity());
-    applyHudTheme();
+    // One mode only (Tymor, 15 Dec 2026): the in-game panels stay light
+    // until they move to the art directions too.
+    document.documentElement.classList.add("sov-hud-light");
     applyHudScale(this.userSettings);
     applyReducedMotion(this.userSettings);
 
@@ -2852,8 +2852,7 @@ const bootstrap = () => {
   initLayout();
   void new Client().initialize();
   initNavigation();
-  startSovBackdrop();
-  startSovTransitions();
+  startDaShell();
   prefetchGameClient();
   prefetchModals();
 

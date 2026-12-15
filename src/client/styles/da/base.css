@@ -1,0 +1,377 @@
+/* The ground every screen stands on, in whichever art direction is on:
+ * the page, text, cursors, fields, sliders, focus, and the small set of
+ * building blocks the SovNation screens are made of (.da-panel, .da-btn,
+ * .da-lab…). Only tokens (tokens.css) here.
+ */
+
+html {
+  background: var(--da-page-bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  font-family: var(--da-font);
+  font-weight: var(--da-body-weight);
+  letter-spacing: var(--da-tracking);
+  color: var(--da-ink);
+  /* Transparent: the menus' backdrop (#da-bg) sits under it. */
+  background: transparent !important;
+  cursor: var(--da-cursor);
+}
+
+/* Subtle custom cursors: the same small arrow in the direction's colours,
+   tinted on what can be clicked. Text fields keep the text cursor. */
+:where(
+  button,
+  a[href],
+  [role="button"],
+  [role="tab"],
+  [role="radio"],
+  [role="option"],
+  [role="switch"],
+  summary,
+  select,
+  label[for],
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="range"],
+  input[type="color"]
+):not(:disabled),
+.cursor-pointer,
+[class*="cursor-pointer"] {
+  cursor: var(--da-cursor-pointer) !important;
+}
+:where(
+  input:not([type]),
+  input[type="text"],
+  input[type="search"],
+  input[type="number"],
+  input[type="email"],
+  input[type="password"],
+  textarea
+) {
+  cursor: text;
+}
+:disabled,
+[aria-disabled="true"] {
+  cursor: var(--da-cursor) !important;
+}
+
+::selection {
+  background: var(--da-acc-soft);
+  color: inherit;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--da-faint) transparent;
+}
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--da-faint);
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+:focus-visible {
+  outline: 2px solid var(--da-acc);
+  outline-offset: 2px;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--da-font-title);
+  letter-spacing: var(--da-title-tracking);
+}
+
+/* ---------------------------------------------------------------- fields */
+
+:where(
+  input:not([type]),
+  input[type="text"],
+  input[type="search"],
+  input[type="number"],
+  input[type="email"],
+  input[type="password"],
+  textarea,
+  select
+) {
+  font-family: var(--da-field-font);
+  color: var(--da-ink);
+  background: var(--da-field-bg);
+  box-shadow: var(--da-field-shadow);
+  border: 0;
+  border-radius: var(--da-field-radius);
+  transition:
+    box-shadow var(--da-t-fast) var(--da-ease),
+    background var(--da-t-fast) var(--da-ease);
+}
+:where(
+  input:not([type]),
+  input[type="text"],
+  input[type="search"],
+  input[type="number"],
+  input[type="email"],
+  input[type="password"],
+  textarea,
+  select
+):focus {
+  outline: none;
+  box-shadow: var(--da-field-focus);
+}
+::placeholder {
+  color: var(--da-faint);
+  opacity: 1;
+}
+select option {
+  background: var(--da-page-bg);
+  color: var(--da-ink);
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--da-acc);
+}
+
+/* A drawn check box (option cards). */
+.da-check {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  color: var(--da-acc-ink);
+  background: var(--da-field-bg);
+  box-shadow: inset 0 0 0 1.5px var(--da-line);
+  border-radius: calc(var(--da-radius-key) + 1px);
+  transition:
+    background var(--da-t-fast) var(--da-ease),
+    box-shadow var(--da-t-fast) var(--da-ease),
+    transform var(--da-t-med) var(--da-spring);
+}
+.da-check.is-on {
+  background: var(--da-acc);
+  box-shadow: none;
+  animation: var(--da-anim-pop);
+}
+
+/* Sliders: a thin track and the direction's thumb (iOS white knob, a
+   bordeaux seal, an amber bar). */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  height: 28px;
+  accent-color: var(--da-acc);
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 6px;
+  background: var(--da-track);
+}
+input[type="range"]::-moz-range-track {
+  height: 6px;
+  border-radius: 6px;
+  background: var(--da-track);
+}
+input[type="range"]::-moz-range-progress {
+  height: 6px;
+  border-radius: 6px;
+  background: var(--da-acc);
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: var(--da-thumb-size);
+  height: var(--da-thumb-size);
+  margin-top: calc(3px - var(--da-thumb-size) / 2);
+  border: 0;
+  border-radius: var(--da-thumb-radius);
+  background: var(--da-thumb);
+  box-shadow: var(--da-thumb-shadow);
+  transition: transform var(--da-t-fast) var(--da-spring);
+}
+input[type="range"]::-moz-range-thumb {
+  width: var(--da-thumb-size);
+  height: var(--da-thumb-size);
+  border: 0;
+  border-radius: var(--da-thumb-radius);
+  background: var(--da-thumb);
+  box-shadow: var(--da-thumb-shadow);
+}
+input[type="range"]:active::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+
+/* ------------------------------------------------------- building blocks */
+
+/* A surface: frosted glass, a sheet of old paper, or smoked glass with
+   amber brackets. */
+.da-panel {
+  position: relative;
+  isolation: isolate;
+  color: var(--da-ink);
+  background: var(--da-surface);
+  background-size: var(--da-surface-size);
+  box-shadow: var(--da-surface-shadow);
+  border-radius: var(--da-radius);
+  -webkit-backdrop-filter: var(--da-surface-fx);
+  backdrop-filter: var(--da-surface-fx);
+}
+.da-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--da-sheen);
+  pointer-events: none;
+  z-index: -1;
+}
+.da-panel::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  background: var(--da-brackets);
+  pointer-events: none;
+}
+:root:not(.reduce-motion) .da-panel.da-enter::after {
+  animation: da-crise-brackets var(--da-t-slow) var(--da-spring) both;
+}
+
+.da-lab {
+  font-family: var(--da-font-label);
+  font-weight: var(--da-label-weight);
+  font-size: var(--da-label-size);
+  text-transform: var(--da-label-case);
+  letter-spacing: var(--da-label-tracking);
+  color: var(--da-sub);
+}
+.da-num {
+  font-family: var(--da-font-num);
+  font-weight: var(--da-num-weight);
+  font-variant-numeric: tabular-nums;
+}
+.da-note {
+  font-family: var(--da-font-note);
+  font-size: var(--da-note-size);
+}
+.da-title {
+  font-family: var(--da-font-title);
+  font-weight: var(--da-title-weight);
+  letter-spacing: var(--da-title-tracking);
+  text-transform: var(--da-title-case);
+}
+
+/* Buttons: capsules of glass, ink outlines on paper, amber-lit frames. */
+.da-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  font-family: var(--da-font);
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--da-ctl-ink);
+  background: var(--da-ctl-bg);
+  box-shadow: var(--da-ctl-shadow);
+  border: 0;
+  border-radius: var(--da-radius-ctl);
+  transition:
+    transform var(--da-t-fast) var(--da-spring),
+    background var(--da-t-fast) var(--da-ease),
+    box-shadow var(--da-t-fast) var(--da-ease),
+    filter var(--da-t-fast) var(--da-ease),
+    color var(--da-t-fast) var(--da-ease);
+}
+.da-btn:hover:not(:disabled) {
+  background: var(--da-ctl-hover-bg);
+  transform: var(--da-hover);
+  filter: var(--da-hover-filter);
+}
+.da-btn:active:not(:disabled) {
+  transform: var(--da-press);
+  transition-duration: 60ms;
+}
+.da-btn:disabled {
+  opacity: 0.5;
+}
+.da-btn.is-pri {
+  color: var(--da-pri-ink);
+  background: var(--da-pri-bg);
+  box-shadow: var(--da-pri-shadow);
+}
+.da-btn.is-pri:hover:not(:disabled) {
+  background: var(--da-pri-bg);
+  filter: brightness(1.06) var(--da-hover-filter);
+}
+.da-btn.is-danger {
+  color: var(--da-danger-ink);
+  background: var(--da-danger-bg);
+  box-shadow: var(--da-danger-shadow);
+}
+.da-btn.is-sm {
+  min-height: 32px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+.da-btn.is-round {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: var(--da-round-radius, 50%);
+}
+
+/* A keyboard key. */
+.da-key {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  font-family: var(--da-font-num);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--da-key-ink);
+  background: var(--da-key-bg);
+  box-shadow: inset 0 0 0 1.2px var(--da-key-line);
+  border-radius: var(--da-radius-key);
+}
+
+.da-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 14px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--da-sub);
+  background: var(--da-ctl-bg);
+  box-shadow: var(--da-ctl-shadow);
+  border-radius: var(--da-radius-ctl);
+}
+
+/* An icon from the game's own small set, drawn in the text colour. */
+.da-ic {
+  display: inline-block;
+  flex: none;
+  width: var(--s, 18px);
+  height: var(--s, 18px);
+  background: currentColor;
+  -webkit-mask: var(--i) center / contain no-repeat;
+  mask: var(--i) center / contain no-repeat;
+}

@@ -1,0 +1,311 @@
+/* The three animation packs (tokens.css names them per direction):
+ *
+ *  atlas    iOS: springs, a slight scale, a blur that clears.
+ *  dossier  paper: sheets that slide in tilted and settle, stamps pressed.
+ *  crise    tactical: a screen opening from its middle line, a short
+ *           flicker, read-outs sliding in from the side.
+ *
+ * Every rule that animates reads var(--da-anim-*), so the same element
+ * moves the right way in each direction. Reduce motion stills all of it.
+ */
+
+/* ----------------------------------------------------------------- atlas */
+
+@keyframes da-atlas-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.95);
+    filter: blur(8px);
+  }
+  60% {
+    filter: blur(0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+@keyframes da-atlas-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+    filter: blur(5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+@keyframes da-atlas-page {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+    filter: blur(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+@keyframes da-atlas-item {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* A notification drops in from above, as on an iPhone. */
+@keyframes da-atlas-toast {
+  from {
+    opacity: 0;
+    transform: translateY(-18px) scale(0.9);
+    filter: blur(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+/* --------------------------------------------------------------- dossier */
+
+/* A sheet laid on the desk: slides in tilted, overshoots a hair, settles. */
+@keyframes da-dossier-in {
+  from {
+    opacity: 0;
+    transform: translate(-10px, 22px) rotate(-2.6deg);
+  }
+  65% {
+    opacity: 1;
+    transform: translate(0, -2px) rotate(0.35deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes da-dossier-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) rotate(-1.2deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* A page of the file slides over from the right, like a turned sheet. */
+@keyframes da-dossier-page {
+  from {
+    opacity: 0;
+    transform: translateX(46px) rotate(1.4deg);
+  }
+  70% {
+    opacity: 1;
+    transform: translateX(-3px) rotate(-0.2deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes da-dossier-item {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* A telegram pushed in from the right edge, landing a little askew. */
+@keyframes da-dossier-toast {
+  from {
+    opacity: 0;
+    transform: translateX(120%) rotate(5deg);
+  }
+  70% {
+    opacity: 1;
+    transform: translateX(-6px) rotate(calc(var(--tilt, 0deg) - 0.8deg));
+  }
+  to {
+    opacity: 1;
+    transform: rotate(var(--tilt, 0deg));
+  }
+}
+/* A rubber stamp: comes down big, hits, bounces back to its size. */
+@keyframes da-dossier-stamp {
+  from {
+    opacity: 0;
+    transform: scale(1.9) rotate(calc(var(--tilt, 0deg) - 8deg));
+  }
+  55% {
+    opacity: 1;
+    transform: scale(0.94) rotate(var(--tilt, 0deg));
+  }
+  to {
+    opacity: 1;
+    transform: rotate(var(--tilt, 0deg));
+  }
+}
+/* Typewriter: the line appears letter by letter (steps of one character). */
+@keyframes da-dossier-type {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+/* ----------------------------------------------------------------- crise */
+
+/* A screen switched on: opens from its middle line, then flickers once. */
+@keyframes da-crise-in {
+  0% {
+    opacity: 0;
+    clip-path: inset(49% 0 49% 0);
+  }
+  12% {
+    opacity: 1;
+    clip-path: inset(49% 0 49% 0);
+  }
+  62% {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+  70% {
+    opacity: 0.55;
+  }
+  78%,
+  100% {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes da-crise-pop {
+  0% {
+    opacity: 0;
+    clip-path: inset(0 50% 0 50%);
+  }
+  70% {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+  80% {
+    opacity: 0.6;
+  }
+  100% {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+}
+/* A page scanned in from the top. */
+@keyframes da-crise-page {
+  from {
+    opacity: 0.2;
+    clip-path: inset(0 0 100% 0);
+    filter: brightness(1.8);
+  }
+  70% {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+    filter: brightness(1.15);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+    filter: none;
+  }
+}
+@keyframes da-crise-item {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+  50% {
+    opacity: 0.4;
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* A journal line sliding in from the right, then a blink. */
+@keyframes da-crise-toast {
+  0% {
+    opacity: 0;
+    transform: translateX(28px);
+    clip-path: inset(0 0 0 100%);
+  }
+  65% {
+    opacity: 1;
+    transform: none;
+    clip-path: inset(0 0 0 0);
+  }
+  75% {
+    opacity: 0.5;
+  }
+  85%,
+  100% {
+    opacity: 1;
+    transform: none;
+    clip-path: inset(0 0 0 0);
+  }
+}
+/* The amber brackets slide out to the corners. */
+@keyframes da-crise-brackets {
+  from {
+    inset: 30%;
+    opacity: 0;
+  }
+  to {
+    inset: -1px;
+    opacity: 1;
+  }
+}
+/* A live dot. */
+@keyframes da-crise-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+/* --------------------------------------------------------------- shared */
+
+@keyframes da-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes da-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Reduce motion: nothing moves, things just appear. */
+:root.reduce-motion,
+:root.reduce-motion *,
+:root.reduce-motion *::before,
+:root.reduce-motion *::after,
+.reduce-motion,
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after {
+  animation-duration: 1ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 1ms !important;
+}

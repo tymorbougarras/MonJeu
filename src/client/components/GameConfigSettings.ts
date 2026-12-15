@@ -31,20 +31,18 @@ import "./map/MapPicker";
 import { translateText } from "../Utils";
 import type { MapPicker } from "./map/MapPicker";
 
-const ACTIVE_CARD =
-  "bg-malibu-blue/20 border-malibu-blue/50 shadow-[var(--shadow-malibu-blue)]";
+// The art directions draw the cards (styles/da/menus.css: .da-card).
+const ACTIVE_CARD = "da-card is-sel";
 // On/off cards (options, units, sliders) wear a quieter "on" than the
 // single choices (map, difficulty, mode): many of them are on at once.
-const ON_CARD = "bg-malibu-blue/20 border-malibu-blue/40 sn-on";
-const INACTIVE_CARD =
-  "bg-white/5 border-white/10 hover:bg-white/10 hover:border-white/20";
+const ON_CARD = "da-card is-on";
+const INACTIVE_CARD = "da-card";
 
-const DISABLED_CARD =
-  "w-full rounded-xl border transition-all duration-200 opacity-30 grayscale cursor-not-allowed bg-white/5 border-white/5";
+const DISABLED_CARD = "w-full da-card is-disabled";
 
 function cardClass(active: boolean, extra = "", onOff = false): string {
   const on = onOff ? ON_CARD : ACTIVE_CARD;
-  return `w-full rounded-xl border cursor-pointer transition-all duration-200 active:scale-95 ${extra} ${active ? on : INACTIVE_CARD}`;
+  return `w-full cursor-pointer ${extra} ${active ? on : INACTIVE_CARD}`;
 }
 
 const CARD_LABEL_CLASS =

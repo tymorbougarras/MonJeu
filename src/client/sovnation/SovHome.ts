@@ -1,19 +1,17 @@
-import { assetUrl } from "@sovnation/shared/AssetUrls";
-import { LitElement, html } from "lit";
-import { customElement } from "lit/decorators.js";
+import { LitElement, html, nothing } from "lit";
+import { customElement, state } from "lit/decorators.js";
+import manifest from "resources/maps/world4000/manifest.json";
 import { whenModalLoaded } from "../LazyModals";
 import type { UsernameInput } from "../UsernameInput";
 import { translateText } from "../Utils";
+import { currentDa, onDaChange, type Da } from "./Da";
+import { DA_GLOBE, daIcon } from "./DaIcons";
 import { PLAY_AGAIN_KEY } from "./PlayAgain";
 import "./SovCountryPicker";
 
-/**
- * SovNation's homepage, written from scratch. Left: the emblem (a pixel
- * globe turning in MUN'int-style laurels) and the name. Right: your player
- * name and the doors — create or join a game with friends first, then solo
- * and the tutorial. It keeps the
- * #page-play id that Navigation.ts shows and hides.
- */
+/** The nations of the Earth map, for the homepage's "N nations". */
+const NATIONS = (manifest.nations as unknown[]).length;
+
 /**
  * The static test build (scripts/sovnation/buildStatic.ts) has no game
  * server: only solo works there, so online play shows as coming soon.
@@ -24,10 +22,30 @@ export function isSoloOnlyBuild(): boolean {
   );
 }
 
+/**
+ * SovNation's homepage in the three art directions (Da.ts). Left: the
+ * emblem, the name, a line and three facts. Right: one card to get into a
+ * game: your name, your nation, Play solo, then the online doors and the
+ * tutorial. The map of the game is the backdrop (#da-bg in index.html).
+ * It keeps the #page-play id that Navigation.ts shows and hides.
+ */
 @customElement("sov-home")
 export class SovHome extends LitElement {
+  @state() private da: Da = currentDa();
+  private stopDa?: () => void;
+
   createRenderRoot() {
     return this;
+  }
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    this.stopDa = onDaChange((da) => (this.da = da));
+  }
+
+  disconnectedCallback(): void {
+    this.stopDa?.();
+    super.disconnectedCallback();
   }
 
   private canPlay(): boolean {
@@ -64,103 +82,116 @@ export class SovHome extends LitElement {
     document.dispatchEvent(new CustomEvent("start-tutorial"));
   };
 
+  private emblem() {
+    return html`<div class="da-emblem" aria-hidden="true">
+      ${this.da === "crise" ? daIcon("target", 30) : DA_GLOBE}
+    </div>`;
+  }
+
+  private renderTitle() {
+    return html`<h1 class="da-home-title" aria-label="SovNation">
+      <span aria-hidden="true">Sov<span>Nation</span></span>
+    </h1>`;
+  }
+
+  /** The top of the card: a filing form in the Dossier direction. */
+  private cardHead() {
+    if (this.da !== "dossier") return nothing;
+    return html`<span class="da-stamp"
+        >${translateText("sovnation.home.dossier_stamp")}</span
+      >
+      <span class="da-lab"
+        >${translateText("sovnation.home.dossier_kicker")}</span
+      >
+      <h2 class="da-home-card-title da-title">
+        ${translateText("sovnation.home.dossier_head")}
+      </h2>`;
+  }
+
   render() {
-    const sprite = assetUrl("images/SovEmblemSprite.png");
     const soloOnly = isSoloOnlyBuild();
+    const soon = soloOnly
+      ? html`<span class="da-soon">${translateText("sovnation.soon")}</span>`
+      : nothing;
+    const nameLabel =
+      this.da === "dossier"
+        ? translateText("sovnation.home.dossier_name")
+        : translateText("sovnation.your_name");
     return html`
-      <section id="page-play" class="sn-home">
+      <section id="page-play" class="da-home" data-da-home=${this.da}>
         <rewards-modal class="absolute"></rewards-modal>
         <!-- Kept for Main.ts, which drives the public-lobby feed and join
              state through it; SovNation shows its own buttons instead. -->
         <game-mode-selector hidden></game-mode-selector>
 
-        <!-- Left: the emblem and the name. -->
-        <div class="sn-col sn-col-brand">
-          <div class="sn-emblem" aria-hidden="true">
-            <span class="sn-emblem-halo"></span>
-            <span
-              class="sn-emblem-sprite"
-              style="background-image: url(${sprite})"
-            ></span>
-            <span class="sn-emblem-shine"></span>
+        <div class="da-home-brand">
+          ${this.emblem()} ${this.renderTitle()}
+          <p class="da-home-tagline">
+            ${translateText(`sovnation.home.tagline_${this.da}`, {
+              n: NATIONS,
+            })}
+          </p>
+          <div class="da-home-chips">
+            <span class="da-chip"
+              >${daIcon("team", 16)}
+              ${translateText("sovnation.home.chip_nations", {
+                n: NATIONS,
+              })}</span
+            >
+            <span class="da-chip"
+              >${daIcon("hourglass", 15)}
+              ${translateText("sovnation.home.chip_length")}</span
+            >
+            <span class="da-chip"
+              >${daIcon("target", 15)}
+              ${translateText("sovnation.home.chip_goal")}</span
+            >
           </div>
-          <!-- The name in MUN'int's condensed capitals: SOV white,
-               NATION cream. -->
-          <h1 class="sn-title" aria-label="SovNation">
-            <span aria-hidden="true">SOV<span>NATION</span></span>
-          </h1>
-          <div class="sn-ornament" aria-hidden="true">
-            <span></span><i></i><span></span>
-          </div>
-          <p class="sn-tagline" data-i18n="sovnation.tagline"></p>
         </div>
 
-        <!-- Right: get into a game. Solo comes first until multiplayer ships. -->
-        <div class="sn-col sn-col-play">
-          <div class="sn-card sn-identity">
-            <label class="sn-label" data-i18n="sovnation.your_name"></label>
-            <username-input class="sn-username" simple></username-input>
-            <sov-country-picker></sov-country-picker>
+        <div class="da-panel da-home-card da-enter">
+          ${this.cardHead()}
+          <div class="da-field">
+            <label class="da-lab">${nameLabel}</label>
+            <username-input class="da-username" simple></username-input>
           </div>
+          <sov-country-picker></sov-country-picker>
 
-          <button
-            type="button"
-            class="sn-btn sn-btn-primary"
-            @click=${this.solo}
-          >
-            <span
-              class="sn-btn-kicker"
-              data-i18n="sovnation.solo_kicker"
-            ></span>
-            <span class="sn-btn-label" data-i18n="sovnation.play_solo"></span>
+          <button type="button" class="da-play" @click=${this.solo}>
+            <span class="da-play-icon">${daIcon("play", 22)}</span>
+            <span class="da-play-text">
+              <b>${translateText("sovnation.play_solo")}</b>
+              <span>${translateText("sovnation.solo_kicker")}</span>
+            </span>
+            ${daIcon("chevron", 18)}
           </button>
 
           <div
-            class="sn-actions-even ${soloOnly ? "is-soon" : ""}"
+            class="da-home-row"
             title=${soloOnly ? translateText("sovnation.online_soon") : ""}
           >
-            ${
-              soloOnly
-                ? html`<span class="sn-soon-badge"
-                    >${translateText("sovnation.soon")}</span
-                  >`
-                : ""
-            }
             <button
               type="button"
-              class="sn-btn sn-btn-outline"
+              class="da-btn da-home-sec"
               ?disabled=${soloOnly}
               @click=${this.host}
             >
-              <span
-                class="sn-btn-kicker"
-                data-i18n="sovnation.multiplayer"
-              ></span>
-              <span
-                class="sn-btn-label"
-                data-i18n="sovnation.create_game"
-              ></span>
+              ${daIcon("team", 20)} ${translateText("sovnation.create_game")}
+              ${soon}
             </button>
             <button
               type="button"
-              class="sn-btn sn-btn-outline"
+              class="da-btn da-home-sec"
               ?disabled=${soloOnly}
               @click=${this.join}
             >
-              <span class="sn-btn-label" data-i18n="sovnation.join_game"></span>
+              ${daIcon("plus", 18)}
+              ${translateText("sovnation.home.join_short")} ${soon}
             </button>
           </div>
 
-          <div class="sn-divider" aria-hidden="true">
-            <span></span><i></i><span></span>
-          </div>
-
-          <button
-            type="button"
-            class="sn-btn sn-btn-cream"
-            @click=${this.tutorial}
-          >
-            <span class="sn-btn-label" data-i18n="sovnation.tutorial"></span>
+          <button type="button" class="da-home-tuto" @click=${this.tutorial}>
+            ${daIcon("info", 16)} ${translateText("sovnation.home.learn")}
           </button>
         </div>
       </section>

@@ -1,5 +1,5 @@
 import { CustomGameMap, GameType } from "@sovnation/engine-api/game/GameTypes";
-import "../../sovnation/HudTheme";
+import "../../sovnation/DaChooser";
 import "../../sovnation/SovDayNight";
 import { GameConfig } from "@sovnation/engine-api/Schemas";
 import { GameEnv } from "@sovnation/shared/configuration/Env";
@@ -583,7 +583,7 @@ export class SettingsModal extends LitElement implements Controller {
     return html`
       ${this.renderSaveRow()}
 
-      <sov-hud-theme></sov-hud-theme>
+      <sov-da-setting></sov-da-setting>
 
       <sov-day-night></sov-day-night>
 

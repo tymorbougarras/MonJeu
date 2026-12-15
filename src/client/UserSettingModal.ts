@@ -48,6 +48,7 @@ import { KEYBOARD_DETECTED_EVENT, Platform } from "./Platform";
 import type { AudioControls } from "./sound/CuePlayer";
 import { audioControls, playCue } from "./sound/CuePlayer";
 import type { CueCategory } from "./sound/Sounds";
+import "./sovnation/DaChooser";
 import { canHandOffToSteam } from "./SteamHandoff";
 import type { UIState } from "./UIState";
 import {
@@ -2047,6 +2048,9 @@ export class UserSettingModal extends BaseModal {
 
   private renderGameplaySettings() {
     return html`
+      <!-- The interface's art direction (Da.ts). -->
+      <sov-da-setting></sov-da-setting>
+
       <!-- 🚨 Alert frame -->
       <setting-toggle
         label="${translateText("user_setting.alert_frame_label")}"

@@ -1,0 +1,402 @@
+/* The menus' pages and dialogs (solo setup, settings, help, starting
+ * game…) in the three art directions. They are OpenFront's components,
+ * drawn with Tailwind: their whites and blacks already follow the
+ * direction (tokens.css maps them), so this sheet gives their surfaces,
+ * buttons, tabs and cards the direction's look. Token-only rules: they also
+ * run inside o-modal's shadow root.
+ */
+
+/* ------------------------------------------------------------- surfaces */
+
+/* The page or dialog itself. */
+:host aside > div > section,
+.da-surface {
+  color: var(--da-ink) !important;
+  background: var(--da-page-surface) !important;
+  background-size: var(--da-surface-size) !important;
+  -webkit-backdrop-filter: var(--da-surface-fx) !important;
+  backdrop-filter: var(--da-surface-fx) !important;
+  border: 0 !important;
+  border-radius: var(--da-radius-lg) !important;
+  box-shadow: var(--da-surface-shadow) !important;
+}
+/* Tailwind's palette as OpenFront's menus use it (light tints for text on
+   dark panels), redrawn with the direction's ink and signal colours. The
+   500+ shades stay: they are tints and fills that read on any surface. */
+:host,
+.page-content {
+  --color-gray-100: var(--da-ink);
+  --color-gray-200: var(--da-ink);
+  --color-gray-300: var(--da-sub);
+  --color-gray-400: var(--da-sub);
+  --color-blue-100: var(--da-ink);
+  --color-blue-200: var(--da-ink);
+  --color-blue-300: var(--da-acc);
+  --color-blue-400: var(--da-acc);
+  --color-sky-200: var(--da-ink);
+  --color-sky-300: var(--da-acc);
+  --color-sky-400: var(--da-acc);
+  --color-purple-300: var(--da-acc);
+  --color-purple-400: var(--da-acc);
+  --color-red-200: var(--da-bad);
+  --color-red-300: var(--da-bad);
+  --color-red-400: var(--da-bad);
+  --color-green-300: var(--da-good);
+  --color-green-400: var(--da-good);
+  --color-emerald-300: var(--da-good);
+  --color-emerald-400: var(--da-good);
+  --color-amber-200: var(--da-gold-ink);
+  --color-amber-300: var(--da-gold-ink);
+  --color-amber-400: var(--da-warn);
+  --color-yellow-300: var(--da-gold-ink);
+  --color-yellow-400: var(--da-warn);
+  --color-orange-300: var(--da-warn);
+  --color-orange-400: var(--da-warn);
+}
+
+.da-help-key {
+  min-width: 30px;
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+/* A dialog's veil. */
+:host aside.fixed:not(.pointer-events-none) {
+  background: var(--da-veil);
+  -webkit-backdrop-filter: var(--da-veil-fx);
+  backdrop-filter: var(--da-veil-fx);
+}
+:host aside.fixed:not(.pointer-events-none) > div {
+  animation: var(--da-anim-panel);
+}
+:host aside.reduce-motion > div {
+  animation: none;
+}
+
+/* Inline pages (solo, settings, help) open with the direction's page
+   entrance. */
+:root:not(.reduce-motion) .page-content:not(.hidden) {
+  animation: var(--da-anim-page);
+}
+.page-content:not(.hidden) {
+  width: min(1180px, 100%);
+  margin: 0 auto;
+  padding: 18px clamp(12px, 3vw, 40px) 28px;
+}
+
+/* Tabs: a segmented control. */
+:host [role="tablist"] {
+  gap: 4px !important;
+  padding: 8px 16px !important;
+  border-color: var(--da-line) !important;
+}
+:host [role="tab"] {
+  min-height: 36px !important;
+  padding: 0 16px !important;
+  font-family: var(--da-font-label) !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  text-transform: var(--da-label-case) !important;
+  letter-spacing: var(--da-label-tracking) !important;
+  color: var(--da-sub) !important;
+  border-radius: var(--da-radius-ctl);
+  transition:
+    background var(--da-t-fast) var(--da-ease),
+    color var(--da-t-fast) var(--da-ease),
+    box-shadow var(--da-t-fast) var(--da-ease);
+}
+:host [role="tab"]:hover {
+  color: var(--da-ink) !important;
+}
+:host [role="tab"][aria-selected="true"] {
+  color: var(--da-sel-ink) !important;
+  background: var(--da-sel-bg);
+  box-shadow: var(--da-sel-shadow);
+}
+:host [role="tab"][aria-selected="true"] > div {
+  display: none;
+}
+
+/* ------------------------------------------------------- page headers */
+
+/* The title row of a page: back arrow, title, actions. */
+.sn-modal-title,
+:host .sn-modal-title {
+  font-family: var(--da-font-title) !important;
+  font-weight: var(--da-title-weight) !important;
+  letter-spacing: var(--da-title-tracking) !important;
+  text-transform: none !important;
+  font-size: 30px !important;
+  line-height: 1.1 !important;
+  color: var(--da-ink) !important;
+}
+:is(h2, h3)[class*="uppercase"] {
+  font-family: var(--da-font-label) !important;
+  font-weight: var(--da-label-weight) !important;
+  letter-spacing: var(--da-label-tracking) !important;
+  text-transform: var(--da-label-case) !important;
+  font-size: 13px !important;
+  color: var(--da-sub) !important;
+}
+
+/* ------------------------------------------------------------- buttons */
+
+/* o-button (Button.ts): primary, secondary, danger, ghost. */
+button.sn-obtn {
+  font-family: var(--da-font) !important;
+  font-weight: 700 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  border: 0 !important;
+  border-radius: var(--da-radius-ctl) !important;
+  color: var(--da-ctl-ink) !important;
+  background: var(--da-ctl-bg) !important;
+  box-shadow: var(--da-ctl-shadow) !important;
+  transition:
+    transform var(--da-t-fast) var(--da-spring),
+    filter var(--da-t-fast) var(--da-ease),
+    background var(--da-t-fast) var(--da-ease) !important;
+}
+button.sn-obtn:hover:not(:disabled) {
+  transform: var(--da-hover);
+  filter: var(--da-hover-filter);
+}
+button.sn-obtn:active:not(:disabled) {
+  transform: var(--da-press);
+}
+button.sn-obtn-primary:not(:disabled) {
+  color: var(--da-pri-ink) !important;
+  background: var(--da-pri-bg) !important;
+  box-shadow: var(--da-pri-shadow) !important;
+}
+button.sn-obtn-lg:not([class*="w-12"]) {
+  min-height: 60px;
+  font-family: var(--da-font-title) !important;
+  font-weight: var(--da-title-weight) !important;
+  font-size: 20px !important;
+  letter-spacing: -0.01em !important;
+}
+button.sn-obtn-dangerLink,
+button.sn-obtn-ghost {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Choice cards (map, difficulty, mode, options): a lens of the surface;
+   the chosen one carries the selection, an option that is on a quieter
+   mark. */
+.da-card {
+  color: var(--da-ink);
+  background: var(--da-ctl-bg);
+  box-shadow: var(--da-ctl-shadow);
+  border: 0 !important;
+  border-radius: var(--da-radius-md);
+  transition:
+    transform var(--da-t-fast) var(--da-spring),
+    background var(--da-t-fast) var(--da-ease),
+    box-shadow var(--da-t-fast) var(--da-ease),
+    filter var(--da-t-fast) var(--da-ease);
+}
+.da-card:hover:not(.is-disabled) {
+  transform: var(--da-hover);
+  filter: var(--da-hover-filter);
+}
+.da-card:active:not(.is-disabled) {
+  transform: var(--da-press);
+}
+.da-card.is-sel {
+  color: var(--da-sel-ink);
+  background: var(--da-sel-bg);
+  box-shadow: var(--da-sel-shadow);
+}
+.da-card.is-sel :is(span, div, p, h3, h4) {
+  color: inherit;
+}
+:root:not(.reduce-motion) .da-card.is-sel {
+  animation: var(--da-anim-stamp);
+}
+.da-card.is-on {
+  background: var(--da-acc-soft);
+  box-shadow: inset 0 0 0 1.5px var(--da-acc);
+}
+.da-card.is-disabled {
+  opacity: 0.35;
+  filter: grayscale(1);
+  cursor: not-allowed;
+}
+[class*="border-malibu-blue/50"][class*="bg-"][class],
+.sn-on.sn-on[class] {
+  color: var(--da-sel-ink) !important;
+  background: var(--da-sel-bg) !important;
+  box-shadow: var(--da-sel-shadow) !important;
+  border-color: transparent !important;
+}
+
+/* Bordered cards and rows drawn by the old components. */
+:is(.border, [class*="border-white/"])[class*="bg-"]:not(
+    button,
+    input,
+    select,
+    textarea,
+    [role="tab"],
+    [class*="rounded-full"]
+  ) {
+  border-color: var(--da-line) !important;
+}
+
+/* Section titles with an icon (Carte, Difficulté…). */
+.sn-section-icon {
+  color: var(--da-acc) !important;
+  background: var(--da-acc-soft) !important;
+  border-radius: var(--da-radius-sm) !important;
+}
+.sn-section-head {
+  border-color: var(--da-line) !important;
+}
+
+/* ------------------------------------------------ settings and toggles */
+
+/* <setting-toggle> / <setting-select> rows. */
+setting-toggle > div,
+setting-select > div,
+setting-slider > div,
+setting-keybind > div {
+  border-radius: var(--da-radius-md) !important;
+  background: var(--da-ctl-bg) !important;
+  box-shadow: var(--da-ctl-shadow) !important;
+  border-color: transparent !important;
+}
+
+/* The day / night setting (SovDayNight). */
+.sn-daynight {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: var(--da-radius-md);
+  background: var(--da-ctl-bg);
+  box-shadow: var(--da-ctl-shadow);
+}
+.sn-daynight-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sn-daynight-title {
+  font-weight: 800;
+  font-size: 15px;
+  color: var(--da-ink);
+}
+.sn-daynight-desc {
+  font-size: 13px;
+  color: var(--da-sub);
+}
+.sn-daynight-keys {
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+  border-radius: var(--da-radius-ctl);
+  box-shadow: inset 0 0 0 1px var(--da-line);
+}
+.sn-daynight-key {
+  flex: 1;
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--da-sub);
+  border-radius: var(--da-radius-ctl);
+  transition:
+    background var(--da-t-fast) var(--da-ease),
+    color var(--da-t-fast) var(--da-ease);
+}
+.sn-daynight-key:hover {
+  color: var(--da-ink);
+}
+.sn-daynight-key[aria-checked="true"] {
+  color: var(--da-sel-ink);
+  background: var(--da-sel-bg);
+  box-shadow: var(--da-sel-shadow);
+}
+.sn-daynight-glyph {
+  margin-right: 6px;
+}
+
+/* ------------------------------------------------------ starting a game */
+
+.sn-starting-emblem {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- switch */
+
+/* An on/off switch: iOS's white knob on green-blue glass, a brass toggle
+   on paper, an amber-lit slot. */
+.da-switch {
+  border-radius: 999px;
+  background: var(--da-track);
+  box-shadow: inset 0 0 0 1px var(--da-line);
+  transition: background var(--da-t-fast) var(--da-ease);
+}
+.da-switch::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.22);
+  transition:
+    transform var(--da-t-med) var(--da-spring),
+    background var(--da-t-fast) var(--da-ease);
+}
+input:checked + .da-switch {
+  background: var(--da-acc);
+  box-shadow: none;
+}
+input:checked + .da-switch::before {
+  transform: translateX(24px);
+}
+input:disabled + .da-switch {
+  opacity: 0.5;
+}
+:root[data-da="atlas"] input:checked + .da-switch {
+  background: #34c759;
+}
+:root[data-da="dossier"] .da-switch {
+  border-radius: 5px;
+  background: rgb(90 60 20 / 0.14);
+  box-shadow: inset 0 0 0 1.6px var(--da-ink);
+}
+:root[data-da="dossier"] .da-switch::before {
+  border-radius: 3px;
+  background: linear-gradient(180deg, #4a3418, #2a1c0e);
+  box-shadow: 0 1px 0 rgb(255 240 210 / 0.3);
+}
+:root[data-da="dossier"] input:checked + .da-switch {
+  background: var(--da-acc);
+  box-shadow: inset 0 0 0 1.6px var(--da-ink);
+}
+:root[data-da="dossier"] input:checked + .da-switch::before {
+  background: linear-gradient(180deg, #f6e2d4, #e2cb95);
+}
+:root[data-da="crise"] .da-switch {
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.06);
+}
+:root[data-da="crise"] .da-switch::before {
+  border-radius: 3px;
+  background: var(--da-sub);
+  box-shadow: none;
+}
+:root[data-da="crise"] input:checked + .da-switch {
+  background: rgb(255 181 71 / 0.16);
+  box-shadow: inset 0 0 0 1px var(--da-acc);
+}
+:root[data-da="crise"] input:checked + .da-switch::before {
+  background: var(--da-acc);
+  box-shadow: 0 0 8px var(--da-acc);
+}

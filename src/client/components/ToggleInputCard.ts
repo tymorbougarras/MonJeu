@@ -100,18 +100,12 @@ export class ToggleInputCard extends LitElement {
           @click=${this.handleCardClick}
           class="w-full h-full p-3 flex flex-col items-center justify-between gap-2 focus:outline-none"
         >
-          <div
-            class="w-5 h-5 rounded border flex items-center justify-center transition-colors mt-1 ${
-              this.checked
-                ? "bg-blue-500 border-blue-500"
-                : "border-white/20 bg-white/5"
-            }"
-          >
+          <div class="da-check mt-1 ${this.checked ? "is-on" : ""}">
             ${
               this.checked
                 ? html`<svg
                     xmlns="http://www.w3.org/2000/svg"
-                    class="h-3 w-3 text-white"
+                    class="h-3 w-3"
                     viewBox="0 0 20 20"
                     fill="currentColor"
                   >

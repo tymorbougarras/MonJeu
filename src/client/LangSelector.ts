@@ -200,6 +200,9 @@ export class LangSelector extends LitElement {
       "sov-home",
       "sov-nav",
       "sov-country-picker",
+      // The art-direction chooser and its setting (Da.ts).
+      "sov-da-chooser",
+      "sov-da-setting",
     ];
 
     document.title = this.translateText("main.title") ?? document.title;

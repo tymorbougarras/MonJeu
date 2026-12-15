@@ -1,49 +1,77 @@
-import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { LitElement, html } from "lit";
-import { customElement } from "lit/decorators.js";
+import { customElement, state } from "lit/decorators.js";
+import { translateText } from "../Utils";
+import { currentDa, onDaChange, type Da } from "./Da";
+import { openDaChooser } from "./DaChooser";
+import { DA_GLOBE, daIcon } from "./DaIcons";
 
 /**
- * SovNation's top bar: the logo and the few pages a player needs. The links
- * are `.nav-menu-item[data-page]` buttons, which Navigation.ts handles.
+ * SovNation's top bar. Right: the interface style, Help, Settings and the
+ * language. Left, once a page is open: the name, which leads back home.
+ * The links are `.nav-menu-item[data-page]` buttons, which Navigation.ts
+ * handles.
  */
 @customElement("sov-nav")
 export class SovNav extends LitElement {
+  @state() private da: Da = currentDa();
+  private stopDa?: () => void;
+
   createRenderRoot() {
     return this;
   }
 
-  private link(page: string, key: string) {
+  connectedCallback(): void {
+    super.connectedCallback();
+    this.stopDa = onDaChange((da) => (this.da = da));
+  }
+
+  disconnectedCallback(): void {
+    this.stopDa?.();
+    super.disconnectedCallback();
+  }
+
+  private link(page: string, key: string, icon: string) {
     return html`<button
       type="button"
-      class="nav-menu-item sn-nav-link"
+      class="nav-menu-item da-btn da-nav-btn"
       data-page=${page}
-      data-i18n=${key}
-    ></button>`;
+    >
+      ${daIcon(icon, 16)}<span>${translateText(key)}</span>
+    </button>`;
   }
 
   render() {
     return html`
-      <nav class="sn-nav" aria-label="SovNation">
+      <nav class="da-nav" aria-label="SovNation" data-da-nav=${this.da}>
         <button
           type="button"
-          class="nav-menu-item sn-brand"
+          class="nav-menu-item da-nav-brand"
           data-page="page-play"
           aria-label="SovNation"
         >
-          <img
-            class="sn-brand-mark pixelated"
-            src=${assetUrl("images/SovEmblem.png")}
-            alt=""
-          />
-          <span class="sn-brand-word" aria-hidden="true"
-            >SOV<span>NATION</span></span
+          <span class="da-nav-mark" aria-hidden="true"
+            >${this.da === "crise" ? daIcon("target", 18) : DA_GLOBE}</span
           >
-          <span id="game-version" class="sn-version"></span>
+          <span class="da-nav-word" aria-hidden="true"
+            >Sov<span>Nation</span></span
+          >
+          <span id="game-version" class="da-nav-version"></span>
         </button>
-        <div class="sn-nav-links">
-          ${this.link("page-play", "sovnation.nav_play")}
-          ${this.link("page-help", "sovnation.nav_help")}
-          ${this.link("page-settings", "sovnation.nav_settings")}
+        <div class="da-nav-links">
+          <button
+            type="button"
+            class="da-btn da-nav-btn"
+            @click=${() => openDaChooser()}
+          >
+            <span class="da-nav-swatch" aria-hidden="true"
+              ><i></i><i></i><i></i></span
+            ><span>${translateText("sovnation.da.nav_style")}</span>
+          </button>
+          ${this.link("page-help", "sovnation.nav_help", "info")}
+          ${this.link("page-settings", "sovnation.nav_settings", "settings")}
+          <!-- Single instance: translateText() reads the active language
+               from document.querySelector("lang-selector"). -->
+          <lang-selector class="da-lang"></lang-selector>
         </div>
       </nav>
     `;

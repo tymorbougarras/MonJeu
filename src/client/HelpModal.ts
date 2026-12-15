@@ -95,9 +95,7 @@ export class HelpModal extends BaseModal {
     const label = this.getKeyLabel(code);
     // Key names stay left-to-right even inside RTL locales so the badges
     // (and combos like "Shift + click") never scramble.
-    return html`<span
-      dir="ltr"
-      class="inline-block min-w-[32px] text-center px-2 py-1 rounded bg-[#2a2a2a] border-b-2 border-[#1a1a1a] text-white font-mono text-xs font-bold mx-0.5"
+    return html`<span dir="ltr" class="da-key da-help-key mx-0.5"
       >${label}</span
     >`;
   }

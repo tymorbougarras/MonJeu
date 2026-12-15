@@ -15,16 +15,37 @@
          full-bleed one. -->
     <link rel="apple-touch-icon" href="<%- appleTouchIconHref %>" />
 
+    <!-- The art direction (src/client/sovnation/Da.ts), before the first
+         paint so nothing flashes in another look. -->
+    <script>
+      (function () {
+        var da = "atlas";
+        try {
+          var v = localStorage.getItem("sovnation:da");
+          if (v === "atlas" || v === "dossier" || v === "crise") da = v;
+        } catch (e) {}
+        document.documentElement.dataset.da = da;
+      })();
+    </script>
     <!-- Preload styles -->
     <style>
       html {
+        color-scheme: light;
+      }
+      html[data-da="crise"] {
         color-scheme: dark;
       }
 
       html.preload {
         visibility: visible !important;
         opacity: 1 !important;
-        background-color: #111827 !important;
+        background-color: #dfe9f5 !important;
+      }
+      html.preload[data-da="dossier"] {
+        background-color: #c9ab6e !important;
+      }
+      html.preload[data-da="crise"] {
+        background-color: #070a10 !important;
       }
 
       html.preload body {
@@ -335,9 +356,19 @@
         }
       })();
     </script>
-    <!-- SovNation's animated pixel background (src/client/sovnation/SovBackdrop.ts). -->
-    <div id="sov-backdrop-wrap" aria-hidden="true">
-      <canvas id="sov-backdrop"></canvas>
+    <!-- The menus' backdrop: the game's own map, in the art direction's
+         light (src/client/styles/da/shell.css). -->
+    <div id="da-bg" aria-hidden="true">
+      <div class="da-bg-map"></div>
+      <div class="da-bg-fog"></div>
+      <div class="da-bg-decor">
+        <div class="da-bg-age"></div>
+        <div class="da-bg-ring"></div>
+        <div class="da-bg-grid"></div>
+        <div class="da-bg-ret"></div>
+        <div class="da-bg-coord" data-i18n="sovnation.home.crise_coord"></div>
+        <div class="da-bg-sys" data-i18n="sovnation.home.crise_sys"></div>
+      </div>
     </div>
 
     <!-- LEFT SIDEBAR MENU -->

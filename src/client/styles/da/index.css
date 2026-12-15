@@ -1,0 +1,7 @@
+/* SovNation's interface in its three art directions (src/client/sovnation/Da.ts).
+   Loaded after every other stylesheet (Main.ts). */
+@import "./tokens.css";
+@import "./motion.css";
+@import "./base.css";
+@import "./shell.css";
+@import "./menus.css";

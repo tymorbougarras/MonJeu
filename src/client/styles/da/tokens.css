@@ -1,0 +1,594 @@
+/* SovNation's three art directions (Da.ts): the fonts and every token the
+ * interface is drawn from. One block per direction, on <html data-da="…">
+ * (index.html sets it before the first paint). Atlas is the default.
+ *
+ * Rules elsewhere use only these tokens, never a direction's own colours,
+ * so they also work inside shadow roots (o-modal), which inherit the tokens
+ * but cannot see <html>'s attribute.
+ */
+
+/* ----------------------------------------------------------------- fonts */
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../../fonts/da/inter-latin-wght-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Fraunces";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../../fonts/da/fraunces-latin-wght-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Courier Prime";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../../fonts/da/courier-prime-latin-400-normal.woff2")
+    format("woff2");
+}
+@font-face {
+  font-family: "Courier Prime";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../../fonts/da/courier-prime-latin-700-normal.woff2")
+    format("woff2");
+}
+@font-face {
+  font-family: "Special Elite";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../../fonts/da/special-elite-latin-400-normal.woff2")
+    format("woff2");
+}
+@font-face {
+  font-family: "Space Grotesk";
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url("../../fonts/da/space-grotesk-latin-wght-normal.woff2")
+    format("woff2");
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 100 800;
+  font-display: swap;
+  src: url("../../fonts/da/jetbrains-mono-latin-wght-normal.woff2")
+    format("woff2");
+}
+
+/* ----------------------------------------------------------------- atlas */
+
+/* Light liquid glass, as on a modern iPhone: frosted white islands with a
+   bright rim, capsules, one system blue. Motion: springs. */
+:root,
+[data-da="atlas"] {
+  --da-scheme: light;
+  --da-font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --da-body-weight: 550;
+  --da-tracking: -0.01em;
+  --da-font-title: "Inter", system-ui, sans-serif;
+  --da-title-weight: 800;
+  --da-title-tracking: -0.035em;
+  --da-title-case: none;
+  --da-font-label: "Inter", system-ui, sans-serif;
+  --da-label-weight: 700;
+  --da-label-size: 12px;
+  --da-label-case: none;
+  --da-label-tracking: 0;
+  --da-font-num: "Inter", system-ui, sans-serif;
+  --da-num-weight: 800;
+  --da-font-note: "Inter", system-ui, sans-serif;
+  --da-note-size: 1em;
+
+  --da-ink: #0b1120;
+  --da-ink-rgb: 11 17 32;
+  --da-sub: rgb(16 24 40 / 0.62);
+  --da-faint: rgb(16 24 40 / 0.36);
+  --da-line: rgb(16 24 40 / 0.1);
+  --da-acc: #0a84ff;
+  --da-acc-rgb: 10 132 255;
+  --da-acc-ink: #ffffff;
+  --da-acc-soft: rgb(10 132 255 / 0.14);
+  --da-good: #1fa94f;
+  --da-good-soft: rgb(40 192 96 / 0.16);
+  --da-bad: #f2352a;
+  --da-bad-soft: rgb(255 59 48 / 0.14);
+  --da-warn: #e8870a;
+  --da-gold: #9a6700;
+  --da-gold-soft: rgb(255 204 0 / 0.28);
+  --da-gold-ink: #7a5000;
+
+  --da-page-bg: #dfe9f5;
+  --da-surface: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.62),
+    rgb(255 255 255 / 0.4)
+  );
+  --da-surface-size: auto;
+  /* Big pages (solo setup, settings): more frost, so long text reads. */
+  --da-page-surface: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.82),
+    rgb(255 255 255 / 0.68)
+  );
+  /* Opaque enough to read without the frosted blur behind it. */
+  --da-surface-solid: linear-gradient(180deg, #fbfcfe, #eef3f9);
+  --da-surface-fx: blur(18px) saturate(1.9) brightness(1.08);
+  --da-surface-shadow:
+    inset 0 1.5px 0 rgb(255 255 255 / 0.95),
+    inset 0 -1px 0 rgb(255 255 255 / 0.4),
+    inset 1px 0 0 rgb(255 255 255 / 0.45),
+    inset -1px 0 0 rgb(255 255 255 / 0.3),
+    inset 0 0 22px rgb(255 255 255 / 0.28), 0 12px 34px rgb(0 25 70 / 0.2),
+    0 1px 3px rgb(0 0 0 / 0.1);
+  /* The specular light on glass: a soft glare top left, a glow bottom right. */
+  --da-sheen:
+    radial-gradient(
+      120% 70% at 18% -10%,
+      rgb(255 255 255 / 0.55),
+      transparent 55%
+    ),
+    radial-gradient(
+      80% 50% at 100% 120%,
+      rgb(255 255 255 / 0.25),
+      transparent 60%
+    );
+  --da-brackets: none;
+  --da-radius: 28px;
+  --da-radius-lg: 36px;
+  --da-radius-md: 20px;
+  --da-radius-sm: 14px;
+  --da-radius-ctl: 999px;
+  --da-radius-key: 7px;
+  --da-round-radius: 50%;
+
+  /* Secondary controls: a lighter lens of glass. */
+  --da-ctl-bg: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.88),
+    rgb(255 255 255 / 0.58)
+  );
+  --da-ctl-shadow:
+    inset 0 1px 0 #fff, inset 0 -1px 0 rgb(255 255 255 / 0.5),
+    0 4px 14px rgb(0 25 70 / 0.14);
+  --da-ctl-ink: var(--da-ink);
+  --da-ctl-hover-bg: linear-gradient(180deg, #fff, rgb(255 255 255 / 0.8));
+  --da-ctl-line: transparent;
+  --da-pri-bg: linear-gradient(180deg, #3aa0ff, #0a7cf0);
+  --da-pri-ink: #ffffff;
+  --da-pri-shadow:
+    inset 0 1.5px 0 rgb(255 255 255 / 0.55), inset 0 -1px 0 rgb(0 0 0 / 0.08),
+    0 10px 24px rgb(10 132 255 / 0.36);
+  --da-danger-bg: linear-gradient(180deg, #ff6a5e, #f2352a);
+  --da-danger-ink: #ffffff;
+  --da-danger-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.5), 0 6px 16px rgb(255 59 48 / 0.35);
+  --da-good-bg: linear-gradient(180deg, #4cd97b, #22b552);
+  --da-sel-bg: var(--da-ctl-bg);
+  --da-sel-shadow: var(--da-ctl-shadow), inset 0 0 0 2px var(--da-acc);
+  --da-sel-ink: var(--da-acc);
+  --da-field-bg: rgb(255 255 255 / 0.66);
+  --da-field-shadow: inset 0 1px 0 #fff, 0 1px 3px rgb(0 0 0 / 0.06);
+  --da-field-focus: inset 0 1px 0 #fff, 0 0 0 3px rgb(10 132 255 / 0.35);
+  --da-field-radius: 16px;
+  --da-field-font: var(--da-font);
+  --da-track: rgb(120 120 128 / 0.22);
+  --da-thumb: #ffffff;
+  --da-thumb-shadow: 0 3px 8px rgb(0 0 0 / 0.22), 0 0 0 0.5px rgb(0 0 0 / 0.06);
+  --da-thumb-size: 26px;
+  --da-thumb-radius: 50%;
+  --da-key-bg: rgb(10 132 255 / 0.14);
+  --da-key-ink: var(--da-acc);
+  --da-key-line: transparent;
+  --da-veil: rgb(214 226 242 / 0.5);
+  --da-veil-fx: blur(10px) saturate(1.4);
+
+  /* What Tailwind's white and black become: the old components were drawn
+     white on dark; on light glass their white text is ink. */
+  --da-white: #0b1120;
+  --da-black: #dbe6f4;
+
+  /* Motion: iOS springs. */
+  --da-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --da-spring: linear(
+    0,
+    0.006,
+    0.025 2.8%,
+    0.101 6.1%,
+    0.539 18.9%,
+    0.721 25.3%,
+    0.849 31.5%,
+    0.937 38.1%,
+    0.968 41.8%,
+    0.991 45.7%,
+    1.006 50.1%,
+    1.015 55%,
+    1.017 63.9%,
+    1.001
+  );
+  --da-t-fast: 180ms;
+  --da-t-med: 460ms;
+  --da-t-slow: 620ms;
+  --da-anim-panel: da-atlas-in var(--da-t-med) var(--da-spring) both;
+  --da-anim-pop: da-atlas-pop 380ms var(--da-spring) both;
+  --da-anim-page: da-atlas-page 520ms var(--da-ease) both;
+  --da-anim-item: da-atlas-item 520ms var(--da-spring) both;
+  --da-anim-toast: da-atlas-toast 560ms var(--da-spring) both;
+  --da-anim-stamp: da-atlas-pop 380ms var(--da-spring) both;
+  --da-hover: scale(1.025);
+  --da-press: scale(0.96);
+  --da-hover-filter: none;
+
+  --da-cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M4.5 2.8v15.9c0 .5.6.8 1 .4l3.6-3.3 2.6 5.8c.2.4.6.6 1 .4l1.9-.8c.4-.2.6-.6.4-1l-2.6-5.8h4.9c.5 0 .8-.6.4-1L5.5 2.4c-.4-.3-1-.1-1 .4z' transform='translate%280.6 1.2%29' fill='rgba%280%2C20%2C60%2C.28%29' /%3E%3Cpath d='M4.5 2.8v15.9c0 .5.6.8 1 .4l3.6-3.3 2.6 5.8c.2.4.6.6 1 .4l1.9-.8c.4-.2.6-.6.4-1l-2.6-5.8h4.9c.5 0 .8-.6.4-1L5.5 2.4c-.4-.3-1-.1-1 .4z' fill='%23ffffff' stroke='%230b1120' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E")
+      5 3,
+    default;
+  --da-cursor-pointer:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M4.5 2.8v15.9c0 .5.6.8 1 .4l3.6-3.3 2.6 5.8c.2.4.6.6 1 .4l1.9-.8c.4-.2.6-.6.4-1l-2.6-5.8h4.9c.5 0 .8-.6.4-1L5.5 2.4c-.4-.3-1-.1-1 .4z' transform='translate%280.6 1.2%29' fill='rgba%280%2C40%2C110%2C.3%29' /%3E%3Cpath d='M4.5 2.8v15.9c0 .5.6.8 1 .4l3.6-3.3 2.6 5.8c.2.4.6.6 1 .4l1.9-.8c.4-.2.6-.6.4-1l-2.6-5.8h4.9c.5 0 .8-.6.4-1L5.5 2.4c-.4-.3-1-.1-1 .4z' fill='%230a84ff' stroke='%23ffffff' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E")
+      5 3,
+    pointer;
+}
+
+/* --------------------------------------------------------------- dossier */
+
+/* An old state file: yellowed paper with foxing, typewriter labels, ink and
+   bordeaux, stamps. Motion: sheets laid on a desk, stamps pressed. */
+[data-da="dossier"] {
+  --da-scheme: light;
+  --da-font: "Fraunces", Georgia, "Times New Roman", serif;
+  --da-body-weight: 500;
+  --da-tracking: 0;
+  --da-font-title: "Fraunces", Georgia, serif;
+  --da-title-weight: 700;
+  --da-title-tracking: -0.02em;
+  --da-title-case: none;
+  --da-font-label: "Courier Prime", "Courier New", monospace;
+  --da-label-weight: 700;
+  --da-label-size: 11.5px;
+  --da-label-case: uppercase;
+  --da-label-tracking: 0.06em;
+  --da-font-num: "Courier Prime", "Courier New", monospace;
+  --da-num-weight: 700;
+  --da-font-note: "Special Elite", "Courier Prime", monospace;
+  --da-note-size: 1.04em;
+
+  --da-ink: #2a1c0e;
+  --da-ink-rgb: 42 28 14;
+  --da-sub: #6a5232;
+  --da-faint: rgb(90 60 20 / 0.45);
+  --da-line: rgb(90 60 20 / 0.28);
+  --da-acc: #7a1c2c;
+  --da-acc-rgb: 122 28 44;
+  --da-acc-ink: #f6e2d4;
+  --da-acc-soft: rgb(122 28 44 / 0.13);
+  --da-good: #3f5f22;
+  --da-good-soft: rgb(63 95 34 / 0.16);
+  --da-bad: #9b1c24;
+  --da-bad-soft: rgb(155 28 36 / 0.12);
+  --da-warn: #8a4b0c;
+  --da-gold: #7a5512;
+  --da-gold-soft: rgb(122 85 18 / 0.12);
+  --da-gold-ink: #6a4a0e;
+
+  --da-page-bg: #c9ab6e;
+  --da-noise: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='260' height='260'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .32  0 0 0 0 .22  0 0 0 0 .08  0 0 0 .55 0'/></filter><rect width='260' height='260' filter='url(%23n)' opacity='.38'/></svg>");
+  --da-blotch: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='600' height='600'><filter id='b'><feTurbulence type='fractalNoise' baseFrequency='.012' numOctaves='4' seed='7'/><feColorMatrix values='0 0 0 0 .45  0 0 0 0 .3  0 0 0 0 .1  0 0 0 1.4 -.55'/></filter><rect width='600' height='600' filter='url(%23b)' opacity='.55'/></svg>");
+  --da-fox:
+    radial-gradient(
+      circle at 14% 22%,
+      rgb(125 78 22 / 0.22) 0 3px,
+      transparent 9px
+    ),
+    radial-gradient(
+      circle at 78% 64%,
+      rgb(125 78 22 / 0.18) 0 2px,
+      transparent 7px
+    ),
+    radial-gradient(
+      circle at 52% 88%,
+      rgb(125 78 22 / 0.16) 0 4px,
+      transparent 12px
+    ),
+    radial-gradient(
+      circle at 90% 12%,
+      rgb(125 78 22 / 0.14) 0 2px,
+      transparent 8px
+    );
+  --da-surface:
+    var(--da-fox), var(--da-noise), var(--da-blotch),
+    linear-gradient(170deg, #e2cb95, #d4b77a);
+  --da-surface-size: auto, auto, auto, auto, 260px 260px, 600px 600px, auto;
+  --da-surface-solid: var(--da-surface);
+  --da-page-surface: var(--da-surface);
+  --da-card:
+    var(--da-fox), var(--da-noise), linear-gradient(170deg, #f0e2bd, #e3cf9f);
+  --da-card-size: auto, auto, auto, auto, 260px 260px, auto;
+  --da-surface-fx: none;
+  --da-surface-shadow:
+    inset 0 0 0 1px rgb(90 55 15 / 0.35), inset 0 0 34px rgb(120 72 18 / 0.42),
+    inset 0 0 6px rgb(80 45 10 / 0.35), 0 8px 20px rgb(35 18 0 / 0.42),
+    0 2px 4px rgb(35 18 0 / 0.3);
+  --da-sheen: none;
+  --da-brackets: none;
+  --da-radius: 8px;
+  --da-radius-lg: 9px;
+  --da-radius-md: 7px;
+  --da-radius-sm: 5px;
+  --da-radius-ctl: 7px;
+  --da-radius-key: 4px;
+  --da-round-radius: 50%;
+
+  --da-ctl-bg: rgb(226 203 149 / 0.35);
+  --da-ctl-shadow: inset 0 0 0 1.6px var(--da-ink);
+  --da-ctl-ink: var(--da-ink);
+  --da-ctl-hover-bg: rgb(122 28 44 / 0.1);
+  --da-ctl-line: var(--da-ink);
+  --da-pri-bg: linear-gradient(180deg, #86243a, #6d1426);
+  --da-pri-ink: #f6e2d4;
+  --da-pri-shadow:
+    inset 0 0 0 2px rgb(255 235 220 / 0.2), 0 3px 0 #4a0c18,
+    0 10px 20px rgb(80 15 30 / 0.28);
+  --da-danger-bg: linear-gradient(180deg, #86243a, #6d1426);
+  --da-danger-ink: #f6e2d4;
+  --da-danger-shadow: inset 0 0 0 2px rgb(255 235 220 / 0.2), 0 2px 0 #4a0c18;
+  --da-good-bg: linear-gradient(180deg, #52742e, #3f5f22);
+  --da-sel-bg: linear-gradient(180deg, #86243a, #6d1426);
+  --da-sel-shadow: inset 0 0 0 2px rgb(255 235 220 / 0.25), 0 2px 0 #4a0c18;
+  --da-sel-ink: #f5dfcf;
+  --da-field-bg: transparent;
+  --da-field-shadow: inset 0 -1.6px 0 var(--da-ink);
+  --da-field-focus: inset 0 -2.4px 0 var(--da-acc);
+  --da-field-radius: 0;
+  --da-field-font: "Courier Prime", "Courier New", monospace;
+  --da-track: rgb(90 60 20 / 0.18);
+  --da-thumb: #7a1c2c;
+  --da-thumb-shadow: 0 0 0 3px #e0c993, 0 0 0 4.5px #7a1c2c;
+  --da-thumb-size: 20px;
+  --da-thumb-radius: 50%;
+  --da-key-bg: transparent;
+  --da-key-ink: currentColor;
+  --da-key-line: currentColor;
+  --da-veil: rgb(60 38 12 / 0.45);
+  --da-veil-fx: sepia(0.5) blur(2px);
+
+  --da-white: #2a1c0e;
+  --da-black: #c9ab6e;
+
+  /* Motion: paper. */
+  --da-ease: cubic-bezier(0.2, 0.8, 0.3, 1);
+  --da-spring: cubic-bezier(0.25, 1.25, 0.5, 1);
+  --da-t-fast: 200ms;
+  --da-t-med: 480ms;
+  --da-t-slow: 640ms;
+  --da-anim-panel: da-dossier-in var(--da-t-med) var(--da-ease) both;
+  --da-anim-pop: da-dossier-pop 320ms var(--da-ease) both;
+  --da-anim-page: da-dossier-page 560ms var(--da-ease) both;
+  --da-anim-item: da-dossier-item 420ms var(--da-ease) both;
+  --da-anim-toast: da-dossier-toast 620ms var(--da-ease) both;
+  --da-anim-stamp: da-dossier-stamp 420ms cubic-bezier(0.3, 1.4, 0.5, 1) both;
+  --da-hover: translateY(-1px) rotate(-0.3deg);
+  --da-press: translateY(1px);
+  --da-hover-filter: none;
+
+  --da-cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M4.5 2.8v15.9c0 .5.6.8 1 .4l3.6-3.3 2.6 5.8c.2.4.6.6 1 .4l1.9-.8c.4-.2.6-.6.4-1l-2.6-5.8h4.9c.5 0 .8-.6.4-1L5.5 2.4c-.4-.3-1-.1-1 .4z' transform='translate%280.6 1.2%29' fill='rgba%2840%2C20%2C0%2C.25%29' /%3E%3Cpath d='M4.5 2.8v15.9c0 .5.6.8 1 .4l3.6-3.3 2.6 5.8c.2.4.6.6 1 .4l1.9-.8c.4-.2.6-.6.4-1l-2.6-5.8h4.9c.5 0 .8-.6.4-1L5.5 2.4c-.4-.3-1-.1-1 .4z' fill='%232a1c0e' stroke='%23f3e6c4' stroke-width='1.3' stroke-linejoin='round'/%3E%3C/svg%3E")
+      5 3,
+    default;
+  --da-cursor-pointer:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M4.5 2.8v15.9c0 .5.6.8 1 .4l3.6-3.3 2.6 5.8c.2.4.6.6 1 .4l1.9-.8c.4-.2.6-.6.4-1l-2.6-5.8h4.9c.5 0 .8-.6.4-1L5.5 2.4c-.4-.3-1-.1-1 .4z' transform='translate%280.6 1.2%29' fill='rgba%2840%2C20%2C0%2C.25%29' /%3E%3Cpath d='M4.5 2.8v15.9c0 .5.6.8 1 .4l3.6-3.3 2.6 5.8c.2.4.6.6 1 .4l1.9-.8c.4-.2.6-.6.4-1l-2.6-5.8h4.9c.5 0 .8-.6.4-1L5.5 2.4c-.4-.3-1-.1-1 .4z' fill='%237a1c2c' stroke='%23f3e6c4' stroke-width='1.3' stroke-linejoin='round'/%3E%3C/svg%3E")
+      5 3,
+    pointer;
+}
+
+/* ----------------------------------------------------------------- crise */
+
+/* A crisis room: smoked glass over a dark map, amber corner brackets,
+   monospace read-outs, mint and red signals. Motion: scans and blinks. */
+[data-da="crise"] {
+  --da-scheme: dark;
+  --da-font: "Space Grotesk", system-ui, sans-serif;
+  --da-body-weight: 500;
+  --da-tracking: 0;
+  --da-font-title: "Space Grotesk", system-ui, sans-serif;
+  --da-title-weight: 700;
+  --da-title-tracking: -0.025em;
+  --da-title-case: none;
+  --da-font-label: "JetBrains Mono", ui-monospace, monospace;
+  --da-label-weight: 500;
+  --da-label-size: 11px;
+  --da-label-case: uppercase;
+  --da-label-tracking: 0.12em;
+  --da-font-num: "JetBrains Mono", ui-monospace, monospace;
+  --da-num-weight: 600;
+  --da-font-note: "JetBrains Mono", ui-monospace, monospace;
+  --da-note-size: 0.92em;
+
+  --da-ink: #e9eef6;
+  --da-ink-rgb: 233 238 246;
+  --da-sub: #8e9db2;
+  --da-faint: rgb(142 157 178 / 0.55);
+  --da-line: rgb(170 210 255 / 0.16);
+  --da-acc: #ffb547;
+  --da-acc-rgb: 255 181 71;
+  --da-acc-ink: #1a1205;
+  --da-acc-soft: rgb(255 181 71 / 0.14);
+  --da-good: #43dfae;
+  --da-good-soft: rgb(67 223 174 / 0.14);
+  --da-bad: #ff5a6e;
+  --da-bad-soft: rgb(255 90 110 / 0.15);
+  --da-warn: #ffb547;
+  --da-gold: #f2c64e;
+  --da-gold-soft: rgb(242 198 78 / 0.1);
+  --da-gold-ink: #f2c64e;
+
+  --da-page-bg: #070a10;
+  --da-surface: linear-gradient(
+    180deg,
+    rgb(14 19 29 / 0.8),
+    rgb(9 13 20 / 0.84)
+  );
+  --da-surface-size: auto;
+  --da-page-surface: linear-gradient(
+    180deg,
+    rgb(14 19 29 / 0.93),
+    rgb(9 13 20 / 0.95)
+  );
+  --da-surface-solid: linear-gradient(180deg, #111723, #0a0e16);
+  --da-surface-fx: blur(10px);
+  --da-surface-shadow:
+    inset 0 0 0 1px var(--da-line), 0 12px 32px rgb(0 0 0 / 0.38);
+  --da-sheen: none;
+  /* Amber brackets on two corners, drawn by a pseudo-element. */
+  --da-brackets:
+    linear-gradient(var(--da-acc), var(--da-acc)) 0 0 / 12px 2px no-repeat,
+    linear-gradient(var(--da-acc), var(--da-acc)) 0 0 / 2px 12px no-repeat,
+    linear-gradient(var(--da-acc), var(--da-acc)) 100% 100% / 12px 2px no-repeat,
+    linear-gradient(var(--da-acc), var(--da-acc)) 100% 100% / 2px 12px no-repeat;
+  --da-radius: 10px;
+  --da-radius-lg: 12px;
+  --da-radius-md: 8px;
+  --da-radius-sm: 6px;
+  --da-radius-ctl: 8px;
+  --da-radius-key: 5px;
+  --da-round-radius: 8px;
+
+  --da-ctl-bg: rgb(255 255 255 / 0.05);
+  --da-ctl-shadow: inset 0 0 0 1px var(--da-line);
+  --da-ctl-ink: var(--da-ink);
+  --da-ctl-hover-bg: rgb(255 181 71 / 0.1);
+  --da-ctl-line: var(--da-line);
+  --da-pri-bg: linear-gradient(
+    90deg,
+    rgb(255 181 71 / 0.26),
+    rgb(255 181 71 / 0.07)
+  );
+  --da-pri-ink: #ffe2b5;
+  --da-pri-shadow:
+    inset 0 0 0 1px var(--da-acc), 0 0 18px rgb(255 181 71 / 0.12);
+  --da-danger-bg: rgb(255 90 110 / 0.16);
+  --da-danger-ink: #ffd4da;
+  --da-danger-shadow: inset 0 0 0 1px var(--da-bad);
+  --da-good-bg: rgb(67 223 174 / 0.14);
+  --da-sel-bg: rgb(255 181 71 / 0.14);
+  --da-sel-shadow:
+    inset 0 0 0 1px var(--da-acc), 0 0 14px rgb(255 181 71 / 0.12);
+  --da-sel-ink: var(--da-acc);
+  --da-field-bg: rgb(255 255 255 / 0.04);
+  --da-field-shadow: inset 0 0 0 1px var(--da-line);
+  --da-field-focus:
+    inset 0 0 0 1px var(--da-acc), 0 0 12px rgb(255 181 71 / 0.18);
+  --da-field-radius: 8px;
+  --da-field-font: var(--da-font);
+  --da-track: rgb(255 255 255 / 0.12);
+  --da-thumb: var(--da-acc);
+  --da-thumb-shadow: 0 0 8px var(--da-acc);
+  --da-thumb-size: 18px;
+  --da-thumb-radius: 3px;
+  --da-key-bg: rgb(255 255 255 / 0.06);
+  --da-key-ink: var(--da-ink);
+  --da-key-line: rgb(255 255 255 / 0.28);
+  --da-veil: rgb(4 6 10 / 0.62);
+  --da-veil-fx: blur(3px);
+
+  --da-white: #e9eef6;
+  --da-black: #04060a;
+
+  /* Motion: scans, unfolding, a short flicker. */
+  --da-ease: cubic-bezier(0.7, 0, 0.2, 1);
+  --da-spring: cubic-bezier(0.16, 1, 0.3, 1);
+  --da-t-fast: 120ms;
+  --da-t-med: 340ms;
+  --da-t-slow: 460ms;
+  --da-anim-panel: da-crise-in var(--da-t-med) var(--da-ease) both;
+  --da-anim-pop: da-crise-pop 240ms var(--da-ease) both;
+  --da-anim-page: da-crise-page 460ms var(--da-ease) both;
+  --da-anim-item: da-crise-item 300ms var(--da-spring) both;
+  --da-anim-toast: da-crise-toast 360ms var(--da-ease) both;
+  --da-anim-stamp: da-crise-pop 240ms var(--da-ease) both;
+  --da-hover: none;
+  --da-press: scale(0.985);
+  --da-hover-filter: brightness(1.15);
+
+  --da-cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M4.5 2.8v15.9c0 .5.6.8 1 .4l3.6-3.3 2.6 5.8c.2.4.6.6 1 .4l1.9-.8c.4-.2.6-.6.4-1l-2.6-5.8h4.9c.5 0 .8-.6.4-1L5.5 2.4c-.4-.3-1-.1-1 .4z' fill='rgba%2811%2C15%2C23%2C.9%29' stroke='%23ffb547' stroke-width='1.3' stroke-linejoin='round'/%3E%3C/svg%3E")
+      5 3,
+    default;
+  --da-cursor-pointer:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M4.5 2.8v15.9c0 .5.6.8 1 .4l3.6-3.3 2.6 5.8c.2.4.6.6 1 .4l1.9-.8c.4-.2.6-.6.4-1l-2.6-5.8h4.9c.5 0 .8-.6.4-1L5.5 2.4c-.4-.3-1-.1-1 .4z' fill='%23ffb547' stroke='%231a1205' stroke-width='1.3' stroke-linejoin='round'/%3E%3C/svg%3E")
+      5 3,
+    pointer;
+}
+
+/* ------------------------------------------------ the old tokens, mapped */
+
+/* Tailwind's tokens (and OpenFront's brand colours) follow the art
+   direction. Unlayered, so they win over Tailwind's @layer theme; on :host
+   too, where Tailwind's adopted sheet would restate its own; on every
+   [data-da] too, so a preview card in another direction recomputes them. */
+:root,
+:host,
+[data-da] {
+  color-scheme: var(--da-scheme);
+  --font-sans: var(--da-font);
+  --font-serif: var(--da-font);
+  --font-mono: var(--da-font-num);
+  --font-display: var(--da-font-title);
+  --font-title: var(--da-font-title);
+  --font-title-l: var(--da-font-title);
+  --font-large: var(--da-font);
+
+  --text-xs: 13px;
+  --text-xs--line-height: 1.35;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-xl: 20px;
+  --text-2xl: 24px;
+  --text-3xl: 30px;
+  --text-4xl: 36px;
+  --text-5xl: 46px;
+  --text-6xl: 56px;
+  --text-7xl: 68px;
+
+  --color-white: var(--da-white);
+  --color-black: var(--da-black);
+  --color-malibu-blue: var(--da-acc);
+  --color-aquarius: var(--da-acc);
+  --color-bright-blue: var(--da-acc);
+  --color-bright-white: var(--da-ink);
+  --color-dawn-blue: var(--da-sub);
+  --color-hex-cyan: var(--da-acc);
+  --color-cyber-yellow: var(--da-gold);
+  --color-limestone: var(--da-sub);
+  --color-deep-navy: var(--da-page-bg);
+  --color-surface: var(--da-page-bg);
+  --color-frame-orange: var(--da-warn);
+
+  --radius-sm: var(--da-radius-sm);
+  --radius-md: var(--da-radius-sm);
+  --radius-lg: var(--da-radius-md);
+  --radius-xl: var(--da-radius-md);
+  --radius-2xl: var(--da-radius);
+  --radius-3xl: var(--da-radius-lg);
+  --radius-hud-modal: var(--da-radius);
+
+  --default-ring-color: var(--da-acc);
+  --default-transition-duration: var(--da-t-fast);
+  --default-transition-timing-function: var(--da-ease);
+  --ease-out: var(--da-ease);
+
+  --shadow-malibu-blue: none;
+  --shadow-malibu-blue-soft: none;
+  --shadow-malibu-blue-strong: none;
+  --shadow-malibu-blue-pill: none;
+  --shadow-lobby-card-hover: 0 0 0 2px var(--da-acc);
+  --shadow-action-card-hover: 0 0 0 1px var(--da-acc);
+}
