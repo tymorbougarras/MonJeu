@@ -16,8 +16,11 @@ out vec4 fragColor;
 void main() {
   // Render targets keep row 0 at the bottom: the map's top is v = 1. The
   // first and last rows (dark margin, rounded corners) are kept off, so
-  // the poles don't pinch dark.
-  float v = clamp(vUV.y, 0.03, 0.97);
+  // the poles don't pinch dark. Only once the sheet rolls into a ball: on
+  // the flat map those rows are in view, and holding them at the last row
+  // kept drew it as vertical stripes along the map's south edge.
+  float cap = 0.03 * smoothstep(0.15, 0.6, uMorph);
+  float v = clamp(vUV.y, cap, 1.0 - cap);
   // The left and right edges meet at the back meridian. The flat map is
   // drawn with a dark margin at each side: leave it out, so the two sides
   // join without a dark seam from pole to pole.

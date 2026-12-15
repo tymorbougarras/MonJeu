@@ -209,9 +209,9 @@ export class OvertimePanel extends LitElement {
         ${
           leader !== null
             ? html`<div
-                class="flex w-60 items-center justify-between gap-2 text-xs text-gray-300"
+                class="flex w-60 flex-wrap items-center justify-between gap-x-2 text-xs text-gray-300"
               >
-                <span class="min-w-0 flex-1 truncate">
+                <span class="min-w-0">
                   ${translateText("overtime.first_place", {
                     name: leader.name,
                     pct: leaderPctShown,
@@ -221,7 +221,16 @@ export class OvertimePanel extends LitElement {
                   mine !== null
                     ? html`<span class="shrink-0 text-emerald-300">
                         ${translateText("overtime.you", {
-                          pct: mine < 1 ? mine.toFixed(1) : Math.floor(mine),
+                          pct:
+                            mine < 1
+                              ? mine.toLocaleString(
+                                  document.documentElement.lang || "en",
+                                  {
+                                    minimumFractionDigits: 1,
+                                    maximumFractionDigits: 1,
+                                  },
+                                )
+                              : Math.floor(mine),
                         })}
                       </span>`
                     : ""

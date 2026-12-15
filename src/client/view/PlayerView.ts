@@ -28,6 +28,7 @@ import { PlayerCosmetics } from "@sovnation/shared/WireSchemas";
 import { Colord, colord } from "colord";
 import { base64url } from "jose";
 import { PlayerState, PlayerStatic, PlayerTypeEnum } from "../render/types";
+import { localNationName } from "../sovnation/NationNames";
 import { themeProvider } from "../theme/ThemeProvider";
 import { UserSettings } from "../UserSettings";
 import { type CosmeticOwner, visibleCosmetics } from "./CosmeticVisibility";
@@ -393,13 +394,20 @@ export class PlayerView implements PlayerLike {
   }
 
   name(): string {
-    return this.anonymousName !== null && userSettings.anonymousNames()
-      ? this.anonymousName
+    if (this.anonymousName !== null && userSettings.anonymousNames()) {
+      return this.anonymousName;
+    }
+    return this.static.playerType === PlayerTypeEnum.Nation
+      ? localNationName(this.static.name)
       : this.static.name;
   }
   displayName(): string {
-    return this.anonymousName !== null && userSettings.anonymousNames()
-      ? this.anonymousName
+    if (this.anonymousName !== null && userSettings.anonymousNames()) {
+      return this.anonymousName;
+    }
+    // A nation is shown under its name in the player's language.
+    return this.static.playerType === PlayerTypeEnum.Nation
+      ? localNationName(this.static.displayName)
       : this.static.displayName;
   }
   clanTag(): string | null {

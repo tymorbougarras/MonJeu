@@ -15,6 +15,10 @@ Usage: python3 scripts/sovnation/rasterfont.py [Family ...] (needs DejaVu
 and Inter installed, as on Debian/Ubuntu, and Anton as a TTF at $SOV_ANTON:
 `npm pack @fontsource/anton`, then convert its latin .woff with fontTools).
 With family names, only those are rebuilt.
+
+`python3 scripts/sovnation/rasterfont.py --overrides-only` redraws the
+hand-made glyphs of OVERRIDES in the committed .woff2 files; it needs no
+source font.
 """
 import os
 import sys
@@ -37,6 +41,100 @@ CHARS = (
     + [chr(c) for c in range(0xA1, 0x100)]
     + [c for c in "ŒœŸ‘’‚“”„–—…•€™←↑→↓×÷−✓◆●○▲▼" if ord(c) > 0xFF]
 )
+
+
+# Hand-drawn glyphs that replace the rasterised ones: family -> character ->
+# (pixel rows from the cap line down to the baseline, advance in pixels).
+# Anton's J is as wide as its U, with a hook that climbs half the height: in
+# capitals the hole above the hook reads as a space ("RE JOINDRE"). These are
+# narrower, with a short hook.
+OVERRIDES = {
+    "SovDisplay": {
+        "J": (
+            ["....####"] * 14
+            + ["###.####"] * 3
+            + ["########"] * 2
+            + [".######.", "..####.."],
+            10,
+        ),
+    },
+    "SovDisplayL": {
+        "J": (
+            ["......######"] * 19
+            + ["####..######"] * 4
+            + ["############"] * 2
+            + [".##########.", "..########..", "....####...."],
+            15,
+        ),
+    },
+}
+
+
+# Where the ink of a glyph starts, in pixels from the pen: family ->
+# character -> column. Every glyph is drawn from column 0, which is wrong for
+# the few whose ink belongs left of the pen. The hook of the serif J and j
+# hangs under the letter before: drawn from 0, the stem stood four pixels too
+# far right, glued to the next letter ("RE JOINDRE", "pro jet"). An accent
+# wider than its letter (Î, Ï) pushed the letter right in the same way.
+# These put the stem back where the unaccented I, i stand. The serif 1 is
+# narrow in a figure-wide cell: drawn from 0, all the spare room fell after
+# it ("1 80 s"), so it is centred.
+LEFT_EDGE = {
+    "SovSerif": {"J": -4, "j": -3, "Î": -2, "Ï": -1, "1": 2},
+    "SovSerifL": {"J": -4, "j": -3, "1": 3},
+    "SovSans": {"Ì": -1, "Î": -1, "Ï": -2, "ì": -1, "î": -2, "ï": -2},
+    "SovSansL": {"Ì": -2, "Î": -3, "Ï": -3, "ì": -1, "î": -2, "ï": -2},
+    "SovDisplay": {
+        "Ê": -1, "Ë": -1, "Ì": -1, "Í": -1, "Î": -3, "Ï": -3,
+        "ì": -1, "í": -1, "î": -3, "ï": -3,
+    },
+    "SovDisplayL": {
+        "Ê": -1, "Ë": -1, "Ì": -1, "Í": -1, "Î": -4, "Ï": -4,
+        "ì": -1, "í": -1, "î": -4, "ï": -4,
+    },
+}
+
+
+def apply_overrides(out_name):
+    """Redraws the OVERRIDES glyphs of a built face and moves the LEFT_EDGE
+    ones, in place. Running it twice changes nothing more."""
+    wanted = OVERRIDES.get(out_name, {})
+    edges = LEFT_EDGE.get(out_name, {})
+    if not wanted and not edges:
+        return
+    path = os.path.join(OUT, out_name + ".woff2")
+    font = TTFont(path)
+    cmap = font.getBestCmap()
+    for ch, column in edges.items():
+        name = cmap[ord(ch)]
+        glyph = font["glyf"][name]
+        glyph.recalcBounds(font["glyf"])
+        glyph.coordinates.translate((column * U - glyph.xMin, 0))
+        glyph.recalcBounds(font["glyf"])
+        font["hmtx"][name] = (font["hmtx"][name][0], column * U)
+    for ch, (rows, advance) in wanted.items():
+        name = cmap[ord(ch)]
+        pen = TTGlyphPen(None)
+        for i, row in enumerate(rows):
+            y1 = (len(rows) - i) * U
+            x = 0
+            while x < len(row):
+                if row[x] != "#":
+                    x += 1
+                    continue
+                x0 = x
+                while x < len(row) and row[x] == "#":
+                    x += 1
+                pen.moveTo((x0 * U, y1 - U))
+                pen.lineTo((x0 * U, y1))
+                pen.lineTo((x * U, y1))
+                pen.lineTo((x * U, y1 - U))
+                pen.closePath()
+        font["glyf"][name] = pen.glyph()
+        font["hmtx"][name] = (advance * U, 0)
+    font.flavor = "woff2"
+    font.save(path)
+    print(out_name, "redrawn:", "".join(wanted) or "-", "moved:", "".join(edges) or "-")
 
 
 def _to_img(mask):
@@ -140,6 +238,7 @@ def build(family, src, px, tracking, out_name, embolden=False, credit="Inter, Co
     fb.save(os.path.join(OUT, out_name + ".woff2"))
     os.remove(os.path.join(OUT, out_name + ".ttf"))
     print(out_name, "px", px, "ascent", ascent, "descent", descent, len(order), "glyphs")
+    apply_overrides(out_name)
 
 
 DEJAVU = "DejaVu fonts, Copyright 2003 Bitstream, Inc. and the DejaVu authors (Bitstream Vera licence)"
@@ -152,5 +251,9 @@ FACES = {
     "SovDisplay": lambda: build("SovDisplay", ANTON, 24, 1, "SovDisplay", credit=ANTON_CREDIT),
     "SovDisplayL": lambda: build("SovDisplayL", ANTON, 32, 2, "SovDisplayL", credit=ANTON_CREDIT),
 }
-for name in sys.argv[1:] or FACES:
-    FACES[name]()
+if sys.argv[1:] == ["--overrides-only"]:
+    for name in FACES:
+        apply_overrides(name)
+else:
+    for name in sys.argv[1:] or FACES:
+        FACES[name]()

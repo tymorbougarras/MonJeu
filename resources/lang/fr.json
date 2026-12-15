@@ -1918,7 +1918,7 @@
     "won_title": "Vous avez gagné !"
   },
   "overtime": {
-    "first_place": "1er : {name} {pct} %",
+    "first_place": "En tête : {name} {pct} %",
     "started": "Prolongations ! La part de terres nécessaire pour gagner baisse maintenant chaque minute : la plus grande puissance l'emportera.",
     "title": "Prolongations",
     "to_win": "Tenir > {pct} %",

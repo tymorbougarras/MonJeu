@@ -5,6 +5,7 @@ import manifest from "resources/maps/world4000/manifest.json";
 import { flagTones } from "../theme/SovTones";
 import { UserSettings } from "../UserSettings";
 import { translateText } from "../Utils";
+import { countryName } from "./NationNames";
 
 interface Country {
   code: string;
@@ -18,23 +19,6 @@ const COUNTRIES: Country[] = (
   .filter((n): n is Country & { flag: string } => n.flag !== undefined)
   .map((n) => ({ code: n.flag, name: n.name }))
   .sort((a, b) => a.name.localeCompare(b.name));
-
-/**
- * The country's name in the page's language. Only real country codes have
- * one; the map's regions (Texas, Quebec, Siberia…) keep their own name.
- */
-function localName(c: Country, lang: string): string {
-  if (!/^[a-z]{2}$/.test(c.code) || c.code === "aq") return c.name;
-  try {
-    return (
-      new Intl.DisplayNames([lang], { type: "region" }).of(
-        c.code.toUpperCase(),
-      ) ?? c.name
-    );
-  } catch {
-    return c.name;
-  }
-}
 
 /**
  * "Play as a country": pick one of the Earth's nations to play as. You take
@@ -101,7 +85,7 @@ export class SovCountryPicker extends LitElement {
         ? COUNTRIES
         : COUNTRIES.map((c) => ({
             code: c.code,
-            name: localName(c, lang),
+            name: c.code === "aq" ? c.name : countryName(c.code, lang, c.name),
           })).sort((a, b) => a.name.localeCompare(b.name, lang));
     const current = countries.find((c) => c.code === this.code);
     const q = this.query.trim().toLowerCase();

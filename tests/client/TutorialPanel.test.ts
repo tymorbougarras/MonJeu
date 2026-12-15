@@ -1,3 +1,4 @@
+import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -84,6 +85,26 @@ describe("TutorialPanel card", () => {
     expect(panel.textContent).toContain(counter);
     // Phones hide the visible counter; the progress line still says it.
     expect(progress()?.getAttribute("aria-valuetext")).toBe(counter);
+  });
+
+  it("keeps the same step total before and after the nations appear", async () => {
+    const { panel, tick, progress } = await mount();
+    // While starting places are chosen the nations hold no land yet.
+    const nation = { type: () => PlayerType.Nation, isAlive: () => false };
+    let choosing = true;
+    const game = panel.game as unknown as Record<string, unknown>;
+    const config = panel.game.config() as unknown as Record<string, unknown>;
+    game.config = () => ({ ...config, disableAlliances: () => false });
+    game.inSpawnPhase = () => choosing;
+    game.playerViews = () => [nation];
+    await tick();
+    // The six opening steps plus the two about alliances.
+    expect(progress()?.getAttribute("aria-valuemax")).toBe("8");
+
+    choosing = false;
+    nation.isAlive = () => true;
+    await tick();
+    expect(progress()?.getAttribute("aria-valuemax")).toBe("8");
   });
 
   it("fills the progress line as steps complete", async () => {

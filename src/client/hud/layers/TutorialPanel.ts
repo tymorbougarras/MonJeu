@@ -384,6 +384,7 @@ export class TutorialPanel extends LitElement implements Controller {
     const attackRatioMoved =
       this.lastAttackRatio !== null && attackRatio !== this.lastAttackRatio;
     this.lastAttackRatio = attackRatio;
+    const choosing = this.game.inSpawnPhase();
     return {
       hasSpawned: player.hasSpawned(),
       inSpawnPhase: this.game.inSpawnPhase(),
@@ -392,12 +393,17 @@ export class TutorialPanel extends LitElement implements Controller {
       boatsDisabled: this.game.config().isUnitDisabled(UnitType.TransportShip),
       boatSent: (this.boatSeen ||=
         player.units(UnitType.TransportShip).length > 0),
+      // While starting places are being chosen nobody holds land yet: a
+      // player who has not spawned still counts, or the step total would
+      // jump (20 to 22) the moment the nations appear.
       botsExist: this.game
         .playerViews()
-        .some((p) => p.type() === PlayerType.Bot && p.isAlive()),
+        .some((p) => p.type() === PlayerType.Bot && (choosing || p.isAlive())),
       nationsExist: this.game
         .playerViews()
-        .some((p) => p.type() === PlayerType.Nation && p.isAlive()),
+        .some(
+          (p) => p.type() === PlayerType.Nation && (choosing || p.isAlive()),
+        ),
       alliancesDisabled: this.game.config().disableAlliances(),
       allied: player.alliances().length > 0,
       gold: player.gold(),
