@@ -49,6 +49,7 @@ import { MotionPlanRecord } from "@sovnation/engine-lib/game/MotionPlans";
 import type { EngineConfig } from "../configuration/EngineConfig";
 import { AbstractGraph } from "../pathfinding/algorithms/AbstractGraph";
 import { PathFinder } from "../pathfinding/types";
+import type { ConquestLedger } from "./ConquestLedger";
 import type { ExecRecord, SnapshotWriter } from "../snapshot/SnapshotContext";
 import { RailNetwork } from "./RailNetwork";
 import { Stats } from "./Stats";
@@ -774,6 +775,8 @@ export interface Game extends GameLike {
   nextShipStagger(kind: "tradeShip" | "transportShip"): number;
   /** Tick each player was last hit by a nation MIRV, shared by all nations. */
   nationMirvTargets(): Map<PlayerID, Tick>;
+  /** SovNation: who took land from whom (the nations' rapport de force). */
+  conquests(): ConquestLedger;
   conquerPlayer(conqueror: Player, conquered: Player): void;
   miniWaterHPA(): PathFinder<number> | null;
   miniWaterGraph(): AbstractGraph | null;

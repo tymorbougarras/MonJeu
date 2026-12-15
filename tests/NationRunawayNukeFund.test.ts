@@ -5,7 +5,7 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
-import { NationAllianceBehavior } from "@sovnation/engine/execution/nation/NationAllianceBehavior";
+import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";
 import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
 import { NationNukeBehavior } from "@sovnation/engine/execution/nation/NationNukeBehavior";
@@ -83,7 +83,7 @@ function nukeBehavior(
     0.5,
     0.3,
     0.2,
-    new NationAllianceBehavior(random, game, nation, emoji),
+    new NationStance(random, game, nation),
     emoji,
     new NationWarshipBehavior(random, game, nation, emoji),
   );

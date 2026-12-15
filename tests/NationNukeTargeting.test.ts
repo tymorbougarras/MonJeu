@@ -14,7 +14,7 @@ import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { AllianceRequestExecution } from "@sovnation/engine/execution/alliance/AllianceRequestExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { MirvExecution } from "@sovnation/engine/execution/MIRVExecution";
-import { NationAllianceBehavior } from "@sovnation/engine/execution/nation/NationAllianceBehavior";
+import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";
 import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
 import { NationNukeBehavior } from "@sovnation/engine/execution/nation/NationNukeBehavior";
@@ -23,6 +23,12 @@ import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/Nation
 import { Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
 import { TestConfig } from "./util/TestConfig";
+
+// These nations look past the grace period a person gets at the start of a
+// game (NationStance.inGrace): the tests are about what comes after.
+beforeEach(() => {
+  vi.spyOn(NationStance.prototype, "inGrace").mockReturnValue(false);
+});
 
 class RealNukeRadiusConfig extends TestConfig {
   nukeMagnitudes(unitType: UnitType): NukeMagnitude {
@@ -87,12 +93,7 @@ function nukeBehavior(game: Game, nation: Player): NationNukeBehavior {
     game,
     nation,
   );
-  const allianceBehavior = new NationAllianceBehavior(
-    new PseudoRandom(1),
-    game,
-    nation,
-    emojiBehavior,
-  );
+  const allianceBehavior = new NationStance(new PseudoRandom(1), game, nation);
   const attackBehavior = new NationAttackBehavior(
     new PseudoRandom(1),
     game,
@@ -589,44 +590,6 @@ describe("Nation nuke targets in team games", () => {
 
     expect(nukeBehavior(game, nation).findBestNukeTarget()).toBe(raider);
   });
-});
-
-describe("Nation nukes for allies", () => {
-  // Stripes: nation | ally | enemy. The ally has marked the enemy as its target.
-  it.each([
-    [50_000, true],
-    [1_000_000, false],
-  ])(
-    "Hard: nukes the target of an ally with %i troops, against 50000: %s",
-    async (allyTroops, nukes) => {
-      const game = await setup("big_plains", { difficulty: Difficulty.Hard }, [
-        new PlayerInfo("nation", PlayerType.Nation, null, "nation_id"),
-        new PlayerInfo("ally", PlayerType.Human, null, "ally_id"),
-        new PlayerInfo("enemy", PlayerType.Human, null, "enemy_id"),
-      ]);
-      const [nation, ally, enemy] = ["nation_id", "ally_id", "enemy_id"].map(
-        (id) => game.player(id),
-      );
-      game.map().forEachTile((tile) => {
-        const x = game.x(tile);
-        (x < 67 ? nation : x < 134 ? ally : enemy).conquer(tile);
-      });
-      nation.setTroops(500_000);
-      ally.setTroops(allyTroops);
-      enemy.setTroops(50_000);
-      game.addExecution(new AllianceRequestExecution(nation, ally.id()));
-      game.executeNextTick();
-      game.addExecution(new AllianceRequestExecution(ally, nation.id()));
-      game.executeNextTick();
-      expect(nation.isAlliedWith(ally)).toBe(true);
-      nation.updateRelation(ally, 100);
-      ally.target(enemy);
-
-      expect(nukeBehavior(game, nation).findBestNukeTarget()).toBe(
-        nukes ? enemy : null,
-      );
-    },
-  );
 });
 
 describe("Nuke tile scores around SAMs", () => {

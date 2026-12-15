@@ -33,12 +33,12 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
-import { NationAllianceBehavior } from "./nation/NationAllianceBehavior";
 import { NationAttackBehavior } from "./nation/NationAttackBehavior";
 import { NationEmojiBehavior } from "./nation/NationEmojiBehavior";
 import { NationMIRVBehavior } from "./nation/NationMIRVBehavior";
 import { NationModernBehavior } from "./nation/NationModernBehavior";
 import { NationNukeBehavior } from "./nation/NationNukeBehavior";
+import { NationStance } from "./nation/NationStance";
 import { NationStructureBehavior } from "./nation/NationStructureBehavior";
 import { NationWarshipBehavior } from "./nation/NationWarshipBehavior";
 import { tutorialCollapse } from "./nation/TutorialCollapse";
@@ -53,7 +53,7 @@ export class NationExecution implements Execution {
   private emojiBehavior!: NationEmojiBehavior;
   private mirvBehavior!: NationMIRVBehavior;
   private attackBehavior!: NationAttackBehavior;
-  private allianceBehavior!: NationAllianceBehavior;
+  private stance!: NationStance;
   private warshipBehavior!: NationWarshipBehavior;
   private nukeBehavior!: NationNukeBehavior;
   private structureBehavior!: NationStructureBehavior;
@@ -260,8 +260,6 @@ export class NationExecution implements Execution {
 
     this.emojiBehavior.maybeSendCasualEmoji();
     this.updateRelationsFromEmbargos();
-    this.allianceBehavior.handleAllianceRequests();
-    this.allianceBehavior.handleAllianceExtensionRequests();
     this.mirvBehavior.considerMIRV();
     this.structureBehavior.handleStructures();
     this.warshipBehavior.maybeSpawnWarship();
@@ -292,12 +290,7 @@ export class NationExecution implements Execution {
       this.player,
       this.emojiBehavior,
     );
-    this.allianceBehavior = new NationAllianceBehavior(
-      this.random,
-      this.mg,
-      this.player,
-      this.emojiBehavior,
-    );
+    this.stance = new NationStance(this.random, this.mg, this.player);
     this.warshipBehavior = new NationWarshipBehavior(
       this.random,
       this.mg,
@@ -312,7 +305,7 @@ export class NationExecution implements Execution {
       this.triggerRatio,
       this.reserveRatio,
       this.expandRatio,
-      this.allianceBehavior,
+      this.stance,
       this.emojiBehavior,
       this.warshipBehavior,
     );
@@ -460,7 +453,7 @@ export class NationExecution implements Execution {
         ? {
             emoji: this.emojiBehavior.snapshot(w),
             mirv: this.mirvBehavior.snapshot(w),
-            alliance: this.allianceBehavior.snapshot(w),
+            stance: this.stance.snapshot(w),
             warship: this.warshipBehavior.snapshot(w),
             attack: this.attackBehavior.snapshot(w),
             nuke: this.nukeBehavior.snapshot(w),
@@ -502,21 +495,27 @@ export class NationExecution implements Execution {
       Object.create(cls.prototype) as T;
     const emoji = shell(NationEmojiBehavior);
     const mirv = shell(NationMIRVBehavior);
-    const alliance = shell(NationAllianceBehavior);
+    // Saves from before the rapport de force get a fresh stance
+    let stance: NationStance;
+    if (b.stance !== null) {
+      stance = shell(NationStance);
+      stance.restoreSnapshot(b.stance, r, random, player);
+    } else {
+      stance = new NationStance(random, r.game, player);
+    }
     const warship = shell(NationWarshipBehavior);
     const attack = shell(NationAttackBehavior);
     const nuke = shell(NationNukeBehavior);
     const structure = shell(NationStructureBehavior);
     emoji.restoreSnapshot(b.emoji, r, random, player);
     mirv.restoreSnapshot(b.mirv, r, random, player, emoji);
-    alliance.restoreSnapshot(b.alliance, r, random, player, emoji);
     warship.restoreSnapshot(b.warship, r, random, player, emoji, structure);
     attack.restoreSnapshot(
       b.attack,
       r,
       random,
       player,
-      alliance,
+      stance,
       emoji,
       warship,
     );
@@ -524,7 +523,7 @@ export class NationExecution implements Execution {
     structure.restoreSnapshot(b.structure, r, random, player);
     this.emojiBehavior = emoji;
     this.mirvBehavior = mirv;
-    this.allianceBehavior = alliance;
+    this.stance = stance;
     this.warshipBehavior = warship;
     this.attackBehavior = attack;
     this.nukeBehavior = nuke;
@@ -553,7 +552,7 @@ const NationStateSchema = z.object({
     .object({
       emoji: VersionedSchema,
       mirv: VersionedSchema,
-      alliance: VersionedSchema,
+      stance: VersionedSchema.nullable(),
       warship: VersionedSchema,
       attack: VersionedSchema,
       nuke: VersionedSchema,
@@ -565,7 +564,18 @@ type NationState = z.infer<typeof NationStateSchema>;
 
 export const NationExecutionSnapshot = execSnapshotType({
   name: "Nation",
-  version: 1,
+  version: 2,
+  migrations: {
+    // v1 nations made alliances; v2 weighs its neighbours instead (NationStance)
+    1: (d) => {
+      const { behaviors, ...rest } = d as {
+        behaviors: Record<string, unknown> | null;
+      };
+      if (behaviors === null) return { ...rest, behaviors: null };
+      const { alliance: _alliance, ...kept } = behaviors;
+      return { ...rest, behaviors: { ...kept, stance: null } };
+    },
+  },
   schema: NationStateSchema,
   cls: () => NationExecution,
 });

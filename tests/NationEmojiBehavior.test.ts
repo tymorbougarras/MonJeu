@@ -77,7 +77,7 @@ describe("Nation emojis", () => {
   });
 });
 
-describe("Nation replies to emojis", () => {
+describe("Emojis to nations", () => {
   // A nation and a human on half the map each; the human sends the nation an emoji
   async function sendToNation(
     emoji: string,
@@ -115,40 +115,18 @@ describe("Nation replies to emojis", () => {
     return { nation, human, replies };
   }
 
-  it.each([
-    ["🖕", "hostile", Relation.Hostile, EMOJI_GOT_INSULTED],
-    ["🤡", "distrustful", Relation.Distrustful, EMOJI_CONFUSED],
-    ["❤️", "neutral", Relation.Neutral, EMOJI_LOVE],
-  ])(
-    "after a %s the nation is %s and answers it",
-    async (emoji, _, relation, answers) => {
-      const { nation, human, replies } = await sendToNation(emoji);
-      expect(nation.relation(human)).toBe(relation);
-      expect(replies).toHaveLength(1);
-      expect(replies[0].to).toBe(human.id());
-      expect(answers).toContain(replies[0].emoji);
-    },
-  );
-
-  it.each([
-    [Difficulty.Easy, "friendly", Relation.Friendly],
-    [Difficulty.Medium, "neutral", Relation.Neutral],
-  ])(
-    "%s: a heart leaves a nearly friendly nation %s",
-    async (difficulty, _, relation) => {
-      const { nation, human } = await sendToNation("❤️", {
-        difficulty,
+  // SovNation: nations read no emojis; their mood comes from the rapport de force
+  it.each(["🖕", "🤡", "❤️"])(
+    "a person can't send a nation %s, and it changes nothing",
+    async (emoji) => {
+      const { nation, human, replies } = await sendToNation(emoji, {
         nationRelation: 40,
       });
-      expect(nation.relation(human)).toBe(relation);
+      expect(human.canSendEmoji(nation)).toBe(false);
+      expect(nation.relation(human)).toBe(Relation.Friendly);
+      expect(replies).toHaveLength(0);
     },
   );
-
-  it("is confused by a heart from a human who distrusts it", async () => {
-    const { replies } = await sendToNation("❤️", { humanRelation: -20 });
-    expect(replies).toHaveLength(1);
-    expect(EMOJI_CONFUSED).toContain(replies[0].emoji);
-  });
 });
 
 describe("Nation emojis when the game ends", () => {

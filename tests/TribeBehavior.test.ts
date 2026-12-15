@@ -4,7 +4,6 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
-import { AllianceExtensionExecution } from "@sovnation/engine/execution/alliance/AllianceExtensionExecution";
 import { AllianceRequestExecution } from "@sovnation/engine/execution/alliance/AllianceRequestExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { DeleteUnitExecution } from "@sovnation/engine/execution/DeleteUnitExecution";
@@ -75,16 +74,14 @@ describe("Tribe attacks", () => {
     expect(attackTargets(spy)).toEqual(["traitor"]);
   });
 
-  it("breaks its alliance with a neighbor that turns traitor, then attacks it", async () => {
+  it("breaks an alliance from an old save with a neighbor that turns traitor, then attacks it", async () => {
     await setupStripes([
       ["tribe", PlayerType.Bot],
       ["traitor", PlayerType.Human],
     ]);
     const traitor = game.player("traitor");
-    game.addExecution(new AllianceRequestExecution(traitor, tribe.id()));
-    game.executeNextTick();
-    game.addExecution(new AllianceRequestExecution(tribe, traitor.id()));
-    game.executeNextTick();
+    // Tribes ally with no one now; saves from before can still hold one
+    game.createAlliance(traitor, tribe);
     expect(tribe.isAlliedWith(traitor)).toBe(true);
     traitor.markTraitor();
     const exec = tribeExecution();
@@ -165,25 +162,18 @@ describe("Tribe upkeep", () => {
     expect(deletions).toHaveLength(1);
   });
 
-  it("renews an alliance when its ally asks", async () => {
+  it("accepts no alliance", async () => {
     await setupStripes([
       ["tribe", PlayerType.Bot],
       ["human", PlayerType.Human],
     ]);
     const human = game.player("human");
+    expect(human.canSendAllianceRequest(tribe)).toBe(false);
     game.addExecution(new AllianceRequestExecution(human, tribe.id()));
     game.executeNextTick();
-    game.addExecution(new AllianceRequestExecution(tribe, human.id()));
-    game.executeNextTick();
-    vi.spyOn(game, "ticks").mockReturnValue(2800);
-    game.addExecution(new AllianceExtensionExecution(human, tribe.id()));
-    game.executeNextTick();
-    const alliance = tribe.allianceWith(human)!;
-    const expiresAt = alliance.expiresAt();
-
     playTwoRounds(tribeExecution());
     game.executeNextTick();
 
-    expect(alliance.expiresAt()).toBeGreaterThan(expiresAt);
+    expect(tribe.isAlliedWith(human)).toBe(false);
   });
 });

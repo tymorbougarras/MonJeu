@@ -35,9 +35,9 @@ function request(requestor: Player, recipient: Player) {
   game.executeNextTick();
 }
 
-// What NationAllianceBehavior does with a request it likes.
-function nationAccepts(requestor: Player) {
-  const req = nation
+// Accepts the pending request from requestor, as clicking "accept" does.
+function accepts(recipient: Player, requestor: Player) {
+  const req = recipient
     .incomingAllianceRequests()
     .find((r) => r.requestor() === requestor);
   expect(req).toBeDefined();
@@ -49,7 +49,8 @@ describe("Alliance lifts attack embargoes", () => {
     game = await setup("plains", {}, [
       playerInfo("human", PlayerType.Human),
       playerInfo("other", PlayerType.Human),
-      playerInfo("nation", PlayerType.Nation),
+      // SovNation: alliances are between people only
+      playerInfo("nation", PlayerType.Human),
     ]);
     human = game.player("human");
     other = game.player("other");
@@ -71,24 +72,24 @@ describe("Alliance lifts attack embargoes", () => {
     expect(human.canTrade(other)).toBe(true);
   });
 
-  test("nation accepting after the human attacked it", () => {
+  test("accepting a request after the requester attacked", () => {
     skirmish(human, nation);
     expect(nation.hasEmbargoAgainst(human)).toBe(true);
 
     request(human, nation);
-    nationAccepts(human);
+    accepts(nation, human);
 
     expect(human.isAlliedWith(nation)).toBe(true);
     expect(nation.hasEmbargoAgainst(human)).toBe(false);
     expect(human.canTrade(nation)).toBe(true);
   });
 
-  test("nation accepting after it attacked the human", () => {
+  test("accepting a request after attacking the requester", () => {
     skirmish(nation, human);
     expect(human.hasEmbargoAgainst(nation)).toBe(true);
 
     request(human, nation);
-    nationAccepts(human);
+    accepts(nation, human);
 
     expect(human.isAlliedWith(nation)).toBe(true);
     expect(human.hasEmbargoAgainst(nation)).toBe(false);
@@ -100,7 +101,7 @@ describe("Alliance lifts attack embargoes", () => {
     game.executeNextTick();
 
     request(human, nation);
-    nationAccepts(human);
+    accepts(nation, human);
 
     expect(human.isAlliedWith(nation)).toBe(true);
     expect(human.hasEmbargoAgainst(nation)).toBe(true);

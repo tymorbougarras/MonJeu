@@ -6,7 +6,7 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { ConstructionExecution } from "@sovnation/engine/execution/ConstructionExecution";
-import { NationAllianceBehavior } from "@sovnation/engine/execution/nation/NationAllianceBehavior";
+import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";
 import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
 import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
@@ -38,7 +38,7 @@ describe("Nation boats and hostile warships", () => {
 
     const random = new PseudoRandom(42);
     const emoji = new NationEmojiBehavior(random, game, nation);
-    const alliance = new NationAllianceBehavior(random, game, nation, emoji);
+    const alliance = new NationStance(random, game, nation);
     const warships = new NationWarshipBehavior(random, game, nation, emoji);
     const behavior = new NationAttackBehavior(
       random,
@@ -323,7 +323,7 @@ describe("Nation boat routes on open water", () => {
       0,
       0,
       0,
-      new NationAllianceBehavior(random, game, nation, emoji),
+      new NationStance(random, game, nation),
       emoji,
       new NationWarshipBehavior(random, game, nation, emoji),
     );
@@ -498,7 +498,7 @@ describe("Nation island search", () => {
       0,
       0,
       0,
-      new NationAllianceBehavior(random, game, nation, emoji),
+      new NationStance(random, game, nation),
       emoji,
       new NationWarshipBehavior(random, game, nation, emoji),
     );

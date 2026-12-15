@@ -450,6 +450,37 @@ export const STRUCTURE_BULK_STEPS: readonly number[] = [5, 10];
 export interface PlayerProfile {
   relations: Record<number, Relation>;
   alliances: number[];
+  /** SovNation: a nation's temper and how it looks at each person. */
+  stance?: NationStanceView;
+}
+
+/** SovNation rapport de force: how a nation goes about its neighbours. */
+export type NationTemperament =
+  | "conqueror"
+  | "builder"
+  | "opportunist"
+  | "guardian";
+
+/**
+ * SovNation rapport de force: how a nation looks at a person right now.
+ * atWar: attacking them or massing troops to. vengeful: they took its
+ * land lately. watching: they are the neighbour it would attack next.
+ * afraid: they are too strong, beat it lately, or are the conqueror
+ * everyone fears. tired: it lost too many troops to start a war. calm:
+ * none of these.
+ */
+export type NationMood =
+  | "atWar"
+  | "vengeful"
+  | "watching"
+  | "afraid"
+  | "tired"
+  | "calm";
+
+export interface NationStanceView {
+  temperament: NationTemperament;
+  /** Keyed by the person's small id. */
+  moods: Record<number, NationMood>;
 }
 
 export interface PlayerBorderTiles {

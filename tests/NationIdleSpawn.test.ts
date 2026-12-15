@@ -8,7 +8,7 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
-import { NationAllianceBehavior } from "@sovnation/engine/execution/nation/NationAllianceBehavior";
+import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";
 import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
 import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
@@ -62,12 +62,7 @@ async function setupSpawns(
     0.5,
     0.3,
     0.2,
-    new NationAllianceBehavior(
-      new PseudoRandom(42),
-      game,
-      nation,
-      emojiBehavior,
-    ),
+    new NationStance(new PseudoRandom(42), game, nation),
     emojiBehavior,
     new NationWarshipBehavior(
       new PseudoRandom(42),

@@ -87,6 +87,7 @@ import type {
 import { AllianceImpl } from "./AllianceImpl";
 import { AllianceRequestImpl } from "./AllianceRequestImpl";
 import { chargeCoastalToll } from "./CoastalToll";
+import { ConquestLedger, ConquestLedgerSnapshot } from "./ConquestLedger";
 import {
   Alliance,
   AllianceRequest,
@@ -178,6 +179,7 @@ export class GameImpl implements Game {
   private _winner: Player | Team | null = null;
   private _waterManager: WaterManager;
   private _sharedWaterCache: SharedWaterCache;
+  private _conquests = new ConquestLedger();
   private _teamGameSpawnAreas: TeamGameSpawnAreas | undefined;
   /** Tiles from nuke blast radii this tick, drained by the renderer. */
   private _nukeImpactQueue: TileRef[] = [];
@@ -1139,6 +1141,12 @@ export class GameImpl implements Game {
     }
     const previousOwner = this.owner(tile) as TerraNullius | PlayerImpl;
     if (previousOwner.isPlayer()) {
+      // SovNation rapport de force: who took land from whom.
+      this._conquests.record(
+        owner.smallID(),
+        previousOwner.smallID(),
+        this._ticks,
+      );
       previousOwner._lastTileChange = this._ticks;
       previousOwner._tileChangeVersion++;
       previousOwner._tiles.delete(tile);
@@ -1783,6 +1791,9 @@ export class GameImpl implements Game {
   nationMirvTargets(): Map<PlayerID, Tick> {
     return this._nationMirvTargets;
   }
+  conquests(): ConquestLedger {
+    return this._conquests;
+  }
   /** The PlayerInfo object this game holds for a player id, if any. */
   findPlayerInfo(id: PlayerID): PlayerInfo | undefined {
     return (
@@ -1861,6 +1872,7 @@ export class GameImpl implements Game {
         this._sharedWaterCache.snapshot(w),
       ),
       stats: w.versioned(StatsSnapshot, (this._stats as StatsImpl).snapshot()),
+      conquests: w.versioned(ConquestLedgerSnapshot, this._conquests.snapshot()),
     };
   }
 
@@ -1948,6 +1960,12 @@ export class GameImpl implements Game {
     (this._stats as StatsImpl).restoreSnapshot(
       readVersioned(StatsSnapshot, s.stats),
     );
+    // Saves from before the rapport de force start with a blank ledger.
+    if (s.conquests !== null) {
+      this._conquests.restoreSnapshot(
+        readVersioned(ConquestLedgerSnapshot, s.conquests),
+      );
+    }
     this.checkRestoredState(s);
   }
 
@@ -2124,7 +2142,11 @@ export class GameImpl implements Game {
 
 export const GameSnapshot = snapshotType({
   name: "Game",
-  version: 1,
+  version: 2,
+  migrations: {
+    // v1 games kept no conquest ledger (SovNation rapport de force)
+    1: (d) => ({ ...d, conquests: null }),
+  },
   schema: z.object({
     ticks: zInt(),
     startTick: zInt().nullable(),
@@ -2158,6 +2180,7 @@ export const GameSnapshot = snapshotType({
     water: VersionedSchema,
     sharedWaterCache: VersionedSchema,
     stats: VersionedSchema,
+    conquests: VersionedSchema.nullable(),
   }),
 });
 export type GameState = z.infer<typeof GameSnapshot.schema>;

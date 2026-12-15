@@ -5,11 +5,17 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
-import { NationAllianceBehavior } from "@sovnation/engine/execution/nation/NationAllianceBehavior";
+import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";
 import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
 import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
 import { setup } from "./util/Setup";
+
+// These nations look past the grace period a person gets at the start of a
+// game (NationStance.inGrace): the tests are about what comes after.
+beforeEach(() => {
+  vi.spyOn(NationStance.prototype, "inGrace").mockReturnValue(false);
+});
 
 // The nation owns the west half of the all-land map at 20% of its max troops, below its 30%
 // reserve ratio, and the human the east half
@@ -36,12 +42,7 @@ async function setupNeighbors(difficulty: Difficulty) {
     0.5,
     0.3,
     0.2,
-    new NationAllianceBehavior(
-      new PseudoRandom(42),
-      game,
-      nation,
-      emojiBehavior,
-    ),
+    new NationStance(new PseudoRandom(42), game, nation),
     emojiBehavior,
     new NationWarshipBehavior(
       new PseudoRandom(42),

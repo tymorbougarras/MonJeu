@@ -37,14 +37,8 @@ import { DonateTroopsExecution } from "../DonateTroopExecution";
 import { TransportShipExecution } from "../TransportShipExecution";
 import { AiAttackBehavior, BoatRoute } from "../utils/AiAttackBehavior";
 import { planBotAttacks, walledInBots } from "./BotAnnexation";
-import { NationAllianceBehavior } from "./NationAllianceBehavior";
-import {
-  EMOJI_ASSIST_ACCEPT,
-  EMOJI_ASSIST_RELATION_TOO_LOW,
-  EMOJI_ASSIST_TARGET_ALLY,
-  EMOJI_ASSIST_TARGET_ME,
-  NationEmojiBehavior,
-} from "./NationEmojiBehavior";
+import { NationEmojiBehavior } from "./NationEmojiBehavior";
+import { NationStance } from "./NationStance";
 import {
   findJuiciestTarget,
   findRunawayLeader,
@@ -78,12 +72,38 @@ const IDLE_SPAWN_WATCH_SECONDS = 30;
 /** Players already pressing a target that keep us from joining a crown, victim or rich-target attack on it */
 const MAX_PILE_ON_ATTACKERS = 2;
 
-/** Nations at war with the same player at once, keyed by difficulty (none above Hard) */
-const PACK_SIZE: Partial<Record<Difficulty, number>> = {
-  [Difficulty.Easy]: 1,
-  [Difficulty.Medium]: 2,
-  [Difficulty.Hard]: 3,
-};
+/** Tiles deep a neighbour's army is counted along a shared border (the defence window, DEFENSE_RADIUS cells) */
+const FRONT_DEPTH = 16;
+
+/** Contact tiles sampled along each shared border */
+const FRONT_SAMPLES = 6;
+
+/** One contact in this many becomes a sample */
+const FRONT_SAMPLE_EVERY = 7;
+
+/** Least share of a neighbour's army counted as facing us, however short the border: armies move */
+const MIN_FRONT_SHARE = 0.2;
+
+/** Share of a neighbour across the water counted as facing us */
+const OVERSEAS_FRONT_SHARE = 0.25;
+
+/** Land across the water counts for this share of its worth: boats carry little and land slowly */
+const OVERSEAS_GAIN_SHARE = 0.6;
+
+/** Share of the other neighbours' threats kept home on top of the biggest one */
+const OTHER_THREATS_SHARE = 0.25;
+
+/** Others' attack troops on the feared conqueror, as a share of its troops, that make a coalition */
+const COALITION_PRESSURE = 0.1;
+
+/** Odds a nation needs to join a coalition */
+const COALITION_MIN_ODDS = 0.25;
+
+/** A shared border: contact pairs along it, and the neighbour's tiles we sampled there */
+interface Contact {
+  length: number;
+  samples: TileRef[];
+}
 
 /** Hydrogen bombs' worth of gold, and at least as much as ours, that makes a much smaller enemy worth conquering for it, keyed by difficulty */
 const RICH_TARGET_HYDROS: Partial<Record<Difficulty, number>> = {
@@ -113,6 +133,10 @@ export class NationAttackBehavior extends AiAttackBehavior {
   private followedLandings: Attack[] = [];
   // Only set during a maybeAttack call: our land neighbors
   private landNeighbors: Set<Player> | null = null;
+  // Only set during a maybeAttack call: our shared borders, by neighbor
+  private borders: Map<Player, Contact> | null = null;
+  // The land a war we are starting expects to take (for NationStance's lessons)
+  private plannedTiles = 0;
 
   constructor(
     random: PseudoRandom,
@@ -121,7 +145,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     triggerRatio: number,
     reserveRatio: number,
     expandRatio: number,
-    private allianceBehavior: NationAllianceBehavior,
+    private stance: NationStance,
     private emojiBehavior: NationEmojiBehavior,
     private warshipBehavior: NationWarshipBehavior,
   ) {
@@ -138,16 +162,18 @@ export class NationAttackBehavior extends AiAttackBehavior {
     r: SnapshotReader,
     random: PseudoRandom,
     player: Player,
-    allianceBehavior: NationAllianceBehavior,
+    stance: NationStance,
     emojiBehavior: NationEmojiBehavior,
     warshipBehavior: NationWarshipBehavior,
   ): void {
     const s = this.restoreRecord(raw, r, random, player);
-    this.allianceBehavior = allianceBehavior;
+    this.stance = stance;
     this.emojiBehavior = emojiBehavior;
     this.warshipBehavior = warshipBehavior;
     // Only set during a maybeAttack call, so always null between ticks.
     this.landNeighbors = null;
+    this.borders = null;
+    this.plannedTiles = 0;
     this.botAttackTroopsSent = s.botAttackTroopsSent;
     this.followedLandings = s.followedLandings.map((i) => r.attack(i));
   }
@@ -161,6 +187,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       landFront = this.hasLandFront();
     } finally {
       this.landNeighbors = null;
+      this.borders = null;
       this.boatRoutes = null;
     }
     this.clearBlockedLane(routes, landFront);
@@ -208,24 +235,12 @@ export class NationAttackBehavior extends AiAttackBehavior {
   }
 
   private chooseAttack() {
-    // Neighbor visit order matters here: the set's insertion order feeds the
+    // Neighbor visit order matters here: the map's insertion order feeds the
     // stable troop-count sort below, so ties keep border-discovery order.
-    const borderingPlayerSet = new Set<Player>();
-    let borderHasNonNukedTerraNullius = false;
-    const smallID = this.player.smallID();
-    const visit = (t: number) => {
-      if (!this.game.isLand(t) || this.game.isImpassable(t)) return;
-      if (this.game.ownerID(t) === smallID) return;
-      const owner = this.game.playerBySmallID(this.game.ownerID(t));
-      if (owner.isPlayer()) borderingPlayerSet.add(owner);
-      if (!this.game.hasOwner(t) && !this.game.hasFallout(t)) {
-        borderHasNonNukedTerraNullius = true;
-      }
-    };
-    // forEach, not for..of: TileSet.values() is a generator.
-    this.player.borderTiles().forEach((t) => {
-      this.game.forEachNeighbor(t, visit);
-    });
+    const scan = this.scanBorders();
+    const borderingPlayerSet = new Set<Player>(scan.borders.keys());
+    const borderHasNonNukedTerraNullius = scan.freeLand;
+    this.borders = scan.borders;
     this.landNeighbors = new Set(borderingPlayerSet);
     const playerNeighbors = this.player.nearby();
     for (const n of playerNeighbors) {
@@ -233,9 +248,6 @@ export class NationAttackBehavior extends AiAttackBehavior {
     }
     const borderingPlayers = [...borderingPlayerSet].sort(
       (a, b) => a.troops() - b.troops(),
-    );
-    const borderingFriends = borderingPlayers.filter(
-      (o) => this.player?.isFriendly(o) === true,
     );
     const borderingEnemies = borderingPlayers.filter(
       (o) => this.player?.isFriendly(o) === false,
@@ -259,11 +271,48 @@ export class NationAttackBehavior extends AiAttackBehavior {
         this.attackWithRandomBoat(borderingEnemies);
         return;
       }
-
-      this.allianceBehavior.maybeSendAllianceRequests(borderingEnemies);
     }
 
-    this.attackBestTarget(borderingFriends, borderingEnemies);
+    this.attackBestTarget(borderingEnemies);
+  }
+
+  // Our land neighbors with the borders we share, and whether we border free land that isn't nuked
+  private scanBorders(): { borders: Map<Player, Contact>; freeLand: boolean } {
+    const borders = new Map<Player, Contact>();
+    let freeLand = false;
+    const smallID = this.player.smallID();
+    const visit = (t: number) => {
+      if (!this.game.isLand(t) || this.game.isImpassable(t)) return;
+      const ownerID = this.game.ownerID(t);
+      if (ownerID === smallID) return;
+      const owner = this.game.playerBySmallID(ownerID);
+      if (owner.isPlayer()) {
+        let contact = borders.get(owner);
+        if (contact === undefined) {
+          contact = { length: 0, samples: [] };
+          borders.set(owner, contact);
+        }
+        if (
+          contact.length % FRONT_SAMPLE_EVERY === 0 &&
+          contact.samples.length < FRONT_SAMPLES
+        ) {
+          contact.samples.push(t);
+        }
+        contact.length++;
+      } else if (!this.game.hasFallout(t)) {
+        freeLand = true;
+      }
+    };
+    // forEach, not for..of: TileSet.values() is a generator.
+    this.player.borderTiles().forEach((t) => {
+      this.game.forEachNeighbor(t, visit);
+    });
+    return { borders, freeLand };
+  }
+
+  // Our shared borders: this decision's scan, or a fresh one between decisions
+  private sharedBorders(): Map<Player, Contact> {
+    return this.borders ?? this.scanBorders().borders;
   }
 
   private attackWithRandomBoat(borderingEnemies: Player[] = []) {
@@ -389,12 +438,10 @@ export class NationAttackBehavior extends AiAttackBehavior {
     return null;
   }
 
-  // attackBestTarget is called with borderingFriends and borderingEnemies sorted by troops (ascending)
-  private attackBestTarget(
-    borderingFriends: Player[],
-    borderingEnemies: Player[],
-  ) {
+  // attackBestTarget is called with borderingEnemies sorted by troops (ascending)
+  private attackBestTarget(borderingEnemies: Player[]) {
     const { difficulty } = this.game.config().gameConfig();
+    this.stance.refresh();
 
     // Hard & Impossible: answer attacks right away, even below the reserve and trigger ratios
     if (
@@ -432,21 +479,283 @@ export class NationAttackBehavior extends AiAttackBehavior {
       return;
     }
 
-    // Get attack strategies in priority order based on difficulty
-    const strategies = this.getAttackStrategies(
-      borderingFriends,
-      borderingEnemies,
-    );
+    if (!this.isFFA()) {
+      for (const strategy of this.getTeamStrategies(borderingEnemies)) {
+        if (strategy()) return;
+      }
+      return;
+    }
 
-    for (const strategy of strategies) {
-      if (strategy()) return;
+    // SovNation: the rapport de force. Free land first, then tribes, then
+    // the neighbour most worth a war, if any is (see NationStance).
+    if (
+      this.isBorderingNukedTerritory() &&
+      this.sendAttack(this.game.terraNullius())
+    ) {
+      return;
+    }
+    if (this.attackBots()) return;
+    // Easy answers attacks only once it has troops to spare
+    if (difficulty === Difficulty.Easy && this.retaliate()) return;
+    if (this.weighNeighbours(borderingEnemies)) return;
+    // With no land front and nobody worth a war in boat range, Medium and up
+    // sail to the nearest enemy, however far (Hard & Impossible as a beachhead)
+    if (
+      difficulty !== Difficulty.Easy &&
+      !this.stance.tired() &&
+      !borderingEnemies.some(
+        (e) => e.type() !== PlayerType.Bot && this.bordersByLand(e),
+      )
+    ) {
+      const enemy = this.findNearestIslandEnemy();
+      if (enemy !== null) this.sendAttack(enemy);
     }
   }
 
-  private getAttackStrategies(
-    borderingFriends: Player[],
-    borderingEnemies: Player[],
-  ): Array<() => boolean> {
+  /**
+   * The rapport de force: scores each neighbour (and, from Medium, those
+   * across the water when there is no land front) by the land a war would
+   * take, as a share of ours, times what makes it worth more: a grudge,
+   * the feared conqueror, a neighbour in trouble. A war needs enough troops
+   * against what the neighbour holds on that border (minOdds) and enough
+   * land (appetite), both set by the temperament and the difficulty.
+   */
+  private weighNeighbours(borderingEnemies: Player[]): boolean {
+    const stance = this.stance;
+    if (stance.tired()) return false;
+    const { difficulty } = this.game.config().gameConfig();
+    const traits = stance.traits();
+    const dials = stance.dials();
+
+    let candidates = borderingEnemies.filter(
+      (e) => e.type() !== PlayerType.Bot,
+    );
+    const landFront = candidates.some((e) => this.bordersByLand(e));
+    if (
+      (difficulty === Difficulty.Hard && !landFront) ||
+      difficulty === Difficulty.Impossible
+    ) {
+      candidates = [...candidates, ...this.overseasTargets(borderingEnemies)];
+    }
+
+    const ourTiles = Math.max(300, this.player.numTilesOwned());
+    const scored: {
+      target: Player;
+      score: number;
+      troops: number;
+      tiles: number;
+    }[] = [];
+    let eyed: Player | null = null;
+    let eyedScore = 0;
+    for (const target of candidates) {
+      const troops = this.warTroops(target);
+      if (troops < 1) continue;
+      const grudge = Math.min(2, stance.grudge(target));
+      const fear = Math.min(2, stance.fear(target));
+      const tiles = Math.min(
+        target.numTilesOwned(),
+        troops / Math.max(0.01, this.tileLoss(target, troops)),
+      );
+      let score =
+        (tiles / ourTiles) *
+        (this.bordersByLand(target) ? 1 : OVERSEAS_GAIN_SHARE) *
+        (1 +
+          traits.revenge * grudge +
+          traits.coalition * fear +
+          traits.opportunity * this.opportunity(target));
+      // Easy and Medium misjudge now and then: the openings a player can use
+      if (dials.carelessness > 0 && this.random.chance(dials.carelessness)) {
+        score *= this.random.nextFloat(0.5, 1.8);
+      }
+      // Others already at war with it count on our side: in full against
+      // the feared conqueror (a coalition), by half otherwise
+      let pressure = 0;
+      for (const attack of target.incomingAttacks()) {
+        if (attack.attacker() !== this.player) pressure += attack.troops();
+      }
+      const odds =
+        (troops + pressure * (fear >= 1 ? 1 : 0.5)) /
+        Math.max(1, this.frontForce(target));
+      // A coalition: once others press the feared conqueror, anyone near
+      // it joins in with what it can spare
+      const coalition =
+        fear >= 1 && pressure >= target.troops() * COALITION_PRESSURE;
+      const minOdds = coalition
+        ? COALITION_MIN_ODDS
+        : (traits.minOdds * dials.oddsScale) /
+          (1 + 0.25 * grudge + 0.25 * fear);
+      if (
+        target.type() === PlayerType.Human &&
+        score > eyedScore &&
+        score >= traits.appetite / 2
+      ) {
+        eyed = target;
+        eyedScore = score;
+      }
+      if (
+        odds < minOdds ||
+        score < traits.appetite ||
+        !this.mayStartWar(target, grudge, fear)
+      ) {
+        continue;
+      }
+      scored.push({ target, score, troops, tiles });
+    }
+    stance.eye(eyed);
+
+    scored.sort((a, b) => b.score - a.score);
+    for (const { target, troops, tiles } of scored.slice(0, 3)) {
+      if (
+        difficulty !== Difficulty.Easy &&
+        !this.bordersByLand(target) &&
+        !this.canReach(target)
+      ) {
+        continue;
+      }
+      if (this.startWar(target, troops, tiles)) return true;
+    }
+    return false;
+  }
+
+  // Whether we may start (or keep up) a war on target: lessons, grace, packs, pile-ons
+  private mayStartWar(target: Player, grudge: number, fear: number): boolean {
+    if (this.stance.atWarWith(target)) return true;
+    if (!this.shouldAttack(target)) return false;
+    // Nobody joins once two others press it, unless it wronged us or is the conqueror
+    return !(this.isPiledOn(target) && grudge < 1 && fear < 1);
+  }
+
+  private startWar(target: Player, troops: number, tiles: number): boolean {
+    this.plannedTiles = tiles;
+    try {
+      if (this.player.sharesBorderWith(target)) {
+        return this.sendLandAttack(target, () => troops, target);
+      }
+      return this.sendBoatAttack(target);
+    } finally {
+      this.plannedTiles = 0;
+    }
+  }
+
+  // Troops a war on target may send: above the reserve, what the other borders don't need,
+  // and against a person not yet at war with us, no more than the difficulty's first strike
+  private warTroops(target: Player): number {
+    const maxTroops = this.game.config().maxTroops(this.player);
+    let troops = Math.min(
+      this.homeTroops() - maxTroops * this.reserveRatio,
+      this.troopSendCap(target),
+    );
+    if (
+      target.type() === PlayerType.Human &&
+      !this.stance.atWarWith(target)
+    ) {
+      troops = Math.min(
+        troops,
+        this.homeTroops() * this.stance.dials().firstStrike,
+      );
+    }
+    return troops;
+  }
+
+  // What makes a neighbour in trouble worth more: attacked by others, nearly
+  // out of troops, gone, a traitor, or (Hard & Impossible) rich
+  private opportunity(target: Player): number {
+    let opportunity = 0;
+    if (this.incomingTroops(target) > target.troops() * 0.5) opportunity += 1;
+    if (target.troops() < this.game.config().maxTroops(target) * 0.15) {
+      opportunity += 1;
+    }
+    if (target.isDisconnected()) opportunity += 1;
+    if (target.isTraitor()) opportunity += 0.5;
+    if (
+      RICH_TARGET_HYDROS[this.game.config().gameConfig().difficulty] !==
+        undefined &&
+      target.gold() > this.player.gold() * 2n
+    ) {
+      opportunity += 0.3;
+    }
+    return opportunity;
+  }
+
+  /** Troops `other` holds along our shared border (its whole army facing us for a small neighbour). */
+  frontForce(other: Player): number {
+    const contact = this.sharedBorders().get(other);
+    if (contact === undefined || contact.samples.length === 0) {
+      return other.troops() * OVERSEAS_FRONT_SHARE;
+    }
+    const field = armyField(this.game);
+    if (field === null) return other.troops() * this.frontShare(other);
+    let density = 0;
+    for (const t of contact.samples) density += field.localDensity(other, t);
+    density /= contact.samples.length;
+    const band = Math.min(other.numTilesOwned(), contact.length * FRONT_DEPTH);
+    return Math.min(other.troops(), density * band);
+  }
+
+  // Share of other's border that faces us, its army spread along all of it
+  private frontShare(other: Player): number {
+    const contact = this.sharedBorders().get(other);
+    if (contact === undefined) return OVERSEAS_FRONT_SHARE;
+    return Math.min(
+      1,
+      Math.max(
+        MIN_FRONT_SHARE,
+        contact.length / Math.max(1, other.borderTiles().size),
+      ),
+    );
+  }
+
+  // What other could throw at us: what it holds on our border, or its share of its army
+  private threatFrom(other: Player): number {
+    return Math.max(
+      this.frontForce(other),
+      other.troops() * this.frontShare(other),
+    );
+  }
+
+  // Troops a stack this size loses per tile of target's, on the terrain of our border with it
+  private tileLoss(target: Player, stack: number): number {
+    const contact = this.sharedBorders().get(target);
+    const tile =
+      contact === undefined || contact.samples.length === 0
+        ? null
+        : contact.samples[Math.floor(contact.samples.length / 2)];
+    const field = armyField(this.game);
+    const tiles = Math.max(1, target.numTilesOwned());
+    const density =
+      tile !== null && field !== null
+        ? field.localDensity(target, tile)
+        : target.troops() / tiles;
+    return this.game.config().attackLogic({
+      terrain:
+        tile !== null ? this.game.terrainType(tile) : TerrainType.Plains,
+      attackTroops: Math.max(1, stack),
+      attacker: {
+        type: this.player.type(),
+        numTiles: this.player.numTilesOwned(),
+      },
+      defender: {
+        type: target.type(),
+        numTiles: tiles,
+        troops: density * tiles,
+        isTraitor: target.isTraitor(),
+        isDisconnectedTeammate: false,
+      },
+      defenderHasDefensePost:
+        tile !== null &&
+        this.game.hasUnitNearby(
+          tile,
+          this.game.config().defensePostRange(),
+          UnitType.DefensePost,
+          target.id(),
+        ),
+      falloutRatio: null,
+      borderSize: 1,
+    }).attackerTroopLoss;
+  }
+
+  // Team games keep the old strategy lists: teammates are the only friends
+  private getTeamStrategies(borderingEnemies: Player[]): Array<() => boolean> {
     const { difficulty } = this.game.config().gameConfig();
 
     // Target groups, tried in order and each sorted by troops (ascending). Hard & Impossible
@@ -504,8 +813,6 @@ export class NationAttackBehavior extends AiAttackBehavior {
 
     const bots = (): boolean => this.attackBots();
 
-    const assist = (): boolean => this.assistAllies();
-
     const traitor = (): boolean => {
       const traitor = pick((enemies) => this.findTraitor(enemies));
       if (traitor) {
@@ -529,9 +836,6 @@ export class NationAttackBehavior extends AiAttackBehavior {
       }
       return false;
     };
-
-    const betray = (): boolean =>
-      this.maybeBetrayAndAttack(borderingFriends, borderingEnemies);
 
     const nuked = (): boolean => {
       if (this.isBorderingNukedTerritory()) {
@@ -618,17 +922,17 @@ export class NationAttackBehavior extends AiAttackBehavior {
       case Difficulty.Easy:
         // So dumb, they cant even find islanders
         // prettier-ignore
-        return [nuked, bots, retaliate, assist, betray, hated, weakest];
+        return [nuked, bots, retaliate, hated, weakest];
       case Difficulty.Medium:
         // prettier-ignore
-        return [bots, nuked, assist, betray, hated, afk, traitor, crown, weakest, island, donate];
+        return [bots, nuked, hated, afk, traitor, crown, weakest, island, donate];
       case Difficulty.Hard:
         // Strong veryWeak and juicy strats after the distracting hated strat, to make the nations weaker than impossible
         // prettier-ignore
-        return [bots, assist, betray, nuked, traitor, afk, hated, veryWeak, rich, juicy, victim, crown, weakest, island, donate];
+        return [bots, nuked, traitor, afk, hated, veryWeak, rich, juicy, victim, crown, weakest, island, donate];
       case Difficulty.Impossible:
         // prettier-ignore
-        return [bots, veryWeak, betray, assist, victim, crown, traitor, rich, juicy, afk, nuked, hated, weakest, island, donate];
+        return [bots, veryWeak, victim, crown, traitor, rich, juicy, afk, nuked, hated, weakest, island, donate];
       default:
         assertNever(difficulty);
     }
@@ -914,33 +1218,6 @@ export class NationAttackBehavior extends AiAttackBehavior {
     }
   }
 
-  private assistAllies(): boolean {
-    if (this.game.config().disableAlliances()) return false;
-
-    for (const ally of this.player.allies()) {
-      if (ally.targets().length === 0) continue;
-      if (this.player.relation(ally) < Relation.Friendly) {
-        this.emojiBehavior.sendEmoji(ally, EMOJI_ASSIST_RELATION_TOO_LOW);
-        continue;
-      }
-      for (const target of ally.targets()) {
-        if (target === this.player) {
-          this.emojiBehavior.sendEmoji(ally, EMOJI_ASSIST_TARGET_ME);
-          continue;
-        }
-        if (this.player.isFriendly(target)) {
-          this.emojiBehavior.sendEmoji(ally, EMOJI_ASSIST_TARGET_ALLY);
-          continue;
-        }
-        if (!this.sendAttack(target)) continue;
-        this.player.updateRelation(ally, -20);
-        this.emojiBehavior.sendEmoji(ally, EMOJI_ASSIST_ACCEPT);
-        return true;
-      }
-    }
-    return false;
-  }
-
   // Find a traitor who isn't significantly stronger than us
   private findTraitor(enemies: Player[]): Player | null {
     if (this.game.config().disableAlliances()) return null;
@@ -953,32 +1230,6 @@ export class NationAttackBehavior extends AiAttackBehavior {
           (!this.isFFA() || enemy.troops() < this.player.troops() * 1.2),
       ) ?? null
     );
-  }
-
-  private maybeBetrayAndAttack(
-    borderingFriends: Player[],
-    borderingEnemies: Player[],
-  ): boolean {
-    if (this.game.config().disableAlliances()) return false;
-
-    if (borderingFriends.length > 0) {
-      // Computed once here, not per friend below - it doesn't depend on which one.
-      const juiciestAlly =
-        this.allianceBehavior.findJuiciestAlly(borderingFriends);
-      for (const friend of borderingFriends) {
-        if (
-          this.allianceBehavior.maybeBetray(
-            friend,
-            juiciestAlly,
-            borderingFriends,
-            borderingEnemies,
-          )
-        ) {
-          return this.sendAttack(friend, true);
-        }
-      }
-    }
-    return false;
   }
 
   private isBorderingNukedTerritory(): boolean {
@@ -1194,37 +1445,28 @@ export class NationAttackBehavior extends AiAttackBehavior {
 
   override shouldAttack(other: Player | TerraNullius): boolean {
     if (
-      // Always attack Terra Nullius, non-humans and traitors
+      // Always attack Terra Nullius and tribes
       other.isPlayer() === false ||
-      other.type() !== PlayerType.Human ||
-      other.isTraitor() ||
+      other.type() === PlayerType.Bot ||
       // Always attack in an HvN game
       this.game.config().gameConfig().playerTeams === HumansVsNations
     ) {
       return true;
     }
-
-    const { difficulty } = this.game.config().gameConfig();
-    // SovNation: the nations do not all fall on the same player at once
-    // (the weakest neighbour of five countries was dead in seconds). One
-    // war at a time against a player on Easy, two on Medium, three on
-    // Hard; whoever the player attacks always answers.
-    const pack = PACK_SIZE[difficulty];
-    if (
-      pack !== undefined &&
-      !other.outgoingAttacks().some((a) => a.target() === this.player) &&
-      this.nationsAtWarWith(other) >= pack
-    ) {
-      return false;
-    }
-    // Prevent attacking of humans on lower difficulties
-    if (difficulty === Difficulty.Easy && this.random.chance(2)) {
-      return false;
-    }
-    if (difficulty === Difficulty.Medium && this.random.chance(4)) {
-      return false;
-    }
-    return true;
+    const stance = this.stance;
+    // Whoever attacks us is always answered
+    if (stance.attackedBy(other)) return true;
+    // A lost war keeps us off them a while (NationStance lessons)
+    if (stance.inLesson(other)) return false;
+    if (other.type() !== PlayerType.Human || other.isTraitor()) return true;
+    // SovNation: a person gets a grace period, then a pack of at most a
+    // few nations at war with them at once (one more if they are the
+    // conqueror everyone fears); no coin flips.
+    if (stance.inGrace(other)) return false;
+    return (
+      stance.atWarWith(other) ||
+      this.nationsAtWarWith(other) < stance.packSize(other)
+    );
   }
 
   /** Other nations attacking `human`, or gathering a column to. */
@@ -1295,40 +1537,39 @@ export class NationAttackBehavior extends AiAttackBehavior {
     return cap;
   }
 
-  // troopSendCap() without the allowance for nations under attack
+  // troopSendCap() without the allowance for nations under attack. SovNation
+  // rapport de force: keeps home what the biggest threat on our other borders
+  // holds there (plus a little of the others'), scaled by the difficulty's
+  // and temperament's caution; more if that neighbour is the feared conqueror.
   private neighborTroopCap(ignore?: Player): number {
     if (this.game.config().gameConfig().gameMode === GameMode.Team)
       return Infinity;
 
-    const { difficulty } = this.game.config().gameConfig();
-    let retainFraction: number;
-    switch (difficulty) {
-      case Difficulty.Hard:
-        retainFraction = 0.75;
-        break;
-      case Difficulty.Impossible:
-        retainFraction = 0.9;
-        break;
-      default:
-        return Infinity;
-    }
-
-    let maxNeighborTroops = 0;
+    let biggest = 0;
+    let others = 0;
     for (const n of this.player.nearby()) {
       if (
-        n.isPlayer() &&
-        n !== ignore &&
-        !this.player.isFriendly(n) &&
-        n.type() !== PlayerType.Bot &&
-        n.troops() > maxNeighborTroops
+        !n.isPlayer() ||
+        n === ignore ||
+        this.player.isFriendly(n) ||
+        n.type() === PlayerType.Bot
       ) {
-        maxNeighborTroops = n.troops();
+        continue;
+      }
+      let threat = this.threatFrom(n);
+      if (this.stance.fear(n) >= 1) threat *= 1.3;
+      if (threat > biggest) {
+        others += biggest;
+        biggest = threat;
+      } else {
+        others += threat;
       }
     }
 
-    if (maxNeighborTroops === 0) return Infinity;
-    const minRetained = Math.ceil(maxNeighborTroops * retainFraction);
-    return Math.max(0, this.homeTroops() - minRetained);
+    if (biggest === 0) return Infinity;
+    const caution = this.stance.traits().caution * this.stance.dials().caution;
+    const keep = Math.ceil(caution * (biggest + OTHER_THREATS_SHARE * others));
+    return Math.max(0, this.homeTroops() - keep);
   }
 
   // Our PlayerExecution ticks after us and cuts troops above max back first
@@ -1340,7 +1581,12 @@ export class NationAttackBehavior extends AiAttackBehavior {
   }
 
   // Like troopSendCap(), but floored above 0 — TerraNullius can't fight back, so it's throttled, not frozen.
+  // Easy and Medium grow into free land with all they have.
   protected override expansionTroopCap(): number {
+    const { difficulty } = this.game.config().gameConfig();
+    if (difficulty === Difficulty.Easy || difficulty === Difficulty.Medium) {
+      return Infinity;
+    }
     const cap = this.troopSendCap();
     if (cap > 0) return cap;
     return Math.ceil(this.homeTroops() * 0.05);
@@ -1393,6 +1639,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
 
     if (target.isPlayer()) {
       this.emojiBehavior.maybeSendAttackEmoji(target);
+      this.stance.noteWar(target, troops, this.plannedTiles);
     }
 
     // Only count troops that will actually be sent, post-cap.

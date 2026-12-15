@@ -7,13 +7,19 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
-import { NationAllianceBehavior } from "@sovnation/engine/execution/nation/NationAllianceBehavior";
+import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";
 import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
 import { findRunawayLeader } from "@sovnation/engine/execution/nation/NationUtils";
 import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
 import { AllianceRequest, Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
+
+// These nations look past the grace period a person gets at the start of a
+// game (NationStance.inGrace): the tests are about what comes after.
+beforeEach(() => {
+  vi.spyOn(NationStance.prototype, "inGrace").mockReturnValue(false);
+});
 
 /**
  * Full-height stripes, left to right: helper | leader | nation | runnerUp.
@@ -61,11 +67,12 @@ async function setupStripes(
     game,
     nation,
   );
-  const allianceBehavior = new NationAllianceBehavior(
+  // The temperament that stands up to a conqueror
+  const allianceBehavior = new NationStance(
     new PseudoRandom(42),
     game,
     nation,
-    emojiBehavior,
+    "guardian",
   );
   const attackBehavior = new NationAttackBehavior(
     new PseudoRandom(42),
@@ -173,113 +180,6 @@ describe("findRunawayLeader", () => {
   });
 });
 
-describe("Alliances with the leader", () => {
-  function requestFrom(game: Game, requestor: Player, recipient: Player) {
-    const request = {
-      requestor: () => requestor,
-      recipient: () => recipient,
-      createdAt: () =>
-        (game.config().numSpawnPhaseTurns() + 2) as unknown as Tick,
-      accept: vi.fn(),
-      reject: vi.fn(),
-    } as unknown as AllianceRequest;
-    vi.spyOn(recipient, "incomingAllianceRequests").mockReturnValue([request]);
-    return request;
-  }
-
-  it.each([
-    [Difficulty.Easy, true],
-    [Difficulty.Medium, false],
-    [Difficulty.Hard, false],
-    [Difficulty.Impossible, false],
-  ])(
-    "%s: accepts a request from the much stronger runaway leader: %s",
-    async (difficulty, expected) => {
-      const { game, leader, nation, allianceBehavior } =
-        await setupStripes(difficulty);
-      leader.setTroops(1_000_000);
-      nation.setTroops(100_000);
-
-      const request = requestFrom(game, leader, nation);
-      allianceBehavior.handleAllianceRequests();
-
-      expect(vi.mocked(request.accept).mock.calls.length > 0).toBe(expected);
-    },
-  );
-
-  // 2.25x the field's median: the land leader, but no runaway
-  const closeRace: [number, number, number, number] = [30, 90, 40, 40];
-
-  it.each([
-    [Difficulty.Medium, true],
-    [Difficulty.Hard, false],
-    [Difficulty.Impossible, false],
-  ])(
-    "%s: accepts a request from the much stronger land leader: %s",
-    async (difficulty, expected) => {
-      const { game, leader, nation, allianceBehavior } = await setupStripes(
-        difficulty,
-        closeRace,
-      );
-      leader.setTroops(1_000_000);
-      nation.setTroops(100_000);
-
-      const request = requestFrom(game, leader, nation);
-      allianceBehavior.handleAllianceRequests();
-
-      expect(vi.mocked(request.accept).mock.calls.length > 0).toBe(expected);
-    },
-  );
-
-  it.each([Difficulty.Hard, Difficulty.Impossible])(
-    "%s: still allies with a land leader it is friends with",
-    async (difficulty) => {
-      const { game, leader, nation, allianceBehavior } = await setupStripes(
-        difficulty,
-        closeRace,
-      );
-      leader.setTroops(1_000_000);
-      nation.setTroops(100_000);
-      nation.updateRelation(leader, 60);
-
-      const request = requestFrom(game, leader, nation);
-      allianceBehavior.handleAllianceRequests();
-
-      expect(request.accept).toHaveBeenCalled();
-    },
-  );
-
-  it("Impossible: still accepts a much stronger player that doesn't lead", async () => {
-    const { game, runnerUp, nation, allianceBehavior } = await setupStripes(
-      Difficulty.Impossible,
-      closeRace,
-    );
-    runnerUp.setTroops(1_000_000);
-    nation.setTroops(100_000);
-
-    const request = requestFrom(game, runnerUp, nation);
-    allianceBehavior.handleAllianceRequests();
-
-    expect(request.accept).toHaveBeenCalled();
-  });
-
-  it("Impossible: in the first 8 minutes the land leader is just another player", async () => {
-    const { game, leader, nation, allianceBehavior } = await setupStripes(
-      Difficulty.Impossible,
-      closeRace,
-      GameMode.FFA,
-      7,
-    );
-    leader.setTroops(1_000_000);
-    nation.setTroops(100_000);
-
-    const request = requestFrom(game, leader, nation);
-    allianceBehavior.handleAllianceRequests();
-
-    expect(request.accept).toHaveBeenCalled();
-  });
-});
-
 describe("Attacking a runaway leader - end-to-end via maybeAttack", () => {
   function attacksOn(spy: { mock: { calls: any[][] } }, target: Player) {
     return spy.mock.calls
@@ -303,7 +203,7 @@ describe("Attacking a runaway leader - end-to-end via maybeAttack", () => {
     [Difficulty.Hard, true],
     [Difficulty.Impossible, true],
   ])(
-    "%s: joins an attack on the runaway leader: %s",
+    "%s: joins a coalition against the runaway leader once someone presses it: %s",
     async (difficulty, expected) => {
       const { game, helper, leader, nation, runnerUp, attackBehavior } =
         await setupStripes(difficulty);
@@ -335,31 +235,8 @@ describe("Attacking a runaway leader - end-to-end via maybeAttack", () => {
     },
   );
 
-  it.each([
-    [Difficulty.Medium, false],
-    [Difficulty.Hard, true],
-    [Difficulty.Impossible, true],
-  ])(
-    "%s: attacks the runaway leader once most of its army is away: %s",
-    async (difficulty, expected) => {
-      const { game, helper, leader, nation, runnerUp, attackBehavior } =
-        await setupStripes(difficulty);
-      setTroops(game, nation, runnerUp);
-      leader.setTroops(1_500_000);
-      game.addExecution(new AttackExecution(1_100_000, leader, helper.id()));
-      game.executeNextTick();
-      // Still stronger at home than the nation, which normally rules it out
-      expect(leader.troops()).toBeGreaterThan(nation.troops());
-
-      const spy = vi.spyOn(game, "addExecution");
-      attackBehavior.maybeAttack();
-
-      expect(attacksOn(spy, leader).length > 0).toBe(expected);
-    },
-  );
-
   it.each([Difficulty.Medium, Difficulty.Hard, Difficulty.Impossible])(
-    "%s: won't join once two others press the runaway leader",
+    "%s: joins the coalition even when two others press the runaway leader",
     async (difficulty) => {
       const { game, helper, leader, nation, runnerUp, attackBehavior } =
         await setupStripes(difficulty);
@@ -384,7 +261,7 @@ describe("Attacking a runaway leader - end-to-end via maybeAttack", () => {
       const spy = vi.spyOn(game, "addExecution");
       attackBehavior.maybeAttack();
 
-      expect(attacksOn(spy, leader)).toHaveLength(0);
+      expect(attacksOn(spy, leader)).toHaveLength(1);
     },
   );
 });

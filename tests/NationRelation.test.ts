@@ -9,7 +9,7 @@ import {
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { AllianceRequestExecution } from "@sovnation/engine/execution/alliance/AllianceRequestExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
-import { NationAllianceBehavior } from "@sovnation/engine/execution/nation/NationAllianceBehavior";
+import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
 import { NationExecution } from "@sovnation/engine/execution/NationExecution";
 import { Game, Player } from "@sovnation/engine/game/Game";
@@ -74,27 +74,21 @@ describe("Nation relations", () => {
     expect(nation.relation(human)).toBe(Relation.Hostile);
   });
 
-  test("a nation accepts peace from a similarly strong victim that fought back", async () => {
+  test("a nation never makes peace by alliance, even with a victim that fought back", async () => {
     await setupNeighbors(Difficulty.Medium);
-    const random = new PseudoRandom(46);
-    const allianceBehavior = new NationAllianceBehavior(
-      random,
-      game,
-      nation,
-      new NationEmojiBehavior(random, game, nation),
-    );
-    // Nations reject requests sent during the spawn phase
     while (game.ticks() <= game.config().numSpawnPhaseTurns() + 1) {
       game.executeNextTick();
     }
 
     attack(nation, human, 5_000);
     attack(human, nation, 10_000);
+    expect(human.canSendAllianceRequest(nation)).toBe(false);
     game.addExecution(new AllianceRequestExecution(human, nation.id()));
     game.executeNextTick();
-    allianceBehavior.handleAllianceRequests();
+    game.executeNextTick();
 
-    expect(nation.isAlliedWith(human)).toBe(true);
+    expect(nation.isAlliedWith(human)).toBe(false);
+    expect(nation.incomingAllianceRequests()).toHaveLength(0);
   });
 
   function lowestRelationWhileEmbargoed(isTemporary: boolean): Relation {

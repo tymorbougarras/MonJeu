@@ -842,6 +842,12 @@ export class PlayerImpl implements Player {
     if (other === this) {
       return false;
     }
+    // SovNation: alliances are a pact between two people. Nations and tribes
+    // never ally with anyone; they weigh their neighbours instead (the
+    // rapport de force, nation/NationStance.ts).
+    if (this.type() !== PlayerType.Human || other.type() !== PlayerType.Human) {
+      return false;
+    }
     if (this.isDisconnected() || other.isDisconnected()) {
       // Disconnected players are marked as not-friendly even if they are allies,
       // so we need to return early if either player is disconnected.
@@ -1073,6 +1079,15 @@ export class PlayerImpl implements Player {
 
   canSendEmoji(recipient: Player | typeof AllPlayers): boolean {
     if (recipient === this) {
+      return false;
+    }
+    // SovNation: nations and tribes don't read emojis, so a person sends
+    // them only to other people (or to everyone).
+    if (
+      recipient !== AllPlayers &&
+      this.type() === PlayerType.Human &&
+      recipient.type() !== PlayerType.Human
+    ) {
       return false;
     }
     const recipientID =

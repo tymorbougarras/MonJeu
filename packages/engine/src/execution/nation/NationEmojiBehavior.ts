@@ -101,7 +101,6 @@ export class NationEmojiBehavior {
     this.checkVerySmallAttack();
     this.congratulateWinner();
     this.brag();
-    this.charmAllies();
     this.annoyTraitors();
     this.findRat();
     this.greetNearbyPlayers();
@@ -195,19 +194,6 @@ export class NationEmojiBehavior {
     if (sorted.length === 0 || sorted[0] !== this.player) return;
 
     this.sendEmoji(AllPlayers, EMOJI_BRAG);
-  }
-
-  private charmAllies(): void {
-    if (!this.random.chance(250)) return;
-
-    const humanAllies = this.player
-      .allies()
-      .filter((p) => p.type() === PlayerType.Human);
-    if (humanAllies.length === 0) return;
-
-    const ally = this.random.randElement(humanAllies);
-    const emojiList = this.random.chance(3) ? EMOJI_LOVE : EMOJI_CHARM_ALLIES;
-    this.sendEmoji(ally, emojiList);
   }
 
   private annoyTraitors(): void {
@@ -323,56 +309,6 @@ export class NationEmojiBehavior {
     }
 
     return true;
-  }
-}
-
-export function respondToEmoji(
-  game: Game,
-  random: PseudoRandom,
-  sender: Player,
-  recipient: Player | typeof AllPlayers,
-  emojiString: string,
-): void {
-  if (recipient === AllPlayers || recipient.type() !== PlayerType.Nation) {
-    return;
-  }
-  if (!recipient.canSendEmoji(sender)) return;
-
-  if (emojiString === "🖕") {
-    recipient.updateRelation(sender, -100);
-    game.addExecution(
-      new EmojiExecution(
-        recipient,
-        sender.id(),
-        random.randElement(EMOJI_GOT_INSULTED),
-      ),
-    );
-  }
-
-  if (emojiString === "🤡") {
-    recipient.updateRelation(sender, -10);
-    game.addExecution(
-      new EmojiExecution(
-        recipient,
-        sender.id(),
-        random.randElement(EMOJI_CONFUSED),
-      ),
-    );
-  }
-
-  if (["🕊️", "🏳️", "❤️", "🥰", "👏"].includes(emojiString)) {
-    if (game.config().gameConfig().difficulty === Difficulty.Easy) {
-      recipient.updateRelation(sender, 15);
-    }
-    game.addExecution(
-      new EmojiExecution(
-        recipient,
-        sender.id(),
-        sender.relation(recipient) >= Relation.Neutral
-          ? random.randElement(EMOJI_LOVE)
-          : random.randElement(EMOJI_CONFUSED),
-      ),
-    );
   }
 }
 

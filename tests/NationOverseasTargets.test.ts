@@ -7,7 +7,7 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { ConstructionExecution } from "@sovnation/engine/execution/ConstructionExecution";
-import { NationAllianceBehavior } from "@sovnation/engine/execution/nation/NationAllianceBehavior";
+import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";
 import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
 import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
@@ -74,7 +74,7 @@ function setupSea(
     0, // triggerRatio
     0, // reserveRatio
     0, // expandRatio
-    new NationAllianceBehavior(random, game, nation, emoji),
+    new NationStance(random, game, nation),
     emoji,
     new NationWarshipBehavior(random, game, nation, emoji),
   );
@@ -96,14 +96,14 @@ function setupSea(
 }
 
 describe("Nation targets across the water", () => {
-  // `nation` and `neighbor` share the north coast, `rich` owns the south coast.
-  // Above 75% of our troops the neighbor isn't a juicy target.
+  // `nation` and `neighbor` share the north coast, `rich` owns the south coast,
+  // twice the neighbor's land. Impossible weighs both, Hard only its land front.
   it.each([
     [Difficulty.Impossible, 0.9, true],
-    [Difficulty.Impossible, 0.5, false],
+    [Difficulty.Impossible, 0.5, true],
     [Difficulty.Hard, 0.9, false],
   ])(
-    "%s with a land neighbor at %f of our troops boats a juicy enemy across the water: %s",
+    "%s with a land neighbor at %f of our troops boats the bigger prize across the water: %s",
     (difficulty, neighborShare, boats) => {
       const { player, behavior, juicy, boatTargets } = setupSea(
         difficulty,
@@ -131,19 +131,17 @@ describe("Nation targets across the water", () => {
     return sea;
   };
 
-  // Hard wants two hydrogen bombs' worth (8M each in SovNation), Impossible one.
+  // Gold alone doesn't lure a nation across the water past a weaker land neighbor
   it.each([
-    [Difficulty.Hard, 20_000_000n, true],
-    [Difficulty.Hard, 12_000_000n, false],
-    [Difficulty.Impossible, 8_000_000n, true],
-    [Difficulty.Impossible, 3_000_000n, false],
+    [Difficulty.Hard, 20_000_000n],
+    [Difficulty.Impossible, 8_000_000n],
   ])(
-    "%s with a weaker land neighbor boats a small enemy holding %d gold: %s",
-    (difficulty, gold, boats) => {
+    "%s with a weaker land neighbor doesn't boat a small enemy holding %d gold",
+    (difficulty, gold) => {
       const { player, behavior, boatTargets } = islandSea(difficulty);
       player("islander").addGold(gold);
       behavior.maybeAttack();
-      expect(boatTargets().includes(player("islander"))).toBe(boats);
+      expect(boatTargets()).not.toContain(player("islander"));
     },
   );
 

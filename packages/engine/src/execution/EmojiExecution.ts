@@ -14,7 +14,6 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
-import { respondToEmoji } from "./nation/NationEmojiBehavior";
 
 export class EmojiExecution implements Execution {
   private recipient: Player | typeof AllPlayers;
@@ -53,14 +52,9 @@ export class EmojiExecution implements Execution {
         `cannot send emoji ${this.emoji} from ${this.requestor} to ${this.recipient}`,
       );
     } else if (this.requestor.canSendEmoji(this.recipient)) {
+      // SovNation: nations no longer answer emojis (people can't send them
+      // one): their mood comes from the rapport de force, not from smileys.
       this.requestor.sendEmoji(this.recipient, emojiString);
-      respondToEmoji(
-        this.mg,
-        this.random,
-        this.requestor,
-        this.recipient,
-        emojiString,
-      );
     } else {
       console.warn(
         `cannot send emoji from ${this.requestor} to ${this.recipient}`,

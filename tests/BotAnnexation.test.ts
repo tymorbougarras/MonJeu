@@ -9,6 +9,7 @@ import { CHEAPEST_TROOP_RATIO } from "@sovnation/engine/configuration/EngineConf
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { planBotAttacks } from "@sovnation/engine/execution/nation/BotAnnexation";
 import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";
+import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { PlayerExecution } from "@sovnation/engine/execution/PlayerExecution";
 import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
@@ -54,7 +55,7 @@ describe("Bot annexation", () => {
       0, // triggerRatio
       0, // reserveRatio
       0, // expandRatio
-      { maybeBetray: vi.fn() } as any,
+      new NationStance(new PseudoRandom(42), game, nation),
       { maybeSendAttackEmoji: vi.fn(), sendEmoji: vi.fn() } as any,
       {} as any,
     );

@@ -12,13 +12,9 @@ import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { AllianceRequestExecution } from "@sovnation/engine/execution/alliance/AllianceRequestExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { DonateTroopsExecution } from "@sovnation/engine/execution/DonateTroopExecution";
-import { NationAllianceBehavior } from "@sovnation/engine/execution/nation/NationAllianceBehavior";
 import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";
-import {
-  EMOJI_ASSIST_ACCEPT,
-  EMOJI_ASSIST_RELATION_TOO_LOW,
-  NationEmojiBehavior,
-} from "@sovnation/engine/execution/nation/NationEmojiBehavior";
+import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
+import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
 import { PlayerExecution } from "@sovnation/engine/execution/PlayerExecution";
 import { TribeAttackBehavior } from "@sovnation/engine/execution/TribeAttackBehavior";
@@ -159,7 +155,7 @@ describe("Ai Attack Behavior", () => {
       0.5,
       0.5,
       0.2,
-      new NationAllianceBehavior(nationRandom, game, nation, nationEmoji),
+      new NationStance(nationRandom, game, nation),
       nationEmoji,
       new NationWarshipBehavior(nationRandom, game, nation, nationEmoji),
     );
@@ -187,7 +183,7 @@ describe("Ai Attack Behavior", () => {
   });
 });
 
-describe("Hard/Impossible troop floor", () => {
+describe("Troops kept home for the other borders (rapport de force)", () => {
   /**
    * Sets up a game where a nation attacker borders a neighbor and a bot target.
    * All players get alternating land tiles so they share borders.
@@ -241,7 +237,6 @@ describe("Hard/Impossible troop floor", () => {
       maybeSendAttackEmoji: vi.fn(),
       sendEmoji: vi.fn(),
     } as any;
-    const mockAlliance = { maybeBetray: vi.fn() } as any;
 
     const behavior = new NationAttackBehavior(
       new PseudoRandom(42),
@@ -250,34 +245,38 @@ describe("Hard/Impossible troop floor", () => {
       0.5, // triggerRatio
       0.3, // reserveRatio
       0.2, // expandRatio
-      mockAlliance,
+      new NationStance(new PseudoRandom(42), testGame, attacker),
       mockEmoji,
       {} as any,
     );
 
-    return { testGame, attacker, neighbor, bot, behavior };
+    // Share of a border threat this nation keeps home: its temperament's
+    // caution times the difficulty's
+    const stance = behavior["stance"];
+    const caution = stance.traits().caution * stance.dials().caution;
+    return { testGame, attacker, neighbor, bot, behavior, caution };
   }
 
-  it("Hard: caps attack troops so nation retains 75% of strongest neighbor's troops", async () => {
-    const { testGame, attacker, neighbor, behavior } =
+  it("Hard: keeps home what the neighbor holds on the border, times its caution", async () => {
+    const { testGame, attacker, neighbor, bot, behavior, caution } =
       await setupTroopFloorTest(Difficulty.Hard);
 
     attacker.addTroops(100_000);
     neighbor.addTroops(90_000);
 
     const addExecSpy = vi.spyOn(testGame, "addExecution");
-    // Attack the neighbor directly (already shares border, is Human type)
-    const result = behavior.sendAttack(neighbor);
+    const result = behavior.sendAttack(bot);
 
     expect(result).toBe(true);
     const exec = addExecSpy.mock.calls.find(
       (c) => c[0].constructor.name === "AttackExecution",
     )?.[0] as any;
     expect(exec).toBeDefined();
-    // Nation must retain at least 75% of strongest non-allied neighbor's troops
-    const minRetained = Math.ceil(neighbor.troops() * 0.75);
-    const expectedCap = Math.max(0, attacker.troops() - minRetained);
-    expect(exec.startTroops).toBeLessThanOrEqual(expectedCap);
+    // The stripes run along each other: the neighbor's whole army faces us
+    const minRetained = Math.ceil(neighbor.troops() * caution);
+    expect(exec.startTroops).toBeLessThanOrEqual(
+      attacker.troops() - minRetained,
+    );
   });
 
   it("Hard: a second attack sent in the same tick keeps the reserve home", async () => {
@@ -312,16 +311,13 @@ describe("Hard/Impossible troop floor", () => {
     expect(attacker.troops()).toBeGreaterThanOrEqual(maxTroops * 0.3);
   });
 
-  it("Hard: prevents attack when nation troops < 75% of strongest neighbor", async () => {
+  it("Hard: prevents attack when nation troops are below the neighbor's border threat times its caution", async () => {
     const { testGame, attacker, neighbor, bot, behavior } =
       await setupTroopFloorTest(Difficulty.Hard);
 
-    // Attacker has fewer troops than 75% of neighbor
+    // Caution is at least 0.68 on Hard: keeps 3_400 or more home of 3_000
     attacker.addTroops(3_000);
     neighbor.addTroops(5_000);
-    // minRetained = ceil(5_000 * 0.75) = 3_750
-    // troopSendCap = max(0, 3_000 - 3_750) = 0
-    // Attack should be blocked entirely
 
     const addExecSpy = vi.spyOn(testGame, "addExecution");
     const result = behavior.sendAttack(bot);
@@ -334,10 +330,10 @@ describe("Hard/Impossible troop floor", () => {
     const { testGame, attacker, neighbor, behavior } =
       await setupTroopFloorTest(Difficulty.Hard);
 
-    // Add a strong human target sharing borders
+    // Add a strong nation target sharing borders
     const targetInfo = new PlayerInfo(
       "strong_target",
-      PlayerType.Human,
+      PlayerType.Nation,
       null,
       "target_id",
     );
@@ -355,9 +351,8 @@ describe("Hard/Impossible troop floor", () => {
     attacker.addTroops(100_000);
     neighbor.addTroops(100_000);
     target.addTroops(300_000);
-    // troopSendCap = 100_000 - ceil(100_000 * 0.75) = 25_000
-    // 20% of target = 300_000 * 0.2 = 60_000
-    // 25_000 < 60_000 → attack should be blocked
+    // troopSendCap keeps home at least 0.68 x 300_000 (the target counts as a
+    // threat too): nothing left, so the attack is blocked
 
     const addExecSpy = vi.spyOn(testGame, "addExecution");
     const result = behavior.sendAttack(target);
@@ -366,35 +361,34 @@ describe("Hard/Impossible troop floor", () => {
     expect(addExecSpy).not.toHaveBeenCalled();
   });
 
-  it("Impossible: caps attack troops so nation retains 90% of strongest neighbor's troops", async () => {
-    const { testGame, attacker, neighbor, behavior } =
+  it("Impossible: keeps home what the neighbor holds on the border, times its caution", async () => {
+    const { testGame, attacker, neighbor, behavior, caution } =
       await setupTroopFloorTest(Difficulty.Impossible);
 
     attacker.addTroops(100_000);
     neighbor.addTroops(90_000);
 
     const addExecSpy = vi.spyOn(testGame, "addExecution");
-    // Attack the neighbor directly (already shares border, is Human type)
-    const result = behavior.sendAttack(neighbor);
+    // Attack the neighbor directly (forced: a person is spared the first minutes)
+    const result = behavior.sendAttack(neighbor, true);
 
     expect(result).toBe(true);
     const exec = addExecSpy.mock.calls.find(
       (c) => c[0].constructor.name === "AttackExecution",
     )?.[0] as any;
     expect(exec).toBeDefined();
-    // Nation must retain at least 90% of strongest non-allied neighbor's troops
-    const minRetained = Math.ceil(neighbor.troops() * 0.9);
+    const minRetained = Math.ceil(neighbor.troops() * caution);
     const expectedCap = Math.max(0, attacker.troops() - minRetained);
     expect(exec.startTroops).toBeLessThanOrEqual(expectedCap);
   });
 
-  it("Easy: no troop floor — sends based on reserve only", async () => {
+  it("Easy: keeps less home than Hard would", async () => {
     const { testGame, attacker, neighbor, bot, behavior } =
       await setupTroopFloorTest(Difficulty.Easy);
 
     attacker.addTroops(100_000);
-    neighbor.addTroops(90_000);
-    // No cap on Easy — sends full reserve amount
+    neighbor.addTroops(20_000);
+    // Easy's caution is at most 0.55 x 1.2 = 0.66, Hard's at least 0.8 x 0.85 = 0.68
 
     const addExecSpy = vi.spyOn(testGame, "addExecution");
     const result = behavior.sendAttack(bot);
@@ -404,14 +398,24 @@ describe("Hard/Impossible troop floor", () => {
       (c) => c[0].constructor.name === "AttackExecution",
     )?.[0] as any;
     expect(exec).toBeDefined();
-    // On Easy, no troop floor applies — troops are only limited by the reserve ratio
-    expect(exec.startTroops).toBeGreaterThan(0);
-    // Verify the troops exceed what the Hard cap would have been
-    const hardCap = Math.max(
-      0,
-      attacker.troops() - Math.ceil(neighbor.troops() * 0.75),
+    const home = Math.min(
+      attacker.troops(),
+      testGame.config().maxTroops(attacker),
     );
+    const hardCap = home - Math.ceil(neighbor.troops() * 0.68);
     expect(exec.startTroops).toBeGreaterThan(hardCap);
+  });
+
+  it("Easy: stays home next to a neighbor much stronger on the border", async () => {
+    const { testGame, attacker, neighbor, bot, behavior } =
+      await setupTroopFloorTest(Difficulty.Easy);
+
+    attacker.addTroops(100_000);
+    neighbor.addTroops(200_000);
+
+    const addExecSpy = vi.spyOn(testGame, "addExecution");
+    expect(behavior.sendAttack(bot)).toBe(false);
+    expect(addExecSpy).not.toHaveBeenCalled();
   });
 
   it("Hard: a strong bot neighbor doesn't hold back troops for free land", async () => {
@@ -438,7 +442,7 @@ describe("Hard/Impossible troop floor", () => {
       0.5, // triggerRatio
       0.3, // reserveRatio
       0.2, // expandRatio
-      { maybeBetray: vi.fn() } as any,
+      new NationStance(new PseudoRandom(42), testGame, nation),
       { maybeSendAttackEmoji: vi.fn(), sendEmoji: vi.fn() } as any,
       {} as any,
     );
@@ -503,7 +507,6 @@ describe("Hard/Impossible troop floor", () => {
       maybeSendAttackEmoji: vi.fn(),
       sendEmoji: vi.fn(),
     } as any;
-    const mockAlliance = { maybeBetray: vi.fn() } as any;
 
     const behavior = new NationAttackBehavior(
       new PseudoRandom(42),
@@ -512,7 +515,7 @@ describe("Hard/Impossible troop floor", () => {
       0.5,
       0.3,
       0.2,
-      mockAlliance,
+      new NationStance(new PseudoRandom(42), testGame, attacker),
       mockEmoji,
       {} as any,
     );
@@ -562,10 +565,10 @@ describe("Hard/Impossible troop floor", () => {
     const attacker = testGame.player("attacker_id");
     const neighbor = testGame.player("neighbor_id");
 
-    // Add a strong human target sharing borders
+    // Add a strong nation target sharing borders
     const targetInfo = new PlayerInfo(
       "strong_target",
-      PlayerType.Human,
+      PlayerType.Nation,
       null,
       "target_id",
     );
@@ -585,7 +588,6 @@ describe("Hard/Impossible troop floor", () => {
       maybeSendAttackEmoji: vi.fn(),
       sendEmoji: vi.fn(),
     } as any;
-    const mockAlliance = { maybeBetray: vi.fn() } as any;
 
     const behavior = new NationAttackBehavior(
       new PseudoRandom(42),
@@ -594,7 +596,7 @@ describe("Hard/Impossible troop floor", () => {
       0.5,
       0.3,
       0.2,
-      mockAlliance,
+      new NationStance(new PseudoRandom(42), testGame, attacker),
       mockEmoji,
       {} as any,
     );
@@ -624,13 +626,8 @@ describe("Hard/Impossible troop floor", () => {
     // Neighbor has far more troops, so the normal cap would be 0
     attacker.addTroops(100_000);
     neighbor.addTroops(200_000);
-    // Normal cap = max(0, 100k - ceil(200k * 0.75)) = max(0, 100k - 150k) = 0
-    // Without the bypass, the nation couldn't attack at all.
-    const normalCap = Math.max(
-      0,
-      attacker.troops() - Math.ceil(neighbor.troops() * 0.75),
-    );
-    expect(normalCap).toBe(0);
+    // Keeping at least 0.68 x 200k home leaves nothing: without the bypass,
+    // the nation couldn't attack at all.
 
     // Simulate the neighbor attacking with 50k troops
     testGame.addExecution(new AttackExecution(50_000, neighbor, attacker.id()));
@@ -708,7 +705,7 @@ describe("Juicy target strategy", () => {
       0.5,
       0.3,
       0.2,
-      {} as any,
+      new NationStance(new PseudoRandom(42), testGame, attacker),
       {} as any,
       {} as any,
     );
@@ -742,7 +739,7 @@ describe("Juicy target strategy", () => {
   });
 });
 
-describe("Juicy target strategy - end-to-end via maybeAttack", () => {
+describe("Rapport de force target choice - end-to-end via maybeAttack", () => {
   /**
    * Partitions the entire map into three vertical stripes (weak | attacker |
    * rich), so there's no unowned or nuked land anywhere. That matters because
@@ -753,8 +750,8 @@ describe("Juicy target strategy - end-to-end via maybeAttack", () => {
   async function setupEndToEnd(difficulty: Difficulty) {
     const testGame = await setup("big_plains", { difficulty }, [
       new PlayerInfo("attacker", PlayerType.Nation, null, "attacker_id"),
-      new PlayerInfo("weak", PlayerType.Human, null, "weak_id"),
-      new PlayerInfo("rich", PlayerType.Human, null, "rich_id"),
+      new PlayerInfo("weak", PlayerType.Nation, null, "weak_id"),
+      new PlayerInfo("rich", PlayerType.Nation, null, "rich_id"),
     ]);
 
     const attacker = testGame.player("attacker_id");
@@ -805,11 +802,10 @@ describe("Juicy target strategy - end-to-end via maybeAttack", () => {
       testGame,
       attacker,
     );
-    const allianceBehavior = new NationAllianceBehavior(
+    const allianceBehavior = new NationStance(
       new PseudoRandom(42),
       testGame,
       attacker,
-      emojiBehavior,
     );
     const behavior = new NationAttackBehavior(
       new PseudoRandom(42),
@@ -832,14 +828,13 @@ describe("Juicy target strategy - end-to-end via maybeAttack", () => {
   }
 
   it.each([Difficulty.Hard, Difficulty.Impossible])(
-    "%s: attacks the juicy target, not the weakest one, per the declared priority order",
+    "%s: attacks the neighbor a war takes the most land from, not the one with the fewest troops",
     async (difficulty) => {
       const { testGame, attacker, weak, rich, behavior } =
         await setupEndToEnd(difficulty);
 
-      // Sanity: `weakest` would pick `weak` (fewer troops) if it ran instead
-      // of `juicy` — asserting the attack lands on `rich` proves `juicy` is
-      // the strategy that actually fired, in its declared priority slot.
+      // `weak` has fewer troops, but `rich` spreads more troops over far more
+      // land, thinner: the same army takes more of it.
       expect(weak.troops()).toBeLessThan(rich.troops());
 
       const before = attacker.outgoingAttacks().length;
@@ -887,11 +882,10 @@ describe("Retaliation by difficulty - end-to-end via maybeAttack", () => {
       testGame,
       nation,
     );
-    const allianceBehavior = new NationAllianceBehavior(
+    const allianceBehavior = new NationStance(
       new PseudoRandom(42),
       testGame,
       nation,
-      emojiBehavior,
     );
     const behavior = new NationAttackBehavior(
       new PseudoRandom(42),
@@ -1130,98 +1124,6 @@ describe("Retaliation by difficulty - end-to-end via maybeAttack", () => {
   );
 });
 
-describe("Juicy ally betrayal strategy - end-to-end via maybeAttack", () => {
-  /**
-   * Partitions the entire map between just `attacker` and `ally` - no third
-   * player, so there are no bordering enemies at all. That makes every other
-   * `attackBestTarget` strategy a guaranteed no-op, isolating `betray` as the
-   * only strategy that can possibly fire.
-   */
-  async function setupEndToEnd(difficulty: Difficulty) {
-    const testGame = await setup("big_plains", { difficulty }, [
-      new PlayerInfo("attacker", PlayerType.Nation, null, "attacker_id"),
-      new PlayerInfo("ally", PlayerType.Human, null, "ally_id"),
-    ]);
-
-    const attacker = testGame.player("attacker_id");
-    const ally = testGame.player("ally_id");
-
-    const width = testGame.map().width();
-    const height = testGame.map().height();
-    const midpoint = Math.floor(width / 2);
-
-    for (let x = 0; x < width; x++) {
-      for (let y = 0; y < height; y++) {
-        const tile = testGame.ref(x, y);
-        if (!testGame.map().isLand(tile)) continue;
-        if (x < midpoint) ally.conquer(tile);
-        else attacker.conquer(tile);
-      }
-    }
-
-    expect(attacker.sharesBorderWith(ally)).toBe(true);
-
-    attacker.setTroops(1_000_000);
-    ally.setTroops(100_000); // well under the safety threshold
-
-    // Form a real alliance (two ticks, no other ticks before this) so
-    // isAlliedWith()/breakAlliance() behave normally.
-    testGame.addExecution(new AllianceRequestExecution(attacker, ally.id()));
-    testGame.executeNextTick();
-    testGame.addExecution(new AllianceRequestExecution(ally, attacker.id()));
-    testGame.executeNextTick();
-    expect(attacker.isAlliedWith(ally)).toBe(true);
-
-    const emojiBehavior = new NationEmojiBehavior(
-      new PseudoRandom(42),
-      testGame,
-      attacker,
-    );
-    const allianceBehavior = new NationAllianceBehavior(
-      new PseudoRandom(42),
-      testGame,
-      attacker,
-      emojiBehavior,
-    );
-    const behavior = new NationAttackBehavior(
-      new PseudoRandom(42),
-      testGame,
-      attacker,
-      0.0, // triggerRatio — always ready so strategy selection is deterministic
-      0.0, // reserveRatio
-      0.2, // expandRatio
-      allianceBehavior,
-      emojiBehavior,
-      new NationWarshipBehavior(
-        new PseudoRandom(42),
-        testGame,
-        attacker,
-        emojiBehavior,
-      ),
-    );
-
-    return { testGame, attacker, ally, behavior };
-  }
-
-  it.each([Difficulty.Hard, Difficulty.Impossible])(
-    "%s: betrays and attacks the ally through the full maybeAttack pipeline",
-    async (difficulty) => {
-      const { testGame, attacker, ally, behavior } =
-        await setupEndToEnd(difficulty);
-
-      behavior.maybeAttack();
-      executeTicks(testGame, 1);
-
-      expect(attacker.isAlliedWith(ally)).toBe(false);
-      const attacks = attacker.outgoingAttacks();
-      expect(attacks.length).toBeGreaterThan(0);
-      for (const attack of attacks) {
-        expect(attack.target()).toBe(ally);
-      }
-    },
-  );
-});
-
 describe("City troops and expansion", () => {
   // A Hard nation with 30 city levels but few troops, bordering free land, a bot and a human
   async function setupCityRich(startingGold: number) {
@@ -1247,7 +1149,8 @@ describe("City troops and expansion", () => {
     for (let level = 1; level < 30; level++) city.increaseLevel();
     nation.addTroops(100_000);
     bot.addTroops(100);
-    human.addTroops(1_000);
+    // Too few to be a threat worth keeping troops home for
+    human.setTroops(1_000);
 
     const behavior = new NationAttackBehavior(
       new PseudoRandom(42),
@@ -1256,7 +1159,7 @@ describe("City troops and expansion", () => {
       0.5, // triggerRatio
       0.3, // reserveRatio
       0.2, // expandRatio
-      { maybeBetray: vi.fn() } as any,
+      new NationStance(new PseudoRandom(42), game, nation),
       { maybeSendAttackEmoji: vi.fn(), sendEmoji: vi.fn() } as any,
       {} as any,
     );
@@ -1284,7 +1187,7 @@ describe("City troops and expansion", () => {
 
   it("with high starting gold, attacks bots, but not players, below the reserve ratio its cities raise", async () => {
     const { bot, human, behavior, sent } = await setupCityRich(25_000_000);
-    behavior["attackBestTarget"]([], [bot, human]);
+    behavior["attackBestTarget"]([bot, human]);
     expect(sent().map((e) => e.targetID())).toEqual([bot.id()]);
     expect(behavior.sendAttack(human)).toBe(false);
   });
@@ -1292,7 +1195,7 @@ describe("City troops and expansion", () => {
   it("without high starting gold, waits for the ratios of its max troops with cities", async () => {
     const { game, bot, human, behavior, sent } = await setupCityRich(0);
     expect(behavior.sendAttack(game.terraNullius())).toBe(false);
-    behavior["attackBestTarget"]([], [bot, human]);
+    behavior["attackBestTarget"]([bot, human]);
     expect(sent()).toEqual([]);
   });
 });
@@ -1379,78 +1282,5 @@ describe("Troop donations to teammates", () => {
     const { behavior, donations } = await setupTeam(gameConfig);
     expect(behavior["donateTroops"]()).toBe(false);
     expect(donations()).toEqual([]);
-  });
-});
-
-describe("Assisting allies", () => {
-  // Three stripes: target | nation | ally. The ally has marked `target` as its target.
-  async function setupAssist(relationWithAlly: number) {
-    const game = await setup("big_plains", { difficulty: Difficulty.Hard }, [
-      new PlayerInfo("nation", PlayerType.Nation, null, "nation_id"),
-      new PlayerInfo("ally", PlayerType.Human, null, "ally_id"),
-      new PlayerInfo("target", PlayerType.Human, null, "target_id"),
-    ]);
-    const nation = game.player("nation_id");
-    const ally = game.player("ally_id");
-    const target = game.player("target_id");
-    game.map().forEachTile((tile) => {
-      if (!game.map().isLand(tile)) return;
-      const x = game.x(tile);
-      (x < 70 ? target : x < 130 ? nation : ally).conquer(tile);
-    });
-    nation.setTroops(500_000);
-    ally.setTroops(50_000);
-    target.setTroops(50_000);
-
-    game.addExecution(new AllianceRequestExecution(nation, ally.id()));
-    game.executeNextTick();
-    game.addExecution(new AllianceRequestExecution(ally, nation.id()));
-    game.executeNextTick();
-    expect(nation.isAlliedWith(ally)).toBe(true);
-    ally.target(target);
-    // Relations are clamped to [-100, 100], so this lands exactly on relationWithAlly
-    nation.updateRelation(ally, -200);
-    nation.updateRelation(ally, 100 + relationWithAlly);
-
-    const emoji = { sendEmoji: vi.fn(), maybeSendAttackEmoji: vi.fn() };
-    const behavior = new NationAttackBehavior(
-      new PseudoRandom(42),
-      game,
-      nation,
-      0.5, // triggerRatio
-      0.3, // reserveRatio
-      0.2, // expandRatio
-      {} as any,
-      emoji as any,
-      {} as any,
-    );
-    const spy = vi.spyOn(game, "addExecution");
-    const attacksOn = (p: typeof target) =>
-      spy.mock.calls
-        .map((c) => c[0])
-        .filter((e) => e instanceof AttackExecution && e.targetID() === p.id());
-    return { nation, ally, target, behavior, emoji, attacksOn };
-  }
-
-  it("joins a friendly ally's attack, which uses up some of the friendship", async () => {
-    const { nation, ally, target, behavior, emoji, attacksOn } =
-      await setupAssist(60);
-    expect(nation.relation(ally)).toBe(Relation.Friendly);
-
-    expect(behavior["assistAllies"]()).toBe(true);
-    expect(attacksOn(target)).toHaveLength(1);
-    expect(emoji.sendEmoji).toHaveBeenCalledWith(ally, EMOJI_ASSIST_ACCEPT);
-    expect(nation.relation(ally)).toBe(Relation.Neutral);
-  });
-
-  it("won't help an ally it isn't friendly with", async () => {
-    const { ally, target, behavior, emoji, attacksOn } = await setupAssist(40);
-
-    expect(behavior["assistAllies"]()).toBe(false);
-    expect(attacksOn(target)).toHaveLength(0);
-    expect(emoji.sendEmoji).toHaveBeenCalledWith(
-      ally,
-      EMOJI_ASSIST_RELATION_TOO_LOW,
-    );
   });
 });

@@ -4,7 +4,7 @@ import {
   PlayerType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
-import { NationAllianceBehavior } from "@sovnation/engine/execution/nation/NationAllianceBehavior";
+import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";
 import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
 import { NationNukeBehavior } from "@sovnation/engine/execution/nation/NationNukeBehavior";
@@ -70,12 +70,7 @@ function nukeTarget(game: Game, nation: Player): Player | null {
     game,
     nation,
   );
-  const allianceBehavior = new NationAllianceBehavior(
-    new PseudoRandom(42),
-    game,
-    nation,
-    emojiBehavior,
-  );
+  const allianceBehavior = new NationStance(new PseudoRandom(42), game, nation);
   const attackBehavior = new NationAttackBehavior(
     new PseudoRandom(42),
     game,

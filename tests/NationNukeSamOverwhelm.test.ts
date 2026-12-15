@@ -13,7 +13,7 @@ import {
 } from "@sovnation/engine-lib/configuration/Config";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { MissileSiloExecution } from "@sovnation/engine/execution/MissileSiloExecution";
-import { NationAllianceBehavior } from "@sovnation/engine/execution/nation/NationAllianceBehavior";
+import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";
 import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
 import { NationNukeBehavior } from "@sovnation/engine/execution/nation/NationNukeBehavior";
@@ -26,6 +26,12 @@ import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
 import { TestConfig } from "./util/TestConfig";
 import { executeTicks } from "./util/utils";
+
+// These nations look past the grace period a person gets at the start of a
+// game (NationStance.inGrace): the tests are about what comes after.
+beforeEach(() => {
+  vi.spyOn(NationStance.prototype, "inGrace").mockReturnValue(false);
+});
 
 class RealNukeRadiusConfig extends TestConfig {
   nukeMagnitudes(unitType: UnitType): NukeMagnitude {
@@ -76,12 +82,7 @@ function nukeBehavior(
     0.5,
     0.3,
     0.2,
-    new NationAllianceBehavior(
-      new PseudoRandom(1),
-      game,
-      nation,
-      emojiBehavior,
-    ),
+    new NationStance(new PseudoRandom(1), game, nation),
     emojiBehavior,
     new NationWarshipBehavior(new PseudoRandom(1), game, nation, emojiBehavior),
   );
