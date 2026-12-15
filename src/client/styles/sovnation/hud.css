@@ -22,17 +22,42 @@ body.in-game {
   --hud-fast: 160ms;
   --hud-med: 240ms;
 
-  /* No frosted blur: a blur under a panel is redrawn over the moving map
-     every frame, a real cost on modest machines. The glass is a touch
-     more opaque instead. */
-  --hud-glass-top: rgb(30 21 40 / calc(0.93 * var(--hud-opacity, 1)));
-  --hud-glass-bottom: rgb(14 9 20 / calc(0.95 * var(--hud-opacity, 1)));
-  /* MUN'int's white hairlines. */
-  --hud-hairline: rgb(255 255 255 / 0.12);
-  --hud-hairline-strong: rgb(255 255 255 / 0.26);
+  /* The theme's colours. Dark by default here; light (the game's default
+     since 15 Dec 2026, HudTheme.ts) below, under :root.sov-hud-light.
+     --hud-fg is what translucent lines and washes are made of (white on
+     dark panels, ink on light ones); --hud-text the text colour. Both are
+     "r g b" triplets, used as rgb(var(--hud-fg) / alpha).
+     No frosted blur: a blur under a panel is redrawn over the moving map
+     every frame, a real cost on modest machines. The glass is opaque. */
+  --hud-fg: 255 255 255;
+  --hud-text: 243 236 225;
+  --hud-glass-top: rgb(46 35 58 / calc(0.95 * var(--hud-opacity, 1)));
+  --hud-glass-bottom: rgb(32 24 42 / calc(0.96 * var(--hud-opacity, 1)));
+  --hud-modal-top: rgb(50 38 62 / 0.97);
+  --hud-modal-bottom: rgb(34 25 44 / 0.98);
+  --hud-hairline: rgb(var(--hud-fg) / 0.13);
+  --hud-hairline-strong: rgb(var(--hud-fg) / 0.28);
   --hud-shadow:
-    0 14px 36px -10px rgb(0 0 0 / 0.65), 0 2px 6px rgb(0 0 0 / 0.25),
+    0 12px 30px -10px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.22),
     inset 0 1px 0 rgb(255 255 255 / 0.06);
+  --hud-acc: #e0507b;
+  --hud-title: #e0507b;
+  --hud-gold: #e6c77f;
+  --hud-good: #7fd19a;
+  --hud-bad: #f08ba3;
+  --hud-chip-top: rgb(78 60 96 / 0.85);
+  --hud-chip-bottom: rgb(52 39 68 / 0.85);
+  --hud-tile-top: rgb(70 54 88 / 0.8);
+  --hud-tile-bottom: rgb(46 35 60 / 0.8);
+  --hud-tile-poor-top: rgb(52 40 64 / 0.8);
+  --hud-tile-poor-bottom: rgb(36 27 46 / 0.8);
+  /* Round icon buttons (pause, settings, exit…): a soft bordeaux disc. */
+  --hud-ibtn-top: rgb(224 80 123 / 0.26);
+  --hud-ibtn-bottom: rgb(224 80 123 / 0.16);
+  --hud-ibtn-hover: rgb(224 80 123 / 0.42);
+  /* White icon files (img) take the theme's colour through a filter. */
+  --hud-icon-filter: none;
+  --hud-icon-acc-filter: none;
   --hud-radius: 18px;
   --hud-radius-sm: 12px;
 
@@ -62,6 +87,165 @@ body.in-game {
   --animate-bounce: bounce 1s var(--hud-ease-in-out) infinite;
 }
 
+/* ---------------------------------------------------------- light theme */
+
+/* Cream panels, ink text, bordeaux accents: the same art direction as the
+   dark theme, in daylight. HudTheme.ts puts the class on <html>. */
+:root.sov-hud-light body.in-game {
+  --hud-fg: 60 30 50;
+  --hud-text: 43 26 46;
+  --hud-glass-top: rgb(252 248 241 / calc(0.97 * var(--hud-opacity, 1)));
+  --hud-glass-bottom: rgb(244 236 223 / calc(0.97 * var(--hud-opacity, 1)));
+  --hud-modal-top: rgb(253 249 243 / 0.98);
+  --hud-modal-bottom: rgb(245 238 226 / 0.98);
+  --hud-hairline: rgb(var(--hud-fg) / 0.16);
+  --hud-hairline-strong: rgb(var(--hud-fg) / 0.32);
+  --hud-shadow:
+    0 10px 24px -10px rgb(40 15 35 / 0.45), 0 2px 5px rgb(40 15 35 / 0.18),
+    inset 0 1px 0 rgb(255 255 255 / 0.8);
+  --hud-acc: #8e1538;
+  --hud-title: #8e1538;
+  --hud-gold: #8a6420;
+  --hud-good: #1d7f50;
+  --hud-bad: #c2264f;
+  --hud-chip-top: rgb(255 255 255 / 0.95);
+  --hud-chip-bottom: rgb(241 232 219 / 0.95);
+  --hud-tile-top: rgb(255 255 255 / 0.92);
+  --hud-tile-bottom: rgb(240 231 218 / 0.92);
+  --hud-tile-poor-top: rgb(246 240 231 / 0.9);
+  --hud-tile-poor-bottom: rgb(234 225 212 / 0.9);
+  --hud-ibtn-top: rgb(142 21 56 / 0.1);
+  --hud-ibtn-bottom: rgb(142 21 56 / 0.06);
+  --hud-ibtn-hover: rgb(142 21 56 / 0.2);
+  --hud-icon-filter: brightness(0) saturate(100%) invert(77%) sepia(29%)
+    saturate(6333%) hue-rotate(226deg) brightness(17%) contrast(97%);
+  --hud-icon-acc-filter: brightness(0) saturate(100%) invert(11%) sepia(45%)
+    saturate(5442%) hue-rotate(328deg) brightness(110%) contrast(95%);
+  --text-shadow-hud-rim: none;
+}
+
+/* Inside a light panel the inherited palette turns over: what the panels
+   wrote in white is written in ink, their white washes become ink washes,
+   and the bright warning colours darken enough to read on cream. One rule
+   for every panel, so they all agree. */
+:root.sov-hud-light
+  body.in-game
+  :is(
+    .hud-panel,
+    .hud-modal,
+    [class*="bg-hud-panel"],
+    [class*="bg-hud-modal"],
+    .ops-panel,
+    .fronts-panel
+  ) {
+  --color-white: #2b1a2e;
+  --color-black: #fbf6ee;
+  --color-zinc-100: #2b1a2e;
+  --color-zinc-200: #3a2a3d;
+  --color-zinc-300: #4d3c50;
+  --color-zinc-400: #6e5a70;
+  --color-gray-100: #2b1a2e;
+  --color-gray-200: #3a2a3d;
+  --color-gray-300: #4d3c50;
+  --color-gray-400: #6e5a70;
+  --color-gray-500: #7d6a7f;
+  --color-gray-700: #e9dfd0;
+  --color-gray-800: #efe6d8;
+  --color-gray-900: #f5eee3;
+  --color-neutral-300: #4d3c50;
+  --color-neutral-400: #6e5a70;
+  --color-slate-300: #4d3c50;
+  --color-slate-400: #6e5a70;
+  --color-red-200: #a81e45;
+  --color-red-300: #b3214d;
+  --color-red-400: #c2264f;
+  --color-rose-300: #b3214d;
+  --color-rose-400: #c2264f;
+  --color-yellow-200: #7a5717;
+  --color-yellow-300: #8a6420;
+  --color-yellow-400: #8a6420;
+  --color-amber-200: #7a5717;
+  --color-amber-300: #8a6420;
+  --color-amber-400: #8a6420;
+  --color-orange-300: #a24a12;
+  --color-orange-400: #a24a12;
+  --color-green-300: #1d7f50;
+  --color-green-400: #1d7f50;
+  --color-emerald-300: #1d7f50;
+  --color-emerald-400: #1d7f50;
+  --color-lime-300: #3f7a12;
+  --color-lime-400: #3f7a12;
+  --color-sky-300: #1f6a9a;
+  --color-sky-400: #1f6a9a;
+  --color-blue-300: #2c5bb0;
+  --color-blue-400: #2c5bb0;
+  --color-cyan-300: #13748a;
+  --color-cyan-400: #13748a;
+  --color-hud-line: rgb(var(--hud-fg) / 0.14);
+  --sn-champagne: #7d5a1c;
+  --sn-gold: #8a6420;
+  --sn-cream-dim: #6e5a70;
+  --sn-title-cream: #8e1538;
+  --sn-white: #2b1a2e;
+  /* Theme colours made of --sn-* are resolved at the root: restate them. */
+  --color-cyber-yellow: #8a6420;
+  --color-bright-white: #2b1a2e;
+  --color-dawn-blue: #6e5a70;
+  --color-limestone: #6e5a70;
+  --color-yellow-600: #7d5a1c;
+  --color-amber-500: #8a6420;
+  --color-yellow-500: #8a6420;
+  color: rgb(var(--hud-text));
+}
+/* Filled buttons and picked keys keep white writing on their colour. */
+:root.sov-hud-light
+  body.in-game
+  :is(
+    [class*="bg-malibu-blue"]:not([class*="bg-malibu-blue/"]),
+    [class*="bg-red-5"]:not([class*="/"]),
+    [class*="bg-red-6"],
+    [class*="bg-red-7"],
+    [class*="bg-green-5"]:not([class*="/"]),
+    [class*="bg-green-6"],
+    [class*="bg-emerald-6"],
+    [class*="bg-indigo-6"],
+    [class*="bg-blue-6"],
+    [class*="bg-aquarius"]:not([class*="/"]),
+    .sov-see-it,
+    .ops-btn.is-armed,
+    .ops-chip.is-picked,
+    .unit-display-qty.is-picked,
+    .unit-display-grid [role="button"][aria-pressed="true"]
+  ) {
+  --color-white: #ffffff;
+  --sn-white: #ffffff;
+  --sn-champagne: #f1dca6;
+  --hud-text: 255 255 255;
+  --hud-icon-filter: none;
+  --hud-icon-acc-filter: none;
+  color: #fff;
+}
+/* White icon files take the ink colour, or the bordeaux in round buttons. */
+:root.sov-hud-light
+  body.in-game
+  :is(.hud-panel, .hud-modal, [class*="bg-hud-panel"], [class*="bg-hud-modal"])
+  img[src*="White"] {
+  filter: var(--hud-icon-filter);
+}
+:root.sov-hud-light
+  body.in-game
+  :is(.hud-panel, [class*="hud-panel"])
+  :is(.cursor-pointer, button):has(> img:only-child, > of-icon:only-child)
+  > img[src*="White"] {
+  filter: var(--hud-icon-acc-filter);
+}
+:root.sov-hud-light
+  body.in-game
+  :is(.hud-panel, [class*="hud-panel"])
+  :is(.cursor-pointer, button):has(> img:only-child, > of-icon:only-child) {
+  color: var(--hud-acc);
+}
+
 /* ------------------------------------------------------------- surfaces */
 
 body.in-game
@@ -84,8 +268,8 @@ body.in-game :is([class*="bg-hud-panel"], [class*="bg-hud-modal"], .hud-modal) {
 }
 body.in-game .hud-modal,
 body.in-game [class*="bg-hud-modal"] {
-  --hud-glass-top: rgb(40 27 50 / 0.96);
-  --hud-glass-bottom: rgb(18 11 26 / 0.97);
+  --hud-glass-top: var(--hud-modal-top);
+  --hud-glass-bottom: var(--hud-modal-bottom);
   border-color: var(--hud-hairline-strong) !important;
   border-radius: 22px !important;
 }
@@ -103,7 +287,7 @@ body.in-game
   border-image: none !important;
   border-width: 0 0 1px !important;
   border-style: solid !important;
-  border-color: rgb(255 255 255 / 0.08) !important;
+  border-color: rgb(var(--hud-fg) / 0.08) !important;
   border-radius: 10px !important;
 }
 
@@ -134,10 +318,10 @@ body.in-game
       rgb(255 255 255 / 0.16),
       transparent 60%
     ),
-    linear-gradient(180deg, #8e1a3c, #560a22);
+    linear-gradient(180deg, var(--hud-ibtn-top), var(--hud-ibtn-bottom));
   box-shadow:
-    inset 0 0 0 1px rgb(255 255 255 / 0.12),
-    0 6px 14px -6px rgb(125 15 47 / 0.8);
+    inset 0 0 0 1px var(--hud-hairline),
+    0 4px 10px -8px rgb(0 0 0 / 0.5);
   transition:
     transform var(--hud-fast) var(--hud-ease),
     box-shadow var(--hud-fast) var(--hud-ease),
@@ -149,16 +333,10 @@ body.in-game
     > img:only-child,
     > of-icon:only-child
   ):hover {
-  background:
-    radial-gradient(
-      120% 90% at 50% 0%,
-      rgb(255 255 255 / 0.22),
-      transparent 60%
-    ),
-    linear-gradient(180deg, #9a52e6, #5a1f9e);
+  background: var(--hud-ibtn-hover);
   box-shadow:
-    inset 0 0 0 1px rgb(255 255 255 / 0.2),
-    0 8px 18px -6px rgb(139 63 217 / 0.85);
+    inset 0 0 0 1px var(--hud-hairline-strong),
+    0 6px 14px -8px rgb(0 0 0 / 0.5);
   transform: translateY(-1px);
 }
 body.in-game
@@ -207,23 +385,23 @@ body.in-game :is(button, [role="button"]) {
    mauve; each lifts under the pointer. */
 body.in-game .unit-display-grid [role="button"] {
   border-radius: 16px !important;
-  border-color: rgb(255 255 255 / 0.14) !important;
+  border-color: rgb(var(--hud-fg) / 0.14) !important;
   background:
     radial-gradient(
       120% 80% at 50% 0%,
-      rgb(255 255 255 / 0.08),
+      rgb(var(--hud-fg) / 0.08),
       transparent 60%
     ),
-    linear-gradient(180deg, rgb(58 38 70 / 0.75), rgb(28 18 38 / 0.75));
+    linear-gradient(180deg, var(--hud-tile-top), var(--hud-tile-bottom));
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.07),
+    inset 0 1px 0 rgb(var(--hud-fg) / 0.07),
     0 6px 12px -8px rgb(0 0 0 / 0.8);
 }
 body.in-game .unit-display-grid [role="button"]:hover {
   transform: translateY(-2px);
-  border-color: rgb(255 255 255 / 0.32) !important;
+  border-color: rgb(var(--hud-fg) / 0.32) !important;
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.1),
+    inset 0 1px 0 rgb(var(--hud-fg) / 0.1),
     0 10px 18px -8px rgb(0 0 0 / 0.85);
 }
 body.in-game .unit-display-grid [role="button"][aria-pressed="true"] {
@@ -231,12 +409,12 @@ body.in-game .unit-display-grid [role="button"][aria-pressed="true"] {
   background:
     radial-gradient(
       120% 80% at 50% 0%,
-      rgb(255 255 255 / 0.16),
+      rgb(var(--hud-fg) / 0.16),
       transparent 60%
     ),
     linear-gradient(180deg, #7a3ec7, #3f1a72);
   box-shadow:
-    inset 0 0 0 1px rgb(255 255 255 / 0.14),
+    inset 0 0 0 1px rgb(var(--hud-fg) / 0.14),
     0 0 0 3px rgb(139 63 217 / 0.25),
     0 10px 20px -8px rgb(139 63 217 / 0.9);
 }
@@ -270,7 +448,7 @@ body.in-game
   background: linear-gradient(
     90deg,
     #d9607f calc(var(--afford) * 100%),
-    rgb(255 255 255 / 0.13) 0
+    rgb(var(--hud-fg) / 0.13) 0
   );
 }
 body.in-game
@@ -294,8 +472,8 @@ body.in-game
   [role="button"][data-build-state="poor"]:not([aria-pressed="true"]) {
   background: linear-gradient(
     180deg,
-    rgb(38 26 46 / 0.78),
-    rgb(20 13 28 / 0.78)
+    var(--hud-tile-poor-top),
+    var(--hud-tile-poor-bottom)
   );
 }
 /* The moment a unit becomes affordable its icon lights up once. */
@@ -344,10 +522,10 @@ body.in-game .unit-display-price {
   transition: color 200ms steps(3);
 }
 body.in-game .unit-display-price[data-build-state="ready"] {
-  color: #e6c77f;
+  color: var(--hud-gold);
 }
 body.in-game .unit-display-price[data-build-state="poor"] {
-  color: #f08ba3;
+  color: var(--hud-bad);
 }
 body.in-game .unit-display-price[data-build-state="poor"] of-icon {
   filter: grayscale(0.7);
@@ -365,13 +543,13 @@ body.in-game .unit-display-lock-note {
   white-space: nowrap;
 }
 body.in-game .unit-display-name {
-  color: rgb(243 236 225 / 0.82);
+  color: rgb(var(--hud-text) / 0.82);
 }
 body.in-game .unit-display-name[data-build-state="locked"] {
-  color: rgb(243 236 225 / 0.45);
+  color: rgb(var(--hud-text) / 0.45);
 }
 body.in-game .unit-display-lock-note {
-  color: rgb(215 180 106 / 0.8);
+  color: var(--hud-gold);
 }
 @media (width < 64rem) and (orientation: portrait) {
   body.in-game .unit-display-price,
@@ -387,11 +565,11 @@ body.in-game .unit-display-category-name {
   font-size: 11px;
   line-height: 1;
   letter-spacing: 0.02em;
-  color: rgb(243 236 225 / 0.72);
+  color: rgb(var(--hud-text) / 0.72);
   white-space: nowrap;
 }
 body.in-game .unit-display-back .unit-display-category-name {
-  color: #d7b46a;
+  color: var(--hud-gold);
 }
 
 /* Opening a category: the items rise in one after the other. */
@@ -433,7 +611,7 @@ body.in-game .unit-display-quantity {
   justify-content: center;
   margin-top: 8px;
   padding-top: 8px;
-  border-top: 1px solid rgb(255 255 255 / 0.12);
+  border-top: 1px solid rgb(var(--hud-fg) / 0.12);
 }
 body.in-game .unit-display-qty {
   display: flex;
@@ -443,14 +621,18 @@ body.in-game .unit-display-qty {
   min-width: 52px;
   padding: 5px 8px;
   border-radius: 12px;
-  border: 1px solid rgb(255 255 255 / 0.16);
-  background: linear-gradient(180deg, rgb(70 46 84 / 0.8), rgb(34 22 46 / 0.8));
-  color: #f3ece1;
+  border: 1px solid rgb(var(--hud-fg) / 0.16);
+  background: linear-gradient(
+    180deg,
+    var(--hud-chip-top),
+    var(--hud-chip-bottom)
+  );
+  color: rgb(var(--hud-text));
   cursor: pointer;
 }
 body.in-game .unit-display-qty:hover {
   transform: translateY(-1px);
-  border-color: rgb(255 255 255 / 0.4);
+  border-color: rgb(var(--hud-fg) / 0.4);
 }
 body.in-game .unit-display-qty.is-picked {
   border-color: rgb(186 140 255 / 0.9);
@@ -465,12 +647,12 @@ body.in-game .unit-display-qty .qty-price {
   align-items: center;
   gap: 3px;
   font-size: 11px;
-  color: #d7b46a;
+  color: var(--hud-gold);
 }
 body.in-game .unit-display-qty-hint {
   margin-top: 6px;
   font-size: 11px;
-  color: rgb(243 236 225 / 0.55);
+  color: rgb(var(--hud-text) / 0.55);
 }
 
 /* ---------------------------------------------------------- alerts */
@@ -478,15 +660,15 @@ body.in-game .unit-display-qty-hint {
 /* "See" on a threat row (attack, bomb, invasion): a small bordeaux pill
    that lights up with the row, so the row reads as a way to get there. */
 body.in-game .sov-see-it {
-  color: #f3ece1;
+  color: rgb(var(--hud-text));
   background: linear-gradient(
     180deg,
     rgb(150 30 60 / 0.9),
     rgb(96 16 40 / 0.9)
   );
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.18),
-    0 0 0 1px rgb(255 255 255 / 0.22);
+    inset 0 1px 0 rgb(var(--hud-fg) / 0.18),
+    0 0 0 1px rgb(var(--hud-fg) / 0.22);
   transition:
     transform var(--hud-fast) var(--hud-ease),
     filter var(--hud-fast) var(--hud-ease);
@@ -525,10 +707,10 @@ body.in-game
     .sn-px-btn
   ) {
   border-image: none !important;
-  border: 1px solid rgb(255 255 255 / 0.18) !important;
+  border: 1px solid rgb(var(--hud-fg) / 0.18) !important;
   border-radius: 14px !important;
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.08),
+    inset 0 1px 0 rgb(var(--hud-fg) / 0.08),
     0 6px 14px -8px rgb(0 0 0 / 0.6) !important;
   animation: none !important;
   letter-spacing: 0.02em;
@@ -547,7 +729,7 @@ body.in-game
   border-color: rgb(186 140 255 / 0.7) !important;
   transform: translateY(-1px);
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.12),
+    inset 0 1px 0 rgb(var(--hud-fg) / 0.12),
     0 8px 18px -8px rgb(139 63 217 / 0.7) !important;
 }
 /* Icon-only buttons (a lone icon inside): round. */
@@ -568,7 +750,7 @@ body.in-game
   background:
     radial-gradient(
       120% 90% at 50% 0%,
-      rgb(255 255 255 / 0.18),
+      rgb(var(--hud-fg) / 0.18),
       transparent 60%
     ),
     linear-gradient(180deg, #7a3ec7, #3f1a72) !important;
@@ -610,16 +792,16 @@ body.in-game .ops-locate {
   width: 42px;
   height: 42px;
   border-radius: 999px;
-  color: #f3ece1;
+  color: rgb(var(--hud-text));
   background:
     radial-gradient(
       120% 90% at 50% 0%,
-      rgb(255 255 255 / 0.18),
+      rgb(var(--hud-fg) / 0.18),
       transparent 60%
     ),
-    linear-gradient(180deg, #8e1a3c, #560a22);
+    linear-gradient(180deg, var(--hud-ibtn-top), var(--hud-ibtn-bottom));
   box-shadow:
-    inset 0 0 0 1px rgb(255 255 255 / 0.14),
+    inset 0 0 0 1px rgb(var(--hud-fg) / 0.14),
     0 8px 18px -6px rgb(0 0 0 / 0.7);
   transition: transform var(--hud-fast) var(--hud-ease);
 }
@@ -628,7 +810,7 @@ body.in-game .ops-locate:hover {
   background:
     radial-gradient(
       120% 90% at 50% 0%,
-      rgb(255 255 255 / 0.22),
+      rgb(var(--hud-fg) / 0.22),
       transparent 60%
     ),
     linear-gradient(180deg, #9a52e6, #5a1f9e);
@@ -642,7 +824,7 @@ body.in-game .fronts-panel {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  color: #f3ece1;
+  color: rgb(var(--hud-text));
   animation: var(--animate-hud-rise);
 }
 body.in-game .fronts-panel {
@@ -705,7 +887,7 @@ body.in-game .fronts-head {
   line-height: 1;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: var(--sn-title-cream);
+  color: var(--hud-title);
 }
 body.in-game .fronts-head {
   justify-content: flex-start;
@@ -740,7 +922,11 @@ body.in-game .ops-chip {
   border-radius: 999px;
   font-size: 11px;
   border: 1px solid var(--hud-hairline);
-  background: linear-gradient(180deg, rgb(70 46 84 / 0.8), rgb(34 22 46 / 0.8));
+  background: linear-gradient(
+    180deg,
+    var(--hud-chip-top),
+    var(--hud-chip-bottom)
+  );
   transition:
     transform var(--hud-fast) var(--hud-ease),
     border-color var(--hud-fast) var(--hud-ease);
@@ -768,8 +954,8 @@ body.in-game .ops-btn {
   border: 1px solid var(--hud-hairline);
   background: linear-gradient(
     180deg,
-    rgb(70 46 84 / 0.75),
-    rgb(30 19 40 / 0.85)
+    var(--hud-chip-top),
+    var(--hud-chip-bottom)
   );
   transition:
     transform var(--hud-fast) var(--hud-ease),
@@ -797,7 +983,7 @@ body.in-game .ops-key {
   font-size: 10px;
   padding: 0 5px;
   border-radius: 6px;
-  background: rgb(255 255 255 / 0.12);
+  background: rgb(var(--hud-fg) / 0.12);
 }
 body.in-game .ops-fleet {
   display: flex;
@@ -807,7 +993,7 @@ body.in-game .ops-fleet {
 }
 body.in-game .ops-armed-hint {
   font-size: 11px;
-  color: rgb(243 236 225 / 0.65);
+  color: rgb(var(--hud-text) / 0.65);
   padding: 0 4px;
 }
 
@@ -828,14 +1014,14 @@ body.in-game .fronts-go {
   padding: 4px 6px;
   border-radius: var(--hud-radius-sm);
   font-size: 12px;
-  background: rgb(255 255 255 / 0.03);
+  background: rgb(var(--hud-fg) / 0.03);
   border: 1px solid transparent;
   transition:
     background var(--hud-fast) var(--hud-ease),
     border-color var(--hud-fast) var(--hud-ease);
 }
 body.in-game .fronts-go:hover {
-  background: rgb(255 255 255 / 0.08);
+  background: rgb(var(--hud-fg) / 0.08);
   border-color: var(--hud-hairline-strong);
 }
 body.in-game .fronts-row.is-in .fronts-go {
@@ -1194,12 +1380,12 @@ body.in-game .sov-unit-badge {
   background:
     radial-gradient(
       120% 80% at 50% 0%,
-      rgb(255 255 255 / 0.22),
+      rgb(var(--hud-fg) / 0.22),
       transparent 60%
     ),
     color-mix(in srgb, var(--owner) 70%, #1a0f24);
   box-shadow:
-    inset 0 0 0 1px rgb(255 255 255 / 0.18),
+    inset 0 0 0 1px rgb(var(--hud-fg) / 0.18),
     0 4px 10px -6px rgb(0 0 0 / 0.8);
 }
 body.in-game .sov-unit-card[data-relation="you"] .sov-unit-badge {
@@ -1217,14 +1403,14 @@ body.in-game .sov-unit-main {
 body.in-game .sov-unit-title {
   font-size: 15px;
   line-height: 1.1;
-  color: var(--sn-title-cream, #f3ece1);
+  color: var(--hud-title);
 }
 body.in-game .sov-unit-owner {
   display: flex;
   align-items: center;
   gap: 5px;
   font-size: 12px;
-  color: rgb(243 236 225 / 0.78);
+  color: rgb(var(--hud-text) / 0.78);
   min-width: 0;
 }
 body.in-game .sov-unit-name {
@@ -1247,11 +1433,11 @@ body.in-game .sov-unit-tag {
   font-size: 10px;
   line-height: 14px;
   background: rgb(110 200 140 / 0.18);
-  color: #9be3b0;
+  color: var(--hud-good);
 }
 body.in-game .sov-unit-card[data-relation="you"] .sov-unit-tag {
   background: rgb(215 180 106 / 0.18);
-  color: #f1dca6;
+  color: var(--hud-gold);
 }
 body.in-game .sov-unit-hp {
   display: flex;
@@ -1259,7 +1445,7 @@ body.in-game .sov-unit-hp {
   gap: 6px;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-  color: rgb(243 236 225 / 0.7);
+  color: rgb(var(--hud-text) / 0.7);
 }
 body.in-game .sov-unit-health {
   display: block;
@@ -1267,7 +1453,7 @@ body.in-game .sov-unit-health {
   height: 5px;
   max-width: 180px;
   border-radius: 2px;
-  background: rgb(255 255 255 / 0.12);
+  background: rgb(var(--hud-fg) / 0.12);
   overflow: hidden;
 }
 body.in-game .sov-unit-health-fill {
@@ -1284,7 +1470,7 @@ body.in-game .sov-unit-facts {
   flex-wrap: wrap;
   gap: 4px 10px;
   font-size: 12px;
-  color: rgb(243 236 225 / 0.85);
+  color: rgb(var(--hud-text) / 0.85);
 }
 body.in-game .sov-unit-facts > span {
   display: inline-flex;

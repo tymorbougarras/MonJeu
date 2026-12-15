@@ -708,9 +708,13 @@ game-mode-selector[hidden] {
 
 /* ------------------------------------------------------- day/night picker */
 
-sov-day-night {
+sov-day-night,
+sov-hud-theme {
   display: block;
   padding: 8px 8px 12px;
+}
+.sn-hudtheme .sn-daynight-keys {
+  grid-template-columns: repeat(2, 1fr);
 }
 .sn-daynight-head {
   display: flex;

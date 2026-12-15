@@ -129,7 +129,7 @@ export class OvertimePanel extends LitElement {
         ? (me.numTilesOwned() / land) * 100
         : null;
     const titleKey = overtime ? "overtime.title" : "overtime.goal";
-    const accent = overtime ? "text-orange-400" : "text-[#d7b46a]";
+    const accent = overtime ? "text-orange-400" : "text-[var(--hud-gold)]";
     const hint = sd.enabled
       ? translateText("overtime.goal_hint", {
           pct: requiredPct,

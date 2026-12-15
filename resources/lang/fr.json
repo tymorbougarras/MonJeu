@@ -3152,7 +3152,11 @@
     "tutorial": "Tutoriel",
     "your_name": "Votre nom",
     "online_soon": "Les parties en ligne arrivent bientôt. Pour l'instant, jouez en solo.",
-    "soon": "Bientôt"
+    "soon": "Bientôt",
+    "hud_theme": "Thème de l'interface",
+    "hud_theme_desc": "Les couleurs des panneaux, menus et alertes du jeu.",
+    "hud_theme_light": "Clair",
+    "hud_theme_dark": "Sombre"
   },
   "army_front": {
     "them": "En face {troops}",
