@@ -1201,8 +1201,7 @@ body.in-game .ops-armed-hint {
     margin-inline: auto;
     bottom: calc(110px + env(safe-area-inset-bottom));
     z-index: 199;
-    width: max-content !important;
-    max-width: 560px;
+    width: 560px !important;
     min-width: 0 !important;
   }
 }
@@ -1796,5 +1795,18 @@ body.in-game .sov-fly-close of-icon {
 @media (min-width: 64rem) and (max-width: 1340px) {
   body.in-game #sov-command-bar .ops-btn .ops-label {
     display: none;
+  }
+}
+
+/* The attacks under way sit in the middle over the bar, two to a line. */
+@media (min-width: 64rem) {
+  body.in-game attacks-display > div {
+    display: flex !important;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  body.in-game attacks-display [data-attack-row] {
+    width: calc(50% - 4px);
+    flex: none;
   }
 }
