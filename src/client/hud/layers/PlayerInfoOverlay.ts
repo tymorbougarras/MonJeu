@@ -1,5 +1,7 @@
 import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
+  NationMood,
+  NationTemperament,
   PlayerProfile,
   PlayerType,
   Relation,
@@ -66,6 +68,16 @@ import { SpawnBarVisibleEvent } from "./SpawnTimer";
 import { visiblePlayerCard } from "./VisiblePlayerCard";
 const soldierIconAquarius = assetUrl("images/SoldierIconAquarius.svg");
 const allianceIcon = assetUrl("images/AllianceIcon.svg");
+
+/** SovNation: the tone of a nation's mood toward me on the hover card. */
+const MOOD_TONE: Record<NationMood, string> = {
+  atWar: "is-bad",
+  vengeful: "is-bad",
+  watching: "is-warn",
+  afraid: "is-good",
+  tired: "is-good",
+  calm: "",
+};
 const traitorIcon = assetUrl("images/TraitorIcon.svg");
 const warshipIcon = assetUrl("images/BattleshipIconWhite.svg");
 const emojiIcon = assetUrl("images/EmojiIconWhite.svg");
@@ -173,6 +185,9 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
 
   @state()
   private playerProfile: PlayerProfile | null = null;
+  /** Whose profile `playerProfile` is, so another country never shows it. */
+  private playerProfileFor: PlayerView | null = null;
+  private playerProfileAt = 0;
 
   @state()
   private unit: UnitView | null = null;
@@ -299,6 +314,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     this.tile = null;
     this.playerActions = null;
     this.playerProfile = null;
+    this.playerProfileFor = null;
     this.unit = null;
     this._isInfoVisible = false;
     this._isActive = false;
@@ -533,11 +549,12 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     if (owner && owner.isPlayer()) {
       this.player = owner as PlayerView;
       this.tile = tile;
-      const targetPlayer = this.player;
-      void targetPlayer.profile().then((p) => {
-        if (!this._isActive || this.player !== targetPlayer) return;
-        this.playerProfile = p;
-      });
+      if (
+        this.playerProfileFor !== this.player ||
+        Date.now() - this.playerProfileAt > 400
+      ) {
+        this.fetchProfile(this.player);
+      }
       this.refreshPlayerActions(this.player, tile);
       this.setVisible(true);
     } else if (!this.game.isLand(tile)) {
@@ -606,12 +623,47 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
       });
   }
 
+  /** Asks the game for the player's relations and, for a nation, its stance. */
+  private fetchProfile(target: PlayerView) {
+    this.playerProfileAt = Date.now();
+    void target.profile().then((p) => {
+      if (!this._isActive || this.player !== target) return;
+      this.playerProfile = p;
+      this.playerProfileFor = target;
+    });
+  }
+
+  /** SovNation: how the hovered nation looks at me, and its temper. */
+  private nationStance(
+    player: PlayerView,
+  ): { mood: NationMood; temperament: NationTemperament } | null {
+    const me = this.game.myPlayer();
+    if (!me || player === me || player.type() !== PlayerType.Nation) {
+      return null;
+    }
+    const stance =
+      this.playerProfileFor === player ? this.playerProfile?.stance : undefined;
+    if (stance === undefined) return null;
+    return {
+      mood: stance.moods[me.smallID()] ?? "calm",
+      temperament: stance.temperament,
+    };
+  }
+
   tick() {
     // A player who died while the mouse rested on them: the card would keep
     // showing a country that is no longer on the map.
     if (this._isInfoVisible && this.player?.isAlive?.() === false) {
       this.hide();
       return;
+    }
+    // A nation's mood changes while the mouse rests on it.
+    if (
+      this._isInfoVisible &&
+      this.player?.type() === PlayerType.Nation &&
+      Date.now() - this.playerProfileAt > 1000
+    ) {
+      this.fetchProfile(this.player);
     }
     // Keep the action buttons current while the mouse rests on a player.
     if (this._isInfoVisible && this.player && this.tile !== null) {
@@ -697,6 +749,15 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   ): TemplateResult | string {
     if (!myPlayer || myPlayer === player || player.type() !== PlayerType.Nation)
       return "";
+    // SovNation: a nation shows its mood toward me rather than a smiley.
+    const stance = this.nationStance(player);
+    if (stance !== null) {
+      return html`<span
+        class="sov-mood-word is-${stance.mood} text-xs font-sans font-semibold whitespace-nowrap shrink-0"
+        title=${translateText(`sovnation.stance.why_${stance.mood}`)}
+        >${translateText(`sovnation.stance.mood_${stance.mood}`)}</span
+      >`;
+    }
     const relation =
       this.playerProfile?.relations[myPlayer.smallID()] ?? Relation.Neutral;
     if (relation === Relation.Neutral) return "";
@@ -1017,13 +1078,20 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
                       )
                     : ""
                 }
-                ${this.renderShortcutButton(
-                  emojiIcon,
-                  translateText("player_panel.emotes"),
-                  keybinds.emojiMenu,
-                  () =>
-                    this.eventBus.emit(new ShowPlayerEmojiMenuEvent(player)),
-                )}
+                ${
+                  // SovNation: nations and tribes get no emoji.
+                  player === myPlayer || player.type() === PlayerType.Human
+                    ? this.renderShortcutButton(
+                        emojiIcon,
+                        translateText("player_panel.emotes"),
+                        keybinds.emojiMenu,
+                        () =>
+                          this.eventBus.emit(
+                            new ShowPlayerEmojiMenuEvent(player),
+                          ),
+                      )
+                    : ""
+                }
               </div>`
             : ""
         }
@@ -1579,7 +1647,8 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
         ? ""
         : (clanTag ?? getTranslatedPlayerTeamLabel(player.team(), clanTag));
 
-    // One tag says where they stand with me.
+    // One tag says where they stand with me; a nation says its mood.
+    const stance = isMe ? null : this.nationStance(player);
     let tag: TemplateResult | string = "";
     if (isMe) {
       tag = html`<span class="sov-hc-tag is-me"
@@ -1594,6 +1663,10 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
         ><of-icon name="alliance" size="12"></of-icon>${translateText(
           "unit_info.ally",
         )}${left ? html` · ${left}` : ""}</span
+      >`;
+    } else if (stance !== null) {
+      tag = html`<span class="sov-hc-tag ${MOOD_TONE[stance.mood]}"
+        >${translateText(`sovnation.stance.mood_${stance.mood}`)}</span
       >`;
     } else if (me && player.type() === PlayerType.Nation) {
       const relation =
@@ -1661,11 +1734,25 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
           <span class="sov-hc-who">
             <b dir="auto">${player.displayName()}</b>
             <span class="sov-hc-meta"
-              >${type}${team ? html` · ${team}` : ""}</span
+              >${type}${
+                stance
+                  ? html` ·
+                    ${translateText(
+                      `sovnation.stance.temper_${stance.temperament}`,
+                    )}`
+                  : ""
+              }${team ? html` · ${team}` : ""}</span
             >
           </span>
           ${tag}
         </div>
+        ${
+          stance
+            ? html`<div class="sov-hc-mood ${MOOD_TONE[stance.mood]}">
+                ${translateText(`sovnation.stance.why_${stance.mood}`)}
+              </div>`
+            : ""
+        }
         ${
           traitorTicks > 0
             ? html`<div class="sov-hc-traitor">

@@ -21,8 +21,8 @@ describe("EmojiTable event bus wiring", () => {
   let table: EmojiTable;
   let eventBus: EventBus;
   let emojiIntents: SendEmojiIntentEvent[];
-  const myPlayer = { name: "me" };
-  const otherPlayer = { name: "other" };
+  const myPlayer = { name: "me", type: () => "HUMAN" };
+  const otherPlayer = { name: "other", type: () => "HUMAN" };
   let tileOwner: object;
 
   beforeEach(() => {
@@ -76,6 +76,12 @@ describe("EmojiTable event bus wiring", () => {
     expect(emojiIntents).toHaveLength(1);
     expect(emojiIntents[0].recipient).toBe(AllPlayers);
     expect(emojiIntents[0].emoji).toBe(2);
+    expect(table.isVisible).toBe(false);
+  });
+
+  it("doesn't open for a nation or a tribe (SovNation)", async () => {
+    tileOwner = { name: "nation", type: () => "NATION" };
+    eventBus.emit(new ShowEmojiMenuEvent(3, 4));
     expect(table.isVisible).toBe(false);
   });
 

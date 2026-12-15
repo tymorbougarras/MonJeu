@@ -613,7 +613,7 @@ export class WinModal extends LitElement implements Controller {
       tips.push({ key: "win_modal.tip_city" });
     }
     tips.push({ key: "win_modal.tip_army" });
-    if (tips.length < 3) tips.push({ key: "win_modal.tip_ally" });
+    if (tips.length < 3) tips.push({ key: "win_modal.tip_moods" });
     return { tips: tips.slice(0, 3) };
   }
 
@@ -1897,11 +1897,14 @@ export class WinModal extends LitElement implements Controller {
             winnerCard(["player", winnerClient], this.cardGame(), this.hasCard),
           );
         }
-        if (
-          winnerClient !== null &&
-          winnerClient === this.game.myPlayer()?.clientID()
-        ) {
+        const me = this.game.myPlayer();
+        if (winnerClient !== null && winnerClient === me?.clientID()) {
           this.setTitle(translateText("win_modal.you_won"), true);
+          this.isWin = true;
+          void gamePortal.happytime();
+        } else if (me?.isAlive() && me.isAlliedWith(winner)) {
+          // SovNation: allied people win together, as a kingdom.
+          this.setTitle(translateText("win_modal.kingdom_won"), true);
           this.isWin = true;
           void gamePortal.happytime();
         } else {

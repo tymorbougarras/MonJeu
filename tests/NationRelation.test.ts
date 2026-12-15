@@ -6,11 +6,8 @@ import {
   PlayerType,
   Relation,
 } from "@sovnation/engine-api/game/GameTypes";
-import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { AllianceRequestExecution } from "@sovnation/engine/execution/alliance/AllianceRequestExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
-import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
-import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
 import { NationExecution } from "@sovnation/engine/execution/NationExecution";
 import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";

@@ -990,7 +990,8 @@
     "time_to_answer": "{seconds, plural, one {# seconde} other {# secondes}} pour répondre",
     "trade_ships_captured": "{count, plural, one {# navire marchand perdu} other {# navires marchands perdus}} face à {names}",
     "transport_plane_shot_down": "Votre avion de transport a été abattu par les chasseurs de {name}.",
-    "under_attack": "{name} vous attaque avec {troops} soldats"
+    "under_attack": "{name} vous attaque avec {troops} soldats",
+    "feared_conqueror": "Vous avez pris tant de terres que les nations vous redoutent : celles que vous menacez peuvent s'unir contre vous."
   },
   "featured_stream": {
     "expand": "Agrandir",
@@ -1914,7 +1915,7 @@
       "nuke_touch": "Le silo est à vous ! Touchez la bombe atomique en bas de l'écran."
     },
     "step_counter": "Étape {current} sur {total}",
-    "won_body": "Vous connaissez les bases. Maintenant, lancez une vraie partie : un guide vous montrera les bâtiments, les alliances, les bombes atomiques et plus encore.",
+    "won_body": "Vous connaissez les bases. Maintenant, lancez une vraie partie : un guide vous montrera les bâtiments, comment lire les nations, les bombes atomiques et plus encore.",
     "won_title": "Vous avez gagné !"
   },
   "overtime": {
@@ -2712,7 +2713,7 @@
       "no_coast": "Vous n’avez pas encore d'accès à l'eau. L’accès à la mer est très important : il vous permet d’envoyer des bateaux, de construire des ports et de commercer par voie maritime. Étendez votre territoire jusqu’à atteindre un littoral.",
       "port_info_ships": "Les ports envoient des bateaux de commerce qui vous rapportent de l’or.",
       "port_info_warships": "Les ports permettent également de construire des navires de guerre.",
-      "propose_alliance": "Les nations peuvent devenir de puissants alliés. Faites un clic droit sur la nation indiquée par une cible et proposez-lui une alliance.",
+      "read_nations": "Les nations ne font pas d'alliances : chacune jauge ses voisins. Survolez la nation marquée d'une cible : sa carte dit comment elle vous voit (calme, vous guette, veut se venger, vous craint). Une frontière bien gardée la tient à distance.",
       "sam_info": "Le lanceur SAM, il vous protège contre les frappes nucléaires en abattant les missiles ennemis.",
       "send_boat": "Les bateaux transportent vos troupes sur l’eau. Faites un clic droit sur une côte ennemie située de l’autre côté de l’eau pour ouvrir le menu radial, puis sélectionnez le bateau. Vous pouvez aussi survoler la côte convoitée et presser la touche \"B\".",
       "silo_loading": "Votre silo à missiles est en cours de rechargement : un missile pourra être lancé lorsque le temps de recharge prendra fin.",
@@ -2736,7 +2737,7 @@
       "buy_silo": "Enfin, construisez un Silo à missiles : touchez votre territoire, ouvrez le menu Construction, puis sélectionnez l'icône de missile. Les silos permettent de lancer des bombes atomiques, des bombes à hydrogène et des MIRV.",
       "buy_warship": "Construisez maintenant un Navire de guerre : touchez la mer près de votre port, ouvrez le menu de combat, puis sélectionnez l'icône de bateau. Les navires de guerre capturent des bateaux de commerce et protègent vos côtes contre les transports ennemis.",
       "launch_atom": "Votre silo est paré à faire feu ! Touchez le territoire d'un voisin, ouvrez le menu de combat, puis sélectionnez l'icône nucléaire.",
-      "propose_alliance": "Les nations peuvent devenir de puissants alliés. Touchez la nation indiquée par une cible, puis l’icône de poignée de main pour leur proposer une alliance.",
+      "read_nations": "Les nations ne font pas d'alliances : chacune jauge ses voisins. Touchez la nation marquée d'une cible : sa carte dit comment elle vous voit (calme, vous guette, veut se venger, vous craint). Une frontière bien gardée la tient à distance.",
       "send_boat": "Les bateaux transportent vos troupes sur l’eau. Touchez une côte ennemie située de l’autre côté de l’eau pour ouvrir le menu circulaire, puis sélectionnez le bateau.",
       "spawn": "Touchez n’importe où sur la carte pour choisir votre point d’apparition."
     },
@@ -3101,11 +3102,12 @@
     "stat_team_land": "Terres de votre équipe",
     "stat_team_rank": "Rang dans votre équipe",
     "stat_time": "Temps de jeu",
-    "tip_ally": "Un allié, c'est une frontière de moins à défendre : proposez des alliances à vos voisins.",
-    "tip_army": "Les nations attaquent quand elles ont plus de troupes que vous. Quand l'une d'elles masse des troupes à votre frontière, amenez-y votre armée avec G, ou appuyez sur H pour garder toutes vos frontières.",
+    "tip_moods": "Survolez vos voisins : leur carte dit quelle nation vous guette ou veut se venger. Gardez votre armée sur cette frontière-là.",
+    "tip_army": "Les nations attaquent là où votre frontière est la plus faible. Quand l'une d'elles masse des troupes à votre frontière, amenez-y votre armée avec G, ou appuyez sur H pour garder toutes vos frontières.",
     "tip_city": "Vous n'avez construit aucune ville. Chacune relève votre plafond de troupes : sans villes, vos voisins vous dépassent.",
     "tip_gold": "Il vous restait {gold} d'or non dépensé. Les villes relèvent votre plafond de troupes et les fermes accélèrent le recrutement : dépensez dès que vous pouvez vous en offrir une.",
-    "tip_truce": "Vous êtes tombé juste après la trêve. Pendant la trêve, prenez toutes les terres libres possibles et laissez vos troupes se reformer : les nations frappent d'abord le voisin le plus faible."
+    "tip_truce": "Vous êtes tombé juste après la trêve. Pendant la trêve, prenez toutes les terres libres possibles et laissez vos troupes se reformer : les nations frappent d'abord le voisin le plus faible.",
+    "kingdom_won": "Votre royaume a gagné !"
   },
   "ios_banner": {
     "got_it": "J'ai compris",
@@ -3199,6 +3201,24 @@
       "ranking_land": "terres",
       "send_attack": "Envoyer à l'attaque",
       "traitor_for": "Traître · {time}"
+    },
+    "stance": {
+      "temper_conqueror": "Conquérante",
+      "temper_builder": "Bâtisseuse",
+      "temper_opportunist": "Opportuniste",
+      "temper_guardian": "Gardienne",
+      "mood_atWar": "En guerre",
+      "mood_vengeful": "Veut se venger",
+      "mood_watching": "Vous guette",
+      "mood_afraid": "Vous craint",
+      "mood_tired": "Épuisée",
+      "mood_calm": "Calme",
+      "why_atWar": "Elle vous attaque ou masse des troupes à votre frontière.",
+      "why_vengeful": "Vous lui avez pris des terres : elle veut riposter.",
+      "why_watching": "Vous êtes sa prochaine cible si votre frontière reste dégarnie.",
+      "why_afraid": "Votre frontière est trop forte pour qu'elle vous attaque.",
+      "why_tired": "Elle a perdu trop de troupes pour lancer une guerre.",
+      "why_calm": "Elle ne vous vise pas pour l'instant."
     }
   },
   "army_front": {

@@ -89,7 +89,7 @@ describe("createRenderer", () => {
       isValidCoord: () => true,
       ref: () => 1,
       hasOwner: () => true,
-      owner: () => ({}),
+      owner: () => ({ type: () => "HUMAN" }),
       myPlayer: () => ({}),
       config: () => ({
         gameConfig: () => ({}),
@@ -215,7 +215,7 @@ describe("createRenderer", () => {
       isValidCoord: () => true,
       ref: () => 1,
       hasOwner: () => true,
-      owner: () => ({}),
+      owner: () => ({ type: () => "HUMAN" }),
       myPlayer: () => ({}),
       config: () => ({
         gameConfig: () => ({}),

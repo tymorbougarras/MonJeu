@@ -645,10 +645,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       this.homeTroops() - maxTroops * this.reserveRatio,
       this.troopSendCap(target),
     );
-    if (
-      target.type() === PlayerType.Human &&
-      !this.stance.atWarWith(target)
-    ) {
+    if (target.type() === PlayerType.Human && !this.stance.atWarWith(target)) {
       troops = Math.min(
         troops,
         this.homeTroops() * this.stance.dials().firstStrike,
@@ -727,8 +724,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
         ? field.localDensity(target, tile)
         : target.troops() / tiles;
     return this.game.config().attackLogic({
-      terrain:
-        tile !== null ? this.game.terrainType(tile) : TerrainType.Plains,
+      terrain: tile !== null ? this.game.terrainType(tile) : TerrainType.Plains,
       attackTroops: Math.max(1, stack),
       attacker: {
         type: this.player.type(),

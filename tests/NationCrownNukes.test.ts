@@ -4,10 +4,10 @@ import {
   PlayerType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
-import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";
 import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
 import { NationNukeBehavior } from "@sovnation/engine/execution/nation/NationNukeBehavior";
+import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
 import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";

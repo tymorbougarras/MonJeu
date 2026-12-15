@@ -7,7 +7,7 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import { matchRules } from "@sovnation/engine-api/game/MatchRules";
 import { z } from "zod";
-import { Execution, Game } from "../game/Game";
+import { Execution, Game, Player } from "../game/Game";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import type { ExecRecord, SnapshotReader } from "../snapshot/SnapshotContext";
 
@@ -122,13 +122,13 @@ export class WinCheckExecution implements Execution {
       rankedType === RankedType.FreeForAll
         ? sorted.filter((p) => p.type() === PlayerType.Human)
         : sorted;
-    const max = contenders[0];
-    if (max === undefined) {
+    const max = biggestKingdom(contenders);
+    if (max === null) {
       return;
     }
-    if (this.hasWon(max.numTilesOwned())) {
-      this.mg.setWinner(max, this.mg.stats().stats());
-      console.log(`${max.name()} has won the game`);
+    if (this.hasWon(max.tiles)) {
+      this.mg.setWinner(max.leader, this.mg.stats().stats());
+      console.log(`${max.leader.name()} has won the game`);
       this.active = false;
     }
   }
@@ -232,6 +232,45 @@ export class WinCheckExecution implements Execution {
     this.mg = s.initialized ? r.game : null;
     this.checkedRankedSpawns = s.checkedRankedSpawns;
   }
+}
+
+/**
+ * SovNation: people allied together win together, as a kingdom. Their land
+ * adds up toward the share to win, and the biggest of them is named the
+ * winner (each of them sees the victory). Nations and tribes ally with no
+ * one, so alone each is its own kingdom. `sorted` is biggest first.
+ */
+export function biggestKingdom(
+  sorted: Player[],
+): { leader: Player; tiles: number } | null {
+  const seen = new Set<Player>();
+  let best: { leader: Player; tiles: number } | null = null;
+  for (const p of sorted) {
+    if (seen.has(p)) continue;
+    seen.add(p);
+    let tiles = p.numTilesOwned();
+    if (p.type() === PlayerType.Human) {
+      const queue = [p];
+      while (queue.length > 0) {
+        const q = queue.pop()!;
+        for (const alliance of q.alliances()) {
+          const other = alliance.other(q);
+          if (
+            seen.has(other) ||
+            other.type() !== PlayerType.Human ||
+            !other.isAlive()
+          ) {
+            continue;
+          }
+          seen.add(other);
+          tiles += other.numTilesOwned();
+          queue.push(other);
+        }
+      }
+    }
+    if (best === null || tiles > best.tiles) best = { leader: p, tiles };
+  }
+  return best;
 }
 
 // Ranked team modes: matchmade teams that must all show up, and that win by

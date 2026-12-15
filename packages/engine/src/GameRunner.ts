@@ -47,6 +47,7 @@ import { ArmyFieldExecution } from "./execution/ArmyFieldExecution";
 import { structureExecution } from "./execution/ConstructionExecution";
 import { DoomsdayClockExecution } from "./execution/DoomsdayClockExecution";
 import { Executor } from "./execution/ExecutionManager";
+import { nationStance } from "./execution/nation/NationStance";
 import { PlayerExecution } from "./execution/PlayerExecution";
 import { RecomputeRailClusterExecution } from "./execution/RecomputeRailClusterExecution";
 import { SpawnTimerExecution } from "./execution/SpawnTimerExecution";
@@ -626,7 +627,9 @@ export class GameRunner {
     if (!player.isPlayer()) {
       throw new Error(`player with id ${playerID} not found`);
     }
-    return player.playerProfile();
+    const stance = nationStance(this.game, player)?.view();
+    const profile = player.playerProfile();
+    return stance === undefined ? profile : { ...profile, stance };
   }
   public humanDisconnects(): HumanDisconnects {
     return humanDisconnects(this.game);

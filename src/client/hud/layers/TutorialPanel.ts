@@ -2,7 +2,6 @@ import {
   GameType,
   PlayerBuildableUnitType,
   PlayerType,
-  Relation,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { renderNumber } from "@sovnation/engine-lib/Format";
@@ -77,7 +76,7 @@ const TOUCH_TEXT_STEPS = new Set([
   "spawn",
   "attack_wilderness",
   "buy_city",
-  "propose_alliance",
+  "read_nations",
   "buy_factory",
   "send_boat",
   "buy_port",
@@ -124,8 +123,6 @@ export class TutorialPanel extends LitElement implements Controller {
   private boatSeen = false;
   /** Attack ratio as of the previous tick, to spot the slider moving. */
   private lastAttackRatio: number | null = null;
-  /** Nation smallID → its attitude toward us, fetched during the ally step. */
-  private nationRelations = new Map<number, Relation>();
   /** smallIDs we share a border with; null until the first fetch lands. */
   private borderingIds: Set<number> | null = null;
   /**
@@ -227,7 +224,7 @@ export class TutorialPanel extends LitElement implements Controller {
 
   /**
    * Marks players with the target crosshair while a step points at the map
-   * (tribes to capture, a nation to ally with); as they die or are captured,
+   * (tribes to capture, a nation to read); as they die or are captured,
    * the next candidates take their place.
    */
   private syncMapMarkers(target: TutorialHighlight | null) {
@@ -247,7 +244,7 @@ export class TutorialPanel extends LitElement implements Controller {
     const ids =
       target === "tribes"
         ? this.attackTargets(player, me)
-        : this.allianceTarget(me);
+        : this.nationTarget(me);
     this.game.setMarkedPlayers(new Set(ids));
     this.mapMarksActive = true;
   }
@@ -299,21 +296,13 @@ export class TutorialPanel extends LitElement implements Controller {
       : bots.slice(0, NEARBY_TRIBE_MARK_COUNT);
   }
 
-  /** Ally step: the nearest nation that doesn't dislike us, if any. */
-  private allianceTarget(me: { x: number; y: number }): number[] {
+  /** Nations step: the nearest nation we border, else the nearest one. */
+  private nationTarget(me: { x: number; y: number }): number[] {
     const nations = this.nearest(PlayerType.Nation, me);
-    // Refresh from the pre-filter list: relations decay back toward
-    // neutral, so a nation that dipped hostile must stay refreshable or
-    // it would be blacklisted forever.
-    this.fetchNationRelations(nations.slice(0, 5));
-    // Unknown relations count as neutral until their profile fetch lands.
-    return nations
-      .filter(
-        (id) =>
-          (this.nationRelations.get(id) ?? Relation.Neutral) >=
-          Relation.Neutral,
-      )
-      .slice(0, 1);
+    const bordering = this.borderingIds;
+    const near =
+      bordering === null ? [] : nations.filter((id) => bordering.has(id));
+    return (near.length > 0 ? near : nations).slice(0, 1);
   }
 
   /**
@@ -354,28 +343,6 @@ export class TutorialPanel extends LitElement implements Controller {
     if (id === undefined) return null;
     const p = this.game.playerBySmallID(id);
     return p.isPlayer() ? (p as PlayerView) : null;
-  }
-
-  /** Refresh (throttled) how the given nations feel about us. */
-  private fetchNationRelations(ids: number[]) {
-    if (this.game.ticks() % 20 !== 0) return;
-    const me = this.game.myPlayer();
-    if (me === null) return;
-    for (const id of ids) {
-      const nation = this.game.playerBySmallID(id);
-      if (!nation.isPlayer()) continue;
-      (nation as PlayerView)
-        .profile()
-        .then((profile) => {
-          this.nationRelations.set(
-            id,
-            profile.relations[me.smallID()] ?? Relation.Neutral,
-          );
-        })
-        .catch((error) =>
-          console.warn("Failed to fetch nation relations", error),
-        );
-    }
   }
 
   private buildContext(player: PlayerView): TutorialContext {

@@ -95,6 +95,7 @@ describe("RadialMenuElements", () => {
       id: () => 1,
       isAlliedWith: vi.fn(() => false),
       isPlayer: vi.fn(() => true),
+      type: vi.fn(() => "HUMAN"),
       isTraitor: vi.fn(() => false),
       isDisconnected: vi.fn(() => false),
     } as unknown as PlayerView;
@@ -203,6 +204,7 @@ describe("RadialMenuElements", () => {
       const enemyPlayer = {
         id: () => 2,
         isPlayer: vi.fn(() => true),
+        type: vi.fn(() => "HUMAN"),
       } as unknown as PlayerView;
       mockParams.selected = enemyPlayer;
 
@@ -233,6 +235,7 @@ describe("RadialMenuElements", () => {
       const enemyPlayer = {
         id: () => 2,
         isPlayer: vi.fn(() => true),
+        type: vi.fn(() => "HUMAN"),
       } as unknown as PlayerView;
       mockParams.selected = enemyPlayer;
 
@@ -343,6 +346,7 @@ describe("RadialMenuElements", () => {
       const enemyPlayer = {
         id: () => 2,
         isPlayer: vi.fn(() => true),
+        type: vi.fn(() => "HUMAN"),
       } as unknown as PlayerView;
       mockGame.owner = vi.fn(() => enemyPlayer);
 
@@ -368,6 +372,7 @@ describe("RadialMenuElements", () => {
         id: () => 2,
         isAlliedWith: vi.fn(() => true),
         isPlayer: vi.fn(() => true),
+        type: vi.fn(() => "HUMAN"),
         isTraitor: vi.fn(() => false),
         isDisconnected: vi.fn(() => false),
       } as unknown as PlayerView;
@@ -385,6 +390,7 @@ describe("RadialMenuElements", () => {
         id: () => 2,
         isAlliedWith: vi.fn(() => true),
         isPlayer: vi.fn(() => true),
+        type: vi.fn(() => "HUMAN"),
       } as unknown as PlayerView;
       mockParams.selected = allyPlayer;
       mockGame.owner = vi.fn(() => allyPlayer);
@@ -411,6 +417,7 @@ describe("RadialMenuElements", () => {
         id: () => 2,
         isAlliedWith: vi.fn(() => true),
         isPlayer: vi.fn(() => true),
+        type: vi.fn(() => "HUMAN"),
       } as unknown as PlayerView;
       mockParams.selected = allyPlayer;
       mockGame.owner = vi.fn(() => allyPlayer);
@@ -437,6 +444,7 @@ describe("RadialMenuElements", () => {
         id: () => 2,
         isAlliedWith: vi.fn(() => true),
         isPlayer: vi.fn(() => true),
+        type: vi.fn(() => "HUMAN"),
       } as unknown as PlayerView;
       mockParams.selected = allyPlayer;
       mockGame.owner = vi.fn(() => allyPlayer);
@@ -464,6 +472,7 @@ describe("RadialMenuElements", () => {
         id: () => 2,
         isAlliedWith: vi.fn(() => true),
         isPlayer: vi.fn(() => true),
+        type: vi.fn(() => "HUMAN"),
       } as unknown as PlayerView;
       mockParams.selected = allyPlayer;
       mockGame.owner = vi.fn(() => allyPlayer);
@@ -508,6 +517,7 @@ describe("RadialMenuElements", () => {
       const enemyPlayer = {
         id: () => 2,
         isPlayer: vi.fn(() => true),
+        type: vi.fn(() => "HUMAN"),
       } as unknown as PlayerView;
       mockParams.selected = enemyPlayer;
 
@@ -597,6 +607,7 @@ describe("RadialMenuElements", () => {
       const enemyPlayer = {
         id: () => 2,
         isPlayer: vi.fn(() => true),
+        type: vi.fn(() => "HUMAN"),
       } as unknown as PlayerView;
       mockParams.selected = enemyPlayer;
 
@@ -696,6 +707,7 @@ describe("RadialMenuElements", () => {
       const enemyPlayer = {
         id: () => 2,
         isPlayer: vi.fn(() => true),
+        type: vi.fn(() => "HUMAN"),
       } as unknown as PlayerView;
       mockParams.selected = enemyPlayer;
 
@@ -732,6 +744,7 @@ describe("RadialMenuElements", () => {
       const enemyPlayer = {
         id: () => 2,
         isPlayer: vi.fn(() => true),
+        type: vi.fn(() => "HUMAN"),
       } as unknown as PlayerView;
       mockParams.selected = enemyPlayer;
 
@@ -787,6 +800,7 @@ describe("RadialMenuElements", () => {
       const enemyPlayer = {
         id: () => 2,
         isPlayer: vi.fn(() => true),
+        type: vi.fn(() => "HUMAN"),
       } as unknown as PlayerView;
       mockParams.selected = enemyPlayer;
 

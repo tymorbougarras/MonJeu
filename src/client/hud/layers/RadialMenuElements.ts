@@ -7,6 +7,7 @@ import {
   NUKE_BULK_STEPS,
   PlayerActions,
   PlayerBuildableUnitType,
+  PlayerType,
   STRUCTURE_BULK_STEPS,
   Structures,
   UnitType,
@@ -816,7 +817,12 @@ export const rootMenuElement: MenuElement = {
         ? [deleteUnitElement, allyRequestElement, buildMenuElement]
         : [
             isAllied && !isDisconnected ? allyBreakElement : boatMenuElement,
-            inExtensionWindow ? allyExtendElement : allyRequestElement,
+            // SovNation: alliances are between people only.
+            params.selected?.type() !== PlayerType.Human
+              ? null
+              : inExtensionWindow
+                ? allyExtendElement
+                : allyRequestElement,
             showDonateInsteadOfAttack
               ? donateGoldRadialElement
               : attackMenuElement,

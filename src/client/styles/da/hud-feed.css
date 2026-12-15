@@ -484,6 +484,43 @@ player-info-overlay .sov-hc-tag.is-bad {
   color: var(--da-bad);
   background: var(--da-bad-soft);
 }
+player-info-overlay .sov-hc-tag.is-warn {
+  color: var(--da-warn);
+  background: color-mix(in srgb, var(--da-warn) 15%, transparent);
+}
+/* SovNation rapport de force: why the nation looks at me this way. */
+player-info-overlay .sov-hc-mood {
+  margin-top: -2px;
+  padding-left: 8px;
+  border-left: 2px solid rgb(var(--da-ink-rgb) / 0.18);
+  font: 500 12px/1.35 var(--da-font-note, var(--da-font));
+  color: var(--da-sub);
+  text-wrap: pretty;
+}
+player-info-overlay .sov-hc-mood.is-bad {
+  border-left-color: var(--da-bad);
+}
+player-info-overlay .sov-hc-mood.is-warn {
+  border-left-color: var(--da-warn);
+}
+player-info-overlay .sov-hc-mood.is-good {
+  border-left-color: var(--da-good);
+}
+/* The same mood as a word on the compact card (touch screens). */
+player-info-overlay .sov-mood-word {
+  color: var(--da-sub, #9ca3af);
+}
+player-info-overlay .sov-mood-word.is-atWar,
+player-info-overlay .sov-mood-word.is-vengeful {
+  color: var(--da-bad, #f87171);
+}
+player-info-overlay .sov-mood-word.is-watching {
+  color: var(--da-warn, #fbbf24);
+}
+player-info-overlay .sov-mood-word.is-afraid,
+player-info-overlay .sov-mood-word.is-tired {
+  color: var(--da-good, #4ade80);
+}
 player-info-overlay .sov-hc-traitor {
   display: flex;
   align-items: center;

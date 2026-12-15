@@ -51,6 +51,8 @@ describe("WinCheckExecution", () => {
     const player = {
       numTilesOwned: vi.fn(() => 81),
       name: vi.fn(() => "P1"),
+      type: vi.fn(() => PlayerType.Human),
+      alliances: vi.fn(() => []),
     };
     mg.players = vi.fn(() => [player]);
     mg.numLandTiles = vi.fn(() => 100);
@@ -63,6 +65,8 @@ describe("WinCheckExecution", () => {
     const player = {
       numTilesOwned: vi.fn(() => 10),
       name: vi.fn(() => "P1"),
+      type: vi.fn(() => PlayerType.Human),
+      alliances: vi.fn(() => []),
     };
     mg.players = vi.fn(() => [player]);
     mg.numLandTiles = vi.fn(() => 100);
@@ -987,6 +991,7 @@ describe("WinCheckExecution - Custom win threshold", () => {
       numTilesOwned: vi.fn(() => tiles),
       name: vi.fn(() => "P1"),
       type: vi.fn(() => PlayerType.Human),
+      alliances: vi.fn(() => []),
     };
     game.players = vi.fn(() => [player]);
     game.numLandTiles = vi.fn(() => 1000);
@@ -1052,5 +1057,91 @@ describe("WinCheckExecution - Custom win threshold", () => {
     expect(config.percentageTilesOwnedToWinTenths(90)).toBe(745);
     expect(config.percentageTilesOwnedToWinTenths(60 + 5 * 60)).toBe(655);
     expect(config.percentageTilesOwnedToWinTenths(60 + 60 * 60)).toBe(0);
+  });
+});
+
+describe("WinCheckExecution - Kingdom of allied people (SovNation)", () => {
+  // Stripes of land, left to right, of the widths given.
+  async function kingdomGame(players: [string, PlayerType, number][]) {
+    const game = await setup(
+      "big_plains",
+      { gameMode: GameMode.FFA, winThresholdTenths: 600 },
+      players.map(([id, type]) => playerInfo(id, type)),
+    );
+    const out = players.map(([id]) => game.player(id));
+    let x0 = 0;
+    players.forEach(([, , width], i) => {
+      for (let x = x0; x < x0 + width; x++) {
+        for (let y = 0; y < game.height(); y++) {
+          const tile = game.ref(x, y);
+          if (game.map().isLand(tile)) out[i].conquer(tile);
+        }
+      }
+      x0 += width;
+    });
+    const setWinner = vi.fn();
+    (game as any).setWinner = setWinner;
+    const winCheck = new WinCheckExecution();
+    winCheck.init(game, 0);
+    return { game, players: out, setWinner, winCheck };
+  }
+
+  const width = (g: { width(): number }, share: number) =>
+    Math.round(g.width() * share);
+
+  it("two allied friends with 35% each win together, named by the bigger", async () => {
+    const probe = await setup("big_plains", {});
+    const w = probe.width();
+    const { game, players, setWinner, winCheck } = await kingdomGame([
+      ["big", PlayerType.Human, Math.round(w * 0.36)],
+      ["small", PlayerType.Human, Math.round(w * 0.34)],
+      [
+        "nation",
+        PlayerType.Nation,
+        w - Math.round(w * 0.36) - Math.round(w * 0.34),
+      ],
+    ]);
+    const [big, small] = players;
+    winCheck.checkWinnerFFA();
+    expect(setWinner).not.toHaveBeenCalled();
+
+    game.createAlliance(small, big);
+    winCheck.checkWinnerFFA();
+    expect(setWinner).toHaveBeenCalledWith(big, expect.anything());
+    expect(width(game, 1)).toBe(w);
+  });
+
+  it("friends who stay rivals don't add up", async () => {
+    const probe = await setup("big_plains", {});
+    const w = probe.width();
+    const { setWinner, winCheck } = await kingdomGame([
+      ["a", PlayerType.Human, Math.round(w * 0.36)],
+      ["b", PlayerType.Human, Math.round(w * 0.34)],
+      [
+        "nation",
+        PlayerType.Nation,
+        w - Math.round(w * 0.36) - Math.round(w * 0.34),
+      ],
+    ]);
+    winCheck.checkWinnerFFA();
+    expect(setWinner).not.toHaveBeenCalled();
+  });
+
+  it("an old alliance with a nation (from a saved game) makes no kingdom", async () => {
+    const probe = await setup("big_plains", {});
+    const w = probe.width();
+    const { game, players, setWinner, winCheck } = await kingdomGame([
+      ["human", PlayerType.Human, Math.round(w * 0.36)],
+      ["nation", PlayerType.Nation, Math.round(w * 0.34)],
+      [
+        "other",
+        PlayerType.Nation,
+        w - Math.round(w * 0.36) - Math.round(w * 0.34),
+      ],
+    ]);
+    const [human, nation] = players;
+    game.createAlliance(human, nation);
+    winCheck.checkWinnerFFA();
+    expect(setWinner).not.toHaveBeenCalled();
   });
 });

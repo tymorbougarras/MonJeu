@@ -1,4 +1,4 @@
-import { AllPlayers } from "@sovnation/engine-api/game/GameTypes";
+import { AllPlayers, PlayerType } from "@sovnation/engine-api/game/GameTypes";
 import { Emoji, flattenedEmojiTable } from "@sovnation/engine-api/Schemas";
 import { TerraNulliusImpl } from "@sovnation/engine-lib/game/TerraNulliusImpl";
 import { EventBus, GameEvent } from "@sovnation/shared/EventBus";
@@ -84,6 +84,13 @@ export class EmojiTable extends LitElement {
 
   private showForPlayer(eventBus: EventBus, targetPlayer: PlayerView) {
     if (this.isVisible) {
+      return;
+    }
+    // SovNation: emojis go to people (or everyone), never to a nation or tribe.
+    if (
+      targetPlayer !== this.game.myPlayer() &&
+      targetPlayer.type() !== PlayerType.Human
+    ) {
       return;
     }
     this.showTable((emoji) => {

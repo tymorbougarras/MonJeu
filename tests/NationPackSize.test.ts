@@ -5,19 +5,25 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
-import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";
 import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
+import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
 import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
 
 /**
  * The nations do not all fall on the same player at once: one war at a time
- * against a player on Easy, two on Medium, three on Hard, no limit above.
- * A human with a column of land down the middle, and four nations beside it.
+ * against a player on Easy and Medium, two on Hard, three on Impossible
+ * (NationStance dials). A human with a column of land down the middle, and
+ * four nations beside it.
  */
 describe("nations attacking the same player", () => {
+  // The grace period a person gets at the start has its own tests
+  beforeEach(() => {
+    vi.spyOn(NationStance.prototype, "inGrace").mockReturnValue(false);
+  });
+
   let game: Game;
   let human: Player;
   let nations: Player[];
@@ -83,36 +89,39 @@ describe("nations attacking the same player", () => {
     return false;
   }
 
-  test("Medium: a third nation stays out while two are at war with the player", async () => {
-    await start(Difficulty.Medium);
-    const last = behaviorOf(nations[3]);
-    expect(everAgrees(last)).toBe(true);
+  test.each([Difficulty.Easy, Difficulty.Medium])(
+    "%s: one war against the player at a time",
+    async (difficulty) => {
+      await start(difficulty);
+      const last = behaviorOf(nations[3]);
+      expect(everAgrees(last)).toBe(true);
+      attackHuman(1);
+      expect(everAgrees(last)).toBe(false);
+    },
+  );
+
+  test("Hard: two wars against the player at a time", async () => {
+    await start(Difficulty.Hard);
     attackHuman(1);
-    expect(everAgrees(last)).toBe(true);
+    expect(everAgrees(behaviorOf(nations[3]))).toBe(true);
     attackHuman(2);
-    expect(everAgrees(last)).toBe(false);
+    expect(everAgrees(behaviorOf(nations[3]))).toBe(false);
   });
 
-  test("Easy: one war against the player at a time", async () => {
-    await start(Difficulty.Easy);
-    const last = behaviorOf(nations[3]);
-    expect(everAgrees(last)).toBe(true);
-    attackHuman(1);
-    expect(everAgrees(last)).toBe(false);
+  test("Impossible: three wars against the player at a time", async () => {
+    await start(Difficulty.Impossible);
+    attackHuman(2);
+    expect(everAgrees(behaviorOf(nations[3]))).toBe(true);
+    attackHuman(3);
+    expect(everAgrees(behaviorOf(nations[3]))).toBe(false);
   });
 
-  test("Hard takes three, Impossible has no limit", async () => {
+  test("one more nation against the conqueror everyone fears", async () => {
     await start(Difficulty.Hard);
     attackHuman(2);
+    const fear = vi.spyOn(NationStance.prototype, "fear").mockReturnValue(1);
     expect(everAgrees(behaviorOf(nations[3]))).toBe(true);
-    game.addExecution(new AttackExecution(20_000, nations[2], human.id()));
-    game.executeNextTick();
-    game.executeNextTick();
-    expect(everAgrees(behaviorOf(nations[3]))).toBe(false);
-
-    await start(Difficulty.Impossible);
-    attackHuman(3);
-    expect(everAgrees(behaviorOf(nations[3]))).toBe(true);
+    fear.mockRestore();
   });
 
   test("a nation the player attacks always answers", async () => {

@@ -11,10 +11,7 @@ import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { EmojiExecution } from "@sovnation/engine/execution/EmojiExecution";
 import {
   EMOJI_CLOWN,
-  EMOJI_CONFUSED,
   EMOJI_CONGRATULATE,
-  EMOJI_GOT_INSULTED,
-  EMOJI_LOVE,
   EMOJI_VICTORY,
   NationEmojiBehavior,
 } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
@@ -123,7 +120,7 @@ describe("Emojis to nations", () => {
         nationRelation: 40,
       });
       expect(human.canSendEmoji(nation)).toBe(false);
-      expect(nation.relation(human)).toBe(Relation.Friendly);
+      expect(nation.relation(human)).toBe(Relation.Neutral);
       expect(replies).toHaveLength(0);
     },
   );

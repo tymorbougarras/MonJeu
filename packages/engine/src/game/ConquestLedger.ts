@@ -78,10 +78,7 @@ export class ConquestLedger {
   forget(smallID: number): void {
     this.seized.delete(smallID);
     for (const key of [...this.recent.keys()]) {
-      if (
-        Math.floor(key / ID_SPAN) === smallID ||
-        key % ID_SPAN === smallID
-      ) {
+      if (Math.floor(key / ID_SPAN) === smallID || key % ID_SPAN === smallID) {
         this.recent.delete(key);
       }
     }

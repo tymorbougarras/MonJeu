@@ -1872,7 +1872,10 @@ export class GameImpl implements Game {
         this._sharedWaterCache.snapshot(w),
       ),
       stats: w.versioned(StatsSnapshot, (this._stats as StatsImpl).snapshot()),
-      conquests: w.versioned(ConquestLedgerSnapshot, this._conquests.snapshot()),
+      conquests: w.versioned(
+        ConquestLedgerSnapshot,
+        this._conquests.snapshot(),
+      ),
     };
   }
 

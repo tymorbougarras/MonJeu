@@ -176,17 +176,18 @@ describe("TutorialProgress", () => {
     expect(p.current()).toBeNull();
   });
 
-  it("asks for an alliance after the city, then goes on to the factory", () => {
-    const first = TUTORIAL_STEPS.findIndex((s) => s.id === "propose_alliance");
+  it("shows how to read the nations after the city, then goes on to the factory", () => {
+    const first = TUTORIAL_STEPS.findIndex((s) => s.id === "read_nations");
     const p = new TutorialProgress(TUTORIAL_STEPS.slice(first));
     p.update(ctx());
-    expect(p.current()?.id).toBe("propose_alliance");
+    expect(p.current()?.id).toBe("read_nations");
     expect(p.current()?.highlight).toBe("nation");
 
-    settle(p, ctx({ allied: true }));
+    p.acknowledge();
+    settle(p, ctx());
     expect(p.current()?.id).toBe("buy_factory");
 
-    // Without nations (or with alliances off) the step is skipped.
+    // Without nations the step is skipped.
     const q = new TutorialProgress(TUTORIAL_STEPS.slice(first));
     q.update(ctx({ nationsExist: false }));
     expect(q.current()?.id).toBe("buy_factory");
@@ -261,7 +262,7 @@ describe("TutorialProgress.skip", () => {
     p.skip();
     p.skip();
     p.update(ctx({ botsExist: false, cityDisabled: true }));
-    expect(p.current()?.id).toBe("propose_alliance");
+    expect(p.current()?.id).toBe("read_nations");
   });
 
   it("can skip through to the end", () => {

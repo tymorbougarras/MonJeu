@@ -510,15 +510,7 @@ export class NationExecution implements Execution {
     emoji.restoreSnapshot(b.emoji, r, random, player);
     mirv.restoreSnapshot(b.mirv, r, random, player, emoji);
     warship.restoreSnapshot(b.warship, r, random, player, emoji, structure);
-    attack.restoreSnapshot(
-      b.attack,
-      r,
-      random,
-      player,
-      stance,
-      emoji,
-      warship,
-    );
+    attack.restoreSnapshot(b.attack, r, random, player, stance, emoji, warship);
     nuke.restoreSnapshot(b.nuke, r, random, player, attack, emoji, structure);
     structure.restoreSnapshot(b.structure, r, random, player);
     this.emojiBehavior = emoji;
@@ -572,7 +564,8 @@ export const NationExecutionSnapshot = execSnapshotType({
         behaviors: Record<string, unknown> | null;
       };
       if (behaviors === null) return { ...rest, behaviors: null };
-      const { alliance: _alliance, ...kept } = behaviors;
+      const kept = { ...behaviors };
+      delete kept.alliance;
       return { ...rest, behaviors: { ...kept, stance: null } };
     },
   },

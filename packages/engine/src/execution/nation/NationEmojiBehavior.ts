@@ -1,6 +1,5 @@
 import {
   AllPlayers,
-  Difficulty,
   GameMode,
   PlayerType,
   Relation,

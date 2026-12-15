@@ -142,13 +142,13 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     applies: (c) => !c.cityDisabled,
     isDone: (c) => c.cities > 0,
   },
-  // Marks the nearest nation with the target crosshair; done once the
-  // nation accepts (nations may decline — Skip is the way past that).
+  // SovNation rapport de force: nations make no alliances. Marks the
+  // nearest nation and says how to read its mood on the hover card.
   {
-    id: "propose_alliance",
+    id: "read_nations",
     highlight: "nation",
-    applies: (c) => c.nationsExist && !c.alliancesDisabled,
-    isDone: (c) => c.allied,
+    applies: (c) => c.nationsExist,
+    manual: true,
   },
   {
     id: "buy_factory",

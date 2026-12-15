@@ -56,6 +56,8 @@ function makeGame(opts: {
   winner: Winner;
   myTeam?: string;
   myClientID?: string;
+  /** SovNation: I'm allied with the winner (a kingdom of friends). */
+  alliedWithWinner?: boolean;
   winnerPlayer?: {
     isPlayer: () => boolean;
     clientID: () => string | null;
@@ -70,6 +72,7 @@ function makeGame(opts: {
       numTilesOwned: () => 100,
       team: () => opts.myTeam ?? null,
       clientID: () => opts.myClientID ?? null,
+      isAlliedWith: () => opts.alliedWithWinner ?? false,
     }),
     inSpawnPhase: () => false,
     ticks: () => 6000,
@@ -164,6 +167,26 @@ describe("WinModal tick win handling", () => {
     modal!.tick();
 
     expect(gamePortal.happytime).toHaveBeenCalled();
+    await vi.waitFor(() => expect(modal!.isVisible).toBe(true));
+  });
+
+  it("celebrates the kingdom when an ally of mine wins", async () => {
+    setup(
+      makeGame({
+        winner: ["player", "friend-client"],
+        myClientID: "my-client",
+        alliedWithWinner: true,
+        winnerPlayer: {
+          isPlayer: () => true,
+          clientID: () => "friend-client",
+          displayName: () => "Friend",
+        },
+      }),
+    );
+    modal!.tick();
+
+    expect(gamePortal.happytime).toHaveBeenCalled();
+    expect(translateText).toHaveBeenCalledWith("win_modal.kingdom_won");
     await vi.waitFor(() => expect(modal!.isVisible).toBe(true));
   });
 

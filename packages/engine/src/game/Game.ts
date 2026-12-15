@@ -49,8 +49,8 @@ import { MotionPlanRecord } from "@sovnation/engine-lib/game/MotionPlans";
 import type { EngineConfig } from "../configuration/EngineConfig";
 import { AbstractGraph } from "../pathfinding/algorithms/AbstractGraph";
 import { PathFinder } from "../pathfinding/types";
-import type { ConquestLedger } from "./ConquestLedger";
 import type { ExecRecord, SnapshotWriter } from "../snapshot/SnapshotContext";
+import type { ConquestLedger } from "./ConquestLedger";
 import { RailNetwork } from "./RailNetwork";
 import { Stats } from "./Stats";
 

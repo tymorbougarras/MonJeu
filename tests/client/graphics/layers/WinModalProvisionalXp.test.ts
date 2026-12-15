@@ -325,6 +325,7 @@ function makeGame(
       numTilesOwned: () => 100,
       team: () => "Red",
       clientID: () => "me",
+      isAlliedWith: () => false,
     }),
     inSpawnPhase: () => false,
     elapsedGameSeconds: () => 600,

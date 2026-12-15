@@ -1,0 +1,407 @@
+import {
+  Difficulty,
+  MessageType,
+  NationTemperament,
+  PlayerType,
+} from "@sovnation/engine-api/game/GameTypes";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { AllianceRequestExecution } from "@sovnation/engine/execution/alliance/AllianceRequestExecution";
+import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
+import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";
+import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
+import {
+  DIFFICULTY_DIALS,
+  NationStance,
+  nationStance,
+  TEMPERAMENTS,
+} from "@sovnation/engine/execution/nation/NationStance";
+import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
+import { ConquestLedger } from "@sovnation/engine/game/ConquestLedger";
+import { Game, Player } from "@sovnation/engine/game/Game";
+import { playerInfo, setup } from "./util/Setup";
+
+/**
+ * SovNation's rapport de force: no alliance with a nation or a tribe; each
+ * nation weighs its neighbours by border strength, grudge, fear of the
+ * conqueror, fatigue and lessons, by temperament.
+ */
+
+let game: Game;
+
+/** Full-height stripes, left to right, in the order given (widths in tiles). */
+async function stripes(
+  difficulty: Difficulty,
+  players: [string, PlayerType, number][],
+): Promise<Player[]> {
+  game = await setup(
+    "big_plains",
+    { difficulty },
+    players.map(([id, type]) => playerInfo(id, type)),
+  );
+  const out = players.map(([id]) => game.player(id));
+  let x0 = 0;
+  players.forEach(([, , width], i) => {
+    for (let x = x0; x < x0 + width; x++) {
+      for (let y = 0; y < game.height(); y++) {
+        const tile = game.ref(x, y);
+        if (game.map().isLand(tile)) out[i].conquer(tile);
+      }
+    }
+    x0 += width;
+  });
+  return out;
+}
+
+function behaviorOf(
+  nation: Player,
+  temperament: NationTemperament = "conqueror",
+): NationAttackBehavior {
+  const random = new PseudoRandom(5);
+  const emoji = new NationEmojiBehavior(random, game, nation);
+  return new NationAttackBehavior(
+    random,
+    game,
+    nation,
+    0, // triggerRatio
+    0.2, // reserveRatio
+    0.1, // expandRatio
+    new NationStance(random, game, nation, temperament),
+    emoji,
+    new NationWarshipBehavior(random, game, nation, emoji),
+  );
+}
+
+function attacksOn(spy: { mock: { calls: unknown[][] } }, target: Player) {
+  return spy.mock.calls
+    .map((c) => c[0])
+    .filter(
+      (e): e is AttackExecution =>
+        e instanceof AttackExecution && e.targetID() === target.id(),
+    );
+}
+
+/** `taker` takes `count` of `victim`'s tiles, nearest its own stripe. */
+function take(taker: Player, victim: Player, count: number) {
+  let taken = 0;
+  while (taken < count) {
+    const tiles = Array.from(victim.borderTiles())
+      .filter((t) => game.neighbors(t).some((n) => game.owner(n) === taker))
+      .slice(0, count - taken);
+    if (tiles.length === 0) break;
+    for (const t of tiles) taker.conquer(t);
+    taken += tiles.length;
+  }
+  return taken;
+}
+
+describe("Alliances are between people only", () => {
+  it.each([PlayerType.Nation, PlayerType.Bot])(
+    "a person can't ally with a %s, nor it with them",
+    async (type) => {
+      const [human, other] = await stripes(Difficulty.Easy, [
+        ["human", PlayerType.Human, 100],
+        ["other", type, 100],
+      ]);
+      expect(human.canSendAllianceRequest(other)).toBe(false);
+      expect(other.canSendAllianceRequest(human)).toBe(false);
+      game.addExecution(new AllianceRequestExecution(human, other.id()));
+      game.addExecution(new AllianceRequestExecution(other, human.id()));
+      game.executeNextTick();
+      game.executeNextTick();
+      expect(human.isAlliedWith(other)).toBe(false);
+    },
+  );
+
+  it("two nations can't ally", async () => {
+    const [a, b] = await stripes(Difficulty.Easy, [
+      ["a", PlayerType.Nation, 100],
+      ["b", PlayerType.Nation, 100],
+    ]);
+    expect(a.canSendAllianceRequest(b)).toBe(false);
+  });
+
+  it("two people still can", async () => {
+    const [a, b] = await stripes(Difficulty.Easy, [
+      ["a", PlayerType.Human, 100],
+      ["b", PlayerType.Human, 100],
+    ]);
+    expect(a.canSendAllianceRequest(b)).toBe(true);
+    game.addExecution(new AllianceRequestExecution(a, b.id()));
+    game.executeNextTick();
+    game.addExecution(new AllianceRequestExecution(b, a.id()));
+    game.executeNextTick();
+    expect(a.isAlliedWith(b)).toBe(true);
+  });
+});
+
+describe("Conquest ledger", () => {
+  it("remembers land taken for good, and lately with a grudge halving every 5 minutes", () => {
+    const ledger = new ConquestLedger();
+    for (let i = 0; i < 100; i++) ledger.record(2, 1, 0);
+    expect(ledger.recentTaken(1, 2, 0)).toBe(100);
+    expect(ledger.totalTaken(1, 2)).toBe(100);
+    expect(ledger.recentTaken(1, 2, 3000)).toBeCloseTo(50, 6);
+    expect(ledger.recentSeized(2, 6000)).toBeCloseTo(25, 6);
+    expect(ledger.totalTaken(1, 2)).toBe(100);
+    // Nothing the other way round
+    expect(ledger.recentTaken(2, 1, 6000)).toBe(0);
+  });
+
+  it("names whoever took the most land lately", () => {
+    const ledger = new ConquestLedger();
+    for (let i = 0; i < 30; i++) ledger.record(3, 1, 0);
+    for (let i = 0; i < 50; i++) ledger.record(4, 2, 0);
+    expect(ledger.topConqueror(100)?.smallID).toBe(4);
+    ledger.forget(4);
+    expect(ledger.topConqueror(100)?.smallID).toBe(3);
+  });
+
+  it("survives a snapshot", () => {
+    const ledger = new ConquestLedger();
+    for (let i = 0; i < 40; i++) ledger.record(2, 1, 0);
+    const copy = new ConquestLedger();
+    copy.restoreSnapshot(ledger.snapshot());
+    expect(copy.recentTaken(1, 2, 1500)).toBe(ledger.recentTaken(1, 2, 1500));
+    expect(copy.totalTaken(1, 2)).toBe(40);
+  });
+
+  it("counts every tile a player takes from another, and no free land", async () => {
+    const [a, b] = await stripes(Difficulty.Easy, [
+      ["a", PlayerType.Nation, 50],
+      ["b", PlayerType.Nation, 50],
+    ]);
+    const taken = take(a, b, 25);
+    expect(taken).toBe(25);
+    expect(game.conquests().totalTaken(b.smallID(), a.smallID())).toBe(25);
+    a.conquer(game.ref(150, 10));
+    expect(game.conquests().recentSeized(a.smallID(), game.ticks())).toBe(25);
+  });
+});
+
+describe("Temperaments", () => {
+  it("are drawn by the difficulty's mix: Easy mostly builders and guardians, Impossible mostly conquerors and opportunists", async () => {
+    const count = async (difficulty: Difficulty) => {
+      const [nation] = await stripes(difficulty, [
+        ["n", PlayerType.Nation, 10],
+      ]);
+      const random = new PseudoRandom(11);
+      const tally: Record<string, number> = {};
+      for (let i = 0; i < 400; i++) {
+        const t = new NationStance(random, game, nation).temperament();
+        tally[t] = (tally[t] ?? 0) + 1;
+      }
+      return tally;
+    };
+    const easy = await count(Difficulty.Easy);
+    const impossible = await count(Difficulty.Impossible);
+    expect(easy.builder + easy.guardian).toBeGreaterThan(250);
+    expect(impossible.conqueror + impossible.opportunist).toBeGreaterThan(280);
+    for (const t of TEMPERAMENTS) {
+      expect(easy[t]).toBeGreaterThan(0);
+      expect(impossible[t]).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("Grudge", () => {
+  // left | nation | right, the two neighbors alike
+  async function setupTwins() {
+    const [left, nation, right] = await stripes(Difficulty.Medium, [
+      ["left", PlayerType.Nation, 60],
+      ["nation", PlayerType.Nation, 80],
+      ["right", PlayerType.Nation, 60],
+    ]);
+    nation.setTroops(600_000);
+    left.setTroops(60_000);
+    right.setTroops(60_000);
+    return { left, nation, right };
+  }
+
+  it("goes after the neighbor that took its land", async () => {
+    const { left, nation, right } = await setupTwins();
+    const behavior = behaviorOf(nation, "guardian");
+    take(right, nation, 600);
+    expect(behavior["stance"].grudge(right)).toBeGreaterThanOrEqual(1);
+    expect(behavior["stance"].grudge(left)).toBe(0);
+    const spy = vi.spyOn(game, "addExecution");
+    behavior.maybeAttack();
+    expect(attacksOn(spy, right)).toHaveLength(1);
+    expect(attacksOn(spy, left)).toHaveLength(0);
+  });
+
+  it("a guardian wronged by no one starts no war", async () => {
+    const { left, nation, right } = await setupTwins();
+    // Neighbors about as strong at the border as what it could send
+    left.setTroops(300_000);
+    right.setTroops(300_000);
+    const behavior = behaviorOf(nation, "guardian");
+    const spy = vi.spyOn(game, "addExecution");
+    behavior.maybeAttack();
+    expect(attacksOn(spy, right)).toHaveLength(0);
+    expect(attacksOn(spy, left)).toHaveLength(0);
+  });
+});
+
+describe("Fatigue", () => {
+  it("a nation that threw its army into wars lately starts no new one, then rests", async () => {
+    const [nation, weak] = await stripes(Difficulty.Medium, [
+      ["nation", PlayerType.Nation, 100],
+      ["weak", PlayerType.Nation, 100],
+    ]);
+    nation.setTroops(500_000);
+    weak.setTroops(5_000);
+    const behavior = behaviorOf(nation);
+    const stance: NationStance = behavior["stance"];
+    stance.noteWar(weak, game.config().maxTroops(nation) * 3, 0);
+    expect(stance.tired()).toBe(true);
+    let spy = vi.spyOn(game, "addExecution");
+    behavior["weighNeighbours"]([weak]);
+    expect(attacksOn(spy, weak)).toHaveLength(0);
+    spy.mockRestore();
+
+    // Fatigue halves every 2 minutes
+    vi.spyOn(game, "ticks").mockReturnValue(game.ticks() + 600 * 8);
+    expect(stance.tired()).toBe(false);
+    spy = vi.spyOn(game, "addExecution");
+    behavior["weighNeighbours"]([weak]);
+    expect(attacksOn(spy, weak)).toHaveLength(1);
+  });
+});
+
+describe("Lessons", () => {
+  it("a war that took nothing keeps the nation off that neighbor, for the difficulty's minutes", async () => {
+    const [nation, tough] = await stripes(Difficulty.Medium, [
+      ["nation", PlayerType.Nation, 100],
+      ["tough", PlayerType.Nation, 100],
+    ]);
+    const behavior = behaviorOf(nation);
+    const stance: NationStance = behavior["stance"];
+    const start = game.ticks();
+    stance.noteWar(tough, 10_000, 500);
+    // The war ends: no attack of ours runs, and nothing was taken
+    const ticks = vi.spyOn(game, "ticks").mockReturnValue(start + 100);
+    stance.refresh();
+    expect(stance.inLesson(tough)).toBe(true);
+    expect(behavior.shouldAttack(tough)).toBe(false);
+    // Unless it attacks us
+    tough.createAttack(nation, 1_000, null, new Set());
+    expect(behavior.shouldAttack(tough)).toBe(true);
+
+    const minutes = DIFFICULTY_DIALS[Difficulty.Medium].lessonMinutes;
+    ticks.mockReturnValue(start + 100 + minutes * 600);
+    expect(stance.inLesson(tough)).toBe(false);
+  });
+
+  it("a war that took the land it planned teaches nothing", async () => {
+    const [nation, soft] = await stripes(Difficulty.Medium, [
+      ["nation", PlayerType.Nation, 100],
+      ["soft", PlayerType.Nation, 100],
+    ]);
+    const stance = new NationStance(new PseudoRandom(1), game, nation);
+    const start = game.ticks();
+    stance.noteWar(soft, 10_000, 100);
+    take(nation, soft, 80);
+    vi.spyOn(game, "ticks").mockReturnValue(start + 100);
+    stance.refresh();
+    expect(stance.inLesson(soft)).toBe(false);
+  });
+});
+
+describe("Grace for a person", () => {
+  it.each([
+    [Difficulty.Easy, 12],
+    [Difficulty.Medium, 7],
+    [Difficulty.Hard, 4],
+  ])(
+    "%s: no war on a person before minute %i, unless they wronged it",
+    async (difficulty, minutes) => {
+      const [nation, human] = await stripes(difficulty, [
+        ["nation", PlayerType.Nation, 100],
+        ["human", PlayerType.Human, 100],
+      ]);
+      const behavior = behaviorOf(nation);
+      const clock = vi.spyOn(game, "elapsedGameSeconds");
+      clock.mockReturnValue(minutes * 60 - 30);
+      expect(behavior.shouldAttack(human)).toBe(false);
+      clock.mockReturnValue(minutes * 60);
+      expect(behavior.shouldAttack(human)).toBe(true);
+
+      clock.mockReturnValue(60);
+      take(human, nation, 200);
+      expect(behavior.shouldAttack(human)).toBe(true);
+    },
+  );
+
+  it("a first strike on a person sends no more than the difficulty allows", async () => {
+    const [nation, human] = await stripes(Difficulty.Medium, [
+      ["nation", PlayerType.Nation, 120],
+      ["human", PlayerType.Human, 80],
+    ]);
+    vi.spyOn(game, "elapsedGameSeconds").mockReturnValue(30 * 60);
+    nation.setTroops(game.config().maxTroops(nation));
+    human.setTroops(1_000);
+    const behavior = behaviorOf(nation);
+    const spy = vi.spyOn(game, "addExecution");
+    behavior["weighNeighbours"]([human]);
+    const [attack] = attacksOn(spy, human);
+    expect(attack).toBeDefined();
+    expect(attack["startTroops"]).toBeLessThanOrEqual(
+      nation.troops() * DIFFICULTY_DIALS[Difficulty.Medium].firstStrike + 1,
+    );
+  });
+});
+
+describe("Moods toward a person", () => {
+  it("at war, vengeful, watching, afraid, calm", async () => {
+    const [nation, human] = await stripes(Difficulty.Medium, [
+      ["nation", PlayerType.Nation, 100],
+      ["human", PlayerType.Human, 100],
+    ]);
+    nation.setTroops(100_000);
+    human.setTroops(100_000);
+    const stance = new NationStance(new PseudoRandom(1), game, nation);
+    expect(nationStance(game, nation)).toBe(stance);
+    expect(stance.mood(human)).toBe("calm");
+
+    stance.eye(human);
+    expect(stance.mood(human)).toBe("watching");
+
+    human.setTroops(1_000_000);
+    vi.spyOn(game, "ticks").mockReturnValue(game.ticks() + 1_000);
+    expect(stance.mood(human)).toBe("afraid");
+
+    take(human, nation, 1_000);
+    expect(stance.mood(human)).toBe("vengeful");
+
+    nation.createAttack(human, 1_000, null, new Set());
+    expect(stance.mood(human)).toBe("atWar");
+
+    expect(stance.view().moods[human.smallID()]).toBe("atWar");
+    expect(stance.view().temperament).toBe(stance.temperament());
+  });
+});
+
+describe("The feared conqueror", () => {
+  it("a person who takes a lot of land from others is told the nations fear them, once", async () => {
+    const [nation, human] = await stripes(Difficulty.Medium, [
+      ["nation", PlayerType.Nation, 100],
+      ["human", PlayerType.Human, 100],
+    ]);
+    const stance = new NationStance(new PseudoRandom(1), game, nation);
+    const messages = vi.spyOn(game, "displayMessage");
+    stance.refresh();
+    expect(messages).not.toHaveBeenCalled();
+    expect(stance.fear(human)).toBe(0);
+
+    take(human, nation, 700);
+    stance.refresh();
+    stance.refresh();
+    expect(stance.fear(human)).toBeGreaterThanOrEqual(1);
+    expect(messages).toHaveBeenCalledTimes(1);
+    expect(messages).toHaveBeenCalledWith(
+      "events_display.feared_conqueror",
+      MessageType.WORLD_EVENT,
+      human.id(),
+    );
+  });
+});

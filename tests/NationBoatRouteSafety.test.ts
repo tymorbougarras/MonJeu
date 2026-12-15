@@ -6,9 +6,9 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { ConstructionExecution } from "@sovnation/engine/execution/ConstructionExecution";
-import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";
 import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
+import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
 import { TransportShipExecution } from "@sovnation/engine/execution/TransportShipExecution";
 import type { BoatRoute } from "@sovnation/engine/execution/utils/AiAttackBehavior";

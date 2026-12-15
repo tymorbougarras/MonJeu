@@ -31,7 +31,8 @@ describe("emoji rate limit", () => {
     expect(sendUntilBlocked(human, other)).toBe(5);
     // Other recipients have their own allowance.
     expect(human.canSendEmoji(AllPlayers)).toBe(true);
-    expect(human.canSendEmoji(nation)).toBe(true);
+    // SovNation: a nation gets no emoji at all.
+    expect(human.canSendEmoji(nation)).toBe(false);
   });
 
   it("frees the allowance once the window passes", () => {

@@ -3,16 +3,15 @@ import {
   GameMode,
   PlayerInfo,
   PlayerType,
-  Tick,
 } from "@sovnation/engine-api/game/GameTypes";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
-import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";
 import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
+import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { findRunawayLeader } from "@sovnation/engine/execution/nation/NationUtils";
 import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
-import { AllianceRequest, Game, Player } from "@sovnation/engine/game/Game";
+import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
 
 // These nations look past the grace period a person gets at the start of a

@@ -4,12 +4,10 @@ import {
   GameType,
   PlayerInfo,
   PlayerType,
-  Relation,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameConfig } from "@sovnation/engine-api/Schemas";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
-import { AllianceRequestExecution } from "@sovnation/engine/execution/alliance/AllianceRequestExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { DonateTroopsExecution } from "@sovnation/engine/execution/DonateTroopExecution";
 import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";

@@ -13,10 +13,10 @@ import {
 } from "@sovnation/engine-lib/configuration/Config";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { MissileSiloExecution } from "@sovnation/engine/execution/MissileSiloExecution";
-import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";
 import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
 import { NationNukeBehavior } from "@sovnation/engine/execution/nation/NationNukeBehavior";
+import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NukeFund } from "@sovnation/engine/execution/nation/NationUtils";
 import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
 import { NationExecution } from "@sovnation/engine/execution/NationExecution";

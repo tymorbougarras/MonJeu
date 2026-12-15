@@ -22,10 +22,11 @@ import {
 // Minimal stubs to satisfy types used in rootMenuElement.subMenu and allyBreak actions
 const makePlayer = (
   id: string,
-  opts?: { isTraitor?: boolean; isDisconnected?: boolean },
+  opts?: { isTraitor?: boolean; isDisconnected?: boolean; type?: string },
 ) =>
   ({
     id: () => id,
+    type: () => opts?.type ?? "HUMAN",
     isAlliedWith: (other: any) =>
       other && typeof other.id === "function" && other.id() !== id
         ? true
@@ -122,5 +123,22 @@ describe("RadialMenuElements ally break", () => {
       params.selected,
     );
     expect(params.closeMenu).toHaveBeenCalled();
+  });
+});
+
+describe("RadialMenuElements alliances are between people only", () => {
+  test.each(["NATION", "BOT"])("a %s gets no alliance button", (type) => {
+    const params = makeParams({ selected: makePlayer("p2", { type }) });
+    params.playerActions.interaction!.canBreakAlliance = false;
+    const items = rootMenuElement.subMenu!(params);
+    expect(items.map((i) => i.id)).not.toContain("ally_request");
+    expect(items.map((i) => i.id)).not.toContain("ally_extend");
+  });
+
+  test("a person still does", () => {
+    const params = makeParams();
+    params.playerActions.interaction!.canBreakAlliance = false;
+    const items = rootMenuElement.subMenu!(params);
+    expect(items.map((i) => i.id)).toContain("ally_request");
   });
 });

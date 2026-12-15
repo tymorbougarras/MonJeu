@@ -6,9 +6,9 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
-import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";
 import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
+import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
 import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
@@ -333,7 +333,10 @@ describe("NationAttackBehavior - nuked territory early-out", () => {
       // are added on top of the requested amounts, so read the real totals
       // back rather than assuming the opts values.
       const nationTroops = nation.troops();
-      const enemyTroops = enemy.troops();
+      // What the enemy could throw at us: the share of its army along the
+      // share of its border it shares with us (rapport de force)
+      const threat = attackBehavior["threatFrom"](enemy);
+      expect(threat).toBeLessThan(enemy.troops());
 
       const before = nation.outgoingAttacks().length;
       attackBehavior.maybeAttack();
@@ -346,8 +349,10 @@ describe("NationAttackBehavior - nuked territory early-out", () => {
         expect(attack.target().isPlayer()).toBe(false);
       }
 
-      // Impossible retains 90% of the strongest hostile neighbor's troops.
-      const cap = nationTroops - Math.ceil(enemyTroops * 0.9);
+      // Impossible keeps home the enemy's border threat times its caution
+      const stance = attackBehavior["stance"];
+      const caution = stance.traits().caution * stance.dials().caution;
+      const cap = nationTroops - Math.ceil(threat * caution);
       const totalSent = attacks.reduce((sum, a) => sum + a.troops(), 0);
       expect(totalSent).toBeLessThanOrEqual(cap);
       // Allow for a sliver of combat loss from the one executed tick.
