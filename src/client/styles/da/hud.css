@@ -277,18 +277,18 @@ body.in-game
     z-index: 1000;
   }
 
-  /* Warnings (low performance…) in the bottom left corner, out of the
-     way of the banner under the goal. */
+  /* Warnings (low performance…) on the left under the build dock, out of
+     the way of the banner and of the command bar. */
   body.in-game game-health-indicators {
-    top: auto !important;
+    top: calc(512px + env(safe-area-inset-top)) !important;
     left: calc(14px + env(safe-area-inset-left)) !important;
-    bottom: calc(112px + env(safe-area-inset-bottom)) !important;
+    bottom: auto !important;
     transform: none !important;
     zoom: var(--hud-scale, 1);
   }
   body.in-game game-health-indicators {
-    --gh-tip-top: auto;
-    --gh-tip-bottom: 42px;
+    --gh-tip-top: 42px;
+    --gh-tip-bottom: auto;
     --gh-tip-left: 0;
     --gh-tip-x: 0;
   }
