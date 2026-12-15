@@ -1,17 +1,16 @@
 import { Cell } from "@sovnation/engine-api/game/GameTypes";
 /**
- * ArmyOrdersController — SovNation living army: shows where my army goes.
+ * ArmyOrdersController — SovNation living army: what a G is moving.
  *
- * For every army of mine on the march after a G (the engine's
- * ArmyFieldUpdate.armies), a faint dashed arrow runs from the marching
- * block (ringed) to its target, with a small label "troops · time left".
- * While G holds a block, its ring is gold and its arrow ends at the cursor.
- *
- * The engine sends each block's centre only every few ticks: between two
- * updates the drawing glides on at the block's measured speed and eases
- * toward it, so it never stops and jumps. Each army keeps its own SVG
- * elements from frame to frame (matched by order id), so the marching
- * dashes run on and arrows fade in and out instead of popping.
+ * The army itself shows where it goes (its dark mass flows there, and my
+ * army lights up while G is held). All this adds is a small tag with the
+ * troops grabbed:
+ * - while G holds a part of the army, the tag rides beside the cursor, so
+ *   it moves exactly as the mouse does;
+ * - once let go, it waits over the spot the troops walk to, with the time
+ *   left, and fades when they arrive.
+ * Nothing is drawn around the marching mass: the engine tells where it is
+ * only every few ticks, and anything tied to it (a ring, an arrow) jumped.
  *
  * H shows a banner ("the whole army to the borders") and lights my army
  * for a moment, so the order is seen to take effect.
@@ -30,19 +29,21 @@ import { TransformHandler } from "../TransformHandler";
 import { translateText } from "../Utils";
 import { GameView } from "../view";
 
-const SVG_NS = "http://www.w3.org/2000/svg";
 /** Numbers per army in the engine's flat list. */
 const STRIDE = 9;
-/** Time constant (ms) of the drawn block easing toward where it should be. */
-const EASE_MS = 180;
-/** Time constant (ms) of the arrow's end easing toward its target. */
-const END_EASE_MS = 110;
-/** Fade in / out of an army's drawing (ms). */
-const FADE_MS = 260;
-/** The glide between updates goes on at most this long (ms). */
-const GLIDE_MAX_MS = 900;
-/** A centre that moves more than this (tiles) at once has not marched. */
-const JUMP_TILES = 20;
+/** Fade in / out of a tag (ms). */
+const FADE_MS = 220;
+/** Time constant (ms) of a tag gliding from the cursor to its spot. */
+const GLIDE_MS = 90;
+/** The tag's middle from the cursor's tip (px): right of its badge. */
+const CURSOR_DX = 70;
+const CURSOR_DY = 6;
+/** The tag's middle above the spot its troops walk to (px). */
+const SPOT_DY = 24;
+/** The id of the tag shown from the press of G to the engine's answer. */
+const PENDING = -1;
+/** That tag gives up after this long without an answer (ms). */
+const PENDING_MS = 1500;
 /** How long H's banner and glow stay (ms). */
 const SPREAD_SHOW_MS = 2600;
 
@@ -51,39 +52,20 @@ interface Army {
   target: number;
   troops: number;
   held: boolean;
-  /** The engine's centre of the marching mass (tiles), when it came. */
-  x: number;
-  y: number;
-  at: number;
-  /** Measured speed (tiles per ms). */
-  vx: number;
-  vy: number;
-  /** The drawn centre and arrow end (tiles), easing. */
-  drawX: number;
-  drawY: number;
-  endX: number;
-  endY: number;
   /** Game ticks left when the update came, and that tick. */
   eta: number;
   etaTick: number;
-  /** Half-size of the block in tiles, and the drawn one easing to it. */
-  reach: number;
-  drawReach: number;
+  /** Where the tag is drawn (screen px), or null before its first frame. */
+  x: number | null;
+  y: number;
+  /** Whether the tag was last drawn at the cursor (it then glides away). */
+  wasHeld: boolean;
   alpha: number;
   gone: boolean;
-  el: ArmyEls | null;
-}
-
-interface ArmyEls {
-  g: SVGGElement;
-  ringShadow: SVGCircleElement;
-  ring: SVGCircleElement;
-  lineShadow: SVGPathElement;
-  line: SVGPathElement;
-  head: SVGPathElement;
-  label: SVGGElement;
-  labelRect: SVGRectElement;
-  labelText: SVGTextElement;
+  el: HTMLDivElement | null;
+  text: string;
+  /** When it was made (the pending tag's patience). */
+  born: number;
 }
 
 /** Seconds as "9 s" or "1 min 05". */
@@ -97,7 +79,7 @@ export function formatEta(seconds: number): string {
 
 export class ArmyOrdersController implements Controller {
   private armies: Army[] = [];
-  private svg: SVGSVGElement | null = null;
+  private layer: HTMLDivElement | null = null;
   private raf: number | null = null;
   private lastFrame = 0;
   private mouse: { x: number; y: number } | null = null;
@@ -121,9 +103,36 @@ export class ArmyOrdersController implements Controller {
   init() {
     this.eventBus.on(MouseMoveEvent, (e) => {
       this.mouse = { x: e.x, y: e.y };
+      // The held tag rides the mouse itself, not the next frame.
+      if (this.holding) this.place();
     });
     this.eventBus.on(ArmyHoldEvent, (e) => {
       this.holding = e.down;
+      // Pressed: a tag answers at once, before the engine says how many
+      // troops were grabbed. It goes if none were, or when G is let go.
+      this.armies = this.armies.filter((a) => {
+        if (a.id !== PENDING) return true;
+        a.el?.remove();
+        return false;
+      });
+      if (e.down && !this.armies.some((a) => a.held && !a.gone)) {
+        this.armies.push({
+          id: PENDING,
+          target: 0,
+          troops: -1,
+          held: true,
+          eta: 0,
+          etaTick: this.game.ticks(),
+          x: null,
+          y: 0,
+          wasHeld: false,
+          alpha: 0,
+          gone: false,
+          el: null,
+          text: "",
+          born: performance.now(),
+        });
+      }
       this.wake();
     });
     this.eventBus.on(SpreadArmyEvent, () => this.showSpread());
@@ -154,67 +163,50 @@ export class ArmyOrdersController implements Controller {
       if (a[i] !== me) continue;
       const id = a[i + 7];
       seen.add(id);
-      const x = a[i + 3];
-      const y = a[i + 4];
       let army = this.armies.find((o) => o.id === id && !o.gone);
       if (army === undefined) {
-        const tx = this.game.x(a[i + 1]) + 0.5;
-        const ty = this.game.y(a[i + 1]) + 0.5;
+        const held = a[i + 8] === 1;
+        // The engine's answer to the press: the waiting tag becomes it.
+        const waiting = held
+          ? this.armies.find((o) => o.id === PENDING)
+          : undefined;
+        if (waiting !== undefined) {
+          this.armies = this.armies.filter((o) => o !== waiting);
+        }
         army = {
           id,
           target: a[i + 1],
           troops: a[i + 2],
-          held: a[i + 8] === 1,
-          x,
-          y,
-          at: now,
-          vx: 0,
-          vy: 0,
-          drawX: x,
-          drawY: y,
-          endX: tx,
-          endY: ty,
+          held,
           eta: a[i + 5],
           etaTick: u.tick,
-          reach: a[i + 6],
-          drawReach: a[i + 6],
-          alpha: 0,
+          x: waiting?.x ?? null,
+          y: waiting?.y ?? 0,
+          wasHeld: waiting?.wasHeld ?? false,
+          alpha: waiting?.alpha ?? 0,
           gone: false,
-          el: null,
+          el: waiting?.el ?? null,
+          text: waiting?.text ?? "",
+          born: now,
         };
         this.armies.push(army);
         continue;
       }
-      const dt = now - army.at;
-      if (dt > 30) {
-        const dx = x - army.x;
-        const dy = y - army.y;
-        if (Math.hypot(dx, dy) > JUMP_TILES) {
-          // Part of the block arrived or joined: not a march.
-          army.vx = 0;
-          army.vy = 0;
-        } else {
-          army.vx = army.vx * 0.4 + (dx / dt) * 0.6;
-          army.vy = army.vy * 0.4 + (dy / dt) * 0.6;
-        }
-      }
-      army.x = x;
-      army.y = y;
-      army.at = now;
       army.target = a[i + 1];
       army.troops = a[i + 2];
       army.held = a[i + 8] === 1;
       army.eta = a[i + 5];
       army.etaTick = u.tick;
-      army.reach = a[i + 6];
     }
-    for (const army of this.armies) if (!seen.has(army.id)) army.gone = true;
+    for (const army of this.armies) {
+      if (army.id !== PENDING && !seen.has(army.id)) army.gone = true;
+    }
     this.wake();
   }
 
   private wake() {
     if (this.raf !== null) return;
-    if (this.armies.length === 0 && !this.holding) {
+    if (this.armies.length === 0) {
       this.clear();
       return;
     }
@@ -226,190 +218,109 @@ export class ArmyOrdersController implements Controller {
     this.raf = null;
     const dt = Math.min(100, Math.max(0, now - this.lastFrame));
     this.lastFrame = now;
-    const k = 1 - Math.exp(-dt / EASE_MS);
-    const ke = 1 - Math.exp(-dt / END_EASE_MS);
-    const cursor = this.cursorTile();
+    const fade = dt / FADE_MS;
     for (const a of this.armies) {
-      // Glide on at the measured speed since the last update, then ease.
-      const ahead = Math.min(GLIDE_MAX_MS, now - a.at);
-      const px = a.x + a.vx * ahead;
-      const py = a.y + a.vy * ahead;
-      a.drawX += (px - a.drawX) * k;
-      a.drawY += (py - a.drawY) * k;
-      a.drawReach += (a.reach - a.drawReach) * k;
-      const follows = this.holding && a.held && cursor !== null;
-      const tx = follows ? cursor!.x : this.game.x(a.target) + 0.5;
-      const ty = follows ? cursor!.y : this.game.y(a.target) + 0.5;
-      a.endX += (tx - a.endX) * ke;
-      a.endY += (ty - a.endY) * ke;
-      const fade = dt / FADE_MS;
+      if (a.id === PENDING && now - a.born > PENDING_MS) a.gone = true;
       a.alpha = a.gone
         ? Math.max(0, a.alpha - fade)
         : Math.min(1, a.alpha + fade);
-    }
-    for (const a of this.armies) {
-      if (a.gone && a.alpha <= 0) a.el?.g.remove();
+      if (a.gone && a.alpha <= 0) a.el?.remove();
     }
     this.armies = this.armies.filter((a) => !(a.gone && a.alpha <= 0));
-    this.draw();
-    if (this.armies.length > 0 || this.holding) {
+    this.place(dt);
+    if (this.armies.length > 0) {
       this.raf = requestAnimationFrame((t) => this.frame(t));
     } else {
       this.clear();
     }
   }
 
-  private cursorTile(): { x: number; y: number } | null {
-    if (this.mouse === null) return null;
-    return this.transformHandler.screenToWorldCoordinatesFloat(
-      this.mouse.x,
-      this.mouse.y,
-    );
-  }
-
-  private ensureSvg(): SVGSVGElement {
-    if (this.svg !== null) return this.svg;
-    const svg = document.createElementNS(SVG_NS, "svg");
-    svg.classList.add("sov-army-orders");
-    svg.setAttribute("aria-hidden", "true");
-    document.body.appendChild(svg);
-    this.svg = svg;
-    return svg;
+  private ensureLayer(): HTMLDivElement {
+    if (this.layer !== null) return this.layer;
+    const layer = document.createElement("div");
+    layer.className = "sov-army-orders";
+    layer.setAttribute("aria-hidden", "true");
+    document.body.appendChild(layer);
+    this.layer = layer;
+    return layer;
   }
 
   private clear() {
     for (const a of this.armies) a.el = null;
-    if (this.svg !== null) this.svg.replaceChildren();
+    this.layer?.replaceChildren();
   }
 
-  private screen(x: number, y: number) {
-    return this.transformHandler.worldToScreenCoordinates(new Cell(x, y));
+  private tag(a: Army): HTMLDivElement {
+    if (a.el !== null && a.el.isConnected) return a.el;
+    const el = document.createElement("div");
+    el.className = "sao-tag";
+    this.ensureLayer().appendChild(el);
+    a.el = el;
+    a.text = "";
+    return el;
   }
 
-  private els(svg: SVGSVGElement, a: Army): ArmyEls {
-    if (a.el !== null && a.el.g.isConnected) return a.el;
-    const make = <K extends keyof SVGElementTagNameMap>(
-      tag: K,
-      cls: string,
-      parent: Element,
-    ): SVGElementTagNameMap[K] => {
-      const e = document.createElementNS(SVG_NS, tag);
-      e.setAttribute("class", cls);
-      parent.appendChild(e);
-      return e;
-    };
-    const g = make("g", "sao-army", svg);
-    const ringShadow = make("circle", "sao-group-shadow", g);
-    const ring = make("circle", "sao-group", g);
-    const lineShadow = make("path", "sao-shadow", g);
-    const line = make("path", "sao-line", g);
-    const head = make("path", "sao-head", g);
-    const label = make("g", "sao-label", g);
-    const labelRect = make("rect", "", label);
-    labelRect.setAttribute("height", "26");
-    labelRect.setAttribute("rx", "13");
-    const labelText = make("text", "", label);
-    labelText.setAttribute("text-anchor", "middle");
-    labelText.setAttribute("dominant-baseline", "central");
-    a.el = {
-      g,
-      ringShadow,
-      ring,
-      lineShadow,
-      line,
-      head,
-      label,
-      labelRect,
-      labelText,
-    };
-    return a.el;
-  }
-
-  private draw() {
-    const svg = this.ensureSvg();
+  /**
+   * Puts every tag where it belongs: beside the cursor while G holds its
+   * troops, over the spot they walk to otherwise. `dt` (a frame) lets a
+   * tag just let go glide to its spot; without it (a mouse move) the held
+   * tags alone follow the mouse.
+   */
+  private place(dt = -1) {
     const tickNow = this.game.ticks();
-    const tickMs = this.msPerTick;
-    const scale = this.transformHandler.scale;
+    const glide = dt < 0 ? 0 : 1 - Math.exp(-dt / GLIDE_MS);
     for (const a of this.armies) {
-      const e = this.els(svg, a);
-      const from = this.screen(a.drawX, a.drawY);
-      const to = this.screen(a.endX, a.endY);
-      const held = this.holding && a.held;
-      e.g.style.opacity = a.alpha.toFixed(3);
-      // The block, ringed: gold and solid while G holds it.
-      const r = Math.max(14, a.drawReach * scale + 5);
-      for (const c of [e.ringShadow, e.ring]) {
-        c.setAttribute("cx", from.x.toFixed(1));
-        c.setAttribute("cy", from.y.toFixed(1));
-        c.setAttribute("r", r.toFixed(1));
+      const held = this.holding && a.held && !a.gone && this.mouse !== null;
+      if (dt < 0 && !held) continue;
+      if (a.id === PENDING && !held && a.x === null) continue;
+      const el = this.tag(a);
+      let x: number;
+      let y: number;
+      if (held) {
+        x = this.mouse!.x + CURSOR_DX;
+        y = this.mouse!.y + CURSOR_DY;
+        a.x = x;
+        a.y = y;
+        a.wasHeld = true;
+      } else if (a.id === PENDING) {
+        // No answer yet and G let go: it fades where it was.
+        x = a.x!;
+        y = a.y;
+      } else {
+        const to = this.transformHandler.worldToScreenCoordinates(
+          new Cell(this.game.x(a.target) + 0.5, this.game.y(a.target) + 0.5),
+        );
+        x = to.x;
+        y = to.y - SPOT_DY;
+        if (a.x !== null && a.wasHeld) {
+          // Let go: from the cursor to its spot, in one short glide.
+          a.x += (x - a.x) * glide;
+          a.y += (y - a.y) * glide;
+          if (Math.abs(x - a.x) + Math.abs(y - a.y) < 0.5) a.wasHeld = false;
+          x = a.x;
+          y = a.y;
+        } else {
+          a.x = x;
+          a.y = y;
+        }
       }
-      e.ring.classList.toggle("sao-held", held);
-      this.arrow(e, from, to, r);
+      el.classList.toggle("sao-held", held);
+      el.style.opacity = a.alpha.toFixed(3);
+      el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
       const left = Math.max(0, a.eta - (tickNow - a.etaTick));
       // Under a second left: the troops only, no "0 s".
-      const eta = (left * tickMs) / 1000;
+      const eta = (left * this.msPerTick) / 1000;
       const text =
-        eta < 0.5 || held
-          ? renderTroops(a.troops)
-          : `${renderTroops(a.troops)} · ${formatEta(eta)}`;
-      if (e.labelText.textContent !== text) {
-        e.labelText.textContent = text;
-        // Sized from an estimate (8 px a character at 15 px), no layout read.
-        e.labelRect.setAttribute("width", (text.length * 8 + 20).toFixed(0));
+        a.troops < 0
+          ? "…"
+          : eta < 0.5 || held
+            ? renderTroops(a.troops)
+            : `${renderTroops(a.troops)} · ${formatEta(eta)}`;
+      if (a.text !== text) {
+        a.text = text;
+        el.textContent = text;
       }
-      const w = Number(e.labelRect.getAttribute("width"));
-      const ly = from.y - r - 16;
-      e.labelRect.setAttribute("x", (from.x - w / 2).toFixed(1));
-      e.labelRect.setAttribute("y", (ly - 13).toFixed(1));
-      e.labelText.setAttribute("x", from.x.toFixed(1));
-      e.labelText.setAttribute("y", ly.toFixed(1));
     }
-    let spot = svg.querySelector<SVGCircleElement>(".sao-ring");
-    const waiting =
-      this.holding &&
-      this.mouse !== null &&
-      !this.armies.some((a) => a.held && !a.gone);
-    if (waiting) {
-      // Pressed: the grab is on its way to the engine; mark the spot.
-      if (spot === null) {
-        spot = document.createElementNS(SVG_NS, "circle");
-        spot.setAttribute("class", "sao-ring");
-        spot.setAttribute("r", "18");
-        svg.appendChild(spot);
-      }
-      spot.setAttribute("cx", this.mouse!.x.toFixed(1));
-      spot.setAttribute("cy", this.mouse!.y.toFixed(1));
-    } else {
-      spot?.remove();
-    }
-  }
-
-  private arrow(
-    e: ArmyEls,
-    from: { x: number; y: number },
-    to: { x: number; y: number },
-    start: number,
-  ) {
-    const dx = to.x - from.x;
-    const dy = to.y - from.y;
-    const len = Math.hypot(dx, dy);
-    // Fades out as the block nears its goal instead of vanishing.
-    const show = Math.max(0, Math.min(1, (len - start - 12) / 40));
-    for (const p of [e.lineShadow, e.line, e.head]) {
-      p.style.opacity = show.toFixed(3);
-    }
-    if (show <= 0) return;
-    const ux = dx / len;
-    const uy = dy / len;
-    const sx = from.x + ux * (start + 2);
-    const sy = from.y + uy * (start + 2);
-    const ex = to.x - ux * 10;
-    const ey = to.y - uy * 10;
-    const line = `M${sx.toFixed(1)} ${sy.toFixed(1)} L${ex.toFixed(1)} ${ey.toFixed(1)}`;
-    const head = `M${(to.x - ux * 13 - uy * 7).toFixed(1)} ${(to.y - uy * 13 + ux * 7).toFixed(1)} L${to.x.toFixed(1)} ${to.y.toFixed(1)} L${(to.x - ux * 13 + uy * 7).toFixed(1)} ${(to.y - uy * 13 - ux * 7).toFixed(1)}`;
-    e.lineShadow.setAttribute("d", line);
-    e.line.setAttribute("d", line);
-    e.head.setAttribute("d", head);
   }
 
   /** H: a banner says what happens, and my army lights up a moment. */
@@ -468,8 +379,8 @@ export class ArmyOrdersController implements Controller {
     if (this.glowTimer !== null) clearTimeout(this.glowTimer);
     this.banner?.remove();
     this.banner = null;
-    this.svg?.remove();
-    this.svg = null;
+    this.layer?.remove();
+    this.layer = null;
     this.view.setArmyFocus(0, false);
   }
 }

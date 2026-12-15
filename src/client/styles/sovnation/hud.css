@@ -957,99 +957,51 @@ body.in-game button.sn-hud-btn.bg-malibu-blue:not(:disabled) {
     0 8px 26px -8px rgb(179 33 77 / 0.55) !important;
 }
 
-/* ------------------------------------------------------- army arrows */
+/* --------------------------------------------------------- army tags */
 
-/* Where my army marches (ArmyOrdersController): a dashed cream arrow from
-   the marching mass to its target, and a pill "troops · time left". */
+/* The troops a G is moving (ArmyOrdersController): a small pill beside
+   the cursor while G holds them, then over the spot they walk to, with
+   the time left. Nothing rings or points at the marching mass itself. */
 .sov-army-orders {
   position: fixed;
   inset: 0;
-  width: 100vw;
-  height: 100vh;
   pointer-events: none;
   z-index: 2;
-  overflow: visible;
+  overflow: hidden;
 }
-.sov-army-orders .sao-army {
-  transition: none;
-}
-.sov-army-orders .sao-shadow {
-  fill: none;
-  /* Dark outline: the cream line stays readable on snow and deserts. */
-  stroke: rgb(20 12 26 / 0.42);
-  stroke-width: 5;
-  stroke-linecap: round;
-}
-.sov-army-orders .sao-line {
-  fill: none;
-  stroke: rgb(241 220 166 / 0.72);
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-dasharray: 6 9;
-  animation: sao-march 1.1s linear infinite;
-}
-.sov-army-orders .sao-head {
-  fill: none;
-  stroke: rgb(241 220 166 / 0.8);
-  stroke-width: 2.25;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-@keyframes sao-march {
-  to {
-    stroke-dashoffset: -15;
-  }
-}
-.sov-army-orders .sao-group-shadow {
-  fill: none;
-  stroke: rgb(20 12 26 / 0.38);
-  stroke-width: 4.5;
-}
-.sov-army-orders .sao-group {
-  fill: rgb(241 220 166 / 0.04);
-  stroke: rgb(241 220 166 / 0.4);
-  stroke-width: 1.5;
-  stroke-dasharray: 4 7;
-  animation: sao-march 1.6s linear infinite;
-  transition:
-    stroke 0.25s ease,
-    fill 0.25s ease,
-    stroke-width 0.25s ease;
-}
-.sov-army-orders .sao-group.sao-held {
-  fill: rgb(241 220 166 / 0.1);
-  stroke: rgb(241 220 166 / 0.85);
-  stroke-width: 2.25;
-  stroke-dasharray: none;
-  animation: sao-pulse 1.6s ease-in-out infinite;
-}
-@keyframes sao-pulse {
-  50% {
-    fill: rgb(241 220 166 / 0.16);
-    stroke: rgb(241 220 166 / 1);
-  }
-}
-.sov-army-orders .sao-label rect {
-  fill: rgb(20 14 28 / 0.6);
-  stroke: rgb(215 180 106 / 0.35);
-  stroke-width: 1;
-}
-.sov-army-orders .sao-label text {
-  fill: rgb(243 236 225 / 0.92);
+.sov-army-orders .sao-tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgb(20 14 28 / 0.72);
+  border: 1px solid rgb(215 180 106 / 0.4);
+  color: rgb(243 236 225 / 0.95);
   font: 15px/1 var(--font-sans);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  will-change: transform, opacity;
 }
-.sov-army-orders .sao-ring {
-  fill: none;
-  stroke: rgb(241 220 166 / 0.7);
-  stroke-width: 2;
-  stroke-dasharray: 4 6;
-  animation: sao-march 1.6s linear infinite;
+/* Let go: a small tip points at the spot the troops walk to. */
+.sov-army-orders .sao-tag::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  background: rgb(20 14 28 / 0.72);
+  border-right: 1px solid rgb(215 180 106 / 0.4);
+  border-bottom: 1px solid rgb(215 180 106 / 0.4);
+  transform: rotate(45deg);
 }
-:root.reduce-motion .sov-army-orders .sao-line,
-:root.reduce-motion .sov-army-orders .sao-group,
-:root.reduce-motion .sov-army-orders .sao-ring {
-  animation: none;
+.sov-army-orders .sao-tag.sao-held {
+  border-color: rgb(241 220 166 / 0.85);
+}
+.sov-army-orders .sao-tag.sao-held::after {
+  display: none;
 }
 
 /* H: what the order does, for a moment, under the top bar. */

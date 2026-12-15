@@ -15,6 +15,7 @@ import {
   CELL,
   FALLBACK_LOSS,
   FIELD_STEP,
+  ENEMY_BORDER_WEIGHT,
   GUARD_EVERY,
   homeMarchCost,
   MAX_MARCH_COST,
@@ -151,7 +152,13 @@ describe("living army", () => {
     expect(border.size).toBeGreaterThan(20);
     const onBorder = [...f.rest].filter(([c]) => border.has(c));
     expect(onBorder.reduce((s2, [, v]) => s2 + v, 0)).toBeCloseTo(f.total(), 0);
-    const density = onBorder.map(([c, v]) => v / f.land.get(c)!);
+    // The same troops per tile of land along the wilderness, and
+    // ENEMY_BORDER_WEIGHT times that facing the enemy.
+    const facing = new Set(field.borderCells(me).enemy);
+    const density = onBorder.map(
+      ([c, v]) =>
+        v / f.land.get(c)! / (facing.has(c) ? ENEMY_BORDER_WEIGHT : 1),
+    );
     expect(Math.max(...density)).toBeLessThan(Math.min(...density) * 1.001);
     // A G inside: the army goes there and stays (stationed), while new
     // troops join the guard on the border.
@@ -181,7 +188,7 @@ describe("living army", () => {
     parkAt(me, 70, 70);
     const total = f.total();
     run(FIELD_STEP * GUARD_EVERY + 1);
-    expect(f.orders.some((o) => o.kind === OrderKind.Spread)).toBe(true);
+    expect(f.orders.some((o) => o.kind === OrderKind.Line)).toBe(true);
     run(1500);
     expect(massNear(me, 70, 70, 3)).toBeLessThan(total * 0.02);
     const border = new Set(field.borderCells(me).enemy);
@@ -189,6 +196,75 @@ describe("living army", () => {
     let onEdge = 0;
     for (const [c, v] of f.rest) if (border.has(c)) onEdge += v;
     expect(onEdge).toBeGreaterThan(f.total() * 0.9);
+  });
+
+  test("the guard: the army lines the whole border by itself, evenly", () => {
+    const f = field.field(me);
+    // All of it sits in one corner of the border (an attack ended there).
+    const corner = cellAt(21, 21);
+    const total = f.total();
+    f.rest.clear();
+    f.stay.clear();
+    f.rest.set(corner, total);
+    run(1500);
+    const b = field.borderCells(me);
+    const facing = new Set(b.enemy);
+    const border = new Set([...b.enemy, ...b.wild]);
+    // Nothing is left inside, no stretch of border is bare, and each cell
+    // holds its due: its land, borders with a country counting double.
+    let onEdge = 0;
+    const density: number[] = [];
+    for (const c of border) {
+      const v = f.rest.get(c) ?? 0;
+      onEdge += v;
+      density.push(
+        v / f.land.get(c)! / (facing.has(c) ? ENEMY_BORDER_WEIGHT : 1),
+      );
+    }
+    expect(onEdge).toBeGreaterThan(f.total() * 0.98);
+    const mean = density.reduce((x, y) => x + y, 0) / density.length;
+    expect(Math.min(...density)).toBeGreaterThan(mean * 0.7);
+    expect(Math.max(...density)).toBeLessThan(mean * 1.3);
+    expect(f.total()).toBeCloseTo(me.troops(), 3);
+  });
+
+  test("the guard: the line follows the border when the country grows", () => {
+    const f = field.field(me);
+    const total = f.total();
+    // The country takes the land to its south: its old south border is
+    // now deep inside.
+    rect(me, 20, 120, 120, 180);
+    run(1500);
+    const b = field.borderCells(me);
+    const border = new Set([...b.enemy, ...b.wild]);
+    let onEdge = 0;
+    for (const [c, v] of f.rest) if (border.has(c)) onEdge += v;
+    expect(onEdge).toBeGreaterThan(f.total() * 0.98);
+    // The new south border holds troops, the old one none.
+    let south = 0;
+    let old = 0;
+    for (let x = 28; x < 112; x += CELL) {
+      south += f.rest.get(cellAt(x, 178)) ?? 0;
+      old += f.rest.get(cellAt(x, 116)) ?? 0;
+    }
+    expect(south).toBeGreaterThan(total * 0.05);
+    expect(old).toBeLessThan(total * 0.005);
+  });
+
+  test("the guard leaves alone the troops a G put somewhere", () => {
+    const f = field.field(me);
+    // Half the army is taken inside with G; the rest keeps the line.
+    game.addExecution(new ArmyExecution(me, game.ref(70, 70), me.troops() / 2));
+    run(600);
+    const placed = massNear(me, 70, 70, 1);
+    expect(placed).toBeGreaterThan(me.troops() * 0.45);
+    run(600);
+    expect(massNear(me, 70, 70, 1)).toBeCloseTo(placed, 0);
+    // The other half closed the line: no stretch of border is bare.
+    const b = field.borderCells(me);
+    for (const c of [...b.enemy, ...b.wild]) {
+      expect(f.rest.get(c) ?? 0).toBeGreaterThan(0);
+    }
   });
 
   test("the guard runs to meet an attack, with what that front lacks", () => {
@@ -224,17 +300,18 @@ describe("living army", () => {
       run(1);
       for (const o of f.orders) {
         if (o.kind !== OrderKind.Spread) continue;
-        if (!o.goals.some((g) => field.cellX(g) >= 12)) continue;
+        // The front's own stretch (the others get the levelling's).
+        if (!o.goals.every((g) => field.cellX(g) >= 14)) continue;
         for (const v of o.carried.values()) sent += v;
       }
     }
     expect(hit.size).toBeGreaterThan(0);
     expect(sent).toBeGreaterThan(total * 0.3);
     expect(sent).toBeLessThanOrEqual(total * 0.6 + 1);
-    // The west is not stripped bare.
+    // The west is not stripped bare: it keeps its due of the border.
     let westMass = 0;
     for (const c of west) westMass += f.rest.get(c) ?? 0;
-    expect(westMass).toBeGreaterThan(total * 0.3);
+    expect(westMass).toBeGreaterThan(total * 0.08);
   });
 
   test("spamming G never makes troops nor units", () => {

@@ -173,6 +173,7 @@ const ArmyFieldExecStateSchema = z.object({
         stayMass: z.array(z.number()).optional(),
         posture: z.array(zInt()).optional(),
         postureSpread: z.boolean().optional(),
+        postureEnemy: z.array(zInt()).optional(),
         orders: z.array(OrderSchema),
       }),
     ),
