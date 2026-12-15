@@ -1193,6 +1193,11 @@ body.in-game button.sn-hud-btn.bg-malibu-blue:not(:disabled) {
 .sov-army-orders .sao-tag.sao-held::after {
   display: none;
 }
+/* While G holds a part of the army, the cursor carries its tag: the card
+   of whatever lies under the cursor would sit on it, and in the way. */
+body.in-game.sov-army-hold player-info-overlay .sov-hover-card {
+  display: none !important;
+}
 
 /* H: what the order does, for a moment, under the top bar. */
 .sov-army-banner {
