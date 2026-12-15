@@ -3158,7 +3158,48 @@
     "hud_theme_light": "Clair",
     "hud_theme_dark": "Sombre",
     "top_troops_hint": "Vos troupes, sur le maximum que votre territoire peut nourrir, et combien en arrivent chaque seconde.",
-    "top_gold_hint": "Votre or : il paie chaque bâtiment et chaque unité."
+    "top_gold_hint": "Votre or : il paie chaque bâtiment et chaque unité.",
+    "da": {
+      "atlas_name": "Atlas",
+      "dossier_name": "Dossier",
+      "crise_name": "Salle de crise",
+      "atlas_desc": "Du verre liquide clair, comme un téléphone moderne. Tout bouge en douceur, avec des ressorts.",
+      "dossier_desc": "Un vieux dossier d'État : papier jauni, machine à écrire, télégrammes et tampons.",
+      "crise_desc": "Une salle de crise : verre fumé, voyants ambre, balayages et journal en direct.",
+      "choose_title": "Choisissez votre style",
+      "choose_sub": "Trois personnalités pour toute l'interface. Vous pourrez en changer à tout moment avec le bouton Style ou dans Paramètres.",
+      "choose_btn": "Choisir",
+      "current": "Style actuel",
+      "setting_title": "Style de l'interface",
+      "setting_desc": "L'apparence et les animations de tous les menus et panneaux. La carte ne change jamais.",
+      "nav_style": "Style"
+    },
+    "home": {
+      "tagline_atlas": "Conquérez la Terre, une province à la fois. Seul contre {n} nations, ou entre amis.",
+      "tagline_dossier": "Dossier n° 001 : la conquête de la Terre, une province à la fois.",
+      "tagline_crise": "Conquérez la Terre, une province à la fois. Lisez la carte, choisissez vos fronts, frappez au bon moment.",
+      "chip_nations": "{n} nations",
+      "chip_length": "45–60 min",
+      "chip_goal": "Tenir 60 %",
+      "learn": "Apprendre à jouer en 2 minutes",
+      "join_short": "Rejoindre",
+      "dossier_stamp": "Confidentiel",
+      "dossier_kicker": "Fiche d'engagement",
+      "dossier_head": "Prêt à gouverner ?",
+      "dossier_name": "Nom du chef d'État",
+      "crise_sys": "● Systèmes OK · solo hors ligne",
+      "crise_coord": "46°N 04°E · cible"
+    },
+    "hud": {
+      "build_hint": "Choisissez, puis cliquez sur votre territoire pour le placer.",
+      "goal_leader": "{name} {pct} % (en tête)",
+      "gold_per_min": "+{n}/min",
+      "rank": "#{rank} / {total} · {pct} % des terres",
+      "ranking": "Classement",
+      "ranking_land": "terres",
+      "send_attack": "Envoyer à l'attaque",
+      "traitor_for": "Traître · {time}"
+    }
   },
   "army_front": {
     "them": "En face {troops}",
