@@ -1377,7 +1377,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     if (this.terrainNote === null || this.unit !== null) return "";
     return html`<div
       data-terrain-note
-      class="flex items-center gap-2 px-3 py-1.5 text-sm text-[#cfe3ff] border-t border-white/10"
+      class="flex items-center gap-2 px-3 py-1.5 text-sm text-sky-200 border-t border-white/10"
     >
       <of-icon name="warning" size="14"></of-icon>
       <span>${translateText(this.terrainNote)}</span>
