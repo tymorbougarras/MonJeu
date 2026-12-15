@@ -215,7 +215,8 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
    * instead of over the top middle of the screen, where it hid the centre
    * messages. It is put down where the cursor was when it showed this
    * player or unit, and stays there while the cursor moves over the same
-   * one, so the pointer can still reach its buttons.
+   * one (unless the cursor wanders far off), so the pointer can still reach
+   * its buttons.
    */
   private anchor: { x: number; y: number } | null = null;
   private anchorKey: string | null = null;
@@ -509,7 +510,12 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     queueMicrotask(() => {
       if (!this._isInfoVisible) return;
       const key = this.targetKey();
-      if (key !== shownKey || this.anchor === null) {
+      // The same target far from where the card stands (a big country
+      // crossed): the card comes back to the cursor.
+      const far =
+        this.anchor !== null &&
+        Math.hypot(x - this.anchor.x, y - this.anchor.y) > 320;
+      if (key !== shownKey || this.anchor === null || far) {
         this.anchor = { x, y };
         this.anchorKey = key;
         this.requestUpdate();
