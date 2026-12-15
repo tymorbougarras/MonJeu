@@ -1,10 +1,11 @@
-import { GameType } from "@sovnation/engine-api/game/GameTypes";
+import { GameType, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import type {
   AllPlayersStats,
   ClientID,
   Winner,
 } from "@sovnation/engine-api/Schemas";
+import { renderNumber } from "@sovnation/engine-lib/Format";
 import type {
   GameXpEligible,
   Progress,
@@ -28,11 +29,11 @@ import {
 } from "../../../client/Utils";
 import { fetchUserMeUncached, getUserMe, invalidateUserMe } from "../../Api";
 import { knownSignedOut, sessionUncertain, userAuth } from "../../Auth";
-import "../../components/CosmeticCard";
 import {
   CARD_ITEM_GROUP,
   type CardItem,
 } from "../../components/card/CardItems";
+import "../../components/CosmeticCard";
 import { EDIT_CARD_HREF } from "../../components/card/CardLinks";
 import {
   buildPlayerCardView,
@@ -45,9 +46,9 @@ import {
   onSavedLooksChanged,
   savedLooks,
 } from "../../components/card/SavedLooks";
+import { cosmeticSelectionLabel } from "../../components/CosmeticPresentation";
 import "../../components/OfIcon";
 import "./EndCardSection";
-import { cosmeticSelectionLabel } from "../../components/CosmeticPresentation";
 import {
   ffaRatingGameOf,
   type FfaRatingGame,
@@ -68,10 +69,10 @@ import {
 import { isDesktopShell } from "../../DesktopShell";
 import { COSMETICS_CHANGED } from "../../Experiments";
 import { gamePortal } from "../../GamePortal";
+import { lobbyPublicGameType } from "../../LobbyPublicGameType";
 import "../../components/ProfileShare";
 import "../../components/PurchaseButton";
 import "../../components/SteamWishlist";
-import { lobbyPublicGameType } from "../../LobbyPublicGameType";
 import { lobbyLevelBadge } from "../../LobbyRosterLevels";
 import type { MatchmakingMode } from "../../Matchmaking";
 import {
@@ -101,6 +102,7 @@ import {
 } from "../../ProvisionalXpAtDeath";
 import { requeueModeForGame } from "../../RequeueUrl";
 import { PlaySoundEffectEvent } from "../../sound/Sounds";
+import { PLAY_AGAIN_KEY } from "../../sovnation/PlayAgain";
 import { sovPromos } from "../../sovnation/SovFeatures";
 import { StoreTracker } from "../../StoreTracking";
 import { SendWinnerEvent } from "../../Transport";
@@ -140,6 +142,14 @@ interface GameEndUpdate {
 // moment (one ask of the worker), and a flash of "calculating" before the
 // reveal would only be noise.
 const END_PROVISIONAL_GRACE_MS = 500;
+
+/** A line of advice on the solo death screen. */
+interface DebriefTip {
+  key: string;
+  params?: Record<string, string | number>;
+}
+/** Gold left unspent at death that earns a word about spending it. */
+const DEBRIEF_UNSPENT_GOLD = 125_000n;
 
 // The XP section stays out of the startup bundle: it's fetched when a game
 // starts (see init), long before the game ends, so the reveal never waits on
@@ -339,6 +349,13 @@ export class WinModal extends LitElement implements Controller {
   private stats: EndScreenStats | null = null;
   private statsAtDeath: EndScreenStats | null = null;
 
+  // SovNation, solo: a death that explains itself. What the player held
+  // just before it, who took the last of it, and what to try next time.
+  private lastAlive = { gold: 0n, cities: 0, peakTiles: 0 };
+  private conquerorName: string | null = null;
+  @state()
+  private debrief: { tips: DebriefTip[] } | null = null;
+
   private rand = Math.random();
 
   // Override to prevent shadow DOM creation
@@ -380,6 +397,7 @@ export class WinModal extends LitElement implements Controller {
             ${this.renderStats()}
           </div>
           <div class="min-h-0 flex-1 overflow-y-auto px-3">
+            ${this.renderDebrief()}
             <end-card-section
               .mode=${this.endCardMode}
               .view=${this.endCardView}
@@ -428,14 +446,33 @@ export class WinModal extends LitElement implements Controller {
                   )
                 : null
             }
-            ${this.actionButton(
-              "main",
-              this.game?.myPlayer()?.isAlive()
-                ? translateText("win_modal.keep")
-                : translateText("win_modal.spectate"),
-              () => this.hide(),
-              "keep",
-            )}
+            ${
+              this.isSolo() && this.game?.myPlayer()?.isAlive() !== true
+                ? this.actionButton(
+                    "quiet",
+                    translateText("win_modal.spectate"),
+                    () => this.hide(),
+                    "keep",
+                  )
+                : this.actionButton(
+                    "main",
+                    this.game?.myPlayer()?.isAlive()
+                      ? translateText("win_modal.keep")
+                      : translateText("win_modal.spectate"),
+                    () => this.hide(),
+                    "keep",
+                  )
+            }
+            ${
+              this.isSolo() && this.game?.myPlayer()?.isAlive() !== true
+                ? this.actionButton(
+                    "main",
+                    translateText("win_modal.play_again"),
+                    () => this._handlePlayAgain(),
+                    "again",
+                  )
+                : null
+            }
             ${
               this.game?.resumedFromSave?.()
                 ? null
@@ -522,6 +559,80 @@ export class WinModal extends LitElement implements Controller {
   // min-w-28 makes long labels (German, Russian) wrap the row rather than
   // crush the buttons. In a narrow dialog (phones) a main action takes a full
   // row under the others, so its label stays on one line.
+  private isSolo(): boolean {
+    const config = this.game?.config().gameConfig();
+    return (
+      config?.gameType === GameType.Singleplayer &&
+      config.tutorial !== true &&
+      this.game?.config().isReplay() !== true
+    );
+  }
+
+  /** Who conquered the player and what to try next time (solo deaths). */
+  private renderDebrief(): TemplateResult | typeof nothing {
+    const debrief = this.debrief;
+    if (debrief === null || this.isWin) return nothing;
+    return html`<section
+      data-death-debrief
+      class="mb-3 rounded-lg border border-white/10 bg-white/5 p-3 text-start text-sm leading-snug text-white/85"
+    >
+      ${
+        this.conquerorName !== null
+          ? html`<p class="m-0 text-base font-bold text-white">
+              ${translateText("win_modal.conquered_by", {
+                name: this.conquerorName,
+              })}
+            </p>`
+          : nothing
+      }
+      <p
+        class="m-0 mt-2 text-xs font-bold uppercase tracking-widest text-[#d7b46a]"
+      >
+        ${translateText("win_modal.next_time")}
+      </p>
+      <ul class="m-0 mt-1 flex list-disc flex-col gap-1 ps-5">
+        ${debrief.tips.map(
+          (tip) => html`<li>${translateText(tip.key, tip.params)}</li>`,
+        )}
+      </ul>
+    </section>`;
+  }
+
+  /** At most three pieces of advice, the most telling first. */
+  private buildDebrief(): { tips: DebriefTip[] } {
+    const tips: DebriefTip[] = [];
+    const config = this.game.config();
+    const truceEnd =
+      (config.numSpawnPhaseTurns() + config.spawnImmunityDuration()) / 10;
+    const sinceTruce = this.game.ticks() / 10 - truceEnd;
+    if (config.hasExtendedSpawnImmunity() && sinceTruce < 120) {
+      tips.push({ key: "win_modal.tip_truce" });
+    }
+    if (this.lastAlive.gold >= DEBRIEF_UNSPENT_GOLD) {
+      tips.push({
+        key: "win_modal.tip_gold",
+        params: { gold: renderNumber(this.lastAlive.gold) },
+      });
+    } else if (this.lastAlive.cities === 0) {
+      tips.push({ key: "win_modal.tip_city" });
+    }
+    tips.push({ key: "win_modal.tip_army" });
+    if (tips.length < 3) tips.push({ key: "win_modal.tip_ally" });
+    return { tips: tips.slice(0, 3) };
+  }
+
+  // Back to the home page with the solo window open: one click from a new
+  // game.
+  private _handlePlayAgain() {
+    try {
+      sessionStorage.setItem(PLAY_AGAIN_KEY, "1");
+    } catch {
+      // No session storage: the home page simply opens as usual.
+    }
+    this.hide();
+    exitGame();
+  }
+
   private actionButton(
     tone: "main" | "quiet",
     label: string,
@@ -1693,6 +1804,27 @@ export class WinModal extends LitElement implements Controller {
 
   tick() {
     const myPlayer = this.game.myPlayer();
+    if (myPlayer?.isAlive() && this.game.ticks() % 10 === 0) {
+      this.lastAlive = {
+        gold: myPlayer.gold(),
+        cities: myPlayer.totalUnitLevels(UnitType.City),
+        peakTiles: Math.max(this.lastAlive.peakTiles, myPlayer.numTilesOwned()),
+      };
+    }
+    if (myPlayer) {
+      const conquests =
+        this.game.updatesSinceLastTick()?.[GameUpdateType.ConquestEvent] ?? [];
+      for (const c of conquests) {
+        if (c.conqueredId !== myPlayer.id()) continue;
+        const by = this.game
+          .playerViews()
+          .find((p) => p.id() === c.conquerorId);
+        if (by !== undefined) {
+          this.conquerorName = by.displayName();
+          this.requestUpdate();
+        }
+      }
+    }
     if (
       !this.hasShownDeathModal &&
       myPlayer &&
@@ -1705,6 +1837,7 @@ export class WinModal extends LitElement implements Controller {
       // A player who won and kept playing dies to a plain screen, not a gold one.
       this.isWin = false;
       this.statsAtDeath = endScreenStats(this.game);
+      if (this.isSolo()) this.debrief = this.buildDebrief();
       this.setEndCard(() =>
         eliminatedByCard(myPlayer, this.cardGame(), this.hasCard),
       );

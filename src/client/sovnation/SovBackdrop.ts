@@ -26,7 +26,8 @@ const VIOLET_HI: RGB = [43, 19, 72];
 // "White at low opacity" over the night, as on the club's pages.
 const LINE_BACK: RGB = [32, 25, 42];
 const LINE: RGB = [66, 56, 80];
-const LINE_HI: RGB = [128, 114, 138];
+/** The giant word behind the page, barely above the night. */
+const WORD: RGB = [36, 28, 47];
 const DOT: RGB = [40, 31, 50];
 const DOT_HI: RGB = [84, 72, 96];
 const ICON: RGB = [54, 45, 66];
@@ -418,7 +419,9 @@ export class SovBackdrop {
     const span = this.w + this.h * 0.5;
     for (const p of this.outline) {
       const d = Math.abs((p.x + p.y * 0.5) / span - sweep);
-      this.put(p.x, p.y, d < 0.02 ? LINE_HI : LINE);
+      // A watermark: at the lines' own brightness it cut through the
+      // title and the slogan in front of it.
+      this.put(p.x, p.y, d < 0.02 ? LINE : WORD);
     }
 
     this.ctx.putImageData(this.image, 0, 0);

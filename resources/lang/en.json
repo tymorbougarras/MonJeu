@@ -1372,17 +1372,19 @@
     "alliance_renewed": "Your alliance with {name} has been renewed",
     "alliance_request_sent": "Alliance request sent to {name}.",
     "alliance_request_status": "{name} {status} your alliance request",
+    "army_massing": "{name} is massing troops on your border. Bring your army there (G) or strike first.",
     "army_no_border": "You have no border to spread your army on.",
     "army_unreachable": "Your army can't reach that spot.",
     "atom_bomb_detonated": "{name} - atom bomb detonated",
     "atom_bomb_inbound": "{name} - atom bomb inbound",
     "atom_bomb_inbound_count": "{name} - {count, plural, other {# atom bombs}} inbound",
     "attack_cancelled_retreat": "Attack cancelled, {troops} soldiers killed during retreat",
-    "attack_few_troops_here": "Only {troops} troops stood on this front. Hold G to bring more of your army here.",
     "attack_incoming": "Incoming",
     "attack_no_troops_here": "No troops on this front. Hold G to bring your army here first.",
     "attack_outgoing": "Outgoing",
+    "attack_reinforcements_coming": "{troops} troops attack now, {coming} more are marching to this front.",
     "attack_request": "{name} requests you attack {target}",
+    "attack_troops_marching": "{troops} troops are marching to this front and will attack as they arrive.",
     "betrayal_debuff_ends": "{time} seconds left until betrayal debuff ends",
     "betrayal_description": "You broke your alliance with {name}, making you a TRAITOR ({malusPercent}% defense debuff for {durationText})",
     "betrayed_you": "{name} broke their alliance with you",
@@ -1740,10 +1742,11 @@
     "dont_show_again": "Don't show again",
     "ffa_collusion": "Reminder: teaming up before the game is not allowed in FFA",
     "multiplayer_game_paused": "Game paused by Lobby Creator",
-    "pvp_immunity_active": "PVP immunity active for {seconds}s",
+    "pvp_immunity_active": "Opening truce: no country can be attacked for {seconds}s. Take free land and build.",
     "random_spawn": "Random spawn is enabled. Selecting starting location for you...",
     "random_spawn_spectator": "Random spawn is enabled",
-    "singleplayer_game_paused": "Game paused"
+    "singleplayer_game_paused": "Game paused. Orders you give now leave when it resumes.",
+    "truce_over": "The truce is over: countries can now attack each other."
   },
   "help_modal": {
     "action_attack_altclick": "Attack (when left click is set to open menu)",
@@ -2797,10 +2800,14 @@
     "title": "Operations"
   },
   "overtime": {
-    "first_place": "1st: {name} ({pct}%)",
-    "started": "Overtime! The territory needed to win is now dropping.",
+    "first_place": "1st: {name} {pct}%",
+    "goal": "Goal",
+    "goal_hint": "Hold more than {pct}% of the world's land to win. From minute {minute}, the share needed drops by {drop}% each minute: the biggest power ends up winning.",
+    "goal_hint_fixed": "Hold more than {pct}% of the world's land to win.",
+    "started": "Overtime! The land needed to win now drops every minute: the biggest power will win.",
     "title": "Overtime",
-    "to_win": "Hold > {pct}% to win"
+    "to_win": "Hold > {pct}% to win",
+    "you": "You {pct}%"
   },
   "performance_overlay": {
     "avg_60s": "Avg (60s):",
@@ -3621,7 +3628,7 @@
     "solo_kicker": "Against the nations of the world",
     "soon": "Soon",
     "source_code": "Source code",
-    "tagline": "Conquer the map, one province at a time",
+    "tagline": "Lead your nation. Redraw the map.",
     "tutorial": "Tutorial",
     "your_name": "Your name"
   },
@@ -3977,6 +3984,7 @@
     "got_it": "Got it",
     "hide_for_game": "Hide for this game",
     "never_show": "Don't show again",
+    "reading_pause": "The game is paused while you read.",
     "skip": "Skip",
     "step": {
       "alliance_info": "Allies can't attack each other. You can break an alliance at any time — but doing so marks you as a traitor.",
@@ -4337,6 +4345,7 @@
     "verified_use_hint": "Play under your verified account name"
   },
   "win_modal": {
+    "conquered_by": "Conquered by {name}",
     "died": "You died",
     "discord_description": "Connect with players, discover new features, and win prizes!",
     "edit_card": "Edit my card",
@@ -4357,8 +4366,10 @@
     "nemesis": "Your nemesis · {n} times this week",
     "nemesis_short": "Nemesis ×{n}",
     "new_lobby": "New Lobby",
+    "next_time": "Next time",
     "other_team": "{team} team has won!",
     "other_won": "{player} has won!",
+    "play_again": "Play again",
     "purchase_failed_not_charged": "Purchase failed — you weren't charged.",
     "purchase_unconfirmed": "We couldn't confirm the purchase. Check your balance before trying again.",
     "requeue": "Play Again",
@@ -4375,6 +4386,11 @@
     "stat_time": "Time played",
     "support_openfront": "Support SovNation!",
     "territory_pattern": "Purchase a territory skin to go ad-free!",
+    "tip_ally": "An ally is one border less to defend: propose alliances to your neighbours.",
+    "tip_army": "Nations attack when they have more troops than you. When one masses troops on your border, bring your army there with G, or press H to guard every border.",
+    "tip_city": "You never built a city. Each one raises your troop ceiling: without cities your neighbours outgrow you.",
+    "tip_gold": "You had {gold} gold unspent. Cities raise your troop ceiling and farms speed up recruitment: spend as soon as you can afford one.",
+    "tip_truce": "You fell right after the truce. During it, take all the free land you can and let your troops fill up: nations strike the weakest neighbour first.",
     "you_won": "You Won!",
     "your_team": "Your team won!",
     "youtube_tutorial": "Need some help?"

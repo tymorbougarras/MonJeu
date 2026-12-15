@@ -12,7 +12,12 @@ describe("GameHealthIndicators", () => {
   let rightHud: HTMLElement;
   let bottomHud: HTMLElement;
 
+  const width = window.innerWidth;
+
   beforeEach(async () => {
+    // A phone or tablet: every top panel makes room for a warning. The
+    // wide layout has its own test below.
+    window.innerWidth = 800;
     playerInfo = document.createElement("player-info-overlay");
     document.body.appendChild(playerInfo);
     sidebar = document.createElement("game-left-sidebar");
@@ -36,6 +41,7 @@ describe("GameHealthIndicators", () => {
     sidebar.remove();
     rightHud.remove();
     bottomHud.remove();
+    window.innerWidth = width;
     vi.restoreAllMocks();
   });
 
@@ -161,6 +167,33 @@ describe("GameHealthIndicators", () => {
     element.clear();
     await element.updateComplete;
     expectOffsets("");
+  });
+
+  it("moves nothing on a wide screen when a warning comes or goes", async () => {
+    window.innerWidth = 1440;
+    vi.spyOn(element, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(652, 8, 136, 34),
+    );
+    // The corners: the leaderboard on the left, the timer bar on the right.
+    vi.spyOn(sidebar, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 340, 280),
+    );
+    vi.spyOn(rightHud, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(1100, 0, 340, 60),
+    );
+    const offsets = () =>
+      [playerInfo, sidebar, rightHud].map((panel) =>
+        panel.style.getPropertyValue("--game-health-offset"),
+      );
+    window.dispatchEvent(new Event("resize"));
+    // The card in the middle always keeps the warning's row free.
+    const healthy = offsets();
+    expect(healthy).toEqual(["calc(50px / var(--hud-zoom, 1))", "", ""]);
+    await warn();
+    expect(offsets()).toEqual(healthy);
+    element.clear();
+    await element.updateComplete;
+    expect(offsets()).toEqual(healthy);
   });
 
   it("reserves sidebar space even without a player card", async () => {

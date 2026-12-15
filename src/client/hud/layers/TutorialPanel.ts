@@ -1,4 +1,5 @@
 import {
+  GameType,
   PlayerBuildableUnitType,
   PlayerType,
   Relation,
@@ -12,6 +13,7 @@ import { Controller } from "../../Controller";
 import { KeyboardLayoutController } from "../../KeyboardLayout";
 import { Platform } from "../../Platform";
 import { GoToPlayerEvent } from "../../TransformHandler";
+import { PauseGameIntentEvent } from "../../Transport";
 import { UIState } from "../../UIState";
 import { UserSettings } from "../../UserSettings";
 import { prefersReducedMotion } from "../../utilities/ReducedMotion";
@@ -137,6 +139,12 @@ export class TutorialPanel extends LitElement implements Controller {
   @state() private attackNations = false;
   private completeTicks: number | null = null;
   private highlight: TutorialHighlight | null = null;
+  /**
+   * Solo: the game waits while a step that only explains is on screen (the
+   * free land around was gone before a new player had read the first two),
+   * and goes on at "Got it", Skip or the X.
+   */
+  @state() private readingPause = false;
 
   createRenderRoot() {
     return this;
@@ -196,6 +204,15 @@ export class TutorialPanel extends LitElement implements Controller {
     const step = this.progress.current();
     if (step && (step.id === "capture_tribes" || COAST_STEPS.has(step.id))) {
       this.refreshBordering(player);
+    }
+    if (
+      step?.manual === true &&
+      !this.progress.stepDone() &&
+      !this.readingPause &&
+      this.game.config().gameConfig().gameType === GameType.Singleplayer
+    ) {
+      this.readingPause = true;
+      this.eventBus.emit(new PauseGameIntentEvent(true));
     }
     const target =
       step && !this.progress.stepDone() ? (step.highlight ?? null) : null;
@@ -447,10 +464,18 @@ export class TutorialPanel extends LitElement implements Controller {
     // the flow when hidden so it doesn't add a gap there.
     this.classList.toggle("hidden", !active);
     if (!active) {
+      this.resumeAfterReading();
       this.setHighlight(null);
       this.syncMapMarkers(null);
       this.game.setOwnSpawnRing(false);
     }
+  }
+
+  /** Lets the game go on if a reading step had paused it. */
+  private resumeAfterReading() {
+    if (!this.readingPause) return;
+    this.readingPause = false;
+    this.eventBus.emit(new PauseGameIntentEvent(false));
   }
 
   private dismissForever() {
@@ -466,6 +491,7 @@ export class TutorialPanel extends LitElement implements Controller {
   private closeNow() {
     if (this.closing) return;
     this.closing = true;
+    this.resumeAfterReading();
     this.userSettings.setTutorialDismissed(true);
     if (prefersReducedMotion()) {
       this.setActive(false);
@@ -577,7 +603,10 @@ export class TutorialPanel extends LitElement implements Controller {
       <div class="flex items-center gap-2 sm:order-last sm:basis-full">
         <button
           class="h-8 rounded-lg sm:me-auto px-2 text-xs font-bold uppercase tracking-widest text-white/70 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-aquarius"
-          @click=${() => this.progress.skip()}
+          @click=${() => {
+            this.progress.skip();
+            this.resumeAfterReading();
+          }}
         >
           ${translateText("tutorial.skip")}
         </button>
@@ -585,7 +614,10 @@ export class TutorialPanel extends LitElement implements Controller {
           step.manual
             ? html`<button
                 class="h-8 rounded-lg bg-malibu-blue px-3 text-xs font-bold uppercase tracking-widest text-white hover:bg-aquarius focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-aquarius"
-                @click=${() => this.progress.acknowledge()}
+                @click=${() => {
+                  this.progress.acknowledge();
+                  this.resumeAfterReading();
+                }}
               >
                 ${translateText("tutorial.got_it")}
               </button>`
@@ -640,6 +672,16 @@ export class TutorialPanel extends LitElement implements Controller {
             : html`<span dir="auto">${this.stepText(step, done)}</span>`
         }
       </p>
+      ${
+        this.readingPause && !done
+          ? html`<p
+              data-reading-pause
+              class="basis-full px-2 text-xs text-white/55"
+            >
+              ${translateText("tutorial.reading_pause")}
+            </p>`
+          : nothing
+      }
     `;
   }
 

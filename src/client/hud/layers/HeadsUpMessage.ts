@@ -32,9 +32,12 @@ export class HeadsUpMessage extends LitElement implements Controller {
 
   @state()
   private isOvertimeNotice = false;
+  private isTruceOver = false;
+  // How long the "truce is over" banner stays up (ticks).
+  private static readonly TRUCE_OVER_NOTICE_TICKS = 80;
 
   // How long the overtime announcement banner stays up after the start minute.
-  private static readonly OVERTIME_NOTICE_SECONDS = 5;
+  private static readonly OVERTIME_NOTICE_SECONDS = 8;
 
   @state()
   private toastMessage: string | import("lit").TemplateResult | null = null;
@@ -159,6 +162,20 @@ export class HeadsUpMessage extends LitElement implements Controller {
       this.game.isSpawnImmunityActive() &&
       ticksSinceSpawnEnd < showImmunityHudDuration;
 
+    // The truce ending is the moment the game changes: say so for a few
+    // seconds, a new player took the silence for safety.
+    this.isTruceOver = false;
+    if (
+      this.game.config().hasExtendedSpawnImmunity() &&
+      !this.game.inSpawnPhase()
+    ) {
+      const sinceTruceEnd =
+        ticksSinceSpawnEnd - this.game.config().spawnImmunityDuration();
+      this.isTruceOver =
+        sinceTruceEnd >= 0 &&
+        sinceTruceEnd < HeadsUpMessage.TRUCE_OVER_NOTICE_TICKS;
+    }
+
     // Announce overtime in this banner (not the toast, which is a brief
     // notification slot). Window-based rather than a fired-once flag, so a
     // late joiner or replay seek doesn't get a stale announcement long after
@@ -178,6 +195,7 @@ export class HeadsUpMessage extends LitElement implements Controller {
         this.game.config().gameConfig().tutorial !== true) ||
       this.isPaused ||
       this.isImmunityActive ||
+      this.isTruceOver ||
       this.isOvertimeNotice;
     this.requestUpdate();
   }
@@ -194,6 +212,9 @@ export class HeadsUpMessage extends LitElement implements Controller {
       return translateText("heads_up_message.pvp_immunity_active", {
         seconds: Math.round(this.game.config().spawnImmunityDuration() / 10),
       });
+    }
+    if (this.isTruceOver) {
+      return translateText("heads_up_message.truce_over");
     }
     if (this.isOvertimeNotice) {
       return translateText("overtime.started");
@@ -283,11 +304,11 @@ export class HeadsUpMessage extends LitElement implements Controller {
                 <!-- Below the player card that opens at the top on hover
                      (PlayerInfoOverlay), never under it. -->
                 <div
-                  class="fixed top-[max(15%,9.5rem)] left-1/2 -translate-x-1/2 z-[799]
-                            inline-flex items-center justify-center min-h-8 lg:min-h-10
-                            w-fit max-w-[90vw]
+                  class="fixed top-[max(15%,9.5rem)] inset-x-0 mx-auto z-[799]
+                            flex items-center justify-center min-h-8 lg:min-h-10
+                            w-fit max-w-[min(90vw,46rem)]
                             hud-panel rounded-md lg:rounded-lg
-                            text-white text-md lg:text-xl px-3 lg:px-4 py-1
+                            text-white text-md lg:text-lg px-3 lg:px-4 py-1
                             text-center break-words"
                   style="word-wrap: break-word; hyphens: auto;"
                   @contextmenu=${(e: MouseEvent) => e.preventDefault()}

@@ -4,6 +4,7 @@ import { customElement } from "lit/decorators.js";
 import { whenModalLoaded } from "../LazyModals";
 import type { UsernameInput } from "../UsernameInput";
 import { translateText } from "../Utils";
+import { PLAY_AGAIN_KEY } from "./PlayAgain";
 import "./SovCountryPicker";
 
 /**
@@ -44,6 +45,18 @@ export class SovHome extends LitElement {
   }
 
   private solo = () => this.open("single-player-modal");
+
+  /** "Play again" on a solo end screen lands here: the solo window opens. */
+  protected firstUpdated(): void {
+    let again = false;
+    try {
+      again = sessionStorage.getItem(PLAY_AGAIN_KEY) === "1";
+      sessionStorage.removeItem(PLAY_AGAIN_KEY);
+    } catch {
+      // No session storage: nothing to resume.
+    }
+    if (again) setTimeout(this.solo, 600);
+  }
   private host = () => this.open("host-lobby-modal");
   private join = () => this.open("join-lobby-modal");
   private tutorial = () => {

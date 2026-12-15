@@ -154,11 +154,20 @@ const TUTORIAL_DISABLED_UNITS: UnitType[] = [
   UnitType.MIRV,
 ];
 
+/**
+ * A solo game is won with more than 60% of the land. With 111 countries on
+ * Earth the leader of an hour-long game holds 15 to 35%: the old 80% was
+ * out of reach, and only the Overtime bar ever ended a game.
+ */
+const SOLO_WIN_THRESHOLD_TENTHS = 600;
+
 const DEFAULT_OPTIONS = {
   selectedMap: SOV_DEFAULT_MAP,
   // SovNation: Medium nations build, mass and strike; Easy ones barely move.
   selectedDifficulty: Difficulty.Medium,
-  bots: 400,
+  // SovNation: the real countries only. 400 tribes with made-up names took
+  // the free land in a minute and filled the leaderboard with strangers.
+  bots: 0,
   infiniteGold: false,
   infiniteTroops: false,
   compactMap: false,
@@ -181,9 +190,9 @@ const DEFAULT_OPTIONS = {
   worldEvents: true,
   doomsdayClock: false,
   doomsdayClockSpeed: "normal" as DoomsdayClockSpeed,
-  // SovNation: on by default at 50 min, so a 45–60 min game always ends.
+  // SovNation: on by default at 40 min, so a game ends within the hour.
   overtime: true,
-  overtimeStartMinutes: 50 as number | undefined,
+  overtimeStartMinutes: 40 as number | undefined,
 } as const;
 
 // A map earns achievements only if it has nations to conquer — the same rule
@@ -1613,8 +1622,11 @@ export class SinglePlayerModal extends BaseModal {
                 }
               : {}),
             overtime: this.overtime
-              ? { enabled: true, startMinutes: this.overtimeStartMinutes ?? 50 }
+              ? { enabled: true, startMinutes: this.overtimeStartMinutes ?? 40 }
               : { enabled: false },
+            // SovNation: 60% of the land wins (80% was never reached within
+            // the hour, see SOLO_WIN_THRESHOLD_TENTHS).
+            winThresholdTenths: SOLO_WIN_THRESHOLD_TENTHS,
           },
           lobbyCreatedAt: Date.now(), // ms; server should be authoritative in MP
         },

@@ -1,8 +1,10 @@
 import {
+  MessageType,
   PlayerInfo,
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { ArmyExecution } from "@sovnation/engine/execution/ArmyExecution";
 import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
@@ -16,6 +18,7 @@ import {
   GUARD_EVERY,
   homeMarchCost,
   MAX_MARCH_COST,
+  MILITIA_SHARE,
   OrderKind,
 } from "@sovnation/engine/game/ArmyField";
 import { Game, Player } from "@sovnation/engine/game/Game";
@@ -584,7 +587,7 @@ describe("living army", () => {
     expect(per).toBeLessThanOrEqual(most * 1.01);
   });
 
-  test("a player's attack on a country leaves with the troops there only", () => {
+  test("a player's attack on a country with no troops at the front sends the share asked for there, and they open it", () => {
     // All the mass is in the north-west corner, far from the enemy.
     parkAt(me, 28, 28);
     const all = me.troops();
@@ -599,10 +602,75 @@ describe("living army", () => {
       ),
     );
     run(1);
-    // Nobody there: no attack, and nothing marches by itself.
+    // Nobody there: no attack yet, but the share the click asked for is on
+    // the march to that front (no teleporting, no silent refusal).
     expect(me.outgoingAttacks()).toHaveLength(0);
-    expect(field.field(me).orders).toHaveLength(0);
+    const orders = field.field(me).orders;
+    expect(orders).toHaveLength(1);
+    expect(orders[0].kind).toBe(OrderKind.Reinforce);
+    let marching = 0;
+    for (const v of orders[0].carried.values()) marching += v;
+    expect(marching).toBeCloseTo(50_000, -2);
     expect(me.troops()).toBeCloseTo(all, 0);
+    // Once there, they open the attack by themselves.
+    let opened = false;
+    for (let i = 0; i < 300 && !opened; i++) {
+      run(10);
+      opened = me.outgoingAttacks().length > 0;
+    }
+    expect(opened).toBe(true);
+    expect(enemy.numTilesOwned()).toBeLessThan(40 * 100);
+  });
+
+  test("a player's attack leaves alone the troops a G stationed elsewhere", () => {
+    parkAt(me, 28, 28);
+    const f = field.field(me);
+    // The whole army was put there by a G: the click may not call it away.
+    f.stay.set(cellAt(28, 28), f.rest.get(cellAt(28, 28))!);
+    game.addExecution(
+      new AttackExecution(
+        50_000,
+        me,
+        enemy.id(),
+        null,
+        true,
+        game.ref(119, 70),
+      ),
+    );
+    run(1);
+    expect(me.outgoingAttacks()).toHaveLength(0);
+    expect(f.orders).toHaveLength(0);
+  });
+
+  test("troops at the front leave at once and the rest of the share marches in", () => {
+    // A fifth of the army stands at the front, the rest far away.
+    const f = field.field(me);
+    parkAt(me, 28, 28);
+    const total = f.rest.get(cellAt(28, 28))!;
+    f.rest.set(cellAt(28, 28), total * 0.8);
+    f.rest.set(cellAt(116, 70), total * 0.2);
+    const wanted = total * 0.5;
+    game.addExecution(
+      new AttackExecution(
+        wanted,
+        me,
+        enemy.id(),
+        null,
+        true,
+        game.ref(119, 70),
+      ),
+    );
+    run(1);
+    const attacks = me.outgoingAttacks();
+    expect(attacks).toHaveLength(1);
+    // What stood there attacks now...
+    expect(attacks[0].troops()).toBeGreaterThan(total * 0.15);
+    expect(attacks[0].troops()).toBeLessThan(total * 0.25);
+    // ...and what the click still lacked is on its way.
+    let marching = 0;
+    for (const o of f.orders) for (const v of o.carried.values()) marching += v;
+    expect(marching).toBeGreaterThan(total * 0.25);
+    expect(marching).toBeLessThan(total * 0.35);
   });
 
   test("free land is taken with the nearest troops, without a column", async () => {
@@ -715,6 +783,45 @@ describe("living army", () => {
     expect(me.troops() + inAttacks).toBeLessThanOrEqual(all + 1);
   });
 
+  test("a player is warned, with the place, when an AI gathers a column against them", async () => {
+    await start(true, PlayerType.Nation);
+    parkAt(me, 28, 28);
+    game.addExecution(
+      new AttackExecution(
+        50_000,
+        me,
+        enemy.id(),
+        null,
+        true,
+        game.ref(119, 70),
+      ),
+    );
+    const warnings = () =>
+      (game.executeNextTick()[GameUpdateType.DisplayEvent] ?? []).filter(
+        (e) => e.message === "events_display.army_massing",
+      );
+    const first = warnings();
+    expect(first).toHaveLength(1);
+    expect(first[0].playerID).toBe(enemy.smallID());
+    expect(first[0].messageType).toBe(MessageType.UNDER_ATTACK);
+    expect(first[0].params).toEqual({ name: me.displayName() });
+    // The camera can go to the nation and to the front it gathers on.
+    expect(first[0].focusPlayerID).toBe(me.smallID());
+    expect(first[0].focusTile).toBeDefined();
+    // Asked again while the column marches: no second warning.
+    game.addExecution(
+      new AttackExecution(
+        50_000,
+        me,
+        enemy.id(),
+        null,
+        true,
+        game.ref(119, 70),
+      ),
+    );
+    expect(warnings()).toHaveLength(0);
+  });
+
   test("an AI far from the front gathers first, then strikes in one blow", async () => {
     await start(true, PlayerType.Nation);
     // Part of the army halfway to the front, the rest far away: the column
@@ -812,9 +919,51 @@ describe("living army", () => {
     ef.rest.set(cellAt(124, 70), all);
     const dense = field.localDensity(enemy, game.ref(121, 70));
     const empty = field.localDensity(enemy, game.ref(121, 25));
-    expect(dense).toBeGreaterThan(empty * 20);
-    // Undefended land still has its militia.
-    expect(empty).toBeGreaterThan(0);
+    expect(dense).toBeGreaterThan(empty * 4);
+    // Undefended land still has its militia: a share of the country's
+    // average density.
+    const average = enemy.troops() / enemy.numTilesOwned();
+    expect(empty).toBeCloseTo(average * MILITIA_SHARE, 5);
+  });
+
+  test("the militia that holds undefended land is paid by the whole army", () => {
+    // Enemy mass all at its far edge; we strike where it has nobody.
+    const ef = field.field(enemy);
+    const all = ef.total();
+    ef.orders = [];
+    ef.rest.clear();
+    ef.rest.set(cellAt(156, 110), all);
+    ef.posture = [cellAt(156, 110)];
+    ef.postureSpread = false;
+    ef.stay.set(cellAt(156, 110), all);
+    game.addExecution(new ArmyExecution(me, game.ref(117, 30), me.troops()));
+    run(1500);
+    const before = enemy.troops();
+    const tiles = enemy.numTilesOwned();
+    game.addExecution(
+      new AttackExecution(
+        40_000,
+        me,
+        enemy.id(),
+        null,
+        true,
+        game.ref(119, 30),
+      ),
+    );
+    run(40);
+    const lost = tiles - enemy.numTilesOwned();
+    expect(lost).toBeGreaterThan(20);
+    // No troops stood within reach of those tiles, yet each one cost the
+    // defender its militia: taken from the country's troops as a whole.
+    const average = before / tiles;
+    expect(before - enemy.troops()).toBeGreaterThan(
+      lost * average * MILITIA_SHARE * 0.5,
+    );
+    // The field follows: once the attack is over it adds up to the
+    // player's troops again.
+    for (const a of me.outgoingAttacks()) a.delete();
+    run(FIELD_STEP * 2);
+    expect(field.field(enemy).total()).toBeCloseTo(enemy.troops(), 0);
   });
 });
 

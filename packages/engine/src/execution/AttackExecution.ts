@@ -206,31 +206,54 @@ export class AttackExecution implements Execution {
             ATTACK_FOLLOW_RADIUS,
             this.startTroops < 1,
           );
+          // What the click asked for and this front lacks marches in from
+          // the nearest troops and joins the attack (the first to arrive
+          // open it when nobody stood here): one click commits the share
+          // shown by the slider, wherever the army stands.
+          const lacking = wanted - this.startTroops - following;
+          const coming =
+            lacking >= 1 && this.pullReinforcements
+              ? field.reinforce(
+                  this._owner,
+                  front,
+                  this.targetSmallID,
+                  lacking,
+                  this.startTroops < 1 && following < 1,
+                  true,
+                )
+              : 0;
           if (this.startTroops < 1) {
             if (this.startTroops > 0) {
               returnTroopsAt(this.mg, this._owner, front, this.startTroops);
             }
-            if (following < 1) {
+            if (following < 1 && coming < 1) {
               this.mg.displayMessage(
                 "events_display.attack_no_troops_here",
                 MessageType.ATTACK_FAILED,
                 this._owner.id(),
               );
+            } else if (coming >= 1) {
+              this.mg.displayMessage(
+                "events_display.attack_troops_marching",
+                MessageType.ATTACK_REQUEST,
+                this._owner.id(),
+                undefined,
+                { troops: renderTroops(coming) },
+              );
             }
             this.active = false;
             return;
           }
-          if (
-            following < 1 &&
-            this.startTroops < wanted * 0.9 &&
-            wanted - this.startTroops >= 1
-          ) {
+          if (coming >= 1 && this.startTroops < wanted * 0.9) {
             this.mg.displayMessage(
-              "events_display.attack_few_troops_here",
-              MessageType.ATTACK_FAILED,
+              "events_display.attack_reinforcements_coming",
+              MessageType.ATTACK_REQUEST,
               this._owner.id(),
               undefined,
-              { troops: renderTroops(this.startTroops) },
+              {
+                troops: renderTroops(this.startTroops),
+                coming: renderTroops(coming),
+              },
             );
           }
         } else if (versusCountry && this.pullReinforcements) {
@@ -244,13 +267,27 @@ export class AttackExecution implements Execution {
             wanted * STRIKE_READY
           ) {
             if (!field.gathering(this._owner, this.targetSmallID)) {
-              field.reinforce(
+              const massing = field.reinforce(
                 this._owner,
                 front,
                 this.targetSmallID,
                 wanted,
                 true,
               );
+              if (massing >= 1 && targetPlayer.type() === PlayerType.Human) {
+                // The player sees the blow coming, and where: time to
+                // bring troops there, or to strike first.
+                this.mg.displayMessage(
+                  "events_display.army_massing",
+                  MessageType.UNDER_ATTACK,
+                  targetPlayer.id(),
+                  undefined,
+                  { name: this._owner.displayName() },
+                  undefined,
+                  this._owner.id(),
+                  front,
+                );
+              }
             }
             this.active = false;
             return;
@@ -575,15 +612,28 @@ export class AttackExecution implements Execution {
     const borderSize = this.attack.borderSize() + this.random.nextInt(0, 5);
     // Each tile consumes a fraction of the tick; conquer until it is spent.
     let tickBudget = 1;
+    // Losses of the defender no troops stood near enough to take: the
+    // militia that held the tile is levied from the whole country.
+    let levied = 0;
+    const payLevy = () => {
+      if (targetPlayer === null || levied <= 0) return;
+      const whole = Math.floor(levied);
+      // The fraction is paid by lot, so thin militias are not free.
+      const extra = this.random.next() < levied - whole ? 1 : 0;
+      if (whole + extra >= 1) targetPlayer.removeTroops(whole + extra);
+      levied = 0;
+    };
 
     while (tickBudget > 0) {
       if (troopCount < 1) {
+        payLevy();
         this.attack.delete();
         this.active = false;
         return;
       }
 
       if (this.toConquer.size() === 0) {
+        payLevy();
         this.refreshToConquer();
         this.retreat();
         return;
@@ -620,18 +670,25 @@ export class AttackExecution implements Execution {
       this.attack.setTroops(troopCount);
       if (targetPlayer) {
         // The defender's losses come out of its mass around the tile.
-        takeTroopsNear(
+        const paid = takeTroopsNear(
           this.mg,
           targetPlayer,
           tileToConquer,
           defenderTroopLoss,
           DEFENSE_RADIUS,
         );
+        if (
+          armyField(this.mg) !== null &&
+          targetPlayer.type() !== PlayerType.Bot
+        ) {
+          levied += Math.max(0, defenderTroopLoss - paid);
+        }
       }
       this._owner.conquer(tileToConquer);
       this.lastTile = tileToConquer;
       this.handleDeadDefender();
     }
+    payLevy();
   }
 
   private attackLogicInput(

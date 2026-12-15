@@ -8,7 +8,6 @@ import { EventBus } from "@sovnation/shared/EventBus";
 import {
   createPartialGameRecord,
   decompressGameRecord,
-  keptWhilePaused,
   replacer,
 } from "@sovnation/shared/SharedUtil";
 import {
@@ -200,19 +199,19 @@ export class LocalServer {
           this.endTurn();
           this.paused = true;
         } else {
-          // Unpausing: clear pause flag before adding intent so next turn can execute
+          // Unpausing: clear pause flag before adding intent so next turn can execute.
+          // The resume goes first, ahead of the orders given during the pause.
           this.paused = false;
-          this.intents.push(stampedIntent);
+          this.intents.unshift(stampedIntent);
           this.endTurn();
         }
         return;
       }
-      // Replays take no intents, and a pause drops all but the ones kept for
-      // the resume.
-      if (
-        this.lobbyConfig.gameRecord ||
-        (this.paused && !keptWhilePaused(stampedIntent))
-      ) {
+      // Replays take no intents. SovNation: a solo pause is a pause to
+      // think: the orders given meanwhile wait and leave together at the
+      // resume (they used to vanish without a word, and what was being
+      // built was unselected).
+      if (this.lobbyConfig.gameRecord) {
         return;
       }
 

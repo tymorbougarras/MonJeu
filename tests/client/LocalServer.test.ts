@@ -286,7 +286,7 @@ describe("LocalServer resuming a save", () => {
     server.endGame();
   });
 
-  it("holds crowd_control intents for the resume and drops the rest", () => {
+  it("holds the orders given during a pause for the resume", () => {
     const { server, turns } = startServer(new Uint8Array([1, 2, 3]));
     const crowdControl = {
       type: "crowd_control",
@@ -300,9 +300,11 @@ describe("LocalServer resuming a save", () => {
       type: "intent",
       intent: { type: "toggle_pause", paused: false },
     } as ClientMessage);
+    // The resume first, then what was ordered meanwhile, in order.
     expect(turns()[1].turn.intents).toEqual([
-      { ...crowdControl, clientID: CLIENT_ID },
       { type: "toggle_pause", paused: false, clientID: CLIENT_ID },
+      { ...crowdControl, clientID: CLIENT_ID },
+      { type: "spawn", tile: 1, clientID: CLIENT_ID },
     ]);
     server.endGame();
   });

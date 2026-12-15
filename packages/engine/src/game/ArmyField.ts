@@ -64,10 +64,15 @@ export const LOCAL_RADIUS = 3;
 export const ATTACK_FOLLOW_RADIUS = 6;
 /** Cells around a tile whose mass defends it. */
 export const DEFENSE_RADIUS = 2;
-/** Undefended land still resists like this share of the country average. */
-export const MILITIA_SHARE = 0.1;
+/**
+ * Undefended land still resists like this share of the country average: a
+ * militia levied from the whole country (its losses are paid by all the
+ * troops, see AttackExecution). At a tenth, a handful of troops landing
+ * behind the lines took half a country that held five times as many.
+ */
+export const MILITIA_SHARE = 0.45;
 /** Share of the mass of a lost cell that dies falling back. */
-export const FALLBACK_LOSS = 0.25;
+export const FALLBACK_LOSS = 0.15;
 /** How far (cells) a lost cell's mass looks for friendly land. */
 export const FALLBACK_RADIUS = 3;
 /** A target this close (cells) to a border sends the mass along it. */
@@ -1288,11 +1293,11 @@ export class ArmyField {
   }
 
   /**
-   * An AI's reinforcements: `amount` of mass at rest, nearest `front`
-   * first, runs there in forced march and joins the attack on
-   * `targetSmallID` (the AI's own G before an attack; a player's attack
-   * only takes the troops standing there). Returns the mass set on the
-   * march.
+   * Reinforcements: `amount` of mass at rest, nearest `front` first, runs
+   * there in forced march and joins the attack on `targetSmallID` (the
+   * AI's own G before an attack; what a player's click asked for and the
+   * front lacked, `keepStationed` then sparing the troops a G put
+   * elsewhere). Returns the mass set on the march.
    */
   /** Whether `p` has a column gathering to open an attack on that target. */
   gathering(p: Player, targetSmallID: number): boolean {
@@ -1314,6 +1319,7 @@ export class ArmyField {
     targetSmallID: number,
     amount: number,
     launch: boolean,
+    keepStationed = false,
   ): number {
     this.ensureLand();
     const f = this.field(p);
@@ -1322,7 +1328,10 @@ export class ArmyField {
     for (const c of this.cellsByDistance(f, front)) {
       if (taken >= amount) break;
       const m = f.rest.get(c)!;
-      const t = Math.min(m, amount - taken);
+      // A player's click leaves alone what a G stationed elsewhere.
+      const free = keepStationed ? m - (f.stay.get(c) ?? 0) : m;
+      const t = Math.min(free, amount - taken);
+      if (t <= 1e-9) continue;
       this.setRest(f, c, m - t);
       carried.set(c, t);
       taken += t;

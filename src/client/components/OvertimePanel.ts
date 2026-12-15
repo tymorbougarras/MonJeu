@@ -9,13 +9,14 @@ import { translateText } from "../Utils";
 import { GameView, PlayerView } from "../view";
 
 /**
- * The Overtime readout: once the mode has kicked in, shows the shrinking
- * tile share required to win against first place's current share (the top
- * player in FFA, the top team otherwise — the same split WinCheckExecution
- * judges). Embedded by game-right-sidebar so it stacks under the game timer,
- * like the doomsday-clock panel. Hidden before the start minute,
- * when the mode is off, and after a winner. First place is global info, so
- * spectators and eliminated players see the full readout too.
+ * The goal readout: the tile share required to win against first place's
+ * current share (the top player in FFA, the top team otherwise — the same
+ * split WinCheckExecution judges) and the viewer's own. On screen from the
+ * end of the spawn phase, so the player always knows what wins; once
+ * Overtime has kicked in it shows the bar coming down. Embedded by
+ * game-right-sidebar so it stacks under the game timer, like the
+ * doomsday-clock panel. Hidden after a winner. First place is global info,
+ * so spectators and eliminated players see the full readout too.
  */
 @customElement("overtime-panel")
 export class OvertimePanel extends LitElement {
@@ -94,12 +95,19 @@ export class OvertimePanel extends LitElement {
   render() {
     const sd = this.game?.config().overtimeConfig();
     const elapsed = Math.floor(this.game?.elapsedGameSeconds() ?? 0);
-    const visible =
-      !!sd?.enabled && !this.hasWinner && elapsed >= sd.startMinutes * 60;
+    // SovNation: the goal is on screen from the first minute (what share of
+    // the land wins, where first place and you stand); once Overtime starts
+    // the same readout shows the bar coming down.
+    const spawning = this.game?.inSpawnPhase?.() ?? false;
+    // No land to share (a game still loading): nothing to aim at yet.
+    const land =
+      (this.game?.numLandTiles?.() ?? 0) -
+      (this.game?.numTilesWithFallout?.() ?? 0);
+    const visible = !!sd && !this.hasWinner && !spawning && land > 0;
     this.style.display = visible ? "block" : "none";
     if (!visible || !sd) return html``;
+    const overtime = sd.enabled && elapsed >= sd.startMinutes * 60;
 
-    const land = this.game.numLandTiles() - this.game.numTilesWithFallout();
     // The exact bar the sim checks — one shared formula, never re-derived
     // here (see Config.percentageTilesOwnedToWin).
     const requiredPct = this.game.config().percentageTilesOwnedToWin(elapsed);
@@ -112,10 +120,23 @@ export class OvertimePanel extends LitElement {
     // Green when your own side is in front — or when you have no side to
     // root for (spectators, replays) — red when another side is closest to
     // winning.
-    const barClass =
-      leader !== null && this.game.myPlayer() !== null && !leader.isMine
-        ? "bg-red-400"
-        : "bg-green-400";
+    const me = this.game.myPlayer();
+    const behind = leader !== null && me !== null && !leader.isMine;
+    const barClass = behind ? "bg-red-400" : "bg-green-400";
+    // Your own share, drawn over first place's while someone else leads.
+    const mine =
+      behind && !this.isTeamGame() && me.isAlive() && land > 0
+        ? (me.numTilesOwned() / land) * 100
+        : null;
+    const titleKey = overtime ? "overtime.title" : "overtime.goal";
+    const accent = overtime ? "text-orange-400" : "text-[#d7b46a]";
+    const hint = sd.enabled
+      ? translateText("overtime.goal_hint", {
+          pct: requiredPct,
+          minute: sd.startMinutes,
+          drop: sd.dropPercentPerMinute,
+        })
+      : translateText("overtime.goal_hint_fixed", { pct: requiredPct });
 
     const panel =
       "w-fit flex flex-col gap-1.5 py-2 px-4 hud-panel rounded-l-lg text-white text-sm";
@@ -126,6 +147,7 @@ export class OvertimePanel extends LitElement {
     // the timer there, so the bar steps aside while it is open.
     const compact = html`
       <div
+        title=${hint}
         class="relative h-4 w-full overflow-hidden rounded-bl-lg hud-panel lg:hidden ${this.leaderboardOpen ? "hidden" : ""}"
       >
         <div
@@ -139,8 +161,8 @@ export class OvertimePanel extends LitElement {
         <div
           class="absolute inset-0 flex items-center gap-1.5 px-2 text-[10px] leading-none font-bold whitespace-nowrap text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.9)]"
         >
-          <span class="shrink-0 tracking-wide text-orange-400 uppercase">
-            ${translateText("overtime.title")}
+          <span class="shrink-0 tracking-wide uppercase ${accent}">
+            ${translateText(titleKey)}
           </span>
           <span class="shrink-0 text-orange-200">
             ${translateText("overtime.to_win", { pct: requiredPct })}
@@ -151,23 +173,34 @@ export class OvertimePanel extends LitElement {
 
     return html`
       ${compact}
-      <div class="${panel} max-lg:hidden">
+      <div class="${panel} max-lg:hidden" title=${hint}>
         <div class="flex items-center justify-between gap-3">
-          <span class="font-bold tracking-wide text-orange-400">
-            ${translateText("overtime.title")}
+          <span class="font-bold tracking-wide ${accent}">
+            ${translateText(titleKey)}
           </span>
-          <span class="text-orange-300 font-bold">
+          <span
+            class="font-bold ${overtime ? "text-orange-300" : "text-white/90"}"
+          >
             ${translateText("overtime.to_win", { pct: requiredPct })}
           </span>
         </div>
-        <div class="relative h-2.5 w-52 overflow-hidden rounded bg-gray-600/60">
+        <div class="relative h-2.5 w-60 overflow-hidden rounded bg-gray-600/60">
           <!-- first place's held share (green when that's your side, red when
-               an opponent leads) vs the shrinking win threshold (orange bar):
-               the gap between them is how close the game is to ending. -->
+               an opponent leads) vs the win threshold (orange bar): the gap
+               between them is how close the game is to ending. -->
           <div
             class="absolute inset-y-0 left-0 ${barClass}"
             style="width:${Math.min(100, leaderPct)}%"
           ></div>
+          ${
+            mine !== null
+              ? html`<div
+                  data-own-share
+                  class="absolute inset-y-0 left-0 bg-emerald-300"
+                  style="width:${Math.min(100, mine)}%"
+                ></div>`
+              : ""
+          }
           <div
             class="absolute inset-y-0 w-0.5 bg-orange-400"
             style="left:${Math.min(100, requiredPct)}%"
@@ -175,11 +208,24 @@ export class OvertimePanel extends LitElement {
         </div>
         ${
           leader !== null
-            ? html`<div class="text-xs text-gray-300">
-                ${translateText("overtime.first_place", {
-                  name: leader.name,
-                  pct: leaderPctShown,
-                })}
+            ? html`<div
+                class="flex w-60 items-center justify-between gap-2 text-xs text-gray-300"
+              >
+                <span class="min-w-0 flex-1 truncate">
+                  ${translateText("overtime.first_place", {
+                    name: leader.name,
+                    pct: leaderPctShown,
+                  })}
+                </span>
+                ${
+                  mine !== null
+                    ? html`<span class="shrink-0 text-emerald-300">
+                        ${translateText("overtime.you", {
+                          pct: mine < 1 ? mine.toFixed(1) : Math.floor(mine),
+                        })}
+                      </span>`
+                    : ""
+                }
               </div>`
             : ""
         }

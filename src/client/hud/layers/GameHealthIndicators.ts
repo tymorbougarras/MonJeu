@@ -11,6 +11,11 @@ const warnings = [
   ["performance", "performance"],
 ] as const;
 
+/** From this viewport width the top HUD is one row: corners and a centre. */
+const WIDE_HUD_PX = 1024;
+/** Height of a warning pill (see the button rule below). */
+const PILL_HEIGHT_PX = 34;
+
 /** Match-scoped warning icons; no HUD space or input is taken when healthy. */
 @customElement("game-health-indicators")
 export class GameHealthIndicators extends LitElement {
@@ -54,26 +59,48 @@ export class GameHealthIndicators extends LitElement {
   // Keep player cards, leaderboards and timer/mode readouts below warnings,
   // and the bottom HUD, which reaches up to them, under all of it.
   // Only measure when warning state, tooltip or viewport size changes.
+  //
+  // SovNation: on a wide screen nothing may jump when a warning comes or
+  // goes (the whole right bar and the hover card moved 50 px each time the
+  // "Low performance" pill blinked). The corners (leaderboard, timer bar)
+  // stay where they are unless the warning really reaches over them, and
+  // the card in the middle always keeps the warning's row free.
   private reserveTopHudSpace = (): void => {
     if (this.topHudPanels.length === 0) return;
-    if (!Object.values(this.status).some(Boolean)) {
+    const active = Object.values(this.status).some(Boolean);
+    const wide = window.innerWidth >= WIDE_HUD_PX;
+    if (!active && !wide) {
       for (const panel of this.topHudPanels) {
         panel.style.removeProperty("--game-health-offset");
       }
       return;
     }
-    const tooltip = this.renderRoot.querySelector('[role="tooltip"]');
-    const bottom = Math.max(
-      this.getBoundingClientRect().bottom,
-      tooltip?.getBoundingClientRect().bottom ?? 0,
-    );
+    const own = this.getBoundingClientRect();
+    const tooltip = this.renderRoot
+      .querySelector('[role="tooltip"]')
+      ?.getBoundingClientRect();
+    const bottom = active
+      ? Math.max(own.bottom, tooltip?.bottom ?? 0)
+      : own.top + PILL_HEIGHT_PX;
+    const left = Math.min(own.left, tooltip?.left ?? own.left);
+    const right = Math.max(own.right, tooltip?.right ?? own.right);
     // Measured on screen; the panels' `zoom` (--hud-zoom) scales their own
     // pixels, so divided by it, in CSS so it follows a change of HUD size.
+    const offset = `calc(${Math.ceil(bottom) + 8}px / var(--hud-zoom, 1))`;
     for (const panel of this.topHudPanels) {
-      panel.style.setProperty(
-        "--game-health-offset",
-        `calc(${Math.ceil(bottom) + 8}px / var(--hud-zoom, 1))`,
-      );
+      let reserve = active;
+      if (wide) {
+        if (panel.matches("player-info-overlay")) {
+          reserve = true;
+        } else if (panel.matches("game-left-sidebar, #game-right-hud")) {
+          const r = panel.getBoundingClientRect();
+          reserve =
+            active &&
+            (r.width === 0 || (r.right > left - 8 && r.left < right + 8));
+        }
+      }
+      if (reserve) panel.style.setProperty("--game-health-offset", offset);
+      else panel.style.removeProperty("--game-health-offset");
     }
   };
 

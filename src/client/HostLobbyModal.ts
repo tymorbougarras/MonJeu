@@ -125,7 +125,7 @@ export class HostLobbyModal extends BaseModal {
     super.connectedCallback();
     this.lobbyPresets = this.userSettings.getLobbyPresets();
   }
-  @state() private bots: number = 400;
+  @state() private bots: number = 0;
   @state() private spawnImmunity: boolean = false;
   @state() private spawnImmunityDurationMinutes: number | undefined = undefined;
   @state() private infiniteGold: boolean = false;
@@ -1353,7 +1353,7 @@ export class HostLobbyModal extends BaseModal {
     this.defaultNationCount = 0;
     this.gameMode = GameMode.FFA;
     this.teamCount = 2;
-    this.bots = 400;
+    this.bots = 0;
     this.spawnImmunity = false;
     this.spawnImmunityDurationMinutes = undefined;
     this.infiniteGold = false;

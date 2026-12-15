@@ -21,6 +21,7 @@ import {
   calculateBoundingBoxCenter,
 } from "@sovnation/engine-lib/Util";
 import { CHEAPEST_TROOP_RATIO } from "../../configuration/EngineConfig";
+import { armyField } from "../../game/ArmyField";
 import { Attack, Game, Player, Unit } from "../../game/Game";
 import {
   canBuildTransportShip,
@@ -76,6 +77,13 @@ const IDLE_SPAWN_WATCH_SECONDS = 30;
 
 /** Players already pressing a target that keep us from joining a crown, victim or rich-target attack on it */
 const MAX_PILE_ON_ATTACKERS = 2;
+
+/** Nations at war with the same player at once, keyed by difficulty (none above Hard) */
+const PACK_SIZE: Partial<Record<Difficulty, number>> = {
+  [Difficulty.Easy]: 1,
+  [Difficulty.Medium]: 2,
+  [Difficulty.Hard]: 3,
+};
 
 /** Hydrogen bombs' worth of gold, and at least as much as ours, that makes a much smaller enemy worth conquering for it, keyed by difficulty */
 const RICH_TARGET_HYDROS: Partial<Record<Difficulty, number>> = {
@@ -1196,15 +1204,43 @@ export class NationAttackBehavior extends AiAttackBehavior {
       return true;
     }
 
-    // Prevent attacking of humans on lower difficulties
     const { difficulty } = this.game.config().gameConfig();
-    if (difficulty === Difficulty.Easy && this.random.nextInt(0, 4) !== 0) {
+    // SovNation: the nations do not all fall on the same player at once
+    // (the weakest neighbour of five countries was dead in seconds). One
+    // war at a time against a player on Easy, two on Medium, three on
+    // Hard; whoever the player attacks always answers.
+    const pack = PACK_SIZE[difficulty];
+    if (
+      pack !== undefined &&
+      !other.outgoingAttacks().some((a) => a.target() === this.player) &&
+      this.nationsAtWarWith(other) >= pack
+    ) {
+      return false;
+    }
+    // Prevent attacking of humans on lower difficulties
+    if (difficulty === Difficulty.Easy && this.random.chance(2)) {
       return false;
     }
     if (difficulty === Difficulty.Medium && this.random.chance(4)) {
       return false;
     }
     return true;
+  }
+
+  /** Other nations attacking `human`, or gathering a column to. */
+  private nationsAtWarWith(human: Player): number {
+    const field = armyField(this.game);
+    let count = 0;
+    for (const p of this.game.players()) {
+      if (p === this.player || p.type() !== PlayerType.Nation) continue;
+      if (
+        p.outgoingAttacks().some((a) => a.target() === human) ||
+        (field?.gathering(p, human.smallID()) ?? false)
+      ) {
+        count++;
+      }
+    }
+    return count;
   }
 
   // Bot attacks don't count as threats

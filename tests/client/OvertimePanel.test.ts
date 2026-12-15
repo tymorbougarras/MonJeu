@@ -203,14 +203,57 @@ describe("OvertimePanel", () => {
     expect(panel.textContent).not.toContain("overtime.first_place");
   });
 
-  it("stays hidden before the start minute", async () => {
-    const panel = createPanel({
+  it("shows the goal before the start minute, and Overtime after it", async () => {
+    const early = createPanel({
       players: [player("Alice", 425)],
       elapsedSeconds: 60,
     });
-    await panel.updateComplete;
+    await early.updateComplete;
+    expect(early.style.display).toBe("block");
+    expect(early.textContent).toContain("overtime.goal");
+    expect(early.textContent).not.toContain("overtime.title");
+    expect(early.textContent).toContain("overtime.first_place|Alice,42");
 
+    const late = createPanel({ players: [player("Alice", 425)] });
+    await late.updateComplete;
+    expect(late.textContent).toContain("overtime.title");
+  });
+
+  it("shows the goal in a game without Overtime", async () => {
+    const panel = createPanel({
+      players: [player("Alice", 425)],
+      enabled: false,
+    });
+    await panel.updateComplete;
+    expect(panel.style.display).toBe("block");
+    expect(panel.textContent).toContain("overtime.goal");
+  });
+
+  it("draws your own share over first place's while someone else leads", async () => {
+    const me = player("Me", 50);
+    const behind = createPanel({
+      players: [player("Alice", 425), me],
+      myPlayer: me,
+    });
+    await behind.updateComplete;
+    const own = behind.querySelector<HTMLElement>("[data-own-share]");
+    expect(own?.style.width).toBe("5%");
+    expect(behind.textContent).toContain("overtime.you|5");
+
+    const leading = createPanel({
+      players: [player("Alice", 30), me],
+      myPlayer: me,
+    });
+    await leading.updateComplete;
+    expect(leading.querySelector("[data-own-share]")).toBeNull();
+  });
+
+  it("stays hidden while players pick their spawn", async () => {
+    const panel = createPanel({ players: [player("Alice", 425)] });
+    (panel.game as unknown as { inSpawnPhase: () => boolean }).inSpawnPhase =
+      () => true;
+    panel.requestUpdate();
+    await panel.updateComplete;
     expect(panel.style.display).toBe("none");
-    expect(panel.textContent).not.toContain("overtime.first_place");
   });
 });

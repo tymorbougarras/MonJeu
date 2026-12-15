@@ -749,12 +749,11 @@ button[class*="bg-"][class*="px-"]:not(
   box-shadow: none !important;
 }
 
-/* Section heads of the game settings: an ink tile with a cream icon. */
+/* Section heads of the game settings: the gold diamond of the title is
+   their mark. The tile inherited from OpenFront beside it (a pencil for the
+   map, an arrow for the difficulty, a book for the mode) said nothing. */
 .sn-section-icon {
-  background: rgb(255 255 255 / 0.05) !important;
-  color: var(--sn-title-cream) !important;
-  box-shadow: inset 0 0 0 1px var(--sn-hairline);
-  border-radius: 10px !important;
+  display: none !important;
 }
 
 /* Dialog titles in MUN'int's tall condensed capitals, white. */

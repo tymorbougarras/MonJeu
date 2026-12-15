@@ -147,6 +147,9 @@ import { WorkerClient } from "./WorkerClient";
 
 /** G grabs the part of the army within this many screen pixels. */
 const ARMY_GRAB_PX = 140;
+/** Camera scale the game opens on once the player has spawned. */
+const SPAWN_ZOOM = 4.5;
+
 export interface LobbyConfig {
   cosmetics: PlayerCosmeticRefs;
   anonymize?: ClientAnonymize;
@@ -1491,7 +1494,12 @@ export class ClientGameRunner {
           this.userSettings.goToPlayer()
         ) {
           hasGoneToPlayer = true;
-          this.eventBus.emit(new GoToPlayerEvent(this.gameView.myPlayer()!, 8));
+          // Close enough to find yourself, wide enough to see the land to
+          // take and who stands around (8 filled the screen with a corner
+          // of your own country after a minute).
+          this.eventBus.emit(
+            new GoToPlayerEvent(this.gameView.myPlayer()!, SPAWN_ZOOM),
+          );
         }
 
         // Track when we receive the turn to calculate delay

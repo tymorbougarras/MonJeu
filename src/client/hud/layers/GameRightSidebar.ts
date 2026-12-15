@@ -1,4 +1,5 @@
 import { GameType } from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { html, LitElement } from "lit";
@@ -149,6 +150,17 @@ export class GameRightSidebar extends LitElement implements Controller {
   }
 
   tick() {
+    // The pause button follows the game's real state: something else can
+    // pause it (a step of the guide that waits to be read).
+    const pauses =
+      this.game.updatesSinceLastTick?.()?.[GameUpdateType.GamePaused];
+    if (pauses !== undefined && pauses.length > 0) {
+      const paused = pauses[pauses.length - 1].paused;
+      if (paused !== this.isPaused) {
+        this.isPaused = paused;
+        this.requestUpdate();
+      }
+    }
     // Timer logic
     // Check if the player is the lobby creator
     if (!this.isLobbyCreator && this.game.myPlayer()?.isLobbyCreator()) {
