@@ -146,7 +146,7 @@ const CARD_BUTTON: Record<
   CardAction,
   { look: string; icon?: OfIconName; answer?: Answer }
 > = {
-  focus: { look: `flex-none @max-[15rem]:basis-full ${QUIET}`, icon: "focus" },
+  focus: { look: `flex-none @max-[22rem]:basis-full ${QUIET}`, icon: "focus" },
   accept: { look: YES, icon: "check", answer: ACCEPTED },
   reject: { look: NO, icon: "close", answer: REJECTED },
   renew: { look: YES, answer: ACCEPTED },

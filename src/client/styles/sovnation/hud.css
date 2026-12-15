@@ -1707,6 +1707,10 @@ body.in-game .stats-table-scroll:not([data-rows]) {
     pointer-events: auto;
     display: block;
     padding: 2px 8px 6px;
+    /* A set width (or the bar's, if wider): sized on its labels, the row
+       made the bar so wide that it squeezed the alerts column beside it. */
+    width: 0;
+    min-width: max(100%, 43rem);
   }
   body.in-game #game-bottom-hud .ops-column {
     flex-direction: row;
@@ -1746,7 +1750,7 @@ body.in-game .stats-table-scroll:not([data-rows]) {
     display: none;
   }
   body.in-game #game-bottom-hud .ops-btn {
-    flex: 1 1 0;
+    flex: 1 1 8rem;
     min-width: 0;
     width: auto;
     padding: 5px 10px;
