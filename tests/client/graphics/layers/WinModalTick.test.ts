@@ -328,7 +328,7 @@ describe("WinModal title and stats", () => {
     } as unknown as GameView);
 
     expect(stat("time")).toContain("754s");
-    expect(stat("land")).toContain("20%");
+    expect(stat("land")).toContain("20.0%");
     expect(stat("rank")).toContain("#2/4");
   });
 
@@ -345,7 +345,7 @@ describe("WinModal title and stats", () => {
     } as unknown as GameView);
 
     expect(stat("land")).toContain("win_modal.stat_team_land");
-    expect(stat("land")).toContain("40%");
+    expect(stat("land")).toContain("40.0%");
     expect(stat("rank")).toContain("win_modal.stat_team_rank");
     expect(stat("rank")).toContain("#2/2");
   });
@@ -423,7 +423,7 @@ describe("WinModal title and stats", () => {
     await open(game);
     expect(stat("time")).toContain("300s");
     expect(stat("land")).toContain("win_modal.stat_team_land");
-    expect(stat("land")).toContain("12%");
+    expect(stat("land")).toContain("12.0%");
     expect(stat("rank")).toContain("#2/2");
 
     seconds = 1500;
@@ -432,7 +432,7 @@ describe("WinModal title and stats", () => {
     modal!.tick();
     await modal!.updateComplete;
 
-    expect(stat("land")).toContain("60%");
+    expect(stat("land")).toContain("60.0%");
     expect(stat("time")).toContain("300s");
     expect(stat("rank")).toContain("#2/2");
   });

@@ -1829,3 +1829,40 @@ body.in-game .sov-fly-close of-icon {
     flex: none;
   }
 }
+
+/* Narrow wide screens (1024–1279px): the nation card and the goal button
+   share what the clock leaves, so both tighten. The rank line goes (the
+   ranking card has it), the troops bar shortens, and the goal keeps its
+   icon, its figure and its chevron. */
+@media (min-width: 64rem) and (max-width: 1279px) {
+  body.in-game #sov-top-bar {
+    gap: 10px;
+  }
+  sov-top-stats .sov-nation {
+    gap: 10px;
+    padding: 0 14px 0 10px;
+  }
+  sov-top-stats .sov-nation-who b {
+    max-width: 7.5rem;
+  }
+  sov-top-stats .sov-nation-who > span {
+    display: none;
+  }
+  sov-top-stats .sov-nation-bar {
+    min-width: 84px;
+  }
+  sov-objective .sov-goal-btn {
+    gap: 8px;
+    padding: 0 12px;
+  }
+  sov-objective :is(.sov-goal-lab, .sov-goal-mini) {
+    display: none;
+  }
+}
+/* Up to 1360px the goal's small progress bar goes too (the panel has it):
+   Salle de crise's monospaced figures are wider. */
+@media (min-width: 64rem) and (max-width: 1360px) {
+  sov-objective .sov-goal-mini {
+    display: none;
+  }
+}

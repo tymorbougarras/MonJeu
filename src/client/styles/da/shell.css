@@ -169,6 +169,12 @@
 :root[data-da="crise"]:not(.reduce-motion) .da-bg-sys::first-letter {
   animation: da-crise-blink 1.6s steps(2) infinite;
 }
+/* Short of room it would run into the footer's credits. */
+@media (max-width: 1360px) {
+  :root[data-da="crise"] .da-bg-sys {
+    display: none;
+  }
+}
 .page-open .da-bg-sys,
 .page-open .da-bg-coord,
 .page-open .da-bg-ret {
@@ -1162,5 +1168,30 @@ sov-da-chooser {
   }
   .da-footer {
     padding: 0 16px 16px;
+  }
+}
+/* Phones: the four buttons on one line. On the home page the brand is
+   hidden (the hero has it), so it gives its room; on a page only its mark
+   stays. */
+@media (max-width: 640px) {
+  .da-nav {
+    gap: 8px;
+  }
+  .da-nav-links {
+    gap: 6px;
+  }
+  .da-nav-btn {
+    padding: 0 12px;
+  }
+  body:not(.page-open) .da-nav-brand {
+    display: none;
+  }
+  .da-nav-links {
+    margin-inline-start: auto;
+  }
+}
+@media (max-width: 420px) {
+  .da-nav-word {
+    display: none;
   }
 }

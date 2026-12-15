@@ -257,10 +257,21 @@ heads-up-message .sov-banner[data-kind="overtime"] > of-icon {
 }
 @media (min-width: 64rem) {
   /* Under the goal button, clear of the build list on the left. */
+  /* Centred on the screen, clear of the alerts column on the right
+     (354px) and of the build dock on the left. */
   body.in-game heads-up-message .sov-banner {
     top: calc(84px + env(safe-area-inset-top));
-    max-width: min(34rem, calc(100vw - 2 * 480px));
+    max-width: min(34rem, calc(100vw - 2 * 368px));
     zoom: var(--hud-scale, 1);
+  }
+}
+@media (min-width: 64rem) and (max-width: 1279px) {
+  /* No room to centre it: in the middle of what the dock and the alerts
+     leave. */
+  body.in-game heads-up-message .sov-banner {
+    left: 120px;
+    right: 368px;
+    max-width: none;
   }
 }
 :root[data-da="crise"] heads-up-message .sov-banner {

@@ -171,6 +171,16 @@ function loadFfaRatingPanel(): Promise<unknown> {
   return import("../../components/ffaRating/FfaRatingPanel");
 }
 
+// A share in the page's language ("12,5 %" in French), one decimal.
+function localPercent(value: number): string {
+  if (!Number.isFinite(value)) return formatPercentage(value);
+  return value.toLocaleString(document.documentElement.lang || "en", {
+    style: "percent",
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
+}
+
 // A fixed headline (You won!, You died) is drawn big in the art direction's
 // title face, which has the Latin letters, accented ones included. A title
 // in another script stays in the UI font, as a whole.
@@ -681,7 +691,7 @@ export class WinModal extends LitElement implements Controller {
               translateText(
                 stats.team ? "win_modal.stat_team_land" : "win_modal.stat_land",
               ),
-              formatPercentage(stats.landShare),
+              localPercent(stats.landShare),
             )
       }
       ${
