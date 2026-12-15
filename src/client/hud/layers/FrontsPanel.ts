@@ -66,6 +66,18 @@ export class FrontsPanel extends LitElement implements Controller {
     return this;
   }
 
+  /**
+   * From lg the list heads the right column: the notifications start
+   * under it (styles/da/hud-feed.css reads its height).
+   */
+  updated() {
+    const h = this.offsetHeight * (this.currentCSSZoom ?? 1);
+    document.documentElement.style.setProperty(
+      "--sov-fronts-h",
+      h > 0 ? `${Math.round(h + 8)}px` : "0px",
+    );
+  }
+
   init() {
     this.eventBus?.on(LeaderboardVisibleEvent, (e) => {
       this.leaderboardOpen = e.visible;

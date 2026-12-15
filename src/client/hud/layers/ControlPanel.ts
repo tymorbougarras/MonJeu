@@ -970,8 +970,15 @@ export class ControlPanel extends LitElement implements Controller {
         ${this.renderNotification()}
         <div class=${GRID}>
           ${this.renderGold()} ${this.renderTroopBar()}
+          <span class="sov-atk-title max-lg:hidden"
+            >${translateText("sovnation.hud.send_attack")}</span
+          >
           ${this.renderRatioLabel()} ${this.renderRatioButton()}
           ${this.renderRatioSlider()}
+          <span class="sov-atk-ticks max-lg:hidden" aria-hidden="true"
+            ><span>0</span><span>25</span><span>50</span><span>75</span
+            ><span>100 %</span></span
+          >
         </div>
         ${this.renderRatioPopup()}
       </div>

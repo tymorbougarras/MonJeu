@@ -375,3 +375,13 @@ input[type="range"]:active::-webkit-slider-thumb {
   -webkit-mask: var(--i) center / contain no-repeat;
   mask: var(--i) center / contain no-repeat;
 }
+
+/* A white icon file drawn in the current colour: the image is pushed out of
+   its box and its shape masks a fill of currentColor instead (the element
+   stays an <img>, with its alt text). Set --i to the same file. */
+img.da-mask-img {
+  object-position: -9999px 0;
+  background: currentColor;
+  -webkit-mask: var(--i) center / contain no-repeat;
+  mask: var(--i) center / contain no-repeat;
+}

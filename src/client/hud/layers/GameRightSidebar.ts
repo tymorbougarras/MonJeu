@@ -431,7 +431,14 @@ export class GameRightSidebar extends LitElement implements Controller {
           ${this.maybeRenderReplayButtons()}
 
           <div class="cursor-pointer" @click=${this.onSettingsButtonClick}>
-            <img src=${settingsIcon} alt="settings" width="20" height="20" />
+            <img
+              class="da-mask-img"
+              style=${`--i:url("${settingsIcon}")`}
+              src=${settingsIcon}
+              alt="settings"
+              width="20"
+              height="20"
+            />
           </div>
 
           ${
@@ -447,6 +454,8 @@ export class GameRightSidebar extends LitElement implements Controller {
                   aria-label=${translateText("game_right_sidebar.share_link")}
                 >
                   <img
+                    class="da-mask-img"
+                    style=${`--i:url("${shareIcon}")`}
                     src=${shareIcon}
                     alt=""
                     aria-hidden="true"
@@ -463,6 +472,8 @@ export class GameRightSidebar extends LitElement implements Controller {
                   @click=${this.onFullscreenButtonClick}
                 >
                   <img
+                    class="da-mask-img"
+                    style=${`--i:url("${this.isFullscreen ? exitFullscreenIcon : fullscreenIcon}")`}
                     src=${this.isFullscreen ? exitFullscreenIcon : fullscreenIcon}
                     alt=${
                       this.isFullscreen
@@ -477,7 +488,14 @@ export class GameRightSidebar extends LitElement implements Controller {
           }
 
           <div class="cursor-pointer" @click=${this.onExitButtonClick}>
-            <img src=${exitIcon} alt="exit" width="20" height="20" />
+            <img
+              class="da-mask-img"
+              style=${`--i:url("${exitIcon}")`}
+              src=${exitIcon}
+              alt="exit"
+              width="20"
+              height="20"
+            />
           </div>
         </aside>
         <overtime-panel
@@ -512,6 +530,8 @@ export class GameRightSidebar extends LitElement implements Controller {
           ? html`
               <div class="cursor-pointer" @click=${this.toggleReplayPanel}>
                 <img
+                  class="da-mask-img"
+                  style=${`--i:url("${FastForwardIconSolid}")`}
                   src=${FastForwardIconSolid}
                   alt="replay"
                   width="20"
@@ -526,6 +546,8 @@ export class GameRightSidebar extends LitElement implements Controller {
           ? html`
               <div class="cursor-pointer" @click=${this.onPauseButtonClick}>
                 <img
+                  class="da-mask-img"
+                  style=${`--i:url("${this.isPaused ? playIcon : pauseIcon}")`}
                   src=${this.isPaused ? playIcon : pauseIcon}
                   alt="play/pause"
                   width="20"
@@ -546,6 +568,8 @@ export class GameRightSidebar extends LitElement implements Controller {
                 title=${translateText("win_modal.new_lobby")}
               >
                 <img
+                  class="da-mask-img"
+                  style=${`--i:url("${newLobbyIcon}")`}
                   src=${newLobbyIcon}
                   alt=${translateText("win_modal.new_lobby")}
                   width="20"

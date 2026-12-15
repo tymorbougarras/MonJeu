@@ -20,6 +20,7 @@ import {
 import { html, LitElement, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { ifDefined } from "lit/directives/if-defined.js";
+import { keyed } from "lit/directives/keyed.js";
 import { CardCatalogueRequest } from "../../components/card/CardCatalogueRequest";
 import {
   loadedCardBackgroundUrl,
@@ -248,6 +249,18 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     );
     this.onBus(TouchEvent, (e: TouchEvent) => this.maybeShow(e.x, e.y));
     this.onBus(CloseRadialMenuEvent, () => this.hide());
+    // The pointer left the window (to another app, the browser bar): the
+    // card goes with it rather than stay over the map.
+    const onOut = (e: MouseEvent) => {
+      if (e.relatedTarget === null) this.hide();
+    };
+    const onBlur = () => this.hide();
+    document.addEventListener("mouseout", onOut);
+    window.addEventListener("blur", onBlur);
+    this.eventUnsubscribers.push(() => {
+      document.removeEventListener("mouseout", onOut);
+      window.removeEventListener("blur", onBlur);
+    });
     this.onBus(SpawnBarVisibleEvent, (e) => {
       this.spawnBarVisible = e.visible;
     });
@@ -318,6 +331,10 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   private onPanelLeave = () => (this.pointerOnPanel = false);
 
   private onMouseEvent(event: MouseMoveEvent) {
+    if (PlayerInfoOverlay.followMode()) {
+      this.onFollowMove(event.x, event.y);
+      return;
+    }
     if (this.pointerOnPanel) {
       return;
     }
@@ -328,6 +345,116 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     this.lastMouseUpdate = now;
     this.maybeShow(event.x, event.y);
   }
+
+  /**
+   * SovNation (the three art directions, 15 Dec 2026): on a wide screen with
+   * a mouse the card follows the cursor, gliding a step behind it, and goes
+   * as soon as the cursor leaves the map for the HUD (to open a menu, press
+   * a button) or the window. It takes no clicks: its actions are the keys
+   * it lists and the right-click menu.
+   */
+  private static followMode(): boolean {
+    return (
+      PlayerInfoOverlay.wide() &&
+      !Platform.isTouch &&
+      matchMedia("(pointer: fine)").matches
+    );
+  }
+
+  private cursor = { x: 0, y: 0 };
+  private followAt = { x: 0, y: 0 };
+  private followSnap = true;
+  private followRaf = 0;
+  private followLast = 0;
+  private followTrail: number | null = null;
+  private lastFollowContent: TemplateResult | null = null;
+
+  /** Whether the cursor is over the map itself, not over a piece of HUD. */
+  private static overMap(x: number, y: number): boolean {
+    const el = document.elementFromPoint(x, y);
+    return (
+      el === null ||
+      el.id === "game-input-overlay" ||
+      el instanceof HTMLCanvasElement
+    );
+  }
+
+  private onFollowMove(x: number, y: number) {
+    this.cursor = { x, y };
+    if (!PlayerInfoOverlay.overMap(x, y)) {
+      if (this.followTrail !== null) clearTimeout(this.followTrail);
+      this.followTrail = null;
+      if (this._isInfoVisible) this.hide();
+      return;
+    }
+    this.kickFollow();
+    // What is under the cursor is looked up at most every 60 ms, and once
+    // more when the cursor stops, so the card never names what it left.
+    const now = Date.now();
+    const wait = 60 - (now - this.lastMouseUpdate);
+    if (wait > 0) {
+      this.followTrail ??= window.setTimeout(() => {
+        this.followTrail = null;
+        this.lastMouseUpdate = Date.now();
+        if (PlayerInfoOverlay.overMap(this.cursor.x, this.cursor.y)) {
+          this.maybeShow(this.cursor.x, this.cursor.y);
+        }
+      }, wait);
+      return;
+    }
+    this.lastMouseUpdate = now;
+    this.maybeShow(x, y);
+  }
+
+  private kickFollow() {
+    if (this.followRaf !== 0) return;
+    this.followLast = performance.now();
+    this.followRaf = requestAnimationFrame(this.followStep);
+  }
+
+  private followStep = (now: number) => {
+    this.followRaf = 0;
+    if (!this.isConnected) return;
+    const box = this.querySelector<HTMLElement>(".sov-hc");
+    const card = box?.firstElementChild as HTMLElement | null | undefined;
+    if (!box || !card) return;
+    if (!this._isInfoVisible) {
+      this.followSnap = true;
+      return;
+    }
+    const zoom = box.currentCSSZoom ?? 1;
+    const w = card.offsetWidth * zoom;
+    const h = card.offsetHeight * zoom;
+    const gap = 22;
+    const { x, y } = this.cursor;
+    // Below and right of the cursor; turned back inside the window, and
+    // above the cursor rather than over the command bar.
+    let tx = x + gap;
+    if (tx + w > innerWidth - 12) tx = x - gap - w;
+    let ty = y + gap;
+    if (ty + h > innerHeight - 110) ty = y - gap - h;
+    tx = Math.max(12, Math.min(innerWidth - 12 - w, tx));
+    ty = Math.max(76, Math.min(innerHeight - 12 - h, ty));
+    if (this.followSnap) {
+      this.followAt = { x: tx, y: ty };
+      this.followSnap = false;
+    } else {
+      const dt = Math.min(64, Math.max(0, now - this.followLast));
+      const k = 1 - Math.exp(-dt / 55);
+      this.followAt = {
+        x: this.followAt.x + (tx - this.followAt.x) * k,
+        y: this.followAt.y + (ty - this.followAt.y) * k,
+      };
+    }
+    this.followLast = now;
+    box.style.transform = `translate3d(${(this.followAt.x / zoom).toFixed(1)}px, ${(this.followAt.y / zoom).toFixed(1)}px, 0)`;
+    if (
+      Math.abs(tx - this.followAt.x) > 0.3 ||
+      Math.abs(ty - this.followAt.y) > 0.3
+    ) {
+      this.followRaf = requestAnimationFrame(this.followStep);
+    }
+  };
 
   public hide() {
     this.pointerOnPanel = false;
@@ -368,6 +495,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
 
   public maybeShow(x: number, y: number) {
     const shownKey = this._isInfoVisible ? this.targetKey() : null;
+    if (shownKey === null) this.followSnap = true;
     this.hide();
     this.placeAt(x, y, shownKey);
     const worldCoord = this.transform.screenToWorldCoordinates(x, y);
@@ -492,6 +620,8 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   setVisible(visible: boolean) {
     this._isInfoVisible = visible;
     this.requestUpdate();
+    // The frame after this render places the card.
+    if (visible && PlayerInfoOverlay.followMode()) this.kickFollow();
   }
 
   /** What the card shows, to tell a new target from the same one. */
@@ -533,7 +663,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   /** From lg: the card beside the anchor, turned back inside the window. */
   private positionCard() {
     const box = this.firstElementChild as HTMLElement | null;
-    if (box === null) return;
+    if (box === null || box.classList.contains("sov-hc")) return;
     if (!PlayerInfoOverlay.wide() || this.anchor === null) {
       box.style.removeProperty("left");
       box.style.removeProperty("top");
@@ -1340,6 +1470,8 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
       return html``;
     }
 
+    if (PlayerInfoOverlay.followMode()) return this.renderFollowCard();
+
     const containerClasses = this._isInfoVisible
       ? "opacity-100 visible pointer-events-auto"
       : "opacity-0 invisible pointer-events-none";
@@ -1368,6 +1500,242 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
           ${this.unit ? this.renderUnitInfo(this.unit) : ""}
           ${this.renderTerrainNote()}
         </div>
+      </div>
+    `;
+  }
+
+  /**
+   * The card that follows the cursor (followMode): what is under it, in the
+   * art direction's own look. While it fades out it keeps what it last
+   * showed, instead of emptying as it goes.
+   */
+  private renderFollowCard() {
+    let content: TemplateResult | null = null;
+    if (this._isInfoVisible) {
+      const key = this.targetKey() ?? "none";
+      content = html`${keyed(
+        key,
+        html`<div class="sov-hc-body">
+          ${this.player ? this.renderDaPlayer(this.player) : ""}
+          ${this.unit ? this.renderUnitInfo(this.unit) : ""}
+          ${this.renderTerrainNote()}
+        </div>`,
+      )}`;
+      this.lastFollowContent = content;
+    } else {
+      content = this.lastFollowContent;
+    }
+    return html`<div
+      class="sov-hc"
+      aria-hidden=${this._isInfoVisible ? "false" : "true"}
+    >
+      <div
+        class="sov-hc-card ${this._isInfoVisible ? "is-on" : ""} ${
+          this.unit !== null && this.player === null ? "is-unit" : ""
+        }"
+      >
+        ${content ?? ""}
+      </div>
+    </div>`;
+  }
+
+  /** A country under the cursor: who, how strong, what it has, what to do. */
+  private renderDaPlayer(player: PlayerView) {
+    const me = this.game.myPlayer();
+    const isMe = me !== null && player === me;
+    const allied = !isMe && (me?.isAlliedWith(player) ?? false);
+    const friendly = !isMe && (me?.isFriendly(player) ?? false);
+    const traitorTicks = player.getTraitorRemainingTicks();
+    const maxTroops = Math.max(1, this.game.config().maxTroops(player));
+    const troops = player.troops();
+    const out = player
+      .outgoingAttacks()
+      .map((a) => a.troops)
+      .reduce((a, b) => a + b, 0);
+    const land = Math.max(
+      1,
+      this.game.numLandTiles() - this.game.numTilesWithFallout(),
+    );
+    const share = (player.numTilesOwned() / land) * 100;
+
+    let type = "";
+    switch (player.type()) {
+      case PlayerType.Bot:
+        type = translateText("player_type.bot");
+        break;
+      case PlayerType.Nation:
+        type = translateText("player_type.nation");
+        break;
+      case PlayerType.Human:
+        type = translateText("player_type.player");
+        break;
+    }
+    const clanTag = this.game.teamClanTag(player.team());
+    const team =
+      player.type() === PlayerType.Bot
+        ? ""
+        : (clanTag ?? getTranslatedPlayerTeamLabel(player.team(), clanTag));
+
+    // One tag says where they stand with me.
+    let tag: TemplateResult | string = "";
+    if (isMe) {
+      tag = html`<span class="sov-hc-tag is-me"
+        >${translateText("unit_info.you")}</span
+      >`;
+    } else if (allied) {
+      const alliance = me
+        ?.alliances()
+        .find((alliance) => alliance.other === player.id());
+      const left = alliance ? this.allianceExpirationText(alliance) : "";
+      tag = html`<span class="sov-hc-tag is-ally"
+        ><of-icon name="alliance" size="12"></of-icon>${translateText(
+          "unit_info.ally",
+        )}${left ? html` · ${left}` : ""}</span
+      >`;
+    } else if (me && player.type() === PlayerType.Nation) {
+      const relation =
+        this.playerProfile?.relations[me.smallID()] ?? Relation.Neutral;
+      if (relation !== Relation.Neutral) {
+        const tone =
+          relation === Relation.Hostile || relation === Relation.Distrustful
+            ? "is-bad"
+            : "is-good";
+        tag = html`<span class="sov-hc-tag ${tone}"
+          >${this.getRelationName(relation)}</span
+        >`;
+      }
+    }
+
+    const units: [UnitType, OfIconName][] = [
+      [UnitType.City, "city"],
+      [UnitType.Factory, "factory"],
+      [UnitType.Port, "port"],
+      [UnitType.MissileSilo, "missile-silo"],
+      [UnitType.SAMLauncher, "sam-launcher"],
+      [UnitType.Warship, "warship"],
+    ];
+    const chips = units
+      .filter(([t]) => !this.game.config().isUnitDisabled(t))
+      .map(([t, icon]) => [player.totalUnitLevels(t), icon] as const)
+      .filter(([n]) => n > 0);
+
+    const keybinds = this.userSettings.keybinds(Platform.isMac);
+    const can =
+      me && !isMe && this.playerActions?.player === player
+        ? this.playerActions
+        : null;
+    const keys: [string | undefined, string][] = [];
+    if (can?.requestAlliance)
+      keys.push([
+        keybinds.requestAlliance,
+        translateText("player_panel.send_alliance"),
+      ]);
+    else if (can?.breakAlliance)
+      keys.push([
+        keybinds.breakAlliance,
+        translateText("player_panel.break_alliance"),
+      ]);
+    if (can?.target)
+      keys.push([keybinds.targetPlayer, translateText("player_panel.target")]);
+    if (can?.boat)
+      keys.push([
+        keybinds.boatAttack,
+        translateText("user_setting.boat_attack"),
+      ]);
+
+    const flag = player.cosmetics.flag;
+    return html`
+      <div
+        class="sov-hc-player ${friendly ? "is-friend" : ""}"
+        style="--nation:${player.territoryColor().toRgbString()}"
+      >
+        <div class="sov-hc-head">
+          <span class="sov-hc-avatar"
+            >${
+              flag ? html`<img src=${assetUrl(flag)} alt="" />` : html`<i></i>`
+            }</span
+          >
+          <span class="sov-hc-who">
+            <b dir="auto">${player.displayName()}</b>
+            <span class="sov-hc-meta"
+              >${type}${team ? html` · ${team}` : ""}</span
+            >
+          </span>
+          ${tag}
+        </div>
+        ${
+          traitorTicks > 0
+            ? html`<div class="sov-hc-traitor">
+                <of-icon name="traitor" size="13"></of-icon>
+                ${translateText("sovnation.hud.traitor_for", {
+                  time: renderDuration(Math.floor(traitorTicks / 10)),
+                })}
+              </div>`
+            : ""
+        }
+        <div class="sov-hc-stats" translate="no">
+          <span class="sov-hc-stat is-troops">
+            <of-icon name="troops" size="14"></of-icon>
+            <b class="da-num">${renderTroops(troops)}</b>
+            <small>/ ${renderTroops(maxTroops)}</small>
+            ${
+              out > 0
+                ? html`<small class="sov-hc-out">↑ ${renderTroops(out)}</small>`
+                : ""
+            }
+          </span>
+          <span class="sov-hc-stat is-gold">
+            <of-icon name="gold" size="14"></of-icon>
+            <b class="da-num">${renderNumber(player.gold())}</b>
+          </span>
+          <span class="sov-hc-stat is-land">
+            <of-icon name="land" size="14"></of-icon>
+            <b class="da-num"
+              >${share.toLocaleString(document.documentElement.lang || "en", {
+                minimumFractionDigits: share < 10 ? 1 : 0,
+                maximumFractionDigits: share < 10 ? 1 : 0,
+              })}
+              %</b
+            >
+          </span>
+        </div>
+        <div class="sov-hc-bar" aria-hidden="true">
+          <i style="width:${Math.min(100, (troops / maxTroops) * 100)}%"></i>
+          <i
+            class="is-out"
+            style="width:${Math.min(100, (out / maxTroops) * 100)}%"
+          ></i>
+        </div>
+        ${
+          chips.length > 0
+            ? html`<div class="sov-hc-units" translate="no">
+                ${chips.map(
+                  ([n, icon]) =>
+                    html`<span
+                      ><of-icon name=${icon} size="13"></of-icon>${n}</span
+                    >`,
+                )}
+              </div>`
+            : ""
+        }
+        ${
+          keys.length > 0
+            ? html`<div class="sov-hc-keys">
+                ${keys.map(
+                  ([key, label]) =>
+                    html`<span
+                      >${
+                        key
+                          ? html`<kbd class="da-key" translate="no"
+                              >${formatKeyForDisplay(key)}</kbd
+                            >`
+                          : ""
+                      }${label}</span
+                    >`,
+                )}
+              </div>`
+            : ""
+        }
       </div>
     `;
   }

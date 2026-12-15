@@ -10,6 +10,7 @@ import { customElement, state } from "lit/decorators.js";
 import { Controller } from "../../Controller";
 import { translateText } from "../../Utils";
 import { GameView } from "../../view";
+import "../../components/OfIcon";
 
 const COLLUSION_WARNING_CLOSED_KEY = "hasClosedCollusionWarning";
 
@@ -203,6 +204,29 @@ export class HeadsUpMessage extends LitElement implements Controller {
     this.requestUpdate();
   }
 
+  /** What the banner is about, for its look (styles/da/hud.css). */
+  private bannerKind(): string {
+    if (this.isPaused) return "paused";
+    if (this.isImmunityActive) return "truce";
+    if (this.isTruceOver) return "truce-over";
+    if (this.isOvertimeNotice) return "overtime";
+    return "spawn";
+  }
+
+  private bannerIcon(): "hourglass" | "shield" | "sword" | "target" {
+    switch (this.bannerKind()) {
+      case "paused":
+        return "hourglass";
+      case "truce":
+        return "shield";
+      case "truce-over":
+      case "overtime":
+        return "sword";
+      default:
+        return "target";
+    }
+  }
+
   private getMessage(): string {
     if (this.isPaused) {
       if (this.game.config().gameConfig().gameType === GameType.Singleplayer) {
@@ -250,9 +274,7 @@ export class HeadsUpMessage extends LitElement implements Controller {
                 <div
                   data-game-toast
                   data-game-input-pass-through
-                  class="fixed top-6 left-1/2 -translate-x-1/2 z-[1002]
-                       max-w-[90vw] pointer-events-auto touch-none select-none
-                       cursor-grab active:cursor-grabbing"
+                  class="sov-flash pointer-events-auto touch-none select-none cursor-grab active:cursor-grabbing"
                   @pointerdown=${this.onToastPointerDown}
                   @pointermove=${this.onToastPointerMove}
                   @pointerup=${this.onToastPointerUp}
@@ -261,39 +283,23 @@ export class HeadsUpMessage extends LitElement implements Controller {
                 >
                   <div
                     data-game-toast-content
-                    class="px-6 py-4 rounded-xl"
-                    style="min-width: 200px; text-align: center;
-                  transform: translate3d(${this.toastDragOffset.x}px, ${
+                    class="sov-flash-card is-${this.toastColor}"
+                    style="transform: translate3d(${this.toastDragOffset.x}px, ${
                       this.toastDragOffset.y
                     }px, 0);
                   transition: ${
                       this.toastPointerId === null
                         ? "transform 180ms cubic-bezier(0.4, 0, 0.2, 1)"
                         : "none"
-                    };
-                  background: ${
-                      this.toastColor === "red"
-                        ? "rgba(239,68,68,0.1)"
-                        : "rgba(34,197,94,0.1)"
-                    };
-                  border: 1px solid ${
-                      this.toastColor === "red"
-                        ? "rgba(239,68,68,0.5)"
-                        : "rgba(34,197,94,0.5)"
-                    };
-                  color: white;
-                  box-shadow: 0 0 30px 0 ${
-                      this.toastColor === "red"
-                        ? "rgba(239,68,68,0.3)"
-                        : "rgba(34,197,94,0.3)"
-                    };
-                  backdrop-filter: blur(12px);"
+                    };"
                   >
+                    <of-icon
+                      name=${this.toastColor === "red" ? "warning" : "check"}
+                      size="16"
+                    ></of-icon>
                     ${
                       typeof this.toastMessage === "string"
-                        ? html`<span class="font-medium"
-                            >${this.toastMessage}</span
-                          >`
+                        ? html`<span>${this.toastMessage}</span>`
                         : this.toastMessage
                     }
                   </div>
@@ -304,19 +310,14 @@ export class HeadsUpMessage extends LitElement implements Controller {
         ${
           this.isVisible
             ? html`
-                <!-- Below the player card that opens at the top on hover
-                     (PlayerInfoOverlay), never under it. -->
+                <!-- Under the top row of the HUD, in the middle. -->
                 <div
-                  class="fixed top-[max(15%,9.5rem)] inset-x-0 mx-auto z-[799]
-                            flex items-center justify-center min-h-8 lg:min-h-10
-                            w-fit max-w-[min(90vw,46rem)]
-                            hud-panel rounded-md lg:rounded-lg
-                            text-white text-md lg:text-lg px-3 lg:px-4 py-1
-                            text-center break-words"
-                  style="word-wrap: break-word; hyphens: auto;"
+                  class="sov-banner"
+                  data-kind=${this.bannerKind()}
                   @contextmenu=${(e: MouseEvent) => e.preventDefault()}
                 >
-                  ${this.getMessage()}
+                  <of-icon name=${this.bannerIcon()} size="16"></of-icon>
+                  <span>${this.getMessage()}</span>
                 </div>
               `
             : null

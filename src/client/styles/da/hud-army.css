@@ -1,0 +1,200 @@
+/* What the army orders draw over the map (ArmyOrdersController, the army
+ * thread's work), in the direction's colours: the G tags beside the cursor
+ * and over the spot the troops walk to, the H banner, the odds on a front,
+ * the order cursors. Behaviour unchanged; only the paint is the direction's.
+ */
+
+/* The troops a G is moving: a small pill beside the cursor while G holds
+   them, then over the spot they walk to, with the time left. */
+.sov-army-orders {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  overflow: hidden;
+}
+.sov-army-orders .sao-tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 5px 11px;
+  border-radius: var(--da-radius-ctl);
+  background: var(--da-surface-color);
+  box-shadow:
+    inset 0 0 0 1px var(--da-line),
+    0 4px 14px rgb(0 0 0 / 0.18);
+  color: var(--da-ink);
+  font: 700 15px/1 var(--da-font-num);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  will-change: transform, opacity;
+}
+/* Let go: a small tip points at the spot the troops walk to. */
+.sov-army-orders .sao-tag::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  background: var(--da-surface-color);
+  box-shadow: 1px 1px 0 var(--da-line);
+  transform: rotate(45deg);
+}
+.sov-army-orders .sao-tag.sao-held {
+  box-shadow:
+    inset 0 0 0 2px var(--da-acc),
+    0 4px 14px rgb(0 0 0 / 0.18);
+}
+.sov-army-orders .sao-tag.sao-held::after {
+  display: none;
+}
+/* While G holds a part of the army, the cursor carries its tag: the card
+   of whatever lies under the cursor would sit on it, and in the way. */
+body.in-game.sov-army-hold player-info-overlay :is(.sov-hover-card, .sov-hc) {
+  display: none !important;
+}
+
+/* H: what the order does, for a moment, under the top row. */
+.sov-army-banner {
+  position: fixed;
+  left: 50%;
+  top: 96px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 22px 10px 12px;
+  border-radius: var(--da-radius-ctl);
+  background: var(--da-surface-color);
+  box-shadow: var(--da-surface-shadow);
+  -webkit-backdrop-filter: var(--da-hud-fx);
+  backdrop-filter: var(--da-hud-fx);
+  color: var(--da-ink);
+  font: 600 16px/1.2 var(--da-font);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -12px) scale(0.96);
+}
+.sov-army-banner kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 32px;
+  height: 32px;
+  border-radius: var(--da-radius-key);
+  background: var(--da-pri-bg);
+  color: var(--da-pri-ink);
+  font: 800 16px/1 var(--da-font-num);
+  box-shadow: var(--da-pri-shadow);
+}
+.sov-army-banner.sab-in {
+  animation: sab-in var(--da-t-med) var(--da-spring) forwards;
+}
+.sov-army-banner.sab-out {
+  animation: sab-out 0.36s var(--da-ease) forwards;
+}
+@keyframes sab-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -12px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+@keyframes sab-out {
+  from {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -8px) scale(0.98);
+  }
+}
+:root.reduce-motion .sov-army-banner.sab-in {
+  animation: none;
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+:root.reduce-motion .sov-army-banner.sab-out {
+  animation: none;
+  opacity: 0;
+}
+
+/* Front hover: the forces on each side, beside the cursor. */
+.sov-front-odds {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: var(--da-radius-ctl);
+  background: var(--da-surface-color);
+  box-shadow:
+    inset 0 0 0 1.5px var(--da-acc),
+    0 4px 14px rgb(0 0 0 / 0.18);
+  color: var(--da-ink);
+  font: 700 15px/1 var(--da-font-num);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.15s var(--da-ease);
+}
+.sov-front-odds.sfo-on {
+  opacity: 1;
+}
+.sov-front-odds .sfo-you {
+  color: var(--da-acc);
+}
+.sov-front-odds .sfo-you.sfo-weak {
+  color: var(--da-bad);
+}
+.sov-front-odds .sfo-sep {
+  opacity: 0.6;
+}
+.sov-front-odds .sfo-them {
+  color: var(--da-sub);
+}
+
+/* A HUD card leaving the screen (e.g. the tutorial after its X). */
+.sov-leaving {
+  animation: sov-leave 0.22s var(--da-ease) forwards;
+  pointer-events: none;
+}
+@keyframes sov-leave {
+  to {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+}
+
+/* While an order from the command bar waits for its spot (move the army,
+   airlift, fleet), the pointer over the map is an aim ring with the
+   order's badge: the next click places it. OperationsPanel toggles the
+   body classes. Drawn in the direction's accent. */
+body.in-game.sov-armed-march #game-input-overlay,
+body.in-game.sov-army-hold #game-input-overlay {
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Ccircle cx='9' cy='9' r='6.5' fill='none' stroke='%23ffffff' stroke-width='4'/%3E%3Ccircle cx='9' cy='9' r='6.5' fill='none' stroke='%230b1120' stroke-width='2'/%3E%3Crect x='8' y='8' width='2' height='2' fill='%230b1120'/%3E%3Crect x='13' y='13' width='18' height='18' rx='6' fill='%23ffffff'/%3E%3Crect x='14' y='14' width='16' height='16' rx='5' fill='%230a84ff'/%3E%3Crect x='17.5' y='16.5' width='2' height='11' rx='1' fill='%23ffffff'/%3E%3Cpath d='M19.5 17 L27 19.3 L19.5 22.2 Z' fill='%23ffffff'/%3E%3C/svg%3E")
+      9 9,
+    crosshair !important;
+}
+body.in-game.sov-armed-airlift #game-input-overlay {
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Ccircle cx='9' cy='9' r='6' fill='none' stroke='%23ffffff' stroke-width='4'/%3E%3Ccircle cx='9' cy='9' r='6' fill='none' stroke='%230b1120' stroke-width='2'/%3E%3Crect x='8' y='8' width='2' height='2' fill='%230b1120'/%3E%3Crect x='14' y='14' width='17' height='17' rx='6' fill='%23ffffff'/%3E%3Crect x='15' y='15' width='15' height='15' rx='5' fill='%230a84ff'/%3E%3Cpath d='M22.5 17 L27 21 L24 21 L24 27 L21 27 L21 21 L18 21 Z' fill='%23ffffff'/%3E%3C/svg%3E")
+      9 9,
+    crosshair !important;
+}
+body.in-game.sov-armed-fleet #game-input-overlay {
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Ccircle cx='9' cy='9' r='6' fill='none' stroke='%23ffffff' stroke-width='4'/%3E%3Ccircle cx='9' cy='9' r='6' fill='none' stroke='%230b1120' stroke-width='2'/%3E%3Crect x='8' y='8' width='2' height='2' fill='%230b1120'/%3E%3Crect x='14' y='14' width='17' height='17' rx='6' fill='%23ffffff'/%3E%3Crect x='15' y='15' width='15' height='15' rx='5' fill='%230a84ff'/%3E%3Cpath d='M17.5 23 Q20 20.5 22.5 23 T27.5 23' fill='none' stroke='%23ffffff' stroke-width='2'/%3E%3Cpath d='M17.5 27 Q20 24.5 22.5 27 T27.5 27' fill='none' stroke='%23ffffff' stroke-width='2'/%3E%3Crect x='21.5' y='17' width='2' height='4' fill='%23ffffff'/%3E%3C/svg%3E")
+      9 9,
+    crosshair !important;
+}

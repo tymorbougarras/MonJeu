@@ -3647,6 +3647,16 @@
       "tagline_crise": "Conquer the Earth, one province at a time. Read the map, pick your fronts, strike at the right moment.",
       "tagline_dossier": "File no. 001: the conquest of the Earth, one province at a time."
     },
+    "hud": {
+      "build_hint": "Pick one, then click on your land to place it.",
+      "goal_leader": "{name} {pct}% (leading)",
+      "gold_per_min": "+{n}/min",
+      "rank": "#{rank} / {total} · {pct}% of the land",
+      "ranking": "Ranking",
+      "ranking_land": "land",
+      "send_attack": "Send to attack",
+      "traitor_for": "Traitor · {time}"
+    },
     "map_earth": "Earth",
     "map_earth_desc": "The whole Earth in high detail, with its islands, straits and rivers. Map by Patrick Plays Badly.",
     "my_color": "My colour",

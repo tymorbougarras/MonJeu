@@ -51,6 +51,8 @@ import { PlayerInfoOverlay } from "./layers/PlayerInfoOverlay";
 import { PlayerPanel } from "./layers/PlayerPanel";
 import { ReplayPanel } from "./layers/ReplayPanel";
 import { SettingsModal } from "./layers/SettingsModal";
+import { SovObjective } from "./layers/SovObjective";
+import { SovRanking } from "./layers/SovRanking";
 import { SpawnTimer } from "./layers/SpawnTimer";
 import { TopStats } from "./layers/TopStats";
 import { TutorialPanel } from "./layers/TutorialPanel";
@@ -125,6 +127,21 @@ export function createRenderer(
   }
   topStats.eventBus = eventBus;
   topStats.game = game;
+
+  // SovNation: the goal button, top centre (wide screens).
+  const objective = document.querySelector("sov-objective") as SovObjective;
+  if (!(objective instanceof SovObjective)) {
+    console.error("objective not found");
+  }
+  objective.game = game;
+
+  // SovNation: the ranking, bottom right (wide screens).
+  const ranking = document.querySelector("sov-ranking") as SovRanking;
+  if (!(ranking instanceof SovRanking)) {
+    console.error("ranking not found");
+  }
+  ranking.game = game;
+  ranking.eventBus = eventBus;
 
   const eventsDisplay = document.querySelector(
     "events-display",
@@ -418,6 +435,8 @@ export function createRenderer(
     gameRightSidebar,
     controlPanel,
     topStats,
+    objective,
+    ranking,
     playerInfo,
     new BottomHudTop(),
     winModal,

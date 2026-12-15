@@ -286,6 +286,15 @@ export class UnitDisplay extends LitElement implements Controller {
     typeof window.matchMedia === "function"
       ? window.matchMedia("(width < 64rem) and (orientation: portrait)")
       : null;
+  /**
+   * Wide screens (lg, not upright): the build dock, a column of the five
+   * categories on the left with the open one's list beside it (the art
+   * directions' layout, 15 Dec 2026).
+   */
+  private readonly dockQuery: MediaQueryList | null =
+    typeof window.matchMedia === "function"
+      ? window.matchMedia("(min-width: 64rem)")
+      : null;
   private windowListenersAttached = false;
   /**
    * A touch on a build button that may become a drag onto the map. It
@@ -657,6 +666,10 @@ export class UnitDisplay extends LitElement implements Controller {
     return this.sideBarQuery?.matches === true;
   }
 
+  private isDock(): boolean {
+    return !this.isSideBar() && this.dockQuery?.matches === true;
+  }
+
   /**
    * Track which end of the build bar still hides actions, so the fade can
    * point at it. The bar only scrolls where it does not fit, so on a big
@@ -749,7 +762,7 @@ export class UnitDisplay extends LitElement implements Controller {
     const zoom = root.currentCSSZoom ?? 1;
     const center = this._tooltipCenter * zoom;
     const margin = 8;
-    if (this.isSideBar()) {
+    if (this.isSideBar() || this.isDock()) {
       let top = rootBounds.top + center - tooltipBounds.height / 2;
       const maxTop = window.innerHeight - margin - tooltipBounds.height;
       if (top > maxTop) top = maxTop;
@@ -937,6 +950,7 @@ export class UnitDisplay extends LitElement implements Controller {
       return null;
     }
     const needs = this.needs;
+    if (this.isDock()) return this.renderDock(needs);
     // A row in the bottom panel: below the control panel from lg up, above
     // it on landscape phones (index.html orders it), spread over the panel's
     // width there. Below lg in portrait (side-bar) it is a column on the
@@ -965,10 +979,92 @@ export class UnitDisplay extends LitElement implements Controller {
   }
 
   /**
+   * Wide screens: the dock (the five categories, always there, the open one
+   * marked) and, beside it, the open category's list: each item a row with
+   * its icon, its name, and its price or what it waits for. The tutorial
+   * shows its one item in the list. The items are the bar's tiles, laid out
+   * as rows by styles/da/hud.css, so hover cards, drags and hotkeys work the
+   * same.
+   */
+  private renderDock(needs: BuildNeeds) {
+    const keys = Platform.hasKeyboard;
+    const open = this.tutorialMode
+      ? null
+      : (this.uiState.buildCategory ?? null);
+    const category = open === null ? null : (BUILD_CATEGORIES[open] ?? null);
+    const showList = this.tutorialMode || category !== null;
+    return html`
+      <div
+        class="unit-display-root sov-build ${showList ? "is-open" : ""}"
+        data-radial-click-through
+        @contextmenu=${(event: Event) => event.preventDefault()}
+      >
+        ${
+          this.tutorialMode
+            ? nothing
+            : html`<div class="sov-dock" role="toolbar">
+                ${BUILD_CATEGORIES.map((c, i) =>
+                  this.renderCategoryTile(
+                    c,
+                    i,
+                    keys ? `${i + 1}` : "",
+                    i === open,
+                  ),
+                )}
+              </div>`
+        }
+        ${
+          showList
+            ? html`<section class="sov-fly">
+                <header class="sov-fly-head">
+                  <b
+                    >${
+                      category !== null
+                        ? translateText(`build_category.${category.key}`)
+                        : translateText("unit_type.atom_bomb")
+                    }</b
+                  >
+                  ${
+                    category !== null
+                      ? html`<button
+                          type="button"
+                          class="sov-fly-close"
+                          aria-label=${translateText("build_menu.back")}
+                          title=${keys ? `${translateText("build_menu.back")} (Esc)` : ""}
+                          @click=${() => {
+                            this.inputHandler.setGhostStructure(
+                              null,
+                              "GUIclick",
+                            );
+                            this.openCategory(null);
+                          }}
+                        >
+                          <of-icon name="close" size="10"></of-icon>
+                        </button>`
+                      : nothing
+                  }
+                </header>
+                <div class="unit-display-scroll sov-fly-scroll">
+                  <div class="unit-display-grid sov-fly-list">
+                    ${this.renderBarItems(needs, true)}
+                  </div>
+                </div>
+                <p class="sov-fly-hint">
+                  ${translateText("sovnation.hud.build_hint")}
+                </p>
+              </section>`
+            : nothing
+        }
+        ${this.renderUnitTooltip(needs)}
+      </div>
+    `;
+  }
+
+  /**
    * The bar's tiles: the five categories, or, inside one, a back tile and
    * its items numbered 1–9. The tutorial shows its one item flat.
    */
-  private renderBarItems(needs: BuildNeeds) {
+  private renderBarItems(needs: BuildNeeds, dock = false) {
     const keys = Platform.hasKeyboard;
     if (this.tutorialMode) {
       return this.renderUnitItem(
@@ -999,7 +1095,7 @@ export class UnitDisplay extends LitElement implements Controller {
         hotkey,
         needs,
       );
-    })}${this.renderBackTile(category, keys)}`;
+    })}${dock ? nothing : this.renderBackTile(category, keys)}`;
   }
 
   private openCategory(index: number | null) {
@@ -1016,6 +1112,7 @@ export class UnitDisplay extends LitElement implements Controller {
     category: BuildCategory,
     index: number,
     hotkey: string,
+    isOpen = false,
   ) {
     const shown = category.items.some(
       (item) => item.kind !== "unit" || this.isUnitDisplayed(item.type),
@@ -1024,7 +1121,7 @@ export class UnitDisplay extends LitElement implements Controller {
     const name = translateText(`build_category.${category.key}`);
     return html`
       <div
-        class="flex flex-col items-center relative unit-display-category"
+        class="flex flex-col items-center relative unit-display-category ${isOpen ? "is-open" : ""}"
         data-category=${category.key}
         style="--i:${index}"
       >
@@ -1032,7 +1129,16 @@ export class UnitDisplay extends LitElement implements Controller {
           class="${TILE} ${TILE_SELECTION.idle} ${hotkey ? "" : KEYLESS.tile}"
           role="button"
           aria-label=${name}
-          @click=${() => this.openCategory(index)}
+          aria-pressed=${isOpen}
+          @click=${() => {
+            // In the dock a second click on the open category folds it.
+            if (isOpen) {
+              this.inputHandler.setGhostStructure(null, "GUIclick");
+              this.openCategory(null);
+            } else {
+              this.openCategory(index);
+            }
+          }}
         >
           <div class="${CONTENT} ${hotkey ? COLUMNS.two : COLUMNS.one}">
             <of-icon
@@ -1421,10 +1527,13 @@ export class UnitDisplay extends LitElement implements Controller {
         : [this.unbuildableReason(unitType, state, needs)]),
     ].join(", ");
 
+    const dock = this.isDock();
     return html`
       <div
         class="flex flex-col items-center relative"
         data-unit=${structureKey}
+        data-build-state=${state}
+        style="--afford:${affordShare(needs.gold, price, state)}"
         @mouseenter=${(event: MouseEvent) => {
           const item = event.currentTarget as HTMLElement;
           this.cancelTooltipClose();
@@ -1491,6 +1600,7 @@ export class UnitDisplay extends LitElement implements Controller {
               number !== null && state !== "locked"
                 ? html`<span
                     data-unit-count
+                    ?data-empty=${number === 0}
                     class="${COUNT} ${ICON_STATE[state]} ${
                       number === 0 ? COUNT_EMPTY : ""
                     }"
@@ -1511,8 +1621,15 @@ export class UnitDisplay extends LitElement implements Controller {
           </div>
         </div>
         <span class="unit-display-name" data-build-state=${state}
-          >${this.shortName(structureKey, name)}</span
+          >${dock ? name : this.shortName(structureKey, name)}</span
         >
+        ${
+          dock
+            ? html`<span class="unit-display-desc"
+                >${translateText("build_menu.desc." + structureKey)}</span
+              >`
+            : nothing
+        }
         ${
           state === "locked"
             ? html`<span class="unit-display-lock-note"
@@ -1650,7 +1767,17 @@ export class UnitDisplay extends LitElement implements Controller {
     let left: number;
     let top: number;
     let placement: string;
-    if (sideBar) {
+    if (this.isDock()) {
+      // Right of the list, centred on the row.
+      const list = this.querySelector<HTMLElement>(".sov-fly");
+      const edge = list?.getBoundingClientRect().right ?? itemBounds.right;
+      left = (edge - (rootBounds?.left ?? 0)) / zoom + 12;
+      top =
+        (itemBounds.top + itemBounds.height / 2 - (rootBounds?.top ?? 0)) /
+        zoom;
+      placement = "-translate-y-1/2 max-w-[18rem]";
+      this._tooltipCenter = top;
+    } else if (sideBar) {
       // Left of the item, centred on it, so it doesn't cover the bar.
       left = (itemBounds.left - (rootBounds?.left ?? 0)) / zoom - 6;
       top =

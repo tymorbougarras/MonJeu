@@ -1,0 +1,336 @@
+/* SovNation Operations and Fronts columns: their layout from the 15 Dec
+   overhaul (phones, short windows, the Fronts list), drawn with the art
+   direction's tokens (the --hud-* names are mapped in hud.css). From lg the
+   Operations buttons live in the command bar and Fronts on the right
+   (hud.css, hud-feed.css), which override this. */
+
+/* SovNation Operations (right edge) and Fronts (left edge): two slim glass
+   columns at mid-height, clear of the top and bottom HUD rows. */
+body.in-game operations-panel {
+  position: fixed;
+  right: calc(10px + env(safe-area-inset-right));
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 190;
+  pointer-events: none;
+}
+body.in-game fronts-panel {
+  position: fixed;
+  left: calc(10px + env(safe-area-inset-left));
+  top: 46%;
+  transform: translateY(-50%);
+  z-index: 190;
+  pointer-events: none;
+  /* Slides under the leaderboard when it opens (FrontsPanel.place). */
+  transition: top var(--hud-fast) var(--hud-ease);
+}
+body.in-game .ops-column {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+body.in-game .ops-locate {
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  color: rgb(var(--hud-text));
+  background:
+    radial-gradient(
+      120% 90% at 50% 0%,
+      rgb(var(--hud-fg) / 0.18),
+      transparent 60%
+    ),
+    linear-gradient(180deg, var(--hud-ibtn-top), var(--hud-ibtn-bottom));
+  box-shadow:
+    inset 0 0 0 1px rgb(var(--hud-fg) / 0.14),
+    0 8px 18px -6px rgb(0 0 0 / 0.25);
+  transition: transform var(--hud-fast) var(--hud-ease);
+}
+body.in-game .ops-locate:hover {
+  transform: translateY(-1px) scale(1.05);
+  background:
+    radial-gradient(
+      120% 90% at 50% 0%,
+      rgb(var(--hud-fg) / 0.22),
+      transparent 60%
+    ),
+    var(--da-pri-bg);
+}
+body.in-game .ops-panel,
+body.in-game .fronts-panel {
+  pointer-events: auto;
+  width: 212px;
+  padding: 8px;
+  border-radius: var(--hud-radius);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: rgb(var(--hud-text));
+  animation: var(--animate-hud-rise);
+}
+body.in-game .fronts-panel {
+  width: 248px;
+}
+/* Small screens (phones, short windows): both columns start folded
+   (OperationsPanel/FrontsPanel read compactHud()), stay narrower, and an
+   opened one scrolls inside the screen instead of running past it. */
+@media (max-width: 640px), (max-height: 560px) {
+  body.in-game .ops-panel,
+  body.in-game .fronts-panel {
+    width: min(212px, 48vw);
+    max-height: calc(100dvh - 120px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  body.in-game .ops-panel.is-closed,
+  body.in-game .fronts-panel.is-closed {
+    width: auto;
+  }
+  body.in-game .ops-locate {
+    width: 36px;
+    height: 36px;
+  }
+}
+/* Upright phones: the build column owns the right edge, so Operations moves
+   to the bottom left, above the bottom bar, and opens upwards; Fronts sits
+   higher on the left to leave it room. */
+@media (width < 64rem) and (orientation: portrait) {
+  body.in-game operations-panel {
+    right: auto;
+    left: calc(10px + env(safe-area-inset-left));
+    top: auto;
+    bottom: calc(72px + env(safe-area-inset-bottom));
+    transform: none;
+  }
+  body.in-game .ops-column {
+    flex-direction: column-reverse;
+    align-items: flex-start;
+  }
+  body.in-game fronts-panel {
+    top: 28%;
+  }
+}
+body.in-game .ops-panel.is-closed,
+body.in-game .fronts-panel.is-closed {
+  width: auto;
+}
+body.in-game .ops-head,
+body.in-game .fronts-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 4px;
+  /* The club's condensed capitals, cream. */
+  font-family: var(--font-title);
+  font-weight: 400;
+  font-size: 24px;
+  line-height: 1;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--hud-title);
+}
+body.in-game .fronts-head {
+  justify-content: flex-start;
+}
+body.in-game .ops-chevron {
+  transition: transform var(--hud-fast) var(--hud-ease);
+  transform: rotate(90deg);
+}
+body.in-game .ops-panel.is-closed .ops-chevron {
+  transform: rotate(180deg);
+}
+body.in-game .ops-troops {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  padding: 0 4px;
+}
+body.in-game .ops-troops span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+body.in-game .ops-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+body.in-game .ops-chip {
+  flex: 1 0 auto;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  border: 1px solid var(--hud-hairline);
+  background: linear-gradient(
+    180deg,
+    var(--hud-chip-top),
+    var(--hud-chip-bottom)
+  );
+  transition:
+    transform var(--hud-fast) var(--hud-ease),
+    border-color var(--hud-fast) var(--hud-ease);
+}
+body.in-game .ops-chip:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--hud-hairline-strong);
+}
+body.in-game .ops-chip.is-picked {
+  border-color: var(--da-acc);
+  background: var(--da-acc-soft);
+}
+body.in-game .ops-chip:disabled {
+  opacity: 0.4;
+}
+body.in-game .ops-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 999px;
+  text-align: start;
+  font-size: 13px;
+  border: 1px solid var(--hud-hairline);
+  background: linear-gradient(
+    180deg,
+    var(--hud-chip-top),
+    var(--hud-chip-bottom)
+  );
+  transition:
+    transform var(--hud-fast) var(--hud-ease),
+    background var(--hud-fast) var(--hud-ease),
+    box-shadow var(--hud-fast) var(--hud-ease);
+}
+body.in-game .ops-btn:hover:not(:disabled) {
+  transform: translateX(-2px);
+  border-color: var(--hud-hairline-strong);
+}
+body.in-game .ops-btn.is-armed {
+  background: var(--da-pri-bg);
+  box-shadow:
+    0 0 0 2px rgb(var(--da-acc-rgb) / 0.35),
+    0 6px 16px -6px rgb(var(--da-acc-rgb) / 0.5);
+}
+body.in-game .ops-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+body.in-game .ops-label {
+  flex: 1;
+}
+body.in-game .ops-key {
+  font-size: 10px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: rgb(var(--hud-fg) / 0.12);
+}
+body.in-game .ops-fleet {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 2px;
+}
+body.in-game .ops-armed-hint {
+  font-size: 11px;
+  color: rgb(var(--hud-text) / 0.65);
+  padding: 0 4px;
+}
+
+body.in-game .fronts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: min(40vh, calc(var(--fronts-max, 100vh) - 44px));
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+body.in-game .fronts-go {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  width: 100%;
+  padding: 4px 6px;
+  border-radius: var(--hud-radius-sm);
+  font-size: 12px;
+  background: rgb(var(--hud-fg) / 0.03);
+  border: 1px solid transparent;
+  transition:
+    background var(--hud-fast) var(--hud-ease),
+    border-color var(--hud-fast) var(--hud-ease);
+}
+body.in-game .fronts-go:hover {
+  background: rgb(var(--hud-fg) / 0.08);
+  border-color: var(--hud-hairline-strong);
+}
+body.in-game .fronts-row.is-in .fronts-go {
+  background: linear-gradient(
+    90deg,
+    rgb(142 26 60 / 0.55),
+    rgb(142 26 60 / 0.15)
+  );
+  border-color: rgb(220 80 110 / 0.5);
+}
+body.in-game .fronts-row.is-out .fronts-go {
+  background: linear-gradient(
+    90deg,
+    rgb(139 63 217 / 0.4),
+    rgb(139 63 217 / 0.1)
+  );
+}
+body.in-game .fronts-row.is-ally .fronts-go {
+  background: rgb(215 180 106 / 0.12);
+}
+body.in-game .fronts-swatch {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.4);
+}
+/* The attacker on the first line, then the target with the troops and the
+   focus eye: each name gets the whole width, so few are cut. */
+body.in-game .fronts-pair,
+body.in-game .fronts-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+body.in-game .fronts-name {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: start;
+}
+body.in-game .fronts-arrow {
+  opacity: 0.6;
+  flex: none;
+  margin-inline-start: 2px;
+}
+body.in-game .fronts-troops,
+body.in-game .fronts-eye {
+  flex: none;
+}
+body.in-game .fronts-troops {
+  margin-inline-start: auto;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+body.in-game .fronts-eye {
+  flex: none;
+  opacity: 0.7;
+}
+body.in-game .fronts-more {
+  font-size: 11px;
+  opacity: 0.6;
+  padding: 0 6px;
+}

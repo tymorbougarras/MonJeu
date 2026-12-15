@@ -1,4 +1,5 @@
 import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
 import {
   EventBus,
   type EventConstructor,
@@ -14,12 +15,16 @@ import { TICKS_PER_SECOND } from "../GameTicks";
 import { OnboardingLowTroopsEvent } from "../Onboarding";
 import { TutorialHighlight, TutorialHighlightEvent } from "../Tutorial";
 
+/** How far back the gold income per minute looks, in game ticks. */
+const GOLD_WINDOW_TICKS = 60 * TICKS_PER_SECOND;
+
 /**
- * SovNation: the left of the top bar on wide screens (lg+): your country,
- * your troops against their cap with the growth per second, and your gold.
- * The bottom control panel drops those readouts at that width (it keeps the
- * attack share), so each figure is shown once, where the eye starts.
- * Below lg the control panel keeps them and this stays hidden.
+ * SovNation: your nation card, top left on wide screens (lg+). Your flag
+ * (or your colour), your name, your place among the living nations and
+ * your share of the land; your troops against their cap with the bar of
+ * what is home and what is out attacking, and how many join each second;
+ * your gold and what it brings in per minute. Below lg the bottom control
+ * panel keeps those readouts and this stays hidden.
  */
 @customElement("sov-top-stats")
 export class TopStats extends LitElement implements Controller {
@@ -28,16 +33,22 @@ export class TopStats extends LitElement implements Controller {
 
   @state() private name = "";
   @state() private color = "";
+  @state() private flag = "";
+  @state() private rank = 0;
+  @state() private alive = 0;
+  @state() private share = 0;
   @state() private troops = 0;
   @state() private maxTroops = 0;
   @state() private attacking = 0;
   @state() private rate = 0;
   @state() private gold = 0n;
+  @state() private goldPerMin = 0;
   @state() private visible = false;
   @state() private highlight: TutorialHighlight | null = null;
   @state() private lowTroops = false;
 
   private unsubscribe: (() => void)[] = [];
+  private earned: { tick: number; gold: number }[] = [];
 
   createRenderRoot() {
     return this;
@@ -63,6 +74,7 @@ export class TopStats extends LitElement implements Controller {
   dispose() {
     for (const off of this.unsubscribe) off();
     this.unsubscribe = [];
+    this.earned = [];
   }
 
   tick() {
@@ -76,15 +88,56 @@ export class TopStats extends LitElement implements Controller {
     this.visible = true;
     this.name = me.displayName();
     this.color = me.territoryColor().toHex();
+    this.flag = me.cosmetics.flag ? assetUrl(me.cosmetics.flag) : "";
     this.troops = me.troops();
     this.maxTroops = config.maxTroops(me);
     this.attacking = me.outgoingAttacks().reduce((sum, a) => sum + a.troops, 0);
     this.rate = config.troopIncreaseRate(me) * TICKS_PER_SECOND;
     this.gold = me.gold();
+
+    const mine = me.numTilesOwned();
+    let ahead = 0;
+    let alive = 0;
+    for (const p of game.playerViews()) {
+      if (!p.isAlive()) continue;
+      alive++;
+      if (p.numTilesOwned() > mine) ahead++;
+    }
+    this.rank = ahead + 1;
+    this.alive = alive;
+    const land =
+      (game.numLandTiles?.() ?? 0) - (game.numTilesWithFallout?.() ?? 0);
+    this.share = land > 0 ? (mine / land) * 100 : 0;
+
+    // Gold brought in per minute, over the last game minute.
+    const tick = game.ticks();
+    const earned = Number(me.goldEarned());
+    const last = this.earned[this.earned.length - 1];
+    if (last !== undefined && last.tick > tick) this.earned = [];
+    this.earned.push({ tick, gold: earned });
+    while (
+      this.earned.length > 2 &&
+      this.earned[1].tick <= tick - GOLD_WINDOW_TICKS
+    ) {
+      this.earned.shift();
+    }
+    const first = this.earned[0];
+    const span = tick - first.tick;
+    this.goldPerMin =
+      span >= 5 * TICKS_PER_SECOND
+        ? ((earned - first.gold) / span) * 60 * TICKS_PER_SECOND
+        : 0;
   }
 
   private hl(target: TutorialHighlight): string {
     return this.highlight === target ? "tutorial-highlight" : "";
+  }
+
+  private pct(v: number): string {
+    return v.toLocaleString(document.documentElement.lang || "en", {
+      minimumFractionDigits: v < 10 ? 1 : 0,
+      maximumFractionDigits: v < 10 ? 1 : 0,
+    });
   }
 
   render() {
@@ -93,44 +146,61 @@ export class TopStats extends LitElement implements Controller {
     const home = Math.min(100, (this.troops / cap) * 100);
     const out = Math.min(100 - home, (this.attacking / cap) * 100);
     const sign = this.rate < 0 ? "−" : "+";
+    const initial = [...this.name.trim()][0]?.toUpperCase() ?? "?";
     return html`
-      <div class="sov-top-stats" translate="no">
-        <span class="sov-top-country" title=${this.name}>
-          <span class="sov-top-swatch" style="background:${this.color}"></span>
-          <span class="sov-top-name">${this.name}</span>
+      <div class="sov-nation" translate="no">
+        <span class="sov-nation-avatar" style="--nation:${this.color}">
+          ${
+            this.flag
+              ? html`<img src=${this.flag} alt="" draggable="false" />`
+              : initial
+          }
         </span>
+        <span class="sov-nation-who">
+          <b title=${this.name}>${this.name}</b>
+          <span
+            >${translateText("sovnation.hud.rank", {
+              rank: this.rank,
+              total: this.alive,
+              pct: this.pct(this.share),
+            })}</span
+          >
+        </span>
+        <span class="sov-nation-sep"></span>
         <span
-          class="sov-top-troops ${this.hl("troops")}"
+          class="sov-nation-stat sov-nation-troops ${this.hl("troops")}"
           ?data-alert=${this.lowTroops}
           title=${translateText("sovnation.top_troops_hint")}
         >
-          <of-icon name="troops" size="16"></of-icon>
-          <span class="sov-top-figures">
-            <span class="sov-top-value"
-              >${renderTroops(this.troops)}<span class="sov-top-cap">
-                / ${renderTroops(this.maxTroops)}</span
-              ></span
+          <span class="sov-nation-v">
+            <of-icon name="troops" size="18"></of-icon>
+            <span class="da-num">${renderTroops(this.troops)}</span>
+            <small>/ ${renderTroops(this.maxTroops)}</small>
+            <span
+              class="sov-nation-rate ${this.hl("troop_rate")}"
+              ?data-falling=${this.rate < 0}
+              >${sign}${renderTroops(Math.abs(this.rate))}/s</span
             >
-            <span class="sov-top-bar">
-              <span class="sov-top-fill" style="width:${home}%"></span>
-              <span
-                class="sov-top-fill is-out"
-                style="left:${home}%;width:${out}%"
-              ></span>
-            </span>
           </span>
-          <span
-            class="sov-top-rate ${this.hl("troop_rate")}"
-            ?data-falling=${this.rate < 0}
-            >${sign}${renderTroops(Math.abs(this.rate))}/s</span
-          >
+          <span class="sov-nation-bar">
+            <i style="width:${home}%"></i>
+            <i class="is-out" style="left:${home}%;width:${out}%"></i>
+          </span>
         </span>
+        <span class="sov-nation-sep"></span>
         <span
-          class="sov-top-gold ${this.hl("gold")}"
+          class="sov-nation-stat sov-nation-gold ${this.hl("gold")}"
           title=${translateText("sovnation.top_gold_hint")}
         >
-          <of-icon name="gold" size="16"></of-icon>
-          <span class="sov-top-value">${renderNumber(this.gold)}</span>
+          <span class="sov-nation-v">
+            <of-icon name="gold" size="18"></of-icon>
+            <span class="da-num">${renderNumber(this.gold)}</span>
+          </span>
+          <small
+            >${translateText("sovnation.hud.gold_per_min", {
+              n: renderNumber(Math.max(0, Math.round(this.goldPerMin))),
+            })}</small
+          >
         </span>
       </div>
     `;

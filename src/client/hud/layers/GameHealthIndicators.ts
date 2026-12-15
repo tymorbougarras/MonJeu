@@ -118,33 +118,30 @@ export class GameHealthIndicators extends LitElement {
       display: flex;
       gap: 2px;
     }
-    /* SovNation: an ink-glass pill with the icon and its name, so it reads
-       as a warning and not as a mystery button. */
+    /* SovNation: a small pill in the art direction's own surface (the
+       --da-* tokens of styles/da/tokens.css reach in here), the warning's
+       icon in its warning colour and its name. */
     button {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      height: 34px;
+      height: 32px;
       padding: 0 12px 0 9px;
-      border: 1px solid rgb(215 180 106 / 0.45);
-      border-radius: 999px;
-      background: linear-gradient(
-        180deg,
-        rgb(38 26 48 / 0.92),
-        rgb(16 10 24 / 0.94)
-      );
-      box-shadow:
-        0 8px 22px -8px rgb(0 0 0 / 0.6),
-        inset 0 1px 0 rgb(255 255 255 / 0.06);
-      color: #f1d99a;
-      font: 600 12px/1 inherit;
+      border: 0;
+      border-radius: var(--da-radius-ctl, 999px);
+      background: var(--da-surface-color, rgb(255 255 255 / 0.8));
+      -webkit-backdrop-filter: var(--da-hud-fx, none);
+      backdrop-filter: var(--da-hud-fx, none);
+      box-shadow: var(--da-surface-shadow, 0 6px 18px rgb(0 0 0 / 0.2));
+      color: var(--da-warn, #b45309);
+      font: 600 12px/1 var(--da-font, inherit);
       cursor: help;
       pointer-events: auto;
       touch-action: manipulation;
-      animation: rise 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      animation: var(--da-anim-pop, rise 240ms ease both);
     }
     button span {
-      color: #f3ece1;
+      color: var(--da-ink, #111);
       white-space: nowrap;
     }
     @keyframes rise {
@@ -154,7 +151,7 @@ export class GameHealthIndicators extends LitElement {
       }
     }
     button:focus-visible {
-      outline: 2px solid white;
+      outline: 2px solid var(--da-acc, white);
       outline-offset: 2px;
     }
     svg {
@@ -168,17 +165,20 @@ export class GameHealthIndicators extends LitElement {
     }
     [role="tooltip"] {
       position: absolute;
-      top: 42px;
-      left: 50%;
-      transform: translateX(-50%);
+      top: var(--gh-tip-top, 42px);
+      bottom: var(--gh-tip-bottom, auto);
+      left: var(--gh-tip-left, 50%);
+      transform: translateX(var(--gh-tip-x, -50%));
       width: max-content;
       max-width: min(260px, calc(100vw - 24px));
       padding: 8px 12px;
-      border-radius: 12px;
-      border: 1px solid rgb(241 220 166 / 0.16);
-      background: rgb(22 14 32 / 0.96);
-      color: #f3ece1;
+      border-radius: var(--da-radius-md, 12px);
+      background: var(--da-surface-solid, #fff);
+      box-shadow: var(--da-surface-shadow, 0 6px 18px rgb(0 0 0 / 0.2));
+      color: var(--da-ink, #111);
+      font-family: var(--da-font, inherit);
       text-align: center;
+      animation: var(--da-anim-pop, none);
     }
   `;
 

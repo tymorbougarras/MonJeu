@@ -566,6 +566,7 @@
              column and the tutorial panel: below sm both sit just over the
              panel, where the popup opens. -->
         <div
+          id="sov-command-bar"
           class="flex flex-col pointer-events-auto hud-panel side-bar:backdrop-blur-none sm:rounded-tr-lg sm:max-lg:landscape:rounded-tr-none sm:max-lg:landscape:rounded-tl-lg lg:rounded-t-lg min-[1200px]:rounded-lg order-3 sm:order-none z-10 has-[[data-ratio-popup]]:z-30 has-[.unit-display-tooltip]:z-30 max-[1200px]:-mb-[env(safe-area-inset-bottom)] max-lg:-ml-[env(safe-area-inset-left)] sm:max-lg:landscape:ml-0 max-sm:-mr-[env(safe-area-inset-right)] sm:max-lg:landscape:-mr-[env(safe-area-inset-right)]"
         >
           <control-panel
@@ -599,6 +600,7 @@
            carry buttons, so they stay whole, and scroll only when they alone
            are taller than the column. -->
       <div
+        id="sov-feed"
         class="flex flex-col justify-end min-w-0 min-h-0 pointer-events-none order-2 sm:order-none z-20 sm:flex-1 sm:self-stretch sm:side-bar:pr-9 sm:max-lg:landscape:-ml-[env(safe-area-inset-left)] sm:max-lg:landscape:-mb-[env(safe-area-inset-bottom)] lg:col-start-3"
       >
         <div
@@ -641,21 +643,16 @@
     <div
       class="hidden in-[.in-game]:block fixed top-0 inset-x-0 z-[1100] h-[calc(env(safe-area-inset-top)+12px)] bg-neutral-800/1 pointer-events-none"
     ></div>
-    <!-- Top HUD: below lg each piece is fixed on its own. From lg
-         (SovNation overhaul) one bar runs along the top: your country,
-         troops and gold on the left, the goal in the middle, the clock and
-         the buttons on the right (game-right-sidebar dissolves into it).
-         Under it one row, leaderboard | card | replay panel: the card is
-         centered when it fits and shifts right or narrows to clear the open
-         leaderboard instead of covering it. -->
-    <div
-      class="[body:not(.in-game)_&]:hidden! contents lg:fixed lg:top-0 lg:inset-x-0 lg:z-1000 lg:flex lg:flex-col lg:gap-2 lg:pointer-events-none"
-    >
-      <div
-        id="sov-top-bar"
-        class="hud-panel contents lg:hud-zoom lg:flex lg:items-center lg:gap-5 lg:mx-2 lg:mt-2 lg:h-12 lg:px-3 lg:pointer-events-auto"
-      >
-        <sov-top-stats class="hidden lg:block lg:shrink-0"></sov-top-stats>
+    <!-- Top HUD: below lg each piece is fixed on its own. From lg (the
+         three art directions, 15 Dec 2026) the top row is three islands:
+         your nation card on the left, the goal button in the middle, the
+         clock and the buttons on the right (game-right-sidebar). The rest
+         of the wide-screen layout is in styles/da/hud.css: the ranking
+         bottom right, the hover card by the cursor. -->
+    <div class="[body:not(.in-game)_&]:hidden! contents">
+      <div id="sov-top-bar" class="contents">
+        <sov-top-stats class="hidden lg:block"></sov-top-stats>
+        <sov-objective class="hidden lg:block"></sov-objective>
         <div
           id="game-right-hud"
           style="margin-top: var(--game-health-offset, 0px)"
@@ -664,19 +661,12 @@
           <game-right-sidebar></game-right-sidebar>
         </div>
       </div>
-      <div
-        class="contents lg:grid lg:grid-cols-[minmax(max-content,1fr)_minmax(0,max-content)_minmax(max-content,1fr)] lg:items-start lg:pointer-events-none"
-      >
-        <game-left-sidebar
-          class="hud-zoom lg:col-start-1 lg:justify-self-start"
-        ></game-left-sidebar>
-        <player-info-overlay
-          class="hud-zoom lg:col-start-2 lg:min-w-0"
-        ></player-info-overlay>
-        <replay-panel
-          class="hud-zoom max-lg:fixed max-lg:top-24 max-lg:right-0 max-lg:z-1000 lg:col-start-3 lg:justify-self-end lg:pointer-events-auto"
-        ></replay-panel>
-      </div>
+      <game-left-sidebar class="hud-zoom"></game-left-sidebar>
+      <sov-ranking class="hidden lg:block"></sov-ranking>
+      <player-info-overlay class="hud-zoom"></player-info-overlay>
+      <replay-panel
+        class="hud-zoom max-lg:fixed max-lg:top-24 max-lg:right-0 max-lg:z-1000"
+      ></replay-panel>
     </div>
     <settings-modal class="hud-zoom"></settings-modal>
     <!-- The in-game settings modal: the same component as #page-settings, but
