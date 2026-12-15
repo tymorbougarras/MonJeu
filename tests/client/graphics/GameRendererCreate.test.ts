@@ -52,6 +52,7 @@ const HUD_TAGS = [
   "operations-panel",
   "fronts-panel",
   "cheat-panel",
+  "sov-top-stats",
 ] as const;
 
 describe("createRenderer", () => {

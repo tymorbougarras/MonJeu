@@ -540,6 +540,12 @@
           <control-panel
             class="w-full side-bar:rounded-[inherit] side-bar:hud-backdrop"
           ></control-panel>
+          <!-- SovNation: Operations (army G/H, airlift, fleet). From lg a
+               row of the command bar, between the attack share and the
+               build tabs; below lg a column fixed on the right edge. -->
+          <operations-panel
+            class="[body:not(.in-game)_&]:hidden!"
+          ></operations-panel>
           <unit-display
             class="block w-full max-lg:landscape:order-first side-bar:w-auto side-bar:fixed side-bar:top-1/2 side-bar:-translate-y-1/2 side-bar:right-[env(safe-area-inset-right)]"
           ></unit-display>
@@ -583,10 +589,8 @@
     <!-- Game modals and overlays -->
     <emoji-table class="hud-zoom"></emoji-table>
     <build-menu class="hud-zoom"></build-menu>
-    <!-- SovNation: Operations on the right edge, the Fronts list on the left. -->
-    <operations-panel
-      class="hud-zoom [body:not(.in-game)_&]:hidden!"
-    ></operations-panel>
+    <!-- SovNation: the Fronts list on the left (Operations is in the
+         bottom HUD). -->
     <fronts-panel
       class="hud-zoom [body:not(.in-game)_&]:hidden!"
     ></fronts-panel>

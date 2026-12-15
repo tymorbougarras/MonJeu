@@ -97,6 +97,10 @@ export interface TutorialStep {
   isDone?: (ctx: TutorialContext) => boolean;
 }
 
+// SovNation (15 Dec 2026 overhaul): the guide is the basics only, about ten
+// steps. The growth rate, the info-only stops after each building, boats,
+// warships, silos and every bomb were cut: they are found by playing, and 22
+// steps kept the panel on screen for most of a game.
 export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   // Waits out the multiplayer spawn timer too: the next step asks the
   // player to expand, which is impossible until the game actually starts.
@@ -109,7 +113,6 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     isDone: (c) => c.attacking,
   },
   { id: "troops", highlight: "troops", manual: true },
-  { id: "troop_rate", highlight: "troop_rate", manual: true },
   {
     id: "attack_ratio",
     highlight: "attack_ratio",
@@ -148,29 +151,12 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     isDone: (c) => c.allied,
   },
   {
-    id: "alliance_info",
-    bullets: ["alliance_info", "traitor_info"],
-    applies: (c) => c.nationsExist && !c.alliancesDisabled,
-    manual: true,
-  },
-  {
     id: "buy_factory",
     highlight: "factory",
     unit: UnitType.Factory,
     hotkey: "buildFactory",
     applies: (c) => !c.factoryDisabled,
     isDone: (c) => c.factories > 0,
-  },
-  {
-    id: "factory_info",
-    applies: (c) => !c.factoryDisabled,
-    manual: true,
-  },
-  // Boats are free, so no earn-gold gating; done once one of ours is afloat.
-  {
-    id: "send_boat",
-    applies: (c) => !c.boatsDisabled,
-    isDone: (c) => c.boatSent,
   },
   {
     id: "buy_port",
@@ -181,70 +167,12 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     isDone: (c) => c.ports > 0,
   },
   {
-    id: "port_info",
-    bullets: ["port_info_ships", "port_info_warships"],
-    applies: (c) => !c.portDisabled,
-    manual: true,
-  },
-  {
     id: "buy_defense_post",
     highlight: "defense_post",
     unit: UnitType.DefensePost,
     hotkey: "buildDefensePost",
     applies: (c) => !c.defensePostDisabled,
     isDone: (c) => c.defensePosts > 0,
-  },
-  // Warships are built from ports, so this step needs one.
-  {
-    id: "buy_warship",
-    highlight: "warship",
-    unit: UnitType.Warship,
-    hotkey: "buildWarship",
-    applies: (c) => !c.warshipDisabled && !c.portDisabled,
-    isDone: (c) => c.warships > 0,
-  },
-  {
-    id: "buy_silo",
-    highlight: "silo",
-    unit: UnitType.MissileSilo,
-    hotkey: "buildMissileSilo",
-    applies: (c) => !c.siloDisabled,
-    isDone: (c) => c.silos > 0,
-  },
-  // Waits (via the earn-gold text) until the bomb is affordable, then asks
-  // for a launch; done as soon as one of ours is in flight.
-  {
-    id: "launch_atom",
-    highlight: "atom",
-    unit: UnitType.AtomBomb,
-    hotkey: "buildAtomBomb",
-    applies: (c) => !c.siloDisabled && !c.atomDisabled,
-    isDone: (c) => c.atomLaunched,
-  },
-  // One stop per weapon, each highlighting its spot in the unit hotbar.
-  {
-    id: "atom_info",
-    highlight: "atom",
-    applies: (c) => !c.siloDisabled && !c.atomDisabled,
-    manual: true,
-  },
-  {
-    id: "hydrogen_info",
-    highlight: "hydrogen",
-    applies: (c) => !c.siloDisabled && !c.hydrogenDisabled,
-    manual: true,
-  },
-  {
-    id: "mirv_info",
-    highlight: "mirv",
-    applies: (c) => !c.siloDisabled && !c.mirvDisabled,
-    manual: true,
-  },
-  {
-    id: "sam_info",
-    highlight: "sam",
-    applies: (c) => !c.samDisabled,
-    manual: true,
   },
 ];
 

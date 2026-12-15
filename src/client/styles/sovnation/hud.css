@@ -55,6 +55,8 @@ body.in-game {
   --hud-ibtn-top: rgb(224 80 123 / 0.26);
   --hud-ibtn-bottom: rgb(224 80 123 / 0.16);
   --hud-ibtn-hover: rgb(224 80 123 / 0.42);
+  /* A leaderboard row held at the edge hides the rows sliding under it. */
+  --color-hud-held: rgb(40 30 51);
   /* White icon files (img) take the theme's colour through a filter. */
   --hud-icon-filter: none;
   --hud-icon-acc-filter: none;
@@ -117,6 +119,7 @@ body.in-game {
   --hud-ibtn-top: rgb(142 21 56 / 0.1);
   --hud-ibtn-bottom: rgb(142 21 56 / 0.06);
   --hud-ibtn-hover: rgb(142 21 56 / 0.2);
+  --color-hud-held: rgb(249 244 235);
   --hud-icon-filter: brightness(0) saturate(100%) invert(77%) sepia(29%)
     saturate(6333%) hue-rotate(226deg) brightness(17%) contrast(97%);
   --hud-icon-acc-filter: brightness(0) saturate(100%) invert(11%) sepia(45%)
@@ -1543,7 +1546,11 @@ body.in-game .sov-unit-facts > span {
     width: auto !important;
     min-width: 0;
   }
-  body.in-game #sov-top-bar overtime-panel > div.hud-panel.max-lg\:hidden > :first-child {
+  body.in-game
+    #sov-top-bar
+    overtime-panel
+    > div.hud-panel.max-lg\:hidden
+    > :first-child {
     grid-area: 1 / 1;
     gap: 8px;
   }
@@ -1680,4 +1687,136 @@ sov-top-stats .sov-top-rate {
 }
 sov-top-stats .sov-top-rate[data-falling] {
   color: var(--hud-bad);
+}
+
+/* The leaderboard opens folded: the podium, the player just ahead of you
+   and you (five rows), unless the player chose a count in the settings. */
+body.in-game .stats-table-scroll:not([data-rows]) {
+  --stats-rows: 5;
+}
+
+/* ------------------------------------------------- bottom command bar */
+/* From lg the bottom panel is the one command bar: the attack share, then
+   Operations as one row of pills (find me, army G, borders H, airlift,
+   fleet), then the build tabs. */
+@media (min-width: 64rem) {
+  body.in-game #game-bottom-hud operations-panel {
+    position: static;
+    transform: none;
+    z-index: auto;
+    pointer-events: auto;
+    display: block;
+    padding: 2px 8px 6px;
+  }
+  body.in-game #game-bottom-hud .ops-column {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+  body.in-game #game-bottom-hud .ops-locate {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    box-shadow: inset 0 0 0 1px var(--hud-hairline);
+  }
+  body.in-game #game-bottom-hud .ops-locate > of-icon {
+    width: 18px;
+    height: 18px;
+  }
+  body.in-game #game-bottom-hud .ops-panel {
+    flex: 1 1 auto;
+    width: auto;
+    max-height: none;
+    overflow: visible;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 0 !important;
+    background: none !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    animation: none !important;
+  }
+  body.in-game #game-bottom-hud .ops-panel:not(.is-closed) > .ops-head {
+    display: none;
+  }
+  body.in-game #game-bottom-hud .ops-troops {
+    display: none;
+  }
+  body.in-game #game-bottom-hud .ops-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto;
+    padding: 5px 10px;
+    font-size: 12px;
+    line-height: 1.15;
+  }
+  body.in-game #game-bottom-hud .ops-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+  body.in-game #game-bottom-hud .ops-btn > of-icon {
+    width: 18px;
+    height: 18px;
+  }
+  body.in-game #game-bottom-hud :is(.ops-fleet, .ops-armed-hint) {
+    flex: 1 0 100%;
+  }
+}
+
+/* Leaderboard rows: "data-climbing:bg-hud-panel" in their class made the
+   glass panel rule above paint each row as a see-through panel, so the
+   rows held at the edge (yours, your neighbour) let the names scrolling
+   under them show through. Rows are flat; held ones are opaque. */
+body.in-game .stats-table-row[class*="bg-hud-panel"] {
+  background-image: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  border-width: 0 0 1px !important;
+  border-color: rgb(var(--hud-fg) / 0.08) !important;
+}
+body.in-game .stats-table-row:is(.bg-hud-held, [data-climbing]) {
+  background-color: var(--color-hud-held) !important;
+}
+body.in-game .stats-table-row.bg-hud-held[class*="bg-linear"] {
+  background-image: linear-gradient(
+    90deg,
+    rgb(var(--hud-fg) / 0.1),
+    rgb(var(--hud-fg) / 0.04)
+  ) !important;
+}
+
+/* From lg the Fronts list is the head of the right column, under the top
+   bar: what happens to you is on the right (your wars, then the events at
+   the foot), the ranking alone on the left. */
+@media (min-width: 64rem) {
+  body.in-game fronts-panel {
+    left: auto;
+    right: calc(8px + env(safe-area-inset-right));
+    top: 4.25rem;
+    transform: none;
+  }
+  body.in-game .fronts-panel {
+    max-height: calc(42dvh - 4rem);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
+
+/* From lg the guide leaves the middle of the screen (it sat on top of the
+   command bar, where the eye follows the map) for the left side, under the
+   leaderboard and above the command bar's height. */
+@media (min-width: 64rem) {
+  body.in-game #game-bottom-hud tutorial-panel {
+    position: fixed;
+    left: calc(8px + env(safe-area-inset-left));
+    /* Over the command bar's height, so the two never meet. */
+    bottom: 10.5rem;
+    width: 22rem !important;
+    min-width: 0 !important;
+    max-height: calc(100dvh - 30rem);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
 }

@@ -15,8 +15,8 @@ import type { UserSettings } from "../../src/client/UserSettings";
 import type { GameView } from "../../src/client/view";
 
 // Every unit and alliances are off and there are no bots or nations, so the
-// tutorial is its five opening steps: spawn, attack_wilderness, troops,
-// troop_rate, attack_ratio.
+// tutorial is its opening steps: spawn, attack_wilderness, troops,
+// attack_ratio, army_info.
 async function mount(startedFromScenario = false) {
   const me = { spawned: false };
   const player = {
@@ -81,7 +81,7 @@ describe("TutorialPanel card", () => {
 
   it("counts the steps with the step_counter translation", async () => {
     const { panel, progress } = await mount();
-    const counter = 'tutorial.step_counter:{"current":1,"total":6}';
+    const counter = 'tutorial.step_counter:{"current":1,"total":5}';
     expect(panel.textContent).toContain(counter);
     // Phones hide the visible counter; the progress line still says it.
     expect(progress()?.getAttribute("aria-valuetext")).toBe(counter);
@@ -98,18 +98,18 @@ describe("TutorialPanel card", () => {
     game.inSpawnPhase = () => choosing;
     game.playerViews = () => [nation];
     await tick();
-    // The six opening steps plus the two about alliances.
-    expect(progress()?.getAttribute("aria-valuemax")).toBe("8");
+    // The five opening steps plus the one about alliances.
+    expect(progress()?.getAttribute("aria-valuemax")).toBe("6");
 
     choosing = false;
     nation.isAlive = () => true;
     await tick();
-    expect(progress()?.getAttribute("aria-valuemax")).toBe("8");
+    expect(progress()?.getAttribute("aria-valuemax")).toBe("6");
   });
 
   it("fills the progress line as steps complete", async () => {
     const { me, tick, progress } = await mount();
-    expect(progress()?.getAttribute("aria-valuemax")).toBe("6");
+    expect(progress()?.getAttribute("aria-valuemax")).toBe("5");
     expect(progress()?.getAttribute("aria-valuenow")).toBe("0");
 
     me.spawned = true;
@@ -163,7 +163,7 @@ describe("TutorialPanel card", () => {
     button("tutorial.skip")!.click();
     await tick();
     expect(panel.textContent).toContain(
-      'tutorial.step_counter:{"current":2,"total":6}',
+      'tutorial.step_counter:{"current":2,"total":5}',
     );
   });
 
@@ -179,13 +179,13 @@ describe("TutorialPanel card", () => {
 
   it("shows the closing message and a full line once finished", async () => {
     const { panel, tick, button, progress } = await mount();
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 5; i++) {
       button("tutorial.skip")!.click();
       await tick();
     }
     expect(panel.textContent).toContain("tutorial.complete");
     expect(panel.textContent).not.toContain("tutorial.step_counter");
-    expect(progress()?.getAttribute("aria-valuenow")).toBe("6");
+    expect(progress()?.getAttribute("aria-valuenow")).toBe("5");
     expect(button("tutorial.skip")).toBeUndefined();
   });
 });

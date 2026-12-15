@@ -159,6 +159,9 @@ export class OperationsPanel extends LitElement implements Controller {
   render() {
     if (!this.game || !this.uiState) return html``;
     const me = this.me();
+    // Before you spawn and once you are out, there is nothing to order (the
+    // panel is a row of the bottom bar from lg, which would stay up empty).
+    if (me === null) return html``;
     const armed = this.armed();
     const pool = me?.troops() ?? 0;
     const marching = Math.min(pool, this.marching);
