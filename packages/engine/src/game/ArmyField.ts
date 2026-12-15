@@ -96,6 +96,17 @@ export const SPREAD_STRETCHES = 12;
 export const STRETCH_CELLS = 8;
 /** H: a cell on a border with a country weighs this much more than wilderness. */
 export const ENEMY_BORDER_WEIGHT = 2;
+/**
+ * A river or a strait this narrow (water tiles, straight across) is a border
+ * too when the other bank is not ours: the army lines it, lightly.
+ */
+export const BANK_REACH = 4;
+/**
+ * A cell that is a border only across such water weighs this much of a
+ * wilderness border: nobody walks over it, a thin line is enough, and the
+ * troops stay where the land is open.
+ */
+export const BANK_BORDER_WEIGHT = 0.5;
 /** H meets each attack under way with this many troops per attacking troop… */
 export const DEFEND_MATCH = 1;
 /** …but with no more than this share of the troops that can walk there. */
@@ -213,6 +224,8 @@ export class PlayerField {
    * the guard's levelling.
    */
   postureEnemy = new Set<number>();
+  /** Those that are a border only across a river (BANK_BORDER_WEIGHT). */
+  postureBank = new Set<number>();
   /** Not stored: the landmass of each cell, as of `landmassVersion`. */
   landmasses: Map<number, number> | null = null;
   landmassVersion = -1;
@@ -860,7 +873,8 @@ export class ArmyField {
     f.orders = f.orders.filter((o) => o.carried.size > 0);
     // Every troop answers H, those a G stationed too.
     f.stay.clear();
-    this.setPosture(f, border, true, new Set(b.enemy));
+    const factor = this.borderFactors(b);
+    this.setPosture(f, border, true, factor);
     let rest = 0;
     for (const m of f.rest.values()) rest += m;
     // Nothing at rest: the posture alone changes (new troops go there).
@@ -898,18 +912,16 @@ export class ArmyField {
       }
     }
     // 2. What is left of each landmass's mass: its border, by weight.
-    const enemy = new Set(b.enemy);
-    for (const [k, parts] of this.borderParts(border, comp, enemy)) {
+    for (const [k, parts] of this.borderParts(border, comp, factor)) {
       const left = (mass.get(k) ?? 0) - (used.get(k) ?? 0);
       if (!(left > 0)) continue;
-      const all =
-        this.borderWeight(f, parts[0], enemy) +
-        this.borderWeight(f, parts[1], enemy);
+      let all = 0;
+      for (const cells of parts) all += this.borderWeight(f, cells, factor);
       if (!(all > 0)) continue;
       for (const cells of parts) {
         for (const s of cells.length > 0 ? this.stretches(cells) : []) {
           groups.push(s);
-          quota.push((left * this.borderWeight(f, s, enemy)) / all);
+          quota.push((left * this.borderWeight(f, s, factor)) / all);
         }
       }
     }
@@ -936,9 +948,9 @@ export class ArmyField {
     const b = this.borderCells(p);
     const border = this.spreadGoalsOf(f, b);
     if (border.length === 0) return;
-    const enemy = new Set(b.enemy);
+    const factor = this.borderFactors(b);
     // New troops join the line as it stands now.
-    this.setPosture(f, border, true, enemy);
+    this.setPosture(f, border, true, factor);
     // What the orders to the border bring, where they bring it.
     const coming = new Map<number, number>();
     for (const o of f.orders) {
@@ -1055,7 +1067,7 @@ export class ArmyField {
     const lifted = new Map<number, number>();
     const goals: number[] = [];
     const lines: number[][] = [];
-    for (const [k, parts] of this.borderParts(border, comp, enemy)) {
+    for (const [k, parts] of this.borderParts(border, comp, factor)) {
       const ss: number[][] = [];
       for (const cells of parts) {
         if (cells.length > 0) for (const s of this.stretches(cells)) ss.push(s);
@@ -1072,7 +1084,7 @@ export class ArmyField {
         for (const c of s) h += due(c);
         has.push(h);
         pool += h;
-        const w = this.borderWeight(f, s, enemy);
+        const w = this.borderWeight(f, s, factor);
         weight.push(w);
         weights += w;
       }
@@ -1234,16 +1246,32 @@ export class ArmyField {
   private borderParts(
     border: number[],
     comp: ReadonlyMap<number, number>,
-    enemy: Set<number>,
+    factor: ReadonlyMap<number, number>,
   ): Map<number, number[][]> {
     const out = new Map<number, number[][]>();
     for (const c of border) {
       const k = comp.get(c);
       if (k === undefined) continue;
       let l = out.get(k);
-      if (l === undefined) out.set(k, (l = [[], []]));
-      l[enemy.has(c) ? 0 : 1].push(c);
+      if (l === undefined) out.set(k, (l = [[], [], []]));
+      const w = factor.get(c) ?? 1;
+      l[w > 1 ? 0 : w < 1 ? 2 : 1].push(c);
     }
+    return out;
+  }
+
+  /**
+   * What a border cell's land counts for, where it is not 1: more facing a
+   * country (ENEMY_BORDER_WEIGHT), less where only a river or a strait
+   * makes it a border (BANK_BORDER_WEIGHT).
+   */
+  private borderFactors(
+    b: ReturnType<ArmyField["borderCells"]>,
+  ): Map<number, number> {
+    const out = new Map<number, number>();
+    const wild = new Set(b.wild);
+    for (const c of b.bank) if (!wild.has(c)) out.set(c, BANK_BORDER_WEIGHT);
+    for (const c of b.enemy) out.set(c, ENEMY_BORDER_WEIGHT);
     return out;
   }
 
@@ -1253,16 +1281,14 @@ export class ArmyField {
     return n;
   }
 
-  /** A border's weight: its land, facing countries ENEMY_BORDER_WEIGHT. */
+  /** A border's weight: its land, by what it faces (borderFactors). */
   private borderWeight(
     f: PlayerField,
     cells: number[],
-    enemy: Set<number>,
+    factor: ReadonlyMap<number, number>,
   ): number {
     let w = 0;
-    for (const c of cells) {
-      w += (f.land.get(c) ?? 0) * (enemy.has(c) ? ENEMY_BORDER_WEIGHT : 1);
-    }
+    for (const c of cells) w += (f.land.get(c) ?? 0) * (factor.get(c) ?? 1);
     return w;
   }
 
@@ -1407,13 +1433,18 @@ export class ArmyField {
     f: PlayerField,
     cells: number[],
     spread: boolean,
-    enemy: ReadonlySet<number> | null = null,
+    factor: ReadonlyMap<number, number> | null = null,
   ) {
     f.posture = [...cells];
     f.postureSpread = spread;
     f.postureEnemy = new Set<number>();
-    if (enemy !== null) {
-      for (const c of cells) if (enemy.has(c)) f.postureEnemy.add(c);
+    f.postureBank = new Set<number>();
+    if (factor !== null) {
+      for (const c of cells) {
+        const w = factor.get(c) ?? 1;
+        if (w > 1) f.postureEnemy.add(c);
+        else if (w < 1) f.postureBank.add(c);
+      }
     }
   }
 
@@ -1627,20 +1658,38 @@ export class ArmyField {
     return b.enemy.includes(c) || b.wild.includes(c) || b.ally.includes(c);
   }
 
+  /**
+   * The cells of `p`'s land on its edge, by what they face: a country
+   * (`enemy`), land of no one (`wild`), an ally, the water (`coast`), and,
+   * among those, the `bank` of a river or a strait whose other side, at
+   * most BANK_REACH tiles away, is neither its own nor an ally's.
+   */
   borderCells(p: Player): {
     enemy: number[];
     wild: number[];
     ally: number[];
     coast: number[];
+    bank: number[];
   } {
     const enemy = new Set<number>();
     const wild = new Set<number>();
     const ally = new Set<number>();
     const coast = new Set<number>();
+    const bank = new Set<number>();
     const me = p.smallID();
     const map = this.mg.map();
     const nb: TileRef[] = [0, 0, 0, 0];
+    // A border faces few neighbours: each is looked up once.
     const friendly = new Map<number, boolean>();
+    const isFriend = (o: number): boolean => {
+      let friend = friendly.get(o);
+      if (friend === undefined) {
+        const other = this.mg.playerBySmallID(o);
+        friend = other.isPlayer() && p.isFriendly(other as Player);
+        friendly.set(o, friend);
+      }
+      return friend;
+    };
     p.borderTiles().forEach((t) => {
       const n = map.neighbors4(t, nb);
       const c = this.cellOf(t);
@@ -1648,6 +1697,10 @@ export class ArmyField {
         const u = nb[i];
         if (map.isWater(u)) {
           coast.add(c);
+          // One tile of the cell facing another bank is enough.
+          if (bank.has(c)) continue;
+          const across = this.acrossWater(t, u, me);
+          if (across === 0 || (across > 0 && !isFriend(across))) bank.add(c);
           continue;
         }
         const o = map.ownerID(u);
@@ -1656,14 +1709,7 @@ export class ArmyField {
           wild.add(c);
           continue;
         }
-        // A border faces few neighbours: each is looked up once.
-        let friend = friendly.get(o);
-        if (friend === undefined) {
-          const other = this.mg.playerBySmallID(o);
-          friend = other.isPlayer() && p.isFriendly(other as Player);
-          friendly.set(o, friend);
-        }
-        if (friend) ally.add(c);
+        if (isFriend(o)) ally.add(c);
         else enemy.add(c);
       }
     });
@@ -1673,7 +1719,33 @@ export class ArmyField {
       wild: sorted(wild),
       ally: sorted(ally),
       coast: sorted(coast),
+      bank: sorted(bank),
     };
+  }
+
+  /**
+   * Whose land lies straight across the water from own tile `t`, looking
+   * over its water neighbour `u`, within BANK_REACH tiles of water: that
+   * owner's smallID, 0 for land of no one, -1 when there is none (open
+   * water, ice, or our own other bank).
+   */
+  private acrossWater(t: TileRef, u: TileRef, me: number): number {
+    const map = this.mg.map();
+    const dx = map.x(u) - map.x(t);
+    const dy = map.y(u) - map.y(t);
+    let x = map.x(u);
+    let y = map.y(u);
+    for (let i = 0; i < BANK_REACH; i++) {
+      x += dx;
+      y += dy;
+      if (!map.isValidCoord(x, y)) return -1;
+      const r = map.ref(x, y);
+      if (map.isWater(r)) continue;
+      if (map.isImpassable(r)) return -1;
+      const o = map.ownerID(r);
+      return o === me ? -1 : o;
+    }
+    return -1;
   }
 
   private spreadGoals(p: Player, f: PlayerField): number[] {
@@ -1684,7 +1756,7 @@ export class ArmyField {
     f: PlayerField,
     b: ReturnType<ArmyField["borderCells"]>,
   ): number[] {
-    const land = [...new Set([...b.enemy, ...b.wild])]
+    const land = [...new Set([...b.enemy, ...b.wild, ...b.bank])]
       .filter((c) => f.land.has(c))
       .sort((x, y) => x - y);
     if (land.length > 0) return land;
@@ -1707,6 +1779,7 @@ export class ArmyField {
     const tc = this.cellOf(tile);
     const mine = this.mg.owner(tile) === p;
     const b = this.borderCells(p);
+    // (A river bank is no border here: G on it posts the troops there.)
     let borders = [...new Set([...b.enemy, ...b.wild])];
     if (borders.length === 0) borders = b.ally;
     borders = borders.filter((c) => f.land.has(c)).sort((x, y) => x - y);
@@ -2317,7 +2390,11 @@ export class ArmyField {
       let all = 0;
       const w = (c: number) =>
         (f.land.get(c) ?? 0) *
-        (f.postureEnemy.has(c) ? ENEMY_BORDER_WEIGHT : 1);
+        (f.postureEnemy.has(c)
+          ? ENEMY_BORDER_WEIGHT
+          : f.postureBank.has(c)
+            ? BANK_BORDER_WEIGHT
+            : 1);
       for (const c of cells) all += w(c);
       if (!(all > 0)) return;
       for (const c of cells) {
@@ -2367,7 +2444,7 @@ export class ArmyField {
       (!guarded && this.stepCount % POSTURE_REFRESH === 0)
     ) {
       const b = this.borderCells(p);
-      this.setPosture(f, this.spreadGoalsOf(f, b), true, new Set(b.enemy));
+      this.setPosture(f, this.spreadGoalsOf(f, b), true, this.borderFactors(b));
       cells = f.posture;
     }
     return cells;
@@ -2545,6 +2622,7 @@ export class ArmyField {
         ...(f.postureEnemy.size > 0
           ? { postureEnemy: [...f.postureEnemy] }
           : {}),
+        ...(f.postureBank.size > 0 ? { postureBank: [...f.postureBank] } : {}),
         orders: f.orders.map((o) => ({
           id: o.id,
           kind: o.kind,
@@ -2589,6 +2667,7 @@ export class ArmyField {
       f.posture = [...(ps.posture ?? [])];
       f.postureSpread = ps.postureSpread ?? true;
       f.postureEnemy = new Set(ps.postureEnemy ?? []);
+      f.postureBank = new Set(ps.postureBank ?? []);
       for (const os of ps.orders) {
         const carried = new Map<number, number>();
         const prog = new Map<number, number>();
@@ -2635,6 +2714,7 @@ export interface ArmyFieldState {
     posture?: number[];
     postureSpread?: boolean;
     postureEnemy?: number[];
+    postureBank?: number[];
     orders: {
       id: number;
       kind: number;
