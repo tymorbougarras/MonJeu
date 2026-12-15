@@ -121,7 +121,7 @@ export class ImmunityTimer extends LitElement implements Controller {
       <div class="w-full h-full flex z-999">
         <div
           class="h-full transition-all duration-100 ease-in-out"
-          style="width: ${widthPercent}%; background-color: rgba(255, 165, 0, 0.9);"
+          style="width: ${widthPercent}%; background: var(--da-acc, rgb(255 165 0 / 0.9)); box-shadow: 0 0 8px rgb(var(--da-acc-rgb, 255 165 0) / 0.6);"
         ></div>
       </div>
     `;

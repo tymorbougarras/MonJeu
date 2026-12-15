@@ -1146,6 +1146,9 @@ body.in-game .ops-armed-hint {
     flex-direction: row;
     align-items: center;
     gap: 8px;
+    width: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
     padding: 0;
     background: none !important;
     box-shadow: none !important;
@@ -1155,6 +1158,11 @@ body.in-game .ops-armed-hint {
   }
   body.in-game #sov-command-bar :is(.ops-head, .ops-troops) {
     display: none;
+  }
+  body.in-game #sov-command-bar .ops-btn {
+    flex: none;
+    width: auto !important;
+    white-space: nowrap;
   }
   /* Orders you cannot give yet (no airport, no ships) stay out of the bar. */
   body.in-game
@@ -1193,7 +1201,8 @@ body.in-game .ops-armed-hint {
     margin-inline: auto;
     bottom: calc(110px + env(safe-area-inset-bottom));
     z-index: 199;
-    width: 560px !important;
+    width: max-content !important;
+    max-width: 560px;
     min-width: 0 !important;
   }
 }
