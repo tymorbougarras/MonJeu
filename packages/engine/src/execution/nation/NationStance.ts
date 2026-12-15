@@ -136,6 +136,11 @@ export interface DifficultyDials {
   caution: number;
   /** One pick in this many is careless (0: never). */
   carelessness: number;
+  /**
+   * How hard it hunts people: against a person, divides the odds it needs
+   * by 1 + hunt, and counts the others already at war with them for more.
+   */
+  hunt: number;
 }
 
 export const DIFFICULTY_DIALS: Record<Difficulty, DifficultyDials> = {
@@ -148,6 +153,7 @@ export const DIFFICULTY_DIALS: Record<Difficulty, DifficultyDials> = {
     oddsScale: 1.15,
     caution: 0.55,
     carelessness: 4,
+    hunt: 0,
   },
   [Difficulty.Medium]: {
     graceMinutes: 7,
@@ -155,29 +161,32 @@ export const DIFFICULTY_DIALS: Record<Difficulty, DifficultyDials> = {
     firstStrike: 0.4,
     lessonMinutes: 4,
     stamina: 1,
-    oddsScale: 1,
+    oddsScale: 0.95,
     caution: 0.7,
     carelessness: 10,
+    hunt: 0.2,
   },
   [Difficulty.Hard]: {
     graceMinutes: 4,
     pack: 2,
     firstStrike: 0.6,
     lessonMinutes: 2,
-    stamina: 1.5,
+    stamina: 1.8,
     oddsScale: 0.9,
     caution: 0.8,
     carelessness: 0,
+    hunt: 0.5,
   },
   [Difficulty.Impossible]: {
     graceMinutes: 3,
     pack: 3,
     firstStrike: 1,
     lessonMinutes: 1,
-    stamina: 2.2,
+    stamina: 6,
     oddsScale: 0.8,
     caution: 0.85,
     carelessness: 0,
+    hunt: 0.9,
   },
 };
 

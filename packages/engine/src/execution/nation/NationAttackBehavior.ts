@@ -366,6 +366,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       return;
     }
 
+    if (owner.isPlayer()) this.stance.noteWar(owner, troops, 0);
     this.send(new TransportShipExecution(this.player, dst, troops), troops);
   }
 
@@ -409,6 +410,16 @@ export class NationAttackBehavior extends AiAttackBehavior {
         owner.isPlayer() &&
         owner.troops() > this.player.troops()
       ) {
+        continue;
+      }
+      // SovNation: a random landing is a war too, so it keeps the rapport
+      // de force's rules (grace, pack, lessons, fatigue)
+      if (
+        owner.isPlayer() &&
+        owner.type() !== PlayerType.Bot &&
+        (this.stance.tired() || !this.shouldAttack(owner))
+      ) {
+        if (!highInterestOnly) unreachablePlayers.add(owner.id());
         continue;
       }
 
@@ -568,13 +579,15 @@ export class NationAttackBehavior extends AiAttackBehavior {
         score *= this.random.nextFloat(0.5, 1.8);
       }
       // Others already at war with it count on our side: in full against
-      // the feared conqueror (a coalition), by half otherwise
+      // the feared conqueror (a coalition), by half otherwise, more against
+      // a person the harder the difficulty hunts people
+      const hunt = target.type() === PlayerType.Human ? dials.hunt : 0;
       let pressure = 0;
       for (const attack of target.incomingAttacks()) {
         if (attack.attacker() !== this.player) pressure += attack.troops();
       }
       const odds =
-        (troops + pressure * (fear >= 1 ? 1 : 0.5)) /
+        (troops + pressure * Math.min(1, (fear >= 1 ? 1 : 0.5) + hunt)) /
         Math.max(1, this.frontForce(target));
       // A coalition: once others press the feared conqueror, anyone near
       // it joins in with what it can spare
@@ -583,7 +596,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       const minOdds = coalition
         ? COALITION_MIN_ODDS
         : (traits.minOdds * dials.oddsScale) /
-          (1 + 0.25 * grudge + 0.25 * fear);
+          ((1 + 0.25 * grudge + 0.25 * fear) * (1 + hunt));
       if (
         target.type() === PlayerType.Human &&
         score > eyedScore &&

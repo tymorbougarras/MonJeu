@@ -1211,6 +1211,23 @@ body.in-game .ops-armed-hint {
   }
 }
 
+/* The guide: from lg the bottom HUD it sat in has no height (its panel is
+   the command bar), which left it under the bottom edge, out of sight while
+   its reading steps paused the game. It stands at the bottom left, over the
+   command bar and under the build dock. */
+@media (min-width: 64rem) {
+  body.in-game tutorial-panel:not(.hidden) {
+    position: fixed;
+    left: calc(14px + env(safe-area-inset-left));
+    bottom: calc(150px + env(safe-area-inset-bottom));
+    z-index: 201;
+    display: block;
+    width: min(420px, calc(100vw / var(--hud-zoom, 1) - 28px)) !important;
+    min-width: 0 !important;
+    animation: var(--da-anim-pop);
+  }
+}
+
 /* Your attacks under way, over the command bar. */
 @media (min-width: 64rem) {
   body.in-game attacks-display {

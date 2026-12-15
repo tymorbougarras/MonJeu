@@ -590,22 +590,8 @@ export class SinglePlayerModal extends BaseModal {
         .onChange=${this.handleStartingGoldValueChanges}
         .onKeyDown=${this.handleStartingGoldValueKeyDown}
       ></toggle-input-card>`,
-      html`<toggle-input-card
-        .labelKey=${"game_settings.custom_alliances"}
-        .checked=${this.customAlliances}
-        .inputMin=${0}
-        .inputMax=${15}
-        .inputStep=${1}
-        .inputValue=${this.customAllianceMinutes}
-        .inputAriaLabel=${translateText("game_settings.custom_alliances")}
-        .inputPlaceholder=${translateText("game_settings.mins_placeholder")}
-        .defaultInputValue=${0}
-        .minValidOnEnable=${0}
-        .zeroLabel=${`(${translateText("public_game_modifier.disable_alliances")})`}
-        .onToggle=${this.handleCustomAlliancesToggle}
-        .onInput=${this.handleCustomAllianceMinutesInput}
-        .onKeyDown=${this.handleCustomAllianceMinutesKeyDown}
-      ></toggle-input-card>`,
+      // SovNation: no alliance setting in solo: nations and tribes ally
+      // with no one (alliances are between people only).
       html`<toggle-input-card
         .labelKey=${"game_settings.overtime"}
         .checked=${this.overtime}

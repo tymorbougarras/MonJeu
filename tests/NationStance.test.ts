@@ -2,6 +2,7 @@ import {
   Difficulty,
   MessageType,
   NationTemperament,
+  PlayerInfo,
   PlayerType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
@@ -16,8 +17,10 @@ import {
   TEMPERAMENTS,
 } from "@sovnation/engine/execution/nation/NationStance";
 import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
+import { TransportShipExecution } from "@sovnation/engine/execution/TransportShipExecution";
 import { ConquestLedger } from "@sovnation/engine/game/ConquestLedger";
 import { Game, Player } from "@sovnation/engine/game/Game";
+import { createGame, L, W } from "./core/pathfinding/_fixtures";
 import { playerInfo, setup } from "./util/Setup";
 
 /**
@@ -403,5 +406,53 @@ describe("The feared conqueror", () => {
       MessageType.WORLD_EVENT,
       human.id(),
     );
+  });
+});
+
+describe("Random landings keep the rules", () => {
+  // The nation's coast to the north, a person's across a strait to the south
+  function strait(difficulty: Difficulty) {
+    const width = 30;
+    const height = 20;
+    const grid: string[] = [];
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) grid.push(y < 7 || y > 12 ? L : W);
+    }
+    const g = createGame({ width, height, grid }, { difficulty });
+    g.endSpawnPhase();
+    const nation = g.addPlayer(
+      new PlayerInfo("nation", PlayerType.Nation, null, "nation_id"),
+    );
+    const human = g.addPlayer(
+      new PlayerInfo("human", PlayerType.Human, null, "human_id"),
+    );
+    g.map().forEachTile((t) => {
+      if (!g.map().isLand(t)) return;
+      (g.y(t) < 7 ? nation : human).conquer(t);
+    });
+    nation.setTroops(200_000);
+    human.setTroops(10_000);
+    game = g;
+    const behavior = behaviorOf(nation);
+    const spy = vi.spyOn(g, "addExecution");
+    const landingsOnHuman = () =>
+      spy.mock.calls
+        .map((c) => c[0])
+        .filter(
+          (e) =>
+            e instanceof TransportShipExecution && g.owner(e["ref"]) === human,
+        ).length;
+    return { g, behavior, landingsOnHuman };
+  }
+
+  it("sends no random boat at a person in grace, then may once it ends", () => {
+    const { g, behavior, landingsOnHuman } = strait(Difficulty.Medium);
+    for (let i = 0; i < 40; i++) behavior["attackWithRandomBoat"]();
+    expect(landingsOnHuman()).toBe(0);
+
+    const graceEnd = DIFFICULTY_DIALS[Difficulty.Medium].graceMinutes * 60 + 1;
+    vi.spyOn(g, "elapsedGameSeconds").mockReturnValue(graceEnd);
+    for (let i = 0; i < 40; i++) behavior["attackWithRandomBoat"]();
+    expect(landingsOnHuman()).toBeGreaterThan(0);
   });
 });
