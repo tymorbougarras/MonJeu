@@ -171,35 +171,18 @@ function loadFfaRatingPanel(): Promise<unknown> {
   return import("../../components/ffaRating/FfaRatingPanel");
 }
 
-// The glyphs proprietary/fonts/OpenFront.ttf has. A title with any other
-// character falls back to the UI font as a whole, never letter by letter.
+// A fixed headline (You won!, You died) is drawn big in the art direction's
+// title face, which has the Latin letters, accented ones included. A title
+// in another script stays in the UI font, as a whole.
 const DISPLAY_FONT_GLYPHS = /^[ !"$%&'()+,\-.0-9=?@A-Z[\]a-z]*$/;
 
-// The font has no accented letters, so "gagné" is drawn as "gagne"; the
-// no-break spaces French puts before "!" and "?" become plain ones.
-function foldForDisplayFont(text: string): string {
-  return text
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .replace(/[\u00A0\u202F]/g, " ");
-}
-
-// In OpenFront.ttf "!" and "?" are as tall as the capitals but sit lower, by
-// 80 and 33 units of 1000, so each is raised by that much to line up. A
-// translate, not `top`: layout rounds `top` to whole pixels, the text is not.
-const RAISED_GLYPHS: Record<string, string> = {
-  "!": "inline-block -translate-y-[0.08em]",
-  "?": "inline-block -translate-y-[0.033em]",
-};
-
-function raisePunctuation(text: string): (string | TemplateResult)[] {
-  return text
-    .split(/([!?])/)
-    .map((part) =>
-      part in RAISED_GLYPHS
-        ? html`<span class=${RAISED_GLYPHS[part]}>${part}</span>`
-        : part,
-    );
+function inDisplayFont(text: string): boolean {
+  return DISPLAY_FONT_GLYPHS.test(
+    text
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .replace(/[\u00A0\u202F]/g, " "),
+  );
 }
 
 /** The patterns a post-game offer can show. */
@@ -657,34 +640,22 @@ export class WinModal extends LitElement implements Controller {
     </button>`;
   }
 
-  // A fixed headline is drawn in the game's pixel font when the font has
-  // every letter of it. A title with a name in it never is: a name can be in
-  // any script, and uppercase would rewrite it.
+  // A title with a name in it is never a headline: a name can be in any
+  // script.
   private renderTitle(): TemplateResult {
     const title = this._title ?? "";
-    const folded = this.titleIsHeadline ? foldForDisplayFont(title) : null;
-    // The text to draw in the pixel font, or null for the UI font.
-    const displayText =
-      folded !== null && DISPLAY_FONT_GLYPHS.test(folded) ? folded : null;
-    const display = displayText !== null;
+    const display = this.titleIsHeadline && inDisplayFont(title);
     return html`<h2
       id="win-modal-title"
       data-title-font=${display ? "display" : "ui"}
+      data-win=${this.isWin ? "won" : "lost"}
       class="m-0 min-w-0 text-balance break-words ${
         display
-          ? "hud-caps font-display uppercase leading-none tracking-wide text-[clamp(1.875rem,calc(9vw/var(--hud-zoom,1)),3.5rem)]"
+          ? "leading-none text-[clamp(1.875rem,calc(9vw/var(--hud-zoom,1)),3.5rem)]"
           : "text-2xl font-extrabold leading-tight"
       } ${this.isWin ? "text-cyber-yellow" : "text-white/90"}"
     >
-      ${
-        displayText === null
-          ? title
-          : displayText !== title
-            ? html`<span aria-hidden="true"
-                  >${raisePunctuation(displayText)}</span
-                ><span class="sr-only">${title}</span>`
-            : raisePunctuation(title)
-      }
+      ${title}
     </h2>`;
   }
 

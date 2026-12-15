@@ -690,3 +690,24 @@ body.in-game .sov-unit-facts > span {
   align-items: center;
   gap: 5px;
 }
+
+/* ---------------------------------------------------------- radial menu */
+
+/* The slices' colours come from hud/layers/radialPalette.ts; the hairline
+   between them and the menu's shadow from here. */
+:root,
+:root[data-da="atlas"] {
+  --da-radial-line: rgb(255 255 255 / 0.75);
+  --da-radial-shadow: drop-shadow(0 10px 24px rgb(0 25 70 / 0.28));
+}
+:root[data-da="dossier"] {
+  --da-radial-line: rgb(232 210 160 / 0.9);
+  --da-radial-shadow: drop-shadow(0 6px 10px rgb(35 18 0 / 0.45));
+}
+:root[data-da="crise"] {
+  --da-radial-line: rgb(255 181 71 / 0.55);
+  --da-radial-shadow: drop-shadow(0 0 14px rgb(255 181 71 / 0.18));
+}
+.radial-menu-container svg {
+  filter: var(--da-radial-shadow);
+}

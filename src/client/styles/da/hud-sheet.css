@@ -1,0 +1,196 @@
+/* The game's sheets and dialogs in the three art directions (stage 3):
+ * the country sheet's actions, the dialogs' buttons (end screen, keep
+ * playing, got it), the end screen's headline, and the hover card kept out
+ * of the way while a sheet is open. Token-only where a rule can run in a
+ * shadow root; the rest is light DOM under body.in-game.
+ */
+
+/* How much of a signal colour the text of a tinted button takes (the rest
+   is the direction's ink): on Atlas's light glass the iOS colours are too
+   pale to read as text on their own tint. */
+:root[data-da="atlas"] {
+  --da-tone-text: 74%;
+}
+:root[data-da="dossier"],
+:root[data-da="crise"] {
+  --da-tone-text: 100%;
+}
+
+/* ------------------------------------------- country sheet actions */
+
+/* An action of the country sheet (chat, emojis, send troops, stop trade,
+   alliance...): a tile in the direction's controls, tinted by its tone. */
+body.in-game .sov-act {
+  --t: var(--da-ink);
+  --t-soft: rgb(var(--da-ink-rgb) / 0.06);
+  position: relative;
+  border: 0;
+  border-radius: var(--da-radius-md);
+  color: color-mix(in srgb, var(--t) var(--da-tone-text), var(--da-ink));
+  background: var(--t-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--t) 22%, transparent);
+  font-family: var(--da-font-label);
+  text-transform: var(--da-label-case);
+  letter-spacing: var(--da-label-tracking);
+  transition:
+    transform var(--da-t-fast) var(--da-spring),
+    background-color var(--da-t-fast) var(--da-ease),
+    box-shadow var(--da-t-fast) var(--da-ease),
+    filter var(--da-t-fast) var(--da-ease),
+    color var(--da-t-fast) var(--da-ease);
+}
+body.in-game .sov-act > span {
+  font-size: 12px;
+  line-height: 1.2;
+}
+body.in-game .sov-act[data-tone="red"] {
+  --t: var(--da-bad);
+  --t-soft: var(--da-bad-soft);
+}
+body.in-game .sov-act[data-tone="green"] {
+  --t: var(--da-good);
+  --t-soft: var(--da-good-soft);
+}
+body.in-game .sov-act[data-tone="yellow"] {
+  --t: var(--da-warn);
+  --t-soft: color-mix(in srgb, var(--da-warn) 15%, transparent);
+}
+body.in-game .sov-act:is([data-tone="indigo"], [data-tone="sky"]) {
+  --t: var(--da-acc);
+  --t-soft: var(--da-acc-soft);
+}
+body.in-game .sov-act:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--t) 18%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--t) 45%, transparent);
+  transform: var(--da-hover);
+  filter: var(--da-hover-filter);
+}
+body.in-game .sov-act:active:not(:disabled) {
+  transform: var(--da-press);
+  transition-duration: 60ms;
+}
+body.in-game .sov-act:focus-visible {
+  outline-color: var(--da-acc);
+}
+
+/* Dossier: a stamp inked on the paper, its border in the ink's colour. */
+:root[data-da="dossier"] body.in-game .sov-act {
+  border-radius: var(--da-radius-ctl);
+  background: color-mix(in srgb, var(--t-soft) 70%, transparent);
+  box-shadow: inset 0 0 0 1.4px color-mix(in srgb, var(--t) 70%, transparent);
+}
+:root[data-da="dossier"] body.in-game .sov-act:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1.8px var(--t);
+}
+/* Salle de crise: a lit key of the console. */
+:root[data-da="crise"] body.in-game .sov-act {
+  border-radius: var(--da-radius-ctl);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--t) 32%, transparent);
+}
+:root[data-da="crise"] body.in-game .sov-act:hover:not(:disabled) {
+  box-shadow:
+    inset 0 0 0 1px var(--t),
+    0 0 14px color-mix(in srgb, var(--t) 22%, transparent);
+}
+
+/* The country sheet and the emoji table open over a full-screen layer that
+   brightened the map behind it: a backdrop filter there would stop the
+   sheet's own frost from seeing the map, so the layer only catches clicks. */
+body.in-game :is(player-panel, emoji-table) > div.fixed.inset-0 {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background: rgb(var(--da-ink-rgb) / 0.04);
+}
+
+/* -------------------------------------------------- dialog buttons */
+
+/* The dialogs' buttons (end screen, leave, keep playing, got it): the
+   direction's controls, the main one in its primary colours. */
+body.in-game button.sn-hud-btn.sn-hud-btn {
+  border: 0 !important;
+  border-radius: var(--da-radius-ctl);
+  color: var(--da-ctl-ink) !important;
+  background: var(--da-ctl-bg) !important;
+  box-shadow: var(--da-ctl-shadow);
+  font-family: var(--da-font-label);
+  font-size: 13px;
+  letter-spacing: var(--da-label-tracking);
+  text-transform: var(--da-label-case);
+  transition:
+    transform var(--da-t-fast) var(--da-spring),
+    background var(--da-t-fast) var(--da-ease),
+    box-shadow var(--da-t-fast) var(--da-ease),
+    filter var(--da-t-fast) var(--da-ease);
+}
+:root[data-da="atlas"] body.in-game button.sn-hud-btn.sn-hud-btn {
+  font-family: var(--da-font);
+  font-size: 15px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+body.in-game button.sn-hud-btn.sn-hud-btn:hover:not(:disabled) {
+  background: var(--da-ctl-hover-bg) !important;
+  transform: var(--da-hover);
+  filter: var(--da-hover-filter);
+}
+body.in-game button.sn-hud-btn.sn-hud-btn:active:not(:disabled) {
+  transform: var(--da-press);
+  transition-duration: 60ms;
+}
+body.in-game button.sn-hud-btn.sn-hud-btn.bg-malibu-blue {
+  color: var(--da-pri-ink) !important;
+  background: var(--da-pri-bg) !important;
+  box-shadow: var(--da-pri-shadow);
+}
+body.in-game button.sn-hud-btn.sn-hud-btn.bg-malibu-blue:hover:not(:disabled) {
+  background: var(--da-pri-bg) !important;
+  filter: brightness(1.06) var(--da-hover-filter);
+}
+
+/* ------------------------------------------------------ end screen */
+
+/* The headline (Victory, You died) in the direction's title face, big. */
+body.in-game #win-modal-title {
+  font-family: var(--da-font-title) !important;
+  font-weight: var(--da-title-weight) !important;
+  letter-spacing: var(--da-title-tracking) !important;
+  text-transform: var(--da-title-case) !important;
+  color: var(--da-ink);
+}
+body.in-game #win-modal-title[data-win="won"] {
+  color: var(--da-acc);
+}
+body.in-game #win-modal-title[data-title-font="display"] {
+  font-size: 44px !important;
+  line-height: 1.05 !important;
+}
+:root[data-da="crise"] body.in-game #win-modal-title {
+  color: var(--da-bad);
+  text-shadow: 0 0 18px color-mix(in srgb, var(--da-bad) 35%, transparent);
+}
+:root[data-da="crise"] body.in-game #win-modal-title[data-win="won"] {
+  color: var(--da-acc);
+  text-shadow: 0 0 18px rgb(var(--da-acc-rgb) / 0.35);
+}
+:root[data-da="dossier"] body.in-game #win-modal-title {
+  font-style: italic;
+}
+
+/* The end screen opens in the direction's page movement. */
+:root:not(.reduce-motion) body.in-game win-modal [role="dialog"] {
+  animation: var(--da-anim-page) !important;
+}
+
+/* ------------------------------------------ hover card under sheets */
+
+/* While a sheet or a dialog is open the card about the map gives way,
+   even before the cursor moves (a key opened it). */
+body.in-game:has(
+    :is(player-panel, emoji-table, chat-modal, settings-modal, cheat-panel)
+      .hud-modal,
+    win-modal > div:not(.hidden)
+  )
+  player-info-overlay
+  .sov-hc {
+  visibility: hidden;
+}

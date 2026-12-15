@@ -57,6 +57,8 @@ body.in-game {
   --default-transition-duration: var(--da-t-fast);
   --default-transition-timing-function: var(--da-ease);
   --ease-out: var(--da-ease);
+  /* Sheets and menus pop in the direction's own way. */
+  --animate-hud-rise: var(--da-anim-pop);
 
   /* The palette the components draw with (light tints for text on dark
      panels): the direction's ink and signal colours. */
@@ -83,8 +85,19 @@ body.in-game {
   --color-cyan-300: var(--da-acc);
   --color-cyan-400: var(--da-acc);
   --color-aquarius: var(--da-acc);
+  --color-purple-200: var(--da-acc);
   --color-purple-300: var(--da-acc);
   --color-purple-400: var(--da-acc);
+  --color-purple-500: var(--da-acc);
+  --color-indigo-200: var(--da-acc);
+  --color-indigo-300: var(--da-acc);
+  --color-indigo-400: var(--da-acc);
+  --color-indigo-500: var(--da-acc);
+  --color-violet-300: var(--da-acc);
+  --color-violet-400: var(--da-acc);
+  --color-emerald-200: var(--da-good);
+  --color-emerald-500: var(--da-good);
+  --color-red-100: var(--da-bad);
   --color-red-200: var(--da-bad);
   --color-red-300: var(--da-bad);
   --color-red-400: var(--da-bad);
@@ -132,8 +145,14 @@ body.in-game :is(.hud-panel, .hud-modal) {
 body.in-game .hud-panel {
   border-radius: var(--da-radius-md);
 }
+/* A sheet or a dialog (country sheet, emojis, chat, end screen) holds a
+   lot of text over the moving map: the thicker surface of the menus. */
 body.in-game .hud-modal {
   border-radius: var(--da-radius-lg);
+  background: var(--da-page-surface) !important;
+  background-size: var(--da-surface-size) !important;
+  -webkit-backdrop-filter: var(--da-surface-fx) !important;
+  backdrop-filter: var(--da-surface-fx) !important;
 }
 
 /* Buttons ease in the direction's time. */

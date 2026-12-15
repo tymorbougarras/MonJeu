@@ -17,6 +17,7 @@ import {
   MenuElementParams,
   TooltipKey,
 } from "./RadialMenuElements";
+import { daRadial } from "./radialPalette";
 const backIcon = assetUrl("images/BackIconWhite.svg");
 
 function resolveColor(
@@ -24,9 +25,9 @@ function resolveColor(
   params: MenuElementParams | null,
 ): string | undefined {
   if (typeof item.color === "function") {
-    return params ? item.color(params) : undefined;
+    return params ? daRadial(item.color(params)) : undefined;
   }
-  return item.color;
+  return daRadial(item.color);
 }
 
 export class CloseRadialMenuEvent implements GameEvent {
@@ -280,7 +281,7 @@ export class RadialMenu implements Controller {
       .append("circle")
       .attr("class", "center-button-visible")
       .attr("r", this.config.centerButtonSize)
-      .attr("fill", this.centerButtonColor)
+      .attr("fill", daRadial(this.centerButtonColor))
       .style("pointer-events", "none");
 
     centerButton
@@ -327,10 +328,13 @@ export class RadialMenu implements Controller {
     this.tooltipElement.className = "radial-tooltip";
     this.tooltipElement.style.position = "absolute";
     this.tooltipElement.style.pointerEvents = "none";
-    this.tooltipElement.style.background = "rgba(12, 35, 64, 0.88)";
-    this.tooltipElement.style.color = "white";
+    this.tooltipElement.style.background =
+      "var(--da-surface-solid, rgba(12, 35, 64, 0.88))";
+    this.tooltipElement.style.color = "var(--da-ink, white)";
+    this.tooltipElement.style.fontFamily = "var(--da-font, inherit)";
+    this.tooltipElement.style.boxShadow = "var(--da-surface-shadow, none)";
     this.tooltipElement.style.padding = "6px 10px";
-    this.tooltipElement.style.borderRadius = "6px";
+    this.tooltipElement.style.borderRadius = "var(--da-radius-sm, 6px)";
     this.tooltipElement.style.fontSize = "12px";
     this.tooltipElement.style.zIndex = "10000";
     this.tooltipElement.style.maxWidth = "250px";
@@ -432,8 +436,8 @@ export class RadialMenu implements Controller {
       .attr("fill", (d) => {
         const disabled = this.params === null || d.data.disabled(this.params);
         const color = disabled
-          ? this.config.disabledColor
-          : (resolveColor(d.data, this.params) ?? "#1e3a5f");
+          ? daRadial(this.config.disabledColor)
+          : (resolveColor(d.data, this.params) ?? daRadial("#1e3a5f"));
         const opacity = disabled ? 0.4 : 0.92;
 
         if (d.data.id === this.selectedItemId && this.currentLevel > level) {
@@ -442,8 +446,8 @@ export class RadialMenu implements Controller {
 
         return d3.color(color)?.copy({ opacity: opacity })?.toString() ?? color;
       })
-      // A champagne hairline between the slices, as on the HUD's panels.
-      .attr("stroke", "rgb(241 220 166 / 0.28)")
+      // A hairline between the slices, in the art direction's line colour.
+      .style("stroke", "var(--da-radial-line, rgb(241 220 166 / 0.28))")
       .attr("stroke-width", 1.5)
       .style("cursor", (d) =>
         this.params === null || d.data.disabled(this.params)
@@ -465,8 +469,8 @@ export class RadialMenu implements Controller {
         const fraction = d.data.timerFraction(this.params);
         const disabled = this.params === null || d.data.disabled(this.params);
         const baseColor = disabled
-          ? this.config.disabledColor
-          : (resolveColor(d.data, this.params) ?? "#1e3a5f");
+          ? daRadial(this.config.disabledColor)
+          : (resolveColor(d.data, this.params) ?? daRadial("#1e3a5f"));
         const opacity = disabled ? 0.4 : 0.92;
 
         const normalColor =
@@ -522,8 +526,8 @@ export class RadialMenu implements Controller {
 
         const color =
           this.params === null || d.data.disabled(this.params)
-            ? this.config.disabledColor
-            : (resolveColor(d.data, this.params) ?? "#1e3a5f");
+            ? daRadial(this.config.disabledColor)
+            : (resolveColor(d.data, this.params) ?? daRadial("#1e3a5f"));
         path.attr("fill", color);
       }
     });
@@ -582,8 +586,8 @@ export class RadialMenu implements Controller {
         return;
       path.style("filter", null);
       const color = disabled
-        ? this.config.disabledColor
-        : (resolveColor(d.data, this.params) ?? "#333333");
+        ? daRadial(this.config.disabledColor)
+        : (resolveColor(d.data, this.params) ?? daRadial("#333333"));
       const opacity = disabled ? 0.4 : 0.92;
 
       if (d.data.timerFraction) {
@@ -1101,7 +1105,7 @@ export class RadialMenu implements Controller {
       state === "back" ? this.defaultCenterButtonColor : this.centerButtonColor;
     centerButton
       .select(".center-button-visible")
-      .attr("fill", enabled ? buttonColor : "#999999");
+      .attr("fill", daRadial(enabled ? buttonColor : "#999999"));
 
     centerButton
       .select(".center-button-icon")
@@ -1177,7 +1181,9 @@ export class RadialMenu implements Controller {
       .select(".center-button-visible")
       .attr(
         "fill",
-        this.isCenterButtonEnabled() ? this.centerButtonColor : "#999999",
+        daRadial(
+          this.isCenterButtonEnabled() ? this.centerButtonColor : "#999999",
+        ),
       );
 
     this.updateCenterButtonState(this.centerButtonState);
@@ -1230,8 +1236,8 @@ export class RadialMenu implements Controller {
       if (item) {
         const disabled = this.isItemDisabled(item);
         const color = disabled
-          ? this.config.disabledColor
-          : (resolveColor(item, this.params) ?? "#333333");
+          ? daRadial(this.config.disabledColor)
+          : (resolveColor(item, this.params) ?? daRadial("#333333"));
         const opacity = disabled ? 0.4 : 0.92;
 
         // Update path appearance (skip fill for timer items — gradient handles it)

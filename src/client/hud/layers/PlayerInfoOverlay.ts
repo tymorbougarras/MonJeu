@@ -244,9 +244,12 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     this.unsubscribeBus();
     const gen = ++this.initGeneration;
     this.onBus(MouseMoveEvent, (e: MouseMoveEvent) => this.onMouseEvent(e));
-    this.onBus(ContextMenuEvent, (e: ContextMenuEvent) =>
-      this.maybeShow(e.x, e.y),
-    );
+    // A right click opens the radial menu there: in follow mode the card
+    // makes way for it (the menu names the country itself).
+    this.onBus(ContextMenuEvent, (e: ContextMenuEvent) => {
+      if (PlayerInfoOverlay.followMode()) this.hide();
+      else this.maybeShow(e.x, e.y);
+    });
     this.onBus(TouchEvent, (e: TouchEvent) => this.maybeShow(e.x, e.y));
     this.onBus(CloseRadialMenuEvent, () => this.hide());
     // The pointer left the window (to another app, the browser bar): the
