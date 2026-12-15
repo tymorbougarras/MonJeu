@@ -222,3 +222,33 @@ describe("selectDistinctColor", () => {
     ]).toContainEqual(rgb);
   });
 });
+
+// SovNation (15 Dec overhaul): right after spawning, a human with no
+// country or colour of their own takes the vivid pair colour farthest from
+// the nations around them.
+describe("human colour pinned away from neighbours", () => {
+  const human = {
+    team: () => null,
+    type: () => PlayerType.Human,
+    id: () => "me",
+    cosmetics: {},
+  } as unknown as PlayerView;
+
+  test("picks a vivid colour clear of every neighbour", () => {
+    const theme = new SettingsTheme(createThemeSettings("default"));
+    const neighbours = [theme.territoryColor(human), colord("#b02a35")];
+    expect(theme.pinHumanColor(human.id(), neighbours)).toBe(true);
+    const mine = theme.territoryColor(human);
+    for (const n of neighbours) expect(mine.delta(n)).toBeGreaterThan(0.1);
+    const { c, l } = mine.toLch();
+    expect(c).toBeGreaterThanOrEqual(30);
+    expect(l).toBeGreaterThanOrEqual(35);
+  });
+
+  test("leaves the colour-blind palette alone", () => {
+    const theme = new SettingsTheme(createThemeSettings("colorblind"), false);
+    const before = theme.territoryColor(human);
+    expect(theme.pinHumanColor(human.id(), [colord("#ff0000")])).toBe(false);
+    expect(theme.territoryColor(human).isEqual(before)).toBe(true);
+  });
+});

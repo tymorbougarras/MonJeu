@@ -108,6 +108,7 @@ import { useScenarioMap } from "./scenario/ScenarioBundle";
 import { versionedPathForMismatchedGame } from "./ServerList";
 import { audioMixer, initAudioMixer } from "./sound/AudioMixer";
 import { SoundManager } from "./sound/SoundManager";
+import { keepAwayFromNeighbours } from "./sovnation/HumanColour";
 import { tabAttention } from "./TabAttention";
 import { reportGameError } from "./Telemetry";
 import {
@@ -1233,6 +1234,21 @@ export class ClientGameRunner {
   private healthPaused = false;
   private healthIndicators: GameHealthIndicators | null = null;
 
+  // SovNation: once, right after you spawn, your colour moves away from
+  // your neighbours' (sovnation/HumanColour.ts).
+  private recoloredOnSpawn = false;
+  private recolorAwayFromNeighbours(): void {
+    if (this.recoloredOnSpawn) return;
+    const me = this.gameView.myPlayer();
+    if (me === null || !me.hasSpawned() || this.gameView.inSpawnPhase()) {
+      return;
+    }
+    this.recoloredOnSpawn = true;
+    if (keepAwayFromNeighbours(this.gameView, me)) {
+      this.webglBuilder?.refreshPalette(this.gameView);
+    }
+  }
+
   private updateHealth = (): void => {
     const status = this.health.update(performance.now(), {
       catchingUp:
@@ -1362,6 +1378,7 @@ export class ClientGameRunner {
         this.eventBus.emit(new SendHashEvent(hu.tick, hu.hash));
       });
       this.gameView.update(gu);
+      this.recolorAwayFromNeighbours();
       const pauseUpdates = gu.updates[GameUpdateType.GamePaused];
       if (pauseUpdates?.length) {
         this.healthPaused = pauseUpdates[pauseUpdates.length - 1].paused;
