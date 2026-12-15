@@ -27,6 +27,14 @@ describe("nation names in the page's language", () => {
     expect(localNationName("AnonSphinx")).toBe("AnonSphinx");
   });
 
+  it("names in French the regions whose name differs", () => {
+    document.documentElement.lang = "fr";
+    expect(localNationName("Siberia")).toBe("Sibérie");
+    expect(localNationName("Quebec")).toBe("Québec");
+    document.documentElement.lang = "en";
+    expect(localNationName("Siberia")).toBe("Siberia");
+  });
+
   it("follows a change of language", () => {
     document.documentElement.lang = "fr";
     expect(localNationName("Spain")).toBe("Espagne");
