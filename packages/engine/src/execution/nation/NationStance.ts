@@ -6,6 +6,7 @@ import {
   NationTemperament,
   PlayerType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { PREY_FROM_MINUTE } from "@sovnation/engine-lib/game/Balance";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
   readVersioned,
@@ -22,6 +23,7 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../../snapshot/SnapshotContext";
+import { isGreatPower } from "./GreatPowers";
 import { findRunawayLeader } from "./NationUtils";
 
 /**
@@ -119,6 +121,15 @@ export const TEMPERAMENT_TRAITS: Record<NationTemperament, TemperamentTraits> =
     },
   };
 
+/** A great power: a conqueror that tires late and starts wars sooner. */
+const GREAT_POWER_TRAITS: TemperamentTraits = {
+  ...TEMPERAMENT_TRAITS.conqueror,
+  minOdds: 0.9,
+  appetite: 0.02,
+  caution: 0.5,
+  stamina: 3,
+};
+
 export interface DifficultyDials {
   /** No war started on a person before this game minute, unless they wronged it. */
   graceMinutes: number;
@@ -155,16 +166,18 @@ export const DIFFICULTY_DIALS: Record<Difficulty, DifficultyDials> = {
     carelessness: 4,
     hunt: 0,
   },
+  // 21 Dec 2026: the first place came too easily (8 games out of 8), so
+  // Medium comes sooner, by two, and hunts a little more.
   [Difficulty.Medium]: {
-    graceMinutes: 7,
-    pack: 1,
-    firstStrike: 0.4,
+    graceMinutes: 5,
+    pack: 2,
+    firstStrike: 0.5,
     lessonMinutes: 4,
     stamina: 1,
     oddsScale: 0.95,
     caution: 0.7,
-    carelessness: 10,
-    hunt: 0.2,
+    carelessness: 12,
+    hunt: 0.3,
   },
   [Difficulty.Hard]: {
     graceMinutes: 4,
@@ -256,9 +269,10 @@ export class NationStance {
     private player: Player,
     temperament?: NationTemperament,
   ) {
-    this.temperament_ =
-      temperament ??
-      drawTemperament(random, game.config().gameConfig().difficulty);
+    this.temperament_ = isGreatPower(game, player)
+      ? "conqueror"
+      : (temperament ??
+        drawTemperament(random, game.config().gameConfig().difficulty));
     this.fatigueTick = game.ticks();
     register(game, player, this);
   }
@@ -303,7 +317,9 @@ export class NationStance {
   }
 
   traits(): TemperamentTraits {
-    return TEMPERAMENT_TRAITS[this.temperament_];
+    return isGreatPower(this.game, this.player)
+      ? GREAT_POWER_TRAITS
+      : TEMPERAMENT_TRAITS[this.temperament_];
   }
 
   dials(): DifficultyDials {
@@ -331,6 +347,7 @@ export class NationStance {
       }
     }
     announceFearedConqueror(this.game);
+    announcePrey(this.game);
   }
 
   /** Troops sent at a player: a war to remember, and fatigue. */
@@ -413,7 +430,10 @@ export class NationStance {
 
   /** Most nations at war with one person at once. */
   packSize(person: Player): number {
-    return this.dials().pack + (this.fear(person) >= 1 ? 1 : 0);
+    return (
+      this.dials().pack +
+      (this.fear(person) >= 1 || isPrey(this.game, person) ? 1 : 0)
+    );
   }
 
   attackedBy(other: Player): boolean {
@@ -464,7 +484,11 @@ export class NationStance {
         moods[p.smallID()] = this.mood(p);
       }
     }
-    return { temperament: this.temperament_, moods };
+    return {
+      temperament: this.temperament_,
+      ...(isGreatPower(this.game, this.player) ? { power: true } : {}),
+      moods,
+    };
   }
 
   private warRunning(id: number, war: War, now: number): boolean {
@@ -518,6 +542,44 @@ export function fearedConqueror(
     return null;
   }
   return top;
+}
+
+/** Land taken lately, as a share of their own, under which they are idle. */
+const PREY_IDLE_SHARE = 0.02;
+/** How much bolder nations are against prey: divides the odds they need. */
+export const PREY_BOLDNESS = 1.5;
+
+/**
+ * SovNation: a person who sits on their land. The nations used to leave an
+ * idle player alone for the whole game: an army at rest is an army at full
+ * strength. From minute 10, whoever takes nothing from anyone is fair game.
+ */
+export function isPrey(game: Game, person: Player): boolean {
+  if (person.type() !== PlayerType.Human) return false;
+  if (game.elapsedGameSeconds() < PREY_FROM_MINUTE * 60) return false;
+  if (person.outgoingAttacks().length > 0) return false;
+  return (
+    game.conquests().recentSeized(person.smallID(), game.ticks()) <
+    person.numTilesOwned() * PREY_IDLE_SHARE
+  );
+}
+
+const warnedPrey = new WeakMap<Game, Set<number>>();
+
+/** Tells a person, once, that the nations take them for prey. */
+function announcePrey(game: Game): void {
+  let warned = warnedPrey.get(game);
+  if (warned === undefined) warnedPrey.set(game, (warned = new Set()));
+  for (const p of game.players()) {
+    if (p.type() !== PlayerType.Human || warned.has(p.smallID())) continue;
+    if (!isPrey(game, p)) continue;
+    warned.add(p.smallID());
+    game.displayMessage(
+      "events_display.idle_prey",
+      MessageType.WORLD_EVENT,
+      p.id(),
+    );
+  }
 }
 
 const announced = new WeakMap<Game, number | null>();

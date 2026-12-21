@@ -65,6 +65,7 @@ import { GameHealthIndicators } from "./hud/layers/GameHealthIndicators";
 import { goldRateTracker } from "./hud/layers/lib/GoldRateTracker";
 import { OnboardingOverlay } from "./hud/layers/OnboardingOverlay";
 import { UnitDisplay } from "./hud/layers/UnitDisplay";
+import { attackRefusal, showRefusal, truceRefusal } from "./hud/Refusal";
 import { showInGameAlert } from "./InGameModal";
 import {
   ArmyHoldEvent,
@@ -1682,18 +1683,20 @@ export class ClientGameRunner {
     }
     // SovNation: an armed airlift lands the attack-ratio share there.
     if (this.renderer.uiState.airliftArmed) {
+      if (!this.gameView.isLand(tile)) {
+        showRefusal({ key: "airlift_on_sea" });
+        return;
+      }
       this.renderer.uiState.airliftArmed = false;
       this.eventBus.emit(new BuildBarChangedEvent());
-      if (this.gameView.isLand(tile)) {
-        this.eventBus.emit(
-          new SendAirliftIntentEvent(
-            Math.floor(
-              this.myPlayer.troops() * this.renderer.uiState.attackRatio,
-            ),
-            tile,
+      this.eventBus.emit(
+        new SendAirliftIntentEvent(
+          Math.floor(
+            this.myPlayer.troops() * this.renderer.uiState.attackRatio,
           ),
-        );
-      }
+          tile,
+        ),
+      );
       return;
     }
     // SovNation: an armed fleet order sends a share of my ships there.
@@ -1702,6 +1705,8 @@ export class ClientGameRunner {
         this.sendFleetOrder(tile);
         this.renderer.uiState.fleetArmed = false;
         this.eventBus.emit(new BuildBarChangedEvent());
+      } else {
+        showRefusal({ key: "fleet_on_land" });
       }
       return;
     }
@@ -1715,9 +1720,15 @@ export class ClientGameRunner {
         frontHoverRadius(this.renderer.transformHandler.scale),
       );
       if (target !== null) {
+        const enemy = this.gameView.playerBySmallID(target);
+        const truce = enemy.isPlayer() ? truceRefusal(this.gameView) : null;
+        if (truce !== null) {
+          showRefusal(truce);
+          return;
+        }
         this.eventBus.emit(
           new SendAttackIntentEvent(
-            this.gameView.playerBySmallID(target).id(),
+            enemy.id(),
             this.myPlayer.troops() * this.renderer.uiState.attackRatio,
             tile,
           ),
@@ -1739,6 +1750,8 @@ export class ClientGameRunner {
           );
         } else if (this.canAutoBoat(actions.buildableUnits, tile)) {
           this.sendBoatAttackIntent(tile);
+        } else {
+          showRefusal(attackRefusal(this.gameView, this.myPlayer!, tile));
         }
       })
       .catch((error) => {
@@ -1875,8 +1888,11 @@ export class ClientGameRunner {
         if (this.canBoatAttack(buildables) !== false) {
           this.sendBoatAttackIntent(tile);
         } else {
-          console.warn(
-            "Boat attack triggered but can't send Transport Ship to tile",
+          const refusal = attackRefusal(this.gameView, this.myPlayer!, tile);
+          showRefusal(
+            refusal === null || refusal.key === "out_of_reach"
+              ? { key: "no_boat" }
+              : refusal,
           );
         }
       })

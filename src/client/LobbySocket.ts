@@ -10,6 +10,7 @@ import {
   reloadWouldRescue,
 } from "./ServerList";
 import { describeSocketClose } from "./SocketClose";
+import { isSoloOnlyBuild } from "./sovnation/SoloOnly";
 import { translateText } from "./Utils";
 import { isReplayShellHost } from "./VersionedReplay";
 
@@ -80,10 +81,7 @@ export class PublicLobbySocket {
     // The Solo-only static site (jeu.munint.fr) has no game server: there is
     // no lobby feed to dial, and every failed dial ended in a "Connection
     // error!" alert. Same as a replay shell: report it as given up.
-    if (
-      isReplayShellHost(window.location.hostname) ||
-      (globalThis as { __SOV_SOLO_ONLY__?: boolean }).__SOV_SOLO_ONLY__ === true
-    ) {
+    if (isReplayShellHost(window.location.hostname) || isSoloOnlyBuild()) {
       this.stop();
       this.onGaveUp?.();
       return;

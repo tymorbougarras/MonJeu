@@ -552,6 +552,9 @@
         <tutorial-panel
           class="hidden w-full lg:w-0 lg:min-w-full order-3 sm:order-none z-20 max-sm:side-bar:pe-8"
         ></tutorial-panel>
+        <!-- SovNation: "where do you start?", in the guide's place while a
+             solo player has not chosen yet. -->
+        <start-card class="hidden sm:order-none z-20"></start-card>
         <!-- The unit bar is a row below the control panel from lg up, a row
              above it on landscape phones, and a column fixed to the right edge
              below lg in portrait (side-bar). The blur is off there: a
@@ -648,7 +651,7 @@
          your nation card on the left, the goal button in the middle, the
          clock and the buttons on the right (game-right-sidebar). The rest
          of the wide-screen layout is in styles/da/hud.css: the ranking
-         bottom right, the hover card by the cursor. -->
+         bottom right, the hover card bottom left. -->
     <div class="[body:not(.in-game)_&]:hidden! contents">
       <div id="sov-top-bar" class="contents">
         <sov-top-stats class="hidden lg:block"></sov-top-stats>
@@ -691,6 +694,9 @@
          which would unmount the player and break ToS-compliant playback. The
          component is position:fixed and self-manages visibility (pauses in-game). -->
     <featured-stream></featured-stream>
+
+    <!-- SovNation: "made for a computer", over everything on a phone. -->
+    <small-screen-note></small-screen-note>
 
     <!-- Steam shell status bar. A direct <body> child, like
          featured-stream above, so it is not inside the home container -- but

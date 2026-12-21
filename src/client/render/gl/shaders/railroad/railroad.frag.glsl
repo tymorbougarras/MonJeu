@@ -26,6 +26,8 @@ uniform float uGhostOwnerID;         // Player smallID for ghost rail color
 uniform float uLocalPlayerID;        // Local player smallID (0 = none)
 uniform vec3 uLocalRailColor;        // Rail color for the local player's rails
 uniform float uHoverOwner;           // Hovered territory's owner smallID (0 = none)
+uniform float uRevealAll;            // 1 while placing or picking a building: every rail shows
+uniform float uRestAlpha;            // How much of the local player's rails shows the rest of the time
 
 in vec2 vWorldPos;
 out vec4 fragColor;
@@ -169,6 +171,18 @@ void main() {
   uint ghostRailType = texelFetch(uGhostRailTex, tc, 0).r;
   vec2 f = fract(vWorldPos);
 
+  // SovNation: rails show for the country the cursor is on, faintly for the
+  // local player, and everywhere only while placing a building.
+  uint railOwner = texelFetch(uTileTex, tc, 0).r & uint(OWNER_MASK);
+  float reveal = uRevealAll > 0.5
+    ? 1.0
+    : railOwner != 0u && railOwner == uint(uHoverOwner + 0.5)
+      ? 1.0
+      : railOwner != 0u && railOwner == uint(uLocalPlayerID)
+        ? uRestAlpha
+        : 0.0;
+  if (reveal <= 0.0 && ghostRailType == 0u) discard;
+
   bool detailMode = uZoom >= uRailDetailZoom;
 
   // Compute coverage for real and ghost rails. In line mode, real coverage is
@@ -214,6 +228,7 @@ void main() {
 
   if (hitRail) {
     float railAlpha = uRailAlpha * realCov;
+    float shown = highlighted ? 1.0 : reveal;
     uint tileRaw = texelFetch(uTileTex, tc, 0).r;
     uint owner = tileRaw & uint(OWNER_MASK);
     // Local rails use uLocalRailColor (white, or black over light territory)
@@ -238,9 +253,9 @@ void main() {
     // Overlapping railroad highlight — green tint
     if (highlighted) railColor = vec3(0.2, 0.85, 0.3);
     if (hitBridge) {
-      fragColor = vec4(mix(bridgeColor, railColor, railAlpha), uRailFade);
+      fragColor = vec4(mix(bridgeColor, railColor, railAlpha), uRailFade * shown);
     } else {
-      fragColor = vec4(railColor, railAlpha * uRailFade);
+      fragColor = vec4(railColor, railAlpha * uRailFade * shown);
     }
   } else if (hitGhost) {
     float ghostAlpha = uRailAlpha * ghostCov * 0.5;
@@ -251,6 +266,6 @@ void main() {
         : texture(uPalette, vec2((uGhostOwnerID + 0.5) / float(PALETTE_SIZE), 0.75)).rgb);
     fragColor = vec4(ghostColor, ghostAlpha * uRailFade);
   } else {
-    fragColor = vec4(bridgeColor, uRailFade);
+    fragColor = vec4(bridgeColor, uRailFade * reveal);
   }
 }

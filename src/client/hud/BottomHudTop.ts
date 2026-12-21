@@ -38,7 +38,7 @@ export class BottomHudTop implements Controller {
     let lastHudScale = hudScale();
 
     const measure = () => {
-      // From lg the card floats by the cursor (PlayerInfoOverlay): it no
+      // From lg the card stands in the bottom left corner (PlayerInfoOverlay): it no
       // longer sits over the events column.
       const floating =
         typeof matchMedia === "function" &&

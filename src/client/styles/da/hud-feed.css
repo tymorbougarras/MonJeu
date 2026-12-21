@@ -1,7 +1,7 @@
 /* The game screen's messages in the three art directions (15 Dec 2026):
    the notifications down the right (EventsDisplay, ActionableEvents), the
    banner under the top row and the short flash (HeadsUpMessage), and the
-   card that follows the cursor (PlayerInfoOverlay's follow mode).
+   card of what is under the cursor (PlayerInfoOverlay's corner card).
    Light DOM only: [data-da] selectors are fine here. */
 
 /* ---------------------------------------------------- notification column */
@@ -12,7 +12,9 @@
   body.in-game fronts-panel {
     left: auto !important;
     right: calc(14px + env(safe-area-inset-right));
-    top: calc(82px + env(safe-area-inset-top)) !important;
+    top: calc(
+      82px + var(--sov-speed-h, 0px) + env(safe-area-inset-top)
+    ) !important;
     transform: none !important;
     width: 340px;
     z-index: 191;
@@ -23,9 +25,12 @@
   }
   body.in-game #sov-feed {
     position: fixed !important;
-    top: calc(82px + var(--sov-fronts-h, 0px) + env(safe-area-inset-top));
+    top: calc(
+      82px + var(--sov-speed-h, 0px) + var(--sov-fronts-h, 0px) +
+        env(safe-area-inset-top)
+    );
     right: calc(14px + env(safe-area-inset-right));
-    bottom: calc(var(--sov-rank-h, 210px) + 30px);
+    bottom: calc(var(--sov-rank-h, 210px) + var(--sov-rank-bottom) + 14px);
     width: 340px;
     z-index: 190;
     justify-content: flex-start !important;
@@ -248,10 +253,12 @@ heads-up-message .sov-banner > of-icon {
   color: var(--da-acc);
 }
 heads-up-message .sov-banner[data-kind="truce-over"],
+heads-up-message .sov-banner[data-kind="aim"],
 heads-up-message .sov-banner[data-kind="overtime"] {
   font-weight: 700;
 }
 heads-up-message .sov-banner[data-kind="truce-over"] > of-icon,
+heads-up-message .sov-banner[data-kind="aim"] > of-icon,
 heads-up-message .sov-banner[data-kind="overtime"] > of-icon {
   color: var(--da-bad);
 }
@@ -320,21 +327,21 @@ heads-up-message .sov-flash-card.is-red > of-icon {
   color: var(--da-bad);
 }
 
-/* ------------------------------------------------ card under the cursor */
+/* ------------------------------------------- card of what is hovered */
 
-/* Placed by PlayerInfoOverlay.followStep (transform); it takes no clicks. */
+/* Always in the bottom left corner (Tymor, 21 Dec 2026), never by the
+   cursor; it takes no clicks. */
 player-info-overlay .sov-hc {
   position: fixed;
-  left: 0;
-  top: 0;
-  z-index: 1001;
+  left: calc(14px + env(safe-area-inset-left));
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 204;
   pointer-events: none;
-  will-change: transform;
 }
 player-info-overlay .sov-hc-card {
   position: relative;
   isolation: isolate;
-  width: 312px;
+  width: var(--sov-corner-w, 300px);
   color: var(--da-ink);
   background: var(--da-surface-color);
   -webkit-backdrop-filter: var(--da-hud-fx);
@@ -343,25 +350,20 @@ player-info-overlay .sov-hc-card {
   border-radius: var(--da-hc-radius, var(--da-radius-md));
   overflow: hidden;
   opacity: 0;
-  transform-origin: 0 0;
-  transform: scale(0.94);
-  filter: blur(5px);
+  transform-origin: 0 100%;
+  transform: translateY(10px);
+  /* It waits a moment before going, so crossing a strait or a border does
+     not make the corner blink. */
   transition:
-    opacity 140ms ease,
-    transform 220ms var(--da-spring),
-    filter 160ms ease;
-}
-player-info-overlay .sov-hc-card.is-unit {
-  width: 260px;
+    opacity 160ms ease 260ms,
+    transform 220ms var(--da-spring) 260ms;
 }
 player-info-overlay .sov-hc-card.is-on {
   opacity: 1;
   transform: none;
-  filter: none;
   transition:
-    opacity 120ms ease,
-    transform 300ms var(--da-spring),
-    filter 140ms ease;
+    opacity 100ms ease,
+    transform 260ms var(--da-spring);
 }
 player-info-overlay .sov-hc-card::before {
   content: "";
@@ -391,22 +393,19 @@ player-info-overlay .sov-hc-body {
 :root[data-da="dossier"] player-info-overlay .sov-hc-card {
   background: var(--da-card, var(--da-surface-color));
   background-size: var(--da-card-size, auto);
-  transform: rotate(-2.5deg) translateY(-6px);
-  filter: none;
-}
-:root[data-da="dossier"] player-info-overlay .sov-hc-card.is-on {
-  transform: rotate(-0.6deg);
 }
 :root[data-da="crise"] player-info-overlay .sov-hc-card {
   transform: none;
-  filter: none;
   clip-path: inset(0 100% 0 0);
   transition:
-    opacity 90ms linear,
-    clip-path 160ms var(--da-ease);
+    opacity 90ms linear 260ms,
+    clip-path 160ms var(--da-ease) 260ms;
 }
 :root[data-da="crise"] player-info-overlay .sov-hc-card.is-on {
   clip-path: inset(0 0 0 0);
+  transition:
+    opacity 90ms linear,
+    clip-path 160ms var(--da-ease);
 }
 
 player-info-overlay .sov-hc-player {
@@ -741,20 +740,51 @@ body.in-game .sov-unit-facts > span {
 
 /* ---------------------------------------------------------- radial menu */
 
-/* The slices' colours come from hud/layers/radialPalette.ts; the hairline
-   between them and the menu's shadow from here. */
+/* The slices are panels like the rest of the HUD; what each one does shows
+   in the badge behind its icon (hud/layers/radialPalette.ts) and in the
+   word under it. */
 :root,
 :root[data-da="atlas"] {
-  --da-radial-line: rgb(255 255 255 / 0.75);
-  --da-radial-shadow: drop-shadow(0 10px 24px rgb(0 25 70 / 0.28));
+  --da-radial-fill: rgb(255 255 255 / 0.97);
+  --da-radial-hover: #dcebff;
+  --da-radial-line: rgb(20 50 110 / 0.16);
+  --da-radial-ink: #14233d;
+  --da-radial-shadow: drop-shadow(0 10px 24px rgb(0 25 70 / 0.34));
 }
 :root[data-da="dossier"] {
-  --da-radial-line: rgb(232 210 160 / 0.9);
-  --da-radial-shadow: drop-shadow(0 6px 10px rgb(35 18 0 / 0.45));
+  --da-radial-fill: #f1e4c6;
+  --da-radial-hover: #fff6dd;
+  --da-radial-line: rgb(90 58 24 / 0.55);
+  --da-radial-ink: #2f2113;
+  --da-radial-shadow: drop-shadow(0 6px 10px rgb(35 18 0 / 0.55));
 }
 :root[data-da="crise"] {
+  --da-radial-fill: rgb(13 18 27 / 0.97);
+  --da-radial-hover: #26324a;
   --da-radial-line: rgb(255 181 71 / 0.55);
-  --da-radial-shadow: drop-shadow(0 0 14px rgb(255 181 71 / 0.18));
+  --da-radial-ink: #f1f4fa;
+  --da-radial-shadow: drop-shadow(0 0 16px rgb(255 181 71 / 0.2));
+}
+.radial-menu-container .menu-item-path:not([data-timer]) {
+  fill: var(--da-radial-fill);
+  transition: fill 90ms linear;
+}
+.radial-menu-container .menu-item-path[data-hover]:not([data-off]) {
+  fill: var(--da-radial-hover);
+}
+/* A slice you cannot pick stays solid: only what is on it is dimmed. */
+.radial-menu-container .menu-item-path[data-off] {
+  opacity: 0.86 !important;
+}
+.radial-menu-container .menu-item-label {
+  fill: var(--da-radial-ink);
+  font-family: var(--da-font, inherit);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.radial-menu-container .center-button-visible {
+  stroke: var(--da-radial-line);
+  stroke-width: 1.5;
 }
 .radial-menu-container svg {
   filter: var(--da-radial-shadow);

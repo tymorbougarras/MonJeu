@@ -103,6 +103,8 @@ describe("BuildPreviewController nuke range warning", () => {
     const game = {
       owner: () => null,
       myPlayer: () => ({ smallID: () => 1, allies: () => allyPlayers }),
+      ownerID: () => 0,
+      isLand: () => true,
       config: () => ({
         nukeMagnitudes: () => ({ inner: 1, outer: 2 }),
         nukeAllianceBreakThreshold: () => 0,
@@ -115,6 +117,9 @@ describe("BuildPreviewController nuke range warning", () => {
       ) => allyPlayers.some((owner) => predicate({ owner: () => owner })),
       circleSearch: () => {},
       forEachTileInCircle: () => {},
+      x: () => 0,
+      y: () => 0,
+      isValidCoord: () => false,
     };
     const controller = new BuildPreviewController(
       game as any,
@@ -158,6 +163,7 @@ describe("BuildPreviewController confirm with the pointer off the map", () => {
     const width = 10;
     const height = 10;
     const game = {
+      isLand: () => true,
       owner: () => null,
       isImpassable: () => false,
       isValidCoord: (x: number, y: number) =>
@@ -263,6 +269,7 @@ describe("BuildPreviewController confirm with the pointer off the map", () => {
     Object.assign(c.ghostUnit.buildableUnit, {
       canBuild: false,
       canUpgrade: 7,
+      cost: 1n,
     });
     expect(c.isGhostReadyForConfirm()).toBe(false);
     c.requestConfirmStructure(new MouseUpEvent(0, 0));
@@ -578,6 +585,8 @@ describe("BuildPreviewController idle diffing optimization", () => {
         if (type === UnitType.MissileSilo) return mockSilos;
         return [];
       },
+      ownerID: () => 0,
+      isLand: () => true,
       config: () => ({
         samRange: (_lvl: number) => 10,
         nukeMagnitudes: (_type: UnitType) => ({ inner: 5, outer: 10 }),
@@ -1068,6 +1077,8 @@ describe("BuildPreviewController 0-allocation mutable render buffer", () => {
       myPlayer: () => mockMyPlayer,
       players: () => [],
       units: () => [],
+      ownerID: () => 0,
+      isLand: () => true,
       config: () => ({
         samRange: () => 10,
         nukeMagnitudes: () => ({ inner: 5, outer: 10 }),
@@ -1340,6 +1351,8 @@ describe("BuildPreviewController Single-Flight Coalescing Guard with Tile-Change
       myPlayer: () => mockMyPlayer,
       players: () => [mockMyPlayer],
       units: () => [],
+      ownerID: () => 0,
+      isLand: () => true,
       config: () => ({
         samRange: () => 10,
         nukeMagnitudes: () => ({ inner: 5, outer: 10 }),
@@ -1813,6 +1826,8 @@ describe("BuildPreviewController touch preview", () => {
         ref: (x: number, y: number) => x * 100 + y,
         x: (ref: number) => Math.floor(ref / 100),
         y: (ref: number) => ref % 100,
+        ownerID: () => 0,
+        isLand: () => true,
         config: () => ({
           nukeMagnitudes: () => ({ inner: 5, outer: 10 }),
           nukeAllianceBreakThreshold: () => 100,
@@ -2451,6 +2466,7 @@ describe("BuildPreviewController touch preview", () => {
     Object.assign(c.ghostUnit.buildableUnit, {
       canBuild: false,
       canUpgrade: false,
+      cost: 1n,
     });
 
     c.handleTouchPlacement(new TouchGhostPlacementEvent(100, 100));
@@ -2959,6 +2975,8 @@ describe("BuildPreviewController synchronous rangeWarning, allowBetrayal, and Nu
     };
 
     const game = {
+      ownerID: () => 0,
+      isLand: () => true,
       ticks: () => currentTick,
       isValidCoord: (x: number, y: number) =>
         x >= 0 && y >= 0 && x < width && y < width,

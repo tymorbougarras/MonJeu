@@ -49,8 +49,8 @@ export class LangSelector extends LitElement {
   };
 
   /**
-   * SovNation speaks two languages: English (the default for everyone) and
-   * French. Anything else, saved or not, falls back to English.
+   * SovNation speaks two languages, English and French. Until one is chosen
+   * the browser's is used; anything else, saved or not, is English.
    */
   private getClosestSupportedLang(lang: string | null): string {
     if (lang === "debug") return "debug";
@@ -64,7 +64,9 @@ export class LangSelector extends LitElement {
     // consulted afresh each launch rather than persisted, so a player who
     // changes their Steam language sees the game follow.
     const requestVersion = ++this.langRequestVersion;
-    const userLang = this.getClosestSupportedLang(localStorage.getItem("lang"));
+    const userLang = this.getClosestSupportedLang(
+      localStorage.getItem("lang") ?? navigator.language,
+    );
 
     // Populate the bundled English fallback synchronously so components
     // rendering before a non-English locale finishes fetching never flash raw keys.
@@ -166,6 +168,7 @@ export class LangSelector extends LitElement {
       "cosmetic-info",
       "cosmetic-preview",
       "difficulty-info",
+      "saved-games-panel",
       "map-details",
       "atlas-map",
       "inventory-loadout-bar",
@@ -192,12 +195,14 @@ export class LangSelector extends LitElement {
       "steam-wishlist-button",
       "streaming-now",
       "tutorial-panel",
+      "start-card",
       // Re-sends its strings to the clan map frame.
       "clan-map-view",
       // The flags band's country names.
       "sov-footer",
       // The home page's own pieces: they render before the language loads.
       "sov-home",
+      "small-screen-note",
       "sov-nav",
       "sov-country-picker",
       // The art-direction chooser and its setting (Da.ts).

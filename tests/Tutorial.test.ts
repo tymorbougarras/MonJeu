@@ -10,33 +10,17 @@ function ctx(overrides: Partial<TutorialContext> = {}): TutorialContext {
     hasSpawned: false,
     inSpawnPhase: false,
     attacking: false,
+    attackedNation: false,
+    truceLeft: 0,
+    armyMoved: false,
     attackRatioMoved: false,
-    boatsDisabled: false,
-    boatSent: false,
-    botsExist: true,
     nationsExist: true,
-    alliancesDisabled: false,
-    allied: false,
-    gold: 0n,
-    cityCost: null,
     cityDisabled: false,
     cities: 0,
-    portDisabled: false,
-    ports: 0,
     defensePostDisabled: false,
     defensePosts: 0,
     factoryDisabled: false,
     factories: 0,
-    warshipDisabled: false,
-    warships: 0,
-    siloDisabled: false,
-    silos: 0,
-    atomDisabled: false,
-    siloReady: false,
-    atomLaunched: false,
-    hydrogenDisabled: false,
-    mirvDisabled: false,
-    samDisabled: false,
     ...overrides,
   };
 }
@@ -47,46 +31,44 @@ function settle(progress: TutorialProgress, c: TutorialContext) {
 }
 
 describe("TutorialProgress", () => {
-  it("walks the steps in order as the player acts", () => {
+  it("walks the ten steps in order as the player acts", () => {
     const p = new TutorialProgress();
+    const seen: (string | undefined)[] = [];
+    // What the player has done when each step completes, in order.
+    const doing: Partial<TutorialContext>[] = [
+      { hasSpawned: true },
+      { attacking: true },
+      { attackRatioMoved: true },
+      { cities: 1 },
+      { armyMoved: true },
+      {},
+      { attackedNation: true },
+      { factories: 1 },
+      { defensePosts: 1 },
+      {},
+    ];
+    let state: Partial<TutorialContext> = {};
     p.update(ctx());
-    expect(p.current()?.id).toBe("spawn");
-    expect(p.stepDone()).toBe(false);
-
-    p.update(ctx({ hasSpawned: true }));
-    expect(p.current()?.id).toBe("spawn");
-    expect(p.stepDone()).toBe(true);
-
-    settle(p, ctx({ hasSpawned: true }));
-    expect(p.current()?.id).toBe("attack_wilderness");
-
-    settle(p, ctx({ hasSpawned: true, attacking: true }));
-    expect(p.current()?.id).toBe("troops");
-
-    p.acknowledge();
-    settle(p, ctx({ hasSpawned: true, attacking: true }));
-    expect(p.current()?.id).toBe("attack_ratio");
-    // Completed by moving the slider, which only shows up for a single tick.
-    p.update(
-      ctx({ hasSpawned: true, attacking: true, attackRatioMoved: true }),
-    );
-    expect(p.stepDone()).toBe(true);
-    settle(p, ctx({ hasSpawned: true, attacking: true }));
-    expect(p.current()?.id).toBe("army_info");
-    p.acknowledge();
-    settle(p, ctx({ hasSpawned: true, attacking: true }));
-    expect(p.current()?.id).toBe("capture_tribes");
-
-    settle(
-      p,
-      ctx({
-        hasSpawned: true,
-        attacking: true,
-        gold: 125_000n,
-        cityCost: 125_000n,
-      }),
-    );
-    expect(p.current()?.id).toBe("buy_city");
+    for (const step of doing) {
+      seen.push(p.current()?.id);
+      expect(p.stepDone()).toBe(false);
+      state = { ...state, ...step };
+      if (p.current()?.manual) p.acknowledge();
+      settle(p, ctx(state));
+    }
+    expect(seen).toEqual([
+      "spawn",
+      "attack_wilderness",
+      "attack_ratio",
+      "buy_city",
+      "army_g",
+      "read_nations",
+      "attack_nation",
+      "buy_factory",
+      "buy_defense_post",
+      "goal",
+    ]);
+    expect(p.finished()).toBe(true);
   });
 
   it("holds the spawn step until the multiplayer spawn timer ends", () => {
@@ -114,20 +96,16 @@ describe("TutorialProgress", () => {
   });
 
   it("only advances informational steps on acknowledge", () => {
-    const p = new TutorialProgress();
-    const c = ctx({ hasSpawned: true, attacking: true });
-    settle(p, c);
-    settle(p, c);
-    expect(p.current()?.id).toBe("troops");
-
-    for (let i = 0; i < 100; i++) p.update(c);
-    expect(p.current()?.id).toBe("troops");
+    const goal = TUTORIAL_STEPS.filter((s) => s.id === "read_nations");
+    const p = new TutorialProgress(goal);
+    for (let i = 0; i < 100; i++) p.update(ctx());
+    expect(p.current()?.id).toBe("read_nations");
     expect(p.stepDone()).toBe(false);
 
     p.acknowledge();
     expect(p.stepDone()).toBe(true);
-    settle(p, c);
-    expect(p.current()?.id).toBe("attack_ratio");
+    settle(p, ctx());
+    expect(p.finished()).toBe(true);
   });
 
   it("ignores acknowledge on action steps", () => {
@@ -137,108 +115,41 @@ describe("TutorialProgress", () => {
     expect(p.stepDone()).toBe(false);
   });
 
+  it("does not take an attack on free land for one on a nation", () => {
+    const p = new TutorialProgress(
+      TUTORIAL_STEPS.filter((s) => s.id === "attack_nation"),
+    );
+    for (let i = 0; i < 100; i++) p.update(ctx({ attacking: true }));
+    expect(p.stepDone()).toBe(false);
+    p.update(ctx({ attackedNation: true }));
+    expect(p.stepDone()).toBe(true);
+  });
+
   it("skips steps that don't apply to the game and counts only the rest", () => {
     const p = new TutorialProgress();
     const c = ctx({
       hasSpawned: true,
       attacking: true,
-      boatsDisabled: true,
-      botsExist: false,
       nationsExist: false,
       cityDisabled: true,
-      portDisabled: true,
       defensePostDisabled: true,
       factoryDisabled: true,
-      warshipDisabled: true,
-      siloDisabled: true,
-      atomDisabled: true,
-      hydrogenDisabled: true,
-      mirvDisabled: true,
-      samDisabled: true,
     });
-    expect(p.total(c)).toBe(TUTORIAL_STEPS.length - 6);
-
+    // spawn, attack_wilderness, attack_ratio, army_g, goal.
+    expect(p.total(c)).toBe(5);
     settle(p, c);
-    settle(p, c);
-    expect(p.current()?.id).toBe("troops");
-    expect(p.position(c)).toBe(3);
-
-    p.acknowledge();
     settle(p, c);
     expect(p.current()?.id).toBe("attack_ratio");
-    expect(p.position(c)).toBe(4);
-    p.update({ ...c, attackRatioMoved: true });
-    settle(p, c);
-    expect(p.current()?.id).toBe("army_info");
-    p.acknowledge();
-    settle(p, c);
-    expect(p.finished()).toBe(true);
-    expect(p.current()).toBeNull();
+    expect(p.position(c)).toBe(3);
+    settle(p, { ...c, attackRatioMoved: true });
+    expect(p.current()?.id).toBe("army_g");
+    settle(p, { ...c, armyMoved: true });
+    expect(p.current()?.id).toBe("goal");
+    expect(p.position(c)).toBe(5);
   });
 
-  it("shows how to read the nations after the city, then goes on to the factory", () => {
-    const first = TUTORIAL_STEPS.findIndex((s) => s.id === "read_nations");
-    const p = new TutorialProgress(TUTORIAL_STEPS.slice(first));
-    p.update(ctx());
-    expect(p.current()?.id).toBe("read_nations");
-    expect(p.current()?.highlight).toBe("nation");
-
-    p.acknowledge();
-    settle(p, ctx());
-    expect(p.current()?.id).toBe("buy_factory");
-
-    // Without nations the step is skipped.
-    const q = new TutorialProgress(TUTORIAL_STEPS.slice(first));
-    q.update(ctx({ nationsExist: false }));
-    expect(q.current()?.id).toBe("buy_factory");
-  });
-
-  it("gates the tribes step on affordable gold, then the city step on the city existing", () => {
-    const p = new TutorialProgress([
-      TUTORIAL_STEPS.find((s) => s.id === "capture_tribes")!,
-      TUTORIAL_STEPS.find((s) => s.id === "buy_city")!,
-    ]);
-    p.update(ctx({ gold: 500_000n, cityCost: null }));
-    expect(p.stepDone()).toBe(false);
-
-    p.update(ctx({ gold: 100_000n, cityCost: 125_000n }));
-    expect(p.stepDone()).toBe(false);
-
-    p.update(ctx({ gold: 125_000n, cityCost: 125_000n }));
-    expect(p.stepDone()).toBe(true);
-    settle(p, ctx({ gold: 125_000n, cityCost: 125_000n }));
-    expect(p.current()?.id).toBe("buy_city");
-
-    // Spending the gold elsewhere doesn't complete the step; the city does.
-    p.update(ctx({ gold: 0n, cityCost: 125_000n }));
-    expect(p.stepDone()).toBe(false);
-    p.update(ctx({ gold: 0n, cityCost: 250_000n, cities: 1 }));
-    expect(p.stepDone()).toBe(true);
-  });
-
-  it("ends on the factory, the port and the defence post", () => {
-    const first = TUTORIAL_STEPS.findIndex((s) => s.id === "buy_factory");
-    const p = new TutorialProgress(TUTORIAL_STEPS.slice(first));
-    p.update(ctx());
-    expect(p.current()?.id).toBe("buy_factory");
-
-    settle(p, ctx({ factories: 1 }));
-    expect(p.current()?.id).toBe("buy_port");
-    expect(p.current()?.highlight).toBe("port");
-    settle(p, ctx({ factories: 1, ports: 1 }));
-
-    expect(p.current()?.id).toBe("buy_defense_post");
-    expect(p.current()?.highlight).toBe("defense_post");
-    settle(p, ctx({ factories: 1, ports: 1, defensePosts: 1 }));
-    expect(p.finished()).toBe(true);
-  });
-
-  it("is short: no warship, silo or bomb lessons (15 Dec overhaul)", () => {
-    expect(TUTORIAL_STEPS.length).toBeLessThanOrEqual(11);
-    const ids = TUTORIAL_STEPS.map((s) => s.id);
-    for (const gone of ["buy_warship", "buy_silo", "launch_atom", "sam_info"]) {
-      expect(ids).not.toContain(gone);
-    }
+  it("is ten sentences long", () => {
+    expect(TUTORIAL_STEPS).toHaveLength(10);
   });
 });
 
@@ -246,8 +157,6 @@ describe("TutorialProgress.skip", () => {
   it("moves past the current step without completing it", () => {
     const p = new TutorialProgress();
     p.update(ctx());
-    expect(p.current()?.id).toBe("spawn");
-
     p.skip();
     expect(p.stepDone()).toBe(false);
     p.update(ctx());
@@ -255,14 +164,9 @@ describe("TutorialProgress.skip", () => {
 
     // Skipping lands on the next *applicable* step.
     p.skip();
-    p.update(ctx({ botsExist: false }));
-    expect(p.current()?.id).toBe("troops");
     p.skip();
-    p.skip();
-    p.skip();
-    p.skip();
-    p.update(ctx({ botsExist: false, cityDisabled: true }));
-    expect(p.current()?.id).toBe("read_nations");
+    p.update(ctx({ cityDisabled: true }));
+    expect(p.current()?.id).toBe("army_g");
   });
 
   it("can skip through to the end", () => {
@@ -276,20 +180,16 @@ describe("TutorialProgress.skip", () => {
 });
 
 describe("TutorialProgress step counter", () => {
-  it("doesn't shrink when bots or nations die off mid-tutorial", () => {
+  it("doesn't shrink when the nations die off mid-game", () => {
     const p = new TutorialProgress();
     // Pre-spawn ticks (nothing spawned yet) must not freeze the counter.
-    p.update(ctx({ botsExist: false, nationsExist: false }));
+    p.update(ctx({ nationsExist: false }));
     const before = ctx({ hasSpawned: true });
     p.update(before);
     const total = p.total(before);
     expect(total).toBe(TUTORIAL_STEPS.length);
 
-    const after = ctx({
-      hasSpawned: true,
-      botsExist: false,
-      nationsExist: false,
-    });
+    const after = ctx({ hasSpawned: true, nationsExist: false });
     p.update(after);
     expect(p.total(after)).toBe(total);
     expect(p.position(after)).toBeGreaterThanOrEqual(1);

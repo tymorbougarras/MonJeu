@@ -1,7 +1,7 @@
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { GameEvent } from "@sovnation/shared/EventBus";
 
-/** HUD elements (or, for "territory", the map ring) the tutorial can draw attention to. */
+/** HUD elements (or, for "territory" and "nation", marks on the map) the tutorial can draw attention to. */
 export type TutorialHighlight =
   | "territory"
   | "troops"
@@ -18,8 +18,8 @@ export type TutorialHighlight =
   | "hydrogen"
   | "mirv"
   | "sam"
-  | "tribes"
-  | "nation";
+  | "nation"
+  | "goal";
 
 /** Emitted whenever the highlighted HUD element changes (null clears it). */
 export class TutorialHighlightEvent implements GameEvent {
@@ -33,39 +33,21 @@ export interface TutorialContext {
   inSpawnPhase: boolean;
   /** Any outgoing attack, wilderness or player. */
   attacking: boolean;
+  /** An attack of ours on a country is (or was seen) under way. */
+  attackedNation: boolean;
+  /** Seconds left of the opening truce, 0 once countries can be attacked. */
+  truceLeft: number;
+  /** The army was moved with G at least once. */
+  armyMoved: boolean;
   /** The attack ratio changed this tick (slider drag or hotkey). */
   attackRatioMoved: boolean;
-  boatsDisabled: boolean;
-  /** A transport ship of ours is (or was seen) afloat. */
-  boatSent: boolean;
-  botsExist: boolean;
   nationsExist: boolean;
-  alliancesDisabled: boolean;
-  /** The player has at least one active alliance. */
-  allied: boolean;
-  gold: bigint;
-  /** Null until the worker has reported it. */
-  cityCost: bigint | null;
   cityDisabled: boolean;
   cities: number;
-  portDisabled: boolean;
-  ports: number;
   defensePostDisabled: boolean;
   defensePosts: number;
   factoryDisabled: boolean;
   factories: number;
-  warshipDisabled: boolean;
-  warships: number;
-  siloDisabled: boolean;
-  silos: number;
-  atomDisabled: boolean;
-  /** A completed missile silo that isn't reloading exists. */
-  siloReady: boolean;
-  /** An atom bomb of ours is (or was seen) in flight. */
-  atomLaunched: boolean;
-  hydrogenDisabled: boolean;
-  mirvDisabled: boolean;
-  samDisabled: boolean;
 }
 
 export interface TutorialStep {
@@ -77,19 +59,7 @@ export interface TutorialStep {
    */
   unit?: UnitType;
   /** Keybind action whose key is interpolated into the step text as {key}. */
-  hotkey?:
-    | "buildCity"
-    | "buildPort"
-    | "buildDefensePost"
-    | "buildFactory"
-    | "buildWarship"
-    | "buildMissileSilo"
-    | "buildAtomBomb";
-  /**
-   * Render these `tutorial.step.*` keys as a bullet list instead of the
-   * step's own single text.
-   */
-  bullets?: string[];
+  hotkey?: "buildCity" | "buildDefensePost" | "buildFactory";
   /** Steps that don't fit this game's config are skipped. Defaults to always. */
   applies?: (ctx: TutorialContext) => boolean;
   /** Informational steps complete when the player clicks "Got it". */
@@ -97,10 +67,10 @@ export interface TutorialStep {
   isDone?: (ctx: TutorialContext) => boolean;
 }
 
-// SovNation (15 Dec 2026 overhaul): the guide is the basics only, about ten
-// steps. The growth rate, the info-only stops after each building, boats,
-// warships, silos and every bomb were cut: they are found by playing, and 22
-// steps kept the panel on screen for most of a game.
+// SovNation (21 Dec 2026): the tutorial and the guide are one, ten sentences
+// read while playing a real game. Nothing asks for what the game refuses at
+// that moment: the attack waits for the end of the truce, a building for its
+// price. What only explains pauses a solo game ("Got it" resumes it).
 export const TUTORIAL_STEPS: readonly TutorialStep[] = [
   // Waits out the multiplayer spawn timer too: the next step asks the
   // player to expand, which is impossible until the game actually starts.
@@ -112,27 +82,10 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     highlight: "territory",
     isDone: (c) => c.attacking,
   },
-  { id: "troops", highlight: "troops", manual: true },
   {
     id: "attack_ratio",
     highlight: "attack_ratio",
     isDone: (c) => c.attackRatioMoved,
-  },
-  // SovNation living army: where troops stand, how to move them, and that
-  // attacks leave from them.
-  {
-    id: "army_info",
-    bullets: ["army_info2", "army_g", "army_h", "army_front"],
-    manual: true,
-  },
-  // Long-running: stays up (with the nearest tribes marked with the target
-  // crosshair) until the player has banked enough gold for the City step.
-  {
-    id: "capture_tribes",
-    highlight: "tribes",
-    applies: (c) => c.botsExist && !c.cityDisabled,
-    isDone: (c) =>
-      c.cities > 0 || (c.cityCost !== null && c.gold >= c.cityCost),
   },
   {
     id: "buy_city",
@@ -142,13 +95,18 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     applies: (c) => !c.cityDisabled,
     isDone: (c) => c.cities > 0,
   },
-  // SovNation rapport de force: nations make no alliances. Marks the
-  // nearest nation and says how to read its mood on the hover card.
+  { id: "army_g", isDone: (c) => c.armyMoved },
+  // Marks the nearest nation and says where to read its mood.
   {
     id: "read_nations",
     highlight: "nation",
     applies: (c) => c.nationsExist,
     manual: true,
+  },
+  {
+    id: "attack_nation",
+    applies: (c) => c.nationsExist,
+    isDone: (c) => c.attackedNation,
   },
   {
     id: "buy_factory",
@@ -159,14 +117,6 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     isDone: (c) => c.factories > 0,
   },
   {
-    id: "buy_port",
-    highlight: "port",
-    unit: UnitType.Port,
-    hotkey: "buildPort",
-    applies: (c) => !c.portDisabled,
-    isDone: (c) => c.ports > 0,
-  },
-  {
     id: "buy_defense_post",
     highlight: "defense_post",
     unit: UnitType.DefensePost,
@@ -174,6 +124,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     applies: (c) => !c.defensePostDisabled,
     isDone: (c) => c.defensePosts > 0,
   },
+  { id: "goal", highlight: "goal", manual: true },
 ];
 
 /** Ticks a completed step stays on screen (with its checkmark) before advancing. */

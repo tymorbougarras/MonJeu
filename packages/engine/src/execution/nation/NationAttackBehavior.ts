@@ -37,8 +37,9 @@ import { DonateTroopsExecution } from "../DonateTroopExecution";
 import { TransportShipExecution } from "../TransportShipExecution";
 import { AiAttackBehavior, BoatRoute } from "../utils/AiAttackBehavior";
 import { planBotAttacks, walledInBots } from "./BotAnnexation";
+import { isGreatPower } from "./GreatPowers";
 import { NationEmojiBehavior } from "./NationEmojiBehavior";
-import { NationStance } from "./NationStance";
+import { isPrey, NationStance, PREY_BOLDNESS } from "./NationStance";
 import {
   findJuiciestTarget,
   findRunawayLeader,
@@ -582,6 +583,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       // the feared conqueror (a coalition), by half otherwise, more against
       // a person the harder the difficulty hunts people
       const hunt = target.type() === PlayerType.Human ? dials.hunt : 0;
+      const prey = isPrey(this.game, target);
       let pressure = 0;
       for (const attack of target.incomingAttacks()) {
         if (attack.attacker() !== this.player) pressure += attack.troops();
@@ -596,7 +598,9 @@ export class NationAttackBehavior extends AiAttackBehavior {
       const minOdds = coalition
         ? COALITION_MIN_ODDS
         : (traits.minOdds * dials.oddsScale) /
-          ((1 + 0.25 * grudge + 0.25 * fear) * (1 + hunt));
+          ((1 + 0.25 * grudge + 0.25 * fear) *
+            (1 + hunt) *
+            (prey ? PREY_BOLDNESS : 1));
       if (
         target.type() === PlayerType.Human &&
         score > eyedScore &&
@@ -742,6 +746,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       attacker: {
         type: this.player.type(),
         numTiles: this.player.numTilesOwned(),
+        elite: isGreatPower(this.game, this.player),
       },
       defender: {
         type: target.type(),

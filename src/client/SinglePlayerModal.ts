@@ -19,7 +19,7 @@ import {
 } from "@sovnation/shared/SharedUtil";
 import { countryOfFlag } from "@sovnation/shared/SovCountry";
 import { PlayerCosmetics } from "@sovnation/shared/WireSchemas";
-import { html, TemplateResult } from "lit";
+import { html, nothing, TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { showToast, translateText } from "../client/Utils";
 import { responseHasLinkedIdentity } from "./AccountIdentity";
@@ -49,16 +49,20 @@ import {
   saveLobbyPreset,
 } from "./LobbyPresets";
 import { JoinLobbyEvent } from "./Main";
-import { fallbackPlayerName, ResolvedPlayerName } from "./PlayerName";
+import {
+  fallbackPlayerName,
+  isPlaceholderName,
+  ResolvedPlayerName,
+} from "./PlayerName";
 import { downloadSavedGame } from "./SavedGamesApi";
 import { type BrowserPick, browserPickFrom } from "./scenario/BrowserPick";
 import type { CustomMapPick } from "./scenario/CustomMapList";
-import "./scenario/CustomMapList";
 import {
   type ScenarioBundle,
   ScenarioBundleError,
   useScenarioMap,
 } from "./scenario/ScenarioBundle";
+import "./scenario/CustomMapList";
 import {
   type CustomMapEntry,
   downloadPlayableMap,
@@ -66,7 +70,13 @@ import {
   scenarioPlayErrorKey,
 } from "./scenario/ScenarioPicker";
 import type { ScenarioSelection } from "./scenario/ScenarioPickerPanel";
+import { playerNameOfNation } from "./sovnation/NationNames";
 import "./scenario/ScenarioPickerPanel";
+import { isSoloOnlyBuild } from "./sovnation/SoloOnly";
+import {
+  SOLO_FINALE_MINUTE,
+  SOLO_WIN_THRESHOLD_TENTHS,
+} from "./sovnation/SoloRules";
 import {
   SOV_DEFAULT_MAP,
   SOV_MAPS,
@@ -155,17 +165,10 @@ const TUTORIAL_DISABLED_UNITS: UnitType[] = [
 ];
 
 /**
- * A solo game is won with more than 60% of the land. With 111 countries on
- * Earth the leader of an hour-long game holds 15 to 35%: the old 80% was
- * out of reach, and only the Overtime bar ever ended a game.
- */
-const SOLO_WIN_THRESHOLD_TENTHS = 600;
-/**
  * The player opens a solo game with the price of a first building, so the
  * first minute holds a choice (a city, a farm, a port, or saving for a
  * resource) instead of two minutes of waiting for the treasury to fill.
- * The nations do not get it (humanStartingGold): given to all, they opened
- * with a city each and overran whoever had not built by the truce's end.
+ * The nations get it too, but on Easy (EngineConfig.startingGoldFor).
  */
 const SOLO_STARTING_GOLD = 125_000;
 
@@ -195,12 +198,14 @@ const DEFAULT_OPTIONS = {
   customAlliances: false,
   customAllianceMinutes: undefined as number | undefined,
   waterNukes: false,
-  worldEvents: true,
+  // SovNation: they touched the player three times an hour and changed
+  // nothing anyone felt (audit of 21 Dec 2026): off, and the switch online only.
+  worldEvents: false,
   doomsdayClock: false,
   doomsdayClockSpeed: "normal" as DoomsdayClockSpeed,
-  // SovNation: on by default at 40 min, so a game ends within the hour.
+  // SovNation: on by default, so a game ends within the hour.
   overtime: true,
-  overtimeStartMinutes: 40 as number | undefined,
+  overtimeStartMinutes: SOLO_FINALE_MINUTE as number | undefined,
 } as const;
 
 // A map earns achievements only if it has nations to conquer — the same rule
@@ -449,14 +454,18 @@ export class SinglePlayerModal extends BaseModal {
       onBack: () => this.close(),
       ariaLabel: translateText("common.back"),
       rightContent: html`<div class="flex flex-wrap items-center gap-2">
-          <lobby-preset-controls
-            .presets=${this.lobbyPresets}
-            .selectedName=${this.selectedPresetName}
-            @preset-select=${this.handlePresetSelect}
-            @preset-load=${this.handlePresetLoad}
-            @preset-save=${this.handlePresetSave}
-            @preset-delete=${this.handlePresetDelete}
-          ></lobby-preset-controls>
+          ${
+            isSoloOnlyBuild()
+              ? nothing
+              : html`<lobby-preset-controls
+                  .presets=${this.lobbyPresets}
+                  .selectedName=${this.selectedPresetName}
+                  @preset-select=${this.handlePresetSelect}
+                  @preset-load=${this.handlePresetLoad}
+                  @preset-save=${this.handlePresetSave}
+                  @preset-delete=${this.handlePresetDelete}
+                ></lobby-preset-controls>`
+          }
           ${
             signedIn
               ? html`<button
@@ -542,22 +551,26 @@ export class SinglePlayerModal extends BaseModal {
   }
 
   protected renderBody() {
+    // The Solo site keeps the settings that make a different game, and
+    // leaves out the ones only the online game or its testers need.
+    const soloOnly = isSoloOnlyBuild();
+    const timerCard = html`<toggle-input-card
+      .labelKey=${"game_settings.max_timer"}
+      .checked=${this.maxTimer}
+      .inputId=${"end-timer-value"}
+      .inputMin=${1}
+      .inputMax=${120}
+      .inputValue=${this.maxTimerValue}
+      .inputAriaLabel=${translateText("game_settings.max_timer")}
+      .inputPlaceholder=${translateText("game_settings.mins_placeholder")}
+      .defaultInputValue=${30}
+      .minValidOnEnable=${1}
+      .onToggle=${this.handleMaxTimerToggle}
+      .onInput=${this.handleMaxTimerValueChanges}
+      .onKeyDown=${this.handleMaxTimerValueKeyDown}
+    ></toggle-input-card>`;
     const inputCards = [
-      html`<toggle-input-card
-        .labelKey=${"game_settings.max_timer"}
-        .checked=${this.maxTimer}
-        .inputId=${"end-timer-value"}
-        .inputMin=${1}
-        .inputMax=${120}
-        .inputValue=${this.maxTimerValue}
-        .inputAriaLabel=${translateText("game_settings.max_timer")}
-        .inputPlaceholder=${translateText("game_settings.mins_placeholder")}
-        .defaultInputValue=${30}
-        .minValidOnEnable=${1}
-        .onToggle=${this.handleMaxTimerToggle}
-        .onInput=${this.handleMaxTimerValueChanges}
-        .onKeyDown=${this.handleMaxTimerValueKeyDown}
-      ></toggle-input-card>`,
+      ...(soloOnly ? [] : [timerCard]),
       html`<toggle-input-card
         .labelKey=${"game_settings.gold_multiplier"}
         .checked=${this.goldMultiplier}
@@ -658,6 +671,7 @@ export class SinglePlayerModal extends BaseModal {
               },
               gameMode: {
                 selected: this.gameMode,
+                hidden: soloOnly,
               },
               teamCount: {
                 selected: this.teamCount,
@@ -699,30 +713,40 @@ export class SinglePlayerModal extends BaseModal {
                     labelKey: "game_settings.infinite_troops",
                     checked: this.infiniteTroops,
                   },
-                  {
-                    labelKey: "game_settings.compact_map",
-                    checked: this.compactMap,
-                  },
-                  {
-                    labelKey: "game_settings.water_nukes",
-                    checked: this.waterNukes,
-                  },
-                  {
-                    labelKey: "game_settings.world_events",
-                    checked: this.worldEvents,
-                  },
-                  {
-                    labelKey: "game_settings.doomsday_clock",
-                    checked: this.doomsdayClock,
-                    doomsdayClockSpeed: this.doomsdayClockSpeed,
-                  },
+                  ...(soloOnly
+                    ? []
+                    : [
+                        {
+                          labelKey: "game_settings.compact_map",
+                          checked: this.compactMap,
+                        },
+                        {
+                          labelKey: "game_settings.water_nukes",
+                          checked: this.waterNukes,
+                        },
+                      ]),
+                  ...(soloOnly
+                    ? []
+                    : [
+                        {
+                          labelKey: "game_settings.world_events",
+                          checked: this.worldEvents,
+                        },
+                        {
+                          labelKey: "game_settings.doomsday_clock",
+                          checked: this.doomsdayClock,
+                          doomsdayClockSpeed: this.doomsdayClockSpeed,
+                        },
+                      ]),
                 ],
                 inputCards,
               },
-              unitTypes: {
-                titleKey: "game_settings.disable_units",
-                disabledUnits: this.disabledUnits,
-              },
+              unitTypes: soloOnly
+                ? undefined
+                : {
+                    titleKey: "game_settings.disable_units",
+                    disabledUnits: this.disabledUnits,
+                  },
             }}
             @map-selected=${this.handleConfigMapSelected}
             @random-map-selected=${this.handleConfigRandomMapSelected}
@@ -849,7 +873,7 @@ export class SinglePlayerModal extends BaseModal {
           players: [
             {
               clientID: generateID(),
-              username: resolvedName.name,
+              username: this.playedName(resolvedName, cosmetics.flag),
               clanTag: this.resolveClanTag(usernameInput, GameMode.FFA),
               cosmetics,
               nation: countryOfFlag(cosmetics.flag),
@@ -886,15 +910,15 @@ export class SinglePlayerModal extends BaseModal {
   }
 
   /**
-   * Starts a solo game on the default settings without opening the modal,
-   * with the in-game guide switched back on (where the onboarding
-   * tutorial's "Play a solo game" leads).
+   * "Learn to play": starts an easy solo game without opening the modal, with
+   * the in-game guide (TutorialPanel) switched back on.
    */
   public async startSoloWithGuide(): Promise<void> {
     // The modal never opens on this path, so onOpen's prewarm never runs.
     // Overlap it with the manifest load below.
     void prewarmCosmetics();
     this.resetOptions();
+    this.selectedDifficulty = Difficulty.Easy;
     // A nation count of 0 means "nations disabled"; wait for the real one.
     await this.loadNationCount();
     new UserSettings().setTutorialDismissed(false);
@@ -1020,7 +1044,7 @@ export class SinglePlayerModal extends BaseModal {
     this.customAlliances = config.customAlliances ?? false;
     this.customAllianceMinutes = config.customAllianceMinutes;
     this.waterNukes = config.waterNukes ?? false;
-    this.worldEvents = config.worldEvents ?? true;
+    this.worldEvents = config.worldEvents ?? DEFAULT_OPTIONS.worldEvents;
     this.doomsdayClock = config.doomsdayClock ?? false;
     this.doomsdayClockSpeed = config.doomsdayClockSpeed ?? "normal";
     this.overtime = config.overtime ?? DEFAULT_OPTIONS.overtime;
@@ -1501,6 +1525,20 @@ export class SinglePlayerModal extends BaseModal {
     );
   }
 
+  /**
+   * The name to play under: a player who picked a country and never chose a
+   * name of their own is called after that country, not "AnonEmber1".
+   */
+  private playedName(resolvedName: ResolvedPlayerName, flag?: string): string {
+    const generated =
+      resolvedName.source === "generated" ||
+      isPlaceholderName(resolvedName.name);
+    return (
+      (generated ? playerNameOfNation(countryOfFlag(flag)) : null) ??
+      resolvedName.name
+    );
+  }
+
   private resolveClanTag(
     usernameInput: UsernameInput | null,
     gameMode: GameMode,
@@ -1559,7 +1597,7 @@ export class SinglePlayerModal extends BaseModal {
           players: [
             {
               clientID,
-              username: resolvedName.name,
+              username: this.playedName(resolvedName, cosmetics.flag),
               clanTag: this.resolveClanTag(usernameInput, this.gameMode),
               cosmetics,
               nation: countryOfFlag(cosmetics.flag),
@@ -1616,10 +1654,8 @@ export class SinglePlayerModal extends BaseModal {
                 }
               : {}),
             overtime: this.overtime
-              ? { enabled: true, startMinutes: this.overtimeStartMinutes ?? 40 }
+              ? { enabled: true, startMinutes: this.overtimeStartMinutes ?? 50 }
               : { enabled: false },
-            // SovNation: 60% of the land wins (80% was never reached within
-            // the hour, see SOLO_WIN_THRESHOLD_TENTHS).
             winThresholdTenths: SOLO_WIN_THRESHOLD_TENTHS,
           },
           lobbyCreatedAt: Date.now(), // ms; server should be authoritative in MP
@@ -1682,7 +1718,7 @@ export class SinglePlayerModal extends BaseModal {
                 // The saved game's own player: the engine finds a player by
                 // the clientID its intents carry.
                 clientID: human.clientID,
-                username: resolvedName.name,
+                username: this.playedName(resolvedName, cosmetics.flag),
                 clanTag: this.resolveClanTag(
                   usernameInput,
                   header.gameConfig.gameMode,
@@ -1749,7 +1785,7 @@ export class SinglePlayerModal extends BaseModal {
           const { scenarioBundleGameStart } =
             await import("./scenario/ScenarioStart");
           return scenarioBundleGameStart(bundle, nationID, {
-            username: resolvedName.name,
+            username: this.playedName(resolvedName, cosmetics.flag),
             clanTag: this.resolveClanTag(usernameInput, GameMode.FFA),
             cosmetics,
           });

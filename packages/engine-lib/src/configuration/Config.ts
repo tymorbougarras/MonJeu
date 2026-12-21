@@ -17,7 +17,11 @@ import {
   FARM_DECAY,
   FARM_MAX_BONUS,
   SILO_RELOAD_SECONDS,
+  ATOM_BLAST,
+  HYDROGEN_BLAST,
   SPAWN_PROTECTION_SECONDS,
+  TROOPS_PER_CITY,
+  TROOPS_PER_LAND,
   TRAITOR_SECONDS,
   TROOP_REGEN_MULT,
   endgameOpensAtSeconds,
@@ -89,6 +93,9 @@ const DOOMSDAY_CLOCK_DEFAULTS = {
 
 // Share of the land a side must hold to win, in every game mode.
 const PERCENT_TILES_OWNED_TO_WIN = 80;
+
+/** Lead over the next kingdom a win under half of the land takes: 5 points. */
+export const WIN_LEAD_TENTHS = 50;
 
 // Overtime tunables (anti-stalemate). Off unless enabled in GameConfig.
 // After startMinutes the percentage of tiles required to win falls from the
@@ -191,7 +198,7 @@ export class Config {
   }
 
   cityTroopIncrease(): number {
-    return 250_000;
+    return TROOPS_PER_CITY;
   }
   msPerTick(): number {
     return 100;
@@ -475,6 +482,22 @@ export class Config {
     );
   }
 
+  /**
+   * SovNation: what the winner must also hold over the next kingdom, in
+   * tenths of a percent of the land. With a bar under half of the land a
+   * rival can stand right behind the leader, and a win by a hair says
+   * nothing: it takes a clear lead (WIN_LEAD_TENTHS), until the finale
+   * (overtime), where the bar falls and the first past it wins.
+   */
+  winLeadTenths(elapsedGameSeconds: number): number {
+    const base =
+      this._gameConfig.winThresholdTenths ?? PERCENT_TILES_OWNED_TO_WIN * 10;
+    if (base >= 500) return 0;
+    const sd = this.overtimeConfig();
+    if (sd.enabled && elapsedGameSeconds >= sd.startMinutes * 60) return 0;
+    return WIN_LEAD_TENTHS;
+  }
+
   // The same bar as a percentage, for display (80, or 75.5 for a custom one).
   percentageTilesOwnedToWin(elapsedGameSeconds: number): number {
     return this.percentageTilesOwnedToWinTenths(elapsedGameSeconds) / 10;
@@ -512,7 +535,8 @@ export class Config {
     const maxTroops =
       player.type() === PlayerType.Human && this.hasInfiniteTroopsFor(player)
         ? 1_000_000_000
-        : 2 * (pow(player.numTilesOwned(), 0.6) * 1000 + 50000) + cityTroops;
+        : 2 * (pow(player.numTilesOwned(), 0.6) * TROOPS_PER_LAND + 50000) +
+          cityTroops;
 
     // The tutorial's nation and tribe never spend troops on attacks: at their
     // usual cap they'd bank more than a new player could beat.
@@ -603,7 +627,12 @@ export class Config {
       if (!farm.isUnderConstruction()) levels += farm.level();
     }
     if (levels === 0) return 1;
-    return 1 + FARM_MAX_BONUS * (1 - pow(FARM_DECAY, levels));
+    return 1 + this.farmRegenBonus(levels);
+  }
+
+  /** What `levels` farm levels add to troop regrowth: 0.1 is +10%. */
+  farmRegenBonus(levels: number): number {
+    return FARM_MAX_BONUS * (1 - pow(FARM_DECAY, levels));
   }
 
   nukeMagnitudes(unitType: UnitType): NukeMagnitude {
@@ -614,9 +643,9 @@ export class Config {
         // The onboarding tutorial's nukes hurt without wiping out a new
         // player's small territory.
         if (this._gameConfig.tutorial) return { inner: 8, outer: 16 };
-        return { inner: 12, outer: 30 };
+        return ATOM_BLAST;
       case UnitType.HydrogenBomb:
-        return { inner: 80, outer: 100 };
+        return HYDROGEN_BLAST;
     }
     throw new Error(`Unknown nuke type: ${unitType}`);
   }

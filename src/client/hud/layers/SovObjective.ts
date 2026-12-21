@@ -1,6 +1,7 @@
 import {
   ColoredTeams,
   GameMode,
+  PlayerType,
   Team,
 } from "@sovnation/engine-api/game/GameTypes";
 import { LitElement, html, nothing } from "lit";
@@ -35,6 +36,11 @@ export class SovObjective extends LitElement implements Controller {
   @state() private leader: Standing | null = null;
   @state() private mine: number | null = null;
   @state() private hint = "";
+  /** The game's great powers still standing, biggest first. */
+  @state() private rivals: Standing[] = [];
+  private powers: PlayerView[] | null = null;
+  /** Points of land the leader must also have over the next (0: none). */
+  @state() private leadNeeded = 0;
 
   private onDocKey = (e: KeyboardEvent) => {
     if (e.key === "Escape" && this.open) this.open = false;
@@ -76,13 +82,50 @@ export class SovObjective extends LitElement implements Controller {
     const me = game.myPlayer();
     this.mine =
       me !== null && me.isAlive() ? (me.numTilesOwned() / land) * 100 : null;
+    this.leadNeeded = game.config().winLeadTenths(elapsed) / 10;
+    if (this.powers === null) void this.findPowers(game);
+    this.rivals = (this.powers ?? [])
+      .filter((p) => p.isAlive())
+      .map((p) => ({
+        name: p.displayName(),
+        pct: (p.numTilesOwned() / land) * 100,
+        isMine: false,
+      }))
+      .sort((a, b) => b.pct - a.pct);
     this.hint = sd.enabled
-      ? translateText("overtime.goal_hint", {
-          pct: this.required,
-          minute: sd.startMinutes,
-          drop: sd.dropPercentPerMinute,
-        })
+      ? translateText(
+          this.leadNeeded > 0
+            ? "overtime.goal_hint_lead"
+            : "overtime.goal_hint",
+          {
+            pct: this.required,
+            lead: this.leadNeeded,
+            minute: sd.startMinutes,
+            drop: sd.dropPercentPerMinute,
+          },
+        )
       : translateText("overtime.goal_hint_fixed", { pct: this.required });
+  }
+
+  /**
+   * Who the great powers of this game are: their own profiles say it. Asked
+   * once, when the nations have settled.
+   */
+  private async findPowers(game: GameView): Promise<void> {
+    this.powers = [];
+    const nations = game
+      .playerViews()
+      .filter((p) => p.type() === PlayerType.Nation && p.isAlive());
+    const profiles = await Promise.all(
+      nations.map((p) => p.profile().catch(() => null)),
+    );
+    if (this.game !== game) return;
+    // The nations think for the first time a moment after the start.
+    if (!profiles.some((p) => p?.stance !== undefined)) {
+      this.powers = null;
+      return;
+    }
+    this.powers = nations.filter((_, i) => profiles[i]?.stance?.power === true);
   }
 
   /** First place by land: a player in FFA, a team otherwise (as the win check). */
@@ -217,6 +260,17 @@ export class SovObjective extends LitElement implements Controller {
                       : nothing
                   }
                 </div>
+                ${
+                  this.rivals.length > 0
+                    ? html`<div class="sov-goal-rivals">
+                        <span>${translateText("overtime.rivals")}</span>
+                        ${this.rivals.map(
+                          (r) =>
+                            html`<b>${r.name} <i>${this.pct(r.pct)} %</i></b>`,
+                        )}
+                      </div>`
+                    : nothing
+                }
                 <p class="sov-goal-hint">${this.hint}</p>
               </div>`
             : nothing

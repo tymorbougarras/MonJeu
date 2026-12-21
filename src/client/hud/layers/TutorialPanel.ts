@@ -10,17 +10,23 @@ import { LitElement, html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { Controller } from "../../Controller";
 import { KeyboardLayoutController } from "../../KeyboardLayout";
-import { Platform } from "../../Platform";
 import { GoToPlayerEvent } from "../../TransformHandler";
 import { PauseGameIntentEvent } from "../../Transport";
 import { UIState } from "../../UIState";
 import { UserSettings } from "../../UserSettings";
 import { prefersReducedMotion } from "../../utilities/ReducedMotion";
-import { resolveKeybindLabel, textDirection, translateText } from "../../Utils";
+import {
+  renderDuration,
+  resolveKeybindLabel,
+  textDirection,
+  translateText,
+} from "../../Utils";
 import { GameView } from "../../view";
 import { PlayerView } from "../../view/PlayerView";
 import { BUILD_CATEGORIES, categoryOf } from "../BuildCategories";
 import { HUD_ICON_BUTTON } from "../HudModal";
+import { truceSecondsLeft } from "../Refusal";
+import { choosingStart } from "../StartPlaces";
 import {
   TutorialContext,
   TutorialHighlight,
@@ -36,65 +42,31 @@ const COST_POLL_TICKS = 10;
 const COST_POLL_TYPES = [
   UnitType.City,
   UnitType.Factory,
-  UnitType.Port,
   UnitType.DefensePost,
-  UnitType.Warship,
-  UnitType.MissileSilo,
-  UnitType.AtomBomb,
 ] as const;
 
 /** `unit_type.*` name key per build-step unit, for the earn-gold text. */
 const UNIT_NAME_KEYS: Partial<Record<UnitType, string>> = {
   [UnitType.City]: "city",
   [UnitType.Factory]: "factory",
-  [UnitType.Port]: "port",
   [UnitType.DefensePost]: "defense_post",
-  [UnitType.Warship]: "warship",
-  [UnitType.MissileSilo]: "missile_silo",
-  [UnitType.AtomBomb]: "atom_bomb",
 };
 /** How long the card takes to slide away after the X (ms). */
 const LEAVE_MS = 220;
 /** Ticks the "you're ready" message stays up before the panel closes. */
 const COMPLETE_LINGER_TICKS = 50;
 
-/** How many of the nearest attack targets get a marker during the tribes step. */
-const NEARBY_TRIBE_MARK_COUNT = 3;
-
 /** How often (in ticks) to recompute what we share a border with. */
 const BORDER_REFRESH_TICKS = 10;
 
-/** Steps that need a coast: until we own one, they ask the player to expand to it. */
-const COAST_STEPS = new Set(["send_boat", "buy_port"]);
-
-/**
- * Steps with a `tutorial.step_touch.*` variant: their desktop text leans on
- * hotkeys, clicks and the hotbar (hidden below lg), so touch devices get the
- * tap → radial menu route instead.
- */
-const TOUCH_TEXT_STEPS = new Set([
-  "spawn",
-  "attack_wilderness",
-  "buy_city",
-  "read_nations",
-  "buy_factory",
-  "send_boat",
-  "buy_port",
-  "buy_defense_post",
-  "buy_warship",
-  "buy_silo",
-  "launch_atom",
-]);
+/** Steps that mark the nearest nation we border. */
+const NATION_STEPS = new Set(["read_nations", "attack_nation"]);
 
 /** Defaults shown when the player hasn't rebound the action (see UnitDisplay). */
 const HOTKEY_FALLBACKS = {
   buildCity: "Digit1",
   buildFactory: "Digit2",
-  buildPort: "Digit3",
   buildDefensePost: "Digit4",
-  buildWarship: "Digit7",
-  buildMissileSilo: "Digit5",
-  buildAtomBomb: "Digit8",
 } as const;
 
 @customElement("tutorial-panel")
@@ -117,23 +89,15 @@ export class TutorialPanel extends LitElement implements Controller {
   > | null = null;
   private keyboardLayout = new KeyboardLayoutController(this);
   private mapMarksActive = false;
-  /** Latched: an atom bomb of ours was seen in flight at least once. */
-  private atomLaunchSeen = false;
-  /** Latched: a transport ship of ours was seen afloat at least once. */
-  private boatSeen = false;
   /** Attack ratio as of the previous tick, to spot the slider moving. */
   private lastAttackRatio: number | null = null;
   /** smallIDs we share a border with; null until the first fetch lands. */
   private borderingIds: Set<number> | null = null;
-  /**
-   * Whether we own a shore tile; null until the first fetch lands. Any water
-   * counts: ports and boats work on lakes too, and the map generator drops
-   * bodies under 200 tiles, so there are no ponds to exclude.
-   */
-  @state() private hasCoast: boolean | null = null;
   private borderFetch: Promise<void> | null = null;
-  /** Tribes step: every reachable tribe is walled off, so point at nations. */
-  @state() private attackNations = false;
+  /** Latched: an attack of ours on a country was seen at least once. */
+  private nationAttackSeen = false;
+  /** Latched: G moved the army at least once. */
+  private armyMoveSeen = false;
   private completeTicks: number | null = null;
   private highlight: TutorialHighlight | null = null;
   /**
@@ -162,6 +126,8 @@ export class TutorialPanel extends LitElement implements Controller {
       );
     }
     if (!this.active) return;
+    // The start card holds this place until the player has chosen theirs.
+    this.classList.toggle("sov-waiting", choosingStart(this.game));
 
     const player = this.game.myPlayer();
     if (
@@ -199,7 +165,7 @@ export class TutorialPanel extends LitElement implements Controller {
       return;
     }
     const step = this.progress.current();
-    if (step && (step.id === "capture_tribes" || COAST_STEPS.has(step.id))) {
+    if (step && NATION_STEPS.has(step.id)) {
       this.refreshBordering(player);
     }
     if (
@@ -223,12 +189,11 @@ export class TutorialPanel extends LitElement implements Controller {
   }
 
   /**
-   * Marks players with the target crosshair while a step points at the map
-   * (tribes to capture, a nation to read); as they die or are captured,
-   * the next candidates take their place.
+   * Marks the nation to read with the target crosshair; as it dies or is
+   * captured, the next nearest takes its place.
    */
   private syncMapMarkers(target: TutorialHighlight | null) {
-    if (target !== "tribes" && target !== "nation") {
+    if (target !== "nation") {
       if (this.mapMarksActive) {
         this.mapMarksActive = false;
         this.game.setMarkedPlayers(null);
@@ -241,10 +206,7 @@ export class TutorialPanel extends LitElement implements Controller {
     // Keep the last set while ours is missing rather than flashing empty.
     const me = player.nameLocation();
     if (!me || (me.x === 0 && me.y === 0)) return;
-    const ids =
-      target === "tribes"
-        ? this.attackTargets(player, me)
-        : this.nationTarget(me);
+    const ids = this.nationTarget(me);
     this.game.setMarkedPlayers(new Set(ids));
     this.mapMarksActive = true;
   }
@@ -264,38 +226,6 @@ export class TutorialPanel extends LitElement implements Controller {
     return candidates.map((c) => c.id);
   }
 
-  /**
-   * Tribes step: the tribes we share a border with, nearest first. When
-   * nations have walled every tribe off, the nations we border instead
-   * (minus allies) — and the step text switches to attacking nations.
-   */
-  private attackTargets(
-    player: PlayerView,
-    me: { x: number; y: number },
-  ): number[] {
-    const bordering = this.borderingIds;
-    const bots = this.nearest(PlayerType.Bot, me);
-    // Until the first border fetch lands, fall back to plain nearest.
-    if (bordering === null) {
-      this.attackNations = false;
-      return bots.slice(0, NEARBY_TRIBE_MARK_COUNT);
-    }
-    const borderingBots = bots.filter((id) => bordering.has(id));
-    if (borderingBots.length > 0) {
-      this.attackNations = false;
-      return borderingBots.slice(0, NEARBY_TRIBE_MARK_COUNT);
-    }
-    const nations = this.nearest(PlayerType.Nation, me).filter(
-      (id) =>
-        bordering.has(id) &&
-        !player.isFriendly(this.game.playerBySmallID(id) as PlayerView),
-    );
-    this.attackNations = nations.length > 0;
-    return this.attackNations
-      ? nations.slice(0, NEARBY_TRIBE_MARK_COUNT)
-      : bots.slice(0, NEARBY_TRIBE_MARK_COUNT);
-  }
-
   /** Nations step: the nearest nation we border, else the nearest one. */
   private nationTarget(me: { x: number; y: number }): number[] {
     const nations = this.nearest(PlayerType.Nation, me);
@@ -307,7 +237,7 @@ export class TutorialPanel extends LitElement implements Controller {
 
   /**
    * Recompute (once a second, one fetch in flight) who we share a border
-   * with and whether any of it is coast.
+   * with.
    */
   private refreshBordering(player: PlayerView) {
     if (
@@ -319,16 +249,13 @@ export class TutorialPanel extends LitElement implements Controller {
       this.borderFetch = null;
       const myID = player.smallID();
       const ids = new Set<number>();
-      let coast = false;
       for (const tile of bt.borderTiles) {
-        if (this.game.isShore(tile)) coast = true;
         for (const n of this.game.neighbors(tile)) {
           const owner = this.game.ownerID(n);
           if (owner !== 0 && owner !== myID) ids.add(owner);
         }
       }
       this.borderingIds = ids;
-      this.hasCoast = coast;
     });
   }
 
@@ -356,53 +283,28 @@ export class TutorialPanel extends LitElement implements Controller {
       hasSpawned: player.hasSpawned(),
       inSpawnPhase: this.game.inSpawnPhase(),
       attacking: attacks.length > 0,
+      attackedNation: (this.nationAttackSeen ||= attacks.some(
+        (a) => a.targetID !== 0,
+      )),
+      truceLeft: truceSecondsLeft(this.game),
+      armyMoved: (this.armyMoveSeen ||= this.uiState.armyHold === true),
       attackRatioMoved,
-      boatsDisabled: this.game.config().isUnitDisabled(UnitType.TransportShip),
-      boatSent: (this.boatSeen ||=
-        player.units(UnitType.TransportShip).length > 0),
       // While starting places are being chosen nobody holds land yet: a
-      // player who has not spawned still counts, or the step total would
-      // jump (20 to 22) the moment the nations appear.
-      botsExist: this.game
-        .playerViews()
-        .some((p) => p.type() === PlayerType.Bot && (choosing || p.isAlive())),
+      // nation that has not spawned still counts, or the step total would
+      // jump the moment they appear.
       nationsExist: this.game
         .playerViews()
         .some(
           (p) => p.type() === PlayerType.Nation && (choosing || p.isAlive()),
         ),
-      alliancesDisabled: this.game.config().disableAlliances(),
-      allied: player.alliances().length > 0,
-      gold: player.gold(),
-      cityCost: this.costs.get(UnitType.City) ?? null,
       cityDisabled: this.game.config().isUnitDisabled(UnitType.City),
       cities: player.units(UnitType.City).length,
-      portDisabled: this.game.config().isUnitDisabled(UnitType.Port),
-      ports: player.units(UnitType.Port).length,
       defensePostDisabled: this.game
         .config()
         .isUnitDisabled(UnitType.DefensePost),
       defensePosts: player.units(UnitType.DefensePost).length,
       factoryDisabled: this.game.config().isUnitDisabled(UnitType.Factory),
       factories: player.units(UnitType.Factory).length,
-      warshipDisabled: this.game.config().isUnitDisabled(UnitType.Warship),
-      warships: player.units(UnitType.Warship).length,
-      siloDisabled: this.game.config().isUnitDisabled(UnitType.MissileSilo),
-      silos: player.units(UnitType.MissileSilo).length,
-      atomDisabled: this.game.config().isUnitDisabled(UnitType.AtomBomb),
-      // Mirrors PlayerImpl.nukeSpawn's ready-silo filter.
-      siloReady: player
-        .units(UnitType.MissileSilo)
-        .some(
-          (s) => s.isActive() && !s.isInCooldown() && !s.isUnderConstruction(),
-        ),
-      atomLaunched: (this.atomLaunchSeen ||=
-        player.units(UnitType.AtomBomb).length > 0),
-      hydrogenDisabled: this.game
-        .config()
-        .isUnitDisabled(UnitType.HydrogenBomb),
-      mirvDisabled: this.game.config().isUnitDisabled(UnitType.MIRV),
-      samDisabled: this.game.config().isUnitDisabled(UnitType.SAMLauncher),
     };
   }
 
@@ -479,48 +381,44 @@ export class TutorialPanel extends LitElement implements Controller {
 
   render() {
     if (!this.active) return nothing;
-    // One DOM, two layouts, CSS only: a wrapping row where progress and step
-    // take full rows. Below sm the actions and the close share a wrapper put
-    // right after the title (-order-1) that wraps as one piece, end-aligned;
-    // the counter is hidden there (the progress line's aria-valuetext keeps
-    // it). From sm the wrapper is `contents`: the close rejoins the header
-    // after the counter (sm:order-first) and the actions become the footer row
-    // (sm:order-last). The step stays before the actions in the DOM, so they
-    // are read after the text they act on.
     return html`
       <div
         dir=${textDirection()}
-        class="hud-panel pointer-events-auto flex w-full flex-wrap items-center gap-2 p-2 text-sm text-white sm:mb-1 sm:rounded-xl"
+        class="hud-panel sov-guide pointer-events-auto"
         @contextmenu=${(e: MouseEvent) => e.preventDefault()}
       >
-        <span
-          class="hud-caps order-first flex min-h-8 items-center ps-2 text-[11px] font-bold uppercase tracking-[0.12em] text-cyber-yellow"
-          >${translateText("tutorial.title")}</span
-        >
-        <span
-          class="hidden text-xs tabular-nums text-white/70 sm:order-first sm:ms-auto sm:block"
-        >
-          ${
-            this.ctx && !this.progress.finished()
-              ? this.counterText(this.ctx)
-              : nothing
-          }
-        </span>
         ${this.ctx ? this.renderProgress(this.ctx) : nothing}
-        ${this.renderStep()}
-        <div class="-order-1 ms-auto flex items-center gap-2 sm:contents">
-          ${this.renderActions()}
+        <div class="sov-guide-head">
+          <span class="sov-guide-title"
+            >${translateText("tutorial.title")}</span
+          >
+          <span class="sov-guide-count" data-step-counter>
+            ${
+              this.ctx && !this.progress.finished()
+                ? this.counterText(this.ctx)
+                : nothing
+            }
+          </span>
           <button
-            class="${HUD_ICON_BUTTON} sm:order-first"
+            class="${HUD_ICON_BUTTON} sov-guide-close"
             title=${translateText("tutorial.close")}
             aria-label=${translateText("tutorial.close")}
             @click=${() => this.closeNow()}
           >
-            <of-icon name="close" size="16"></of-icon>
+            <of-icon name="close" size="14"></of-icon>
           </button>
         </div>
+        ${this.renderStep()} ${this.renderActions()}
       </div>
     `;
+  }
+
+  /** Its height, so your attacks under way sit above it (styles/da/hud.css). */
+  updated() {
+    document.documentElement.style.setProperty(
+      "--sov-guide-h",
+      `${this.active ? Math.round(this.offsetHeight * (this.currentCSSZoom ?? 1)) + 8 : 0}px`,
+    );
   }
 
   /** "Step 2 of 22"; once finished, the last step rather than one past it. */
@@ -545,23 +443,15 @@ export class TutorialPanel extends LitElement implements Controller {
         aria-valuenow=${completed}
         aria-valuetext=${this.counterText(ctx)}
         aria-label=${translateText("tutorial.title")}
-        class="h-0.5 basis-full overflow-hidden rounded-full bg-white/10"
+        class="sov-guide-bar"
       >
-        <div
-          class="h-full bg-cyber-yellow transition-[width] duration-250 motion-reduce:transition-none"
-          style="width: ${(completed / total) * 100}%"
-        ></div>
+        <div style="width: ${(completed / total) * 100}%"></div>
       </div>
     `;
   }
 
   /**
-   * Skip / Got it / Go to, while the step is live. One set of buttons in two
-   * places (see render()): below sm they sit in the header line just before
-   * the close, so the phone card stays a row shorter and doesn't push the
-   * events column above it under the leaderboard; when that line is too
-   * narrow they move to a line of their own together with the close. From sm
-   * up they are a footer row under the step, Skip on the start side.
+   * Skip / Got it / Go to, while the step is live.
    */
   private renderActions() {
     const step = this.progress.current();
@@ -573,9 +463,9 @@ export class TutorialPanel extends LitElement implements Controller {
       return nothing;
     const goTo = this.goToTarget();
     return html`
-      <div class="flex items-center gap-2 sm:order-last sm:basis-full">
+      <div class="sov-guide-actions">
         <button
-          class="h-8 rounded-lg sm:me-auto px-2 text-xs font-bold uppercase tracking-widest text-white/70 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-aquarius"
+          class="sov-guide-btn"
           @click=${() => {
             this.progress.skip();
             this.resumeAfterReading();
@@ -586,7 +476,7 @@ export class TutorialPanel extends LitElement implements Controller {
         ${
           step.manual
             ? html`<button
-                class="h-8 rounded-lg bg-malibu-blue px-3 text-xs font-bold uppercase tracking-widest text-white hover:bg-aquarius focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-aquarius"
+                class="sov-guide-btn is-main"
                 @click=${() => {
                   this.progress.acknowledge();
                   this.resumeAfterReading();
@@ -599,7 +489,7 @@ export class TutorialPanel extends LitElement implements Controller {
         ${
           goTo
             ? html`<button
-                class="h-8 rounded-lg bg-malibu-blue px-3 text-xs font-bold uppercase tracking-widest text-white hover:bg-aquarius focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-aquarius"
+                class="sov-guide-btn is-main"
                 @click=${() => this.eventBus.emit(new GoToPlayerEvent(goTo))}
               >
                 ${translateText("tutorial.go_to")}
@@ -612,7 +502,7 @@ export class TutorialPanel extends LitElement implements Controller {
 
   private renderStep() {
     if (this.completeTicks !== null) {
-      return html`<p class="basis-full px-2">
+      return html`<p class="sov-guide-text">
         ${translateText("tutorial.complete")}
       </p>`;
     }
@@ -621,7 +511,7 @@ export class TutorialPanel extends LitElement implements Controller {
     const done = this.progress.stepDone();
     return html`
       <p
-        class="flex basis-full gap-1.5 px-2 ${done ? "text-emerald-400" : ""}"
+        class="sov-guide-text ${done ? "is-done" : ""}"
         ?data-step-done=${done}
       >
         ${
@@ -629,28 +519,11 @@ export class TutorialPanel extends LitElement implements Controller {
             ? html`<of-icon name="check" size="16" class="mt-0.5"></of-icon>`
             : nothing
         }
-        ${
-          step.bullets
-            ? html`<ul class="list-disc ms-4 flex flex-col gap-1">
-                ${step.bullets.map(
-                  // dir=auto keeps step text on its content's side while the
-                  // panel chrome mirrors — untranslated steps (English fallback)
-                  // then keep their punctuation on the correct end.
-                  (b) =>
-                    html`<li dir="auto">
-                      ${translateText(`tutorial.step.${b}`)}
-                    </li>`,
-                )}
-              </ul>`
-            : html`<span dir="auto">${this.stepText(step, done)}</span>`
-        }
+        <span dir="auto">${this.stepText(step, done)}</span>
       </p>
       ${
         this.readingPause && !done
-          ? html`<p
-              data-reading-pause
-              class="basis-full px-2 text-xs text-white/55"
-            >
+          ? html`<p data-reading-pause class="sov-guide-note">
               ${translateText("tutorial.reading_pause")}
             </p>`
           : nothing
@@ -663,10 +536,6 @@ export class TutorialPanel extends LitElement implements Controller {
     // so don't keep asking the player to pick one.
     if (!done && step.id === "spawn" && this.ctx?.hasSpawned) {
       return translateText("tutorial.step.spawn_wait");
-    }
-    // Boats and ports need shore; landlocked players are sent to get some.
-    if (!done && COAST_STEPS.has(step.id) && this.hasCoast === false) {
-      return translateText("tutorial.step.no_coast");
     }
     // Build steps: until the unit is affordable, ask for gold instead of
     // telling the player to build something they can't.
@@ -682,20 +551,16 @@ export class TutorialPanel extends LitElement implements Controller {
         cost: renderNumber(cost),
       });
     }
-    // The launch step must not claim the silo is armed while it's still
-    // under construction or reloading.
-    if (!done && step.id === "launch_atom" && this.ctx?.siloReady === false) {
-      return translateText("tutorial.step.silo_loading");
+    // No country can be attacked while the truce holds: count it down.
+    const truceLeft = this.ctx?.truceLeft ?? 0;
+    if (!done && step.id === "attack_nation" && truceLeft > 0) {
+      return translateText("tutorial.step.truce_wait", {
+        time: renderDuration(truceLeft),
+      });
     }
-    const id =
-      !done && step.id === "capture_tribes" && this.attackNations
-        ? "attack_nations"
-        : step.id;
-    const block =
-      Platform.isTouch && TOUCH_TEXT_STEPS.has(id) ? "step_touch" : "step";
-    return translateText(`tutorial.${block}.${id}`, {
-      cost: renderNumber(this.costs.get(UnitType.City) ?? 0n),
+    return translateText(`tutorial.step.${step.id}`, {
       key: this.hotkeyFor(step),
+      troops: renderNumber(this.game.config().cityTroopIncrease() / 10),
     });
   }
 }

@@ -5,12 +5,13 @@ layout(location = 0) in vec2 aPos;
 
 // Per-instance: worldX, worldY, cursorX, charCode
 layout(location = 1) in vec4 aInst;
-layout(location = 2) in float aAtlasIdx;
+layout(location = 2) in vec2 aInst1; // atlasIdx, ownerID
 
 uniform sampler2D uGlyphMetrics;  // CHAR_RANGE x 2, RGBA32F
 
 uniform mat3  uCamera;
 uniform float uZoom;
+uniform float uShownOwner; // only this country's levels (0 = everyone's)
 
 // Structure icon sizing (mirrors structure.vert.glsl)
 uniform float uIconSize;
@@ -47,14 +48,15 @@ void main() {
   }
 
   // Cull when invisible
-  if (iconScale <= 0.0 || charCode == 0) {
+  bool otherOwner = uShownOwner > 0.5 && abs(aInst1.y - uShownOwner) > 0.5;
+  if (iconScale <= 0.0 || charCode == 0 || otherOwner) {
     gl_Position = vec4(0.0);
     vUV = vec2(0.0);
     vAlive = 0.0;
     return;
   }
   vAlive = 1.0;
-  vAtlasIdx = aAtlasIdx;
+  vAtlasIdx = aInst1.x;
 
   float halfIconSize = uIconSize * iconScale * 0.5 / uZoom;
 

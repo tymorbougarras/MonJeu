@@ -397,61 +397,6 @@ body.page-open {
   background: rgba(74, 158, 255, 0.1);
 }
 
-#helpModal table {
-  border-collapse: collapse;
-}
-
-#helpModal table,
-#helpModal table th,
-#helpModal table td {
-  border: 1px solid rgb(255 255 255 / 0.2);
-}
-
-#helpModal table th,
-#helpModal table td {
-  padding: 8px 16px;
-}
-
-#helpModal table td:first-of-type {
-  text-align: center;
-}
-
-#helpModal .default-image {
-  width: 12rem;
-  max-width: 12rem;
-  height: auto;
-  object-fit: contain;
-  display: block;
-}
-
-#helpModal .info-panel-img {
-  width: 12rem;
-  max-width: 12rem;
-  height: auto;
-  object-fit: contain;
-  display: block;
-}
-
-#helpModal .player-icon-img {
-  width: 14rem;
-  height: 14rem;
-  object-fit: contain;
-}
-
-#helpModal .icon {
-  background-color: white;
-  width: 32px;
-  height: 32px;
-}
-
-@media screen and (max-width: 768px) {
-  #helpModal .modal-content {
-    max-height: 90vh;
-    max-width: 100vw;
-    width: 100%;
-  }
-}
-
 .lobby-id-box {
   display: flex;
   align-items: center;

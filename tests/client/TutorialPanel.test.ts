@@ -14,9 +14,8 @@ import type { UIState } from "../../src/client/UIState";
 import type { UserSettings } from "../../src/client/UserSettings";
 import type { GameView } from "../../src/client/view";
 
-// Every unit and alliances are off and there are no bots or nations, so the
-// tutorial is its opening steps: spawn, attack_wilderness, troops,
-// attack_ratio, army_info.
+// Every unit is off and there are no nations, so the guide is the steps that
+// always apply: spawn, attack_wilderness, attack_ratio, army_g, goal.
 async function mount(startedFromScenario = false) {
   const me = { spawned: false };
   const player = {
@@ -24,7 +23,6 @@ async function mount(startedFromScenario = false) {
     isAlive: () => true,
     outgoingAttacks: () => [],
     units: () => [],
-    alliances: () => [],
     gold: () => 0n,
     buildables: async () => [],
     nameLocation: () => ({ x: 10, y: 10 }),
@@ -36,13 +34,14 @@ async function mount(startedFromScenario = false) {
       isReplay: () => false,
       gameConfig: () => ({}),
       isUnitDisabled: () => true,
-      disableAlliances: () => true,
+      spawnImmunityDuration: () => 0,
     }),
     myPlayer: () => player,
     resumedFromSave: () => false,
     startedFromScenario: () => startedFromScenario,
     inSpawnPhase: () => false,
     ticks: () => 0,
+    elapsedGameSeconds: () => 0,
     playerViews: () => [],
     markedPlayers: () => null,
     setOwnSpawnRing: vi.fn(),
@@ -83,7 +82,6 @@ describe("TutorialPanel card", () => {
     const { panel, progress } = await mount();
     const counter = 'tutorial.step_counter:{"current":1,"total":5}';
     expect(panel.textContent).toContain(counter);
-    // Phones hide the visible counter; the progress line still says it.
     expect(progress()?.getAttribute("aria-valuetext")).toBe(counter);
   });
 
@@ -93,18 +91,16 @@ describe("TutorialPanel card", () => {
     const nation = { type: () => PlayerType.Nation, isAlive: () => false };
     let choosing = true;
     const game = panel.game as unknown as Record<string, unknown>;
-    const config = panel.game.config() as unknown as Record<string, unknown>;
-    game.config = () => ({ ...config, disableAlliances: () => false });
     game.inSpawnPhase = () => choosing;
     game.playerViews = () => [nation];
     await tick();
-    // The five opening steps plus the one about alliances.
-    expect(progress()?.getAttribute("aria-valuemax")).toBe("6");
+    // The five steps that always apply, plus the two about the nations.
+    expect(progress()?.getAttribute("aria-valuemax")).toBe("7");
 
     choosing = false;
     nation.isAlive = () => true;
     await tick();
-    expect(progress()?.getAttribute("aria-valuemax")).toBe("6");
+    expect(progress()?.getAttribute("aria-valuemax")).toBe("7");
   });
 
   it("fills the progress line as steps complete", async () => {
@@ -119,10 +115,11 @@ describe("TutorialPanel card", () => {
 
   it("marks an informational step done on Got it and drops its actions", async () => {
     const { panel, tick, button } = await mount();
-    button("tutorial.skip")!.click();
-    await tick();
-    button("tutorial.skip")!.click();
-    await tick();
+    // On to the goal, the last step.
+    for (let i = 0; i < 4; i++) {
+      button("tutorial.skip")!.click();
+      await tick();
+    }
     expect(panel.querySelector("[data-step-done]")).toBeNull();
 
     button("tutorial.got_it")!.click();
@@ -132,8 +129,6 @@ describe("TutorialPanel card", () => {
     expect(button("tutorial.skip")).toBeUndefined();
   });
 
-  // Phones and wider screens place the actions differently, with CSS only:
-  // a second, hidden copy of the buttons would be read and tabbed to twice.
   it("renders one Skip and at most one primary action per step", async () => {
     const { panel, tick, button } = await mount();
     const count = (label: string) =>
@@ -152,9 +147,11 @@ describe("TutorialPanel card", () => {
     await tick();
     // attack_wilderness: points at our own land.
     expect(actions()).toEqual({ skip: 1, goTo: 1, gotIt: 0 });
-    button("tutorial.skip")!.click();
-    await tick();
-    // troops: informational.
+    for (let i = 0; i < 3; i++) {
+      button("tutorial.skip")!.click();
+      await tick();
+    }
+    // goal: informational.
     expect(actions()).toEqual({ skip: 1, goTo: 0, gotIt: 1 });
   });
 

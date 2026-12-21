@@ -6,6 +6,11 @@ describe("countryOfFlag", () => {
     expect(countryOfFlag("country:fr")).toBe("fr");
     expect(countryOfFlag("/flags/tn.svg")).toBe("tn");
     expect(countryOfFlag("https://cdn.example.com/flags/es.svg")).toBe("es");
+    // A production build puts the content hash in the name.
+    expect(countryOfFlag("/_assets/flags/br.0c9c437b360d.svg")).toBe("br");
+    expect(countryOfFlag("/_assets/flags/us-tx.0c9c437b360d.svg")).toBe(
+      "us-tx",
+    );
   });
 
   test("no flag, the empty flag or a catalog flag is no country", () => {

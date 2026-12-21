@@ -479,6 +479,8 @@ export type NationMood =
 
 export interface NationStanceView {
   temperament: NationTemperament;
+  /** One of the few nations that play for the win (GreatPowers.ts). */
+  power?: boolean;
   /** Keyed by the person's small id. */
   moods: Record<number, NationMood>;
 }

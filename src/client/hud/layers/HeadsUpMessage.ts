@@ -8,8 +8,10 @@ import { matchRules } from "@sovnation/engine-api/game/MatchRules";
 import { LitElement, html } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { Controller } from "../../Controller";
+import { AIM_WARNING_EVENT } from "../../controllers/AimWarning";
 import { translateText } from "../../Utils";
 import { GameView } from "../../view";
+import { choosingStart } from "../StartPlaces";
 import "../../components/OfIcon";
 
 const COLLUSION_WARNING_CLOSED_KEY = "hasClosedCollusionWarning";
@@ -46,6 +48,9 @@ export class HeadsUpMessage extends LitElement implements Controller {
   private toastMessage: string | import("lit").TemplateResult | null = null;
   @state()
   private toastColor: "green" | "red" = "green";
+  /** My own land under the bomb being aimed (BuildPreviewController). */
+  @state()
+  private aimWarning: string | null = null;
   private toastTimeout: number | null = null;
   private toastPointerId: number | null = null;
   private toastDragStart = { x: 0, y: 0 };
@@ -64,10 +69,22 @@ export class HeadsUpMessage extends LitElement implements Controller {
       "show-message",
       this.handleShowMessage as EventListener,
     );
+    window.addEventListener(
+      AIM_WARNING_EVENT,
+      this.handleAimWarning as EventListener,
+    );
   }
+
+  private handleAimWarning = (event: CustomEvent<string | null>) => {
+    this.aimWarning = event.detail;
+  };
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    window.removeEventListener(
+      AIM_WARNING_EVENT,
+      this.handleAimWarning as EventListener,
+    );
     window.removeEventListener(
       "show-message",
       this.handleShowMessage as EventListener,
@@ -193,9 +210,11 @@ export class HeadsUpMessage extends LitElement implements Controller {
       elapsed >= overtimeStart &&
       elapsed < overtimeStart + HeadsUpMessage.OVERTIME_NOTICE_SECONDS;
 
-    // The onboarding tutorial's own card says where to spawn.
+    // The onboarding tutorial's own card says where to spawn, and so does
+    // the start card of a solo game.
     this.isVisible =
       (this.game.inSpawnPhase() &&
+        !choosingStart(this.game) &&
         this.game.config().gameConfig().tutorial !== true) ||
       this.isPaused ||
       this.isImmunityActive ||
@@ -206,6 +225,7 @@ export class HeadsUpMessage extends LitElement implements Controller {
 
   /** What the banner is about, for its look (styles/da/hud.css). */
   private bannerKind(): string {
+    if (this.aimWarning !== null) return "aim";
     if (this.isPaused) return "paused";
     if (this.isImmunityActive) return "truce";
     if (this.isTruceOver) return "truce-over";
@@ -213,12 +233,19 @@ export class HeadsUpMessage extends LitElement implements Controller {
     return "spawn";
   }
 
-  private bannerIcon(): "hourglass" | "shield" | "sword" | "target" {
+  private bannerIcon():
+    | "hourglass"
+    | "shield"
+    | "sword"
+    | "target"
+    | "warning" {
     switch (this.bannerKind()) {
       case "paused":
         return "hourglass";
       case "truce":
         return "shield";
+      case "aim":
+        return "warning";
       case "truce-over":
       case "overtime":
         return "sword";
@@ -228,6 +255,7 @@ export class HeadsUpMessage extends LitElement implements Controller {
   }
 
   private getMessage(): string {
+    if (this.aimWarning !== null) return this.aimWarning;
     if (this.isPaused) {
       if (this.game.config().gameConfig().gameType === GameType.Singleplayer) {
         return translateText("heads_up_message.singleplayer_game_paused");
@@ -308,7 +336,7 @@ export class HeadsUpMessage extends LitElement implements Controller {
             : null
         }
         ${
-          this.isVisible
+          this.isVisible || this.aimWarning !== null
             ? html`
                 <!-- Under the top row of the HUD, in the middle. -->
                 <div

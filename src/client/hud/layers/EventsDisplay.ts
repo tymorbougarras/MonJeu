@@ -119,6 +119,10 @@ interface CapturedShipsGroup {
 // that took the most and counts the rest.
 const CAPTURERS_NAMED = 3;
 
+// A neighbour quiet for this long (2 minutes) is a new threat when their army
+// gathers on my border again.
+const MASSING_PAUSE_TICKS = 1200;
+
 // Missile warnings get one line per sender and bomb type, with a count,
 // instead of one line per bomb. Maps each single-bomb key to its count key.
 const INBOUND_MISSILE_COUNT_KEYS: Readonly<Record<string, string>> = {
@@ -869,6 +873,24 @@ export class EventsDisplay extends LitElement implements Controller {
     return { ...params, name: subject.displayName() };
   }
 
+  /** When each neighbour's massing was last announced (their small ID). */
+  private massingSince = new Map<number, number>();
+
+  // One warning per threat: an army that gathers, strikes and gathers again
+  // is the same threat, and once its attack is under way the attack row says
+  // so. A neighbour is announced again only after a real pause.
+  private isNewMassing(attackerID: number): boolean {
+    const now = this.game.ticks();
+    const last = this.massingSince.get(attackerID);
+    // Every gathering keeps the threat alive, announced or not.
+    this.massingSince.set(attackerID, now);
+    if (last !== undefined && now >= last && now - last < MASSING_PAUSE_TICKS) {
+      return false;
+    }
+    const attacks = this.game.myPlayer()?.incomingAttacks() ?? [];
+    return !attacks.some((a) => a.attackerID === attackerID);
+  }
+
   onDisplayMessageEvent(event: DisplayMessageUpdate) {
     const myPlayer = this.game.myPlayer();
     if (
@@ -892,6 +914,14 @@ export class EventsDisplay extends LitElement implements Controller {
         event.focusPlayerID,
         event.unitID !== undefined ? this.game.unit(event.unitID) : undefined,
       );
+      return;
+    }
+
+    if (
+      event.message === "events_display.army_massing" &&
+      event.focusPlayerID !== undefined &&
+      !this.isNewMassing(event.focusPlayerID)
+    ) {
       return;
     }
 

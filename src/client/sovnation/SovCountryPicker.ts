@@ -20,6 +20,14 @@ const COUNTRIES: Country[] = (
   .map((n) => ({ code: n.flag, name: n.name }))
   .sort((a, b) => a.name.localeCompare(b.name));
 
+/** Lower case, without accents: "bresil" finds "Brésil". */
+function plain(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
 /**
  * "Play as a country": pick one of the Earth's nations to play as. You take
  * its flag and its two colours, and that nation leaves the game (there is
@@ -35,6 +43,61 @@ export class SovCountryPicker extends LitElement {
 
   private settings = new UserSettings();
 
+  /**
+   * The list is a popover, in the browser's top layer: the launch card's
+   * entry animations make each of its rows a stacking context, which drew
+   * the list under the buttons below it and cut it at the card's edge.
+   */
+  private panel(): HTMLElement | null {
+    return this.querySelector<HTMLElement>(".sn-country-panel");
+  }
+
+  protected updated(changed: Map<string, unknown>): void {
+    if (!changed.has("openList") || !this.openList) return;
+    const panel = this.panel();
+    if (panel === null) return;
+    panel.showPopover?.();
+    this.place();
+    this.querySelector<HTMLInputElement>(".sn-country-search")?.focus();
+    this.querySelector(".sn-country-item.is-selected")?.scrollIntoView({
+      block: "nearest",
+    });
+  }
+
+  /** Puts the list under its button, or above it when there is more room. */
+  private place = () => {
+    const panel = this.panel();
+    const button = this.querySelector(".sn-country-current");
+    if (panel === null || button === null) return;
+    const r = button.getBoundingClientRect();
+    const below = window.innerHeight - r.bottom - 18;
+    const above = r.top - 18;
+    const up = below < 320 && above > below;
+    panel.style.left = `${r.left - 8}px`;
+    panel.style.width = `${r.width + 16}px`;
+    panel.style.top = up ? "auto" : `${r.bottom + 6}px`;
+    panel.style.bottom = up ? `${window.innerHeight - r.top + 6}px` : "auto";
+    panel.style.maxHeight = `${Math.min(440, up ? above : below)}px`;
+  };
+
+  private onOutside = (e: PointerEvent) => {
+    if (this.openList && !this.contains(e.target as Node)) this.close();
+  };
+
+  private close() {
+    this.openList = false;
+    this.query = "";
+  }
+
+  private onKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      this.close();
+      this.querySelector<HTMLElement>(".sn-country-current")?.focus();
+    }
+  };
+
   createRenderRoot() {
     return this;
   }
@@ -47,14 +110,21 @@ export class SovCountryPicker extends LitElement {
       : null;
     this.code = COUNTRIES.some((c) => c.code === code) ? code : null;
     this.color = this.settings.getSovColor();
+    document.addEventListener("pointerdown", this.onOutside);
+    window.addEventListener("resize", this.place);
+  }
+
+  disconnectedCallback(): void {
+    document.removeEventListener("pointerdown", this.onOutside);
+    window.removeEventListener("resize", this.place);
+    super.disconnectedCallback();
   }
 
   private pick(code: string | null) {
     this.code = code;
     if (code === null) this.settings.clearFlag(true);
     else this.settings.setFlag(`country:${code}`);
-    this.openList = false;
-    this.query = "";
+    this.close();
   }
 
   private setColor(color: string | null) {
@@ -88,9 +158,9 @@ export class SovCountryPicker extends LitElement {
             name: c.code === "aq" ? c.name : countryName(c.code, lang, c.name),
           })).sort((a, b) => a.name.localeCompare(b.name, lang));
     const current = countries.find((c) => c.code === this.code);
-    const q = this.query.trim().toLowerCase();
+    const q = plain(this.query.trim());
     const list = q
-      ? countries.filter((c) => c.name.toLowerCase().includes(q))
+      ? countries.filter((c) => plain(c.name).includes(q))
       : countries;
     return html`
       <div class="sn-country">
@@ -119,7 +189,11 @@ export class SovCountryPicker extends LitElement {
 
         ${
           this.openList
-            ? html`<div class="sn-country-panel">
+            ? html`<div
+                class="sn-country-panel"
+                popover="manual"
+                @keydown=${this.onKey}
+              >
                 <input
                   class="sn-country-search"
                   type="search"
@@ -127,6 +201,11 @@ export class SovCountryPicker extends LitElement {
                   placeholder=${translateText("sovnation.search_country")}
                   @input=${(e: Event) =>
                     (this.query = (e.target as HTMLInputElement).value)}
+                  @keydown=${(e: KeyboardEvent) => {
+                    if (e.key === "Enter" && q && list.length > 0) {
+                      this.pick(list[0].code);
+                    }
+                  }}
                 />
                 <div class="sn-country-list" role="listbox">
                   <button

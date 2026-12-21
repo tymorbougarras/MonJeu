@@ -33,6 +33,7 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
+import { isGreatPower, POWER_GOLD, POWER_TROOPS } from "./nation/GreatPowers";
 import { NationAttackBehavior } from "./nation/NationAttackBehavior";
 import { NationEmojiBehavior } from "./nation/NationEmojiBehavior";
 import { NationMIRVBehavior } from "./nation/NationMIRVBehavior";
@@ -236,6 +237,8 @@ export class NationExecution implements Execution {
       return;
     }
 
+    if (isGreatPower(this.mg, this.player)) this.feedGreatPower();
+
     this.attackBehavior.followUpLandings();
     this.attackBehavior.strikeIdleSpawn();
     this.nukeBehavior.followUpStrikes();
@@ -269,6 +272,16 @@ export class NationExecution implements Execution {
     this.warshipBehavior.answerCarriers();
     this.nukeBehavior.maybeSendNuke();
     new NationModernBehavior(this.random, this.mg, this.player).act();
+  }
+
+  /** SovNation: what makes a great power one (GreatPowers.ts). */
+  private feedGreatPower(): void {
+    const player = this.player!;
+    const config = this.mg.config();
+    player.addGold(POWER_GOLD[config.gameConfig().difficulty]);
+    const max = config.maxTroops(player);
+    const room = max - player.troops();
+    if (room > 0) player.addTroops(Math.min(room, max * POWER_TROOPS));
   }
 
   private initializeBehaviors(): void {

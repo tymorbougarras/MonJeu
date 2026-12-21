@@ -351,6 +351,7 @@ function makeGame(
             isPlayer: () => true,
             clientID: () => id,
             displayName: () => id,
+            numTilesOwned: () => 1,
           },
     worker: { humanStats, humanDisconnects },
     config: () => ({
@@ -1457,6 +1458,7 @@ describe("WinModal provisional XP at death", () => {
         const config = game.config().gameConfig();
         (game as unknown as { config: () => unknown }).config = () => ({
           gameConfig: () => ({ ...config, gameType: GameType.Singleplayer }),
+          overtimeConfig: () => ({ enabled: false, startMinutes: 0 }),
           isReplay: () => false,
         });
         await mount(game);

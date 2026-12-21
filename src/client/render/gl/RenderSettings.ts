@@ -184,6 +184,8 @@ export interface RenderSettings {
     railAlpha: number;
     /** Track width multiplier (1 = default width). */
     railThickness: number;
+    /** SovNation: the local player's rails while nobody looks at them (0–1). */
+    railRestAlpha: number;
   };
   structure: {
     iconSize: number;

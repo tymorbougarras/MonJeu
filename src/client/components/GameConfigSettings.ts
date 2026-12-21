@@ -207,6 +207,8 @@ export interface GameConfigSettingsData {
     disabled: boolean;
   };
   gameMode: {
+    /** Everyone for themselves, with no choice to make. */
+    hidden?: boolean;
     selected: GameMode;
   };
   teamCount: {
@@ -234,7 +236,8 @@ export interface GameConfigSettingsData {
     toggles: ToggleOptionConfig[];
     inputCards: TemplateResult[];
   };
-  unitTypes: {
+  /** Left out: every unit stays in the game. */
+  unitTypes?: {
     titleKey: string;
     disabledUnits: UnitType[];
   };
@@ -543,46 +546,49 @@ export class GameConfigSettings extends LitElement {
                         >
                           ${translateText(`difficulty.${key.toLowerCase()}`)}
                         </span>
+                        <difficulty-info
+                          .difficultyKey=${key}
+                        ></difficulty-info>
                       </button>
-                      <difficulty-info
-                        .difficultyKey=${key}
-                        .disabled=${isDisabled}
-                      ></difficulty-info>
                     </div>
                   `;
                 })}
               </div>
             `,
           )}
-          ${renderSection(
-            MODE_ICON,
-            "text-purple-400",
-            "bg-purple-500/20",
-            "host_modal.mode",
-            html`
-              <div class="grid grid-cols-2 gap-4">
-                ${[GameMode.FFA, GameMode.Team].map((mode) => {
-                  const isSelected = settings.gameMode.selected === mode;
-                  return html`
-                    <button
-                      class="${cardClass(isSelected, "py-6 text-center")}"
-                      @click=${() => this.handleGameModeSelect(mode)}
-                    >
-                      <span
-                        class="text-sm font-bold text-white uppercase tracking-widest"
-                      >
-                        ${
-                          mode === GameMode.FFA
-                            ? translateText("game_mode.ffa")
-                            : translateText("game_mode.teams")
-                        }
-                      </span>
-                    </button>
-                  `;
-                })}
-              </div>
-            `,
-          )}
+          ${
+            settings.gameMode.hidden
+              ? nothing
+              : renderSection(
+                  MODE_ICON,
+                  "text-purple-400",
+                  "bg-purple-500/20",
+                  "host_modal.mode",
+                  html`
+                    <div class="grid grid-cols-2 gap-4">
+                      ${[GameMode.FFA, GameMode.Team].map((mode) => {
+                        const isSelected = settings.gameMode.selected === mode;
+                        return html`
+                          <button
+                            class="${cardClass(isSelected, "py-6 text-center")}"
+                            @click=${() => this.handleGameModeSelect(mode)}
+                          >
+                            <span
+                              class="text-sm font-bold text-white uppercase tracking-widest"
+                            >
+                              ${
+                                mode === GameMode.FFA
+                                  ? translateText("game_mode.ffa")
+                                  : translateText("game_mode.teams")
+                              }
+                            </span>
+                          </button>
+                        `;
+                      })}
+                    </div>
+                  `,
+                )
+          }
           ${
             settings.gameMode.selected === GameMode.FFA
               ? nothing
@@ -706,20 +712,24 @@ export class GameConfigSettings extends LitElement {
                       )
                     : nothing
                 }
-                ${renderSection(
-                  ENABLES_ICON,
-                  "text-teal-400",
-                  "bg-teal-500/20",
-                  settings.unitTypes.titleKey,
-                  html`
-                    <div
-                      class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4"
-                    >
-                      ${this.renderUnitTypeOptions(settings.unitTypes.disabledUnits)}
-                    </div>
-                  `,
-                  "space-y-6 pb-6",
-                )}
+                ${
+                  settings.unitTypes === undefined
+                    ? nothing
+                    : renderSection(
+                        ENABLES_ICON,
+                        "text-teal-400",
+                        "bg-teal-500/20",
+                        settings.unitTypes.titleKey,
+                        html`
+                          <div
+                            class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4"
+                          >
+                            ${this.renderUnitTypeOptions(settings.unitTypes.disabledUnits)}
+                          </div>
+                        `,
+                        "space-y-6 pb-6",
+                      )
+                }
               </div>`
             : nothing
         }

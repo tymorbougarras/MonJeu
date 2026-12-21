@@ -152,7 +152,7 @@ describe("GameRightSidebar share button", () => {
       container!.querySelectorAll<HTMLElement>(".cursor-pointer"),
     );
     const settingsIdx = buttons.findIndex((b) =>
-      b.querySelector('img[alt="settings"]'),
+      b.querySelector('img[src*="SettingIconWhite"]'),
     );
     const shareIdx = buttons.findIndex(
       (b) =>
@@ -160,7 +160,7 @@ describe("GameRightSidebar share button", () => {
         b.querySelector('img[src*="ShareIconWhite"]'),
     );
     const exitIdx = buttons.findIndex((b) =>
-      b.querySelector('img[alt="exit"]'),
+      b.querySelector('img[src*="ExitIconWhite"]'),
     );
 
     expect(settingsIdx).toBeGreaterThanOrEqual(0);
@@ -372,19 +372,6 @@ describe("GameRightSidebar share button", () => {
     });
     shareBtn!.dispatchEvent(tabKeyDown);
     expect(parentKeyDown).toHaveBeenCalledWith(tabKeyDown);
-  });
-
-  it("prevents default on mousedown so pointer clicks do not hold focus", async () => {
-    const el = await mount();
-    const shareBtn = getShareButton(el);
-    expect(shareBtn).not.toBeNull();
-
-    const mousedownEvent = new MouseEvent("mousedown", {
-      bubbles: true,
-      cancelable: true,
-    });
-    shareBtn!.dispatchEvent(mousedownEvent);
-    expect(mousedownEvent.defaultPrevented).toBe(true);
   });
 
   it("blurs the button on pointer click to avoid capturing subsequent keybinds", async () => {

@@ -28,9 +28,3 @@ export const SOV_ACCOUNTS = false;
  * the kept promo code can switch them back on.
  */
 export const sovPromos = { enabled: false };
-
-/**
- * OpenFront's tutorial video in the help page: it shows OpenFront's game,
- * not SovNation's, so it stays hidden until SovNation has a video.
- */
-export const sovTutorialVideo = { enabled: false };

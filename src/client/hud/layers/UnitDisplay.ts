@@ -13,7 +13,10 @@ import {
   ENDGAME_UNITS,
   ENDGAME_URANIUM_MINUTE,
 } from "@sovnation/engine-lib/game/Balance";
-import { isResourceType } from "@sovnation/engine-lib/game/Resources";
+import {
+  isResourceType,
+  type ResourceType,
+} from "@sovnation/engine-lib/game/Resources";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { html, LitElement, nothing } from "lit";
 import "../../components/OfIcon";
@@ -52,6 +55,8 @@ import {
   FLEET_KIND_TYPES,
   isBulkBuyable,
 } from "../BuildCategories";
+import { buildFact, ownsRegionFor } from "../BuildFacts";
+import { siloWait } from "../Refusal";
 import { TutorialHighlight, TutorialHighlightEvent } from "../Tutorial";
 import { ghostLeave } from "./lib/ghostLeave";
 
@@ -84,6 +89,12 @@ function clockLabel(seconds: number): string {
   const s = Math.max(0, Math.ceil(seconds));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
+
+/** The bombs' place in the build bar. */
+const NUCLEAR_CATEGORY = BUILD_CATEGORIES.findIndex((c) => c.key === "nuclear");
+
+/** How often the resources my land holds are looked up again. */
+const REGION_CHECK_MS = 4000;
 
 /** Quantities the hover menu offers, before "max". */
 const QUANTITY_STEPS = [1, 2, 5, 10] as const;
@@ -812,6 +823,7 @@ export class UnitDisplay extends LitElement implements Controller {
   private buildState(item: UnitType, needs = this.buildNeeds()): BuildState {
     if (this.game?.config().isUnitDisabled(item)) return "locked";
     if (this.endgameLocked(item, needs)) return "locked";
+    if (isResourceType(item) && !this.hasRegionFor(item)) return "locked";
     switch (item) {
       case UnitType.AtomBomb:
       case UnitType.HydrogenBomb:
@@ -825,6 +837,22 @@ export class UnitDisplay extends LitElement implements Controller {
         break;
     }
     return this.cost(item) <= needs.gold ? "ready" : "poor";
+  }
+
+  /** Which resources my land holds, looked up every few seconds. */
+  private regionsHeld = new Map<UnitType, { at: number; held: boolean }>();
+
+  private hasRegionFor(type: ResourceType): boolean {
+    const me = this.game?.myPlayer();
+    if (!me || !this.game.config().resourceRegions()) return true;
+    const known = this.regionsHeld.get(type);
+    const now = performance.now();
+    if (known !== undefined && now - known.at < REGION_CHECK_MS) {
+      return known.held;
+    }
+    const held = ownsRegionFor(this.game, me, type);
+    this.regionsHeld.set(type, { at: now, held });
+    return held;
   }
 
   private canBuild(item: UnitType): boolean {
@@ -853,6 +881,9 @@ export class UnitDisplay extends LitElement implements Controller {
         : `${opens} ${translateText("build_menu.endgame_uranium", {
             time: clockLabel(ENDGAME_URANIUM_MINUTE * 60),
           })}`;
+    }
+    if (isResourceType(item)) {
+      return translateText("build_fact.no_region");
     }
     return translateText("build_menu.requires", {
       unit: translateText(
@@ -923,6 +954,9 @@ export class UnitDisplay extends LitElement implements Controller {
       this.uiState?.fleetOrder?.percent,
       this.uiState?.upgradeMultiplier,
       this.hasAirBase,
+      // The nuclear menu counts a silo's reload down
+      this.uiState?.buildCategory === NUCLEAR_CATEGORY &&
+        siloWait(this.game, player),
       ...this.counts.values(),
       ...BuildMenus.types.map((type) => this.buildState(type, needs)),
     ].join();
@@ -1050,7 +1084,13 @@ export class UnitDisplay extends LitElement implements Controller {
                   </div>
                 </div>
                 <p class="sov-fly-hint">
-                  ${translateText("sovnation.hud.build_hint")}
+                  ${translateText(
+                    category?.key === "nuclear"
+                      ? "sovnation.hud.build_hint_nuclear"
+                      : category?.key === "forces"
+                        ? "sovnation.hud.build_hint_sea"
+                        : "sovnation.hud.build_hint",
+                  )}
                 </p>
               </section>`
             : nothing
@@ -1626,7 +1666,12 @@ export class UnitDisplay extends LitElement implements Controller {
         ${
           dock
             ? html`<span class="unit-display-desc"
-                >${translateText("build_menu.desc." + structureKey)}</span
+                >${buildFact(
+                  this.game,
+                  this.game.myPlayer(),
+                  unitType,
+                  structureKey,
+                )}</span
               >`
             : nothing
         }
@@ -1665,6 +1710,8 @@ export class UnitDisplay extends LitElement implements Controller {
         time: clockLabel(needs.endgameOpensAt),
       });
     }
+    if (isResourceType(item))
+      return translateText("build_fact.no_region_short");
     return translateText(
       item === UnitType.Warship ||
         item === UnitType.AircraftCarrier ||

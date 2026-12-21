@@ -198,10 +198,15 @@ function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
 }
 
-/** The flag file name in a nation's flag path ("/flags/tn.svg" → "tn"). */
+/**
+ * The flag file name in a nation's flag path ("/flags/tn.svg" → "tn"), also
+ * under the hashed name a build gives it ("/flags/tn.0c9c437b360d.svg").
+ */
 export function flagKey(flagPath: string | undefined): string | null {
   if (!flagPath) return null;
-  const m = /\/flags\/([^/]+)\.svg$/.exec(decodeURIComponent(flagPath));
+  const m = /\/flags\/([^/]+?)(?:\.[0-9a-f]{8,})?\.svg$/.exec(
+    decodeURIComponent(flagPath),
+  );
   return m ? m[1] : null;
 }
 

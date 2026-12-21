@@ -69,6 +69,8 @@ export interface MenuElement {
   icon?: string;
   text?: string;
   fontSize?: string;
+  /** The words under the icon: what the slice does, or what it costs. */
+  label?: string | ((params: MenuElementParams) => string);
   tooltipItems?: TooltipItem[];
   tooltipKeys?: TooltipKey[];
 
@@ -221,6 +223,7 @@ const allyEmbargoElement: MenuElement = {
 const allyRequestElement: MenuElement = {
   id: "ally_request",
   name: "request",
+  label: () => translateText("radial_menu.label_ally"),
   disabled: (params: MenuElementParams) =>
     !params.playerActions?.interaction?.canSendAllianceRequest,
   displayed: (params: MenuElementParams) =>
@@ -269,6 +272,7 @@ const allyExtendElement: MenuElement = {
 const allyBreakElement: MenuElement = {
   id: "ally_break",
   name: "break",
+  label: () => translateText("radial_menu.label_break"),
   disabled: (params: MenuElementParams) =>
     !params.playerActions?.interaction?.canBreakAlliance,
   displayed: (params: MenuElementParams) =>
@@ -384,6 +388,7 @@ const infoEmojiElement: MenuElement = {
 const infoMenuElement: MenuElement = {
   id: Slot.Info,
   name: "info",
+  label: () => translateText("radial_menu.label_info"),
   disabled: (params: MenuElementParams) =>
     !params.selected || params.game.inSpawnPhase(),
   icon: infoIcon,
@@ -448,6 +453,7 @@ function createMenuElements(
               : COLORS.building
             : COLORS.building,
         icon: item.icon,
+        label: (p: MenuElementParams) => renderNumber(p.buildMenu.cost(item)),
         tooltipItems: [
           { text: translateText(item.key ?? ""), className: "title" },
           {
@@ -602,6 +608,7 @@ function createMenuElements(
 export const attackMenuElement: MenuElement = {
   id: Slot.Attack,
   name: "radial_attack",
+  label: () => translateText("radial_menu.label_missiles"),
   disabled: (params: MenuElementParams) => params.game.inSpawnPhase(),
   icon: swordIcon,
   color: COLORS.attack,
@@ -615,6 +622,7 @@ export const attackMenuElement: MenuElement = {
 const donateGoldRadialElement: MenuElement = {
   id: Slot.Attack,
   name: "radial_donate_gold",
+  label: () => translateText("radial_menu.label_give_gold"),
   disabled: (params: MenuElementParams) =>
     params.game.inSpawnPhase() ||
     !params.playerActions?.interaction?.canDonateGold,
@@ -633,6 +641,7 @@ const donateGoldRadialElement: MenuElement = {
 const deleteUnitElement: MenuElement = {
   id: Slot.Delete,
   name: "delete",
+  label: () => translateText("radial_menu.label_delete"),
   cooldown: (params: MenuElementParams) => params.myPlayer.deleteUnitCooldown(),
   disabled: (params: MenuElementParams) => {
     const tileOwner = params.game.owner(params.tile);
@@ -707,6 +716,7 @@ const deleteUnitElement: MenuElement = {
 export const buildMenuElement: MenuElement = {
   id: Slot.Build,
   name: "build",
+  label: () => translateText("radial_menu.label_build"),
   disabled: (params: MenuElementParams) => params.game.inSpawnPhase(),
   icon: buildIcon,
   color: COLORS.build,
@@ -720,6 +730,7 @@ export const buildMenuElement: MenuElement = {
 const boatMenuElement: MenuElement = {
   id: Slot.Boat,
   name: "boat",
+  label: () => translateText("radial_menu.label_boat"),
   disabled: (params: MenuElementParams) =>
     !params.playerActions.buildableUnits.some(
       (unit) => unit.type === UnitType.TransportShip && unit.canBuild,

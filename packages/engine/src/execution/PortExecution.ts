@@ -102,6 +102,7 @@ export class PortExecution implements Execution {
   shouldSpawnTradeShip(): boolean {
     const numTradeShips = this.mg.unitCount(UnitType.TradeShip);
     const portLevels = this.port!.owner().unitCount(UnitType.Port);
+    if (this.mg.config().tradeShipsFull(numTradeShips)) return false;
     for (let i = 0; i < this.port!.level(); i++) {
       const spawnRate = this.mg
         .config()

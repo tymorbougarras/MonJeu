@@ -111,6 +111,10 @@ export class RailroadPass {
   private uLocalPlayerID: WebGLUniformLocation;
   private uLocalRailColor: WebGLUniformLocation;
   private uHoverOwner: WebGLUniformLocation;
+  private uRevealAll: WebGLUniformLocation;
+  private uRestAlpha: WebGLUniformLocation;
+  /** Placing or picking a building: every rail shows. */
+  private revealAll = false;
 
   private mapW: number;
   private mapH: number;
@@ -206,6 +210,8 @@ export class RailroadPass {
       "uLocalRailColor",
     )!;
     this.uHoverOwner = gl.getUniformLocation(this.program, "uHoverOwner")!;
+    this.uRevealAll = gl.getUniformLocation(this.program, "uRevealAll")!;
+    this.uRestAlpha = gl.getUniformLocation(this.program, "uRestAlpha")!;
 
     // Texture unit bindings + ghost defaults
     gl.useProgram(this.program);
@@ -385,6 +391,10 @@ export class RailroadPass {
     this.ghostTiles = next;
   }
 
+  setRevealAll(all: boolean): void {
+    this.revealAll = all;
+  }
+
   /** Draw the railroad overlay. Must be called with alpha blending enabled. */
   draw(cameraMatrix: Float32Array, zoom: number): void {
     const gl = this.gl;
@@ -435,6 +445,8 @@ export class RailroadPass {
     gl.uniform1f(this.uGhostOwnerID, this.ghostOwnerID);
     gl.uniform1f(this.uLocalPlayerID, this.localPlayerID);
     gl.uniform1f(this.uHoverOwner, this.hoverOwner);
+    gl.uniform1f(this.uRevealAll, this.revealAll ? 1 : 0);
+    gl.uniform1f(this.uRestAlpha, rs.railRestAlpha);
     gl.uniform3f(
       this.uLocalRailColor,
       this.localRailColor[0],

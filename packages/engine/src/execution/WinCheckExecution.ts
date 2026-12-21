@@ -126,16 +126,17 @@ export class WinCheckExecution implements Execution {
     if (max === null) {
       return;
     }
-    if (this.hasWon(max.tiles)) {
+    if (this.hasWon(max.tiles, max.next)) {
       this.mg.setWinner(max.leader, this.mg.stats().stats());
       console.log(`${max.leader.name()} has won the game`);
       this.active = false;
     }
   }
 
-  // Hold more than the required share of non-fallout land, or outlast the
-  // lobby timer / hard limit.
-  private hasWon(tilesOwned: number): boolean {
+  // Hold more than the required share of non-fallout land with the lead it
+  // takes over the next (Config.winLeadTenths), or outlast the lobby timer /
+  // hard limit.
+  private hasWon(tilesOwned: number, next: number): boolean {
     if (this.mg === null) throw new Error("Not initialized");
     const timeElapsed = this.mg.elapsedGameSeconds();
     // null (host lobby, timer off) means no timer, same as undefined.
@@ -152,6 +153,10 @@ export class WinCheckExecution implements Execution {
     }
     const numTilesWithoutFallout =
       this.mg.numLandTiles() - this.mg.numTilesWithFallout();
+    const lead = this.mg.config().winLeadTenths(timeElapsed);
+    if ((tilesOwned - next) * 1000 < numTilesWithoutFallout * lead) {
+      return false;
+    }
     // Cross-multiplied: the threshold is in whole tenths of a percent, so
     // this is exact integer math.
     return (
@@ -203,7 +208,7 @@ export class WinCheckExecution implements Execution {
       return;
     }
     const max = sorted[0];
-    if (this.hasWon(max[1])) {
+    if (this.hasWon(max[1], sorted[1]?.[1] ?? 0)) {
       if (max[0] === ColoredTeams.Bot) return;
       this.mg.setWinner(max[0], this.mg.stats().stats());
       console.log(`${max[0]} has won the game`);
@@ -237,14 +242,16 @@ export class WinCheckExecution implements Execution {
 /**
  * SovNation: people allied together win together, as a kingdom. Their land
  * adds up toward the share to win, and the biggest of them is named the
- * winner (each of them sees the victory). Nations and tribes ally with no
+ * winner (each of them sees the victory). `next` is the land of the kingdom
+ * right behind. Nations and tribes ally with no
  * one, so alone each is its own kingdom. `sorted` is biggest first.
  */
 export function biggestKingdom(
   sorted: Player[],
-): { leader: Player; tiles: number } | null {
+): { leader: Player; tiles: number; next: number } | null {
   const seen = new Set<Player>();
-  let best: { leader: Player; tiles: number } | null = null;
+  let best: { leader: Player; tiles: number; next: number } | null = null;
+  let next = 0;
   for (const p of sorted) {
     if (seen.has(p)) continue;
     seen.add(p);
@@ -268,9 +275,14 @@ export function biggestKingdom(
         }
       }
     }
-    if (best === null || tiles > best.tiles) best = { leader: p, tiles };
+    if (best === null || tiles > best.tiles) {
+      next = Math.max(next, best?.tiles ?? 0);
+      best = { leader: p, tiles, next };
+    } else {
+      next = Math.max(next, tiles);
+    }
   }
-  return best;
+  return best === null ? null : { ...best, next };
 }
 
 // Ranked team modes: matchmade teams that must all show up, and that win by

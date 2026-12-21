@@ -21,6 +21,7 @@ import {
   classifyNukeAllianceWarning,
   listNukeBreakAlliance,
 } from "@sovnation/engine-lib/execution/NukeAlliance";
+import { renderNumber } from "@sovnation/engine-lib/Format";
 import { coastalBatteryRange } from "@sovnation/engine-lib/game/CoastalBattery";
 import {
   isResourceType,
@@ -32,6 +33,7 @@ import {
 import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
 import { isBulkBuyable } from "../hud/BuildCategories";
+import { buildRefusal, showRefusal } from "../hud/Refusal";
 import {
   ConfirmGhostStructureEvent,
   MouseMoveEvent,
@@ -59,9 +61,42 @@ import {
 } from "../Transport";
 import { UIState } from "../UIState";
 import { UserSettings } from "../UserSettings";
+import { translateText } from "../Utils";
 import { GameView } from "../view";
+import { AIM_WARNING_EVENT } from "./AimWarning";
 
 /** True for nuke types (AtomBomb, HydrogenBomb): ghost is preserved after placement so user can place multiple or keep selection (Enter/key confirm). */
+/**
+ * My own land and buildings within `radius` tiles of `target`. Wide blasts
+ * are sampled (one tile in nine), so moving the cursor stays cheap.
+ */
+export function ownLandInBlast(
+  game: GameView,
+  target: TileRef,
+  radius: number,
+): { tiles: number; buildings: number } {
+  const me = game.myPlayer();
+  if (me === null) return { tiles: 0, buildings: 0 };
+  const mine = me.smallID();
+  const step = radius > 40 ? 3 : 1;
+  const cx = game.x(target);
+  const cy = game.y(target);
+  const r2 = radius * radius;
+  let tiles = 0;
+  for (let dy = -radius; dy <= radius; dy += step) {
+    for (let dx = -radius; dx <= radius; dx += step) {
+      if (dx * dx + dy * dy > r2) continue;
+      if (!game.isValidCoord(cx + dx, cy + dy)) continue;
+      if (game.ownerID(game.ref(cx + dx, cy + dy)) === mine) tiles++;
+    }
+  }
+  if (tiles === 0) return { tiles: 0, buildings: 0 };
+  const buildings = me
+    .units(...Structures.types)
+    .filter((u) => game.euclideanDistSquared(u.tile(), target) <= r2).length;
+  return { tiles: tiles * step * step, buildings };
+}
+
 export function shouldPreserveGhostAfterBuild(unitType: UnitType): boolean {
   return unitType === UnitType.AtomBomb || unitType === UnitType.HydrogenBomb;
 }
@@ -402,6 +437,7 @@ export class BuildPreviewController implements Controller {
   }
 
   private resetRangeWarningCache(): void {
+    this.warnOwnLand({ tiles: 0, buildings: 0 });
     this.currentRangeWarning = "none";
     this.lastWarningTileRef = undefined;
     this.lastWarningTick = null;
@@ -791,7 +827,7 @@ export class BuildPreviewController implements Controller {
     }
     const magnitude = this.game.config().nukeMagnitudes(nukeType);
     const threshold = this.game.config().nukeAllianceBreakThreshold(nukeType);
-    return classifyNukeAllianceWarning({
+    const alliances = classifyNukeAllianceWarning({
       game: this.game,
       targetTile: tileRef,
       magnitude,
@@ -799,6 +835,28 @@ export class BuildPreviewController implements Controller {
       noMarkAllySmallIds: this.noMarkAllySmallIds,
       threshold,
     });
+    if (alliances !== "none") return alliances;
+    const own = ownLandInBlast(this.game, tileRef, magnitude.outer);
+    this.warnOwnLand(own);
+    return own.tiles > 0 ? "ownLand" : "none";
+  }
+
+  private ownLandWarned = false;
+
+  /** Says how much of my own land the bomb would hit (HeadsUpMessage). */
+  private warnOwnLand(own: { tiles: number; buildings: number }): void {
+    if (own.tiles === 0 && !this.ownLandWarned) return;
+    this.ownLandWarned = own.tiles > 0;
+    window.dispatchEvent(
+      new CustomEvent(AIM_WARNING_EVENT, {
+        detail: this.ownLandWarned
+          ? translateText("refusal.bomb_hits_you", {
+              tiles: renderNumber(own.tiles),
+              buildings: own.buildings,
+            })
+          : null,
+      }),
+    );
   }
 
   private resolveGhostTarget(
@@ -1319,8 +1377,9 @@ export class BuildPreviewController implements Controller {
           endsPlacement,
           allowBetrayal,
         );
-      } else if (endsPlacement) {
-        this.removeGhostStructure();
+      } else {
+        this.refuse(ghostType, tile, unit);
+        if (endsPlacement) this.removeGhostStructure();
       }
       return;
     }
@@ -1333,6 +1392,19 @@ export class BuildPreviewController implements Controller {
       ...(allowBetrayal !== undefined ? { allowBetrayal } : {}),
     });
     this.processPendingConfirmations();
+  }
+
+  /** Says why the click placed nothing (hud/Refusal.ts). */
+  private refuse(
+    type: PlayerBuildableUnitType,
+    tile: TileRef,
+    unit: BuildableUnit | null,
+  ): void {
+    const me = this.game.myPlayer();
+    if (me === null || !me.isAlive() || unit === null || unit.type !== type) {
+      return;
+    }
+    showRefusal(buildRefusal(this.game, me, unit, tile));
   }
 
   private processPendingConfirmations(): void {
@@ -1390,6 +1462,7 @@ export class BuildPreviewController implements Controller {
           !this.isBuildableUnitReady(unit, confirmation.preventStacking)
         ) {
           this.pendingConfirmations.splice(0, batchSize);
+          this.refuse(confirmation.ghostType, confirmation.tile, unit ?? null);
           if (confirmation.endsPlacement) {
             this.removeGhostStructure();
           }
@@ -1516,6 +1589,18 @@ export class BuildPreviewController implements Controller {
     return undefined;
   }
 
+  /**
+   * Whether the unit stays in hand once placed. While its list is open in the
+   * build dock it does: it used to be put down with the list still open, and
+   * the next clicks attacked.
+   */
+  private keepsTool(unitType: UnitType): boolean {
+    return (
+      shouldPreserveGhostAfterBuild(unitType) ||
+      (this.uiState.buildCategory ?? null) !== null
+    );
+  }
+
   private createStructure(
     targetTile: TileRef,
     preventStacking = this.uiState.preventStacking,
@@ -1533,7 +1618,9 @@ export class BuildPreviewController implements Controller {
           this.uiState.upgradeMultiplier || 1,
         ),
       );
-      this.removeGhostStructure();
+      if (endsPlacement || !this.keepsTool(unit.type)) {
+        this.removeGhostStructure();
+      }
     } else if (unit.canBuild !== false) {
       const unitType = unit.type;
       const resolvedAllowBetrayal =
@@ -1571,7 +1658,7 @@ export class BuildPreviewController implements Controller {
           resolvedAllowBetrayal,
         ),
       );
-      if (endsPlacement || !shouldPreserveGhostAfterBuild(unitType)) {
+      if (endsPlacement || !this.keepsTool(unitType)) {
         this.removeGhostStructure();
       }
     } else {

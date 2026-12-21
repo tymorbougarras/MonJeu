@@ -7,20 +7,11 @@ import { translateText } from "../Utils";
 import { currentDa, onDaChange, type Da } from "./Da";
 import { DA_GLOBE, daIcon } from "./DaIcons";
 import { PLAY_AGAIN_KEY } from "./PlayAgain";
+import { isSoloOnlyBuild } from "./SoloOnly";
 import "./SovCountryPicker";
 
 /** The nations of the Earth map, for the homepage's "N nations". */
 const NATIONS = (manifest.nations as unknown[]).length;
-
-/**
- * The static test build (scripts/sovnation/buildStatic.ts) has no game
- * server: only solo works there, so online play shows as coming soon.
- */
-export function isSoloOnlyBuild(): boolean {
-  return (
-    (globalThis as { __SOV_SOLO_ONLY__?: boolean }).__SOV_SOLO_ONLY__ === true
-  );
-}
 
 /**
  * SovNation's homepage in the three art directions (Da.ts). Left: the

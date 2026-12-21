@@ -200,7 +200,10 @@ describe("PlayerInfoOverlay", () => {
         value: width,
         configurable: true,
       });
-      window.matchMedia = vi.fn(() => ({ matches: touch })) as never;
+      window.matchMedia = vi.fn((query: string) => ({
+        // Only the pointer is faked: the width stays under the corner card's.
+        matches: touch && query.includes("pointer"),
+      })) as never;
       const game = makeGame(
         me ?? {
           isFriendly: () => false,

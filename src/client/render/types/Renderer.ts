@@ -300,9 +300,9 @@ export interface GhostPreviewData {
  * Range circle warning for a nuke preview: "breaksAlliance" (yellow)
  * breaks an alliance with a traitor or disconnected ally, which carries no
  * traitor mark; "traitor" (flashing red) betrays an ally and marks you a
- * traitor.
+ * traitor; "ownLand" (flashing red too) reaches my own land.
  */
-export type RangeWarning = "none" | "breaksAlliance" | "traitor";
+export type RangeWarning = "none" | "breaksAlliance" | "traitor" | "ownLand";
 
 /** Nuke trajectory preview data — Bezier control points + color thresholds. */
 export interface NukeTrajectoryData {

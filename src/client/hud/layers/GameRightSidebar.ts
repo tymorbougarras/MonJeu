@@ -320,20 +320,17 @@ export class GameRightSidebar extends LitElement implements Controller {
     );
   }
 
-  private async onShareButtonClick(e?: Event) {
-    if (e && (e as MouseEvent).detail !== 0) {
-      (e.currentTarget as HTMLElement | null)?.blur();
-    }
+  private async onShareButtonClick() {
     await shareGame(this.game?.gameID?.());
   }
 
-  private onShareButtonKeyDown(e: KeyboardEvent) {
+  private onButtonKeyDown(e: KeyboardEvent) {
     if (e.code === "Space" || e.key === " " || e.key === "Enter") {
       e.stopPropagation();
     }
   }
 
-  private onShareButtonKeyUp(e: KeyboardEvent) {
+  private onButtonKeyUp(e: KeyboardEvent) {
     if (e.code === "Space" || e.key === " " || e.key === "Enter") {
       e.stopPropagation();
     }
@@ -349,6 +346,40 @@ export class GameRightSidebar extends LitElement implements Controller {
         console.warn("Failed to exit fullscreen:", err);
       });
     }
+  }
+
+  /** One of the top buttons: a picture and its name under it. */
+  private topButton(
+    icon: string,
+    label: string,
+    onClick: (e: Event) => void,
+    disabled = false,
+  ) {
+    return html`<button
+      type="button"
+      class="sov-top-btn cursor-pointer"
+      title=${label}
+      aria-label=${label}
+      ?disabled=${disabled}
+      @click=${(e: MouseEvent) => {
+        // A mouse click leaves no focus behind: Space must stay the game's.
+        if (e.detail > 0) (e.currentTarget as HTMLElement).blur();
+        onClick(e);
+      }}
+      @keydown=${this.onButtonKeyDown}
+      @keyup=${this.onButtonKeyUp}
+    >
+      <img
+        class="da-mask-img"
+        style=${`--i:url("${icon}")`}
+        src=${icon}
+        alt=""
+        aria-hidden="true"
+        width="20"
+        height="20"
+      />
+      <span class="sov-top-lab" aria-hidden="true">${label}</span>
+    </button>`;
   }
 
   render() {
@@ -429,74 +460,38 @@ export class GameRightSidebar extends LitElement implements Controller {
 
           <!-- Buttons -->
           ${this.maybeRenderReplayButtons()}
-
-          <div class="cursor-pointer" @click=${this.onSettingsButtonClick}>
-            <img
-              class="da-mask-img"
-              style=${`--i:url("${settingsIcon}")`}
-              src=${settingsIcon}
-              alt="settings"
-              width="20"
-              height="20"
-            />
-          </div>
-
+          ${this.topButton(
+            settingsIcon,
+            translateText("game_right_sidebar.settings"),
+            () => this.onSettingsButtonClick(),
+          )}
           ${
             this.isShareable()
-              ? html`<button
-                  type="button"
-                  class="cursor-pointer bg-transparent border-0 p-0 flex items-center justify-center text-white"
-                  @mousedown=${(e: MouseEvent) => e.preventDefault()}
-                  @click=${this.onShareButtonClick}
-                  @keydown=${this.onShareButtonKeyDown}
-                  @keyup=${this.onShareButtonKeyUp}
-                  title=${translateText("game_right_sidebar.share_link")}
-                  aria-label=${translateText("game_right_sidebar.share_link")}
-                >
-                  <img
-                    class="da-mask-img"
-                    style=${`--i:url("${shareIcon}")`}
-                    src=${shareIcon}
-                    alt=""
-                    aria-hidden="true"
-                    width="20"
-                    height="20"
-                  />
-                </button>`
+              ? this.topButton(
+                  shareIcon,
+                  translateText("game_right_sidebar.share_link"),
+                  () => void this.onShareButtonClick(),
+                )
               : ""
           }
           ${
             document.fullscreenEnabled && !this.hideFullscreenButton
-              ? html`<div
-                  class="cursor-pointer"
-                  @click=${this.onFullscreenButtonClick}
-                >
-                  <img
-                    class="da-mask-img"
-                    style=${`--i:url("${this.isFullscreen ? exitFullscreenIcon : fullscreenIcon}")`}
-                    src=${this.isFullscreen ? exitFullscreenIcon : fullscreenIcon}
-                    alt=${
-                      this.isFullscreen
-                        ? translateText("fullscreen.exit")
-                        : translateText("fullscreen.enter")
-                    }
-                    width="20"
-                    height="20"
-                  />
-                </div>`
+              ? this.topButton(
+                  this.isFullscreen ? exitFullscreenIcon : fullscreenIcon,
+                  translateText(
+                    this.isFullscreen
+                      ? "game_right_sidebar.window"
+                      : "game_right_sidebar.fullscreen",
+                  ),
+                  () => this.onFullscreenButtonClick(),
+                )
               : ""
           }
-
-          <div class="cursor-pointer" @click=${this.onExitButtonClick}>
-            <img
-              class="da-mask-img"
-              style=${`--i:url("${exitIcon}")`}
-              src=${exitIcon}
-              alt="exit"
-              width="20"
-              height="20"
-            />
-          </div>
+          ${this.topButton(
+            exitIcon,
+            translateText("game_right_sidebar.exit"),
+            () => void this.onExitButtonClick(),
+          )}
         </aside>
         <overtime-panel
           class="lg:order-1"
@@ -527,56 +522,34 @@ export class GameRightSidebar extends LitElement implements Controller {
     return html`
       ${
         isReplayOrSingleplayer
-          ? html`
-              <div class="cursor-pointer" @click=${this.toggleReplayPanel}>
-                <img
-                  class="da-mask-img"
-                  style=${`--i:url("${FastForwardIconSolid}")`}
-                  src=${FastForwardIconSolid}
-                  alt="replay"
-                  width="20"
-                  height="20"
-                />
-              </div>
-            `
+          ? this.topButton(
+              FastForwardIconSolid,
+              translateText("game_right_sidebar.speed"),
+              () => this.toggleReplayPanel(),
+            )
           : ""
       }
       ${
         showPauseButton
-          ? html`
-              <div class="cursor-pointer" @click=${this.onPauseButtonClick}>
-                <img
-                  class="da-mask-img"
-                  style=${`--i:url("${this.isPaused ? playIcon : pauseIcon}")`}
-                  src=${this.isPaused ? playIcon : pauseIcon}
-                  alt="play/pause"
-                  width="20"
-                  height="20"
-                />
-              </div>
-            `
+          ? this.topButton(
+              this.isPaused ? playIcon : pauseIcon,
+              translateText(
+                this.isPaused
+                  ? "game_right_sidebar.resume"
+                  : "game_right_sidebar.pause",
+              ),
+              () => this.onPauseButtonClick(),
+            )
           : ""
       }
       ${
         showNewLobbyButton
-          ? html`
-              <div
-                class="cursor-pointer ${
-                  this.newLobbyRequested ? "opacity-50 pointer-events-none" : ""
-                }"
-                @click=${this.onNewLobbyButtonClick}
-                title=${translateText("win_modal.new_lobby")}
-              >
-                <img
-                  class="da-mask-img"
-                  style=${`--i:url("${newLobbyIcon}")`}
-                  src=${newLobbyIcon}
-                  alt=${translateText("win_modal.new_lobby")}
-                  width="20"
-                  height="20"
-                />
-              </div>
-            `
+          ? this.topButton(
+              newLobbyIcon,
+              translateText("win_modal.new_lobby"),
+              () => void this.onNewLobbyButtonClick(),
+              this.newLobbyRequested,
+            )
           : ""
       }
     `;

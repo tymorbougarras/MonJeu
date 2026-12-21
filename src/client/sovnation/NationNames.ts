@@ -1,4 +1,5 @@
 import manifest from "resources/maps/world4000/manifest.json";
+import { sanitizePersona } from "../PlayerName";
 
 /**
  * The Earth's nations by the English name the engine gives them, for those
@@ -24,6 +25,18 @@ const REGION_NAMES: Record<string, Record<string, string>> = {
     Quebec: "Québec",
     Siberia: "Sibérie",
   },
+};
+
+/** Names a player's label has no room for, as people shorten them. */
+const SHORT_NAMES: Record<string, Record<string, string>> = {
+  fr: {
+    cf: "Centrafrique",
+    cd: "RD Congo",
+    cg: "Congo",
+    pg: "Papouasie",
+    mm: "Birmanie",
+  },
+  en: { cf: "Central Africa", cd: "DR Congo", cg: "Congo", mm: "Myanmar" },
 };
 
 let namesLang = "";
@@ -73,4 +86,31 @@ export function localNationName(name: string): string {
     names.set(name, local);
   }
   return local;
+}
+
+/**
+ * What a player who plays as a country is called: "Tunisie" for the flag
+ * "tn", in the page's language, cut to what a player name may hold. A region
+ * ("Texas") goes by its name on the map. Null for a flag that is no country.
+ */
+export function playerNameOfNation(flag: string | undefined): string | null {
+  if (flag === undefined) return null;
+  const lang = pageLang();
+  const short = SHORT_NAMES[lang.split("-")[0]]?.[flag];
+  if (short !== undefined) return short;
+  if (/^[a-z]{2}$/.test(flag)) {
+    return sanitizePersona(countryName(flag, lang, ""));
+  }
+  const region = nationOfFlag(flag);
+  return region === null ? null : sanitizePersona(localNationName(region.name));
+}
+
+/** The map's nation flying this flag, the country itself before its regions. */
+export function nationOfFlag(
+  flag: string,
+): { name: string; coordinates: number[] } | null {
+  const own = manifest.nations.filter((n) => n.flag === flag);
+  return (
+    own.find((n) => n.name === countryName(flag, "en", "")) ?? own[0] ?? null
+  );
 }

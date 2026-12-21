@@ -5,9 +5,9 @@ import {
 import type { OfIconName } from "../components/OfIcon";
 
 /**
- * SovNation build bar: five categories, opened with keys 1–5; inside one,
- * keys 1–9 pick an item, the same key again buys one more (up to what the
- * gold allows), Esc goes back. The airlift is an order, not a build: it
+ * SovNation build bar: two digits, the category (1–5) then the item (1–9);
+ * the same two again buy one more (up to what the gold allows), Esc goes
+ * back. The airlift is an order, not a build: it
  * arms the next click on the map.
  */
 export type BuildItem =

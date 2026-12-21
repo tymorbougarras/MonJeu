@@ -119,11 +119,12 @@
     "railFadeRange": 2,
     "railDetailZoom": 6,
     "railAlpha": 1,
-    "railThickness": 1
+    "railThickness": 1,
+    "railRestAlpha": 0.22
   },
   "structure": {
-    "iconSize": 60,
-    "dotsZoomThreshold": 1.2,
+    "iconSize": 44,
+    "dotsZoomThreshold": 1.5,
     "dotScale": 0.3,
     "iconScaleFactorZoomedOut": 3,
     "iconGrowZoom": 7,

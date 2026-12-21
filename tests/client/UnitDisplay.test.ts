@@ -50,6 +50,14 @@ function makeDisplay(
       isUnitDisabled: (unitType: UnitType) => disabledUnits.includes(unitType),
       gameConfig: () => ({ tutorial }),
       endgameOpensAtSeconds: () => 0,
+      // What the build list's figures are read from.
+      resourceRegions: () => false,
+      cityTroopIncrease: () => 250_000,
+      farmRegenBonus: (levels: number) => 1 + levels * 0.1,
+      defensePostRange: () => 30,
+      samRange: () => 70,
+      SiloCooldown: () => 300,
+      nukeMagnitudes: () => ({ inner: 12, outer: 30 }),
     }),
   } as any;
   display.eventBus = eventBus;

@@ -4,8 +4,8 @@ import { PlayerLike } from "@sovnation/engine-api/game/ReadViews";
 /**
  * SovNation balance: the pacing of a 45 to 60 minute game in three phases
  * (expansion 0–10 min, fronts 10–30 min, endgame from 30 min), where
- * defending is cheaper than attacking and income does not snowball with
- * size, so a good strategy can turn a game around. OpenFront's numbers were
+ * defending is cheaper than attacking. Land pays, in gold and in troops, but
+ * less and less per tile, so size helps without deciding the game. OpenFront's numbers were
  * tuned for 15–25 minute games. Every number the balance plan changed from
  * them lives here, so a tuning pass touches one file.
  */
@@ -21,9 +21,20 @@ import { PlayerLike } from "@sovnation/engine-api/game/ReadViews";
  */
 export const TROOP_REGEN_MULT = 0.6;
 
-/** Farms: regrowth x(1 + MAX * (1 - DECAY^levels)); +10% at level 1. */
-export const FARM_MAX_BONUS = 0.8;
-export const FARM_DECAY = 0.88;
+/**
+ * Farms: regrowth x(1 + MAX * (1 - DECAY^levels)); +15% at level 1 (it was
+ * +10%, and nobody bought a farm twice).
+ */
+export const FARM_MAX_BONUS = 1;
+export const FARM_DECAY = 0.85;
+
+/**
+ * Troop cap: 2 x (tiles^0.6 x LAND + 50K) + CITY per city level. Until 21 Dec
+ * 2026 land counted 1000 and a city 250K: 23 cities held three times what 5%
+ * of the world did, so conquering paid less than stacking cities.
+ */
+export const TROOPS_PER_LAND = 1_500;
+export const TROOPS_PER_CITY = 150_000;
 
 /** Seconds between two donations (troops or gold) to the same ally. */
 export const DONATE_COOLDOWN_SECONDS = 60;
@@ -54,16 +65,31 @@ export const CHEAPEST_TROOP_RATIO = 0.8;
  */
 export const DEFENSE_POST_LOSS_MULT = 3.5;
 export const DEFENSE_POST_SLOW_MULT = 2.5;
+/** A great power against another nation: its losses, its time per tile. */
+export const POWER_LOSS_MULT = 0.5;
+export const POWER_SLOW_MULT = 0.7;
 /** Seconds a traitor's defence stays halved (OpenFront: 30). */
 export const TRAITOR_SECONDS = 60;
 
 // ---- Economy -------------------------------------------------------------
 
 /**
- * Trade ships, cargo planes and trains pay this share of OpenFront's gold
- * (0.25 left the AI nations too poor to build until minute 40).
+ * Gold a country works out per tick: BASE + LAND x tiles^LAND_POWER. Everyone
+ * used to earn the base alone whatever its size, so land paid nothing: 1% of
+ * the world now brings +60%, 5% +2 times, 25% +6 times the base.
  */
-export const TRADE_GOLD_MULT = 0.4;
+export const WORK_GOLD_BASE = 100;
+export const WORK_GOLD_LAND = 0.06;
+export const WORK_GOLD_LAND_POWER = 0.7;
+
+/**
+ * Share of OpenFront's gold a trade ship or a cargo plane pays (0.4 before,
+ * 76 to 90% of a player's gold) and a train.
+ */
+export const TRADE_GOLD_MULT = 0.16;
+export const TRAIN_GOLD_MULT = 0.25;
+/** Trade ships at sea in the whole world, at most (there were 1,183). */
+export const TRADE_SHIP_CAP = 350;
 /**
  * Toll a coastal battery's owner earns when a foreign ship enters its zone
  * (once per passage, whatever the number of batteries covering it). The
@@ -99,6 +125,20 @@ export function doublingThenSteps(
   }
   return Math.min(price, cap) + step * (n - doubled);
 }
+
+/**
+ * Blast radii (tiles). The A-bomb (12/30 before) opens a hole worth a push:
+ * about a tenth of a big country. The H-bomb (80/100) erased 60% of a nation
+ * and all of its army in one click: now a third.
+ */
+export const ATOM_BLAST = { inner: 20, outer: 36 };
+export const HYDROGEN_BLAST = { inner: 52, outer: 74 };
+/** Prices (1.5M and 8M before). */
+export const ATOM_PRICE = 1_000_000;
+export const HYDROGEN_PRICE = 6_000_000;
+/** Troops lost per tile of the blast, over the average each tile holds. */
+export const ATOM_DEATHS = 3;
+export const HYDROGEN_DEATHS = 1.5;
 
 /** Seconds a missile silo needs between two launches per level (OpenFront: 9). */
 export const SILO_RELOAD_SECONDS = 30;
@@ -162,7 +202,10 @@ export const CARGO_GOLD_SHARE = 0.8;
 // ---- Phases --------------------------------------------------------------
 
 /** Seconds no one can attack a player or a nation at the start. */
-export const SPAWN_PROTECTION_SECONDS = 180;
+export const SPAWN_PROTECTION_SECONDS = 90;
+
+/** Minute of play from which a person who takes no land is prey. */
+export const PREY_FROM_MINUTE = 10;
 
 /** What waits for the endgame (phase 3). */
 export const ENDGAME_UNITS: ReadonlySet<UnitType> = new Set([

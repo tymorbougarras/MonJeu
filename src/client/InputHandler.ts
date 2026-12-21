@@ -1009,27 +1009,9 @@ export class InputHandler {
           e.preventDefault();
           let closedUI = false;
 
-          if (this.uiState.ghostStructure !== null) {
-            this.setGhostStructure(null);
-            closedUI = true;
-          } else if (
-            this.uiState.airliftArmed ||
-            this.uiState.fleetArmed ||
-            this.uiState.marchArmed
-          ) {
-            this.uiState.airliftArmed = false;
-            this.uiState.fleetArmed = false;
-            this.uiState.marchArmed = false;
-            this.eventBus.emit(new BuildBarChangedEvent());
-            closedUI = true;
-          } else if (
-            this.uiState.buildCategory !== undefined &&
-            this.uiState.buildCategory !== null
-          ) {
-            this.uiState.buildCategory = null;
-            this.eventBus.emit(new BuildBarChangedEvent());
-            closedUI = true;
-          }
+          // One Escape puts everything down: the unit in hand, an armed
+          // order and the open build list.
+          if (this.putToolsDown()) closedUI = true;
 
           if (this.selectionBoxActive) {
             this.selectionBoxActive = false;
@@ -1732,10 +1714,7 @@ export class InputHandler {
     if (this.gameView.inSpawnPhase()) {
       return;
     }
-    if (this.uiState.ghostStructure !== null) {
-      this.setGhostStructure(null);
-      return;
-    }
+    if (this.putToolsDown()) return;
     // If a warship/boat is selected, right-click cancels the selection rather
     // than opening the context menu (#4692).
     if (this.unitSelectionActive) {
@@ -1743,6 +1722,33 @@ export class InputHandler {
       return;
     }
     this.eventBus.emit(new ContextMenuEvent(event.clientX, event.clientY));
+  }
+
+  /**
+   * Drops the unit in hand and any armed order, and closes the build list.
+   * Returns false when there was nothing to put down.
+   */
+  private putToolsDown(): boolean {
+    const ui = this.uiState;
+    const held = ui.ghostStructure !== null;
+    const open = (ui.buildCategory ?? null) !== null;
+    if (
+      !held &&
+      !open &&
+      !ui.airliftArmed &&
+      !ui.fleetArmed &&
+      !ui.marchArmed
+    ) {
+      return false;
+    }
+    if (held) this.setGhostStructure(null);
+    ui.airliftArmed = false;
+    ui.fleetArmed = false;
+    ui.marchArmed = false;
+    ui.buildCategory = null;
+    this.lineNext = false;
+    this.eventBus.emit(new BuildBarChangedEvent());
+    return true;
   }
 
   public setGhostStructure(
@@ -2007,10 +2013,15 @@ export class InputHandler {
     this.bulkLimit = limit;
   }
 
+  /** A digit opened a build menu: the next one picks its line. */
+  private lineNext = false;
+
   /**
-   * SovNation build bar keys: with no category open, 1–5 opens one; inside,
-   * 1–9 picks an item and the same key again buys one more of it, up to
-   * what the gold allows (then back to one).
+   * SovNation build bar keys, one rule: two digits, the menu (1–5) then the
+   * line (1–9). With a unit in hand the next digit is a menu again, so a
+   * digit never means "a line" to a player who expects a menu. The same two
+   * digits again buy one more of it, up to what the gold allows (then back
+   * to one).
    */
   private onBuildDigit(digit: number): void {
     const ui = this.uiState;
@@ -2019,15 +2030,26 @@ export class InputHandler {
       return;
     }
     const open = ui.buildCategory ?? null;
-    if (open === null) {
-      if (digit <= BUILD_CATEGORIES.length) {
+    const held =
+      ui.ghostStructure !== null ||
+      ui.airliftArmed === true ||
+      ui.fleetArmed === true;
+    if (open === null || (held && !this.lineNext)) {
+      if (digit > BUILD_CATEGORIES.length) return;
+      this.lineNext = true;
+      if (open !== digit - 1) {
+        // Another menu: what the last one put in hand goes back.
+        this.setGhostStructure(null);
+        ui.airliftArmed = false;
+        ui.fleetArmed = false;
         ui.buildCategory = digit - 1;
-        this.eventBus.emit(new BuildBarChangedEvent());
       }
+      this.eventBus.emit(new BuildBarChangedEvent());
       return;
     }
     const item = BUILD_CATEGORIES[open]?.items[digit - 1];
     if (item === undefined) return;
+    this.lineNext = false;
     if (item.kind === "airlift") {
       this.setGhostStructure(null);
       ui.fleetArmed = false;

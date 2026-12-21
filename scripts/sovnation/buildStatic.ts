@@ -15,6 +15,7 @@
 import fs from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
+import { gzipSync } from "zlib";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const staticDir = path.join(root, "static");
@@ -31,6 +32,9 @@ process.env.CDN_BASE ??= "";
 // Only Earth is playable; the tutorial and the settings preview (Australia)
 // need their own maps. The rest (~800 MB) stays out of the upload.
 const KEEP_MAPS = new Set(["world4000", "tutorial", "australia"]);
+
+/** Never asked for, and 1.3 MB each. */
+const UNUSED_IMAGES = ["TradingIconWhite", "StopIconWhite"];
 
 const SOLO_FLAG = "<script>window.__SOV_SOLO_ONLY__ = true;</script>";
 
@@ -87,6 +91,23 @@ async function main() {
   for (const name of await fs.readdir(mapsDir)) {
     if (!KEEP_MAPS.has(name)) {
       await fs.rm(path.join(mapsDir, name), { recursive: true, force: true });
+    }
+  }
+  // The host sends .bin files uncompressed: they are gzipped here, and
+  // FetchGameMapLoader unzips them (the Earth: 8.1 MB down to about 1).
+  for (const name of KEEP_MAPS) {
+    const dir = path.join(mapsDir, name);
+    for (const file of await fs.readdir(dir).catch(() => [])) {
+      if (!file.endsWith(".bin")) continue;
+      const full = path.join(dir, file);
+      await fs.writeFile(full, gzipSync(await fs.readFile(full), { level: 9 }));
+    }
+  }
+  // Pictures nothing in the solo build asks for.
+  const images = path.join(outDir, "_assets", "images");
+  for (const file of await fs.readdir(images)) {
+    if (UNUSED_IMAGES.some((name) => file.startsWith(`${name}.`))) {
+      await fs.rm(path.join(images, file));
     }
   }
   await fs.writeFile(path.join(outDir, "index.html"), html);

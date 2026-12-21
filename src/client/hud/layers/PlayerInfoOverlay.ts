@@ -226,16 +226,6 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   }
 
   private lastMouseUpdate = 0;
-  /**
-   * SovNation (15 Dec overhaul): from lg the card stands next to the cursor
-   * instead of over the top middle of the screen, where it hid the centre
-   * messages. It is put down where the cursor was when it showed this
-   * player or unit, and stays there while the cursor moves over the same
-   * one (unless the cursor wanders far off), so the pointer can still reach
-   * its buttons.
-   */
-  private anchor: { x: number; y: number } | null = null;
-  private anchorKey: string | null = null;
   private initGeneration = 0;
   private eventUnsubscribers: Array<() => void> = [];
 
@@ -259,12 +249,9 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     this.unsubscribeBus();
     const gen = ++this.initGeneration;
     this.onBus(MouseMoveEvent, (e: MouseMoveEvent) => this.onMouseEvent(e));
-    // A right click opens the radial menu there: in follow mode the card
-    // makes way for it (the menu names the country itself).
-    this.onBus(ContextMenuEvent, (e: ContextMenuEvent) => {
-      if (PlayerInfoOverlay.followMode()) this.hide();
-      else this.maybeShow(e.x, e.y);
-    });
+    this.onBus(ContextMenuEvent, (e: ContextMenuEvent) =>
+      this.maybeShow(e.x, e.y),
+    );
     this.onBus(TouchEvent, (e: TouchEvent) => this.maybeShow(e.x, e.y));
     this.onBus(CloseRadialMenuEvent, () => this.hide());
     // The pointer left the window (to another app, the browser bar): the
@@ -350,8 +337,8 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   private onPanelLeave = () => (this.pointerOnPanel = false);
 
   private onMouseEvent(event: MouseMoveEvent) {
-    if (PlayerInfoOverlay.followMode()) {
-      this.onFollowMove(event.x, event.y);
+    if (PlayerInfoOverlay.cornerMode()) {
+      this.onCornerMove(event.x, event.y);
       return;
     }
     if (this.pointerOnPanel) {
@@ -366,27 +353,22 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   }
 
   /**
-   * SovNation (the three art directions, 15 Dec 2026): on a wide screen with
-   * a mouse the card follows the cursor, gliding a step behind it, and goes
-   * as soon as the cursor leaves the map for the HUD (to open a menu, press
-   * a button) or the window. It takes no clicks: its actions are the keys
-   * it lists and the right-click menu.
+   * SovNation (Tymor, 21 Dec 2026: "en bas dans un coin, pas à côté du
+   * curseur"): on a wide screen the card has its own place, the bottom left
+   * corner. It names what is under the cursor and goes as soon as the cursor
+   * leaves the map for the HUD or the window. It takes no clicks: its actions
+   * are the keys it lists and the right-click menu.
    */
-  private static followMode(): boolean {
+  private static cornerMode(): boolean {
     return (
-      PlayerInfoOverlay.wide() &&
-      !Platform.isTouch &&
-      matchMedia("(pointer: fine)").matches
+      typeof matchMedia === "function" &&
+      matchMedia("(min-width: 64rem)").matches
     );
   }
 
   private cursor = { x: 0, y: 0 };
-  private followAt = { x: 0, y: 0 };
-  private followSnap = true;
-  private followRaf = 0;
-  private followLast = 0;
-  private followTrail: number | null = null;
-  private lastFollowContent: TemplateResult | null = null;
+  private trailing: number | null = null;
+  private lastCornerContent: TemplateResult | null = null;
 
   /** Whether the cursor is over the map itself, not over a piece of HUD. */
   private static overMap(x: number, y: number): boolean {
@@ -398,22 +380,21 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     );
   }
 
-  private onFollowMove(x: number, y: number) {
+  private onCornerMove(x: number, y: number) {
     this.cursor = { x, y };
     if (!PlayerInfoOverlay.overMap(x, y)) {
-      if (this.followTrail !== null) clearTimeout(this.followTrail);
-      this.followTrail = null;
+      if (this.trailing !== null) clearTimeout(this.trailing);
+      this.trailing = null;
       if (this._isInfoVisible) this.hide();
       return;
     }
-    this.kickFollow();
     // What is under the cursor is looked up at most every 60 ms, and once
     // more when the cursor stops, so the card never names what it left.
     const now = Date.now();
     const wait = 60 - (now - this.lastMouseUpdate);
     if (wait > 0) {
-      this.followTrail ??= window.setTimeout(() => {
-        this.followTrail = null;
+      this.trailing ??= window.setTimeout(() => {
+        this.trailing = null;
         this.lastMouseUpdate = Date.now();
         if (PlayerInfoOverlay.overMap(this.cursor.x, this.cursor.y)) {
           this.maybeShow(this.cursor.x, this.cursor.y);
@@ -424,56 +405,6 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     this.lastMouseUpdate = now;
     this.maybeShow(x, y);
   }
-
-  private kickFollow() {
-    if (this.followRaf !== 0) return;
-    this.followLast = performance.now();
-    this.followRaf = requestAnimationFrame(this.followStep);
-  }
-
-  private followStep = (now: number) => {
-    this.followRaf = 0;
-    if (!this.isConnected) return;
-    const box = this.querySelector<HTMLElement>(".sov-hc");
-    const card = box?.firstElementChild as HTMLElement | null | undefined;
-    if (!box || !card) return;
-    if (!this._isInfoVisible) {
-      this.followSnap = true;
-      return;
-    }
-    const zoom = box.currentCSSZoom ?? 1;
-    const w = card.offsetWidth * zoom;
-    const h = card.offsetHeight * zoom;
-    const gap = 22;
-    const { x, y } = this.cursor;
-    // Below and right of the cursor; turned back inside the window, and
-    // above the cursor rather than over the command bar.
-    let tx = x + gap;
-    if (tx + w > innerWidth - 12) tx = x - gap - w;
-    let ty = y + gap;
-    if (ty + h > innerHeight - 110) ty = y - gap - h;
-    tx = Math.max(12, Math.min(innerWidth - 12 - w, tx));
-    ty = Math.max(76, Math.min(innerHeight - 12 - h, ty));
-    if (this.followSnap) {
-      this.followAt = { x: tx, y: ty };
-      this.followSnap = false;
-    } else {
-      const dt = Math.min(64, Math.max(0, now - this.followLast));
-      const k = 1 - Math.exp(-dt / 55);
-      this.followAt = {
-        x: this.followAt.x + (tx - this.followAt.x) * k,
-        y: this.followAt.y + (ty - this.followAt.y) * k,
-      };
-    }
-    this.followLast = now;
-    box.style.transform = `translate3d(${(this.followAt.x / zoom).toFixed(1)}px, ${(this.followAt.y / zoom).toFixed(1)}px, 0)`;
-    if (
-      Math.abs(tx - this.followAt.x) > 0.3 ||
-      Math.abs(ty - this.followAt.y) > 0.3
-    ) {
-      this.followRaf = requestAnimationFrame(this.followStep);
-    }
-  };
 
   public hide() {
     this.pointerOnPanel = false;
@@ -513,10 +444,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   }
 
   public maybeShow(x: number, y: number) {
-    const shownKey = this._isInfoVisible ? this.targetKey() : null;
-    if (shownKey === null) this.followSnap = true;
     this.hide();
-    this.placeAt(x, y, shownKey);
     const worldCoord = this.transform.screenToWorldCoordinates(x, y);
     if (!this.game.isValidCoord(worldCoord.x, worldCoord.y)) {
       return;
@@ -636,7 +564,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   /** SovNation: how the hovered nation looks at me, and its temper. */
   private nationStance(
     player: PlayerView,
-  ): { mood: NationMood; temperament: NationTemperament } | null {
+  ): { mood: NationMood; temper: NationTemperament | "power" } | null {
     const me = this.game.myPlayer();
     if (!me || player === me || player.type() !== PlayerType.Nation) {
       return null;
@@ -646,7 +574,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     if (stance === undefined) return null;
     return {
       mood: stance.moods[me.smallID()] ?? "calm",
-      temperament: stance.temperament,
+      temper: stance.power === true ? "power" : stance.temperament,
     };
   }
 
@@ -675,8 +603,6 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   setVisible(visible: boolean) {
     this._isInfoVisible = visible;
     this.requestUpdate();
-    // The frame after this render places the card.
-    if (visible && PlayerInfoOverlay.followMode()) this.kickFollow();
   }
 
   /** What the card shows, to tell a new target from the same one. */
@@ -685,57 +611,6 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     if (this.player !== null) return `p${this.player.smallID()}`;
     if (this.terrainNote !== null) return `t${this.terrainNote}`;
     return null;
-  }
-
-  /**
-   * Called before the new target is known: once it is (the end of the
-   * current task), a new target puts the card down at the cursor.
-   */
-  private placeAt(x: number, y: number, shownKey: string | null) {
-    queueMicrotask(() => {
-      if (!this._isInfoVisible) return;
-      const key = this.targetKey();
-      // The same target far from where the card stands (a big country
-      // crossed): the card comes back to the cursor.
-      const far =
-        this.anchor !== null &&
-        Math.hypot(x - this.anchor.x, y - this.anchor.y) > 320;
-      if (key !== shownKey || this.anchor === null || far) {
-        this.anchor = { x, y };
-        this.anchorKey = key;
-        this.requestUpdate();
-      }
-    });
-  }
-
-  private static wide(): boolean {
-    return (
-      typeof matchMedia === "function" &&
-      matchMedia("(min-width: 64rem)").matches
-    );
-  }
-
-  /** From lg: the card beside the anchor, turned back inside the window. */
-  private positionCard() {
-    const box = this.firstElementChild as HTMLElement | null;
-    if (box === null || box.classList.contains("sov-hc")) return;
-    if (!PlayerInfoOverlay.wide() || this.anchor === null) {
-      box.style.removeProperty("left");
-      box.style.removeProperty("top");
-      return;
-    }
-    const zoom = box.currentCSSZoom ?? 1;
-    const w = box.offsetWidth * zoom;
-    const h = box.offsetHeight * zoom;
-    const gap = 18;
-    const { x, y } = this.anchor;
-    let left = x + gap;
-    if (left + w > innerWidth - 8) left = Math.max(8, x - gap - w);
-    let top = y + gap;
-    // Clear of the command bar at the bottom.
-    if (top + h > innerHeight - 170) top = Math.max(64, y - gap - h);
-    box.style.left = `${left / zoom}px`;
-    box.style.top = `${top / zoom}px`;
   }
 
   private getPlayerNameColor(isFriendly: boolean): string {
@@ -1339,7 +1214,6 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   // can't run any more ends here.
   updated() {
     if (this.troopGlide.check(this.troopFills())) this.requestUpdate();
-    this.positionCard();
   }
 
   private renderTroopBar(
@@ -1541,7 +1415,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
       return html``;
     }
 
-    if (PlayerInfoOverlay.followMode()) return this.renderFollowCard();
+    if (PlayerInfoOverlay.cornerMode()) return this.renderCornerCard();
 
     const containerClasses = this._isInfoVisible
       ? "opacity-100 visible pointer-events-auto"
@@ -1576,11 +1450,11 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   }
 
   /**
-   * The card that follows the cursor (followMode): what is under it, in the
-   * art direction's own look. While it fades out it keeps what it last
+   * The corner card (cornerMode): what is under the cursor, in the art
+   * direction's own look. While it fades out it keeps what it last
    * showed, instead of emptying as it goes.
    */
-  private renderFollowCard() {
+  private renderCornerCard() {
     let content: TemplateResult | null = null;
     if (this._isInfoVisible) {
       const key = this.targetKey() ?? "none";
@@ -1592,9 +1466,9 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
           ${this.renderTerrainNote()}
         </div>`,
       )}`;
-      this.lastFollowContent = content;
+      this.lastCornerContent = content;
     } else {
-      content = this.lastFollowContent;
+      content = this.lastCornerContent;
     }
     return html`<div
       class="sov-hc"
@@ -1737,9 +1611,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
               >${type}${
                 stance
                   ? html` ·
-                    ${translateText(
-                      `sovnation.stance.temper_${stance.temperament}`,
-                    )}`
+                    ${translateText(`sovnation.stance.temper_${stance.temper}`)}`
                   : ""
               }${team ? html` · ${team}` : ""}</span
             >

@@ -13,8 +13,10 @@ import { PlayerLike } from "@sovnation/engine-api/game/ReadViews";
 import { TeamCountConfig } from "@sovnation/engine-api/Schemas";
 import { NukeType } from "@sovnation/engine-api/StatsSchemas";
 import { Config } from "@sovnation/engine-lib/configuration/Config";
-import { exp, log } from "@sovnation/engine-lib/DetMath";
+import { exp, log, pow } from "@sovnation/engine-lib/DetMath";
 import {
+  ATOM_DEATHS,
+  ATOM_PRICE,
   CHEAPEST_TROOP_RATIO as BALANCE_CHEAPEST_TROOP_RATIO,
   CONQUEST_GOLD_SHARE_PERMILLE,
   DEFENDER_ADVANTAGE,
@@ -22,12 +24,21 @@ import {
   DEFENSE_POST_SLOW_MULT,
   DONATE_COOLDOWN_SECONDS,
   FRONT_SLOWDOWN,
+  POWER_LOSS_MULT,
+  POWER_SLOW_MULT,
+  HYDROGEN_DEATHS,
+  HYDROGEN_PRICE,
   LARGE_ATTACKER_LOSS_DEPTH,
   LARGE_ATTACKER_SPEED_DEPTH as BALANCE_LARGE_ATTACKER_SPEED_DEPTH,
   LARGE_DEFENDER_DEPTH as BALANCE_LARGE_DEFENDER_DEPTH,
   COASTAL_TOLL_GOLD,
   RESOURCE_COST_PER_GOLD_TICK,
   TRADE_GOLD_MULT,
+  TRADE_SHIP_CAP,
+  TRAIN_GOLD_MULT,
+  WORK_GOLD_BASE,
+  WORK_GOLD_LAND,
+  WORK_GOLD_LAND_POWER,
   doublingThenSteps,
 } from "@sovnation/engine-lib/game/Balance";
 import {
@@ -49,7 +60,12 @@ import type { EngineUnitInfo, Game, Player, Unit } from "../game/Game";
 export interface AttackLogicInput {
   terrain: TerrainType;
   attackTroops: number;
-  attacker: { type: PlayerType; numTiles: number };
+  attacker: {
+    type: PlayerType;
+    numTiles: number;
+    /** SovNation: a great power's army (GreatPowers.ts). */
+    elite?: boolean;
+  };
   /** null when attacking terra nullius. */
   defender: {
     type: PlayerType;
@@ -300,7 +316,7 @@ export class EngineConfig extends Config {
         break;
     }
     const distPenalty = citiesVisited * 5_000;
-    const gold = Math.max(5000, baseGold - distPenalty) * TRADE_GOLD_MULT;
+    const gold = Math.max(5000, baseGold - distPenalty) * TRAIN_GOLD_MULT;
     return toInt(gold * this.goldMultiplierFor(player));
   }
 
@@ -352,6 +368,11 @@ export class EngineConfig extends Config {
     const damping = 1 - sigmoid(numTradeShips, Math.LN2 / 50, 330);
     const plateau = 0.25 * (1 - sigmoid(numTradeShips, Math.LN2 / 100, 800));
     return Math.max(damping, plateau);
+  }
+
+  /** SovNation: whether the seas are full (every port waits). */
+  tradeShipsFull(numTradeShips: number): boolean {
+    return numTradeShips >= TRADE_SHIP_CAP;
   }
 
   // Probability of trade ship spawn = 1 / tradeShipSpawnRate
@@ -410,16 +431,15 @@ export class EngineConfig extends Config {
           (numUnits: number) =>
             doublingThenSteps(numUnits, 125_000, 1_000_000, 500_000),
           UnitType.Port,
-          UnitType.Factory,
         );
       case UnitType.AtomBomb:
         // The tutorial's captured silo fires one at OpenFront's price.
         return this.costWrapper(
-          () => (this._gameConfig.tutorial ? 750_000 : 1_500_000),
+          () => (this._gameConfig.tutorial ? 750_000 : ATOM_PRICE),
           UnitType.AtomBomb,
         );
       case UnitType.HydrogenBomb:
-        return this.costWrapper(() => 8_000_000, UnitType.HydrogenBomb);
+        return this.costWrapper(() => HYDROGEN_PRICE, UnitType.HydrogenBomb);
       case UnitType.MIRV:
         return (game: Game, player: Player) => {
           if (
@@ -459,7 +479,6 @@ export class EngineConfig extends Config {
           (numUnits: number) =>
             doublingThenSteps(numUnits, 125_000, 1_000_000, 500_000),
           UnitType.Factory,
-          UnitType.Port,
         );
       case UnitType.Airport:
         // The endgame's port (phase 3).
@@ -547,10 +566,13 @@ export class EngineConfig extends Config {
 
   private startingGoldFor(playerInfo: PlayerInfo): Gold {
     let base = BigInt(this._gameConfig.startingGold ?? 0);
-    // SovNation: the price of a first building, for the players only. Given
-    // to the nations too, they all opened with a city and a new player who
-    // built nothing was overrun the minute the truce ended.
-    if (playerInfo.playerType === PlayerType.Human) {
+    // SovNation: the price of a first building, for people and nations
+    // alike. Easy keeps it for people only: with it every nation opened with
+    // a city, and a new player who built nothing was overrun.
+    if (
+      playerInfo.playerType === PlayerType.Human ||
+      this._gameConfig.difficulty !== Difficulty.Easy
+    ) {
       base += BigInt(this._gameConfig.humanStartingGold ?? 0);
     }
     const hc = this._gameConfig.hostCheats;
@@ -689,6 +711,10 @@ export class EngineConfig extends Config {
       mag *= BOT_DEFENDER_LOSS_MULT;
     }
 
+    // SovNation: a great power rolls over the other nations, never over people
+    const elite =
+      attacker.elite === true && defender.type === PlayerType.Nation;
+
     // Big territories are cheaper and faster to attack from and into, so
     // late games stay dynamic. The attacker's bonus is the stronger one.
     const largeAttackerBonus = largeTerritoryBonus(
@@ -716,8 +742,9 @@ export class EngineConfig extends Config {
     // onboarding tutorial keeps the pace it was tuned for.
     const pvp =
       defender.type !== PlayerType.Bot && !(this._gameConfig.tutorial ?? false);
-    const lossFactor = pvp ? DEFENDER_ADVANTAGE : 1;
-    const slowdown = pvp ? FRONT_SLOWDOWN : 1;
+    const lossFactor =
+      (pvp ? DEFENDER_ADVANTAGE : 1) * (elite ? POWER_LOSS_MULT : 1);
+    const slowdown = (pvp ? FRONT_SLOWDOWN : 1) * (elite ? POWER_SLOW_MULT : 1);
     const attackerTroopLoss =
       mag *
       traitorLossMod *
@@ -805,15 +832,13 @@ export class EngineConfig extends Config {
 
   goldAdditionRate(player: PlayerLike): Gold {
     const multiplier = this.goldMultiplierFor(player);
-    let baseRate: bigint;
-    if (player.type() === PlayerType.Bot) {
-      baseRate = 50n;
-    } else {
-      baseRate = 100n;
-    }
-    return BigInt(
-      Math.floor((Number(baseRate) + resourceIncome(player)) * multiplier),
-    );
+    // SovNation: land works. A tribe keeps OpenFront's flat half.
+    const work =
+      player.type() === PlayerType.Bot
+        ? 50
+        : WORK_GOLD_BASE +
+          WORK_GOLD_LAND * pow(player.numTilesOwned(), WORK_GOLD_LAND_POWER);
+    return BigInt(Math.floor((work + resourceIncome(player)) * multiplier));
   }
 
   nukeSpeed(unitType: UnitType): number {
@@ -872,7 +897,9 @@ export class EngineConfig extends Config {
     maxTroops: number,
   ): number {
     if (nukeType !== UnitType.MIRVWarhead) {
-      return (5 * humans) / Math.max(1, tilesOwned);
+      const deaths =
+        nukeType === UnitType.HydrogenBomb ? HYDROGEN_DEATHS : ATOM_DEATHS;
+      return (deaths * humans) / Math.max(1, tilesOwned);
     }
     const targetTroops = 0.03 * maxTroops;
     const excessTroops = Math.max(0, humans - targetTroops);

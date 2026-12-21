@@ -403,6 +403,14 @@ export function looksGenerated(name: string): boolean {
 }
 
 /**
+ * Whether a name reads as a placeholder nobody chose ("AnonEmber1"), whatever
+ * word bank it came from: older saves hold words the bank no longer has.
+ */
+export function isPlaceholderName(name: string): boolean {
+  return /^Anon[A-Z][a-z]+\d*$/.test(name);
+}
+
+/**
  * The one ordered rule for what name a player plays under:
  *
  * 1. eligible for the verified name **and** opted in → the account bare name

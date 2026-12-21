@@ -1145,6 +1145,8 @@ export class GPURenderer {
 
   updateGhostPreview(data: GhostPreviewData | null): void {
     this.structurePass.updateGhostPreview(data);
+    this.placing = data !== null;
+    this.syncMapDetail();
     this.railroadPass.updateGhostPreview(data);
     this.rangeCirclePass.updateGhostPreview(data);
     this.crosshairPass.updateGhostPreview(data);
@@ -1198,12 +1200,27 @@ export class GPURenderer {
   // Queries
   // ---------------------------------------------------------------------------
 
+  /** A building follows the cursor. */
+  private placing = false;
+  /** A line of the build bar lights its buildings up on the map. */
+  private pickingTypes = false;
+
+  /**
+   * SovNation: levels and rails are details that matter when building; the
+   * rest of the time only those of the country under the cursor show.
+   */
+  private syncMapDetail(): void {
+    this.structureLevelPass.setPlacing(this.placing);
+    this.railroadPass.setRevealAll(this.placing || this.pickingTypes);
+  }
+
   setHighlightOwner(ownerID: number): void {
     this.borderPass.setHighlightOwner(ownerID);
     this.borderStampPass.setHighlightOwner(ownerID);
     this.territoryPass.setHighlightOwner(ownerID);
     this.namePass.setHighlightOwner(ownerID);
     this.structurePass.setHighlightOwner(ownerID);
+    this.structureLevelPass.setHighlightOwner(ownerID);
     this.railroadPass.setHighlightOwner(ownerID);
   }
   setMouseWorldPos(x: number, y: number): void {
@@ -1212,6 +1229,8 @@ export class GPURenderer {
   setHighlightStructureTypes(unitTypes: string[] | null): void {
     this.structurePass.setHighlightTypes(unitTypes);
     this.structureLevelPass.setHighlightTypes(unitTypes);
+    this.pickingTypes = (unitTypes?.length ?? 0) > 0;
+    this.syncMapDetail();
     this.samHighlightVisible =
       unitTypes !== null &&
       unitTypes.some((t) => SAM_RADIUS_HIGHLIGHT_TYPES.has(t));

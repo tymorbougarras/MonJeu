@@ -400,3 +400,192 @@ input:disabled + .da-switch {
   background: var(--da-acc);
   box-shadow: 0 0 8px var(--da-acc);
 }
+
+/* The digit keys of the build bar, in the settings. */
+.sov-build-keys {
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  color: var(--da-ink);
+  background: var(--da-ctl-bg);
+  box-shadow: inset 0 0 0 1px var(--da-ctl-line);
+  border-radius: var(--da-radius-md);
+}
+.sov-build-keys > p {
+  margin: 0 0 12px;
+}
+.sov-build-keys > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 14px;
+}
+.sov-build-keys ul {
+  display: grid;
+  gap: 5px;
+  margin: 8px 0 0;
+  padding: 0;
+  font-size: 13px;
+  list-style: none;
+}
+.sov-build-keys kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  margin-inline-end: 3px;
+  font: 800 11px/1 var(--da-font-num);
+  color: var(--da-key-ink);
+  background: var(--da-key-bg);
+  box-shadow: inset 0 0 0 1.2px var(--da-key-line);
+  border-radius: var(--da-radius-key);
+}
+
+/* What a difficulty changes, under its name (DifficultyInfo.ts). */
+.sov-diff-desc {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0;
+  text-align: center;
+  text-transform: none;
+  color: var(--da-sub);
+}
+
+/* ----------------------------------------------------------------- help */
+
+.sov-help {
+  padding: 6px 22px 26px;
+  color: var(--da-ink);
+  line-height: 1.5;
+}
+.sov-help p,
+.sov-help ul,
+.sov-help ol {
+  margin: 0;
+}
+.sov-help-intro {
+  max-width: 70ch;
+  padding: 10px 0 16px;
+  color: var(--da-sub);
+}
+.sov-help-tutorial {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  background: var(--da-acc-soft);
+  border-radius: var(--da-radius-md);
+}
+.sov-help h3 {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 0 0 8px;
+  font: 700 19px/1.2 var(--da-font-title);
+}
+.sov-help-tutorial h3 {
+  margin-bottom: 2px;
+}
+.sov-help h3[hidden] {
+  display: none;
+}
+.sov-help h3 of-icon {
+  color: var(--da-acc);
+}
+.sov-help-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 26px 36px;
+  margin-top: 24px;
+}
+.sov-help-chapter.is-wide {
+  grid-column: 1 / -1;
+}
+.sov-help-chapter :is(ul, ol) {
+  display: grid;
+  gap: 7px;
+  padding-inline-start: 20px;
+}
+.sov-help-chapter ul {
+  list-style: square;
+}
+.sov-help-chapter ol {
+  list-style: decimal;
+}
+.sov-help-chapter li::marker {
+  font-family: var(--da-font-num);
+  font-weight: 700;
+  color: var(--da-acc);
+}
+.sov-help-chapter > p + p {
+  margin-top: 4px;
+}
+.sov-help-build {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+  gap: 10px 32px;
+  margin-top: 10px;
+}
+.sov-help-build h4 {
+  grid-column: 1 / -1;
+  margin: 10px 0 0;
+  padding-bottom: 4px;
+  font: 700 15px/1.2 var(--da-font-title);
+  border-bottom: 1px solid var(--da-line);
+}
+.sov-help-build > div {
+  display: grid;
+  grid-template-columns: 52px 30px 1fr;
+  gap: 8px;
+  align-items: start;
+  font-size: 14px;
+}
+.sov-help-build b {
+  display: block;
+}
+.sov-help-build p {
+  color: var(--da-sub);
+}
+.sov-help-build p b {
+  color: var(--da-ink);
+}
+.sov-help kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  margin-inline-end: 3px;
+  font: 800 12px/1 var(--da-font-num);
+  color: var(--da-key-ink);
+  background: var(--da-key-bg);
+  box-shadow: inset 0 0 0 1.2px var(--da-key-line);
+  border-radius: var(--da-radius-key);
+}
+.sov-help-hotkeys {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 0 36px;
+  margin: 0;
+}
+.sov-help-hotkeys[hidden] {
+  display: none;
+}
+.sov-help-hotkeys > div {
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  gap: 12px;
+  align-items: center;
+  min-height: 40px;
+  border-bottom: 1px solid var(--da-line);
+}
+.sov-help-hotkeys dd {
+  margin: 0;
+}
+.sov-help-mouse {
+  font-weight: 700;
+}
+#troubleshooting-button {
+  margin-top: 12px;
+}

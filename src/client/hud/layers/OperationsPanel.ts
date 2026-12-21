@@ -138,12 +138,19 @@ export class OperationsPanel extends LitElement implements Controller {
       class="ops-btn ${opts.pressed ? "is-armed" : ""}"
       aria-pressed=${opts.pressed ? "true" : "false"}
       ?disabled=${opts.disabled === true}
-      title=${hint}
-      @click=${onClick}
+      aria-label=${`${label}. ${hint}`}
+      @click=${(e: MouseEvent) => {
+        // Space and the letters must stay the game's after a mouse click.
+        if (e.detail > 0) (e.currentTarget as HTMLElement).blur();
+        onClick();
+      }}
     >
       <of-icon name=${icon} size="22" class="ops-icon"></of-icon>
       <span class="ops-label">${label}</span>
       ${opts.key ? html`<kbd class="ops-key">${opts.key}</kbd>` : nothing}
+      <!-- What to do, at once and in the game's own look: the browser's
+           tooltip came a second late, when it came. -->
+      <span class="ops-tip" aria-hidden="true"><b>${label}</b>${hint}</span>
     </button>`;
   }
 
@@ -220,14 +227,14 @@ export class OperationsPanel extends LitElement implements Controller {
                   ${this.button(
                     "army",
                     translateText("operations.march"),
-                    translateText("operations.march_hint3"),
+                    translateText("operations.how_march"),
                     () => this.arm("march"),
                     { pressed: armed === "march", key: "G" },
                   )}
                   ${this.button(
                     "shield",
                     translateText("operations.hold_borders"),
-                    translateText("operations.hold_borders_hint3"),
+                    translateText("operations.how_borders"),
                     () => this.holdBorders(),
                     { disabled: pool < 1, key: "H" },
                   )}
@@ -236,7 +243,7 @@ export class OperationsPanel extends LitElement implements Controller {
                     translateText("unit_type.airlift"),
                     translateText(
                       hasAirBase
-                        ? "operations.airlift_hint"
+                        ? "operations.how_airlift"
                         : "operations.airlift_locked",
                     ),
                     () => this.arm("airlift"),
@@ -247,7 +254,7 @@ export class OperationsPanel extends LitElement implements Controller {
                     translateText("unit_type.fleet_order"),
                     translateText(
                       ships > 0
-                        ? "operations.fleet_hint"
+                        ? "operations.how_fleet"
                         : "operations.fleet_locked",
                     ),
                     () => this.arm("fleet"),

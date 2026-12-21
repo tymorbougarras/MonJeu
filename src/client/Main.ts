@@ -230,6 +230,7 @@ import "./components/MainLayout";
 import "./components/MobileNavBar";
 import "./components/PlayPage";
 import "./sovnation/SovFooter";
+import "./sovnation/SmallScreenNote";
 import "./sovnation/SovHome";
 import "./sovnation/SovNav";
 import { startDaShell } from "./sovnation/DaShell";
@@ -826,8 +827,9 @@ class Client {
         if (modal) void start(modal);
       });
     };
+    // SovNation: learning the game is a real solo game with the guide on.
     document.addEventListener("start-tutorial", () =>
-      startSolo((m) => m.startTutorial()),
+      startSolo((m) => m.startSoloWithGuide()),
     );
     document.addEventListener("start-solo-guide", () =>
       startSolo((m) => m.startSoloWithGuide()),
@@ -2344,7 +2346,10 @@ class Client {
               },
             }
           : {}),
-        playerName: resolvedName.name,
+        // A solo start named its player already: after the country they
+        // play as, when they have no name of their own.
+        playerName:
+          lobby.gameStartInfo?.players[0]?.username ?? resolvedName.name,
         playerClanTag: this.usernameInput?.getClanTag() ?? null,
         clanTagCheck: this.usernameInput?.getClanCheck(),
         playerRole,

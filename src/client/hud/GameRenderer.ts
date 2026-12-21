@@ -54,6 +54,7 @@ import { SettingsModal } from "./layers/SettingsModal";
 import { SovObjective } from "./layers/SovObjective";
 import { SovRanking } from "./layers/SovRanking";
 import { SpawnTimer } from "./layers/SpawnTimer";
+import { StartCard } from "./layers/StartCard";
 import { TopStats } from "./layers/TopStats";
 import { TutorialPanel } from "./layers/TutorialPanel";
 import { UnitDisplay } from "./layers/UnitDisplay";
@@ -380,6 +381,13 @@ export function createRenderer(
   tutorialPanel.userSettings = userSettings;
   tutorialPanel.uiState = uiState;
 
+  const startCard = document.querySelector("start-card") as StartCard;
+  if (!(startCard instanceof StartCard)) {
+    console.error("start card not found");
+  }
+  startCard.game = game;
+  startCard.eventBus = eventBus;
+
   const onboardingOverlay = document.querySelector(
     "onboarding-overlay",
   ) as OnboardingOverlay;
@@ -448,6 +456,7 @@ export function createRenderer(
     multiTabModal,
     inGamePromo,
     tutorialPanel,
+    startCard,
     onboardingOverlay,
     alertFrame,
     performanceOverlay,
@@ -479,6 +488,7 @@ export function createRenderer(
     multiTabModal,
     inGamePromo,
     tutorialPanel,
+    startCard,
     onboardingOverlay,
     alertFrame,
     performanceOverlay,

@@ -6,6 +6,20 @@ import {
 import { MapFiles } from "@sovnation/engine-api/game/MapFiles";
 import { GameMapLoader, MapData } from "./GameMapLoader";
 
+/**
+ * The solo site's map files are gzipped on disk (scripts/sovnation/
+ * buildStatic.ts), because its host sends .bin files as they are: the Earth
+ * goes from 8.1 MB to about 1. A terrain file never opens on gzip's own
+ * three bytes (open sea, then land, then sea again), so they tell it apart.
+ */
+export async function unzipped(data: Uint8Array): Promise<Uint8Array> {
+  if (data[0] !== 0x1f || data[1] !== 0x8b || data[2] !== 0x08) return data;
+  const stream = new Blob([data as BlobPart])
+    .stream()
+    .pipeThrough(new DecompressionStream("gzip"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
 export class FetchGameMapLoader implements GameMapLoader {
   private maps: Map<GameMapId, MapData>;
   private custom: MapData | null = null;
@@ -93,11 +107,11 @@ export class FetchGameMapLoader implements GameMapLoader {
       throw new Error(`Failed to load ${url}: ${response.statusText}`);
     }
 
-    const data = await response.arrayBuffer();
+    const data = await unzipped(new Uint8Array(await response.arrayBuffer()));
     console.log(
       `[MapLoader] ${url}: ${(performance.now() - startTime).toFixed(0)}ms`,
     );
-    return new Uint8Array(data);
+    return data;
   }
 
   private async loadJsonFromUrl(url: string) {

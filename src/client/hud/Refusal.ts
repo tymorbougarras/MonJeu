@@ -1,0 +1,145 @@
+import type { TileRef } from "@sovnation/engine-api/game/GameMap";
+import {
+  BuildableUnit,
+  bulkCost,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
+import { renderNumber } from "@sovnation/engine-lib/Format";
+import { isFarmland } from "@sovnation/engine-lib/game/Climate";
+import { isResourceType } from "@sovnation/engine-lib/game/Resources";
+import { renderDuration, showToast, translateText } from "../Utils";
+import type { GameView, PlayerView } from "../view";
+
+/**
+ * SovNation: why an order was refused. Every click that does nothing says so
+ * in one line (21 Dec 2026 audit: a port inland, a ship in an inlet, a
+ * reloading silo and an attack during the truce were all silent).
+ * `key` is under `refusal` in the language files.
+ */
+export interface Refusal {
+  key: string;
+  params?: Record<string, string | number>;
+}
+
+const SHIPS: readonly UnitType[] = [
+  UnitType.Warship,
+  UnitType.AircraftCarrier,
+  UnitType.Submarine,
+];
+const BOMBS: readonly UnitType[] = [
+  UnitType.AtomBomb,
+  UnitType.HydrogenBomb,
+  UnitType.MIRV,
+];
+
+/** Seconds left of the opening truce, 0 once it is over. */
+export function truceSecondsLeft(game: GameView): number {
+  if (game.inSpawnPhase()) return 0;
+  const left =
+    game.config().spawnImmunityDuration() - game.elapsedGameSeconds() * 10;
+  return Math.max(0, Math.ceil(left / 10));
+}
+
+/** The truce, while it holds: no country can be attacked yet. */
+export function truceRefusal(game: GameView): Refusal | null {
+  const left = truceSecondsLeft(game);
+  return left > 0
+    ? { key: "truce", params: { time: renderDuration(left) } }
+    : null;
+}
+
+/** Seconds until one of my silos can fire again, or null with none built. */
+export function siloWait(game: GameView, me: PlayerView): number | null {
+  const reload = game.config().SiloCooldown();
+  const waits = me
+    .units(UnitType.MissileSilo)
+    .filter((s) => !s.isUnderConstruction())
+    .map((s) => {
+      const queue = s.missileTimerQueue();
+      if (queue.length < s.level()) return 0;
+      return Math.max(0, Math.min(...queue) + reload - game.ticks());
+    });
+  return waits.length === 0 ? null : Math.ceil(Math.min(...waits) / 10);
+}
+
+/** Why `unit` can't be built or fired at `tile`. */
+export function buildRefusal(
+  game: GameView,
+  me: PlayerView,
+  unit: BuildableUnit,
+  tile: TileRef,
+  amount = 1,
+): Refusal {
+  const type = unit.type;
+  if (BOMBS.includes(type)) {
+    const waiting = truceRefusal(game);
+    if (waiting !== null) return waiting;
+    const wait = siloWait(game, me);
+    if (wait === null) return { key: "no_silo" };
+    if (wait > 0) return { key: "silo_reload", params: { seconds: wait } };
+  }
+  const price = bulkCost(unit, amount);
+  if (me.gold() < price) {
+    return {
+      key: "gold",
+      params: { missing: renderNumber(price - me.gold()) },
+    };
+  }
+  if (BOMBS.includes(type)) {
+    if (game.owner(tile) === me) return { key: "own_land_bomb" };
+    if (type === UnitType.MIRV && !game.hasOwner(tile)) {
+      return { key: "mirv_target" };
+    }
+    return { key: "bomb_target" };
+  }
+  if (SHIPS.includes(type)) {
+    if (!me.units(UnitType.Port).some((p) => !p.isUnderConstruction())) {
+      return { key: "no_port" };
+    }
+    return { key: game.isLand(tile) ? "ship_on_land" : "ship_far" };
+  }
+  if (game.isLand(tile) && game.owner(tile) !== me) {
+    return { key: "not_yours" };
+  }
+  if (type === UnitType.Port || type === UnitType.CoastalBattery) {
+    return { key: "needs_coast" };
+  }
+  if (!game.isLand(tile)) return { key: "not_yours" };
+  if (isResourceType(type)) return { key: "resource_region" };
+  if (
+    type === UnitType.Farm &&
+    !isFarmland(game, tile, game.config().polarClimate())
+  ) {
+    return { key: "farm_plain" };
+  }
+  return { key: "too_close" };
+}
+
+/** Why a click on `tile` sends no attack, or null when there's nothing to say. */
+export function attackRefusal(
+  game: GameView,
+  me: PlayerView,
+  tile: TileRef,
+): Refusal | null {
+  if (!game.isLand(tile)) return null;
+  if (game.isImpassable(tile)) return { key: "impassable" };
+  const owner = game.owner(tile);
+  if (owner === me) return null;
+  if (owner.isPlayer()) {
+    if (me.isFriendly(owner as PlayerView)) return { key: "ally" };
+    const waiting = truceRefusal(game);
+    if (waiting !== null) return waiting;
+  }
+  if (me.troops() < 10) return { key: "no_troops" };
+  return { key: "out_of_reach" };
+}
+
+/** Shows the refusal for a moment, under the top row. */
+export function showRefusal(refusal: Refusal | null): void {
+  if (refusal === null) return;
+  showToast(
+    translateText(`refusal.${refusal.key}`, refusal.params ?? {}),
+    "red",
+    2600,
+  );
+}

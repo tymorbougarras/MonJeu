@@ -1,4 +1,8 @@
-import { GameType, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import {
+  GameType,
+  PlayerType,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import type {
   AllPlayersStats,
@@ -102,13 +106,14 @@ import {
 } from "../../ProvisionalXpAtDeath";
 import { requeueModeForGame } from "../../RequeueUrl";
 import { PlaySoundEffectEvent } from "../../sound/Sounds";
+import { localNationName } from "../../sovnation/NationNames";
 import { PLAY_AGAIN_KEY } from "../../sovnation/PlayAgain";
 import { sovPromos } from "../../sovnation/SovFeatures";
 import { StoreTracker } from "../../StoreTracking";
 import { SendWinnerEvent } from "../../Transport";
 import { UserSettings } from "../../UserSettings";
 import { shareGame } from "../../utilities/ShareGame";
-import { GameView } from "../../view";
+import { GameView, PlayerView } from "../../view";
 import { endScreenStats, type EndScreenStats } from "../EndScreenStats";
 import { HUD_BUTTON_MAIN, HUD_BUTTON_QUIET } from "../HudModal";
 import type { EndCardClan, EndCardMode } from "./EndCardSection";
@@ -147,6 +152,17 @@ const END_PROVISIONAL_GRACE_MS = 500;
 interface DebriefTip {
   key: string;
   params?: Record<string, string | number>;
+}
+/** How the game was won, on the end screen: why, and the podium. */
+interface Outcome {
+  reason: string;
+  rows: {
+    rank: number;
+    name: string;
+    pct: string;
+    mine: boolean;
+    color: string;
+  }[];
 }
 /** Gold left unspent at death that earns a word about spending it. */
 const DEBRIEF_UNSPENT_GOLD = 125_000n;
@@ -348,6 +364,8 @@ export class WinModal extends LitElement implements Controller {
   private conquerorName: string | null = null;
   @state()
   private debrief: { tips: DebriefTip[] } | null = null;
+  @state()
+  private outcome: Outcome | null = null;
 
   private rand = Math.random();
 
@@ -390,7 +408,7 @@ export class WinModal extends LitElement implements Controller {
             ${this.renderStats()}
           </div>
           <div class="min-h-0 flex-1 overflow-y-auto px-3">
-            ${this.renderDebrief()}
+            ${this.renderOutcome()} ${this.renderDebrief()}
             <end-card-section
               .mode=${this.endCardMode}
               .view=${this.endCardView}
@@ -440,10 +458,14 @@ export class WinModal extends LitElement implements Controller {
                 : null
             }
             ${
-              this.isSolo() && this.game?.myPlayer()?.isAlive() !== true
+              this.offersReplay()
                 ? this.actionButton(
                     "quiet",
-                    translateText("win_modal.spectate"),
+                    translateText(
+                      this.game?.myPlayer()?.isAlive()
+                        ? "win_modal.keep"
+                        : "win_modal.spectate",
+                    ),
                     () => this.hide(),
                     "keep",
                   )
@@ -457,7 +479,7 @@ export class WinModal extends LitElement implements Controller {
                   )
             }
             ${
-              this.isSolo() && this.game?.myPlayer()?.isAlive() !== true
+              this.offersReplay()
                 ? this.actionButton(
                     "main",
                     translateText("win_modal.play_again"),
@@ -562,6 +584,77 @@ export class WinModal extends LitElement implements Controller {
     );
   }
 
+  /** A solo game that is over, by a death or a win: a new one comes first. */
+  private offersReplay(): boolean {
+    return (
+      this.isSolo() &&
+      (this.gameOverSeen || this.game?.myPlayer()?.isAlive() !== true)
+    );
+  }
+
+  /** Why the game is over, and who stood where. */
+  private renderOutcome(): TemplateResult | typeof nothing {
+    const outcome = this.outcome;
+    if (outcome === null) return nothing;
+    return html`<section
+      data-win-outcome
+      class="mb-3 rounded-lg border border-white/10 bg-white/5 p-3 text-start text-sm leading-snug text-white/85"
+    >
+      <p class="m-0 text-base font-bold text-white">${outcome.reason}</p>
+      <ol class="sov-podium">
+        ${outcome.rows.map(
+          (row) =>
+            html`<li class=${row.mine ? "is-mine" : ""}>
+              <span class="sov-podium-rank">${row.rank}</span>
+              <i style="background:${row.color}"></i>
+              <span class="sov-podium-name">${row.name}</span>
+              <b>${row.pct}</b>
+            </li>`,
+        )}
+      </ol>
+    </section>`;
+  }
+
+  /** The reason and the podium of a game won by a player or a nation. */
+  private buildOutcome(winner: PlayerView | undefined): Outcome | null {
+    // Online, the winner's card tells the story (EndScreenCard).
+    if (!this.isSolo()) return null;
+    const game = this.game;
+    const land = game.numLandTiles() - game.numTilesWithFallout();
+    if (land <= 0 || winner === undefined) return null;
+    const share = (p: PlayerView) => localPercent(p.numTilesOwned() / land);
+    const ranked = game
+      .playerViews()
+      .filter((p) => p.isAlive() && p.numTilesOwned() > 0)
+      .sort((a, b) => b.numTilesOwned() - a.numTilesOwned());
+    const me = game.myPlayer();
+    const mine = me === null ? -1 : ranked.findIndex((p) => p.id() === me.id());
+    const shown = ranked.slice(0, 3).map((_, i) => i);
+    if (mine >= 3) shown.push(mine);
+    const config = game.config();
+    const elapsed = game.elapsedGameSeconds();
+    const finale = config.overtimeConfig();
+    const inFinale = finale.enabled && elapsed >= finale.startMinutes * 60;
+    const who = this.isWin ? "you" : "other";
+    return {
+      reason: translateText(
+        `win_modal.reason_${who}${inFinale ? "_finale" : ""}`,
+        {
+          name: winner.displayName(),
+          pct: share(winner),
+          minute: Math.floor(elapsed / 60),
+        },
+      ),
+      rows: shown.map((i) => ({
+        rank: i + 1,
+        name: ranked[i].displayName(),
+        pct: share(ranked[i]),
+        mine: i === mine,
+        color: ranked[i].territoryColor().toHex(),
+      })),
+    };
+  }
+
   /** Who conquered the player and what to try next time (solo deaths). */
   private renderDebrief(): TemplateResult | typeof nothing {
     const debrief = this.debrief;
@@ -593,11 +686,13 @@ export class WinModal extends LitElement implements Controller {
   }
 
   /** At most three pieces of advice, the most telling first. */
-  private buildDebrief(): { tips: DebriefTip[] } {
+  private buildDebrief(died = true): { tips: DebriefTip[] } {
     const tips: DebriefTip[] = [];
     const config = this.game.config();
+    // Outrun, not conquered: the leader should have been stopped.
+    if (!died) tips.push({ key: "win_modal.tip_leader" });
     // A game without the opening truce has no word about it.
-    if (config.hasExtendedSpawnImmunity?.() === true) {
+    if (died && config.hasExtendedSpawnImmunity?.() === true) {
       const truceEnd =
         (config.numSpawnPhaseTurns() + config.spawnImmunityDuration()) / 10;
       if (this.game.ticks() / 10 - truceEnd < 120) {
@@ -615,6 +710,23 @@ export class WinModal extends LitElement implements Controller {
     tips.push({ key: "win_modal.tip_army" });
     if (tips.length < 3) tips.push({ key: "win_modal.tip_moods" });
     return { tips: tips.slice(0, 3) };
+  }
+
+  /** Advice after a solo game lost alive: what let another country win. */
+  private debriefLoss(): void {
+    if (this.isSolo() && this.game.myPlayer()?.isAlive() === true) {
+      this.debrief = this.buildDebrief(false);
+    }
+  }
+
+  /** The biggest nation: the one a nation's win names. */
+  private leadingNation(): PlayerView | undefined {
+    let top: PlayerView | undefined;
+    for (const p of this.game.playerViews()) {
+      if (!p.isAlive() || p.type() !== PlayerType.Nation) continue;
+      if (top === undefined || p.numTilesOwned() > top.numTilesOwned()) top = p;
+    }
+    return top;
   }
 
   // Back to the home page with the solo window open: one click from a new
@@ -1879,11 +1991,16 @@ export class WinModal extends LitElement implements Controller {
         void this.show();
       } else if (wu.winner[0] === "nation") {
         vote(wu.winner, wu.allPlayersStats);
+        const nationName = wu.winner[1];
         this.setTitle(
-          translateText("win_modal.nation_won", { nation: wu.winner[1] }),
+          translateText("win_modal.nation_won", {
+            nation: localNationName(nationName),
+          }),
           false,
         );
         this.isWin = false;
+        this.outcome = this.buildOutcome(this.leadingNation());
+        this.debriefLoss();
         this.setEndCard(() => ({ kind: "none" }));
         this.playEndOfGameSound();
         void this.show();
@@ -1915,7 +2032,9 @@ export class WinModal extends LitElement implements Controller {
             false,
           );
           this.isWin = false;
+          this.debriefLoss();
         }
+        this.outcome = this.buildOutcome(winner as PlayerView);
         this.playEndOfGameSound();
         history.replaceState(null, "", `${window.location.pathname}?replay`);
         void this.show();

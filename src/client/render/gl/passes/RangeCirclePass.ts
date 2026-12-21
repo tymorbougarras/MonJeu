@@ -69,7 +69,10 @@ export class RangeCirclePass {
       this.radius = 0;
     }
     this.warning = nextWarning;
-    if (prevWarning !== "traitor" && nextWarning === "traitor") {
+    if (
+      prevWarning !== nextWarning &&
+      (nextWarning === "traitor" || nextWarning === "ownLand")
+    ) {
       this.warningSince = performance.now();
     }
   }
@@ -92,7 +95,7 @@ export class RangeCirclePass {
         s.allianceColorG,
         s.allianceColorB,
       );
-    } else if (this.warning === "traitor") {
+    } else if (this.warning === "traitor" || this.warning === "ownLand") {
       // Phase-locked pulse starting at full traitor color, bounded to
       // traitorPulseFloor so the warning never fades all the way to white.
       const elapsedSec = Math.max(

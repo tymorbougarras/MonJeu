@@ -9,7 +9,10 @@
  * Both fonts are loaded up front; draw() binds the active one. One instanced
  * draw call per frame.
  *
- * Only visible when zoom > dotsThreshold (matching structure icon visibility).
+ * Only visible when zoom > dotsThreshold (matching structure icon visibility),
+ * and SovNation: only over the country the cursor is on, or everywhere while
+ * a building is being placed or picked in the build bar. A late game has
+ * hundreds of them, and all at once they hid the map.
  */
 
 import type { RendererConfig, UnitState } from "../../types";
@@ -55,7 +58,7 @@ const STRUCTURE_ORDER = [
 
 /** Max characters per level label (handles up to "99"). */
 const MAX_LEVEL_CHARS = 4;
-const FLOATS_PER_INSTANCE = 5; // worldX, worldY, cursorX, charCode, atlasIdx
+const FLOATS_PER_INSTANCE = 6; // worldX, worldY, cursorX, charCode, atlasIdx, ownerID
 const BYTES_PER_INSTANCE = FLOATS_PER_INSTANCE * 4;
 
 // ---------------------------------------------------------------------------
@@ -128,6 +131,7 @@ export class StructureLevelPass {
   private uHighlightMask: WebGLUniformLocation;
   private uHighlightDimAlpha: WebGLUniformLocation;
   private uClassic: WebGLUniformLocation;
+  private uShownOwner: WebGLUniformLocation;
 
   private vao: WebGLVertexArrayObject;
   private instanceBuf: DynamicInstanceBuffer;
@@ -147,6 +151,10 @@ export class StructureLevelPass {
   private typeToAtlasCol = new Map<string, number>();
   /** Build-button hover highlight bitmask (0 = off). */
   private highlightMask = 0;
+  /** The country the cursor is on (0 = none). */
+  private hoverOwner = 0;
+  /** A building is being placed: every level shows. */
+  private placing = false;
 
   // Last units uploaded + which font that layout used, so draw() can re-layout
   // when the font toggles (digit advances differ between fonts).
@@ -242,6 +250,8 @@ export class StructureLevelPass {
     )!;
     this.uClassic = gl.getUniformLocation(this.program, "uClassic")!;
 
+    this.uShownOwner = gl.getUniformLocation(this.program, "uShownOwner")!;
+
     // Start async atlas loads (both fonts)
     this.loadAtlas(classicAtlasUrl, this.classic);
     this.loadAtlas(msdfAtlasUrl, this.msdf);
@@ -276,9 +286,9 @@ export class StructureLevelPass {
     gl.vertexAttribPointer(1, 4, gl.FLOAT, false, BYTES_PER_INSTANCE, 0);
     gl.vertexAttribDivisor(1, 1);
 
-    // Attribute 2: per-instance float (atlasIdx)
+    // Attribute 2: per-instance vec2 (atlasIdx, ownerID)
     gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(2, 1, gl.FLOAT, false, BYTES_PER_INSTANCE, 16);
+    gl.vertexAttribPointer(2, 2, gl.FLOAT, false, BYTES_PER_INSTANCE, 16);
     gl.vertexAttribDivisor(2, 1);
 
     gl.bindVertexArray(null);
@@ -338,6 +348,7 @@ export class StructureLevelPass {
         data[off + 2] = this.cursors[i];
         data[off + 3] = this.charCodes[i];
         data[off + 4] = atlasIdx;
+        data[off + 5] = unit.ownerID;
         count++;
       }
     }
@@ -365,6 +376,9 @@ export class StructureLevelPass {
       this.updateStructures(this.lastUnits);
     }
 
+    const all = this.placing || this.highlightMask !== 0;
+    if (!all && this.hoverOwner === 0) return;
+
     const font = classic ? this.classic : this.msdf;
     if (!font.atlasReady || this.instanceCount === 0) return;
 
@@ -389,6 +403,7 @@ export class StructureLevelPass {
     gl.uniform1i(this.uHighlightMask, this.highlightMask);
     gl.uniform1f(this.uHighlightDimAlpha, ss.highlightDimAlpha);
     gl.uniform1i(this.uClassic, classic ? 1 : 0);
+    gl.uniform1f(this.uShownOwner, all ? 0 : this.hoverOwner);
 
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, font.atlasTex!);
@@ -397,6 +412,15 @@ export class StructureLevelPass {
 
     gl.bindVertexArray(this.vao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.instanceCount);
+  }
+
+  /** Hovered territory's owner (0 = none): its levels show. */
+  setHighlightOwner(ownerID: number): void {
+    this.hoverOwner = ownerID;
+  }
+
+  setPlacing(placing: boolean): void {
+    this.placing = placing;
   }
 
   /** Highlight structures of the given types (null/empty = off). Dims all other types. */

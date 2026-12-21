@@ -30,6 +30,20 @@ function resolveColor(
   return daRadial(item.color);
 }
 
+function resolveLabel(
+  item: MenuElement,
+  params: MenuElementParams | null,
+): string | undefined {
+  if (typeof item.label === "function") {
+    return params === null ? undefined : item.label(params);
+  }
+  return item.label;
+}
+
+/** The disc behind a slice's icon, and the icon inside it. */
+const BADGE_RADIUS = 18;
+const BADGE_ICON = 22;
+
 export class CloseRadialMenuEvent implements GameEvent {
   constructor() {}
 }
@@ -361,10 +375,8 @@ export class RadialMenu implements Controller {
 
   private getOuterRadiusForLevel(level: number): number {
     const innerRadius = this.getInnerRadiusForLevel(level);
-    let arcWidth = 55;
-    if (level !== 0) {
-      arcWidth = 65;
-    }
+    // Room for a badge and a word under it.
+    const arcWidth = level === 0 ? 74 : 70;
     return innerRadius + arcWidth;
   }
 
@@ -461,7 +473,8 @@ export class RadialMenu implements Controller {
         "transition",
         `filter ${this.config.menuTransitionDuration / 2}ms, fill ${this.config.menuTransitionDuration / 2}ms`,
       )
-      .attr("data-id", (d) => d.data.id);
+      .attr("data-id", (d) => d.data.id)
+      .attr("data-off", (d) => (this.isItemDisabled(d.data) ? "1" : null));
 
     // Timer gradient for items with timerFraction
     arcs.each((d) => {
@@ -508,7 +521,7 @@ export class RadialMenu implements Controller {
           .attr("stop-color", normalColor);
 
         const path = d3.select(`path[data-id="${d.data.id}"]`);
-        path.attr("fill", `url(#${gradientId})`);
+        path.attr("fill", `url(#${gradientId})`).attr("data-timer", "1");
       }
     });
 
@@ -522,7 +535,7 @@ export class RadialMenu implements Controller {
         level === 0 &&
         this.currentLevel > 0
       ) {
-        path.attr("filter", "url(#glow)");
+        path.attr("filter", "url(#glow)").attr("data-picked", "1");
 
         const color =
           this.params === null || d.data.disabled(this.params)
@@ -565,7 +578,7 @@ export class RadialMenu implements Controller {
         return;
       }
 
-      path.style("filter", "brightness(1.5)");
+      path.attr("data-hover", "1");
     };
 
     const onMouseOut = (d: d3.PieArcDatum<MenuElement>, path: any) => {
@@ -584,7 +597,7 @@ export class RadialMenu implements Controller {
           d.data.id === this.selectedItemId)
       )
         return;
-      path.style("filter", null);
+      path.attr("data-hover", null);
       const color = disabled
         ? daRadial(this.config.disabledColor)
         : (resolveColor(d.data, this.params) ?? daRadial("#333333"));
@@ -668,6 +681,12 @@ export class RadialMenu implements Controller {
     });
   }
 
+  private itemColor(item: MenuElement, disabled: boolean): string {
+    return disabled
+      ? daRadial(this.config.disabledColor)
+      : (resolveColor(item, this.params) ?? daRadial("#333333"));
+  }
+
   private isItemDisabled(item: MenuElement): boolean {
     return (
       this.params === null ||
@@ -730,32 +749,52 @@ export class RadialMenu implements Controller {
             .style("opacity", disabled ? 0.5 : 1)
             .text(d.data.text);
         } else {
+          // The slice itself is a plain panel (styles/da/hud-feed.css): the
+          // colour that says what it does sits in a badge behind the icon,
+          // and its name (or its price) under it.
+          const label = resolveLabel(d.data, this.params);
+          const [cx, cy0] = arc.centroid(d);
+          const cy = label === undefined ? cy0 : cy0 - 9;
+          const size = BADGE_ICON;
+          content
+            .append("circle")
+            .attr("class", "menu-item-badge")
+            .attr("cx", cx)
+            .attr("cy", cy)
+            .attr("r", BADGE_RADIUS)
+            .attr("fill", this.itemColor(d.data, disabled))
+            .attr("opacity", disabled ? 0.5 : 1);
+          if (label !== undefined) {
+            content
+              .append("text")
+              .attr("class", "menu-item-label")
+              .attr("text-anchor", "middle")
+              .attr("x", cx)
+              .attr("y", cy + BADGE_RADIUS + 13)
+              .style("opacity", disabled ? 0.5 : 1)
+              .text(label);
+          }
           const imgSel = content
             .append("image")
             .attr("xlink:href", d.data.icon!)
-            .attr("width", this.config.iconSize)
-            .attr("height", this.config.iconSize)
-            .attr("x", arc.centroid(d)[0] - this.config.iconSize / 2)
-            .attr("y", arc.centroid(d)[1] - this.config.iconSize / 2)
+            .attr("width", size)
+            .attr("height", size)
+            .attr("x", cx - size / 2)
+            .attr("y", cy - size / 2)
             .attr("opacity", disabled ? 0.5 : 1);
 
           void getSvgAspectRatio(d.data.icon!).then((aspect) => {
             if (!aspect || aspect === 1) return;
 
-            let width = this.config.iconSize;
-            let height = this.config.iconSize;
-            const biggerLength = Math.round(width * aspect);
-            if (aspect > 1) {
-              width = biggerLength;
-            } else {
-              height = biggerLength;
-            }
+            // Kept inside the badge, whatever the picture's shape.
+            const width = aspect > 1 ? size : size * aspect;
+            const height = aspect > 1 ? size / aspect : size;
 
             imgSel
               .attr("width", width)
               .attr("height", height)
-              .attr("x", arc.centroid(d)[0] - width / 2)
-              .attr("y", arc.centroid(d)[1] - height / 2);
+              .attr("x", cx - width / 2)
+              .attr("y", cy - height / 2);
           });
 
           if (this.params && d.data.cooldown?.(this.params)) {
@@ -765,11 +804,11 @@ export class RadialMenu implements Controller {
               .attr("class", `cooldown-text`)
               .text(cooldown + "s")
               .attr("fill", "white")
-              .attr("opacity", disabled ? 0.5 : 1)
-              .attr("font-size", "14px")
+              .attr("text-anchor", "middle")
+              .attr("font-size", "13px")
               .attr("font-weight", "bold")
-              .attr("x", arc.centroid(d)[0] - this.config.iconSize / 4)
-              .attr("y", arc.centroid(d)[1] + this.config.iconSize / 2 + 7);
+              .attr("x", cx)
+              .attr("y", cy + 5);
           }
         }
 
@@ -1248,6 +1287,7 @@ export class RadialMenu implements Controller {
           );
         }
         path.style("opacity", disabled ? 0.5 : 1);
+        path.attr("data-off", disabled ? "1" : null);
         path.style("cursor", disabled ? "not-allowed" : "pointer");
 
         // Update icon/text appearance using the same logic as renderIconsAndText
@@ -1261,6 +1301,15 @@ export class RadialMenu implements Controller {
             if (!textElement.empty()) {
               textElement.style("opacity", disabled ? 0.5 : 1);
             }
+            const label = resolveLabel(item, this.params);
+            if (label !== undefined) {
+              icon.select(".menu-item-label").text(label);
+            }
+
+            icon
+              .select(".menu-item-badge")
+              .attr("fill", color)
+              .attr("opacity", disabled ? 0.5 : 1);
 
             // Update image opacity
             const imageElement = icon.select("image");

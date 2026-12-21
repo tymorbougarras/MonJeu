@@ -42,6 +42,7 @@ import {
   type DesktopDisplaySnapshot,
 } from "./DesktopDisplay";
 import { isDesktopShell } from "./DesktopShell";
+import { BUILD_CATEGORIES } from "./hud/BuildCategories";
 import { KeyboardLayoutController } from "./KeyboardLayout";
 import { pushMapLayerState } from "./MapLayerSettings";
 import { KEYBOARD_DETECTED_EVENT, Platform } from "./Platform";
@@ -49,6 +50,7 @@ import type { AudioControls } from "./sound/CuePlayer";
 import { audioControls, playCue } from "./sound/CuePlayer";
 import type { CueCategory } from "./sound/Sounds";
 import "./sovnation/DaChooser";
+import { isSoloOnlyBuild } from "./sovnation/SoloOnly";
 import { canHandOffToSteam } from "./SteamHandoff";
 import type { UIState } from "./UIState";
 import {
@@ -1337,6 +1339,38 @@ export class UserSettingModal extends BaseModal {
     `;
   }
 
+  /**
+   * What the digit keys do, as the build bar really reads them: two digits,
+   * the menu then the line. They are fixed, so there is nothing to rebind.
+   */
+  private renderBuildKeys() {
+    return html`<section class="sov-build-keys">
+      <p>${translateText("user_setting.build_keys_rule")}</p>
+      <div>
+        ${BUILD_CATEGORIES.map(
+          (category, i) =>
+            html`<div>
+              <b
+                ><kbd>${i + 1}</kbd> ${translateText(
+                  `build_category.${category.key}`,
+                )}</b
+              >
+              <ul>
+                ${category.items.map(
+                  (item, j) =>
+                    html`<li>
+                      <kbd>${i + 1}</kbd><kbd>${j + 1}</kbd> ${translateText(
+                        `unit_type.${item.key}`,
+                      )}
+                    </li>`,
+                )}
+              </ul>
+            </div>`,
+        )}
+      </div>
+    </section>`;
+  }
+
   private renderKeybindSettings() {
     return html`
       <div
@@ -1385,29 +1419,36 @@ export class UserSettingModal extends BaseModal {
         @change=${this.handleKeybindChange}
       ></setting-keybind>
 
-      <setting-keybind
-        action="altKey"
-        .allowModifiers=${true}
-        label=${translateText("user_setting.graphics_refresh_modifier")}
-        description=${translateText(
-          "user_setting.graphics_refresh_modifier_desc",
-          { key: this.getKeyChar("resetGfx").toUpperCase() },
-        )}
-        .defaultKey=${this.defaultKeybinds.altKey}
-        .value=${this.getKeyValue("altKey")}
-        .display=${this.getKeyChar("altKey")}
-        @change=${this.handleKeybindChange}
-      ></setting-keybind>
-
-      <setting-keybind
-        action="resetGfx"
-        label=${translateText("help_modal.action_reset_gfx")}
-        description=${translateText("user_setting.reset_gfx_desc")}
-        .defaultKey=${this.defaultKeybinds.resetGfx}
-        .value=${this.getKeyValue("resetGfx")}
-        .display=${this.getKeyChar("resetGfx")}
-        @change=${this.handleKeybindChange}
-      ></setting-keybind>
+      ${
+        isSoloOnlyBuild()
+          ? nothing
+          : html`<setting-keybind
+              action="altKey"
+              .allowModifiers=${true}
+              label=${translateText("user_setting.graphics_refresh_modifier")}
+              description=${translateText(
+                "user_setting.graphics_refresh_modifier_desc",
+                { key: this.getKeyChar("resetGfx").toUpperCase() },
+              )}
+              .defaultKey=${this.defaultKeybinds.altKey}
+              .value=${this.getKeyValue("altKey")}
+              .display=${this.getKeyChar("altKey")}
+              @change=${this.handleKeybindChange}
+            ></setting-keybind> `
+      }
+      ${
+        isSoloOnlyBuild()
+          ? nothing
+          : html`<setting-keybind
+              action="resetGfx"
+              label=${translateText("help_modal.action_reset_gfx")}
+              description=${translateText("user_setting.reset_gfx_desc")}
+              .defaultKey=${this.defaultKeybinds.resetGfx}
+              .value=${this.getKeyValue("resetGfx")}
+              .display=${this.getKeyChar("resetGfx")}
+              @change=${this.handleKeybindChange}
+            ></setting-keybind> `
+      }
 
       <h2
         class="text-blue-200 text-xl font-bold mt-8 mb-3 border-b border-white/10 pb-2"
@@ -1425,105 +1466,7 @@ export class UserSettingModal extends BaseModal {
         @change=${this.handleKeybindChange}
       ></setting-keybind>
 
-      <setting-keybind
-        action="buildCity"
-        label=${translateText("user_setting.build_city")}
-        description=${translateText("user_setting.build_hotkey_desc")}
-        defaultKey=${this.defaultKeybinds.buildCity}
-        .value=${this.getKeyValue("buildCity")}
-        .display=${this.getKeyChar("buildCity")}
-        @change=${this.handleKeybindChange}
-      ></setting-keybind>
-
-      <setting-keybind
-        action="buildFactory"
-        label=${translateText("user_setting.build_factory")}
-        description=${translateText("user_setting.build_hotkey_desc")}
-        defaultKey=${this.defaultKeybinds.buildFactory}
-        .value=${this.getKeyValue("buildFactory")}
-        .display=${this.getKeyChar("buildFactory")}
-        @change=${this.handleKeybindChange}
-      ></setting-keybind>
-
-      <setting-keybind
-        action="buildPort"
-        label=${translateText("user_setting.build_port")}
-        description=${translateText("user_setting.build_hotkey_desc")}
-        defaultKey=${this.defaultKeybinds.buildPort}
-        .value=${this.getKeyValue("buildPort")}
-        .display=${this.getKeyChar("buildPort")}
-        @change=${this.handleKeybindChange}
-      ></setting-keybind>
-
-      <setting-keybind
-        action="buildDefensePost"
-        label=${translateText("user_setting.build_defense_post")}
-        description=${translateText("user_setting.build_hotkey_desc")}
-        defaultKey=${this.defaultKeybinds.buildDefensePost}
-        .value=${this.getKeyValue("buildDefensePost")}
-        .display=${this.getKeyChar("buildDefensePost")}
-        @change=${this.handleKeybindChange}
-      ></setting-keybind>
-
-      <setting-keybind
-        action="buildMissileSilo"
-        label=${translateText("user_setting.build_missile_silo")}
-        description=${translateText("user_setting.build_hotkey_desc")}
-        defaultKey=${this.defaultKeybinds.buildMissileSilo}
-        .value=${this.getKeyValue("buildMissileSilo")}
-        .display=${this.getKeyChar("buildMissileSilo")}
-        @change=${this.handleKeybindChange}
-      ></setting-keybind>
-
-      <setting-keybind
-        action="buildSamLauncher"
-        label=${translateText("user_setting.build_sam_launcher")}
-        description=${translateText("user_setting.build_hotkey_desc")}
-        defaultKey=${this.defaultKeybinds.buildSamLauncher}
-        .value=${this.getKeyValue("buildSamLauncher")}
-        .display=${this.getKeyChar("buildSamLauncher")}
-        @change=${this.handleKeybindChange}
-      ></setting-keybind>
-
-      <setting-keybind
-        action="buildWarship"
-        label=${translateText("user_setting.build_warship")}
-        description=${translateText("user_setting.build_hotkey_desc")}
-        defaultKey=${this.defaultKeybinds.buildWarship}
-        .value=${this.getKeyValue("buildWarship")}
-        .display=${this.getKeyChar("buildWarship")}
-        @change=${this.handleKeybindChange}
-      ></setting-keybind>
-
-      <setting-keybind
-        action="buildAtomBomb"
-        label=${translateText("user_setting.build_atom_bomb")}
-        description=${translateText("user_setting.build_hotkey_desc")}
-        defaultKey=${this.defaultKeybinds.buildAtomBomb}
-        .value=${this.getKeyValue("buildAtomBomb")}
-        .display=${this.getKeyChar("buildAtomBomb")}
-        @change=${this.handleKeybindChange}
-      ></setting-keybind>
-
-      <setting-keybind
-        action="buildHydrogenBomb"
-        label=${translateText("user_setting.build_hydrogen_bomb")}
-        description=${translateText("user_setting.build_hotkey_desc")}
-        defaultKey=${this.defaultKeybinds.buildHydrogenBomb}
-        .value=${this.getKeyValue("buildHydrogenBomb")}
-        .display=${this.getKeyChar("buildHydrogenBomb")}
-        @change=${this.handleKeybindChange}
-      ></setting-keybind>
-
-      <setting-keybind
-        action="buildMIRV"
-        label=${translateText("user_setting.build_mirv")}
-        description=${translateText("user_setting.build_hotkey_desc")}
-        defaultKey=${this.defaultKeybinds.buildMIRV}
-        .value=${this.getKeyValue("buildMIRV")}
-        .display=${this.getKeyChar("buildMIRV")}
-        @change=${this.handleKeybindChange}
-      ></setting-keybind>
+      ${this.renderBuildKeys()}
 
       <setting-keybind
         action="buildScrollModifier"
@@ -1553,36 +1496,46 @@ export class UserSettingModal extends BaseModal {
         @change=${this.handleKeybindChange}
       ></setting-keybind>
 
-      <setting-keybind
-        action="emojiMenuModifier"
-        .allowModifiers=${true}
-        label=${translateText("user_setting.emoji_menu_modifier")}
-        description=${translateText("user_setting.emoji_menu_modifier_desc")}
-        .defaultKey=${this.defaultKeybinds.emojiMenuModifier}
-        .value=${this.getKeyValue("emojiMenuModifier")}
-        .display=${this.getKeyChar("emojiMenuModifier")}
-        @change=${this.handleKeybindChange}
-      ></setting-keybind>
-
-      <setting-keybind
-        action="emojiMenu"
-        label=${translateText("user_setting.emoji_menu")}
-        description=${translateText("user_setting.emoji_menu_desc")}
-        defaultKey=${this.defaultKeybinds.emojiMenu}
-        .value=${this.getKeyValue("emojiMenu")}
-        .display=${this.getKeyChar("emojiMenu")}
-        @change=${this.handleKeybindChange}
-      ></setting-keybind>
-
-      <setting-keybind
-        action="quickChat"
-        label=${translateText("user_setting.quick_chat")}
-        description=${translateText("user_setting.quick_chat_desc")}
-        defaultKey=${this.defaultKeybinds.quickChat}
-        .value=${this.getKeyValue("quickChat")}
-        .display=${this.getKeyChar("quickChat")}
-        @change=${this.handleKeybindChange}
-      ></setting-keybind>
+      ${
+        isSoloOnlyBuild()
+          ? nothing
+          : html`<setting-keybind
+              action="emojiMenuModifier"
+              .allowModifiers=${true}
+              label=${translateText("user_setting.emoji_menu_modifier")}
+              description=${translateText("user_setting.emoji_menu_modifier_desc")}
+              .defaultKey=${this.defaultKeybinds.emojiMenuModifier}
+              .value=${this.getKeyValue("emojiMenuModifier")}
+              .display=${this.getKeyChar("emojiMenuModifier")}
+              @change=${this.handleKeybindChange}
+            ></setting-keybind> `
+      }
+      ${
+        isSoloOnlyBuild()
+          ? nothing
+          : html`<setting-keybind
+              action="emojiMenu"
+              label=${translateText("user_setting.emoji_menu")}
+              description=${translateText("user_setting.emoji_menu_desc")}
+              defaultKey=${this.defaultKeybinds.emojiMenu}
+              .value=${this.getKeyValue("emojiMenu")}
+              .display=${this.getKeyChar("emojiMenu")}
+              @change=${this.handleKeybindChange}
+            ></setting-keybind> `
+      }
+      ${
+        isSoloOnlyBuild()
+          ? nothing
+          : html`<setting-keybind
+              action="quickChat"
+              label=${translateText("user_setting.quick_chat")}
+              description=${translateText("user_setting.quick_chat_desc")}
+              defaultKey=${this.defaultKeybinds.quickChat}
+              .value=${this.getKeyValue("quickChat")}
+              .display=${this.getKeyChar("quickChat")}
+              @change=${this.handleKeybindChange}
+            ></setting-keybind> `
+      }
 
       <setting-keybind
         action="playerPanel"
@@ -1624,17 +1577,21 @@ export class UserSettingModal extends BaseModal {
         @change=${this.handleKeybindChange}
       ></setting-keybind>
 
-      <setting-keybind
-        action="performanceOverlay"
-        label=${translateText("user_setting.performance_overlay_label")}
-        description=${translateText(
-          "user_setting.performance_overlay_keybind_desc",
-        )}
-        defaultKey=${this.defaultKeybinds.performanceOverlay}
-        .value=${this.getKeyValue("performanceOverlay")}
-        .display=${this.getKeyChar("performanceOverlay")}
-        @change=${this.handleKeybindChange}
-      ></setting-keybind>
+      ${
+        isSoloOnlyBuild()
+          ? nothing
+          : html`<setting-keybind
+              action="performanceOverlay"
+              label=${translateText("user_setting.performance_overlay_label")}
+              description=${translateText(
+                "user_setting.performance_overlay_keybind_desc",
+              )}
+              defaultKey=${this.defaultKeybinds.performanceOverlay}
+              .value=${this.getKeyValue("performanceOverlay")}
+              .display=${this.getKeyChar("performanceOverlay")}
+              @change=${this.handleKeybindChange}
+            ></setting-keybind> `
+      }
 
       <h2
         class="text-blue-200 text-xl font-bold mt-8 mb-3 border-b border-white/10 pb-2"
@@ -1743,61 +1700,65 @@ export class UserSettingModal extends BaseModal {
         @change=${this.handleKeybindChange}
       ></setting-keybind>
 
-      <h2
-        class="text-blue-200 text-xl font-bold mt-8 mb-3 border-b border-white/10 pb-2"
-      >
-        ${translateText("user_setting.ally_keybinds")}
-      </h2>
+      ${
+        isSoloOnlyBuild()
+          ? nothing
+          : html`<h2
+                class="text-blue-200 text-xl font-bold mt-8 mb-3 border-b border-white/10 pb-2"
+              >
+                ${translateText("user_setting.ally_keybinds")}
+              </h2>
 
-      <setting-keybind
-        action="requestAlliance"
-        label=${translateText("user_setting.request_alliance")}
-        description=${translateText("user_setting.request_alliance_desc")}
-        defaultKey=${this.defaultKeybinds.requestAlliance}
-        .value=${this.getKeyValue("requestAlliance")}
-        .display=${this.getKeyChar("requestAlliance")}
-        @change=${this.handleKeybindChange}
-      ></setting-keybind>
+              <setting-keybind
+                action="requestAlliance"
+                label=${translateText("user_setting.request_alliance")}
+                description=${translateText("user_setting.request_alliance_desc")}
+                defaultKey=${this.defaultKeybinds.requestAlliance}
+                .value=${this.getKeyValue("requestAlliance")}
+                .display=${this.getKeyChar("requestAlliance")}
+                @change=${this.handleKeybindChange}
+              ></setting-keybind>
 
-      <setting-keybind
-        action="breakAlliance"
-        label=${translateText("user_setting.break_alliance")}
-        description=${translateText("user_setting.break_alliance_desc")}
-        defaultKey=${this.defaultKeybinds.breakAlliance}
-        .value=${this.getKeyValue("breakAlliance")}
-        .display=${this.getKeyChar("breakAlliance")}
-        @change=${this.handleKeybindChange}
-      ></setting-keybind>
+              <setting-keybind
+                action="breakAlliance"
+                label=${translateText("user_setting.break_alliance")}
+                description=${translateText("user_setting.break_alliance_desc")}
+                defaultKey=${this.defaultKeybinds.breakAlliance}
+                .value=${this.getKeyValue("breakAlliance")}
+                .display=${this.getKeyChar("breakAlliance")}
+                @change=${this.handleKeybindChange}
+              ></setting-keybind>
 
-      <setting-keybind
-        action="targetPlayer"
-        label=${translateText("user_setting.target_player")}
-        description=${translateText("user_setting.target_player_desc")}
-        defaultKey=${this.defaultKeybinds.targetPlayer}
-        .value=${this.getKeyValue("targetPlayer")}
-        .display=${this.getKeyChar("targetPlayer")}
-        @change=${this.handleKeybindChange}
-      ></setting-keybind>
+              <setting-keybind
+                action="targetPlayer"
+                label=${translateText("user_setting.target_player")}
+                description=${translateText("user_setting.target_player_desc")}
+                defaultKey=${this.defaultKeybinds.targetPlayer}
+                .value=${this.getKeyValue("targetPlayer")}
+                .display=${this.getKeyChar("targetPlayer")}
+                @change=${this.handleKeybindChange}
+              ></setting-keybind>
 
-      <setting-keybind
-        action="donateTroops"
-        label=${translateText("user_setting.donate_troops")}
-        description=${translateText("user_setting.donate_troops_desc")}
-        defaultKey=${this.defaultKeybinds.donateTroops}
-        .value=${this.getKeyValue("donateTroops")}
-        .display=${this.getKeyChar("donateTroops")}
-        @change=${this.handleKeybindChange}
-      ></setting-keybind>
+              <setting-keybind
+                action="donateTroops"
+                label=${translateText("user_setting.donate_troops")}
+                description=${translateText("user_setting.donate_troops_desc")}
+                defaultKey=${this.defaultKeybinds.donateTroops}
+                .value=${this.getKeyValue("donateTroops")}
+                .display=${this.getKeyChar("donateTroops")}
+                @change=${this.handleKeybindChange}
+              ></setting-keybind>
 
-      <setting-keybind
-        action="donateGold"
-        label=${translateText("user_setting.donate_gold")}
-        description=${translateText("user_setting.donate_gold_desc")}
-        defaultKey=${this.defaultKeybinds.donateGold}
-        .value=${this.getKeyValue("donateGold")}
-        .display=${this.getKeyChar("donateGold")}
-        @change=${this.handleKeybindChange}
-      ></setting-keybind>
+              <setting-keybind
+                action="donateGold"
+                label=${translateText("user_setting.donate_gold")}
+                description=${translateText("user_setting.donate_gold_desc")}
+                defaultKey=${this.defaultKeybinds.donateGold}
+                .value=${this.getKeyValue("donateGold")}
+                .display=${this.getKeyChar("donateGold")}
+                @change=${this.handleKeybindChange}
+              ></setting-keybind> `
+      }
 
       <h2
         class="text-blue-200 text-xl font-bold mt-8 mb-3 border-b border-white/10 pb-2"
@@ -1815,25 +1776,29 @@ export class UserSettingModal extends BaseModal {
         @change=${this.handleKeybindChange}
       ></setting-keybind>
 
-      <setting-keybind
-        action="zoomOutMinus"
-        label=${translateText("user_setting.zoom_out")}
-        description=${translateText("user_setting.zoom_out_desc")}
-        defaultKey=${this.defaultKeybinds.zoomOutMinus}
-        .value=${this.getKeyValue("zoomOutMinus")}
-        .display=${this.getKeyChar("zoomOutMinus")}
-        @change=${this.handleKeybindChange}
-      ></setting-keybind>
+      ${
+        isSoloOnlyBuild()
+          ? nothing
+          : html`<setting-keybind
+                action="zoomOutMinus"
+                label=${translateText("user_setting.zoom_out")}
+                description=${translateText("user_setting.zoom_out_desc")}
+                defaultKey=${this.defaultKeybinds.zoomOutMinus}
+                .value=${this.getKeyValue("zoomOutMinus")}
+                .display=${this.getKeyChar("zoomOutMinus")}
+                @change=${this.handleKeybindChange}
+              ></setting-keybind>
 
-      <setting-keybind
-        action="zoomOutNumpad"
-        label=${translateText("user_setting.zoom_out")}
-        description=${translateText("user_setting.zoom_out_desc")}
-        defaultKey=${this.defaultKeybinds.zoomOutNumpad}
-        .value=${this.getKeyValue("zoomOutNumpad")}
-        .display=${this.getKeyChar("zoomOutNumpad")}
-        @change=${this.handleKeybindChange}
-      ></setting-keybind>
+              <setting-keybind
+                action="zoomOutNumpad"
+                label=${translateText("user_setting.zoom_out")}
+                description=${translateText("user_setting.zoom_out_desc")}
+                defaultKey=${this.defaultKeybinds.zoomOutNumpad}
+                .value=${this.getKeyValue("zoomOutNumpad")}
+                .display=${this.getKeyChar("zoomOutNumpad")}
+                @change=${this.handleKeybindChange}
+              ></setting-keybind> `
+      }
 
       <setting-keybind
         action="zoomIn"
@@ -1845,25 +1810,29 @@ export class UserSettingModal extends BaseModal {
         @change=${this.handleKeybindChange}
       ></setting-keybind>
 
-      <setting-keybind
-        action="zoomInEqual"
-        label=${translateText("user_setting.zoom_in")}
-        description=${translateText("user_setting.zoom_in_desc")}
-        defaultKey=${this.defaultKeybinds.zoomInEqual}
-        .value=${this.getKeyValue("zoomInEqual")}
-        .display=${this.getKeyChar("zoomInEqual")}
-        @change=${this.handleKeybindChange}
-      ></setting-keybind>
+      ${
+        isSoloOnlyBuild()
+          ? nothing
+          : html`<setting-keybind
+                action="zoomInEqual"
+                label=${translateText("user_setting.zoom_in")}
+                description=${translateText("user_setting.zoom_in_desc")}
+                defaultKey=${this.defaultKeybinds.zoomInEqual}
+                .value=${this.getKeyValue("zoomInEqual")}
+                .display=${this.getKeyChar("zoomInEqual")}
+                @change=${this.handleKeybindChange}
+              ></setting-keybind>
 
-      <setting-keybind
-        action="zoomInNumpad"
-        label=${translateText("user_setting.zoom_in")}
-        description=${translateText("user_setting.zoom_in_desc")}
-        defaultKey=${this.defaultKeybinds.zoomInNumpad}
-        .value=${this.getKeyValue("zoomInNumpad")}
-        .display=${this.getKeyChar("zoomInNumpad")}
-        @change=${this.handleKeybindChange}
-      ></setting-keybind>
+              <setting-keybind
+                action="zoomInNumpad"
+                label=${translateText("user_setting.zoom_in")}
+                description=${translateText("user_setting.zoom_in_desc")}
+                defaultKey=${this.defaultKeybinds.zoomInNumpad}
+                .value=${this.getKeyValue("zoomInNumpad")}
+                .display=${this.getKeyChar("zoomInNumpad")}
+                @change=${this.handleKeybindChange}
+              ></setting-keybind> `
+      }
 
       <h2
         class="text-blue-200 text-xl font-bold mt-8 mb-3 border-b border-white/10 pb-2"
@@ -1891,15 +1860,19 @@ export class UserSettingModal extends BaseModal {
         @change=${this.handleKeybindChange}
       ></setting-keybind>
 
-      <setting-keybind
-        action="moveUpArrow"
-        label=${translateText("user_setting.move_up")}
-        description=${translateText("user_setting.move_up_desc")}
-        defaultKey=${this.defaultKeybinds.moveUpArrow}
-        .value=${this.getKeyValue("moveUpArrow")}
-        .display=${this.getKeyChar("moveUpArrow")}
-        @change=${this.handleKeybindChange}
-      ></setting-keybind>
+      ${
+        isSoloOnlyBuild()
+          ? nothing
+          : html`<setting-keybind
+              action="moveUpArrow"
+              label=${translateText("user_setting.move_up")}
+              description=${translateText("user_setting.move_up_desc")}
+              defaultKey=${this.defaultKeybinds.moveUpArrow}
+              .value=${this.getKeyValue("moveUpArrow")}
+              .display=${this.getKeyChar("moveUpArrow")}
+              @change=${this.handleKeybindChange}
+            ></setting-keybind> `
+      }
 
       <setting-keybind
         action="moveLeft"
@@ -1911,15 +1884,19 @@ export class UserSettingModal extends BaseModal {
         @change=${this.handleKeybindChange}
       ></setting-keybind>
 
-      <setting-keybind
-        action="moveLeftArrow"
-        label=${translateText("user_setting.move_left")}
-        description=${translateText("user_setting.move_left_desc")}
-        defaultKey=${this.defaultKeybinds.moveLeftArrow}
-        .value=${this.getKeyValue("moveLeftArrow")}
-        .display=${this.getKeyChar("moveLeftArrow")}
-        @change=${this.handleKeybindChange}
-      ></setting-keybind>
+      ${
+        isSoloOnlyBuild()
+          ? nothing
+          : html`<setting-keybind
+              action="moveLeftArrow"
+              label=${translateText("user_setting.move_left")}
+              description=${translateText("user_setting.move_left_desc")}
+              defaultKey=${this.defaultKeybinds.moveLeftArrow}
+              .value=${this.getKeyValue("moveLeftArrow")}
+              .display=${this.getKeyChar("moveLeftArrow")}
+              @change=${this.handleKeybindChange}
+            ></setting-keybind> `
+      }
 
       <setting-keybind
         action="moveDown"
@@ -1931,15 +1908,19 @@ export class UserSettingModal extends BaseModal {
         @change=${this.handleKeybindChange}
       ></setting-keybind>
 
-      <setting-keybind
-        action="moveDownArrow"
-        label=${translateText("user_setting.move_down")}
-        description=${translateText("user_setting.move_down_desc")}
-        defaultKey=${this.defaultKeybinds.moveDownArrow}
-        .value=${this.getKeyValue("moveDownArrow")}
-        .display=${this.getKeyChar("moveDownArrow")}
-        @change=${this.handleKeybindChange}
-      ></setting-keybind>
+      ${
+        isSoloOnlyBuild()
+          ? nothing
+          : html`<setting-keybind
+              action="moveDownArrow"
+              label=${translateText("user_setting.move_down")}
+              description=${translateText("user_setting.move_down_desc")}
+              defaultKey=${this.defaultKeybinds.moveDownArrow}
+              .value=${this.getKeyValue("moveDownArrow")}
+              .display=${this.getKeyChar("moveDownArrow")}
+              @change=${this.handleKeybindChange}
+            ></setting-keybind> `
+      }
 
       <setting-keybind
         action="moveRight"
@@ -1951,15 +1932,19 @@ export class UserSettingModal extends BaseModal {
         @change=${this.handleKeybindChange}
       ></setting-keybind>
 
-      <setting-keybind
-        action="moveRightArrow"
-        label=${translateText("user_setting.move_right")}
-        description=${translateText("user_setting.move_right_desc")}
-        defaultKey=${this.defaultKeybinds.moveRightArrow}
-        .value=${this.getKeyValue("moveRightArrow")}
-        .display=${this.getKeyChar("moveRightArrow")}
-        @change=${this.handleKeybindChange}
-      ></setting-keybind>
+      ${
+        isSoloOnlyBuild()
+          ? nothing
+          : html`<setting-keybind
+              action="moveRightArrow"
+              label=${translateText("user_setting.move_right")}
+              description=${translateText("user_setting.move_right_desc")}
+              defaultKey=${this.defaultKeybinds.moveRightArrow}
+              .value=${this.getKeyValue("moveRightArrow")}
+              .display=${this.getKeyChar("moveRightArrow")}
+              @change=${this.handleKeybindChange}
+            ></setting-keybind> `
+      }
     `;
   }
 
@@ -1994,13 +1979,17 @@ export class UserSettingModal extends BaseModal {
       <graphics-preset-tools></graphics-preset-tools>
 
       <!-- 😊 Emojis -->
-      <setting-toggle
-        label="${translateText("user_setting.emojis_label")}"
-        description="${translateText("user_setting.emojis_desc")}"
-        id="emoji-toggle"
-        .checked=${this.userSettings.emojis()}
-        @change=${this.toggleEmojis}
-      ></setting-toggle>
+      ${
+        isSoloOnlyBuild()
+          ? nothing
+          : html`<setting-toggle
+              label="${translateText("user_setting.emojis_label")}"
+              description="${translateText("user_setting.emojis_desc")}"
+              id="emoji-toggle"
+              .checked=${this.userSettings.emojis()}
+              @change=${this.toggleEmojis}
+            ></setting-toggle> `
+      }
 
       <!-- 📱 Performance Overlay -->
       <setting-toggle
@@ -2078,16 +2067,20 @@ export class UserSettingModal extends BaseModal {
         @change=${this.toggleSnapBuildPreview}
       ></setting-toggle>
 
-      <!-- 🔢 Build Multiplier Cycle -->
-      <setting-toggle
-        label="${translateText("user_setting.build_multiplier_cycle_label")}"
-        description="${translateText(
-          "user_setting.build_multiplier_cycle_desc",
-        )}"
-        id="build-multiplier-cycle-toggle"
-        .checked=${this.userSettings.buildMultiplierCycle()}
-        @change=${this.toggleBuildMultiplierCycle}
-      ></setting-toggle>
+      ${
+        isSoloOnlyBuild()
+          ? nothing
+          : html`<!-- 🔢 Build Multiplier Cycle -->
+              <setting-toggle
+                label="${translateText("user_setting.build_multiplier_cycle_label")}"
+                description="${translateText(
+                  "user_setting.build_multiplier_cycle_desc",
+                )}"
+                id="build-multiplier-cycle-toggle"
+                .checked=${this.userSettings.buildMultiplierCycle()}
+                @change=${this.toggleBuildMultiplierCycle}
+              ></setting-toggle> `
+      }
 
       <!-- 🖱️ Left Click Menu -->
       <setting-toggle
@@ -2098,142 +2091,152 @@ export class UserSettingModal extends BaseModal {
         @change=${this.toggleLeftClickOpensMenu}
       ></setting-toggle>
 
-      <setting-select
-        id="random-name-style-select"
-        label=${translateText("user_setting.random_name_style_label")}
-        description=${translateText("user_setting.random_name_style_desc")}
-        .options=${[
-          {
-            value: "tribe",
-            label: translateText("user_setting.random_name_tribe"),
-          },
-          {
-            value: "anon",
-            label: translateText("user_setting.random_name_anon"),
-          },
-        ]}
-        .value=${this.userSettings.randomNameStyle()}
-        @change=${(event: CustomEvent<{ value: string }>) => {
-          const value = event.detail?.value;
-          if (value === undefined) return;
-          this.userSettings.setRandomNameStyle(
-            value === "tribe" ? "tribe" : "anon",
-          );
-          this.requestUpdate();
-        }}
-      ></setting-select>
-
-      <setting-select
-        id="anonymize-cosmetics-mode-select"
-        label=${translateText("user_setting.anonymize_cosmetics_mode_label")}
-        description=${translateText(
-          "user_setting.anonymize_cosmetics_mode_desc",
-        )}
-        .options=${[
-          {
-            value: "unchanged",
-            label: translateText("user_setting.anonymize_cosmetics_unchanged"),
-          },
-          {
-            value: "disable",
-            label: translateText("user_setting.anonymize_cosmetics_disable"),
-          },
-          {
-            value: "random_cosmetics",
-            label: translateText("user_setting.anonymize_cosmetics_random"),
-          },
-          {
-            value: "random_loadouts",
-            label: translateText(
-              "user_setting.anonymize_cosmetics_random_loadouts",
-            ),
-          },
-        ]}
-        .value=${this.userSettings.anonymizeCosmeticsMode()}
-        @change=${(event: CustomEvent<{ value: string }>) => {
-          const value = event.detail?.value;
-          if (value === undefined) return;
-          this.userSettings.setAnonymizeCosmeticsMode(
-            value as AnonymizeCosmeticsMode,
-          );
-          this.requestUpdate();
-        }}
-      ></setting-select>
-
-      <setting-toggle
-        label="${translateText(
-          "user_setting.anonymize_hide_clan_tag_teams_label",
-        )}"
-        description="${translateText(
-          "user_setting.anonymize_hide_clan_tag_teams_desc",
-        )}"
-        id="anonymize-hide-clan-tag-teams-toggle"
-        .checked=${this.userSettings.anonymizeHideClanTagInTeams()}
-        @change=${(e: Event) => {
-          this.userSettings.setAnonymizeHideClanTagInTeams(
-            (e.target as HTMLInputElement).checked,
-          );
-          this.requestUpdate();
-        }}
-      ></setting-toggle>
-
-      <!-- 🙈 Anonymous Names -->
-      <setting-toggle
-        label="${translateText("user_setting.anonymous_names_label")}"
-        description="${translateText("user_setting.anonymous_names_desc")}"
-        id="anonymous-names-toggle"
-        .checked=${this.userSettings.anonymousNames()}
-        @change=${this.toggleAnonymousNames}
-      ></setting-toggle>
-
-      <!-- 👁️ Hidden Lobby IDs -->
-      <setting-toggle
-        label="${translateText("user_setting.lobby_id_visibility_label")}"
-        description="${translateText("user_setting.lobby_id_visibility_desc")}"
-        id="lobby-id-visibility-toggle"
-        .checked=${!this.userSettings.lobbyIdVisibility()}
-        @change=${this.toggleLobbyIdVisibility}
-      ></setting-toggle>
-
-      <!-- 🔔 Lobby start alerts -->
-      <setting-toggle
-        label="${translateText("user_setting.lobby_start_alerts_label")}"
-        description="${translateText("user_setting.lobby_start_alerts_desc")}"
-        id="lobby-start-alerts-toggle"
-        .checked=${this.userSettings.lobbyStartAlerts()}
-        @change=${this.toggleLobbyStartAlerts}
-      ></setting-toggle>
-
-      <!-- 🔔 Tab Attention -->
-      <setting-toggle
-        label="${translateText("user_setting.tab_attention_label")}"
-        description="${translateText("user_setting.tab_attention_desc")}"
-        id="tab-attention-toggle"
-        .checked=${this.userSettings.tabAttention()}
-        @change=${this.toggleTabAttention}
-      ></setting-toggle>
-
-      <!-- 🎬 New replay viewer (on by default) -->
-      <setting-toggle
-        label="${translateText("user_setting.replay_viewer_label")}"
-        description="${translateText("user_setting.replay_viewer_desc")}"
-        id="replay-viewer-toggle"
-        .checked=${this.userSettings.replayViewer()}
-        @change=${this.toggleReplayViewer}
-      ></setting-toggle>
-
       ${
-        canHandOffToSteam()
-          ? html`<setting-toggle
-              label="${translateText("user_setting.steam_lobby_links_label")}"
-              description="${translateText(
-                "user_setting.steam_lobby_links_desc",
-              )}"
-              id="steam-lobby-links-toggle"
-              .checked=${this.userSettings.steamLobbyLinks() === "steam"}
-              @change=${this.toggleSteamLobbyLinks}
-            ></setting-toggle>`
-          : null
+        isSoloOnlyBuild()
+          ? nothing
+          : html`<setting-select
+                id="random-name-style-select"
+                label=${translateText("user_setting.random_name_style_label")}
+                description=${translateText("user_setting.random_name_style_desc")}
+                .options=${[
+                  {
+                    value: "tribe",
+                    label: translateText("user_setting.random_name_tribe"),
+                  },
+                  {
+                    value: "anon",
+                    label: translateText("user_setting.random_name_anon"),
+                  },
+                ]}
+                .value=${this.userSettings.randomNameStyle()}
+                @change=${(event: CustomEvent<{ value: string }>) => {
+                  const value = event.detail?.value;
+                  if (value === undefined) return;
+                  this.userSettings.setRandomNameStyle(
+                    value === "tribe" ? "tribe" : "anon",
+                  );
+                  this.requestUpdate();
+                }}
+              ></setting-select>
+
+              <setting-select
+                id="anonymize-cosmetics-mode-select"
+                label=${translateText("user_setting.anonymize_cosmetics_mode_label")}
+                description=${translateText(
+                  "user_setting.anonymize_cosmetics_mode_desc",
+                )}
+                .options=${[
+                  {
+                    value: "unchanged",
+                    label: translateText(
+                      "user_setting.anonymize_cosmetics_unchanged",
+                    ),
+                  },
+                  {
+                    value: "disable",
+                    label: translateText(
+                      "user_setting.anonymize_cosmetics_disable",
+                    ),
+                  },
+                  {
+                    value: "random_cosmetics",
+                    label: translateText(
+                      "user_setting.anonymize_cosmetics_random",
+                    ),
+                  },
+                  {
+                    value: "random_loadouts",
+                    label: translateText(
+                      "user_setting.anonymize_cosmetics_random_loadouts",
+                    ),
+                  },
+                ]}
+                .value=${this.userSettings.anonymizeCosmeticsMode()}
+                @change=${(event: CustomEvent<{ value: string }>) => {
+                  const value = event.detail?.value;
+                  if (value === undefined) return;
+                  this.userSettings.setAnonymizeCosmeticsMode(
+                    value as AnonymizeCosmeticsMode,
+                  );
+                  this.requestUpdate();
+                }}
+              ></setting-select>
+
+              <setting-toggle
+                label="${translateText(
+                  "user_setting.anonymize_hide_clan_tag_teams_label",
+                )}"
+                description="${translateText(
+                  "user_setting.anonymize_hide_clan_tag_teams_desc",
+                )}"
+                id="anonymize-hide-clan-tag-teams-toggle"
+                .checked=${this.userSettings.anonymizeHideClanTagInTeams()}
+                @change=${(e: Event) => {
+                  this.userSettings.setAnonymizeHideClanTagInTeams(
+                    (e.target as HTMLInputElement).checked,
+                  );
+                  this.requestUpdate();
+                }}
+              ></setting-toggle>
+
+              <!-- 🙈 Anonymous Names -->
+              <setting-toggle
+                label="${translateText("user_setting.anonymous_names_label")}"
+                description="${translateText("user_setting.anonymous_names_desc")}"
+                id="anonymous-names-toggle"
+                .checked=${this.userSettings.anonymousNames()}
+                @change=${this.toggleAnonymousNames}
+              ></setting-toggle>
+
+              <!-- 👁️ Hidden Lobby IDs -->
+              <setting-toggle
+                label="${translateText("user_setting.lobby_id_visibility_label")}"
+                description="${translateText("user_setting.lobby_id_visibility_desc")}"
+                id="lobby-id-visibility-toggle"
+                .checked=${!this.userSettings.lobbyIdVisibility()}
+                @change=${this.toggleLobbyIdVisibility}
+              ></setting-toggle>
+
+              <!-- 🔔 Lobby start alerts -->
+              <setting-toggle
+                label="${translateText("user_setting.lobby_start_alerts_label")}"
+                description="${translateText("user_setting.lobby_start_alerts_desc")}"
+                id="lobby-start-alerts-toggle"
+                .checked=${this.userSettings.lobbyStartAlerts()}
+                @change=${this.toggleLobbyStartAlerts}
+              ></setting-toggle>
+
+              <!-- 🔔 Tab Attention -->
+              <setting-toggle
+                label="${translateText("user_setting.tab_attention_label")}"
+                description="${translateText("user_setting.tab_attention_desc")}"
+                id="tab-attention-toggle"
+                .checked=${this.userSettings.tabAttention()}
+                @change=${this.toggleTabAttention}
+              ></setting-toggle>
+
+              <!-- 🎬 New replay viewer (on by default) -->
+              <setting-toggle
+                label="${translateText("user_setting.replay_viewer_label")}"
+                description="${translateText("user_setting.replay_viewer_desc")}"
+                id="replay-viewer-toggle"
+                .checked=${this.userSettings.replayViewer()}
+                @change=${this.toggleReplayViewer}
+              ></setting-toggle>
+
+              ${
+                canHandOffToSteam()
+                  ? html`<setting-toggle
+                      label="${translateText("user_setting.steam_lobby_links_label")}"
+                      description="${translateText(
+                        "user_setting.steam_lobby_links_desc",
+                      )}"
+                      id="steam-lobby-links-toggle"
+                      .checked=${this.userSettings.steamLobbyLinks() === "steam"}
+                      @change=${this.toggleSteamLobbyLinks}
+                    ></setting-toggle>`
+                  : null
+              } `
       }
 
       <!-- 🔍 Go to player -->
@@ -2303,22 +2306,28 @@ export class UserSettingModal extends BaseModal {
         @change=${this.changeAttackRatioIncrement}
       ></setting-select>
 
-      <setting-slider
-        label="${translateText("user_setting.nuke_alliance_safety_label")}"
-        description="${translateText("user_setting.nuke_alliance_safety_desc")}"
-        min="0"
-        max="30"
-        .value=${this.userSettings.nukeAllianceSafetyDuration()}
-        .formatValue=${(val: number) =>
-          val > 0
-            ? translateText("user_setting.nuke_alliance_safety_duration", {
-                count: val,
-                seconds: (val / 10).toFixed(1),
-              })
-            : translateText("user_setting.off")}
-        @change=${this.sliderNukeAllianceSafetyDuration}
-      ></setting-slider>
-
+      ${
+        isSoloOnlyBuild()
+          ? nothing
+          : html`<setting-slider
+              label="${translateText("user_setting.nuke_alliance_safety_label")}"
+              description="${translateText("user_setting.nuke_alliance_safety_desc")}"
+              min="0"
+              max="30"
+              .value=${this.userSettings.nukeAllianceSafetyDuration()}
+              .formatValue=${(val: number) =>
+                val > 0
+                  ? translateText(
+                      "user_setting.nuke_alliance_safety_duration",
+                      {
+                        count: val,
+                        seconds: (val / 10).toFixed(1),
+                      },
+                    )
+                  : translateText("user_setting.off")}
+              @change=${this.sliderNukeAllianceSafetyDuration}
+            ></setting-slider> `
+      }
       ${
         this.showEasterEggSettings
           ? html`

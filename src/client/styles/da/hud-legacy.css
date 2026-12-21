@@ -136,6 +136,12 @@ body.in-game .fronts-head {
 }
 body.in-game .fronts-head {
   justify-content: flex-start;
+  font-family: var(--da-font-title, inherit);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--da-ink);
 }
 body.in-game .ops-chevron {
   transition: transform var(--hud-fast) var(--hud-ease);
@@ -270,19 +276,11 @@ body.in-game .fronts-go:hover {
   border-color: var(--hud-hairline-strong);
 }
 body.in-game .fronts-row.is-in .fronts-go {
-  background: linear-gradient(
-    90deg,
-    rgb(142 26 60 / 0.55),
-    rgb(142 26 60 / 0.15)
-  );
-  border-color: rgb(220 80 110 / 0.5);
+  background: color-mix(in srgb, var(--da-bad) 16%, transparent);
+  border-color: color-mix(in srgb, var(--da-bad) 45%, transparent);
 }
 body.in-game .fronts-row.is-out .fronts-go {
-  background: linear-gradient(
-    90deg,
-    rgb(139 63 217 / 0.4),
-    rgb(139 63 217 / 0.1)
-  );
+  background: var(--da-acc-soft);
 }
 body.in-game .fronts-row.is-ally .fronts-go {
   background: rgb(215 180 106 / 0.12);

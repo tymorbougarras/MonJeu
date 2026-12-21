@@ -34,7 +34,9 @@ async function mount(resumedFromSave: boolean) {
 }
 
 const pauseButton = (el: TestSidebar) =>
-  el.renderRoot.querySelector<HTMLImageElement>('img[alt="play/pause"]')!;
+  el.renderRoot.querySelector<HTMLImageElement>(
+    'img[src*="PlayIconWhite"], img[src*="PauseIconWhite"]',
+  )!;
 
 describe("GameRightSidebar on a resumed save", () => {
   it("shows Play, since LocalServer opens the game paused", async () => {
