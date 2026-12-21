@@ -281,6 +281,11 @@ heads-up-message .sov-banner[data-kind="overtime"] > of-icon {
     max-width: none;
   }
 }
+/* A flash takes the banner's place for its few seconds: the banner waits
+   under it, both stay readable. */
+heads-up-message .sov-flash ~ .sov-banner {
+  margin-top: 54px;
+}
 :root[data-da="crise"] heads-up-message .sov-banner {
   font-family: var(--da-font-num);
   font-size: 13px;

@@ -301,7 +301,7 @@ export class SavedGamesPanel extends LitElement {
     opts: { primary?: boolean; disabled?: boolean; attr?: string } = {},
   ): TemplateResult {
     const tone = opts.primary
-      ? "bg-blue-600 hover:bg-blue-500 text-white"
+      ? "bg-blue-600 hover:bg-blue-500 text-[#fff]"
       : "bg-white/5 hover:bg-white/10 text-white/80 border border-white/10";
     return html`<button
       type="button"
