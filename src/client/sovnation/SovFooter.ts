@@ -1,8 +1,7 @@
 import { LitElement, html } from "lit";
 import { customElement } from "lit/decorators.js";
+import { sourceUrl } from "./SourceLink";
 
-/** The repository this fork's source is published in (AGPL v3 §13). */
-export const SOURCE_URL = "https://github.com/tymorbougarras/MonJeu";
 const UPSTREAM_URL = "https://github.com/openfrontio/OpenFrontIO";
 
 /**
@@ -22,7 +21,7 @@ export class SovFooter extends LitElement {
         <div class="da-footer-row">
           <a
             class="da-footer-link"
-            href=${SOURCE_URL}
+            href=${sourceUrl()}
             target="_blank"
             rel="noopener"
             data-i18n="sovnation.source_code"

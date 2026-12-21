@@ -6,6 +6,17 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SITE="${1:-/tmp/sovnation-jeu}"
 cd "$ROOT"
+# The page links to the source of the version it runs (AGPL v3): that commit
+# has to be on GitHub, and be what is built.
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+  echo "Commit your changes first: the site links to the commit it runs." >&2
+  exit 1
+fi
+git fetch -q origin
+if [ -z "$(git branch -r --contains HEAD)" ]; then
+  echo "Push this commit first: the site links to its source on GitHub." >&2
+  exit 1
+fi
 npm run build-solo
 if [ ! -d "$SITE/.git" ]; then
   git clone --depth 1 https://github.com/tymorbougarras/sovnation-jeu "$SITE"

@@ -55,6 +55,20 @@ test("on our own land near the line, it attacks the neighbour across", () => {
   expect(frontTargetNear(view(), me(), game.ref(5, 15), 10)).toBeNull();
 });
 
+test("during the truce a country's border is not a front, free land is", () => {
+  vi.spyOn(game, "isSpawnImmunityActive").mockReturnValue(true);
+  expect(frontTargetNear(view(), me(), game.ref(25, 10), 10)).toBeNull();
+  expect(frontTargetNear(view(), me(), game.ref(15, 10), 10)).toBeNull();
+  expect(frontTargetNear(view(), me(), game.ref(18, 33), 10)).toBe(0);
+});
+
+test("with a build menu open, a press on our own land attacks nobody", () => {
+  expect(frontTargetNear(view(), me(), game.ref(15, 10), 10, true)).toBeNull();
+  expect(frontTargetNear(view(), me(), game.ref(25, 10), 10, true)).toBe(
+    b.smallID(),
+  );
+});
+
 test("an ally's border is never a front", () => {
   vi.spyOn(a, "isFriendly").mockImplementation((p) => p === b);
   expect(frontTargetNear(view(), me(), game.ref(25, 10), 10)).toBeNull();

@@ -1,6 +1,7 @@
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { LitElement, html } from "lit";
 import { customElement, state } from "lit/decorators.js";
+import { sourceUrl } from "./sovnation/SourceLink";
 import { translateText } from "./Utils";
 
 @customElement("game-starting-modal")
@@ -46,7 +47,7 @@ export class GameStartingModal extends LitElement {
         <p class="sn-legal text-sm text-white/55">
           ${translateText("main.copyright")} ·
           <a
-            href="https://github.com/tymorbougarras/MonJeu/blob/main/CREDITS.md"
+            href=${sourceUrl("CREDITS.md")}
             target="_blank"
             rel="noopener noreferrer"
             class="underline text-white/70 hover:text-white"

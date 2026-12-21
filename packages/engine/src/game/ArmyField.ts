@@ -331,6 +331,29 @@ export class ArmyField {
     return this.players.values();
   }
 
+  /**
+   * Digest of where every army stands and what each order carries, whatever
+   * order the maps are in (a restored field fills them anew). A player's
+   * troops alone don't say it: two clients can agree on the total and not
+   * on the border it guards.
+   */
+  hash(): number {
+    let hash = 0;
+    const add = (weight: number, cells: ReadonlyMap<number, number>) => {
+      for (const [cell, mass] of cells) {
+        const m = Math.round(mass * 16);
+        if (m === 0) continue;
+        // The mass times its place, so two swapped cells show.
+        hash = (hash + weight * (cell + 1) + ((cell % 8191) + 1) * m) >>> 0;
+      }
+    };
+    for (const f of this.players.values()) {
+      add(f.smallID, f.rest);
+      for (const o of f.orders) add(f.smallID * 31 + o.id, o.carried);
+    }
+    return hash;
+  }
+
   // ---- land ----------------------------------------------------------
 
   private onOwnerChange(tile: TileRef, prev: number, next: number): void {

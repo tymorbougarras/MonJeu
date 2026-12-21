@@ -48,6 +48,7 @@ import {
   LobbyPresetConfig,
   saveLobbyPreset,
 } from "./LobbyPresets";
+import { localSavedGames } from "./LocalSavedGames";
 import { JoinLobbyEvent } from "./Main";
 import {
   fallbackPlayerName,
@@ -1672,20 +1673,28 @@ export class SinglePlayerModal extends BaseModal {
   }
 
   private handleLoadSavedGame = (e: Event) => {
-    const { id, shared } = (e as CustomEvent<LoadSavedGameDetail>).detail;
-    void this.startSavedGame(id, shared);
+    const { id, shared, local } = (e as CustomEvent<LoadSavedGameDetail>)
+      .detail;
+    void this.startSavedGame(id, shared, local);
   };
 
+  /** The homepage's "resume": a game saved in this browser. */
+  resumeLocalSave(id: string): Promise<void> {
+    return this.startSavedGame(id, false, true);
+  }
+
   /**
-   * Resumes a saved game, the player's own or a shared one, where it was
-   * saved. The game itself comes from the snapshot; the start only supplies
+   * Resumes a saved game, the player's own (on their account, or `local`: in
+   * this browser) or a shared one, where it was saved. The game itself comes from the snapshot; the start only supplies
    * who is playing it.
    */
-  private async startSavedGame(id: string, shared: boolean) {
+  private async startSavedGame(id: string, shared: boolean, local = false) {
     if (this.starting) return;
     try {
       await this.launch(async ({ resolvedName, cosmetics }, usernameInput) => {
-        const snapshot = await downloadSavedGame(id, shared);
+        const snapshot = local
+          ? await localSavedGames.load(id)
+          : await downloadSavedGame(id, shared);
         if (typeof snapshot === "string") {
           throw new SavedGameLoadError(
             snapshot === "not_found"
@@ -1693,6 +1702,10 @@ export class SinglePlayerModal extends BaseModal {
               : "saved_games.error.download_failed",
           );
         }
+        // A game resumed from its automatic save goes on in that same save. One
+        // the player saved stays as it is, and the game gets its own.
+        const autosaveID =
+          local && (await localSavedGames.find(id))?.auto ? id : undefined;
         // The engine reads it, on a worker of its own (this page can't load
         // the engine).
         const { readSnapshotHeader } = await import("./WorkerClient");
@@ -1736,6 +1749,7 @@ export class SinglePlayerModal extends BaseModal {
             lobbyCreatedAt: Date.now(),
           },
           snapshot,
+          autosaveID,
           source: "singleplayer",
         };
       });

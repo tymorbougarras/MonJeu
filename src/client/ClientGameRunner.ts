@@ -15,6 +15,7 @@ import {
 } from "@sovnation/engine-api/game/GameUpdates";
 import { ClientID, GameID } from "@sovnation/engine-api/Schemas";
 import { Config } from "@sovnation/engine-lib/configuration/Config";
+import { renderTroops } from "@sovnation/engine-lib/Format";
 import { TerrainMapData } from "@sovnation/engine-lib/game/TerrainMapLoader";
 import { findClosestBy } from "@sovnation/engine-lib/Util";
 import {
@@ -65,7 +66,7 @@ import { GameHealthIndicators } from "./hud/layers/GameHealthIndicators";
 import { goldRateTracker } from "./hud/layers/lib/GoldRateTracker";
 import { OnboardingOverlay } from "./hud/layers/OnboardingOverlay";
 import { UnitDisplay } from "./hud/layers/UnitDisplay";
-import { attackRefusal, showRefusal, truceRefusal } from "./hud/Refusal";
+import { attackRefusal, planAirlift, showRefusal } from "./hud/Refusal";
 import { showInGameAlert } from "./InGameModal";
 import {
   ArmyHoldEvent,
@@ -110,6 +111,7 @@ import { versionedPathForMismatchedGame } from "./ServerList";
 import { audioMixer, initAudioMixer } from "./sound/AudioMixer";
 import { SoundManager } from "./sound/SoundManager";
 import { keepAwayFromNeighbours } from "./sovnation/HumanColour";
+import { SoloGuard } from "./sovnation/SoloGuard";
 import { tabAttention } from "./TabAttention";
 import { reportGameError } from "./Telemetry";
 import {
@@ -142,7 +144,7 @@ import {
   USER_SETTINGS_CHANGED_EVENT,
   UserSettings,
 } from "./UserSettings";
-import { createCanvas } from "./Utils";
+import { createCanvas, showToast } from "./Utils";
 import { GameView, PlayerView } from "./view";
 import { WebGLFrameBuilder } from "./WebGLFrameBuilder";
 import { WorkerClient } from "./WorkerClient";
@@ -169,6 +171,9 @@ export interface LobbyConfig {
   gameRecord?: GameRecord;
   // Set when resuming a saved singleplayer game: the snapshot to restore.
   snapshot?: Uint8Array;
+  // Set when resuming a game saved in this browser: the automatic save it
+  // goes on writing (sovnation/SoloGuard.ts).
+  autosaveID?: string;
   // Watch without playing.
   spectator?: boolean;
   // Host only: the play token the lobby was created under, used for the
@@ -1235,6 +1240,9 @@ export class ClientGameRunner {
   private healthPaused = false;
   private healthIndicators: GameHealthIndicators | null = null;
 
+  // SovNation: saves a solo game as it goes, and pauses it in a hidden tab.
+  private soloGuard: SoloGuard | null = null;
+
   // SovNation: once, right after you spawn, your colour moves away from
   // your neighbours' (sovnation/HumanColour.ts).
   private recoloredOnSpawn = false;
@@ -1248,6 +1256,20 @@ export class ClientGameRunner {
     if (keepAwayFromNeighbours(this.gameView, me)) {
       this.webglBuilder?.refreshPalette(this.gameView);
     }
+  }
+
+  // Once the game is on, the view goes to the player's country. After a tick
+  // rather than on a turn: a resumed game opens paused, with no turn to come.
+  private hasGoneToPlayer = false;
+  private goToMyCountryOnce(): void {
+    if (this.hasGoneToPlayer || this.gameView.inSpawnPhase()) return;
+    const me = this.gameView.myPlayer();
+    if (!me?.nameLocation() || !this.userSettings.goToPlayer()) return;
+    this.hasGoneToPlayer = true;
+    // Close enough to find yourself, wide enough to see the land to take and
+    // who stands around (8 filled the screen with a corner of your own
+    // country after a minute).
+    this.eventBus.emit(new GoToPlayerEvent(me, SPAWN_ZOOM));
   }
 
   private updateHealth = (): void => {
@@ -1356,6 +1378,19 @@ export class ClientGameRunner {
     this.onBus(DoBreakAllianceEvent, (e) => this.doBreakAllianceUnderCursor(e));
     this.onBus(DoTargetPlayerEvent, (e) => this.doTargetPlayerUnderCursor(e));
 
+    const config = this.gameView.config();
+    if (
+      config.gameConfig().gameType === GameType.Singleplayer &&
+      !config.isReplay()
+    ) {
+      this.soloGuard = new SoloGuard(
+        this.gameView,
+        this.eventBus,
+        this.lobby.autosaveID ?? this.lobby.gameID,
+      );
+      this.soloGuard.start();
+    }
+
     this.renderer.initialize();
     this.input.initialize();
     this.crowdControl?.start();
@@ -1380,6 +1415,7 @@ export class ClientGameRunner {
       });
       this.gameView.update(gu);
       this.recolorAwayFromNeighbours();
+      this.goToMyCountryOnce();
       const pauseUpdates = gu.updates[GameUpdateType.GamePaused];
       if (pauseUpdates?.length) {
         this.healthPaused = pauseUpdates[pauseUpdates.length - 1].paused;
@@ -1387,6 +1423,7 @@ export class ClientGameRunner {
       this.updateHealth();
       this.webglBuilder?.update(this.gameView);
       this.renderer.tick();
+      this.soloGuard?.update();
       this.updateTabAttention();
       if (gu.tickExecutionDuration !== undefined) {
         this.metrics?.recordTickExecution(gu.tickExecutionDuration);
@@ -1408,7 +1445,6 @@ export class ClientGameRunner {
       void this.transport.rejoinGame(this.turnsSeen);
     };
 
-    let hasGoneToPlayer = false;
     const onmessage = (message: ServerMessage) => {
       this.lastMessageTime = Date.now();
       if (message.type === "start") {
@@ -1505,21 +1541,6 @@ export class ClientGameRunner {
       }
       if (message.type === "turn") {
         this.health.recordTurn(performance.now());
-        if (
-          !this.gameView.inSpawnPhase() &&
-          !hasGoneToPlayer &&
-          this.gameView.myPlayer() &&
-          this.userSettings.goToPlayer()
-        ) {
-          hasGoneToPlayer = true;
-          // Close enough to find yourself, wide enough to see the land to
-          // take and who stands around (8 filled the screen with a corner
-          // of your own country after a minute).
-          this.eventBus.emit(
-            new GoToPlayerEvent(this.gameView.myPlayer()!, SPAWN_ZOOM),
-          );
-        }
-
         // Track when we receive the turn to calculate delay
         const now = Date.now();
         if (this.lastTickReceiveTime > 0) {
@@ -1606,6 +1627,8 @@ export class ClientGameRunner {
     }
     this.eventUnsubscribers = [];
     document.removeEventListener("visibilitychange", this.updateHealth);
+    this.soloGuard?.stop();
+    this.soloGuard = null;
     this.healthIndicators?.remove();
     this.healthIndicators = null;
     this.health.reset(performance.now());
@@ -1643,7 +1666,10 @@ export class ClientGameRunner {
       return;
     }
     // On the globe the map is curved: a click wouldn't land where it shows.
-    if ((this.renderer.transformHandler.globeAmount?.() ?? 0) > 0.15) return;
+    if ((this.renderer.transformHandler.globeAmount?.() ?? 0) > 0.15) {
+      showRefusal({ key: "globe" });
+      return;
+    }
     const cell = this.renderer.transformHandler.screenToWorldCoordinates(
       event.x,
       event.y,
@@ -1687,15 +1713,24 @@ export class ClientGameRunner {
         showRefusal({ key: "airlift_on_sea" });
         return;
       }
+      const share = Math.floor(
+        this.myPlayer.troops() * this.renderer.uiState.attackRatio,
+      );
+      const flight = planAirlift(this.gameView, this.myPlayer, tile, share);
+      // The order stays armed: the next click can be a better one.
+      if ("key" in flight) {
+        showRefusal(flight);
+        return;
+      }
       this.renderer.uiState.airliftArmed = false;
       this.eventBus.emit(new BuildBarChangedEvent());
-      this.eventBus.emit(
-        new SendAirliftIntentEvent(
-          Math.floor(
-            this.myPlayer.troops() * this.renderer.uiState.attackRatio,
-          ),
-          tile,
-        ),
+      this.eventBus.emit(new SendAirliftIntentEvent(flight.troops, tile));
+      showToast(
+        translateText(flight.full ? "airlift.sent_full" : "airlift.sent", {
+          troops: renderTroops(flight.troops),
+        }),
+        "green",
+        2600,
       );
       return;
     }
@@ -1718,17 +1753,12 @@ export class ClientGameRunner {
         this.myPlayer,
         tile,
         frontHoverRadius(this.renderer.transformHandler.scale),
+        (this.renderer.uiState.buildCategory ?? null) !== null,
       );
       if (target !== null) {
-        const enemy = this.gameView.playerBySmallID(target);
-        const truce = enemy.isPlayer() ? truceRefusal(this.gameView) : null;
-        if (truce !== null) {
-          showRefusal(truce);
-          return;
-        }
         this.eventBus.emit(
           new SendAttackIntentEvent(
-            enemy.id(),
+            this.gameView.playerBySmallID(target).id(),
             this.myPlayer.troops() * this.renderer.uiState.attackRatio,
             tile,
           ),

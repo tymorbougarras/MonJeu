@@ -101,7 +101,7 @@ export function renderNavVersion(root: ParentNode = document): number {
 // ClientEnv.get() throws when BOOTSTRAP_CONFIG is missing. A cosmetic version
 // label must never be the thing that takes the page down, so read it
 // defensively and let composeGameVersion treat "" as "no commit known".
-function currentGitCommit(): string {
+export function currentGitCommit(): string {
   try {
     return ClientEnv.gitCommit();
   } catch {

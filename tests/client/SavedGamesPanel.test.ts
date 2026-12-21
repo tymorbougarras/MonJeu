@@ -8,6 +8,13 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("../../src/client/SavedGamesApi", () => api);
 
+const local = vi.hoisted(() => ({
+  list: vi.fn(),
+  rename: vi.fn(),
+  remove: vi.fn(),
+}));
+vi.mock("../../src/client/LocalSavedGames", () => ({ localSavedGames: local }));
+
 const dialogs = vi.hoisted(() => ({
   showInGameConfirm: vi.fn(async () => true),
   showInGameAlert: vi.fn(async () => true),
@@ -67,6 +74,7 @@ describe("saved-games-panel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     api.listSavedGames.mockResolvedValue([MINE]);
+    local.list.mockResolvedValue([]);
     writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText },
@@ -107,11 +115,55 @@ describe("saved-games-panel", () => {
     );
   });
 
-  it("shows a guest without a link only the code box", async () => {
+  it("lists the games a guest keeps in this browser, with no sharing", async () => {
+    local.list.mockResolvedValue([{ ...MINE, auto: true }]);
+    local.rename.mockResolvedValue({ ...MINE, name: "New", auto: false });
+    local.remove.mockResolvedValue(true);
+    const panel = await mount({ signedIn: false });
+    await settle(panel);
+    expect(panel.querySelector("[data-auto-save]")).not.toBeNull();
+    expect(action(panel, MINE.id, "toggle-share")).toBeNull();
+
+    const loads: unknown[] = [];
+    panel.addEventListener("load-saved-game", (e) =>
+      loads.push((e as CustomEvent).detail),
+    );
+    action(panel, MINE.id, "play").click();
+    expect(loads).toEqual([{ id: MINE.id, shared: false, local: true }]);
+
+    action(panel, MINE.id, "rename").click();
+    await panel.updateComplete;
+    const input = panel.querySelector<HTMLInputElement>(
+      `[data-save-id="${MINE.id}"] input`,
+    )!;
+    input.value = "New";
+    input.dispatchEvent(new Event("input"));
+    action(panel, MINE.id, "rename-save").click();
+    await settle(panel);
+    expect(local.rename).toHaveBeenCalledWith(MINE.id, "New");
+    expect(panel.querySelector("[data-auto-save]")).toBeNull();
+
+    action(panel, MINE.id, "delete").click();
+    await settle(panel);
+    expect(local.remove).toHaveBeenCalledWith(MINE.id);
+    expect(panel.querySelector(`[data-save-id="${MINE.id}"]`)).toBeNull();
+    expect(api.deleteSavedGame).not.toHaveBeenCalled();
+  });
+
+  it("has no code box on the Solo-only site, which has no API", async () => {
+    vi.stubGlobal("__SOV_SOLO_ONLY__", true);
+    const panel = await mount({ signedIn: false });
+    await settle(panel);
+    expect(panel.querySelector("[data-save-code]")).toBeNull();
+    expect(panel.querySelector("[data-saves-empty]")).not.toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows a guest without a link the code box and no account save", async () => {
     const panel = await mount({ signedIn: false });
     await settle(panel);
     expect(panel.querySelector("[data-save-code]")).not.toBeNull();
-    expect(panel.querySelector("[data-own-saves]")).toBeNull();
+    expect(panel.querySelector("[data-saves-empty]")).not.toBeNull();
     expect(panel.querySelector("[data-shared-save]")).toBeNull();
     expect(api.listSavedGames).not.toHaveBeenCalled();
   });

@@ -86,6 +86,7 @@ import type {
 } from "../snapshot/SnapshotContext";
 import { AllianceImpl } from "./AllianceImpl";
 import { AllianceRequestImpl } from "./AllianceRequestImpl";
+import { armyField } from "./ArmyField";
 import { chargeCoastalToll } from "./CoastalToll";
 import { ConquestLedger, ConquestLedgerSnapshot } from "./ConquestLedger";
 import {
@@ -820,6 +821,8 @@ export class GameImpl implements Game {
     // Rails are not units, so without this a divergence in which rails got
     // built would only show up through the trains that later run on them.
     hash += this._railNetwork.hash();
+    // SovNation: nor is where the living army stands.
+    hash += armyField(this)?.hash() ?? 0;
     return hash;
   }
 

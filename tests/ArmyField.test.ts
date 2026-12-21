@@ -1055,4 +1055,23 @@ describe("living army snapshot", () => {
     copy.fromState(state);
     expect(copy.toState()).toEqual(state);
   });
+
+  test("the sync hash tells armies of the same size apart by where they stand", async () => {
+    const hash = () => (game as unknown as { hash(): number }).hash();
+    await start();
+    const before = hash();
+    expect(hash()).toBe(before);
+
+    // A copy filled anew (maps in another order) digests the same.
+    const copy = new ArmyField(game);
+    copy.fromState(field.toState());
+    expect(copy.hash()).toBe(field.hash());
+
+    // Every troop of one cell moved to its neighbour: same total.
+    const { rest } = field.field(me);
+    const [[from, mass]] = rest;
+    rest.set(from + 1, (rest.get(from + 1) ?? 0) + mass);
+    rest.delete(from);
+    expect(copy.hash()).not.toBe(field.hash());
+  });
 });

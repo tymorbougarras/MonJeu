@@ -12,6 +12,7 @@
  * for /assets/… from the root. For a sub-folder, build with
  * CDN_BASE=https://example.org/folder instead.
  */
+import { execFileSync } from "child_process";
 import fs from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -26,7 +27,8 @@ const outDir = path.resolve(process.argv[2] ?? path.join(root, "dist-solo"));
 process.env.GAME_ENV ??= "prod";
 process.env.DOMAIN ??= "invalid";
 process.env.TURNSTILE_SITE_KEY ??= "1x00000000000000000000AA";
-process.env.GIT_COMMIT ??= "solo";
+// The commit built from: the page links to its source (SourceLink.ts).
+process.env.GIT_COMMIT ??= headCommit();
 process.env.CDN_BASE ??= "";
 
 // Only Earth is playable; the tutorial and the settings preview (Australia)
@@ -66,6 +68,18 @@ AddType application/wasm .wasm
   RewriteRule ^ /index.html [L]
 </IfModule>
 `;
+
+/** The full id of the commit checked out, or "solo" outside a git checkout. */
+function headCommit(): string {
+  try {
+    return execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: root,
+      encoding: "utf8",
+    }).trim();
+  } catch {
+    return "solo";
+  }
+}
 
 async function main() {
   try {

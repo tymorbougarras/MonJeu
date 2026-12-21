@@ -141,6 +141,13 @@ export class AttackExecution implements Execution {
       }
     }
 
+    // SovNation: before the embargo below. An attack the opening truce
+    // refuses is no attack: it must not cut the trade between the two.
+    if (this.target.isPlayer() && !this._owner.canAttackPlayer(this.target)) {
+      this.active = false;
+      return;
+    }
+
     if (this.target && this.target.isPlayer()) {
       const targetPlayer = this.target as Player;
       if (
@@ -151,11 +158,6 @@ export class AttackExecution implements Execution {
         targetPlayer.addEmbargo(this._owner, true);
         this.rejectIncomingAllianceRequests(targetPlayer);
       }
-    }
-
-    if (this.target.isPlayer() && !this._owner.canAttackPlayer(this.target)) {
-      this.active = false;
-      return;
     }
 
     this.startTroops ??= this.mg

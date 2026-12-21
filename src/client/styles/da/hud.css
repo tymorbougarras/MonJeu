@@ -1323,6 +1323,13 @@ body.in-game .ops-armed-hint {
     pointer-events: none;
     z-index: 5;
   }
+  /* The last orders stand under the ranking: their note goes over it. */
+  body.in-game
+    :is(#game-bottom-hud, #sov-command-bar):has(
+      .ops-btn:is(:hover, :focus-visible)
+    ) {
+    z-index: 211;
+  }
   body.in-game #sov-command-bar .ops-btn .ops-tip b {
     display: block;
     margin-bottom: 2px;
@@ -1356,6 +1363,11 @@ body.in-game .ops-armed-hint {
     backdrop-filter: var(--da-hud-fx);
     border-radius: var(--da-radius-md);
     animation: var(--da-anim-pop);
+  }
+  /* What to click next stays up while you aim: clear of the ranking. */
+  body.in-game #sov-command-bar .ops-armed-hint {
+    left: 0;
+    right: auto;
   }
   body.in-game #sov-command-bar .ops-fleet + .ops-armed-hint {
     bottom: calc(100% + 108px);

@@ -1,0 +1,116 @@
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import type { EventBus } from "@sovnation/shared/EventBus";
+import { canBeSaved, takeGameSave } from "../GameSave";
+import { setLeaveWarning } from "../LeaveWarning";
+import { type LocalSavedGames, localSavedGames } from "../LocalSavedGames";
+import { PauseGameIntentEvent } from "../Transport";
+import type { GameView } from "../view/GameView";
+
+/** Between two automatic saves of a game that isn't paused. */
+export const AUTOSAVE_EVERY_MS = 60_000;
+/** A game that moved on by less than this since its last save keeps it. */
+const AUTOSAVE_MIN_TICKS = 100;
+
+/**
+ * Keeps a solo game from being lost (counter-audit of 21 Dec 2026: closing
+ * the tab, F5 or another tab cost the whole game):
+ * - it is saved in this browser every minute and at each pause, and the
+ *   homepage offers to resume it;
+ * - the browser asks before the page is closed or reloaded;
+ * - it pauses while its tab is hidden, and goes on when the player is back.
+ *
+ * The automatic save goes away with the game: once the player is out, or
+ * someone has won, there is nothing left to resume.
+ */
+export class SoloGuard {
+  private readonly savable: boolean;
+  private paused: boolean;
+  // Paused by the hidden tab, so its return resumes the game.
+  private pausedByTab = false;
+  private over = false;
+  private saving = false;
+  private savedTick: number | null = null;
+  private savedAt: number;
+
+  constructor(
+    private readonly game: GameView,
+    private readonly eventBus: EventBus,
+    /** The automatic save this game writes: the resumed one, or its own. */
+    private readonly saveID: string,
+    private readonly saves: Pick<
+      LocalSavedGames,
+      "autosave" | "remove"
+    > = localSavedGames,
+    private readonly now: () => number = () => performance.now(),
+  ) {
+    this.savable = canBeSaved(game);
+    // LocalServer opens a resumed game paused.
+    this.paused = game.resumedFromSave();
+    this.savedAt = now();
+  }
+
+  start(): void {
+    document.addEventListener("visibilitychange", this.onVisibility);
+  }
+
+  stop(): void {
+    document.removeEventListener("visibilitychange", this.onVisibility);
+    setLeaveWarning(false);
+  }
+
+  /** After each tick, once the view has it. */
+  update(): void {
+    let justPaused = false;
+    const pauses =
+      this.game.updatesSinceLastTick()?.[GameUpdateType.GamePaused] ?? [];
+    if (pauses.length > 0) {
+      const paused = pauses[pauses.length - 1].paused;
+      justPaused = paused && !this.paused;
+      this.paused = paused;
+    }
+    const me = this.game.myPlayer();
+    if (me === null || !me.hasSpawned() || this.game.inSpawnPhase()) return;
+    if (!this.over && (this.game.gameOver() || !me.isAlive())) {
+      this.over = true;
+      setLeaveWarning(false);
+      if (this.savable) void this.saves.remove(this.saveID);
+      return;
+    }
+    if (this.over) return;
+    setLeaveWarning(true);
+    this.savedTick ??= this.game.ticks();
+    if (justPaused || this.now() - this.savedAt >= AUTOSAVE_EVERY_MS) {
+      void this.save();
+    }
+  }
+
+  private async save(): Promise<void> {
+    if (!this.savable || this.saving) return;
+    if (this.game.ticks() - (this.savedTick ?? 0) < AUTOSAVE_MIN_TICKS) return;
+    this.saving = true;
+    try {
+      const { snapshot, meta } = await takeGameSave(this.game);
+      const saved = await this.saves.autosave(this.saveID, snapshot, meta);
+      if (typeof saved !== "string") this.savedTick = meta.tick;
+      // The game ended while this was being written.
+      if (this.over) await this.saves.remove(this.saveID);
+    } catch (err) {
+      console.warn("Failed to save the game automatically", err);
+    } finally {
+      // A failure waits its minute too, rather than trying at every tick.
+      this.savedAt = this.now();
+      this.saving = false;
+    }
+  }
+
+  private readonly onVisibility = (): void => {
+    if (document.hidden) {
+      if (this.paused || this.game.inSpawnPhase()) return;
+      this.pausedByTab = true;
+      this.eventBus.emit(new PauseGameIntentEvent(true));
+    } else if (this.pausedByTab) {
+      this.pausedByTab = false;
+      this.eventBus.emit(new PauseGameIntentEvent(false));
+    }
+  };
+}

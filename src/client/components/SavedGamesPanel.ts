@@ -3,6 +3,7 @@ import { html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { ClientEnv } from "../ClientEnv";
 import { showInGameConfirm } from "../InGameModal";
+import { type LocalSavedGame, localSavedGames } from "../LocalSavedGames";
 import {
   deleteSavedGame,
   fetchSharedSavedGame,
@@ -10,6 +11,7 @@ import {
   type SavedGameError,
   updateSavedGame,
 } from "../SavedGamesApi";
+import { isSoloOnlyBuild } from "../sovnation/SoloOnly";
 import {
   copyToClipboard,
   getMapName,
@@ -22,6 +24,8 @@ import {
 export interface LoadSavedGameDetail {
   id: string;
   shared: boolean;
+  /** Kept in this browser rather than by the API. */
+  local?: boolean;
 }
 
 // Saved games' public ids (nanoid). Anything else in a link is not one.
@@ -52,12 +56,14 @@ export function savedGameShareUrl(id: string): string {
 /**
  * The Solo modal's saved games, collapsed until opened (or opened by a
  * share link): a box to paste a shared save's link or code, the shared save
- * from it or from a link, and the signed-in player's own saves. Starting one is the modal's job; this only fires
- * `load-saved-game`, and `open-shared-save` with a pasted save's id.
+ * from it or from a link, and the player's own saves: their account's when
+ * signed in, else the ones kept in this browser, which can't be shared.
+ * Starting one is the modal's job; this only fires `load-saved-game`, and
+ * `open-shared-save` with a pasted save's id.
  */
 @customElement("saved-games-panel")
 export class SavedGamesPanel extends LitElement {
-  /** Whether to list the player's own saves (a signed-in account). */
+  /** Whether the player's own saves are on an account, not in this browser. */
   @property({ type: Boolean }) signedIn = false;
   /** A shared save to offer, from a `#modal=single-player&save=` link. */
   @property({ attribute: false }) sharedId: string | null = null;
@@ -65,7 +71,8 @@ export class SavedGamesPanel extends LitElement {
   @property({ type: Boolean }) busy = false;
 
   @state() private expanded = false;
-  @state() private saves: SavedGame[] | "loading" | "error" = "loading";
+  @state() private saves: (SavedGame | LocalSavedGame)[] | "loading" | "error" =
+    "loading";
   @state() private shared: SavedGame | SavedGameError | "loading" | null = null;
   @state() private renamingId: string | null = null;
   @state() private renameValue = "";
@@ -103,9 +110,15 @@ export class SavedGamesPanel extends LitElement {
 
   /** Loads the player's saves, while the panel is open. */
   async refresh(): Promise<void> {
-    if (!this.signedIn || !this.expanded) return;
+    if (!this.expanded) return;
     this.saves = "loading";
-    const saves = await listSavedGames();
+    const signedIn = this.signedIn;
+    const saves = signedIn
+      ? await listSavedGames()
+      : await localSavedGames.list();
+    // Signed in or out while they loaded: that change's own refresh lists
+    // the right ones.
+    if (this.signedIn !== signedIn) return;
     this.saves = saves === false ? "error" : saves;
   }
 
@@ -124,7 +137,10 @@ export class SavedGamesPanel extends LitElement {
   private load(id: string, shared: boolean) {
     this.dispatchEvent(
       new CustomEvent<LoadSavedGameDetail>("load-saved-game", {
-        detail: { id, shared },
+        detail:
+          shared || this.signedIn
+            ? { id, shared }
+            : { id, shared, local: true },
         bubbles: true,
         composed: true,
       }),
@@ -235,7 +251,10 @@ export class SavedGamesPanel extends LitElement {
     }
     const ok = await this.run(
       save,
-      () => updateSavedGame(save.id, { name }),
+      () =>
+        this.signedIn
+          ? updateSavedGame(save.id, { name })
+          : localSavedGames.rename(save.id, name),
       save.public,
     );
     if (ok) this.renamingId = null;
@@ -249,7 +268,9 @@ export class SavedGamesPanel extends LitElement {
     this.pendingId = save.id;
     this.rowError = null;
     try {
-      const result = await deleteSavedGame(save.id);
+      const result = await (this.signedIn
+        ? deleteSavedGame(save.id)
+        : localSavedGames.remove(save.id));
       // Already gone is as good as deleted.
       if (result === true || result === "not_found") {
         if (Array.isArray(this.saves)) {
@@ -280,7 +301,7 @@ export class SavedGamesPanel extends LitElement {
     opts: { primary?: boolean; disabled?: boolean; attr?: string } = {},
   ): TemplateResult {
     const tone = opts.primary
-      ? "bg-blue-600 hover:bg-blue-500 text-white"
+      ? "bg-blue-600 hover:bg-blue-500 text-[#fff]"
       : "bg-white/5 hover:bg-white/10 text-white/80 border border-white/10";
     return html`<button
       type="button"
@@ -383,7 +404,7 @@ export class SavedGamesPanel extends LitElement {
     </div>`;
   }
 
-  private renderRow(save: SavedGame): TemplateResult {
+  private renderRow(save: SavedGame | LocalSavedGame): TemplateResult {
     const pending = this.pendingId === save.id;
     const renaming = this.renamingId === save.id;
     const error = this.rowError?.id === save.id ? this.rowError.message : null;
@@ -414,6 +435,15 @@ export class SavedGamesPanel extends LitElement {
                   <span class="font-semibold text-white truncate"
                     >${save.name}</span
                   >
+                  ${
+                    "auto" in save && save.auto
+                      ? html`<span
+                          class="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-white/10 text-white/70"
+                          data-auto-save
+                          >${translateText("saved_games.auto_badge")}</span
+                        >`
+                      : null
+                  }
                   ${
                     save.public
                       ? html`<span
@@ -451,13 +481,17 @@ export class SavedGamesPanel extends LitElement {
                 { disabled: pending, attr: "rename" },
               )
         }
-        ${this.button(
-          translateText(
-            save.public ? "saved_games.unshare" : "saved_games.share",
-          ),
-          () => void this.toggleShared(save),
-          { disabled: pending, attr: "toggle-share" },
-        )}
+        ${
+          this.signedIn
+            ? this.button(
+                translateText(
+                  save.public ? "saved_games.unshare" : "saved_games.share",
+                ),
+                () => void this.toggleShared(save),
+                { disabled: pending, attr: "toggle-share" },
+              )
+            : null
+        }
         ${
           save.public
             ? this.button(
@@ -483,8 +517,7 @@ export class SavedGamesPanel extends LitElement {
     </li>`;
   }
 
-  private renderOwn(): TemplateResult | null {
-    if (!this.signedIn) return null;
+  private renderOwn(): TemplateResult {
     const saves = this.saves;
     let body: TemplateResult;
     if (saves === "loading") {
@@ -536,7 +569,10 @@ export class SavedGamesPanel extends LitElement {
       ${
         expanded
           ? html`<div class="mt-4 flex flex-col gap-4">
-              ${this.renderCodeForm()}${this.renderShared()}${this.renderOwn()}
+              ${
+                // The Solo-only site has no API to open a shared save from.
+                isSoloOnlyBuild() ? null : this.renderCodeForm()
+              }${this.renderShared()}${this.renderOwn()}
             </div>`
           : null
       }

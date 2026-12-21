@@ -15,6 +15,7 @@ import { DoomsdayClockSpeed } from "@sovnation/engine-lib/game/DoomsdayClock";
 import { stripVersionPrefix } from "@sovnation/shared/ServerList";
 import { ClientEnv } from "./ClientEnv";
 import type { KeyboardLayoutMap } from "./KeyboardLayout";
+import { setLeaveWarning } from "./LeaveWarning";
 import { pagePin } from "./PagePin";
 import { isRTL, translateText } from "./Translate";
 
@@ -937,6 +938,8 @@ export function returnFromGameTo(hash: string | null): void {
  * hash wouldn't reload, so the return sets the URL and reloads.
  */
 export function exitGame(): void {
+  // Leaving on purpose: nothing left for the browser to ask.
+  setLeaveWarning(false);
   if (gameReturnHash === null) {
     window.location.href = homeHref();
     return;

@@ -5,8 +5,15 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { renderNumber } from "@sovnation/engine-lib/Format";
+import {
+  AIRLIFT_RANGE,
+  airliftCapacity,
+  isAirBase,
+  nearestAirBaseOf,
+} from "@sovnation/engine-lib/game/Airlift";
 import { isFarmland } from "@sovnation/engine-lib/game/Climate";
 import { isResourceType } from "@sovnation/engine-lib/game/Resources";
+import { spawnImmunityBlocksAttack } from "@sovnation/engine-lib/game/SpawnImmunity";
 import { renderDuration, showToast, translateText } from "../Utils";
 import type { GameView, PlayerView } from "../view";
 
@@ -132,6 +139,41 @@ export function attackRefusal(
   }
   if (me.troops() < 10) return { key: "no_troops" };
   return { key: "out_of_reach" };
+}
+
+/** An airlift about to leave, or why none can. */
+export type AirliftPlan = { troops: number; full: boolean } | Refusal;
+
+/**
+ * The airlift a click on the land at `tile` sends with `troops` of mine: how
+ * many the plane really carries (`full`: fewer than asked), or why none
+ * leaves. The engine decides by the same rules (AirliftExecution.ts).
+ */
+export function planAirlift(
+  game: GameView,
+  me: PlayerView,
+  tile: TileRef,
+  troops: number,
+): AirliftPlan {
+  if (game.isImpassable(tile)) return { key: "impassable" };
+  const owner = game.owner(tile);
+  if (owner.isPlayer() && owner !== me) {
+    const other = owner as PlayerView;
+    if (me.isFriendly(other)) return { key: "ally" };
+    if (spawnImmunityBlocksAttack(me, other, game)) {
+      return truceRefusal(game) ?? { key: "airlift_far" };
+    }
+  }
+  const bases = me.units(UnitType.Airport, UnitType.AircraftCarrier);
+  if (!bases.some(isAirBase)) return { key: "airlift_no_base" };
+  const base = nearestAirBaseOf(game, bases, tile);
+  if (base === null) {
+    return { key: "airlift_far", params: { range: AIRLIFT_RANGE } };
+  }
+  // Fewer than one troop as the player counts them.
+  if (Math.min(troops, me.troops()) < 10) return { key: "no_troops" };
+  const cap = airliftCapacity(base);
+  return { troops: Math.min(troops, cap), full: troops > cap };
 }
 
 /** Shows the refusal for a moment, under the top row. */

@@ -160,6 +160,7 @@ vi.mock("../../src/client/view", () => ({
       return {
         isRandomSpawn: () => false,
         isReplay: () => false,
+        gameConfig: () => ({ gameType: "Private" }),
       };
     }
     isCatchingUp() {
@@ -292,6 +293,7 @@ function makeStartedRunner(
     config: () => ({
       isRandomSpawn: () => false,
       isReplay: () => opts.isReplay ?? false,
+      gameConfig: () => ({ gameType: "Private" }),
     }),
     isCatchingUp: vi.fn(() => false),
     inSpawnPhase: () => false,
@@ -628,7 +630,11 @@ describe("joinLobby lobby-phase messages", () => {
       { leaveGame: vi.fn(), isLocal: true } as never,
       unstartedWorker as never,
       {
-        config: () => ({ isRandomSpawn: () => false, isReplay: () => false }),
+        config: () => ({
+          isRandomSpawn: () => false,
+          isReplay: () => false,
+          gameConfig: () => ({ gameType: "Private" }),
+        }),
         inSpawnPhase: () => false,
       } as never,
       { playBackgroundMusic: vi.fn(), dispose: vi.fn() } as never,
@@ -1328,6 +1334,7 @@ describe("ClientGameRunner lifecycle idempotency and cleanup", () => {
       config: () => ({
         isRandomSpawn: () => false,
         isReplay: () => false,
+        gameConfig: () => ({ gameType: "Private" }),
       }),
       isCatchingUp: vi.fn(() => false),
       inSpawnPhase: () => false,

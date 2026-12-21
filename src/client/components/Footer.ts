@@ -7,6 +7,7 @@ import {
   isSteamShell,
 } from "../DesktopShell";
 import { currentGameVersion } from "../GameVersion";
+import { sourceUrl } from "../sovnation/SourceLink";
 import "./SteamWishlistButton";
 
 @customElement("page-footer")
@@ -50,7 +51,7 @@ export class Footer extends LitElement {
             class="flex items-center justify-center gap-4 lg:gap-6 pt-2 w-full relative"
           >
             <a
-              href="https://github.com/tymorbougarras/MonJeu"
+              href=${sourceUrl()}
               target="_blank"
               rel="noopener noreferrer"
               class="opacity-60 hover:opacity-100 hover:scale-110 transition-all"

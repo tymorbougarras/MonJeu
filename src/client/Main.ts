@@ -108,6 +108,7 @@ import "./LangSelector";
 import { LangSelector } from "./LangSelector";
 import { initLayout } from "./Layout";
 import { loadModal, prefetchModals, whenModalLoaded } from "./LazyModals";
+import { leaveWarningArmed } from "./LeaveWarning";
 import {
   SendKickPlayerIntentEvent,
   SendToggleGameStartTimer,
@@ -322,6 +323,8 @@ export interface JoinLobbyEvent {
   // A singleplayer game resumed from a saved game: the uncompressed snapshot
   // the engine restores instead of starting fresh from gameStartInfo.
   snapshot?: Uint8Array;
+  // Resumed from a save in this browser: the automatic save to go on with.
+  autosaveID?: string;
   source?: "public" | "private" | "host" | "matchmaking" | "singleplayer";
   publicLobbyInfo?: GameInfo | PublicGameInfo;
   // Watch without playing.
@@ -696,7 +699,7 @@ class Client {
       "game-mode-selector",
     ) as GameModeSelector;
 
-    window.addEventListener("beforeunload", async () => {
+    const leavePage = async () => {
       console.log("Browser is closing");
       if (
         this.replayViewerID !== null ||
@@ -720,6 +723,18 @@ class Client {
         this.lobbyHandle.stop(true);
         await gamePortal.gameplayStop();
       }
+    };
+    window.addEventListener("beforeunload", (event) => {
+      // SovNation: a solo game in progress. The browser asks first, and the
+      // player may stay: the game is only let go once the page really goes.
+      if (leaveWarningArmed()) {
+        event.preventDefault();
+        return;
+      }
+      void leavePage();
+    });
+    window.addEventListener("pagehide", () => {
+      if (leaveWarningArmed()) void leavePage();
     });
 
     // The server's lobby view is the only source for a lobby's real map, size
@@ -2362,6 +2377,7 @@ class Client {
             : undefined),
         gameRecord: lobby.gameRecord,
         snapshot: lobby.snapshot,
+        autosaveID: lobby.autosaveID,
         spectator: lobby.spectator,
         creatorToken: lobby.creatorToken,
       });

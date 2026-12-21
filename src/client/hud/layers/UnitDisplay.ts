@@ -8,7 +8,12 @@ import {
   PlayerBuildableUnitType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
-import { renderNumber } from "@sovnation/engine-lib/Format";
+import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
+import {
+  AIRLIFT_RANGE,
+  AIRLIFT_TROOPS_PER_LEVEL,
+  CARRIER_AIRLIFT_TROOPS,
+} from "@sovnation/engine-lib/game/Airlift";
 import {
   ENDGAME_UNITS,
   ENDGAME_URANIUM_MINUTE,
@@ -1875,6 +1880,11 @@ export class UnitDisplay extends LitElement implements Controller {
           tooltip.structureKey === "airlift"
             ? html`<div class="unit-display-qty-hint">
                 ${translateText("build_menu.airlift_armed")}
+                ${translateText("airlift.capacity", {
+                  cap: renderTroops(AIRLIFT_TROOPS_PER_LEVEL),
+                  carrier: renderTroops(CARRIER_AIRLIFT_TROOPS),
+                  range: AIRLIFT_RANGE,
+                })}
               </div>`
             : nothing
         }
