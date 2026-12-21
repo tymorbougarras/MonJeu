@@ -1244,3 +1244,9 @@ sov-da-chooser {
   margin: 0 0 8px;
   line-height: 1.5;
 }
+
+/* The random-name mask is drawn in black: it takes the text's colour, or it
+   vanishes on the dark style. */
+username-input svg[data-sov-pixel] rect {
+  fill: currentColor;
+}
