@@ -24,6 +24,14 @@ describe("LangSelector languages (SovNation)", () => {
     expect(resolve(null)).toBe("en");
   });
 
+  it("follows a French browser until a language is chosen", () => {
+    localStorage.removeItem("lang");
+    const selector = new LangSelector() as unknown as {
+      getClosestSupportedLang(l: string | null): string;
+    };
+    expect(selector.getClosestSupportedLang("fr-FR")).toBe("fr");
+  });
+
   it("keeps a saved French choice, regional or not", () => {
     expect(resolve("fr")).toBe("fr");
     expect(resolve("fr-CA")).toBe("fr");

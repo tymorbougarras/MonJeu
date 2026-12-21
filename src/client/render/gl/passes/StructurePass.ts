@@ -88,6 +88,7 @@ export class StructurePass {
   private uZoom: WebGLUniformLocation;
   private uIconSize: WebGLUniformLocation;
   private uDotsThreshold: WebGLUniformLocation;
+  private uWorldZoom: WebGLUniformLocation;
   private uDotScale: WebGLUniformLocation;
   private uScaleFactor: WebGLUniformLocation;
   private uIconGrowZoom: WebGLUniformLocation;
@@ -110,6 +111,7 @@ export class StructurePass {
   private readonly startTime = performance.now();
   /** smallID of the hovered territory's owner (0 = none) — gates the effect. */
   private hoverOwner = 0;
+  private placing = false;
 
   private vao: WebGLVertexArrayObject;
   private instanceBuf: DynamicInstanceBuffer;
@@ -178,6 +180,7 @@ export class StructurePass {
     this.uZoom = gl.getUniformLocation(this.program, "uZoom")!;
     this.uIconSize = gl.getUniformLocation(this.program, "uIconSize")!;
     this.uDotScale = gl.getUniformLocation(this.program, "uDotScale")!;
+    this.uWorldZoom = gl.getUniformLocation(this.program, "uWorldZoom")!;
     this.uDotsThreshold = gl.getUniformLocation(
       this.program,
       "uDotsThreshold",
@@ -308,6 +311,11 @@ export class StructurePass {
   }
 
   /** Hovered territory's owner (0 = none) — shows that player's structures effect. */
+  /** Whether the player has a building in hand (SovNation, see worldZoom). */
+  setPlacing(placing: boolean): void {
+    this.placing = placing;
+  }
+
   setHighlightOwner(ownerID: number): void {
     this.hoverOwner = ownerID;
   }
@@ -407,6 +415,14 @@ export class StructurePass {
     gl.uniform1f(this.uZoom, zoom);
     gl.uniform1f(this.uIconSize, ss.iconSize);
     gl.uniform1f(this.uDotsThreshold, ss.dotsZoomThreshold);
+    // Every building while aiming or picking a type, for a spectator, and
+    // for whoever turned the dots off.
+    const all =
+      this.placing ||
+      this.highlightMask !== 0 ||
+      this.localPlayerID === 0 ||
+      ss.dotsZoomThreshold === 0;
+    gl.uniform1f(this.uWorldZoom, all ? 0 : ss.worldZoom);
     gl.uniform1f(this.uDotScale, ss.dotScale);
     gl.uniform1f(this.uScaleFactor, ss.iconScaleFactorZoomedOut);
     gl.uniform1f(this.uIconGrowZoom, ss.iconGrowZoom);

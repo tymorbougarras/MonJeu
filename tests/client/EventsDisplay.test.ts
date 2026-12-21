@@ -1891,4 +1891,27 @@ describe("events-display", () => {
       expect(goTo).toEqual([]);
     });
   });
+
+  it("announces an army on my border once per threat", async () => {
+    const massing = (tick: number) => {
+      ticks = tick;
+      feed().onDisplayMessageEvent({
+        message: "events_display.army_massing",
+        messageType: MessageType.ATTACK_REQUEST,
+        playerID: ME,
+        focusPlayerID: ENEMY,
+        params: {},
+      } as unknown as DisplayMessageUpdate);
+      return feed().events.length;
+    };
+    expect(massing(100)).toBe(1);
+    // It gathers again and again: the same threat
+    expect(massing(700)).toBe(1);
+    expect(massing(1500)).toBe(1);
+    // Two quiet minutes later it is news again
+    expect(massing(2800)).toBeGreaterThanOrEqual(1);
+    expect(feed().events[feed().events.length - 1]).toMatchObject({
+      createdAt: 2800,
+    });
+  });
 });

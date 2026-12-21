@@ -125,6 +125,7 @@
   "structure": {
     "iconSize": 44,
     "dotsZoomThreshold": 1.5,
+    "worldZoom": 0.9,
     "dotScale": 0.3,
     "iconScaleFactorZoomedOut": 3,
     "iconGrowZoom": 7,

@@ -28,13 +28,13 @@ export function buildFact(
     translateText(`build_fact.${key}`, params);
   if (isResourceType(type)) {
     return translateText("build_fact.resource", {
-      gold: renderNumber(RESOURCES[type].goldPerTick * 600),
+      gold: roundNumber(RESOURCES[type].goldPerTick * 600),
       where: translateText(`build_fact.where.${key}`),
     });
   }
   switch (type) {
     case UnitType.City:
-      return say({ troops: renderNumber(config.cityTroopIncrease() / 10) });
+      return say({ troops: roundNumber(config.cityTroopIncrease() / 10) });
     case UnitType.Farm:
       return say({ percent: nextFarmPercent(game, me) });
     case UnitType.DefensePost:
@@ -59,6 +59,11 @@ export function buildFact(
     default:
       return say();
   }
+}
+
+/** "15K", not "15.0K": these figures are round. */
+export function roundNumber(n: number): string {
+  return renderNumber(n).replace(/\.0+(?=\D|$)/, "");
 }
 
 /** Points of recruitment speed the next farm level adds. */

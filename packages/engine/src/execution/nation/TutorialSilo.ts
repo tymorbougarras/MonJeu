@@ -39,7 +39,13 @@ export function tutorialSilo(game: Game, nation: Player, fire: boolean): void {
     topUpGold(game, nation, UnitType.MissileSilo);
     silo = nation.buildUnit(UnitType.MissileSilo, tile, {});
     game.addExecution(new MissileSiloExecution(silo));
-    // The first nuke goes as soon as it's up, so even a quick player sees one.
+  }
+  // The first nuke goes as soon as the silo is up and the truce is over, so
+  // even a quick player sees one. Every other tick, as for `fire` above.
+  if (
+    nation.unitsConstructed(UnitType.AtomBomb) === 0 &&
+    game.ticks() % 2 === 0
+  ) {
     fire = true;
   }
   // The empire's harbor goes up with the silo, or once it reaches the shore.

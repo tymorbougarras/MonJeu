@@ -166,18 +166,19 @@ export const DIFFICULTY_DIALS: Record<Difficulty, DifficultyDials> = {
     carelessness: 4,
     hunt: 0,
   },
-  // 21 Dec 2026: the first place came too easily (8 games out of 8), so
-  // Medium comes sooner, by two, and hunts a little more.
+  // 21 Dec 2026: with the great powers and an economy that no longer runs on
+  // ships alone, two nations at once from minute 5 killed a decent player in
+  // France by minute 12: one at a time, a minute sooner than before.
   [Difficulty.Medium]: {
-    graceMinutes: 5,
-    pack: 2,
-    firstStrike: 0.5,
+    graceMinutes: 6,
+    pack: 1,
+    firstStrike: 0.4,
     lessonMinutes: 4,
     stamina: 1,
     oddsScale: 0.95,
     caution: 0.7,
-    carelessness: 12,
-    hunt: 0.3,
+    carelessness: 10,
+    hunt: 0.2,
   },
   [Difficulty.Hard]: {
     graceMinutes: 4,
@@ -432,7 +433,7 @@ export class NationStance {
   packSize(person: Player): number {
     return (
       this.dials().pack +
-      (this.fear(person) >= 1 || isPrey(this.game, person) ? 1 : 0)
+      Math.max(this.fear(person) >= 1 ? 1 : 0, preyPack(this.game, person))
     );
   }
 
@@ -546,8 +547,16 @@ export function fearedConqueror(
 
 /** Land taken lately, as a share of their own, under which they are idle. */
 const PREY_IDLE_SHARE = 0.02;
-/** How much bolder nations are against prey: divides the odds they need. */
-export const PREY_BOLDNESS = 1.5;
+/**
+ * How much bolder nations are against prey (it divides the odds they need):
+ * at first, then more for each minute that passes, up to a point where a
+ * handful of small neighbours dares together. Half as fast on Easy.
+ */
+const PREY_BOLDNESS = 1.5;
+const PREY_BOLDNESS_PER_MINUTE = 0.25;
+const PREY_BOLDNESS_MAX = 5;
+/** One more nation joins against prey each time this many minutes pass. */
+const PREY_PACK_MINUTES = 5;
 
 /**
  * SovNation: a person who sits on their land. The nations used to leave an
@@ -562,6 +571,24 @@ export function isPrey(game: Game, person: Player): boolean {
     game.conquests().recentSeized(person.smallID(), game.ticks()) <
     person.numTilesOwned() * PREY_IDLE_SHARE
   );
+}
+
+/** How much bolder the nations are against `person`: 1 when they are no prey. */
+export function preyBoldness(game: Game, person: Player): number {
+  if (!isPrey(game, person)) return 1;
+  const easy = game.config().gameConfig().difficulty === Difficulty.Easy;
+  const minutes = game.elapsedGameSeconds() / 60 - PREY_FROM_MINUTE;
+  return Math.min(
+    easy ? PREY_BOLDNESS_MAX / 2 : PREY_BOLDNESS_MAX,
+    PREY_BOLDNESS + minutes * PREY_BOLDNESS_PER_MINUTE * (easy ? 0.5 : 1),
+  );
+}
+
+/** How many more nations than usual may be at war with `person` at once. */
+function preyPack(game: Game, person: Player): number {
+  if (!isPrey(game, person)) return 0;
+  const minutes = game.elapsedGameSeconds() / 60 - PREY_FROM_MINUTE;
+  return 1 + Math.min(3, Math.floor(minutes / PREY_PACK_MINUTES));
 }
 
 const warnedPrey = new WeakMap<Game, Set<number>>();

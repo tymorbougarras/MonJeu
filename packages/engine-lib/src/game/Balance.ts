@@ -1,4 +1,4 @@
-import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { Difficulty, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { PlayerLike } from "@sovnation/engine-api/game/ReadViews";
 
 /**
@@ -65,9 +65,23 @@ export const CHEAPEST_TROOP_RATIO = 0.8;
  */
 export const DEFENSE_POST_LOSS_MULT = 3.5;
 export const DEFENSE_POST_SLOW_MULT = 2.5;
-/** A great power against another nation: its losses, its time per tile. */
-export const POWER_LOSS_MULT = 0.5;
-export const POWER_SLOW_MULT = 0.7;
+/**
+ * A great power against another nation: its losses and its time per tile.
+ * They hold about 15% of the land at minute 40 on Medium; on Easy they were
+ * past 20% with Medium's figures and could win before the finale.
+ */
+export const POWER_LOSS_MULT: Record<Difficulty, number> = {
+  [Difficulty.Easy]: 0.8,
+  [Difficulty.Medium]: 0.55,
+  [Difficulty.Hard]: 0.5,
+  [Difficulty.Impossible]: 0.5,
+};
+export const POWER_SLOW_MULT: Record<Difficulty, number> = {
+  [Difficulty.Easy]: 0.9,
+  [Difficulty.Medium]: 0.72,
+  [Difficulty.Hard]: 0.7,
+  [Difficulty.Impossible]: 0.7,
+};
 /** Seconds a traitor's defence stays halved (OpenFront: 30). */
 export const TRAITOR_SECONDS = 60;
 

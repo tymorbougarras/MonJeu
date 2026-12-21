@@ -743,8 +743,11 @@ export class EngineConfig extends Config {
     const pvp =
       defender.type !== PlayerType.Bot && !(this._gameConfig.tutorial ?? false);
     const lossFactor =
-      (pvp ? DEFENDER_ADVANTAGE : 1) * (elite ? POWER_LOSS_MULT : 1);
-    const slowdown = (pvp ? FRONT_SLOWDOWN : 1) * (elite ? POWER_SLOW_MULT : 1);
+      (pvp ? DEFENDER_ADVANTAGE : 1) *
+      (elite ? POWER_LOSS_MULT[this._gameConfig.difficulty] : 1);
+    const slowdown =
+      (pvp ? FRONT_SLOWDOWN : 1) *
+      (elite ? POWER_SLOW_MULT[this._gameConfig.difficulty] : 1);
     const attackerTroopLoss =
       mag *
       traitorLossMod *

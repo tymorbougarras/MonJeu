@@ -13,6 +13,11 @@ uniform float uZoom;
 uniform float uIconSize;
 uniform float uDotsThreshold;
 uniform float uDotScale;
+// SovNation: seen from this far, only my buildings and those of the country
+// under the cursor are drawn (0: all of them).
+uniform float uWorldZoom;
+uniform float uLocalPlayerID;
+uniform float uHoverOwner;
 uniform float uScaleFactor;
 uniform float uIconGrowZoom;
 uniform float uShapeScales[ATLAS_COLS];
@@ -35,6 +40,11 @@ void main() {
   vMarkedForDeletion = aInst1.y;
   vZoom = uZoom;
   vAtlasIdx = aInst1.x;
+
+  if (uZoom < uWorldZoom && aInst0.z != uLocalPlayerID && aInst0.z != uHoverOwner) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // off screen
+    return;
+  }
 
   float iconScale;
   if (uZoom <= uDotsThreshold) {

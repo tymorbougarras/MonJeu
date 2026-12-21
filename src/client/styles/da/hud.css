@@ -1739,6 +1739,10 @@ body.in-game .sov-fly-scroll {
   overflow-x: hidden;
   scrollbar-width: thin;
 }
+/* The open list stands where the hover card shows: one at a time. */
+body.in-game:has(.sov-build.is-open) player-info-overlay .sov-hc {
+  display: none;
+}
 body.in-game .sov-fly-list {
   display: flex !important;
   flex-direction: column;
@@ -1844,20 +1848,21 @@ body.in-game .sov-fly-list .unit-display-hotkey {
   padding: 0 4px !important;
   font: 800 10px/1 var(--da-font-num) !important;
   color: var(--da-key-ink) !important;
-  background: var(--da-key-bg) !important;
+  background: linear-gradient(var(--da-key-bg) 0 100%) var(--da-surface-color) !important;
+  box-shadow: inset 0 0 0 1px var(--da-key-line);
   border-radius: calc(var(--da-radius-key) - 1px) !important;
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
 }
 body.in-game .sov-fly-list [data-unit-count] {
   position: absolute;
+  display: inline-grid !important;
+  place-items: center;
+  text-box: normal !important;
   right: -6px;
   bottom: -5px;
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
-  font: 800 10px/18px var(--da-font-num) !important;
-  text-align: center;
+  font: 800 10px/1 var(--da-font-num) !important;
   color: var(--da-acc-ink) !important;
   background: var(--da-acc) !important;
   border-radius: 9px;
@@ -2110,6 +2115,30 @@ body.in-game unit-display [data-unit-count][data-empty] {
 @media (min-width: 64rem) {
   body.in-game unit-display:has(.sov-build.is-open) {
     z-index: 805;
+  }
+}
+/* On a narrow window the guide and the attacks make room for the open list,
+   and below 1200px the ranking gives them its place. */
+@media (min-width: 64rem) and (max-width: 1400px) {
+  body.in-game:has(.sov-build.is-open)
+    :is(tutorial-panel:not(.hidden), attacks-display) {
+    left: 474px;
+  }
+}
+@media (min-width: 64rem) and (max-width: 1600px) {
+  body.in-game:has(.sov-build.is-open) heads-up-message .sov-banner {
+    left: 474px;
+    right: 368px;
+    max-width: none;
+  }
+}
+@media (min-width: 64rem) and (max-width: 1200px) {
+  body.in-game:has(.sov-build.is-open) sov-ranking {
+    display: none;
+  }
+  body.in-game:has(.sov-build.is-open)
+    :is(tutorial-panel:not(.hidden), attacks-display) {
+    right: 16px;
   }
 }
 /* Before the spawn the bar has nothing to show: no empty capsule. */

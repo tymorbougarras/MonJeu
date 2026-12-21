@@ -190,6 +190,8 @@ export interface RenderSettings {
   structure: {
     iconSize: number;
     dotsZoomThreshold: number;
+    /** SovNation: under this zoom, only my buildings and the hovered country's. */
+    worldZoom: number;
     /** Icon size multiplier when zoomed out past dotsZoomThreshold. */
     dotScale: number;
     iconScaleFactorZoomedOut: number;

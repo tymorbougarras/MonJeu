@@ -208,6 +208,13 @@ const DEFAULT_OPTIONS = {
   overtimeStartMinutes: SOLO_FINALE_MINUTE as number | undefined,
 } as const;
 
+/** Easy while the guide is still on (a first game), Medium after that. */
+function startingDifficulty(): Difficulty {
+  return new UserSettings().tutorialDismissed()
+    ? DEFAULT_OPTIONS.selectedDifficulty
+    : Difficulty.Easy;
+}
+
 // A map earns achievements only if it has nations to conquer — the same rule
 // MapDisplay uses to decide whether to draw medals. Maps without nations (e.g.
 // Baikal Nuke Wars) must be excluded from the medal totals. The complete set is
@@ -255,8 +262,7 @@ export class SinglePlayerModal extends BaseModal {
   protected routerName = "single-player";
 
   @state() private selectedMap: GameMapType = DEFAULT_OPTIONS.selectedMap;
-  @state() private selectedDifficulty: Difficulty =
-    DEFAULT_OPTIONS.selectedDifficulty;
+  @state() private selectedDifficulty: Difficulty = startingDifficulty();
   @state() private nations: number = 0;
   @state() private defaultNationCount: number = 0;
   @state() private bots: number = DEFAULT_OPTIONS.bots;
@@ -935,7 +941,7 @@ export class SinglePlayerModal extends BaseModal {
     this.selectedMap = DEFAULT_OPTIONS.selectedMap;
     // Drops a downloaded map bundle, which can be large.
     this.clearCustomMap();
-    this.selectedDifficulty = DEFAULT_OPTIONS.selectedDifficulty;
+    this.selectedDifficulty = startingDifficulty();
     this.gameMode = DEFAULT_OPTIONS.gameMode;
     this.useRandomMap = DEFAULT_OPTIONS.useRandomMap;
     this.bots = DEFAULT_OPTIONS.bots;

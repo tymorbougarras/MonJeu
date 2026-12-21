@@ -278,10 +278,12 @@ export class NationExecution implements Execution {
   private feedGreatPower(): void {
     const player = this.player!;
     const config = this.mg.config();
-    player.addGold(POWER_GOLD[config.gameConfig().difficulty]);
+    const { difficulty } = config.gameConfig();
+    player.addGold(POWER_GOLD[difficulty]);
     const max = config.maxTroops(player);
     const room = max - player.troops();
-    if (room > 0) player.addTroops(Math.min(room, max * POWER_TROOPS));
+    if (room > 0)
+      player.addTroops(Math.min(room, max * POWER_TROOPS[difficulty]));
   }
 
   private initializeBehaviors(): void {

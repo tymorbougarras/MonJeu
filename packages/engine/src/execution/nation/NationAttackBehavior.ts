@@ -39,7 +39,7 @@ import { AiAttackBehavior, BoatRoute } from "../utils/AiAttackBehavior";
 import { planBotAttacks, walledInBots } from "./BotAnnexation";
 import { isGreatPower } from "./GreatPowers";
 import { NationEmojiBehavior } from "./NationEmojiBehavior";
-import { isPrey, NationStance, PREY_BOLDNESS } from "./NationStance";
+import { NationStance, preyBoldness } from "./NationStance";
 import {
   findJuiciestTarget,
   findRunawayLeader,
@@ -583,7 +583,6 @@ export class NationAttackBehavior extends AiAttackBehavior {
       // the feared conqueror (a coalition), by half otherwise, more against
       // a person the harder the difficulty hunts people
       const hunt = target.type() === PlayerType.Human ? dials.hunt : 0;
-      const prey = isPrey(this.game, target);
       let pressure = 0;
       for (const attack of target.incomingAttacks()) {
         if (attack.attacker() !== this.player) pressure += attack.troops();
@@ -591,6 +590,10 @@ export class NationAttackBehavior extends AiAttackBehavior {
       const odds =
         (troops + pressure * Math.min(1, (fear >= 1 ? 1 : 0.5) + hunt)) /
         Math.max(1, this.frontForce(target));
+      // A person at rest is an army at full strength: each tile of theirs costs
+      // dear, so the bar for what a war must bring falls with the odds
+      const boldness = preyBoldness(this.game, target);
+      const appetite = traits.appetite / boldness;
       // A coalition: once others press the feared conqueror, anyone near
       // it joins in with what it can spare
       const coalition =
@@ -598,20 +601,18 @@ export class NationAttackBehavior extends AiAttackBehavior {
       const minOdds = coalition
         ? COALITION_MIN_ODDS
         : (traits.minOdds * dials.oddsScale) /
-          ((1 + 0.25 * grudge + 0.25 * fear) *
-            (1 + hunt) *
-            (prey ? PREY_BOLDNESS : 1));
+          ((1 + 0.25 * grudge + 0.25 * fear) * (1 + hunt) * boldness);
       if (
         target.type() === PlayerType.Human &&
         score > eyedScore &&
-        score >= traits.appetite / 2
+        score >= appetite / 2
       ) {
         eyed = target;
         eyedScore = score;
       }
       if (
         odds < minOdds ||
-        score < traits.appetite ||
+        score < appetite ||
         !this.mayStartWar(target, grudge, fear)
       ) {
         continue;
@@ -638,8 +639,14 @@ export class NationAttackBehavior extends AiAttackBehavior {
   private mayStartWar(target: Player, grudge: number, fear: number): boolean {
     if (this.stance.atWarWith(target)) return true;
     if (!this.shouldAttack(target)) return false;
-    // Nobody joins once two others press it, unless it wronged us or is the conqueror
-    return !(this.isPiledOn(target) && grudge < 1 && fear < 1);
+    // Nobody joins once two others press it, unless it wronged us, is the
+    // conqueror or sits on its land (the pack then has its own limit)
+    return !(
+      this.isPiledOn(target) &&
+      grudge < 1 &&
+      fear < 1 &&
+      preyBoldness(this.game, target) === 1
+    );
   }
 
   private startWar(target: Player, troops: number, tiles: number): boolean {
@@ -662,7 +669,11 @@ export class NationAttackBehavior extends AiAttackBehavior {
       this.homeTroops() - maxTroops * this.reserveRatio,
       this.troopSendCap(target),
     );
-    if (target.type() === PlayerType.Human && !this.stance.atWarWith(target)) {
+    if (
+      target.type() === PlayerType.Human &&
+      !this.stance.atWarWith(target) &&
+      preyBoldness(this.game, target) === 1
+    ) {
       troops = Math.min(
         troops,
         this.homeTroops() * this.stance.dials().firstStrike,

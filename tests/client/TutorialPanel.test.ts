@@ -32,6 +32,7 @@ async function mount(startedFromScenario = false) {
   panel.game = {
     config: () => ({
       isReplay: () => false,
+      cityTroopIncrease: () => 150_000,
       gameConfig: () => ({}),
       isUnitDisabled: () => true,
       spawnImmunityDuration: () => 0,

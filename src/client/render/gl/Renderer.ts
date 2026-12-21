@@ -1210,6 +1210,7 @@ export class GPURenderer {
    * rest of the time only those of the country under the cursor show.
    */
   private syncMapDetail(): void {
+    this.structurePass.setPlacing(this.placing);
     this.structureLevelPass.setPlacing(this.placing);
     this.railroadPass.setRevealAll(this.placing || this.pickingTypes);
   }

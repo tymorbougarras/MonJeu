@@ -65,7 +65,6 @@ import { translateText } from "../Utils";
 import { GameView } from "../view";
 import { AIM_WARNING_EVENT } from "./AimWarning";
 
-/** True for nuke types (AtomBomb, HydrogenBomb): ghost is preserved after placement so user can place multiple or keep selection (Enter/key confirm). */
 /**
  * My own land and buildings within `radius` tiles of `target`. Wide blasts
  * are sampled (one tile in nine), so moving the cursor stays cheap.
@@ -97,6 +96,7 @@ export function ownLandInBlast(
   return { tiles: tiles * step * step, buildings };
 }
 
+/** True for nuke types (AtomBomb, HydrogenBomb): ghost is preserved after placement so user can place multiple or keep selection (Enter/key confirm). */
 export function shouldPreserveGhostAfterBuild(unitType: UnitType): boolean {
   return unitType === UnitType.AtomBomb || unitType === UnitType.HydrogenBomb;
 }

@@ -30,14 +30,19 @@ const POWER_COUNT: Record<Difficulty, number> = {
 
 /** Gold a great power gets each tick on top of its work, keyed by difficulty. */
 export const POWER_GOLD: Record<Difficulty, bigint> = {
-  [Difficulty.Easy]: 100n,
+  [Difficulty.Easy]: 50n,
   [Difficulty.Medium]: 200n,
   [Difficulty.Hard]: 300n,
   [Difficulty.Impossible]: 400n,
 };
 
-/** Its troops come back this much faster, as a share of its cap per tick. */
-export const POWER_TROOPS = 0.0008;
+/** Troops it gets each tick on top of its own, as a share of its cap. */
+export const POWER_TROOPS: Record<Difficulty, number> = {
+  [Difficulty.Easy]: 0.0003,
+  [Difficulty.Medium]: 0.0006,
+  [Difficulty.Hard]: 0.0008,
+  [Difficulty.Impossible]: 0.0008,
+};
 
 /** Below this many nations on the map, every one counts and none is raised. */
 const MIN_NATIONS = 40;

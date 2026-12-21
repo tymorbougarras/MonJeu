@@ -1157,6 +1157,7 @@ describe("InputHandler AutoUpgrade", () => {
       press("Digit4");
       press("Digit1");
       expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.Submarine);
+      press("Digit4");
       press("Digit2");
       expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.MissileSilo);
     });
@@ -1176,17 +1177,38 @@ describe("InputHandler AutoUpgrade", () => {
       expect(inputHandler["uiState"].ghostStructure).toBeNull();
     });
 
-    test("the same digit again buys one more, up to what the gold allows", () => {
+    test("the same two digits again buy one more, up to what the gold allows", () => {
       inputHandler.setBulkLimit(() => 3);
       press("Digit1");
       press("Digit1");
       expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.City);
+      const again = () => {
+        press("Digit1");
+        press("Digit1");
+        return inputHandler["uiState"].upgradeMultiplier;
+      };
+      expect(again()).toBe(2);
+      expect(again()).toBe(3);
+      expect(again()).toBe(1);
+    });
+
+    test("with a unit in hand, a digit is a menu again", () => {
       press("Digit1");
-      expect(inputHandler["uiState"].upgradeMultiplier).toBe(2);
       press("Digit1");
-      expect(inputHandler["uiState"].upgradeMultiplier).toBe(3);
+      press("Digit2");
+      expect(inputHandler["uiState"].buildCategory).toBe(1);
+      expect(inputHandler["uiState"].ghostStructure).toBeNull();
+      press("Digit2");
+      expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.SAMLauncher);
+    });
+
+    test("one Esc puts the unit down and closes the menu", () => {
       press("Digit1");
-      expect(inputHandler["uiState"].upgradeMultiplier).toBe(1);
+      press("Digit1");
+      window.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape" }));
+      press("Escape");
+      expect(inputHandler["uiState"].ghostStructure).toBeNull();
+      expect(inputHandler["uiState"].buildCategory).toBeNull();
     });
 
     test("Forces then 2 picks the carrier; orders live in Operations", () => {
