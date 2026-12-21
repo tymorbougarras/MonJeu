@@ -3042,7 +3042,7 @@
     "sign_in_to_buy": "Se connecter pour acheter",
     "stat_land": "Terres tenues",
     "stat_rank": "Rang",
-    "stat_rank_value": "{rank}ᵉ sur {players}",
+    "stat_rank_value": "{rank, plural, =1 {1ᵉʳ} other {#ᵉ}} sur {players}",
     "stat_team_land": "Terres de votre équipe",
     "stat_team_rank": "Rang dans votre équipe",
     "stat_time": "Temps de jeu",

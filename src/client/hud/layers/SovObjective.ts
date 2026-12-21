@@ -74,6 +74,8 @@ export class SovObjective extends LitElement implements Controller {
       return;
     }
     this.visible = true;
+    // Won: the goal stays as it was met, while the player looks around.
+    if (game.gameOver()) return;
     const elapsed = Math.floor(game.elapsedGameSeconds());
     this.overtime = sd.enabled && elapsed >= sd.startMinutes * 60;
     this.required = game.config().percentageTilesOwnedToWin(elapsed);
