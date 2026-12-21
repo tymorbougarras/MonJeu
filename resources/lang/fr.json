@@ -986,7 +986,9 @@
     "transport_plane_shot_down": "Votre avion de transport a été abattu par les chasseurs de {name}.",
     "under_attack": "{name} vous attaque avec {troops} soldats",
     "feared_conqueror": "Vous avez pris tant de terres que les nations vous redoutent : celles que vous menacez peuvent s'unir contre vous.",
-    "idle_prey": "Vous ne prenez plus de terres : les nations vous voient maintenant comme une proie. Attaquez, ou tenez vos frontières."
+    "idle_prey": "Vous ne prenez plus de terres : les nations vous voient maintenant comme une proie. Attaquez, ou tenez vos frontières.",
+    "airlift_grounded": "Cendres volcaniques : votre avion ne peut pas voler là-bas pour l'instant.",
+    "airlift_returned": "Votre avion n'a pas pu atterrir : {troops} troupes sont de retour."
   },
   "featured_stream": {
     "expand": "Agrandir",
@@ -2362,7 +2364,7 @@
     "delete_confirm": "Supprimer \"{name}\" ? Cette action est irréversible.",
     "empty": "Aucune partie sauvegardée pour le moment. Sauvegardez-en une depuis le menu en jeu.",
     "error": {
-      "code_invalid": "Ceci n'est pas lien ni un ID de partie.",
+      "code_invalid": "Ceci n'est ni un lien ni un ID de partie.",
       "copy_failed": "Impossible de copier le lien.",
       "download_failed": "Impossible de télécharger la partie sauvegardée. Merci de réessayer.",
       "list_failed": "Impossible de charger vos parties sauvegardées.",
@@ -2373,12 +2375,12 @@
       "not_singleplayer": "Seules les parties solo peuvent être chargées.",
       "request_failed": "Une erreur est survenue. Réessayez.",
       "shared_not_found": "Cette partie partagée n'est pas accessible. Elle a peut-être été supprimée ou rendue privée.",
-      "unreadable": "Cette partie sauvegardée ne peux pas être chargée par cette version du jeu."
+      "unreadable": "Cette partie sauvegardée ne peut pas être chargée par cette version du jeu."
     },
     "link_copied": "Lien copié",
     "loading": "Chargement...",
     "open": "Ouvrir",
-    "play": "Lecture",
+    "play": "Reprendre",
     "rename": "Renommer",
     "rename_save": "Sauvegarder",
     "save_desc": "Sauvegardez cette partie sur votre compte afin de la continuer plus tard",
@@ -2396,7 +2398,9 @@
     "shared_badge": "Partagé",
     "shared_title": "Partie partagée",
     "title": "Parties sauvegardées",
-    "unshare": "Ne plus partager"
+    "unshare": "Ne plus partager",
+    "auto_badge": "Automatique",
+    "save_desc_local": "Gardez cette partie dans ce navigateur pour la continuer plus tard"
   },
   "send_gold_modal": {
     "aria_slider": "Curseur de quantité",
@@ -3149,7 +3153,9 @@
       "dossier_head": "Prêt à gouverner ?",
       "dossier_name": "Nom du chef d'État",
       "crise_sys": "● Systèmes OK · solo hors ligne",
-      "crise_coord": "46°N 04°E · cible"
+      "crise_coord": "46°N 04°E · cible",
+      "resume": "Reprendre votre partie",
+      "resume_line": "{time} de jeu · sauvegardée le {date}"
     },
     "hud": {
       "build_hint": "Cliquez sur vos terres pour le placer. Échap ferme la liste.",
@@ -3270,7 +3276,7 @@
   },
   "operations": {
     "airlift_locked": "Nécessite un aéroport ou un porte-avions.",
-    "armed_airlift": "Cliquez là où les avions doivent atterrir. Échap annule.",
+    "armed_airlift": "Cliquez là où les avions doivent atterrir, à {range} cases au plus d'un aéroport ou d'un porte-avions. Échap annule.",
     "armed_fleet": "Cliquez sur la mer là où les navires doivent aller. Échap annule.",
     "armed_march2": "Cliquez là où l'armée doit aller : vos terres, une frontière ou la mer. Échap annule.",
     "armies_hint": "Troupes en marche (G, H, renforts)",
@@ -3282,7 +3288,7 @@
     "pool_hint2": "Troupes au repos : elles défendent là où elles se trouvent. Les nouvelles troupes suivent votre dernier ordre.",
     "title": "Opérations",
     "how_march": "Maintenez G sur votre armée : elle suit le curseur.",
-    "how_airlift": "Cliquez ici, puis là où les avions atterrissent.",
+    "how_airlift": "Cliquez ici, puis là où les avions atterrissent. Jusqu'à {cap} troupes par niveau d'aéroport, à {range} cases au plus.",
     "how_fleet": "Cliquez ici, choisissez vos navires, puis cliquez en mer.",
     "how_borders": "Toute l'armée revient aux frontières."
   },
@@ -3504,7 +3510,10 @@
     "no_boat": "Aucun bateau ne peut y débarquer depuis votre côte.",
     "airlift_on_sea": "Les troupes atterrissent sur la terre : cliquez sur un pays.",
     "fleet_on_land": "Les navires restent en mer : cliquez sur l'eau.",
-    "bomb_hits_you": "Cette bombe toucherait vos propres terres : {tiles} cases, {buildings} bâtiments."
+    "bomb_hits_you": "Cette bombe toucherait vos propres terres : {tiles} cases, {buildings} bâtiments.",
+    "airlift_far": "Trop loin : vos avions volent à {range} cases au plus d'un aéroport ou d'un porte-avions.",
+    "airlift_no_base": "Construisez d'abord un aéroport ou un porte-avions.",
+    "globe": "Zoomez d'abord : d'aussi loin, un clic ne peut pas viser."
   },
   "build_fact": {
     "city": "+{troops} soldats au maximum",
@@ -3553,5 +3562,69 @@
     "title": "Jouable sur ordinateur",
     "text": "SovNation se joue à la souris et au clavier, sur un grand écran. Revenez depuis un ordinateur.",
     "anyway": "Continuer quand même"
+  },
+  "airlift": {
+    "capacity": "Un avion emporte jusqu'à {cap} troupes par niveau d'aéroport, ou {carrier} depuis un porte-avions, jusqu'à {range} cases.",
+    "sent": "L'avion décolle avec {troops} troupes.",
+    "sent_full": "L'avion décolle avec {troops} troupes, c'est tout ce qu'il peut emporter."
+  },
+  "webgl_gate": {
+    "blocked": {
+      "intro": "Votre carte graphique s'est réinitialisée pendant une partie, et votre navigateur empêche ce site de l'utiliser jusqu'à son redémarrage. Votre appareil peut faire tourner le jeu ; un redémarrage du navigateur suffit :",
+      "note_1": "Si cela se reproduit souvent, mettez à jour les pilotes de votre carte graphique et fermez les onglets gourmands (jeux, vidéos, cartes) pendant que vous jouez.",
+      "note_2": "Baisser les réglages graphiques du jeu réduit aussi le risque.",
+      "restart": "Redémarrez votre navigateur",
+      "step_1": "Fermez toutes les fenêtres de votre navigateur, pas seulement cet onglet.",
+      "step_2": "Rouvrez-le et revenez sur cette page.",
+      "title": "Votre navigateur a coupé les graphismes de ce site"
+    },
+    "chrome": {
+      "step_1": "Cliquez sur les trois points en haut à droite, puis sur Paramètres.",
+      "step_2": "Cliquez sur Système dans le menu de gauche.",
+      "step_3": "Activez « Utiliser l'accélération graphique/matérielle si disponible ».",
+      "step_4": "Relancez votre navigateur.",
+      "step_5": "Tapez chrome://flags dans la barre d'adresse et appuyez sur Entrée.",
+      "step_6": "Cherchez WebGL dans la barre de recherche de cette page.",
+      "step_7": "Mettez « WebGL Draft Extensions » (et « WebGL Developer Extensions », si présent) sur Enabled.",
+      "step_8": "Cliquez sur Relancer pour appliquer les changements."
+    },
+    "continue": "Continuer quand même",
+    "edge": {
+      "step_1": "Cliquez sur les trois points en haut à droite, puis sur Paramètres.",
+      "step_2": "Choisissez « Système et performances » dans le menu de gauche.",
+      "step_3": "Vérifiez que « Utiliser l'accélération matérielle si disponible » est activé.",
+      "step_4": "Tapez edge://flags dans la barre d'adresse et appuyez sur Entrée.",
+      "step_5": "Cherchez WebGL et mettez « WebGL Draft Extensions » sur Enabled.",
+      "step_6": "Cliquez sur Redémarrer pour appliquer."
+    },
+    "firefox": {
+      "step_1": "Tapez about:config dans la barre d'adresse et appuyez sur Entrée (acceptez l'avertissement).",
+      "step_2": "Cherchez webgl.disabled et vérifiez que la valeur est false.",
+      "step_3": "Cherchez webgl.force-enabled et passez la valeur à true.",
+      "step_4": "Redémarrez votre navigateur."
+    },
+    "limited": {
+      "intro": "Un réglage de confidentialité limite la taille des textures WebGL sous ce qu'il faut au jeu : la carte peut s'afficher avec des zones noires. C'est en général la protection contre le pistage par empreinte numérique, active par défaut dans certains navigateurs basés sur Firefox. Pour en dispenser ce site :",
+      "note_1": "La protection reste active partout ailleurs : seul ce site en est dispensé.",
+      "note_2": "Vous pouvez aussi mettre privacy.resistFingerprinting sur false pour couper entièrement cette protection.",
+      "step_1": "Tapez about:config dans la barre d'adresse et appuyez sur Entrée (acceptez l'avertissement).",
+      "step_2": "Cherchez privacy.resistFingerprinting.exemptedDomains.",
+      "step_3": "Ajoutez {host} à la valeur (séparé par une virgule s'il y a déjà d'autres domaines).",
+      "step_4": "Redémarrez votre navigateur.",
+      "title": "Votre navigateur limite WebGL"
+    },
+    "notes": "Remarques",
+    "safari": {
+      "note_1": "Mac : WebGL est actif par défaut. S'il a été restreint, ouvrez Safari > Réglages (ou Préférences) > Sites web > WebGL et choisissez Autoriser ou Activé, pour ce site ou pour tous.",
+      "note_2": "iPhone/iPad : WebGL est toujours actif depuis iOS 8."
+    },
+    "software": {
+      "intro": "Votre navigateur affiche le jeu sans la carte graphique : il ne peut pas être fluide. Voici comment l'activer dans les navigateurs les plus courants :",
+      "title": "L'accélération matérielle est désactivée"
+    },
+    "unsupported": {
+      "intro": "Votre navigateur ne prend pas en charge WebGL2, dont ce jeu a besoin. Voici comment l'activer dans les navigateurs les plus courants :",
+      "title": "WebGL2 non pris en charge"
+    }
   }
 }

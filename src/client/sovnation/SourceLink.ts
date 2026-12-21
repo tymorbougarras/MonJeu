@@ -1,4 +1,4 @@
-import { ClientEnv } from "../ClientEnv";
+import { currentGitCommit } from "../GameVersion";
 
 /** The repository this fork's source is published in (AGPL v3 §13). */
 const REPOSITORY = "https://github.com/tymorbougarras/MonJeu";
@@ -10,7 +10,7 @@ const REPOSITORY = "https://github.com/tymorbougarras/MonJeu";
  * its own (development) links to the front page.
  */
 export function sourceUrl(file?: string): string {
-  const commit = ClientEnv.gitCommit();
+  const commit = currentGitCommit();
   const known = /^[0-9a-f]{7,40}$/.test(commit);
   if (file !== undefined) {
     return `${REPOSITORY}/blob/${known ? commit : "HEAD"}/${file}`;

@@ -80,8 +80,15 @@ export class OperationsPanel extends LitElement implements Controller {
         if (u.marching[i] === myID) this.marching = u.marching[i + 1];
       }
     }
-    if (this.ticks % 4 === 0) this.rev++;
+    // The bar comes with your country and leaves with it, on that very tick: a
+    // resumed game opens paused, so the next one may be a long time coming.
+    const present = this.me() !== null;
+    if (this.ticks % 4 === 0 || present !== this.present) this.rev++;
+    this.present = present;
   }
+
+  /** Whether there was a country to order at the last tick. */
+  private present = false;
 
   private me() {
     const me = this.game?.myPlayer();
