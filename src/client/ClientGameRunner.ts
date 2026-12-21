@@ -1258,6 +1258,20 @@ export class ClientGameRunner {
     }
   }
 
+  // Once the game is on, the view goes to the player's country. After a tick
+  // rather than on a turn: a resumed game opens paused, with no turn to come.
+  private hasGoneToPlayer = false;
+  private goToMyCountryOnce(): void {
+    if (this.hasGoneToPlayer || this.gameView.inSpawnPhase()) return;
+    const me = this.gameView.myPlayer();
+    if (!me?.nameLocation() || !this.userSettings.goToPlayer()) return;
+    this.hasGoneToPlayer = true;
+    // Close enough to find yourself, wide enough to see the land to take and
+    // who stands around (8 filled the screen with a corner of your own
+    // country after a minute).
+    this.eventBus.emit(new GoToPlayerEvent(me, SPAWN_ZOOM));
+  }
+
   private updateHealth = (): void => {
     const status = this.health.update(performance.now(), {
       catchingUp:
@@ -1401,6 +1415,7 @@ export class ClientGameRunner {
       });
       this.gameView.update(gu);
       this.recolorAwayFromNeighbours();
+      this.goToMyCountryOnce();
       const pauseUpdates = gu.updates[GameUpdateType.GamePaused];
       if (pauseUpdates?.length) {
         this.healthPaused = pauseUpdates[pauseUpdates.length - 1].paused;
@@ -1430,7 +1445,6 @@ export class ClientGameRunner {
       void this.transport.rejoinGame(this.turnsSeen);
     };
 
-    let hasGoneToPlayer = false;
     const onmessage = (message: ServerMessage) => {
       this.lastMessageTime = Date.now();
       if (message.type === "start") {
@@ -1527,21 +1541,6 @@ export class ClientGameRunner {
       }
       if (message.type === "turn") {
         this.health.recordTurn(performance.now());
-        if (
-          !this.gameView.inSpawnPhase() &&
-          !hasGoneToPlayer &&
-          this.gameView.myPlayer() &&
-          this.userSettings.goToPlayer()
-        ) {
-          hasGoneToPlayer = true;
-          // Close enough to find yourself, wide enough to see the land to
-          // take and who stands around (8 filled the screen with a corner
-          // of your own country after a minute).
-          this.eventBus.emit(
-            new GoToPlayerEvent(this.gameView.myPlayer()!, SPAWN_ZOOM),
-          );
-        }
-
         // Track when we receive the turn to calculate delay
         const now = Date.now();
         if (this.lastTickReceiveTime > 0) {
