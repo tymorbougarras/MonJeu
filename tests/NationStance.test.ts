@@ -313,7 +313,7 @@ describe("Lessons", () => {
 describe("Grace for a person", () => {
   it.each([
     [Difficulty.Easy, 12],
-    [Difficulty.Medium, 7],
+    [Difficulty.Medium, 6],
     [Difficulty.Hard, 4],
   ])(
     "%s: no war on a person before minute %i, unless they wronged it",
@@ -340,7 +340,8 @@ describe("Grace for a person", () => {
       ["nation", PlayerType.Nation, 120],
       ["human", PlayerType.Human, 80],
     ]);
-    vi.spyOn(game, "elapsedGameSeconds").mockReturnValue(30 * 60);
+    // Before minute 10, when a person who takes no land becomes prey
+    vi.spyOn(game, "elapsedGameSeconds").mockReturnValue(9 * 60);
     nation.setTroops(game.config().maxTroops(nation));
     human.setTroops(1_000);
     const behavior = behaviorOf(nation);
@@ -351,6 +352,28 @@ describe("Grace for a person", () => {
     expect(attack["startTroops"]).toBeLessThanOrEqual(
       nation.troops() * DIFFICULTY_DIALS[Difficulty.Medium].firstStrike + 1,
     );
+  });
+});
+
+describe("A person who takes no land", () => {
+  const strike = async (minute: number) => {
+    const [nation, human] = await stripes(Difficulty.Medium, [
+      ["nation", PlayerType.Nation, 100],
+      ["human", PlayerType.Human, 100],
+    ]);
+    vi.spyOn(game, "elapsedGameSeconds").mockReturnValue(minute * 60);
+    nation.setTroops(game.config().maxTroops(nation));
+    human.setTroops(game.config().maxTroops(human));
+    const behavior = behaviorOf(nation);
+    const spy = vi.spyOn(game, "addExecution");
+    // Some rounds are misjudged on Medium (carelessness)
+    for (let i = 0; i < 10; i++) behavior["weighNeighbours"]([human]);
+    return attacksOn(spy, human).length > 0;
+  };
+
+  it("is left alone behind a full army at first, then attacked", async () => {
+    expect(await strike(9)).toBe(false);
+    expect(await strike(30)).toBe(true);
   });
 });
 

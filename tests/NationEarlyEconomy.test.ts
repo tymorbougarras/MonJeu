@@ -255,15 +255,15 @@ describe("Nation economy at the start", () => {
     },
   );
 
-  // A MIRV and a hydrogen bomb cost 38M: Medium saves for it within 8 minutes of income, Hard
+  // A MIRV and a hydrogen bomb cost 36M: Medium saves for it within 8 minutes of income, Hard
   // within 5, Impossible within 6, and income earned so far counts twice as the current rate
   it.each([
     [Difficulty.Medium, 4, 0n, 1_500_000n],
-    [Difficulty.Medium, 4, 2_400_000n, 6_300_000n],
-    [Difficulty.Hard, 4, 3_700_000n, 1_500_000n],
-    [Difficulty.Hard, 4, 3_800_000n, 5_100_000n],
-    [Difficulty.Impossible, 5, 3_100_000n, 2_000_000n],
-    [Difficulty.Impossible, 5, 3_200_000n, 6_000_000n],
+    [Difficulty.Medium, 4, 2_300_000n, 6_300_000n],
+    [Difficulty.Hard, 4, 3_500_000n, 1_500_000n],
+    [Difficulty.Hard, 4, 3_600_000n, 5_100_000n],
+    [Difficulty.Impossible, 5, 2_900_000n, 2_000_000n],
+    [Difficulty.Impossible, 5, 3_000_000n, 6_000_000n],
   ])(
     "%s: with %i cities and %i gold earned in the first minute, the next city feels like %i",
     (difficulty, owned, income, perceived) => {

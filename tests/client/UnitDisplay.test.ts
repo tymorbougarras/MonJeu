@@ -20,6 +20,13 @@ import {
 } from "../../src/client/InputHandler";
 import { KEYBOARD_DETECTED_EVENT } from "../../src/client/Platform";
 
+/** A building of mine; as a silo, one with its missile ready. */
+const loadedSilo = {
+  isUnderConstruction: () => false,
+  missileTimerQueue: () => [],
+  level: () => 1,
+};
+
 function makeDisplay(
   ghostStructure: UnitType | null = null,
   disabledUnits: UnitType[] = [],
@@ -30,7 +37,7 @@ function makeDisplay(
     gold: () => 1000n,
     isAlive: () => true,
     units: (unitType: UnitType) =>
-      hasMissileSilo && unitType === UnitType.MissileSilo ? [{}] : [],
+      hasMissileSilo && unitType === UnitType.MissileSilo ? [loadedSilo] : [],
   };
   const eventBus = new EventBus();
   const display = document.createElement("unit-display") as UnitDisplay;
@@ -1691,7 +1698,7 @@ describe("UnitDisplay tiles", () => {
     const { display } = makeDisplay();
     try {
       // With a port and a silo, so no tile shows a lock in place of its count.
-      (display.game.myPlayer() as any).units = () => [{}];
+      (display.game.myPlayer() as any).units = () => [loadedSilo];
       display.requestUpdate();
       await display.updateComplete;
 
@@ -1739,7 +1746,7 @@ describe("why a unit cannot be built", () => {
     const player = display.game.myPlayer() as any;
     player.gold = vi.fn(() => gold);
     player.units = vi.fn((unitType: UnitType) =>
-      owned.includes(unitType) ? [{}] : [],
+      owned.includes(unitType) ? [loadedSilo] : [],
     );
     (display as any).playerBuildables = [
       { type: UnitType.City, cost: 1000n },
@@ -1937,7 +1944,8 @@ describe("why a unit cannot be built", () => {
       display.requestUpdate();
       await display.updateComplete;
       expect(player.gold).toHaveBeenCalledTimes(1);
-      expect(player.units).toHaveBeenCalledTimes(2);
+      // The silos once more, for the reload the nuclear menu counts down.
+      expect(player.units).toHaveBeenCalledTimes(3);
     } finally {
       display.remove();
     }
@@ -2168,7 +2176,7 @@ describe("what a build tile holds", () => {
         await own(display, 1000n);
         const player = display.game.myPlayer() as any;
         player.units = (type?: UnitType) =>
-          type === UnitType.MissileSilo ? [{}] : [];
+          type === UnitType.MissileSilo ? [loadedSilo] : [];
         display.requestUpdate();
         await display.updateComplete;
 

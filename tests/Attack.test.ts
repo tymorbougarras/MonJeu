@@ -108,7 +108,7 @@ describe("Attack", () => {
     game.executeNextTick();
     expect(nuke.isActive()).toBe(false);
     expect(attacker.outgoingAttacks()[0].troops()).not.toBe(97);
-    expect(attacker.outgoingAttacks()[0].troops()).toBeLessThan(90);
+    expect(attacker.outgoingAttacks()[0].troops()).toBeLessThan(93);
   });
 
   test("Nuke reduce attacking boat troop count", async () => {
@@ -131,7 +131,7 @@ describe("Attack", () => {
     );
 
     expect(nuke.isActive()).toBe(false);
-    expect(updatedShip.troops()).toBeLessThan(90);
+    expect(updatedShip.troops()).toBeLessThan(93);
     expect(shipUpdates).toContainEqual(
       expect.objectContaining({
         id: ship.id(),

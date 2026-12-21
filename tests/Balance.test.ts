@@ -100,7 +100,7 @@ describe("in a game", () => {
     expect(silo(game, me, 1)).toBe(3_000_000n);
     const sam = game.config().unitInfo(UnitType.SAMLauncher).cost(game, me, 0);
     const atom = game.config().unitInfo(UnitType.AtomBomb).cost(game, me, 0);
-    expect(sam).toBeLessThan(atom);
+    expect(sam).toBeLessThanOrEqual(atom);
   });
 
   it("conquest takes 30% of the loser's gold", async () => {

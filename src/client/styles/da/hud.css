@@ -147,6 +147,8 @@ body.in-game {
   --da-surface-color: rgb(247 250 254 / 0.97);
 }
 :root[data-da="crise"] body.in-game {
+  /* Square like its panels: the corner brackets have to sit on a corner. */
+  --da-dock-radius: var(--da-radius-lg);
   --da-surface: linear-gradient(
     180deg,
     rgb(17 23 35 / 0.97),
@@ -344,7 +346,7 @@ onboarding-overlay {
   /* The replay controls hang under the clock. */
   body.in-game replay-panel {
     position: fixed;
-    top: calc(76px + env(safe-area-inset-top));
+    top: calc(76px + var(--sov-doom-h, 0px) + env(safe-area-inset-top));
     right: calc(14px + env(safe-area-inset-right));
     z-index: 1000;
   }
@@ -353,6 +355,10 @@ onboarding-overlay {
      the messages move down for it. */
   body.in-game:has(replay-panel > div) {
     --sov-speed-h: 84px;
+  }
+  /* The Sudden death card, when that rule is on, stands over them all. */
+  body.in-game:has(doomsday-clock-panel > div) {
+    --sov-doom-h: 104px;
   }
 
   /* Warnings (low performance…) beside the build dock, under its open list,

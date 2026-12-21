@@ -463,7 +463,7 @@ export class EngineConfig extends Config {
           UnitType.DefensePost,
         );
       case UnitType.SAMLauncher:
-        // Cheaper than the atom bomb it stops.
+        // The first costs what the atom bomb it stops does.
         return this.costWrapper(
           (numUnits: number) => Math.min(3_000_000, (numUnits + 1) * 1_000_000),
           UnitType.SAMLauncher,

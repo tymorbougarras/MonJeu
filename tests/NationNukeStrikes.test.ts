@@ -139,6 +139,11 @@ function setTroops(
   human.addTroops(humanTroops - human.troops());
 }
 
+/** Its bombs in the air: an atom bomb, or a hydrogen one where the blast fits. */
+function bombsOf(player: Player) {
+  return player.units(UnitType.AtomBomb, UnitType.HydrogenBomb);
+}
+
 function attacksOn(attacker: Player, target: Player) {
   return attacker.outgoingAttacks().filter((a) => a.target() === target);
 }
@@ -156,14 +161,10 @@ describe("Nation strike nukes", () => {
       let landedAt: number | null = null;
       let attackedAt: number | null = null;
       for (let i = 0; i < 300 && attackedAt === null; i++) {
-        const inFlight = nation.units(UnitType.AtomBomb).length;
+        const inFlight = bombsOf(nation).length;
         game.executeNextTick();
         nukeBehavior.followUpStrikes();
-        if (
-          landedAt === null &&
-          inFlight > 0 &&
-          nation.units(UnitType.AtomBomb).length === 0
-        ) {
+        if (landedAt === null && inFlight > 0 && bombsOf(nation).length === 0) {
           landedAt = game.ticks();
         }
         if (attacksOn(nation, human).length > 0) attackedAt = game.ticks();
@@ -187,7 +188,7 @@ describe("Nation strike nukes", () => {
     nukeBehavior.maybeSendNuke();
     game.executeNextTick();
     game.executeNextTick();
-    const [bomb] = nation.units(UnitType.AtomBomb);
+    const [bomb] = bombsOf(nation);
     expect(bomb).toBeDefined();
     bomb.delete();
     for (let i = 0; i < 20; i++) {
@@ -447,12 +448,12 @@ describe("Nation strike nukes", () => {
 
 describe("Nation nuke saving", () => {
   // With the human on 85% of the land, a MIRV is worth saving for. Easy & Medium, and team games,
-  // never forget; Hard & Impossible take 3000 ticks to get back to the real 750k
+  // never forget; Hard & Impossible take 3000 ticks to get back to the real 1M
   it.each([
     [Difficulty.Medium, false, 3000, 10_000_000n],
     [Difficulty.Hard, false, 0, 10_000_000n],
-    [Difficulty.Hard, false, 1500, 5_750_000n],
-    [Difficulty.Impossible, false, 3000, 1_500_000n],
+    [Difficulty.Hard, false, 1500, 5_500_000n],
+    [Difficulty.Impossible, false, 3000, 1_000_000n],
     [Difficulty.Hard, true, 3000, 10_000_000n],
   ])(
     "%s, teams: %s, %i ticks after a launch, an atom bomb that felt like 10M feels like %i",
@@ -482,7 +483,7 @@ describe("Nation nuke saving", () => {
     nukeBehavior["sendNuke"](game.ref(150, 100), UnitType.AtomBomb, human);
 
     expect(nukeBehavior["getPerceivedNukeCost"](UnitType.AtomBomb)).toBe(
-      2_250_000n,
+      1_500_000n,
     );
   });
 

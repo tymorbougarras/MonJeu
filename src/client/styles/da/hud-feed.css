@@ -13,7 +13,8 @@
     left: auto !important;
     right: calc(14px + env(safe-area-inset-right));
     top: calc(
-      82px + var(--sov-speed-h, 0px) + env(safe-area-inset-top)
+      82px + var(--sov-doom-h, 0px) + var(--sov-speed-h, 0px) +
+        env(safe-area-inset-top)
     ) !important;
     transform: none !important;
     width: 340px;
@@ -26,8 +27,8 @@
   body.in-game #sov-feed {
     position: fixed !important;
     top: calc(
-      82px + var(--sov-speed-h, 0px) + var(--sov-fronts-h, 0px) +
-        env(safe-area-inset-top)
+      82px + var(--sov-doom-h, 0px) + var(--sov-speed-h, 0px) +
+        var(--sov-fronts-h, 0px) + env(safe-area-inset-top)
     );
     right: calc(14px + env(safe-area-inset-right));
     bottom: calc(var(--sov-rank-h, 210px) + var(--sov-rank-bottom) + 14px);
