@@ -7,6 +7,11 @@ See [Contributors](https://github.com/openfrontio/OpenFrontIO/graphs/contributor
 
 ## Map Data
 
+### Earth (World 4000)
+
+Relief images `resources/maps/world4000/w4k*.webp`: © OpenFront and Contributors  
+Licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Changed for SovNation: the "OPENFRONT" lettering in the bottom-right corner was removed.
+
 ### OpenStreetMap
 
 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)  
