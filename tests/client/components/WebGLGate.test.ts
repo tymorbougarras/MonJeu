@@ -78,6 +78,21 @@ describe("webgl-gate", () => {
     window.openfrontDesktop = { steam: {} };
     await mount("limited");
 
-    expect(gate!.textContent).toContain("Your browser is limiting WebGL");
+    expect(gate!.textContent).toContain("webgl_gate.limited.title");
   });
+
+  it.each<WebGLGateStatus>(["software", "unsupported", "blocked", "limited"])(
+    "has an en.json entry for every string on the web gate (%s)",
+    async (status) => {
+      await mount(status);
+      const keys = [...gate!.querySelectorAll("h2, h3, p, li, button")]
+        .map((el) => el.textContent!.trim())
+        // The browsers' own names are the same in every language.
+        .filter((text) => text.startsWith("webgl_gate."));
+      expect(keys.length).toBeGreaterThan(5);
+      for (const key of keys) {
+        expect(en).toHaveProperty(key);
+      }
+    },
+  );
 });

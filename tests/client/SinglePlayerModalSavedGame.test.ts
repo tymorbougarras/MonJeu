@@ -32,6 +32,9 @@ vi.mock("../../src/client/SavedGamesApi", async (importOriginal) => ({
   downloadSavedGame: api.downloadSavedGame,
 }));
 
+const local = vi.hoisted(() => ({ load: vi.fn(), find: vi.fn() }));
+vi.mock("../../src/client/LocalSavedGames", () => ({ localSavedGames: local }));
+
 const worker = vi.hoisted(() => ({ readSnapshotHeader: vi.fn() }));
 vi.mock("../../src/client/WorkerClient", () => ({
   readSnapshotHeader: worker.readSnapshotHeader,
@@ -116,6 +119,20 @@ describe("SinglePlayerModal saved games", () => {
     await modal.startSavedGame(SAVE_ID, false);
     expect(api.downloadSavedGame).toHaveBeenCalledWith(SAVE_ID, false);
     expect(events).toHaveLength(1);
+  });
+
+  it.each([
+    ["goes on in the automatic save it came from", true, SAVE_ID],
+    ["leaves a save the player made as it is", false, undefined],
+  ])("resumes a game kept in this browser and %s", async (_, auto, slot) => {
+    local.load.mockResolvedValue(SNAPSHOT);
+    local.find.mockResolvedValue({ id: SAVE_ID, auto });
+    const { modal, events } = createModal();
+    await modal.resumeLocalSave(SAVE_ID);
+    expect(api.downloadSavedGame).not.toHaveBeenCalled();
+    expect(events).toHaveLength(1);
+    expect(events[0].snapshot).toBe(SNAPSHOT);
+    expect(events[0].autosaveID).toBe(slot);
   });
 
   it("refuses a save that isn't a singleplayer game", async () => {

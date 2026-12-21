@@ -1,4 +1,3 @@
-import { CustomGameMap, GameType } from "@sovnation/engine-api/game/GameTypes";
 import "../../sovnation/DaChooser";
 import "../../sovnation/SovDayNight";
 import { GameConfig } from "@sovnation/engine-api/Schemas";
@@ -12,10 +11,12 @@ import { responseHasLinkedIdentity } from "../../AccountIdentity";
 import { ClientEnv } from "../../ClientEnv";
 import "../../components/OfIcon";
 import { Controller } from "../../Controller";
+import { canBeSaved, takeGameSave } from "../../GameSave";
 import {
   AlternateViewEvent,
   ToggleRenderDebugGuiEvent,
 } from "../../InputHandler";
+import { localSavedGames } from "../../LocalSavedGames";
 import { type SavedGameError, uploadSavedGame } from "../../SavedGamesApi";
 import { lastUserMeResponse } from "../../UserMeBroadcast";
 import type { UserSettingModal } from "../../UserSettingModal";
@@ -32,7 +33,7 @@ import {
   VISIBILITY_BADGE_CLASS,
 } from "../../utilities/LobbySettingsSummary";
 import { prefersReducedMotion } from "../../utilities/ReducedMotion";
-import { exitGame, getMapName, translateText } from "../../Utils";
+import { exitGame, translateText } from "../../Utils";
 import type { GameView } from "../../view/GameView";
 import { HUD_LABEL, hudModalHeader, hudSwitch } from "../HudModal";
 import { ghostLeave } from "./lib/ghostLeave";
@@ -272,22 +273,14 @@ export class SettingsModal extends LitElement implements Controller {
     this.closeModal({ keepPause: true });
   }
 
-  // Saves are kept on the player's account: singleplayer games only, and
-  // only for a signed-in account, since a guest's saves would be lost with
-  // the browser's session. Not the onboarding tutorial: its overlay keeps
-  // state a save doesn't carry, so a resumed one could get stuck. Not a
-  // scenario's Custom map either: a save doesn't carry its terrain, and after
-  // a reload no scenario is loaded to supply it.
+  // Saves are kept on the player's account, or in this browser for a player
+  // with none (LocalSavedGames.ts).
   private canSave(): boolean {
-    const game = this.game;
-    return (
-      game !== null &&
-      game.config().gameConfig().gameType === GameType.Singleplayer &&
-      game.config().gameConfig().tutorial !== true &&
-      game.config().gameConfig().gameMap !== CustomGameMap &&
-      !game.config().isReplay() &&
-      responseHasLinkedIdentity(lastUserMeResponse()?.response ?? false)
-    );
+    return this.game !== null && canBeSaved(this.game);
+  }
+
+  private savesToAccount(): boolean {
+    return responseHasLinkedIdentity(lastUserMeResponse()?.response ?? false);
   }
 
   private async onSaveButtonClick() {
@@ -296,13 +289,10 @@ export class SettingsModal extends LitElement implements Controller {
     this.saveStatus = "saving";
     try {
       // The menu has paused the game, so this is the moment the player sees.
-      const snapshot = await game.worker.snapshot(ClientEnv.gitCommit());
-      const map = game.config().gameConfig().gameMap;
-      const result = await uploadSavedGame(snapshot, {
-        name: defaultSaveName(getMapName(map) ?? map, new Date()),
-        map,
-        tick: game.ticks(),
-      });
+      const { snapshot, meta } = await takeGameSave(game);
+      const result = this.savesToAccount()
+        ? await uploadSavedGame(snapshot, meta)
+        : await localSavedGames.save(snapshot, meta);
       this.saveStatus = typeof result === "string" ? result : "saved";
     } catch (err) {
       console.warn("Failed to save the game", err);
@@ -315,7 +305,11 @@ export class SettingsModal extends LitElement implements Controller {
     const status = this.saveStatus;
     const desc =
       status === null
-        ? translateText("saved_games.save_desc")
+        ? translateText(
+            this.savesToAccount()
+              ? "saved_games.save_desc"
+              : "saved_games.save_desc_local",
+          )
         : translateText(`saved_games.save_status.${status}`);
     return html`
       <button
@@ -755,13 +749,4 @@ export class SettingsModal extends LitElement implements Controller {
       </div>
     `;
   }
-}
-
-/** "World 2026-10-19 14:05": the map and the local time, editable later. */
-export function defaultSaveName(mapName: string, at: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const date = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
-  const time = `${pad(at.getHours())}:${pad(at.getMinutes())}`;
-  // The API caps names at 64 characters.
-  return `${mapName.slice(0, 47)} ${date} ${time}`;
 }

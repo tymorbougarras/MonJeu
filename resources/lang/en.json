@@ -196,6 +196,11 @@
   "account_settings_modal": {
     "title": "Account Settings"
   },
+  "airlift": {
+    "capacity": "A plane carries up to {cap} troops per airport level, or {carrier} from a carrier, as far as {range} tiles.",
+    "sent": "Plane on its way with {troops} troops.",
+    "sent_full": "Plane on its way with {troops} troops, all it can carry."
+  },
   "army_front": {
     "them": "Facing {troops}",
     "you": "You {troops}"
@@ -1394,6 +1399,8 @@
   "events_display": {
     "about_to_expire": "Your alliance with {name} is about to expire!",
     "accept_alliance": "Accept",
+    "airlift_grounded": "Volcanic ash: your plane can't fly there for now.",
+    "airlift_returned": "Your plane couldn't land: {troops} troops are back.",
     "alliance_accepted": "accepted",
     "alliance_expired": "Your alliance with {name} expired",
     "alliance_nukes_destroyed_incoming": "{count, plural, one {# nuke launched by {name} was destroyed due to the alliance} other {# nukes launched by {name} were destroyed due to the alliance}}",
@@ -2803,7 +2810,7 @@
   },
   "operations": {
     "airlift_locked": "Needs an airport or an aircraft carrier.",
-    "armed_airlift": "Click where the planes should land. Esc cancels.",
+    "armed_airlift": "Click where the planes should land, within {range} tiles of an airport or a carrier. Esc cancels.",
     "armed_fleet": "Click the sea where the ships should go. Esc cancels.",
     "armed_march2": "Click where the army should go: your land, a border or the sea. Esc cancels.",
     "armies_hint": "Troops on the march (G, H, reinforcements)",
@@ -2811,7 +2818,7 @@
     "find_me_hint": "Back to my country",
     "fleet_locked": "You have no ships to send.",
     "hold_borders": "Back to the borders",
-    "how_airlift": "Click here, then click where the planes land.",
+    "how_airlift": "Click here, then click where the planes land. Up to {cap} troops per airport level, {range} tiles away.",
     "how_borders": "The whole army goes back to the borders.",
     "how_fleet": "Click here, pick your ships, then click the sea.",
     "how_march": "Hold G on your army: it follows the cursor.",
@@ -3268,12 +3275,15 @@
     "wait_minutes": "{m}m"
   },
   "refusal": {
+    "airlift_far": "Too far: your planes fly {range} tiles from an airport or a carrier.",
+    "airlift_no_base": "Build an airport or an aircraft carrier first.",
     "airlift_on_sea": "Troops land on the ground: click on land.",
     "ally": "This country is your ally.",
     "bomb_hits_you": "This bomb would hit your own land: {tiles} tiles, {buildings} buildings.",
     "bomb_target": "This bomb can't be fired there.",
     "farm_plain": "Farms only grow on plains.",
     "fleet_on_land": "Ships stay at sea: click on the water.",
+    "globe": "Zoom in first: from this far, a click can't aim.",
     "gold": "Not enough gold: {missing} short.",
     "impassable": "Nobody can cross this land.",
     "mirv_target": "Aim at a country's land.",
@@ -3391,6 +3401,7 @@
     "title": "Rewards"
   },
   "saved_games": {
+    "auto_badge": "Automatic",
     "code_placeholder": "Paste a shared game link or code",
     "copy_link": "Copy link",
     "delete": "Delete",
@@ -3417,6 +3428,7 @@
     "rename": "Rename",
     "rename_save": "Save",
     "save_desc": "Save this game to your account to continue it later",
+    "save_desc_local": "Keep this game in this browser to continue it later",
     "save_label": "Save game",
     "save_status": {
       "limit": "You've reached the saved game limit. Delete one from the Solo menu first.",
@@ -3699,6 +3711,8 @@
       "dossier_stamp": "Confidential",
       "join_short": "Join",
       "learn": "Learn by playing",
+      "resume": "Resume your game",
+      "resume_line": "{time} played · saved {date}",
       "tagline_atlas": "Conquer the Earth, one province at a time. Alone against {n} nations, or with friends.",
       "tagline_crise": "Conquer the Earth, one province at a time. Read the map, pick your fronts, strike at the right moment.",
       "tagline_dossier": "File no. 001: the conquest of the Earth, one province at a time."
@@ -4468,6 +4482,65 @@
     "verified_use": "Use verified",
     "verified_use_custom": "Switch back to a custom name",
     "verified_use_hint": "Play under your verified account name"
+  },
+  "webgl_gate": {
+    "blocked": {
+      "intro": "Your graphics card reset during a game, and your browser has stopped this site from using it until the browser restarts. Your device supports the game; a restart clears this:",
+      "note_1": "If it keeps happening, update your graphics drivers and close other tabs that use a lot of graphics (games, video, maps) while you play.",
+      "note_2": "Lowering the in-game graphics settings also makes it less likely.",
+      "restart": "Restart your browser",
+      "step_1": "Close every window of your browser, not just this tab.",
+      "step_2": "Open it again and come back to this page.",
+      "title": "Your browser paused graphics for this site"
+    },
+    "chrome": {
+      "step_1": "Click the three dots in the top-right corner and select Settings.",
+      "step_2": "Click System on the left menu.",
+      "step_3": "Toggle on \"Use graphics/hardware acceleration when available\".",
+      "step_4": "Relaunch your browser.",
+      "step_5": "Type chrome://flags into your address bar and press Enter.",
+      "step_6": "Search for WebGL in the flags search bar.",
+      "step_7": "Set \"WebGL Draft Extensions\" (and \"WebGL Developer Extensions\", if shown) to Enabled.",
+      "step_8": "Click Relaunch to apply the changes."
+    },
+    "continue": "Continue anyway",
+    "edge": {
+      "step_1": "Click the three dots in the top-right corner and choose Settings.",
+      "step_2": "Select \"System and performance\" on the left menu.",
+      "step_3": "Ensure \"Use hardware acceleration when available\" is toggled on.",
+      "step_4": "Go to edge://flags in your address bar and press Enter.",
+      "step_5": "Search for WebGL and set \"WebGL Draft Extensions\" to Enabled.",
+      "step_6": "Click Restart to apply."
+    },
+    "firefox": {
+      "step_1": "Type about:config in the address bar and press Enter (accept any warning prompts).",
+      "step_2": "Search for webgl.disabled and ensure the value is set to false.",
+      "step_3": "Search for webgl.force-enabled and toggle the value to true.",
+      "step_4": "Restart your browser."
+    },
+    "limited": {
+      "intro": "A privacy setting is capping WebGL texture sizes below what the game needs, so the map may render with black areas. This is usually \"resist fingerprinting\" protection, which is on by default in some Firefox-based browsers. Here is how to exempt this site:",
+      "note_1": "This keeps fingerprinting protection active everywhere else: only this site is exempted.",
+      "note_2": "Alternatively, set privacy.resistFingerprinting to false to turn the protection off entirely.",
+      "step_1": "Type about:config in the address bar and press Enter (accept any warning prompts).",
+      "step_2": "Search for privacy.resistFingerprinting.exemptedDomains.",
+      "step_3": "Add {host} to the value (comma-separated if other domains are already listed).",
+      "step_4": "Restart your browser.",
+      "title": "Your browser is limiting WebGL"
+    },
+    "notes": "Notes",
+    "safari": {
+      "note_1": "Mac: WebGL is on by default. If it has been restricted, open Safari > Settings (or Preferences) > Websites > WebGL and set WebGL to Allow or On for this site or globally.",
+      "note_2": "iPhone/iPad: WebGL is natively supported and always on for iOS 8 and later."
+    },
+    "software": {
+      "intro": "Your browser is rendering without GPU acceleration, so the game can't run smoothly. Here is how to activate it across the most popular web browsers:",
+      "title": "Hardware acceleration is off"
+    },
+    "unsupported": {
+      "intro": "Your browser doesn't support WebGL2, which this game requires. Here is how to enable it across the most popular web browsers:",
+      "title": "WebGL2 not supported"
+    }
   },
   "win_modal": {
     "conquered_by": "Conquered by {name}",

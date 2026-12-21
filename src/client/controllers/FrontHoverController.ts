@@ -15,6 +15,7 @@ import {
   FRONT_SEARCH_RADIUS,
   frontSegment,
 } from "@sovnation/engine-lib/game/Front";
+import { spawnImmunityBlocksAttack } from "@sovnation/engine-lib/game/SpawnImmunity";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
 import { ArmyHoldEvent, MouseMoveEvent } from "../InputHandler";
@@ -40,13 +41,14 @@ export function frontHoverRadius(scale: number): number {
  * Who a press at `tile` attacks: the owner of the land there when it is
  * attackable, or, on the player's own land, the attackable neighbour whose
  * border is nearest within `radius` (0 for the wilderness). Null when the
- * press attacks nobody.
+ * press attacks nobody. `building`: a build menu is open.
  */
 export function frontTargetNear(
   game: GameView,
   me: PlayerView,
   tile: TileRef,
   radius: number,
+  building = false,
 ): number | null {
   if (!game.isLand(tile) || game.isImpassable(tile)) return null;
   const mine = me.smallID();
@@ -57,11 +59,15 @@ export function frontTargetNear(
     return (
       other.isPlayer() &&
       !me.isFriendly(other as PlayerView) &&
-      !(other as PlayerView).isFriendly(me)
+      !(other as PlayerView).isFriendly(me) &&
+      // The opening truce: a border nobody can cross yet is not a button.
+      !spawnImmunityBlocksAttack(me, other as PlayerView, game)
     );
   };
   const owner = game.ownerID(tile);
   if (owner !== mine) return attackable(owner) ? owner : null;
+  // Choosing what to build: a press on our own land is not an attack.
+  if (building) return null;
   // Own land: the nearest of our border tiles with attackable land beside.
   const fx = game.x(tile);
   const fy = game.y(tile);
@@ -165,7 +171,13 @@ export class FrontHoverController implements Controller {
     const tile = this.game.ref(cell.x, cell.y);
     const scale = this.transformHandler.scale;
     const radius = frontHoverRadius(scale);
-    const target = frontTargetNear(this.game, me, tile, radius);
+    const target = frontTargetNear(
+      this.game,
+      me,
+      tile,
+      radius,
+      (ui.buildCategory ?? null) !== null,
+    );
     if (target === null) {
       this.clear();
       return;

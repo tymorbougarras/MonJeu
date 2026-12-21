@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ uploadSavedGame: vi.fn() }));
 vi.mock("../../src/client/SavedGamesApi", () => api);
+const local = vi.hoisted(() => ({ save: vi.fn() }));
+vi.mock("../../src/client/LocalSavedGames", () => ({ localSavedGames: local }));
 
 // The page's bootstrap config isn't there under jsdom.
 vi.mock("../../src/client/ClientEnv", async (importOriginal) => {
@@ -19,8 +21,8 @@ vi.mock("../../src/client/AccountIdentity", () => ({
 }));
 
 import { gamePortal } from "../../src/client/GamePortal";
+import { defaultSaveName } from "../../src/client/GameSave";
 import {
-  defaultSaveName,
   SettingsModal,
   ShowSettingsModalEvent,
 } from "../../src/client/hud/layers/SettingsModal";
@@ -72,6 +74,7 @@ describe("in-game menu: save game", () => {
   beforeEach(async () => {
     identity.linked = true;
     api.uploadSavedGame.mockReset();
+    local.save.mockReset();
     vi.spyOn(gamePortal, "gameplayStop").mockImplementation(async () => {});
     vi.spyOn(gamePortal, "gameplayStart").mockImplementation(async () => {});
     menu = document.createElement("settings-modal") as TestMenu;
@@ -101,10 +104,20 @@ describe("in-game menu: save game", () => {
     expect(saveRow()).toBeNull();
   });
 
-  it("is not offered to a guest, whose saves would be lost", async () => {
+  it("keeps a guest's game in this browser", async () => {
     identity.linked = false;
+    local.save.mockResolvedValue({ id: "x" });
     await open(fakeGame().game);
-    expect(saveRow()).toBeNull();
+    expect(status()).toBe("saved_games.save_desc_local");
+
+    saveRow()!.click();
+    await vi.waitFor(() =>
+      expect(status()).toBe("saved_games.save_status.saved"),
+    );
+    const [bytes, meta] = local.save.mock.calls[0];
+    expect(bytes).toBe(SNAPSHOT);
+    expect(meta.tick).toBe(1234);
+    expect(api.uploadSavedGame).not.toHaveBeenCalled();
   });
 
   it("snapshots the game and uploads it under the map's name", async () => {

@@ -754,6 +754,26 @@ sov-home {
   background: none;
 }
 
+/* An unfinished solo game to go back to. */
+.da-home-resume {
+  justify-content: flex-start;
+  min-height: 62px;
+  padding: 0 16px;
+  margin-top: 6px;
+  gap: 14px;
+  text-align: left;
+  border-radius: calc(var(--da-radius) - 6px);
+}
+.da-home-resume .da-ic {
+  color: var(--da-acc);
+}
+.da-home-resume .da-play-text b {
+  font-size: 17px;
+}
+.da-home-resume + .da-play {
+  margin-top: -2px;
+}
+
 /* Solo. */
 .da-play {
   display: flex;

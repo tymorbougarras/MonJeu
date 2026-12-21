@@ -1,6 +1,10 @@
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { renderTroops } from "@sovnation/engine-lib/Format";
+import {
+  AIRLIFT_RANGE,
+  AIRLIFT_TROOPS_PER_LEVEL,
+} from "@sovnation/engine-lib/game/Airlift";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { html, LitElement, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
@@ -23,6 +27,12 @@ import { smoothFold } from "./lib/ghostLeave";
 
 const FLEET_KINDS: FleetKind[] = ["warships", "carriers", "submarines", "all"];
 const FLEET_PERCENTS = [25, 50, 75, 100] as const;
+
+/** The airlift's numbers, from the rules themselves. */
+const AIRLIFT_FACTS = {
+  cap: renderTroops(AIRLIFT_TROOPS_PER_LEVEL),
+  range: AIRLIFT_RANGE,
+};
 
 /** Which order the panel has armed: the next click on the map carries it. */
 type Armed = "march" | "airlift" | "fleet" | null;
@@ -245,6 +255,7 @@ export class OperationsPanel extends LitElement implements Controller {
                       hasAirBase
                         ? "operations.how_airlift"
                         : "operations.airlift_locked",
+                      AIRLIFT_FACTS,
                     ),
                     () => this.arm("airlift"),
                     { pressed: armed === "airlift", disabled: !hasAirBase },
@@ -299,6 +310,7 @@ export class OperationsPanel extends LitElement implements Controller {
                             armed === "march"
                               ? "operations.armed_march2"
                               : `operations.armed_${armed}`,
+                            AIRLIFT_FACTS,
                           )}
                         </p>`
                       : nothing

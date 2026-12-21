@@ -2,8 +2,10 @@ import { LitElement, html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import manifest from "resources/maps/world4000/manifest.json";
 import { whenModalLoaded } from "../LazyModals";
+import { type LocalSavedGame, localSavedGames } from "../LocalSavedGames";
+import type { SinglePlayerModal } from "../SinglePlayerModal";
 import type { UsernameInput } from "../UsernameInput";
-import { translateText } from "../Utils";
+import { renderDuration, translateText } from "../Utils";
 import { currentDa, onDaChange, type Da } from "./Da";
 import { DA_GLOBE, daIcon } from "./DaIcons";
 import { PLAY_AGAIN_KEY } from "./PlayAgain";
@@ -23,6 +25,8 @@ const NATIONS = (manifest.nations as unknown[]).length;
 @customElement("sov-home")
 export class SovHome extends LitElement {
   @state() private da: Da = currentDa();
+  /** The last solo game left unfinished in this browser. */
+  @state() private unfinished: LocalSavedGame | null = null;
   private stopDa?: () => void;
 
   createRenderRoot() {
@@ -32,6 +36,7 @@ export class SovHome extends LitElement {
   connectedCallback(): void {
     super.connectedCallback();
     this.stopDa = onDaChange((da) => (this.da = da));
+    void this.findUnfinished();
   }
 
   disconnectedCallback(): void {
@@ -51,6 +56,46 @@ export class SovHome extends LitElement {
     whenModalLoaded(tag, () => {
       (document.querySelector(tag) as { open?: () => void } | null)?.open?.();
     });
+  }
+
+  private async findUnfinished() {
+    const saves = await localSavedGames.list();
+    if (saves === false) return;
+    this.unfinished = saves.find((s) => s.auto) ?? null;
+  }
+
+  private resume = () => {
+    const save = this.unfinished;
+    if (save === null || !this.canPlay()) return;
+    whenModalLoaded("single-player-modal", () => {
+      const modal = document.querySelector("single-player-modal");
+      void (modal as SinglePlayerModal | null)?.resumeLocalSave(save.id);
+    });
+  };
+
+  private renderResume() {
+    const save = this.unfinished;
+    if (save === null) return nothing;
+    return html`<button
+      type="button"
+      class="da-btn da-home-resume"
+      data-resume-game
+      @click=${this.resume}
+    >
+      ${daIcon("hourglass", 18)}
+      <span class="da-play-text">
+        <b>${translateText("sovnation.home.resume")}</b>
+        <span
+          >${translateText("sovnation.home.resume_line", {
+            time: renderDuration(save.tick / 10),
+            date: new Date(save.createdAt).toLocaleString(undefined, {
+              dateStyle: "short",
+              timeStyle: "short",
+            }),
+          })}</span
+        >
+      </span>
+    </button>`;
   }
 
   private solo = () => this.open("single-player-modal");
@@ -148,6 +193,7 @@ export class SovHome extends LitElement {
           </div>
           <sov-country-picker></sov-country-picker>
 
+          ${this.renderResume()}
           <button type="button" class="da-play" @click=${this.solo}>
             <span class="da-play-icon">${daIcon("play", 22)}</span>
             <span class="da-play-text">
