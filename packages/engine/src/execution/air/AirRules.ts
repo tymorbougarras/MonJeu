@@ -1,6 +1,13 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import {
+  AIRLIFT_RANGE,
+  AIRLIFT_TROOPS_PER_LEVEL,
+  airliftCapacity,
+  isAirBase,
+  nearestAirBaseOf,
+} from "@sovnation/engine-lib/game/Airlift";
+import {
   CARGO_GOLD_SHARE,
   CARRIER_AIR_ZONE,
   CARRIER_FIGHTERS,
@@ -34,19 +41,13 @@ export const FIGHTER_BOMB_DIST = 5;
 export const CARGO_PLANE_SPEED = 2;
 /** Cargo planes pay this share of a trade ship's gold (see Balance). */
 export { CARGO_GOLD_SHARE };
+export { AIRLIFT_RANGE, AIRLIFT_TROOPS_PER_LEVEL, airliftCapacity, isAirBase };
 
-/** Farthest an airlift can drop troops from its airport or carrier. */
-export const AIRLIFT_RANGE = 350;
 export const AIRLIFT_SPEED = 1.5;
-/** Most troops one transport plane carries, per airport level. */
-export const AIRLIFT_TROOPS_PER_LEVEL = 20_000;
 /** An airlift seizes the land this close (tiles) to its drop point at once. */
 export const AIRDROP_RADIUS = 4;
 /** Share of an airlift's troops that digs in on the drop zone to hold it. */
 export const AIRDROP_HOLD = 0.35;
-/** Most troops one transport plane carries from a carrier. */
-export const CARRIER_AIRLIFT_TROOPS = 25_000;
-
 /** A carrier moves one tile every this many ticks (warships: every tick). */
 export const CARRIER_TICKS_PER_TILE = 2;
 
@@ -61,43 +62,17 @@ export function isHostile(a: Player, b: Player): boolean {
   return a !== b && !a.isFriendly(b) && !a.isOnSameTeam(b);
 }
 
-/** An airport or carrier that can launch planes. */
-export function isAirBase(unit: Unit): boolean {
-  return (
-    unit.isActive() &&
-    !unit.isUnderConstruction() &&
-    (unit.type() === UnitType.Airport ||
-      unit.type() === UnitType.AircraftCarrier)
-  );
-}
-
-/** Most troops a transport plane from `base` carries. */
-export function airliftCapacity(base: Unit): number {
-  return base.type() === UnitType.AircraftCarrier
-    ? CARRIER_AIRLIFT_TROOPS
-    : AIRLIFT_TROOPS_PER_LEVEL * base.level();
-}
-
-/**
- * The owner's air base nearest `tile` within AIRLIFT_RANGE, or null.
- * Ties go to the lower unit id, so every client picks the same one.
- */
+/** The owner's air base nearest `tile` within AIRLIFT_RANGE, or null. */
 export function nearestAirBase(
   mg: Game,
   owner: Player,
   tile: TileRef,
 ): Unit | null {
-  let best: Unit | null = null;
-  let bestD = AIRLIFT_RANGE * AIRLIFT_RANGE + 1;
-  for (const base of owner.units(UnitType.Airport, UnitType.AircraftCarrier)) {
-    if (!isAirBase(base)) continue;
-    const d = mg.euclideanDistSquared(base.tile(), tile);
-    if (d < bestD || (d === bestD && best !== null && base.id() < best.id())) {
-      best = base;
-      bestD = d;
-    }
-  }
-  return best;
+  return nearestAirBaseOf(
+    mg,
+    owner.units(UnitType.Airport, UnitType.AircraftCarrier),
+    tile,
+  );
 }
 
 /**

@@ -103,9 +103,12 @@ describe("air power", () => {
   test("an airlift into the wilderness lands and attacks from there", () => {
     airport(me, 30, 30);
     executeTicks(game, 2);
+    me.addTroops(AIRLIFT_TROOPS_PER_LEVEL * 2);
     const pool = me.troops();
     const drop = game.ref(100, 30);
-    game.addExecution(new AirliftExecution(me, drop, 50_000));
+    game.addExecution(
+      new AirliftExecution(me, drop, AIRLIFT_TROOPS_PER_LEVEL * 1.5),
+    );
     executeTicks(game, 2);
     const [plane] = me.units(UnitType.TransportPlane);
     // Capped by the airport's level.
@@ -122,8 +125,11 @@ describe("air power", () => {
     rect(them, 80, 10, 140, 60);
     airport(me, 30, 30);
     executeTicks(game, 2);
+    me.addTroops(AIRLIFT_TROOPS_PER_LEVEL * 2);
     const drop = game.ref(100, 30);
-    game.addExecution(new AirliftExecution(me, drop, 50_000));
+    game.addExecution(
+      new AirliftExecution(me, drop, AIRLIFT_TROOPS_PER_LEVEL * 1.5),
+    );
     executeTicks(game, 2);
     const inFlight = me.troops();
     executeTicks(game, 60);

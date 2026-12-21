@@ -74,6 +74,11 @@ export class AirliftExecution implements Execution {
       worldEventFlagAt(mg, events, this.dst, mg.ticks(), "groundsAir") ||
       worldEventFlagAt(mg, events, base.tile(), mg.ticks(), "groundsAir")
     ) {
+      mg.displayMessage(
+        "events_display.airlift_grounded",
+        MessageType.ATTACK_CANCELLED,
+        this.owner_.id(),
+      );
       this.active = false;
       return;
     }

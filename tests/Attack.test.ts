@@ -462,6 +462,19 @@ describe("Attack immunity", () => {
     expect(playerA.outgoingAttacks()).toHaveLength(0);
   });
 
+  test("An attack the immunity refuses doesn't cut the trade", async () => {
+    game.addExecution(new AttackExecution(null, playerA, "playerB_id", null));
+    game.executeNextTick();
+    expect(playerA.outgoingAttacks()).toHaveLength(0);
+    expect(playerB.hasEmbargoAgainst(playerA)).toBe(false);
+    expect(playerA.canTrade(playerB)).toBe(true);
+    // Once it is over, the attack does.
+    waitForImmunityToEnd();
+    game.addExecution(new AttackExecution(null, playerA, "playerB_id", null));
+    game.executeNextTick();
+    expect(playerB.hasEmbargoAgainst(playerA)).toBe(true);
+  });
+
   test("Should be able to attack after immunity phase", async () => {
     waitForImmunityToEnd();
     // Player A attacks Player B
