@@ -679,7 +679,7 @@
     "low_troops_warning": "Vous avez très peu de troupes - Vous devriez toujours garder des troupes pour la défense.",
     "teammate_afk_neighbor_info": "Vous pouvez attaquer les joueurs de votre équipe déconnectés.",
     "traitor_neighbor_info": "Vous pouvez trahir quelqu'un en état de trahison sans risquer d'avoir le debuff de traître vous-même.",
-    "attack_ratio_button": "Part d'attaque : {percent} %"
+    "attack_ratio_button": "Part d'attaque : {percent} %"
   },
   "cosmetics": {
     "adfree": "Sans publicités à vie !",
@@ -1266,7 +1266,7 @@
     "tutorial_desc": "Dix conseils courts dans une vraie partie. Elle se met en pause pendant que vous lisez.",
     "goal": {
       "title": "Le but",
-      "win": "Tenez {pct} % des terres du monde, avec {lead} points d'avance sur le pays suivant : la partie est gagnée aussitôt.",
+      "win": "Tenez {pct} % des terres du monde, avec {lead} points d'avance sur le pays suivant : la partie est gagnée aussitôt.",
       "finale": "À partir de la minute {minute}, c'est la finale : la part nécessaire baisse chaque minute et la plus grande puissance finit par gagner. Ne laissez jamais un autre pays prendre le large.",
       "lose": "Sans terres, vous êtes éliminé. Votre part et celle du premier sont toujours affichées en haut de l'écran."
     },
@@ -1896,16 +1896,16 @@
     "won_title": "Vous avez gagné !"
   },
   "overtime": {
-    "first_place": "En tête : {name} {pct} %",
+    "first_place": "En tête : {name} {pct} %",
     "started": "La finale commence ! La part de terres nécessaire pour gagner baisse maintenant chaque minute : la plus grande puissance l'emportera.",
     "title": "Finale",
-    "to_win": "Tenir > {pct} %",
+    "to_win": "Tenir > {pct} %",
     "goal": "Objectif",
-    "goal_hint": "Tenez plus de {pct} % des terres du monde pour gagner. À partir de la minute {minute}, la part nécessaire baisse de {drop} points par minute : la plus grande puissance finit par l'emporter.",
-    "goal_hint_fixed": "Tenez plus de {pct} % des terres du monde pour gagner.",
-    "you": "Vous {pct} %",
+    "goal_hint": "Tenez plus de {pct} % des terres du monde pour gagner. À partir de la minute {minute}, la part nécessaire baisse de {drop} points par minute : la plus grande puissance finit par l'emporter.",
+    "goal_hint_fixed": "Tenez plus de {pct} % des terres du monde pour gagner.",
+    "you": "Vous {pct} %",
     "rivals": "Grandes puissances de la partie",
-    "goal_hint_lead": "Tenez plus de {pct} % des terres du monde, avec {lead} points d'avance sur le pays suivant, pour gagner. À partir de la minute {minute}, c'est la finale : l'avance ne compte plus et la part nécessaire baisse de {drop} points par minute."
+    "goal_hint_lead": "Tenez plus de {pct} % des terres du monde, avec {lead} points d'avance sur le pays suivant, pour gagner. À partir de la minute {minute}, c'est la finale : l'avance ne compte plus et la part nécessaire baisse de {drop} points par minute."
   },
   "performance_overlay": {
     "avg_60s": "Moy. (60s):",
@@ -3131,7 +3131,7 @@
       "tagline_crise": "Conquérez la Terre, une province à la fois. Lisez la carte, choisissez vos fronts, frappez au bon moment.",
       "chip_nations": "{n} nations",
       "chip_length": "45–60 min",
-      "chip_goal": "Tenir 25 %",
+      "chip_goal": "Tenir 25 %",
       "learn": "Apprendre en jouant",
       "join_short": "Rejoindre",
       "dossier_stamp": "Confidentiel",
@@ -3145,9 +3145,9 @@
     },
     "hud": {
       "build_hint": "Cliquez sur vos terres pour le placer. Échap ferme la liste.",
-      "goal_leader": "{name} {pct} % (en tête)",
+      "goal_leader": "{name} {pct} % (en tête)",
       "gold_per_min": "+{n}/min",
-      "rank": "#{rank} / {total} · {pct} % des terres",
+      "rank": "#{rank} / {total} · {pct} % des terres",
       "ranking": "Classement",
       "ranking_land": "terres",
       "send_attack": "Envoyer à l'attaque",
@@ -3503,7 +3503,7 @@
   },
   "build_fact": {
     "city": "+{troops} soldats au maximum",
-    "farm": "Vos soldats reviennent {percent} % plus vite",
+    "farm": "Vos soldats reviennent {percent} % plus vite",
     "factory": "Des trains : de l'or à chaque ville et port de la ligne",
     "port": "Navires marchands : plus loin ils vont, plus ils rapportent",
     "airport": "Avions-cargos, et ponts aériens pour vos troupes",

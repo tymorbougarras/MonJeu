@@ -16,7 +16,7 @@ import { NukeExecution } from "@sovnation/engine/execution/NukeExecution";
 import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
 
-const HYDRO_PRICE = 8_000_000n;
+const HYDRO_PRICE = 6_000_000n;
 
 /**
  * Full-height stripes on the 200x200 all-land map, left to right:

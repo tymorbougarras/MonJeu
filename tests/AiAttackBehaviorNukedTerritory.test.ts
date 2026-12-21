@@ -326,7 +326,7 @@ describe("NationAttackBehavior - nuked territory early-out", () => {
       // Cities lift the nation's max troops above its army
       for (const tile of Array.from(nation.tiles()).slice(0, 4)) {
         const city = nation.buildUnit(UnitType.City, tile, {});
-        for (let i = 0; i < 4; i++) city.increaseLevel();
+        for (let i = 0; i < 7; i++) city.increaseLevel();
       }
       expect(nation.troops()).toBeLessThan(game.config().maxTroops(nation));
       // Starting troops (Impossible nation / infinite-troops human baseline)

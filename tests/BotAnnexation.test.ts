@@ -192,7 +192,7 @@ describe("Bot annexation", () => {
       // Cities lift the nation's max troops above its army
       for (const tile of Array.from(nation.tiles()).slice(0, 3)) {
         const city = nation.buildUnit(UnitType.City, tile, {});
-        for (let i = 0; i < 3; i++) city.increaseLevel();
+        for (let i = 0; i < 5; i++) city.increaseLevel();
       }
       nation.setTroops(2_000_000);
       expect(game.config().maxTroops(nation)).toBeGreaterThan(2_000_000);

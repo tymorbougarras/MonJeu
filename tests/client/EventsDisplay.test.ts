@@ -39,6 +39,7 @@ function player(smallID: number) {
     isTraitor: () => false,
     getTraitorRemainingTicks: () => 0,
     isRequestingAllianceWith: () => false,
+    troops: () => 10_000,
     incomingAttacks: (): AttackUpdate[] => [],
     attackClusteredPositions: async () => [{ positions: [{ x: 7, y: 9 }] }],
   };
@@ -131,6 +132,8 @@ describe("events-display", () => {
         "events_display.atom_bomb_inbound": "{name} - atom bomb inbound",
         "events_display.atom_bomb_inbound_count":
           "{name} - {count, plural, other {# atom bombs}} inbound",
+        "events_display.attack_reinforcements_coming":
+          en.events_display.attack_reinforcements_coming,
         "events_display.betrayal_debuff_ends":
           "{time} seconds left until betrayal debuff ends",
         "events_display.log_label": "Game events",
@@ -974,6 +977,24 @@ describe("events-display", () => {
       expect(captured.textContent).not.toContain("RealName");
       expect(strong(captured)).toEqual(["Player2"]);
       expect(strong(rowSaying("without a key"))).toEqual([]);
+    });
+
+    it("keeps one line for my troops on the march, however many orders", async () => {
+      const order = (troops: string, coming: string) =>
+        feed().onDisplayMessageEvent({
+          type: GameUpdateType.DisplayEvent,
+          message: "events_display.attack_reinforcements_coming",
+          messageType: MessageType.ATTACK_REQUEST,
+          playerID: ME,
+          params: { troops, coming },
+        });
+      order("1K", "20K");
+      await advanceTo(1);
+      order("2K", "35K");
+      await advanceTo(2);
+      const lines = rows().filter((r) => r.textContent?.includes("35K"));
+      expect(lines).toHaveLength(1);
+      expect(rows().some((r) => r.textContent?.includes("20K"))).toBe(false);
     });
 
     it("keeps a right-to-left name from reordering the sentence", async () => {
@@ -1851,6 +1872,17 @@ describe("events-display", () => {
       await Promise.resolve();
       await Promise.resolve();
       expect(goToPosition.map((e) => [e.x, e.y])).toEqual([[7, 9]]);
+    });
+
+    it("keeps quiet about a handful of soldiers until more march in", async () => {
+      under([{ ...attack("a1"), troops: 50 }]);
+      await advanceTo(1);
+      expect(rows().some((r) => r.textContent?.includes("attacking"))).toBe(
+        false,
+      );
+      under([{ ...attack("a1"), troops: 500 }]);
+      await advanceTo(2);
+      expect(rowSaying("is attacking you")).toBeDefined();
     });
 
     it("tells of each attack once, and of one attacker once in 15 s", async () => {

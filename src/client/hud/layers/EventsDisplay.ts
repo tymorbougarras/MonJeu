@@ -81,6 +81,8 @@ interface GameEvent {
   missileGroup?: InboundMissileGroup;
   /** Set on the line that stands for every trade ship of mine captured lately. */
   captureGroup?: CapturedShipsGroup;
+  /** How many of my soldiers march to a front: the next order updates it. */
+  marching?: boolean;
   /**
    * Set on the row of my own alliance request once the game has the
    * request: the tick it was made. The row then lives as long as it does.
@@ -118,6 +120,13 @@ interface CapturedShipsGroup {
 // The capture line names this many capturers. With more, it names the two
 // that took the most and counts the rest.
 const CAPTURERS_NAMED = 3;
+/** What an order to attack answers while part of the troops is on its way. */
+const MARCHING_KEYS: ReadonlySet<string> = new Set([
+  "events_display.attack_troops_marching",
+  "events_display.attack_reinforcements_coming",
+]);
+/** A land attack smaller than this share of my troops raises no alert. */
+const ALERT_MIN_SHARE = 0.01;
 
 // A neighbour quiet for this long (2 minutes) is a new threat when their army
 // gathers on my border again.
@@ -938,10 +947,26 @@ export class EventsDisplay extends LitElement implements Controller {
       text = sentence(event.message, params, strong);
     }
 
+    // One line for the troops on the march, however many orders went out.
+    const marching = MARCHING_KEYS.has(event.message);
+    if (marching) {
+      const now = this.game.ticks();
+      const line = this.events.find(
+        (e) => e.marching && e.createdAt <= now && now - e.createdAt < 80,
+      );
+      if (line !== undefined) {
+        Object.assign(line, text, { createdAt: now });
+        this.events = [...this.events];
+        this.requestUpdate();
+        return;
+      }
+    }
+
     const unitView =
       event.unitID !== undefined ? this.game.unit(event.unitID) : undefined;
     this.addEvent({
       ...text,
+      marching,
       createdAt: this.game.ticks(),
       highlight: true,
       type: event.messageType,
@@ -1393,6 +1418,12 @@ export class EventsDisplay extends LitElement implements Controller {
     for (const attack of me.incomingAttacks()) {
       current.add(attack.id);
       if (this.seenAttacks.has(attack.id) || attack.retreating) continue;
+      // A handful of soldiers is no alarm; looked at again next tick, as an
+      // attack grows while its troops march in.
+      if (attack.troops < me.troops() * ALERT_MIN_SHARE) {
+        current.delete(attack.id);
+        continue;
+      }
       const found = this.game.playerBySmallID(attack.attackerID);
       if (!found.isPlayer()) continue;
       const attacker = found as PlayerView;

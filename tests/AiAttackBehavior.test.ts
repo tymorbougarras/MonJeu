@@ -7,6 +7,7 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameConfig } from "@sovnation/engine-api/Schemas";
+import { TROOPS_PER_CITY } from "@sovnation/engine-lib/game/Balance";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { DonateTroopsExecution } from "@sovnation/engine/execution/DonateTroopExecution";
@@ -778,7 +779,7 @@ describe("Rapport de force target choice - end-to-end via maybeAttack", () => {
     // Cities lift the attacker's max troops above the 5M it gets
     for (const tile of Array.from(attacker.tiles()).slice(0, 4)) {
       const city = attacker.buildUnit(UnitType.City, tile, {});
-      for (let i = 0; i < 4; i++) city.increaseLevel();
+      for (let i = 0; i < 7; i++) city.increaseLevel();
     }
     attacker.setTroops(5_000_000);
     expect(testGame.config().maxTroops(attacker)).toBeGreaterThan(5_000_000);
@@ -974,9 +975,9 @@ describe("Retaliation by difficulty - end-to-end via maybeAttack", () => {
       const { testGame, nation, enemy, other, behavior } =
         await setupRetaliation(difficulty);
 
-      nation.setTroops(380_000);
+      nation.setTroops(560_000);
       other.setTroops(20_000);
-      enemy.setTroops(250_000);
+      enemy.setTroops(330_000);
       attack(testGame, enemy, nation, 50_000);
 
       const incoming = nation
@@ -1174,8 +1175,8 @@ describe("City troops and expansion", () => {
     const config = game.config();
     expect(
       config.maxTroops(nation) - config.maxTroopsWithoutCities(nation),
-    ).toBe(30 * 250_000);
-    // A few percent of the 7.6M max troops, and below the trigger ratio of the max without cities
+    ).toBe(30 * TROOPS_PER_CITY);
+    // A few percent of the 4.6M max troops, and below the trigger ratio of the max without cities
     nation.setTroops(Math.floor(0.4 * config.maxTroopsWithoutCities(nation)));
     expect(behavior.sendAttack(game.terraNullius())).toBe(true);
     expect(sent()[0]["startTroops"]).toBeCloseTo(

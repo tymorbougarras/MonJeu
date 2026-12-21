@@ -10,6 +10,7 @@ function firstTick(resumedFromSave: boolean) {
   const panel = document.createElement("tutorial-panel") as TutorialPanel;
   panel.game = {
     config: () => ({ isReplay: () => false, gameConfig: () => ({}) }),
+    inSpawnPhase: () => false,
     myPlayer,
     resumedFromSave: () => resumedFromSave,
     setOwnSpawnRing: vi.fn(),

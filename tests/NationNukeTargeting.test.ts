@@ -404,7 +404,7 @@ describe("Nation nuke targets in team games", () => {
     expect(nukeBehavior(game, nation).findBestNukeTarget()?.id()).toBe("enemy");
   });
 
-  // Columns: our 20 tiles, our teammate's 40, then the enemy. A hydrogen bomb on (140, 100)
+  // Columns: our 20 tiles, our teammate's 40, then the enemy. A hydrogen bomb on (114, 100)
   // reaches 20 tiles into the teammate's land and stops 20 short of ours.
   it.each([
     ["hits a teammate's land, as a human may", null, true],
@@ -439,7 +439,7 @@ describe("Nation nuke targets in team games", () => {
     const enemy = game.player("enemy");
     nation.buildUnit(UnitType.MissileSilo, game.ref(5, 5), {});
     nation.addGold(40_000_000n);
-    const target = game.ref(140, 100);
+    const target = game.ref(114, 100);
     enemy.buildUnit(UnitType.City, target, {});
     if (mateCityUnfinished !== null) {
       game

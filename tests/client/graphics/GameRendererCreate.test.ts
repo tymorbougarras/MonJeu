@@ -48,6 +48,7 @@ const HUD_TAGS = [
   "immunity-timer",
   "in-game-promo",
   "tutorial-panel",
+  "start-card",
   "onboarding-overlay",
   "operations-panel",
   "fronts-panel",

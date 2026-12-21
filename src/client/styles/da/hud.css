@@ -1980,7 +1980,8 @@ body.in-game
   > div:is([data-build-state="poor"], [data-build-state="locked"])
   [role="button"]
   > div {
-  opacity: 0.5;
+  /* Out of reach, but still read: it says what to save up for. */
+  opacity: 0.72;
 }
 body.in-game
   .sov-fly-list
