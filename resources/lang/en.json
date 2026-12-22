@@ -4018,6 +4018,8 @@
     "bridge_peace": "You are at peace with the country across.",
     "bridge_too_wide": "Too much water: a military bridge spans {range} tiles at most.",
     "building_off": "{unit} out of service for {seconds} s.",
+    "click_far": "Too far for a simple click: the {key} key sends a boat there.",
+    "click_far_wheel": "Too far for a simple click: right-click there, then pick Land.",
     "defend_where": "Click one of your coasts.",
     "emp_no_launcher": "Build something first: any building launches it.",
     "emp_no_target": "Aim at another country's building.",

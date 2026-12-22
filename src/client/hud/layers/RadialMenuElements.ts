@@ -52,6 +52,7 @@ import {
 import { peaceReason } from "../PeaceText";
 import {
   attackRefusal,
+  boatsOutRefusal,
   buildRefusal,
   continentRefusal,
   type Refusal,
@@ -600,7 +601,8 @@ function boatItem(p: WheelParams): WheelItem {
     ...refused(
       p,
       owned ??
-        continentRefusal(p.game, p.myPlayer, p.tile) ?? { key: "no_boat" },
+        continentRefusal(p.game, p.myPlayer, p.tile) ??
+        boatsOutRefusal(p.myPlayer) ?? { key: "no_boat" },
     ),
   };
 }

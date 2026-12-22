@@ -14,7 +14,7 @@ import {
   isAirBase,
   nearestAirBaseOf,
 } from "@sovnation/engine-lib/game/Airlift";
-import { ENDGAME_UNITS } from "@sovnation/engine-lib/game/Balance";
+import { ENDGAME_UNITS, MAX_BOATS } from "@sovnation/engine-lib/game/Balance";
 import { BRIDGE_SPAN } from "@sovnation/engine-lib/game/BridgeRules";
 import { isFarmland } from "@sovnation/engine-lib/game/Climate";
 import { canLandOn } from "@sovnation/engine-lib/game/Continents";
@@ -377,6 +377,17 @@ export function continentRefusal(
   return me.units(UnitType.AircraftCarrier).length > 0
     ? { key: "needs_carrier", sendCarrier: true }
     : { key: "needs_carrier_none", buy: UnitType.AircraftCarrier };
+}
+
+/** Every boat I may have is at sea already: the next one waits for it. */
+export function boatsOutRefusal(me: PlayerView): Refusal | null {
+  if (me.units(UnitType.TransportShip).length < MAX_BOATS) return null;
+  return {
+    key: "boats_out",
+    text: translateText("events_display.no_boats_available", {
+      max: MAX_BOATS,
+    }),
+  };
 }
 
 /** Why a click on `tile` sends no attack, or null when there's nothing to say. */

@@ -4276,6 +4276,8 @@
     "ally": "Ce pays est votre allié.",
     "no_troops": "Vous n'avez plus de troupes à envoyer.",
     "out_of_reach": "Hors de portée : vous n'avez pas de frontière avec ces terres.",
+    "click_far": "Trop loin pour un simple clic : la touche {key} y envoie un bateau.",
+    "click_far_wheel": "Trop loin pour un simple clic : clic droit, puis « Débarquer ».",
     "no_boat": "Aucun bateau ne peut y débarquer depuis votre côte.",
     "airlift_on_sea": "Les troupes atterrissent sur la terre : cliquez sur un pays.",
     "fleet_on_land": "Les navires restent en mer : cliquez sur l'eau.",

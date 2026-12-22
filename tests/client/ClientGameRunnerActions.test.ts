@@ -1,5 +1,6 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { ALL_SHORES } from "@sovnation/engine-lib/game/Continents";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -22,6 +23,11 @@ vi.mock("../../src/client/InGameModal", () => ({
 }));
 vi.mock("../../src/client/Utils", () => ({
   translateText: (key: string) => key,
+  showToast: (message: string) =>
+    window.dispatchEvent(
+      new CustomEvent("show-message", { detail: { message } }),
+    ),
+  formatKeyForDisplay: (code: string) => code.replace("Key", ""),
   reloadForUpdate: vi.fn(),
   createCanvas: () => document.createElement("canvas"),
   homeHref: () => "/",
@@ -75,6 +81,7 @@ import {
   LobbyConfig,
 } from "../../src/client/ClientGameRunner";
 import {
+  DoBoatAttackEvent,
   DoRequestAllianceEvent,
   DoTargetPlayerEvent,
   MouseMoveEvent,
@@ -100,19 +107,29 @@ function makeRunner(overrides: {
   playerByClientID?: () => unknown;
   actions?: Record<string, unknown>;
   boatDistSquared?: number;
+  boatsAtSea?: number;
   onGlobe?: boolean;
 }) {
   const eventBus = new EventBus();
   const myPlayer = {
     actions: vi.fn(async () => overrides.actions ?? {}),
     troops: () => 100,
+    units: () => new Array(overrides.boatsAtSea ?? 0).fill({}),
+    buildables: vi.fn(async () => overrides.actions?.buildableUnits ?? []),
+    isFriendly: () => false,
+    peaceUntil: () => 0,
+    continents: () => ALL_SHORES,
   };
   const gameView = {
     config: () => ({
       isRandomSpawn: () => false,
       isReplay: () => false,
       gameConfig: () => ({ gameType: "Private" }),
+      spawnImmunityDuration: () => 0,
     }),
+    isImpassable: () => false,
+    elapsedGameSeconds: () => 600,
+    ticks: () => 6000,
     isCatchingUp: () => false,
     inSpawnPhase: () => overrides.inSpawnPhase ?? false,
     myPlayer: () => null,
@@ -120,7 +137,7 @@ function makeRunner(overrides: {
     ref: () => TILE,
     isLand: () => true,
     hasOwner: () => overrides.hasOwner ?? false,
-    owner: () => ({ id: () => "enemy1" }),
+    owner: () => ({ id: () => "enemy1", isPlayer: () => true }),
     playerByClientID: vi.fn(overrides.playerByClientID ?? (() => myPlayer)),
     euclideanDistSquared: () => overrides.boatDistSquared ?? 0,
   };
@@ -157,6 +174,12 @@ function makeRunner(overrides: {
   return { runner, eventBus, gameView, myPlayer, input, transformHandler };
 }
 
+/** What the player was told, in order. */
+const toasts: string[] = [];
+window.addEventListener("show-message", (e) =>
+  toasts.push((e as CustomEvent).detail.message),
+);
+
 const flushPromises = () => new Promise((r) => setTimeout(r, 0));
 
 beforeEach(() => {
@@ -165,6 +188,7 @@ beforeEach(() => {
 
 afterEach(() => {
   startedRunners.splice(0).forEach((runner) => runner.stop());
+  toasts.length = 0;
   document.body.innerHTML = "";
   vi.restoreAllMocks();
 });
@@ -271,6 +295,30 @@ describe("auto boat", () => {
     await flushPromises();
 
     expect(boats).toHaveLength(0);
+    // The key would: it isn't out of reach.
+    expect(toasts).toEqual(["refusal.click_far"]);
+  });
+
+  it("says that every boat is at sea, for a click and for the key", async () => {
+    const { eventBus } = makeRunner({
+      hasOwner: true,
+      actions: {
+        canAttack: false,
+        buildableUnits: [{ type: UnitType.TransportShip, canBuild: false }],
+      },
+      boatsAtSea: 3,
+    });
+
+    eventBus.emit(new MouseUpEvent(CLICK.x, CLICK.y));
+    await flushPromises();
+    eventBus.emit(new MouseMoveEvent(CLICK.x, CLICK.y));
+    eventBus.emit(new DoBoatAttackEvent());
+    await flushPromises();
+
+    expect(toasts).toEqual([
+      "events_display.no_boats_available",
+      "events_display.no_boats_available",
+    ]);
   });
 });
 

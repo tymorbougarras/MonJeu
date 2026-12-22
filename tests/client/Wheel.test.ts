@@ -352,6 +352,25 @@ describe("on a country", () => {
     );
   });
 
+  test("a boat too many: they are all at sea, whatever the coast", () => {
+    const shore = near(
+      ALGERIA,
+      (t) => game.owner(t) === foe && game.isOceanShore(t),
+    );
+    for (let i = 0; i < game.config().boatMaxNumber(); i++) {
+      me.buildUnit(
+        UnitType.TransportShip,
+        near(SEA, (t) => game.isOcean(t)),
+        {
+          troops: 10,
+        },
+      );
+    }
+    expect(pick(wheel(shore), "boat").off).toBe(
+      "events_display.no_boats_available",
+    );
+  });
+
   test("the opening truce holds every weapon, and says so", () => {
     elapsed = 0;
     vi.spyOn(game.config(), "spawnImmunityDuration").mockReturnValue(3000);

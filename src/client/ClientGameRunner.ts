@@ -67,7 +67,12 @@ import { goldRateTracker } from "./hud/layers/lib/GoldRateTracker";
 import { OnboardingOverlay } from "./hud/layers/OnboardingOverlay";
 import { UnitDisplay } from "./hud/layers/UnitDisplay";
 import { OrderContext, placeOrder, refusalAction } from "./hud/MapOrders";
-import { attackRefusal, Refusal, showRefusal } from "./hud/Refusal";
+import {
+  attackRefusal,
+  boatsOutRefusal,
+  Refusal,
+  showRefusal,
+} from "./hud/Refusal";
 import { showInGameAlert } from "./InGameModal";
 import {
   ArmyHoldEvent,
@@ -88,6 +93,7 @@ import { rememberLobbyPublicGameType } from "./LobbyPublicGameType";
 import { rememberLobbyRoster } from "./LobbyRosterLevels";
 import { MapQualityControl } from "./MapQuality";
 import { pagePin } from "./PagePin";
+import { Platform } from "./Platform";
 import { groupTokenOf, loggableStartMessage } from "./PresenceGroup";
 import {
   applyGraphicsOverrides,
@@ -153,7 +159,7 @@ import {
   USER_SETTINGS_CHANGED_EVENT,
   UserSettings,
 } from "./UserSettings";
-import { createCanvas } from "./Utils";
+import { createCanvas, formatKeyForDisplay } from "./Utils";
 import { GameView, PlayerView } from "./view";
 import { WebGLFrameBuilder } from "./WebGLFrameBuilder";
 import { WorkerClient } from "./WorkerClient";
@@ -1816,7 +1822,10 @@ export class ClientGameRunner {
         } else if (this.canAutoBoat(actions.buildableUnits, tile)) {
           this.sendBoatAttackIntent(tile);
         } else {
-          this.refuseAttack(tile);
+          this.refuseAttack(
+            tile,
+            this.clickBoatRefusal(actions.buildableUnits, tile),
+          );
         }
       })
       .catch((error) => {
@@ -1954,7 +1963,12 @@ export class ClientGameRunner {
         if (this.canBoatAttack(buildables) !== false) {
           this.sendBoatAttackIntent(tile);
         } else {
-          this.refuseAttack(tile, { key: "no_boat" });
+          this.refuseAttack(
+            tile,
+            boatsOutRefusal(this.myPlayer!) ?? {
+              key: "no_boat",
+            },
+          );
         }
       })
       .catch((error) => {
@@ -2268,6 +2282,25 @@ export class ClientGameRunner {
       shown,
       shown && refusalAction(this.orderContext(me), shown, tile),
     );
+  }
+
+  /** What keeps a click overseas from sending a boat, when it is no border. */
+  private clickBoatRefusal(
+    buildables: BuildableUnit[],
+    tile: TileRef,
+  ): Refusal | undefined {
+    const me = this.myPlayer;
+    if (me === null || !this.gameView.isLand(tile)) return undefined;
+    if (this.gameView.owner(tile) === me) return undefined;
+    // Past the reach of a click (canAutoBoat): the key still sends one.
+    if (this.canBoatAttack(buildables) !== false) {
+      const code = new UserSettings().keybinds(Platform.isMac).boatAttack;
+      const key = Platform.hasKeyboard ? formatKeyForDisplay(code) : "";
+      return key === ""
+        ? { key: "click_far_wheel" }
+        : { key: "click_far", params: { key } };
+    }
+    return boatsOutRefusal(me) ?? undefined;
   }
 
   private orderContext(me: PlayerView): OrderContext {
