@@ -95,6 +95,7 @@ import { SmallPlayerGlowPass } from "./passes/SmallPlayerGlowPass";
 import type { SpawnCenter } from "./passes/SpawnOverlayPass";
 import { SpawnOverlayPass } from "./passes/SpawnOverlayPass";
 import { SpiralRibbonPass } from "./passes/SpiralRibbonPass";
+import { StormsPass } from "./passes/StormsPass";
 import { StructureLevelPass } from "./passes/StructureLevelPass";
 import { StructurePass } from "./passes/StructurePass";
 import { TerrainPass } from "./passes/TerrainPass";
@@ -112,6 +113,7 @@ import type { Laid } from "./seasons/Soil";
 import { treesOf } from "./seasons/Woods";
 import type { CalledSky } from "./sky/Called";
 import type { SkyAt, SkyInView, Strike } from "./sky/Weather";
+import { stormOf } from "./storms/Storms";
 import type { Trace } from "./traces/WarScars";
 import { drawnSize } from "./units/UnitLooks";
 import { AffiliationPalette } from "./utils/Affiliation";
@@ -217,6 +219,7 @@ export class GPURenderer {
   private skyPass: SkyPass;
   private tracesPass: TracesPass;
   private seasonsPass: SeasonsPass;
+  private stormsPass: StormsPass;
   private countriesPass: CountriesPass;
   private regionHighlightPass: RegionHighlightPass;
   private frontHoverPass: RegionHighlightPass;
@@ -757,6 +760,7 @@ export class GPURenderer {
     this.wonderPass = new WonderPass(gl, this.paletteTex);
     this.wonderPass.setShine(!prefersReducedMotion());
     this.skyPass = new SkyPass(gl, mapW, mapH);
+    this.stormsPass = new StormsPass(gl, mapW, mapH);
     this.seasonsPass = new SeasonsPass(
       gl,
       mapW,
@@ -1307,6 +1311,8 @@ export class GPURenderer {
     this.tracesPass.setLevel(level);
     this.seasonsPass.setLevel(level);
     this.seasonsPass.setLively(moving !== "least");
+    this.stormsPass.setLevel(level);
+    this.stormsPass.setLively(moving !== "least");
     this.countriesPass.setLevel(level);
     this.placesPass.setLevel(level);
     this.terrainPass.setLively(level !== "least");
@@ -1459,7 +1465,15 @@ export class GPURenderer {
   }
 
   setWorldEvents(events: readonly WorldEventVisual[]): void {
-    this.worldEventPass.setEvents(events);
+    this.worldEventPass.setEvents(
+      events.filter((e) => stormOf(e.kind) === null),
+    );
+    this.stormsPass.set(
+      events.flatMap((e) => {
+        const kind = stormOf(e.kind);
+        return kind === null ? [] : { ...e, kind };
+      }),
+    );
   }
 
   /** The influences under way, and those that have just ended. */
@@ -2179,6 +2193,22 @@ export class GPURenderer {
       this.gunWatersPass.draw(cam, css, css * displayDpr(), this.gameSeconds());
       this.coastalWallPass.draw(cam);
     }
+    // Smoke and storms pass behind the buildings: what one owns stays plain.
+    if (this.skinZoom === null && !this.altView && !this.inSpawnPhase) {
+      const view = this.camera.getWorldBounds(0, this.effectBounds);
+      const seconds = this.gameSeconds();
+      this.seasonsPass.drawSmoke(cam, this.screenZoom(), view, seconds);
+      this.stormsPass.draw(
+        cam,
+        this.screenZoom(),
+        view,
+        seconds,
+        this.nightCompositePass.daylight(this.isLightCompositingActive()),
+      );
+      for (const flash of this.stormsPass.flashes(seconds)) {
+        this.skyPass.flash(flash);
+      }
+    }
     this.placesPass.drawStanding(
       cam,
       this.nightCompositePass.daylight(this.isLightCompositingActive()),
@@ -2191,14 +2221,6 @@ export class GPURenderer {
         this.screenZoom(),
         this.gameSeconds(),
         this.nightCompositePass.daylight(this.isLightCompositingActive()),
-      );
-    }
-    if (this.skinZoom === null && !this.altView && !this.inSpawnPhase) {
-      this.seasonsPass.drawSmoke(
-        cam,
-        this.screenZoom(),
-        this.camera.getWorldBounds(0, this.effectBounds),
-        this.gameSeconds(),
       );
     }
     this.skyPass.drawFall(cam, zoom);
@@ -2415,6 +2437,7 @@ export class GPURenderer {
     this.skyPass.dispose();
     this.tracesPass.dispose();
     this.seasonsPass.dispose();
+    this.stormsPass.dispose();
     this.countriesPass.dispose();
     this.regionHighlightPass.dispose();
     this.frontHoverPass.dispose();

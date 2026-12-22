@@ -311,8 +311,15 @@ export interface WorldEventVisual {
   /** Centre, in tiles. */
   x: number;
   y: number;
+  /** Where that is once it is over: the same for one that stays. */
+  toX: number;
+  toY: number;
   /** In tiles; 0 draws nothing. */
   radius: number;
+  /** Seconds of the game: when it is announced, strikes and is over. */
+  announced: number;
+  strikes: number;
+  over: number;
   /** performance.now() of each phase, null until it happens. */
   warnedAt: number;
   struckAt: number | null;

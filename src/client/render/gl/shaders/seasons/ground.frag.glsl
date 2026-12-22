@@ -262,7 +262,7 @@ vec4 fire(ivec2 q, vec2 at) {
   if (ash <= 0.0) return vec4(0.0);
   // The grass comes back through it; from afar it is a veil and no stain.
   float old = (1.0 - 0.45 * smoothstep(25.0, 90.0, since)) * (uPixel < 0.75 ? 1.0 : 0.72);
-  return vec4(grain < 0.5 ? vec3(0.62, 0.585, 0.56) : vec3(0.72, 0.69, 0.655), min(1.0, ash) * (0.45 + 0.4 * fuel) * old);
+  return vec4(grain < 0.5 ? vec3(0.62, 0.585, 0.56) : vec3(0.72, 0.69, 0.655), min(1.0, ash) * (0.42 + 0.24 * fuel) * old);
 }
 
 void main() {
