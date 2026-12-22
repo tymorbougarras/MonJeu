@@ -1544,6 +1544,7 @@ export class BuildPreviewController implements Controller {
       tile = this.game.ref(position.x, position.y);
     }
     if (this.game.isImpassable && this.game.isImpassable(tile)) {
+      if (this.game.myPlayer()?.isAlive()) showRefusal({ key: "impassable" });
       if (endsPlacement) this.removeGhostStructure();
       return;
     }

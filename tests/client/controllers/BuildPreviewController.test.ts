@@ -262,6 +262,20 @@ describe("BuildPreviewController confirm with the pointer off the map", () => {
     },
   );
 
+  test("a click on land nobody can cross says so", () => {
+    const { controller, emitted } = makeController(3, 4);
+    const c = controller as any;
+    c.game.isImpassable = () => true;
+    const told: string[] = [];
+    const listen = (e: Event) =>
+      told.push((e as CustomEvent).detail.message as string);
+    window.addEventListener("show-message", listen);
+    c.requestConfirmStructure(new MouseUpEvent(0, 0));
+    window.removeEventListener("show-message", listen);
+    expect(told).toEqual(["refusal.impassable"]);
+    expect(emitted).toEqual([]);
+  });
+
   test("upgrading a coastal battery shows the coast its next level defends", () => {
     const { controller } = makeController(3, 4);
     const c = controller as any;
