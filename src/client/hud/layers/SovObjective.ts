@@ -4,12 +4,14 @@ import {
   PlayerType,
   Team,
 } from "@sovnation/engine-api/game/GameTypes";
+import { EventBus } from "@sovnation/shared/EventBus";
 import { LitElement, html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import "../../components/OfIcon";
 import { Controller } from "../../Controller";
 import { renderPercent, translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
+import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
 
 interface Standing {
   name: string;
@@ -28,6 +30,7 @@ interface Standing {
 @customElement("sov-objective")
 export class SovObjective extends LitElement implements Controller {
   public game: GameView | undefined;
+  public eventBus: EventBus | undefined;
 
   @state() private open = false;
   @state() private visible = false;
@@ -58,6 +61,11 @@ export class SovObjective extends LitElement implements Controller {
   disconnectedCallback() {
     super.disconnectedCallback();
     document.removeEventListener("keydown", this.onDocKey);
+  }
+
+  init() {
+    if (this.eventBus === undefined) return;
+    foldForOthers(this.eventBus, "goal", () => (this.open = false));
   }
 
   getTickIntervalMs() {
@@ -175,6 +183,7 @@ export class SovObjective extends LitElement implements Controller {
 
   private toggle() {
     this.open = !this.open;
+    if (this.open) this.eventBus?.emit(new PanelOpenedEvent("goal"));
   }
 
   render() {

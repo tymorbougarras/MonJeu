@@ -44,6 +44,12 @@ vi.mock("../../../../src/client/GamePortal", () => ({
   },
 }));
 
+// The last scene over the map comes before the end screen; no scene here.
+vi.mock("../../../../src/client/sovnation/Finale", () => ({
+  finalePlays: () => false,
+  playFinale: vi.fn(async () => {}),
+}));
+
 import { gamePortal } from "../../../../src/client/GamePortal";
 import {
   getTranslatedPlayerTeamLabel,

@@ -113,6 +113,7 @@ import {
   strike,
   warhead,
 } from "./recipes";
+import { playScene, type SceneName } from "./scenes";
 import { Concern, concernOf } from "./warHeat";
 
 /** What one of those missiles or bombs destroys (StrikeRules.BOMB_RADIUS). */
@@ -773,7 +774,9 @@ export class EffectsDirector {
       if (!u.isActive) continue;
       if (STRUCTURE_TYPES.has(u.unitType)) {
         const busy =
-          u.underConstruction || typeof u.conversionStart === "number";
+          u.underConstruction ||
+          typeof u.conversionStart === "number" ||
+          (u.disabledEnd ?? 0) > gameTick;
         // The others only change once in a while.
         if (busy || (u.id + this.ticks) % LOOKS_EVERY === 0) {
           this.structure(u, close);
@@ -1277,6 +1280,38 @@ export class EffectsDirector {
       );
     }
     this.shows = this.shows.filter((s) => s.left > 0);
+  }
+
+  private performed = 0;
+
+  /** The solo test panel's gallery: one effect, where the player clicks. */
+  perform(name: SceneName, x: number, y: number, owner: number): void {
+    const pos = Math.floor(y) * this.mapW + Math.floor(x);
+    playScene(
+      name,
+      {
+        k: this.kitchen,
+        zoom: this.zoom,
+        owner,
+        color: this.colorOf(owner),
+        ticks: this.performed++,
+        wreck: (w) => this.out.wreck(w),
+        ends: (unitType, fell, heading) =>
+          this.deaths([
+            {
+              unitType,
+              pos,
+              ownerSmallID: owner,
+              reachedTarget: !fell,
+              fell,
+              heading,
+              overLand: true,
+            },
+          ]),
+      },
+      x,
+      y,
+    );
   }
 
   clear(): void {

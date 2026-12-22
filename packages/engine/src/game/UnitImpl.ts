@@ -371,7 +371,13 @@ export class UnitImpl implements Unit {
     return -through;
   }
 
+  /** The test panel's invincibility: nothing harms it. */
+  private isUntouchable(): boolean {
+    return this.mg.config().cheatApplies("invincible", this._owner);
+  }
+
   modifyHealth(change: number, attacker?: Player): void {
+    if (change < 0 && this.isUntouchable()) return;
     const delta = this.guardedHull(change);
     const previousHealth = this._health;
     const nextHealth = withinInt(
@@ -425,6 +431,13 @@ export class UnitImpl implements Unit {
   delete(displayMessage?: boolean, destroyer?: Player): void {
     if (!this.isActive()) {
       throw new Error(`cannot delete ${this} not active`);
+    }
+    if (
+      destroyer !== undefined &&
+      destroyer !== this._owner &&
+      this.isUntouchable()
+    ) {
+      return;
     }
 
     // Record whether this unit was destroyed by an enemy (vs. arrived / retreated)
@@ -679,6 +692,7 @@ export class UnitImpl implements Unit {
    * converted. Never shortens a longer stop.
    */
   knockOut(ticks: number): void {
+    if (this.isUntouchable()) return;
     const now = this.mg.ticks();
     if (this._conversionEnd >= now + ticks) return;
     if (this._conversionEnd <= now) this._conversionStart = now;
@@ -693,6 +707,20 @@ export class UnitImpl implements Unit {
     this.mg.noteStructureChange(this);
     this._owner._myUnitsVersion++;
     this.mg.bumpUnitsVersion();
+    this.mg.addUpdate(this.toUpdate());
+  }
+
+  setCondition(health: number, ticks: number): void {
+    if (this.hasHealth()) {
+      this._health = toInt(Math.max(1, Math.floor(this.maxHealth() * health)));
+    }
+    if (Structures.has(this._type)) {
+      this._conversionStart = this.mg.ticks();
+      this._conversionEnd = ticks === 0 ? 0 : this.mg.ticks() + ticks;
+      this.mg.noteStructureChange(this);
+      this._owner._myUnitsVersion++;
+      this.mg.bumpUnitsVersion();
+    }
     this.mg.addUpdate(this.toUpdate());
   }
 
@@ -931,6 +959,7 @@ export class UnitImpl implements Unit {
   }
 
   decreaseLevel(destroyer?: Player): void {
+    if (this.isUntouchable()) return;
     this._level--;
     if ([UnitType.MissileSilo, UnitType.SAMLauncher].includes(this.type())) {
       this._missileTimerQueue.pop();

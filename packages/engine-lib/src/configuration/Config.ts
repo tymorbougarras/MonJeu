@@ -1,3 +1,4 @@
+import { CheatPower, CheatRules } from "@sovnation/engine-api/Cheats";
 import {
   Difficulty,
   GameType,
@@ -115,6 +116,9 @@ export { FARM_DECAY, FARM_MAX_BONUS };
 /** Cheats typed in a solo game (the cheat panel, CheatExecution). */
 export type SoloCheat = "gold" | "troops" | "unlock" | "instant";
 
+/** What the test panel's endless troops fill a country to (10M shown). */
+export const CHEAT_FULL_TROOPS = 100_000_000;
+
 /** An alliance this long (30 days of game time) never needs renewing. */
 export const PERMANENT_ALLIANCE_TICKS = 30 * 24 * 60 * 60 * 10;
 
@@ -175,18 +179,23 @@ export class Config {
   overtimeConfig(): typeof OVERTIME_DEFAULTS {
     const c = this._gameConfig.overtime;
     const d = OVERTIME_DEFAULTS;
+    const forced = this.cheats()?.finaleMinute;
     return {
-      enabled: c?.enabled ?? d.enabled,
-      startMinutes: c?.startMinutes ?? d.startMinutes,
+      enabled: forced !== undefined || (c?.enabled ?? d.enabled),
+      startMinutes: forced ?? c?.startMinutes ?? d.startMinutes,
       // The drop rate is internal (not wire-configurable): always the default.
       dropPercentPerMinute: d.dropPercentPerMinute,
     };
   }
   spawnImmunityDuration(): Tick {
-    return this._gameConfig.spawnImmunityDuration ?? SPAWN_PROTECTION_TICKS;
+    return this.truceTicks();
   }
   // SovNation: nations get the same start protection as players.
   nationSpawnImmunityDuration(): Tick {
+    return this.truceTicks();
+  }
+  private truceTicks(): Tick {
+    if (this.cheats()?.noTruce === true) return 0;
     return this._gameConfig.spawnImmunityDuration ?? SPAWN_PROTECTION_TICKS;
   }
   hasExtendedSpawnImmunity(): boolean {
@@ -340,6 +349,109 @@ export class Config {
     return info;
   }
 
+  /**
+   * SovNation: the test panel's switches, or undefined when none was ever
+   * used. Only a solo game has any, whatever a lobby's config says.
+   */
+  cheats(): CheatRules | undefined {
+    const cheats = this._gameConfig.cheats;
+    return cheats !== undefined &&
+      this._gameConfig.gameType === GameType.Singleplayer
+      ? cheats
+      : undefined;
+  }
+
+  /**
+   * Replaces the switches. As for applySoloCheat, the engine does it on a
+   * tick and the client does the same to its own copy of the rules.
+   */
+  setCheats(rules: CheatRules | undefined): void {
+    this._gameConfig = { ...this._gameConfig, cheats: rules };
+  }
+
+  /** The nations' level, changed mid-game (the client's copy follows). */
+  setDifficulty(difficulty: Difficulty): void {
+    this._gameConfig = { ...this._gameConfig, difficulty };
+  }
+
+  /** Lets `player` hold `troops`, whatever its land (given by the panel). */
+  raiseCheatCap(player: PlayerLike, troops: number): void {
+    const cheats = this._gameConfig.cheats ?? {};
+    const id = player.id();
+    this.setCheats({
+      ...cheats,
+      caps: [
+        ...(cheats.caps ?? []).filter((c) => c.player !== id),
+        { player: id, troops },
+      ],
+    });
+  }
+
+  /** Undoes the switches of the first test panel (applySoloCheat). */
+  clearSoloCheats(): void {
+    const hc = { ...this._gameConfig.hostCheats };
+    delete hc.infiniteTroops;
+    delete hc.unlockEndgame;
+    this._gameConfig = {
+      ...this._gameConfig,
+      hostCheats: Object.keys(hc).length > 0 ? hc : undefined,
+      instantBuild: false,
+    };
+    this.clearUnitInfoCache();
+  }
+
+  /** Whether the test panel's `power` is on for `player`. */
+  cheatApplies(power: CheatPower, player: PlayerLike): boolean {
+    const who = this.cheats()?.[power];
+    if (who === undefined) return false;
+    return (
+      who === "all" || (who === "me") === (player.type() === PlayerType.Human)
+    );
+  }
+
+  /** Whether the test panel stopped `player`, a nation or a tribe. */
+  isCheatFrozen(player: PlayerLike): boolean {
+    const frozen = this.cheats()?.frozen;
+    if (frozen === undefined || player.type() === PlayerType.Human)
+      return false;
+    return frozen === "all" || frozen.includes(player.id());
+  }
+
+  /** Whether the test panel keeps `attacker` from harming `target`. */
+  cheatShields(target: PlayerLike, attacker: PlayerLike): boolean {
+    const cheats = this.cheats();
+    if (cheats === undefined) return false;
+    if (this.cheatApplies("invincible", target)) return true;
+    const person = target.type() === PlayerType.Human;
+    switch (cheats.aggro) {
+      case "nobody":
+        return person;
+      case "everyone":
+        // They have one enemy left.
+        return !person && attacker.type() !== PlayerType.Human;
+      default:
+        return false;
+    }
+  }
+
+  /** Whether the test panel frees `player` from where things may be built. */
+  isLawless(player: PlayerLike): boolean {
+    return (
+      this.cheats()?.lawless === true && player.type() === PlayerType.Human
+    );
+  }
+
+  /** The least the test panel lets `player` hold, whatever its land. */
+  private cheatTroopCap(player: PlayerLike): number {
+    const cheats = this.cheats();
+    if (cheats === undefined) return 0;
+    const given =
+      cheats.caps?.find((c) => c.player === player.id())?.troops ?? 0;
+    return this.cheatApplies("troops", player)
+      ? Math.max(given, CHEAT_FULL_TROOPS)
+      : given;
+  }
+
   private hasInfiniteTroopsFor(player: PlayerLike): boolean {
     if (this.infiniteTroops()) return true;
     return (
@@ -414,6 +526,7 @@ export class Config {
     type: UnitType | null = null,
   ): number {
     if (this._gameConfig.tutorial) return 0;
+    if (this.cheatApplies("unlock", player)) return 0;
     if (
       (this._gameConfig.hostCheats?.unlockEndgame ?? false) &&
       this.isCheatHolder(player)
@@ -536,7 +649,10 @@ export class Config {
   }
 
   maxTroops(player: PlayerLike): number {
-    return this.troopCap(player, this.cityLevels(player, false));
+    const cap = this.troopCap(player, this.cityLevels(player, false));
+    return this._gameConfig.cheats === undefined
+      ? cap
+      : Math.max(cap, this.cheatTroopCap(player));
   }
 
   /** maxTroops without what cities add */
@@ -606,7 +722,9 @@ export class Config {
     if (held > max) {
       // A city stopped for a moment by a missile or a bomb takes in nobody
       // new, but those it houses stay: only what it lost for good leaves.
-      max = this.troopCap(player, this.cityLevels(player, true));
+      const housed = this.troopCap(player, this.cityLevels(player, true));
+      // `max` itself where a cheat holds it above what the land feeds.
+      max = Math.max(max, housed);
       if (held <= max) return 0;
     }
 

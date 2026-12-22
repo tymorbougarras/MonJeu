@@ -17,11 +17,18 @@ export interface Threat {
   /** The place threatened, and where the threat stands now. */
   place: TileRef | null;
   from: TileRef | null;
+  /** The message that announces it, by its key, when there is one: a salvo
+   *  and a bomber are the same drawing, not the same sound. */
+  said?: string;
 }
 
 /** A danger lights up now: sounds start on the same frame. */
 export class DangerEvent implements GameEvent {
-  constructor(public readonly threat: Threat) {}
+  constructor(
+    public readonly threat: Threat,
+    /** Where it lights the edge: -1 on the left of the screen … 1. */
+    public readonly side = 0,
+  ) {}
 }
 
 const NUKES: ReadonlyMap<MessageType, DangerKind> = new Map([
@@ -102,6 +109,7 @@ export class DangerWatch {
         by: unit?.owner() ?? null,
         place: unit?.targetTile() ?? null,
         from: unit?.tile() ?? null,
+        said: u.message,
       });
     }
     for (const u of updates[GameUpdateType.DisplayEvent] ?? []) {
@@ -118,6 +126,7 @@ export class DangerWatch {
         by: by?.isPlayer() ? (by as PlayerView) : null,
         place: u.focusTile ?? null,
         from: unit?.tile() ?? null,
+        said: u.message,
       });
     }
     const grave: readonly DangerKind[] = ["mirv", "nuke"];

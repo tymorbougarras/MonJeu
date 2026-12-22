@@ -1,3 +1,4 @@
+import type { CheatOrder } from "@sovnation/engine-api/Cheats";
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   AllPlayers,
@@ -15,7 +16,6 @@ import {
   Intent,
   Winner,
 } from "@sovnation/engine-api/Schemas";
-import type { SoloCheat } from "@sovnation/engine-lib/configuration/Config";
 import {
   CloseCode,
   CloseReason,
@@ -168,9 +168,9 @@ export class SendGarrisonIntentEvent implements GameEvent {
   constructor(public readonly troops: number) {}
 }
 
-/** SovNation solo cheat code (cheat panel). */
-export class SendCheatIntentEvent implements GameEvent {
-  constructor(public readonly cheat: SoloCheat) {}
+/** SovNation: an order of the solo test panel (engine-api/Cheats.ts). */
+export class SendCheatOrderEvent implements GameEvent {
+  constructor(public readonly order: CheatOrder) {}
 }
 
 export class SendArmyIntentEvent implements GameEvent {
@@ -416,8 +416,8 @@ export class Transport {
     this.subscribe(SendSpawnIntentEvent, (e) => this.onSendSpawnIntentEvent(e));
     this.subscribe(SendAttackIntentEvent, (e) => this.onSendAttackIntent(e));
     this.subscribe(SendArmyIntentEvent, (e) => this.onSendArmyIntent(e));
-    this.subscribe(SendCheatIntentEvent, (e) =>
-      this.sendIntent({ type: "cheat", cheat: e.cheat }),
+    this.subscribe(SendCheatOrderEvent, (e) =>
+      this.sendIntent({ type: "cheat_order", order: e.order }),
     );
     this.subscribe(SendGarrisonIntentEvent, (e) =>
       this.onSendGarrisonIntent(e),

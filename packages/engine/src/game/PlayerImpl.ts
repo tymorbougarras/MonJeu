@@ -156,6 +156,8 @@ const diplomacies = new WeakMap<
   Player,
   { version: number; value: Diplomacy }
 >();
+/** Tiles between two buildings when the test panel lifts the usual rule. */
+const LAWLESS_MIN_DIST = 3;
 // Reusable buffers for hot loops. The simulation is single-threaded and these
 // are fully consumed before any re-entrant call, so sharing is safe.
 const NEIGHBOR_SCRATCH: TileRef[] = [0, 0, 0, 0];
@@ -505,7 +507,8 @@ export class PlayerImpl implements Player {
   }
 
   continents(): number {
-    if (!this.mg.config().continents()) return ALL_CONTINENTS;
+    const config = this.mg.config();
+    if (!config.continents() || config.isLawless(this)) return ALL_CONTINENTS;
     if (this.continentsMemo?.version !== this._tileChangeVersion) {
       this.continentsMemo = {
         version: this._tileChangeVersion,
@@ -1443,7 +1446,11 @@ export class PlayerImpl implements Player {
   }
 
   isPeacefulWith(other: Player): boolean {
-    return this.isFriendly(other) || this.mg.wars().atPeace(this, other);
+    return (
+      this.isFriendly(other) ||
+      this.mg.wars().atPeace(this, other) ||
+      this.mg.config().cheatShields(other, this)
+    );
   }
 
   gold(): Gold {
@@ -1532,6 +1539,12 @@ export class PlayerImpl implements Player {
   captureUnit(unit: Unit): void {
     if (unit.owner() === this) {
       throw new Error(`Cannot capture unit, ${this} already owns ${unit}`);
+    }
+    if (
+      !Structures.has(unit.type()) &&
+      this.mg.config().cheatApplies("invincible", unit.owner())
+    ) {
+      return;
     }
     unit.setOwner(this);
   }
@@ -1823,7 +1836,9 @@ export class PlayerImpl implements Player {
         return this.landBasedStructureSpawn(
           targetTile,
           (validTiles ?? this.validStructureSpawnTiles(targetTile)).filter(
-            (t) => isFarmland(this.mg, t, this.mg.config().polarClimate()),
+            (t) =>
+              this.mg.config().isLawless(this) ||
+              isFarmland(this.mg, t, this.mg.config().polarClimate()),
           ),
         );
       default:
@@ -1850,6 +1865,12 @@ export class PlayerImpl implements Player {
         return false;
       }
       if (mg.wars().atPeace(this, owner)) return false;
+      if (
+        this.type() !== PlayerType.Human &&
+        mg.config().cheatShields(owner, this)
+      ) {
+        return false;
+      }
     }
     const config = mg.config();
 
@@ -1881,7 +1902,16 @@ export class PlayerImpl implements Player {
       (a, b) =>
         mg.manhattanDist(a.tile(), tile) - mg.manhattanDist(b.tile(), tile),
     );
+    if (readySilos.length === 0 && config.isLawless(this)) {
+      return this.nearestLand(tile);
+    }
     return readySilos[0]?.tile() ?? false;
+  }
+
+  /** The test panel's launch pad: the land of this country nearest `tile`. */
+  private nearestLand(tile: TileRef): TileRef | false {
+    const from = [...this._borderTiles];
+    return findClosestBy(from, (t) => this.mg.manhattanDist(t, tile)) ?? false;
   }
 
   /**
@@ -1896,6 +1926,9 @@ export class PlayerImpl implements Player {
     const regions = this.mg.config().resourceRegions();
     if (!regions) return false;
     const sites = this.mg.units(type);
+    if (this.mg.config().isLawless(this)) {
+      return (validTiles ?? this.validStructureSpawnTiles(tile))[0] ?? false;
+    }
     const full = fullResourceRegions(this.mg, type, sites, regions);
     if (full.size === RESOURCES[type].regions.length) return false;
     for (const t of validTiles ?? this.validStructureSpawnTiles(tile)) {
@@ -1930,6 +1963,7 @@ export class PlayerImpl implements Player {
         tileComponent !== null &&
         this.mg.hasWaterComponent(port.tile(), tileComponent),
     );
+    if (bestPort === null && this.mg.config().isLawless(this)) return tile;
 
     return bestPort?.tile() ?? false;
   }
@@ -2005,7 +2039,11 @@ export class PlayerImpl implements Player {
       map.forEachNeighbor(stack.pop()!, visit);
     }
 
-    const minDistSquared = this.mg.config().structureMinDist() ** 2;
+    // The test panel only keeps buildings from standing on each other.
+    const minDist = this.mg.config().isLawless(this)
+      ? LAWLESS_MIN_DIST
+      : this.mg.config().structureMinDist();
+    const minDistSquared = minDist ** 2;
     const valid: TileRef[] = [];
     for (const t of nearbyTiles) {
       let blocked = false;
@@ -2166,7 +2204,8 @@ export class PlayerImpl implements Player {
     return (
       !spawnImmunityBlocksAttack(this, player, this.mg) &&
       !this.isFriendly(player, treatAFKFriendly) &&
-      !this.mg.wars().atPeace(this, player)
+      !this.mg.wars().atPeace(this, player) &&
+      !this.mg.config().cheatShields(player, this)
     );
   }
 

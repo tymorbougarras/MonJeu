@@ -28,6 +28,11 @@ import { html, nothing, TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { showToast, translateText } from "../client/Utils";
 import { responseHasLinkedIdentity } from "./AccountIdentity";
+import {
+  liftCurtain,
+  liftCurtainInTheEnd,
+  takeCheatArrival,
+} from "./cheats/CheatRestart";
 import { BaseModal } from "./components/BaseModal";
 import "./components/baseComponents/Button";
 import "./components/baseComponents/Modal";
@@ -782,6 +787,7 @@ export class SinglePlayerModal extends BaseModal {
             variant="primary"
             width="block"
             size="lg"
+            data-sound="confirm"
             translationKey=${
               this.starting ? "game_settings.starting" : "game_settings.start"
             }
@@ -1688,6 +1694,19 @@ export class SinglePlayerModal extends BaseModal {
     });
   }
 
+  /** The solo test panel goes on from another state (cheats/CheatRestart.ts). */
+  startCheatRestart(): Promise<void> {
+    liftCurtainInTheEnd();
+    return this.startFromSnapshot("the test panel's game", async () => {
+      const { snapshot, arrival } = await takeCheatArrival();
+      return {
+        snapshot,
+        autosaveID: arrival.autosaveID ?? undefined,
+        cheatArrival: arrival,
+      };
+    });
+  }
+
   /**
    * Resumes a saved game, the player's own (on their account, or `local`: in
    * this browser) or a shared one, where it was saved. The game itself comes from the snapshot; the start only supplies
@@ -1720,7 +1739,9 @@ export class SinglePlayerModal extends BaseModal {
   private async startFromSnapshot(
     what: string,
     load: () => Promise<
-      Pick<JoinLobbyEvent, "autosaveID" | "pcTest"> & { snapshot: Uint8Array }
+      Pick<JoinLobbyEvent, "autosaveID" | "pcTest" | "cheatArrival"> & {
+        snapshot: Uint8Array;
+      }
     >,
   ): Promise<void> {
     if (this.starting) return;
@@ -1777,6 +1798,7 @@ export class SinglePlayerModal extends BaseModal {
       if (!(err instanceof SavedGameLoadError)) {
         console.error("Failed to start the saved game", err);
       }
+      liftCurtain();
       await showInGameAlert(
         translateText(
           err instanceof SavedGameLoadError

@@ -566,7 +566,7 @@ export class PlaceMap implements Stage, Wilderness {
   ): void {
     const now = this.now();
     if (this.flips.length > 0) this.flip(now);
-    // Nothing in it is due to the tenth: a still view can wait its turn.
+    // Nothing else in it is due to the tenth: a still view can wait its turn.
     const moved = this.moved(view, zoom);
     if (now < this.lookAt && !moved) return;
     if (moved) this.nextDue = -Infinity;

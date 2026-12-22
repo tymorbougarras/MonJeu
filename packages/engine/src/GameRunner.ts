@@ -1,3 +1,4 @@
+import { NationMind } from "@sovnation/engine-api/Cheats";
 import {
   EditorCommand,
   EditorCommandSchema,
@@ -47,6 +48,7 @@ import { simpleHash } from "@sovnation/engine-lib/Util";
 import { EngineConfig } from "./configuration/EngineConfig";
 import { applyEditorCommand } from "./editor/EditorCommands";
 import { ArmyFieldExecution } from "./execution/ArmyFieldExecution";
+import { nationMind } from "./execution/cheat/CheatMind";
 import { structureExecution } from "./execution/ConstructionExecution";
 import { DoomsdayClockExecution } from "./execution/DoomsdayClockExecution";
 import { Executor } from "./execution/ExecutionManager";
@@ -669,6 +671,19 @@ export class GameRunner {
     const profile = player.playerProfile();
     return stance === undefined ? profile : { ...profile, stance };
   }
+
+  /** What a country has and thinks, for the solo test panel only. */
+  public nationMind(playerID: number): NationMind {
+    if (this.game.config().gameConfig().gameType !== GameType.Singleplayer) {
+      throw new Error("only a solo game shows what nations think");
+    }
+    const player = this.game.playerBySmallID(playerID);
+    if (!player.isPlayer()) {
+      throw new Error(`player with id ${playerID} not found`);
+    }
+    return nationMind(this.game, player);
+  }
+
   public humanDisconnects(): HumanDisconnects {
     return humanDisconnects(this.game);
   }

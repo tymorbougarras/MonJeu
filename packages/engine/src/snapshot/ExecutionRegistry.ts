@@ -15,6 +15,9 @@ import { ArmyFieldSnapshot } from "../execution/ArmyFieldExecution";
 import { AttackExecutionSnapshot } from "../execution/AttackExecution";
 import { BoatRetreatExecutionSnapshot } from "../execution/BoatRetreatExecution";
 import { BorderGarrisonSnapshot } from "../execution/BorderGarrisonExecution";
+import { CheatDirectorSnapshot } from "../execution/cheat/CheatDirectorExecution";
+import { CheatOrderSnapshot } from "../execution/cheat/CheatOrderExecution";
+import { CheatStrikeSnapshot } from "../execution/cheat/CheatStrikeExecution";
 import { CheatExecutionSnapshot } from "../execution/CheatExecution";
 import { CityExecutionSnapshot } from "../execution/CityExecution";
 import { CoastalBatterySnapshot } from "../execution/CoastalBatteryExecution";
@@ -100,6 +103,9 @@ export const EXECUTION_SNAPSHOT_TYPES = [
   ArmyFieldSnapshot,
   BorderGarrisonSnapshot,
   CheatExecutionSnapshot,
+  CheatDirectorSnapshot,
+  CheatOrderSnapshot,
+  CheatStrikeSnapshot,
   CargoPlaneSnapshot,
   FarmExecutionSnapshot,
   FighterJetSnapshot,

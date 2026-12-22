@@ -186,8 +186,7 @@ body.in-game #win-modal-title[data-title-font="display"] {
 /* While a sheet or a dialog is open the card about the map gives way,
    even before the cursor moves (a key opened it). */
 body.in-game:has(
-    :is(player-panel, emoji-table, chat-modal, settings-modal, cheat-panel)
-      .hud-modal,
+    :is(player-panel, emoji-table, chat-modal, settings-modal) .hud-modal,
     win-modal > div:not(.hidden)
   )
   player-info-overlay

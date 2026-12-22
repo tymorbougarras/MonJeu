@@ -9,6 +9,7 @@ import { Controller } from "../../Controller";
 import { SpreadArmyEvent, ToggleOperationsEvent } from "../../InputHandler";
 import { KeyboardLayoutController } from "../../KeyboardLayout";
 import { Platform } from "../../Platform";
+import { playCue } from "../../sound/CuePlayer";
 import { GoToPlayerEvent } from "../../TransformHandler";
 import { armOrder, UIState } from "../../UIState";
 import {
@@ -107,6 +108,7 @@ export class OperationsPanel extends LitElement implements Controller {
   private toggleMarch() {
     const ui = this.uiState;
     armOrder(ui, ui.marchArmed === true ? null : "march");
+    if (ui.marchArmed === true) playCue("order/aim");
     ui.buildCategory = null;
     this.eventBus.emit(new BuildBarChangedEvent());
   }

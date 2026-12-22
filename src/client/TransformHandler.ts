@@ -41,6 +41,12 @@ export class FrameCountryEvent implements GameEvent {
   ) {}
 }
 
+/** The map starts to curl up into the globe, or to unroll out of it, for as
+ *  long as GlobeMotion says; not sent when it changes at once. */
+export class GlobeChangeEvent implements GameEvent {
+  constructor(public readonly to: "globe" | "map") {}
+}
+
 export const GOTO_INTERVAL_MS = 16;
 
 /** The farthest the flat map goes, as a share of the zoom it all fits at. */
@@ -450,14 +456,23 @@ export class TransformHandler {
     return true;
   }
 
-  private riseToGlobe(): void {
-    if (this.globe === null) return;
+  /** Whether this map can be seen as a globe. */
+  hasGlobe(): boolean {
+    return this.globe !== null;
+  }
+
+  /** Up from the flat map to the globe. */
+  riseToGlobe(): void {
+    if (this.globe === null || this.globe.active) return;
     this.shareRoom();
     const flat = this.flatCamera();
     const home = this.game.myPlayer()?.nameLocation() ?? flat;
     const now = performance.now();
     if (prefersReducedMotion()) this.globe.appear(home, now);
-    else this.globe.enter(flat, home, now);
+    else {
+      this.globe.enter(flat, home, now);
+      this.eventBus.emit(new GlobeChangeEvent("globe"));
+    }
     this.changed = true;
   }
 
@@ -492,6 +507,7 @@ export class TransformHandler {
     } else {
       land();
       globe.leave(this.flatCamera(), performance.now());
+      this.eventBus.emit(new GlobeChangeEvent("map"));
     }
     this.changed = true;
     return true;

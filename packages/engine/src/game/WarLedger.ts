@@ -160,6 +160,12 @@ export class WarLedger {
     return this.atPeaceKeys.has(key) ? this.pacts.get(key)!.until : 0;
   }
 
+  /** The tick the peace between `a` and `b` began, or null when none holds. */
+  peaceSince(a: Player, b: Player): Tick | null {
+    const key = pairKey(a.smallID(), b.smallID());
+    return this.atPeaceKeys.has(key) ? this.pacts.get(key)!.since : null;
+  }
+
   /** Small ids of everyone `player` has a peace with. */
   peacesOf(player: Player): number[] {
     return this.partners(this.atPeaceKeys, player.smallID());
@@ -181,6 +187,12 @@ export class WarLedger {
       this.offers.delete(way);
       this.refusals.delete(way);
     }
+    this.version_++;
+  }
+
+  /** The test panel's war: whatever the two signed holds no more. */
+  tearUp(a: Player, b: Player): void {
+    if (!this.atPeaceKeys.delete(pairKey(a.smallID(), b.smallID()))) return;
     this.version_++;
   }
 
@@ -213,6 +225,11 @@ export class WarLedger {
     if (!this.offers.delete(offerKey(from, to))) return;
     this.refusals.set(offerKey(from, to), tick);
     this.version_++;
+  }
+
+  /** `from` may offer `to` peace again at once (the test panel). */
+  forgetRefusal(from: Player, to: Player): void {
+    if (this.refusals.delete(offerKey(from, to))) this.version_++;
   }
 
   /** The tick `to` last turned down an offer of `from`, or null. */

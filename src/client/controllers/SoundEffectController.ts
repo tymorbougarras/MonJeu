@@ -1,248 +1,918 @@
+import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
+  AllPlayers,
+  type GameUpdates,
   MessageType,
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
-import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import {
+  type DisplayMessageUpdate,
+  GameUpdateType,
+} from "@sovnation/engine-api/game/GameUpdates";
+import {
+  WORLD_EVENTS,
+  WorldEventKind,
+  WorldEventPhase,
+} from "@sovnation/engine-lib/game/WorldEvents";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
+import type { DangerKind } from "../hud/danger/DangerArt";
+import { DangerEvent } from "../hud/danger/DangerWatch";
+import { preloadCue } from "../sound/CuePlayer";
+import type { Ear, Source } from "../sound/Ear";
 import { PlaySoundEffectEvent, SoundEffect } from "../sound/Sounds";
-import { SendSpawnIntentEvent } from "../Transport";
-import { GameView, UnitView } from "../view";
+import { SendDeleteUnitIntentEvent } from "../Transport";
+import { GameView, PlayerView, UnitView } from "../view";
 
-// A MIRV rains hundreds of warheads over a few seconds; playing a boom per
-// warhead churns the audio pipeline. Play at most one warhead boom per interval.
-const MIRV_HIT_SOUND_INTERVAL_TICKS = 5;
+/** What is heard when I build one: each place and each unit has its own. */
+const BUILT: Partial<Record<UnitType, SoundEffect>> = {
+  [UnitType.City]: "build/city",
+  [UnitType.Farm]: "build/farm",
+  [UnitType.Port]: "build/port",
+  [UnitType.Factory]: "build/factory",
+  [UnitType.Airport]: "build/airport",
+  [UnitType.DefensePost]: "build/post",
+  [UnitType.SAMLauncher]: "build/sam",
+  [UnitType.MissileSilo]: "build/silo",
+  [UnitType.CoastalBattery]: "build/battery",
+  [UnitType.OilWell]: "build/oil",
+  [UnitType.GasField]: "build/gas",
+  [UnitType.GoldMine]: "build/gold",
+  [UnitType.GrainFields]: "build/grain",
+  [UnitType.UraniumMine]: "build/uranium",
+  [UnitType.Plantation]: "build/plantation",
+  [UnitType.Fishery]: "build/fishery",
+  [UnitType.RareEarthMine]: "build/rare-earth",
+  [UnitType.LumberCamp]: "build/lumber",
+  [UnitType.Warship]: "build/warship",
+  [UnitType.AircraftCarrier]: "build/carrier",
+  [UnitType.Submarine]: "build/submarine",
+  [UnitType.Bomber]: "build/bomber",
+  [UnitType.TransportShip]: "order/boat",
+  [UnitType.TransportPlane]: "order/plane",
+};
 
-// Several nukes can be announced inbound on the same tick (multiple silos,
-// multiple attackers); don't stack the alarm and evict other cues.
-const NUKE_WARNING_SOUND_INTERVAL_TICKS = 10;
+/** How each ship ends. */
+const LOST: Partial<Record<UnitType, SoundEffect>> = {
+  [UnitType.Warship]: "war/warship-lost",
+  [UnitType.Submarine]: "war/sub-lost",
+  [UnitType.AircraftCarrier]: "war/carrier-lost",
+};
 
-// A new factory stations every owned City/Port/Factory within range on the
-// same tick (FactoryExecution.createStation); play the cue once, not N times.
-const TRAIN_STATION_SOUND_INTERVAL_TICKS = 10;
-
-// hadTrainStation is keyed by unit id and normally cleared when the unit goes
-// inactive, but one that leaves view without ever delivering that update would
-// sit there for the rest of the session. Sweep it occasionally instead. 100
-// ticks is ten seconds or so: far more often than the leak could matter, and
-// rare enough that the scan costs nothing.
-const TRAIN_STATION_SWEEP_INTERVAL_TICKS = 100;
-
-// Structures a train station can be attached to (see TrainStationExecution).
-const STATION_CAPABLE_TYPES = new Set<UnitType>([
-  UnitType.City,
-  UnitType.Factory,
-  UnitType.Port,
+const SHIPS: ReadonlySet<UnitType> = new Set([
+  UnitType.Warship,
+  UnitType.AircraftCarrier,
+  UnitType.Submarine,
 ]);
 
-const NUKE_INBOUND_MESSAGES = new Set<MessageType>([
-  MessageType.NUKE_INBOUND,
-  MessageType.HYDROGEN_BOMB_INBOUND,
-  MessageType.MIRV_INBOUND,
+const PLACES: ReadonlySet<UnitType> = new Set(
+  (Object.keys(BUILT) as UnitType[]).filter(
+    (t) =>
+      !SHIPS.has(t) &&
+      t !== UnitType.Bomber &&
+      t !== UnitType.TransportShip &&
+      t !== UnitType.TransportPlane,
+  ),
+);
+
+/** Goods on their way: nine updates out of ten late in a game, and nothing to
+ *  hear in any of them. */
+const TRAFFIC: ReadonlySet<UnitType> = new Set([
+  UnitType.Train,
+  UnitType.TradeShip,
+  UnitType.CargoPlane,
 ]);
 
+/**
+ * How much of the map each thing covers, in tiles, as it is drawn: what is
+ * too small to be made out isn't heard, and a great blast still is when only
+ * its rim shows (sound/Ear.ts). A building or a ship is about USUAL_SIZE.
+ */
+export const SIZE: Partial<Record<SoundEffect, number>> = {
+  "war/shell": 3,
+  "war/shell-hit": 3,
+  "war/battery-shell": 4,
+  "war/gun-burst": 3,
+  "war/ship-hit": 4,
+  "war/sam-launch": 4,
+  "war/jet-off": 4,
+  "war/catapult": 4,
+  "war/plane-falls": 5,
+  "war/intercept": 10,
+  "war/strike-hit": 12,
+  "war/emp-launch": 4,
+  "war/emp-hit": 8,
+  "war/emp-stopped": 10,
+  "war/omen-emp": 8,
+  "war/omen-strike": 12,
+  "war/bomb-stick": 14,
+  "war/ship-sinks": 8,
+  "war/sub-lost": 14,
+  "war/warship-lost": 18,
+  "war/carrier-lost": 34,
+  "war/landing": 14,
+  "war/paradrop": 14,
+  "war/airdrop": 46,
+  "war/atom-launch": 10,
+  "war/hydrogen-launch": 14,
+  "war/mirv-launch": 20,
+  "war/atom-hit": 34,
+  "war/omen-atom": 34,
+  "war/hydrogen-hit": 90,
+  "war/omen-hydrogen": 90,
+  "war/mirv-opens": 90,
+  "war/omen-mirv": 90,
+  "war/mirv-lance": 16,
+  "war/mirv-end": 120,
+};
+
+/**
+ * What shakes the world is heard past the edge of the screen, lower and more
+ * muffled with the distance, up to this many tiles of World 4000 (some 10 km
+ * each). Everything else is only heard where it is seen.
+ */
+export const CARRIES: Partial<Record<SoundEffect, number>> = {
+  "war/atom-hit": 450,
+  "war/hydrogen-hit": 900,
+  "war/mirv-opens": 1_100,
+  "war/mirv-end": 1_400,
+  "war/carrier-lost": 280,
+  "world/volcano": 900,
+  "world/earthquake": 700,
+  "world/tsunami": 700,
+};
+/** Any other event of the world. */
+const WORLD_CARRIES = 450;
+
+/**
+ * A bomb: its launch, its omen and how long that lasts, its blow.
+ *
+ * The omens last as long as the shadows the effects draw on the target
+ * (ANNOUNCED in render/gl/effects/EffectsDirector.ts), and the blows follow
+ * their scenes to the tenth of a second (cues_war.py). So do the losses at
+ * sea and in the air, the landings and the drops.
+ */
+interface Bomb {
+  launch: SoundEffect;
+  /** What tightens the air over its target, and for how long. */
+  omen?: { cue: SoundEffect; seconds: number };
+  hit: SoundEffect;
+  /** Starts with a silence, and brings down all that falls with it. */
+  razes?: boolean;
+}
+
+const BOMBS: Partial<Record<UnitType, Bomb>> = {
+  [UnitType.AtomBomb]: {
+    launch: "war/atom-launch",
+    omen: { cue: "war/omen-atom", seconds: 2.6 },
+    hit: "war/atom-hit",
+    razes: true,
+  },
+  [UnitType.HydrogenBomb]: {
+    launch: "war/hydrogen-launch",
+    omen: { cue: "war/omen-hydrogen", seconds: 4.2 },
+    hit: "war/hydrogen-hit",
+    razes: true,
+  },
+  [UnitType.MIRV]: {
+    launch: "war/mirv-launch",
+    omen: { cue: "war/omen-mirv", seconds: 5 },
+    hit: "war/mirv-opens",
+  },
+  [UnitType.CruiseMissile]: {
+    launch: "war/sea-launch",
+    omen: { cue: "war/omen-strike", seconds: 1.2 },
+    hit: "war/strike-hit",
+  },
+  [UnitType.EmpMissile]: {
+    launch: "war/emp-launch",
+    omen: { cue: "war/omen-emp", seconds: 1.6 },
+    hit: "war/emp-hit",
+  },
+};
+
+const TICKS_A_SECOND = 10;
+
+/** A building or a ship is new for this long. */
+const NEW_TICKS = 25;
+
+/** The raid is over after this many ticks without a warhead; fewer warheads
+ *  than this was no raid. The effects end it by the same rule. */
+const RAID_OVER_TICKS = 6;
+const RAID_LEAST = 5;
+
+/** What is left of an order's answer when it comes from out of view: the boat
+ *  that leaves another coast, the silo that opens at home. */
+const ANSWER = 0.45;
+
+/** Its lance of light touches the ground this much earlier than in the file. */
+const LANCE_FROM = 0.09;
+
+/** Planes that drop their men this close to each other, in ticks and tiles,
+ *  are one drop (they share their ripples, effects/airborne.ts): one whole sky
+ *  of canopies is heard, the others only open theirs. */
+const DROP_TICKS = 50;
+const DROP_WIDE = 46;
+
+/** A fighter fires at what it hunts from this near, one tick in four, as the
+ *  effects draw it. */
+const DOGFIGHT = 16;
+const BURST_EVERY = 4;
+
+/** Ticks before the same thing is worth hearing again. */
+const EVERY = {
+  warhead: 2,
+  ruin: 6,
+  rubble: 45,
+  hands: 8,
+  upgrade: 3,
+  done: 4,
+  shellHit: 3,
+  burst: 5,
+  station: 10,
+  hull: 50,
+  bonus: 40,
+  salvo: 3,
+  power: 3,
+  thunder: 15,
+  embargo: 300,
+} as const;
+
+/** Within this many tiles of where it was going, it had arrived. */
+const ARRIVED = 4;
+
+/** A shell leaving from this near a coastal battery is the battery's, a
+ *  fighter from this near a carrier has left its deck. */
+const MUZZLE = 3;
+
+/**
+ * What each danger sounds like, on the very frame its drawing lights up at
+ * the edge of the screen (hud/danger/), from the same side and to the same
+ * beat (cues_state.py).
+ */
+const ALARMS: Readonly<Record<DangerKind, SoundEffect>> = {
+  attack: "alert/attacked",
+  landing: "alert/landing",
+  strike: "alert/air-raid",
+  airborne: "alert/airborne",
+  nuke: "alert/nuclear-atom",
+  mirv: "alert/nuclear-mirv",
+  fleet: "alert/blockade",
+  betrayal: "state/betrayed",
+};
+/** Two dangers can share a drawing, never a sound. */
+const FINER: Readonly<Record<string, SoundEffect>> = {
+  salvo_incoming: "alert/salvo",
+  hydrogen_bomb_inbound: "alert/nuclear-hydrogen",
+  enemy_carrier_near: "alert/carrier-near",
+};
+/** A danger on the edge of the screen isn't all in one ear. */
+const ALARM_WIDEST = 0.6;
+
+const key = (message: string) => message.replace("events_display.", "");
+
+/** News of the engine that has a sound of its own, by its key. */
+const NEWS: Readonly<Record<string, SoundEffect>> = {
+  bridgehead_lost: "alert/bad-news",
+  carrier_out_of_service: "alert/bad-news",
+  trade_ship_captured: "alert/bad-news",
+  cargo_plane_captured: "alert/bad-news",
+  landing_repelled: "alert/bad-news",
+  landing_guns_lost: "alert/bad-news",
+  salvo_sunk: "alert/bad-news",
+  idle_prey: "alert/bad-news",
+  feared_conqueror: "state/great-power",
+  bridgehead_opened: "alert/notice",
+  carrier_back_in_service: "alert/notice",
+  blockade_holds: "alert/notice",
+  landing_guns_silenced: "alert/notice",
+  alliance_renewed: "state/alliance-signed",
+};
+
+/** The same, only for what wasn't seen happening: a sight says it better. */
+const UNSEEN: Readonly<Record<string, SoundEffect>> = {
+  emp_missile_hit: "alert/bad-news",
+  emp_missile_hit_city: "alert/bad-news",
+};
+
+const WORLD: Record<WorldEventKind, SoundEffect> = {
+  [WorldEventKind.Pirates]: "world/pirates",
+  [WorldEventKind.SeaStorm]: "world/sea-storm",
+  [WorldEventKind.Hurricane]: "world/hurricane",
+  [WorldEventKind.Heatwave]: "world/heatwave",
+  [WorldEventKind.Drought]: "world/drought",
+  [WorldEventKind.Flood]: "world/flood",
+  [WorldEventKind.GreatCold]: "world/great-cold",
+  [WorldEventKind.Earthquake]: "world/earthquake",
+  [WorldEventKind.Volcano]: "world/volcano",
+  [WorldEventKind.ForestFire]: "world/forest-fire",
+  [WorldEventKind.ResourceBoom]: "world/boom",
+  [WorldEventKind.MarketCrash]: "world/crash",
+  [WorldEventKind.Epidemic]: "world/epidemic",
+  [WorldEventKind.PortStrike]: "world/strike",
+  [WorldEventKind.Tsunami]: "world/tsunami",
+  [WorldEventKind.Sandstorm]: "world/sandstorm",
+  [WorldEventKind.SeaIce]: "world/sea-ice",
+  [WorldEventKind.Coup]: "world/coup",
+  [WorldEventKind.NewDeposit]: "world/deposit",
+  [WorldEventKind.Locusts]: "world/locusts",
+};
+
+/** Places among the countries worth a fanfare the first time, and how often
+ *  mine is looked at, in ticks. */
+const RANKS = [10, 5, 3, 1];
+const RANK_EVERY = 20;
+/** Everyone starts level: no rank means anything before this. */
+const RANK_FROM_S = 90;
+
+/** The fireworks of a victory, in ticks (SHOW_TICKS in EffectsDirector), and
+ *  the ticks between two that are heard. */
+const SHOW_TICKS = 150;
+const ROCKET_EVERY = 9;
+
+function hull(unit: UnitView): number {
+  if (!unit.hasHealth()) return 0;
+  const share = unit.health() / unit.maxHealth();
+  return share >= 1 ? 5 : Math.ceil(share * 4);
+}
+
+/** What was last known of a unit, to hear it change. */
+interface Known {
+  type: UnitType;
+  owner: number;
+  level: number;
+  up: boolean;
+  /** Quarters of its health left, and one more while it is whole. */
+  hull: number;
+  station: boolean;
+  building: boolean;
+}
+
+/**
+ * The field: what the units and the news of a tick sound like, and where from
+ * (sound/Ear.ts). What the player orders is in OrderSoundController, what
+ * lasts in AmbienceController and FrontSoundController.
+ */
 export class SoundEffectController implements Controller {
-  private lastMirvHitSoundTick = -Infinity;
-  private lastNukeWarningSoundTick = -Infinity;
-  private lastTrainStationSoundTick = -Infinity;
-  // A train station is a flag on an existing structure, not a unit — play the
-  // build sound on the false→true edge only, so structures that already have
-  // one when first seen (e.g. joining mid-game) stay silent.
-  private hadTrainStation = new Map<number, boolean>();
-  private lastTrainStationSweepTick = -Infinity;
+  private readonly known = new Map<number, Known>();
+  /** Bombs in the air whose omen hasn't been heard. */
+  private readonly coming = new Set<number>();
+  /** A building lost in this tick, one of mine if there is any. */
+  private ruin: { tile: TileRef; mine: boolean } | null = null;
+  /** A great bomb fell in this tick. */
+  private razed = false;
+  /** Buildings an EMP missile has switched off. */
+  private readonly dark = new Set<number>();
+  /** What I have just had pulled down: no ruin, only rubble. */
+  private readonly sold = new Set<number>();
+  private readonly last = new Map<keyof typeof EVERY, number>();
+  /** Troops at sea or in the air on their way to somebody else's land. */
+  private readonly assaults = new Set<number>();
+  private drops: { tick: number; tile: TileRef }[] = [];
+  /** `tile`: where the last warhead fell, one in view if there was any. */
+  private raid: {
+    n: number;
+    tick: number;
+    tile: TileRef;
+    seen: boolean;
+  } | null = null;
+  private me: PlayerView | null = null;
+  /** What was there when this began (a saved game) isn't news. */
+  private primed = false;
+  private spawning = false;
+  /** Best rank already celebrated. */
+  private rank = Infinity;
+  private show = 0;
 
   constructor(
     private readonly game: GameView,
     private readonly eventBus: EventBus,
+    private readonly ear: Ear,
   ) {}
 
   init(): void {
-    // On the intent, not the sim confirmation: the cue answers the player's
-    // click, and re-placing the spawn should sound every time.
-    this.eventBus.on(SendSpawnIntentEvent, this.onSpawnIntent);
+    this.eventBus.on(SendDeleteUnitIntentEvent, this.onDelete);
+    this.eventBus.on(DangerEvent, this.onDanger);
   }
 
-  private onSpawnIntent = (): void => {
-    // Spectators can click unowned land too, but their intent is dropped
-    // server-side — no false confirmation cue.
-    if (this.game.myPlayer() === null) return;
-    this.emit("spawn");
+  dispose(): void {
+    this.eventBus.off(SendDeleteUnitIntentEvent, this.onDelete);
+    this.eventBus.off(DangerEvent, this.onDanger);
+  }
+
+  private onDelete = (e: SendDeleteUnitIntentEvent): void => {
+    this.sold.add(e.unitId);
+  };
+
+  private onDanger = ({ threat, side }: DangerEvent): void => {
+    const cue = FINER[key(threat.said ?? "")] ?? ALARMS[threat.kind];
+    this.emit(cue, { pan: side * ALARM_WIDEST });
   };
 
   tick(): void {
     const updates = this.game.updatesSinceLastTick();
     if (!updates) return;
-
-    this.pruneTrainStations();
-
+    this.me = this.game.myPlayer();
     for (const u of updates[GameUpdateType.Unit] ?? []) {
+      if (u.isActive && TRAFFIC.has(u.unitType)) continue;
       const unit = this.game.unit(u.id);
-      if (unit === undefined) continue;
-      this.handleUnit(unit);
+      if (unit !== undefined) this.handleUnit(unit);
     }
-
-    if ((updates[GameUpdateType.SpawnPhaseEnd] ?? []).length > 0) {
-      this.emit("game-start");
-    }
-
-    const myPlayer = this.game.myPlayer();
-    if (myPlayer === null) return;
-    for (const c of updates[GameUpdateType.ConquestEvent] ?? []) {
-      if (c.conquerorId === myPlayer.id()) {
-        // Battle cue for conquering a real player; the ka-ching payout
-        // stays for bots and nations.
-        const conquered = this.game.player(c.conqueredId);
-        this.emit(
-          conquered.type() === PlayerType.Human ? "conquered" : "ka-ching",
-        );
-      }
-    }
-
-    for (const u of updates[GameUpdateType.UnitIncoming] ?? []) {
-      if (u.playerID !== myPlayer.smallID()) continue;
-      if (!NUKE_INBOUND_MESSAGES.has(u.messageType)) continue;
-      const tick = this.game.ticks();
-      if (
-        tick - this.lastNukeWarningSoundTick <
-        NUKE_WARNING_SOUND_INTERVAL_TICKS
-      ) {
-        continue;
-      }
-      this.lastNukeWarningSoundTick = tick;
-      this.emit("nuke-warning");
-    }
+    this.falls();
+    this.lights();
+    this.omens();
+    this.endOfRaid();
+    this.news(updates);
+    this.climb();
+    this.fireworks(updates);
+    this.primed = true;
+    this.spawning = this.game.inSpawnPhase();
   }
+
+  /** A country that enters the first ten, five, three, or leads. */
+  private climb(): void {
+    const me = this.me;
+    if (me === null || !me.isAlive()) return;
+    if (this.game.ticks() % RANK_EVERY !== 0) return;
+    if (this.game.elapsedGameSeconds() < RANK_FROM_S) return;
+    const land = me.numTilesOwned();
+    let rank = 1;
+    for (const p of this.game.playerViews()) {
+      if (p !== me && p.numTilesOwned() > land) rank++;
+    }
+    const step = Math.min(...RANKS.filter((r) => rank <= r));
+    // Where the game (or a save) starts is no feat.
+    if (this.rank === Infinity) this.rank = Math.min(step, 100);
+    if (step >= this.rank) return;
+    this.rank = step;
+    this.emit("state/great-power");
+  }
+
+  private fireworks(updates: GameUpdates): void {
+    if ((updates[GameUpdateType.Win] ?? []).length > 0) this.show = SHOW_TICKS;
+    if (this.show === 0) return;
+    this.show--;
+    if (this.show % ROCKET_EVERY !== 0) return;
+    this.emit("world/fireworks", {
+      gain: 0.35 + 0.4 * Math.random(),
+      pan: Math.random() * 1.2 - 0.6,
+    });
+  }
+
+  // ---------------------------------------------------------------- units
 
   private handleUnit(unit: UnitView): void {
-    if (unit.isActive() && unit.createdAt() === this.game.ticks()) {
-      this.onCreated(unit);
-    }
-    if (STATION_CAPABLE_TYPES.has(unit.type())) {
-      this.handleTrainStation(unit);
-    }
-    switch (unit.type()) {
-      case UnitType.AtomBomb:
-        this.onNukeDetonation(unit, "atom-hit");
-        break;
-      case UnitType.MIRVWarhead:
-        this.onMirvWarheadDetonation(unit);
-        break;
-      case UnitType.HydrogenBomb:
-        this.onNukeDetonation(unit, "hydrogen-hit");
-        break;
-    }
-  }
-
-  private onMirvWarheadDetonation(unit: UnitView): void {
-    if (unit.isActive()) return;
-    if (!unit.reachedTarget()) return;
-    const tick = this.game.ticks();
-    if (tick - this.lastMirvHitSoundTick < MIRV_HIT_SOUND_INTERVAL_TICKS) {
+    const id = unit.id();
+    const type = unit.type();
+    const was = this.known.get(id);
+    if (!unit.isActive()) {
+      this.known.delete(id);
+      this.coming.delete(id);
+      this.onGone(unit);
+      this.sold.delete(id);
+      this.assaults.delete(id);
       return;
     }
-    this.lastMirvHitSoundTick = tick;
-    this.emit("atom-hit");
+    if (type === UnitType.TransportShip) this.noteAssault(unit);
+    else if (type === UnitType.FighterJet) this.dogfight(unit);
+    if (was === undefined && unit.createdAt() === this.game.ticks()) {
+      this.onCreated(unit);
+    }
+    if (!PLACES.has(type) && !SHIPS.has(type) && type !== UnitType.Bomber) {
+      return;
+    }
+    const now: Known = {
+      type,
+      owner: unit.owner().smallID(),
+      level: unit.level(),
+      up: unit.targetable(),
+      hull: hull(unit),
+      station: unit.hasTrainStation(),
+      // Out of service isn't back on the scaffolding.
+      building: unit.isUnderConstruction() && !unit.isConverting(),
+    };
+    this.known.set(id, now);
+    if (unit.isDisabled() && !this.dark.has(id)) {
+      this.dark.add(id);
+      if (this.due("power")) {
+        this.heard("build/off", unit.tile(), {
+          least: this.isMine(unit) ? 0.4 : 0,
+        });
+      }
+    }
+    if (was !== undefined) this.onChanged(unit, was, now);
   }
 
-  private onCreated(unit: UnitView): void {
-    const myPlayer = this.game.myPlayer();
-    switch (unit.type()) {
-      case UnitType.AtomBomb:
-        this.emit("atom-launch");
-        break;
-      case UnitType.HydrogenBomb:
-        this.emit("hydrogen-launch");
-        break;
-      case UnitType.MIRV:
-        this.emit("mirv-launch");
-        break;
-      case UnitType.Warship:
-        if (unit.owner() === myPlayer) this.emit("build-warship");
-        break;
-      case UnitType.City:
-        if (unit.owner() === myPlayer) this.emit("build-city");
-        break;
-      case UnitType.Port:
-        if (unit.owner() === myPlayer) this.emit("build-port");
-        break;
-      case UnitType.DefensePost:
-        if (unit.owner() === myPlayer) this.emit("build-defense-post");
-        break;
-      case UnitType.SAMLauncher:
-        if (unit.owner() === myPlayer) this.emit("sam-built");
-        break;
-      case UnitType.MissileSilo:
-        if (unit.owner() === myPlayer) this.emit("silo-built");
-        break;
-      case UnitType.Factory:
-        if (unit.owner() === myPlayer) this.emit("build-factory");
-        break;
-      case UnitType.TransportShip:
-        if (unit.owner() === myPlayer) this.emit("transport-ship");
-        break;
+  /** Whose beach it is has to be known before it is taken. */
+  private noteAssault(unit: UnitView): void {
+    const to = unit.targetTile();
+    if (to === undefined || this.assaults.has(unit.id())) return;
+    const there = this.game.owner(to);
+    if (there.isPlayer() && there !== unit.owner()) {
+      this.assaults.add(unit.id());
     }
   }
 
-  /**
-   * Drops entries for structures that are gone.
-   *
-   * No cue can be lost to this. GameView only removes a unit once it is
-   * inactive (it queues the id on the tick isActive() goes false), so both
-   * arms of the test below mean destroyed, and a destroyed structure never
-   * comes back to gain a station. The sweep is the same condition
-   * handleTrainStation already applies, catching the units whose final update
-   * never reached it.
-   *
-   * Nor can one be replayed, which is what the `prev === false` check in
-   * handleTrainStation is for rather than a plain falsy test: a structure
-   * whose entry has gone reads as undefined, not false, so it is treated like
-   * one first seen with a station already and stays silent.
-   */
-  private pruneTrainStations(): void {
-    const tick = this.game.ticks();
+  private dogfight(unit: UnitView): void {
+    if ((this.game.ticks() + unit.id()) % BURST_EVERY !== 0) return;
+    const id = unit.targetUnitId();
+    const prey = id === undefined ? undefined : this.game.unit(id);
+    if (prey === undefined || !prey.isActive()) return;
+    const tile = unit.tile();
     if (
-      tick - this.lastTrainStationSweepTick <
-      TRAIN_STATION_SWEEP_INTERVAL_TICKS
+      this.game.euclideanDistSquared(tile, prey.tile()) > DOGFIGHT ** 2 ||
+      this.ear.at(tile, { size: SIZE["war/gun-burst"] }) === null ||
+      !this.due("burst")
     ) {
       return;
     }
-    this.lastTrainStationSweepTick = tick;
-    for (const id of this.hadTrainStation.keys()) {
-      const unit = this.game.unit(id);
-      if (unit === undefined || !unit.isActive()) {
-        this.hadTrainStation.delete(id);
-      }
-    }
+    this.heard("war/gun-burst", tile);
   }
 
-  private handleTrainStation(unit: UnitView): void {
-    if (!unit.isActive()) {
-      this.hadTrainStation.delete(unit.id());
+  private isMine(unit: UnitView): boolean {
+    return this.me !== null && unit.owner() === this.me;
+  }
+
+  private onCreated(unit: UnitView): void {
+    const type = unit.type();
+    const mine = this.isMine(unit);
+    const bomb = BOMBS[type];
+    if (bomb !== undefined) {
+      if (bomb.omen !== undefined) this.coming.add(unit.id());
+      // A bomber's load appears right over what it falls on.
+      if (unit.targetTile() === unit.tile()) {
+        this.heard("war/bomb-stick", unit.tile(), { least: mine ? 0.5 : 0 });
+        return;
+      }
+      // A salvo has already answered the order (order/op-salvo).
+      const answers = mine && type !== UnitType.CruiseMissile;
+      this.heard(bomb.launch, unit.tile(), {
+        least: mine ? 0.8 : 0,
+        always: answers ? ANSWER : 0,
+      });
+      // These have to be ready to the tenth of a second.
+      if (bomb.omen !== undefined) preloadCue(bomb.omen.cue);
+      preloadCue(bomb.hit);
+      if (type === UnitType.MIRV) {
+        preloadCue("war/mirv-lance");
+        preloadCue("war/mirv-end");
+      }
       return;
     }
-    const hasStation = unit.hasTrainStation();
-    const prev = this.hadTrainStation.get(unit.id());
-    if (prev === false && hasStation && unit.owner() === this.game.myPlayer()) {
-      const tick = this.game.ticks();
-      if (
-        tick - this.lastTrainStationSoundTick >=
-        TRAIN_STATION_SOUND_INTERVAL_TICKS
-      ) {
-        this.lastTrainStationSoundTick = tick;
-        this.emit("build-train-station");
+    switch (type) {
+      case UnitType.SAMMissile:
+        this.heard("war/sam-launch", unit.tile(), { least: mine ? 0.3 : 0 });
+        return;
+      case UnitType.Shell:
+        this.heard(
+          this.leaves(unit, UnitType.CoastalBattery)
+            ? "war/battery-shell"
+            : "war/shell",
+          unit.tile(),
+        );
+        return;
+      case UnitType.FighterJet:
+        this.heard(
+          this.leaves(unit, UnitType.AircraftCarrier)
+            ? "war/catapult"
+            : "war/jet-off",
+          unit.tile(),
+        );
+        return;
+    }
+    const built = BUILT[type];
+    if (built !== undefined && mine) {
+      this.heard(built, unit.tile(), { least: 0.7, always: ANSWER });
+    }
+  }
+
+  /** Whether what has just appeared comes out of a `type`. */
+  private leaves(unit: UnitView, type: UnitType): boolean {
+    return this.game.nearbyUnits(unit.tile(), MUZZLE, type).length > 0;
+  }
+
+  private onChanged(unit: UnitView, was: Known, now: Known): void {
+    const mine = this.isMine(unit);
+    const tile = unit.tile();
+    if (was.owner !== now.owner && PLACES.has(now.type)) {
+      if (mine && this.due("hands"))
+        this.heard("build/captured", tile, { least: 0.6 });
+      else if (was.owner === this.me?.smallID() && this.due("hands")) {
+        this.heard("build/lost", tile, { least: 0.6 });
+      }
+      return;
+    }
+    // A city only takes two seconds.
+    if (mine && was.building && !now.building && this.due("done")) {
+      const town = now.type === UnitType.City;
+      this.heard(town ? "build/town" : "build/done", tile, { least: 0.4 });
+    }
+    // What a new one does first is part of being built.
+    if (this.game.ticks() - unit.createdAt() < NEW_TICKS) return;
+    if (was.up !== now.up) {
+      if (now.type === UnitType.Submarine) {
+        this.heard(now.up ? "war/surface" : "war/dive", tile);
+      } else if (now.type === UnitType.Bomber && now.up) {
+        this.heard("war/bomber-off", tile, { least: mine ? 0.4 : 0 });
       }
     }
-    this.hadTrainStation.set(unit.id(), hasStation);
+    if (!mine) return;
+    if (now.level > was.level && this.due("upgrade")) {
+      const town = now.type === UnitType.City;
+      this.heard(town ? "build/town-grows" : "build/upgrade", tile, {
+        least: 0.7,
+      });
+    }
+    if (now.station && !was.station && this.due("station")) {
+      this.heard("build/station", tile, { least: 0.6 });
+    }
+    // The first blow, then each quarter it loses: not every shell for an hour.
+    if (SHIPS.has(now.type) && now.hull < was.hull && this.due("hull")) {
+      this.heard("war/ship-hit", tile, { least: 0.3 });
+    }
   }
 
-  private onNukeDetonation(unit: UnitView, sound: SoundEffect): void {
-    if (unit.isActive()) return;
-    if (!unit.reachedTarget()) return;
-    this.emit(sound);
+  private onGone(unit: UnitView): void {
+    const type = unit.type();
+    const tile = unit.tile();
+    const mine = this.isMine(unit);
+    if (type === UnitType.MIRVWarhead) {
+      if (unit.reachedTarget()) this.warhead(tile);
+      else if (this.due("salvo")) this.heard("war/intercept", tile);
+      return;
+    }
+    const bomb = BOMBS[type];
+    if (bomb !== undefined) {
+      // A MIRV doesn't land: it opens.
+      if (unit.reachedTarget() || type === UnitType.MIRV) {
+        // ...high above the land it is meant for: whoever watches that land
+        // hears it as well as whoever watches the sky.
+        const to = type === UnitType.MIRV ? unit.targetTile() : undefined;
+        const size = SIZE[bomb.hit];
+        const at =
+          to !== undefined && this.ear.at(tile, { size }) === null ? to : tile;
+        const onMe =
+          this.me !== null && this.game.owner(to ?? tile) === this.me;
+        // The small one breaks nothing: what it does to me is news (UNSEEN).
+        const small = type === UnitType.EmpMissile;
+        const least = small ? (mine ? 0.5 : 0) : mine || onMe ? 0.8 : 0;
+        this.heard(bomb.hit, at, { least });
+        if (bomb.razes === true) this.razed = true;
+      } else {
+        const stopped =
+          type === UnitType.EmpMissile ? "war/emp-stopped" : "war/intercept";
+        this.heard(stopped, tile, { least: mine ? 0.5 : 0 });
+      }
+      return;
+    }
+    if (this.sold.has(unit.id())) {
+      this.heard("build/sell", tile, { least: 0.7, always: ANSWER });
+      return;
+    }
+    if (PLACES.has(type)) {
+      if (this.ruin === null || (mine && !this.ruin.mine)) {
+        this.ruin = { tile, mine };
+      }
+      return;
+    }
+    const lost = LOST[type];
+    if (lost !== undefined) {
+      this.heard(lost, tile, { least: mine ? 0.6 : 0 });
+      return;
+    }
+    switch (type) {
+      case UnitType.FighterJet:
+        this.heard("war/plane-falls", tile, { least: mine ? 0.2 : 0 });
+        return;
+      case UnitType.Bomber:
+        // On the ground it goes with its airport.
+        if (unit.targetable()) {
+          this.heard("war/bomber-falls", tile, { least: mine ? 0.5 : 0 });
+        }
+        return;
+      case UnitType.Shell:
+        if (unit.reachedTarget() && this.due("shellHit")) {
+          this.heard("war/shell-hit", tile);
+        }
+        return;
+      case UnitType.TransportShip:
+      case UnitType.TransportPlane: {
+        const ship = type === UnitType.TransportShip;
+        const to = unit.targetTile();
+        const lost =
+          to !== undefined &&
+          this.game.euclideanDistSquared(tile, to) > ARRIVED ** 2;
+        const least = mine ? 0.5 : 0;
+        if (lost) {
+          this.heard(ship ? "war/ship-sinks" : "war/bomber-falls", tile, {
+            least,
+          });
+        } else if (ship) {
+          const assault = this.assaults.has(unit.id());
+          this.heard(assault ? "war/landing" : "war/beach", tile, { least });
+        } else this.drop(tile, least);
+        return;
+      }
+    }
   }
 
-  private emit(sound: SoundEffect): void {
-    this.eventBus.emit(new PlaySoundEffectEvent(sound));
+  private drop(tile: TileRef, least: number): void {
+    const tick = this.game.ticks();
+    this.drops = this.drops.filter((d) => tick - d.tick < DROP_TICKS);
+    const joins = this.drops.some(
+      (d) => this.game.euclideanDistSquared(d.tile, tile) <= DROP_WIDE ** 2,
+    );
+    this.drops.push({ tick, tile });
+    this.heard(joins ? "war/paradrop" : "war/airdrop", tile, { least });
+  }
+
+  /** A building falls: with a great bomb, the bomb is what is heard. */
+  private falls(): void {
+    const { ruin, razed } = this;
+    this.ruin = null;
+    this.razed = false;
+    if (ruin === null || razed || !this.due("ruin")) return;
+    this.heard("build/destroyed", ruin.tile, { least: ruin.mine ? 0.5 : 0 });
+    // What stood around it goes down for five seconds: once for a whole town.
+    if (this.due("rubble")) this.heard("build/rubble", ruin.tile);
+  }
+
+  /** No update comes when a building's current does: it is looked at. */
+  private lights(): void {
+    for (const id of this.dark) {
+      const unit = this.game.unit(id);
+      if (unit?.isActive() && unit.isDisabled()) continue;
+      this.dark.delete(id);
+      // Taken or struck meanwhile, it still doesn't work.
+      if (!unit?.isActive() || unit.isConverting() || !this.due("power")) {
+        continue;
+      }
+      this.heard("build/on", unit.tile(), {
+        least: this.isMine(unit) ? 0.4 : 0,
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------- bombs
+
+  private warhead(tile: TileRef): void {
+    this.raid ??= { n: 0, tick: 0, tile, seen: false };
+    this.raid.n++;
+    this.raid.tick = this.game.ticks();
+    const size = SIZE["war/mirv-lance"];
+    if (this.ear.at(tile, { size }) === null) return;
+    this.raid.tile = tile;
+    this.raid.seen = true;
+    if (this.due("warhead")) {
+      this.heard("war/mirv-lance", tile, {}, LANCE_FROM);
+    }
+  }
+
+  private endOfRaid(): void {
+    const r = this.raid;
+    if (r === null || this.game.ticks() - r.tick < RAID_OVER_TICKS) return;
+    this.raid = null;
+    if (r.n >= RAID_LEAST) {
+      this.heard("war/mirv-end", r.tile, { least: r.seen ? 0.7 : 0 });
+    }
+  }
+
+  /** A bomb whose shadow falls on its target: the air tightens until the
+   *  blow, so the sound starts late rather than end late. */
+  private omens(): void {
+    for (const id of this.coming) {
+      const unit = this.game.unit(id);
+      const omen = unit && BOMBS[unit.type()]?.omen;
+      const to = unit?.targetTile();
+      if (unit === undefined || omen === undefined || to === undefined) {
+        this.coming.delete(id);
+        continue;
+      }
+      const at = unit.tile();
+      const step = Math.sqrt(
+        this.game.euclideanDistSquared(at, unit.lastTile()),
+      );
+      if (step === 0) continue;
+      const left =
+        Math.sqrt(this.game.euclideanDistSquared(at, to)) /
+        step /
+        TICKS_A_SECOND;
+      if (left > omen.seconds) continue;
+      this.coming.delete(id);
+      if (left < omen.seconds * 0.3) continue;
+      this.heard(omen.cue, to, {}, omen.seconds - left);
+    }
+  }
+
+  // ----------------------------------------------------------------- news
+
+  private news(updates: GameUpdates): void {
+    if (
+      this.spawning &&
+      (updates[GameUpdateType.SpawnPhaseEnd] ?? []).length > 0
+    ) {
+      this.emit("state/game-start");
+    }
+    for (const w of updates[GameUpdateType.WorldEvent] ?? []) {
+      if (w.phase === WorldEventPhase.Warning) {
+        const good = WORLD_EVENTS[w.kind as WorldEventKind]?.positive === true;
+        this.emit(good ? "world/good-news" : "world/news");
+      } else if (w.phase === WorldEventPhase.End) this.emit("world/over");
+      else if (w.radius === 0) this.emit(WORLD[w.kind as WorldEventKind]);
+      else {
+        const cue = WORLD[w.kind as WorldEventKind];
+        const carries = CARRIES[cue] ?? WORLD_CARRIES;
+        this.heard(cue, w.tile, { size: w.radius, carries });
+      }
+    }
+    const me = this.me;
+    if (me === null) return;
+    const mine = me.smallID();
+    const id = me.id();
+
+    for (const c of updates[GameUpdateType.ConquestEvent] ?? []) {
+      if (c.conquerorId !== id) continue;
+      const type = this.game.player(c.conqueredId).type();
+      if (type === PlayerType.Human) this.emit("state/person-falls");
+      else if (type === PlayerType.Nation) this.emit("state/nation-falls");
+      else this.emit("state/gold");
+    }
+    for (const d of updates[GameUpdateType.DisplayEvent] ?? []) {
+      if (d.playerID !== mine) continue;
+      const news = NEWS[key(d.message)] ?? this.unseen(d);
+      if (news !== undefined) this.emit(news);
+      else if (d.messageType === MessageType.ATTACK_FAILED) {
+        this.emit("ui/refuse");
+      }
+    }
+    for (const d of updates[GameUpdateType.DonateEvent] ?? []) {
+      if (d.recipientId === id) this.emit("state/gift-in");
+      else if (d.senderId === id) this.emit("state/gift-out");
+    }
+    for (const e of updates[GameUpdateType.EmbargoEvent] ?? []) {
+      if (e.playerID !== mine && e.embargoedID !== mine) continue;
+      // A war closes one border after the other: the first one says it.
+      if (!this.due("embargo")) continue;
+      this.emit(e.event === "start" ? "state/embargo" : "state/embargo-end");
+    }
+    for (const { emoji } of updates[GameUpdateType.Emoji] ?? []) {
+      if (emoji.senderID === mine) continue;
+      if (emoji.recipientID === mine || emoji.recipientID === AllPlayers) {
+        this.emit("state/emoji");
+      }
+    }
+    for (const a of updates[GameUpdateType.AllianceExpired] ?? []) {
+      if (a.player1ID === mine || a.player2ID === mine) {
+        this.emit("state/alliance-over");
+      }
+    }
+    // Trade pays all the time: a coin only for whoever is looking.
+    for (const b of updates[GameUpdateType.BonusEvent] ?? []) {
+      if (b.player !== id || b.gold <= 0) continue;
+      const near = this.ear.at(b.tile);
+      if (near === null || near.gain < 0.7 || !this.due("bonus")) continue;
+      this.emit("state/gold", { gain: near.gain * 0.5, pan: near.pan });
+    }
+  }
+
+  private unseen(d: DisplayMessageUpdate): SoundEffect | undefined {
+    const cue = UNSEEN[key(d.message)];
+    if (cue === undefined || d.focusTile === undefined) return cue;
+    return this.ear.at(d.focusTile) === null ? cue : undefined;
+  }
+
+  // -------------------------------------------------------------- helpers
+
+  private due(what: keyof typeof EVERY): boolean {
+    const tick = this.game.ticks();
+    if (tick - (this.last.get(what) ?? -Infinity) < EVERY[what]) return false;
+    this.last.set(what, tick);
+    return true;
+  }
+
+  private heard(
+    cue: SoundEffect,
+    tile: TileRef,
+    source: Source = {},
+    from = 0,
+  ): void {
+    const at = this.ear.at(tile, {
+      size: SIZE[cue],
+      carries: CARRIES[cue],
+      ...source,
+    });
+    // Far wars rumble, they don't drum.
+    if (at?.far !== undefined && !this.due("thunder")) return;
+    if (at !== null) this.emit(cue, from > 0.05 ? { ...at, from } : at);
+  }
+
+  private emit(
+    cue: SoundEffect,
+    options?: PlaySoundEffectEvent["options"],
+  ): void {
+    // Joining late or coming back, the past goes by in a second: silently.
+    if (!this.primed || this.game.isCatchingUp()) return;
+    this.eventBus.emit(new PlaySoundEffectEvent(cue, options));
   }
 }

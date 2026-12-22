@@ -34,13 +34,19 @@ const unit = (
   counted = true,
 ): BuildItem => ({ type, icon, key, counted });
 
+/**
+ * Each menu goes from the cheapest to the dearest, so that a line's place says
+ * how much it weighs: by the price of the first one, never by today's, or the
+ * digits would move during a game. One exception, the silo: it stands right
+ * before the first bomb that needs it (tests/client/BuildOrder.test.ts).
+ */
 export const BUILD_CATEGORIES: readonly BuildCategory[] = [
   {
     key: "economy",
     icon: "cat-economy",
     items: [
-      unit(UnitType.City, "city", "city"),
       unit(UnitType.Farm, "farm", "farm"),
+      unit(UnitType.City, "city", "city"),
       unit(UnitType.Factory, "factory", "factory"),
       unit(UnitType.Port, "port", "port"),
       unit(UnitType.Airport, "airport", "airport"),
@@ -51,8 +57,8 @@ export const BUILD_CATEGORIES: readonly BuildCategory[] = [
     icon: "cat-defense",
     items: [
       unit(UnitType.DefensePost, "defense-post", "defense_post"),
-      unit(UnitType.SAMLauncher, "sam-launcher", "sam_launcher"),
       unit(UnitType.CoastalBattery, "coastal-battery", "coastal_battery"),
+      unit(UnitType.SAMLauncher, "sam-launcher", "sam_launcher"),
     ],
   },
   {
@@ -60,35 +66,35 @@ export const BUILD_CATEGORIES: readonly BuildCategory[] = [
     icon: "cat-forces",
     items: [
       unit(UnitType.Warship, "warship", "warship"),
+      unit(UnitType.Bomber, "bomber", "bomber"),
       unit(UnitType.Submarine, "submarine", "submarine"),
       unit(UnitType.AircraftCarrier, "carrier", "aircraft_carrier"),
-      unit(UnitType.Bomber, "bomber", "bomber"),
     ],
   },
   {
     key: "nuclear",
     icon: "cat-nuclear",
     items: [
+      unit(UnitType.EmpMissile, "emp-missile", "emp_missile", false),
       unit(UnitType.MissileSilo, "missile-silo", "missile_silo"),
       unit(UnitType.AtomBomb, "atom-bomb", "atom_bomb", false),
       unit(UnitType.HydrogenBomb, "hydrogen-bomb", "hydrogen_bomb", false),
       unit(UnitType.MIRV, "mirv", "mirv", false),
-      unit(UnitType.EmpMissile, "emp-missile", "emp_missile", false),
     ],
   },
   {
     key: "resources",
     icon: "cat-resources",
     items: [
+      unit(UnitType.Fishery, "fishery", "fishery"),
+      unit(UnitType.GrainFields, "grain-fields", "grain_fields"),
+      unit(UnitType.Plantation, "plantation", "plantation"),
+      unit(UnitType.LumberCamp, "lumber-camp", "lumber_camp"),
       unit(UnitType.OilWell, "oil-well", "oil_well"),
       unit(UnitType.GasField, "gas-field", "gas_field"),
       unit(UnitType.GoldMine, "gold-mine", "gold_mine"),
-      unit(UnitType.GrainFields, "grain-fields", "grain_fields"),
-      unit(UnitType.Plantation, "plantation", "plantation"),
-      unit(UnitType.Fishery, "fishery", "fishery"),
-      unit(UnitType.RareEarthMine, "rare-earth-mine", "rare_earth_mine"),
-      unit(UnitType.LumberCamp, "lumber-camp", "lumber_camp"),
       unit(UnitType.UraniumMine, "uranium-mine", "uranium_mine"),
+      unit(UnitType.RareEarthMine, "rare-earth-mine", "rare_earth_mine"),
     ],
   },
 ];

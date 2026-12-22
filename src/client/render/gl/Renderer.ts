@@ -41,6 +41,7 @@ import type {
   VictoryFx,
 } from "../types";
 import { Camera } from "./Camera";
+import type { SceneName } from "./effects/scenes";
 import type { GlobePose } from "./globe/GlobeMotion";
 import { GLUnavailableError, initGL } from "./initGL";
 import type { ArmyTintState } from "./passes/ArmyTint";
@@ -113,6 +114,7 @@ import { HeatManager } from "./utils/HeatManager";
 import { seasonAt, type Seasons } from "./utils/Season";
 import {
   type DayNightMode,
+  isSunHeld,
   loadDayNightMode,
   sunFor,
 } from "./utils/SunPosition";
@@ -1150,6 +1152,11 @@ export class GPURenderer {
     this.effects.applyGreatMoments(eliminations, victories);
   }
 
+  /** One effect on demand (the solo test panel's gallery). */
+  playScene(name: SceneName, x: number, y: number, owner: number): void {
+    this.effects.director.perform(name, x, y, owner);
+  }
+
   /** How many sparks, how much countryside (the map's quality). */
   setEffects(level: EffectLevel): void {
     this.effectLevel = level;
@@ -1513,6 +1520,25 @@ export class GPURenderer {
     this.uploadTextures();
     this.computeTextures();
     this.renderFrame();
+    // The browser clears the canvas once this frame is on screen: a picture
+    // of it can only be taken now.
+    if (this.onNextDrawn !== null) {
+      const take = this.onNextDrawn;
+      this.onNextDrawn = null;
+      take(this.canvas);
+    }
+  }
+
+  private onNextDrawn: ((canvas: HTMLCanvasElement) => void) | null = null;
+
+  /** Hands the map over once, as soon as its next frame is drawn. */
+  onceDrawn(take: (canvas: HTMLCanvasElement) => void): void {
+    this.onNextDrawn = take;
+  }
+
+  /** Everybody's submarines show, under water too (the solo test panel). */
+  setSeeAll(on: boolean): void {
+    this.unitPass.setSeeAll(on);
   }
 
   private uploadTextures(): void {
@@ -1678,7 +1704,7 @@ export class GPURenderer {
   }
 
   private isLightCompositingActive(): boolean {
-    if (!this.lights) {
+    if (!this.lights && !isSunHeld()) {
       this.nightCompositePass.setSun({ mode: "off" });
       return false;
     }

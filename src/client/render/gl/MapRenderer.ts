@@ -40,6 +40,7 @@ import type {
   UnitState,
   VictoryFx,
 } from "../types";
+import type { SceneName } from "./effects/scenes";
 import type { GlobePose } from "./globe/GlobeMotion";
 import { ArmyTintState } from "./passes/ArmyTint";
 import type { EffectLevel } from "./passes/EffectsPass";
@@ -79,6 +80,9 @@ export interface MapDrawQuality {
   /** Sparks, smoke, clouds, countryside: how much. */
   readonly effects: EffectLevel;
 }
+
+/** A frame that takes longer than this to come isn't coming. */
+const PICTURE_WAIT_MS = 2000;
 
 export class MapRenderer {
   private renderer: GPURenderer | null = null;
@@ -166,6 +170,7 @@ export class MapRenderer {
     // A restored context gets a new renderer: give it the climate again.
     this.renderer.setPolarClimate(this.polar);
     this.renderer.setWonders(this.wonders);
+    this.renderer.setSeeAll(this.seeAll);
     if (this.armyTint !== null) this.renderer.setArmyTint(this.armyTint);
 
     this.applyQuality();
@@ -469,8 +474,46 @@ export class MapRenderer {
   }
 
   /** SovNation: how far what is asked about reaches, and an armed order. */
-  setZones(layer: "reach" | "aim", zones: readonly Zone[]): void {
+  setZones(
+    layer: "reach" | "aim" | "eyes" | "tool",
+    zones: readonly Zone[],
+  ): void {
     this.renderer?.setZones(layer, zones);
+  }
+
+  private seeAll = false;
+
+  /** SovNation: everybody's submarines show (the solo test panel). */
+  setSeeAll(on: boolean): void {
+    this.seeAll = on;
+    this.renderer?.setSeeAll(on);
+  }
+
+  /** SovNation: one effect of the game, on demand (the test panel's gallery). */
+  playScene(name: SceneName, x: number, y: number, owner: number): void {
+    this.renderer?.playScene(name, x, y, owner);
+  }
+
+  /**
+   * SovNation: a picture of the map as it is on screen, `width` pixels wide
+   * at most. Null when nothing gets drawn (a lost context, a hidden tab).
+   */
+  takePicture(width: number): Promise<HTMLCanvasElement | null> {
+    return new Promise((resolve) => {
+      if (this.renderer === null) return resolve(null);
+      const late = setTimeout(() => resolve(null), PICTURE_WAIT_MS);
+      this.renderer.onceDrawn((canvas) => {
+        clearTimeout(late);
+        const scale = Math.min(1, width / canvas.width);
+        const picture = document.createElement("canvas");
+        picture.width = Math.max(1, Math.round(canvas.width * scale));
+        picture.height = Math.max(1, Math.round(canvas.height * scale));
+        const ctx = picture.getContext("2d");
+        if (ctx === null) return resolve(null);
+        ctx.drawImage(canvas, 0, 0, picture.width, picture.height);
+        resolve(picture);
+      });
+    });
   }
 
   /** SovNation world events to animate on the map. */

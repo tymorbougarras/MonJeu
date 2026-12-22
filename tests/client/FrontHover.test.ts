@@ -2,7 +2,9 @@ import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { PlayerInfo, PlayerType } from "@sovnation/engine-api/game/GameTypes";
 import { frontSegment } from "@sovnation/engine-lib/game/Front";
 import { Game, Player } from "@sovnation/engine/game/Game";
+import { EventBus } from "@sovnation/shared/EventBus";
 import {
+  FrontHoverController,
   frontGlowDepth,
   frontHoverRadius,
   frontMask,
@@ -10,6 +12,8 @@ import {
   FRONT_HOVER_RADIUS,
   FRONT_MASK_VALUE,
 } from "../../src/client/controllers/FrontHoverController";
+import { MouseMoveEvent } from "../../src/client/InputHandler";
+import type { UIState } from "../../src/client/UIState";
 import type { GameView, PlayerView } from "../../src/client/view";
 import { setup } from "../util/Setup";
 
@@ -114,4 +118,31 @@ test("the lit band covers both sides of the line", () => {
   expect(at(game.ref(17, 10))).toBeGreaterThan(FRONT_MASK_VALUE);
   expect(mask.x0).toBe(17);
   expect(mask.x0 + mask.w - 1).toBe(23);
+});
+
+test("a tool of the test panel in hand: a click attacks nobody, nothing lights up", () => {
+  const eventBus = new EventBus();
+  const ui = { ghostStructure: null, mapTool: null } as unknown as UIState;
+  const setFrontHover = vi.fn();
+  new FrontHoverController(
+    Object.assign(Object.create(game), {
+      myPlayer: () => a,
+      worker: { armyFront: async () => ({ mine: 1, theirs: 1 }) },
+    }) as GameView,
+    eventBus,
+    {
+      scale: 1,
+      screenToWorldCoordinates: (x: number, y: number) => ({ x, y }),
+    } as never,
+    { setFrontHover } as never,
+    ui,
+  ).init();
+  const clock = vi.spyOn(performance, "now").mockReturnValue(1000);
+  eventBus.emit(new MouseMoveEvent(25, 10));
+  expect(setFrontHover.mock.lastCall![0]).not.toBeNull();
+  ui.mapTool = { click: () => {}, drop: () => {} };
+  clock.mockReturnValue(2000);
+  eventBus.emit(new MouseMoveEvent(26, 10));
+  expect(setFrontHover.mock.lastCall![0]).toBeNull();
+  clock.mockRestore();
 });
