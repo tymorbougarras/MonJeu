@@ -1,0 +1,349 @@
+/**
+ * PlacesPass — the towns, fields and works of the world, drawn from their plan
+ * (places/PlaceMap.ts): the ground first, under the armies and the borders,
+ * then what stands on it, the northernmost first. Two draw calls; nothing is
+ * planned, sent or drawn out of view, and nothing at all from so far away that
+ * a house is less than a pixel.
+ */
+
+import { assetUrl } from "@sovnation/shared/AssetUrls";
+import type { UnitState } from "../../types";
+import { STRUCTURE_TYPES } from "../../types";
+import { paintsOf } from "../places/Paints";
+import { PICTURES, PLACE_MATERIALS, PX } from "../places/PlaceAtlas";
+import { type Bounds, LONG_AGO, PlaceMap, SINKS } from "../places/PlaceMap";
+import type { Land, Site } from "../places/PlacePlan";
+import { REGION_COUNT } from "../places/Regions";
+import { getPaletteSize } from "../utils/ColorUtils";
+import { createProgram, createTexture2D, shaderSrc } from "../utils/GlUtils";
+import type { Daylight } from "../utils/SunPosition";
+import { TILE_DEFINES } from "../utils/TileCodec";
+
+import groundFragSrc from "../shaders/places/ground.frag.glsl?raw";
+import groundVertSrc from "../shaders/places/ground.vert.glsl?raw";
+import standingFragSrc from "../shaders/places/standing.frag.glsl?raw";
+import standingVertSrc from "../shaders/places/standing.vert.glsl?raw";
+
+/** Below this many screen pixels a tile, the map shows tokens only. */
+export const PLACES_FROM_ZOOM = 0.9;
+const FLOATS = 8;
+const FRAMES_A_SECOND = 5;
+/** Milliseconds of planning a frame. */
+const BUDGET = 2.5;
+
+export class PlacesPass {
+  private readonly map: PlaceMap;
+  private readonly start = performance.now();
+  private readonly ground: WebGLProgram;
+  private readonly standing: WebGLProgram;
+  private readonly groundUniforms: (
+    name: string,
+  ) => WebGLUniformLocation | null;
+  private readonly standingUniforms: (
+    name: string,
+  ) => WebGLUniformLocation | null;
+  private readonly groundVao: WebGLVertexArrayObject;
+  private readonly standingVao: WebGLVertexArrayObject;
+  private readonly groundBuf: WebGLBuffer;
+  private readonly standingBuf: WebGLBuffer;
+  private readonly quad: WebGLBuffer;
+  private readonly atlas: WebGLTexture;
+  private readonly table: WebGLTexture;
+  private readonly paints: WebGLTexture;
+  private atlasReady = false;
+  private groundCount = 0;
+  private standingCount = 0;
+  /** What the buffers hold: the squares in view and their versions. */
+  private held = "";
+  private data = new Float32Array(1024 * FLOATS);
+
+  constructor(
+    private readonly gl: WebGL2RenderingContext,
+    private readonly tileTex: WebGLTexture,
+    private readonly paletteTex: WebGLTexture,
+    private readonly mapW: number,
+    private readonly mapH: number,
+    private readonly land: Land,
+  ) {
+    this.map = new PlaceMap(land, mapW, () => this.now());
+    const defines = {
+      OWNER_MASK: TILE_DEFINES.OWNER_MASK,
+      PX,
+      FRAMES_A_SECOND,
+      SINKS,
+      LONG_AGO,
+      PALETTE_SIZE: getPaletteSize(),
+      ...Object.fromEntries(
+        PLACE_MATERIALS.map((name, i) => [`M_${name.toUpperCase()}`, i]),
+      ),
+    };
+    this.ground = createProgram(
+      gl,
+      shaderSrc(groundVertSrc, defines),
+      shaderSrc(groundFragSrc, defines),
+      "PlacesPass.ground",
+    );
+    this.standing = createProgram(
+      gl,
+      shaderSrc(standingVertSrc, defines),
+      shaderSrc(standingFragSrc, defines),
+      "PlacesPass.standing",
+    );
+    this.groundUniforms = locations(gl, this.ground);
+    this.standingUniforms = locations(gl, this.standing);
+
+    this.quad = gl.createBuffer()!;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      new Float32Array([0, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1]),
+      gl.STATIC_DRAW,
+    );
+    [this.groundVao, this.groundBuf] = this.instances();
+    [this.standingVao, this.standingBuf] = this.instances();
+
+    const table = new Float32Array(PICTURES.length * 8);
+    for (const p of PICTURES) {
+      table.set(
+        [...p.at, p.foot[0], p.foot[1], p.frames, p.plot[1]],
+        p.index * 8,
+      );
+    }
+    this.table = createTexture2D(gl, {
+      width: 2,
+      height: PICTURES.length,
+      internalFormat: gl.RGBA32F,
+      format: gl.RGBA,
+      type: gl.FLOAT,
+      data: table,
+    });
+    this.paints = createTexture2D(gl, {
+      width: PLACE_MATERIALS.length,
+      height: REGION_COUNT,
+      internalFormat: gl.RGBA8,
+      format: gl.RGBA,
+      type: gl.UNSIGNED_BYTE,
+      data: paintsOf(),
+    });
+    this.atlas = createTexture2D(gl, {
+      width: 1,
+      height: 1,
+      internalFormat: gl.RGBA8,
+      format: gl.RGBA,
+      type: gl.UNSIGNED_BYTE,
+      data: new Uint8Array(4),
+    });
+    void this.loadAtlas();
+  }
+
+  private instances(): [WebGLVertexArrayObject, WebGLBuffer] {
+    const gl = this.gl;
+    const vao = gl.createVertexArray()!;
+    const buf = gl.createBuffer()!;
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    for (let i = 0; i < 2; i++) {
+      gl.enableVertexAttribArray(1 + i);
+      gl.vertexAttribPointer(1 + i, 4, gl.FLOAT, false, FLOATS * 4, i * 16);
+      gl.vertexAttribDivisor(1 + i, 1);
+    }
+    gl.bindVertexArray(null);
+    return [vao, buf];
+  }
+
+  private async loadAtlas(): Promise<void> {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.src = assetUrl("atlases/place-atlas.png");
+    await img.decode();
+    const gl = this.gl;
+    // Numbers, not colours: nobody may touch them on the way.
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.atlas);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    gl.pixelStorei(
+      gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,
+      gl.BROWSER_DEFAULT_WEBGL,
+    );
+    this.atlasReady = true;
+  }
+
+  private now(): number {
+    return (performance.now() - this.start) / 1000;
+  }
+
+  /** The game's buildings as they stand. */
+  update(units: ReadonlyMap<number, UnitState>): void {
+    const sites = new Map<number, Site>();
+    for (const u of units.values()) {
+      if (
+        !u.isActive ||
+        u.underConstruction ||
+        !STRUCTURE_TYPES.has(u.unitType)
+      )
+        continue;
+      const x = u.pos % this.mapW;
+      sites.set(u.id, {
+        id: u.id,
+        type: u.unitType,
+        level: u.level,
+        x,
+        y: (u.pos - x) / this.mapW,
+        owner: u.ownerID,
+      });
+    }
+    this.map.update(sites);
+  }
+
+  /** Tracks were laid or taken up in these rows. */
+  railsLaid(from = 0, to = this.mapH - 1): void {
+    this.map.railsLaid(from, to);
+  }
+
+  tileTaken(x: number, y: number): void {
+    this.map.taken(x, y);
+  }
+
+  /** Draws nothing until the next prepare(). */
+  hide(): void {
+    this.groundCount = this.standingCount = 0;
+    this.held = "";
+  }
+
+  /** Plans and sends what is in view. Call before the two draws. */
+  prepare(view: Bounds, zoom: number): void {
+    if (zoom < PLACES_FROM_ZOOM) {
+      this.hide();
+      return;
+    }
+    this.map.work(view, BUDGET);
+    // Towers reach up into view from below it.
+    const wide = {
+      minX: view.minX - 6,
+      minY: view.minY - 2,
+      maxX: view.maxX + 6,
+      maxY: view.maxY + 14,
+    };
+    const squares = [...this.map.inside(wide)];
+    const held = squares.map(([k, s]) => `${k}:${s.version}`).join();
+    if (held === this.held) return;
+    this.held = held;
+    const patches = squares.flatMap(([, s]) => s.patches);
+    const things = squares.flatMap(([, s]) => s.standing);
+    things.sort((a, b) => a.what.y - b.what.y || a.what.x - b.what.x);
+    this.groundCount = patches.length;
+    this.standingCount = things.length;
+    const need = Math.max(patches.length, things.length) * FLOATS;
+    if (this.data.length < need) this.data = new Float32Array(need * 1.5);
+    const { data, gl } = this;
+    patches.forEach(({ what: p, born, gone }, i) => {
+      // One that is taken up again carries when, below zero.
+      const when = gone > 0 ? -gone : born;
+      const only = p.cut ? p.owner : 0;
+      data.set([p.x, p.y, p.w, p.h, p.kind, only, p.seed, when], i * FLOATS);
+    });
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.groundBuf);
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      data.subarray(0, patches.length * FLOATS),
+      gl.DYNAMIC_DRAW,
+    );
+    things.forEach(({ what: s, born, gone }, i) => {
+      const [fx, fy] = s.picture.foot;
+      const region = this.land.regionAt(s.x / PX, s.y / PX);
+      data.set(
+        [
+          Math.round(s.x - fx),
+          Math.round(s.y - fy),
+          s.picture.index,
+          region,
+          s.seed,
+          0,
+          born,
+          gone,
+        ],
+        i * FLOATS,
+      );
+    });
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.standingBuf);
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      data.subarray(0, things.length * FLOATS),
+      gl.DYNAMIC_DRAW,
+    );
+  }
+
+  /** The ground, darkened by the night with the rest of the land. */
+  drawGround(camera: Float32Array): void {
+    if (this.groundCount === 0) return;
+    const { gl, groundUniforms: u } = this;
+    gl.useProgram(this.ground);
+    gl.uniformMatrix3fv(u("uCamera"), false, camera);
+    gl.uniform1f(u("uNow"), this.now());
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.tileTex);
+    gl.uniform1i(u("uTiles"), 0);
+    gl.bindVertexArray(this.groundVao);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.groundCount);
+    gl.bindVertexArray(null);
+  }
+
+  /** What stands on it, in its own light. */
+  drawStanding(camera: Float32Array, { sun, ambient, night }: Daylight): void {
+    if (this.standingCount === 0 || !this.atlasReady) return;
+    const { gl, standingUniforms: u } = this;
+    gl.useProgram(this.standing);
+    gl.uniformMatrix3fv(u("uCamera"), false, camera);
+    gl.uniform1f(u("uNow"), this.now());
+    gl.uniform2f(u("uMapSize"), this.mapW, this.mapH);
+    gl.uniform1i(u("uSunMode"), sun.mode === "sun" ? 1 : 0);
+    if (sun.mode === "sun") {
+      gl.uniform2f(u("uSun"), sun.longitude, sun.declination);
+    }
+    gl.uniform1f(u("uAmbient"), ambient);
+    gl.uniform1f(u("uNightAmbient"), night);
+    const textures: [string, WebGLTexture][] = [
+      ["uTiles", this.tileTex],
+      ["uTable", this.table],
+      ["uAtlas", this.atlas],
+      ["uPalette", this.paletteTex],
+      ["uPaints", this.paints],
+    ];
+    textures.forEach(([name, tex], i) => {
+      gl.activeTexture(gl.TEXTURE0 + i);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.uniform1i(u(name), i);
+    });
+    gl.bindVertexArray(this.standingVao);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.standingCount);
+    gl.bindVertexArray(null);
+  }
+
+  dispose(): void {
+    const gl = this.gl;
+    gl.deleteProgram(this.ground);
+    gl.deleteProgram(this.standing);
+    gl.deleteVertexArray(this.groundVao);
+    gl.deleteVertexArray(this.standingVao);
+    for (const b of [this.quad, this.groundBuf, this.standingBuf]) {
+      gl.deleteBuffer(b);
+    }
+    for (const t of [this.atlas, this.table, this.paints]) gl.deleteTexture(t);
+  }
+}
+
+function locations(gl: WebGL2RenderingContext, program: WebGLProgram) {
+  const known = new Map<string, WebGLUniformLocation | null>();
+  return (name: string) => {
+    let at = known.get(name);
+    if (at === undefined) {
+      at = gl.getUniformLocation(program, name);
+      known.set(name, at);
+    }
+    return at;
+  };
+}
