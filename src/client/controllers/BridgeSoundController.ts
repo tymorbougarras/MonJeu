@@ -28,6 +28,11 @@ const CROWD = 24;
 /** How fast the ear follows a crossing, and how it dies away, a tick. */
 const FOLLOWS = 0.3;
 const LINGERS = 0.92;
+/** Shut, it empties faster. */
+const EMPTIES = 0.8;
+/** The far bank taken, the rest of the attack still goes over for so long, in
+ *  ticks. */
+const FLOWS = 60;
 
 interface Crossing {
   /** The middle of the deck. */
@@ -37,6 +42,8 @@ interface Crossing {
   /** How dark my army is in them, and how much that changes in a tick. */
   shade: Map<number, number>;
   moves: number;
+  /** The last attack over it, and when it still had a bank to take. */
+  attack: { by: PlayerView; foe: PlayerView; tick: number } | null;
   /** How crowded it sounds, 0–1. */
   crowd: number;
 }
@@ -85,11 +92,12 @@ export class BridgeSoundController implements Controller {
       const to = unit?.targetTile();
       if (unit === undefined || to === undefined) continue;
       const mine = this.isMine(unit.tile()) || this.isMine(to);
-      const crowd = unit.isUnderConstruction() ? 0 : this.crowd(unit, bridge);
+      const shut = unit.isUnderConstruction();
+      const crowd = shut ? 0 : this.crowd(unit, bridge);
       bridge.crowd =
         crowd > bridge.crowd
           ? bridge.crowd + (crowd - bridge.crowd) * FOLLOWS
-          : Math.max(crowd, bridge.crowd * LINGERS);
+          : Math.max(crowd, bridge.crowd * (shut ? EMPTIES : LINGERS));
       if (bridge.crowd < 0.02) continue;
       const at = this.ear.at(bridge.middle, {
         size: DECK,
@@ -121,6 +129,7 @@ export class BridgeSoundController implements Controller {
           cells: this.cells(deck),
           shade: new Map(),
           moves: 0,
+          attack: null,
           crowd: 0,
         });
       }
@@ -174,14 +183,25 @@ export class BridgeSoundController implements Controller {
     const a = this.game.owner(unit.tile());
     const b = this.game.owner(unit.targetTile()!);
     if (!a.isPlayer() || !b.isPlayer()) return 0;
+    const tick = this.game.ticks();
+    const last = bridge.attack;
     if (a === b) {
-      return a === this.game.myPlayer()
-        ? span(bridge.moves, TRICKLE, CROWD)
-        : 0;
+      const rest =
+        last?.by === a && tick - last.tick < FLOWS
+          ? attackOn(last.by, last.foe)
+          : 0;
+      const mine = a === this.game.myPlayer();
+      return Math.max(rest, mine ? span(bridge.moves, TRICKLE, CROWD) : 0);
     }
     const one = a as PlayerView;
     const other = b as PlayerView;
-    return Math.max(attackOn(one, other), attackOn(other, one));
+    const out = attackOn(one, other);
+    const back = attackOn(other, one);
+    if (out > 0 || back > 0) {
+      const [by, foe] = out >= back ? [one, other] : [other, one];
+      bridge.attack = { by, foe, tick };
+    }
+    return Math.max(out, back);
   }
 
   private isMine(tile: TileRef): boolean {

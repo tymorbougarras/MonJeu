@@ -18,6 +18,7 @@ describe("BridgeSoundController", () => {
   let controller: BridgeSoundController;
   let near: Heard | null;
   let closed: boolean;
+  let tick: number;
   let owners: Map<number, object>;
   let attacks: { targetID: number; troops: number; retreating: boolean }[];
 
@@ -45,9 +46,11 @@ describe("BridgeSoundController", () => {
     y: (t: number) => Math.floor(t / WIDTH),
     ref: (x: number, y: number) => y * WIDTH + x,
     isCatchingUp: () => false,
+    ticks: () => tick,
   };
   const step = (n = 1, news: object = {}) => {
     for (let i = 0; i < n; i++) {
+      tick++;
       game.updatesSinceLastTick = () => news;
       controller.tick();
     }
@@ -72,6 +75,7 @@ describe("BridgeSoundController", () => {
     eventBus = new EventBus();
     near = { gain: 1, pan: 0.3 };
     closed = false;
+    tick = 0;
     owners = new Map<number, object>([
       [NEAR, ME],
       [FAR, FOE],
@@ -116,6 +120,17 @@ describe("BridgeSoundController", () => {
     attacks[0].troops = 9000;
     step(30);
     expect(level()).toBeGreaterThan(patrol + 0.2);
+  });
+
+  it("goes on while the rest of the attack follows onto the bank it took", () => {
+    stands();
+    step(20);
+    const before = level();
+    owners.set(FAR, ME);
+    step(40);
+    expect(level()).toBeCloseTo(before);
+    step(100);
+    expect(level()).toBe(0);
   });
 
   it("lets nobody pass while it is shut, nor once it is broken", () => {
