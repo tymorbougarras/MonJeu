@@ -15,6 +15,7 @@ import {
   navalGoals,
   wants,
 } from "@sovnation/engine/execution/nation/NationNavalGoals";
+import { NationSavings } from "@sovnation/engine/execution/nation/NationSavings";
 import * as NationStance from "@sovnation/engine/execution/nation/NationStance";
 import {
   NationStrikeBehavior,
@@ -356,6 +357,32 @@ describe.each(ALL)("nations on %s", (difficulty) => {
     const stations = fleet.map((w) => w.warshipState().patrolTile!);
     expect(stations.some((t) => underCoastalGuns(game, nation, t))).toBe(false);
   });
+});
+
+test("a salvo leaves the ship ordered on the same tick its gold", async () => {
+  await start(Difficulty.Impossible);
+  nation.buildUnit(UnitType.Port, landOf(nation, 2040, 648, true), {});
+  ship(UnitType.Submarine, 2075, 632);
+  them.buildUnit(UnitType.City, landOf(them, 2086, 614), {});
+  executeTicks(game, 2);
+  war();
+  // Its gold is just what the carrier it saved up for costs.
+  const savings = new NationSavings(new PseudoRandom(3), game, nation);
+  const cost = game.unitInfo(UnitType.AircraftCarrier).cost(game, nation);
+  savings["goalType"] = UnitType.AircraftCarrier;
+  savings["fund"] = cost;
+  nation.removeGold(nation.gold());
+  nation.addGold(cost + 50_000n);
+  const behavior = new NationStrikeBehavior(
+    new PseudoRandom(11),
+    game,
+    nation,
+    savings,
+    () => true,
+  );
+  behavior.act();
+  executeTicks(game, 6);
+  expect(nation.unitsOwned(UnitType.AircraftCarrier)).toBe(1);
 });
 
 test("nations send no landing boats across half the world", async () => {

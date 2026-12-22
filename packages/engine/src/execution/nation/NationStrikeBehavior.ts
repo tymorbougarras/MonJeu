@@ -422,8 +422,11 @@ export class NationStrikeBehavior {
       const count = readySubmarines(this.game, subs, goal).length;
       const gold = this.player.gold();
       // Rich enough, it dips into its savings: the submarine cost far more.
+      // Not into the price of what it has just ordered: that would call it off.
+      const saved = this.savings?.goal() ?? null;
+      const ordered = saved !== null && this.savings?.waitsFor(saved) === true;
       const budget =
-        gold >= price * SALVO_SPARE
+        gold >= price * SALVO_SPARE && !ordered
           ? gold
           : (this.savings?.budget(UnitType.CruiseMissile) ?? gold);
       const paid = price === 0n ? count : Number(budget / price);
