@@ -186,6 +186,28 @@ describe("the monsoons", () => {
     }
   });
 
+  test("leave no way along the water, on the land of a cell half river", () => {
+    const map = game.map();
+    const season = seasonAt(Math.round(MONSOON * 600), 1);
+    let banksSeen = 0;
+    let open = 0;
+    const [cx, cy] = [map.x(banks(...GANGES)), map.y(banks(...GANGES))];
+    for (let y = cy - 40; y <= cy + 40; y++) {
+      for (let x = cx - 60; x <= cx + 60; x++) {
+        const t = map.ref(x, y);
+        // The plain at the water's edge.
+        if (!map.isLand(t) || map.magnitude(t) >= 10) continue;
+        const cell = rivers().cellOf(t);
+        if (rivers().monsoon(cell) !== Monsoon.Asia) continue;
+        if (!map.neighbors(t).some(isRiver)) continue;
+        banksSeen++;
+        if (!isFlooded(map, t, season)) open++;
+      }
+    }
+    expect(banksSeen).toBeGreaterThan(50);
+    expect(open).toBe(0);
+  });
+
   test("rise little by little, and go down the same way", () => {
     const map = game.map();
     let last = 0;
