@@ -51,6 +51,7 @@ import {
   startsInTeamSpawnArea,
 } from "./NationUtils";
 import type { NationWarshipBehavior } from "./NationWarshipBehavior";
+import { wonderPull } from "./NationWonders";
 
 // Reusable neighbor buffer for hot loops; the simulation is single-threaded.
 const NEIGHBOR_SCRATCH: TileRef[] = [0, 0, 0, 0];
@@ -701,7 +702,8 @@ export class NationAttackBehavior extends AiAttackBehavior {
    * take, as a share of ours, times what makes it worth more: a grudge,
    * the feared conqueror, a neighbour in trouble. A war needs enough troops
    * against what the neighbour holds on that border (minOdds) and enough
-   * land (appetite), both set by the temperament and the difficulty.
+   * land (appetite), both set by the temperament and the difficulty. Of
+   * those worth it, one with a wonder comes before its like (NationWonders).
    */
   private weighNeighbours(borderingEnemies: Player[]): boolean {
     const stance = this.stance;
@@ -789,6 +791,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       ) {
         continue;
       }
+      score *= wonderPull(this.game, this.player, target);
       scored.push({ target, score, troops, tiles });
     }
     stance.eye(eyed);
