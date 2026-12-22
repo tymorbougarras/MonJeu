@@ -16,6 +16,7 @@ import {
   frontSegment,
   nearestSharedBorderTile,
 } from "@sovnation/engine-lib/game/Front";
+import { ClosedBy } from "@sovnation/engine-lib/game/WorldEvents";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
   SnapshotError,
@@ -61,6 +62,15 @@ export const INSTANT_CONQUEST_TILES = 100;
 /** How far (in tiles) a front press may land from an attack's front line and
  * still reinforce it rather than open a new front. */
 const FRONT_MERGE_DISTANCE = 12;
+
+/** How far (tiles) from an attack's front the ground that stopped it lies. */
+const CLOSED_FRONT_REACH = 30;
+/** The end of the message about it, under events_display. */
+const CLOSED_KEYS: Readonly<Record<ClosedBy, string>> = {
+  [ClosedBy.Flood]: "events_display.attack_closed_flood",
+  [ClosedBy.Sandstorm]: "events_display.attack_closed_sandstorm",
+  [ClosedBy.Fire]: "events_display.attack_closed_fire",
+};
 
 /** How often the troops of an attack that crosses the ice are told (2 s). */
 const CROSSING_NEWS_TICKS = 20;
@@ -417,6 +427,7 @@ export class AttackExecution implements Execution {
     // so one such attack per tick kept regen at its peak rate and refunded
     // past maxTroops.
     if (this.toConquer.size() === 0) {
+      this.tellClosedGround();
       this.retreat();
       return;
     }
@@ -727,6 +738,7 @@ export class AttackExecution implements Execution {
       if (this.toConquer.size() === 0) {
         payLevy();
         this.reportLosses(sent - troopCount, killed);
+        this.tellClosedGround();
         this.refreshToConquer();
         this.retreat();
         return;
@@ -755,7 +767,8 @@ export class AttackExecution implements Execution {
       }
       if (
         !this.map.isLand(tileToConquer) ||
-        this.map.isImpassable(tileToConquer)
+        this.map.isImpassable(tileToConquer) ||
+        this.isShut(tileToConquer)
       ) {
         continue;
       }
@@ -886,12 +899,56 @@ export class AttackExecution implements Execution {
     for (const far of this.map.crossings(tile)) this.queueTile(far);
   }
 
+  /** Whether a flood, a sandstorm or a fire keeps this attack off that land
+   *  for now. Those who came by boat don't mind the water. */
+  private isShut(tile: TileRef): boolean {
+    const by = this.mg.closedGround(tile);
+    return by !== null && (by !== ClosedBy.Flood || this.sourceTile === null);
+  }
+
+  /**
+   * Nothing is left to take: tells whose attack it is when that is because
+   * of closed ground, where this attack was or anywhere along the border for
+   * one that had no front of its own.
+   */
+  private tellClosedGround(): void {
+    if (this._owner.type() !== PlayerType.Human) return;
+    const at = this.lastTile ?? this.sourceTile ?? this.frontTile;
+    const near = (tile: TileRef) =>
+      this.frontTile === null ||
+      at === null ||
+      this.map.manhattanDist(at, tile) <= CLOSED_FRONT_REACH;
+    let shut: TileRef | null = null;
+    const look = (tile: TileRef) => {
+      if (this.map.ownerID(tile) !== this.targetSmallID) return;
+      if (this.map.isLand(tile) && this.isShut(tile)) shut = tile;
+    };
+    this._owner.borderTiles().forEach((tile) => {
+      if (shut !== null || !near(tile)) return;
+      this.map.forEachNeighbor(tile, look);
+      for (const far of this.map.crossings(tile)) look(far);
+    });
+    if (shut === null) return;
+    const by = this.mg.closedGround(shut)!;
+    this.mg.displayMessage(
+      CLOSED_KEYS[by],
+      MessageType.ATTACK_CANCELLED,
+      this._owner.id(),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      shut,
+    );
+  }
+
   /** Queues `neighbor`, next to a tile of ours, if it is the target's land. */
   private queueTile(neighbor: TileRef) {
     if (
       this.map.isWater(neighbor) ||
       this.map.isImpassable(neighbor) ||
-      this.map.ownerID(neighbor) !== this.targetSmallID
+      this.map.ownerID(neighbor) !== this.targetSmallID ||
+      this.isShut(neighbor)
     ) {
       return;
     }

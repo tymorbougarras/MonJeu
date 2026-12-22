@@ -507,7 +507,10 @@ export interface WorldEventUpdate {
   kind: number;
   /** Index of the region in the kind's list (resource boom: type*16+region). */
   region: number;
+  /** The centre; a storm that travels goes from there as it strikes... */
   tile: TileRef;
+  /** ...to there as it ends, at an even pace (eventCentre). */
+  to?: TileRef;
   /** In tiles; 0 for an event that hits everyone. */
   radius: number;
   /** WorldEventPhase. */

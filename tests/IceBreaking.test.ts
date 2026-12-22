@@ -64,7 +64,9 @@ const coast = (lon: number, lat: number) =>
   );
 
 const HELSINKI: [number, number] = [25, 60.2];
-const GULF: [number, number] = [24.5, 59.8];
+const GULF: [number, number] = [26.5, 60];
+/** Wide enough for two bombers side by side. */
+const BOTHNIA: [number, number] = [20, 62];
 /** The south shore of the gulf, as the map draws it. */
 const TALLINN: [number, number] = [24.8, 57.9];
 const GDANSK: [number, number] = [18.5, 54.8];
@@ -176,7 +178,7 @@ describe("bombs", () => {
       game.addExecution(new BomberExecution(me, base, true));
     }
     executeTicks(game, 3);
-    const at = water(...GULF);
+    const at = water(...BOTHNIA);
     game.addExecution(new BombRunExecution(me, at));
     until(() => game.isBrokenIce(at), 600);
     executeTicks(game, 60);
@@ -352,7 +354,7 @@ describe("the screen", () => {
       for (let i = 0; i < ticks; i++) {
         const tick = game.ticks();
         const updates = game.executeNextTick();
-        seen.update({ tick, updates } as unknown as GameUpdateViewData);
+        seen.update({ tick, updates } as unknown as GameUpdateViewData, []);
       }
     };
     const same = () => {
