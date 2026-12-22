@@ -12,6 +12,7 @@ import {
   isAirBase,
   isCarrierInService,
 } from "@sovnation/engine-lib/game/Airlift";
+import { CARRIER_AIR_ZONE } from "@sovnation/engine-lib/game/Balance";
 import { BLOCKADE_SHIPS } from "@sovnation/engine-lib/game/Blockade";
 import { canLandOn } from "@sovnation/engine-lib/game/Continents";
 import {
@@ -19,6 +20,7 @@ import {
   BOMB_SPREAD,
   BOMBER_RANGE,
   isCoastal,
+  LANDING_CARRIER_DISTANCE,
   readyBombers,
   readySubmarines,
   SALVO_RANGE,
@@ -28,7 +30,9 @@ import { worldEventFlagAt } from "@sovnation/engine-lib/game/WorldEvents";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { armyField, LOCAL_RADIUS } from "../../game/ArmyField";
 import { Game, Player, Unit } from "../../game/Game";
+import { bestShoreDeploymentSource } from "../../game/TransportShipUtils";
 import { worldEvents } from "../../game/WorldEventState";
+import { WaterPathFinder } from "../../pathfinding/PathFinder";
 import { AirliftExecution } from "../air/AirliftExecution";
 import { BombRunExecution } from "../air/BombRunExecution";
 import { ConstructionExecution } from "../ConstructionExecution";
@@ -157,6 +161,19 @@ const COAST_SAMPLES = 160;
 const GUARDED_COAST = 4;
 /** Troops around a landing spot beyond this share of those it sends call it off. */
 const MOST_DEFENDERS = 0.7;
+/**
+ * Longest crossing its landing boats are sent on (tiles, one a tick): on a
+ * longer one, a warship that was nowhere near when they left sinks them.
+ */
+const LONGEST_CROSSING = 600;
+/** What a hostile warship may sail toward the boats before it fires (tiles). */
+const SHIP_MARGIN = 20;
+/** The carrier closes in on such a ship to this far: well within its planes' reach. */
+const BLOCKER_REACH = 120;
+/** The boats' way is looked at every so many tiles. */
+const CROSSING_STEP = 20;
+/** Shore tiles of its own a landing is measured from. */
+const HOME_SAMPLES = 32;
 /** 1 in N landings that a nation worn out by its wars still tries: it has the ship for it. */
 const TIRED_LANDING_ODDS = 3;
 /** Buildings a careless nation looks at before it gives up. */
@@ -174,6 +191,15 @@ const PRIME_TARGETS: ReadonlySet<UnitType> = new Set([
   UnitType.CoastalBattery,
   UnitType.MilitaryBridge,
 ]);
+
+/** A landing its boats could make. */
+interface Crossing {
+  coast: TileRef;
+  /** Their way there. */
+  route: TileRef[];
+  /** The first hostile warship that would sink them on it. */
+  blocker: Unit | null;
+}
 
 export class NationStrikeBehavior {
   constructor(
@@ -694,8 +720,15 @@ export class NationStrikeBehavior {
     if (sea === null) return;
     const troops = Math.floor(this.player.troops() * t.landingShare);
     if (troops < 3000) return;
-    const goal = this.beach(t, carrier, sea, troops);
-    if (goal === null) return;
+    const plan = this.beach(t, carrier, sea, troops);
+    if (plan === null) return;
+    const goal = plan.coast;
+    if (t.careful) {
+      // Its planes first: they sink what bars the way, then the boats leave.
+      const post = this.outpost(carrier, plan);
+      if (post !== null) return this.sendAhead(carrier, post);
+    }
+    if (plan.blocker !== null) return;
     stance?.noteWar(this.game.owner(goal) as Player, troops, 0);
     this.game.addExecution(
       new LandingExecution(
@@ -708,21 +741,62 @@ export class NationStrikeBehavior {
     );
   }
 
-  /** The coast most worth landing on: much land, few troops, not too far. */
+  /**
+   * Where the carrier is needed before the boats can leave: within reach of
+   * the ship that would sink them, else off the coast. Null once it is there.
+   */
+  private outpost(carrier: Unit, plan: Crossing): TileRef | null {
+    const { coast, route, blocker } = plan;
+    const at = blocker?.tile() ?? coast;
+    const near = (tile: TileRef, reach: number) =>
+      this.game.euclideanDistSquared(tile, at) <= reach * reach;
+    if (blocker === null && near(carrier.tile(), CARRIER_AIR_ZONE)) return null;
+    const reaches =
+      blocker === null
+        ? [LANDING_CARRIER_DISTANCE]
+        : [BLOCKER_REACH, this.shipReach()];
+    for (const reach of reaches) {
+      const post = route.find((t) => this.game.isWater(t) && near(t, reach));
+      if (post !== undefined) return post;
+    }
+    return null;
+  }
+
+  /** How far from the boats a hostile warship is a danger to them. */
+  private shipReach(): number {
+    return this.game.config().warshipTargettingRange() + SHIP_MARGIN;
+  }
+
+  /** The carrier takes station at `post`, unless it is about there. */
+  private sendAhead(carrier: Unit, post: TileRef): void {
+    const station = carrier.warshipState().patrolTile ?? carrier.tile();
+    if (this.game.euclideanDistSquared(station, post) <= 40 * 40) return;
+    this.game.addExecution(
+      new MoveWarshipExecution(this.player, [carrier.id()], post),
+    );
+  }
+
+  /**
+   * The coast most worth landing on: much land, few troops, not too far; the
+   * first of the best that its boats reach, else one that a ship bars.
+   */
   private beach(
     t: StrikeTuning,
     carrier: Unit,
     sea: number,
     troops: number,
-  ): TileRef | null {
+  ): Crossing | null {
     const stance = nationStance(this.game, this.player);
     const width = this.game.width();
+    const shores = this.coastOf(this.player, sea);
+    const stride = Math.max(1, Math.floor(shores.length / HOME_SAMPLES));
+    const home = shores.filter((_, i) => i % stride === 0);
     const scored: { target: Player; coast: TileRef; score: number }[] = [];
     for (const target of this.game.players()) {
       if (target === this.player || !this.isPrey(t, target)) {
         continue;
       }
-      const coast = this.nearestCoast(target, sea, carrier.tile());
+      const coast = this.nearestCoast(target, sea, home);
       if (coast === null) continue;
       // By land it needs no fleet. Asked last: it walks our whole border.
       if (this.player.sharesBorderWith(target)) continue;
@@ -744,12 +818,45 @@ export class NationStrikeBehavior {
       scored.push({ target, coast, score });
     }
     scored.sort((a, b) => b.score - a.score);
-    for (const { target, coast } of scored.slice(0, 3)) {
-      if (!t.careful) return coast;
-      const spot = this.weakSpot(target, sea, coast, troops);
-      if (spot !== null) return spot;
+    let barred: Crossing | null = null;
+    // A careless nation has one idea at a time.
+    for (const { target, coast } of scored.slice(0, t.careful ? 3 : 1)) {
+      const spot = t.careful
+        ? this.weakSpot(target, sea, coast, troops)
+        : coast;
+      if (spot === null) continue;
+      const crossing = this.crossing(spot);
+      if (crossing === null) continue;
+      if (crossing.blocker === null) return crossing;
+      if (this.hostileShips(crossing.blocker.tile()) < GUARDED_COAST) {
+        barred ??= crossing;
+      }
     }
-    return null;
+    return barred;
+  }
+
+  /** The way of its boats to `coast`, and the first ship that would sink them; null when too long. */
+  private crossing(coast: TileRef): Crossing | null {
+    const from = bestShoreDeploymentSource(this.game, this.player, coast);
+    if (from === null) return null;
+    const route = new WaterPathFinder(this.game).findPath(from, coast);
+    if (route === null || route.length > LONGEST_CROSSING) return null;
+    for (let i = 0; i < route.length; i += CROSSING_STEP) {
+      for (const { unit } of this.game.nearbyUnits(
+        route[i],
+        this.shipReach(),
+        UnitType.Warship,
+      )) {
+        if (
+          unit.isActive() &&
+          unit.warshipState().state !== "docked" &&
+          unit.owner().canAttackPlayer(this.player, true)
+        ) {
+          return { coast, route, blocker: unit };
+        }
+      }
+    }
+    return { coast, route, blocker: null };
   }
 
   /** Shore tiles of `target` on that sea, spread along its border. */
@@ -770,18 +877,21 @@ export class NationStrikeBehavior {
     return coast;
   }
 
+  /** Its shore nearest to ours, where the boats leave from; null out of their reach. */
   private nearestCoast(
     target: Player,
     sea: number,
-    from: TileRef,
+    home: TileRef[],
   ): TileRef | null {
     let best: TileRef | null = null;
-    let bestD = Infinity;
+    let bestD = LONGEST_CROSSING * LONGEST_CROSSING;
     for (const tile of this.coastOf(target, sea)) {
-      const d = this.game.euclideanDistSquared(tile, from);
-      if (d < bestD) {
-        best = tile;
-        bestD = d;
+      for (const from of home) {
+        const d = this.game.euclideanDistSquared(tile, from);
+        if (d < bestD) {
+          best = tile;
+          bestD = d;
+        }
       }
     }
     return best;

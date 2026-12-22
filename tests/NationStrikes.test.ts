@@ -114,6 +114,23 @@ function play(done: () => boolean, times = 400): boolean {
   return false;
 }
 
+/** Only thinks of a landing, until one is under way; or gives up. */
+function playLanding(times = 150): boolean {
+  const difficulty = game.config().gameConfig().difficulty;
+  const behavior = new NationStrikeBehavior(
+    new PseudoRandom(11),
+    game,
+    nation,
+    null,
+    () => true,
+  );
+  for (let i = 0; i < times && nation.landing === null; i++) {
+    behavior["land"](STRIKE_TUNING[difficulty]);
+    executeTicks(game, 5);
+  }
+  return nation.landing !== null;
+}
+
 /** A war between them, so that bombs and missiles have someone to go to. */
 function war() {
   land(nation, 2078, 616, 3);
@@ -176,6 +193,20 @@ describe.each(ALL)("nations on %s", (difficulty) => {
     expect(them.numTilesOwned()).toBeLessThan(before);
   });
 
+  test("wait for their carrier to sink the ship that would sink their boats", () => {
+    const carrier = ship(UnitType.AircraftCarrier, 2060, 636);
+    const t = waterNear(2075, 632);
+    const guard = them.buildUnit(UnitType.Warship, t, { patrolTile: t });
+    game.addExecution(new WarshipExecution(guard));
+    executeTicks(game, 2);
+    expect(playLanding()).toBe(true);
+    expect(guard.isActive()).toBe(false);
+    expect(carrier.isActive()).toBe(true);
+    const before = them.numTilesOwned();
+    executeTicks(game, 700);
+    expect(them.numTilesOwned()).toBeLessThan(before);
+  });
+
   test("drop troops behind a weaker enemy", () => {
     nation.buildUnit(UnitType.Airport, landOf(nation, 2040, 648), {});
     them.buildUnit(UnitType.City, landOf(them, 2090, 612), {});
@@ -202,7 +233,30 @@ describe.each(ALL)("nations on %s", (difficulty) => {
   });
 });
 
-test("nations only save up for what they can use and pay for soon", async () => {
+test("nations send no landing boats across half the world", async () => {
+  await start(Difficulty.Medium);
+  land(nation, 2086, 614, 16);
+  // They are left with the coast of America, and our carrier is off it.
+  const t = spiral(1160, 610, (t) => game.isLand(t) && game.isOceanShore(t));
+  land(them, game.x(t), game.y(t), 16);
+  expect(them.numTilesOwned()).toBeGreaterThan(100);
+  ship(UnitType.AircraftCarrier, game.x(t) + 20, game.y(t));
+  expect(playLanding(20)).toBe(false);
+});
+
+test("a carrier goes ahead of the landing it opens the way for", async () => {
+  await start(Difficulty.Medium);
+  const carrier = ship(UnitType.AircraftCarrier, 1800, 590);
+  const far = () =>
+    game.euclideanDistSquared(carrier.tile(), landOf(them, 2086, 614));
+  const before = far();
+  expect(playLanding()).toBe(true);
+  // Close enough for its planes to cover the beach before a boat leaves.
+  expect(before).toBeGreaterThan(200 * 200);
+  expect(far()).toBeLessThan(160 * 160);
+});
+
+test("nations only save up for what and pay for soon", async () => {
   await start(Difficulty.Medium);
   // No port, no airport: nothing to put a ship or a plane in.
   expect(navalGoals(game, nation)).toEqual([]);
