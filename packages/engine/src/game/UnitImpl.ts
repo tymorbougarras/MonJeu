@@ -731,7 +731,11 @@ export class UnitImpl implements Unit {
     if (this.isUntouchable()) return;
     const now = this.mg.ticks();
     if (this._conversionEnd >= now + ticks) return;
-    if (this._conversionEnd <= now) this._conversionStart = now;
+    if (this._conversionEnd <= now) {
+      this._conversionStart = now;
+      // Stopped by a hit, not changing hands: whoever had it once has no say.
+      this._lastOwner = null;
+    }
     this._conversionEnd = now + ticks;
     // The heavier hit takes over from an EMP missile's.
     this._disabledStart = 0;
