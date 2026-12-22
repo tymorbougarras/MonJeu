@@ -3,7 +3,8 @@ stands on the land of SovNation's map, from a bush to a skyscraper.
 
 The models live in place_town.py, place_world.py, place_tunisia.py,
 place_works.py, place_wild.py, place_wonders.py and place_influence.py, on the
-tools of place_kit.py. Six atlas pixels make one tile of the map.
+tools of place_kit.py; place_harm.py breaks the houses. Six atlas pixels make
+one tile of the map.
 
 Channels: R = material (its number in place_kit.MATERIALS, times 4), G = light
 on it. place.frag.glsl gives the materials their colours.
@@ -24,6 +25,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from place_harm import harmed, wisp  # noqa: E402
 from place_influence import INFLUENCE  # noqa: E402
 from place_kit import MATERIALS  # noqa: E402
 from place_town import TOWN  # noqa: E402
@@ -36,6 +38,18 @@ from place_world import NATIONS  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "resources/atlases"
 WIDE = 1024
+#: What people live in: war breaks it and they build it up again
+#: (place_harm.py). Everything a town or a village is made of (Styles.ts,
+#: Decks.ts), never what the game itself builds, nor a wonder.
+HOMES = """
+    cottage gabled cabin ell villa riad riad2 riad3 eastern terrace terrace2
+    shops flats flats2 flats3 court office office2 office3 slab deco glass twin
+    roundtower home home2 home3 home4 canal timber chalet cubes cubes2 stacked
+    mud hut huts stilt yurt courthouse bungalow boxred boxblue boxgold haveli
+    longhouse stoops stoops2 windtower
+    sidi sidi2 dar houch souk avenue unfinished africa ghorfas tozeur matmata
+    chapel windmill bothy igloo stilts blacktent chum camp pottery
+""".split()
 
 
 def frames(model, count: int):
@@ -61,7 +75,11 @@ def frames(model, count: int):
 
 def main() -> None:
     pics = []
-    for name, model, count in [*TOWN, *NATIONS, *WORKS, *WILD, *TUNISIA, *WONDERS, *INFLUENCE]:
+    whole = [*TOWN, *NATIONS, *WORKS, *WILD, *TUNISIA, *WONDERS, *INFLUENCE]
+    models = {name: model for name, model, _ in whole}
+    broken = [entry for name in HOMES for entry in harmed(name, models[name])]
+    broken.append(("wisp", wisp, 8))
+    for name, model, count in [*whole, *broken]:
         cells, w, h, foot, plot = frames(model, count)
         pics.append((name, cells, w, h, foot, plot, count))
     # Shelves, the tallest first.

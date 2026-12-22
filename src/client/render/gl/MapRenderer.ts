@@ -53,6 +53,7 @@ import type { GunLayer } from "./passes/GunWatersPass";
 import type { SpawnCenter } from "./passes/SpawnOverlayPass";
 import type { AttackTroopLabel, MapTitle } from "./passes/WorldTextPass";
 import type { Zone } from "./passes/ZonePass";
+import { Ravages } from "./places/Ravages";
 import { type GpuInfo, GPURenderer } from "./Renderer";
 import type { RenderSettings } from "./RenderSettings";
 import type { CalledSky } from "./sky/Called";
@@ -121,6 +122,8 @@ export class MapRenderer {
   private lossCount = 0;
   private lostAt = 0;
   private rendererStartedAt = 0;
+  /** SovNation: what war has done to the houses, for the saves too. */
+  readonly ravages: Ravages;
   // Kept past a loss, when there is no renderer to ask.
   private lastGpu: GpuInfo | null = null;
 
@@ -140,6 +143,7 @@ export class MapRenderer {
     private raf?: typeof requestAnimationFrame,
     private caf?: typeof cancelAnimationFrame,
   ) {
+    this.ravages = new Ravages(header.mapWidth, header.mapHeight);
     this.initRenderer();
 
     this.resizeObs = new ResizeObserver((entries) => {
@@ -180,6 +184,7 @@ export class MapRenderer {
     this.renderer.setWonders(this.wonders);
     this.renderer.setInfluences(this.influences);
     this.renderer.setMemorials(this.memorials);
+    this.renderer.setRavages(this.ravages);
     this.renderer.onLightning(this.thunder);
     this.renderer.setSeeAll(this.seeAll);
     if (this.armyTint !== null) this.renderer.setArmyTint(this.armyTint);

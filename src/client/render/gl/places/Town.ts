@@ -180,7 +180,7 @@ export class Town implements Place {
         if (plot.notBefore > now) this.wanting = true;
         else if (this.build(plot, tier, order * 0.12)) order++;
         else plot.notBefore = now + PATIENCE;
-      } else if (tier > plot.tier && !plot.green) {
+      } else if (tier > plot.tier && !plot.green && !plot.built.harmed) {
         if (this.build(plot, tier, order * 0.12)) order++;
       }
       if (plot.built !== null) built++;

@@ -8,7 +8,7 @@ import {
   SIGHTS,
   WATERS,
 } from "src/client/render/gl/places/Decks";
-import { PICTURES, PX } from "src/client/render/gl/places/PlaceAtlas";
+import { brokenOf, PICTURES, PX } from "src/client/render/gl/places/PlaceAtlas";
 import { PlaceMap } from "src/client/render/gl/places/PlaceMap";
 import {
   Ground,
@@ -87,9 +87,10 @@ class Game {
     return this.things().filter((t) => t.wild);
   }
   conquer(owner: number): void {
+    const from = this.world.owner;
     this.world.owner = owner;
     for (let y = 0; y < 200; y++) {
-      for (let x = 0; x < SIZE; x++) this.map.taken(x, y);
+      for (let x = 0; x < SIZE; x++) this.map.taken(x, y, from);
     }
   }
 }
@@ -269,7 +270,7 @@ describe("the wild", () => {
   });
 
   it("burns when the land is taken, some of it, and comes back", () => {
-    const game = new Game().builds(city(1, 100, 100)).at(HOUR);
+    const game = new Game("savanna").builds(city(1, 100, 100)).at(HOUR);
     const before = game.wild().length;
     game.conquer(2);
     expect(game.embers().length).toBeGreaterThan(0);
@@ -279,6 +280,33 @@ describe("the wild", () => {
     game.time += 200;
     game.at(HOUR + 200).at(HOUR + 1500);
     expect(game.wild().length).toBeGreaterThan(left);
+  });
+
+  it("does not lose a village at once: its houses break", () => {
+    const game = new Game().builds(city(1, 150, 100)).at(HOUR);
+    const villages = () =>
+      game
+        .wild()
+        .filter((t) => brokenOf(t.whole ?? t.picture).length > 0)
+        .map((t) => ({
+          t,
+          at: `${(t.whole ?? t.picture).name}@${t.x},${t.y}`,
+        }));
+    const before = villages();
+    expect(before.length).toBeGreaterThan(20);
+    for (const owner of [2, 1, 2]) game.conquer(owner);
+    game.at(HOUR + 5);
+    const after = villages();
+    expect(after.map((v) => v.at)).toEqual(before.map((v) => v.at));
+    const names = after.map(({ t }) => t.picture.name);
+    const ruins = names.filter((n) => n.endsWith("~ruin")).length;
+    const hurt = names.filter((n) => n.endsWith("~hurt")).length;
+    expect(ruins).toBeGreaterThan(3);
+    expect(hurt).toBeGreaterThan(ruins);
+    expect(ruins + hurt).toBeLessThan(names.length * 0.8);
+    // Long after, all of it is whole again.
+    game.at(HOUR + 1500).at(HOUR + 1505);
+    for (const { t } of villages()) expect(t.picture.name).not.toMatch(/~/);
   });
 
   it("stands in every age it can have", () => {
