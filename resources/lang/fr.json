@@ -4586,5 +4586,33 @@
     "nobody": "À personne",
     "pays": "+{gold} d'or ({most} merveilles au maximum)",
     "soon": "+{gold} d'or dans {time}"
+  },
+  "film": {
+    "atom_nobody": "Bombe atomique",
+    "atom_on": "Bombe atomique sur {who}",
+    "battle": "{a} contre {b}",
+    "bomb_by": "Lancée par {who}",
+    "dead": "Soldats perdus : {n}",
+    "end_facts": "{minutes} min · {battles, plural, one {# grande bataille} other {# grandes batailles}} · {bombs, plural, one {# bombe} other {# bombes}} · {falls, plural, one {# pays tombé} other {# pays tombés}}",
+    "end_mine": "{name} : {rank}, {land} des terres",
+    "falls": "{who} tombe",
+    "falls_plural": "{who} tombent",
+    "fell": "La fin de {name}",
+    "first_atom": "La première bombe atomique",
+    "hydrogen_nobody": "Bombe hydrogène",
+    "hydrogen_on": "Bombe hydrogène sur {who}",
+    "last_land": "{who} prend ses dernières terres",
+    "last_land_plural": "{who} prennent ses dernières terres",
+    "mirv_nobody": "Un MIRV se divise dans le ciel",
+    "mirv_on": "MIRV sur {who}",
+    "ships": "{n, plural, one {# navire coulé} other {# navires coulés}}",
+    "so_far": "La guerre continue",
+    "strikes": "{a} frappe {b}",
+    "time": "temps de jeu",
+    "title": "Le film de la partie",
+    "under": "{minutes} minutes",
+    "under_name": "{name} · {minutes} minutes",
+    "won": "{who} gagne la partie",
+    "won_plural": "{who} gagnent la partie"
   }
 }

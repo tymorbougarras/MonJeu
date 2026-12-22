@@ -1,0 +1,168 @@
+import { renderClock, renderPercent, translateText } from "../../Utils";
+import type { Chronicle } from "../Chronicle";
+import { agreement, capital, theCountry } from "../Countries";
+import { battleLines, type Place, type StoryLang } from "../Places";
+import { onTheMap } from "../Words";
+import type { FilmWords } from "./FilmPainter";
+import type { FilmScript, Star } from "./FilmScript";
+
+/** Who and what the film speaks of. */
+export interface FilmSubject {
+  chronicle: Chronicle;
+  script: FilmScript;
+  lang: StoryLang;
+  nameOf: (id: number) => string;
+  placeOf: (m: { place: string | null; sea: boolean }) => Place | undefined;
+  /** Seconds of play at a tick. */
+  secondsAt: (tick: number) => number;
+  me: number;
+  /** Small id of who won, 0 when nobody has. */
+  winner: number;
+  /** The player's rank and part of the land at the end, "12e" and "3 %"; null
+   *  for one who has none left. */
+  result: { rank: string; land: string } | null;
+}
+
+/** "2,1 millions", "223 mille", "840". */
+function many(n: number, lang: StoryLang): string {
+  return new Intl.NumberFormat(lang, {
+    notation: "compact",
+    compactDisplay: "long",
+    maximumSignificantDigits: n >= 1e6 ? 2 : 3,
+  }).format(n);
+}
+
+/** "12th", "12e". */
+export function ranked(rank: number, lang: StoryLang): string {
+  if (lang === "fr") return rank === 1 ? "1er" : `${rank}e`;
+  const teen = rank % 100 > 10 && rank % 100 < 14;
+  const end = teen ? "th" : (["th", "st", "nd", "rd"][rank % 10] ?? "th");
+  return `${rank}${end}`;
+}
+
+export function filmWords(of: FilmSubject): FilmWords {
+  const { chronicle, script, lang, nameOf, me, winner } = of;
+  const minutes = Math.max(1, Math.round(of.secondsAt(chronicle.until) / 60));
+  const count = (k: string, test: (m: never) => boolean = () => true) =>
+    chronicle.moments.filter((m) => m.k === k && test(m as never)).length;
+  const battles = chronicle.moments.filter(
+    (m) => m.k === "battle" && m.named !== null,
+  ).length;
+  const end = (): FilmWords["end"] => {
+    const name = nameOf(me);
+    const facts = translateText("film.end_facts", {
+      minutes,
+      battles,
+      bombs: count("bomb"),
+      falls: count("fall"),
+    });
+    if (winner !== 0) {
+      const who = theCountry(nameOf(winner), lang);
+      const { plural } = agreement(nameOf(winner), lang);
+      const title = onTheMap(
+        plural
+          ? translateText("film.won_plural", { who })
+          : translateText("film.won", { who }),
+      );
+      const line =
+        me === 0 || winner === me || of.result === null
+          ? facts
+          : `${translateText("film.end_mine", { name, ...of.result })} · ${facts}`;
+      return { title, line };
+    }
+    if (me !== 0 && of.result === null) {
+      return {
+        title: onTheMap(translateText("film.fell", { name })),
+        line: facts,
+      };
+    }
+    return { title: onTheMap(translateText("film.so_far")), line: facts };
+  };
+  return {
+    title: onTheMap(translateText("film.title")),
+    under:
+      me === 0
+        ? translateText("film.under", { minutes })
+        : translateText("film.under_name", { name: nameOf(me), minutes }),
+    stars: script.stars.map((star) => starWords(star, of)),
+    end: end(),
+    clock: (tick) => renderClock(of.secondsAt(tick)),
+    rank: (rank) => ranked(rank, lang),
+    share: (part) => renderPercent(part * 100, part < 0.0095 ? 1 : 0),
+    time: translateText("film.time"),
+    game: "SOVNATION",
+    site: "jeu.munint.fr",
+  };
+}
+
+function starWords(
+  { moment: m }: Star,
+  { chronicle, lang, nameOf, placeOf }: FilmSubject,
+): FilmWords["stars"][number] {
+  const the = (id: number) => theCountry(nameOf(id), lang);
+  switch (m.k) {
+    case "battle": {
+      const place = placeOf(m);
+      const dead = (m.lostByAttacker + m.lostByDefender) / 10;
+      const ships = m.shipsOfAttacker + m.shipsOfDefender;
+      const sides = translateText("film.battle", {
+        a: capital(the(m.attacker)),
+        b: the(m.defender),
+      });
+      const cost =
+        ships > 0 && (m.sea || dead < 1)
+          ? translateText("film.ships", { n: ships })
+          : translateText("film.dead", { n: many(dead, lang) });
+      if (place === undefined) {
+        return { title: sides, line: cost, map: null };
+      }
+      const [what, where] = battleLines(place, m.nth, lang);
+      // Its name is on the map: under it, who fought and what it cost.
+      return {
+        title: sides,
+        line: cost,
+        map: [onTheMap(what), onTheMap(where)],
+      };
+    }
+    case "bomb": {
+      const first = chronicle.moments.find((o) => o.k === "bomb") === m;
+      const on = m.on.find((id) => id !== m.by) ?? 0;
+      const by = translateText("film.bomb_by", { who: the(m.by) });
+      const params = { who: on === 0 ? "" : the(on) };
+      const title =
+        on === 0
+          ? translateText(`film.${m.kind}_nobody`)
+          : translateText(`film.${m.kind}_on`, params);
+      return {
+        title:
+          first && m.kind === "atom" ? translateText("film.first_atom") : title,
+        line:
+          first && m.kind === "atom" && on !== 0
+            ? translateText("film.strikes", {
+                a: capital(the(m.by)),
+                b: the(on),
+              })
+            : by,
+        map: null,
+      };
+    }
+    case "fall": {
+      const who = capital(the(m.who));
+      const title = agreement(nameOf(m.who), lang).plural
+        ? translateText("film.falls_plural", { who })
+        : translateText("film.falls", { who });
+      const line =
+        m.by === 0
+          ? ""
+          : translateText(
+              agreement(nameOf(m.by), lang).plural
+                ? "film.last_land_plural"
+                : "film.last_land",
+              { who: capital(the(m.by)) },
+            );
+      return { title, line, map: null };
+    }
+    default:
+      return { title: "", line: "", map: null };
+  }
+}

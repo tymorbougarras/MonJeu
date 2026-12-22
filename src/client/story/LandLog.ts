@@ -159,7 +159,11 @@ export class LandLog {
     changed.length = 0;
     if (moved.length === 0) return;
     moved.sort((a, b) => a - b);
-    this.steps.push({ tick, bytes: pack(moved, (cell) => now[cell]) });
+    // Never before the last one: a save that lies about its tick would lose
+    // the whole log.
+    const last = this.steps[this.steps.length - 1]?.tick ?? 0;
+    const bytes = pack(moved, (cell) => now[cell]);
+    this.steps.push({ tick: Math.max(tick, last), bytes });
     if (this.steps.length > MOST_STEPS) this.mergeOldest();
   }
 

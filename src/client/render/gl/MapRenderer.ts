@@ -523,6 +523,16 @@ export class MapRenderer {
     });
   }
 
+  /** SovNation: the whole map, `w` pixels wide, for the film of the game: the
+   *  ground alone, or the countries on it. Null without a graphics context. */
+  wholeMap(
+    w: number,
+    h: number,
+    what: "ground" | "countries",
+  ): ImageData | null {
+    return this.renderer?.wholeMap(w, h, what) ?? null;
+  }
+
   /** SovNation world events to animate on the map. */
   private polar = false;
   private wonders: readonly WonderVisual[] = [];

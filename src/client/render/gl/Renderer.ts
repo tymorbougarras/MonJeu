@@ -107,6 +107,7 @@ import {
 } from "./utils/ColorUtils";
 import { displayDpr, renderDpr, renderScale } from "./utils/Dpr";
 import {
+  createRenderTarget,
   createTexture2D,
   toScreen,
   toTarget,
@@ -1623,6 +1624,48 @@ export class GPURenderer {
   /** Hands the map over once, as soon as its next frame is drawn. */
   onceDrawn(take: (canvas: HTMLCanvasElement) => void): void {
     this.onNextDrawn = take;
+  }
+
+  /**
+   * The whole map in plain daylight, `w` pixels wide: the ground as it was
+   * before anybody came, a day in May, or the countries as they stand now.
+   * RGBA rows from the north down. It waits for the graphics card: for a
+   * moment when nobody plays.
+   */
+  wholeMap(w: number, h: number, what: "ground" | "countries"): ImageData {
+    const gl = this.gl;
+    this.terrainPass.prepare();
+    // North is up in a picture, and first in its rows.
+    const cam = new Float32Array([
+      2 / this.mapW,
+      0,
+      0,
+      0,
+      2 / this.mapH,
+      0,
+      -1,
+      -1,
+      1,
+    ]);
+    const target = createRenderTarget(gl, w, h);
+    const picture = new ImageData(w, h);
+    this.skinZoom = w / this.mapW;
+    toTarget(gl, target, () => {
+      if (what === "countries") {
+        this.drawBaseLayer(cam);
+        this.renderLand(cam);
+      } else {
+        gl.disable(gl.BLEND);
+        const may = { ...this.seasons(), ...seasonsAt(null) };
+        this.terrainPass.draw(cam, this.screenZoom(), may, false);
+      }
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, picture.data);
+    });
+    this.skinZoom = null;
+    gl.deleteFramebuffer(target.fbo);
+    gl.deleteTexture(target.tex);
+    for (let i = 3; i < picture.data.length; i += 4) picture.data[i] = 255;
+    return picture;
   }
 
   /** Everybody's submarines show, under water too (the solo test panel). */
