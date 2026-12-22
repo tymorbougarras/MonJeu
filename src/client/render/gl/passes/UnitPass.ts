@@ -84,9 +84,10 @@ const GLOW_CELLS = 44;
 const WARSHIP_COL = UNIT_ORDER.indexOf(UT_WARSHIP);
 
 /** Where a unit of ordinary size would measure less than this many CSS
- *  pixels, medals take over; they never get smaller than the second. */
-const MEDAL_BELOW_PX = 26;
-const MEDAL_LEAST_PX = 20;
+ *  pixels, medals take over, the second number of pixels across: half of
+ *  MEDAL_CELL, so that they stay sharp. */
+const MEDAL_BELOW_PX = 18;
+const MEDAL_PX = 14;
 
 /** First atlas column of the train sprites (engine, carriage, loaded
  *  carriage are contiguous) — gates the train cosmetic effect. */
@@ -340,7 +341,7 @@ export class UnitPass {
         HEADINGS,
         MEDAL_CELL,
         MEDAL_BELOW_PX,
-        MEDAL_LEAST_PX,
+        MEDAL_PX,
         GLOW_FIRST_COL,
         GLOW_LAST_COL,
         ...FLAGS,
@@ -592,8 +593,7 @@ export class UnitPass {
     // Under water, or behind a medal seen from afar.
     if (unit.unitType === UT_SUBMARINE && !unit.targetable) return;
     const medal = UNIT_LOOKS[unit.unitType as keyof typeof UNIT_LOOKS].medal;
-    const wide = this.settings.unit.unitSize * zoom;
-    if (medal > 0 && wide < MEDAL_BELOW_PX) return;
+    if (medal > 0 && this.fromAfar()) return;
     const { length, width } = drawnSize(unit.unitType, zoom);
     into.push({
       ...{ x, y, lastX, lastY, heading, length, width },
@@ -601,6 +601,12 @@ export class UnitPass {
       // Traffic stays discreet.
       power: medal > 0 ? power : power * 0.5,
     });
+  }
+
+  /** Whether medals stand for what fights. */
+  private fromAfar(): boolean {
+    const zoom = this.zoom / displayDpr();
+    return this.settings.unit.unitSize * zoom < MEDAL_BELOW_PX;
   }
 
   private seeAll = false;
@@ -636,7 +642,9 @@ export class UnitPass {
         return this.tradeFlag(unit);
       case UT_WARSHIP:
         if (unit.retreating) return FLAGS.FLAG_RETREATING;
-        return unit.targetUnitId !== null
+        // Red is for a fight of mine, or one seen from near.
+        return unit.targetUnitId !== null &&
+          (unit.ownerID === this.localPlayerID || !this.fromAfar())
           ? FLAGS.FLAG_ANGRY
           : FLAGS.FLAG_NORMAL;
       case UT_AIRCRAFT_CARRIER:

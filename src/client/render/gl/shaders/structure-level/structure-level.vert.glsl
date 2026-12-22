@@ -10,7 +10,7 @@ layout(location = 2) in vec4 aInst1; // atlasIdx, ownerID, level, width of the n
 uniform sampler2D uGlyphMetrics;  // CHAR_RANGE x 2, RGBA32F
 
 uniform mat3  uCamera;
-uniform float uShownOwner; // only this country's levels (0 = everyone's)
+layout(location = 3) in float aRoom; // tiles (TokenRoom.ts)
 
 //#token
 
@@ -30,8 +30,10 @@ void main() {
   int charCode  = int(aInst.w);
 
   // Cull when invisible
-  bool otherOwner = uShownOwner > 0.5 && abs(aInst1.y - uShownOwner) > 0.5;
-  if (uZoom <= uDotsThreshold || charCode == 0 || otherOwner) {
+  // Only those of the country the cursor is on, beside a token that shows.
+  float size = tokenSize(int(aInst1.x), aInst1.z);
+  bool otherOwner = uEvery < 0.5 && abs(aInst1.y - uHoverOwner) > 0.5;
+  if (size < 11.0 * uDpr || charCode == 0 || otherOwner || tokenShown(size, aRoom, aInst1.y) < 0.5) {
     gl_Position = vec4(0.0);
     vUV = vec2(0.0);
     vAlive = 0.0;
@@ -40,12 +42,11 @@ void main() {
   vAlive = 1.0;
   vAtlasIdx = aInst1.x;
 
-  float size = tokenSize(int(aInst1.x), aInst1.z);
   float halfIconSize = size * 0.5 / uZoom;
   float pinned = tokenPinned();
 
   // As large as its token, but always large enough to be read.
-  float levelScale = max(size * 0.5, 13.0) / uZoom * uLevelScale / uFontSize;
+  float levelScale = max(size * 0.5, 9.5 * uDpr) / uZoom * uLevelScale / uFontSize;
 
   // Glyph metrics from data texture
   vec4 m0 = texelFetch(uGlyphMetrics, ivec2(charCode, 0), 0); // xadvance, xoffset, yoffset, width

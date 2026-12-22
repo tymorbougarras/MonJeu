@@ -32,9 +32,9 @@ import defaults from "../render-settings.json";
  * screen (CSS pixels), its height above the ground in its own lengths (how far
  * its shadow falls) and the size of its medal (0: none).
  *
- * Civilian traffic and troop boats stay small and discreet at every zoom;
- * warships and carriers are the ones that stand out from afar, the carrier
- * always plainly the largest.
+ * Hundreds of them share the map late in a game, so none may be large. Traffic
+ * and troop boats are specks from afar; what fights wears a medal there, small
+ * and plain, the carrier's always the largest.
  */
 interface Look {
   size: number;
@@ -53,15 +53,15 @@ const look = (size: number, least: number, lift: number, medal = 0): Look => ({
 /** TrainEngine/TrainCarriage/TrainCarriageLoaded are synthetic names: Train
  *  is resolved in updateUnits() via trainType + loaded fields. */
 export const UNIT_LOOKS = {
-  [UT_TRANSPORT]: look(0.6, 8, 0.1),
-  [UT_TRADE_SHIP]: look(0.52, 7, 0.1),
-  [UT_WARSHIP]: look(1.15, 18, 0.1, 1),
-  [UT_AIRCRAFT_CARRIER]: look(1.9, 30, 0.08, 1.45),
-  [UT_SUBMARINE]: look(0.95, 16, 0.05, 1),
-  [UT_CARGO_PLANE]: look(0.45, 7, 0.9),
-  [UT_FIGHTER_JET]: look(0.48, 9, 0.9),
-  [UT_BOMBER]: look(0.95, 16, 0.8, 1),
-  [UT_TRANSPORT_PLANE]: look(0.95, 16, 0.8, 1),
+  [UT_TRANSPORT]: look(0.6, 7, 0.1),
+  [UT_TRADE_SHIP]: look(0.52, 5.5, 0.1),
+  [UT_WARSHIP]: look(1.15, 14, 0.1, 1),
+  [UT_AIRCRAFT_CARRIER]: look(1.9, 24, 0.08, 1.3),
+  [UT_SUBMARINE]: look(0.95, 13, 0.05, 1),
+  [UT_CARGO_PLANE]: look(0.45, 5.5, 0.9),
+  [UT_FIGHTER_JET]: look(0.48, 7, 0.9),
+  [UT_BOMBER]: look(0.95, 13, 0.8, 1),
+  [UT_TRANSPORT_PLANE]: look(0.95, 13, 0.8, 1),
   [UT_ATOM_BOMB]: look(0.75, 13, 1.3),
   [UT_HYDROGEN_BOMB]: look(1.1, 18, 1.1),
   [UT_MIRV]: look(1.3, 22, 1),
@@ -71,9 +71,9 @@ export const UNIT_LOOKS = {
   [UT_SHELL]: look(0.5, 4, 0.5),
   [UT_MIRV_WARHEAD]: look(0.36, 6, 1.5),
   [UT_ARMY]: look(1, 16, 0.08),
-  TrainEngine: look(0.42, 6, 0.08),
-  TrainCarriage: look(0.42, 6, 0.08),
-  TrainCarriageLoaded: look(0.42, 6, 0.08),
+  TrainEngine: look(0.42, 5, 0.08),
+  TrainCarriage: look(0.42, 5, 0.08),
+  TrainCarriageLoaded: look(0.42, 5, 0.08),
 } as const satisfies Record<string, Look>;
 
 /** Tiles a unit of size 1 measures. */

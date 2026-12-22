@@ -520,20 +520,17 @@ heads-up-message .sov-flash-action {
   overflow: hidden;
   pointer-events: none;
 }
-.sov-carrier-tags.hidden {
-  display: none;
-}
 .sov-carrier-tag {
   position: absolute;
   left: 0;
   top: 0;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 9px 0 5px;
+  gap: 5px;
+  height: 20px;
+  padding: 0 7px 0 4px;
   overflow: hidden;
-  font: 700 12.5px/1 var(--da-font);
+  font: 600 11.5px/1 var(--da-font);
   white-space: nowrap;
   color: var(--da-ink);
   background: var(--da-surface-solid, var(--da-surface-color));
@@ -560,14 +557,4 @@ heads-up-message .sov-flash-action {
 }
 .sov-carrier-tag.is-shut {
   opacity: 0.62;
-}
-.sov-carrier-tags.is-far .sov-carrier-tag {
-  gap: 4px;
-  height: 20px;
-  padding-inline-end: 4px;
-}
-.sov-carrier-tags.is-far .sov-carrier-tag > img ~ span,
-/* One's own is known by its circle: the tag would hide the country's name. */
-.sov-carrier-tags.is-far .sov-carrier-tag[data-side="mine"] {
-  display: none;
 }
