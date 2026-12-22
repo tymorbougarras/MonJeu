@@ -1033,37 +1033,46 @@ describe("events-display", () => {
 
   // Bombers of a wing drop their bombs one after the other.
   describe("a strike's report", () => {
-    function bombed(at: number, stopped: number, broken: number, lost: number) {
+    function bombed(at: number, hits: string, lost: number) {
       ticks = at;
       feed().onDisplayMessageEvent({
         type: GameUpdateType.DisplayEvent,
         message: "events_display.bomb_report",
         messageType: MessageType.CAPTURED_ENEMY_UNIT,
         playerID: ME,
-        params: { name: "Real2", stopped, broken, lost, troops: "x" },
+        params: { name: "Real2", hits, lost },
         focusPlayerID: ENEMY,
       });
     }
 
     it("is one line that adds up the wing's bombs", async () => {
-      bombed(0, 1, 0, 1200);
-      bombed(6, 2, 1, 800);
-      bombed(9, 0, 0, 0);
+      bombed(0, "7:2", 1200);
+      bombed(6, "8:1 9:1", 800);
+      bombed(9, "", 0);
       await advanceTo(10);
 
       expect(rows()).toHaveLength(1);
       expect(rows()[0].textContent?.trim()).toBe(
-        "Bombs on Player2: 3 buildings stopped, 1 damaged, 200 soldiers lost.",
+        "Bombs on Player2: 1 building damaged, 2 buildings stopped, 200 soldiers lost.",
+      );
+    });
+
+    it("counts a building once, for the worst that became of it", async () => {
+      bombed(0, "7:2 8:1", 0);
+      bombed(4, "7:3 8:1", 0);
+      await advanceTo(5);
+      expect(rows()[0].textContent?.trim()).toBe(
+        "Bombs on Player2: 1 building razed, 1 building stopped, no soldiers lost.",
       );
     });
 
     it("says so when nothing was hit, until something is", async () => {
-      bombed(0, 0, 0, 0);
+      bombed(0, "", 0);
       await advanceTo(1);
       expect(rows()[0].textContent?.trim()).toBe(
         "Bombs on Player2: nothing was hit.",
       );
-      bombed(5, 1, 0, 0);
+      bombed(5, "7:1", 0);
       await advanceTo(6);
       expect(rows()).toHaveLength(1);
       expect(rows()[0].textContent).toContain("1 building stopped");
