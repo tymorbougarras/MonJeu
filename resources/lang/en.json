@@ -2013,6 +2013,7 @@
     "bridgehead_opened": "Beachhead taken: it holds for {seconds} seconds. Then keep it with a defense post, an attack or many troops.",
     "cargo_plane_captured": "{name}'s fighters captured one of your cargo planes",
     "carrier_back_in_service": "Your carrier is repaired: its air zone is open again.",
+    "carrier_driven_back": "Your carrier was driven back by a coastal battery: once repaired, it waits for your orders off its port.",
     "carrier_out_of_service": "Your carrier is badly hit: its air zone is closed until it is repaired.",
     "conquered_no_gold": "Conquered {name} (didn't play, no gold awarded)",
     "duration_second": "1 second",

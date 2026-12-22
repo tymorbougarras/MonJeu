@@ -80,6 +80,10 @@ export class UnitImpl implements Unit {
   private _disabledEnd = 0;
   private _empFiredAt: number | null = null;
   private _empGuardReadyAt = 0;
+  /** Ships only: when a coastal battery last fired at it. */
+  private _coastalShellAt: number | null = null;
+  /** Ships only: whose guarded waters it sailed in (small ids), and when last. */
+  private _tolls: { owner: number; tick: number }[] = [];
   private _lastOwner: PlayerImpl | null = null;
   // Carriers only (guardedHull): damage taken lately, as of _hullTick.
   private _hullTaken = 0;
@@ -681,6 +685,29 @@ export class UnitImpl implements Unit {
     this._empFiredAt = this.mg.ticks();
   }
 
+  coastalShellAt(): number {
+    return this._coastalShellAt ?? -Infinity;
+  }
+
+  noteCoastalShell(): void {
+    this._coastalShellAt = this.mg.ticks();
+  }
+
+  lastInWatersOf(owner: Player): number {
+    const id = owner.smallID();
+    return this._tolls.find((t) => t.owner === id)?.tick ?? -Infinity;
+  }
+
+  noteInWatersOf(owner: Player): void {
+    const id = owner.smallID();
+    const known = this._tolls.find((t) => t.owner === id);
+    if (known === undefined) {
+      this._tolls.push({ owner: id, tick: this.mg.ticks() });
+    } else {
+      known.tick = this.mg.ticks();
+    }
+  }
+
   empGuardReadyAt(): number {
     return this._empGuardReadyAt;
   }
@@ -1052,6 +1079,8 @@ export class UnitImpl implements Unit {
       disabledEnd: this._disabledEnd,
       empFiredAt: this._empFiredAt,
       empGuardReadyAt: this._empGuardReadyAt,
+      coastalShellAt: this._coastalShellAt,
+      tolls: this._tolls.map(({ owner, tick }) => ({ owner, tick })),
       hullTaken: this._hullTaken,
       chasedBySam: this._chasedBySam,
       hullTick: this._hullTick,
@@ -1113,6 +1142,8 @@ export class UnitImpl implements Unit {
     this._disabledEnd = s.disabledEnd ?? 0;
     this._empFiredAt = s.empFiredAt ?? null;
     this._empGuardReadyAt = s.empGuardReadyAt ?? 0;
+    this._coastalShellAt = s.coastalShellAt ?? null;
+    this._tolls = (s.tolls ?? []).map((t) => ({ ...t }));
     this._hullTaken = s.hullTaken ?? 0;
     this._chasedBySam = s.chasedBySam ?? false;
     this._hullTick = s.hullTick ?? 0;
@@ -1179,6 +1210,9 @@ export const UnitSnapshot = snapshotType({
     disabledEnd: zInt().optional(),
     empFiredAt: zInt().nullable().optional(),
     empGuardReadyAt: zInt().optional(),
+    // Absent in snapshots from before the batteries' thin strips.
+    coastalShellAt: zInt().nullable().optional(),
+    tolls: z.array(z.object({ owner: zInt(), tick: zInt() })).optional(),
     hullTaken: zInt().optional(),
     chasedBySam: z.boolean().optional(),
     hullTick: zInt().optional(),
