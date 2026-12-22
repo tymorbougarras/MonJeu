@@ -1,0 +1,550 @@
+import type { TileRef } from "@sovnation/engine-api/game/GameMap";
+import {
+  GameMapType,
+  type PlayerActions,
+  PlayerInfo,
+  PlayerType,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
+import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
+import { peaceInfo } from "@sovnation/engine/execution/nation/NationPeace";
+import { PeaceOfferExecution } from "@sovnation/engine/execution/peace/PeaceOfferExecution";
+import { PeaceReplyExecution } from "@sovnation/engine/execution/peace/PeaceReplyExecution";
+import type { Game, Player, Unit } from "@sovnation/engine/game/Game";
+import type { PlayerImpl } from "@sovnation/engine/game/PlayerImpl";
+import { EventBus } from "@sovnation/shared/EventBus";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { PlayerActionHandler } from "../../src/client/hud/layers/PlayerActionHandler";
+import {
+  buildWheel,
+  type WheelItem,
+  type WheelModel,
+} from "../../src/client/hud/layers/RadialMenuElements";
+import { SpreadArmyEvent } from "../../src/client/InputHandler";
+import {
+  BuildUnitIntentEvent,
+  MoveWarshipIntentEvent,
+  SendAllianceExtensionIntentEvent,
+  SendAllianceRequestIntentEvent,
+  SendArmyIntentEvent,
+  SendAttackIntentEvent,
+  SendBoatAttackIntentEvent,
+  SendBreakAllianceIntentEvent,
+  SendDeleteUnitIntentEvent,
+  SendDonateTroopsIntentEvent,
+  SendPeaceOfferIntentEvent,
+  SendPeaceReplyIntentEvent,
+  SendSpawnIntentEvent,
+  SendUpgradeStructureIntentEvent,
+} from "../../src/client/Transport";
+import type { UIState } from "../../src/client/UIState";
+import type { GameView, PlayerView } from "../../src/client/view";
+import { setup } from "../util/Setup";
+import { executeTicks } from "../util/utils";
+
+/**
+ * SovNation: what a right click offers, read on the real Earth map from the
+ * real engine. `me` holds Tunisia's coast; `foe`, a nation, the land west of
+ * it; `them`, a person, Sicily, across a strait.
+ */
+const WORLD = "../../../resources/maps/world4000";
+const TUNIS: [number, number] = [2040, 648];
+const ALGERIA: [number, number] = [2004, 644];
+const SICILY: [number, number] = [2086, 614];
+const SEA: [number, number] = [2068, 622];
+
+let game: Game;
+let me: Player;
+let foe: Player;
+let them: Player;
+let sent: object[];
+let elapsed: number;
+let spawning: boolean;
+const panel = { show: vi.fn(), openSendGoldModal: vi.fn() };
+
+/** The engine's own objects, with the few names the client's views add. */
+const seen = new WeakMap<object, object>();
+function asView<T extends object>(target: T, extra: object): T {
+  let view = seen.get(target) as T | undefined;
+  if (view === undefined) {
+    view = new Proxy(target, {
+      get(on, key) {
+        if (key in extra) return extra[key as keyof typeof extra];
+        const value = Reflect.get(on, key, on);
+        return typeof value === "function" ? value.bind(on) : value;
+      },
+    });
+    seen.set(target, view);
+  }
+  return view;
+}
+const unitView = (u: Unit): Unit =>
+  asView(u, {
+    owner: () => playerView(u.owner()),
+    markedForDeletion: () => false,
+  });
+const back = new WeakMap<object, Player>();
+function playerView(p: Player): Player {
+  const view = asView(p, {
+    units: (...types: UnitType[]) => p.units(types).map(unitView),
+    landing: () => (p as PlayerImpl).landing,
+    readyMissileCount: () => 0,
+    cosmetics: {},
+    territoryColor: () => ({ toHex: () => "#123456" }),
+    deleteUnitCooldown: () => 0,
+    peaceUntil: (o: Player) => game.wars().peaceUntil(p, back.get(o) ?? o),
+    isFriendly: (o: Player) => p.isFriendly(back.get(o) ?? o),
+    isAlliedWith: (o: Player) => p.isAlliedWith(back.get(o) ?? o),
+  });
+  back.set(view, p);
+  return view;
+}
+const gameView = (): GameView =>
+  asView(game, {
+    owner: (t: TileRef) => {
+      const owner = game.owner(t);
+      return owner.isPlayer() ? playerView(owner as Player) : owner;
+    },
+    unit: (id: number) => {
+      const u = game.unit(id);
+      return u === undefined ? undefined : unitView(u);
+    },
+    units: (...types: UnitType[]) =>
+      types.flatMap((type) => game.units(type)).map(unitView),
+    elapsedGameSeconds: () => elapsed,
+    inSpawnPhase: () => spawning,
+  }) as unknown as GameView;
+
+/** GameRunner.playerActions: what the engine tells the client of a spot. */
+function actions(tile: TileRef): PlayerActions {
+  const owner = game.owner(tile);
+  const other = owner.isPlayer() ? (owner as Player) : null;
+  return {
+    canAttack: me.canAttack(tile),
+    buildableUnits: me.buildableUnits(tile),
+    canSendEmojiAllPlayers: false,
+    ...(other === null || other === me
+      ? {}
+      : {
+          interaction: {
+            canSendAllianceRequest: me.canSendAllianceRequest(other),
+            canBreakAlliance: me.isAlliedWith(other),
+            canDonateGold: me.canDonateGold(other),
+            canDonateTroops: me.canDonateTroops(other),
+            allianceInfo: me.allianceInfo(other) ?? undefined,
+            peace: peaceInfo(game, me, other),
+          },
+        }),
+  } as PlayerActions;
+}
+
+function wheel(tile: TileRef, change?: (a: PlayerActions) => void): WheelModel {
+  const bus = new EventBus();
+  bus.emit = (event: object) => void sent.push(event);
+  const uiState = { attackRatio: 0.3 } as UIState;
+  const owner = game.owner(tile);
+  const playerActions = actions(tile);
+  change?.(playerActions);
+  return buildWheel({
+    myPlayer: playerView(me) as unknown as PlayerView,
+    selected: owner.isPlayer()
+      ? (playerView(owner as Player) as unknown as PlayerView)
+      : null,
+    tile,
+    playerActions,
+    game: gameView(),
+    playerActionHandler: new PlayerActionHandler(bus, uiState),
+    playerPanel: panel as any,
+    eventBus: bus,
+    uiState,
+    reach: 5,
+  });
+}
+
+const ids = (w: { items: WheelItem[] } | WheelItem[]) =>
+  (Array.isArray(w) ? w : w.items).map((i) => i.id);
+const pick = (w: WheelModel | WheelItem[], id: string): WheelItem => {
+  const items = Array.isArray(w) ? w : [w.centre, ...w.items];
+  return items.find((i) => i.id === id)!;
+};
+
+function land(p: Player, [x, y]: [number, number], r: number) {
+  for (let dx = -r; dx <= r; dx++) {
+    for (let dy = -r; dy <= r; dy++) {
+      const t = game.ref(x + dx, y + dy);
+      if (game.isLand(t) && !game.isImpassable(t) && !game.hasOwner(t)) {
+        p.conquer(t);
+      }
+    }
+  }
+}
+
+function near(
+  [x, y]: [number, number],
+  ok: (t: TileRef) => boolean,
+  r = 60,
+): TileRef {
+  for (let d = 0; d < r; d++) {
+    for (let dx = -d; dx <= d; dx++) {
+      for (let dy = -d; dy <= d; dy++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== d) continue;
+        const t = game.ref(x + dx, y + dy);
+        if (ok(t)) return t;
+      }
+    }
+  }
+  throw new Error("nothing there");
+}
+const of = (p: Player, at: [number, number]) =>
+  near(at, (t) => game.owner(t) === p);
+const free = (at: [number, number]) =>
+  near(at, (t) => game.isLand(t) && !game.hasOwner(t) && !game.isImpassable(t));
+
+const strike = (from: Player, to: Player) =>
+  game.wars().hostile(from, to, game.ticks());
+const war = (from: Player, to: Player) => {
+  game.addExecution(new AttackExecution(2_000, from, to.id()));
+  executeTicks(game, 3);
+};
+
+beforeEach(async () => {
+  game = await setup(
+    WORLD,
+    { gameMap: GameMapType.World4000, instantBuild: true, donateTroops: true },
+    [
+      new PlayerInfo("me", PlayerType.Human, null, "me_id"),
+      new PlayerInfo("Spain", PlayerType.Nation, null, "foe_id"),
+      new PlayerInfo("them", PlayerType.Human, null, "them_id"),
+    ],
+  );
+  me = game.player("me_id");
+  foe = game.player("foe_id");
+  them = game.player("them_id");
+  land(me, TUNIS, 18);
+  land(foe, ALGERIA, 18);
+  land(them, SICILY, 16);
+  me.addTroops(200_000);
+  foe.addTroops(200_000);
+  them.addTroops(100_000);
+  me.addGold(3_000_000n);
+  executeTicks(game, 2);
+  sent = [];
+  elapsed = 3600;
+  spawning = false;
+  vi.clearAllMocks();
+});
+
+describe("on a country", () => {
+  test("only what can be done to it, each order aimed at the click", () => {
+    const tile = of(foe, ALGERIA);
+    const w = wheel(tile);
+    expect(w.head.tone).toBe("info");
+    expect(w.centre.id).toBe("attack");
+    expect(ids(w)).toEqual(["peace", "bomb", "boat", "air", "info"]);
+
+    w.centre.run!();
+    expect(sent[0]).toEqual(
+      new SendAttackIntentEvent("foe_id", 0.3 * me.troops(), tile),
+    );
+    pick(w, "info").run!();
+    expect(panel.show).toHaveBeenCalledWith(expect.anything(), tile);
+  });
+
+  test("peace needs a war, says what they think, then offers it", () => {
+    const tile = of(foe, ALGERIA);
+    expect(pick(wheel(tile), "peace").off).toBeDefined();
+
+    war(me, foe);
+    // Its mind (NationPeace.weighPeace) has its own tests.
+    const w = wheel(tile, (a) => {
+      a.interaction!.peace!.lean = "open";
+      a.interaction!.peace!.reason = "tired";
+    });
+    expect(w.head.tone).toBe("war");
+    const peace = pick(w, "peace");
+    expect(peace.off).toBeUndefined();
+    expect(peace.note).toBe("radial_menu.lean_open");
+    expect(peace.detail).toBe("radial_menu.answer_open");
+    peace.run!();
+    expect(sent[0]).toBeInstanceOf(SendPeaceOfferIntentEvent);
+    expect((sent[0] as SendPeaceOfferIntentEvent).recipient.id()).toBe(
+      "foe_id",
+    );
+  });
+
+  test("a person's answer can't be guessed; an offer waits, a no has a delay", () => {
+    strike(me, them);
+    const tile = of(them, SICILY);
+    const fresh = pick(wheel(tile), "peace");
+    expect(fresh.off).toBeUndefined();
+    expect(fresh.note).toBeUndefined();
+
+    game.addExecution(new PeaceOfferExecution(me, "them_id"));
+    executeTicks(game, 2);
+    const waiting = pick(wheel(tile), "peace");
+    expect(waiting.off).toBeDefined();
+    expect(waiting.locked).toBeUndefined();
+    expect(waiting.note).toBeDefined();
+
+    game.addExecution(new PeaceReplyExecution("me_id", them, false));
+    executeTicks(game, 2);
+    const refused = pick(wheel(tile), "peace");
+    expect(refused.off).toBeDefined();
+    expect(refused.off).not.toBe(waiting.off);
+  });
+
+  test("their offer comes first to the eye, and one click accepts it", () => {
+    strike(me, them);
+    game.addExecution(new PeaceOfferExecution(them, "me_id"));
+    executeTicks(game, 2);
+    const peace = pick(wheel(of(them, SICILY)), "peace");
+    expect(peace.urgent).toBe(true);
+    peace.run!();
+    const reply = sent[0] as SendPeaceReplyIntentEvent;
+    expect(reply).toBeInstanceOf(SendPeaceReplyIntentEvent);
+    expect([reply.requestor.id(), reply.accept]).toEqual(["them_id", true]);
+  });
+
+  test("at peace: the time left in the middle, and no order against it", () => {
+    strike(me, them);
+    game.addExecution(new PeaceOfferExecution(them, "me_id"));
+    executeTicks(game, 2);
+    game.addExecution(new PeaceReplyExecution("them_id", me, true));
+    executeTicks(game, 2);
+    const w = wheel(of(them, SICILY));
+    expect(w.head.tone).toBe("peace");
+    expect(w.centre.id).toBe("at_peace");
+    expect(w.centre.off).toBeDefined();
+    expect(w.centre.left).toBeGreaterThan(0.95);
+    // An alliance can follow, between people only.
+    expect(ids(w)).toEqual(["ally", "info"]);
+    pick(w, "ally").run!();
+    expect(sent[0]).toBeInstanceOf(SendAllianceRequestIntentEvent);
+  });
+
+  test("a person not at war is offered an alliance instead of a peace", () => {
+    const w = wheel(of(them, SICILY));
+    expect(ids(w)[0]).toBe("ally");
+    expect(ids(w)).not.toContain("peace");
+    // Another continent: no way by land, and by sea only with a carrier.
+    expect(w.centre.off).toBeDefined();
+    expect(pick(w, "boat").off).toBe("refusal.needs_carrier_none");
+  });
+
+  test("boats land where the coast can be reached", () => {
+    const shore = near(
+      ALGERIA,
+      (t) => game.owner(t) === foe && game.isOceanShore(t),
+    );
+    const boat = pick(wheel(shore), "boat");
+    expect(boat.off).toBeUndefined();
+    boat.run!();
+    expect(sent[0]).toEqual(
+      new SendBoatAttackIntentEvent(shore, 0.3 * me.troops()),
+    );
+  });
+
+  test("the opening truce holds every weapon, and says so", () => {
+    elapsed = 0;
+    vi.spyOn(game.config(), "spawnImmunityDuration").mockReturnValue(3000);
+    const w = wheel(of(foe, ALGERIA), (a) => {
+      a.canAttack = false;
+      a.buildableUnits = a.buildableUnits.map((u) => ({
+        ...u,
+        canBuild: false,
+      }));
+    });
+    for (const id of ["attack", "bomb", "boat"]) {
+      expect(pick(w, id).off, id).toBeDefined();
+    }
+    expect(pick(w, "bomb").ring).toBeUndefined();
+  });
+
+  test("bombs and strikes stand in one ring, each with its price or its lock", () => {
+    const w = wheel(of(foe, ALGERIA));
+    const ring = pick(w, "bomb").ring!();
+    expect(ids(ring)).toEqual([
+      "build_Atom Bomb",
+      "build_Hydrogen Bomb",
+      "build_MIRV",
+      "salvo",
+      "bombers",
+      "saturation",
+    ]);
+    // No silo, no submarine, no bomber yet.
+    for (const i of ring) expect(i.off, i.id).toBeDefined();
+    expect(ring.filter((i) => i.locked).length).toBeGreaterThan(3);
+    expect(pick(ring, "build_Atom Bomb").note).toBeDefined();
+  });
+});
+
+describe("on free land and at sea", () => {
+  test("free land is taken from where one clicks", () => {
+    const tile = free([2040, 676]);
+    const w = wheel(tile);
+    expect(ids(w)).toEqual(["boat", "air"]);
+    expect(w.centre.off).toBeUndefined();
+    w.centre.run!();
+    expect(sent[0]).toEqual(
+      new SendAttackIntentEvent(null, 0.3 * me.troops(), tile),
+    );
+  });
+
+  test("the sea gathers the fleet and sells the ships, once they open", () => {
+    const tile = near(SEA, (t) => game.isOcean(t));
+    const empty = wheel(tile);
+    expect(empty.centre.id).toBe("fleet");
+    expect(empty.centre.off).toBeDefined();
+    expect(ids(empty).slice(0, 3)).toEqual([
+      "build_Warship",
+      "build_Submarine",
+      "build_Aircraft Carrier",
+    ]);
+
+    const ship = me.buildUnit(UnitType.Warship, tile, { patrolTile: tile });
+    const w = wheel(tile);
+    expect(w.centre.off).toBeUndefined();
+    w.centre.run!();
+    const order = sent[0] as MoveWarshipIntentEvent;
+    expect(order).toBeInstanceOf(MoveWarshipIntentEvent);
+    expect(order.unitIds).toEqual([ship.id()]);
+
+    vi.spyOn(game.config(), "endgameOpensAtSeconds").mockReturnValue(1200);
+    elapsed = 60;
+    const early = pick(wheel(tile), "build_Aircraft Carrier");
+    expect(early.locked).toBe(true);
+    expect(early.off).toBeDefined();
+  });
+});
+
+describe("at home", () => {
+  const inland = () =>
+    near(
+      [2036, 652],
+      (t) =>
+        game.owner(t) === me &&
+        near([game.x(t), game.y(t)], (c) => game.isOcean(c), 200) !== t,
+    );
+
+  test("the army gathers there; the borders and the building sites are near", () => {
+    const tile = inland();
+    const w = wheel(tile);
+    expect(w.centre.id).toBe("gather");
+    w.centre.run!();
+    const march = sent[0] as SendArmyIntentEvent;
+    expect(march).toBeInstanceOf(SendArmyIntentEvent);
+    expect(march.tile).toBe(tile);
+    pick(w, "borders").run!();
+    expect(sent[1]).toBeInstanceOf(SpreadArmyEvent);
+    // Nothing about myself, no weapon, nothing to raze where nothing stands.
+    for (const id of ["info", "bomb", "raze", "upgrade", "air"]) {
+      expect(ids(w)).not.toContain(id);
+    }
+  });
+
+  test("only what this ground can hold is for sale, and buys it here", () => {
+    const tile = inland();
+    const ring = pick(wheel(tile), "build").ring!();
+    expect(ids(ring)).toContain("build_City");
+    for (const i of ring) expect(i.tone).toBe("build");
+    const city = pick(ring, "build_City");
+    expect(city.note).toBeDefined();
+    if (city.off === undefined) {
+      city.run!();
+      expect(sent[0]).toMatchObject(
+        new BuildUnitIntentEvent(UnitType.City, tile),
+      );
+    }
+    // Resources are tied to their own regions.
+    const sites = ids(ring).filter((id) => /Field|Mine|Oil|Vine/.test(id));
+    for (const id of sites) {
+      const unit = actions(tile).buildableUnits.find(
+        (u) => `build_${u.type}` === id,
+      )!;
+      expect(unit.canBuild, id).not.toBe(false);
+    }
+  });
+
+  test("on a building: one more level, as many times as wanted, or raze it", () => {
+    const tile = inland();
+    const city = me.buildUnit(UnitType.City, tile, {});
+    executeTicks(game, 2);
+    const w = wheel(tile);
+    const upgrade = pick(w, "upgrade");
+    expect(upgrade.stay).toBe(true);
+    expect(upgrade.off).toBeUndefined();
+    upgrade.run!();
+    expect(sent[0]).toEqual(
+      new SendUpgradeStructureIntentEvent(city.id(), UnitType.City),
+    );
+    pick(w, "raze").run!();
+    expect(sent[1]).toEqual(new SendDeleteUnitIntentEvent(city.id()));
+
+    me.removeGold(me.gold());
+    expect(pick(wheel(tile), "upgrade").off).toBeDefined();
+  });
+
+  test("an airport adds the flight, the coast adds its defence", () => {
+    const tile = inland();
+    me.buildUnit(UnitType.Airport, tile, {});
+    executeTicks(game, 2);
+    expect(ids(wheel(tile))).toContain("air");
+    const shore = near(SEA, (t) => game.owner(t) === me && game.isShore(t));
+    expect(ids(wheel(shore))).toContain("defend");
+  });
+});
+
+describe("on a friend", () => {
+  const ally = () => {
+    const request = me.createAllianceRequest(them)!;
+    request.accept();
+    executeTicks(game, 1);
+  };
+
+  test("help, or betrayal", () => {
+    ally();
+    const w = wheel(of(them, SICILY));
+    expect(w.head.tone).toBe("peace");
+    expect(ids(w)).toEqual(["gold", "betray", "info"]);
+    expect(w.centre.off).toBeUndefined();
+    w.centre.run!();
+    expect(sent[0]).toBeInstanceOf(SendDonateTroopsIntentEvent);
+    pick(w, "betray").run!();
+    expect(sent[1]).toBeInstanceOf(SendBreakAllianceIntentEvent);
+    pick(w, "gold").run!();
+    expect(panel.openSendGoldModal).toHaveBeenCalled();
+  });
+
+  test("an alliance about to end can be renewed, once", () => {
+    ally();
+    const at = (canExtend: boolean) =>
+      wheel(of(them, SICILY), (a) => {
+        a.interaction!.allianceInfo = {
+          ...a.interaction!.allianceInfo!,
+          inExtensionWindow: true,
+          canExtend,
+        };
+      });
+    const renew = pick(at(true), "renew");
+    expect(renew.urgent).toBe(true);
+    renew.run!();
+    expect(sent[0]).toBeInstanceOf(SendAllianceExtensionIntentEvent);
+    expect(pick(at(false), "renew").off).toBeDefined();
+  });
+
+  test("a friend who left the game is land to take like another's", () => {
+    ally();
+    them.markDisconnected(true);
+    expect(wheel(of(them, SICILY)).centre.id).toBe("attack");
+  });
+});
+
+test("before the start, the wheel only founds the country there", () => {
+  spawning = true;
+  const tile = free([2040, 676]);
+  const w = wheel(tile);
+  expect(w.items).toEqual([]);
+  w.centre.run!();
+  expect(sent[0]).toEqual(new SendSpawnIntentEvent(tile));
+  expect(wheel(of(foe, ALGERIA)).centre.off).toBeDefined();
+});

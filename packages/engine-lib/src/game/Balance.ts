@@ -39,6 +39,15 @@ export const TROOPS_PER_CITY = 150_000;
 /** Seconds between two donations (troops or gold) to the same ally. */
 export const DONATE_COOLDOWN_SECONDS = 60;
 
+// ---- Peace ---------------------------------------------------------------
+
+/** How long a peace two countries signed holds; nothing can break it before. */
+export const PEACE_TICKS = 4 * 600;
+/** How long an offer of peace waits for its answer. */
+export const PEACE_OFFER_TICKS = 300;
+/** After a no, how long before the same country may be asked again. */
+export const PEACE_RETRY_TICKS = 300;
+
 // ---- Combat --------------------------------------------------------------
 
 /**

@@ -1,89 +1,43 @@
 import { EventBus, GameEvent } from "@sovnation/shared/EventBus";
-import * as d3 from "d3";
 import { Controller } from "../../Controller";
 import {
   CloseViewEvent,
   FORWARDED_CLICK,
   FORWARDED_TOUCH_CLICK,
 } from "../../InputHandler";
-import { PlaySoundEffectEvent } from "../../sound/Sounds";
+import { playCue } from "../../sound/CuePlayer";
+import type { SoundEffect } from "../../sound/Sounds";
 import { uiIconUrl } from "../../sovnation/DaIcons";
 import { clickAt, ClickAt, isSecondClick } from "../../utilities/DoubleClick";
 import { prefersReducedMotion } from "../../utilities/ReducedMotion";
-import { getSvgAspectRatio, translateText } from "../../Utils";
-import {
-  CenterButtonElement,
-  MenuElement,
-  MenuElementParams,
-  TooltipKey,
-} from "./RadialMenuElements";
-import { daRadial } from "./radialPalette";
+import { translateText } from "../../Utils";
+import type { WheelHead, WheelItem, WheelModel } from "./RadialMenuElements";
 
-function resolveColor(
-  item: MenuElement,
-  params: MenuElementParams | null,
-): string | undefined {
-  if (typeof item.color === "function") {
-    return params ? daRadial(item.color(params)) : undefined;
-  }
-  return daRadial(item.color);
-}
-
-function resolveLabel(
-  item: MenuElement,
-  params: MenuElementParams | null,
-): string | undefined {
-  if (typeof item.label === "function") {
-    return params === null ? undefined : item.label(params);
-  }
-  return item.label;
-}
-
-/** The disc behind a slice's icon, and the icon inside it. */
-const BADGE_RADIUS = 18;
-const BADGE_ICON = 22;
+/**
+ * SovNation: the wheel a right click opens. It draws a WheelModel
+ * (RadialMenuElements.ts says what is in it): the main order in the middle,
+ * the others around it, whose land it is above, and below, what the item
+ * under the cursor would do or why it can't.
+ *
+ * Plain HTML, placed here and dressed by styles/da/hud-wheel.css, which holds
+ * the look and the whole motion of each art direction. The nodes are kept
+ * from one reading of the game to the next, so nothing flickers or replays.
+ */
 
 export class CloseRadialMenuEvent implements GameEvent {
   constructor() {}
 }
 
-export interface TooltipItem {
-  text: string;
-  className: string;
-}
-
-export interface RadialMenuConfig {
-  menuSize?: number;
-  submenuScale?: number;
-  centerButtonSize?: number;
-  iconSize?: number;
-  centerIconSize?: number;
-  disabledColor?: string;
-  menuTransitionDuration?: number;
-  mainMenuInnerRadius?: number;
-  centerButtonIcon?: string;
-  maxNestedLevels?: number;
-  innerRadiusIncrement?: number;
-  tooltipStyle?: string;
-}
-
-type CenterButtonState = "default" | "back";
-
-type RequiredRadialMenuConfig = Required<RadialMenuConfig>;
-
-// HUD layers that want a tap to reach them even while the radial menu's
-// full-screen overlay is open. Such as Control Panel and Unit Display (build bar)
+// HUD layers that want a tap to reach them even while the wheel's full-screen
+// overlay is open. Such as Control Panel and Unit Display (build bar)
 const CLICK_THROUGH_SELECTOR = "[data-radial-click-through]";
 
 /**
- * The radial menu overlay covers the whole viewport, so a tap on a HUD layer
- * below it (the build bar or the attack % slider) would only dismiss the menu.
- * Forward the tap to the layer underneath so a single tap still selects the build/attack %.
- *
- * The menu's own SVG is a large hit-testable box around the tap point, so the
- * tap lands on it rather than on the overlay whenever the menu is close to the
- * HUD. Menu items stop the click from bubbling, so every click that reaches
- * this handler is a tap on the menu's background.
+ * The wheel's overlay covers the whole viewport, so a tap on a HUD layer
+ * below it (the build bar or the attack % slider) would only dismiss the
+ * wheel. Forward the tap to the layer underneath so a single tap still
+ * selects the build/attack %. The wheel's own parts stop their clicks from
+ * bubbling: every click that reaches the overlay is a tap beside them.
  */
 export function forwardClickToLayerBelow(
   event: MouseEvent,
@@ -107,223 +61,180 @@ export function forwardClickToLayerBelow(
   below.dispatchEvent(forwarded);
 }
 
+/** Pixels between two items, at least, and between them and the rim. */
+const GAP = 6;
+const RIM = 18;
+/** How far from the middle a few items sit. */
+const NEAR_RADIUS = 106;
+/** The head above the wheel and the caption below it, with their margins. */
+const HEAD_ROOM = 62;
+const CAPTION_ROOM = 104;
+const SIDE_ROOM = 150;
+const EDGE = 8;
+/** How long the wheel takes to leave the screen; clicks go through at once. */
+const LEAVE_MS = 200;
+const REOPEN_COOLDOWN_MS = 300;
+/** It opens under the cursor: what it slides under there isn't aimed at. */
+const OPENING_MS = 220;
+
+export interface RingLayout {
+  /** Size of an item, and how far from the middle it sits. */
+  size: number;
+  radius: number;
+  /** Degrees, clockwise from the right, one per item. */
+  angles: number[];
+}
+
+/** Places `count` items evenly, the first on top; two face each other. */
+export function ringLayout(count: number): RingLayout {
+  const size = count <= 6 ? 78 : count <= 10 ? 70 : 64;
+  const first = count === 2 ? 180 : -90;
+  const angles = Array.from(
+    { length: count },
+    (_, i) => first + (360 / count) * i,
+  );
+  // Items are square in two art directions: two neighbours stay apart when
+  // they are, sideways or upwards.
+  let apart = Infinity;
+  for (let i = 0; count > 2 && i < count; i++) {
+    const a = (angles[i] * Math.PI) / 180;
+    const b = a + (2 * Math.PI) / count;
+    apart = Math.min(
+      apart,
+      Math.max(
+        Math.abs(Math.cos(a) - Math.cos(b)),
+        Math.abs(Math.sin(a) - Math.sin(b)),
+      ),
+    );
+  }
+  const radius = Math.max(NEAR_RADIUS, Math.ceil((size + GAP) / apart));
+  return { size, radius, angles };
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className: string,
+  parent?: Element,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  node.className = className;
+  parent?.appendChild(node);
+  return node;
+}
+
+/** Writes only what changed, so a refresh costs nothing to the layout. */
+function setText(node: HTMLElement, value: string) {
+  if (node.textContent !== value) node.textContent = value;
+}
+
+/** One round of the wheel, the centre included: its nodes and what they show. */
+interface Slot {
+  item: WheelItem;
+  button: HTMLButtonElement;
+  icon: HTMLElement;
+  label: HTMLElement;
+  note: HTMLElement;
+}
+
 export class RadialMenu implements Controller {
-  private menuElement: d3.Selection<HTMLDivElement, unknown, null, undefined>;
-  private tooltipElement: HTMLDivElement | null = null;
-  private tooltipStyleElement: HTMLStyleElement | null = null;
-  private isVisible: boolean = false;
+  private overlay: HTMLDivElement;
+  private wheel: HTMLDivElement;
+  private dial: HTMLDivElement;
+  private head: HTMLDivElement;
+  private caption: HTMLDivElement;
+  private centre: Slot;
+  private slots: Slot[] = [];
+
+  private model: WheelModel | null = null;
+  /** The item whose ring is open, or null on the first one. */
+  private ringOf: string | null = null;
+  /** The item under the cursor, and the one whose refusal was clicked. */
+  private hovered: Slot | null = null;
+  private pinned: Slot | null = null;
+  private needle = 0;
+
+  private visible = false;
+  private anchor = { x: 0, y: 0 };
+  private lastHideTime = -Infinity;
+  private shownAt = -Infinity;
+  private leaving: number | null = null;
   private lastPointerType: string | null = null;
-  // Whether a press has started on the menu since it opened. See
-  // ignoreClicksFromBeforeShow.
-  private pressedSinceShown: boolean = false;
+  /** Whether a press has started on the wheel since it opened. */
+  private pressedSinceShown = false;
+  /** The click that last opened a ring, to tell a double click from a tap. */
+  private ringOpenedBy: ClickAt | null = null;
 
-  private currentLevel: number = 0; // Current menu level (0 = main menu, 1 = submenu, etc.)
-  private menuStack: MenuElement[][] = []; // Stack to track menu navigation history
-  private currentMenuItems: MenuElement[] = []; // Current active menu items (changes based on level)
-
-  private readonly config: RequiredRadialMenuConfig;
-  private readonly backIconSize: number;
-
-  private centerButtonState: CenterButtonState = "default";
-
-  private isTransitioning: boolean = false;
-  private lastHideTime: number = 0;
-  private reopenCooldownMs: number = 300;
-
-  private anchorX = 0;
-  private anchorY = 0;
-
-  private menuGroups: Map<
-    number,
-    d3.Selection<SVGGElement, unknown, null, undefined>
-  > = new Map();
-  private menuPaths: Map<
-    string,
-    d3.Selection<SVGPathElement, unknown, null, undefined>
-  > = new Map();
-  private menuIcons: Map<
-    string,
-    d3.Selection<SVGImageElement, unknown, null, undefined>
-  > = new Map();
-
-  private selectedItemId: string | null = null;
-  // The click that last opened a submenu, to tell a double click from a tap.
-  private submenuOpenedBy: { level: number; at: ClickAt } | null = null;
-  private submenuHoverTimeout: number | null = null;
-  private backButtonHoverTimeout: number | null = null;
-  private originalCenterButtonIcon: string = "";
-  private readonly defaultCenterButtonColor = "#2a1838";
-  private centerButtonColor: string;
-  private centerButtonIconSize: number;
-
-  private params: MenuElementParams | null = null;
-
-  constructor(
-    private eventBus: EventBus,
-    private rootMenu: MenuElement,
-    private centerButtonElement: CenterButtonElement,
-    config: RadialMenuConfig = {},
-  ) {
-    this.config = {
-      menuSize: config.menuSize ?? 190,
-      submenuScale: config.submenuScale ?? 1.5,
-      centerButtonSize: config.centerButtonSize ?? 30,
-      iconSize: config.iconSize ?? 32,
-      centerIconSize: config.centerIconSize ?? 48,
-      disabledColor: config.disabledColor ?? "#4a4256",
-      menuTransitionDuration: config.menuTransitionDuration ?? 120,
-      mainMenuInnerRadius: config.mainMenuInnerRadius ?? 40,
-      centerButtonIcon: config.centerButtonIcon ?? "",
-      maxNestedLevels: config.maxNestedLevels ?? 3,
-      innerRadiusIncrement: config.innerRadiusIncrement ?? 20,
-      tooltipStyle: config.tooltipStyle ?? "",
-    };
-    this.originalCenterButtonIcon = this.config.centerButtonIcon;
-    this.backIconSize = this.config.centerIconSize * 0.8;
-    this.centerButtonColor = this.defaultCenterButtonColor;
-    this.centerButtonIconSize = this.config.centerIconSize;
-  }
-
-  private onCloseView = () => this.dismiss();
-
-  /** Closed without a choice. */
-  private dismiss(): void {
-    if (this.isVisible) {
-      this.eventBus.emit(new PlaySoundEffectEvent("ui/close"));
-    }
-    this.hideRadialMenu();
-  }
+  constructor(private eventBus: EventBus) {}
 
   init() {
-    this.createMenuElement();
-    this.createTooltipElement();
+    this.build();
     this.eventBus.on(CloseViewEvent, this.onCloseView);
     document.addEventListener("leave-lobby", this.onLeaveLobby);
+    window.addEventListener("resize", this.place);
   }
 
-  private onLeaveLobby = () => {
-    this.destroy();
-  };
+  private onCloseView = () => this.hideRadialMenu();
+  private onLeaveLobby = () => this.destroy();
 
   public destroy(): void {
     document.removeEventListener("leave-lobby", this.onLeaveLobby);
-    window.removeEventListener("resize", this.handleResize);
+    window.removeEventListener("resize", this.place);
     this.eventBus.off(CloseViewEvent, this.onCloseView);
-    this.isVisible = false;
-    this.menuElement?.remove();
-    this.tooltipElement?.remove();
-    this.tooltipStyleElement?.remove();
+    if (this.leaving !== null) window.clearTimeout(this.leaving);
+    this.visible = false;
+    this.overlay?.remove();
   }
 
-  private createMenuElement() {
-    // Create an overlay to catch clicks outside the menu
-    this.menuElement = d3
-      .select(document.body)
-      .append("div")
-      .attr("class", "radial-menu-container")
-      .style("position", "fixed")
-      .style("display", "none")
-      .style("z-index", "9999")
-      .style("touch-action", "none")
-      .style("top", "0")
-      .style("left", "0")
-      .style("width", "100vw")
-      .style("height", "100vh")
-      .on("click", (event: MouseEvent) => {
-        this.dismiss();
-        forwardClickToLayerBelow(event, this.lastPointerType);
-        this.lastPointerType = null;
-      })
-      .on("pointerdown", (event: PointerEvent) => {
-        this.lastPointerType = event.pointerType;
-      })
-      .on("pointercancel", () => {
-        this.lastPointerType = null;
-      })
-      .on("contextmenu", (e) => {
-        e.preventDefault();
-        this.dismiss();
-      });
-    this.ignoreClicksFromBeforeShow(this.menuElement.node()!);
+  private build() {
+    this.overlay = el("div", "radial-menu-container");
+    this.overlay.style.display = "none";
+    this.ignoreClicksFromBeforeShow(this.overlay);
+    this.overlay.addEventListener("click", (event) => {
+      this.hideRadialMenu();
+      forwardClickToLayerBelow(event, this.lastPointerType);
+      this.lastPointerType = null;
+    });
+    this.overlay.addEventListener("pointerdown", (event) => {
+      this.lastPointerType = event.pointerType;
+    });
+    this.overlay.addEventListener("pointercancel", () => {
+      this.lastPointerType = null;
+    });
+    this.overlay.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      this.hideRadialMenu();
+    });
 
-    // Calculate the total svg size needed for all potential nested menus
-    const totalSize =
-      this.config.menuSize *
-      Math.pow(this.config.submenuScale, this.config.maxNestedLevels - 1);
-
-    const svg = this.menuElement
-      .append("svg")
-      .attr("width", totalSize)
-      .attr("height", totalSize)
-      .style("position", "absolute")
-      .style("top", "50%")
-      .style("left", "50%")
-      .style("transform", "translate(-50%, -50%)")
-      .style("pointer-events", "all")
-      .on("click", (event) => this.dismiss());
-
-    const container = svg
-      .append("g")
-      .attr("class", "menu-container")
-      .attr("transform", `translate(${totalSize / 2},${totalSize / 2})`);
-
-    // Add glow filter for hover effects
-    const defs = svg.append("defs");
-    const filter = defs.append("filter").attr("id", "glow");
-    filter
-      .append("feGaussianBlur")
-      .attr("stdDeviation", "2")
-      .attr("result", "coloredBlur");
-    const feMerge = filter.append("feMerge");
-    feMerge.append("feMergeNode").attr("in", "coloredBlur");
-    feMerge.append("feMergeNode").attr("in", "SourceGraphic");
-
-    const centerButton = container.append("g").attr("class", "center-button");
-
-    centerButton
-      .append("circle")
-      .attr("class", "center-button-hitbox")
-      .attr("r", this.config.centerButtonSize)
-      .attr("fill", "transparent")
-      .style("cursor", "pointer")
-      .on("click", (event) => {
-        event.stopPropagation();
-        this.handleCenterButtonClick();
-      })
-      .on("touchstart", (event: Event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        this.handleCenterButtonClick();
-      })
-      .on("mouseover", () => this.onCenterButtonHover(true))
-      .on("mouseout", () => this.onCenterButtonHover(false));
-
-    centerButton
-      .append("circle")
-      .attr("class", "center-button-visible")
-      .attr("r", this.config.centerButtonSize)
-      .attr("fill", daRadial(this.centerButtonColor))
-      .style("pointer-events", "none");
-
-    centerButton
-      .append("image")
-      .attr("class", "center-button-icon")
-      .attr("xlink:href", this.config.centerButtonIcon)
-      .attr("width", this.centerButtonIconSize)
-      .attr("height", this.centerButtonIconSize)
-      .attr("x", -this.centerButtonIconSize / 2)
-      .attr("y", -this.centerButtonIconSize / 2)
-      .style("pointer-events", "none");
+    this.wheel = el("div", "sov-wheel", this.overlay);
+    el("i", "sov-wheel-leash", this.wheel);
+    this.dial = el("div", "sov-wheel-dial", this.wheel);
+    // Rings, ticks and cross hairs: each art direction shows its own.
+    this.dial.innerHTML = `<i class="sov-wheel-disc"></i><i class="sov-wheel-sweep"></i>
+      <svg viewBox="-100 -100 200 200" aria-hidden="true">
+        <circle class="is-rim" r="98" pathLength="360"></circle>
+        <circle class="is-ticks" r="93" pathLength="360"></circle>
+        <circle class="is-marks" r="91" pathLength="360"></circle>
+        <circle class="is-orbit" r="66" pathLength="360"></circle>
+        <path class="is-cross" d="M-98 0H-78M78 0H98M0 -98V-78M0 78V98"></path>
+      </svg>`;
+    el("i", "sov-wheel-needle", this.wheel);
+    this.head = el("div", "sov-wheel-head", this.wheel);
+    this.caption = el("div", "sov-wheel-caption", this.wheel);
+    // Its button aside, the caption is text laid over the map.
+    this.caption.addEventListener("click", (event) => {
+      if (event.target instanceof HTMLButtonElement) event.stopPropagation();
+    });
+    this.centre = this.createSlot("sov-wheel-centre");
+    document.body.appendChild(this.overlay);
   }
 
   /**
-   * A touch tap on the map opens the menu on pointerup, once the async action
-   * lookup returns, but the browser sends that tap's click only afterwards.
-   * When the menu is up by then, the click lands on it: on the backdrop it
-   * closes the menu straight away, and on an item it picks it, such as
-   * opening the build menu. A click is only a tap on the menu if its press
-   * started there, so drop the others before any of the menu's own handlers
-   * see them.
+   * A touch tap on the map opens the wheel on pointerup, once the async
+   * action lookup returns, but the browser sends that tap's click only
+   * afterwards. When the wheel is up by then, the click lands on it: on the
+   * overlay it would close it straight away, and on an item pick it. A click
+   * is only a tap on the wheel if its press started there, so drop the others
+   * before any of the wheel's own handlers see them.
    */
   private ignoreClicksFromBeforeShow(overlay: HTMLDivElement) {
     overlay.addEventListener(
@@ -344,1250 +255,355 @@ export class RadialMenu implements Controller {
     );
   }
 
-  private createTooltipElement() {
-    this.tooltipElement = document.createElement("div");
-    this.tooltipElement.className = "radial-tooltip";
-    this.tooltipElement.style.position = "fixed";
-    this.tooltipElement.style.pointerEvents = "none";
-    this.tooltipElement.style.background =
-      "var(--da-surface-solid, rgba(12, 35, 64, 0.88))";
-    this.tooltipElement.style.color = "var(--da-ink, white)";
-    this.tooltipElement.style.fontFamily = "var(--da-font, inherit)";
-    this.tooltipElement.style.boxShadow = "var(--da-surface-shadow, none)";
-    this.tooltipElement.style.padding = "6px 10px";
-    this.tooltipElement.style.borderRadius = "var(--da-radius-sm, 6px)";
-    this.tooltipElement.style.fontSize = "12px";
-    this.tooltipElement.style.zIndex = "10000";
-    this.tooltipElement.style.maxWidth = "250px";
-    this.tooltipElement.style.display = "none";
-    document.body.appendChild(this.tooltipElement);
-
-    const style = document.createElement("style");
-    style.textContent = `
-      .radial-tooltip .title {
-        font-weight: bold;
-        font-size: 16px;
-        margin-bottom: 4px;
-      }
-
-      ${this.config.tooltipStyle}
-    `;
-    this.tooltipStyleElement = style;
-    document.head.appendChild(style);
-  }
-
-  private getInnerRadiusForLevel(level: number): number {
-    return level === 0 ? 40 : 50 + 25;
-  }
-
-  private getOuterRadiusForLevel(level: number): number {
-    const innerRadius = this.getInnerRadiusForLevel(level);
-    // Room for a badge and a word under it.
-    const arcWidth = level === 0 ? 74 : 70;
-    return innerRadius + arcWidth;
-  }
-
-  private renderMenuItems(items: MenuElement[], level: number) {
-    const container = this.menuElement.select(".menu-container");
-    container.selectAll(`.menu-level-${level}`).remove();
-
-    const menuGroup = container
-      .append("g")
-      .attr("class", `menu-level-${level}`);
-
-    // Set initial animation styles only for submenus (level > 0)
-    if (level === 0) {
-      // Main menu appears immediately without animation
-      menuGroup.style("opacity", 1).style("transform", "scale(1)");
-    } else {
-      // Submenus get the expansion animation
-      menuGroup.style("opacity", 0).style("transform", "scale(0.5)");
-    }
-
-    this.menuGroups.set(level, menuGroup as any);
-
-    const offset = -Math.PI / items.length;
-
-    const pie = d3
-      .pie<MenuElement>()
-      .value(() => 1)
-      .padAngle(0.03)
-      .startAngle(offset)
-      .endAngle(2 * Math.PI + offset);
-
-    const innerRadius = this.getInnerRadiusForLevel(level);
-    const outerRadius = this.getOuterRadiusForLevel(level);
-
-    const arc = d3
-      .arc<d3.PieArcDatum<MenuElement>>()
-      .innerRadius(innerRadius)
-      .outerRadius(outerRadius);
-
-    const arcs = menuGroup
-      .selectAll(".menu-item")
-      .data(pie(items))
-      .enter()
-      .append("g")
-      .attr("class", "menu-item-group");
-
-    this.renderPaths(arcs, arc, level);
-    this.setupEventHandlers(arcs, level);
-    this.renderIconsAndText(arcs, arc);
-    this.setupAnimations(menuGroup);
-
-    return menuGroup;
-  }
-
-  private renderPaths(
-    arcs: d3.Selection<
-      SVGGElement,
-      d3.PieArcDatum<MenuElement>,
-      SVGGElement,
-      unknown
-    >,
-    arc: d3.Arc<any, d3.PieArcDatum<MenuElement>>,
-    level: number,
-  ) {
-    arcs
-      .append("path")
-      .attr("class", "menu-item-path")
-      .attr("d", arc)
-      .attr("fill", (d) => {
-        const disabled = this.params === null || d.data.disabled(this.params);
-        const color = disabled
-          ? daRadial(this.config.disabledColor)
-          : (resolveColor(d.data, this.params) ?? daRadial("#1e3a5f"));
-        const opacity = disabled ? 0.4 : 0.92;
-
-        if (d.data.id === this.selectedItemId && this.currentLevel > level) {
-          return color;
-        }
-
-        return d3.color(color)?.copy({ opacity: opacity })?.toString() ?? color;
-      })
-      // A hairline between the slices, in the art direction's line colour.
-      .style("stroke", "var(--da-radial-line, rgb(241 220 166 / 0.28))")
-      .attr("stroke-width", 1.5)
-      .style("cursor", (d) =>
-        this.params === null || d.data.disabled(this.params)
-          ? "not-allowed"
-          : "pointer",
-      )
-      .style("opacity", (d) =>
-        this.params === null || d.data.disabled(this.params) ? 0.5 : 1,
-      )
-      .style(
-        "transition",
-        `filter ${this.config.menuTransitionDuration / 2}ms, fill ${this.config.menuTransitionDuration / 2}ms`,
-      )
-      .attr("data-id", (d) => d.data.id)
-      .attr("data-off", (d) => (this.isItemDisabled(d.data) ? "1" : null));
-
-    // Timer gradient for items with timerFraction
-    arcs.each((d) => {
-      if (d.data.timerFraction && this.params) {
-        const fraction = d.data.timerFraction(this.params);
-        const disabled = this.params === null || d.data.disabled(this.params);
-        const baseColor = disabled
-          ? daRadial(this.config.disabledColor)
-          : (resolveColor(d.data, this.params) ?? daRadial("#1e3a5f"));
-        const opacity = disabled ? 0.4 : 0.92;
-
-        const normalColor =
-          d3.color(baseColor)?.copy({ opacity: opacity })?.toString() ??
-          baseColor;
-        const interpolated = d3.color(
-          d3.interpolateRgb(baseColor, "white")(0.4),
-        );
-        const fadedColor =
-          interpolated?.copy({ opacity })?.toString() ?? normalColor;
-
-        const gradientId = `timer-gradient-${d.data.id}`;
-        const defs = this.menuElement.select("defs");
-        defs.select(`#${gradientId}`).remove();
-
-        const offset = 1 - fraction;
-        const gradient = defs
-          .append("linearGradient")
-          .attr("id", gradientId)
-          .attr("x1", 0)
-          .attr("y1", 0)
-          .attr("x2", 0)
-          .attr("y2", 1);
-
-        gradient
-          .append("stop")
-          .attr("class", "timer-stop-faded")
-          .attr("offset", offset)
-          .attr("stop-color", fadedColor);
-
-        gradient
-          .append("stop")
-          .attr("class", "timer-stop-normal")
-          .attr("offset", offset)
-          .attr("stop-color", normalColor);
-
-        const path = d3.select(`path[data-id="${d.data.id}"]`);
-        path.attr("fill", `url(#${gradientId})`).attr("data-timer", "1");
-      }
-    });
-
-    arcs.each((d) => {
-      const pathId = d.data.id;
-      const path = d3.select(`path[data-id="${pathId}"]`);
-      this.menuPaths.set(pathId, path as any);
-
-      if (
-        pathId === this.selectedItemId &&
-        level === 0 &&
-        this.currentLevel > 0
-      ) {
-        path.attr("filter", "url(#glow)").attr("data-picked", "1");
-
-        const color =
-          this.params === null || d.data.disabled(this.params)
-            ? daRadial(this.config.disabledColor)
-            : (resolveColor(d.data, this.params) ?? daRadial("#1e3a5f"));
-        path.attr("fill", color);
-      }
-    });
-
-    // Disable pointer events on previous menu levels
-    this.menuGroups.forEach((group, menuLevel) => {
-      if (menuLevel < this.currentLevel) {
-        group.selectAll("path").each(function () {
-          const pathElement = d3.select(this);
-          pathElement.style("pointer-events", "none");
-        });
-      } else if (menuLevel === this.currentLevel) {
-        group.selectAll("path").style("pointer-events", "auto");
-      }
-    });
-  }
-
-  private setupEventHandlers(
-    arcs: d3.Selection<
-      SVGGElement,
-      d3.PieArcDatum<MenuElement>,
-      SVGGElement,
-      unknown
-    >,
-    level: number,
-  ) {
-    const onHover = (d: d3.PieArcDatum<MenuElement>, path: any) => {
-      const disabled = this.params === null || d.data.disabled(this.params);
-      if (d.data.tooltipItems && d.data.tooltipItems.length > 0) {
-        this.showTooltip(d.data.tooltipItems);
-      } else if (d.data.tooltipKeys && d.data.tooltipKeys.length > 0) {
-        this.showTooltip(d.data.tooltipKeys);
-      }
-      if (disabled || (this.currentLevel > 0 && this.currentLevel !== level)) {
-        return;
-      }
-
-      path.attr("data-hover", "1");
-    };
-
-    const onMouseOut = (d: d3.PieArcDatum<MenuElement>, path: any) => {
-      const disabled = this.params === null || d.data.disabled(this.params);
-      if (this.submenuHoverTimeout !== null) {
-        window.clearTimeout(this.submenuHoverTimeout);
-        this.submenuHoverTimeout = null;
-      }
-
-      this.hideTooltip();
-
-      if (
-        disabled ||
-        (this.currentLevel > 0 &&
-          level === 0 &&
-          d.data.id === this.selectedItemId)
-      )
-        return;
-      path.attr("data-hover", null);
-      const color = disabled
-        ? daRadial(this.config.disabledColor)
-        : (resolveColor(d.data, this.params) ?? daRadial("#333333"));
-      const opacity = disabled ? 0.4 : 0.92;
-
-      if (d.data.timerFraction) {
-        path.attr("fill", `url(#timer-gradient-${d.data.id})`);
-      } else {
-        path.attr(
-          "fill",
-          d3.color(color)?.copy({ opacity: opacity })?.toString() ?? color,
-        );
-      }
-    };
-
-    const onClick = (d: d3.PieArcDatum<MenuElement>, event: Event) => {
+  private createSlot(className: string): Slot {
+    const button = el("button", className, this.wheel);
+    button.type = "button";
+    // The game's own keys keep working while the wheel is open.
+    button.tabIndex = -1;
+    const face = el("span", "sov-wheel-face", button);
+    const icon = el("i", "sov-wheel-icon", face);
+    const label = el("b", "sov-wheel-label", face);
+    const note = el("small", "sov-wheel-note", face);
+    const slot = { button, icon, label, note } as Slot;
+    button.addEventListener("click", (event) => {
       event.stopPropagation();
-      // Taps count during a transition, but only on the current ring: not on
-      // the parent shrinking behind a submenu, nor on a submenu on its way out.
-      if (
-        this.params === null ||
-        d.data.disabled(this.params) ||
-        level !== this.currentLevel ||
-        this.isSecondClickOfOpening(level, event)
-      )
-        return;
-      this.eventBus.emit(new PlaySoundEffectEvent("ui/select"));
-
-      if (this.openSubMenu(d.data.id)) {
-        this.submenuOpenedBy = {
-          level: this.currentLevel,
-          at: clickAt(event),
-        };
-      } else {
-        d.data.action?.(this.params);
-        // Force transition state to false to ensure menu hides
-        this.isTransitioning = false;
-        this.hideRadialMenu();
-      }
-    };
-
-    arcs.each((d) => {
-      const pathId = d.data.id;
-      const path = d3.select(`path[data-id="${pathId}"]`);
-
-      // A slice can appear under a still mouse (a ring opening): the tooltip
-      // takes its place now, not at the next move.
-      path.on("mouseover", (event) => {
-        onHover(d, path);
-        this.placeTooltip(event as MouseEvent);
-      });
-
-      path.on("mouseout", function () {
-        onMouseOut(d, path);
-      });
-
-      path.on("mousemove", (event) => {
-        this.placeTooltip(event as MouseEvent);
-      });
-
-      path.on("click", function (event) {
-        onClick(d, event);
-      });
-
-      path.on("touchstart", function (event) {
-        event.preventDefault();
-        event.stopPropagation();
-        onClick(d, event);
-      });
+      this.pick(slot, event);
     });
-  }
-
-  private itemColor(item: MenuElement, disabled: boolean): string {
-    return disabled
-      ? daRadial(this.config.disabledColor)
-      : (resolveColor(item, this.params) ?? daRadial("#333333"));
-  }
-
-  private isItemDisabled(item: MenuElement): boolean {
-    return (
-      this.params === null ||
-      this.params.game.inSpawnPhase() ||
-      item.disabled(this.params)
-    );
-  }
-
-  private renderIconsAndText(
-    arcs: d3.Selection<
-      SVGGElement,
-      d3.PieArcDatum<MenuElement>,
-      SVGGElement,
-      unknown
-    >,
-    arc: d3.Arc<any, d3.PieArcDatum<MenuElement>>,
-  ) {
-    arcs
-      .append("g")
-      .attr("class", "menu-item-content")
-      .style("pointer-events", "none")
-      .attr("data-id", (d) => d.data.id)
-      .attr("data-cx", (d) => arc.centroid(d)[0].toString())
-      .attr("data-cy", (d) => arc.centroid(d)[1].toString())
-      .each((d) => {
-        const contentId = d.data.id;
-        const content = d3.select(`g[data-id="${contentId}"]`);
-        const disabled = this.isItemDisabled(d.data);
-
-        if (d.data.renderType && this.params) {
-          const stateKey = this.getStateKeyByType(
-            d.data.renderType,
-            disabled,
-            this.params,
-          );
-          if (stateKey) {
-            content.attr("data-prev-state", stateKey);
-          }
-          if (d.data.renderType === "allyExtend") {
-            this.renderAllyExtendIcon(
-              content.node()! as SVGGElement,
-              arc.centroid(d)[0],
-              arc.centroid(d)[1],
-              this.config.iconSize,
-              disabled,
-              this.params,
-              d.data.icon,
-            );
-          }
-        } else if (d.data.text) {
-          content
-            .append("text")
-            .attr("text-anchor", "middle")
-            .attr("dominant-baseline", "central")
-            .attr("x", arc.centroid(d)[0])
-            .attr("y", arc.centroid(d)[1])
-            .attr("fill", "white")
-            .attr("font-size", d.data.fontSize ?? "12px")
-            .attr("font-family", "Arial, sans-serif")
-            .style("opacity", disabled ? 0.5 : 1)
-            .text(d.data.text);
-        } else {
-          // The slice itself is a plain panel (styles/da/hud-feed.css): the
-          // colour that says what it does sits in a badge behind the icon,
-          // and its name (or its price) under it.
-          const label = resolveLabel(d.data, this.params);
-          const [cx, cy0] = arc.centroid(d);
-          const cy = label === undefined ? cy0 : cy0 - 9;
-          const size = BADGE_ICON;
-          content
-            .append("circle")
-            .attr("class", "menu-item-badge")
-            .attr("cx", cx)
-            .attr("cy", cy)
-            .attr("r", BADGE_RADIUS)
-            .attr("fill", this.itemColor(d.data, disabled))
-            .attr("opacity", disabled ? 0.5 : 1);
-          if (label !== undefined) {
-            content
-              .append("text")
-              .attr("class", "menu-item-label")
-              .attr("text-anchor", "middle")
-              .attr("x", cx)
-              .attr("y", cy + BADGE_RADIUS + 13)
-              .style("opacity", disabled ? 0.5 : 1)
-              .text(label);
-          }
-          const imgSel = content
-            .append("image")
-            .attr("xlink:href", d.data.icon!)
-            .attr("width", size)
-            .attr("height", size)
-            .attr("x", cx - size / 2)
-            .attr("y", cy - size / 2)
-            .attr("opacity", disabled ? 0.5 : 1);
-
-          void getSvgAspectRatio(d.data.icon!).then((aspect) => {
-            if (!aspect || aspect === 1) return;
-
-            // Kept inside the badge, whatever the picture's shape.
-            const width = aspect > 1 ? size : size * aspect;
-            const height = aspect > 1 ? size / aspect : size;
-
-            imgSel
-              .attr("width", width)
-              .attr("height", height)
-              .attr("x", cx - width / 2)
-              .attr("y", cy - height / 2);
-          });
-
-          if (this.params && d.data.cooldown?.(this.params)) {
-            const cooldown = Math.ceil(d.data.cooldown?.(this.params));
-            content
-              .append("text")
-              .attr("class", `cooldown-text`)
-              .text(cooldown + "s")
-              .attr("fill", "white")
-              .attr("text-anchor", "middle")
-              .attr("font-size", "13px")
-              .attr("font-weight", "bold")
-              .attr("x", cx)
-              .attr("y", cy + 5);
-          }
-        }
-
-        this.menuIcons.set(contentId, content as any);
-      });
-  }
-
-  // A double click on an item with a submenu opens it with the first click.
-  // The second lands on whatever submenu item opened under the pointer: it is
-  // dropped, as it comes too soon and too close to the first to be a choice.
-  private isSecondClickOfOpening(level: number, event: Event): boolean {
-    const opened = this.submenuOpenedBy;
-    return opened?.level === level && isSecondClick(opened.at, event);
-  }
-
-  // How long the menu takes to move between levels: no time at all under
-  // reduced motion, so a level is in place on the next frame.
-  private transitionMs(): number {
-    return prefersReducedMotion() ? 0 : this.config.menuTransitionDuration;
-  }
-
-  private setupAnimations(
-    menuGroup: d3.Selection<SVGGElement, unknown, null, undefined>,
-  ) {
-    menuGroup
-      .transition()
-      .duration(this.transitionMs() * 0.8)
-      .style("opacity", 1)
-      .style("transform", "scale(1)")
-      .on("start", () => {
-        this.isTransitioning = true;
-      })
-      .on("end", () => {
-        this.isTransitioning = false;
-      });
-  }
-
-  private navigateToSubMenu(children: MenuElement[]) {
-    this.isTransitioning = true;
-
-    this.menuStack.push(this.currentMenuItems);
-    this.currentMenuItems = children;
-    this.currentLevel++;
-
-    this.clampAndSetMenuPositionForLevel(this.currentLevel);
-    this.renderMenuItems(this.currentMenuItems, this.currentLevel);
-    this.updateMenuGroupVisibility();
-    this.animatePreviousMenu();
-  }
-
-  private updateMenuGroupVisibility() {
-    this.updateMenuVisibility("forward");
-  }
-
-  private updateMenuVisibility(direction: "forward" | "backward" = "backward") {
-    this.menuGroups.forEach((menuGroup, level) => {
-      if (level === this.currentLevel) {
-        // Current level - always visible and interactive
-        menuGroup.style("display", "block");
-        menuGroup
-          .transition()
-          .duration(this.transitionMs() * 0.8)
-          .style("transform", "scale(1)")
-          .style("opacity", 1);
-
-        // Enable pointer events for current level
-        menuGroup.selectAll("path").style("pointer-events", "auto");
-      } else if (level === this.currentLevel - 1 && this.currentLevel > 0) {
-        // Previous level - visible but scaled down
-        menuGroup.style("display", "block");
-        menuGroup
-          .transition()
-          .duration(this.transitionMs() * 0.8)
-          .style(
-            "transform",
-            `scale(${this.currentLevel === 1 ? "0.65" : "0.5"})`,
-          )
-          .style("opacity", 0.8);
-
-        // Disable pointer events for previous level when going forward
-        if (direction === "forward") {
-          menuGroup.selectAll("path").each(function () {
-            const pathElement = d3.select(this);
-            pathElement.style("pointer-events", "none");
-          });
-        }
-      } else if (level !== this.currentLevel + 1) {
-        // Hide all other levels
-        menuGroup
-          .transition()
-          .duration(this.transitionMs() * 0.5)
-          .style("transform", "scale(0.5)")
-          .style("opacity", 0)
-          .on("end", function () {
-            d3.select(this).style("display", "none");
-          });
-      }
+    button.addEventListener("pointerenter", () => this.hover(slot));
+    button.addEventListener("pointerleave", () => {
+      if (this.hovered === slot) this.hover(null);
     });
+    return slot;
   }
 
-  private animatePreviousMenu() {
-    const container = this.menuElement.select(".menu-container");
-    const currentMenu = container.select(
-      `.menu-level-${this.currentLevel - 1}`,
-    );
+  // ---- What it shows -----------------------------------------------------
 
-    currentMenu
-      .transition()
-      .duration(this.transitionMs() * 0.8)
-      .style("transform", `scale(${this.currentLevel === 1 ? "0.65" : "0.5"})`)
-      .style("opacity", 0.8);
-  }
-
-  private navigateBack() {
-    if (this.menuStack.length === 0) {
-      return;
-    }
-
-    this.isTransitioning = true;
-
-    this.updateMenuLevels();
-    this.clampAndSetMenuPositionForLevel(this.currentLevel);
-    this.clearSelectedItemHoverState();
-    this.updateMenuVisibility("backward");
-    this.animateMenuTransitions();
-  }
-
-  private updateMenuLevels() {
-    const previousItems = this.menuStack.pop();
-    const previousLevel = this.currentLevel - 1;
-    this.currentLevel = previousLevel;
-
-    if (previousLevel === 0) {
-      this.selectedItemId = null;
-    }
-
-    this.currentMenuItems = previousItems ?? [];
-
-    if (this.currentLevel === 0) {
-      this.updateCenterButtonState("default");
-    }
-  }
-
-  private clearSelectedItemHoverState() {
-    // Clear the hover state on the item that opened the submenu
-    if (this.selectedItemId) {
-      const selectedPath = this.menuPaths.get(this.selectedItemId);
-      if (selectedPath) {
-        selectedPath.attr("filter", null);
-      }
-    }
-    // Use refresh() to update all item appearances consistently
-    this.refresh();
-  }
-
-  private animateMenuTransitions() {
-    const container = this.menuElement.select(".menu-container");
-    const currentSubmenu = container.select(
-      `.menu-level-${this.currentLevel + 1}`,
-    );
-    const previousMenu = container.select(`.menu-level-${this.currentLevel}`);
-
-    // Animate the current submenu (sliding out)
-    currentSubmenu
-      .transition()
-      .duration(this.transitionMs() * 0.8)
-      .style("transform", "scale(0.5)")
-      .style("opacity", 0)
-      .on("end", function () {
-        d3.select(this).remove();
-      });
-
-    // Handle previous menu animation
-    if (previousMenu.empty()) {
-      this.renderAndAnimateNewMenu();
-    } else {
-      this.animateExistingMenu(previousMenu);
-    }
-  }
-
-  private renderAndAnimateNewMenu() {
-    const menu = this.renderMenuItems(this.currentMenuItems, this.currentLevel);
-    menu
-      .style("transform", "scale(0.8)")
-      .style("opacity", 0.3)
-      .transition()
-      .duration(this.transitionMs() * 0.8)
-      .style("transform", "scale(1)")
-      .style("opacity", 1)
-      .on("end", () => {
-        this.isTransitioning = false;
-      });
-  }
-
-  private animateExistingMenu(
-    previousMenu: d3.Selection<any, unknown, null, undefined>,
-  ) {
-    previousMenu
-      .transition()
-      .duration(this.transitionMs() * 0.8)
-      .style("transform", "scale(1)")
-      .style("opacity", 1)
-      .on("end", () => {
-        this.isTransitioning = false;
-      });
-
-    previousMenu.selectAll("path").style("pointer-events", "auto");
-  }
-
-  public showRadialMenu(x: number, y: number) {
-    if (!this.isReopeningAllowed()) return;
-
-    this.resetMenu();
-    this.isTransitioning = false;
-    this.selectedItemId = null;
-    this.anchorX = x;
-    this.anchorY = y;
-
-    this.menuElement.style("display", "block");
-    this.clampAndSetMenuPositionForLevel(this.currentLevel);
-
-    if (!this.isVisible) {
-      this.eventBus.emit(new PlaySoundEffectEvent("ui/open"));
-    }
-    this.isVisible = true;
-    this.pressedSinceShown = false;
-
-    this.renderMenuItems(this.currentMenuItems, this.currentLevel);
-    // The menu opens around the pointer: the centre button starts at its
-    // hovered size instead of growing into it.
-    this.onCenterButtonHover(true, false);
-    window.addEventListener("resize", this.handleResize);
-  }
-
-  public hideRadialMenu() {
-    if (!this.isVisible) {
-      return;
-    }
-
-    // Force transition state to false to ensure menu hides
-    this.isTransitioning = false;
-
-    this.menuElement.style("display", "none");
-    this.isVisible = false;
-    this.selectedItemId = null;
-    this.hideTooltip();
-
-    this.resetMenu();
-    this.isTransitioning = false;
-
-    this.menuGroups.clear();
-    this.menuPaths.clear();
-    this.menuIcons.clear();
-
-    this.lastHideTime = Date.now();
-    window.removeEventListener("resize", this.handleResize);
-    // Every way the menu closes (an action, the backdrop, Escape) goes
-    // through here, so the player info panel opened with it closes too.
-    this.eventBus.emit(new CloseRadialMenuEvent());
-  }
-
-  private handleCenterButtonClick() {
-    if (this.centerButtonState === "default") {
-      if (this.params && this.isCenterButtonEnabled()) {
-        this.centerButtonElement?.action(this.params);
-      }
-      return;
-    }
-
-    if (this.centerButtonState === "back") {
-      this.navigateBack();
-      return;
-    }
-  }
-
-  public disableAllButtons() {
-    this.updateCenterButtonState("default");
-    this.refresh();
-  }
-
-  public updateCenterButtonState(state: CenterButtonState) {
-    this.centerButtonState = state;
-    if (state === "back") {
-      const backButtonSize = this.config.centerButtonSize * 0.8; // Make back button 20% smaller
-      this.menuElement
-        .select(".center-button-hitbox")
-        .transition()
-        .duration(0)
-        .attr("r", backButtonSize);
-      this.menuElement
-        .select(".center-button-visible")
-        .transition()
-        .duration(0)
-        .attr("r", backButtonSize);
-
-      const backIconImg = this.menuElement.select(".center-button-icon");
-      backIconImg
-        .attr("xlink:href", uiIconUrl("arrow-left"))
-        .attr("width", this.backIconSize)
-        .attr("height", this.backIconSize)
-        .attr("x", -this.backIconSize / 2)
-        .attr("y", -this.backIconSize / 2);
-    }
-    if (state === "default") {
-      // Restore original button size
-      this.menuElement
-        .select(".center-button-hitbox")
-        .transition()
-        .duration(0)
-        .attr("r", this.config.centerButtonSize);
-      this.menuElement
-        .select(".center-button-visible")
-        .transition()
-        .duration(0)
-        .attr("r", this.config.centerButtonSize);
-
-      const iconImg = this.menuElement.select(".center-button-icon");
-      iconImg
-        .attr("xlink:href", this.originalCenterButtonIcon)
-        .attr("width", this.centerButtonIconSize)
-        .attr("height", this.centerButtonIconSize)
-        .attr("x", -this.centerButtonIconSize / 2)
-        .attr("y", -this.centerButtonIconSize / 2);
-    }
-
-    const centerButton = this.menuElement.select(".center-button");
-
-    const enabled = this.isCenterButtonEnabled();
-
-    centerButton
-      .select(".center-button-hitbox")
-      .style("cursor", enabled ? "pointer" : "not-allowed");
-
-    // Use default color for back button, otherwise use the current center button color
-    const buttonColor =
-      state === "back" ? this.defaultCenterButtonColor : this.centerButtonColor;
-    centerButton
-      .select(".center-button-visible")
-      .attr("fill", daRadial(enabled ? buttonColor : "#999999"));
-
-    centerButton
-      .select(".center-button-icon")
-      .style("opacity", enabled ? 1 : 0.5);
-  }
-
-  private isCenterButtonEnabled(): boolean {
-    // Back button should always be enabled when in submenu levels
-    if (this.currentLevel > 0) {
-      return true;
-    }
-
-    if (this.params && this.centerButtonElement) {
-      return !this.centerButtonElement.disabled(this.params);
-    }
-    return false;
-  }
-
-  private onCenterButtonHover(
-    isHovering: boolean,
-    grow = !prefersReducedMotion(),
-  ) {
-    if (!this.isCenterButtonEnabled()) return;
-
-    const r = this.config.centerButtonSize * (isHovering ? 1.2 : 1);
-    const button = this.menuElement.selectAll(
-      ".center-button-hitbox, .center-button-visible",
-    );
-    // Without the grow (reduced motion, opening) it takes its size at once.
-    if (grow) {
-      button.transition().duration(200).attr("r", r);
-    } else {
-      button.interrupt().attr("r", r);
-    }
+  public setModel(model: WheelModel): void {
+    this.model = model;
+    if (this.visible) this.draw();
   }
 
   public isMenuVisible(): boolean {
-    return this.isVisible;
+    return this.visible;
   }
 
-  public getCurrentLevel(): number {
-    return this.currentLevel;
+  /** The ring that is open: the item it belongs to, or null on the first. */
+  public openRing(): string | null {
+    return this.ringOf;
   }
 
-  public setParams(params: MenuElementParams) {
-    this.params = params;
-  }
-
-  public getDefaultCenterIconSize(): number {
-    return this.config.centerIconSize;
-  }
-
-  public setCenterButtonAppearance(
-    icon: string,
-    color?: string,
-    iconSize?: number,
-  ) {
-    this.originalCenterButtonIcon = icon;
-    this.centerButtonColor = color ?? this.defaultCenterButtonColor;
-    this.centerButtonIconSize = iconSize ?? this.config.centerIconSize;
-
-    if (!this.menuElement) return;
-
-    const iconImg = this.menuElement.select(".center-button-icon");
-    iconImg
-      .attr("xlink:href", icon)
-      .attr("width", this.centerButtonIconSize)
-      .attr("height", this.centerButtonIconSize)
-      .attr("x", -this.centerButtonIconSize / 2)
-      .attr("y", -this.centerButtonIconSize / 2);
-
-    this.menuElement
-      .select(".center-button-visible")
-      .attr(
-        "fill",
-        daRadial(
-          this.isCenterButtonEnabled() ? this.centerButtonColor : "#999999",
-        ),
-      );
-
-    this.updateCenterButtonState(this.centerButtonState);
-  }
-
-  /** Moves to the ring behind an item of the current one, if it has one. */
+  /** Moves to the ring behind an item of the first one, if it has one. */
   public openSubMenu(id: string): boolean {
-    const item = this.findMenuItem(id);
-    if (!this.isVisible || this.params === null || item === undefined) {
+    const item = this.model?.items.find((i) => i.id === id);
+    if (!this.visible || item?.ring === undefined || item.off !== undefined) {
       return false;
     }
-    if (item.disabled(this.params)) return false;
-    const subMenu = item.subMenu?.(this.params);
-    if (subMenu === undefined || subMenu.length === 0) return false;
-    this.selectedItemId = id;
-    this.navigateToSubMenu(subMenu);
-    this.updateCenterButtonState("back");
+    if (item.ring().length === 0) return false;
+    this.ringOf = id;
+    this.draw();
+    this.dealt(this.model?.items.find((i) => i.id === id)?.ring?.().length);
     return true;
   }
 
-  private findMenuItem(id: string): MenuElement | undefined {
-    return this.currentMenuItems.find((item) => item.id === id);
+  private closeRing() {
+    this.ringOf = null;
+    this.ringOpenedBy = null;
+    this.draw();
+    this.dealt(this.model?.items.length);
   }
 
-  private resetMenu() {
-    this.currentLevel = 0;
-    this.menuStack = [];
-    this.submenuOpenedBy = null;
-
-    this.currentMenuItems = this.rootMenu.subMenu!(this.params!);
-
-    this.menuGroups.clear();
-    this.menuPaths.clear();
-    this.menuIcons.clear();
-
-    const menuContainer = this.menuElement?.select(".menu-container");
-    if (menuContainer) {
-      menuContainer.selectAll("[class^='menu-level-']").remove();
-    }
-
-    this.updateCenterButtonState("default");
-
-    if (this.submenuHoverTimeout !== null) {
-      window.clearTimeout(this.submenuHoverTimeout);
-      this.submenuHoverTimeout = null;
-    }
-
-    if (this.backButtonHoverTimeout !== null) {
-      window.clearTimeout(this.backButtonHoverTimeout);
-      this.backButtonHoverTimeout = null;
-    }
+  /** The sound of `keys` buttons that come out one after the other, each at
+   *  the moment its style deals it (hud-wheel.css, cues_ui.py). */
+  private dealt(keys = 0): void {
+    if (keys === 0 || prefersReducedMotion()) return;
+    playCue(keyRoll(keys));
   }
 
-  public refreshMenu() {
-    if (!this.isVisible) return;
-    this.renderMenuItems(this.currentMenuItems, this.currentLevel);
-  }
-
-  public refresh() {
-    if (!this.isVisible || !this.params) return;
-
-    // Refresh the disabled state of all menu items
-    this.menuPaths.forEach((path, itemId) => {
-      const item = this.findMenuItem(itemId);
-      if (item) {
-        const disabled = this.isItemDisabled(item);
-        const color = disabled
-          ? daRadial(this.config.disabledColor)
-          : (resolveColor(item, this.params) ?? daRadial("#333333"));
-        const opacity = disabled ? 0.4 : 0.92;
-
-        // Update path appearance (skip fill for timer items — gradient handles it)
-        if (!item.timerFraction) {
-          path.attr(
-            "fill",
-            d3.color(color)?.copy({ opacity: opacity })?.toString() ?? color,
-          );
-        }
-        path.style("opacity", disabled ? 0.5 : 1);
-        path.attr("data-off", disabled ? "1" : null);
-        path.style("cursor", disabled ? "not-allowed" : "pointer");
-
-        // Update icon/text appearance using the same logic as renderIconsAndText
-        const icon = this.menuIcons.get(itemId);
-        if (icon) {
-          if (item.renderType === "allyExtend" && this.params) {
-            this.refreshAllyExtendIcon(item, disabled, icon);
-          } else {
-            // Update text opacity
-            const textElement = icon.select("text");
-            if (!textElement.empty()) {
-              textElement.style("opacity", disabled ? 0.5 : 1);
-            }
-            const label = resolveLabel(item, this.params);
-            if (label !== undefined) {
-              icon.select(".menu-item-label").text(label);
-            }
-
-            icon
-              .select(".menu-item-badge")
-              .attr("fill", color)
-              .attr("opacity", disabled ? 0.5 : 1);
-
-            // Update image opacity
-            const imageElement = icon.select("image");
-            if (!imageElement.empty()) {
-              imageElement.attr("opacity", disabled ? 0.5 : 1);
-            }
-
-            // Update cooldown text if applicable
-            const cooldownElement = icon.select(".cooldown-text");
-            if (this.params && !cooldownElement.empty() && item.cooldown) {
-              const cooldown = Math.ceil(item.cooldown(this.params));
-              if (cooldown <= 0) {
-                cooldownElement.remove();
-              } else {
-                cooldownElement.text(cooldown + "s");
-              }
-            }
-          }
-
-          // Update timer gradient
-          this.maybeUpdateTimerGradient(item, color, opacity);
-        }
-      }
-    });
-
-    // Refresh center button state
-    this.updateCenterButtonState(this.centerButtonState);
-  }
-
-  private refreshAllyExtendIcon(
-    item: MenuElement,
-    disabled: boolean,
-    icon: d3.Selection<SVGImageElement, unknown, null, undefined>,
-  ): void {
-    if (item.renderType !== "allyExtend" || !this.params) {
-      return;
+  /** Draws the ring that is open, keeping every node that still fits. */
+  private draw() {
+    if (this.model === null) return;
+    const { head, centre } = this.model;
+    const parent = this.model.items.find((i) => i.id === this.ringOf);
+    let items = this.model.items;
+    if (this.ringOf !== null) {
+      const ring = parent?.off === undefined ? parent?.ring?.() : undefined;
+      if (ring === undefined || ring.length === 0) this.ringOf = null;
+      else items = ring;
     }
+    this.drawHead(head);
+    this.fill(this.centre, this.ringOf === null ? centre : backItem(parent!));
 
-    const stateKey = this.getStateKeyByType(
-      item.renderType,
-      disabled,
-      this.params,
-    );
-    const prevState = icon.attr("data-prev-state");
-
-    if (stateKey && stateKey === prevState) {
-      // State unchanged, skip re-render to preserve animations
+    const key = `${this.ringOf ?? ""}:${items.map((i) => i.id).join()}`;
+    if (key === this.wheel.dataset.key) {
+      items.forEach((item, i) => this.fill(this.slots[i], item));
     } else {
-      const cx = parseFloat(icon.attr("data-cx") || "0");
-      const cy = parseFloat(icon.attr("data-cy") || "0");
+      this.deal(items);
+      this.wheel.dataset.key = key;
+    }
+    this.drawCaption();
+  }
 
-      if (stateKey) {
-        icon.attr("data-prev-state", stateKey);
-      } else {
-        icon.selectAll("*").remove();
-      }
+  /** Lays out a new set of items; the stylesheet brings them in. */
+  private deal(items: WheelItem[]) {
+    this.hovered = null;
+    this.pinned = null;
+    this.wheel.classList.remove("is-aiming");
+    for (const { button } of this.slots) button.remove();
+    const { size, radius, angles } = ringLayout(items.length);
+    const style = this.wheel.style;
+    style.setProperty("--size", `${size}px`);
+    style.setProperty("--reach", `${radius + size / 2 + RIM}px`);
+    this.wheel.dataset.level = this.ringOf === null ? "0" : "1";
+    this.wheel.classList.toggle("is-dense", items.length > 6);
+    this.slots = items.map((item, i) => {
+      const slot = this.createSlot("sov-wheel-item");
+      const a = (angles[i] * Math.PI) / 180;
+      const own = slot.button.style;
+      own.setProperty("--x", `${(Math.cos(a) * radius).toFixed(1)}px`);
+      own.setProperty("--y", `${(Math.sin(a) * radius).toFixed(1)}px`);
+      own.setProperty("--i", `${i}`);
+      own.setProperty("--tilt", `${[-2.4, 1.6, -1.2, 2.6, -1.8][i % 5]}deg`);
+      slot.button.dataset.angle = `${angles[i]}`;
+      this.fill(slot, item);
+      return slot;
+    });
+    this.place();
+  }
 
-      this.renderAllyExtendIcon(
-        icon.node()! as SVGGElement,
-        cx,
-        cy,
-        this.config.iconSize,
-        disabled,
-        this.params,
-        item.icon,
-        true,
-      );
+  private fill(slot: Slot, item: WheelItem) {
+    slot.item = item;
+    const { button, icon, label, note } = slot;
+    button.dataset.id = item.id;
+    button.dataset.tone = item.tone;
+    const off = item.off !== undefined;
+    button.classList.toggle("is-off", off);
+    button.classList.toggle("is-locked", off && item.locked === true);
+    button.classList.toggle("is-urgent", !off && item.urgent === true);
+    button.classList.toggle("has-ring", !off && item.ring !== undefined);
+    button.classList.toggle("has-left", item.left !== undefined);
+    button.setAttribute("aria-disabled", `${off}`);
+    button.setAttribute("aria-label", item.title);
+    if (item.left !== undefined) {
+      button.style.setProperty("--left", item.left.toFixed(3));
+    }
+    const drawing = `url("${item.icon}")`;
+    if (icon.dataset.src !== item.icon) {
+      icon.dataset.src = item.icon;
+      icon.style.setProperty("--icon", drawing);
+    }
+    setText(label, item.label);
+    setText(note, item.note ?? "");
+    note.hidden = item.note === undefined;
+  }
+
+  private drawHead(head: WheelHead) {
+    const key = JSON.stringify(head);
+    if (this.head.dataset.key === key) return;
+    this.head.dataset.key = key;
+    this.head.dataset.tone = head.tone;
+    this.head.replaceChildren();
+    if (head.flag !== undefined) {
+      const flag = el("img", "sov-wheel-flag", this.head);
+      flag.src = head.flag;
+      flag.alt = "";
+    } else if (head.color !== undefined) {
+      const swatch = el("i", "sov-wheel-swatch", this.head);
+      swatch.style.background = head.color;
+    }
+    const lines = el("span", "sov-wheel-who", this.head);
+    setText(el("b", "", lines), head.name);
+    setText(el("small", "", lines), head.state);
+  }
+
+  /** What the item under the cursor does; at rest, what the centre does. */
+  private drawCaption() {
+    const slot = this.hovered ?? this.pinned ?? this.centre;
+    const { title, detail, off, fix } = slot.item;
+    // The button is only within reach once the refusal was clicked: on the
+    // way to it, the cursor crosses other items.
+    const button = slot === this.pinned && this.hovered === null ? fix : null;
+    const key = JSON.stringify([title, off ?? detail ?? "", button?.label]);
+    this.caption.classList.toggle("is-refusal", off !== undefined);
+    if (this.caption.dataset.key === key) return;
+    this.caption.dataset.key = key;
+    this.caption.replaceChildren();
+    setText(el("b", "", this.caption), title);
+    const line = off ?? detail;
+    if (line !== undefined && line !== "") {
+      setText(el("span", "", this.caption), line);
+    }
+    if (button) {
+      const act = el("button", "da-btn sov-wheel-fix", this.caption);
+      act.type = "button";
+      act.tabIndex = -1;
+      setText(act, button.label);
+      act.addEventListener("click", () => {
+        this.hideRadialMenu(true);
+        button.run();
+      });
     }
   }
 
-  private maybeUpdateTimerGradient(
-    item: MenuElement,
-    color: string,
-    opacity: number,
-  ): void {
-    if (!item.timerFraction || !this.params) {
+  private hover(slot: Slot | null) {
+    if (
+      slot !== null &&
+      slot !== this.hovered &&
+      performance.now() - this.shownAt > OPENING_MS
+    ) {
+      playCue("ui/wheel-hover");
+    }
+    this.hovered = slot;
+    const angle = slot?.button.dataset.angle;
+    this.wheel.classList.toggle("is-aiming", angle !== undefined);
+    if (slot !== null && angle !== undefined) {
+      // The short way round, however many turns it already made.
+      const turn = ((Number(angle) - this.needle + 540) % 360) - 180;
+      this.needle += turn < -180 ? turn + 360 : turn;
+      this.wheel.style.setProperty("--needle", `${this.needle}deg`);
+      this.wheel.dataset.aim = slot.button.dataset.tone;
+    }
+    this.drawCaption();
+  }
+
+  // ---- Clicks ------------------------------------------------------------
+
+  private pick(slot: Slot, event: MouseEvent) {
+    if (!this.visible) return;
+    if (isSecondClick(this.ringOpenedBy, event)) return;
+    this.ringOpenedBy = null;
+    const { item, button } = slot;
+    if (slot === this.centre && this.ringOf !== null) {
+      playCue("ui/wheel-pick");
+      this.closeRing();
       return;
     }
-
-    const fraction = item.timerFraction(this.params);
-    const gradient = this.menuElement.select(`#timer-gradient-${item.id}`);
-    if (!gradient.empty()) {
-      const offset = 1 - fraction;
-      const normalColor =
-        d3.color(color)?.copy({ opacity: opacity })?.toString() ?? color;
-      const interpolated = d3.color(d3.interpolateRgb(color, "white")(0.4));
-      const fadedColor =
-        interpolated?.copy({ opacity })?.toString() ?? normalColor;
-
-      gradient
-        .select(".timer-stop-faded")
-        .attr("offset", offset)
-        .attr("stop-color", fadedColor);
-      gradient
-        .select(".timer-stop-normal")
-        .attr("offset", offset)
-        .attr("stop-color", normalColor);
+    if (item.off !== undefined) {
+      this.pinned = slot;
+      this.hovered = null;
+      this.drawCaption();
+      replay(button, "is-refused");
+      playCue("ui/wheel-blocked");
+      return;
     }
+    playCue("ui/wheel-pick");
+    if (item.ring !== undefined) {
+      if (this.openSubMenu(item.id)) this.ringOpenedBy = clickAt(event);
+      return;
+    }
+    if (item.stay === true) {
+      replay(button, "is-taken");
+      item.run?.();
+      return;
+    }
+    button.classList.add("is-picked");
+    // Gone first: what it opens (a sheet, a dialog) must not be closed by it.
+    this.hideRadialMenu(true);
+    item.run?.();
   }
 
-  private getStateKeyByType(
-    type: string,
-    disabled: boolean,
-    params: MenuElementParams,
-  ): string | null {
-    switch (type) {
-      case "allyExtend":
-        return this.getAllyExtendStateKey(disabled, params);
-      default:
-        return null;
+  // ---- Coming and going --------------------------------------------------
+
+  public showRadialMenu(x: number, y: number): void {
+    if (performance.now() - this.lastHideTime < REOPEN_COOLDOWN_MS) return;
+    if (this.model === null) return;
+    if (this.leaving !== null) {
+      window.clearTimeout(this.leaving);
+      this.leaving = null;
     }
+    this.pressedSinceShown = false;
+    this.ringOpenedBy = null;
+    this.ringOf = null;
+    this.anchor = { x, y };
+    this.visible = true;
+    this.overlay.style.display = "block";
+    this.wheel.className = "sov-wheel";
+    this.wheel.classList.toggle("is-still", prefersReducedMotion());
+    this.centre.button.classList.remove("is-picked");
+    delete this.wheel.dataset.key;
+    this.draw();
+    // Under the cursor as it opens: no pointerenter will say so.
+    if (this.lastPointerType !== "touch") this.drawCaption();
+    replay(this.wheel, "is-opening");
+    this.shownAt = performance.now();
+    playCue("ui/wheel-open");
+    this.dealt(this.model.items.length);
   }
 
-  private getAllyExtendStateKey(
-    disabled: boolean,
-    params: MenuElementParams,
-  ): string {
-    const interaction = params.playerActions?.interaction;
-    const myAgreed = interaction?.allianceInfo?.myPlayerAgreedToExtend ?? false;
-    const otherAgreed = interaction?.allianceInfo?.otherAgreedToExtend ?? false;
-    return `${disabled}:${myAgreed}:${otherAgreed}`;
-  }
-
-  private renderAllyExtendIcon(
-    content: SVGGElement,
-    cx: number,
-    cy: number,
-    iconSize: number,
-    disabled: boolean,
-    params: MenuElementParams,
-    icon?: string,
-    update?: boolean,
-  ): void {
-    if (update) {
-      while (content.firstChild) content.removeChild(content.firstChild);
-    }
-
-    const interaction = params.playerActions?.interaction;
-    const myAgreed = interaction?.allianceInfo?.myPlayerAgreedToExtend ?? false;
-    const otherAgreed = interaction?.allianceInfo?.otherAgreedToExtend ?? false;
-
-    const ns = "http://www.w3.org/2000/svg";
-    const smallSize = iconSize * 0.8;
-    const iconUrl = icon ?? "";
-
-    // The side that hasn't agreed yet blinks, or is dimmed under reduced
-    // motion.
-    const waiting = (img: SVGImageElement) => {
-      if (prefersReducedMotion()) {
-        img.setAttribute("opacity", disabled ? "0.25" : "0.5");
-        return;
-      }
-      const anim = document.createElementNS(ns, "animate");
-      anim.setAttribute("attributeName", "opacity");
-      anim.setAttribute("values", disabled ? "0.5;0.1;0.5" : "1;0.2;1");
-      anim.setAttribute("dur", "1.5s");
-      anim.setAttribute("repeatCount", "indefinite");
-      img.appendChild(anim);
+  /** `picked`: it goes because a button was taken, which was heard. */
+  public hideRadialMenu(picked = false): void {
+    if (!this.visible) return;
+    if (!picked) playCue("ui/wheel-close");
+    this.visible = false;
+    this.lastHideTime = performance.now();
+    this.eventBus.emit(new CloseRadialMenuEvent());
+    this.wheel.classList.remove("is-opening", "is-aiming");
+    const gone = () => {
+      this.leaving = null;
+      this.overlay.style.display = "none";
+      this.wheel.classList.remove("is-leaving");
     };
-
-    void getSvgAspectRatio(iconUrl).then((ratio) => {
-      const width = smallSize * (ratio ?? 1);
-      const gap = 2;
-      const totalWidth = width * 2 + gap;
-
-      // Left handshake = me
-      const leftImg = document.createElementNS(ns, "image");
-      leftImg.setAttribute("href", iconUrl);
-      leftImg.setAttribute("width", width.toString());
-      leftImg.setAttribute("height", smallSize.toString());
-      leftImg.setAttribute("x", (cx - totalWidth / 2).toString());
-      leftImg.setAttribute("y", (cy - smallSize / 2).toString());
-      leftImg.setAttribute("opacity", disabled ? "0.5" : "1");
-
-      if (!myAgreed) waiting(leftImg);
-
-      content.appendChild(leftImg);
-
-      // Right handshake = them
-      const rightImg = document.createElementNS(ns, "image");
-      rightImg.setAttribute("href", iconUrl);
-      rightImg.setAttribute("width", width.toString());
-      rightImg.setAttribute("height", smallSize.toString());
-      rightImg.setAttribute(
-        "x",
-        (cx - totalWidth / 2 + width + gap).toString(),
-      );
-      rightImg.setAttribute("y", (cy - smallSize / 2).toString());
-      rightImg.setAttribute("opacity", disabled ? "0.5" : "1");
-
-      if (!otherAgreed) waiting(rightImg);
-
-      content.appendChild(rightImg);
-    });
-  }
-
-  private isReopeningAllowed(): boolean {
-    const now = Date.now();
-    const timeSinceHide = now - this.lastHideTime;
-    return timeSinceHide >= this.reopenCooldownMs;
-  }
-
-  private showTooltip(items: TooltipItem[] | TooltipKey[]) {
-    if (!this.tooltipElement) return;
-
-    this.tooltipElement.innerHTML = "";
-
-    for (const item of items) {
-      const div = document.createElement("div");
-      div.className = item.className;
-
-      if ("key" in item) {
-        div.textContent = translateText(item.key, item.params);
-      } else {
-        div.textContent = item.text;
-      }
-
-      this.tooltipElement.appendChild(div);
+    if (prefersReducedMotion()) {
+      gone();
+      return;
     }
-
-    this.tooltipElement.style.display = "block";
+    // On its way out it lets every click through (hud-wheel.css).
+    this.wheel.classList.add("is-leaving");
+    this.leaving = window.setTimeout(gone, LEAVE_MS);
   }
 
-  /** By the pointer, on the side of it where the tooltip fits. */
-  private placeTooltip(event: MouseEvent) {
-    const tooltip = this.tooltipElement;
-    if (tooltip === null || tooltip.style.display === "none") return;
-    const gap = 10;
-    const { width, height } = tooltip.getBoundingClientRect();
-    const beside = (at: number, size: number, room: number) =>
-      at + gap + size <= room ? at + gap : Math.max(0, at - gap - size);
-    tooltip.style.left = `${beside(event.clientX, width, window.innerWidth)}px`;
-    tooltip.style.top = `${beside(event.clientY, height, window.innerHeight)}px`;
-  }
+  /** Centres the wheel on the click, or as close as the window allows. */
+  private place = () => {
+    if (!this.visible) return;
+    const reach = parseFloat(this.wheel.style.getPropertyValue("--reach"));
+    const fit = (at: number, before: number, after: number, size: number) => {
+      const low = before + EDGE;
+      const high = size - after - EDGE;
+      return low > high ? size / 2 : Math.max(low, Math.min(high, at));
+    };
+    const side = Math.max(reach, SIDE_ROOM);
+    const x = fit(this.anchor.x, side, side, window.innerWidth);
+    const y = fit(
+      this.anchor.y,
+      reach + HEAD_ROOM,
+      reach + CAPTION_ROOM,
+      window.innerHeight,
+    );
+    const { style } = this.wheel;
+    style.left = `${x}px`;
+    style.top = `${y}px`;
+    // Pushed away from the edge, it stays tied to the spot it is about.
+    const dx = this.anchor.x - x;
+    const dy = this.anchor.y - y;
+    const away = Math.hypot(dx, dy);
+    this.wheel.classList.toggle("is-tied", away > 24);
+    style.setProperty("--tie", `${away.toFixed(1)}px`);
+    style.setProperty(
+      "--tie-angle",
+      `${((Math.atan2(dy, dx) * 180) / Math.PI).toFixed(1)}deg`,
+    );
+  };
+}
 
-  private hideTooltip() {
-    if (this.tooltipElement) {
-      this.tooltipElement.style.display = "none";
-    }
-  }
+function keyRoll(keys: number): SoundEffect {
+  if (keys <= 5) return "ui/wheel-few";
+  return keys <= 9 ? "ui/wheel-some" : "ui/wheel-many";
+}
 
-  // Ensure the menu's SVG center stays within viewport given the current level's outer radius
-  private clampAndSetMenuPositionForLevel(level: number) {
-    const outerRadius = this.getOuterRadiusForLevel(level);
-    const margin = Math.max(outerRadius, this.config.centerButtonSize) + 10;
+/** Plays a class's animation again, even if it is already on. */
+function replay(node: HTMLElement, className: string) {
+  node.classList.remove(className);
+  void node.offsetWidth;
+  node.classList.add(className);
+}
 
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-
-    // If the menu cannot fully fit on an axis, pin it to the viewport center on that axis.
-    const clampedX =
-      2 * margin > vw
-        ? vw / 2
-        : Math.min(Math.max(this.anchorX, margin), vw - margin);
-    const clampedY =
-      2 * margin > vh
-        ? vh / 2
-        : Math.min(Math.max(this.anchorY, margin), vh - margin);
-
-    const svgSel = this.menuElement.select("svg");
-    svgSel.style("top", `${clampedY}px`).style("left", `${clampedX}px`);
-  }
-
-  private handleResize = () => {
-    if (this.isVisible) this.clampAndSetMenuPositionForLevel(this.currentLevel);
+/** The middle of a second ring: the way back, and whose ring it is. */
+function backItem(parent: WheelItem): WheelItem {
+  return {
+    id: "back",
+    icon: uiIconUrl("arrow-left"),
+    tone: "info",
+    label: translateText("radial_menu.back"),
+    title: parent.title,
+    detail: parent.detail,
   };
 }

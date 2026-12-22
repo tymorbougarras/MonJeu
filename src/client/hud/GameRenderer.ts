@@ -34,7 +34,6 @@ import { FrameProfiler } from "./FrameProfiler";
 import { ActionableEvents } from "./layers/ActionableEvents";
 import { AlertFrame } from "./layers/AlertFrame";
 import { AttacksDisplay } from "./layers/AttacksDisplay";
-import { BuildMenu } from "./layers/BuildMenu";
 import { ChatDisplay } from "./layers/ChatDisplay";
 import { ChatModal } from "./layers/ChatModal";
 import { CheatPanel } from "./layers/CheatPanel";
@@ -440,15 +439,7 @@ export function createRenderer(
     frontsPanel,
     cheatPanel,
     chatDisplay,
-    new MainRadialMenu(
-      eventBus,
-      game,
-      transformHandler,
-      emojiTable as EmojiTable,
-      new BuildMenu(game, uiState),
-      uiState,
-      playerPanel,
-    ),
+    new MainRadialMenu(eventBus, game, transformHandler, uiState, playerPanel),
     spawnTimer,
     immunityTimer,
     gameLeftSidebar,

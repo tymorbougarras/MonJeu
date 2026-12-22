@@ -31,6 +31,8 @@ import { MoveWarshipExecution } from "./MoveWarshipExecution";
 import { NationExecution } from "./NationExecution";
 import { NoOpExecution } from "./NoOpExecution";
 import { PauseExecution } from "./PauseExecution";
+import { PeaceOfferExecution } from "./peace/PeaceOfferExecution";
+import { PeaceReplyExecution } from "./peace/PeaceReplyExecution";
 import { QuickChatExecution } from "./QuickChatExecution";
 import { RetreatExecution } from "./RetreatExecution";
 import { SpawnExecution } from "./SpawnExecution";
@@ -138,6 +140,10 @@ export class Executor {
         return new AllianceRejectExecution(intent.requestor, player);
       case "breakAlliance":
         return new BreakAllianceExecution(player, intent.recipient);
+      case "peace_offer":
+        return new PeaceOfferExecution(player, intent.recipient);
+      case "peace_reply":
+        return new PeaceReplyExecution(intent.requestor, player, intent.accept);
       case "targetPlayer":
         return new TargetPlayerExecution(player, intent.target);
       case "emoji":

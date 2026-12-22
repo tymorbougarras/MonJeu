@@ -2,6 +2,7 @@ import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   BuildableUnit,
   Cell,
+  Diplomacy,
   EmojiMessage,
   Gold,
   LandingStatus,
@@ -631,6 +632,22 @@ export class PlayerView implements PlayerLike {
   landing(): LandingStatus | null {
     return this.state.landing ?? null;
   }
+
+  /** SovNation: known for people only, the engine sends no nation's. */
+  diplomacy(): Diplomacy | null {
+    return this.state.diplomacy ?? null;
+  }
+
+  isAtWarWith(other: PlayerView): boolean {
+    return this.diplomacy()?.wars.includes(other.smallID()) ?? false;
+  }
+
+  /** The tick the peace this person has with `other` ends, 0 without one. */
+  peaceUntil(other: PlayerView): number {
+    const peaces = this.diplomacy()?.peaces;
+    return peaces?.find((p) => p.with === other.smallID())?.until ?? 0;
+  }
+
   outgoingEmojis(): EmojiMessage[] {
     return this.state.outgoingEmojis;
   }

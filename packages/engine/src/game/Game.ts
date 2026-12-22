@@ -55,6 +55,7 @@ import type { ExecRecord, SnapshotWriter } from "../snapshot/SnapshotContext";
 import type { ConquestLedger } from "./ConquestLedger";
 import { RailNetwork } from "./RailNetwork";
 import { Stats } from "./Stats";
+import type { WarLedger } from "./WarLedger";
 
 /** Who a human taking over a player is, as their start info gives it. */
 export type PlayerIdentity = Pick<
@@ -519,6 +520,8 @@ export interface Player extends PlayerLike {
   isOnSameTeam(other: Player): boolean;
   // Either allied or on same team.
   isFriendly(other: Player, treatAFKFriendly?: boolean): boolean;
+  /** SovNation: a friend, or a country a signed peace holds with. */
+  isPeacefulWith(other: Player): boolean;
   team(): Team | null;
   /** Scenario editor: puts the nation on a team, or on none. */
   setTeam(team: Team | null): void;
@@ -793,6 +796,8 @@ export interface Game extends GameLike {
   nationMirvTargets(): Map<PlayerID, Tick>;
   /** SovNation: who took land from whom (the nations' rapport de force). */
   conquests(): ConquestLedger;
+  /** SovNation: who is at war with whom, and who made peace. */
+  wars(): WarLedger;
   conquerPlayer(conqueror: Player, conquered: Player): void;
   miniWaterHPA(): PathFinder<number> | null;
   miniWaterGraph(): AbstractGraph | null;

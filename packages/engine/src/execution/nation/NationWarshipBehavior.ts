@@ -599,7 +599,9 @@ export class NationWarshipBehavior {
   } | null {
     const enemies = this.game
       .players()
-      .filter((p) => !this.player.isFriendly(p) && p.id() !== this.player.id());
+      .filter(
+        (p) => !this.player.isPeacefulWith(p) && p.id() !== this.player.id(),
+      );
 
     for (const enemy of enemies) {
       const enemyWarships = enemy.units(UnitType.Warship);
@@ -728,7 +730,7 @@ export class NationWarshipBehavior {
     return (
       carrier.isActive() &&
       enemy !== this.player &&
-      !enemy.isFriendly(this.player) &&
+      !enemy.isPeacefulWith(this.player) &&
       enemy.canAttackPlayer(this.player, true)
     );
   }

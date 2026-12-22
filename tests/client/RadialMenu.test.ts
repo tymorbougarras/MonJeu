@@ -1,15 +1,13 @@
 import { EventBus } from "@sovnation/shared/EventBus";
-import { selectAll, timerFlush } from "d3";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   CloseRadialMenuEvent,
   RadialMenu,
+  ringLayout,
 } from "../../src/client/hud/layers/RadialMenu";
-import {
-  centerButtonElement,
-  MenuElement,
-  MenuElementParams,
-  rootMenuElement,
+import type {
+  WheelItem,
+  WheelModel,
 } from "../../src/client/hud/layers/RadialMenuElements";
 import {
   CloseViewEvent,
@@ -19,484 +17,404 @@ import {
 import { UserSettings } from "../../src/client/UserSettings";
 import { applyReducedMotion } from "../../src/client/utilities/ReducedMotion";
 
-// jsdom can't load an icon to measure it.
-vi.mock("../../src/client/Utils", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../src/client/Utils")>()),
-  getSvgAspectRatio: async () => 1,
-}));
+/** SovNation: the right-click wheel itself, whatever is in it. */
 
-// jsdom has no layout, so there is no element under a point to forward to.
-function stubElementFromPoint(element: Element | null) {
-  (document as any).elementFromPoint = vi.fn(() => element);
-}
-
-describe("RadialMenu overlay click-through", () => {
-  afterEach(() => {
-    delete (document as any).elementFromPoint;
-    document
-      .querySelectorAll(".radial-menu-container")
-      .forEach((el) => el.remove());
-  });
-
-  function makeMenu() {
-    const eventBus = new EventBus();
-    const radialMenu = new RadialMenu(
-      eventBus,
-      rootMenuElement,
-      centerButtonElement,
-    );
-    radialMenu.init();
-    const overlay = document.querySelector(
-      ".radial-menu-container",
-    ) as HTMLElement;
-    return { eventBus, radialMenu, overlay };
-  }
-
-  // A tap on the menu starts with a press on it; the menu ignores clicks
-  // whose press started before it opened.
-  function press(target: Element) {
-    target.dispatchEvent(
-      new PointerEvent("pointerdown", { pointerType: "touch", bubbles: true }),
-    );
-  }
-
-  function makeBuildBarButton() {
-    const layer = document.createElement("div");
-    layer.setAttribute("data-radial-click-through", "");
-    const button = document.createElement("button");
-    layer.appendChild(button);
-    document.body.appendChild(layer);
-    const clicks: MouseEvent[] = [];
-    button.addEventListener("click", (event) => clicks.push(event));
-    return { button, clicks };
-  }
-
-  test("forwards a tap on the overlay to the build bar below it", () => {
-    const { overlay } = makeMenu();
-    const { button, clicks } = makeBuildBarButton();
-    stubElementFromPoint(button);
-
-    press(overlay);
-    overlay.dispatchEvent(
-      new MouseEvent("click", { bubbles: true, clientX: 10, clientY: 20 }),
-    );
-
-    expect(clicks).toHaveLength(1);
-    expect(clicks[0].clientX).toBe(10);
-    expect(clicks[0].clientY).toBe(20);
-    // The layer has to be able to tell a forwarded tap from a real press.
-    expect(
-      (clicks[0] as unknown as Record<string, unknown>)[FORWARDED_CLICK],
-    ).toBe(true);
-  });
-
-  test("preserves touch identity when forwarding a click", () => {
-    const { overlay } = makeMenu();
-    const { button, clicks } = makeBuildBarButton();
-    stubElementFromPoint(button);
-
-    overlay.dispatchEvent(
-      new PointerEvent("pointerdown", {
-        pointerId: 1,
-        pointerType: "touch",
-        bubbles: true,
-      }),
-    );
-    overlay.dispatchEvent(
-      new MouseEvent("click", { bubbles: true, clientX: 10, clientY: 20 }),
-    );
-
-    expect(clicks).toHaveLength(1);
-    expect(
-      (clicks[0] as unknown as Record<string, unknown>)[FORWARDED_TOUCH_CLICK],
-    ).toBe(true);
-  });
-
-  test("forwards a tap that landed on the menu's background", () => {
-    // The menu's SVG is a large hit-testable box around the tap point, so a
-    // tap on the build bar lands on it whenever the menu is close enough.
-    const { overlay } = makeMenu();
-    const { button, clicks } = makeBuildBarButton();
-    stubElementFromPoint(button);
-
-    const svg = overlay.querySelector("svg") as SVGElement;
-    press(svg);
-    svg.dispatchEvent(
-      new MouseEvent("click", { bubbles: true, clientX: 10, clientY: 20 }),
-    );
-
-    expect(clicks).toHaveLength(1);
-    expect(
-      (clicks[0] as unknown as Record<string, unknown>)[FORWARDED_CLICK],
-    ).toBe(true);
-  });
-
-  test("does not forward a tap on a menu item", () => {
-    // Menu items stop the click from bubbling, so the overlay never sees it.
-    const { overlay } = makeMenu();
-    const { button, clicks } = makeBuildBarButton();
-    stubElementFromPoint(button);
-
-    const svg = overlay.querySelector("svg") as SVGElement;
-    const item = document.createElementNS(
-      "http://www.w3.org/2000/svg",
-      "path",
-    ) as SVGPathElement;
-    item.addEventListener("click", (event) => event.stopPropagation());
-    svg.appendChild(item);
-    item.dispatchEvent(
-      new MouseEvent("click", { bubbles: true, clientX: 10, clientY: 20 }),
-    );
-
-    expect(clicks).toHaveLength(0);
-  });
-
-  test("does not forward taps that miss the build bar", () => {
-    const { overlay } = makeMenu();
-    const other = document.createElement("div");
-    document.body.appendChild(other);
-    const clicks: MouseEvent[] = [];
-    other.addEventListener("click", (event) => clicks.push(event));
-    stubElementFromPoint(other);
-
-    overlay.dispatchEvent(
-      new MouseEvent("click", { bubbles: true, clientX: 10, clientY: 20 }),
-    );
-
-    expect(clicks).toHaveLength(0);
-  });
-
-  test("closes when the view is closed", () => {
-    const { eventBus, radialMenu, overlay } = makeMenu();
-    // The menu needs its params to rebuild itself on close; the overlay
-    // hiding is what this test is about.
-    vi.spyOn(radialMenu as any, "resetMenu").mockImplementation(() => {});
-    (radialMenu as any).isVisible = true;
-    overlay.style.display = "block";
-
-    eventBus.emit(new CloseViewEvent());
-
-    expect(overlay.style.display).toBe("none");
-  });
-
-  // The player info panel opens with the menu and closes on this event, so
-  // it has to fire however the menu closes, including from an action like
-  // the attack button, which hides the menu directly.
-  function openMenu(radialMenu: RadialMenu, overlay: HTMLElement) {
-    vi.spyOn(radialMenu as any, "resetMenu").mockImplementation(() => {});
-    (radialMenu as any).isVisible = true;
-    overlay.style.display = "block";
-  }
-
-  function countCloseEvents(eventBus: EventBus) {
-    const closes: CloseRadialMenuEvent[] = [];
-    eventBus.on(CloseRadialMenuEvent, (e) => closes.push(e));
-    return closes;
-  }
-
-  test("announces it closed when an action hides it", () => {
-    const { eventBus, radialMenu, overlay } = makeMenu();
-    openMenu(radialMenu, overlay);
-    const closes = countCloseEvents(eventBus);
-
-    radialMenu.hideRadialMenu();
-
-    expect(closes).toHaveLength(1);
-  });
-
-  test("announces it closed once when the backdrop is tapped", () => {
-    const { eventBus, radialMenu, overlay } = makeMenu();
-    stubElementFromPoint(null);
-    openMenu(radialMenu, overlay);
-    const closes = countCloseEvents(eventBus);
-
-    press(overlay);
-    overlay.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-
-    expect(closes).toHaveLength(1);
-  });
-
-  // A touch tap on the map opens the menu on pointerup, and that tap's click
-  // arrives after the menu is up. It must not close the menu or pick an item.
-  function showMenu(radialMenu: RadialMenu) {
-    vi.spyOn(radialMenu as any, "resetMenu").mockImplementation(() => {});
-    vi.spyOn(radialMenu as any, "renderMenuItems").mockImplementation(() => {});
-    vi.spyOn(radialMenu as any, "onCenterButtonHover").mockImplementation(
-      () => {},
-    );
-    radialMenu.showRadialMenu(10, 20);
-  }
-
-  test("stays open when the tap that opened it clicks the backdrop", () => {
-    const { eventBus, radialMenu, overlay } = makeMenu();
-    const { button, clicks } = makeBuildBarButton();
-    stubElementFromPoint(button);
-    showMenu(radialMenu);
-    const closes = countCloseEvents(eventBus);
-
-    overlay.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-
-    expect(radialMenu.isMenuVisible()).toBe(true);
-    expect(closes).toHaveLength(0);
-    expect(clicks).toHaveLength(0);
-  });
-
-  test("does not pick an item with the tap that opened it", () => {
-    const { radialMenu, overlay } = makeMenu();
-    showMenu(radialMenu);
-    const svg = overlay.querySelector("svg") as SVGElement;
-    const item = document.createElementNS(
-      "http://www.w3.org/2000/svg",
-      "path",
-    ) as SVGPathElement;
-    const picks: MouseEvent[] = [];
-    item.addEventListener("click", (event) => {
-      event.stopPropagation();
-      picks.push(event);
-    });
-    svg.appendChild(item);
-
-    item.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    expect(picks).toHaveLength(0);
-
-    press(item);
-    item.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    expect(picks).toHaveLength(1);
-  });
-
-  test("forgets a press from before it was last opened", () => {
-    const { eventBus, radialMenu, overlay } = makeMenu();
-    stubElementFromPoint(null);
-    showMenu(radialMenu);
-    press(overlay);
-    radialMenu.hideRadialMenu();
-    // Let the reopen cooldown pass.
-    (radialMenu as any).lastHideTime = 0;
-    showMenu(radialMenu);
-    const closes = countCloseEvents(eventBus);
-
-    overlay.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-
-    expect(closes).toHaveLength(0);
-  });
-
-  test("does not announce a close when it was already hidden", () => {
-    const { eventBus, radialMenu } = makeMenu();
-    const closes = countCloseEvents(eventBus);
-
-    radialMenu.hideRadialMenu();
-
-    expect(closes).toHaveLength(0);
-  });
+const item = (id: string, extra: Partial<WheelItem> = {}): WheelItem => ({
+  id,
+  icon: `${id}.svg`,
+  tone: "info",
+  label: id,
+  title: `about ${id}`,
+  run: () => {},
+  ...extra,
 });
 
-describe("RadialMenu motion", () => {
-  const settings = new UserSettings();
+const model = (
+  items: WheelItem[],
+  centre: WheelItem = item("centre"),
+): WheelModel => ({
+  head: { name: "Spain", state: "at war", tone: "war" },
+  centre,
+  items,
+});
 
-  beforeEach(() => {
-    // The canvas mock's DOMMatrix can't parse a CSS transform, which d3
-    // reads to interpolate the menu's scale.
-    vi.stubGlobal(
-      "DOMMatrix",
-      class {
-        isIdentity = true;
-      },
-    );
-  });
+function makeMenu(shown: WheelModel = model([item("peace"), item("info")])) {
+  const eventBus = new EventBus();
+  const menu = new RadialMenu(eventBus);
+  menu.init();
+  menu.setModel(shown);
+  const overlay = document.querySelector<HTMLElement>(
+    ".radial-menu-container",
+  )!;
+  const closes: CloseRadialMenuEvent[] = [];
+  eventBus.on(CloseRadialMenuEvent, (e) => closes.push(e));
+  return { eventBus, menu, overlay, closes };
+}
 
-  afterEach(() => {
-    selectAll(".radial-menu-container *").interrupt();
-    settings.setReduceMotion(null);
-    applyReducedMotion(settings);
-    document
-      .querySelectorAll(".radial-menu-container")
-      .forEach((el) => el.remove());
-    vi.unstubAllGlobals();
-  });
+function openMenu(shown?: WheelModel) {
+  const made = makeMenu(shown);
+  made.menu.showRadialMenu(500, 400);
+  return made;
+}
 
-  function setReduceMotion(on: boolean) {
-    settings.setReduceMotion(on);
-    applyReducedMotion(settings);
-  }
-
-  const item = (id: string, extra: Partial<MenuElement> = {}): MenuElement => ({
-    id,
-    name: id,
-    text: id,
-    disabled: () => false,
-    ...extra,
-  });
-
-  function openMenu(items: MenuElement[], params: object = {}) {
-    const root = item("root", { subMenu: () => items });
-    const radialMenu = new RadialMenu(new EventBus(), root, {
-      disabled: () => false,
-      action: () => {},
-    });
-    radialMenu.init();
-    radialMenu.setParams({
-      game: { inSpawnPhase: () => false },
-      ...params,
-    } as unknown as MenuElementParams);
-    radialMenu.showRadialMenu(100, 100);
-    return radialMenu;
-  }
-
-  function tap(id: string, at = { clientX: 0, clientY: 0 }) {
-    const path = document.querySelector(`path[data-id="${id}"]`)!;
-    path.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-    path.dispatchEvent(new MouseEvent("click", { bubbles: true, ...at }));
-  }
-
-  // The ring an item is on.
-  const levelOf = (id: string) =>
-    document
-      .querySelector(`path[data-id="${id}"]`)!
-      .closest<SVGGElement>("g[class^='menu-level-']")!;
-
-  test.each([
-    { reduce: true, opacity: "1" },
-    { reduce: false, opacity: "0" },
-  ])(
-    "puts a submenu in place on the frame after it opens: reduce $reduce",
-    ({ reduce, opacity }) => {
-      setReduceMotion(reduce);
-      openMenu([item("build", { subMenu: () => [item("city")] })]);
-
-      tap("build");
-      // Runs the timers due now: the first frame of the menu's transitions.
-      timerFlush();
-
-      expect(levelOf("city").style.opacity).toBe(opacity);
-    },
+const button = (id: string) =>
+  document.querySelector<HTMLButtonElement>(
+    `.radial-menu-container [data-id="${id}"]`,
+  )!;
+const ids = () =>
+  [...document.querySelectorAll<HTMLElement>(".sov-wheel-item")].map(
+    (b) => b.dataset.id,
   );
+const caption = () => document.querySelector(".sov-wheel-caption")!.textContent;
 
-  test("takes a tap on a submenu while it is still opening", () => {
-    const action = vi.fn();
-    const menu = openMenu([
-      item("build", { subMenu: () => [item("city", { action })] }),
-    ]);
+// A tap on the menu starts with a press on it; the menu ignores clicks
+// whose press started before it opened.
+function press(target: Element, pointerType = "mouse") {
+  target.dispatchEvent(
+    new PointerEvent("pointerdown", { pointerType, bubbles: true }),
+  );
+}
+function click(target: Element, at = { clientX: 0, clientY: 0 }) {
+  target.dispatchEvent(new MouseEvent("click", { bubbles: true, ...at }));
+}
+function tap(target: Element, at?: { clientX: number; clientY: number }) {
+  press(target);
+  click(target, at);
+}
+function point(id: string) {
+  button(id).dispatchEvent(new PointerEvent("pointerenter"));
+}
 
-    tap("build");
-    tap("city", { clientX: 40, clientY: 0 });
+afterEach(() => {
+  delete (document as any).elementFromPoint;
+  document.dispatchEvent(new CustomEvent("leave-lobby"));
+  document.body.replaceChildren();
+  vi.useRealTimers();
+});
 
-    expect(action).toHaveBeenCalledTimes(1);
+describe("a tap beside the wheel", () => {
+  // jsdom has no layout, so there is no element under a point to forward to.
+  function buildBarButton(through = true) {
+    const layer = document.createElement("div");
+    if (through) layer.setAttribute("data-radial-click-through", "");
+    const below = document.createElement("button");
+    layer.appendChild(below);
+    document.body.appendChild(layer);
+    const clicks: any[] = [];
+    below.addEventListener("click", (event) => clicks.push(event));
+    (document as any).elementFromPoint = () => below;
+    return clicks;
+  }
+
+  test("closes it and reaches the build bar below", () => {
+    const { menu, overlay, closes } = openMenu();
+    const clicks = buildBarButton();
+
+    tap(overlay, { clientX: 10, clientY: 20 });
+
+    expect(menu.isMenuVisible()).toBe(false);
+    expect(closes).toHaveLength(1);
+    expect(clicks).toHaveLength(1);
+    expect([clicks[0].clientX, clicks[0].clientY]).toEqual([10, 20]);
+    // The layer has to be able to tell a forwarded tap from a real press.
+    expect(clicks[0][FORWARDED_CLICK]).toBe(true);
+    expect(clicks[0][FORWARDED_TOUCH_CLICK]).toBeUndefined();
+  });
+
+  test("is still a touch once forwarded", () => {
+    const { overlay } = openMenu();
+    const clicks = buildBarButton();
+    press(overlay, "touch");
+    click(overlay);
+    expect(clicks[0][FORWARDED_TOUCH_CLICK]).toBe(true);
+  });
+
+  test("on the map only closes it", () => {
+    const { menu, overlay } = openMenu();
+    const clicks = buildBarButton(false);
+    tap(overlay);
+    expect(clicks).toHaveLength(0);
     expect(menu.isMenuVisible()).toBe(false);
   });
 
-  test("opens a submenu once on a double tap", () => {
-    const menu = openMenu([item("build", { subMenu: () => [item("city")] })]);
-
-    tap("build");
-    tap("build");
-
-    expect(menu.getCurrentLevel()).toBe(1);
+  test("a click on an item never reaches what is below", () => {
+    openMenu();
+    const clicks = buildBarButton();
+    tap(button("info"));
+    expect(clicks).toHaveLength(0);
   });
 
-  // The submenu opens under the pointer: the second click of a double click
-  // on "build" lands on one of its items.
-  test("drops the second click of a double click on the submenu it opened", () => {
-    const action = vi.fn();
-    const menu = openMenu([
-      item("build", { subMenu: () => [item("city", { action })] }),
-    ]);
+  test("a second right click closes it", () => {
+    const { menu, overlay } = openMenu();
+    overlay.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    expect(menu.isMenuVisible()).toBe(false);
+  });
+});
 
-    tap("build", { clientX: 50, clientY: 50 });
-    tap("city", { clientX: 52, clientY: 49 });
+// A touch tap on the map opens the wheel on pointerup, and that tap's click
+// arrives after the wheel is up. It must not close it or pick an item.
+describe("the tap that opened the wheel", () => {
+  test("does not close it, nor pick an item", () => {
+    const run = vi.fn();
+    const { menu, overlay } = openMenu(model([item("peace", { run })]));
+    click(overlay);
+    click(button("peace"));
+    expect(menu.isMenuVisible()).toBe(true);
+    expect(run).not.toHaveBeenCalled();
 
-    expect(action).not.toHaveBeenCalled();
-    expect(menu.getCurrentLevel()).toBe(1);
+    tap(button("peace"));
+    expect(run).toHaveBeenCalledTimes(1);
   });
 
-  test("drops the second tap of a double tap on the submenu it opened", () => {
-    const action = vi.fn();
-    const menu = openMenu([
-      item("build", { subMenu: () => [item("city", { action })] }),
-    ]);
-    // The items answer touchstart, whose place is on its touch point.
-    const touch = (id: string, clientX: number, clientY: number) =>
-      document
-        .querySelector(`path[data-id="${id}"]`)!
-        .dispatchEvent(
-          Object.defineProperty(
-            new TouchEvent("touchstart", { bubbles: true, cancelable: true }),
-            "changedTouches",
-            { value: [{ clientX, clientY }] },
-          ),
-        );
+  test("a press from before it was last opened does not count", () => {
+    vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
+    const { menu, overlay } = openMenu();
+    press(overlay);
+    menu.hideRadialMenu();
+    vi.advanceTimersByTime(1000);
+    menu.showRadialMenu(500, 400);
+    click(overlay);
+    expect(menu.isMenuVisible()).toBe(true);
+  });
+});
 
-    touch("build", 50, 50);
-    touch("city", 54, 47);
+describe("closing", () => {
+  // The country's sheet closes with the wheel, on this event.
+  test("is said once, however it closes", () => {
+    const { eventBus, menu, closes } = makeMenu();
+    menu.hideRadialMenu();
+    expect(closes).toHaveLength(0);
 
-    expect(action).not.toHaveBeenCalled();
-    expect(menu.getCurrentLevel()).toBe(1);
+    menu.showRadialMenu(500, 400);
+    eventBus.emit(new CloseViewEvent());
+    menu.hideRadialMenu();
+    expect(closes).toHaveLength(1);
   });
 
-  test("takes a click on the same spot once a double click's time has passed", () => {
-    vi.useFakeTimers({ toFake: ["performance", "Date"] });
+  test("comes before the order runs, so what it opens stays open", () => {
+    const seen: string[] = [];
+    const { eventBus, menu } = openMenu(
+      model([item("info", { run: () => seen.push("run") })]),
+    );
+    eventBus.on(CloseRadialMenuEvent, () => seen.push("closed"));
+    tap(button("info"));
+    expect(seen).toEqual(["closed", "run"]);
+    expect(menu.isMenuVisible()).toBe(false);
+  });
+
+  test("fades out, then leaves the screen; at once with reduced motion", () => {
+    vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
+    const settings = new UserSettings();
     try {
-      const action = vi.fn();
-      openMenu([item("build", { subMenu: () => [item("city", { action })] })]);
+      const { menu, overlay } = openMenu();
+      menu.hideRadialMenu();
+      expect(overlay.style.display).toBe("block");
+      vi.advanceTimersByTime(1000);
+      expect(overlay.style.display).toBe("none");
 
-      tap("build", { clientX: 50, clientY: 50 });
-      vi.advanceTimersByTime(600);
-      tap("city", { clientX: 50, clientY: 50 });
-
-      expect(action).toHaveBeenCalledTimes(1);
+      settings.setReduceMotion(true);
+      applyReducedMotion(settings);
+      menu.showRadialMenu(500, 400);
+      expect(overlay.querySelector(".sov-wheel.is-still")).not.toBeNull();
+      menu.hideRadialMenu();
+      expect(overlay.style.display).toBe("none");
     } finally {
-      vi.useRealTimers();
+      settings.setReduceMotion(null);
+      applyReducedMotion(settings);
     }
   });
 
-  test("ignores a tap on a submenu on its way out", () => {
-    const action = vi.fn();
-    const menu = openMenu([
-      item("build", { subMenu: () => [item("city", { action })] }),
+  test("a wheel on its way out takes no more orders", () => {
+    const run = vi.fn();
+    const { menu } = openMenu(model([item("peace", { run })]));
+    menu.hideRadialMenu();
+    tap(button("peace"));
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  test("leaving the game removes it and its listeners", () => {
+    const { overlay, eventBus } = openMenu();
+    const off = vi.spyOn(eventBus, "off");
+    const removed = vi.spyOn(window, "removeEventListener");
+    document.dispatchEvent(new CustomEvent("leave-lobby"));
+    expect(overlay.isConnected).toBe(false);
+    expect(off).toHaveBeenCalledWith(CloseViewEvent, expect.any(Function));
+    expect(removed).toHaveBeenCalledWith("resize", expect.any(Function));
+    removed.mockRestore();
+  });
+});
+
+describe("the ring behind an item", () => {
+  const withRing = (run = vi.fn()) =>
+    model([
+      item("build", { ring: () => [item("city", { run }), item("farm")] }),
+      item("locked", { off: "no", ring: () => [item("x")] }),
+      item("empty", { ring: () => [] }),
     ]);
-    tap("build");
-    const back = document.querySelector(".center-button-hitbox")!;
-    back.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-    back.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 
-    tap("city");
-
-    expect(action).not.toHaveBeenCalled();
-    expect(menu.getCurrentLevel()).toBe(0);
+  test("opens only when there is one", () => {
+    const { menu } = openMenu(withRing());
+    for (const id of ["locked", "empty", "nothing"]) {
+      expect(menu.openSubMenu(id)).toBe(false);
+    }
+    expect(menu.openRing()).toBeNull();
+    expect(menu.openSubMenu("build")).toBe(true);
+    expect(menu.openRing()).toBe("build");
+    expect(ids()).toEqual(["city", "farm"]);
   });
 
-  test("opens with the centre button at its hovered size", () => {
-    openMenu([item("build")]);
-
-    expect(
-      document.querySelector(".center-button-visible")!.getAttribute("r"),
-    ).toBe("36");
+  test("the middle takes back to the first ring", () => {
+    const { menu } = openMenu(withRing());
+    tap(button("build"), { clientX: 50, clientY: 50 });
+    expect(ids()).toEqual(["city", "farm"]);
+    tap(button("back"), { clientX: 300, clientY: 300 });
+    expect(menu.openRing()).toBeNull();
+    expect(ids()).toEqual(["build", "locked", "empty"]);
+    expect(button("centre")).not.toBeNull();
   });
 
-  test.each([
-    { reduce: true, blinks: 0, opacity: "0.5" },
-    { reduce: false, blinks: 1, opacity: "1" },
-  ])(
-    "dims the side yet to agree to extend: reduce $reduce",
-    async ({ reduce, blinks, opacity }) => {
-      setReduceMotion(reduce);
-      openMenu([item("extend", { renderType: "allyExtend", icon: "" })], {
-        playerActions: {
-          interaction: {
-            allianceInfo: {
-              myPlayerAgreedToExtend: true,
-              otherAgreedToExtend: false,
-            },
-          },
-        },
+  // The ring opens under the pointer: the second click of a double click on
+  // "build" lands on one of its items.
+  test("drops the second click of a double click, not a later one", () => {
+    vi.useFakeTimers({ toFake: ["performance"] });
+    const run = vi.fn();
+    openMenu(withRing(run));
+    tap(button("build"), { clientX: 50, clientY: 50 });
+    tap(button("city"), { clientX: 52, clientY: 49 });
+    expect(run).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(600);
+    tap(button("city"), { clientX: 50, clientY: 50 });
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  test("takes a click elsewhere right away", () => {
+    const run = vi.fn();
+    openMenu(withRing(run));
+    tap(button("build"), { clientX: 50, clientY: 50 });
+    tap(button("city"), { clientX: 150, clientY: 50 });
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  test("closes by itself when what it held is no longer possible", () => {
+    const { menu } = openMenu(withRing());
+    menu.openSubMenu("build");
+    menu.setModel(model([item("build", { off: "lost" }), item("info")]));
+    expect(menu.openRing()).toBeNull();
+    expect(ids()).toEqual(["build", "info"]);
+  });
+});
+
+describe("what it says", () => {
+  test("the main order at rest, then the item under the cursor", () => {
+    openMenu(
+      model(
+        [item("boat", { title: "Land here", detail: "200 soldiers" })],
+        item("attack", { title: "Attack here" }),
+      ),
+    );
+    expect(caption()).toBe("Attack here");
+    point("boat");
+    expect(caption()).toBe("Land here200 soldiers");
+    button("boat").dispatchEvent(new PointerEvent("pointerleave"));
+    expect(caption()).toBe("Attack here");
+  });
+
+  test("why an item is off, and the button that puts it right", () => {
+    const run = vi.fn();
+    const fix = vi.fn();
+    const { menu } = openMenu(
+      model([
+        item("air", {
+          off: "No airport.",
+          detail: "never shown",
+          fix: { label: "Buy one", run: fix },
+          run,
+        }),
+      ]),
+    );
+    point("air");
+    expect(caption()).toBe("about airNo airport.");
+    expect(button("air").classList.contains("is-off")).toBe(true);
+
+    tap(button("air"));
+    expect(run).not.toHaveBeenCalled();
+    expect(menu.isMenuVisible()).toBe(true);
+    const buy = document.querySelector<HTMLElement>(".sov-wheel-fix")!;
+    expect(buy.textContent).toBe("Buy one");
+    tap(buy);
+    expect(fix).toHaveBeenCalledTimes(1);
+    expect(menu.isMenuVisible()).toBe(false);
+  });
+
+  test("a new reading of the game keeps the buttons in place", () => {
+    const { menu } = openMenu(model([item("peace", { note: "28 s" })]));
+    const before = button("peace");
+    point("peace");
+    menu.setModel(
+      model([item("peace", { note: "27 s", title: "Offer again" })]),
+    );
+    expect(button("peace")).toBe(before);
+    expect(before.textContent).toContain("27 s");
+    expect(caption()).toBe("Offer again");
+    // Not the same items any more: dealt anew.
+    menu.setModel(model([item("peace"), item("info")]));
+    expect(button("peace")).not.toBe(before);
+  });
+
+  test("an order that can be repeated leaves the wheel open", () => {
+    const run = vi.fn();
+    const { menu } = openMenu(model([item("upgrade", { stay: true, run })]));
+    tap(button("upgrade"));
+    tap(button("upgrade"));
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(menu.isMenuVisible()).toBe(true);
+  });
+});
+
+describe("where it stands", () => {
+  const wheel = () => document.querySelector<HTMLElement>(".sov-wheel")!;
+
+  test("on the click, or pushed in from the edge and tied to it", () => {
+    const { menu } = makeMenu();
+    vi.stubGlobal("innerWidth", 1280);
+    vi.stubGlobal("innerHeight", 800);
+    try {
+      menu.showRadialMenu(600, 400);
+      expect([wheel().style.left, wheel().style.top]).toEqual([
+        "600px",
+        "400px",
+      ]);
+      expect(wheel().classList.contains("is-tied")).toBe(false);
+      menu.hideRadialMenu();
+      (menu as any).lastHideTime = -Infinity;
+
+      menu.showRadialMenu(4, 4);
+      expect(parseFloat(wheel().style.left)).toBeGreaterThan(140);
+      expect(parseFloat(wheel().style.top)).toBeGreaterThan(200);
+      expect(wheel().classList.contains("is-tied")).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test("no two items touch, square as they are, nor the middle", () => {
+    for (let count = 1; count <= 14; count++) {
+      const { size, radius, angles } = ringLayout(count);
+      expect(angles).toHaveLength(count);
+      const at = angles.map((a) => [
+        Math.cos((a * Math.PI) / 180) * radius,
+        Math.sin((a * Math.PI) / 180) * radius,
+      ]);
+      at.forEach(([x, y], i) => {
+        for (const [x2, y2] of at.slice(i + 1)) {
+          const apart = Math.max(Math.abs(x - x2), Math.abs(y - y2));
+          expect(apart, `${count} items`).toBeGreaterThanOrEqual(size + 5);
+        }
       });
-      const images = () =>
-        document.querySelectorAll('g[data-id="extend"] image');
-      await vi.waitFor(() => expect(images()).toHaveLength(2));
-
-      const [mine, theirs] = images();
-      expect(mine.getAttribute("opacity")).toBe("1");
-      expect(theirs.getAttribute("opacity")).toBe(opacity);
-      expect(theirs.querySelectorAll("animate")).toHaveLength(blinks);
-    },
-  );
+      // 46 px: half of the middle button.
+      expect(radius - size / 2).toBeGreaterThan(46);
+      // A 1280 x 720 window holds the widest ring.
+      expect(radius + size / 2).toBeLessThan(270);
+    }
+  });
 });

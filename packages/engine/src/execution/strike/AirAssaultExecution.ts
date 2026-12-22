@@ -145,6 +145,7 @@ export class AirAssaultExecution implements Execution {
       this.support,
       this.arrival,
     );
+    mg.wars().hostile(attacker, victim, ticks);
     mg.displayMessage(
       "events_display.assault_incoming",
       MessageType.NAVAL_INVASION_INBOUND,

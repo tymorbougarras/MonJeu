@@ -358,7 +358,8 @@ export class NationMIRVBehavior {
     const minTiles = this.player.numTilesOwned() * RIVAL_MIN_TILE_RATIO;
     let best: Player | null = null;
     for (const p of this.getValidMirvTargetPlayers()) {
-      if (this.player.isFriendly(p) || p.numTilesOwned() < minTiles) continue;
+      if (this.player.isPeacefulWith(p) || p.numTilesOwned() < minTiles)
+        continue;
       if (best !== null && p.numTilesOwned() <= best.numTilesOwned()) continue;
       if (this.player.sharesBorderWith(p)) best = p;
     }

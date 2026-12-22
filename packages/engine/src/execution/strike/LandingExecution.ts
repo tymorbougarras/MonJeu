@@ -331,6 +331,7 @@ export class LandingExecution implements Execution {
     );
     this.publish();
     const target = mg.owner(this.dst) as Player;
+    mg.wars().hostile(this.attacker, target, ticks);
     mg.displayMessage(
       "events_display.landing_incoming",
       MessageType.NAVAL_INVASION_INBOUND,

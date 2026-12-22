@@ -35,6 +35,8 @@ export type Intent =
   | SaturationIntent
   | LandingIntent
   | AirAssaultIntent
+  | PeaceOfferIntent
+  | PeaceReplyIntent
   | CheatIntent
   | CancelBoatIntent
   | AllianceRequestIntent
@@ -79,6 +81,8 @@ export type CancelBoatIntent = z.infer<typeof CancelBoatIntentSchema>;
 export type AllianceRequestIntent = z.infer<typeof AllianceRequestIntentSchema>;
 export type AllianceRejectIntent = z.infer<typeof AllianceRejectIntentSchema>;
 export type BreakAllianceIntent = z.infer<typeof BreakAllianceIntentSchema>;
+export type PeaceOfferIntent = z.infer<typeof PeaceOfferIntentSchema>;
+export type PeaceReplyIntent = z.infer<typeof PeaceReplyIntentSchema>;
 export type TargetPlayerIntent = z.infer<typeof TargetPlayerIntentSchema>;
 export type EmojiIntent = z.infer<typeof EmojiIntentSchema>;
 export type DonateGoldIntent = z.infer<typeof DonateGoldIntentSchema>;
@@ -591,6 +595,19 @@ export const BreakAllianceIntentSchema = z.object({
   recipient: MappedID,
 });
 
+/** SovNation: offers peace to a country one is at war with. */
+export const PeaceOfferIntentSchema = z.object({
+  type: z.literal("peace_offer"),
+  recipient: MappedID,
+});
+
+/** SovNation: the answer to an offer of peace. */
+export const PeaceReplyIntentSchema = z.object({
+  type: z.literal("peace_reply"),
+  requestor: MappedID,
+  accept: z.boolean(),
+});
+
 export const TargetPlayerIntentSchema = z.object({
   type: z.literal("targetPlayer"),
   target: MappedID,
@@ -868,6 +885,8 @@ export const IntentSchema = z.compile(
     SaturationIntentSchema,
     LandingIntentSchema,
     AirAssaultIntentSchema,
+    PeaceOfferIntentSchema,
+    PeaceReplyIntentSchema,
   ]),
 );
 

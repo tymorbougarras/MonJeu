@@ -180,6 +180,7 @@ export function playerStateFromUpdate(pu: PlayerUpdate): PlayerState {
     betrayals: pu.betrayals!,
     continents: pu.continents,
     landing: pu.landing ?? null,
+    diplomacy: pu.diplomacy ?? null,
     hasSpawned: pu.hasSpawned!,
     spawnTile: pu.spawnTile,
     lastDeleteUnitTick: pu.lastDeleteUnitTick!,

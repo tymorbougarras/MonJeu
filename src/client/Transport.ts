@@ -98,6 +98,19 @@ export class SendAllianceRejectIntentEvent implements GameEvent {
   constructor(public readonly requestor: PlayerView) {}
 }
 
+/** SovNation: offers peace to a country one is at war with. */
+export class SendPeaceOfferIntentEvent implements GameEvent {
+  constructor(public readonly recipient: PlayerView) {}
+}
+
+/** SovNation: says yes or no to the peace `requestor` offers. */
+export class SendPeaceReplyIntentEvent implements GameEvent {
+  constructor(
+    public readonly requestor: PlayerView,
+    public readonly accept: boolean,
+  ) {}
+}
+
 export class SendAllianceExtensionIntentEvent implements GameEvent {
   constructor(public readonly recipient: PlayerView) {}
 }
@@ -382,6 +395,16 @@ export class Transport {
     );
     this.subscribe(SendAllianceRejectIntentEvent, (e) =>
       this.onAllianceRejectUIEvent(e),
+    );
+    this.subscribe(SendPeaceOfferIntentEvent, (e) =>
+      this.sendIntent({ type: "peace_offer", recipient: e.recipient.id() }),
+    );
+    this.subscribe(SendPeaceReplyIntentEvent, (e) =>
+      this.sendIntent({
+        type: "peace_reply",
+        requestor: e.requestor.id(),
+        accept: e.accept,
+      }),
     );
     this.subscribe(SendAllianceExtensionIntentEvent, (e) =>
       this.onSendAllianceExtensionIntent(e),
