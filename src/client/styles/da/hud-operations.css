@@ -184,6 +184,8 @@ body.in-game .ops-row-note {
   font-size: 12px;
   font-weight: 650;
   line-height: 1.2;
+  /* A country's name can be one long word. */
+  overflow-wrap: anywhere;
   color: var(--da-sub);
 }
 body.in-game .ops-row-price {
