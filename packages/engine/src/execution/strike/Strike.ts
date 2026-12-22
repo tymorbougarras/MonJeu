@@ -1,5 +1,6 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { Structures, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { renderTroops } from "@sovnation/engine-lib/Format";
 import {
   BOMB_RADIUS,
   BOMB_TROOP_CAP,
@@ -7,9 +8,9 @@ import {
   isCoastal,
   MISSILE_TROOP_CAP,
   MISSILE_TROOP_SHARE,
+  shelterLeft,
   STRIKE_KNOCKOUT_TICKS,
   STRIKE_MAX_SHARE,
-  STRIKE_SHELTER_TICKS,
 } from "@sovnation/engine-lib/game/StrikeRules";
 import { armyField, takeTroopsNear } from "../../game/ArmyField";
 import type { Game, Player, Unit } from "../../game/Game";
@@ -33,6 +34,17 @@ export function noToll(): StrikeToll {
   return { stopped: 0, broken: 0, troops: 0 };
 }
 
+/** A strike's toll as its report tells it (EventsDisplay adds up those of a
+ *  wing, hence the bare number of soldiers). */
+export function tollParams(toll: StrikeToll) {
+  return {
+    stopped: toll.stopped,
+    broken: toll.broken,
+    lost: toll.troops,
+    troops: renderTroops(toll.troops),
+  };
+}
+
 /** The country `attacker` may strike at `tile`, or null. */
 export function strikeTarget(
   mg: Game,
@@ -47,9 +59,7 @@ export function strikeTarget(
 
 /** Hit lately and back in service: left alone for a while. */
 export function isSheltered(mg: Game, building: Unit): boolean {
-  const end = building.conversionEnd();
-  const now = mg.ticks();
-  return end > 0 && end <= now && now - end < STRIKE_SHELTER_TICKS;
+  return shelterLeft(building.conversionEnd(), mg.ticks()) > 0;
 }
 
 /**

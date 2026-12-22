@@ -19,6 +19,7 @@ import {
   CARRIER_BURST_DAMAGE,
   CARRIER_SINK_SECONDS,
 } from "@sovnation/engine-lib/game/Balance";
+import { shelterLeft } from "@sovnation/engine-lib/game/StrikeRules";
 import { maxHealthWithVeterancy } from "@sovnation/engine-lib/game/Veterancy";
 import {
   snapshotType,
@@ -241,7 +242,9 @@ export class UnitImpl implements Unit {
     if (this.isDisabled()) {
       return { start: this._disabledStart, end: this._disabledEnd, emp: true };
     }
-    return this.isConverting()
+    // Told as long as it still shelters the building from strikes.
+    return this.isConverting() ||
+      shelterLeft(this._conversionEnd, this.mg.ticks()) > 0
       ? { start: this._conversionStart, end: this._conversionEnd }
       : undefined;
   }

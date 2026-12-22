@@ -33,7 +33,7 @@ import type {
 } from "../../snapshot/SnapshotContext";
 import { isHostile } from "../air/AirRules";
 import { SAMMissileExecution } from "../SAMMissileExecution";
-import { empBlock, planEmpShot } from "./EmpShot";
+import { empBlock, empsInFlightAt, planEmpShot } from "./EmpShot";
 
 /** It looks out for whoever could stop it every this many ticks. */
 const COVER_CHECK_INTERVAL = 3;
@@ -58,6 +58,8 @@ export class EmpMissileExecution implements Execution {
   constructor(
     private player: Player,
     private dst: TileRef,
+    /** No launch once this many are in the air at whoever it is aimed at (null: no limit). */
+    private atMost: number | null = null,
   ) {}
 
   init(mg: Game, _ticks: number): void {
@@ -86,6 +88,13 @@ export class EmpMissileExecution implements Execution {
       return;
     }
     const { launcher, target } = shot;
+    if (
+      this.atMost !== null &&
+      empsInFlightAt(mg, target.owner()) >= this.atMost
+    ) {
+      this.active = false;
+      return;
+    }
     this.dst = target.tile();
     const trajectory =
       UniversalPathFinding.Parabola(mg, {
@@ -274,6 +283,7 @@ export class EmpMissileExecution implements Execution {
       initialized: this.mg !== undefined,
       player: w.player(this.player),
       dst: this.dst,
+      atMost: this.atMost,
       missile: w.unitOrNull(this.missile),
       city: w.unitOrNull(this.city),
       victim: w.playerOrNull(this.victim),
@@ -286,6 +296,7 @@ export class EmpMissileExecution implements Execution {
     if (s.initialized) this.mg = r.game;
     this.player = r.player(s.player);
     this.dst = s.dst;
+    this.atMost = s.atMost;
     this.missile = r.unitOrNull(s.missile);
     this.city = r.unitOrNull(s.city);
     this.victim = r.playerOrNull(s.victim);
@@ -299,6 +310,7 @@ const EmpMissileStateSchema = z.object({
   player: zPlayerRef(),
   // Unvalidated until the launch checks it.
   dst: zInt(),
+  atMost: zInt().nullable(),
   missile: zRef().nullable(),
   city: zRef().nullable(),
   victim: zPlayerRef().nullable(),

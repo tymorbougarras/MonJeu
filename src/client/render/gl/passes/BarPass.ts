@@ -24,6 +24,22 @@ import barVertSrc from "../shaders/bar/bar.vert.glsl?raw";
 const FLOATS_PER_INSTANCE = 3; // x, y, progress
 const BYTES_PER_INSTANCE = FLOATS_PER_INSTANCE * 4;
 
+/**
+ * Share of its health a unit has left (1 = none lost). Each kind of ship has
+ * its own hull, and a veteran's is stronger: as UnitImpl.maxHealth().
+ */
+export function healthLeft(
+  unit: Pick<UnitState, "unitType" | "health" | "veterancy">,
+  config: Config,
+): number {
+  const full = maxHealthWithVeterancy(
+    config.unitInfo(unit.unitType as UnitType).maxHealth ?? 1,
+    unit.veterancy,
+    config.warshipVeterancyHealthBonus(),
+  );
+  return Math.min(1, (unit.health ?? full) / full);
+}
+
 // ---------------------------------------------------------------------------
 // BarPass
 // ---------------------------------------------------------------------------
@@ -56,9 +72,6 @@ export class BarPass {
   private veterancyCount = 0;
 
   private mapW: number;
-  /** Whole hulls, by type of ship. */
-  private readonly hulls = new Map<string, number>();
-  private veterancyHealthBonus: number;
 
   constructor(
     gl: WebGL2RenderingContext,
@@ -69,7 +82,6 @@ export class BarPass {
     this.gl = gl;
     this.settings = settings;
     this.mapW = header.mapWidth;
-    this.veterancyHealthBonus = config.warshipVeterancyHealthBonus();
 
     // --- Shader program ---
     this.program = createProgram(gl, barVertSrc, barFragSrc, "BarPass");
@@ -127,29 +139,12 @@ export class BarPass {
     // Only ships carry health among mobile units.
     for (const unit of mobileUnits.values()) {
       if (unit.health === null || unit.health <= 0) continue;
-      // Veteran warships have a higher effective max health, so a full veteran
-      // ship reads as full. Shared with the engine's UnitImpl.maxHealth().
-      const maxHealth = maxHealthWithVeterancy(
-        this.hullOf(unit.unitType),
-        unit.veterancy,
-        this.veterancyHealthBonus,
-      );
-      if (unit.health < maxHealth) {
-        this.pushHealth(unit, unit.health / maxHealth);
-      }
+      const left = healthLeft(unit, this.config);
+      if (left < 1) this.pushHealth(unit, left);
       if (unit.veterancy > 0) {
         this.pushVeterancy(unit);
       }
     }
-  }
-
-  private hullOf(type: string): number {
-    let hull = this.hulls.get(type);
-    if (hull === undefined) {
-      hull = this.config.unitInfo(type as UnitType).maxHealth ?? 0;
-      this.hulls.set(type, hull);
-    }
-    return hull;
   }
 
   /** Render bars. Call once per frame after FX, before names. */

@@ -6,6 +6,10 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import type { BuildableUnit } from "@sovnation/engine-api/game/GameTypes";
+import {
+  STRIKE_KNOCKOUT_TICKS,
+  STRIKE_SHELTER_TICKS,
+} from "@sovnation/engine-lib/game/StrikeRules";
 import { AircraftCarrierExecution } from "@sovnation/engine/execution/air/AircraftCarrierExecution";
 import { BomberExecution } from "@sovnation/engine/execution/air/BomberExecution";
 import { BombRunExecution } from "@sovnation/engine/execution/air/BombRunExecution";
@@ -22,6 +26,7 @@ import type {
   Unit,
 } from "@sovnation/engine/game/Game";
 import type { PlayerImpl } from "@sovnation/engine/game/PlayerImpl";
+import type { UnitImpl } from "@sovnation/engine/game/UnitImpl";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { beforeEach, describe, expect, test } from "vitest";
 import {
@@ -242,6 +247,37 @@ describe("the tag and the engine agree", () => {
       );
     });
   }
+});
+
+describe("the tag warns of a strike that hits no building", () => {
+  const spot = () => near(2078, 616, (t) => game.owner(t) === them);
+  const warning = (kind: "salvo" | "bombers") => {
+    const ctx = context();
+    const read = readOrder(ctx, kind, spot());
+    if (read.refusal !== null) throw new Error(read.refusal.key);
+    return read.warning ?? null;
+  };
+
+  test.each(["salvo", "bombers"] as const)("%s", (kind) => {
+    arm();
+    expect(warning(kind)).toEqual({ key: "no_building" });
+    const city = them.buildUnit(UnitType.City, spot(), {});
+    expect(warning(kind)).toBeNull();
+    city.knockOut(STRIKE_KNOCKOUT_TICKS);
+    // Out of service, it can still lose a level.
+    expect(warning(kind)).toBeNull();
+    executeTicks(game, STRIKE_KNOCKOUT_TICKS + 200);
+    expect(warning(kind)).toEqual({
+      key: "sheltered",
+      params: { seconds: (STRIKE_SHELTER_TICKS - 200) / 10 },
+    });
+    // The screen knows it too.
+    expect((city as UnitImpl).toUpdate().conversion?.end).toBe(
+      city.conversionEnd(),
+    );
+    executeTicks(game, STRIKE_SHELTER_TICKS);
+    expect(warning(kind)).toBeNull();
+  });
 });
 
 describe("a click", () => {

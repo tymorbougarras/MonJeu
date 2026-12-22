@@ -211,6 +211,10 @@ export class UnitView implements UnitLike {
     );
     return Math.max(0, Math.ceil((end - this.gameView.ticks()) / 10));
   }
+  /** When its last stop ends or ended, 0 if it had none lately. */
+  conversionEnd(): number {
+    return this.state.conversionEnd ?? 0;
+  }
   /** Conversion progress 0..1 (1 when not converting). */
   conversionProgress(): number {
     const s = this.state.conversionStart ?? null;

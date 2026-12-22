@@ -44,8 +44,32 @@ const BOMBS = UnitType.AtomBomb;
 const BOMBS_WEIGHT = 2;
 /** Cities it has before it thinks of a silo. */
 const CITIES_BEFORE_SILO = 3;
-/** A first silo that takes longer than this many minutes of income to pay for waits. */
-const SILO_REACH_MINUTES = 10;
+/** A first silo, or SAM launcher, that takes longer than this many minutes of income to pay for waits. */
+const FIRST_REACH_MINUTES = 10;
+
+/** SAM launcher ratio per city, keyed by difficulty */
+export const SAM_RATIO_BY_DIFFICULTY: Record<Difficulty, number> = {
+  [Difficulty.Easy]: 0.15,
+  [Difficulty.Medium]: 0.2,
+  [Difficulty.Hard]: 0.25,
+  [Difficulty.Impossible]: 0.3,
+};
+
+/** Odds of saving up for a first SAM launcher, next to the ships and planes, keyed by difficulty. */
+const SHIELD_WEIGHT: Record<Difficulty, number> = {
+  [Difficulty.Easy]: 1,
+  [Difficulty.Medium]: 2,
+  [Difficulty.Hard]: 3,
+  [Difficulty.Impossible]: 3,
+};
+
+/** It buys that launcher even before its first silo when this many minutes of income pay for it, keyed by difficulty. */
+const SHIELD_FIRST_MINUTES: Record<Difficulty, number> = {
+  [Difficulty.Easy]: 0,
+  [Difficulty.Medium]: 3,
+  [Difficulty.Hard]: 5,
+  [Difficulty.Impossible]: 5,
+};
 
 /** Ticks after which a nation thinks again about what it saves for. */
 const GOAL_TICKS = 10 * 600;
@@ -71,9 +95,9 @@ const HEAVY_ATTACK_RATIO: Record<Difficulty, number> = {
 
 /**
  * What a nation saves up for. It has ONE goal at a time: the bombs for a
- * runaway leader before anything else, then its first missile silo once the
- * endgame is near, else one drawn among the ships and planes it wants
- * (NationNavalGoals) and more bombs. While a goal holds, a share of the
+ * runaway leader before anything else, then its first SAM launcher and its
+ * first missile silo once the endgame is near, else one drawn among the ships
+ * and planes it wants (NationNavalGoals) and more bombs. While a goal holds, a share of the
  * income goes to it, and whoever spends the nation's gold asks budget() how
  * much of it is theirs: without that, a rich nation's fleet takes it all.
  */
@@ -228,8 +252,51 @@ export class NationSavings implements NukeFund {
     ) {
       return 0n;
     }
-    const price = this.price(UnitType.MissileSilo);
-    const reach = incomePerMinute(game, player) * SILO_REACH_MINUTES;
+    return this.priceWithinReach(UnitType.MissileSilo);
+  }
+
+  /**
+   * Its first SAM launcher, once someone who is no friend can send bombs: out
+   * of what the goals leave to the rest, a million never came together.
+   */
+  private firstShield(): SavingGoal | null {
+    const { game, player } = this;
+    const config = game.config();
+    const { difficulty } = config.gameConfig();
+    const type = UnitType.SAMLauncher;
+    if (
+      player.unitsOwned(type) > 0 ||
+      config.isUnitDisabled(type) ||
+      player.unitsOwned(UnitType.City) * SAM_RATIO_BY_DIFFICULTY[difficulty] < 1
+    ) {
+      return null;
+    }
+    const threatened = game
+      .units(UnitType.MissileSilo)
+      .some((s) => s.owner() !== player && !player.isFriendly(s.owner()));
+    const price = threatened ? this.priceWithinReach(type) : 0n;
+    return price > 0n
+      ? { type, price, weight: SHIELD_WEIGHT[difficulty] }
+      : null;
+  }
+
+  /** What comes before the ships and planes: its first SAM launcher if that is cheap for it, then its first silo. */
+  private firstBuilding(
+    shield: SavingGoal | null,
+  ): Pick<SavingGoal, "type" | "price"> | null {
+    const { game, player } = this;
+    const { difficulty } = game.config().gameConfig();
+    const reach =
+      incomePerMinute(game, player) * SHIELD_FIRST_MINUTES[difficulty];
+    if (shield !== null && Number(shield.price) <= reach) return shield;
+    const price = this.firstSilo();
+    return price > 0n ? { type: UnitType.MissileSilo, price } : null;
+  }
+
+  /** The price of a `type`, 0 when its income can't pay for it in good time. */
+  private priceWithinReach(type: UnitType): Gold {
+    const price = this.price(type);
+    const reach = incomePerMinute(this.game, this.player) * FIRST_REACH_MINUTES;
     return Number(price) <= reach ? price : 0n;
   }
 
@@ -241,17 +308,19 @@ export class NationSavings implements NukeFund {
   private pickGoal(bombsSoon: boolean): Gold {
     const now = this.game.ticks();
     const goals = navalGoals(this.game, this.player, this.goalType);
+    const shield = bombsSoon ? this.firstShield() : null;
+    if (shield !== null) goals.push(shield);
     const started = goals.find((g) => g.type === this.goalType);
     if (started !== undefined && this.fund * KEPT_GOAL_FUND >= started.price) {
       return started.price;
     }
-    const silo = bombsSoon ? this.firstSilo() : 0n;
-    if (silo > 0n) {
-      if (this.goalType !== UnitType.MissileSilo) {
-        this.goalType = UnitType.MissileSilo;
+    const first = bombsSoon ? this.firstBuilding(shield) : null;
+    if (first !== null) {
+      if (this.goalType !== first.type) {
+        this.goalType = first.type;
         this.goalSince = now;
       }
-      return silo;
+      return first.price;
     }
     if (goals.length === 0) {
       this.goalType = null;
