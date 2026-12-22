@@ -1,6 +1,7 @@
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { renderNumber } from "@sovnation/engine-lib/Format";
 import { DEFENSE_POST_LOSS_MULT } from "@sovnation/engine-lib/game/Balance";
+import { BRIDGE_SPAN } from "@sovnation/engine-lib/game/BridgeRules";
 import { EMP_OFF_TICKS, EMP_RANGE } from "@sovnation/engine-lib/game/EmpRules";
 import {
   inArea,
@@ -50,6 +51,8 @@ export function buildFact(
       return say({ range: config.samRange(1) });
     case UnitType.Bomber:
       return say({ range: BOMBER_RANGE });
+    case UnitType.MilitaryBridge:
+      return say({ range: BRIDGE_SPAN });
     case UnitType.MissileSilo:
       return say({ seconds: config.SiloCooldown() / 10 });
     case UnitType.AtomBomb:

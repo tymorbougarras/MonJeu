@@ -580,7 +580,10 @@ export class CheatTools {
       unit === UnitType.Warship ||
       unit === UnitType.Submarine ||
       unit === UnitType.AircraftCarrier;
-    const shore = unit === UnitType.Port || unit === UnitType.CoastalBattery;
+    const shore =
+      unit === UnitType.Port ||
+      unit === UnitType.CoastalBattery ||
+      unit === UnitType.MilitaryBridge;
     const fits = (t: TileRef) =>
       sails
         ? game.isWater(t)

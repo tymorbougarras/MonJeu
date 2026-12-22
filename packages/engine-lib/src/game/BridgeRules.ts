@@ -151,6 +151,16 @@ export function bridgeSiteAt(
   return linkLength > OWN_SPAN ? link : "own";
 }
 
+/** Every land a bridge from the bank at `near` can reach, one per way. */
+export function landsAcross(map: GameMap, near: TileRef): TileRef[] {
+  const lands: TileRef[] = [];
+  for (const way of WAYS) {
+    const far = landAcross(map, near, way);
+    if (far !== null) lands.push(far);
+  }
+  return lands;
+}
+
 /** The first land over the water from `near` that way, within BRIDGE_SPAN. */
 function landAcross(
   map: GameMap,

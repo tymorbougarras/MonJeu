@@ -114,6 +114,10 @@ const unitOptions: { type: UnitType; translationKey: string }[] = [
   { type: UnitType.HydrogenBomb, translationKey: "unit_type.hydrogen_bomb" },
   { type: UnitType.MIRV, translationKey: "unit_type.mirv" },
   { type: UnitType.EmpMissile, translationKey: "unit_type.emp_missile" },
+  {
+    type: UnitType.MilitaryBridge,
+    translationKey: "unit_type.military_bridge",
+  },
   { type: UnitType.Factory, translationKey: "unit_type.factory" },
 ];
 

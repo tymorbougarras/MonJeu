@@ -65,6 +65,7 @@ export const BUILD_CATEGORIES: readonly BuildCategory[] = [
     key: "forces",
     icon: "cat-forces",
     items: [
+      unit(UnitType.MilitaryBridge, "military-bridge", "military_bridge"),
       unit(UnitType.Warship, "warship", "warship"),
       unit(UnitType.Bomber, "bomber", "bomber"),
       unit(UnitType.Submarine, "submarine", "submarine"),

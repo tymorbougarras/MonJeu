@@ -226,7 +226,7 @@ function freeLandWheel(p: WheelParams): WheelModel {
   return {
     head: { name: text("free_land"), state: text("state_free"), tone: "info" },
     centre: attackItem(p, text("take"), text("take_title")),
-    items: [boatItem(p), airItem(p, "airlift")],
+    items: [...bridgeItem(p), boatItem(p), airItem(p, "airlift")],
   };
 }
 
@@ -240,7 +240,10 @@ function seaWheel(p: WheelParams): WheelModel {
     UnitType.Submarine,
     UnitType.AircraftCarrier,
   ];
-  const items = buildItems(p, (type) => ships.includes(type));
+  const items = [
+    ...bridgeItem(p),
+    ...buildItems(p, (type) => ships.includes(type)),
+  ];
   if (ownCoastNear(game, me, p.tile) !== null) items.push(defendItem(p));
   return {
     head: { name: text("sea"), state: text("state_sea"), tone: "sea" },
@@ -425,6 +428,7 @@ function countryWheel(p: WheelParams, other: PlayerView): WheelModel {
   }
   items.push(
     bombItem(p),
+    ...bridgeItem(p),
     boatItem(p),
     airItem(p, "assault"),
     sheetItem(p, other),
@@ -717,10 +721,18 @@ function fits(p: WheelParams, type: UnitType): boolean {
   if (type === UnitType.Port || type === UnitType.CoastalBattery) {
     return ownCoastNear(p.game, p.myPlayer, p.tile, COAST_BUILD_REACH) !== null;
   }
+  if (type === UnitType.MilitaryBridge) {
+    return buildable(p, type)?.bridge?.block === null;
+  }
   if (type === UnitType.Farm) {
     return isFarmland(p.game, p.tile, p.game.config().polarClimate());
   }
   return true;
+}
+
+/** A military bridge, where the water nearby is narrow enough for one. */
+function bridgeItem(p: WheelParams): WheelItem[] {
+  return buildItems(p, (type) => type === UnitType.MilitaryBridge);
 }
 
 /** Ports and batteries snap to a coast this close (tiles). */
