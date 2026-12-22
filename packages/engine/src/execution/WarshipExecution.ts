@@ -98,6 +98,8 @@ const SUPPORT_RANGE = 30;
 /** Ships whose targets a warship joins (focus fire). */
 const FOCUS_RANGE = 40;
 const THINK_INTERVAL = 10;
+/** How often a warship that hunts no merchant looks for one. */
+const MERCHANT_LOOK_TICKS = 3;
 const REGROUP_MAX_TICKS = 150;
 const CONTACT_MAX_TICKS = 200;
 const ESCORT_SEARCH = 50;
@@ -315,7 +317,7 @@ export class WarshipExecution implements Execution {
       }
     }
 
-    this.warship.setTargetUnit(this.findTargetUnit());
+    this.warship.setTargetUnit(this.findTargetUnit(ticks));
     const target = this.warship.targetUnit();
 
     // Priority 1: Shoot transport ship if in range
@@ -1157,17 +1159,26 @@ export class WarshipExecution implements Execution {
     ]);
   }
 
-  private findTargetUnit(): Unit | undefined {
-    return this.findBestTarget(
-      [
-        UnitType.TransportShip,
-        UnitType.Warship,
-        UnitType.AircraftCarrier,
-        UnitType.Submarine,
-        UnitType.TradeShip,
-      ],
-      true,
-    );
+  /**
+   * Boats and fighting ships at every tick. Merchants are what fills the seas
+   * and come last of all: a warship that hunts none only looks for one now and
+   * then, a whole fleet at once so that it shares them out.
+   */
+  private findTargetUnit(ticks: number): Unit | undefined {
+    const foe = this.findBestTarget([
+      UnitType.TransportShip,
+      UnitType.Warship,
+      UnitType.AircraftCarrier,
+      UnitType.Submarine,
+    ]);
+    if (foe !== undefined) return foe;
+    if (
+      this.warship.targetUnit()?.type() !== UnitType.TradeShip &&
+      (ticks + this.warship.owner().smallID()) % MERCHANT_LOOK_TICKS !== 0
+    ) {
+      return undefined;
+    }
+    return this.findBestTarget([UnitType.TradeShip], true);
   }
 
   /**
@@ -1222,9 +1233,6 @@ export class WarshipExecution implements Execution {
 
       // A submerged submarine can't be targeted until it is revealed.
       if (type === UnitType.Submarine && !unit.isTargetable()) continue;
-
-      // SovNation: warships only fire at what they see across open water.
-      if (!hasWaterLineOfSight(mg, this.warship.tile(), unit.tile())) continue;
 
       // SovNation convoys: a transport sailing next to one of its owner's
       // warships is escorted; the escort must be sunk first.
@@ -1301,15 +1309,18 @@ export class WarshipExecution implements Execution {
         if (theirs !== undefined && theirs <= distSquared) continue;
       }
 
+      // SovNation: warships only fire at what they see across open water. It
+      // costs the most to know, so it is asked last, of the best so far.
       if (
-        bestUnit === undefined ||
-        typePriority < bestTypePriority ||
-        (typePriority === bestTypePriority &&
-          (focus < bestFocus ||
-            (focus === bestFocus &&
-              (healthBucket < bestHealth ||
-                (healthBucket === bestHealth &&
-                  distSquared < bestDistSquared)))))
+        (bestUnit === undefined ||
+          typePriority < bestTypePriority ||
+          (typePriority === bestTypePriority &&
+            (focus < bestFocus ||
+              (focus === bestFocus &&
+                (healthBucket < bestHealth ||
+                  (healthBucket === bestHealth &&
+                    distSquared < bestDistSquared)))))) &&
+        hasWaterLineOfSight(mg, this.warship.tile(), unit.tile())
       ) {
         bestUnit = unit;
         bestTypePriority = typePriority;

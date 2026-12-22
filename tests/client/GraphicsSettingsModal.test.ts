@@ -45,7 +45,7 @@ describe("graphics preview panel", () => {
     await shell.updateComplete;
     expect(shell.sidePanel).toBe(true);
     expect(shell.tabs).toEqual([]);
-    expect(panel.querySelector("#ambient-light-slider")).not.toBeNull();
+    expect(panel.querySelector("#unit-glow-slider")).not.toBeNull();
     panel.close();
     await panel.updateComplete;
     expect(panel.querySelector("graphics-advanced-settings")).toBeNull();

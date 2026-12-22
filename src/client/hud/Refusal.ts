@@ -1,9 +1,13 @@
-import type { TileRef } from "@sovnation/engine-api/game/GameMap";
+import type { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   BridgeBlock,
   BuildableUnit,
   bulkCost,
+  Gold,
   PlayerBuildableUnitType,
+  PlayerInteraction,
+  PlayerType,
+  Structures,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { renderNumber } from "@sovnation/engine-lib/Format";
@@ -13,11 +17,19 @@ import {
   isAirBase,
   nearestAirBaseOf,
 } from "@sovnation/engine-lib/game/Airlift";
+import { ENDGAME_UNITS, MAX_BOATS } from "@sovnation/engine-lib/game/Balance";
 import { BRIDGE_SPAN } from "@sovnation/engine-lib/game/BridgeRules";
 import { isFarmland } from "@sovnation/engine-lib/game/Climate";
 import { canLandOn } from "@sovnation/engine-lib/game/Continents";
 import { EMP_LAUNCHERS, EMP_RANGE } from "@sovnation/engine-lib/game/EmpRules";
-import { isResourceType } from "@sovnation/engine-lib/game/Resources";
+import {
+  fullResourceRegions,
+  hasLevels,
+  isResourceType,
+  resourceAreaAt,
+  RESOURCES,
+  type ResourceType,
+} from "@sovnation/engine-lib/game/Resources";
 import { spawnImmunityBlocksAttack } from "@sovnation/engine-lib/game/SpawnImmunity";
 import {
   renderClock,
@@ -26,7 +38,7 @@ import {
   type ToastAction,
   translateText,
 } from "../Utils";
-import type { GameView, PlayerView } from "../view";
+import type { GameView, PlayerView, UnitView } from "../view";
 import { unitTypeName } from "./BuildCategories";
 
 /**
@@ -63,6 +75,17 @@ const BOMBS: readonly UnitType[] = [
   UnitType.MIRV,
 ];
 
+/**
+ * Whether anyone else plays: naming a target only asks other people for help,
+ * the AI's countries never look at it.
+ */
+export function hasOtherPeople(game: GameView): boolean {
+  const me = game.myPlayer();
+  return game
+    .playerViews()
+    .some((p) => p !== me && p.type() === PlayerType.Human);
+}
+
 /** Seconds left of the opening truce, 0 once it is over. */
 export function truceSecondsLeft(game: GameView): number {
   if (game.inSpawnPhase()) return 0;
@@ -91,6 +114,21 @@ export function peaceRefusal(
     : null;
 }
 
+/** A `type` that opens later in the game, and when. */
+export function lockedRefusal(
+  game: GameView,
+  me: PlayerView,
+  type: UnitType,
+): Refusal | null {
+  if (!ENDGAME_UNITS.has(type)) return null;
+  const opens = game.config().endgameOpensAtSeconds(me, type);
+  if (game.elapsedGameSeconds() >= opens) return null;
+  return {
+    key: "locked",
+    params: { unit: unitTypeName(type), time: renderClock(opens) },
+  };
+}
+
 /** Seconds until one of my silos can fire again, or null with none built. */
 export function siloWait(game: GameView, me: PlayerView): number | null {
   const reload = game.config().SiloCooldown();
@@ -103,6 +141,32 @@ export function siloWait(game: GameView, me: PlayerView): number | null {
       return Math.max(0, Math.min(...queue) + reload - game.ticks());
     });
   return waits.length === 0 ? null : Math.ceil(Math.min(...waits) / 10);
+}
+
+/** Why a gift to a friend would not arrive, or null. */
+export function giftRefusal(
+  game: GameView,
+  friend: PlayerView,
+  may: PlayerInteraction | undefined,
+  gift: "gold" | "troops",
+): Refusal | null {
+  if (!(gift === "gold" ? may?.canDonateGold : may?.canDonateTroops)) {
+    const { donateGold, donateTroops } = game.config().gameConfig();
+    // The game's settings close gifts between people only.
+    const closed =
+      friend.type() === PlayerType.Human &&
+      !(gift === "gold" ? donateGold : donateTroops);
+    const wait = closed ? 0 : (may?.donationWait ?? 0);
+    return wait > 0
+      ? { key: "gift_wait", params: { seconds: Math.ceil(wait / 10) } }
+      : { key: "", text: translateText("radial_menu.cant_give") };
+  }
+  // The engine sends no more than what still fits there. Under ten is less
+  // than one soldier as the player counts them.
+  return gift === "troops" &&
+    game.config().maxTroops(friend) - friend.troops() < 10
+    ? { key: "army_full" }
+    : null;
 }
 
 /**
@@ -119,6 +183,35 @@ function allOff(me: PlayerView, type: UnitType): Refusal | null {
       unit: unitTypeName(type),
       seconds: Math.min(...waits),
     },
+  };
+}
+
+/** Really being built: a capture, a strike or an EMP missile stops it too. */
+export function beingBuilt(unit: UnitView): boolean {
+  return unit.isUnderConstruction() && !unit.isConverting();
+}
+
+/** The first of my `type` still being built, and for how long, or null. */
+function builtSoon(
+  game: GameView,
+  me: PlayerView,
+  type: UnitType,
+): Refusal | null {
+  const works = me.units(type).filter(beingBuilt);
+  return works.length === 0 ? null : worksRefusal(game, type, works);
+}
+
+function worksRefusal(
+  game: GameView,
+  type: UnitType,
+  works: readonly UnitView[],
+): Refusal {
+  const since = Math.min(...works.map((u) => u.createdAt()));
+  const duration = game.config().unitInfo(type).constructionDuration ?? 0;
+  const left = Math.ceil((since + duration - game.ticks()) / 10);
+  return {
+    key: "being_built",
+    params: { unit: unitTypeName(type), seconds: Math.max(1, left) },
   };
 }
 
@@ -179,6 +272,62 @@ function bridgeRefusal(
   }
 }
 
+/** A site moves this far from the click to find room (the engine's rule). */
+const SITE_REACH = 15;
+
+/**
+ * Why my land around `tile` holds no site of `type`, or null when it can hold
+ * one, whatever it costs: no such resource, only inland, a region that has
+ * all its sites (everyone's count), or no room between the buildings.
+ */
+export function siteRefusal(
+  game: GameView,
+  me: PlayerView,
+  type: ResourceType,
+  tile: TileRef,
+): Refusal | null {
+  const none: Refusal = { key: "resource_region" };
+  if (!game.config().resourceRegions()) return none;
+  const map = game as unknown as GameMap;
+  const full = fullResourceRegions(map, type, game.units(type), true);
+  const buildings = game.nearbyUnits(
+    tile,
+    SITE_REACH * 2,
+    Structures.types,
+    undefined,
+    true,
+  );
+  const room = game.config().structureMinDist() ** 2;
+  const mine = me.smallID();
+  const x0 = game.x(tile);
+  const y0 = game.y(tile);
+  let inland = false;
+  let capped = false;
+  let crowded = false;
+  for (let dy = -SITE_REACH; dy <= SITE_REACH; dy++) {
+    for (let dx = -SITE_REACH; dx <= SITE_REACH; dx++) {
+      if (dx * dx + dy * dy >= SITE_REACH * SITE_REACH) continue;
+      if (!game.isValidCoord(x0 + dx, y0 + dy)) continue;
+      const t = game.ref(x0 + dx, y0 + dy);
+      if (game.ownerID(t) !== mine) continue;
+      const region = resourceAreaAt(map, type, t);
+      if (region < 0) continue;
+      if (RESOURCES[type].coastal && !game.isShore(t)) inland = true;
+      else if (full.has(region)) capped = true;
+      else if (
+        buildings.some(
+          ({ unit }) => game.euclideanDistSquared(unit.tile(), t) < room,
+        )
+      ) {
+        crowded = true;
+      } else return null;
+    }
+  }
+  if (crowded) return { key: "too_close" };
+  if (capped) return { key: "resource_full" };
+  return inland ? { key: "needs_coast" } : none;
+}
+
 /** Why `unit` can't be built or fired at `tile`. */
 export function buildRefusal(
   game: GameView,
@@ -189,6 +338,8 @@ export function buildRefusal(
 ): Refusal {
   const type = unit.type;
   // Its own reason first: more gold would not help.
+  const locked = lockedRefusal(game, me, type);
+  if (locked !== null) return locked;
   if (type === UnitType.EmpMissile && unit.emp?.block !== null) {
     return truceRefusal(game) ?? empRefusal(game, me, unit);
   }
@@ -199,7 +350,10 @@ export function buildRefusal(
     if (waiting !== null) return waiting;
     const wait = siloWait(game, me);
     if (wait === null) {
-      return allOff(me, UnitType.MissileSilo) ?? { key: "no_silo" };
+      return (
+        allOff(me, UnitType.MissileSilo) ??
+        builtSoon(game, me, UnitType.MissileSilo) ?? { key: "no_silo" }
+      );
     }
     if (wait > 0) return { key: "silo_reload", params: { seconds: wait } };
   }
@@ -225,14 +379,21 @@ export function buildRefusal(
       .units(UnitType.Airport, UnitType.AircraftCarrier)
       .some((base) => isAirBase(base))
       ? { key: "bomber_full" }
-      : { key: "bomber_no_base", buy: UnitType.Airport };
+      : (builtSoon(game, me, UnitType.Airport) ?? {
+          key: "bomber_no_base",
+          buy: UnitType.Airport,
+        });
   }
   if (SHIPS.includes(type)) {
     if (!me.units(UnitType.Port).some((p) => !p.isUnderConstruction())) {
-      return allOff(me, UnitType.Port) ?? { key: "no_port" };
+      return (
+        allOff(me, UnitType.Port) ??
+        builtSoon(game, me, UnitType.Port) ?? { key: "no_port" }
+      );
     }
     if (game.isLand(tile)) return { key: "ship_on_land" };
     if (game.isSolidIce(tile)) return { key: "sea_frozen" };
+    if (game.isDryRiver(tile)) return { key: "river_dry" };
     return {
       key: me.units(UnitType.Port).every((p) => iceAround(game, p.tile(), 2))
         ? "port_icebound"
@@ -246,7 +407,9 @@ export function buildRefusal(
     return { key: "needs_coast" };
   }
   if (!game.isLand(tile)) return { key: "not_yours" };
-  if (isResourceType(type)) return { key: "resource_region" };
+  if (isResourceType(type)) {
+    return siteRefusal(game, me, type, tile) ?? { key: "resource_region" };
+  }
   if (
     type === UnitType.Farm &&
     !isFarmland(game, tile, game.config().polarClimate())
@@ -254,6 +417,31 @@ export function buildRefusal(
     return { key: "farm_plain" };
   }
   return { key: "too_close" };
+}
+
+/** Why `building` of mine can't gain a level at `price`, or null. */
+export function upgradeRefusal(
+  game: GameView,
+  me: PlayerView,
+  building: UnitView,
+  price: Gold,
+): Refusal | null {
+  const type = building.type();
+  const unit = unitTypeName(type);
+  if (!hasLevels(type)) return { key: "no_levels", params: { unit } };
+  if (beingBuilt(building)) return worksRefusal(game, type, [building]);
+  if (building.isUnderConstruction()) {
+    return {
+      key: "building_off",
+      params: { unit, seconds: building.secondsOff() },
+    };
+  }
+  const locked = lockedRefusal(game, me, type);
+  if (locked !== null || me.gold() >= price) return locked;
+  return {
+    key: "gold",
+    params: { missing: renderNumber(price - me.gold()) },
+  };
 }
 
 /**
@@ -294,6 +482,17 @@ const BEACH_REACH = 12;
 /** SovNation: the ice off that coast keeps boats away. */
 export function iceRefusal(game: GameView, tile: TileRef): Refusal | null {
   return iceAround(game, tile, BEACH_REACH) ? { key: "coast_frozen" } : null;
+}
+
+/** Every boat I may have is at sea already: the next one waits for it. */
+export function boatsOutRefusal(me: PlayerView): Refusal | null {
+  if (me.units(UnitType.TransportShip).length < MAX_BOATS) return null;
+  return {
+    key: "boats_out",
+    text: translateText("events_display.no_boats_available", {
+      max: MAX_BOATS,
+    }),
+  };
 }
 
 /** Why a click on `tile` sends no attack, or null when there's nothing to say. */

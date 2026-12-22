@@ -11,6 +11,7 @@ import { COASTAL_WALL_LANDING_LOSS } from "@sovnation/engine-lib/game/CoastalBat
 import { canLandOn } from "@sovnation/engine-lib/game/Continents";
 import { MotionPlanRecord } from "@sovnation/engine-lib/game/MotionPlans";
 import { LANDING_RADIUS } from "@sovnation/engine-lib/game/StrikeRules";
+import { WORLD_EVENTS } from "@sovnation/engine-lib/game/WorldEvents";
 import {
   zFinite,
   zInt,
@@ -26,6 +27,7 @@ import {
   launchShore,
   targetTransportTile,
 } from "../game/TransportShipUtils";
+import { worldEvents } from "../game/WorldEventState";
 import { WaterPathFinder } from "../pathfinding/PathFinder";
 import { SpatialQuery } from "../pathfinding/spatial/SpatialQuery";
 import { PathStatus } from "../pathfinding/types";
@@ -632,12 +634,25 @@ export class TransportShipExecution implements Execution {
     this.retreatDst = null;
     this.boat.updateTransportShipState({ isRetreating: true });
     this.mg.displayMessage(
-      "events_display.boat_sea_frozen",
+      this.ranDry(this.boat.tile())
+        ? "events_display.boat_river_dry"
+        : "events_display.boat_sea_frozen",
       MessageType.ATTACK_CANCELLED,
       this.attacker.id(),
       undefined,
       undefined,
       this.boat.id(),
+    );
+  }
+
+  /** Whether a drought, not the ice, closed the water around. */
+  private ranDry(tile: TileRef): boolean {
+    const now = this.mg.ticks();
+    return worldEvents(this.mg).some(
+      (e) =>
+        WORLD_EVENTS[e.kind].water === "dry" &&
+        now >= e.startAt &&
+        this.mg.euclideanDistSquared(e.tile, tile) <= (e.radius * 2) ** 2,
     );
   }
 

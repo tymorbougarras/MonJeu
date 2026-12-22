@@ -111,6 +111,15 @@ export class ConnectedComponents {
     }
   }
 
+  /** Takes over what `other`, labeled on the same waters, worked out. */
+  adopt(other: ConnectedComponents): void {
+    this.componentIds = other.componentIds;
+    this._componentSizes = other._componentSizes;
+    this.parents = other.parents;
+    this.maxId = other.maxId;
+    this.landMarker = other.landMarker;
+  }
+
   initialize(): void {
     DebugSpan.start("ConnectedComponents:initialize");
     this.queue = new Int32Array(this.numTiles);

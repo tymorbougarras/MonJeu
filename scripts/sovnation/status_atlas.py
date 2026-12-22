@@ -1,18 +1,24 @@
-"""Build resources/atlases/status-atlas.png: the icons shown above country
+"""Build resources/atlases/status-atlas.png: the signs shown above country
 names on the map (crown, traitor, alliance, nuke warnings…).
 
-Each icon is drawn on a 32×32 pixel-art grid, outlined in ink, shaded
-(light top-left, dark bottom-right), then scaled ×7 into the 256px cells of
-status-atlas-meta.json (16px padding). Palette: MUN'int gold, bordeaux,
-cream, mauve; warning colours are kept for what must read at a glance
-(alliance green, nuke red) but softened.
+Each sign is the interface's icon of the same thing (icons_ui.py), in colours:
+who knows one knows the other. It is brought down to a 32×32 pixel grid, shaded
+(light top-left, dark bottom-right), outlined in ink, then scaled ×7 into the
+256px cells of status-atlas-meta.json (16px padding). Palette: MUN'int gold,
+bordeaux, cream, mauve; warning colours are kept for what must read at a
+glance (alliance green, nuke red) but softened.
 
 Run: python3 scripts/sovnation/status_atlas.py
 """
 
 import json
+import math
 from pathlib import Path
 
+from icon_kit import GRID, Geo, Ink, circ, join, line, move, path, place, poly, rr, turn, zoom
+from icons_game import bomb
+from icons_game import trefoil as blades
+from icons_ui import DRAW
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -41,6 +47,194 @@ SKY = (120, 176, 226, 255)
 SKY_LT = (190, 222, 246, 255)
 
 
+# ---- from the kit's shapes to pixels ----------------------------------------------
+FINE = 8  # each pixel is measured by 8×8 points
+
+
+def pixels(shape: Geo) -> list[list[bool]]:
+    """The pixels at least half covered by the shape; one is left free all
+    around for the outline."""
+    side = N * FINE
+    k = (N - 2) / 46 * FINE
+    mask = Image.new("1", (side, side), 0)
+    d = ImageDraw.Draw(mask)
+    polys = getattr(shape, "geoms", [shape])
+    for p in polys:
+        if p.is_empty or p.geom_type != "Polygon":
+            continue
+        for ring, ink in [(p.exterior, 1), *((h, 0) for h in p.interiors)]:
+            d.polygon([((x - GRID / 2) * k + side / 2, (y - GRID / 2) * k + side / 2) for x, y in ring.coords], fill=ink)
+    px = mask.load()
+    half = FINE * FINE / 2
+    return [
+        [sum(px[x * FINE + i, y * FINE + j] for i in range(FINE) for j in range(FINE)) >= half for x in range(N)]
+        for y in range(N)
+    ]
+
+
+def paint(img: Image.Image, shape: Geo, base, light=None, dark=None) -> None:
+    """Lays a shape in one colour: lit from the top left."""
+    on = pixels(shape)
+    px = img.load()
+
+    def has(x: int, y: int) -> bool:
+        return 0 <= x < N and 0 <= y < N and on[y][x]
+
+    for y in range(N):
+        for x in range(N):
+            if not on[y][x]:
+                continue
+            px[x, y] = base
+            if light and not (has(x, y - 1) and has(x - 1, y)):
+                px[x, y] = light
+            elif dark and not (has(x, y + 1) and has(x + 1, y)):
+                px[x, y] = dark
+
+
+def outlined(img: Image.Image) -> Image.Image:
+    """One pixel of ink around the whole, and in the gaps between two parts."""
+    src, px = img.copy().load(), img.load()
+    for y in range(N):
+        for x in range(N):
+            if src[x, y][3]:
+                continue
+            near = (
+                src[x + dx, y + dy]
+                for dx in (-1, 0, 1)
+                for dy in (-1, 0, 1)
+                if 0 <= x + dx < N and 0 <= y + dy < N
+            )
+            if any(c[3] and c != INK for c in near):
+                px[x, y] = INK
+    return img
+
+
+def sign(*layers) -> Image.Image:
+    """(shape, base, light, dark), from the back to the front."""
+    img = Image.new("RGBA", (N, N), (0, 0, 0, 0))
+    for layer in layers:
+        paint(img, *layer)
+    return outlined(img)
+
+
+def ui(name: str, wide: float = 46.0) -> Geo:
+    """An interface icon, as large as the sign allows."""
+    k = Ink("fill")
+    DRAW[name](k)
+    x0, y0, x1, y1 = k.ink.bounds
+    k.ink = zoom(k.ink, wide / max(x1 - x0, y1 - y0))
+    return place(k).ink
+
+
+def below(shape: Geo, y: float) -> Geo:
+    return shape.intersection(rr(-9, y, 66, 66))
+
+
+def above(shape: Geo, y: float) -> Geo:
+    return shape.intersection(rr(-9, -9, 66, 9 + y))
+
+
+GOLDS = (GOLD, GOLD_LT, GOLD_DK)
+BORDS = (BORD, BORD_LT, (70, 12, 28, 255))
+CREAMS = (CREAM, (255, 252, 244, 255), CREAM_DK)
+REDS = (RED, RED_LT, RED_DK)
+GREENS = (GREEN, GREEN_LT, GREEN_DK)
+SKIES = (SKY, SKY_LT, (70, 120, 170, 255))
+MAUVES = (MAUVE, MAUVE_LT, (90, 36, 150, 255))
+
+
+def crown():
+    shape = join(
+        path("M4 13 L14.6 23 L24 7.4 L33.4 23 L44 13 L39.4 42 H8.6 Z", r=0.6),
+        circ(24, 6, 4.4), circ(4.4, 12.4, 3.8), circ(43.6, 12.4, 3.8),
+    )
+    gems = join(*(poly((x, 29.4), (x + 3, 33), (x, 36.6), (x - 3, 33), r=0) for x in (14.6, 24, 33.4)))
+    return sign((shape, *GOLDS), (gems, BORD))
+
+
+def traitor():
+    """The dagger."""
+    blade = path("M16.8 18 H31.2 V34 C31.2 38 28 43 24 47 C20 43 16.8 38 16.8 34 Z")
+    guard = path("M6 10 C16 13.4 32 13.4 42 10 V16 C32 20 16 20 6 16 Z", r=0.8)
+    grip = join(rr(20.6, 3, 6.8, 10, 1), circ(24, 4.6, 4.6))
+    return sign((blade, *CREAMS), (rr(22.4, 21, 3, 17, 1.4), CREAM_DK), (join(guard, grip), *BORDS))
+
+
+def disconnected():
+    """Zz: nobody plays this country any more."""
+
+    def z(x: float, y: float, s: float, w: float) -> Geo:
+        return line(f"M{x} {y} H{x + s} L{x} {y + s} H{x + s}", w, cap="square", corner="mitre")
+
+    return sign((join(z(23, 5.4, 18.4, 5.6), z(5, 27, 13, 5)), *SKIES))
+
+
+def alliance():
+    return sign((ui("alliance"), *GREENS))
+
+
+def alliance_faded():
+    return sign((ui("alliance"), (150, 186, 150, 255), (196, 220, 196, 255), (110, 140, 110, 255)))
+
+
+def alliance_request():
+    """A letter with their seal."""
+    sheet = rr(1.6, 8, 44.8, 32, 2)
+    flap = line("M3 10 L24 27.4 L45 10", 2.2)
+    return sign((sheet, *CREAMS), (flap.intersection(sheet), (150, 134, 122, 255)), (circ(24, 26.4, 7.2), *GREENS))
+
+
+def target():
+    rings = join(circ(21.4, 26.6, 20) - circ(21.4, 26.6, 13.6), circ(21.4, 26.6, 7.4))
+    shaft = line("M22 26 L38 10", 4)
+    tail = path("M34.4 13.6 V7.4 L40.4 1.2 L41.8 6.2 L46.8 7.6 L40.6 13.6 Z")
+    return sign((circ(21.4, 26.6, 14), CREAM), (rings, *REDS), (join(shaft, tail).buffer(1.5), INK), (join(shaft, tail), *GOLDS))
+
+
+def embargo():
+    """Their ships do not come to us any more."""
+    ship = ui("trade-ship", 44)
+    bar = line("M5 4 L43 44", 6)
+    return sign((below(ship, 28.6), *CREAMS), (above(ship, 28.6), *GOLDS), (bar.buffer(1.6), INK), (bar, *REDS))
+
+
+def warhead(body, mark):
+    """An atom bomb on its way."""
+    # Its tail has no slots here: they would only make two ears of it.
+    shape = turn(bomb(24, 46.6, 45, 29).buffer(1.6).buffer(-1.6), 38)
+    x0, y0, x1, y1 = shape.bounds
+    dx, dy = 24 - (x0 + x1) / 2, 24 - (y0 + y1) / 2
+    k = 46 / max(x1 - x0, y1 - y0)
+    disc = turn(blades(24, 30.6, 2.3, 4.2, 11.4), 38)
+    return sign(*((zoom(move(s, dx, dy), k), *c) for s, c in ((shape, body), (disc, mark))))
+
+
+def nuke_red():
+    return warhead(REDS, (CREAM,))
+
+
+def nuke_white():
+    return warhead(CREAMS, ((60, 48, 70, 255),))
+
+
+def doomsday():
+    """The hourglass runs."""
+    glass = path("M9 8 H39 V12 C39 19 32 21 29.4 24 C32 27 39 29 39 36 V40 H9 V36 C9 29 16 27 18.6 24 C16 21 9 19 9 12 Z")
+    ends = join(rr(5, 1.4, 38, 7, 2), rr(5, 39.6, 38, 7, 2))
+    sand = join(path("M13.4 13.4 H34.6 C33.4 17.6 28.4 19.6 25.6 23 H22.4 C19.6 19.6 14.6 17.6 13.4 13.4 Z"), rr(22.6, 22, 2.8, 12), path("M12.6 39.6 C14 34 20 33.4 24 30 C28 33.4 34 34 35.4 39.6 Z"))
+    return sign((glass, *CREAMS), (sand, BORD), (ends, *GOLDS))
+
+
+def verified():
+    pts = []
+    for i in range(24):
+        r = 22.6 if i % 2 == 0 else 19.4
+        a = i * math.pi / 12
+        pts.append((24 + r * math.cos(a), 24 + r * math.sin(a)))
+    return sign((poly(*pts, r=0.6), *MAUVES), (line("M13.6 24.6 L21 32 L34.6 16.6", 5.4), CREAM))
+
+
+# ---- the bounty was drawn on the grid itself, on 22 Dec with the Influence: kept -------
 def canvas():
     img = Image.new("RGBA", (N, N), (0, 0, 0, 0))
     return img, ImageDraw.Draw(img)
@@ -79,157 +273,6 @@ def shade(img: Image.Image, light, dark, base) -> None:
                 px[x, y] = light
             elif down or right:
                 px[x, y] = dark
-
-
-def crown():
-    img, d = canvas()
-    d.polygon([(4, 12), (10, 18), (16, 8), (22, 18), (28, 12), (26, 24), (6, 24)], fill=GOLD)
-    d.rectangle([6, 23, 26, 26], fill=GOLD)
-    for cx, cy in ((4, 10), (16, 6), (28, 10)):
-        d.ellipse([cx - 2, cy - 2, cx + 2, cy + 2], fill=GOLD)
-    shade(img, GOLD_LT, GOLD_DK, GOLD)
-    for cx in (10, 16, 22):
-        d.rectangle([cx - 1, 21, cx + 1, 23], fill=BORD)
-        img.putpixel((cx - 1, 21), BORD_LT)
-    d.line([(7, 25), (25, 25)], fill=GOLD_DK)
-    return outline(img)
-
-
-def traitor():
-    """A shield split in two by a crack: a broken alliance."""
-    img, d = canvas()
-    shield = [(6, 5), (26, 5), (26, 16), (16, 28), (6, 16)]
-    d.polygon(shield, fill=BORD)
-    shade(img, BORD_LT, (70, 12, 28, 255), BORD)
-    crack = [(17, 4), (14, 11), (18, 15), (13, 22), (15, 29), (12, 29), (10, 22), (15, 15), (11, 11), (14, 4)]
-    d.polygon(crack, fill=(0, 0, 0, 0))
-    return outline(img)
-
-
-def disconnected():
-    """Pale-blue "Zz": the player is asleep / gone."""
-    img, d = canvas()
-    def z(x, y, s):
-        d.rectangle([x, y, x + s, y + 2], fill=SKY)
-        d.polygon([(x + s - 2, y + 3), (x + s, y + 3), (x + 2, y + s - 1), (x, y + s - 1)], fill=SKY)
-        d.rectangle([x, y + s - 2, x + s, y + s], fill=SKY)
-    z(14, 4, 13)
-    z(4, 17, 9)
-    shade(img, SKY_LT, (70, 120, 170, 255), SKY)
-    return outline(img)
-
-
-def rings(main, light, dark):
-    """Two interlocked rings: an alliance."""
-    img, d = canvas()
-    d.ellipse([3, 8, 20, 25], outline=main, width=4)
-    d.ellipse([12, 8, 29, 25], outline=main, width=4)
-    # Interlock: the left ring passes over the right one at the top.
-    d.arc([3, 8, 20, 25], 300, 360, fill=main, width=4)
-    shade(img, light, dark, main)
-    img.putpixel((15, 9), INK)
-    img.putpixel((16, 24), INK)
-    return outline(img)
-
-
-def alliance():
-    return rings(GREEN, GREEN_LT, GREEN_DK)
-
-
-def alliance_faded():
-    return rings((150, 186, 150, 255), (196, 220, 196, 255), (110, 140, 110, 255))
-
-
-def alliance_request():
-    """Envelope sealed with bordeaux wax."""
-    img, d = canvas()
-    d.rectangle([3, 8, 28, 25], fill=CREAM)
-    shade(img, (255, 252, 244, 255), CREAM_DK, CREAM)
-    d.line([(4, 9), (16, 18), (27, 9)], fill=CREAM_DK, width=1)
-    d.line([(4, 24), (12, 16)], fill=CREAM_DK)
-    d.line([(27, 24), (20, 16)], fill=CREAM_DK)
-    d.ellipse([13, 15, 19, 21], fill=BORD)
-    img.putpixel((15, 16), BORD_LT)
-    img.putpixel((14, 17), BORD_LT)
-    return outline(img)
-
-
-def target():
-    img, d = canvas()
-    d.ellipse([3, 3, 28, 28], fill=RED)
-    d.ellipse([8, 8, 23, 23], fill=CREAM)
-    d.ellipse([12, 12, 19, 19], fill=RED)
-    shade(img, RED_LT, RED_DK, RED)
-    for x0, y0, x1, y1 in ((15, 0, 16, 6), (15, 25, 16, 31), (0, 15, 6, 16), (25, 15, 31, 16)):
-        d.rectangle([x0, y0, x1, y1], fill=INK)
-    return outline(img)
-
-
-def embargo():
-    """A gold coin crossed out."""
-    img, d = canvas()
-    d.ellipse([4, 4, 27, 27], fill=GOLD)
-    shade(img, GOLD_LT, GOLD_DK, GOLD)
-    d.ellipse([8, 8, 23, 23], outline=GOLD_DK)
-    # Pixel "$"-like mark: an S with a bar.
-    d.rectangle([15, 9, 16, 22], fill=GOLD_DK)
-    d.rectangle([12, 11, 19, 12], fill=GOLD_DK)
-    d.rectangle([12, 12, 13, 15], fill=GOLD_DK)
-    d.rectangle([12, 15, 19, 16], fill=GOLD_DK)
-    d.rectangle([18, 16, 19, 19], fill=GOLD_DK)
-    d.rectangle([12, 19, 19, 20], fill=GOLD_DK)
-    d.line([(5, 26), (26, 5)], fill=RED, width=3)
-    return outline(img)
-
-
-def trefoil(fg, light, dark, bg):
-    img, d = canvas()
-    d.ellipse([2, 2, 29, 29], fill=bg)
-    for start in (-120, 0, 120):
-        d.pieslice([5, 5, 26, 26], start - 30 - 90, start + 30 - 90, fill=fg)
-    d.ellipse([12, 12, 19, 19], fill=bg)
-    d.ellipse([14, 14, 17, 17], fill=fg)
-    shade(img, light, dark, fg)
-    return outline(img)
-
-
-def nuke_red():
-    return trefoil(RED, RED_LT, RED_DK, CREAM)
-
-
-def nuke_white():
-    return trefoil(CREAM, (255, 255, 255, 255), CREAM_DK, (60, 48, 70, 255))
-
-
-def doomsday():
-    """Hourglass: the doomsday clock is running."""
-    img, d = canvas()
-    d.rectangle([7, 3, 24, 6], fill=GOLD)
-    d.rectangle([7, 25, 24, 28], fill=GOLD)
-    shade(img, GOLD_LT, GOLD_DK, GOLD)
-    d.polygon([(9, 7), (22, 7), (17, 16), (22, 24), (9, 24), (14, 16)], fill=CREAM)
-    shade(img, (255, 252, 244, 255), CREAM_DK, CREAM)
-    # Sand: bordeaux grains falling into the lower bulb.
-    d.polygon([(11, 8), (20, 8), (17, 12), (14, 12)], fill=BORD)
-    d.line([(15, 13), (15, 19)], fill=BORD)
-    d.polygon([(10, 23), (21, 23), (18, 20), (13, 20)], fill=BORD)
-    img.putpixel((12, 22), BORD_LT)
-    return outline(img)
-
-
-def verified():
-    """Mauve rosette with a cream check."""
-    img, d = canvas()
-    pts = []
-    import math
-    for i in range(24):
-        r = 14 if i % 2 == 0 else 12
-        a = i * math.pi / 12
-        pts.append((15.5 + r * math.cos(a), 15.5 + r * math.sin(a)))
-    d.polygon(pts, fill=MAUVE)
-    shade(img, MAUVE_LT, (90, 36, 150, 255), MAUVE)
-    d.line([(9, 16), (14, 21), (23, 11)], fill=CREAM, width=3)
-    return outline(img)
 
 
 def bounty():

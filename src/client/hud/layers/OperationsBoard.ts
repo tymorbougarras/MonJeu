@@ -1,10 +1,7 @@
 import { bulkCost, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { InfluenceKind } from "@sovnation/engine-api/game/Influences";
 import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
-import {
-  ASSAULT_PLANES,
-  SALVO_PRICE,
-} from "@sovnation/engine-lib/game/StrikeRules";
+import { ASSAULT_PLANES } from "@sovnation/engine-lib/game/StrikeRules";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
@@ -64,6 +61,7 @@ import {
   MIN_BOMBS,
   OrderStatus,
   orderStatus,
+  salvoPrice,
   shareOfTroops,
   statusRefusal,
 } from "../Strikes";
@@ -648,7 +646,7 @@ export class OperationsBoard extends LitElement implements Controller {
     let price: string | null = null;
     if (order === "salvo") {
       price = translateText("strikes.price_each", {
-        gold: renderNumber(BigInt(SALVO_PRICE)),
+        gold: renderNumber(salvoPrice(this.game, me)),
       });
     } else if (order === "saturation" && this.uiState.bombPrice) {
       const bomb = this.uiState.bombPrice;

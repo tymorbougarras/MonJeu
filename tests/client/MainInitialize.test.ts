@@ -369,11 +369,11 @@ describe("Client.initialize() booted from Main.ts module scope", () => {
 
   it("does not close the lobby when navigating back from a router modal (popstate and hashchange)", async () => {
     await loadModal("join-lobby-modal");
-    await loadModal("news-modal");
-    const newsModal = document.querySelector("news-modal") as unknown as {
+    await loadModal("help-modal");
+    const helpModal = document.querySelector("help-modal") as unknown as {
       close: () => void;
     };
-    const newsCloseSpy = vi.spyOn(newsModal, "close");
+    const helpCloseSpy = vi.spyOn(helpModal, "close");
     const joinModal = document.querySelector("join-lobby-modal") as unknown as {
       close: () => void;
     };
@@ -381,17 +381,17 @@ describe("Client.initialize() booted from Main.ts module scope", () => {
       .spyOn(joinModal, "close")
       .mockImplementation(() => {});
 
-    window.location.hash = "#modal=news";
+    window.location.hash = "#modal=help";
     window.dispatchEvent(new Event("hashchange"));
 
     history.replaceState(null, "", window.location.pathname);
     window.dispatchEvent(new PopStateEvent("popstate"));
     window.dispatchEvent(new Event("hashchange"));
 
-    expect(newsCloseSpy).toHaveBeenCalled();
+    expect(helpCloseSpy).toHaveBeenCalled();
     expect(joinCloseSpy).not.toHaveBeenCalled();
     joinCloseSpy.mockRestore();
-    newsCloseSpy.mockRestore();
+    helpCloseSpy.mockRestore();
   });
 
   it("closes the join modal when navigating back to root without a modal", async () => {

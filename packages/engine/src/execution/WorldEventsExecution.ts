@@ -1,6 +1,12 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
-import { Structures, UnitType } from "@sovnation/engine-api/game/GameTypes";
-import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import {
+  MessageType,
+  PlayerType,
+  Structures,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
+import { earthX, earthY } from "@sovnation/engine-lib/game/ClimateCells";
+import { harvestDay, isGrowing } from "@sovnation/engine-lib/game/Harvest";
 import {
   RESOURCE_TYPES,
   RESOURCES,
@@ -9,6 +15,10 @@ import {
 import {
   ActiveWorldEvent,
   COUP_MAX_SHARE,
+  SEASON_EVENT_FIRST_SECONDS,
+  SEASON_EVENT_MAX_ACTIVE,
+  SEASON_EVENT_MAX_GAP_SECONDS,
+  SEASON_EVENT_MIN_GAP_SECONDS,
   WORLD_EVENT_FIRST_SECONDS,
   WORLD_EVENT_KINDS,
   WORLD_EVENT_MAX_ACTIVE,
@@ -19,8 +29,12 @@ import {
   WorldEventInfo,
   WorldEventKind,
   WorldEventPhase,
+  eventCentre,
+  inSeason,
+  inWorldEvent,
   lonLatToTile,
   scaledRadius,
+  waterOf,
 } from "@sovnation/engine-lib/game/WorldEvents";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
@@ -30,7 +44,11 @@ import {
 } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Execution, Game, Player } from "../game/Game";
-import { worldEvents } from "../game/WorldEventState";
+import {
+  ruinedHarvests,
+  worldEvents,
+  worldEventUpdate,
+} from "../game/WorldEventState";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import type {
   ExecRecord,
@@ -46,13 +64,20 @@ const WARSHIPS = [
 ] as const;
 /** A ship is never brought below this share of its health by the weather. */
 const SHIP_HEALTH_FLOOR = 0.3;
+/** What is said to whom an event costs a harvest. */
+const RUINED_KEYS: Readonly<Partial<Record<WorldEventKind, string>>> = {
+  [WorldEventKind.Drought]: "events_display.harvest_ruined_drought",
+  [WorldEventKind.Flood]: "events_display.harvest_ruined_flood",
+  [WorldEventKind.ForestFire]: "events_display.harvest_ruined_forest_fire",
+};
 /** A coup needs a victim at least this big. */
 const COUP_MIN_TILES = 200;
 
 /**
  * Draws the world events and applies their effects (see WorldEvents.ts).
- * One per game, on the Earth map, unless the host turned events off: the solo
- * test panel then starts one that draws nothing by itself (onDemand).
+ * One per game, on the Earth map, unless the host turned off both the events
+ * and the seasons: the solo test panel then starts one that draws nothing by
+ * itself (onDemand).
  */
 export class WorldEventsExecution implements Execution {
   private active = true;
@@ -76,16 +101,39 @@ export class WorldEventsExecution implements Execution {
   init(mg: Game, _ticks: number): void {
     this.mg = mg;
     // Turned off, there is still what was asked for to see through.
-    if (!mg.config().worldEvents() && worldEvents(mg).length === 0) {
+    if (!this.happens() && worldEvents(mg).length === 0) {
       this.active = false;
     }
+  }
+
+  /** Whether any happen by themselves: those of the seasons with these, the
+   *  others only where the host wants them. */
+  private happens(): boolean {
+    const config = this.mg!.config();
+    return config.worldEvents() || config.seasons();
+  }
+
+  private pace() {
+    return this.mg!.config().seasons()
+      ? {
+          first: SEASON_EVENT_FIRST_SECONDS,
+          min: SEASON_EVENT_MIN_GAP_SECONDS,
+          max: SEASON_EVENT_MAX_GAP_SECONDS,
+          active: SEASON_EVENT_MAX_ACTIVE,
+        }
+      : {
+          first: WORLD_EVENT_FIRST_SECONDS,
+          min: WORLD_EVENT_MIN_GAP_SECONDS,
+          max: WORLD_EVENT_MAX_GAP_SECONDS,
+          active: WORLD_EVENT_MAX_ACTIVE,
+        };
   }
 
   tick(ticks: number): void {
     const mg = this.mg;
     if (mg === null) throw new Error("Not initialized");
     if (this.nextAt < 0) {
-      this.nextAt = ticks + WORLD_EVENT_FIRST_SECONDS * 10;
+      this.nextAt = ticks + this.pace().first * 10;
     }
     const events = worldEvents(mg);
     for (const e of [...events]) {
@@ -93,21 +141,17 @@ export class WorldEventsExecution implements Execution {
       if (ticks >= e.endAt) {
         this.announce(e, WorldEventPhase.End);
         events.splice(events.indexOf(e), 1);
+        if (WORLD_EVENTS[e.kind].water !== undefined) this.closeWaters();
         continue;
       }
       if (ticks > e.startAt && (ticks - e.startAt) % 10 === 0) {
         this.rage(e);
       }
     }
-    if (ticks >= this.nextAt && mg.config().worldEvents()) {
-      this.nextAt =
-        ticks +
-        10 *
-          this.random.nextInt(
-            WORLD_EVENT_MIN_GAP_SECONDS,
-            WORLD_EVENT_MAX_GAP_SECONDS,
-          );
-      if (events.length < WORLD_EVENT_MAX_ACTIVE) {
+    if (ticks >= this.nextAt && this.happens()) {
+      const { min, max, active } = this.pace();
+      this.nextAt = ticks + 10 * this.random.nextInt(min, max);
+      if (events.length < active) {
         const e = this.draw(ticks);
         if (e !== null) {
           events.push(e);
@@ -143,10 +187,16 @@ export class WorldEventsExecution implements Execution {
     const mg = this.mg!;
     const running = new Set(worldEvents(mg).map((e) => e.kind));
     const minutes = ticks / 600;
+    const all = mg.config().worldEvents();
     const kinds = WORLD_EVENT_KINDS.filter(
       (k) =>
-        !running.has(k) && (WORLD_EVENTS[k].notBeforeMinute ?? 0) <= minutes,
+        !running.has(k) &&
+        (all || WORLD_EVENTS[k].seasonal === true) &&
+        (WORLD_EVENTS[k].notBeforeMinute ?? 0) <= minutes &&
+        (WORLD_EVENTS[k].seasonal !== true ||
+          this.regionsNow(k, ticks).length > 0),
     );
+    if (kinds.length === 0) return null;
     let total = 0;
     for (const k of kinds) total += WORLD_EVENTS[k].weight * 2;
     let roll = this.random.nextInt(0, total);
@@ -162,6 +212,21 @@ export class WorldEventsExecution implements Execution {
   }
 
   /**
+   * The regions of an event of the seasons where this is the time for it.
+   * Without seasons it can happen any day, but neither ice nor drought: no
+   * water ever closes there.
+   */
+  private regionsNow(kind: WorldEventKind, ticks: number): number[] {
+    const config = this.mg!.config();
+    const info = WORLD_EVENTS[kind];
+    const regions = info.regions.map((_, i) => i);
+    if (!config.seasons()) return info.water === undefined ? regions : [];
+    return regions.filter((i) =>
+      inSeason(info.regions[i], ticks, config.seasonShift()),
+    );
+  }
+
+  /**
    * Picks the region and centre of an event of `kind`, or null. Around `at`,
    * it is named after the known region nearest to it.
    */
@@ -173,16 +238,26 @@ export class WorldEventsExecution implements Execution {
     const mg = this.mg!;
     const info = WORLD_EVENTS[kind];
     const startAt = ticks + WORLD_EVENT_WARNING_TICKS;
-    const make = (region: number, tile: TileRef, radius: number) => ({
-      id: this.nextId++,
-      kind,
-      region,
-      tile,
-      radius,
-      warnAt: ticks,
-      startAt,
-      endAt: startAt + info.seconds * 10,
-    });
+    const make = (
+      region: number,
+      tile: TileRef,
+      radius: number,
+    ): ActiveWorldEvent => {
+      const travels = info.regions[region]?.travels;
+      return {
+        id: this.nextId++,
+        kind,
+        region,
+        tile,
+        ...(travels === undefined
+          ? {}
+          : { to: this.travelled(tile, travels[0], travels[1]) }),
+        radius,
+        warnAt: ticks,
+        startAt,
+        endAt: startAt + info.seconds * 10,
+      };
+    };
     if (info.radius === 0) return make(0, 0, 0);
     if (kind === WorldEventKind.ResourceBoom) {
       const type = this.random.randElement([...RESOURCE_TYPES]);
@@ -204,7 +279,12 @@ export class WorldEventsExecution implements Execution {
       const nearest = far.indexOf(Math.min(...far));
       return make(nearest, at, scaledRadius(mg, info.radius));
     }
-    const region = this.random.nextInt(0, info.regions.length);
+    // Asked for by hand, one happens out of its season too.
+    const now = info.seasonal === true ? this.regionsNow(kind, ticks) : [];
+    const region =
+      now.length > 0
+        ? now[this.random.nextInt(0, now.length)]
+        : this.random.nextInt(0, info.regions.length);
     const tile = this.centre(info, region);
     if (tile === null) return null;
     return make(region, tile, scaledRadius(mg, info.radius));
@@ -226,18 +306,62 @@ export class WorldEventsExecution implements Execution {
     return null;
   }
 
+  /** Where a storm that goes that many degrees east and north ends. */
+  private travelled(tile: TileRef, east: number, north: number): TileRef {
+    const mg = this.mg!;
+    const w = mg.width();
+    const h = mg.height();
+    const x = mg.x(tile) + Math.round((earthX(east) - earthX(0)) * w);
+    const y = mg.y(tile) + Math.round((earthY(north) - earthY(0)) * h);
+    return mg.ref(((x % w) + w) % w, Math.max(0, Math.min(h - 1, y)));
+  }
+
   private announce(e: ActiveWorldEvent, phase: WorldEventPhase): void {
-    this.mg!.addUpdate({
-      type: GameUpdateType.WorldEvent,
-      id: e.id,
-      kind: e.kind,
-      region: e.region,
-      tile: e.tile,
-      radius: e.radius,
-      phase,
-      startAt: e.startAt,
-      endAt: e.endAt,
-    });
+    this.mg!.addUpdate(worldEventUpdate(e, phase));
+  }
+
+  /** The waters that rage now freeze over or run dry, the others open. */
+  private closeWaters(): void {
+    const mg = this.mg!;
+    const now = mg.ticks();
+    const cold = new Set<TileRef>();
+    const dry = new Set<TileRef>();
+    for (const e of worldEvents(mg)) {
+      if (now < e.startAt || now >= e.endAt) continue;
+      const cells = WORLD_EVENTS[e.kind].water === "dry" ? dry : cold;
+      for (const cell of waterOf(mg.map(), e)) cells.add(cell);
+    }
+    mg.closeWater({ cold, dry });
+  }
+
+  /** What grows on the farms in the zone is lost. */
+  private ruinHarvests(e: ActiveWorldEvent): void {
+    const mg = this.mg!;
+    const now = mg.ticks();
+    const shift = mg.config().seasonShift();
+    const lost = new Map<Player, number>();
+    for (const { unit } of mg.nearbyUnits(e.tile, e.radius, UnitType.Farm)) {
+      if (ruinedHarvests(mg).has(unit.id()) || unit.isUnderConstruction()) {
+        continue;
+      }
+      const day = harvestDay(mg.map(), unit.tile(), unit.id());
+      if (
+        !isGrowing(day, now, shift) ||
+        !inWorldEvent(mg.map(), e, unit.tile(), now)
+      ) {
+        continue;
+      }
+      ruinedHarvests(mg).add(unit.id());
+      lost.set(unit.owner(), (lost.get(unit.owner()) ?? 0) + 1);
+    }
+    const key = RUINED_KEYS[e.kind];
+    if (key === undefined) return;
+    for (const [player, count] of lost) {
+      if (player.type() !== PlayerType.Human) continue;
+      mg.displayMessage(key, MessageType.WORLD_EVENT, player.id(), undefined, {
+        count,
+      });
+    }
   }
 
   /** What happens the moment the event strikes. */
@@ -245,6 +369,8 @@ export class WorldEventsExecution implements Execution {
     const mg = this.mg!;
     const info = WORLD_EVENTS[e.kind];
     this.announce(e, WorldEventPhase.Strike);
+    if (info.water !== undefined) this.closeWaters();
+    if (info.ruinsHarvest && mg.config().seasons()) this.ruinHarvests(e);
     if (info.goldShock !== undefined) {
       const permille = BigInt(Math.round(info.goldShock * 1000));
       for (const p of mg.players()) {
@@ -308,8 +434,9 @@ export class WorldEventsExecution implements Execution {
         this.hurtLand(player, info, share);
       }
     }
+    const centre = eventCentre(mg.map(), e, mg.ticks());
     if (info.shipDamage !== undefined) {
-      for (const { unit } of mg.nearbyUnits(e.tile, e.radius, WARSHIPS)) {
+      for (const { unit } of mg.nearbyUnits(centre, e.radius, WARSHIPS)) {
         const floor =
           (mg.unitInfo(unit.type()).maxHealth ?? 1000) * SHIP_HEALTH_FLOOR;
         const room = Math.floor(unit.health() - floor);
@@ -318,7 +445,7 @@ export class WorldEventsExecution implements Execution {
     }
     if (info.transportLoss !== undefined) {
       for (const { unit } of mg.nearbyUnits(
-        e.tile,
+        centre,
         e.radius,
         UnitType.TransportShip,
       )) {
@@ -328,7 +455,7 @@ export class WorldEventsExecution implements Execution {
     }
     if (info.tradeShipLossOdds !== undefined) {
       const ships = mg
-        .nearbyUnits(e.tile, e.radius, UnitType.TradeShip)
+        .nearbyUnits(centre, e.radius, UnitType.TradeShip)
         .map(({ unit }) => unit)
         .sort((a, b) => a.id() - b.id());
       for (const ship of ships) {
@@ -452,6 +579,8 @@ const WorldEventsStateSchema = z.object({
       kind: zInt(),
       region: zInt(),
       tile: zTile(),
+      // Only storms, and none in a game saved before they travelled.
+      to: zTile().optional(),
       radius: zInt(),
       warnAt: zInt(),
       startAt: zInt(),

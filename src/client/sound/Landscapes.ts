@@ -86,7 +86,8 @@ export function landscapes(
     const bed = beds[styleAt(x, y)];
     if (season === null || away < TROPIC) return bed;
     const winter = winterAt(season.year, lat > 0);
-    const snowy = groundAt(map, map.ref(x, y), season) >= Ground.Snow;
+    const ground = groundAt(map, map.ref(x, y), season);
+    const snowy = ground === Ground.Snow || ground === Ground.Polar;
     if (snowy || (away > WINTERS_FROM && winter > DEEP_WINTER)) {
       return "amb/cold";
     }

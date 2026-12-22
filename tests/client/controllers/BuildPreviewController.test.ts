@@ -1,5 +1,6 @@
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import { coastalBatteryRange } from "@sovnation/engine-lib/game/CoastalBattery";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { describe, expect, test, vi } from "vitest";
 import {
@@ -261,6 +262,36 @@ describe("BuildPreviewController confirm with the pointer off the map", () => {
     },
   );
 
+  test("a click on land nobody can cross says so", () => {
+    const { controller, emitted } = makeController(3, 4);
+    const c = controller as any;
+    c.game.isImpassable = () => true;
+    const told: string[] = [];
+    const listen = (e: Event) =>
+      told.push((e as CustomEvent).detail.message as string);
+    window.addEventListener("show-message", listen);
+    c.requestConfirmStructure(new MouseUpEvent(0, 0));
+    window.removeEventListener("show-message", listen);
+    expect(told).toEqual(["refusal.impassable"]);
+    expect(emitted).toEqual([]);
+  });
+
+  test("upgrading a coastal battery shows the coast its next level defends", () => {
+    const { controller } = makeController(3, 4);
+    const c = controller as any;
+    c.game.unit = () => ({ tile: () => 21, level: () => 1 });
+    const range = (canUpgrade: number | false) => {
+      Object.assign(c.ghostUnit.buildableUnit, {
+        type: UnitType.CoastalBattery,
+        canUpgrade,
+        cost: 1n,
+      });
+      return c.buildGhostPreviewData(43, "none").rangeRadius;
+    };
+    expect(range(false)).toBe(coastalBatteryRange(1));
+    expect(range(7)).toBe(coastalBatteryRange(2));
+  });
+
   test("a click on an invalid held preview keeps the tool and queues no build", () => {
     const { controller, emitted } = makeController(3, 4);
     const c = controller as any;
@@ -307,6 +338,33 @@ describe("BuildPreviewController confirm with the pointer off the map", () => {
     expect(preview.cost).toBe(2);
     expect(preview.multiplier).toBe(1);
   });
+
+  test.each([
+    ["what the gold buys", false, 100n, 4],
+    ["all of it when there is gold for it", false, 1000n, 10],
+    ["one, held", true, 1000n, 1],
+  ])(
+    "the price shown is the one of what is sent: %s",
+    (_name, held, gold, amount) => {
+      const { controller, emitted } = makeController(3, 4);
+      const c = controller as any;
+      const player = c.game.myPlayer();
+      c.game.myPlayer = () => ({ ...player, gold: () => gold });
+      c.uiState.preventStacking = held;
+      c.uiState.upgradeMultiplier = 10;
+      // 10, then 20, 30 more... : 100 for four of them.
+      const upgradeCosts = Array.from({ length: 50 }, (_, i) =>
+        BigInt(5 * (i + 1) * (i + 2)),
+      );
+      Object.assign(c.ghostUnit.buildableUnit, { cost: 10n, upgradeCosts });
+      const preview = c.buildGhostPreviewData(43, "none");
+      expect(preview.multiplier).toBe(amount);
+      expect(preview.cost).toBe(5 * amount * (amount + 1));
+      expect(preview.canAfford).toBe(true);
+      c.requestConfirmStructure(new MouseUpEvent(0, 0));
+      expect((emitted[0] as BuildUnitIntentEvent).amount).toBe(amount);
+    },
+  );
 
   test("a pending confirmation on an invalid held tile keeps the tool", async () => {
     const { controller, emitted } = makeController(3, 4);
@@ -3857,15 +3915,14 @@ describe("guardSelfNuke", () => {
   const game = (owner: unknown) =>
     ({ myPlayer: () => me, owner: () => owner }) as any;
 
-  test("a bomb aimed at my own land can't be fired", () => {
-    const out = guardSelfNuke(
-      game(me),
-      [bu(UnitType.AtomBomb), bu(UnitType.City)],
-      5,
-    );
-    expect(out[0].canBuild).toBe(false);
-    expect(out[1].canBuild).toBe(7);
-  });
+  test.each([UnitType.AtomBomb, UnitType.HydrogenBomb, UnitType.MIRV])(
+    "a bomb aimed at my own land can't be fired: %s",
+    (bomb) => {
+      const out = guardSelfNuke(game(me), [bu(bomb), bu(UnitType.City)], 5);
+      expect(out[0].canBuild).toBe(false);
+      expect(out[1].canBuild).toBe(7);
+    },
+  );
 
   test("a bomb aimed at someone else's land is untouched", () => {
     const out = guardSelfNuke(game({}), [bu(UnitType.HydrogenBomb)], 5);

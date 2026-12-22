@@ -1,5 +1,9 @@
 import type { Shown } from "src/client/render/gl/influence/InfluenceBoard";
-import { risingOf } from "src/client/render/gl/influence/rising";
+import {
+  type Rising,
+  risingOf,
+  withoutLost,
+} from "src/client/render/gl/influence/rising";
 import { PlaceMap } from "src/client/render/gl/places/PlaceMap";
 import type { Land, Site, Thing } from "src/client/render/gl/places/Plan";
 import type { InfluenceVisual } from "src/client/render/types";
@@ -36,7 +40,12 @@ class Game {
   time = 100;
   readonly map = new PlaceMap(this.world, SIZE, SIZE, () => this.time);
 
-  under(over: Partial<InfluenceVisual>, from = 100, to = 200): void {
+  under(
+    over: Partial<InfluenceVisual>,
+    from = 100,
+    to = 200,
+    rises: Rising | null = null,
+  ): void {
     const visual: InfluenceVisual = {
       id: 5,
       kind: "mercenaries",
@@ -54,7 +63,8 @@ class Game {
       ...over,
     };
     const area = EVERYWHERE;
-    const rising = visual.tiles && risingOf(visual.tiles, SIZE, visual.id);
+    const rising =
+      rises ?? (visual.tiles && risingOf(visual.tiles, SIZE, visual.id));
     const shown: Shown = {
       ...{ visual, from, to, area, x: 100, y: 104 },
       ...{ reach: 100, near: false, rising },
@@ -116,6 +126,29 @@ describe("the mercenaries' camps", () => {
   });
 });
 
+describe("the camps of an army", () => {
+  const born = (g: Game) => g.standing(...CAMP).map((t) => t.born);
+
+  it("go up one by one, those set up late too", () => {
+    const g = new Game();
+    g.under({});
+    g.world.radius = 7;
+    g.play(12);
+    g.world.radius = 45;
+    g.play(20);
+    for (const at of born(g)) expect(at).toBeGreaterThanOrEqual(100);
+  });
+
+  it("stand already when the army was there before anybody looked", () => {
+    const g = new Game();
+    g.world.radius = 45;
+    g.under({}, 40);
+    g.play(8);
+    expect(born(g).length).toBeGreaterThan(4);
+    for (const at of born(g)) expect(at).toBeLessThan(0);
+  });
+});
+
 describe("a guerrilla", () => {
   it("opens its hideouts one by one, each with a barricade, then goes", () => {
     const g = new Game();
@@ -134,6 +167,27 @@ describe("a guerrilla", () => {
     expect(g.standing("barricade")).toHaveLength(holes.length);
     g.map.setInfluences([]);
     expect(g.standing("hideout", "barricade")).toHaveLength(0);
+  });
+
+  it("leaves the hideouts soldiers found", () => {
+    const g = new Game();
+    const tiles: number[] = [];
+    for (let y = 110; y < 150; y++) {
+      for (let x = 60; x < 110; x++) tiles.push(y * SIZE + x);
+    }
+    const rising = risingOf(tiles, SIZE, 5)!;
+    const over = { kind: "guerrilla", other: HIRED, tiles } as const;
+    g.under(over, 100, 200, rising);
+    g.play(17);
+    const before = g.standing("hideout").length;
+    const left = tiles.filter((t) => t % SIZE < 80);
+    g.under(over, 100, 200, withoutLost(rising, left, SIZE));
+    g.play(8);
+    const holes = g.standing("hideout");
+    expect(holes.length).toBeGreaterThan(0);
+    expect(holes.length).toBeLessThan(before);
+    for (const t of holes) expect(t.x / 6).toBeLessThan(86);
+    expect(g.standing("barricade")).toHaveLength(holes.length);
   });
 });
 
@@ -158,5 +212,22 @@ describe("the embargo", () => {
     expect(
       g.standing("boomfloat", "boomcork", "heap", "heap2", "heap3"),
     ).toHaveLength(0);
+  });
+
+  it("bars the runways only of those whose planes can't fly", () => {
+    const g = new Game();
+    const airport: Site = { ...port, type: "Airport", y: 120 };
+    g.map.update(new Map([[1, airport]]));
+    g.map.work(EVERYWHERE, 1, Infinity);
+    g.under({ kind: "embargo", other: 0, progress: 0 });
+    g.play(2);
+    expect(g.standing("trestle")).toHaveLength(0);
+    g.under({ kind: "embargo", other: 0, progress: 1 });
+    g.play(2);
+    expect(g.standing("trestle").length).toBeGreaterThan(0);
+    // A well works again.
+    g.under({ kind: "embargo", other: 0, progress: 0 });
+    g.play(2);
+    expect(g.standing("trestle")).toHaveLength(0);
   });
 });

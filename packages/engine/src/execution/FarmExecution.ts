@@ -1,6 +1,9 @@
+import { HARVEST_GOLD, harvestDay } from "@sovnation/engine-lib/game/Harvest";
+import { yearTickAt } from "@sovnation/engine-lib/game/Seasons";
 import { zRef } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Execution, Game, Unit } from "../game/Game";
+import { ruinedHarvests } from "../game/WorldEventState";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import type {
   ExecRecord,
@@ -9,19 +12,35 @@ import type {
 } from "../snapshot/SnapshotContext";
 
 /**
- * SovNation farm. Its effect lives in Config.troopIncreaseRate (farms speed
- * up troop regrowth, cities raise the cap); this execution only tracks the
- * farm's lifetime, like the other structures.
+ * SovNation farm. Its effect on the army lives in Config.troopIncreaseRate
+ * (farms speed up troop regrowth, cities raise the cap); this execution
+ * brings in its harvest, once a year in a game with seasons (Harvest.ts).
  */
 export class FarmExecution implements Execution {
   private active = true;
+  private mg: Game | null = null;
+  /** The tick of the year of its harvest, once looked up. */
+  private day = -1;
 
   constructor(private farm: Unit) {}
 
-  init(_mg: Game, _ticks: number): void {}
+  init(mg: Game, _ticks: number): void {
+    this.mg = mg;
+  }
 
-  tick(_ticks: number): void {
-    if (!this.farm.isActive()) this.active = false;
+  tick(ticks: number): void {
+    const { farm, mg } = this;
+    if (!farm.isActive()) {
+      this.active = false;
+      return;
+    }
+    if (mg === null || !mg.config().seasons()) return;
+    if (this.day < 0) this.day = harvestDay(mg.map(), farm.tile(), farm.id());
+    if (yearTickAt(ticks, mg.config().seasonShift()) !== this.day) return;
+    // Ruined this year, it grows again for the next.
+    if (ruinedHarvests(mg).delete(farm.id())) return;
+    if (farm.isUnderConstruction() || farm.isDisabled()) return;
+    farm.owner().addGold(BigInt(HARVEST_GOLD * farm.level()), farm.tile());
   }
 
   isActive(): boolean {
@@ -41,6 +60,7 @@ export class FarmExecution implements Execution {
 
   restoreSnapshot(s: FarmState, r: SnapshotReader): void {
     this.active = s.active;
+    this.mg = r.game;
     this.farm = r.unit(s.farm);
   }
 }

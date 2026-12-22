@@ -77,8 +77,8 @@ describe("InfluenceBoard", () => {
     expect(b.shown("cyberattack", 9.9)).toHaveLength(0);
     expect(b.shown("cyberattack", 10)).toHaveLength(1);
     expect(b.shown("embargo", 20)).toHaveLength(0);
-    expect(b.shown("cyberattack", 38)).toHaveLength(1);
-    expect(b.shown("cyberattack", 40)).toHaveLength(0);
+    expect(b.shown("cyberattack", 36)).toHaveLength(1);
+    expect(b.shown("cyberattack", 38)).toHaveLength(0);
   });
 
   it("ends early when the game says it is over", () => {
@@ -120,6 +120,39 @@ describe("InfluenceBoard", () => {
     expect(later(3, 60, 40)).toBe(false);
   });
 
+  it("gives the lights back when the buildings work again", () => {
+    // The game: 300 ticks after the wave got there, and the wave takes 20.
+    const { b } = board([visual({ endTick: 100 + 20 + 300 })]);
+    const dark = (seconds: number, x: number, y: number) =>
+      b.darkness(seconds)?.(7, x, y) ?? false;
+    expect(dark(39.9, 60, 40)).toBe(true);
+    expect(dark(40.4, 60, 40)).toBe(false);
+    expect(dark(41.7, 40, 20)).toBe(true);
+    expect(dark(42.4, 40, 20)).toBe(false);
+  });
+
+  it("finds the land again once the map is there", () => {
+    // A saved game, or a new context: the influences come before the tiles.
+    let loaded = false;
+    const gl = new Proxy({} as Record<string, unknown>, {
+      get: () => () => ({}),
+    }) as unknown as WebGL2RenderingContext;
+    const b = new InfluenceBoard(gl, {
+      mapW: W,
+      mapH: H,
+      ownerAt: (x, y) => (loaded ? ownerAt(x, y) : 0),
+      me: () => 3,
+    });
+    b.set([visual()]);
+    loaded = true;
+    b.measureAgain();
+    const [{ area, reach, near, from }] = b.all;
+    expect(area).toEqual({ minX: 36, minY: 16, maxX: 80, maxY: 60 });
+    expect(reach).toBeCloseTo(Math.hypot(20, 20));
+    expect(near).toBe(true);
+    expect(from).toBe(10);
+  });
+
   it("knows which countries are off as a whole", () => {
     const { b } = board([
       visual(),
@@ -152,8 +185,29 @@ describe("InfluenceBoard", () => {
     expect(rising?.hideouts.length).toBeGreaterThan(0);
     b.set([visual({ kind: "guerrilla", tiles: null, progress: 0.4 })]);
     expect(b.all[0].rising).toBe(rising);
-    b.set([visual({ kind: "guerrilla", tiles: [4000] })]);
+    b.set([visual({ kind: "guerrilla", tiles: [4000], endedTick: 300 })]);
     expect(b.all[0].rising).toBe(rising);
+  });
+
+  it("takes a guerrilla off the land it was chased from", () => {
+    const tiles: number[] = [];
+    for (let y = 20; y < 60; y++) {
+      for (let x = 40; x < 80; x++) tiles.push(y * W + x);
+    }
+    const { b } = board([visual({ kind: "guerrilla", tiles })]);
+    const before = b.all[0].rising!;
+    const left = tiles.filter((t) => t % W < 60);
+    b.set([visual({ kind: "guerrilla", tiles: left })]);
+    const after = b.all[0].rising!;
+    expect(after.area).toEqual(before.area);
+    expect(after.order[5]).toBe(before.order[5]);
+    expect(after.order[25]).toBe(0);
+    expect(after.hideouts.map((h) => h.lost === true)).toEqual(
+      before.hideouts.map((h) => h.x >= 60),
+    );
+    // The same list again changes nothing: the picture isn't sent again.
+    b.set([visual({ kind: "guerrilla", tiles: left, progress: 0.5 })]);
+    expect(b.all[0].rising).toBe(after);
   });
 
   it("sends its texture only when something changed", () => {

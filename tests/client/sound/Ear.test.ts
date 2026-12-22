@@ -30,6 +30,11 @@ describe("Ear", () => {
     expect(near.at(150 * 1000 + 200, big)).toEqual({ gain: 1, pan: 0 });
   });
 
+  it("hears nothing through a camera that has no size yet", () => {
+    expect(earAt(NaN).atPoint(200, 150, big)).toBeNull();
+    expect(earAt(NaN).atPoint(200, 150, { always: 0.5 })).toBeNull();
+  });
+
   it("puts things on their side, never all the way", () => {
     expect(near.atPoint(100, 150)!.pan).toBeCloseTo(-0.65);
     expect(near.atPoint(300, 150)!.pan).toBeCloseTo(0.65);

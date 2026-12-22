@@ -1598,6 +1598,7 @@ export class InputHandler {
         event.shiftKey ||
         this.gameView.inSpawnPhase() || // No Radial Menu during spawn phase, only spawn point selection
         this.uiState.ghostStructure !== null || // Block radial menu on left click if building
+        armedOrder(this.uiState) !== null || // The click places the order
         this.gameView.config().gameConfig().tutorial === true // The tutorial teaches the click that attacks
       ) {
         this.eventBus.emit(new MouseUpEvent(event.x, event.y));
@@ -1892,11 +1893,12 @@ export class InputHandler {
           }
           break;
         case "increase":
-          this.uiState.upgradeMultiplier = currentMultiplier + 1;
-          // clamp mouse wheel users to max
-          if (this.uiState.upgradeMultiplier > MAX_UPGRADE_AMOUNT) {
-            this.uiState.upgradeMultiplier = MAX_UPGRADE_AMOUNT;
-          }
+          // clamp mouse wheel users to max, and to what the gold allows
+          this.uiState.upgradeMultiplier = Math.min(
+            currentMultiplier + 1,
+            MAX_UPGRADE_AMOUNT,
+            Math.max(1, this.bulkLimit(ghostStructure)),
+          );
           break;
         case "decrease":
           // decrease only if above 1, we do not clear ghosts with scrollDown
@@ -2084,7 +2086,8 @@ export class InputHandler {
     // build keybind still works on a letter or with Shift, and Shift+Numpad
     // stands for Shift+Digit.
     const digit = digitOfCode(code);
-    if (digit !== null && !shiftKey) return null;
+    // 0 opens no category, and alone it must not take OpenFront's MIRV.
+    if (!shiftKey && /^(?:Digit|Numpad)\d$/.test(code)) return null;
     for (const { key, type } of buildKeybinds) {
       if (this.keybindMatchesEvent({ code, shiftKey }, this.keybinds[key]))
         return type;
@@ -2107,7 +2110,7 @@ export class InputHandler {
   }
 
   /** Most of a unit the gold buys at once, given by the build bar. */
-  private bulkLimit: (type: UnitType) => number = () => 1;
+  private bulkLimit: (type: UnitType) => number = () => MAX_UPGRADE_AMOUNT;
 
   setBulkLimit(limit: (type: UnitType) => number): void {
     this.bulkLimit = limit;

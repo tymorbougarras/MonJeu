@@ -45,9 +45,10 @@ import type {
   UnitState,
   VictoryFx,
 } from "../types";
-import { UT_AIRCRAFT_CARRIER, UT_WARSHIP } from "../types";
+import { PlayerTypeEnum, UT_AIRCRAFT_CARRIER, UT_WARSHIP } from "../types";
 import { Camera } from "./Camera";
 import { iceOpens } from "./effects/EffectsDirector";
+import type { CrossingNews } from "./effects/iceMarch";
 import type { SceneName } from "./effects/scenes";
 import type { GlobePose } from "./globe/GlobeMotion";
 import { Convoys } from "./influence/convoy";
@@ -72,6 +73,7 @@ import { FxPass } from "./passes/fx-pass";
 import { GlobePass, type GlobeScene } from "./passes/GlobePass";
 import { type GunLayer, GunWatersPass } from "./passes/GunWatersPass";
 import { HullMarksPass, placeOf } from "./passes/HullMarksPass";
+import { IceMarchPass } from "./passes/IceMarchPass";
 import { InfluencePass } from "./passes/InfluencePass";
 import { LightmapPass } from "./passes/LightmapPass";
 import { MapLayerPass } from "./passes/MapLayerPass";
@@ -137,6 +139,7 @@ import { frostTexture, type Seasons, seasonsAt } from "./utils/Season";
 import {
   type DayNightMode,
   isSunHeld,
+  lightAt,
   loadDayNightMode,
   sunFor,
 } from "./utils/SunPosition";
@@ -209,8 +212,11 @@ export class GPURenderer {
   /** What the countries are under, and what it does to their land. */
   private influences: InfluenceBoard;
   private readonly convoys: Convoys;
+  /** Tribes and hired soldiers: no bounty is for them. */
+  private readonly unpaid = new Set<number>();
   private influencePass: InfluencePass;
   private bountyPass: BountyPass;
+  private iceMarchPass: IceMarchPass;
   private sealPass: SealPass;
   private risingPass: RisingPass;
   private wonderPass: WonderPass;
@@ -642,6 +648,13 @@ export class GPURenderer {
     );
     this.influencePass.setCalm(prefersReducedMotion());
     this.bountyPass.setCalm(prefersReducedMotion());
+    this.iceMarchPass = new IceMarchPass(
+      gl,
+      this.res.tileTex,
+      this.res.paletteTex,
+      () => this.terrainPass.brokenIce.texture(),
+      mapW,
+    );
     this.risingPass = new RisingPass(
       gl,
       this.res.tileTex,
@@ -838,6 +851,8 @@ export class GPURenderer {
       scorch: (x, y, r, q, s) => this.territoryPass.scorch(x, y, r, q, s),
       wreck: (w) => this.unitPass.addWreck(w),
       courseOf: (id) => this.unitPass.courseOf(id),
+      dayAt: (x, y) => this.dayAt(x, y),
+      isUnpaid: (smallID) => this.unpaid.has(smallID),
       ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
     });
     this.barPass = new BarPass(gl, this.settings, config, (id) =>
@@ -903,10 +918,7 @@ export class GPURenderer {
       this.setGridView(false);
     }
 
-    for (const p of header.players) {
-      if (p.team !== null) this.playerTeams.set(p.smallID, p.team);
-      this.globeNames.statics.set(p.id, p);
-    }
+    this.meet(header.players);
     // Team mode = any player has a team. Drives skin tint behavior:
     // FFA shows raw skin colors; teams multiply skin by team primary color.
     this.territoryPass.setTeamMode(this.playerTeams.size > 0);
@@ -955,6 +967,12 @@ export class GPURenderer {
   ): void {
     this.territoryPass.setLiveRef(tileState);
     this.trailPass.setLiveRef(trailState);
+    // The influences may have come before the land they are on.
+    const under = this.influences.all.map((s) => s.visual);
+    if (under.length === 0) return;
+    this.influences.measureAgain();
+    this.convoys.forget();
+    this.setInfluences(under);
   }
 
   uploadLiveDelta(
@@ -1032,6 +1050,14 @@ export class GPURenderer {
     );
   }
 
+  private meet(players: readonly PlayerStatic[]): void {
+    for (const p of players) {
+      if (p.team !== null) this.playerTeams.set(p.smallID, p.team);
+      if (p.playerType === PlayerTypeEnum.Bot) this.unpaid.add(p.smallID);
+      this.globeNames.statics.set(p.id, p);
+    }
+  }
+
   /** Register late-arriving players (updates palette + NamePass lookup maps). */
   addPlayers(
     players: PlayerStatic[],
@@ -1043,10 +1069,7 @@ export class GPURenderer {
     this.uploadPatterns(patternMeta, patternData);
 
     this.namePass.addPlayers(players, this.paletteData);
-    for (const p of players) {
-      if (p.team !== null) this.playerTeams.set(p.smallID, p.team);
-      this.globeNames.statics.set(p.id, p);
-    }
+    this.meet(players);
     // Renderer was constructed with players: [] (real list arrives via this
     // method), so team mode must be re-evaluated whenever new players arrive
     // — otherwise team games never enable the skin-tint branch.
@@ -1209,7 +1232,8 @@ export class GPURenderer {
       this.globePass?.tick(units);
     }
     this.samRadiusPass.setTick(gameTick);
-    if (this.structurePass.turnRings(units, gameTick)) {
+    const switched = this.structurePass.turnRings(units, gameTick);
+    if (switched || this.placesPass.isLevyNews(gameTick)) {
       this.placesPass.update(units, gameTick);
     }
     this.barPass.updateBars(units);
@@ -1451,6 +1475,12 @@ export class GPURenderer {
     this.terrainPass.brokenIce.set(cells);
   }
 
+  /** An army goes over the ice on foot, or no longer does. */
+  iceCrossing(news: CrossingNews): void {
+    const lost = this.iceMarchPass.tell(news, this.gameSeconds());
+    if (lost !== null) this.effects.fallThroughIce(lost);
+  }
+
   /** What time of the year it is, for all that changes with it. */
   seasons(): Seasons {
     return {
@@ -1654,6 +1684,8 @@ export class GPURenderer {
     this.sealPass.setLocalPlayer(id);
     this.risingPass.setLocalPlayer(id);
     this.railroadPass.setLocalPlayer(id);
+    // Which of the countries under something are next to theirs.
+    this.influences.measureAgain();
   }
 
   setLocalRailColor(r: number, g: number, b: number): void {
@@ -2009,6 +2041,14 @@ export class GPURenderer {
     toScreen(this.gl, scene.viewW, scene.viewH, () => globe.draw(scene));
   }
 
+  /** 1 by day, 0 by night, for the tile at (x, y). */
+  private dayAt(x: number, y: number): number {
+    const light = this.nightCompositePass.daylight(
+      this.isLightCompositingActive(),
+    );
+    return lightAt(light, x / this.mapW, y / this.mapH);
+  }
+
   private isLightCompositingActive(): boolean {
     if (!this.lights && !isSunHeld()) {
       this.nightCompositePass.setSun({ mode: "off" });
@@ -2094,6 +2134,10 @@ export class GPURenderer {
     }
     // From space a town is its lights: its streets are for the map.
     if (this.skinZoom === null) this.placesPass.drawGround(cam);
+    if (this.skinZoom === null && !this.altView) {
+      const now = this.gameSeconds();
+      this.iceMarchPass.draw(cam, this.screenZoom(), this.inView(), now);
+    }
     if (!this.altView) {
       this.influencePass.drawLand(
         cam,
@@ -2389,6 +2433,7 @@ export class GPURenderer {
     this.worldEventPass.dispose();
     this.influencePass.dispose();
     this.bountyPass.dispose();
+    this.iceMarchPass.dispose();
     this.sealPass.dispose();
     this.risingPass.dispose();
     this.influences.dispose();

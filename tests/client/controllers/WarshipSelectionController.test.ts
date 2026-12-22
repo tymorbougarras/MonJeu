@@ -1,5 +1,11 @@
+import { EventBus } from "@sovnation/shared/EventBus";
 import { WarshipSelectionController } from "../../../src/client/controllers/WarshipSelectionController";
-import { UnitSelectionEvent } from "../../../src/client/InputHandler";
+import {
+  MouseUpEvent,
+  UnitSelectionEvent,
+} from "../../../src/client/InputHandler";
+import { MoveWarshipIntentEvent } from "../../../src/client/Transport";
+import { armOrder, UIState } from "../../../src/client/UIState";
 
 describe("WarshipSelectionController", () => {
   let game: any;
@@ -92,5 +98,81 @@ describe("WarshipSelectionController", () => {
     } as unknown as UnitSelectionEvent);
     expect(ui["multiSelectedWarships"]).toEqual(units);
     expect(ui["selectedUnit"]).toBeNull();
+  });
+
+  describe("SovNation: with something else going on", () => {
+    const me = { id: () => 1 };
+    const ship = (id: number, alive = () => true) => ({
+      id: () => id,
+      isActive: alive,
+      tile: () => 5,
+      owner: () => me,
+    });
+
+    function atSea(ui: Partial<UIState>, ships = [ship(7)]) {
+      const bus = new EventBus();
+      const moves: MoveWarshipIntentEvent[] = [];
+      const selections: UnitSelectionEvent[] = [];
+      const controller = new WarshipSelectionController(
+        {
+          ...game,
+          myPlayer: () => me,
+          isValidCoord: () => true,
+          isWater: () => true,
+          ref: () => 5,
+          units: () => ships,
+          manhattanDist: () => 0,
+        },
+        bus,
+        {
+          onGlobe: () => false,
+          screenToWorldCoordinates: () => ({ x: 1, y: 1 }),
+        } as any,
+        view,
+        ui as UIState,
+      );
+      controller.init();
+      bus.on(MoveWarshipIntentEvent, (e) => moves.push(e));
+      bus.on(UnitSelectionEvent, (e) => selections.push(e));
+      const click = () => bus.emit(new MouseUpEvent(1, 1));
+      return { bus, controller, moves, selections, click };
+    }
+
+    it("leaves ships alone when the click places a unit or an order", () => {
+      const ui = { ghostStructure: null } as UIState;
+      const { bus, moves, selections, click } = atSea(ui);
+      ui.ghostStructure = "Atom Bomb" as UIState["ghostStructure"];
+      click();
+      ui.ghostStructure = null;
+      armOrder(ui, "fleet");
+      click();
+      expect(selections).toHaveLength(0);
+
+      // A ship already selected doesn't sail into the blast either.
+      bus.emit(new UnitSelectionEvent(ship(7) as any, true));
+      click();
+      expect(moves).toHaveLength(0);
+      armOrder(ui, null);
+      click();
+      expect(moves.map((m) => m.unitIds)).toEqual([[7]]);
+    });
+
+    it("lets go of the selection when its last ship sinks", () => {
+      let alive = true;
+      const lost = ship(7, () => alive);
+      const { bus, controller, selections } = atSea(
+        { ghostStructure: null },
+        [],
+      );
+      bus.emit(new UnitSelectionEvent(lost as any, true));
+      controller.tick();
+      expect(selections).toHaveLength(1);
+      alive = false;
+      controller.tick();
+      expect(selections).toHaveLength(2);
+      expect(selections[1].isSelected).toBe(false);
+      controller.tick();
+      expect(selections).toHaveLength(2);
+    });
   });
 });

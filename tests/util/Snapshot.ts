@@ -155,6 +155,7 @@ const DERIVED_FIELDS = new Set<string>([
   "ghostPathsCache",
   // PlayerImpl
   "lastSentUpdate",
+  "noFactoryAt", // PortExecution: a restored port looks for one again
   "_mayBeUnsettled", // a restore has the structures looked over once more
   "unitsByType",
   "unitsByTypeVersion",
@@ -162,6 +163,14 @@ const DERIVED_FIELDS = new Set<string>([
   "myUnitsOwnedMemo",
   "nearbyMemo",
   "touching",
+  // WaterManager: a head start on the next ice, made again or done without,
+  // and what tells whether it still holds
+  "nextIce",
+  // GameImpl, FarmExecution: read again from the calendar
+  "closedGroundTick",
+  "wetSeason",
+  "day",
+  "shutVersion",
   // GameMapImpl: keys nearbyMemo, emptied with it
   "crossingVersion_",
   // MilitaryBridgeExecution: when it last looked at its lanes, which are
