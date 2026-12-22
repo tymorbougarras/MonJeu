@@ -285,7 +285,7 @@ export interface Unit extends UnitLike {
   isMarkedForDeletion(): boolean;
   markForDeletion(): void;
   isOverdueDeletion(): boolean;
-  delete(displayMessage?: boolean, destroyer?: Player): void;
+  delete(displayMessage?: boolean, destroyer?: Player, by?: Unit): void;
   tile(): TileRef;
   lastTile(): TileRef;
   move(tile: TileRef): void;
@@ -332,7 +332,7 @@ export interface Unit extends UnitLike {
   health(): number;
   /** Effective max health, including any warship veterancy bonus. */
   maxHealth(): number;
-  modifyHealth(delta: number, attacker?: Player): void;
+  modifyHealth(delta: number, attacker?: Player, by?: Unit): void;
 
   // Warship veterancy
   /** Current veterancy level from warshipState (0 for non-warships). */
