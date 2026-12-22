@@ -1,4 +1,8 @@
-import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
+import {
+  FootCrossings,
+  GameMap,
+  TileRef,
+} from "@sovnation/engine-api/game/GameMap";
 import {
   Cell,
   ColoredTeams,
@@ -40,6 +44,7 @@ import {
 } from "@sovnation/engine-api/Schemas";
 import { ATTACK_INDEX_SENT } from "@sovnation/engine-api/StatsSchemas";
 import { renderNumber } from "@sovnation/engine-lib/Format";
+import type { FootWays } from "@sovnation/engine-lib/game/FootWays";
 import { GameMapImpl } from "@sovnation/engine-lib/game/GameMapImpl";
 import {
   MotionPlanRecord,
@@ -100,6 +105,7 @@ import {
   PlayerIdentity,
   Unit,
 } from "./Game";
+import { iceGaveWay } from "./IceDecks";
 import { endDueAgreements } from "./Peace";
 import { PlayerImpl } from "./PlayerImpl";
 import { RailNetwork } from "./RailNetwork";
@@ -1670,6 +1676,14 @@ export class GameImpl implements Game {
   waterVersion(): number {
     return this._map.waterVersion();
   }
+  waterVersionIn(
+    minX: number,
+    minY: number,
+    maxX: number,
+    maxY: number,
+  ): number {
+    return this._map.waterVersionIn(minX, minY, maxX, maxY);
+  }
   terrainVersion(): number {
     return this._map.terrainVersion();
   }
@@ -1678,6 +1692,9 @@ export class GameImpl implements Game {
   }
   setCrossings(links: ReadonlyMap<TileRef, readonly TileRef[]>): void {
     this._map.setCrossings(links);
+  }
+  setFootWays(ways: FootCrossings): void {
+    this._map.setFootWays(ways);
   }
   crossingVersion(): number {
     return this._map.crossingVersion();
@@ -1879,7 +1896,16 @@ export class GameImpl implements Game {
       tile,
       by,
     });
+    const ways = this._waterManager.footWays();
+    const cut = ways?.update(cells) ?? [];
+    if (cut.length > 0) {
+      this._map.setFootWays(ways!);
+      iceGaveWay(this, ways!, cut, tile);
+    }
     return true;
+  }
+  footWays(): FootWays | null {
+    return this._waterManager.footWays();
   }
   isSolidIce(tile: TileRef): boolean {
     return this._waterManager.isSolidIce(tile);

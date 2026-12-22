@@ -8,6 +8,7 @@ import { CellDistances, HeldCells } from "./ArmyCells";
 import { ArmyPull, type PullState } from "./ArmyPull";
 import { bridges } from "./Bridges";
 import type { Game, Player } from "./Game";
+import { iceDecks } from "./IceDecks";
 import { worldEvents } from "./WorldEventState";
 
 /**
@@ -444,6 +445,33 @@ export class ArmyField {
     for (const { cells, holder } of bridges(this.mg).decks()) {
       this.changeDeck(cells, 0, holder);
     }
+    for (const { cells, holder } of iceDecks(this.mg).held()) {
+      this.changeDeck(cells, 0, holder);
+    }
+  }
+
+  /**
+   * The ice gives way under these cells: `p`'s troops there with no land
+   * under their feet are lost. Returns how many.
+   */
+  drown(p: Player, cells: readonly number[]): number {
+    const f = this.players.get(p.smallID());
+    if (f === undefined || !this.landBuilt) return 0;
+    let lost = 0;
+    for (const c of cells) {
+      if (f.land.has(c)) continue;
+      const m = f.rest.get(c);
+      if (m !== undefined) {
+        lost += m;
+        f.rest.delete(c);
+        f.stay.delete(c);
+      }
+      for (const o of f.orders) {
+        lost += o.carried.get(c) ?? 0;
+        o.carried.delete(c);
+      }
+    }
+    return lost >= 1 ? p.removeTroops(lost) : 0;
   }
 
   ensureLand(): void {
@@ -1643,21 +1671,19 @@ export class ArmyField {
         else if (isFriend(o)) seen |= Facing.Ally;
         else seen |= Facing.Enemy;
       }
+      // An open bridge, or the ice, is a border like any other.
+      const over = map.crossings(t);
+      for (let i = 0; i < over.length; i++) {
+        const o = map.ownerID(over[i]);
+        if (o === me) continue;
+        if (o === 0) seen |= Facing.Wild;
+        else if (isFriend(o)) seen |= Facing.Ally;
+        else seen |= Facing.Enemy;
+      }
       if (seen === before) return;
       if (before === 0) cells.push(c);
       facing[c] = seen;
     });
-    // An open bridge is a border like any other.
-    for (const { near, far } of bridges(this.mg).open()) {
-      const mine = map.ownerID(near) === me ? near : far;
-      if (map.ownerID(mine) !== me) continue;
-      const o = map.ownerID(mine === near ? far : near);
-      if (o === me) continue;
-      const c = this.cellOf(mine);
-      if (facing[c] === 0) cells.push(c);
-      facing[c] |=
-        o === 0 ? Facing.Wild : isFriend(o) ? Facing.Ally : Facing.Enemy;
-    }
     cells.sort((a, b) => a - b);
     const enemy: number[] = [];
     const wild: number[] = [];

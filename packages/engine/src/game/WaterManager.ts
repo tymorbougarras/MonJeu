@@ -1,7 +1,9 @@
 import { authoredTerrain } from "@sovnation/engine-api/EditorCommands";
 import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
+import { FootWays } from "@sovnation/engine-lib/game/FootWays";
 import { GameMapImpl } from "@sovnation/engine-lib/game/GameMapImpl";
 import type { ByHalf, Season } from "@sovnation/engine-lib/game/Seasons";
+import { BOMB_RADIUS } from "@sovnation/engine-lib/game/StrikeRules";
 import { deriveTerrain } from "@sovnation/engine-lib/mapgen/DeriveTerrain";
 import {
   countLandTiles,
@@ -30,8 +32,14 @@ import { DebugSpan } from "../utilities/DebugSpan";
 import { type ClosedWater, NOTHING_CLOSED, SeaChart } from "./SeaChart";
 
 const WATER_GRAPH_REBUILD_INTERVAL = 20;
-/** SovNation: ships behind an icebreaker get its channel at most this often. */
+/** SovNation: ships get the hole a bomb made in the ice at most this often. */
 const OPEN_CRACKS_INTERVAL = 20;
+/**
+ * The channel a ship leaves behind it opens to the others less often: it grows
+ * at every step the ship makes, and the routes of a whole sea are worked out
+ * again each time. The ship itself doesn't wait for it.
+ */
+const OPEN_WAKES_INTERVAL = 100;
 
 // Max BFS hops from a coastline that can affect a magnitude value:
 // magnitude = ceil(dist / 2) capped at 31, so 62 hops.
@@ -89,7 +97,9 @@ export class WaterManager {
   private readonly seaMini: GameMap;
   /** Closed besides the winter's ice: see closeWater(). */
   private closed: ClosedWater = NOTHING_CLOSED;
-  private cracksOpenedAt = -OPEN_CRACKS_INTERVAL;
+  private cracksOpenedAt = -OPEN_WAKES_INTERVAL;
+  /** Whether a bomb is among what broke the ice since. */
+  private wideCracks = false;
   /** Whether _miniWaterCC grew since it was last labeled from nothing. */
   private componentsGrew = false;
   /**
@@ -99,6 +109,9 @@ export class WaterManager {
   private summerSeas: ConnectedComponents | null = null;
   private summerGraph: AbstractGraph | null = null;
   private summerHPA: AStarWaterHierarchical | null = null;
+  private foot: FootWays | null = null;
+  private readonly nearBuf: TileRef[] = [0, 0, 0, 0];
+  private readonly farBuf: TileRef[] = [0, 0, 0, 0];
 
   /** @param season - the season the game begins in, null without seasons. */
   constructor(
@@ -123,6 +136,7 @@ export class WaterManager {
     }
     // The ice of that day, before anything is worked out from it.
     const frozen = this.chart?.update(season!.ice, this.closed);
+    this.surveyFootWays();
     if (!disableNavMesh) {
       this._miniWaterCC = new ConnectedComponents(this.seaMini);
       this._miniWaterCC.initialize();
@@ -132,6 +146,27 @@ export class WaterManager {
         this._miniWaterGraph,
         { cachePaths: true, scratch: this._builderBFS! },
       );
+    }
+  }
+
+  /** Where armies may walk over the water, null in a game without seasons. */
+  footWays(): FootWays | null {
+    return this.foot;
+  }
+
+  /** Finds them on the land as it is now, and opens those it can. */
+  private surveyFootWays(): void {
+    const chart = this.chart;
+    if (chart === null) return;
+    this.foot = new FootWays(this.map, (tile) => chart.bearsArmy(tile));
+    this.foot.update(null);
+    this.map.setFootWays(this.foot);
+  }
+
+  /** The water changed at these tiles of the half-size map. */
+  private walkAgain(cells: Iterable<TileRef>): void {
+    if (this.foot !== null && this.foot.update(cells).length > 0) {
+      this.map.setFootWays(this.foot);
     }
   }
 
@@ -183,6 +218,7 @@ export class WaterManager {
       brokenCells: Uint32Array.from(this.chart?.brokenCells() ?? []),
       freshCracks: Uint32Array.from(this.chart?.freshCracks() ?? []),
       cracksOpenedAt: this.cracksOpenedAt,
+      wideCracks: this.wideCracks,
     };
   }
 
@@ -225,6 +261,9 @@ export class WaterManager {
         frozen = true;
       }
       this.cracksOpenedAt = s.cracksOpenedAt;
+      this.wideCracks = s.wideCracks;
+      this.foot!.update(null);
+      this.map.setFootWays(this.foot!);
     }
     if ((frozen || s.components !== null) && this._miniWaterCC !== null) {
       if (s.components !== null) {
@@ -308,6 +347,7 @@ export class WaterManager {
         );
       }
       DebugSpan.end("hpa");
+      this.surveyFootWays();
       DebugSpan.end("WaterManager:rebuildWaterGraph");
       this._waterGraphVersion++;
     }
@@ -333,7 +373,9 @@ export class WaterManager {
    * would have thawed. Returns the tiles of the half-size map it broke.
    */
   breakIce(tile: TileRef, radius: number): TileRef[] {
-    return this.chart?.crack(tile, radius) ?? [];
+    const cells = this.chart?.crack(tile, radius) ?? [];
+    this.wideCracks ||= cells.length > 0 && radius >= BOMB_RADIUS;
+    return cells;
   }
 
   /**
@@ -345,11 +387,13 @@ export class WaterManager {
     if (
       chart === null ||
       chart.freshCracks().size === 0 ||
-      currentTick - this.cracksOpenedAt < OPEN_CRACKS_INTERVAL
+      currentTick - this.cracksOpenedAt <
+        (this.wideCracks ? OPEN_CRACKS_INTERVAL : OPEN_WAKES_INTERVAL)
     ) {
       return;
     }
     this.cracksOpenedAt = currentTick;
+    this.wideCracks = false;
     DebugSpan.start("WaterManager:openCracks");
     const changed = chart.openCracks();
     if (changed.size > 0) {
@@ -392,6 +436,7 @@ export class WaterManager {
     DebugSpan.start("WaterManager:freeze");
     const changed = chart.update(levels, this.closed);
     if (changed.size > 0) {
+      this.walkAgain(changed);
       (this.map as GameMapImpl).touchWater();
       if (this._miniWaterCC !== null) {
         this._miniWaterCC.initialize();
@@ -559,43 +604,32 @@ export class WaterManager {
 
   hasWaterComponent(tile: TileRef, component: number): boolean {
     // Permissive fallback for tests with disableNavMesh
-    if (!this._miniWaterGraph) return true;
+    const graph = this._miniWaterGraph;
+    if (!graph) return true;
 
+    // Asked for thousands of ports a second: no array is made here.
     const mini = this.seaMini;
-    const miniX = Math.floor(this.map.x(tile) / 2);
-    const miniY = Math.floor(this.map.y(tile) / 2);
-    const miniTile = mini.ref(miniX, miniY);
+    const w = this.map.width();
+    const x = tile % w;
+    const miniTile = mini.ref(x >> 1, ((tile - x) / w) >> 1);
+    const isIn = (t: TileRef) =>
+      mini.isWater(t) && graph.getComponentId(t) === component;
 
     // Check miniTile itself (shore in full map may be water in minimap)
-    if (
-      mini.isWater(miniTile) &&
-      this._miniWaterGraph.getComponentId(miniTile) === component
-    ) {
-      return true;
-    }
+    if (isIn(miniTile)) return true;
 
     // Check neighbors
-    for (const n of mini.neighbors(miniTile)) {
-      if (
-        mini.isWater(n) &&
-        this._miniWaterGraph.getComponentId(n) === component
-      ) {
-        return true;
-      }
-    }
+    const near = this.nearBuf;
+    const n = mini.neighbors4(miniTile, near);
+    for (let i = 0; i < n; i++) if (isIn(near[i])) return true;
 
     // Extended search: check 2-hop neighbors for narrow straits
     if (this.isClosedCell(miniTile)) return false;
-    for (const n of mini.neighbors(miniTile)) {
-      if (this.isClosedCell(n)) continue;
-      for (const n2 of mini.neighbors(n)) {
-        if (
-          mini.isWater(n2) &&
-          this._miniWaterGraph.getComponentId(n2) === component
-        ) {
-          return true;
-        }
-      }
+    const far = this.farBuf;
+    for (let i = 0; i < n; i++) {
+      if (this.isClosedCell(near[i])) continue;
+      const m = mini.neighbors4(near[i], far);
+      for (let j = 0; j < m; j++) if (isIn(far[j])) return true;
     }
     return false;
   }
@@ -1498,6 +1532,7 @@ export const WaterManagerSnapshot = snapshotType({
       brokenCells: new Uint32Array(),
       freshCracks: new Uint32Array(),
       cracksOpenedAt: 0,
+      wideCracks: false,
     }),
   },
   schema: z.object({
@@ -1525,6 +1560,7 @@ export const WaterManagerSnapshot = snapshotType({
     brokenCells: zTiles(),
     freshCracks: zTiles(),
     cracksOpenedAt: zInt(),
+    wideCracks: z.boolean(),
   }),
 });
 export type WaterManagerState = z.infer<typeof WaterManagerSnapshot.schema>;

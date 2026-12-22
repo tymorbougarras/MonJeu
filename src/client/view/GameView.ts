@@ -1,4 +1,8 @@
-import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
+import {
+  FootCrossings,
+  GameMap,
+  TileRef,
+} from "@sovnation/engine-api/game/GameMap";
 import {
   Cell,
   formatPlayerDisplayName,
@@ -1139,6 +1143,14 @@ export class GameView implements GameLike {
   waterVersion(): number {
     return this._map.waterVersion();
   }
+  waterVersionIn(
+    minX: number,
+    minY: number,
+    maxX: number,
+    maxY: number,
+  ): number {
+    return this._map.waterVersionIn(minX, minY, maxX, maxY);
+  }
   terrainVersion(): number {
     return this._map.terrainVersion();
   }
@@ -1151,6 +1163,9 @@ export class GameView implements GameLike {
   /** SovNation: whether there is unbroken ice on the water at `tile`. */
   isSolidIce(tile: TileRef): boolean {
     return this.seaIce.isSolid(tile);
+  }
+  setFootWays(ways: FootCrossings): void {
+    this._map.setFootWays(ways);
   }
   crossingVersion(): number {
     return this._map.crossingVersion();

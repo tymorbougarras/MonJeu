@@ -1,4 +1,8 @@
-import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
+import {
+  FootCrossings,
+  GameMap,
+  TileRef,
+} from "@sovnation/engine-api/game/GameMap";
 import { Cell, TerrainType } from "@sovnation/engine-api/game/GameTypes";
 import { z } from "zod";
 import {
@@ -10,6 +14,8 @@ import {
 } from "../snapshot/SnapshotType";
 import { TileSet } from "./TileSet";
 
+/** Squares of the map 32 tiles wide, for waterVersionIn(). */
+const STAMP_SHIFT = 5;
 const NO_CROSSING: readonly TileRef[] = [];
 
 export class GameMapImpl implements GameMap {
@@ -170,9 +176,48 @@ export class GameMapImpl implements GameMap {
   /**
    * SovNation: tells whoever keyed on waterVersion() that the way ships may
    * go changed though no water came: the sea froze or thawed (SeaChart).
+   * `where` is where it did, for waterVersionIn().
    */
-  touchWater(): void {
-    this.waterVersion_++;
+  touchWater(where?: Iterable<TileRef>): void {
+    this.waterFloor = ++this.waterVersion_;
+    if (where === undefined) {
+      this.waterFloor = this.waterVersion_;
+      return;
+    }
+    if (this.waterStamps === null) {
+      const across = (this.width_ >> STAMP_SHIFT) + 1;
+      const down = (this.height_ >> STAMP_SHIFT) + 1;
+      this.waterStamps = new Uint32Array(across * down);
+    }
+    const across = (this.width_ >> STAMP_SHIFT) + 1;
+    for (const ref of where) {
+      const x = ref % this.width_;
+      const y = (ref - x) / this.width_;
+      const block = (y >> STAMP_SHIFT) * across + (x >> STAMP_SHIFT);
+      this.waterStamps[block] = this.waterVersion_;
+    }
+  }
+
+  /** By squares of the map: the waterVersion() of its last change there. */
+  private waterStamps: Uint32Array | null = null;
+  /** The version of the last change that may have been anywhere. */
+  private waterFloor = 0;
+
+  waterVersionIn(
+    minX: number,
+    minY: number,
+    maxX: number,
+    maxY: number,
+  ): number {
+    let last = this.waterFloor;
+    if (this.waterStamps === null) return last;
+    const across = (this.width_ >> STAMP_SHIFT) + 1;
+    for (let y = minY >> STAMP_SHIFT; y <= maxY >> STAMP_SHIFT; y++) {
+      for (let x = minX >> STAMP_SHIFT; x <= maxX >> STAMP_SHIFT; x++) {
+        last = Math.max(last, this.waterStamps[y * across + x]);
+      }
+    }
+    return last;
   }
 
   /**
@@ -197,17 +242,28 @@ export class GameMapImpl implements GameMap {
   }
 
   private crossings_: ReadonlyMap<TileRef, readonly TileRef[]> = new Map();
+  private footWays: FootCrossings | null = null;
   private crossingVersion_ = 0;
 
   crossings(ref: TileRef): readonly TileRef[] {
     // Asked for every border tile: no bridge anywhere costs nothing.
-    return this.crossings_.size === 0
-      ? NO_CROSSING
-      : (this.crossings_.get(ref) ?? NO_CROSSING);
+    const over =
+      this.crossings_.size === 0
+        ? NO_CROSSING
+        : (this.crossings_.get(ref) ?? NO_CROSSING);
+    if (this.footWays === null) return over;
+    const across = this.footWays.across(ref);
+    if (across.length === 0) return over;
+    return over.length === 0 ? across : [...over, ...across];
   }
 
   setCrossings(links: ReadonlyMap<TileRef, readonly TileRef[]>): void {
     this.crossings_ = links;
+    this.crossingVersion_++;
+  }
+
+  setFootWays(ways: FootCrossings): void {
+    this.footWays = ways;
     this.crossingVersion_++;
   }
 
@@ -297,7 +353,9 @@ export class GameMapImpl implements GameMap {
     this.noteTerrainEdit(ref);
     this.terrain[ref] = value;
     const landBit = 1 << GameMapImpl.IS_LAND_BIT;
-    if (((old ^ value) & landBit) !== 0) this.waterVersion_++;
+    if (((old ^ value) & landBit) !== 0) {
+      this.waterFloor = ++this.waterVersion_;
+    }
     // The map files count passable land only.
     const passable = (b: number) =>
       (b & landBit) !== 0 &&
@@ -790,6 +848,7 @@ export class GameMapImpl implements GameMap {
     }
     this.numLandTiles_ = s.numLandTiles;
     this.waterVersion_ = s.waterVersion;
+    this.waterFloor = s.waterVersion;
     this._numTilesWithFallout = s.numTilesWithFallout;
   }
 }
