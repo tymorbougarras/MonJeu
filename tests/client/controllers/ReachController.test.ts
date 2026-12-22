@@ -7,6 +7,12 @@ import {
   MouseMoveEvent,
   UnitSelectionEvent,
 } from "../../../src/client/InputHandler";
+import {
+  GUN_RING,
+  GUN_SHORE,
+  GUN_SIDE_SHIFT,
+  type GunSquare,
+} from "../../../src/client/render/frame/derive/GunWaters";
 import type { Zone } from "../../../src/client/render/gl/passes/ZonePass";
 import type { UIState } from "../../../src/client/UIState";
 
@@ -14,6 +20,7 @@ const WIDE = 1000;
 
 describe("ReachController", () => {
   let zones: readonly Zone[];
+  let squares: readonly GunSquare[];
   let ui: UIState;
   let eventBus: EventBus;
   let controller: ReachController;
@@ -27,6 +34,8 @@ describe("ReachController", () => {
     isFriendly: () => false,
     cosmetics: {},
     displayName: () => `Country ${id}`,
+    isAlive: () => true,
+    peaceUntil: () => 0,
   });
   const me = country(1);
   const foe = country(2);
@@ -53,6 +62,7 @@ describe("ReachController", () => {
     unit(3, UnitType.DefensePost, 600, me),
     unit(4, UnitType.DefensePost, 700, foe),
     unit(5, UnitType.City, 800, foe),
+    unit(6, UnitType.CoastalBattery, 900, foe),
   ];
   /** The names written on the map. */
   const names = () => document.querySelector(".sov-carrier-tags")?.textContent;
@@ -68,6 +78,7 @@ describe("ReachController", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["performance"] });
     zones = [];
+    squares = [];
     ui = { attackRatio: 0.2, ghostStructure: null } as UIState;
     eventBus = new EventBus();
     controller = new ReachController(
@@ -78,6 +89,15 @@ describe("ReachController", () => {
         x: (t: number) => t % WIDE,
         y: (t: number) => Math.floor(t / WIDE),
         isValidCoord: () => true,
+        // The shore runs along y 100, the sea north of it.
+        width: () => WIDE,
+        height: () => 200,
+        ref: (x: number, y: number) => y * WIDE + x,
+        isShore: (t: number) => Math.floor(t / WIDE) === 100,
+        isWater: (t: number) => t < 100 * WIDE,
+        ownerID: () => 2,
+        terrainVersion: () => 0,
+        ticks: () => 1000,
         config: () => ({ defensePostRange: () => 30 }),
       } as never,
       eventBus,
@@ -89,6 +109,7 @@ describe("ReachController", () => {
       } as never,
       {
         setZones: (_: string, z: readonly Zone[]) => (zones = z),
+        updateGunWaters: (_: string, s: readonly GunSquare[]) => (squares = s),
       } as never,
       ui,
     );
@@ -148,6 +169,20 @@ describe("ReachController", () => {
     ui.ghostStructure = UnitType.DefensePost;
     controller.tick();
     expect(circles()).toEqual([600]);
+  });
+
+  it("lights the coast of the battery the pointer rests on, with no circle", () => {
+    point(900);
+    rest();
+    expect(zones).toEqual([]);
+    const lit = squares.flatMap((s) => [...(s.tiles ?? [])]);
+    expect(lit.filter((b) => (b & GUN_RING) === GUN_SHORE)).toHaveLength(81);
+    expect(lit.every((b) => b === 0 || ((b >> GUN_SIDE_SHIFT) & 3) === 1)).toBe(true);
+    squares = [];
+    point(250);
+    controller.tick();
+    expect(squares.length).toBeGreaterThan(0);
+    expect(squares.every((s) => s.tiles === null)).toBe(true);
   });
 
   it("draws nothing round what has no reach", () => {
