@@ -1,3 +1,4 @@
+import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -16,7 +17,7 @@ describe("ChatModal quick chat shortcut", () => {
   let alive: boolean;
   let tileOwner: object;
   const myPlayer = { isPlayer: () => true, isAlive: () => alive };
-  const otherPlayer = { isPlayer: () => true };
+  const otherPlayer = { isPlayer: () => true, type: () => PlayerType.Human };
   const unowned = { isPlayer: () => false };
 
   beforeEach(() => {
