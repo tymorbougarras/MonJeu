@@ -383,7 +383,7 @@ export class TransportShipExecution implements Execution {
       this.tollAvoider(),
     );
     switch (result.status) {
-      case PathStatus.COMPLETE:
+      case PathStatus.COMPLETE: {
         // The first boats of a landing may have taken this beach already: the
         // next ones widen the foothold and fight on.
         const ours = this.mg.owner(this.dst) === this.attacker;
@@ -485,6 +485,7 @@ export class TransportShipExecution implements Execution {
           .stats()
           .boatArriveTroops(this.attacker, this.target, this.boat.troops());
         return;
+      }
       case PathStatus.NEXT:
         this.boat.move(result.node);
         break;
