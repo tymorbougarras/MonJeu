@@ -47,7 +47,9 @@ describe("Nation warships keep gold for nukes", () => {
       {
         nukeFund: () => kept,
         keptFromBombs: () => kept,
+        savesForBomb: () => false,
         spendNukeFund: () => {},
+        spend: () => {},
       },
     );
     const spy = vi.spyOn(game, "addExecution");

@@ -65,7 +65,8 @@ export interface Blast {
   tag?: number;
 }
 
-interface Live extends Blast {
+export interface LiveBlast extends Blast {
+  /** Seconds on the effects' clock (`nowS`); it may still be to come. */
   born: number;
   seed: number;
 }
@@ -84,7 +85,7 @@ export class BlastPass {
   private buf: WebGLBuffer;
   private quad: WebGLBuffer;
   private readonly data: Float32Array;
-  private live: Live[] = [];
+  private live: LiveBlast[] = [];
   private limit: number;
   private seeds = 0;
 
@@ -160,7 +161,7 @@ export class BlastPass {
   ): void {
     if (this.live.length === 0) return;
     const now = this.nowS();
-    this.live = this.live.filter((b) => now - b.born < b.life);
+    this.forget(now);
     const shown = this.live.filter(
       (b) => now >= b.born && LAYER[b.kind] < 0 === low,
     );
@@ -198,6 +199,17 @@ export class BlastPass {
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
     gl.bindVertexArray(null);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  }
+
+  /** Every blast on the map now, to be shown elsewhere too. */
+  get burning(): readonly LiveBlast[] {
+    this.forget(this.nowS());
+    return this.live;
+  }
+
+  /** Those that are over make room. */
+  private forget(now: number): void {
+    this.live = this.live.filter((b) => now - b.born < b.life);
   }
 
   /** Live blasts (for tests). */

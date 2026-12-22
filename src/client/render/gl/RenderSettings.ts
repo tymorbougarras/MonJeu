@@ -195,13 +195,12 @@ export interface RenderSettings {
     /** Icon size multiplier when zoomed out past dotsZoomThreshold. */
     dotScale: number;
     iconScaleFactorZoomedOut: number;
-    /**
-     * Zoom level at which structures begin growing with the canvas.
-     * Below this zoom, structures stay at a fixed screen size (capped).
-     * Above this zoom, they grow proportionally to zoom — i.e. world-anchored,
-     * so they cover a fixed area of the map.
-     */
-    iconGrowZoom: number;
+    /** Up close, a token becomes a pin at its building's foot: its size. */
+    pinScale: number;
+    /** Between these two zooms. */
+    pinFromZoom: number;
+    pinAtZoom: number;
+    /** By unit type; "Resource" for all the resource sites. */
     shapes: Record<string, { scale: number; iconFill: number }>;
     highlightOutlineWidth: number;
     highlightDimAlpha: number;
@@ -233,9 +232,6 @@ export interface RenderSettings {
     healthBarW: number;
     healthBarH: number;
     healthBarOffsetY: number;
-    progressBarW: number;
-    progressBarH: number;
-    progressBarOffsetY: number;
     borderWidth: number;
     threshold1: number;
     threshold2: number;
@@ -252,12 +248,8 @@ export interface RenderSettings {
     colorGreenR: number;
     colorGreenG: number;
     colorGreenB: number;
-    // Warship veterancy rank pips (gold lines at the sprite's bottom-right)
-    veterancyPipW: number;
-    veterancyPipH: number;
-    veterancyPipGap: number;
-    veterancyPipOffsetX: number;
-    veterancyPipOffsetY: number;
+    // Rank pips of a veteran ship
+    veterancyPipSize: number;
     veterancyR: number;
     veterancyG: number;
     veterancyB: number;

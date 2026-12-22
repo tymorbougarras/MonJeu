@@ -205,6 +205,67 @@ describe("Nation nuke targeting", () => {
     },
   );
 
+  /** The nation hates `victim`, who holds most of the map with a city in its middle. */
+  async function setupRich(difficulty: Difficulty, victim: string) {
+    const { game, nation, human } = await setupDuel(true, difficulty);
+    const other = game.player("other_id");
+    const target = game.player(victim);
+    conquerRect(game, target, 60, 60, 200, 200);
+    target.buildUnit(UnitType.City, game.ref(130, 130), {});
+    target.addTroops(100_000);
+    nation.updateRelation(target, -100);
+    return { game, nation, human, other };
+  }
+
+  it.each([
+    [Difficulty.Easy, "other_id", UnitType.HydrogenBomb],
+    [Difficulty.Easy, "human_id", UnitType.AtomBomb],
+    [Difficulty.Medium, "human_id", UnitType.HydrogenBomb],
+  ])(
+    "%s, rich enough for a hydrogen bomb, sends %s a %s",
+    async (difficulty, victim, bomb) => {
+      const { game, nation } = await setupRich(difficulty, victim);
+      expect(launchNukes(game, nation).map((n) => n.type())).toEqual([bomb]);
+    },
+  );
+
+  it("Easy answers with a hydrogen bomb the person who attacks it", async () => {
+    const { game, nation, human } = await setupRich(
+      Difficulty.Easy,
+      "human_id",
+    );
+    vi.spyOn(nation, "incomingAttacks").mockReturnValue([
+      {
+        attacker: () => human,
+        troops: () => 100_000,
+        isActive: () => true,
+        retreating: () => false,
+      } as never,
+    ]);
+    expect(launchNukes(game, nation).map((n) => n.type())).toEqual([
+      UnitType.HydrogenBomb,
+    ]);
+  });
+
+  // The rim of the blast lies 74 tiles around the city, on column 60 at the least
+  it.each([
+    [Difficulty.Easy, 65, UnitType.HydrogenBomb],
+    [Difficulty.Easy, 160, undefined],
+    [Difficulty.Medium, 65, UnitType.HydrogenBomb],
+    [Difficulty.Medium, 160, undefined],
+  ])(
+    "%s lets a hydrogen blast brush a third country, up to column %i: %s",
+    async (difficulty, edge, bomb) => {
+      const { game, nation, human, other } = await setupRich(
+        difficulty,
+        "other_id",
+      );
+      conquerRect(game, human, 50, 0, edge, 200);
+      expect(launchNukes(game, nation)[0]?.type()).toBe(bomb);
+      expect(other.isAlive()).toBe(true);
+    },
+  );
+
   it("uses an atom bomb instead of a hydrogen bomb on a small island", async () => {
     const { game, nation, human } = await setupDuel();
     game.map().forEachTile((tile) => {

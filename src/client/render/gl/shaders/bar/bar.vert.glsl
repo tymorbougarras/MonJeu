@@ -7,8 +7,8 @@ layout(location = 1) in vec3 aInstData;   // x, y, progress
 uniform mat3 uCamera;
 uniform vec2 uBarSize;     // (width, height) in world tiles
 uniform vec2 uBarOffset;   // offset from unit center in tiles
-uniform float uSolid;      // 1.0 = veterancy pip mode (aInstData.z is a stack slot)
-uniform float uPipStride;  // vertical spacing between stacked pips, in tiles
+uniform float uSolid;      // 1.0 = veterancy pip mode (aInstData.z is its place in the row)
+uniform float uPipStride;  // from one pip to the next, in tiles
 
 out vec2 vLocalPos;        // [0, barWidth] x [0, barHeight]
 flat out float vProgress;
@@ -20,8 +20,8 @@ void main() {
 
   vec2 center = vec2(worldX + 0.5, worldY + 0.5);
   vec2 offset = uBarOffset;
-  // In pip mode each instance is one stacked rank bar; raise it by its slot.
-  offset.y -= uSolid * aInstData.z * uPipStride;
+  // In pip mode each instance is one of a row.
+  offset.x += uSolid * aInstData.z * uPipStride;
   vec2 barOrigin = center + offset;
   vec2 worldPos = barOrigin + aPos * uBarSize;
 

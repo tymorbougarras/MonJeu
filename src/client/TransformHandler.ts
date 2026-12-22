@@ -6,7 +6,12 @@ import {
   ZOOM_DELTA_DIVISOR,
   ZoomEvent,
 } from "./InputHandler";
-import { globeAmount, minGlobeZoom } from "./render/gl/utils/Globe";
+import {
+  type FlatCamera,
+  GlobeMotion,
+  type GlobePose,
+} from "./render/gl/globe/GlobeMotion";
+import { prefersReducedMotion } from "./utilities/ReducedMotion";
 import { GameView, PlayerView, UnitView } from "./view";
 
 export class GoToPlayerEvent implements GameEvent {
@@ -31,6 +36,19 @@ export const GOTO_INTERVAL_MS = 16;
 export const CAMERA_MAX_SPEED = 15;
 export const CAMERA_SMOOTHING = 0.03;
 
+/** The farthest the flat map goes, as a share of the zoom it all fits at. */
+const FARTHEST = 0.92;
+/** How hard the wheel must push past an end to change view: less than one
+ *  notch of a mouse, more than the last breath of a trackpad's swipe. */
+const PUSH = 60;
+/** A push is forgotten after this long without the wheel, ms. */
+const PUSH_FORGOTTEN_MS = 350;
+/** How close a dive lands: over the open sea, and on a country, which then
+ *  takes that share of the view. */
+const DIVE_ZOOM = 2.6;
+const COUNTRY_SHARE = 0.42;
+const CLOSEST_DIVE = 4;
+
 export class TransformHandler {
   public scale: number = 1.8;
   private _boundingRect: DOMRect;
@@ -42,6 +60,10 @@ export class TransformHandler {
   private targetScale: number | null = null;
   private intervalID: NodeJS.Timeout | null = null;
   private changed = false;
+  /** The Earth seen from space; null where the map isn't the whole Earth. */
+  private globe: GlobeMotion | null = null;
+  private pushed = 0;
+  private pushedAt = 0;
 
   constructor(
     private game: GameView,
@@ -103,6 +125,11 @@ export class TransformHandler {
   }
 
   worldToCanvasCoordinates(cell: Cell): { x: number; y: number } {
+    if (this.onGlobe()) {
+      const at = this.globe!.locate(cell.x, cell.y, performance.now());
+      // The far side of the world is nowhere on screen.
+      return at?.front ? { x: at.x, y: at.y } : { x: -1e5, y: -1e5 };
+    }
     // Step 1: Convert from Cell coordinates to game coordinates
     // (reverse of Math.floor operation - we'll use the exact values)
     const gameX = cell.x;
@@ -137,12 +164,21 @@ export class TransformHandler {
     return new Cell(Math.floor(f.x), Math.floor(f.y));
   }
 
-  /** Like screenToWorldCoordinates but returns sub-tile precision. */
+  /**
+   * Like screenToWorldCoordinates but returns sub-tile precision. On the
+   * globe, a point beside the ball is out of the map.
+   */
   screenToWorldCoordinatesFloat(
     screenX: number,
     screenY: number,
   ): { x: number; y: number } {
     const canvasCoords = this.screenToCanvasCoordinates(screenX, screenY);
+    if (this.onGlobe()) {
+      const { x, y } = canvasCoords;
+      const at = this.globe!.pick(x, y, performance.now());
+      if (at === null) return { x: -1, y: -1 };
+      return { x: at.u * this.game.width(), y: at.v * this.game.height() };
+    }
     const gameX =
       (canvasCoords.x - this.game.width() / 2) / this.scale +
       this.offsetX +
@@ -174,6 +210,9 @@ export class TransformHandler {
   }
 
   screenBoundingRect(): [Cell, Cell] {
+    if (this.onGlobe()) {
+      return [new Cell(0, 0), new Cell(this.game.width(), this.game.height())];
+    }
     const canvasRect = this.boundingRect();
     const canvasWidth = canvasRect.width;
     const canvasHeight = canvasRect.height;
@@ -222,6 +261,10 @@ export class TransformHandler {
     if (!nameLocation) {
       return;
     }
+    if (this.onGlobe()) {
+      this.diveOnto(event.player, event.zoom);
+      return;
+    }
     this.target = new Cell(nameLocation.x, nameLocation.y);
     this.targetScale = event.zoom ?? null;
     this.intervalID = setInterval(() => this.goTo(), GOTO_INTERVAL_MS);
@@ -229,16 +272,17 @@ export class TransformHandler {
 
   onGoToPosition(event: GoToPositionEvent) {
     this.clearTarget();
+    if (this.dive(event.x, event.y)) return;
     this.target = new Cell(event.x, event.y);
     this.intervalID = setInterval(() => this.goTo(), GOTO_INTERVAL_MS);
   }
 
   onGoToUnit(event: GoToUnitEvent) {
     this.clearTarget();
-    this.target = new Cell(
-      this.game.x(event.unit.lastTile()),
-      this.game.y(event.unit.lastTile()),
-    );
+    const x = this.game.x(event.unit.lastTile());
+    const y = this.game.y(event.unit.lastTile());
+    if (this.dive(x, y)) return;
+    this.target = new Cell(x, y);
     this.intervalID = setInterval(() => this.goTo(), GOTO_INTERVAL_MS);
   }
 
@@ -246,7 +290,11 @@ export class TransformHandler {
     this.clearTarget();
     const player = this.game.myPlayer();
     const nameLocation = player?.nameLocation();
-    if (!nameLocation) return;
+    if (!player || !nameLocation) return;
+    if (this.onGlobe()) {
+      this.diveOnto(player);
+      return;
+    }
     this.target = new Cell(nameLocation.x, nameLocation.y);
     this.intervalID = setInterval(() => this.goTo(), GOTO_INTERVAL_MS);
   }
@@ -313,20 +361,28 @@ export class TransformHandler {
 
   onZoom(event: ZoomEvent) {
     this.clearTarget();
+    if (this.onGlobe()) {
+      if (event.delta < 0 && this.pushing(event.delta)) {
+        this.diveUnder(event.x, event.y);
+      }
+      return;
+    }
     const oldScale = this.scale;
-    // While the map rolls into the globe, each wheel step does less, so
-    // the 2D↔3D unrolling plays out over several steps, not one jump.
-    const rolling =
-      this.globeAmount() > 0 ||
-      this.globeAmountAt(this.scale / (1 + event.delta / ZOOM_DELTA_DIVISOR)) >
-        0;
-    const delta = rolling ? event.delta * 0.35 : event.delta;
-    const zoomFactor = 1 + delta / ZOOM_DELTA_DIVISOR;
+    const zoomFactor = 1 + event.delta / ZOOM_DELTA_DIVISOR;
     this.scale /= zoomFactor;
 
-    // Clamp the scale to prevent extreme zooming. Below the whole flat map
-    // the view rolls up into the globe, down to the whole globe.
-    this.scale = Math.max(this.minScale(), Math.min(20, this.scale));
+    // Clamp the scale to prevent extreme zooming
+    const farthest = this.minScale();
+    if (this.scale < farthest) {
+      // The whole flat map is in view: past it, the Earth seen from space.
+      if (oldScale <= farthest * 1.001 && this.pushing(event.delta)) {
+        this.scale = oldScale;
+        this.riseToGlobe();
+        return;
+      }
+      this.scale = farthest;
+    }
+    this.scale = Math.min(20, this.scale);
 
     const canvasCoords = this.screenToCanvasCoordinates(event.x, event.y);
 
@@ -342,43 +398,169 @@ export class TransformHandler {
     this.offsetY =
       zoomPointY - (canvasCoords.y - this.game.height() / 2) / this.scale;
     this.clampOffsets();
-    this.centerForGlobe();
     this.changed = true;
   }
 
   private minScale(): number {
     const { width, height } = this.boundingRect();
-    return Math.min(
-      0.2,
-      minGlobeZoom(width, height, this.game.width(), this.game.height()),
+    const all = Math.min(
+      width / this.game.width(),
+      height / this.game.height(),
     );
+    const farthest = all * FARTHEST;
+    return this.globe === null ? Math.min(0.2, farthest) : farthest;
   }
 
-  /** How much of the globe is showing (0 = flat map, 1 = whole globe). */
-  globeAmount(): number {
-    return this.globeAmountAt(this.scale);
+  // ------------------------------------------------------------- the globe
+
+  /** Lets the player see this map as a globe (it is the whole Earth). */
+  enableGlobe(): void {
+    this.globe ??= new GlobeMotion();
   }
 
-  private globeAmountAt(scale: number): number {
+  /** Whether the globe shows, whole or on its way. */
+  onGlobe(): boolean {
+    return this.globe !== null && this.globe.active;
+  }
+
+  /** What to draw of it now, in CSS pixels; null for the flat map alone. */
+  globePose(): GlobePose | null {
+    if (!this.onGlobe()) return null;
+    this.shareRoom();
+    this.changed = true;
+    return this.globe!.pose(performance.now());
+  }
+
+  private shareRoom(): void {
     const { width, height } = this.boundingRect();
-    return globeAmount(
-      scale,
-      width,
-      height,
-      this.game.width(),
-      this.game.height(),
-    );
+    this.globe?.setRoom({
+      viewW: width,
+      viewH: height,
+      mapW: this.game.width(),
+      mapH: this.game.height(),
+    });
   }
 
-  /** As the map rolls up into the globe, ease the view to the map's centre. */
-  private centerForGlobe() {
-    const t = this.globeAmount();
-    if (t <= 0) return;
+  /** Whether the wheel has pushed hard enough, that way, to change view. */
+  private pushing(delta: number): boolean {
+    if (this.globe === null) return false;
+    const now = performance.now();
+    if (
+      now - this.pushedAt > PUSH_FORGOTTEN_MS ||
+      Math.sign(delta) !== Math.sign(this.pushed)
+    ) {
+      this.pushed = 0;
+    }
+    this.pushedAt = now;
+    this.pushed += delta;
+    if (Math.abs(this.pushed) < PUSH) return false;
+    this.pushed = 0;
+    return true;
+  }
+
+  private riseToGlobe(): void {
+    if (this.globe === null) return;
+    this.shareRoom();
+    const flat = this.flatCamera();
+    const home = this.game.myPlayer()?.nameLocation() ?? flat;
+    const now = performance.now();
+    if (prefersReducedMotion()) this.globe.appear(home, now);
+    else this.globe.enter(flat, home, now);
+    this.changed = true;
+  }
+
+  /** The flat map as it stands: the tile in the middle, and the zoom. */
+  flatCamera(): FlatCamera {
     const { width, height } = this.boundingRect();
-    const cx = -(width - this.game.width()) / (2 * this.scale);
-    const cy = -(height - this.game.height()) / (2 * this.scale);
-    this.offsetX += (cx - this.offsetX) * t;
-    this.offsetY += (cy - this.offsetY) * t;
+    const mapW = this.game.width();
+    const mapH = this.game.height();
+    return {
+      x: this.offsetX + mapW / 2 + (width - mapW) / (2 * this.scale),
+      y: this.offsetY + mapH / 2 + (height - mapH) / (2 * this.scale),
+      zoom: this.scale,
+    };
+  }
+
+  /**
+   * From the globe down onto a tile; true when that is where we were. The
+   * flat map is put in its place at once, under the ball.
+   */
+  dive(x: number, y: number, zoom?: number): boolean {
+    if (this.globe === null || !this.globe.active) return false;
+    if (this.globe.phase === "leaving") return true;
+    this.shareRoom();
+    const globe = this.globe;
+    const land = () => {
+      this.place(x, y, zoom ?? this.minScale() * DIVE_ZOOM);
+      this.clampOffsets();
+    };
+    if (prefersReducedMotion()) {
+      globe.stop();
+      land();
+    } else {
+      land();
+      globe.leave(this.flatCamera(), performance.now());
+    }
+    this.changed = true;
+    return true;
+  }
+
+  /** Down onto a country, close enough for it to fill much of the view. */
+  private diveOnto(player: PlayerView, zoom?: number): boolean {
+    const at = player.nameLocation();
+    if (!at) return false;
+    return this.dive(at.x, at.y, zoom ?? this.countryZoom(player));
+  }
+
+  private countryZoom(player: PlayerView): number {
+    const { width, height } = this.boundingRect();
+    const across = Math.max(30, 1.3 * Math.sqrt(player.numTilesOwned()));
+    const zoom = (Math.min(width, height) * COUNTRY_SHARE) / across;
+    const least = this.minScale() * 1.5;
+    return Math.max(least, Math.min(CLOSEST_DIVE, zoom));
+  }
+
+  /** Down onto what is under the pointer; beside the ball, the whole map. */
+  private diveUnder(screenX: number, screenY: number): void {
+    if (this.globe?.phase === "leaving") return;
+    const at = this.screenToWorldCoordinatesFloat(screenX, screenY);
+    if (at.x < 0) {
+      this.dive(this.game.width() / 2, this.game.height() / 2, this.minScale());
+      return;
+    }
+    this.dive(at.x, at.y);
+  }
+
+  /**
+   * A click on the globe: down onto the country under it, or onto the place
+   * itself where there is none. Beside the ball, nothing happens.
+   */
+  diveOnClick(screenX: number, screenY: number): void {
+    if (this.globe?.phase !== "globe") return;
+    const cell = this.screenToWorldCoordinates(screenX, screenY);
+    if (!this.game.isValidCoord(cell.x, cell.y)) return;
+    const owner = this.game.owner(this.game.ref(cell.x, cell.y));
+    if (!owner.isPlayer()) {
+      this.dive(cell.x, cell.y);
+      return;
+    }
+    const player = owner as PlayerView;
+    const home = player.nameLocation();
+    const reach = Math.sqrt(player.numTilesOwned());
+    // Land of its own far from its heart: there, not at the heart.
+    const near =
+      home &&
+      Math.hypot(home.x - cell.x, home.y - cell.y) < Math.max(60, reach);
+    const { x, y } = near ? home : cell;
+    this.dive(x, y, this.countryZoom(player));
+  }
+
+  /** Out of the globe, onto the player's own country (or the whole map). */
+  leaveGlobe(): void {
+    if (!this.onGlobe()) return;
+    const me = this.game.myPlayer();
+    if (me && this.diveOnto(me)) return;
+    this.dive(this.game.width() / 2, this.game.height() / 2, this.minScale());
   }
 
   private clampOffsets() {
@@ -419,6 +601,11 @@ export class TransformHandler {
 
   onMove(event: DragEvent) {
     this.clearTarget();
+    if (this.onGlobe()) {
+      this.shareRoom();
+      this.globe!.drag(event.deltaX, event.deltaY, performance.now());
+      return;
+    }
     this.offsetX -= event.deltaX / this.scale;
     this.offsetY -= event.deltaY / this.scale;
     this.clampOffsets();
@@ -437,6 +624,7 @@ export class TransformHandler {
   override(x: number = 0, y: number = 0, s: number = 1) {
     //hardset view position
     this.clearTarget();
+    this.globe?.stop();
     this.offsetX = x;
     this.offsetY = y;
     this.scale = s;
@@ -445,14 +633,19 @@ export class TransformHandler {
 
   /** Puts a tile in the middle of the screen, at once. */
   lookAt(x: number, y: number, scale: number) {
+    this.globe?.stop();
+    this.clearTarget();
+    this.place(x, y, scale);
+    this.changed = true;
+  }
+
+  private place(x: number, y: number, scale: number) {
     const { width, height } = this.boundingRect();
     const mapWidth = this.game.width();
     const mapHeight = this.game.height();
-    this.override(
-      x - mapWidth / 2 - (width - mapWidth) / (2 * scale),
-      y - mapHeight / 2 - (height - mapHeight) / (2 * scale),
-      scale,
-    );
+    this.scale = scale;
+    this.offsetX = x - mapWidth / 2 - (width - mapWidth) / (2 * scale);
+    this.offsetY = y - mapHeight / 2 - (height - mapHeight) / (2 * scale);
   }
 
   centerAll(fit: number = 1) {

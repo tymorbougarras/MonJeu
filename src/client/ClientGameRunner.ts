@@ -16,6 +16,7 @@ import {
 } from "@sovnation/engine-api/game/GameUpdates";
 import { ClientID, GameID } from "@sovnation/engine-api/Schemas";
 import { Config } from "@sovnation/engine-lib/configuration/Config";
+import { hasPolarClimate } from "@sovnation/engine-lib/game/Climate";
 import { TerrainMapData } from "@sovnation/engine-lib/game/TerrainMapLoader";
 import { findClosestBy } from "@sovnation/engine-lib/Util";
 import {
@@ -792,47 +793,26 @@ function createWebGLView(
 }
 
 function mountWebGLFrameLoop(
-  terrainMap: TerrainMapData,
   view: MapRenderer,
-  glCanvas: HTMLCanvasElement,
   cachedWebGLFrameCallback: { current: FrameRequestCallback | null },
   transformHandler: import("./TransformHandler").TransformHandler,
   gameView: GameView,
   eventBus: EventBus,
   onFrame: (nowMs: number) => void,
 ): { builder: WebGLFrameBuilder; stopFrameLoop: () => void } {
-  const gameMap = terrainMap.gameMap;
-  const mapWidth = gameMap.width();
-  const mapHeight = gameMap.height();
-
-  // Cache canvas dimensions to avoid forced reflows every frame. Reading
-  // clientWidth/clientHeight flushes pending layout — at 60fps that's a
-  // measurable cost. Only update on resize events from the observer.
-  let cachedCanvasW = glCanvas.clientWidth;
-  let cachedCanvasH = glCanvas.clientHeight;
-  const resizeObs = new ResizeObserver((entries) => {
-    for (const entry of entries) {
-      const { width, height } = entry.contentRect;
-      if (width > 0 && height > 0) {
-        cachedCanvasW = width;
-        cachedCanvasH = height;
-      }
-    }
-  });
-  resizeObs.observe(glCanvas);
-
   const syncCamera = (): void => {
-    const scale = transformHandler.scale;
     const dpr = renderDpr();
-    const centerX =
-      transformHandler.offsetX +
-      mapWidth / 2 +
-      (cachedCanvasW - mapWidth) / (2 * scale);
-    const centerY =
-      transformHandler.offsetY +
-      mapHeight / 2 +
-      (cachedCanvasH - mapHeight) / (2 * scale);
-    view.setCameraState(centerX, centerY, scale * dpr);
+    const globe = transformHandler.globePose();
+    const flat = globe?.flat ?? transformHandler.flatCamera();
+    view.setCameraState(flat.x, flat.y, flat.zoom * dpr);
+    view.setGlobe(
+      globe && {
+        ...globe,
+        scale: globe.scale * dpr,
+        x: globe.x * dpr,
+        y: globe.y * dpr,
+      },
+    );
     // Invoke the WebGL renderer's frame callback synchronously, with the just-
     // updated camera state. The callback re-arms itself via captureRaf, so
     // we'll get a fresh callback ready for the next canvas2D frame.
@@ -888,7 +868,6 @@ function mountWebGLFrameLoop(
       cancelAnimationFrame(rafId);
       rafId = null;
     }
-    resizeObs.disconnect();
   };
 
   const builder = new WebGLFrameBuilder(view);
@@ -1155,6 +1134,12 @@ async function createClientGame(
       lobbyConfig.gameStartInfo.visibleAt,
     );
 
+    // The one map that is the whole Earth can be seen from space.
+    if (hasPolarClimate(lobbyConfig.gameStartInfo.config.gameMap)) {
+      gameRenderer.transformHandler.enableGlobe();
+      view.prepareGlobe();
+    }
+
     const metrics = new GameMetrics(lobbyConfig.gameID, clientID);
     metrics.gpuMB = () => graphicsMonitor.gpuMB();
     const health = new GameHealth();
@@ -1171,9 +1156,7 @@ async function createClientGame(
         : null;
     pcTest?.start();
     const { builder: webglBuilder, stopFrameLoop } = mountWebGLFrameLoop(
-      gameMap,
       view,
-      glCanvas,
       cachedWebGLFrameCallback,
       gameRenderer.transformHandler,
       gameView,
@@ -1184,6 +1167,14 @@ async function createClientGame(
         graphicsMonitor.onFrame();
         mapQuality.frame(nowMs);
         pcTest?.frame(nowMs);
+        // What is about to be placed or ordered needs the flat map.
+        const { uiState, transformHandler } = gameRenderer;
+        if (
+          transformHandler.onGlobe() &&
+          (uiState.ghostStructure !== null || armedOrder(uiState) !== null)
+        ) {
+          transformHandler.leaveGlobe();
+        }
       },
     );
 
@@ -1721,9 +1712,9 @@ export class ClientGameRunner {
     if (!this.isActive || this.renderer.uiState.ghostStructure !== null) {
       return;
     }
-    // On the globe the map is curved: a click wouldn't land where it shows.
-    if ((this.renderer.transformHandler.globeAmount?.() ?? 0) > 0.15) {
-      showRefusal({ key: "globe" });
+    // From space, a click is for going there, not for giving orders.
+    if (this.renderer.transformHandler.onGlobe()) {
+      this.renderer.transformHandler.diveOnClick(event.x, event.y);
       return;
     }
     const cell = this.renderer.transformHandler.screenToWorldCoordinates(

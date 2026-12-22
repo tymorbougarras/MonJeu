@@ -233,7 +233,7 @@ interface Raid {
 
 /** Ticks without a warhead after which a raid is over, and its least size. */
 const RAID_OVER = 6;
-const RAID_LEAST = 10;
+const RAID_LEAST = 5;
 
 interface Show {
   color: Rgb;
@@ -320,6 +320,11 @@ export class EffectsDirector {
   setView(view: EffectView, zoom: number): void {
     this.view = view;
     this.zoom = zoom;
+  }
+
+  /** Every stretch of front, for those who show them another way. */
+  get stretches(): Iterable<Stretch> {
+    return this.fronts.stretches.values();
   }
 
   private sees(x: number, y: number, margin = 6): boolean {

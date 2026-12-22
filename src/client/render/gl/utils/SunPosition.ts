@@ -25,6 +25,15 @@ export type SunState =
   | { mode: "night" }
   | { mode: "sun"; longitude: number; declination: number };
 
+/** The light on the map now, for what is drawn over the night composite. */
+export interface Daylight {
+  sun: SunState;
+  /** The whole map's light where no sun shines on it. */
+  ambient: number;
+  /** The light of the darkest night. */
+  night: number;
+}
+
 /** One full day in "cycle" mode, in seconds. */
 export const CYCLE_SECONDS = 8 * 60;
 

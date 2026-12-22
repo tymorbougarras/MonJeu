@@ -90,6 +90,20 @@ function nukeBehavior(
   return new NationNukeBehavior(random, game, nation, attack, emoji, nukeFund);
 }
 
+/** What the nation builds, without the hydrogen bomb a rich one saves up for on its own account. */
+function structuresFor(game: Game, nation: Player): NationStructureBehavior {
+  const structures = new NationStructureBehavior(
+    new PseudoRandom(7),
+    game,
+    nation,
+  );
+  vi.spyOn(
+    structures["savings"] as unknown as { hydrogenBomb: () => null },
+    "hydrogenBomb",
+  ).mockReturnValue(null);
+  return structures;
+}
+
 /** Types of the nukes queued by `send`, with the names of the players they aim at. */
 function nukesSent(game: Game, send: () => void): [UnitType, string][] {
   const spy = vi.spyOn(game, "addExecution");
@@ -116,11 +130,7 @@ describe("Nations setting gold aside for nukes at a runaway leader", () => {
     async (difficulty, afterOne, afterTwo) => {
       const { game, nation, setGold } = await setupRunaway(difficulty);
       setGold(0n);
-      const structures = new NationStructureBehavior(
-        new PseudoRandom(7),
-        game,
-        nation,
-      );
+      const structures = structuresFor(game, nation);
       // Income from before the first look isn't counted
       structures.handleStructures();
       for (const expected of [afterOne, afterTwo]) {
@@ -137,11 +147,7 @@ describe("Nations setting gold aside for nukes at a runaway leader", () => {
       Difficulty.Impossible,
     );
     setGold(0n);
-    const structures = new NationStructureBehavior(
-      new PseudoRandom(7),
-      game,
-      nation,
-    );
+    const structures = structuresFor(game, nation);
     structures.handleStructures();
     nation.addGold(30_000_000n);
     structures.handleStructures();
@@ -198,8 +204,10 @@ describe("Nations nuking a runaway leader", () => {
     const spend = vi.fn();
     const behavior = nukeBehavior(game, nation, {
       nukeFund: () => kept,
-      keptFromBombs: () => kept,
+      keptFromBombs: (_, atLeader) => (atLeader ? 0n : kept),
+      savesForBomb: () => false,
       spendNukeFund: spend,
+      spend: () => {},
     });
 
     expect(nukesSent(game, () => behavior.maybeSendNuke())).toEqual([
@@ -230,8 +238,10 @@ describe("Nations nuking a runaway leader", () => {
     const spend = vi.fn();
     const behavior = nukeBehavior(game, nation, {
       nukeFund: () => HYDRO_PRICE,
-      keptFromBombs: () => HYDRO_PRICE,
+      keptFromBombs: (_, atLeader) => (atLeader ? 0n : HYDRO_PRICE),
+      savesForBomb: () => false,
       spendNukeFund: spend,
+      spend: () => {},
     });
 
     expect(nukesSent(game, () => behavior.maybeSendNuke())).toEqual([
