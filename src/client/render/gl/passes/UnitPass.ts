@@ -604,12 +604,20 @@ export class UnitPass {
     });
   }
 
+  private seeAll = false;
+  /** Every submarine shows, whoever it belongs to. */
+  setSeeAll(on: boolean): void {
+    this.seeAll = on;
+  }
+
   /** What this player may see: not every unit shows all the time. */
   private shown(unit: UnitState): boolean {
     switch (unit.unitType) {
       // Submerged, only its owner and allies see it.
       case UT_SUBMARINE:
-        return unit.targetable || this.isFriendly(unit.ownerID);
+        return (
+          unit.targetable || this.seeAll || this.isFriendly(unit.ownerID)
+        );
       // In its hangar.
       case UT_BOMBER:
         return unit.targetable;

@@ -1,3 +1,4 @@
+import type { CheatOrder } from "@sovnation/engine-api/Cheats";
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   AllPlayers,
@@ -166,6 +167,11 @@ export class SendAirliftIntentEvent implements GameEvent {
 /** SovNation "hold the borders": spread `troops` of the pool on the borders. */
 export class SendGarrisonIntentEvent implements GameEvent {
   constructor(public readonly troops: number) {}
+}
+
+/** SovNation: an order of the solo test panel (engine-api/Cheats.ts). */
+export class SendCheatOrderEvent implements GameEvent {
+  constructor(public readonly order: CheatOrder) {}
 }
 
 /** SovNation solo cheat code (cheat panel). */
@@ -416,6 +422,9 @@ export class Transport {
     this.subscribe(SendSpawnIntentEvent, (e) => this.onSendSpawnIntentEvent(e));
     this.subscribe(SendAttackIntentEvent, (e) => this.onSendAttackIntent(e));
     this.subscribe(SendArmyIntentEvent, (e) => this.onSendArmyIntent(e));
+    this.subscribe(SendCheatOrderEvent, (e) =>
+      this.sendIntent({ type: "cheat_order", order: e.order }),
+    );
     this.subscribe(SendCheatIntentEvent, (e) =>
       this.sendIntent({ type: "cheat", cheat: e.cheat }),
     );

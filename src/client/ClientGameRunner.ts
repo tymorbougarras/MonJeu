@@ -39,6 +39,7 @@ import { ClientEnv } from "../client/ClientEnv";
 import { exitGame, reloadForUpdate, translateText } from "../client/Utils";
 import { rememberAdmitted } from "./AdmittedLobbies";
 import { AimPace } from "./ArmyAim";
+import type { CheatArrival } from "./cheats/CheatRestart";
 import { clearSavedLooks } from "./components/card/SavedLooks";
 import {
   frontHoverRadius,
@@ -184,6 +185,9 @@ export interface LobbyConfig {
   autosaveID?: string;
   // Set by "Test my PC" (sovnation/PcTest.ts).
   pcTest?: boolean;
+  // Set when the solo test panel goes on from another state of a game
+  // (cheats/CheatRestart.ts).
+  cheatArrival?: CheatArrival;
   // Watch without playing.
   spectator?: boolean;
   // Host only: the play token the lobby was created under, used for the

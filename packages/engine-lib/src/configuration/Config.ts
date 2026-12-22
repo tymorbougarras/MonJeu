@@ -364,6 +364,11 @@ export class Config {
     this._gameConfig = { ...this._gameConfig, cheats: rules };
   }
 
+  /** The nations' level, changed mid-game (the client's copy follows). */
+  setDifficulty(difficulty: Difficulty): void {
+    this._gameConfig = { ...this._gameConfig, difficulty };
+  }
+
   /** Lets `player` hold `troops`, whatever its land (given by the panel). */
   raiseCheatCap(player: PlayerLike, troops: number): void {
     const cheats = this._gameConfig.cheats ?? {};

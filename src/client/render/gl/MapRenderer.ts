@@ -78,6 +78,9 @@ export interface MapDrawQuality {
   readonly effects: EffectLevel;
 }
 
+/** A frame that takes longer than this to come isn't coming. */
+const PICTURE_WAIT_MS = 2000;
+
 export class MapRenderer {
   private renderer: GPURenderer | null = null;
   private resizeObs: ResizeObserver | null = null;
@@ -163,6 +166,7 @@ export class MapRenderer {
     this.rendererStartedAt = performance.now();
     // A restored context gets a new renderer: give it the climate again.
     this.renderer.setPolarClimate(this.polar);
+    this.renderer.setSeeAll(this.seeAll);
     if (this.armyTint !== null) this.renderer.setArmyTint(this.armyTint);
 
     this.applyQuality();
@@ -456,8 +460,38 @@ export class MapRenderer {
   }
 
   /** SovNation: the carriers' air zones, and the reach of an armed order. */
-  setZones(layer: "carriers" | "aim", zones: readonly Zone[]): void {
+  setZones(layer: "carriers" | "aim" | "eyes", zones: readonly Zone[]): void {
     this.renderer?.setZones(layer, zones);
+  }
+
+  private seeAll = false;
+
+  /** SovNation: everybody's submarines show (the solo test panel). */
+  setSeeAll(on: boolean): void {
+    this.seeAll = on;
+    this.renderer?.setSeeAll(on);
+  }
+
+  /**
+   * SovNation: a picture of the map as it is on screen, `width` pixels wide
+   * at most. Null when nothing gets drawn (a lost context, a hidden tab).
+   */
+  takePicture(width: number): Promise<HTMLCanvasElement | null> {
+    return new Promise((resolve) => {
+      if (this.renderer === null) return resolve(null);
+      const late = setTimeout(() => resolve(null), PICTURE_WAIT_MS);
+      this.renderer.onceDrawn((canvas) => {
+        clearTimeout(late);
+        const scale = Math.min(1, width / canvas.width);
+        const picture = document.createElement("canvas");
+        picture.width = Math.max(1, Math.round(canvas.width * scale));
+        picture.height = Math.max(1, Math.round(canvas.height * scale));
+        const ctx = picture.getContext("2d");
+        if (ctx === null) return resolve(null);
+        ctx.drawImage(canvas, 0, 0, picture.width, picture.height);
+        resolve(picture);
+      });
+    });
   }
 
   /** SovNation world events to animate on the map. */

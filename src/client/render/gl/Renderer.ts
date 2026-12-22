@@ -1422,6 +1422,25 @@ export class GPURenderer {
     this.uploadTextures();
     this.computeTextures();
     this.renderFrame();
+    // The browser clears the canvas once this frame is on screen: a picture
+    // of it can only be taken now.
+    if (this.onNextDrawn !== null) {
+      const take = this.onNextDrawn;
+      this.onNextDrawn = null;
+      take(this.canvas);
+    }
+  }
+
+  private onNextDrawn: ((canvas: HTMLCanvasElement) => void) | null = null;
+
+  /** Hands the map over once, as soon as its next frame is drawn. */
+  onceDrawn(take: (canvas: HTMLCanvasElement) => void): void {
+    this.onNextDrawn = take;
+  }
+
+  /** Everybody's submarines show, under water too (the solo test panel). */
+  setSeeAll(on: boolean): void {
+    this.unitPass.setSeeAll(on);
   }
 
   private uploadTextures(): void {

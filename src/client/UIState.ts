@@ -30,6 +30,16 @@ export interface UIState {
   strikeOptions?: StrikeOptions;
   /** SovNation: what atom bombs cost now (OperationsBoard keeps it). */
   bombPrice?: BuildableUnit | null;
+  /** SovNation: the solo test panel has the map in hand (cheats/CheatTools). */
+  mapTool?: MapTool | null;
+}
+
+/** Takes the clicks on the map instead of the game, until it is put down. */
+export interface MapTool {
+  /** A click, in screen pixels. */
+  click(x: number, y: number): void;
+  /** Put down by a right click or Escape. */
+  drop(): void;
 }
 
 /** The attacks of the Operations board (rules: engine-lib StrikeRules). */

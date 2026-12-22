@@ -196,10 +196,6 @@ export class EngineConfig extends Config {
     return 7;
   }
 
-  setDifficulty(difficulty: Difficulty): void {
-    this._gameConfig = { ...this._gameConfig, difficulty };
-  }
-
   setGameType(gameType: GameType): void {
     this._gameConfig = { ...this._gameConfig, gameType };
   }
