@@ -11,6 +11,7 @@ describe("terrain note", () => {
       isLand: () => land,
       isWater: () => !land,
       terrainType: () => type,
+      terrainByte: () => 0x80,
       x: () => 2700,
       y: () => 420,
       width: () => 4120,

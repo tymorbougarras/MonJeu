@@ -167,6 +167,19 @@ export class PathFinderStepper<T> implements SteppingPathFinder<T> {
     return this.path.slice(this.pathIndex - 1);
   }
 
+  /**
+   * SovNation: plans the route now, for next() to follow, and gives a copy of
+   * it, `from` included. Null when there is none.
+   */
+  setOut(from: T, to: T): T[] | null {
+    this.invalidate();
+    if (this.config.preCheck?.(from, to)) return null;
+    if (!this.plan(from, to)) return null;
+    this.lastTo = to;
+    const route = Array.from(this.path as T[]);
+    return this.pathIndex === 1 ? route : [from, ...route];
+  }
+
   /** Computes a one-shot route without changing the cached route. */
   findPath(from: T | T[], to: T): T[] | null {
     if (this.config.preCheck) {

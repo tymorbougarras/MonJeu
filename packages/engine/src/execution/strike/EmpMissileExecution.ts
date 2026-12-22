@@ -226,7 +226,8 @@ export class EmpMissileExecution implements Execution {
     if (waiting) return;
     this.active = false;
     if (!victim.isAlive()) return;
-    const room = this.mg.config().maxTroops(victim) - victim.troops();
+    // Its other cities may be dark for now: they still house everyone.
+    const room = this.mg.config().housedTroops(victim) - victim.troops();
     victim.addTroops(
       Math.max(0, Math.min(this.stranded * EMP_CITY_RETURN_SHARE, room)),
     );

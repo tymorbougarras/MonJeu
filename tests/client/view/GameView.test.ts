@@ -9,9 +9,9 @@
  * smallID lookup, tick tracking, and tile delta accumulation.
  */
 
-import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { PlayerType, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   makeEmptyGu,
   makeGameView,
@@ -19,6 +19,11 @@ import {
   makePlayerUpdate,
   makeUnitUpdate,
 } from "../../util/viewStubs";
+
+vi.mock("../../../src/client/sovnation/NationNames", async (orig) => ({
+  ...(await orig<object>()),
+  localNationName: (name: string) => (name === "Germany" ? "Allemagne" : name),
+}));
 
 function withPlayers(
   tick: number,
@@ -955,5 +960,27 @@ describe("GameView.update — playing another country (solo test panel)", () => 
   it("goes by the player's own name otherwise", () => {
     expect(taken("Someone", null).displayName()).toContain("Tymor");
     expect(taken("Tymor", "br").displayName()).toContain("Tymor");
+  });
+});
+
+describe("GameView.update — the end of the game", () => {
+  it("knows the country that won, whatever its name in the player's language", () => {
+    const game = makeGameView();
+    const nation = (id: string, smallID: number, name: string) =>
+      makePlayerUpdate({ id, smallID, name, playerType: PlayerType.Nation });
+    const gu = withPlayers(1, [
+      nation("fr", 1, "France"),
+      nation("de", 2, "Germany"),
+    ]);
+    gu.updates[GameUpdateType.Win] = [
+      {
+        type: GameUpdateType.Win,
+        winner: ["nation", "Germany"],
+        allPlayersStats: {},
+      },
+    ];
+    game.update(gu);
+    expect(game.player("de").name()).toBe("Allemagne");
+    expect(game.frameData().events.victories).toEqual([{ smallID: 2 }]);
   });
 });

@@ -136,6 +136,11 @@ export class OperationsBoard extends LitElement implements Controller {
 
   init() {
     this.eventBus.on(BuildBarChangedEvent, () => this.requestUpdate());
+    // In a pause no tick redraws what the engine answers.
+    influenceDesk(this.game).listen(() => {
+      const armed = armedOrder(this.uiState);
+      if (armed !== null && isInfluence(armed)) this.requestUpdate();
+    });
     this.eventBus.on(ToggleOperationsEvent, () => this.toggle());
     foldForOthers(this.eventBus, "operations", () => {
       // An order being aimed is not a panel: it stays.
@@ -531,10 +536,10 @@ export class OperationsBoard extends LitElement implements Controller {
         ? influenceRefusal(this.game, me, aim)
         : null;
     const price =
-      aim !== null && aim.price > 0
-        ? renderNumber(aim.price)
-        : kind === "bounty"
-          ? renderNumber(order.gold)
+      kind === "bounty"
+        ? renderNumber(order.gold)
+        : aim !== null && aim.price > 0
+          ? renderNumber(aim.price)
           : priceText(influenceStatus(this.game, me, kind));
     const line =
       refusal !== null

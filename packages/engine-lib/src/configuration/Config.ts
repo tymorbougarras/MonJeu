@@ -692,6 +692,14 @@ export class Config {
       : Math.max(cap, this.cheatTroopCap(player));
   }
 
+  /** Soldiers it has room for once its cities out of service work again. */
+  housedTroops(player: PlayerLike): number {
+    return (
+      this.troopCap(player, this.cityLevels(player, true)) +
+      (player.levied() ?? 0)
+    );
+  }
+
   /** maxTroops without what cities add */
   maxTroopsWithoutCities(player: PlayerLike): number {
     return this.troopCap(player, 0);
@@ -761,11 +769,8 @@ export class Config {
     if (held > max) {
       // A city stopped for a moment by a missile or a bomb takes in nobody
       // new, but those it houses stay: only what it lost for good leaves.
-      const housed =
-        this.troopCap(player, this.cityLevels(player, true)) +
-        (player.levied() ?? 0);
       // `max` itself where a cheat holds it above what the land feeds.
-      max = Math.max(max, housed);
+      max = Math.max(max, this.housedTroops(player));
       if (held <= max) return 0;
     }
 

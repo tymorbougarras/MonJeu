@@ -29,6 +29,7 @@ function earth(land: boolean, w = 4120, h = 2060): GameMap {
     y: (t: TileRef) => Math.floor(t / w),
     isLand: () => land,
     isWater: () => !land,
+    terrainByte: () => (land ? 0x80 : 0),
   } as unknown as GameMap;
 }
 const sea = earth(false);
