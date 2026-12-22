@@ -139,6 +139,8 @@ const ALONE = 0.55;
  *  the part of that when flames are about to reach it. */
 const LOOK = 4;
 const SOON = 0.12;
+/** Frames in which every quiet chunk in view is looked at once. */
+const TURNS = 24;
 /** Seconds after the last shot before anything grows again, and what it takes
  *  a plant to be grown. */
 const TRUCE = 150;
@@ -242,6 +244,7 @@ export class Flora {
   }
   private scars: Uint8Array | null = null;
   private swept = 0;
+  private round = 0;
 
   /** Something was built or taken down there (atlas pixels). */
   changed({ x, y, w, h }: Rect): void {
@@ -264,21 +267,28 @@ export class Flora {
   }
 
   /** Works out what is in view (tiles), then the rest of the world, until
-   *  `until` (performance.now()); the chunks that are not the same any more. */
+   *  `until` (performance.now()), or `rest` milliseconds of it when that is
+   *  less; the chunks that are not the same any more. */
   work(
     view: { minX: number; minY: number; maxX: number; maxY: number },
     until: number,
+    rest = Infinity,
   ): number[] {
     const out: number[] = [];
     const x0 = this.column(view.minX);
     const x1 = this.column(view.maxX);
     const y1 = this.row(view.maxY + 3);
     const { ravages } = this.soil;
+    // Where nothing ever happened, war is looked for by turns.
+    this.round = (this.round + 1) % TURNS;
     for (let j = this.row(view.minY); j <= y1; j++) {
       for (let i = x0; i <= x1; i++) {
         const key = j * this.wide + i;
         if (this.state[key] === DONE) {
           if (this.due[key] > this.clock) continue;
+          if (this.due[key] <= 0 && until < Infinity) {
+            if ((i * 3 + j) % TURNS !== this.round) continue;
+          }
           const [x, y] = [i * CHUNK_W, j * CHUNK_H];
           if (
             this.due[key] <= 0 &&
@@ -291,8 +301,9 @@ export class Flora {
         if (performance.now() > until) return out;
       }
     }
+    const end = Math.min(until, performance.now() + rest);
     for (; this.turn < this.state.length; this.turn++) {
-      if (performance.now() > until) return out;
+      if (performance.now() > end) return out;
       if (this.state[this.turn] !== NONE) continue;
       const i = this.turn % this.wide;
       if (this.fill(i, (this.turn - i) / this.wide)) out.push(this.turn);

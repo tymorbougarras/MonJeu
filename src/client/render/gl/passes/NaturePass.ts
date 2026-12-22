@@ -55,6 +55,8 @@ const SEEN: Record<EffectLevel, readonly [number, number]> = {
  *  share of a frame when they are long: a slow machine waits no longer. */
 const BUDGET = [1.2, 6] as const;
 const SHARE = 0.07;
+/** ...of which for what is not in view. */
+const AHEAD = 0.25;
 /** ...and while nothing of what is in view is known yet. */
 const FIRST = 6;
 
@@ -112,6 +114,11 @@ export class NaturePass {
   private count = 0;
   /** When each chunk appeared, seconds; 0 before that. */
   private born = new Float32Array(0);
+  /** The chunks in view, what they were found by, and until when some of
+   *  them are still coming up. */
+  private at: number[] = [];
+  private was = "";
+  private fading = 0;
   private turn = 0;
   private last = 0;
   private zoom = 1;
@@ -355,7 +362,7 @@ export class NaturePass {
       return;
     }
     const budget = this.count === 0 ? FIRST : usual;
-    this.send(flora, flora.work(view, clock + budget), view);
+    this.send(flora, flora.work(view, clock + budget, AHEAD), view);
     const cell = (v: number, side: number, end: number) =>
       Math.min(end - 1, Math.max(0, Math.floor(v / side)));
     const x0 = cell(view.minX, CHUNK_W, flora.wide);
@@ -363,19 +370,28 @@ export class NaturePass {
     const y0 = cell(view.minY, CHUNK_H, flora.tall);
     const y1 = cell(view.maxY, CHUNK_H, flora.tall);
     this.fits(x1 - x0 + 1, y1 - y0 + 1);
+    const now = this.seconds();
+    // Nothing moved, grew or marched: what was sent last still holds.
+    const most = 0.8 - 0.4 * between(5, 9, zoom);
+    const is = [x0, y0, x1, y1, flora.version, this.army?.version, most];
+    if (is.join() === this.was && now > this.fading && this.count > 0) {
+      this.bringUp(flora, this.at);
+      return;
+    }
+    this.was = is.join();
     const at: number[] = [];
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) if (flora.shows(x, y)) at.push(x, y);
     }
+    this.at = at;
     this.count = at.length / 2;
     if (this.count === 0) return;
     this.bringUp(flora, at);
-    const now = this.seconds();
     this.fillBuffer(
       this.inView,
       at,
       (x, y) => Math.min(1, (now - this.born[y * flora.wide + x]) / APPEARS),
-      this.hides(x0, y0, x1, y1),
+      this.hides(x0, y0, x1, y1, most),
     );
   }
 
@@ -386,12 +402,12 @@ export class NaturePass {
     y0: number,
     x1: number,
     y1: number,
+    most: number,
   ): ((x: number, y: number) => number) | undefined {
     const { army } = this;
     if (army === null) return undefined;
     const wide = x1 - x0 + 2;
     const all = new Float32Array(wide * (y1 - y0 + 2));
-    const most = 0.8 - 0.4 * between(5, 9, this.zoom);
     for (let y = y0; y <= y1 + 1; y++) {
       for (let x = x0; x <= x1 + 1; x++) {
         const [i, j] = [x * CHUNK_W, y * CHUNK_H];
@@ -619,6 +635,7 @@ export class NaturePass {
           (j + 1) * CHUNK_H > view.minY &&
           j * CHUNK_H < view.maxY;
         this.born[key] = seen ? now : -APPEARS;
+        if (seen) this.fading = now + APPEARS;
       }
       PLOTS.forEach((n, wide) => {
         const y = (wide === 0 ? 0 : flora.rows) + j * n;
