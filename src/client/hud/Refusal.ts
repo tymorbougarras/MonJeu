@@ -129,18 +129,30 @@ export function lockedRefusal(
   };
 }
 
-/** Seconds until one of my silos can fire again, or null with none built. */
-export function siloWait(game: GameView, me: PlayerView): number | null {
+/**
+ * Seconds until I have `missiles` ready to fire (one by default), all my
+ * silos together, or null when they don't hold that many.
+ */
+export function siloWait(
+  game: GameView,
+  me: PlayerView,
+  missiles = 1,
+): number | null {
   const reload = game.config().SiloCooldown();
-  const waits = me
-    .units(UnitType.MissileSilo)
-    .filter((s) => !s.isUnderConstruction())
-    .map((s) => {
-      const queue = s.missileTimerQueue();
-      if (queue.length < s.level()) return 0;
-      return Math.max(0, Math.min(...queue) + reload - game.ticks());
-    });
-  return waits.length === 0 ? null : Math.ceil(Math.min(...waits) / 10);
+  const waits: number[] = [];
+  for (const silo of me.units(UnitType.MissileSilo)) {
+    if (silo.isUnderConstruction()) continue;
+    const fired = silo.missileTimerQueue();
+    for (let i = 0; i < silo.level(); i++) {
+      const since = fired[i];
+      waits.push(
+        since === undefined ? 0 : Math.max(0, since + reload - game.ticks()),
+      );
+    }
+  }
+  waits.sort((a, b) => a - b);
+  const last = waits[missiles - 1];
+  return last === undefined ? null : Math.ceil(last / 10);
 }
 
 /** Why a gift to a friend would not arrive, or null. */

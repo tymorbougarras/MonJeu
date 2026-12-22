@@ -328,7 +328,7 @@ export function orderStatus(
           };
         }
         return wait("reload", {
-          seconds: Math.max(1, siloWait(game, me) ?? 1),
+          seconds: Math.max(1, siloWait(game, me, MIN_BOMBS) ?? 1),
         });
       }
       if (bomb !== null && maxBulkAmount(bomb, me.gold()) < MIN_BOMBS) {
