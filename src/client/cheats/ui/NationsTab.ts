@@ -16,7 +16,7 @@ import { customElement, state } from "lit/decorators.js";
 import type { OfIconName } from "../../components/OfIcon";
 import { peaceReason } from "../../hud/PeaceText";
 import { GoToPlayerEvent } from "../../TransformHandler";
-import { translateText } from "../../Utils";
+import { renderPercent, translateText } from "../../Utils";
 import type { PlayerView } from "../../view";
 import { unitIcon, unitName } from "../UnitFaces";
 import { CheatTab } from "./CheatTab";
@@ -380,7 +380,7 @@ export class NationsTab extends CheatTab {
                       ? slider(
                           translateText("cheat_panel.troops_sent"),
                           Math.round(share * 100),
-                          `${Math.round(share * 100)} % · ${renderTroops(p.troops() * share)}`,
+                          `${renderPercent(share * 100)} · ${renderTroops(p.troops() * share)}`,
                           { min: 5, max: 100, step: 5 },
                           (n) => this.tune({ share: n / 100 }),
                         )

@@ -27,7 +27,7 @@ import { showRefusal } from "../hud/Refusal";
 import { MouseMoveEvent, ToggleStructureEvent } from "../InputHandler";
 import type { Zone } from "../render/gl/passes/ZonePass";
 import { armedOrder, armOrder, type MapTool } from "../UIState";
-import { translateText } from "../Utils";
+import { renderPercent, translateText } from "../Utils";
 import type { PlayerView, UnitView } from "../view";
 import type { CheatDesk } from "./CheatDesk";
 import { playShow, type Show } from "./Gallery";
@@ -616,7 +616,7 @@ export class CheatTools {
       parts.push(translateText("cheat_panel.level", { level: unit.level() }));
     }
     if (unit.hasHealth()) {
-      parts.push(`${Math.round((unit.health() / unit.maxHealth()) * 100)} %`);
+      parts.push(renderPercent((unit.health() / unit.maxHealth()) * 100));
     }
     return parts.join(" · ");
   }
