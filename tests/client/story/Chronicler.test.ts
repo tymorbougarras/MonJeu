@@ -48,6 +48,9 @@ class Told {
   tick = 0;
 
   constructor(saved: Uint8Array | null = null) {
+    Object.assign(this.game.config(), { numSpawnPhaseTurns: () => 100 });
+    // The map of the tests is all sea.
+    vi.spyOn(this.game, "isWater").mockReturnValue(false);
     for (const e of EVENTS) this.bus.on(e, (said) => this.heard.push(said));
     this.chronicler = new Chronicler(this.game, this.bus, saved);
     this.next([
@@ -150,6 +153,59 @@ describe("Chronicler", () => {
     expect(stone.place).toBe("Warsaw");
     expect(stone.lostByAttacker).toBeGreaterThan(100_000);
     expect(t.moments("battle")).toHaveLength(1);
+  });
+
+  it("tells the past of a place", () => {
+    const t = new Told();
+    const [x, y] = [2165, 447];
+    expect(t.chronicler.past(x, y)).toMatchObject({
+      near: { place: { key: "Warsaw" } },
+      battles: [],
+      first: null,
+      since: null,
+      taken: 0,
+    });
+    t.fight(200, x, y, 600);
+    const during = t.chronicler.past(x, y);
+    expect(during.battles).toHaveLength(1);
+    expect(during.battles[0].isOver).toBe(false);
+    // The dead of now, not of when it was named.
+    const { lostByAttacker } = during.battles[0].battle;
+    expect(lostByAttacker).toBeGreaterThan(100_000);
+    for (let i = 0; i < 200; i++) t.next();
+    const after = t.chronicler.past(x, y);
+    expect(after.battles[0].isOver).toBe(true);
+    expect(after.first).toBeGreaterThan(0);
+    expect(after.taken).toBeGreaterThan(0);
+    expect(after.since).toBeGreaterThan(0);
+    expect(t.chronicler.past(x + 60, y).battles).toEqual([]);
+    t.resume();
+    t.next();
+    expect(t.chronicler.past(x, y)).toEqual(after);
+  });
+
+  it("does not invent the past of a game it did not see", () => {
+    const t = new Told();
+    // An older save: its chronicle begins at the 5000th tick.
+    t.chronicler = new Chronicler(t.game, null);
+    t.tick = 5000;
+    const [x, y] = [2165, 447];
+    const around = (id: number) => {
+      const spots: [number, number, number][] = [];
+      for (let d = 0; d < 6; d++) {
+        for (let e = 0; e < 6; e++) spots.push([x + d, y + e, id]);
+      }
+      return spots;
+    };
+    t.next([], around(2));
+    t.next();
+    const blank = { first: null, taken: null, since: null };
+    expect(t.chronicler.past(x + 2, y + 2)).toMatchObject(blank);
+    while (t.tick < 5100) t.next([], around(1));
+    expect(t.chronicler.past(x + 2, y + 2)).toMatchObject({
+      ...blank,
+      since: 5050,
+    });
   });
 
   it("goes on after a save as if nothing had happened", () => {

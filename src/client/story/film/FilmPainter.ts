@@ -73,7 +73,7 @@ export interface FilmPlay {
   groundNear: Ground;
 }
 
-const { w: W, h: H, map: MAP } = PICTURE;
+const { w: W, map: MAP } = PICTURE;
 /** Rows over the words that turn from map to ink. */
 const DUSK = 14;
 /** The bar of who has what. */

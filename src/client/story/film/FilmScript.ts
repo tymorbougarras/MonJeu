@@ -317,10 +317,11 @@ export function writeScript(
   clock.push(until);
   const film = new FilmClock(seconds, clock);
 
-  const stars: Star[] = placed.map(({ star, at }) => {
-    const { tick: _, ...what } = star;
-    return { ...what, at, close: false };
-  });
+  const stars: Star[] = placed.map(({ star, at }) => ({
+    ...star,
+    at,
+    close: false,
+  }));
   // The camera goes to the greatest, never twice in a row, nor right after
   // the opening, that is close already.
   const home = facts.still === true ? null : homeOf(chronicle, facts.me);

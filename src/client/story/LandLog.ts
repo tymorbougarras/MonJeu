@@ -25,6 +25,27 @@ export interface LandStep {
   bytes: Uint8Array;
 }
 
+/** What the log knows of one cell. */
+export interface CellPast {
+  /** Its owner at the last step, 0 for nobody. */
+  owner: number;
+  /** Tick of the step that says so. */
+  since: number;
+  /** The first country that had it, 0 when none ever did. */
+  first: number;
+  /** How many times it went from a country to another. */
+  taken: number;
+}
+
+/** The past of every cell, only made once somebody asks. */
+interface Pasts {
+  since: Uint32Array;
+  first: Uint16Array;
+  /** The last country that had it. */
+  last: Uint16Array;
+  taken: Uint8Array;
+}
+
 /** The first tile a cell stands for, along one side of the map. */
 function samples(tiles: number, cells: number): Int16Array {
   const cellOf = new Int16Array(tiles).fill(-1);
@@ -87,6 +108,15 @@ export function readStep(
   }
 }
 
+/** A cell has another owner from this tick. */
+function turn(p: Pasts, cell: number, owner: number, tick: number): void {
+  p.since[cell] = tick;
+  if (owner === 0) return;
+  if (p.first[cell] === 0) p.first[cell] = owner;
+  else if (p.last[cell] !== owner && p.taken[cell] < 255) p.taken[cell]++;
+  p.last[cell] = owner;
+}
+
 export class LandLog {
   /** Who has each cell now. */
   readonly now: Uint16Array;
@@ -99,6 +129,7 @@ export class LandLog {
   private readonly isChanged: Uint8Array;
   /** The next two steps to be made one. */
   private oldest = 0;
+  private pasts: Pasts | null = null;
 
   constructor(
     private readonly mapW: number,
@@ -162,8 +193,12 @@ export class LandLog {
     // Never before the last one: a save that lies about its tick would lose
     // the whole log.
     const last = this.steps[this.steps.length - 1]?.tick ?? 0;
-    const bytes = pack(moved, (cell) => now[cell]);
-    this.steps.push({ tick: Math.max(tick, last), bytes });
+    const at = Math.max(tick, last);
+    this.steps.push({ tick: at, bytes: pack(moved, (cell) => now[cell]) });
+    const { pasts } = this;
+    if (pasts !== null) {
+      for (const cell of moved) turn(pasts, cell, now[cell], at);
+    }
     if (this.steps.length > MOST_STEPS) this.mergeOldest();
   }
 
@@ -184,6 +219,47 @@ export class LandLog {
       bytes: pack(cells, (cell) => owners.get(cell)!),
     };
     this.steps.splice(i + 1, 1);
+  }
+
+  /**
+   * What happened to the cell a tile is in, as of the last step. The first
+   * call reads the whole log (a few ms); then it is only kept up to date.
+   */
+  past(x: number, y: number): CellPast & { cell: number } {
+    this.pasts ??= this.readPasts();
+    const { since, first, taken } = this.pasts;
+    const col = Math.min(
+      this.cols - 1,
+      Math.floor((x * this.cols) / this.mapW),
+    );
+    const row = Math.min(
+      this.rows - 1,
+      Math.floor((y * this.rows) / this.mapH),
+    );
+    const cell = row * this.cols + col;
+    return {
+      cell,
+      owner: this.told[cell],
+      since: since[cell],
+      first: first[cell],
+      taken: taken[cell],
+    };
+  }
+
+  private readPasts(): Pasts {
+    const n = this.now.length;
+    const pasts: Pasts = {
+      since: new Uint32Array(n),
+      first: new Uint16Array(n),
+      last: new Uint16Array(n),
+      taken: new Uint8Array(n),
+    };
+    for (const { tick, bytes } of this.steps) {
+      readStep(bytes, n, (from, to, owner) => {
+        for (let cell = from; cell < to; cell++) turn(pasts, cell, owner, tick);
+      });
+    }
+    return pasts;
   }
 
   size(): number {

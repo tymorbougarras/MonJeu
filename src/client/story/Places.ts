@@ -74,6 +74,9 @@ export class Gazetteer {
   }
 }
 
+/** Tiles: closer than this to the middle of a city, one is in it. */
+const IN_CITY = 6;
+
 /** French names whose h is silent: "d'Helsinki", but "de Hambourg". */
 const SILENT_H = new Set(
   (
@@ -91,6 +94,42 @@ export function ofCity(name: string): string {
   const elides =
     SILENT_H.has(name) || (VOWEL.test(name) && !name.startsWith("Oua"));
   return (elides ? "d'" : "de ") + name;
+}
+
+/** Waters one is in; the others are coasts and islands one is off. */
+const FR_WATER =
+  /^(golfe|Golfe|détroit|canal|Pacifique|Atlantique|océan|baie|Grande Baie|Manche|Baltique|Adriatique|Caspienne|Kattegat|Saint-Laurent|Caraïbes)/;
+const EN_WATER =
+  /(Sea|Gulf|Bay|Channel|Ocean|Strait|Atlantic|Pacific|Bight)\b|^the (Baltic|Adriatic|Aegean|Caspian|Caribbean|Kattegat|Saint Lawrence)$/;
+
+/**
+ * Where a tile is, for a sentence: "à Lyon", "près du Caire", "en mer du
+ * Nord", "au large de la Crète"; "in Lyon", "near Cairo", "off Crete". `far`
+ * is what `nearest` says.
+ */
+export function atPlace(
+  place: Pick<Place, "key" | "fr" | "sea">,
+  far: number,
+  lang: StoryLang,
+): string {
+  const { key, fr, sea } = place;
+  if (lang === "en") {
+    if (!sea) return `${far <= IN_CITY ? "in" : "near"} ${key}`;
+    if (key === "the Equator") return `near ${key}`;
+    return `${EN_WATER.test(key) ? "in" : "off"} ${key}`;
+  }
+  if (!sea) {
+    if (far > IN_CITY) return `près ${ofCity(fr)}`;
+    if (fr.startsWith("Le ")) return `au ${fr.slice(3)}`;
+    return fr.startsWith("Les ") ? `aux ${fr.slice(4)}` : `à ${fr}`;
+  }
+  if (fr.startsWith("de la mer ")) return `en ${fr.slice(6)}`;
+  if (fr === "de l'équateur") return `près ${fr}`;
+  const [of] = /^(?:de la |de l'|du |des |de |d')/.exec(fr)!;
+  const name = fr.slice(of.length);
+  if (!FR_WATER.test(name)) return `au large ${fr}`;
+  const the = { "de la ": "la ", "de l'": "l'", "du ": "le ", "des ": "les " };
+  return `dans ${the[of as keyof typeof the] ?? ""}${name}`;
 }
 
 const EN_NTH = ["", "", "Second", "Third", "Fourth", "Fifth", "Sixth"];

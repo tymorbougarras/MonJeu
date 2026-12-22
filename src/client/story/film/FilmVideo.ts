@@ -191,9 +191,7 @@ async function encode(
 }
 
 function colorOf(c: VideoColorSpaceInit | undefined) {
-  if (c?.primaries == null || c.transfer == null || c.matrix == null) {
-    return undefined;
-  }
+  if (!c?.primaries || !c.transfer || !c.matrix) return undefined;
   return {
     primaries: NCLX[c.primaries] ?? 2,
     transfer: NCLX[c.transfer] ?? 2,

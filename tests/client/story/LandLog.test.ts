@@ -85,6 +85,53 @@ describe("LandLog", () => {
     expect(ticks).toEqual([...ticks].sort((a, b) => a - b));
   });
 
+  it("never writes a step before the last one", () => {
+    const log = new LandLog(W, H);
+    log.see(1, 1);
+    log.step(100);
+    log.see(2, 1);
+    log.step(40);
+    expect(log.steps.map((s) => s.tick)).toEqual([100, 100]);
+    expect(() =>
+      LandLog.read(new BinaryReader(written(log)), W, H),
+    ).not.toThrow();
+  });
+
+  it("knows the past of a cell, asked early or late", () => {
+    // The middle of the tenth cell.
+    const [x, y] = [(9.5 * W) / LAND_COLS, 0];
+    const turns: [owner: number, tick: number][] = [
+      [3, 50],
+      [4, 100],
+      [0, 150],
+      [4, 200],
+      [0, 250],
+      [3, 300],
+    ];
+    const [early, late] = [new LandLog(W, H), new LandLog(W, H)];
+    expect(early.past(x, y)).toEqual({
+      cell: 9,
+      owner: 0,
+      since: 0,
+      first: 0,
+      taken: 0,
+    });
+    for (const log of [early, late]) {
+      for (const [owner, tick] of turns) {
+        log.see(9, owner);
+        log.see(500, 7);
+        log.step(tick);
+      }
+      log.step(900);
+    }
+    // Lost to nobody and taken back: that is no other country.
+    const said = { cell: 9, owner: 3, since: 300, first: 3, taken: 2 };
+    expect(early.past(x, y)).toEqual(said);
+    expect(late.past(x, y)).toEqual(said);
+    const back = LandLog.read(new BinaryReader(written(late)), W, H);
+    expect(back.past(x, y)).toEqual(said);
+  });
+
   it("comes back from a save as it was, and goes on", () => {
     const log = new LandLog(W, H);
     log.see(1, 1);
