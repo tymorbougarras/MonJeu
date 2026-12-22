@@ -8,7 +8,7 @@
 
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { BRIDGE_BUILD_TICKS } from "@sovnation/engine-lib/game/BridgeRules";
-import type { UnitState } from "../../types";
+import type { BridgePlan, UnitState } from "../../types";
 import {
   backSnaps,
   brawl,
@@ -61,9 +61,8 @@ const BURNS = 80;
 /** Shots at each end of a fight fly this far at most, tiles. */
 const BRAWL_ROOM = 2;
 
-interface Bridge {
-  id: number;
-  unit: UnitState;
+/** One on screen: what is drawn of it. */
+interface Seen {
   /** Its bank and the other, the middle of each tile. */
   x: number;
   y: number;
@@ -71,13 +70,18 @@ interface Bridge {
   dy: number;
   style: number;
   life: BridgeLife;
+  tex: WebGLTexture | null;
+}
+
+interface Bridge extends Seen {
+  id: number;
+  unit: UnitState;
   /** What has been shown of it with sparks and spray. */
   piers: number;
   planks: number;
   fell: number;
   heat: number;
   off: boolean;
-  tex: WebGLTexture | null;
 }
 
 /** What the pass asks of the rest of the map. */
@@ -95,6 +99,8 @@ export class BridgePass {
   private readonly vao: WebGLVertexArrayObject;
   private readonly quad: WebGLBuffer;
   private readonly bridges = new Map<number, Bridge>();
+  /** The one in hand, a click away. */
+  private plan: (Seen & { allowed: boolean }) | null = null;
   private tick = 0;
   /** The first units to be told of stood there before. */
   private told = false;
@@ -243,6 +249,30 @@ export class BridgePass {
     };
   }
 
+  /** The bridge a click would build. */
+  setPlan(p: BridgePlan | null): void {
+    const was = this.plan;
+    if (p === null) {
+      if (was !== null) this.gl.deleteTexture(was.tex);
+      this.plan = null;
+      return;
+    }
+    const [x, y] = [p.x + 0.5, p.y + 0.5];
+    const same = (b: Seen) =>
+      b.x === x && b.y === y && b.dx === p.dx && b.dy === p.dy;
+    if (was !== null && same(was)) {
+      was.allowed = p.allowed;
+      return;
+    }
+    this.setPlan(null);
+    const { dx, dy, allowed } = p;
+    const life = new BridgeLife(dx, dy);
+    life.near = this.host.ownerAt(p.x, p.y);
+    life.far = this.host.ownerAt(p.x + dx, p.y + dy);
+    const style = this.host.styleAt(p.x, p.y);
+    this.plan = { x, y, dx, dy, style, life, tex: null, allowed };
+  }
+
   // ---------------------------------------------------- sparks and spray
 
   private show(b: Bridge): void {
@@ -368,20 +398,22 @@ export class BridgePass {
     light: Daylight,
     game: number,
   ): void {
-    if (this.bridges.size === 0 || zoom < SHOWS) return;
-    const shown: Bridge[] = [];
+    const { plan } = this;
+    if ((this.bridges.size === 0 && plan === null) || zoom < SHOWS) return;
+    const shown: Seen[] = [];
     for (const b of this.bridges.values()) {
       if (inView(b, camera)) shown.push(b);
     }
-    if (shown.length === 0) return;
+    if (shown.length === 0 && plan === null) return;
     const now = performance.now() / 1000;
     const near = Math.min(1, Math.max(0, (zoom - BAR) / (PICTURE - BAR)));
-    for (const b of shown) {
+    for (const b of plan === null ? shown : [...shown, plan]) {
       b.life.advance(now, game);
       if (near > 0) this.paint(b);
     }
     // The northern ones first: what is nearer hides what is behind.
     shown.sort((a, b) => a.y - b.y);
+    if (plan !== null) shown.push(plan);
 
     const { gl, at } = this;
     gl.useProgram(this.program);
@@ -394,6 +426,7 @@ export class BridgePass {
     if (sun.mode === "sun") {
       gl.uniform2f(at("uSun"), sun.longitude, sun.declination);
     }
+    gl.uniform1f(at("uNow"), now);
     gl.uniform1f(at("uAmbient"), light.ambient);
     gl.uniform1f(at("uNightAmbient"), light.night);
     gl.activeTexture(gl.TEXTURE1);
@@ -409,7 +442,7 @@ export class BridgePass {
     gl.bindVertexArray(null);
   }
 
-  private drawOne(b: Bridge, near: number, now: number): void {
+  private drawOne(b: Seen, near: number, now: number): void {
     const { gl, at } = this;
     const { x, y, dx, dy, life } = b;
     const { w, h, foot, long } = life.room;
@@ -439,6 +472,8 @@ export class BridgePass {
     this.reach("uOut", life.reach(life.out));
     this.reach("uBack", life.reach(life.back));
     gl.uniform1i(at("uStyle"), b.style);
+    const planned = b === this.plan ? (this.plan.allowed ? 1 : 2) : 0;
+    gl.uniform1f(at("uPlan"), planned);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
   }
 
@@ -448,7 +483,7 @@ export class BridgePass {
   }
 
   /** Sends its picture, if it changed. */
-  private paint(b: Bridge): void {
+  private paint(b: Seen): void {
     const data = b.life.picture();
     if (data === null && b.tex !== null) return;
     const { gl } = this;
@@ -485,6 +520,7 @@ export class BridgePass {
     const { gl } = this;
     for (const b of this.bridges.values()) gl.deleteTexture(b.tex);
     this.bridges.clear();
+    this.setPlan(null);
     gl.deleteProgram(this.program);
     gl.deleteVertexArray(this.vao);
     gl.deleteBuffer(this.quad);
@@ -492,7 +528,7 @@ export class BridgePass {
 }
 
 /** Whether any of it shows on screen, for a world → clip matrix. */
-function inView(b: Bridge, camera: Float32Array): boolean {
+function inView(b: Seen, camera: Float32Array): boolean {
   const { dx, dy } = b;
   const x = camera[0] * (b.x + dx / 2) + camera[6];
   const y = camera[4] * (b.y + dy / 2) + camera[7];

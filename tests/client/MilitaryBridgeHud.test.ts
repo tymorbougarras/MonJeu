@@ -155,7 +155,7 @@ describe("the bridge under the cursor", () => {
 
 describe("in hand", () => {
   function inHand(unit: BuildableUnit, cursor: TileRef) {
-    const drawn = { front: vi.fn(), regions: vi.fn() };
+    const drawn = { front: vi.fn(), regions: vi.fn(), plan: vi.fn() };
     const ui = {
       ghostStructure: UnitType.MilitaryBridge,
       upgradeMultiplier: 1,
@@ -180,6 +180,7 @@ describe("in hand", () => {
         updateGhostPreview: vi.fn(),
         updateNukeTrajectory: vi.fn(),
         setFrontHover: drawn.front,
+        setBridgePlan: drawn.plan,
         setRegionHighlights: drawn.regions,
       } as any,
       { cursorCostLabel: () => true, snapBuildPreview: () => false } as any,
@@ -200,8 +201,12 @@ describe("in hand", () => {
       cost: BRIDGE_PRICE,
     });
     expect(lit(drawn.front.mock.lastCall![0], AT + 2)).toBe(4);
+    expect(drawn.plan).toHaveBeenLastCalledWith(
+      expect.objectContaining({ x: AT - 1, dy: 0, allowed: true }),
+    );
     controller.clearGhostStructure();
     expect(drawn.front).toHaveBeenLastCalledWith(null);
+    expect(drawn.plan).toHaveBeenLastCalledWith(null);
   });
 
   test("the waters go dark once it is put away", async () => {

@@ -277,15 +277,18 @@ export class BridgeLife {
 
   /** Whether nothing of it is left to be seen. */
   over(now: number): boolean {
-    const last =
-      this.end === "pulled" ? PLANKS * UNPLANK_EVERY + DRAWN_BACK : WRECK;
-    return now - this.endAt >= last;
+    return now >= this.goneAt;
   }
 
-  /** How much of it still shows, 0..1: a wreck fades at last. */
+  private get goneAt(): number {
+    const pulled = PLANKS * UNPLANK_EVERY + DRAWN_BACK;
+    return this.endAt + (this.end === "pulled" ? pulled : WRECK);
+  }
+
+  /** How much of it still shows, 0..1: what is left goes at last. */
   shows(now: number): number {
-    if (this.endAt === Infinity || this.end === "pulled") return 1;
-    return Math.min(1, Math.max(0, (this.endAt + WRECK - now) / 1.5));
+    const last = this.end === "pulled" ? 0.4 : 1.5;
+    return Math.min(1, Math.max(0, (this.goneAt - now) / last));
   }
 
   // ---------------------------------------------------------------- who goes
@@ -405,8 +408,7 @@ export class BridgeLife {
     const way = long + 2 * RAMP;
     const { out, back } = this;
     const open = planks >= PLANKS ? way : RAMP + (planks / PLANKS) * long;
-    const met =
-      out.head > 0 && back.head > 0 && out.head + back.head >= way - ROW;
+    const met = this.foes && out.head + back.head >= way - ROW;
     if (met && out.want !== "home" && back.want !== "home") {
       const [goal, pace] = this.goal(way, game);
       this.line ??= Math.min(out.head, way);
@@ -414,9 +416,16 @@ export class BridgeLife {
       this.line += Math.max(-step, Math.min(step, goal - this.line));
     } else this.line = null;
     // Whoever chases those who run back stays behind them.
-    const room = (s: Stream) => way - (s.want === "home" ? s.head : 0);
+    const room = (s: Stream) =>
+      way - (s.want === "home" && this.foes ? s.head : 0);
     this.walkOn(out, dt, Math.min(open, this.line ?? room(back)));
     this.walkOn(back, dt, this.line === null ? room(out) : way - this.line);
+  }
+
+  /** Whether enemies come from both banks. */
+  private get foes(): boolean {
+    const { out, back } = this;
+    return out.head > 0 && back.head > 0 && out.who !== back.who;
   }
 
   /** Where the line would settle, pixels, and how fast it may go there:
@@ -470,7 +479,7 @@ export class BridgeLife {
     if (this.line !== null) return this.line - RAMP;
     const { long } = this.room;
     const { out, back } = this;
-    if (out.head > 0 && back.head > 0) {
+    if (this.foes) {
       const apart = long + 2 * RAMP - out.head - back.head;
       if (apart < 2 * ROW) return out.head - RAMP;
     }

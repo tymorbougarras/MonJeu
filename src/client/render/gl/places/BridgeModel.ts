@@ -99,7 +99,6 @@ const M = {
   hazard: material("hazard"),
   // What fire leaves of them.
   soot: material("black"),
-  scorched: material("door"),
   rust: material("rust"),
 };
 /** The two bands: the colours of whoever holds each bank (bridge.frag.glsl). */
@@ -194,7 +193,7 @@ class Model {
     if (far > CHAR) return m;
     const rough = dice(Math.floor(s / 2), Math.floor(t / 2));
     if (far > CHAR * rough) return m;
-    if (m === M.wood) return far > CHAR * 0.4 ? M.scorched : M.soot;
+    if (m === M.wood) return far > CHAR * 0.4 ? M.rust : M.soot;
     return m === M.steel ? (rough > 0.75 ? M.rust : M.soot) : m;
   }
 
@@ -207,7 +206,7 @@ class Model {
     const [x, y] = [s - i * 6, t - j * 5];
     const lies = luck < 0.25 ? x < 5 && y < 2 : x < 2 && y < 4;
     if (!lies) return 0;
-    return luck < 0.12 ? M.soot : luck < 0.34 ? M.wood : M.scorched;
+    return luck < 0.12 ? M.soot : luck < 0.34 ? M.wood : M.rust;
   }
 
   /** How far the deck hangs down there. */
@@ -361,6 +360,7 @@ function lightOn(
     return ROOF + 0.05 + 0.2 * (((plank * 37 + plank * plank * 11) % 7) / 6);
   }
   if (m === M.asphalt || m >= OWN) return ROOF;
+  if (m === M.rust) return 0.26;
   if (m === M.steel) {
     // The rails along the planks are dark, the trusses catch the sun.
     if (z < DECK && Math.abs(t) < SIDE - 1) return 0.18;

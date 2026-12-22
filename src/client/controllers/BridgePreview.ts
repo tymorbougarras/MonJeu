@@ -12,7 +12,7 @@ import {
   landsAcross,
 } from "@sovnation/engine-lib/game/BridgeRules";
 import { landingRule } from "@sovnation/engine-lib/game/Continents";
-import type { RegionMask } from "../render/types";
+import type { BridgePlan, RegionMask } from "../render/types";
 import type { GameView, PlayerView } from "../view";
 
 /** Mask values, as region-highlight.frag.glsl draws them. */
@@ -70,7 +70,23 @@ export function bridgeableWater(
   return maskOf(map, tiles);
 }
 
-/** The bridge a click would build, null when it would build none. */
+/** The bridge a click would build, for the map to draw as a blueprint. */
+export function bridgePlan(
+  map: GameMap,
+  unit: BuildableUnit,
+): BridgePlan | null {
+  const { near, far } = unit.bridge ?? { near: null, far: null };
+  if (near === null || far === null) return null;
+  return {
+    x: map.x(near),
+    y: map.y(near),
+    dx: map.x(far) - map.x(near),
+    dy: map.y(far) - map.y(near),
+    allowed: unit.canBuild !== false,
+  };
+}
+
+/** The front it opens, null when a click would build none. */
 export function bridgePreview(
   map: GameMap,
   unit: BuildableUnit | null,

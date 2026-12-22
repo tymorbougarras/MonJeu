@@ -28,6 +28,7 @@ export type {
   VictoryFx,
   WonderVisual,
   WorldEventVisual,
+  BridgePlan,
   RegionMask,
   CoastalBatteryVisual,
 } from "./Renderer";

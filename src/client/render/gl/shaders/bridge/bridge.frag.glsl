@@ -14,6 +14,8 @@ uniform float uGap;           // half the hole in its middle (tiles)
 uniform float uShut;          // 1 nobody may cross
 uniform vec2 uOut;            // what of it those from its own bank fill: from, to
 uniform vec2 uBack;           // and those from the other
+uniform float uPlan;          // 0 it stands, 1 it is planned, 2 it may not stand there
+uniform float uNow;
 uniform float uShows;          // the share of its pixels still there
 
 in vec2 vAt;
@@ -106,5 +108,11 @@ void main() {
     sum += near * uNear;
   }
   if (sum.a < 0.01) discard;
-  fragColor = vec4(sum.rgb / sum.a, min(sum.a, 1.0));
+  vec3 c = sum.rgb / sum.a;
+  float a = min(sum.a, 1.0);
+  // As standing.frag.glsl: a blueprint, breathing.
+  if (uPlan > 1.5) c = mix(c, vec3(0.95, 0.28, 0.24), 0.55);
+  else if (uPlan > 0.5) c = mix(c, vec3(0.8, 0.95, 1.0), 0.22);
+  if (uPlan > 0.5) a *= 0.72 + 0.1 * sin(uNow * 4.0);
+  fragColor = vec4(c, a);
 }

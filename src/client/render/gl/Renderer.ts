@@ -27,6 +27,7 @@ import type {
   GhostPreviewData,
   WonderVisual,
   WorldEventVisual,
+  BridgePlan,
   RegionMask,
   CoastalBatteryVisual,
   NameEntry,
@@ -1268,6 +1269,11 @@ export class GPURenderer {
   /** The stretch of border a click would attack (FrontHoverController). */
   setFrontHover(mask: RegionMask | null): void {
     this.frontHoverPass.setMask(mask);
+  }
+
+  /** The military bridge a click would build. */
+  setBridgePlan(plan: BridgePlan | null): void {
+    this.bridgePass.setPlan(plan);
   }
 
   /** Round zones drawn under the units: "reach" or "aim". */

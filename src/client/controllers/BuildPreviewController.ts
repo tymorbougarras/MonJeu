@@ -71,7 +71,12 @@ import { UserSettings } from "../UserSettings";
 import { translateText } from "../Utils";
 import { GameView, type PlayerView } from "../view";
 import { AIM_WARNING_EVENT } from "./AimWarning";
-import { bridgeableWater, bridgePreview, mayBridgeTo } from "./BridgePreview";
+import {
+  bridgeableWater,
+  bridgePlan,
+  bridgePreview,
+  mayBridgeTo,
+} from "./BridgePreview";
 
 /**
  * My own land and buildings within `radius` tiles of `target`. Wide blasts
@@ -856,13 +861,14 @@ export class BuildPreviewController implements Controller {
   private updateBridgePreview(): void {
     const unit = this.ghostUnit?.buildableUnit ?? null;
     if (unit?.type === UnitType.MilitaryBridge) {
+      const map = this.game as unknown as GameMap;
       this.bridgeShown = true;
-      this.view.setFrontHover(
-        bridgePreview(this.game as unknown as GameMap, unit),
-      );
+      this.view.setFrontHover(bridgePreview(map, unit));
+      this.view.setBridgePlan(bridgePlan(map, unit));
     } else if (this.bridgeShown) {
       this.bridgeShown = false;
       this.view.setFrontHover(null);
+      this.view.setBridgePlan(null);
     }
   }
 
