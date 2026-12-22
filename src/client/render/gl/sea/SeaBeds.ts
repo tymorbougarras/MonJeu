@@ -95,6 +95,7 @@ export class SeaBeds {
       if (off < 2) continue;
       const lon = waters.lon(x);
       const lat = waters.lat(y);
+      if (Math.abs(lat) > 58 && off > 3 && luck > 0.93) this.airhole(x, y);
       const shallow = waters.shallow(x, y);
       const good = shallow > 0.3 ? waters.coral(x, y) : 0;
       const how = { gap: 4.6 };
@@ -128,6 +129,19 @@ export class SeaBeds {
         this.afloat("log", x, y, "driftwood", Kin.Thing);
       }
     }
+  }
+
+  /** Where the sea freezes, seals keep a hole open to breathe. */
+  private airhole(x: number, y: number): void {
+    const luck = this.chance.next();
+    const { above } = this;
+    const lies = (picture: string, kin: Kin, dy: number) =>
+      above.push({
+        ...lying(seaPicture(picture), x, y + dy, 0, "seal", kin, 5, luck),
+        way: Way.OnIce,
+      });
+    lies("breathinghole", Kin.Thing, 0);
+    if (luck < 0.6) lies("sealhead", Kin.Beast, -0.2);
   }
 
   /** It drifts there. */

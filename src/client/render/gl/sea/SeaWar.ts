@@ -37,6 +37,8 @@ const SCARED = 11;
 /** Blasts remembered, wrecks and slicks seen, at most. */
 const MOST_BLASTS = 400;
 const MOST_SUNK = 60;
+/** What heals is drawn again this often. */
+const BEAT = 2;
 /** A second bomb this near an older one, times its radius, only makes it
  *  worse. */
 const SAME = 0.35;
@@ -93,6 +95,10 @@ export class SeaWar {
   private sunk: Sunk[] = [];
   /** Counts what happened. */
   private news = 0;
+  private beat = -1;
+  /** Those in view (state). */
+  private blastsHere: Blast[] = [];
+  private sunkHere: Sunk[] = [];
 
   constructor(
     private readonly waters: SeaWaters,
@@ -219,24 +225,34 @@ export class SeaWar {
     this.news++;
   }
 
-  /** Changes whenever what is drawn has to be looked at again; empty when
-   *  all is as before the war. */
-  state(now: number): string {
-    const last = (b: Blast) =>
-      b.at + (b.burns > 0 ? DIES + REEF_HEALS : BEASTS_BACK + BEASTS_LAST + 9);
-    this.blasts = this.blasts.filter((b) => now < last(b));
-    this.sunk = this.sunk.filter((s) => now < s.until);
+  /** Looks at what the war left in view, for harm() and things(). The answer
+   *  changes whenever that has to be drawn again; it is empty when all there is
+   *  as before the war. */
+  state({ minX, minY, maxX, maxY }: Bounds, now: number): string {
     if (this.blasts.length === 0 && this.sunk.length === 0) return "";
-    return `${this.news}/${Math.floor(now / 2)}`;
+    const beat = Math.floor(now / BEAT);
+    if (beat !== this.beat) {
+      this.beat = beat;
+      this.blasts = this.blasts.filter((b) => now < last(b));
+      this.sunk = this.sunk.filter((s) => now < s.until);
+    }
+    const inView = (x: number, y: number, by: number) =>
+      x > minX - by && x < maxX + by && y > minY - by && y < maxY + by;
+    this.blastsHere = this.blasts.filter((b) =>
+      inView(b.x, b.y, b.scares + 60),
+    );
+    this.sunkHere = this.sunk.filter((s) => inView(s.x, s.y, 40));
+    if (this.blastsHere.length === 0 && this.sunkHere.length === 0) return "";
+    return `${this.news}/${beat}`;
   }
 
   /** What the war left of that thing, or null when nothing. */
   harm(t: SeaThing, now: number): Harm | null {
-    if (this.blasts.length === 0 || t.kin === Kin.Thing) return WHOLE;
+    if (this.blastsHere.length === 0 || t.kin === Kin.Thing) return WHOLE;
     let hurt = 0;
     let dying = false;
     let [fled, turn, latest] = [0, 0, -1];
-    for (const b of this.blasts) {
+    for (const b of this.blastsHere) {
       const since = now - b.at;
       const [dx, dy] = [t.x - b.x, t.y - b.y];
       const reach = t.kin === Kin.Beast ? b.scares + t.rx : b.burns;
@@ -273,16 +289,19 @@ export class SeaWar {
     return { hurt: Math.max(0, hurt), dying, fled, turn };
   }
 
-  /** What it added there. */
-  things({ minX, minY, maxX, maxY }: Bounds, now: number): SeaThing[] {
+  /** What it added in view. */
+  things(now: number): SeaThing[] {
     const out: SeaThing[] = [];
-    for (const s of this.sunk) {
-      if (s.x < minX - 40 || s.x > maxX + 40) continue;
-      if (s.y < minY - 40 || s.y > maxY + 40) continue;
+    for (const s of this.sunkHere) {
       for (const { thing, from, to } of s.things) {
         if (now >= from && now < to) out.push(thing);
       }
     }
     return out;
   }
+}
+
+/** When nothing of it can be seen any more. */
+function last({ at, burns }: Blast): number {
+  return at + (burns > 0 ? DIES + REEF_HEALS : BEASTS_BACK + BEASTS_LAST + 9);
 }

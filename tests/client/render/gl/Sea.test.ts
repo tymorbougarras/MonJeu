@@ -137,73 +137,92 @@ describe("the war at sea", () => {
     ...more,
   });
   const all = { minX: 0, minY: 0, maxX: W, maxY: H };
+  const at = (war: SeaWar, now: number): SeaThing[] => {
+    war.state(all, now);
+    return war.things(now);
+  };
+
+  const harm = (war: SeaWar, t: SeaThing, now: number) => {
+    war.state(all, now);
+    return war.harm(t, now);
+  };
 
   it("bleaches a reef, kills it, and lets it grow back", () => {
     const war = new SeaWar(waters, W);
     const reef = thing(Kin.Reef);
-    expect(war.state(99)).toBe("");
+    expect(war.state(all, 99)).toBe("");
     war.deaths([lost({ unitType: "Atom Bomb", reachedTarget: true })], 100);
-    const hurt = (t: number) => war.harm(reef, t)!.hurt;
+    const hurt = (t: number) => harm(war, reef, t)!.hurt;
     expect(hurt(101.5)).toBeGreaterThan(0.9);
     expect(hurt(101.5)).toBeLessThan(1.2);
     expect(hurt(144)).toBeGreaterThan(1.9);
     expect(hurt(400)).toBeLessThan(hurt(200));
     expect(hurt(744)).toBeLessThan(0.05);
-    expect(war.state(800)).toBe("");
+    expect(war.state(all, 800)).toBe("");
     // Out of its reach nothing happened.
     war.deaths([lost({ unitType: "Atom Bomb", reachedTarget: true })], 900);
-    expect(war.harm({ ...reef, x: x + 31 }, 940)!.hurt).toBe(0);
+    expect(harm(war, { ...reef, x: x + 31 }, 940)!.hurt).toBe(0);
   });
 
   it("does nothing when the bomb was shot down", () => {
     const war = new SeaWar(waters, W);
     war.deaths([lost({ unitType: "Atom Bomb" })], 100);
-    expect(war.state(101)).toBe("");
+    expect(war.state(all, 101)).toBe("");
   });
 
   it("frightens beasts, which come back", () => {
     const war = new SeaWar(waters, W);
     const east = thing(Kin.Beast, { x: x + 20, way: Way.Roams, rx: 4, ry: 2 });
     war.bomb(x, y, 30, 100);
-    const harm = war.harm(east, 101)!;
-    expect(harm.fled).toBe(100);
+    const now = harm(war, east, 101)!;
+    expect(now.fled).toBe(100);
     // Away from it.
-    expect(Math.cos(harm.turn)).toBeGreaterThan(0.7);
-    expect(war.harm(east, 180)!.fled).toBe(100);
-    expect(war.harm(east, 230)!.fled).toBeLessThan(0);
-    expect(war.harm(east, 260)!.fled).toBe(0);
+    expect(Math.cos(now.turn)).toBeGreaterThan(0.7);
+    expect(harm(war, east, 180)!.fled).toBe(100);
+    expect(harm(war, east, 230)!.fled).toBeLessThan(0);
+    expect(harm(war, east, 260)!.fled).toBe(0);
   });
 
   it("tears nets away until they are put back", () => {
     const war = new SeaWar(waters, W);
     war.bomb(x, y, 30, 100);
-    expect(war.harm(thing(Kin.Work), 150)).toBeNull();
-    expect(war.harm(thing(Kin.Work), 345)).not.toBeNull();
+    expect(harm(war, thing(Kin.Work), 150)).toBeNull();
+    expect(harm(war, thing(Kin.Work), 345)).not.toBeNull();
   });
 
   it("leaves a wreck where a ship went down, and only there", () => {
     const war = new SeaWar(waters, W);
     // It arrived.
     war.deaths([lost({ reachedTarget: true })], 100);
-    expect(war.things(all, 110)).toEqual([]);
+    expect(at(war, 110)).toEqual([]);
     war.deaths([lost({ fell: true })], 200);
-    const names = war.things(all, 210).map((t) => t.name);
+    const names = at(war, 210).map((t) => t.name);
     expect(names).toContain("wreck.trade");
     expect(names).toContain("oil");
     expect(names).toContain("flotsam");
     // The oil is gone first, then what floats, then the wreck.
-    const late = war.things(all, 330).map((t) => t.name);
+    const late = at(war, 330).map((t) => t.name);
     expect(late).toEqual(["wreck.trade"]);
-    expect(war.things(all, 441)).toEqual([]);
+    expect(at(war, 441)).toEqual([]);
     // A few minutes later nothing is remembered.
-    expect(war.state(480)).toBe("");
+    expect(war.state(all, 480)).toBe("");
+  });
+
+  it("costs nothing where nothing happened", () => {
+    const war = new SeaWar(waters, W);
+    war.bomb(x, y, 30, 100);
+    const far = { minX: x + 400, minY: y, maxX: x + 600, maxY: y + 100 };
+    expect(war.state(far, 101)).toBe("");
+    expect(war.state(all, 101)).not.toBe("");
+    // Between two beats nothing is sent again.
+    expect(war.state(all, 102.1)).toBe(war.state(all, 103.9));
   });
 
   it("never puts one on land", () => {
     const war = new SeaWar(waters, W);
     const [i, j] = [waters.xOf(9), waters.yOf(34)];
     war.sink(i, j, "Warship", 100);
-    expect(war.things(all, 110)).toEqual([]);
+    expect(at(war, 110)).toEqual([]);
   });
 
   it("remembers so much and no more", () => {
@@ -213,9 +232,10 @@ describe("the war at sea", () => {
       war.sink(x + (k % 20), y + (k % 7), "Trade Ship", 100);
     }
     const from = performance.now();
+    war.state(all, 110);
     for (let k = 0; k < 1000; k++) war.harm(thing(Kin.Reef), 110);
     expect(performance.now() - from).toBeLessThan(200);
-    expect(war.things(all, 110).length).toBeLessThan(500);
+    expect(at(war, 110).length).toBeLessThan(500);
   });
 
   it("tells what is there, and in what state", () => {
@@ -229,7 +249,7 @@ describe("the war at sea", () => {
       pace: 0.1,
     });
     const look = (now: number, px = x, py = y) =>
-      seaAt([reef, turtle], (t) => war.harm(t, now), px, py, now);
+      seaAt([reef, turtle], (t) => harm(war, t, now), px, py, now);
     expect(look(10)).toEqual({ kind: "reef", name: "sea.reef", state: null });
     expect(look(10, ...whereIs(turtle, 10)!)!.name).toBe("sea.turtle");
     expect(look(10, x + 30)).toBeNull();

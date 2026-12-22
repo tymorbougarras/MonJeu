@@ -49,6 +49,8 @@ const AHEAD = 1.2;
 /** Ships come and go in front of a port: nothing lies there, so far out and so
  *  wide, tiles. */
 const FAIRWAY = { long: 20, wide: 4.5 };
+/** New ports are looked for this often, seconds. */
+const PORTS_EVERY = 3;
 /** The seas look at the calendar this many times a year. */
 const DATES = 50;
 
@@ -96,7 +98,12 @@ export class SeaPass {
   private seasons = NO_SEASONS;
   /** The way out of each port: from where, and to which side. */
   private fairways: readonly Fairway[] = [];
+  /** Those in view. */
+  private waysHere: readonly Fairway[] = [];
   private ports = "";
+  private portsAt = -Infinity;
+  /** Those that came since, not looked at yet. */
+  private structures: ReadonlyMap<number, UnitState> | null = null;
   /** What the buffer holds: which squares, seen from how near. */
   private seen = "";
   private whole = false;
@@ -243,9 +250,17 @@ export class SeaPass {
     this.seasons = seasons;
   }
 
-  /** The buildings of the game: those that are ports keep their waters
-   *  clear. */
+  /** The buildings of the game, looked at only while the seas are drawn. */
   updateStructures(units: ReadonlyMap<number, UnitState>): void {
+    this.structures = units;
+  }
+
+  /** Those that are ports keep their waters clear. */
+  private openPorts(now: number): void {
+    const units = this.structures;
+    if (units === null || now < this.portsAt + PORTS_EVERY) return;
+    this.structures = null;
+    this.portsAt = now;
     const at: number[] = [];
     for (const u of units.values()) {
       if (u.unitType === UT_PORT && u.isActive) at.push(u.pos);
@@ -267,12 +282,20 @@ export class SeaPass {
     if (this.earth) this.war.deaths(dead, this.now());
   }
 
+  private lookAround({ minX, minY, maxX, maxY }: Bounds): void {
+    const by = FAIRWAY.long + SEA_CELL * 2;
+    this.waysHere = this.fairways.filter(
+      ({ x, y }) =>
+        x > minX - by && x < maxX + by && y > minY - by && y < maxY + by,
+    );
+  }
+
   /** Whether ships need that place. */
   private inFairway({ x, y, rx, picture, way }: SeaThing): boolean {
     // Birds are above all that, and oil goes where it wants.
     if (way === Way.Flies || way === Way.Spreads) return false;
     const reach = FAIRWAY.wide + Math.max(rx, picture.w / PX / 2) * 0.7;
-    return this.fairways.some((f) => {
+    return this.waysHere.some((f) => {
       const [u, v] = [x - f.x, y - f.y];
       const along = Math.max(0, Math.min(FAIRWAY.long, u * f.dx + v * f.dy));
       return Math.hypot(u - f.dx * along, v - f.dy * along) < reach;
@@ -304,19 +327,21 @@ export class SeaPass {
     const step = Math.ceil(Math.log(zoom) / Math.log(AHEAD));
     const date = Math.floor(this.seasons.year * DATES) / DATES;
     const time = this.now();
-    const war = this.war.state(time);
+    const now = performance.now() / 1000;
+    this.openPorts(now);
+    const war = this.war.state(view, time);
     const seen = `${x0},${y0},${x1},${y1},${step},${date},${war}`;
     if (seen === this.seen && this.whole) return;
-    const now = performance.now() / 1000;
     const until = performance.now() + BUDGET;
     let whole = true;
     const things: SeaThing[] = [];
     const from = AHEAD ** step;
+    this.lookAround(view);
     const add = (t: SeaThing) => {
       if (this.shows(t, from)) things.push(t);
     };
     // Wrecks lie under all that lives, oil and planks float over it.
-    const left = war === "" ? [] : this.war.things(view, time);
+    const left = this.war.things(time);
     for (const t of left) if (t.way === Way.Sinks) add(t);
     for (let cy = y0; cy <= y1; cy++) {
       for (let cx = x0; cx <= x1; cx++) {
@@ -385,7 +410,7 @@ export class SeaPass {
       }
     }
     const here = { minX: x, minY: y, maxX: x, maxY: y };
-    if (war.state(now) !== "") things.push(...war.things(here, now));
+    if (war.state(here, now) !== "") things.push(...war.things(now));
     const seen = things.filter((t) => this.shows(t, zoom));
     return seaAt(seen, (t) => war.harm(t, now), x, y, now);
   }

@@ -180,8 +180,12 @@ export class SeaPlan {
       const at = this.home(cx, cy, chance, reefs, spots);
       if (at === null) return;
       const into = of === BIRDS ? above : life;
-      // A whale alone is enough.
-      const small = of.filter((s) => s.way !== "dives");
+      // A whale alone is enough, and what makes a place known is rare even
+      // there.
+      const rare = chance.next() < 0.3;
+      const small = of.filter(
+        (s) => s.way !== "dives" && (rare || s.from !== undefined),
+      );
       this.herd(small, at, chance, into, CLOSE);
     };
     settles(194, coast ? 0.62 : 0.3, SPECIES);
