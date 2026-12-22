@@ -340,7 +340,7 @@ export interface Species {
   readonly roam: readonly [number, number];
   /** Screen pixels to a tile from which it is seen. */
   readonly near: number;
-  readonly way?: "leaps" | "dives" | "drifts" | "flies";
+  readonly way?: "leaps" | "dives" | "drifts" | "flies" | "skims";
   /** For one that dives: what shows when it breathes. */
   readonly back?: string;
   readonly tail?: boolean;
@@ -782,6 +782,23 @@ export const SPECIES: readonly Species[] = [
     roam: [0.6, 1.4],
     near: 4.6,
     way: "drifts",
+  },
+];
+
+/** They glide over warm seas, all at once. */
+export const FLYING_FISH: readonly Species[] = [
+  {
+    name: "flyingfish",
+    where: ["coast", "shelf", "open"],
+    often: 1,
+    from: -30,
+    to: 32,
+    herd: [5, 9],
+    apart: 1.3,
+    pace: 1.6,
+    roam: [5, 10],
+    near: 6,
+    way: "skims",
   },
 ];
 

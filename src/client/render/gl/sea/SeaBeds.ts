@@ -33,6 +33,9 @@ const SLOT = SEA_CELL / SLOTS;
 /** People do put things in an inlet, if it is wider than that, tiles. */
 const INLET = 7;
 
+/** Screen pixels a tile from which the small things in between are there. */
+export const CLOSE = 6.4;
+
 /** What of it stands on the bottom. */
 const UNDER: ReadonlySet<string> = new Set(["oysters", "charfia"]);
 
@@ -77,6 +80,68 @@ export class SeaBeds {
     this.skerries();
     this.gulfweed();
     this.works();
+  }
+
+  /** What fills the gaps for who looks from close: tufts, heads of coral, a
+   *  rock, a log. */
+  small(): void {
+    const { waters, chance } = this;
+    for (let k = 0; k < SLOTS * SLOTS; k++) {
+      const x = (this.cx + ((k % SLOTS) + chance.next()) / SLOTS) * SEA_CELL;
+      const y =
+        (this.cy + (Math.floor(k / SLOTS) + chance.next()) / SLOTS) * SEA_CELL;
+      const luck = chance.next();
+      const off = waters.off(x, y);
+      if (off < 2) continue;
+      const lon = waters.lon(x);
+      const lat = waters.lat(y);
+      const shallow = waters.shallow(x, y);
+      const good = shallow > 0.3 ? waters.coral(x, y) : 0;
+      const how = { gap: 4.6 };
+      if (good > 0.2 && luck < 0.3 * good) {
+        const kind = luck < 0.13 * good ? "bommie" : "reef-small";
+        this.put(kind, x, y, "reef", Kin.Reef, CLOSE, how);
+        continue;
+      }
+      // In drifts, with sand between them.
+      const patchy = smooth(x / 19, y / 19, 12);
+      const grass = mostOf(MEADOWS, lon, lat);
+      const kelp = mostOf(KELPS, lon, lat);
+      if (off <= 11 && patchy > 0.46) {
+        if (luck < grass * 0.75) {
+          this.put("meadow", x, y, "meadow", Kin.Plant, CLOSE, how);
+        } else if (luck < kelp * 0.5) {
+          this.put("kelp", x, y, "kelp", Kin.Plant, CLOSE, how);
+        } else if (luck < 0.34 * shallow && Math.abs(lat) < 58) {
+          this.put("meadow3", x, y, "meadow", Kin.Plant, CLOSE, how);
+        }
+        continue;
+      }
+      if (off <= 7 && luck < mostOf(SKERRIES, lon, lat) * 0.12) {
+        const wet = { spare: 2, gap: 5 };
+        this.put("skerry", x, y, "skerry", Kin.Thing, CLOSE, wet);
+        continue;
+      }
+      if (off > 12 && luck < mostOf(GULFWEEDS, lon, lat) * 0.07) {
+        this.afloat("gulfweed", x, y, "gulfweed", Kin.Plant);
+      } else if (off > 4 && luck > 0.988 && Math.abs(lat) < 62) {
+        this.afloat("log", x, y, "driftwood", Kin.Thing);
+      }
+    }
+  }
+
+  /** It drifts there. */
+  private afloat(kind: string, x: number, y: number, name: string, kin: Kin) {
+    const { chance, realm } = this;
+    const picture = chance.pick(seaPictures(kind));
+    this.above.push({
+      ...lying(picture, x, y, realm, name, kin, CLOSE, chance.next()),
+      way: Way.Roams,
+      rx: 0.9,
+      ry: 0.5,
+      pace: 0.09,
+      phase: chance.next() * 6.2832,
+    });
   }
 
   /** Puts one of those there if it fits, clear of the others by `gap`. */

@@ -113,6 +113,7 @@ import { type MapTitle, WorldTextPass } from "./passes/WorldTextPass";
 import { type Zone, ZonePass } from "./passes/ZonePass";
 import { styleMap } from "./places/Styles";
 import type { RenderSettings } from "./RenderSettings";
+import type { SeaSeen } from "./sea/SeaAt";
 import type { CalledSky } from "./sky/Called";
 import type { SkyInView, Strike } from "./sky/Weather";
 import { drawnSize } from "./units/UnitLooks";
@@ -553,6 +554,7 @@ export class GPURenderer {
       mapW,
       mapH,
       (x, y) => this.terrain[y * mapW + x],
+      () => this.gameSeconds(),
       this.terrainBytesTex,
     );
     this.placesPass = new PlacesPass(
@@ -1316,7 +1318,13 @@ export class GPURenderer {
     if (deadUnits.length > 0) {
       this.fxPass.applyDeadUnits(deadUnits);
       this.effects.applyDeadUnits(deadUnits);
+      this.seaPass.applyDeadUnits(deadUnits);
     }
+  }
+
+  /** What lives or lies at that point of the water. */
+  seaAt(x: number, y: number): SeaSeen | null {
+    return this.seaPass.at(x, y, this.screenZoom());
   }
 
   applyRailroadDust(tileRefs: number[]): void {

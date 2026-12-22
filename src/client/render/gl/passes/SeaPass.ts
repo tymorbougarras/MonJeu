@@ -7,10 +7,10 @@
  */
 
 import { assetUrl } from "@sovnation/shared/AssetUrls";
-import { UT_PORT } from "../../types";
-import type { UnitState } from "../../types";
+import { type DeadUnitFx, type UnitState, UT_PORT } from "../../types";
 import { PX } from "../places/PlaceAtlas";
 import type { Bounds } from "../places/PlaceMap";
+import { seaAt, type SeaSeen } from "../sea/SeaAt";
 import {
   SEA_MATERIALS,
   SEA_PICTURES,
@@ -20,6 +20,7 @@ import {
 import { REALMS } from "../sea/SeaColors";
 import { SEA_FROM_ZOOM, SeaPlan } from "../sea/SeaPlan";
 import { LEAP, SEA_CELL, type SeaThing, Way } from "../sea/SeaThing";
+import { SeaWar } from "../sea/SeaWar";
 import {
   createProgram,
   createTexture2D,
@@ -54,8 +55,8 @@ const DATES = 50;
 /** Pictures that do not hang by their middle: how far down the water is, and
  *  how far ahead of the beast's middle they belong, tiles. */
 const HOLDS: Readonly<Record<string, readonly [number, number]>> = {
-  spout: [28, 1.9],
-  fluke: [20, -2.2],
+  spout: [18, 1.3],
+  fluke: [13, -1.6],
 };
 
 /** What is drawn by the map's quality: how much nearer than at full quality
@@ -67,12 +68,18 @@ const QUALITY: Record<EffectLevel, { nearer: number; shade: number }> = {
 };
 
 /** What may stay when nothing moves. */
-const STILL: ReadonlySet<Way> = new Set([Way.Still, Way.Aged, Way.OnIce]);
+const STILL: ReadonlySet<Way> = new Set([
+  Way.Still,
+  Way.Aged,
+  Way.OnIce,
+  Way.Sinks,
+  Way.Spreads,
+]);
 
 export class SeaPass {
   readonly plan: SeaPlan;
+  readonly war: SeaWar;
   readonly ready: Promise<void>;
-  private readonly start = performance.now();
   private readonly program: WebGLProgram;
   private readonly uniform: (name: string) => WebGLUniformLocation | null;
   private readonly vao: WebGLVertexArrayObject;
@@ -102,10 +109,13 @@ export class SeaPass {
     private readonly mapW: number,
     private readonly mapH: number,
     terrainAt: (x: number, y: number) => number,
+    /** Seconds of the game: nothing moves while it is paused. */
+    private readonly now: () => number,
     /** The same bytes as a texture. */
     private readonly terrain: WebGLTexture,
   ) {
     this.plan = new SeaPlan(mapW, mapH, terrainAt);
+    this.war = new SeaWar(this.plan.waters, mapW);
     const defines = {
       PX,
       LEAP,
@@ -118,6 +128,7 @@ export class SeaPass {
       WAY_AGED: Way.Aged,
       WAY_SPREADS: Way.Spreads,
       WAY_ONICE: Way.OnIce,
+      WAY_SINKS: Way.Sinks,
       ...Object.fromEntries(
         SEA_MATERIALS.map((name, i) => [`M_${name.toUpperCase()}`, i]),
       ),
@@ -197,10 +208,6 @@ export class SeaPass {
     this.atlasReady = true;
   }
 
-  private now(): number {
-    return (performance.now() - this.start) / 1000;
-  }
-
   /** The picture of the Earth's sea floor, or null on another world. */
   setEarth(sea: ImageBitmap | null): void {
     this.earth = sea !== null;
@@ -255,10 +262,15 @@ export class SeaPass {
     this.seen = "";
   }
 
+  /** What was lost this tick: bombs and ships leave their mark. */
+  applyDeadUnits(dead: readonly DeadUnitFx[]): void {
+    if (this.earth) this.war.deaths(dead, this.now());
+  }
+
   /** Whether ships need that place. */
   private inFairway({ x, y, rx, picture, way }: SeaThing): boolean {
-    // Birds are above all that.
-    if (way === Way.Flies) return false;
+    // Birds are above all that, and oil goes where it wants.
+    if (way === Way.Flies || way === Way.Spreads) return false;
     const reach = FAIRWAY.wide + Math.max(rx, picture.w / PX / 2) * 0.7;
     return this.fairways.some((f) => {
       const [u, v] = [x - f.x, y - f.y];
@@ -291,13 +303,21 @@ export class SeaPass {
     );
     const step = Math.ceil(Math.log(zoom) / Math.log(AHEAD));
     const date = Math.floor(this.seasons.year * DATES) / DATES;
-    const seen = `${x0},${y0},${x1},${y1},${step},${date}`;
+    const time = this.now();
+    const war = this.war.state(time);
+    const seen = `${x0},${y0},${x1},${y1},${step},${date},${war}`;
     if (seen === this.seen && this.whole) return;
-    const now = this.now();
+    const now = performance.now() / 1000;
     const until = performance.now() + BUDGET;
     let whole = true;
     const things: SeaThing[] = [];
-    const from = AHEAD ** step / this.quality.nearer;
+    const from = AHEAD ** step;
+    const add = (t: SeaThing) => {
+      if (this.shows(t, from)) things.push(t);
+    };
+    // Wrecks lie under all that lives, oil and planks float over it.
+    const left = war === "" ? [] : this.war.things(view, time);
+    for (const t of left) if (t.way === Way.Sinks) add(t);
     for (let cy = y0; cy <= y1; cy++) {
       for (let cx = x0; cx <= x1; cx++) {
         let cell = this.plan.known(cx, cy);
@@ -308,22 +328,18 @@ export class SeaPass {
           }
           cell = this.plan.at(cx, cy);
         }
-        for (const t of cell.things) {
-          if (t.near > from || (this.calm && !STILL.has(t.way))) continue;
-          if (t.when && (date < t.when[0] || date > t.when[1])) continue;
-          if (this.inFairway(t)) continue;
-          things.push(t);
-        }
+        cell.things.forEach(add);
       }
     }
+    for (const t of left) if (t.way !== Way.Sinks) add(t);
     if (seen === this.seen && !whole && now < this.sentAt + RESEND) return;
     this.seen = seen;
     this.whole = whole;
     this.sentAt = now;
-    this.send(things);
+    this.send(things, time);
   }
 
-  private send(things: readonly SeaThing[]): void {
+  private send(things: readonly SeaThing[], time: number): void {
     const { gl } = this;
     if (this.data.length < things.length * FLOATS) {
       this.data = new Float32Array(things.length * 2 * FLOATS);
@@ -331,6 +347,8 @@ export class SeaPass {
     const { data } = this;
     let i = 0;
     for (const t of things) {
+      const harm = this.war.harm(t, time);
+      if (harm === null) continue;
       data[i++] = t.x;
       data[i++] = t.y;
       data[i++] = t.picture.index + 512 * t.realm;
@@ -344,13 +362,41 @@ export class SeaPass {
       data[i++] = t.every;
       data[i++] = t.start;
       data[i++] = t.way;
-      data[i++] = 0;
-      data[i++] = 0;
-      data[i++] = 0;
+      data[i++] = harm.hurt;
+      data[i++] = harm.fled;
+      data[i++] = harm.turn;
     }
-    this.count = things.length;
+    this.count = i / FLOATS;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
     gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, i), gl.DYNAMIC_DRAW);
+  }
+
+  /** What is drawn at that point of the water, or null. */
+  at(x: number, y: number, zoom: number): SeaSeen | null {
+    if (!this.near(zoom)) return null;
+    const now = this.now();
+    const { war } = this;
+    // The nearest squares are enough: nothing goes farther from its home.
+    const [cx, cy] = [Math.floor(x / SEA_CELL), Math.floor(y / SEA_CELL)];
+    const things: SeaThing[] = [];
+    for (let j = cy - 1; j <= cy + 1; j++) {
+      for (let i = cx - 1; i <= cx + 1; i++) {
+        things.push(...(this.plan.known(i, j)?.things ?? []));
+      }
+    }
+    const here = { minX: x, minY: y, maxX: x, maxY: y };
+    if (war.state(now) !== "") things.push(...war.things(here, now));
+    const seen = things.filter((t) => this.shows(t, zoom));
+    return seaAt(seen, (t) => war.harm(t, now), x, y, now);
+  }
+
+  /** Whether it is drawn, seen from there. */
+  private shows(t: SeaThing, zoom: number): boolean {
+    if (t.near * this.quality.nearer > zoom) return false;
+    if (this.calm && !STILL.has(t.way)) return false;
+    const { year } = this.seasons;
+    if (t.when && (year < t.when[0] || year > t.when[1])) return false;
+    return !this.inFairway(t);
   }
 
   /** `zoom`: screen pixels a tile; `dpr`: pixels of the canvas to one. */
@@ -359,7 +405,9 @@ export class SeaPass {
     const { gl, uniform } = this;
     gl.useProgram(this.program);
     gl.uniformMatrix3fv(uniform("uCamera"), false, camera);
-    gl.uniform1f(uniform("uNow"), this.calm ? 0 : this.now());
+    const now = this.now();
+    gl.uniform1f(uniform("uNow"), this.calm ? 0 : now);
+    gl.uniform1f(uniform("uClock"), now);
     gl.uniform1f(uniform("uZoom"), zoom);
     gl.uniform2f(uniform("uMapSize"), this.mapW, this.mapH);
     gl.uniform1f(uniform("uGrain"), PX / (zoom * dpr));

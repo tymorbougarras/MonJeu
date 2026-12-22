@@ -56,6 +56,7 @@ import type { AttackTroopLabel, MapTitle } from "./passes/WorldTextPass";
 import type { Zone } from "./passes/ZonePass";
 import { type GpuInfo, GPURenderer } from "./Renderer";
 import type { RenderSettings } from "./RenderSettings";
+import type { SeaSeen } from "./sea/SeaAt";
 import type { CalledSky } from "./sky/Called";
 import type { SkyInView, Strike } from "./sky/Weather";
 import { setRenderScale } from "./utils/Dpr";
@@ -302,6 +303,12 @@ export class MapRenderer {
   /** The GPU in use, or the last one when the context is lost. */
   get gpu(): GpuInfo | null {
     return this.renderer?.gpu ?? this.lastGpu;
+  }
+
+  /** What lives or lies at that point of the water, as it is drawn, and what
+   *  the war left of it: a turtle, a reef, a wreck (sea/SeaAt.ts). */
+  seaAt(x: number, y: number): SeaSeen | null {
+    return this.renderer?.seaAt(x, y) ?? null;
   }
 
   get contextLossCount(): number {

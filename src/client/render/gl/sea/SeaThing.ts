@@ -27,10 +27,13 @@ export enum Way {
   Flies = 6,
   /** One picture of several, for good. */
   Aged = 7,
-  /** Spreads and goes pixel by pixel. */
+  /** Spreads and goes pixel by pixel, in `every` seconds from `start` on. */
   Spreads = 8,
   /** Lies on the ice, there only when the sea is frozen. */
   OnIce = 9,
+  /** A wreck: older and older for `every` seconds from `start` on, then
+   *  buried. */
+  Sinks = 10,
 }
 
 /** What a bomb does to it. */

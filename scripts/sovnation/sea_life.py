@@ -388,60 +388,60 @@ def ringed(w, h, frames, wide):
     return draw
 
 
-@once(17, 30)
+@once(13, 20)
 def spout(s, f):
     """A whale breathes: a thin tree of mist."""
     t = f / 7
-    tall = 22 * min(1.0, t * 2.4)
+    tall = 15 * min(1.0, t * 2.4)
     n = noise(31)
     for j in range(int(tall)):
-        up = j / 22
-        wide = 0.7 + 5.2 * up**1.5 * (0.6 + 0.8 * t)
-        for i in range(17):
-            d = abs(i + 0.5 - 8.5 - 2.6 * up * t)
-            y = 28 - j
-            if d < wide and n(i * 0.7 + 3, j * 0.6 + f * 1.3) > 0.12 + 0.75 * t * t + 0.3 * up * t:
-                s.dot(i, y, "foam", 0.72 - 0.2 * (d / wide) - 0.14 * up, 0.0)
-    for x in range(4, 13):
+        up = j / 15
+        wide = 0.6 + 3.8 * up**1.5 * (0.6 + 0.8 * t)
+        for i in range(13):
+            d = abs(i + 0.5 - 6.5 - 1.8 * up * t)
+            y = 18 - j
+            if d < wide and n(i * 0.8 + 3, j * 0.7 + f * 1.3) > 0.12 + 0.75 * t * t + 0.3 * up * t:
+                s.dot(i, y, "foam", 0.86 - 0.2 * (d / wide) - 0.14 * up, 0.0)
+    for x in range(3, 10):
         if (x * 5 + f * 3) % 4:
-            s.dot(x, 28 + (x % 2), "foam", 0.6, 0.0)
+            s.dot(x, 18 + (x % 2), "foam", 0.6, 0.0)
 
 
 def fluke(material="slate"):
-    @once(27, 24)
+    @once(17, 16)
     def draw(s, f):
         """The tail goes up, stands, drips, and slides under."""
-        rise = (3, 7, 11, 13, 13, 10, 6, 2)[f % 8]
+        rise = (2, 4, 7, 8, 8, 6, 4, 1)[f % 8]
         lean = (0, 0, 0.1, 0.4, 0.8, 1.0, 1.0, 1.0)[f % 8]
-        foot, top, mid = 20, 20 - rise, 13.5
+        foot, top, mid = 13, 13 - rise, 8.5
         for k in range(rise + 1):
             # A stock, thick at the water, pinched under the tail.
-            half = 1.3 + 2.2 * ((rise - k) / 14) ** 0.8
-            for i in range(27):
+            half = 0.9 + 1.3 * ((rise - k) / 8) ** 0.8
+            for i in range(17):
                 x = i + 0.5 - mid
                 if abs(x) < half:
                     s.dot(i, foot - k, material, 0.56 - 0.3 * x / half, 0.0)
-        spread = min(1.0, (rise + 1) / 11)
-        for i in range(27):
-            x = (i + 0.5 - mid) / (12.2 * spread)
+        spread = min(1.0, (rise + 1) / 7)
+        for i in range(17):
+            x = (i + 0.5 - mid) / (7.4 * spread)
             far = abs(x)
             if far > 1:
                 continue
             # Two wings that arch and hang at their ends, a notch between them.
-            arch = -3.4 * math.sin(far * math.pi * 0.62) + 4.6 * far**2.6 * (0.4 + 0.6 * lean)
-            thick = 4.4 * (1 - far) ** 0.55 * (1 - 0.35 * lean) + 0.6
-            upper = top + arch + (1.2 if far < 0.09 else 0)
+            arch = -2.2 * math.sin(far * math.pi * 0.62) + 2.9 * far**2.6 * (0.4 + 0.6 * lean)
+            thick = 2.8 * (1 - far) ** 0.55 * (1 - 0.35 * lean) + 0.5
+            upper = top + arch + (1 if far < 0.09 else 0)
             for j in range(int(math.ceil(thick))):
-                under = j >= thick - 1.6 and 0.16 < far < 0.92
-                s.dot(i, upper + j, "pale" if under else material, 0.66 - 0.2 * x - 0.06 * j, 0.0)
+                under = j >= thick - 1.2 and 0.16 < far < 0.92
+                s.dot(i, upper + j, "white" if under else material, 0.6 - 0.2 * x - 0.08 * j, 0.0)
         fine = noise(12)
-        for i in range(4, 23):
-            for j in range(3):
+        for i in range(3, 14):
+            for j in range(2):
                 if fine(np.float64(i * 0.9), np.float64(j + f * 1.7)) > 0.52 + 0.1 * j:
-                    s.dot(i, foot + 1 + j - (abs(i - 13) > 6), "foam", 0.6 - 0.1 * j, 0.1 + 0.2 * j)
-        for k in range(5):
-            if rise > 5:
-                s.dot(mid + (k - 2) * 3.4, top + 5 + (k * 5 + f * 3) % 8, "foam", 0.8, 0.1)
+                    s.dot(i, foot + 1 + j - (abs(i - 8) > 4), "foam", 0.6 - 0.1 * j, 0.1 + 0.2 * j)
+        if rise > 4:
+            for k in range(3):
+                s.dot(mid + (k - 1) * 3.4, top + 4 + (k * 5 + f * 3) % 5, "foam", 0.8, 0.1)
 
     return draw
 
@@ -452,15 +452,16 @@ def back(material="slate", long=22, fin=True):
     def model(f):
         t = (0.4, 0.75, 1.0, 1.0, 0.75, 0.4)[f % 6]
         b = Body()
-        b.oval(0, 0, long / 2 * t, 2.7 * t, 3.4 * t, material, 0.0, 0.45)
+        b.oval(0, 0, long / 2 * t, long * 0.12 * t, 2.8 * t, material, 0.0, 0.45)
         if fin and t > 0.7:
             b.wedge([(-long * 0.16, -0.9), (-long * 0.36, 0), (-long * 0.16, 0.9)], 5.4, material, 0.0, 0.4)
-        sheets = turned(b, 30, 0.0)
+        side = long + 5
+        sheets = turned(b, side, 0.0)
         fine = noise(40 + f)
         for k, s in enumerate(sheets):
             a = k / HEADINGS * TAU
             c, q = math.cos(a), math.sin(a)
-            u, v = (s.x - 15) * c + (s.y - 15) * q, -(s.x - 15) * q + (s.y - 15) * c
+            u, v = (s.x - side / 2) * c + (s.y - side / 2) * q, -(s.x - side / 2) * q + (s.y - side / 2) * c
             # The water it pushes: along its flanks, more behind it.
             rear = np.clip(0.5 - u / long, 0, 1)
             off = np.abs(np.abs(v) - (1.6 + 2.6 * rear) * t)
@@ -553,9 +554,9 @@ LIFE = [
     ("dolphin", swims(13, dolphin(), big=0.7, base=0.6), 4, 6, True, (2, 2)),
     ("pinkdolphin", swims(13, dolphin("jelly", "pale"), big=0.7), 4, 5, True, (2, 2)),
     ("orca", swims(20, dolphin("black", "white", 1.5, "white"), big=0.74), 4, 5, True, (2, 3)),
-    ("humpback", swims(42, humpback, 0.4, base=0.6), 4, 3, True, (3, 4)),
-    ("bluewhale", swims(50, blue_whale, 0.4, base=0.6), 4, 3, True, (3, 4)),
-    ("spermwhale", swims(41, sperm_whale, 0.4, base=0.6), 4, 3, True, (3, 4)),
+    ("humpback", swims(31, humpback, 0.42, big=0.72, base=0.66), 4, 3, True, (3, 4)),
+    ("bluewhale", swims(36, blue_whale, 0.42, big=0.7, base=0.66), 4, 3, True, (3, 4)),
+    ("spermwhale", swims(30, sperm_whale, 0.42, big=0.72, base=0.66), 4, 3, True, (3, 4)),
     ("beluga", swims(21, beluga), 4, 5, True, (3, 3)),
     ("narwhal", swims(28, narwhal), 4, 5, True, (3, 3)),
     ("sealion", swims(16, sea_lion), 4, 6, True, (2, 3)),
@@ -575,8 +576,8 @@ LIFE = [
     ("swirl", ringed(31, 23, 6, 14), 6, 6, False, (0, 0)),
     ("spout", spout, 8, 6, False, (0, 0)),
     ("fluke", fluke("slate"), 8, 5, False, (2, 3)),
-    ("whaleback", back("slate"), 6, 3, True, (0, 0)),
-    ("blueback", back("tuna", 26), 6, 3, True, (0, 0)),
+    ("whaleback", back("slate", 17), 6, 3, True, (0, 0)),
+    ("blueback", back("tuna", 19), 6, 3, True, (0, 0)),
     ("orcaback", back("black", 12), 6, 4, True, (0, 0)),
     ("flyingfish", flying_fish, 5, 8, False, (2, 3)),
     ("ducks", swims(13, ducks, 0.0), 2, 2, True, (1, 1)),

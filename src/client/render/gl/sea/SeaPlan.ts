@@ -7,9 +7,10 @@
 import { Dice, dice } from "../places/Dice";
 import { PX } from "../places/PlaceAtlas";
 import { seaPicture } from "./SeaAtlas";
-import { SeaBeds } from "./SeaBeds";
+import { CLOSE, SeaBeds } from "./SeaBeds";
 import {
   BIRDS,
+  FLYING_FISH,
   KNOWN_WRECKS,
   mostIn,
   mostOf,
@@ -31,6 +32,10 @@ import {
   Way,
 } from "./SeaThing";
 import { SeaWaters } from "./SeaWaters";
+
+/** So much faster than the real ones: seen from so high they would seem
+ *  asleep. */
+const LIVELY = 1.4;
 
 /** From this many screen pixels a tile there may be something to see. */
 export const SEA_FROM_ZOOM = 2.2;
@@ -101,6 +106,10 @@ export class SeaPlan {
     if (water > banks.length * 1.5) sea.lay();
     if (banks.length > 0) layRivers(this.waters, banks, chance, sea.above);
     this.settle(cx, cy, chance, sea.beds, life, sea.above);
+    if (water > banks.length * 1.5) {
+      sea.small();
+      this.throng(cx, cy, chance, sea.beds, life, sea.above);
+    }
     this.wrecks(cx, cy, sea.beds);
     return { things: [...sea.beds, ...life, ...sea.above] };
   }
@@ -149,6 +158,38 @@ export class SeaPlan {
     }
   }
 
+  /** And those only seen from close by, so that there is always something
+   *  that moves. */
+  private throng(
+    cx: number,
+    cy: number,
+    chance: Dice,
+    beds: readonly SeaThing[],
+    life: SeaThing[],
+    above: SeaThing[],
+  ): void {
+    const { waters } = this;
+    const off = waters.off((cx + 0.5) * SEA_CELL, (cy + 0.5) * SEA_CELL);
+    const coast = off < 40;
+    const reefs = beds.filter((b) => b.kin === Kin.Reef);
+    const box = waters.boxOf(cx, cy);
+    const known = SPECIES.filter((s) => mostIn(s.spots ?? [], box) > 0.3);
+    const spots = known.flatMap((s) => s.spots ?? []);
+    const settles = (seed: number, share: number, of: readonly Species[]) => {
+      if (dice(cx, cy, seed) >= share) return;
+      const at = this.home(cx, cy, chance, reefs, spots);
+      if (at === null) return;
+      const into = of === BIRDS ? above : life;
+      // A whale alone is enough.
+      const small = of.filter((s) => s.way !== "dives");
+      this.herd(small, at, chance, into, CLOSE);
+    };
+    settles(194, coast ? 0.62 : 0.3, SPECIES);
+    settles(195, coast ? 0.36 : 0.1, SPECIES);
+    settles(196, coast ? 0.3 : 0.1, BIRDS);
+    settles(197, coast ? 0.12 : 0.24, FLYING_FISH);
+  }
+
   private home(
     cx: number,
     cy: number,
@@ -183,6 +224,8 @@ export class SeaPlan {
     { x, y, where }: Home,
     chance: Dice,
     into: SeaThing[],
+    /** Not to be seen from farther. */
+    close = 0,
   ): string | null {
     const lon = this.waters.lon(x);
     const lat = this.waters.lat(y);
@@ -201,8 +244,13 @@ export class SeaPlan {
     const flies = s.way === "flies";
     let rx = s.roam[0] + (s.roam[1] - s.roam[0]) * chance.next();
     let ry = rx * (0.45 + 0.35 * chance.next());
+    const count = chance.whole(s.herd[0], s.herd[1]);
+    const apart = s.apart ?? 0;
+    // Schools are longer than they are wide, thick in the middle.
+    const rows = Math.max(1, Math.round(Math.sqrt(count * 0.5)));
     // Its rounds never touch the land; birds may cross it.
-    const spare = flies ? -2 : 1 + picture.w / PX / 2;
+    const half = s.way === "drifts" ? 0 : ((rows - 1) / 2 + 0.35) * apart;
+    const spare = flies ? -2 : Math.max(1 + picture.w / PX / 2, half + 1);
     let free = false;
     for (let k = 0; k < 4 && !free; k++) {
       free = this.clear(x, y, rx, ry, luck, spare);
@@ -213,10 +261,8 @@ export class SeaPlan {
     }
     if (!free) return null;
     const mean = (rx + ry) / 2;
-    const pace = (s.pace / mean) * (chance.next() < 0.5 ? -1 : 1);
-    const count = chance.whole(s.herd[0], s.herd[1]);
+    const pace = ((s.pace * LIVELY) / mean) * (chance.next() < 0.5 ? -1 : 1);
     const phase = chance.next() * 6.2832;
-    const apart = s.apart ?? 0;
     const realm = realmAt(lon, lat);
     const name = s.name;
     const roams = {
@@ -224,14 +270,12 @@ export class SeaPlan {
       x,
       y,
       realm,
-      near: s.near,
+      near: Math.max(s.near, close),
       rx,
       ry,
       pace,
       name,
     };
-    // Schools are longer than they are wide, thick in the middle.
-    const rows = Math.max(1, Math.round(Math.sqrt(count * 0.5)));
     for (let k = 0; k < count; k++) {
       const row = (k % rows) - (rows - 1) / 2;
       const back = Math.floor(k / rows);
@@ -264,6 +308,13 @@ export class SeaPlan {
         });
         continue;
       }
+      if (s.way === "skims") {
+        // They come out together, one a little after the other.
+        const every = 7 + luck * 5;
+        const start = (luck * 5 + chance.next() * 0.9) % every;
+        into.push({ ...own, way: Way.Marks, every, start });
+        continue;
+      }
       if (s.way === "leaps") {
         const every = 9 + 5 * chance.next();
         const start = chance.next() * every;
@@ -278,7 +329,7 @@ export class SeaPlan {
         continue;
       }
       if (s.way === "dives") {
-        const every = 46 + 12 * chance.next();
+        const every = 34 + 10 * chance.next();
         const start = k * 2.4 + 3;
         into.push({ ...own, way: Way.Dives, every, start });
         const spout = seaPicture("spout");
@@ -336,8 +387,8 @@ export class SeaPlan {
     luck: number,
     spare: number,
   ): boolean {
-    for (let k = 0; k < 12; k++) {
-      const [dx, dy] = roundsAt(rx, ry, luck, (k / 12) * 6.2832);
+    for (let k = 0; k < 16; k++) {
+      const [dx, dy] = roundsAt(rx, ry, luck, (k / 16) * 6.2832);
       const off = this.waters.off(x + dx, y + dy);
       // Off the map there is nothing to fly to.
       if (

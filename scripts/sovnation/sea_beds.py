@@ -870,7 +870,9 @@ def slick(seed, w=60, h=44):
         s = Sheet(w, h)
         n, fine = noise(seed), noise(seed + 2)
         d = np.hypot((s.x - w / 2) / (w * 0.5), (s.y - h / 2) / (h * 0.46))
-        r = d + (n(s.x * 0.09, s.y * 0.14) - 0.5) * 0.9 + (fine(s.x * 0.4, s.y * 0.5) - 0.5) * 0.22
+        torn = (n(s.x * 0.09, s.y * 0.14) - 0.5) * 0.9 + (fine(s.x * 0.4, s.y * 0.5) - 0.5) * 0.22
+        # It begins in the middle, and never reaches the edge of the picture.
+        r = d + torn * np.minimum(1, d * 1.8) + np.maximum(0, d - 0.72) * 2.6
         mask = r < 0.92
         s.fill(mask, "oil", np.clip(r / 0.92, 0, 1), 0.0)
         return s
@@ -885,7 +887,8 @@ def mudded(seed, w=60, h=48):
         s = Sheet(w, h)
         n, fine = noise(seed), noise(seed + 2)
         d = np.hypot((s.x - w / 2) / (w * 0.5), (s.y - h / 2) / (h * 0.48))
-        r = d + (n(s.x * 0.12, s.y * 0.12) - 0.5) * 0.7 + (fine(s.x * 0.9, s.y * 0.9) - 0.5) * 0.5
+        torn = (n(s.x * 0.12, s.y * 0.12) - 0.5) * 0.7 + (fine(s.x * 0.9, s.y * 0.9) - 0.5) * 0.5
+        r = d + torn * np.minimum(1, d * 1.8) + np.maximum(0, d - 0.72) * 2.6
         s.fill(r < 0.9, "silt", np.clip(r / 0.9, 0, 1), 0.25)
         return s
 

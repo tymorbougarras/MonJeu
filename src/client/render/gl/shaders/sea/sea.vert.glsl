@@ -18,7 +18,8 @@ layout(location = 3) in vec4 aLife;
 layout(location = 4) in vec4 aState;
 
 uniform mat3 uCamera;
-uniform float uNow;        // seconds
+uniform float uNow;        // seconds of the game, 0 when nothing may move
+uniform float uClock;      // the same, whatever happens
 uniform float uZoom;       // screen pixels a tile
 uniform vec2 uMapSize;
 uniform float uGrain;      // atlas pixels to a pixel of the screen
@@ -35,6 +36,7 @@ flat out float vDry;       // 1 out of the water
 flat out float vHigh;      // 1 over the land too
 flat out float vRealm;
 flat out float vHurt;
+flat out float vSpread;    // of oil and silt: 0 when it begins, 1 when it is gone
 flat out float vLuck;
 
 const float TURN = 6.2831853;
@@ -81,7 +83,19 @@ void main() {
   float frame = mod(floor(now * moves.y + aLife.y * 97.0), moves.x);
   float jump = 0.0;
   vDry = 0.0;
-  if (way == WAY_AGED) {
+  vSpread = -1.0;
+  if (way == WAY_SINKS || way == WAY_SPREADS) {
+    float age = uClock - aLife.w;
+    float part = age / aLife.z;
+    if (part < 0.0 || part >= 1.0) return;
+    if (way == WAY_SPREADS) {
+      vSpread = part;
+    } else {
+      // First the ship itself goes down (units/Wrecks.ts).
+      frame = min(2.0, floor(part * 4.0));
+      vShow *= smoothstep(3.0, 9.0, age) * (1.0 - smoothstep(0.8, 1.0, part));
+    }
+  } else if (way == WAY_AGED) {
     frame = aLife.z;
   } else if (way == WAY_MARKS || way == WAY_FOLLOWS) {
     float lasts = moves.x / moves.y;
@@ -89,7 +103,7 @@ void main() {
     frame = min(floor(since * moves.y), moves.x - 1.0);
     at = along(way == WAY_MARKS ? turn * aLife.z + aLife.w : now, heading);
     at += heading * holds.w;
-  } else if (way != WAY_STILL && way != WAY_SPREADS && way != WAY_ONICE) {
+  } else if (way != WAY_STILL && way != WAY_ONICE) {
     at = along(now, heading);
     if (way == WAY_LEAPS && since < LEAP) {
       float j = since / LEAP;
@@ -106,8 +120,9 @@ void main() {
   if (aState.z > 0.0) {
     float fled = max(0.0, now - aState.z);
     heading = vec2(cos(aState.w), sin(aState.w));
-    at += heading * fled * 3.4;
-    vShow *= 1.0 - smoothstep(0.8, 2.4, fled);
+    // A start, then as fast as it can.
+    at += heading * min(fled, 6.0) * mix(3.0, 5.5, aLife.y);
+    vShow *= 1.0 - smoothstep(1.8, 4.2, fled);
   } else if (aState.z < 0.0) {
     vShow *= smoothstep(0.0, 4.0, now + aState.z);
   }
