@@ -380,6 +380,11 @@ export class PlacesPass {
       .map((c) => ({ x: c.x / PX, y: c.y / PX, w: c.w / PX, h: c.h / PX }));
   }
 
+  /** Whether that glade (Wild.ts) is a wood. */
+  isWood(x: number, y: number): boolean {
+    return this.map.isWood(x, y);
+  }
+
   /** The wonders of the world, with who has each. */
   setMemorials(stones: readonly MemorialVisual[]): void {
     this.map.setMemorials(stones);

@@ -277,6 +277,14 @@ export class Wild {
     return false;
   }
 
+  /** Whether a glade is a wood that joins those around it, if it exists. */
+  isWood(x: number, y: number): boolean {
+    if (x < 0 || y < 0 || x >= this.wide || y >= this.tall) return false;
+    const key = y * this.wide + x;
+    const { kind } = this.glades.get(key) ?? this.found(key);
+    return kind !== null && joins(kind);
+  }
+
   private found(key: number): Glade {
     const x = this.hearts[key] % this.mapW;
     const y = Math.floor(this.hearts[key] / this.mapW);

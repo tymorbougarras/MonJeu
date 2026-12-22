@@ -1131,6 +1131,11 @@ export class PlaceMap implements Stage, Wilderness {
     return { mass, first, pride };
   }
 
+  /** Whether that glade (Wild.ts) is a wood. */
+  isWood(x: number, y: number): boolean {
+    return this.wild.isWood(x, y);
+  }
+
   /** What a building of this type would look like on a tile. */
   planned({ type, x, y, owner, allowed }: Planned): Thing | null {
     const style = this.land.styleAt(x, y);

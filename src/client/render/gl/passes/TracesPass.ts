@@ -11,6 +11,7 @@ import {
   type Scar,
   SLOTS,
   TILES,
+  type Trace,
   WarScars,
 } from "../traces/WarScars";
 import { effectPixel } from "../utils/EffectPixel";
@@ -46,6 +47,8 @@ export class TracesPass {
   private count = 0;
   private sent = -Infinity;
   private level: EffectLevel = "full";
+  /** Whether it was drawn when it was last asked for. */
+  private shown = false;
   private readonly scars: WarScars;
   private readonly square = new Uint8Array(TILES);
 
@@ -105,6 +108,11 @@ export class TracesPass {
     return this.scars.scars.values();
   }
 
+  /** What a war has left on a tile; null too when none of it is drawn. */
+  markAt(x: number, y: number): Trace | null {
+    return this.shown ? this.scars.markAt(x, y) : null;
+  }
+
   setLevel(level: EffectLevel): void {
     this.level = level;
   }
@@ -120,7 +128,8 @@ export class TracesPass {
 
   /** `zoom`: screen pixels a tile. `now`: the game's tick. */
   draw(camera: Float32Array, zoom: number, now: number, light: Daylight): void {
-    if (this.level === "least" || zoom < FROM_ZOOM) return;
+    this.shown = this.level !== "least" && zoom >= FROM_ZOOM;
+    if (!this.shown) return;
     if (this.sent === -Infinity) {
       this.sent = now;
       this.send(light);
