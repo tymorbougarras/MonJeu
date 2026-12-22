@@ -25,6 +25,7 @@ import type {
   DeadUnitFx,
   EliminationFx,
   GhostPreviewData,
+  WonderVisual,
   WorldEventVisual,
   RegionMask,
   CoastalBatteryVisual,
@@ -164,6 +165,7 @@ export class MapRenderer {
     this.rendererStartedAt = performance.now();
     // A restored context gets a new renderer: give it the climate again.
     this.renderer.setPolarClimate(this.polar);
+    this.renderer.setWonders(this.wonders);
     if (this.armyTint !== null) this.renderer.setArmyTint(this.armyTint);
 
     this.applyQuality();
@@ -473,6 +475,7 @@ export class MapRenderer {
 
   /** SovNation world events to animate on the map. */
   private polar = false;
+  private wonders: readonly WonderVisual[] = [];
 
   setCoastalBatteries(batteries: readonly CoastalBatteryVisual[]): void {
     this.renderer?.setCoastalBatteries(batteries);
@@ -485,6 +488,12 @@ export class MapRenderer {
 
   setWorldEvents(events: readonly WorldEventVisual[]): void {
     this.renderer?.setWorldEvents(events);
+  }
+
+  /** SovNation: the wonders of the world, with who has each. */
+  setWonders(wonders: readonly WonderVisual[]): void {
+    this.wonders = wonders;
+    this.renderer?.setWonders(wonders);
   }
 
   // ---- Nuke UI ----

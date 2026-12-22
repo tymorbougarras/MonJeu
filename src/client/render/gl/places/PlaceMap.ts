@@ -6,9 +6,11 @@
  * sinks. The land is cut in squares only to find what is in view.
  */
 
+import type { WonderVisual } from "../../types";
 import { EMP_DARK, EMP_RELIGHT, EMP_SPARK } from "../effects/empTimes";
 import { dice } from "./Dice";
 import { Estate } from "./Estate";
+import { Landmarks } from "./Landmarks";
 import { material } from "./Paints";
 import { PX, picture } from "./PlaceAtlas";
 import {
@@ -115,6 +117,7 @@ export class PlaceMap implements Stage, Wilderness {
   private readonly wild: Wild;
   private readonly roads: Roads;
   private readonly lines: PowerLines;
+  private readonly landmarks: Landmarks;
   /** The cities, by square. */
   private readonly towns = new Map<number, Site[]>();
   private flips: Flip[] = [];
@@ -136,6 +139,7 @@ export class PlaceMap implements Stage, Wilderness {
     this.wild = new Wild(this, mapW, mapH, LONG_AGO);
     this.roads = new Roads(this, mapW, mapH, LONG_AGO);
     this.lines = new PowerLines(this, LONG_AGO);
+    this.landmarks = new Landmarks(this, LONG_AGO);
   }
 
   // --------------------------------------------------------------- the game
@@ -219,6 +223,11 @@ export class PlaceMap implements Stage, Wilderness {
       towns,
       this.now(),
     );
+  }
+
+  /** The wonders of the world, with who has each. */
+  setWonders(wonders: readonly WonderVisual[]): void {
+    this.landmarks.update(wonders);
   }
 
   /** Ten a second. */

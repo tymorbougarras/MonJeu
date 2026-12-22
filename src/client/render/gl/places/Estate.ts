@@ -15,6 +15,7 @@ import {
   Ground,
   grown,
   Held,
+  isLandmark,
   type Land,
   type Patch,
   type Place,
@@ -295,7 +296,7 @@ export class Estate implements Place {
       if (!solid(land, step, 0, true)) return;
       for (const c of claims.hits(step)) {
         if (c.bundle === this.ground || c.held === Held.Wild) continue;
-        if (c.held !== Held.Street) return;
+        if (c.held !== Held.Street && !isLandmark(c)) return;
       }
     }
     const road = roadOf(b.site, from, to, way, this.styleId, LEAST.part);
