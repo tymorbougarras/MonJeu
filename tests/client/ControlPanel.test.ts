@@ -242,6 +242,16 @@ describe("control-panel troop bar", () => {
       expect(q("[data-hint]")).toBeNull();
     });
 
+    it("takes the hint away as soon as help messages are turned off", async () => {
+      me.troops = 1_000;
+      await tick();
+      expect(q("[data-hint]")).not.toBeNull();
+      new UserSettings().toggleHelpMessages();
+      await tick();
+      expect(q("[data-hint]")).toBeNull();
+      new UserSettings().toggleHelpMessages();
+    });
+
     it("shows no hint when help messages are off", async () => {
       new UserSettings().toggleHelpMessages();
       me.troops = 5_000;

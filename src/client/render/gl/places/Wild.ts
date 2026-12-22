@@ -553,8 +553,6 @@ export class Wild {
       "@tree": trees,
       // Never what a town of the game has in its middle.
       "@heart": [village.some((v) => bells.includes(v)) ? "chapel" : "well"],
-      "@beast": g.deck.beast,
-      "@game": g.deck.game,
     };
     return picture(roll.pick(lists[name]));
   }

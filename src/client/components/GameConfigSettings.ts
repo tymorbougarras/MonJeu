@@ -307,6 +307,12 @@ export class GameConfigSettings extends LitElement {
     this.emit("bots-changed", customEvent.detail);
   };
 
+  // The map's own countries at most: past them the engine makes up names.
+  // 400 while they are not known yet.
+  private maxNations(own: number | undefined): number {
+    return own !== undefined && own > 0 ? own : 400;
+  }
+
   private handleNationsChanged = (event: Event) => {
     const customEvent = event as CustomEvent<{ value: number }>;
     this.emit("nations-changed", customEvent.detail);
@@ -628,7 +634,7 @@ export class GameConfigSettings extends LitElement {
                         >
                           <fluent-slider
                             min="0"
-                            max="400"
+                            max=${this.maxNations(settings.options.nations.defaultValue)}
                             step="1"
                             .value=${settings.options.nations.value}
                             .defaultValue=${settings.options.nations.defaultValue}

@@ -2,7 +2,8 @@
  * What lives between the towns, and where. The land is cut in glades
  * (Wild.ts); each one draws its kind of life from two decks: one the whole
  * world shares, and the one of its own part of the world. What it draws grows
- * with the years: a herd first, then its keeper's hut, then a village.
+ * with the years: a hut first, then a village. The animals have a life of
+ * their own (Beasts.ts); some of the land is left open for them.
  *
  * Lengths are atlas pixels, PX to a tile.
  */
@@ -26,7 +27,7 @@ type Names = readonly string[];
 
 /**
  * Things to put somewhere in the scene. Names that begin with @ are the
- * region's own: @house, @tree, @heart, and @beast, @game from its deck.
+ * region's own: @house, @tree, @heart.
  */
 export interface Put {
   put: Names;
@@ -84,13 +85,6 @@ export interface Kind {
 
 // ------------------------------------------------------------------- pieces
 
-const herd = (of: Names, least = 4, most = 6): Put => ({
-  put: of,
-  n: [least, most],
-  within: 22,
-  roam: 3,
-  least: 3.6,
-});
 const some = (of: Names, least: number, most: number, within = 24): Put => ({
   put: of,
   n: [least, most],
@@ -132,18 +126,13 @@ const settled = (...pieces: Piece[]) => [[Age.Settled, pieces]] as const;
 
 /** Everywhere. */
 const COMMON = {
-  game: {
-    where: "land",
-    ages: wild(some(["@tree"], 2, 3, 26), herd(["@game"], 3, 5)),
-  },
-  /** From a herd to a farm. */
+  /** Nothing but grass: the animals like it. */
+  open: { where: "land", ages: [] },
+  /** Open land, then a farm. */
   pasture: {
     where: "land",
     lived: true,
-    ages: [
-      [Age.Settled, [herd(["@beast"], 4, 6)]],
-      [Age.Grown, [homes(1, 1), herd(["@beast"], 5, 7), some(["@tree"], 1, 2)]],
-    ],
+    ages: [[Age.Grown, [homes(1, 1), some(["@tree"], 1, 2)]]],
   },
   /** From two houses to a village with its own square. */
   hamlet: {
@@ -278,15 +267,8 @@ const OWN = {
   junk: boat("junk"),
   canoe: boat("canoe"),
   // ---------------------------------------------------------------- Europe
-  stones: { where: "land", ages: wild(one("stones"), herd(["ewe"], 3, 4)) },
-  flock: {
-    where: "land",
-    lived: true,
-    ages: [
-      [Age.Settled, [herd(["ewe"], 6, 8)]],
-      [Age.Grown, [herd(["ewe"], 6, 8), one("bothy")]],
-    ],
-  },
+  stones: { where: "land", ages: wild(one("stones")) },
+  bothy: { where: "land", lived: true, ages: [[Age.Grown, [one("bothy")]]] },
   oldtower: {
     where: "land",
     ages: wild(one("oldtower"), some(["@tree"], 2, 4)),
@@ -333,21 +315,15 @@ const OWN = {
     where: "hills",
     lived: true,
     ages: [
-      [Age.Wild, [herd(["goat"], 4, 6), some(["fir"], 3, 5)]],
-      [Age.Settled, [homes(1, 2, ["chalet"]), herd(["cow"], 4, 5)]],
-      [
-        Age.Grown,
-        [homes(3, 4, ["chalet"]), herd(["cow"], 4, 6), some(["fir"], 3, 5)],
-      ],
+      [Age.Wild, [some(["fir"], 3, 5)]],
+      [Age.Settled, [homes(1, 2, ["chalet"])]],
+      [Age.Grown, [homes(3, 4, ["chalet"]), some(["fir"], 3, 5)]],
     ],
   },
-  peak: { where: "peaks", ages: wild(one("rocks"), herd(["goat"], 3, 4)) },
+  peak: { where: "peaks", ages: wild(one("rocks")) },
   haystacks: {
     where: "plain",
-    ages: settled(
-      { put: ["haystacks"], n: [2, 3], within: 24, least: 3 },
-      herd(["horse"], 2, 3),
-    ),
+    ages: settled({ put: ["haystacks"], n: [2, 3], within: 24, least: 3 }),
   },
   chimneys: {
     where: "land",
@@ -369,37 +345,12 @@ const OWN = {
     lived: true,
     ages: settled(homes(2, 3), { put: ["racks"], within: 30, least: 3 }),
   },
-  reindeer: { where: "land", ages: wild(herd(["reindeer"], 6, 9)) },
   igloos: {
     where: "land",
     lived: true,
     ages: settled({ put: ["igloo"], n: [2, 3], within: 22, least: 3 }),
   },
-  icebears: { where: "land", ages: wild(herd(["icebear"], 1, 3)) },
-  bears: {
-    where: "land",
-    ages: wild(herd(["bear"], 1, 2), some(["fir"], 2, 4)),
-  },
-  moose: {
-    where: "land",
-    ages: wild(some(["fir", "fir2"], 4, 6), herd(["moose"], 2, 3)),
-  },
-  herders: {
-    where: "land",
-    lived: true,
-    ages: settled(one("chum"), herd(["reindeer"], 5, 7)),
-  },
-  penguins: {
-    where: "coast",
-    lat: [-90, -30],
-    ages: wild({
-      put: ["penguin"],
-      n: [6, 10],
-      within: 16,
-      roam: 1,
-      least: 3.6,
-    }),
-  },
+  herders: { where: "land", lived: true, ages: settled(one("chum")) },
   // ------------------------------------------------------------ the desert
   oasis: {
     where: "land",
@@ -409,15 +360,7 @@ const OWN = {
       [Age.Grown, [pond(34, 22), some(["palm"], 8, 11, 30), homes(3, 4)]],
     ],
   },
-  caravan: {
-    where: "land",
-    ages: wild({ put: ["camel"], n: [5, 7], file: true, roam: 11, least: 3 }),
-  },
-  tents: {
-    where: "land",
-    lived: true,
-    ages: settled(one("blacktent"), herd(["camel", "goat"], 3, 5)),
-  },
+  tents: { where: "land", lived: true, ages: settled(one("blacktent")) },
   sphinx: { where: "land", ages: wild(one("sphinx")) },
   // --------------------------------------------------------------- Tunisia
   aqueduct: {
@@ -453,19 +396,14 @@ const OWN = {
     where: "land",
     lived: true,
     ages: [
-      [Age.Settled, [homes(2, 3, ["yurt"]), herd(["horse", "horse2"], 3, 5)]],
-      [Age.Grown, [homes(4, 6, ["yurt"]), herd(["horse", "horse2"], 5, 7)]],
+      [Age.Settled, [homes(2, 3, ["yurt"])]],
+      [Age.Grown, [homes(4, 6, ["yurt"])]],
     ],
   },
-  horses: { where: "land", ages: wild(herd(["horse", "horse2"], 6, 9)) },
   gopuram: {
     where: "land",
     lived: true,
-    ages: settled(one("gopuram", true), homes(2, 3), herd(["ox"], 2, 3)),
-  },
-  elephants: {
-    where: "land",
-    ages: wild(some(["@tree"], 3, 5), herd(["elephant"], 3, 5)),
+    ages: settled(one("gopuram", true), homes(2, 3)),
   },
   tea: { where: "land", ages: settled(rows(72, 56), homes(1, 1)) },
   terraces: {
@@ -477,14 +415,10 @@ const OWN = {
     where: "plain",
     lived: true,
     ages: [
-      [Age.Settled, [crops(72, 56, Lay.Paddies), herd(["buffalo"], 2, 3)]],
-      [
-        Age.Grown,
-        [crops(84, 64, Lay.Paddies), homes(2, 3), herd(["buffalo"], 2, 3)],
-      ],
+      [Age.Settled, [crops(72, 56, Lay.Paddies)]],
+      [Age.Grown, [crops(84, 64, Lay.Paddies), homes(2, 3)]],
     ],
   },
-  yaks: { where: "hills", ages: wild(herd(["yak"], 5, 7)) },
   prayers: {
     where: "hills",
     ages: wild(one("flags"), some(["@tree"], 1, 2)),
@@ -507,38 +441,13 @@ const OWN = {
     ages: settled({ put: ["stilts"], n: [1, 2], within: 30, least: 2.6 }),
   },
   // ------------------------------------------------------ the great plains
-  savanna: {
-    where: "land",
-    ages: wild(
-      some(["acacia"], 2, 4, 28),
-      herd(["zebra", "giraffe", "zebra"], 4, 6),
-    ),
-  },
   waterhole: {
     where: "land",
-    ages: wild(
-      pond(24, 15),
-      some(["acacia"], 1, 2, 28),
-      herd(["elephant", "zebra", "giraffe"], 3, 5),
-    ),
+    ages: wild(pond(24, 15), some(["acacia"], 1, 2, 28)),
   },
-  ostriches: { where: "land", ages: wild(herd(["ostrich"], 4, 6)) },
-  kraal: {
-    where: "land",
-    lived: true,
-    ages: settled(one("kraal", true), herd(["ox"], 3, 4)),
-  },
-  kangaroos: {
-    where: "land",
-    ages: wild(herd(["kangaroo"], 4, 6), some(["@tree"], 1, 2)),
-  },
-  station: {
-    where: "plain",
-    lived: true,
-    ages: settled(homes(1, 1), herd(["ewe"], 7, 9)),
-  },
+  kraal: { where: "land", lived: true, ages: settled(one("kraal", true)) },
+  station: { where: "plain", lived: true, ages: settled(homes(1, 1)) },
   moai: { where: "coast", ages: wild(one("moai")) },
-  bisons: { where: "plain", ages: wild(herd(["bison"], 7, 10)) },
   totems: {
     where: "land",
     lived: true,
@@ -561,25 +470,8 @@ const OWN = {
     where: "land",
     ages: wild(one("junglepyramid"), some(["@tree"], 2, 4)),
   },
-  llamas: { where: "land", ages: wild(herd(["llama"], 5, 7)) },
-  flamingos: {
-    where: "land",
-    ages: wild(pond(34, 20), {
-      put: ["flamingo"],
-      n: [5, 8],
-      within: 20,
-      roam: 1,
-      least: 3.6,
-    }),
-  },
-  cattle: {
-    where: "plain",
-    lived: true,
-    ages: [
-      [Age.Settled, [herd(["ox", "cow"], 6, 9)]],
-      [Age.Grown, [herd(["ox", "cow"], 7, 10), homes(1, 1)]],
-    ],
-  },
+  lagoon: { where: "land", ages: wild(pond(34, 20)) },
+  ranch: { where: "plain", lived: true, ages: [[Age.Grown, [homes(1, 1)]]] },
   coffee: {
     where: "land",
     lived: true,
@@ -592,8 +484,11 @@ export const KINDS: Readonly<Record<KindName, Kind>> = { ...COMMON, ...OWN };
 
 /** What any part of the world may draw; a name may come more than once. */
 export const SHARED: readonly KindName[] = [
-  "game",
-  "game",
+  "open",
+  "open",
+  "open",
+  "open",
+  "open",
   "pasture",
   "pasture",
   "hamlet",
@@ -624,9 +519,6 @@ export interface Deck {
   own: readonly KindName[];
   /** What a traveller would go a long way to see: one here and there. */
   sights: readonly KindName[];
-  /** Its kept beasts, and its wild ones. */
-  beast: Names;
-  game: Names;
   boat: KindName;
   /** How much of the land has something on it, 0..1. */
   life: number;
@@ -635,363 +527,273 @@ export interface Deck {
 /** By the name of the style (Styles.ts). */
 export const DECKS: Readonly<Record<string, Deck>> = {
   british: {
-    own: ["flock", "flock", "meadow", "vines"],
+    own: ["bothy", "bothy", "meadow", "vines"],
     sights: ["stones", "oldtower"],
-    beast: ["ewe", "cow"],
-    game: ["deer"],
     boat: "sailboat",
-    life: 0.53,
+    life: 0.6,
   },
   french: {
     own: ["flowers", "flowers", "vines", "vines", "mills"],
     sights: ["oldtower"],
-    beast: ["cow"],
-    game: ["deer"],
     boat: "sailboat",
-    life: 0.55,
+    life: 0.62,
   },
   dutch: {
     own: ["tulips", "tulips", "mills"],
     sights: [],
-    beast: ["cow"],
-    game: ["deer"],
     boat: "sailboat",
-    life: 0.55,
+    life: 0.62,
   },
   central: {
     own: ["haystacks", "flowers", "loggers"],
     sights: ["oldtower"],
-    beast: ["cow", "horse"],
-    game: ["deer"],
     boat: "sailboat",
-    life: 0.53,
+    life: 0.6,
   },
   alpine: {
     own: ["alp", "alp", "peak", "meadow"],
     sights: [],
-    beast: ["cow", "goat"],
-    game: ["deer", "goat"],
     boat: "sailboat",
-    life: 0.55,
+    life: 0.62,
   },
   iberian: {
     own: ["olives", "olives", "vines", "mills"],
     sights: ["oldtower"],
-    beast: ["ox", "ewe"],
-    game: ["horse"],
     boat: "sailboat",
-    life: 0.48,
+    life: 0.55,
   },
   italian: {
     own: ["cypresses", "cypresses", "vines", "flowers"],
     sights: ["ruins"],
-    beast: ["ox", "goat"],
-    game: ["deer"],
     boat: "sailboat",
-    life: 0.53,
+    life: 0.6,
   },
   aegean: {
-    own: ["olives", "olives", "flock"],
+    own: ["olives", "olives", "bothy"],
     sights: ["ruins"],
-    beast: ["goat"],
-    game: ["goat"],
     boat: "sailboat",
-    life: 0.48,
+    life: 0.55,
   },
   ottoman: {
-    own: ["chimneys", "flock", "flock", "meadow"],
+    own: ["chimneys", "bothy", "bothy", "meadow"],
     sights: ["chimneys", "ruins"],
-    beast: ["ewe", "goat"],
-    game: ["horse"],
     boat: "sailboat",
-    life: 0.48,
+    life: 0.55,
   },
   slavic: {
-    own: ["haystacks", "flowers", "bears"],
+    own: ["open", "open", "haystacks", "flowers", "open"],
     sights: [],
-    beast: ["cow", "horse"],
-    game: ["bear", "deer"],
     boat: "sailboat",
-    life: 0.39,
+    life: 0.58,
   },
   nordic: {
-    own: ["reindeer", "moose", "racks", "meadow"],
+    own: ["open", "open", "racks", "meadow"],
     sights: ["geyser"],
-    beast: ["ewe", "reindeer"],
-    game: ["moose"],
     boat: "sailboat",
-    life: 0.48,
+    life: 0.55,
   },
   arctic: {
-    own: ["igloos", "icebears", "reindeer", "racks"],
+    own: ["igloos", "open", "open", "racks"],
     sights: [],
-    beast: ["reindeer"],
-    game: ["icebear", "reindeer"],
     boat: "canoe",
-    life: 0.3,
+    life: 0.34,
   },
   siberian: {
-    own: ["herders", "herders", "bears", "moose"],
+    own: ["herders", "herders", "open", "open", "open"],
     sights: [],
-    beast: ["reindeer"],
-    game: ["bear", "moose"],
     boat: "sailboat",
-    life: 0.35,
+    life: 0.45,
   },
   maghreb: {
-    own: ["olives", "tents", "caravan"],
+    own: ["olives", "open", "tents", "open"],
     sights: ["ruins"],
-    beast: ["goat", "ewe"],
-    game: ["goat"],
     boat: "dhow",
-    life: 0.38,
+    life: 0.5,
   },
   tunisian: {
-    own: ["olives", "olives", "potters", "peppers", "flock"],
-    sights: ["aqueduct", "ruins", "flamingos"],
-    beast: ["ewe", "goat"],
-    game: ["goat"],
+    own: ["olives", "olives", "potters", "peppers", "bothy"],
+    sights: ["aqueduct", "ruins", "lagoon"],
     boat: "felucca",
-    life: 0.46,
+    life: 0.52,
   },
   jerid: {
-    own: ["oasis", "oasis", "pits", "caravan"],
+    own: ["oasis", "oasis", "open", "pits", "open"],
     sights: ["mesa"],
-    beast: ["camel", "goat"],
-    game: ["camel"],
     boat: "felucca",
-    life: 0.33,
+    life: 0.42,
   },
   saharan: {
-    own: ["oasis", "oasis", "caravan", "caravan", "tents"],
+    own: ["oasis", "oasis", "open", "open", "tents"],
     sights: ["mesa"],
-    beast: ["camel"],
-    game: ["camel"],
     boat: "dhow",
-    life: 0.32,
+    life: 0.36,
   },
   nile: {
-    own: ["caravan"],
+    own: ["open", "open", "open"],
     sights: ["sphinx", "ruins"],
-    beast: ["buffalo", "camel"],
-    game: ["camel"],
-    boat: "dhow",
-    life: 0.23,
-  },
-  levant: {
-    own: ["olives", "tents", "flock"],
-    sights: ["ruins"],
-    beast: ["goat", "ewe"],
-    game: ["goat"],
     boat: "dhow",
     life: 0.42,
   },
-  gulf: {
-    own: ["oasis", "caravan", "caravan", "tents", "tents"],
-    sights: [],
-    beast: ["camel"],
-    game: ["camel"],
-    boat: "dhow",
-    life: 0.32,
-  },
-  persian: {
-    own: ["flowers", "caravan", "yurts", "flock"],
+  levant: {
+    own: ["olives", "tents", "bothy"],
     sights: ["ruins"],
-    beast: ["goat", "ewe"],
-    game: ["goat"],
-    boat: "dhow",
-    life: 0.4,
-  },
-  steppe: {
-    own: ["yurts", "yurts", "horses", "horses", "meadow"],
-    sights: [],
-    beast: ["horse", "ewe"],
-    game: ["horse", "camel"],
-    boat: "sailboat",
-    life: 0.44,
-  },
-  indian: {
-    own: ["gopuram", "gopuram", "elephants", "flowers", "paddies"],
-    sights: [],
-    beast: ["ox", "buffalo"],
-    game: ["elephant", "deer"],
-    boat: "dhow",
-    life: 0.53,
-  },
-  dravidian: {
-    own: ["tea", "tea", "gopuram", "elephants"],
-    sights: ["losttemple"],
-    beast: ["ox", "buffalo"],
-    game: ["elephant"],
     boat: "dhow",
     life: 0.48,
   },
-  himalayan: {
-    own: ["prayers", "prayers", "yaks", "yaks", "terraces"],
+  gulf: {
+    own: ["oasis", "open", "open", "tents", "tents"],
     sights: [],
-    beast: ["yak"],
-    game: ["yak", "goat"],
-    boat: "canoe",
-    life: 0.44,
+    boat: "dhow",
+    life: 0.36,
   },
-  siamese: {
-    own: ["paddies", "paddies", "elephants", "stilts"],
-    sights: ["losttemple"],
-    beast: ["buffalo"],
-    game: ["elephant"],
-    boat: "junk",
-    life: 0.56,
+  persian: {
+    own: ["flowers", "open", "yurts", "bothy"],
+    sights: ["ruins"],
+    boat: "dhow",
+    life: 0.45,
   },
-  malay: {
-    own: ["terraces", "terraces", "stilts"],
+  steppe: {
+    own: ["yurts", "yurts", "open", "open", "meadow"],
+    sights: [],
+    boat: "sailboat",
+    life: 0.5,
+  },
+  indian: {
+    own: ["gopuram", "gopuram", "open", "flowers", "paddies"],
+    sights: [],
+    boat: "dhow",
+    life: 0.6,
+  },
+  dravidian: {
+    own: ["tea", "tea", "gopuram", "open", "open"],
     sights: ["losttemple"],
-    beast: ["buffalo"],
-    game: ["elephant", "buffalo"],
+    boat: "dhow",
+    life: 0.62,
+  },
+  himalayan: {
+    own: ["prayers", "prayers", "open", "open", "terraces"],
+    sights: [],
     boat: "canoe",
     life: 0.5,
   },
-  chinese: {
-    own: ["karst", "karst", "paddies", "tea"],
-    sights: ["prayers"],
-    beast: ["buffalo", "ox"],
-    game: ["deer"],
+  siamese: {
+    own: ["paddies", "paddies", "open", "stilts"],
+    sights: ["losttemple"],
     boat: "junk",
-    life: 0.48,
+    life: 0.64,
+  },
+  malay: {
+    own: ["terraces", "terraces", "open", "stilts"],
+    sights: ["losttemple"],
+    boat: "canoe",
+    life: 0.66,
+  },
+  chinese: {
+    own: ["karst", "karst", "open", "paddies", "tea"],
+    sights: ["prayers"],
+    boat: "junk",
+    life: 0.62,
   },
   korean: {
     own: ["meadow", "meadow", "shrine", "terraces"],
     sights: [],
-    beast: ["ox"],
-    game: ["deer"],
     boat: "junk",
-    life: 0.53,
+    life: 0.6,
   },
   japanese: {
-    own: ["shrine", "tea"],
+    own: ["open", "open", "shrine", "open", "tea"],
     sights: ["shrine"],
-    beast: ["ox"],
-    game: ["deer"],
     boat: "junk",
-    life: 0.37,
+    life: 0.64,
   },
   sahel: {
-    own: ["caravan", "kraal"],
+    own: ["open", "open", "open", "kraal"],
     sights: [],
-    beast: ["goat", "ox"],
-    game: ["ostrich", "giraffe"],
     boat: "canoe",
-    life: 0.29,
+    life: 0.46,
   },
   savanna: {
-    own: ["savanna", "savanna", "waterhole", "kraal", "ostriches"],
+    own: ["open", "open", "waterhole", "kraal", "open"],
     sights: [],
-    beast: ["ox", "goat"],
-    game: ["zebra", "giraffe", "elephant"],
     boat: "dhow",
-    life: 0.51,
+    life: 0.58,
   },
   guinean: {
-    own: ["stilts"],
+    own: ["open", "open", "open", "open", "stilts"],
     sights: [],
-    beast: ["goat"],
-    game: ["elephant", "buffalo"],
     boat: "canoe",
-    life: 0.32,
+    life: 0.66,
   },
   cape: {
-    own: ["vines", "ostriches", "waterhole", "meadow", "penguins"],
+    own: ["vines", "open", "waterhole", "meadow", "open"],
     sights: [],
-    beast: ["ox", "ewe"],
-    game: ["zebra", "ostrich"],
     boat: "sailboat",
-    life: 0.48,
+    life: 0.54,
   },
   australian: {
-    own: ["kangaroos", "kangaroos", "station", "meadow"],
-    sights: [],
-    beast: ["ewe"],
-    game: ["kangaroo"],
+    own: ["open", "open", "station", "meadow"],
+    sights: ["open"],
     boat: "sailboat",
-    life: 0.37,
+    life: 0.42,
   },
   polynesian: {
-    own: ["stilts", "stilts", "meadow"],
+    own: ["stilts", "stilts", "open", "meadow"],
     sights: ["moai"],
-    beast: ["goat"],
-    game: ["goat"],
     boat: "canoe",
-    life: 0.45,
+    life: 0.6,
   },
   atlantic: {
     own: ["loggers", "haystacks", "flowers"],
     sights: ["stadium"],
-    beast: ["cow", "horse"],
-    game: ["deer"],
     boat: "sailboat",
-    life: 0.51,
+    life: 0.58,
   },
   western: {
-    own: ["mesa", "bisons", "flowers"],
+    own: ["mesa", "open", "open", "open", "flowers"],
     sights: ["mesa", "geyser"],
-    beast: ["ox", "horse"],
-    game: ["bison", "horse"],
     boat: "sailboat",
-    life: 0.34,
+    life: 0.5,
   },
   canadian: {
-    own: ["totems", "loggers", "loggers", "moose", "bears"],
+    own: ["totems", "loggers", "loggers", "open", "open"],
     sights: [],
-    beast: ["horse", "cow"],
-    game: ["moose", "bear"],
     boat: "canoe",
-    life: 0.48,
+    life: 0.55,
   },
   mexican: {
-    own: ["flowers"],
+    own: ["open", "open", "flowers"],
     sights: ["pyramid", "mesa"],
-    beast: ["ox", "goat"],
-    game: ["horse"],
     boat: "sailboat",
-    life: 0.28,
+    life: 0.52,
   },
   caribbean: {
-    own: ["flamingos", "coffee", "stilts"],
+    own: ["open", "open", "lagoon", "coffee", "stilts"],
     sights: [],
-    beast: ["goat"],
-    game: ["flamingo"],
     boat: "sailboat",
-    life: 0.42,
+    life: 0.62,
   },
   andean: {
-    own: ["llamas", "llamas", "terraces", "peak", "meadow"],
+    own: ["open", "open", "terraces", "peak", "meadow"],
     sights: [],
-    beast: ["llama"],
-    game: ["llama"],
     boat: "canoe",
-    life: 0.44,
+    life: 0.5,
   },
   amazonian: {
-    own: ["flamingos"],
+    own: ["open", "open", "lagoon"],
     sights: ["pyramid"],
-    beast: ["ox"],
-    game: ["deer"],
     boat: "canoe",
-    life: 0.39,
+    life: 0.72,
   },
   brazilian: {
-    own: ["coffee", "coffee", "cattle"],
+    own: ["open", "coffee", "coffee", "ranch", "open"],
     sights: ["stadium"],
-    beast: ["ox"],
-    game: ["deer"],
     boat: "sailboat",
-    life: 0.41,
+    life: 0.6,
   },
   platine: {
-    own: ["cattle", "cattle", "horses", "penguins"],
+    own: ["ranch", "ranch", "open", "open", "open"],
     sights: ["stadium"],
-    beast: ["ox", "horse"],
-    game: ["horse", "llama"],
     boat: "sailboat",
-    life: 0.41,
+    life: 0.52,
   },
 };

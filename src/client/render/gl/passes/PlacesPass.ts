@@ -29,6 +29,7 @@ import {
   SINKS,
 } from "../places/PlaceMap";
 import {
+  type Claims,
   Ground,
   Held,
   type Land,
@@ -140,6 +141,8 @@ export class PlacesPass {
   private readonly sites = new Map<number, Site>();
   private told = false;
   private levies: readonly Shown[] = [];
+  /** Whose towns were dark when the buildings were last looked at. */
+  private called: ReadonlySet<number> = new Set();
   /** Rows of tiles where rails changed since the plan was told. */
   private railsFrom = Infinity;
   private railsTo = -1;
@@ -293,16 +296,31 @@ export class PlacesPass {
     return (performance.now() - this.start) / 1000;
   }
 
+  /** The countries whose people are under arms: their towns are dark. */
+  private calledUp(tick: number): ReadonlySet<number> {
+    if (this.levies.length === 0 && this.called.size === 0) return this.called;
+    return new Set(
+      this.levies
+        .filter((s) => isCalledUp(s, tick / 10))
+        .map((s) => s.visual.target),
+    );
+  }
+
+  /** Whether that changed since the buildings were last looked at. */
+  isLevyNews(tick: number): boolean {
+    const now = this.calledUp(tick);
+    if (now.size !== this.called.size) return true;
+    for (const country of now) if (!this.called.has(country)) return true;
+    return false;
+  }
+
   /** The game's buildings as they stand at this tick. */
   update(units: ReadonlyMap<number, UnitState>, tick: number): void {
     const { sites } = this;
     // Told at almost every tick late in the game; a site rarely changed.
     let changed = !this.told;
-    const called = new Set(
-      this.levies
-        .filter((s) => isCalledUp(s, tick / 10))
-        .map((s) => s.visual.target),
-    );
+    const called = this.calledUp(tick);
+    this.called = called;
     this.told = true;
     let n = 0;
     for (const u of units.values()) {
@@ -344,6 +362,11 @@ export class PlacesPass {
       }
     }
     if (changed) this.map.update(sites);
+  }
+
+  /** Who holds which ground: for those who look for some that is free. */
+  get claims(): Claims {
+    return this.map.claims;
   }
 
   /** The ground of all that people have built in that rectangle: buildings,
