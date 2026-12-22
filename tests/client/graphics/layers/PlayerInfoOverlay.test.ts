@@ -118,6 +118,7 @@ describe("PlayerInfoOverlay", () => {
     overlay.eventBus = { on: vi.fn() } as never;
     overlay.transform = {
       screenToWorldCoordinates: () => ({ x: 5, y: 5 }),
+      onGlobe: () => false,
     } as never;
     overlay.init();
   });
@@ -146,6 +147,36 @@ describe("PlayerInfoOverlay", () => {
     expect(out).toContain("Bob");
     expect(out).toContain("text-white");
     expect(out).not.toContain("text-green-500");
+  });
+
+  it("names a ship under the cursor, but only its country from space", () => {
+    const ship = {
+      isActive: () => true,
+      type: () => UnitType.Warship,
+      tile: () => 42,
+      owner: () => hovered,
+    };
+    const view = (onGlobe: boolean) =>
+      ({
+        screenToWorldCoordinates: () => ({ x: 5, y: 5 }),
+        onGlobe: () => onGlobe,
+        scale: 1,
+      }) as never;
+    overlay.game = {
+      ...makeGame(null),
+      units: () => [ship],
+      x: () => 5,
+      y: () => 5,
+    } as never;
+
+    overlay.transform = view(false);
+    overlay.maybeShow(10, 10);
+    expect((overlay as unknown as { unit: unknown }).unit).toBe(ship);
+
+    overlay.transform = view(true);
+    overlay.maybeShow(10, 10);
+    expect((overlay as unknown as { unit: unknown }).unit).toBeNull();
+    expect((overlay as unknown as { player: unknown }).player).toBe(hovered);
   });
 
   it("stays hidden in the onboarding tutorial", () => {
