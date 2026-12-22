@@ -822,6 +822,45 @@ describe("Nation nuke reserve from a high starting gold", () => {
   });
 });
 
+describe("A nation's second airport", () => {
+  // Dense enough to raise what it has rather than build
+  function withAirport(difficulty: Difficulty, cityLevels: number) {
+    const setup = setupCoast({ difficulty, gameMode: GameMode.FFA });
+    const { game, nation, cities } = setup;
+    cities(1);
+    const [city] = nation.units(UnitType.City);
+    for (let i = 1; i < cityLevels; i++) city.increaseLevel();
+    const airport = nation.buildUnit(UnitType.Airport, game.ref(10, 90), {});
+    nation.addGold(100_000_000n);
+    return { ...setup, airport };
+  }
+
+  it.each([
+    [Difficulty.Easy, 20],
+    [Difficulty.Medium, 14],
+    [Difficulty.Hard, 8],
+    [Difficulty.Impossible, 7],
+  ])("%s with %i cities: another building, not a level", (difficulty, n) => {
+    const { game, nation, behavior, built, upgraded } = withAirport(
+      difficulty,
+      n,
+    );
+    expect(behavior["maybeSpawnStructure"](UnitType.Airport)).toBe(true);
+    expect(built()).toEqual([UnitType.Airport]);
+    expect(upgraded()).toEqual([]);
+    // The third is a level again
+    nation.buildUnit(UnitType.Airport, game.ref(10, 50), {});
+    expect(behavior["maybeSpawnStructure"](UnitType.Airport)).toBe(true);
+    expect(upgraded()).toHaveLength(1);
+  });
+
+  it("one of the biggest on Easy misses it even with a level-2 airport", () => {
+    const { behavior, airport } = withAirport(Difficulty.Easy, 6);
+    airport.increaseLevel();
+    expect(behavior["levelsDue"](UnitType.Airport, 6, true)).toBe(1);
+  });
+});
+
 // After first saving up five hydrogen bombs (30M), structures pause every other 15s
 // until twice that is saved
 describe("Nation structure pauses after saving up", () => {

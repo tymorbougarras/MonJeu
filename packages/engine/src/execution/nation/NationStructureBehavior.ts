@@ -87,9 +87,10 @@ const AIRPORT_RATIO_BY_DIFFICULTY: Record<Difficulty, number> = {
 };
 
 /**
- * Airport levels the biggest nations want, however few cities they have: an
+ * Airports the biggest nations want, however few cities they have: an
  * airborne assault leaves from two bases, and on Easy hardly anyone but the
- * player owned the twenty cities that the ratio asks for.
+ * player owned the twenty cities that the ratio asks for. Elsewhere those
+ * with the cities for it have them.
  */
 const MAJOR_NATION_AIRPORTS: Record<Difficulty, number> = {
   [Difficulty.Easy]: 2,
@@ -949,15 +950,13 @@ export class NationStructureBehavior implements NukeFund {
     } else {
       targetCount = Math.floor(cityCount * ratio);
     }
-    if (
-      type === UnitType.Airport &&
-      targetCount < MAJOR_NATION_AIRPORTS[difficulty] &&
-      isMajorNation(this.game, this.player)
-    ) {
-      targetCount = MAJOR_NATION_AIRPORTS[difficulty];
-    }
-
-    return targetCount - owned;
+    const due = targetCount - owned;
+    if (type !== UnitType.Airport) return due;
+    const missing =
+      MAJOR_NATION_AIRPORTS[difficulty] - this.player.units(type).length;
+    return missing > Math.max(due, 0) && isMajorNation(this.game, this.player)
+      ? missing
+      : due;
   }
 
   private cost(type: UnitType, extraUnits: number = 0): Gold {
@@ -978,7 +977,10 @@ export class NationStructureBehavior implements NukeFund {
 
     // Check if we should upgrade instead of building new; Hard & Impossible get here with a SAM only while SAM cover is missing
     const structures = this.player.units(type);
-    const upgradable = game.config().unitInfo(type).upgradable === true;
+    // An airborne assault leaves from two bases, not from one twice as big
+    const secondAirport = type === UnitType.Airport && structures.length === 1;
+    const upgradable =
+      !secondAirport && game.config().unitInfo(type).upgradable === true;
     const samCoverMissing =
       type === UnitType.SAMLauncher && this.isHardOrImpossible();
     if (
