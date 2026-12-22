@@ -199,6 +199,28 @@ export function attackRefusal(
   return continentRefusal(game, me, tile) ?? { key: "out_of_reach" };
 }
 
+/**
+ * Why no plane of mine reaches `tile`: too far, or the carrier that is close
+ * enough is being repaired (saying "too far" next to it reads like a bug).
+ */
+export function airliftFar(
+  game: GameView,
+  me: PlayerView,
+  tile: TileRef,
+): Refusal {
+  const repaired = me
+    .units(UnitType.AircraftCarrier)
+    .some(
+      (c) =>
+        !isAirBase(c) &&
+        !c.isUnderConstruction() &&
+        game.euclideanDistSquared(c.tile(), tile) <= AIRLIFT_RANGE ** 2,
+    );
+  return repaired
+    ? { key: "airlift_carrier_repair" }
+    : { key: "airlift_far", params: { range: AIRLIFT_RANGE } };
+}
+
 /** An airlift about to leave, or why none can. */
 export type AirliftPlan = { troops: number; full: boolean } | Refusal;
 
@@ -225,12 +247,12 @@ export function planAirlift(
     }
   }
   const bases = me.units(UnitType.Airport, UnitType.AircraftCarrier);
-  if (!bases.some(isAirBase)) {
-    return { key: "airlift_no_base", buy: UnitType.Airport };
-  }
   const base = nearestAirBaseOf(game, bases, tile);
   if (base === null) {
-    return { key: "airlift_far", params: { range: AIRLIFT_RANGE } };
+    const far = airliftFar(game, me, tile);
+    return far.key === "airlift_far" && !bases.some(isAirBase)
+      ? { key: "airlift_no_base", buy: UnitType.Airport }
+      : far;
   }
   if (owner !== me) {
     const sea = continentRefusal(game, me, tile);

@@ -1107,7 +1107,7 @@
     "army_limit_warning": "You're near your army limit! Consider sending troops to teammates.",
     "attack_ratio": "{percent}%\n{troops}",
     "attack_ratio_button": "Attack ratio: {percent}%",
-    "low_troops_warning": "You are very low on troops - You should always keep some troops for defense.",
+    "low_troops_warning": "Few troops left: keep some for defense.",
     "teammate_afk_neighbor_info": "You can attack disconnected teammates.",
     "traitor_neighbor_info": "You can betray traitors without becoming a traitor yourself."
   },
@@ -3435,6 +3435,7 @@
     "wait_minutes": "{m}m"
   },
   "refusal": {
+    "airlift_carrier_repair": "Your carrier is being repaired: its planes stay on deck.",
     "airlift_far": "Too far: your planes fly {range} tiles from an airport or a carrier.",
     "airlift_no_base": "Build an airport or an aircraft carrier first.",
     "airlift_on_sea": "Troops land on the ground: click on land.",
@@ -3894,6 +3895,7 @@
       "build_hint": "Click on your land to place it. Esc closes the list.",
       "build_hint_nuclear": "The silo goes on your land; bombs are aimed at the enemy.",
       "build_hint_sea": "Click on the open sea, near one of your ports.",
+      "build_more": "{n} more below",
       "goal_leader": "{name} {pct}% (leading)",
       "gold_per_min": "+{n}/min",
       "rank": "#{rank} / {total} · {pct}% of the land",

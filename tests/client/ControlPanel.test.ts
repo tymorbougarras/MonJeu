@@ -205,6 +205,22 @@ describe("control-panel troop bar", () => {
       );
     });
 
+    it("says how much taller the bar is, for what stands over it", async () => {
+      const height = () =>
+        document.documentElement.style.getPropertyValue("--sov-hint-h");
+      const drawn = vi
+        .spyOn(HTMLElement.prototype, "offsetHeight", "get")
+        .mockReturnValue(24);
+      me.troops = 5_000;
+      await tick();
+      expect(height()).toBe("28px");
+
+      me.troops = 500_000;
+      await tick();
+      expect(height()).toBe("0px");
+      drawn.mockRestore();
+    });
+
     it("tells a new player next to an allied traitor, with the info icon", async () => {
       // The neighbours are looked up every tenth tick.
       for (let i = 0; i < 10; i++) await tick();
