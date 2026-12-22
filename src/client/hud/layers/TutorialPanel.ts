@@ -109,10 +109,26 @@ export class TutorialPanel extends LitElement implements Controller {
    * and goes on at "Got it", Skip or the X.
    */
   @state() private readingPause = false;
+  /** The explaining step the player resumed from: it pauses only once. */
+  private readStep: string | null = null;
 
   createRenderRoot() {
     return this;
   }
+
+  init() {
+    const bus = this.eventBus;
+    bus.on(PauseGameIntentEvent, this.onPause);
+    return () => bus.off(PauseGameIntentEvent, this.onPause);
+  }
+
+  // Whoever resumes the game (P, the pause button), the step's pause is over.
+  private readonly onPause = (e: PauseGameIntentEvent) => {
+    if (e.paused) return;
+    const step = this.progress.current();
+    if (step?.manual) this.readStep = step.id;
+    this.readingPause = false;
+  };
 
   tick() {
     // Deferred to the first tick so every controller's init() has already
@@ -162,11 +178,6 @@ export class TutorialPanel extends LitElement implements Controller {
     this.progress.update(ctx);
     this.ctx = ctx;
 
-    if (this.progress.finished()) {
-      this.completeTicks = 0;
-      this.setHighlight(null);
-      return;
-    }
     const step = this.progress.current();
     if (step && NATION_STEPS.has(step.id)) {
       this.refreshBordering(player);
@@ -175,11 +186,23 @@ export class TutorialPanel extends LitElement implements Controller {
       step?.manual === true &&
       !this.progress.stepDone() &&
       !this.readingPause &&
+      this.readStep !== step.id &&
       this.game.config().gameConfig().gameType === GameType.Singleplayer
     ) {
       this.readingPause = true;
       this.eventBus.emit(new PauseGameIntentEvent(true));
     }
+    this.pointAtStep();
+  }
+
+  /** Lights up what the current step speaks of, on the HUD and the map. */
+  private pointAtStep() {
+    if (this.progress.finished()) {
+      this.completeTicks = 0;
+      this.setHighlight(null);
+      return;
+    }
+    const step = this.progress.current();
     const target =
       step && !this.progress.stepDone() ? (step.highlight ?? null) : null;
     this.setHighlight(target);
@@ -364,6 +387,20 @@ export class TutorialPanel extends LitElement implements Controller {
     this.eventBus.emit(new PauseGameIntentEvent(false));
   }
 
+  /** Drawn at once: a paused game sends no tick to do it. */
+  private skipStep() {
+    this.resumeAfterReading();
+    this.progress.skip(this.ctx);
+    this.pointAtStep();
+    this.requestUpdate();
+  }
+
+  private acknowledgeStep() {
+    this.progress.acknowledge();
+    this.resumeAfterReading();
+    this.requestUpdate();
+  }
+
   private dismissForever() {
     this.userSettings.setTutorialDismissed(true);
     this.setActive(false);
@@ -475,23 +512,14 @@ export class TutorialPanel extends LitElement implements Controller {
     const goTo = this.goToTarget();
     return html`
       <div class="sov-guide-actions">
-        <button
-          class="sov-guide-btn"
-          @click=${() => {
-            this.progress.skip();
-            this.resumeAfterReading();
-          }}
-        >
+        <button class="sov-guide-btn" @click=${() => this.skipStep()}>
           ${translateText("tutorial.skip")}
         </button>
         ${
           step.manual
             ? html`<button
                 class="sov-guide-btn is-main"
-                @click=${() => {
-                  this.progress.acknowledge();
-                  this.resumeAfterReading();
-                }}
+                @click=${() => this.acknowledgeStep()}
               >
                 ${translateText("tutorial.got_it")}
               </button>`
