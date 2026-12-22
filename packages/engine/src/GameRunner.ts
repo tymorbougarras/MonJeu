@@ -38,7 +38,10 @@ import {
 } from "@sovnation/engine-api/game/MapFiles";
 import { ClientID, GameStartInfo, Turn } from "@sovnation/engine-api/Schemas";
 import { packUnitUpdates } from "@sovnation/engine-lib/game/PackedUnitUpdates";
-import { loadTerrainMap } from "@sovnation/engine-lib/game/TerrainMapLoader";
+import {
+  loadTerrainMap,
+  TerrainMapData,
+} from "@sovnation/engine-lib/game/TerrainMapLoader";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { simpleHash } from "@sovnation/engine-lib/Util";
 import { EngineConfig } from "./configuration/EngineConfig";
@@ -50,7 +53,10 @@ import { Executor } from "./execution/ExecutionManager";
 import { nationStance } from "./execution/nation/NationStance";
 import { PlayerExecution } from "./execution/PlayerExecution";
 import { RecomputeRailClusterExecution } from "./execution/RecomputeRailClusterExecution";
-import { SpawnTimerExecution } from "./execution/SpawnTimerExecution";
+import {
+  PlayerHome,
+  SpawnTimerExecution,
+} from "./execution/SpawnTimerExecution";
 import { WarshipExecution } from "./execution/WarshipExecution";
 import { WinCheckExecution } from "./execution/WinCheckExecution";
 import { WorldEventsExecution } from "./execution/WorldEventsExecution";
@@ -120,8 +126,26 @@ export async function createGameRunner(
     callBack,
     editor ? map.manifest : null,
   );
-  if (!editor) gr.init();
+  if (!editor) gr.init(playerHomes(gameStart, humans, gameMap));
   return gr;
+}
+
+/** Where the country of each human who plays one stands on the map. */
+function playerHomes(
+  gameStart: GameStartInfo,
+  humans: readonly PlayerInfo[],
+  { gameMap, nations, teamGameSpawnAreas }: TerrainMapData,
+): PlayerHome[] {
+  // There, each team has its own side of the map.
+  if (teamGameSpawnAreas !== undefined) return [];
+  return gameStart.players.flatMap((p, i) => {
+    const at = nations.find(
+      (n) => p.nation && n.flag === p.nation,
+    )?.coordinates;
+    return at !== undefined && gameMap.isValidCoord(at[0], at[1])
+      ? [{ player: humans[i].id, tile: gameMap.ref(at[0], at[1]) }]
+      : [];
+  });
 }
 
 /**
@@ -274,9 +298,11 @@ export class GameRunner {
     });
   }
 
-  init() {
+  init(homes: readonly PlayerHome[] = []) {
     if (this.game.config().gameConfig().gameType !== GameType.Singleplayer) {
-      this.game.addExecution(new SpawnTimerExecution());
+      this.game.addExecution(
+        new SpawnTimerExecution(this.execManager.gameID(), homes),
+      );
     }
     if (this.game.config().spawnNations()) {
       this.game.addExecution(...this.execManager.nationExecutions());

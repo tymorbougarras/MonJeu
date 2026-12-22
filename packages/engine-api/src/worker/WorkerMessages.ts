@@ -107,6 +107,8 @@ export interface RunTurnsMessage extends BaseWorkerMessage {
 // Messages from worker to main thread
 export interface InitializedMessage extends BaseWorkerMessage {
   type: "initialized";
+  /** The turns the game has already played: none, unless it was restored. */
+  turnsPlayed: number;
 }
 
 /** The game couldn't be started; `error` says why. */

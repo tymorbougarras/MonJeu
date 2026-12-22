@@ -7,6 +7,10 @@ import {
   SPAWN_PROTECTION_SECONDS,
   TRADE_SHIP_CAP,
 } from "@sovnation/engine-lib/game/Balance";
+import {
+  SOLO_FINALE_MINUTE,
+  SOLO_WIN_THRESHOLD_TENTHS,
+} from "@sovnation/shared/SovRules";
 import { html, type TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { textDirection, translateText } from "../client/Utils";
@@ -17,10 +21,6 @@ import { modalHeader } from "./components/ui/ModalHeader";
 import { BUILD_CATEGORIES } from "./hud/BuildCategories";
 import { KeyboardLayoutController } from "./KeyboardLayout";
 import { KEYBOARD_DETECTED_EVENT, Platform } from "./Platform";
-import {
-  SOLO_FINALE_MINUTE,
-  SOLO_WIN_THRESHOLD_TENTHS,
-} from "./sovnation/SoloRules";
 import { TroubleshootingModal } from "./TroubleshootingModal";
 import { UserSettings } from "./UserSettings";
 

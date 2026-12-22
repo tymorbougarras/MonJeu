@@ -11,6 +11,7 @@ vi.mock("../../src/client/DesktopPresence", () => ({
   },
 }));
 
+import { privateGameDefaults } from "@sovnation/shared/SovRules";
 import { LobbyInfoEvent } from "@sovnation/shared/WireSchemas";
 import { HostLobbyModal } from "../../src/client/HostLobbyModal";
 
@@ -98,9 +99,9 @@ describe("HostLobbyModal win threshold", () => {
   });
 
   it("sends the threshold in tenths when on", async () => {
-    const modal = new HostLobbyModal() as any;
-    modal.winThreshold = true;
-    modal.winThresholdValue = 75.5;
+    const modal = modalWithStubbedPush();
+    modal.lobbyId = LOBBY;
+    modal.handleWinThresholdToggle(true, 75.5);
     expect((await pushedConfig(modal)).winThresholdTenths).toBe(755);
   });
 
@@ -166,7 +167,7 @@ describe("HostLobbyModal win threshold from lobby info", () => {
     const modal = new HostLobbyModal() as any;
     modal.lobbyId = LOBBY;
     modal.handleLobbyInfo(lobbyInfo(755, "OTHER999"));
-    expect(modal.winThreshold).toBe(false);
+    expect(modal.winThresholdValue).toBe(25);
   });
 
   it("leaves the threshold alone before the lobby's has loaded", async () => {
@@ -178,8 +179,49 @@ describe("HostLobbyModal win threshold from lobby info", () => {
   it("sends the host's threshold even before the lobby's has loaded", async () => {
     const modal = new HostLobbyModal() as any;
     modal.lobbyId = LOBBY;
-    modal.winThreshold = true;
-    modal.winThresholdValue = 75.5;
+    modal.putGameConfig = vi.fn();
+    modal.handleWinThresholdToggle(true, 75.5);
     expect((await pushedConfig(modal)).winThresholdTenths).toBe(755);
+  });
+});
+
+// A game between friends starts with the solo rules, and what the host's page
+// shows is what the server already holds: nothing to send before a change.
+describe("HostLobbyModal opens on the solo rules", () => {
+  it("sends the rules of the server's new private lobby", async () => {
+    const modal = new HostLobbyModal() as any;
+    modal.lobbyId = LOBBY;
+    const defaults = privateGameDefaults();
+    modal.handleLobbyInfo(
+      new LobbyInfoEvent(
+        { gameID: LOBBY, clients: [], gameConfig: defaults } as any,
+        "host",
+      ),
+    );
+    const config = await pushedConfig(modal);
+    for (const key of [
+      "gameMap",
+      "gameMapSize",
+      "difficulty",
+      "bots",
+      "gameMode",
+      "donateGold",
+      "donateTroops",
+      "humanStartingGold",
+      "winThresholdTenths",
+      "overtime",
+      "worldEvents",
+    ] as const) {
+      expect([key, config[key]]).toEqual([key, defaults[key]]);
+    }
+  });
+
+  it("gives way to a starting gold of the host's choice", async () => {
+    const modal = new HostLobbyModal() as any;
+    modal.startingGold = true;
+    modal.startingGoldValue = 5;
+    const config = await pushedConfig(modal);
+    expect(config.startingGold).toBe(5_000_000);
+    expect(config.humanStartingGold).toBeNull();
   });
 });

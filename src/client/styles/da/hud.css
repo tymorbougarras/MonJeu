@@ -824,6 +824,18 @@ body.in-game game-right-sidebar aside > button.sov-top-btn:disabled {
     padding: 0 4px;
   }
 }
+/* The host of a private game has six buttons: until there is room for all
+   the names, pictures only (each name stays in the button's tooltip), or the
+   row would run over the goal. */
+@media (max-width: 99.99rem) {
+  body.in-game game-right-sidebar aside[data-crowded] .sov-top-lab {
+    display: none;
+  }
+  body.in-game game-right-sidebar aside[data-crowded] > button.sov-top-btn {
+    min-width: 38px;
+    padding: 0 4px;
+  }
+}
 
 /* --------------------------------------------------------------- ranking */
 

@@ -211,7 +211,7 @@ describe("Spawn execution", () => {
       false,
     );
     expect(game.inSpawnPhase()).toBe(true);
-    game.addExecution(new SpawnTimerExecution());
+    game.addExecution(new SpawnTimerExecution("game_id"));
 
     const lastPhaseTick = game.config().numSpawnPhaseTurns();
     let queued = false;

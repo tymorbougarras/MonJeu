@@ -6,6 +6,7 @@ import {
   GameType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameConfig, GameID } from "@sovnation/engine-api/Schemas";
+import { privateGameDefaults } from "@sovnation/shared/SovRules";
 import {
   ClientDeviceSchema,
   ClientPlatformSchema,
@@ -91,24 +92,29 @@ export class GameManager {
         id,
         log: this.log,
         createdAt: Date.now(),
-        gameConfig: {
-          donateGold: false,
-          donateTroops: false,
-          gameMap: GameMapType.World,
-          gameType: GameType.Private,
-          gameMapSize: GameMapSize.Normal,
-          difficulty: Difficulty.Easy,
-          nations: "default",
-          infiniteGold: false,
-          infiniteTroops: false,
-          maxTimerValue: undefined,
-          instantBuild: false,
-          randomSpawn: false,
-          gameMode: GameMode.FFA,
-          bots: 400,
-          disabledUnits: [],
-          ...gameConfig,
-        },
+        // An empty create request is a private lobby: it opens on the rules
+        // its host's page shows.
+        gameConfig:
+          gameConfig === undefined
+            ? privateGameDefaults()
+            : {
+                donateGold: false,
+                donateTroops: false,
+                gameMap: GameMapType.World,
+                gameType: GameType.Private,
+                gameMapSize: GameMapSize.Normal,
+                difficulty: Difficulty.Easy,
+                nations: "default",
+                infiniteGold: false,
+                infiniteTroops: false,
+                maxTimerValue: undefined,
+                instantBuild: false,
+                randomSpawn: false,
+                gameMode: GameMode.FFA,
+                bots: 400,
+                disabledUnits: [],
+                ...gameConfig,
+              },
         creatorPersistentID,
         startsAt,
         publicGameType,
