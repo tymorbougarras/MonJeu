@@ -40,7 +40,7 @@ vi.mock("../../src/client/hud/layers/lib/GoldRateTracker", () => ({
   goldRateTracker: { resetAll: vi.fn() },
 }));
 vi.mock("../../src/client/theme/ThemeProvider", () => ({
-  themeProvider: { reset: vi.fn() },
+  themeProvider: { reset: vi.fn(), setRoster: vi.fn() },
 }));
 vi.mock("../../src/client/sound/SoundManager", () => ({
   SoundManager: class {},

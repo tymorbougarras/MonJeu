@@ -1,9 +1,17 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
-import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import {
+  MessageType,
+  PlayerType,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
+import { isCarrierInService } from "@sovnation/engine-lib/game/Airlift";
 import {
   CARRIER_PORT_REPAIR_PER_TICK,
+  CARRIER_READY_HEALTH,
   CARRIER_REPAIR_PER_TICK,
   CARRIER_REPAIR_RANGE,
+  CARRIER_SEA_REPAIR_PER_TICK,
+  CARRIER_SERVICE_HEALTH,
 } from "@sovnation/engine-lib/game/Balance";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { zInt, zRef, zTile } from "@sovnation/engine-lib/snapshot/SnapshotType";
@@ -33,6 +41,7 @@ import type {
 import { sameSide } from "../utils/NavalCombat";
 import { launchTile } from "../utils/NavalFormation";
 import {
+  CARRIER_AIR_ZONE,
   CARRIER_FIGHTERS,
   CARRIER_TICKS_PER_TILE,
   FIGHTER_RESPAWN_TICKS,
@@ -44,7 +53,7 @@ export const CARRIER_THREAT_RANGE = 100;
 /** Its own warships within this range count as its escort. */
 export const CARRIER_ESCORT_RANGE = 40;
 /** It withdraws when hostile warships outnumber its escort by this many. */
-export const CARRIER_OUTGUNNED_MARGIN = 3;
+export const CARRIER_OUTGUNNED_MARGIN = 8;
 /** It goes back on station after this long without a threat (ticks). */
 const CARRIER_CALM_TICKS = 100;
 /** After an order from its owner, it obeys this long before withdrawing. */
@@ -85,9 +94,11 @@ export function staffFighters(
  * - it repairs its own warships around it (a floating dock);
  * - its own and its allies' trade ships near it can't be captured;
  * - it is an air base for airlifts.
- * Its weak spot is below the waves: it can't see submarines. Left alone
- * against a fleet, it withdraws toward its nearest port, then returns to
- * its station once the sea is calm.
+ * It also opens the way to other continents (engine-lib/game/Continents.ts).
+ * Its weak spot is below the waves: it only sees a submarine that fires. Left
+ * alone against a great fleet, it withdraws toward its nearest port, then
+ * returns to its station once the sea is calm. Below half its hull it is out
+ * of service: no air zone, no landing, no airlift, until it is repaired.
  */
 export class AircraftCarrierExecution implements Execution {
   private active = true;
@@ -100,6 +111,8 @@ export class AircraftCarrierExecution implements Execution {
   private lastThreat = -CARRIER_CALM_TICKS;
   private lastOrder = -CARRIER_ORDER_GRACE_TICKS;
   private lastStation: TileRef | null = null;
+  /** People told it is off their coast (small ids). */
+  private warned: number[] = [];
 
   constructor(
     private input: (UnitParams<UnitType.AircraftCarrier> & OwnerComp) | Unit,
@@ -151,6 +164,7 @@ export class AircraftCarrierExecution implements Execution {
       return;
     }
     this.repair(carrier);
+    this.checkService(carrier);
     this.lastFighterLaunch = staffFighters(
       this.mg,
       carrier,
@@ -165,9 +179,14 @@ export class AircraftCarrierExecution implements Execution {
       this.lastOrder = ticks;
       this.refuge = null;
     }
-    if (ticks % THREAT_CHECK_INTERVAL === 0) this.checkThreat(carrier, ticks);
+    if (ticks % THREAT_CHECK_INTERVAL === 0) {
+      this.checkThreat(carrier, ticks);
+      this.warnCoasts(carrier);
+    }
 
-    if (ticks % CARRIER_TICKS_PER_TILE !== 0) return;
+    // Hit and sailing home, it gives all its engines have.
+    const fleeing = this.refuge !== null && !isCarrierInService(carrier);
+    if (!fleeing && ticks % CARRIER_TICKS_PER_TILE !== 0) return;
     const dst = this.refuge ?? station;
     if (dst === null || dst === carrier.tile()) return;
     const result = this.pathfinder.next(carrier.tile(), dst);
@@ -193,6 +212,14 @@ export class AircraftCarrierExecution implements Execution {
   private repair(carrier: Unit) {
     const owner = carrier.owner();
     if (owner.inDoomsdayClock()) return;
+    if (carrier.health() < carrier.maxHealth()) {
+      if (this.isNearPort(carrier)) {
+        carrier.modifyHealth(CARRIER_PORT_REPAIR_PER_TICK);
+      } else if (!isCarrierInService(carrier)) {
+        carrier.modifyHealth(CARRIER_SEA_REPAIR_PER_TICK);
+      }
+    }
+    if (!isCarrierInService(carrier)) return;
     for (const { unit } of this.mg.nearbyUnits(
       carrier.tile(),
       CARRIER_REPAIR_RANGE,
@@ -203,21 +230,60 @@ export class AircraftCarrierExecution implements Execution {
         unit.modifyHealth(CARRIER_REPAIR_PER_TICK);
       }
     }
-    if (carrier.health() >= carrier.maxHealth()) return;
+  }
+
+  private isNearPort(carrier: Unit): boolean {
     const range = this.mg.config().warshipPassiveHealingRange();
-    const nearPort = owner
+    return carrier
+      .owner()
       .units(UnitType.Port)
       .some(
         (p) =>
           this.mg.euclideanDistSquared(p.tile(), carrier.tile()) <=
           range * range,
       );
-    if (nearPort) carrier.modifyHealth(CARRIER_PORT_REPAIR_PER_TICK);
+  }
+
+  /**
+   * Badly hit, it goes out of service ("retreating"): its zone closes and it
+   * makes for its nearest port until its hull is sound again.
+   */
+  private checkService(carrier: Unit) {
+    const working = carrier.warshipState().state === "patrolling";
+    const hull = carrier.health() / carrier.maxHealth();
+    if (working && hull < CARRIER_SERVICE_HEALTH) {
+      carrier.updateWarshipState({ state: "retreating" });
+      this.mg.displayMessage(
+        "events_display.carrier_out_of_service",
+        MessageType.UNIT_DESTROYED,
+        carrier.owner().id(),
+        undefined,
+        undefined,
+        carrier.id(),
+      );
+    } else if (!working && hull >= CARRIER_READY_HEALTH) {
+      carrier.updateWarshipState({ state: "patrolling" });
+      this.refuge = null;
+      this.mg.displayMessage(
+        "events_display.carrier_back_in_service",
+        MessageType.CAPTURED_ENEMY_UNIT,
+        carrier.owner().id(),
+        undefined,
+        undefined,
+        carrier.id(),
+      );
+    }
   }
 
   /** Withdraws when hostile warships outnumber its escort; returns when calm. */
   private checkThreat(carrier: Unit, ticks: number) {
     const owner = carrier.owner();
+    if (!isCarrierInService(carrier)) {
+      if (ticks - this.lastOrder >= CARRIER_ORDER_GRACE_TICKS) {
+        this.refuge = this.nearestPort(carrier);
+      }
+      return;
+    }
     let hostile = 0;
     for (const { unit } of this.mg.nearbyUnits(
       carrier.tile(),
@@ -257,6 +323,44 @@ export class AircraftCarrierExecution implements Execution {
     }
   }
 
+  /** Tells people, once per visit, that it can reach their coast. */
+  private warnCoasts(carrier: Unit) {
+    const owner = carrier.owner();
+    const working = isCarrierInService(carrier);
+    for (const p of this.mg.players()) {
+      if (p.type() !== PlayerType.Human || sameSide(p, owner)) continue;
+      const known = this.warned.includes(p.smallID());
+      // Told once, then again only after it has clearly gone.
+      const reach = CARRIER_AIR_ZONE + (known ? 30 : 0);
+      let near = false;
+      if (working && owner.canAttackPlayer(p, true)) {
+        for (const tile of p.borderTiles()) {
+          if (
+            this.mg.euclideanDistSquared(tile, carrier.tile()) <=
+            reach * reach
+          ) {
+            near = true;
+            break;
+          }
+        }
+      }
+      if (near && !known) {
+        this.warned.push(p.smallID());
+        this.mg.displayMessage(
+          "events_display.enemy_carrier_near",
+          MessageType.NAVAL_INVASION_INBOUND,
+          p.id(),
+          undefined,
+          { name: owner.displayName() },
+          carrier.id(),
+          owner.id(),
+        );
+      } else if (!near && known) {
+        this.warned = this.warned.filter((id) => id !== p.smallID());
+      }
+    }
+  }
+
   private nearestPort(carrier: Unit): TileRef | null {
     const component = this.mg.getWaterComponent(carrier.tile());
     if (component === null) return null;
@@ -290,6 +394,7 @@ export class AircraftCarrierExecution implements Execution {
       lastThreat: this.lastThreat,
       lastOrder: this.lastOrder,
       lastStation: this.lastStation,
+      warned: [...this.warned],
     };
     if (!isUnit(this.input) && this.carrier === null) {
       // Never initialized: nothing to restore but the order itself.
@@ -322,6 +427,7 @@ export class AircraftCarrierExecution implements Execution {
     this.lastThreat = s.lastThreat ?? -CARRIER_CALM_TICKS;
     this.lastOrder = s.lastOrder ?? -CARRIER_ORDER_GRACE_TICKS;
     this.lastStation = s.lastStation ?? null;
+    this.warned = s.warned ?? [];
     if (s.carrier !== null) {
       this.carrier = r.unit(s.carrier);
       this.input = this.carrier;
@@ -349,6 +455,7 @@ const CarrierStateSchema = z.object({
   lastThreat: zInt().optional(),
   lastOrder: zInt().optional(),
   lastStation: zTile().nullable().optional(),
+  warned: z.array(zInt()).optional(),
 });
 type CarrierState = z.infer<typeof CarrierStateSchema>;
 

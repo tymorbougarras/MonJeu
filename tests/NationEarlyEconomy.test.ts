@@ -255,15 +255,16 @@ describe("Nation economy at the start", () => {
     },
   );
 
-  // A MIRV and a hydrogen bomb cost 36M: Medium saves for it within 8 minutes of income, Hard
+  // A missile silo and an atom bomb cost 3M: Medium saves for them within 8 minutes of income, Hard
   // within 5, Impossible within 6, and income earned so far counts twice as the current rate
   it.each([
     [Difficulty.Medium, 4, 0n, 1_500_000n],
-    [Difficulty.Medium, 4, 2_300_000n, 6_300_000n],
-    [Difficulty.Hard, 4, 3_500_000n, 1_500_000n],
-    [Difficulty.Hard, 4, 3_600_000n, 5_100_000n],
-    [Difficulty.Impossible, 5, 2_900_000n, 2_000_000n],
-    [Difficulty.Impossible, 5, 3_000_000n, 6_000_000n],
+    [Difficulty.Medium, 4, 180_000n, 1_500_000n],
+    [Difficulty.Medium, 4, 190_000n, 6_300_000n],
+    [Difficulty.Hard, 4, 290_000n, 1_500_000n],
+    [Difficulty.Hard, 4, 300_000n, 5_100_000n],
+    [Difficulty.Impossible, 5, 240_000n, 2_000_000n],
+    [Difficulty.Impossible, 5, 250_000n, 6_000_000n],
   ])(
     "%s: with %i cities and %i gold earned in the first minute, the next city feels like %i",
     (difficulty, owned, income, perceived) => {
@@ -274,6 +275,31 @@ describe("Nation economy at the start", () => {
       cities(owned);
       earned(income);
       expect(behavior["getPerceivedCost"](UnitType.City)).toBe(perceived);
+    },
+  );
+
+  // An atom bomb costs 1M, a hydrogen bomb 6M, a MIRV 30M, a first missile silo 2M
+  it.each([
+    [0n, false, 36_000_000n],
+    [100_000n, true, 1_000_000n],
+    [100_000n, false, 36_000_000n],
+    [300_000n, false, 3_000_000n],
+    [300_000n, true, 3_000_000n],
+    [600_000n, true, 6_000_000n],
+    [1_900_000n, true, 18_000_000n],
+    [3_600_000n, true, 36_000_000n],
+  ])(
+    "saves up for what an income of 2x%i a minute pays for (silo: %s): %i",
+    (income, silo, target) => {
+      const { game, nation, behavior, cities, earned } = setupCoast({
+        difficulty: Difficulty.Hard,
+        gameMode: ffa,
+      });
+      cities(4);
+      if (silo) nation.buildUnit(UnitType.MissileSilo, game.ref(15, 50), {});
+      behavior["mirvPlan"] = () => ({ worth: true, patience: 1 });
+      earned(income);
+      expect(behavior["getSaveUpTarget"]()).toBe(target);
     },
   );
 
@@ -732,6 +758,17 @@ describe("Nation nuke reserve from a high starting gold", () => {
     const { behavior } = richNation(difficulty);
     expect(behavior["levelsDue"](UnitType.MissileSilo, 100, true)).toBe(levels);
   });
+
+  // A player's airports only trade with those of other countries
+  it.each([
+    [Difficulty.Easy, 1],
+    [Difficulty.Medium, 1],
+    [Difficulty.Hard, 2],
+    [Difficulty.Impossible, 3],
+  ])("%s with 10 cities wants %i airport levels", (difficulty, levels) => {
+    const { behavior } = richNation(difficulty);
+    expect(behavior["levelsDue"](UnitType.Airport, 10, true)).toBe(levels);
+  });
 });
 
 // After first saving up a MIRV and a hydrogen bomb (38M), structures pause every other 15s
@@ -753,7 +790,12 @@ describe("Nation structure pauses after saving up", () => {
 });
 
 describe("SovNation structures", () => {
-  it.each([Difficulty.Hard, Difficulty.Impossible])(
+  it.each([
+    Difficulty.Easy,
+    Difficulty.Medium,
+    Difficulty.Hard,
+    Difficulty.Impossible,
+  ])(
     "%s builds farms and an airport once its cities need them",
     (difficulty) => {
       const { game, nation, behavior, cities, built } = setupCoast({
@@ -772,21 +814,4 @@ describe("SovNation structures", () => {
       expect(built()).toContain(UnitType.Airport);
     },
   );
-
-  it("Easy never builds an airport", () => {
-    const { game, nation, behavior, cities, built } = setupCoast({
-      difficulty: Difficulty.Easy,
-      gameMode: GameMode.FFA,
-    });
-    cities(4);
-    nation.buildUnit(UnitType.Port, game.ref(24, 50), {});
-    nation.addGold(1_000_000_000n);
-    game.endSpawnPhase();
-    for (let i = 0; i < 60; i++) {
-      behavior.handleStructures();
-      game.executeNextTick();
-    }
-    expect(built()).toContain(UnitType.Farm);
-    expect(built()).not.toContain(UnitType.Airport);
-  });
 });

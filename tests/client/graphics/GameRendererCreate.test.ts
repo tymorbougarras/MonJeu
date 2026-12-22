@@ -23,7 +23,6 @@ import type { GameView } from "../../../src/client/view";
 const HUD_TAGS = [
   "game-starting-modal",
   "emoji-table",
-  "build-menu",
   "game-left-sidebar",
   "control-panel",
   "events-display",

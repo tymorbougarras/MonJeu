@@ -2,7 +2,6 @@ import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import {
   SUBMARINE_RELOAD_SECONDS,
-  TORPEDO_CARRIER_MULT,
   TORPEDO_DAMAGE,
   TORPEDO_RANGE,
   TORPEDO_RELOAD_TICKS,
@@ -41,10 +40,10 @@ import { hasWaterLineOfSight } from "./utils/WaterLineOfSight";
 export const SUBMARINE_DETECTION_RANGE = 30;
 /** After firing, a submarine stays revealed this long (ticks, 20 s). */
 export const SUBMARINE_REVEAL_TICKS = 200;
-/** Reload time of its single atom bomb (ticks, 2 min). */
+/** Reload time of its salvo of cruise missiles (ticks). */
 export const SUBMARINE_RELOAD_TICKS = SUBMARINE_RELOAD_SECONDS * 10;
-/** Moves one tile every this many ticks. */
-export const SUBMARINE_TICKS_PER_TILE = 2;
+/** Moves one tile every this many ticks, as fast as a warship. */
+export const SUBMARINE_TICKS_PER_TILE = 1;
 /** Detection is re-checked every this many ticks. */
 const DETECTION_INTERVAL = 5;
 /** It stalks carriers and landing craft this close to it... */
@@ -72,13 +71,13 @@ const TORPEDO_TARGETS = [
 ] as const;
 
 /**
- * A nuclear attack submarine: a mobile silo built at a port and sent where
- * you click, like a warship. It carries one atom bomb with a slow reload,
- * and torpedoes. It is stealthy rather than invisible: it can't be targeted
- * (and enemies don't see it) unless it sails near an enemy warship, port or
- * airport, or has just fired. On its own it:
- * - torpedoes enemy carriers (twice as hard: the carrier's bane), warships
- *   and landing craft within TORPEDO_RANGE, across open water;
+ * A nuclear attack submarine, built at a port and sent where you click, like
+ * a warship. It carries a salvo of cruise missiles for coasts
+ * (CoastalStrikeExecution), and torpedoes. It is stealthy rather than
+ * invisible: it can't be targeted (and enemies don't see it) unless it sails
+ * near an enemy warship, port or airport, or has just fired. On its own it:
+ * - torpedoes enemy carriers (two submarines sink one), warships and landing
+ *   craft within TORPEDO_RANGE, across open water;
  * - stalks carriers and landing craft near its station;
  * - dives away from the warship that spotted it rather than duel it (a
  *   warship's sonar and guns beat it), unless a carrier is in its sights.
@@ -266,12 +265,8 @@ export class SubmarineExecution implements Execution {
       }
     }
     if (best === null) return;
-    const damage =
-      best.type() === UnitType.AircraftCarrier
-        ? TORPEDO_DAMAGE * TORPEDO_CARRIER_MULT
-        : TORPEDO_DAMAGE;
     this.mg.addExecution(
-      new ShellExecution(sub.tile(), sub.owner(), sub, best, damage),
+      new ShellExecution(sub.tile(), sub.owner(), sub, best, TORPEDO_DAMAGE),
     );
     this.torpedoReadyAt = ticks + TORPEDO_RELOAD_TICKS;
     this.revealedUntil = ticks + TORPEDO_REVEAL_TICKS;

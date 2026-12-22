@@ -156,17 +156,44 @@ export const HYDROGEN_DEATHS = 1.5;
 
 /** Seconds a missile silo needs between two launches per level (OpenFront: 9). */
 export const SILO_RELOAD_SECONDS = 30;
-/** Seconds a nuclear submarine needs to reload its bomb (was 120). */
-export const SUBMARINE_RELOAD_SECONDS = 180;
+/** Seconds a submarine needs between two salvos (its atom bomb took 180). */
+export const SUBMARINE_RELOAD_SECONDS = 60;
 
 // ---- Navy and air ----------------------------------------------------------
 //
-// A triangle where each ship beats the next: the carrier's fighters out-range
-// and out-hit warships, a hidden submarine's torpedoes sink an unescorted
-// carrier, and warships' sonar and guns hunt submarines. Prices unchanged.
+// The carrier rules the sea: it is the only way to another continent, five
+// warships together lose to it, and everybody sees it. Its counters hinder
+// it, then close its deck, then sink it, and none does so in a flash:
+// - a coastal battery wears it down from the shore (CARRIER_SIEGE_*);
+// - below half its hull it is out of service and sails home for repairs;
+// - two submarines, ten warships or another carrier sink it, in
+//   CARRIER_SINK_SECONDS at the very least.
 
-/** A carrier's hull (was 3000; a warship has 1000). */
-export const CARRIER_MAX_HEALTH = 6000;
+/** The n-th carrier (0-based) costs BASE + n x STEP, up to MAX (was 2.5M). */
+export const CARRIER_PRICE_BASE = 4_000_000;
+export const CARRIER_PRICE_STEP = 2_000_000;
+export const CARRIER_PRICE_MAX = 10_000_000;
+export const SUBMARINE_PRICE = 3_000_000;
+/** The n-th bomber costs BASE + n x STEP, up to MAX. */
+export const BOMBER_PRICE_BASE = 1_000_000;
+export const BOMBER_PRICE_STEP = 500_000;
+export const BOMBER_PRICE_MAX = 3_000_000;
+/** A carrier's hull (a warship has 1000). */
+export const CARRIER_MAX_HEALTH = 8000;
+/** Nothing sinks a whole carrier faster than this. */
+export const CARRIER_SINK_SECONDS = 45;
+/** Damage a carrier can take at once, before the limit above slows it. */
+export const CARRIER_BURST_DAMAGE = 900;
+/**
+ * Below this share of its hull a carrier is out of service: its air zone
+ * closes (no landing under it, no plane caught, no airlift) and it goes home
+ * for repairs, until its hull is back to CARRIER_READY_HEALTH.
+ */
+export const CARRIER_SERVICE_HEALTH = 0.5;
+export const CARRIER_READY_HEALTH = 0.9;
+/** A coastal battery reaches carriers this far out, and hits them this hard. */
+export const CARRIER_SIEGE_RANGE = 125;
+export const CARRIER_SIEGE_DAMAGE = 60;
 /** Fighters a carrier keeps in the air (was 2; airports no longer have any). */
 export const CARRIER_FIGHTERS = 5;
 /**
@@ -174,8 +201,13 @@ export const CARRIER_FIGHTERS = 5;
  * Warships fire up to 130 tiles, so a carrier can hit them first.
  */
 export const CARRIER_AIR_ZONE = 140;
-/** A fighter's bomb on a ship (a warship's shell does 200 to 300). */
-export const FIGHTER_BOMB_DAMAGE = 350;
+/** A fighter's bomb on a ship: two sink a warship (its shells do 200 to 300). */
+export const FIGHTER_BOMB_DAMAGE = 500;
+/**
+ * On a submarine that just fired and shows itself: one alone is driven off,
+ * two together get through.
+ */
+export const FIGHTER_SUBMARINE_DAMAGE = 16;
 /** Ticks a fighter needs to rearm after a strike on a ship (3 s). */
 export const FIGHTER_REARM_TICKS = 30;
 /**
@@ -193,14 +225,14 @@ export const CARRIER_REPAIR_RANGE = 30;
 export const CARRIER_REPAIR_PER_TICK = 2;
 /** Own trade ships this close to a carrier can't be captured. */
 export const CARRIER_TRADE_COVER = 80;
-/** Carriers repair this much per tick near their own port, like warships. */
-export const CARRIER_PORT_REPAIR_PER_TICK = 1;
+/** A carrier repairs this much per tick near one of its ports, 1.5 min to be fit again. */
+export const CARRIER_PORT_REPAIR_PER_TICK = 4;
+/** Out of service and far from any port, its crew mends it slowly. */
+export const CARRIER_SEA_REPAIR_PER_TICK = 1;
 
 /** A submarine fires torpedoes at ships within this many tiles. */
 export const TORPEDO_RANGE = 20;
 export const TORPEDO_DAMAGE = 450;
-/** Torpedoes hit a carrier's huge hull this many times harder. */
-export const TORPEDO_CARRIER_MULT = 2;
 /** Ticks between two torpedoes (6 s). */
 export const TORPEDO_RELOAD_TICKS = 60;
 /** A torpedo gives the submarine away for this many ticks (3 s). */
@@ -230,6 +262,7 @@ export const ENDGAME_UNITS: ReadonlySet<UnitType> = new Set([
   UnitType.Submarine,
   UnitType.Airport,
   UnitType.AircraftCarrier,
+  UnitType.Bomber,
 ]);
 
 /** Minute of play the endgame opens for everyone. */

@@ -324,6 +324,28 @@ describe("NationStructureBehavior.tryBuildDefensePost", () => {
     expect((behavior as any).tryBuildDefensePost()).toBe(false);
   });
 
+  it("Easy: one time in five, one post", () => {
+    const build = (odds: number[], posts: number) => {
+      const game = {
+        ...makeMinimalGame(Difficulty.Easy),
+        addExecution: vi.fn(),
+      };
+      const player = makeMinimalPlayer(1000, [makeLandAttack(1000)]);
+      const random = new PseudoRandom(0);
+      vi.spyOn(random, "chance").mockImplementation((n) => odds.includes(n));
+      const behavior = makeBehavior(game, player, random);
+      vi.spyOn(behavior as any, "getAttackFrontTiles").mockReturnValue([1]);
+      vi.spyOn(behavior as any, "countDefensePostsNearFront").mockReturnValue(
+        posts,
+      );
+      vi.spyOn(behavior as any, "findDefensePostTile").mockReturnValue(42);
+      return (behavior as any).tryBuildDefensePost();
+    };
+    expect(build([5], 0)).toBe(true);
+    expect(build([5], 1)).toBe(false);
+    expect(build([], 0)).toBe(false);
+  });
+
   it("Hard: skips chance gate (no chance(2) consumed)", () => {
     const game = makeMinimalGame(Difficulty.Hard);
     const player = {
@@ -973,6 +995,7 @@ describe("NationStructureBehavior.doHandleStructures — crowded-map exception",
           difficulty: opts.difficulty ?? Difficulty.Medium,
         }),
         startingGold: () => 0n,
+        resourceRegions: () => false,
       }),
       sharedWaterComponents: () => null, // landlocked -> Factory preferred
       nations: () => Array(400).fill({}),
@@ -1017,6 +1040,7 @@ describe("NationStructureBehavior.doHandleStructures — crowded-map exception",
       isUnitDisabled: () => false,
       gameConfig: () => ({ difficulty: Difficulty.Impossible }),
       startingGold: () => 5_000_000n, // high starting gold
+      resourceRegions: () => false,
     });
     const behavior = makeBehavior(game, makeCrowdedPlayer());
     const spy = vi

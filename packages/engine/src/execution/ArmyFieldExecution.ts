@@ -130,6 +130,7 @@ export class ArmyFieldExecution implements Execution {
         values: d.values,
         flow: field.pull.flowOf(p as Player, f),
         held: held === null ? null : field.pull.heldState(p as Player, held),
+        sent: field.pull.takeSent(id),
         landed: field.pull.takeLanded(id),
         done: !field.pull.active(f),
       });
@@ -196,6 +197,7 @@ const OrderSchema = z.object({
       dropped: zInt(),
       strike: zInt(),
       front: zInt(),
+      barred: z.boolean(),
       stale: z.boolean().optional(),
     })
     .optional(),

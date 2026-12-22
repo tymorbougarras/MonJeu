@@ -339,7 +339,7 @@ export class RadialMenu implements Controller {
   private createTooltipElement() {
     this.tooltipElement = document.createElement("div");
     this.tooltipElement.className = "radial-tooltip";
-    this.tooltipElement.style.position = "absolute";
+    this.tooltipElement.style.position = "fixed";
     this.tooltipElement.style.pointerEvents = "none";
     this.tooltipElement.style.background =
       "var(--da-surface-solid, rgba(12, 35, 64, 0.88))";
@@ -625,11 +625,7 @@ export class RadialMenu implements Controller {
         return;
       this.eventBus.emit(new PlaySoundEffectEvent("click"));
 
-      const subMenu = d.data.subMenu?.(this.params);
-      if (subMenu && subMenu.length > 0) {
-        this.selectedItemId = d.data.id;
-        this.navigateToSubMenu(subMenu);
-        this.updateCenterButtonState("back");
+      if (this.openSubMenu(d.data.id)) {
         this.submenuOpenedBy = {
           level: this.currentLevel,
           at: clickAt(event),
@@ -642,30 +638,23 @@ export class RadialMenu implements Controller {
       }
     };
 
-    function handleMouseMove(event: MouseEvent) {
-      const tooltipEl = document.querySelector(
-        ".radial-tooltip",
-      ) as HTMLElement;
-      if (tooltipEl && tooltipEl.style.display !== "none") {
-        tooltipEl.style.left = event.pageX + 10 + "px";
-        tooltipEl.style.top = event.pageY + 10 + "px";
-      }
-    }
-
     arcs.each((d) => {
       const pathId = d.data.id;
       const path = d3.select(`path[data-id="${pathId}"]`);
 
-      path.on("mouseover", function () {
+      // A slice can appear under a still mouse (a ring opening): the tooltip
+      // takes its place now, not at the next move.
+      path.on("mouseover", (event) => {
         onHover(d, path);
+        this.placeTooltip(event as MouseEvent);
       });
 
       path.on("mouseout", function () {
         onMouseOut(d, path);
       });
 
-      path.on("mousemove", function (event) {
-        handleMouseMove(event as MouseEvent);
+      path.on("mousemove", (event) => {
+        this.placeTooltip(event as MouseEvent);
       });
 
       path.on("click", function (event) {
@@ -1227,6 +1216,21 @@ export class RadialMenu implements Controller {
     this.updateCenterButtonState(this.centerButtonState);
   }
 
+  /** Moves to the ring behind an item of the current one, if it has one. */
+  public openSubMenu(id: string): boolean {
+    const item = this.findMenuItem(id);
+    if (!this.isVisible || this.params === null || item === undefined) {
+      return false;
+    }
+    if (item.disabled(this.params)) return false;
+    const subMenu = item.subMenu?.(this.params);
+    if (subMenu === undefined || subMenu.length === 0) return false;
+    this.selectedItemId = id;
+    this.navigateToSubMenu(subMenu);
+    this.updateCenterButtonState("back");
+    return true;
+  }
+
   private findMenuItem(id: string): MenuElement | undefined {
     return this.currentMenuItems.find((item) => item.id === id);
   }
@@ -1530,6 +1534,18 @@ export class RadialMenu implements Controller {
     }
 
     this.tooltipElement.style.display = "block";
+  }
+
+  /** By the pointer, on the side of it where the tooltip fits. */
+  private placeTooltip(event: MouseEvent) {
+    const tooltip = this.tooltipElement;
+    if (tooltip === null || tooltip.style.display === "none") return;
+    const gap = 10;
+    const { width, height } = tooltip.getBoundingClientRect();
+    const beside = (at: number, size: number, room: number) =>
+      at + gap + size <= room ? at + gap : Math.max(0, at - gap - size);
+    tooltip.style.left = `${beside(event.clientX, width, window.innerWidth)}px`;
+    tooltip.style.top = `${beside(event.clientY, height, window.innerHeight)}px`;
   }
 
   private hideTooltip() {

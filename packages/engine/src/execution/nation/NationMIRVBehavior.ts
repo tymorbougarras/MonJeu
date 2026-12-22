@@ -27,7 +27,11 @@ import {
   NationEmojiBehavior,
   respondToMIRV,
 } from "./NationEmojiBehavior";
-import { randTerritoryTileArray, runawayLeaderToNuke } from "./NationUtils";
+import {
+  randTerritoryTileArray,
+  runawayLeaderToNuke,
+  winBarScale,
+} from "./NationUtils";
 
 // 30 seconds at 10 ticks/second
 const MIRV_COOLDOWN_TICKS = 300;
@@ -53,8 +57,8 @@ const MIRV_MAX_WARHEADS = 350;
 const LAND_TILES_PER_MIRV_WARHEAD = 2000;
 
 /**
- * Whole percent of the land without fallout, as the win check counts it (80% in every mode), from which
- * nations MIRV a player or team to deny the win; unlike the win bar, it doesn't sink during overtime
+ * Percent of the land without fallout, as the win check counts it, from which nations MIRV a player or team
+ * to deny a win at 80%; scaled to the game's own win bar, but unlike it, it doesn't sink during overtime
  */
 const VICTORY_DENIAL_THRESHOLD_PERCENT: Record<Difficulty, number> = {
   [Difficulty.Easy]: 70,
@@ -153,14 +157,28 @@ export function isMirvWorthSavingFor(game: Game, player: Player): boolean {
   );
 }
 
+/** What a nation saves up before it launches a MIRV: its price, and a hydrogen bomb's to go with it. */
+export function mirvSaveUpTarget(game: Game, player: Player): Gold {
+  return (
+    game.unitInfo(UnitType.MIRV).cost(game, player) +
+    game.unitInfo(UnitType.HydrogenBomb).cost(game, player)
+  );
+}
+
+/** How much longer than for the rest nations save up for a MIRV: twice while someone is close to winning. */
+export function mirvPatience(game: Game, player: Player): number {
+  return victoryDenialTarget(game, player) === null ? 1 : 2;
+}
+
 /** The player with the most land over the victory denial threshold, or a team's biggest member by the team's land. */
 export function victoryDenialTarget(game: Game, player: Player): Player | null {
   const land = game.numLandTiles() - game.numTilesWithFallout();
   if (land <= 0) return null;
-  // Compared against tiles * 100, for exact integer math
+  // Compared against tiles * 100
   const scaledThreshold =
     land *
-    VICTORY_DENIAL_THRESHOLD_PERCENT[game.config().gameConfig().difficulty];
+    VICTORY_DENIAL_THRESHOLD_PERCENT[game.config().gameConfig().difficulty] *
+    winBarScale(game);
   const teams = new Map<Team, { tiles: number; biggest: Player }>();
   for (const p of game.players()) {
     const team = p.team();

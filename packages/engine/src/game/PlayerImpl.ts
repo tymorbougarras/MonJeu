@@ -9,6 +9,7 @@ import {
   GameMode,
   GameType,
   Gold,
+  LandingStatus,
   MAX_UPGRADE_AMOUNT,
   PlayerBuildable,
   PlayerBuildableUnitType,
@@ -34,6 +35,10 @@ import {
 import { ReadonlyTileSet } from "@sovnation/engine-api/game/ReadViews";
 import { ClientID } from "@sovnation/engine-api/Schemas";
 import { isFarmland } from "@sovnation/engine-lib/game/Climate";
+import {
+  ALL_CONTINENTS,
+  continentsUnder,
+} from "@sovnation/engine-lib/game/Continents";
 import { andFN, manhattanDistFN } from "@sovnation/engine-lib/game/GameMapImpl";
 import {
   RESOURCES,
@@ -65,6 +70,8 @@ import {
   within,
 } from "@sovnation/engine-lib/Util";
 import { z } from "zod";
+import { freeHangar } from "../execution/air/AirRules";
+import type { Bridgehead } from "../execution/Bridgehead";
 import {
   newPlayerInfo,
   playerInfoData,
@@ -231,6 +238,10 @@ export class PlayerImpl implements Player {
   }
 
   largestClusterBoundingBox: { min: Cell; max: Cell } | null;
+  bridgeheads: Bridgehead[] = [];
+  private continentsMemo: { version: number; bits: number } | null = null;
+  /** Set by its LandingExecution, which restores it from a snapshot. */
+  landing: LandingStatus | null = null;
 
   /**
    * Build a PlayerUpdate for the worker→main wire.
@@ -428,11 +439,31 @@ export class PlayerImpl implements Player {
       lastDeleteUnitTick: this.lastDeleteUnitTick,
       isLobbyCreator: this.isLobbyCreator(),
       playable: this._playable,
+      // Only a person's client reads it, to explain and draw the rule.
+      continents:
+        this.type() === PlayerType.Human ? this.continents() : undefined,
+      landing: this.type() === PlayerType.Human ? this.landing : undefined,
     };
   }
 
   smallID(): number {
     return this._smallID;
+  }
+
+  /** Every piece of its land has a border, so its borders say it all. */
+  setLanding(landing: LandingStatus | null): void {
+    this.landing = landing;
+  }
+
+  continents(): number {
+    if (!this.mg.config().continents()) return ALL_CONTINENTS;
+    if (this.continentsMemo?.version !== this._tileChangeVersion) {
+      this.continentsMemo = {
+        version: this._tileChangeVersion,
+        bits: continentsUnder(this.mg, this._borderTiles),
+      };
+    }
+    return this.continentsMemo.bits;
   }
 
   name(): string {
@@ -1676,7 +1707,10 @@ export class PlayerImpl implements Player {
       case UnitType.CargoPlane:
       case UnitType.FighterJet:
       case UnitType.TransportPlane:
+      case UnitType.CruiseMissile:
         return targetTile;
+      case UnitType.Bomber:
+        return freeHangar(this.mg, this, targetTile)?.tile() ?? false;
       case UnitType.Shell:
       case UnitType.SAMMissile:
         return targetTile;
@@ -1762,12 +1796,6 @@ export class PlayerImpl implements Player {
       (silo) =>
         silo.isActive() && !silo.isInCooldown() && !silo.isUnderConstruction(),
     );
-    // Submarines carry atom bombs only.
-    if (nukeType === UnitType.AtomBomb) {
-      for (const sub of this.units(UnitType.Submarine)) {
-        if (sub.isActive() && !sub.isInCooldown()) readySilos.push(sub);
-      }
-    }
     readySilos.sort(
       (a, b) =>
         mg.manhattanDist(a.tile(), tile) - mg.manhattanDist(b.tile(), tile),
@@ -2163,6 +2191,7 @@ export class PlayerImpl implements Player {
         ? { ...this._disconnectSnapshot }
         : null,
       playable: this._playable,
+      bridgeheads: this.bridgeheads.map((b) => ({ ...b })),
       // Never assigned until the first PlayerExecution tick; keep that apart
       // from an explicit null.
       largestClusterBoundingBox: box
@@ -2241,6 +2270,8 @@ export class PlayerImpl implements Player {
       ? { ...s.disconnectSnapshot }
       : null;
     this._playable = s.playable;
+    this.bridgeheads = s.bridgeheads.map((b) => ({ ...b }));
+    this.landing = null;
     this.lastSentUpdate = undefined;
     const box = s.largestClusterBoundingBox;
     this.largestClusterBoundingBox = box
@@ -2251,15 +2282,18 @@ export class PlayerImpl implements Player {
       : (box as null);
     this.numUnitsConstructed = Object.fromEntries(s.numUnitsConstructed);
     this.nearbyMemo = null;
+    this.continentsMemo = null;
   }
 }
 
 export const PlayerSnapshot = snapshotType({
   name: "Player",
-  version: 2,
+  version: 3,
   migrations: {
     // v1 had no scenario nations, so none was playable.
     1: (d) => ({ ...d, playable: false }),
+    // v2 had no bridgeheads.
+    2: (d) => ({ ...d, bridgeheads: [] }),
   },
   schema: z.object({
     smallID: zInt(),
@@ -2320,6 +2354,9 @@ export const PlayerSnapshot = snapshotType({
       })
       .nullable(),
     playable: z.boolean(),
+    bridgeheads: z.array(
+      z.object({ tile: zTile(), since: zInt(), heldAt: zInt() }),
+    ),
     largestClusterBoundingBox: z
       .object({ minX: zInt(), minY: zInt(), maxX: zInt(), maxY: zInt() })
       .nullable()

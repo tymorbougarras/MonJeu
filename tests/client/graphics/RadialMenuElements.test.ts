@@ -13,7 +13,9 @@ import { BuildUnitIntentEvent } from "../../../src/client/Transport";
 import { GameView, PlayerView } from "../../../src/client/view";
 
 vi.mock("../../../src/client/Utils", () => ({
-  translateText: vi.fn((key: string) => key),
+  translateText: vi.fn((key: string, params?: Record<string, unknown>) =>
+    params === undefined ? key : `${key} ${Object.values(params).join(" ")}`,
+  ),
 }));
 vi.mock("@sovnation/engine-lib/Format", () => ({
   renderNumber: vi.fn((num: number) => num.toString()),
@@ -51,6 +53,13 @@ vi.mock("../../../src/client/hud/layers/BuildMenu", async () => {
         key: "unit_type.warship",
         description: "unit_type.warship_desc",
         icon: "warship-icon",
+        countable: true,
+      },
+      {
+        unitType: UnitType.OilWell,
+        key: "unit_type.oil_well",
+        description: "unit_type.oil_well_desc",
+        icon: "oil-well-icon",
         countable: true,
       },
       {
@@ -257,6 +266,55 @@ describe("RadialMenuElements", () => {
     it("should handle undefined params in submenu", () => {
       const subMenu = attackMenuElement.subMenu!(undefined as any);
       expect(subMenu).toEqual([]);
+    });
+  });
+
+  describe("what the wheel offers on a tile", () => {
+    const ids = (items: { id: string }[]) => items.map((i) => i.id);
+
+    it("ships at sea, a MIRV over a country, and the label that says so", () => {
+      mockParams.selected = null;
+      expect(ids(attackMenuElement.subMenu!(mockParams))).toEqual([
+        "attack_Atom Bomb",
+        "attack_Hydrogen Bomb",
+        "attack_MIRV",
+      ]);
+      const label = attackMenuElement.label as (p: MenuElementParams) => string;
+      expect(label(mockParams)).toBe("radial_menu.label_missiles");
+
+      mockGame.isLand = vi.fn(() => false);
+      expect(ids(attackMenuElement.subMenu!(mockParams))).toEqual([
+        "attack_Atom Bomb",
+        "attack_Warship",
+        "attack_Hydrogen Bomb",
+      ]);
+      expect(label(mockParams)).toBe("radial_menu.label_fleet");
+    });
+
+    it("a resource site only where it can stand", () => {
+      const site = {
+        type: UnitType.OilWell,
+        canBuild: false as number | false,
+        canUpgrade: false,
+        cost: 100n,
+      };
+      mockPlayerActions.buildableUnits.push(site);
+      expect(ids(buildMenuElement.subMenu!(mockParams))).toEqual([
+        "build_City",
+        "build_Factory",
+      ]);
+      site.canBuild = 12;
+      expect(ids(buildMenuElement.subMenu!(mockParams))).toContain(
+        "build_Oil Well",
+      );
+    });
+
+    it("no alliance with myself on my own land", () => {
+      expect(ids(rootMenuElement.subMenu!(mockParams))).toEqual([
+        Slot.Info,
+        Slot.Delete,
+        Slot.Build,
+      ]);
     });
   });
 

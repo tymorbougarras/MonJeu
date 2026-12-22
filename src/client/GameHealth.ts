@@ -28,6 +28,11 @@ export class GameHealth {
   private sampling = false;
   private networkEnabled = false;
   private struggling = false;
+  /**
+   * Whether a slow picture is still being dealt with (the map's quality goes
+   * down by itself): no need to warn the player yet.
+   */
+  lightening: (nowMs: number) => boolean = () => false;
   private readonly state: GameHealthState = {
     highLatency: false,
     connectionUnstable: false,
@@ -142,7 +147,7 @@ export class GameHealth {
     }
     this.struggling = struggling;
     this.state.performance =
-      this.lowFrameRate ||
+      (this.lowFrameRate && !this.lightening(nowMs)) ||
       (this.catchingUpSince !== null && nowMs - this.catchingUpSince >= 1000);
     this.state.highLatency =
       context.networkEnabled &&

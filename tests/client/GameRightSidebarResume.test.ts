@@ -5,6 +5,10 @@ import type { OfIcon } from "../../src/client/components/OfIcon";
 import { gamePortal } from "../../src/client/GamePortal";
 import "../../src/client/hud/layers/GameRightSidebar";
 import type { GameRightSidebar } from "../../src/client/hud/layers/GameRightSidebar";
+import {
+  ReplayPanel,
+  ShowReplayPanelEvent,
+} from "../../src/client/hud/layers/ReplayPanel";
 import { PauseGameIntentEvent } from "../../src/client/Transport";
 import type { GameView } from "../../src/client/view";
 
@@ -54,5 +58,33 @@ describe("GameRightSidebar on a resumed save", () => {
   it("shows Pause in a new game", async () => {
     const el = await mount(false);
     expect(pauseButton(el).name).toBe("pause");
+  });
+});
+
+describe("the speed panel", () => {
+  it("closes on Escape, and one click opens it again", async () => {
+    const el = await mount(false);
+    const panel = new ReplayPanel();
+    panel.eventBus = el.eventBus;
+    panel.game = el.game;
+    panel.init();
+    document.body.appendChild(panel);
+    const shown: boolean[] = [];
+    el.eventBus.on(ShowReplayPanelEvent, (e) => shown.push(e.visible));
+    const escape = () =>
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    const speed = el.renderRoot.querySelector<OfIcon>(
+      'of-icon[name="speed"]',
+    )!.parentElement!;
+
+    speed.click();
+    expect(panel.visible).toBe(true);
+    escape();
+    expect(panel.visible).toBe(false);
+    escape();
+    speed.click();
+    expect(panel.visible).toBe(true);
+    expect(shown).toEqual([true, false, true]);
+    panel.remove();
   });
 });

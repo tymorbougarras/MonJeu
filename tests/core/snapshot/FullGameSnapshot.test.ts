@@ -222,6 +222,13 @@ describe.each(VARIANTS)("full game snapshots: %s", (_, overrides) => {
         // Living army orders: handed to the army field in init, ending there.
         "BorderGarrison",
         "Army",
+        // Submarines' missiles, bombers and landings: nations use them late in
+        // long games; Strikes.test.ts covers them.
+        "Bomber",
+        "BombRun",
+        "CoastalStrike",
+        "Landing",
+        "Saturation",
         // Solo cheats act in init; Balance.test.ts covers them.
         "Cheat",
       ]);

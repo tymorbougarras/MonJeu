@@ -1,5 +1,6 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { canLandOn } from "@sovnation/engine-lib/game/Continents";
 import { SpatialQuery } from "../pathfinding/spatial/SpatialQuery";
 import { Game, Player } from "./Game";
 
@@ -14,16 +15,20 @@ export function canBuildTransportShip(
     return false;
   }
 
-  const dst = targetTransportTile(game, player, tile);
-  if (dst === null) {
-    return false;
-  }
-
   const other = game.owner(tile);
   if (other === player) {
     return false;
   }
   if (other.isPlayer() && !player.canAttackPlayer(other)) {
+    return false;
+  }
+
+  const dst = targetTransportTile(game, player, tile);
+  if (dst === null) {
+    return false;
+  }
+  // SovNation: another continent takes a carrier.
+  if (!canLandOn(game, player, dst)) {
     return false;
   }
 

@@ -1,7 +1,9 @@
 import { MessageType, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { isCarrierInService } from "@sovnation/engine-lib/game/Airlift";
 import {
   FIGHTER_BOMB_DAMAGE,
   FIGHTER_REARM_TICKS,
+  FIGHTER_SUBMARINE_DAMAGE,
   WARSHIP_AA_MAX_PERCENT,
   WARSHIP_AA_PER_ESCORT_PERCENT,
   WARSHIP_AA_PERCENT,
@@ -37,25 +39,28 @@ import {
   isHostile,
 } from "./AirRules";
 
-/** Ships a carrier's fighters bomb. Submarines are the sonar's business. */
+/** Ships a carrier's fighters bomb; submarines only while they show themselves. */
 const SHIP_TARGETS = [
   UnitType.TransportShip,
   UnitType.Warship,
   UnitType.AircraftCarrier,
+  UnitType.Submarine,
 ] as const;
 
 /**
  * A fighter of a carrier's air wing (airports have none). It patrols over
  * its carrier and:
- * - shoots down hostile planes that come near the carrier (cargo planes
- *   trading with someone else, transport planes, fighters: a dogfight is a
- *   coin toss);
+ * - shoots down hostile transports, bombers and fighters that come into its
+ *   carrier's air zone (a dogfight is a coin toss), and captures the cargo
+ *   planes trading with someone else, as warships capture trade ships;
  * - bombs enemy ships up to CARRIER_AIR_ZONE from the carrier, farther than
- *   a warship's guns reach: first whoever is shooting at the carrier, then
+ *   a warship's guns reach: first whoever is shooting at the carrier (a
+ *   submarine that just fired included), then
  *   landing craft, then the most damaged warship, then enemy carriers. A
  *   bomb hits like a shell; then the fighter flies back to rearm. A warship
  *   it dives on may shoot it down, more surely with sister ships close by.
- * It crashes when its carrier is lost.
+ * With its carrier out of service (badly hit), it only defends it against the
+ * ships shooting at it. It crashes when its carrier is lost.
  */
 export class FighterJetExecution implements Execution {
   private active = true;
@@ -155,6 +160,8 @@ export class FighterJetExecution implements Execution {
   private validPlane(unit: Unit): boolean {
     const owner = this.jet!.owner();
     if (!isHostile(owner, unit.owner())) return false;
+    // In its hangar, nothing reaches a bomber.
+    if (unit.type() === UnitType.Bomber && !unit.isTargetable()) return false;
     // Like warships with trade ships: a cargo plane flying to our airport,
     // or an ally's, is trade, not a target.
     if (unit.type() === UnitType.CargoPlane) {
@@ -176,6 +183,9 @@ export class FighterJetExecution implements Execution {
     ) {
       return false;
     }
+    if (unit.type() === UnitType.Submarine && !unit.isTargetable()) {
+      return false;
+    }
     // An escorted landing has its escort's anti-aircraft cover.
     if (unit.type() === UnitType.TransportShip && isEscorted(this.mg, unit)) {
       return false;
@@ -184,6 +194,9 @@ export class FighterJetExecution implements Execution {
   }
 
   private findTarget(ticks: number): Unit | null {
+    if (!isCarrierInService(this.base)) {
+      return ticks >= this.armedAt ? this.findShip(true) : null;
+    }
     return this.findPlane() ?? (ticks >= this.armedAt ? this.findShip() : null);
   }
 
@@ -218,8 +231,9 @@ export class FighterJetExecution implements Execution {
    * The ship to bomb: whoever shoots at the carrier, then landing craft,
    * then warships (the most damaged first, so the wing finishes them), then
    * carriers. Ties go to the nearest to the carrier, then the lower id.
+   * `defend`: only whoever shoots at the carrier.
    */
-  private findShip(): Unit | null {
+  private findShip(defend = false): Unit | null {
     let best: Unit | null = null;
     let bestKey: [number, number, number, number] | null = null;
     for (const { unit, distSquared } of this.mg.nearbyUnits(
@@ -230,13 +244,15 @@ export class FighterJetExecution implements Execution {
       if (!this.validShip(unit, CARRIER_AIR_ZONE)) continue;
       const type = unit.type();
       const rank =
-        type === UnitType.Warship && unit.targetUnit() === this.base
+        type === UnitType.Submarine ||
+        (type === UnitType.Warship && unit.targetUnit() === this.base)
           ? 0
           : type === UnitType.TransportShip
             ? 1
             : type === UnitType.Warship
               ? 2
               : 3;
+      if (defend && rank !== 0) continue;
       const key: [number, number, number, number] = [
         rank,
         unit.hasHealth() ? unit.health() : 0,
@@ -277,7 +293,25 @@ export class FighterJetExecution implements Execution {
       if (loser === jet) this.active = false;
       return;
     }
+    if (target.type() === UnitType.CargoPlane) {
+      this.capture(target, jet.owner());
+      return;
+    }
     this.shotDown(target, jet.owner());
+  }
+
+  /** The plane turns round and lands for its captor (CargoPlaneExecution). */
+  private capture(plane: Unit, by: Player) {
+    this.mg.displayMessage(
+      "events_display.cargo_plane_captured",
+      MessageType.UNIT_DESTROYED,
+      plane.owner().id(),
+      undefined,
+      { name: by.displayName() },
+      plane.id(),
+      by.id(),
+    );
+    by.captureUnit(plane);
   }
 
   /** Dives on a ship: its flak may get the fighter first. */
@@ -298,7 +332,9 @@ export class FighterJetExecution implements Execution {
         jet.owner(),
         jet,
         target,
-        FIGHTER_BOMB_DAMAGE,
+        target.type() === UnitType.Submarine
+          ? FIGHTER_SUBMARINE_DAMAGE
+          : FIGHTER_BOMB_DAMAGE,
       ),
     );
   }
@@ -327,9 +363,14 @@ export class FighterJetExecution implements Execution {
   }
 
   private shotDown(unit: Unit, by: Player) {
-    if (unit.type() === UnitType.TransportPlane) {
+    if (
+      unit.type() === UnitType.TransportPlane ||
+      unit.type() === UnitType.Bomber
+    ) {
       this.mg.displayMessage(
-        "events_display.transport_plane_shot_down",
+        unit.type() === UnitType.Bomber
+          ? "events_display.bomber_shot_down"
+          : "events_display.transport_plane_shot_down",
         MessageType.UNIT_DESTROYED,
         unit.owner().id(),
         undefined,
@@ -396,6 +437,7 @@ function isPlane(unit: Unit): boolean {
 function planeRank(type: UnitType): number {
   switch (type) {
     case UnitType.TransportPlane:
+    case UnitType.Bomber:
       return 0;
     case UnitType.FighterJet:
       return 1;

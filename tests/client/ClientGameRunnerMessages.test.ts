@@ -84,7 +84,7 @@ vi.mock("../../src/client/hud/layers/lib/GoldRateTracker", () => ({
   goldRateTracker: { resetAll: vi.fn() },
 }));
 vi.mock("../../src/client/theme/ThemeProvider", () => ({
-  themeProvider: { reset: vi.fn() },
+  themeProvider: { reset: vi.fn(), setRoster: vi.fn() },
 }));
 if (typeof globalThis.ResizeObserver === "undefined") {
   globalThis.ResizeObserver = class {
@@ -296,6 +296,9 @@ function makeStartedRunner(
       gameConfig: () => ({ gameType: "Private" }),
     }),
     isCatchingUp: vi.fn(() => false),
+    startedFromScenario: () => false,
+    updatesSinceLastTick: () => null,
+    gameOver: () => false,
     inSpawnPhase: () => false,
     myPlayer: () => null,
     update: vi.fn(),
@@ -1337,6 +1340,9 @@ describe("ClientGameRunner lifecycle idempotency and cleanup", () => {
         gameConfig: () => ({ gameType: "Private" }),
       }),
       isCatchingUp: vi.fn(() => false),
+      startedFromScenario: () => false,
+      updatesSinceLastTick: () => null,
+      gameOver: () => false,
       inSpawnPhase: () => false,
       myPlayer: () => null,
       update: vi.fn(),

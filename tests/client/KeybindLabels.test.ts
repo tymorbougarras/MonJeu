@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { HelpModal } from "../../src/client/HelpModal";
-import { resetKeyboardLayoutForTests } from "../../src/client/KeyboardLayout";
+import {
+  keyboardLayoutMap,
+  layoutFromTyped,
+  resetKeyboardLayoutForTests,
+} from "../../src/client/KeyboardLayout";
 import { compactKeyLabel, resolveKeybindLabel } from "../../src/client/Utils";
 
 describe("compactKeyLabel", () => {
@@ -148,6 +152,64 @@ describe("resolveKeybindLabel", () => {
     expect(
       resolveKeybindLabel({ value: "Digit2", key: "é" }, "Digit2", layoutMap),
     ).toBe("2");
+  });
+});
+
+describe("layoutFromTyped", () => {
+  it("knows an AZERTY or a QWERTZ keyboard from one telling key", () => {
+    const azerty = layoutFromTyped(new Map([["KeyQ", "a"]]));
+    expect(azerty?.get("KeyW")).toBe("z");
+    expect(azerty?.get("Period")).toBe(":");
+    const qwertz = layoutFromTyped(new Map([["KeyY", "z"]]));
+    expect(qwertz?.get("KeyZ")).toBe("y");
+  });
+
+  it("trusts the keys typed over the browser's language", () => {
+    const typed = new Map([["KeyQ", "q"]]);
+    expect(layoutFromTyped(typed, "fr-FR")).toEqual(typed);
+    expect(layoutFromTyped(new Map(), "fr-FR")?.get("KeyW")).toBe("z");
+    // A key every layout has in the same place tells nothing.
+    expect(layoutFromTyped(new Map([["KeyG", "g"]]), "fr")?.get("KeyW")).toBe(
+      "z",
+    );
+    expect(layoutFromTyped(new Map(), "fr-CA")).toBeNull();
+    expect(layoutFromTyped(new Map(), "en-US")).toBeNull();
+  });
+});
+
+describe("a browser that doesn't tell the layout (Firefox, Safari)", () => {
+  afterEach(() => {
+    resetKeyboardLayoutForTests();
+    localStorage.clear();
+  });
+  const press = (code: string, key: string, mods: KeyboardEventInit = {}) =>
+    window.dispatchEvent(new KeyboardEvent("keydown", { code, key, ...mods }));
+
+  it("learns it as the player types, and remembers it", async () => {
+    let modal = new HelpModal();
+    document.body.appendChild(modal);
+    await modal.updateComplete;
+    expect(keyboardLayoutMap()).toBeNull();
+
+    press("KeyQ", "A", { shiftKey: true });
+    press("KeyQ", "a", { ctrlKey: true });
+    press("Escape", "Escape");
+    expect(keyboardLayoutMap()).toBeNull();
+
+    press("KeyQ", "a");
+    expect(keyboardLayoutMap()?.get("KeyW")).toBe("z");
+    await modal.updateComplete;
+    modal.remove();
+
+    resetKeyboardLayoutForTests();
+    modal = new HelpModal();
+    document.body.appendChild(modal);
+    expect(keyboardLayoutMap()?.get("KeyW")).toBe("z");
+
+    // Another keyboard: the old one's keys are forgotten.
+    press("KeyQ", "q");
+    expect(keyboardLayoutMap()?.has("KeyW")).toBe(false);
+    modal.remove();
   });
 });
 

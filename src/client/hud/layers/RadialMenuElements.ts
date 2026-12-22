@@ -15,6 +15,7 @@ import {
 import { Emoji, flattenedEmojiTable } from "@sovnation/engine-api/Schemas";
 import { Config } from "@sovnation/engine-lib/configuration/Config";
 import { renderNumber } from "@sovnation/engine-lib/Format";
+import { isResourceType } from "@sovnation/engine-lib/game/Resources";
 import { findClosestBy } from "@sovnation/engine-lib/Util";
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { uiIconUrl } from "../../sovnation/DaIcons";
@@ -80,6 +81,9 @@ export interface TooltipKey {
   className: string;
   params?: Record<string, string | number>;
 }
+
+const goldText = (cost: bigint): string =>
+  translateText("radial_menu.cost", { gold: renderNumber(cost) });
 
 export interface CenterButtonElement {
   disabled: (params: MenuElementParams) => boolean;
@@ -433,6 +437,28 @@ function getAllEnabledUnits(
   return units;
 }
 
+const SHIPS: readonly UnitType[] = [
+  UnitType.Warship,
+  UnitType.AircraftCarrier,
+  UnitType.Submarine,
+];
+
+/**
+ * Whether the wheel offers a unit on its tile at all, affordable or not: a
+ * resource site only on its own land, ships only at sea, a MIRV only over a
+ * country.
+ */
+function fitsTile(params: MenuElementParams, type: UnitType): boolean {
+  if (isResourceType(type)) {
+    return params.playerActions.buildableUnits.some(
+      (bu) => bu.type === type && bu.canBuild !== false,
+    );
+  }
+  const land = params.game.isLand(params.tile);
+  if (SHIPS.includes(type)) return !land;
+  return type !== UnitType.MIRV || land;
+}
+
 function createMenuElements(
   params: MenuElementParams,
   filterType: "attack" | "build",
@@ -449,14 +475,13 @@ function createMenuElements(
         unitTypes.has(item.unitType) &&
         (filterType === "attack"
           ? BuildableAttacks.has(item.unitType)
-          : !BuildableAttacks.has(item.unitType)),
+          : !BuildableAttacks.has(item.unitType)) &&
+        fitsTile(params, item.unitType),
     )
     .map((item: BuildItemDisplay) => {
       return {
         id: `${elementIdPrefix}_${item.unitType}`,
-        name: item.key
-          ? item.key.replace("unit_type.", "")
-          : item.unitType.toString(),
+        name: item.key.replace("unit_type.", ""),
         disabled: (p: MenuElementParams) =>
           !p.buildMenu.canBuildOrUpgrade(item),
         color: (p: MenuElementParams) =>
@@ -468,13 +493,10 @@ function createMenuElements(
         icon: item.icon,
         label: (p: MenuElementParams) => renderNumber(p.buildMenu.cost(item)),
         tooltipItems: [
-          { text: translateText(item.key ?? ""), className: "title" },
+          { text: translateText(item.key), className: "title" },
+          { text: translateText(item.description), className: "description" },
           {
-            text: translateText(item.description ?? ""),
-            className: "description",
-          },
-          {
-            text: `${renderNumber(params.buildMenu.cost(item))} ${translateText("player_panel.gold")}`,
+            text: goldText(params.buildMenu.cost(item)),
             className: "cost",
           },
           item.countable
@@ -547,10 +569,7 @@ function createMenuElements(
                   }),
                   className: "title",
                 },
-                {
-                  text: `${renderNumber(cost)} ${translateText("player_panel.gold")}`,
-                  className: "cost",
-                },
+                { text: goldText(cost), className: "cost" },
               ],
               disabled: (p: MenuElementParams) =>
                 !executable || (p.game.myPlayer()?.gold() ?? 0n) < cost,
@@ -621,7 +640,12 @@ function createMenuElements(
 export const attackMenuElement: MenuElement = {
   id: Slot.Attack,
   name: "radial_attack",
-  label: () => translateText("radial_menu.label_missiles"),
+  label: (params: MenuElementParams) =>
+    translateText(
+      params.game.isLand(params.tile)
+        ? "radial_menu.label_missiles"
+        : "radial_menu.label_fleet",
+    ),
   disabled: (params: MenuElementParams) => params.game.inSpawnPhase(),
   icon: missileIcon,
   color: COLORS.attack,
@@ -846,7 +870,7 @@ export const rootMenuElement: MenuElement = {
     const menuItems: (MenuElement | null)[] = [
       infoMenuElement,
       ...(isOwnTerritory
-        ? [deleteUnitElement, allyRequestElement, buildMenuElement]
+        ? [deleteUnitElement, buildMenuElement]
         : [
             isAllied && !isDisconnected ? allyBreakElement : boatMenuElement,
             // SovNation: alliances are between people only.

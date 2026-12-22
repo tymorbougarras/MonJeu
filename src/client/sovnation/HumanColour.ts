@@ -1,3 +1,4 @@
+import { GameType } from "@sovnation/engine-api/game/GameTypes";
 import { themeProvider } from "../theme/ThemeProvider";
 import type { GameView, PlayerView } from "../view";
 
@@ -11,7 +12,8 @@ const NEIGHBOURS = 8;
  * looks like a neighbour's is swapped for the vivid pair colour farthest
  * from the nations around you (Tymor: the auto colour could sit next to a
  * near-identical one). Only for a human with no country and no colour of
- * their own, outside teams. Returns true when your colour changed: the
+ * their own, outside teams, in a solo game: between friends everyone must see
+ * the same colours ("the green one attacks me"). Returns true when your colour changed: the
  * caller refreshes the palette.
  */
 export function keepAwayFromNeighbours(
@@ -20,6 +22,9 @@ export function keepAwayFromNeighbours(
 ): boolean {
   if (me.team() !== null) return false;
   if (me.cosmetics?.flag || me.cosmetics?.color) return false;
+  if (game.config().gameConfig().gameType !== GameType.Singleplayer) {
+    return false;
+  }
   const home = me.nameLocation();
   if (!home) return false;
   const near = game

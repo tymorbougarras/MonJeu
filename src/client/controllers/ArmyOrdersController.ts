@@ -20,6 +20,7 @@ import {
   MouseMoveEvent,
   SpreadArmyEvent,
 } from "../InputHandler";
+import { attackRefusal, showRefusal } from "../hud/Refusal";
 import { MapRenderer } from "../render/gl";
 import { chargeHum, landingThud } from "../sound/ChargeHum";
 import { translateText } from "../Utils";
@@ -99,12 +100,24 @@ export class ArmyOrdersController implements Controller {
     for (const u of pulls) {
       if (u.owner !== myID || myID === 0) continue;
       if (u.landed.length > 0) landingThud(this.landedShare(u.landed));
+      if (u.sent !== null) this.explain(u.sent);
       const h = u.held;
       if (h === null || !this.holding) continue;
       this.toTroops = h.troops;
       this.toShare = h.total > 0 ? Math.min(1, h.troops / h.total) : 0;
       this.say(h);
       chargeHum(this.toShare);
+    }
+  }
+
+  /** Let go over land they can't go to: says why, as a click there does. */
+  private explain(sent: { tile: number; strike: number; boat: boolean }) {
+    const me = this.game.myPlayer();
+    if (me === null || sent.boat || sent.strike >= 0) return;
+    if (this.game.owner(sent.tile) === me) return;
+    const refusal = attackRefusal(this.game, me, sent.tile);
+    if (refusal !== null && refusal.key !== "out_of_reach") {
+      showRefusal(refusal);
     }
   }
 
@@ -160,6 +173,7 @@ export class ArmyOrdersController implements Controller {
     strike: number;
     facing: number;
     boat: boolean;
+    barred: boolean;
   }) {
     const g = this.gauge;
     if (g === null) return;
@@ -177,6 +191,9 @@ export class ArmyOrdersController implements Controller {
     } else if (h.strike === 0) {
       kind = "take";
       label = translateText("army_orders.take");
+    } else if (h.barred) {
+      kind = "bad";
+      label = translateText("army_orders.barred");
     } else if (h.boat) {
       kind = "sail";
       label = translateText("army_orders.sail");

@@ -329,3 +329,46 @@ describe("player panel: the compact card", () => {
     expect((panel as any).cardViewFor(vet)).toBeNull();
   });
 });
+
+describe("player panel: chat and alliances are for people", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  function withPlayers(...others: PlayerView[]) {
+    const me = player("me");
+    const panel = new PlayerPanel();
+    (panel as any).g = {
+      myPlayer: () => me,
+      playerViews: () => [me, ...others],
+    };
+    return { panel: panel as any, me };
+  }
+  const allied = (view: PlayerView, allies: PlayerView[] = []) =>
+    Object.assign(view, { allies: () => allies });
+
+  it("offers the chat with another person only", () => {
+    const friend = allied(player("friend"));
+    const nation = allied(player(null, PlayerType.Nation));
+    const { panel, me } = withPlayers(friend, nation);
+    panel.renderModeration = () => "";
+    const actions = (other: PlayerView) =>
+      flatten(panel.renderActions(me, other));
+    expect(actions(friend)).toContain("player_panel.chat");
+    expect(actions(nation)).not.toContain("player_panel.chat");
+    expect(actions(me)).not.toContain("player_panel.chat");
+  });
+
+  it("lists alliances only where two people can sign one", () => {
+    const nation = allied(player(null, PlayerType.Nation));
+    const solo = withPlayers(nation);
+    allied(solo.me);
+    expect(solo.panel.canHaveAllies(solo.me)).toBe(false);
+    expect(solo.panel.canHaveAllies(nation)).toBe(false);
+
+    const friend = allied(player("friend"));
+    const friends = withPlayers(nation, friend);
+    allied(friends.me);
+    expect(friends.panel.canHaveAllies(friends.me)).toBe(true);
+    expect(friends.panel.canHaveAllies(friend)).toBe(true);
+    expect(friends.panel.canHaveAllies(nation)).toBe(false);
+  });
+});

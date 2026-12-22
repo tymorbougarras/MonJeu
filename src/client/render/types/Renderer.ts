@@ -1,4 +1,5 @@
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
+import type { LandingStatus } from "@sovnation/engine-api/game/GameTypes";
 
 /** TrainType enum — numeric values matching UnitState.trainType. */
 export enum TrainType {
@@ -81,6 +82,9 @@ export interface PlayerState {
   isDecaying: boolean;
   markedDoomsdayClockTick: number;
   betrayals: number;
+  /** Continents a person has land on, one bit each (undefined for others). */
+  continents?: number;
+  landing?: LandingStatus | null;
   hasSpawned: boolean;
   /** TileRef the player picked as their spawn (undefined if not yet spawned). */
   spawnTile?: number;

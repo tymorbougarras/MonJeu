@@ -54,6 +54,11 @@ export class AutoQuality {
     return this.current;
   }
 
+  /** Whether a slow game can still be made lighter from here. */
+  canDrop(nowMs: number): boolean {
+    return this.current < this.lowest && nowMs >= this.noDropBefore;
+  }
+
   /** To call at each frame drawn. True when the level has just changed. */
   frame(nowMs: number): boolean {
     const away = nowMs - this.lastFrame > AWAY_MS;

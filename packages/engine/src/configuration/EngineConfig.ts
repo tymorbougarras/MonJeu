@@ -17,6 +17,13 @@ import { exp, log, pow } from "@sovnation/engine-lib/DetMath";
 import {
   ATOM_DEATHS,
   ATOM_PRICE,
+  BOMBER_PRICE_BASE,
+  BOMBER_PRICE_MAX,
+  BOMBER_PRICE_STEP,
+  CARRIER_PRICE_BASE,
+  CARRIER_PRICE_MAX,
+  CARRIER_PRICE_STEP,
+  SUBMARINE_PRICE,
   CHEAPEST_TROOP_RATIO as BALANCE_CHEAPEST_TROOP_RATIO,
   CONQUEST_GOLD_SHARE_PERMILLE,
   DEFENDER_ADVANTAGE,
@@ -49,6 +56,7 @@ import {
   RESOURCES,
   resourceIncome,
 } from "@sovnation/engine-lib/game/Resources";
+import { SALVO_PRICE } from "@sovnation/engine-lib/game/StrikeRules";
 import {
   assertNever,
   sigmoid,
@@ -517,14 +525,27 @@ export class EngineConfig extends Config {
         );
       case UnitType.AircraftCarrier:
         return this.costWrapper(
-          (numUnits: number) => Math.min(6_000_000, (numUnits + 1) * 2_500_000),
+          (numUnits: number) =>
+            Math.min(
+              CARRIER_PRICE_MAX,
+              CARRIER_PRICE_BASE + numUnits * CARRIER_PRICE_STEP,
+            ),
           UnitType.AircraftCarrier,
         );
       case UnitType.Submarine:
         return this.costWrapper(
           (numUnits: number) =>
-            Math.min(9_000_000, 5_000_000 + numUnits * 4_000_000),
+            Math.min(9_000_000, SUBMARINE_PRICE + numUnits * 2_000_000),
           UnitType.Submarine,
+        );
+      case UnitType.Bomber:
+        return this.costWrapper(
+          (numUnits: number) =>
+            Math.min(
+              BOMBER_PRICE_MAX,
+              BOMBER_PRICE_BASE + numUnits * BOMBER_PRICE_STEP,
+            ),
+          UnitType.Bomber,
         );
       case UnitType.TransportShip:
       case UnitType.Shell:
@@ -536,6 +557,7 @@ export class EngineConfig extends Config {
       case UnitType.CargoPlane:
       case UnitType.FighterJet:
       case UnitType.TransportPlane:
+      case UnitType.CruiseMissile:
         return () => 0n;
       default:
         assertNever(type);
@@ -580,6 +602,13 @@ export class EngineConfig extends Config {
       return base + BigInt(hc.startingGold);
     }
     return base;
+  }
+
+  /** What one submarine's salvo of missiles costs `player`. */
+  salvoPrice(player: PlayerLike): Gold {
+    return player.type() === PlayerType.Human && this.hasInfiniteGoldFor(player)
+      ? 0n
+      : BigInt(SALVO_PRICE);
   }
 
   private costWrapper(

@@ -235,9 +235,9 @@ export enum UnitType {
   AircraftCarrier = "Aircraft Carrier",
   // Farms speed up troop regrowth (cities raise the cap). Plains only.
   Farm = "Farm",
-  // A nuclear missile submarine: a mobile silo that carries one atom bomb.
-  // Stealthy: hidden unless near enemy ships, ports or airports, and
-  // revealed for a while after it fires.
+  // A missile submarine: torpedoes for ships, and salvos of cruise missiles
+  // for coasts. Stealthy: hidden unless near enemy warships, ports or
+  // airports, and revealed for a while when it fires.
   Submarine = "Submarine",
   // A gun on the coast: covers a round zone, walls its coasts and shells
   // enemy ships that come close.
@@ -253,6 +253,22 @@ export enum UnitType {
   Fishery = "Fishery",
   RareEarthMine = "Rare Earth Mine",
   LumberCamp = "Lumber Camp",
+  // Bought one by one, based at an airport or on a carrier: flies out to bomb
+  // a point on the ground, then home to rearm (BomberExecution).
+  Bomber = "Bomber",
+  // What a submarine's salvo fires at a coast; nothing can shoot it down.
+  CruiseMissile = "Cruise Missile",
+}
+
+/** SovNation: the steps of a landing under a carrier (LandingExecution). */
+export type LandingPhase = "sail" | "notice" | "boats" | "hold";
+
+/** What its owner's screen shows of a landing under way. */
+export interface LandingStatus {
+  tile: number;
+  phase: LandingPhase;
+  /** Tick of its next step: the boats land, or fresh troops leave (0: not known). */
+  until: Tick;
 }
 
 export enum TrainType {
@@ -275,6 +291,7 @@ export const BuildableAttacks = unitTypeGroup([
   UnitType.Warship,
   UnitType.AircraftCarrier,
   UnitType.Submarine,
+  UnitType.Bomber,
 ] as const);
 
 export const Structures = unitTypeGroup([

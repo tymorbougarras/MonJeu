@@ -1,6 +1,7 @@
 import type { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import type { UnitLike } from "@sovnation/engine-api/game/ReadViews";
+import { CARRIER_SERVICE_HEALTH } from "./Balance";
 
 // SovNation: what an airlift can do. The engine applies these rules and the
 // client explains them (why a click sends nothing, how many troops fly).
@@ -13,13 +14,27 @@ export const AIRLIFT_TROOPS_PER_LEVEL = 200_000;
 /** Most troops one transport plane carries from a carrier. */
 export const CARRIER_AIRLIFT_TROOPS = 250_000;
 
+/**
+ * Whether a carrier can work its air zone. Below half its hull its deck
+ * closes, until it is repaired: AircraftCarrierExecution marks it
+ * "retreating" meanwhile.
+ */
+export function isCarrierInService(carrier: UnitLike): boolean {
+  return (
+    carrier.isActive() &&
+    !carrier.isUnderConstruction() &&
+    carrier.warshipState().state === "patrolling" &&
+    carrier.health() >= carrier.maxHealth() * CARRIER_SERVICE_HEALTH
+  );
+}
+
 /** An airport or carrier that can launch planes. */
 export function isAirBase(unit: UnitLike): boolean {
+  if (unit.type() === UnitType.AircraftCarrier) return isCarrierInService(unit);
   return (
+    unit.type() === UnitType.Airport &&
     unit.isActive() &&
-    !unit.isUnderConstruction() &&
-    (unit.type() === UnitType.Airport ||
-      unit.type() === UnitType.AircraftCarrier)
+    !unit.isUnderConstruction()
   );
 }
 

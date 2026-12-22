@@ -1,5 +1,6 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { isCarrierInService } from "@sovnation/engine-lib/game/Airlift";
 import { CARRIER_TRADE_COVER } from "@sovnation/engine-lib/game/Balance";
 import { Game, Player, Unit } from "../../game/Game";
 
@@ -34,7 +35,9 @@ export function underCarrierCover(
     tile,
     CARRIER_TRADE_COVER,
     [UnitType.AircraftCarrier],
-    (c) => c.isActive() && (c.owner() === owner || c.owner().isFriendly(owner)),
+    (c) =>
+      isCarrierInService(c) &&
+      (c.owner() === owner || c.owner().isFriendly(owner)),
   );
 }
 

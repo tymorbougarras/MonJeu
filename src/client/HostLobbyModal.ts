@@ -17,6 +17,11 @@ import { DoomsdayClockSpeed } from "@sovnation/engine-lib/game/DoomsdayClock";
 import { GameEnv } from "@sovnation/shared/configuration/Env";
 import { EventBus } from "@sovnation/shared/EventBus";
 import {
+  SOLO_FINALE_MINUTE,
+  SOLO_STARTING_GOLD,
+  SOLO_WIN_THRESHOLD_TENTHS,
+} from "@sovnation/shared/SovRules";
+import {
   ClientInfo,
   LOBBY_QUEUE_CUTOFF_MS,
   LobbyInfoEvent,
@@ -134,8 +139,10 @@ export class HostLobbyModal extends BaseModal {
   @state() private donateTroops: boolean = false;
   @state() private maxTimer: boolean = false;
   @state() private maxTimerValue: number | undefined = undefined;
-  @state() private winThreshold: boolean = false;
-  @state() private winThresholdValue: number | undefined = undefined;
+  // SovNation: a game between friends follows the solo rules (SovRules.ts).
+  @state() private winThreshold: boolean = true;
+  @state() private winThresholdValue: number | undefined =
+    SOLO_WIN_THRESHOLD_TENTHS / 10;
   @state() private playerLimit: boolean = false;
   @state() private playerLimitValue: number | undefined = undefined;
   @state() private startDelayValue: number | undefined = 3;
@@ -150,15 +157,16 @@ export class HostLobbyModal extends BaseModal {
   @state() private customAllianceMinutes: number | undefined = undefined;
   @state() private doomsdayClock: boolean = false;
   @state() private doomsdayClockSpeed: DoomsdayClockSpeed = "normal";
-  @state() private overtime: boolean = false;
-  @state() private overtimeStartMinutes: number | undefined = undefined;
+  @state() private overtime: boolean = true;
+  @state() private overtimeStartMinutes: number | undefined =
+    SOLO_FINALE_MINUTE;
   @state() private anonymizeNames: boolean = false;
   @state() private disableClanTags: boolean = false;
   @state() private nameReveals: string[] = [];
   @state() private whitelistEnabled: boolean = false;
   @state() private allowedPublicIds: string = "";
   @state() private waterNukes: boolean = false;
-  @state() private worldEvents: boolean = true;
+  @state() private worldEvents: boolean = false;
   @state() private lobbyId = "";
   @state() private lobbyUrlSuffix = "";
   @state() private clients: ClientInfo[] = [];
@@ -330,10 +338,9 @@ export class HostLobbyModal extends BaseModal {
     if (this.winThresholdLoadedFor !== this.lobbyId) {
       this.winThresholdLoadedFor = this.lobbyId;
       const tenths = lobby.gameConfig?.winThresholdTenths;
-      if (typeof tenths === "number") {
-        this.winThreshold = true;
-        this.winThresholdValue = tenths / 10;
-      }
+      this.winThreshold = typeof tenths === "number";
+      this.winThresholdValue =
+        typeof tenths === "number" ? tenths / 10 : undefined;
     }
     if (this.disableClanTagsLoadedFor !== this.lobbyId) {
       this.disableClanTagsLoadedFor = this.lobbyId;
@@ -787,7 +794,7 @@ export class HostLobbyModal extends BaseModal {
         .inputValue=${this.overtimeStartMinutes}
         .inputAriaLabel=${translateText("game_settings.overtime")}
         .inputPlaceholder=${translateText("game_settings.mins_placeholder")}
-        .defaultInputValue=${30}
+        .defaultInputValue=${SOLO_FINALE_MINUTE}
         .minValidOnEnable=${1}
         .onToggle=${this.handleOvertimeToggle}
         .onInput=${this.handleOvertimeMinutesInput}
@@ -802,8 +809,8 @@ export class HostLobbyModal extends BaseModal {
         .inputStep=${"0.1"}
         .inputValue=${this.winThresholdValue}
         .inputAriaLabel=${translateText("game_settings.win_threshold")}
-        .inputPlaceholder=${"80"}
-        .defaultInputValue=${80}
+        .inputPlaceholder=${String(SOLO_WIN_THRESHOLD_TENTHS / 10)}
+        .defaultInputValue=${SOLO_WIN_THRESHOLD_TENTHS / 10}
         .minValidOnEnable=${10}
         .onToggle=${this.handleWinThresholdToggle}
         .onChange=${this.handleWinThresholdValueChanges}
@@ -1362,8 +1369,8 @@ export class HostLobbyModal extends BaseModal {
     this.donateTroops = false;
     this.maxTimer = false;
     this.maxTimerValue = undefined;
-    this.winThreshold = false;
-    this.winThresholdValue = undefined;
+    this.winThreshold = true;
+    this.winThresholdValue = SOLO_WIN_THRESHOLD_TENTHS / 10;
     this.winThresholdLoadedFor = null;
     this.playerLimit = false;
     this.playerLimitValue = undefined;
@@ -1389,8 +1396,8 @@ export class HostLobbyModal extends BaseModal {
     this.customAllianceMinutes = undefined;
     this.doomsdayClock = false;
     this.doomsdayClockSpeed = "normal";
-    this.overtime = false;
-    this.overtimeStartMinutes = undefined;
+    this.overtime = true;
+    this.overtimeStartMinutes = SOLO_FINALE_MINUTE;
     this.anonymizeNames = false;
     this.disableClanTags = false;
     this.disableClanTagsLoadedFor = null;
@@ -1399,7 +1406,7 @@ export class HostLobbyModal extends BaseModal {
     this.whitelistEnabled = false;
     this.allowedPublicIds = "";
     this.waterNukes = false;
-    this.worldEvents = true;
+    this.worldEvents = false;
     this.hostCheatsEnabled = false;
     this.crowdControl = false;
     this.hostCheatInfiniteGold = false;
@@ -2334,7 +2341,7 @@ export class HostLobbyModal extends BaseModal {
     this.customAlliances = config.customAlliances ?? false;
     this.customAllianceMinutes = config.customAllianceMinutes;
     this.waterNukes = config.waterNukes ?? false;
-    this.worldEvents = config.worldEvents ?? true;
+    this.worldEvents = config.worldEvents ?? false;
     this.doomsdayClock = config.doomsdayClock ?? false;
     this.doomsdayClockSpeed = config.doomsdayClockSpeed ?? "normal";
     this.overtime = config.overtime ?? false;
@@ -2497,14 +2504,14 @@ export class HostLobbyModal extends BaseModal {
               this.defaultNationCount,
             ),
             maxTimerValue: this.maxTimer === true ? this.maxTimerValue : null,
+            // Until the lobby's own value has loaded, leave it alone; null
+            // clears it.
             winThresholdTenths:
-              this.winThreshold === true && this.winThresholdValue !== undefined
-                ? Math.round(this.winThresholdValue * 10)
-                : // null clears it; until the lobby's own value has loaded,
-                  // leave it alone.
-                  this.winThresholdLoadedFor === this.lobbyId
-                  ? null
-                  : undefined,
+              this.winThresholdLoadedFor !== this.lobbyId
+                ? undefined
+                : this.winThreshold && this.winThresholdValue !== undefined
+                  ? Math.round(this.winThresholdValue * 10)
+                  : null,
             // null lifts the cap; the server keeps players already seated.
             // Until the lobby's own cap has been read from lobby info, "off"
             // may just mean "not loaded yet", so leave the cap alone.
@@ -2521,6 +2528,8 @@ export class HostLobbyModal extends BaseModal {
               this.startingGold === true && this.startingGoldValue !== undefined
                 ? Math.round(this.startingGoldValue * 1_000_000)
                 : null,
+            // The solo opening gold, unless the host sets their own.
+            humanStartingGold: this.startingGold ? null : SOLO_STARTING_GOLD,
             customAllianceDuration: this.customAlliances
               ? (this.customAllianceMinutes ?? 0)
               : null,
@@ -2535,7 +2544,7 @@ export class HostLobbyModal extends BaseModal {
             overtime: this.overtime
               ? {
                   enabled: true,
-                  startMinutes: this.overtimeStartMinutes ?? 30,
+                  startMinutes: this.overtimeStartMinutes ?? SOLO_FINALE_MINUTE,
                 }
               : { enabled: false },
             anonymizeNames: this.anonymizeNames,

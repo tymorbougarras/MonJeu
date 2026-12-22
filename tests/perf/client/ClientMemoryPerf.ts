@@ -370,7 +370,7 @@ async function main(): Promise<void> {
       const timeout = opts.window * 2000 + 120_000;
       await page.waitForFunction(
         (t: number) => {
-          const g = (document.querySelector("build-menu") as any)?.game;
+          const g = (document.querySelector("control-panel") as any)?.game;
           return g !== undefined && g.ticks() >= t;
         },
         target,

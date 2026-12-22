@@ -5,6 +5,7 @@ import {
   PlayerType,
   TerraNullius,
   UnitType,
+  WarshipState,
 } from "./GameTypes";
 
 /*
@@ -27,6 +28,8 @@ export interface PlayerLike {
   troops(): number;
   gold(): Gold;
   units(type: UnitType): readonly UnitLike[];
+  /** The continents it has land on, one bit each (engine-lib/game/Continents). */
+  continents(): number;
 }
 
 export interface UnitLike {
@@ -38,6 +41,10 @@ export interface UnitLike {
   isUnderConstruction(): boolean;
   troops(): number;
   level(): number;
+  health(): number;
+  maxHealth(): number;
+  /** Throws on a unit that is not a ship of war. */
+  warshipState(): Readonly<WarshipState>;
 }
 
 export interface GameLike extends GameMap {

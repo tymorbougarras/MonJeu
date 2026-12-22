@@ -1,0 +1,189 @@
+import {
+  Difficulty,
+  Gold,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { zInt } from "@sovnation/engine-lib/snapshot/SnapshotType";
+import { z } from "zod";
+import { Game, Player } from "../../game/Game";
+import { UnitTypeSchema } from "../../snapshot/CommonSchemas";
+import { navalGoals } from "./NationNavalGoals";
+import type { NukeFund } from "./NationUtils";
+
+/** Something dear a nation puts gold aside for. */
+export interface SavingGoal {
+  type: UnitType;
+  price: Gold;
+  /** Its odds of being picked, next to those of the other goals. */
+  weight: number;
+}
+
+/** Share of the income set aside for a goal, keyed by difficulty. */
+const SAVING_SHARE: Record<Difficulty, number> = {
+  [Difficulty.Easy]: 0.2,
+  [Difficulty.Medium]: 0.3,
+  [Difficulty.Hard]: 0.35,
+  [Difficulty.Impossible]: 0.4,
+};
+
+/** Share of income set aside for nukes at a runaway leader, up to a hydrogen bomb's price, keyed by difficulty */
+export const RUNAWAY_NUKE_FUND_SHARE: Record<Difficulty, number> = {
+  [Difficulty.Easy]: 0,
+  [Difficulty.Medium]: 0.1,
+  [Difficulty.Hard]: 0.2,
+  [Difficulty.Impossible]: 0.3,
+};
+
+/** The goal that stands for bombs in general, saved up for by NationStructureBehavior. */
+const BOMBS = UnitType.AtomBomb;
+const BOMBS_WEIGHT = 2;
+
+/** Ticks after which a nation thinks again about what it saves for. */
+const GOAL_TICKS = 10 * 600;
+
+/** Troops attacking it, as a share of its own, from which a nation spends all it has. */
+const HEAVY_ATTACK_RATIO = 0.5;
+
+/**
+ * What a nation saves up for. It has ONE goal at a time: the bombs for a
+ * runaway leader before anything else, else one drawn among the ships and
+ * planes it wants (NationNavalGoals) and, once the endgame is near, the
+ * bombs. While a goal holds, a share of the income goes to it, and whoever
+ * spends the nation's gold asks budget() how much of it is theirs.
+ */
+export class NationSavings implements NukeFund {
+  private goalType: UnitType | null = null;
+  private goalSince = 0;
+  private fund: Gold = 0n;
+  /** Gold earned, ever, as of the last update. */
+  private earned: Gold | null = null;
+
+  constructor(
+    private random: PseudoRandom,
+    private game: Game,
+    private player: Player,
+  ) {}
+
+  state(): NationSavingsState {
+    return {
+      goalType: this.goalType,
+      goalSince: this.goalSince,
+      fund: this.fund,
+      earned: this.earned,
+    };
+  }
+
+  restore(s: NationSavingsState): void {
+    this.goalType = s.goalType;
+    this.goalSince = s.goalSince;
+    this.fund = s.fund;
+    this.earned = s.earned;
+  }
+
+  /** What it saves for, or null. */
+  goal(): UnitType | null {
+    return this.goalType;
+  }
+
+  /** Whether bombs may hold back the rest of its spending: no other goal does. */
+  maySaveForBombs(): boolean {
+    return (
+      this.goalType === null ||
+      this.goalType === BOMBS ||
+      this.goalType === UnitType.HydrogenBomb
+    );
+  }
+
+  /** The gold it may spend on `type`: all of it for its goal, else what isn't set aside. */
+  budget(type: UnitType): Gold {
+    const gold = this.player.gold();
+    return type === this.goalType ? gold : gold - this.nukeFund();
+  }
+
+  /** A `type` was just ordered: if that was the goal, on to the next one. */
+  spend(type: UnitType): void {
+    if (type !== this.goalType) return;
+    this.goalType = null;
+    this.fund = 0n;
+  }
+
+  /** The gold set aside, none while an attack threatens to take it all. */
+  nukeFund(): Gold {
+    if (this.underHeavyAttack()) return 0n;
+    const gold = this.player.gold();
+    return this.fund > gold ? gold : this.fund;
+  }
+
+  spendNukeFund(cost: Gold): void {
+    this.fund = cost >= this.fund ? 0n : this.fund - cost;
+  }
+
+  /**
+   * To call on each round of spending. Sets a share of the income since the
+   * last call aside for the goal, and picks the next goal when there is none.
+   *
+   * @param leaderBomb the price of a bomb for a runaway leader, 0 without one
+   * @param bombsSoon whether the endgame is near enough to save up for bombs
+   */
+  update(leaderBomb: Gold, bombsSoon: boolean): void {
+    const { difficulty } = this.game.config().gameConfig();
+    const earned = this.player.goldEarned();
+    const income = this.earned === null ? 0n : earned - this.earned;
+    this.earned = earned;
+
+    let price = leaderBomb;
+    let share = RUNAWAY_NUKE_FUND_SHARE[difficulty];
+    if (leaderBomb > 0n) {
+      this.goalType = UnitType.HydrogenBomb;
+      this.goalSince = this.game.ticks();
+    } else {
+      price = this.pickGoal(bombsSoon);
+      share = SAVING_SHARE[difficulty];
+    }
+    if (price === 0n) {
+      this.fund = 0n;
+      return;
+    }
+    if (this.underHeavyAttack()) share = 0;
+    let fund = this.fund + BigInt(Math.floor(Number(income) * share));
+    if (fund > price) fund = price;
+    const gold = this.player.gold();
+    this.fund = fund > gold ? gold : fund;
+  }
+
+  /** Keeps the goal it has while it stands, else draws one. Returns its price, 0 for none or for bombs. */
+  private pickGoal(bombsSoon: boolean): Gold {
+    const goals = navalGoals(this.game, this.player);
+    if (goals.length === 0) {
+      this.goalType = null;
+      return 0n;
+    }
+    if (bombsSoon) goals.push({ type: BOMBS, price: 0n, weight: BOMBS_WEIGHT });
+    const now = this.game.ticks();
+    const held = goals.find((g) => g.type === this.goalType);
+    if (held !== undefined && now - this.goalSince < GOAL_TICKS) {
+      return held.price;
+    }
+    const total = goals.reduce((sum, g) => sum + g.weight, 0);
+    let roll = (this.random.nextInt(0, 10_000) / 10_000) * total;
+    const next = goals.find((g) => (roll -= g.weight) < 0) ?? goals[0];
+    this.goalType = next.type;
+    this.goalSince = now;
+    return next.price;
+  }
+
+  private underHeavyAttack(): boolean {
+    let troops = 0;
+    for (const a of this.player.incomingAttacks()) troops += a.troops();
+    return troops > 0 && troops >= this.player.troops() * HEAVY_ATTACK_RATIO;
+  }
+}
+
+export const NationSavingsSchema = z.object({
+  goalType: UnitTypeSchema.nullable(),
+  goalSince: zInt(),
+  fund: z.bigint(),
+  earned: z.bigint().nullable(),
+});
+export type NationSavingsState = z.infer<typeof NationSavingsSchema>;

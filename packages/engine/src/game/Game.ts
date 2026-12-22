@@ -8,6 +8,7 @@ import {
   EmojiMessage,
   GameUpdates,
   Gold,
+  LandingStatus,
   MessageType,
   Nation,
   NukeState,
@@ -47,6 +48,7 @@ import {
 } from "@sovnation/engine-api/Schemas";
 import { MotionPlanRecord } from "@sovnation/engine-lib/game/MotionPlans";
 import type { EngineConfig } from "../configuration/EngineConfig";
+import type { Bridgehead } from "../execution/Bridgehead";
 import { AbstractGraph } from "../pathfinding/algorithms/AbstractGraph";
 import { PathFinder } from "../pathfinding/types";
 import type { ExecRecord, SnapshotWriter } from "../snapshot/SnapshotContext";
@@ -152,6 +154,13 @@ export interface UnitParamsMap {
   };
   [UnitType.Submarine]: {
     patrolTile: TileRef;
+  };
+  /** targetUnit: its base (airport or carrier). */
+  [UnitType.Bomber]: {
+    targetUnit: Unit;
+  };
+  [UnitType.CruiseMissile]: {
+    targetTile: TileRef;
   };
   [UnitType.CoastalBattery]: Record<string, never>;
   [UnitType.OilWell]: Record<string, never>;
@@ -324,6 +333,8 @@ export interface Unit extends UnitLike {
 
   /** A captured structure still converting to its new owner. */
   isConverting(): boolean;
+  /** SovNation: out of service for at least `ticks` more, as when captured. */
+  knockOut(ticks: number): void;
   /** Tick at which the conversion ends (0 if never captured). */
   conversionEnd(): number;
 
@@ -403,6 +414,10 @@ export interface Player extends PlayerLike {
   enterDoomsdayClock(): void;
   clearDoomsdayClock(): void;
   largestClusterBoundingBox: { min: Cell; max: Cell } | null;
+  /** SovNation: the drop zones of its latest airlifts (execution/Bridgehead.ts). */
+  bridgeheads: Bridgehead[];
+  /** SovNation: its landing under way, for its owner's screen. */
+  setLanding(landing: LandingStatus | null): void;
   lastTileChange(): Tick;
   /** Counter bumped on every ownership change of one of this player's tiles (also when its border set can change). */
   tileChangeVersion(): number;

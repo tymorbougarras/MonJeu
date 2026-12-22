@@ -131,6 +131,8 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
 // render-side bookkeeping. A restored game starts with them empty; anything
 // else that differs is a snapshot bug.
 const DERIVED_FIELDS = new Set<string>([
+  // SovNation: the continents under a player's borders, read again on demand.
+  "continentsMemo",
   // GameImpl
   "updates",
   "tileUpdatePairs",
@@ -174,7 +176,7 @@ const DERIVED_FIELDS = new Set<string>([
   "_sharedWaterComponents",
   "reachableStationsCache",
   // NationStructureBehavior: only read in the tick it was computed in
-  "mirvWorthSavingMemo",
+  "mirvPlanMemo",
   // AiAttackBehavior: only read in the tick it was written in
   "sentThisTick",
 ]);

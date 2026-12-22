@@ -74,7 +74,7 @@ describe("user-setting tabs", () => {
 
   it("has an en.json label for every tab, so none renders as a raw key", async () => {
     const el = await mount(false);
-    const strings = en.user_setting as Record<string, string | undefined>;
+    const strings = en.user_setting as Record<string, unknown>;
     for (const tab of el.modalConfig().tabs ?? []) {
       expect(strings[`tab_${tab.key}`]).toBeTruthy();
     }

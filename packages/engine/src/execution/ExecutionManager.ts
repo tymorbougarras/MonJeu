@@ -8,6 +8,7 @@ import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { simpleHash } from "@sovnation/engine-lib/Util";
 import { Execution, Game } from "../game/Game";
 import { AirliftExecution } from "./air/AirliftExecution";
+import { BombRunExecution } from "./air/BombRunExecution";
 import { AllianceExtensionExecution } from "./alliance/AllianceExtensionExecution";
 import { AllianceRejectExecution } from "./alliance/AllianceRejectExecution";
 import { AllianceRequestExecution } from "./alliance/AllianceRequestExecution";
@@ -33,6 +34,9 @@ import { PauseExecution } from "./PauseExecution";
 import { QuickChatExecution } from "./QuickChatExecution";
 import { RetreatExecution } from "./RetreatExecution";
 import { SpawnExecution } from "./SpawnExecution";
+import { CoastalStrikeExecution } from "./strike/CoastalStrikeExecution";
+import { LandingExecution } from "./strike/LandingExecution";
+import { SaturationExecution } from "./strike/SaturationExecution";
 import { TargetPlayerExecution } from "./TargetPlayerExecution";
 import { TransportShipExecution } from "./TransportShipExecution";
 import { TribeSpawner } from "./TribeSpawner";
@@ -111,6 +115,17 @@ export class Executor {
         return new CheatExecution(player, intent.cheat);
       case "airlift":
         return new AirliftExecution(player, intent.tile, intent.troops);
+      case "coastal_strike":
+        return new CoastalStrikeExecution(player, intent.tile);
+      case "bomb_run":
+        return new BombRunExecution(player, intent.tile);
+      case "saturation":
+        return new SaturationExecution(player, intent.tile, intent.amount);
+      case "landing":
+        return new LandingExecution(player, intent.tile, intent.troops, {
+          salvo: intent.salvo ?? false,
+          bombers: intent.bombers ?? false,
+        });
       case "allianceRequest":
         return new AllianceRequestExecution(player, intent.recipient);
       case "allianceReject":

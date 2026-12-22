@@ -4,6 +4,7 @@ import {
   EmojiMessage,
   GameUpdates,
   Gold,
+  LandingStatus,
   MessageType,
   NameViewData,
   NukeState,
@@ -300,6 +301,10 @@ export interface PlayerUpdate {
   isLobbyCreator?: boolean;
   /** Scenario nations: a human may be assigned this one. */
   playable?: boolean;
+  /** SovNation: the continents a person has land on (engine-lib Continents). */
+  continents?: number;
+  /** SovNation: a person's landing under way, null when there is none. */
+  landing?: LandingStatus | null;
 }
 
 export interface AllianceView {
@@ -493,11 +498,16 @@ export interface ArmyPullUpdate {
     facing: number;
     /** Whether letting go sends boats. */
     boat: boolean;
+    /** Another continent, that takes a carrier to land on: no boat goes. */
+    barred: boolean;
     /** The pool they make under the cursor: its middle, and its radius in
      *  tiles (0: they line up along a front or a coast instead). */
     at: TileRef;
     wide: number;
   } | null;
+  /** G was just let go over `tile`: whom it attacks (as in held), and
+   *  whether boats go. */
+  sent: { tile: TileRef; strike: number; boat: boolean } | null;
   /** Troops just arrived where they were let go: [tile, troops] each. */
   landed: number[];
   /** Nothing of it moves any more: the last update of this gesture. */

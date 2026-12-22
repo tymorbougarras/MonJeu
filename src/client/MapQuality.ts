@@ -70,6 +70,11 @@ export class MapQualityControl {
     return this.quality;
   }
 
+  /** Whether the game can still lighten the map by itself. */
+  canLighten(nowMs: number): boolean {
+    return this.auto?.canDrop(nowMs) === true;
+  }
+
   /** To call at each frame, just before it is drawn. */
   frame(nowMs: number): void {
     if (this.auto?.frame(nowMs) !== true) return;

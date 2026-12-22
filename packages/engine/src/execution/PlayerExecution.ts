@@ -21,6 +21,7 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
+import { bridgeheadStands, forgetBridgeheads } from "./Bridgehead";
 import { leftoverCaptor, LEFTOVER_MAX_TILES } from "./Leftovers";
 
 const TICKS_PER_CLUSTER_CALC = 20;
@@ -61,10 +62,7 @@ export class PlayerExecution implements Execution {
     const smallID = this.player.smallID();
     for (const u of this.player.units()) {
       // First, as it says no nearly every time: whose land the unit is on.
-      if (
-        this.map.ownerID(u.tile()) === smallID ||
-        !Structures.has(u.type())
-      ) {
+      if (this.map.ownerID(u.tile()) === smallID || !Structures.has(u.type())) {
         continue;
       }
 
@@ -127,10 +125,15 @@ export class PlayerExecution implements Execution {
       ticks - this.lastCalc > this.ticksPerClusterCalc ||
       this.player.numTilesOwned() < 100
     ) {
-      if (this.player.lastTileChange() >= this.lastCalc) {
+      // A bridgehead falls when its time is up, even if no land moved.
+      if (
+        this.player.lastTileChange() >= this.lastCalc ||
+        this.player.bridgeheads.length > 0
+      ) {
         this.lastCalc = ticks;
         const start = performance.now();
         this.removeClusters();
+        forgetBridgeheads(this.mg, this.player);
         const end = performance.now();
         if (end - start > 1000) {
           console.log(`player ${this.player.name()}, took ${end - start}ms`);
@@ -273,7 +276,7 @@ export class PlayerExecution implements Execution {
           (tile) => this.map.ownerID(tile) === this.player.smallID(),
         );
         const captor = leftoverCaptor(this.mg, this.player, piece);
-        if (captor === null) continue;
+        if (captor === null || this.isBridgehead(piece, captor)) continue;
         for (const tile of piece) captor.conquer(tile);
       }
     }
@@ -655,7 +658,10 @@ export class PlayerExecution implements Execution {
       // Evaluate if this component is enclosed using bounded 4-way flood fill:
       if (this.isEnclosed(start, cMinX, cMinY, cMaxX, cMaxY)) {
         const capturing = this.getCapturingPlayer(componentTiles);
-        if (capturing !== null) {
+        if (
+          capturing !== null &&
+          !this.isBridgehead(componentTiles, capturing)
+        ) {
           if (this.player.numTilesOwned() === componentTiles.length) {
             this.mg.conquerPlayer(capturing, this.player);
           }
@@ -980,6 +986,7 @@ export class PlayerExecution implements Execution {
         false,
         (tile) => this.mg.ownerID(tile) === this.player.smallID(),
       );
+      if (this.isBridgehead(tiles, capturing)) return false;
       if (this.player.numTilesOwned() === tiles.length) {
         this.mg.conquerPlayer(capturing, this.player);
       }
@@ -1033,7 +1040,10 @@ export class PlayerExecution implements Execution {
 
       if (tiles.length > 0) {
         const componentCaptor = knownCaptor ?? this.getCapturingPlayer(tiles);
-        if (componentCaptor === null) {
+        if (
+          componentCaptor === null ||
+          this.isBridgehead(tiles, componentCaptor)
+        ) {
           continue;
         }
         anyRemoved = true;
@@ -1047,6 +1057,16 @@ export class PlayerExecution implements Execution {
     }
 
     return anyRemoved;
+  }
+
+  /** Whether a drop zone still stands on `tiles`, a piece walled in on every
+   * side. The country's last land falls all the same. */
+  private isBridgehead(tiles: readonly TileRef[], captor: Player): boolean {
+    return (
+      this.player.bridgeheads.length > 0 &&
+      this.player.numTilesOwned() !== tiles.length &&
+      bridgeheadStands(this.mg, this.player, captor, tiles)
+    );
   }
 
   private markRejectedComponent(

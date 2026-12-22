@@ -1,5 +1,6 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { ArmyPullUpdate } from "@sovnation/engine-api/game/GameUpdates";
+import { canLandOn } from "@sovnation/engine-lib/game/Continents";
 import { isSharedBorder } from "@sovnation/engine-lib/game/Front";
 import { worldEventArmySpeed } from "@sovnation/engine-lib/game/WorldEvents";
 import type { CellDistances } from "./ArmyCells";
@@ -50,6 +51,8 @@ export interface PullState {
   strike: number;
   /** strike: our border tile the attack opens from (else -1). */
   front: TileRef;
+  /** The spot is on another continent, and takes a carrier to land on. */
+  barred: boolean;
   /** In a snapshot: its land changed since it last looked at its way. */
   stale?: boolean;
 }
@@ -139,6 +142,7 @@ export class ArmyPull {
       ticks: 0,
       dropped: 0,
       strike: -1,
+      barred: false,
       front: -1,
     };
     if (!this.aimAt(p, f, o, tile)) return false;
@@ -168,6 +172,11 @@ export class ArmyPull {
     if (o === null) return false;
     if (tile !== o.target) this.aimAt(p, f, o, tile);
     this.let(o);
+    this.orders.set(p.smallID(), {
+      tile,
+      strike: o.pull!.strike,
+      boat: o.embark >= 0,
+    });
     return true;
   }
 
@@ -204,6 +213,7 @@ export class ArmyPull {
     let strike = -1;
     let front = -1;
     let spread = false;
+    let barred = false;
     if (owner === p && f.land.has(tc)) {
       cells = [tc];
     } else {
@@ -215,7 +225,10 @@ export class ArmyPull {
       if (g?.sea === true) {
         cells = g.cells;
         spread = true;
-        embark = tile;
+        // Another continent takes a carrier, as for any boat: without one
+        // they go no further than the coast.
+        barred = !canLandOn(this.mg, p, tile);
+        if (!barred) embark = tile;
       } else if (s !== null) {
         strike = s.target;
         front = s.front;
@@ -239,7 +252,8 @@ export class ArmyPull {
       if (sea === null) return false;
       cells = sea.cells;
       spread = true;
-      embark = tile;
+      barred = owner !== p && !canLandOn(this.mg, p, tile);
+      embark = barred ? -1 : tile;
       strike = front = -1;
       dist = af.distances(f, cells);
     }
@@ -250,6 +264,7 @@ export class ArmyPull {
     o.landed = 0;
     pull.strike = strike;
     pull.front = front;
+    pull.barred = barred;
     af.setDistances(f, o, dist);
     return true;
   }
@@ -339,6 +354,7 @@ export class ArmyPull {
       strike: pull.strike,
       facing: Math.round(this.facing(o)),
       boat: o.embark >= 0,
+      barred: pull.barred,
       at: o.target,
       wide: o.spreadGoals ? 0 : Math.round(this.poolRadius(o, p) * 10) / 10,
     };
@@ -353,6 +369,15 @@ export class ArmyPull {
 
   /** Troops that landed since last asked, per player: [tile, troops] each. */
   private landings = new Map<number, number[]>();
+
+  /** What the players' last drops did, until told. */
+  private orders = new Map<number, NonNullable<ArmyPullUpdate["sent"]>>();
+
+  takeSent(id: number): ArmyPullUpdate["sent"] {
+    const s = this.orders.get(id) ?? null;
+    this.orders.delete(id);
+    return s;
+  }
 
   takeLanded(id: number): number[] {
     const l = this.landings.get(id) ?? [];

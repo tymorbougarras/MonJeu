@@ -79,9 +79,9 @@ const FAVORITE_KEYS = "qweasd";
 /** How many favorites slots the emoji table has. */
 export const FAVORITE_SLOTS = FAVORITE_KEYS.length;
 
-/** The key shown on favorites slot `slot`. */
-export function favoriteKeyLabel(slot: number): string {
-  return FAVORITE_KEYS[slot];
+/** The physical key of favorites slot `slot`, to show with its own label. */
+export function favoriteKeyCode(slot: number): string {
+  return `Key${FAVORITE_KEYS[slot].toUpperCase()}`;
 }
 
 /** The favorites slot a key selects, or null if it selects none. */

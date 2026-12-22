@@ -1,4 +1,5 @@
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { ALL_CONTINENTS } from "@sovnation/engine-lib/game/Continents";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ownLandInBlast } from "../../src/client/controllers/BuildPreviewController";
 import { buildFact } from "../../src/client/hud/BuildFacts";
@@ -112,6 +113,7 @@ describe("Why an order was refused", () => {
       units: () => [],
       isFriendly: () => false,
       isPlayer: () => true,
+      continents: () => ALL_CONTINENTS,
       ...over,
     }) as unknown as PlayerView;
   const game = (over: Record<string, unknown> = {}, elapsed = 600) =>

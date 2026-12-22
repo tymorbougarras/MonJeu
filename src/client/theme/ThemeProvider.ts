@@ -14,7 +14,7 @@ import {
 import { UserSettings } from "../UserSettings";
 import { PlayerView } from "../view";
 import { ColorAllocator } from "./ColorAllocator";
-import { flagTones, SOFT_PAIRS } from "./SovTones";
+import { flagKey, flagTones, SOFT_PAIRS, Tones } from "./SovTones";
 
 /**
  * The color surface consumed by PlayerView and HUD components. Built from
@@ -45,6 +45,71 @@ export interface Theme {
    * no such pairs (colour-blind palette).
    */
   pinHumanColor?(id: string, neighbours: readonly Colord[]): boolean;
+}
+
+/** The map's own colours, which a country must stand out from. */
+const GROUND = ["#5d7344", "#b79c6c", "#3b6484"].map((hex) => colord(hex));
+
+/** A player of the game, as the server lists them to everyone. */
+export interface RosterPlayer {
+  clientID: string;
+  cosmetics?: { flag?: string };
+}
+
+/**
+ * Two friends may play the same country, and both would wear its colours.
+ * The first of the roster keeps them; each other one gets the vivid pair
+ * farthest from every colour the humans already have. The roster is the same
+ * on every PC, so everyone sees the same colours.
+ */
+export function twinTones(roster: readonly RosterPlayer[]): Map<string, Tones> {
+  const twins: RosterPlayer[] = [];
+  const flags = new Set<string>();
+  const taken: Colord[] = [...GROUND];
+  for (const player of roster) {
+    const flag = player.cosmetics?.flag;
+    const tones = flagTones(flag);
+    if (tones === null) continue;
+    const key = flagKey(flag)!;
+    if (flags.has(key)) {
+      twins.push(player);
+    } else {
+      flags.add(key);
+      taken.push(tones.primary);
+    }
+  }
+  const pairs = new Map<string, Tones>();
+  for (const { clientID } of twins) {
+    const pair = farthestPair(taken);
+    pairs.set(clientID, pair);
+    taken.push(pair.primary);
+  }
+  return pairs;
+}
+
+/**
+ * Vivid pairs only: the colour farthest from everything around is otherwise a
+ * muddy brown that reads as nobody's.
+ */
+function vividPairs(): Tones[] {
+  return SOFT_PAIRS.filter(({ primary }) => {
+    const { l, c } = primary.toLch();
+    return c >= 30 && l >= 35 && l <= 78;
+  });
+}
+
+/** The vivid pair whose main colour is farthest from all of `others`. */
+function farthestPair(others: readonly Colord[]): Tones {
+  let best: Tones | null = null;
+  let bestGap = -1;
+  for (const pair of vividPairs()) {
+    const gap = Math.min(...others.map((o) => pair.primary.delta(o)));
+    if (gap > bestGap) {
+      bestGap = gap;
+      best = pair;
+    }
+  }
+  return best ?? SOFT_PAIRS[0];
 }
 
 /**
@@ -111,6 +176,9 @@ export class SettingsTheme implements Theme {
    * classicBotColors graphics override by ThemeProvider.current().
    */
   useClassicBotColors = false;
+
+  /** The pairs of humans whose country another human already plays. */
+  twins: ReadonlyMap<string, Tones> = new Map();
 
   private _focusedBorderColor: Colord;
   private _spawnHighlightColor: Colord;
@@ -195,7 +263,7 @@ export class SettingsTheme implements Theme {
       if (!this.twoTone)
         return this.humanColorAllocator.assignColor(player.id());
       // Playing as a country: its flag's colours.
-      const tones = flagTones(player.cosmetics?.flag);
+      const tones = this.countryTones(player);
       if (tones !== null) return tones.primary;
       return this.humanPairAllocator.assignColor(player.id());
     }
@@ -215,24 +283,17 @@ export class SettingsTheme implements Theme {
 
   pinHumanColor(id: string, neighbours: readonly Colord[]): boolean {
     if (!this.twoTone || neighbours.length === 0) return false;
-    // Vivid pairs only: the colour farthest from everything around is
-    // otherwise a muddy brown that reads as nobody's.
-    const vivid = SOFT_PAIRS.map((p) => p.primary).filter((c) => {
-      const { l, c: chroma } = c.toLch();
-      return chroma >= 30 && l >= 35 && l <= 78;
-    });
-    if (vivid.length === 0) return false;
-    let best = vivid[0];
-    let bestGap = -1;
-    for (const c of vivid) {
-      const gap = Math.min(...neighbours.map((n) => c.delta(n)));
-      if (gap > bestGap) {
-        bestGap = gap;
-        best = c;
-      }
-    }
-    this.pinnedHumans.set(id, best);
+    this.pinnedHumans.set(id, farthestPair(neighbours).primary);
     return true;
+  }
+
+  /** A country's colours, or the pair of a human who shares theirs. */
+  private countryTones(player: PlayerView): Tones | null {
+    if (this.twins.size > 0 && player.type() === PlayerType.Human) {
+      const twin = this.twins.get(player.clientID() ?? "");
+      if (twin !== undefined) return twin;
+    }
+    return flagTones(player.cosmetics?.flag);
   }
 
   /**
@@ -242,7 +303,7 @@ export class SettingsTheme implements Theme {
   secondaryColor(player: PlayerView): Colord | null {
     if (!this.twoTone || player.team() !== null) return null;
     if (player.type() === PlayerType.Bot) return null;
-    const tones = flagTones(player.cosmetics?.flag);
+    const tones = this.countryTones(player);
     if (tones !== null) return tones.secondary;
     // A human's own colour has no partner: the border is derived from it.
     if (player.cosmetics?.color) return null;
@@ -384,6 +445,15 @@ class ThemeProvider {
    */
   reset(): void {
     this.themes = createThemes();
+  }
+
+  /**
+   * Who plays this game, in the server's order. Call once the game starts,
+   * before its players are drawn (see twinTones).
+   */
+  setRoster(roster: readonly RosterPlayer[]): void {
+    const twins = twinTones(roster);
+    for (const theme of Object.values(this.themes)) theme.twins = twins;
   }
 }
 

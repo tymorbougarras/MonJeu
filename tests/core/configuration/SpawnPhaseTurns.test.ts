@@ -4,9 +4,9 @@ import { setup } from "../../util/Setup";
 
 // 10 ticks = 1 second of game time.
 describe("numSpawnPhaseTurns", () => {
-  test("multiplayer spawn phase lasts 20 seconds", async () => {
+  test("multiplayer spawn phase lasts 30 seconds", async () => {
     const game = await setup("plains", { gameType: GameType.Public });
-    expect(game.config().numSpawnPhaseTurns()).toBe(200);
+    expect(game.config().numSpawnPhaseTurns()).toBe(300);
   });
 
   test("random spawn shortens the spawn phase to 15 seconds", async () => {

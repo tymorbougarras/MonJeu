@@ -27,6 +27,14 @@ const INTERCEPTED_UNIT_TRANSLATION_KEYS: Partial<Record<UnitType, string>> = {
   [UnitType.AtomBomb]: "unit_type.atom_bomb",
   [UnitType.HydrogenBomb]: "unit_type.hydrogen_bomb",
   [UnitType.MIRVWarhead]: "unit_type.mirv",
+  [UnitType.TransportPlane]: "unit_type.transport_plane",
+  [UnitType.Bomber]: "unit_type.bomber",
+};
+
+/** Planes come down with a word to their owner (see air/SamCover.ts). */
+const SHOT_DOWN_MESSAGES: Partial<Record<UnitType, string>> = {
+  [UnitType.TransportPlane]: "events_display.transport_plane_shot_down",
+  [UnitType.Bomber]: "events_display.bomber_shot_down",
 };
 
 export class SAMMissileExecution implements Execution {
@@ -64,6 +72,8 @@ export class SAMMissileExecution implements Execution {
       UnitType.AtomBomb,
       UnitType.HydrogenBomb,
       UnitType.MIRVWarhead,
+      UnitType.TransportPlane,
+      UnitType.Bomber,
     ];
     if (
       !this.target.isActive() ||
@@ -97,13 +107,25 @@ export class SAMMissileExecution implements Execution {
           },
         );
         this.active = false;
+        const shotDown = SHOT_DOWN_MESSAGES[this.target.type()];
+        if (shotDown !== undefined) {
+          this.mg.displayMessage(
+            shotDown,
+            MessageType.UNIT_DESTROYED,
+            this.target.owner().id(),
+            undefined,
+            { name: this._owner.displayName() },
+          );
+        }
         this.target.delete(true, this._owner);
         this.SAMMissile.delete(false);
 
         // Record stats
-        this.mg
-          .stats()
-          .bombIntercept(this._owner, this.target.type() as NukeType, 1);
+        if (shotDown === undefined) {
+          this.mg
+            .stats()
+            .bombIntercept(this._owner, this.target.type() as NukeType, 1);
+        }
         return;
       } else if (result.status === PathStatus.NEXT) {
         this.SAMMissile.move(result.node);

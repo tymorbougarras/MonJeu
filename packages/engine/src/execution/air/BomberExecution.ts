@@ -1,0 +1,267 @@
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
+import {
+  MessageType,
+  PlayerType,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
+import { renderTroops } from "@sovnation/engine-lib/Format";
+import {
+  BOMB_SPREAD,
+  BOMBER_REARM_SECONDS,
+  BOMBER_SPEED,
+} from "@sovnation/engine-lib/game/StrikeRules";
+import {
+  zFinite,
+  zInt,
+  zPlayerRef,
+  zRef,
+} from "@sovnation/engine-lib/snapshot/SnapshotType";
+import { z } from "zod";
+import { Execution, Game, Player, Unit } from "../../game/Game";
+import { execSnapshotType } from "../../snapshot/ExecutionSnapshot";
+import type {
+  ExecRecord,
+  SnapshotReader,
+  SnapshotWriter,
+} from "../../snapshot/SnapshotContext";
+import {
+  bombImpact,
+  noToll,
+  resentStrike,
+  strikeTarget,
+  strikeTargets,
+} from "../strike/Strike";
+import { Flight, freeHangar, isHome } from "./AirRules";
+import { drawSamFire } from "./SamCover";
+
+/**
+ * A bomber: bought like a ship, based at an airport or on a carrier. It
+ * waits in its hangar, out of reach, until a bomb run (BombRunExecution)
+ * gives it a target; then it flies there, drops its load (Strike.ts) and
+ * flies home to rearm for BOMBER_REARM_SECONDS. In flight, missile launchers
+ * and carriers' fighters shoot it down. Without its base it moves to another
+ * one with room, or is lost.
+ */
+export class BomberExecution implements Execution {
+  private active = true;
+  private mg: Game;
+  private bomber: Unit | null = null;
+  private flight = new Flight(0, 0);
+  private phase: "parked" | "out" | "back" = "parked";
+  /** Its load, one tick in the air: what the screen shows of the impact. */
+  private load: Unit | null = null;
+
+  constructor(
+    private owner_: Player,
+    /** Where it is wanted: the base nearest to it takes it in. */
+    private near: TileRef,
+  ) {}
+
+  init(mg: Game, _ticks: number): void {
+    this.mg = mg;
+    const base = freeHangar(mg, this.owner_, this.near);
+    if (
+      base === null ||
+      this.owner_.canBuild(UnitType.Bomber, this.near) === false
+    ) {
+      this.active = false;
+      return;
+    }
+    this.bomber = this.owner_.buildUnit(UnitType.Bomber, base.tile(), {
+      targetUnit: base,
+    });
+    this.bomber.setTargetable(false);
+    this.flight = Flight.from(mg, base.tile());
+  }
+
+  tick(ticks: number): void {
+    if (this.load !== null) {
+      if (this.load.isActive()) {
+        this.load.setReachedTarget();
+        this.load.delete(false);
+      }
+      this.load = null;
+    }
+    const bomber = this.bomber;
+    if (bomber === null || !bomber.isActive()) {
+      this.active = false;
+      return;
+    }
+    if (!isHome(bomber) && !this.findNewHome(bomber)) return;
+    if (this.phase === "parked") this.wait(bomber, ticks);
+    else this.fly(bomber);
+  }
+
+  private wait(bomber: Unit, ticks: number): void {
+    // A carrier takes its bombers along.
+    const home = bomber.targetUnit()!.tile();
+    if (bomber.tile() !== home) bomber.move(home);
+    const since = bomber.missileTimerQueue()[0];
+    if (since !== undefined && ticks - since >= BOMBER_REARM_SECONDS * 10) {
+      bomber.reloadMissile();
+    }
+    if (bomber.targetTile() === undefined) return;
+    this.phase = "out";
+    this.flight = Flight.from(this.mg, home);
+    bomber.launch();
+    bomber.setTargetable(true);
+  }
+
+  private fly(bomber: Unit): void {
+    const target = bomber.targetTile();
+    if (
+      this.phase === "out" &&
+      (target === undefined ||
+        strikeTarget(this.mg, bomber.owner(), target) === null)
+    ) {
+      // Nothing to bomb any more: a friend now, or our own land.
+      this.turnHome(bomber);
+    }
+    const dst = this.phase === "out" ? target! : bomber.targetUnit()!.tile();
+    const arrived = this.flight.stepToward(
+      this.mg.x(dst),
+      this.mg.y(dst),
+      BOMBER_SPEED,
+    );
+    const tile = this.flight.tile(this.mg);
+    if (tile !== bomber.tile()) bomber.move(tile);
+    drawSamFire(this.mg, bomber);
+    if (!arrived) return;
+    if (this.phase === "out") {
+      this.bomb(bomber, dst);
+      this.turnHome(bomber);
+      return;
+    }
+    // Down: the rearming starts now, whatever the flight took.
+    this.phase = "parked";
+    while (bomber.missileTimerQueue().length > 0) bomber.reloadMissile();
+    bomber.launch();
+    bomber.setTargetable(false);
+  }
+
+  private turnHome(bomber: Unit): void {
+    this.phase = "back";
+    bomber.setTargetTile(undefined);
+    bomber.touch();
+  }
+
+  private bomb(bomber: Unit, dst: TileRef): void {
+    const mg = this.mg;
+    const by = bomber.owner();
+    const victim = strikeTarget(mg, by, dst);
+    if (victim === null) return;
+    const toll = noToll();
+    const building =
+      strikeTargets(mg, victim, dst, BOMB_SPREAD, false).find(
+        (b) => b.tile() === dst,
+      ) ?? null;
+    this.load = by.buildUnit(UnitType.CruiseMissile, dst, { targetTile: dst });
+    bombImpact(mg, by, dst, building, toll);
+    resentStrike(victim, by);
+    const params = {
+      stopped: toll.stopped,
+      broken: toll.broken,
+      troops: renderTroops(toll.troops),
+    };
+    if (by.type() === PlayerType.Human) {
+      mg.displayMessage(
+        "events_display.bomb_report",
+        MessageType.CAPTURED_ENEMY_UNIT,
+        by.id(),
+        undefined,
+        { ...params, name: victim.displayName() },
+        undefined,
+        victim.id(),
+        dst,
+      );
+    }
+    if (victim.type() === PlayerType.Human) {
+      mg.displayMessage(
+        "events_display.bomb_suffered",
+        MessageType.UNIT_DESTROYED,
+        victim.id(),
+        undefined,
+        { ...params, name: by.displayName() },
+        undefined,
+        by.id(),
+        dst,
+      );
+    }
+  }
+
+  /** Its base is gone: another one with room, or it is lost. */
+  private findNewHome(bomber: Unit): boolean {
+    const base = freeHangar(this.mg, bomber.owner(), bomber.tile());
+    if (base !== null) {
+      bomber.setTargetUnit(base);
+      if (this.phase === "parked") {
+        this.phase = "back";
+        this.flight = Flight.from(this.mg, bomber.tile());
+        bomber.setTargetable(true);
+      }
+      return true;
+    }
+    this.mg.displayMessage(
+      "events_display.bomber_no_base",
+      MessageType.UNIT_DESTROYED,
+      bomber.owner().id(),
+    );
+    bomber.delete(false);
+    this.active = false;
+    return false;
+  }
+
+  isActive(): boolean {
+    return this.active;
+  }
+
+  activeDuringSpawnPhase(): boolean {
+    return false;
+  }
+
+  snapshot(w: SnapshotWriter): ExecRecord {
+    return BomberSnapshot.write({
+      active: this.active,
+      initialized: this.mg !== undefined,
+      owner: w.player(this.owner_),
+      near: this.near,
+      bomber: this.bomber === null ? null : w.unit(this.bomber),
+      x: this.flight.x,
+      y: this.flight.y,
+      phase: this.phase,
+      load: this.load === null ? null : w.unit(this.load),
+    });
+  }
+
+  restoreSnapshot(s: BomberState, r: SnapshotReader): void {
+    this.active = s.active;
+    if (s.initialized) this.mg = r.game;
+    this.owner_ = r.player(s.owner);
+    this.near = s.near;
+    this.bomber = s.bomber === null ? null : r.unit(s.bomber);
+    this.flight = new Flight(s.x, s.y);
+    this.phase = s.phase;
+    this.load = s.load === null ? null : r.unit(s.load);
+  }
+}
+
+const BomberStateSchema = z.object({
+  active: z.boolean(),
+  initialized: z.boolean(),
+  owner: zPlayerRef(),
+  // Unvalidated until init() checks it.
+  near: zInt(),
+  bomber: zRef().nullable(),
+  x: zFinite(),
+  y: zFinite(),
+  phase: z.enum(["parked", "out", "back"]),
+  load: zRef().nullable(),
+});
+type BomberState = z.infer<typeof BomberStateSchema>;
+
+export const BomberSnapshot = execSnapshotType({
+  name: "Bomber",
+  version: 1,
+  schema: BomberStateSchema,
+  cls: () => BomberExecution,
+});

@@ -7,9 +7,17 @@ import {
   SPAWN_PROTECTION_SECONDS,
   TRADE_SHIP_CAP,
 } from "@sovnation/engine-lib/game/Balance";
+import {
+  SOLO_FINALE_MINUTE,
+  SOLO_WIN_THRESHOLD_TENTHS,
+} from "@sovnation/shared/SovRules";
 import { html, type TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
-import { textDirection, translateText } from "../client/Utils";
+import {
+  formatKeyForDisplay,
+  textDirection,
+  translateText,
+} from "../client/Utils";
 import { BaseModal } from "./components/BaseModal";
 import "./components/OfIcon";
 import type { OfIconName } from "./components/OfIcon";
@@ -17,10 +25,6 @@ import { modalHeader } from "./components/ui/ModalHeader";
 import { BUILD_CATEGORIES } from "./hud/BuildCategories";
 import { KeyboardLayoutController } from "./KeyboardLayout";
 import { KEYBOARD_DETECTED_EVENT, Platform } from "./Platform";
-import {
-  SOLO_FINALE_MINUTE,
-  SOLO_WIN_THRESHOLD_TENTHS,
-} from "./sovnation/SoloRules";
 import { TroubleshootingModal } from "./TroubleshootingModal";
 import { UserSettings } from "./UserSettings";
 
@@ -61,46 +65,7 @@ export class HelpModal extends BaseModal {
   }
 
   private getKeyLabel(code: string): string {
-    if (!code) return "";
-    const layoutMap = this.keyboardLayout.map;
-
-    const specialLabels: Record<string, string> = {
-      ShiftLeft: "⇧ Shift",
-      ShiftRight: "⇧ Shift",
-      ControlLeft: "Ctrl",
-      ControlRight: "Ctrl",
-      AltLeft: "Alt",
-      AltRight: "Alt",
-      MetaLeft: "⌘",
-      MetaRight: "⌘",
-      Shift: "⇧ Shift",
-      Space: translateText("help_modal.keys.space"),
-      Escape: "Esc",
-      Enter: "↵ Return",
-      ArrowUp: "↑",
-      ArrowDown: "↓",
-      ArrowLeft: "←",
-      ArrowRight: "→",
-      Period: ">",
-      Comma: "<",
-    };
-
-    if ((code === "Period" || code === "Comma") && layoutMap?.has(code)) {
-      return layoutMap.get(code)!.toUpperCase();
-    }
-    if (specialLabels[code]) return specialLabels[code];
-    if (
-      layoutMap?.has(code) &&
-      !code.startsWith("Digit") &&
-      !code.startsWith("Numpad")
-    ) {
-      return layoutMap.get(code)!.toUpperCase();
-    }
-    if (code.startsWith("Key") && code.length === 4) return code.slice(3);
-    if (code.startsWith("Digit")) return code.slice(5);
-    if (code.startsWith("Numpad")) return `Num ${code.slice(6)}`;
-
-    return code;
+    return formatKeyForDisplay(code ?? "", this.keyboardLayout.map);
   }
 
   private renderKey(code: string) {

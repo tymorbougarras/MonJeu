@@ -327,6 +327,8 @@ export class Config {
       case UnitType.CargoPlane:
       case UnitType.FighterJet:
       case UnitType.TransportPlane:
+      case UnitType.Bomber:
+      case UnitType.CruiseMissile:
         info = {};
         break;
       default:
@@ -437,6 +439,10 @@ export class Config {
   resourceRegions(): boolean {
     return hasPolarClimate(this._gameConfig.gameMap);
   }
+  /** SovNation: another continent takes a carrier to land on, on the Earth map. */
+  continents(): boolean {
+    return hasPolarClimate(this._gameConfig.gameMap);
+  }
   /** SovNation: world events, on the Earth map unless the host turned them off. */
   worldEvents(): boolean {
     return (
@@ -512,7 +518,9 @@ export class Config {
     if (this.isRandomSpawn()) {
       return 150;
     }
-    return 200;
+    // SovNation: the clock starts before the slowest PC has the map on
+    // screen, so 30 seconds rather than 20.
+    return 300;
   }
 
   maxTroops(player: PlayerLike): number {
