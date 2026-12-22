@@ -16,6 +16,7 @@ import {
   STRIKE_KNOCKOUT_TICKS,
   STRIKE_SHELTER_TICKS,
 } from "@sovnation/engine-lib/game/StrikeRules";
+import { WorldEventKind } from "@sovnation/engine-lib/game/WorldEvents";
 import { AircraftCarrierExecution } from "@sovnation/engine/execution/air/AircraftCarrierExecution";
 import { AirliftExecution } from "@sovnation/engine/execution/air/AirliftExecution";
 import { BomberExecution } from "@sovnation/engine/execution/air/BomberExecution";
@@ -34,6 +35,7 @@ import { TrainStationExecution } from "@sovnation/engine/execution/TrainStationE
 import { Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { answerPeace, offerPeace } from "@sovnation/engine/game/Peace";
 import type { PlayerImpl } from "@sovnation/engine/game/PlayerImpl";
+import { worldEvents } from "@sovnation/engine/game/WorldEventState";
 import { setup } from "./util/Setup";
 import { expectSnapshotRoundTrip } from "./util/Snapshot";
 import { executeTicks } from "./util/utils";
@@ -361,6 +363,27 @@ describe("strikes and landings", () => {
       }
       airport.increaseLevel();
       expect(me.canBuild(UnitType.Bomber, airport.tile())).toBe(airport.tile());
+    });
+
+    test("under volcanic ash they stay down, and their owner knows why", () => {
+      const [bomber] = buyBombers(1);
+      worldEvents(game).push({
+        id: 1,
+        kind: WorldEventKind.Volcano,
+        region: 0,
+        tile: city.tile(),
+        radius: 12,
+        warnAt: 0,
+        startAt: 0,
+        endAt: game.ticks() + 1000,
+      });
+      const said = vi.spyOn(game, "displayMessage");
+      game.addExecution(new BombRunExecution(me, city.tile()));
+      executeTicks(game, 3);
+      expect(bomber.targetTile()).toBeUndefined();
+      expect(said.mock.calls.map(([message]) => message)).toEqual([
+        "events_display.airlift_grounded",
+      ]);
     });
 
     test("across an ocean it takes a carrier near the target", () => {

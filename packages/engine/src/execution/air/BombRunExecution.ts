@@ -43,19 +43,21 @@ export class BombRunExecution implements Execution {
       return;
     }
     const events = worldEvents(mg);
-    const ready = readyBombers(
+    const loaded = readyBombers(
       mg,
       attacker.units(UnitType.Bomber),
       this.dst,
       (b) => b.targetUnit(),
-    ).filter(
-      (b) => !worldEventFlagAt(mg, events, b.tile(), ticks, "groundsAir"),
     );
-    if (
-      ready.length === 0 ||
-      worldEventFlagAt(mg, events, this.dst, ticks, "groundsAir")
-    ) {
-      refuse("events_display.no_bomber_ready");
+    const grounded = (tile: TileRef) =>
+      worldEventFlagAt(mg, events, tile, ticks, "groundsAir");
+    const ready = loaded.filter((b) => !grounded(b.tile()));
+    if (ready.length === 0 || grounded(this.dst)) {
+      refuse(
+        loaded.length === 0
+          ? "events_display.no_bomber_ready"
+          : "events_display.airlift_grounded",
+      );
       return;
     }
     const wing = ready.slice(0, Math.min(ready.length, this.most));
