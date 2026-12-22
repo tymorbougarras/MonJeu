@@ -25,6 +25,7 @@ uniform float uNightAmbient;
 uniform float uAmbient;
 
 #include_season
+#include_influence
 
 out vec2 vAt;              // atlas pixels
 flat out vec4 vCell;       // x0 y0 x1 y1 of its frame
@@ -76,6 +77,14 @@ void main() {
 
   vStyle = float(looks & 63);
   vState = float((looks >> 6) & 3);
+  // No power, no light: town by town, whoever built it.
+  if (uInfluenceNow >= 0.0 && owner != 0u && vState == 0.0) {
+    vec4 cut = texelFetch(uInfluence, ivec2(int(owner), 0), 0);
+    if (cut.x >= 0.0 && uInfluenceNow >= cut.x) {
+      float reach = texelFetch(uInfluence, ivec2(int(owner), 1), 0).x;
+      vState = step(0.5, cutLevel(cutTimes(cut, reach, districtOf(foot))));
+    }
+  }
   // What is switched off stands still.
   float clock = vState == 1.0 ? 0.0 : floor(uNow * float(FRAMES_A_SECOND));
   float frame = mod(clock + aLife.x, more.z);

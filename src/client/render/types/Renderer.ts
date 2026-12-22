@@ -304,6 +304,51 @@ export interface WorldEventVisual {
   endedAt: number | null;
 }
 
+export type InfluenceKind =
+  | "mercenaries"
+  | "embargo"
+  | "guerrilla"
+  | "mobilization"
+  | "bounty"
+  | "cyberattack";
+
+/**
+ * A SovNation influence under way, as the map draws it (InfluencePass,
+ * effects/InfluenceEffects.ts). Never who pays for it, unless it is the
+ * player: the map must not tell. Ticks are the game's.
+ */
+export interface InfluenceVisual {
+  id: number;
+  kind: InfluenceKind;
+  /** Small id of the country it is done to (guerrilla: of the invader). */
+  target: number;
+  startTick: number;
+  /** When it is due to end... */
+  endTick: number;
+  /** ...and when it did, null as long as it lasts. */
+  endedTick: number | null;
+  /** It ended because somebody stopped it. */
+  broken: boolean;
+  /** Where: the capital a cyberattack starts from, the mercenaries' landing. */
+  tile: number | null;
+  /** The land a guerrilla is after; sent once. */
+  tiles: readonly number[] | null;
+  /**
+   * Guerrilla: small id of the country that gets its land back. Mercenaries:
+   * of their own grey army. 0 otherwise.
+   */
+  other: number;
+  /**
+   * 0..1. Guerrilla: how close the land is to being free. Embargo: 0 when an
+   * oil well keeps the fleet and the planes going.
+   */
+  progress: number;
+  /** What is left of a bounty. */
+  pot: number;
+  /** The player at this screen pays for it. */
+  yours: boolean;
+}
+
 /** A wonder of the world as the map draws it (Landmarks.ts, WonderPass). */
 export interface WonderVisual {
   /** Number in WONDERS (engine-lib/game/Wonders.ts). */

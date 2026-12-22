@@ -9,6 +9,7 @@
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import type { UnitState, WonderVisual } from "../../types";
 import { STRUCTURE_TYPES } from "../../types";
+import { type InfluenceBoard, withInfluence } from "../influence/InfluenceBoard";
 import { HEM } from "../places/Estate";
 import { PAINT_ROWS, paintsOf } from "../places/Paints";
 import { PICTURES, PLACE_MATERIALS, PX } from "../places/PlaceAtlas";
@@ -176,7 +177,7 @@ export class PlacesPass {
     );
     this.standing = createProgram(
       gl,
-      shaderSrc(withSeasons(standingVertSrc), defines),
+      shaderSrc(withInfluence(withSeasons(standingVertSrc)), defines),
       shaderSrc(standingFragSrc, defines),
       "PlacesPass.standing",
     );
@@ -492,13 +493,18 @@ export class PlacesPass {
   }
 
   /** What stands on it, in its own light; `game`: seconds of the game. */
-  drawStanding(camera: Float32Array, light: Daylight, game: number): void {
+  drawStanding(
+    camera: Float32Array,
+    light: Daylight,
+    game: number,
+    influences: InfluenceBoard,
+  ): void {
     const { roads, scenery, zoom } = this;
     roads.drawBridges(camera, this.now(), zoom, game, light);
     if (zoom > scenery.cars) {
       roads.drawCars(camera, this.now(), zoom, game, light);
     }
-    this.drawThings(camera, light);
+    this.drawThings(camera, light, game, influences);
     if (zoom > scenery.cables) {
       roads.drawCables(camera, this.now(), zoom, light);
     }
@@ -507,6 +513,8 @@ export class PlacesPass {
   private drawThings(
     camera: Float32Array,
     { sun, ambient, night }: Daylight,
+    game: number,
+    influences: InfluenceBoard,
   ): void {
     if (this.standingCount === 0 || !this.atlasReady) return;
     const { gl, standingUniforms: u } = this;
@@ -534,6 +542,7 @@ export class PlacesPass {
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.uniform1i(u(name), i);
     });
+    influences.use(u, textures.length, game);
     gl.bindVertexArray(this.standingVao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.standingCount);
     gl.bindVertexArray(null);

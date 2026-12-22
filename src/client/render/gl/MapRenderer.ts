@@ -26,6 +26,7 @@ import type {
   EliminationFx,
   GhostPreviewData,
   WonderVisual,
+  InfluenceVisual,
   WorldEventVisual,
   RegionMask,
   CoastalBatteryVisual,
@@ -170,6 +171,7 @@ export class MapRenderer {
     // A restored context gets a new renderer: give it the climate again.
     this.renderer.setPolarClimate(this.polar);
     this.renderer.setWonders(this.wonders);
+    this.renderer.setInfluences(this.influences);
     this.renderer.setSeeAll(this.seeAll);
     if (this.armyTint !== null) this.renderer.setArmyTint(this.armyTint);
 
@@ -531,6 +533,14 @@ export class MapRenderer {
 
   setWorldEvents(events: readonly WorldEventVisual[]): void {
     this.renderer?.setWorldEvents(events);
+  }
+
+  private influences: readonly InfluenceVisual[] = [];
+
+  /** SovNation: the influences under way, and those that have just ended. */
+  setInfluences(influences: readonly InfluenceVisual[]): void {
+    this.influences = influences;
+    this.renderer?.setInfluences(influences);
   }
 
   /** SovNation: the wonders of the world, with who has each. */

@@ -59,6 +59,8 @@ import {
   empShotDown,
   empTrail,
 } from "./emp";
+import type { Shown } from "../influence/InfluenceBoard";
+import { InfluenceEffects } from "./InfluenceEffects";
 import {
   FrontKind,
   FrontLines,
@@ -338,6 +340,7 @@ export class EffectsDirector {
   private units: ReadonlyMap<number, UnitState> = new Map();
   /** What stands on each tile and can fire or launch, found when needed. */
   private launchers: Map<number, UnitState> | null = null;
+  private readonly influences: InfluenceEffects;
   private readonly kitchen: { -readonly [K in keyof Kitchen]: Kitchen[K] };
 
   constructor(
@@ -348,6 +351,11 @@ export class EffectsDirector {
     random: () => number = Math.random,
   ) {
     this.fronts = new FrontLines(sense);
+    this.influences = new InfluenceEffects({
+      mapW,
+      me: () => sense.me(),
+      sees: (x, y, margin) => this.sees(x, y, margin),
+    });
     this.kitchen = {
       particle: (p) => out.emit(p),
       blast: (b) => out.add(b),
@@ -366,6 +374,11 @@ export class EffectsDirector {
   setView(view: EffectView, zoom: number): void {
     this.view = view;
     this.zoom = zoom;
+  }
+
+  /** What the countries are under from now on. */
+  setInfluences(list: readonly Shown[]): void {
+    this.influences.set(list);
   }
 
   /** Every stretch of front, for those who show them another way. */
@@ -773,6 +786,7 @@ export class EffectsDirector {
     if (this.ticks % FORTS_EVERY === 1) this.findForts(units);
     this.fight();
     this.endRaid();
+    this.influences.tick(this.kitchen, units, gameTick);
     this.playShows();
     const close = this.close;
     for (const u of units.values()) {
@@ -1167,9 +1181,10 @@ export class EffectsDirector {
     if (done) shine(k, x, y, 7, this.colorOf(u.ownerID), 16);
     else if (better) shine(k, x, y, 5.5, [1, 0.86, 0.5], 12);
     else if (taken) shine(k, x, y, 6.5, this.colorOf(u.ownerID), 0);
-    if (back) empOver(k, x, y);
+    const alone = !this.influences.isCut(u.ownerID);
+    if (back && alone) empOver(k, x, y);
     if (!close) return;
-    if (off) empLeft(k, x, y);
+    if (off && alone) empLeft(k, x, y);
     if (u.underConstruction) {
       if (k.random() < 0.35 * k.density) sparks(k, x, y, 2, 2.2);
       if (k.random() < 0.3 * k.density) {

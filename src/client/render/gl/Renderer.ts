@@ -25,6 +25,7 @@ import type {
   DeadUnitFx,
   EliminationFx,
   GhostPreviewData,
+  InfluenceVisual,
   WonderVisual,
   WorldEventVisual,
   RegionMask,
@@ -56,6 +57,7 @@ import { DefenseCoveragePass } from "./passes/DefenseCoveragePass";
 import { type EffectLevel, EffectsPass } from "./passes/EffectsPass";
 import { FalloutBloomPass } from "./passes/FalloutBloomPass";
 import { FalloutLightPass } from "./passes/FalloutLightPass";
+import { InfluencePass } from "./passes/InfluencePass";
 import { FxPass } from "./passes/fx-pass";
 import { GlobePass, type GlobeScene } from "./passes/GlobePass";
 import { LightmapPass } from "./passes/LightmapPass";
@@ -89,6 +91,7 @@ import { WorldEventPass } from "./passes/WorldEventPass";
 import { WorldTextPass } from "./passes/WorldTextPass";
 import { type Zone, ZonePass } from "./passes/ZonePass";
 import { styleMap } from "./places/Styles";
+import { InfluenceBoard } from "./influence/InfluenceBoard";
 import type { RenderSettings } from "./RenderSettings";
 import { AffiliationPalette } from "./utils/Affiliation";
 import {
@@ -184,6 +187,9 @@ export class GPURenderer {
   private fxPass: FxPass;
   private rangeCirclePass: RangeCirclePass;
   private worldEventPass: WorldEventPass;
+  /** What the countries are under, and what it does to their land. */
+  private influences: InfluenceBoard;
+  private influencePass: InfluencePass;
   private wonderPass: WonderPass;
   private regionHighlightPass: RegionHighlightPass;
   private frontHoverPass: RegionHighlightPass;
@@ -558,7 +564,21 @@ export class GPURenderer {
       this.defenseCoveragePass.markTileDirty(x, y);
       this.effects.tileTaken(x, y, prevOwner, newOwner);
       this.placesPass.tileTaken(x, y);
+      this.influences.tileTaken(x, y, newOwner);
     });
+    this.influences = new InfluenceBoard(gl, {
+      mapW,
+      mapH,
+      ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
+    });
+    this.influencePass = new InfluencePass(
+      gl,
+      this.res.tileTex,
+      mapW,
+      mapH,
+      this.influences,
+    );
+    this.influencePass.setCalm(prefersReducedMotion());
 
     // --- Spawn overlay (needs tileTex) ---
     this.spawnOverlayPass = new SpawnOverlayPass(
@@ -625,6 +645,7 @@ export class GPURenderer {
         courseNow: (id) => this.unitPass.courseNow(id),
         along: () => this.unitPass.along(),
       },
+      () => this.influences.darkness(this.gameSeconds()),
     );
 
     // --- Fallout light (needs tileTex + heatManager; particle flicker is
@@ -1165,6 +1186,7 @@ export class GPURenderer {
   setEffects(level: EffectLevel): void {
     this.effectLevel = level;
     this.effects.setLevel(prefersReducedMotion() ? "least" : level);
+    this.influencePass.setCalm(prefersReducedMotion());
     this.placesPass.setLevel(level);
     this.terrainPass.setLively(level !== "least");
   }
@@ -1277,6 +1299,12 @@ export class GPURenderer {
 
   setWorldEvents(events: readonly WorldEventVisual[]): void {
     this.worldEventPass.setEvents(events);
+  }
+
+  /** The influences under way, and those that have just ended. */
+  setInfluences(influences: readonly InfluenceVisual[]): void {
+    this.influences.set(influences);
+    this.effects.setInfluences(this.influences.all);
   }
 
   /** The wonders of the world, with who has each. */
@@ -1405,6 +1433,7 @@ export class GPURenderer {
     this.affiliationPalette.setLocalPlayer(id);
     this.unitPass.setLocalPlayer(id);
     this.effects.setLocalPlayer(id);
+    this.influencePass.setLocalPlayer(id);
     this.railroadPass.setLocalPlayer(id);
   }
 
@@ -1795,6 +1824,19 @@ export class GPURenderer {
     }
     // From space a town is its lights: its streets are for the map.
     if (this.skinZoom === null) this.placesPass.drawGround(cam);
+    if (!this.altView) {
+      const view =
+        this.skinZoom === null
+          ? this.camera.getWorldBounds(0, this.effectBounds)
+          : { minX: 0, minY: 0, maxX: this.mapW, maxY: this.mapH };
+      this.influencePass.drawLand(
+        cam,
+        this.screenZoom(),
+        view,
+        this.gameSeconds(),
+        this.nightCompositePass.daylight(this.isLightCompositingActive()),
+      );
+    }
   }
 
   /** What colours the land itself, up to the borders. */
@@ -1827,6 +1869,7 @@ export class GPURenderer {
       cam,
       this.nightCompositePass.daylight(this.isLightCompositingActive()),
       this.gameSeconds(),
+      this.influences,
     );
     this.zonePass.draw(cam, this.screenZoom());
     if (!this.altView) {
@@ -2025,6 +2068,8 @@ export class GPURenderer {
     this.rangeCirclePass.dispose();
     this.zonePass.dispose();
     this.worldEventPass.dispose();
+    this.influencePass.dispose();
+    this.influences.dispose();
     this.wonderPass.dispose();
     this.regionHighlightPass.dispose();
     this.frontHoverPass.dispose();

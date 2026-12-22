@@ -19,6 +19,7 @@ import {
 } from "../effects/EffectsDirector";
 import { FrontKnowledge } from "../effects/FrontKnowledge";
 import type { Stretch } from "../effects/FrontLines";
+import type { Shown } from "../influence/InfluenceBoard";
 import { effectPixel } from "../utils/EffectPixel";
 import { GLContextLostError } from "../utils/GlUtils";
 import type { ArmyTintState } from "./ArmyTint";
@@ -112,6 +113,11 @@ export class EffectsPass {
   /** Who attacks whom, and with how many. */
   setPlayers(players: ReadonlyMap<number, PlayerState>): void {
     this.known.players = players;
+  }
+
+  /** What the countries are under. */
+  setInfluences(list: readonly Shown[]): void {
+    this.director.setInfluences(list);
   }
 
   /** The player's small id, 0 when nobody plays. */

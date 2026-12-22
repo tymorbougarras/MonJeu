@@ -1,0 +1,243 @@
+/**
+ * What the countries of the map are under (SovNation's influences), for the
+ * shaders that show it: a small texture, one column a country, and where each
+ * of those countries lies. Empty, it costs nothing: nothing is sent and
+ * nobody reads it.
+ */
+
+import type { InfluenceKind, InfluenceVisual } from "../../types";
+import influenceSrc from "../shaders/shared/influence.glsl?raw";
+import { getPaletteSize } from "../utils/ColorUtils";
+import { createTexture2D } from "../utils/GlUtils";
+
+const TICKS_A_SECOND = 10;
+/** Seconds an influence stays on the map once it is over, to leave it. */
+const LEAVES_IN = 4;
+const ROWS = 2;
+/** The land of a country is measured every so many tiles. */
+const STRIDE = 4;
+
+/** Where a country's land is, tiles. */
+export interface Area {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+/** An influence on the map, in seconds of the game. */
+export interface Shown {
+  visual: InfluenceVisual;
+  from: number;
+  to: number;
+  area: Area;
+  /** Where it starts from, and how far the furthest land is from there. */
+  x: number;
+  y: number;
+  reach: number;
+}
+
+/** Seconds from the capital's lights going out to those of the borders, as in
+ *  influence.glsl. */
+export const CUT_WAVE = 1.6;
+
+/** What the board asks about the map. */
+export interface Lands {
+  mapW: number;
+  mapH: number;
+  ownerAt(x: number, y: number): number;
+}
+
+/** A shader with influence.glsl where it says so. */
+export function withInfluence(source: string): string {
+  return source.replace("#include_influence", influenceSrc);
+}
+
+/** Whether it is done to `me`, or paid by them: the rest is news. */
+export function isConcern(v: InfluenceVisual, me: number): boolean {
+  return v.yours || (me !== 0 && (v.target === me || v.other === me));
+}
+
+/** Seconds of the game an influence goes on for on the map. */
+function spanOf(v: InfluenceVisual): [number, number] {
+  return [
+    v.startTick / TICKS_A_SECOND,
+    (v.endedTick ?? v.endTick) / TICKS_A_SECOND,
+  ];
+}
+
+export class InfluenceBoard {
+  private readonly tex: WebGLTexture;
+  private readonly data: Float32Array;
+  private readonly width = getPaletteSize();
+  private list: Shown[] = [];
+  private stale = false;
+
+  constructor(
+    private readonly gl: WebGL2RenderingContext,
+    private readonly lands: Lands,
+  ) {
+    this.data = new Float32Array(this.width * ROWS * 4);
+    this.tex = createTexture2D(gl, {
+      width: this.width,
+      height: ROWS,
+      internalFormat: gl.RGBA32F,
+      format: gl.RGBA,
+      type: gl.FLOAT,
+      data: this.data,
+    });
+  }
+
+  /** Every influence under way, those that have just ended included. */
+  set(visuals: readonly InfluenceVisual[]): void {
+    const known = new Map(this.list.map((s) => [s.visual.id, s]));
+    const fresh = visuals.filter((v) => !known.has(v.id));
+    const measured = this.measure(fresh);
+    this.list = visuals.map((visual) => {
+      const [from, to] = spanOf(visual);
+      const was = known.get(visual.id) ?? measured.get(visual.id)!;
+      return { ...was, visual, from, to };
+    });
+    this.stale = true;
+  }
+
+  /** Those of a kind that show at this second of the game. */
+  shown(kind: InfluenceKind, now: number): Shown[] {
+    return this.list.filter(
+      (s) => s.visual.kind === kind && now >= s.from && now < s.to + LEAVES_IN,
+    );
+  }
+
+  /**
+   * The countries without power at this second of the game: whether the light
+   * at (x, y) is out for `country`. Null when they all have some.
+   */
+  darkness(
+    now: number,
+  ): ((country: number, x: number, y: number) => boolean) | null {
+    const cuts = this.shown("cyberattack", now);
+    if (cuts.length === 0) return null;
+    return (country, x, y) =>
+      cuts.some((s) => {
+        if (s.visual.target !== country) return false;
+        const far = Math.hypot(x - s.x, y - s.y) / s.reach;
+        const late = Math.min(1, far) * CUT_WAVE + 0.15;
+        return now >= s.from + late && now < s.to + late;
+      });
+  }
+
+  /** All of them, whether they show or not. */
+  get all(): readonly Shown[] {
+    return this.list;
+  }
+
+  /** A country that grows takes its influences with it. */
+  tileTaken(x: number, y: number, to: number): void {
+    for (const s of this.list) {
+      if (s.visual.target !== to) continue;
+      const { area } = s;
+      area.minX = Math.min(area.minX, x);
+      area.minY = Math.min(area.minY, y);
+      area.maxX = Math.max(area.maxX, x + 1);
+      area.maxY = Math.max(area.maxY, y + 1);
+    }
+  }
+
+  /** Finds the land of the countries that are now under something. */
+  private measure(fresh: readonly InfluenceVisual[]): Map<number, Shown> {
+    const found = new Map<number, Shown>();
+    if (fresh.length === 0) return found;
+    const { mapW, mapH } = this.lands;
+    const areas = new Map<number, Area>();
+    for (const v of fresh) {
+      const none = { minX: mapW, minY: mapH, maxX: 0, maxY: 0 };
+      areas.set(v.target, none);
+    }
+    this.each(areas, (area, x, y) => {
+      area.minX = Math.min(area.minX, x);
+      area.minY = Math.min(area.minY, y);
+      area.maxX = Math.max(area.maxX, x);
+      area.maxY = Math.max(area.maxY, y);
+    });
+    const hearts = new Map<number, Shown[]>();
+    for (const visual of fresh) {
+      const seen = areas.get(visual.target)!;
+      const { tile } = visual;
+      const x = tile === null ? (seen.minX + seen.maxX) / 2 : tile % mapW;
+      const y =
+        tile === null ? (seen.minY + seen.maxY) / 2 : Math.floor(tile / mapW);
+      const area = {
+        minX: seen.minX - STRIDE,
+        minY: seen.minY - STRIDE,
+        maxX: seen.maxX + STRIDE,
+        maxY: seen.maxY + STRIDE,
+      };
+      const shown = { visual, from: 0, to: 0, area, x, y, reach: 1 };
+      found.set(visual.id, shown);
+      const same = hearts.get(visual.target);
+      if (same === undefined) hearts.set(visual.target, [shown]);
+      else same.push(shown);
+    }
+    this.each(hearts, (all, x, y) => {
+      for (const s of all) {
+        s.reach = Math.max(s.reach, Math.hypot(x - s.x, y - s.y));
+      }
+    });
+    return found;
+  }
+
+  private each<T>(
+    of: ReadonlyMap<number, T>,
+    look: (of: T, x: number, y: number) => void,
+  ): void {
+    const { mapW, mapH, ownerAt } = this.lands;
+    for (let y = 0; y < mapH; y += STRIDE) {
+      for (let x = 0; x < mapW; x += STRIDE) {
+        const country = of.get(ownerAt(x, y));
+        if (country !== undefined) look(country, x, y);
+      }
+    }
+  }
+
+  /**
+   * Gives the program at work what influence.glsl reads, on texture `unit`.
+   * `now`: seconds of the game.
+   */
+  use(
+    uniform: (name: string) => WebGLUniformLocation | null,
+    unit: number,
+    now: number,
+  ): void {
+    const { gl } = this;
+    this.send();
+    gl.uniform1f(uniform("uInfluenceNow"), this.list.length === 0 ? -1 : now);
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    gl.uniform1i(uniform("uInfluence"), unit);
+  }
+
+  private send(): void {
+    if (!this.stale) return;
+    this.stale = false;
+    const { gl, data, width } = this;
+    data.fill(-1);
+    for (const { visual, from, to, x, y, reach } of this.list) {
+      const at = visual.target * 4;
+      if (visual.kind === "cyberattack") {
+        data.set([from, to, x, y], at);
+        data[width * 4 + at] = reach;
+      } else if (visual.kind === "mobilization") {
+        data[width * 4 + at + 1] = from;
+        data[width * 4 + at + 2] = to;
+      }
+    }
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    const size = [width, ROWS] as const;
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ...size, gl.RGBA, gl.FLOAT, data);
+  }
+
+  dispose(): void {
+    this.gl.deleteTexture(this.tex);
+  }
+}
