@@ -766,6 +766,19 @@ sov-objective .sov-goal-hint {
     text-align: center;
   }
 }
+/* The month on the map, under the time. */
+body.in-game game-right-sidebar .sov-month {
+  display: block;
+  margin-top: 3px;
+  font-family: var(--da-font-note);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  text-align: center;
+  text-transform: capitalize;
+  white-space: nowrap;
+  color: var(--da-sub);
+}
 /* Each button: a round control (all sizes). */
 body.in-game game-right-sidebar aside > button {
   display: grid;
