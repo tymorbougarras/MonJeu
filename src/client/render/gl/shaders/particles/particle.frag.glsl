@@ -65,6 +65,13 @@ void main() {
     c = iceStep(t * 0.85);
     glow = 0.7;
     a = fract(vSeed * 5.0 + t * 9.0) < 0.25 ? 0.35 : 1.0;
+  } else if (vRamp > 12.5) {
+    // A soldier: a pale helmet over the shade of their country; one in nine
+    // holds a torch.
+    bool torch = vSeed > 0.89;
+    bool head = vIn.y < 0.36;
+    c = !head ? vColor * 0.38 : torch ? vec3(1.0, 0.76, 0.34) : mix(vColor, vec3(1.0, 0.97, 0.9), 0.5);
+    if (torch && head) glow = 0.5;
   } else if (vRamp > 11.5) {
     // A slab of ice: it turns over and catches the light, and shines no more.
     c = vec3(0.86, 0.93, 0.98) * (fract(vSeed * 3.0 + t * 2.5) < 0.6 ? 1.0 : 0.74);

@@ -8,7 +8,7 @@ import {
 } from "@sovnation/engine-lib/game/CoastalBattery";
 import { zInt, zRef } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
-import { gunOn } from "../game/CoastalToll";
+import { inSightsOf } from "../game/CoastalToll";
 import { Execution, Game, Player, Unit } from "../game/Game";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import type {
@@ -18,7 +18,7 @@ import type {
 } from "../snapshot/SnapshotContext";
 import { ShellExecution } from "./ShellExecution";
 
-/** Ships a battery shoots at, most dangerous first. */
+/** Ships a battery shoots at. */
 const TARGETS = [
   UnitType.TransportShip,
   UnitType.Warship,
@@ -29,10 +29,12 @@ const TARGETS = [
 /**
  * SovNation coastal battery: a gun on the shore. It shells the enemy ships
  * that come into the strip of water along the coast it defends
- * (game/CoastalToll.ts), boats first, one every COASTAL_BATTERY_RELOAD_TICKS,
- * and only those no closer battery has in its sights (gunOn). A submerged
- * submarine can't be targeted. Its wall (landing losses) is applied by
- * TransportShipExecution.
+ * (game/CoastalToll.ts), one every COASTAL_BATTERY_RELOAD_TICKS, each in its
+ * turn: a boat in front is no shield for a fleet. However many batteries line
+ * a coast or face each other across a strait, a ship takes no more than one
+ * shell in that time: ten of them close a passage no more than one does. A
+ * submerged submarine can't be targeted. Its wall (landing losses) is applied
+ * by TransportShipExecution.
  */
 export class CoastalBatteryExecution implements Execution {
   private active = true;
@@ -53,9 +55,10 @@ export class CoastalBatteryExecution implements Execution {
     }
     if (battery.isUnderConstruction()) return;
     if (ticks - this.lastShot < COASTAL_BATTERY_RELOAD_TICKS) return;
-    const target = this.findTarget();
+    const target = this.findTarget(ticks);
     if (target === null) return;
     this.lastShot = ticks;
+    target.noteCoastalShell();
     this.mg.addExecution(
       new ShellExecution(
         battery.tile(),
@@ -67,8 +70,10 @@ export class CoastalBatteryExecution implements Execution {
     );
   }
 
-  private findTarget(): Unit | null {
+  /** The one left alone the longest; of several, a boat, then the closest. */
+  private findTarget(ticks: number): Unit | null {
     let best: Unit | null = null;
+    let bestShelledAt = Infinity;
     let bestPriority = Infinity;
     let bestDist = Infinity;
     for (const { unit, distSquared } of this.mg.nearbyUnits(
@@ -78,13 +83,19 @@ export class CoastalBatteryExecution implements Execution {
     )) {
       if (!unit.isActive()) continue;
       if (unit.type() === UnitType.Submarine && !unit.isTargetable()) continue;
-      const priority = TARGETS.indexOf(unit.type());
+      const shelledAt = unit.coastalShellAt();
+      if (ticks - shelledAt < COASTAL_BATTERY_RELOAD_TICKS) continue;
+      const priority = unit.type() === UnitType.TransportShip ? 0 : 1;
       if (
-        (priority < bestPriority ||
-          (priority === bestPriority && distSquared < bestDist)) &&
-        gunOn(this.mg, unit) === this.battery
+        (best === null ||
+          shelledAt < bestShelledAt ||
+          (shelledAt === bestShelledAt &&
+            (priority < bestPriority ||
+              (priority === bestPriority && distSquared < bestDist)))) &&
+        inSightsOf(this.mg, this.battery, unit)
       ) {
         best = unit;
+        bestShelledAt = shelledAt;
         bestPriority = priority;
         bestDist = distSquared;
       }

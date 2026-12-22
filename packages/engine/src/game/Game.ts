@@ -48,6 +48,7 @@ import {
 } from "@sovnation/engine-api/Schemas";
 import type { FootWays } from "@sovnation/engine-lib/game/FootWays";
 import { MotionPlanRecord } from "@sovnation/engine-lib/game/MotionPlans";
+import type { ClosedBy } from "@sovnation/engine-lib/game/WorldEvents";
 import type { EngineConfig } from "../configuration/EngineConfig";
 import type { Bridgehead } from "../execution/Bridgehead";
 import { AbstractGraph } from "../pathfinding/algorithms/AbstractGraph";
@@ -368,6 +369,14 @@ export interface Unit extends UnitLike {
   /** Tick from which it can stop one (launchers and defence posts). */
   empGuardReadyAt(): number;
   setEmpGuardReadyAt(tick: number): void;
+
+  // SovNation: coastal batteries (execution/CoastalBatteryExecution.ts)
+  /** Tick a battery last fired at this ship, -Infinity if none ever did. */
+  coastalShellAt(): number;
+  noteCoastalShell(): void;
+  /** Tick this ship last sailed in waters `owner`'s batteries watch. */
+  lastInWatersOf(owner: Player): number;
+  noteInWatersOf(owner: Player): void;
 
   // Troops
   setTroops(troops: number): void;
@@ -857,6 +866,9 @@ export interface Game extends GameLike {
   isIcebound(tile: TileRef): boolean;
   /** SovNation: whether ships go from one to the other when nothing is frozen. */
   joinedInSummer(a: TileRef, b: TileRef): boolean;
+  /** SovNation: what keeps attacks on foot off that land now, a flood, a
+   *  sandstorm or a fire (ClosedGround.ts); null almost everywhere. */
+  closedGround(tile: TileRef): ClosedBy | null;
   /** SovNation: closes water to ships besides the winter's ice (WaterManager). */
   closeWater(closed: ClosedWater): void;
   /**

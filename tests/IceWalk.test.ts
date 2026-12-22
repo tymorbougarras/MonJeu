@@ -207,7 +207,7 @@ describe("the ways over the ice", () => {
       for (let i = 0; i < ticks; i++) {
         const tick = game.ticks();
         const updates = game.executeNextTick();
-        seen.update({ tick, updates } as unknown as GameUpdateViewData);
+        seen.update({ tick, updates } as unknown as GameUpdateViewData, []);
       }
     };
     const same = () => {
