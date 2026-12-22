@@ -326,6 +326,7 @@ export class BridgeLife {
       [out, far],
       [back, near],
     ] as const) {
+      if (s.head === 0) continue;
       const theirs = bank !== 0 && bank !== s.who;
       if (s.want === "none" && (s.holds || theirs)) s.want = "home";
     }
