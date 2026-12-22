@@ -4888,7 +4888,7 @@
     "atom_nobody": "Bombe atomique",
     "atom_on": "Bombe atomique sur {who}",
     "battle": "{a} contre {b}",
-    "bomb_by": "Lancée par {who}",
+    "bomb_by": "{kind, select, mirv {Lancé} other {Lancée}} par {who}",
     "cancel": "Annuler",
     "dead": "Soldats perdus : {n}",
     "end_battles": "{n, plural, one {# bataille} other {# batailles}}",

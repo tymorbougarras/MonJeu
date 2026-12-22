@@ -548,10 +548,11 @@ export class Chronicler {
   /** The country under a warhead: its land is nobody's by now. */
   private hit(bomb: BombMoment, tile: number): void {
     const { game } = this;
+    const owner = game.ownerID(tile);
     const under =
-      game.ownerID(tile) ||
-      this.burnt.get(this.chronicle.land.cellNear(tile)) ||
-      0;
+      owner > 0
+        ? owner
+        : (this.burnt.get(this.chronicle.land.cellNear(tile)) ?? 0);
     if (under > 0 && !bomb.on.includes(under)) bomb.on.push(under);
   }
 
