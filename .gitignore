@@ -41,3 +41,6 @@ records/*
 # Built packages (npm run build:cosmetic-preview)
 dist/
 dist-solo/
+
+# Python leaves these next to the drawing scripts.
+__pycache__/
