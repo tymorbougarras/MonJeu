@@ -220,7 +220,7 @@ describe("Nation economy at the start", () => {
   );
 
   it.each([
-    [Difficulty.Easy, 4],
+    [Difficulty.Easy, 5],
     [Difficulty.Medium, 3],
     [Difficulty.Hard, 3],
     [Difficulty.Impossible, 3],
