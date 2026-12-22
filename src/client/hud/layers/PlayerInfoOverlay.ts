@@ -470,12 +470,12 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
 
     const owner = this.game.owner(tile);
     this.terrainNote = this.terrainNoteAt(tile);
-    this.stopped = this.stoppedAt(worldCoord);
 
     // SovNation: a ship, plane or army under the cursor (within ~18 screen
     // px) names its owner first, over land as over sea.
     // From space none of them shows: only the countries do.
     const fromSpace = this.transform.onGlobe();
+    this.stopped = fromSpace ? null : this.stoppedAt(worldCoord);
     const reach = Math.max(1.5, 18 / Math.max(this.transform.scale, 1e-3));
     const hovered = fromSpace
       ? []

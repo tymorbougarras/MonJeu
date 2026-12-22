@@ -160,6 +160,12 @@ export class WarLedger {
     return this.atPeaceKeys.has(key) ? this.pacts.get(key)!.until : 0;
   }
 
+  /** The tick the peace between `a` and `b` began, or null when none holds. */
+  peaceSince(a: Player, b: Player): Tick | null {
+    const key = pairKey(a.smallID(), b.smallID());
+    return this.atPeaceKeys.has(key) ? this.pacts.get(key)!.since : null;
+  }
+
   /** Small ids of everyone `player` has a peace with. */
   peacesOf(player: Player): number[] {
     return this.partners(this.atPeaceKeys, player.smallID());
