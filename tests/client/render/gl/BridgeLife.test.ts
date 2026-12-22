@@ -286,6 +286,17 @@ describe("its state", () => {
 });
 
 describe("its picture", () => {
+  it("waits for its turn when many change at once", () => {
+    expect(s.life.picture({ left: 0 })).not.toBeNull();
+    s.life.finish("broken", s.now);
+    s.life.advance(s.now + 1, s.now + 1);
+    const budget = { left: 0 };
+    expect(s.life.picture(budget)).toBeNull();
+    budget.left = 1;
+    expect(s.life.picture(budget)).not.toBeNull();
+    expect(budget.left).toBe(0);
+  });
+
   const WAYS = [...Array(16).keys()].map((i) => {
     const a = (i * Math.PI) / 8;
     return [Math.round(12 * Math.cos(a)), Math.round(12 * Math.sin(a))];

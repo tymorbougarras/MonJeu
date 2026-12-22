@@ -120,6 +120,12 @@ describe("where a bridge can go", () => {
     expect(lit(mask, AT + river)).toBe(0);
   });
 
+  test("it is red as long as I can't pay for one", () => {
+    const shores = me.borderTiles();
+    const may = mayBridgeTo(gameView(), viewOf(me));
+    expect(lit(bridgeableWater(map(), shores, may, false), AT)).toBe(7);
+  });
+
   test("not toward an ally, nor a country at peace", () => {
     game.wars().sign(me, them, game.ticks(), game.ticks() + 500);
     expect(water()).toBeNull();
@@ -145,9 +151,9 @@ describe("the bridge under the cursor", () => {
     expect(lit(mask, AT + 3, ROW + 5)).toBe(0);
   });
 
-  test("is grey without the gold for it, and gone far from the water", () => {
+  test("is red without the gold for it, and gone far from the water", () => {
     me.removeGold(me.gold());
-    expect(lit(bridgePreview(map(), aim(at(AT - 2))), AT + 3)).toBe(3);
+    expect(lit(bridgePreview(map(), aim(at(AT - 2))), AT + 3)).toBe(7);
     expect(bridgePreview(map(), aim(at(70)))).toBeNull();
     expect(bridgePreview(map(), null)).toBeNull();
   });

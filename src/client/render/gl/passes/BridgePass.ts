@@ -58,6 +58,8 @@ const NEARBY = 45;
 const BEHIND = 7;
 /** Ticks what was hit burns, before someone comes to mend it. */
 const BURNS = 80;
+/** Pictures worked out anew in one frame, at most. */
+const ANEW = 2;
 /** Shots at each end of a fight fly this far at most, tiles. */
 const BRAWL_ROOM = 2;
 
@@ -408,9 +410,10 @@ export class BridgePass {
     if (shown.length === 0 && plan === null) return;
     const now = performance.now() / 1000;
     const near = Math.min(1, Math.max(0, (zoom - BAR) / (PICTURE - BAR)));
+    const budget = { left: ANEW };
     for (const b of plan === null ? shown : [...shown, plan]) {
       b.life.advance(now, game);
-      if (near > 0) this.paint(b);
+      if (near > 0) this.paint(b, budget);
     }
     // The northern ones first: what is nearer hides what is behind.
     shown.sort((a, b) => a.y - b.y);
@@ -485,8 +488,8 @@ export class BridgePass {
   }
 
   /** Sends its picture, if it changed. */
-  private paint(b: Seen): void {
-    const data = b.life.picture();
+  private paint(b: Seen, budget: { left: number }): void {
+    const data = b.life.picture(budget);
     if (data === null && b.tex !== null) return;
     const { gl } = this;
     const { w, h } = b.life.room;

@@ -22,6 +22,7 @@ import {
   listNukeBreakAlliance,
 } from "@sovnation/engine-lib/execution/NukeAlliance";
 import { renderNumber } from "@sovnation/engine-lib/Format";
+import { BRIDGE_PRICE } from "@sovnation/engine-lib/game/BridgeRules";
 import { coastalBatteryRange } from "@sovnation/engine-lib/game/CoastalBattery";
 import {
   canLaunchEmp,
@@ -822,6 +823,7 @@ export class BuildPreviewController implements Controller {
   /** Whether the pointer is over the military bridge's build button. */
   private hoveredBridge = false;
   private bridgeWaterAt = -Infinity;
+  private bridgePaid = false;
 
   /**
    * SovNation: while a military bridge is hovered in the build bar or being
@@ -835,11 +837,16 @@ export class BuildPreviewController implements Controller {
       if (this.regionKey !== "") this.view.setRegionHighlights(null);
       this.regionKey = UnitType.MilitaryBridge;
     }
+    if (me === null) return;
     const now = this.game.ticks();
-    if (me === null || (lit && now - this.bridgeWaterAt < BRIDGE_WATER_TICKS)) {
-      return;
-    }
+    // Its price is known once it is in hand; until then, the lowest.
+    const unit = this.ghostUnit?.buildableUnit;
+    const inHand = unit?.type === UnitType.MilitaryBridge;
+    const canPay = me.gold() >= (inHand ? unit.cost : BRIDGE_PRICE);
+    const fresh = now - this.bridgeWaterAt < BRIDGE_WATER_TICKS;
+    if (lit && fresh && canPay === this.bridgePaid) return;
     this.bridgeWaterAt = now;
+    this.bridgePaid = canPay;
     me.borderTiles()
       .then(({ borderTiles }) => {
         if (this.regionKey !== UnitType.MilitaryBridge) return;
@@ -848,6 +855,7 @@ export class BuildPreviewController implements Controller {
             this.game as unknown as GameMap,
             borderTiles,
             mayBridgeTo(this.game, me),
+            canPay,
           ),
         );
       })

@@ -598,9 +598,11 @@ export class BridgeLife {
 
   /**
    * Its picture since the last advance(): what each pixel is made of and the
-   * light on it, a pair a pixel. Null when it looks as it did the last time.
+   * light on it, a pair a pixel. Null when it looks as it did the last time,
+   * or has to wait: `budget` is how many may still be worked out anew now,
+   * a few milliseconds each.
    */
-  picture(): Uint8Array | null {
+  picture(budget = { left: 1 }): Uint8Array | null {
     const { now, look } = this.seen;
     const standing = this.facts?.building === null && this.endAt === Infinity;
     const barriers = standing ? this.barriers(now) : ([0, 0] as const);
@@ -611,8 +613,11 @@ export class BridgeLife {
     const step = crowded ? this.lastStep : "";
     const key = `${lookKey}|${barriers}|${standing}|${dark}|${step}`;
     if (key === this.frameKey) return null;
+    const anew = lookKey !== this.baseKey;
+    if (anew && this.base !== null && budget.left <= 0) return null;
+    if (anew) budget.left--;
     this.frameKey = key;
-    if (lookKey !== this.baseKey || this.base === null) {
+    if (anew || this.base === null) {
       this.baseKey = lookKey;
       this.base = bridgePicture(look);
     }
