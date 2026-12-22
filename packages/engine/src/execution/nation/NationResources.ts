@@ -69,6 +69,8 @@ function wantsUranium(game: Game, player: Player): boolean {
   if (difficulty === Difficulty.Medium && player.smallID() % 2 === 0) {
     return false;
   }
+  // One is enough, and the endgame only counts it once it is finished
+  if (player.unitsOwned(UnitType.UraniumMine) > 0) return false;
   const withMine = Math.max(
     game.elapsedGameSeconds(),
     ENDGAME_URANIUM_MINUTE * 60,

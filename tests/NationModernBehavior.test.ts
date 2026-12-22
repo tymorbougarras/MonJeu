@@ -615,5 +615,12 @@ describe("NationModernBehavior", () => {
     expect(new Set(await wanted(Difficulty.Medium, 15)).size).toBe(2);
     expect(await wanted(Difficulty.Impossible, 28)).not.toContain(uranium);
     expect(await wanted(Difficulty.Easy, 15)).not.toContain(uranium);
+    // The first one is not finished yet: a second one would open nothing more
+    await wanted(Difficulty.Impossible, 15);
+    const { tile } = wantedResourceSite(game, nation)!;
+    game.addExecution(new ConstructionExecution(nation, uranium, tile));
+    executeTicks(game, 3);
+    expect(nation.units(uranium)[0]?.isUnderConstruction()).toBe(true);
+    expect(wantedResourceSite(game, nation)?.type).not.toBe(uranium);
   });
 });
