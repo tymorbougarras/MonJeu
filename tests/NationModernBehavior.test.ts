@@ -7,6 +7,7 @@ import {
 import { GameMapType } from "@sovnation/engine-api/game/Maps.gen";
 import { RESOURCE_TYPES } from "@sovnation/engine-lib/game/Resources";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { ArmyExecution } from "@sovnation/engine/execution/ArmyExecution";
 import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { BorderGarrisonExecution } from "@sovnation/engine/execution/BorderGarrisonExecution";
@@ -122,6 +123,78 @@ describe("NationModernBehavior", () => {
     }
     expect(spread).toBeGreaterThan(0);
     expect(marched).toBeGreaterThan(0);
+  });
+
+  /** Where the nation's marches (G) go, by the border at x = 100. */
+  function marchesTo(): number[] {
+    const act = vi.spyOn(game, "addExecution");
+    const behavior = new NationModernBehavior(
+      new PseudoRandom(1),
+      game,
+      nation,
+    );
+    for (let i = 0; i < 5; i++) behavior.act();
+    const goals = act.mock.calls
+      .map((c) => c[0])
+      .filter((e) => e instanceof ArmyExecution)
+      .map((e) => game.y(e["targetTile"]));
+    act.mockRestore();
+    return goals;
+  }
+
+  test.each([20, 180])(
+    "Medium marches to the blow, on it or its own (y = %i)",
+    async (y) => {
+      for (const defends of [true, false]) {
+        await start(Difficulty.Medium, "big_plains");
+        own(nation, 0, 100, 0, 200);
+        own(enemy, 100, 200, 0, 200);
+        nation.addTroops(500_000);
+        enemy.addTroops(500_000);
+        executeTicks(game, 12);
+        const [from, on] = defends ? [enemy, nation] : [nation, enemy];
+        const front = game.ref(defends ? 99 : 100, y);
+        game.addExecution(
+          new AttackExecution(50_000, from, on.id(), null, true, front, false),
+        );
+        for (let i = 0; i < 400 && from.outgoingAttacks().length === 0; i++) {
+          executeTicks(game, 1);
+        }
+        const goals = marchesTo();
+        expect(goals.length).toBeGreaterThan(0);
+        for (const goal of goals) {
+          expect(Math.abs(goal - y)).toBeLessThanOrEqual(10);
+        }
+      }
+    },
+  );
+
+  test("no army is sent to a beach overseas", () => {
+    const grid: string[] = [];
+    for (let y = 0; y < 64; y++) {
+      for (let x = 0; x < 160; x++) grid.push(x < 64 || x >= 96 ? L : W);
+    }
+    game = createGame(
+      { width: 160, height: 64, grid },
+      { difficulty: Difficulty.Impossible },
+    );
+    game.endSpawnPhase();
+    game.addPlayer(new PlayerInfo("n", PlayerType.Nation, null, "nation_id"));
+    game.addPlayer(new PlayerInfo("e", PlayerType.Nation, null, "enemy_id"));
+    nation = game.player("nation_id");
+    enemy = game.player("enemy_id");
+    own(nation, 0, 64, 0, 64);
+    own(enemy, 96, 160, 0, 64);
+    own(nation, 96, 104, 0, 8);
+    nation.addTroops(500_000);
+    enemy.addTroops(10_000);
+    game.addExecution(new ArmyFieldExecution());
+    executeTicks(game, 20);
+    const field = armyField(game)!;
+    const home = game.ref(20, 32);
+    field.deposit(nation, home, field.take(nation, home, Infinity, Infinity));
+    expect(nation.sharesBorderWith(enemy)).toBe(true);
+    expect(marchesTo()).toHaveLength(0);
   });
 
   /** Half its army stands inside its land: the guard walks it to the border. */

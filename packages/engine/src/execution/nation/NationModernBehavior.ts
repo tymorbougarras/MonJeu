@@ -9,7 +9,7 @@ import { coastalBatteryRange } from "@sovnation/engine-lib/game/CoastalBattery";
 import { worldEventArmySpeed } from "@sovnation/engine-lib/game/WorldEvents";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { armyField, LOCAL_RADIUS, OrderKind } from "../../game/ArmyField";
-import { Game, Player, Unit } from "../../game/Game";
+import { Attack, Game, Player, Unit } from "../../game/Game";
 import { worldEvents } from "../../game/WorldEventState";
 import { ArmyExecution } from "../ArmyExecution";
 import { BorderGarrisonExecution } from "../BorderGarrisonExecution";
@@ -102,6 +102,11 @@ const BOAT_THREAT_RANGE = 60;
 /** Same for a warship or a carrier, which the guns only stop along the coast. */
 const WARSHIP_THREAT_RANGE = 15;
 
+/** Where a land attack fights, as well as can be told. */
+function placeOf(attack: Attack): TileRef | null {
+  return attack.frontTile() ?? attack.clusteredPositions()[0] ?? null;
+}
+
 export class NationModernBehavior {
   constructor(
     private random: PseudoRandom,
@@ -144,9 +149,12 @@ export class NationModernBehavior {
 
     // Defend first: bring mass to the biggest incoming attack, whatever the
     // army is walking to its borders in the meantime.
-    const attacker = this.biggestAttacker();
-    if (attacker !== null && this.random.chance(t.defendOdds)) {
-      this.march(attacker, false, t.defendShare);
+    const attack = this.biggestAttack();
+    if (attack !== null && this.random.chance(t.defendOdds)) {
+      // Easy runs to the thinnest stretch of that border, the others to the blow
+      const { difficulty } = this.game.config().gameConfig();
+      const at = difficulty === Difficulty.Easy ? null : placeOf(attack);
+      this.march(attack.attacker(), false, t.defendShare, at);
       return;
     }
 
@@ -167,12 +175,14 @@ export class NationModernBehavior {
 
     let enemy: Player | null = null;
     let offense = false;
+    let at: TileRef | null = null;
     if (enemy === null && t.offensiveArmies) {
       for (const a of this.player.outgoingAttacks()) {
         const target = a.target();
         if (target.isPlayer() && a.sourceTile() === null) {
           enemy = target;
           offense = true;
+          at = placeOf(a);
           break;
         }
       }
@@ -191,28 +201,29 @@ export class NationModernBehavior {
       }
       return;
     }
-    this.march(enemy, offense, t.armyShare);
+    this.march(enemy, offense, t.armyShare, at);
   }
 
-  /** The country whose land attack on us is the biggest, or null. */
-  private biggestAttacker(): Player | null {
-    let enemy: Player | null = null;
-    let biggest = 0;
+  /** The biggest land attack on us, or null. */
+  private biggestAttack(): Attack | null {
+    let attack: Attack | null = null;
     for (const a of this.player.incomingAttacks()) {
       if (a.sourceTile() !== null) continue;
-      if (a.troops() > biggest) {
-        biggest = a.troops();
-        enemy = a.attacker();
-      }
+      if (a.troops() > (attack?.troops() ?? 0)) attack = a;
     }
-    return enemy;
+    return attack;
   }
 
-  /** Marches a share of the army (G) to the front with `enemy`. */
-  private march(enemy: Player, offense: boolean, share: number): void {
+  /** Marches a share of the army (G) to the front with `enemy`, near `at` if given. */
+  private march(
+    enemy: Player,
+    offense: boolean,
+    share: number,
+    at: TileRef | null = null,
+  ): void {
     const troops = Math.floor(this.player.troops() * share);
     if (troops < 500) return;
-    const front = this.frontTile(enemy, offense);
+    const front = this.frontTile(enemy, troops, offense, at);
     if (front === null) return;
     // A march waits out a flood, a great cold or a sandstorm on the way.
     if (
@@ -229,12 +240,17 @@ export class NationModernBehavior {
   }
 
   /**
-   * One of our border tiles touching `enemy`'s land, or null: to strike
-   * (`offense`), where the enemy has the fewest troops; to defend, where we
-   * have the fewest.
+   * One of our border tiles touching `enemy`'s land that `troops` can walk
+   * to, or null: the one nearest `at`, else, to strike (`offense`), where the
+   * enemy has the fewest troops; to defend, where we have the fewest.
    */
-  private frontTile(enemy: Player, offense = false): TileRef | null {
-    const found: TileRef[] = [];
+  private frontTile(
+    enemy: Player,
+    troops: number,
+    offense = false,
+    at: TileRef | null = null,
+  ): TileRef | null {
+    let found: TileRef[] = [];
     // About FRONT_SAMPLES border tiles, spread over the whole border.
     const border = this.player.borderTiles();
     const stride = Math.max(1, Math.floor(border.size / FRONT_SAMPLES));
@@ -246,6 +262,17 @@ export class NationModernBehavior {
     if (found.length === 0) return null;
     const field = armyField(this.game);
     if (field === null) return this.random.randElement(found);
+    // A beach taken overseas borders them too, but no army walks there.
+    const land = field.landmasses(this.player);
+    found = found.filter((tile) => {
+      const k = land.of(tile);
+      return k !== undefined && (land.troops.get(k) ?? 0) >= troops;
+    });
+    if (found.length === 0) return null;
+    if (at !== null) {
+      const away = (t: TileRef) => this.game.euclideanDistSquared(t, at);
+      return found.reduce((a, b) => (away(b) < away(a) ? b : a));
+    }
     // A handful of spots along the front, weighed by the troops near each.
     let best: TileRef | null = null;
     let bestMass = Infinity;
