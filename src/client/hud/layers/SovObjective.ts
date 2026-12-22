@@ -186,7 +186,9 @@ export class SovObjective extends LitElement implements Controller {
   render() {
     if (!this.visible) return nothing;
     const req = Math.max(1, this.required);
-    const at = (v: number) => `${Math.min(100, (v / req) * 100)}%`;
+    // By whole hundredths: a share that creeps up at each tick would keep the
+    // bar's transition running, and the page laid out again at every frame.
+    const at = (v: number) => `${Math.round(Math.min(100, (v / req) * 100))}%`;
     const leader = this.leader;
     const mine = this.mine;
     // The track runs from 0 to the winning share: how far each one is.
