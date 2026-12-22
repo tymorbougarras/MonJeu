@@ -419,6 +419,24 @@ describe("What a nation makes of a peace", () => {
     expect(mind(weak, strong).reason).toBe("outmatched");
   });
 
+  it("being tired is not enough for one that crushes the other", async () => {
+    const [n, h] = await duel(120, 40, 900_000, 100_000);
+    war(n, h, 2);
+    const stance = stanceOf(n, "opportunist");
+    const rested = weighPeace(game, n, h, stance).score;
+    stance.noteWar(h, game.config().maxTroops(n) * 1.5, 100);
+    const worn = weighPeace(game, n, h, stance);
+    expect(worn.score).toBeGreaterThan(rested);
+    expect(worn.lean).toBe("closed");
+  });
+
+  it("whoever strikes can't call it off the moment after", async () => {
+    const [n, h] = await duel(70, 70, 400_000, 400_000);
+    war(h, n, 0.1);
+    expect(mind(n, h, "guardian").lean).toBe("closed");
+    expect(mind(n, h, "guardian").reason).toBe("too_soon");
+  });
+
   it("a stronger one says yes all the same once worn out, with others to fight", async () => {
     const [n, h, other] = await stripes([
       ["n", NATION, 80],

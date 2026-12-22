@@ -405,12 +405,15 @@ export class RadialMenu implements Controller {
   /** What the item under the cursor does; at rest, what the centre does. */
   private drawCaption() {
     const slot = this.hovered ?? this.pinned ?? this.centre;
-    const { title, detail, off, fix } = slot.item;
+    const { title, detail, off, calm, fix } = slot.item;
     // The button is only within reach once the refusal was clicked: on the
     // way to it, the cursor crosses other items.
     const button = slot === this.pinned && this.hovered === null ? fix : null;
     const key = JSON.stringify([title, off ?? detail ?? "", button?.label]);
-    this.caption.classList.toggle("is-refusal", off !== undefined);
+    this.caption.classList.toggle(
+      "is-refusal",
+      off !== undefined && calm !== true,
+    );
     if (this.caption.dataset.key === key) return;
     this.caption.dataset.key = key;
     this.caption.replaceChildren();
