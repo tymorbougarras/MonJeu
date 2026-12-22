@@ -33,6 +33,9 @@ const SLOT = SEA_CELL / SLOTS;
 /** People do put things in an inlet, if it is wider than that, tiles. */
 const INLET = 7;
 
+/** What of it stands on the bottom. */
+const UNDER: ReadonlySet<string> = new Set(["oysters", "charfia"]);
+
 /** What the reefs of each realm are mostly made of. */
 const REEFS: readonly (readonly string[])[] = [
   ["reef-brain", "reef-brain", "reef-mixed", "reef-stag"],
@@ -184,7 +187,7 @@ export class SeaBeds {
     if (dice(cx, cy, 98) >= share * 0.8) return;
     const at = this.seek(3, 5, 30);
     if (at === null) return;
-    this.along("reef-small", at, chance.whole(4, 7), 4.2, "reef", 2.6, [2, 8], {
+    this.along("reef-small", at, chance.whole(5, 9), 4, "reef", 2.6, [2, 8], {
       kin: Kin.Reef,
       wide: 9,
     });
@@ -213,38 +216,56 @@ export class SeaBeds {
     }
   }
 
+  /** Up to so many places along the coast from there, as it bends. */
+  private follow(
+    [x, y]: readonly [number, number],
+    count: number,
+    apart: number,
+    [from, to]: readonly [number, number],
+  ): [number, number][] {
+    const { waters } = this;
+    const all: [number, number][] = [[x, y]];
+    let side = waters.seaward(x, y, 4) + Math.PI / 2;
+    for (let k = 1; k < count; k++) {
+      const [px, py] = all[k - 1];
+      const off = waters.off(px, py);
+      let best: number | null = null;
+      let least = Infinity;
+      for (let t = -3; t <= 3; t++) {
+        const a = side + t * 0.36;
+        const o = waters.off(
+          px + Math.cos(a) * apart,
+          py + Math.sin(a) * apart,
+        );
+        if (o < from || o > to) continue;
+        const cost = Math.abs(o - off) + Math.abs(t) * 0.5;
+        if (cost >= least) continue;
+        least = cost;
+        best = a;
+      }
+      if (best === null) break;
+      side = best;
+      all.push([px + Math.cos(side) * apart, py + Math.sin(side) * apart]);
+    }
+    return all;
+  }
+
   /** Pictures side by side along the coast from there: one patch. */
   private along(
     kind: string,
-    [x, y]: readonly [number, number],
+    at: readonly [number, number],
     count: number,
     apart: number,
     name: string,
     near: number,
-    [from, to]: readonly [number, number],
+    range: readonly [number, number],
     { kin = Kin.Plant, wide = STRAIT } = {},
   ): void {
-    const { waters, chance } = this;
-    let [px, py] = [x, y];
-    let side = waters.seaward(x, y) + Math.PI / 2;
-    for (let k = 0; k < count; k++) {
-      const deep = (k % 2) * apart * 0.3;
-      this.put(
-        kind,
-        px - Math.sin(side) * deep,
-        py + Math.cos(side) * deep,
-        name,
-        kin,
-        near,
-        { gap: apart * 0.6, wide },
-      );
-      px += Math.cos(side) * apart;
-      py += Math.sin(side) * apart;
-      const off = waters.off(px, py);
-      if (off < from || off > to) return;
-      // It bends as the coast does.
-      const next = waters.seaward(px, py) + Math.PI / 2;
-      side += Math.sin(next - side) * 0.6 + (chance.next() - 0.5) * 0.3;
+    for (const [x, y] of this.follow(at, count, apart, range)) {
+      // Not in a row like buttons.
+      const px = x + (this.chance.next() - 0.5) * apart * 0.4;
+      const py = y + (this.chance.next() - 0.5) * apart * 0.4;
+      this.put(kind, px, py, name, kin, near, { gap: apart * 0.6, wide });
     }
   }
 
@@ -324,28 +345,27 @@ export class SeaBeds {
 
   /** What people put there: a line of them against the coast. */
   private works(): void {
-    const { cx, cy, chance, waters } = this;
+    const { cx, cy, chance } = this;
     for (const [i, w] of WORKS.entries()) {
       const share = w.share * mostIn(w.spots, this.box);
       if (dice(cx, cy, 100 + i) >= share) continue;
-      const at = this.seek(w.off[0], w.off[1], 40, w.spots);
-      if (at === null) continue;
       const picture = seaPicture(chance.pick(w.pictures));
-      const under = picture.name === "oysters" || picture.name === "charfia";
       const [least, most, apart] = w.row ?? [1, 1, 0];
-      const count = chance.whole(least, most);
-      const side = waters.seaward(...at) + Math.PI / 2;
-      let [x, y] = at;
-      for (let k = 0; k < count; k++) {
-        if (this.free(x, y, picture)) {
-          (under ? this.beds : this.above).push(
+      const range = [w.off[0], w.off[1] + 2] as const;
+      const into = UNDER.has(picture.name) ? this.beds : this.above;
+      const before = into.length;
+      for (let k = 0; k < 6 && into.length === before; k++) {
+        const at = this.seek(w.off[0], w.off[1], 20, w.spots);
+        if (at === null) break;
+        const count = chance.whole(least, most);
+        for (const [x, y] of this.follow(at, count, apart, range)) {
+          if (!this.free(x, y, picture)) continue;
+          into.push(
             lying(picture, x, y, 0, w.name, Kin.Work, w.near, chance.next()),
           );
         }
-        x += Math.cos(side) * apart;
-        y += Math.sin(side) * apart;
       }
-      return;
+      if (into.length > before) return;
     }
   }
 

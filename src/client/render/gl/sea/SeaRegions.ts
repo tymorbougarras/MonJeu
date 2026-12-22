@@ -920,6 +920,18 @@ export interface Works {
 }
 
 export const WORKS: readonly Works[] = [
+  // What is rare first: a stretch of coast has one kind.
+  {
+    name: "charfia",
+    pictures: ["charfia"],
+    spots: [
+      [11.2, 34.75, 1, 0.7],
+      [10.6, 34.1, 0.8, 0.8],
+    ],
+    share: 1,
+    off: [2, 9],
+    near: 3.6,
+  },
   {
     name: "pots",
     pictures: ["pot1", "pot2"],
@@ -1038,17 +1050,6 @@ export const WORKS: readonly Works[] = [
     off: [2, 6],
     near: 3.8,
     row: [2, 2, 7.4],
-  },
-  {
-    name: "charfia",
-    pictures: ["charfia"],
-    spots: [
-      [11.2, 34.75, 1, 0.7],
-      [10.6, 34.1, 0.8, 0.8],
-    ],
-    share: 0.9,
-    off: [2, 9],
-    near: 3.6,
   },
 ];
 
