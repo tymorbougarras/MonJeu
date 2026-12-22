@@ -15,6 +15,7 @@ import {
   ALERTS,
   AMBIENCES,
   ambienceKey,
+  ENDINGS,
   GALLERY,
 } from "../../../src/client/cheats/Gallery";
 import { PRESETS } from "../../../src/client/cheats/Presets";
@@ -45,7 +46,11 @@ const KEYS = [
   ]),
   ...ALERTS.map((a) => `show.alert_${a}`),
   ...AMBIENCES.map((a) => `show.${ambienceKey(a)}`),
-  ...["alerts", "ambiences"].flatMap((s) => [`shelf.${s}`, `show_${s}_lead`]),
+  ...ENDINGS.map((e) => `show.ending_${e}`),
+  ...["alerts", "ambiences", "endings"].flatMap((s) => [
+    `shelf.${s}`,
+    `show_${s}_lead`,
+  ]),
 ];
 
 describe.each([
