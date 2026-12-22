@@ -308,6 +308,8 @@ export class ArmyTintState {
   walk(nowMs: number, zoom: number): void {
     const clock = this.clock(nowMs);
     const past = clock - this.marchClock;
+    // Whole pixels at a walk: no use in more than some 30 looks a second.
+    if (past >= 0 && past < WALK_STEP) return;
     this.marchClock = clock;
     this.march.advance(
       past > 0 && past < 20 ? Math.min(past, 3) : 0,
@@ -467,6 +469,8 @@ function grow(r: Rect | null, c: number, cw: number): Rect {
 /** How much of the way the roads fill and empty each tick. */
 const ROAD_IN = 0.5;
 const ROAD_OUT = 0.6;
+/** The least the soldiers walk at once, in ticks. */
+const WALK_STEP = 0.3;
 /**
  * Ticks the shade of troops takes to come back where G's soldiers stood, when
  * it is that much darker at least.
