@@ -1043,7 +1043,7 @@ export class GPURenderer {
       if (outage) this.placesPass.update(this.lastStructures, gameTick);
     }
     this.barPass.updateBars(units);
-    this.pointLightPass.updateLights(units);
+    this.pointLightPass.updateLights(units, gameTick);
     this.heatManager.decayHeat();
   }
 
