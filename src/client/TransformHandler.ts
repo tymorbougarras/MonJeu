@@ -323,7 +323,7 @@ export class TransformHandler {
     }
     // One that is no more has no size: the land around it, then.
     const zoom = player.numTilesOwned() > 0 ? this.countryZoom(player) : 2.4;
-    const lower = (0.16 * this.boundingRect().height) / zoom;
+    const lower = (0.29 * this.boundingRect().height) / zoom;
     void this.glideTo(at.x, at.y - lower, zoom, ms);
   }
 
