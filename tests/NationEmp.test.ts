@@ -191,6 +191,18 @@ describe.each([Difficulty.Medium, Difficulty.Hard, Difficulty.Impossible])(
       expect([sam, other].map((s) => s.isDisabled())).toEqual([true, more]);
     });
 
+    test("find the one launcher within reach behind many that are not", async () => {
+      await start(difficulty);
+      for (const y of [10, 30, 100, 170, 190]) {
+        build(them, UnitType.SAMLauncher, 195, y);
+      }
+      expect(emp().openSky(them, 0n)).toBe(false);
+      const near = build(them, UnitType.SAMLauncher, 115, 100);
+      expect(emp().openSky(them, 0n)).toBe(true);
+      executeTicks(game, 40);
+      expect(near.isDisabled()).toBe(true);
+    });
+
     test("start no war with a third country whose launcher is in the way", async () => {
       await start(difficulty);
       build(them, UnitType.SAMLauncher, 115, 100);

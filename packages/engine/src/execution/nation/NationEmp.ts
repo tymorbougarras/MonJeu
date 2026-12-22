@@ -208,9 +208,15 @@ export class NationEmp {
 
   /** Every spot worth a bomb is covered: makes a hole for the next one. */
   openSky(target: Player, keep: Gold): boolean {
+    const free = this.readyLaunchers();
+    // In a big country the oldest ones, around the capital, hid those within reach
     const easiest = target
       .units(UnitType.SAMLauncher)
-      .filter((sam) => !sam.isUnderConstruction())
+      .filter(
+        (sam) =>
+          !sam.isUnderConstruction() &&
+          nearest(this.game, free, sam.tile()) !== null,
+      )
       .sort((a, b) => a.level() - b.level() || a.id() - b.id());
     return easiest
       .slice(0, MOST_LOOKS)
