@@ -31,6 +31,24 @@ const byte = (mark: Mark, rank: number) =>
 export const markOf = (b: number): Mark => b & 15;
 export const rankOf = (b: number): number => b >> 4;
 
+/** What a war has left on a tile, for whoever points at it. */
+export interface Trace {
+  mark: "dust" | "crater" | "trench";
+  /** The tick they last fought there. */
+  since: number;
+  /** They still do. */
+  fresh: boolean;
+}
+const NAMES: Readonly<Record<Mark, Trace["mark"] | null>> = {
+  [Mark.None]: null,
+  [Mark.Dust]: "dust",
+  [Mark.Shade]: "crater",
+  [Mark.Pit]: "crater",
+  [Mark.Sun]: "crater",
+  [Mark.Trench]: "trench",
+  [Mark.Bank]: "trench",
+};
+
 /** Squares that can bear marks at once; the most healed make room. */
 export const SLOTS = 4096;
 export const TILES = CELL * CELL;
@@ -185,6 +203,34 @@ export class WarScars {
     this.free.length = 0;
     this.next = 0;
     this.last = -1;
+  }
+
+  /** The mark that is seen on a tile, or right beside it: a trench is a pixel
+   *  or two wide. */
+  markAt(x: number, y: number): Trace | null {
+    let best: Trace | null = null;
+    for (let j = -1; j <= 1; j++) {
+      for (let i = -1; i <= 1; i++) {
+        const trace = this.on(x + i, y + j);
+        if (trace === null) continue;
+        if (i === 0 && j === 0 && trace.mark !== "dust") return trace;
+        if (best === null || best.mark === "dust") best = trace;
+      }
+    }
+    return best;
+  }
+
+  private on(x: number, y: number): Trace | null {
+    const [cx, cy] = [Math.floor(x / CELL), Math.floor(y / CELL)];
+    const scar = this.scars.get(cy * ROW + cx);
+    if (scar === undefined || x < 0 || y < 0) return null;
+    const b = this.marks[scar.slot * TILES + (y - scar.y) * CELL + x - scar.x];
+    // Hidden as long as the ground isn't worn enough (traces.frag.glsl).
+    if (scar.worn * 16 <= rankOf(b)) return null;
+    const mark = NAMES[markOf(b)];
+    if (mark === null) return null;
+    const fresh = !scar.passed && this.last - scar.fought <= QUIET;
+    return { mark, since: scar.fought, fresh };
   }
 
   /** Once a tick. True when what is seen may have changed. */
