@@ -1425,6 +1425,8 @@
     "betrayal_debuff_ends": "{time} seconds left until betrayal debuff ends",
     "betrayal_description": "You broke your alliance with {name}, making you a TRAITOR ({malusPercent}% defense debuff for {durationText})",
     "betrayed_you": "{name} broke their alliance with you",
+    "boat_land_allied": "{name} is your ally now: your troops are sailing home.",
+    "boat_land_taken": "{name} took that coast before your boat arrived: your troops are sailing home.",
     "boat_no_troops_free": "No troops at rest to embark: they are all marching or fighting.",
     "boat_target_friendly": "{name} is your ally: your troops wait on the coast.",
     "boat_target_protected": "{name} is still under start protection: your troops wait on the coast.",

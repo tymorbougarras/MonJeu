@@ -123,7 +123,7 @@ describe("Nation beachhead boats", () => {
     expect(attacks(false)).toHaveLength(0);
   });
 
-  it("keeps the landing tile but attacks nobody when someone else took that coast", async () => {
+  it("sails home whole, taking no tile, when someone else took that coast", async () => {
     const { game, nation, island, behavior, attacks } = await setupBeachhead(
       Difficulty.Hard,
     );
@@ -132,14 +132,21 @@ describe("Nation beachhead boats", () => {
     expect(behavior.sendAttack(island)).toBe(true);
     game.executeNextTick();
     for (const tile of [...island.tiles()]) rival.conquer(tile);
-    for (let i = 0; i < 50; i++) {
+    const ashore = nation.troops();
+    const [boat] = nation.units(UnitType.TransportShip);
+    const aboard = boat.troops();
+    const theirs = rival.numTilesOwned();
+    for (let i = 0; i < 80; i++) {
       game.executeNextTick();
       behavior.followUpLandings();
     }
-    expect(attacks(true)).toHaveLength(1);
+    expect(attacks(true)).toHaveLength(0);
     expect(attacks(false)).toHaveLength(0);
     expect(attacks(false, rival.id())).toHaveLength(0);
-    expect([...nation.tiles()].some((t) => game.x(t) >= 14)).toBe(true);
+    // It used to keep the one tile it landed on, cut off on that coast.
+    expect(rival.numTilesOwned()).toBe(theirs);
+    expect(nation.units(UnitType.TransportShip)).toHaveLength(0);
+    expect(nation.troops()).toBe(ashore + aboard);
   });
 
   it("Hard lands a beachhead on a bot island too", async () => {
