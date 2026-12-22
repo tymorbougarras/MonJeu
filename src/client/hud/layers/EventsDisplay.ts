@@ -43,6 +43,12 @@ import { GameView, PlayerView, UnitView } from "../../view";
 import { onlyImages } from "./OnlyImages";
 
 import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
+import {
+  addHit,
+  countHits,
+  hitsFromText,
+  type StrikeHits,
+} from "@sovnation/engine-lib/game/StrikeRules";
 import { PlaySoundEffectEvent, type SoundEffect } from "../../sound/Sounds";
 import { UIState } from "../../UIState";
 import {
@@ -128,8 +134,7 @@ interface CapturedShipsGroup {
 /** What the salvo or the wing the line stands for has done so far. */
 interface StrikeReport {
   key: string;
-  stopped: number;
-  broken: number;
+  hits: StrikeHits;
   lost: number;
 }
 
@@ -440,6 +445,7 @@ export class EventsDisplay extends LitElement implements Controller {
 
   private onBlockScroll = (e: Event) => {
     const block = e.currentTarget as HTMLElement;
+    this.markCut(block);
     if (this.pinnedAt.get(block) === block.scrollTop) return;
     // Anywhere else, the player moved it: back on that spot later, it is
     // their scroll too.
@@ -471,6 +477,12 @@ export class EventsDisplay extends LitElement implements Controller {
   private pinToBottom(block: HTMLElement) {
     block.scrollTop = block.scrollHeight;
     this.pinnedAt.set(block, block.scrollTop);
+    this.markCut(block);
+  }
+
+  /** Older rows hidden above fade out instead of being sliced (hud-feed.css). */
+  private markCut(block: HTMLElement) {
+    block.toggleAttribute("data-cut", block.scrollTop > 2);
   }
 
   private updateMap = [
@@ -870,23 +882,28 @@ export class EventsDisplay extends LitElement implements Controller {
         age < 80
       );
     });
-    const { name, ...toll } = this.resolveParams(event);
+    const { name, hits, lost } = this.resolveParams(event);
     const report: StrikeReport = existing?.strikeReport ?? {
       key: event.message,
-      stopped: 0,
-      broken: 0,
+      hits: new Map(),
       lost: 0,
     };
-    report.stopped += Number(toll.stopped);
-    report.broken += Number(toll.broken);
-    report.lost += Number(toll.lost);
-    const { stopped, broken, lost } = report;
+    for (const [building, harm] of hitsFromText(String(hits))) {
+      addHit(report.hits, building, harm);
+    }
+    report.lost += Number(lost);
+    const soldiers = Math.floor(report.lost / 10);
     const line = {
-      ...(stopped + broken + Math.floor(lost / 10) === 0
+      ...(report.hits.size + soldiers === 0
         ? sentence(STRIKE_REPORTS[event.message], { name }, ["name"])
         : sentence(
             event.message,
-            { name, stopped, broken, troops: renderTroops(lost) },
+            {
+              name,
+              ...countHits(report.hits),
+              soldiers,
+              troops: renderTroops(report.lost),
+            },
             ["name", "troops"],
           )),
       createdAt: now,
