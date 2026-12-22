@@ -503,10 +503,18 @@ export interface ArmyPullUpdate {
   cells: number[];
   values: number[];
   /**
-   * Where the troops on the move head: [cell, dx, dy, density] each (dx, dy
-   * in hundredths of the longer side, density 64 for the country's average).
+   * Where the troops on the move head: [cell, dx, dy, density] each ((dx,
+   * dy) their way in a tick on plains, in thousandths of a cell; density 64
+   * for the country's average).
    */
   flow: number[];
+  /**
+   * [cell, darkness] of the troops that stay behind, for each cell some of
+   * G's are in: what `values` says there, without G's.
+   */
+  left: number[];
+  /** Troops that just left their place for G: [cell, troops] each. */
+  called: number[];
   /** The army G holds now; null once let go (or lost). */
   held: {
     /** Troops absorbed, and all the army there was to absorb from. */
@@ -526,6 +534,8 @@ export interface ArmyPullUpdate {
      *  tiles (0: they line up along a front or a coast instead). */
     at: TileRef;
     wide: number;
+    /** Where they gather: `at` itself, or the front or coast they take. */
+    muster: TileRef;
   } | null;
   /** G was just let go over `tile`: whom it attacks (as in held), and
    *  whether boats go. */

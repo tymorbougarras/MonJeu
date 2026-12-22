@@ -133,9 +133,11 @@ const RAID_LEAST = 10;
 /** Its lance of light touches the ground this much earlier than in the file. */
 const LANCE_FROM = 0.09;
 
-/** Planes that drop their men within this of each other are one drop: one
- *  whole sky of canopies is heard, the others only open theirs. */
+/** Planes that drop their men this close to each other, in ticks and tiles,
+ *  are one drop (they share their ripples, effects/airborne.ts): one whole sky
+ *  of canopies is heard, the others only open theirs. */
 const DROP_TICKS = 50;
+const DROP_WIDE = 46;
 
 /** A fighter fires at what it hunts from this near, one tick in four, as the
  *  effects draw it. */
@@ -259,7 +261,7 @@ export class SoundEffectController implements Controller {
   private readonly last = new Map<keyof typeof EVERY, number>();
   /** Troops at sea or in the air on their way to somebody else's land. */
   private readonly assaults = new Set<number>();
-  private lastDrop = -Infinity;
+  private drops: { tick: number; tile: TileRef }[] = [];
   private raid: { n: number; tick: number; tile: TileRef } | null = null;
   private me: PlayerView | null = null;
   /** What was there when this began (a saved game) isn't news. */
@@ -553,9 +555,12 @@ export class SoundEffectController implements Controller {
 
   private drop(tile: TileRef, least: number): void {
     const tick = this.game.ticks();
-    const first = tick - this.lastDrop >= DROP_TICKS;
-    if (first) this.lastDrop = tick;
-    this.heard(first ? "war/airdrop" : "war/paradrop", tile, least);
+    this.drops = this.drops.filter((d) => tick - d.tick < DROP_TICKS);
+    const joins = this.drops.some(
+      (d) => this.game.euclideanDistSquared(d.tile, tile) <= DROP_WIDE ** 2,
+    );
+    this.drops.push({ tick, tile });
+    this.heard(joins ? "war/paradrop" : "war/airdrop", tile, least);
   }
 
   // ---------------------------------------------------------------- bombs
