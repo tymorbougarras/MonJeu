@@ -147,6 +147,9 @@ export const RESOURCES: Readonly<Record<ResourceType, ResourceInfo>> = {
         area: [
           [478, 165],
           [505, 160],
+          // The south of Tunisia, down its coast from Sfax.
+          [511, 161.5],
+          [514.5, 166],
           [515, 170],
           [512, 195],
           [485, 198],
