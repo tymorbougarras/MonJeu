@@ -9,6 +9,7 @@ const stub = vi.hoisted(() => ({
   disposeArgs: [] as Array<{ releaseContext?: boolean } | undefined>,
   failConstruct: false,
   failLayers: false,
+  seeAll: [] as boolean[],
   memory: { bytes: 0, peakBytes: 0, reset: () => {} },
 }));
 
@@ -31,6 +32,15 @@ vi.mock("../../src/client/render/gl/Renderer", () => ({
     setLayerDestroyedMask() {}
     flushTileDrip() {}
     setPolarClimate() {}
+    setSeeAll(on: boolean) {
+      stub.seeAll.push(on);
+    }
+    onceDrawn(then: (canvas: HTMLCanvasElement) => void) {
+      const drawn = document.createElement("canvas");
+      drawn.width = 1000;
+      drawn.height = 500;
+      then(drawn);
+    }
     setArmyTint() {}
     setLights() {}
     setEffects() {}
@@ -63,6 +73,7 @@ describe("MapRenderer context loss", () => {
     stub.disposeArgs = [];
     stub.failConstruct = false;
     stub.failLayers = false;
+    stub.seeAll = [];
     stub.memory.bytes = 0;
     stub.memory.peakBytes = 0;
   });
@@ -111,6 +122,18 @@ describe("MapRenderer context loss", () => {
 
     expect(stub.constructed).toBe(2);
     expect(reupload).toHaveBeenCalledOnce();
+    view.dispose();
+  });
+
+  it("keeps what the solo test panel shows, and takes no picture of a lost map", async () => {
+    const { view, canvas } = makeRenderer();
+    view.setSeeAll(true);
+    const picture = await view.takePicture(640);
+    expect([picture?.width, picture?.height]).toEqual([640, 320]);
+    canvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true }));
+    expect(await view.takePicture(640)).toBeNull();
+    canvas.dispatchEvent(new Event("webglcontextrestored"));
+    expect(stub.seeAll).toEqual([false, true, true]);
     view.dispose();
   });
 

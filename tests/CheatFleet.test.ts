@@ -255,7 +255,7 @@ describe("the test panel's fleets and combined attacks", () => {
     expect(quake.kind).toBe(WorldEventKind.Earthquake);
     expect(quake.tile).toBe(game.ref(...SICILY));
     expect(order({ do: "event", kind: WorldEventKind.Earthquake })).toBe(
-      "same",
+      "running",
     );
     until(400, () => false);
   });
