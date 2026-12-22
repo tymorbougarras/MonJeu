@@ -99,6 +99,10 @@ export class GameRightSidebar extends LitElement implements Controller {
       this.updateParentOffset();
     });
 
+    this.eventBus.on(ShowReplayPanelEvent, (e) => {
+      this._isReplayVisible = e.visible;
+    });
+
     this.eventBus.on(LeaderboardVisibleEvent, (e) => {
       this.leaderboardOpen = e.visible;
     });
@@ -238,9 +242,8 @@ export class GameRightSidebar extends LitElement implements Controller {
   };
 
   private toggleReplayPanel(): void {
-    this._isReplayVisible = !this._isReplayVisible;
     this.eventBus.emit(
-      new ShowReplayPanelEvent(this._isReplayVisible, this._isSinglePlayer),
+      new ShowReplayPanelEvent(!this._isReplayVisible, this._isSinglePlayer),
     );
   }
 

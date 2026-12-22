@@ -42,7 +42,7 @@ export function hudModalHeader(props: {
     >
       <h2
         id=${props.titleId}
-        class="hud-caps m-0 min-w-0 truncate text-sm font-bold uppercase tracking-[0.12em] text-white"
+        class="hud-caps m-0 min-w-0 truncate text-sm leading-7 font-bold uppercase tracking-[0.12em] text-white"
       >
         ${props.title}
       </h2>

@@ -45,6 +45,16 @@ describe("GameHealth", () => {
     expect(health.update(4000, healthy).highLatency).toBe(false);
   });
 
+  it("says nothing of slow frames while the map gets lighter by itself", () => {
+    const health = createHealth();
+    let lightening = true;
+    health.lightening = () => lightening;
+    const now = frames(health, 0, 6000, 50);
+    expect(health.update(now, healthy).performance).toBe(false);
+    lightening = false;
+    expect(health.update(now, healthy).performance).toBe(true);
+  });
+
   it("waits for a baseline, detects a spike, and clears on recovery", () => {
     const health = createHealth();
     health.recordRoundTrip(500, 1000);

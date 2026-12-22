@@ -944,7 +944,9 @@ export class UnitDisplay extends LitElement implements Controller {
   /**
    * What the bar draws from the game, as a string to compare between ticks:
    * whether it shows, the counts, which unit is held, and each unit's state
-   * (locked, too dear or ready).
+   * (locked, too dear or ready), price and how far the gold goes towards it,
+   * by steps of a twentieth so that a rising treasury does not redraw the bar
+   * on every tick.
    */
   private drawnState(player: PlayerView, needs = this.buildNeeds()): string {
     return [
@@ -963,7 +965,12 @@ export class UnitDisplay extends LitElement implements Controller {
       this.uiState?.buildCategory === NUCLEAR_CATEGORY &&
         siloWait(this.game, player),
       ...this.counts.values(),
-      ...BuildMenus.types.map((type) => this.buildState(type, needs)),
+      ...BuildMenus.types.map((type) => {
+        const state = this.buildState(type, needs);
+        const price = this.cost(type);
+        const share = affordShare(needs.gold, price, state);
+        return `${state} ${price} ${Math.floor(share * 20)}`;
+      }),
     ].join();
   }
 

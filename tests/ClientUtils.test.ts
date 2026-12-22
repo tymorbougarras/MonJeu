@@ -247,11 +247,33 @@ describe("formatKeyForDisplay", () => {
     expect(formatKeyForDisplay("KeyB")).toBe("B");
   });
 
-  it("should capitalize the first letter for other keys (e.g., ArrowUp, Enter)", () => {
-    expect(formatKeyForDisplay("arrowUp")).toBe("ArrowUp");
-    expect(formatKeyForDisplay("arrowleft")).toBe("Arrowleft");
+  it("names the keys that type nothing, never by their code", () => {
+    expect(formatKeyForDisplay("ArrowUp")).toBe("↑");
+    expect(formatKeyForDisplay("ControlLeft")).toBe("Ctrl");
+    expect(formatKeyForDisplay("AltLeft")).toBe("Alt");
+    expect(formatKeyForDisplay("ShiftLeft")).toBe("Shift");
+    expect(formatKeyForDisplay("Period")).toBe(".");
+    expect(formatKeyForDisplay("Comma")).toBe(",");
+    expect(formatKeyForDisplay("Numpad1")).toBe("Num 1");
+    expect(formatKeyForDisplay("NumpadAdd")).toBe("Num +");
+  });
+
+  it("shows the letter the player's own keyboard types", () => {
+    const azerty = new Map([
+      ["KeyW", "z"],
+      ["Comma", ";"],
+      ["Digit1", "&"],
+    ]);
+    expect(formatKeyForDisplay("KeyW", azerty)).toBe("Z");
+    expect(formatKeyForDisplay("Shift+KeyW", azerty)).toBe("Shift+Z");
+    expect(formatKeyForDisplay("Comma", azerty)).toBe(";");
+    expect(formatKeyForDisplay("Digit1", azerty)).toBe("1");
+  });
+
+  it("should capitalize the first letter for other keys", () => {
     expect(formatKeyForDisplay("enter")).toBe("Enter");
     expect(formatKeyForDisplay("escape")).toBe("Escape");
+    expect(formatKeyForDisplay("audioVolumeUp")).toBe("AudioVolumeUp");
   });
 
   it('should handle "Shift+" prefix correctly with digit keys', () => {
@@ -270,7 +292,7 @@ describe("formatKeyForDisplay", () => {
   });
 
   it('should handle "Shift+" prefix correctly with other keys', () => {
-    expect(formatKeyForDisplay("Shift+ArrowUp")).toBe("Shift+ArrowUp");
+    expect(formatKeyForDisplay("Shift+ArrowUp")).toBe("Shift+↑");
     expect(formatKeyForDisplay("Shift+Enter")).toBe("Shift+Enter");
   });
 
@@ -282,6 +304,5 @@ describe("formatKeyForDisplay", () => {
   it('should handle keys with "key" or "digit" in lowercase by capitalizing the first letter only', () => {
     expect(formatKeyForDisplay("keya")).toBe("Keya");
     expect(formatKeyForDisplay("digit1")).toBe("Digit1");
-    expect(formatKeyForDisplay("controlLeft")).toBe("ControlLeft");
   });
 });

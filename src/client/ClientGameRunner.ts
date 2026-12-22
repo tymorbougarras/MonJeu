@@ -1162,6 +1162,7 @@ async function createClientGame(
     metrics.gpuMB = () => graphicsMonitor.gpuMB();
     const health = new GameHealth();
     const mapQuality = new MapQualityControl(view);
+    health.lightening = (nowMs) => mapQuality.canLighten(nowMs);
     const pcTest =
       lobbyConfig.pcTest === true
         ? new PcTest({

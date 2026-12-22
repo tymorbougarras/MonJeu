@@ -8,7 +8,7 @@ import {
   EmojiSection,
   FAVORITE_SLOTS,
   emojiSections,
-  favoriteKeyLabel,
+  favoriteKeyCode,
   placeFavorite,
 } from "../../EmojiKeys";
 import {
@@ -21,7 +21,7 @@ import { Platform } from "../../Platform";
 import { TransformHandler } from "../../TransformHandler";
 import { SendEmojiIntentEvent } from "../../Transport";
 import { UserSettings } from "../../UserSettings";
-import { translateText } from "../../Utils";
+import { formatKeyForDisplay, translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
 import { HUD_LABEL, hudModalHeader } from "../HudModal";
 import { ghostLeave } from "./lib/ghostLeave";
@@ -216,7 +216,7 @@ export class EmojiTable extends LitElement {
                     ? html`<span
                         class="pointer-events-none absolute bottom-1 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 rounded-sm bg-white/10 px-1 text-[11px] font-bold uppercase leading-4 text-white/70"
                         translate="no"
-                        >${favoriteKeyLabel(slot)}</span
+                        >${formatKeyForDisplay(favoriteKeyCode(slot))}</span
                       >`
                     : null
                 }

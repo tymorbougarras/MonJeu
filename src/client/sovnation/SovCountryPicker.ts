@@ -8,6 +8,9 @@ import { translateText } from "../Utils";
 import { daIcon } from "./DaIcons";
 import { countryName } from "./NationNames";
 
+/** What "My colour" starts from: the game's violet. */
+const DEFAULT_OWN_COLOR = "#8b3fd9";
+
 interface Country {
   code: string;
   name: string;
@@ -256,7 +259,12 @@ export class SovCountryPicker extends LitElement {
             ${translateText("sovnation.my_color")}
             <input
               type="color"
-              .value=${this.color ?? "#8b3fd9"}
+              .value=${this.color ?? DEFAULT_OWN_COLOR}
+              @click=${() => {
+                // The picker says nothing when it closes on the colour it
+                // opened with, so opening it already takes that colour.
+                if (this.color === null) this.setColor(DEFAULT_OWN_COLOR);
+              }}
               @input=${(e: Event) =>
                 this.setColor((e.target as HTMLInputElement).value)}
             />

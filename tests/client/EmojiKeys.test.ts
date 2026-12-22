@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   FAVORITE_SLOTS,
   emojiSections,
-  favoriteKeyLabel,
+  favoriteKeyCode,
   favoriteSlotForKey,
   placeFavorite,
 } from "../../src/client/EmojiKeys";
@@ -25,12 +25,12 @@ describe("EmojiKeys", () => {
 
   it("has a slot for each of Q W E A S D", () => {
     expect(FAVORITE_SLOTS).toBe(6);
-    const labels = Array.from({ length: FAVORITE_SLOTS }, (_, i) =>
-      favoriteKeyLabel(i),
+    const codes = Array.from({ length: FAVORITE_SLOTS }, (_, i) =>
+      favoriteKeyCode(i),
     );
-    expect(labels.join("")).toBe("qweasd");
-    labels.forEach((label, slot) =>
-      expect(favoriteSlotForKey(key(`Key${label.toUpperCase()}`))).toBe(slot),
+    expect(codes.map((code) => code.slice(3)).join("")).toBe("QWEASD");
+    codes.forEach((code, slot) =>
+      expect(favoriteSlotForKey(key(code))).toBe(slot),
     );
   });
 

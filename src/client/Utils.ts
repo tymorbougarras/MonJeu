@@ -14,7 +14,7 @@ import { GameConfig } from "@sovnation/engine-api/Schemas";
 import { DoomsdayClockSpeed } from "@sovnation/engine-lib/game/DoomsdayClock";
 import { stripVersionPrefix } from "@sovnation/shared/ServerList";
 import { ClientEnv } from "./ClientEnv";
-import type { KeyboardLayoutMap } from "./KeyboardLayout";
+import { keyboardLayoutMap, type KeyboardLayoutMap } from "./KeyboardLayout";
 import { setLeaveWarning } from "./LeaveWarning";
 import { pagePin } from "./PagePin";
 import { isRTL, translateText } from "./Translate";
@@ -340,9 +340,9 @@ export function formatPercentage(value: number): string {
  * @example
  * formatKeyForDisplay("Digit5") // returns "5"
  * formatKeyForDisplay("KeyA") // returns "A"
- * formatKeyForDisplay("Space") // returns "Space"
- * formatKeyForDisplay(" ") // returns "Space"
- * formatKeyForDisplay("ArrowUp") // returns "Arrowup"
+ * formatKeyForDisplay("Space") // returns "Space" ("Espace" in French)
+ * formatKeyForDisplay("ControlLeft") // returns "Ctrl"
+ * formatKeyForDisplay("ArrowUp") // returns "↑"
  * formatKeyForDisplay("") // returns ""
  */
 export type KeybindEntry =
@@ -373,6 +373,67 @@ const COMPACT_KEYS: Record<string, string> = {
   tab: "⇥",
 };
 
+// Keys drawn the same in every language, by lower-cased code.
+const KEY_SYMBOLS: Record<string, string> = {
+  arrowup: "↑",
+  arrowdown: "↓",
+  arrowleft: "←",
+  arrowright: "→",
+  metaleft: "⌘",
+  metaright: "⌘",
+  altleft: "Alt",
+  altright: "Alt Gr",
+  controlleft: "Ctrl",
+  numpadadd: "Num +",
+  numpadsubtract: "Num -",
+  numpadmultiply: "Num *",
+  numpaddivide: "Num /",
+  numpaddecimal: "Num .",
+  numpadenter: "Num ↵",
+  comma: ",",
+  period: ".",
+  slash: "/",
+  semicolon: ";",
+  quote: "'",
+  backquote: "`",
+  minus: "-",
+  equal: "=",
+  bracketleft: "[",
+  bracketright: "]",
+  backslash: "\\",
+  intlbackslash: "<",
+};
+
+// Keys with a name of their own (user_setting.key_names), by lower-cased
+// code, with the English one for when no language is loaded.
+const KEY_NAMES: Record<string, string> = {
+  space: "Space",
+  escape: "Escape",
+  enter: "Enter",
+  backspace: "Backspace",
+  tab: "Tab",
+  delete: "Delete",
+  insert: "Insert",
+  home: "Home",
+  end: "End",
+  pageup: "Page up",
+  pagedown: "Page down",
+  capslock: "Caps Lock",
+  shiftleft: "Shift",
+  shiftright: "Right Shift",
+  controlright: "Right Ctrl",
+};
+
+/** The name of a key that types no character of its own, or null. */
+function keyName(code: string): string | null {
+  const id = code === " " ? "space" : code.toLowerCase();
+  if (KEY_SYMBOLS[id] !== undefined) return KEY_SYMBOLS[id];
+  if (KEY_NAMES[id] === undefined) return null;
+  const key = `user_setting.key_names.${id}`;
+  const name = translateText(key);
+  return name === key ? KEY_NAMES[id] : name;
+}
+
 /**
  * A key label short enough for a small button: "Shift+1" becomes "⇧1" and
  * the arrows, Space, Enter, Backspace and Tab their symbols. Other labels are
@@ -384,9 +445,11 @@ export function compactKeyLabel(label: string): string {
     (p) => label.startsWith(p) && label.length > p.length,
   );
   const key = prefix ? label.slice(prefix.length) : label;
-  return (
-    (prefix ? "⇧" : "") + (COMPACT_KEYS[key.toLowerCase()] ?? key.toUpperCase())
-  );
+  // The label can be the key's name in the player's language.
+  const id =
+    Object.keys(COMPACT_KEYS).find((k) => keyName(k) === key) ??
+    key.toLowerCase();
+  return (prefix ? "⇧" : "") + (COMPACT_KEYS[id] ?? key.toUpperCase());
 }
 
 /**
@@ -439,34 +502,46 @@ export function resolveKeybindLabel(
     return formatKeyForDisplay(valueCode);
   }
 
-  if (savedKey && hasValidSavedValue) {
+  if (savedKey && hasValidSavedValue && keyName(codeToResolve) === null) {
     return savedKey;
   }
 
-  return formatKeyForDisplay(valueCode);
+  return formatKeyForDisplay(valueCode, layoutMap);
 }
 
-export function formatKeyForDisplay(value: string): string {
+export function formatKeyForDisplay(
+  value: string,
+  layoutMap: KeyboardLayoutMap | null = keyboardLayoutMap(),
+): string {
   // Handle empty string
   if (!value) return "";
 
   // Handle Shift+ prefix: format as "Shift+X"
   if (value.startsWith("Shift+")) {
-    return getKeybindShiftPrefix() + formatKeyForDisplay(value.slice(6));
+    return (
+      getKeybindShiftPrefix() + formatKeyForDisplay(value.slice(6), layoutMap)
+    );
   }
-
-  // Handle space character or "Space" key
-  if (value === " " || value === "Space") return "Space";
 
   // Handle DigitN pattern (e.g., "Digit1" -> "1")
   if (/^Digit\d$/.test(value)) {
     return value.replace("Digit", "");
   }
 
+  // What the key types on the player's own keyboard
+  const typed = layoutMap?.get(value);
+  if (typed !== undefined && !value.startsWith("Numpad")) {
+    return typed.toUpperCase();
+  }
+
   // Handle KeyX pattern (e.g., "KeyA" -> "A")
   if (/^Key[A-Z]$/.test(value)) {
     return value.replace("Key", "");
   }
+
+  const name = keyName(value);
+  if (name !== null) return name;
+  if (/^Numpad\d$/.test(value)) return value.replace("Numpad", "Num ");
 
   // Fallback: capitalize first letter
   return value.charAt(0).toUpperCase() + value.slice(1);

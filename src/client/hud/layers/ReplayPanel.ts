@@ -35,6 +35,21 @@ export class ReplayPanel extends LitElement implements Controller {
     return this; // Enable Tailwind CSS
   }
 
+  connectedCallback(): void {
+    super.connectedCallback();
+    window.addEventListener("keydown", this.onKeyDown);
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    window.removeEventListener("keydown", this.onKeyDown);
+  }
+
+  private onKeyDown = (e: KeyboardEvent): void => {
+    if (!this.visible || e.key !== "Escape") return;
+    this.eventBus?.emit(new ShowReplayPanelEvent(false, this.isSingleplayer));
+  };
+
   init() {
     if (this.eventBus) {
       this.eventBus.on(ShowReplayPanelEvent, (event: ShowReplayPanelEvent) => {
