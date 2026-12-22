@@ -144,7 +144,7 @@ export class InfluenceBoard {
     const levies = this.list.filter((s) => isCalledUp(s, now));
     if (cuts.length === 0 && levies.length === 0) return null;
     return (country, x, y, town) =>
-      (town && levies.some((s) => s.visual.target === country)) ||
+      (town === true && levies.some((s) => s.visual.target === country)) ||
       cuts.some((s) => {
         if (s.visual.target !== country) return false;
         const far = Math.hypot(x - s.x, y - s.y) / s.reach;
