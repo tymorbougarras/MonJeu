@@ -28,6 +28,7 @@ import {
   respondToMIRV,
 } from "./NationEmojiBehavior";
 import {
+  type NukeFund,
   randTerritoryTileArray,
   runawayLeaderToNuke,
   winBarScale,
@@ -67,7 +68,7 @@ const VICTORY_DENIAL_THRESHOLD_PERCENT: Record<Difficulty, number> = {
   [Difficulty.Impossible]: 35,
 };
 
-/** Hard & Impossible MIRV a bordering rival with at least this share of their land, ahead of a land attack */
+/** Nations MIRV a bordering rival with at least this share of their land, ahead of a land attack */
 const RIVAL_MIN_TILE_RATIO = 0.5;
 
 /** Target tiles sampled to estimate SAM coverage */
@@ -264,6 +265,75 @@ function validMirvTargets(game: Game, player: Player): Player[] {
     );
 }
 
+/**
+ * Whether nations may MIRV this one unprovoked. It takes a third of a great
+ * country's land and most of its army: never a person on Easy, and a person
+ * once a game on Medium.
+ */
+function isFairMirvTarget(game: Game, target: Player): boolean {
+  if (target.type() !== PlayerType.Human) return true;
+  const { difficulty } = game.config().gameConfig();
+  switch (difficulty) {
+    case Difficulty.Easy:
+      return false;
+    case Difficulty.Medium:
+      return !game.nationMirvTargets().has(target.id());
+    case Difficulty.Hard:
+    case Difficulty.Impossible:
+      return true;
+    default:
+      assertNever(difficulty);
+  }
+}
+
+/**
+ * The biggest bordering player about our size, wiped out by a MIRV and our
+ * attack when it lands. A person only on Hard & Impossible: below, one is
+ * hit for being close to winning, not for being next door.
+ */
+function mirvRival(game: Game, player: Player): Player | null {
+  const { difficulty } = game.config().gameConfig();
+  const sparesPeople =
+    difficulty === Difficulty.Easy || difficulty === Difficulty.Medium;
+  const minTiles = player.numTilesOwned() * RIVAL_MIN_TILE_RATIO;
+  let best: Player | null = null;
+  for (const p of validMirvTargets(game, player)) {
+    if (sparesPeople && p.type() === PlayerType.Human) continue;
+    if (player.isFriendly(p) || p.numTilesOwned() < minTiles) continue;
+    if (best !== null && p.numTilesOwned() <= best.numTilesOwned()) continue;
+    if (player.sharesBorderWith(p)) best = p;
+  }
+  return best;
+}
+
+/** Whether a MIRV at `target` would be worth its price. */
+function isMirvWorthAt(game: Game, player: Player, target: Player): boolean {
+  return (
+    isBigEnoughForMirv(game, player, target) &&
+    mirvGetsThrough(game, player, target)
+  );
+}
+
+/** Who a nation would MIRV unprovoked, the most pressing first: one close to winning, a runaway leader, a rival next door. */
+export function mirvTargetInSight(
+  game: Game,
+  player: Player,
+  skip: (target: Player) => boolean = () => false,
+): Player | null {
+  for (const pick of [victoryDenialTarget, runawayLeaderToNuke, mirvRival]) {
+    const target = pick(game, player);
+    if (
+      target !== null &&
+      isFairMirvTarget(game, target) &&
+      !skip(target) &&
+      isMirvWorthAt(game, player, target)
+    ) {
+      return target;
+    }
+  }
+  return null;
+}
+
 export class NationMIRVBehavior {
   // Shared across all NationMIRVBehavior instances.
   // Tracks the last tick a MIRV was sent at each player, so multiple nations don't pile-on the same target.
@@ -274,6 +344,7 @@ export class NationMIRVBehavior {
     private game: Game,
     private player: Player,
     private emojiBehavior: NationEmojiBehavior,
+    private nukeFund: NukeFund | null = null,
   ) {}
 
   /** No state of its own; the owner supplies the shared references. */
@@ -288,12 +359,14 @@ export class NationMIRVBehavior {
     random: PseudoRandom,
     player: Player,
     emojiBehavior: NationEmojiBehavior,
+    nukeFund: NukeFund | null,
   ): void {
     readVersioned(NationMIRVBehaviorSnapshot, raw);
     this.random = random;
     this.game = r.game;
     this.player = player;
     this.emojiBehavior = emojiBehavior;
+    this.nukeFund = nukeFund;
   }
 
   private get hesitationOdds(): number {
@@ -329,38 +402,21 @@ export class NationMIRVBehavior {
     }
 
     const inboundMIRVSender = this.selectCounterMirvTarget();
-    if (inboundMIRVSender && this.isWorthMirving(inboundMIRVSender)) {
+    if (
+      inboundMIRVSender &&
+      !this.wasRecentlyMirved(inboundMIRVSender) &&
+      isMirvWorthAt(this.game, this.player, inboundMIRVSender)
+    ) {
       this.maybeSendMIRV(inboundMIRVSender);
       return true;
     }
 
-    const denialTarget = victoryDenialTarget(this.game, this.player);
-    if (denialTarget && this.isWorthMirving(denialTarget)) {
-      this.maybeSendMIRV(denialTarget);
-      return true;
-    }
-
-    const runawayLeader = runawayLeaderToNuke(this.game, this.player);
-    if (runawayLeader && this.isWorthMirving(runawayLeader)) {
-      this.maybeSendMIRV(runawayLeader);
-      return true;
-    }
-
-    const rivalTarget = this.selectRivalTarget();
-    if (rivalTarget && this.isWorthMirving(rivalTarget)) {
-      this.maybeSendMIRV(rivalTarget);
-      return true;
-    }
-
-    return false;
-  }
-
-  private isWorthMirving(target: Player): boolean {
-    return (
-      !this.wasRecentlyMirved(target) &&
-      isBigEnoughForMirv(this.game, this.player, target) &&
-      mirvGetsThrough(this.game, this.player, target)
+    const target = mirvTargetInSight(this.game, this.player, (p) =>
+      this.wasRecentlyMirved(p),
     );
+    if (target === null) return false;
+    this.maybeSendMIRV(target);
+    return true;
   }
 
   // MIRV Strategy Methods
@@ -372,25 +428,6 @@ export class NationMIRVBehavior {
     if (attackers.length === 0) return null;
     attackers.sort((a, b) => b.numTilesOwned() - a.numTilesOwned());
     return attackers[0];
-  }
-
-  /** Hard & Impossible: the biggest bordering player about our size, wiped out by a MIRV and our attack when it lands. */
-  private selectRivalTarget(): Player | null {
-    const { difficulty } = this.game.config().gameConfig();
-    if (
-      difficulty !== Difficulty.Hard &&
-      difficulty !== Difficulty.Impossible
-    ) {
-      return null;
-    }
-    const minTiles = this.player.numTilesOwned() * RIVAL_MIN_TILE_RATIO;
-    let best: Player | null = null;
-    for (const p of this.getValidMirvTargetPlayers()) {
-      if (this.player.isFriendly(p) || p.numTilesOwned() < minTiles) continue;
-      if (best !== null && p.numTilesOwned() <= best.numTilesOwned()) continue;
-      if (this.player.sharesBorderWith(p)) best = p;
-    }
-    return best;
   }
 
   // MIRV Cooldown Methods
@@ -435,6 +472,7 @@ export class NationMIRVBehavior {
     if (centerTile && this.player.canBuild(UnitType.MIRV, centerTile)) {
       this.game.addExecution(new MirvExecution(this.player, centerTile));
       this.recordMirvHit(enemy);
+      this.nukeFund?.spend(UnitType.MIRV);
       this.emojiBehavior.sendEmoji(AllPlayers, EMOJI_NUKE);
       respondToMIRV(this.game, this.random, enemy);
     }

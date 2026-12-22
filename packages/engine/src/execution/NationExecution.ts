@@ -316,6 +316,7 @@ export class NationExecution implements Execution {
       this.mg,
       this.player,
       this.emojiBehavior,
+      this.structureBehavior,
     );
     this.stance = new NationStance(this.random, this.mg, this.player);
     this.warshipBehavior = new NationWarshipBehavior(
@@ -535,7 +536,7 @@ export class NationExecution implements Execution {
     const nuke = shell(NationNukeBehavior);
     const structure = shell(NationStructureBehavior);
     emoji.restoreSnapshot(b.emoji, r, random, player);
-    mirv.restoreSnapshot(b.mirv, r, random, player, emoji);
+    mirv.restoreSnapshot(b.mirv, r, random, player, emoji, structure);
     warship.restoreSnapshot(b.warship, r, random, player, emoji, structure);
     attack.restoreSnapshot(b.attack, r, random, player, stance, emoji, warship);
     nuke.restoreSnapshot(b.nuke, r, random, player, attack, emoji, structure);
