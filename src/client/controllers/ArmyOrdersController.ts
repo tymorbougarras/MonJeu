@@ -27,7 +27,7 @@ import { chargeHum, landingThud } from "../sound/ChargeHum";
 import { SendArmyIntentEvent } from "../Transport";
 import { UIState } from "../UIState";
 import { UserSettings } from "../UserSettings";
-import { formatKeyForDisplay, translateText } from "../Utils";
+import { formatKeyForDisplay, renderPercent, translateText } from "../Utils";
 import { GameView, PlayerView } from "../view";
 
 /** How long H's banner and glow stay (ms). */
@@ -243,7 +243,7 @@ export class ArmyOrdersController implements Controller {
   private draw() {
     const g = this.gauge;
     if (g === null) return;
-    const text = `${Math.round(this.share * 100)} % · ${renderTroops(this.troops)}`;
+    const text = `${renderPercent(this.share * 100)} · ${renderTroops(this.troops)}`;
     if (g.share.textContent !== text) g.share.textContent = text;
     g.ring.style.strokeDashoffset = (RING_LENGTH * (1 - this.share)).toFixed(1);
   }

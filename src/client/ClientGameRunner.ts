@@ -39,6 +39,7 @@ import { html, render as litRender } from "lit";
 import { ClientEnv } from "../client/ClientEnv";
 import { exitGame, reloadForUpdate, translateText } from "../client/Utils";
 import { rememberAdmitted } from "./AdmittedLobbies";
+import { AimPace } from "./ArmyAim";
 import { clearSavedLooks } from "./components/card/SavedLooks";
 import {
   frontHoverRadius,
@@ -160,8 +161,8 @@ import { WorkerClient } from "./WorkerClient";
 
 /** G held: this far (px) from where it was pressed, the cursor aims. */
 const ARMY_AIM_PX = 26;
-/** The shortest time (ms) between two aims: the server counts them. */
-const ARMY_AIM_MS = 200;
+/** How often the cursor is looked at meanwhile (the map may slide too). */
+const ARMY_LOOK_MS = 100;
 /** Camera scale the game opens on once the player has spawned. */
 const SPAWN_ZOOM = 4.5;
 
@@ -1984,7 +1985,6 @@ export class ClientGameRunner {
     /** Where it was pressed, and where the troops were last sent. */
     start: TileRef;
     tile: TileRef;
-    sentAt: number;
     /** The cursor left the spot: those absorbed follow it. */
     aiming: boolean;
     timer: ReturnType<typeof setInterval>;
@@ -1999,6 +1999,8 @@ export class ClientGameRunner {
       ? this.myPlayer
       : null;
   }
+
+  private aimPace: AimPace | null = null;
 
   /** H moves the whole army (the slider is for attacks only). */
   private armyTroops(me: PlayerView): number {
@@ -2021,10 +2023,8 @@ export class ClientGameRunner {
       this.armyHold = {
         start: tile,
         tile,
-        sentAt: performance.now(),
         aiming: false,
-        // The map may slide under a still cursor.
-        timer: setInterval(() => this.followCursor(), ARMY_AIM_MS / 2),
+        timer: setInterval(() => this.followCursor(), ARMY_LOOK_MS),
       };
       this.renderer.uiState.armyHold = true;
       document.body.classList.add("sov-army-hold");
@@ -2078,11 +2078,10 @@ export class ClientGameRunner {
     const tile = this.getTileUnderCursor();
     if (tile === null || tile === h.tile) return;
     if (!h.aiming && !this.leftSpot(h.start)) return;
-    const now = performance.now();
-    if (now - h.sentAt < ARMY_AIM_MS) return;
+    this.aimPace ??= new AimPace(this.transport.isLocal);
+    if (!this.aimPace.take(performance.now())) return;
     this.eventBus.emit(new SendArmyIntentEvent(0, tile, "aim"));
     h.tile = tile;
-    h.sentAt = now;
     h.aiming = true;
   }
 

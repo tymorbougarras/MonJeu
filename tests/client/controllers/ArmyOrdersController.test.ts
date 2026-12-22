@@ -105,10 +105,10 @@ describe("ArmyOrdersController: the gauge while G is held", () => {
     bus.emit(new ArmyHoldEvent(true));
     expect(gauge()!.style.transform).toBe("translate(300px, 200px)");
     expect(text(".sag-label")).toBe("army_orders.absorb");
-    expect(text(".sag-share")).toMatch(/^0 % · /);
+    expect(text(".sag-share")).toMatch(/^0\s?% · /);
     tell({});
     vi.advanceTimersByTime(1500);
-    expect(text(".sag-share")).toMatch(/^40 % · /);
+    expect(text(".sag-share")).toMatch(/^40\s?% · /);
     bus.emit(new MouseMoveEvent(340, 210));
     expect(gauge()!.style.transform).toBe("translate(340px, 210px)");
     bus.emit(new ArmyHoldEvent(false));
