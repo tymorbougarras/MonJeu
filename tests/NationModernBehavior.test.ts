@@ -12,9 +12,11 @@ import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { BorderGarrisonExecution } from "@sovnation/engine/execution/BorderGarrisonExecution";
 import { NationModernBehavior } from "@sovnation/engine/execution/nation/NationModernBehavior";
 import { wantedResourceSite } from "@sovnation/engine/execution/nation/NationResources";
+import { NationSavings } from "@sovnation/engine/execution/nation/NationSavings";
 import { NationStructureBehavior } from "@sovnation/engine/execution/nation/NationStructureBehavior";
 import { armyField, OrderKind } from "@sovnation/engine/game/ArmyField";
 import { Game, Player } from "@sovnation/engine/game/Game";
+import { createGame, L, W } from "./core/pathfinding/_fixtures";
 import { setup } from "./util/Setup";
 import { executeTicks } from "./util/utils";
 
@@ -218,9 +220,9 @@ describe("NationModernBehavior", () => {
 
   test.each([
     [Difficulty.Easy, 1],
-    [Difficulty.Medium, 2],
-    [Difficulty.Hard, 3],
-    [Difficulty.Impossible, 4],
+    [Difficulty.Medium, 1],
+    [Difficulty.Hard, 2],
+    [Difficulty.Impossible, 2],
   ])(
     "%s guards a threatened port with a coastal battery, up to level %i",
     async (difficulty, level) => {
@@ -249,6 +251,102 @@ describe("NationModernBehavior", () => {
       expect(batteries[0].level()).toBe(level);
     },
   );
+
+  /**
+   * The nation holds the west coast with two ports, too far apart for one
+   * battery to guard both, and the enemy the east one.
+   */
+  function twoPorts(difficulty: Difficulty) {
+    const width = 160;
+    const height = 160;
+    const grid: string[] = [];
+    for (let i = 0; i < width * height; i++) {
+      grid.push(i % width < 30 || i % width >= 130 ? L : W);
+    }
+    game = createGame(
+      { width, height, grid },
+      { difficulty, instantBuild: true },
+    );
+    const add = (id: string, type: PlayerType) =>
+      game.addPlayer(new PlayerInfo(id, type, null, `${id}_id`));
+    nation = add("nation", PlayerType.Nation);
+    enemy = add("enemy", PlayerType.Human);
+    own(nation, 0, 30, 0, height);
+    own(enemy, 130, width, 0, height);
+    nation.buildUnit(UnitType.Port, game.ref(29, 20), {});
+    nation.buildUnit(UnitType.Port, game.ref(29, 140), {});
+    nation.addGold(10_000_000n);
+    game.endSpawnPhase();
+    const savings = new NationSavings(new PseudoRandom(3), game, nation);
+    const behavior = new NationModernBehavior(
+      new PseudoRandom(3),
+      game,
+      nation,
+      savings,
+    );
+    const act = (times: number) => {
+      for (let i = 0; i < times; i++) {
+        behavior.act();
+        executeTicks(game, 2);
+      }
+    };
+    const levels = () =>
+      nation.units(UnitType.CoastalBattery).map((b) => b.level());
+    return { savings, act, levels };
+  }
+
+  function warship(x: number, y: number) {
+    const tile = game.ref(x, y);
+    enemy.buildUnit(UnitType.Warship, tile, { patrolTile: tile });
+  }
+
+  test("Impossible guards every threatened port before it raises a battery", () => {
+    const { act, levels } = twoPorts(Difficulty.Impossible);
+    warship(40, 20);
+    warship(40, 140);
+    for (let i = 0; i < 200 && levels().length < 2; i++) {
+      act(1);
+      expect(levels().every((level) => level === 1)).toBe(true);
+    }
+    expect(levels()).toHaveLength(2);
+    act(100);
+    expect(levels()).toEqual([2, 2]);
+  });
+
+  test("a battery is not raised with the gold set aside for something else", () => {
+    const { savings, act, levels } = twoPorts(Difficulty.Impossible);
+    warship(40, 20);
+    act(40);
+    expect(levels()).toEqual([2]);
+    nation.units(UnitType.CoastalBattery)[0].decreaseLevel();
+    nation.removeGold(nation.gold() - 2_000_000n);
+    savings.restore({
+      goalType: UnitType.AircraftCarrier,
+      goalSince: 0,
+      fund: 1_900_000n,
+      earned: null,
+    });
+    act(40);
+    expect(levels()).toEqual([1]);
+  });
+
+  test("a battery answers a boat coming to its shore or a warship close to a port, not what sails by", () => {
+    const boat = (x: number, y: number, landing: number) =>
+      enemy.buildUnit(UnitType.TransportShip, game.ref(x, y), {
+        troops: 100,
+        targetTile: landing,
+      });
+    const guarded = (threat: () => void) => {
+      const { act, levels } = twoPorts(Difficulty.Medium);
+      threat();
+      act(40);
+      return levels().length > 0;
+    };
+    expect(guarded(() => warship(55, 20))).toBe(false);
+    expect(guarded(() => warship(40, 20))).toBe(true);
+    expect(guarded(() => boat(60, 20, game.ref(130, 60)))).toBe(false);
+    expect(guarded(() => boat(60, 20, game.ref(29, 40)))).toBe(true);
+  });
 
   test.each([
     [Difficulty.Easy, 1],

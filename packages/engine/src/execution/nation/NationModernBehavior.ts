@@ -9,7 +9,7 @@ import { coastalBatteryRange } from "@sovnation/engine-lib/game/CoastalBattery";
 import { worldEventArmySpeed } from "@sovnation/engine-lib/game/WorldEvents";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { armyField, LOCAL_RADIUS, OrderKind } from "../../game/ArmyField";
-import { Game, Player } from "../../game/Game";
+import { Game, Player, Unit } from "../../game/Game";
 import { worldEvents } from "../../game/WorldEventState";
 import { ArmyExecution } from "../ArmyExecution";
 import { BorderGarrisonExecution } from "../BorderGarrisonExecution";
@@ -30,7 +30,8 @@ import type { NationSavings } from "./NationSavings";
  *  - Medium: also brings its mass where it is attacked, to the front it
  *    attacks, and masses it before an attack on the weakest stretch of a
  *    weak neighbour's border.
- *  - Hard and Impossible: bigger armies, higher batteries.
+ *  - Hard and Impossible: bigger armies, and they raise a battery once every
+ *    threatened port has one.
  */
 interface Tuning {
   armyShare: number; // share of the mass moved per order
@@ -39,7 +40,7 @@ interface Tuning {
   spreadOdds: number; // 1 in N quiet act ticks: spread on the borders (H)
   massOdds: number; // 1 in N quiet act ticks: mass on a weak neighbour (0 = never)
   batteryOdds: number; // 1 in N attack ticks: a coastal battery where enemy ships roam
-  batteryLevel: number; // highest level it raises a battery to
+  batteryLevel: number; // highest level it raises a battery to (each adds little)
   defendOdds: number; // 1 in N attack ticks under attack: bring mass to the front
   defendShare: number; // share of the mass such an order moves
 }
@@ -63,7 +64,7 @@ const TUNING: Record<Difficulty, Tuning> = {
     spreadOdds: 6,
     massOdds: 6,
     batteryOdds: 4,
-    batteryLevel: 2,
+    batteryLevel: 1,
     defendOdds: 1,
     defendShare: 0.15,
   },
@@ -74,7 +75,7 @@ const TUNING: Record<Difficulty, Tuning> = {
     spreadOdds: 6,
     massOdds: 4,
     batteryOdds: 4,
-    batteryLevel: 3,
+    batteryLevel: 2,
     defendOdds: 1,
     defendShare: 0.25,
   },
@@ -85,7 +86,7 @@ const TUNING: Record<Difficulty, Tuning> = {
     spreadOdds: 6,
     massOdds: 3,
     batteryOdds: 4,
-    batteryLevel: 4,
+    batteryLevel: 2,
     defendOdds: 1,
     defendShare: 0.35,
   },
@@ -95,6 +96,11 @@ const TUNING: Record<Difficulty, Tuning> = {
 const FRONT_SEARCH_LIMIT = 4000;
 /** Border tiles sampled (evenly) when choosing where on a front to go. */
 const FRONT_SAMPLES = 400;
+
+/** How close to a port a boat that comes to our shore calls for a battery (tiles). */
+const BOAT_THREAT_RANGE = 60;
+/** Same for a warship or a carrier, which the guns only stop along the coast. */
+const WARSHIP_THREAT_RANGE = 15;
 
 export class NationModernBehavior {
   constructor(
@@ -306,12 +312,17 @@ export class NationModernBehavior {
   }
 
   /**
-   * Guard a port that enemy warships or transports sail close to: build a
-   * battery there, or raise the one that stands (a longer reach).
+   * Guard the ports that enemy boats or warships threaten: a battery at each
+   * of them first, then raise one that stands (a longer stretch of coast).
    */
   private maybeBuildBattery(t: Tuning): void {
     if (this.game.config().isUnitDisabled(UnitType.CoastalBattery)) return;
+    const cost: Gold = this.game
+      .unitInfo(UnitType.CoastalBattery)
+      .cost(this.game, this.player);
+    if (this.budget(UnitType.CoastalBattery) < cost) return;
     const batteries = this.player.units(UnitType.CoastalBattery);
+    let toRaise: Unit | null = null;
     for (const port of this.player.units(UnitType.Port)) {
       if (!port.isActive() || port.isUnderConstruction()) continue;
       const guard = batteries.find(
@@ -319,27 +330,18 @@ export class NationModernBehavior {
           this.game.euclideanDistSquared(b.tile(), port.tile()) <=
           coastalBatteryRange(b.level()) ** 2,
       );
-      if (guard !== undefined && guard.level() >= t.batteryLevel) continue;
-      const threatened = this.game.anyUnitNearby(
-        port.tile(),
-        60,
-        [UnitType.Warship, UnitType.TransportShip, UnitType.AircraftCarrier],
-        (u) =>
-          u.owner() !== this.player &&
-          this.player.canAttackPlayer(u.owner(), true),
-      );
-      if (!threatened) continue;
       if (guard !== undefined) {
-        if (!this.player.canUpgradeUnit(guard)) continue;
-        this.game.addExecution(
-          new UpgradeStructureExecution(this.player, guard.id()),
-        );
-        return;
+        if (
+          toRaise === null &&
+          guard.level() < t.batteryLevel &&
+          this.player.canUpgradeUnit(guard) &&
+          this.isThreatened(port)
+        ) {
+          toRaise = guard;
+        }
+        continue;
       }
-      const cost: Gold = this.game
-        .unitInfo(UnitType.CoastalBattery)
-        .cost(this.game, this.player);
-      if (this.budget(UnitType.CoastalBattery) < cost) return;
+      if (!this.isThreatened(port)) continue;
       // Structures keep their distance: look along the coast nearby.
       for (let attempt = 0; attempt < 20; attempt++) {
         const x = this.game.x(port.tile()) + this.random.nextInt(-12, 12);
@@ -356,6 +358,41 @@ export class NationModernBehavior {
         return;
       }
     }
+    if (toRaise === null) return;
+    this.game.addExecution(
+      new UpgradeStructureExecution(this.player, toRaise.id()),
+    );
+  }
+
+  /**
+   * Whether an enemy boat near `port` is coming to our shore, or a warship or
+   * a carrier is close to it. The guns only reach the water along the coast:
+   * ships that sail by farther out are none of a battery's business.
+   */
+  private isThreatened(port: Unit): boolean {
+    const enemy = (u: Unit) =>
+      u.owner() !== this.player && this.player.canAttackPlayer(u.owner(), true);
+    return (
+      this.game.anyUnitNearby(
+        port.tile(),
+        BOAT_THREAT_RANGE,
+        [UnitType.TransportShip],
+        (u) => {
+          const landing = u.targetTile();
+          return (
+            enemy(u) &&
+            landing !== undefined &&
+            this.game.owner(landing) === this.player
+          );
+        },
+      ) ||
+      this.game.anyUnitNearby(
+        port.tile(),
+        WARSHIP_THREAT_RANGE,
+        [UnitType.Warship, UnitType.AircraftCarrier],
+        enemy,
+      )
+    );
   }
 
   /** Open the resource site it wants on its land, once it has the gold. */
