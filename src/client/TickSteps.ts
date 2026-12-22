@@ -1,29 +1,81 @@
+/** What a tick and a frame last until measured, in milliseconds. */
+const TICK_MS = 100;
+const FRAME_MS = 1000 / 60;
+/** What a part takes until measured. */
+const PART_MS = 1;
+
+/** A part of the work of a tick; its name tells it again at the next one. */
+export type TickStep = readonly [name: string, run: () => void];
+
 /**
- * A tick of the game, shown in several goes: one part of the work after each
- * of the frames that follow. All at once it would keep a slow processor busy
- * for longer than a frame lasts, and the map would stutter ten times a second.
+ * A tick of the game, shown in several goes: some of the work after each of
+ * the frames that follow, the same for each, so that it is done before the
+ * next tick. All at once it would keep a slow processor busy for longer than
+ * a frame lasts, and the map would stutter ten times a second.
  */
 export class TickSteps {
-  private waiting: (() => void)[] = [];
+  private waiting: TickStep[] = [];
+  private plannedAt = -Infinity;
+  private tickMs = TICK_MS;
+  private lastFrameAt = -Infinity;
+  private frameMs = FRAME_MS;
+  /** What each part takes, as measured. */
+  private readonly costs = new Map<string, number>();
 
   /** What this tick has to show, in order. */
-  plan(...steps: (() => void)[]): void {
+  plan(steps: readonly TickStep[]): void {
     this.finish();
-    this.waiting = steps;
+    const now = performance.now();
+    this.tickMs = follow(this.tickMs, now - this.plannedAt);
+    this.plannedAt = now;
+    this.waiting = [...steps];
   }
 
-  /** The next part; to call once a frame is drawn. */
+  /** This frame's share of what is left; to call once it is drawn. */
   next(): void {
-    this.waiting.shift()?.();
+    const now = performance.now();
+    this.frameMs = follow(this.frameMs, now - this.lastFrameAt);
+    this.lastFrameAt = now;
+    const frames = (this.plannedAt + this.tickMs - now) / this.frameMs;
+    let left = 0;
+    for (const [name] of this.waiting) left += this.costOf(name);
+    const share = left / Math.max(1, frames);
+    let done = 0;
+    while (this.waiting.length > 0) {
+      const cost = this.costOf(this.waiting[0][0]);
+      // One at least, and no other that goes well over the share.
+      if (done > 0 && done + cost / 2 > share) return;
+      this.doNext();
+      done += cost;
+    }
   }
 
   /** All that is left, before the game moves on: each part reads the tick it
    *  belongs to. Frames may be rare, or none in a tab nobody looks at. */
   finish(): void {
-    while (this.waiting.length > 0) this.next();
+    while (this.waiting.length > 0) this.doNext();
   }
 
   clear(): void {
     this.waiting = [];
   }
+
+  private costOf(name: string): number {
+    return this.costs.get(name) ?? PART_MS;
+  }
+
+  private doNext(): void {
+    const [name, run] = this.waiting.shift()!;
+    const from = performance.now();
+    run();
+    const took = performance.now() - from;
+    const known = this.costs.get(name);
+    // Never nothing: the browser's clock may be a coarse one.
+    this.costs.set(name, Math.max(0.05, follow(known ?? took, took)));
+  }
+}
+
+/** A length of time that follows what is measured; a pause teaches nothing. */
+function follow(known: number, measured: number): number {
+  return measured > 1000 ? known : known + (measured - known) * 0.2;
 }

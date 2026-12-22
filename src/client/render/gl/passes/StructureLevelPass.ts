@@ -15,8 +15,8 @@
  * hundreds of them, and all at once they hid the map.
  */
 
+import { buildingsOf } from "../../frame/UnitStates";
 import type { RendererConfig, UnitState } from "../../types";
-import { STRUCTURE_TYPES } from "../../types";
 import { DynamicInstanceBuffer } from "../DynamicBuffer";
 import type { RenderSettings } from "../RenderSettings";
 import { createProgram, shaderSrc } from "../utils/GlUtils";
@@ -301,10 +301,8 @@ export class StructureLevelPass {
     const glyph = classic ? this.classic.glyph : this.msdf.glyph;
 
     let count = 0;
-    for (const unit of units.values()) {
-      if (!unit.isActive) continue;
-      if (!STRUCTURE_TYPES.has(unit.unitType)) continue;
-      if (unit.level <= 1) continue;
+    for (const unit of buildingsOf(units)) {
+      if (!unit.isActive || unit.level <= 1) continue;
 
       const levelStr = unit.level.toString();
       layoutString(

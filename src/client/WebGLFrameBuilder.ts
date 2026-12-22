@@ -17,7 +17,8 @@ import { getCachedCosmetics } from "./CosmeticsCache";
 import { GUNS_EVERY, GunZones } from "./GunZones";
 import { GunWaters } from "./render/frame/derive/GunWaters";
 import { buildTerrainRowSpans } from "./render/frame/derive/TerrainRowSpans";
-import { uploadFrameData } from "./render/frame/Upload";
+import { uploadSteps } from "./render/frame/Upload";
+import type { TickStep } from "./TickSteps";
 // Type-only: a value import would pull GPURenderer and its `.glsl?raw` shader
 // imports into any non-Vite consumer (e.g. the Node perf harness).
 import type { MapRenderer, PlayerStatic, SpawnCenter } from "./render/gl";
@@ -235,6 +236,7 @@ export class WebGLFrameBuilder {
     // Structures, railroads and relations normally skip GPU upload unless
     // marked dirty, now force
     view.updateStructures(frameData.units as Map<number, UnitState>);
+    view.updatePlaces(frameData.units as Map<number, UnitState>);
     view.uploadRailroadState(frameData.railroadState);
     view.updateRelations(frameData.relationMatrix, frameData.relationSize);
 
@@ -293,6 +295,19 @@ export class WebGLFrameBuilder {
   private glowRescanTick = 0;
 
   update(gameView: GameView): void {
+    for (const [, run] of this.steps(gameView)) run();
+  }
+
+  /** The same, in parts that may each wait for a frame (TickSteps.ts). */
+  steps(gameView: GameView): TickStep[] {
+    return [
+      ["countries", () => this.syncCountries(gameView)],
+      ["waters", () => this.syncWaters(gameView)],
+      ...uploadSteps(this.view, gameView.frameData()),
+    ];
+  }
+
+  private syncCountries(gameView: GameView): void {
     this.syncPlayers(gameView);
     this.syncPlayerEffects(gameView);
     this.syncPlayerSpawns(gameView);
@@ -306,12 +321,14 @@ export class WebGLFrameBuilder {
     const influences = this.influences.next(gameView);
     if (influences !== null) this.view.setInfluences(influences);
     this.syncArmyField(gameView);
+    this.resolveDeadUnitExplosions(gameView);
+  }
+
+  private syncWaters(gameView: GameView): void {
     this.syncCoastalBatteries(gameView);
     this.syncGunWaters(gameView);
     this.syncBrokenIce(gameView);
     this.syncIceCrossings(gameView);
-    this.resolveDeadUnitExplosions(gameView);
-    uploadFrameData(this.view, gameView.frameData());
   }
 
   /**

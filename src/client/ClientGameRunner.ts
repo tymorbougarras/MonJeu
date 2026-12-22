@@ -145,7 +145,7 @@ import {
   terrainMapFileLoader,
 } from "./TerrainMapFileLoader";
 import { themeProvider } from "./theme/ThemeProvider";
-import { TickSteps } from "./TickSteps";
+import { type TickStep, TickSteps } from "./TickSteps";
 import { GoToPlayerEvent } from "./TransformHandler";
 import {
   counterAttackTroops,
@@ -1546,15 +1546,13 @@ export class ClientGameRunner {
         this.healthPaused = pauseUpdates[pauseUpdates.length - 1].paused;
       }
       this.updateHealth();
-      const show = [
-        () => {
-          this.webglBuilder?.update(this.gameView);
-          this.story?.tell();
-        },
-        () => this.renderer.tick(),
+      const show: TickStep[] = [
+        ...(this.webglBuilder?.steps(this.gameView) ?? []),
+        ["story", () => this.story?.tell()],
+        ...this.renderer.tickSteps(),
       ];
-      if (this.tickSteps === null) show.forEach((step) => step());
-      else this.tickSteps.plan(...show);
+      if (this.tickSteps === null) for (const [, run] of show) run();
+      else this.tickSteps.plan(show);
       this.soloGuard?.update();
       this.returnPoint?.update();
       this.updateTabAttention();

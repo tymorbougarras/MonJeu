@@ -7,6 +7,7 @@
  */
 
 import { assetUrl } from "@sovnation/shared/AssetUrls";
+import { buildingsOf } from "../../frame/UnitStates";
 import type { MemorialVisual, UnitState, WonderVisual } from "../../types";
 import { STRUCTURE_TYPES, UT_CITY } from "../../types";
 import { BRIGHTEST, DIMMEST } from "../countries/Fortunes";
@@ -19,6 +20,7 @@ import {
 } from "../influence/InfluenceBoard";
 import type { Flora, Soil } from "../nature/Flora";
 import { HEM } from "../places/Estate";
+import { inDepth } from "../places/order";
 import { PAINT_ROWS, paintsOf } from "../places/Paints";
 import { PICTURES, PLACE_MATERIALS, PX } from "../places/PlaceAtlas";
 import {
@@ -27,6 +29,7 @@ import {
   PlaceMap,
   type Planned,
   SINKS,
+  type Square,
 } from "../places/PlaceMap";
 import {
   type Claims,
@@ -37,6 +40,7 @@ import {
   ROAM,
   type Rect,
   type Site,
+  type Span,
   Spare,
   type Standing,
   type Thing,
@@ -87,6 +91,17 @@ const LAYERS: readonly (readonly Ground[])[] = [
   [Ground.Runway, Ground.RunwayUp, Ground.Plaza],
 ];
 const layerOf = new Map(LAYERS.flatMap((l, i) => l.map((k) => [k, i])));
+
+/** What shows of a square of the map. */
+interface Sorted {
+  readonly version: number;
+  /** What was asked for: how near, how much. */
+  readonly asked: string;
+  readonly spans: readonly Span[];
+  /** By layer, the lowest first. */
+  readonly layers: readonly (readonly Patch[])[];
+  readonly things: readonly Thing[];
+}
 
 /** Zooms at which more of what stands is sent. */
 const NEAR = [1.5, 2.1, 2.9, 4];
@@ -323,7 +338,7 @@ export class PlacesPass {
     this.called = called;
     this.told = true;
     let n = 0;
-    for (const u of units.values()) {
+    for (const u of buildingsOf(units)) {
       if (!isSite(u)) continue;
       n++;
       const was = sites.get(u.id);
@@ -519,17 +534,19 @@ export class PlacesPass {
     this.seen = seen;
     this.held = held;
     this.sentAt = this.now();
-    const squares = [...this.map.inside(wide)];
     const shown = ({ least, spare }: { least: number; spare?: Spare }) =>
       spare === undefined
         ? least * 0.85 < from
         : spare <= most && least * 0.85 * nearer < from;
-    const patches = squares.flatMap(([, s]) => s.patches.filter(shown));
-    const things = squares.flatMap(([, s]) => s.things.filter(shown));
-    this.roads.send(squares.flatMap(([, s]) => s.spans.filter(shown)));
-    patches.sort((a, b) => layerOf.get(a.kind)! - layerOf.get(b.kind)!);
-    const depth = ({ y, behind }: Thing) => y - (behind ?? 0);
-    things.sort((a, b) => depth(a) - depth(b) || a.x - b.x);
+    const asked = `${near}|${most}|${nearer}`;
+    const squares = [...this.map.inside(wide)].map(([, s]) =>
+      this.sorted(s, asked, shown),
+    );
+    this.roads.send(squares.flatMap((s) => s.spans));
+    const patches = LAYERS.flatMap((_, i) =>
+      squares.flatMap((s) => s.layers[i]),
+    );
+    const things = inDepth(squares.map((s) => s.things));
     // Over all the rest: it is what the player looks at.
     if (ghost !== null) things.push(ghost);
     this.groundCount = patches.length;
@@ -575,6 +592,32 @@ export class PlacesPass {
       data.subarray(0, things.length * FLOATS),
       gl.DYNAMIC_DRAW,
     );
+  }
+
+  private readonly sortedSquares = new WeakMap<Square, Sorted>();
+
+  /** What shows of a square; most don't change between two sends. */
+  private sorted(
+    square: Square,
+    asked: string,
+    shown: (what: { least: number; spare?: Spare }) => boolean,
+  ): Sorted {
+    const { version } = square;
+    const was = this.sortedSquares.get(square);
+    if (was?.version === version && was.asked === asked) return was;
+    const layers: Patch[][] = LAYERS.map(() => []);
+    for (const p of square.patches) {
+      if (shown(p)) layers[layerOf.get(p.kind)!].push(p);
+    }
+    const sorted = {
+      version,
+      asked,
+      spans: square.spans.filter(shown),
+      layers,
+      things: square.things.filter(shown),
+    };
+    this.sortedSquares.set(square, sorted);
+    return sorted;
   }
 
   /** The ground, darkened by the night with the rest of the land. */

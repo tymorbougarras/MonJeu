@@ -20,6 +20,7 @@ import {
 import { translateText } from "../../Utils";
 import type { GunSquare } from "../frame/derive/GunWaters";
 import type { SpiralRibbon } from "../frame/SpiralTrails";
+import { unitsOfType } from "../frame/UnitStates";
 import type {
   AttackRingInput,
   BonusEvent,
@@ -51,6 +52,7 @@ import {
   PlayerTypeEnum,
   UT_AIRCRAFT_CARRIER,
   UT_CRUISE_MISSILE,
+  UT_DEFENSE_POST,
   UT_WARSHIP,
 } from "../types";
 import { Camera } from "./Camera";
@@ -1247,6 +1249,9 @@ export class GPURenderer {
     this.placesPass.railsLaid(dirtyRowMin, dirtyRowMax);
   }
 
+  /** Convoys that reached their port with the last units placed. */
+  private landed: DeadUnitFx[] = [];
+
   updateUnits(units: Map<number, UnitState>, gameTick: number): void {
     if (gameTick !== this.sunTick) {
       this.sunTick = gameTick;
@@ -1256,12 +1261,25 @@ export class GPURenderer {
     this.frameTick++;
     this.unitPass.setFrameTick(this.frameTick);
     const { guests, landed } = this.convoys.at(gameTick);
+    this.landed = landed;
     this.unitPass.setGuests(guests);
     this.unitPass.updateUnits(units, gameTick);
-    if (landed.length > 0) this.effects.applyDeadUnits(landed);
-    if (gameTick !== this.effectsTick) {
-      this.effectsTick = gameTick;
-      this.effects.tick(units, gameTick);
+    this.barPass.updateBars(units);
+  }
+
+  /** Fronts, wakes, launches: once updateUnits() has placed the units. */
+  playEffects(units: Map<number, UnitState>, gameTick: number): void {
+    if (this.landed.length > 0) this.effects.applyDeadUnits(this.landed);
+    this.landed = [];
+    if (gameTick === this.effectsTick) return;
+    this.effectsTick = gameTick;
+    this.effects.tick(units, gameTick);
+  }
+
+  /** What goes by the units and by the effects' fronts, after playEffects(). */
+  followUnits(units: Map<number, UnitState>, gameTick: number): void {
+    if (gameTick !== this.followedTick) {
+      this.followedTick = gameTick;
       this.bridgePass.update(units, gameTick);
       this.tracesPass.tick(gameTick, this.effects.director.stretches);
       this.countriesPass.tick(
@@ -1280,7 +1298,6 @@ export class GPURenderer {
     if (switched || this.placesPass.isLevyNews(gameTick)) {
       this.placesPass.update(units, gameTick);
     }
-    this.barPass.updateBars(units);
     this.pointLightPass.updateLights(units, gameTick);
     this.heatManager.decayHeat();
   }
@@ -1324,14 +1341,13 @@ export class GPURenderer {
   updateStructures(units: Map<number, UnitState>): void {
     this.lastStructures = units;
     this.structurePass.updateStructures(units, this.sunTick);
-    this.placesPass.update(units, this.sunTick);
     this.structureLevelPass.updateStructures(units);
     this.samRadiusPass.updateStructures(units);
     this.unitPass.setStructures(units);
     const posts: { x: number; y: number; ownerID: number }[] = [];
     const w = this.mapW;
-    for (const u of units.values()) {
-      if (u.unitType === "Defense Post" && !u.underConstruction && u.isActive) {
+    for (const u of unitsOfType(units, UT_DEFENSE_POST)) {
+      if (!u.underConstruction && u.isActive) {
         posts.push({
           x: u.pos % w,
           y: (u.pos - (u.pos % w)) / w,
@@ -1340,6 +1356,11 @@ export class GPURenderer {
       }
     }
     this.defenseCoveragePass.updateDefensePosts(posts);
+  }
+
+  /** What grows around the buildings, on the ground. */
+  updatePlaces(units: Map<number, UnitState>): void {
+    this.placesPass.update(units, this.sunTick);
   }
 
   applyDeadUnits(deadUnits: DeadUnitFx[]): void {
@@ -2103,6 +2124,7 @@ export class GPURenderer {
   }
 
   private renderFrame(): void {
+    this.lit = this.isLightCompositingActive();
     this.terrainPass.prepare();
     const pose = this.globePose;
     if (pose === null) {
@@ -2131,11 +2153,11 @@ export class GPURenderer {
       this.beastsPass.prepare(
         view,
         this.screenZoom(),
-        this.nightCompositePass.daylight(this.isLightCompositingActive()),
+        this.nightCompositePass.daylight(this.lit),
       );
     }
     const compositingActive =
-      this.isLightCompositingActive() &&
+      this.lit &&
       !this.nightCompositePass.isFullDayInView(cam, this.mapW, this.mapH);
 
     // Choosing where to start, or reading who is who: a clear sky. Only the
@@ -2148,7 +2170,7 @@ export class GPURenderer {
         this.camera.getWorldBounds(0, this.effectBounds),
         this.gameSeconds(),
         { seasons: this.config.seasons(), shift: this.config.seasonShift() },
-        this.nightCompositePass.daylight(this.isLightCompositingActive()),
+        this.nightCompositePass.daylight(this.lit),
       );
     }
 
@@ -2229,11 +2251,12 @@ export class GPURenderer {
     toScreen(this.gl, scene.viewW, scene.viewH, () => globe.draw(scene));
   }
 
+  /** Whether this frame has a night. */
+  private lit = false;
+
   /** 1 by day, 0 by night, for the tile at (x, y). */
   private dayAt(x: number, y: number): number {
-    const light = this.nightCompositePass.daylight(
-      this.isLightCompositingActive(),
-    );
+    const light = this.nightCompositePass.daylight(this.lit);
     return lightAt(light, x / this.mapW, y / this.mapH);
   }
 
@@ -2266,6 +2289,7 @@ export class GPURenderer {
   private sunTick = 0;
   /** The last tick the effects lived through (a frame can repeat one). */
   private effectsTick = -1;
+  private followedTick = -1;
   private sunTickAt = performance.now();
   private gameSeconds(): number {
     const since = Math.min(1, (performance.now() - this.sunTickAt) / 100);
@@ -2336,7 +2360,7 @@ export class GPURenderer {
         this.screenZoom(),
         this.inView(),
         this.gameSeconds(),
-        this.nightCompositePass.daylight(this.isLightCompositingActive()),
+        this.nightCompositePass.daylight(this.lit),
       );
     }
   }
@@ -2391,7 +2415,7 @@ export class GPURenderer {
         cam,
         this.screenZoom(),
         this.effectsTick,
-        this.nightCompositePass.daylight(this.isLightCompositingActive()),
+        this.nightCompositePass.daylight(this.lit),
       );
     }
     if (!this.altView) {
@@ -2422,7 +2446,7 @@ export class GPURenderer {
     this.beastsPass.draw(cam);
     this.placesPass.drawStanding(
       cam,
-      this.nightCompositePass.daylight(this.isLightCompositingActive()),
+      this.nightCompositePass.daylight(this.lit),
       this.gameSeconds(),
       this.influences,
     );
@@ -2431,7 +2455,7 @@ export class GPURenderer {
         cam,
         this.screenZoom(),
         this.gameSeconds(),
-        this.nightCompositePass.daylight(this.isLightCompositingActive()),
+        this.nightCompositePass.daylight(this.lit),
       );
     }
     if (this.skinZoom === null && !this.altView && !this.inSpawnPhase) {
@@ -2453,7 +2477,7 @@ export class GPURenderer {
     this.bridgePass.draw(
       cam,
       this.screenZoom(),
-      this.nightCompositePass.daylight(this.isLightCompositingActive()),
+      this.nightCompositePass.daylight(this.lit),
       this.gameSeconds(),
     );
     if (pe.falloutBloom && this.lights)

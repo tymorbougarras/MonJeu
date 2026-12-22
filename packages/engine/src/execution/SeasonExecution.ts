@@ -244,6 +244,8 @@ export class SeasonExecution implements Execution {
   }
 
   snapshot(_w: SnapshotWriter): ExecRecord {
+    // Not begun yet while countries choose where to start.
+    const decks = this.mg === null ? [] : [...iceDecks(this.mg).held()];
     return SeasonSnapshot.write({
       initialized: this.mg !== null,
       caught: [...this.caught],
@@ -251,11 +253,7 @@ export class SeasonExecution implements Execution {
       fronts: [...this.fronts].flatMap(([me, told]) =>
         [...told].flatMap(([other, lasts]) => [me, other, lasts ? 1 : 0]),
       ),
-      decks: [...iceDecks(this.mg!).held()].flatMap((d) => [
-        d.near,
-        d.far,
-        d.holder,
-      ]),
+      decks: decks.flatMap((d) => [d.near, d.far, d.holder]),
     });
   }
 

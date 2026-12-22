@@ -1,0 +1,119 @@
+/* Words beside an icon: the middle of the capitals on the middle of the icon,
+   to half a pixel, on a fine screen and on an ordinary one.
+
+   A browser rounds the letters' box to whole pixels, gives half of what the
+   line has left over to the top, rounded DOWN, and an ordinary screen can only
+   draw letters on a whole pixel. Icons and buttons have even heights, so a line
+   of 21px puts the words on a half pixel there: they jump by one, and the icon
+   looks too high or too low. So: an EVEN height in whole pixels, never a
+   multiple such as 1.5, and not these sizes, which are more than half a pixel
+   off on an even line whatever is done:
+
+     Inter      12.5  18  19        Fraunces   none
+     Courier    13  19              Elite      11  13.5  19
+     Grotesk    13  13.5  16  19    JetBrains  12.5  13  16  18  19
+
+   (a size of that list that cannot change takes an odd line instead: right on
+   a fine screen, up to one pixel off on an ordinary one). A new label beside an
+   icon that changes its size or its font goes here; the test panel's are in
+   hud-cheats.css. */
+
+/* ---- home ---- */
+:root[data-da] :is(.da-home-sec, .da-nav-btn, .da-home-chips .da-chip) {
+  line-height: 20px;
+}
+:root[data-da="atlas"] .da-home-tuto {
+  line-height: 20px;
+}
+:root[data-da] .sn-country-item {
+  line-height: 22px;
+}
+:root[data-da="crise"] :is(.da-home-chips .da-chip, .da-home-tuto) {
+  font-size: 12px;
+  line-height: 18px;
+}
+:root[data-da] .sov-help h3 {
+  font-size: 20px;
+  line-height: 24px;
+}
+
+/* ---- the bars ---- */
+:root[data-da] body.in-game .ops-btn {
+  line-height: 20px;
+}
+:root[data-da="dossier"] sov-top-stats .sov-nation-v {
+  line-height: 18px;
+}
+:root[data-da="crise"] sov-top-stats .sov-nation-v {
+  font-size: 17px;
+  line-height: 18px;
+}
+:root[data-da="crise"] sov-top-stats .sov-nation-v small {
+  line-height: 16px;
+}
+:root[data-da] sov-ranking :is(.sov-rank-head, .sov-rank-name) {
+  line-height: 20px;
+}
+:root[data-da="crise"] sov-ranking .sov-rank-name {
+  line-height: 21px;
+}
+:root[data-da] sov-objective .sov-goal-btn > b {
+  line-height: 21px;
+}
+:root:is([data-da="dossier"], [data-da="crise"])
+  sov-objective
+  .sov-goal-btn
+  > b {
+  line-height: 20px;
+}
+:root[data-da] body.in-game .ops-key {
+  line-height: 12px;
+}
+
+/* ---- the lists ---- */
+:root[data-da] body.in-game .sov-fly-list .unit-display-price {
+  line-height: 14px;
+}
+:root[data-da] body.in-game .sov-fly-more {
+  line-height: 17px;
+}
+:root:is([data-da="dossier"], [data-da="crise"]) body.in-game .sov-fly-more {
+  line-height: 16px;
+}
+:root[data-da] body.in-game .ops-row-price {
+  line-height: 13px;
+}
+:root[data-da="dossier"] body.in-game .ops-row-price {
+  line-height: 12px;
+}
+
+/* ---- the cards ---- */
+:root[data-da] player-info-overlay .sov-hc-stat b {
+  line-height: 16px;
+}
+:root:is([data-da="dossier"], [data-da="crise"])
+  player-info-overlay
+  .sov-unit-facts
+  > span {
+  line-height: 16px;
+}
+:root[data-da] player-panel [role="status"].h-6 > span {
+  line-height: 16px;
+}
+:root[data-da="crise"] player-panel [role="status"].h-6 > span {
+  font-size: 12.5px;
+}
+:root[data-da] player-panel h2.text-lg {
+  font-size: 17px;
+  line-height: 26px;
+}
+:root:is([data-da="dossier"], [data-da="crise"]) player-panel h2.text-lg {
+  font-size: 18px;
+  line-height: 28px;
+}
+:root[data-da] heads-up-message .sov-banner {
+  line-height: 20px;
+}
+:root[data-da="crise"] heads-up-message .sov-banner {
+  font-size: 13.5px;
+}

@@ -1,4 +1,5 @@
 import { WIN_LEAD_TENTHS } from "@sovnation/engine-lib/configuration/Config";
+import { renderNumber } from "@sovnation/engine-lib/Format";
 import {
   CARRIER_WAIT_SHARE,
   ENDGAME_MINUTE,
@@ -11,10 +12,13 @@ import {
 } from "@sovnation/engine-lib/game/Balance";
 import { BLOCKADE_SHIPS } from "@sovnation/engine-lib/game/Blockade";
 import { EMP_OFF_TICKS, EMP_RANGE } from "@sovnation/engine-lib/game/EmpRules";
+import { FOOT_SPAN } from "@sovnation/engine-lib/game/FootWays";
+import { HARVEST_GOLD } from "@sovnation/engine-lib/game/Harvest";
 import {
   INFLUENCE_TICKS,
   LOST_LAND_TICKS,
 } from "@sovnation/engine-lib/game/InfluenceRules";
+import { YEAR_TICKS } from "@sovnation/engine-lib/game/Seasons";
 import {
   ASSAULT_PLANES,
   BOMBER_RANGE,
@@ -194,6 +198,15 @@ export class HelpModal extends BaseModal {
         this.say("gold.trade", { ships: TRADE_SHIP_CAP }),
         this.say("gold.full"),
         this.say("gold.price"),
+      ])}
+      ${this.chapter("seasons", "snowflake", [
+        this.say("seasons.year", { minutes: YEAR_TICKS / 600 }),
+        this.say("seasons.ice", { tiles: FOOT_SPAN + 1 }),
+        this.say("seasons.open"),
+        this.say("seasons.ground"),
+        this.say("seasons.monsoon"),
+        this.say("seasons.harvest", { gold: renderNumber(HARVEST_GOLD) }),
+        this.say("seasons.weather"),
       ])}
       ${this.chapter("nations", "nation", [
         this.say("nations.moods"),

@@ -2506,6 +2506,7 @@
     "end": "Results",
     "exit": "Quit",
     "fullscreen": "Full screen",
+    "month": "{month} in the game (a year lasts {minutes} minutes). Winter freezes the northern seas, the summer monsoon floods Asia's rivers.",
     "pause": "Pause",
     "resume": "Resume",
     "settings": "Settings",
@@ -2531,6 +2532,7 @@
     "nations": "Nations: ",
     "overtime": "Overtime after (minutes)",
     "random_spawn": "Random spawn",
+    "seasons": "Seasons: ice, monsoons, storms",
     "start": "Start Game",
     "starting": "Starting…",
     "starting_gold": "Starting Gold (Millions)",
@@ -2775,6 +2777,16 @@
       "orders": "The Operations panel ({key}) gives orders to the whole fleet, and starts everything below.",
       "title": "The sea",
       "triangle": "The carrier rules the sea: two submarines, or some ten warships, are what it takes to sink it. Warships hunt submarines."
+    },
+    "seasons": {
+      "ground": "Snow makes attacks cost more soldiers, mud slows everybody down.",
+      "harvest": "Once a year, at the end of the summer, each farm brings in {gold} gold per level. A drought, a flood or a fire can ruin its harvest.",
+      "ice": "In winter the northern seas and rivers freeze: ships are caught and ports shut, but armies walk over the ice wherever it is less than {tiles} squares wide. You are told 30 seconds before the thaw, which turns them back.",
+      "monsoon": "The monsoon drowns the banks of the great rivers, in Asia from June to September, in the Amazon from March to June, never in the first year. Nobody attacks across them on foot: you have to land.",
+      "open": "To open the ice, bomb it, or send an aircraft carrier (a wide channel, at full speed) or a warship (a narrow one, slowly). It stays open until the next winter.",
+      "title": "The seasons",
+      "weather": "Droughts empty rivers, and armies walk across. Freak cold closes straits. Sandstorms and fires stop attacks, storms damage ships. A message warns those they touch.",
+      "year": "A year lasts {minutes} minutes and the game begins in April. The month shows under the clock."
     },
     "start": {
       "attack": "Attack the weakest one, and keep enough troops for the others. A bare border invites everybody.",

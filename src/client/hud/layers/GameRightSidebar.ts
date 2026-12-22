@@ -1,5 +1,6 @@
 import { GameType } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import { YEAR_TICKS } from "@sovnation/engine-lib/game/Seasons";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { html, LitElement } from "lit";
 import { customElement, state } from "lit/decorators.js";
@@ -10,6 +11,7 @@ import "../../components/OvertimePanel";
 import type { OfIconName } from "../../components/OfIcon";
 import { Controller } from "../../Controller";
 import { isDesktopShell } from "../../DesktopShell";
+import { monthAt, monthName } from "../../GameMonth";
 import { gamePortal } from "../../GamePortal";
 import { showInGameAlert, showInGameConfirm } from "../../InGameModal";
 import "../../components/OfIcon";
@@ -381,6 +383,21 @@ export class GameRightSidebar extends LitElement implements Controller {
     </button>`;
   }
 
+  /** SovNation: the month it is on the map, for whoever watches for the ice. */
+  private month() {
+    const config = this.game.config();
+    if (!config.seasons()) return "";
+    const month = monthAt(this.game.ticks(), config.seasonShift());
+    return html`<span
+      class="sov-month"
+      title=${translateText("game_right_sidebar.month", {
+        month: monthName(month),
+        minutes: YEAR_TICKS / 600,
+      })}
+      >${monthName(month)}</span
+    >`;
+  }
+
   render() {
     if (this.game === undefined) return html``;
 
@@ -455,7 +472,7 @@ export class GameRightSidebar extends LitElement implements Controller {
         >
           <!-- In-game time -->
           <div data-game-timer class=${timerClass}>
-            ${this.secondsToHms(this.timer)}
+            ${this.secondsToHms(this.timer)} ${this.month()}
           </div>
 
           <!-- Buttons -->

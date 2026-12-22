@@ -33,6 +33,18 @@ const SAVING_SHARE: Record<Difficulty, number> = {
   [Difficulty.Impossible]: 0.6,
 };
 
+/**
+ * Same for a MIRV, dearer than all the rest: at the share above it took the
+ * greatest nations up to twenty minutes, and they had lost the silo, the
+ * target or the income long before.
+ */
+const MIRV_SAVING_SHARE: Record<Difficulty, number> = {
+  [Difficulty.Easy]: 0.6,
+  [Difficulty.Medium]: 0.6,
+  [Difficulty.Hard]: 0.7,
+  [Difficulty.Impossible]: 0.75,
+};
+
 /** Share of income set aside for nukes at a runaway leader, up to a hydrogen bomb's price, keyed by difficulty */
 export const RUNAWAY_NUKE_FUND_SHARE: Record<Difficulty, number> = {
   [Difficulty.Easy]: 0,
@@ -44,6 +56,8 @@ export const RUNAWAY_NUKE_FUND_SHARE: Record<Difficulty, number> = {
 /** The goal that stands for bombs in general, saved up for by NationStructureBehavior. */
 const BOMBS = UnitType.AtomBomb;
 const BOMBS_WEIGHT = 2;
+/** Same while a runaway leader is there to bomb and a hydrogen bomb is out of reach. */
+const LEADER_BOMBS_WEIGHT = 4;
 /** Odds of saving up for a hydrogen bomb, next to the ships and planes, keyed by difficulty. */
 const HYDROGEN_WEIGHT: Record<Difficulty, number> = {
   [Difficulty.Easy]: 1,
@@ -53,7 +67,7 @@ const HYDROGEN_WEIGHT: Record<Difficulty, number> = {
 };
 /** Only nations that earn a hydrogen bomb in this many minutes save up for one. */
 const HYDROGEN_REACH_MINUTES = 6;
-/** Same for one at the leader; the others go on with atom bombs. */
+/** Same for one at the leader; the others go on with atom bombs, between their other goals. */
 const LEADER_HYDROGEN_REACH_MINUTES = 4;
 /**
  * Odds of saving up for a MIRV, next to the ships and planes, keyed by
@@ -108,8 +122,17 @@ const SHIELD_FIRST_MINUTES: Record<Difficulty, number> = {
 const GOAL_TICKS = 10 * 600;
 /** Bombs leave room for the rest sooner. */
 const BOMBS_TICKS = 3 * 600;
-/** With this share (1 in N) of its price aside, a ship, a plane or a MIRV is never dropped for something else. */
+/** With this share (1 in N) of its price aside, a ship, a plane, a hydrogen bomb or a MIRV is never dropped for something else. */
 const KEPT_GOAL_FUND = 6n;
+/**
+ * How long such a MIRV is kept without a silo, or anyone in sight to launch it
+ * at: the first bomb on its only silo, or a truce with the only rival, used
+ * to end it, and all was spent.
+ */
+const MIRV_PATIENCE_TICKS = GOAL_TICKS;
+
+/** Whether there is someone to launch a MIRV at is slow to tell: a nation goes by its last look this long. */
+const MIRV_SIGHT_TICKS = 150;
 
 /** An order is paid for a tick or two after it is given (ConstructionExecution). */
 const ORDER_TICKS = 5;
@@ -127,10 +150,11 @@ const HEAVY_ATTACK_RATIO: Record<Difficulty, number> = {
 };
 
 /**
- * What a nation saves up for. It has ONE goal at a time: the bombs for a
- * runaway leader before anything else, then its first SAM launcher and its
- * first missile silo once the endgame is near, else one drawn among the ships
- * and planes it wants (NationNavalGoals) and more bombs. While a goal holds, a share of the
+ * What a nation saves up for. It has ONE goal at a time: the hydrogen bomb for
+ * a runaway leader before anything else, if it earns enough, then its first SAM
+ * launcher and its first missile silo once the endgame is near, else one drawn
+ * among the ships and planes it wants (NationNavalGoals) and more bombs, atom
+ * bombs for that leader above all. While a goal holds, a share of the
  * income goes to it, and whoever spends the nation's gold asks budget() how
  * much of it is theirs: without that, a rich nation's fleet takes it all.
  */
@@ -144,6 +168,8 @@ export class NationSavings implements NukeFund {
   private earned: Gold | null = null;
   /** How many of its goal it had when it ordered one more, and when. */
   private ordered: { count: number; at: number } | null = null;
+  /** Whether it had someone to launch a MIRV at, and when it looked. */
+  private mirvSight: { seen: boolean; at: number } | null = null;
 
   constructor(
     private random: PseudoRandom,
@@ -159,6 +185,7 @@ export class NationSavings implements NukeFund {
       forLeader: this.forLeader,
       earned: this.earned,
       ordered: this.ordered,
+      mirvSight: this.mirvSight,
     };
   }
 
@@ -169,6 +196,7 @@ export class NationSavings implements NukeFund {
     this.forLeader = s.forLeader ?? s.goalType === UnitType.HydrogenBomb;
     this.earned = s.earned;
     this.ordered = s.ordered ?? null;
+    this.mirvSight = s.mirvSight ?? null;
   }
 
   /** What it saves for, or null. */
@@ -204,14 +232,24 @@ export class NationSavings implements NukeFund {
   }
 
   /** Whether it saves up for a bomb of this very type, for anyone it likes. */
-  savesForBomb(type: NukeType): boolean {
+  savesForBomb(type: NukeType | UnitType.MIRV): boolean {
     return type === this.goalType && !this.forLeader;
+  }
+
+  /** Whether the gold set aside may pay for a `type`: its goal, or the silo its MIRV would leave from. */
+  paysFor(type: UnitType): boolean {
+    return (
+      type === this.goalType ||
+      (type === UnitType.MissileSilo &&
+        this.goalType === UnitType.MIRV &&
+        this.player.unitsOwned(type) === 0)
+    );
   }
 
   /** The gold it may spend on `type`: all of it for its goal, else what isn't set aside. */
   budget(type: UnitType): Gold {
     const gold = this.player.gold();
-    return type === this.goalType ? gold : gold - this.nukeFund();
+    return this.paysFor(type) ? gold : gold - this.nukeFund();
   }
 
   /**
@@ -275,14 +313,26 @@ export class NationSavings implements NukeFund {
 
     let price = leaderBomb;
     let share = RUNAWAY_NUKE_FUND_SHARE[difficulty];
-    // A MIRV well under way is kept: it hurts a leader more than any bomb.
-    this.forLeader = leaderBomb > 0n && !this.keepsMirvGoal();
+    // A MIRV well under way is kept: it hurts a leader more than any bomb. The
+    // poorer nations have atom bombs among their goals instead: they saved all
+    // game long for a hydrogen bomb that never came, and for nothing else.
+    this.forLeader =
+      leaderBomb > 0n &&
+      this.priceWithinReach(
+        UnitType.HydrogenBomb,
+        LEADER_HYDROGEN_REACH_MINUTES,
+      ) > 0n &&
+      !this.keepsMirvGoal() &&
+      !this.keepsStartedGoal(bombsSoon);
     if (this.forLeader) {
       this.goalType = UnitType.HydrogenBomb;
       this.goalSince = this.game.ticks();
     } else {
-      price = this.pickGoal(bombsSoon);
-      share = SAVING_SHARE[difficulty];
+      price = this.pickGoal(bombsSoon, leaderBomb > 0n);
+      share =
+        this.goalType === UnitType.MIRV
+          ? MIRV_SAVING_SHARE[difficulty]
+          : SAVING_SHARE[difficulty];
     }
     if (price === 0n) {
       this.fund = 0n;
@@ -363,16 +413,37 @@ export class NationSavings implements NukeFund {
     return this.game.unitInfo(type).cost(this.game, this.player);
   }
 
-  /** Keeps the goal it has while it stands, else draws one. Returns its price, 0 for none. */
-  private pickGoal(bombsSoon: boolean): Gold {
+  /** Whether its ship, its plane or its first SAM launcher is paid for enough to come before the leader. */
+  private keepsStartedGoal(bombsSoon: boolean): boolean {
+    const { game, player, goalType: type } = this;
+    if (type === null || this.fund * KEPT_GOAL_FUND < this.price(type)) {
+      return false;
+    }
+    return type === UnitType.SAMLauncher
+      ? bombsSoon && this.firstShield() !== null
+      : navalGoals(game, player, type).some((g) => g.type === type);
+  }
+
+  /**
+   * Keeps the goal it has while it stands, else draws one. Returns its price, 0 for none.
+   *
+   * @param leader whether there is a runaway leader to bomb
+   */
+  private pickGoal(bombsSoon: boolean, leader: boolean): Gold {
     const now = this.game.ticks();
     const goals = navalGoals(this.game, this.player, this.goalType);
     const shield = bombsSoon ? this.firstShield() : null;
     if (shield !== null) goals.push(shield);
     if (this.keepsMirvGoal()) return this.price(UnitType.MIRV);
+    const armed = bombsSoon && this.player.unitsOwned(UnitType.MissileSilo) > 0;
+    const hydrogen = armed ? this.hydrogenBomb() : null;
+    if (hydrogen !== null) goals.push(hydrogen);
     const started = goals.find((g) => g.type === this.goalType);
     if (started !== undefined && this.fund * KEPT_GOAL_FUND >= started.price) {
-      return started.price;
+      if (started !== hydrogen) return started.price;
+      // One paid for may find nothing worth it: it waits ten minutes, no more
+      if (this.fund < started.price) this.goalSince = now;
+      if (now - this.goalSince < GOAL_TICKS) return started.price;
     }
     const first = bombsSoon ? this.firstBuilding(shield) : null;
     if (first !== null) {
@@ -382,18 +453,16 @@ export class NationSavings implements NukeFund {
       }
       return first.price;
     }
-    const armed = bombsSoon && this.player.unitsOwned(UnitType.MissileSilo) > 0;
-    const hydrogen = armed ? this.hydrogenBomb() : null;
-    if (hydrogen !== null) goals.push(hydrogen);
     const mirv = armed ? this.mirv() : null;
     if (mirv !== null) goals.push(mirv);
-    if (goals.length === 0) {
+    if (goals.length === 0 && !(armed && leader)) {
       this.goalType = null;
       return 0n;
     }
     if (armed) {
       const price = this.price(BOMBS);
-      goals.push({ type: BOMBS, price, weight: BOMBS_WEIGHT });
+      const weight = leader ? LEADER_BOMBS_WEIGHT : BOMBS_WEIGHT;
+      goals.push({ type: BOMBS, price, weight });
     }
     const held = goals.find((g) => g.type === this.goalType);
     if (
@@ -427,22 +496,22 @@ export class NationSavings implements NukeFund {
 
   /** A MIRV, for the greatest nations, while there is someone to launch it at. */
   private mirv(): SavingGoal | null {
-    const { game, player } = this;
+    const { game } = this;
     const config = game.config();
     const type = UnitType.MIRV;
     if (config.isUnitDisabled(type)) return null;
     const { difficulty } = config.gameConfig();
     const price = this.priceWithinReach(type, MIRV_REACH_MINUTES[difficulty]);
     // Whom it would hit is slow to tell: only the few that can pay ask
-    return price > 0n && mirvTargetInSight(game, player) !== null
+    return price > 0n && this.seesMirvTarget()
       ? { type, price, weight: MIRV_WEIGHT[difficulty] }
       : null;
   }
 
   /**
-   * Whether it has set enough aside for a MIRV to go on with it: someone is
-   * still there to hit, and the rest is within reach. Others launching theirs
-   * raise the price meanwhile.
+   * Whether it has set enough aside for a MIRV to go on with it: it had a silo
+   * and someone to hit not long ago, and the rest is within reach. Others
+   * launching theirs raise the price meanwhile.
    */
   private keepsMirvGoal(): boolean {
     const { game, player, fund } = this;
@@ -451,12 +520,28 @@ export class NationSavings implements NukeFund {
     const { difficulty } = game.config().gameConfig();
     const reach =
       incomePerMinute(game, player) * MIRV_REACH_MINUTES[difficulty];
-    return (
-      fund * KEPT_GOAL_FUND >= price &&
-      Number(price - fund) <= reach &&
-      player.unitsOwned(UnitType.MissileSilo) > 0 &&
-      mirvTargetInSight(game, player) !== null
-    );
+    if (fund * KEPT_GOAL_FUND < price || Number(price - fund) > reach) {
+      return false;
+    }
+    const now = game.ticks();
+    if (player.unitsOwned(UnitType.MissileSilo) > 0 && this.seesMirvTarget()) {
+      this.goalSince = now;
+    }
+    return now - this.goalSince < MIRV_PATIENCE_TICKS;
+  }
+
+  private seesMirvTarget(): boolean {
+    const now = this.game.ticks();
+    if (
+      this.mirvSight === null ||
+      now - this.mirvSight.at >= MIRV_SIGHT_TICKS
+    ) {
+      this.mirvSight = {
+        seen: mirvTargetInSight(this.game, this.player) !== null,
+        at: now,
+      };
+    }
+    return this.mirvSight.seen;
   }
 
   private underHeavyAttack(): boolean {
@@ -479,5 +564,7 @@ export const NationSavingsSchema = z.object({
   earned: z.bigint().nullable(),
   // Absent in snapshots from before orders were followed to their payment.
   ordered: z.object({ count: zInt(), at: zInt() }).nullable().optional(),
+  // Absent in snapshots from before it was looked up now and then only.
+  mirvSight: z.object({ seen: z.boolean(), at: zInt() }).nullable().optional(),
 });
 export type NationSavingsState = z.infer<typeof NationSavingsSchema>;

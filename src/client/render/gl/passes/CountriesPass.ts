@@ -4,6 +4,7 @@
  * ones, cranes beside the great cities (BuildingSites.ts).
  */
 
+import { unitsOfType } from "../../frame/UnitStates";
 import { type UnitState, UT_CITY } from "../../types";
 import { BuildingSites, type City } from "../countries/BuildingSites";
 import { CRANE, cranePixels } from "../countries/crane";
@@ -142,9 +143,8 @@ export class CountriesPass {
   }
 
   private *cities(units: ReadonlyMap<number, UnitState>): Generator<City> {
-    for (const u of units.values()) {
-      if (u.unitType !== UT_CITY || !u.isActive || u.underConstruction)
-        continue;
+    for (const u of unitsOfType(units, UT_CITY)) {
+      if (!u.isActive || u.underConstruction) continue;
       const x = u.pos % this.mapW;
       const y = (u.pos - x) / this.mapW;
       yield { id: u.id, x, y, owner: u.ownerID, level: u.level };
