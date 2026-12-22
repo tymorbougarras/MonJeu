@@ -8,6 +8,7 @@ import { zInt } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Game, Player } from "../../game/Game";
 import { UnitTypeSchema } from "../../snapshot/CommonSchemas";
+import { mirvTargetInSight } from "./NationMIRVBehavior";
 import { navalGoals } from "./NationNavalGoals";
 import type { NukeType } from "./NationNukePlanning";
 import { incomePerMinute, type NukeFund } from "./NationUtils";
@@ -54,6 +55,26 @@ const HYDROGEN_WEIGHT: Record<Difficulty, number> = {
 const HYDROGEN_REACH_MINUTES = 6;
 /** Same for one at the leader; the others go on with atom bombs. */
 const LEADER_HYDROGEN_REACH_MINUTES = 4;
+/**
+ * Odds of saving up for a MIRV, next to the ships and planes, keyed by
+ * difficulty. Without a fund the greatest nations spent it all long before.
+ */
+const MIRV_WEIGHT: Record<Difficulty, number> = {
+  [Difficulty.Easy]: 3,
+  [Difficulty.Medium]: 4,
+  [Difficulty.Hard]: 5,
+  [Difficulty.Impossible]: 6,
+};
+/**
+ * Only nations that earn a MIRV in this many minutes save up for one, keyed
+ * by difficulty: the two or three greatest. They are poorer on Easy.
+ */
+const MIRV_REACH_MINUTES: Record<Difficulty, number> = {
+  [Difficulty.Easy]: 10,
+  [Difficulty.Medium]: 8,
+  [Difficulty.Hard]: 8,
+  [Difficulty.Impossible]: 8,
+};
 /** Cities it has before it thinks of a silo. */
 const CITIES_BEFORE_SILO = 3;
 /** A first silo, or SAM launcher, that takes longer than this many minutes of income to pay for waits. */
@@ -87,7 +108,7 @@ const SHIELD_FIRST_MINUTES: Record<Difficulty, number> = {
 const GOAL_TICKS = 10 * 600;
 /** Bombs leave room for the rest sooner. */
 const BOMBS_TICKS = 3 * 600;
-/** With this share (1 in N) of its price aside, a ship or a plane is never dropped for something else. */
+/** With this share (1 in N) of its price aside, a ship, a plane or a MIRV is never dropped for something else. */
 const KEPT_GOAL_FUND = 6n;
 
 /** An order is paid for a tick or two after it is given (ConstructionExecution). */
@@ -254,7 +275,8 @@ export class NationSavings implements NukeFund {
 
     let price = leaderBomb;
     let share = RUNAWAY_NUKE_FUND_SHARE[difficulty];
-    this.forLeader = leaderBomb > 0n;
+    // A MIRV well under way is kept: it hurts a leader more than any bomb.
+    this.forLeader = leaderBomb > 0n && !this.keepsMirvGoal();
     if (this.forLeader) {
       this.goalType = UnitType.HydrogenBomb;
       this.goalSince = this.game.ticks();
@@ -347,6 +369,7 @@ export class NationSavings implements NukeFund {
     const goals = navalGoals(this.game, this.player, this.goalType);
     const shield = bombsSoon ? this.firstShield() : null;
     if (shield !== null) goals.push(shield);
+    if (this.keepsMirvGoal()) return this.price(UnitType.MIRV);
     const started = goals.find((g) => g.type === this.goalType);
     if (started !== undefined && this.fund * KEPT_GOAL_FUND >= started.price) {
       return started.price;
@@ -362,6 +385,8 @@ export class NationSavings implements NukeFund {
     const armed = bombsSoon && this.player.unitsOwned(UnitType.MissileSilo) > 0;
     const hydrogen = armed ? this.hydrogenBomb() : null;
     if (hydrogen !== null) goals.push(hydrogen);
+    const mirv = armed ? this.mirv() : null;
+    if (mirv !== null) goals.push(mirv);
     if (goals.length === 0) {
       this.goalType = null;
       return 0n;
@@ -398,6 +423,40 @@ export class NationSavings implements NukeFund {
     return price > 0n
       ? { type, price, weight: HYDROGEN_WEIGHT[difficulty] }
       : null;
+  }
+
+  /** A MIRV, for the greatest nations, while there is someone to launch it at. */
+  private mirv(): SavingGoal | null {
+    const { game, player } = this;
+    const config = game.config();
+    const type = UnitType.MIRV;
+    if (config.isUnitDisabled(type)) return null;
+    const { difficulty } = config.gameConfig();
+    const price = this.priceWithinReach(type, MIRV_REACH_MINUTES[difficulty]);
+    // Whom it would hit is slow to tell: only the few that can pay ask
+    return price > 0n && mirvTargetInSight(game, player) !== null
+      ? { type, price, weight: MIRV_WEIGHT[difficulty] }
+      : null;
+  }
+
+  /**
+   * Whether it has set enough aside for a MIRV to go on with it: someone is
+   * still there to hit, and the rest is within reach. Others launching theirs
+   * raise the price meanwhile.
+   */
+  private keepsMirvGoal(): boolean {
+    const { game, player, fund } = this;
+    if (this.goalType !== UnitType.MIRV) return false;
+    const price = this.price(UnitType.MIRV);
+    const { difficulty } = game.config().gameConfig();
+    const reach =
+      incomePerMinute(game, player) * MIRV_REACH_MINUTES[difficulty];
+    return (
+      fund * KEPT_GOAL_FUND >= price &&
+      Number(price - fund) <= reach &&
+      player.unitsOwned(UnitType.MissileSilo) > 0 &&
+      mirvTargetInSight(game, player) !== null
+    );
   }
 
   private underHeavyAttack(): boolean {

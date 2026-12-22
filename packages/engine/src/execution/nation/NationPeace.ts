@@ -295,17 +295,20 @@ export function answerOffers(
 
 /**
  * Asks for peace in the war it most wants out of, one country at a time.
- * Called at each of its decisions.
+ * Called at each of its decisions. Two nations don't settle while either
+ * fights a person: the army it freed would all go against them.
  */
 export function seekPeace(game: Game, me: Player, stance: NationStance): void {
   const wars = game.wars();
   const now = game.ticks();
   let best: Player | null = null;
   let bestMind: PeaceMind | null = null;
+  const busy = fightsPerson(game, me);
   for (const id of wars.enemiesOf(me)) {
     const other = game.playerBySmallID(id) as Player;
     const war = wars.between(me, other)!;
     const person = other.type() === PlayerType.Human;
+    if (!person && (busy || fightsPerson(game, other))) continue;
     if (now - war.since < (person ? SEEK_AFTER_TICKS : SEEK_NATION_AFTER_TICKS))
       continue;
     const refused = wars.refusedAt(me, other);
@@ -323,6 +326,16 @@ export function seekPeace(game: Game, me: Player, stance: NationStance): void {
     }
   }
   if (best !== null) offerPeace(game, me, best, bestMind!.reason);
+}
+
+function fightsPerson(game: Game, p: Player): boolean {
+  return game
+    .wars()
+    .enemiesOf(p)
+    .some((id) => {
+      const enemy = game.playerBySmallID(id);
+      return enemy.isPlayer() && enemy.type() === PlayerType.Human;
+    });
 }
 
 /** What `person`'s screen shows of war and peace with `other`. */
