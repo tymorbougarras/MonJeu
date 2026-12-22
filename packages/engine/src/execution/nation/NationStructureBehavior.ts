@@ -999,16 +999,16 @@ export class NationStructureBehavior implements NukeFund {
 
     // Check if we should upgrade instead of building new; Hard & Impossible get here with a SAM only while SAM cover is missing
     const structures = this.player.units(type);
+    const upgradable = game.config().unitInfo(type).upgradable === true;
     // An airborne assault leaves from two bases, not from one twice as big
     const secondAirport = type === UnitType.Airport && structures.length === 1;
-    const upgradable =
-      !secondAirport && game.config().unitInfo(type).upgradable === true;
     const samCoverMissing =
       type === UnitType.SAMLauncher && this.isHardOrImpossible();
     if (
       !samCoverMissing &&
       this.getTotalStructureDensity() > UPGRADE_DENSITY_THRESHOLD &&
-      upgradable
+      upgradable &&
+      !secondAirport
     ) {
       if (this.maybeUpgradeStructure(type, structures)) {
         return true;

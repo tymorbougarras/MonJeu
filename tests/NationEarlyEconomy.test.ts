@@ -870,6 +870,20 @@ describe("A nation's second airport", () => {
     expect(upgraded()).toHaveLength(1);
   });
 
+  it("with no room for it, raises the first one from Medium up", () => {
+    for (const [difficulty, levels] of [
+      [Difficulty.Easy, 0],
+      [Difficulty.Medium, 1],
+      [Difficulty.Impossible, 1],
+    ] as const) {
+      const { behavior, built, upgraded } = withAirport(difficulty, 14);
+      vi.spyOn(behavior["placement"], "spawnTile").mockReturnValue(null);
+      behavior["maybeSpawnStructure"](UnitType.Airport);
+      expect(built()).toEqual([]);
+      expect(upgraded()).toHaveLength(levels);
+    }
+  });
+
   it("one of the biggest on Easy misses it even with a level-2 airport", () => {
     const { behavior, airport } = withAirport(Difficulty.Easy, 6);
     airport.increaseLevel();
