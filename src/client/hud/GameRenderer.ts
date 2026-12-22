@@ -11,9 +11,11 @@ import { FrontHoverController } from "../controllers/FrontHoverController";
 import { FrontSoundController } from "../controllers/FrontSoundController";
 import { GlobeSoundController } from "../controllers/GlobeSoundController";
 import { HoverHighlightController } from "../controllers/HoverHighlightController";
+import { HullController } from "../controllers/HullController";
 import { LiveStatsController } from "../controllers/LiveStatsController";
 import { MapLayerController } from "../controllers/MapLayerController";
 import { OrderSoundController } from "../controllers/OrderSoundController";
+import { PurseController } from "../controllers/PurseController";
 import { ReachController } from "../controllers/ReachController";
 import { SoundEffectController } from "../controllers/SoundEffectController";
 import { StrikeAimController } from "../controllers/StrikeAimController";
@@ -433,7 +435,9 @@ export function createRenderer(
     new StrikeAimController(game, eventBus, transformHandler, view, uiState),
     new BattleNameController(game, eventBus, transformHandler, view),
     new ReachController(game, eventBus, transformHandler, view, uiState),
+    new HullController(game, eventBus, transformHandler, view),
     new LiveStatsController(game, eventBus),
+    new PurseController(game, eventBus),
     new StructureHighlightController(eventBus, view),
     new ViewModeController(eventBus, view),
     new AttackingTroopsController(game, eventBus, userSettings, view),

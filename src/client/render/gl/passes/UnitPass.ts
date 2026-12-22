@@ -49,6 +49,7 @@ import unitFragSrc from "../shaders/unit/unit.frag.glsl?raw";
 import unitVertSrc from "../shaders/unit/unit.vert.glsl?raw";
 import { type Course, Courses, shortWay } from "../units/Courses";
 import { drawnSize, headingByte, UNIT_LOOKS } from "../units/UnitLooks";
+import { healthLeft, wearOf } from "../units/Wear";
 import { Ending, type Wreck, Wrecks } from "../units/Wrecks";
 import {
   getPaletteSize,
@@ -101,7 +102,9 @@ const TRAIN_FIRST_COL = UNIT_ORDER.indexOf("TrainEngine");
  * Per-instance data (24 bytes):
  *   float x, y, ownerID    — 12 bytes
  *   uint8 atlas column, flags, heading (headingByte), its heading a tick ago
- *   or, for a wreck, how far gone it is — 4 bytes
+ *   or, for a wreck, how far gone it is — 4 bytes. The flags: what it is doing
+ *   in the low four bits, how hurt it is (units/Wear.ts) in the next two, and
+ *   two of its id, so that no two ships side by side wear the same scars
  *   float lastX, lastY     —  8 bytes, where it was a tick ago
  */
 const FLOATS_PER_INSTANCE = 6;
@@ -313,7 +316,7 @@ export class UnitPass {
     paletteTex: WebGLTexture,
     effectTex: WebGLTexture,
     settings: RenderSettings,
-    config: Config,
+    private readonly config: Config,
     terrainBytesTex: WebGLTexture,
   ) {
     this.gl = gl;
@@ -525,7 +528,7 @@ export class UnitPass {
       const course = this.courses.step(unit, gameTick);
       if (SHIPS.has(unit.unitType)) this.wake(unit, course, zoom, wakes);
       const missile = MISSILE_TYPES.has(unit.unitType);
-      const flags = this.flagsOf(unit, gameTick);
+      const flags = this.flagsOf(unit, gameTick) | this.scarsOf(unit);
       this.emit(missile, unit.ownerID, atlasIdx, flags, course);
       // Shells emit a second instance at lastPos (2-pixel trail effect)
       if (unit.unitType === UT_SHELL && unit.lastPos !== unit.pos) {
@@ -635,6 +638,13 @@ export class UnitPass {
 
   private isFriendly(owner: number): boolean {
     return owner === this.localPlayerID || this.friendlyOwners.has(owner);
+  }
+
+  /** The upper bits of the flags: how hurt a ship is, and where. */
+  private scarsOf(unit: UnitState): number {
+    if (unit.health === null) return 0;
+    const wear = wearOf(healthLeft(unit, this.config));
+    return wear === 0 ? 0 : (wear << 4) | ((unit.id & 3) << 6);
   }
 
   private flagsOf(unit: UnitState, now: number): number {
