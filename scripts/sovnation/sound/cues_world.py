@@ -247,3 +247,15 @@ def fireworks(rng, i):
     cr = crackle(1.6, rng, 90, 1400, 5200, ([0, 0.15, 1.6], [0, 1, 0]))
     k = [0.12, 0.0][i]
     return score(d, (norm(up), 0, 0.22, 0.2 - 0.4 * i), (pop, climb, 0.9, 0.2 - 0.4 * i), (wide(cr, rng, 0.9), climb + 0.12 + k, 0.4), wet=0.25)
+
+
+@cue("thunder", -22, F, variants=3)
+def thunder(rng, i):
+    """Behind the lightning: a tear, then a roll that goes from hill to hill.
+    It must not be taken for a bomb: no blow, no fire, no debris."""
+    d = 4.6
+    t = T(d)
+    rolls = sum(a * np.exp(-(((t - at_) / w) ** 2)) for at_, a, w in ((0.25, 1.0, 0.22), (0.9 + 0.2 * i, 0.7, 0.4), (1.9 - 0.15 * i, 0.45, 0.5), (3.0, 0.2, 0.7)))
+    roll = bp(pink(d, rng), 110, [620, 520, 700][i]) * rolls * (0.6 + 0.4 * wander(d, 9, rng))
+    tear = sweep(white(0.7, rng), ramp([(0, 2600), (0.5, 700), (0.7, 420)], 0.7, True), 0.8) * wander(0.7, 34, rng) ** 2 * env([(0, 0), (0.06, 1), (0.7, 0)], 0.7, 2.4)
+    return score(d, (wide(norm(roll), rng, 0.8), 0, 1.0), (norm(tear), 0.02, 0.32, (-0.25, 0.2, 0)[i]), room="field", wet=0.22)

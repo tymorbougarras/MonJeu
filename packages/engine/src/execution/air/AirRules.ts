@@ -110,14 +110,24 @@ export function freeHangar(
   return best;
 }
 
+const WIDE_TURN = { cos: 0.9063077870366499, sin: 0.42261826174069944 }; // 25°
+const TIGHT_TURN = { cos: 0.5, sin: 0.8660254037844386 }; // 60°
+/** Farther than this from where it flies, a plane turns wide. */
+const WIDE_TURN_DIST = 20;
+/** Closer than this, it turns as it must. */
+const TIGHT_TURN_DIST = 8;
+
 /**
- * A straight flight at sub-tile precision. The unit's tile is the rounded
+ * A flight at sub-tile precision. The unit's tile is the rounded
  * position; the fractional part lives here (and in snapshots).
  */
 export class Flight {
   constructor(
     public x: number,
     public y: number,
+    /** Which way it flies (a unit vector); 0, 0 before it has moved. */
+    public hx = 0,
+    public hy = 0,
   ) {}
 
   static from(mg: Game, tile: TileRef): Flight {
@@ -138,6 +148,46 @@ export class Flight {
     const d = Math.sqrt(d2);
     this.x += (dx / d) * speed;
     this.y += (dy / d) * speed;
+    return false;
+  }
+
+  /**
+   * SovNation: like stepToward, but it turns along a curve, as planes do,
+   * instead of flying off backwards. It turns tighter as it gets close, so
+   * it never circles what it flies to.
+   */
+  bankToward(tx: number, ty: number, speed: number): boolean {
+    const dx = tx - this.x;
+    const dy = ty - this.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 <= speed * speed) {
+      this.x = tx;
+      this.y = ty;
+      return true;
+    }
+    const d = Math.sqrt(d2);
+    const ux = dx / d;
+    const uy = dy / d;
+    const still = this.hx === 0 && this.hy === 0;
+    if (still || d <= TIGHT_TURN_DIST) {
+      this.hx = ux;
+      this.hy = uy;
+    } else {
+      const { cos, sin } = d <= WIDE_TURN_DIST ? TIGHT_TURN : WIDE_TURN;
+      if (this.hx * ux + this.hy * uy >= cos) {
+        this.hx = ux;
+        this.hy = uy;
+      } else {
+        const side = this.hx * uy - this.hy * ux < 0 ? -sin : sin;
+        const hx = this.hx * cos - this.hy * side;
+        const hy = this.hx * side + this.hy * cos;
+        const h = Math.sqrt(hx * hx + hy * hy);
+        this.hx = hx / h;
+        this.hy = hy / h;
+      }
+    }
+    this.x += this.hx * speed;
+    this.y += this.hy * speed;
     return false;
   }
 

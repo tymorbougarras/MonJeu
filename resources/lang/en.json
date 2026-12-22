@@ -847,12 +847,14 @@
       "amb_port": "Port",
       "amb_pump": "Oil and gas",
       "amb_radar": "Air defence",
+      "amb_rain": "Rain",
       "amb_savanna": "Savanna",
       "amb_sea": "The sea",
       "amb_silo": "Missile silo",
       "amb_sky": "High in the sky",
       "amb_south": "The South, cicadas",
       "amb_space": "Seen from space",
+      "amb_storm": "Storm",
       "atom": "Atom bomb",
       "beach": "Troops ashore",
       "boarded": "Ship captured",
@@ -2085,7 +2087,8 @@
     "under_attack": "{name} is attacking you with {troops} troops",
     "unit_destroyed": "Your {unit} was destroyed",
     "unit_voluntarily_deleted": "Unit voluntarily deleted",
-    "wants_to_renew_alliance": "{name} wants to renew your alliance"
+    "wants_to_renew_alliance": "{name} wants to renew your alliance",
+    "warship_driven_back": "Your warship was driven back by a coastal battery: it is under repair and waits for your orders at its port."
   },
   "featured_stream": {
     "expand": "Expand",

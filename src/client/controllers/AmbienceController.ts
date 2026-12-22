@@ -15,6 +15,18 @@ import { GameView } from "../view";
 
 export type Place = Extract<BedName, `amb/${string}`>;
 
+/** The weather over what is in view, as it is drawn. */
+export interface Sky {
+  /** How much of the screen is under each, 0–1, and on which side most of it
+   *  is (-1 left … 1 right). Null when none is drawn. */
+  skyInView(): {
+    rain: number;
+    snow: number;
+    storm: number;
+    lean: number;
+  } | null;
+}
+
 /** The only one heard, wherever the camera is, for as long as the solo test
  *  panel holds it; null when it doesn't. */
 let held: Place | null = null;
@@ -52,6 +64,14 @@ const PLACE = { from: 2.5, to: 9 };
 const VOICES = 2;
 /** What is left of the landscape behind a place right under the eye. */
 const BEHIND = 0.45;
+/** Zoom between which the weather comes down from the sky, and what is left of
+ *  the country under it: birds wait for the end of a shower, and snow muffles
+ *  everything. */
+const WEATHER = { from: 0.7, to: 3 };
+const SHELTERED = 0.45;
+/** Bad weather leans to its side of the screen, never all the way. */
+const LEANS = 0.5;
+
 /** A place is heard this far from the middle of the screen, in half-screens. */
 const REACH = 0.9;
 /** And never from further than this, in tiles. */
@@ -73,8 +93,8 @@ const DARK = -0.15;
 /**
  * The world under the map: a hush from space, wind when it is seen whole, then
  * the sea and the country in view, by the part of the world it is in
- * (sound/Landscapes.ts), then the place the player leans over (sound/Beds.ts
- * does the melting).
+ * (sound/Landscapes.ts), under its weather, then the place the player leans
+ * over (sound/Beds.ts does the melting).
  *
  * It costs a few lookups, five times a second.
  */
@@ -88,6 +108,7 @@ export class AmbienceController implements Controller {
   constructor(
     private readonly game: GameView,
     private readonly ear: Ear,
+    private readonly sky: Sky | null = null,
   ) {
     this.landAt = landscapes(game);
   }
@@ -129,7 +150,8 @@ export class AmbienceController implements Controller {
       const places = near > 0 ? this.places(near) : [];
       for (const p of places) want.set(p.bed, p);
       const loudest = places.reduce((m, p) => Math.max(m, p.level), 0);
-      this.landscape(want, low * (1 - (1 - BEHIND) * loudest));
+      const open = this.weather(want, zoom);
+      this.landscape(want, low * open * (1 - (1 - BEHIND) * loudest));
     }
     this.bring(want);
   }
@@ -138,6 +160,24 @@ export class AmbienceController implements Controller {
     for (const bed of this.up) if (!want.has(bed)) setBed(bed, 0);
     for (const [bed, { level, pan }] of want) setBed(bed, level, pan);
     this.up = new Set(want.keys());
+  }
+
+  /** Brings the rain and the storm; returns what they leave of the rest. */
+  private weather(
+    want: Map<Place, { level: number; pan: number }>,
+    zoom: number,
+  ): number {
+    const sky = this.sky?.skyInView() ?? null;
+    if (sky === null) return 1;
+    const near = span(zoom, WEATHER.from, WEATHER.to);
+    const pan = sky.lean * LEANS;
+    const storm = near * Math.sqrt(sky.storm);
+    // The storm brings its own rain.
+    const rain = near * Math.sqrt(Math.max(0, sky.rain - sky.storm));
+    if (storm > 0) want.set("amb/storm", { level: storm, pan });
+    if (rain > 0) want.set("amb/rain", { level: rain, pan });
+    const over = near * Math.min(1, Math.max(sky.rain, sky.storm, sky.snow));
+    return 1 - (1 - SHELTERED) * over;
   }
 
   private landscape(

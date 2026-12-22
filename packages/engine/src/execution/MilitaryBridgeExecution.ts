@@ -50,7 +50,7 @@ export class MilitaryBridgeExecution implements Execution {
   /** The crossing while it is open, null while it is closed. */
   private crossing: OpenBridge | null = null;
   /** GameMap.waterVersion() when its lanes were last looked at. */
-  private waterVersion = -1;
+  private lanesVersion = -1;
 
   constructor(private bridge: Unit) {}
 
@@ -75,8 +75,8 @@ export class MilitaryBridgeExecution implements Execution {
     const map = this.mg.map();
     const holder = map.ownerID(near);
     const both = holder === map.ownerID(far) ? holder : 0;
-    if (this.crossing === null || this.waterVersion !== map.waterVersion()) {
-      this.waterVersion = map.waterVersion();
+    if (this.crossing === null || this.lanesVersion !== map.waterVersion()) {
+      this.lanesVersion = map.waterVersion();
       this.change({
         near,
         far,
@@ -151,7 +151,7 @@ export class MilitaryBridgeExecution implements Execution {
     this.active = s.active;
     this.bridge = r.unit(s.bridge);
     this.mg = r.game;
-    this.waterVersion = -1;
+    this.lanesVersion = -1;
     this.crossing = null;
     if (s.crossing === null) return;
     const { lanes, ...rest } = s.crossing;

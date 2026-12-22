@@ -47,6 +47,11 @@ const SHIP_TARGETS = [
   UnitType.Submarine,
 ] as const;
 
+/** Points drawn for each leg of its patrol. */
+const WAYPOINT_CHOICES = 5;
+/** A shorter leg would have it turn round and round. */
+const SHORT_LEG = 25;
+
 /**
  * A fighter of a carrier's air wing (airports have none). It patrols over
  * its carrier and:
@@ -117,7 +122,7 @@ export class FighterJetExecution implements Execution {
 
     if (this.target !== null) {
       const t = this.target.tile();
-      this.flight.stepToward(this.mg.x(t), this.mg.y(t), FIGHTER_SPEED);
+      this.flight.bankToward(this.mg.x(t), this.mg.y(t), FIGHTER_SPEED);
       this.moveJet();
       const d2 = this.mg.euclideanDistSquared(jet.tile(), t);
       if (isPlane(this.target)) {
@@ -133,7 +138,7 @@ export class FighterJetExecution implements Execution {
     this.waypoint ??= this.pickWaypoint();
     // Back to rearm at full speed, then a slower patrol.
     const speed = ticks < this.armedAt ? FIGHTER_SPEED : FIGHTER_SPEED * 0.6;
-    if (this.flight.stepToward(this.waypoint.x, this.waypoint.y, speed)) {
+    if (this.flight.bankToward(this.waypoint.x, this.waypoint.y, speed)) {
       this.waypoint = null;
     }
     this.moveJet();
@@ -267,19 +272,33 @@ export class FighterJetExecution implements Execution {
     return best;
   }
 
+  /** The next point of its patrol: of a few, the one most ahead of it. */
   private pickWaypoint(): Flight {
     const bx = this.mg.x(this.base.tile());
     const by = this.mg.y(this.base.tile());
     const r = FIGHTER_PATROL_RADIUS;
-    const x = Math.min(
-      this.mg.width() - 1,
-      Math.max(0, bx + this.random.nextInt(-r, r + 1)),
-    );
-    const y = Math.min(
-      this.mg.height() - 1,
-      Math.max(0, by + this.random.nextInt(-r, r + 1)),
-    );
-    return new Flight(x, y);
+    let best: Flight | null = null;
+    let bestAhead = -Infinity;
+    for (let i = 0; i < WAYPOINT_CHOICES; i++) {
+      const x = Math.min(
+        this.mg.width() - 1,
+        Math.max(0, bx + this.random.nextInt(-r, r + 1)),
+      );
+      const y = Math.min(
+        this.mg.height() - 1,
+        Math.max(0, by + this.random.nextInt(-r, r + 1)),
+      );
+      const dx = x - this.flight.x;
+      const dy = y - this.flight.y;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      const ahead =
+        d < SHORT_LEG ? -2 : (dx * this.flight.hx + dy * this.flight.hy) / d;
+      if (ahead > bestAhead) {
+        best = new Flight(x, y);
+        bestAhead = ahead;
+      }
+    }
+    return best!;
   }
 
   private engage(target: Unit) {
@@ -403,6 +422,8 @@ export class FighterJetExecution implements Execution {
               jet: this.jet === null ? null : w.unit(this.jet),
               x: this.flight.x,
               y: this.flight.y,
+              hx: this.flight.hx,
+              hy: this.flight.hy,
               waypoint:
                 this.waypoint === null
                   ? null
@@ -421,7 +442,12 @@ export class FighterJetExecution implements Execution {
       this.mg = r.game;
       this.random = r.random(s.init.random);
       this.jet = s.init.jet === null ? null : r.unit(s.init.jet);
-      this.flight = new Flight(s.init.x, s.init.y);
+      this.flight = new Flight(
+        s.init.x,
+        s.init.y,
+        s.init.hx ?? 0,
+        s.init.hy ?? 0,
+      );
       this.waypoint =
         s.init.waypoint === null
           ? null
@@ -465,6 +491,9 @@ const FighterJetStateSchema = z.object({
       jet: zRef().nullable(),
       x: zFinite(),
       y: zFinite(),
+      /** Absent in snapshots from before planes banked. */
+      hx: zFinite().optional(),
+      hy: zFinite().optional(),
       waypoint: z.object({ x: zFinite(), y: zFinite() }).nullable(),
       target: zRef().nullable(),
       /** Absent in snapshots from before fighters bombed ships. */

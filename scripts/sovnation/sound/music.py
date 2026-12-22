@@ -1,6 +1,7 @@
 """The music of the map room. Everything is in D minor or its bright side,
 F major, and grows from one motif, D A C. Nothing here has a beat to nod to:
-the player thinks for an hour over it. Two pieces are for wartime.
+the player thinks for an hour over it. Two pieces are for wartime, and one
+goes with the film of the game.
 
 python3 music.py [names]"""
 
@@ -282,8 +283,39 @@ def long_front():
     return ends(p)
 
 
+def film():
+    """The film of a game: a whole war in thirty seconds. Twelve bars, cut by
+    the picture, then the F that the motif was waiting for on the last map. It
+    starts alone and gains a player every two bars."""
+    p = Piece("film", 96, 4, 12, 7)
+    lead_in = 0.3
+    p.t = lambda bar, beat=0.0: lead_in + (bar + beat / 4) * p.bar  # the picture is cut on it: no breathing
+    ch = ["Dm", "Dm", "Bb", "F", "Gm", "Dm/A", "Bb", "C", "Dm", "Bb", "Gm", "C"]
+    n = len(ch)
+    p.arp(0, ch, HARP, -5, [0, 1, 2, 3, 4, 3, 2, 1], 0.5, 0.44, pan=-0.25)
+    p.arp(2, ch[2:], PIZZ, -5, [0, None, 0, 2, 0, None, 3, 2], 0.5, 0.5, lo=38, hi=57, voices=4, ring=0.32, pan=-0.12)
+    p.arp(4, ch[4:], CELLO, -6, [0, 0, 1, 0, 0, 0, 1, 2], 0.5, 0.46, lo=38, hi=57, voices=3, ring=0.2, pan=0.2)
+    p.pad(2, ch[2:], SLOW_STRINGS, -6, 0.48, swell=(0.5, 0.85))
+    p.pad(6, ch[6:], TREMOLO, -10, 0.45, lo=60, hi=79, voices=3)
+    p.pad(8, ch[8:], CHOIR, -13, 0.4, lo=57, hi=74, soft=2200)
+    drum = [(p.t(b, k), m, 0.5, v) for b in range(4, n) for k, m, v in ((0, "D2", 0.36 + 0.02 * b), (1.5, "D2", 0.2), (2.5, "D2", 0.24), (3, "A1", 0.26 + 0.01 * b))]
+    p.add(TIMPANI, drum, -9, soft=1000)
+    p.tune(0, "D4:1.5 A4:1.5 C5:1 | A4:4 | D4:1.5 F4:1.5 Bb4:1 | A4:4", HORN, -2, 0.48, soft=2200)
+    p.tune(4, "G4:1.5 D5:1.5 Bb4:1 | A4:3 F4:1 | D5:1.5 F5:1.5 D5:1 | E5:4", VIOLA, -1, 0.55, pan=0.2)
+    p.tune(6, "D4:2 F4:2 | G4:4", HORN, -4, 0.5, soft=2200, pan=-0.1)
+    p.tune(8, "D4:1.5 A4:1.5 C5:1 | D5:3 C5:1 | Bb4:1.5 D5:1.5 G5:1 | E5:4", HORN, 1, 0.6, soft=3000)
+    p.tune(8, "D3:4 | Bb2:4 | G2:4 | C3:4", TROMBONE, -7, 0.5, soft=1600)
+    e = p.t(n)
+    p.add(STRINGS, [(e, x, 3.6, 0.7) for x in ("F2", "C3", "F3", "A3", "C4", "F4")], 0, expr=[(0, 0.9), (e, 1), (e + 1.2, 0.8), (e + 3.6, 0.15)])
+    p.add(HORN, [(e, x, 3.2, 0.7) for x in ("A3", "C4", "F4", "F5")], 0, expr=[(0, 0.9), (e, 1), (e + 1.2, 0.75), (e + 3.2, 0.1)], soft=3000)
+    p.add(HARP, [(e + 0.045 * k, x, 3, 0.6) for k, x in enumerate(("F3", "A3", "C4", "F4", "A4", "C5", "F5"))], -4)
+    p.add(TIMPANI, [(e - 0.36 + 0.06 * k, "F2", 0.1, 0.3 + 0.05 * k) for k in range(6)] + [(e, "F2", 3, 0.8)], -3, soft=1200)
+    p.bars = n + 1
+    return ends(p, 3.0)[n_of(lead_in) :]
+
+
 # name: (piece, loudness of its loudest 3 s)
-PIECES = {"menu": (menu, -20.0), "borders": (borders, -21.5), "chancery": (chancery, -21.5), "open-sea": (open_sea, -21.5), "staff": (staff, -20.5), "long-front": (long_front, -20.5)}
+PIECES = {"menu": (menu, -20.0), "borders": (borders, -21.5), "chancery": (chancery, -21.5), "open-sea": (open_sea, -21.5), "staff": (staff, -20.5), "long-front": (long_front, -20.5), "film": (film, -20.0)}
 
 
 def one(name):

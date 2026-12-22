@@ -52,6 +52,8 @@ export const SUBMARINE_HUNT_RANGE = 60;
 export const SUBMARINE_LEASH = 90;
 /** Targets are looked for every this many ticks. */
 const HUNT_INTERVAL = 5;
+/** Its route to a moving prey is re-planned this often (ticks). */
+const STALK_REPLAN_TICKS = 5;
 /** Once spotted, it slips away for this long (ticks)... */
 const EVADE_TICKS = 120;
 /** ...or until this far from the warship that spotted it. */
@@ -91,6 +93,9 @@ export class SubmarineExecution implements Execution {
   private revealedUntil = 0;
   /** What it is stalking, or null. */
   private prey: Unit | null = null;
+  /** Where its route to the prey leads, and since when. */
+  private stalkDst: TileRef | null = null;
+  private stalkAt = 0;
   /** Where the warship that spotted it was, while it slips away. */
   private evadeFrom: TileRef | null = null;
   private evadeUntil = 0;
@@ -179,10 +184,10 @@ export class SubmarineExecution implements Execution {
     ) {
       this.prey = null;
       const away = this.stepAwayFrom(sub.tile(), this.evadeFrom);
-      if (away !== null) {
-        sub.move(away);
-        return;
-      }
+      // Cornered in a bay, it lies still: sailing back to its station would
+      // take it to the warship, then away again, and so on.
+      if (away !== null) sub.move(away);
+      return;
     } else {
       this.evadeFrom = null;
     }
@@ -202,7 +207,7 @@ export class SubmarineExecution implements Execution {
       ) {
         return;
       }
-      const step = this.stepToward(sub.tile(), this.prey.tile());
+      const step = this.stalk(sub.tile(), this.prey.tile(), ticks);
       if (step !== null) {
         sub.move(step);
         return;
@@ -343,22 +348,23 @@ export class SubmarineExecution implements Execution {
     );
   }
 
-  /** The water neighbour that gets closest to `to`, or null. */
-  private stepToward(from: TileRef, to: TileRef): TileRef | null {
-    let best: TileRef | null = null;
-    let bestD = this.mg.euclideanDistSquared(from, to);
-    for (const n of this.mg.neighbors(from)) {
-      if (!this.mg.isWater(n)) continue;
-      const d = this.mg.euclideanDistSquared(n, to);
-      if (d < bestD) {
-        best = n;
-        bestD = d;
-      }
+  /**
+   * The next tile on its route to a prey that moves, or null. Along a route,
+   * even close: straight at it, a cape in between held it there for good.
+   */
+  private stalk(from: TileRef, to: TileRef, ticks: number): TileRef | null {
+    if (
+      this.stalkDst === null ||
+      this.stalkDst === from ||
+      ticks - this.stalkAt >= STALK_REPLAN_TICKS
+    ) {
+      this.stalkDst = to;
+      this.stalkAt = ticks;
     }
-    if (best !== null) return best;
-    // Blocked by a cape: let the pathfinder go round.
-    const result = this.pathfinder.next(from, to, TORPEDO_RANGE - 4);
-    return result.status === PathStatus.NEXT ? result.node : null;
+    const result = this.pathfinder.next(from, this.stalkDst);
+    if (result.status === PathStatus.NEXT) return result.node;
+    this.stalkDst = null;
+    return null;
   }
 
   /** The water neighbour that gets farthest from `threat`, or null. */
@@ -409,6 +415,8 @@ export class SubmarineExecution implements Execution {
       torpedoReadyAt: this.torpedoReadyAt,
       revealedUntil: this.revealedUntil,
       prey: this.prey === null ? null : w.unit(this.prey),
+      stalkDst: this.stalkDst,
+      stalkAt: this.stalkAt,
       evadeFrom: this.evadeFrom,
       evadeUntil: this.evadeUntil,
     });
@@ -419,6 +427,8 @@ export class SubmarineExecution implements Execution {
     this.torpedoReadyAt = s.torpedoReadyAt ?? 0;
     this.revealedUntil = s.revealedUntil ?? 0;
     this.prey = s.prey === null || s.prey === undefined ? null : r.unit(s.prey);
+    this.stalkDst = s.stalkDst ?? null;
+    this.stalkAt = s.stalkAt ?? 0;
     this.evadeFrom = s.evadeFrom ?? null;
     this.evadeUntil = s.evadeUntil ?? 0;
     if (s.sub !== null) {
@@ -472,6 +482,8 @@ const SubmarineStateSchema = z.object({
   torpedoReadyAt: zInt().optional(),
   revealedUntil: zInt().optional(),
   prey: zRef().nullable().optional(),
+  stalkDst: zTile().nullable().optional(),
+  stalkAt: zInt().optional(),
   evadeFrom: zTile().nullable().optional(),
   evadeUntil: zInt().optional(),
 });
