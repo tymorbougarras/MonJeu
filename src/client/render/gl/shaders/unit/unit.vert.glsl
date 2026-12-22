@@ -53,11 +53,12 @@ void main() {
   float css = uDpr / zoom; // tiles per CSS pixel
   // Seen from afar, what fights wears a medal of a constant size, smaller
   // still when the whole world is in view.
-  bool wreck = vFlags > float(FLAG_SINKS) - 0.1;
+  bool comes = vFlags > float(FLAG_COMES) - 0.1;
+  bool wreck = vFlags > float(FLAG_SINKS) - 0.1 && !comes;
   bool falls = abs(vFlags - float(FLAG_FALLS)) < 0.1;
-  vGone = wreck ? aInstFlags.w / 255.0 : 0.0;
+  vGone = wreck ? aInstFlags.w / 255.0 : comes ? 1.0 - aInstFlags.w / 255.0 : 0.0;
   // It turns as it goes, by the short way round.
-  float swing = wreck ? 0.0 : mod(aInstFlags.z - aInstFlags.w + 128.0, 256.0) - 128.0;
+  float swing = wreck || comes ? 0.0 : mod(aInstFlags.z - aInstFlags.w + 128.0, 256.0) - 128.0;
   float way = aInstFlags.z - swing * (1.0 - uAlong) + 256.0;
   float turn = way / 256.0 * 6.2831853;
   vAxis = vec2(cos(turn), sin(turn));

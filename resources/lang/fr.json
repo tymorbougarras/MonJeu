@@ -210,7 +210,7 @@
       "aircraft_carrier": "Le maître des mers, et le seul moyen de traverser un océan : sur un continent qui n'a aucune mer en commun avec vous, vos bateaux et vos avions ne débarquent que tout près de lui. Ses 5 chasseurs coulent les navires de guerre et capturent les avions marchands ennemis. Il répare vos navires autour de lui et abrite 3 bombardiers. À la moitié de sa coque, il ne sert plus et rentre réparer. Il ne voit pas les sous-marins : donnez-lui une escorte.",
       "airlift": "Transporte par avion une part de vos troupes, depuis votre aéroport ou porte-avions le plus proche, jusqu'à l'endroit cliqué. De l'autre côté d'un océan, il faut un porte-avions tout près de cet endroit.",
       "airport": "Ses avions marchands commercent avec tous les autres aéroports, ennemis compris ; seuls les chasseurs d'un porte-avions ennemi les arrêtent. Il abrite 2 bombardiers par niveau et envoie vos troupes par avion là où vous cliquez.",
-      "coastal_battery": "Défend le bout de côte autour d'elle. Les navires ennemis qui longent cette côte de près se font bombarder, par un seul canon à la fois même s'il y a plusieurs batteries ; ceux qui restent au large passent tranquilles. Un débarquement y perd la moitié de ses troupes, et chaque obus sur un bateau un cinquième des soldats à bord. Les bâtiments voisins ne perdent pas de niveau sous les missiles. Elle prélève aussi un petit péage sur chaque navire étranger qui passe si près : idéale sur un détroit ou un canal.",
+      "coastal_battery": "Défend le bout de côte autour d'elle. Les navires ennemis qui longent cette côte de près se font bombarder, par un seul canon à la fois même s'il y a plusieurs batteries ; ceux qui restent au large des bouées passent tranquilles. Un débarquement y perd la moitié de ses troupes, et chaque obus sur un bateau un cinquième des soldats à bord. Les bâtiments voisins ne perdent pas de niveau sous les missiles. Elle prélève aussi un petit péage sur chaque navire étranger qui passe si près : idéale sur un détroit ou un canal.",
       "military_bridge": "Relie votre côte à la terre d'en face : vos attaques et votre armée passent dessus comme par une frontière. Ni les navires ni les batteries côtières ne l'arrêtent. L'ennemi peut le traverser aussi : gardez des troupes au bout. Il se construit en 10 secondes, et le pays d'en face est prévenu. Un missile IEM le ferme un moment, une bombe le casse.",
       "farm": "Nourrit vos troupes : elles se reforment plus vite. En plaine seulement. Chaque niveau rapporte un peu moins.",
       "fishery": "Rapporte de l'or chaque seconde. Sur votre côte en Norvège, au Pérou, au Japon et à Terre-Neuve.",
@@ -1629,7 +1629,9 @@
     "carrier_out_of_service": "Votre porte-avions est gravement touché : sa zone est fermée le temps des réparations.",
     "carrier_back_in_service": "Votre porte-avions est réparé : sa zone est de nouveau ouverte.",
     "ships_no_way": "Aucun de vos navires ne peut atteindre cette eau.",
+    "carrier_driven_back": "Votre porte-avions a été repoussé par une batterie côtière : une fois réparé, il attend vos ordres devant son port.",
     "warship_driven_back": "Votre navire de guerre a été repoussé par une batterie côtière : il se répare et attend vos ordres au port.",
+    "warship_kept_back": "Des batteries côtières couleraient votre navire de guerre sur le chemin de son poste : il reste de ce côté et attend vos ordres.",
     "enemy_carrier_near": "{name} a un porte-avions devant vos côtes : des troupes peuvent débarquer.",
     "salvo_incoming": "{name} : ses sous-marins font surface devant vos côtes. Missiles dans {seconds} s, coulez-les avant le tir.",
     "salvo_no_submarine": "Aucun sous-marin chargé à portée de cette côte.",
@@ -2099,6 +2101,14 @@
     },
     "trouble": {
       "title": "Un problème ?"
+    },
+    "influence": {
+      "title": "L'influence",
+      "secret": "Ce que vous commandez ici frappe un pays sans déclarer la guerre, et personne ne sait jamais que c'est vous. Les autres peuvent aussi vous le faire.",
+      "bounty": "Mettez un pays à prix : ceux qui prennent ses terres se partagent l'or. Le classement montre toutes les primes et permet d'en poser une.",
+      "home": "Envahi ? La mobilisation générale vous donne des soldats pendant {levy} secondes. La guérilla reprend les terres perdues depuis moins de {minutes} minutes, sauf là où l'ennemi a laissé des soldats.",
+      "attack": "Avant une attaque : des mercenaires ouvrent un second front, une cyberattaque éteint les bâtiments ennemis {seconds} secondes, un embargo coupe son commerce.",
+      "guard": "Pour s'en protéger : laissez des soldats sur les terres prises, gardez un puits de pétrole pour qu'un embargo ne cloue pas votre flotte, et frappez les mercenaires dès qu'ils débarquent."
     }
   },
   "host_modal": {

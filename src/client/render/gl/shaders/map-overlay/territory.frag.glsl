@@ -117,6 +117,16 @@ void main() {
   float u = (float(owner) + 0.5) / float(PALETTE_SIZE);
   vec4 color = texture(uPalette, vec2(u, 0.25));
 
+  // The mercenaries' cloth (view/GreyArmy.ts): stains of dust, always shown.
+  vec4 cloth = texelFetch(uPatternMeta, ivec2(int(owner), 0), 0);
+  if (cloth.a < 0.0) {
+    int spot = (tc.y % int(cloth.b)) * int(cloth.g) + tc.x % int(cloth.g);
+    uint stains = texelFetch(uPatternData, ivec2(spot >> 3, int(owner)), 0).r;
+    if ((stains & (1u << uint(spot & 7))) != 0u) {
+      color.rgb = min(color.rgb * vec3(1.46, 1.31, 1.0), vec3(1.0));
+    }
+  }
+
   // uShowPatterns gates both skins and patterns — they're the same
   // "decorate the territory fill" feature from the user's perspective.
   uint skinLayerPlus1 =
@@ -142,8 +152,8 @@ void main() {
     vec3 skinColor = (uIsTeamMode == 1) ? color.rgb * skin.rgb : skin.rgb;
     color.rgb = mix(color.rgb, skinColor, skinAlpha);
   } else if (uShowPatterns == 1) {
-    vec4 meta = texelFetch(uPatternMeta, ivec2(int(owner), 0), 0);
-    if (meta.r > 0.0) {
+    vec4 meta = cloth;
+    if (meta.r > 0.0 && meta.a >= 0.0) {
       int pWidth = int(meta.g);
       int pHeight = int(meta.b);
       int pScale = int(meta.a);

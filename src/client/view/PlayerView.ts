@@ -44,6 +44,7 @@ import { translateText } from "../Utils";
 import { type CosmeticOwner, visibleCosmetics } from "./CosmeticVisibility";
 import { playerStateFromUpdate, playerStaticFromUpdate } from "./EntityState";
 import { GameView } from "./GameView";
+import { MERCENARY_GREY, MERCENARY_IRON } from "./GreyArmy";
 import { resolvePlayerColors } from "./PlayerColors";
 import { applyStateUpdate } from "./PlayerStateUpdate";
 import { UnitView } from "./UnitView";
@@ -51,9 +52,6 @@ import { UnitView } from "./UnitView";
 const userSettings: UserSettings = new UserSettings();
 
 const FRIENDLY_TINT_TARGET = { r: 0, g: 255, b: 0, a: 1 };
-/** The armies for hire carry no colours: iron and dust (engine Mercenaries). */
-const MERCENARY_GREY = colord("#767b82");
-const MERCENARY_IRON = colord("#2e3237");
 const EMBARGO_TINT_TARGET = { r: 255, g: 0, b: 0, a: 1 };
 const BORDER_TINT_RATIO = 0.35;
 
