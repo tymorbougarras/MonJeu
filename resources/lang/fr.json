@@ -3941,6 +3941,7 @@
       "defend": "{count, plural, =0 {{troops} soldats courent vers cette côte.} one {# navire et {troops} soldats partent vers cette côte.} other {# navires et {troops} soldats partent vers cette côte.}}"
     },
     "landing": {
+      "ashore": "Les bateaux touchent la plage",
       "at": "Débarquement : {name}",
       "look": "Voir cette côte",
       "sail": "Le porte-avions approche",

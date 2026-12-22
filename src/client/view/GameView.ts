@@ -194,7 +194,7 @@ export class GameView implements GameLike {
     const mapH = this._map.height();
     this.trailManager = new TrailManager(mapW, mapH);
     this.spiralTrails = new SpiralTrails(mapW);
-    this.railroadCache = new RailroadCache(mapW, mapH);
+    this.railroadCache = new RailroadCache(mapW, mapH, true);
 
     // Long-lived FrameData. Most fields are mutable references to long-lived
     // buffers (tileState, trailState, etc.); changedTiles points at this

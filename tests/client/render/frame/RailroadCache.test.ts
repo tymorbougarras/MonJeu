@@ -38,4 +38,18 @@ describe("RailroadCache", () => {
     step(updates(GameUpdateType.RailroadDestructionEvent, { id: 1 }));
     expect(cache.railroadState.every((v) => v === 0)).toBe(true);
   });
+
+  it("shows the rails of a resumed game whole at once, and lays the next", () => {
+    const cache = new RailroadCache(W, 40, true);
+    const laid = () => cache.railroadState.filter((v) => v !== 0).length;
+    const line = (row: number) =>
+      Array.from({ length: 26 }, (_, i) => row * W + 5 + i);
+    const build = (id: number, tiles: number[]) =>
+      updates(GameUpdateType.RailroadConstructionEvent, { id, tiles });
+    cache.apply(build(1, line(10)));
+    expect(laid()).toBe(26);
+    cache.apply(build(2, line(20)));
+    expect(laid()).toBeGreaterThan(26);
+    expect(laid()).toBeLessThan(52);
+  });
 });
