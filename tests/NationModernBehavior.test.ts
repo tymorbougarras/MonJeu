@@ -442,6 +442,42 @@ describe("NationModernBehavior", () => {
     expect(structures["doHandleStructures"]()).toBe(true);
   });
 
+  test.each([UnitType.MissileSilo, UnitType.SAMLauncher] as const)(
+    "a site does not hold back the first %s it has saved up for",
+    async (goalType) => {
+      game = await setup(
+        "big_plains",
+        { gameMap: GameMapType.World4000, difficulty: Difficulty.Impossible },
+        [new PlayerInfo("nation", PlayerType.Nation, null, "nation_id")],
+      );
+      nation = game.player("nation_id");
+      own(nation, 1, 199, 1, 199);
+      for (let i = 0; i < 4; i++) {
+        nation.buildUnit(UnitType.City, game.ref(100, 10 + 40 * i), {});
+      }
+      nation.buildUnit(UnitType.Factory, game.ref(100, 185), {});
+      const structures = new NationStructureBehavior(
+        new PseudoRandom(7),
+        game,
+        nation,
+      );
+      const price = game.unitInfo(goalType).cost(game, nation);
+      nation.addGold(price + 10_000n);
+      structures.savings.restore({
+        goalType,
+        goalSince: 0,
+        fund: price,
+        earned: null,
+      });
+      expect(wantedResourceSite(game, nation)).not.toBeNull();
+      const add = vi.spyOn(game, "addExecution");
+      expect(structures["doHandleStructures"]()).toBe(true);
+      expect(add).toHaveBeenCalledWith(
+        expect.objectContaining({ constructionType: goalType }),
+      );
+    },
+  );
+
   test("wants uranium first while it opens the endgame well before the others get it", async () => {
     const wanted = async (difficulty: Difficulty, minute: number) => {
       const infos = Array.from({ length: 2 }, (_, i) => `n${i}`).map(

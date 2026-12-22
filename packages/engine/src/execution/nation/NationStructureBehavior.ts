@@ -817,6 +817,16 @@ export class NationStructureBehavior implements NukeFund {
         ? null
         : wantedResourceSite(this.game, this.player);
     if (site !== null) {
+      // The first silo or SAM launcher comes before it once its gold is set
+      // aside: waiting for the site would keep that gold idle
+      const goal = this.savings.goal();
+      if (
+        (goal === UnitType.MissileSilo || goal === UnitType.SAMLauncher) &&
+        this.usesStructure(goal, hasCoastalTiles) &&
+        this.maybeSpawnStructure(goal)
+      ) {
+        return true;
+      }
       if (this.savings.budget(site.type) < site.cost) return false;
       this.game.addExecution(
         new ConstructionExecution(this.player, site.type, site.tile),
