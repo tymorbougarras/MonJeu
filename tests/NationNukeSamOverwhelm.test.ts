@@ -16,6 +16,7 @@ import { MissileSiloExecution } from "@sovnation/engine/execution/MissileSiloExe
 import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";
 import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
 import { NationEmp } from "@sovnation/engine/execution/nation/NationEmp";
+import { NationInfluence } from "@sovnation/engine/execution/nation/NationInfluence";
 import { NationNukeBehavior } from "@sovnation/engine/execution/nation/NationNukeBehavior";
 import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NukeFund } from "@sovnation/engine/execution/nation/NationUtils";
@@ -169,6 +170,9 @@ describe("NationNukeBehavior - maybeDestroyEnemySam", () => {
     expect(nation.units(UnitType.MissileSilo)).toHaveLength(3);
     expect(human.units(UnitType.SAMLauncher)).toHaveLength(1);
     expect(nation.units(UnitType.AtomBomb)).toHaveLength(0);
+
+    // Its other way in, turning the lights off, is not what is tested here.
+    vi.spyOn(NationInfluence.prototype, "blackOut").mockReturnValue(false);
 
     // Try multiple game IDs to account for random attack-tick alignment
     // (attackRate ∈ [30,50] on Impossible). 150 inner ticks guarantees ≥2
