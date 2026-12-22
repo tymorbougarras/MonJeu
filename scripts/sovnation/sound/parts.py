@@ -1,11 +1,22 @@
 """Pieces several sounds share: a blast, water, a ship's horn, an engine…"""
 
+import os
+import re
+
 import numpy as np
 
 from dsp import *
 
-# From an EMP missile's blow to its flash, seconds, as the effects draw it.
-EMP_SPARK = 0.22
+
+def drawn(file):
+    """The times the effects draw to, by name, from their own file."""
+    path = os.path.join(os.path.dirname(__file__), "../../../src/client/render/gl/effects", file)
+    return {k: float(v) for k, v in re.findall(r"^export const (\w+) = ([\d.]+);", open(path).read(), re.M)}
+
+
+# An EMP missile, seconds after its blow: the flash, the last light out; and,
+# once it is over, the lights back.
+EMP_SPARK, EMP_DARK, EMP_RELIGHT = (drawn("empTimes.ts")[k] for k in ("EMP_SPARK", "EMP_DARK", "EMP_RELIGHT"))
 
 
 def piece(rng, hz=210, weight=1.0):

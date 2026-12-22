@@ -267,13 +267,28 @@ describe("SoundEffectController", () => {
     });
 
     it("says when it is finished, better, or on the railway", () => {
+      const port = old(UnitType.Port, { building: true });
+      port.building = false;
+      step([port]);
+      expect(drain()).toEqual(["build/done"]);
+      port.level = 2;
+      step([port]);
+      expect(drain()).toEqual(["build/upgrade"]);
+      port.station = true;
+      step([port]);
+      expect(drain()).toEqual(["build/station"]);
+      step([port]);
+      expect(drain()).toEqual([]);
+    });
+
+    it("sets a city's houses down one by one", () => {
       const city = old(UnitType.City, { building: true });
       city.building = false;
       step([city]);
-      expect(drain()).toEqual(["build/done"]);
+      expect(drain()).toEqual(["build/town"]);
       city.level = 2;
       step([city]);
-      expect(drain()).toEqual(["build/upgrade"]);
+      expect(drain()).toEqual(["build/town-grows"]);
       city.station = true;
       step([city]);
       expect(drain()).toEqual(["build/station"]);
@@ -298,7 +313,7 @@ describe("SoundEffectController", () => {
       step([theirs]);
       expect(drain()).toEqual(["build/lost"]);
       gone(theirs);
-      expect(drain()).toEqual(["build/destroyed"]);
+      expect(drain()).toEqual(["build/destroyed", "build/rubble"]);
       tick += 20;
       const mine = old(UnitType.Farm);
       eventBus.emit(new SendDeleteUnitIntentEvent(mine.id));
@@ -569,6 +584,22 @@ describe("SoundEffectController", () => {
       drain();
       for (let i = 0; i < 40; i++) step();
       expect(drain()).toEqual([]);
+    });
+
+    it("is announced where it falls, as long as its shadow is drawn", () => {
+      const m = appears(UnitType.EmpMissile, {
+        tile: 60,
+        last: 60,
+        target: 100,
+      });
+      drain();
+      // 2 tiles a tick: 16 ticks before the end.
+      for (let at = 62; at <= 72; at += 2) {
+        Object.assign(m, { last: at - 2, tile: at });
+        step([m]);
+      }
+      expect(cues()).toEqual(["war/omen-emp"]);
+      expect(played[0].options?.from ?? 0).toBeLessThan(0.3);
     });
 
     it("only thuds on a building that is sheltered", () => {

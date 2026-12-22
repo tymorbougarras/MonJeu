@@ -213,31 +213,94 @@ def machine(rng, d, turns):
     return lp(norm(hum * beat), 1300) * np.clip(turns / top, 0, 1) ** 1.3
 
 
+@cue("rubble", -27, F)
+def rubble(rng, i):
+    """What stood around a lost building goes down in its turn, here and there
+    for five seconds."""
+    d = 5.6
+    falls = []
+    for k, at in enumerate((0.7, 1.35, 1.8, 2.7, 3.35, 4.3, 4.9)):
+        n = 0.55 + 0.15 * (k % 3)
+        c = crackle(n, rng, 90, 220, 1900, ([0, 0.06, n], [0.4, 1, 0.03]), (0.008, 0.045))
+        one = bal(n + 0.1, (norm(c), 0.03, 0.6), (thump([96, 108, 88][k % 3], 0.24, rng), 0, 0.5), (norm(lp(rms1(pink(n, rng)), 700)) * env([(0, 0), (0.05, 1), (n, 0)], n, 2.5), 0, 0.3))
+        falls.append((one, at + rng.uniform(-0.08, 0.08), 0.8 * (1 - 0.09 * k), 0.6 * np.sin(2.1 * k + 0.6)))
+    return reverb(bal(d, *falls), "field", 0.14)
+
+
+def arc(rng, d, bright=1.0):
+    """A spark that jumps: a snap, and the current that hisses after it."""
+    x = crackle(d, rng, 130, 900, 4200, ([0, d * 0.3, d], [1, 0.4, 0.02]), (0.003, 0.012))
+    return bal(d, (norm(x), 0, 0.8), (glass(1244.5 * bright, rng, d, 0.3, 0.2), 0, 0.3))
+
+
 @cue("off", -24, F)
 def off(rng, i):
-    """The current is cut: a relay falls, the machine runs down, the lights
-    go, one low note. It starts with the blow, and the spark comes a moment
-    after (EMP_SPARK)."""
-    d = 1.7
-    m = machine(rng, d, ramp([(0, 233), (0.12, 233), (d, 52)], d, True)) * env([(0, 0), (0.02, 1), (1.2, 0.7), (d, 0)], d, 1)
-    x = bal(d, (wood(320, rng, 0.2, 0.4, 0.07), 0, 0.55), (m, 0.02, 0.8), (glass(293.66, rng, 0.8, 0.5, 0.1), 0.62, 0.22), (thump(120, 0.16, rng), 1.02, 0.3))
-    return reverb(wide(mix(d + EMP_SPARK, (x, EMP_SPARK)), rng, 0.35), "study", 0.18)
+    """The current is cut: a relay falls with the spark, the machine runs
+    down, three more sparks run through the place, one low note when the last
+    light is out. It starts with the blow, and waits for the spark."""
+    d = EMP_DARK - EMP_SPARK
+    m = machine(rng, d, ramp([(0, 233), (0.1, 233), (d, 52)], d, True)) * env([(0, 0), (0.02, 1), (d * 0.7, 0.7), (d, 0)], d, 1)
+    sparks = [(arc(rng, 0.3, p), at, g, pan) for at, p, g, pan in ((0.55, 1, 0.2, -0.3), (0.82, 0.94, 0.16, 0.3), (1.15, 0.84, 0.12, -0.1))]
+    x = bal(EMP_DARK + 0.6, (wood(320, rng, 0.2, 0.4, 0.07), EMP_SPARK, 0.55), (m, EMP_SPARK + 0.02, 0.8), *sparks,
+            (glass(293.66, rng, 0.8, 0.5, 0.1), EMP_SPARK + 0.62, 0.2), (thump(120, 0.16, rng), EMP_DARK, 0.34))
+    return reverb(wide(x, rng, 0.35), "study", 0.18)
 
 
 @cue("on", -24.5, F)
 def on(rng, i):
     """The same the other way round: the relay takes, the machine comes up to
-    speed, the lights with it."""
+    speed as the lights do, and two clear notes go out with the breath of
+    light, halfway."""
     d = 1.6
-    m = machine(rng, d, ramp([(0, 60), (0.75, 233), (d, 233)], d, True)) * env([(0, 0), (0.08, 0.8), (0.75, 1), (d, 0)], d, 1.4)
-    g = [(glass(h, rng, 0.7, 0.45, 0.15), 0.6 + 0.09 * k, 0.24, p) for k, (h, p) in enumerate(((587.33, -0.2), (880, 0.2)))]
+    up = EMP_RELIGHT
+    m = machine(rng, d, ramp([(0, 60), (up, 233), (d, 233)], d, True)) * env([(0, 0), (0.06, 0.8), (up, 1), (d, 0)], d, 1.4)
+    g = [(glass(h, rng, 0.8, 0.5, 0.15), at, 0.24, p) for h, at, p in ((587.33, up / 2, -0.2), (880, up * 0.75, 0.2))]
     x = bal(d, (wood(420, rng, 0.2, 0.5, 0.06), 0, 0.5), (m, 0.03, 0.75), *g)
     return reverb(wide(x, rng, 0.35), "study", 0.18)
 
 
+# What the map does when a site is done (render/gl/places/): the main building
+# rises at once, the parts of a works from 0.3 s on, one every 0.25 s, the
+# houses of a town one every 0.12 s.
+
+
+def small(rng, hz, w=1.0):
+    """A small piece set down beside the great one: a shed, a house."""
+    return mix(0.24, (wood(hz, rng, 0.22, 0.3, 0.07), 0, 0.8 * w), (thump(118, 0.1, rng, 0.75, 0.07), 0, 0.3 * w))
+
+
+def houses(rng, n, start, steps, loud=0.5):
+    """`n` of them, one after the other, each a little further off."""
+    return [(small(rng, steps[k % len(steps)] * rng.uniform(0.985, 1.015)), start + 0.12 * k, loud * (1 - 0.45 * k / n), 0.5 * np.sin(2.4 * k)) for k in range(n)]
+
+
+# D F A C D, on wood.
+STREET = (293.66, 349.23, 440, 523.25, 587.33)
+
+
 @cue("done", -26.5, F)
 def done(rng, i):
-    """The scaffolding is down: two taps, and the light that runs over it."""
+    """The scaffolding is down: two taps, the light that runs over it, and
+    the sheds that go up around."""
     g = [(glass(h, rng, 0.5, 0.36, 0.25), 0.1 + 0.06 * k, 0.16 - 0.03 * k, p) for k, (h, p) in enumerate(((880, -0.3), (1174.66, 0.1), (1760, 0.35)))]
-    x = bal(0.95, (hammer(rng, 620), 0, 0.4), (hammer(rng, 700), 0.09, 0.5), *g)
+    sheds = [(small(rng, h), 0.3 + 0.25 * k, 0.34 - 0.06 * k, p) for k, (h, p) in enumerate(((330, 0.25), (294, -0.3), (349, 0.1)))]
+    x = bal(1.2, (hammer(rng, 620), 0, 0.4), (hammer(rng, 700), 0.09, 0.5), *g, *sheds)
     return reverb(x, "study", 0.18)
+
+
+@cue("town", -26, F)
+def town(rng, i):
+    """A city's scaffolding is down: the same light, and its first seven
+    houses, set down one by one up the street."""
+    g = [(glass(h, rng, 0.5, 0.36, 0.25), 0.1 + 0.06 * k, 0.12 - 0.02 * k, p) for k, (h, p) in enumerate(((880, -0.3), (1174.66, 0.1), (1760, 0.35)))]
+    x = bal(1.4, (hammer(rng, 620), 0, 0.34), *g, *houses(rng, 7, 0.08, STREET))
+    return reverb(x, "study", 0.18)
+
+
+@cue("town-grows", -23.5, F)
+def town_grows(rng, i):
+    """A city goes up a level: the three notes of every improvement, and five
+    more houses down the street."""
+    notes = [(293.66 * 2, 0.0), (349.23 * 2, 0.085), (440.0 * 2, 0.17)]
+    return place(rng, 1.5, (hammer(rng, 760), 0.02, 0.32), *[(norm(glass(h, rng, 0.8, 0.55, 0.3, 0.003)), 0.08 + t, 0.3, -0.15 + 0.15 * k) for k, (h, t) in enumerate(notes)],
+                 *houses(rng, 5, 0.12, STREET[1:], 0.3), hz=230)

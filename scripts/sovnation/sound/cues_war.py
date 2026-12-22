@@ -141,6 +141,17 @@ def omen_strike(rng, i):
     return omen(rng, 1.2, 420, 0.4)
 
 
+@cue("omen-emp", -29, F)
+def omen_emp(rng, i):
+    """A thin current that rises, no weight behind it."""
+    d = 1.6
+    f = ramp([(0, 330), (d, 740)], d, True)
+    hum = harmonics(f, [1, 0.4, 0.3, 0.12], d) * (0.7 + 0.3 * np.sin(2 * np.pi * np.cumsum(ramp([(0, 9), (d, 26)], d)) / SR))
+    air = sweep(pink(d, rng), ramp([(0, 400), (d, 1800)], d, True), 1.2, "bp")
+    e = env([(0, 0), (d * 0.88, 1), (d, 0.5)], d, 0) ** 1.8
+    return (norm(hum) * 0.4 + norm(air) * 0.5) * e
+
+
 @cue("omen-atom", -22, F)
 def omen_atom(rng, i):
     return omen(rng, 2.6, 330, 0.62)

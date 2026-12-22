@@ -103,6 +103,7 @@ const SIZE: Partial<Record<SoundEffect, number>> = {
   "war/strike-hit": 12,
   "war/emp-launch": 4,
   "war/emp-hit": 8,
+  "war/omen-emp": 8,
   "war/omen-strike": 12,
   "war/bomb-stick": 14,
   "war/ship-sinks": 8,
@@ -179,7 +180,11 @@ const BOMBS: Partial<Record<UnitType, Bomb>> = {
     omen: { cue: "war/omen-strike", seconds: 1.2 },
     hit: "war/strike-hit",
   },
-  [UnitType.EmpMissile]: { launch: "war/emp-launch", hit: "war/emp-hit" },
+  [UnitType.EmpMissile]: {
+    launch: "war/emp-launch",
+    omen: { cue: "war/omen-emp", seconds: 1.6 },
+    hit: "war/emp-hit",
+  },
 };
 
 const TICKS_A_SECOND = 10;
@@ -214,6 +219,7 @@ const BURST_EVERY = 4;
 const EVERY = {
   warhead: 2,
   ruin: 6,
+  rubble: 45,
   hands: 8,
   upgrade: 3,
   done: 4,
@@ -598,10 +604,14 @@ export class SoundEffectController implements Controller {
     }
     if (!mine) return;
     if (was.building && !now.building && this.due("done")) {
-      this.heard("build/done", tile, { least: 0.4 });
+      const town = now.type === UnitType.City;
+      this.heard(town ? "build/town" : "build/done", tile, { least: 0.4 });
     }
     if (now.level > was.level && this.due("upgrade")) {
-      this.heard("build/upgrade", tile, { least: 0.7 });
+      const town = now.type === UnitType.City;
+      this.heard(town ? "build/town-grows" : "build/upgrade", tile, {
+        least: 0.7,
+      });
     }
     if (now.station && !was.station && this.due("station")) {
       this.heard("build/station", tile, { least: 0.6 });
@@ -647,6 +657,8 @@ export class SoundEffectController implements Controller {
     if (PLACES.has(type)) {
       if (this.due("ruin")) {
         this.heard("build/destroyed", tile, { least: mine ? 0.5 : 0 });
+        // What stood around it falls for five seconds: once for a whole town.
+        if (this.due("rubble")) this.heard("build/rubble", tile);
       }
       return;
     }
