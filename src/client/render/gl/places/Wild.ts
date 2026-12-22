@@ -54,7 +54,7 @@ import { earthAt, STYLES } from "./Styles";
 /** Side of a glade, tiles. */
 export const GLADE = 14;
 /** How far a wood may go into the next glades, pixels (ground.frag.glsl). */
-const STRAY = 36;
+const STRAY = 46;
 /** Side of the land that has one sight at most, glades. */
 const APART = 4;
 /** How often it has one. */

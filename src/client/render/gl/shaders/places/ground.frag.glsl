@@ -180,8 +180,9 @@ vec2 middleOf(vec2 cell) {
 // the eight round this one are woods too: the trees thin out where all of them
 // together are too far, and each glade draws those it is the nearest of.
 bool wooded(vec2 p, int sides, float chance) {
-  vec2 bend = vec2(cloud(p * 0.04), cloud(p * 0.04 + 57.0)) - 0.5;
-  vec2 q = (p + 36.0 * bend - vRect.xy - vRect.zw * 0.5) / float(GLADE * PX);
+  vec2 wide = vec2(cloud(p * 0.014), cloud(p * 0.014 + 57.0)) - 0.5;
+  vec2 fine = vec2(cloud(p * 0.045), cloud(p * 0.045 + 33.0)) - 0.5;
+  vec2 q = (p + 60.0 * wide + 18.0 * fine - vRect.xy - vRect.zw * 0.5) / float(GLADE * PX);
   float mine = dot(q, q);
   if (mine > 0.7) return false;
   float shade = 0.0;
@@ -197,7 +198,10 @@ bool wooded(vec2 p, int sides, float chance) {
       shade += k * k;
     }
   }
-  if (shade < 0.26 + 0.55 * cloud(p * 0.045 + 21.0) + 0.24 * (chance - 0.5)) return false;
+  // Ragged at the edge, with deep bays: the glades it stands on never show.
+  float bay = smoothstep(0.42, 0.85, cloud(p * 0.015 + 90.0));
+  float edge = 0.23 + 0.5 * cloud(p * 0.045 + 21.0) + 0.24 * (chance - 0.5);
+  if (shade < edge + 0.75 * bay) return false;
   // Clearings.
   return cloud(p * 0.024 + 5.0) + 0.3 * (chance - 0.5) > 0.17;
 }
