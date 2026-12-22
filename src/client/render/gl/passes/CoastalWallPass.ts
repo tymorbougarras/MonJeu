@@ -65,8 +65,10 @@ export class CoastalWallPass {
 
   constructor(
     private gl: WebGL2RenderingContext,
-    private terrain: Pick<TerrainPass, "texture" | "relief" | "shoreSquares">,
+    private terrain: Pick<TerrainPass, "texture" | "shores" | "shoreSquares">,
     private tileTex: WebGLTexture,
+    /** BorderComputePass's: which banks are of a country's own rivers. */
+    private borderTex: WebGLTexture,
     private mapW: number,
     private mapH: number,
   ) {
@@ -82,8 +84,9 @@ export class CoastalWallPass {
       "uGrid",
       "uTerrain",
       "uTiles",
-      "uRelief",
+      "uShores",
       "uShoreSquares",
+      "uBorders",
       "uOwner",
       "uColor",
       "uAge",
@@ -138,8 +141,9 @@ export class CoastalWallPass {
     const textures = [
       [this.u.uTerrain, this.terrain.texture()],
       [this.u.uTiles, this.tileTex],
-      [this.u.uRelief, this.terrain.relief()],
+      [this.u.uShores, this.terrain.shores()],
       [this.u.uShoreSquares, this.terrain.shoreSquares()],
+      [this.u.uBorders, this.borderTex],
     ] as const;
     textures.forEach(([uniform, texture], unit) => {
       gl.activeTexture(gl.TEXTURE0 + unit);

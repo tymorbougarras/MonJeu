@@ -1,104 +1,215 @@
 #version 300 es
 precision highp float;
+precision highp int;
+precision highp usampler2D;
 
-// SovNation's terrain: the baked colour per tile, plus pixel-art life drawn
-// per tile from the kind/height tag in the texture's alpha (ColorUtils.ts):
-// relief shading and grain on land, foam lapping on the shore, and wave
-// crests that drift across the sea. Animated at a few frames per second so
-// it moves like pixel art, and faded out when tiles are too small to see.
+// The map: the painted world (paint.frag.glsl), and what moves on it, all in
+// pixels of a tile or half a one. The sea has wind, crests and glints of sun,
+// waves that break on the coast, rivers that run and ice that comes and goes
+// with the season; the land has its snow and its autumn. Every step is a few
+// frames a second, like pixel art, and fades out when it is too small to see.
 
-uniform sampler2D uTerrain;
-uniform sampler2D uRelief; // RG8, baked by relief.frag.glsl
-uniform float uTime; // seconds
-uniform float uZoom; // screen pixels per tile
-// SovNation: 1 on the Earth, where land past the polar circles is frozen.
-uniform float uPolar;
-uniform vec2 uTemperateRows; // first and last+1 temperate rows
+uniform sampler2D uTerrain; // alpha = kind and height (ColorUtils.ts)
+uniform sampler2D uPaint;   // the world as painted, alpha = land, river, cold
+uniform sampler2D uNoise;   // RGBA8, four soft noises that tile, 64 x 64
+uniform usampler2D uTiles;  // R16UI, owner in the low bits
+uniform float uTime;        // seconds
+uniform float uZoom;        // screen pixels per tile
+uniform float uLively;      // 0 when nothing on the sea may move
+uniform float uPlain;       // 1 for shades only
+// The first temperate row and the one after the last: past them the land is
+// frozen for good.
+uniform vec2 uTemperateRows;
+
+#include_season
 
 in vec2 vUV;
 out vec4 fragColor;
 
 const float TAG_DEEP = 32.0;
 const float TAG_SHORE = 64.0;
-const float TAG_LAND = 128.0;
-const float TAG_BEACH = 160.0;
 
-float hash(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
+float hash(ivec2 p) {
+  uvec2 q = uvec2(p + 65536);
+  uint h = q.x * 0x9E3779B1u + q.y * 0x85EBCA77u;
+  h = (h ^ (h >> 15)) * 0x2C1B3C6Du;
+  return float((h ^ (h >> 12)) >> 8) / 16777216.0;
+}
+
+float luma(vec3 c) { return dot(c, vec3(0.3, 0.55, 0.15)); }
+
+vec3 landscape(vec3 c, float cold, float north, ivec2 t, float row) {
+  float l = luma(c);
+  // Autumn: broad leaves turn, one grove after another.
+  float turning = turningAt(north);
+  if (turning > 0.0 && c.g > c.r && c.g > c.b * 1.25) {
+    vec4 grove = texture(uNoise, vec2(t) / 71.0);
+    if (grove.a * 0.8 + 0.2 * hash(t) < turning * 0.62) {
+      c = l * (grove.g > 0.56 ? vec3(1.38, 0.82, 0.52) : vec3(1.34, 1.04, 0.54));
+    }
+  }
+  float line = snowLineAt(north);
+  if (cold > line) {
+    vec3 snow = vec3(0.83, 0.88, 0.95) + (l - 0.5) * vec3(0.62, 0.55, 0.42);
+    c = mix(c, min(snow, vec3(1.0)), cold > line + 0.035 ? 0.92 : 0.6);
+  }
+  // Frozen for good: a cold glaze and frost in lines, so that the land that
+  // armies avoid can be told at a glance.
+  if (uPolar > 0.5 && (row < uTemperateRows.x || row >= uTemperateRows.y)) {
+    c = mix(c, vec3(0.84, 0.9, 1.0), 0.28);
+    if ((t.x + t.y) % 9 == 0) c = mix(c, vec3(0.55, 0.7, 0.92), 0.26);
+  }
+  return c;
+}
+
+// Broken ice: the colder, the closer the floes.
+vec3 ice(vec3 c, vec2 at, float much) {
+  if (uZoom < 1.6) {
+    // From afar a white veil, with leads of open water in it.
+    float open = texture(uNoise, at / 131.0).g * 1.2 + texture(uNoise, at / 67.0).b * 0.8;
+    float veil = smoothstep(0.5, 1.0, much * 1.5 + 0.3 - open * 0.55);
+    return mix(c, vec3(0.74, 0.83, 0.9), floor(veil * 3.0 + 0.5) / 3.0 * 0.84);
+  }
+  vec2 p = at / 7.0;
+  ivec2 i = ivec2(floor(p));
+  float best = 9.0, next = 9.0;
+  ivec2 mine = i;
+  vec2 to = vec2(0.0);
+  for (int y = -1; y <= 1; y++) {
+    for (int x = -1; x <= 1; x++) {
+      ivec2 n = i + ivec2(x, y);
+      vec2 d = vec2(n) + 0.15 + 0.7 * vec2(hash(n), hash(n + 97)) - p;
+      float far = dot(d, d);
+      if (far < best) { next = best; best = far; mine = n; to = d; }
+      else if (far < next) next = far;
+    }
+  }
+  float gap = sqrt(next) - sqrt(best);
+  float here = hash(mine + 31);
+  if (here > much) return c;
+  // Loose floes have water between them, packed ones a fold of snow.
+  bool packed = here < much * 1.6 - 0.75;
+  if (gap < (packed ? 0.05 : 0.2)) return packed ? mix(c, vec3(0.74, 0.84, 0.92), 0.8) : c;
+  bool shaded = to.x + to.y <= 0.0 && gap < (packed ? 0.12 : 0.3);
+  float lit = shaded ? 0.84 : 0.97 + 0.05 * hash(mine + 7);
+  return mix(c, vec3(0.86, 0.93, 0.98) * lit, 0.86);
+}
+
+vec3 water(vec3 c, vec2 pos, ivec2 t, float tag, bool river, float cold, float north, float detail) {
+  // Six frames a second, and half a tile to a pixel up close.
+  float ft = floor(uTime * 6.0) / 6.0;
+  float fine = uZoom >= 4.0 ? 2.0 : 1.0;
+  ivec2 q = ivec2(floor(pos * fine));
+  float off = tag >= TAG_SHORE ? 0.0 : tag - TAG_DEEP + 1.0;
+
+  if (river) {
+    if (uLively < 0.5) return c;
+    // It runs: glints follow one another down the stream.
+    int lane = (q.x + 3 * q.y) & 7;
+    float run = fract(hash(ivec2(lane, (q.x - q.y) / 9)) + ft * 0.35 - float(q.x + q.y) / 18.0);
+    if (run < 0.1) c = mix(c, vec3(0.86, 0.95, 0.96), 0.42 * detail);
+    return c;
+  }
+
+  // The wind goes over it in patches.
+  float wind = 0.45;
+  if (uLively > 0.5) {
+    vec4 a = texture(uNoise, pos / 410.0 + vec2(ft * 0.0030, ft * 0.0011));
+    vec4 b = texture(uNoise, pos / 173.0 - vec2(ft * 0.0047, -ft * 0.0021));
+    wind = clamp((a.r + b.g - 1.0) * 1.6 + 0.5, 0.0, 1.0);
+    c *= 1.0 + (floor(wind * 5.0) / 5.0 - 0.45) * 0.11;
+  }
+
+  float much = (cold - mix(0.86, 0.47, winterAt(north))) * 4.5;
+  if (much > 0.0) {
+    vec3 floes = ice(c, floor(pos * fine) / fine, min(much, 0.97));
+    if (floes != c) return floes;
+  }
+
+  if (off < 4.0) {
+    // Waves come in, break and draw back, each stretch of coast in its time.
+    float place = texture(uNoise, pos / 97.0).b;
+    float phase = fract(ft * 0.16 + place * 3.0);
+    float at = mix(3.6, -0.6, phase);
+    float broken = texture(uNoise, pos / 23.0 + 0.37).a;
+    float near = abs(off + (broken - 0.5) * 1.6 - at);
+    float strong = smoothstep(0.0, 0.35, phase) * smoothstep(1.0, 0.86, phase);
+    if (near < 0.55 && broken > 0.44) {
+      c = mix(c, vec3(0.9, 0.96, 0.95), 0.5 * strong * detail);
+    }
+    // What is left of the last one.
+    if (off < 1.0 && hash(q + ivec2(floor(ft * 0.7 + place * 9.0)) * 13) > 0.72) {
+      c = mix(c, vec3(0.9, 0.96, 0.95), 0.26 * detail);
+    }
+    return c;
+  }
+  if (detail * uLively <= 0.0) return c;
+
+  // Crests roll down the wind: one to a cell, up and gone again.
+  ivec2 size = ivec2(26, 11);
+  int turn = int(floor(ft * 0.22));
+  ivec2 cell = q / size;
+  float r1 = hash(cell);
+  float life = fract(ft * 0.22 + r1);
+  int again = turn + (life < fract(ft * 0.22) ? 1 : 0);
+  float r2 = hash(cell + ivec2(again * 7, 41));
+  float r3 = hash(cell + ivec2(17, again * 5));
+  if (r2 < 0.25 + wind * 0.75 && life < 0.62) {
+    float grown = min(life, 0.62 - life) / 0.31;
+    int wide = 2 + int(floor(grown * (2.0 + 6.0 * wind)));
+    ivec2 in_ = q - cell * size;
+    int x = in_.x - int(r3 * float(size.x - 13)) - 6 - int(life * 5.0);
+    int y = in_.y - 2 - int(hash(cell + 77) * float(size.y - 5));
+    // A bow: its two ends fall back.
+    int bow = abs(x) * 2 > wide ? 1 : 0;
+    if (abs(x) <= wide / 2 + 1) {
+      if (y == bow) c = mix(c, vec3(0.8, 0.92, 0.96), (bow == 0 ? 0.5 : 0.3) * detail);
+      else if (y == bow + 1) c *= 1.0 - 0.13 * detail;
+    }
+  }
+  // Glints of sun where the wind ruffles it.
+  float spark = hash(q + ivec2(floor(ft * 2.0 + hash(q / 5) * 8.0)) * 29);
+  if (spark > 0.9992 - 0.0022 * wind) c = mix(c, vec3(1.0, 0.98, 0.9), 0.62 * detail);
+  return c;
 }
 
 void main() {
   vec2 size = vec2(textureSize(uTerrain, 0));
-  ivec2 t = ivec2(floor(vUV * size));
-  vec4 c = texelFetch(uTerrain, t, 0);
-  float tag = floor(c.a * 255.0 + 0.5);
-  vec3 col = c.rgb;
-  vec2 tf = vec2(t);
-  // Pixel-art time: six frames a second.
-  float ft = floor(uTime * 6.0) / 6.0;
+  vec2 pos = vUV * size;
+  ivec2 t = ivec2(floor(pos));
+  float tag = floor(texelFetch(uTerrain, t, 0).a * 255.0 + 0.5);
+  float data = floor(texelFetch(uPaint, t, 0).a * 255.0 + 0.5);
+  // Softened from afar, tile by tile up close.
+  vec3 c = texture(uPaint, vUV).rgb;
   float detail = clamp((uZoom - 0.6) / 1.4, 0.0, 1.0);
+  float row = float(t.y);
+  float north = northOf(pos.y);
 
-  bool land = tag >= TAG_LAND && tag <= TAG_BEACH;
-  if (land) {
-    // Land in relief (relief.frag.glsl), plus a faint grain.
-    float relief =
-      RELIEF_MIN + texelFetch(uRelief, t, 0).r * RELIEF_SPAN;
-    float grain = (hash(tf) - 0.5) * 0.06;
-    // The relief shows from afar too, the grain only up close.
-    col *= relief;
-    col *= 1.0 + grain * detail;
+  if (data > 253.5) {
+    // Neither land nor sea.
+  } else if (data >= 128.0) {
+    c = landscape(c, (data - 128.0) / 125.0, north, t, row);
+    if ((texelFetch(uTiles, t, 0).r & uint(OWNER_MASK)) != 0u) {
+      // Under a country's colour the light and the shade are wanted, and only
+      // a trace of what grows there.
+      c = (mix(c, vec3(luma(c)), 0.74) * 1.2 - 0.165) * vec3(1.02, 1.0, 0.88);
+    }
+  } else {
+    bool river = data >= 64.0;
+    float cold = (data - (river ? 64.0 : 0.0)) / 63.0;
+    c = water(c, pos, t, tag, river, cold, north, detail);
   }
-  // Frozen land: a cold glaze with a few glints of ice, so the land planes
-  // fly over and armies avoid can be told at a glance.
-  float row = tf.y;
-  bool frozen =
-    uPolar > 0.5 && (row < uTemperateRows.x || row >= uTemperateRows.y);
-  if (frozen && land) {
-    col = mix(col, vec3(0.84, 0.9, 1.0), 0.28);
-    // Faint diagonal frost hatching: hard ground, like the mountains.
-    float hatch = step(mod(tf.x + tf.y, 9.0), 0.9);
-    col = mix(col, vec3(0.55, 0.7, 0.92), hatch * 0.22);
-    float glint = step(0.985, hash(tf + floor(ft * 0.5) * 7.0));
-    col = mix(col, vec3(1.0), glint * 0.6 * detail);
-  }
+
+  if (uPlain > 0.5) c = mix(c, vec3(luma(c)), 0.8);
+
   // The polar circles: a dotted ice-blue line across land and sea.
   if (
     uPolar > 0.5 &&
     (abs(row - (uTemperateRows.x - 1.0)) < 1.5 ||
       abs(row - uTemperateRows.y) < 1.5) &&
-    mod(tf.x, 8.0) < 5.0
+    t.x % 8 < 5
   ) {
-    col = mix(col, vec3(0.75, 0.9, 1.0), 0.7);
+    c = mix(c, vec3(0.75, 0.9, 1.0), 0.7);
   }
-  if (tag == TAG_SHORE) {
-    // Shore water: foam that laps in and out along the coast.
-    float w = sin(tf.x * 0.8 + tf.y * 0.6 + ft * 2.4 + hash(floor(tf / 6.0)) * 6.0);
-    if (w > 0.45) col = mix(col, vec3(0.97, 0.93, 0.86), 0.5 * detail);
-  } else if (tag >= TAG_DEEP && tag < TAG_SHORE) {
-    // Open sea: short wave crests drifting east, one per 16×8 cell, each
-    // living a while then fading; a dark pixel row under each crest.
-    vec2 cellSize = vec2(16.0, 8.0);
-    vec2 cell = floor(tf / cellSize);
-    vec2 local = tf - cell * cellSize;
-    float r1 = hash(cell);
-    float r2 = hash(cell + 17.0);
-    float r3 = hash(cell + 41.0);
-    float life = fract(ft * 0.22 + r3);
-    float px = floor(mod(r1 * cellSize.x + ft * 1.5, cellSize.x));
-    float py = floor(r2 * (cellSize.y - 1.0));
-    float len = life < 0.15 || life > 0.45 ? 2.0 : 4.0;
-    bool inRun = local.x >= px && local.x < px + len;
-    if (life < 0.6 && inRun) {
-      if (local.y == py) col = mix(col, vec3(0.78, 0.74, 1.0), 0.45 * detail);
-      else if (local.y == py + 1.0) col *= 1.0 - 0.18 * detail;
-    }
-    // Slow swell: depth bands that breathe.
-    float depth = tag - TAG_DEEP;
-    float swell = step(0.5, fract((tf.x + tf.y * 2.0) / 48.0 - ft * 0.05 + depth * 0.02));
-    col *= 1.0 + (swell - 0.5) * 0.04 * detail;
-  }
-
-  fragColor = vec4(col, 1.0);
+  fragColor = vec4(c, 1.0);
 }

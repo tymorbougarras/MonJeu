@@ -206,6 +206,22 @@ export function shaderSrc(
   return source.replace("#version 300 es", `#version 300 es\n${defs}`);
 }
 
+/** The uniforms of a program by name, each looked up once. */
+export function uniformsOf(
+  gl: WebGL2RenderingContext,
+  program: WebGLProgram,
+): (name: string) => WebGLUniformLocation | null {
+  const known = new Map<string, WebGLUniformLocation | null>();
+  return (name: string) => {
+    let at = known.get(name);
+    if (at === undefined) {
+      at = gl.getUniformLocation(program, name);
+      known.set(name, at);
+    }
+    return at;
+  };
+}
+
 export interface RenderTarget {
   fbo: WebGLFramebuffer;
   tex: WebGLTexture;

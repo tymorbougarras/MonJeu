@@ -15,6 +15,7 @@ import { TerritoryPass } from "../../gl/passes/TerritoryPass";
 import type { RenderSettings } from "../../gl/RenderSettings";
 import { getPaletteSize } from "../../gl/utils/ColorUtils";
 import { createTexture2D } from "../../gl/utils/GlUtils";
+import { NO_SEASONS } from "../../gl/utils/Season";
 
 /** smallID of the preview player — matches the owner PreviewMap stamps into tileState. */
 export const PREVIEW_OWNER_ID = 1;
@@ -169,7 +170,7 @@ export class PreviewTerritoryPass {
   }
 
   draw(cameraMatrix: Float32Array): void {
-    this.pass.draw(cameraMatrix);
+    this.pass.draw(cameraMatrix, NO_SEASONS);
   }
 
   private loadSkin(url: string): void {

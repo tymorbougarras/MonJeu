@@ -1,18 +1,19 @@
 /**
- * TerrainPass — renders the terrain map as a textured quad.
+ * TerrainPass — the map under everything: the world as MapPaint painted it,
+ * with its sea, its rivers, its snow and its ice in motion on top
+ * (terrain.frag.glsl), in one draw call.
  *
- * Initial upload happens once; incremental updates flow through
- * applyTerrainRects() so water-nuke conversions (land → water) are reflected
- * live. Vertex shader transforms the map quad by the camera mat3; fragment
- * shader samples the RGBA8 terrain texture with nearest-neighbour filtering
- * so each terrain cell stays pixel-crisp at every zoom level.
+ * The terrain's kinds are uploaded once; applyTerrainRects() updates them
+ * where the land changes (water bombs: land to water), and has it painted
+ * again there.
  */
 
 import { temperateRows } from "@sovnation/engine-lib/game/Climate";
 import type { TerrainRect } from "../../types";
+import { dice } from "../places/Dice";
 import fullscreenNoUvVertSrc from "../shaders/shared/fullscreen-no-uv.vert.glsl?raw";
-import reliefFragSrc from "../shaders/terrain/relief.frag.glsl?raw";
 import shoreSquaresFragSrc from "../shaders/terrain/shore-squares.frag.glsl?raw";
+import shoresFragSrc from "../shaders/terrain/shores.frag.glsl?raw";
 import terrainFragSrc from "../shaders/terrain/terrain.frag.glsl?raw";
 import terrainVertSrc from "../shaders/terrain/terrain.vert.glsl?raw";
 import {
@@ -26,16 +27,15 @@ import {
   createProgram,
   createTexture2D,
   shaderSrc,
+  uniformsOf,
 } from "../utils/GlUtils";
+import { type Seasons, setSeasons, withSeasons } from "../utils/Season";
+import { TILE_DEFINES } from "../utils/TileCodec";
+import { MapPaint } from "./MapPaint";
 
-/** How far a ridge's shadow falls, in tiles. */
-const RELIEF_REACH = 5;
-/** The relief's range (a factor on the land's colour), kept in 8 bits. */
-const RELIEF_DEFINES = {
-  RELIEF_REACH,
-  RELIEF_MIN: 0.6,
-  RELIEF_SPAN: 0.6,
-};
+/** Side of the noise's texture, and its cells across for each channel. */
+const NOISE = 64;
+const NOISE_CELLS = [8, 16, 8, 32];
 /** Side of TerrainPass.shoreSquares()'s squares, in tiles. */
 export const SHORE_SQUARE = 16;
 
@@ -45,23 +45,25 @@ export const SHORE_SQUARE = 16;
 
 export class TerrainPass {
   private program: WebGLProgram;
+  /** What each tile is (alpha), with its plain colour. */
   private tex: WebGLTexture;
-  /** The land's relief, one texel per tile (relief.frag.glsl). */
-  private reliefTex: WebGLTexture;
-  private reliefFbo: WebGLFramebuffer;
-  private reliefProgram: WebGLProgram;
-  private reliefQuad: WebGLVertexArrayObject;
+  readonly paint: MapPaint;
+  private noiseTex: WebGLTexture;
+  /** The land near water, one texel per tile (shores.frag.glsl). */
+  private nearTex: WebGLTexture;
+  private nearFbo: WebGLFramebuffer;
+  private nearProgram: WebGLProgram;
+  private fullQuad: WebGLVertexArrayObject;
   /** Which squares hold a shore (shore-squares.frag.glsl). */
   private shoreTex: WebGLTexture;
   private shoreFbo: WebGLFramebuffer;
   private shoreProgram: WebGLProgram;
   private vao: WebGLVertexArrayObject;
-  private uCamera: WebGLUniformLocation;
-  private uTime: WebGLUniformLocation | null;
-  private uZoom: WebGLUniformLocation | null;
-  private uPolar: WebGLUniformLocation | null;
-  private uTemperateRows: WebGLUniformLocation | null;
-  private polar = false;
+  private readonly uniforms: (name: string) => WebGLUniformLocation | null;
+  private lively = true;
+  /** Tiles whose owners are to be read, when there are any. */
+  private tileTex: WebGLTexture | null = null;
+  private noTiles: WebGLTexture;
   private readonly startMs = performance.now();
   private mapW: number;
   private mapH: number;
@@ -89,17 +91,14 @@ export class TerrainPass {
     this.program = createProgram(
       gl,
       shaderSrc(terrainVertSrc, { MAP_W: mapW, MAP_H: mapH }),
-      shaderSrc(terrainFragSrc, RELIEF_DEFINES),
+      shaderSrc(withSeasons(terrainFragSrc), TILE_DEFINES),
       "TerrainPass",
     );
+    const u = (this.uniforms = uniformsOf(gl, this.program));
     gl.useProgram(this.program);
-    gl.uniform1i(gl.getUniformLocation(this.program, "uTerrain"), 0);
-    gl.uniform1i(gl.getUniformLocation(this.program, "uRelief"), 1);
-    this.uCamera = gl.getUniformLocation(this.program, "uCamera")!;
-    this.uTime = gl.getUniformLocation(this.program, "uTime");
-    this.uZoom = gl.getUniformLocation(this.program, "uZoom");
-    this.uPolar = gl.getUniformLocation(this.program, "uPolar");
-    this.uTemperateRows = gl.getUniformLocation(this.program, "uTemperateRows");
+    ["uTerrain", "uPaint", "uNoise", "uTiles"].forEach((name, i) =>
+      gl.uniform1i(u(name), i),
+    );
 
     this.tex = createTexture2D(gl, {
       width: mapW,
@@ -113,22 +112,44 @@ export class TerrainPass {
 
     this.vao = createMapQuad(gl, mapW, mapH);
 
-    this.reliefProgram = createProgram(
+    this.paint = new MapPaint(gl, this.tex, mapW, mapH);
+    this.paint.setColors(terrainColors);
+    this.noiseTex = createTexture2D(gl, {
+      width: NOISE,
+      height: NOISE,
+      internalFormat: gl.RGBA8,
+      format: gl.RGBA,
+      type: gl.UNSIGNED_BYTE,
+      data: softNoise(NOISE, NOISE_CELLS),
+      filter: gl.LINEAR,
+      wrap: gl.REPEAT,
+    });
+    this.noTiles = createTexture2D(gl, {
+      width: 1,
+      height: 1,
+      internalFormat: gl.R16UI,
+      format: gl.RED_INTEGER,
+      type: gl.UNSIGNED_SHORT,
+      data: new Uint16Array(1),
+      filter: gl.NEAREST,
+    });
+
+    this.nearProgram = createProgram(
       gl,
       fullscreenNoUvVertSrc,
-      shaderSrc(reliefFragSrc, RELIEF_DEFINES),
-      "TerrainPass.relief",
+      shoresFragSrc,
+      "TerrainPass.shores",
     );
-    this.reliefTex = createTexture2D(gl, {
+    this.nearTex = createTexture2D(gl, {
       width: mapW,
       height: mapH,
-      internalFormat: gl.RG8,
-      format: gl.RG,
+      internalFormat: gl.R8,
+      format: gl.RED,
       type: gl.UNSIGNED_BYTE,
       data: null,
       filter: gl.NEAREST,
     });
-    this.reliefFbo = this.framebufferOf(this.reliefTex);
+    this.nearFbo = this.framebufferOf(this.nearTex);
     this.shoreProgram = createProgram(
       gl,
       fullscreenNoUvVertSrc,
@@ -145,8 +166,8 @@ export class TerrainPass {
       filter: gl.NEAREST,
     });
     this.shoreFbo = this.framebufferOf(this.shoreTex);
-    this.reliefQuad = createFullscreenQuad(gl);
-    this.bakeRelief([{ x: 0, y: 0, w: mapW, h: mapH }]);
+    this.fullQuad = createFullscreenQuad(gl);
+    this.findShores([{ x: 0, y: 0, w: mapW, h: mapH }]);
   }
 
   private framebufferOf(texture: WebGLTexture): WebGLFramebuffer {
@@ -165,27 +186,27 @@ export class TerrainPass {
   }
 
   /**
-   * Works the relief and the shore squares out again wherever `rects` of new
-   * land may change them.
+   * Works the shores and their squares out again wherever `rects` of new land
+   * may change them.
    */
-  private bakeRelief(rects: readonly TerrainRect[]): void {
+  private findShores(rects: readonly TerrainRect[]): void {
     const gl = this.gl;
-    // The shore reaches two tiles each way, shadows fall south-east.
+    // A shore reaches two tiles each way.
     const reached = rects.map((r) => ({
       x: Math.max(0, r.x - 2),
       y: Math.max(0, r.y - 2),
-      right: Math.min(this.mapW, r.x + r.w + RELIEF_REACH),
-      bottom: Math.min(this.mapH, r.y + r.h + RELIEF_REACH),
+      right: Math.min(this.mapW, r.x + r.w + 2),
+      bottom: Math.min(this.mapH, r.y + r.h + 2),
     }));
     gl.disable(gl.BLEND);
     gl.enable(gl.SCISSOR_TEST);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindVertexArray(this.reliefQuad);
+    gl.bindVertexArray(this.fullQuad);
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.reliefFbo);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.nearFbo);
     gl.viewport(0, 0, this.mapW, this.mapH);
-    gl.useProgram(this.reliefProgram);
-    gl.uniform1i(gl.getUniformLocation(this.reliefProgram, "uTerrain"), 0);
+    gl.useProgram(this.nearProgram);
+    gl.uniform1i(gl.getUniformLocation(this.nearProgram, "uTerrain"), 0);
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
     for (const r of reached) {
       gl.scissor(r.x, r.y, r.right - r.x, r.bottom - r.y);
@@ -200,8 +221,8 @@ export class TerrainPass {
       Math.ceil(this.mapH / SHORE_SQUARE),
     );
     gl.useProgram(this.shoreProgram);
-    gl.uniform1i(gl.getUniformLocation(this.shoreProgram, "uRelief"), 0);
-    gl.bindTexture(gl.TEXTURE_2D, this.reliefTex);
+    gl.uniform1i(gl.getUniformLocation(this.shoreProgram, "uShores"), 0);
+    gl.bindTexture(gl.TEXTURE_2D, this.nearTex);
     for (const r of reached) {
       const x = Math.floor(r.x / SHORE_SQUARE);
       const y = Math.floor(r.y / SHORE_SQUARE);
@@ -244,6 +265,7 @@ export class TerrainPass {
         terrainColors,
       ),
     );
+    this.paint.setColors(terrainColors);
   }
 
   /**
@@ -287,7 +309,8 @@ export class TerrainPass {
       );
       offset += count;
     }
-    this.bakeRelief(rects);
+    this.findShores(rects);
+    this.paint.paint(rects);
   }
 
   /** The baked terrain texture (colour + kind/height tag in alpha). */
@@ -295,9 +318,9 @@ export class TerrainPass {
     return this.tex;
   }
 
-  /** The land's relief (red) and shores (green), see relief.frag.glsl. */
-  relief(): WebGLTexture {
-    return this.reliefTex;
+  /** 1 on the land near water (shores.frag.glsl). */
+  shores(): WebGLTexture {
+    return this.nearTex;
   }
 
   /** 1 where a square of SHORE_SQUARE tiles holds any shore. */
@@ -305,26 +328,52 @@ export class TerrainPass {
     return this.shoreTex;
   }
 
-  /** SovNation: whether this map has frozen poles (the Earth). */
-  setPolar(polar: boolean): void {
-    this.polar = polar;
+  /** Whose land it is (TileCodec.ts), once there is such a texture. */
+  setTiles(tileTex: WebGLTexture): void {
+    this.tileTex = tileTex;
   }
 
-  /** Render the terrain. Call with depth test disabled, no blending. */
-  draw(cameraMatrix: Float32Array, zoom = 1): void {
-    const gl = this.gl;
-    gl.useProgram(this.program);
-    gl.uniformMatrix3fv(this.uCamera, false, cameraMatrix);
-    gl.uniform1f(this.uTime, (performance.now() - this.startMs) / 1000);
-    gl.uniform1f(this.uZoom, zoom);
-    gl.uniform1f(this.uPolar, this.polar ? 1 : 0);
-    const rows = temperateRows(this.mapH);
-    gl.uniform2f(this.uTemperateRows, rows.from, rows.to);
+  /** Whether the sea moves (the map's quality). */
+  setLively(lively: boolean): void {
+    this.lively = lively;
+  }
 
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.tex);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, this.reliefTex);
+  /** Paints what is to be painted. Call before anything is drawn. */
+  prepare(): void {
+    this.paint.flush();
+  }
+
+  /**
+   * Render the terrain. Call with depth test disabled, no blending. `plain`:
+   * without its colours, for the alt view.
+   */
+  draw(
+    cameraMatrix: Float32Array,
+    zoom: number,
+    seasons: Seasons,
+    plain: boolean,
+  ): void {
+    const { gl, uniforms: u } = this;
+    gl.useProgram(this.program);
+    gl.uniformMatrix3fv(u("uCamera"), false, cameraMatrix);
+    gl.uniform1f(u("uTime"), (performance.now() - this.startMs) / 1000);
+    gl.uniform1f(u("uZoom"), zoom);
+    setSeasons(gl, u, seasons);
+    const rows = temperateRows(this.mapH);
+    gl.uniform2f(u("uTemperateRows"), rows.from, rows.to);
+    gl.uniform1f(u("uLively"), this.lively ? 1 : 0);
+    gl.uniform1f(u("uPlain"), plain ? 1 : 0);
+
+    const textures = [
+      this.tex,
+      this.paint.texture(),
+      this.noiseTex,
+      this.tileTex ?? this.noTiles,
+    ];
+    textures.forEach((tex, i) => {
+      gl.activeTexture(gl.TEXTURE0 + i);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+    });
     gl.activeTexture(gl.TEXTURE0);
 
     gl.bindVertexArray(this.vao);
@@ -335,13 +384,41 @@ export class TerrainPass {
     const gl = this.gl;
     gl.deleteProgram(this.program);
     gl.deleteTexture(this.tex);
-    gl.deleteProgram(this.reliefProgram);
-    gl.deleteFramebuffer(this.reliefFbo);
-    gl.deleteTexture(this.reliefTex);
+    this.paint.dispose();
+    gl.deleteTexture(this.noiseTex);
+    gl.deleteTexture(this.noTiles);
+    gl.deleteProgram(this.nearProgram);
+    gl.deleteFramebuffer(this.nearFbo);
+    gl.deleteTexture(this.nearTex);
     gl.deleteProgram(this.shoreProgram);
     gl.deleteFramebuffer(this.shoreFbo);
     gl.deleteTexture(this.shoreTex);
-    gl.deleteVertexArray(this.reliefQuad);
+    gl.deleteVertexArray(this.fullQuad);
     // VAO + buffer leak is acceptable on dispose (context is being destroyed)
   }
+}
+
+/** Four soft noises in one texture that tiles, `cells` across each. */
+function softNoise(side: number, cells: readonly number[]): Uint8Array {
+  const data = new Uint8Array(side * side * 4);
+  cells.forEach((n, channel) => {
+    const at = (x: number, y: number) =>
+      dice((x + n) % n, (y + n) % n, 200 + channel);
+    for (let y = 0; y < side; y++) {
+      for (let x = 0; x < side; x++) {
+        const [i, u] = eased((x * n) / side);
+        const [j, v] = eased((y * n) / side);
+        const top = at(i, j) * (1 - u) + at(i + 1, j) * u;
+        const low = at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u;
+        data[(y * side + x) * 4 + channel] = 255 * (top * (1 - v) + low * v);
+      }
+    }
+  });
+  return data;
+}
+
+function eased(v: number): [cell: number, share: number] {
+  const cell = Math.floor(v);
+  const f = v - cell;
+  return [cell, f * f * (3 - 2 * f)];
 }

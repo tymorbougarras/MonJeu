@@ -24,6 +24,8 @@ uniform vec2 uSun;
 uniform float uNightAmbient;
 uniform float uAmbient;
 
+#include_season
+
 out vec2 vAt;              // atlas pixels
 flat out vec4 vCell;       // x0 y0 x1 y1 of its frame
 flat out float vOwner;
@@ -33,6 +35,8 @@ flat out float vState;     // Plan.ts: State
 flat out float vShow;
 flat out float vDay;       // 1 day, 0 night
 flat out float vRaise;     // rows of the picture still under the ground
+flat out float vSnow;      // 1 when snow lies there
+flat out float vTurned;    // 1 when its leaves have turned
 out float vRow;
 
 const float PI = 3.14159265;
@@ -90,6 +94,9 @@ void main() {
   float grown = clamp(age / (0.35 + cell.w * 0.03), 0.0, 1.0);
   vRaise = floor(max(1.0 - grown, sunk * sunk) * (more.y - more.w * 0.5));
   vOwner = float(owner);
+  float north = northOf(foot.y);
+  vSnow = snowAt(north);
+  vTurned = fract(aLife.x * 0.3819) < turningAt(north) * 0.85 ? 1.0 : 0.0;
   vSeed = aLife.x;
 
   float level = clamp((uAmbient - uNightAmbient) / (1.0 - uNightAmbient), 0.0, 1.0);

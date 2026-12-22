@@ -15,7 +15,13 @@
 import { withRamps } from "../effects/ramp";
 import type { RenderSettings } from "../RenderSettings";
 import { getPaletteSize } from "../utils/ColorUtils";
-import { createMapQuad, createProgram, shaderSrc } from "../utils/GlUtils";
+import {
+  createMapQuad,
+  createProgram,
+  shaderSrc,
+  uniformsOf,
+} from "../utils/GlUtils";
+import { type Seasons, setSeasons, withSeasons } from "../utils/Season";
 import { FALLOUT_BIT, OWNER_MASK, TILE_DEFINES } from "../utils/TileCodec";
 
 import overlayVertSrc from "../shaders/map-overlay/overlay.vert.glsl?raw";
@@ -80,6 +86,9 @@ export class TerritoryPass {
   private affiliationTex: WebGLTexture | null = null;
   /** The ground's heat after a bomb (HeatManager); null: all cold. */
   private heatTex: WebGLTexture | null = null;
+  /** The painted map (MapPaint), which knows how cold a place is. */
+  private paintTex: WebGLTexture | null = null;
+  private readonly seasonUniforms: ReturnType<typeof uniformsOf>;
 
   private altView = false;
 
@@ -161,7 +170,7 @@ export class TerritoryPass {
     this.program = createProgram(
       gl,
       overlayVertSrc,
-      shaderSrc(withRamps(territoryFragSrc), {
+      shaderSrc(withSeasons(withRamps(territoryFragSrc)), {
         PALETTE_SIZE: getPaletteSize(),
         ...TILE_DEFINES,
       }),
@@ -220,6 +229,8 @@ export class TerritoryPass {
     gl.uniform1i(gl.getUniformLocation(this.program, "uBorderTex"), 8);
     gl.uniform1i(gl.getUniformLocation(this.program, "uAffiliation"), 9);
     gl.uniform1i(gl.getUniformLocation(this.program, "uHeatTex"), 10);
+    gl.uniform1i(gl.getUniformLocation(this.program, "uPaint"), 11);
+    this.seasonUniforms = uniformsOf(gl, this.program);
 
     this.vao = createMapQuad(gl, mapW, mapH);
 
@@ -521,17 +532,21 @@ export class TerritoryPass {
     this.borderTex = tex;
   }
 
-  /** Affiliation palette (row 0 = border/relation colors) for the alt-view fill. */
   setHeatTex(tex: WebGLTexture): void {
     this.heatTex = tex;
   }
 
+  setPaintTex(tex: WebGLTexture): void {
+    this.paintTex = tex;
+  }
+
+  /** Affiliation palette (row 0 = border/relation colors) for the alt-view fill. */
   setAffiliationTex(tex: WebGLTexture): void {
     this.affiliationTex = tex;
   }
 
   /** Draw territory fill + stale-nuke ground. Blending must be enabled by caller. */
-  draw(cameraMatrix: Float32Array): void {
+  draw(cameraMatrix: Float32Array, seasons: Seasons): void {
     this.flushTileTexture();
 
     const gl = this.gl;
@@ -591,6 +606,9 @@ export class TerritoryPass {
 
     gl.activeTexture(gl.TEXTURE10);
     gl.bindTexture(gl.TEXTURE_2D, this.heatTex ?? this.paletteTex);
+    gl.activeTexture(gl.TEXTURE11);
+    gl.bindTexture(gl.TEXTURE_2D, this.paintTex ?? this.paletteTex);
+    setSeasons(gl, this.seasonUniforms, seasons);
     gl.uniform1f(
       this.uSeconds,
       ((performance.now() - this.startTime) / 1000) % 3600,
