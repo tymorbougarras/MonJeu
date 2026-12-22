@@ -122,6 +122,20 @@ function built(units: UnitView[]): UnitView[] {
   return units.filter((u) => u.isActive() && !u.isUnderConstruction());
 }
 
+/** I own what an order needs, but none of it works yet: what to wait for. */
+function notInService(
+  units: readonly UnitView[],
+  type: UnitType,
+): OrderStatus | null {
+  const mine = units.filter((u) => u.isActive());
+  if (mine.length === 0) return null;
+  const unit = unitNameKey(type);
+  const off = mine.map((u) => u.secondsOff()).filter((s) => s > 0);
+  return off.length === 0
+    ? wait("building", { unit })
+    : wait("off", { unit, seconds: Math.min(...off) });
+}
+
 /** Something is missing: what to buy, or when it can be bought. */
 function missing(
   game: GameView,
@@ -135,6 +149,8 @@ function missing(
   } else if (type === UnitType.Bomber && airBases(me).length === 0) {
     need = UnitType.Airport;
   }
+  const waiting = notInService(me.units(need), need);
+  if (waiting !== null) return waiting;
   const opens = ENDGAME_UNITS.has(need)
     ? game.config().endgameOpensAtSeconds(me, need)
     : 0;
@@ -205,6 +221,14 @@ function loadedSilos(me: PlayerView): UnitView[] {
   return built(me.units(UnitType.MissileSilo));
 }
 
+/** What one submarine's salvo costs me (EngineConfig.salvoPrice). */
+export function salvoPrice(game: GameView, me: PlayerView): Gold {
+  const { infiniteGold, hostCheats } = game.config().gameConfig();
+  const free =
+    infiniteGold || (hostCheats?.infiniteGold === true && me.isLobbyCreator());
+  return free ? 0n : BigInt(SALVO_PRICE);
+}
+
 /** Bombs a saturation would fire now: asked for, loaded and paid for. */
 export function bombsReady(
   me: PlayerView,
@@ -260,7 +284,7 @@ export function orderStatus(
           seconds: reloadWait(game, subs, SUBMARINE_RELOAD_SECONDS),
         });
       }
-      const price = BigInt(SALVO_PRICE);
+      const price = salvoPrice(game, me);
       if (me.gold() < price) return poor(price - me.gold(), price);
       return ready("salvo", { count: loaded }, price * BigInt(loaded));
     }
@@ -274,7 +298,15 @@ export function orderStatus(
       });
       if (loaded.length > 0) return ready("bombers", { count: loaded.length });
       const rearming = home.filter((b) => b.isInCooldown());
-      if (rearming.length === 0) return wait("flying");
+      if (rearming.length === 0) {
+        if (home.length === 0) return wait("flying");
+        // Loaded, on a base that lets nothing take off.
+        const base = bomberBase(game, home[0]);
+        if (base?.type() === UnitType.AircraftCarrier) return wait("repair");
+        return (
+          notInService(base ? [base] : [], UnitType.Airport) ?? wait("flying")
+        );
+      }
       return wait("reload", {
         seconds: reloadWait(game, rearming, BOMBER_REARM_SECONDS),
       });
@@ -424,8 +456,11 @@ export function aimStrike(
         return no("salvo_inland", { depth: COAST_DEPTH });
       const subs = readySubmarines(game, me.units(UnitType.Submarine), tile);
       if (subs.length === 0) return no("salvo_far", { range: SALVO_RANGE });
-      const price = BigInt(SALVO_PRICE);
-      const paid = Math.min(subs.length, Number(me.gold() / price));
+      const price = salvoPrice(game, me);
+      const paid =
+        price === 0n
+          ? subs.length
+          : Math.min(subs.length, Number(me.gold() / price));
       return {
         refusal: null,
         title: {
@@ -476,6 +511,7 @@ export function aimStrike(
       };
     }
     case "landing": {
+      if (!hasShoreNear(game, tile)) return no("landing_inland");
       const troops = shareOfTroops(me, ui);
       if (troops < ONE_TROOP) return no("no_troops");
       return {
@@ -510,6 +546,28 @@ export function aimStrike(
       };
     }
   }
+}
+
+/** Boats look for a beach this far from the spot clicked, in steps along the
+ *  map (SpatialQuery.closestReachableShore). */
+const BEACH_REACH = 50;
+
+/** Whether the owner of `tile` has a shore boats could look for from there. */
+function hasShoreNear(game: GameView, tile: TileRef): boolean {
+  const x0 = game.x(tile);
+  const y0 = game.y(tile);
+  const owner = game.ownerID(tile);
+  for (let r = 0; r <= BEACH_REACH; r++) {
+    for (let dx = -r; dx <= r; dx++) {
+      const dy = r - Math.abs(dx);
+      for (const y of dy === 0 ? [y0] : [y0 - dy, y0 + dy]) {
+        if (!game.isValidCoord(x0 + dx, y)) continue;
+        const t = game.ref(x0 + dx, y);
+        if (game.ownerID(t) === owner && game.isShore(t)) return true;
+      }
+    }
+  }
+  return false;
 }
 
 /** The attacks a landing or an assault is chained to, those that can fire. */

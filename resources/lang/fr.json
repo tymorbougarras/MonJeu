@@ -1564,6 +1564,7 @@
     "airlift_carrier_gone": "Aucun de vos porte-avions ne couvre plus cet endroit : {troops} troupes sont de retour.",
     "carrier_out_of_service": "Votre porte-avions est gravement touché : sa zone est fermée le temps des réparations.",
     "carrier_back_in_service": "Votre porte-avions est réparé : sa zone est de nouveau ouverte.",
+    "ships_no_way": "Aucun de vos navires ne peut atteindre cette eau.",
     "warship_driven_back": "Votre navire de guerre a été repoussé par une batterie côtière : il se répare et attend vos ordres au port.",
     "enemy_carrier_near": "{name} a un porte-avions devant vos côtes : des troupes peuvent débarquer.",
     "salvo_incoming": "{name} : ses sous-marins font surface devant vos côtes. Missiles dans {seconds} s, coulez-les avant le tir.",
@@ -4287,6 +4288,7 @@
     "own_land_strike": "Ce sont vos terres : visez un ennemi.",
     "strike_nobody": "Personne n'habite ici : visez un pays.",
     "strike_protected": "Ce pays ne peut pas encore être attaqué.",
+    "landing_inland": "Trop loin de la mer : cliquez plus près de la côte.",
     "salvo_inland": "Trop loin dans les terres : les missiles frappent à {depth} cases de la mer au plus.",
     "salvo_far": "Aucun sous-marin à portée : approchez-en un à {range} cases.",
     "bombers_far": "Trop loin : les bombardiers volent à {range} cases au plus de leur base.",
@@ -4468,9 +4470,11 @@
       "boats": "Tous vos bateaux sont en mer",
       "no_troops": "Plus de soldats",
       "gold": "Il manque {missing} d'or",
+      "building": "{unit} en construction",
+      "off": "{unit} hors service : {seconds} s",
       "needs": "Il faut : {unit}",
       "opens": "{unit} : dès {time}",
-      "two_missiles": "Il faut 2 silos"
+      "two_missiles": "2 silos, ou un de niveau 2"
     },
     "aim": {
       "salvo": "{count} missiles sur {name}",
