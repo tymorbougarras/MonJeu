@@ -32,7 +32,8 @@ body.in-game .ops-float > * {
     padding-inline-end: 262px;
   }
 }
-body.sov-ops-over-ranking sov-ranking {
+body.sov-ops-over-ranking sov-ranking,
+body.sov-ops-over-attacks attacks-display {
   visibility: hidden;
 }
 
