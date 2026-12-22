@@ -32,15 +32,22 @@ const INTERCEPTED_UNIT_TRANSLATION_KEYS: Partial<Record<UnitType, string>> = {
   [UnitType.EmpMissile]: "unit_type.emp_missile",
 };
 
-/**
- * Planes and EMP missiles come down with a word to their owner (see
- * air/SamCover.ts and strike/EmpMissileExecution.ts).
- */
+/** What is shot down comes with a word to its owner. */
 const SHOT_DOWN_MESSAGES: Partial<Record<UnitType, string>> = {
   [UnitType.TransportPlane]: "events_display.transport_plane_shot_down",
   [UnitType.Bomber]: "events_display.bomber_shot_down",
   [UnitType.EmpMissile]: "events_display.emp_missile_shot_down",
+  [UnitType.AtomBomb]: "events_display.atom_bomb_shot_down",
+  [UnitType.HydrogenBomb]: "events_display.hydrogen_bomb_shot_down",
+  // One per warhead: the feed adds them up (EventsDisplay.ts).
+  [UnitType.MIRVWarhead]: "events_display.mirv_warhead_shot_down",
 };
+
+const NUKES: readonly UnitType[] = [
+  UnitType.AtomBomb,
+  UnitType.HydrogenBomb,
+  UnitType.MIRVWarhead,
+];
 
 export class SAMMissileExecution implements Execution {
   private active = true;
@@ -129,7 +136,7 @@ export class SAMMissileExecution implements Execution {
         this.SAMMissile.delete(false);
 
         // Record stats
-        if (shotDown === undefined) {
+        if (NUKES.includes(this.target.type())) {
           this.mg
             .stats()
             .bombIntercept(this._owner, this.target.type() as NukeType, 1);

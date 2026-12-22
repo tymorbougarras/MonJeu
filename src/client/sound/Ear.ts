@@ -124,7 +124,8 @@ export class Ear {
       shows * Math.max(least, near),
       (1 - away) ** 2 * near,
     );
-    if (gain < FAINT) return null;
+    // Said this way round, a camera without a size yet (NaN) is silent too.
+    if (!(gain >= FAINT)) return null;
     const pan = Math.max(-1, Math.min(1, u)) * WIDEST;
     // As long as some of it shows, it is here.
     if (shows > 0 || reach === 0) return { gain, pan };
@@ -146,7 +147,7 @@ export class Ear {
       always,
       shows ? SPACE_LEVEL * span(size * zoom, UNSEEN, PLAIN) : 0,
     );
-    if (gain < FAINT) return null;
+    if (!(gain >= FAINT)) return null;
     const pan = shows ? (across * 2 - 1) * WIDEST : 0;
     return always > 0 ? { gain, pan } : { gain, pan, far: SPACE_FAR };
   }

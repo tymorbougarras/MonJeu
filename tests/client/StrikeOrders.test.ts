@@ -28,7 +28,7 @@ import type {
 import type { PlayerImpl } from "@sovnation/engine/game/PlayerImpl";
 import type { UnitImpl } from "@sovnation/engine/game/UnitImpl";
 import { EventBus } from "@sovnation/shared/EventBus";
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import {
   aimedTile,
   ClickOrder,
@@ -36,7 +36,11 @@ import {
   placeOrder,
   readOrder,
 } from "../../src/client/hud/MapOrders";
-import { BoardOrder, orderStatus } from "../../src/client/hud/Strikes";
+import {
+  BoardOrder,
+  orderStatus,
+  salvoPrice,
+} from "../../src/client/hud/Strikes";
 import {
   MoveWarshipIntentEvent,
   SendStrikeIntentEvent,
@@ -80,6 +84,9 @@ const unitView = (u: Unit): Unit =>
   asView(u, {
     owner: () => playerView(u.owner()),
     targetUnitId: () => u.targetUnit()?.id(),
+    // As UnitView counts it.
+    secondsOff: () =>
+      u.isConverting() ? Math.ceil((u.conversionEnd() - game.ticks()) / 10) : 0,
   });
 const playerView = (p: Player): Player =>
   asView(p, {
@@ -104,6 +111,7 @@ const gameView = (): GameView =>
     },
     units: (...types: UnitType[]) =>
       types.flatMap((type) => game.units(type)).map(unitView),
+    myPlayer: () => playerView(me),
     elapsedGameSeconds: () => 3600,
   }) as unknown as GameView;
 
@@ -162,6 +170,7 @@ beforeEach(async () => {
     [
       new PlayerInfo("me", PlayerType.Human, null, "me_id"),
       new PlayerInfo("them", PlayerType.Human, null, "them_id"),
+      new PlayerInfo("ally", PlayerType.Human, null, "ally_id"),
     ],
   );
   me = game.player("me_id");
@@ -280,6 +289,44 @@ describe("the tag warns of a strike that hits no building", () => {
   });
 });
 
+describe("a landing far inland", () => {
+  test("is refused by the tag, as the engine refuses it", () => {
+    arm();
+    // The middle of the Sahara, further than boats look for a beach.
+    land(them, 2020, 800, 3);
+    const inland = game.ref(2020, 800);
+    expect(game.owner(inland)).toBe(them);
+    expect(readOrder(context(), "landing", inland).refusal?.key).toBe(
+      "landing_inland",
+    );
+    expect(starts("landing", inland)).toBe(false);
+  });
+});
+
+test("a saturation warns of my own land in the blast, and spares an ally", () => {
+  arm();
+  const spot = near(2078, 616, (t) => game.owner(t) === them);
+  const read = () => readOrder(context(), "saturation", spot);
+  expect(read()).toMatchObject({ refusal: null, warning: null });
+
+  vi.spyOn(game.config(), "nukeMagnitudes").mockReturnValue({
+    inner: 60,
+    outer: 60,
+  });
+  expect(read()).toMatchObject({
+    refusal: null,
+    warning: { key: "own_land" },
+  });
+
+  const ally = game.player("ally_id");
+  land(ally, 2004, 644, 4);
+  ally.buildUnit(UnitType.City, spot, {});
+  expect(read().refusal).toBeNull();
+  me.createAllianceRequest(ally)!.accept();
+  executeTicks(game, 1);
+  expect(read().refusal?.key).toBe("ally_in_blast");
+});
+
 describe("a click", () => {
   test("just off a coast means that coast, for a landing and a salvo only", () => {
     const ctx = context();
@@ -384,6 +431,83 @@ describe("what an order needs", () => {
     expect(status("salvo").state).toBe("ready");
     me.removeGold(me.gold());
     expect(status("salvo").state).toBe("poor");
+  });
+
+  test("a saturation waits for its second missile, not for the first", () => {
+    const at = near(...TUNIS, (t) => game.owner(t) === me);
+    const silo = me.buildUnit(UnitType.MissileSilo, at, {});
+    silo.increaseLevel();
+    game.addExecution(new MissileSiloExecution(silo));
+    const cooldown = game.config().SiloCooldown();
+    executeTicks(game, cooldown + 10);
+    const seconds = () => status("saturation").note.params?.seconds;
+
+    // One missile fired, the other still loaded.
+    silo.launch();
+    executeTicks(game, 100);
+    expect(status("saturation").state).toBe("wait");
+    expect(seconds()).toBe(Math.ceil((cooldown - 100) / 10));
+    // Both fired, one after the other: the last one decides.
+    silo.launch();
+    expect(seconds()).toBe(Math.ceil(cooldown / 10));
+    executeTicks(game, cooldown - 50);
+    expect(seconds()).toBe(5);
+    executeTicks(game, 51);
+    expect(status("saturation").state).toBe("ready");
+  });
+
+  test("what I own but is stopped is waited for, not bought again", () => {
+    arm();
+    const [airport] = me.units(UnitType.Airport);
+    const [silo] = me.units(UnitType.MissileSilo);
+    airport.knockOut(300);
+    silo.knockOut(300);
+    me.units(UnitType.AircraftCarrier)[0].delete(true, them);
+    const off = (unit: string) => ({
+      state: "wait",
+      note: { key: "off", params: { unit: `unit_type.${unit}`, seconds: 30 } },
+    });
+    expect(status("assault")).toMatchObject(off("airport"));
+    expect(status("airlift")).toMatchObject(off("airport"));
+    expect(status("saturation")).toMatchObject(off("missile_silo"));
+    // The bomber is on the ground there, not in flight.
+    expect(status("bombers")).toMatchObject(off("airport"));
+    expect(status("assault").buy).toBeUndefined();
+  });
+
+  test("bombers on their way back are flying: they rearm once down", () => {
+    arm();
+    const [bomber] = me.units(UnitType.Bomber);
+    const base = bomber.tile();
+    const flying = { state: "wait", note: { key: "flying" } };
+    bomber.launch();
+    bomber.move(game.ref(2060, 625));
+    expect(status("bombers")).toMatchObject(flying);
+    bomber.move(base);
+    expect(status("bombers")).toMatchObject({
+      state: "wait",
+      note: { key: "reload", params: { seconds: 45 } },
+    });
+  });
+
+  test("a building going up is waited for too", () => {
+    const at = near(...TUNIS, (t) => game.owner(t) === me);
+    me.buildUnit(UnitType.Airport, at, {}).setUnderConstruction(true);
+    expect(status("airlift")).toMatchObject({
+      state: "wait",
+      note: { key: "building", params: { unit: "unit_type.airport" } },
+    });
+  });
+
+  test("a salvo is free with endless gold, as the engine has it", () => {
+    ship(UnitType.Submarine);
+    const { game: view, me: mine } = context();
+    expect(salvoPrice(view, mine)).toBe(200_000n);
+    game.config().gameConfig().infiniteGold = true;
+    me.removeGold(me.gold());
+    expect(status("salvo")).toMatchObject({ state: "ready", price: 0n });
+    const read = readOrder(context(), "salvo", game.ref(2078, 616));
+    expect(read).toMatchObject({ refusal: null, title: { key: "salvo" } });
   });
 
   test("a carrier under repair opens no landing", () => {

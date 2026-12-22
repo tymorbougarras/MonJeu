@@ -1,6 +1,17 @@
+import { GameType } from "@sovnation/engine-api/game/GameTypes";
 import { ClientEnv } from "../ClientEnv";
 import { gamePortal } from "../GamePortal";
 import { copyToClipboard, showToast, translateText } from "../Utils";
+import type { GameView } from "../view";
+
+/** Whether the game's link leads somewhere: a solo game lives here alone. */
+export function isShareable(game: GameView | null | undefined): boolean {
+  const config = game?.config?.();
+  return (
+    config?.gameConfig?.()?.gameType !== GameType.Singleplayer &&
+    !config?.isReplay?.()
+  );
+}
 
 /**
  * Copies the game link to the clipboard and shows a toast.

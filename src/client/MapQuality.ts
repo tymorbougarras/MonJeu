@@ -55,6 +55,19 @@ export function setMapQualityChoice(choice: MapQualityChoice): void {
   window.dispatchEvent(new CustomEvent(CHANGED_EVENT, { detail: choice }));
 }
 
+/** Whether the map is drawn, or will be, without day and night. */
+export function mapWithoutLights(): boolean {
+  const choice = mapQualityChoice();
+  const quality = choice === "auto" ? read(AUTO_KEY) : choice;
+  return isMapQuality(quality) && !DRAWN[quality].lights;
+}
+
+/** Tells when the player chooses another quality. Returns what stops it. */
+export function onMapQualityChoice(changed: () => void): () => void {
+  window.addEventListener(CHANGED_EVENT, changed);
+  return () => window.removeEventListener(CHANGED_EVENT, changed);
+}
+
 /** Keeps one game's map at the quality chosen. */
 export class MapQualityControl {
   private auto: AutoQuality | null = null;

@@ -1,7 +1,7 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
-import { Game } from "../../game/Game";
+import { Game, Unit } from "../../game/Game";
 
 /**
  * SovNation: ships built or ordered together spread out instead of sharing
@@ -76,14 +76,45 @@ export function formationTile(
   index: number,
   spacing: number,
 ): TileRef {
-  if (index <= 0) return center;
   const component = mg.getWaterComponent(center);
+  if (index <= 0) {
+    // Sent to the bank of a river or to a coast, it goes to the water there.
+    return mg.isWater(center) ? center : (afloat(mg, center) ?? center);
+  }
   if (component === null) return center;
   const [dx, dy] = SLOTS[index % SLOTS.length];
   const x = mg.x(center) + dx * spacing;
   const y = mg.y(center) + dy * spacing;
   const found = nearestWater(mg, x, y, component, Math.max(2, spacing - 1));
   return found ?? center;
+}
+
+/** How far from a coast the water a ship is meant for may be. */
+const AFLOAT_REACH = 6;
+
+/** The water by a tile of land, of the sea that tile belongs to. */
+function afloat(mg: Game, tile: TileRef): TileRef | null {
+  return nearestWater(
+    mg,
+    mg.x(tile),
+    mg.y(tile),
+    mg.getWaterComponent(tile),
+    AFLOAT_REACH,
+  );
+}
+
+/**
+ * A ship's station is water. In an older save it may be the land beside it,
+ * where the ship lay ashore: it is moved to the water. Whether it was.
+ */
+export function keepStationAfloat(mg: Game, ship: Unit): boolean {
+  const station = ship.warshipState().patrolTile;
+  if (station === undefined || !mg.isValidRef(station)) return false;
+  if (mg.isWater(station)) return false;
+  const water = afloat(mg, station);
+  if (water === null) return false;
+  ship.updateWarshipState({ patrolTile: water });
+  return true;
 }
 
 /**

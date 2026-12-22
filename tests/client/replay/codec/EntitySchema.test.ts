@@ -158,6 +158,7 @@ const playerAlternatives: { [K in keyof PlayerFields]: PlayerFields[K] } = {
       },
     ],
     uses: [{ kind: "embargo", tick: 7000 }],
+    veil: 175_000,
   },
   diplomacy: {
     wars: [3, 12],

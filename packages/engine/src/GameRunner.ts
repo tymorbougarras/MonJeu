@@ -212,7 +212,8 @@ export async function createGameRunnerFromSnapshot(
     assignScenarioNations(game, gameStart);
   }
   // No init(): the snapshot already holds every execution init() adds, but
-  // for the wonders and the seasons in a game saved before they existed.
+  // for the wonders, the seasons and their weather in a game saved before
+  // they existed.
   if (
     game.config().wonders() &&
     !game.executions().some((e) => e instanceof WonderExecution)
@@ -224,6 +225,12 @@ export async function createGameRunnerFromSnapshot(
     !game.executions().some((e) => e instanceof SeasonExecution)
   ) {
     game.addExecution(new SeasonExecution());
+  }
+  if (
+    game.config().seasons() &&
+    !game.executions().some((e) => e instanceof WorldEventsExecution)
+  ) {
+    game.addExecution(new WorldEventsExecution(simpleHash(gameStart.gameID)));
   }
   return new GameRunner(
     game,
@@ -345,7 +352,8 @@ export class GameRunner {
     this.game.addExecution(new WinCheckExecution());
     // SovNation living army: where every country's troops stand.
     this.game.addExecution(new ArmyFieldExecution());
-    if (this.game.config().worldEvents()) {
+    // The weather is part of the seasons (WorldEvents.ts).
+    if (this.game.config().worldEvents() || this.game.config().seasons()) {
       this.game.addExecution(
         new WorldEventsExecution(simpleHash(this.execManager.gameID())),
       );
@@ -668,6 +676,7 @@ export class GameRunner {
         canBreakAlliance: player.isAlliedWith(other),
         canDonateGold: player.canDonateGold(other),
         canDonateTroops: player.canDonateTroops(other),
+        donationWait: player.donationWait(other),
         canEmbargo: !player.hasEmbargoAgainst(other),
         allianceInfo: player.allianceInfo(other) ?? undefined,
         peace: peaceInfo(this.game, player, other),

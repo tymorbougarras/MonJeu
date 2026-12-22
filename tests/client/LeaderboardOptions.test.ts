@@ -24,6 +24,7 @@ function player(id: string, tiles: number): PlayerView {
     clanTag: () => null,
     numTilesOwned: () => tiles,
     gold: () => BigInt(tiles),
+    shownGold: () => BigInt(tiles),
     tradeGold: () => 0,
     trainGold: () => 0,
     piracyGold: () => 0,

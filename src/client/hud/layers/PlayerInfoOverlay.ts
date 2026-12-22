@@ -1,6 +1,5 @@
 import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
-  NationMood,
   NationTemperament,
   PlayerProfile,
   PlayerType,
@@ -60,8 +59,9 @@ import {
 } from "../../Utils";
 import { GameView, PlayerView, UnitView } from "../../view";
 import { BarGlide } from "../BarGlide";
-import { unitTypeName } from "../BuildCategories";
+import { BUILD_CATEGORIES, unitTypeName } from "../BuildCategories";
 import { cardBadgeRow, influenceBadges } from "../InfluenceBadges";
+import { nationAttitude, type NationAttitude } from "../NationAttitude";
 import {
   EMOJI_ICON_KIND,
   getFirstPlacePlayer,
@@ -69,6 +69,7 @@ import {
   IMAGE_ICON_KIND,
 } from "../PlayerIcons";
 import { reachOf } from "../PointedAt";
+import { hasOtherPeople } from "../Refusal";
 import { wonderCard, WonderSpots } from "../WonderCard";
 import { ShowPlayerChatEvent } from "./ChatModal";
 import "./RelationSmiley";
@@ -80,15 +81,6 @@ import { SpawnBarVisibleEvent } from "./SpawnTimer";
 import { visiblePlayerCard } from "./VisiblePlayerCard";
 const soldierIconAquarius = assetUrl("images/SoldierIconAquarius.svg");
 
-/** SovNation: the tone of a nation's mood toward me on the hover card. */
-const MOOD_TONE: Record<NationMood, string> = {
-  atWar: "is-bad",
-  vengeful: "is-bad",
-  watching: "is-warn",
-  afraid: "is-good",
-  tired: "is-good",
-  calm: "",
-};
 const warshipIcon = assetUrl("images/BattleshipIconWhite.svg");
 const boatIcon = assetUrl("images/BoatIconWhite.svg");
 const cityIcon = assetUrl("images/CityIconWhite.svg");
@@ -132,6 +124,7 @@ const HOVER_UNIT_TYPES = [
   UnitType.FighterJet,
   UnitType.CargoPlane,
   UnitType.TransportPlane,
+  UnitType.Bomber,
   UnitType.Army,
 ];
 const UNIT_TYPE_KEY: Partial<Record<UnitType, string>> = {
@@ -143,6 +136,7 @@ const UNIT_TYPE_KEY: Partial<Record<UnitType, string>> = {
   [UnitType.FighterJet]: "fighter_jet",
   [UnitType.CargoPlane]: "cargo_plane",
   [UnitType.TransportPlane]: "transport_plane",
+  [UnitType.Bomber]: "bomber",
   [UnitType.Army]: "army",
 };
 
@@ -156,6 +150,7 @@ const UNIT_ICON: Partial<Record<UnitType, OfIconName>> = {
   [UnitType.FighterJet]: "airport",
   [UnitType.CargoPlane]: "airport",
   [UnitType.TransportPlane]: "airlift",
+  [UnitType.Bomber]: "bomber",
   [UnitType.Army]: "army",
 };
 
@@ -222,11 +217,12 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   // Not in a replay: there is nothing to do to a recorded player, and the
   // replay viewer's myPlayer() is a ReplayPlayerView, which has no actions().
   private showShortcutButtons(): boolean {
-    return (
-      window.innerWidth >= 1200 &&
-      !Platform.isTouch &&
-      !this.game.config().isReplay()
-    );
+    return window.innerWidth >= 1200 && this.canUseKeys();
+  }
+
+  // The corner card lists the keys as soon as it shows, below 1200 px too.
+  private canUseKeys(): boolean {
+    return !Platform.isTouch && !this.game.config().isReplay();
   }
 
   private get barOffset(): number {
@@ -578,9 +574,10 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   // once a second while it stays (alliances and boat reach change in play).
   private refreshPlayerActions(player: PlayerView, tile: TileRef) {
     const myPlayer = this.game.myPlayer();
-    if (!myPlayer || player === myPlayer || !this.showShortcutButtons()) {
-      return;
-    }
+    const offered = PlayerInfoOverlay.cornerMode()
+      ? this.canUseKeys()
+      : this.showShortcutButtons();
+    if (!myPlayer || player === myPlayer || !offered) return;
     // No buttons while players spawn (the game would drop the actions), or
     // once the shown tile has changed hands (the answer would be about its
     // new owner).
@@ -609,7 +606,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
           player,
           requestAlliance: can?.canSendAllianceRequest ?? false,
           breakAlliance: can?.canBreakAlliance ?? false,
-          target: can?.canTarget ?? false,
+          target: (can?.canTarget ?? false) && hasOtherPeople(this.game),
           boat: actions.buildableUnits.some(
             (u) => u.type === UnitType.TransportShip && u.canBuild !== false,
           ),
@@ -633,16 +630,14 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   /** SovNation: how the hovered nation looks at me, and its temper. */
   private nationStance(
     player: PlayerView,
-  ): { mood: NationMood; temper: NationTemperament | "power" } | null {
-    const me = this.game.myPlayer();
-    if (!me || player === me || player.type() !== PlayerType.Nation) {
-      return null;
-    }
-    const stance =
-      this.playerProfileFor === player ? this.playerProfile?.stance : undefined;
-    if (stance === undefined) return null;
+  ): (NationAttitude & { temper: NationTemperament | "power" }) | null {
+    const profile =
+      this.playerProfileFor === player ? this.playerProfile : null;
+    const attitude = nationAttitude(this.game, player, profile);
+    const stance = profile?.stance;
+    if (attitude === null || stance === undefined) return null;
     return {
-      mood: stance.moods[me.smallID()] ?? "calm",
+      ...attitude,
       temper: stance.power === true ? "power" : stance.temperament,
     };
   }
@@ -704,9 +699,9 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     const stance = this.nationStance(player);
     if (stance !== null) {
       return html`<span
-        class="sov-mood-word is-${stance.mood} text-xs font-sans font-semibold whitespace-nowrap shrink-0"
-        title=${translateText(`sovnation.stance.why_${stance.mood}`)}
-        >${translateText(`sovnation.stance.mood_${stance.mood}`)}</span
+        class="sov-mood-word ${stance.tone} text-xs font-sans font-semibold whitespace-nowrap shrink-0"
+        title=${stance.why}
+        >${stance.word}</span
       >`;
     }
     const relation =
@@ -1052,7 +1047,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
                 translate="no"
               >
                 <of-icon name="gold" size="12"></of-icon>
-                <span class="px-0.5">${renderNumber(player.gold())}</span>
+                <span class="px-0.5">${renderNumber(player.shownGold())}</span>
               </div>
               <div
                 class="flex flex-1 flex-col items-center justify-center text-xs font-bold ${
@@ -1649,9 +1644,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
         >${translateText("unit_info.at_war")}</span
       >`;
     } else if (stance !== null) {
-      tag = html`<span class="sov-hc-tag ${MOOD_TONE[stance.mood]}"
-        >${translateText(`sovnation.stance.mood_${stance.mood}`)}</span
-      >`;
+      tag = html`<span class="sov-hc-tag ${stance.tone}">${stance.word}</span>`;
     } else if (me && player.type() === PlayerType.Nation) {
       const relation =
         this.playerProfile?.relations[me.smallID()] ?? Relation.Neutral;
@@ -1666,17 +1659,21 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
       }
     }
 
-    const units: [UnitType, OfIconName][] = [
-      [UnitType.City, "city"],
-      [UnitType.Factory, "factory"],
-      [UnitType.Port, "port"],
-      [UnitType.MissileSilo, "missile-silo"],
-      [UnitType.SAMLauncher, "sam-launcher"],
-      [UnitType.Warship, "warship"],
-    ];
-    const chips = units
-      .filter(([t]) => !this.game.config().isUnitDisabled(t))
-      .map(([t, icon]) => [player.totalUnitLevels(t), icon] as const)
+    // Everything a country can own, in the build bar's order. Not the enemy
+    // submarines under water: the map keeps them secret too.
+    const secret = player
+      .units(UnitType.Submarine)
+      .filter((u) => !u.isUnderConstruction() && this.hiddenSub(u))
+      .reduce((n, u) => n + u.level(), 0);
+    const chips = BUILD_CATEGORIES.flatMap((c) => c.items)
+      .filter((i) => i.counted && !this.game.config().isUnitDisabled(i.type))
+      .map(
+        ({ type: t, icon }) =>
+          [
+            player.totalUnitLevels(t) - (t === UnitType.Submarine ? secret : 0),
+            icon,
+          ] as const,
+      )
       .filter(([n]) => n > 0);
 
     const keybinds = this.userSettings.keybinds(Platform.isMac);
@@ -1730,15 +1727,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
         </div>
         ${
           stance
-            ? html`<div
-                class="sov-hc-mood ${peaceLeft > 0 ? "is-good" : MOOD_TONE[stance.mood]}"
-              >
-                ${translateText(
-                  peaceLeft > 0
-                    ? "sovnation.stance.why_peace"
-                    : `sovnation.stance.why_${stance.mood}`,
-                )}
-              </div>`
+            ? html`<div class="sov-hc-mood ${stance.tone}">${stance.why}</div>`
             : ""
         }
         ${
@@ -1765,7 +1754,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
           </span>
           <span class="sov-hc-stat is-gold">
             <of-icon name="gold" size="14"></of-icon>
-            <b class="da-num">${renderNumber(player.gold())}</b>
+            <b class="da-num">${renderNumber(player.shownGold())}</b>
           </span>
           <span class="sov-hc-stat is-land">
             <of-icon name="land" size="14"></of-icon>

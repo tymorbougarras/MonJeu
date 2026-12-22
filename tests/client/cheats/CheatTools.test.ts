@@ -1,6 +1,10 @@
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
-import { WorldEventKind } from "@sovnation/engine-lib/game/WorldEvents";
+import * as Rivers from "@sovnation/engine-lib/game/Rivers";
+import {
+  WorldEventKind,
+  WorldEventPhase,
+} from "@sovnation/engine-lib/game/WorldEvents";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CheatDesk } from "../../../src/client/cheats/CheatDesk";
 import {
@@ -348,6 +352,63 @@ describe("ordering an influence", () => {
     place.eventBus.emit(new MouseMoveEvent(44, 10));
     desk.tick();
     expect(tag()!.dataset.kind).toBe("good");
+  });
+});
+
+describe("launching an event", () => {
+  const said = (kind: WorldEventKind, x: number) => {
+    tools.arm({ kind: "event", event: kind });
+    place.eventBus.emit(new MouseMoveEvent(x, 10));
+    desk.tick();
+    return tag()!;
+  };
+
+  it("says beforehand what the water there will do", () => {
+    const { Drought, Flood, SeaIce, ForestFire } = WorldEventKind;
+    const seasons = vi.spyOn(desk.game.config(), "seasons");
+    seasons.mockReturnValue(true);
+    // No river on this map.
+    expect(said(Drought, 20).textContent).toContain("no_river_dry");
+    expect(said(Flood, 20).textContent).toContain("no_river_flood");
+    for (const kind of [Drought, Flood]) {
+      expect(said(kind, 20).dataset.kind).toBe("good");
+    }
+    expect(said(ForestFire, 20).textContent).not.toContain("river");
+    expect(said(ForestFire, 50).dataset.kind).toBe("bad");
+    expect(said(SeaIce, 50).textContent).not.toContain("no_seasons");
+    seasons.mockReturnValue(false);
+    expect(said(SeaIce, 50).textContent).toContain("no_seasons");
+    expect(said(Drought, 20).textContent).toContain("no_seasons");
+    expect(said(ForestFire, 20).textContent).not.toContain("no_seasons");
+    vi.restoreAllMocks();
+  });
+
+  it("says when the same one is still on", () => {
+    place.next((gu) => {
+      gu.updates[GameUpdateType.WorldEvent] = [
+        {
+          ...{ type: GameUpdateType.WorldEvent, id: 1, region: 0, radius: 9 },
+          ...{ kind: WorldEventKind.ForestFire, phase: WorldEventPhase.Strike },
+          ...{ tile: 5, startAt: 1, endAt: 900 },
+        },
+      ];
+    });
+    expect(said(WorldEventKind.ForestFire, 20).textContent).toContain(
+      "refusal.running",
+    );
+    expect(said(WorldEventKind.Earthquake, 20).dataset.kind).toBe("good");
+  });
+
+  it("tells a river when there is one", () => {
+    vi.spyOn(desk.game.config(), "seasons").mockReturnValue(true);
+    vi.spyOn(Rivers, "riversOf").mockReturnValue({
+      ...{ width: 30, height: 20 },
+      isRiver: (cell: number) => cell % 30 === 10,
+      rank: (cell: number) => (cell % 30 === 10 ? 1 : 0),
+    } as unknown as ReturnType<typeof Rivers.riversOf>);
+    expect(said(WorldEventKind.Drought, 20).textContent).not.toContain("river");
+    expect(said(WorldEventKind.Flood, 20).textContent).not.toContain("river");
+    vi.restoreAllMocks();
   });
 });
 

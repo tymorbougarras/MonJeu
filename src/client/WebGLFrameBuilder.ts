@@ -328,6 +328,7 @@ export class WebGLFrameBuilder {
     this.syncCoastalBatteries(gameView);
     this.syncGunWaters(gameView);
     this.syncBrokenIce(gameView);
+    this.syncIceCrossings(gameView);
   }
 
   /**
@@ -461,10 +462,16 @@ export class WebGLFrameBuilder {
 
   /** What was drawn of SeaIce's changes. */
   private iceVersion = 0;
+  private coldVersion = 0;
 
-  /** SovNation: the holes and channels in the ice of the seas. */
+  /** SovNation: the ice of the cold waves, the holes and channels in all of
+   *  it. */
   private syncBrokenIce(gameView: GameView): void {
     const { seaIce } = gameView;
+    if (seaIce.closedVersion() !== this.coldVersion) {
+      this.coldVersion = seaIce.closedVersion();
+      this.view.setColdIce(seaIce.coldCells());
+    }
     const version = seaIce.version();
     if (version === this.iceVersion) return;
     const broken =
@@ -478,6 +485,13 @@ export class WebGLFrameBuilder {
     if (!allSeen || broken.some(({ by }) => by === null)) {
       this.view.setBrokenIce(seaIce.brokenCells());
     }
+  }
+
+  /** SovNation: the armies that walk over the ice. */
+  private syncIceCrossings(gameView: GameView): void {
+    const news =
+      gameView.updatesSinceLastTick()?.[GameUpdateType.IceCrossing] ?? [];
+    for (const crossing of news) this.view.iceCrossing(crossing);
   }
 
   /** SovNation: the strip of water under the guns of each coast. */

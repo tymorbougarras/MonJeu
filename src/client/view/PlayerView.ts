@@ -485,6 +485,17 @@ export class PlayerView implements PlayerLike {
     return BigInt(this.state.gold);
   }
 
+  /**
+   * SovNation: its gold as the player of this screen may see it. What another
+   * one pays for an Influence leaves their purse little by little here, or it
+   * would tell who ordered it. Their own is shown as it is.
+   */
+  shownGold(): Gold {
+    const veil = this.state.influence?.veil ?? 0;
+    if (veil === 0 || this.game.myPlayer() === this) return this.gold();
+    return BigInt(Math.max(0, this.state.gold + veil));
+  }
+
   /** Cumulative ship-trade revenue (for gold-rate columns). */
   tradeGold(): number {
     return this.state.tradeGold;

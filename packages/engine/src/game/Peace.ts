@@ -33,7 +33,7 @@ import type { Game, Player } from "./Game";
  *    canAttackPlayer on arrival), landings are called off;
  *  - nukes and cruise missiles in flight between the two disappear;
  *  - blockades and tolls end (canAttackPlayer), and the embargo the war
- *    brought is lifted.
+ *    brought is lifted, with the one a nation had chosen (never a person's).
  */
 
 /** Why `from` cannot offer `to` peace now, and until when; null if it can. */
@@ -111,7 +111,10 @@ function signPeace(
       const tile = missile.targetTile();
       if (tile !== undefined && game.owner(tile) === b) missile.delete(false);
     }
-    if (a.hasEmbargoAgainst(b)) a.endTemporaryEmbargo(b);
+    if (a.hasEmbargoAgainst(b)) {
+      if (a.type() === PlayerType.Nation) a.stopEmbargo(b);
+      else a.endTemporaryEmbargo(b);
+    }
     // What the war did to their relations is forgiven, no more.
     while (a.relation(b) < Relation.Neutral) a.updateRelation(b, 25);
   }

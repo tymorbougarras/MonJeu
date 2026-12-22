@@ -158,6 +158,8 @@ export class PlacesPass {
   private readonly sites = new Map<number, Site>();
   private told = false;
   private levies: readonly Shown[] = [];
+  /** Whose towns were dark when the buildings were last looked at. */
+  private called: ReadonlySet<number> = new Set();
   /** Rows of tiles where rails changed since the plan was told. */
   private railsFrom = Infinity;
   private railsTo = -1;
@@ -312,16 +314,31 @@ export class PlacesPass {
     return (performance.now() - this.start) / 1000;
   }
 
+  /** The countries whose people are under arms: their towns are dark. */
+  private calledUp(tick: number): ReadonlySet<number> {
+    if (this.levies.length === 0 && this.called.size === 0) return this.called;
+    return new Set(
+      this.levies
+        .filter((s) => isCalledUp(s, tick / 10))
+        .map((s) => s.visual.target),
+    );
+  }
+
+  /** Whether that changed since the buildings were last looked at. */
+  isLevyNews(tick: number): boolean {
+    const now = this.calledUp(tick);
+    if (now.size !== this.called.size) return true;
+    for (const country of now) if (!this.called.has(country)) return true;
+    return false;
+  }
+
   /** The game's buildings as they stand at this tick. */
   update(units: ReadonlyMap<number, UnitState>, tick: number): void {
     const { sites } = this;
     // Told at almost every tick late in the game; a site rarely changed.
     let changed = !this.told;
-    const called = new Set(
-      this.levies
-        .filter((s) => isCalledUp(s, tick / 10))
-        .map((s) => s.visual.target),
-    );
+    const called = this.calledUp(tick);
+    this.called = called;
     this.told = true;
     let n = 0;
     for (const u of buildingsOf(units)) {
@@ -571,7 +588,7 @@ export class PlacesPass {
     gl.useProgram(this.ground);
     gl.uniformMatrix3fv(u("uCamera"), false, camera);
     gl.uniform1f(u("uNow"), this.now());
-    setSeasons(gl, u, this.seasons, 3, this.terrainTex);
+    setSeasons(gl, u, this.seasons, 3, this.paints);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tileTex);
     gl.uniform1i(u("uTiles"), 0);
@@ -622,7 +639,7 @@ export class PlacesPass {
     gl.useProgram(this.standing);
     gl.uniformMatrix3fv(u("uCamera"), false, camera);
     gl.uniform1f(u("uNow"), this.now());
-    setSeasons(gl, u, this.seasons, 5, this.terrainTex);
+    setSeasons(gl, u, this.seasons, 5, this.paints);
     gl.uniform1f(u("uZoom"), this.zoom);
     gl.uniform2f(u("uMapSize"), this.mapW, this.mapH);
     gl.uniform1i(u("uSunMode"), sun.mode === "sun" ? 1 : 0);

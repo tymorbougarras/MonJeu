@@ -11,6 +11,7 @@ import { COASTAL_WALL_LANDING_LOSS } from "@sovnation/engine-lib/game/CoastalBat
 import { canLandOn } from "@sovnation/engine-lib/game/Continents";
 import { MotionPlanRecord } from "@sovnation/engine-lib/game/MotionPlans";
 import { LANDING_RADIUS } from "@sovnation/engine-lib/game/StrikeRules";
+import { WORLD_EVENTS } from "@sovnation/engine-lib/game/WorldEvents";
 import {
   zFinite,
   zInt,
@@ -26,6 +27,7 @@ import {
   launchShore,
   targetTransportTile,
 } from "../game/TransportShipUtils";
+import { worldEvents } from "../game/WorldEventState";
 import { WaterPathFinder } from "../pathfinding/PathFinder";
 import { SpatialQuery } from "../pathfinding/spatial/SpatialQuery";
 import { PathStatus } from "../pathfinding/types";
@@ -261,6 +263,16 @@ export class TransportShipExecution implements Execution {
           MessageType.ATTACK_FAILED,
           this.attacker.id(),
         );
+      } else {
+        // The boat may leave half a minute from now: until then nothing else
+        // says that the order was heard.
+        mg.displayMessage(
+          "events_display.boat_troops_marching",
+          MessageType.ATTACK_REQUEST,
+          this.attacker.id(),
+          undefined,
+          { troops: renderTroops(sent) },
+        );
       }
       this.active = false;
       return;
@@ -287,14 +299,11 @@ export class TransportShipExecution implements Execution {
       targetTile: this.dst,
     });
 
-    const fullPath = this.pathFinder.findPath(
+    const fullPath = this.pathFinder.setOut(
       this.src,
       this.dst,
       this.tollAvoider(),
-    ) ?? [this.src];
-    if (fullPath.length === 0 || fullPath[0] !== this.src) {
-      fullPath.unshift(this.src);
-    }
+    );
 
     const motionPlan: MotionPlanRecord = {
       kind: "grid",
@@ -635,12 +644,25 @@ export class TransportShipExecution implements Execution {
     this.retreatDst = null;
     this.boat.updateTransportShipState({ isRetreating: true });
     this.mg.displayMessage(
-      "events_display.boat_sea_frozen",
+      this.ranDry(this.boat.tile())
+        ? "events_display.boat_river_dry"
+        : "events_display.boat_sea_frozen",
       MessageType.ATTACK_CANCELLED,
       this.attacker.id(),
       undefined,
       undefined,
       this.boat.id(),
+    );
+  }
+
+  /** Whether a drought, not the ice, closed the water around. */
+  private ranDry(tile: TileRef): boolean {
+    const now = this.mg.ticks();
+    return worldEvents(this.mg).some(
+      (e) =>
+        WORLD_EVENTS[e.kind].water === "dry" &&
+        now >= e.startAt &&
+        this.mg.euclideanDistSquared(e.tile, tile) <= (e.radius * 2) ** 2,
     );
   }
 

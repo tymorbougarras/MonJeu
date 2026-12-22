@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
-    <title data-i18n="main.title">SovNation (ALPHA)</title>
+    <title data-i18n="main.title">SovNation (ALPHA) · Solo strategy game</title>
     <link rel="manifest" href="<%- manifestHref %>" />
     <link rel="icon" type="image/svg+xml" href="<%- faviconHref %>" />
     <!-- iOS takes its home-screen icon from here before the manifest. Without it
@@ -265,21 +265,21 @@
     </style>
 
     <!-- SEO -->
-    <link rel="canonical" href="https://github.com/tymorbougarras/MonJeu" />
+    <link rel="canonical" href="http://jeu.munint.fr/" />
     <meta
       name="description"
-      content="Conquer the world in this multiplayer battle royale! Expand your nation, eliminate opponents, and dominate the map in this fast-paced IO game."
+      content="Conquer the Earth, one province at a time, alone against more than 100 nations. A free solo strategy game that runs in the browser. Based on OpenFront."
     />
 
     <!-- Open Graph -->
+    <meta property="og:url" content="http://jeu.munint.fr/" />
     <meta
-      property="og:url"
-      content="https://github.com/tymorbougarras/MonJeu"
+      property="og:title"
+      content="SovNation, a solo strategy game in the browser"
     />
-    <meta property="og:title" content="SovNation - Battle Royale" />
     <meta
       property="og:description"
-      content="Conquer the world in this multiplayer battle royale! Expand your nation, eliminate opponents, and dominate the map in this fast-paced IO game."
+      content="Conquer the Earth, one province at a time, alone against more than 100 nations. A free solo strategy game that runs in the browser. Based on OpenFront."
     />
     <meta property="og:image" content="<%- gameplayScreenshotUrl %>" />
     <meta property="og:type" content="game" />
@@ -290,16 +290,17 @@
         "@context": "https://schema.org",
         "@type": "VideoGame",
         "name": "SovNation",
-        "url": "https://github.com/tymorbougarras/MonJeu",
+        "url": "http://jeu.munint.fr/",
         "image": "<%- gameplayScreenshotUrl %>",
-        "description": "Conquer the world in this multiplayer battle royale! Expand your nation, eliminate opponents, and dominate the map in this fast-paced IO game.",
+        "description": "Conquer the Earth, one province at a time, alone against more than 100 nations. A free solo strategy game that runs in the browser. Based on OpenFront.",
         "applicationCategory": "Game",
         "operatingSystem": "Any",
-        "gamePlatform": ["Web Browser", "PC", "Mobile"],
-        "genre": ["Strategy", "Multiplayer", "IO Game"],
-        "playMode": "MultiPlayer",
-        "inLanguage": "en",
+        "gamePlatform": ["Web Browser", "PC"],
+        "genre": ["Strategy"],
+        "playMode": "SinglePlayer",
+        "inLanguage": ["en", "fr"],
         "isAccessibleForFree": true,
+        "isBasedOn": "https://github.com/openfrontio/OpenFrontIO",
         "sameAs": ["https://github.com/tymorbougarras/MonJeu"]
       }
     </script>

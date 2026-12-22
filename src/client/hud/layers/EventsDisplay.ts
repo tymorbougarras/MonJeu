@@ -18,6 +18,7 @@ import {
   WORLD_EVENTS,
   WorldEventKind,
   WorldEventPhase,
+  eventCentre,
 } from "@sovnation/engine-lib/game/WorldEvents";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { html, LitElement } from "lit";
@@ -59,7 +60,7 @@ import {
   translateText,
 } from "../../Utils";
 import { requestTicksLeft, ticksToSeconds } from "../GameTicks";
-import { keepPressKeysFromGame, pressWithoutFocus } from "../HudKeys";
+import { armyKeys, keepPressKeysFromGame, pressWithoutFocus } from "../HudKeys";
 import { peaceReason } from "../PeaceText";
 import { timeLeftLine } from "../TimeLeftLine";
 import { TINT } from "../Tint";
@@ -92,6 +93,8 @@ interface GameEvent {
   captureGroup?: CapturedShipsGroup;
   /** Set on a strike's report: the next bomber of the wing adds to it. */
   strikeReport?: StrikeReport;
+  /** The warheads of my MIRVs one country shot down: the next one adds up. */
+  warheadsLost?: number;
   /** How many of my soldiers march to a front: the next order updates it. */
   marching?: boolean;
   /**
@@ -151,10 +154,17 @@ const STRIKE_REPORTS: Readonly<Record<string, string>> = {
 // The capture line names this many capturers. With more, it names the two
 // that took the most and counts the rest.
 const CAPTURERS_NAMED = 3;
+/** The messages that name the army's keys, G and H. */
+const NAMES_ARMY_KEYS: ReadonlySet<string> = new Set([
+  "events_display.army_massing",
+  "events_display.attack_no_troops_here",
+]);
+
 /** What an order to attack answers while part of the troops is on its way. */
 const MARCHING_KEYS: ReadonlySet<string> = new Set([
   "events_display.attack_troops_marching",
   "events_display.attack_reinforcements_coming",
+  "events_display.boat_troops_marching",
 ]);
 /** A land attack smaller than this share of my troops raises no alert. */
 const ALERT_MIN_SHARE = 0.01;
@@ -634,8 +644,10 @@ export class EventsDisplay extends LitElement implements Controller {
 
     const myPlayer = this.game.myPlayer();
     if (!myPlayer || !myPlayer.isAlive()) {
+      if (myPlayer) this.watchTheWorld();
+      const news = myPlayer !== null && this.events.length > 0;
       if (this._isVisible) {
-        this._isVisible = false;
+        this._isVisible = news;
         // Not drawn any more, so their animations will not end.
         this.leaving = [];
         this.requestUpdate();
@@ -725,6 +737,19 @@ export class EventsDisplay extends LitElement implements Controller {
     this.leaving = this.leaving.filter((event) => event.createdAt <= now);
 
     this.requestUpdate();
+  }
+
+  /**
+   * Dead but still watching: the world's events go on being news. What was
+   * for my country goes with it.
+   */
+  private watchTheWorld() {
+    const updates = this.game.updatesSinceLastTick();
+    updates?.[GameUpdateType.WorldEvent]?.forEach((e) => this.onWorldEvent(e));
+    this.events = this.events.filter((event) => {
+      const age = this.game.ticks() - event.createdAt;
+      return event.type === MessageType.WORLD_EVENT && age >= 0 && age < 80;
+    });
   }
 
   // Rows on screen that go are folded away instead of cut. Only rows the
@@ -951,6 +976,39 @@ export class EventsDisplay extends LitElement implements Controller {
     });
   }
 
+  // A MIRV loses its warheads by the dozen: one line per country counts them.
+  private addWarheadLost(event: DisplayMessageUpdate) {
+    const now = this.game.ticks();
+    const existing = this.events.find((e) => {
+      const age = now - e.createdAt;
+      return (
+        e.warheadsLost !== undefined &&
+        e.focusID === event.focusPlayerID &&
+        age >= 0 &&
+        age < 80
+      );
+    });
+    const count = (existing?.warheadsLost ?? 0) + 1;
+    const { name } = this.resolveParams(event);
+    const line = {
+      ...sentence(event.message, { name, count }, ["name"]),
+      createdAt: now,
+      warheadsLost: count,
+    };
+    if (existing) {
+      Object.assign(existing, line);
+      this.events = [...this.events];
+      this.requestUpdate();
+      return;
+    }
+    this.addEvent({
+      ...line,
+      type: event.messageType,
+      highlight: true,
+      focusID: event.focusPlayerID,
+    });
+  }
+
   // One ship keeps the sentence a single capture has always had. More name
   // the capturers who took the most first, in this viewer's names, so
   // Anonymous Names hold.
@@ -1070,6 +1128,11 @@ export class EventsDisplay extends LitElement implements Controller {
       return;
     }
 
+    if (event.message === "events_display.mirv_warhead_shot_down") {
+      this.addWarheadLost(event);
+      return;
+    }
+
     if (
       event.message === "events_display.army_massing" &&
       event.focusPlayerID !== undefined &&
@@ -1088,7 +1151,13 @@ export class EventsDisplay extends LitElement implements Controller {
       const strong = Object.keys(params).filter(
         (name) => typeof params[name] === "string",
       );
-      text = sentence(event.message, params, strong);
+      text = sentence(
+        event.message,
+        NAMES_ARMY_KEYS.has(event.message)
+          ? { ...params, ...armyKeys() }
+          : params,
+        strong,
+      );
     }
 
     // One line for the troops on the march, however many orders went out.
@@ -1406,7 +1475,7 @@ export class EventsDisplay extends LitElement implements Controller {
     if (info === undefined) return;
     if (update.phase === WorldEventPhase.Strike) return;
     // Only what touches me: an event over someone else's land or sea is
-    // not news. Its end shows only if its warning did.
+    // not news, unless I only watch. Its end shows only if its warning did.
     if (update.phase === WorldEventPhase.End) {
       if (!this.worldEventsShown.delete(update.id)) return;
     } else {
@@ -1443,35 +1512,56 @@ export class EventsDisplay extends LitElement implements Controller {
   /**
    * Whether a world event reaches my land or my units: everywhere events
    * always do; the others when they cover a tile of mine or a unit of mine
-   * (a margin of a few tiles: it is near enough to matter).
+   * (a margin of a few tiles: it is near enough to matter), or will as they
+   * travel.
    */
   private worldEventTouchesMe(update: WorldEventUpdate): boolean {
     if (update.radius <= 0) return true;
     const me = this.game.myPlayer();
-    if (me === null || !me.isAlive()) return false;
+    if (me === null) return false;
+    // Out of the game, I have land nowhere and look everywhere.
+    if (!me.isAlive()) return true;
     const r = update.radius + 6;
-    const cx = this.game.x(update.tile);
-    const cy = this.game.y(update.tile);
-    const r2 = r * r;
-    for (const u of me.units()) {
-      const t = u.tile();
-      const dx = this.game.x(t) - cx;
-      const dy = this.game.y(t) - cy;
-      if (dx * dx + dy * dy <= r2) return true;
+    const { startAt, endAt, to } = update;
+    // A storm that travels: all along its way, a radius at a time.
+    const steps =
+      to === undefined
+        ? 0
+        : Math.ceil(
+            Math.sqrt(this.game.euclideanDistSquared(update.tile, to)) / r,
+          );
+    const centres = [update.tile];
+    for (let i = 1; i <= steps; i++) {
+      const at = startAt + ((endAt - startAt) * i) / steps;
+      centres.push(eventCentre(this.game, update, at));
     }
     const mine = me.smallID();
     const w = this.game.width();
     const h = this.game.height();
-    // Every other tile is enough to catch any piece of land worth naming.
-    for (let y = Math.max(0, cy - r); y <= Math.min(h - 1, cy + r); y += 2) {
-      for (let x = Math.max(0, cx - r); x <= Math.min(w - 1, cx + r); x += 2) {
-        const dx = x - cx;
-        const dy = y - cy;
-        if (dx * dx + dy * dy > r2) continue;
-        if (this.game.ownerID(this.game.ref(x, y)) === mine) return true;
+    const r2 = r * r;
+    return centres.some((centre) => {
+      const cx = this.game.x(centre);
+      const cy = this.game.y(centre);
+      for (const u of me.units()) {
+        const dx = this.game.x(u.tile()) - cx;
+        const dy = this.game.y(u.tile()) - cy;
+        if (dx * dx + dy * dy <= r2) return true;
       }
-    }
-    return false;
+      // Every other tile is enough to catch any piece of land worth naming.
+      for (let y = Math.max(0, cy - r); y <= Math.min(h - 1, cy + r); y += 2) {
+        for (
+          let x = Math.max(0, cx - r);
+          x <= Math.min(w - 1, cx + r);
+          x += 2
+        ) {
+          const dx = x - cx;
+          const dy = y - cy;
+          if (dx * dx + dy * dy > r2) continue;
+          if (this.game.ownerID(this.game.ref(x, y)) === mine) return true;
+        }
+      }
+      return false;
+    });
   }
 
   onDonateEvent(update: DonateEventUpdate) {

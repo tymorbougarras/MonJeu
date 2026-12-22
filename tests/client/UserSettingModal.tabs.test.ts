@@ -1,3 +1,4 @@
+import { render } from "lit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import en from "../../resources/lang/en.json";
@@ -324,6 +325,63 @@ describe("user-setting tabs", () => {
     expect(keybind).not.toBeNull();
     expect(keybind!.value).toBe("KeyJ");
     expect(keybind!.value).not.toBe(before);
+  });
+
+  describe("on the Solo site", () => {
+    beforeEach(() => vi.stubGlobal("__SOV_SOLO_ONLY__", true));
+    afterEach(() => vi.unstubAllGlobals());
+
+    async function keybindsTab(): Promise<TestModal> {
+      const el = await mount(false);
+      el.open({ tab: "keybinds" });
+      await el.updateComplete;
+      return el;
+    }
+
+    /** As the row does once a key is pressed on it. */
+    async function bind(el: TestModal, action: string, value: string) {
+      el.querySelector(`setting-keybind[action="${action}"]`)!.dispatchEvent(
+        new CustomEvent("change", { detail: { action, value, key: value } }),
+      );
+      await el.updateComplete;
+    }
+
+    const refused = vi.fn();
+    beforeEach(() => {
+      refused.mockReset();
+      window.addEventListener("show-message", refused);
+    });
+    afterEach(() => window.removeEventListener("show-message", refused));
+
+    // Alliance, emojis, arrows: the Solo site has no row for them.
+    it.each(["KeyK", "KeyF", "ArrowUp"])(
+      "frees %s, held by an action with no row",
+      async (key) => {
+        await bind(await keybindsTab(), "boatAttack", key);
+        expect(refused).not.toHaveBeenCalled();
+        const keybinds = new UserSettings().keybinds(false);
+        const holders = Object.keys(keybinds).filter(
+          (action) => keybinds[action] === key,
+        );
+        expect(holders).toEqual(["boatAttack"]);
+      },
+    );
+
+    it("still refuses the key of an action it shows", async () => {
+      await bind(await keybindsTab(), "boatAttack", "KeyG");
+      expect(refused).toHaveBeenCalledTimes(1);
+      expect(new UserSettings().keybinds(false).boatAttack).toBe("KeyB");
+    });
+
+    // The toast that carries it has its icon and its ground, light or dark.
+    it("names the refused key as the game writes keys, with no icon of its own", async () => {
+      await bind(await keybindsTab(), "boatAttack", "KeyG");
+      const toast = document.createElement("div");
+      render(refused.mock.calls[0][0].detail.message, toast);
+      expect(toast.querySelector("kbd.da-key")?.textContent).toBe("G");
+      expect(toast.querySelector("svg")).toBeNull();
+      expect(toast.innerHTML).not.toMatch(/text-red-|white\//);
+    });
   });
 
   it("shows the ratio the player is attacking with, not the stored one", async () => {

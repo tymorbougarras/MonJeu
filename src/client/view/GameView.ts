@@ -71,6 +71,7 @@ import {
   applyPackedPlayerStats,
   embargoSmallIDs,
 } from "./EntityState";
+import { LiveWorldEvents } from "./LiveWorldEvents";
 import {
   MotionPlanResolver,
   type GridMotionPlan,
@@ -78,6 +79,7 @@ import {
 } from "./MotionPlanResolver";
 import { PlayerView } from "./PlayerView";
 import { SeaIce } from "./SeaIce";
+import { type SeasonEvent, seasonEventAt } from "./SeasonEvents";
 import { UnitView } from "./UnitView";
 
 function readCosmeticVisibility(): CosmeticVisibility {
@@ -182,6 +184,8 @@ export class GameView implements GameLike {
   private _map: GameMap;
   /** SovNation: the ice on the seas, and what was broken of it. */
   readonly seaIce: SeaIce;
+  /** SovNation: the world events announced or raging. */
+  readonly worldEvents = new LiveWorldEvents();
 
   constructor(
     public worker: WorkerClient,
@@ -524,7 +528,8 @@ export class GameView implements GameLike {
       }
     });
 
-    this.seaIce.update(gu);
+    this.worldEvents.update(gu);
+    this.seaIce.update(gu, this.worldEvents.all());
     this.syncCrossings();
 
     this.motion.advance(gu.tick, this.plannedUnits);
@@ -799,7 +804,7 @@ export class GameView implements GameLike {
     if (kind === "player") return this.playerByClientID(name) ?? undefined;
     let best: PlayerView | undefined;
     for (const p of this._players.values()) {
-      if (kind === "nation" ? p.name() !== name : p.team() !== name) continue;
+      if ((kind === "nation" ? p.static.name : p.team()) !== name) continue;
       if (best === undefined || p.numTilesOwned() > best.numTilesOwned()) {
         best = p;
       }
@@ -1194,6 +1199,25 @@ export class GameView implements GameLike {
   /** SovNation: whether there is unbroken ice on the water at `tile`. */
   isSolidIce(tile: TileRef): boolean {
     return this.seaIce.isSolid(tile);
+  }
+  /** SovNation: whether a drought left no water in the river at `tile`. */
+  isDryRiver(tile: TileRef): boolean {
+    return this.seaIce.isDry(tile);
+  }
+  /**
+   * SovNation: what the season does at `tile` besides snow, mud and winter ice
+   * (monsoon, storm, dry river...) and when it ends, or null. The one place
+   * for whatever tells or draws it.
+   */
+  seasonEventAt(tile: TileRef): SeasonEvent | null {
+    return seasonEventAt(
+      this._map,
+      this._config,
+      this.worldEvents.all(),
+      this.seaIce,
+      this.ticks(),
+      tile,
+    );
   }
   setFootWays(ways: FootCrossings, changed: Iterable<TileRef>): void {
     this._map.setFootWays(ways, changed);

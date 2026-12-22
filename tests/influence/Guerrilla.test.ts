@@ -79,6 +79,43 @@ test("soldiers left on the land chase them off", () => {
   expect(linesOf(w, invader)).toContain("guerrilla_chased");
 });
 
+test("every screen learns which part of the land was cleared", () => {
+  invade(70, 80, 100, 120);
+  w.order(me, "guerrilla", { tile: at(80, 100) });
+  const all = w.news[0].tiles!;
+  for (let i = 0; i < 12; i++) {
+    for (let y = 82; y < 120; y += 6) {
+      for (const x of [73, 78]) {
+        returnTroopsAt(w.game, invader, at(x, y), 8_000, true);
+      }
+    }
+    w.run(10);
+  }
+  const later = w.news.slice(1);
+  expect(later.length).toBeGreaterThan(0);
+  let before = all.length;
+  for (const { event, tiles } of later) {
+    expect(event).toBe("running");
+    expect(tiles!.length).toBeLessThan(before);
+    before = tiles!.length;
+  }
+  const left = new Set(later[later.length - 1].tiles);
+  expect(left.has(at(75, 100))).toBe(false);
+  expect(left.has(at(95, 100))).toBe(true);
+});
+
+test("an army with nobody left in it chases nobody", () => {
+  // Mercenaries whose time is up: their land stays, without a soldier.
+  invade(70, 80, 100, 120);
+  w.order(me, "guerrilla", { tile: at(80, 100) });
+  invader.removeTroops(invader.troops());
+  for (let i = 0; i < 10; i++) {
+    w.run(10);
+    invader.removeTroops(invader.troops());
+  }
+  expect(w.news.map((n) => n.event)).toEqual(["began"]);
+});
+
 test("nothing lost lately, nothing to rise on", () => {
   expect(w.aim(me, "guerrilla").block).toBe("nothing_lost");
   invade(98, 100, 100, 104);
@@ -100,7 +137,8 @@ test("a peace holds: nobody rises, and those who did go home", () => {
   w.run(50);
   w.game.wars().sign(me, invader, w.game.ticks(), w.game.ticks() + 3000);
   w.run(20);
-  expect(w.news.map((n) => n.event)).toEqual(["began", "broken"]);
+  const events = w.news.map((n) => n.event).filter((e) => e !== "running");
+  expect(events).toEqual(["began", "broken"]);
   invade(70, 120, 100, 150);
   w.run(700);
   expect(["peace", "sheltered"]).toContain(w.aim(me, "guerrilla").block);
@@ -111,4 +149,36 @@ test("a save in the middle of it goes on the same", async () => {
   w.order(me, "guerrilla", { tile: at(80, 100) });
   w.run(105);
   await expectSameAfterSave(w, LONG);
+});
+
+test("a country that lost nearly everything raises no army out of it", () => {
+  invade(8, 0, 100, 200);
+  // All its soldiers stand on the little it has left.
+  expect(me.numTilesOwned()).toBeLessThan(2_000);
+  w.order(me, "guerrilla", { tile: at(20, 100) });
+  w.run(LONG - 5);
+  const before = me.troops();
+  w.run(10);
+  expect(linesOf(w, me)).toContain("guerrilla_won");
+  expect(me.numTilesOwned()).toBeGreaterThan(2_500);
+  expect(me.troops()).toBeLessThan(before * 1.2);
+});
+
+test("a peace with one invader leaves the others to rise against", async () => {
+  w = await world([
+    ["me", Human, 100],
+    ["friend", Human, 40],
+    ["foe", Human, 40],
+  ]);
+  const [, friend, foe] = ([me] = w.players);
+  invader = friend;
+  invade(60, 0, 100, 100);
+  invader = foe;
+  invade(70, 140, 100, 170);
+  expect(w.aim(me, "guerrilla").target).toBe(friend.smallID());
+  w.game.wars().sign(me, friend, w.game.ticks(), w.game.ticks() + 3000);
+  expect(w.aim(me, "guerrilla")).toMatchObject({
+    block: null,
+    target: foe.smallID(),
+  });
 });

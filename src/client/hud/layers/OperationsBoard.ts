@@ -1,10 +1,7 @@
 import { bulkCost, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { InfluenceKind } from "@sovnation/engine-api/game/Influences";
 import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
-import {
-  ASSAULT_PLANES,
-  SALVO_PRICE,
-} from "@sovnation/engine-lib/game/StrikeRules";
+import { ASSAULT_PLANES } from "@sovnation/engine-lib/game/StrikeRules";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
@@ -64,6 +61,7 @@ import {
   MIN_BOMBS,
   OrderStatus,
   orderStatus,
+  salvoPrice,
   shareOfTroops,
   statusRefusal,
 } from "../Strikes";
@@ -138,6 +136,11 @@ export class OperationsBoard extends LitElement implements Controller {
 
   init() {
     this.eventBus.on(BuildBarChangedEvent, () => this.requestUpdate());
+    // In a pause no tick redraws what the engine answers.
+    influenceDesk(this.game).listen(() => {
+      const armed = armedOrder(this.uiState);
+      if (armed !== null && isInfluence(armed)) this.requestUpdate();
+    });
     this.eventBus.on(ToggleOperationsEvent, () => this.toggle());
     foldForOthers(this.eventBus, "operations", () => {
       // An order being aimed is not a panel: it stays.
@@ -324,6 +327,22 @@ export class OperationsBoard extends LitElement implements Controller {
     document.documentElement.style.setProperty(
       "--sov-ops-h",
       float === null ? "0px" : `${float.offsetHeight + 10}px`,
+    );
+    this.clearAttacks(float !== null);
+  }
+
+  /**
+   * On a low window the board leaves the attacks under way no room but the
+   * top row's: they wait until it closes.
+   */
+  private clearAttacks(open: boolean) {
+    const rect = (s: string) =>
+      document.querySelector(s)?.getBoundingClientRect();
+    const attacks = open ? rect("attacks-display") : undefined;
+    const top = rect("sov-top-stats")?.bottom ?? 0;
+    document.body.classList.toggle(
+      "sov-ops-over-attacks",
+      attacks !== undefined && attacks.height > 0 && attacks.top < top,
     );
   }
 
@@ -533,10 +552,10 @@ export class OperationsBoard extends LitElement implements Controller {
         ? influenceRefusal(this.game, me, aim)
         : null;
     const price =
-      aim !== null && aim.price > 0
-        ? renderNumber(aim.price)
-        : kind === "bounty"
-          ? renderNumber(order.gold)
+      kind === "bounty"
+        ? renderNumber(order.gold)
+        : aim !== null && aim.price > 0
+          ? renderNumber(aim.price)
           : priceText(influenceStatus(this.game, me, kind));
     const line =
       refusal !== null
@@ -648,7 +667,7 @@ export class OperationsBoard extends LitElement implements Controller {
     let price: string | null = null;
     if (order === "salvo") {
       price = translateText("strikes.price_each", {
-        gold: renderNumber(BigInt(SALVO_PRICE)),
+        gold: renderNumber(salvoPrice(this.game, me)),
       });
     } else if (order === "saturation" && this.uiState.bombPrice) {
       const bomb = this.uiState.bombPrice;

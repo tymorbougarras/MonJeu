@@ -12,6 +12,7 @@ import { Controller } from "../../Controller";
 import { renderDecimal, renderPercent, translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
 import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
+import { TutorialHighlightEvent } from "../Tutorial";
 
 interface Standing {
   name: string;
@@ -35,6 +36,8 @@ export class SovObjective extends LitElement implements Controller {
   @state() private open = false;
   @state() private visible = false;
   @state() private overtime = false;
+  /** The guide's last step points here. */
+  @state() private highlighted = false;
   @state() private required = 0;
   @state() private leader: Standing | null = null;
   @state() private mine: number | null = null;
@@ -66,6 +69,10 @@ export class SovObjective extends LitElement implements Controller {
   init() {
     if (this.eventBus === undefined) return;
     foldForOthers(this.eventBus, "goal", () => (this.open = false));
+    this.eventBus.on(
+      TutorialHighlightEvent,
+      (e) => (this.highlighted = e.target === "goal"),
+    );
   }
 
   getTickIntervalMs() {
@@ -200,7 +207,7 @@ export class SovObjective extends LitElement implements Controller {
       >
         <button
           type="button"
-          class="sov-goal-btn"
+          class="sov-goal-btn ${this.highlighted ? "tutorial-highlight" : ""}"
           aria-expanded=${this.open}
           title=${this.hint}
           @click=${(e: MouseEvent) => {
