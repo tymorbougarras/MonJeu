@@ -137,6 +137,7 @@ export enum GameUpdateType {
   Cheat,
   Kill,
   Losses,
+  IceBroken,
 }
 
 export type GameUpdate =
@@ -171,7 +172,8 @@ export type GameUpdate =
   | WonderUpdate
   | CheatUpdate
   | KillUpdate
-  | LossesUpdate;
+  | LossesUpdate
+  | IceBrokenUpdate;
 
 /**
  * SovNation: something happened between two countries about peace. Sent only
@@ -484,6 +486,21 @@ export interface WorldEventUpdate {
   phase: number;
   startAt: number;
   endAt: number;
+}
+
+/**
+ * SovNation: the ice of a sea was broken there. It stays open until that ice
+ * would have thawed (Seasons.ts), and is whole again the winter after. Sent
+ * to everyone, and once for all the ice broken when a game resumes.
+ */
+export interface IceBrokenUpdate {
+  type: GameUpdateType.IceBroken;
+  /** Tiles of the half-size map (2 by 2 tiles of the map: a climate cell). */
+  cells: Uint32Array;
+  /** Where the bomb fell, or where the ship is. */
+  tile: TileRef;
+  /** What broke it; null in a game resumed. */
+  by: UnitType | null;
 }
 
 /**

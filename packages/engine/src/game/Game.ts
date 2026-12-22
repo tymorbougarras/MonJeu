@@ -54,6 +54,7 @@ import { PathFinder } from "../pathfinding/types";
 import type { ExecRecord, SnapshotWriter } from "../snapshot/SnapshotContext";
 import type { ConquestLedger } from "./ConquestLedger";
 import { RailNetwork } from "./RailNetwork";
+import type { ClosedWater } from "./SeaChart";
 import { Stats } from "./Stats";
 import type { WarLedger } from "./WarLedger";
 
@@ -846,7 +847,32 @@ export interface Game extends GameLike {
   /** SovNation: whether ships go from one to the other when nothing is frozen. */
   joinedInSummer(a: TileRef, b: TileRef): boolean;
   /** SovNation: closes water to ships besides the winter's ice (WaterManager). */
-  closeWater(cells: ReadonlySet<TileRef>): void;
+  closeWater(closed: ClosedWater): void;
+  /**
+   * SovNation: breaks the ice within `radius` tiles of `tile`, at least that
+   * under it; it opens to every ship within two seconds and stays open until
+   * it would have thawed. `by` is what broke it. False when there was none.
+   */
+  breakIce(tile: TileRef, radius: number, by: UnitType): boolean;
+  /** SovNation: whether there is unbroken ice on the water at `tile`. */
+  isSolidIce(tile: TileRef): boolean;
+  /** SovNation: whether the ice on the water at `tile` is broken. */
+  isBrokenIce(tile: TileRef): boolean;
+  /**
+   * SovNation: the open water closest to `tile` by sea, across the ice, that
+   * `barred` does not refuse; null when there is none within `reach` tiles.
+   */
+  openWaterBeyondIce(
+    tile: TileRef,
+    reach: number,
+    barred: (tile: TileRef) => boolean,
+  ): TileRef | null;
+  /**
+   * SovNation: routes on the seas as if nothing was frozen, for ships that
+   * break the ice. Null in a game without seasons.
+   */
+  summerWaterHPA(): PathFinder<number> | null;
+  summerWaterGraph(): AbstractGraph | null;
   getWaterComponent(tile: TileRef): number | null;
   hasWaterComponent(tile: TileRef, component: number): boolean;
   /**

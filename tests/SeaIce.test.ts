@@ -334,17 +334,15 @@ describe("warships", () => {
     until(() => game.manhattanDist(ship.tile(), station) < 60, 1500);
   }, 30_000);
 
-  test("caught by surprise, one lies still and still fires", () => {
+  test("caught by surprise, one still fires", () => {
     const ship = warship(me, water(...HELSINKI));
     executeTicks(game, 5);
     turnTo(game, DEEP_WINTER);
-    executeTicks(game, 3);
-    const here = ship.tile();
-    expect(game.isIcebound(here)).toBe(true);
+    executeTicks(game, 1);
+    expect(game.isIcebound(ship.tile())).toBe(true);
     const enemy = warship(them, water(26, 59.9));
     const health = enemy.health();
     executeTicks(game, 80);
-    expect(ship.tile()).toBe(here);
     expect(enemy.isActive() ? enemy.health() : 0).toBeLessThan(health);
   });
 
@@ -429,6 +427,7 @@ describe("a saved game", () => {
     };
     const s = readVersioned(WaterManagerSnapshot, old);
     expect(s.ice).toBeNull();
-    expect(s.closedCells).toHaveLength(0);
+    expect(s.coldCells).toHaveLength(0);
+    expect(s.brokenCells).toHaveLength(0);
   });
 });

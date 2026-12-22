@@ -10,10 +10,30 @@ const LAND = 0x80;
 /** What closed water reads as: impassable land. */
 const CLOSED = 0x9f;
 
-/** Why a cell is closed. */
+/** Why a cell is closed: the ice of the winter... */
 const ICE = 1;
-/** Frozen by a cold wave, or dried up (`closeCells`). */
-const OTHER = 2;
+/** ...that of a cold wave... */
+const COLD = 2;
+/** ...or no water left in it. */
+const DRY = 4;
+/** Its ice was broken, and ships go through until it has thawed. */
+const BROKEN = 8;
+
+function isShut(bits: number): boolean {
+  return (
+    (bits & DRY) !== 0 || ((bits & (ICE | COLD)) !== 0 && (bits & BROKEN) === 0)
+  );
+}
+
+/** Water closed besides the ice of the winter, in tiles of the half-size map. */
+export interface ClosedWater {
+  /** Frozen by a cold wave. */
+  cold: ReadonlySet<TileRef>;
+  /** Dried up. */
+  dry: ReadonlySet<TileRef>;
+}
+
+export const NOTHING_CLOSED: ClosedWater = { cold: new Set(), dry: new Set() };
 
 /** No frost is that low: nothing is frozen. */
 const NO_ICE: ByHalf = [-1, -1];
@@ -28,6 +48,9 @@ const NO_ICE: ByHalf = [-1, -1];
  *
  * Ice comes and goes by whole tiles of the half-size map, the cells of the
  * climate (Seasons.ts): both maps always agree.
+ *
+ * Bombs, carriers and warships break the ice (crack). Where they do, ships
+ * go through for as long as it lasts: it only freezes again next winter.
  */
 export class SeaChart {
   /** The full map and the half-size one, as ships know them. Read only. */
@@ -39,10 +62,14 @@ export class SeaChart {
   private readonly miniTerrain: Uint8Array;
   private readonly mapBytes: Uint8Array;
   private readonly miniBytes: Uint8Array;
-  /** Of each tile of the half-size map: ICE, OTHER, both or none. */
+  /** Of each tile of the half-size map: ICE, COLD, DRY, BROKEN. */
   private readonly closed: Uint8Array;
   private levels: ByHalf = NO_ICE;
-  private others: ReadonlySet<TileRef> = new Set();
+  private others: ClosedWater = NOTHING_CLOSED;
+  /** Cells whose ice is broken, those not opened to ships yet included. */
+  private readonly broken = new Set<TileRef>();
+  /** Broken since the last openCracks(). */
+  private readonly cracks = new Set<TileRef>();
 
   constructor(full: GameMapImpl, half: GameMapImpl) {
     this.climate = climateOf(full);
@@ -61,9 +88,41 @@ export class SeaChart {
     return this.levels;
   }
 
-  /** Cells closed by something else than the time of the year. */
-  closedCells(): ReadonlySet<TileRef> {
+  /** What is closed besides the ice of the winter. */
+  closedWater(): ClosedWater {
     return this.others;
+  }
+
+  /** Cells whose ice is broken. */
+  brokenCells(): ReadonlySet<TileRef> {
+    return this.broken;
+  }
+
+  /** Those of them that ships can't go through yet: see openCracks(). */
+  freshCracks(): ReadonlySet<TileRef> {
+    return this.cracks;
+  }
+
+  private cellOf(tile: TileRef): TileRef {
+    const w = this.map.width();
+    const x = tile % w;
+    return (((tile - x) / w) >> 1) * this.mini.width() + (x >> 1);
+  }
+
+  /** Whether there is unbroken ice on the water at `tile`. */
+  isSolidIce(tile: TileRef): boolean {
+    if ((this.mapTerrain[tile] & LAND) !== 0) return false;
+    const cell = this.cellOf(tile);
+    return (this.closed[cell] & (ICE | COLD)) !== 0 && !this.broken.has(cell);
+  }
+
+  /** Whether the ice on the water at `tile` is broken. */
+  isBrokenIce(tile: TileRef): boolean {
+    return (
+      this.broken.size > 0 &&
+      (this.mapTerrain[tile] & LAND) === 0 &&
+      this.broken.has(this.cellOf(tile))
+    );
   }
 
   /** Whether the water at `tile` is closed to ships. */
@@ -75,7 +134,61 @@ export class SeaChart {
 
   /** Whether nothing of that tile of the half-size map can be sailed. */
   isClosedCell(cell: TileRef): boolean {
-    return this.closed[cell] !== 0;
+    return isShut(this.closed[cell]);
+  }
+
+  /**
+   * Breaks the ice within `radius` tiles of `tile`: at least that of its own
+   * cell. Returns the cells it broke. Ships go through from the next
+   * openCracks() on.
+   */
+  crack(tile: TileRef, radius: number): TileRef[] {
+    const w = this.map.width();
+    const mw = this.mini.width();
+    const mh = this.mini.height();
+    const x = tile % w;
+    const y = (tile - x) / w;
+    const own = this.cellOf(tile);
+    const out: TileRef[] = [];
+    const cx0 = Math.max(0, (x - radius) >> 1);
+    const cx1 = Math.min(mw - 1, (x + radius) >> 1);
+    const cy1 = Math.min(mh - 1, (y + radius) >> 1);
+    for (let cy = Math.max(0, (y - radius) >> 1); cy <= cy1; cy++) {
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const cell = cy * mw + cx;
+        if ((this.closed[cell] & (ICE | COLD)) === 0) continue;
+        // From the middle of the cell.
+        const dx = cx * 2 + 0.5 - x;
+        const dy = cy * 2 + 0.5 - y;
+        if (dx * dx + dy * dy > radius * radius && cell !== own) continue;
+        if (this.broken.has(cell) || !this.hasWater(cell)) continue;
+        this.broken.add(cell);
+        this.cracks.add(cell);
+        out.push(cell);
+      }
+    }
+    return out;
+  }
+
+  /** Lets ships through the ice broken since the last time: where they may
+   *  now go and could not, as update() returns it. */
+  openCracks(): Set<TileRef> {
+    const changed = new Set<TileRef>();
+    for (const cell of this.cracks) this.set(cell, BROKEN, true, changed);
+    this.cracks.clear();
+    this.touch(changed);
+    return changed;
+  }
+
+  /** Breaks these cells again, in a game resumed. */
+  restoreCracks(broken: Iterable<TileRef>, fresh: Iterable<TileRef>): void {
+    for (const cell of broken) {
+      this.broken.add(cell);
+      this.cracks.add(cell);
+    }
+    for (const cell of fresh) this.cracks.delete(cell);
+    this.openCracks();
+    for (const cell of fresh) this.cracks.add(cell);
   }
 
   /**
@@ -83,21 +196,43 @@ export class SeaChart {
    * Returns the tiles of the half-size map where ships may now go and could
    * not, or the reverse; none when all is as before.
    */
-  update(levels: ByHalf, others: ReadonlySet<TileRef>): Set<TileRef> {
+  update(levels: ByHalf, others: ClosedWater): Set<TileRef> {
     const changed = new Set<TileRef>();
     this.freeze(levels, changed);
-    if (others !== this.others) {
-      for (const cell of this.others) {
-        if (!others.has(cell)) this.set(cell, OTHER, false, changed);
-      }
-      for (const cell of others) this.set(cell, OTHER, true, changed);
+    const before = this.others;
+    if (others !== before) {
+      this.swap(COLD, before.cold, others.cold, changed);
+      this.swap(DRY, before.dry, others.dry, changed);
       this.others = others;
     }
-    if (changed.size > 0) {
-      this.map.touchWater();
-      this.mini.touchWater();
+    // Where it has thawed, it freezes again whole next time.
+    for (const cell of this.broken) {
+      if ((this.closed[cell] & (ICE | COLD)) !== 0) continue;
+      this.broken.delete(cell);
+      this.cracks.delete(cell);
+      this.set(cell, BROKEN, false, changed);
     }
+    this.touch(changed);
     return changed;
+  }
+
+  private swap(
+    why: number,
+    before: ReadonlySet<TileRef>,
+    now: ReadonlySet<TileRef>,
+    changed: Set<TileRef>,
+  ): void {
+    if (now === before) return;
+    for (const cell of before) {
+      if (!now.has(cell)) this.set(cell, why, false, changed);
+    }
+    for (const cell of now) this.set(cell, why, true, changed);
+  }
+
+  private touch(changed: ReadonlySet<TileRef>): void {
+    if (changed.size === 0) return;
+    this.map.touchWater();
+    this.mini.touchWater();
   }
 
   private freeze(levels: ByHalf, changed: Set<TileRef>): void {
@@ -133,20 +268,37 @@ export class SeaChart {
 
   private set(
     cell: TileRef,
-    why: number,
-    shut: boolean,
+    bit: number,
+    on: boolean,
     changed: Set<TileRef>,
   ): void {
     const was = this.closed[cell];
-    const now = shut ? was | why : was & ~why;
+    const now = on ? was | bit : was & ~bit;
     this.closed[cell] = now;
-    if ((was !== 0) === (now !== 0)) return;
-    if (this.write(cell)) changed.add(cell);
+    if (isShut(was) === isShut(now)) return;
+    if (!this.write(cell)) return;
+    // Closed and opened again in one go, it is as before.
+    if (!changed.delete(cell)) changed.add(cell);
+  }
+
+  private hasWater(cell: TileRef): boolean {
+    if ((this.miniTerrain[cell] & LAND) === 0) return true;
+    const w = this.map.width();
+    const cx = cell % this.mini.width();
+    const cy = (cell - cx) / this.mini.width();
+    const maxX = Math.min(w - 1, cx * 2 + 1);
+    const maxY = Math.min(this.map.height() - 1, cy * 2 + 1);
+    for (let y = cy * 2; y <= maxY; y++) {
+      for (let x = cx * 2; x <= maxX; x++) {
+        if ((this.mapTerrain[y * w + x] & LAND) === 0) return true;
+      }
+    }
+    return false;
   }
 
   /** Copies the terrain of a cell, closed or not. Whether there was water. */
   private write(cell: TileRef): boolean {
-    const shut = this.closed[cell] !== 0;
+    const shut = isShut(this.closed[cell]);
     const b = this.miniTerrain[cell];
     let water = (b & LAND) === 0;
     this.miniBytes[cell] = shut && water ? CLOSED : b;
@@ -185,12 +337,15 @@ export class SeaChart {
       const cx = x >> 1;
       const cy = ((tile - x) / w) >> 1;
       const shut =
-        (byte & LAND) === 0 && cx < mw && cy < mh && closed[cy * mw + cx] !== 0;
+        (byte & LAND) === 0 &&
+        cx < mw &&
+        cy < mh &&
+        isShut(closed[cy * mw + cx]);
       mapBytes[tile] = shut ? CLOSED : byte;
     }
     miniBytes.set(miniTerrain);
     for (let cell = 0; cell < closed.length; cell++) {
-      if (closed[cell] !== 0 && (miniTerrain[cell] & LAND) === 0) {
+      if (isShut(closed[cell]) && (miniTerrain[cell] & LAND) === 0) {
         miniBytes[cell] = CLOSED;
       }
     }
@@ -203,7 +358,7 @@ export class SeaChart {
     this.mapBytes.set(this.mapTerrain);
     this.miniBytes.set(this.miniTerrain);
     for (let cell = 0; cell < this.closed.length; cell++) {
-      if (this.closed[cell] !== 0) this.write(cell);
+      if (isShut(this.closed[cell])) this.write(cell);
     }
     this.map.touchWater();
     this.mini.touchWater();

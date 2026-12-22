@@ -27,9 +27,11 @@ import { BFSGrid } from "../pathfinding/algorithms/BFS.Grid";
 import { ConnectedComponents } from "../pathfinding/algorithms/ConnectedComponents";
 import { PathFinder } from "../pathfinding/types";
 import { DebugSpan } from "../utilities/DebugSpan";
-import { SeaChart } from "./SeaChart";
+import { type ClosedWater, NOTHING_CLOSED, SeaChart } from "./SeaChart";
 
 const WATER_GRAPH_REBUILD_INTERVAL = 20;
+/** SovNation: ships behind an icebreaker get its channel at most this often. */
+const OPEN_CRACKS_INTERVAL = 20;
 
 // Max BFS hops from a coastline that can affect a magnitude value:
 // magnitude = ceil(dist / 2) capped at 31, so 62 hops.
@@ -86,9 +88,17 @@ export class WaterManager {
   /** The half-size map that routes are searched on: the chart's, if any. */
   private readonly seaMini: GameMap;
   /** Closed besides the winter's ice: see closeWater(). */
-  private closedCells: ReadonlySet<TileRef> = new Set();
-  /** The seas with no ice on them: see joinedInSummer(). Made when asked. */
+  private closed: ClosedWater = NOTHING_CLOSED;
+  private cracksOpenedAt = -OPEN_CRACKS_INTERVAL;
+  /** Whether _miniWaterCC grew since it was last labeled from nothing. */
+  private componentsGrew = false;
+  /**
+   * The seas with no ice on them: see joinedInSummer(). And the routes on
+   * them, for ships that break the ice.
+   */
   private summerSeas: ConnectedComponents | null = null;
+  private summerGraph: AbstractGraph | null = null;
+  private summerHPA: AStarWaterHierarchical | null = null;
 
   /** @param season - the season the game begins in, null without seasons. */
   constructor(
@@ -99,28 +109,59 @@ export class WaterManager {
   ) {
     if (season !== null) {
       this.chart = new SeaChart(map as GameMapImpl, miniMap as GameMapImpl);
-      this.chart.update(season.ice, this.closedCells);
     }
     this.seaMini = this.chart?.mini ?? miniMap;
     if (!disableNavMesh) {
+      this._builderBFS = new BFSGrid(miniMap.width() * miniMap.height());
+      if (this.chart !== null) {
+        this.summerGraph = this.buildSummerGraph();
+        this.summerHPA = new AStarWaterHierarchical(miniMap, this.summerGraph, {
+          cachePaths: true,
+          scratch: this._builderBFS,
+        });
+      }
+    }
+    // The ice of that day, before anything is worked out from it.
+    const frozen = this.chart?.update(season!.ice, this.closed);
+    if (!disableNavMesh) {
       this._miniWaterCC = new ConnectedComponents(this.seaMini);
       this._miniWaterCC.initialize();
-      this._builderBFS = new BFSGrid(miniMap.width() * miniMap.height());
-      const graphBuilder = new AbstractGraphBuilder(
-        this.seaMini,
-        AbstractGraphBuilder.CLUSTER_SIZE,
-        undefined,
-        undefined,
-        this._miniWaterCC,
-        this._builderBFS,
-      );
-      this._miniWaterGraph = graphBuilder.build();
+      this._miniWaterGraph = this.buildSeaGraph(this.summerGraph, frozen);
       this._miniWaterHPA = new AStarWaterHierarchical(
         this.seaMini,
         this._miniWaterGraph,
-        { cachePaths: true },
+        { cachePaths: true, scratch: this._builderBFS! },
       );
     }
+  }
+
+  /** The routes on the seas as they are today. */
+  private buildSeaGraph(
+    before: AbstractGraph | null,
+    changed: Set<TileRef> | undefined,
+  ): AbstractGraph {
+    return new AbstractGraphBuilder(
+      this.seaMini,
+      AbstractGraphBuilder.CLUSTER_SIZE,
+      before ?? undefined,
+      changed,
+      this._miniWaterCC ?? undefined,
+      this._builderBFS ?? undefined,
+    ).build();
+  }
+
+  /** Those on the seas with no ice. `changed` is where there is new water. */
+  private buildSummerGraph(changed?: Set<TileRef>): AbstractGraph {
+    this.summerSeas = new ConnectedComponents(this.miniMap);
+    this.summerSeas.initialize();
+    return new AbstractGraphBuilder(
+      this.miniMap,
+      AbstractGraphBuilder.CLUSTER_SIZE,
+      this.summerGraph ?? undefined,
+      changed,
+      this.summerSeas,
+      this._builderBFS ?? undefined,
+    ).build();
   }
 
   snapshot(): WaterManagerState {
@@ -133,11 +174,15 @@ export class WaterManager {
       // Components only diverge from a fresh labeling of the (restored)
       // minimap once water has been added; skip the arrays until then.
       components:
-        this.miniMap.waterVersion() > 0
+        this.miniMap.waterVersion() > 0 || this.componentsGrew
           ? (this._miniWaterCC?.snapshot() ?? null)
           : null,
       ice: this.chart === null ? null : [...this.chart.iceLevels()],
-      closedCells: Uint32Array.from(this.chart?.closedCells() ?? []),
+      coldCells: Uint32Array.from(this.chart?.closedWater().cold ?? []),
+      dryCells: Uint32Array.from(this.chart?.closedWater().dry ?? []),
+      brokenCells: Uint32Array.from(this.chart?.brokenCells() ?? []),
+      freshCracks: Uint32Array.from(this.chart?.freshCracks() ?? []),
+      cracksOpenedAt: this.cracksOpenedAt,
     };
   }
 
@@ -159,32 +204,36 @@ export class WaterManager {
     if (s.dirtyMiniTiles.some((t) => t >= miniTiles)) {
       throw new SnapshotError("dirty minimap tile is off the minimap");
     }
-    if (s.closedCells.some((t) => t >= miniTiles)) {
-      throw new SnapshotError("closed water is off the minimap");
+    const { coldCells, dryCells, brokenCells, freshCracks } = s;
+    for (const cells of [coldCells, dryCells, brokenCells, freshCracks]) {
+      if (cells.some((t) => t >= miniTiles)) {
+        throw new SnapshotError("closed water is off the minimap");
+      }
     }
     this._dirtyMiniTiles = new Set(s.dirtyMiniTiles);
     // The ice of that moment, before anything is worked out from it. A save
     // from before the seasons has none: the next tick lays it.
     let frozen = false;
     if (this.chart !== null) {
-      this.closedCells = new Set(s.closedCells);
+      if (coldCells.length + dryCells.length > 0) {
+        this.closed = { cold: new Set(coldCells), dry: new Set(dryCells) };
+      }
       const [north, south] = s.ice ?? [-1, -1];
-      frozen = this.chart.update([north, south], this.closedCells).size > 0;
+      frozen = this.chart.update([north, south], this.closed).size > 0;
+      if (brokenCells.length > 0) {
+        this.chart.restoreCracks(brokenCells, freshCracks);
+        frozen = true;
+      }
+      this.cracksOpenedAt = s.cracksOpenedAt;
     }
     if ((frozen || s.components !== null) && this._miniWaterCC !== null) {
       if (s.components !== null) {
         this._miniWaterCC.restoreSnapshot(s.components);
+        this.componentsGrew = true;
       } else {
         this._miniWaterCC.initialize();
       }
-      this._miniWaterGraph = new AbstractGraphBuilder(
-        this.seaMini,
-        AbstractGraphBuilder.CLUSTER_SIZE,
-        undefined,
-        undefined,
-        this._miniWaterCC,
-        this._builderBFS ?? undefined,
-      ).build();
+      this._miniWaterGraph = this.buildSeaGraph(null, undefined);
       this._miniWaterHPA?.setGraph(this._miniWaterGraph);
     }
   }
@@ -239,15 +288,13 @@ export class WaterManager {
       this._waterGraphDirty = false;
       this._waterGraphLastRebuildTick = currentTick;
       DebugSpan.start("WaterManager:rebuildWaterGraph");
-      const graphBuilder = new AbstractGraphBuilder(
-        this.seaMini,
-        AbstractGraphBuilder.CLUSTER_SIZE,
-        this._miniWaterGraph ?? undefined,
-        this._dirtyMiniTiles.size > 0 ? this._dirtyMiniTiles : undefined,
-        this._miniWaterCC ?? undefined,
-        this._builderBFS ?? undefined,
-      );
-      this._miniWaterGraph = graphBuilder.build();
+      const dirty =
+        this._dirtyMiniTiles.size > 0 ? this._dirtyMiniTiles : undefined;
+      this._miniWaterGraph = this.buildSeaGraph(this._miniWaterGraph, dirty);
+      if (this.summerHPA !== null) {
+        this.summerGraph = this.buildSummerGraph(dirty);
+        this.summerHPA.setGraph(this.summerGraph);
+      }
       this._dirtyMiniTiles.clear();
       DebugSpan.start("hpa");
       if (this._miniWaterHPA) {
@@ -265,17 +312,64 @@ export class WaterManager {
       this._waterGraphVersion++;
     }
 
-    if (season !== null) this.freeze(season.ice);
+    if (season !== null) {
+      this.freeze(season.ice);
+      this.openCracks(currentTick);
+    }
     return changedTiles;
   }
 
   /**
-   * SovNation: closes these tiles of the half-size map to ships from the next
-   * tick on, ice or not (a cold wave, a river that dries up), and opens the
-   * ones closed before that are not among them.
+   * SovNation: closes this water to ships from the next tick on, besides the
+   * ice of the winter, and opens what was closed before and no longer is.
    */
-  closeWater(cells: ReadonlySet<TileRef>): void {
-    this.closedCells = cells;
+  closeWater(closed: ClosedWater): void {
+    this.closed = closed;
+  }
+
+  /**
+   * Breaks the ice within `radius` tiles of `tile`, at least that under it.
+   * It opens to the other ships within two seconds, and stays open until it
+   * would have thawed. Returns the tiles of the half-size map it broke.
+   */
+  breakIce(tile: TileRef, radius: number): TileRef[] {
+    return this.chart?.crack(tile, radius) ?? [];
+  }
+
+  /**
+   * Lets ships into the ice broken lately. Only so often: the routes of a
+   * whole sea are worked out again, and a carrier breaks some at each step.
+   */
+  private openCracks(currentTick: number): void {
+    const chart = this.chart;
+    if (
+      chart === null ||
+      chart.freshCracks().size === 0 ||
+      currentTick - this.cracksOpenedAt < OPEN_CRACKS_INTERVAL
+    ) {
+      return;
+    }
+    this.cracksOpenedAt = currentTick;
+    DebugSpan.start("WaterManager:openCracks");
+    const changed = chart.openCracks();
+    if (changed.size > 0) {
+      (this.map as GameMapImpl).touchWater();
+      if (this._miniWaterCC !== null) {
+        this._miniWaterCC.addWaterTiles(
+          [...changed].filter((cell) => this.seaMini.isWater(cell)),
+        );
+        this.componentsGrew = true;
+        this.reroute(changed);
+      }
+    }
+    DebugSpan.end("WaterManager:openCracks");
+  }
+
+  /** The water changed at these tiles of the half-size map. */
+  private reroute(changed: Set<TileRef>): void {
+    for (const tile of this._dirtyMiniTiles) changed.add(tile);
+    this._miniWaterGraph = this.buildSeaGraph(this._miniWaterGraph, changed);
+    this._miniWaterHPA?.setGraph(this._miniWaterGraph);
   }
 
   /**
@@ -291,26 +385,18 @@ export class WaterManager {
     if (
       levels[0] === north &&
       levels[1] === south &&
-      this.closedCells === chart.closedCells()
+      this.closed === chart.closedWater()
     ) {
       return;
     }
     DebugSpan.start("WaterManager:freeze");
-    const changed = chart.update(levels, this.closedCells);
+    const changed = chart.update(levels, this.closed);
     if (changed.size > 0) {
       (this.map as GameMapImpl).touchWater();
       if (this._miniWaterCC !== null) {
         this._miniWaterCC.initialize();
-        for (const tile of this._dirtyMiniTiles) changed.add(tile);
-        this._miniWaterGraph = new AbstractGraphBuilder(
-          this.seaMini,
-          AbstractGraphBuilder.CLUSTER_SIZE,
-          this._miniWaterGraph ?? undefined,
-          changed,
-          this._miniWaterCC,
-          this._builderBFS ?? undefined,
-        ).build();
-        this._miniWaterHPA?.setGraph(this._miniWaterGraph);
+        this.componentsGrew = false;
+        this.reroute(changed);
       }
     }
     DebugSpan.end("WaterManager:freeze");
@@ -334,6 +420,67 @@ export class WaterManager {
   /** Whether a ship at `tile` is caught: ice all round it, no way out. */
   isIcebound(tile: TileRef): boolean {
     return this.isClosedWater(tile) && this.getWaterComponent(tile) === null;
+  }
+
+  /** Whether there is unbroken ice on the water at `tile`. */
+  isSolidIce(tile: TileRef): boolean {
+    return this.chart !== null && this.chart.isSolidIce(tile);
+  }
+
+  /** Whether the ice there is broken. */
+  isBrokenIce(tile: TileRef): boolean {
+    return this.chart !== null && this.chart.isBrokenIce(tile);
+  }
+
+  /** The tiles of the half-size map whose ice is broken. */
+  brokenIce(): ReadonlySet<TileRef> {
+    return this.chart?.brokenCells() ?? NOTHING_CLOSED.cold;
+  }
+
+  /**
+   * The open water closest to `tile` by sea, across the ice, that `barred`
+   * does not refuse; null when there is none within `reach` tiles.
+   */
+  openWaterBeyondIce(
+    tile: TileRef,
+    reach: number,
+    barred: (tile: TileRef) => boolean,
+  ): TileRef | null {
+    const chart = this.chart;
+    if (chart === null || this._builderBFS === null) return null;
+    const { map, miniMap } = this;
+    const mw = miniMap.width();
+    const onMap = (cell: TileRef) => {
+      const cx = cell % mw;
+      return map.ref(cx * 2, ((cell - cx) / mw) * 2);
+    };
+    const cell = this._builderBFS.search(
+      mw,
+      miniMap.height(),
+      miniMap.ref(map.x(tile) >> 1, map.y(tile) >> 1),
+      reach >> 1,
+      (c) => miniMap.isWater(c),
+      (c) => {
+        if (chart.isClosedCell(c)) return undefined;
+        const there = onMap(c);
+        return map.isWater(there) &&
+          !map.isShoreline(there) &&
+          !chart.isBrokenIce(there) &&
+          !barred(there)
+          ? c
+          : undefined;
+      },
+    );
+    return cell === null ? null : onMap(cell);
+  }
+
+  /** Routes on the seas as if nothing was frozen, in a game with seasons. */
+  summerWaterHPA(): PathFinder<number> | null {
+    return this.summerHPA;
+  }
+
+  summerWaterGraph(): AbstractGraph | null {
+    return this.summerGraph;
   }
 
   /**
@@ -582,16 +729,15 @@ export class WaterManager {
     DebugSpan.start("WaterManager:rebuildWaterGraphFully");
     this.chart?.refreshAll();
     this.summerSeas = null;
+    if (this.summerHPA !== null) {
+      this.summerGraph = null;
+      this.summerGraph = this.buildSummerGraph();
+      this.summerHPA.setGraph(this.summerGraph);
+    }
     if (this._miniWaterCC !== null) {
       this._miniWaterCC.initialize();
-      this._miniWaterGraph = new AbstractGraphBuilder(
-        this.seaMini,
-        AbstractGraphBuilder.CLUSTER_SIZE,
-        undefined,
-        undefined,
-        this._miniWaterCC,
-        this._builderBFS ?? undefined,
-      ).build();
+      this.componentsGrew = false;
+      this._miniWaterGraph = this.buildSeaGraph(null, undefined);
       this._miniWaterHPA?.setGraph(this._miniWaterGraph);
     }
     this._waterGraphDirty = false;
@@ -981,7 +1127,8 @@ export class WaterManager {
       // Fold the new water tiles into the persistent component labeling
       const open = [...convertedMiniTiles].filter((t) => !this.isClosedCell(t));
       this._miniWaterCC?.addWaterTiles(open);
-      this.summerSeas = null;
+      if (this.summerHPA === null) this.summerSeas = null;
+      else this.summerSeas?.addWaterTiles(convertedMiniTiles);
       this._waterGraphDirty = true;
       for (const mt of convertedMiniTiles) {
         this._dirtyMiniTiles.add(mt);
@@ -1343,7 +1490,15 @@ export const WaterManagerSnapshot = snapshotType({
   version: 2,
   migrations: {
     // Before the seasons: no ice was laid yet.
-    1: (s) => ({ ...(s as object), ice: null, closedCells: new Uint32Array() }),
+    1: (s) => ({
+      ...(s as object),
+      ice: null,
+      coldCells: new Uint32Array(),
+      dryCells: new Uint32Array(),
+      brokenCells: new Uint32Array(),
+      freshCracks: new Uint32Array(),
+      cracksOpenedAt: 0,
+    }),
   },
   schema: z.object({
     waterGraphVersion: zInt(),
@@ -1364,7 +1519,12 @@ export const WaterManagerSnapshot = snapshotType({
     /** How far the ice reached, north and south (SeaChart), if there is any. */
     ice: z.array(zInt().min(-1).max(255)).length(2).nullable(),
     /** Tiles of the half-size map closed besides: see closeWater(). */
-    closedCells: zTiles(),
+    coldCells: zTiles(),
+    dryCells: zTiles(),
+    /** Those whose ice is broken, and of these, those not open to ships yet. */
+    brokenCells: zTiles(),
+    freshCracks: zTiles(),
+    cracksOpenedAt: zInt(),
   }),
 });
 export type WaterManagerState = z.infer<typeof WaterManagerSnapshot.schema>;

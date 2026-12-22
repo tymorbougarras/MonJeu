@@ -1,0 +1,334 @@
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
+import {
+  PlayerInfo,
+  PlayerType,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import { AircraftCarrierExecution } from "@sovnation/engine/execution/air/AircraftCarrierExecution";
+import { MoveWarshipExecution } from "@sovnation/engine/execution/MoveWarshipExecution";
+import { NukeExecution } from "@sovnation/engine/execution/NukeExecution";
+import { TransportShipExecution } from "@sovnation/engine/execution/TransportShipExecution";
+import { WarshipExecution } from "@sovnation/engine/execution/WarshipExecution";
+import { Game, Player, Unit } from "@sovnation/engine/game/Game";
+import { beforeEach, describe, expect, test } from "vitest";
+import { executeTicks } from "./util/utils";
+import {
+  DEEP_WINTER,
+  resumed,
+  setupSeasons,
+  SUMMER,
+  tileNear,
+  turnTo,
+} from "./util/Winter";
+
+/**
+ * SovNation: the counter to the ice. Bombs break it, carriers go through at
+ * full speed, warships slowly; the way stays open until the thaw.
+ */
+let game: Game;
+let me: Player;
+let them: Player;
+
+beforeEach(async () => {
+  game = await setupSeasons(
+    [
+      new PlayerInfo("me", PlayerType.Human, null, "me_id"),
+      new PlayerInfo("them", PlayerType.Human, null, "them_id"),
+    ],
+    DEEP_WINTER,
+  );
+  me = game.player("me_id");
+  them = game.player("them_id");
+});
+
+const water = (lon: number, lat: number, off = 2, g = game) =>
+  tileNear(g, lon, lat, (t) => g.isWater(t) && g.magnitude(t) >= off);
+/** Land on the coast of a great sea, frozen or not. */
+const coast = (lon: number, lat: number) =>
+  tileNear(
+    game,
+    lon,
+    lat,
+    (t) =>
+      game.isShore(t) &&
+      game.isLand(t) &&
+      game.neighbors(t).some((n) => game.isOcean(n)),
+  );
+
+const HELSINKI: [number, number] = [25, 60.2];
+const GULF: [number, number] = [24.5, 59.8];
+/** The south shore of the gulf, as the map draws it. */
+const TALLINN: [number, number] = [24.8, 57.9];
+const GDANSK: [number, number] = [18.5, 54.8];
+const SOUTH_BALTIC: [number, number] = [18.5, 55.5];
+
+function until(done: () => boolean, ticks: number): number {
+  for (let i = 0; i < ticks; i++) {
+    if (done()) return i;
+    game.executeNextTick();
+  }
+  expect(done()).toBe(true);
+  return ticks;
+}
+
+function ship(p: Player, type: UnitType, tile: TileRef): Unit {
+  const unit = p.buildUnit(type, tile, { patrolTile: tile } as never);
+  game.addExecution(
+    type === UnitType.AircraftCarrier
+      ? new AircraftCarrierExecution(unit)
+      : new WarshipExecution(unit),
+  );
+  return unit;
+}
+
+function send(unit: Unit, tile: TileRef) {
+  game.addExecution(new MoveWarshipExecution(unit.owner(), [unit.id()], tile));
+}
+
+/** How long a ship takes from the south of the Baltic to the frozen gulf. */
+function crossing(type: UnitType, minute: number): number {
+  turnTo(game, minute);
+  executeTicks(game, 2);
+  const unit = ship(me, type, water(...SOUTH_BALTIC));
+  executeTicks(game, 2);
+  const gulf = water(...GULF);
+  send(unit, gulf);
+  return until(() => game.manhattanDist(unit.tile(), gulf) <= 4, 6000);
+}
+
+/** The tiles of open water across a channel at its narrowest. */
+function brokenTiles(): number {
+  let n = 0;
+  for (let t = 0; t < game.width() * game.height(); t++) {
+    if (game.isBrokenIce(t)) n++;
+  }
+  return n;
+}
+
+describe("bombs", () => {
+  function bomb(type: UnitType.AtomBomb | UnitType.HydrogenBomb, at: TileRef) {
+    const silo = coast(...GDANSK);
+    me.conquer(silo);
+    me.buildUnit(UnitType.MissileSilo, silo, {});
+    game.addExecution(new NukeExecution(type, me, at));
+    until(() => me.units(type).length > 0, 10);
+    until(() => me.units(type).length === 0, 600);
+    executeTicks(game, 3);
+  }
+
+  test("open the ice over their blast until the thaw, not next winter", () => {
+    const at = water(...GULF);
+    const far = water(22.5, 63.6);
+    expect(game.isSolidIce(at)).toBe(true);
+    bomb(UnitType.AtomBomb, at);
+    expect(game.isClosedWater(at)).toBe(false);
+    expect(game.isBrokenIce(at)).toBe(true);
+    const outer = game.config().nukeMagnitudes(UnitType.AtomBomb).outer;
+    for (let dx = -outer + 2; dx < outer - 1; dx += 2) {
+      const t = at + dx;
+      if (game.isWater(t)) expect(game.isClosedWater(t)).toBe(false);
+    }
+    expect(game.isClosedWater(far)).toBe(true);
+    // The coldest of the winter doesn't close it again.
+    turnTo(game, DEEP_WINTER + 1);
+    executeTicks(game, 3);
+    expect(game.isClosedWater(at)).toBe(false);
+    // Thawed, then frozen again a year later: whole.
+    turnTo(game, SUMMER);
+    executeTicks(game, 3);
+    expect(game.isBrokenIce(at)).toBe(false);
+    turnTo(game, DEEP_WINTER);
+    executeTicks(game, 3);
+    expect(game.isSolidIce(at)).toBe(true);
+    expect(game.isClosedWater(at)).toBe(true);
+  });
+
+  test("a landing goes through the hole", () => {
+    // Across the gulf, frozen from one shore to the other.
+    const from = coast(...HELSINKI);
+    const to = coast(...TALLINN);
+    me.conquer(from);
+    them.conquer(to);
+    me.addTroops(10_000);
+    expect(me.canBuild(UnitType.TransportShip, to)).toBe(false);
+    game.breakIce(from, 60, UnitType.HydrogenBomb);
+    executeTicks(game, 3);
+    expect(me.canBuild(UnitType.TransportShip, to)).not.toBe(false);
+    game.addExecution(new TransportShipExecution(me, to, 5000, true));
+    until(() => game.owner(to) === me, 600);
+  });
+
+  test("on open water they do nothing to the sea", () => {
+    const at = water(4, 54);
+    const told = game.breakIce(at, 30, UnitType.AtomBomb);
+    expect(told).toBe(false);
+    turnTo(game, DEEP_WINTER + 0.5);
+    executeTicks(game, 3);
+    expect(game.isBrokenIce(at)).toBe(false);
+  });
+});
+
+describe("carriers", () => {
+  test("cross the ice as fast as open water", async () => {
+    const summer = crossing(UnitType.AircraftCarrier, SUMMER);
+    const winter = crossing(UnitType.AircraftCarrier, DEEP_WINTER);
+    expect(winter).toBeLessThan(summer * 1.1);
+  }, 30_000);
+
+  test("leave a wide way behind them, for the boats", () => {
+    const openShore = (t: TileRef) =>
+      game.isShore(t) &&
+      game.isLand(t) &&
+      (game.getWaterComponentSize(t) ?? 0) > 100_000;
+    me.conquer(tileNear(game, ...GDANSK, openShore));
+    const beach = coast(...TALLINN);
+    them.conquer(beach);
+    me.addTroops(10_000);
+    executeTicks(game, 2);
+    expect(me.canBuild(UnitType.TransportShip, beach)).toBe(false);
+    const carrier = ship(me, UnitType.AircraftCarrier, water(...SOUTH_BALTIC));
+    // Right off the beach.
+    const off = game.neighbors(beach).find((t) => game.isWater(t))!;
+    executeTicks(game, 2);
+    send(carrier, off);
+    until(() => carrier.tile() === off, 3000);
+    executeTicks(game, 25);
+    expect(me.canBuild(UnitType.TransportShip, beach)).not.toBe(false);
+    game.addExecution(new TransportShipExecution(me, beach, 5000, true));
+    until(() => game.owner(beach) === me, 1500);
+  }, 30_000);
+
+  test("keep their basin open when the sea freezes around them", () => {
+    turnTo(game, SUMMER);
+    executeTicks(game, 2);
+    const at = water(...GULF);
+    const carrier = ship(me, UnitType.AircraftCarrier, at);
+    executeTicks(game, 5);
+    turnTo(game, DEEP_WINTER);
+    executeTicks(game, 40);
+    expect(carrier.tile()).toBe(at);
+    expect(game.isClosedWater(at)).toBe(false);
+    send(carrier, water(...SOUTH_BALTIC));
+    until(() => !game.isBrokenIce(carrier.tile()), 3000);
+  });
+});
+
+describe("warships", () => {
+  test("cross it three times slower than a carrier, and break less", () => {
+    const winter = crossing(UnitType.Warship, DEEP_WINTER);
+    const narrow = brokenTiles();
+    turnTo(game, SUMMER);
+    executeTicks(game, 3);
+    const carrier = crossing(UnitType.AircraftCarrier, DEEP_WINTER);
+    const wide = brokenTiles();
+    expect(narrow).toBeGreaterThan(50);
+    expect(wide).toBeGreaterThan(narrow * 2);
+    expect(winter).toBeGreaterThan(carrier * 1.5);
+  }, 60_000);
+
+  test("take six ticks a tile there, and one in a way already open", () => {
+    const [from, to] = [water(22.5, 59.3), water(28.5, 59.7)];
+    const first = ship(me, UnitType.Warship, from);
+    executeTicks(game, 2);
+    const pace = (unit: Unit, ticks: number) => {
+      const start = unit.tile();
+      executeTicks(game, ticks);
+      return game.manhattanDist(start, unit.tile());
+    };
+    send(first, to);
+    executeTicks(game, 10);
+    expect(pace(first, 60)).toBe(10);
+    until(() => first.tile() === to, 1500);
+    executeTicks(game, 25);
+    const second = ship(me, UnitType.Warship, from);
+    executeTicks(game, 1);
+    send(second, to);
+    executeTicks(game, 3);
+    expect(pace(second, 20)).toBeGreaterThan(15);
+  }, 30_000);
+
+  test("lie where they were sent until the thaw, then patrol", () => {
+    const gulf = water(...GULF);
+    const unit = ship(me, UnitType.Warship, water(23.2, 59.7));
+    executeTicks(game, 2);
+    send(unit, gulf);
+    until(() => unit.tile() === gulf, 2000);
+    executeTicks(game, 200);
+    expect(game.manhattanDist(unit.tile(), gulf)).toBeLessThan(12);
+    turnTo(game, 23);
+    executeTicks(game, 60);
+    const seen = new Set<TileRef>();
+    for (let i = 0; i < 60; i++) {
+      game.executeNextTick();
+      seen.add(unit.tile());
+    }
+    expect(seen.size).toBeGreaterThan(40);
+  });
+
+  test("caught, one gets out by itself", () => {
+    turnTo(game, SUMMER);
+    executeTicks(game, 2);
+    const unit = ship(me, UnitType.Warship, water(22, 59.3));
+    executeTicks(game, 5);
+    turnTo(game, DEEP_WINTER);
+    executeTicks(game, 3);
+    expect(game.isIcebound(unit.tile()) || game.isBrokenIce(unit.tile())).toBe(
+      true,
+    );
+    until(
+      () => !game.isClosedWater(unit.tile()) && !game.isBrokenIce(unit.tile()),
+      2500,
+    );
+    // Out, it stays out.
+    executeTicks(game, 200);
+    expect(game.isClosedWater(unit.tile())).toBe(false);
+  }, 30_000);
+
+  test("on patrol they leave the ice alone", () => {
+    turnTo(game, DEEP_WINTER);
+    const unit = ship(me, UnitType.Warship, water(...SOUTH_BALTIC));
+    executeTicks(game, 1500);
+    expect(unit.isActive()).toBe(true);
+    expect(brokenTiles()).toBe(0);
+  }, 30_000);
+});
+
+describe("a saved game", () => {
+  test("goes on the same with the ice half broken", async () => {
+    const carrier = ship(me, UnitType.AircraftCarrier, water(...SOUTH_BALTIC));
+    const warship = ship(me, UnitType.Warship, water(23.2, 59.7));
+    executeTicks(game, 2);
+    send(carrier, water(...GULF));
+    send(warship, water(25.5, 59.8));
+    executeTicks(game, 507);
+    expect(game.isBrokenIce(warship.tile())).toBe(true);
+    const again = await resumed(game);
+    again.queueViewResync();
+    // What is drawn of it is told again.
+    const cells = new Set<number>();
+    for (const u of again.executeNextTick()[GameUpdateType.IceBroken]) {
+      for (const c of u.cells) cells.add(c);
+    }
+    expect(cells.size).toBeGreaterThan(20);
+    game.executeNextTick();
+    for (let i = 0; i < 400; i++) {
+      game.executeNextTick();
+      again.executeNextTick();
+    }
+    const hash = (g: Game) => (g as unknown as { hash(): number }).hash();
+    expect(hash(again)).toBe(hash(game));
+    for (const unit of [carrier, warship]) {
+      const same = again.player("me_id").units(unit.type())[0];
+      expect(same.tile()).toBe(unit.tile());
+    }
+    for (let t = 0; t < game.width() * game.height(); t += 3) {
+      if (
+        game.isClosedWater(t) !== again.isClosedWater(t) ||
+        game.isBrokenIce(t) !== again.isBrokenIce(t)
+      ) {
+        expect.unreachable(`tile ${t}`);
+      }
+    }
+  }, 60_000);
+});

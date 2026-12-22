@@ -109,6 +109,7 @@ import {
   RailNetworkSnapshot,
 } from "./RailNetworkImpl";
 import { Railroad } from "./Railroad";
+import type { ClosedWater } from "./SeaChart";
 import { Stats } from "./Stats";
 import { StatsImpl, StatsSnapshot } from "./StatsImpl";
 import { WarLedger, WarLedgerSnapshot } from "./WarLedger";
@@ -636,6 +637,15 @@ export class GameImpl implements Game {
       this.addUpdate({
         type: GameUpdateType.SpawnPhaseEnd,
         startTick: this.startTick,
+      });
+    }
+    const broken = this._waterManager.brokenIce();
+    if (broken.size > 0) {
+      this.addUpdate({
+        type: GameUpdateType.IceBroken,
+        cells: Uint32Array.from(broken),
+        tile: 0,
+        by: null,
       });
     }
   }
@@ -1845,8 +1855,38 @@ export class GameImpl implements Game {
   joinedInSummer(a: TileRef, b: TileRef): boolean {
     return this._waterManager.joinedInSummer(a, b);
   }
-  closeWater(cells: ReadonlySet<TileRef>): void {
-    this._waterManager.closeWater(cells);
+  closeWater(closed: ClosedWater): void {
+    this._waterManager.closeWater(closed);
+  }
+  breakIce(tile: TileRef, radius: number, by: UnitType): boolean {
+    const cells = this._waterManager.breakIce(tile, radius);
+    if (cells.length === 0) return false;
+    this.addUpdate({
+      type: GameUpdateType.IceBroken,
+      cells: Uint32Array.from(cells),
+      tile,
+      by,
+    });
+    return true;
+  }
+  isSolidIce(tile: TileRef): boolean {
+    return this._waterManager.isSolidIce(tile);
+  }
+  isBrokenIce(tile: TileRef): boolean {
+    return this._waterManager.isBrokenIce(tile);
+  }
+  openWaterBeyondIce(
+    tile: TileRef,
+    reach: number,
+    barred: (tile: TileRef) => boolean,
+  ): TileRef | null {
+    return this._waterManager.openWaterBeyondIce(tile, reach, barred);
+  }
+  summerWaterHPA(): PathFinder<number> | null {
+    return this._waterManager.summerWaterHPA();
+  }
+  summerWaterGraph(): AbstractGraph | null {
+    return this._waterManager.summerWaterGraph();
   }
   getWaterComponent(tile: TileRef): number | null {
     return this._waterManager.getWaterComponent(tile);
