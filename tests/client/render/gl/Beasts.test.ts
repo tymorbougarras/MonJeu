@@ -144,6 +144,48 @@ describe("Fauna", () => {
 });
 
 describe("Beasts", () => {
+  it("stands side by side, not in each other", () => {
+    let looks = 0;
+    let piled = 0;
+    let caught = 0;
+    for (const style of ["french", "savanna", "steppe"]) {
+      const m = new Meadow(style);
+      m.live(5).live(300, (now) => {
+        for (const h of m.herds()) {
+          const all = h.beasts.filter((b) => b.gone === 0);
+          const at = all.map((b) => whereIs(b, now));
+          const near = (i: number, j: number, x: number) => {
+            const long =
+              (all[i].species.grown.long + all[j].species.grown.long) / 2;
+            const dx = Math.abs(at[i].x - at[j].x);
+            return dx < long * x && Math.abs(at[i].y - at[j].y) < 5;
+          };
+          looks++;
+          // A young one may stand against its mother.
+          piled += all.some((a, i) =>
+            all.some(
+              (b, j) => j < i && !a.young && !b.young && near(i, j, 0.6),
+            ),
+          )
+            ? 1
+            : 0;
+          const runners = all.flatMap((b, i) =>
+            b.act === Act.Loop && now > b.begin ? [i] : [],
+          );
+          if (runners.length === 2) {
+            const [i, j] = runners;
+            const far = Math.hypot(at[i].x - at[j].x, at[i].y - at[j].y);
+            if (far < 5) caught++;
+          }
+        }
+      });
+    }
+    expect(looks).toBeGreaterThan(5000);
+    expect(piled / looks).toBeLessThan(0.05);
+    // Who runs after another never catches it.
+    expect(caught).toBe(0);
+  });
+
   it("puts small herds of what lives there on open land", () => {
     for (const style of ["french", "saharan", "savanna", "australian"]) {
       const m = new Meadow(style).live(20);
@@ -331,6 +373,17 @@ describe("Beasts", () => {
     expect(h.beasts.every((b) => b.act !== Act.Fall)).toBe(true);
     m.live(40);
     expect(m.herds()).not.toContain(h);
+  });
+
+  it("stays when a bush shows up beside it, not when a pond does", () => {
+    const m = new Meadow("french").live(30);
+    const [h, other] = m.herds();
+    m.world.puts(Held.Wild, h.x / PX, h.y / PX, 1, 2);
+    m.world.puts(Held.Wild, other.x / PX - 3, other.y / PX - 3, 6, 6);
+    m.live(5);
+    expect(m.herds()).toContain(h);
+    expect(h.away).toBe(false);
+    expect(other.away).toBe(true);
   });
 
   it("is gone at once from where a village was only just drawn", () => {

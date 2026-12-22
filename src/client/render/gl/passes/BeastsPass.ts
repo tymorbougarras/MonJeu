@@ -11,6 +11,7 @@ import {
   type Beast,
   Beasts,
   type Bounds,
+  EIGHTHS,
   FADES,
   FALLS,
   type Herd,
@@ -161,7 +162,7 @@ export class BeastsPass {
     gl.bindVertexArray(null);
     // A driver that refuses the shader costs the animals, never the game.
     try {
-      const defines = { PX, FADES, FALLS, M_SHADOW: 1, ...framesOf() };
+      const defines = { PX, FADES, FALLS, EIGHTHS, M_SHADOW: 1, ...framesOf() };
       this.program = createProgram(
         gl,
         shaderSrc(vertSrc, defines),
@@ -346,7 +347,7 @@ function sceneOf({ least }: Herd, b: Beast): number[] {
     ...[b.fromX, b.fromY, b.toX, b.toY],
     ...[b.start, b.pace, b.begin, until],
     b.species.row + (b.young ? 1 : 0),
-    b.act + (b.runs ? 8 : 0) + (b.left ? 16 : 0) + 32 * b.turns,
+    b.act + (b.runs ? 8 : 0) + (b.left ? 16 : 0) + 32 * EIGHTHS * b.turns,
     b.coat,
     b.seed + 256 * Math.round(least * 10),
     ...[b.rx, b.ry, b.born, b.gone],

@@ -106,10 +106,14 @@ const PLACES: readonly (readonly [col: number, row: number])[] = [
 ];
 const CALF = [0.7, 0.45] as const;
 const ROW = 8;
+/** A round can end after so many parts of it. */
+export const EIGHTHS = 8;
 /** How far the herd wanders from the middle of its home. */
 const ROOM = [14, 6];
 /** Tiles between those who hunt and those who graze. */
 const APART = 30;
+/** What they can live around, atlas pixels: a bush, a rock, a few trees. */
+const BUSH = 4 * PX * 3 * PX;
 /** Places looked at for one herd before it is put off. */
 const PLACES_TRIED = 24;
 /** Herds put up in one look at most: each one searches the land. */
@@ -302,10 +306,9 @@ export function whereIs(b: Beast, t: number): { x: number; y: number } {
   if (gone < far) {
     return { x: b.fromX + (dx * gone) / far, y: b.fromY + (dy * gone) / far };
   }
-  if (b.act !== Act.Loop || t <= b.begin || t >= b.until) {
-    return { x: b.toX, y: b.toY };
-  }
-  const a = (2 * Math.PI * b.turns * (t - b.begin)) / (b.until - b.begin);
+  if (b.act !== Act.Loop || t <= b.begin) return { x: b.toX, y: b.toY };
+  const part = Math.min(1, (t - b.begin) / (b.until - b.begin));
+  const a = 2 * Math.PI * b.turns * part;
   return {
     x: b.toX + b.rx * Math.sin(a),
     y: b.toY + b.ry * (1 - Math.cos(a)),
@@ -709,10 +712,15 @@ export class Beasts {
     return true;
   }
 
-  private quiet(ground: Rect, kind: Species): boolean {
+  /** Nobody's works there or near, and nothing that stands or lies in the
+   *  way; a bush that shows up once they live there (`home`) is no reason to
+   *  leave. */
+  private quiet(ground: Rect, kind: Species, home = false): boolean {
     // Who lives by a pond stands in its bundle.
     const water = kind.home === Home.Water;
-    for (const { held, bundle } of this.at.claims.hits(grown(ground, 3))) {
+    for (const claim of this.at.claims.hits(grown(ground, 3))) {
+      const { held, bundle } = claim;
+      if (home && held === Held.Wild && claim.w * claim.h <= BUSH) continue;
       if (!water || held !== Held.Wild) return false;
       if (!bundle.patches.some((p) => p.kind === Ground.Pond)) return false;
     }
@@ -757,8 +765,12 @@ export class Beasts {
       }
       if (found.length > 0) return found;
     }
-    for (const dy of [0, -1, 1, -2, 2, -3, 3]) {
+    for (const dy of [0, -2, 2, -1, 1, -3, 3]) {
       for (const way of [1, -1]) {
+        // Side by side, not in each other.
+        const mid = (ty + dy + 0.5) * PX + 2;
+        const near = (b: Bank) => Math.abs(b.y - mid) < 9;
+        if (found.some((b) => b.left === way < 0 && near(b))) continue;
         const row = ty + dy;
         for (let i = 1; i <= THIRST; i++) {
           const col = tx + i * way;
@@ -768,8 +780,7 @@ export class Beasts {
           if (!this.nearSea(col, row)) {
             const edge = (way > 0 ? col : col + 1) * PX;
             const at = edge - way * (mouth - 1);
-            const mid = (row + 0.5) * PX;
-            found.push({ x: at, y: mid + 2, left: way < 0 });
+            found.push({ x: at, y: mid, left: way < 0 });
           }
           break;
         }
@@ -899,7 +910,7 @@ export class Beasts {
     if (h.away) return;
     // Something is being built, or has grown, where they are.
     const ground = this.groundOf(h.species, h.spot);
-    if (!solid(this.at.land, ground) || !this.quiet(ground, h.species)) {
+    if (!solid(this.at.land, ground) || !this.quiet(ground, h.species, true)) {
       if (now - h.since < NEWCOMERS) this.vanish(h, now);
       else this.flee(h, h.x / PX, h.y / PX, now, false);
       return;
@@ -956,6 +967,16 @@ export class Beasts {
       return;
     }
     const { roams, hops } = h.species;
+    if (this.crowded(h, b, whereIs(b, now))) {
+      // Back to its own place, when it is its turn.
+      const home = this.slot(h, b);
+      if (now < h.free) this.stay(b, now, Act.Stand, 1 + roll.next());
+      else {
+        this.go(b, now, home.x, home.y, Act.Graze, 5 + roll.next() * 7);
+        h.free = b.begin;
+      }
+      return;
+    }
     if (b.young && die < 0.2 && now >= h.free) {
       this.round(h, b, now, 7 + roll.next() * 5, 1 + roll.whole(0, 1));
       h.free = b.until + 2;
@@ -971,7 +992,8 @@ export class Beasts {
       const room = roams || hops > 0 ? 9 : 7;
       if (Math.abs(x - home.x) > room) x = home.x;
       const y = home.y + (roll.next() - 0.5) * 3;
-      const to = this.inside(h, x, y);
+      let to = this.inside(h, x, y);
+      if (this.crowded(h, b, to)) to = home;
       const secs = 5 + roll.next() * 7;
       const up = roams || (hops > 0 && roll.next() < 0.6);
       this.go(b, now, to.x, to.y, up ? Act.Stand : Act.Graze, secs);
@@ -987,13 +1009,26 @@ export class Beasts {
     } else this.stay(b, now, Act.Graze, 5 + roll.next() * 7);
   }
 
+  /** Another of them is there, or on its way there. */
+  private crowded(h: Herd, b: Beast, at: { x: number; y: number }): boolean {
+    return h.beasts.some((o) => {
+      if (o === b || o.gone !== 0) return false;
+      const { x, y } = whereIs(o, o.until);
+      const wide = (looksOf(b).long + looksOf(o).long) / 2;
+      return Math.abs(x - at.x) < wide * 0.75 && Math.abs(y - at.y) < 6;
+    });
+  }
+
   /** Off to another corner, one after the other. */
   private stroll(h: Herd, alive: Beast[], now: number): void {
     const { roll, spot, species: kind } = h;
     h.mood = Mood.Stroll;
     const side = h.x > spot.x ? -1 : 1;
-    const x = spot.x + side * ROOM[0] * (0.5 + 0.5 * roll.next());
-    const y = spot.y + (roll.next() * 2 - 1) * ROOM[1];
+    // No further than leaves each of them its place.
+    const wide = Math.min(ROOM[0], Math.max(4, spot.rx - kind.gap * 1.1));
+    const deep = Math.min(ROOM[1], Math.max(0, spot.ry - ROW * 1.35));
+    const x = spot.x + side * wide * (0.5 + 0.5 * roll.next());
+    const y = spot.y + (roll.next() * 2 - 1) * deep;
     h.x = x;
     h.y = y;
     // The one in front sets off first.
@@ -1026,7 +1061,11 @@ export class Beasts {
     const { banks } = h.spot;
     h.mood = Mood.Drink;
     let wait = 0;
-    for (const [i, b] of alive.entries()) {
+    const [{ x: wx, y: wy }] = banks;
+    const far = (b: Beast) => Math.hypot(b.toX - wx, b.toY - wy);
+    // The nearest first: nobody walks through another.
+    const list = [...alive].sort((a, b) => far(a) - far(b));
+    for (const [i, b] of list.entries()) {
       if (i >= banks.length) {
         this.stay(b, now, Act.Graze, 8 + roll.next() * 6);
         continue;
@@ -1037,7 +1076,7 @@ export class Beasts {
       const secs = 7 + roll.next() * 5;
       this.go(b, now, x, Math.round(bank.y), Act.Drink, secs, wait);
       b.left = bank.left;
-      wait += 1.5 + roll.next();
+      wait += (b.begin - b.start) * 0.7 + 1;
     }
     h.till = Math.max(...alive.map((b) => b.until));
   }
@@ -1134,7 +1173,19 @@ export class Beasts {
     const [l, r] = a.toX <= b.toX ? [a, b] : [b, a];
     // The heads touch, not more.
     const apart = Math.max(l.species.grown.long / 2 + 2, l.species.grown.mouth);
-    const mid = this.inside(h, (l.toX + r.toX) / 2, (l.toY + r.toY) / 2 + 8);
+    // Beside those who look on, in front of them if there is room.
+    const others = h.beasts.filter((o) => o !== a && o !== b && o.gone === 0);
+    const inWay = ({ x, y }: { x: number; y: number }) =>
+      others.filter((o) => {
+        const at = whereIs(o, now);
+        const wide = apart + looksOf(o).long / 2 + l.species.grown.long / 2;
+        return Math.abs(at.x - x) < wide && Math.abs(at.y - y) < 6;
+      }).length;
+    const [mid] = [8, 14, -8, 0, -14]
+      .map((dy) =>
+        this.inside(h, (l.toX + r.toX) / 2, (l.toY + r.toY) / 2 + dy),
+      )
+      .sort((p, q) => inWay(p) - inWay(q));
     this.go(l, now, mid.x - apart, mid.y, Act.Push, 0);
     this.go(r, now, mid.x + apart, mid.y, Act.Push, 0, 0.8);
     const begin = Math.max(l.begin, r.begin) + 0.5;
@@ -1147,21 +1198,38 @@ export class Beasts {
     r.left = true;
   }
 
-  /** `a` runs after `b`, round and round. */
+  /** `a` runs at `b`, which is off before it gets there: once or twice
+   *  round, and `a` never closer behind it than that. */
   private chase(h: Herd, a: Beast, b: Beast, now: number): void {
-    const { roll, spot } = h;
-    const wide = 9 + roll.next() * 7;
+    const { roll } = h;
+    const from = whereIs(a, now);
+    const at = whereIs(b, now);
+    const far = Math.hypot(at.x - from.x, at.y - from.y);
+    const apart = (a.species.grown.long + looksOf(b).long) / 2 + 4;
     const turns = roll.whole(1, 2);
-    const way = b.toX > spot.x ? -1 : 1;
-    const goal = this.inside(h, b.toX - way * 11, b.toY + 1);
-    this.go(a, now, goal.x, goal.y, Act.Stand, 0.4);
-    const at = a.until;
-    this.round(h, b, now, wide, turns, way);
-    this.shift(b, at);
-    const { x, y } = goal;
-    Object.assign(a, { act: Act.Loop, rx: b.rx, ry: b.ry, turns });
-    Object.assign(a, { toX: x, toY: y, begin: at + 0.25 });
-    a.until = a.begin + (b.until - b.begin);
+    const wide = 11 + roll.next() * 6;
+    this.round(h, b, now, wide, turns, at.x < from.x ? -1 : 1);
+    const { pace, rx } = b;
+    // On the side where fewer of the others stand.
+    const inWay = (ry: number) =>
+      h.beasts.filter((o) => {
+        if (o === a || o === b) return false;
+        const { x, y } = whereIs(o, now);
+        const deep = Math.abs(y - (at.y + ry));
+        return Math.abs(x - at.x) < wide + 9 && deep < Math.abs(ry) + 5;
+      }).length;
+    if (inWay(-b.ry) < inWay(b.ry)) b.ry = -b.ry;
+    const { ry } = b;
+    const wait = 0.3 + Math.max(0, apart - far) / pace;
+    this.go(a, now, at.x, at.y, Act.Loop, 0, wait);
+    a.begin = a.start + far / pace;
+    this.shift(b, a.begin - apart / pace);
+    const round = (b.until - b.begin) / turns;
+    // It stops behind it, not on it.
+    const behind = Math.ceil(((a.begin - b.begin) / round) * EIGHTHS);
+    Object.assign(a, { rx, ry, pace, runs: true });
+    a.turns = turns - behind / EIGHTHS;
+    a.until = a.begin + a.turns * round;
   }
 
   /** A run in a ring, back to where it was. */

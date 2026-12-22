@@ -11,8 +11,8 @@ layout(location = 1) in vec4 aWay;
 // when that is over
 layout(location = 2) in vec4 aTime;
 // Its row in the table, what it does + 8 if it runs + 16 if it looks left +
-// 32 * how many rounds, its coat, its seed 0..255 + 256 * ten times the zoom
-// it shows from
+// 32 * how many eighths of a round, its coat, its seed 0..255 + 256 * ten
+// times the zoom it shows from
 layout(location = 3) in vec4 aLooks;
 // Half the width and the depth of its rounds, when it comes, when it goes
 // (0 never)
@@ -70,7 +70,7 @@ void main() {
   int act = does & 7;
   bool runs = (does & 8) != 0;
   bool left = (does & 16) != 0;
-  float turns = float(does >> 5);
+  float turns = float(does >> 5) / float(EIGHTHS);
 
   vec2 way = aWay.zw - aWay.xy;
   float far = length(way);
@@ -109,11 +109,11 @@ void main() {
     float slide = floor(2.0 * sin(t * 1.3) * min(1.0, over) + 0.5);
     at.x += slide + (left ? back : -back);
     frame = AT_PUSH + beat(t * 2.6, 2);
-  } else if (act == LOOP && t > 0.0 && over > 0.0) {
-    float a = 2.0 * PI * turns * t / (aTime.w - aTime.z);
+  } else if (act == LOOP && t > 0.0) {
+    float a = 2.0 * PI * turns * min(1.0, t / (aTime.w - aTime.z));
     at += aMore.xy * vec2(sin(a), 1.0 - cos(a));
     left = aMore.x * cos(a) < 0.0;
-    frame = AT_RUN + beat(t * aTime.y / more.w, 4);
+    if (over > 0.0) frame = AT_RUN + beat(t * aTime.y / more.w, 4);
   }
   at = floor(at + 0.5);
 
