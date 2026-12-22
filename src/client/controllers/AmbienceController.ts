@@ -1,6 +1,7 @@
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { Controller } from "../Controller";
+import { seasonAt } from "../render/gl/utils/Season";
 import {
   loadDayNightMode,
   sunFor,
@@ -74,7 +75,7 @@ export class AmbienceController implements Controller {
   private clock: ReturnType<typeof setInterval> | null = null;
   /** Beds this has turned up, to turn down what is gone. */
   private up = new Set<Place>();
-  private readonly landAt: (x: number, y: number) => Landscape;
+  private readonly landAt: ReturnType<typeof landscapes>;
 
   constructor(
     private readonly game: GameView,
@@ -135,6 +136,10 @@ export class AmbienceController implements Controller {
     let sea = 0;
     let land = 0;
     const lands = new Map<Landscape, number>();
+    // Only the Earth has seasons, as it is drawn.
+    const year = this.game.config().resourceRegions()
+      ? seasonAt(this.game.ticks() / 10)
+      : null;
     let seaSide = 0;
     for (let i = 0; i < LOOK; i++) {
       for (let j = 0; j < LOOK; j++) {
@@ -147,7 +152,7 @@ export class AmbienceController implements Controller {
           seaSide += u * 2 - 1;
         } else {
           land++;
-          const here = this.landAt(x, y);
+          const here = this.landAt(x, y, year);
           lands.set(here, (lands.get(here) ?? 0) + 1);
         }
       }

@@ -1,6 +1,7 @@
 import type { GameMap } from "@sovnation/engine-api/game/GameMap";
 import { TerrainType } from "@sovnation/engine-api/game/GameTypes";
 import { earthAt, styleMap, STYLES } from "../render/gl/places/Styles";
+import { isSnowy, winterAt } from "../render/gl/utils/Season";
 import type { BedName } from "./Sounds";
 
 /** What the open country sounds like, by its part of the world. */
@@ -45,13 +46,27 @@ export const CRICKETS: Readonly<Record<Landscape, number>> = {
   "amb/cold": 0,
 };
 
+/** Degrees from the equator under which there are no seasons. */
+const TROPIC = 24;
+/** Past this many degrees from the equator the birds leave for the winter,
+ *  while it is this deep; the cicadas only sing in the warm half of the year. */
+const WINTERS_FROM = 35;
+const DEEP_WINTER = 0.75;
+const CICADAS_UNTIL = 0.4;
+
 type Ground = Pick<
   GameMap,
   "width" | "height" | "ref" | "isWater" | "terrainType"
 >;
 
-/** Tells the landscape of a tile of dry land. High up, there is only wind. */
-export function landscapes(map: Ground): (x: number, y: number) => Landscape {
+/**
+ * Tells the landscape of a tile of dry land. High up there is only wind, and
+ * where the drawing has snow on the ground (render/gl/utils/Season.ts), too.
+ * `year`: 0 in January, 1 at its end; null where there are no seasons.
+ */
+export function landscapes(
+  map: Ground,
+): (x: number, y: number, year: number | null) => Landscape {
   const beds = STYLES.map(({ name }): Landscape => {
     const found = Object.entries(BY_REGION).find(([, regions]) =>
       regions.includes(name),
@@ -59,14 +74,21 @@ export function landscapes(map: Ground): (x: number, y: number) => Landscape {
     return (found?.[0] as Landscape | undefined) ?? "amb/land";
   });
   const styleAt = styleMap(map.width(), map.height());
-  return (x, y) => {
+  return (x, y, year) => {
     const [lat] = earthAt(x, y, map.width(), map.height());
+    const away = Math.abs(lat);
     if (
-      Math.abs(lat) > COLD_FROM ||
+      away > COLD_FROM ||
       map.terrainType(map.ref(x, y)) === TerrainType.Mountain
     ) {
       return "amb/cold";
     }
-    return beds[styleAt(x, y)];
+    const bed = beds[styleAt(x, y)];
+    if (year === null || away < TROPIC) return bed;
+    const winter = winterAt(year, lat);
+    if (isSnowy(year, lat) || (away > WINTERS_FROM && winter > DEEP_WINTER)) {
+      return "amb/cold";
+    }
+    return bed === "amb/south" && winter > CICADAS_UNTIL ? "amb/land" : bed;
   };
 }

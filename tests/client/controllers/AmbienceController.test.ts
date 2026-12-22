@@ -1,5 +1,6 @@
 import { TerrainType, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { AmbienceController } from "../../../src/client/controllers/AmbienceController";
+import { YEAR } from "../../../src/client/render/gl/utils/Season";
 import type { Ear } from "../../../src/client/sound/Ear";
 import type { GameView } from "../../../src/client/view";
 import { listenIn } from "../../util/soundStubs";
@@ -17,6 +18,7 @@ describe("AmbienceController", () => {
   let left: number;
   let top: number;
   let terrain: TerrainType;
+  let seconds: number;
 
   const structure = (type: UnitType, distance: number, building = false) => ({
     unit: {
@@ -48,13 +50,16 @@ describe("AmbienceController", () => {
     left = 490;
     top = 88;
     terrain = TerrainType.Plains;
+    // The middle of July (render/gl/utils/Season.ts).
+    seconds = YEAR * 0.23;
     const game = {
       isValidCoord: (x: number, y: number) => x >= 0 && y >= 0,
       ref: (x: number, y: number) => y * 1000 + x,
       isWater: (t: number) => t % 1000 < left + coast,
       terrainType: () => terrain,
       nearbyUnits: () => nearby,
-      ticks: () => 0,
+      ticks: () => seconds * 10,
+      config: () => ({ resourceRegions: () => true }),
       width: () => 1000,
       height: () => 500,
     } as unknown as GameView;
@@ -125,6 +130,24 @@ describe("AmbienceController", () => {
       over(lat, lon);
       expect(loudest()).toBe(bed);
     }
+  });
+
+  it("follows the seasons", () => {
+    const january = YEAR * 0.7;
+    const loudest = () =>
+      Object.entries(look()).sort((a, b) => b[1] - a[1])[0][0];
+    // No bird sings over a frozen Europe, nor cicadas in a Greek winter.
+    seconds = january;
+    expect(loudest()).toBe("amb/cold");
+    over(33, 10);
+    expect(loudest()).toBe("amb/land");
+    // The tropics don't change, and the other side of the Earth has summer.
+    over(-2, 23);
+    expect(loudest()).toBe("amb/jungle");
+    over(-32, 20);
+    expect(loudest()).toBe("amb/south");
+    seconds = YEAR * 0.23;
+    expect(loudest()).toBe("amb/land");
   });
 
   it("has only wind over the mountains, by night too", () => {
