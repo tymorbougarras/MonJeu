@@ -32,6 +32,7 @@ import {
   mirvPatience,
   mirvSaveUpTarget,
 } from "./NationMIRVBehavior";
+import { isMajorNation } from "./NationNavalGoals";
 import type { NukeType } from "./NationNukePlanning";
 import { resourceOffers, wantedResourceSite } from "./NationResources";
 import {
@@ -79,6 +80,18 @@ const AIRPORT_RATIO_BY_DIFFICULTY: Record<Difficulty, number> = {
   [Difficulty.Medium]: 0.15,
   [Difficulty.Hard]: 0.25,
   [Difficulty.Impossible]: 0.3,
+};
+
+/**
+ * Airport levels the biggest nations want, however few cities they have: an
+ * airborne assault leaves from two bases, and on Easy hardly anyone but the
+ * player owned the twenty cities that the ratio asks for.
+ */
+const MAJOR_NATION_AIRPORTS: Record<Difficulty, number> = {
+  [Difficulty.Easy]: 2,
+  [Difficulty.Medium]: 0,
+  [Difficulty.Hard]: 0,
+  [Difficulty.Impossible]: 0,
 };
 
 /** Port ratio per city in team games (not on Easy), where teammates are safe trade partners */
@@ -920,6 +933,13 @@ export class NationStructureBehavior implements NukeFund {
       targetCount = Math.min(Math.floor(cityCount * ratio), cap);
     } else {
       targetCount = Math.floor(cityCount * ratio);
+    }
+    if (
+      type === UnitType.Airport &&
+      targetCount < MAJOR_NATION_AIRPORTS[difficulty] &&
+      isMajorNation(this.game, this.player)
+    ) {
+      targetCount = MAJOR_NATION_AIRPORTS[difficulty];
     }
 
     return targetCount - owned;
