@@ -108,7 +108,7 @@ const QUIET = 0.65;
 const LIVELY = 60;
 /** Ticks an attack that has just begun is taken to come over the bridge, and
  *  since land last changed hands elsewhere, when that is likely. */
-const FRESH = 25;
+const FRESH = 100;
 const ELSEWHERE = 100;
 /** Ticks those who hold a bank fight on once it has fallen. */
 const STUBBORN = 20;
@@ -320,8 +320,14 @@ export class BridgeLife {
       if (out.want === "go") this.hold(back, other, 1, tick, sense);
       if (back.want === "go") this.hold(out, one, 0, tick, sense);
     }
-    for (const s of [out, back]) {
-      if (s.want === "none" && s.holds) s.want = "home";
+    // Nobody walks on into land that isn't theirs.
+    const { near, far } = facts;
+    for (const [s, bank] of [
+      [out, far],
+      [back, near],
+    ] as const) {
+      const theirs = bank !== 0 && bank !== s.who;
+      if (s.want === "none" && (s.holds || theirs)) s.want = "home";
     }
     if (out.want === "none" && back.want === "none") {
       this.stroll(facts, sense);
