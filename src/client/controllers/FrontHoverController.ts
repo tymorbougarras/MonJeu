@@ -157,6 +157,7 @@ export class FrontHoverController implements Controller {
       !me.isAlive() ||
       this.game.inSpawnPhase() ||
       ui.ghostStructure !== null ||
+      (ui.mapTool ?? null) !== null ||
       ui.armyHold === true ||
       armedOrder(ui) !== null
     ) {

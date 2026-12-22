@@ -19,6 +19,7 @@ const HASHED_PUBLIC_ASSET_GLOBS = [
   "lang/**/*",
   "maps/**/*",
   "pc-test/**/*",
+  "ready-games/**/*",
   "sounds/**/*",
   "sprites/**/*",
 ] as const;

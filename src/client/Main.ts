@@ -56,6 +56,7 @@ import {
   runBootInterrupt,
   steamGrantStringsReady,
 } from "./BootInterrupts";
+import { type CheatArrival, hasCheatArrival } from "./cheats/CheatRestart";
 import type { JoinLobbyResult } from "./ClientGameRunner";
 import {
   broadcastFreshUserMe,
@@ -329,6 +330,9 @@ export interface JoinLobbyEvent {
   // "Test my PC" (sovnation/PcTest.ts): the snapshot is only watched, for a
   // minute, and never saved.
   pcTest?: boolean;
+  // The solo test panel goes on from another state of a game
+  // (cheats/CheatRestart.ts): the snapshot is that state.
+  cheatArrival?: CheatArrival;
   source?: "public" | "private" | "host" | "matchmaking" | "singleplayer";
   publicLobbyInfo?: GameInfo | PublicGameInfo;
   // Watch without playing.
@@ -856,6 +860,9 @@ class Client {
     document.addEventListener("start-solo-guide", () =>
       startSolo((m) => m.startSoloWithGuide()),
     );
+    // SovNation: the solo test panel loaded the page again to go on from
+    // another state of its game.
+    if (hasCheatArrival()) startSolo((m) => m.startCheatRestart());
 
     this.storeModal = document.getElementById("page-item-store") as StoreModal;
 
@@ -2386,6 +2393,7 @@ class Client {
         snapshot: lobby.snapshot,
         autosaveID: lobby.autosaveID,
         pcTest: lobby.pcTest,
+        cheatArrival: lobby.cheatArrival,
         spectator: lobby.spectator,
         creatorToken: lobby.creatorToken,
       });

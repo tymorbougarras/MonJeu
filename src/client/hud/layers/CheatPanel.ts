@@ -1,33 +1,60 @@
 import { GameType } from "@sovnation/engine-api/game/GameTypes";
-import type { SoloCheat } from "@sovnation/engine-lib/configuration/Config";
+import type { ClientID, GameStartInfo } from "@sovnation/engine-api/Schemas";
 import { EventBus } from "@sovnation/shared/EventBus";
-import { html, LitElement, nothing } from "lit";
-import { customElement, state } from "lit/decorators.js";
+import { LitElement } from "lit";
+import { customElement } from "lit/decorators.js";
+import type { CheatPlace } from "../../cheats/CheatDesk";
+import { type CheatArrival, liftCurtain } from "../../cheats/CheatRestart";
+import type { CheatConsole } from "../../cheats/ui/CheatConsole";
+import type { Tab } from "../../cheats/ui/Picks";
 import { Controller } from "../../Controller";
-import { AttackRatioEvent } from "../../InputHandler";
-import { SendCheatIntentEvent } from "../../Transport";
-import { translateText } from "../../Utils";
+import { AttackRatioEvent, ReplaySpeedChangeEvent } from "../../InputHandler";
+import type { MapRenderer } from "../../render/gl";
+import type { TransformHandler } from "../../TransformHandler";
+import { PauseGameIntentEvent } from "../../Transport";
+import type { UIState } from "../../UIState";
 import { GameView } from "../../view";
 
-/** Typed on the keyboard during a solo game, it opens the cheat panel. */
+/** Typed on the keyboard during a solo game, it opens the test panel. */
 export const CHEAT_CODE = "tymortatamort";
+/** Opens and closes it once the code has been typed in this browser. */
+const CHEAT_KEY = "Tab";
+const KNOWN_KEY = "sov-cheat-code-known";
+/** How close, in pixels a tile, a country is looked at on arriving in it. */
+const HOME_SCALE = { min: 0.5, max: 2.6 };
 
-const CHEATS: readonly SoloCheat[] = ["gold", "troops", "unlock", "instant"];
+/** What the panel needs of the game, beyond the game itself. */
+export interface CheatGame {
+  start: GameStartInfo;
+  clientID: ClientID;
+  autosaveID: string;
+  /** This game goes on from another one (CheatRestart.ts). */
+  arrival?: CheatArrival;
+}
 
 /**
- * SovNation cheat panel, for testing features without starting a new game:
- * type the cheat code during a solo game and it opens. Each button sends a
- * cheat intent (CheatExecution), which the engine refuses outside a solo
- * game. From the second letter of the code on, the letters stop reaching
- * the game's hotkeys, so typing it does not fire half of them.
+ * SovNation's solo test panel, or rather its door: type the code during a
+ * solo game and the panel itself is loaded (cheats/ui/CheatConsole.ts). From
+ * then on Tab opens and closes it, in every solo game of this browser. Until
+ * then a game carries nothing of it but this listener.
+ *
+ * From the second letter of the code on, the letters stop reaching the
+ * game's hotkeys, so typing it does not fire half of them.
  */
 @customElement("cheat-panel")
 export class CheatPanel extends LitElement implements Controller {
   public game: GameView;
   public eventBus: EventBus;
+  public transformHandler: TransformHandler;
+  public uiState: UIState;
+  public view: MapRenderer;
+  public cheatGame: CheatGame | null = null;
 
-  @state() private open = false;
-  @state() private lastCheat: SoloCheat | null = null;
+  private console: CheatConsole | null = null;
+  private loading: Promise<CheatConsole | null> | null = null;
+  /** The game this door belongs to is over: what loads late is dropped. */
+  private gone = false;
+  private arrival: CheatArrival | null = null;
   private progress = 0;
   private swallowed = new Set<string>();
   // The code's first letter still reaches the game (T lowers the attack
@@ -39,43 +66,123 @@ export class CheatPanel extends LitElement implements Controller {
   }
 
   init() {
-    this.open = false;
-    this.lastCheat = null;
+    this.gone = false;
     this.progress = 0;
     this.ratioDrift = 0;
+    this.arrival = this.cheatGame?.arrival ?? null;
     window.addEventListener("keydown", this.onKeyDown, { capture: true });
     window.addEventListener("keyup", this.onKeyUp, { capture: true });
     this.eventBus.on(AttackRatioEvent, this.onAttackRatio);
+    // A game resumed with switches on says so.
+    if (this.isSolo() && this.game.config().cheats?.() !== undefined) {
+      void this.load();
+    }
     return () => {
       window.removeEventListener("keydown", this.onKeyDown, { capture: true });
       window.removeEventListener("keyup", this.onKeyUp, { capture: true });
       this.eventBus.off(AttackRatioEvent, this.onAttackRatio);
-      this.open = false;
+      this.gone = true;
+      this.console?.dispose();
+      this.console = null;
+      this.loading = null;
     };
   }
 
-  private onAttackRatio = (e: AttackRatioEvent) => {
-    if (this.progress > 0) this.ratioDrift += e.attackRatio;
-  };
+  tick() {
+    if (this.arrival !== null) this.arrive(this.arrival);
+    this.console?.tick();
+  }
+
+  // ------------------------------------------------------------- the panel
 
   private isSolo(): boolean {
     return this.game?.config().gameConfig().gameType === GameType.Singleplayer;
   }
 
+  /** The panel, loaded once; null when it can't be. */
+  private load(): Promise<CheatConsole | null> {
+    this.loading ??= this.build().catch((err: unknown) => {
+      console.error("The test panel could not be loaded", err);
+      this.loading = null;
+      return null;
+    });
+    return this.loading;
+  }
+
+  private async build(): Promise<CheatConsole | null> {
+    const { cheatGame, game, eventBus, uiState: ui, view } = this;
+    if (cheatGame === null) return null;
+    await import("../../cheats/ui/CheatConsole");
+    if (this.gone) return null;
+    const { start, clientID, autosaveID } = cheatGame;
+    const camera = this.transformHandler;
+    const place: CheatPlace = {
+      ...{ game, eventBus, camera, ui, view },
+      ...{ start, clientID, autosaveID },
+    };
+    const panel = document.createElement("cheat-console");
+    panel.begin(place);
+    this.append(panel);
+    this.console = panel;
+    return panel;
+  }
+
+  private async open(tab?: Tab): Promise<void> {
+    (await this.load())?.show(tab);
+  }
+
+  private async toggle(): Promise<void> {
+    (await this.load())?.toggle();
+  }
+
+  /** The first tick of a game that goes on from another one: the player is
+   *  put back where they were, then the curtain goes up. */
+  private arrive(arrival: CheatArrival): void {
+    this.arrival = null;
+    const { camera, speed, paused } = arrival;
+    if (camera !== null) {
+      this.transformHandler.lookAt(camera.x, camera.y, camera.scale);
+    } else this.lookAtHome();
+    this.eventBus.emit(new ReplaySpeedChangeEvent(speed));
+    // A resumed game opens paused (LocalServer).
+    if (!paused) this.eventBus.emit(new PauseGameIntentEvent(false));
+    void this.load().then((panel) => {
+      panel?.arrive(arrival);
+      // Two frames: the map under the curtain is drawn.
+      requestAnimationFrame(() => requestAnimationFrame(liftCurtain));
+    });
+  }
+
+  /** A country the player has never seen: all of it, and what is around. */
+  private lookAtHome(): void {
+    const me = this.game.myPlayer();
+    const at = me?.nameLocation();
+    if (!me || at === undefined) return;
+    const across = 2 * Math.sqrt(me.numTilesOwned());
+    const room = Math.min(window.innerWidth, window.innerHeight);
+    const scale = Math.max(HOME_SCALE.min, room / Math.max(1, across));
+    this.transformHandler.lookAt(at.x, at.y, Math.min(HOME_SCALE.max, scale));
+  }
+
+  // -------------------------------------------------------------- keyboard
+
+  private onAttackRatio = (e: AttackRatioEvent) => {
+    if (this.progress > 0) this.ratioDrift += e.attackRatio;
+  };
+
   private onKeyDown = (e: KeyboardEvent) => {
     if (!this.isSolo()) return;
-    if (this.open && e.key === "Escape") {
-      this.open = false;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (this.console?.isBare === true) {
+      if (e.key !== "Escape" && e.key !== CHEAT_KEY) return;
+      this.swallow(e);
+      this.console.setBare(false);
       return;
     }
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const target = e.target as HTMLElement | null;
-    if (
-      target !== null &&
-      (target.tagName === "INPUT" ||
-        target.tagName === "TEXTAREA" ||
-        target.isContentEditable)
-    ) {
+    if (writes(e.target)) return;
+    if (e.key === CHEAT_KEY && !e.shiftKey && isKnown() && !dialogOpen()) {
+      this.swallow(e);
+      if (!e.repeat) void this.toggle();
       return;
     }
     const key = e.key.toLowerCase();
@@ -86,17 +193,14 @@ export class CheatPanel extends LitElement implements Controller {
       this.progress = key === CHEAT_CODE[0] ? 1 : 0;
       this.ratioDrift = 0;
     }
-    if (this.progress >= 2) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      this.swallowed.add(e.code);
-    }
+    if (this.progress >= 2) this.swallow(e);
     if (this.progress === CHEAT_CODE.length) {
       this.progress = 0;
-      this.open = true;
       const drift = this.ratioDrift;
       this.ratioDrift = 0;
       if (drift !== 0) this.eventBus.emit(new AttackRatioEvent(-drift));
+      remember();
+      void this.open("me");
     }
   };
 
@@ -107,59 +211,49 @@ export class CheatPanel extends LitElement implements Controller {
     }
   };
 
-  private use(cheat: SoloCheat) {
-    // The client keeps its own copy of the rules (troop cap, build times,
-    // locks): it applies the cheat too, so the HUD agrees with the engine.
-    this.game.config().applySoloCheat(cheat);
-    this.eventBus.emit(new SendCheatIntentEvent(cheat));
-    this.lastCheat = cheat;
+  /** Keeps a key from the game, its release included. */
+  private swallow(e: KeyboardEvent): void {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    this.swallowed.add(e.code);
   }
+}
 
-  render() {
-    if (!this.open || !this.isSolo()) return nothing;
-    return html`
-      <div
-        class="hud-modal fixed left-1/2 top-1/2 z-[300] w-72 -translate-x-1/2 -translate-y-1/2 rounded-xl p-3 text-white"
-        role="dialog"
-        aria-label=${translateText("cheats.title")}
-      >
-        <div class="mb-0.5 text-sm font-bold">
-          ${translateText("cheats.title")}
-        </div>
-        <div class="mb-2 text-xs text-white/60">
-          ${translateText("cheats.subtitle")}
-        </div>
-        <div class="flex flex-col gap-1.5">
-          ${CHEATS.map(
-            (cheat) => html`
-              <button
-                type="button"
-                class="ops-btn"
-                data-cheat=${cheat}
-                @click=${() => this.use(cheat)}
-              >
-                ${translateText(`cheats.${cheat}`)}
-              </button>
-            `,
-          )}
-        </div>
-        ${
-          this.lastCheat !== null
-            ? html`<div class="mt-2 text-xs text-emerald-300">
-                ${translateText("cheats.done", {
-                  name: translateText(`cheats.${this.lastCheat}`),
-                })}
-              </div>`
-            : nothing
-        }
-        <button
-          type="button"
-          class="mt-2 w-full rounded-lg px-3 py-1.5 text-xs text-white/70 hover:text-white"
-          @click=${() => (this.open = false)}
-        >
-          ${translateText("cheats.close")}
-        </button>
-      </div>
-    `;
+/** The player is writing there. */
+function writes(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target.tagName === "INPUT" ||
+    target.tagName === "TEXTAREA" ||
+    target.isContentEditable
+  );
+}
+
+/** A sheet or a dialog of the game is open: Tab moves inside it. */
+function dialogOpen(): boolean {
+  return document.querySelector(DIALOGS) !== null;
+}
+const DIALOGS =
+  ":is(player-panel, emoji-table, chat-modal, settings-modal) .hud-modal";
+
+function isKnown(): boolean {
+  try {
+    return localStorage.getItem(KNOWN_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+function remember(): void {
+  try {
+    localStorage.setItem(KNOWN_KEY, "1");
+  } catch {
+    // Not kept: the code is typed again next time.
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    "cheat-panel": CheatPanel;
   }
 }

@@ -1,3 +1,4 @@
+import { CheatOrder, CheatRefusal } from "../Cheats";
 import { AllPlayersStats, ClientID, Winner } from "../Schemas";
 import { TileRef } from "./GameMap";
 import {
@@ -132,6 +133,7 @@ export enum GameUpdateType {
   ArmyField,
   ArmyPull,
   Peace,
+  Cheat,
 }
 
 export type GameUpdate =
@@ -162,12 +164,21 @@ export type GameUpdate =
   | WorldEventUpdate
   | ArmyFieldUpdate
   | ArmyPullUpdate
-  | PeaceUpdate;
+  | PeaceUpdate
+  | CheatUpdate;
 
 /**
  * SovNation: something happened between two countries about peace. Sent only
  * when one of the two is a person.
  */
+/** What became of an order of the solo test panel. */
+export interface CheatUpdate {
+  type: GameUpdateType.Cheat;
+  order: CheatOrder["do"];
+  /** Null when it was carried out. */
+  refusal: CheatRefusal | null;
+}
+
 export interface PeaceUpdate {
   type: GameUpdateType.Peace;
   event: "offer" | "signed" | "refused" | "expired" | "over";

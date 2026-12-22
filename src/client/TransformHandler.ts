@@ -450,8 +450,14 @@ export class TransformHandler {
     return true;
   }
 
-  private riseToGlobe(): void {
-    if (this.globe === null) return;
+  /** Whether this map can be seen as a globe. */
+  hasGlobe(): boolean {
+    return this.globe !== null;
+  }
+
+  /** Up from the flat map to the globe. */
+  riseToGlobe(): void {
+    if (this.globe === null || this.globe.active) return;
     this.shareRoom();
     const flat = this.flatCamera();
     const home = this.game.myPlayer()?.nameLocation() ?? flat;

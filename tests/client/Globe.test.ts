@@ -287,6 +287,17 @@ describe("the camera and the globe", () => {
     expect(handler.scale).toBeGreaterThan(1);
   });
 
+  it("rises on demand from wherever the flat map stands, once", () => {
+    const handler = camera();
+    handler.lookAt(900, 300, 3);
+    expect(handler.hasGlobe()).toBe(true);
+    handler.riseToGlobe();
+    wait(handler, ENTER_MS + 50);
+    handler.riseToGlobe();
+    expect(handler.globePose()!.k).toBe(1);
+    expect(handler.flatCamera()).toMatchObject({ x: 900, y: 300, zoom: 3 });
+  });
+
   it("comes down under the wheel", () => {
     const handler = camera();
     handler.lookAt(2060, 1030, FIT * 0.92);
@@ -309,6 +320,9 @@ describe("the camera and the globe", () => {
     for (let i = 0; i < 40; i++) handler.onZoom(wheel(100));
     expect(handler.onGlobe()).toBe(false);
     expect(handler.scale).toBeCloseTo(0.2, 5);
+    handler.riseToGlobe();
+    expect(handler.hasGlobe()).toBe(false);
+    expect(handler.onGlobe()).toBe(false);
   });
 });
 

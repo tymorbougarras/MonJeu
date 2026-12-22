@@ -358,6 +358,11 @@ export class ReplaySpeedChangeEvent implements GameEvent {
 
 export class TogglePauseIntentEvent implements GameEvent {}
 
+/** The solo test panel: a paused game goes on by this many ticks, no more. */
+export class StepTurnsEvent implements GameEvent {
+  constructor(public readonly turns: number) {}
+}
+
 export class GameSpeedUpIntentEvent implements GameEvent {}
 
 export class GameSpeedDownIntentEvent implements GameEvent {}
@@ -1519,6 +1524,18 @@ export class InputHandler {
     }
     this.clearReleasedModifiers(event);
 
+    // SovNation: the solo test panel's tool takes the clicks; a drag still
+    // moves the map.
+    const tool = this.uiState.mapTool ?? null;
+    if (tool !== null) {
+      this.suppressNextTap = false;
+      const moved =
+        Math.abs(event.x - this.lastPointerDownX) +
+        Math.abs(event.y - this.lastPointerDownY);
+      if (moved < this.DRAG_THRESHOLD_PX) tool.click(event.x, event.y);
+      return;
+    }
+
     // macOS treats Ctrl+Left as secondary-click (context menu). Skip the
     // primary-click path so we don't also fire an attack (#4918), and do it
     // before modifier menus: if buildMenuModifier is rebound to ControlLeft,
@@ -1795,6 +1812,10 @@ export class InputHandler {
    */
   private putToolsDown(): boolean {
     const ui = this.uiState;
+    if (ui.mapTool) {
+      ui.mapTool.drop();
+      return true;
+    }
     const held = ui.ghostStructure !== null;
     const open =
       (ui.buildCategory ?? null) !== null || ui.operationsOpen === true;

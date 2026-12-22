@@ -123,7 +123,8 @@ export function empsInFlightAt(mg: Game, victim: Player): number {
 }
 
 /** Tick from which `launcher` can fire: the one place its reload is read. */
-export function empReadyAt(launcher: Unit): Tick {
+export function empReadyAt(mg: Game, launcher: Unit): Tick {
+  if (mg.config().cheatApplies("ready", launcher.owner())) return 0;
   return Math.max(0, launcher.empFiredAt() + EMP_RELOAD_TICKS);
 }
 
@@ -140,7 +141,7 @@ function nearestLauncher(
   for (const unit of attacker.units(EMP_LAUNCHERS)) {
     const d = mg.euclideanDistSquared(unit.tile(), target.tile());
     if (d > range2 || !canLaunchEmp(unit)) continue;
-    const ready = empReadyAt(unit);
+    const ready = empReadyAt(mg, unit);
     if (ready > now) {
       soonest = Math.min(soonest, ready);
     } else if (

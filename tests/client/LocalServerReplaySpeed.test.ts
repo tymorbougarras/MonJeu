@@ -1,4 +1,9 @@
-import type { GameStartInfo } from "@sovnation/engine-api/Schemas";
+import { Difficulty } from "@sovnation/engine-api/game/GameTypes";
+import type {
+  GameStartInfo,
+  Intent,
+  Turn,
+} from "@sovnation/engine-api/Schemas";
 import { EventBus } from "@sovnation/shared/EventBus";
 import type { ServerMessage } from "@sovnation/shared/WireSchemas";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -19,7 +24,12 @@ vi.mock("src/client/ClientEnv", () => ({
   },
 }));
 
-import { ReplaySpeedChangeEvent } from "../../src/client/InputHandler";
+import {
+  GameSpeedDownIntentEvent,
+  GameSpeedUpIntentEvent,
+  ReplaySpeedChangeEvent,
+  StepTurnsEvent,
+} from "../../src/client/InputHandler";
 import { LocalServer } from "../../src/client/LocalServer";
 import { ReplaySpeedMultiplier } from "../../src/client/utilities/ReplaySpeedMultiplier";
 
@@ -100,5 +110,79 @@ describe("LocalServer replay speed", () => {
     // The 2x interval multiplier must roughly halve the cadence.
     expect(turns).toBeGreaterThan(0);
     expect(turns).toBeLessThan(atNormalSpeed);
+  });
+
+  /** A running game that acks its turns, and the turns it sent. */
+  function started(): { bus: EventBus; turns: Turn[] } {
+    vi.useFakeTimers();
+    const bus = new EventBus();
+    const turns: Turn[] = [];
+    server = new LocalServer(
+      {
+        gameID: "gameID12",
+        playerName: "TestUser",
+        playerClanTag: null,
+        gameStartInfo: makeGameStartInfo(),
+      } as any,
+      false,
+      bus,
+    );
+    server.updateCallback(
+      () => {},
+      (msg: ServerMessage) => {
+        if (msg.type !== "turn") return;
+        turns.push(msg.turn);
+        server.turnComplete();
+      },
+    );
+    server.start();
+    return { bus, turns };
+  }
+
+  const send = (intent: Intent) => server.onMessage({ type: "intent", intent });
+
+  it("the test panel's slow motion, and the keys back out of it", () => {
+    const { bus, turns } = started();
+    bus.emit(new ReplaySpeedChangeEvent(ReplaySpeedMultiplier.tenth));
+    vi.advanceTimersByTime(5000);
+    expect(turns.length).toBeGreaterThanOrEqual(4);
+    expect(turns.length).toBeLessThanOrEqual(6);
+    let speed: number | null = null;
+    bus.on(ReplaySpeedChangeEvent, (e) => (speed = e.replaySpeedMultiplier));
+    bus.emit(new GameSpeedDownIntentEvent());
+    expect(speed).toBeNull();
+    bus.emit(new GameSpeedUpIntentEvent());
+    expect(speed).toBe(ReplaySpeedMultiplier.quarter);
+  });
+
+  it("a paused game goes on step by step, and by nothing else", () => {
+    const { bus, turns } = started();
+    bus.emit(new StepTurnsEvent(3));
+    expect(turns).toHaveLength(0);
+    send({ type: "toggle_pause", paused: true });
+    const before = turns.length;
+    bus.emit(new StepTurnsEvent(3));
+    expect(turns).toHaveLength(before + 3);
+    vi.advanceTimersByTime(2000);
+    expect(turns).toHaveLength(before + 3);
+  });
+
+  it("a cheat acts during a pause, the player's orders wait for its end", () => {
+    const { turns } = started();
+    send({ type: "toggle_pause", paused: true });
+    send({ type: "cancel_attack", attackID: "someone1" });
+    const before = turns.length;
+    send({
+      type: "cheat_order",
+      order: { do: "difficulty", difficulty: Difficulty.Hard },
+    });
+    expect(turns).toHaveLength(before + 2);
+    expect(turns[before].intents.map((i) => i.type)).toEqual(["cheat_order"]);
+    expect(turns[before + 1].intents).toEqual([]);
+    send({ type: "toggle_pause", paused: false });
+    expect(turns[turns.length - 1].intents.map((i) => i.type)).toEqual([
+      "toggle_pause",
+      "cancel_attack",
+    ]);
   });
 });

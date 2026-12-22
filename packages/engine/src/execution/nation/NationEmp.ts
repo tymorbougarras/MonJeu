@@ -270,7 +270,7 @@ export class NationEmp {
     const now = this.game.ticks();
     return this.player
       .units(EMP_LAUNCHERS)
-      .filter((u) => canLaunchEmp(u) && empReadyAt(u) <= now);
+      .filter((u) => canLaunchEmp(u) && empReadyAt(this.game, u) <= now);
   }
 
   private mayAimAt(target: Unit): boolean {
