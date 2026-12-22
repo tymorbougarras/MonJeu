@@ -144,6 +144,8 @@ export interface UnitState {
 
 /** Minimal dead-unit data needed by the FX pass. */
 export interface DeadUnitFx {
+  /** Where known: it goes down where it was drawn. */
+  unitID?: number;
   unitType: string;
   pos: number;
   reachedTarget: boolean;

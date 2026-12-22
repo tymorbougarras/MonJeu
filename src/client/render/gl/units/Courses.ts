@@ -1,0 +1,227 @@
+/**
+ * Where every unit is DRAWN, which is not quite the tile the game has it on.
+ *
+ * The game walks a grid: a ship crossing the sea on a slant goes two tiles
+ * north, two tiles east, and so on, once a tick. Drawn as it is, it climbs
+ * stairs and its bow swings at every step. Here its place is the mean of its
+ * last few tiles, and its heading the way from the few before those: on any
+ * steady slant both are exact, so it goes straight; at a bend it takes the
+ * curve. Once it stops, it comes to rest on its very tile.
+ *
+ * Whatever is drawn on or around a unit (its wake, its fire, its health, its
+ * selection) goes by its course too, or it would dance around it.
+ */
+
+import {
+  UT_AIRCRAFT_CARRIER,
+  UT_BOMBER,
+  UT_CARGO_PLANE,
+  UT_FIGHTER_JET,
+  UT_SUBMARINE,
+  UT_TRADE_SHIP,
+  UT_TRANSPORT,
+  UT_TRANSPORT_PLANE,
+  UT_WARSHIP,
+  type UnitState,
+} from "../../types";
+import { smoothHeading } from "./UnitLooks";
+
+/** Tiles; between two ticks a unit glides from its last place to its next. */
+export interface Course {
+  x: number;
+  y: number;
+  lastX: number;
+  lastY: number;
+  /** Radians, y down. */
+  heading: number;
+  lastHeading: number;
+}
+
+interface Gait {
+  /** Its place is the mean of this many ticks: those it takes to go up one of
+   *  the stairs of the pathfinder, which are two tiles high. */
+  over: number;
+  /** Radians it turns by in a tick, at the most. */
+  turn: number;
+}
+
+const AFLOAT = 4;
+/** These only move every other tick. */
+const SLOW = 8;
+const ALOFT = 3;
+const GAITS: Readonly<Record<string, Gait>> = {
+  [UT_TRANSPORT]: { over: AFLOAT, turn: 0.6 },
+  [UT_TRADE_SHIP]: { over: AFLOAT, turn: 0.5 },
+  [UT_WARSHIP]: { over: AFLOAT, turn: 0.42 },
+  [UT_SUBMARINE]: { over: SLOW, turn: 0.36 },
+  [UT_AIRCRAFT_CARRIER]: { over: SLOW, turn: 0.24 },
+  [UT_CARGO_PLANE]: { over: ALOFT, turn: 0.5 },
+  [UT_TRANSPORT_PLANE]: { over: ALOFT, turn: 0.5 },
+  [UT_BOMBER]: { over: ALOFT, turn: 0.5 },
+  [UT_FIGHTER_JET]: { over: ALOFT, turn: 0.8 },
+};
+
+/** Share of the way to its new heading a unit turns in one tick. */
+const EASE = 0.4;
+/** Tiles it must have gone meanwhile to be heading anywhere: a ship that
+ *  shuffles on the spot does not spin. */
+const UNDER_WAY = 2.2;
+/** Any move at all tells which way it leaves. */
+const LEAVES = 0.01;
+/** A unit that is further than this from its last tile didn't travel. */
+const LEAP = 60;
+/** Ticks out of sight after which where it was tells nothing. */
+const LOST = 10;
+/** Ticks between two sweeps of what is known of units that are gone. */
+const FORGETS_EVERY = 50;
+
+const TAU = Math.PI * 2;
+
+/** The same angle, less than half a turn from zero. */
+export function shortWay(angle: number): number {
+  return angle - Math.round(angle / TAU) * TAU;
+}
+
+class Track implements Course {
+  x = 0;
+  y = 0;
+  lastX = 0;
+  lastY = 0;
+  heading = 0;
+  lastHeading = 0;
+  /** Not known yet: the first way it goes is taken at once. */
+  private aimed = false;
+  tick = 0;
+  /** Its last tiles, twice as many as it takes for its place: a ring. */
+  private readonly xs: Float32Array;
+  private readonly ys: Float32Array;
+  /** Where the oldest one is. */
+  private at = 0;
+
+  constructor(readonly gait: Gait | undefined) {
+    const kept = gait === undefined ? 0 : gait.over * 2;
+    this.xs = new Float32Array(kept);
+    this.ys = new Float32Array(kept);
+  }
+
+  /** It is there, and was nowhere else. */
+  rest(x: number, y: number): void {
+    this.xs.fill(x);
+    this.ys.fill(y);
+    this.x = this.lastX = x;
+    this.y = this.lastY = y;
+  }
+
+  step(x: number, y: number, { over, turn }: Gait): void {
+    const { xs, ys } = this;
+    const kept = over * 2;
+    xs[this.at] = x;
+    ys[this.at] = y;
+    this.at = (this.at + 1) % kept;
+    this.lastX = this.x;
+    this.lastY = this.y;
+    this.lastHeading = this.heading;
+    // The older half, then the newer.
+    let oldX = 0;
+    let oldY = 0;
+    let newX = 0;
+    let newY = 0;
+    for (let k = 0; k < over; k++) {
+      const older = (this.at + k) % kept;
+      const newer = (older + over) % kept;
+      oldX += xs[older];
+      oldY += ys[older];
+      newX += xs[newer];
+      newY += ys[newer];
+    }
+    this.x = newX / over;
+    this.y = newY / over;
+    const wayX = this.x - oldX / over;
+    const wayY = this.y - oldY / over;
+    const gone = Math.hypot(wayX, wayY);
+    if (gone < (this.aimed ? UNDER_WAY : LEAVES)) return;
+    const target = Math.atan2(wayY, wayX);
+    if (!this.aimed) {
+      this.aimed = true;
+      this.heading = this.lastHeading = target;
+      return;
+    }
+    const swing = shortWay(target - this.heading) * EASE;
+    this.heading += Math.max(-turn, Math.min(turn, swing));
+  }
+
+  /** Straight from its last tile to this one: trains, missiles, shells. */
+  follow(u: UnitState, mapW: number): void {
+    const x = u.pos % mapW;
+    const lastX = u.lastPos % mapW;
+    this.x = x;
+    this.y = (u.pos - x) / mapW;
+    this.lastX = lastX;
+    this.lastY = (u.lastPos - lastX) / mapW;
+    if (Math.abs(this.x - lastX) + Math.abs(this.y - this.lastY) > LEAP) {
+      this.lastX = this.x;
+      this.lastY = this.y;
+    }
+    this.lastHeading = this.heading;
+    this.heading = smoothHeading(
+      this.aimed ? this.heading : undefined,
+      u.lastPos,
+      u.pos,
+      mapW,
+    );
+    if (!this.aimed) this.lastHeading = this.heading;
+    this.aimed = this.aimed || u.pos !== u.lastPos;
+  }
+}
+
+export class Courses {
+  private readonly tracks = new Map<number, Track>();
+  private tick = -1;
+
+  constructor(private readonly mapW: number) {}
+
+  /** How this unit is drawn during the tick that begins; once a tick. */
+  step(u: UnitState, tick: number): Course {
+    let t = this.tracks.get(u.id);
+    const isNew = t === undefined;
+    if (t === undefined) {
+      t = new Track(GAITS[u.unitType]);
+      this.tracks.set(u.id, t);
+    } else if (t.tick === tick) return t;
+    const lost = tick - t.tick > LOST;
+    t.tick = tick;
+    this.tick = tick;
+    if (t.gait === undefined) {
+      t.follow(u, this.mapW);
+      return t;
+    }
+    const x = u.pos % this.mapW;
+    const y = (u.pos - x) / this.mapW;
+    if (isNew || lost) {
+      const lastX = u.lastPos % this.mapW;
+      t.rest(lastX, (u.lastPos - lastX) / this.mapW);
+    }
+    if (Math.abs(x - t.x) + Math.abs(y - t.y) > LEAP) t.rest(x, y);
+    t.step(x, y, t.gait);
+    return t;
+  }
+
+  /** How a unit was last drawn, also just after it is gone. */
+  of(unitID: number): Course | undefined {
+    return this.tracks.get(unitID);
+  }
+
+  /** How it is drawn now, if it shows at all. */
+  now(unitID: number): Course | undefined {
+    const t = this.tracks.get(unitID);
+    return t?.tick === this.tick ? t : undefined;
+  }
+
+  /** Ends the tick: units that are gone are forgotten, now and then. */
+  turn(units: ReadonlyMap<number, UnitState>, tick: number): void {
+    if (tick % FORGETS_EVERY !== 0) return;
+    for (const id of this.tracks.keys()) {
+      if (!units.has(id)) this.tracks.delete(id);
+    }
+  }
+}

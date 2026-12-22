@@ -4,8 +4,10 @@ precision highp float;
 layout(location = 0) in vec2 aPos;         // quad corner [0,1]
 layout(location = 1) in vec3 aLightPosIdx;  // x, y, typeIdx + how much further it shines
 layout(location = 2) in vec3 aLightColor;   // r, g, b
+layout(location = 3) in vec2 aLast;         // x, y a tick ago
 
 uniform mat3 uCamera;
+uniform float uAlong; // 0..1, how far into the current tick
 uniform float uRadiusMultiplier;
 uniform float uRadius[MAX_LIGHT_TYPES];
 uniform float uIntensity[MAX_LIGHT_TYPES];
@@ -17,7 +19,7 @@ flat out float vIntensity;
 void main() {
   int typeIdx = int(aLightPosIdx.z);
   float radius = uRadius[typeIdx] * (1.0 + fract(aLightPosIdx.z)) * uRadiusMultiplier;
-  vec2 center = vec2(aLightPosIdx.x + 0.5, aLightPosIdx.y + 0.5);
+  vec2 center = mix(aLast, aLightPosIdx.xy, uAlong) + 0.5;
   vec2 worldPos = center + (aPos - 0.5) * radius * 2.0;
 
   vec3 clip = uCamera * vec3(worldPos, 1.0);
