@@ -241,6 +241,8 @@ import "./sovnation/SovHome";
 import "./sovnation/SovNav";
 import { installDeskSounds } from "./sound/DeskSounds";
 import { startDaShell } from "./sovnation/DaShell";
+import { SOV_ACCOUNTS } from "./sovnation/SovFeatures";
+import { isSwitchedOffHash, SWITCHED_OFF_PAGES } from "./sovnation/SwitchedOff";
 import "./components/baseComponents/Button";
 import "./components/baseComponents/Modal";
 import "./styles.css";
@@ -627,6 +629,7 @@ class Client {
       tag: "inventory-modal",
       pageId: "page-inventory",
     });
+    for (const name of SWITCHED_OFF_PAGES) modalRouter.unregister(name);
 
     // Kick the server-list fetch off here, before anything below awaits the
     // network, so it overlaps with the rest of boot: by the time a player
@@ -1333,6 +1336,14 @@ class Client {
         this.leaveScenarioEditor();
         return;
       }
+      if (isSwitchedOffHash(window.location.hash)) {
+        history.replaceState(
+          null,
+          "",
+          window.location.pathname + window.location.search,
+        );
+        return;
+      }
       // Checked before the join modal is closed below: closing it resets
       // the URL, which would drop the hash before handleUrl reads it.
       const replayViewerID = parseReplayViewerHash(window.location.hash);
@@ -1725,6 +1736,10 @@ class Client {
     };
 
     const hash = window.location.hash;
+    if (isSwitchedOffHash(hash)) {
+      strip();
+      return;
+    }
 
     // Decode the hash first to handle encoded characters
     const decodedHash = decodeURIComponent(hash);
@@ -1924,7 +1939,7 @@ class Client {
     const requeueMode = consumeRequeueUrl(window.location, (url) =>
       history.replaceState(null, "", url),
     );
-    if (requeueMode !== null) {
+    if (requeueMode !== null && SOV_ACCOUNTS) {
       document.dispatchEvent(
         new CustomEvent("open-matchmaking", {
           detail: { mode: requeueMode },
