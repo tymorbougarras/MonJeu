@@ -2079,7 +2079,8 @@ export class InputHandler {
     // build keybind still works on a letter or with Shift, and Shift+Numpad
     // stands for Shift+Digit.
     const digit = digitOfCode(code);
-    if (digit !== null && !shiftKey) return null;
+    // 0 opens no category, and alone it must not take OpenFront's MIRV.
+    if (!shiftKey && /^(?:Digit|Numpad)\d$/.test(code)) return null;
     for (const { key, type } of buildKeybinds) {
       if (this.keybindMatchesEvent({ code, shiftKey }, this.keybinds[key]))
         return type;

@@ -1393,6 +1393,11 @@ describe("InputHandler AutoUpgrade", () => {
       window.dispatchEvent(new KeyboardEvent("keyup", { code: "Digit1" }));
       expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.Farm);
     });
+    test("0 alone takes nothing in hand", () => {
+      window.dispatchEvent(new KeyboardEvent("keyup", { code: "Digit0" }));
+      window.dispatchEvent(new KeyboardEvent("keyup", { code: "Numpad0" }));
+      expect(inputHandler["uiState"].ghostStructure).toBeNull();
+    });
   });
 
   describe("InputHandler keybind registry", () => {
