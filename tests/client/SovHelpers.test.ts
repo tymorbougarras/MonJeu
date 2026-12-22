@@ -223,14 +223,17 @@ describe("Why an order was refused", () => {
       translations: {
         "build_fact.silo_wait": "wait {seconds}",
         "build_fact.atom_bomb": "blast {radius}",
+        "build_fact.mirv": "one country",
       },
     });
     document.body.append(selector);
     const loading = me({ units: () => [silo([900])] });
     seen.push(buildFact(game(), loading, UnitType.AtomBomb, "atom_bomb"));
     seen.push(buildFact(game(), me(), UnitType.AtomBomb, "atom_bomb"));
+    seen.push(buildFact(game(), loading, UnitType.MIRV, "mirv"));
+    seen.push(buildFact(game(), me(), UnitType.MIRV, "mirv"));
     selector.remove();
-    expect(seen).toEqual(["wait 20", "blast 36"]);
+    expect(seen).toEqual(["wait 20", "blast 36", "wait 20", "one country"]);
   });
 });
 
