@@ -43,6 +43,7 @@ import { andFN, manhattanDistFN } from "@sovnation/engine-lib/game/GameMapImpl";
 import {
   RESOURCES,
   ResourceType,
+  fullResourceRegions,
   resourceRegionAt,
 } from "@sovnation/engine-lib/game/Resources";
 import {
@@ -1813,22 +1814,15 @@ export class PlayerImpl implements Player {
     validTiles: TileRef[] | null,
   ): TileRef | false {
     const regions = this.mg.config().resourceRegions();
-    const full = new Set<number>();
-    const counts = new Map<number, number>();
-    for (const site of this.mg.units(type)) {
-      const r = resourceRegionAt(this.mg, type, site.tile(), regions);
-      if (r < 0) continue;
-      const n = (counts.get(r) ?? 0) + 1;
-      counts.set(r, n);
-      if (n >= RESOURCES[type].regions[r].cap) full.add(r);
+    if (!regions) return false;
+    const sites = this.mg.units(type);
+    const full = fullResourceRegions(this.mg, type, sites, regions);
+    if (full.size === RESOURCES[type].regions.length) return false;
+    for (const t of validTiles ?? this.validStructureSpawnTiles(tile)) {
+      const r = resourceRegionAt(this.mg, type, t, regions);
+      if (r >= 0 && !full.has(r)) return t;
     }
-    const tiles = (validTiles ?? this.validStructureSpawnTiles(tile)).filter(
-      (t) => {
-        const r = resourceRegionAt(this.mg, type, t, regions);
-        return r >= 0 && !full.has(r);
-      },
-    );
-    return tiles[0] ?? false;
+    return false;
   }
 
   portSpawn(tile: TileRef, validTiles: TileRef[] | null): TileRef | false {
