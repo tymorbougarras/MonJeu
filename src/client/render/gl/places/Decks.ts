@@ -296,6 +296,7 @@ const boat = (of: string): Kind => ({
 const OWN = {
   sailboat: boat("sailboat"),
   dhow: boat("dhow"),
+  felucca: boat("felucca"),
   junk: boat("junk"),
   canoe: boat("canoe"),
   // ---------------------------------------------------------------- Europe
@@ -442,6 +443,34 @@ const OWN = {
   },
   palms: { where: "plain", ages: settled(some(["palm"], 9, 13, 28)) },
   sphinx: { where: "land", ages: wild(one("sphinx")) },
+  // --------------------------------------------------------------- Tunisia
+  aqueduct: {
+    where: "plain",
+    ages: wild(one("aqueduct"), some(["olivetree"], 2, 4)),
+  },
+  potters: {
+    where: "land",
+    lived: true,
+    ages: [
+      [Age.Settled, [one("pottery", true)]],
+      [Age.Grown, [one("pottery", true), homes(2, 3)]],
+    ],
+  },
+  peppers: {
+    where: "plain",
+    lived: true,
+    ages: settled(one("peppers"), homes(1, 2), some(["olivetree"], 1, 3)),
+  },
+  pits: {
+    where: "land",
+    lived: true,
+    ages: settled({
+      put: ["matmata"],
+      n: [2, 3],
+      within: 24,
+      least: 2.7,
+    }),
+  },
   mesa: { where: "land", ages: wild(one("mesa"), some(["bush"], 1, 3)) },
   // -------------------------------------------------------------- the East
   yurts: {
@@ -786,6 +815,26 @@ export const DECKS: Readonly<Record<string, Deck>> = {
     life: 0.5,
     woods: "wood",
     wooded: 0.16,
+  },
+  tunisian: {
+    own: ["olives", "olives", "potters", "peppers", "flock"],
+    sights: ["aqueduct", "ruins", "flamingos"],
+    beast: ["ewe", "goat"],
+    game: ["goat"],
+    boat: "felucca",
+    life: 0.52,
+    woods: "wood",
+    wooded: 0.14,
+  },
+  jerid: {
+    own: ["oasis", "oasis", "palms", "pits", "caravan"],
+    sights: ["mesa"],
+    beast: ["camel", "goat"],
+    game: ["camel"],
+    boat: "felucca",
+    life: 0.42,
+    woods: null,
+    wooded: 0,
   },
   saharan: {
     own: ["oasis", "oasis", "caravan", "caravan", "tents"],
