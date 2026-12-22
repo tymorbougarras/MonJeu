@@ -3592,7 +3592,7 @@
     "message": "Une nouvelle version de SovNation est disponible. La page va maintenant se rafraîchir pour se mettre à jour."
   },
   "user_setting": {
-    "alert_frame_desc": "Un cadre de couleur entoure l'écran quand vous êtes trahi ou attaqué par la terre.",
+    "alert_frame_desc": "Un cadre de couleur s'allume autour de l'écran en cas de danger grave : grosse attaque, débarquement, bombes, blocus ou trahison.",
     "alert_frame_label": "Cadre d'alerte",
     "ally_keybinds": "Raccourcis des alliés",
     "anonymous_names_desc": "Cacher le vrai nom des joueurs avec des noms aléatoires sur votre écran.",
