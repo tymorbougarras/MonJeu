@@ -885,6 +885,15 @@ describe("GameView.unitsOwnedBy — per-tick owner index", () => {
     expect(game.unitsOwnedBy(2)).toHaveLength(1);
   });
 
+  it("counts a unit once when it is taken and taken back", () => {
+    const game = makeGameView();
+    game.update(withUnits(1, [makeUnitUpdate({ id: 1, ownerID: 1 })]));
+    game.update(withUnits(2, [makeUnitUpdate({ id: 1, ownerID: 2 })]));
+    game.update(withUnits(3, [makeUnitUpdate({ id: 1, ownerID: 1 })]));
+    expect(game.unitsOwnedBy(1).map((u) => u.id())).toEqual([1]);
+    expect(game.unitsOwnedBy(2)).toEqual([]);
+  });
+
   it("reflects unit death on the tick it happens", () => {
     const game = makeGameView();
     game.update(withUnits(1, [makeUnitUpdate({ id: 1, ownerID: 1 })]));

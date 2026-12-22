@@ -3,6 +3,7 @@ import {
   BuildableUnit,
   Cell,
   CustomGameMap,
+  GameMapType,
   GameType,
   PlayerType,
   Structures,
@@ -120,6 +121,9 @@ import {
   ReturnPoint,
 } from "./sovnation/ReturnPoint";
 import { SoloGuard } from "./sovnation/SoloGuard";
+import { chronicleIn } from "./story/ChronicleBytes";
+import { Chronicler } from "./story/Chronicler";
+import { chroniclerOf, keepChronicler } from "./story/Recorder";
 import { tabAttention } from "./TabAttention";
 import { reportGameError } from "./Telemetry";
 import {
@@ -1008,6 +1012,20 @@ async function createClientGame(
     lobbyConfig.snapshot !== undefined,
     scenarioSnapshot !== undefined,
   );
+  // The story of the game (named battles, the film, the front page), taken up
+  // where a save left it. Only the Earth has places to name.
+  if (
+    lobbyConfig.gameStartInfo.config.gameMap === GameMapType.World4000 &&
+    lobbyConfig.gameStartInfo.config.tutorial !== true &&
+    !config.isReplay() &&
+    lobbyConfig.pcTest !== true
+  ) {
+    const save = copy ?? lobbyConfig.snapshot;
+    keepChronicler(
+      gameView,
+      new Chronicler(gameView, eventBus, save ? chronicleIn(save) : null),
+    );
+  }
 
   // Transparent fullscreen overlay used purely as the pointer-event /
   // bounding-rect target for InputHandler + TransformHandler. The actual
@@ -1305,6 +1323,7 @@ export class ClientGameRunner {
 
   // SovNation: saves a solo game as it goes, and pauses it in a hidden tab.
   private soloGuard: SoloGuard | null = null;
+  private readonly story = chroniclerOf(this.gameView);
   // SovNation: the way back into a game with friends after an F5.
   private returnPoint: ReturnPoint | null = null;
 
@@ -1495,6 +1514,7 @@ export class ClientGameRunner {
       }
       this.updateHealth();
       this.webglBuilder?.update(this.gameView);
+      this.story?.tell();
       this.renderer.tick();
       this.soloGuard?.update();
       this.returnPoint?.update();

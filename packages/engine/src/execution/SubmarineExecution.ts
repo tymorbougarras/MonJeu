@@ -35,6 +35,7 @@ import { ShellExecution } from "./ShellExecution";
 import { sameSide } from "./utils/NavalCombat";
 import { launchTile } from "./utils/NavalFormation";
 import { hasWaterLineOfSight } from "./utils/WaterLineOfSight";
+import { winterStation } from "./utils/Winter";
 
 /** Enemy ships, ports and airports spot a submarine this close (tiles). */
 export const SUBMARINE_DETECTION_RANGE = 30;
@@ -168,6 +169,8 @@ export class SubmarineExecution implements Execution {
       this.maybeFireTorpedo(sub, ticks);
     }
     if (ticks % SUBMARINE_TICKS_PER_TILE !== 0) return;
+    // SovNation: caught in the ice, its torpedoes still run.
+    if (this.mg.isIcebound(sub.tile())) return;
 
     // Spotted by a warship: dive away rather than duel it, and keep going
     // until well clear (not back and forth on the edge of its sonar).
@@ -214,8 +217,10 @@ export class SubmarineExecution implements Execution {
       }
     }
 
-    const dst = sub.warshipState().patrolTile;
-    if (dst === undefined || dst === sub.tile()) return;
+    const station = sub.warshipState().patrolTile;
+    if (station === undefined) return;
+    const dst = winterStation(this.mg, sub.tile(), station);
+    if (dst === sub.tile()) return;
     const result = this.pathfinder.next(sub.tile(), dst);
     if (result.status === PathStatus.NEXT) {
       sub.move(result.node);
@@ -372,7 +377,7 @@ export class SubmarineExecution implements Execution {
     let best: TileRef | null = null;
     let bestD = this.mg.euclideanDistSquared(from, threat);
     for (const n of this.mg.neighbors(from)) {
-      if (!this.mg.isWater(n)) continue;
+      if (!this.mg.isWater(n) || this.mg.isClosedWater(n)) continue;
       const d = this.mg.euclideanDistSquared(n, threat);
       if (d > bestD) {
         best = n;

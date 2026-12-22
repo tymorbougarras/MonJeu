@@ -7,7 +7,7 @@
  */
 
 import { assetUrl } from "@sovnation/shared/AssetUrls";
-import type { UnitState, WonderVisual } from "../../types";
+import type { MemorialVisual, UnitState, WonderVisual } from "../../types";
 import { STRUCTURE_TYPES } from "../../types";
 import { HEM } from "../places/Estate";
 import { PAINT_ROWS, paintsOf } from "../places/Paints";
@@ -57,7 +57,7 @@ export const PLACES_FROM_ZOOM = 1.1;
 const FLOATS = 8;
 const FRAMES_A_SECOND = 5;
 /** While places are being laid out, what is in view is sent this often, s. */
-const RESEND = 0.15;
+const RESEND = 0.3;
 /** Milliseconds of planning a frame, or this share of a slow one. */
 const BUDGET = 2;
 const SHARE = 0.05;
@@ -323,6 +323,10 @@ export class PlacesPass {
   }
 
   /** The wonders of the world, with who has each. */
+  setMemorials(stones: readonly MemorialVisual[]): void {
+    this.map.setMemorials(stones);
+  }
+
   setWonders(wonders: readonly WonderVisual[]): void {
     this.map.setWonders(wonders);
   }

@@ -19,10 +19,12 @@ export class AStarWaterHierarchical implements PathFinder<number> {
     private graph: AbstractGraph,
     private options: {
       cachePaths?: boolean;
+      /** A map-sized scratch to share with others that search in turn. */
+      scratch?: BFSGrid;
     } = {},
   ) {
     // BFS for nearest node search
-    this.tileBFS = new BFSGrid(map.width() * map.height());
+    this.tileBFS = options.scratch ?? new BFSGrid(map.width() * map.height());
 
     const clusterSize = graph.clusterSize;
 

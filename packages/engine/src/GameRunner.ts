@@ -56,6 +56,7 @@ import { peaceInfo } from "./execution/nation/NationPeace";
 import { nationStance } from "./execution/nation/NationStance";
 import { PlayerExecution } from "./execution/PlayerExecution";
 import { RecomputeRailClusterExecution } from "./execution/RecomputeRailClusterExecution";
+import { SeasonExecution } from "./execution/SeasonExecution";
 import {
   PlayerHome,
   SpawnTimerExecution,
@@ -206,12 +207,18 @@ export async function createGameRunnerFromSnapshot(
     assignScenarioNations(game, gameStart);
   }
   // No init(): the snapshot already holds every execution init() adds, but
-  // for the wonders in a game saved before they existed.
+  // for the wonders and the seasons in a game saved before they existed.
   if (
     game.config().wonders() &&
     !game.executions().some((e) => e instanceof WonderExecution)
   ) {
     game.addExecution(new WonderExecution());
+  }
+  if (
+    game.config().seasons() &&
+    !game.executions().some((e) => e instanceof SeasonExecution)
+  ) {
+    game.addExecution(new SeasonExecution());
   }
   return new GameRunner(
     game,
@@ -340,6 +347,9 @@ export class GameRunner {
     }
     if (this.game.config().wonders()) {
       this.game.addExecution(new WonderExecution());
+    }
+    if (this.game.config().seasons()) {
+      this.game.addExecution(new SeasonExecution());
     }
     if (this.game.config().doomsdayClockConfig().enabled) {
       this.game.addExecution(new DoomsdayClockExecution());
