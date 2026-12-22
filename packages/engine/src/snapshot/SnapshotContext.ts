@@ -1,5 +1,6 @@
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import type { TerraNullius } from "@sovnation/engine-api/game/GameTypes";
+import { TileSet } from "@sovnation/engine-lib/game/TileSet";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
   SnapshotError,
@@ -120,7 +121,7 @@ export class SnapshotWriter {
   }
 
   tiles(tiles: Iterable<TileRef>): Uint32Array {
-    return Uint32Array.from(tiles);
+    return tiles instanceof TileSet ? tiles.toArray() : Uint32Array.from(tiles);
   }
 
   versioned<S>(type: SnapshotType<S>, data: S): Versioned {

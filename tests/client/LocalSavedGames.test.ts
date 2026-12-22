@@ -33,6 +33,7 @@ function memoryBackend(): LocalSaveBackend {
 
 describe("LocalSavedGames", () => {
   let clock: number;
+  let backend: LocalSaveBackend;
   let saves: LocalSavedGames;
 
   // jsdom has none of these.
@@ -45,7 +46,7 @@ describe("LocalSavedGames", () => {
 
   beforeEach(() => {
     clock = Date.UTC(2026, 11, 21, 20);
-    const backend = memoryBackend();
+    backend = memoryBackend();
     saves = new LocalSavedGames(
       async () => backend,
       () => (clock += 1000),
@@ -74,6 +75,19 @@ describe("LocalSavedGames", () => {
     const list = (await saves.list()) as LocalSavedGame[];
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ id: "game1", tick: 1200, auto: true });
+  });
+
+  it("writes an automatic save as it is, and reads those gzipped before", async () => {
+    // Compressing it held the page every minute.
+    await saves.autosave("game1", GAME, META);
+    expect(await backend.get("game1")).toEqual(GAME);
+    expect(await saves.load("game1")).toEqual(GAME);
+
+    const manual = (await saves.save(GAME, META)) as LocalSavedGame;
+    const gzipped = await backend.get(manual.id);
+    const info = (await saves.find("game1")) as LocalSavedGame;
+    await backend.put(info, gzipped!);
+    expect(await saves.load("game1")).toEqual(GAME);
   });
 
   it("keeps the last games' automatic saves, and every save of the player", async () => {

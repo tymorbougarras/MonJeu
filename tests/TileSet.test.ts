@@ -99,6 +99,20 @@ describe("TileSet", () => {
     expect(s.has(1)).toBe(false);
   });
 
+  it("copies its values in iteration order, without the deleted ones", () => {
+    const random = new PseudoRandom(99);
+    const s = new TileSet();
+    expect(s.toArray()).toEqual(new Uint32Array(0));
+    for (let op = 0; op < 5000; op++) {
+      const value = random.nextInt(0, 4_000_000_000);
+      s.add(value % 700);
+      if (random.chance(2)) s.delete(random.nextInt(0, 700));
+      if (op % 100 === 0) expect([...s.toArray()]).toEqual([...s]);
+    }
+    s.add(0xffff_0000);
+    expect(s.toArray()).toEqual(Uint32Array.from(s));
+  });
+
   it("clear empties the set", () => {
     const s = new TileSet([1, 2, 3]);
     s.clear();

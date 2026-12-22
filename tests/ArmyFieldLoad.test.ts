@@ -3,11 +3,14 @@ import { ArmyExecution } from "@sovnation/engine/execution/ArmyExecution";
 import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import {
+  CellDistances,
+  type HeldCells,
+} from "@sovnation/engine/game/ArmyCells";
+import {
   ArmyField,
   armyField,
   FIELD_STEP,
   OrderKind,
-  PlayerField,
 } from "@sovnation/engine/game/ArmyField";
 import { Execution, Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
@@ -115,26 +118,20 @@ describe("living army load", () => {
   });
 
   test("distances extended over gained cells equal fresh ones", () => {
-    const proto = ArmyField.prototype as unknown as {
-      extendDistances: (
-        f: PlayerField,
-        dist: Map<number, number>,
-        cells: readonly number[],
-      ) => void;
-      distances: (f: PlayerField, goals: number[]) => Map<number, number>;
-    };
-    const extend = proto.extendDistances;
+    const extend = CellDistances.prototype.extend;
+    const { cw, ch } = field;
     let checks = 0;
     let mismatches = 0;
-    proto.extendDistances = function (f, dist, cells) {
-      extend.call(this, f, dist, cells);
-      const goals = [...dist].filter(([, d]) => d === 0).map(([c]) => c);
-      const fresh = this.distances(f, goals);
+    CellDistances.prototype.extend = function (
+      land: HeldCells,
+      cells: readonly number[],
+    ) {
+      extend.call(this, land, cells);
+      const all = Array.from({ length: cw * ch }, (_, c) => c);
+      const goals = all.filter((c) => this.get(c) === 0);
+      const fresh = CellDistances.from(land, goals, cw);
       checks++;
-      const same =
-        fresh.size === dist.size &&
-        [...fresh].every(([c, d]) => dist.get(c) === d);
-      if (!same) mismatches++;
+      if (!all.every((c) => fresh.get(c) === this.get(c))) mismatches++;
     };
     try {
       // A wall cuts our land but for a gap in the south: the march to the
@@ -153,7 +150,7 @@ describe("living army load", () => {
       rect(me, 14, 60, 20, 68);
       run(FIELD_STEP);
     } finally {
-      proto.extendDistances = extend;
+      CellDistances.prototype.extend = extend;
     }
     expect(checks).toBeGreaterThan(3);
     expect(mismatches).toBe(0);

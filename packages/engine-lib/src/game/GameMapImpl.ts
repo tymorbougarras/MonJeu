@@ -662,8 +662,11 @@ export class GameMapImpl implements GameMap {
     const falloutMask = 1 << GameMapImpl.FALLOUT_BIT;
     const defenseMask = 1 << GameMapImpl.DEFENSE_BONUS_BIT;
     const state = this.state;
+    const anyMask = falloutMask | defenseMask;
     for (let i = 0; i < state.length; i++) {
       const v = state[i];
+      // Most of the map has neither: one test per tile there.
+      if ((v & anyMask) === 0) continue;
       if (v & falloutMask) fallout.push(i);
       if (v & defenseMask) defense.push(i);
     }

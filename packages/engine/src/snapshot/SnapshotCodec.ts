@@ -147,6 +147,33 @@ class SnapshotByteWriter {
     this.bytes(bytes);
   }
 
+  /** Tile lists: zigzag varint deltas, the bulk of a snapshot. */
+  deltas(v: Uint32Array): void {
+    // A delta of two uint32 takes 33 bits zigzagged: 5 bytes at most.
+    this.ensure(v.length * 5);
+    const buf = this.buf;
+    let pos = this.pos;
+    let prev = 0;
+    for (let i = 0; i < v.length; i++) {
+      const cur = v[i];
+      const d = cur - prev;
+      prev = cur;
+      let n = d < 0 ? -2 * d - 1 : 2 * d;
+      while (n >= 0x80) {
+        // Past 31 bits the bitwise operators would wrap.
+        if (n > 0x7fffffff) {
+          buf[pos++] = (n % 0x80) + 0x80;
+          n = Math.floor(n / 0x80);
+        } else {
+          buf[pos++] = (n & 0x7f) | 0x80;
+          n >>>= 7;
+        }
+      }
+      buf[pos++] = n;
+    }
+    this.pos = pos;
+  }
+
   bytes(b: Uint8Array): void {
     this.ensure(b.length);
     this.buf.set(b, this.pos);
@@ -174,7 +201,12 @@ export function encodeSnapshotValue(value: unknown): Uint8Array {
     w.str(s);
   };
 
-  const write = (v: unknown, path: string): void => {
+  // Where the value being written sits, for error messages: a string per
+  // field would cost more than the encoding itself.
+  const path: string[] = [];
+  const where = () => ["$", ...path].join(".");
+
+  const write = (v: unknown): void => {
     switch (typeof v) {
       case "undefined":
         w.u8(Tag.Undefined);
@@ -211,18 +243,13 @@ export function encodeSnapshotValue(value: unknown): Uint8Array {
         if (Array.isArray(v)) {
           w.u8(Tag.Array);
           w.uint(v.length);
-          for (let i = 0; i < v.length; i++) write(v[i], path);
+          for (let i = 0; i < v.length; i++) write(v[i]);
           return;
         }
         if (v instanceof Uint32Array) {
           w.u8(Tag.DeltaU32);
           w.uint(v.length);
-          let prev = 0;
-          for (let i = 0; i < v.length; i++) {
-            const d = v[i] - prev;
-            w.uint(d < 0 ? -2 * d - 1 : 2 * d);
-            prev = v[i];
-          }
+          w.deltas(v);
           return;
         }
         if (ArrayBuffer.isView(v)) {
@@ -231,7 +258,7 @@ export function encodeSnapshotValue(value: unknown): Uint8Array {
           );
           if (kind === -1) {
             throw new SnapshotCodecError(
-              `${path}: unsupported binary view ${v.constructor.name}`,
+              `${where()}: unsupported binary view ${v.constructor.name}`,
             );
           }
           w.u8(Tag.TypedArray);
@@ -243,7 +270,7 @@ export function encodeSnapshotValue(value: unknown): Uint8Array {
         const proto = Object.getPrototypeOf(v);
         if (proto !== Object.prototype && proto !== null) {
           throw new SnapshotCodecError(
-            `${path}: snapshot data must be plain; got ${proto?.constructor?.name ?? "unknown"}`,
+            `${where()}: snapshot data must be plain; got ${proto?.constructor?.name ?? "unknown"}`,
           );
         }
         const keys = Object.keys(v);
@@ -251,16 +278,18 @@ export function encodeSnapshotValue(value: unknown): Uint8Array {
         w.uint(keys.length);
         for (const k of keys) {
           writeString(k);
-          write((v as Record<string, unknown>)[k], `${path}.${k}`);
+          path.push(k);
+          write((v as Record<string, unknown>)[k]);
+          path.pop();
         }
         return;
       }
       default:
-        throw new SnapshotCodecError(`${path}: cannot encode a ${typeof v}`);
+        throw new SnapshotCodecError(`${where()}: cannot encode a ${typeof v}`);
     }
   };
 
-  write(value, "$");
+  write(value);
   return w.finish();
 }
 

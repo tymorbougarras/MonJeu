@@ -200,6 +200,19 @@ export class TileSet implements ReadonlyTileSet {
     }
   }
 
+  /** The tiles in iteration order, as a copy (one pass, no iterator). */
+  toArray(): Uint32Array {
+    const { dense, denseLen } = this;
+    if (denseLen === this.size_) return dense.slice(0, denseLen);
+    const out = new Uint32Array(this.size_);
+    let n = 0;
+    for (let i = 0; i < denseLen; i++) {
+      const v = dense[i];
+      if (v !== TOMBSTONE) out[n++] = v;
+    }
+    return out;
+  }
+
   [Symbol.iterator](): IterableIterator<TileRef> {
     return this.values();
   }
