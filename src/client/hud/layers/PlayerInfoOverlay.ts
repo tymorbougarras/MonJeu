@@ -606,6 +606,12 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
       this.hide();
       return;
     }
+    // The wheel took us up to the globe over a ship or a plane: neither
+    // shows from there.
+    if (this._isInfoVisible && this.unit !== null && this.transform.onGlobe()) {
+      this.hide();
+      return;
+    }
     // A nation's mood changes while the mouse rests on it.
     if (
       this._isInfoVisible &&

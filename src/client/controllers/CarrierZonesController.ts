@@ -46,7 +46,6 @@ export class CarrierZonesController implements Controller {
   init() {
     this.eventBus.on(AlternateViewEvent, (e) => {
       this.hidden = e.alternateView;
-      this.layer?.classList.toggle("hidden", this.hidden);
     });
   }
 
@@ -130,7 +129,6 @@ export class CarrierZonesController implements Controller {
     if (this.layer === null) {
       this.layer = document.createElement("div");
       this.layer.className = "sov-carrier-tags";
-      this.layer.classList.toggle("hidden", this.hidden);
       // Under the HUD, over the map.
       document.body.prepend(this.layer);
     }
@@ -160,7 +158,10 @@ export class CarrierZonesController implements Controller {
     this.frame = null;
     if (this.layer === null || this.tags.size === 0) return;
     this.frame = requestAnimationFrame(this.follow);
-    if (this.hidden) return;
+    // From space neither the ships nor their zones show.
+    const hidden = this.hidden || this.transformHandler.onGlobe();
+    this.layer.classList.toggle("hidden", hidden);
+    if (hidden) return;
     const scale = this.transformHandler.scale;
     this.layer.classList.toggle("is-far", scale < NAME_SCALE);
     for (const { el, carrier } of this.tags.values()) {

@@ -230,7 +230,7 @@ export class Wild {
     view: { minX: number; minY: number; maxX: number; maxY: number },
     now: number,
     until: number,
-  ): void {
+  ): boolean {
     const cell = (v: number, end: number) =>
       Math.min(end - 1, Math.max(0, Math.floor(v / GLADE)));
     const x0 = cell(view.minX, this.wide);
@@ -244,9 +244,10 @@ export class Wild {
         this.tend(g, now);
         g.due = now + LOOK * (0.7 + 0.6 * dice(key, 6));
         g.seen = now;
-        if (performance.now() > until) return;
+        if (performance.now() > until) return true;
       }
     }
+    return false;
   }
 
   private found(key: number): Glade {
