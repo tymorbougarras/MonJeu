@@ -104,6 +104,29 @@ const PREVIEWABLE: readonly CueCategory[] = ["effects", "alerts", "interface"];
  */
 const PREVIEW_CEILING_MS = 10_000;
 
+/** Actions whose row the Solo site leaves out of the Keybinds tab. */
+const SOLO_HIDDEN_ACTIONS: ReadonlySet<string> = new Set([
+  "altKey",
+  "resetGfx",
+  "emojiMenuModifier",
+  "emojiMenu",
+  "quickChat",
+  "performanceOverlay",
+  "requestAlliance",
+  "breakAlliance",
+  "targetPlayer",
+  "donateTroops",
+  "donateGold",
+  "zoomOutMinus",
+  "zoomOutNumpad",
+  "zoomInEqual",
+  "zoomInNumpad",
+  "moveUpArrow",
+  "moveLeftArrow",
+  "moveDownArrow",
+  "moveRightArrow",
+]);
+
 // Set by the inline script at the top of <body> in index.html.
 function isHalloweenSeason(): boolean {
   return document.body.dataset.halloweenSeason !== undefined;
@@ -318,11 +341,18 @@ export class UserSettingModal extends BaseModal {
       }
     }
 
-    const values = Object.entries(activeKeybinds)
-      .filter(([k]) => k !== action && !keysMayBeShared(action, k, value))
-      .map(([, v]) => v);
+    const holders = Object.entries(activeKeybinds)
+      .filter(
+        ([k, v]) =>
+          v === value && k !== action && !keysMayBeShared(action, k, value),
+      )
+      .map(([k]) => k);
+    // An action the player can't see gives its key up to one they can.
+    const hidden = isSoloOnlyBuild()
+      ? holders.filter((k) => SOLO_HIDDEN_ACTIONS.has(k))
+      : [];
 
-    if (values.includes(value) && value !== "Null") {
+    if (holders.length > hidden.length && value !== "Null") {
       const displayKey = formatKeyForDisplay(value);
       window.dispatchEvent(
         new CustomEvent("show-message", {
@@ -375,6 +405,7 @@ export class UserSettingModal extends BaseModal {
 
     this.userKeybinds = {
       ...this.userKeybinds,
+      ...Object.fromEntries(hidden.map((k) => [k, { value: "Null", key: "" }])),
       [action]: { value: value, key: key },
     };
     this.userSettings.setKeybinds(this.userKeybinds);
