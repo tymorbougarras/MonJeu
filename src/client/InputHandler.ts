@@ -1592,6 +1592,7 @@ export class InputHandler {
         event.shiftKey ||
         this.gameView.inSpawnPhase() || // No Radial Menu during spawn phase, only spawn point selection
         this.uiState.ghostStructure !== null || // Block radial menu on left click if building
+        armedOrder(this.uiState) !== null || // The click places the order
         this.gameView.config().gameConfig().tutorial === true // The tutorial teaches the click that attacks
       ) {
         this.eventBus.emit(new MouseUpEvent(event.x, event.y));
