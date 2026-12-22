@@ -21,6 +21,7 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
+import { leftoverCaptor, LEFTOVER_MAX_TILES } from "./Leftovers";
 
 const TICKS_PER_CLUSTER_CALC = 20;
 
@@ -228,6 +229,52 @@ export class PlayerExecution implements Execution {
       areas?.territoryFallout ?? [false],
       areas?.maxTerritoryArea ?? 0,
     );
+
+    // Pass 3 (SovNation): the crumbs an invasion leaves along the water
+    if (areas !== null) {
+      this.executeLeftoverPass(
+        clusters,
+        largestIndex,
+        areas.clusterTileTIds,
+        areas.territoryAreas,
+      );
+    }
+  }
+
+  /**
+   * SovNation: hands over the small pieces of land that Leftovers.ts gives
+   * to an invader. The main piece never goes this way: a country's last land
+   * takes an attack.
+   */
+  private executeLeftoverPass(
+    clusters: readonly TileRef[][],
+    largestIndex: number,
+    clusterTileTIds: readonly Int32Array[],
+    territoryAreas: readonly number[],
+  ): void {
+    // Pieces seen, by territory id: 0 is no territory.
+    const seen = new Set<number>([0, ...clusterTileTIds[largestIndex]]);
+    for (let i = 0; i < clusters.length; i++) {
+      const cluster = clusters[i];
+      const tIds = clusterTileTIds[i];
+      for (let j = 0; j < cluster.length; j++) {
+        const tId = tIds[j];
+        if (seen.has(tId)) continue;
+        seen.add(tId);
+        if (territoryAreas[tId] > LEFTOVER_MAX_TILES) continue;
+        // Empty when an earlier pass took the piece.
+        const piece = this.floodFillWithGen(
+          this.bumpGeneration(),
+          this.traversalState().visited,
+          [cluster[j]],
+          false,
+          (tile) => this.map.ownerID(tile) === this.player.smallID(),
+        );
+        const captor = leftoverCaptor(this.mg, this.player, piece);
+        if (captor === null) continue;
+        for (const tile of piece) captor.conquer(tile);
+      }
+    }
   }
 
   private executeSecondaryPass(
