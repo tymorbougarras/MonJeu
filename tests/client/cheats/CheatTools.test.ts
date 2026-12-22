@@ -112,6 +112,25 @@ describe("setting something down", () => {
     expect(tag()!.dataset.kind).toBe("good");
     expect(tag()!.textContent).toContain("France");
   });
+
+  it("never writes under the panel", () => {
+    const { classList, style } = document.body;
+    const left = () => Number(/\((-?\d+)px/.exec(tag()!.style.transform)![1]);
+    vi.stubGlobal("innerWidth", 400);
+    style.setProperty("--sov-cheats-w", "250px");
+    tools.arm(warships);
+    place.eventBus.emit(new MouseMoveEvent(50, 20));
+    desk.tick();
+    vi.spyOn(tag()!, "offsetWidth", "get").mockReturnValue(100);
+    place.eventBus.emit(new MouseMoveEvent(50, 20));
+    expect(left()).toBe(72);
+    classList.add("sov-cheats-docked");
+    place.eventBus.emit(new MouseMoveEvent(50, 20));
+    expect(left()).toBe(-68);
+    classList.remove("sov-cheats-docked");
+    style.removeProperty("--sov-cheats-w");
+    vi.unstubAllGlobals();
+  });
 });
 
 describe("the brush", () => {

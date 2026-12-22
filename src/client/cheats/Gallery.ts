@@ -44,7 +44,7 @@ export const GALLERY: readonly {
       ["emp_launch", "war/emp-launch"],
       ["sam_launch", "war/sam-launch"],
       ["shot_down", "war/intercept"],
-      ["emp_stopped", "war/intercept"],
+      ["emp_stopped", "war/emp-stopped"],
     ],
   },
   {

@@ -721,7 +721,13 @@ export class CheatTools {
     this.tag.classList.toggle("is-away", over !== null && !isMap(over));
     const w = this.tag.offsetWidth;
     const h = this.tag.offsetHeight;
-    const x = p.x + 22 + w > window.innerWidth - EDGE ? p.x - 18 - w : p.x + 22;
+    // The panel, when it holds the edge, lies over the tag (CheatConsole).
+    const { classList, style } = document.body;
+    const panel = classList.contains("sov-cheats-docked")
+      ? parseFloat(style.getPropertyValue("--sov-cheats-w")) || 0
+      : 0;
+    const right = window.innerWidth - EDGE - panel;
+    const x = p.x + 22 + w > right ? p.x - 18 - w : p.x + 22;
     const y = Math.max(EDGE, p.y - h - 6);
     this.tag.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
   }

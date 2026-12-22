@@ -153,6 +153,7 @@ describe("PlayerInfoOverlay", () => {
     const ship = {
       isActive: () => true,
       type: () => UnitType.Warship,
+      secondsOff: () => 0,
       tile: () => 42,
       owner: () => hovered,
     };
