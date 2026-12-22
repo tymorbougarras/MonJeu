@@ -520,7 +520,12 @@ export class GPURenderer {
       this.placesPass.materials(),
       mapW,
       mapH,
-      styleAt,
+      {
+        ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
+        styleAt,
+        knowledge: () => this.effects.knowledge,
+        brush: (x, y, concern) => this.effects.brush(x, y, concern),
+      },
     );
     this.armyTintPass = new ArmyTintPass(gl, this.res.tileTex, mapW, mapH);
 
@@ -569,6 +574,7 @@ export class GPURenderer {
       this.defenseCoveragePass.markTileDirty(x, y);
       this.effects.tileTaken(x, y, prevOwner, newOwner);
       this.placesPass.tileTaken(x, y);
+      this.bridgePass.tileTaken(x, y, prevOwner, newOwner);
     });
     // Territory fill darkens on interior tiles defended by a same-owner post;
     // borderTex lets the fill skip border tiles (those get the checkerboard).
@@ -1078,10 +1084,10 @@ export class GPURenderer {
     this.frameTick++;
     this.unitPass.setFrameTick(this.frameTick);
     this.unitPass.updateUnits(units, gameTick);
-    this.bridgePass.update(units);
     if (gameTick !== this.effectsTick) {
       this.effectsTick = gameTick;
       this.effects.tick(units, gameTick);
+      this.bridgePass.update(units, gameTick);
       this.placesPass.tick(gameTick);
       this.globePass?.tick(units);
     }
@@ -1850,6 +1856,7 @@ export class GPURenderer {
       cam,
       this.screenZoom(),
       this.nightCompositePass.daylight(this.isLightCompositingActive()),
+      this.gameSeconds(),
     );
     if (pe.falloutBloom && this.lights)
       this.bloomPass.draw(cam, this.frameTick);

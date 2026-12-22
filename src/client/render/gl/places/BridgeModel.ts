@@ -3,40 +3,82 @@
  * planks between two steel trusses, on concrete piers, a ramp at each end. It
  * is modelled like the buildings of place_kit.py and seen the same way: from
  * above, a little from the south, the sun up-left. A bridge may turn any way,
- * so it is worked out here rather than drawn into the atlas.
+ * and comes in pieces, so it is worked out here rather than drawn into the
+ * atlas.
  */
 
+import { PLANKS } from "../effects/bridgeTimes";
 import { material } from "./Paints";
 import { PX } from "./PlaceAtlas";
 
-/** What a bridge looks like right now. */
+/** What stands of it right now. */
 export interface BridgeLook {
   /** From its own bank to the other, in tiles. */
   dx: number;
   dy: number;
+  /** Piers that stand, from its own bank, and how much of the next. */
+  piers: number;
+  /** How far the steel has come from its own bank, atlas pixels. */
+  steel: number;
+  /** Planks laid, of PLANKS. */
+  planks: number;
+  /** Planks blown out by a strike, not laid again yet. */
+  holes: number;
+  /** 0 whole, 1 snapped, 2 sagging, 3 its middle is in the water. */
+  broken: number;
+  /** Whether the far ramp is there. */
+  across: boolean;
 }
 
-export interface BridgePicture {
+/** A bridge that is done and open. */
+export function wholeBridge(dx: number, dy: number): BridgeLook {
+  return {
+    dx,
+    dy,
+    piers: Infinity,
+    steel: Infinity,
+    planks: PLANKS,
+    holes: 0,
+    broken: 0,
+    across: true,
+  };
+}
+
+/** Where things are on a bridge's picture, atlas pixels. */
+export interface BridgeRoom {
   w: number;
   h: number;
   /** The middle of its own bank's tile, from the picture's top left corner. */
   foot: readonly [number, number];
-  /** Material x 4 and light, a pixel, like the place atlas. */
-  data: Uint8Array;
+  /** From bank to bank: how long, and which way. */
+  long: number;
+  ux: number;
+  uy: number;
+}
+
+export interface BridgePicture extends BridgeRoom {
+  /** What each pixel is made of (Paints.ts), 0 nothing. */
+  mat: Uint8Array;
+  /** The light on it, 0..1. */
+  lit: Float32Array;
+  /** How far south stands what is seen there: hides what is behind. */
+  south: Float32Array;
 }
 
 /** How high the deck lies over the water, and the trusses over the deck. */
-const DECK = 6;
+export const DECK = 8;
 const TRUSS = 5;
-/** Half the planks, the truss beside them, half a ramp's masonry. */
-const PLANKS = 7;
+/** Half the planks and the dark rail beside them, the truss, half a ramp. */
+export const LANE = 6;
+const RAIL = 7;
 const SIDE = 9;
-const BANK = 11;
+const BANK = 13;
 /** A ramp: from this far behind the middle of its bank to this far over. */
-const RAMP = 10;
+export const RAMP = 10;
 const LIP = 3;
-/** From one pier, and one post of the truss, to the next. */
-const PIERS = 18;
+/** From one pier to the next, at most, and from one post to the next. */
+const PIERS = 32;
+const PIER_THICK = 2.5;
 const POSTS = 6;
 const HIGH = DECK + TRUSS + 1;
 
@@ -48,114 +90,204 @@ const FRONT = 0.4;
 
 const M = {
   shadow: material("shadow"),
-  main: material("main"),
-  side: material("side"),
   concrete: material("concrete"),
   asphalt: material("asphalt"),
   wood: material("wood"),
   steel: material("steel"),
-  white: material("white"),
-  lamp: material("window"),
   hazard: material("hazard"),
 };
+/** The two bands: the colours of whoever holds each bank (bridge.frag.glsl). */
+export const OWN = 64;
+export const NEAR = 0;
+export const FAR = 1;
+export const ONE = 2;
+export const OTHER = 3;
 
-/** What is there `s` pixels along, `t` across and `z` up; 0: nothing. */
-function stuff(s: number, t: number, z: number, long: number): number {
-  const a = Math.abs(t);
-  if (a > BANK || z < 0 || z > HIGH) return 0;
-  // Both ends are alike.
-  const e = Math.min(s, long - s);
-  if (e < -RAMP) return 0;
-  if (e <= LIP) {
-    // The ramp climbs between two low walls.
-    const up = Math.min(DECK, Math.ceil(((e + RAMP) / (RAMP - 1)) * DECK));
-    if (a <= PLANKS) {
-      if (z >= up) return 0;
-      return e > -3 && e <= -0.5 ? M.main : M.asphalt;
-    }
-    const wall = e > -3 ? DECK + 2 : up + 1;
-    return z < wall ? M.concrete : 0;
-  }
-  if (z < DECK - 2) {
-    if (a > SIDE - 1) return 0;
-    const from = Math.abs(
-      ((((s - long / 2) % PIERS) + PIERS * 1.5) % PIERS) - PIERS / 2,
-    );
-    return from < 1.5 ? M.concrete : 0;
-  }
-  if (z < DECK) {
-    if (a > SIDE) return 0;
-    return z === DECK - 1 && a <= PLANKS ? M.wood : M.steel;
-  }
-  if (a <= PLANKS || a > SIDE) return 0;
-  // The truss: a low chord, a high one, posts and braces between them.
-  const up = z - DECK;
-  if (up === 0) return M.steel;
-  const over = e - LIP;
-  if (up === TRUSS) return over >= POSTS - 1 ? M.steel : 0;
-  if (up > TRUSS) return 0;
-  if (over < POSTS - 1) return Math.abs(over - up) < 1 ? M.steel : 0;
-  const in_ = (((s - long / 2) % POSTS) + POSTS) % POSTS;
-  return in_ < 1 ? M.steel : 0;
+/** Where the piers stand, from its own bank. */
+export function piersOf(long: number): number[] {
+  const open = long - 2 * LIP;
+  const n = open < 16 ? 0 : Math.max(1, Math.round(open / PIERS));
+  return Array.from({ length: n }, (_, i) => LIP + ((i + 1) * open) / (n + 1));
 }
 
-export function bridgePicture(look: BridgeLook): BridgePicture {
-  const ex = look.dx * PX;
-  const ey = look.dy * PX;
+/** How high the way lies `s` pixels along a whole bridge. */
+export function wayUp(s: number, long: number): number {
+  const e = Math.min(s, long - s);
+  if (e >= -1) return DECK;
+  return Math.max(1, Math.ceil(((e + RAMP) / (RAMP - 1)) * DECK));
+}
+
+export function bridgeRoom(dx: number, dy: number): BridgeRoom {
+  const ex = dx * PX;
+  const ey = dy * PX;
   const long = Math.hypot(ex, ey);
-  const ux = ex / long;
-  const uy = ey / long;
-  const pad = BANK + RAMP + 3;
+  const pad = Math.ceil(Math.hypot(RAMP, BANK)) + 2;
   const x0 = Math.floor(Math.min(0, ex) - pad);
-  const y0 = Math.floor(Math.min(0, ey) - pad - HIGH);
-  const w = Math.ceil(Math.max(0, ex) + pad + 5) - x0;
-  const h = Math.ceil(Math.max(0, ey) + pad + 5) - y0;
+  const y0 = Math.floor(Math.min(0, ey) - pad - HIGH - 2);
+  return {
+    w: Math.ceil(Math.max(0, ex) + pad + 5) - x0,
+    h: Math.ceil(Math.max(0, ey) + pad + 6) - y0,
+    foot: [-x0, -y0],
+    long,
+    ux: ex / long,
+    uy: ey / long,
+  };
+}
+
+/** Its parts, for one look. */
+class Model {
+  private readonly piers: readonly number[];
+  /** The middle hangs down between these two, once it breaks. */
+  private readonly cut: number;
+  private readonly bay: number;
+  private readonly hole: number;
+
+  constructor(
+    private readonly look: BridgeLook,
+    private readonly long: number,
+  ) {
+    this.piers = piersOf(long);
+    this.cut = [0, 1.5, 2.5, Math.max(4, long * 0.17)][look.broken];
+    this.bay = (long - 2 * LIP) / PLANKS;
+    this.hole = Math.floor(PLANKS / 2);
+  }
+
+  /** What is there `s` pixels along, `t` across and `z` up; 0: nothing. */
+  at(s: number, t: number, z: number): number {
+    const a = Math.abs(t);
+    if (a > BANK || z < 0 || z > HIGH) return 0;
+    const { long } = this;
+    const e = Math.min(s, long - s);
+    if (e < -RAMP) return 0;
+    if (e <= LIP) return this.ramp(s, a, z, e);
+    if (z < DECK - 2) {
+      const pier = this.pier(s, a, z);
+      if (pier !== 0 || this.look.broken < 2) return pier;
+    }
+    return this.span(s, a, z + this.sunk(s), e);
+  }
+
+  /** How far the deck hangs down there. */
+  private sunk(s: number): number {
+    const { broken } = this.look;
+    if (broken < 2) return 0;
+    const off = Math.abs(s - this.long / 2);
+    // What is left of each half leans from its last pier into the water.
+    const from = this.long / 2 - LIP;
+    const lean = 1 - (off - this.cut) / Math.max(1, from - this.cut);
+    if (broken === 2) return Math.round(3 * Math.max(0, 1 - off / from));
+    return Math.round((DECK + 1) * Math.max(0, lean) ** 1.6);
+  }
+
+  private ramp(s: number, a: number, z: number, e: number): number {
+    if (s > this.long / 2 && !this.look.across) return 0;
+    // The way climbs between two low walls, under a band of colour.
+    const up = wayUp(s, this.long);
+    if (a <= RAIL) {
+      if (z >= up) return 0;
+      const band = e > -3 && e <= 0.5;
+      const end = s < this.long / 2 ? NEAR : FAR;
+      return band ? OWN + end * 4 : M.asphalt;
+    }
+    const wall = e > -4 ? DECK + 2 : up + 1;
+    return z < wall ? M.concrete : 0;
+  }
+
+  private pier(s: number, a: number, z: number): number {
+    if (a > SIDE) return 0;
+    for (let i = 0; i < this.piers.length; i++) {
+      const off = Math.abs(s - this.piers[i]);
+      if (off > PIER_THICK + 1) continue;
+      const built = (this.look.piers - i) * (DECK - 2);
+      // A wider foot, in the water.
+      if (off > PIER_THICK && z > 0) return 0;
+      return z < built ? M.concrete : 0;
+    }
+    return 0;
+  }
+
+  private span(s: number, a: number, z: number, e: number): number {
+    const { look, long } = this;
+    if (a > SIDE || z < DECK - 2 || s > look.steel) return 0;
+    if (Math.abs(s - long / 2) < this.cut) return 0;
+    // Its head, while it is pushed over the water.
+    const steel = s > look.steel - 3 ? M.hazard : M.steel;
+    if (z < DECK) {
+      if (a > RAIL) return steel;
+      const bay = Math.min(PLANKS - 1, Math.floor((s - LIP) / this.bay));
+      const off = Math.abs(bay - this.hole);
+      const laid =
+        bay < look.planks && (look.holes === 0 || off > look.holes - 1);
+      if (laid) return a > LANE ? M.steel : z === DECK - 1 ? M.wood : steel;
+      // Only the beams it will lie on.
+      const beam = (((s - LIP) % POSTS) + POSTS) % POSTS;
+      return beam < 1.6 && z === DECK - 2 ? steel : 0;
+    }
+    if (a <= RAIL) return 0;
+    // The truss: a low chord, a high one, posts and braces between them.
+    const up = z - DECK;
+    const over = e - LIP;
+    if (up === 0) return steel;
+    if (up === TRUSS) return over >= POSTS - 1 ? steel : 0;
+    if (up > TRUSS) return 0;
+    if (over < POSTS - 1) return Math.abs(over - up) < 1 ? steel : 0;
+    const in_ = (((s - long / 2) % POSTS) + POSTS) % POSTS;
+    return in_ < 1 ? steel : 0;
+  }
+}
+
+/** Draws it: the same look always gives the same pixels. */
+export function bridgePicture(look: BridgeLook): BridgePicture {
+  const room = bridgeRoom(look.dx, look.dy);
+  const { w, h, foot, long, ux, uy } = room;
+  const model = new Model(look, long);
   const at = (x: number, y: number, z: number) =>
-    stuff(x * ux + y * uy, y * ux - x * uy, z, long);
+    model.at(x * ux + y * uy, y * ux - x * uy, z);
 
   const mat = new Uint8Array(w * h);
   const lit = new Float32Array(w * h);
-  const shade = new Uint8Array(w * h);
+  const south = new Float32Array(w * h).fill(-1e6);
   for (let row = 0; row < h; row++) {
     for (let col = 0; col < w; col++) {
-      const x = col + x0 + 0.5;
-      const y = row + y0 + 0.5;
+      const x = col - foot[0] + 0.5;
+      const y = row - foot[1] + 0.5;
       const i = row * w + col;
       // Down the line of sight, from above and the south.
       for (let z = HIGH; z >= 0; z--) {
         const m = at(x, y + z, z);
         if (m === 0) continue;
         mat[i] = m;
+        south[i] = y + z;
         // A step down of one, as on a ramp, is a slope and not a wall.
         lit[i] =
           at(x, y + z, z + 1) === 0 ||
           (at(x, y + z + 1, z) === 0 && at(x, y + z + 1, z - 1) !== 0)
-            ? lightOn(at, x, y + z, z, m, x * ux + (y + z) * uy)
+            ? lightOn(
+                at,
+                x,
+                y + z,
+                z,
+                m,
+                x * ux + (y + z) * uy,
+                y * ux - x * uy,
+              )
             : FRONT;
         break;
       }
       if (mat[i] !== 0) continue;
       for (let z = 1; z <= DECK; z += 0.5) {
-        if (at(x - z * 0.55, y - z * 0.68, Math.floor(z)) !== 0) {
-          shade[i] = 1;
-          break;
-        }
+        if (at(x - z * 0.55, y - z * 0.68, Math.floor(z)) === 0) continue;
+        mat[i] = M.shadow;
+        break;
       }
     }
   }
   outline(mat, lit, w, h);
-
-  const data = new Uint8Array(w * h * 2);
   for (let i = 0; i < w * h; i++) {
-    if (mat[i] === 0) {
-      if (shade[i] === 1) data[i * 2] = M.shadow * 4;
-      continue;
-    }
-    data[i * 2] = mat[i] * 4;
     const k = Math.min(1, Math.max(0, lit[i]));
-    data[i * 2 + 1] = Math.round((Math.round(k * SHADES) / SHADES) * 255);
+    lit[i] = Math.round(k * SHADES) / SHADES;
   }
-  return { w, h, foot: [-x0, -y0], data };
+  return { ...room, mat, lit, south };
 }
 
 type At = (x: number, y: number, z: number) => number;
@@ -168,11 +300,20 @@ function lightOn(
   z: number,
   m: number,
   s: number,
+  t: number,
 ): number {
+  if (m === M.wood) {
+    // No two planks weathered alike.
+    const plank = Math.floor(s / 2.5);
+    return ROOF + 0.05 + 0.2 * (((plank * 37 + plank * plank * 11) % 7) / 6);
+  }
+  if (m === M.asphalt || m >= OWN) return ROOF;
+  if (m === M.steel) {
+    // The rails along the planks are dark, the trusses catch the sun.
+    if (z < DECK && Math.abs(t) < SIDE - 1) return 0.18;
+    return z > DECK ? ROOF + RIM : ROOF - 0.04;
+  }
   let light = ROOF;
-  // One plank is not the next.
-  if (m === M.wood) return light + (Math.floor(s / 2) & 1 ? 0.06 : 0.2);
-  if (m === M.asphalt || m === M.main) return light;
   if (at(x - 1, y, z) === 0 || at(x, y - 1, z) === 0) light += RIM;
   else if (at(x + 1, y, z) === 0 || at(x, y + 1, z) === 0) light -= RIM / 2;
   return light;
@@ -181,17 +322,18 @@ function lightOn(
 /** As place_kit.py: each edge is the darkest shade of what it borders. */
 function outline(mat: Uint8Array, lit: Float32Array, w: number, h: number) {
   const was = mat.slice();
+  const solid = (i: number) => was[i] !== 0 && was[i] !== M.shadow;
   for (let y = 1; y < h - 1; y++) {
     for (let x = 1; x < w - 1; x++) {
       const i = y * w + x;
-      if (was[i] !== 0) continue;
+      if (solid(i)) continue;
       for (const [by, light] of [
         [-w, 0],
         [-1, 0],
         [1, 0.14],
         [w, 0.2],
       ]) {
-        if (was[i + by] === 0) continue;
+        if (!solid(i + by)) continue;
         mat[i] = was[i + by];
         lit[i] = light;
         break;

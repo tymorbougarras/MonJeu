@@ -1,14 +1,20 @@
 #version 300 es
 precision highp float;
 
-uniform sampler2D uPicture;   // material x 4, light (BridgeModel.ts)
+uniform sampler2D uPicture;   // material, light (BridgeLife.ts)
 uniform sampler2D uPaints;    // materials across, styles down
 uniform sampler2D uPalette;   // countries: row 0 land, row 1 border
-uniform float uOwner;
+uniform vec4 uWho;            // who holds its bank and the other, who comes from each
 uniform int uStyle;
 uniform float uNear;          // 1 the picture, 0 the bar
 uniform vec4 uEnds;           // its two banks (tiles)
 uniform float uPixel;         // side of a pixel of the bar (tiles)
+uniform float uLaid;          // how much of it is there (tiles)
+uniform float uGap;           // half the hole in its middle (tiles)
+uniform float uShut;          // 1 nobody may cross
+uniform vec2 uOut;            // what of it those from its own bank fill: from, to
+uniform vec2 uBack;           // and those from the other
+uniform float uShows;
 
 in vec2 vAt;
 in vec2 vTile;
@@ -21,25 +27,34 @@ vec3 byNight(vec3 c) {
   return mix(clamp(moon, 0.0, 1.0), c, vDay);
 }
 
-vec3 owned(float row) {
-  return texture(uPalette, vec2((uOwner + 0.5) / float(PALETTE_SIZE), row)).rgb;
+// The colour of one of uWho's four; nobody's land is sand.
+vec3 owned(int who) {
+  float id = uWho[who];
+  if (id < 0.5) return vec3(0.78, 0.7, 0.58);
+  return texture(uPalette, vec2((id + 0.5) / float(PALETTE_SIZE), 0.25)).rgb;
+}
+// An army is the dark shade of its country, as on the land.
+vec3 army(int who) {
+  return owned(who) * 0.5;
 }
 
-// As standing.frag.glsl: one light and one breath of the owner's colour over
-// everything a country builds.
+// As standing.frag.glsl: the same light on everything a country builds.
 vec4 paint(vec2 at) {
   ivec2 size = textureSize(uPicture, 0);
   ivec2 p = ivec2(floor(at));
   if (any(lessThan(p, ivec2(0))) || any(greaterThanEqual(p, size))) return vec4(0.0);
   vec2 texel = texelFetch(uPicture, p, 0).rg * 255.0;
-  int m = int(texel.r / 4.0 + 0.5);
+  int m = int(texel.r + 0.5);
   if (m == 0) return vec4(0.0);
-  if (m == M_SHADOW) return vec4(0.05, 0.08, 0.2, 0.3);
+  if (m == M_SHADOW) return vec4(0.04, 0.03, 0.07, 0.34);
   float k = texel.g / 255.0;
-  vec3 land = owned(0.25);
-  vec3 c = m == M_MAIN ? land
-         : m == M_SIDE ? owned(0.75)
-         : mix(texelFetch(uPaints, ivec2(m, uStyle), 0).rgb, land, 0.1);
+  vec3 c;
+  if (m >= OWN) {
+    int who = (m - OWN) >> 2;
+    c = ((m - OWN) & 3) == 0 ? owned(who) : army(who);
+  } else {
+    c = texelFetch(uPaints, ivec2(m, uStyle), 0).rgb;
+  }
   if (m == M_WINDOW && vDay < 0.55) return vec4(1.0, 0.88, 0.56, 1.0);
   c = k <= 0.5 ? c * mix(vec3(0.42, 0.38, 0.55), vec3(1.0), k * 2.0)
                : mix(c, vec3(1.0), (k - 0.5) * 1.1);
@@ -55,8 +70,12 @@ vec4 bar() {
   float s = dot(p - uEnds.xy, u);
   float t = abs(dot(p - uEnds.xy, vec2(-u.y, u.x)));
   float half_ = max(0.9, uPixel);
-  if (s < -0.6 || s > len + 0.6 || t > half_ + uPixel) return vec4(0.0);
-  vec3 c = t > half_ ? vec3(0.2, 0.17, 0.25) : vec3(0.86, 0.8, 0.72);
+  if (s < -0.6 || s > min(uLaid, len) + 0.6 || t > half_ + uPixel) return vec4(0.0);
+  if (abs(s - len * 0.5) < uGap) return vec4(0.0);
+  vec3 c = t > half_ ? vec3(0.2, 0.17, 0.25)
+         : s > uOut.x && s < uOut.y ? army(2) * 1.15
+         : s > uBack.x && s < uBack.y ? army(3) * 1.15
+         : vec3(0.86, 0.8, 0.72) * (1.0 - 0.45 * uShut);
   return vec4(byNight(c), 1.0);
 }
 
@@ -82,5 +101,5 @@ void main() {
     sum += near * uNear;
   }
   if (sum.a < 0.01) discard;
-  fragColor = vec4(sum.rgb / sum.a, min(sum.a, 1.0));
+  fragColor = vec4(sum.rgb / sum.a, min(sum.a, 1.0) * uShows);
 }
