@@ -52,6 +52,8 @@ const HYDROGEN_WEIGHT: Record<Difficulty, number> = {
 };
 /** Only nations that earn a hydrogen bomb in this many minutes save up for one. */
 const HYDROGEN_REACH_MINUTES = 6;
+/** Same for one at the leader; the others go on with atom bombs. */
+const LEADER_HYDROGEN_REACH_MINUTES = 4;
 /** Cities it has before it thinks of a silo. */
 const CITIES_BEFORE_SILO = 3;
 /** A first silo, or SAM launcher, that takes longer than this many minutes of income to pay for waits. */
@@ -163,11 +165,21 @@ export class NationSavings implements NukeFund {
     );
   }
 
-  /** The gold a bomb of this type leaves alone: what is set aside for something else, or for the leader. */
-  keptFromBombs(type: NukeType): Gold {
-    return this.goalType === BOMBS || this.savesForBomb(type)
-      ? 0n
-      : this.nukeFund();
+  /**
+   * The gold a bomb of this type leaves alone: what is set aside for something
+   * else, or for the leader. Atom bombs at the leader spare it too when a
+   * hydrogen bomb is within reach: they used to eat every one of those funds.
+   */
+  keptFromBombs(type: NukeType, atLeader = false): Gold {
+    const free =
+      atLeader && this.forLeader
+        ? type === UnitType.HydrogenBomb ||
+          this.priceWithinReach(
+            UnitType.HydrogenBomb,
+            LEADER_HYDROGEN_REACH_MINUTES,
+          ) === 0n
+        : this.goalType === BOMBS || this.savesForBomb(type);
+    return free ? 0n : this.nukeFund();
   }
 
   /** Whether it saves up for a bomb of this very type, for anyone it likes. */

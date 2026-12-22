@@ -289,13 +289,23 @@ describe("What nations save up for", () => {
 
     // Its fund is for that bomb alone, atom bombs and ships leave it be.
     nation.addGold(price * 2n);
-    earned.mockReturnValue(nation.goldEarned() + price * 10n);
+    earned.mockReturnValue(nation.goldEarned() + price * 1000n);
     savings.update(0n, true);
     expect(savings.goal()).toBe(UnitType.HydrogenBomb);
     expect(savings.nukeFund()).toBe(price);
     expect(savings.savesForBomb(UnitType.HydrogenBomb)).toBe(true);
     expect(savings.keptFromBombs(UnitType.HydrogenBomb)).toBe(0n);
     expect(savings.keptFromBombs(UnitType.AtomBomb)).toBe(price);
+
+    // At a leader, atom bombs leave the fund alone only if a hydrogen bomb is near.
+    savings.update(price, true);
+    expect(savings.keptFromBombs(UnitType.HydrogenBomb, true)).toBe(0n);
+    expect(savings.keptFromBombs(UnitType.AtomBomb, true)).toBe(price);
+    ticks.mockReturnValue(now * 100_000);
+    expect(savings.keptFromBombs(UnitType.AtomBomb, true)).toBe(0n);
+    expect(savings.keptFromBombs(UnitType.AtomBomb)).toBe(price);
+    ticks.mockReturnValue(now);
+    savings.update(0n, true);
 
     // Saved with the game, then launched: on to the next goal.
     const again = new NationSavings(new PseudoRandom(3), game, nation);

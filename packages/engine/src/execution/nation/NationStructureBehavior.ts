@@ -1212,8 +1212,8 @@ export class NationStructureBehavior implements NukeFund {
     return this.savings.nukeFund();
   }
 
-  keptFromBombs(type: NukeType): Gold {
-    return this.savings.keptFromBombs(type);
+  keptFromBombs(type: NukeType, atLeader = false): Gold {
+    return this.savings.keptFromBombs(type, atLeader);
   }
 
   savesForBomb(type: NukeType): boolean {

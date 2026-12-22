@@ -88,6 +88,9 @@ const MIN_BLAST_COVERAGE: Record<NukeType, number> = {
   [UnitType.HydrogenBomb]: 0.4,
 };
 
+/** On Easy & Medium, the most of a hydrogen blast's rim that may lie on the land of someone else than its target. */
+const SPILL_OVER_SHARE = 0.15;
+
 /** Tile score bonus for a blast that hits nothing but enemy land. */
 const FULL_BLAST_COVERAGE_VALUE = 50_000;
 
@@ -261,11 +264,11 @@ export class NationNukeBehavior {
 
     // Only the runaway leader gets the gold set aside for it
     const gold = this.player.gold();
-    const othersGold = (type: NukeType) =>
-      gold - (this.nukeFund?.keptFromBombs(type) ?? 0n);
-    const nukeTypes = this.nukeTypesToTry(othersGold);
+    const budget = (atLeader: boolean) => (type: NukeType) =>
+      gold - (this.nukeFund?.keptFromBombs(type, atLeader) ?? 0n);
+    const nukeTypes = this.nukeTypesToTry(budget(false));
     const leaderNukeTypes =
-      leader === null ? [] : this.nukeTypesToTry(() => gold);
+      leader === null ? [] : this.nukeTypesToTry(budget(true));
     if (nukeTypes.length === 0 && leaderNukeTypes.length === 0) {
       return;
     }
@@ -280,13 +283,20 @@ export class NationNukeBehavior {
         if (i === 0 && exempt.length === 0) return;
         continue;
       }
-      const types = target === leader ? leaderNukeTypes : nukeTypes;
+      const types = this.sparesHydrogenBombs(target)
+        ? this.nukeTypesToTry(budget(target === leader), false)
+        : target === leader
+          ? leaderNukeTypes
+          : nukeTypes;
       if (types.length === 0) continue;
       if (!held) salvoTarget ??= target;
       const launched = this.tryNuke(target, types, silos, incoming);
       if (launched !== null) {
         if (target === leader) {
-          this.nukeFund?.spendNukeFund(this.cost(launched));
+          // One paid for with the rest of the gold leaves the fund as it is
+          if (this.nukeFund?.keptFromBombs(launched, true) === 0n) {
+            this.nukeFund.spendNukeFund(this.cost(launched));
+          }
         } else if (this.nukeFund?.savesForBomb(launched)) {
           this.nukeFund.spend(launched);
         }
@@ -301,7 +311,11 @@ export class NationNukeBehavior {
       this.maybeDestroyEnemySam(
         salvoTarget,
         incoming,
-        salvoTarget === leader ? gold : othersGold(UnitType.AtomBomb),
+        // No spot was worth the hydrogen bomb it could pay for: its gold opens the way
+        salvoTarget === leader &&
+          leaderNukeTypes.includes(UnitType.HydrogenBomb)
+          ? gold
+          : budget(salvoTarget === leader)(UnitType.AtomBomb),
         salvoTarget === leader,
       );
     }
@@ -314,6 +328,15 @@ export class NationNukeBehavior {
       this.attackBehavior.shouldAttack(target) &&
       // While saving up for a MIRV, Hard & Impossible only nuke back at players hitting them
       (!held || this.isHittingUs(target))
+    );
+  }
+
+  /** Easy keeps its hydrogen bombs off a person who does it no harm. */
+  private sparesHydrogenBombs(target: Player): boolean {
+    return (
+      target.type() === PlayerType.Human &&
+      this.game.config().gameConfig().difficulty === Difficulty.Easy &&
+      !this.isHittingUs(target)
     );
   }
 
@@ -388,13 +411,17 @@ export class NationNukeBehavior {
    * A nation rich enough for a hydrogen bomb every few minutes waits for it rather than spend its
    * gold on atom bombs, unless it is under attack.
    */
-  private nukeTypesToTry(budget: (type: NukeType) => Gold): NukeType[] {
+  private nukeTypesToTry(
+    budget: (type: NukeType) => Gold,
+    hydrogen = true,
+  ): NukeType[] {
     const config = this.game.config();
     const difficulty = config.gameConfig().difficulty;
     const types: NukeType[] = [];
     const hydrogenFund =
       this.nukeFund?.savesForBomb(UnitType.HydrogenBomb) ?? false;
     if (
+      hydrogen &&
       !config.isUnitDisabled(UnitType.HydrogenBomb) &&
       budget(UnitType.HydrogenBomb) >=
         (hydrogenFund
@@ -411,7 +438,7 @@ export class NationNukeBehavior {
       !config.isUnitDisabled(UnitType.AtomBomb) &&
       budget(UnitType.AtomBomb) >=
         this.getPerceivedNukeCost(UnitType.AtomBomb) &&
-      !this.waitsForHydrogenBomb(budget(UnitType.HydrogenBomb))
+      !(hydrogen && this.waitsForHydrogenBomb(budget(UnitType.HydrogenBomb)))
     ) {
       types.push(UnitType.AtomBomb);
     }
@@ -453,10 +480,11 @@ export class NationNukeBehavior {
       const rim = circleTiles(this.game, tile, range)
         // Add radius / 2 in case there is a piece of unwanted territory inside the outer radius that we miss.
         .concat(circleTiles(this.game, tile, Math.floor(range / 2)));
+      let strays = 0;
       for (const t of rim) {
-        if (!this.isValidNukeTile(t, nukeTarget)) {
-          continue outer;
-        }
+        if (this.isValidNukeTile(t, nukeTarget, nukeType)) continue;
+        if (!this.maySpillOver(t, nukeType)) continue outer;
+        if (++strays > rim.length * SPILL_OVER_SHARE) continue outer;
       }
       const spawnTile = this.player.canBuild(nukeType, tile);
       if (spawnTile === false) continue;
@@ -1123,15 +1151,29 @@ export class NationNukeBehavior {
     }
   }
 
-  private isValidNukeTile(t: TileRef, nukeTarget: Player | null): boolean {
-    const difficulty = this.game.config().gameConfig().difficulty;
+  /** Whether a blast that wide may brush t, on the land of someone else we don't spare. */
+  private maySpillOver(t: TileRef, nukeType: NukeType): boolean {
+    const owner = this.game.owner(t);
+    return (
+      nukeType === UnitType.HydrogenBomb &&
+      (!owner.isPlayer() || !sparesLandOf(this.player, owner))
+    );
+  }
+
+  private isValidNukeTile(
+    t: TileRef,
+    nukeTarget: Player | null,
+    nukeType: NukeType = UnitType.AtomBomb,
+  ): boolean {
+    const { difficulty } = this.game.config().gameConfig();
 
     const owner = this.game.owner(t);
     if (owner === nukeTarget) return true;
     switch (difficulty) {
       // Only the target's land (=> nuke away from the border) to reduce nuke usage
       case Difficulty.Easy:
-        return false;
+        // No country holds a whole hydrogen blast: that one may reach the sea
+        return nukeType === UnitType.HydrogenBomb && !owner.isPlayer();
       // Also TerraNullius (hit small players) and tribes
       case Difficulty.Medium:
         return !owner.isPlayer() || owner.type() === PlayerType.Bot;
