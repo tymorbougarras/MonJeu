@@ -238,20 +238,29 @@ export class SeaChart {
     levels: ByHalf,
     others: ClosedWater,
   ): { mini: GameMapImpl; changed: Set<TileRef> } {
-    const next = new Map<TileRef, number>();
-    this.eachChange(levels, others, (cell, bit, on) => {
-      const was = next.get(cell) ?? this.closed[cell];
-      next.set(cell, on ? was | bit : was & ~bit);
-    });
     const bytes = new Uint8Array(this.miniBytes);
     const changed = new Set<TileRef>();
-    for (const [cell, bits] of next) {
+    const settle = (cell: TileRef, bits: number) => {
       // Where it has thawed, nothing is broken any more: it is open anyway.
       const shut = isShut(bits);
-      if (shut === isShut(this.closed[cell]) || !this.hasWater(cell)) continue;
+      if (shut === isShut(this.closed[cell]) || !this.hasWater(cell)) return;
       changed.add(cell);
       const byte = this.miniTerrain[cell];
       bytes[cell] = shut && (byte & LAND) === 0 ? CLOSED : byte;
+    };
+    const turn = (was: number, bit: number, on: boolean) =>
+      on ? was | bit : was & ~bit;
+    if (others === this.others) {
+      // Only the winter moves: each cell changes once.
+      this.eachFrozen(levels, (cell, bit, on) =>
+        settle(cell, turn(this.closed[cell], bit, on)),
+      );
+    } else {
+      const next = new Map<TileRef, number>();
+      this.eachChange(levels, others, (cell, bit, on) =>
+        next.set(cell, turn(next.get(cell) ?? this.closed[cell], bit, on)),
+      );
+      for (const [cell, bits] of next) settle(cell, bits);
     }
     return { mini: this.mini.withTerrain(bytes), changed };
   }
@@ -294,33 +303,48 @@ export class SeaChart {
     levels: ByHalf,
     visit: (cell: TileRef, bit: number, on: boolean) => void,
   ): void {
-    const { frost, width, equator } = this.climate;
-    const w = this.mini.width();
-    const h = this.mini.height();
-    const across = Math.min(w, width);
-    const down = Math.min(h, this.climate.height);
     const { closed, levels: before } = this;
     for (const half of [0, 1] as const) {
-      const now = levels[half];
-      const was = before[half];
-      if (now === was) continue;
-      const lo = Math.min(now, was);
-      const hi = Math.max(now, was);
-      const freezes = now > was;
+      const freezes = levels[half] > before[half];
+      for (const cell of this.between(half, before[half], levels[half])) {
+        if (((closed[cell] & ICE) !== 0) !== freezes) visit(cell, ICE, freezes);
+      }
+    }
+  }
+
+  /** The last answers of between(), by half. */
+  private readonly bands: { lo: number; hi: number; cells: Uint32Array }[] = [];
+
+  /**
+   * The cells of that half of the Earth whose frost lies between two levels:
+   * those that freeze or thaw from one to the other. Asked twice in a row, by
+   * ahead() and by update() on the day.
+   */
+  private between(half: 0 | 1, was: number, now: number): Uint32Array {
+    const lo = Math.min(now, was);
+    const hi = Math.max(now, was);
+    const known = this.bands[half];
+    if (known !== undefined && known.lo === lo && known.hi === hi) {
+      return known.cells;
+    }
+    const cells: TileRef[] = [];
+    if (lo < hi) {
+      const { frost, width, height, equator } = this.climate;
+      const w = this.mini.width();
+      const across = Math.min(w, width);
+      const down = Math.min(this.mini.height(), height);
       const y1 = half === 0 ? Math.min(equator, down) : down;
       for (let y = half === 0 ? 0 : equator; y < y1; y++) {
         const row = y * width;
-        const cells = y * w;
         for (let x = 0; x < across; x++) {
           const f = frost[row + x];
-          if (f <= lo || f > hi) continue;
-          const cell = cells + x;
-          if (((closed[cell] & ICE) !== 0) !== freezes) {
-            visit(cell, ICE, freezes);
-          }
+          if (f > lo && f <= hi) cells.push(y * w + x);
         }
       }
     }
+    const band = { lo, hi, cells: Uint32Array.from(cells) };
+    this.bands[half] = band;
+    return band.cells;
   }
 
   private set(

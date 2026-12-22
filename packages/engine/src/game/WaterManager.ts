@@ -30,7 +30,7 @@ import { BFSGrid } from "../pathfinding/algorithms/BFS.Grid";
 import { ConnectedComponents } from "../pathfinding/algorithms/ConnectedComponents";
 import { PathFinder } from "../pathfinding/types";
 import { DebugSpan } from "../utilities/DebugSpan";
-import { ICE_LEAD, NextIce } from "./NextIce";
+import { ICE_LEAD, NextIce, WINTER_LEAD } from "./NextIce";
 import { type ClosedWater, NOTHING_CLOSED, SeaChart } from "./SeaChart";
 
 const WATER_GRAPH_REBUILD_INTERVAL = 20;
@@ -75,8 +75,8 @@ export class WaterManager {
   // convert land→water (components only grow/merge, never split), so
   // graph rebuilds skip the full-minimap flood fill.
   private _miniWaterCC: ConnectedComponents | null = null;
-  // Reusable minimap-sized BFS scratch for graph rebuilds (~20MB on
-  // large maps — allocated once instead of per rebuild).
+  // Reusable minimap-sized BFS scratch for the searches on the graphs (~20MB
+  // on large maps — allocated once and shared).
   private _builderBFS: BFSGrid | null = null;
   private _waterGraphVersion: number = 0;
   private _waterGraphDirty: boolean = false;
@@ -190,7 +190,6 @@ export class WaterManager {
       before ?? undefined,
       changed,
       this._miniWaterCC ?? undefined,
-      this._builderBFS ?? undefined,
     ).build();
   }
 
@@ -204,7 +203,6 @@ export class WaterManager {
       this.summerGraph ?? undefined,
       changed,
       this.summerSeas,
-      this._builderBFS ?? undefined,
     ).build();
   }
 
@@ -389,10 +387,7 @@ export class WaterManager {
     const season = seasonAt?.(currentTick) ?? null;
     if (season !== null) {
       this.freeze(season.ice, currentTick);
-      this.prepareIce(
-        seasonAt!(currentTick + ICE_LEAD)!.ice,
-        currentTick + ICE_LEAD,
-      );
+      this.prepareIce(currentTick, seasonAt!);
       this.openCracks(currentTick);
     }
     return changedTiles;
@@ -422,20 +417,28 @@ export class WaterManager {
     );
   }
 
-  /** Works ahead for the day the ice reaches `levels`: see NextIce. */
-  private prepareIce(levels: ByHalf, day: number): void {
+  /** Works ahead for the next day the ice moves: see NextIce. */
+  private prepareIce(
+    currentTick: number,
+    seasonAt: (tick: number) => Season | null,
+  ): void {
     const chart = this.chart;
     const graph = this._miniWaterGraph;
     if (chart === null || graph === null) return;
-    const closed = this.closedAt(day);
-    if (this.isLaid(levels, closed) || this._dirtyMiniTiles.size > 0) {
-      this.nextIce = null;
-      return;
+    if (this._dirtyMiniTiles.size === 0) {
+      for (let ticks = 1; ticks <= WINTER_LEAD; ticks++) {
+        const day = currentTick + ticks;
+        const levels = seasonAt(day)!.ice;
+        const closed = this.closedAt(day);
+        if (this.isLaid(levels, closed)) continue;
+        if (this.nextIce?.suits(levels, closed, graph) !== true) {
+          this.nextIce = new NextIce(chart, graph, levels, closed);
+        }
+        this.nextIce!.step(ticks);
+        return;
+      }
     }
-    if (this.nextIce?.suits(levels, closed, graph) !== true) {
-      this.nextIce = new NextIce(chart, graph, levels, closed);
-    }
-    this.nextIce!.step(this._builderBFS!);
+    this.nextIce = null;
   }
 
   /**
