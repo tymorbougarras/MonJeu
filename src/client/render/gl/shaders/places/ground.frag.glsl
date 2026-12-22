@@ -36,6 +36,9 @@ const int RUBBLE = 10;
 const int RUNWAY_UP = 11;
 const int POND = 12;
 const int BLOOM = 13;
+// How flowers grow (Plan.ts, Bed).
+const int BANDS = 1;
+const int MEADOW = 2;
 
 // 0..1, the same for the same quarter of a pixel. In whole numbers: there are
 // dozens of these to a pixel, and a sine is slow without a graphics card.
@@ -257,25 +260,6 @@ vec4 pond(vec2 px) {
   return vec4(c + glint * 0.16, 0.95);
 }
 
-// Lavender, tulips, sunflowers: whatever flowers there, in rows.
-vec4 flowers(vec2 px, float blur) {
-  vec4 n = nearest(px / 20.0, true);
-  vec2 heart = middleOf(n.xy) * 20.0;
-  if (!worked(heart, n.xy) || n.w * 20.0 < 1.2) discard;
-  float kind = dice(n.xy + 13.0);
-  float way = vDress == 1 ? 0.0 : dice(vec2(vSeed)) * 3.14159;
-  float across = dot(px, vec2(cos(way), sin(way)));
-  // Tulips come in bands of every colour.
-  vec3 c = paint(M_BLOOM);
-  if (vDress == 1) {
-    float band = mod(floor(across / 4.0) + floor(kind * 7.0), 4.0);
-    c = band < 1.0 ? c : band < 2.0 ? paint(M_HAZARD) : band < 3.0 ? paint(M_WHITE) : paint(M_RED);
-  }
-  float row = blur > 0.8 ? 0.66 : step(mod(floor(across), 4.0), 2.5);
-  c *= 0.92 + 0.2 * step(0.6, dice(floor(px)));
-  return vec4(mix(paint(M_LEAF) * 0.95, c, row * 0.85), 0.62);
-}
-
 // What time of its own year a piece of land is at, 0 in January: half a year
 // later in the south, and never quite when the next one is. Near the equator
 // each has its own. Below 0 in a game without seasons.
@@ -316,6 +300,49 @@ vec3 cereal(vec2 px, vec2 mine, vec2 heart, float size, float kind, float furrow
     return cut;
   }
   return turns(green, ripe, smoothstep(0.44, 0.56, when), px);
+}
+
+// Colza, tulips, lavender: whatever flowers there, in rows. It does for some
+// weeks a year only, a field a little before the next one; the rest of it, the
+// ground looks like what else is done there.
+vec4 flowers(vec2 px, float blur) {
+  vec4 n = nearest(px / 20.0, true);
+  vec2 heart = middleOf(n.xy) * 20.0;
+  if (!worked(heart, n.xy) || n.w * 20.0 < 1.2) discard;
+  float kind = dice(n.xy + 13.0);
+  float way = vDress == BANDS ? 0.0 : dice(vec2(vSeed)) * 3.14159;
+  float across = dot(px, vec2(cos(way), sin(way)));
+  // Tulips come in bands of every colour.
+  vec3 bloom = paint(M_BLOOM), c = bloom;
+  if (vDress == BANDS) {
+    float band = mod(floor(across / 4.0) + floor(kind * 7.0), 4.0);
+    c = band < 1.0 ? c : band < 2.0 ? paint(M_HAZARD) : band < 3.0 ? paint(M_WHITE) : paint(M_RED);
+  }
+  // What stands between the rows.
+  vec3 bed = paint(M_LEAF) * 0.95;
+  float when = monthOf(n.xy, heart);
+  if (when >= 0.0) {
+    // Lavender is a bush: it flowers in summer, and stays.
+    bool bush = bloom.b > bloom.r;
+    float spring = bush ? when - 0.2 : when;
+    vec3 green = mix(paint(M_GRASS), paint(M_LEAF), bush ? 0.9 : 0.5);
+    vec3 soil = paint(M_SOIL), idle = green;
+    if (bush) idle = mix(green, vec3(0.62, 0.66, 0.6), 0.35);
+    else if (vDress != MEADOW) {
+      // Cut early in summer, ploughed in autumn, sown again before the frost.
+      vec3 cut = vDress == BANDS ? soil : mix(mix(paint(M_HAY), soil, 0.4), vec3(0.8, 0.76, 0.66), 0.35);
+      vec3 shoots = mix(soil, green, 0.45);
+      idle = when < 0.25 ? turns(shoots, green, smoothstep(0.12, 0.22, when), px)
+        : when < 0.6 ? turns(green, cut, smoothstep(0.46, 0.5, when), px)
+        : when < 0.8 ? turns(cut, soil * 0.94, smoothstep(0.66, 0.74, when), px)
+        : turns(soil * 0.94, shoots, smoothstep(0.86, 0.96, when), px);
+      if (when > 0.48 || when < 0.16) bed = mix(idle, soil, 0.5);
+    }
+    c = turns(idle, c, smoothstep(0.23, 0.27, spring) * smoothstep(0.44, 0.4, spring), px);
+  }
+  float row = blur > 0.8 ? 0.66 : step(mod(floor(across), 4.0), 2.5);
+  c *= 0.92 + 0.2 * step(0.6, dice(floor(px)));
+  return vec4(mix(bed, c, row * 0.85), 0.62);
 }
 
 vec4 field(vec2 px, float blur) {

@@ -7,7 +7,7 @@
  * Lengths are atlas pixels, PX to a tile.
  */
 
-import { Dress, Ground, Wood } from "./Plan";
+import { Bed, Ground, Wood } from "./Plan";
 import { Lay } from "./Styles";
 
 /** How long people have lived there. */
@@ -52,7 +52,7 @@ export interface Spread {
   w: number;
   h: number;
   of?: string;
-  dress?: Dress | Lay | Wood;
+  dress?: Lay | Wood | Bed;
   /** Off the middle. */
   at?: readonly [number, number];
 }
@@ -116,7 +116,7 @@ const WOODS: Spread = { lay: Ground.Forest, w: 0, h: 0, dress: Wood.Joined };
 /** Whether it is a wood that joins those around it. */
 export const joins = (kind: Kind): boolean => kind.ages[0][1].includes(WOODS);
 const pond = (w: number, h: number): Spread => ({ lay: Ground.Pond, w, h });
-const bloom = (w: number, h: number, dress = Dress.Plain): Spread => ({
+const bloom = (w: number, h: number, dress = Bed.Sown): Spread => ({
   lay: Ground.Bloom,
   w,
   h,
@@ -314,13 +314,16 @@ const OWN = {
     ages: wild(one("oldtower"), some(["@tree"], 2, 4)),
   },
   flowers: { where: "plain", ages: settled(bloom(66, 52), homes(1, 1)) },
-  meadow: { where: "land", ages: wild(bloom(40, 32), some(["@tree"], 1, 3)) },
+  meadow: {
+    where: "land",
+    ages: wild(bloom(40, 32, Bed.Meadow), some(["@tree"], 1, 3)),
+  },
   tulips: {
     where: "plain",
     lived: true,
     ages: [
-      [Age.Settled, [bloom(72, 54, Dress.Lane), one("windmill")]],
-      [Age.Grown, [bloom(84, 60, Dress.Lane), one("windmill"), homes(1, 2)]],
+      [Age.Settled, [bloom(72, 54, Bed.Bands), one("windmill")]],
+      [Age.Grown, [bloom(84, 60, Bed.Bands), one("windmill"), homes(1, 2)]],
     ],
   },
   mills: {

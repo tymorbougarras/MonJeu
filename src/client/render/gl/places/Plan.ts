@@ -161,6 +161,16 @@ export const enum Dress {
   Ruts = 3,
 }
 
+/** How flowers grow. */
+export const enum Bed {
+  /** One crop, cut and ploughed after it. */
+  Sown = 0,
+  /** In bands of every colour. */
+  Bands = 1,
+  /** Among the grass: nobody ploughs there. */
+  Meadow = 2,
+}
+
 /** How far a wood goes. */
 export const enum Wood {
   /** As far as its patch. */
@@ -174,8 +184,9 @@ export interface Patch extends Rect {
   material: number;
   /** Pixels across, for streets. */
   wide: number;
-  /** For fields, how they are cut (Lay), for woods how far they go. */
-  dress: Dress | Lay | Wood;
+  /** For fields, how they are cut (Lay), for woods how far they go, for
+   *  flowers how they grow. */
+  dress: Dress | Lay | Wood | Bed;
   /** The only country it shows on, 0 all of them. */
   only: number;
   seed: number;
