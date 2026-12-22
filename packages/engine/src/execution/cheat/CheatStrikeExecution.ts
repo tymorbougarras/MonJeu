@@ -107,7 +107,7 @@ export class CheatStrikeExecution implements Execution {
     if (target !== null) {
       // Another switch of the panel holds the attack back: better said.
       if (mg.config().cheatShields(target, p)) return "shielded";
-      this.breakTies(mg, target);
+      breakTies(mg, p, target);
     }
     switch (this.attack) {
       case "attack":
@@ -133,14 +133,6 @@ export class CheatStrikeExecution implements Execution {
 
   private needsVictim(): boolean {
     return !["attack", "atom", "hydrogen"].includes(this.attack);
-  }
-
-  /** An order is an order: no pact stands in its way. */
-  private breakTies(mg: Game, target: Player): void {
-    const alliance = this.attacker.allianceWith(target);
-    if (alliance !== null) mg.removeAlliance(alliance);
-    mg.wars().tearUp(this.attacker, target);
-    mg.wars().hostile(this.attacker, target, mg.ticks());
   }
 
   private prepareAttack(mg: Game, target: Player | null): CheatRefusal | null {
@@ -431,6 +423,14 @@ export class CheatStrikeExecution implements Execution {
     this.count = s.count;
     this.launchAt = s.launchAt;
   }
+}
+
+/** An order is an order: no pact stands in its way. */
+export function breakTies(mg: Game, attacker: Player, target: Player): void {
+  const alliance = attacker.allianceWith(target);
+  if (alliance !== null) mg.removeAlliance(alliance);
+  mg.wars().tearUp(attacker, target);
+  mg.wars().hostile(attacker, target, mg.ticks());
 }
 
 const CheatStrikeStateSchema = z.object({

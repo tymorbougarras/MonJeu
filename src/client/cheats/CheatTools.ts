@@ -12,10 +12,12 @@ import type { CheatAttack, CheatEdit } from "@sovnation/engine-api/Cheats";
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   type PlayerID,
+  PlayerType,
   Structures,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
-import { renderTroops } from "@sovnation/engine-lib/Format";
+import type { InfluenceKind } from "@sovnation/engine-api/game/Influences";
+import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
 import {
   bankToCross,
   bridgeDeck,
@@ -23,6 +25,7 @@ import {
   bridgeSiteAt,
 } from "@sovnation/engine-lib/game/BridgeRules";
 import { EMP_AIM_RADIUS } from "@sovnation/engine-lib/game/EmpRules";
+import { GUERRILLA_RADIUS } from "@sovnation/engine-lib/game/InfluenceRules";
 import { BOMB_SPREAD } from "@sovnation/engine-lib/game/StrikeRules";
 import {
   WORLD_EVENTS,
@@ -57,6 +60,13 @@ export type CheatTool =
       attack: CheatAttack;
       share: number;
       count: number;
+    }
+  | {
+      kind: "influence";
+      player: PlayerID;
+      influence: InfluenceKind;
+      /** The sum, for a bounty. */
+      gold: number;
     }
   | { kind: "event"; event: WorldEventKind }
   | { kind: "show"; show: Show }
@@ -319,6 +329,9 @@ export class CheatTools {
               }),
         );
         return;
+      case "influence":
+        this.cast(tool, tile);
+        return;
       case "event":
         void desk.order(
           { do: "event", kind: tool.event, tile },
@@ -343,6 +356,30 @@ export class CheatTools {
         void desk.revive(tile);
         return;
     }
+  }
+
+  /** Null: one that is aimed at nowhere, a mobilization. */
+  cast(
+    {
+      player,
+      influence,
+      gold,
+    }: Omit<CheatTool & { kind: "influence" }, "kind">,
+    tile: TileRef | null,
+  ): void {
+    void this.desk.order(
+      {
+        do: "influence",
+        player,
+        kind: influence,
+        ...(tile === null ? {} : { tile }),
+        ...(influence === "bounty" ? { gold } : {}),
+      },
+      translateText("cheat_panel.said.ordered", {
+        order: translateText(`influence.name.${influence}`),
+        name: this.nameOf(player),
+      }),
+    );
   }
 
   private edit(tool: CheatTool & { kind: "edit" }, tile: TileRef): void {
@@ -523,6 +560,8 @@ export class CheatTools {
           ],
         };
       }
+      case "influence":
+        return this.influenceReading(tool, tile);
       case "event": {
         const info = WORLD_EVENTS[tool.event];
         const land = this.desk.game.isLand(tile);
@@ -583,6 +622,51 @@ export class CheatTools {
         };
       }
     }
+  }
+
+  /** Whom a click there is about, as the engine finds it (CheatInfluence). */
+  private influenceReading(
+    tool: CheatTool & { kind: "influence" },
+    tile: TileRef,
+  ): Reading {
+    let target = this.countryAt(tile);
+    if (target === null) {
+      this.near(tile, CLICK_REACH, (t) => {
+        const p = this.countryAt(t);
+        if (p === null || p.id() === tool.player) return false;
+        target = p;
+        return true;
+      });
+    }
+    const bad =
+      target === null
+        ? "no_target"
+        : target.id() === tool.player
+          ? "own_land"
+          : target.type() === PlayerType.Bot && tool.influence !== "guerrilla"
+            ? "tribe"
+            : null;
+    const sum =
+      tool.influence === "bounty" ? ` · ${renderNumber(tool.gold)}` : "";
+    return {
+      title: `${this.nameOf(tool.player)} · ${translateText(`influence.name.${tool.influence}`)}`,
+      detail:
+        bad === null
+          ? translateText("cheat_panel.tool.on", {
+              name: target!.displayName(),
+            }) + sum
+          : translateText(`cheat_panel.refusal.${bad}`),
+      bad: bad !== null,
+      zones: [
+        this.zone(
+          tile,
+          tool.influence === "guerrilla" ? GUERRILLA_RADIUS : 8,
+          bad === null ? GOOD : BAD,
+          0.16,
+          0.95,
+        ),
+      ],
+    };
   }
 
   /** The bridge a click would set down, from bank to bank (CheatLand). */

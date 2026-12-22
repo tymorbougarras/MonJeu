@@ -328,6 +328,39 @@ describe("the panel", () => {
     expect(button(en.cheat_panel.globe_down)).toBeUndefined();
   });
 
+  test("makes a country act in the shadows, and ends what goes on", async () => {
+    makePanel();
+    speak(fr, "fr");
+    type(CHEAT_CODE);
+    const nations = await tab(await opened(), "nations");
+    await vi.waitFor(() =>
+      expect(nations.querySelector(".ct-mind")).not.toBeNull(),
+    );
+    const sent = () => place.sent[place.sent.length - 1];
+    const press = async (tile: string) => {
+      nations
+        .querySelector<HTMLElement>(`[data-tile=influence_${tile}]`)!
+        .click();
+      await nations.updateComplete;
+    };
+    // Aimed at nobody: done at once, by the biggest of the nations.
+    await press("mobilization");
+    expect(sent()).toEqual({
+      ...{ do: "influence", player: "france", kind: "mobilization" },
+    });
+    await press("bounty");
+    expect(place.ui.mapTool).not.toBeNull();
+    expect(nations.textContent).toContain(fr.cheat_panel.influence.bounty);
+    await press("bounty");
+    expect(place.ui.mapTool).toBeNull();
+    // Who ordered it is told here, and nowhere else.
+    expect(nations.textContent).toContain("Ordre de France");
+    nations
+      .querySelector<HTMLElement>(`[title="${fr.cheat_panel.influence.end}"]`)!
+      .click();
+    expect(sent()).toEqual({ do: "influence_end", influence: 7 });
+  });
+
   test("moves the calendar, once the slider rests", async () => {
     makePanel({ gameMap: GameMapType.World4000 });
     speak(fr, "fr");

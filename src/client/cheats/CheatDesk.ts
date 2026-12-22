@@ -544,6 +544,7 @@ function makesWar(order: CheatOrder): boolean {
   return (
     order.do === "attack" ||
     (order.do === "pact" && order.pact === "war") ||
-    (order.do === "crowd" && order.crowd !== "ships")
+    (order.do === "crowd" &&
+      (order.crowd === "wars" || order.crowd === "bombs"))
   );
 }

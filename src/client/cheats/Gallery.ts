@@ -28,8 +28,8 @@ export function isSky(show: Show): show is SkyShow {
 
 /**
  * The gallery, shelf by shelf, each effect with the sound the game gives it
- * (null for the fronts, whose sound lasts: BED_OF, and for the weather, heard
- * as all weather is).
+ * (null for the fronts, whose sound lasts: BED_OF, for the weather, heard as
+ * all weather is, and for what has no sound of its own yet).
  */
 export const GALLERY: readonly {
   key: string;
@@ -85,6 +85,8 @@ export const GALLERY: readonly {
       ["submarine_lost", "war/sub-lost"],
       ["carrier_lost", "war/carrier-lost"],
       ["trade_lost", "war/ship-sinks"],
+      ["ice_shatters", null],
+      ["bridge_snaps", "bridge/broken"],
     ],
   },
   {
@@ -109,6 +111,16 @@ export const GALLERY: readonly {
       ["coins", "state/gold"],
       ["country_falls", "state/nation-falls"],
       ["firework", "world/fireworks"],
+    ],
+  },
+  {
+    key: "influence",
+    shows: [
+      ["grid_falls", null],
+      ["transformer_blows", null],
+      ["town_relights", null],
+      ["purse_opens", null],
+      ["land_pays", null],
     ],
   },
   {
@@ -184,6 +196,8 @@ const REPEATS: Partial<Record<Show, { every: number; times: number }>> = {
   ),
   firework: { every: 380, times: 7 },
   dogfight: { every: 450, times: 5 },
+  transformer_blows: { every: 160, times: 12 },
+  land_pays: { every: 220, times: 14 },
 };
 
 /** The sound of a front, which lasts as long as it does. */

@@ -42,19 +42,20 @@ export const bountyKind: InfluenceRules<"bounty"> & {
     };
   },
 
-  /** Posted a few seconds later: nobody can match the two. */
+  /** Posted a few seconds later: nobody can match the two. A test is at once. */
   begin({ mg, author, target, gold, free }, _aimed, paid) {
     const book = mg.influences();
     const now = mg.ticks();
     const put = free ? gold : paid;
     if (put <= 0) return;
     const spread = (book.newID() * 7 + now) % BOUNTY_DELAY_SPREAD;
+    const delay = free ? 0 : BOUNTY_DELAY_TICKS + spread;
     book.sealed.push({
       author: author.smallID(),
       target: target.smallID(),
       gold: bountyPot(put),
       paid,
-      at: now + BOUNTY_DELAY_TICKS + spread,
+      at: now + delay,
     });
   },
 

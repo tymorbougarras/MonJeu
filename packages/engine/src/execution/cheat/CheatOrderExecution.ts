@@ -19,6 +19,7 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import { INFLUENCE_KINDS } from "@sovnation/engine-api/game/Influences";
 import { GameID } from "@sovnation/engine-api/Schemas";
 import { EMP_OFF_TICKS } from "@sovnation/engine-lib/game/EmpRules";
 import { WorldEventKind } from "@sovnation/engine-lib/game/WorldEvents";
@@ -27,6 +28,7 @@ import { zPlayerRef } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { simpleHash } from "@sovnation/engine-lib/Util";
 import { z } from "zod";
 import type { Execution, Game, Player, Unit } from "../../game/Game";
+import { endInfluence } from "../../game/influence/Influence";
 import { answerPeace, offerPeace } from "../../game/Peace";
 import { execSnapshotType } from "../../snapshot/ExecutionSnapshot";
 import type {
@@ -39,6 +41,7 @@ import { WinCheckExecution } from "../WinCheckExecution";
 import { WorldEventsExecution } from "../WorldEventsExecution";
 import { CheatDirectorExecution } from "./CheatDirectorExecution";
 import { giveBombers, isShip, launchFleet, seaSpot } from "./CheatFleet";
+import { castInfluence } from "./CheatInfluence";
 import {
   buildingAt,
   holdLand,
@@ -78,6 +81,8 @@ const WAR_SHARE = 0.35;
 /** The health "hurt" leaves, and how long it stops a building. */
 const HURT_HEALTH = 0.25;
 const HURT_TICKS = 300;
+/** What the influences of a crowd put on a head. */
+const CROWD_BOUNTY = 1_000_000;
 
 /**
  * SovNation: one order of the solo test panel (engine-api/Cheats.ts). Only a
@@ -173,6 +178,12 @@ export class CheatOrderExecution implements Execution {
         return this.event(o.kind, o.tile);
       case "crowd":
         return this.crowd(o.crowd, o.amount);
+      case "influence":
+        return this.withPlayer(o.player, (p) =>
+          castInfluence(mg, p, o.kind, o.tile ?? null, o.gold ?? 0),
+        );
+      case "influence_end":
+        return this.endInfluence(o.influence);
     }
   }
 
@@ -596,6 +607,13 @@ export class CheatOrderExecution implements Execution {
     return refusal;
   }
 
+  private endInfluence(id: number): CheatRefusal | null {
+    const running = this.mg.influences().byID(id);
+    if (running === null) return "no_target";
+    endInfluence(this.mg, running);
+    return null;
+  }
+
   /** Fills the world, to see what a busy one costs. */
   private crowd(crowd: CheatCrowd, amount: number): CheatRefusal | null {
     const mg = this.mg;
@@ -615,6 +633,10 @@ export class CheatOrderExecution implements Execution {
       }
       const other = random.randElement(nations);
       if (other === p) continue;
+      if (crowd === "influences") {
+        this.manyInfluences(p, other, random, Math.ceil(amount / 5));
+        continue;
+      }
       if (crowd === "wars") {
         this.pact(p, other, "war");
         for (const n of p.nearby()) {
@@ -626,6 +648,20 @@ export class CheatOrderExecution implements Execution {
       }
     }
     return null;
+  }
+
+  /** `count` of them by `p` on `other`, those that can be. */
+  private manyInfluences(
+    p: Player,
+    other: Player,
+    random: PseudoRandom,
+    count: number,
+  ): void {
+    for (let i = 0; i < count; i++) {
+      const kind = random.randElement([...INFLUENCE_KINDS]);
+      const tile = random.randElement([...other.borderTiles()]);
+      castInfluence(this.mg, p, kind, tile, CROWD_BOUNTY);
+    }
   }
 
   isActive(): boolean {

@@ -82,6 +82,13 @@ const SHOW_ICONS: Record<SceneName | SkyShow, OfIconName> = {
   coins: "gold",
   country_falls: "land",
   firework: "sparkle",
+  ice_shatters: "snowflake",
+  bridge_snaps: "military-bridge",
+  grid_falls: "bolt",
+  transformer_blows: "bolt",
+  town_relights: "city",
+  purse_opens: "inf-bounty",
+  land_pays: "gold",
 };
 
 const ALERT_ICONS: Record<DangerKind, OfIconName> = {
@@ -162,6 +169,7 @@ const SHELF_ICONS: Record<string, OfIconName> = {
   sea: "warship",
   air: "airport",
   country: "city",
+  influence: "cat-influence",
   sky: "wind",
   alerts: "report",
   ambiences: "terrain",

@@ -7,6 +7,7 @@ import {
   PeaceReason,
   UnitType,
 } from "./game/GameTypes";
+import { INFLUENCE_KINDS, type InfluenceKind } from "./game/Influences";
 
 /**
  * SovNation: the solo test panel (the code typed in game). Two kinds of
@@ -111,7 +112,7 @@ export const CHEAT_EDITS = [
 ] as const;
 export type CheatEdit = (typeof CHEAT_EDITS)[number];
 
-export const CHEAT_CROWDS = ["ships", "wars", "bombs"] as const;
+export const CHEAT_CROWDS = ["ships", "wars", "bombs", "influences"] as const;
 export type CheatCrowd = (typeof CHEAT_CROWDS)[number];
 
 /** Widest brush, in tiles. */
@@ -205,6 +206,21 @@ export const CheatOrderSchema = zb.discriminatedUnion("do", [
     crowd: z.enum(CHEAT_CROWDS),
     amount: zb.uint({ min: 1, max: 20 }),
   }),
+  z.object({
+    /** Ordered by `player`, free and at once, truce or not. */
+    do: z.literal("influence"),
+    player: PlayerRef,
+    kind: z.enum(INFLUENCE_KINDS),
+    /** On whom, and where: whoever holds it. A mobilization needs none. */
+    tile: zb.uint().optional(),
+    /** The sum of a bounty. */
+    gold: zb.float({ min: 0, max: 1e13 }).optional(),
+  }),
+  z.object({
+    do: z.literal("influence_end"),
+    /** InfluenceView.id. */
+    influence: zb.uint(),
+  }),
 ]);
 export type CheatOrder = z.infer<typeof CheatOrderSchema>;
 
@@ -227,6 +243,11 @@ export const CHEAT_REFUSALS = [
   "no_port",
   "sheltered",
   "too_many",
+  "tribe",
+  "under_way",
+  "companies",
+  "no_border",
+  "no_power",
   "no_event",
   "running",
   "dead",
@@ -262,6 +283,19 @@ export interface NationMind {
   attackedBy: { player: number; troops: number }[];
   /** Units it has, by type. */
   units: { type: UnitType; count: number }[];
+  /** Every influence it ordered or is under, oldest first. */
+  shadows: NationMindShadow[];
+}
+
+/** The one place that says who ordered an influence. */
+export interface NationMindShadow {
+  id: number;
+  kind: InfluenceKind;
+  /** Small ids: who ordered it, and the country it is on. */
+  by: number;
+  on: number;
+  /** The tick it ends by itself. */
+  until: number;
 }
 
 export interface NationMindView {
