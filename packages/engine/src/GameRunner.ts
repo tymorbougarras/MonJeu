@@ -139,9 +139,8 @@ function playerHomes(
   // There, each team has its own side of the map.
   if (teamGameSpawnAreas !== undefined) return [];
   return gameStart.players.flatMap((p, i) => {
-    const at = nations.find(
-      (n) => p.nation && n.flag === p.nation,
-    )?.coordinates;
+    if (!p.nation) return [];
+    const at = nations.find((n) => n.flag === p.nation)?.coordinates;
     return at !== undefined && gameMap.isValidCoord(at[0], at[1])
       ? [{ player: humans[i].id, tile: gameMap.ref(at[0], at[1]) }]
       : [];

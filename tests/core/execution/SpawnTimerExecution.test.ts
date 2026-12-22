@@ -8,7 +8,6 @@ import {
 import { SpawnExecution } from "@sovnation/engine/execution/SpawnExecution";
 import { SpawnTimerExecution } from "@sovnation/engine/execution/SpawnTimerExecution";
 import { Game } from "@sovnation/engine/game/Game";
-import { GameImpl } from "@sovnation/engine/game/GameImpl";
 import { describe, expect, test } from "vitest";
 import {
   createScriptedRunner,
@@ -131,8 +130,6 @@ describe("the end of the choice of a starting place", () => {
     expect(places[0]).toHaveLength(2);
     expect(places[0]).not.toContain(undefined);
     expect(places[1]).toEqual(places[0]);
-    expect((restored.game as GameImpl).hash()).toBe(
-      (runner.game as GameImpl).hash(),
-    );
+    expect((restored.game as any).hash()).toBe((runner.game as any).hash());
   });
 });
