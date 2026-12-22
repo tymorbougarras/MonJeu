@@ -21,6 +21,8 @@ export interface Storm {
   toY: number;
   /** Of what it touches, tiles. */
   radius: number;
+  /** The way it turns: 1 in the north of the Earth, -1 in the south. */
+  turn: 1 | -1;
   /** Seconds of the game: when it is announced, strikes and is over. */
   announced: number;
   strikes: number;
@@ -89,6 +91,34 @@ export function wayOf(s: Storm): readonly [number, number] {
   return [(s.toX - s.x) / far, (s.toY - s.y) / far];
 }
 
+/** 0..1, its own: two storms are no twins. */
+export function seedOf(s: Storm): number {
+  return (s.id * 0.618) % 1;
+}
+
+/** The way a storm turns there. */
+export function turnOf(y: number, mapH: number): 1 | -1 {
+  return y < mapH * 0.5146 ? 1 : -1;
+}
+
+/** Somewhere round the eye of a hurricane, in radii from it. */
+function roundEye(d: Dice): [number, number] {
+  const a = d.next() * Math.PI * 2;
+  const far = 0.22 + 0.4 * d.next();
+  return [Math.cos(a) * far, Math.sin(a) * far];
+}
+
+/** Somewhere in the thick of the bank of a storm at sea, in radii from its
+ *  middle: its spine, as the shader bends it (cyclone.frag.glsl, comma()). */
+function inBank(s: Storm, d: Dice): [number, number] {
+  const [wx, wy] = wayOf(s);
+  const side = wx < 0 ? -s.turn : s.turn;
+  const y = d.next() * 0.75 - 0.45;
+  const wide = 0.16 + 0.34 * Math.min(1, Math.max(0, 0.64 - y * 0.9));
+  const x = 0.42 - (0.75 * y + (seedOf(s) - 0.5) * 0.4) * y - wide;
+  return [wx * x - wy * side * y, wy * x + wx * side * y];
+}
+
 /** Its lightning after `from`, up to `to`: the same on every screen. */
 export function flashesOf(s: Storm, from: number, to: number): Strike[] {
   const beat = FLASHES[s.kind];
@@ -100,13 +130,11 @@ export function flashesOf(s: Storm, from: number, to: number): Strike[] {
     const second = (n + d.next() * 0.8) * every;
     if (second <= from || second > to || strengthOf(s, second) < 0.6) continue;
     const at = placeOf(s, second);
-    const a = d.next() * Math.PI * 2;
-    // Round the eye of a hurricane, anywhere in the thick of another.
-    const far = s.kind === "hurricane" ? 0.22 + 0.4 * d.next() : d.next() * 0.6;
+    const [dx, dy] = s.kind === "sea" ? inBank(s, d) : roundEye(d);
     out.push({
       second,
-      x: at.x + Math.cos(a) * far * s.radius,
-      y: at.y + Math.sin(a) * far * s.radius,
+      x: at.x + dx * s.radius,
+      y: at.y + dy * s.radius,
       power: 0.6 + 0.4 * d.next(),
       shape: Math.floor(d.next() * 64),
     });

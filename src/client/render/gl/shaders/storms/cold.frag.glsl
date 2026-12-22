@@ -11,7 +11,6 @@ out vec4 fragColor;
 const vec3 WHITE = vec3(0.97, 0.985, 1.0);
 const vec3 PALE = vec3(0.86, 0.895, 0.94);
 const vec3 COLD = vec3(0.69, 0.75, 0.83);
-const vec3 SHADE = vec3(0.47, 0.50, 0.55);
 
 // A sine near enough, `t` in turns: small PCs are slow at true ones.
 float wave(float t) {
@@ -34,6 +33,19 @@ void main() {
   float along = dot(map, uWay);
   float across = dot(map, side);
 
+  float zone = min(2.9 - 2.5 * out_, 1.0) * uStrength;
+  float dither = sieve(ivec2(q + floor(uMiddle / uPixel + 0.5)));
+
+  // From afar no line at all, they would be taken for scratches: a pale veil
+  // drawn out by the wind, that lets nearly all of the land through.
+  if (uPixel > 1.5) {
+    vec2 drift = vec2((along - uTime * 9.0) / 230.0, across / 90.0) + uSeed;
+    float veil = (textureLod(uNoise, drift, 0.0).r - 0.42) * 3.6 * zone;
+    veil = floor(clamp(veil, 0.0, 1.0) * 2.0 + dither) * 0.5;
+    fragColor = vec4(lit(PALE), veil * 0.26);
+    return;
+  }
+
   // Whirls: here and there it turns on itself, all it carries with it.
   const float ROOM = 50.0;
   vec2 room = vec2(along - uTime * 8.0, across) * (1.0 / ROOM);
@@ -54,11 +66,10 @@ void main() {
   float quick = wave(across * 0.006 - air * 0.016 + slow * 1.6 + uSeed * 7.0);
   float b = across + slow * 32.0 + quick * 17.0;
   float gust = abs(fract((air - uTime * 7.0) * 0.0088 + slow * 1.2) - 0.5);
-  float zone = min(2.9 - 2.5 * out_, 1.0) * uStrength;
 
   // Each lane of it carries snakes of snow, or dashes that race.
-  float broad = uPixel > 1.5 ? 8.0 : 4.8;
-  float v = b / broad;
+  const float BROAD = 5.6;
+  float v = b / BROAD;
   float lane = floor(v);
   float h = fract(lane * (1.0 / 61.0));
   h = fract(h * (37.7 + h * 795.2) + uSeed);
@@ -67,7 +78,7 @@ void main() {
   a += h * 97.0;
   float link = floor(a);
   float g = fract(h * 7.3 + link * (0.7549 + h));
-  float full = zone * (gust * 1.3 + (fast ? 0.0 : 0.46)) + eddy * 0.5 - g;
+  float full = zone * (gust * 1.2 + (fast ? 0.0 : 0.44)) + eddy * 0.4 - g;
   if (full <= 0.0) return;
 
   // Where in it: `u` from tail to head, `away` from its middle.
@@ -76,30 +87,16 @@ void main() {
   float size = 0.4 + 0.58 * g2;
   if (fast) size *= 0.36;
   float u = (a - link - (1.0 - size) * g3) / size;
-  float away = (v - lane - 0.3 - 0.4 * g3) * broad;
-  full = min(full * 3.0, 1.0);
-  float wide = fast ? 0.0 : u * (1.0 - u * u) * full * (1.0 + 3.6 * g2 * g2 + 2.6 * eddy);
-  wide = max(wide, 0.5 * uPixel);
-  if (u <= 0.0 || u >= 1.0 || abs(away) >= (fast ? wide : wide + 0.9)) return;
+  float away = (v - lane - 0.3 - 0.4 * g3) * BROAD;
+  // One drawn pixel thick, never more: a road or a border is thicker.
+  if (u <= 0.0 || u >= 1.0 || abs(away) >= 0.55 * uPixel) return;
 
-  float dither = sieve(ivec2(q + floor(uMiddle / uPixel + 0.5)));
-  // How dark, from the lit side to the shade under it.
-  float ink;
-
-  // Its tail breaks into pieces, or into grains where it is broad.
+  // Whole at its head, it breaks up and pales towards its tail.
   float grain = textureLod(uNoise, vec2(a * 92.0, b) * vec2(1.0 / 66.0, 1.0 / 16.0), 0.0).b - 0.5;
-  float solid = min(min(u * 2.2, (1.0 - u) * 5.0), full * 2.0) + grain * 1.6;
-  if (side.x * 0.6 + side.y * 0.8 < 0.0) away = -away;
-  float gap = wide > uPixel ? dither : fract(a * 13.0);
-  if (fast) ink = 0.0;
-  else if (abs(away) < wide && solid > gap) ink = 0.5 + 0.45 * (away / wide + grain * 1.8);
-  else if (away > 0.0 && wide > 0.9 && solid > 0.6 && dither < 0.5) ink = 2.0;
-  else if (grain * 1.6 + 0.25 - abs(away) * 0.13 > dither) ink = 1.5;
-  else return;
-  vec4 c = vec4(WHITE, 0.68);
-  if (ink > 1.8) c = vec4(SHADE, 0.22);
-  else if (ink > 1.2) c = vec4(PALE, 0.5);
-  else if (ink > 0.62) c = vec4(COLD, 0.55);
-  else if (ink > 0.38) c = vec4(PALE, 0.6);
+  float whole = min(min(u * 1.5, (1.0 - u) * 6.0), min(full * 5.0, 1.0)) + grain * 0.5;
+  if (whole < 0.9 * dither) return;
+  vec4 c = vec4(COLD, 0.38);
+  if (fast || u > 0.72) c = vec4(WHITE, 0.66);
+  else if (u > 0.4) c = vec4(PALE, 0.52);
   fragColor = vec4(lit(c.rgb), c.a);
 }

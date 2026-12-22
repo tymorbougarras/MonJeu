@@ -23,6 +23,7 @@ const HURRICANE: Storm = {
   toX: 900,
   toY: 640,
   radius: 55,
+  turn: 1,
   announced: 600,
   strikes: 605,
   over: 695,
@@ -83,6 +84,21 @@ describe("a storm", () => {
       expect(Math.hypot(f.x - at.x, f.y - at.y)).toBeLessThan(55);
     }
     expect(flashesOf({ ...HURRICANE, kind: "sand" }, 605, 665)).toEqual([]);
+  });
+
+  it("strikes in the bank of a storm at sea, ahead of its rain", () => {
+    for (const turn of [1, -1] as const) {
+      const sea: Storm = { ...HURRICANE, kind: "sea", radius: 70, turn };
+      const [wx, wy] = wayOf(sea);
+      const all = flashesOf(sea, 605, 690);
+      expect(all.length).toBeGreaterThan(15);
+      for (const f of all) {
+        const at = placeOf(sea, f.second);
+        const ahead = ((f.x - at.x) * wx + (f.y - at.y) * wy) / 70;
+        expect(ahead).toBeGreaterThan(-0.35);
+        expect(ahead).toBeLessThan(0.45);
+      }
+    }
   });
 
   it("is one of the world's events", () => {

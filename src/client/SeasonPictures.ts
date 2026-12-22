@@ -14,7 +14,7 @@ import { smooth } from "./render/gl/places/Dice";
 import type { LaidArea, SeasonPicture } from "./render/gl/seasons/Picture";
 import { Laid } from "./render/gl/seasons/Soil";
 import type { Fire } from "./render/gl/seasons/Wildfire";
-import { type Storm, stormOf } from "./render/gl/storms/Storms";
+import { type Storm, stormOf, turnOf } from "./render/gl/storms/Storms";
 
 /** Ticks a storm is still known for once it is over, while it goes. */
 const LINGERS = 60;
@@ -190,6 +190,7 @@ export class SeasonPictures {
         toX,
         toY: map.y(to),
         radius: e.radius,
+        turn: turnOf(y, map.height()),
         announced: e.warnAt / 10,
         strikes: from,
         over: until,

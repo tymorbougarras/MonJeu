@@ -12,6 +12,7 @@ import {
   flashesOf,
   gone,
   placeOf,
+  seedOf,
   type Storm,
   type StormKind,
   strengthOf,
@@ -37,6 +38,8 @@ import stormVertSrc from "../shaders/storms/storm.vert.glsl?raw";
 
 /** Pictures a second: what the map's own effects have. */
 const BEAT = 12;
+/** Seconds that lightning lights the clouds of a storm at sea: two pictures. */
+const GLOWS = 2 / BEAT;
 
 interface Look {
   frag: string;
@@ -174,11 +177,18 @@ export class StormsPass {
       gl.uniform1f(at("uStrength"), strength);
       const time = this.lively ? (performance.now() / 1000) % 3600 : 100;
       gl.uniform1f(at("uTime"), Math.floor(time * BEAT) / BEAT);
-      gl.uniform1f(at("uSeed"), (s.id * 0.618) % 1);
+      gl.uniform1f(at("uSeed"), seedOf(s));
       gl.uniform1f(at("uDay"), lightAt(light, x / mapW, y / mapH));
-      // They turn one way north of the equator, the other way south of it.
-      gl.uniform1f(at("uTurn"), y < mapH * 0.5146 ? 1 : -1);
+      gl.uniform1f(at("uTurn"), s.turn);
       gl.uniform1f(at("uEye"), s.kind === "hurricane" ? 1 : 0);
+      const glows = this.lively && s.kind === "sea";
+      const [flash] = glows ? flashesOf(s, second - GLOWS, second) : [];
+      gl.uniform3f(
+        at("uFlash"),
+        flash ? flash.x - x : 0,
+        flash ? flash.y - y : 0,
+        flash ? flash.power : 0,
+      );
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.noise);
       gl.uniform1i(at("uNoise"), 0);

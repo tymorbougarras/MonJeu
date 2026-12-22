@@ -11,6 +11,7 @@ precision highp int;
 
 uniform float uTurn;  // the way it turns: 1 in the north, -1 in the south
 uniform float uEye;   // 1 a hurricane, 0 a storm at sea
+uniform vec3 uFlash;  // lightning in the clouds: from the middle, how strong
 
 out vec4 fragColor;
 
@@ -97,7 +98,7 @@ float thick(float space, vec4 n) {
 vec3 shades(float t) {
   float i = clamp(floor(t), 0.0, 4.0) / 4.0;
   if (uEye > 0.5) return mix(vec3(0.52, 0.58, 0.68), vec3(1.0, 0.985, 0.95), i);
-  return mix(vec3(0.35, 0.39, 0.46), vec3(0.83, 0.84, 0.84), i);
+  return mix(vec3(0.29, 0.33, 0.40), vec3(0.72, 0.74, 0.76), i);
 }
 
 // One drop to a cell, driven by the wind, that ends in a small splash: how
@@ -196,8 +197,14 @@ void main() {
       vec4 up = heads(at - max(uPixel, 1.5) * vec2(0.7, 0.9));
       float light = (n.g - up.g) * 2.6 * bulge + clamp(slope, -0.5, 0.5) * 0.45;
       light += min(v, 1.0) * 0.32 + (eye ? 0.46 : 0.38);
-      vec3 c = shades(light * 5.0 + (dither - 0.5) * 0.55);
-      fragColor = vec4(lit(c), v > 0.45 ? 0.72 : v > 0.2 ? 0.64 : 0.55);
+      vec3 c = lit(shades(light * 5.0 + (dither - 0.5) * 0.55));
+      if (uFlash.z > 0.0) {
+        // The heads round the lightning are lit from within, for an instant.
+        float near = 1.0 - length(at - uFlash.xy) / (uRadius * 0.34);
+        float glow = floor(near * uFlash.z * 3.6 + light + dither * 0.8);
+        if (near > 0.0 && glow > 0.0) c = mix(c, vec3(0.93, 0.96, 1.0), min(glow, 3.0) * 0.3);
+      }
+      fragColor = vec4(c, v > 0.45 ? 0.72 : v > 0.2 ? 0.64 : 0.55);
       return;
     }
   }
