@@ -324,10 +324,19 @@ export async function copyToClipboard(
   }
 }
 
+/** Percent points as the page's language writes them: "9.2%", "9,2 %". */
+export function renderPercent(points: number, digits = 0): string {
+  return (points / 100).toLocaleString(document.documentElement.lang || "en", {
+    style: "percent",
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+    useGrouping: false,
+  });
+}
+
 export function formatPercentage(value: number): string {
-  const perc = value * 100;
-  if (Number.isNaN(perc)) return "0%";
-  return perc.toFixed(1) + "%";
+  if (Number.isNaN(value)) return renderPercent(0);
+  return renderPercent(value * 100, 1);
 }
 
 /**

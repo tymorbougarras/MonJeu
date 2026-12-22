@@ -56,6 +56,7 @@ function ps(overrides: Partial<PlayerState> = {}): PlayerState {
     outgoingAllianceRequests: [],
     alliances: [],
     outgoingEmojis: [],
+    landing: null,
     ...overrides,
   };
 }

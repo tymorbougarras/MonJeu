@@ -55,6 +55,13 @@ export const MISSILE_TROOP_CAP = 0.005;
 export const BOMB_TROOP_SHARE = 0.4;
 export const BOMB_TROOP_CAP = 0.025;
 
+/** Most transport planes of an airborne assault, one per air base. */
+export const ASSAULT_PLANES = 4;
+/** Tiles between two of its drop points. */
+export const ASSAULT_SPACING = 9;
+/** The enemy knows of it at least this long before the first drop (10 s). */
+export const ASSAULT_NOTICE_TICKS = 100;
+
 /** Boats a landing sends side by side. */
 export const LANDING_BOATS = 3;
 /** Tiles of coast between two of its boats. */
@@ -170,4 +177,16 @@ function byDistance<U extends UnitLike & { id(): number }>(
     .filter(({ d }) => d <= range * range)
     .sort((a, b) => a.d - b.d || a.unit.id() - b.unit.id())
     .map(({ unit }) => unit);
+}
+
+/** The air bases that take part in an assault on `tile`, nearest first. */
+export function assaultBases<U extends UnitLike & { id(): number }>(
+  map: Pick<GameMap, "euclideanDistSquared">,
+  bases: readonly U[],
+  tile: TileRef,
+): U[] {
+  return byDistance(map, tile, AIRLIFT_RANGE, bases.filter(isAirBase)).slice(
+    0,
+    ASSAULT_PLANES,
+  );
 }

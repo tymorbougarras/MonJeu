@@ -8,7 +8,7 @@ import { LitElement, html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import "../../components/OfIcon";
 import { Controller } from "../../Controller";
-import { translateText } from "../../Utils";
+import { renderPercent, translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
 
 interface Standing {
@@ -268,7 +268,12 @@ export class SovObjective extends LitElement implements Controller {
                         <span>${translateText("overtime.rivals")}</span>
                         ${this.rivals.map(
                           (r) =>
-                            html`<b>${r.name} <i>${this.pct(r.pct)} %</i></b>`,
+                            html`<b
+                              >${r.name}
+                              <i
+                                >${renderPercent(r.pct, r.pct < 10 ? 1 : 0)}</i
+                              ></b
+                            >`,
                         )}
                       </div>`
                     : nothing

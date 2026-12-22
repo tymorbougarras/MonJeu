@@ -21,6 +21,9 @@ import { BombRunExecution } from "@sovnation/engine/execution/air/BombRunExecuti
 import { CoastalBatteryExecution } from "@sovnation/engine/execution/CoastalBatteryExecution";
 import { MissileSiloExecution } from "@sovnation/engine/execution/MissileSiloExecution";
 import { SAMLauncherExecution } from "@sovnation/engine/execution/SAMLauncherExecution";
+import { portBlockader } from "@sovnation/engine/execution/PortBlockade";
+import { PortExecution } from "@sovnation/engine/execution/PortExecution";
+import { AirAssaultExecution } from "@sovnation/engine/execution/strike/AirAssaultExecution";
 import { CoastalStrikeExecution } from "@sovnation/engine/execution/strike/CoastalStrikeExecution";
 import { LandingExecution } from "@sovnation/engine/execution/strike/LandingExecution";
 import { SaturationExecution } from "@sovnation/engine/execution/strike/SaturationExecution";
@@ -473,4 +476,130 @@ describe("strikes and landings", () => {
     expect(me.units(UnitType.CruiseMissile).length).toBeGreaterThan(0);
     await expectSnapshotRoundTrip(game, WORLD, 10);
   }, 60_000);
+
+  describe("airborne assault", () => {
+    function airports() {
+      const near = me.buildUnit(UnitType.Airport, landNear(me, ...TUNIS), {});
+      const far = me.buildUnit(
+        UnitType.Airport,
+        landNear(me, TUNIS[0] - 14, TUNIS[1] + 14),
+        {},
+      );
+      return [near, far];
+    }
+
+    test("a plane from each base, dropping together on spots of their own", () => {
+      land(me, 2078, 616, 4); // A foothold in Europe: no carrier needed there.
+      airports();
+      const goal = landNear(them, ...SICILY);
+      const troops = me.troops();
+      game.addExecution(new AirAssaultExecution(me, goal, 300_000));
+      executeTicks(game, 3);
+      let most = 0;
+      let landings = 0;
+      let flying = 0;
+      for (let i = 0; i < 200; i++) {
+        game.executeNextTick();
+        const now = me.units(UnitType.TransportPlane).length;
+        most = Math.max(most, now);
+        if (now < flying) landings++;
+        flying = now;
+      }
+      expect(most).toBe(2);
+      // Both on the same tick, or one tick apart at most.
+      expect(landings).toBeLessThanOrEqual(2);
+      expect(game.owner(goal) === me).toBe(true);
+      expect(me.troops()).toBeLessThan(troops + 1_000_000);
+    });
+
+    test("one at a time, and none without a base", () => {
+      const goal = landNear(them, ...SICILY);
+      land(me, 2078, 616, 4);
+      game.addExecution(new AirAssaultExecution(me, goal, 300_000));
+      executeTicks(game, 60);
+      expect(me.units(UnitType.TransportPlane)).toHaveLength(0);
+      airports();
+      game.addExecution(new AirAssaultExecution(me, goal, 300_000));
+      game.addExecution(new AirAssaultExecution(me, goal, 300_000));
+      let planes = 0;
+      let flying = 0;
+      for (let i = 0; i < 200; i++) {
+        game.executeNextTick();
+        const now = me.units(UnitType.TransportPlane).length;
+        if (now > flying) planes += now - flying;
+        flying = now;
+      }
+      expect(planes).toBe(2);
+    });
+
+    test("another continent takes a carrier", () => {
+      airports();
+      const goal = landNear(them, ...SICILY);
+      game.addExecution(new AirAssaultExecution(me, goal, 300_000));
+      executeTicks(game, 150);
+      expect(me.units(UnitType.TransportPlane)).toHaveLength(0);
+      expect(game.owner(goal) === them).toBe(true);
+    });
+
+    test("a game saved in the middle goes on the same", async () => {
+      land(me, 2078, 616, 4);
+      airports();
+      submarine(2075, 632);
+      const goal = landNear(them, ...SICILY);
+      game.addExecution(
+        new AirAssaultExecution(me, goal, 300_000, {
+          salvo: true,
+          bombers: true,
+        }),
+      );
+      executeTicks(game, 40);
+      await expectSnapshotRoundTrip(game, WORLD, 10);
+    });
+  });
+
+  describe("blockade", () => {
+    function port(p: Player, x: number, y: number): Unit {
+      const t = landNear(p, x, y, (t) => game.isOceanShore(t));
+      const unit = p.buildUnit(UnitType.Port, t, {});
+      game.addExecution(new PortExecution(unit));
+      return unit;
+    }
+    function warship(p: Player, x: number, y: number): Unit {
+      const t = waterNear(x, y);
+      return p.buildUnit(UnitType.Warship, t, { patrolTile: t });
+    }
+
+    test("three ships close a port and take a share of its gold", () => {
+      port(me, ...TUNIS);
+      const theirs = port(them, ...SICILY);
+      executeTicks(game, 400);
+      expect(game.units(UnitType.TradeShip).length).toBeGreaterThan(0);
+      const [x, y] = [2078, 632];
+      warship(me, x, y);
+      warship(me, x - 2, y);
+      expect(portBlockader(game, theirs)).toBe(null);
+      warship(me, x, y + 2);
+      expect(portBlockader(game, theirs) === me).toBe(true);
+      // As many ships of their own reopen it.
+      const guards = [0, 1, 2].map(() => warship(them, x + 4, y));
+      expect(portBlockader(game, theirs)).toBe(null);
+      guards[0].delete(false);
+      expect(portBlockader(game, theirs) === me).toBe(true);
+    });
+
+    test("the ships of a closed port stay at the quay", () => {
+      const other = game.addPlayer(
+        new PlayerInfo("other", PlayerType.Human, null, "other_id"),
+      );
+      land(other, 1955, 640, 12);
+      port(other, 1955, 640);
+      const theirs = port(them, ...SICILY);
+      for (const dx of [0, 2, 4]) warship(me, 2074 + dx, 632);
+      const gold = me.gold();
+      expect(portBlockader(game, theirs) === me).toBe(true);
+      executeTicks(game, 600);
+      expect(game.units(UnitType.TradeShip)).toHaveLength(0);
+      expect(me.gold() - gold).toBeGreaterThan(5_000n);
+    });
+  });
 });

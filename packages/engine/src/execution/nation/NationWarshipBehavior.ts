@@ -30,8 +30,15 @@ import {
 } from "./NationEmojiBehavior";
 import type { NukeFund } from "./NationUtils";
 
-/** Warships it takes to sink a carrier (measured in tests/Navy.test.ts). */
-export const CARRIER_PACK = 5;
+/**
+ * Warships it takes to sink a carrier: 5 lose every time, 10 win two times
+ * in three and 15 always (measured over scripted fights).
+ */
+export const CARRIER_PACK = 10;
+/** Submarines it takes: one never does it, two always do. */
+const CARRIER_HUNTERS = 2;
+/** Most warships a nation builds up to for its pack. */
+const MAX_PACK_FLEET = 13;
 /**
  * A pack strikes once its ships stand within this band of distances from
  * the carrier, so that they reach it together rather than one by one.
@@ -307,8 +314,9 @@ export class NationWarshipBehavior {
     }
 
     const { difficulty } = this.game.config().gameConfig();
-    // In Easy never retaliate. In Medium retaliate with 15% chance. Hard with 50%, Impossible with 80%.
+    // Easy retaliates with 6% chance, Medium 15%, Hard 50%, Impossible 80%.
     if (
+      (difficulty === Difficulty.Easy && this.random.nextInt(0, 100) < 6) ||
       (difficulty === Difficulty.Medium && this.random.nextInt(0, 100) < 15) ||
       (difficulty === Difficulty.Hard && this.random.nextInt(0, 100) < 50) ||
       (difficulty === Difficulty.Impossible && this.random.nextInt(0, 100) < 80)
@@ -627,26 +635,20 @@ export class NationWarshipBehavior {
   }
 
   /**
-   * An enemy carrier sinks warships one by one from beyond their guns. Hard
-   * and Impossible nations answer one that rules their waters (Medium ones
-   * only pull their ships out of its air zone): a submarine
-   * when they can afford it, else a pack big enough to
-   * sink it, gathered out of reach before it strikes. Until then, lone ships
-   * pull out of its air zone instead of waiting there to be bombed.
+   * An enemy carrier sinks warships one by one from beyond their guns. From
+   * Medium up, nations answer one that rules their waters: two submarines
+   * when they have or can afford them, else a pack big enough to sink it,
+   * gathered out of reach before it strikes (Hard and Impossible build the
+   * ships it lacks). Until then, and on Easy at any time, lone ships pull out
+   * of its air zone instead of waiting there to be bombed.
    */
   answerCarriers(): void {
     const config = this.game.config();
     const { difficulty } = config.gameConfig();
-    if (difficulty === Difficulty.Easy) return;
     if (config.isUnitDisabled(UnitType.Warship)) return;
     const carrier = this.threateningCarrier();
     if (carrier === null) return;
-    // Medium only learns to keep its ships out from under the fighters.
-    if (difficulty === Difficulty.Medium) {
-      this.pullOutOfAirZone(carrier);
-      return;
-    }
-    if (this.submarineOn(carrier)) {
+    if (difficulty === Difficulty.Easy || this.submarinesOn(carrier)) {
       this.pullOutOfAirZone(carrier);
       return;
     }
@@ -656,6 +658,35 @@ export class NationWarshipBehavior {
       return;
     }
     this.pullOutOfAirZone(carrier);
+    if (difficulty !== Difficulty.Medium) this.growPack(carrier);
+  }
+
+  /** One more warship for the pack, off the port farthest from the carrier. */
+  private growPack(carrier: Unit): void {
+    if (this.player.units(UnitType.Warship).length >= MAX_PACK_FLEET) return;
+    if (this.spareGold() < this.cost(UnitType.Warship) * 2n) return;
+    let port: Unit | null = null;
+    let far = CARRIER_AIR_ZONE * CARRIER_AIR_ZONE;
+    for (const p of this.player.units(UnitType.Port)) {
+      const d = this.game.euclideanDistSquared(p.tile(), carrier.tile());
+      if (d > far) {
+        port = p;
+        far = d;
+      }
+    }
+    if (port === null) return;
+    const tile = this.warshipSpawnTile(port.tile(), 30);
+    if (
+      tile === null ||
+      this.game.getWaterComponent(tile) !==
+        this.game.getWaterComponent(carrier.tile()) ||
+      this.player.canBuild(UnitType.Warship, tile) === false
+    ) {
+      return;
+    }
+    this.game.addExecution(
+      new ConstructionExecution(this.player, UnitType.Warship, tile),
+    );
   }
 
   /**
@@ -702,29 +733,50 @@ export class NationWarshipBehavior {
     );
   }
 
-  /** One of our submarines is after it, or one sets out now if affordable. */
-  private submarineOn(carrier: Unit): boolean {
+  /**
+   * Whether enough of our submarines are after it: those near it, the others
+   * on its sea, which set out now, and one more if we can afford it.
+   */
+  private submarinesOn(carrier: Unit): boolean {
     const range2 = SUB_ON_IT_RANGE * SUB_ON_IT_RANGE;
-    const onIt = this.player.units(UnitType.Submarine).some((sub) => {
-      const station = sub.warshipState().patrolTile ?? sub.tile();
-      return (
-        this.game.euclideanDistSquared(sub.tile(), carrier.tile()) <= range2 ||
-        this.game.euclideanDistSquared(station, carrier.tile()) <= range2
+    const near = (tile: TileRef) =>
+      this.game.euclideanDistSquared(tile, carrier.tile()) <= range2;
+    const sea = this.game.getWaterComponent(carrier.tile());
+    const subs = this.player
+      .units(UnitType.Submarine)
+      .filter(
+        (sub) =>
+          sub.isActive() && this.game.getWaterComponent(sub.tile()) === sea,
       );
-    });
-    if (onIt) return true;
-    if (this.game.config().isUnitDisabled(UnitType.Submarine)) return false;
-    if (this.spareGold() < this.cost(UnitType.Submarine)) return false;
-    if (this.player.canBuild(UnitType.Submarine, carrier.tile()) === false) {
-      return false;
-    }
-    this.game.addExecution(
-      new ConstructionExecution(
-        this.player,
-        UnitType.Submarine,
-        carrier.tile(),
-      ),
+    const waiting = subs.filter(
+      (sub) =>
+        !near(sub.tile()) && !near(sub.warshipState().patrolTile ?? sub.tile()),
     );
+    const buys =
+      subs.length < CARRIER_HUNTERS &&
+      subs.length + 1 >= CARRIER_HUNTERS &&
+      !this.game.config().isUnitDisabled(UnitType.Submarine) &&
+      this.spareGold() >= this.cost(UnitType.Submarine) &&
+      this.player.canBuild(UnitType.Submarine, carrier.tile()) !== false;
+    if (subs.length + (buys ? 1 : 0) < CARRIER_HUNTERS) return false;
+    if (waiting.length > 0) {
+      this.game.addExecution(
+        new MoveWarshipExecution(
+          this.player,
+          waiting.map((sub) => sub.id()),
+          carrier.tile(),
+        ),
+      );
+    }
+    if (buys) {
+      this.game.addExecution(
+        new ConstructionExecution(
+          this.player,
+          UnitType.Submarine,
+          carrier.tile(),
+        ),
+      );
+    }
     return true;
   }
 

@@ -1,6 +1,11 @@
 import { html, LitElement } from "lit";
 import { customElement, state } from "lit/decorators.js";
-import { copyToClipboard, exitGame, translateText } from "../Utils";
+import {
+  copyToClipboard,
+  exitGame,
+  renderPercent,
+  translateText,
+} from "../Utils";
 import { daIcon } from "./DaIcons";
 import { type PcTestResult, pcVerdict } from "./PcTestResult";
 
@@ -24,7 +29,7 @@ export class SovPcTest extends LitElement {
       translateText(`sovnation.pc_test.${key}`, values);
     return [
       [text("fps"), text("fps_value", { fps: result.fps, low: result.lowFps })],
-      [text("speed"), `${Math.round(result.speed * 100)} %`],
+      [text("speed"), renderPercent(result.speed * 100)],
       [
         translateText("user_setting.map_quality_label"),
         translateText(`user_setting.map_quality_${result.quality}`),

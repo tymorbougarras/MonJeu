@@ -87,7 +87,7 @@ function enemyCarrierAt(x: number, y = Y): Unit {
 }
 
 describe("nations answer an enemy carrier", () => {
-  test("a nation that can afford it sends a submarine after the carrier", async () => {
+  test("one submarine is not enough: with a second one, both go after it", async () => {
     await start("half_land_half_ocean", true);
     // Land is x <= 7, water x >= 8.
     for (let y = 0; y < 8; y++) nation.conquer(game.ref(0, y));
@@ -99,16 +99,24 @@ describe("nations answer an enemy carrier", () => {
 
     behavior().answerCarriers();
     executeTicks(game, 3);
+    expect(nation.units(UnitType.Submarine)).toHaveLength(0);
 
-    const subs = nation.units(UnitType.Submarine);
-    expect(subs).toHaveLength(1);
-    expect(
-      dist(subs[0].warshipState().patrolTile!, carrier.tile()),
-    ).toBeLessThan(12);
-    // Once one is on it, no second one.
+    // It has one: it buys the other.
+    nation.buildUnit(UnitType.Submarine, game.ref(9, 2), {
+      patrolTile: game.ref(9, 2),
+    });
     behavior().answerCarriers();
     executeTicks(game, 3);
-    expect(nation.units(UnitType.Submarine)).toHaveLength(1);
+    const subs = nation.units(UnitType.Submarine);
+    expect(subs).toHaveLength(2);
+    for (const sub of subs) {
+      expect(dist(sub.warshipState().patrolTile!, carrier.tile())).toBeLessThan(
+        12,
+      );
+    }
+    behavior().answerCarriers();
+    executeTicks(game, 3);
+    expect(nation.units(UnitType.Submarine)).toHaveLength(2);
   });
 
   test("a lone warship under its fighters sails out of the air zone", async () => {
@@ -125,7 +133,7 @@ describe("nations answer an enemy carrier", () => {
     expect(game.x(station)).toBeLessThan(game.x(lone.tile()));
   });
 
-  test("Medium nations pull out too, but send no submarine; Easy ones do nothing", async () => {
+  test("Medium and Easy nations pull their ships out too", async () => {
     for (const difficulty of [Difficulty.Medium, Difficulty.Easy]) {
       await start("half_land_half_ocean", true, difficulty);
       for (let y = 0; y < 8; y++) nation.conquer(game.ref(0, y));
@@ -143,8 +151,7 @@ describe("nations answer an enemy carrier", () => {
       executeTicks(game, 3);
 
       expect(nation.units(UnitType.Submarine)).toHaveLength(0);
-      const moved = lone.warshipState().patrolTile !== tile;
-      expect(moved).toBe(difficulty === Difficulty.Medium);
+      expect(lone.warshipState().patrolTile).not.toBe(tile);
     }
   });
 
@@ -158,6 +165,11 @@ describe("nations answer an enemy carrier", () => {
       warshipAt(600, 350),
       warshipAt(580, 335),
       warshipAt(560, 345),
+      warshipAt(640, 345),
+      warshipAt(610, 335),
+      warshipAt(590, 345),
+      warshipAt(575, 350),
+      warshipAt(565, 335),
     ];
     const rearmost = pack[4].tile();
 
@@ -170,7 +182,7 @@ describe("nations answer an enemy carrier", () => {
 
     // Gathered at about the same distance: all sent at the carrier at once.
     for (const [i, w] of pack.entries()) {
-      w.move(game.ref(570 + (i % 3) * 8, Y - 8 + i * 4));
+      w.move(game.ref(570 + (i % 3) * 8, Y - 10 + i * 2));
     }
     behavior().answerCarriers();
     executeTicks(game, 1);

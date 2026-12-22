@@ -239,11 +239,14 @@ export const TORPEDO_RELOAD_TICKS = 60;
 export const TORPEDO_REVEAL_TICKS = 30;
 
 /**
- * Cargo planes trade like trade ships (same cadence, every partner, same
- * gold curve over the straight distance) but are faster and fly over
- * anything, so they pay this share of a ship's gold.
+ * Cargo planes trade like trade ships (every partner, same gold curve over
+ * the straight distance) but are faster, fly over anything and have the sky
+ * to themselves, so they pay this share of a ship's gold and leave less
+ * often (CARGO_RARITY times longer odds). At 0.8 and as often as ships, one
+ * airport earned 4.3M in 20 minutes, 15 times a port; now about 1M.
  */
-export const CARGO_GOLD_SHARE = 0.8;
+export const CARGO_GOLD_SHARE = 0.4;
+export const CARGO_RARITY = 4;
 
 // ---- Phases --------------------------------------------------------------
 
@@ -270,6 +273,13 @@ export const ENDGAME_MINUTE = 30;
 /** Minute it opens for whoever holds a working uranium mine. */
 export const ENDGAME_URANIUM_MINUTE = 20;
 
+/**
+ * An aircraft carrier opens after this share of the wait (minute 20): nobody
+ * reaches another continent without one, so a country alone on its own, like
+ * Australia, would have nothing left to take until the endgame.
+ */
+export const CARRIER_WAIT_SHARE = 2 / 3;
+
 /** Whether `player` holds a finished uranium mine that is not converting. */
 export function holdsUranium(player: PlayerLike): boolean {
   return player
@@ -278,16 +288,19 @@ export function holdsUranium(player: PlayerLike): boolean {
 }
 
 /**
- * Seconds of play (spawn phase excluded) from which `player` may build the
- * endgame units: ENDGAME_MINUTE, or ENDGAME_URANIUM_MINUTE with uranium.
+ * Seconds of play (spawn phase excluded) from which `player` may build
+ * `type`, one of the endgame units: ENDGAME_MINUTE, or
+ * ENDGAME_URANIUM_MINUTE with uranium. A carrier opens sooner.
  */
 export function endgameOpensAtSeconds(
   player: PlayerLike,
+  type: UnitType | null,
   endgameMinute: number = ENDGAME_MINUTE,
   uraniumMinute: number = ENDGAME_URANIUM_MINUTE,
 ): number {
   const minute = holdsUranium(player)
     ? Math.min(uraniumMinute, endgameMinute)
     : endgameMinute;
-  return minute * 60;
+  if (type !== UnitType.AircraftCarrier) return minute * 60;
+  return Math.min(minute, endgameMinute * CARRIER_WAIT_SHARE) * 60;
 }

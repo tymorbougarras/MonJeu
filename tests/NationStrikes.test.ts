@@ -1,0 +1,217 @@
+import {
+  Difficulty,
+  GameMapType,
+  PlayerInfo,
+  PlayerType,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { AircraftCarrierExecution } from "@sovnation/engine/execution/air/AircraftCarrierExecution";
+import { BomberExecution } from "@sovnation/engine/execution/air/BomberExecution";
+import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
+import { navalGoals } from "@sovnation/engine/execution/nation/NationNavalGoals";
+import { NationStrikeBehavior } from "@sovnation/engine/execution/nation/NationStrikeBehavior";
+import { portBlockader } from "@sovnation/engine/execution/PortBlockade";
+import { SubmarineExecution } from "@sovnation/engine/execution/SubmarineExecution";
+import { WarshipExecution } from "@sovnation/engine/execution/WarshipExecution";
+import { Game, Player, Unit } from "@sovnation/engine/game/Game";
+import { setup } from "./util/Setup";
+import { executeTicks } from "./util/utils";
+
+/**
+ * SovNation: nations buy and use bombers, submarines, carriers, airlifts and
+ * blockades at every difficulty. On the real Earth map: `nation` holds
+ * Tunisia's coast, `them` Sicily and the toe of Italy.
+ */
+const WORLD = "../../../resources/maps/world4000";
+const ALL = [
+  Difficulty.Easy,
+  Difficulty.Medium,
+  Difficulty.Hard,
+  Difficulty.Impossible,
+];
+let game: Game;
+let nation: Player;
+let them: Player;
+
+function land(p: Player, x: number, y: number, r: number) {
+  for (let dx = -r; dx <= r; dx++) {
+    for (let dy = -r; dy <= r; dy++) {
+      const t = game.ref(x + dx, y + dy);
+      if (game.isLand(t) && !game.isImpassable(t)) p.conquer(t);
+    }
+  }
+}
+
+function spiral(x: number, y: number, ok: (t: number) => boolean) {
+  for (let r = 0; r < 60; r++) {
+    for (let dx = -r; dx <= r; dx++) {
+      for (let dy = -r; dy <= r; dy++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const t = game.ref(x + dx, y + dy);
+        if (ok(t)) return t;
+      }
+    }
+  }
+  throw new Error("nothing there");
+}
+const landOf = (p: Player, x: number, y: number, shore = false) =>
+  spiral(x, y, (t) => game.owner(t) === p && (!shore || game.isOceanShore(t)));
+const waterNear = (x: number, y: number) =>
+  spiral(x, y, (t) => game.isOcean(t));
+
+function ship(type: UnitType, x: number, y: number): Unit {
+  const t = waterNear(x, y);
+  const unit = nation.buildUnit(type as UnitType.Warship, t, { patrolTile: t });
+  if (type === UnitType.Submarine) {
+    unit.setTargetable(false);
+    game.addExecution(new SubmarineExecution(unit));
+  } else if (type === UnitType.AircraftCarrier) {
+    game.addExecution(new AircraftCarrierExecution(unit));
+  } else {
+    game.addExecution(new WarshipExecution(unit));
+  }
+  return unit;
+}
+
+async function start(difficulty: Difficulty) {
+  game = await setup(
+    WORLD,
+    { gameMap: GameMapType.World4000, instantBuild: true, difficulty },
+    [
+      new PlayerInfo("nation", PlayerType.Nation, null, "nation_id"),
+      new PlayerInfo("them", PlayerType.Nation, null, "them_id"),
+    ],
+  );
+  nation = game.player("nation_id");
+  them = game.player("them_id");
+  land(nation, 2040, 648, 20);
+  land(them, 2086, 614, 16);
+  nation.addTroops(3_000_000);
+  them.addTroops(300_000);
+  nation.addGold(100_000_000n);
+  executeTicks(game, 2);
+}
+
+/** Acts until `done`, or gives up. */
+function play(done: () => boolean, times = 400): boolean {
+  const behavior = new NationStrikeBehavior(
+    new PseudoRandom(11),
+    game,
+    nation,
+    null,
+    () => true,
+  );
+  for (let i = 0; i < times; i++) {
+    behavior.act();
+    executeTicks(game, 3);
+    if (done()) return true;
+  }
+  return false;
+}
+
+/** A war between them, so that bombs and missiles have someone to go to. */
+function war() {
+  land(nation, 2078, 616, 3);
+  game.addExecution(new AttackExecution(20_000, them, nation.id()));
+  executeTicks(game, 2);
+  return () => {
+    if (!nation.incomingAttacks().some((a) => a.attacker() === them)) {
+      game.addExecution(new AttackExecution(20_000, them, nation.id()));
+    }
+  };
+}
+
+describe.each(ALL)("nations on %s", (difficulty) => {
+  beforeEach(() => start(difficulty));
+
+  test("buy bombers, and carriers and submarines unless Easy keeps them for its powers", () => {
+    nation.buildUnit(UnitType.Port, landOf(nation, 2040, 648, true), {});
+    nation.buildUnit(UnitType.Airport, landOf(nation, 2030, 650), {});
+    executeTicks(game, 1);
+    expect(play(() => nation.units(UnitType.Bomber).length > 0)).toBe(true);
+    if (difficulty === Difficulty.Easy) return;
+    expect(play(() => nation.units(UnitType.AircraftCarrier).length > 0)).toBe(
+      true,
+    );
+    expect(play(() => nation.units(UnitType.Submarine).length > 0)).toBe(true);
+  });
+
+  test("bomb an enemy at war with them", () => {
+    nation.buildUnit(UnitType.Airport, landOf(nation, 2040, 648), {});
+    game.addExecution(new BomberExecution(nation, landOf(nation, 2040, 648)));
+    const city = them.buildUnit(UnitType.City, landOf(them, 2090, 612), {});
+    // They may lose their foothold: a carrier keeps the way open.
+    ship(UnitType.AircraftCarrier, 2060, 636);
+    executeTicks(game, 2);
+    const keepFighting = war();
+    const hit = play(() => {
+      keepFighting();
+      return city.isUnderConstruction() || !city.isActive();
+    });
+    expect(hit).toBe(true);
+  });
+
+  test("fire their submarines' missiles at its coast", () => {
+    ship(UnitType.Submarine, 2075, 632);
+    them.buildUnit(UnitType.City, landOf(them, 2086, 614), {});
+    executeTicks(game, 2);
+    const keepFighting = war();
+    const fired = play(() => {
+      keepFighting();
+      return nation.units(UnitType.CruiseMissile).length > 0;
+    });
+    expect(fired).toBe(true);
+  });
+
+  test("land on another continent under their carrier", () => {
+    ship(UnitType.AircraftCarrier, 2060, 636);
+    expect(play(() => nation.landing !== null)).toBe(true);
+    const before = them.numTilesOwned();
+    executeTicks(game, 700);
+    expect(them.numTilesOwned()).toBeLessThan(before);
+  });
+
+  test("drop troops behind a weaker enemy", () => {
+    // A foothold, so that the rest of the continent is within their rights.
+    land(nation, 2078, 616, 3);
+    nation.buildUnit(UnitType.Airport, landOf(nation, 2040, 648), {});
+    them.buildUnit(UnitType.City, landOf(them, 2090, 612), {});
+    executeTicks(game, 2);
+    expect(play(() => nation.units(UnitType.TransportPlane).length > 0)).toBe(
+      true,
+    );
+  });
+
+  test("close a port of an enemy at war with them", () => {
+    const port = them.buildUnit(
+      UnitType.Port,
+      landOf(them, 2086, 614, true),
+      {},
+    );
+    for (const dx of [0, 6, 12, 18]) ship(UnitType.Warship, 1990 + dx, 600);
+    executeTicks(game, 2);
+    const keepFighting = war();
+    const closed = play(() => {
+      keepFighting();
+      return portBlockader(game, port) === nation;
+    });
+    expect(closed).toBe(true);
+  });
+});
+
+test("nations only save up for what they can use and pay for soon", async () => {
+  await start(Difficulty.Medium);
+  // No port, no airport: nothing to put a ship or a plane in.
+  expect(navalGoals(game, nation)).toEqual([]);
+  nation.buildUnit(UnitType.Port, landOf(nation, 2040, 648, true), {});
+  expect(navalGoals(game, nation).map((g) => g.type)).toEqual([
+    UnitType.AircraftCarrier,
+    UnitType.Submarine,
+  ]);
+  ship(UnitType.AircraftCarrier, 2060, 636);
+  expect(navalGoals(game, nation).map((g) => g.type)).toEqual([
+    UnitType.Submarine,
+    UnitType.Bomber,
+  ]);
+});

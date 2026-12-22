@@ -378,30 +378,18 @@ export class PerformanceOverlay extends LitElement implements Controller {
       pointer-events: auto;
     }
 
-    .reset-button {
+    /* Side by side whatever the length of their words ("Réinitialiser"). */
+    .head-buttons {
       position: absolute;
       top: 8px;
       left: 8px;
-      height: 20px;
-      padding: 0 6px;
-      background-color: rgba(0, 0, 0, 0.8);
-      border-radius: 4px;
-      color: white;
-      font-size: 16px;
-      border: none;
-      cursor: pointer;
       display: flex;
-      align-items: center;
-      justify-content: center;
-      line-height: 1;
-      user-select: none;
-      pointer-events: auto;
+      gap: 4px;
+      white-space: nowrap;
     }
 
+    .reset-button,
     .copy-json-button {
-      position: absolute;
-      top: 8px;
-      left: 70px;
       height: 20px;
       padding: 0 6px;
       background-color: rgba(0, 0, 0, 0.8);
@@ -1151,16 +1139,18 @@ export class PerformanceOverlay extends LitElement implements Controller {
           class="drag-handle"
           @pointerdown=${this.handleDragPointerDown}
         ></div>
-        <button class="reset-button" @click="${this.handleReset}">
-          ${this.uiText.reset}
-        </button>
-        <button
-          class="copy-json-button"
-          @click="${this.handleCopyJson}"
-          title="${this.uiText.copyJsonTitle}"
-        >
-          ${copyLabel}
-        </button>
+        <div class="head-buttons">
+          <button class="reset-button" @click="${this.handleReset}">
+            ${this.uiText.reset}
+          </button>
+          <button
+            class="copy-json-button"
+            @click="${this.handleCopyJson}"
+            title="${this.uiText.copyJsonTitle}"
+          >
+            ${copyLabel}
+          </button>
+        </div>
         <button class="close-button" @click="${this.handleClose}">×</button>
         <div
           class="resize-handle"

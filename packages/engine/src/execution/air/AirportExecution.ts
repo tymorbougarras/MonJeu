@@ -1,4 +1,5 @@
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { CARGO_RARITY } from "@sovnation/engine-lib/game/Balance";
 import { worldEventFlagAt } from "@sovnation/engine-lib/game/WorldEvents";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
@@ -24,7 +25,7 @@ export interface WeightedAirport {
 
 /**
  * An airport: a port for planes. It sends cargo planes exactly the way a
- * port sends trade ships (same cadence, pity timer and saturation, same
+ * port sends trade ships (same pity timer and saturation but fewer, same
  * partners: every player it is not under embargo with, enemies included,
  * the nearest and friendly ones more often), except that planes fly
  * straight over land and sea, so any airport in the world is a partner.
@@ -75,14 +76,14 @@ export class AirportExecution implements Execution {
     }
   }
 
-  /** PortExecution.shouldSpawnTradeShip, for planes. */
+  /** PortExecution.shouldSpawnTradeShip, for planes: fewer of them. */
   private shouldSendCargo(): boolean {
     const inFlight = this.mg.unitCount(UnitType.CargoPlane);
     const levels = this.airport.owner().unitCount(UnitType.Airport);
     for (let i = 0; i < this.airport.level(); i++) {
-      const rate = this.mg
-        .config()
-        .tradeShipSpawnRate(this.rejections, inFlight, levels);
+      const rate =
+        CARGO_RARITY *
+        this.mg.config().tradeShipSpawnRate(this.rejections, inFlight, levels);
       if (this.random.chance(rate)) {
         this.rejections = 0;
         return true;

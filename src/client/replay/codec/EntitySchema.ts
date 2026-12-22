@@ -12,6 +12,10 @@
  */
 
 import type {
+  LandingPhase,
+  LandingStatus,
+} from "@sovnation/engine-api/game/GameTypes";
+import type {
   AllianceData,
   AttackData,
   EmojiData,
@@ -277,6 +281,22 @@ const MARKED_FOR_DELETION: ValueCodec<number | false> = {
   eq: same,
 };
 
+const LANDING_PHASES: readonly LandingPhase[] = [
+  "sail",
+  "notice",
+  "boats",
+  "hold",
+];
+const LANDING = struct<LandingStatus>({
+  tile: U32,
+  phase: {
+    write: (w, v) => w.writeU8(LANDING_PHASES.indexOf(v)),
+    read: (r) => LANDING_PHASES[r.readU8()] ?? "sail",
+    eq: same,
+  },
+  until: U32,
+});
+
 /** A unit type, stored as its index in the file's unit type dictionary. */
 const UNIT_TYPE: ValueCodec<string> = {
   write: (w, v, _prev, ctx) => w.writeU8(ctx.unitTypeIndex(v)),
@@ -387,6 +407,9 @@ export const PLAYER_FIELDS: readonly FieldDef<PlayerFields>[] = [
   field(["outgoingAllianceRequests", list(STRING)]),
   field(["alliances", list(ALLIANCE)]),
   field(["outgoingEmojis", list(EMOJI)]),
+  // SovNation
+  field(["continents", maybe(U8, undefined)]),
+  field(["landing", maybe(LANDING, null)]),
 ];
 
 export const UNIT_FIELDS: readonly FieldDef<UnitFields>[] = [
