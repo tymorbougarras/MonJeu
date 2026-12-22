@@ -17,6 +17,7 @@ import {
 } from "@sovnation/engine-api/game/GameUpdates";
 import type { MapLayer } from "@sovnation/engine-api/game/MapFiles";
 import type { Config } from "@sovnation/engine-lib/configuration/Config";
+import type { GunSquare } from "../frame/derive/GunWaters";
 import type { SpiralRibbon } from "../frame/SpiralTrails";
 import type {
   AttackRingInput,
@@ -45,6 +46,7 @@ import type { SceneName } from "./effects/scenes";
 import type { GlobePose } from "./globe/GlobeMotion";
 import { ArmyTintState } from "./passes/ArmyTint";
 import type { EffectLevel } from "./passes/EffectsPass";
+import type { GunLayer } from "./passes/GunWatersPass";
 import type { SpawnCenter } from "./passes/SpawnOverlayPass";
 import type { AttackTroopLabel, MapTitle } from "./passes/WorldTextPass";
 import type { Zone } from "./passes/ZonePass";
@@ -527,6 +529,22 @@ export class MapRenderer {
 
   setCoastalBatteries(batteries: readonly CoastalBatteryVisual[]): void {
     this.renderer?.setCoastalBatteries(batteries);
+  }
+
+  /** SovNation: the squares of water under a coast's guns that changed. */
+  updateGunWaters(layer: GunLayer, squares: readonly GunSquare[]): void {
+    this.renderer?.updateGunWaters(layer, squares);
+  }
+
+  /** SovNation: where the player's ships are and go, which wakes the water
+   *  under a coast's guns. */
+  setGunShips(ships: readonly number[]): void {
+    this.renderer?.setGunShips(ships);
+  }
+
+  /** SovNation: where the player is about to send a ship, which wakes it too. */
+  setGunAim(at: { x: number; y: number } | null): void {
+    this.renderer?.setGunAim(at);
   }
 
   setPolarClimate(polar: boolean): void {

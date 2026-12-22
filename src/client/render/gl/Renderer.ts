@@ -17,6 +17,7 @@ import {
   prefersReducedMotion,
 } from "../../utilities/ReducedMotion";
 import { translateText } from "../../Utils";
+import type { GunSquare } from "../frame/derive/GunWaters";
 import type { SpiralRibbon } from "../frame/SpiralTrails";
 import type {
   AttackRingInput,
@@ -59,6 +60,7 @@ import { FalloutBloomPass } from "./passes/FalloutBloomPass";
 import { FalloutLightPass } from "./passes/FalloutLightPass";
 import { FxPass } from "./passes/fx-pass";
 import { GlobePass, type GlobeScene } from "./passes/GlobePass";
+import { type GunLayer, GunWatersPass } from "./passes/GunWatersPass";
 import { LightmapPass } from "./passes/LightmapPass";
 import { MapLayerPass } from "./passes/MapLayerPass";
 import { ALTITUDE, type EarthPictures } from "./passes/MapPaint";
@@ -100,7 +102,7 @@ import {
   hexToRgb,
   MAX_TRAIL_COLORS,
 } from "./utils/ColorUtils";
-import { renderDpr, renderScale } from "./utils/Dpr";
+import { displayDpr, renderDpr, renderScale } from "./utils/Dpr";
 import {
   createTexture2D,
   toScreen,
@@ -192,6 +194,7 @@ export class GPURenderer {
   private regionHighlightPass: RegionHighlightPass;
   private frontHoverPass: RegionHighlightPass;
   private coastalWallPass: CoastalWallPass;
+  private gunWatersPass: GunWatersPass;
   private placesPass: PlacesPass;
   /** Terrain as it stands: whether a tile is land. */
   private readonly terrain: Uint8Array;
@@ -502,6 +505,7 @@ export class GPURenderer {
       mapW,
       mapH,
     );
+    this.gunWatersPass = new GunWatersPass(gl);
     this.placesPass = new PlacesPass(
       gl,
       this.res.tileTex,
@@ -1270,6 +1274,20 @@ export class GPURenderer {
     this.coastalWallPass.setBatteries(batteries);
   }
 
+  /** The squares of water under the guns of a coast that changed. */
+  updateGunWaters(layer: GunLayer, squares: readonly GunSquare[]): void {
+    this.gunWatersPass.update(layer, squares);
+  }
+
+  /** Where the player's ships are and go: x, y, x, y... */
+  setGunShips(ships: readonly number[]): void {
+    this.gunWatersPass.setShips(ships);
+  }
+
+  setGunAim(at: { x: number; y: number } | null): void {
+    this.gunWatersPass.setAim(at);
+  }
+
   /** SovNation: frozen poles drawn on the Earth map. */
   setPolarClimate(polar: boolean): void {
     this.polar = polar;
@@ -1882,7 +1900,11 @@ export class GPURenderer {
     this.renderLand(cam);
     if (pe.railroad) this.railroadPass.draw(cam, zoom);
     // Over the border line, which runs along the same shore tiles.
-    if (!this.altView) this.coastalWallPass.draw(cam);
+    if (!this.altView) {
+      const css = this.screenZoom();
+      this.gunWatersPass.draw(cam, css, css * displayDpr(), this.gameSeconds());
+      this.coastalWallPass.draw(cam);
+    }
     this.placesPass.drawStanding(
       cam,
       this.nightCompositePass.daylight(this.isLightCompositingActive()),
@@ -2091,6 +2113,7 @@ export class GPURenderer {
     this.regionHighlightPass.dispose();
     this.frontHoverPass.dispose();
     this.coastalWallPass.dispose();
+    this.gunWatersPass.dispose();
     this.placesPass.dispose();
     this.armyTintPass.dispose();
     this.globePass?.dispose();
