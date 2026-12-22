@@ -43,7 +43,11 @@ body.in-game {
   --font-title: var(--da-font-title);
 
   /* Tailwind's HUD surfaces. */
-  --color-hud-panel: var(--da-surface-color);
+  --color-hud-panel: color-mix(
+    in srgb,
+    var(--da-surface-color) calc(100% * var(--hud-opacity, 1)),
+    transparent
+  );
   --color-hud-modal: var(--da-surface-color);
   --color-hud-line: var(--da-line);
   --color-hud-held: var(--da-surface-color);
@@ -132,7 +136,8 @@ body.in-game {
 
 /* Over the moving map a panel is opaque (Tymor, 21 Dec 2026): the names of
    the countries behind it used to show through its text. The menus keep the
-   direction's glass. */
+   direction's glass. The player's HUD opacity (HudOpacity.ts) fades the
+   panels, never the dialogs, the cards that open over them or the keys. */
 :root:not([data-da="dossier"]) body.in-game {
   --da-hud-fx: none;
   --da-surface-fx: none;
@@ -141,8 +146,8 @@ body.in-game {
 :root:not([data-da="dossier"]):not([data-da="crise"]) body.in-game {
   --da-surface: linear-gradient(
     180deg,
-    rgb(252 253 255 / 0.97),
-    rgb(236 242 250 / 0.97)
+    rgb(252 253 255 / calc(0.97 * var(--hud-opacity, 1))),
+    rgb(236 242 250 / calc(0.97 * var(--hud-opacity, 1)))
   );
   --da-surface-color: rgb(247 250 254 / 0.97);
 }
@@ -151,10 +156,31 @@ body.in-game {
   --da-dock-radius: var(--da-radius-lg);
   --da-surface: linear-gradient(
     180deg,
-    rgb(17 23 35 / 0.97),
-    rgb(10 14 22 / 0.97)
+    rgb(17 23 35 / calc(0.97 * var(--hud-opacity, 1))),
+    rgb(10 14 22 / calc(0.97 * var(--hud-opacity, 1)))
   );
   --da-surface-color: rgb(14 19 29 / 0.97);
+}
+/* The sheets of tokens.css, which fade under their own stains and grain. */
+:root[data-da="dossier"] body.in-game {
+  --da-surface:
+    var(--da-fox), var(--da-noise), var(--da-blotch),
+    linear-gradient(
+      170deg,
+      rgb(226 203 149 / var(--hud-opacity, 1)),
+      rgb(212 183 122 / var(--hud-opacity, 1))
+    );
+  --da-hud-card:
+    var(--da-fox), var(--da-noise),
+    linear-gradient(
+      170deg,
+      rgb(240 226 189 / var(--hud-opacity, 1)),
+      rgb(227 207 159 / var(--hud-opacity, 1))
+    );
+}
+/* Under 100% a light blur keeps what is written on them readable. */
+:root:not(.hud-opaque) body.in-game {
+  --da-hud-fx: blur(4px);
 }
 
 /* The bottom row, from lg: the hover card's corner, the command bar, the

@@ -76,7 +76,7 @@
   body.in-game #sov-feed [data-event-row] {
     margin-bottom: 7px;
     color: var(--da-ink);
-    background: var(--da-surface-color);
+    background: var(--color-hud-panel);
     -webkit-backdrop-filter: var(--da-hud-fx);
     backdrop-filter: var(--da-hud-fx);
     box-shadow: var(--da-surface-shadow) !important;
@@ -144,7 +144,7 @@
 }
 :root[data-da="dossier"] body.in-game #sov-feed [data-event-row] {
   rotate: var(--tilt, 0deg);
-  background: var(--da-card, var(--da-surface-color));
+  background: var(--da-hud-card);
   background-size: var(--da-card-size, auto);
 }
 /* Salle de crise: a journal line with its amber tick on the left. */
@@ -300,13 +300,15 @@ heads-up-message .sov-flash ~ .sov-banner {
   border-left: 2px solid var(--da-acc);
 }
 
-/* The short flash (show-message): green when it went right, red when not. */
+/* The short flash (show-message): green when it went right, red when not.
+   As high as an open window (o-modal, 9999) and later in the page, so it
+   shows over the settings that answer with it. */
 heads-up-message .sov-flash {
   position: fixed;
   top: 24px;
   left: 0;
   right: 0;
-  z-index: 1002;
+  z-index: 9999;
   width: fit-content;
   max-width: 90vw;
   margin-inline: auto;
@@ -355,7 +357,7 @@ player-info-overlay .sov-hc-card {
   isolation: isolate;
   width: var(--sov-corner-w, 300px);
   color: var(--da-ink);
-  background: var(--da-surface-color);
+  background: var(--color-hud-panel);
   -webkit-backdrop-filter: var(--da-hud-fx);
   backdrop-filter: var(--da-hud-fx);
   box-shadow: var(--da-surface-shadow);
@@ -403,7 +405,7 @@ player-info-overlay .sov-hc-body {
   }
 }
 :root[data-da="dossier"] player-info-overlay .sov-hc-card {
-  background: var(--da-card, var(--da-surface-color));
+  background: var(--da-hud-card);
   background-size: var(--da-card-size, auto);
 }
 :root[data-da="crise"] player-info-overlay .sov-hc-card {
