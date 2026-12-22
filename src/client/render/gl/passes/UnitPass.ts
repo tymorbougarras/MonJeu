@@ -518,7 +518,6 @@ export class UnitPass {
 
     for (const unit of units.values()) {
       if (!unit.isActive || unit.waitTicks > 0) continue;
-      if (!this.shown(unit)) continue;
 
       let atlasIdx = this.typeToAtlasCol.get(unit.unitType);
 
@@ -535,7 +534,7 @@ export class UnitPass {
         }
       }
 
-      if (atlasIdx === undefined) continue;
+      if (atlasIdx === undefined || !this.shown(unit)) continue;
 
       // Eased, so that tile-by-tile steps turn into smooth turns.
       const was = this.headings.get(unit.id);

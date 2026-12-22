@@ -276,6 +276,8 @@ export interface EffectView {
   maxY: number;
 }
 
+/** Ticks between two looks at a building where nothing goes on. */
+const LOOKS_EVERY = 3;
 /** What stands this far out of the screen still counts as seen, tiles. */
 const IN_VIEW = 6;
 
@@ -707,8 +709,17 @@ export class EffectsDirector {
     const close = this.close;
     for (const u of units.values()) {
       if (!u.isActive) continue;
-      if (STRUCTURE_TYPES.has(u.unitType)) this.structure(u, close);
-      else this.mover(u, close);
+      if (STRUCTURE_TYPES.has(u.unitType)) {
+        const busy =
+          u.underConstruction || typeof u.conversionStart === "number";
+        // The others only change once in a while.
+        if (busy || (u.id + this.ticks) % LOOKS_EVERY === 0) {
+          this.structure(u, close);
+        }
+      } else if ((u.trainType ?? 0) === 0) {
+        // Behind the engine, carriages do nothing of their own.
+        this.mover(u, close);
+      }
     }
     // Fallen or shot down: nothing is coming any more.
     for (const id of this.coming) {
@@ -1040,7 +1051,7 @@ export class EffectsDirector {
     const y = Math.floor(u.pos / this.mapW) + 0.5;
     if (!this.sees(x, y)) return;
     const was = this.built.get(u.id);
-    if (was === undefined || was.tick !== this.ticks - 1) {
+    if (was === undefined || was.tick < this.ticks - LOOKS_EVERY) {
       this.built.set(u.id, {
         building: u.underConstruction,
         level: u.level,

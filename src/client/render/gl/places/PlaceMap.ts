@@ -53,7 +53,7 @@ const MOURNING = 35;
 const RUINS = 45;
 const AGAIN = 12;
 /** A view that stays still is looked over again after this, seconds. */
-const LOOK_AGAIN = 0.1;
+const LOOK_AGAIN = 0.25;
 const CITY = "City";
 
 export interface Square {
@@ -229,9 +229,9 @@ export class PlaceMap implements Stage, Wilderness {
 
   /** A tile changed hands: on nobody's land, all that stood there burnt. */
   taken(x: number, y: number): void {
-    this.wild.taken(x, y, this.now());
-    if (!this.synced || this.claims.empty) return;
+    this.wild.taken(x, y, this.now);
     if (this.land.ownerAt(x, y) !== 0) return;
+    if (!this.synced || this.claims.empty) return;
     const tile = { x: x * PX, y: y * PX, w: PX, h: PX };
     for (const { bundle, held } of this.claims.hits(tile)) {
       if (held === Held.Core || !bundle.standing) continue;
@@ -499,7 +499,7 @@ export class PlaceMap implements Stage, Wilderness {
     wildFrom = WILD_FROM_ZOOM,
   ): void {
     const now = this.now();
-    // Nothing in it is due to the hundredth: a still view can wait its turn.
+    // Nothing in it is due to the tenth: a still view can wait its turn.
     const moved = this.moved(view, zoom);
     if (now < this.lookAt && !moved) return;
     if (moved) this.nextDue = -Infinity;

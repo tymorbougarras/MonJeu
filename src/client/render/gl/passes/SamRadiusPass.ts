@@ -256,6 +256,11 @@ export class SAMRadiusPass {
 
   /** Update ally set (player smallIDs allied with local player). */
   setAllies(allies: Set<number>): void {
+    // Told at every tick: it seldom changes.
+    const same =
+      allies.size === this.allies.size &&
+      [...allies].every((id) => this.allies.has(id));
+    if (same) return;
     this.allies = allies;
     this.rebuild();
   }
