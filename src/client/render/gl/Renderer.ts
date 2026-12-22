@@ -445,9 +445,10 @@ export class GPURenderer {
     this.res.borderTex = this.borderPass.getBorderTex();
     this.coastalWallPass = new CoastalWallPass(
       gl,
-      () => this.terrainPass.texture(),
-      () => this.terrainPass.relief(),
+      this.terrainPass,
       this.res.tileTex,
+      mapW,
+      mapH,
     );
     this.builtLandPass = new BuiltLandPass(gl, this.res.tileTex);
     this.armyTintPass = new ArmyTintPass(gl, this.res.tileTex, mapW, mapH);

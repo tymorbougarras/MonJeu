@@ -12,6 +12,7 @@ import { temperateRows } from "@sovnation/engine-lib/game/Climate";
 import type { TerrainRect } from "../../types";
 import fullscreenNoUvVertSrc from "../shaders/shared/fullscreen-no-uv.vert.glsl?raw";
 import reliefFragSrc from "../shaders/terrain/relief.frag.glsl?raw";
+import shoreSquaresFragSrc from "../shaders/terrain/shore-squares.frag.glsl?raw";
 import terrainFragSrc from "../shaders/terrain/terrain.frag.glsl?raw";
 import terrainVertSrc from "../shaders/terrain/terrain.vert.glsl?raw";
 import {
@@ -35,6 +36,8 @@ const RELIEF_DEFINES = {
   RELIEF_MIN: 0.6,
   RELIEF_SPAN: 0.6,
 };
+/** Side of TerrainPass.shoreSquares()'s squares, in tiles. */
+export const SHORE_SQUARE = 16;
 
 // ---------------------------------------------------------------------------
 // TerrainPass
@@ -48,6 +51,10 @@ export class TerrainPass {
   private reliefFbo: WebGLFramebuffer;
   private reliefProgram: WebGLProgram;
   private reliefQuad: WebGLVertexArrayObject;
+  /** Which squares hold a shore (shore-squares.frag.glsl). */
+  private shoreTex: WebGLTexture;
+  private shoreFbo: WebGLFramebuffer;
+  private shoreProgram: WebGLProgram;
   private vao: WebGLVertexArrayObject;
   private uCamera: WebGLUniformLocation;
   private uTime: WebGLUniformLocation | null;
@@ -121,42 +128,92 @@ export class TerrainPass {
       data: null,
       filter: gl.NEAREST,
     });
-    this.reliefFbo = gl.createFramebuffer()!;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.reliefFbo);
-    gl.framebufferTexture2D(
-      gl.FRAMEBUFFER,
-      gl.COLOR_ATTACHMENT0,
-      gl.TEXTURE_2D,
-      this.reliefTex,
-      0,
+    this.reliefFbo = this.framebufferOf(this.reliefTex);
+    this.shoreProgram = createProgram(
+      gl,
+      fullscreenNoUvVertSrc,
+      shaderSrc(shoreSquaresFragSrc, { SHORE_SQUARE }),
+      "TerrainPass.shoreSquares",
     );
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.shoreTex = createTexture2D(gl, {
+      width: Math.ceil(mapW / SHORE_SQUARE),
+      height: Math.ceil(mapH / SHORE_SQUARE),
+      internalFormat: gl.R8,
+      format: gl.RED,
+      type: gl.UNSIGNED_BYTE,
+      data: null,
+      filter: gl.NEAREST,
+    });
+    this.shoreFbo = this.framebufferOf(this.shoreTex);
     this.reliefQuad = createFullscreenQuad(gl);
     this.bakeRelief([{ x: 0, y: 0, w: mapW, h: mapH }]);
   }
 
-  /** Works the relief out again wherever `rects` of new land may change it. */
+  private framebufferOf(texture: WebGLTexture): WebGLFramebuffer {
+    const gl = this.gl;
+    const fbo = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(
+      gl.FRAMEBUFFER,
+      gl.COLOR_ATTACHMENT0,
+      gl.TEXTURE_2D,
+      texture,
+      0,
+    );
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return fbo;
+  }
+
+  /**
+   * Works the relief and the shore squares out again wherever `rects` of new
+   * land may change them.
+   */
   private bakeRelief(rects: readonly TerrainRect[]): void {
     const gl = this.gl;
+    // The shore reaches two tiles each way, shadows fall south-east.
+    const reached = rects.map((r) => ({
+      x: Math.max(0, r.x - 2),
+      y: Math.max(0, r.y - 2),
+      right: Math.min(this.mapW, r.x + r.w + RELIEF_REACH),
+      bottom: Math.min(this.mapH, r.y + r.h + RELIEF_REACH),
+    }));
+    gl.disable(gl.BLEND);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindVertexArray(this.reliefQuad);
+
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.reliefFbo);
     gl.viewport(0, 0, this.mapW, this.mapH);
-    gl.disable(gl.BLEND);
     gl.useProgram(this.reliefProgram);
     gl.uniform1i(gl.getUniformLocation(this.reliefProgram, "uTerrain"), 0);
-    gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
-    gl.bindVertexArray(this.reliefQuad);
-    gl.enable(gl.SCISSOR_TEST);
-    for (const r of rects) {
-      // The shore reaches two tiles each way, shadows fall south-east.
+    for (const r of reached) {
+      gl.scissor(r.x, r.y, r.right - r.x, r.bottom - r.y);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shoreFbo);
+    gl.viewport(
+      0,
+      0,
+      Math.ceil(this.mapW / SHORE_SQUARE),
+      Math.ceil(this.mapH / SHORE_SQUARE),
+    );
+    gl.useProgram(this.shoreProgram);
+    gl.uniform1i(gl.getUniformLocation(this.shoreProgram, "uRelief"), 0);
+    gl.bindTexture(gl.TEXTURE_2D, this.reliefTex);
+    for (const r of reached) {
+      const x = Math.floor(r.x / SHORE_SQUARE);
+      const y = Math.floor(r.y / SHORE_SQUARE);
       gl.scissor(
-        r.x - 2,
-        r.y - 2,
-        r.w + 2 + RELIEF_REACH,
-        r.h + 2 + RELIEF_REACH,
+        x,
+        y,
+        Math.ceil(r.right / SHORE_SQUARE) - x,
+        Math.ceil(r.bottom / SHORE_SQUARE) - y,
       );
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
+
     gl.disable(gl.SCISSOR_TEST);
     gl.bindVertexArray(null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -233,7 +290,6 @@ export class TerrainPass {
     this.bakeRelief(rects);
   }
 
-  /** Render the terrain. Call with depth test disabled, no blending. */
   /** The baked terrain texture (colour + kind/height tag in alpha). */
   texture(): WebGLTexture {
     return this.tex;
@@ -244,11 +300,17 @@ export class TerrainPass {
     return this.reliefTex;
   }
 
+  /** 1 where a square of SHORE_SQUARE tiles holds any shore. */
+  shoreSquares(): WebGLTexture {
+    return this.shoreTex;
+  }
+
   /** SovNation: whether this map has frozen poles (the Earth). */
   setPolar(polar: boolean): void {
     this.polar = polar;
   }
 
+  /** Render the terrain. Call with depth test disabled, no blending. */
   draw(cameraMatrix: Float32Array, zoom = 1): void {
     const gl = this.gl;
     gl.useProgram(this.program);
@@ -276,6 +338,9 @@ export class TerrainPass {
     gl.deleteProgram(this.reliefProgram);
     gl.deleteFramebuffer(this.reliefFbo);
     gl.deleteTexture(this.reliefTex);
+    gl.deleteProgram(this.shoreProgram);
+    gl.deleteFramebuffer(this.shoreFbo);
+    gl.deleteTexture(this.shoreTex);
     gl.deleteVertexArray(this.reliefQuad);
     // VAO + buffer leak is acceptable on dispose (context is being destroyed)
   }

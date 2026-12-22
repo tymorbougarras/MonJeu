@@ -4,7 +4,7 @@ precision highp usampler2D;
 
 // SovNation coastal battery: the rampart along its owner's shore inside the
 // battery's zone, drawn as a stone wall with a lit top, a shaded face toward
-// the sea and crenels; and the zone's edge as a faint dashed ring.
+// the sea and crenels.
 
 uniform sampler2D uTerrain; // RGBA8, alpha = kind/height tag
 uniform sampler2D uRelief;  // RG8, green = land near a shore (relief.frag.glsl)
@@ -12,7 +12,6 @@ uniform usampler2D uTiles;  // R16UI, owner in the low bits
 uniform vec3 uBattery;      // x, y, radius in tiles
 uniform uint uOwner;        // small id of the battery's owner
 uniform vec3 uColor;        // owner's tone
-uniform float uTime;        // seconds, for the raise-up when built
 uniform float uAge;         // seconds since the wall was first drawn
 
 in vec2 vTile;
@@ -36,18 +35,8 @@ void main() {
   vec2 local = fract(vTile);
   float d = distance(vec2(t) + 0.5, uBattery.xy + 0.5);
 
-  // The zone's edge: a dashed ring in the owner's tone.
-  float ring = abs(distance(vTile, uBattery.xy + 0.5) - uBattery.z);
   vec4 outColor = vec4(0.0);
-  if (ring < 0.35) {
-    float ang = atan(vTile.y - uBattery.y, vTile.x - uBattery.x);
-    float dash = step(0.5, fract(ang * uBattery.z / 6.2832 / 3.0));
-    if (dash > 0.5) {
-      outColor = vec4(mix(uColor, vec3(0.95, 0.9, 0.8), 0.4), 0.45);
-    }
-  }
-
-  // The zone is mostly open sea and inland: one look tells it from a shore.
+  // Most of these squares is still sea or inland: one look tells it.
   bool shore = d <= uBattery.z && texelFetch(uRelief, t, 0).g > 0.5;
   if (shore && mineAt(t)) {
     bool w = !isLandAt(t + ivec2(-1, 0));
