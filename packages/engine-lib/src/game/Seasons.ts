@@ -176,17 +176,23 @@ export interface Climate {
 }
 
 const climates = new Map<number, Climate>();
+/** The last one asked for: a game asks for the same thousands of times. */
+let lastKey = -1;
+let lastClimate: Climate | undefined;
 
 /** The climate of the Earth on a map of that size. */
 export function climateOf(map: { width(): number; height(): number }): Climate {
   const w = map.width();
   const h = map.height();
   const key = w * 65_536 + h;
+  if (key === lastKey) return lastClimate!;
   let climate = climates.get(key);
   if (climate === undefined) {
     climate = makeClimate(w, h);
     climates.set(key, climate);
   }
+  lastKey = key;
+  lastClimate = climate;
   return climate;
 }
 

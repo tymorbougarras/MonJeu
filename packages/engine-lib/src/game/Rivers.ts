@@ -238,6 +238,9 @@ function monsoonZones(map: GameMap, width: number, height: number): Zone[] {
 }
 
 const all = new Map<number, Rivers>();
+/** The last ones asked for: a game asks for the same thousands of times. */
+let lastKey = -1;
+let last: Rivers | undefined;
 
 /**
  * The rivers of the Earth on a map of that size. Asked for first as the map
@@ -246,10 +249,13 @@ const all = new Map<number, Rivers>();
  */
 export function riversOf(map: GameMap): Rivers {
   const key = map.width() * 65_536 + map.height();
+  if (key === lastKey) return last!;
   let rivers = all.get(key);
   if (rivers === undefined) {
     rivers = new Rivers(map);
     all.set(key, rivers);
   }
+  lastKey = key;
+  last = rivers;
   return rivers;
 }
