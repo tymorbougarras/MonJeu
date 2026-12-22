@@ -475,6 +475,21 @@ describe("what an order needs", () => {
     expect(status("assault").buy).toBeUndefined();
   });
 
+  test("bombers on their way back are flying: they rearm once down", () => {
+    arm();
+    const [bomber] = me.units(UnitType.Bomber);
+    const base = bomber.tile();
+    const flying = { state: "wait", note: { key: "flying" } };
+    bomber.launch();
+    bomber.move(game.ref(2060, 625));
+    expect(status("bombers")).toMatchObject(flying);
+    bomber.move(base);
+    expect(status("bombers")).toMatchObject({
+      state: "wait",
+      note: { key: "reload", params: { seconds: 45 } },
+    });
+  });
+
   test("a building going up is waited for too", () => {
     const at = near(...TUNIS, (t) => game.owner(t) === me);
     me.buildUnit(UnitType.Airport, at, {}).setUnderConstruction(true);
