@@ -3054,6 +3054,8 @@ describe("InputHandler teardown (OPE-411)", () => {
 
   it("clears the pan/zoom interval on destroy()", () => {
     vi.useFakeTimers();
+    // It would pan along with this one.
+    inputHandler.destroy();
     const handler = makeHandler(
       document.createElement("canvas"),
       new EventBus(),
@@ -3102,6 +3104,8 @@ describe("InputHandler teardown (OPE-411)", () => {
 
   it("a second initialize() does not orphan the first listeners or interval", () => {
     vi.useFakeTimers();
+    // It would pan along with this one.
+    inputHandler.destroy();
     const bus = new EventBus();
     const handler = makeHandler(document.createElement("canvas"), bus);
     // The bus captures this field's value at initialize() time, so swapping
