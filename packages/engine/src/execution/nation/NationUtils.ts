@@ -11,6 +11,7 @@ import {
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { assertNever, calculateBoundingBox } from "@sovnation/engine-lib/Util";
 import { Game, Player } from "../../game/Game";
+import type { NukeType } from "./NationNukePlanning";
 
 /** Starting gold from which nations place many structures at once, ballooning their max troops */
 const HIGH_STARTING_GOLD = 3_000_000n;
@@ -270,9 +271,13 @@ export function runawayLeaderToNuke(game: Game, player: Player): Player | null {
 /** Gold a nation keeps for what it saves up for, nukes at the runaway leader first (NationSavings). */
 export interface NukeFund {
   nukeFund(): Gold;
-  /** How much of it bombs for anyone but the leader leave alone. */
-  keptFromBombs(): Gold;
+  /** How much of it a bomb of this type leaves alone, at the runaway leader or at anyone else. */
+  keptFromBombs(type: NukeType, atLeader?: boolean): Gold;
+  /** Whether it is set aside for a bomb of this very type, for anyone. */
+  savesForBomb(type: NukeType): boolean;
   spendNukeFund(cost: Gold): void;
+  /** A `type` was just ordered (or launched). */
+  spend(type: UnitType): void;
 }
 
 /** The FFA player (not a bot) owning the most land, once early leads count */
