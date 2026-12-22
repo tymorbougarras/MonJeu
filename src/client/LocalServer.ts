@@ -48,6 +48,8 @@ const SPEED_ORDER: ReplaySpeedMultiplier[] = [
 
 /** Between two looks at whether a turn that is late has been worked out. */
 const LOOK_MS = 5;
+/** A turn that begins later than this puts off those that follow. */
+const MOST_LATE_MS = 50;
 
 // build a small backlog so MAX can catch up.
 const MAX_REPLAY_BACKLOG_TURNS = 60;
@@ -349,8 +351,12 @@ export class LocalServer {
 
     const canQueueNextTurn =
       backlog === 0 || (maxBacklog > 0 && backlog < maxBacklog);
-    if (canQueueNextTurn && Date.now() > this.turnDueAt()) {
-      this.turnStartTime = Date.now();
+    const now = Date.now();
+    const late = now - this.turnDueAt();
+    if (canQueueNextTurn && late > 0) {
+      // Timers go off late on a page that draws all the time. That must not
+      // put off all the turns after this one, or the whole game slows down.
+      this.turnStartTime = late < MOST_LATE_MS ? now - late : now;
       // "Ending" the turn hands it to the client, which starts processing it.
       this.endTurn();
     }
