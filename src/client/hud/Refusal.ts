@@ -5,6 +5,8 @@ import {
   bulkCost,
   Gold,
   PlayerBuildableUnitType,
+  PlayerInteraction,
+  PlayerType,
   Structures,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
@@ -128,6 +130,32 @@ export function siloWait(game: GameView, me: PlayerView): number | null {
       return Math.max(0, Math.min(...queue) + reload - game.ticks());
     });
   return waits.length === 0 ? null : Math.ceil(Math.min(...waits) / 10);
+}
+
+/** Why a gift to a friend would not arrive, or null. */
+export function giftRefusal(
+  game: GameView,
+  friend: PlayerView,
+  may: PlayerInteraction | undefined,
+  gift: "gold" | "troops",
+): Refusal | null {
+  if (!(gift === "gold" ? may?.canDonateGold : may?.canDonateTroops)) {
+    const { donateGold, donateTroops } = game.config().gameConfig();
+    // The game's settings close gifts between people only.
+    const closed =
+      friend.type() === PlayerType.Human &&
+      !(gift === "gold" ? donateGold : donateTroops);
+    const wait = closed ? 0 : (may?.donationWait ?? 0);
+    return wait > 0
+      ? { key: "gift_wait", params: { seconds: Math.ceil(wait / 10) } }
+      : { key: "", text: translateText("radial_menu.cant_give") };
+  }
+  // The engine sends no more than what still fits there. Under ten is less
+  // than one soldier as the player counts them.
+  return gift === "troops" &&
+    game.config().maxTroops(friend) - friend.troops() < 10
+    ? { key: "army_full" }
+    : null;
 }
 
 /**

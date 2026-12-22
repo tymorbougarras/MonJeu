@@ -238,6 +238,39 @@ describe("PlayerPanel - action buttons follow PlayerActions capability flags", (
     expect(labels).toContain("player_panel.send_alliance");
   });
 
+  test("just after a gift the gift buttons stay, greyed, with the wait", () => {
+    const g = makeGame();
+    (panel as any).g = {
+      ...g,
+      config: () => ({
+        ...g.config(),
+        gameConfig: () => ({ donateGold: true, donateTroops: false }),
+      }),
+    };
+    (panel as any).actions = {
+      interaction: {
+        canDonateGold: false,
+        canDonateTroops: false,
+        donationWait: 95,
+      },
+    };
+
+    (panel as any).renderActions(my, {
+      ...(other as object),
+      isFriendly: () => true,
+    });
+
+    const gold = mockActionButton.mock.calls
+      .map((c) => c[0] as { label: string; title: string; disabled?: boolean })
+      .find((b) => b.label === "player_panel.gold");
+    expect(gold).toMatchObject({
+      disabled: true,
+      title: "refusal.gift_wait 10",
+    });
+    // The game's settings close the other one: it stays away.
+    expect(renderedLabels()).not.toContain("player_panel.troops");
+  });
+
   test("no capability flags renders only chat and the start-trade toggle", () => {
     (panel as any).actions = { interaction: {} };
 

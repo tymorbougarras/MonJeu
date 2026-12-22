@@ -58,6 +58,7 @@ import {
   boatsOutRefusal,
   buildRefusal,
   continentRefusal,
+  giftRefusal,
   type Refusal,
   refusalText,
   siteRefusal,
@@ -332,6 +333,10 @@ function homeWheel(p: WheelParams): WheelModel {
 function friendWheel(p: WheelParams, friend: PlayerView): WheelModel {
   const { myPlayer: me, playerActionHandler: handler } = p;
   const may = p.playerActions.interaction;
+  const giftOff = (gift: "gold" | "troops") => {
+    const refusal = giftRefusal(p.game, friend, may, gift);
+    return refusal === null ? {} : { off: refusalText(refusal) };
+  };
   const items: WheelItem[] = [
     {
       id: "gold",
@@ -339,7 +344,7 @@ function friendWheel(p: WheelParams, friend: PlayerView): WheelModel {
       tone: "gold",
       label: text("gold"),
       title: text("gold_title"),
-      ...(may?.canDonateGold ? {} : { off: text("cant_give") }),
+      ...giftOff("gold"),
       run: () =>
         p.playerPanel.openSendGoldModal(p.playerActions, p.tile, friend),
     },
@@ -390,7 +395,7 @@ function friendWheel(p: WheelParams, friend: PlayerView): WheelModel {
       label: text("troops"),
       title: text("troops_title"),
       detail: soldiers(p),
-      ...(may?.canDonateTroops ? {} : { off: text("cant_give") }),
+      ...giftOff("troops"),
       run: () => handler.handleDonateTroops(friend, troops),
     },
     items,

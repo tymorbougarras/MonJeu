@@ -64,6 +64,7 @@ import { GameView, PlayerView } from "../../view";
 import { ticksToSeconds } from "../GameTicks";
 import { HUD_ICON_BUTTON } from "../HudModal";
 import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
+import { giftRefusal, refusalText } from "../Refusal";
 import { ChatModal, ShowPlayerChatEvent } from "./ChatModal";
 import "./PlayerModerationModal";
 import "./PlayerReportModal";
@@ -1123,6 +1124,15 @@ export class PlayerPanel extends LitElement implements Controller {
     const myPlayer = this.g.myPlayer();
     const canDonateGold = this.actions?.interaction?.canDonateGold;
     const canDonateTroops = this.actions?.interaction?.canDonateTroops;
+    // Just after a gift its button stays, greyed, and says how long to wait.
+    const giftWait = (gift: "gold" | "troops"): string | null => {
+      const may = this.actions?.interaction;
+      if (!may?.donationWait || !other.isFriendly(my)) return null;
+      const refusal = giftRefusal(this.g, other, may, gift);
+      return refusal?.key === "gift_wait" ? refusalText(refusal) : null;
+    };
+    const goldWait = giftWait("gold");
+    const troopsWait = giftWait("troops");
     const canSendAllianceRequest =
       this.actions?.interaction?.canSendAllianceRequest;
     const canSendEmoji =
@@ -1171,26 +1181,29 @@ export class PlayerPanel extends LitElement implements Controller {
               : ""
           }
           ${
-            canDonateTroops
+            canDonateTroops || troopsWait !== null
               ? actionButton({
                   onClick: (e: MouseEvent) =>
                     this.handleDonateTroopClick(e, my, other),
                   icon: "donate-troops",
-                  title: translateText("player_panel.send_troops"),
+                  title:
+                    troopsWait ?? translateText("player_panel.send_troops"),
                   label: translateText("player_panel.troops"),
                   type: "normal",
+                  disabled: troopsWait !== null,
                 })
               : ""
           }
           ${
-            canDonateGold
+            canDonateGold || goldWait !== null
               ? actionButton({
                   onClick: (e: MouseEvent) =>
                     this.handleDonateGoldClick(e, my, other),
                   icon: "donate-gold",
-                  title: translateText("player_panel.send_gold"),
+                  title: goldWait ?? translateText("player_panel.send_gold"),
                   label: translateText("player_panel.gold"),
                   type: "normal",
+                  disabled: goldWait !== null,
                 })
               : ""
           }

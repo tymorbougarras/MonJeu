@@ -134,6 +134,7 @@ function actions(tile: TileRef): PlayerActions {
             canBreakAlliance: me.isAlliedWith(other),
             canDonateGold: me.canDonateGold(other),
             canDonateTroops: me.canDonateTroops(other),
+            donationWait: me.donationWait(other),
             allianceInfo: me.allianceInfo(other) ?? undefined,
             peace: peaceInfo(game, me, other),
           },
@@ -217,7 +218,12 @@ const war = (from: Player, to: Player) => {
 beforeEach(async () => {
   game = await setup(
     WORLD,
-    { gameMap: GameMapType.World4000, instantBuild: true, donateTroops: true },
+    {
+      gameMap: GameMapType.World4000,
+      instantBuild: true,
+      donateTroops: true,
+      donateGold: true,
+    },
     [
       new PlayerInfo("me", PlayerType.Human, null, "me_id"),
       new PlayerInfo("Spain", PlayerType.Nation, null, "foe_id"),
@@ -708,6 +714,23 @@ describe("on a friend", () => {
     expect(sent[1]).toBeInstanceOf(SendBreakAllianceIntentEvent);
     pick(w, "gold").run!();
     expect(panel.openSendGoldModal).toHaveBeenCalled();
+  });
+
+  test("a gift that would not arrive says why", () => {
+    ally();
+    me.addGold(1000n);
+    const max = game.config().maxTroops(them);
+    them.addTroops(max);
+    expect(wheel(of(them, SICILY)).centre.off).toBe("refusal.army_full");
+    expect(pick(wheel(of(them, SICILY)), "gold").off).toBeUndefined();
+    me.donateGold(them, 10n);
+    const after = wheel(of(them, SICILY));
+    expect(pick(after, "gold").off).toBe("refusal.gift_wait");
+    expect(after.centre.off).toBe("refusal.gift_wait");
+    const never = wheel(of(them, SICILY), (a) => {
+      a.interaction!.donationWait = 0;
+    });
+    expect(pick(never, "gold").off).toBe("radial_menu.cant_give");
   });
 
   test("an alliance about to end can be renewed, once", () => {

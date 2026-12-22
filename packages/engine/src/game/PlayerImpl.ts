@@ -1236,17 +1236,7 @@ export class PlayerImpl implements Player {
     ) {
       return false;
     }
-    for (const donation of this.sentDonations) {
-      if (donation.recipient === recipient) {
-        if (
-          this.mg.ticks() - donation.tick <
-          this.mg.config().donateCooldown()
-        ) {
-          return false;
-        }
-      }
-    }
-    return true;
+    return this.donationWait(recipient) === 0;
   }
 
   canDonateTroops(recipient: Player): boolean {
@@ -1266,17 +1256,17 @@ export class PlayerImpl implements Player {
     ) {
       return false;
     }
+    return this.donationWait(recipient) === 0;
+  }
+
+  donationWait(recipient: Player): Tick {
+    let wait = 0;
     for (const donation of this.sentDonations) {
-      if (donation.recipient === recipient) {
-        if (
-          this.mg.ticks() - donation.tick <
-          this.mg.config().donateCooldown()
-        ) {
-          return false;
-        }
-      }
+      if (donation.recipient !== recipient) continue;
+      const since = this.mg.ticks() - donation.tick;
+      wait = Math.max(wait, this.mg.config().donateCooldown() - since);
     }
-    return true;
+    return wait;
   }
 
   donateTroops(recipient: Player, troops: number): boolean {

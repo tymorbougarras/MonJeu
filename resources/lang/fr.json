@@ -4281,6 +4281,8 @@
     "ally_in_blast": "Cette bombe romprait une alliance : si c'est voulu, tirez-la depuis la barre de construction.",
     "no_troops": "Vous n'avez plus de troupes à envoyer.",
     "no_attacker": "Aucun pays ne vous attaque.",
+    "gift_wait": "Vous venez de donner à ce pays : attendez encore {seconds} s.",
+    "army_full": "Son armée est pleine : elle ne peut plus recevoir de soldats.",
     "out_of_reach": "Hors de portée : vous n'avez pas de frontière avec ces terres.",
     "click_far": "Trop loin pour un simple clic : la touche {key} y envoie un bateau.",
     "click_far_wheel": "Trop loin pour un simple clic : clic droit, puis « Débarquer ».",
