@@ -233,7 +233,7 @@
     "endgame_locked": "Unité de fin de partie : disponible à {time} de jeu",
     "endgame_uranium": "({time} si vous tenez une mine d'uranium)",
     "max": "Max",
-    "quantity_hint": "Appuyez encore sur la touche pour en acheter un de plus",
+    "quantity_hint": "Appuyez encore sur les deux chiffres pour en acheter un de plus",
     "regions_hint": "Les régions autorisées sont éclairées sur la carte",
     "requires": "Nécessite : {unit}",
     "opens_short": "Dès {time}",

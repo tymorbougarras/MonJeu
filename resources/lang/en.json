@@ -323,7 +323,7 @@
     "needs_silo_short": "Needs a silo",
     "not_enough_money": "Not enough gold",
     "opens_short": "From {time}",
-    "quantity_hint": "Press the key again to buy one more",
+    "quantity_hint": "Press the two digits again to buy one more",
     "regions_hint": "Allowed regions are lit on the map",
     "requires": "Requires {unit}",
     "upgrade_amount": "x{amount}",
