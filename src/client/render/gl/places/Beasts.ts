@@ -61,6 +61,8 @@ const RANKS: readonly (readonly [side: number, zoom: number])[] = [
 ];
 /** They keep so far from what people build, tiles. */
 const SHY = 12;
+/** ...and so far from a border. */
+const BORDER = 5;
 /** They flee a front that comes this near, tiles; one that nears by itself. */
 const FEAR = 13;
 /** ...and it can kill them here. */
@@ -106,6 +108,10 @@ const CALF = [0.7, 0.45] as const;
 const ROW = 8;
 /** How far the herd wanders from the middle of its home. */
 const ROOM = [14, 6];
+/** Tiles between those who hunt and those who graze. */
+const APART = 30;
+/** Places looked at for one herd before it is put off. */
+const PLACES_TRIED = 24;
 /** Herds put up in one look at most: each one searches the land. */
 const SETTLERS = 2;
 
@@ -541,9 +547,9 @@ export class Beasts {
     const x0 = (p.key % this.wide) * PASTURE;
     const y0 = Math.floor(p.key / this.wide) * PASTURE;
     const wells = this.wells(x0, y0, roll);
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < PLACES_TRIED; i++) {
       // Near water if there is any: they come there to drink.
-      const well = i < 4 ? wells[i % Math.max(1, wells.length)] : undefined;
+      const well = i < 6 ? wells[i % Math.max(1, wells.length)] : undefined;
       const side = roll.next() < 0.5 ? -1 : 1;
       const x = well
         ? Math.floor(well.x) + side * roll.whole(5, 9)
@@ -557,6 +563,7 @@ export class Beasts {
       const kind = this.kindAt(p.key, x, y, roll);
       const spot = kind && this.spotFor(kind, x, y, now);
       if (kind === null || spot === null) continue;
+      if (!this.apart(p.key, kind, spot)) continue;
       const n = roll.whole(kind.least, kind.most);
       p.herd = this.herdOf(p.key, kind, spot, n, roll);
       for (const b of p.herd.beasts) {
@@ -575,6 +582,19 @@ export class Beasts {
     }
     // Woods, a town, the sea: nothing will change soon.
     p.due = now + CROWDED * Math.min(10, p.tries);
+  }
+
+  /** No lion lives next to the zebras, nor a bear next to the sheep. */
+  private apart(key: number, kind: Species, spot: Spot): boolean {
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const other = this.pastures.get(key + dy * this.wide + dx)?.herd;
+        if (!other || other.species.fierce === kind.fierce) continue;
+        const far = Math.hypot(other.spot.x - spot.x, other.spot.y - spot.y);
+        if (far < APART * PX) return false;
+      }
+    }
+    return true;
   }
 
   /** The ponds of a pasture and a few places of its rivers, tiles. */
@@ -663,8 +683,30 @@ export class Beasts {
   private fits(kind: Species, spot: Spot, now: number): boolean {
     const ground = this.groundOf(kind, spot);
     if (!solid(this.at.land, ground)) return false;
+    if (!this.inland(ground)) return false;
     if (!this.calm(spot.x / PX, spot.y / PX, now)) return false;
     return this.quiet(ground, kind);
+  }
+
+  /** One country's, and no border close by. */
+  private inland(ground: Rect): boolean {
+    const { x, y, w, h } = grown(ground, BORDER * PX);
+    const { land } = this.at;
+    const at = (i: number, j: number) => {
+      const tx = Math.floor((x + (w * i) / 4) / PX);
+      const ty = Math.floor((y + (h * j) / 3) / PX);
+      if (tx < 0 || ty < 0 || tx >= this.mapW || ty >= this.mapH) return -1;
+      return land.isLand(tx, ty) ? land.ownerAt(tx, ty) : -1;
+    };
+    const owner = at(2, 1);
+    for (let i = 0; i <= 4; i++) {
+      for (let j = 0; j <= 3; j++) {
+        const other = at(i, j);
+        // The sea is nobody's.
+        if (other !== -1 && other !== owner) return false;
+      }
+    }
+    return true;
   }
 
   private quiet(ground: Rect, kind: Species): boolean {
@@ -856,7 +898,8 @@ export class Beasts {
     if (this.chased(h, now)) return;
     if (h.away) return;
     // Something is being built, or has grown, where they are.
-    if (!this.quiet(this.groundOf(h.species, h.spot), h.species)) {
+    const ground = this.groundOf(h.species, h.spot);
+    if (!solid(this.at.land, ground) || !this.quiet(ground, h.species)) {
       if (now - h.since < NEWCOMERS) this.vanish(h, now);
       else this.flee(h, h.x / PX, h.y / PX, now, false);
       return;
@@ -1052,7 +1095,7 @@ export class Beasts {
     if (prey === undefined) return false;
     const right = roll.next() < 0.5;
     const way = right ? 0 : Math.PI;
-    const far = 11;
+    const far = 13;
     const at = whereIs(hunter, now);
     // Room to come from, and to run to.
     if (!this.free(at.x, at.y, way, far)) return false;
@@ -1061,7 +1104,8 @@ export class Beasts {
     const kind = species(prey);
     const run = { ...h, species: kind };
     const small = this.beastOf(run, false, 1);
-    const y = Math.round(at.y + 5);
+    // In front of all of them.
+    const y = Math.round(Math.max(...h.beasts.map((b) => b.toY)) + 7);
     small.fromX = small.toX = at.x - side * far * PX;
     small.fromY = small.toY = y;
     const pace = 30;
@@ -1072,7 +1116,7 @@ export class Beasts {
     small.gone = small.begin - FADES;
     // It sees it when it is past, and is a little slower.
     const wait = small.start + (far * PX + 9) / pace - now;
-    const goal = at.x + side * far * PX * 0.62;
+    const goal = at.x + side * far * PX * 0.68;
     this.go(hunter, now, goal, y - 1, Act.Stand, 3 + roll.next() * 2, wait);
     hunter.runs = true;
     hunter.pace = pace * 0.88;
@@ -1090,7 +1134,7 @@ export class Beasts {
     const [l, r] = a.toX <= b.toX ? [a, b] : [b, a];
     // The heads touch, not more.
     const apart = Math.max(l.species.grown.long / 2 + 2, l.species.grown.mouth);
-    const mid = this.inside(h, (l.toX + r.toX) / 2, (l.toY + r.toY) / 2 + 3);
+    const mid = this.inside(h, (l.toX + r.toX) / 2, (l.toY + r.toY) / 2 + 8);
     this.go(l, now, mid.x - apart, mid.y, Act.Push, 0);
     this.go(r, now, mid.x + apart, mid.y, Act.Push, 0, 0.8);
     const begin = Math.max(l.begin, r.begin) + 0.5;

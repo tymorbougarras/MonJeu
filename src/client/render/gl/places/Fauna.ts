@@ -67,6 +67,8 @@ export interface Species {
   roams: boolean;
   /** They run after smaller ones, now and then. */
   hunts: boolean;
+  /** Nobody grazes near them. */
+  fierce: boolean;
   /** They get about in jumps this long; 0 for those who walk. */
   hops: number;
 }
@@ -84,6 +86,7 @@ type Ways = readonly [
     wings?: boolean;
     roams?: boolean;
     hunts?: boolean;
+    fierce?: boolean;
     hops?: number;
   },
 ];
@@ -96,7 +99,8 @@ const { Meadow, Water, Shore, Heights } = {
   Heights: Home.Heights,
 } as const;
 const ROAMS = { roams: true };
-const HUNTS = { roams: true, hunts: true };
+const FIERCE = { roams: true, fierce: true };
+const HUNTS = { ...FIERCE, hunts: true };
 
 const WAYS = {
   // ----------------------------------------------------------- kept by people
@@ -121,8 +125,8 @@ const WAYS = {
   moose: [3.6, 24, 1, 2, 17, Duel],
   bison: [3.2, 21, 3, 5, 17, Duel],
   boar: [3.6, 23, 2, 4, 17, Duel, Meadow, ROAMS],
-  bear: [3.2, 22, 1, 2, 17, Duel, Meadow, ROAMS],
-  icebear: [3.2, 22, 1, 2, 17, Duel, Meadow, ROAMS],
+  bear: [3.2, 22, 1, 2, 17, Duel, Meadow, FIERCE],
+  icebear: [3.2, 22, 1, 2, 17, Duel, Meadow, FIERCE],
   panda: [3, 13, 1, 2, 17, Chase],
   fox: [4, 29, 1, 3, 17, Chase, Meadow, HUNTS],
   fennec: [4, 28, 2, 3, 16, Chase, Meadow, ROAMS],
@@ -169,6 +173,7 @@ export const SPECIES: readonly Species[] = atlas.beasts.map((b, i) => {
     wings: more.wings === true,
     roams: more.roams === true,
     hunts: more.hunts === true,
+    fierce: more.fierce === true,
     hops: more.hops ?? 0,
   };
 });
@@ -192,57 +197,57 @@ const land = (life: number, ...of: SpeciesName[]): Region => ({ of, life });
 /** By the name of the style (Styles.ts): what people keep there, then what
  *  runs free. */
 export const FAUNA: Readonly<Record<string, Region>> = {
-  british: land(0.62, "ewe", "cow", "horse", "deer", "fox", "hare"),
-  french: land(0.62, "cow", "horse", "ewe", "deer", "boar", "hare", "stork"),
-  dutch: land(0.62, "cow", "ewe", "horse", "stork", "hare"),
-  central: land(0.6, "cow", "horse", "pig", "deer", "boar", "stork", "hare"),
-  alpine: land(0.6, "cow", "goat", "ewe", "ibex", "deer", "hare"),
-  iberian: land(0.56, "ox", "ewe", "pig", "horse", "ibex", "stork"),
-  italian: land(0.58, "ox", "goat", "ewe", "boar", "horse", "fox"),
-  aegean: land(0.56, "goat", "ewe", "donkey", "boar", "hare"),
-  ottoman: land(0.56, "ewe", "goat", "horse", "donkey", "stork", "wolf"),
-  slavic: land(0.58, "cow", "horse", "bear", "bison", "boar", "wolf", "crane"),
-  nordic: land(0.54, "reindeer", "ewe", "moose", "bear", "fox", "hare"),
-  arctic: land(0.42, "reindeer", "icebear", "whitefox"),
-  siberian: land(0.48, "reindeer", "horse", "bear", "moose", "wolf", "tiger"),
-  maghreb: land(0.52, "goat", "ewe", "donkey", "horse", "gazelle", "boar"),
-  tunisian: land(0.54, "ewe", "goat", "donkey", "camel", "gazelle", "flamingo"),
-  jerid: land(0.48, "camel", "goat", "donkey", "gazelle", "fennec"),
-  saharan: land(0.42, "camel", "goat", "gazelle", "fennec", "oryx"),
-  nile: land(0.48, "buffalo", "camel", "donkey", "goat", "flamingo"),
-  levant: land(0.5, "goat", "ewe", "donkey", "camel", "gazelle", "ibex"),
-  gulf: land(0.42, "camel", "goat", "oryx", "gazelle", "fennec"),
-  persian: land(0.48, "ewe", "goat", "camel", "gazelle", "ibex", "leopard"),
-  steppe: land(0.56, "horse", "ewe", "bactrian", "wolf", "gazelle", "crane"),
-  indian: land(0.58, "ox", "buffalo", "elephant", "deer", "tiger", "monkey"),
-  dravidian: land(0.58, "ox", "buffalo", "elephant", "leopard", "monkey"),
-  himalayan: land(0.52, "yak", "goat", "ibex", "irbis", "horse"),
-  siamese: land(0.6, "buffalo", "pig", "elephant", "tiger", "monkey"),
-  malay: land(0.6, "buffalo", "pig", "elephant", "rhino", "tiger", "monkey"),
-  chinese: land(0.58, "buffalo", "pig", "ox", "panda", "deer", "crane"),
-  korean: land(0.56, "ox", "pig", "deer", "boar", "crane"),
-  japanese: land(0.58, "ox", "deer", "monkey", "fox", "crane", "boar"),
-  sahel: land(0.5, "goat", "ox", "camel", "giraffe", "ostrich", "gazelle"),
+  british: land(0.84, "ewe", "cow", "horse", "deer", "fox", "hare"),
+  french: land(0.84, "cow", "horse", "ewe", "deer", "boar", "hare", "stork"),
+  dutch: land(0.84, "cow", "ewe", "horse", "stork", "hare"),
+  central: land(0.82, "cow", "horse", "pig", "deer", "boar", "stork", "hare"),
+  alpine: land(0.82, "cow", "goat", "ewe", "ibex", "deer", "hare"),
+  iberian: land(0.78, "ox", "ewe", "pig", "horse", "ibex", "stork"),
+  italian: land(0.8, "ox", "goat", "ewe", "boar", "horse", "fox"),
+  aegean: land(0.78, "goat", "ewe", "donkey", "boar", "hare"),
+  ottoman: land(0.78, "ewe", "goat", "horse", "donkey", "stork", "wolf"),
+  slavic: land(0.8, "cow", "horse", "bear", "bison", "boar", "wolf", "crane"),
+  nordic: land(0.76, "reindeer", "ewe", "moose", "bear", "fox", "hare"),
+  arctic: land(0.64, "reindeer", "icebear", "whitefox"),
+  siberian: land(0.7, "reindeer", "horse", "bear", "moose", "wolf", "tiger"),
+  maghreb: land(0.74, "goat", "ewe", "donkey", "horse", "gazelle", "boar"),
+  tunisian: land(0.76, "ewe", "goat", "donkey", "camel", "gazelle", "flamingo"),
+  jerid: land(0.7, "camel", "goat", "donkey", "gazelle", "fennec"),
+  saharan: land(0.64, "camel", "goat", "gazelle", "fennec", "oryx"),
+  nile: land(0.7, "buffalo", "camel", "donkey", "goat", "flamingo"),
+  levant: land(0.72, "goat", "ewe", "donkey", "camel", "gazelle", "ibex"),
+  gulf: land(0.64, "camel", "goat", "oryx", "gazelle", "fennec"),
+  persian: land(0.7, "ewe", "goat", "camel", "gazelle", "ibex", "leopard"),
+  steppe: land(0.78, "horse", "ewe", "bactrian", "wolf", "gazelle", "crane"),
+  indian: land(0.8, "ox", "buffalo", "elephant", "deer", "tiger", "monkey"),
+  dravidian: land(0.8, "ox", "buffalo", "elephant", "leopard", "monkey"),
+  himalayan: land(0.74, "yak", "goat", "ibex", "irbis", "horse"),
+  siamese: land(0.82, "buffalo", "pig", "elephant", "tiger", "monkey"),
+  malay: land(0.82, "buffalo", "pig", "elephant", "rhino", "tiger", "monkey"),
+  chinese: land(0.8, "buffalo", "pig", "ox", "panda", "deer", "crane"),
+  korean: land(0.78, "ox", "pig", "deer", "boar", "crane"),
+  japanese: land(0.8, "ox", "deer", "monkey", "fox", "crane", "boar"),
+  sahel: land(0.72, "goat", "ox", "camel", "giraffe", "ostrich", "gazelle"),
   savanna: land(
-    0.66,
+    0.88,
     ...(["ox", "goat", "zebra", "giraffe", "elephant"] as const),
     ...(["lion", "gazelle", "rhino", "hippo", "ostrich"] as const),
   ),
-  guinean: land(0.58, "goat", "ox", "elephant", "monkey", "buffalo", "hippo"),
+  guinean: land(0.8, "goat", "ox", "elephant", "monkey", "buffalo", "hippo"),
   cape: land(
-    0.58,
+    0.8,
     ...(["ox", "ewe", "zebra", "ostrich"] as const),
     ...(["lion", "oryx", "rhino", "penguin"] as const),
   ),
-  australian: land(0.48, "ewe", "kangaroo", "kangaroo", "emu", "horse"),
-  polynesian: land(0.56, "ewe", "goat", "pig", "horse"),
-  atlantic: land(0.58, "cow", "horse", "deer", "bear", "fox", "hare"),
-  western: land(0.56, "ox", "horse", "bison", "bison", "wolf", "deer"),
-  canadian: land(0.54, "horse", "cow", "moose", "bear", "deer", "wolf"),
-  mexican: land(0.54, "donkey", "ox", "goat", "horse", "hare", "flamingo"),
-  caribbean: land(0.58, "goat", "pig", "horse", "monkey", "flamingo"),
-  andean: land(0.56, "llama", "llama", "ewe", "deer", "leopard", "flamingo"),
-  amazonian: land(0.62, "ox", "pig", "capybara", "monkey", "leopard"),
-  brazilian: land(0.6, "ox", "horse", "capybara", "rhea", "monkey", "leopard"),
-  platine: land(0.56, "ox", "horse", "ewe", "llama", "rhea", "penguin"),
+  australian: land(0.7, "ewe", "kangaroo", "kangaroo", "emu", "horse"),
+  polynesian: land(0.78, "ewe", "goat", "pig", "horse"),
+  atlantic: land(0.8, "cow", "horse", "deer", "bear", "fox", "hare"),
+  western: land(0.78, "ox", "horse", "bison", "bison", "wolf", "deer"),
+  canadian: land(0.76, "horse", "cow", "moose", "bear", "deer", "wolf"),
+  mexican: land(0.76, "donkey", "ox", "goat", "horse", "hare", "flamingo"),
+  caribbean: land(0.8, "goat", "pig", "horse", "monkey", "flamingo"),
+  andean: land(0.78, "llama", "llama", "ewe", "deer", "leopard", "flamingo"),
+  amazonian: land(0.84, "ox", "pig", "capybara", "monkey", "leopard"),
+  brazilian: land(0.82, "ox", "horse", "capybara", "rhea", "monkey", "leopard"),
+  platine: land(0.78, "ox", "horse", "ewe", "llama", "rhea", "penguin"),
 };

@@ -580,7 +580,10 @@ export class GPURenderer {
       land,
     );
     const { claims } = this.placesPass;
-    this.beastsPass = new BeastsPass(gl, mapW, mapH, land, claims);
+    this.beastsPass = new BeastsPass(gl, mapW, mapH, land, claims, {
+      fronts: () => this.effects.director.stretches,
+      torn: () => this.tracesPass.torn(),
+    });
     this.bridgePass = new BridgePass(
       gl,
       this.paletteTex,
@@ -1255,11 +1258,6 @@ export class GPURenderer {
       this.effects.tick(units, gameTick);
       this.bridgePass.update(units, gameTick);
       this.tracesPass.tick(gameTick, this.effects.director.stretches);
-      this.beastsPass.tick(
-        gameTick,
-        this.effects.director.stretches,
-        this.tracesPass.torn(),
-      );
       this.countriesPass.tick(
         gameTick,
         this.globeNames.players.values(),
