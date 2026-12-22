@@ -17,6 +17,7 @@ vi.mock("@sovnation/engine-lib/Format", () => ({
 
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { EventBus } from "@sovnation/shared/EventBus";
+import { selectAll } from "d3";
 import { RadialMenu } from "../../../src/client/hud/layers/RadialMenu";
 import {
   centerButtonElement,
@@ -72,8 +73,20 @@ describe("RadialMenu rings and tooltip", () => {
     menu.showRadialMenu(300, 300);
     return menu;
   };
+  beforeEach(() => {
+    // The canvas mock's DOMMatrix can't parse a CSS transform, which d3 reads
+    // to interpolate the menu's scale.
+    vi.stubGlobal(
+      "DOMMatrix",
+      class {
+        isIdentity = true;
+      },
+    );
+  });
   afterEach(() => {
+    selectAll(".radial-menu-container *").interrupt();
     document.dispatchEvent(new CustomEvent("leave-lobby"));
+    vi.unstubAllGlobals();
   });
 
   it("opens the ring behind an item, only when there is one", () => {
