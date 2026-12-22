@@ -2256,6 +2256,8 @@ body.in-game .sov-fly-close of-icon {
     display: flex !important;
     flex-wrap: wrap;
     justify-content: center;
+    /* Three whole rows of 30 px; the rest scrolls. */
+    max-height: 98px;
   }
   body.in-game attacks-display [data-attack-row] {
     width: calc(50% - 4px);
