@@ -85,6 +85,8 @@ export class Estate implements Place {
   constructor(
     private site: Site,
     private readonly stage: Stage,
+    /** Holds what the building itself stands on. */
+    private readonly ground: Bundle,
   ) {
     this.styleId = stage.land.styleAt(site.x, site.y);
     this.style = STYLES[this.styleId];
@@ -152,12 +154,11 @@ export class Estate implements Place {
     if (name === this.mainLooks && this.main?.standing) return;
     const had = this.main;
     if (had !== null) this.stage.raze(had, 0);
-    const b = bundleOf(site.id);
+    const b = bundleOf(site.id, true);
     b.things.push(this.thing(picture(name), spot.x, spot.y, seed, LEAST.main));
     b.patches.push(
       this.patch(grown(spot.core, 1), Ground.Plaza, work.floor, LEAST.main),
     );
-    b.claims.push({ ...spot.core, held: Held.Core, bundle: b });
     this.stage.raise(b, had === null ? 0 : 0.35);
     this.main = b;
     this.mainLooks = name;
@@ -293,7 +294,7 @@ export class Estate implements Place {
       const step = { x: x - 1.5, y: y - 1.5, w: 3, h: 3 };
       if (!solid(land, step, 0, true)) return;
       for (const c of claims.hits(step)) {
-        if (c.bundle !== this.main && c.held !== Held.Street) return;
+        if (c.bundle !== this.ground && c.held !== Held.Street) return;
       }
     }
     const road = roadOf(b.site, from, to, way, this.styleId, LEAST.part);

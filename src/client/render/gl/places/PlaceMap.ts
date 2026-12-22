@@ -60,6 +60,8 @@ export interface Square {
 
 interface Known {
   site: Site;
+  /** Holds the ground it stands on, laid out or not. */
+  ground: Bundle;
   place: Place | null;
   /** When it last changed: what it builds is as old as that. */
   since: number;
@@ -113,6 +115,7 @@ export class PlaceMap implements Stage {
       if (known === undefined) {
         this.known.set(id, {
           site,
+          ground: this.settle(site, now),
           place: null,
           since: now,
           due: 0,
@@ -120,7 +123,6 @@ export class PlaceMap implements Stage {
         });
         this.stale.add(id);
         if (site.type === CITY) cities.push(site);
-        this.settle(site, now);
         continue;
       }
       const was = known.site;
@@ -221,13 +223,19 @@ export class PlaceMap implements Stage {
   }
 
   /** A new building takes its ground, whatever stood there. */
-  private settle(site: Site, now: number): void {
+  private settle(site: Site, now: number): Bundle {
     this.base = now;
-    for (const { bundle } of this.claims.hits(spotOf(this.land, site).core)) {
-      if (!bundle.standing || bundle.site === site.id) continue;
+    const { core } = spotOf(this.land, site);
+    for (const { bundle, held } of this.claims.hits(core)) {
+      if (!bundle.standing || held === Held.Core) continue;
       this.raze(bundle, 0);
       this.again(bundle.site, 1);
     }
+    const ground = bundleOf(site.id);
+    const claim = { ...core, held: Held.Core, bundle: ground };
+    ground.claims.push(claim);
+    this.claims.add(claim);
+    return ground;
   }
 
   private light({ site, place }: Known): void {
@@ -240,17 +248,17 @@ export class PlaceMap implements Stage {
   }
 
   /** A building is lost: ruins for a while, then the land closes over it. */
-  private fall({ site, place }: Known, now: number): void {
+  private fall({ site, ground, place }: Known, now: number): void {
+    for (const claim of ground.claims) this.claims.remove(claim);
     if (place === null) return;
     this.base = now;
     const style = this.land.styleAt(site.x, site.y);
     for (const b of place.bundles()) {
-      const core = b.claims[0]?.held === Held.Core;
       const seed = Math.floor(
         dice(site.id, b.claims.length, b.things[0]?.x) * 256,
       );
-      this.raze(b, core ? 0 : dice(seed, 3) * 5);
-      if (b.things.length === 0 || (!core && dice(seed, 5) < 0.55)) continue;
+      this.raze(b, b.main ? 0 : dice(seed, 3) * 5);
+      if (b.things.length === 0 || (!b.main && dice(seed, 5) < 0.55)) continue;
       const left = bundleOf(-1);
       for (const p of b.patches) {
         left.patches.push({
@@ -259,7 +267,7 @@ export class PlaceMap implements Stage {
           material: material("soil"),
         });
       }
-      if (core) {
+      if (b.main) {
         const [t] = b.things;
         left.things.push({
           ...t,
@@ -268,7 +276,7 @@ export class PlaceMap implements Stage {
           style,
         });
       }
-      this.raise(left, core ? 0.2 : 0.5);
+      this.raise(left, b.main ? 0.2 : 0.5);
       this.raze(left, RUINS + dice(seed, 4) * 15);
     }
   }
@@ -363,9 +371,11 @@ export class PlaceMap implements Stage {
   private tend(known: Known, now: number): void {
     const { site } = known;
     if (known.place === null) {
-      if (site.type === CITY) known.place = new Town(site, this);
-      else if (site.type in WORKS) known.place = new Estate(site, this);
-      else return;
+      const { ground } = known;
+      if (site.type === CITY) known.place = new Town(site, this, ground);
+      else if (site.type in WORKS) {
+        known.place = new Estate(site, this, ground);
+      } else return;
     }
     known.place.tend(site, this.rankOf(known), now);
     if (known.place instanceof Town) known.pride = known.place.pride();
