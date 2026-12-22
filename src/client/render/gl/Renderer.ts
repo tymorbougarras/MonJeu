@@ -76,6 +76,7 @@ import { RailroadPass } from "./passes/RailroadPass";
 import { RangeCirclePass } from "./passes/RangeCirclePass";
 import { RegionHighlightPass } from "./passes/RegionHighlightPass";
 import { SAMRadiusPass } from "./passes/SamRadiusPass";
+import { mudAt, SeasonsPass } from "./passes/SeasonsPass";
 import { SelectionBoxPass } from "./passes/SelectionBoxPass";
 import { SkinAtlasArray } from "./passes/SkinAtlasArray";
 import { SkyPass } from "./passes/SkyPass";
@@ -194,6 +195,7 @@ export class GPURenderer {
   private wonderPass: WonderPass;
   private skyPass: SkyPass;
   private tracesPass: TracesPass;
+  private seasonsPass: SeasonsPass;
   private countriesPass: CountriesPass;
   private regionHighlightPass: RegionHighlightPass;
   private frontHoverPass: RegionHighlightPass;
@@ -685,6 +687,13 @@ export class GPURenderer {
     this.wonderPass = new WonderPass(gl, this.paletteTex);
     this.wonderPass.setShine(!prefersReducedMotion());
     this.skyPass = new SkyPass(gl, mapW, mapH);
+    this.seasonsPass = new SeasonsPass(
+      gl,
+      mapW,
+      mapH,
+      this.terrainBytesTex,
+      terrainBytes,
+    );
     this.tracesPass = new TracesPass(
       gl,
       mapW,
@@ -1208,6 +1217,8 @@ export class GPURenderer {
     this.effects.setLevel(moving);
     this.skyPass.setLevel(moving);
     this.tracesPass.setLevel(level);
+    this.seasonsPass.setLevel(level);
+    this.seasonsPass.setLively(moving !== "least");
     this.countriesPass.setLevel(level);
     this.placesPass.setLevel(level);
     this.terrainPass.setLively(level !== "least");
@@ -1925,6 +1936,21 @@ export class GPURenderer {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
+    // The ground as the season left it, under all that is drawn on it.
+    if (this.skinZoom === null && !this.altView && !this.inSpawnPhase) {
+      const seconds = this.gameSeconds();
+      this.seasonsPass.drawGround(
+        cam,
+        this.screenZoom(),
+        this.camera.getWorldBounds(0, this.effectBounds),
+        seconds,
+        this.seasons(),
+        this.config.seasons()
+          ? mudAt(seconds * 10, this.config.seasonShift())
+          : null,
+        this.nightCompositePass.daylight(this.isLightCompositingActive()),
+      );
+    }
     this.spawnOverlayPass.draw(cam);
     // World events tint the land under the borders and units.
     if (!this.altView) this.worldEventPass.draw(cam);
@@ -1971,6 +1997,14 @@ export class GPURenderer {
         this.screenZoom(),
         this.gameSeconds(),
         this.nightCompositePass.daylight(this.isLightCompositingActive()),
+      );
+    }
+    if (this.skinZoom === null && !this.altView && !this.inSpawnPhase) {
+      this.seasonsPass.drawSmoke(
+        cam,
+        this.screenZoom(),
+        this.camera.getWorldBounds(0, this.effectBounds),
+        this.gameSeconds(),
       );
     }
     this.skyPass.drawFall(cam, zoom);
@@ -2174,6 +2208,7 @@ export class GPURenderer {
     this.wonderPass.dispose();
     this.skyPass.dispose();
     this.tracesPass.dispose();
+    this.seasonsPass.dispose();
     this.countriesPass.dispose();
     this.regionHighlightPass.dispose();
     this.frontHoverPass.dispose();
