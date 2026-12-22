@@ -150,6 +150,7 @@ describe("MainRadialMenu donate keybinds", () => {
       isPlayer: () => true,
       isFriendly: () => false,
       isDisconnected: () => false,
+      type: () => PlayerType.Human,
     };
 
     bus.emit(new DoDonateGoldEvent(50, 60));
