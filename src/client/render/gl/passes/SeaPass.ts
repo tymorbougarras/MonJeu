@@ -7,6 +7,8 @@
  */
 
 import { assetUrl } from "@sovnation/shared/AssetUrls";
+import { UT_PORT } from "../../types";
+import type { UnitState } from "../../types";
 import { PX } from "../places/PlaceAtlas";
 import type { Bounds } from "../places/PlaceMap";
 import {
@@ -16,14 +18,8 @@ import {
   type SeaPicture,
 } from "../sea/SeaAtlas";
 import { REALMS } from "../sea/SeaColors";
-import {
-  LEAP,
-  SEA_CELL,
-  SEA_FROM_ZOOM,
-  SeaPlan,
-  type SeaThing,
-  Way,
-} from "../sea/SeaPlan";
+import { SEA_FROM_ZOOM, SeaPlan } from "../sea/SeaPlan";
+import { LEAP, SEA_CELL, type SeaThing, Way } from "../sea/SeaThing";
 import {
   createProgram,
   createTexture2D,
@@ -48,6 +44,12 @@ const RESEND = 0.25;
 const BUDGET = 1.2;
 /** What is a little too far to be seen is sent already. */
 const AHEAD = 1.2;
+
+/** Ships come and go in front of a port: nothing lies there, so far out and so
+ *  wide, tiles. */
+const FAIRWAY = { long: 20, wide: 4.5 };
+/** The seas look at the calendar this many times a year. */
+const DATES = 50;
 
 /** Pictures that do not hang by their middle: how far down the water is, and
  *  how far ahead of the beast's middle they belong, tiles. */
@@ -85,6 +87,9 @@ export class SeaPass {
   private quality = QUALITY.full;
   private calm = false;
   private seasons = NO_SEASONS;
+  /** The way out of each port: from where, and to which side. */
+  private fairways: readonly Fairway[] = [];
+  private ports = "";
   /** What the buffer holds: which squares, seen from how near. */
   private seen = "";
   private whole = false;
@@ -97,6 +102,8 @@ export class SeaPass {
     private readonly mapW: number,
     private readonly mapH: number,
     terrainAt: (x: number, y: number) => number,
+    /** The same bytes as a texture. */
+    private readonly terrain: WebGLTexture,
   ) {
     this.plan = new SeaPlan(mapW, mapH, terrainAt);
     const defines = {
@@ -229,6 +236,37 @@ export class SeaPass {
     this.seasons = seasons;
   }
 
+  /** The buildings of the game: those that are ports keep their waters
+   *  clear. */
+  updateStructures(units: ReadonlyMap<number, UnitState>): void {
+    const at: number[] = [];
+    for (const u of units.values()) {
+      if (u.unitType === UT_PORT && u.isActive) at.push(u.pos);
+    }
+    const ports = at.sort((a, b) => a - b).join();
+    if (ports === this.ports) return;
+    this.ports = ports;
+    this.fairways = at.map((pos) => {
+      const x = (pos % this.mapW) + 0.5;
+      const y = Math.floor(pos / this.mapW) + 0.5;
+      const way = this.plan.waters.seaward(x, y, 7);
+      return { x, y, dx: Math.cos(way), dy: Math.sin(way) };
+    });
+    this.seen = "";
+  }
+
+  /** Whether ships need that place. */
+  private inFairway({ x, y, rx, picture, way }: SeaThing): boolean {
+    // Birds are above all that.
+    if (way === Way.Flies) return false;
+    const reach = FAIRWAY.wide + Math.max(rx, picture.w / PX / 2) * 0.7;
+    return this.fairways.some((f) => {
+      const [u, v] = [x - f.x, y - f.y];
+      const along = Math.max(0, Math.min(FAIRWAY.long, u * f.dx + v * f.dy));
+      return Math.hypot(u - f.dx * along, v - f.dy * along) < reach;
+    });
+  }
+
   /** Whether there may be anything to see from there. */
   private near(zoom: number): boolean {
     return (
@@ -252,7 +290,8 @@ export class SeaPass {
       Math.floor(view.maxY / SEA_CELL) + 1,
     );
     const step = Math.ceil(Math.log(zoom) / Math.log(AHEAD));
-    const seen = `${x0},${y0},${x1},${y1},${step}`;
+    const date = Math.floor(this.seasons.year * DATES) / DATES;
+    const seen = `${x0},${y0},${x1},${y1},${step},${date}`;
     if (seen === this.seen && this.whole) return;
     const now = this.now();
     const until = performance.now() + BUDGET;
@@ -271,6 +310,8 @@ export class SeaPass {
         }
         for (const t of cell.things) {
           if (t.near > from || (this.calm && !STILL.has(t.way))) continue;
+          if (t.when && (date < t.when[0] || date > t.when[1])) continue;
+          if (this.inFairway(t)) continue;
           things.push(t);
         }
       }
@@ -323,14 +364,15 @@ export class SeaPass {
     gl.uniform2f(uniform("uMapSize"), this.mapW, this.mapH);
     gl.uniform1f(uniform("uGrain"), PX / (zoom * dpr));
     gl.uniform1f(uniform("uShade"), this.quality.shade);
-    [this.atlas, this.paints, this.table].forEach((tex, i) => {
+    [this.atlas, this.paints, this.table, this.terrain].forEach((tex, i) => {
       gl.activeTexture(gl.TEXTURE0 + i);
       gl.bindTexture(gl.TEXTURE_2D, tex);
     });
     gl.uniform1i(uniform("uAtlas"), 0);
     gl.uniform1i(uniform("uPaints"), 1);
     gl.uniform1i(uniform("uTable"), 2);
-    setSeasons(gl, uniform, this.seasons, 3, this.atlas);
+    gl.uniform1i(uniform("uTerrain"), 3);
+    setSeasons(gl, uniform, this.seasons, 4, this.atlas);
     gl.bindVertexArray(this.vao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.count);
     gl.bindVertexArray(null);
@@ -349,6 +391,13 @@ export class SeaPass {
     gl.deleteBuffer(this.buf);
     for (const t of [this.atlas, this.table, this.paints]) gl.deleteTexture(t);
   }
+}
+
+interface Fairway {
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
 }
 
 /** Three texels: x y w h, frames rate turns, shadow anchor ahead. */

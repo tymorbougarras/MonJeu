@@ -550,6 +550,7 @@ export class GPURenderer {
       mapW,
       mapH,
       (x, y) => this.terrain[y * mapW + x],
+      this.terrainBytesTex,
     );
     this.placesPass = new PlacesPass(
       gl,
@@ -1292,6 +1293,7 @@ export class GPURenderer {
     this.placesPass.update(units, this.sunTick);
     this.structureLevelPass.updateStructures(units);
     this.samRadiusPass.updateStructures(units);
+    this.seaPass.updateStructures(units);
     this.unitPass.setStructures(units);
     const posts: { x: number; y: number; ownerID: number }[] = [];
     const w = this.mapW;

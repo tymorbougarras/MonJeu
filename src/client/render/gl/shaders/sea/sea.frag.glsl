@@ -5,16 +5,19 @@ precision highp float;
 // of the sea itself goes over it.
 
 in vec2 vAt;
+in vec2 vTile;
 flat in vec4 vCell;
 flat in vec2 vShadow;
 flat in float vShow;
 flat in float vDry;
+flat in float vHigh;
 flat in float vRealm;
 flat in float vHurt;
 flat in float vLuck;
 
 uniform sampler2D uAtlas;   // R: material * 4, G: light, B: how deep
 uniform sampler2D uPaints;  // colours: a material to the right, a realm down
+uniform highp usampler2D uTerrain; // the map's own bytes: bit 7 land
 uniform float uGrain;       // atlas pixels to a pixel of the screen
 uniform float uShade;       // how dark a shadow is, 0 without any
 
@@ -53,6 +56,8 @@ vec4 look(vec2 at) {
 }
 
 void main() {
+  // What is in the water stays in it, whatever the land became.
+  if (vHigh < 0.5 && (texelFetch(uTerrain, ivec2(floor(vTile)), 0).r & 128u) != 0u) discard;
   vec4 c;
   if (uGrain > 0.55) {
     float r = uGrain * 0.25;

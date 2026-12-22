@@ -9,9 +9,9 @@ from sea_kit import HEADINGS, M, Body, Sheet, bent, noise, turned
 TAU = 2 * math.pi
 
 
-def swims(side, body, deep=0.35, soft=0.75):
+def swims(side, body, deep=0.35, soft=0.75, big=1.0, base=0.52):
     """A picture for each heading of `body(f)`."""
-    return lambda f: turned(body(f), side, deep, soft)
+    return lambda f: turned(body(f), side, deep, soft, big, base)
 
 
 def sway(amount, length, f, of, lag=2.6):
@@ -505,6 +505,37 @@ def leaping_salmon(s, f):
             s.dot((2 if f == 0 else 11) + (k - 2), 12 - (k * 3 + f) % 3, "foam", 0.8, 0)
 
 
+def ducks(f):
+    """A duck and her three."""
+    b = Body()
+    b.oval(2.4, 0, 1.9, 1.15, 1.6, "brown", 0.0, 0.4)
+    b.oval(4.2, 0, 0.8, 0.7, 1.8, "leaf2", 0.0, 0.4)
+    for k in range(3):
+        b.oval(-1.2 - 2.0 * k, 0.5 * math.sin(k * 2 + f * math.pi), 0.75, 0.6, 1.2, "beak", 0.0, 0.34)
+    return b
+
+
+def dugout(f):
+    """A man in a dugout, who paddles on one side, then on the other."""
+    b = Body()
+    b.oval(0, 0, 5.2, 1.25, 1.2, "wood", 0.0, 0.42, power=1.8)
+    b.oval(0, 0, 3.8, 0.6, 0.4, "hole", 0.0, 0.5, power=1.8)
+    s = -1 if f % 2 else 1
+    b.wedge([(-1.0, s * 0.2), (0.6, s * 2.6), (1.2, s * 2.4), (-0.4, 0)], 1.6, "wood2", 0.0, 0.3)
+    b.oval(-1.4, 0, 0.9, 0.9, 2.4, "beak", 0.0, 0.4)
+    return b
+
+
+@once(9, 7)
+def rise(s, f):
+    """A fish takes a fly: a ring that opens on still water."""
+    t = f / 4
+    r = np.hypot((s.x - 4.5) / 4.2, (s.y - 3.5) / 3.1)
+    s.fill(np.abs(r - 0.12 - 0.8 * t) < 0.17, "foam", 0.66 - 0.2 * t, 0.3 + 0.45 * t)
+    if f == 0:
+        s.dot(4, 3, "silver", 0.8, 0.05)
+
+
 # name, model, pictures of its movement, a second, headings, shadow (x, y)
 LIFE = [
     ("fish", swims(7, small_fish), 2, 6, True, (2, 2)),
@@ -512,19 +543,19 @@ LIFE = [
     ("tuna", swims(15, big_fish("tuna")), 4, 8, True, (3, 3)),
     ("bonito", swims(12, big_fish("back", long=4.0, wide=1.3)), 4, 8, True, (2, 3)),
     ("salmon", swims(12, salmon), 4, 7, True, (2, 2)),
-    ("shark", swims(25, shark), 6, 7, True, (3, 4)),
-    ("hammerhead", swims(24, hammerhead), 6, 7, True, (3, 4)),
-    ("whaleshark", swims(36, whale_shark), 6, 5, True, (3, 4)),
+    ("shark", swims(17, shark, 0.4, big=0.66, base=0.66), 6, 7, True, (2, 3)),
+    ("hammerhead", swims(17, hammerhead, 0.4, big=0.68, base=0.64), 6, 7, True, (2, 3)),
+    ("whaleshark", swims(28, whale_shark, big=0.76, base=0.58), 6, 5, True, (3, 3)),
     ("manta", swims(23, manta), 6, 6, True, (3, 4)),
     ("ray", swims(17, ray), 4, 5, True, (2, 3)),
     ("turtle", swims(20, turtle), 6, 5, True, (3, 3)),
     ("seacow", swims(21, sea_cow), 4, 4, True, (2, 3)),
-    ("dolphin", swims(18, dolphin()), 4, 6, True, (3, 3)),
-    ("pinkdolphin", swims(18, dolphin("jelly", "pale")), 4, 5, True, (2, 3)),
-    ("orca", swims(27, dolphin("black", "white", 1.5, "white")), 4, 5, True, (3, 4)),
-    ("humpback", swims(42, humpback), 4, 3, True, (3, 4)),
-    ("bluewhale", swims(50, blue_whale), 4, 3, True, (3, 4)),
-    ("spermwhale", swims(41, sperm_whale), 4, 3, True, (3, 4)),
+    ("dolphin", swims(13, dolphin(), big=0.7, base=0.6), 4, 6, True, (2, 2)),
+    ("pinkdolphin", swims(13, dolphin("jelly", "pale"), big=0.7), 4, 5, True, (2, 2)),
+    ("orca", swims(20, dolphin("black", "white", 1.5, "white"), big=0.74), 4, 5, True, (2, 3)),
+    ("humpback", swims(42, humpback, 0.4, base=0.6), 4, 3, True, (3, 4)),
+    ("bluewhale", swims(50, blue_whale, 0.4, base=0.6), 4, 3, True, (3, 4)),
+    ("spermwhale", swims(41, sperm_whale, 0.4, base=0.6), 4, 3, True, (3, 4)),
     ("beluga", swims(21, beluga), 4, 5, True, (3, 3)),
     ("narwhal", swims(28, narwhal), 4, 5, True, (3, 3)),
     ("sealion", swims(16, sea_lion), 4, 6, True, (2, 3)),
@@ -546,7 +577,10 @@ LIFE = [
     ("fluke", fluke("slate"), 8, 5, False, (2, 3)),
     ("whaleback", back("slate"), 6, 3, True, (0, 0)),
     ("blueback", back("tuna", 26), 6, 3, True, (0, 0)),
-    ("orcaback", back("black", 15), 6, 4, True, (0, 0)),
+    ("orcaback", back("black", 12), 6, 4, True, (0, 0)),
     ("flyingfish", flying_fish, 5, 8, False, (2, 3)),
+    ("ducks", swims(13, ducks, 0.0), 2, 2, True, (1, 1)),
+    ("dugout", swims(13, dugout, 0.0), 2, 2, True, (1, 2)),
+    ("rise", rise, 5, 6, False, (0, 0)),
     ("leap", leaping_salmon, 6, 8, False, (0, 0)),
 ]

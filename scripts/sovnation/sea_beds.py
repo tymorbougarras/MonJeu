@@ -541,24 +541,42 @@ def skerry(seed, w=34, h=24, count=7):
     return model
 
 
-def rapids(seed, w=22, h=12):
-    """Stones in the bed of a river and the white water behind them; the river
-    runs to the east, the game turns nothing: see `rapids` in SeaRegions.ts."""
+def rapids(seed, w=13, h=11):
+    """Stones in the bed of a small river, white water boiling round them: seen
+    from above, whichever way it runs."""
 
     def model(f):
         s = Sheet(w, h)
         dice = random.Random(seed)
-        n = noise(seed)
-        for k in range(5):
-            x, y = dice.uniform(3, w - 9), dice.uniform(2.5, h - 2.5)
-            boulder(s, x, y, dice.uniform(1.2, 2.2), "rock", seed + k, 0.05, 0.85, 0.4)
-            for i in range(9):
-                for q in (-1, 0, 1):
-                    px, py = x + 2 + i, y + q * (0.8 + i * 0.12)
-                    if n(px * 0.8 - f * 1.1, py * 1.6 + k * 3) > 0.42 + i * 0.045:
-                        j, u = int(py), int(px)
-                        if 0 <= j < h and 0 <= u < w and s.mat[j, u] != M["rock"]:
-                            s.dot(px, py, "foam", 0.8 - 0.04 * i, 0.05)
+        n, fine = noise(seed), noise(seed + 1)
+        far = np.hypot((s.x - w / 2) / (w / 2), (s.y - h / 2) / (h / 2))
+        turn = f / 4 * TAU
+        boil = 0.6 * n(s.x * 0.5 + math.cos(turn) * 0.9, s.y * 0.6 + math.sin(turn) * 0.9)
+        boil += 0.4 * fine(s.x * 1.1 + math.sin(turn), s.y * 1.1 - math.cos(turn))
+        s.fill(boil > 0.44 + 0.3 * far**2, "foam", 0.44, 0.34)
+        s.fill(boil > 0.58 + 0.3 * far**2, "foam", 0.8, 0.06)
+        for k in range(3):
+            a = k * 2.1 + dice.random()
+            x, y = w / 2 + math.cos(a) * w * 0.24, h / 2 + math.sin(a) * h * 0.24
+            boulder(s, x, y, dice.uniform(0.9, 1.5), "rock", seed + k, 0.05, 0.85, 0.4)
+        return s
+
+    return model
+
+
+def stick(seed, w=9, h=6):
+    """A bough that drifts, two twigs left on it."""
+
+    def model(f):
+        s = Sheet(w, h)
+        up = 1 if seed % 2 else -1
+        for i in range(7):
+            y = 2.6 + up * (i - 3) * 0.32
+            s.dot(1 + i, y, "wood", 0.62 - 0.06 * i, 0.05)
+            s.dot(1 + i, y + 1, "wood", 0.24, 0.4)
+        s.dot(5, 2.6 + up * 0.64 - 1, "wood2", 0.5, 0.05)
+        s.dot(3, 2.6 + 1, "wood2", 0.4, 0.1)
+        s.dot(0 + 8 * (f % 2), 2.6 + up * (1.2 if f % 2 else -1.2), "foam", 0.5, 0.35)
         return s
 
     return model
@@ -623,25 +641,21 @@ def net(seed, w=46, h=22):
     return model
 
 
-def cage(_seed, w=26, h=24):
-    """A fish farm's ring: two pipes, a walkway, the net and its fish."""
+def cage(_seed, w=14, h=13):
+    """A fish farm's ring: a pipe, its net, and the fish that go round in it."""
 
     def model(f):
         s = Sheet(w, h)
-        cx, cy = w / 2 - 0.5, h / 2 - 1
-        d = np.hypot(s.x - cx, (s.y - cy) / 0.92)
-        s.fill(d < 9.4, "hole", 0.5, 0.5)
-        mesh = ((s.x + s.y).astype(int) % 4 == 0) | ((s.x - s.y).astype(int) % 4 == 0)
-        s.fill((d < 9.4) & mesh, "net", 0.44, 0.4)
-        for k in range(11):
-            a = k * 2.4 + f * TAU / 6
-            r = 2.4 + (k * 1.7) % 5.6
-            s.dot(cx + math.cos(a) * r, cy + math.sin(a) * r * 0.9, "silver", 0.6, 0.36)
-            s.dot(cx + math.cos(a - 0.18) * r, cy + math.sin(a - 0.18) * r * 0.9, "back", 0.5, 0.36)
-        s.fill((np.roll(np.roll(d, 2, 0), 2, 1) > 9.4) & (np.roll(np.roll(d, 2, 0), 2, 1) < 11.4) & (d > 11.2), "hole", 0.5, 0.55)
-        lit = np.clip(0.62 - 0.32 * (s.x - cx + s.y - cy) / 15, 0.12, 1)
-        s.fill((d >= 9.4) & (d < 11.2), "grey", lit, 0.12)
-        s.fill((d >= 10) & (d < 10.9) & (((np.arctan2(s.y - cy, s.x - cx) * 14).astype(int) % 3) == 0), "float2", lit, 0)
+        cx, cy = 6.0, 5.6
+        d = np.hypot(s.x - cx, (s.y - cy) / 0.94)
+        s.fill((np.hypot(s.x - cx - 1, (s.y - cy - 2) / 0.94) < 5.9) & (d >= 5.4), "hole", 0.5, 0.66)
+        s.fill(d < 5.0, "hole", 0.5, 0.62)
+        for k in range(6):
+            a = k * 1.05 + f * TAU / 6
+            r = 1.7 + (k % 3) * 1.1
+            s.dot(cx + math.cos(a) * r, cy + math.sin(a) * r * 0.94, "silver", 0.55, 0.4)
+        lit = np.clip(0.5 - 0.3 * (s.x - cx + s.y - cy) / 7, 0.1, 0.86)
+        s.fill((d >= 4.6) & (d < 5.7), "net", lit, 0.24)
         return s
 
     return model
@@ -929,7 +943,8 @@ BEDS = [
     ("lotus", lotus(1030), 2, 1),
     *((f"hyacinth{k}", hyacinth(1040 + k * 3), 1, 0) for k in range(2)),
     *((f"skerry{k}", skerry(1100 + k * 3, count=6 + k * 2), 4, 3) for k in range(3)),
-    ("rapids", rapids(1150), 4, 6),
+    *((f"rapids{k}", rapids(1150 + k * 9), 4, 6) for k in range(2)),
+    *((f"stick{k}", stick(1180 + k), 2, 1) for k in range(2)),
     ("breathinghole", breathing_hole(1160), 1, 0),
     ("pot1", pot("float1"), 4, 2),
     ("pot2", pot("float2"), 4, 2),

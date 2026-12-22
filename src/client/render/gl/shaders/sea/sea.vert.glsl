@@ -27,10 +27,12 @@ uniform sampler2D uTable;  // 3 texels a picture: x y w h / frames, rate, turns 
 #include_season
 
 out vec2 vAt;              // pixels of the picture, from its top left corner
+out vec2 vTile;            // of the map
 flat out vec4 vCell;       // where it is in the atlas: x y w h
 flat out vec2 vShadow;
 flat out float vShow;
 flat out float vDry;       // 1 out of the water
+flat out float vHigh;      // 1 over the land too
 flat out float vRealm;
 flat out float vHurt;
 flat out float vLuck;
@@ -74,7 +76,7 @@ void main() {
   float turn = aLife.z > 0.0 ? floor(when / aLife.z) : 0.0;
   float since = when - turn * aLife.z;
 
-  vec2 heading = vec2(1.0, 0.0);
+  vec2 heading = vec2(cos(aWay.w), sin(aWay.w));
   vec2 at = aPlace.xy;
   float frame = mod(floor(now * moves.y + aLife.y * 97.0), moves.x);
   float jump = 0.0;
@@ -117,6 +119,7 @@ void main() {
   }
   vCell = vec4(cell.x + frame * cell.z, cell.y + side * cell.w, cell.zw);
   vShadow = holds.xy + jump * vec2(5.0, 10.0);
+  vHigh = way == WAY_FLIES ? 1.0 : 0.0;
   vRealm = float(name >> 9);
   vHurt = aState.y;
   vLuck = aLife.y;
@@ -124,6 +127,7 @@ void main() {
   // Whole pixels only.
   vec2 corner = floor(at * float(PX) + 0.5) - vec2(floor(cell.z * 0.5), holds.z);
   corner.y -= floor(jump * 9.0);
-  vec3 clip = uCamera * vec3((corner + vAt) / float(PX), 1.0);
+  vTile = (corner + vAt) / float(PX);
+  vec3 clip = uCamera * vec3(vTile, 1.0);
   gl_Position = vec4(clip.xy, 0.0, 1.0);
 }

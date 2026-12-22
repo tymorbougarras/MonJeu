@@ -209,9 +209,9 @@ def bent(body: Body, wave) -> Body:
     return out
 
 
-def turned(body: Body, side: int, deep=0.35, soft=0.75, headings=HEADINGS):
+def turned(body: Body, side: int, deep=0.35, soft=0.75, big=1.0, base=0.52, headings=HEADINGS):
     """Its pictures in a square of `side` pixels, one for each heading: 0 to the
-    east, then clockwise."""
+    east, then clockwise. `big`: how large, for a body modelled at another size."""
     out = []
     for k in range(headings):
         a = k / headings * 2 * math.pi
@@ -219,7 +219,7 @@ def turned(body: Body, side: int, deep=0.35, soft=0.75, headings=HEADINGS):
         n = side * FINE
         grid = (np.arange(n) + 0.5) / FINE - side / 2
         px, py = np.meshgrid(grid, grid)
-        u, v = px * c + py * s, -px * s + py * c
+        u, v = (px * c + py * s) / big, (-px * s + py * c) / big
         sheet = Sheet(side, side)
         high = np.zeros((side, side))
         for inside, height, material, below, keep in body.parts:
@@ -232,9 +232,9 @@ def turned(body: Body, side: int, deep=0.35, soft=0.75, headings=HEADINGS):
             sheet.deep[there] = deep if below is None else below
             high = np.where(there, tall, high)
         solid = sheet.mat > 0
-        gy, gx = np.gradient(np.where(solid, high, -0.4))
+        gy, gx = np.gradient(np.where(solid, high * big, -0.4))
         slope = np.sqrt(gx * gx + gy * gy + 1)
-        lit = 0.52 + ((-gx * SUN[0] - gy * SUN[1] + SUN[2]) / slope - SUN[2]) * soft
+        lit = base + ((-gx * SUN[0] - gy * SUN[1] + SUN[2]) / slope - SUN[2]) * soft
         sheet.lit = np.where(solid, np.clip(lit, 0.06, 1), 0).astype(np.float32)
         out.append(sheet)
     return out

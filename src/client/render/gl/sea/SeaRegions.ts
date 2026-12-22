@@ -23,6 +23,20 @@ export function mostOf(spots: readonly Spot[], x: number, y: number): number {
   return most;
 }
 
+/** The same somewhere in a box from west to east, from south to north. */
+export function mostIn(
+  spots: readonly Spot[],
+  [west, east, south, north]: Spot,
+): number {
+  let most = 0;
+  for (const s of spots) {
+    const x = Math.max(west, Math.min(east, s[0]));
+    const y = Math.max(south, Math.min(north, s[1]));
+    most = Math.max(most, within(s, x, y));
+  }
+  return most;
+}
+
 /** Whose reefs and fish these are. */
 export function realmAt(lon: number, lat: number): number {
   let realm: Realm = "pacific";
@@ -47,6 +61,57 @@ export const BARRIERS: readonly Spot[] = [
   [35.4, 26.4, 1.6, 2.4],
   [38, 21, 1.8, 3],
   [178.4, -17.4, 2.4, 1.8],
+];
+
+/** Where the longest of them really run: longitude, latitude. */
+export const BARRIER_LINES: readonly (readonly (readonly [
+  number,
+  number,
+])[])[] = [
+  [
+    [143.8, -10.2],
+    [144.9, -12],
+    [146.8, -13.8],
+    [147.8, -15.6],
+    [148.9, -17.4],
+    [150.1, -18.7],
+    [151.7, -20],
+    [153.1, -21.6],
+    [153.6, -23.5],
+  ],
+  [
+    [-86.6, 21.2],
+    [-87.1, 19.4],
+    [-87.4, 17.9],
+    [-87.8, 16.5],
+  ],
+  [
+    [163.2, -19.6],
+    [164.5, -21],
+    [165.9, -22.4],
+    [167.2, -23],
+  ],
+  [
+    [-77.5, 25.3],
+    [-77.3, 24.4],
+    [-77, 23.6],
+  ],
+  [
+    [176.9, -17.2],
+    [178.4, -16],
+    [180, -16],
+  ],
+];
+
+/** Coasts with a reef along them, a stone's throw from the beach. */
+export const FRINGES: readonly Spot[] = [
+  [35.6, 26, 2.4, 3],
+  [38.4, 21, 3, 4],
+  [41.6, 16, 3, 3],
+  [40, -5, 2, 6],
+  [-76.6, 20, 6, 2],
+  [122, 11, 6, 6],
+  [117, -8.6, 6, 1.6],
 ];
 
 /** Seas of coral rings around lagoons. */
@@ -160,6 +225,98 @@ export const LILIES: readonly { of: string; spots: readonly Spot[] }[] = [
   },
 ];
 
+/** Salt water between narrow shores: no river, whatever it looks like. */
+export const FJORDS: readonly Spot[] = [
+  [9, 63.4, 9, 9],
+  [-131, 54, 9, 6],
+  [-152, 60, 14, 4],
+  [-74, -48, 4, 9],
+  [-40, 72, 34, 14],
+  [-90, 75, 30, 7],
+  [28, 40.7, 3, 0.8],
+  [33, 28.8, 1.4, 1.6],
+  [34.8, 28.8, 0.8, 1.2],
+  [133, 34.2, 3, 0.8],
+  [15.4, 43.8, 2.6, 1.6],
+  [11, 55.8, 2.6, 2],
+  [-5.6, 57, 3, 3],
+  [167.6, -45.4, 2, 1.6],
+  [60, 77, 40, 5],
+];
+
+/** Great lakes: fresh water as wide as a sea. */
+export const LAKES: readonly Spot[] = [
+  [-87.4, 47.6, 5, 1.4],
+  [-87, 43.8, 1.4, 2.6],
+  [-82.6, 44.8, 2.2, 1.8],
+  [-80.4, 42.6, 3, 1],
+  [-77.8, 43.6, 2.2, 0.7],
+  [-98, 52.6, 2.4, 2.8],
+  [-120.6, 65.8, 4.6, 1.8],
+  [-113.8, 61.8, 5, 1.6],
+  [-85.4, 11.6, 1, 0.8],
+  [-69.4, -15.8, 1.4, 1],
+  [33, -1, 2, 2],
+  [29.8, -6, 1.2, 3.4],
+  [34.5, -12, 1.1, 2.8],
+  [14.2, 13.2, 1.4, 1],
+  [36.1, 3.6, 0.8, 1.4],
+  [31.4, 60.8, 1.8, 1.2],
+  [35.4, 61.8, 1.6, 1.2],
+  [107.6, 53.4, 4.4, 2.8],
+  [75, 46.4, 3.6, 0.8],
+  [104.2, 12.9, 1, 0.8],
+];
+
+/** Falls and rapids everyone knows, and the reach of river that has them. */
+export const RAPIDS: readonly Spot[] = [
+  [32.6, 20.6, 3, 4],
+  [15.4, -5, 1.6, 1],
+  [25.9, -17.9, 1, 0.8],
+  [105.9, 14, 0.7, 0.7],
+  [-54.4, -25.6, 0.9, 0.8],
+  [-63, -8.8, 1, 0.8],
+  [-120.6, 45.8, 3, 1],
+  [-121.6, 50, 1.4, 1.6],
+  [-111.8, 47.4, 1.6, 0.8],
+  [-112, 36.2, 2.4, 1],
+  [-79, 43.2, 0.6, 0.5],
+  [22.4, 44.6, 0.9, 0.5],
+  [8.6, 47.7, 0.7, 0.5],
+  [35.2, 48, 0.8, 0.8],
+  [108, 27.4, 3, 3],
+  [111, 30.8, 1.4, 0.7],
+  [110.4, 36.2, 0.8, 1],
+  [99, 27.4, 2, 4],
+  [94.6, 29.6, 1.6, 1],
+  [102.6, 57, 4, 1.6],
+];
+
+/** Rivers the salmon climb. */
+export const SALMON: readonly Spot[] = [
+  [-120, 47, 5, 4],
+  [-122, 53, 6, 5],
+  [-150, 63, 16, 5],
+  [137, 50, 6, 5],
+  [160, 56, 6, 6],
+  [-68, 48, 7, 4],
+  [-4, 57, 2, 2],
+  [15, 64, 9, 6],
+  [-20, 65, 4, 1.6],
+];
+
+/** Rivers people fish and travel in a dugout. */
+export const DUGOUTS: readonly Spot[] = [
+  [-60, -4, 13, 8],
+  [20, 0, 10, 7],
+  [0, 13, 9, 6],
+  [32, 14, 4, 16],
+  [88, 24, 8, 4],
+  [104, 14, 6, 8],
+  [97, 20, 3, 5],
+  [144, -5, 4, 2],
+];
+
 /** Where in the water: along the coast, on the shelf, far out, on a reef, in
  *  the lakes and the great rivers. */
 export type Where = "coast" | "shelf" | "open" | "reef" | "fresh";
@@ -249,7 +406,7 @@ export const SPECIES: readonly Species[] = [
     apart: 4,
     pace: 1,
     roam: [6, 12],
-    near: 3.4,
+    near: 4.2,
   },
   {
     name: "hammerhead",
@@ -262,11 +419,11 @@ export const SPECIES: readonly Species[] = [
       [-78.6, 25.4, 3, 2],
       [123, 24.4, 3, 2],
     ],
-    herd: [4, 7],
-    apart: 3,
+    herd: [3, 4],
+    apart: 2.6,
     pace: 0.9,
     roam: [7, 12],
-    near: 3.4,
+    near: 4,
   },
   {
     name: "whaleshark",
@@ -286,7 +443,7 @@ export const SPECIES: readonly Species[] = [
     herd: [1, 1],
     pace: 0.6,
     roam: [7, 12],
-    near: 2.8,
+    near: 3.4,
   },
   {
     name: "manta",
@@ -309,7 +466,7 @@ export const SPECIES: readonly Species[] = [
     apart: 4,
     pace: 0.7,
     roam: [5, 9],
-    near: 3.4,
+    near: 3.8,
   },
   {
     name: "ray",
@@ -340,7 +497,7 @@ export const SPECIES: readonly Species[] = [
     apart: 4,
     pace: 0.45,
     roam: [3, 7],
-    near: 3.8,
+    near: 4.2,
   },
   {
     name: "seacow",
@@ -370,11 +527,11 @@ export const SPECIES: readonly Species[] = [
     often: 2,
     from: -52,
     to: 60,
-    herd: [4, 7],
-    apart: 2.2,
-    pace: 1.9,
+    herd: [2, 4],
+    apart: 1.9,
+    pace: 1.7,
     roam: [8, 13],
-    near: 3.2,
+    near: 4,
     way: "leaps",
   },
   {
@@ -385,11 +542,11 @@ export const SPECIES: readonly Species[] = [
       [-63, -3.6, 13, 6],
       [-67, 7.6, 5, 2],
     ],
-    herd: [1, 3],
-    apart: 2.4,
-    pace: 0.8,
-    roam: [2, 6],
-    near: 3.6,
+    herd: [1, 2],
+    apart: 1.8,
+    pace: 0.7,
+    roam: [1, 5],
+    near: 4.2,
     way: "leaps",
   },
   {
@@ -409,11 +566,11 @@ export const SPECIES: readonly Species[] = [
       [172, -44, 4, 3],
       [-60, -52, 5, 3],
     ],
-    herd: [3, 5],
-    apart: 3.4,
-    pace: 1.2,
+    herd: [2, 4],
+    apart: 3,
+    pace: 1.1,
     roam: [8, 13],
-    near: 2.8,
+    near: 3.6,
     way: "dives",
     back: "orcaback",
   },
@@ -440,7 +597,7 @@ export const SPECIES: readonly Species[] = [
     apart: 6,
     pace: 0.7,
     roam: [8, 13],
-    near: 2.4,
+    near: 3.3,
     way: "dives",
     back: "whaleback",
     tail: true,
@@ -463,7 +620,7 @@ export const SPECIES: readonly Species[] = [
     herd: [1, 1],
     pace: 0.8,
     roam: [10, 15],
-    near: 2.4,
+    near: 3.3,
     way: "dives",
     back: "blueback",
     tail: true,
@@ -487,7 +644,7 @@ export const SPECIES: readonly Species[] = [
     apart: 6,
     pace: 0.7,
     roam: [9, 14],
-    near: 2.4,
+    near: 3.3,
     way: "dives",
     back: "whaleback",
     tail: true,
@@ -509,7 +666,7 @@ export const SPECIES: readonly Species[] = [
     apart: 2.4,
     pace: 0.7,
     roam: [5, 9],
-    near: 3,
+    near: 3.6,
   },
   {
     name: "narwhal",
@@ -526,7 +683,7 @@ export const SPECIES: readonly Species[] = [
     apart: 2.4,
     pace: 0.7,
     roam: [5, 9],
-    near: 3,
+    near: 3.6,
   },
   {
     name: "sealion",
@@ -645,7 +802,7 @@ export const BIRDS: readonly Species[] = [
     apart: 2.6,
     pace: 2.6,
     roam: [5, 10],
-    near: 3.6,
+    near: 4,
     way: "flies",
   },
   {
@@ -679,7 +836,7 @@ export const BIRDS: readonly Species[] = [
     apart: 2.4,
     pace: 2.2,
     roam: [6, 11],
-    near: 3.4,
+    near: 3.8,
     way: "flies",
   },
   {
@@ -692,7 +849,7 @@ export const BIRDS: readonly Species[] = [
     apart: 5,
     pace: 2.2,
     roam: [7, 13],
-    near: 3.2,
+    near: 3.8,
     way: "flies",
   },
   {
@@ -709,7 +866,7 @@ export const BIRDS: readonly Species[] = [
     apart: 7,
     pace: 3.4,
     roam: [11, 16],
-    near: 3,
+    near: 3.6,
     way: "flies",
   },
   {
@@ -752,13 +909,14 @@ export interface Works {
   readonly name: string;
   readonly pictures: readonly string[];
   readonly spots: readonly Spot[];
-  /** How many slots of the coast have one, 0..1. */
+  /** How many stretches of the coast have some, 0..1. */
   readonly share: number;
   /** How far off the coast, tiles. */
   readonly off: readonly [number, number];
   readonly near: number;
-  /** Several of them in rows, tiles apart. */
-  readonly rows?: readonly [number, number, number];
+  /** From so many to so many of them in a line along the coast, tiles
+   *  apart. */
+  readonly row?: readonly [number, number, number];
 }
 
 export const WORKS: readonly Works[] = [
@@ -782,10 +940,10 @@ export const WORKS: readonly Works[] = [
       [-14, 18, 3, 8],
       [77, 12, 6, 6],
     ],
-    share: 0.2,
-    off: [2, 8],
+    share: 0.5,
+    off: [2, 7],
     near: 5,
-    rows: [4, 1, 3.6],
+    row: [3, 4, 3.4],
   },
   {
     name: "nets",
@@ -803,8 +961,8 @@ export const WORKS: readonly Works[] = [
       [-47, -25, 4, 5],
       [122, 12, 6, 6],
     ],
-    share: 0.11,
-    off: [3, 9],
+    share: 0.3,
+    off: [3, 8],
     near: 4.6,
   },
   {
@@ -826,10 +984,10 @@ export const WORKS: readonly Works[] = [
       [-7, 62.1, 1.6, 0.8],
       [131, 33, 4, 2.4],
     ],
-    share: 0.11,
-    off: [2, 6],
-    near: 3.6,
-    rows: [3, 2, 4.8],
+    share: 0.3,
+    off: [2, 5],
+    near: 4.4,
+    row: [3, 4, 2.6],
   },
   {
     name: "mussels",
@@ -841,10 +999,10 @@ export const WORKS: readonly Works[] = [
       [18, -33, 0.8, 0.6],
       [173.8, -41.2, 1.2, 0.8],
     ],
-    share: 0.66,
+    share: 0.9,
     off: [2, 6],
     near: 3.8,
-    rows: [2, 2, 6],
+    row: [2, 3, 6],
   },
   {
     name: "oysters",
@@ -859,7 +1017,7 @@ export const WORKS: readonly Works[] = [
       [128, 34.8, 2, 0.8],
       [9.9, 37.2, 0.8, 0.5],
     ],
-    share: 0.57,
+    share: 0.9,
     off: [1, 4],
     near: 3.8,
   },
@@ -876,10 +1034,10 @@ export const WORKS: readonly Works[] = [
       [141.4, 39, 1.2, 1.4],
       [12.4, 45, 0.8, 0.8],
     ],
-    share: 0.53,
+    share: 0.7,
     off: [2, 6],
     near: 3.8,
-    rows: [2, 1, 7.4],
+    row: [2, 2, 7.4],
   },
   {
     name: "charfia",
