@@ -240,6 +240,23 @@ describe("strikes and landings", () => {
     });
   });
 
+  test("a city out of service keeps its soldiers, one that shrinks does not", () => {
+    const city = them.buildUnit(UnitType.City, landNear(them, ...SICILY), {});
+    city.increaseLevel();
+    executeTicks(game, 2);
+    const config = game.config();
+    const full = config.maxTroops(them);
+    them.addTroops(Math.floor(full) - them.troops());
+    city.knockOut(STRIKE_KNOCKOUT_TICKS);
+    expect(config.maxTroops(them)).toBeLessThan(full - 200_000);
+    // Nobody leaves, nobody new comes.
+    expect(config.troopIncreaseRate(them)).toBe(0);
+    executeTicks(game, STRIKE_KNOCKOUT_TICKS + 1);
+    expect(config.maxTroops(them)).toBe(full);
+    city.decreaseLevel();
+    expect(config.troopIncreaseRate(them)).toBeLessThan(-100_000);
+  });
+
   describe("bombers", () => {
     let airport: Unit;
     let city: Unit;

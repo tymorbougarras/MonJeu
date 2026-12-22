@@ -39,6 +39,8 @@ export interface UnitLike {
   lastTile(): TileRef;
   isActive(): boolean;
   isUnderConstruction(): boolean;
+  /** Built, but out of service for a while: just captured, or struck. */
+  isConverting(): boolean;
   troops(): number;
   level(): number;
   health(): number;
