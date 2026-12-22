@@ -3,13 +3,15 @@
  * Pure: the renderer asks it each frame and lights the map from the answer.
  *
  * Modes, chosen by the player (DayNightMode):
- * - "cycle": the real geometry (declination of today's date) but the Earth
- *   turns quickly, one day every CYCLE_SECONDS, so the night visibly sweeps
- *   westward across the map during a game.
+ * - "cycle": the Earth turns quickly, one day every CYCLE_SECONDS, so the
+ *   night visibly sweeps westward across the map during a game. The sun goes
+ *   north and south with the game's own year (cycleDeclination).
  * - "real": the sun where it is right now, in real time.
  * - "day": always day (no darkening).
  * - "night": the whole map at night, city lights on.
  */
+
+import { seasonAt } from "./Season";
 
 export type DayNightMode = "cycle" | "real" | "day" | "night";
 
@@ -34,6 +36,25 @@ export interface Daylight {
   night: number;
 }
 
+/** 1 by day, 0 by night, in the map's own five steps, for a place given as a
+ *  share of the map's width and height: composite.frag.glsl's sum. */
+export function lightAt(
+  { sun, ambient, night }: Daylight,
+  across: number,
+  down: number,
+): number {
+  if (sun.mode !== "sun") {
+    return Math.min(1, Math.max(0, (ambient - night) / (1 - night)));
+  }
+  const lon = (across * 2 - 1) * Math.PI - sun.longitude;
+  const lat = (0.5 - down) * Math.PI;
+  const height =
+    Math.sin(lat) * Math.sin(sun.declination) +
+    Math.cos(lat) * Math.cos(sun.declination) * Math.cos(lon);
+  const day = Math.min(1, Math.max(0, (height + 0.32) / 0.24));
+  return Math.floor(day * 5 + 0.5) / 5;
+}
+
 /** One full day in "cycle" mode, in seconds. */
 export const CYCLE_SECONDS = 8 * 60;
 
@@ -45,6 +66,16 @@ export function solarDeclination(date: Date): number {
   const start = Date.UTC(date.getUTCFullYear(), 0, 0);
   const day = (date.getTime() - start) / 86_400_000;
   return -OBLIQUITY * Math.cos(((2 * Math.PI) / 365) * (day + 10));
+}
+
+/**
+ * The same for the game's own year. High in the north in June, as it is; in
+ * December only a little south of the equator: the far north gets its long
+ * winter nights, but most of the land keeps a good light all year round.
+ */
+export function cycleDeclination(gameSeconds: number): number {
+  const june = Math.cos((seasonAt(gameSeconds) - 0.47) * 2 * Math.PI);
+  return (8.44 + 15 * june) * DEG;
 }
 
 /** Longitude (radians, -π..π) where the sun is overhead at this instant. */
@@ -109,8 +140,7 @@ export function sunFor(
         longitude: wrap(
           -20 * DEG - (2 * Math.PI * elapsedSeconds) / CYCLE_SECONDS,
         ),
-        // Always northern summer: long days over most of the land.
-        declination: SUMMER_DECLINATION,
+        declination: cycleDeclination(elapsedSeconds),
       };
   }
 }

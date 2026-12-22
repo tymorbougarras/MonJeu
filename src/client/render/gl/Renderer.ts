@@ -74,6 +74,7 @@ import { RegionHighlightPass } from "./passes/RegionHighlightPass";
 import { SAMRadiusPass } from "./passes/SamRadiusPass";
 import { SelectionBoxPass } from "./passes/SelectionBoxPass";
 import { SkinAtlasArray } from "./passes/SkinAtlasArray";
+import { SkyPass } from "./passes/SkyPass";
 import { SmallPlayerGlowPass } from "./passes/SmallPlayerGlowPass";
 import type { SpawnCenter } from "./passes/SpawnOverlayPass";
 import { SpawnOverlayPass } from "./passes/SpawnOverlayPass";
@@ -90,6 +91,7 @@ import { WorldTextPass } from "./passes/WorldTextPass";
 import { type Zone, ZonePass } from "./passes/ZonePass";
 import { styleMap } from "./places/Styles";
 import type { RenderSettings } from "./RenderSettings";
+import type { SkyInView, Strike } from "./sky/Weather";
 import { AffiliationPalette } from "./utils/Affiliation";
 import {
   EFFECT_PALETTE_BLOCKS,
@@ -185,6 +187,7 @@ export class GPURenderer {
   private rangeCirclePass: RangeCirclePass;
   private worldEventPass: WorldEventPass;
   private wonderPass: WonderPass;
+  private skyPass: SkyPass;
   private regionHighlightPass: RegionHighlightPass;
   private frontHoverPass: RegionHighlightPass;
   private coastalWallPass: CoastalWallPass;
@@ -676,6 +679,7 @@ export class GPURenderer {
     this.worldEventPass = new WorldEventPass(gl);
     this.wonderPass = new WonderPass(gl, this.paletteTex);
     this.wonderPass.setShine(!prefersReducedMotion());
+    this.skyPass = new SkyPass(gl, mapW, mapH);
     this.regionHighlightPass = new RegionHighlightPass(gl);
     this.frontHoverPass = new RegionHighlightPass(gl);
 
@@ -1165,7 +1169,9 @@ export class GPURenderer {
   /** How many sparks, how much countryside (the map's quality). */
   setEffects(level: EffectLevel): void {
     this.effectLevel = level;
-    this.effects.setLevel(prefersReducedMotion() ? "least" : level);
+    const moving = prefersReducedMotion() ? "least" : level;
+    this.effects.setLevel(moving);
+    this.skyPass.setLevel(moving);
     this.placesPass.setLevel(level);
     this.terrainPass.setLively(level !== "least");
   }
@@ -1617,6 +1623,16 @@ export class GPURenderer {
     this.globePose = pose;
   }
 
+  /** What falls on the screen now, for the ear; null when no sky is drawn. */
+  skyInView(): SkyInView | null {
+    return this.skyPass.inView();
+  }
+
+  /** Told of each flash of lightning as it is drawn. */
+  onLightning(listener: ((strike: Strike) => void) | null): void {
+    this.skyPass.onStrike = listener;
+  }
+
   private renderFrame(): void {
     this.terrainPass.prepare();
     const pose = this.globePose;
@@ -1624,6 +1640,7 @@ export class GPURenderer {
       this.renderFlat();
       return;
     }
+    this.skyPass.hide();
     // At both ends of the change, the sheet melts into the flat map.
     if (pose.sheet < 1) this.renderFlat();
     if (pose.sheet > 0) this.renderGlobe(pose);
@@ -1641,6 +1658,19 @@ export class GPURenderer {
     const compositingActive =
       this.isLightCompositingActive() &&
       !this.nightCompositePass.isFullDayInView(cam, this.mapW, this.mapH);
+
+    // Choosing where to start, or reading who is who: a clear sky. Only the
+    // Earth has a climate.
+    const clear = this.altView || this.inSpawnPhase || !this.polar;
+    if (clear || this.globePose !== null) {
+      this.skyPass.hide();
+    } else {
+      this.skyPass.prepare(
+        this.camera.getWorldBounds(0, this.effectBounds),
+        this.gameSeconds(),
+        this.nightCompositePass.daylight(this.isLightCompositingActive()),
+      );
+    }
 
     if (compositingActive) {
       this.resizeSceneTargetIfNeeded(cw, ch);
@@ -1809,6 +1839,8 @@ export class GPURenderer {
     if (!this.altView) {
       this.armyTintPass.draw(cam, this.screenZoom(), performance.now());
     }
+    // The clouds' shade, on the land and never on the globe's own picture.
+    if (this.skinZoom === null) this.skyPass.drawShade(cam, this.screenZoom());
     this.regionHighlightPass.draw(cam);
     if (!this.altView) this.frontHoverPass.draw(cam);
     if (this.settings.passEnabled.borderStamp) this.borderStampPass.draw(cam);
@@ -1827,6 +1859,7 @@ export class GPURenderer {
       this.nightCompositePass.daylight(this.isLightCompositingActive()),
       this.gameSeconds(),
     );
+    this.skyPass.drawFall(cam, zoom);
     this.zonePass.draw(cam, this.screenZoom());
     if (!this.altView) {
       this.wonderPass.draw(cam, zoom, this.gameSeconds() * 10);
@@ -2025,6 +2058,7 @@ export class GPURenderer {
     this.zonePass.dispose();
     this.worldEventPass.dispose();
     this.wonderPass.dispose();
+    this.skyPass.dispose();
     this.regionHighlightPass.dispose();
     this.frontHoverPass.dispose();
     this.coastalWallPass.dispose();
