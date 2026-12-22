@@ -241,10 +241,74 @@ describe("What nations save up for", () => {
     expect(savings.nukeFund()).toBe(
       game.unitInfo(UnitType.AtomBomb).cost(game, nation),
     );
-    expect(savings.keptFromBombs()).toBe(0n);
+    expect(savings.keptFromBombs(UnitType.AtomBomb)).toBe(0n);
     // A bomb for the leader leaves the others none of its fund.
     savings.update(8_000_000n, true);
-    expect(savings.keptFromBombs()).toBe(savings.nukeFund());
+    for (const bomb of [UnitType.AtomBomb, UnitType.HydrogenBomb] as const) {
+      expect(savings.keptFromBombs(bomb)).toBe(savings.nukeFund());
+      expect(savings.savesForBomb(bomb)).toBe(false);
+    }
+  });
+
+  it.each([
+    Difficulty.Easy,
+    Difficulty.Medium,
+    Difficulty.Hard,
+    Difficulty.Impossible,
+  ])("%s: a rich nation saves up for a hydrogen bomb", async (difficulty) => {
+    const { game, nation, savings } = await start(difficulty, [
+      { ...carrier, weight: 0 },
+    ]);
+    const price = game.unitInfo(UnitType.HydrogenBomb).cost(game, nation);
+    const ticks = vi.spyOn(game, "ticks");
+    const earned = vi.spyOn(nation, "goldEarned").mockReturnValue(0n);
+    let now = 0;
+    let rate = 900_000n;
+    const seen = () => {
+      const goals = new Set<UnitType | null>();
+      for (let i = 0; i < 30; i++) {
+        ticks.mockReturnValue((now += 6000));
+        // Income is about twice the average so far.
+        earned.mockReturnValue((rate * BigInt(now)) / 1200n);
+        savings.update(0n, true);
+        goals.add(savings.goal());
+        if (savings.goal() === UnitType.HydrogenBomb) break;
+      }
+      return goals;
+    };
+    // An income that takes too long, then no silo to launch one from.
+    const buildSilo = () =>
+      nation.buildUnit(UnitType.MissileSilo, game.ref(20, 20), {});
+    const silo = buildSilo();
+    expect(seen()).not.toContain(UnitType.HydrogenBomb);
+    rate = 1_100_000n;
+    silo.delete();
+    expect(seen()).not.toContain(UnitType.HydrogenBomb);
+    buildSilo();
+    expect(seen()).toContain(UnitType.HydrogenBomb);
+
+    // Its fund is for that bomb alone, atom bombs and ships leave it be.
+    nation.addGold(price * 2n);
+    earned.mockReturnValue(nation.goldEarned() + price * 10n);
+    savings.update(0n, true);
+    expect(savings.goal()).toBe(UnitType.HydrogenBomb);
+    expect(savings.nukeFund()).toBe(price);
+    expect(savings.savesForBomb(UnitType.HydrogenBomb)).toBe(true);
+    expect(savings.keptFromBombs(UnitType.HydrogenBomb)).toBe(0n);
+    expect(savings.keptFromBombs(UnitType.AtomBomb)).toBe(price);
+
+    // Saved with the game, then launched: on to the next goal.
+    const again = new NationSavings(new PseudoRandom(3), game, nation);
+    again.restore(NationSavingsSchema.parse(savings.state()));
+    expect(again.savesForBomb(UnitType.HydrogenBomb)).toBe(true);
+    savings.spend(UnitType.HydrogenBomb);
+    nation.buildUnit(UnitType.HydrogenBomb, game.ref(20, 20), {
+      targetTile: game.ref(80, 80),
+      trajectory: [],
+    });
+    expect(savings.waitsFor(UnitType.HydrogenBomb)).toBe(false);
+    expect(savings.goal()).toBe(null);
+    expect(savings.nukeFund()).toBe(0n);
   });
 
   it("never drops a ship a third of which is already paid for, even for its first silo", async () => {

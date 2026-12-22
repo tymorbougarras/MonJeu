@@ -261,10 +261,11 @@ export class NationNukeBehavior {
 
     // Only the runaway leader gets the gold set aside for it
     const gold = this.player.gold();
-    const othersGold = gold - (this.nukeFund?.keptFromBombs() ?? 0n);
-    const budget = (target: Player) => (target === leader ? gold : othersGold);
+    const othersGold = (type: NukeType) =>
+      gold - (this.nukeFund?.keptFromBombs(type) ?? 0n);
     const nukeTypes = this.nukeTypesToTry(othersGold);
-    const leaderNukeTypes = leader === null ? [] : this.nukeTypesToTry(gold);
+    const leaderNukeTypes =
+      leader === null ? [] : this.nukeTypesToTry(() => gold);
     if (nukeTypes.length === 0 && leaderNukeTypes.length === 0) {
       return;
     }
@@ -286,6 +287,8 @@ export class NationNukeBehavior {
       if (launched !== null) {
         if (target === leader) {
           this.nukeFund?.spendNukeFund(this.cost(launched));
+        } else if (this.nukeFund?.savesForBomb(launched)) {
+          this.nukeFund.spend(launched);
         }
         return;
       }
@@ -298,7 +301,7 @@ export class NationNukeBehavior {
       this.maybeDestroyEnemySam(
         salvoTarget,
         incoming,
-        budget(salvoTarget),
+        salvoTarget === leader ? gold : othersGold(UnitType.AtomBomb),
         salvoTarget === leader,
       );
     }
@@ -380,27 +383,35 @@ export class NationNukeBehavior {
   }
 
   /**
-   * Hydrogen bomb first; on Hard & Impossible, an atom bomb if no spot is worth a hydrogen bomb.
+   * Hydrogen bomb first; an atom bomb if no spot is worth a hydrogen bomb, on Hard & Impossible or
+   * when that one has a fund of its own.
    * A nation rich enough for a hydrogen bomb every few minutes waits for it rather than spend its
    * gold on atom bombs, unless it is under attack.
    */
-  private nukeTypesToTry(budget: Gold): NukeType[] {
+  private nukeTypesToTry(budget: (type: NukeType) => Gold): NukeType[] {
     const config = this.game.config();
     const difficulty = config.gameConfig().difficulty;
     const types: NukeType[] = [];
+    const hydrogenFund =
+      this.nukeFund?.savesForBomb(UnitType.HydrogenBomb) ?? false;
     if (
       !config.isUnitDisabled(UnitType.HydrogenBomb) &&
-      budget >= this.getPerceivedNukeCost(UnitType.HydrogenBomb)
+      budget(UnitType.HydrogenBomb) >=
+        (hydrogenFund
+          ? this.cost(UnitType.HydrogenBomb)
+          : this.getPerceivedNukeCost(UnitType.HydrogenBomb))
     ) {
       types.push(UnitType.HydrogenBomb);
     }
     if (
       (types.length === 0 ||
+        hydrogenFund ||
         difficulty === Difficulty.Hard ||
         difficulty === Difficulty.Impossible) &&
       !config.isUnitDisabled(UnitType.AtomBomb) &&
-      budget >= this.getPerceivedNukeCost(UnitType.AtomBomb) &&
-      !this.waitsForHydrogenBomb(budget)
+      budget(UnitType.AtomBomb) >=
+        this.getPerceivedNukeCost(UnitType.AtomBomb) &&
+      !this.waitsForHydrogenBomb(budget(UnitType.HydrogenBomb))
     ) {
       types.push(UnitType.AtomBomb);
     }

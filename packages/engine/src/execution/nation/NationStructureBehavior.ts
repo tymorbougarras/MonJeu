@@ -32,6 +32,7 @@ import {
   mirvPatience,
   mirvSaveUpTarget,
 } from "./NationMIRVBehavior";
+import type { NukeType } from "./NationNukePlanning";
 import { resourceOffers, wantedResourceSite } from "./NationResources";
 import {
   NationSavings,
@@ -1211,8 +1212,16 @@ export class NationStructureBehavior implements NukeFund {
     return this.savings.nukeFund();
   }
 
-  keptFromBombs(): Gold {
-    return this.savings.keptFromBombs();
+  keptFromBombs(type: NukeType): Gold {
+    return this.savings.keptFromBombs(type);
+  }
+
+  savesForBomb(type: NukeType): boolean {
+    return this.savings.savesForBomb(type);
+  }
+
+  spend(type: UnitType): void {
+    this.savings.spend(type);
   }
 
   spendNukeFund(cost: Gold): void {
