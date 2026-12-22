@@ -4192,17 +4192,6 @@
     "pick_spawn": "Choisissez votre départ !",
     "starting": "La partie commence !"
   },
-  "terrain_note": {
-    "frozen": "Calotte glaciaire : les attaques y vont {slow} fois moins vite et perdent {loss} de soldats en plus. Les avions la survolent.",
-    "frozen_mountains": "Montagnes sous la glace : le pire terrain qui soit. Passez par les airs.",
-    "highland": "Hautes terres : les armées y marchent moins vite et les attaques y coûtent plus cher.",
-    "ice": "Glace : aucun bateau ne passe, mais les armées traversent à pied là où l'eau est étroite.",
-    "left": "Encore {time}.",
-    "mountains": "Montagnes : très lentes et meurtrières à franchir. Les avions les survolent.",
-    "mud": "Boue : les attaques vont {slow} fois moins vite et les armées se traînent.",
-    "snow": "Neige : les attaques vont {slow} fois moins vite et perdent {loss} de soldats en plus.",
-    "snow_mountains": "Montagnes enneigées : les attaques y vont encore {slow} fois moins vite et perdent {loss} de soldats en plus."
-  },
   "unit_info": {
     "ally": "Allié",
     "health": "État",
@@ -4210,7 +4199,6 @@
     "you": "À vous",
     "at_war": "En guerre",
     "at_peace": "Paix",
-    "off": "{unit} hors service encore {seconds} s",
     "sunk": "{count, plural, one {# navire coulé} other {# navires coulés}}",
     "boats_sunk": "{count, plural, one {# bateau de troupes coulé} other {# bateaux de troupes coulés}}"
   },
@@ -4888,5 +4876,328 @@
       "embargo": "Plus personne ne commerce avec vous. Sans puits de pétrole, navires de guerre et bombardiers restent chez vous.",
       "cyberattack": "Vos bâtiments sont éteints. Vos soldats défendent toujours."
     }
+  },
+  "here": {
+    "level": "niveau {n}",
+    "your_land": "chez vous",
+    "on_land": "Ici :",
+    "land": {
+      "plain": "Plaine",
+      "highland": "Hautes terres",
+      "mountain": "Montagnes",
+      "impassable": "Terres infranchissables",
+      "no_way": "Personne ne peut passer ici",
+      "fallout": "Irradié : très coûteux à conquérir",
+      "snow": "Neige : attaques lentes, pertes +{loss}",
+      "polar": "Glace éternelle : attaques très lentes, pertes +{loss}",
+      "mud": "Boue : attaques et armées ralenties",
+      "snow_soon": "La neige arrive dans",
+      "mud_soon": "Le sol devient boueux dans",
+      "march": "Vos armées y marchent {times}× moins vite",
+      "resource": "{site} possible : {gold} d'or/min",
+      "farm": "Bonne terre pour une ferme"
+    },
+    "sea": {
+      "sea": "Mer",
+      "inland": "Lac ou fleuve",
+      "ice": "Banquise : aucun navire ne passe",
+      "on_foot": "Les armées la traversent là où c'est étroit",
+      "break": "Une bombe ou un navire de guerre la brise",
+      "broken": "Glace brisée : les navires passent",
+      "ice_soon": "L'eau gèle dans"
+    },
+    "attack": {
+      "wait": "Attaque : …",
+      "swap": "Attaque : {mine} des vôtres pour {theirs} des leurs",
+      "free": "Terre libre : {n, plural, one {# soldat} other {# soldats}} par case",
+      "free_easy": "Terre libre : presque sans pertes",
+      "no_defence": "Attaque : plus personne pour défendre",
+      "by_boat": "Attaque possible par bateau",
+      "pace": "Avec {troops} soldats : {n} cases par seconde"
+    },
+    "refuse": {
+      "impassable": "Personne ne peut passer ici",
+      "ally": "Pays ami : pas d'attaque",
+      "at_peace": "Paix signée : pas d'attaque",
+      "truce": "Trêve : pas encore d'attaque",
+      "no_troops": "Vous n'avez plus de soldats",
+      "needs_carrier": "Amenez votre porte-avions près d'ici",
+      "needs_carrier_none": "Outre-mer : il faut un porte-avions",
+      "coast_frozen": "Côte gelée : aucun bateau n'accoste",
+      "out_of_reach": "Hors de portée : pas de frontière ici"
+    },
+    "hard": {
+      "highland": "Hautes terres : pertes ×{loss}, temps ×{slow}",
+      "mountain": "Montagnes : pertes ×{loss}, temps ×{slow}",
+      "post": "Poste de défense : pertes ×{loss}, temps ×{slow}",
+      "traitor": "Pays traître : pertes ×{loss}, temps ×{slow}"
+    },
+    "building": {
+      "works": "En construction",
+      "cut": "Éteint : plus de courant",
+      "off": "Hors service",
+      "earned": "+{gold} d'or en {n} min",
+      "earned_nothing": "Aucun or depuis {n} min",
+      "pays": "+{gold} d'or par minute",
+      "resource_taken": "Appartient à qui prend cette terre"
+    },
+    "city": {
+      "troops": "+{troops} soldats au maximum",
+      "levied": "Mobilisée : elle ne rapporte plus rien",
+      "trains": "Les trains y laissent de l'or",
+      "no_trains": "Une usine proche y amènerait des trains"
+    },
+    "port": {
+      "trade": "Plus le trajet est long, plus il paie",
+      "embargo": "Embargo : plus de commerce",
+      "closed": "Fermé : aucun navire ne part",
+      "ice": "Pris dans la glace",
+      "blockade": "Bloqué par :"
+    },
+    "airport": {
+      "grounded": "Avions cloués au sol",
+      "bombers": "Bombardiers : {n} sur {of}",
+      "airlift": "Un avion emporte {troops} soldats à {range} cases"
+    },
+    "factory": {
+      "trains": "Ses trains paient à chaque ville et port",
+      "reach": "Relie villes et ports à {range} cases"
+    },
+    "farm": {
+      "all": "Fermes du pays : recrues +{percent}",
+      "less": "Chaque niveau de plus aide un peu moins"
+    },
+    "post": {
+      "losses": "Pertes ennemies ×{times} à {range} cases",
+      "slow": "L'ennemi y avance {times}× moins vite",
+      "no_ships": "Ne tire pas sur les navires"
+    },
+    "sam": {
+      "range": "Abat bombes et avions à {range} cases",
+      "ready_one": "Prête à tirer",
+      "ready": "Prête : {n} tirs sur {of}",
+      "reloading": "Elle recharge",
+      "stops": "N'arrête pas les missiles de croisière"
+    },
+    "silo": {
+      "ready_one": "Prêt à tirer",
+      "ready": "Prêt : {n} tirs sur {of}",
+      "reloading": "Il recharge",
+      "reload": "{seconds} s pour recharger chaque tir"
+    },
+    "battery": {
+      "coast": "Garde la côte à {range} cases autour",
+      "landings": "Tue la moitié d'un débarquement",
+      "ships": "Tire sur les navires à {range} cases du bord",
+      "toll": "Touche un péage des navires étrangers"
+    },
+    "bridge": {
+      "joins": "On traverse à pied, on attaque aussi",
+      "both": "Ouvert à tous, à l'ennemi aussi",
+      "ships_pass": "Les navires passent dessous"
+    },
+    "trade": {
+      "to_port": "Port d'arrivée :",
+      "to_airport": "Aéroport d'arrivée :",
+      "home_port": "Rejoint un de ses ports",
+      "home_airport": "Rejoint un de ses aéroports",
+      "pays_you": "Vous paie à l'arrivée",
+      "pays_both": "Paie les deux pays à l'arrivée",
+      "at_port": "Port {where}",
+      "at_airport": "Aéroport {where}",
+      "icebound": "Pris dans la glace"
+    },
+    "troops": {
+      "aboard": "{n} soldats à bord",
+      "in_army": "{n} soldats",
+      "back": "Fait demi-tour",
+      "on_free_land": "Va sur une terre libre",
+      "at_home": "Rejoint ses propres terres",
+      "lands_boat": "Débarquement :",
+      "lands_plane": "Atterrissage :",
+      "where": "Arrivée {where}"
+    },
+    "bomb": {
+      "on": "Cible :",
+      "on_sea": "Cible : la mer",
+      "on_free_land": "Cible : une terre libre",
+      "where": "Tombe {where}",
+      "radius": "Rase tout à {n} cases autour"
+    },
+    "ship": {
+      "docked": "À quai pour réparations",
+      "going_home": "Rentre au port",
+      "fighting": "Au combat",
+      "on_watch": "En patrouille",
+      "veteran": "Équipage vétéran : coque +{extra} %",
+      "guns": "Coule les navires, capture les marchands"
+    },
+    "carrier": {
+      "zone": "{n} chasseurs sur {of}, à {range} cases",
+      "closed": "Hors service",
+      "bombers": "Bombardiers : {n} sur {of}",
+      "landings": "Ouvre les débarquements outre-mer",
+      "repairs": "Répare ses navires de guerre proches"
+    },
+    "sub": {
+      "hidden": "En plongée : invisible pour l'ennemi",
+      "seen": "Repéré : l'ennemi le voit",
+      "seen_enemy": "Repéré : il peut être touché",
+      "ready": "Missiles prêts, à {range} cases",
+      "reloading": "Missiles en recharge",
+      "torpedoes": "Torpille les navires à {range} cases"
+    },
+    "fighter": {
+      "of": "Chasseur d'un porte-avions",
+      "free": "Son porte-avions a disparu",
+      "does": "Attaque navires et avions à {range} cases"
+    },
+    "bomber": {
+      "parked": "À sa base",
+      "rearming": "Se réarme",
+      "home": "Rentre à sa base",
+      "to": "Cible :",
+      "out": "Parti bombarder",
+      "does": "Casse un bâtiment à chaque sortie"
+    },
+    "train": {
+      "to": "Vers : {station}",
+      "to_place": "Vers : {station} {where}",
+      "abroad": "Chez :",
+      "pays": "Paie à chaque ville et port"
+    },
+    "event": {
+      "pirates": "Pirates",
+      "sea_storm": "Tempête",
+      "hurricane": "Ouragan",
+      "heatwave": "Canicule",
+      "drought": "Sécheresse",
+      "flood": "Inondations",
+      "great_cold": "Grand froid",
+      "earthquake": "Séisme",
+      "volcano": "Cendres volcaniques",
+      "forest_fire": "Feux de forêt",
+      "resource_boom": "Boom des gisements",
+      "market_crash": "Krach boursier",
+      "epidemic": "Épidémie",
+      "port_strike": "Grève des ports",
+      "tsunami": "Tsunami",
+      "sandstorm": "Tempête de sable",
+      "sea_ice": "Mer prise par les glaces",
+      "coup": "Coup d'État",
+      "new_deposit": "Nouveau gisement",
+      "locusts": "Nuée de criquets"
+    },
+    "does": {
+      "gold": "{n} d'or en moins",
+      "more_gold": "{n} d'or en plus",
+      "sites": "gisements ×{times}",
+      "recruits": "{n} de recrues en moins",
+      "soldiers": "{n} des soldats perdus",
+      "march": "armées {times}× plus lentes",
+      "planes": "avions au sol",
+      "ports": "ports fermés",
+      "ships": "navires abîmés",
+      "merchants": "marchands en danger",
+      "boats": "soldats en mer perdus"
+    },
+    "sky": {
+      "rain": "Il pleut",
+      "snow": "Il neige",
+      "storm": "Orage",
+      "aurora": "Aurore boréale"
+    },
+    "past": {
+      "battle_now": "{name} en cours",
+      "battle": "{name}, il y a {ago}",
+      "first": "Premier maître :",
+      "taken": "A changé de mains {n} fois",
+      "since": "Au même pays depuis {time}"
+    },
+    "trace": {
+      "dust_now": "On se bat ici",
+      "crater_now": "On se bat ici",
+      "trench_now": "Tranchées : on se bat ici",
+      "dust": "On s'est battu ici il y a {ago}",
+      "crater": "Cratères : combats il y a {ago}",
+      "trench": "Tranchées : combats il y a {ago}"
+    },
+    "house": {
+      "title": "Maisons",
+      "none": "Debout, sans dégâts",
+      "damaged": "Abîmées par la guerre",
+      "ruined": "En ruine",
+      "rebuilding": "En travaux",
+      "never": "Personne ne les relèvera",
+      "front": "Le front est trop près pour réparer",
+      "peace": "Réparées si la paix dure",
+      "works": "Réparées dans",
+      "since": "Derniers combats il y a {ago}",
+      "only_looks": "Sans effet sur l'or ni les soldats"
+    },
+    "memorial": {
+      "title": "Stèle de bataille",
+      "why": "Une grande bataille s'est jouée ici"
+    },
+    "beast": {
+      "cow": "{n, plural, one {Vache} other {# vaches}}",
+      "ox": "{n, plural, one {Bœuf} other {# bœufs}}",
+      "buffalo": "{n, plural, one {Buffle} other {# buffles}}",
+      "yak": "{n, plural, one {Yack} other {# yacks}}",
+      "horse": "{n, plural, one {Cheval} other {# chevaux}}",
+      "donkey": "{n, plural, one {Âne} other {# ânes}}",
+      "ewe": "{n, plural, one {Brebis} other {# brebis}}",
+      "goat": "{n, plural, one {Chèvre} other {# chèvres}}",
+      "pig": "{n, plural, one {Cochon} other {# cochons}}",
+      "llama": "{n, plural, one {Lama} other {# lamas}}",
+      "camel": "{n, plural, one {Dromadaire} other {# dromadaires}}",
+      "bactrian": "{n, plural, one {Chameau} other {# chameaux}}",
+      "deer": "{n, plural, one {Cerf} other {# cerfs}}",
+      "gazelle": "{n, plural, one {Gazelle} other {# gazelles}}",
+      "oryx": "{n, plural, one {Oryx} other {# oryx}}",
+      "ibex": "{n, plural, one {Bouquetin} other {# bouquetins}}",
+      "reindeer": "{n, plural, one {Renne} other {# rennes}}",
+      "moose": "{n, plural, one {Élan} other {# élans}}",
+      "bison": "{n, plural, one {Bison} other {# bisons}}",
+      "boar": "{n, plural, one {Sanglier} other {# sangliers}}",
+      "bear": "{n, plural, one {Ours} other {# ours}}",
+      "icebear": "{n, plural, one {Ours polaire} other {# ours polaires}}",
+      "panda": "{n, plural, one {Panda} other {# pandas}}",
+      "fox": "{n, plural, one {Renard} other {# renards}}",
+      "fennec": "{n, plural, one {Fennec} other {# fennecs}}",
+      "whitefox": "{n, plural, one {Renard polaire} other {# renards polaires}}",
+      "wolf": "{n, plural, one {Loup} other {# loups}}",
+      "hare": "{n, plural, one {Lièvre} other {# lièvres}}",
+      "zebra": "{n, plural, one {Zèbre} other {# zèbres}}",
+      "giraffe": "{n, plural, one {Girafe} other {# girafes}}",
+      "elephant": "{n, plural, one {Éléphant} other {# éléphants}}",
+      "rhino": "{n, plural, one {Rhinocéros} other {# rhinocéros}}",
+      "hippo": "{n, plural, one {Hippopotame} other {# hippopotames}}",
+      "lion": "{n, plural, one {Lion} other {# lions}}",
+      "tiger": "{n, plural, one {Tigre} other {# tigres}}",
+      "leopard": "{n, plural, one {Léopard} other {# léopards}}",
+      "irbis": "{n, plural, one {Panthère des neiges} other {# panthères des neiges}}",
+      "capybara": "{n, plural, one {Capybara} other {# capybaras}}",
+      "monkey": "{n, plural, one {Singe} other {# singes}}",
+      "kangaroo": "{n, plural, one {Kangourou} other {# kangourous}}",
+      "ostrich": "{n, plural, one {Autruche} other {# autruches}}",
+      "emu": "{n, plural, one {Émeu} other {# émeus}}",
+      "rhea": "{n, plural, one {Nandou} other {# nandous}}",
+      "flamingo": "{n, plural, one {Flamant rose} other {# flamants roses}}",
+      "crane": "{n, plural, one {Grue} other {# grues}}",
+      "stork": "{n, plural, one {Cigogne} other {# cigognes}}",
+      "penguin": "{n, plural, one {Manchot} other {# manchots}}"
+    },
+    "does_beast": {
+      "eat": "{n, plural, one {Mange} other {Mangent}}",
+      "drink": "{n, plural, one {Boit} other {Boivent}}",
+      "walk": "{n, plural, one {Se promène} other {Se promènent}}",
+      "play": "{n, plural, one {Joue} other {Jouent}}",
+      "rest": "{n, plural, one {Se repose} other {Se reposent}}",
+      "flee": "{n, plural, one {Fuit les combats} other {Fuient les combats}}",
+      "dead": "Ne bouge plus"
+    },
+    "beast_dead": "Victime de la guerre",
+    "beast_war": "La guerre les fait fuir, la paix les ramène"
   }
 }

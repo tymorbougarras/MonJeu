@@ -625,43 +625,43 @@ player-info-overlay .sov-hc-keys kbd {
   padding: 0 5px;
   font-size: 10.5px;
 }
-/* What makes the land hard going, at the card's foot. */
-player-info-overlay [data-terrain-note] {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 14px 10px !important;
-  font: 500 12.5px/1.3 var(--da-font) !important;
-  color: var(--da-sub) !important;
-  border-top: 1px solid var(--da-line) !important;
-}
-player-info-overlay .sov-hc-body > [data-terrain-note]:first-child {
-  border-top: 0 !important;
-}
-player-info-overlay [data-terrain-note] of-icon {
-  flex: none;
-  color: var(--da-warn);
+/* What else there is under the cursor, below the country whose land it is. */
+player-info-overlay .sov-hc-player ~ .sov-here-lines {
+  padding: 9px 14px 11px;
+  border-top: 1px solid var(--da-line);
 }
 
-/* A ship, plane or army under the cursor. */
+/* One thing under the cursor: a ship, a building, an animal, the ground. */
 body.in-game .sov-unit-card {
-  display: flex;
-  gap: 12px;
-  padding: 12px 14px;
+  display: grid;
+  gap: 9px;
+  padding: 12px 14px 13px;
   color: var(--da-ink);
+}
+body.in-game .sov-here-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
 }
 body.in-game .sov-unit-badge {
   flex: none;
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   color: #fff;
   background: var(--owner);
   border-radius: var(--da-avatar-radius, 12px);
   box-shadow:
     inset 0 0 0 1.5px rgb(255 255 255 / 0.5),
     0 2px 6px rgb(0 0 0 / 0.2);
+}
+/* What belongs to nobody: the sea, a free plain, a gull. */
+body.in-game .sov-unit-badge.is-wild {
+  color: var(--da-sub);
+  background: rgb(var(--da-ink-rgb) / 0.07);
+  box-shadow: inset 0 0 0 1px var(--da-line);
 }
 body.in-game .sov-unit-card[data-relation="you"] .sov-unit-badge {
   box-shadow:
@@ -696,6 +696,18 @@ body.in-game .sov-unit-name {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Where it is, after its owner; cut rather than a second line. */
+body.in-game .sov-here-where {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body.in-game .sov-unit-name ~ .sov-here-where::before {
+  content: "·";
+  margin-inline-end: 6px;
+}
 body.in-game .sov-unit-swatch {
   flex: none;
   display: inline-block;
@@ -711,6 +723,10 @@ body.in-game .sov-unit-tag {
   color: var(--da-good);
   background: var(--da-good-soft);
   border-radius: var(--da-radius-ctl);
+}
+body.in-game .sov-unit-tag.is-war {
+  color: var(--da-bad);
+  background: var(--da-bad-soft);
 }
 body.in-game .sov-unit-card[data-relation="you"] .sov-unit-tag {
   color: var(--da-acc-ink);
@@ -741,15 +757,66 @@ body.in-game .sov-unit-hp-n {
   font: var(--da-num-weight) 12px/1 var(--da-font-num);
   color: var(--da-sub);
 }
-body.in-game .sov-unit-facts {
+/* One line for each thing to know. */
+body.in-game .sov-here-lines {
+  display: grid;
+  gap: 5px;
+}
+body.in-game .sov-here-line {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  font: 500 12.5px/1.2 var(--da-font);
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  font: 500 12.5px/1.3 var(--da-font);
+  color: var(--da-ink);
+}
+body.in-game .sov-here-line > of-icon {
+  flex: none;
   color: var(--da-sub);
 }
-body.in-game .sov-unit-facts > span {
-  display: inline-flex;
+body.in-game .sov-here-text {
+  flex: 1;
+  min-width: 0;
+  text-wrap: pretty;
+}
+body.in-game .sov-here-who {
+  white-space: nowrap;
+}
+body.in-game .sov-here-who .sov-unit-swatch {
+  width: 9px;
+  height: 9px;
+  margin-inline: 2px 4px;
+}
+/* The time left keeps its place at the end of the line. */
+body.in-game .sov-here-left {
+  flex: none;
+  font: var(--da-num-weight) 12px/1.36 var(--da-font-num);
+  font-variant-numeric: tabular-nums;
+  color: var(--da-sub);
+}
+body.in-game .sov-here-line.is-bad > of-icon {
+  color: var(--da-bad);
+}
+body.in-game .sov-here-line.is-warn > of-icon {
+  color: var(--da-warn);
+}
+body.in-game .sov-here-line.is-good > of-icon {
+  color: var(--da-good);
+}
+body.in-game .sov-here-line.is-gold > of-icon {
+  color: var(--da-gold-ink, var(--da-gold));
+}
+body.in-game .sov-here-line.is-quiet {
+  color: var(--da-sub);
+}
+/* The country whose land it is on, when that is another one. */
+body.in-game .sov-here-land {
+  display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
+  min-width: 0;
+  padding-top: 8px;
+  font: 12px/1.2 var(--da-font);
+  color: var(--da-sub);
+  border-top: 1px solid var(--da-line);
 }

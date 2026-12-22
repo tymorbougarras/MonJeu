@@ -1,0 +1,178 @@
+import type { GameMap } from "@sovnation/engine-api/game/GameMap";
+import { TerrainType } from "@sovnation/engine-api/game/GameTypes";
+import {
+  GROUND_RULES,
+  isFarmland,
+  marchCost,
+} from "@sovnation/engine-lib/game/Climate";
+import {
+  fullResourceRegions,
+  RESOURCE_TYPES,
+  resourceAreaAt,
+  RESOURCES,
+} from "@sovnation/engine-lib/game/Resources";
+import { Ground, ticksUntilChange } from "@sovnation/engine-lib/game/Seasons";
+import { capital } from "../../story/Countries";
+import { renderDecimal, renderPercent } from "../../Utils";
+import type { GameView, PlayerView } from "../../view";
+import { unitTypeName } from "../BuildCategories";
+import { roundNumber } from "../BuildFacts";
+import { line, say, type Line, type Look, type Sheet } from "./Look";
+import { eventLines, skyLines } from "./Weather";
+import { whereIs } from "./Where";
+
+/** A change of the ground farther off than this is not told (seconds). */
+const SOON = 600;
+
+/**
+ * The ground itself: what it is, what it does to armies, the weather over it.
+ * There is always one: it is what the card says when nothing else is there.
+ */
+export function groundAt(look: Look): Sheet {
+  const { game, tile } = look;
+  const land = game.isLand(tile);
+  const where = whereIs(game, tile);
+  const owner = game.owner(tile);
+  const { lines, more } = groundLines(look);
+  return {
+    key: land ? "ground" : "sea",
+    icon: land
+      ? game.hasFallout(tile)
+        ? "fallout"
+        : game.terrainType(tile) === TerrainType.Plains
+          ? "leaf"
+          : "terrain"
+      : game.isSolidIce(tile)
+        ? "snowflake"
+        : "waves",
+    title: land
+      ? say(`land.${reliefOf(game, look)}`)
+      : where === null
+        ? say(game.isOcean(tile) ? "sea.sea" : "sea.inland")
+        : capital(where),
+    owner: owner.isPlayer() ? (owner as PlayerView) : null,
+    where: land ? where : null,
+    lines,
+    more,
+  };
+}
+
+function reliefOf(game: GameView, { tile }: Look): string {
+  if (game.isImpassable(tile)) return "impassable";
+  switch (game.terrainType(tile)) {
+    case TerrainType.Mountain:
+      return "mountain";
+    case TerrainType.Highland:
+      return "highland";
+    default:
+      return "plain";
+  }
+}
+
+/** What the ground and the weather do there, the gravest first. */
+export function groundLines(look: Look): { lines: Line[]; more: Line[] } {
+  const { game, tile } = look;
+  const events = eventLines(look);
+  const sky = skyLines(look);
+  const own = game.isLand(tile) ? landLines(look) : seaLines(look);
+  return {
+    lines: [...events.lines, ...own.lines, ...sky],
+    more: [...events.more, ...own.more],
+  };
+}
+
+/** Seconds until the season makes something else of the spot, if soon. */
+function untilChange({ game, tile }: Look): number | null {
+  const config = game.config();
+  if (!config.seasons()) return null;
+  const ticks = ticksUntilChange(
+    game as unknown as GameMap,
+    tile,
+    game.ticks(),
+    config.seasonShift(),
+  );
+  return ticks === null ? null : Math.ceil(ticks / 10);
+}
+
+function landLines(look: Look): { lines: Line[]; more: Line[] } {
+  const { game, me, tile } = look;
+  const map = game as unknown as GameMap;
+  const config = game.config();
+  const lines: Line[] = [];
+  const more: Line[] = [];
+  if (game.isImpassable(tile)) {
+    return { lines: [line("lock", "land.no_way")], more };
+  }
+  if (game.hasFallout(tile)) {
+    lines.push(line("fallout", "land.fallout", {}, { tone: "bad" }));
+  }
+  const left = untilChange(look);
+  const ground = config.groundAt(map, tile, game.ticks());
+  const { loss, slow } = GROUND_RULES[ground];
+  const params = {
+    slow: renderDecimal(slow, 1),
+    loss: renderPercent(Math.round((loss - 1) * 100)),
+  };
+  if (ground === Ground.Polar) {
+    lines.push(line("snowflake", "land.polar", params, { tone: "warn" }));
+  } else if (ground === Ground.Snow) {
+    lines.push(line("snow", "land.snow", params, { tone: "warn", left }));
+  } else if (ground === Ground.Mud) {
+    lines.push(line("mud", "land.mud", params, { tone: "warn", left }));
+  } else if (left !== null && left <= SOON) {
+    const next = config.groundAt(map, tile, game.ticks() + left * 10);
+    if (next === Ground.Snow || next === Ground.Mud) {
+      more.push(
+        next === Ground.Snow
+          ? line("snow", "land.snow_soon", {}, { left })
+          : line("mud", "land.mud_soon", {}, { left }),
+      );
+    }
+  }
+  const relief = marchCost(map, tile);
+  if (relief > 1 && game.owner(tile) === me) {
+    more.push(line("army", "land.march", { times: renderDecimal(relief, 1) }));
+  }
+  // What can be built there: only the owner cares, or whoever may take it.
+  if (config.resourceRegions()) {
+    for (const type of RESOURCE_TYPES) {
+      const region = resourceAreaAt(map, type, tile);
+      if (region < 0 || config.isUnitDisabled(type)) continue;
+      const full = fullResourceRegions(map, type, game.units(type), true);
+      if (full.has(region)) continue;
+      if (RESOURCES[type].coastal && !game.isShore(tile)) continue;
+      lines.push(
+        line("gold", "land.resource", {
+          site: unitTypeName(type),
+          gold: roundNumber(RESOURCES[type].goldPerTick * 600),
+        }),
+      );
+      break;
+    }
+  }
+  if (game.owner(tile) === me && isFarmland(map, tile, config.polarClimate())) {
+    more.push(line("field", "land.farm"));
+  }
+  return { lines, more };
+}
+
+function seaLines(look: Look): { lines: Line[]; more: Line[] } {
+  const { game, tile } = look;
+  const map = game as unknown as GameMap;
+  const config = game.config();
+  if (!config.seasons()) return { lines: [], more: [] };
+  const left = untilChange(look);
+  if (game.isSolidIce(tile)) {
+    return {
+      lines: [line("snowflake", "sea.ice", {}, { tone: "warn", left })],
+      more: [line("army", "sea.on_foot"), line("explosion", "sea.break")],
+    };
+  }
+  // Frozen by the calendar, and yet no ice: something broke it.
+  if (config.groundAt(map, tile, game.ticks()) === Ground.Snow) {
+    return { lines: [line("waves", "sea.broken")], more: [] };
+  }
+  return left !== null && left <= SOON
+    ? { lines: [], more: [line("snowflake", "sea.ice_soon", {}, { left })] }
+    : { lines: [], more: [] };
+}

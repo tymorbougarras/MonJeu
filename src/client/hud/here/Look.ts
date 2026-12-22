@@ -6,6 +6,7 @@ import type { SkyAt } from "../../render/gl/sky/Weather";
 import type { Trace } from "../../render/gl/traces/WarScars";
 import { translateText } from "../../Utils";
 import type { GameView, PlayerView } from "../../view";
+import type { Forecasts } from "./Attack";
 import type { HereLog } from "./HereLog";
 
 /**
@@ -38,9 +39,13 @@ export interface Look {
   view: HereView | null;
   /** What was noted since the game began. */
   log: HereLog | null;
+  /** What an attack would cost, asked of the engine. */
+  forecasts: Forecasts | null;
   /** The sheet shown until now: the same thing is kept rather than its
    *  neighbour, so that two ships side by side do not make it flicker. */
   before: string | null;
+  /** The card has a corner of its own: my land is told by what is on it. */
+  wide: boolean;
 }
 
 export type Tone = "good" | "bad" | "warn" | "gold" | "quiet";
@@ -61,9 +66,11 @@ export interface Sheet {
   key: string;
   icon: OfIconName;
   title: string;
-  /** What it is, beside a title that is its name; its level; where it is. */
+  /** What it is, beside a title that is its name; its level. */
   kind?: string;
   owner: PlayerView | null;
+  /** Where it is, after its owner: "près de Lyon". */
+  where?: string | null;
   meter?: { share: number; label: string };
   /** Said at once. */
   lines: Line[];
@@ -81,7 +88,17 @@ export const say = (
   params: Record<string, string | number> = {},
 ): string => translateText(`here.${key}`, params);
 
-/** How far a tile is from the point looked at, squared. */
+/** A line of the card, its text under `here.` in the language files. */
+export function line(
+  icon: OfIconName,
+  key: string,
+  params: Record<string, string | number> = {},
+  rest: Omit<Line, "icon" | "text"> = {},
+): Line {
+  return { icon, text: say(key, params), ...rest };
+}
+
+/** How far a tile is from the point looked at, in tiles. */
 export function farFrom({ game, x, y }: Look, tile: TileRef): number {
   return Math.hypot(game.x(tile) + 0.5 - x, game.y(tile) + 0.5 - y);
 }

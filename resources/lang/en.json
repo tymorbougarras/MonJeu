@@ -2698,6 +2698,329 @@
     "ui_wilderness": "Wilderness",
     "ui_your_team": "Your team:"
   },
+  "here": {
+    "airport": {
+      "airlift": "A plane takes {troops} soldiers {range} tiles away",
+      "bombers": "Bombers: {n} of {of}",
+      "grounded": "Planes grounded"
+    },
+    "attack": {
+      "by_boat": "You can attack by boat",
+      "free": "Free land: {n, plural, one {# soldier} other {# soldiers}} a tile",
+      "free_easy": "Free land: almost no losses",
+      "no_defence": "Attack: nobody left to defend",
+      "pace": "With {troops} soldiers: {n} tiles a second",
+      "swap": "Attack: {mine} of yours for {theirs} of theirs",
+      "wait": "Attack: …"
+    },
+    "battery": {
+      "coast": "Guards the coast {range} tiles around",
+      "landings": "Kills half of a landing",
+      "ships": "Fires at ships within {range} tiles of the shore",
+      "toll": "Takes a toll from foreign ships"
+    },
+    "beast": {
+      "bactrian": "{n, plural, one {Camel} other {# camels}}",
+      "bear": "{n, plural, one {Bear} other {# bears}}",
+      "bison": "{n, plural, one {Bison} other {# bison}}",
+      "boar": "{n, plural, one {Wild boar} other {# wild boars}}",
+      "buffalo": "{n, plural, one {Buffalo} other {# buffaloes}}",
+      "camel": "{n, plural, one {Dromedary} other {# dromedaries}}",
+      "capybara": "{n, plural, one {Capybara} other {# capybaras}}",
+      "cow": "{n, plural, one {Cow} other {# cows}}",
+      "crane": "{n, plural, one {Crane} other {# cranes}}",
+      "deer": "{n, plural, one {Deer} other {# deer}}",
+      "donkey": "{n, plural, one {Donkey} other {# donkeys}}",
+      "elephant": "{n, plural, one {Elephant} other {# elephants}}",
+      "emu": "{n, plural, one {Emu} other {# emus}}",
+      "ewe": "{n, plural, one {Ewe} other {# ewes}}",
+      "fennec": "{n, plural, one {Fennec fox} other {# fennec foxes}}",
+      "flamingo": "{n, plural, one {Flamingo} other {# flamingos}}",
+      "fox": "{n, plural, one {Fox} other {# foxes}}",
+      "gazelle": "{n, plural, one {Gazelle} other {# gazelles}}",
+      "giraffe": "{n, plural, one {Giraffe} other {# giraffes}}",
+      "goat": "{n, plural, one {Goat} other {# goats}}",
+      "hare": "{n, plural, one {Hare} other {# hares}}",
+      "hippo": "{n, plural, one {Hippo} other {# hippos}}",
+      "horse": "{n, plural, one {Horse} other {# horses}}",
+      "ibex": "{n, plural, one {Ibex} other {# ibexes}}",
+      "icebear": "{n, plural, one {Polar bear} other {# polar bears}}",
+      "irbis": "{n, plural, one {Snow leopard} other {# snow leopards}}",
+      "kangaroo": "{n, plural, one {Kangaroo} other {# kangaroos}}",
+      "leopard": "{n, plural, one {Leopard} other {# leopards}}",
+      "lion": "{n, plural, one {Lion} other {# lions}}",
+      "llama": "{n, plural, one {Llama} other {# llamas}}",
+      "monkey": "{n, plural, one {Monkey} other {# monkeys}}",
+      "moose": "{n, plural, one {Moose} other {# moose}}",
+      "oryx": "{n, plural, one {Oryx} other {# oryxes}}",
+      "ostrich": "{n, plural, one {Ostrich} other {# ostriches}}",
+      "ox": "{n, plural, one {Ox} other {# oxen}}",
+      "panda": "{n, plural, one {Panda} other {# pandas}}",
+      "penguin": "{n, plural, one {Penguin} other {# penguins}}",
+      "pig": "{n, plural, one {Pig} other {# pigs}}",
+      "reindeer": "{n, plural, one {Reindeer} other {# reindeer}}",
+      "rhea": "{n, plural, one {Rhea} other {# rheas}}",
+      "rhino": "{n, plural, one {Rhino} other {# rhinos}}",
+      "stork": "{n, plural, one {Stork} other {# storks}}",
+      "tiger": "{n, plural, one {Tiger} other {# tigers}}",
+      "whitefox": "{n, plural, one {Arctic fox} other {# arctic foxes}}",
+      "wolf": "{n, plural, one {Wolf} other {# wolves}}",
+      "yak": "{n, plural, one {Yak} other {# yaks}}",
+      "zebra": "{n, plural, one {Zebra} other {# zebras}}"
+    },
+    "beast_dead": "Killed by the war",
+    "beast_war": "War drives them away, peace brings them back",
+    "bomb": {
+      "on": "Target:",
+      "on_free_land": "Target: free land",
+      "on_sea": "Target: the sea",
+      "radius": "Razes all within {n} tiles",
+      "where": "Falls {where}"
+    },
+    "bomber": {
+      "does": "Breaks a building each time out",
+      "home": "Going back to base",
+      "out": "Out to bomb",
+      "parked": "At its base",
+      "rearming": "Rearming",
+      "to": "Target:"
+    },
+    "bridge": {
+      "both": "Open to all, the enemy too",
+      "joins": "Cross on foot, attack over it too",
+      "ships_pass": "Ships pass under it"
+    },
+    "building": {
+      "cut": "Switched off: no power",
+      "earned": "+{gold} gold in {n} min",
+      "earned_nothing": "No gold for {n} min",
+      "off": "Out of service",
+      "pays": "+{gold} gold a minute",
+      "resource_taken": "Goes to whoever takes this land",
+      "works": "Being built"
+    },
+    "carrier": {
+      "bombers": "Bombers: {n} of {of}",
+      "closed": "Out of service",
+      "landings": "Opens landings overseas",
+      "repairs": "Repairs its warships nearby",
+      "zone": "{n} fighters of {of}, {range} tiles around"
+    },
+    "city": {
+      "levied": "Mobilized: it brings no gold",
+      "no_trains": "A factory nearby would bring trains",
+      "trains": "Trains leave gold here",
+      "troops": "+{troops} soldiers at most"
+    },
+    "does": {
+      "boats": "soldiers at sea lost",
+      "gold": "{n} less gold",
+      "march": "armies {times}× slower",
+      "merchants": "merchants at risk",
+      "more_gold": "{n} more gold",
+      "planes": "planes grounded",
+      "ports": "ports closed",
+      "recruits": "{n} fewer recruits",
+      "ships": "ships damaged",
+      "sites": "resource sites ×{times}",
+      "soldiers": "{n} of the soldiers lost"
+    },
+    "does_beast": {
+      "dead": "Does not move any more",
+      "drink": "Drinking",
+      "eat": "Eating",
+      "flee": "Running from the fighting",
+      "play": "Playing",
+      "rest": "Resting",
+      "walk": "Walking around"
+    },
+    "event": {
+      "coup": "Coup",
+      "drought": "Drought",
+      "earthquake": "Earthquake",
+      "epidemic": "Epidemic",
+      "flood": "Floods",
+      "forest_fire": "Forest fires",
+      "great_cold": "Great cold",
+      "heatwave": "Heatwave",
+      "hurricane": "Hurricane",
+      "locusts": "Locust swarm",
+      "market_crash": "Market crash",
+      "new_deposit": "New deposit",
+      "pirates": "Pirates",
+      "port_strike": "Port strike",
+      "resource_boom": "Resource boom",
+      "sandstorm": "Sandstorm",
+      "sea_ice": "Sea caught in the ice",
+      "sea_storm": "Storm at sea",
+      "tsunami": "Tsunami",
+      "volcano": "Volcanic ash"
+    },
+    "factory": {
+      "reach": "Links cities and ports {range} tiles around",
+      "trains": "Its trains pay at every city and port"
+    },
+    "farm": {
+      "all": "The country's farms: recruits +{percent}",
+      "less": "Each new level helps a little less"
+    },
+    "fighter": {
+      "does": "Attacks ships and planes within {range} tiles",
+      "free": "Its carrier is gone",
+      "of": "Flies from a carrier"
+    },
+    "hard": {
+      "highland": "Highlands: losses ×{loss}, time ×{slow}",
+      "mountain": "Mountains: losses ×{loss}, time ×{slow}",
+      "post": "Defense post: losses ×{loss}, time ×{slow}",
+      "traitor": "Traitor: losses ×{loss}, time ×{slow}"
+    },
+    "house": {
+      "damaged": "Damaged by war",
+      "front": "The front is too close to repair",
+      "never": "Nobody will put them up again",
+      "none": "Standing, no damage",
+      "only_looks": "No effect on gold or soldiers",
+      "peace": "Repaired if peace lasts",
+      "rebuilding": "Being rebuilt",
+      "ruined": "In ruins",
+      "since": "Last fighting {ago} ago",
+      "title": "Houses",
+      "works": "Repaired in"
+    },
+    "land": {
+      "fallout": "Irradiated: very costly to take",
+      "farm": "Good land for a farm",
+      "highland": "Highlands",
+      "impassable": "Impassable land",
+      "march": "Your armies march {times}× slower here",
+      "mountain": "Mountains",
+      "mud": "Mud: attacks and armies slowed down",
+      "mud_soon": "The ground turns to mud in",
+      "no_way": "Nobody can cross here",
+      "plain": "Plains",
+      "polar": "Ice cap: very slow attacks, {loss} more losses",
+      "resource": "{site} possible: {gold} gold/min",
+      "snow": "Snow: slow attacks, {loss} more losses",
+      "snow_soon": "Snow comes in"
+    },
+    "level": "level {n}",
+    "memorial": {
+      "title": "Battle stone",
+      "why": "A great battle was fought here"
+    },
+    "on_land": "Here:",
+    "past": {
+      "battle": "{name}, {ago} ago",
+      "battle_now": "{name} under way",
+      "first": "First held by:",
+      "since": "Same country for {time}",
+      "taken": "Changed hands {n} times"
+    },
+    "port": {
+      "blockade": "Blockaded by:",
+      "closed": "Closed: no ship leaves",
+      "embargo": "Embargo: no more trade",
+      "ice": "Caught in the ice",
+      "trade": "The longer the trip, the more it pays"
+    },
+    "post": {
+      "losses": "Enemy losses ×{times} within {range} tiles",
+      "no_ships": "Does not fire at ships",
+      "slow": "Enemies move {times}× slower there"
+    },
+    "refuse": {
+      "ally": "A friend: no attack",
+      "at_peace": "Peace signed: no attack",
+      "coast_frozen": "Frozen coast: no boat can land",
+      "impassable": "Nobody can cross here",
+      "needs_carrier": "Bring your carrier close to here",
+      "needs_carrier_none": "Overseas: it takes a carrier",
+      "no_troops": "You have no soldiers left",
+      "out_of_reach": "Out of reach: no border here",
+      "truce": "Truce: no attack yet"
+    },
+    "sam": {
+      "range": "Downs bombs and planes within {range} tiles",
+      "ready": "Ready: {n} shots of {of}",
+      "ready_one": "Ready to fire",
+      "reloading": "Reloading",
+      "stops": "Does not stop cruise missiles"
+    },
+    "sea": {
+      "break": "A bomb or a warship breaks it",
+      "broken": "Broken ice: ships get through",
+      "ice": "Ice: no ship gets through",
+      "ice_soon": "The water freezes in",
+      "inland": "Lake or river",
+      "on_foot": "Armies walk over it where it is narrow",
+      "sea": "Sea"
+    },
+    "ship": {
+      "docked": "In port for repairs",
+      "fighting": "Fighting",
+      "going_home": "Going back to port",
+      "guns": "Sinks ships, captures merchants",
+      "on_watch": "On patrol",
+      "veteran": "Veteran crew: hull +{extra}%"
+    },
+    "silo": {
+      "ready": "Ready: {n} shots of {of}",
+      "ready_one": "Ready to fire",
+      "reload": "{seconds} s to reload each shot",
+      "reloading": "Reloading"
+    },
+    "sky": {
+      "aurora": "Northern lights",
+      "rain": "It is raining",
+      "snow": "It is snowing",
+      "storm": "Thunderstorm"
+    },
+    "sub": {
+      "hidden": "Under water: enemies cannot see it",
+      "ready": "Missiles ready, {range} tiles around",
+      "reloading": "Missiles reloading",
+      "seen": "Spotted: enemies see it",
+      "seen_enemy": "Spotted: it can be hit",
+      "torpedoes": "Torpedoes ships within {range} tiles"
+    },
+    "trace": {
+      "crater": "Craters: fought over {ago} ago",
+      "crater_now": "Fighting here",
+      "dust": "Fought over {ago} ago",
+      "dust_now": "Fighting here",
+      "trench": "Trenches: fought over {ago} ago",
+      "trench_now": "Trenches: fighting here"
+    },
+    "trade": {
+      "at_airport": "Airport {where}",
+      "at_port": "Port {where}",
+      "home_airport": "Going to one of its own airports",
+      "home_port": "Going to one of its own ports",
+      "icebound": "Caught in the ice",
+      "pays_both": "Pays both countries on arrival",
+      "pays_you": "Pays you on arrival",
+      "to_airport": "Bound for an airport of:",
+      "to_port": "Bound for a port of:"
+    },
+    "train": {
+      "abroad": "In:",
+      "pays": "Pays at every city and port",
+      "to": "To: {station}",
+      "to_place": "To: {station} {where}"
+    },
+    "troops": {
+      "aboard": "{n} soldiers aboard",
+      "at_home": "Going to its own land",
+      "back": "Turning back",
+      "in_army": "{n} soldiers",
+      "lands_boat": "Landing in:",
+      "lands_plane": "Landing in:",
+      "on_free_land": "Going to free land",
+      "where": "Arrives {where}"
+    },
+    "your_land": "your land"
+  },
   "host_modal": {
     "anonymous_players": "Anonymous players",
     "assigned_teams": "Assigned Teams",
@@ -5282,17 +5605,6 @@
     "teal": "Teal",
     "yellow": "Yellow"
   },
-  "terrain_note": {
-    "frozen": "Ice cap: attacks go {slow} times slower and lose {loss} more soldiers. Planes fly over it.",
-    "frozen_mountains": "Mountains under the ice cap: the hardest ground there is. Go by plane.",
-    "highland": "Highlands: armies march slower and attacks cost more here.",
-    "ice": "Ice: no ship passes, but armies can walk across where the water is narrow.",
-    "left": "For {time} more.",
-    "mountains": "Mountains: very slow and bloody to cross. Planes fly over them.",
-    "mud": "Mud: attacks go {slow} times slower, and armies drag their feet.",
-    "snow": "Snow: attacks go {slow} times slower and lose {loss} more soldiers.",
-    "snow_mountains": "Snowy mountains: attacks go {slow} times slower than usual here and lose {loss} more soldiers."
-  },
   "territory_patterns": {
     "pattern": {
       "default": "Default"
@@ -5362,7 +5674,6 @@
     "at_war": "At war",
     "boats_sunk": "{count, plural, one {# troop boat sunk} other {# troop boats sunk}}",
     "health": "Health",
-    "off": "{unit} out of service for {seconds} s",
     "sunk": "{count, plural, one {# ship sunk} other {# ships sunk}}",
     "troops": "Troops",
     "you": "Yours"

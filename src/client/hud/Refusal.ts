@@ -459,7 +459,11 @@ export function continentRefusal(
 }
 
 /** Whether all the water within `reach` tiles of `tile` is under ice. */
-function iceAround(game: GameView, tile: TileRef, reach: number): boolean {
+export function iceAround(
+  game: GameView,
+  tile: TileRef,
+  reach: number,
+): boolean {
   const x0 = game.x(tile);
   const y0 = game.y(tile);
   let ice = false;

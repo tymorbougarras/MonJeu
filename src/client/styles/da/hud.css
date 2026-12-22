@@ -2239,9 +2239,17 @@ body.in-game
     gap: 3px;
   }
 }
-/* Lower still, a country's card goes without the note on its land. */
+/* Lower still, a country's card shows either what the country has, or, once
+   the cursor rests, what is under it. */
 @media (min-width: 64rem) and (max-height: 700px) {
-  body.in-game .sov-hc-player ~ [data-terrain-note] {
+  body.in-game .sov-hc-card.is-full .sov-hc-player:has(~ .sov-here-lines) {
+    padding-block: 9px 8px;
+    gap: 7px;
+  }
+  body.in-game
+    .sov-hc-card.is-full
+    .sov-hc-player:has(~ .sov-here-lines)
+    :is(.sov-hc-units, .sov-hc-keys, .sov-hc-mood) {
     display: none;
   }
 }

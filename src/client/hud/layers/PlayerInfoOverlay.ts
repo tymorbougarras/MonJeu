@@ -1,19 +1,14 @@
-import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   NationTemperament,
   PlayerProfile,
   PlayerType,
   Relation,
-  Structures,
-  TerrainType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { AllianceView } from "@sovnation/engine-api/game/GameUpdates";
-import { UnitLike } from "@sovnation/engine-api/game/ReadViews";
 import { isPermanentAlliance } from "@sovnation/engine-lib/configuration/Config";
 import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
-import { GROUND_RULES } from "@sovnation/engine-lib/game/Climate";
-import { Ground, ticksUntilChange } from "@sovnation/engine-lib/game/Seasons";
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import {
   EventBus,
@@ -29,7 +24,6 @@ import {
   loadedCardBackgroundUrl,
   stillBackdropLayers,
 } from "../../components/card/StillCardBackdrop";
-import type { OfIconName } from "../../components/OfIcon";
 import { Controller } from "../../Controller";
 import { fetchCosmetics, getCachedCosmetics } from "../../Cosmetics";
 import {
@@ -43,11 +37,9 @@ import {
 } from "../../InputHandler";
 import { Platform } from "../../Platform";
 import { uiIconUrl } from "../../sovnation/DaIcons";
-import { chroniclerOf } from "../../story/Recorder";
-import { shipLabel } from "../../story/ShipNames";
-import { storyLang } from "../../story/Words";
 import { themeProvider } from "../../theme/ThemeProvider";
 import { TransformHandler } from "../../TransformHandler";
+import type { UIState } from "../../UIState";
 import { UserSettings } from "../../UserSettings";
 import {
   formatKeyForDisplay,
@@ -57,9 +49,15 @@ import {
   renderPercent,
   translateText,
 } from "../../Utils";
-import { GameView, PlayerView, UnitView } from "../../view";
+import { GameView, PlayerView } from "../../view";
 import { BarGlide } from "../BarGlide";
-import { BUILD_CATEGORIES, unitTypeName } from "../BuildCategories";
+import { BUILD_CATEGORIES } from "../BuildCategories";
+import { Forecasts } from "../here/Attack";
+import { tell, type Told } from "../here/Here";
+import { hereLines, sheetCard, shownLines } from "../here/HereCard";
+import { HereLog } from "../here/HereLog";
+import type { HereView, Look } from "../here/Look";
+import { isSecret } from "../here/Movers";
 import { cardBadgeRow, influenceBadges } from "../InfluenceBadges";
 import { nationAttitude, type NationAttitude } from "../NationAttitude";
 import {
@@ -68,9 +66,8 @@ import {
   getPlayerIcons,
   IMAGE_ICON_KIND,
 } from "../PlayerIcons";
-import { reachOf } from "../PointedAt";
-import { wonderCard, WonderSpots } from "../WonderCard";
 import { hasOtherPeople } from "../Refusal";
+import { wonderSheet, WonderSpots } from "../WonderCard";
 import { ShowPlayerChatEvent } from "./ChatModal";
 import "./RelationSmiley";
 import "../../components/OfIcon";
@@ -90,69 +87,14 @@ const portIcon = assetUrl("images/PortIcon.svg");
 const samLauncherIcon = assetUrl("images/SamLauncherIconWhite.svg");
 const soldierIcon = assetUrl("images/SoldierIcon.svg");
 
-function euclideanDistWorld(
-  coord: { x: number; y: number },
-  tileRef: TileRef,
-  game: GameView,
-): number {
-  const x = game.x(tileRef);
-  const y = game.y(tileRef);
-  const dx = coord.x - x;
-  const dy = coord.y - y;
-  return Math.sqrt(dx * dx + dy * dy);
-}
-
-function distSortUnitWorld(coord: { x: number; y: number }, game: GameView) {
-  return (a: UnitLike, b: UnitLike) => {
-    const distA = euclideanDistWorld(coord, a.tile(), game);
-    const distB = euclideanDistWorld(coord, b.tile(), game);
-    return distA - distB;
-  };
-}
-
-/** Ships the hover panel finds anywhere within 50 tiles over the sea. */
-const NAVAL_HOVER_TYPES = [
-  UnitType.Warship,
-  UnitType.AircraftCarrier,
-  UnitType.Submarine,
-  UnitType.TradeShip,
-  UnitType.TransportShip,
-];
-/** Units the hover panel names when the cursor is right on them. */
-const HOVER_UNIT_TYPES = [
-  ...NAVAL_HOVER_TYPES,
-  UnitType.FighterJet,
-  UnitType.CargoPlane,
-  UnitType.TransportPlane,
-  UnitType.Bomber,
-  UnitType.Army,
-];
-const UNIT_TYPE_KEY: Partial<Record<UnitType, string>> = {
-  [UnitType.Warship]: "warship",
-  [UnitType.AircraftCarrier]: "aircraft_carrier",
-  [UnitType.Submarine]: "submarine",
-  [UnitType.TradeShip]: "trade_ship",
-  [UnitType.TransportShip]: "boat",
-  [UnitType.FighterJet]: "fighter_jet",
-  [UnitType.CargoPlane]: "cargo_plane",
-  [UnitType.TransportPlane]: "transport_plane",
-  [UnitType.Bomber]: "bomber",
-  [UnitType.Army]: "army",
-};
-
-/** The icon drawn on a hovered unit's card. */
-const UNIT_ICON: Partial<Record<UnitType, OfIconName>> = {
-  [UnitType.Warship]: "warship",
-  [UnitType.AircraftCarrier]: "carrier",
-  [UnitType.Submarine]: "submarine",
-  [UnitType.TradeShip]: "trade-ship",
-  [UnitType.TransportShip]: "boat",
-  [UnitType.FighterJet]: "airport",
-  [UnitType.CargoPlane]: "airport",
-  [UnitType.TransportPlane]: "airlift",
-  [UnitType.Bomber]: "bomber",
-  [UnitType.Army]: "army",
-};
+/** The cursor has stopped: the card says more after this long (ms). */
+const REST_MS = 700;
+/** ...and an attack is worth asking about after that long. */
+const STOP_MS = 120;
+/** Moved this far (pixels), it no longer rests. */
+const REST_REACH = 40;
+/** What stays under a still cursor is looked at again this often (ticks). */
+const LOOK_AGAIN = 5;
 
 @customElement("player-info-overlay")
 export class PlayerInfoOverlay extends LitElement implements Controller {
@@ -164,6 +106,11 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
 
   @property({ type: Object })
   public transform!: TransformHandler;
+
+  /** What the map draws; not there in every screen (HereView). */
+  public view: HereView | null = null;
+  /** The share of my army an attack takes. */
+  public uiState: UIState | null = null;
 
   @state()
   private player: PlayerView | null = null;
@@ -188,12 +135,19 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   private playerProfileFor: PlayerView | null = null;
   private playerProfileAt = 0;
 
+  /** What is under the cursor; `player` is set when a country is all of it. */
   @state()
-  private unit: UnitView | null = null;
-  /** The wonder of the world under the cursor, by its number. */
+  private told: Told | null = null;
+  /** The cursor stays: the card says all it knows. */
   @state()
-  private wonder: number | null = null;
-  private wonders: { of: GameView; spots: WonderSpots } | null = null;
+  private rested = false;
+  /** What this game's card remembers. */
+  private notes: {
+    of: GameView;
+    log: HereLog;
+    forecasts: Forecasts;
+    wonders: WonderSpots;
+  } | null = null;
 
   @state()
   private _isInfoVisible: boolean = false;
@@ -306,9 +260,9 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     this.playerActions = null;
     this.playerProfile = null;
     this.playerProfileFor = null;
-    this.unit = null;
-    this.wonder = null;
-    this.wonders = null;
+    this.told = null;
+    this.notes = null;
+    this.stopRest();
     this._isInfoVisible = false;
     this._isActive = false;
     this.requestUpdate();
@@ -415,129 +369,118 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   public hide() {
     this.pointerOnPanel = false;
     this.setVisible(false);
-    this.unit = null;
-    this.wonder = null;
+    this.stopRest();
+    this.told = null;
     this.player = null;
-    this.terrainNote = null;
-    this.stopped = null;
   }
 
-  /** The building under the cursor that an EMP missile or a strike stopped. */
-  private stopped: UnitView | null = null;
+  // ---------------------------------------------------------------- resting
 
-  private stoppedAt(at: { x: number; y: number }): UnitView | null {
-    // About its own size on screen, at any zoom.
-    const reach = Math.max(4, 18 / Math.max(this.transform.scale, 1e-3));
-    const found = this.game
-      .units(...Structures.types)
-      .filter(
-        (u) =>
-          u.secondsOff() > 0 &&
-          euclideanDistWorld(at, u.tile(), this.game) < reach,
-      )
-      .sort(distSortUnitWorld(at, this.game));
-    return found[0] ?? null;
+  /** Where the cursor was when it last stopped, and since when it is there. */
+  private still = { x: 0, y: 0 };
+  private stopTimer: number | null = null;
+  private restTimer: number | null = null;
+
+  private stopRest() {
+    if (this.stopTimer !== null) clearTimeout(this.stopTimer);
+    if (this.restTimer !== null) clearTimeout(this.restTimer);
+    this.stopTimer = this.restTimer = null;
+    this.rested = false;
   }
 
-  /**
-   * SovNation: what makes the hovered spot hard going (mountains, snow, mud,
-   * ice), as the text under `terrain_note`, or null on easy land. `seconds`
-   * is how long the season keeps it so.
-   */
-  private terrainNote: { key: string; seconds: number | null } | null = null;
-
-  private terrainNoteAt(tile: TileRef): PlayerInfoOverlay["terrainNote"] {
-    const map = this.game as unknown as GameMap;
-    const config = this.game.config();
-    const ticks = this.game.ticks();
-    const ground = config.groundAt(map, tile, ticks);
-    const left = () => {
-      if (!config.seasons()) return null;
-      const t = ticksUntilChange(map, tile, ticks, config.seasonShift());
-      return t === null ? null : Math.ceil(t / 10);
-    };
-    if (!this.game.isLand(tile)) {
-      return ground === Ground.Snow ? { key: "ice", seconds: left() } : null;
+  /** The cursor is at that point of the screen: how long will it stay? */
+  private watchRest(x: number, y: number) {
+    if (Math.hypot(x - this.still.x, y - this.still.y) > REST_REACH) {
+      this.rested = false;
+      this.still = { x, y };
     }
-    const type = this.game.terrainType(tile);
-    const mountain = type === TerrainType.Mountain;
-    switch (ground) {
-      case Ground.Polar:
-        return { key: mountain ? "frozen_mountains" : "frozen", seconds: null };
-      case Ground.Snow:
-        return { key: mountain ? "snow_mountains" : "snow", seconds: left() };
-      case Ground.Mud:
-        return { key: "mud", seconds: left() };
-    }
-    if (mountain) return { key: "mountains", seconds: null };
-    if (type === TerrainType.Highland)
-      return { key: "highland", seconds: null };
-    return null;
+    if (this.stopTimer !== null) clearTimeout(this.stopTimer);
+    if (this.restTimer !== null) clearTimeout(this.restTimer);
+    this.stopTimer = window.setTimeout(() => this.askForecast(), STOP_MS);
+    this.restTimer = window.setTimeout(() => {
+      this.restTimer = null;
+      this.still = { x, y };
+      this.rested = true;
+    }, REST_MS);
   }
 
-  /** A submerged enemy submarine stays secret, as on the map. */
-  private hiddenSub(u: UnitView): boolean {
-    if (u.type() !== UnitType.Submarine || u.targetable()) return false;
+  /** What an attack would cost where the cursor is, asked of the engine. */
+  private askForecast() {
     const me = this.game.myPlayer();
-    return me === null || (u.owner() !== me && !me.isFriendly(u.owner()));
+    if (
+      !this._isInfoVisible ||
+      this.told?.asks !== true ||
+      this.tile === null ||
+      !me?.isAlive()
+    ) {
+      return;
+    }
+    const share = this.uiState?.attackRatio ?? 0.2;
+    this.notesOf().forecasts.ask(me, this.tile, me.troops() * share);
   }
+
+  private notesOf() {
+    const { game } = this;
+    if (this.notes?.of !== game) {
+      this.notes = {
+        of: game,
+        log: new HereLog(game),
+        forecasts: new Forecasts(game, () => {
+          if (this._isInfoVisible) this.lookAgain();
+        }),
+        wonders: new WonderSpots(game),
+      };
+    }
+    return this.notes;
+  }
+
+  // ---------------------------------------------------------------- looking
+
+  /** The point of the map last looked at (tiles). */
+  private at = { x: 0, y: 0 };
 
   public maybeShow(x: number, y: number) {
-    this.hide();
-    const worldCoord = this.transform.screenToWorldCoordinates(x, y);
-    if (!this.game.isValidCoord(worldCoord.x, worldCoord.y)) {
-      return;
+    this.at = this.transform.screenToWorldCoordinatesFloat(x, y);
+    this.show();
+    if (this._isInfoVisible) this.watchRest(x, y);
+  }
+
+  /** The same place, a moment later: what is there moved, or the map did. */
+  private lookAgain() {
+    if (PlayerInfoOverlay.cornerMode()) {
+      const { x, y } = this.cursor;
+      if (!PlayerInfoOverlay.overMap(x, y)) return this.hide();
+      this.at = this.transform.screenToWorldCoordinatesFloat(x, y);
     }
+    this.show();
+  }
 
-    const tile = this.game.ref(worldCoord.x, worldCoord.y);
-    if (!tile) return;
-
-    const owner = this.game.owner(tile);
-    this.terrainNote = this.terrainNoteAt(tile);
-
-    // SovNation: a ship, plane or army under the cursor (within ~18 screen
-    // px) names its owner first, over land as over sea.
-    // From space none of them shows: only the countries do.
-    const fromSpace = this.transform.onGlobe();
-    this.stopped = fromSpace ? null : this.stoppedAt(worldCoord);
-    const { scale } = this.transform;
-    const hovered = fromSpace
-      ? []
-      : this.game
-          .units(...HOVER_UNIT_TYPES)
-          .filter(
-            (u) =>
-              u.isActive() &&
-              !this.hiddenSub(u) &&
-              euclideanDistWorld(worldCoord, u.tile(), this.game) <
-                reachOf(u.type(), scale),
-          )
-          .sort(distSortUnitWorld(worldCoord, this.game));
-    if (hovered.length > 0) {
-      this.unit = hovered[0];
-      this.setVisible(true);
-      return;
-    }
-
-    if (!fromSpace) {
-      if (this.wonders?.of !== this.game) {
-        this.wonders = { of: this.game, spots: new WonderSpots(this.game) };
-      }
-      this.wonder = this.wonders.spots.under(
-        worldCoord.x + 0.5,
-        worldCoord.y + 0.5,
-        this.transform.scale,
-      );
-      if (this.wonder !== null) {
-        this.terrainNote = null;
-        this.setVisible(true);
-        return;
-      }
-    }
-
-    if (owner && owner.isPlayer()) {
-      this.player = owner as PlayerView;
-      this.tile = tile;
+  private show() {
+    const { game, at, transform } = this;
+    const [tx, ty] = [Math.floor(at.x), Math.floor(at.y)];
+    if (!game.isValidCoord(tx, ty)) return this.hide();
+    const tile = game.ref(tx, ty);
+    if (!tile) return this.hide();
+    const { log, forecasts, wonders } = this.notesOf();
+    const look: Look = {
+      ...{ game, tile, log, forecasts, x: at.x, y: at.y },
+      me: game.myPlayer(),
+      // From space only the countries show.
+      scale: transform.onGlobe() ? 0 : transform.scale,
+      view: this.view,
+      before: this.told?.subject?.key ?? null,
+      wide: PlayerInfoOverlay.cornerMode(),
+    };
+    const told = tell(look, () => {
+      const n = wonders.under(at.x, at.y, transform.scale);
+      return n === null ? null : wonderSheet(game, n);
+    });
+    if (told === null) return this.hide();
+    if (told.subject?.key !== this.told?.subject?.key) this.rested = false;
+    this.told = told;
+    this.tile = tile;
+    this.player = told.subject === null ? told.country : null;
+    if (this.player !== null) {
       if (
         this.playerProfileFor !== this.player ||
         Date.now() - this.playerProfileAt > 400
@@ -545,29 +488,8 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
         this.fetchProfile(this.player);
       }
       this.refreshPlayerActions(this.player, tile);
-      this.setVisible(true);
-    } else if (!this.game.isLand(tile)) {
-      if (fromSpace) return;
-      const units = this.game
-        .units(...NAVAL_HOVER_TYPES)
-        .filter(
-          (u) =>
-            !this.hiddenSub(u) &&
-            euclideanDistWorld(worldCoord, u.tile(), this.game) < 50,
-        )
-        .sort(distSortUnitWorld(worldCoord, this.game));
-
-      if (units.length > 0) {
-        this.unit = units[0];
-        this.setVisible(true);
-      } else if (this.terrainNote !== null) {
-        // The ice: who it stops and who it carries.
-        this.setVisible(true);
-      }
-    } else if (this.terrainNote !== null) {
-      // Wild hard land: the panel tells only how hard it is.
-      this.setVisible(true);
     }
+    this.setVisible(true);
   }
 
   // Asks what I can do to the hovered player when it changes, and at most
@@ -643,28 +565,31 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   }
 
   tick() {
+    // A replay's or an editor's screen may tick before it has a game.
+    if (!this._isActive || !this.game) return;
+    this.notesOf().log.tick();
+    if (!this._isInfoVisible) return;
     // A player who died while the mouse rested on them: the card would keep
     // showing a country that is no longer on the map.
-    if (this._isInfoVisible && this.player?.isAlive?.() === false) {
+    if (this.player?.isAlive?.() === false) {
       this.hide();
       return;
     }
-    // The wheel took us up to the globe over a ship or a plane: neither
-    // shows from there.
-    if (this._isInfoVisible && this.unit !== null && this.transform.onGlobe()) {
-      this.hide();
+    if (this.game.ticks() % LOOK_AGAIN === 0 && !this.pointerOnPanel) {
+      this.lookAgain();
+      this.askForecast();
       return;
     }
+    if (this.player === null) return;
     // A nation's mood changes while the mouse rests on it.
     if (
-      this._isInfoVisible &&
-      this.player?.type() === PlayerType.Nation &&
+      this.player.type() === PlayerType.Nation &&
       Date.now() - this.playerProfileAt > 1000
     ) {
       this.fetchProfile(this.player);
     }
     // Keep the action buttons current while the mouse rests on a player.
-    if (this._isInfoVisible && this.player && this.tile !== null) {
+    if (this.tile !== null) {
       this.refreshPlayerActions(this.player, this.tile);
     }
     this.requestUpdate();
@@ -675,13 +600,14 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     this.requestUpdate();
   }
 
-  /** What the card shows, to tell a new target from the same one. */
-  private targetKey(): string | null {
-    if (this.unit !== null) return `u${this.unit.id()}`;
-    if (this.wonder !== null) return `w${this.wonder}`;
-    if (this.player !== null) return `p${this.player.smallID()}`;
-    if (this.terrainNote !== null) return `t${this.terrainNote.key}`;
-    return null;
+  /**
+   * What the card shows, to tell a new target from the same one: from a place
+   * to the next the words change in their place, without a fuss.
+   */
+  private targetKey(): string {
+    const subject = this.told?.subject ?? null;
+    if (subject === null) return `p${this.player?.smallID()}`;
+    return /^[ubw]\d/.test(subject.key) ? subject.key : "here";
   }
 
   private getPlayerNameColor(isFriendly: boolean): string {
@@ -1350,153 +1276,6 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     `;
   }
 
-  /**
-   * The card of a hovered ship, plane or army: its icon on its owner's
-   * colour, what it is and whose (yours, an ally's), a health bar, the troops
-   * it carries and where it is heading.
-   */
-  private renderUnitInfo(unit: UnitView) {
-    const me = this.game.myPlayer();
-    const owner = unit.owner();
-    const relation =
-      owner === me
-        ? "you"
-        : me !== null && me.isFriendly(owner)
-          ? "ally"
-          : "other";
-    const maxHealth = unit.hasHealth()
-      ? (this.game.config().unitInfo(unit.type()).maxHealth ?? 0)
-      : 0;
-    const health =
-      maxHealth > 0 ? Math.max(0, Math.min(1, unit.health() / maxHealth)) : 0;
-    const carries =
-      unit.type() === UnitType.TransportShip ||
-      unit.type() === UnitType.TransportPlane ||
-      unit.type() === UnitType.Army;
-    const heading = this.unitHeading(unit);
-    const icon = UNIT_ICON[unit.type()];
-    const type = translateText("unit_type." + UNIT_TYPE_KEY[unit.type()]);
-    // A ship that made its name, or is on its way to one.
-    const hero = chroniclerOf(this.game)?.hero(unit.id());
-    const name = hero?.name ? shipLabel(hero.name, storyLang()) : null;
-    return html`
-      <div class="sov-unit-card" data-relation=${relation}>
-        <div
-          class="sov-unit-badge"
-          style="--owner:${owner.territoryColor().toRgbString()}"
-        >
-          ${
-            icon !== undefined
-              ? html`<of-icon name=${icon} size="22"></of-icon>`
-              : ""
-          }
-        </div>
-        <div class="sov-unit-main">
-          <div class="sov-unit-title">
-            ${name ?? type}${
-              name === null
-                ? ""
-                : html` <span class="sov-unit-kind">${type}</span>`
-            }
-          </div>
-          <div class="sov-unit-owner">
-            <span
-              class="sov-unit-swatch"
-              style="background:${owner.territoryColor().toRgbString()}"
-            ></span>
-            <span class="sov-unit-name">${owner.displayName()}</span>
-            ${
-              relation === "other"
-                ? ""
-                : html`<span class="sov-unit-tag"
-                    >${translateText(`unit_info.${relation}`)}</span
-                  >`
-            }
-          </div>
-          ${
-            maxHealth > 0
-              ? html`<div
-                  class="sov-unit-hp"
-                  title=${translateText("unit_info.health")}
-                >
-                  <span class="sov-unit-health"
-                    ><span
-                      class="sov-unit-health-fill"
-                      data-low=${health < 0.35}
-                      style="width:${Math.round(health * 100)}%"
-                    ></span
-                  ></span>
-                  <span class="sov-unit-hp-n">${unit.health()}</span>
-                </div>`
-              : ""
-          }
-          ${
-            hero !== undefined || carries || heading !== null
-              ? html`<div class="sov-unit-facts">
-                  ${
-                    hero !== undefined && hero.sunk > 0
-                      ? html`<span
-                          ><of-icon name="medal" size="12"></of-icon
-                          >${translateText("unit_info.sunk", {
-                            count: hero.sunk,
-                          })}</span
-                        >`
-                      : ""
-                  }
-                  ${
-                    hero !== undefined && hero.transports > 0
-                      ? html`<span
-                          ><of-icon name="boat" size="12"></of-icon
-                          >${translateText("unit_info.boats_sunk", {
-                            count: hero.transports,
-                          })}</span
-                        >`
-                      : ""
-                  }
-                  ${
-                    carries
-                      ? html`<span
-                          ><of-icon name="troops" size="12"></of-icon
-                          >${renderTroops(unit.troops())}</span
-                        >`
-                      : ""
-                  }
-                  ${
-                    heading !== null
-                      ? html`<span
-                          ><of-icon name="chevron-right" size="12"></of-icon
-                          ><span
-                            class="sov-unit-swatch"
-                            style="background:${heading
-                              .territoryColor()
-                              .toRgbString()}"
-                          ></span
-                          >${heading.displayName()}</span
-                        >`
-                      : ""
-                  }
-                </div>`
-              : ""
-          }
-        </div>
-      </div>
-    `;
-  }
-
-  /** Whose port or land a ship or army is making for, if anyone's. */
-  private unitHeading(unit: UnitView): PlayerView | null {
-    const targetId = unit.targetUnitId();
-    if (targetId !== undefined) {
-      const target = this.game.unit(targetId);
-      const owner = target?.owner();
-      if (owner !== undefined && owner !== unit.owner()) return owner;
-    }
-    const tile = unit.targetTile();
-    if (tile === undefined) return null;
-    const owner = this.game.owner(tile);
-    return owner instanceof PlayerView && owner !== unit.owner() ? owner : null;
-  }
-
   render() {
     // The onboarding tutorial keeps the screen to its own guide.
     if (!this._isActive || this.game.config().gameConfig().tutorial === true) {
@@ -1521,7 +1300,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
       >
         <div
           class="hud-panel min-[1200px]:rounded-lg sm:rounded-b-lg text-white text-lg lg:text-base w-full ${
-            this.unit !== null || this.wonder !== null
+            this.player === null
               ? "sm:w-[340px]"
               : this.showShortcutButtons()
                 ? "sm:w-[598px]"
@@ -1531,9 +1310,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
           @mouseleave=${this.onPanelLeave}
         >
           ${this.player ? this.renderPlayerInfo(this.player) : ""}
-          ${this.unit ? this.renderUnitInfo(this.unit) : ""}
-          ${this.wonder !== null ? wonderCard(this.game, this.wonder) : ""}
-          ${this.renderStoppedNote()} ${this.renderTerrainNote()}
+          ${this.renderHere()}
         </div>
       </div>
     `;
@@ -1547,14 +1324,11 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   private renderCornerCard() {
     let content: TemplateResult | null = null;
     if (this._isInfoVisible) {
-      const key = this.targetKey() ?? "none";
       content = html`${keyed(
-        key,
+        this.targetKey(),
         html`<div class="sov-hc-body">
           ${this.player ? this.renderDaPlayer(this.player) : ""}
-          ${this.unit ? this.renderUnitInfo(this.unit) : ""}
-          ${this.wonder !== null ? wonderCard(this.game, this.wonder) : ""}
-          ${this.renderStoppedNote()} ${this.renderTerrainNote()}
+          ${this.renderHere()}
         </div>`,
       )}`;
       this.lastCornerContent = content;
@@ -1567,12 +1341,22 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     >
       <div
         class="sov-hc-card ${this._isInfoVisible ? "is-on" : ""} ${
-          this.unit !== null || this.wonder !== null ? "is-unit" : ""
-        }"
+          this.told?.subject ? "is-unit" : ""
+        } ${this.rested ? "is-full" : ""}"
       >
         ${content ?? ""}
       </div>
     </div>`;
+  }
+
+  /** The thing under the cursor, or what else there is under a country. */
+  private renderHere() {
+    const { told } = this;
+    if (told === null) return "";
+    const lines = shownLines(told, this.rested);
+    return told.subject === null
+      ? hereLines(lines, this.game.myPlayer())
+      : sheetCard(told.subject, lines, this.game, told.country);
   }
 
   /** A country under the cursor: who, how strong, what it has, what to do. */
@@ -1663,7 +1447,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     // submarines under water: the map keeps them secret too.
     const secret = player
       .units(UnitType.Submarine)
-      .filter((u) => !u.isUnderConstruction() && this.hiddenSub(u))
+      .filter((u) => !u.isUnderConstruction() && isSecret(u, me))
       .reduce((n, u) => n + u.level(), 0);
     const chips = BUILD_CATEGORIES.flatMap((c) => c.items)
       .filter((i) => i.counted && !this.game.config().isUnitDisabled(i.type))
@@ -1800,61 +1584,6 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
         }
       </div>
     `;
-  }
-
-  /** The hovered building is stopped, and for how long. */
-  private renderStoppedNote() {
-    const building = this.stopped;
-    const seconds = building?.secondsOff() ?? 0;
-    if (building === null || seconds === 0 || this.unit !== null) return "";
-    return html`<div
-      data-terrain-note="stopped"
-      class="flex items-center gap-2 px-3 py-1.5 text-sm text-sky-200 border-t border-white/10"
-    >
-      <of-icon name="warning" size="14"></of-icon>
-      <span
-        >${translateText("unit_info.off", {
-          unit: unitTypeName(building.type()),
-          seconds,
-        })}</span
-      >
-    </div>`;
-  }
-
-  /** The hovered land's hardship, in one line under the panel's content. */
-  private renderTerrainNote() {
-    if (this.terrainNote === null || this.unit !== null) return "";
-    const { key, seconds } = this.terrainNote;
-    const ground =
-      GROUND_RULES[
-        key === "mud"
-          ? Ground.Mud
-          : key.startsWith("frozen")
-            ? Ground.Polar
-            : Ground.Snow
-      ];
-    return html`<div
-      data-terrain-note
-      class="flex items-center gap-2 px-3 py-1.5 text-sm text-sky-200 border-t border-white/10"
-    >
-      <of-icon name="warning" size="14"></of-icon>
-      <span
-        >${translateText(`terrain_note.${key}`, {
-          loss: renderPercent(Math.round((ground.loss - 1) * 100)),
-          slow: ground.slow.toLocaleString(
-            document.documentElement.lang || undefined,
-          ),
-        })}${
-          seconds === null
-            ? ""
-            : html` <span class="whitespace-nowrap opacity-70"
-                >${translateText("terrain_note.left", {
-                  time: renderDuration(seconds),
-                })}</span
-              >`
-        }</span
-      >
-    </div>`;
   }
 
   createRenderRoot() {
