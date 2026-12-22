@@ -34,62 +34,59 @@ export class MinHeap implements PriorityQueue {
       this.priorities = newPri;
     }
 
+    const { heap, priorities } = this;
+    // As the array will hold it: ties are ties after the rounding.
+    const key = Math.fround(priority);
     let i = this.size++;
-    this.heap[i] = node;
-    this.priorities[i] = priority;
 
-    // Bubble up
+    // Bubble up: the parents come down into the hole, the node goes in last.
     while (i > 0) {
       const parent = (i - 1) >> 1;
-      if (this.priorities[parent] <= this.priorities[i]) break;
-      // Swap
-      const tmpNode = this.heap[parent];
-      const tmpPri = this.priorities[parent];
-      this.heap[parent] = this.heap[i];
-      this.priorities[parent] = this.priorities[i];
-      this.heap[i] = tmpNode;
-      this.priorities[i] = tmpPri;
+      const parentKey = priorities[parent];
+      if (parentKey <= key) break;
+      heap[i] = heap[parent];
+      priorities[i] = parentKey;
       i = parent;
     }
+    heap[i] = node;
+    priorities[i] = key;
   }
 
   pop(): number {
-    const result = this.heap[0];
-    this.size--;
-    if (this.size > 0) {
-      this.heap[0] = this.heap[this.size];
-      this.priorities[0] = this.priorities[this.size];
+    const { heap, priorities } = this;
+    const result = heap[0];
+    const size = --this.size;
+    if (size > 0) {
+      const node = heap[size];
+      const key = priorities[size];
 
-      // Bubble down
+      // Bubble down: the children come up into the hole, the node goes in last.
       let i = 0;
-      while (true) {
+      for (;;) {
         const left = (i << 1) + 1;
+        if (left >= size) break;
+        let child = i;
+        let childKey = key;
+        const leftKey = priorities[left];
+        if (leftKey < childKey) {
+          child = left;
+          childKey = leftKey;
+        }
         const right = left + 1;
-        let smallest = i;
-
-        if (
-          left < this.size &&
-          this.priorities[left] < this.priorities[smallest]
-        ) {
-          smallest = left;
+        if (right < size) {
+          const rightKey = priorities[right];
+          if (rightKey < childKey) {
+            child = right;
+            childKey = rightKey;
+          }
         }
-        if (
-          right < this.size &&
-          this.priorities[right] < this.priorities[smallest]
-        ) {
-          smallest = right;
-        }
-        if (smallest === i) break;
-
-        // Swap
-        const tmpNode = this.heap[smallest];
-        const tmpPri = this.priorities[smallest];
-        this.heap[smallest] = this.heap[i];
-        this.priorities[smallest] = this.priorities[i];
-        this.heap[i] = tmpNode;
-        this.priorities[i] = tmpPri;
-        i = smallest;
+        if (child === i) break;
+        heap[i] = heap[child];
+        priorities[i] = childKey;
+        i = child;
       }
+      heap[i] = node;
+      priorities[i] = key;
     }
     return result;
   }

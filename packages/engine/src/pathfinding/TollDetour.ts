@@ -2,9 +2,11 @@ import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import { COASTAL_STRIP_WIDTH } from "@sovnation/engine-lib/game/CoastalBattery";
 import {
   inTollZone,
+  squareAt,
   type TollWaters,
   tollWaters,
   type TollZone,
+  zonesIn,
   zonesNear,
 } from "../game/CoastalToll";
 import type { Game, Player } from "../game/Game";
@@ -216,7 +218,17 @@ interface Guns {
 }
 
 function underGuns({ owner, waters }: Guns, x: number, y: number): boolean {
-  for (const zone of zonesNear(waters, x, y)) {
+  return reachedBy(zonesNear(waters, x, y), owner, x, y);
+}
+
+/** Whether one of `zones`, but for `owner`'s, holds (x, y). */
+function reachedBy(
+  zones: readonly TollZone[],
+  owner: Player,
+  x: number,
+  y: number,
+): boolean {
+  for (const zone of zones) {
     if (zone.owner !== owner && inTollZone(zone, x, y)) return true;
   }
   return false;
@@ -224,10 +236,20 @@ function underGuns({ owner, waters }: Guns, x: number, y: number): boolean {
 
 /** For each route tile, whether it lies under foreign guns. */
 function markGuns(route: ArrayLike<TileRef>, guns: Guns): boolean[] {
-  const { width } = guns;
+  const { width, owner, waters } = guns;
   const marks: boolean[] = new Array(route.length);
+  // A route stays in the same square for many tiles.
+  let square = -1;
+  let zones: readonly TollZone[] = [];
   for (let k = 0; k < route.length; k++) {
-    marks[k] = underGuns(guns, route[k] % width, (route[k] / width) | 0);
+    const x = route[k] % width;
+    const y = (route[k] / width) | 0;
+    const there = squareAt(waters, x, y);
+    if (there !== square) {
+      square = there;
+      zones = zonesIn(waters, there);
+    }
+    marks[k] = zones.length > 0 && reachedBy(zones, owner, x, y);
   }
   return marks;
 }
@@ -300,6 +322,19 @@ function skirt(search: BoxSearch, path: TileRef[], guns: Guns): Splice[] {
   return splices;
 }
 
+/** The least a way costs to a goal that many tiles across and down. */
+function toGoal(x: number, y: number): number {
+  return (
+    HEURISTIC_WEIGHT *
+    (STRAIGHT * Math.max(x, y) + (DIAGONAL - STRAIGHT) * Math.min(x, y))
+  );
+}
+
+/** What a tile of the box is to the search: see BoxSearch.look(). */
+const WATER = 1;
+const SHALLOW = 2;
+const GUNS = 4;
+
 /**
  * A* over the water in a box around a stretch of a route, 8 ways, a tile
  * under foreign guns costing GUNS_COST more, and never longer than a given
@@ -313,6 +348,9 @@ class BoxSearch {
   private g = new Int32Array(0);
   private steps = new Int32Array(0);
   private cameFrom = new Int32Array(0);
+  /** What a tile is, and the search that looked: each is asked 8 times. */
+  private kind = new Uint8Array(0);
+  private looked = new Uint32Array(0);
   private heap = new MinHeap(1024);
   private heapCapacity = 1024;
 
@@ -331,6 +369,8 @@ class BoxSearch {
     this.g = new Int32Array(nodes);
     this.steps = new Int32Array(nodes);
     this.cameFrom = new Int32Array(nodes);
+    this.kind = new Uint8Array(nodes);
+    this.looked = new Uint32Array(nodes);
     this.stamp = 0;
     this.heapCapacity = nodes * 2;
     this.heap = new MinHeap(this.heapCapacity);
@@ -341,17 +381,26 @@ class BoxSearch {
     if (this.stamp === 0xffffffff) {
       this.closed.fill(0);
       this.seen.fill(0);
+      this.looked.fill(0);
       this.stamp = 1;
     }
     return this.stamp;
   }
 
-  /** Whether a ship may step from (cx, cy) to the water at (nx, ny). */
-  private canStep(cx: number, cy: number, nx: number, ny: number): boolean {
-    const map = this.map;
-    if (nx === cx || ny === cy) return true;
-    // No slipping between two land corners.
-    return map.isWater(map.ref(nx, cy)) && map.isWater(map.ref(cx, ny));
+  /** The kind of the tile at (x, y), number `n` of the box: 0 on land. */
+  private look(n: number, x: number, y: number, guns: Guns): number {
+    if (this.looked[n] === this.stamp) return this.kind[n];
+    const { map } = this;
+    const tile = map.ref(x, y);
+    let kind = 0;
+    if (map.isWater(tile)) {
+      kind = WATER;
+      if (map.magnitude(tile) < 2) kind |= SHALLOW;
+      if (underGuns(guns, x, y)) kind |= GUNS;
+    }
+    this.looked[n] = this.stamp;
+    this.kind[n] = kind;
+    return kind;
   }
 
   /** Another way from route[a] to route[b], in single steps; null if none. */
@@ -393,22 +442,13 @@ class BoxSearch {
     const { closed, seen, g, steps, cameFrom } = this;
     const heap = this.heap;
     heap.clear();
-    const heuristic = (x: number, y: number): number => {
-      const dx = Math.abs(x - gx);
-      const dy = Math.abs(y - gy);
-      return (
-        HEURISTIC_WEIGHT *
-        (STRAIGHT * Math.max(dx, dy) + (DIAGONAL - STRAIGHT) * Math.min(dx, dy))
-      );
-    };
-
     const s = (sy - minY) * w + (sx - minX);
     const goal = (gy - minY) * w + (gx - minX);
     g[s] = 0;
     steps[s] = 0;
     seen[s] = stamp;
     cameFrom[s] = -1;
-    heap.push(s, heuristic(sx, sy));
+    heap.push(s, toGoal(Math.abs(gx - sx), Math.abs(gy - sy)));
 
     let pushes = 1;
     while (!heap.isEmpty()) {
@@ -418,34 +458,49 @@ class BoxSearch {
       if (cur === goal) return this.build(cur, w, minX, minY, guns);
       const cx = (cur % w) + minX;
       const cy = ((cur / w) | 0) + minY;
-      for (let dy = -1; dy <= 1; dy++) {
+      const gHere = g[cur];
+      const stepsHere = steps[cur];
+      const fromX = cx === minX ? 0 : -1;
+      const toX = cx === maxX ? 0 : 1;
+      const toY = cy === maxY ? 0 : 1;
+      for (let dy = cy === minY ? 0 : -1; dy <= toY; dy++) {
         const ny = cy + dy;
-        if (ny < minY || ny > maxY) continue;
-        for (let dx = -1; dx <= 1; dx++) {
-          if (dx === 0 && dy === 0) continue;
-          const nx = cx + dx;
-          if (nx < minX || nx > maxX) continue;
-          const n = (ny - minY) * w + (nx - minX);
+        const offY = Math.abs(gy - ny);
+        const row = cur + dy * w;
+        for (let dx = fromX; dx <= toX; dx++) {
+          const n = row + dx;
+          // The tile itself is closed already.
           if (closed[n] === stamp) continue;
           const slant = dx !== 0 && dy !== 0;
-          const nextSteps = steps[cur] + (slant ? 2 : 1);
+          let ng = gHere + (slant ? DIAGONAL : STRAIGHT);
+          const known = seen[n] === stamp;
+          if (known && ng >= g[n]) continue;
+          const nx = cx + dx;
+          const offX = Math.abs(gx - nx);
+          const nextSteps = stepsHere + (slant ? 2 : 1);
           // Too far to make it back to the route within the allowance.
-          if (nextSteps + Math.abs(gx - nx) + Math.abs(gy - ny) > maxSteps) {
+          if (nextSteps + offX + offY > maxSteps) continue;
+          const kind = this.look(n, nx, ny, guns);
+          if (kind === 0) continue;
+          if (kind !== WATER) {
+            if ((kind & SHALLOW) !== 0) ng += SHORE_PENALTY;
+            if ((kind & GUNS) !== 0) ng += GUNS_COST;
+            if (known && ng >= g[n]) continue;
+          }
+          // No slipping between two land corners.
+          if (
+            slant &&
+            (this.look(cur + dx, nx, cy, guns) === 0 ||
+              this.look(row, cx, ny, guns) === 0)
+          ) {
             continue;
           }
-          const tile = map.ref(nx, ny);
-          if (!map.isWater(tile) || !this.canStep(cx, cy, nx, ny)) continue;
-          let cost = slant ? DIAGONAL : STRAIGHT;
-          if (map.magnitude(tile) < 2) cost += SHORE_PENALTY;
-          if (underGuns(guns, nx, ny)) cost += GUNS_COST;
-          const ng = g[cur] + cost;
-          if (seen[n] === stamp && ng >= g[n]) continue;
           seen[n] = stamp;
           g[n] = ng;
           steps[n] = nextSteps;
           cameFrom[n] = cur;
           if (++pushes > this.heapCapacity) return null;
-          heap.push(n, ng + heuristic(nx, ny));
+          heap.push(n, ng + toGoal(offX, offY));
         }
       }
     }
