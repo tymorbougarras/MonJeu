@@ -84,7 +84,7 @@ const SILENT_H = new Set(
     "Hiroshima Hobart Hodeïda Honiara Honolulu Hyderabad"
   ).split(" "),
 );
-const VOWEL = /^[AEIOUÀÂÉÈÊÎÏÔÖŒÅ]/i;
+const VOWEL = /^[AEIOUŒ]/i;
 
 /** "de Varsovie", "d'Odessa", "du Caire", "de La Havane". */
 export function ofCity(name: string): string {
@@ -92,7 +92,8 @@ export function ofCity(name: string): string {
   if (name.startsWith("Les ")) return "des " + name.slice(4);
   // Ouagadougou begins with a w sound.
   const elides =
-    SILENT_H.has(name) || (VOWEL.test(name) && !name.startsWith("Oua"));
+    SILENT_H.has(name) ||
+    (VOWEL.test(name.normalize("NFD")) && !name.startsWith("Oua"));
   return (elides ? "d'" : "de ") + name;
 }
 

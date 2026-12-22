@@ -162,7 +162,13 @@ function asItStands(
   ]);
   const owner = new Uint16Array(w * h);
   for (let y = 0, i = 0; y < h; y++) {
-    for (let x = 0; x < w; x++, i++) owner[i] = game.ownerID(tile(x, y));
+    for (let x = 0; x < w; x++, i++) {
+      owner[i] = game.ownerID(tile(x, y));
+      // The map's round corners are no land.
+      const isCorner =
+        Math.min(x, w - 1 - x) < 8 && Math.min(y, h - 1 - y) < 18;
+      if (isCorner && owner[i] === 0) sea[i] = 1;
+    }
   }
   const mark =
     home === null
