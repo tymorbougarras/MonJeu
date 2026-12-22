@@ -1666,6 +1666,23 @@ describe("UnitDisplay open list on a low screen", () => {
     });
   }
 
+  test("hides nothing once the items that slide in have settled", async () => {
+    await lowList(async (display, { list, rows, scrollTo }) => {
+      const body = display.querySelector(".sov-fly-body") as HTMLElement;
+      // On the way, the last item hangs a little under the list.
+      await scrollTo(0);
+      expect(body.classList.contains("more-below")).toBe(true);
+
+      Object.defineProperty(list, "scrollHeight", {
+        value: 280,
+        configurable: true,
+      });
+      rows.at(-1)!.dispatchEvent(new Event("animationend", { bubbles: true }));
+      await display.updateComplete;
+      expect(body.classList.contains("more-below")).toBe(false);
+    });
+  });
+
   test("says how many items wait below, until the end of the list", async () => {
     await lowList(async (display, { rows, scrollTo }) => {
       const body = display.querySelector(".sov-fly-body") as HTMLElement;

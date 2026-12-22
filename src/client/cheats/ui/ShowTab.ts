@@ -20,12 +20,17 @@ import {
   GALLERY,
   playAlert,
   playEnding,
+  type SkyShow,
 } from "../Gallery";
 import { playStory, STORIES, type StoryShow } from "../StoryShows";
 import { CheatTab } from "./CheatTab";
 import { action, choices, group, sheet, slider, tiles } from "./parts";
 
-const SHOW_ICONS: Record<SceneName, OfIconName> = {
+const SHOW_ICONS: Record<SceneName | SkyShow, OfIconName> = {
+  sky_rain: "flood",
+  sky_storm: "storm",
+  sky_snow: "snowflake",
+  sky_aurora: "sparkle",
   omen_atom: "target",
   omen_hydrogen: "target",
   omen_mirv: "target",
@@ -77,6 +82,13 @@ const SHOW_ICONS: Record<SceneName, OfIconName> = {
   coins: "gold",
   country_falls: "land",
   firework: "sparkle",
+  ice_shatters: "snowflake",
+  bridge_snaps: "military-bridge",
+  grid_falls: "bolt",
+  transformer_blows: "bolt",
+  town_relights: "city",
+  purse_opens: "inf-bounty",
+  land_pays: "gold",
 };
 
 const ALERT_ICONS: Record<DangerKind, OfIconName> = {
@@ -157,6 +169,8 @@ const SHELF_ICONS: Record<string, OfIconName> = {
   sea: "warship",
   air: "airport",
   country: "city",
+  influence: "cat-influence",
+  sky: "wind",
   alerts: "report",
   ambiences: "terrain",
   endings: "crown",

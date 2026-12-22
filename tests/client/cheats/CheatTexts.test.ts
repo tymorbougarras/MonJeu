@@ -41,6 +41,10 @@ const KEYS = [
     ["name", "hint", "done"].map((k) => `preset.${p}.${k}`),
   ),
   ...READY_GAMES.map((g) => `ready.${g.key}`),
+  ...["lead", "armed", "armed_guerrilla", "armed_mercenaries"].map(
+    (k) => `influence.${k}`,
+  ),
+  ...["on", "by", "left", "end", "ended"].map((k) => `influence.${k}`),
   ...GALLERY.flatMap((s) => [
     `shelf.${s.key}`,
     ...s.shows.map(([show]) => `show.${show}`),

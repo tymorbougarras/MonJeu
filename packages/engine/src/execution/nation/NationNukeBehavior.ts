@@ -778,7 +778,7 @@ export class NationNukeBehavior {
         continue;
       }
       if (strike.target.isAlive()) {
-        this.attackBehavior.strike(strike.target);
+        this.attackBehavior.strike(strike.target, strike.tile);
       }
     }
     this.strikes = pending;
