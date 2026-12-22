@@ -81,6 +81,8 @@ const PIERS = 32;
 const PIER_THICK = 2.5;
 const POSTS = 6;
 const HIGH = DECK + TRUSS + 1;
+/** Fire licks so far from where it was hit, pixels. */
+const CHAR = 9;
 
 const SHADES = 7;
 /** As place_kit.py: light on a roof, and on a south wall. */
@@ -95,6 +97,10 @@ const M = {
   wood: material("wood"),
   steel: material("steel"),
   hazard: material("hazard"),
+  // What fire leaves of them.
+  soot: material("black"),
+  scorched: material("door"),
+  rust: material("rust"),
 };
 /** The two bands: the colours of whoever holds each bank (bridge.frag.glsl). */
 export const OWN = 64;
@@ -140,16 +146,20 @@ class Model {
   /** The middle hangs down between these two, once it breaks. */
   private readonly cut: number;
   private readonly bay: number;
-  private readonly hole: number;
+  /** The first of the sections of planks that are gone, and the one after
+   *  the last. */
+  private readonly gone: readonly [number, number];
 
   constructor(
     private readonly look: BridgeLook,
     private readonly long: number,
   ) {
     this.piers = piersOf(long);
-    this.cut = [0, 1.5, 2.5, Math.max(4, long * 0.17)][look.broken];
+    this.cut = [0, 1.5, 2.5, Math.max(4, long * 0.15)][look.broken];
     this.bay = (long - 2 * LIP) / PLANKS;
-    this.hole = Math.floor(PLANKS / 2);
+    const mid = Math.floor(PLANKS / 2);
+    const { holes } = look;
+    this.gone = [mid - ((holes - 1) >> 1), mid + (holes >> 1) + 1];
   }
 
   /** What is there `s` pixels along, `t` across and `z` up; 0: nothing. */
@@ -164,7 +174,40 @@ class Model {
       const pier = this.pier(s, a, z);
       if (pier !== 0 || this.look.broken < 2) return pier;
     }
-    return this.span(s, a, z + this.sunk(s), e);
+    const m = this.span(s, t, z + this.sunk(s), e);
+    if (m === 0) return this.look.broken === 3 ? this.adrift(s, t, z) : 0;
+    return this.burnt(m, s, t);
+  }
+
+  /** How far from the edge of what was blown out of it, pixels. */
+  private fromHit(s: number): number {
+    if (this.look.broken > 0) return Math.abs(s - this.long / 2) - this.cut;
+    if (this.look.holes === 0) return Infinity;
+    const [from, to] = this.gone;
+    const at = s - LIP;
+    return Math.max(from * this.bay - at, at - to * this.bay);
+  }
+
+  /** The same thing where fire has been. */
+  private burnt(m: number, s: number, t: number): number {
+    const far = this.fromHit(s);
+    if (far > CHAR) return m;
+    const rough = dice(Math.floor(s / 2), Math.floor(t / 2));
+    if (far > CHAR * rough) return m;
+    if (m === M.wood) return far > CHAR * 0.4 ? M.scorched : M.soot;
+    return m === M.steel ? (rough > 0.75 ? M.rust : M.soot) : m;
+  }
+
+  /** Planks and scraps on the water, where its middle was. */
+  private adrift(s: number, t: number, z: number): number {
+    if (z > 0 || Math.abs(s - this.long / 2) > this.cut + 2) return 0;
+    const [i, j] = [Math.floor(s / 6), Math.floor(t / 5)];
+    const luck = dice(i + 31, j + 17);
+    if (luck > 0.45) return 0;
+    const [x, y] = [s - i * 6, t - j * 5];
+    const lies = luck < 0.25 ? x < 5 && y < 2 : x < 2 && y < 4;
+    if (!lies) return 0;
+    return luck < 0.12 ? M.soot : luck < 0.34 ? M.wood : M.scorched;
   }
 
   /** How far the deck hangs down there. */
@@ -172,11 +215,11 @@ class Model {
     const { broken } = this.look;
     if (broken < 2) return 0;
     const off = Math.abs(s - this.long / 2);
-    // What is left of each half leans from its last pier into the water.
+    // What is left of each half leans from its bank into the water.
     const from = this.long / 2 - LIP;
     const lean = 1 - (off - this.cut) / Math.max(1, from - this.cut);
     if (broken === 2) return Math.round(3 * Math.max(0, 1 - off / from));
-    return Math.round((DECK + 1) * Math.max(0, lean) ** 1.6);
+    return Math.round((DECK - 1) * Math.max(0, lean) ** 1.6);
   }
 
   private ramp(s: number, a: number, z: number, e: number): number {
@@ -198,6 +241,11 @@ class Model {
     for (let i = 0; i < this.piers.length; i++) {
       const off = Math.abs(s - this.piers[i]);
       if (off > PIER_THICK + 1) continue;
+      // Of a broken bridge's only some rubble is left.
+      if (this.look.broken === 3) {
+        const luck = dice(Math.floor(s / 3), Math.floor(a / 3) + 50);
+        return z < luck * 5 - 2.5 ? M.concrete : 0;
+      }
       const built = (this.look.piers - i) * (DECK - 2);
       // A wider foot, in the water.
       if (off > PIER_THICK && z > 0) return 0;
@@ -206,18 +254,23 @@ class Model {
     return 0;
   }
 
-  private span(s: number, a: number, z: number, e: number): number {
+  private span(s: number, t: number, z: number, e: number): number {
     const { look, long } = this;
+    const a = Math.abs(t);
     if (a > SIDE || z < DECK - 2 || s > look.steel) return 0;
-    if (Math.abs(s - long / 2) < this.cut) return 0;
+    if (look.broken > 0) {
+      // Torn, not cut: each plank and each rail gave way somewhere else.
+      const torn = dice(Math.floor(t / 2), s < long / 2 ? 3 : 5) - 0.2;
+      if (this.fromHit(s) < torn * 2 * look.broken) return 0;
+    }
     // Its head, while it is pushed over the water.
     const steel = s > look.steel - 3 ? M.hazard : M.steel;
     if (z < DECK) {
       if (a > RAIL) return steel;
       const bay = Math.min(PLANKS - 1, Math.floor((s - LIP) / this.bay));
-      const off = Math.abs(bay - this.hole);
+      const [from, to] = this.gone;
       const laid =
-        bay < look.planks && (look.holes === 0 || off > look.holes - 1);
+        bay < look.planks && (look.holes === 0 || bay < from || bay >= to);
       if (laid) return a > LANE ? M.steel : z === DECK - 1 ? M.wood : steel;
       // Only the beams it will lie on.
       const beam = (((s - LIP) % POSTS) + POSTS) % POSTS;
@@ -340,4 +393,11 @@ function outline(mat: Uint8Array, lit: Float32Array, w: number, h: number) {
       }
     }
   }
+}
+
+/** 0..1, always the same for the same two. */
+export function dice(a: number, b: number): number {
+  let h = Math.imul(a + 7919, 0x9e3779b1) ^ Math.imul(b + 104729, 0x85ebca77);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  return ((h ^ (h >>> 12)) >>> 8) / 16777216;
 }

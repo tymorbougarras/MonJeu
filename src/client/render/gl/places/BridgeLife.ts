@@ -29,6 +29,7 @@ import {
   type BridgeRoom,
   bridgeRoom,
   DECK,
+  dice,
   LANE,
   ONE,
   OTHER,
@@ -645,7 +646,7 @@ export class BridgeLife {
     const first = Math.floor(s.gone / ROW);
     const shift = s.gone - first * ROW;
     const m = OWN + (ours ? ONE : OTHER) * 4 + 1;
-    const cut = look.broken === 0 ? 0 : look.broken === 3 ? long * 0.17 + 3 : 3;
+    const cut = look.broken === 0 ? 0 : look.broken === 3 ? long * 0.15 + 3 : 3;
     for (let k = Math.floor(s.tail / ROW) - 1; k * ROW <= s.head; k++) {
       for (let c = 0; c < COLUMNS.length; c++) {
         const d = dice(k - first, c + (ours ? 0 : 7));
@@ -699,11 +700,4 @@ export class BridgeLife {
       }
     }
   }
-}
-
-/** 0..1, always the same for the same two. */
-function dice(a: number, b: number): number {
-  let h = Math.imul(a + 7919, 0x9e3779b1) ^ Math.imul(b + 104729, 0x85ebca77);
-  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
-  return ((h ^ (h >>> 12)) >>> 8) / 16777216;
 }

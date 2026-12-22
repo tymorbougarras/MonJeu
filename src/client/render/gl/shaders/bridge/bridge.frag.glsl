@@ -14,12 +14,17 @@ uniform float uGap;           // half the hole in its middle (tiles)
 uniform float uShut;          // 1 nobody may cross
 uniform vec2 uOut;            // what of it those from its own bank fill: from, to
 uniform vec2 uBack;           // and those from the other
-uniform float uShows;
+uniform float uShows;          // the share of its pixels still there
 
 in vec2 vAt;
 in vec2 vTile;
 flat in float vDay;
 out vec4 fragColor;
+
+// A wreck goes pixel by pixel.
+bool gone(vec2 p) {
+  return uShows < 1.0 && fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453) > uShows;
+}
 
 vec3 byNight(vec3 c) {
   float l = dot(c, vec3(0.299, 0.587, 0.114));
@@ -45,7 +50,7 @@ vec4 paint(vec2 at) {
   if (any(lessThan(p, ivec2(0))) || any(greaterThanEqual(p, size))) return vec4(0.0);
   vec2 texel = texelFetch(uPicture, p, 0).rg * 255.0;
   int m = int(texel.r + 0.5);
-  if (m == 0) return vec4(0.0);
+  if (m == 0 || gone(vec2(p))) return vec4(0.0);
   if (m == M_SHADOW) return vec4(0.04, 0.03, 0.07, 0.34);
   float k = texel.g / 255.0;
   vec3 c;
@@ -71,7 +76,7 @@ vec4 bar() {
   float t = abs(dot(p - uEnds.xy, vec2(-u.y, u.x)));
   float half_ = max(0.9, uPixel);
   if (s < -0.6 || s > min(uLaid, len) + 0.6 || t > half_ + uPixel) return vec4(0.0);
-  if (abs(s - len * 0.5) < uGap) return vec4(0.0);
+  if (abs(s - len * 0.5) < uGap || gone(p)) return vec4(0.0);
   vec3 c = t > half_ ? vec3(0.2, 0.17, 0.25)
          : s > uOut.x && s < uOut.y ? army(2) * 1.15
          : s > uBack.x && s < uBack.y ? army(3) * 1.15
@@ -101,5 +106,5 @@ void main() {
     sum += near * uNear;
   }
   if (sum.a < 0.01) discard;
-  fragColor = vec4(sum.rgb / sum.a, min(sum.a, 1.0) * uShows);
+  fragColor = vec4(sum.rgb / sum.a, min(sum.a, 1.0));
 }

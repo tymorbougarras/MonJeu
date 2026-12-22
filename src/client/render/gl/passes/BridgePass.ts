@@ -12,12 +12,14 @@ import type { UnitState } from "../../types";
 import {
   backSnaps,
   brawl,
+  mends,
   middleSinks,
   pierDown,
   planksDown,
   smoulders,
 } from "../effects/bridge";
 import { PLANKS, SINKS, SNAPS, WRECK } from "../effects/bridgeTimes";
+import { empLeft, empOver } from "../effects/emp";
 import type { FrontKnowledge } from "../effects/FrontKnowledge";
 import type { Kitchen } from "../effects/recipes";
 import { Concern, concernOf, warHeat } from "../effects/warHeat";
@@ -54,6 +56,8 @@ const BAR_PIXEL = 0.9;
 const NEARBY = 45;
 /** The army that may go over is looked for so far behind each bank, tiles. */
 const BEHIND = 7;
+/** Ticks what was hit burns, before someone comes to mend it. */
+const BURNS = 80;
 /** Shots at each end of a fight fly this far at most, tiles. */
 const BRAWL_ROOM = 2;
 
@@ -72,6 +76,7 @@ interface Bridge {
   planks: number;
   fell: number;
   heat: number;
+  off: boolean;
   tex: WebGLTexture | null;
 }
 
@@ -187,6 +192,7 @@ export class BridgePass {
       planks: 0,
       fell: 0,
       heat: 0,
+      off: false,
       tex: null,
     };
     this.bridges.set(u.id, b);
@@ -252,6 +258,7 @@ export class BridgePass {
       if (k !== null) this.fall(b, k);
       return;
     }
+    if (k !== null) this.hurt(b, k);
     const front = life.front();
     const heat = front === null ? 0 : this.heatOf(one, other, known);
     b.heat += (heat - b.heat) * 0.2;
@@ -283,6 +290,24 @@ export class BridgePass {
       great: known.great(),
       mine: by === me || foe === me ? known.army(me) : 0,
     });
+  }
+
+  /** Short circuits while an EMP missile keeps it off; fire, then welders,
+   *  on what was blown out of it. */
+  private hurt(b: Bridge, k: Kitchen): void {
+    const { tick } = this;
+    const { long } = b.life.room;
+    const off = (b.unit.disabledEnd ?? 0) > tick;
+    if (off) empLeft(k, ...this.spot(b, long * k.random()));
+    else if (b.off) empOver(k, ...this.spot(b, long / 2));
+    b.off = off;
+    const { holes } = b.life.standsNow;
+    if (holes === 0) return;
+    const since = tick - (b.unit.conversionStart ?? tick);
+    const side = k.random() < 0.5 ? -1 : 1;
+    const edge = this.spot(b, long / 2 + (side * holes * long) / 2 / PLANKS);
+    if (since < BURNS) smoulders(k, ...edge, 1 - since / BURNS);
+    else mends(k, ...edge);
   }
 
   /** Piers and planks that have just come down. */
@@ -408,7 +433,7 @@ export class BridgePass {
     gl.uniform4f(at("uWho"), life.near, life.far, life.out.who, life.back.who);
     const look = life.standsNow;
     gl.uniform1f(at("uLaid"), Math.min(look.steel, long) / PX);
-    gl.uniform1f(at("uGap"), look.broken === 3 ? (long * 0.17) / PX : 0);
+    gl.uniform1f(at("uGap"), look.broken === 3 ? (long * 0.15) / PX : 0);
     gl.uniform1f(at("uShut"), life.closed ? 1 : 0);
     gl.uniform1f(at("uShows"), life.shows(now));
     this.reach("uOut", life.reach(life.out));

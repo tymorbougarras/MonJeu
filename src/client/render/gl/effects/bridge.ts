@@ -98,12 +98,44 @@ export function middleSinks(
   }
 }
 
-/** A stump that smokes, a tick of it; `left`: 1 at first, 0 at the end. */
+/** What was hit burns, then smokes, a tick of it; `left`: 1 at first, 0 at
+ *  the end. */
 export function smoulders(
   k: Kitchen,
   x: number,
   y: number,
   left: number,
 ): void {
-  if (k.random() < 0.3 * left) smoke(k, x, y, 1, 0.9, 2.2);
+  const dice = () => k.random() / (0.35 + 0.65 * k.density);
+  if (dice() < 0.1 + 0.4 * left) smoke(k, x, y, 1, 1.2, 2.6);
+  if (left < 0.55 || dice() > left * 0.7) return;
+  k.particle({
+    x: x + between(k, -DECK, DECK),
+    y: y + between(k, -0.5, 0.5),
+    vx: between(k, -0.2, 0.5),
+    vz: between(k, 1, 2.6),
+    drag: 0.6,
+    life: between(k, 0.4, 0.8),
+    size: between(k, 0.5, 1.2),
+    ramp: Ramp.Fire,
+  });
+}
+
+/** Someone welds a new beam in place, a tick of it. */
+export function mends(k: Kitchen, x: number, y: number): void {
+  if (k.random() > 0.12 * k.density) return;
+  const n = count(k, 5, 2);
+  for (let i = 0; i < n; i++) {
+    k.particle({
+      x,
+      y,
+      vx: between(k, -2, 2),
+      vz: between(k, 0.6, 2.6),
+      gravity: 9,
+      delay: i * 0.05,
+      life: between(k, 0.25, 0.5),
+      size: 0.5,
+      ramp: Ramp.Spark,
+    });
+  }
 }
