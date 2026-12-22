@@ -1908,7 +1908,7 @@
       "esc": "Close everything, put the tool down",
       "g": "Hold: gather troops, aim, let go",
       "h": "Send the army back to the borders",
-      "menu": "Open the menu of what you point at",
+      "menu": "See all you can do on that spot: attack, make peace, build, send the fleet",
       "move": "Move the map",
       "pause": "Pause",
       "ratio": "Fewer or more troops per attack",
@@ -1921,6 +1921,8 @@
     "nations": {
       "idle": "After minute {minute}, a country that stopped growing becomes a prey. Standing still is losing.",
       "moods": "They sign no alliance: only strength speaks. Hover over a country to read its mood towards you.",
+      "peace": "At war, you can offer peace: right-click that country, then Peace. If it says yes, fighting, boats and bombs stop at once, and neither of you can attack the other for {minutes} minutes.",
+      "peace_when": "A country that is worn out, losing ground or caught in other wars says yes more easily. A far stronger one nearly always says no. The wheel tells you what it thinks before you ask.",
       "powers": "A few great powers, marked on their card, grow faster than the others. They are your rivals for the win.",
       "title": "The other countries"
     },
@@ -4908,6 +4910,7 @@
     "tip_gold": "You had {gold} gold unspent. Cities raise your troop ceiling and farms speed up recruitment: spend as soon as you can afford one.",
     "tip_leader": "The leader ran away with it. Open the goal at the top now and then, and strike the biggest country before it is out of reach.",
     "tip_moods": "Hover over your neighbours: their card tells which nation is eyeing you or wants revenge. Keep your army on that border.",
+    "tip_peace": "{count} countries were fighting you at once. Right-click one of them and offer peace, so you can face the others.",
     "tip_truce": "You fell right after the truce. During it, take all the free land you can and let your troops fill up: nations strike the weakest neighbour first.",
     "you_won": "You Won!",
     "your_team": "Your team won!",

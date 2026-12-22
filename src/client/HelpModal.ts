@@ -3,6 +3,7 @@ import {
   CARRIER_WAIT_SHARE,
   ENDGAME_MINUTE,
   ENDGAME_URANIUM_MINUTE,
+  PEACE_TICKS,
   PREY_FROM_MINUTE,
   SILO_RELOAD_SECONDS,
   SPAWN_PROTECTION_SECONDS,
@@ -191,6 +192,8 @@ export class HelpModal extends BaseModal {
       ])}
       ${this.chapter("nations", "nation", [
         this.say("nations.moods"),
+        this.say("nations.peace", { minutes: PEACE_TICKS / 600 }),
+        this.say("nations.peace_when"),
         this.say("nations.powers"),
         this.say("nations.idle", { minute: PREY_FROM_MINUTE }),
       ])}

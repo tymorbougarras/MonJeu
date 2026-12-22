@@ -360,7 +360,7 @@ export class WinModal extends LitElement implements Controller {
 
   // SovNation, solo: a death that explains itself. What the player held
   // just before it, who took the last of it, and what to try next time.
-  private lastAlive = { gold: 0n, cities: 0, peakTiles: 0 };
+  private lastAlive = { gold: 0n, cities: 0, peakTiles: 0, wars: 0 };
   private conquerorName: string | null = null;
   @state()
   private debrief: { tips: DebriefTip[] } | null = null;
@@ -698,6 +698,12 @@ export class WinModal extends LitElement implements Controller {
       if (this.game.ticks() / 10 - truceEnd < 120) {
         tips.push({ key: "win_modal.tip_truce" });
       }
+    }
+    if (died && this.lastAlive.wars >= 2) {
+      tips.push({
+        key: "win_modal.tip_peace",
+        params: { count: this.lastAlive.wars },
+      });
     }
     if (this.lastAlive.gold >= DEBRIEF_UNSPENT_GOLD) {
       tips.push({
@@ -1909,6 +1915,7 @@ export class WinModal extends LitElement implements Controller {
           this.lastAlive.peakTiles,
           myPlayer.numTilesOwned?.() ?? 0,
         ),
+        wars: myPlayer.diplomacy?.()?.wars.length ?? 0,
       };
     }
     // Read once: the death below and the win after it look at the same tick.
