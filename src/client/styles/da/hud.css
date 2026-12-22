@@ -2163,7 +2163,13 @@ body.in-game
     gap: 3px;
   }
 }
+/* Lower still, a country's card goes without the note on its land. */
 @media (min-width: 64rem) and (max-height: 700px) {
+  body.in-game .sov-hc-player ~ [data-terrain-note] {
+    display: none;
+  }
+}
+@media (min-width: 64rem) and (max-height: 760px) {
   body.in-game .sov-dock {
     padding: 6px 9px;
   }
