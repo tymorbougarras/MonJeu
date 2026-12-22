@@ -665,9 +665,14 @@ export function resourceIncome(player: {
 }
 
 /**
- * Whether a structure has levels: all but the defense post and resource
- * sites (a site's region caps how many there are, levels would bypass it).
+ * Whether a structure has levels: all but the defense post, the military
+ * bridge and resource sites (a site's region caps how many there are, levels
+ * would bypass it).
  */
 export function hasLevels(type: UnitType): boolean {
-  return type !== UnitType.DefensePost && !isResourceType(type);
+  return (
+    type !== UnitType.DefensePost &&
+    type !== UnitType.MilitaryBridge &&
+    !isResourceType(type)
+  );
 }

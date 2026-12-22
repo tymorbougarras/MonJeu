@@ -270,6 +270,10 @@ export class NationModernBehavior {
         const o = this.game.ownerID(buf[i]);
         if (o !== 0 && o !== me) ids.add(o);
       }
+      for (const far of this.game.crossings(tile)) {
+        const o = this.game.ownerID(far);
+        if (o !== 0 && o !== me) ids.add(o);
+      }
     }
     let best: Player | null = null;
     for (const id of [...ids].sort((a, b) => a - b)) {
@@ -293,6 +297,9 @@ export class NationModernBehavior {
   private enemySide(tile: TileRef, enemy: Player): TileRef | null {
     for (const n of this.game.neighbors(tile)) {
       if (this.game.owner(n) === enemy) return n;
+    }
+    for (const far of this.game.crossings(tile)) {
+      if (this.game.owner(far) === enemy) return far;
     }
     return null;
   }

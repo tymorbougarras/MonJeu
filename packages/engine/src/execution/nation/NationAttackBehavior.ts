@@ -38,6 +38,7 @@ import { TransportShipExecution } from "../TransportShipExecution";
 import { AiAttackBehavior, BoatRoute } from "../utils/AiAttackBehavior";
 import { planBotAttacks, walledInBots } from "./BotAnnexation";
 import { isGreatPower } from "./GreatPowers";
+import type { NationBridges } from "./NationBridges";
 import { NationEmojiBehavior } from "./NationEmojiBehavior";
 import type { Assault } from "./NationEmp";
 import { NationStance, preyBoldness } from "./NationStance";
@@ -151,6 +152,8 @@ export class NationAttackBehavior extends AiAttackBehavior {
   private plannedTiles = 0;
   // Only set during a maybeAttack call: the attack on a country it ordered
   private assault: Assault | null = null;
+  // Only set during a maybeAttack call: how it throws bridges
+  private bridges: NationBridges | null = null;
 
   constructor(
     random: PseudoRandom,
@@ -190,14 +193,16 @@ export class NationAttackBehavior extends AiAttackBehavior {
     this.borders = null;
     this.plannedTiles = 0;
     this.assault = null;
+    this.bridges = null;
     this.botAttackTroopsSent = s.botAttackTroopsSent;
     this.followedLandings = s.followedLandings.map((i) => r.attack(i));
   }
 
   /** Attacks if it wants to; returns the attack on a country it ordered, if any. */
-  maybeAttack(): Assault | null {
+  maybeAttack(bridges: NationBridges | null = null): Assault | null {
     const routes = new Map<Player, BoatRoute | null>();
     this.boatRoutes = routes;
+    this.bridges = bridges;
     this.assault = null;
     let landFront = false;
     try {
@@ -208,6 +213,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       this.heldBack = [];
       this.borders = null;
       this.boatRoutes = null;
+      this.bridges = null;
     }
     this.clearBlockedLane(routes, landFront);
     const assault = this.assault;
@@ -278,6 +284,8 @@ export class NationAttackBehavior extends AiAttackBehavior {
       (o) => this.player.isPeacefulWith(o) && !this.player.isFriendly(o),
     );
 
+    if (this.crossNewBridge()) return;
+
     // Attack TerraNullius but not nuked territory (direct border or across a river)
     const hasNonNukedTerraNullius =
       borderHasNonNukedTerraNullius ||
@@ -299,6 +307,23 @@ export class NationAttackBehavior extends AiAttackBehavior {
     }
 
     this.attackBestTarget(borderingEnemies);
+  }
+
+  // The bridge we threw is open: the attack it was for goes over it
+  private crossNewBridge(): boolean {
+    if (this.bridges === null) return false;
+    for (const target of this.bridges.justOpenedTo()) {
+      if (
+        this.player.isPeacefulWith(target) ||
+        !(this.stance.atWarWith(target) || this.shouldAttack(target))
+      ) {
+        continue;
+      }
+      if (this.sendLandAttack(target, () => this.warTroops(target), target)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   // Our land neighbors with the borders we share, and whether we border free land that isn't nuked
@@ -331,6 +356,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     // forEach, not for..of: TileSet.values() is a generator.
     this.player.borderTiles().forEach((t) => {
       this.game.forEachNeighbor(t, visit);
+      for (const far of this.game.crossings(t)) visit(far);
     });
     return { borders, freeLand };
   }
@@ -1716,6 +1742,12 @@ export class NationAttackBehavior extends AiAttackBehavior {
 
   // A beachhead boat is cheap enough to risk past a warship, one at a time
   protected override sendBoatAttack(target: Player): boolean {
+    // Over a narrow water, a bridge now and then: the attack follows once it is open
+    const bridged = this.bridges?.throwTo(target, () => ({
+      ours: this.shoreTiles(this.player),
+      theirs: this.shoreTiles(target),
+    }));
+    if (bridged === true) return true;
     if (!this.landsBeachheads()) return super.sendBoatAttack(target);
     const route = this.boatRoute(target);
     if (route === null) return false;

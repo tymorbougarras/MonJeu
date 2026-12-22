@@ -261,6 +261,9 @@ export enum UnitType {
   // The smallest missile, from any building, carrier or submarine: breaks
   // nothing, but what it hits stops working for a while (EmpRules.ts).
   EmpMissile = "EMP Missile",
+  // Thrown from a coast to another over a narrow water (BridgeRules.ts): the
+  // two banks then touch, for its owner and for everyone else.
+  MilitaryBridge = "Military Bridge",
 }
 
 /** SovNation: the steps of a landing under a carrier (LandingExecution). */
@@ -317,6 +320,7 @@ export const Structures = unitTypeGroup([
   UnitType.Fishery,
   UnitType.RareEarthMine,
   UnitType.LumberCamp,
+  UnitType.MilitaryBridge,
 ] as const);
 
 export const BuildMenus = unitTypeGroup([
@@ -438,6 +442,8 @@ export interface BuildableUnit {
   ghostRailPaths: TileRef[][];
   /** EMP missile only: what it would hit, or why none leaves. */
   emp?: EmpAim;
+  /** SovNation: the military bridge a click there would throw, or why none. */
+  bridge?: BridgeAim;
 }
 
 /** SovNation: why no EMP missile can be sent at a spot (engine's EmpShot). */
@@ -458,6 +464,29 @@ export interface EmpAim {
   block: EmpBlock | null;
   /** Tick from which the block is over, 0 when that is not known. */
   until: Tick;
+}
+
+/** SovNation: why no military bridge goes up at a spot (BridgeRules). */
+export type BridgeBlock =
+  /** No coast of ours near the click. */
+  | "no_bank"
+  /** The nearest land across is too far away. */
+  | "too_wide"
+  /** Our coast there is taken by other buildings. */
+  | "crowded"
+  /** The land across is ours too, or an ally's. */
+  | "own"
+  | "ally"
+  /** At peace with the country across. */
+  | "peace"
+  /** Another continent: it takes a carrier, as a landing does. */
+  | "carrier";
+
+export interface BridgeAim {
+  /** Its two ends: our bank, and the land across (null when it is blocked). */
+  near: TileRef | null;
+  far: TileRef | null;
+  block: BridgeBlock | null;
 }
 
 // Total price of buying `amount` of a buildable in one intent. Upgrades use

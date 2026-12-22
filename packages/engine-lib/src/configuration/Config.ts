@@ -27,6 +27,7 @@ import {
   TROOP_REGEN_MULT,
   endgameOpensAtSeconds,
 } from "../game/Balance";
+import { BRIDGE_BUILD_TICKS } from "../game/BridgeRules";
 import { hasPolarClimate } from "../game/Climate";
 import { DoomsdayClockSpeed } from "../game/DoomsdayClock";
 import { assertNever } from "../Util";
@@ -306,6 +307,11 @@ export class Config {
         info = {
           constructionDuration: this.instantBuild() ? 0 : 6 * 10,
           upgradable: true,
+        };
+        break;
+      case UnitType.MilitaryBridge:
+        info = {
+          constructionDuration: this.instantBuild() ? 0 : BRIDGE_BUILD_TICKS,
         };
         break;
       case UnitType.SAMLauncher:

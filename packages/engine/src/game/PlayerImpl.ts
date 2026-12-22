@@ -88,6 +88,7 @@ import type {
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
 import { AttackImpl } from "./AttackImpl";
+import { bridgeAim } from "./Bridges";
 import {
   Alliance,
   AllianceRequest,
@@ -684,6 +685,9 @@ export class PlayerImpl implements Player {
           return true;
         }
       }
+      for (const far of map.crossings(border)) {
+        if (map.ownerID(far) === otherID) return true;
+      }
     }
     return false;
   }
@@ -703,6 +707,7 @@ export class PlayerImpl implements Player {
   private nearbyMemo: {
     version: number;
     waterVersion: number;
+    crossingVersion: number;
     result: (Player | TerraNullius)[];
   } | null = null;
 
@@ -715,15 +720,17 @@ export class PlayerImpl implements Player {
     // map's waterVersion() is a second key, which every conversion advances.
     const version = this.mg.territoryVersion();
     const waterVersion = this.mg.map().waterVersion();
+    const crossingVersion = this.mg.map().crossingVersion();
     if (
       this.nearbyMemo !== null &&
       this.nearbyMemo.version === version &&
-      this.nearbyMemo.waterVersion === waterVersion
+      this.nearbyMemo.waterVersion === waterVersion &&
+      this.nearbyMemo.crossingVersion === crossingVersion
     ) {
       return this.nearbyMemo.result.slice();
     }
     const result = this.computeNearby();
-    this.nearbyMemo = { version, waterVersion, result };
+    this.nearbyMemo = { version, waterVersion, crossingVersion, result };
     return result.slice();
   }
 
@@ -746,6 +753,7 @@ export class PlayerImpl implements Player {
     };
     for (const border of this.borderTiles()) {
       map.forEachNeighbor(border, visit);
+      for (const far of map.crossings(border)) visit(far);
     }
     for (const n of this.shoreReachableNeighbors()) {
       ns.add(n);
@@ -1749,6 +1757,9 @@ export class PlayerImpl implements Player {
         ...(u === UnitType.EmpMissile && tile !== null && !inSpawnPhase
           ? { emp: empAim(mg, this, tile) }
           : {}),
+        ...(u === UnitType.MilitaryBridge && tile !== null && !inSpawnPhase
+          ? { bridge: bridgeAim(mg, this, tile) }
+          : {}),
       };
     }
 
@@ -1802,6 +1813,8 @@ export class PlayerImpl implements Player {
         const shot = planEmpShot(this.mg, this, targetTile);
         return "launcher" in shot ? shot.launcher.tile() : false;
       }
+      case UnitType.MilitaryBridge:
+        return bridgeAim(this.mg, this, targetTile).near ?? false;
       case UnitType.Shell:
       case UnitType.SAMMissile:
         return targetTile;
@@ -2231,7 +2244,7 @@ export class PlayerImpl implements Player {
           manhattanDistFN(tile, 200),
         ),
         (t) => {
-          for (const n of this.mg.neighbors(t)) {
+          for (const n of [...this.mg.neighbors(t), ...this.mg.crossings(t)]) {
             if (this.mg.owner(n) === this) {
               foundBorder = true;
               return false;

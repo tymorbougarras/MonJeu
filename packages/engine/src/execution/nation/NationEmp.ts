@@ -230,6 +230,11 @@ export class NationEmp {
     });
   }
 
+  /** An enemy attacks over `bridge`: closes it. */
+  closeBridge(bridge: Unit): boolean {
+    return this.canPay(1) && this.fire([bridge]);
+  }
+
   /**
    * Fires all it takes to switch off every one of `targets`, which belong to
    * one country, or nothing.

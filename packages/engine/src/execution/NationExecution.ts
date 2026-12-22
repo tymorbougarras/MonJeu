@@ -35,6 +35,7 @@ import type {
 } from "../snapshot/SnapshotContext";
 import { isGreatPower, POWER_GOLD, POWER_TROOPS } from "./nation/GreatPowers";
 import { NationAttackBehavior } from "./nation/NationAttackBehavior";
+import { NationBridges } from "./nation/NationBridges";
 import { NationEmojiBehavior } from "./nation/NationEmojiBehavior";
 import { NationEmp } from "./nation/NationEmp";
 import { NationMIRVBehavior } from "./nation/NationMIRVBehavior";
@@ -293,7 +294,15 @@ export class NationExecution implements Execution {
       this.player,
       this.structureBehavior.savings,
     );
-    const assault = this.attackBehavior.maybeAttack();
+    const bridges = new NationBridges(
+      this.random,
+      this.mg,
+      this.player,
+      this.structureBehavior.savings,
+      emp,
+    );
+    bridges.defend();
+    const assault = this.attackBehavior.maybeAttack(bridges);
     if (assault !== null) emp.openAttack(assault);
     this.warshipBehavior.counterWarshipInfestation();
     this.warshipBehavior.answerCarriers();
