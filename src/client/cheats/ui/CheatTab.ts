@@ -15,7 +15,7 @@ export abstract class CheatTab extends LitElement {
   @property({ attribute: false }) tools!: CheatTools;
   @property({ attribute: false }) travel!: TimeTravel;
   @property({ attribute: false }) picks!: Picks;
-  @property({ attribute: false }) pick!: (some: Partial<Picks>) => void;
+  @property({ attribute: false }) keep!: (some: Partial<Picks>) => void;
 
   /** Ticks between two redraws while the game runs, 0 for none. */
   protected readonly beat: number = 0;
@@ -42,6 +42,12 @@ export abstract class CheatTab extends LitElement {
     for (const off of this.offs) off();
     this.offs = [];
     super.disconnectedCallback();
+  }
+
+  /** Known here at once: the console only hands them back at its next draw. */
+  protected pick(some: Partial<Picks>): void {
+    this.picks = { ...this.picks, ...some };
+    this.keep(some);
   }
 
   protected onBeat(): void {

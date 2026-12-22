@@ -15,6 +15,7 @@ import {
 } from "@sovnation/engine-api/game/GameUpdates";
 import { AllPlayersStats, GameConfig } from "@sovnation/engine-api/Schemas";
 import { CHEAT_FULL_TROOPS } from "@sovnation/engine-lib/configuration/Config";
+import { EngineConfig } from "@sovnation/engine/configuration/EngineConfig";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import {
   CHEAT_FULL_GOLD,
@@ -39,12 +40,16 @@ let ann: Player;
 let bob: Player;
 
 /** Three countries side by side: the person, then two nations. */
-async function world(config: Partial<GameConfig> = {}): Promise<void> {
-  game = await setup("big_plains", config, [
+async function world(
+  config: Partial<GameConfig> = {},
+  rules?: typeof EngineConfig,
+): Promise<void> {
+  const people = [
     playerInfo("me", PlayerType.Human),
     playerInfo("ann", PlayerType.Nation),
     playerInfo("bob", PlayerType.Nation),
-  ]);
+  ];
+  game = await setup("big_plains", config, people, undefined, rules);
   [me, ann, bob] = ["me", "ann", "bob"].map((id) => game.player(id));
   const width = 30;
   [me, ann, bob].forEach((p, i) => {
@@ -112,6 +117,14 @@ describe("the test panel's orders", () => {
     expect(order({ do: "gold", player: "nobody", amount: 1 })).toBe(
       "no_player",
     );
+  });
+
+  test("a huge army given to a small country stays, conquests on top", () => {
+    order({ do: "troops", player: "ann", amount: 5e6, exact: true });
+    expect(game.config().maxTroops(ann)).toBeGreaterThanOrEqual(5e6);
+    ann.addTroops(2_000);
+    run(20);
+    expect(ann.troops()).toBeGreaterThan(4.9e6);
   });
 
   test("endless gold and troops fill up again, for whom they are on", () => {
@@ -303,6 +316,18 @@ describe("the test panel's orders", () => {
     expect(silo.missileTimerQueue()).toHaveLength(0);
   });
 
+  test("the truce that opens a game can be lifted, and put back", async () => {
+    // The real rules: the tests' own know no truce.
+    await world({}, EngineConfig);
+    expect(ann.canAttackPlayer(me)).toBe(false);
+    order({ do: "rules", rules: { noTruce: true } });
+    expect(game.isSpawnImmunityActive()).toBe(false);
+    expect(ann.canAttackPlayer(me)).toBe(true);
+    expect(me.canAttackPlayer(ann)).toBe(true);
+    order({ do: "rules", rules: {} });
+    expect(ann.canAttackPlayer(me)).toBe(false);
+  });
+
   test("war, peace, alliance and betrayal on order", () => {
     const pact = (p: "war" | "peace" | "alliance" | "betray" | "offer") =>
       order({ do: "pact", a: "ann", b: "bob", pact: p });
@@ -369,6 +394,24 @@ describe("the test panel's orders", () => {
     ).toBe(null);
     run(5);
     expect(ann.units(UnitType.MIRV)).toHaveLength(1);
+  });
+
+  test("an order to attack who can't be attacked says so", () => {
+    const strike = () =>
+      order({
+        do: "attack",
+        player: "ann",
+        attack: "attack",
+        tile: at(15, 30),
+        share: 0.5,
+        count: 1,
+      });
+    order({ do: "rules", rules: { invincible: "me" } });
+    expect(strike()).toBe("shielded");
+    order({ do: "rules", rules: { aggro: "nobody" } });
+    expect(strike()).toBe("shielded");
+    order({ do: "rules", rules: {} });
+    expect(strike()).toBe(null);
   });
 
   test("the difficulty changes in the middle of a game", () => {

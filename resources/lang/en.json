@@ -582,8 +582,8 @@
     "event_anywhere": "At random",
     "event_here": "Where I click",
     "eyes": {
-      "all_off": "All off",
-      "all_on": "All on",
+      "all_off": "Switch all off",
+      "all_on": "Switch all on",
       "numbers": "True numbers",
       "numbers_hint": "Gold, troops and limit of each country, on the map.",
       "numbers_line": "{gold} gold · {troops} / {most}",
@@ -613,7 +613,7 @@
     "frozen_some": "{count, plural, one {# country is frozen.} other {# countries are frozen.}}",
     "go_see": "Go and see",
     "gold_given": "{name} receives {amount} gold.",
-    "gold_set": "{name} now has {amount} gold.",
+    "gold_set": "{name}: {amount} gold.",
     "great_power": "Great power",
     "group": {
       "ahead": "Jump ahead",
@@ -673,6 +673,8 @@
     "more": "More",
     "nation": "Nation",
     "no_country_found": "No country by that name.",
+    "no_truce": "No truce",
+    "no_truce_hint": "Everyone may attack from the very start of the game.",
     "nobody": "nobody",
     "nobody_land": "Nobody (free land)",
     "nothing_picked": "Click a building, a ship or a plane on the map.",
@@ -758,7 +760,8 @@
       "no_unit": "Nothing to change here.",
       "no_way": "No way leads there.",
       "own_land": "This is its own land.",
-      "same": "Choose two different countries.",
+      "same": "It is the same country: choose another one.",
+      "shielded": "The target can't be attacked: a cheat protects it.",
       "spawning": "The game has to begin first.",
       "taken": "There is no room left here."
     },
@@ -778,7 +781,8 @@
       "unreadable": "No game can be read in this file.",
       "working": "Making the file…"
     },
-    "reset": "Back to normal",
+    "reset": "All off",
+    "reset_hint": "Put everything back to normal",
     "restart_failed": "The game could not be reopened.",
     "revive": "Start again somewhere else",
     "revive_alive_hint": "Your country gets a new home where you click.",
@@ -789,8 +793,9 @@
     "said": {
       "edited": "{edit}: {unit}.",
       "event": "{name}: it is on its way.",
+      "massing": "{name} gathers its troops at the border, then attacks.",
       "ordered": "{order}: order given to {name}.",
-      "placed": "{unit}: placed for {name}."
+      "placed": "{unit} in place for {name}."
     },
     "search_country": "Search for a country",
     "shelf": {
@@ -954,7 +959,7 @@
     },
     "tribe": "Tribe",
     "troops_sent": "Troops sent",
-    "troops_set": "The troops of {name} are changed.",
+    "troops_set": "{name}: {amount} troops.",
     "unfold": "Open the window",
     "way": {
       "edit": "Change",

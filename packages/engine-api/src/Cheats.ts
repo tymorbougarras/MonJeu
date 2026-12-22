@@ -50,6 +50,8 @@ export const CheatRulesSchema = z.object({
   invincible: CheatWhoSchema.optional(),
   /** The player builds anywhere at home, lands and sails anywhere. */
   lawless: z.boolean().optional(),
+  /** The truce that opens the game is over: anyone may attack anyone. */
+  noTruce: z.boolean().optional(),
   /** Nations and tribes that no longer do anything. */
   frozen: zb
     .union([z.literal("all"), z.array(PlayerRef).max(1000)], {
@@ -204,6 +206,7 @@ export const CHEAT_REFUSALS = [
   "taken",
   "no_unit",
   "own_land",
+  "shielded",
   "no_target",
   "no_way",
   "no_coast",

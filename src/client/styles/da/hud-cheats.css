@@ -295,6 +295,7 @@ cheat-panel {
   font-weight: 700;
   color: var(--da-acc);
   background: var(--da-acc-soft);
+  white-space: nowrap;
   border-radius: var(--da-radius-ctl);
   animation: var(--da-anim-pop);
 }

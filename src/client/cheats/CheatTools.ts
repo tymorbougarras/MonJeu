@@ -302,10 +302,15 @@ export class CheatTools {
             share: tool.share,
             count: tool.count,
           },
-          translateText("cheat_panel.said.ordered", {
-            order: translateText(`cheat_panel.attack.${tool.attack}`),
-            name: this.nameOf(tool.player),
-          }),
+          tool.attack === "attack"
+            ? // It masses at the border first, as in any game.
+              translateText("cheat_panel.said.massing", {
+                name: this.nameOf(tool.player),
+              })
+            : translateText("cheat_panel.said.ordered", {
+                order: translateText(`cheat_panel.attack.${tool.attack}`),
+                name: this.nameOf(tool.player),
+              }),
         );
         return;
       case "event":

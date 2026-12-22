@@ -183,7 +183,7 @@ export class MeTab extends CheatTab {
 
   private freedoms(): TemplateResult {
     const { desk } = this;
-    const { lawless, autoplay } = desk.cheats;
+    const { lawless, autoplay, noTruce } = desk.cheats;
     const said = (on: boolean, name: string) =>
       translateText(
         on ? "cheat_panel.switched_on.me" : "cheat_panel.switched_off",
@@ -203,6 +203,20 @@ export class MeTab extends CheatTab {
               said(!lawless, translateText("cheat_panel.lawless")),
             ),
         ),
+        // Once it is over by itself, there is nothing left to lift.
+        noTruce === true || desk.game.isSpawnImmunityActive()
+          ? flip(
+              "hourglass",
+              translateText("cheat_panel.no_truce"),
+              translateText("cheat_panel.no_truce_hint"),
+              noTruce === true,
+              () =>
+                desk.setRules(
+                  { ...desk.cheats, noTruce: !noTruce },
+                  said(!noTruce, translateText("cheat_panel.no_truce")),
+                ),
+            )
+          : nothing,
         flip(
           "player-type",
           translateText("cheat_panel.autoplay"),

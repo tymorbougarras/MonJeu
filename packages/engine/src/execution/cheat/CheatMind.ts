@@ -50,7 +50,7 @@ function thoughts(mg: Game, player: Player): NationMind["thinks"] {
     .filter((p) => p !== player && p.type() !== PlayerType.Bot)
     .map((p) => ({
       player: p.smallID(),
-      atWar: stance.atWarWith(p),
+      atWar: stance.atWarWith(p) || mg.wars().atWar(player, p),
       grudge: stance.grudge(p),
       fear: Math.min(1, stance.fear(p)),
     }))

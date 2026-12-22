@@ -5,7 +5,7 @@ import {
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import { translateText } from "../../Utils";
+import { formatPercentage, translateText } from "../../Utils";
 import type { PlayerView } from "../../view";
 import type { CheatDesk } from "../CheatDesk";
 import type { CheatTools } from "../CheatTools";
@@ -31,8 +31,7 @@ export function countryMark(p: PlayerView): TemplateResult {
 export function countryNote(p: PlayerView, desk: CheatDesk): string {
   if (p === desk.me()) return translateText("cheat_panel.you");
   const land = desk.game.numLandTiles() - desk.game.numTilesWithFallout();
-  const share = (100 * p.numTilesOwned()) / Math.max(1, land);
-  return `${share.toLocaleString(undefined, { maximumFractionDigits: 1 })} %`;
+  return formatPercentage(p.numTilesOwned() / Math.max(1, land));
 }
 
 /** Without accents, for the search. */

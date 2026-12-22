@@ -20,6 +20,7 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import type { ClientID, GameStartInfo } from "@sovnation/engine-api/Schemas";
+import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
 import type { EventBus } from "@sovnation/shared/EventBus";
 import { takeGameSave } from "../GameSave";
 import { ReplaySpeedChangeEvent, StepTurnsEvent } from "../InputHandler";
@@ -200,6 +201,7 @@ export class CheatDesk {
    * it refuses is said in every case. Resolves with the refusal, or null.
    */
   order(order: CheatOrder, done: string | null): Promise<CheatRefusal | null> {
+    if (makesWar(order)) this.endTruce();
     return new Promise((settle) => {
       this.waiting.push({ kind: order.do, done, settle });
       this.place.eventBus.emit(new SendCheatOrderEvent(order));
@@ -212,10 +214,19 @@ export class CheatDesk {
     return this.rules;
   }
 
+  /** Under the truce that opens a game, an order to attack would do nothing. */
+  private endTruce(): void {
+    if (!this.game.isSpawnImmunityActive()) return;
+    this.setRules({ ...this.rules, noTruce: true });
+  }
+
   /** The new switches, on both copies of the rules: here and the engine. */
   setRules(next: CheatRules, done: string | null = null): void {
-    this.rules = tidy(next);
     const { game } = this.place;
+    if (next.aggro === "everyone" && game.isSpawnImmunityActive()) {
+      next = { ...next, noTruce: true };
+    }
+    this.rules = tidy(next);
     const none = Object.keys(this.rules).length === 0;
     game.config().setCheats(none ? undefined : this.rules);
     void this.order({ do: "rules", rules: this.rules }, done);
@@ -285,6 +296,7 @@ export class CheatDesk {
     const flag = (id: keyof CheatRules, key: string) =>
       on.push({ id, text: translateText(key), off: off({ [id]: undefined }) });
     if (r.lawless) flag("lawless", "cheat_panel.lawless");
+    if (r.noTruce) flag("noTruce", "cheat_panel.no_truce");
     if (r.autoplay) flag("autoplay", "cheat_panel.autoplay");
     if (r.frozen === "all") flag("frozen", "cheat_panel.chip.frozen_all");
     else if ((r.frozen?.length ?? 0) > 0) {
@@ -320,11 +332,11 @@ export class CheatDesk {
   // --------------------------------------------------------- gold and troops
 
   giveGold(p: PlayerView, amount: number, exact = false): void {
-    // Scripts that drive the game press the old button for 10 M.
     void this.order(
       { do: "gold", player: p.id(), amount, ...(exact ? { exact } : {}) },
       translateText(exact ? "cheat_panel.gold_set" : "cheat_panel.gold_given", {
         name: p.displayName(),
+        amount: renderNumber(amount),
       }),
     );
     playCue("state/gold");
@@ -339,7 +351,10 @@ export class CheatDesk {
     }
     void this.order(
       { do: "troops", player: p.id(), amount: troops, exact: true },
-      translateText("cheat_panel.troops_set", { name: p.displayName() }),
+      translateText("cheat_panel.troops_set", {
+        name: p.displayName(),
+        amount: renderTroops(troops),
+      }),
     );
     this.changed();
   }
@@ -501,4 +516,12 @@ export function tidy(rules: CheatRules): CheatRules {
         v !== undefined && v !== false && !(Array.isArray(v) && v.length === 0),
     ),
   ) as CheatRules;
+}
+
+function makesWar(order: CheatOrder): boolean {
+  return (
+    order.do === "attack" ||
+    (order.do === "pact" && order.pact === "war") ||
+    (order.do === "crowd" && order.crowd !== "ships")
+  );
 }

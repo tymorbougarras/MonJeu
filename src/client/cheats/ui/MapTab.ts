@@ -38,8 +38,8 @@ const WAY_ICONS: Record<MapWay, OfIconName> = {
 
 const EDIT_ICONS: Record<Picks["edit"], OfIconName> = {
   inspect: "search",
-  level_up: "upgrade",
-  level_down: "chevron-down",
+  level_up: "plus",
+  level_down: "minus",
   heal: "heart",
   hurt: "warning",
   reload: "cycle",
@@ -53,14 +53,6 @@ const CROWD_ICONS: Record<CheatCrowd, OfIconName> = {
   wars: "sword",
   bombs: "atom-bomb",
 };
-
-/** Units that don't get better: only their number counts. */
-const ONE_LEVEL: ReadonlySet<UnitType> = new Set([
-  UnitType.Warship,
-  UnitType.Submarine,
-  UnitType.AircraftCarrier,
-  UnitType.Bomber,
-]);
 
 /** "The map": what a click there does. */
 @customElement("cheat-tab-map")
@@ -125,7 +117,7 @@ export class MapTab extends CheatTab {
       case "place": {
         const player = this.known(p.placeFor) ?? mine;
         if (player === null) return null;
-        const level = ONE_LEVEL.has(p.unit) ? 1 : p.level;
+        const level = this.levels(p.unit) ? p.level : 1;
         const { unit, count } = p;
         return { kind: "place", player, unit, level, count };
       }
@@ -147,6 +139,11 @@ export class MapTab extends CheatTab {
       case "fill":
         return null;
     }
+  }
+
+  /** Some only count by their number. */
+  private levels(unit: UnitType): boolean {
+    return this.desk.game.config().unitInfo(unit).upgradable === true;
   }
 
   private known(id: string | null): string | null {
@@ -205,14 +202,14 @@ export class MapTab extends CheatTab {
       ${sheet([
         html`<div class="ct-steppers">
           ${
-            ONE_LEVEL.has(p.unit)
-              ? nothing
-              : stepper(
+            this.levels(p.unit)
+              ? stepper(
                   translateText("cheat_panel.level_word"),
                   p.level,
                   { min: 1, max: 50 },
                   (level) => this.choose({ level }),
                 )
+              : nothing
           }
           ${stepper(
             translateText("cheat_panel.number_word"),

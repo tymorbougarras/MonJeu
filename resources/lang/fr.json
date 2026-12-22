@@ -496,8 +496,8 @@
     "event_anywhere": "Au hasard",
     "event_here": "Là où je clique",
     "eyes": {
-      "all_off": "Tout éteindre",
-      "all_on": "Tout allumer",
+      "all_off": "Tout cacher",
+      "all_on": "Tout montrer",
       "numbers": "Vrais chiffres",
       "numbers_hint": "Or, troupes et limite de chaque pays, sur la carte.",
       "numbers_line": "{gold} d'or · {troops} / {most}",
@@ -527,7 +527,7 @@
     "frozen_some": "{count, plural, one {# pays est gelé.} other {# pays sont gelés.}}",
     "go_see": "Aller voir",
     "gold_given": "{name} reçoit {amount} d'or.",
-    "gold_set": "{name} a maintenant {amount} d'or.",
+    "gold_set": "{name} : {amount} d'or.",
     "great_power": "Grande puissance",
     "group": {
       "ahead": "Sauter dans le temps",
@@ -587,6 +587,8 @@
     "more": "Plus",
     "nation": "Nation",
     "no_country_found": "Aucun pays de ce nom.",
+    "no_truce": "Sans trêve",
+    "no_truce_hint": "On peut s'attaquer dès le début de la partie.",
     "nobody": "personne",
     "nobody_land": "Personne (terre libre)",
     "nothing_picked": "Cliquez sur un bâtiment, un bateau ou un avion de la carte.",
@@ -672,7 +674,8 @@
       "no_unit": "Rien à modifier ici.",
       "no_way": "Aucun chemin n'y mène.",
       "own_land": "C'est sa propre terre.",
-      "same": "Choisissez deux pays différents.",
+      "same": "C'est le même pays : choisissez-en un autre.",
+      "shielded": "La cible est protégée par une triche.",
       "spawning": "Il faut d'abord que la partie commence.",
       "taken": "Il n'y a plus de place ici."
     },
@@ -692,7 +695,8 @@
       "unreadable": "Aucune partie lisible dans ce fichier.",
       "working": "Création du fichier…"
     },
-    "reset": "Tout remettre à la normale",
+    "reset": "Tout éteindre",
+    "reset_hint": "Tout remettre à la normale",
     "restart_failed": "La partie n'a pas pu être rouverte.",
     "revive": "Repartir d'ailleurs",
     "revive_alive_hint": "Votre pays reçoit une nouvelle terre là où vous cliquez.",
@@ -703,8 +707,9 @@
     "said": {
       "edited": "{edit} : {unit}.",
       "event": "{name} : c'est parti.",
+      "massing": "{name} rassemble ses troupes à la frontière, puis attaque.",
       "ordered": "{order} : ordre donné à {name}.",
-      "placed": "{unit} : posé pour {name}."
+      "placed": "{unit} en place pour {name}."
     },
     "search_country": "Chercher un pays",
     "shelf": {
@@ -868,7 +873,7 @@
     },
     "tribe": "Tribu",
     "troops_sent": "Troupes envoyées",
-    "troops_set": "Les troupes de {name} sont changées.",
+    "troops_set": "{name} : {amount} soldats.",
     "unfold": "Ouvrir la fenêtre",
     "way": {
       "edit": "Modifier",

@@ -400,6 +400,7 @@ export class CheatConsole extends LitElement {
       <button
         type="button"
         class="ct-reset"
+        title=${translateText("cheat_panel.reset_hint")}
         @click=${() => {
           this.desk.reset();
           this.desk.eyes.set([]);
@@ -420,7 +421,7 @@ export class CheatConsole extends LitElement {
           .tools=${tools}
           .travel=${travel}
           .picks=${picks}
-          .pick=${pick}
+          .keep=${pick}
         ></cheat-tab-me>`;
       case "map":
         return html`<cheat-tab-map
@@ -428,7 +429,7 @@ export class CheatConsole extends LitElement {
           .tools=${tools}
           .travel=${travel}
           .picks=${picks}
-          .pick=${pick}
+          .keep=${pick}
         ></cheat-tab-map>`;
       case "nations":
         return html`<cheat-tab-nations
@@ -436,7 +437,7 @@ export class CheatConsole extends LitElement {
           .tools=${tools}
           .travel=${travel}
           .picks=${picks}
-          .pick=${pick}
+          .keep=${pick}
         ></cheat-tab-nations>`;
       case "time":
         return html`<cheat-tab-time
@@ -444,7 +445,7 @@ export class CheatConsole extends LitElement {
           .tools=${tools}
           .travel=${travel}
           .picks=${picks}
-          .pick=${pick}
+          .keep=${pick}
         ></cheat-tab-time>`;
       case "show":
         return html`<cheat-tab-show
@@ -452,7 +453,7 @@ export class CheatConsole extends LitElement {
           .tools=${tools}
           .travel=${travel}
           .picks=${picks}
-          .pick=${pick}
+          .keep=${pick}
         ></cheat-tab-show>`;
       case "tools":
         return html`<cheat-tab-tools
@@ -460,7 +461,7 @@ export class CheatConsole extends LitElement {
           .tools=${tools}
           .travel=${travel}
           .picks=${picks}
-          .pick=${pick}
+          .keep=${pick}
         ></cheat-tab-tools>`;
     }
   }

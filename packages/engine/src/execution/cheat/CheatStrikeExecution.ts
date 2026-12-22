@@ -101,7 +101,11 @@ export class CheatStrikeExecution implements Execution {
     }
     const owner = mg.owner(this.dst);
     const target = owner.isPlayer() ? (owner as Player) : null;
-    if (target !== null) this.breakTies(mg, target);
+    if (target !== null) {
+      // Another switch of the panel holds the attack back: better said.
+      if (mg.config().cheatShields(target, p)) return "shielded";
+      this.breakTies(mg, target);
+    }
     switch (this.attack) {
       case "attack":
         return this.prepareAttack(mg, target);

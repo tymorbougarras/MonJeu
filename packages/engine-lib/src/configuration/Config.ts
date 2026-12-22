@@ -188,10 +188,14 @@ export class Config {
     };
   }
   spawnImmunityDuration(): Tick {
-    return this._gameConfig.spawnImmunityDuration ?? SPAWN_PROTECTION_TICKS;
+    return this.truceTicks();
   }
   // SovNation: nations get the same start protection as players.
   nationSpawnImmunityDuration(): Tick {
+    return this.truceTicks();
+  }
+  private truceTicks(): Tick {
+    if (this.cheats()?.noTruce === true) return 0;
     return this._gameConfig.spawnImmunityDuration ?? SPAWN_PROTECTION_TICKS;
   }
   hasExtendedSpawnImmunity(): boolean {
@@ -713,7 +717,9 @@ export class Config {
     if (held > max) {
       // A city stopped for a moment by a missile or a bomb takes in nobody
       // new, but those it houses stay: only what it lost for good leaves.
-      max = this.troopCap(player, this.cityLevels(player, true));
+      const housed = this.troopCap(player, this.cityLevels(player, true));
+      // `max` itself where a cheat holds it above what the land feeds.
+      max = Math.max(max, housed);
       if (held <= max) return 0;
     }
 
