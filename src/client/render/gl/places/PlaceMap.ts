@@ -7,6 +7,7 @@
  */
 
 import { dice } from "./Dice";
+import { Estate } from "./Estate";
 import { material } from "./Paints";
 import { PX, picture } from "./PlaceAtlas";
 import {
@@ -25,7 +26,9 @@ import {
   spotOf,
   type Thing,
 } from "./Plan";
-import { Town } from "./Town";
+import { STYLES } from "./Styles";
+import { heartSeed, Town } from "./Town";
+import { WORKS } from "./Works";
 
 /** Side of a square, tiles. */
 export const SQUARE = 48;
@@ -63,6 +66,15 @@ interface Known {
   /** To be tended, not before then. */
   due: number;
   pride: string;
+}
+
+/** A building that follows the cursor. */
+export interface Planned {
+  type: string;
+  x: number;
+  y: number;
+  owner: number;
+  allowed: boolean;
 }
 
 export interface Bounds {
@@ -351,8 +363,9 @@ export class PlaceMap implements Stage {
   private tend(known: Known, now: number): void {
     const { site } = known;
     if (known.place === null) {
-      if (site.type !== CITY) return;
-      known.place = new Town(site, this);
+      if (site.type === CITY) known.place = new Town(site, this);
+      else if (site.type in WORKS) known.place = new Estate(site, this);
+      else return;
     }
     known.place.tend(site, this.rankOf(known), now);
     if (known.place instanceof Town) known.pride = known.place.pride();
@@ -383,6 +396,41 @@ export class PlaceMap implements Stage {
         (site.level === other.level && site.id < other.id);
     }
     return { mass, first, pride };
+  }
+
+  /** What a building of this type would look like on a tile. */
+  planned({ type, x, y, owner, allowed }: Planned): Thing | null {
+    const style = this.land.styleAt(x, y);
+    const site: Site = {
+      id: -1,
+      type,
+      level: 1,
+      x,
+      y,
+      owner,
+      rising: false,
+      off: false,
+    };
+    const names =
+      type === CITY
+        ? STYLES[style].village
+        : type in WORKS
+          ? [WORKS[type].main(1, STYLES[style])]
+          : [];
+    if (names.length === 0) return null;
+    const spot = spotOf(this.land, site);
+    return {
+      picture: picture(names[heartSeed(site) % names.length]),
+      x: spot.x,
+      y: spot.y,
+      seed: 0,
+      style,
+      least: 0.1,
+      afloat: owner,
+      state: allowed ? State.Planned : State.Refused,
+      born: LONG_AGO,
+      gone: 0,
+    };
   }
 
   /** The squares in view that hold anything. */

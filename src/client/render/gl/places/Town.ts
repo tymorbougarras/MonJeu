@@ -98,7 +98,7 @@ export class Town implements Place {
     this.styleId = stage.land.styleAt(site.x, site.y);
     this.style = STYLES[this.styleId];
     this.spot = spotOf(stage.land, site);
-    this.seed = Math.floor(dice(site.x, site.y, 9) * 0xffffff);
+    this.seed = heartSeed(site);
     this.roll = new Dice(this.seed, 1);
     this.sprout();
   }
@@ -541,6 +541,11 @@ function tierOf(i: number, mass: number): number {
   if (i < towers + flats) return 2;
   if (i < towers + flats + rows) return 1;
   return 0;
+}
+
+/** What picks the heart of a town, and rolls its streets. */
+export function heartSeed(site: Site): number {
+  return Math.floor(dice(site.x, site.y, 9) * 0xffffff);
 }
 
 /** A piece of street from one place to another. */

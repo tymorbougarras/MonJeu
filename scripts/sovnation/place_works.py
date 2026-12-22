@@ -80,6 +80,166 @@ def farm(f=0):
     return p
 
 
+def _fence(p, x, y, w, d, material="wood"):
+    """Posts and a rail round a pen."""
+    for i in range(w):
+        for j in (0, d - 1):
+            p.dot(x + i, y + j, 1, material, 0.5 if i % 2 else 0.34)
+    for j in range(d):
+        for i in (0, w - 1):
+            p.dot(x + i, y + j, 1, material, 0.5 if j % 2 else 0.34)
+
+
+def _beast(p, x, y, coat, spot=None):
+    """One animal seen from above: a body, a head, a shadow."""
+    p.dot(x, y, 1, coat, 0.6)
+    p.dot(x + 1, y, 1, spot or coat, 0.5)
+    p.dot(x + 2, y, 2, spot or coat, 0.4)
+    p.cast(x + 1, y, 1)
+
+
+def mas(f=0):
+    """The Mediterranean: stone round a yard, warm tiles, cypresses, jars."""
+    p = Plot(27, 14, 22)
+    p.box(5, 1, 0, 14, 5, 5, "roof", "wall", front=windows(7, 3, 3, 9))
+    p.gable(5, 1, 5, 14, 5, 2, "roof", "wall", along="x", over=1)
+    p.box(5, 6, 0, 5, 6, 4, "roof", "wall2", front=both(door(7, 3, 2, "barn"), windows(5, 2, 4, 9)))
+    p.gable(5, 6, 4, 5, 6, 2, "roof", "wall2", along="y", over=0)
+    p.box(16, 1, 0, 5, 5, 9, "roof", "wall", front=both(windows(17, 3, 2, 3), door(18, 2, 1, "barn")))
+    p.hip(15, 0, 9, 7, 7, 2, "roof", "wall")
+    for x, y in ((12, 11), (14, 12), (16, 11)):
+        p.dot(x, y, 1, "brick", 0.6)
+        p.dot(x, y, 2, "brick", 0.8)
+    p.round(20.5, 9.5, 0, 1.6, 2, "water", "stone")
+    for x, y, h in ((2, 4, 9), (24.5, 5, 10), (24.5, 11, 8)):
+        p.fir(x, y, h, 1.7, "leaf2")
+    return p
+
+
+def homestead(f=0):
+    """The north: a log barn on stone, its hay loft, a well, firs."""
+    p = Plot(27, 14, 22)
+    p.box(9, 1, 0, 12, 8, 2, "stone", "stone")
+    p.box(9, 1, 2, 12, 8, 4, "barn", "wood", front=both(
+        lambda x, z: ("hay", 0.6) if 13 < x < 17 and z in (4, 5) else None,
+        lambda x, z: ("wood", 0.3) if z % 2 else None))
+    p.gable(9, 1, 6, 12, 8, 5, "barn", "wood", along="x", over=1)
+    p.box(1, 6, 0, 7, 5, 4, "roof", "wall2", front=both(door(3, 2, 1, "white"), windows(1, 2, 2, 9, material="window")))
+    p.gable(1, 6, 4, 7, 5, 3, "roof", "wall2", along="x")
+    p.box(6, 7, 5, 1, 1, 4, "stone", "stone")
+    for k in range(3):
+        p.box(22, 9 + k, 0, 4 - k, 1, 1 + k, "wood", "wood")
+    p.fir(24, 3, 9, 2.6, "leaf2")
+    p.fir(4, 3, 8, 2.2, "leaf2")
+    p.round(12, 11.5, 0, 1.5, 2, "water", "stone")
+    return p
+
+
+def ricefarm(f=0):
+    """The far east: a swept roof, a granary on posts, sheaves to dry."""
+    p = Plot(27, 14, 22)
+    p.box(8, 1, 0, 13, 6, 4, "roof", "wood", front=both(
+        lambda x, z: ("wall", 0.55) if z in (1, 2) and x % 3 else None,
+        lambda x, z: ("barn", 0.4) if x in (8, 14, 20) else None))
+    p.hip(6, 0, 4, 17, 9, 4, "roof", "wood")
+    p.gable(9, 2, 7, 11, 4, 2, "roof", "barn", along="x")
+    for x in (6, 22):
+        p.dot(x, 8, 6, "roof", 0.8)
+    for x in (1, 5):
+        for z in range(3):
+            p.dot(x, 10, z, "wood", 0.3)
+    p.box(0, 6, 3, 7, 4, 3, "barn", "wall", front=windows(1, 5, 2, 9, material="wood"))
+    p.gable(0, 6, 6, 7, 4, 3, "barn", "wall", along="x", over=0)
+    for x in range(10, 21, 3):
+        p.cone(x + 0.5, 11.5, 0, 1.6, 3, "hay")
+    p.tree(24.5, 10, 2, "leaf", 3)
+    p.tree(25, 5, 1.6, "leaf2", 3)
+    return p
+
+
+def kraal(f=0):
+    """Africa: huts and granaries on legs round the pen of the herd."""
+    p = Plot(27, 14, 16)
+    for x, y, r in ((4, 4.5, 2.4), (11.5, 3.5, 2.2)):
+        p.round(x, y, 0, r - 0.4, 3, "wall", "wall", front=lambda i, z, x=x: "barn" if i == int(x) and z < 2 else None)
+        p.cone(x, y, 3, r + 0.7, 3, "roof")
+    for x, y in ((19, 4.5), (24, 7)):
+        for dx in (-1, 1):
+            p.dot(x + dx - 0.5, y + 1, 1, "wood", 0.3)
+        p.round(x, y, 2, 1.6, 3, "wall2", "wall2")
+        p.cone(x, y, 5, 2.4, 2, "barn")
+    _fence(p, 4, 7, 16, 7)
+    for x, y, c, h in ((6, 9, "barn", "white"), (12, 9, "wood", "white"), (9, 11, "white", "wood"), (15, 11, "barn", "wood")):
+        _beast(p, x, y, c, h)
+    p.tree(23.5, 11.5, 2.2, "leaf", 3)
+    return p
+
+
+def ranch(f=0):
+    """The steppe: two felt tents, a pen of horses, hay."""
+    from place_world import _tent
+
+    p = Plot(27, 14, 14)
+    _tent(p, 5, 6, 4, 3, "barn")
+    _tent(p, 14, 5, 3, 3, "barn")
+    p.box(20, 2, 0, 4, 3, 2, "hay", "hay", rim=0.14)
+    _fence(p, 9, 7, 17, 7)
+    for x, y, c, h in ((11, 9, "barn", "black"), (17, 9, "wood", "black"), (14, 11, "white", "steel"), (20, 11, "barn", "black")):
+        _beast(p, x, y, c, h)
+    return p
+
+
+def hacienda(f=0):
+    """The Americas of the south: white arcades, long tiles, a bell, a palm."""
+    p = Plot(27, 14, 24)
+    p.box(4, 2, 0, 19, 6, 5, "roof", "white", front=lambda x, z: ("door", 0.34) if z < 3 and (x - 4) % 3 else ("white", 0.5))
+    p.gable(4, 1, 5, 19, 7, 3, "roof", "white", along="x", over=1)
+    p.box(11, 3, 6, 5, 4, 5, "barn", "white", front=lambda x, z: ("gold", 0.6) if x == 13 and z in (8, 9) else None)
+    p.gable(11, 3, 11, 5, 4, 2, "barn", "white", along="x")
+    _fence(p, 3, 10, 9, 4, "white")
+    for x, y, c in ((5, 12, "wood"), (8, 11, "barn")):
+        _beast(p, x, y, c, "white")
+    p.round(14.5, 11, 0, 2, 1, "water", "stone")
+    for x, y in ((1.5, 6), (25, 9)):
+        for z in range(7):
+            p.dot(x, y, z + 1, "wood", 0.5)
+            p.cast(x, y, z)
+        for dx, dz in ((-3, 5), (-2, 7), (0, 8), (2, 7), (3, 5), (-1, 7), (1, 7), (-2, 6), (2, 6)):
+            p.dot(x + dx, y, dz + 1, "leaf2", 0.7 if dx < 1 else 0.45)
+    return p
+
+
+def oasis_farm(f=0):
+    """The desert: mud walls round a palm garden, a wheel that lifts water."""
+    p = Plot(27, 14, 20)
+    p.box(2, 1, 0, 10, 6, 6, "wall", "wall", front=both(door(6, 3, 2, "barn"), lambda x, z: ("wood", 0.35) if z == 4 and x % 2 else None))
+    for x in (2, 5, 8, 11):
+        p.box(x, 1, 6, 1, 1, 1, "wall", "wall")
+        p.box(x, 6, 6, 1, 1, 1, "wall", "wall")
+    p.box(3, 2, 6, 4, 4, 4, "wall2", "wall2", front=door(4, 8, 1, "barn"))
+    for i in range(13):
+        p.dot(12 + i, 12, 1, "wall", 0.55)
+        p.dot(12 + i, 12, 2, "wall", 0.72 if i % 2 else 0.5)
+    for i in range(6):
+        p.dot(25, 6 + i, 2, "wall", 0.6)
+    p.box(13, 8, 0, 11, 2, 1, "leaf", "leaf", rim=0.2)
+    p.box(13, 10, 0, 11, 1, 0, "water", "water")
+    a = f * math.pi / 8
+    for k in range(16):
+        b = a + k * math.pi / 8
+        p.dot(6 + math.cos(b) * 3, 12, 3.5 + math.sin(b) * 3, "wood", 0.62 if k % 2 else 0.4)
+    for k in range(4):
+        b = a + k * math.pi / 2
+        p.dot(6 + math.cos(b) * 1.5, 12, 3.5 + math.sin(b) * 1.5, "wood", 0.5)
+    for x, y, h in ((15, 5, 7), (20, 4, 9), (24, 6, 6)):
+        for z in range(h):
+            p.dot(x, y, z + 1, "wood", 0.5)
+            p.cast(x, y, z)
+        for dx, dz in ((-3, -1), (-2, 1), (0, 2), (2, 1), (3, -1), (-1, 1), (1, 1), (-2, 0), (2, 0)):
+            p.dot(x + dx, y, h + dz, "leaf2", 0.7 if dx < 1 else 0.45)
+    return p
+
+
 def windmill(f=0):
     """Its four sails turn."""
     p = Plot(9, 8, 24)
@@ -908,17 +1068,24 @@ def owned(model, x, y, z, h):
 
 WORKS = [
     ("farm", owned(farm, 16, 6, 10, 5), 4),
+    ("mas", owned(mas, 13, 4, 7, 5), 4),
+    ("homestead", owned(homestead, 15, 4, 11, 4), 4),
+    ("ricefarm", owned(ricefarm, 14, 3, 9, 5), 4),
+    ("kraal", owned(kraal, 18, 9, 0, 9), 4),
+    ("ranch", owned(ranch, 9, 9, 0, 8), 4),
+    ("hacienda", owned(hacienda, 18, 4, 8, 5), 4),
+    ("oasis_farm", owned(oasis_farm, 9, 3, 6, 7), 4),
     ("windmill", windmill, 4),
     ("greenhouse", greenhouse, 1),
     ("bales", bales, 1),
     ("cows", cows, 6),
     ("sheep", sheep, 8),
-    ("terminal", owned(terminal, 1, 11, 0, 9), 4),
+    ("terminal", owned(terminal, 3, 2, 11, 7), 4),
     ("hangar", hangar, 1),
     ("jet", jet, 1),
     ("jet2", jet2, 1),
     ("radar", radar, 8),
-    ("harbour", owned(harbour, 0, 12, 0, 9), 4),
+    ("harbour", owned(harbour, 7, 3, 10, 6), 4),
     ("gantry", gantry, 8),
     ("stacks", stacks(5), 1),
     ("stacks2", stacks(17), 1),
@@ -929,8 +1096,8 @@ WORKS = [
     ("tanks", tanks, 1),
     ("hall", hall, 1),
     ("cooling", cooling, 8),
-    ("silo", owned(silo, 1, 12, 1, 9), 4),
-    ("silo2", owned(silo2, 1, 12, 1, 9), 4),
+    ("silo", owned(silo, 1, 2, 3, 9), 4),
+    ("silo2", owned(silo2, 1, 2, 3, 9), 4),
     ("bunker", bunker, 1),
     ("launcher", launcher, 1),
     ("sam", owned(sam, 13, 7, 4, 8), 8),
@@ -941,12 +1108,12 @@ WORKS = [
     ("pumpjack", pumpjack, 8),
     ("oil", owned(oil, 24, 12, 0, 8), 8),
     ("flare", flare, 5),
-    ("gas", owned(gas, 1, 12, 0, 9), 8),
+    ("gas", owned(gas, 2, 2, 0, 12), 8),
     ("goldmine", owned(goldmine, 24, 12, 0, 8), 4),
     ("grain", owned(grain, 20, 4, 13, 7), 4),
     ("plantation", owned(plantation, 14, 5, 11, 5), 4),
-    ("fishery", owned(fishery, 0, 12, 0, 9), 4),
-    ("pit", owned(pit, 1, 12, 0, 9), 8),
+    ("fishery", owned(fishery, 14, 3, 8, 6), 4),
+    ("pit", owned(pit, 2, 2, 0, 9), 8),
     ("sawmill", owned(sawmill, 24, 5, 0, 9), 4),
     ("uranium", owned(uranium, 25, 11, 0, 9), 8),
     ("logs", logs, 1),

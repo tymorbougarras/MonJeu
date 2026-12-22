@@ -239,6 +239,7 @@ export class CosmeticPreviewRenderer {
       this.paletteTex,
       this.effectTex,
       this.settings,
+      mockConfig,
     );
     this.structurePass.setLocalPlayer(1);
 

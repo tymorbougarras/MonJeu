@@ -16,24 +16,23 @@
  */
 
 import type { RendererConfig, UnitState } from "../../types";
-import {
-  STRUCTURE_TYPES,
-  UT_CITY,
-  UT_DEFENSE_POST,
-  UT_FACTORY,
-  UT_MISSILE_SILO,
-  UT_PORT,
-  UT_SAM_LAUNCHER,
-} from "../../types";
+import { STRUCTURE_TYPES } from "../../types";
 import { DynamicInstanceBuffer } from "../DynamicBuffer";
 import type { RenderSettings } from "../RenderSettings";
-import { createProgram } from "../utils/GlUtils";
+import { createProgram, shaderSrc } from "../utils/GlUtils";
 import type { GlyphTables } from "./name-pass/AtlasData";
 import { buildGlyphTables, parseAtlasData } from "./name-pass/AtlasData";
 import { buildGlyphMetricsTex } from "./name-pass/DataTextures";
 import { layoutString } from "./name-pass/TextLayout";
 import type { BMChar, ParsedAtlas } from "./name-pass/Types";
 import { CHAR_RANGE, MAX_CHARS } from "./name-pass/Types";
+
+import {
+  ATLAS_COLS,
+  atlasColumns,
+  tokenUniforms,
+  withToken,
+} from "./StructureTokens";
 
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import fragSrc from "../shaders/structure-level/structure-level.frag.glsl?raw";
@@ -46,19 +45,10 @@ const msdfAtlasUrl = assetUrl("atlases/msdf-atlas.png");
 // Constants
 // ---------------------------------------------------------------------------
 
-/** Atlas column order — must match StructurePass. */
-const STRUCTURE_ORDER = [
-  UT_CITY,
-  UT_PORT,
-  UT_FACTORY,
-  UT_DEFENSE_POST,
-  UT_SAM_LAUNCHER,
-  UT_MISSILE_SILO,
-] as const;
-
 /** Max characters per level label (handles up to "99"). */
 const MAX_LEVEL_CHARS = 4;
-const FLOATS_PER_INSTANCE = 6; // worldX, worldY, cursorX, charCode, atlasIdx, ownerID
+// worldX, worldY, cursorX, charCode, atlasIdx, ownerID, level, width of it all
+const FLOATS_PER_INSTANCE = 8;
 const BYTES_PER_INSTANCE = FLOATS_PER_INSTANCE * 4;
 
 // ---------------------------------------------------------------------------
@@ -116,11 +106,7 @@ export class StructureLevelPass {
   private program: WebGLProgram;
   // Uniform locations
   private uCamera: WebGLUniformLocation;
-  private uZoom: WebGLUniformLocation;
-  private uIconSize: WebGLUniformLocation;
-  private uDotsThreshold: WebGLUniformLocation;
-  private uScaleFactor: WebGLUniformLocation;
-  private uIconGrowZoom: WebGLUniformLocation;
+  private sendToken: ReturnType<typeof tokenUniforms>;
   private uFontSize: WebGLUniformLocation;
   private uAtlasScaleH: WebGLUniformLocation;
   private uBase: WebGLUniformLocation;
@@ -147,8 +133,8 @@ export class StructureLevelPass {
   private charCodes = new Uint8Array(MAX_CHARS);
   private cursors = new Float32Array(MAX_CHARS);
 
-  /** unitType string → atlas column index (0–5). */
-  private typeToAtlasCol = new Map<string, number>();
+  /** unitType string → atlas column index. */
+  private readonly typeToAtlasCol: ReadonlyMap<string, number>;
   /** Build-button hover highlight bitmask (0 = off). */
   private highlightMask = 0;
   /** The country the cursor is on (0 = none). */
@@ -170,13 +156,7 @@ export class StructureLevelPass {
     this.settings = settings;
     this.mapW = header.mapWidth;
 
-    // Build unitType string → atlas column mapping
-    for (let i = 0; i < header.unitTypes.length; i++) {
-      const col = STRUCTURE_ORDER.indexOf(
-        header.unitTypes[i] as (typeof STRUCTURE_ORDER)[number],
-      );
-      if (col >= 0) this.typeToAtlasCol.set(header.unitTypes[i], col);
-    }
+    this.typeToAtlasCol = atlasColumns(header.unitTypes);
 
     this.kernTable = new Int8Array(CHAR_RANGE * CHAR_RANGE); // digits don't kern
 
@@ -216,7 +196,12 @@ export class StructureLevelPass {
     };
 
     // Compile shaders
-    this.program = createProgram(gl, vertSrc, fragSrc, "StructureLevelPass");
+    this.program = createProgram(
+      gl,
+      shaderSrc(withToken(vertSrc), { ATLAS_COLS }),
+      fragSrc,
+      "StructureLevelPass",
+    );
 
     // Texture unit bindings
     gl.useProgram(this.program);
@@ -225,14 +210,7 @@ export class StructureLevelPass {
 
     // Uniform locations
     this.uCamera = gl.getUniformLocation(this.program, "uCamera")!;
-    this.uZoom = gl.getUniformLocation(this.program, "uZoom")!;
-    this.uIconSize = gl.getUniformLocation(this.program, "uIconSize")!;
-    this.uDotsThreshold = gl.getUniformLocation(
-      this.program,
-      "uDotsThreshold",
-    )!;
-    this.uScaleFactor = gl.getUniformLocation(this.program, "uScaleFactor")!;
-    this.uIconGrowZoom = gl.getUniformLocation(this.program, "uIconGrowZoom")!;
+    this.sendToken = tokenUniforms(gl, this.program);
     this.uFontSize = gl.getUniformLocation(this.program, "uFontSize")!;
     this.uAtlasScaleH = gl.getUniformLocation(this.program, "uAtlasScaleH")!;
     this.uBase = gl.getUniformLocation(this.program, "uBase")!;
@@ -286,9 +264,9 @@ export class StructureLevelPass {
     gl.vertexAttribPointer(1, 4, gl.FLOAT, false, BYTES_PER_INSTANCE, 0);
     gl.vertexAttribDivisor(1, 1);
 
-    // Attribute 2: per-instance vec2 (atlasIdx, ownerID)
+    // Attribute 2: per-instance vec4 (atlasIdx, ownerID, level, width)
     gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(2, 2, gl.FLOAT, false, BYTES_PER_INSTANCE, 16);
+    gl.vertexAttribPointer(2, 4, gl.FLOAT, false, BYTES_PER_INSTANCE, 16);
     gl.vertexAttribDivisor(2, 1);
 
     gl.bindVertexArray(null);
@@ -349,6 +327,8 @@ export class StructureLevelPass {
         data[off + 3] = this.charCodes[i];
         data[off + 4] = atlasIdx;
         data[off + 5] = unit.ownerID;
+        data[off + 6] = unit.level;
+        data[off + 7] = this.cursors[len - 1] - this.cursors[0];
         count++;
       }
     }
@@ -388,11 +368,7 @@ export class StructureLevelPass {
 
     gl.useProgram(this.program);
     gl.uniformMatrix3fv(this.uCamera, false, cameraMatrix);
-    gl.uniform1f(this.uZoom, zoom);
-    gl.uniform1f(this.uIconSize, ss.iconSize);
-    gl.uniform1f(this.uDotsThreshold, ss.dotsZoomThreshold);
-    gl.uniform1f(this.uScaleFactor, ss.iconScaleFactorZoomedOut);
-    gl.uniform1f(this.uIconGrowZoom, ss.iconGrowZoom);
+    this.sendToken(ss, zoom);
     gl.uniform1f(this.uFontSize, font.fontSize);
     gl.uniform1f(this.uAtlasScaleH, font.atlasScaleH);
     gl.uniform1f(this.uBase, font.base);
