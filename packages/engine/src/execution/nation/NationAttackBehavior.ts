@@ -74,6 +74,13 @@ const IDLE_SPAWN_WATCH_SECONDS = 30;
 /** Players already pressing a target that keep us from joining a crown, victim or rich-target attack on it */
 const MAX_PILE_ON_ATTACKERS = 2;
 
+/**
+ * How long after a person signs a peace the nation they signed it with still
+ * counts among those at war with them: otherwise it would only make room for
+ * a stronger one, and small wars would protect them better than peace.
+ */
+const PEACE_RESPITE_TICKS = 2 * 600;
+
 /** Tiles deep a neighbour's army is counted along a shared border (the defence window, DEFENSE_RADIUS cells) */
 const FRONT_DEPTH = 16;
 
@@ -1512,15 +1519,18 @@ export class NationAttackBehavior extends AiAttackBehavior {
     );
   }
 
-  /** Other nations attacking `human`, or gathering a column to. */
+  /** Other nations attacking `human`, gathering a column to, or that just made peace with them. */
   private nationsAtWarWith(human: Player): number {
     const field = armyField(this.game);
+    const wars = this.game.wars();
+    const now = this.game.ticks();
     let count = 0;
     for (const p of this.game.players()) {
       if (p === this.player || p.type() !== PlayerType.Nation) continue;
       if (
         p.outgoingAttacks().some((a) => a.target() === human) ||
-        (field?.gathering(p, human.smallID()) ?? false)
+        (field?.gathering(p, human.smallID()) ?? false) ||
+        now - (wars.peaceSince(p, human) ?? -Infinity) < PEACE_RESPITE_TICKS
       ) {
         count++;
       }
