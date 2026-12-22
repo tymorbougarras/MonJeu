@@ -420,6 +420,7 @@ export class EventsDisplay extends LitElement implements Controller {
 
   private onBlockScroll = (e: Event) => {
     const block = e.currentTarget as HTMLElement;
+    this.markCut(block);
     if (this.pinnedAt.get(block) === block.scrollTop) return;
     // Anywhere else, the player moved it: back on that spot later, it is
     // their scroll too.
@@ -451,6 +452,12 @@ export class EventsDisplay extends LitElement implements Controller {
   private pinToBottom(block: HTMLElement) {
     block.scrollTop = block.scrollHeight;
     this.pinnedAt.set(block, block.scrollTop);
+    this.markCut(block);
+  }
+
+  /** Older rows hidden above fade out instead of being sliced (hud-feed.css). */
+  private markCut(block: HTMLElement) {
+    block.toggleAttribute("data-cut", block.scrollTop > 2);
   }
 
   private updateMap = [
