@@ -174,6 +174,32 @@ describe("Nation targets across the water", () => {
     },
   );
 
+  // Four countries with no shore behind the far coast, whose army is too big to take on,
+  // are each worth more than `islander`: no boat goes to them, so they count for nothing
+  it("Impossible takes the best country a boat can sail to, whatever lies inland", () => {
+    const { player, behavior, halfStrength, boatTargets } = setupSea(
+      Difficulty.Impossible,
+      100,
+      40,
+      (x, y) => {
+        if (y <= 7) return x < 20 ? "nation" : x < 30 ? "neighbor" : null;
+        if (y < 16) return null;
+        if (x >= 90) return "islander";
+        if (x >= 72) return null;
+        return y < 20 || y >= 38 || x < 2 || x >= 70
+          ? "coast"
+          : `inland${Math.floor((x - 2) / 17)}`;
+      },
+    );
+    const nation = player("nation");
+    player("neighbor").setTroops(nation.troops() * 0.9);
+    player("coast").setTroops(nation.troops() * 5);
+    for (let i = 0; i < 4; i++) player(`inland${i}`).setTroops(1_000);
+    halfStrength(player("islander"));
+    behavior.maybeAttack();
+    expect(boatTargets()).toEqual([player("islander")]);
+  });
+
   // `rival` straight across the strait, a bot further along the same coast
   it.each([Difficulty.Medium, Difficulty.Hard, Difficulty.Impossible])(
     "%s without a land front boats a bot across the water before other players",
