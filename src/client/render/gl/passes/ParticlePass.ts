@@ -32,6 +32,8 @@ export enum Ramp {
   Coin = 11,
   /** Slabs of sea ice (11 is a coin). */
   Floe = 12,
+  /** A soldier on foot, in the shade of their country; some hold a torch. */
+  Soldier = 13,
 }
 
 export interface Particle {

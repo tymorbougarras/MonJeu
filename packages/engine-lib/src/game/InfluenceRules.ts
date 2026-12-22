@@ -147,7 +147,7 @@ export function townLevels(player: PlayerLike): number {
 // ------------------------------------------------------------- guerrilla
 
 const GUERRILLA_PRICE = 50_000;
-const GUERRILLA_PRICE_PER_TILE = 50;
+const GUERRILLA_PRICE_PER_TILE = 75;
 /** Land is worth rising for this long after it was lost (ticks, 3 min). */
 export const LOST_LAND_TICKS = 1800;
 /** A click this close (tiles) to lost land is about it. */
@@ -160,12 +160,15 @@ export const GUERRILLA_MIN_TILES = 30;
 // ----------------------------------------------------------- mercenaries
 
 /** How many are sent, as a share of the soldiers they are sent against. */
-export const MERCENARY_SHARE = 0.2;
+export const MERCENARY_SHARE = 0.35;
 export const MERCENARY_MIN = 60_000;
-export const MERCENARY_MAX = 1_500_000;
+export const MERCENARY_MAX = 2_000_000;
 /** Gold to hire a thousand, then what they take each second they fight. */
 const MERCENARY_HIRE_PER_1000 = 900;
-export const MERCENARY_PAY_PER_1000 = 15;
+export const MERCENARY_PAY_PER_1000 = 12;
+/** War is their trade: what a tile costs them, in men and in time. */
+export const MERCENARY_LOSS_MULT = 0.6;
+export const MERCENARY_SLOW_MULT = 0.4;
 /** They are seen coming this long before they land (ticks). */
 export const MERCENARY_NOTICE_TICKS = 100;
 /** A click this close (tiles) to a border or a coast sends them there. */

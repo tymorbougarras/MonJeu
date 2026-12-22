@@ -2097,6 +2097,14 @@
     },
     "trouble": {
       "title": "Un problème ?"
+    },
+    "influence": {
+      "title": "L'influence",
+      "secret": "Ce que vous commandez ici frappe un pays sans déclarer la guerre, et personne ne sait jamais que c'est vous. Les autres peuvent aussi vous le faire.",
+      "bounty": "Mettez un pays à prix : ceux qui prennent ses terres se partagent l'or. Le classement montre toutes les primes et permet d'en poser une.",
+      "home": "Envahi ? La mobilisation générale vous donne des soldats pendant {levy} secondes. La guérilla reprend les terres perdues depuis moins de {minutes} minutes, sauf là où l'ennemi a laissé des soldats.",
+      "attack": "Avant une attaque : des mercenaires ouvrent un second front, une cyberattaque éteint les bâtiments ennemis {seconds} secondes, un embargo coupe son commerce.",
+      "guard": "Pour s'en protéger : laissez des soldats sur les terres prises, gardez un puits de pétrole pour qu'un embargo ne cloue pas votre flotte, et frappez les mercenaires dès qu'ils débarquent."
     }
   },
   "host_modal": {

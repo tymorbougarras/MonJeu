@@ -125,8 +125,13 @@ export interface Moving {
   along(): number;
 }
 
-/** Whether a country's light is out at (x, y). */
-export type Darkness = (country: number, x: number, y: number) => boolean;
+/** Whether a country's light is out at (x, y); `town`: it is a town's. */
+export type Darkness = (
+  country: number,
+  x: number,
+  y: number,
+  town?: boolean,
+) => boolean;
 
 export class PointLightPass {
   private gl: WebGL2RenderingContext;
@@ -274,7 +279,8 @@ export class PointLightPass {
       const stands = STRUCTURE_TYPES.has(unit.unitType);
       // No power: neither lamps nor trains. Ships and planes have their own.
       if (dark !== null && (stands || unit.unitType === UT_TRAIN)) {
-        if (dark(unit.ownerID, x, y)) continue;
+        const town = unit.unitType === UT_CITY;
+        if (dark(unit.ownerID, x, y, town)) continue;
       }
       const course = stands ? undefined : this.moving.courseNow(unit.id);
       const lit =

@@ -13,6 +13,7 @@
  * this when the graphics settings change.
  */
 
+import { isMercenary } from "@sovnation/engine-api/game/Influences";
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import type { PlayerCosmetics } from "@sovnation/shared/WireSchemas";
 import { createThemeSettings } from "../render/gl/RenderSettings";
@@ -29,6 +30,11 @@ import {
   type CosmeticVisibility,
 } from "../view/CosmeticVisibility";
 import { playerTypeFromEnum } from "../view/EntityState";
+import {
+  MERCENARY_GREY,
+  MERCENARY_IRON,
+  writeGreyArmy,
+} from "../view/GreyArmy";
 import { resolvePlayerColors } from "../view/PlayerColors";
 
 export interface ReplayPalette {
@@ -74,20 +80,25 @@ export function buildReplayPalette(
       (p.clientID === null ? undefined : cosmetics.get(p.clientID)) ?? {};
     // The theme only reads id, type and team. Nobody in a replay is the
     // local player, so no border is focused.
-    const themed = theme.territoryColor({
-      id: () => p.id,
-      type: () => playerTypeFromEnum(p.playerType),
-      team: () => p.team,
-    } as unknown as PlayerView);
+    const hired = isMercenary(p.id);
+    const themed = hired
+      ? MERCENARY_GREY
+      : theme.territoryColor({
+          id: () => p.id,
+          type: () => playerTypeFromEnum(p.playerType),
+          team: () => p.team,
+        } as unknown as PlayerView);
     const { territory: fill, border } = resolvePlayerColors(
       theme,
       themed,
       own,
       p.team,
       false,
+      hired ? MERCENARY_IRON : null,
     );
     writePaletteEntry(palette, p.smallID, fill, border);
-    writePatternEntry(patternMeta, patternData, p.smallID, own.pattern);
+    if (hired) writeGreyArmy(patternMeta, patternData, p.smallID);
+    else writePatternEntry(patternMeta, patternData, p.smallID, own.pattern);
     if (own.skin?.url !== undefined) {
       skins.set(p.smallID, assetUrl(own.skin.url));
     }

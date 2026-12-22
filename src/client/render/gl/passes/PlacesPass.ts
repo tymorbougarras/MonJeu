@@ -8,11 +8,12 @@
 
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import type { MemorialVisual, UnitState, WonderVisual } from "../../types";
-import { STRUCTURE_TYPES } from "../../types";
+import { STRUCTURE_TYPES, UT_CITY } from "../../types";
 import { BRIGHTEST, DIMMEST } from "../countries/Fortunes";
 import { CELL } from "../effects/FrontLines";
 import {
   type InfluenceBoard,
+  isCalledUp,
   type Shown,
   withInfluence,
 } from "../influence/InfluenceBoard";
@@ -141,6 +142,7 @@ export class PlacesPass {
   /** The buildings the plan knows about. */
   private readonly sites = new Map<number, Site>();
   private told = false;
+  private levies: readonly Shown[] = [];
   /** Rows of tiles where rails changed since the plan was told. */
   private railsFrom = Infinity;
   private railsTo = -1;
@@ -300,13 +302,20 @@ export class PlacesPass {
     const { sites } = this;
     // Told at almost every tick late in the game; a site rarely changed.
     let changed = !this.told;
+    const called = new Set(
+      this.levies
+        .filter((s) => isCalledUp(s, tick / 10))
+        .map((s) => s.visual.target),
+    );
     this.told = true;
     let n = 0;
     for (const u of units.values()) {
       if (!isSite(u)) continue;
       n++;
       const was = sites.get(u.id);
-      const off = (u.disabledEnd ?? 0) > tick;
+      const off =
+        (u.disabledEnd ?? 0) > tick ||
+        (u.unitType === UT_CITY && called.has(u.ownerID));
       const x = u.pos % this.mapW;
       const y = (u.pos - x) / this.mapW;
       if (
@@ -357,6 +366,7 @@ export class PlacesPass {
   }
 
   setInfluences(list: readonly Shown[]): void {
+    this.levies = list.filter((s) => s.visual.kind === "mobilization");
     this.map.setInfluences(list);
   }
 

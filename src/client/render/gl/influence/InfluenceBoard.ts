@@ -7,10 +7,12 @@
 
 import { CYBER_WAVE_TICKS } from "@sovnation/engine-lib/game/InfluenceRules";
 import type { InfluenceKind, InfluenceVisual } from "../../types";
+import type { Darkness } from "../passes/PointLightPass";
 import { Under } from "../passes/StructureRings";
 import influenceSrc from "../shaders/shared/influence.glsl?raw";
 import { getPaletteSize } from "../utils/ColorUtils";
 import { createTexture2D } from "../utils/GlUtils";
+import { type Rising, risingOf } from "./rising";
 
 const TICKS_A_SECOND = 10;
 /** Seconds an influence stays on the map once it is over, to leave it. */
@@ -39,6 +41,8 @@ export interface Shown {
   reach: number;
   /** The country touches the player's. */
   near: boolean;
+  /** The land a guerrilla rises on. */
+  rising: Rising | null;
 }
 
 /** Seconds from the capital's lights going out to those of the borders. */
@@ -67,6 +71,11 @@ export function isConcern(v: InfluenceVisual, me: number): boolean {
 /** ... or done to a country next to theirs: it matters to them. */
 export function isClose(s: Pick<Shown, "visual" | "near">, me: number) {
   return s.near || isConcern(s.visual, me);
+}
+
+/** Its towns are dark: their people are under arms. */
+export function isCalledUp({ visual, from, to }: Shown, now: number): boolean {
+  return visual.kind === "mobilization" && now >= from && now < to;
 }
 
 /** Seconds of the game an influence goes on for on the map. */
@@ -107,7 +116,13 @@ export class InfluenceBoard {
     this.list = visuals.map((visual) => {
       const [from, to] = spanOf(visual);
       const was = known.get(visual.id) ?? measured.get(visual.id)!;
-      return { ...was, visual, from, to };
+      // Only the first list counts: at the end it is what came back.
+      const rising =
+        was.rising ??
+        (visual.kind === "guerrilla" && visual.tiles !== null
+          ? risingOf(visual.tiles, this.lands.mapW, visual.id)
+          : null);
+      return { ...was, visual, from, to, rising };
     });
     this.stale = true;
   }
@@ -120,15 +135,16 @@ export class InfluenceBoard {
   }
 
   /**
-   * The countries without power at this second of the game: whether the light
-   * at (x, y) is out for `country`. Null when they all have some.
+   * The countries without power at this second of the game, and those whose
+   * towns are dark: whether the light at (x, y) is out for `country`. Null
+   * when they all have some.
    */
-  darkness(
-    now: number,
-  ): ((country: number, x: number, y: number) => boolean) | null {
+  darkness(now: number): Darkness | null {
     const cuts = this.shown("cyberattack", now);
-    if (cuts.length === 0) return null;
-    return (country, x, y) =>
+    const levies = this.list.filter((s) => isCalledUp(s, now));
+    if (cuts.length === 0 && levies.length === 0) return null;
+    return (country, x, y, town) =>
+      (town === true && levies.some((s) => s.visual.target === country)) ||
       cuts.some((s) => {
         if (s.visual.target !== country) return false;
         const far = Math.hypot(x - s.x, y - s.y) / s.reach;
@@ -137,17 +153,19 @@ export class InfluenceBoard {
       });
   }
 
-  /** What a country is under as a whole, the worst of it. */
+  /** What a country is under as a whole; without power, only that counts. */
   under(country: number, now: number): Under {
-    let worst = Under.Nothing;
+    let all: number = Under.Nothing;
     for (const { visual, from, to } of this.list) {
       if (visual.target !== country || now < from) continue;
       if (visual.kind === "cyberattack" && now < to + CUT_WAVE + 1) {
         return Under.NoPower;
       }
-      if (visual.kind === "embargo" && now < to) worst = Under.Embargo;
+      if (now >= to) continue;
+      if (visual.kind === "embargo") all |= Under.Embargo;
+      if (visual.kind === "mobilization") all |= Under.Levy;
     }
-    return worst;
+    return all;
   }
 
   /** All of them, whether they show or not. */
@@ -212,7 +230,7 @@ export class InfluenceBoard {
         maxX: seen.maxX + STRIDE,
         maxY: seen.maxY + STRIDE,
       };
-      const place = { area, x, y, reach: 1, near: false };
+      const place = { area, x, y, reach: 1, near: false, rising: null };
       const shown = { visual, from: 0, to: 0, ...place };
       found.set(visual.id, shown);
       const same = hearts.get(visual.target);
@@ -253,13 +271,15 @@ export class InfluenceBoard {
     now: number,
   ): void {
     const { gl } = this;
-    this.send();
     gl.uniform1f(uniform("uInfluenceNow"), this.list.length === 0 ? -1 : now);
+    // Nothing on another unit is touched: whoever draws has set them up.
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    this.send();
     gl.uniform1i(uniform("uInfluence"), unit);
   }
 
+  /** To the texture that is bound. */
   private send(): void {
     if (!this.stale) return;
     this.stale = false;
@@ -275,8 +295,6 @@ export class InfluenceBoard {
         data[width * 4 + at + 2] = to;
       }
     }
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.tex);
     const size = [width, ROWS] as const;
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ...size, gl.RGBA, gl.FLOAT, data);
   }
