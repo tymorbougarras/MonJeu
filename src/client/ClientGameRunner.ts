@@ -2256,6 +2256,10 @@ export class ClientGameRunner {
     if (this.gameView.inSpawnPhase()) {
       return null;
     }
+    // From space no key gives an order either (see inputEvent).
+    if (this.renderer.transformHandler.onGlobe()) {
+      return null;
+    }
     const cell = this.renderer.transformHandler.screenToWorldCoordinates(
       this.lastMousePosition.x,
       this.lastMousePosition.y,

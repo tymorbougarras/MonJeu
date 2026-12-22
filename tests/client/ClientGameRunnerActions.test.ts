@@ -81,6 +81,7 @@ import {
   LobbyConfig,
 } from "../../src/client/ClientGameRunner";
 import {
+  ArmyHoldEvent,
   DoBoatAttackEvent,
   DoRequestAllianceEvent,
   DoTargetPlayerEvent,
@@ -89,6 +90,7 @@ import {
 } from "../../src/client/InputHandler";
 import {
   SendAllianceRequestIntentEvent,
+  SendArmyIntentEvent,
   SendAttackIntentEvent,
   SendBoatAttackIntentEvent,
   SendSpawnIntentEvent,
@@ -114,6 +116,7 @@ function makeRunner(overrides: {
   const myPlayer = {
     actions: vi.fn(async () => overrides.actions ?? {}),
     troops: () => 100,
+    isAlive: () => true,
     units: () => new Array(overrides.boatsAtSea ?? 0).fill({}),
     buildables: vi.fn(async () => overrides.actions?.buildableUnits ?? []),
     isFriendly: () => false,
@@ -255,6 +258,29 @@ describe("left click", () => {
 
     expect(transformHandler.diveOnClick).toHaveBeenCalledWith(CLICK.x, CLICK.y);
     expect(attacks).toHaveLength(0);
+  });
+
+  it("no key sends a boat or an army from space", async () => {
+    const { eventBus } = makeRunner({
+      hasOwner: true,
+      onGlobe: true,
+      actions: {
+        buildableUnits: [
+          { type: UnitType.TransportShip, canBuild: 5 as TileRef },
+        ],
+      },
+    });
+    const orders: unknown[] = [];
+    eventBus.on(SendBoatAttackIntentEvent, (e) => orders.push(e));
+    eventBus.on(SendArmyIntentEvent, (e) => orders.push(e));
+
+    eventBus.emit(new MouseMoveEvent(CLICK.x, CLICK.y));
+    eventBus.emit(new DoBoatAttackEvent());
+    eventBus.emit(new ArmyHoldEvent(true));
+    eventBus.emit(new ArmyHoldEvent(false));
+    await flushPromises();
+
+    expect(orders).toEqual([]);
   });
 
   it("does nothing when the player is not in the view yet", async () => {
