@@ -215,12 +215,12 @@ export class HelpModal extends BaseModal {
       ${this.chapter("bombs", "atom-bomb", [
         this.say("bombs.silo", { seconds: SILO_RELOAD_SECONDS }),
         this.say("bombs.use"),
+        this.say("bombs.own"),
+        this.say("bombs.sam", { minute: ENDGAME_MINUTE }),
         this.say("bombs.emp", {
           range: EMP_RANGE,
           seconds: EMP_OFF_TICKS / 10,
         }),
-        this.say("bombs.own"),
-        this.say("bombs.sam", { minute: ENDGAME_MINUTE }),
       ])}
     `;
   }
