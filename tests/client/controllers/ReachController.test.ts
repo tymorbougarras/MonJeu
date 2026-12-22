@@ -20,8 +20,13 @@ describe("ReachController", () => {
 
   const country = (id: number) => ({
     smallID: () => id,
-    territoryColor: () => ({ toRgb: () => ({ r: 18, g: 52, b: 86 }) }),
+    territoryColor: () => ({
+      toRgb: () => ({ r: 18, g: 52, b: 86 }),
+      toHex: () => "#123456",
+    }),
     isFriendly: () => false,
+    cosmetics: {},
+    displayName: () => `Country ${id}`,
   });
   const me = country(1);
   const foe = country(2);
@@ -49,6 +54,8 @@ describe("ReachController", () => {
     unit(4, UnitType.DefensePost, 700, foe),
     unit(5, UnitType.City, 800, foe),
   ];
+  /** The names written on the map. */
+  const names = () => document.querySelector(".sov-carrier-tags")?.textContent;
   const circles = () => zones.flatMap((z) => z.circles.map((c) => c.x));
   const point = (x: number) => eventBus.emit(new MouseMoveEvent(x, 100));
   /** Ticks for as long as the pointer has to stay on something. */
@@ -78,6 +85,7 @@ describe("ReachController", () => {
         scale: 2,
         onGlobe: () => false,
         screenToWorldCoordinates: (x: number, y: number) => ({ x, y }),
+        worldToScreenCoordinates: () => ({ x: 200, y: 200 }),
       } as never,
       {
         setZones: (_: string, z: readonly Zone[]) => (zones = z),
@@ -92,9 +100,19 @@ describe("ReachController", () => {
     vi.useRealTimers();
   });
 
-  it("shows no circle by itself", () => {
+  it("shows no circle and no name by itself", () => {
     rest();
     expect(zones).toEqual([]);
+    expect(names() ?? "").toBe("");
+  });
+
+  it("says whose the carrier under the pointer is, and only then", () => {
+    point(100);
+    rest();
+    expect(names()).toBe("Country 2");
+    point(600);
+    rest();
+    expect(names()).toBe("");
   });
 
   it("shows the zone of the carrier the pointer rests on, then lets go", () => {
@@ -123,6 +141,7 @@ describe("ReachController", () => {
     ui.airliftArmed = true;
     controller.tick();
     expect(circles()).toEqual([100, 400]);
+    expect(names() ?? "").toBe("");
   });
 
   it("shows my own posts while I place another", () => {

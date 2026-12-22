@@ -91,7 +91,7 @@ void main() {
           a = 1.0;
         }
       }
-    } else if (uShine) {
+    } else if (uShine && px.x < 1.5) {
       // Little stars on its rim.
       float beat = floor(uNow * 0.7 + vWonder * 0.37);
       float k = fract(uNow * 0.7 + vWonder * 0.37);

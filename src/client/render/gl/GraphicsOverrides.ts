@@ -37,7 +37,7 @@ export const GraphicsOverridesSchema = z
         classicIcons: z.boolean(),
         classicNumbers: z.boolean(),
         // When false, structures keep their full icon at any zoom instead of
-        // collapsing to dots when zoomed out (forces dotsZoomThreshold to 0).
+        // becoming pips, only where there is room, when zoomed out.
         showDots: z.boolean(),
       })
       .partial(),

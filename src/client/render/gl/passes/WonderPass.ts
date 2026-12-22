@@ -1,6 +1,6 @@
 /**
  * WonderPass — the medals of the wonders of the world. From afar each wonder
- * is a coin over its place: worn silver while it pays nobody, a ring in the
+ * is a small coin over its place: worn silver while it pays nobody, a ring in the
  * colours of the country that has its land filling up as the two minutes go
  * by, then gold. Up close the monument stands there itself (places/
  * Landmarks.ts); the coin shows only above one that is being won.

@@ -1,13 +1,14 @@
 /**
  * PointLightPass — instanced radial-falloff quads for unit/structure lights.
  *
- * Single VBO/VAO: units and structures packed together, uploaded once per tick.
- * draw() is pure GPU: uniforms + one drawArraysInstanced call; the shader
- * glides the lights of what moves along with it.
+ * Single VBO/VAO: units and structures packed together, uploaded once per tick
+ * that the night draws. The rest of draw() is pure GPU: uniforms + one
+ * drawArraysInstanced call; the shader glides the lights of what moves.
  */
 
 import type { RendererConfig, UnitState } from "../../types";
 import {
+  STRUCTURE_TYPES,
   UT_AIRCRAFT_CARRIER,
   UT_AIRPORT,
   UT_ATOM_BOMB,
@@ -143,6 +144,10 @@ export class PointLightPass {
   private lightBuf: WebGLBuffer;
   private lightData: Float32Array;
   private lightCount = 0;
+  private units: ReadonlyMap<number, UnitState> = new Map();
+  private tick = 0;
+  /** The buffer isn't that of the last tick yet. */
+  private stale = false;
   private flashes: Flash[] = [];
 
   // Type config
@@ -232,8 +237,17 @@ export class PointLightPass {
     gl.bindVertexArray(null);
   }
 
-  /** Pack all light-emitting entities into the instance buffer and upload. Called every tick. */
-  updateLights(units: Map<number, UnitState>, tick: number): void {
+  /** The units of the tick that begins. */
+  updateLights(units: ReadonlyMap<number, UnitState>, tick: number): void {
+    this.units = units;
+    this.tick = tick;
+    this.stale = true;
+  }
+
+  /** Pack all light-emitting entities into the instance buffer and upload. */
+  private pack(): void {
+    const { units, tick } = this;
+    this.stale = false;
     let count = 0;
 
     for (const unit of units.values()) {
@@ -248,7 +262,9 @@ export class PointLightPass {
 
       const x = unit.pos % this.mapW;
       const y = (unit.pos - x) / this.mapW;
-      const course = this.moving.courseNow(unit.id);
+      const course = STRUCTURE_TYPES.has(unit.unitType)
+        ? undefined
+        : this.moving.courseNow(unit.id);
       const off = count * FLOATS_PER_LIGHT;
       const pOff = unit.ownerID * 4;
       this.lightData[off + 0] = course?.x ?? x;
@@ -344,6 +360,8 @@ export class PointLightPass {
    * Caller must set up additive blending and viewport.
    */
   draw(cameraMatrix: Float32Array): void {
+    // Not once a tick: in full daylight nobody draws them.
+    if (this.stale) this.pack();
     const flashes = this.packFlashes();
     if (this.lightCount + flashes === 0) return;
 

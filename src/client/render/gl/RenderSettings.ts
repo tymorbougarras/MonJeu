@@ -136,7 +136,6 @@ export interface RenderSettings {
      */
     spiralResolutionScale: number;
     defenseCheckerDarken: number;
-    territoryDefenseDarken: number;
     /** Saturation of the territory fill. 1 = full color, 0 = grayscale. */
     territorySaturation: number;
     /** Absolute opacity of the territory fill. 1 = fully opaque (terrain hidden), ~0.588 = default. */
@@ -189,17 +188,20 @@ export interface RenderSettings {
   };
   structure: {
     iconSize: number;
-    dotsZoomThreshold: number;
+    /** SovNation: from afar pips, and only as many as there is room for;
+     *  false: every building as a pin at any zoom. */
+    crowdControl: boolean;
     /** SovNation: under this zoom, only my buildings and the hovered country's. */
     worldZoom: number;
-    /** Icon size multiplier when zoomed out past dotsZoomThreshold. */
-    dotScale: number;
-    iconScaleFactorZoomedOut: number;
-    /** Up close, a token becomes a pin at its building's foot: its size. */
+    /** Size of a building seen from afar, a pip, as a share of iconSize. */
+    pipScale: number;
+    /** Up close it becomes a pin at its building's foot: its size. */
     pinScale: number;
-    /** Between these two zooms. */
+    /** Between these two zooms (CSS pixels a tile). */
     pinFromZoom: number;
     pinAtZoom: number;
+    /** Empty space round another country's pip seen from afar, CSS pixels. */
+    quiet: number;
     /** By unit type; "Resource" for all the resource sites. */
     shapes: Record<string, { scale: number; iconFill: number }>;
     highlightOutlineWidth: number;

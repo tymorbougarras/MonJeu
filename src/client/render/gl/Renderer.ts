@@ -576,12 +576,6 @@ export class GPURenderer {
       this.placesPass.tileTaken(x, y);
       this.bridgePass.tileTaken(x, y, prevOwner, newOwner);
     });
-    // Territory fill darkens on interior tiles defended by a same-owner post;
-    // borderTex lets the fill skip border tiles (those get the checkerboard).
-    this.territoryPass.setDefenseCoverageTex(
-      this.defenseCoveragePass.getCoverageTex(),
-    );
-    this.territoryPass.setBorderTex(this.res.borderTex);
 
     // --- Spawn overlay (needs tileTex) ---
     this.spawnOverlayPass = new SpawnOverlayPass(
@@ -712,7 +706,12 @@ export class GPURenderer {
       this.settings,
       config,
     );
-    this.structureLevelPass = new StructureLevelPass(gl, header, this.settings);
+    this.structureLevelPass = new StructureLevelPass(
+      gl,
+      header,
+      this.settings,
+      (id) => this.structurePass.roomOf(id),
+    );
     this.unitPass = new UnitPass(
       gl,
       header,
@@ -1419,6 +1418,8 @@ export class GPURenderer {
     this.globeNames.mine = id;
     this.samRadiusPass.setLocalPlayer(id);
     this.structurePass.setLocalPlayer(id);
+    this.structureLevelPass.setLocalPlayer(id);
+    this.barPass.setLocalPlayer(id);
     this.affiliationPalette.setLocalPlayer(id);
     this.unitPass.setLocalPlayer(id);
     this.effects.setLocalPlayer(id);

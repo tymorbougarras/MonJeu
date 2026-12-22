@@ -384,7 +384,7 @@ describe("applyGraphicsOverrides", () => {
     const defaults = createRenderSettings().mapOverlay;
     const mo = gen({ mapOverlay: { territorySaturation: 0.2 } }).mapOverlay;
     expect(mo.territoryAlpha).toBe(defaults.territoryAlpha);
-    expect(mo.territoryDefenseDarken).toBe(defaults.territoryDefenseDarken);
+    expect(mo.defenseCheckerDarken).toBe(defaults.defenseCheckerDarken);
   });
 
   test("applies railMinZoom override (including 0)", () => {

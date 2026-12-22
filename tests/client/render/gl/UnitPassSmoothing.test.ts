@@ -221,7 +221,7 @@ describe("wakes", () => {
   it("are left out from afar", () => {
     expect(wakes(unit("Trade Ship"), 0.8)).toEqual([]);
     // It wears a medal there.
-    expect(wakes(unit("Warship"), 1.5)).toEqual([]);
+    expect(wakes(unit("Warship"), 1.2)).toEqual([]);
   });
 });
 

@@ -48,7 +48,7 @@ export function applyGraphicsOverrides(
   if (overrides.structure?.showDots === false) {
     // Zoom is always > 0, so a threshold of 0 means the dots LOD never
     // triggers — structures stay as full icons at every zoom level.
-    settings.structure.dotsZoomThreshold = 0;
+    settings.structure.crowdControl = false;
   }
   if (overrides.mapOverlay?.navalHighlight !== undefined) {
     settings.mapOverlay.navalHighlight = overrides.mapOverlay.navalHighlight;
