@@ -574,6 +574,23 @@ describe("Saving up for a MIRV", () => {
     expect(goals()).not.toContain(UnitType.MIRV);
   });
 
+  it("goes by its last look at who it could hit for fifteen seconds, saved games too", async () => {
+    const { game, nation, rival } = await late(Difficulty.Medium, 2_500_000n);
+    const savings = new NationSavings(new PseudoRandom(1), game, nation);
+    expect(savings["seesMirvTarget"]()).toBe(true);
+    vi.spyOn(nation, "isFriendly").mockImplementation((p) => p === rival);
+    vi.mocked(game.ticks).mockReturnValue(40 * 600 + 149);
+    const restored = new NationSavings(new PseudoRandom(1), game, nation);
+    restored.restore(NationSavingsSchema.parse(savings.state()));
+    for (const s of [savings, restored]) {
+      expect(s["seesMirvTarget"]()).toBe(true);
+    }
+    vi.mocked(game.ticks).mockReturnValue(40 * 600 + 150);
+    for (const s of [savings, restored]) {
+      expect(s["seesMirvTarget"]()).toBe(false);
+    }
+  });
+
   it("goes on with it once well under way, even past a runaway leader", async () => {
     const { nation, game } = await late(Difficulty.Medium, 2_500_000n);
     const savings = new NationSavings(new PseudoRandom(1), game, nation);

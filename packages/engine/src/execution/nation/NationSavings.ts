@@ -118,6 +118,9 @@ const KEPT_GOAL_FUND = 6n;
  */
 const MIRV_PATIENCE_TICKS = 5 * 600;
 
+/** Whether there is someone to launch a MIRV at is slow to tell: a nation goes by its last look this long. */
+const MIRV_SIGHT_TICKS = 150;
+
 /** An order is paid for a tick or two after it is given (ConstructionExecution). */
 const ORDER_TICKS = 5;
 
@@ -152,6 +155,8 @@ export class NationSavings implements NukeFund {
   private earned: Gold | null = null;
   /** How many of its goal it had when it ordered one more, and when. */
   private ordered: { count: number; at: number } | null = null;
+  /** Whether it had someone to launch a MIRV at, and when it looked. */
+  private mirvSight: { seen: boolean; at: number } | null = null;
 
   constructor(
     private random: PseudoRandom,
@@ -167,6 +172,7 @@ export class NationSavings implements NukeFund {
       forLeader: this.forLeader,
       earned: this.earned,
       ordered: this.ordered,
+      mirvSight: this.mirvSight,
     };
   }
 
@@ -177,6 +183,7 @@ export class NationSavings implements NukeFund {
     this.forLeader = s.forLeader ?? s.goalType === UnitType.HydrogenBomb;
     this.earned = s.earned;
     this.ordered = s.ordered ?? null;
+    this.mirvSight = s.mirvSight ?? null;
   }
 
   /** What it saves for, or null. */
@@ -480,7 +487,7 @@ export class NationSavings implements NukeFund {
     const { difficulty } = config.gameConfig();
     const price = this.priceWithinReach(type, MIRV_REACH_MINUTES[difficulty]);
     // Whom it would hit is slow to tell: only the few that can pay ask
-    return price > 0n && mirvTargetInSight(game, player) !== null
+    return price > 0n && this.seesMirvTarget()
       ? { type, price, weight: MIRV_WEIGHT[difficulty] }
       : null;
   }
@@ -501,13 +508,24 @@ export class NationSavings implements NukeFund {
       return false;
     }
     const now = game.ticks();
-    if (
-      player.unitsOwned(UnitType.MissileSilo) > 0 &&
-      mirvTargetInSight(game, player) !== null
-    ) {
+    if (player.unitsOwned(UnitType.MissileSilo) > 0 && this.seesMirvTarget()) {
       this.goalSince = now;
     }
     return now - this.goalSince < MIRV_PATIENCE_TICKS;
+  }
+
+  private seesMirvTarget(): boolean {
+    const now = this.game.ticks();
+    if (
+      this.mirvSight === null ||
+      now - this.mirvSight.at >= MIRV_SIGHT_TICKS
+    ) {
+      this.mirvSight = {
+        seen: mirvTargetInSight(this.game, this.player) !== null,
+        at: now,
+      };
+    }
+    return this.mirvSight.seen;
   }
 
   private underHeavyAttack(): boolean {
@@ -530,5 +548,7 @@ export const NationSavingsSchema = z.object({
   earned: z.bigint().nullable(),
   // Absent in snapshots from before orders were followed to their payment.
   ordered: z.object({ count: zInt(), at: zInt() }).nullable().optional(),
+  // Absent in snapshots from before it was looked up now and then only.
+  mirvSight: z.object({ seen: z.boolean(), at: zInt() }).nullable().optional(),
 });
 export type NationSavingsState = z.infer<typeof NationSavingsSchema>;
