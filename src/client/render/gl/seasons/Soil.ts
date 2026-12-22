@@ -59,6 +59,8 @@ export class Soil {
   changed: [number, number, number, number] | null = null;
   /** Squares that hold something laid, with how many cells of each kind. */
   readonly held = new Map<number, Uint16Array>();
+  /** One more each time a square gets or loses a kind. */
+  version = 0;
   /** What came or goes and has not settled yet, the oldest first; fires, that
    *  last longer, apart. */
   private readonly unsettled = new Set<number>();
@@ -266,7 +268,10 @@ export class Soil {
           this.held.set(n, (many = new Uint16Array(4)));
         }
         many[what] += by;
-        if (many.every((m) => m === 0)) this.held.delete(n);
+        // The first or the last of its kind there.
+        if (many[what] !== (by > 0 ? 1 : 0)) continue;
+        this.version++;
+        if (by < 0 && many.every((m) => m === 0)) this.held.delete(n);
       }
     }
   }

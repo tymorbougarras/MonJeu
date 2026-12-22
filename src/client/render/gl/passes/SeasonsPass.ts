@@ -42,10 +42,12 @@ const DAY_STEPS = 48;
 /** Cells that something comes over or leaves in one frame, and rows of the map
  *  read in one: the monsoon covers half a continent, a slow PC has a few
  *  milliseconds to spare. */
-const EACH_FRAME = 1500;
+const EACH_FRAME = 600;
 const ROWS_EACH_FRAME = 8;
 /** The squares are looked at again this often, seconds. */
 const LOOKS = 1;
+/** With the same things there, only the light of day moves: much slower. */
+const RELIGHTS = 5;
 /** Seconds a place is in flames, and until it smokes no more. */
 const BURNS = 4;
 const SMOKES = 20;
@@ -97,6 +99,9 @@ class Squares {
   /** What the graphics card was given last. */
   private sent = new Float32Array(0);
   private count = 0;
+  /** What was in view last, and whether any of them was: null once they
+   *  change. */
+  private seen: (Sight & { any: boolean }) | null = null;
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
@@ -122,6 +127,7 @@ class Squares {
     kindsOf: (square: number) => number,
   ): void {
     this.count = squares.size;
+    this.seen = null;
     if (this.count === 0) return;
     if (this.count * FLOATS > this.data.length) {
       this.data = new Float32Array(this.count * 2 * FLOATS);
@@ -145,6 +151,24 @@ class Squares {
   }
 
   inView(view: Sight): boolean {
+    if (this.count === 0) return false;
+    const { seen } = this;
+    if (
+      seen !== null &&
+      seen.minX === view.minX &&
+      seen.minY === view.minY &&
+      seen.maxX === view.maxX &&
+      seen.maxY === view.maxY
+    ) {
+      return seen.any;
+    }
+    const { minX, minY, maxX, maxY } = view;
+    const any = this.anyIn(view);
+    this.seen = { minX, minY, maxX, maxY, any };
+    return any;
+  }
+
+  private anyIn(view: Sight): boolean {
     for (let o = 0; o < this.count * FLOATS; o += FLOATS) {
       const x = this.data[o];
       const y = this.data[o + 1];
@@ -225,6 +249,9 @@ export class SeasonsPass {
   /** Whether snow is melting somewhere. */
   private thaws = false;
   private levels = "";
+  /** What was there when the squares were last gathered, and the second. */
+  private gathered = "";
+  private gatheredAt = -Infinity;
   private level: EffectLevel = "full";
   private lively = true;
 
@@ -444,7 +471,10 @@ export class SeasonsPass {
     const { gl, soil, groundAt: at } = this;
     if (this.jobs.length > 0) this.work();
     if (soil.cells !== null) soil.settle(second, EACH_FRAME);
-    if (this.thaws && soil.chart(ROWS_EACH_FRAME)) this.levels = "";
+    if (this.thaws && soil.chart(ROWS_EACH_FRAME)) {
+      this.levels = "";
+      this.gathered = "";
+    }
     // The test panel moves the calendar in a game that stands still.
     if (
       Math.abs(second - this.looked) >= LOOKS ||
@@ -530,10 +560,21 @@ export class SeasonsPass {
         this.muddy = soil.between(from, mud);
       }
     }
+    const burning = soil.burning(second, SMOKES);
+    const there = [
+      soil.version,
+      this.levels,
+      this.level,
+      this.lively,
+      ...burning,
+    ].join();
+    const old = Math.abs(second - this.gatheredAt) >= RELIGHTS;
+    if (there === this.gathered && !old) return;
+    this.gathered = there;
+    this.gatheredAt = second;
     const lit = (x: number, y: number) =>
       lightAt(light, x / this.mapW, y / this.mapH);
     const squares = new Set([...this.muddy, ...soil.held.keys()]);
-    const burning = soil.burning(second, SMOKES);
     // Flames go past the top of their square.
     const licked = new Set<number>();
     for (const n of burning) if (n >= soil.across) licked.add(n - soil.across);
