@@ -18,6 +18,7 @@ import {
 import { portBlockader } from "@sovnation/engine/execution/PortBlockade";
 import { SubmarineExecution } from "@sovnation/engine/execution/SubmarineExecution";
 import { WarshipExecution } from "@sovnation/engine/execution/WarshipExecution";
+import { underCoastalGuns } from "@sovnation/engine/game/CoastalToll";
 import { Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
 import { executeTicks } from "./util/utils";
@@ -247,6 +248,30 @@ describe.each(ALL)("nations on %s", (difficulty) => {
       return portBlockader(game, port) === nation;
     });
     expect(closed).toBe(true);
+  });
+
+  test("close a guarded port from beyond the range of its battery", () => {
+    const quay = landOf(them, 2086, 614, true);
+    const port = them.buildUnit(UnitType.Port, quay, {});
+    const guns = spiral(
+      game.x(quay) + 2,
+      game.y(quay),
+      (t) => game.owner(t) === them && game.isOceanShore(t) && t !== quay,
+    );
+    them.buildUnit(UnitType.CoastalBattery, guns, {});
+    const fleet = [0, 6, 12, 18].map((dx) =>
+      ship(UnitType.Warship, 1990 + dx, 600),
+    );
+    executeTicks(game, 2);
+    expect(underCoastalGuns(game, nation, quay, 1)).toBe(true);
+    const keepFighting = war();
+    const closed = play(() => {
+      keepFighting();
+      return portBlockader(game, port) === nation;
+    });
+    expect(closed).toBe(true);
+    const stations = fleet.map((w) => w.warshipState().patrolTile!);
+    expect(stations.some((t) => underCoastalGuns(game, nation, t))).toBe(false);
   });
 });
 

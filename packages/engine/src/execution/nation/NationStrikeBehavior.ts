@@ -29,6 +29,7 @@ import {
 import { worldEventFlagAt } from "@sovnation/engine-lib/game/WorldEvents";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { armyField, LOCAL_RADIUS } from "../../game/ArmyField";
+import { underCoastalGuns } from "../../game/CoastalToll";
 import { Game, Player, Unit } from "../../game/Game";
 import { bestShoreDeploymentSource } from "../../game/TransportShipUtils";
 import { worldEvents } from "../../game/WorldEventState";
@@ -183,6 +184,10 @@ const CARELESS_LOOKS = 5;
 const BUSY_AT_HOME = 0.35;
 /** A submarine waits this far from the coast it is to strike (tiles). */
 const SUBMARINE_STATION = 70;
+/** How far off a port its ships lie to close it (tiles), up a narrow river at the quay: the first clear of its guns. */
+const BLOCKADE_STANDOFF = [30, 45, 60, 0];
+/** Room they keep from the water those guns cover (tiles). */
+const GUNS_CLEARANCE = 10;
 /** Its submarines go on striking this long (ticks) into a war whose fighting has paused. */
 const SUBMARINE_WAR_TICKS = 3000;
 /** A salvo is paid out of its savings too once it has this many times its price. */
@@ -1035,13 +1040,7 @@ export class NationStrikeBehavior {
     }
     if (best === null) return;
     const { port, ships, sea } = best;
-    const at = nearestWater(
-      this.game,
-      this.game.x(port.tile()),
-      this.game.y(port.tile()),
-      sea,
-      20,
-    );
+    const at = this.blockadeStation(port.tile(), sea, ships[0].tile());
     if (at === null) return;
     // They hold it already.
     const there = ships.filter((w) => {
@@ -1059,6 +1058,38 @@ export class NationStrikeBehavior {
         at,
       ),
     );
+  }
+
+  /**
+   * Water off `port` to close it from, clear of the guns of its coast: a
+   * blockade works from BLOCKADE_RANGE away, so nothing calls for lying under
+   * them. As close as can be, on the side of `from`.
+   */
+  private blockadeStation(
+    port: TileRef,
+    sea: number,
+    from: TileRef,
+  ): TileRef | null {
+    const x = this.game.x(port);
+    const y = this.game.y(port);
+    for (const off of BLOCKADE_STANDOFF) {
+      let best: TileRef | null = null;
+      let bestD = Infinity;
+      for (const [dx, dy] of COMPASS) {
+        const at = nearestWater(this.game, x + dx * off, y + dy * off, sea, 6);
+        if (at === null) continue;
+        const d = this.game.euclideanDistSquared(at, from);
+        if (
+          d < bestD &&
+          !underCoastalGuns(this.game, this.player, at, GUNS_CLEARANCE)
+        ) {
+          best = at;
+          bestD = d;
+        }
+      }
+      if (best !== null) return best;
+    }
+    return null;
   }
 }
 
