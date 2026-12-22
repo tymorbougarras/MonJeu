@@ -29,6 +29,7 @@ import { unsafeHTML, UnsafeHTMLDirective } from "lit/directives/unsafe-html.js";
 import type { OfIconName } from "../../components/OfIcon";
 import "../../components/OfIcon";
 import { Controller } from "../../Controller";
+import { NewsEvent } from "../../story/StoryEvents";
 import { SendAllianceRequestIntentEvent } from "../../Transport";
 import { UserSettings } from "../../UserSettings";
 import { prefersReducedMotion } from "../../utilities/ReducedMotion";
@@ -258,6 +259,7 @@ const EVENT_ICONS: Record<MessageType, OfIconName> = {
   [MessageType.WORLD_EVENT]: "warning",
   [MessageType.UNDER_ATTACK]: "sword",
   [MessageType.PEACE]: "peace",
+  [MessageType.INFLUENCE]: "cat-influence",
 };
 
 // Good news about gold or troops: important, but not a warning, so it reads
@@ -511,6 +513,9 @@ export class EventsDisplay extends LitElement implements Controller {
     this.events = [];
   }
 
+  /** Ships whose loss the news already told, in better words. */
+  private toldLosses = new Set<number>();
+
   private initGeneration = 0;
   private allianceConfirmationUnsub: (() => void) | null = null;
   private onAllianceRequestSentConfirmationBound =
@@ -530,11 +535,14 @@ export class EventsDisplay extends LitElement implements Controller {
         SendAllianceRequestIntentEvent,
         this.onAllianceRequestSentConfirmationBound,
       );
-      this.allianceConfirmationUnsub = () =>
+      bus.on(NewsEvent, this.onNews);
+      this.allianceConfirmationUnsub = () => {
         bus.off?.(
           SendAllianceRequestIntentEvent,
           this.onAllianceRequestSentConfirmationBound,
         );
+        bus.off?.(NewsEvent, this.onNews);
+      };
     }
     return () => {
       if (gen === this.initGeneration) {
@@ -549,6 +557,7 @@ export class EventsDisplay extends LitElement implements Controller {
     this.events = [];
     this.seenAttacks.clear();
     this.lastAttackAlert.clear();
+    this.toldLosses.clear();
     // The element outlives the game: a row still folding would come back
     // in the next one.
     this.leaving = [];
@@ -557,6 +566,22 @@ export class EventsDisplay extends LitElement implements Controller {
     this._isVisible = false;
     this.requestUpdate();
   }
+
+  /** SovNation: a great moment of my own war (StoryNewsController). */
+  private onNews = ({ news }: NewsEvent) => {
+    if (news.insteadOfLoss !== undefined) {
+      this.toldLosses.add(news.insteadOfLoss);
+    }
+    this.addEvent({
+      ...sentence(news.key, news.params, news.strong),
+      type: MessageType.WORLD_EVENT,
+      icon: news.icon,
+      highlight: true,
+      minor: news.minor,
+      createdAt: this.game.ticks(),
+      focusTile: news.tile,
+    });
+  };
 
   private onAllianceRequestSentConfirmation(e: SendAllianceRequestIntentEvent) {
     const myPlayer = this.game.myPlayer();
@@ -1011,6 +1036,14 @@ export class EventsDisplay extends LitElement implements Controller {
     if (
       event.playerID !== null &&
       (!myPlayer || myPlayer.smallID() !== event.playerID)
+    ) {
+      return;
+    }
+
+    if (
+      event.message === "events_display.unit_destroyed" &&
+      event.unitID !== undefined &&
+      this.toldLosses.delete(event.unitID)
     ) {
       return;
     }

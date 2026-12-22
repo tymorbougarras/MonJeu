@@ -18,6 +18,7 @@ flat in float vDay;
 flat in float vRaise;
 flat in float vSnow;
 flat in float vTurned;
+flat in float vLit;           // 1: as many windows lit as usual
 out vec4 fragColor;
 
 vec3 owned(float row) {
@@ -49,7 +50,7 @@ vec4 paint(vec2 at, vec3 land, vec3 edge) {
   if (m == M_WINDOW) {
     // Lights come on one by one as it gets dark.
     float h = fract(sin(dot(floor(at), vec2(12.9898, 78.233)) + vSeed) * 43758.5453);
-    if (!off && vDay < 0.55 && h > 0.22 + 0.3 * vDay) {
+    if (!off && vDay < 0.55 && h > 1.0 - (0.78 - 0.3 * vDay) * vLit) {
       c = h > 0.8 ? vec3(1.0, 0.95, 0.78) : vec3(1.0, 0.8, 0.42);
       k = 0.5;
       glow = 1.0;

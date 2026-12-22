@@ -991,7 +991,13 @@ export class GameView implements GameLike {
   hasPlayer(id: PlayerID): boolean {
     return this._players.has(id);
   }
+  /** The countries. The grey armies for hire are none: see armyViews. */
   playerViews(): PlayerView[] {
+    return this.armyViews().filter((p) => !p.isMercenary());
+  }
+
+  /** Whoever holds land or fights, mercenaries included. */
+  armyViews(): PlayerView[] {
     return Array.from(this._players.values());
   }
 

@@ -1,5 +1,10 @@
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import type { PlayerBuildableUnitType } from "@sovnation/engine-api/game/GameTypes";
+import {
+  INFLUENCE_KINDS,
+  InfluenceKind,
+  isOwnInfluence,
+} from "@sovnation/engine-api/game/Influences";
 import { renderTroops } from "@sovnation/engine-lib/Format";
 import type { EventBus } from "@sovnation/shared/EventBus";
 import { OpenBuildEvent } from "../InputHandler";
@@ -25,6 +30,7 @@ import {
   FLEET_KIND_TYPES,
   pickFleet,
 } from "./BuildCategories";
+import { giveInfluence, influenceOrder, readInfluence } from "./Influence";
 import { planAirlift, Refusal, showRefusal } from "./Refusal";
 import {
   aimAirlift,
@@ -59,6 +65,10 @@ export interface OrderContext {
 /** The army's march is a press held on the map, not a click. */
 export type ClickOrder = Exclude<ArmedOrder, "march">;
 
+export function isInfluence(order: ArmedOrder): order is InfluenceKind {
+  return (INFLUENCE_KINDS as readonly string[]).includes(order);
+}
+
 /** A click at sea this close to a coast means that coast (tiles). */
 const COAST_SNAP = 12;
 
@@ -71,7 +81,9 @@ export function aimedTile(
   order: ClickOrder,
   tile: TileRef,
 ): TileRef {
-  if (order !== "landing" && order !== "salvo") return tile;
+  if (order !== "landing" && order !== "salvo" && order !== "mercenaries") {
+    return tile;
+  }
   if (game.isLand(tile)) return tile;
   // On a frozen sea, a salvo is for the ice.
   if (order === "salvo" && game.isSolidIce(tile)) return tile;
@@ -102,6 +114,7 @@ export function readOrder(
 ): AimReading {
   const { game, me, ui } = ctx;
   const tile = aimedTile(ctx, order, at);
+  if (isInfluence(order)) return readInfluence(ctx, order, tile);
   switch (order) {
     case "airlift":
       return aimAirlift(game, me, tile, ui);
@@ -128,6 +141,10 @@ export function placeOrder(
   at: TileRef,
 ): void {
   const tile = aimedTile(ctx, order, at);
+  if (isInfluence(order)) {
+    placeInfluence(ctx, order, tile);
+    return;
+  }
   const reading = readOrder(ctx, order, tile);
   if (reading.refusal !== null) {
     showRefusal(reading.refusal, refusalAction(ctx, reading.refusal, tile));
@@ -167,6 +184,24 @@ export function placeOrder(
   }
   armOrder(ui, null);
   eventBus.emit(new BuildBarChangedEvent());
+}
+
+/**
+ * An Influence at `tile`: the engine is asked once more about that very
+ * spot, since what is under the pointer was known for a place nearby.
+ */
+function placeInfluence(ctx: OrderContext, kind: InfluenceKind, tile: TileRef) {
+  const { game, me, ui } = ctx;
+  const owner = game.owner(tile);
+  const other = owner.isPlayer() && owner !== me ? (owner as PlayerView) : null;
+  const reading = readInfluence(ctx, kind, tile);
+  // Nobody to do it to: that much is known without asking.
+  if (reading.refusal !== null && other === null && !isOwnInfluence(kind)) {
+    showRefusal(reading.refusal);
+    return;
+  }
+  const target = other?.id() ?? null;
+  void giveInfluence(ctx, influenceOrder(me, ui, kind, target, tile));
 }
 
 function launchStrike(ctx: OrderContext, kind: StrikeKind, tile: TileRef) {

@@ -30,6 +30,11 @@ export interface PlayerLike {
   units(type: UnitType): readonly UnitLike[];
   /** The continents and seas it has land on, one bit each (engine-lib Continents). */
   continents(): number;
+  /**
+   * SovNation: soldiers its towns called up for a general mobilization, on
+   * top of its army; null when there is none (engine game/influence).
+   */
+  levied(): number | null;
 }
 
 export interface UnitLike {

@@ -104,6 +104,7 @@ export class NamePass {
   private emojiCharToIndex: Map<string, number>;
   /** Slots waiting on a flag URL → set of slots that want that URL's layer. */
   private slotsWaitingForFlag = new Map<string, Set<PlayerSlot>>();
+  private bounties: ReadonlySet<number> = new Set();
   /** Slots waiting on a crown URL → set of slots that want that URL's layer. */
   private slotsWaitingForCrown = new Map<string, Set<PlayerSlot>>();
 
@@ -416,6 +417,7 @@ export class NamePass {
             allianceReq: false,
             target: false,
             embargo: false,
+            bounty: false,
             nukeActive: false,
             nukeTargetsMe: false,
             inDoomsdayClock: false,
@@ -579,6 +581,7 @@ export class NamePass {
       const allianceReq = sd?.allianceReq ?? false;
       const target = sd?.target ?? false;
       const embargo = sd?.embargo ?? false;
+      const bounty = this.bounties.has(slot.static.smallID);
       const nukeActive = sd?.nukeActive ?? false;
       const nukeTargetsMe = sd?.nukeTargetsMe ?? false;
       const traitorRemainingTicks = sd?.traitorRemainingTicks ?? 0;
@@ -597,6 +600,7 @@ export class NamePass {
         allianceReq !== slot.allianceReq ||
         target !== slot.target ||
         embargo !== slot.embargo ||
+        bounty !== slot.bounty ||
         nukeActive !== slot.nukeActive ||
         nukeTargetsMe !== slot.nukeTargetsMe ||
         traitorRemainingTicks !== slot.traitorRemainingTicks ||
@@ -614,6 +618,7 @@ export class NamePass {
         slot.allianceReq = allianceReq;
         slot.target = target;
         slot.embargo = embargo;
+        slot.bounty = bounty;
         slot.nukeActive = nukeActive;
         slot.nukeTargetsMe = nukeTargetsMe;
         slot.traitorRemainingTicks = traitorRemainingTicks;
@@ -798,7 +803,7 @@ export class NamePass {
     d[off + 30] = slot.allianceFraction;
     d[off + 31] = slot.allianceRemainingTicks;
 
-    // Column 8: crownLayerIdx (crown cosmetic), verified badge, statusIconCount, free
+    // Column 8: crownLayerIdx (crown cosmetic), verified badge, statusIconCount, bounty
     d[off + 32] = slot.crownLayerIdx;
     d[off + 33] = slot.static.verified === true ? 1.0 : 0.0;
     // Count of active status-row icons so shaders don't recompute it independently.
@@ -812,8 +817,9 @@ export class NamePass {
       slot.embargo,
       slot.nukeActive,
       slot.inDoomsdayClock || slot.doomsdayClockDraining,
+      slot.bounty,
     ].filter(Boolean).length;
-    d[off + 35] = 0.0;
+    d[off + 35] = slot.bounty ? 1.0 : 0.0;
 
     this.playerDataDirty = true;
   }
@@ -821,6 +827,11 @@ export class NamePass {
   // -------------------------------------------------------------------------
   // Render
   // -------------------------------------------------------------------------
+
+  /** The countries with a price on their head: a coin over their name. */
+  setBounties(smallIDs: ReadonlySet<number>): void {
+    this.bounties = smallIDs;
+  }
 
   setHighlightOwner(ownerID: number): void {
     this.highlightOwnerID = ownerID;
@@ -901,6 +912,7 @@ export class NamePass {
         slot.allianceReq ||
         slot.target ||
         slot.embargo ||
+        slot.bounty ||
         slot.nukeActive ||
         slot.inDoomsdayClock ||
         slot.doomsdayClockDraining ||

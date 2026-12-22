@@ -20,6 +20,7 @@ import { z } from "zod";
 import { Attack, Execution, Game, Player, Unit } from "../../game/Game";
 import {
   canBuildTransportShip,
+  launchShore,
   targetTransportTile,
 } from "../../game/TransportShipUtils";
 import type {
@@ -99,7 +100,10 @@ export abstract class AiAttackBehavior {
     if (!force && !this.shouldAttack(target)) return false;
 
     if (target.isPlayer()) {
-      if (this.player.sharesBorderWith(target)) {
+      if (
+        this.player.sharesBorderWith(target) &&
+        !this.armyIsOverseas(target)
+      ) {
         return this.sendLandAttack(target);
       } else {
         return this.sendBoatAttack(target);
@@ -117,6 +121,11 @@ export abstract class AiAttackBehavior {
 
   shouldAttack(other: Player | TerraNullius): boolean {
     return true;
+  }
+
+  // Whether the border we share with target is only a beach, our army being across the water
+  protected armyIsOverseas(_target: Player): boolean {
+    return false;
   }
 
   /**
@@ -243,6 +252,7 @@ export abstract class AiAttackBehavior {
     target: Player | TerraNullius,
     sendTroops = (reserveTroops: number) => this.homeTroops() - reserveTroops,
     opponent?: Player,
+    muster: TileRef | null = null,
   ): boolean {
     const troops = this.calculateAttackTroops(target, sendTroops, opponent);
     if (troops === null) {
@@ -254,6 +264,11 @@ export abstract class AiAttackBehavior {
         troops,
         this.player,
         target.isPlayer() ? target.id() : this.game.terraNullius().id(),
+        null,
+        true,
+        null,
+        true,
+        muster,
       ),
       troops,
     );
@@ -264,10 +279,7 @@ export abstract class AiAttackBehavior {
     const route = this.boatRoute(target);
     if (route === null || route.blocker !== null) return false;
 
-    const troops = this.calculateAttackTroops(
-      target,
-      () => this.homeTroops() / 5,
-    );
+    const troops = this.calculateAttackTroops(target, () => this.boatLoad());
     if (troops === null) {
       return false;
     }
@@ -277,6 +289,11 @@ export abstract class AiAttackBehavior {
       troops,
     );
     return true;
+  }
+
+  // Troops one boat carries to a country
+  protected boatLoad(): number {
+    return this.homeTroops() / 5;
   }
 
   private hasLandBorderWithTerraNullius(): boolean {
@@ -427,8 +444,16 @@ export abstract class AiAttackBehavior {
   // The launch follows from the landing: our shore closest to it by water
   private routeTo(landing: TileRef, warships: Unit[]): BoatRoute | null {
     if (this.everyLaunchBlocked(landing, warships)) return null;
-    const launch = canBuildTransportShip(this.game, this.player, landing);
-    if (launch === false) return null;
+    const nearest = canBuildTransportShip(this.game, this.player, landing);
+    if (nearest === false) return null;
+    const launch = launchShore(
+      this.game,
+      this.player,
+      landing,
+      nearest,
+      this.boatLoad(),
+      false,
+    );
     return { landing, ...this.sail(launch, landing, warships) };
   }
 

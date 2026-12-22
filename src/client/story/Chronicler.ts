@@ -6,6 +6,7 @@ import {
 import {
   GameUpdateType,
   type UnitUpdate,
+  type WonderUpdate,
 } from "@sovnation/engine-api/game/GameUpdates";
 import type { EventBus, GameEvent } from "@sovnation/shared/EventBus";
 import { greatArmy } from "../render/gl/effects/warHeat";
@@ -25,13 +26,15 @@ import {
 } from "./Chronicle";
 import { LandLog } from "./LandLog";
 import { Gazetteer, type Place } from "./Places";
-import { shipName } from "./ShipNames";
+import { flagCode, shipName } from "./ShipNames";
 import {
   BattleNamedEvent,
   BattleRememberedEvent,
   FamousShipLostEvent,
   ShipMarkEvent,
   ShipNamedEvent,
+  WonderPaysEvent,
+  WonderTakenEvent,
 } from "./StoryEvents";
 
 /** Ticks between two steps of the film. */
@@ -103,6 +106,8 @@ export class Chronicler {
   private started = false;
   private readonly isResumed: boolean;
   private isLost = false;
+  /** The last word on each wonder. */
+  private readonly wonderNow = new Map<number, WonderUpdate>();
   /** Until this tick, a wonder that finds its owner is no news. */
   private wondersFrom = 0;
   private sawSpawn = false;
@@ -157,7 +162,7 @@ export class Chronicler {
       return;
     }
     const { land } = this.chronicle;
-    if (!this.started && !this.start(tick)) return;
+    if (!this.started && !this.start(tick, updates)) return;
     this.chronicle.until = tick;
     this.blows(tick, updates);
     for (const tile of game.recentlyUpdatedTiles()) {
@@ -203,6 +208,18 @@ export class Chronicler {
     return this.heroes.get(unit);
   }
 
+  /** Whose a wonder is and since when; undefined before the game says so. */
+  wonder(number: number): Readonly<WonderUpdate> | undefined {
+    return this.wonderNow.get(number);
+  }
+
+  /** How many wonders are this country's, paying or not. */
+  wondersOf(id: number): number {
+    let n = 0;
+    for (const w of this.wonderNow.values()) if (w.owner === id) n++;
+    return n;
+  }
+
   /** The stones to stand on the map: the named battles that are over. */
   stones(): BattleMoment[] {
     const open = new Set(this.named.values());
@@ -222,7 +239,7 @@ export class Chronicler {
    * The first tick says where things stand: nothing of it is news, but for a
    * game that goes on from the very tick its chronicle was saved at (true).
    */
-  private start(tick: number): boolean {
+  private start(tick: number, updates: GameUpdates): boolean {
     const c = this.chronicle;
     this.started = true;
     for (const city of this.game.units(UnitType.City)) {
@@ -234,6 +251,9 @@ export class Chronicler {
     } else {
       c.since = tick;
       if (!this.sawSpawn) this.wondersFrom = tick + TOLD_TICKS;
+    }
+    for (const u of updates[GameUpdateType.Wonder] ?? []) {
+      this.wonderNow.set(u.wonder, u);
     }
     c.land.seeAll((tile) => this.game.ownerID(tile));
     c.land.step(tick);
@@ -463,7 +483,16 @@ export class Chronicler {
 
   private wonders(tick: number, updates: GameUpdates): void {
     for (const u of updates[GameUpdateType.Wonder] ?? []) {
-      if (u.owner === u.before || tick <= this.wondersFrom) continue;
+      const was = this.wonderNow.get(u.wonder);
+      this.wonderNow.set(u.wonder, u);
+      if (tick <= this.wondersFrom) continue;
+      if (u.owner === u.before) {
+        // The first word on it only says how things stand.
+        if (u.held && was?.held === false) {
+          this.say(new WonderPaysEvent(u.wonder, u.tile, u.owner));
+        }
+        continue;
+      }
       this.add({
         k: "wonder",
         t: tick,
@@ -471,6 +500,7 @@ export class Chronicler {
         from: u.before,
         to: u.owner,
       });
+      this.say(new WonderTakenEvent(u.wonder, u.tile, u.before, u.owner));
     }
   }
 
@@ -543,7 +573,7 @@ export class Chronicler {
     // The stone stands where the battle got its name.
     const { x, y } = m;
     Object.assign(m, this.countOf(b), { x, y });
-    this.say(new BattleRememberedEvent(m.x, m.y, this.isMine(b)));
+    this.say(new BattleRememberedEvent(m, this.isMine(b)));
   }
 
   private countOf(b: Battle) {
@@ -615,7 +645,7 @@ export class Chronicler {
   private flagOf(id: number): string | null {
     const p = this.game.playerBySmallID(id);
     if (!p.isPlayer()) return null;
-    return /flags\/([^/]+)\.svg$/.exec(p.cosmetics.flag ?? "")?.[1] ?? null;
+    return flagCode(p.cosmetics.flag);
   }
 
   /** Everyone's name and colours, as they are now. */

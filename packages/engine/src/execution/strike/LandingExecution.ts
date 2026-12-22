@@ -30,6 +30,7 @@ import {
 } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Execution, Game, Player, Unit } from "../../game/Game";
+import { isGrounded } from "../../game/influence/Embargo";
 import {
   bestShoreDeploymentSource,
   targetTransportTile,
@@ -121,6 +122,9 @@ export class LandingExecution implements Execution {
     if (strikeTarget(mg, attacker, this.dst) === null) {
       this.active = false;
       return;
+    }
+    if (isGrounded(mg, attacker)) {
+      return this.refuse("events_display.grounded_fleet");
     }
     if (LandingExecution.underWay(mg, attacker)) {
       return this.refuse("events_display.landing_under_way");
@@ -304,6 +308,7 @@ export class LandingExecution implements Execution {
       isCarrierInService(carrier) &&
       carrier.owner() === this.attacker &&
       carrier.warshipState().patrolTile === this.station &&
+      !isGrounded(this.mg, this.attacker) &&
       strikeTarget(this.mg, this.attacker, this.dst) !== null
     ) {
       return true;

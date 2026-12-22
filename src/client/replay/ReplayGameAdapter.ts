@@ -25,6 +25,12 @@ import type {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import {
+  type InfluenceKind,
+  type InfluenceView,
+  isMercenary,
+  type PlayerInfluence,
+} from "@sovnation/engine-api/game/Influences";
 import type { ClientID } from "@sovnation/engine-api/Schemas";
 import type { Config } from "@sovnation/engine-lib/configuration/Config";
 import type { PlayerCard } from "@sovnation/shared/PlayerCardSchemas";
@@ -249,6 +255,21 @@ class ReplayPlayerView {
   betrayals(): number {
     return this.state?.betrayals ?? 0;
   }
+  influence(): PlayerInfluence | null {
+    return this.state?.influence ?? null;
+  }
+  influenceOf(kind: InfluenceKind): InfluenceView | null {
+    return this.influence()?.on.find((i) => i.kind === kind) ?? null;
+  }
+  levied(): number | null {
+    return this.influenceOf("mobilization")?.troops ?? null;
+  }
+  bounty(): number {
+    return this.influenceOf("bounty")?.pot ?? 0;
+  }
+  isMercenary(): boolean {
+    return isMercenary(this.id());
+  }
   /** Levels of the finished units of a type, as PlayerView's. */
   totalUnitLevels(type: UnitType): number {
     return this.units(type)
@@ -446,6 +467,9 @@ export class ReplayGameView {
     this.pending.clear();
   }
   playerViews(): ReplayPlayerView[] {
+    return this.armyViews().filter((p) => !p.isMercenary());
+  }
+  armyViews(): ReplayPlayerView[] {
     return this.order;
   }
   playerBySmallID(id: number): ReplayPlayerView | undefined {

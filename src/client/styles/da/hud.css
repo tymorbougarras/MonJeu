@@ -949,6 +949,82 @@ sov-ranking .sov-rank-dots {
   color: var(--da-faint);
 }
 
+/* Open, it has two pages: the land, and the bounties. */
+sov-ranking .sov-rank-pages {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  margin: 0 0 6px;
+  padding: 3px;
+  background: var(--da-ctl-bg);
+  box-shadow: var(--da-ctl-shadow);
+  border-radius: var(--da-radius-ctl);
+}
+sov-ranking .sov-rank-pages > button {
+  height: 26px;
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+  color: var(--da-sub);
+  border-radius: calc(var(--da-radius-ctl) - 2px);
+  cursor: var(--da-cursor-pointer);
+}
+sov-ranking .sov-rank-pages > button:hover {
+  color: var(--da-ink);
+}
+sov-ranking .sov-rank-pages > button[aria-selected="true"] {
+  color: var(--da-sel-ink);
+  background: var(--da-sel-bg);
+}
+/* Every country is on the bounties' page: it scrolls. */
+sov-ranking .sov-rank-list.is-hunts {
+  max-height: min(312px, calc(100vh - 430px));
+  min-height: 155px;
+  margin-inline-end: -6px;
+  padding-inline-end: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--da-line) transparent;
+}
+sov-ranking .sov-rank-hunt {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+sov-ranking .sov-rank-hunt > .sov-rank-row {
+  flex: 1;
+  min-width: 0;
+}
+sov-ranking .sov-rank-pct[data-none] {
+  color: var(--da-faint);
+}
+sov-ranking .sov-rank-hunted {
+  flex: none;
+  color: var(--da-bad);
+}
+sov-ranking .sov-rank-add {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--da-ctl-ink);
+  background: var(--da-ctl-bg);
+  box-shadow: var(--da-ctl-shadow);
+  border-radius: var(--da-radius-sm);
+  cursor: var(--da-cursor-pointer);
+}
+sov-ranking .sov-rank-add:hover:not(:disabled) {
+  color: var(--da-pri-ink);
+  background: var(--da-pri-bg);
+  box-shadow: var(--da-pri-shadow);
+}
+sov-ranking .sov-rank-add:disabled {
+  visibility: hidden;
+}
+
 /* ----------------------------------------------------------- command bar */
 
 /* From lg the bottom panel is the command bar, bottom centre: the attack
@@ -2174,7 +2250,7 @@ body.in-game
     padding: 6px 9px;
   }
   body.in-game .sov-dock .unit-display-category {
-    height: 48px;
+    height: 46px;
     gap: 2px;
   }
   body.in-game .sov-dock .unit-display-category of-icon {

@@ -44,6 +44,9 @@ import {
 } from "../../InputHandler";
 import { Platform } from "../../Platform";
 import { uiIconUrl } from "../../sovnation/DaIcons";
+import { chroniclerOf } from "../../story/Recorder";
+import { shipLabel } from "../../story/ShipNames";
+import { storyLang } from "../../story/Words";
 import { themeProvider } from "../../theme/ThemeProvider";
 import { TransformHandler } from "../../TransformHandler";
 import { UserSettings } from "../../UserSettings";
@@ -58,12 +61,15 @@ import {
 import { GameView, PlayerView, UnitView } from "../../view";
 import { BarGlide } from "../BarGlide";
 import { unitTypeName } from "../BuildCategories";
+import { cardBadgeRow, influenceBadges } from "../InfluenceBadges";
 import {
   EMOJI_ICON_KIND,
   getFirstPlacePlayer,
   getPlayerIcons,
   IMAGE_ICON_KIND,
 } from "../PlayerIcons";
+import { reachOf } from "../PointedAt";
+import { wonderCard, WonderSpots } from "../WonderCard";
 import { ShowPlayerChatEvent } from "./ChatModal";
 import "./RelationSmiley";
 import "../../components/OfIcon";
@@ -189,6 +195,10 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
 
   @state()
   private unit: UnitView | null = null;
+  /** The wonder of the world under the cursor, by its number. */
+  @state()
+  private wonder: number | null = null;
+  private wonders: { of: GameView; spots: WonderSpots } | null = null;
 
   @state()
   private _isInfoVisible: boolean = false;
@@ -301,6 +311,8 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     this.playerProfile = null;
     this.playerProfileFor = null;
     this.unit = null;
+    this.wonder = null;
+    this.wonders = null;
     this._isInfoVisible = false;
     this._isActive = false;
     this.requestUpdate();
@@ -408,6 +420,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     this.pointerOnPanel = false;
     this.setVisible(false);
     this.unit = null;
+    this.wonder = null;
     this.player = null;
     this.terrainNote = null;
     this.stopped = null;
@@ -491,7 +504,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     // From space none of them shows: only the countries do.
     const fromSpace = this.transform.onGlobe();
     this.stopped = fromSpace ? null : this.stoppedAt(worldCoord);
-    const reach = Math.max(1.5, 18 / Math.max(this.transform.scale, 1e-3));
+    const { scale } = this.transform;
     const hovered = fromSpace
       ? []
       : this.game
@@ -500,13 +513,30 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
             (u) =>
               u.isActive() &&
               !this.hiddenSub(u) &&
-              euclideanDistWorld(worldCoord, u.tile(), this.game) < reach,
+              euclideanDistWorld(worldCoord, u.tile(), this.game) <
+                reachOf(u.type(), scale),
           )
           .sort(distSortUnitWorld(worldCoord, this.game));
     if (hovered.length > 0) {
       this.unit = hovered[0];
       this.setVisible(true);
       return;
+    }
+
+    if (!fromSpace) {
+      if (this.wonders?.of !== this.game) {
+        this.wonders = { of: this.game, spots: new WonderSpots(this.game) };
+      }
+      this.wonder = this.wonders.spots.under(
+        worldCoord.x + 0.5,
+        worldCoord.y + 0.5,
+        this.transform.scale,
+      );
+      if (this.wonder !== null) {
+        this.terrainNote = null;
+        this.setVisible(true);
+        return;
+      }
     }
 
     if (owner && owner.isPlayer()) {
@@ -653,6 +683,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   /** What the card shows, to tell a new target from the same one. */
   private targetKey(): string | null {
     if (this.unit !== null) return `u${this.unit.id()}`;
+    if (this.wonder !== null) return `w${this.wonder}`;
     if (this.player !== null) return `p${this.player.smallID()}`;
     if (this.terrainNote !== null) return `t${this.terrainNote.key}`;
     return null;
@@ -1349,6 +1380,10 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
       unit.type() === UnitType.Army;
     const heading = this.unitHeading(unit);
     const icon = UNIT_ICON[unit.type()];
+    const type = translateText("unit_type." + UNIT_TYPE_KEY[unit.type()]);
+    // A ship that made its name, or is on its way to one.
+    const hero = chroniclerOf(this.game)?.hero(unit.id());
+    const name = hero?.name ? shipLabel(hero.name, storyLang()) : null;
     return html`
       <div class="sov-unit-card" data-relation=${relation}>
         <div
@@ -1363,7 +1398,11 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
         </div>
         <div class="sov-unit-main">
           <div class="sov-unit-title">
-            ${translateText("unit_type." + UNIT_TYPE_KEY[unit.type()])}
+            ${name ?? type}${
+              name === null
+                ? ""
+                : html` <span class="sov-unit-kind">${type}</span>`
+            }
           </div>
           <div class="sov-unit-owner">
             <span
@@ -1397,8 +1436,28 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
               : ""
           }
           ${
-            carries || heading !== null
+            hero !== undefined || carries || heading !== null
               ? html`<div class="sov-unit-facts">
+                  ${
+                    hero !== undefined && hero.sunk > 0
+                      ? html`<span
+                          ><of-icon name="medal" size="12"></of-icon
+                          >${translateText("unit_info.sunk", {
+                            count: hero.sunk,
+                          })}</span
+                        >`
+                      : ""
+                  }
+                  ${
+                    hero !== undefined && hero.transports > 0
+                      ? html`<span
+                          ><of-icon name="boat" size="12"></of-icon
+                          >${translateText("unit_info.boats_sunk", {
+                            count: hero.transports,
+                          })}</span
+                        >`
+                      : ""
+                  }
                   ${
                     carries
                       ? html`<span
@@ -1467,7 +1526,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
       >
         <div
           class="hud-panel min-[1200px]:rounded-lg sm:rounded-b-lg text-white text-lg lg:text-base w-full ${
-            this.unit !== null && this.player === null
+            this.unit !== null || this.wonder !== null
               ? "sm:w-[340px]"
               : this.showShortcutButtons()
                 ? "sm:w-[598px]"
@@ -1478,6 +1537,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
         >
           ${this.player ? this.renderPlayerInfo(this.player) : ""}
           ${this.unit ? this.renderUnitInfo(this.unit) : ""}
+          ${this.wonder !== null ? wonderCard(this.game, this.wonder) : ""}
           ${this.renderStoppedNote()} ${this.renderTerrainNote()}
         </div>
       </div>
@@ -1498,6 +1558,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
         html`<div class="sov-hc-body">
           ${this.player ? this.renderDaPlayer(this.player) : ""}
           ${this.unit ? this.renderUnitInfo(this.unit) : ""}
+          ${this.wonder !== null ? wonderCard(this.game, this.wonder) : ""}
           ${this.renderStoppedNote()} ${this.renderTerrainNote()}
         </div>`,
       )}`;
@@ -1511,7 +1572,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     >
       <div
         class="sov-hc-card ${this._isInfoVisible ? "is-on" : ""} ${
-          this.unit !== null && this.player === null ? "is-unit" : ""
+          this.unit !== null || this.wonder !== null ? "is-unit" : ""
         }"
       >
         ${content ?? ""}
@@ -1690,6 +1751,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
               </div>`
             : ""
         }
+        ${cardBadgeRow(influenceBadges(this.game, player))}
         <div class="sov-hc-stats" translate="no">
           <span class="sov-hc-stat is-troops">
             <of-icon name="troops" size="14"></of-icon>

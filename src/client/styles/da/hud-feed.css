@@ -679,6 +679,12 @@ body.in-game .sov-unit-main {
 body.in-game .sov-unit-title {
   font: var(--da-title-weight) 15.5px/1.2 var(--da-font-title);
 }
+/* What a ship that has a name is. */
+body.in-game .sov-unit-kind {
+  margin-inline-start: 7px;
+  font: 500 12.5px/1.2 var(--da-font);
+  color: var(--da-sub);
+}
 body.in-game .sov-unit-owner {
   display: flex;
   align-items: center;

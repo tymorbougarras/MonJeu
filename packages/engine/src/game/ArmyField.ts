@@ -30,6 +30,11 @@ export function fieldMarchCost(
   );
 }
 
+export interface Landmasses {
+  of(tile: TileRef): number | undefined;
+  troops: ReadonlyMap<number, number>;
+}
+
 /**
  * SovNation "living army": where a country's troops stand.
  *
@@ -1374,6 +1379,24 @@ export class ArmyField {
     return comp;
   }
 
+  /**
+   * The player's landmasses: nobody walks from one to another. Which one a
+   * tile of theirs stands on, and the troops on each, at rest or on the march.
+   */
+  landmasses(p: Player): Landmasses {
+    this.ensureLand();
+    const f = this.field(p);
+    const comp = this.components(f);
+    const troops = new Map<number, number>();
+    const add = (m: number, c: number) => {
+      const k = comp.get(c);
+      if (k !== undefined) troops.set(k, (troops.get(k) ?? 0) + m);
+    };
+    f.rest.forEach(add);
+    for (const o of f.orders) o.carried.forEach(add);
+    return { of: (tile) => comp.get(this.cellOf(tile)), troops };
+  }
+
   /** The own cells each attack under way against `p` is fighting over. */
   private attackFronts(
     p: Player,
@@ -1495,10 +1518,24 @@ export class ArmyField {
   ): number {
     this.ensureLand();
     const f = this.field(p);
+    const fc = this.cellOf(front);
+    const goals: number[] = [];
+    this.forCellsAround(fc, 1, (c) => {
+      if (f.land.has(c)) goals.push(c);
+    });
+    if (goals.length === 0) {
+      const n = this.nearestOwnCell(f, fc, 8);
+      if (n !== null) goals.push(n);
+    }
+    if (goals.length === 0) return 0;
+    // Troops beyond the water are near on the map, but cannot walk here.
+    const comp = this.components(f);
+    const near = new Set(goals.map((c) => comp.get(c)));
     const carried = new Map<number, number>();
     let taken = 0;
     for (const c of this.cellsByDistance(f, front)) {
       if (taken >= amount) break;
+      if (!near.has(comp.get(c))) continue;
       const m = f.rest.get(c)!;
       // A player's click leaves alone what a G stationed elsewhere.
       const free = keepStationed ? m - (f.stay.get(c) ?? 0) : m;
@@ -1509,21 +1546,6 @@ export class ArmyField {
       taken += t;
     }
     if (taken <= 0) return 0;
-    const fc = this.cellOf(front);
-    const goals: number[] = [];
-    this.forCellsAround(fc, 1, (c) => {
-      if (f.land.has(c)) goals.push(c);
-    });
-    if (goals.length === 0) {
-      const n = this.nearestOwnCell(f, fc, 8);
-      if (n !== null) goals.push(n);
-    }
-    if (goals.length === 0) {
-      for (const [c, m] of carried) {
-        this.setRest(f, c, (f.rest.get(c) ?? 0) + m);
-      }
-      return 0;
-    }
     const o = this.newOrder(OrderKind.Reinforce, front, goals, false, carried);
     o.targetSmallID = targetSmallID;
     o.launch = launch;
