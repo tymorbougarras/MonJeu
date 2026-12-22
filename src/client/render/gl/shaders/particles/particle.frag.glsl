@@ -69,6 +69,12 @@ void main() {
     // A clod of earth: it stays what it is.
     c = earthStep(0.45 + vSeed * 0.5);
     a = t < 0.9 ? 1.0 : 0.5;
+  } else if (vRamp > 11.5) {
+    // A soldier: a pale helmet over the shade of their country; one in nine
+    // holds a torch.
+    bool torch = vSeed > 0.89;
+    c = vIn.y > 0.5 ? vColor * 0.4 : torch ? vec3(1.0, 0.76, 0.34) : mix(vColor, vec3(1.0, 0.97, 0.9), 0.62);
+    if (torch && vIn.y <= 0.5) glow = 0.5;
   } else {
     // A coin: lit from the upper left, bright when it faces us.
     vec2 off = abs(vIn - 0.5);

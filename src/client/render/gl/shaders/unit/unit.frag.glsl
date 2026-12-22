@@ -315,7 +315,8 @@ void main() {
   // its height (see the vertex shader), as a soft dark stain on the map.
   if (uShadow > 0.5) {
     if (atlas(vCellUV).r == 0.0) discard;
-    if (vFlags > float(FLAG_SINKS) - 0.1) alphaMul *= 1.0 - smoothstep(0.8, 1.0, vGone);
+    if (flagged(FLAG_COMES)) alphaMul *= 1.0 - vGone;
+    else if (vFlags > float(FLAG_SINKS) - 0.1) alphaMul *= 1.0 - smoothstep(0.8, 1.0, vGone);
     fragColor = vec4(0.04, 0.03, 0.07, 0.34 * alphaMul);
     return;
   }
@@ -403,11 +404,11 @@ void main() {
   } else if (flagged(FLAG_OUT_OF_SERVICE)) {
     // No planes, no landing: lights out.
     color = mix(color, vec3(dot(color, vec3(0.3, 0.5, 0.2))), 0.45) * 0.6;
-  } else if (flagged(FLAG_LEAVES) || flagged(FLAG_STAYS)) {
-    // Taken away pixel by pixel.
+  } else if (flagged(FLAG_LEAVES) || flagged(FLAG_STAYS) || flagged(FLAG_COMES)) {
+    // Taken away pixel by pixel, or brought there.
     vec2 at = floor(vCellUV * vSide);
     float speck = fract(sin(dot(at, vec2(12.9898, 78.233))) * 43758.5453);
-    if (speck < smoothstep(0.72, 1.0, vGone)) discard;
+    if (speck < (flagged(FLAG_COMES) ? vGone : smoothstep(0.72, 1.0, vGone))) discard;
   } else if (flagged(FLAG_FALLS)) {
     // Charred, and lit by its own fire.
     float glow = step(0.5, fract(uTime * 11.0 + vCellUV.x * 3.0));

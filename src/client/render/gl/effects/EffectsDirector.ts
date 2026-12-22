@@ -33,7 +33,7 @@ import {
   UT_TRANSPORT_PLANE,
   UT_WARSHIP,
 } from "../../types";
-import type { Coast } from "../influence/boom";
+import type { Ground } from "../influence/levy";
 import type { Shown } from "../influence/InfluenceBoard";
 import type { Blast } from "../passes/BlastPass";
 import { type Particle, Ramp } from "../passes/ParticlePass";
@@ -355,6 +355,7 @@ export class EffectsDirector {
     this.influences = new InfluenceEffects({
       mapW,
       me: () => sense.me(),
+      colorOf: (smallID) => this.colorOf(smallID),
       sees: (x, y, margin) => this.sees(x, y, margin),
     });
     this.kitchen = {
@@ -378,8 +379,8 @@ export class EffectsDirector {
   }
 
   /** What the countries are under from now on. */
-  setInfluences(list: readonly Shown[], coast: Coast): void {
-    this.influences.set(list, coast);
+  setInfluences(list: readonly Shown[], ground: Ground): void {
+    this.influences.set(list, ground);
   }
 
   /** Every stretch of front, for those who show them another way. */

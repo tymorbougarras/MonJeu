@@ -44,6 +44,7 @@ import {
   UT_WARSHIP,
 } from "../../types";
 import { DynamicInstanceBuffer } from "../DynamicBuffer";
+import type { Guest } from "../influence/convoy";
 import type { RenderSettings } from "../RenderSettings";
 import unitFragSrc from "../shaders/unit/unit.frag.glsl?raw";
 import unitVertSrc from "../shaders/unit/unit.vert.glsl?raw";
@@ -130,6 +131,8 @@ const FLAGS = {
   FLAG_BREAKS: 12,
   FLAG_LEAVES: 13,
   FLAG_STAYS: 14,
+  /** Comes into sight: the last byte says how much of it is there. */
+  FLAG_COMES: 15,
 } as const;
 
 const WRECK_FLAGS: Readonly<Record<Ending, number>> = {
@@ -462,6 +465,7 @@ export class UnitPass {
     column: number,
     flags: number,
     c: Course,
+    there = 1,
   ): void {
     const buf = missile ? this.missileBuf : this.groundBuf;
     const i = missile ? this.missileCount++ : this.groundCount++;
@@ -473,9 +477,9 @@ export class UnitPass {
     float32[f + 2] = owner;
     const b = f * 4 + 12;
     uint8[b] = column;
-    uint8[b + 1] = flags;
+    uint8[b + 1] = there < 1 ? FLAGS.FLAG_COMES : flags;
     uint8[b + 2] = headingByte(c.heading);
-    uint8[b + 3] = headingByte(c.lastHeading);
+    uint8[b + 3] = there < 1 ? there * 255 : headingByte(c.lastHeading);
     float32[f + 4] = c.lastX;
     float32[f + 5] = c.lastY;
   }
@@ -487,6 +491,12 @@ export class UnitPass {
 
   setFrameTick(frameTick: number): void {
     this.frameTick = frameTick;
+  }
+
+  private guests: readonly Guest[] = [];
+  /** Boats and planes that are not the game's, for its next tick. */
+  setGuests(guests: readonly Guest[]): void {
+    this.guests = guests;
   }
 
   updateUnits(units: Map<number, UnitState>, gameTick: number): void {
@@ -535,6 +545,13 @@ export class UnitPass {
         const back = { ...course, x: course.lastX, y: course.lastY };
         this.emit(missile, unit.ownerID, atlasIdx, flags, back);
       }
+    }
+    for (const { unit, there } of this.guests) {
+      const course = this.courses.step(unit, gameTick);
+      if (SHIPS.has(unit.unitType)) this.wake(unit, course, zoom, wakes);
+      const column = this.typeToAtlasCol.get(unit.unitType);
+      if (column === undefined) continue;
+      this.emit(false, unit.ownerID, column, FLAGS.FLAG_NORMAL, course, there);
     }
     this.courses.turn(units, gameTick);
     this.wakePower.turn();
