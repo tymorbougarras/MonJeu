@@ -541,6 +541,34 @@ export function scaledRadius(map: { width(): number }, radius: number): number {
   return Math.max(1, Math.round((radius * map.width()) / 4120));
 }
 
+/** Whether an event put at `tile` by hand has any of the land, or of the
+ *  water, it strikes in its zone. */
+export function findsGround(
+  map: GameMap,
+  kind: WorldEventKind,
+  tile: TileRef,
+): boolean {
+  const { surface, radius } = WORLD_EVENTS[kind];
+  if (surface === "any" || radius === 0) return true;
+  const land = surface === "land";
+  if (map.isLand(tile) === land) return true;
+  const r = scaledRadius(map, radius);
+  // A coast is never missed by more than this.
+  const step = Math.max(1, Math.round(r / 16));
+  const [cx, cy, w] = [map.x(tile), map.y(tile), map.width()];
+  for (
+    let y = Math.max(0, cy - r);
+    y <= cy + r && y < map.height();
+    y += step
+  ) {
+    for (let x = cx - r; x <= cx + r; x += step) {
+      if ((x - cx) * (x - cx) + (y - cy) * (y - cy) > r * r) continue;
+      if (map.isLand(map.ref(((x % w) + w) % w, y)) === land) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Where the centre of `event` is at `tick`: a storm crosses its sea at an
  * even pace, by the short way round.
