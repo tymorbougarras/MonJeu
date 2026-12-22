@@ -14,6 +14,10 @@ import {
   FIGHTER_RESPAWN_TICKS,
 } from "@sovnation/engine/execution/air/AirRules";
 import { CargoPlaneExecution } from "@sovnation/engine/execution/air/CargoPlaneExecution";
+import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
+import { BRIDGEHEAD_TICKS } from "@sovnation/engine/execution/Bridgehead";
+import { PlayerExecution } from "@sovnation/engine/execution/PlayerExecution";
+import { armyField } from "@sovnation/engine/game/ArmyField";
 import { Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
 import { executeTicks } from "./util/utils";
@@ -149,6 +153,80 @@ describe("air power", () => {
     );
     const attack = me.outgoingAttacks().find((a) => a.target() === them);
     expect(attack).toBeDefined();
+  });
+
+  /** Flies `troops` to (x, y) and waits for the landing. */
+  function airlift(x: number, y: number, troops: number): void {
+    game.addExecution(new AirliftExecution(me, game.ref(x, y), troops));
+    executeTicks(game, 2);
+    for (let i = 0; i < 200; i++) {
+      if (me.units(UnitType.TransportPlane).length === 0) return;
+      executeTicks(game, 1);
+    }
+    throw new Error("the plane never landed");
+  }
+
+  /** `me` with an airport, `them` with a wide country around (110, 35). */
+  function facingCountry(theirTroops: number): void {
+    rect(them, 80, 10, 140, 60);
+    airport(me, 30, 30);
+    executeTicks(game, 2);
+    me.addTroops(AIRLIFT_TROOPS_PER_LEVEL * 4);
+    them.addTroops(theirTroops);
+    // They annex the land walled in by their neighbours.
+    game.addExecution(new PlayerExecution(me), new PlayerExecution(them));
+  }
+
+  test("a drop zone walled in on every side stands for a minute, then falls", () => {
+    // Far too many of them for its garrison to hold.
+    facingCountry(AIRLIFT_TROOPS_PER_LEVEL * 40);
+    const drop = game.ref(110, 35);
+    airlift(110, 35, 10_000);
+    // It used to fall within two seconds.
+    executeTicks(game, BRIDGEHEAD_TICKS - 50);
+    expect(game.ownerID(drop)).toBe(me.smallID());
+    expect(me.bridgeheads).toHaveLength(1);
+    // The attack launched from it would hold it for as long as it lasts.
+    for (const attack of me.outgoingAttacks()) attack.delete();
+    executeTicks(game, 100);
+    expect(game.ownerID(drop)).toBe(them.smallID());
+    expect(me.bridgeheads).toHaveLength(0);
+  });
+
+  test("a drop zone held by enough troops stands past its minute", () => {
+    game.addExecution(new ArmyFieldExecution());
+    facingCountry(0);
+    const drop = game.ref(110, 35);
+    airlift(110, 35, AIRLIFT_TROOPS_PER_LEVEL);
+    executeTicks(game, 20);
+    for (const attack of me.outgoingAttacks()) attack.delete();
+    executeTicks(game, BRIDGEHEAD_TICKS + 200);
+    expect(game.ownerID(drop)).toBe(me.smallID());
+  });
+
+  test("a defense post holds a drop zone past its minute", () => {
+    facingCountry(AIRLIFT_TROOPS_PER_LEVEL * 40);
+    const drop = game.ref(110, 35);
+    airlift(110, 35, 10_000);
+    me.buildUnit(UnitType.DefensePost, drop, {});
+    executeTicks(game, BRIDGEHEAD_TICKS + 200);
+    expect(game.ownerID(drop)).toBe(me.smallID());
+  });
+
+  test("an airlift to our own land puts its troops where it lands", () => {
+    game.addExecution(new ArmyFieldExecution());
+    airport(me, 15, 15);
+    executeTicks(game, 2);
+    me.addTroops(AIRLIFT_TROOPS_PER_LEVEL * 2);
+    executeTicks(game, 20);
+    const field = armyField(game)!;
+    const there = game.ref(55, 55);
+    const before = field.restNear(me, there, 1);
+    airlift(55, 55, AIRLIFT_TROOPS_PER_LEVEL);
+    executeTicks(game, 50);
+    expect(field.restNear(me, there, 1)).toBeGreaterThan(
+      before + AIRLIFT_TROOPS_PER_LEVEL * 0.6,
+    );
   });
 
   test("an airlift whose drop zone sinks flies its troops home", () => {

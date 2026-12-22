@@ -226,7 +226,7 @@ describe("carriers", () => {
     }
   });
 
-  test("its fighters shoot down a hostile cargo plane flying past, not one coming to trade with us", async () => {
+  test("its fighters capture a hostile cargo plane flying past, which lands on the carrier for its gold", async () => {
     await smallSea([
       new PlayerInfo("third", PlayerType.Human, null, "third_id"),
     ]);
@@ -238,22 +238,52 @@ describe("carriers", () => {
 
     const theirs = them.buildUnit(UnitType.Airport, game.ref(1, 1), {});
     const thirds = third.buildUnit(UnitType.Airport, game.ref(1, 15), {});
-    const mine = me.buildUnit(UnitType.Airport, game.ref(2, 6), {});
     game.addExecution(new CargoPlaneExecution(them, theirs, thirds));
     executeTicks(game, 2);
     const [passing] = them.units(UnitType.CargoPlane);
     const thirdGold = third.gold();
+    runUntil(60, () => passing.owner() === me);
+    expect(passing.owner()).toBe(me);
     runUntil(60, () => !passing.isActive());
     expect(passing.isActive()).toBe(false);
+    // Only its captor is paid.
+    expect(third.tradeGold()).toBe(0n);
+    expect(them.tradeGold()).toBe(0n);
     expect(third.gold()).toBe(thirdGold);
+    expect(me.piracyGold()).toBeGreaterThan(0n);
+  });
 
-    const myGold = me.gold();
+  test("a captured cargo plane is lost with the last air base of its captor", async () => {
+    await smallSea([
+      new PlayerInfo("third", PlayerType.Human, null, "third_id"),
+    ]);
+    const third = game.player("third_id");
+    third.conquer(game.ref(1, 15));
+    const theirs = them.buildUnit(UnitType.Airport, game.ref(1, 1), {});
+    const thirds = third.buildUnit(UnitType.Airport, game.ref(1, 15), {});
+    game.addExecution(new CargoPlaneExecution(them, theirs, thirds));
+    executeTicks(game, 2);
+    const [plane] = them.units(UnitType.CargoPlane);
+    me.captureUnit(plane);
+    executeTicks(game, 1);
+    expect(plane.isActive()).toBe(false);
+    expect(me.piracyGold()).toBe(0n);
+  });
+
+  test("its fighters let a cargo plane coming to trade with us land", async () => {
+    await smallSea();
+    carrier(me, game.ref(11, 8));
+    executeTicks(game, 10);
+    const theirs = them.buildUnit(UnitType.Airport, game.ref(1, 1), {});
+    const mine = me.buildUnit(UnitType.Airport, game.ref(2, 6), {});
     game.addExecution(new CargoPlaneExecution(them, theirs, mine));
     executeTicks(game, 2);
     const [trading] = them.units(UnitType.CargoPlane);
     runUntil(60, () => !trading.isActive());
-    // It landed and paid us.
-    expect(me.gold()).toBeGreaterThan(myGold);
+    // It landed and paid us both.
+    expect(me.tradeGold()).toBeGreaterThan(0n);
+    expect(them.tradeGold()).toBeGreaterThan(0n);
+    expect(me.piracyGold()).toBe(0n);
   });
 
   test("it repairs its warships around it, even with no port", async () => {

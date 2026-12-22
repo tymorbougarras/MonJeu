@@ -42,7 +42,6 @@ export function leftoverCaptor(
   const map = game.map();
   const mine = owner.smallID();
   const nbuf: TileRef[] = [0, 0, 0, 0];
-  const rim: TileRef[] = [];
   /** Small id of each neighbour → length of the border shared with it. */
   const borders = new Map<number, number>();
   for (const tile of tiles) {
@@ -54,7 +53,6 @@ export function leftoverCaptor(
       if (id === mine) continue;
       if (id !== 0) {
         borders.set(id, (borders.get(id) ?? 0) + 1);
-        rim.push(next);
       } else if (
         map.isLand(next) &&
         !map.isImpassable(next) &&
@@ -66,7 +64,7 @@ export function leftoverCaptor(
   }
 
   const captor = strongestInvader(game, owner, borders);
-  if (captor === null || isHeld(game, owner, captor, tiles, rim)) return null;
+  if (captor === null || isHeld(game, owner, captor, tiles)) return null;
   return captor;
 }
 
@@ -109,24 +107,31 @@ function strongestInvader(
 }
 
 /** Whether `owner` fights from the piece, fortified it, garrisons it with a
- * real army, or has a boat on its way there. */
-function isHeld(
+ * real army, or has a boat or a plane on its way there. */
+export function isHeld(
   game: Game,
   owner: Player,
   captor: Player,
   tiles: readonly TileRef[],
-  rim: readonly TileRef[],
 ): boolean {
   const piece = new Set(tiles);
+  const map = game.map();
+  const nbuf: TileRef[] = [0, 0, 0, 0];
   for (const attack of owner.outgoingAttacks()) {
     const front = attack.borderTiles();
-    if (rim.some((t) => front.has(t))) return true;
+    for (const tile of tiles) {
+      const n = map.neighbors4(tile, nbuf);
+      for (let i = 0; i < n; i++) if (front.has(nbuf[i])) return true;
+    }
   }
   if (owner.units(...HOLDING_UNITS).some((u) => piece.has(u.tile()))) {
     return true;
   }
-  for (const boat of owner.units(UnitType.TransportShip)) {
-    const target = boat.targetTile();
+  for (const ride of owner.units(
+    UnitType.TransportShip,
+    UnitType.TransportPlane,
+  )) {
+    const target = ride.targetTile();
     if (target !== undefined && piece.has(target)) return true;
   }
   const field = armyField(game);

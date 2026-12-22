@@ -47,9 +47,9 @@ const SHIP_TARGETS = [
 /**
  * A fighter of a carrier's air wing (airports have none). It patrols over
  * its carrier and:
- * - shoots down hostile planes that come near the carrier (cargo planes
- *   trading with someone else, transport planes, fighters: a dogfight is a
- *   coin toss);
+ * - shoots down hostile transport planes and fighters that come into its
+ *   carrier's air zone (a dogfight is a coin toss), and captures the cargo
+ *   planes trading with someone else, as warships capture trade ships;
  * - bombs enemy ships up to CARRIER_AIR_ZONE from the carrier, farther than
  *   a warship's guns reach: first whoever is shooting at the carrier, then
  *   landing craft, then the most damaged warship, then enemy carriers. A
@@ -277,7 +277,25 @@ export class FighterJetExecution implements Execution {
       if (loser === jet) this.active = false;
       return;
     }
+    if (target.type() === UnitType.CargoPlane) {
+      this.capture(target, jet.owner());
+      return;
+    }
     this.shotDown(target, jet.owner());
+  }
+
+  /** The plane turns round and lands for its captor (CargoPlaneExecution). */
+  private capture(plane: Unit, by: Player) {
+    this.mg.displayMessage(
+      "events_display.cargo_plane_captured",
+      MessageType.UNIT_DESTROYED,
+      plane.owner().id(),
+      undefined,
+      { name: by.displayName() },
+      plane.id(),
+      by.id(),
+    );
+    by.captureUnit(plane);
   }
 
   /** Dives on a ship: its flak may get the fighter first. */

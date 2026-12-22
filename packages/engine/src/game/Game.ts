@@ -47,6 +47,7 @@ import {
 } from "@sovnation/engine-api/Schemas";
 import { MotionPlanRecord } from "@sovnation/engine-lib/game/MotionPlans";
 import type { EngineConfig } from "../configuration/EngineConfig";
+import type { Bridgehead } from "../execution/Bridgehead";
 import { AbstractGraph } from "../pathfinding/algorithms/AbstractGraph";
 import { PathFinder } from "../pathfinding/types";
 import type { ExecRecord, SnapshotWriter } from "../snapshot/SnapshotContext";
@@ -403,6 +404,8 @@ export interface Player extends PlayerLike {
   enterDoomsdayClock(): void;
   clearDoomsdayClock(): void;
   largestClusterBoundingBox: { min: Cell; max: Cell } | null;
+  /** SovNation: the drop zones of its latest airlifts (execution/Bridgehead.ts). */
+  bridgeheads: Bridgehead[];
   lastTileChange(): Tick;
   /** Counter bumped on every ownership change of one of this player's tiles (also when its border set can change). */
   tileChangeVersion(): number;

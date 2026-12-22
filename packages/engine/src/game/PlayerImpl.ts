@@ -65,6 +65,7 @@ import {
   within,
 } from "@sovnation/engine-lib/Util";
 import { z } from "zod";
+import type { Bridgehead } from "../execution/Bridgehead";
 import {
   newPlayerInfo,
   playerInfoData,
@@ -231,6 +232,7 @@ export class PlayerImpl implements Player {
   }
 
   largestClusterBoundingBox: { min: Cell; max: Cell } | null;
+  bridgeheads: Bridgehead[] = [];
 
   /**
    * Build a PlayerUpdate for the worker→main wire.
@@ -2163,6 +2165,7 @@ export class PlayerImpl implements Player {
         ? { ...this._disconnectSnapshot }
         : null,
       playable: this._playable,
+      bridgeheads: this.bridgeheads.map((b) => ({ ...b })),
       // Never assigned until the first PlayerExecution tick; keep that apart
       // from an explicit null.
       largestClusterBoundingBox: box
@@ -2241,6 +2244,7 @@ export class PlayerImpl implements Player {
       ? { ...s.disconnectSnapshot }
       : null;
     this._playable = s.playable;
+    this.bridgeheads = s.bridgeheads.map((b) => ({ ...b }));
     this.lastSentUpdate = undefined;
     const box = s.largestClusterBoundingBox;
     this.largestClusterBoundingBox = box
@@ -2256,10 +2260,12 @@ export class PlayerImpl implements Player {
 
 export const PlayerSnapshot = snapshotType({
   name: "Player",
-  version: 2,
+  version: 3,
   migrations: {
     // v1 had no scenario nations, so none was playable.
     1: (d) => ({ ...d, playable: false }),
+    // v2 had no bridgeheads.
+    2: (d) => ({ ...d, bridgeheads: [] }),
   },
   schema: z.object({
     smallID: zInt(),
@@ -2320,6 +2326,9 @@ export const PlayerSnapshot = snapshotType({
       })
       .nullable(),
     playable: z.boolean(),
+    bridgeheads: z.array(
+      z.object({ tile: zTile(), since: zInt(), heldAt: zInt() }),
+    ),
     largestClusterBoundingBox: z
       .object({ minX: zInt(), minY: zInt(), maxX: zInt(), maxY: zInt() })
       .nullable()

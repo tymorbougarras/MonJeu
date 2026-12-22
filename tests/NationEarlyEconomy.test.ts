@@ -732,6 +732,17 @@ describe("Nation nuke reserve from a high starting gold", () => {
     const { behavior } = richNation(difficulty);
     expect(behavior["levelsDue"](UnitType.MissileSilo, 100, true)).toBe(levels);
   });
+
+  // A player's airports only trade with those of other countries
+  it.each([
+    [Difficulty.Easy, 1],
+    [Difficulty.Medium, 1],
+    [Difficulty.Hard, 2],
+    [Difficulty.Impossible, 3],
+  ])("%s with 10 cities wants %i airport levels", (difficulty, levels) => {
+    const { behavior } = richNation(difficulty);
+    expect(behavior["levelsDue"](UnitType.Airport, 10, true)).toBe(levels);
+  });
 });
 
 // After first saving up a MIRV and a hydrogen bomb (38M), structures pause every other 15s
@@ -753,7 +764,12 @@ describe("Nation structure pauses after saving up", () => {
 });
 
 describe("SovNation structures", () => {
-  it.each([Difficulty.Hard, Difficulty.Impossible])(
+  it.each([
+    Difficulty.Easy,
+    Difficulty.Medium,
+    Difficulty.Hard,
+    Difficulty.Impossible,
+  ])(
     "%s builds farms and an airport once its cities need them",
     (difficulty) => {
       const { game, nation, behavior, cities, built } = setupCoast({
@@ -772,21 +788,4 @@ describe("SovNation structures", () => {
       expect(built()).toContain(UnitType.Airport);
     },
   );
-
-  it("Easy never builds an airport", () => {
-    const { game, nation, behavior, cities, built } = setupCoast({
-      difficulty: Difficulty.Easy,
-      gameMode: GameMode.FFA,
-    });
-    cities(4);
-    nation.buildUnit(UnitType.Port, game.ref(24, 50), {});
-    nation.addGold(1_000_000_000n);
-    game.endSpawnPhase();
-    for (let i = 0; i < 60; i++) {
-      behavior.handleStructures();
-      game.executeNextTick();
-    }
-    expect(built()).toContain(UnitType.Farm);
-    expect(built()).not.toContain(UnitType.Airport);
-  });
 });

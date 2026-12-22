@@ -64,9 +64,12 @@ const FARM_RATIO_BY_DIFFICULTY: Record<Difficulty, number> = {
   [Difficulty.Impossible]: 0.6,
 };
 
-/** SovNation airport levels per city, keyed by difficulty (none on Easy) */
+/**
+ * SovNation airport levels per city, keyed by difficulty. Never none: a
+ * player's airports only trade with those of other countries.
+ */
 const AIRPORT_RATIO_BY_DIFFICULTY: Record<Difficulty, number> = {
-  [Difficulty.Easy]: 0,
+  [Difficulty.Easy]: 0.1,
   [Difficulty.Medium]: 0.15,
   [Difficulty.Hard]: 0.25,
   [Difficulty.Impossible]: 0.3,

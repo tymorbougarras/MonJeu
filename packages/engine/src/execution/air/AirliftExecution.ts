@@ -19,6 +19,7 @@ import type {
   SnapshotWriter,
 } from "../../snapshot/SnapshotContext";
 import { AttackExecution } from "../AttackExecution";
+import { openBridgehead } from "../Bridgehead";
 import {
   AIRDROP_HOLD,
   AIRDROP_RADIUS,
@@ -31,8 +32,8 @@ import {
 /**
  * An airlift: a transport plane takes troops from the nearest airport or
  * carrier (within AIRLIFT_RANGE of the drop point) straight to a land tile,
- * over sea, mountains and ice alike. Over its own land it reinforces the
- * pool; anywhere else it lands and attacks from the drop point, like a
+ * over sea, mountains and ice alike. On its own land they take position
+ * around the landing point; anywhere else it lands and attacks from the drop point, like a
  * beach landing. Hostile fighters can shoot it down, troops and all.
  */
 export class AirliftExecution implements Execution {
@@ -123,7 +124,7 @@ export class AirliftExecution implements Execution {
     this.active = false;
     const target = this.mg.owner(this.dst);
     if (target === owner) {
-      owner.addTroops(troops);
+      returnTroopsAt(this.mg, owner, this.dst, troops, true);
       return;
     }
     // The drop zone can vanish mid-flight (a water nuke): fly home.
@@ -157,7 +158,8 @@ export class AirliftExecution implements Execution {
     // The drop zone: the paratroopers seize the land around the drop point
     // at once, and a share of them digs in there, so the beachhead holds
     // while the rest attacks from it. Without a counter-attack (or fighters
-    // to shoot the plane down), the drop gets a foothold.
+    // to shoot the plane down), the drop gets a foothold. Walled in on every
+    // side, it stands for a while all the same (Bridgehead.ts).
     owner.conquer(this.dst);
     const zone: TileRef[] = [this.dst];
     const r = AIRDROP_RADIUS;
@@ -176,6 +178,7 @@ export class AirliftExecution implements Execution {
         zone.push(t);
       }
     }
+    if (target.isPlayer()) openBridgehead(this.mg, owner, this.dst);
     const hold = Math.floor(troops * AIRDROP_HOLD);
     returnTroopsAt(this.mg, owner, this.dst, hold, true);
     // The others attack from the edge of the zone (its middle no longer

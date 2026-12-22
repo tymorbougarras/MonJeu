@@ -30,8 +30,8 @@ export const FIGHTER_RESPAWN_TICKS = 120;
 export const FIGHTER_ZONE = CARRIER_AIR_ZONE;
 /** It patrols waypoints within this distance of its carrier. */
 export const FIGHTER_PATROL_RADIUS = 45;
-/** Hostile planes this close to the carrier are shot down. */
-export const FIGHTER_INTERCEPT_RADIUS = 80;
+/** Hostile planes this close to the carrier are intercepted (was 80). */
+export const FIGHTER_INTERCEPT_RADIUS = CARRIER_AIR_ZONE;
 export const FIGHTER_SPEED = 3;
 /** Within this distance, a fighter engages its target. */
 export const FIGHTER_ENGAGE_DIST = 2;
