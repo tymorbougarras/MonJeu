@@ -44,6 +44,11 @@ export const BOMB_RADIUS = 6;
 export const STRIKE_KNOCKOUT_TICKS = 450;
 /** Back in service, a building is safe from missiles and bombs (2 min). */
 export const STRIKE_SHELTER_TICKS = 1200;
+/** Ticks a building is still safe, `end` being when its last stop ended. */
+export function shelterLeft(end: number, now: number): number {
+  if (end <= 0 || end > now) return 0;
+  return Math.max(0, end + STRIKE_SHELTER_TICKS - now);
+}
 /** Most of a country's buildings one strike reaches. */
 export const STRIKE_MAX_SHARE = 0.25;
 /** An enemy coastal battery this close keeps buildings from losing a level. */
