@@ -74,7 +74,7 @@ export interface MapDrawQuality {
   readonly scale: number;
   /** Day, night and the fallout's glow. */
   readonly lights: boolean;
-  /** Sparks, smoke, clouds: how many. */
+  /** Sparks, smoke, clouds, countryside: how much. */
   readonly effects: EffectLevel;
 }
 

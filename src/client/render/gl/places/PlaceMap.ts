@@ -487,15 +487,20 @@ export class PlaceMap implements Stage, Wilderness {
   /**
    * Tends the places in view (tiles) that need it, for at most `budget`
    * milliseconds; the roads once every town has its ground, and the wild
-   * where neither wants it.
+   * where neither wants it, unless it is only seen from nearer than that.
    */
-  work(view: Bounds, zoom: number, budget: number): void {
+  work(
+    view: Bounds,
+    zoom: number,
+    budget: number,
+    wildFrom = WILD_FROM_ZOOM,
+  ): void {
     const now = this.now();
     if (this.flips.length > 0) this.flip(now);
     const until = performance.now() + budget;
     if (this.stale.size > 0) this.tendAll(view, now, until);
     if (zoom < ROADS_FROM_ZOOM || performance.now() > until) return;
-    if (this.roads.work(view, now, until) || zoom < WILD_FROM_ZOOM) return;
+    if (this.roads.work(view, now, until) || zoom < wildFrom) return;
     this.lines.work(view, now);
     this.wild.work(view, now, until);
   }

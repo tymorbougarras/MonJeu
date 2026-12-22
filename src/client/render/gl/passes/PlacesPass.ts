@@ -25,14 +25,16 @@ import {
   type Patch,
   ROAM,
   type Site,
+  Spare,
   type Thing,
 } from "../places/Plan";
 import { STYLES } from "../places/Styles";
-import { GLADE } from "../places/Wild";
+import { GLADE, WILD_FROM_ZOOM } from "../places/Wild";
 import { getPaletteSize } from "../utils/ColorUtils";
 import { createProgram, createTexture2D, shaderSrc } from "../utils/GlUtils";
 import type { Daylight } from "../utils/SunPosition";
 import { TILE_DEFINES } from "../utils/TileCodec";
+import type { EffectLevel } from "./EffectsPass";
 import { RoadLayer } from "./RoadLayer";
 
 import groundFragSrc from "../shaders/places/ground.frag.glsl?raw";
@@ -68,6 +70,21 @@ const layerOf = new Map(LAYERS.flatMap((l, i) => l.map((k) => [k, i])));
 
 /** Zooms at which more of what stands is sent. */
 const NEAR = [1.5, 2.1, 2.9, 4];
+/** What of the wild and the traffic is drawn, by the map's quality. */
+interface Scenery {
+  /** The most dispensable thing that is still there, 0 none of them. */
+  spare: Spare | 0;
+  /** How much nearer than at full quality one has to be to see it. */
+  nearer: number;
+  /** Zooms from which cars drive, and cables hang. */
+  cars: number;
+  cables: number;
+}
+const SCENERY: Record<EffectLevel, Scenery> = {
+  full: { spare: Spare.Early, nearer: 1, cars: 2.7, cables: 2.5 },
+  light: { spare: Spare.Late, nearer: 1.5, cars: 4.2, cables: 3.5 },
+  least: { spare: 0, nearer: Infinity, cars: Infinity, cables: Infinity },
+};
 
 export class PlacesPass {
   private readonly map: PlaceMap;
@@ -100,6 +117,7 @@ export class PlacesPass {
   private sentAt = 0;
   private lastFrame = performance.now();
   private zoom = 1;
+  private scenery = SCENERY.full;
   private data = new Float32Array(1024 * FLOATS);
 
   constructor(
@@ -273,6 +291,12 @@ export class PlacesPass {
     this.ghost = planned && this.map.planned(planned);
   }
 
+  /** How much of the wild there is (the map's quality). */
+  setLevel(level: EffectLevel): void {
+    this.scenery = SCENERY[level];
+    this.seen = "";
+  }
+
   /** Draws nothing until the next prepare(). */
   hide(): void {
     this.groundCount = this.standingCount = 0;
@@ -290,7 +314,11 @@ export class PlacesPass {
     const now = performance.now();
     const share = (now - this.lastFrame) * SHARE;
     this.lastFrame = now;
-    this.map.work(view, zoom, Math.min(MOST, Math.max(BUDGET, share)));
+    const budget = Math.min(MOST, Math.max(BUDGET, share));
+    const { nearer } = this.scenery;
+    const wildFrom = WILD_FROM_ZOOM * nearer;
+    const most = zoom < wildFrom ? 0 : this.scenery.spare;
+    this.map.work(view, zoom, budget, wildFrom);
     // Towers reach up into view from below it.
     const wide = {
       minX: view.minX - 12,
@@ -304,7 +332,7 @@ export class PlacesPass {
     const from = near < 0 ? Infinity : NEAR[near];
     const { ghost } = this;
     const planned = ghost && `${ghost.picture.index},${ghost.x},${ghost.y}`;
-    const seen = `${near}|${planned}|${ghost?.state}|${squares.map(([k]) => k).join()}`;
+    const seen = `${near}|${most}|${planned}|${ghost?.state}|${squares.map(([k]) => k).join()}`;
     const held = squares.map(([, s]) => s.version).join();
     if (seen === this.seen) {
       if (held === this.held || this.now() - this.sentAt < RESEND) return;
@@ -312,7 +340,10 @@ export class PlacesPass {
     this.seen = seen;
     this.held = held;
     this.sentAt = this.now();
-    const shown = ({ least }: { least: number }) => least * 0.85 < from;
+    const shown = ({ least, spare }: { least: number; spare?: Spare }) =>
+      spare === undefined
+        ? least * 0.85 < from
+        : spare <= most && least * 0.85 * nearer < from;
     const patches = squares.flatMap(([, s]) => s.patches.filter(shown));
     const things = squares.flatMap(([, s]) => s.things.filter(shown));
     this.roads.send(squares.flatMap(([, s]) => s.spans.filter(shown)));
@@ -393,9 +424,15 @@ export class PlacesPass {
 
   /** What stands on it, in its own light; `game`: seconds of the game. */
   drawStanding(camera: Float32Array, light: Daylight, game: number): void {
-    this.roads.drawBridges(camera, this.now(), this.zoom, game, light);
+    const { roads, scenery, zoom } = this;
+    roads.drawBridges(camera, this.now(), zoom, game, light);
+    if (zoom > scenery.cars) {
+      roads.drawCars(camera, this.now(), zoom, game, light);
+    }
     this.drawThings(camera, light);
-    this.roads.drawCables(camera, this.now(), this.zoom, light);
+    if (zoom > scenery.cables) {
+      roads.drawCables(camera, this.now(), zoom, light);
+    }
   }
 
   private drawThings(

@@ -16,6 +16,7 @@ import {
   overlap,
   type Patch,
   type Site,
+  Spare,
   type Thing,
 } from "src/client/render/gl/places/Plan";
 import { STYLES } from "src/client/render/gl/places/Styles";
@@ -287,5 +288,26 @@ describe("the wild", () => {
     );
     expect(modern).toBe(true);
     expect(names(game.wild()).has("turbine")).toBe(true);
+  });
+});
+
+describe("on a slower PC", () => {
+  it("leaves out the wild by halves, and never a town", () => {
+    const game = new Game().builds(city(1, 100, 100)).at(HOUR);
+    const wild = game.wild();
+    const early = wild.filter((t) => t.spare === Spare.Early);
+    expect(wild.every((t) => t.spare !== undefined)).toBe(true);
+    expect(early.length / wild.length).toBeGreaterThan(0.2);
+    expect(early.length / wild.length).toBeLessThan(0.6);
+    const built = game.things().filter((t) => !t.wild);
+    expect(built.some((t) => t.spare === undefined)).toBe(true);
+  });
+
+  it("does not even plan it when it would not show", () => {
+    const game = new Game();
+    game.map.tick(HOUR * 10);
+    game.time += 10;
+    game.map.work(EVERYWHERE, 3, Infinity, Infinity);
+    expect(game.wild()).toHaveLength(0);
   });
 });
