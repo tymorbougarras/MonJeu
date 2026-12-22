@@ -398,9 +398,9 @@ export class NationStructureBehavior implements NukeFund {
       if (this.tryBuildDefensePost()) {
         return true;
       }
-      // If the attack threshold is met, block other structures even when
-      // placement failed (no tile found / can't afford).
-      if (this.defensePostNeeded()) {
+      // A post it can't afford yet comes before the other structures. The
+      // rest of a war stops none of them: posts stand, or find no room.
+      if (this.isSavingForDefensePost()) {
         return false;
       }
     }
@@ -433,16 +433,46 @@ export class NationStructureBehavior implements NukeFund {
     if (single && !this.random.chance(difficulty === Difficulty.Easy ? 5 : 2))
       return false;
 
+    const due = this.dueDefensePost();
+    if (due === null) return false;
+    return this.buildDefensePostBehind(due.front, due.minDist, due.maxDist);
+  }
+
+  /**
+   * From Medium up: whether a post is due behind an attack front and has a
+   * place there, but not the gold yet.
+   */
+  private isSavingForDefensePost(): boolean {
+    const { difficulty } = this.game.config().gameConfig();
+    if (difficulty === Difficulty.Easy) return false;
+    if (this.player.gold() >= this.cost(UnitType.DefensePost)) return false;
+    const due = this.dueDefensePost();
+    return (
+      due !== null &&
+      this.findDefensePostTile(due.front, due.minDist, due.maxDist) !== null
+    );
+  }
+
+  /** Where the next post against the attacks under way goes, null while none is due. */
+  private dueDefensePost(): {
+    front: TileRef[];
+    minDist: number;
+    maxDist: number;
+  } | null {
+    const { difficulty } = this.game.config().gameConfig();
+    const single =
+      difficulty === Difficulty.Easy || difficulty === Difficulty.Medium;
+
     const player = this.player;
     const attacks = player.incomingAttacks();
-    if (attacks.length === 0) return false;
+    if (attacks.length === 0) return null;
 
     const ourTroops = player.troops();
-    if (ourTroops <= 0) return false;
+    if (ourTroops <= 0) return null;
 
     const incomingTroops = attacks.reduce((sum, a) => sum + a.troops(), 0);
     const ratio = incomingTroops / ourTroops;
-    if (ratio < UNDER_ATTACK_THREAT_RATIO) return false;
+    if (ratio < UNDER_ATTACK_THREAT_RATIO) return null;
 
     let allowed: number;
     if (single) {
@@ -461,13 +491,10 @@ export class NationStructureBehavior implements NukeFund {
         DEFENSE_POST_FRONT_DIST_PER_RATIO * scaledRatio);
     const maxDist = minDist + range * DEFENSE_POST_FRONT_BAND;
 
-    const frontTiles = this.getAttackFrontTiles(attacks);
-    if (
-      this.countDefensePostsNearFront(frontTiles, maxDist, allowed) >= allowed
-    )
-      return false;
-
-    return this.buildDefensePostBehind(frontTiles, minDist, maxDist);
+    const front = this.getAttackFrontTiles(attacks);
+    if (this.countDefensePostsNearFront(front, maxDist, allowed) >= allowed)
+      return null;
+    return { front, minDist, maxDist };
   }
 
   /**
@@ -536,17 +563,6 @@ export class NationStructureBehavior implements NukeFund {
       new ConstructionExecution(player, UnitType.DefensePost, tile),
     );
     return true;
-  }
-
-  private defensePostNeeded(): boolean {
-    const { difficulty } = this.game.config().gameConfig();
-    if (difficulty === Difficulty.Easy) return false;
-    const attacks = this.player.incomingAttacks();
-    if (attacks.length === 0) return false;
-    const ourTroops = this.player.troops();
-    if (ourTroops <= 0) return false;
-    const incomingTroops = attacks.reduce((sum, a) => sum + a.troops(), 0);
-    return incomingTroops / ourTroops >= UNDER_ATTACK_THREAT_RATIO;
   }
 
   /**
@@ -671,7 +687,7 @@ export class NationStructureBehavior implements NukeFund {
         if (nearestSquared < minSquared) break;
       }
       if (nearestSquared < minSquared || nearestSquared > maxSquared) continue;
-      if (!player.canBuild(UnitType.DefensePost, t)) continue;
+      if (!player.canBuild(UnitType.DefensePost, t, null, true)) continue;
       return t;
     }
     return null;
