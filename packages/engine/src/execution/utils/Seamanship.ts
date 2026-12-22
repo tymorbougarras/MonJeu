@@ -117,6 +117,110 @@ export function isNarrowWater(mg: Game, tile: TileRef): boolean {
   return true;
 }
 
+/** A beat shorter than this is no patrol: the ship would turn on the spot. */
+const BEAT_MIN_TILES = 12;
+/** What counts as the end of a beat: from this share of its length on. */
+const BEAT_END = 2 / 3;
+/** How far from a ship the water of its port or its bank may be, in cells. */
+const BERTH_CELLS = 2;
+
+/**
+ * Where a ship on a river may go next: the far ends, by water, of the stretch
+ * it keeps around `station`, seen from where it comes from. From one end that
+ * is the other; at a fork, each branch. The stretch stops where the water is
+ * not open, and well before the guns of an enemy coast, though a ship among
+ * them may sail out. No end when it is too short to patrol.
+ *
+ * It is walked on the half-size map, as routes are: there a river that the
+ * full map breaks into ponds still flows.
+ */
+export function riverBeat(
+  mg: Game,
+  beat: {
+    from: TileRef;
+    behind: TileRef | null;
+    station: TileRef;
+    reach: number;
+    isOpen: (tile: TileRef) => boolean;
+    /** 0 clear of the guns, 1 beside them, 2 under them. */
+    danger: (tile: TileRef) => number;
+  },
+): { length: number; ends: TileRef[] } {
+  const { from, behind, station } = beat;
+  const mini = mg.seaMiniMap();
+  const sx = mg.x(station);
+  const sy = mg.y(station);
+  const off = (tile: TileRef) =>
+    Math.max(Math.abs(mg.x(tile) - sx), Math.abs(mg.y(tile) - sy));
+  const reach = Math.max(beat.reach, off(from));
+  const cellOf = (tile: TileRef) => mini.ref(mg.x(tile) >> 1, mg.y(tile) >> 1);
+  /** Water of the full map in a cell; null when there is none to sail. */
+  const waterIn = (cell: TileRef): TileRef | null => {
+    for (let k = 0; k < 4; k++) {
+      const x = mini.x(cell) * 2 + (k & 1);
+      const y = mini.y(cell) * 2 + (k >> 1);
+      if (!mg.isValidCoord(x, y)) continue;
+      const tile = mg.ref(x, y);
+      if (beat.isOpen(tile)) return tile;
+    }
+    return null;
+  };
+
+  /** The cell of a ship; the water beside it, for one in port or at a bank. */
+  const berth = (tile: TileRef): TileRef => {
+    const cell = cellOf(tile);
+    let best = cell;
+    let bestDist = Infinity;
+    for (let dy = -BERTH_CELLS; dy <= BERTH_CELLS; dy++) {
+      for (let dx = -BERTH_CELLS; dx <= BERTH_CELLS; dx++) {
+        const dist = dx * dx + dy * dy;
+        const x = mini.x(cell) + dx;
+        const y = mini.y(cell) + dy;
+        if (dist >= bestDist || !mini.isValidCoord(x, y)) continue;
+        if (!mini.isWater(mini.ref(x, y))) continue;
+        best = mini.ref(x, y);
+        bestDist = dist;
+      }
+    }
+    return best;
+  };
+
+  const around: TileRef[] = [];
+  const walk = (start: TileRef) => {
+    const steps = new Map<TileRef, number>([[berth(start), 0]]);
+    const cells = [berth(start)];
+    const tiles = [start];
+    const dangers = [beat.danger(from)];
+    for (let i = 0; i < cells.length; i++) {
+      const n = mini.neighbors4(cells[i], around);
+      for (let k = 0; k < n; k++) {
+        const cell = around[k];
+        if (steps.has(cell) || !mini.isWater(cell)) continue;
+        const tile = waterIn(cell);
+        if (tile === null || off(tile) > reach) continue;
+        const danger = beat.danger(tile);
+        if (danger > dangers[i]) continue;
+        steps.set(cell, steps.get(cells[i])! + 1);
+        cells.push(cell);
+        tiles.push(tile);
+        dangers.push(danger);
+      }
+    }
+    return { steps, cells, tiles, dangers };
+  };
+
+  let walked = walk(behind ?? from);
+  // Guns or ice since came between it and where it was.
+  if (!walked.steps.has(berth(from))) walked = walk(from);
+  const { steps, cells, tiles, dangers } = walked;
+  const length = steps.get(cells[cells.length - 1])!;
+  if (length * 2 < BEAT_MIN_TILES) return { length: length * 2, ends: [] };
+  const ends = tiles.filter(
+    (_, i) => dangers[i] === 0 && steps.get(cells[i])! >= length * BEAT_END,
+  );
+  return { length: length * 2, ends };
+}
+
 /** Tiles looked at, at most, for water a ship can sail to. */
 const SAIL_MAX = 40_000;
 
