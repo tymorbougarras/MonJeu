@@ -597,8 +597,9 @@ describe("WinModal title and stats", () => {
       ...makeGame({ winner: ["team", "Red"] }),
       myPlayer: () => me,
       playerViews: () => [rival, me],
-      // Ten seconds after a truce that ended at 190 s.
-      ticks: () => 2000,
+      // Ten seconds after the truce, in a game whose start was chosen late.
+      ticks: () => 5000,
+      ticksSinceStart: () => 1900,
       updatesSinceLastTick: () => state.updates,
       config: () => ({
         gameConfig: () => ({
@@ -607,7 +608,6 @@ describe("WinModal title and stats", () => {
         }),
         isReplay: () => false,
         hasExtendedSpawnImmunity: () => true,
-        numSpawnPhaseTurns: () => 100,
         spawnImmunityDuration: () => 1800,
       }),
     } as unknown as GameView;

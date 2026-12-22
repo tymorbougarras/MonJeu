@@ -695,9 +695,9 @@ export class WinModal extends LitElement implements Controller {
     if (!died) tips.push({ key: "win_modal.tip_leader" });
     // A game without the opening truce has no word about it.
     if (died && config.hasExtendedSpawnImmunity?.() === true) {
-      const truceEnd =
-        (config.numSpawnPhaseTurns() + config.spawnImmunityDuration()) / 10;
-      if (this.game.ticks() / 10 - truceEnd < 120) {
+      const sinceTruce =
+        this.game.ticksSinceStart() - config.spawnImmunityDuration();
+      if (sinceTruce < 120 * 10) {
         tips.push({ key: "win_modal.tip_truce" });
       }
     }
