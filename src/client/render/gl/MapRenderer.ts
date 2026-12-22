@@ -468,8 +468,8 @@ export class MapRenderer {
     this.renderer?.setFrontHover(mask);
   }
 
-  /** SovNation: the carriers' air zones, and the reach of an armed order. */
-  setZones(layer: "carriers" | "aim", zones: readonly Zone[]): void {
+  /** SovNation: how far what is asked about reaches, and an armed order. */
+  setZones(layer: "reach" | "aim", zones: readonly Zone[]): void {
     this.renderer?.setZones(layer, zones);
   }
 

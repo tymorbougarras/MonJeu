@@ -15,8 +15,11 @@ const B = 2;
 class World implements FrontSense {
   /** Troops a tile of each, against a usual 10. */
   troops: Record<number, number> = { [A]: 10, [B]: 10 };
-  attacks: Record<string, number> = { "1-2": 1000 };
+  /** All the troops of each: the greatest there are. */
+  armies: Record<number, number> = { [A]: 10_000, [B]: 10_000 };
+  attacks: Record<string, number> = { "1-2": 4000 };
   tiles = 20000;
+  player = A;
   line = 100;
 
   ownerAt(x: number): number {
@@ -33,6 +36,21 @@ class World implements FrontSense {
   }
   tilesOf(): number {
     return this.tiles;
+  }
+  army(owner: number): number {
+    return this.armies[owner] ?? 0;
+  }
+  home(owner: number): number {
+    const out = Object.entries(this.attacks).filter(([k]) =>
+      k.startsWith(`${owner}-`),
+    );
+    return this.army(owner) - out.reduce((sum, [, n]) => sum + n, 0);
+  }
+  great(): number {
+    return 10_000;
+  }
+  me(): number {
+    return this.player;
   }
 }
 
@@ -71,14 +89,31 @@ describe("front lines", () => {
     expect(s.heat).toBe(0);
   });
 
-  it("fights harder when both armies are thick", () => {
-    const thin = new World();
-    thin.troops = { [A]: 10, [B]: 3 };
-    const thick = new World();
-    thick.troops = { [A]: 40, [B]: 40 };
-    const calm = mean(push(new FrontLines(thin), thin, 40));
-    const hard = mean(push(new FrontLines(thick), thick, 40));
-    expect(hard).toBeGreaterThan(calm * 2);
+  it("fights harder when more troops strike each other", () => {
+    const raid = new World();
+    raid.attacks = { "1-2": 400 };
+    const war = new World();
+    war.attacks = { "1-2": 5000, "2-1": 4000 };
+    const calm = mean(push(new FrontLines(raid), raid, 100));
+    const hard = mean(push(new FrontLines(war), war, 100));
+    expect(hard).toBeGreaterThan(calm * 3);
+  });
+
+  it("stays a skirmish when a small blow comes back", () => {
+    const world = new World();
+    world.attacks = { "1-2": 800, "2-1": 500 };
+    const list = push(new FrontLines(world), world, 100);
+    expect(list.every((s) => s.kind <= FrontKind.Skirmish)).toBe(true);
+  });
+
+  it("takes some seconds of hard fighting before the ground burns", () => {
+    const world = new World();
+    world.attacks = { "1-2": 6000, "2-1": 6000 };
+    const fronts = new FrontLines(world);
+    const burns = (list: Stretch[]) =>
+      list.some((s) => s.kind === FrontKind.Furnace);
+    expect(burns(push(fronts, world, 10))).toBe(false);
+    expect(burns(push(fronts, world, 90))).toBe(true);
   });
 
   it("makes no noise against an army that isn't there", () => {
@@ -90,37 +125,61 @@ describe("front lines", () => {
 
   it("answers the attacked country's own blows", () => {
     const silent = new World();
-    silent.troops = { [A]: 20, [B]: 20 };
     const angry = new World();
-    angry.troops = { [A]: 20, [B]: 20 };
-    angry.attacks["2-1"] = 1000;
-    const alone = mean(push(new FrontLines(silent), silent, 40));
-    const answered = mean(push(new FrontLines(angry), angry, 40));
+    angry.attacks["2-1"] = 4000;
+    const alone = mean(push(new FrontLines(silent), silent, 100));
+    const answered = mean(push(new FrontLines(angry), angry, 100));
     expect(answered).toBeGreaterThan(alone * 1.3);
   });
 
-  it("burns when two great armies strike each other", () => {
+  it("burns in a few places when two great armies strike each other", () => {
     const world = new World();
-    world.troops = { [A]: 60, [B]: 60 };
-    world.attacks["2-1"] = 1000;
-    const list = push(new FrontLines(world), world, 40);
-    expect(list.some((s) => s.kind === FrontKind.Furnace)).toBe(true);
+    world.attacks = { "1-2": 6000, "2-1": 6000 };
+    const list = push(new FrontLines(world), world, 100, { high: 400 });
+    const burning = list.filter((s) => s.kind === FrontKind.Furnace);
+    expect(burning.length).toBeGreaterThan(0);
+    expect(burning.length).toBeLessThanOrEqual(5);
+  });
+
+  it("shows the same war a grade lower when it is not the player's", () => {
+    const kinds = (me: number) => {
+      const world = new World();
+      world.player = me;
+      world.attacks = { "1-2": 6000, "2-1": 6000 };
+      const list = push(new FrontLines(world), world, 100);
+      return new Set(list.map((s) => s.kind));
+    };
+    expect(kinds(A)).toContain(FrontKind.Furnace);
+    expect(kinds(B)).toContain(FrontKind.Furnace);
+    const seen = kinds(99);
+    expect(seen).not.toContain(FrontKind.Furnace);
+    expect(seen).toContain(FrontKind.Battle);
+  });
+
+  it("weighs the player's wars against their own army", () => {
+    const heat = (me: number) => {
+      const world = new World();
+      world.player = me;
+      world.armies = { [A]: 2000, [B]: 2000 };
+      world.attacks = { "1-2": 900, "2-1": 800 };
+      return mean(push(new FrontLines(world), world, 100));
+    };
+    expect(heat(A)).toBeGreaterThan(heat(99) * 2);
   });
 
   it("breaks through where the line gives way fast", () => {
     const world = new World();
-    world.troops = { [A]: 20, [B]: 12 };
-    const list = push(new FrontLines(world), world, 40, { perTick: 7 });
+    world.attacks = { "1-2": 5000, "2-1": 1500 };
+    const list = push(new FrontLines(world), world, 100, { perTick: 7 });
     expect(list.some((s) => s.kind === FrontKind.Breakthrough)).toBe(true);
   });
 
   it("has one hottest place a war, and none on a tiny front", () => {
     const world = new World();
-    world.troops = { [A]: 60, [B]: 60 };
-    world.attacks["2-1"] = 1000;
-    const long = push(new FrontLines(world), world, 40, { high: 160 });
+    world.attacks = { "1-2": 6000, "2-1": 6000 };
+    const long = push(new FrontLines(world), world, 100, { high: 160 });
     expect(long.filter((s) => s.hottest)).toHaveLength(1);
-    const small = push(new FrontLines(world), world, 40, { high: CELL });
+    const small = push(new FrontLines(world), world, 100, { high: CELL });
     expect(small.filter((s) => s.hottest)).toHaveLength(0);
   });
 

@@ -4,11 +4,12 @@ import { AmbienceController } from "../controllers/AmbienceController";
 import { ArmyOrdersController } from "../controllers/ArmyOrdersController";
 import { AttackingTroopsController } from "../controllers/AttackingTroopsController";
 import { BuildPreviewController } from "../controllers/BuildPreviewController";
-import { CarrierZonesController } from "../controllers/CarrierZonesController";
+import { CarrierTagsController } from "../controllers/CarrierTagsController";
 import { FrontHoverController } from "../controllers/FrontHoverController";
 import { HoverHighlightController } from "../controllers/HoverHighlightController";
 import { LiveStatsController } from "../controllers/LiveStatsController";
 import { MapLayerController } from "../controllers/MapLayerController";
+import { ReachController } from "../controllers/ReachController";
 import { SoundEffectController } from "../controllers/SoundEffectController";
 import { StrikeAimController } from "../controllers/StrikeAimController";
 import { StructureHighlightController } from "../controllers/StructureHighlightController";
@@ -416,7 +417,8 @@ export function createRenderer(
     new HoverHighlightController(game, eventBus, transformHandler, view),
     new FrontHoverController(game, eventBus, transformHandler, view, uiState),
     new StrikeAimController(game, eventBus, transformHandler, view, uiState),
-    new CarrierZonesController(game, eventBus, transformHandler, view),
+    new CarrierTagsController(game, eventBus, transformHandler),
+    new ReachController(game, eventBus, transformHandler, view, uiState),
     new LiveStatsController(game, eventBus),
     new StructureHighlightController(eventBus, view),
     new ViewModeController(eventBus, view),

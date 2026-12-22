@@ -1241,7 +1241,7 @@ export class GPURenderer {
     this.frontHoverPass.setMask(mask);
   }
 
-  /** Round zones drawn under the units: "carriers" or "aim". */
+  /** Round zones drawn under the units: "reach" or "aim". */
   setZones(layer: string, zones: readonly Zone[]): void {
     this.zonePass.setZones(layer, zones);
   }
@@ -1391,6 +1391,7 @@ export class GPURenderer {
     this.structurePass.setLocalPlayer(id);
     this.affiliationPalette.setLocalPlayer(id);
     this.unitPass.setLocalPlayer(id);
+    this.effects.setLocalPlayer(id);
     this.railroadPass.setLocalPlayer(id);
   }
 

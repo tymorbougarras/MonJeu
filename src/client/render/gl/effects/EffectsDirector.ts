@@ -113,6 +113,7 @@ import {
   strike,
   warhead,
 } from "./recipes";
+import { Concern, concernOf } from "./warHeat";
 
 /** What one of those missiles or bombs destroys (StrikeRules.BOMB_RADIUS). */
 const STRIKE_REACH = 7;
@@ -188,6 +189,12 @@ const TICKS_A_SECOND = 10;
  *  particles they share. */
 const STRETCHES_PER_TICK = 40;
 const FRONT_PARTICLES = 170;
+/** The part of them the wars of the others may use, and how much of a front
+ *  they show, from afar and up close: what concerns the player stands out. */
+const OTHERS_SHARE = 0.4;
+const OTHERS_FAR = 0.3;
+const OTHERS_NEAR = 0.7;
+const WATCHED = 0.7;
 /** Room (Stretch.room) from which a front shows all it has. */
 const SHOWY_ROOM = 2.4;
 /** What fires back at a siege, and how far it can be from the line, tiles. */
@@ -335,7 +342,7 @@ export class EffectsDirector {
     private readonly out: EffectOutput,
     private readonly mapW: number,
     private readonly colorOf: (smallID: number) => Rgb,
-    sense: FrontSense,
+    private readonly sense: FrontSense,
     random: () => number = Math.random,
   ) {
     this.fronts = new FrontLines(sense);
@@ -387,7 +394,11 @@ export class EffectsDirector {
     // The land itself lights up: the least there is to an advance.
     const k = this.kitchen;
     const fought = from !== 0;
-    if (k.random() < (fought ? 0.7 : 0.3) * k.density * this.nearness()) {
+    const share = this.shareOf(concernOf(this.sense.me(), from, to));
+    if (
+      k.random() <
+      (fought ? 0.7 : 0.3) * share * k.density * this.nearness()
+    ) {
       k.particle({
         x: x + 0.5,
         y: y + 0.5,
@@ -404,6 +415,15 @@ export class EffectsDirector {
     return Math.min(1, Math.max(0, (this.zoom - 0.6) / 2.4));
   }
 
+  /** How much of what happens is shown, by whose war it is. */
+  private shareOf(concern: Concern): number {
+    if (concern === Concern.Mine) return 1;
+    if (concern === Concern.Watched) return WATCHED;
+    // Whoever leans over a war of others wants to see it.
+    const near = this.nearness();
+    return OTHERS_FAR + (OTHERS_NEAR - OTHERS_FAR) * near * near;
+  }
+
   private fight(): void {
     this.fronts.tick((x, y) => this.sees(x, y));
     const near = this.nearness();
@@ -412,10 +432,31 @@ export class EffectsDirector {
       if (this.sees(s.x, s.y)) seen.push(s);
     }
     if (seen.length === 0) return;
-    seen.sort((a, b) => b.heat - a.heat);
-    // The fronts share a purse, so that a world war costs what a war costs.
-    let purse = FRONT_PARTICLES * this.kitchen.density;
-    const k: Kitchen = {
+    // The player's own first, then the hottest.
+    const others = (s: Stretch) => s.concern === Concern.Others;
+    const rank = (s: Stretch) => s.heat + (others(s) ? 0 : 1);
+    seen.sort((a, b) => rank(b) - rank(a));
+    // The fronts share a purse, so that a world war costs what a war costs;
+    // those of the others have a small one, whoever else fights.
+    const allowed = FRONT_PARTICLES * this.kitchen.density;
+    const mine = this.kitchenOf(allowed, near);
+    const theirs = this.kitchenOf(allowed * OTHERS_SHARE, near);
+    const most = Math.ceil(STRETCHES_PER_TICK * this.kitchen.density);
+    // The hottest first; those left over take turns.
+    const sure = Math.min(seen.length, Math.ceil(most * 0.7));
+    const rest = seen.length - sure;
+    for (let i = 0; i < Math.min(seen.length, most); i++) {
+      const s =
+        i < sure
+          ? seen[i]
+          : seen[sure + ((this.ticks * (most - sure) + i - sure) % rest)];
+      this.stretch(others(s) ? theirs : mine, s, near);
+    }
+  }
+
+  /** What the fronts draw with: so many particles a tick, fewer from afar. */
+  private kitchenOf(purse: number, near: number): Kitchen {
+    return {
       ...this.kitchen,
       density: this.kitchen.density * (0.3 + 0.7 * near),
       particle: (p) => {
@@ -427,29 +468,19 @@ export class EffectsDirector {
         if (this.kitchen.random() < near) this.kitchen.blast(b);
       },
     };
-    const most = Math.ceil(STRETCHES_PER_TICK * this.kitchen.density);
-    // The hottest first; those left over take turns.
-    const sure = Math.min(seen.length, Math.ceil(most * 0.7));
-    const rest = seen.length - sure;
-    for (let i = 0; i < Math.min(seen.length, most); i++) {
-      const s =
-        i < sure
-          ? seen[i]
-          : seen[sure + ((this.ticks * (most - sure) + i - sure) % rest)];
-      this.stretch(k, s, near);
-    }
   }
 
   private stretch(kitchen: Kitchen, s: Stretch, near: number): void {
     // A small front is a small affair: less of everything, not only smaller.
     const calm = Math.min(1, Math.max(0.2, (s.room - 0.7) / SHOWY_ROOM));
-    const k = { ...kitchen, density: kitchen.density * calm };
+    const share = this.shareOf(s.concern);
+    const k = { ...kitchen, density: kitchen.density * calm * share };
     const still = Math.hypot(s.dx, s.dy) < 0.05;
     const c: Clash = {
       x: s.x + 0.5,
       y: s.y + 0.5,
       way: still ? s.key % 7 : Math.atan2(s.dy, s.dx),
-      heat: s.heat,
+      heat: s.concern === Concern.Others ? s.heat * 0.7 : s.heat,
       balance: s.balance,
       room: s.room,
       taker: this.colorOf(s.taker),
@@ -461,7 +492,10 @@ export class EffectsDirector {
     }
     // From afar only the hottest places are left.
     if (near === 0) return;
-    const fort = s.kind === FrontKind.Advance ? null : this.fortNear(s);
+    // A siege is for whoever is in it: the others see a battle.
+    const siegeShown =
+      s.kind !== FrontKind.Advance && s.concern !== Concern.Others;
+    const fort = siegeShown ? this.fortNear(s) : null;
     if (fort !== null) {
       siege(k, c, fort.x, fort.y);
       return;

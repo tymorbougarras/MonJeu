@@ -1,0 +1,147 @@
+import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { CARRIER_AIR_ZONE } from "@sovnation/engine-lib/game/Balance";
+import { EventBus } from "@sovnation/shared/EventBus";
+import { ReachController } from "../../../src/client/controllers/ReachController";
+import {
+  AlternateViewEvent,
+  MouseMoveEvent,
+  UnitSelectionEvent,
+} from "../../../src/client/InputHandler";
+import type { Zone } from "../../../src/client/render/gl/passes/ZonePass";
+import type { UIState } from "../../../src/client/UIState";
+
+const WIDE = 1000;
+
+describe("ReachController", () => {
+  let zones: readonly Zone[];
+  let ui: UIState;
+  let eventBus: EventBus;
+  let controller: ReachController;
+
+  const country = (id: number) => ({
+    smallID: () => id,
+    territoryColor: () => ({ toRgb: () => ({ r: 18, g: 52, b: 86 }) }),
+    isFriendly: () => false,
+  });
+  const me = country(1);
+  const foe = country(2);
+  const unit = (
+    id: number,
+    type: UnitType,
+    x: number,
+    owner: ReturnType<typeof country>,
+  ) => ({
+    id: () => id,
+    type: () => type,
+    tile: () => 100 * WIDE + x,
+    owner: () => owner,
+    level: () => 1,
+    isActive: () => true,
+    isUnderConstruction: () => false,
+    warshipState: () => ({ state: "patrolling" }),
+    health: () => 100,
+    maxHealth: () => 100,
+  });
+  const units = [
+    unit(1, UnitType.AircraftCarrier, 100, foe),
+    unit(2, UnitType.AircraftCarrier, 400, me),
+    unit(3, UnitType.DefensePost, 600, me),
+    unit(4, UnitType.DefensePost, 700, foe),
+    unit(5, UnitType.City, 800, foe),
+  ];
+  const circles = () => zones.flatMap((z) => z.circles.map((c) => c.x));
+  const point = (x: number) => eventBus.emit(new MouseMoveEvent(x, 100));
+  /** Ticks for as long as the pointer has to stay on something. */
+  const rest = () => {
+    controller.tick();
+    vi.advanceTimersByTime(200);
+    controller.tick();
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["performance"] });
+    zones = [];
+    ui = { attackRatio: 0.2, ghostStructure: null } as UIState;
+    eventBus = new EventBus();
+    controller = new ReachController(
+      {
+        units: (...types: UnitType[]) =>
+          units.filter((u) => types.includes(u.type())),
+        myPlayer: () => me,
+        x: (t: number) => t % WIDE,
+        y: (t: number) => Math.floor(t / WIDE),
+        isValidCoord: () => true,
+        config: () => ({ defensePostRange: () => 30 }),
+      } as never,
+      eventBus,
+      {
+        scale: 2,
+        onGlobe: () => false,
+        screenToWorldCoordinates: (x: number, y: number) => ({ x, y }),
+      } as never,
+      {
+        setZones: (_: string, z: readonly Zone[]) => (zones = z),
+      } as never,
+      ui,
+    );
+    controller.init();
+  });
+
+  afterEach(() => {
+    controller.dispose();
+    vi.useRealTimers();
+  });
+
+  it("shows no circle by itself", () => {
+    rest();
+    expect(zones).toEqual([]);
+  });
+
+  it("shows the zone of the carrier the pointer rests on, then lets go", () => {
+    point(102);
+    controller.tick();
+    expect(zones).toEqual([]);
+    rest();
+    expect(zones).toHaveLength(1);
+    expect(zones[0].circles).toEqual([{ x: 100, y: 100, r: CARRIER_AIR_ZONE }]);
+    point(250);
+    controller.tick();
+    expect(zones).toEqual([]);
+  });
+
+  it("keeps the zone of a selected carrier", () => {
+    const mine = units[1] as never;
+    eventBus.emit(new UnitSelectionEvent(mine, true));
+    controller.tick();
+    expect(circles()).toEqual([400]);
+    eventBus.emit(new UnitSelectionEvent(mine, false));
+    controller.tick();
+    expect(zones).toEqual([]);
+  });
+
+  it("shows every carrier while an order that flies is armed", () => {
+    ui.airliftArmed = true;
+    controller.tick();
+    expect(circles()).toEqual([100, 400]);
+  });
+
+  it("shows my own posts while I place another", () => {
+    ui.ghostStructure = UnitType.DefensePost;
+    controller.tick();
+    expect(circles()).toEqual([600]);
+  });
+
+  it("draws nothing round what has no reach", () => {
+    point(800);
+    rest();
+    expect(zones).toEqual([]);
+  });
+
+  it("hides with the other view", () => {
+    point(100);
+    rest();
+    eventBus.emit(new AlternateViewEvent(true));
+    controller.tick();
+    expect(zones).toEqual([]);
+  });
+});

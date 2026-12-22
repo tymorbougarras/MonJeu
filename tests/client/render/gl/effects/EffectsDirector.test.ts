@@ -21,6 +21,10 @@ const nobody: FrontSense = {
   attack: () => 0,
   usual: () => 1,
   tilesOf: () => 0,
+  home: () => 0,
+  army: () => 0,
+  great: () => 1,
+  me: () => 0,
 };
 
 interface Scorch {

@@ -2,14 +2,17 @@
  * FrontLines — where countries fight, how hard, and in what way.
  *
  * The map is cut into squares of CELL tiles. A square where land changes
- * hands is a stretch of front; each tick it is judged on what stands on both
- * sides of it (the living army's own density), on whether the attacked side
- * hits back, and on how fast the line moves. That gives a kind of fighting, a
- * strength, and one hottest place per war. The size allowed to its effects
- * comes from the room: a long front may show off, an islet may not.
+ * hands is a stretch of front. How fierce its war is comes from the troops
+ * that strike each other (warHeat.ts); each tick a stretch has its share of
+ * that, by who really stands there and how fast the line moves. That gives a
+ * kind of fighting, a strength, and one hottest place per war. The size
+ * allowed to its effects comes from the room: a long front may show off, an
+ * islet may not.
  *
  * No WebGL, no drawing: battle.ts has the looks.
  */
+
+import { Concern, concernOf, Grade, gradeShown, warHeat } from "./warHeat";
 
 /** Side of a stretch of front, tiles: the living army's own cells. */
 export const CELL = 8;
@@ -39,6 +42,13 @@ export interface FrontSense {
   attack(a: number, b: number): number;
   /** Troops a tile, on average, over the whole world. */
   usual(): number;
+  /** Troops a country has at home, and with those under way. */
+  home(owner: number): number;
+  army(owner: number): number;
+  /** A great army of the day (warHeat.ts). */
+  great(): number;
+  /** smallID of the player, 0 when nobody plays. */
+  me(): number;
   tilesOf(owner: number): number;
 }
 
@@ -65,6 +75,8 @@ export interface Stretch {
   balance: number;
   /** The hottest place of its war, when that war has one. */
   hottest: boolean;
+  /** Whose war it is. */
+  concern: Concern;
   /** Largest burst its war has room for, tiles. */
   room: number;
 }
@@ -75,24 +87,26 @@ const FORGETS = 0.86;
  *  there, or one does but the line may just be holding. */
 const OVER = 14;
 const HELD = 160;
-/** How fast the heat follows what happens. */
-const WARMS = 0.22;
-/** A front that nobody looks at is judged once in so many ticks, and warms by
- *  as much as in all of them: 1 - (1 - WARMS)^4. */
+/** How fast the heat follows what happens: a blow has to last some seconds
+ *  before the ground burns, and the fire dies down sooner than it caught. */
+const WARMS = 0.05;
+const COOLS = 0.12;
+/** A front that nobody looks at is judged once in so many ticks, and changes
+ *  by as much as in all of them. */
 const UNSEEN_EVERY = 4;
-const WARMS_UNSEEN = 0.63;
-/** FORGETS^4. */
-const FORGETS_UNSEEN = 0.547;
-/** Both sides this many times denser than usual fight as hard as it gets. */
-const FULL = 3;
-/** What is left of a fight when the attacked country doesn't hit back. */
-const UNANSWERED = 0.66;
+const FORGETS_UNSEEN = FORGETS ** UNSEEN_EVERY;
 /** Armies stand evenly along a border, battles don't: the fight gathers in
  *  places this far apart, tiles, that shift within this many ticks. */
 const GATHERS = 30;
 const SHIFTS = 260;
 /** A war shorter than this many squares has no "hottest place". */
 const LONG_ENOUGH = 3;
+/** The heat a war has a hottest place from: the player's, and the others'. */
+const HEARTH = 0.6;
+const HEARTH_OF_OTHERS = 0.9;
+/** A furnace is a place, not a whole line: this share of it, so many at most. */
+const BURNS = 0.2;
+const MOST_BURN = 5;
 
 function dice(x: number, y: number, z: number): number {
   const h =
@@ -119,10 +133,12 @@ export function gathering(x: number, y: number, tick: number): number {
   return at(z) * (1 - f) + at(z + 1) * f;
 }
 
-/** Small fights stay small; it takes a lot on both sides to fill the sky. */
-function curve(x: number): number {
-  return Math.sqrt(x) * (0.45 + 0.55 * x);
-}
+const KINDS: Readonly<Record<Grade, FrontKind>> = {
+  [Grade.Advance]: FrontKind.Advance,
+  [Grade.Skirmish]: FrontKind.Skirmish,
+  [Grade.Battle]: FrontKind.Battle,
+  [Grade.Furnace]: FrontKind.Furnace,
+};
 
 export class FrontLines {
   readonly stretches = new Map<number, Stretch>();
@@ -155,6 +171,7 @@ export class FrontLines {
         kind: FrontKind.Advance,
         balance: 1,
         hottest: false,
+        concern: concernOf(this.sense.me(), from, to),
         room: 1.6,
       });
       return;
@@ -213,7 +230,7 @@ export class FrontLines {
           this.stretches.delete(key);
           continue;
         }
-        this.judge(s, near ? WARMS : WARMS_UNSEEN);
+        this.judge(s, near ? 1 : UNSEEN_EVERY);
       }
       if (s.loser === 0) continue;
       const war =
@@ -260,10 +277,12 @@ export class FrontLines {
     return false;
   }
 
-  private judge(s: Stretch, warms: number): void {
+  /** `ticks`: how many have passed since it was last judged. */
+  private judge(s: Stretch, ticks: number): void {
     const { sense } = this;
+    s.concern = concernOf(sense.me(), s.taker, s.loser);
     if (s.loser === 0) {
-      s.heat *= 1 - warms;
+      s.heat *= (1 - COOLS) ** ticks;
       s.kind = FrontKind.Advance;
       s.balance = 1;
       return;
@@ -277,25 +296,35 @@ export class FrontLines {
     const loser = sense.troopsAt(s.loser, s.x + ax, s.y + ay) / usual;
     s.balance = taker / Math.max(1e-6, taker + loser);
     // It takes two to fight: an army nobody faces makes no noise.
-    const clash = Math.min(taker, loser * 1.6);
-    let want = curve(Math.min(1, clash / FULL));
-    const reply = sense.attack(s.loser, s.taker) > 0;
-    // It hits back, or takes land back: that counts most.
-    if (reply) want = want * 1.15 + 0.08;
-    else want *= UNANSWERED;
-    want *= 0.6 + 0.75 * gathering(s.x, s.y, this.ticks);
-    want += Math.min(0.2, s.back * 0.12);
+    const clash = Math.min(1, taker, loser * 1.6);
+    let want = this.war(s) * Math.sqrt(clash);
+    want *= 0.6 + 0.6 * gathering(s.x, s.y, this.ticks);
     // Holding a line that nobody pushes any more.
     if (s.still > 25) want *= 0.75;
-    s.heat += (Math.min(1, want) - s.heat) * warms;
+    const follows = 1 - (1 - (want > s.heat ? WARMS : COOLS)) ** ticks;
+    s.heat += (Math.min(1, want) - s.heat) * follows;
 
-    if (s.heat < 0.16) s.kind = FrontKind.Advance;
-    else if (s.heat > 0.72 && (reply || s.back > 0.4)) {
-      s.kind = FrontKind.Furnace;
-    } else if (s.pace > 9 && s.pace > s.back * 4 && s.heat < 0.72) {
-      s.kind = FrontKind.Breakthrough;
-    } else if (s.heat < 0.36) s.kind = FrontKind.Skirmish;
-    else s.kind = FrontKind.Battle;
+    const grade = gradeShown(s.heat, s.concern);
+    const gives =
+      s.concern !== Concern.Others && s.pace > 9 && s.pace > s.back * 4;
+    s.kind =
+      gives && grade === Grade.Battle ? FrontKind.Breakthrough : KINDS[grade];
+  }
+
+  /** How fierce the war is that this stretch belongs to, whoever began it. */
+  private war({ taker, loser, concern }: Stretch): number {
+    const { sense } = this;
+    const mine = concern === Concern.Mine ? sense.army(sense.me()) : 0;
+    const great = sense.great();
+    const blow = (from: number, to: number) =>
+      warHeat({
+        sent: sense.attack(from, to),
+        answer: sense.attack(to, from),
+        home: sense.home(to),
+        great,
+        mine,
+      });
+    return Math.max(blow(taker, loser), blow(loser, taker));
   }
 
   /** A whole war: its hottest place, and the room it has. */
@@ -303,7 +332,9 @@ export class FrontLines {
     const { sense } = this;
     let top = list[0];
     for (const s of list) if (s.heat > top.heat) top = s;
-    if (list.length >= LONG_ENOUGH && top.heat > 0.4) top.hottest = true;
+    const from = top.concern === Concern.Mine ? HEARTH : HEARTH_OF_OTHERS;
+    if (list.length >= LONG_ENOUGH && top.heat > from) top.hottest = true;
+    this.gatherFire(list);
     // As much as the line is long, and as the smaller country is wide.
     const land = Math.min(
       sense.tilesOf(list[0].taker),
@@ -317,5 +348,13 @@ export class FrontLines {
       // Many troops on a small front still make themselves heard.
       s.room = Math.min(7, room * (0.8 + 0.5 * s.heat));
     }
+  }
+  /** Only its hottest places burn: the rest of the line is a battle. */
+  private gatherFire(list: Stretch[]): void {
+    const burning = list.filter((s) => s.kind === FrontKind.Furnace);
+    const most = Math.min(MOST_BURN, Math.ceil(list.length * BURNS));
+    if (burning.length <= most) return;
+    burning.sort((a, b) => b.heat - a.heat);
+    for (const s of burning.slice(most)) s.kind = FrontKind.Battle;
   }
 }
