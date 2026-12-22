@@ -1,299 +1,650 @@
 import {
+  AllPlayers,
   MessageType,
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import {
+  WorldEventKind,
+  WorldEventPhase,
+} from "@sovnation/engine-lib/game/WorldEvents";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { SoundEffectController } from "../../../src/client/controllers/SoundEffectController";
+import type { Heard } from "../../../src/client/sound/Ear";
 import { PlaySoundEffectEvent } from "../../../src/client/sound/Sounds";
-import { SendSpawnIntentEvent } from "../../../src/client/Transport";
+import { SendDeleteUnitIntentEvent } from "../../../src/client/Transport";
+import { listenIn, stubEar } from "../../util/soundStubs";
+
+/** The map is a line: a tile is its place on it. */
+interface Fake {
+  id: number;
+  type: UnitType;
+  owner: object;
+  tile: number;
+  last: number;
+  target?: number;
+  prey?: number;
+  active: boolean;
+  reached: boolean;
+  created: number;
+  level: number;
+  up: boolean;
+  health: number;
+  station: boolean;
+  building: boolean;
+}
+
+const ME = { smallID: () => 1, id: () => "me", isAlive: () => true };
+const FOE = { smallID: () => 2, id: () => "foe", isAlive: () => true };
+const NOBODY = { isPlayer: () => false };
 
 describe("SoundEffectController", () => {
   let eventBus: EventBus;
-  let played: string[];
+  let played: PlaySoundEffectEvent[];
   let tick: number;
-  let units: Map<number, any>;
-  let game: any;
+  let units: Map<number, Fake>;
+  let owners: Map<number, object>;
+  let far: Set<number>;
+  let distance: number | undefined;
+  let catchingUp: boolean;
+  let spawning: boolean;
+  let land: { me: number; others: number[] };
+  let seconds: number;
+  let desk: ReturnType<typeof listenIn>;
   let controller: SoundEffectController;
+  let ids: number;
 
-  function makeDetonatedWarhead(id: number) {
-    return {
-      id: () => id,
-      type: () => UnitType.MIRVWarhead,
-      isActive: () => false,
-      reachedTarget: () => true,
-      createdAt: () => 0,
-      owner: () => ({}),
-    };
-  }
+  const view = (u: Fake) => ({
+    id: () => u.id,
+    type: () => u.type,
+    owner: () => u.owner,
+    tile: () => u.tile,
+    lastTile: () => u.last,
+    targetTile: () => u.target,
+    targetUnitId: () => u.prey,
+    isActive: () => u.active,
+    reachedTarget: () => u.reached,
+    createdAt: () => u.created,
+    level: () => u.level,
+    targetable: () => u.up,
+    hasHealth: () => true,
+    health: () => u.health,
+    hasTrainStation: () => u.station,
+    isUnderConstruction: () => u.building,
+  });
 
-  function tickWithUnits(...us: Array<{ id: () => number }>) {
+  /** One tick of the game: what changed in it, and its news. */
+  const step = (changed: Fake[] = [], news: object = {}) => {
     tick++;
-    units = new Map(us.map((u) => [u.id(), u]));
     game.updatesSinceLastTick = () => ({
-      [GameUpdateType.Unit]: us.map((u) => ({ id: u.id() })),
+      [GameUpdateType.Unit]: changed.map((u) => ({ id: u.id })),
+      ...news,
     });
     controller.tick();
-  }
+  };
+  const cues = () => played.map((e) => e.effect);
+  const drain = () => {
+    const all = cues();
+    played.length = 0;
+    return all;
+  };
+
+  /** A unit that has been there for a while. */
+  const old = (type: UnitType, more: Partial<Fake> = {}): Fake => {
+    const u: Fake = {
+      id: ++ids,
+      type,
+      owner: ME,
+      tile: 100,
+      last: 100,
+      active: true,
+      reached: false,
+      created: -100,
+      level: 1,
+      up: true,
+      health: 100,
+      station: false,
+      building: false,
+      ...more,
+    };
+    units.set(u.id, u);
+    const before = played.length;
+    step([u]);
+    played.length = before;
+    return u;
+  };
+  /** One that appears in the next tick. */
+  const appears = (type: UnitType, more: Partial<Fake> = {}): Fake => {
+    const u: Fake = {
+      id: ++ids,
+      type,
+      owner: ME,
+      tile: 100,
+      last: 100,
+      active: true,
+      reached: false,
+      created: tick + 1,
+      level: 1,
+      up: true,
+      health: 100,
+      station: false,
+      building: false,
+      ...more,
+    };
+    units.set(u.id, u);
+    step([u]);
+    return u;
+  };
+  const gone = (u: Fake, more: Partial<Fake> = {}) => {
+    Object.assign(u, { active: false }, more);
+    step([u]);
+  };
+
+  const game: any = {
+    ticks: () => tick,
+    unit: (id: number) => {
+      const u = units.get(id);
+      return u && view(u);
+    },
+    myPlayer: () => ME,
+    owner: (t: number) => owners.get(t) ?? NOBODY,
+    euclideanDistSquared: (a: number, b: number) => (a - b) ** 2,
+    nearbyUnits: (t: number, reach: number, type: UnitType) =>
+      [...units.values()].filter(
+        (u) => u.active && u.type === type && Math.abs(u.tile - t) <= reach,
+      ),
+    isCatchingUp: () => catchingUp,
+    inSpawnPhase: () => spawning,
+    elapsedGameSeconds: () => seconds,
+    playerViews: () => [
+      ME,
+      ...land.others.map((n) => ({ numTilesOwned: () => n })),
+    ],
+    player: (id: string) => ({ type: () => id }),
+  };
+  (ME as any).numTilesOwned = () => land.me;
 
   beforeEach(() => {
     eventBus = new EventBus();
     played = [];
-    eventBus.on(PlaySoundEffectEvent, (e) => played.push(e.effect));
+    eventBus.on(PlaySoundEffectEvent, (e) => played.push(e));
     tick = 0;
-    game = {
-      ticks: () => tick,
-      unit: (id: number) => units.get(id),
-      myPlayer: () => null,
-      updatesSinceLastTick: () => undefined,
-    };
-    controller = new SoundEffectController(game, eventBus);
-  });
-
-  it("plays at most one warhead boom per interval", () => {
-    // 10 warheads detonate on the same tick — one boom.
-    tickWithUnits(
-      ...Array.from({ length: 10 }, (_, i) => makeDetonatedWarhead(i)),
+    ids = 0;
+    units = new Map();
+    owners = new Map();
+    far = new Set();
+    distance = undefined;
+    catchingUp = false;
+    spawning = false;
+    seconds = 0;
+    land = { me: 1, others: [] };
+    desk = listenIn();
+    controller = new SoundEffectController(
+      game,
+      eventBus,
+      stubEar((t): Heard | null =>
+        far.has(t) ? null : { gain: 0.5, pan: -0.1, far: distance },
+      ),
     );
-    expect(played).toEqual(["atom-hit"]);
-
-    // More warheads land on the next few ticks — still inside the interval.
-    tickWithUnits(makeDetonatedWarhead(20));
-    tickWithUnits(makeDetonatedWarhead(21));
-    expect(played).toEqual(["atom-hit"]);
-
-    // Once the interval has passed, the next detonation booms again.
-    tick += 5;
-    tickWithUnits(makeDetonatedWarhead(30));
-    expect(played).toEqual(["atom-hit", "atom-hit"]);
-  });
-
-  it("does not play a boom for intercepted warheads", () => {
-    const intercepted = {
-      id: () => 1,
-      type: () => UnitType.MIRVWarhead,
-      isActive: () => false,
-      reachedTarget: () => false,
-      createdAt: () => 0,
-      owner: () => ({}),
-    };
-    tickWithUnits(intercepted);
-    expect(played).toEqual([]);
-  });
-
-  // createdAt reads `tick` lazily, so the unit counts as created on whichever
-  // tick tickWithUnits delivers it.
-  function makeCreatedUnit(id: number, type: UnitType, owner: object) {
-    return {
-      id: () => id,
-      type: () => type,
-      isActive: () => true,
-      reachedTarget: () => false,
-      createdAt: () => tick,
-      owner: () => owner,
-      hasTrainStation: () => false,
-    };
-  }
-
-  it("plays the battle cue for conquering a player, ka-ching for tribes", () => {
-    game.myPlayer = () => ({ id: () => "me" });
-    game.inSpawnPhase = () => false;
-    const types: Record<string, PlayerType> = {
-      human: PlayerType.Human,
-      bot: PlayerType.Bot,
-      nation: PlayerType.Nation,
-    };
-    game.player = (id: string) => ({ type: () => types[id] });
-    game.updatesSinceLastTick = () => ({
-      [GameUpdateType.ConquestEvent]: [
-        { conquerorId: "me", conqueredId: "human" },
-        { conquerorId: "me", conqueredId: "bot" },
-        { conquerorId: "me", conqueredId: "nation" },
-        { conquerorId: "other", conqueredId: "human" },
-      ],
-    });
-    controller.tick();
-    expect(played).toEqual(["conquered", "ka-ching", "ka-ching"]);
-  });
-
-  it("plays game-start when the spawn phase ends", () => {
-    game.updatesSinceLastTick = () => ({
-      [GameUpdateType.SpawnPhaseEnd]: [{ startTick: 10 }],
-    });
-    controller.tick();
-    expect(played).toEqual(["game-start"]);
-  });
-
-  it("plays spawn on every spawn placement", () => {
-    game.myPlayer = () => ({});
     controller.init();
-    eventBus.emit(new SendSpawnIntentEvent(0 as never));
-    eventBus.emit(new SendSpawnIntentEvent(1 as never));
-    expect(played).toEqual(["spawn", "spawn"]);
+    step();
   });
 
-  it("does not play spawn for spectators", () => {
-    controller.init();
-    eventBus.emit(new SendSpawnIntentEvent(0 as never));
-    expect(played).toEqual([]);
+  afterEach(() => {
+    controller.dispose();
+    desk.stop();
   });
 
-  it("plays nuke-warning only for nukes inbound to my player", () => {
-    game.myPlayer = () => ({ smallID: () => 7 });
-    game.inSpawnPhase = () => false;
-    game.updatesSinceLastTick = () => ({
-      [GameUpdateType.UnitIncoming]: [
-        { playerID: 7, messageType: MessageType.NUKE_INBOUND },
-        { playerID: 8, messageType: MessageType.HYDROGEN_BOMB_INBOUND },
-        { playerID: 7, messageType: MessageType.NAVAL_INVASION_INBOUND },
-      ],
+  describe("what was already there", () => {
+    it("is silent in a saved game, whatever its age", () => {
+      const fresh = new SoundEffectController(game, eventBus, stubEar());
+      const city = old(UnitType.City);
+      city.created = tick;
+      game.updatesSinceLastTick = () => ({
+        [GameUpdateType.Unit]: [{ id: city.id }],
+      });
+      fresh.tick();
+      expect(drain()).toEqual([]);
     });
-    controller.tick();
-    expect(played).toEqual(["nuke-warning"]);
-  });
 
-  it("does not stack nuke warnings within the throttle interval", () => {
-    game.myPlayer = () => ({ smallID: () => 7 });
-    game.inSpawnPhase = () => false;
-    game.updatesSinceLastTick = () => ({
-      [GameUpdateType.UnitIncoming]: [
-        { playerID: 7, messageType: MessageType.NUKE_INBOUND },
-        { playerID: 7, messageType: MessageType.MIRV_INBOUND },
-      ],
+    it("is silent while the past goes by", () => {
+      catchingUp = true;
+      appears(UnitType.City);
+      expect(drain()).toEqual([]);
     });
-    controller.tick();
-    tick += 1;
-    controller.tick();
-    expect(played).toEqual(["nuke-warning"]);
-
-    // Once the interval has passed, the next inbound nuke warns again.
-    tick += 10;
-    controller.tick();
-    expect(played).toEqual(["nuke-warning", "nuke-warning"]);
   });
 
-  it("plays build sounds only for my own factory and transport ship", () => {
-    const me = {};
-    game.myPlayer = () => me;
-    game.inSpawnPhase = () => false;
-    tickWithUnits(
-      makeCreatedUnit(1, UnitType.Factory, me),
-      makeCreatedUnit(2, UnitType.TransportShip, me),
-      makeCreatedUnit(3, UnitType.Factory, {}),
-      makeCreatedUnit(4, UnitType.TransportShip, {}),
-    );
-    expect(played).toEqual(["build-factory", "transport-ship"]);
-  });
-
-  it("plays build-train-station when my structure gains a station", () => {
-    const me = {};
-    game.myPlayer = () => me;
-    game.inSpawnPhase = () => false;
-    let hasStation = false;
-    const city = {
-      id: () => 1,
-      type: () => UnitType.City,
-      isActive: () => true,
-      reachedTarget: () => false,
-      createdAt: () => 0,
-      owner: () => me,
-      hasTrainStation: () => hasStation,
-    };
-    tickWithUnits(city);
-    expect(played).toEqual([]);
-    hasStation = true;
-    tickWithUnits(city);
-    expect(played).toEqual(["build-train-station"]);
-    tickWithUnits(city);
-    expect(played).toEqual(["build-train-station"]);
-  });
-
-  it("plays one train-station cue when several structures gain stations at once", () => {
-    const me = {};
-    game.myPlayer = () => me;
-    game.inSpawnPhase = () => false;
-    let hasStation = false;
-    const makeStructure = (id: number) => ({
-      id: () => id,
-      type: () => UnitType.City,
-      isActive: () => true,
-      reachedTarget: () => false,
-      createdAt: () => 0,
-      owner: () => me,
-      hasTrainStation: () => hasStation,
+  describe("what I build", () => {
+    it("has a sound for each place and each unit, for me alone", () => {
+      const types: [UnitType, string][] = [
+        [UnitType.City, "build/city"],
+        [UnitType.Farm, "build/farm"],
+        [UnitType.Port, "build/port"],
+        [UnitType.Factory, "build/factory"],
+        [UnitType.Airport, "build/airport"],
+        [UnitType.DefensePost, "build/post"],
+        [UnitType.SAMLauncher, "build/sam"],
+        [UnitType.MissileSilo, "build/silo"],
+        [UnitType.CoastalBattery, "build/battery"],
+        [UnitType.OilWell, "build/oil"],
+        [UnitType.GasField, "build/gas"],
+        [UnitType.GoldMine, "build/gold"],
+        [UnitType.GrainFields, "build/grain"],
+        [UnitType.UraniumMine, "build/uranium"],
+        [UnitType.Plantation, "build/plantation"],
+        [UnitType.Fishery, "build/fishery"],
+        [UnitType.RareEarthMine, "build/rare-earth"],
+        [UnitType.LumberCamp, "build/lumber"],
+        [UnitType.Warship, "build/warship"],
+        [UnitType.AircraftCarrier, "build/carrier"],
+        [UnitType.Submarine, "build/submarine"],
+        [UnitType.Bomber, "build/bomber"],
+        [UnitType.TransportShip, "order/boat"],
+        [UnitType.TransportPlane, "order/plane"],
+      ];
+      for (const [type, cue] of types) {
+        appears(type, { owner: FOE });
+        expect(drain()).toEqual([]);
+        appears(type);
+        expect(drain()).toEqual([cue]);
+      }
+      expect(new Set(types.map(([, cue]) => cue)).size).toBe(types.length);
     });
-    const structures = [makeStructure(1), makeStructure(2), makeStructure(3)];
-    tickWithUnits(...structures);
-    hasStation = true;
-    tickWithUnits(...structures);
-    expect(played).toEqual(["build-train-station"]);
+
+    it("says when it is finished, better, or on the railway", () => {
+      const city = old(UnitType.City, { building: true });
+      city.building = false;
+      step([city]);
+      expect(drain()).toEqual(["build/done"]);
+      city.level = 2;
+      step([city]);
+      expect(drain()).toEqual(["build/upgrade"]);
+      city.station = true;
+      step([city]);
+      expect(drain()).toEqual(["build/station"]);
+      step([city]);
+      expect(drain()).toEqual([]);
+    });
+
+    it("hears one station when several open at once", () => {
+      const cities = [old(UnitType.City), old(UnitType.City)];
+      for (const c of cities) c.station = true;
+      step(cities);
+      expect(drain()).toEqual(["build/station"]);
+    });
+
+    it("tells a place taken, lost, destroyed and pulled down", () => {
+      const theirs = old(UnitType.City, { owner: FOE });
+      theirs.owner = ME;
+      step([theirs]);
+      expect(drain()).toEqual(["build/captured"]);
+      tick += 20;
+      theirs.owner = FOE;
+      step([theirs]);
+      expect(drain()).toEqual(["build/lost"]);
+      gone(theirs);
+      expect(drain()).toEqual(["build/destroyed"]);
+      tick += 20;
+      const mine = old(UnitType.Farm);
+      eventBus.emit(new SendDeleteUnitIntentEvent(mine.id));
+      gone(mine);
+      expect(drain()).toEqual(["build/sell"]);
+    });
   });
 
-  it("forgets structures that vanish without going inactive", () => {
-    const me = {};
-    game.myPlayer = () => me;
-    game.inSpawnPhase = () => false;
-    const city = {
-      id: () => 1,
-      type: () => UnitType.City,
-      isActive: () => true,
-      reachedTarget: () => false,
-      createdAt: () => 0,
-      owner: () => me,
-      hasTrainStation: () => false,
-    };
-    tickWithUnits(city);
-    const tracked = (controller as any).hadTrainStation as Map<number, boolean>;
-    expect(tracked.size).toBe(1);
+  describe("at sea", () => {
+    it("ends each ship its own way", () => {
+      gone(old(UnitType.Warship));
+      gone(old(UnitType.Submarine));
+      gone(old(UnitType.AircraftCarrier));
+      expect(drain()).toEqual([
+        "war/warship-lost",
+        "war/sub-lost",
+        "war/carrier-lost",
+      ]);
+    });
 
-    // Out of view, and no inactive update ever arrives for it.
-    for (let i = 0; i < 120; i++) tickWithUnits();
+    it("hears nothing of what is out of view, mine or theirs", () => {
+      far.add(900);
+      for (const owner of [ME, FOE]) {
+        gone(old(UnitType.Warship, { owner, tile: 900 }));
+        gone(old(UnitType.AircraftCarrier, { owner, tile: 900 }));
+        gone(old(UnitType.City, { owner, tile: 900 }));
+      }
+      expect(drain()).toEqual([]);
+    });
 
-    expect(tracked.size).toBe(0);
+    it("answers what I order, even from another coast", () => {
+      far.add(900);
+      appears(UnitType.TransportShip, { tile: 900, target: 100 });
+      appears(UnitType.AtomBomb, { tile: 900, target: 100 });
+      expect(played.map((e) => e.options?.gain)).toEqual([0.45, 0.45]);
+      expect(drain()).toEqual(["order/boat", "war/atom-launch"]);
+      appears(UnitType.AtomBomb, { tile: 900, target: 100, owner: FOE });
+      expect(drain()).toEqual([]);
+    });
+
+    it("hears my ship hit, and a submarine come up and go down", () => {
+      const ship = old(UnitType.Warship);
+      ship.health = 80;
+      step([ship]);
+      expect(drain()).toEqual(["war/ship-hit"]);
+      const sub = old(UnitType.Submarine);
+      sub.up = false;
+      step([sub]);
+      sub.up = true;
+      step([sub]);
+      expect(drain()).toEqual(["war/dive", "war/surface"]);
+    });
+
+    it("tells a coastal gun from a ship's, and where a shell falls", () => {
+      const shot = appears(UnitType.Shell);
+      expect(drain()).toEqual(["war/shell"]);
+      gone(shot, { reached: true });
+      expect(drain()).toEqual(["war/shell-hit"]);
+      old(UnitType.CoastalBattery, { tile: 200 });
+      appears(UnitType.Shell, { tile: 201 });
+      expect(drain()).toEqual(["war/battery-shell"]);
+    });
+
+    it("tells a landing under fire from a quiet beach and from a wreck", () => {
+      owners.set(500, { isPlayer: () => true });
+      const boat = () => old(UnitType.TransportShip, { target: 500 });
+      const landing = boat();
+      gone(landing, { tile: 499 });
+      expect(drain()).toEqual(["war/landing"]);
+      gone(boat(), { tile: 300 });
+      expect(drain()).toEqual(["war/ship-sinks"]);
+      owners.set(500, ME);
+      gone(old(UnitType.TransportShip, { target: 600 }), { tile: 600 });
+      expect(drain()).toEqual(["war/beach"]);
+    });
   });
 
-  it("does not replay the cue for a structure that comes back with a station", () => {
-    // The reason handleTrainStation tests `prev === false` and not a falsy
-    // value: a pruned structure reads as undefined when it returns, which has
-    // to mean "first seen" and stay silent, not "was false" and fire.
-    const me = {};
-    game.myPlayer = () => me;
-    game.inSpawnPhase = () => false;
-    let hasStation = false;
-    const city = {
-      id: () => 1,
-      type: () => UnitType.City,
-      isActive: () => true,
-      reachedTarget: () => false,
-      createdAt: () => 0,
-      owner: () => me,
-      hasTrainStation: () => hasStation,
-    };
-    tickWithUnits(city);
-    for (let i = 0; i < 120; i++) tickWithUnits();
-    expect((controller as any).hadTrainStation.size).toBe(0);
+  describe("in the air", () => {
+    it("tells a fighter off a deck from one off the ground", () => {
+      old(UnitType.AircraftCarrier, { tile: 300 });
+      appears(UnitType.FighterJet, { tile: 302 });
+      appears(UnitType.FighterJet, { tile: 100 });
+      expect(drain()).toEqual(["war/catapult", "war/jet-off"]);
+    });
 
-    hasStation = true;
-    tickWithUnits(city);
+    it("hears bursts when a fighter is on something", () => {
+      const prey = old(UnitType.Bomber, { owner: FOE, tile: 110 });
+      const jet = old(UnitType.FighterJet, { prey: prey.id });
+      for (let i = 0; i < 24; i++) step([jet]);
+      const near = drain();
+      expect(new Set(near)).toEqual(new Set(["war/gun-burst"]));
+      expect(near.length).toBeGreaterThan(1);
+      expect(near.length).toBeLessThanOrEqual(5);
+      prey.tile = 400;
+      for (let i = 0; i < 24; i++) step([jet]);
+      expect(drain()).toEqual([]);
+    });
 
-    expect(played).toEqual([]);
+    it("brings each plane down its own way, unless it was in its hangar", () => {
+      gone(old(UnitType.FighterJet));
+      gone(old(UnitType.Bomber));
+      expect(drain()).toEqual(["war/plane-falls", "war/bomber-falls"]);
+      gone(old(UnitType.Bomber, { up: false }));
+      expect(drain()).toEqual([]);
+      gone(old(UnitType.TransportPlane, { target: 500 }), { tile: 300 });
+      expect(drain()).toEqual(["war/bomber-falls"]);
+    });
+
+    it("fills the sky once for a wave of drops, and only opens the others", () => {
+      const drop = (tile: number) =>
+        gone(old(UnitType.TransportPlane, { target: tile }), { tile });
+      drop(500);
+      drop(510);
+      drop(700);
+      expect(drain()).toEqual(["war/airdrop", "war/paradrop", "war/airdrop"]);
+      tick += 60;
+      drop(500);
+      expect(drain()).toEqual(["war/airdrop"]);
+    });
   });
 
-  it("stays silent for a structure first seen with a station already", () => {
-    const me = {};
-    game.myPlayer = () => me;
-    game.inSpawnPhase = () => false;
-    const city = {
-      id: () => 1,
-      type: () => UnitType.City,
-      isActive: () => true,
-      reachedTarget: () => false,
-      createdAt: () => 0,
-      owner: () => me,
-      hasTrainStation: () => true,
-    };
-    tickWithUnits(city);
-    expect(played).toEqual([]);
+  describe("bombs", () => {
+    it("launches each its own way, with what follows ready on time", () => {
+      appears(UnitType.HydrogenBomb, { target: 5000 });
+      expect(drain()).toEqual(["war/hydrogen-launch"]);
+      expect(desk.preloaded).toEqual(["war/omen-hydrogen", "war/hydrogen-hit"]);
+    });
+
+    it("starts the omen so that it ends with the blow", () => {
+      const bomb = appears(UnitType.AtomBomb, { target: 200, tile: 100 });
+      drain();
+      // Four tiles a tick, a hundred to go: 2.5 s, of an omen of 2.6.
+      let blow = 0;
+      let omen: PlaySoundEffectEvent | undefined;
+      while (bomb.tile < 200) {
+        bomb.last = bomb.tile;
+        bomb.tile += 4;
+        step([bomb]);
+        omen ??= played.find((e) => e.effect === "war/omen-atom");
+        if (omen) blow++;
+      }
+      expect(omen).toBeDefined();
+      const heardFor = 2.6 - (omen!.options?.from ?? 0);
+      expect(heardFor).toBeCloseTo((blow - 1) / 10, 1);
+      drain();
+      gone(bomb, { reached: true });
+      expect(drain()).toEqual(["war/atom-hit"]);
+    });
+
+    it("says nothing of a bomb already falling when it is noticed", () => {
+      const bomb = appears(UnitType.AtomBomb, { target: 110, tile: 100 });
+      drain();
+      bomb.last = 100;
+      bomb.tile = 104;
+      step([bomb]);
+      expect(drain()).toEqual([]);
+    });
+
+    it("hears the stick of a bomber where it falls, not a launch", () => {
+      appears(UnitType.CruiseMissile, { target: 100, tile: 100 });
+      expect(drain()).toEqual(["war/bomb-stick"]);
+      appears(UnitType.CruiseMissile, { target: 400, tile: 100 });
+      expect(drain()).toEqual(["war/sea-launch"]);
+    });
+
+    it("opens a MIRV, then its lances, then the end of all of them", () => {
+      gone(old(UnitType.MIRV));
+      expect(drain()).toEqual(["war/mirv-opens"]);
+      const heads = Array.from({ length: 12 }, () =>
+        old(UnitType.MIRVWarhead, { owner: FOE }),
+      );
+      for (const h of heads) gone(h, { reached: true });
+      const lances = drain();
+      expect(new Set(lances)).toEqual(new Set(["war/mirv-lance"]));
+      expect(lances).toHaveLength(6);
+      for (let i = 0; i < 5; i++) step();
+      expect(drain()).toEqual([]);
+      step();
+      expect(drain()).toEqual(["war/mirv-end"]);
+      for (let i = 0; i < 20; i++) step();
+      expect(drain()).toEqual([]);
+    });
+
+    it("has no great end for a raid that was shot down", () => {
+      const heads = Array.from({ length: 12 }, () => old(UnitType.MIRVWarhead));
+      heads.forEach((h, i) => gone(h, { reached: i < 4 }));
+      for (let i = 0; i < 20; i++) step();
+      const all = drain();
+      expect(all).toContain("war/intercept");
+      expect(all).not.toContain("war/mirv-end");
+    });
+
+    it("knows a bomb that was stopped", () => {
+      gone(old(UnitType.AtomBomb, { target: 900 }));
+      expect(drain()).toEqual(["war/intercept"]);
+    });
+
+    it("is silent on the other side of the Earth", () => {
+      far.add(900);
+      gone(old(UnitType.HydrogenBomb, { owner: FOE, tile: 900 }), {
+        reached: true,
+      });
+      const heads = Array.from({ length: 12 }, () =>
+        old(UnitType.MIRVWarhead, { owner: FOE, tile: 900 }),
+      );
+      for (const h of heads) gone(h, { reached: true });
+      for (let i = 0; i < 20; i++) step();
+      expect(drain()).toEqual([]);
+    });
+  });
+
+  describe("in the distance", () => {
+    const bomb = () =>
+      gone(old(UnitType.HydrogenBomb, { owner: FOE }), { reached: true });
+
+    it("says how far, and lets one thunder die before another", () => {
+      distance = 0.6;
+      bomb();
+      bomb();
+      expect(played.map((e) => e.options?.far)).toEqual([0.6]);
+      tick += 15;
+      bomb();
+      expect(played).toHaveLength(2);
+    });
+
+    it("never skips one in view", () => {
+      bomb();
+      bomb();
+      expect(played).toHaveLength(2);
+    });
+  });
+
+  describe("news", () => {
+    const incoming = (messageType: MessageType, playerID = 1) =>
+      step([], {
+        [GameUpdateType.UnitIncoming]: [{ playerID, messageType }],
+      });
+    const event = (message: string, playerID = 1) =>
+      step([], {
+        [GameUpdateType.DisplayEvent]: [
+          { playerID, message: `events_display.${message}` },
+        ],
+      });
+
+    it("has a signal for each danger, for me alone", () => {
+      const dangers: [MessageType, string][] = [
+        [MessageType.NUKE_INBOUND, "alert/nuclear-atom"],
+        [MessageType.HYDROGEN_BOMB_INBOUND, "alert/nuclear-hydrogen"],
+        [MessageType.MIRV_INBOUND, "alert/nuclear-mirv"],
+        [MessageType.NAVAL_INVASION_INBOUND, "alert/landing"],
+      ];
+      for (const [type, cue] of dangers) {
+        incoming(type, 2);
+        expect(drain()).toEqual([]);
+        incoming(type);
+        expect(drain()).toEqual([cue]);
+        tick += 10;
+      }
+      for (const [key, cue] of [
+        ["bombers_incoming", "alert/air-raid"],
+        ["salvo_incoming", "alert/salvo"],
+        ["assault_incoming", "alert/airborne"],
+        ["port_blockaded", "alert/blockade"],
+        ["enemy_carrier_near", "alert/carrier-near"],
+      ]) {
+        event(key, 2);
+        expect(drain()).toEqual([]);
+        event(key);
+        expect(drain()).toEqual([cue]);
+      }
+    });
+
+    it("doesn't pile up alarms", () => {
+      incoming(MessageType.NUKE_INBOUND);
+      incoming(MessageType.MIRV_INBOUND);
+      expect(drain()).toEqual(["alert/nuclear-atom"]);
+      tick += 10;
+      incoming(MessageType.MIRV_INBOUND);
+      expect(drain()).toEqual(["alert/nuclear-mirv"]);
+    });
+
+    it("tells a friend's country from a nation's and a tribe's", () => {
+      const conquest = (conquerorId: string, conqueredId: PlayerType) =>
+        step([], {
+          [GameUpdateType.ConquestEvent]: [{ conquerorId, conqueredId }],
+        });
+      conquest("me", PlayerType.Human);
+      conquest("me", PlayerType.Nation);
+      conquest("me", PlayerType.Bot);
+      conquest("foe", PlayerType.Human);
+      expect(drain()).toEqual([
+        "state/person-falls",
+        "state/nation-falls",
+        "state/gold",
+      ]);
+    });
+
+    it("opens the game when everyone has chosen a place, once", () => {
+      spawning = true;
+      step();
+      spawning = false;
+      step([], { [GameUpdateType.SpawnPhaseEnd]: [{ startTick: 10 }] });
+      step([], { [GameUpdateType.SpawnPhaseEnd]: [{ startTick: 10 }] });
+      expect(drain()).toEqual(["state/game-start"]);
+    });
+
+    it("announces an event of the world, then plays it where it strikes", () => {
+      const world = (phase: WorldEventPhase, kind: WorldEventKind) =>
+        step([], {
+          [GameUpdateType.WorldEvent]: [{ phase, kind, tile: 700, radius: 9 }],
+        });
+      world(WorldEventPhase.Warning, WorldEventKind.Volcano);
+      world(WorldEventPhase.Strike, WorldEventKind.Volcano);
+      far.add(700);
+      world(WorldEventPhase.Strike, WorldEventKind.Volcano);
+      world(WorldEventPhase.End, WorldEventKind.Volcano);
+      world(WorldEventPhase.Warning, WorldEventKind.ResourceBoom);
+      expect(drain()).toEqual([
+        "world/news",
+        "world/volcano",
+        "world/over",
+        "world/good-news",
+      ]);
+    });
+
+    it("hears what others send me, not what I send", () => {
+      const emoji = (senderID: number, recipientID: unknown) =>
+        step([], {
+          [GameUpdateType.Emoji]: [{ emoji: { senderID, recipientID } }],
+        });
+      emoji(2, 1);
+      emoji(2, AllPlayers);
+      emoji(2, 3);
+      emoji(1, 2);
+      expect(drain()).toEqual(["state/emoji", "state/emoji"]);
+    });
+
+    it("celebrates a rank the first time only", () => {
+      const at = (rank: number) => {
+        land = { me: 50, others: Array(rank - 1).fill(90) };
+        for (let i = 0; i < 20; i++) step();
+        return drain();
+      };
+      seconds = 60;
+      expect(at(4)).toEqual([]);
+      seconds = 100;
+      expect(at(12)).toEqual([]);
+      expect(at(9)).toEqual(["state/great-power"]);
+      expect(at(12)).toEqual([]);
+      expect(at(9)).toEqual([]);
+      expect(at(1)).toEqual(["state/great-power"]);
+    });
+
+    it("ends a victory with fireworks, for fifteen seconds", () => {
+      step([], { [GameUpdateType.Win]: [{}] });
+      for (let i = 0; i < 300; i++) step();
+      const rockets = drain();
+      expect(new Set(rockets)).toEqual(new Set(["world/fireworks"]));
+      expect(rockets.length).toBeGreaterThan(12);
+      expect(rockets.length).toBeLessThan(20);
+    });
   });
 });

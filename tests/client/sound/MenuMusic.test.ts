@@ -73,7 +73,7 @@ let musicAudible: boolean;
 let notifyChange: (category: string) => void;
 
 const buildMixer = () => {
-  // Real defaults: slider 0.5, squared by perceptualGain, times the -1 dB
+  // A slider at half way, squared by perceptualGain, a little under.
   // music trim.
   musicLevel = 0.5 * 0.5 * 0.89;
   musicAudible = true;
@@ -116,7 +116,7 @@ afterEach(() => {
   for (const [type, fn] of registered) document.removeEventListener(type, fn);
 });
 
-const themes = () => howlInstances.filter((h) => h.src.includes("menu-theme"));
+const themes = () => howlInstances.filter((h) => h.src.includes("music/menu"));
 
 /** Stands in for a browser that does (or does not) support the selector. */
 function setVolumeLocked(result: boolean | "unsupported") {

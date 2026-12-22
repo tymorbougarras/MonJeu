@@ -15,7 +15,7 @@ import {
 import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
 import { preloadCue } from "../sound/CuePlayer";
-import type { Ear } from "../sound/Ear";
+import type { Ear, Source } from "../sound/Ear";
 import { PlaySoundEffectEvent, SoundEffect } from "../sound/Sounds";
 import { SendDeleteUnitIntentEvent } from "../Transport";
 import { GameView, PlayerView, UnitView } from "../view";
@@ -72,9 +72,64 @@ const PLACES: ReadonlySet<UnitType> = new Set(
 );
 
 /**
- * A bomb: its launch, its omen and how long that lasts, its blow. `far` is
- * what is left of it for someone looking elsewhere: a hydrogen bomb is heard
- * from the other side of the Earth.
+ * How much of the map each thing covers, in tiles, as it is drawn: what is
+ * too small to be made out isn't heard, and a great blast still is when only
+ * its rim shows (sound/Ear.ts). A building or a ship is about USUAL_SIZE.
+ */
+const SIZE: Partial<Record<SoundEffect, number>> = {
+  "war/shell": 3,
+  "war/shell-hit": 3,
+  "war/battery-shell": 4,
+  "war/gun-burst": 3,
+  "war/ship-hit": 4,
+  "war/sam-launch": 4,
+  "war/jet-off": 4,
+  "war/catapult": 4,
+  "war/plane-falls": 5,
+  "war/intercept": 10,
+  "war/strike-hit": 12,
+  "war/omen-strike": 12,
+  "war/bomb-stick": 14,
+  "war/ship-sinks": 8,
+  "war/sub-lost": 14,
+  "war/warship-lost": 18,
+  "war/carrier-lost": 34,
+  "war/landing": 14,
+  "war/paradrop": 14,
+  "war/airdrop": 46,
+  "war/atom-launch": 10,
+  "war/hydrogen-launch": 14,
+  "war/mirv-launch": 20,
+  "war/atom-hit": 34,
+  "war/omen-atom": 34,
+  "war/hydrogen-hit": 90,
+  "war/omen-hydrogen": 90,
+  "war/mirv-opens": 90,
+  "war/omen-mirv": 90,
+  "war/mirv-lance": 16,
+  "war/mirv-end": 120,
+};
+
+/**
+ * What shakes the world is heard past the edge of the screen, lower and more
+ * muffled with the distance, up to this many tiles of World 4000 (some 10 km
+ * each). Everything else is only heard where it is seen.
+ */
+const CARRIES: Partial<Record<SoundEffect, number>> = {
+  "war/atom-hit": 450,
+  "war/hydrogen-hit": 900,
+  "war/mirv-opens": 1_100,
+  "war/mirv-end": 1_400,
+  "war/carrier-lost": 280,
+  "world/volcano": 900,
+  "world/earthquake": 700,
+  "world/tsunami": 700,
+};
+/** Any other event of the world. */
+const WORLD_CARRIES = 450;
+
+/**
+ * A bomb: its launch, its omen and how long that lasts, its blow.
  *
  * The omens last as long as the shadows the effects draw on the target
  * (ANNOUNCED in render/gl/effects/EffectsDirector.ts), and the blows follow
@@ -86,7 +141,6 @@ interface Bomb {
   omen: SoundEffect;
   omenS: number;
   hit: SoundEffect;
-  far: number;
 }
 
 const BOMBS: Partial<Record<UnitType, Bomb>> = {
@@ -95,28 +149,24 @@ const BOMBS: Partial<Record<UnitType, Bomb>> = {
     omen: "war/omen-atom",
     omenS: 2.6,
     hit: "war/atom-hit",
-    far: 0.3,
   },
   [UnitType.HydrogenBomb]: {
     launch: "war/hydrogen-launch",
     omen: "war/omen-hydrogen",
     omenS: 4.2,
     hit: "war/hydrogen-hit",
-    far: 0.5,
   },
   [UnitType.MIRV]: {
     launch: "war/mirv-launch",
     omen: "war/omen-mirv",
     omenS: 5,
     hit: "war/mirv-opens",
-    far: 0.7,
   },
   [UnitType.CruiseMissile]: {
     launch: "war/sea-launch",
     omen: "war/omen-strike",
     omenS: 1.2,
     hit: "war/strike-hit",
-    far: 0,
   },
 };
 
@@ -129,6 +179,10 @@ const NEW_TICKS = 25;
  *  than this was no raid. The effects end it by the same rule. */
 const RAID_OVER_TICKS = 6;
 const RAID_LEAST = 10;
+
+/** What is left of an order's answer when it comes from out of view: the boat
+ *  that leaves another coast, the silo that opens at home. */
+const ANSWER = 0.45;
 
 /** Its lance of light touches the ground this much earlier than in the file. */
 const LANCE_FROM = 0.09;
@@ -158,6 +212,7 @@ const EVERY = {
   hull: 30,
   bonus: 20,
   salvo: 3,
+  thunder: 15,
   embargo: 300,
 } as const;
 
@@ -221,8 +276,6 @@ const WORLD: Record<WorldEventKind, SoundEffect> = {
   [WorldEventKind.NewDeposit]: "world/deposit",
   [WorldEventKind.Locusts]: "world/locusts",
 };
-/** A storm on the other side of the Earth is news, not weather. */
-const WORLD_FAR = 0.3;
 
 /** Places among the countries worth a fanfare the first time, and how often
  *  mine is looked at, in ticks. */
@@ -262,7 +315,13 @@ export class SoundEffectController implements Controller {
   /** Troops at sea or in the air on their way to somebody else's land. */
   private readonly assaults = new Set<number>();
   private drops: { tick: number; tile: TileRef }[] = [];
-  private raid: { n: number; tick: number; tile: TileRef } | null = null;
+  /** `tile`: where the last warhead fell, one in view if there was any. */
+  private raid: {
+    n: number;
+    tick: number;
+    tile: TileRef;
+    seen: boolean;
+  } | null = null;
   private me: PlayerView | null = null;
   /** What was there when this began (a saved game) isn't news. */
   private primed = false;
@@ -389,7 +448,7 @@ export class SoundEffectController implements Controller {
     const tile = unit.tile();
     if (
       this.game.euclideanDistSquared(tile, prey.tile()) > DOGFIGHT ** 2 ||
-      this.ear.at(tile) === null ||
+      this.ear.at(tile, { size: SIZE["war/gun-burst"] }) === null ||
       !this.due("burst")
     ) {
       return;
@@ -409,10 +468,15 @@ export class SoundEffectController implements Controller {
       this.coming.add(unit.id());
       // A bomber's load appears right over what it falls on.
       if (unit.targetTile() === unit.tile()) {
-        this.heard("war/bomb-stick", unit.tile(), mine ? 0.5 : 0);
+        this.heard("war/bomb-stick", unit.tile(), { least: mine ? 0.5 : 0 });
         return;
       }
-      this.heard(bomb.launch, unit.tile(), mine ? 0.9 : bomb.far);
+      // A salvo has already answered the order (order/op-salvo).
+      const answers = mine && type !== UnitType.CruiseMissile;
+      this.heard(bomb.launch, unit.tile(), {
+        least: mine ? 0.8 : 0,
+        always: answers ? ANSWER : 0,
+      });
       // These have to be ready to the tenth of a second.
       preloadCue(bomb.omen);
       preloadCue(bomb.hit);
@@ -424,7 +488,7 @@ export class SoundEffectController implements Controller {
     }
     switch (type) {
       case UnitType.SAMMissile:
-        this.heard("war/sam-launch", unit.tile(), mine ? 0.4 : 0);
+        this.heard("war/sam-launch", unit.tile(), { least: mine ? 0.3 : 0 });
         return;
       case UnitType.Shell:
         this.heard(
@@ -432,7 +496,6 @@ export class SoundEffectController implements Controller {
             ? "war/battery-shell"
             : "war/shell",
           unit.tile(),
-          mine ? 0.15 : 0,
         );
         return;
       case UnitType.FighterJet:
@@ -445,7 +508,9 @@ export class SoundEffectController implements Controller {
         return;
     }
     const built = BUILT[type];
-    if (built !== undefined && mine) this.heard(built, unit.tile(), 0.7);
+    if (built !== undefined && mine) {
+      this.heard(built, unit.tile(), { least: 0.7, always: ANSWER });
+    }
   }
 
   /** Whether what has just appeared comes out of a `type`. */
@@ -457,9 +522,10 @@ export class SoundEffectController implements Controller {
     const mine = this.isMine(unit);
     const tile = unit.tile();
     if (was.owner !== now.owner && PLACES.has(now.type)) {
-      if (mine && this.due("hands")) this.heard("build/captured", tile, 0.6);
+      if (mine && this.due("hands"))
+        this.heard("build/captured", tile, { least: 0.6 });
       else if (was.owner === this.me?.smallID() && this.due("hands")) {
-        this.heard("build/lost", tile, 0.6);
+        this.heard("build/lost", tile, { least: 0.6 });
       }
       return;
     }
@@ -469,21 +535,21 @@ export class SoundEffectController implements Controller {
       if (now.type === UnitType.Submarine) {
         this.heard(now.up ? "war/surface" : "war/dive", tile);
       } else if (now.type === UnitType.Bomber && now.up) {
-        this.heard("war/bomber-off", tile, mine ? 0.5 : 0);
+        this.heard("war/bomber-off", tile, { least: mine ? 0.4 : 0 });
       }
     }
     if (!mine) return;
     if (was.building && !now.building && this.due("done")) {
-      this.heard("build/done", tile, 0.4);
+      this.heard("build/done", tile, { least: 0.4 });
     }
     if (now.level > was.level && this.due("upgrade")) {
-      this.heard("build/upgrade", tile, 0.7);
+      this.heard("build/upgrade", tile, { least: 0.7 });
     }
     if (now.station && !was.station && this.due("station")) {
-      this.heard("build/station", tile, 0.6);
+      this.heard("build/station", tile, { least: 0.6 });
     }
     if (SHIPS.has(now.type) && now.health < was.health && this.due("hull")) {
-      this.heard("war/ship-hit", tile, 0.3);
+      this.heard("war/ship-hit", tile, { least: 0.3 });
     }
   }
 
@@ -501,32 +567,33 @@ export class SoundEffectController implements Controller {
       // A MIRV doesn't land: it opens.
       if (unit.reachedTarget() || type === UnitType.MIRV) {
         const onMe = this.me !== null && this.game.owner(tile) === this.me;
-        this.heard(bomb.hit, tile, mine || onMe ? 0.9 : bomb.far);
-      } else this.heard("war/intercept", tile, mine ? 0.5 : 0.2);
+        this.heard(bomb.hit, tile, { least: mine || onMe ? 0.8 : 0 });
+      } else this.heard("war/intercept", tile, { least: mine ? 0.5 : 0 });
       return;
     }
     if (this.sold.has(unit.id())) {
-      this.heard("build/sell", tile, 0.7);
+      this.heard("build/sell", tile, { least: 0.7, always: ANSWER });
       return;
     }
     if (PLACES.has(type)) {
-      if (this.due("ruin")) this.heard("build/destroyed", tile, mine ? 0.5 : 0);
+      if (this.due("ruin")) {
+        this.heard("build/destroyed", tile, { least: mine ? 0.5 : 0 });
+      }
       return;
     }
     const lost = LOST[type];
     if (lost !== undefined) {
-      const carrier = type === UnitType.AircraftCarrier;
-      this.heard(lost, tile, mine ? (carrier ? 0.8 : 0.6) : carrier ? 0.25 : 0);
+      this.heard(lost, tile, { least: mine ? 0.6 : 0 });
       return;
     }
     switch (type) {
       case UnitType.FighterJet:
-        this.heard("war/plane-falls", tile, mine ? 0.2 : 0);
+        this.heard("war/plane-falls", tile, { least: mine ? 0.2 : 0 });
         return;
       case UnitType.Bomber:
         // On the ground it goes with its airport.
         if (unit.targetable()) {
-          this.heard("war/bomber-falls", tile, mine ? 0.5 : 0);
+          this.heard("war/bomber-falls", tile, { least: mine ? 0.5 : 0 });
         }
         return;
       case UnitType.Shell:
@@ -543,10 +610,12 @@ export class SoundEffectController implements Controller {
           this.game.euclideanDistSquared(tile, to) > ARRIVED ** 2;
         const least = mine ? 0.5 : 0;
         if (lost) {
-          this.heard(ship ? "war/ship-sinks" : "war/bomber-falls", tile, least);
+          this.heard(ship ? "war/ship-sinks" : "war/bomber-falls", tile, {
+            least,
+          });
         } else if (ship) {
           const assault = this.assaults.has(unit.id());
-          this.heard(assault ? "war/landing" : "war/beach", tile, least);
+          this.heard(assault ? "war/landing" : "war/beach", tile, { least });
         } else this.drop(tile, least);
         return;
       }
@@ -560,18 +629,21 @@ export class SoundEffectController implements Controller {
       (d) => this.game.euclideanDistSquared(d.tile, tile) <= DROP_WIDE ** 2,
     );
     this.drops.push({ tick, tile });
-    this.heard(joins ? "war/paradrop" : "war/airdrop", tile, least);
+    this.heard(joins ? "war/paradrop" : "war/airdrop", tile, { least });
   }
 
   // ---------------------------------------------------------------- bombs
 
   private warhead(tile: TileRef): void {
-    this.raid ??= { n: 0, tick: 0, tile };
+    this.raid ??= { n: 0, tick: 0, tile, seen: false };
     this.raid.n++;
     this.raid.tick = this.game.ticks();
+    const size = SIZE["war/mirv-lance"];
+    if (this.ear.at(tile, { size }) === null) return;
     this.raid.tile = tile;
+    this.raid.seen = true;
     if (this.due("warhead")) {
-      this.heard("war/mirv-lance", tile, 0.35, LANCE_FROM);
+      this.heard("war/mirv-lance", tile, {}, LANCE_FROM);
     }
   }
 
@@ -579,7 +651,9 @@ export class SoundEffectController implements Controller {
     const r = this.raid;
     if (r === null || this.game.ticks() - r.tick < RAID_OVER_TICKS) return;
     this.raid = null;
-    if (r.n >= RAID_LEAST) this.heard("war/mirv-end", r.tile, 0.7);
+    if (r.n >= RAID_LEAST) {
+      this.heard("war/mirv-end", r.tile, { least: r.seen ? 0.7 : 0 });
+    }
   }
 
   /** A bomb whose shadow falls on its target: the air tightens until the
@@ -605,7 +679,7 @@ export class SoundEffectController implements Controller {
       if (left > bomb.omenS) continue;
       this.coming.delete(id);
       if (left < bomb.omenS * 0.3) continue;
-      this.heard(bomb.omen, to, bomb.far * 0.8, bomb.omenS - left);
+      this.heard(bomb.omen, to, {}, bomb.omenS - left);
     }
   }
 
@@ -624,7 +698,11 @@ export class SoundEffectController implements Controller {
         this.emit(good ? "world/good-news" : "world/news");
       } else if (w.phase === WorldEventPhase.End) this.emit("world/over");
       else if (w.radius === 0) this.emit(WORLD[w.kind as WorldEventKind]);
-      else this.heard(WORLD[w.kind as WorldEventKind], w.tile, WORLD_FAR);
+      else {
+        const cue = WORLD[w.kind as WorldEventKind];
+        const carries = CARRIES[cue] ?? WORLD_CARRIES;
+        this.heard(cue, w.tile, { size: w.radius, carries });
+      }
     }
     const me = this.me;
     if (me === null) return;
@@ -690,8 +768,19 @@ export class SoundEffectController implements Controller {
     return true;
   }
 
-  private heard(cue: SoundEffect, tile: TileRef, least = 0, from = 0): void {
-    const at = this.ear.at(tile, least);
+  private heard(
+    cue: SoundEffect,
+    tile: TileRef,
+    source: Source = {},
+    from = 0,
+  ): void {
+    const at = this.ear.at(tile, {
+      size: SIZE[cue],
+      carries: CARRIES[cue],
+      ...source,
+    });
+    // Far wars rumble, they don't drum.
+    if (at?.far !== undefined && !this.due("thunder")) return;
     if (at !== null) this.emit(cue, from > 0.05 ? { ...at, from } : at);
   }
 

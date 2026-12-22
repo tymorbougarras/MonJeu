@@ -29,6 +29,12 @@ interface Cue {
    * shells), 2 is never cut by the others (a bomb, the end of the game).
    */
   weight?: 0 | 1 | 2;
+  /**
+   * Seconds before it may be heard again. An alert says that something has
+   * begun: ten attacks in a minute are one alarm and ten lines on screen, not
+   * ten alarms.
+   */
+  every?: number;
 }
 
 const desk: Cue = { channel: "interface" };
@@ -36,7 +42,8 @@ const field: Cue = { channel: "effects" };
 const minor: Cue = { channel: "effects", weight: 0 };
 const major: Cue = { channel: "effects", weight: 2 };
 const alert: Cue = { channel: "alerts" };
-const alarm: Cue = { channel: "alerts", weight: 2 };
+const alarm = (every: number): Cue => ({ channel: "alerts", weight: 2, every });
+const news = (every: number): Cue => ({ channel: "alerts", every });
 
 const CUES = {
   "ui/tap": desk,
@@ -68,15 +75,15 @@ const CUES = {
   "state/alliance-refused": alert,
   "state/alliance-ending": alert,
   "state/alliance-over": alert,
-  "state/betrayed": alarm,
+  "state/betrayed": alarm(3),
   "state/peace-asked": alert,
   "state/peace-sent": field,
   "state/peace-signed": { channel: "alerts", weight: 2 },
   "state/peace-refused": alert,
   "state/peace-expired": alert,
-  "state/peace-over": alarm,
-  "state/message": alert,
-  "state/emoji": alert,
+  "state/peace-over": alarm(3),
+  "state/message": news(3),
+  "state/emoji": news(1.5),
   "state/gift-in": alert,
   "state/gift-out": field,
   "state/gold": { channel: "effects", takes: 3, weight: 0 },
@@ -85,18 +92,18 @@ const CUES = {
   "state/pause": desk,
   "state/resume": desk,
 
-  "alert/attacked": alarm,
-  "alert/landing": alarm,
-  "alert/air-raid": alarm,
-  "alert/airborne": alarm,
-  "alert/salvo": alarm,
-  "alert/nuclear-atom": alarm,
-  "alert/nuclear-hydrogen": alarm,
-  "alert/nuclear-mirv": alarm,
-  "alert/carrier-near": alert,
-  "alert/blockade": alert,
-  "alert/notice": alert,
-  "alert/bad-news": alert,
+  "alert/attacked": alarm(12),
+  "alert/landing": alarm(12),
+  "alert/air-raid": alarm(12),
+  "alert/airborne": alarm(12),
+  "alert/salvo": alarm(12),
+  "alert/nuclear-atom": alarm(8),
+  "alert/nuclear-hydrogen": alarm(8),
+  "alert/nuclear-mirv": alarm(8),
+  "alert/carrier-near": news(30),
+  "alert/blockade": news(30),
+  "alert/notice": news(6),
+  "alert/bad-news": news(6),
 
   "order/attack": { channel: "effects", takes: 3 },
   "order/expand": { channel: "effects", takes: 3, weight: 0 },
@@ -186,9 +193,9 @@ const CUES = {
   "war/paradrop": field,
   "war/airdrop": field,
 
-  "world/news": alert,
+  "world/news": news(6),
   "world/good-news": alert,
-  "world/over": { channel: "alerts", weight: 0 },
+  "world/over": { channel: "alerts", weight: 0, every: 10 },
   "world/pirates": field,
   "world/sea-storm": field,
   "world/hurricane": field,
@@ -224,6 +231,8 @@ export interface CueOptions {
   pan?: number;
   /** Seconds to skip, for a sound that has to end with something. */
   from?: number;
+  /** 0–1: how much the distance muffles it. */
+  far?: number;
 }
 
 /** Heard within seconds of a page or of a game opening, and all the time
@@ -248,6 +257,11 @@ export function cueFiles(name: SoundEffect, da = currentDa()): string[] {
       ? [path]
       : Array.from({ length: cue.takes }, (_, i) => `${path}-${i + 1}`);
   return files.map((f) => assetUrl(`sounds/sov/${f}.mp3`));
+}
+
+/** Milliseconds before a cue may be heard again. */
+export function cueRest(name: SoundEffect): number {
+  return ((CUES[name] as Cue).every ?? 0) * 1000;
 }
 
 export function cueWeight(name: SoundEffect): number {

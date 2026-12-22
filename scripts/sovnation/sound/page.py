@@ -13,7 +13,7 @@ import sys
 import numpy as np
 import soundfile as sf
 
-from catalogue import AM, FAMILIES, MU, UI
+from catalogue import AM, FAMILIES, MU, SCENES, UI
 from dsp import SR, n_of
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -24,8 +24,19 @@ LEVEL = {MU: -6.5, UI: -2.3, AM: 0.0}
 
 
 def wav(key):
+    if key in SCENES:
+        return scene(SCENES[key])
     x, _ = sf.read(f"{WAV}/{key}.wav", always_2d=True)
     return np.repeat(x, 2, 1) if x.shape[1] == 1 else x
+
+
+def scene(marks):
+    """Several sounds of the game one after the other, as a hand sets them off."""
+    parts = [(n_of(t), wav(k)) for t, k in marks]
+    out = np.zeros((max(i + len(x) for i, x in parts), 2))
+    for i, x in parts:
+        out[i : i + len(x)] += x
+    return out
 
 
 def fade(x, a, b):
@@ -104,8 +115,8 @@ def peaks(x, n):
     return [int(round(v)) for v in 99 * (p / p.max()) ** 0.7]
 
 
-def mp3(path, up=0):
-    if up:
+def mp3(path, up=0, encode=False):
+    if up or encode:
         cmd = ["ffmpeg", "-loglevel", "error", "-i", path, "-af", f"volume={up}dB", "-b:a", "96k", "-f", "mp3", "-"]
         return subprocess.run(cmd, check=True, capture_output=True).stdout
     return open(path, "rb").read()
@@ -126,8 +137,12 @@ def main(old, out):
                 if ch == MU:
                     shutil.copyfile(f"{NEW}/{k}.mp3", f"{out}/{os.path.basename(k)}.mp3")
                 else:
-                    up = 12 if ch == AM else 6 if "war/front-" in k else 0
-                    bank[k] = base64.b64encode(mp3(f"{NEW}/{k}.mp3", up)).decode()
+                    up = 12 if ch == AM else 6 if "war/front-" in k or k == "war/burning" else 0
+                    src = f"{NEW}/{k}.mp3"
+                    if k in SCENES:
+                        src = "/tmp/snd/scene.wav"
+                        sf.write(src, wav(k), SR, subtype="PCM_16")
+                    bank[k] = base64.b64encode(mp3(src, up, k in SCENES)).decode()
             x = wav(files[0])
             row = dict(f=files, l=label, d=what, t=round(len(x) / SR, 1), p=peaks(x, 28))
             if was:

@@ -1,4 +1,5 @@
 import { playCue, setBed } from "./CuePlayer";
+import type { Heard } from "./Ear";
 
 /** Level of the march with nobody yet, and what the whole army adds. */
 const FEW = 0.55;
@@ -24,26 +25,32 @@ export class MarchSound {
     this.walk(0, true);
   }
 
-  /** `share` of the army (0–1) on its way to the cursor. */
-  walk(share: number, moving: boolean): void {
+  /** `share` of the army (0–1) on its way to the cursor. `near`: how much of
+   *  it the player sees, once they no longer hold it. */
+  walk(share: number, moving: boolean, near = 1): void {
     if (this.over) return;
     this.walking = true;
     this.expectNews(true);
     // Half the crowd is there from a quarter of the army on.
     const crowd = Math.sqrt(Math.max(0, Math.min(1, share)));
-    const level = (FEW + MORE * crowd) * (moving ? 1 : STANDING);
+    const level = (FEW + MORE * crowd) * (moving ? 1 : STANDING) * near;
     setBed("order/march-few", level * Math.sqrt(1 - crowd));
     setBed("order/march-many", level * Math.sqrt(crowd));
   }
 
   /** Where they were sent: two last steps, and quiet. Against a country
-   *  (`clash`) they run into its line and push. */
-  arrive(share: number, clash: boolean, pan?: number): void {
+   *  (`clash`) they run into its line and push. Null `at`: out of view, where
+   *  nothing is heard. */
+  arrive(share: number, clash: boolean, at: Heard | null): void {
     if (!this.walking) return;
     this.stop();
     this.over = true;
-    const gain = 0.6 + 0.4 * Math.sqrt(Math.max(0, Math.min(1, share)));
-    playCue(clash ? "order/clash" : "order/halt", { gain, pan });
+    if (at === null) return;
+    const many = 0.6 + 0.4 * Math.sqrt(Math.max(0, Math.min(1, share)));
+    playCue(clash ? "order/clash" : "order/halt", {
+      gain: at.gain * many,
+      pan: at.pan,
+    });
   }
 
   stop(): void {

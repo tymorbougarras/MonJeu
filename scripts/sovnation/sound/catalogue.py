@@ -19,6 +19,75 @@ GESTES = [
     ("confirm", "Valider", None),
 ]
 
+# Sounds that exist only together on the page: what the hand hears in a row.
+# name: [(when, which)]
+SCENES = {}
+WHEEL = [
+    ("wheel-open", "la roue s'ouvre", {"atlas": "Un cadran de verre qui tourne et se pose.", "dossier": "La fiche glisse, puis le sceau.", "crise": "Un relais, et le radar qui balaie."}),
+    ("wheel-some", "les choix arrivent", {"atlas": "Une bulle après l'autre.", "dossier": "Les étiquettes une par une.", "crise": "Les touches s'allument une par une."}),
+    ("wheel-hover", "passer d'un choix à l'autre", {}),
+    ("wheel-pick", "choisir", {}),
+    ("wheel-blocked", "choix impossible", {}),
+    ("wheel-close", "refermer", {}),
+]
+STYLES = (("atlas", "Atlas"), ("dossier", "Dossier"), ("crise", "Salle de crise"))
+
+
+def _wheel():
+    rows = []
+    for folder, style in STYLES:
+        u = f"ui/{folder}/"
+        SCENES[u + "wheel-scene"] = [(0, u + "wheel-open"), (0, u + "wheel-some"), (0.95, u + "wheel-hover"), (1.2, u + "wheel-hover"), (1.4, u + "wheel-hover"), (1.95, u + "wheel-pick"), (1.95, u + "wheel-close")]
+        rows.append((u + "wheel-scene", f"{style} : du début à la fin", "On ouvre, on passe sur trois choix, on en prend un.", None))
+        for key, label, what in WHEEL:
+            rows.append((u + key, f"{style} : {label}", what.get(folder, ""), None))
+    return rows
+
+
+# What came after the first page was approved: first on it.
+LATEST = [
+    ("Nouveau : la fin des grands navires", "Chaque son dure ce que dure la scène à l'écran, et frappe aux mêmes instants.", E, [
+        ("war/carrier-lost", "Porte-avions coulé", "Quatorze secondes : le premier coup, la coque qui retombe, les soutes, la mer qui se referme sur un chœur grave, les chaudières sous l'eau.", None),
+        ("war/warship-lost-1 war/warship-lost-2", "Navire de guerre coulé", "Sept secondes : l'explosion, la coque qui se couche, l'eau.", None),
+        ("war/sub-lost", "Sous-marin coulé", "Cinq secondes : un coup étouffé, la coque qui plie, tout son air qui remonte.", None),
+    ]),
+    ("Nouveau : la guerre vue de près", "Les scènes dessinées par le fil des effets ont chacune leur son.", E, [
+        ("war/airdrop", "Assaut aéroporté", "L'avion passe, les toiles s'ouvrent une à une, puis les tirs au sol.", None),
+        ("war/landing-1 war/landing-2", "Débarquement sous le feu", "Les trois vagues qui touchent le sable, sous les tirs.", None),
+        ("war/bomb-stick-1 war/bomb-stick-2", "Largage d'un bombardier", "Sept coups qui se suivent, comme à l'image.", None),
+        ("war/bomber-falls-1 war/bomber-falls-2", "Bombardier abattu", "Deux secondes de chute, puis le sol.", None),
+        ("war/plane-falls-1 war/plane-falls-2", "Chasseur abattu", "Recalé : la chute dure 1,4 seconde.", None),
+        ("war/gun-burst-1 war/gun-burst-2 war/gun-burst-3", "Combat entre chasseurs", "Une rafale courte, là-haut.", None),
+        ("war/shell-hit-1 war/shell-hit-2 war/shell-hit-3", "Obus qui tombe", "Un coup sec, de la terre ou de l'eau.", None),
+        ("war/catapult-1 war/catapult-2", "Chasseur catapulté d'un porte-avions", "La vapeur, puis le départ.", None),
+        ("war/front-breakthrough", "Front : la percée", "Une ruée : beaucoup de bottes, peu de tirs. Une boucle.", None),
+        ("war/front-siege", "Front : le siège", "Des canons lourds et lents contre des murs. Une boucle.", None),
+        ("war/burning", "Terre brûlée après une bombe", "Des braises et un vent chaud, vingt-cinq secondes à l'écran. Une boucle.", None),
+        ("build/done", "Chantier terminé", "Deux derniers coups, et la lumière qui passe sur le bâtiment.", None),
+    ]),
+    ("Nouveau : vos opérations", "Un son par type d'attaque coordonnée, et la foule de la touche G qui frappe le front.", E, [
+        ("order/clash-1 order/clash-2 order/clash-3", "Touche G : l'armée frappe le front", "Le tambour, le poids de tous, puis la poussée, au rythme des vagues de soldats.", None),
+        ("order/op-salvo", "Salve de sous-marins", "Un écho de sonar, trois tubes qui s'ouvrent.", None),
+        ("order/op-bombers", "Raid de bombardiers", "Trois équipages lancent leurs moteurs, de gauche à droite.", None),
+        ("order/op-saturation", "Saturation", "Trois horloges en désordre, puis ensemble.", None),
+        ("order/op-landing", "Grand débarquement", "Une corne, l'eau, le tambour de l'attaque.", None),
+        ("order/op-assault", "Assaut aéroporté", "Les sangles accrochées une à une, le roulement, les moteurs.", None),
+        ("order/airlift", "Troupes déplacées par avion", "Des bottes sur la rampe, la porte, les moteurs.", None),
+        ("order/defend", "Défendre la côte", "Une cloche, des bottes qui courent, des sacs de sable, une culasse.", None),
+        ("alert/airborne", "Alerte : parachutistes sur vous", "Des moteurs qui remplissent l'air, une trompette bouchée qui descend trois notes.", None),
+        ("alert/salvo", "Alerte : salve de missiles sur vous", "Un sonar qui s'accélère.", None),
+    ]),
+    ("Nouveau : la paix", "Une flûte seule là où la guerre avait des tambours. Ni les notes ni l'instrument des alliances.", E, [
+        ("state/peace-asked", "On vous propose la paix", "Le tambour s'arrête au loin, une flûte pose sa question.", None),
+        ("state/peace-sent", "Vous proposez la paix", "Une feuille pliée, les deux premières notes.", None),
+        ("state/peace-signed", "Paix signée", "La flûte a sa réponse, le sceau, et des cloches au loin dans deux villes.", None),
+        ("state/peace-refused", "Paix refusée", "La flûte demande, deux coups de tambour répondent.", None),
+        ("state/peace-expired", "Offre sans réponse", "Les mêmes notes qui s'effacent, la feuille rangée.", None),
+        ("state/peace-over", "La paix est finie", "Une dernière cloche, et les tambours reviennent.", None),
+    ]),
+    ("Nouveau : le clic droit", "La nouvelle roue, dans les trois styles. Chaque petit bruit tombe sur l'élément qui apparaît.", UI, _wheel()),
+]
+
 # (family, what ties it together, channel, [(files, name, what is heard, old one)])
 FAMILIES = [
     ("Musique", "Six morceaux dans la même tonalité, bâtis sur le même motif de trois notes. Avant, les quatre fichiers de musique étaient vides.", MU, [
@@ -74,7 +143,6 @@ FAMILIES = [
         ("order/boat", "Envoyer un bateau", "L'eau, la coque, une corne courte.", "transport-ship"),
         ("order/plane", "Envoyer un avion", "Une hélice qui se lance.", None),
         ("order/ships", "Déplacer la flotte", "La cloche du quart.", None),
-        ("order/operation", "Attaque coordonnée", "Le sceau, le tambour, les cors graves.", None),
         ("order/retreat", "Retraite", "Le tambour redescend.", None),
         ("order/target", "Désigner une cible", "Une épingle plantée dans la carte.", None),
         ("order/aim", "Prendre une bombe ou un bâtiment", "Un petit objet qu'on soulève.", None),
@@ -136,7 +204,6 @@ FAMILIES = [
         ("war/beach", "Débarquement", "La coque sur le sable, la rampe, des bottes dans l'eau.", None),
         ("war/jet-off-1 war/jet-off-2", "Chasseur qui décolle", "Un passage.", None),
         ("war/bomber-off", "Bombardier qui décolle", "Les hélices et le souffle.", None),
-        ("war/plane-falls-1 war/plane-falls-2", "Avion abattu", "Touché, puis au sol une seconde après.", None),
         ("war/paradrop", "Parachutage", "Des toiles qui s'ouvrent.", None),
     ]),
     ("Fronts", "Un fond qui grandit avec la résistance. On passe de l'un à l'autre sans coupure, et on entend le point le plus chaud. Montés ici de 6 décibels.", E, [
@@ -194,3 +261,4 @@ for _folder, _name, _what in (
     ("crise", "Boutons, style Salle de crise", "Les relais d'un pupitre."),
 ):
     FAMILIES.append((_name, _what, UI, [(f"ui/{_folder}/{g}", label, "", old) for g, label, old in GESTES]))
+FAMILIES[:0] = LATEST

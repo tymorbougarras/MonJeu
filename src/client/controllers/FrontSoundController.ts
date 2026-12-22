@@ -27,12 +27,14 @@ const STEPS: readonly { bed: BedName; at: number }[] = [
 
 /**
  * Two fronts are a kind, not a heat, by the same signs as they are drawn
- * (render/gl/effects/FrontLines.ts). A line that gives way: where it moves,
- * it takes ground this fast, in tiles a tick for a square of 8 by 8. And a
- * siege: something that fires back this near the line, in tiles.
+ * (render/gl/effects/FrontLines.ts). A line that gives way: a square of 8 by
+ * 8 counts the tiles taken in it, forgets some each tick, and is drawn as a
+ * rush over 9. And a siege: something that fires back this near the line, in
+ * tiles.
  */
 const SQUARE = 8;
-const RUSH = { from: 0.8, to: 1.6 };
+const FORGETS = 0.86;
+const RUSH = { from: 8, to: 12 };
 const RUSH_HEAT = { from: 0.16, to: 0.72 };
 const FORTS: readonly UnitType[] = [
   UnitType.DefensePost,
@@ -95,6 +97,8 @@ interface Side {
   /** 0–1: how much of it is a line that gives way, and a siege. */
   rush: number;
   siege: number;
+  /** Tiles it has just taken, by square. */
+  pace: Map<number, number>;
   /** How much of it is heard, and on which side, smoothed. */
   near: number;
   pan: number;
@@ -106,14 +110,22 @@ function isRush(heat: number): boolean {
 
 /** Ground taken in a tick by one side, within earshot. */
 interface Taken {
-  n: number;
   sum: number;
   pan: number;
   best: number;
   /** The nearest of it. */
   where: TileRef;
-  /** The squares it is in. */
-  in: Set<number>;
+}
+
+/** How much of the ground taken is taken at a run. */
+function rushShare(pace: Map<number, number>): number {
+  let all = 0;
+  let run = 0;
+  for (const n of pace.values()) {
+    all += n;
+    run += n * span(n, RUSH.from, RUSH.to);
+  }
+  return all > 0 ? run / all : 0;
 }
 
 /**
@@ -217,7 +229,15 @@ export class FrontSoundController implements Controller {
     }
     for (const [taker, heat] of heats) {
       if (!this.sides.has(taker)) {
-        this.sides.set(taker, { heat, rush: 0, siege: 0, near: 0, pan: 0 });
+        const pace = new Map<number, number>();
+        this.sides.set(taker, {
+          heat,
+          rush: 0,
+          siege: 0,
+          pace,
+          near: 0,
+          pan: 0,
+        });
       }
     }
     return war;
@@ -243,37 +263,41 @@ export class FrontSoundController implements Controller {
     const tiles = this.game.recentlyUpdatedTiles();
     const step = Math.max(1, Math.ceil(tiles.length / LOOKS));
     const heard = new Map<number, Taken>();
+    for (const { pace } of this.sides.values()) {
+      for (const [square, n] of pace) {
+        if (n < 0.5) pace.delete(square);
+        else pace.set(square, n * FORGETS);
+      }
+    }
     for (let i = 0; i < tiles.length; i += step) {
       const taker = this.game.ownerID(tiles[i]);
-      if (!this.sides.has(taker)) continue;
-      const at = this.ear.at(tiles[i]);
+      const side = this.sides.get(taker);
+      if (side === undefined) continue;
+      const at = this.ear.at(tiles[i], { size: SQUARE });
       if (at === null) continue;
       let h = heard.get(taker);
       if (h === undefined) {
-        h = { n: 0, sum: 0, pan: 0, best: 0, where: tiles[i], in: new Set() };
+        h = { sum: 0, pan: 0, best: 0, where: tiles[i] };
         heard.set(taker, h);
       }
-      h.n++;
       h.sum += at.gain;
       h.pan += at.gain * at.pan;
       if (at.gain > h.best) {
         h.best = at.gain;
         h.where = tiles[i];
       }
-      h.in.add(this.square(tiles[i]));
+      const square = this.square(tiles[i]);
+      side.pace.set(square, (side.pace.get(square) ?? 0) + step);
     }
     const look = this.game.ticks() % LOOK_EVERY === 0;
     for (const [taker, side] of this.sides) {
+      const rush = isRush(side.heat) ? rushShare(side.pace) : 0;
+      side.rush += (rush - side.rush) * FOLLOWS;
       const h = heard.get(taker);
       if (h === undefined) {
         side.near *= LINGERS;
-        side.rush *= LINGERS;
         continue;
       }
-      const rush = isRush(side.heat)
-        ? span((h.n * step) / h.in.size, RUSH.from, RUSH.to)
-        : 0;
-      side.rush += (rush - side.rush) * FOLLOWS;
       if (look)
         side.siege +=
           ((this.isWalled(h.where, taker) ? 1 : 0) - side.siege) * 0.5;

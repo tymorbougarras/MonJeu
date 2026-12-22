@@ -100,10 +100,11 @@ export class OrderSoundController implements Controller {
     this.off.push(() => this.eventBus.off(type, heard));
   }
 
-  /** Spectators give no orders. `tile`: on its side, as loud as the rest. */
+  /** Spectators give no orders. `tile`: on its side, as loud as the rest,
+   *  since it answers the hand and not the map. */
   private order(cue: SoundEffect, tile: number | null = null): void {
     if (this.game.myPlayer() === null) return;
-    const at = tile === null ? null : this.ear.at(tile, 1);
+    const at = tile === null ? null : this.ear.at(tile, { always: 1 });
     this.play(cue, at?.pan);
   }
 
