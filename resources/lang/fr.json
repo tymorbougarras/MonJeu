@@ -1614,7 +1614,10 @@
     "emp_missile_hit": "{name} : missile IEM. {unit} hors service {seconds} s.",
     "emp_missile_hit_city": "{name} : missile IEM. {unit} hors service {seconds} s, {troops} soldats bloqués dedans.",
     "emp_missile_landed": "Missile IEM sur {name}. {unit} hors service {seconds} s.",
-    "emp_missile_shot_down": "Votre missile IEM a été abattu par {name}."
+    "emp_missile_shot_down": "Votre missile IEM a été abattu par {name}.",
+    "atom_bomb_shot_down": "Votre bombe atomique a été abattue par {name}.",
+    "hydrogen_bomb_shot_down": "Votre bombe à hydrogène a été abattue par {name}.",
+    "mirv_warhead_shot_down": "{count, plural, one {# bombe de votre MIRV a été abattue par {name}.} other {# bombes de votre MIRV ont été abattues par {name}.}}"
   },
   "featured_stream": {
     "expand": "Agrandir",

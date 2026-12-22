@@ -529,6 +529,26 @@ describe("EventsDisplay handlers", () => {
   });
 
   describe("onDisplayMessageEvent", () => {
+    it("counts the warheads one country shot down on a single line", () => {
+      const lost = (focusPlayerID: number) =>
+        ed.onDisplayMessageEvent({
+          type: GameUpdateType.DisplayEvent,
+          message: "events_display.mirv_warhead_shot_down",
+          messageType: MessageType.UNIT_DESTROYED,
+          playerID: 1,
+          params: { name: "Stranger" },
+          focusPlayerID,
+        });
+      Object.assign(stranger, { isPlayer: () => true });
+      const by = stranger.smallID();
+      lost(by);
+      lost(by);
+      lost(by);
+      expect(events().map((event) => event.description)).toEqual([
+        'events_display.mirv_warhead_shot_down {"name":"Stranger","count":3}',
+      ]);
+    });
+
     it("translates unit names in event parameters", () => {
       ed.onDisplayMessageEvent({
         type: GameUpdateType.DisplayEvent,

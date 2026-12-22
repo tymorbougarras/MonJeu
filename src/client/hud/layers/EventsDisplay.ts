@@ -91,6 +91,8 @@ interface GameEvent {
   captureGroup?: CapturedShipsGroup;
   /** Set on a strike's report: the next bomber of the wing adds to it. */
   strikeReport?: StrikeReport;
+  /** The warheads of my MIRVs one country shot down: the next one adds up. */
+  warheadsLost?: number;
   /** How many of my soldiers march to a front: the next order updates it. */
   marching?: boolean;
   /**
@@ -926,6 +928,39 @@ export class EventsDisplay extends LitElement implements Controller {
     });
   }
 
+  // A MIRV loses its warheads by the dozen: one line per country counts them.
+  private addWarheadLost(event: DisplayMessageUpdate) {
+    const now = this.game.ticks();
+    const existing = this.events.find((e) => {
+      const age = now - e.createdAt;
+      return (
+        e.warheadsLost !== undefined &&
+        e.focusID === event.focusPlayerID &&
+        age >= 0 &&
+        age < 80
+      );
+    });
+    const count = (existing?.warheadsLost ?? 0) + 1;
+    const { name } = this.resolveParams(event);
+    const line = {
+      ...sentence(event.message, { name, count }, ["name"]),
+      createdAt: now,
+      warheadsLost: count,
+    };
+    if (existing) {
+      Object.assign(existing, line);
+      this.events = [...this.events];
+      this.requestUpdate();
+      return;
+    }
+    this.addEvent({
+      ...line,
+      type: event.messageType,
+      highlight: true,
+      focusID: event.focusPlayerID,
+    });
+  }
+
   // One ship keeps the sentence a single capture has always had. More name
   // the capturers who took the most first, in this viewer's names, so
   // Anonymous Names hold.
@@ -1034,6 +1069,11 @@ export class EventsDisplay extends LitElement implements Controller {
 
     if (event.message in STRIKE_REPORTS) {
       this.addStrikeReport(event);
+      return;
+    }
+
+    if (event.message === "events_display.mirv_warhead_shot_down") {
+      this.addWarheadLost(event);
       return;
     }
 
