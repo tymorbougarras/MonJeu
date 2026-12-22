@@ -6,7 +6,7 @@ import type {
   GameEvent,
 } from "@sovnation/shared/EventBus";
 import type { Controller } from "../Controller";
-import { playCue } from "../sound/CuePlayer";
+import { playCue, preloadCue } from "../sound/CuePlayer";
 import type { Ear, Heard, Source } from "../sound/Ear";
 import { PlaySoundEffectEvent, type SoundEffect } from "../sound/Sounds";
 import { onUiFx } from "../sovnation/fx/UiFx";
@@ -14,11 +14,14 @@ import {
   BattleNamedEvent,
   BattleRememberedEvent,
   FamousShipLostEvent,
+  FrontPageOutEvent,
   ShipMarkEvent,
   ShipNamedEvent,
+  ShowStoryEvent,
   WonderPaysEvent,
   WonderTakenEvent,
 } from "../story/StoryEvents";
+import { prefersReducedMotion } from "../utilities/ReducedMotion";
 import type { GameView } from "../view";
 
 /** Tiles a battle covers, and a ship with its name over it. */
@@ -28,6 +31,10 @@ const SHIP = 10;
 const MINE: Source = { least: 0.9, always: 0.8 };
 /** A battle of others is a line in the papers. */
 const OTHERS = 0.5;
+
+/** Seconds of the front page's sound before the sheet lies on the desk: all
+ *  that is left to hear when it comes without its press. */
+const SHEET_LANDS = 1.2;
 
 /** What each wonder greets its new owner with, by number in WONDERS. */
 const GREETINGS = WONDERS.map(
@@ -42,7 +49,8 @@ const GREETING_EVERY = 22;
 /**
  * The game that tells its own story (story/), heard as its names show on the
  * map: a battle that becomes a great one, a ship that earns a name, a wonder
- * of the world that changes hands or greets who has kept it.
+ * of the world that changes hands or greets who has kept it, and once it is
+ * over the newspaper that comes out.
  *
  * Only the player's ships: what the others' are called would say where they
  * are.
@@ -81,6 +89,16 @@ export class StorySoundController implements Controller {
       this.show(cue, tile, { size: WONDER, ...MY_WONDER });
     });
     this.on(WonderPaysEvent, (e) => this.greet(e));
+    // The press starts on the very frame the page is drawn.
+    this.on(ShowStoryEvent, ({ show }) => {
+      if (show === "page") preloadCue("state/front-page");
+    });
+    this.on(FrontPageOutEvent, () =>
+      this.emit(
+        "state/front-page",
+        prefersReducedMotion() ? { from: SHEET_LANDS } : {},
+      ),
+    );
     // The end screen is sealed, on the frame its seal is drawn.
     this.off.push(
       onUiFx((kind) => {

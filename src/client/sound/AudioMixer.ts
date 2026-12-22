@@ -134,6 +134,15 @@ const DUCK_MS = 2_600;
 const DUCK_FADE_MS = 180;
 /** Under the last scene of a game, for as long as it lasts. */
 const STAGED = 0.22;
+/** What falls silent under the film of the game, which has its own music.
+ *  The desk still answers, and a danger is still told. */
+const HUSHED_BY_FILM: ReadonlySet<PlayableCategory> = new Set([
+  "music",
+  "effects",
+  "ambience",
+]);
+/** The game's music leaves for it, and is back after. */
+const FILM_FADE_MS = { out: 250, in: 1_500 };
 /** From this loud on, a great moment silences the others. */
 const DUCKS_FROM = 0.5;
 
@@ -222,6 +231,8 @@ export class AudioMixer {
   private ducked = DUCKED;
   /** Until when the stage belongs to the last scene of the game. */
   private stagedUntil = -Infinity;
+  /** The film of the game plays. */
+  private filmPlays = false;
   /** When a cue was last stopped, for one whose file still comes. */
   private readonly stopped = new Map<SoundEffect, number>();
   private active: ActiveSound[] = [];
@@ -338,6 +349,30 @@ export class AudioMixer {
     return slider * this.focusFactor(category);
   }
 
+  /** What the game itself may use of it: nothing while its film plays. */
+  private levelOf(category: PlayableCategory): number {
+    return this.isHushed(category) ? 0 : this.volumeFor(category);
+  }
+
+  private isHushed(category: PlayableCategory): boolean {
+    return this.filmPlays && HUSHED_BY_FILM.has(category);
+  }
+
+  /** The film of the game has the floor, or gives it back. */
+  yieldToFilm(plays: boolean): void {
+    if (plays === this.filmPlays) return;
+    if (plays) {
+      for (const s of this.active.filter((s) =>
+        HUSHED_BY_FILM.has(s.category),
+      )) {
+        this.letGo(s, FILM_FADE_MS.out);
+      }
+    }
+    this.filmPlays = plays;
+    const ms = plays ? FILM_FADE_MS.out : FILM_FADE_MS.in;
+    for (const category of HUSHED_BY_FILM) this.applyTo(category, ms);
+  }
+
   isAudible(category: AudioCategory): boolean {
     if ((this.volumes.get("master") ?? 0) === 0) return false;
     if (category === "master") return true;
@@ -370,7 +405,7 @@ export class AudioMixer {
   synth(category: CueCategory): SynthBus | null {
     const ctx = Howler.ctx as AudioContext | undefined;
     const master = Howler.masterGain as GainNode | undefined;
-    const gain = this.isAudible(category) ? this.volumeFor(category) : 0;
+    const gain = this.isAudible(category) ? this.levelOf(category) : 0;
     if (!ctx || !master || gain === 0) return null;
     if (ctx.state !== "running") {
       // Howler puts an idle context to sleep; waking it is allowed once the
@@ -395,11 +430,15 @@ export class AudioMixer {
     return () => this.changeListeners.delete(listener);
   }
 
-  private applyTo(category: PlayableCategory): void {
-    const volume = this.volumeFor(category);
+  private applyTo(category: PlayableCategory, fadeMs = 0): void {
+    const volume = this.levelOf(category);
     this.safely(`apply ${category} volume`, () => {
       this.registered.forEach((registeredCategory, howl) => {
-        if (registeredCategory === category) howl.volume(volume);
+        if (registeredCategory !== category) return;
+        const from = fadeMs > 0 ? Number(howl.volume()) : volume;
+        // Howler never finishes a fade from a level to itself.
+        if (from === volume) howl.volume(volume);
+        else howl.fade(from, volume, fadeMs);
       });
       for (const sound of this.active) {
         if (sound.category !== category) continue;
@@ -451,7 +490,7 @@ export class AudioMixer {
   register(howl: Howl, category: PlayableCategory): void {
     this.registered.set(howl, category);
     this.safely("set registered volume", () =>
-      howl.volume(this.volumeFor(category)),
+      howl.volume(this.levelOf(category)),
     );
   }
 
@@ -465,6 +504,7 @@ export class AudioMixer {
   play(name: SoundEffect, options: CueOptions = {}): void {
     cueAsked();
     if (!this.isAudible(categoryOf(name)) || this.isLocked()) return;
+    if (this.isHushed(categoryOf(name))) return;
     const now = performance.now();
     const rest = Math.max(SAME_CUE_GAP_MS, cueRest(name));
     const under = cueUnder(name);
@@ -520,7 +560,7 @@ export class AudioMixer {
       this.drawBack(DUCKED, DUCK_MS);
     }
     const id = howl.play();
-    howl.volume(this.volumeFor(category) * gain, id);
+    howl.volume(this.levelOf(category) * gain, id);
     if (options.pan) howl.stereo(options.pan, id);
     if (options.from) howl.seek(options.from, id);
     if (cueFiles(name).length > 1) {
@@ -571,7 +611,7 @@ export class AudioMixer {
     this.duckedUntil = performance.now() + ms;
     this.ducked = share;
     this.beds.drawBack("effects", share, ms);
-    const channel = this.volumeFor("effects");
+    const channel = this.levelOf("effects");
     for (const s of this.active) {
       if (s.category !== "effects" || s.weight === 2) continue;
       const from = channel * s.gain;
@@ -656,7 +696,7 @@ export class AudioMixer {
     // Fade from the current level rather than reading it back: Howler's
     // single-argument volume() is a getter only when the value happens to
     // match a sound id, so volume(id) is ambiguous by design.
-    const from = this.volumeFor(sound.category) * sound.gain;
+    const from = this.levelOf(sound.category) * sound.gain;
     if (from === 0) {
       // fade(0, 0, ...) never completes in Howler -- its done check needs
       // from !== to -- so the stop scheduled on "fade" would never run,

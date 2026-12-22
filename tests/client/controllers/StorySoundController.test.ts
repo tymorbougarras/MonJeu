@@ -9,8 +9,10 @@ import {
   BattleNamedEvent,
   BattleRememberedEvent,
   FamousShipLostEvent,
+  FrontPageOutEvent,
   ShipMarkEvent,
   ShipNamedEvent,
+  ShowStoryEvent,
   WonderPaysEvent,
   WonderTakenEvent,
 } from "../../../src/client/story/StoryEvents";
@@ -131,6 +133,24 @@ describe("StorySoundController", () => {
     step(40);
     expect(cues()[2]).toBe("wonder/carthage");
     expect(cues().length).toBe(3);
+  });
+
+  it("has the press ready, and starts it with the page", () => {
+    eventBus.emit(new ShowStoryEvent("film"));
+    expect(heard.preloaded).toEqual([]);
+    eventBus.emit(new ShowStoryEvent("page"));
+    expect(heard.preloaded).toEqual(["state/front-page"]);
+    expect(cues()).toEqual([]);
+    eventBus.emit(new FrontPageOutEvent());
+    expect(cues()).toEqual(["state/front-page"]);
+    expect(played[0].options?.from).toBeUndefined();
+  });
+
+  it("only hears the sheet land when nothing moves", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    eventBus.emit(new FrontPageOutEvent());
+    expect(played[0].options?.from).toBe(1.2);
+    vi.unstubAllGlobals();
   });
 
   it("seals the end screen on the frame its effect starts", () => {

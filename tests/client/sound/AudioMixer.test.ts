@@ -72,7 +72,7 @@ vi.mock("howler", () => {
   };
 });
 
-import { Howler } from "howler";
+import { Howl, Howler } from "howler";
 import { Platform } from "../../../src/client/Platform";
 import {
   AudioMixer,
@@ -613,6 +613,36 @@ describe("the last scene of a game", () => {
     scene._state = "loaded";
     scene._fire("load", -1);
     expect(scene.play).not.toHaveBeenCalled();
+  });
+});
+
+describe("the film of the game", () => {
+  it("silences the game but for the desk and its dangers, then gives it back", () => {
+    build({ effects: 1, alerts: 1, interface: 1, music: 0.5 });
+    const music = new Howl({ src: ["sounds/sov/music/calm.mp3"] }) as any;
+    mixer.register(music, "music");
+    play("build/city");
+    const city = howlInstances.find((h) => h.src.includes("build/city"));
+
+    mixer.yieldToFilm(true);
+    expect(music.fade).toHaveBeenLastCalledWith(0.25, 0, 250);
+    expect(city.fade).toHaveBeenCalledWith(1, 0, 250, expect.any(Number));
+    play("build/farm");
+    expect(howlInstances.some((h) => h.src.includes("build/farm"))).toBe(false);
+    play("alert/attacked");
+    play("ui/tap");
+    expect(volumeOf("alert/attacked")).toBe(1);
+    expect(volumeOf("/tap")).toBe(1);
+    // The film's own music has the player's level.
+    expect(mixer.volumeFor("music")).toBe(0.25);
+    // A slider moved meanwhile doesn't bring the game's music back.
+    settings.setAudioVolume("music", 1);
+    expect(music.volume()).toBe(0);
+
+    mixer.yieldToFilm(false);
+    expect(music.fade).toHaveBeenLastCalledWith(0, 1, 1_500);
+    play("build/farm");
+    expect(volumeOf("build/farm")).toBe(1);
   });
 });
 
