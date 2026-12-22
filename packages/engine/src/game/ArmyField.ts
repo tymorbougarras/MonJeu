@@ -1618,6 +1618,23 @@ export class ArmyField {
     };
   }
 
+  /** An open bridge, or the ice, is a border like any other (Facing). */
+  private facingAcross(
+    over: readonly TileRef[],
+    me: number,
+    isFriend: (other: number) => boolean,
+  ): number {
+    let seen = 0;
+    for (const far of over) {
+      const o = this.mg.map().ownerID(far);
+      if (o === me) continue;
+      if (o === 0) seen |= Facing.Wild;
+      else if (isFriend(o)) seen |= Facing.Ally;
+      else seen |= Facing.Enemy;
+    }
+    return seen;
+  }
+
   /**
    * The cells of `p`'s land on its edge, by what they face: a country
    * (`enemy`), land of no one (`wild`), an ally, the water (`coast`), and,
@@ -1671,15 +1688,9 @@ export class ArmyField {
         else if (isFriend(o)) seen |= Facing.Ally;
         else seen |= Facing.Enemy;
       }
-      // An open bridge, or the ice, is a border like any other.
-      const over = map.crossings(t);
-      for (let i = 0; i < over.length; i++) {
-        const o = map.ownerID(over[i]);
-        if (o === me) continue;
-        if (o === 0) seen |= Facing.Wild;
-        else if (isFriend(o)) seen |= Facing.Ally;
-        else seen |= Facing.Enemy;
-      }
+      // Over a bridge or the ice, there is another border.
+      const over = map.frontsAcross(t);
+      if (over.length > 0) seen |= this.facingAcross(over, me, isFriend);
       if (seen === before) return;
       if (before === 0) cells.push(c);
       facing[c] = seen;

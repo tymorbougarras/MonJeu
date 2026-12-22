@@ -48,9 +48,12 @@ export interface GameMap {
    * as neighbors. Derived, so no snapshot holds them.
    */
   crossings(ref: TileRef): readonly TileRef[];
+  /** The same, but none when all of it is the owner's of `ref`: what to ask
+   *  for along a border. Those that are the owner's may still be among them. */
+  frontsAcross(ref: TileRef): readonly TileRef[];
   setCrossings(links: ReadonlyMap<TileRef, readonly TileRef[]>): void;
   /** Where armies walk over the water: call it again when that changes. */
-  setFootWays(ways: FootCrossings): void;
+  setFootWays(ways: FootCrossings, changed: Iterable<TileRef>): void;
   /** Bumped every time a bridge or such a way opens or closes. */
   crossingVersion(): number;
   setShorelineBit(ref: TileRef): void;

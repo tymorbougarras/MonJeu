@@ -162,6 +162,31 @@ describe("the ways over the ice", () => {
     expect(open).toBeGreaterThan(1000);
   });
 
+  test("are a front as long as they lead to someone else's land", () => {
+    settle(me, FINLAND);
+    settle(them, ESTONIA);
+    const every = () => {
+      for (let t = 0; t < game.width() * game.height(); t++) {
+        const over = game.crossings(t);
+        const apart = over.some((far) => game.ownerID(far) !== game.ownerID(t));
+        if (apart !== game.map().frontsAcross(t).length > 0) return t;
+      }
+      return null;
+    };
+    const ways = waysBetween(me, them);
+    expect(ways.length).toBeGreaterThan(0);
+    expect(game.map().frontsAcross(ways[0][0])).toContain(ways[0][1]);
+    expect(every()).toBe(null);
+    // Taken, then left to no one.
+    for (const [, far] of ways) me.conquer(far);
+    expect(every()).toBe(null);
+    for (const [near] of ways) me.relinquish(near);
+    expect(every()).toBe(null);
+    bang(middle(ways[0]), 8);
+    executeTicks(game, 3);
+    expect(every()).toBe(null);
+  });
+
   test("the screen knows them as the engine does", () => {
     const seen = new SeaIce(game.map(), game.config());
     const known = new Map<TileRef, readonly TileRef[]>();

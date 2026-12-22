@@ -158,16 +158,17 @@ export class WaterManager {
   private surveyFootWays(): void {
     const chart = this.chart;
     if (chart === null) return;
+    const before = this.foot?.openBanks() ?? [];
     this.foot = new FootWays(this.map, (tile) => chart.bearsArmy(tile));
     this.foot.update(null);
-    this.map.setFootWays(this.foot);
+    this.map.setFootWays(this.foot, [...before, ...this.foot.openBanks()]);
   }
 
-  /** The water changed at these tiles of the half-size map. */
-  private walkAgain(cells: Iterable<TileRef>): void {
-    if (this.foot !== null && this.foot.update(cells).length > 0) {
-      this.map.setFootWays(this.foot);
-    }
+  /** The water changed at these tiles of the half-size map (null: anywhere). */
+  private walkAgain(cells: Iterable<TileRef> | null): void {
+    const ways = this.foot?.update(cells) ?? [];
+    if (ways.length > 0)
+      this.map.setFootWays(this.foot!, this.foot!.banksOf(ways));
   }
 
   /** The routes on the seas as they are today. */
@@ -262,8 +263,7 @@ export class WaterManager {
       }
       this.cracksOpenedAt = s.cracksOpenedAt;
       this.wideCracks = s.wideCracks;
-      this.foot!.update(null);
-      this.map.setFootWays(this.foot!);
+      this.walkAgain(null);
     }
     if ((frozen || s.components !== null) && this._miniWaterCC !== null) {
       if (s.components !== null) {

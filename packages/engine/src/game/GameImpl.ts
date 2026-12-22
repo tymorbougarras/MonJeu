@@ -1690,11 +1690,14 @@ export class GameImpl implements Game {
   crossings(ref: TileRef): readonly TileRef[] {
     return this._map.crossings(ref);
   }
+  frontsAcross(ref: TileRef): readonly TileRef[] {
+    return this._map.frontsAcross(ref);
+  }
   setCrossings(links: ReadonlyMap<TileRef, readonly TileRef[]>): void {
     this._map.setCrossings(links);
   }
-  setFootWays(ways: FootCrossings): void {
-    this._map.setFootWays(ways);
+  setFootWays(ways: FootCrossings, changed: Iterable<TileRef>): void {
+    this._map.setFootWays(ways, changed);
   }
   crossingVersion(): number {
     return this._map.crossingVersion();
@@ -1899,7 +1902,7 @@ export class GameImpl implements Game {
     const ways = this._waterManager.footWays();
     const cut = ways?.update(cells) ?? [];
     if (cut.length > 0) {
-      this._map.setFootWays(ways!);
+      this._map.setFootWays(ways!, ways!.banksOf(cut));
       iceGaveWay(this, ways!, cut, tile);
     }
     return true;

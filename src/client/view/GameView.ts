@@ -1157,6 +1157,9 @@ export class GameView implements GameLike {
   crossings(ref: TileRef): readonly TileRef[] {
     return this._map.crossings(ref);
   }
+  frontsAcross(ref: TileRef): readonly TileRef[] {
+    return this._map.frontsAcross(ref);
+  }
   setCrossings(links: ReadonlyMap<TileRef, readonly TileRef[]>): void {
     this._map.setCrossings(links);
   }
@@ -1164,8 +1167,8 @@ export class GameView implements GameLike {
   isSolidIce(tile: TileRef): boolean {
     return this.seaIce.isSolid(tile);
   }
-  setFootWays(ways: FootCrossings): void {
-    this._map.setFootWays(ways);
+  setFootWays(ways: FootCrossings, changed: Iterable<TileRef>): void {
+    this._map.setFootWays(ways, changed);
   }
   crossingVersion(): number {
     return this._map.crossingVersion();

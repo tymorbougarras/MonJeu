@@ -81,8 +81,6 @@ export class FootWays {
   private readonly under: Uint8Array;
   /** The other banks, from each bank of an open way. */
   private readonly across_ = new Map<TileRef, readonly TileRef[]>();
-  /** One bit per tile: whether it is one of these banks. */
-  private readonly isBank: Uint8Array;
   private readonly halfWidth: number;
 
   constructor(
@@ -95,7 +93,6 @@ export class FootWays {
     this.near = Uint32Array.from(ways, ([near]) => near);
     this.far = Uint32Array.from(ways, ([, far]) => far);
     this.isOpen = new Uint8Array(ways.length);
-    this.isBank = new Uint8Array(((w * map.height()) >> 3) + 1);
     const banks = new Float64Array(ways.length * 2);
     for (let i = 0; i < ways.length; i++) {
       banks[2 * i] = this.near[i] * ITEMS + i;
@@ -121,10 +118,7 @@ export class FootWays {
 
   /** The land an army walks to from the bank `tile`, over the water. */
   across(tile: TileRef): readonly TileRef[] {
-    // Asked for every border tile, all the time.
-    return (this.isBank[tile >>> 3] & (1 << (tile & 7))) === 0
-      ? NOWHERE
-      : this.across_.get(tile)!;
+    return this.across_.get(tile) ?? NOWHERE;
   }
 
   open(way: number): boolean {
@@ -133,6 +127,16 @@ export class FootWays {
 
   banks(way: number): readonly [near: TileRef, far: TileRef] {
     return [this.near[way], this.far[way]];
+  }
+
+  /** The banks an army leaves the land from today. */
+  openBanks(): TileRef[] {
+    return [...this.across_.keys()];
+  }
+
+  /** The banks of these ways. */
+  banksOf(ways: readonly number[]): TileRef[] {
+    return ways.flatMap((way) => [this.near[way], this.far[way]]);
   }
 
   /** Its water, from one bank to the other. */
@@ -194,13 +198,8 @@ export class FootWays {
       const near = this.near[way];
       others.push(near === bank ? this.far[way] : near);
     });
-    if (others.length > 0) {
-      this.across_.set(bank, others);
-      this.isBank[bank >>> 3] |= 1 << (bank & 7);
-    } else {
-      this.across_.delete(bank);
-      this.isBank[bank >>> 3] &= ~(1 << (bank & 7));
-    }
+    if (others.length > 0) this.across_.set(bank, others);
+    else this.across_.delete(bank);
   }
 
   private cellOf(tile: TileRef): TileRef {

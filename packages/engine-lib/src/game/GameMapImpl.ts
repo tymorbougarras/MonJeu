@@ -12,6 +12,7 @@ import {
   zInt,
   zTiles,
 } from "../snapshot/SnapshotType";
+import { TileMarks } from "./TileMarks";
 import { TileSet } from "./TileSet";
 
 /** Squares of the map 32 tiles wide, for waterVersionIn(). */
@@ -71,6 +72,8 @@ export class GameMapImpl implements GameMap {
     this.height_ = height;
     this.terrain = terrainData;
     this.state = state ?? new Uint16Array(width * height);
+    this.joined = new TileMarks(width * height);
+    this.apart = new TileMarks(width * height);
     this.yToRef = new Int32Array(height);
     for (let y = 0; y < height; y++) {
       this.yToRef[y] = y * width;
@@ -179,7 +182,7 @@ export class GameMapImpl implements GameMap {
    * `where` is where it did, for waterVersionIn().
    */
   touchWater(where?: Iterable<TileRef>): void {
-    this.waterFloor = ++this.waterVersion_;
+    this.waterVersion_++;
     if (where === undefined) {
       this.waterFloor = this.waterVersion_;
       return;
@@ -243,27 +246,58 @@ export class GameMapImpl implements GameMap {
 
   private crossings_: ReadonlyMap<TileRef, readonly TileRef[]> = new Map();
   private footWays: FootCrossings | null = null;
+  /** The tiles with any of them. */
+  private readonly joined: TileMarks;
+  /** And of these, those with one to land that isn't the same owner's. */
+  private readonly apart: TileMarks;
   private crossingVersion_ = 0;
 
   crossings(ref: TileRef): readonly TileRef[] {
-    // Asked for every border tile: no bridge anywhere costs nothing.
-    const over =
-      this.crossings_.size === 0
-        ? NO_CROSSING
-        : (this.crossings_.get(ref) ?? NO_CROSSING);
-    if (this.footWays === null) return over;
-    const across = this.footWays.across(ref);
-    if (across.length === 0) return over;
-    return over.length === 0 ? across : [...over, ...across];
+    return this.joined.has(ref) ? this.joinedTo(ref) : NO_CROSSING;
+  }
+
+  frontsAcross(ref: TileRef): readonly TileRef[] {
+    return this.apart.has(ref) ? this.joinedTo(ref) : NO_CROSSING;
+  }
+
+  private joinedTo(ref: TileRef): readonly TileRef[] {
+    const over = this.crossings_.get(ref) ?? NO_CROSSING;
+    const across = this.footWays?.across(ref) ?? NO_CROSSING;
+    if (over.length === 0) return across;
+    return across.length === 0 ? over : [...over, ...across];
+  }
+
+  private mark(bank: TileRef): void {
+    this.joined.set(bank, this.joinedTo(bank).length > 0);
+    this.markApart(bank);
+  }
+
+  private markApart(bank: TileRef): void {
+    const owner = this.ownerID(bank);
+    const others = this.crossings(bank);
+    this.apart.set(
+      bank,
+      others.some((far) => this.ownerID(far) !== owner),
+    );
+  }
+
+  /** The bank `ref` changed hands. */
+  private markSides(ref: TileRef): void {
+    this.markApart(ref);
+    for (const far of this.joinedTo(ref)) this.markApart(far);
   }
 
   setCrossings(links: ReadonlyMap<TileRef, readonly TileRef[]>): void {
+    const before = this.crossings_;
     this.crossings_ = links;
+    for (const bank of before.keys()) this.mark(bank);
+    for (const bank of links.keys()) this.mark(bank);
     this.crossingVersion_++;
   }
 
-  setFootWays(ways: FootCrossings): void {
+  setFootWays(ways: FootCrossings, changed: Iterable<TileRef>): void {
     this.footWays = ways;
+    for (const bank of changed) this.mark(bank);
     this.crossingVersion_++;
   }
 
@@ -320,7 +354,7 @@ export class GameMapImpl implements GameMap {
   setWater(ref: TileRef): void {
     if (!this.isLand(ref) || this.isImpassable(ref)) return;
     this.noteTerrainEdit(ref);
-    this.waterVersion_++;
+    this.waterFloor = ++this.waterVersion_;
     this.terrain[ref] = 0; // Lake water: no land, no ocean, no shoreline, magnitude 0
     this.numLandTiles_--;
   }
@@ -380,6 +414,7 @@ export class GameMapImpl implements GameMap {
     }
     this.state[ref] =
       (this.state[ref] & ~GameMapImpl.PLAYER_ID_MASK) | playerId;
+    if (this.joined.has(ref)) this.markSides(ref);
   }
 
   hasFallout(ref: TileRef): boolean {
@@ -708,6 +743,7 @@ export class GameMapImpl implements GameMap {
 
     const existingFallout = this.hasFallout(tile);
     this.state[tile] = state;
+    if (this.joined.has(tile)) this.markSides(tile);
     const newFallout = this.hasFallout(tile);
     if (existingFallout && !newFallout) {
       this._numTilesWithFallout--;

@@ -54,7 +54,9 @@ export class SeaIce {
   /** Fronts across the ice are seen, lit and attacked here like any other. */
   private walkAgain(cells: Iterable<TileRef> | null): void {
     this.ways ??= new FootWays(this.map, (tile) => this.isSolid(tile));
-    if (this.ways.update(cells).length > 0) this.map.setFootWays(this.ways);
+    const changed = this.ways.update(cells);
+    if (changed.length === 0) return;
+    this.map.setFootWays(this.ways, this.ways.banksOf(changed));
   }
 
   /** The tiles of the half-size map whose ice is broken. */

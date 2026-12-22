@@ -359,7 +359,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     // forEach, not for..of: TileSet.values() is a generator.
     this.player.borderTiles().forEach((t) => {
       this.game.forEachNeighbor(t, visit);
-      for (const far of this.game.crossings(t)) visit(far);
+      for (const far of this.game.frontsAcross(t)) visit(far);
     });
     return { borders, freeLand };
   }
