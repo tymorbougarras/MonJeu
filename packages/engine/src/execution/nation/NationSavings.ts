@@ -112,6 +112,11 @@ const GOAL_TICKS = 10 * 600;
 const BOMBS_TICKS = 3 * 600;
 /** With this share (1 in N) of its price aside, a ship, a plane, a hydrogen bomb or a MIRV is never dropped for something else. */
 const KEPT_GOAL_FUND = 6n;
+/**
+ * How long such a MIRV is kept without a silo, or anyone in sight to launch it
+ * at: the first bomb on its only silo used to end it, and all was spent.
+ */
+const MIRV_PATIENCE_TICKS = 5 * 600;
 
 /** An order is paid for a tick or two after it is given (ConstructionExecution). */
 const ORDER_TICKS = 5;
@@ -211,10 +216,20 @@ export class NationSavings implements NukeFund {
     return type === this.goalType && !this.forLeader;
   }
 
+  /** Whether the gold set aside may pay for a `type`: its goal, or the silo its MIRV would leave from. */
+  paysFor(type: UnitType): boolean {
+    return (
+      type === this.goalType ||
+      (type === UnitType.MissileSilo &&
+        this.goalType === UnitType.MIRV &&
+        this.player.unitsOwned(type) === 0)
+    );
+  }
+
   /** The gold it may spend on `type`: all of it for its goal, else what isn't set aside. */
   budget(type: UnitType): Gold {
     const gold = this.player.gold();
-    return type === this.goalType ? gold : gold - this.nukeFund();
+    return this.paysFor(type) ? gold : gold - this.nukeFund();
   }
 
   /**
@@ -471,9 +486,9 @@ export class NationSavings implements NukeFund {
   }
 
   /**
-   * Whether it has set enough aside for a MIRV to go on with it: someone is
-   * still there to hit, and the rest is within reach. Others launching theirs
-   * raise the price meanwhile.
+   * Whether it has set enough aside for a MIRV to go on with it: it had a silo
+   * and someone to hit not long ago, and the rest is within reach. Others
+   * launching theirs raise the price meanwhile.
    */
   private keepsMirvGoal(): boolean {
     const { game, player, fund } = this;
@@ -482,12 +497,17 @@ export class NationSavings implements NukeFund {
     const { difficulty } = game.config().gameConfig();
     const reach =
       incomePerMinute(game, player) * MIRV_REACH_MINUTES[difficulty];
-    return (
-      fund * KEPT_GOAL_FUND >= price &&
-      Number(price - fund) <= reach &&
+    if (fund * KEPT_GOAL_FUND < price || Number(price - fund) > reach) {
+      return false;
+    }
+    const now = game.ticks();
+    if (
       player.unitsOwned(UnitType.MissileSilo) > 0 &&
       mirvTargetInSight(game, player) !== null
-    );
+    ) {
+      this.goalSince = now;
+    }
+    return now - this.goalSince < MIRV_PATIENCE_TICKS;
   }
 
   private underHeavyAttack(): boolean {

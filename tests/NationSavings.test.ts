@@ -600,4 +600,59 @@ describe("Saving up for a MIRV", () => {
     expect(savings.waitsFor(UnitType.MIRV)).toBe(false);
     expect(savings.goal()).toBeNull();
   });
+
+  /** A great nation of Hard with 9M of its 10M set aside for a MIRV. */
+  async function wellUnderWay() {
+    const setup = await late(Difficulty.Hard, 2_500_000n);
+    const { game, nation } = setup;
+    const structures = new NationStructureBehavior(
+      new PseudoRandom(1),
+      game,
+      nation,
+    );
+    const { savings } = structures;
+    savings.restore({
+      goalType: UnitType.MIRV,
+      goalSince: 0,
+      fund: 9_000_000n,
+      forLeader: false,
+      earned: nation.goldEarned(),
+    });
+    nation.addGold(10_000_000n);
+    /** What it saves for this long after. */
+    const after = (minutes: number) => {
+      vi.mocked(game.ticks).mockReturnValue((40 + minutes) * 600);
+      savings.update(0n, true);
+      return savings.goal();
+    };
+    return { ...setup, structures, savings, after };
+  }
+
+  it("goes on with it for five minutes with nobody in sight, no longer", async () => {
+    const { nation, rival, savings, after } = await wellUnderWay();
+    expect(after(0)).toBe(UnitType.MIRV);
+    vi.spyOn(nation, "isFriendly").mockImplementation((p) => p === rival);
+    expect(after(4)).toBe(UnitType.MIRV);
+    expect(savings.nukeFund()).toBe(9_000_000n);
+    expect(after(5)).not.toBe(UnitType.MIRV);
+  });
+
+  // The next goal was a silo, and all beyond its price went to anything.
+  it("pays for another silo out of it when it loses its last one", async () => {
+    const { game, nation, structures, savings, after } = await wellUnderWay();
+    for (let i = 0; i < 5; i++) {
+      nation.buildUnit(UnitType.City, game.ref(30, 5 + 11 * i), {});
+    }
+    nation.addGold(10_000_000n - nation.gold());
+    expect(after(0)).toBe(UnitType.MIRV);
+    nation.units(UnitType.MissileSilo).forEach((silo) => silo.delete());
+    expect(after(1)).toBe(UnitType.MIRV);
+    expect(savings.budget(UnitType.City)).toBe(1_000_000n);
+    expect(savings.budget(UnitType.MissileSilo)).toBe(10_000_000n);
+    expect(structures["maybeSpawnStructure"](UnitType.MissileSilo)).toBe(true);
+    for (let i = 0; i < 5; i++) game.executeNextTick();
+    expect(nation.unitsOwned(UnitType.MissileSilo)).toBe(1);
+    expect(savings.budget(UnitType.MissileSilo)).toBeLessThan(1_000_000n);
+    expect(after(7)).toBe(UnitType.MIRV);
+  });
 });

@@ -1227,7 +1227,8 @@ export class NationStructureBehavior implements NukeFund {
     let kept = this.nukeReserve();
     const unreleased = this.unreleasedStartingGold();
     if (unreleased > kept) kept = unreleased;
-    const fund = type === this.savings.goal() ? 0n : this.nukeFund();
+    const free = type !== undefined && this.savings.paysFor(type);
+    const fund = free ? 0n : this.nukeFund();
     if (fund > kept) kept = fund;
     return this.player.gold() - kept;
   }
