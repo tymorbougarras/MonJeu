@@ -2,7 +2,6 @@ import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import {
   SUBMARINE_RELOAD_SECONDS,
-  TORPEDO_CARRIER_MULT,
   TORPEDO_DAMAGE,
   TORPEDO_RANGE,
   TORPEDO_RELOAD_TICKS,
@@ -266,12 +265,8 @@ export class SubmarineExecution implements Execution {
       }
     }
     if (best === null) return;
-    const damage =
-      best.type() === UnitType.AircraftCarrier
-        ? TORPEDO_DAMAGE * TORPEDO_CARRIER_MULT
-        : TORPEDO_DAMAGE;
     this.mg.addExecution(
-      new ShellExecution(sub.tile(), sub.owner(), sub, best, damage),
+      new ShellExecution(sub.tile(), sub.owner(), sub, best, TORPEDO_DAMAGE),
     );
     this.torpedoReadyAt = ticks + TORPEDO_RELOAD_TICKS;
     this.revealedUntil = ticks + TORPEDO_REVEAL_TICKS;

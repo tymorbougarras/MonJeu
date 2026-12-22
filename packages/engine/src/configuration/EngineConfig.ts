@@ -17,6 +17,10 @@ import { exp, log, pow } from "@sovnation/engine-lib/DetMath";
 import {
   ATOM_DEATHS,
   ATOM_PRICE,
+  CARRIER_PRICE_BASE,
+  CARRIER_PRICE_MAX,
+  CARRIER_PRICE_STEP,
+  SUBMARINE_PRICE,
   CHEAPEST_TROOP_RATIO as BALANCE_CHEAPEST_TROOP_RATIO,
   CONQUEST_GOLD_SHARE_PERMILLE,
   DEFENDER_ADVANTAGE,
@@ -523,7 +527,7 @@ export class EngineConfig extends Config {
       case UnitType.Submarine:
         return this.costWrapper(
           (numUnits: number) =>
-            Math.min(9_000_000, 5_000_000 + numUnits * 4_000_000),
+            Math.min(9_000_000, SUBMARINE_PRICE + numUnits * 2_000_000),
           UnitType.Submarine,
         );
       case UnitType.TransportShip:

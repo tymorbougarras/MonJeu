@@ -5,11 +5,19 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import {
+  isAirBase,
+  isCarrierInService,
+} from "@sovnation/engine-lib/game/Airlift";
+import {
+  CARRIER_BURST_DAMAGE,
   CARRIER_MAX_HEALTH,
   CARRIER_REPAIR_PER_TICK,
+  CARRIER_SIEGE_RANGE,
+  CARRIER_SINK_SECONDS,
 } from "@sovnation/engine-lib/game/Balance";
 import { AircraftCarrierExecution } from "@sovnation/engine/execution/air/AircraftCarrierExecution";
 import { CargoPlaneExecution } from "@sovnation/engine/execution/air/CargoPlaneExecution";
+import { CoastalBatteryExecution } from "@sovnation/engine/execution/CoastalBatteryExecution";
 import { ConstructionExecution } from "@sovnation/engine/execution/ConstructionExecution";
 import { MoveWarshipExecution } from "@sovnation/engine/execution/MoveWarshipExecution";
 import { SubmarineExecution } from "@sovnation/engine/execution/SubmarineExecution";
@@ -209,21 +217,106 @@ describe("carriers", () => {
     }
   });
 
-  test("a carrier sinks three warships; a tight squadron of five sinks it", async () => {
+  test("a carrier sinks five warships together; a fleet of twelve sinks it, but not in a flash", async () => {
     for (const [n, carrierWins] of [
-      [3, true],
-      [5, false],
+      [5, true],
+      [12, false],
     ] as const) {
       await openSea();
       const c = carrier(me, at(-60));
       // Full air wing.
       executeTicks(game, 700);
       const fleet: Unit[] = [];
-      for (let i = 0; i < n; i++) fleet.push(warship(them, at(85, i * 3))[0]);
-      runUntil(3000, () => !c.isActive() || fleet.every((w) => !w.isActive()));
+      for (let i = 0; i < n; i++) {
+        fleet.push(warship(them, at(60 + 3 * (i % 3), i * 3))[0]);
+      }
+      const ids = fleet.map((w) => w.id());
+      game.addExecution(new MoveWarshipExecution(them, ids, c.tile()));
+      const calm = runUntil(600, () => c.health() < c.maxHealth());
+      expect(calm).toBeLessThan(600);
+      const fight = runUntil(
+        3000,
+        () => !c.isActive() || fleet.every((w) => !w.isActive()),
+      );
       expect(c.isActive()).toBe(carrierWins);
       expect(fleet.some((w) => w.isActive())).toBe(!carrierWins);
+      if (!carrierWins) {
+        expect(fight).toBeGreaterThanOrEqual(CARRIER_SINK_SECONDS * 10 - 10);
+      }
     }
+  });
+
+  test("whatever fires at it, its hull goes no faster than the limit", async () => {
+    await openSea();
+    const c = carrier(me, at(0));
+    c.modifyHealth(-5000, them);
+    expect(c.health()).toBe(CARRIER_MAX_HEALTH - CARRIER_BURST_DAMAGE);
+    let ticks = 0;
+    while (c.isActive() && ticks < 3000) {
+      c.modifyHealth(-5000, them);
+      game.executeNextTick();
+      ticks++;
+    }
+    expect(ticks).toBeGreaterThan(CARRIER_SINK_SECONDS * 10 - 10);
+    // A warship has no such luck.
+    const [w] = warship(me, at(20));
+    w.modifyHealth(-5000, them);
+    expect(w.isActive()).toBe(false);
+  });
+
+  test("badly hit, it is out of service and goes home; repaired, it is back on station", async () => {
+    await openSea();
+    const c = carrier(me, at(0));
+    const port = game.ref(CX - 200, CY);
+    me.buildUnit(UnitType.Port, port, {});
+    executeTicks(game, 200);
+    expect(isCarrierInService(c)).toBe(true);
+    expect(isAirBase(c)).toBe(true);
+    // 60 % of its hull gone, as fast as the limit allows.
+    while (c.health() > CARRIER_MAX_HEALTH * 0.4) {
+      c.modifyHealth(-1000, them);
+      game.executeNextTick();
+    }
+    executeTicks(game, 2);
+    expect(c.warshipState().state).toBe("retreating");
+    expect(isAirBase(c)).toBe(false);
+    executeTicks(game, 160);
+    // On its way to the port, faster than it cruises.
+    expect(game.euclideanDistSquared(c.tile(), port)).toBeLessThan(150 * 150);
+    // It stays closed until its hull is sound, not just above half.
+    runUntil(3000, () => c.health() > CARRIER_MAX_HEALTH * 0.7);
+    expect(isCarrierInService(c)).toBe(false);
+    const repair = runUntil(3000, () => isCarrierInService(c));
+    expect(repair).toBeLessThan(1200);
+    runUntil(3000, () => c.tile() === at(0));
+    expect(c.tile()).toBe(at(0));
+  });
+
+  test("a coastal battery wears a carrier down from afar, slowly", async () => {
+    await openSea();
+    const battery = them.buildUnit(UnitType.CoastalBattery, at(100), {});
+    game.addExecution(new CoastalBatteryExecution(battery));
+    const far = carrier(me, at(90 - CARRIER_SIEGE_RANGE));
+    executeTicks(game, 300);
+    expect(far.health()).toBe(CARRIER_MAX_HEALTH);
+    const c = carrier(me, at(105 - CARRIER_SIEGE_RANGE));
+    executeTicks(game, 300);
+    const lost = CARRIER_MAX_HEALTH - c.health();
+    expect(lost).toBeGreaterThan(300);
+    expect(lost).toBeLessThan(1000);
+  });
+
+  test("people are told, once, that a hostile carrier can reach their coast", async () => {
+    await smallSea();
+    const said = vi.spyOn(game, "displayMessage");
+    const told = () =>
+      said.mock.calls.filter(
+        ([key]) => key === "events_display.enemy_carrier_near",
+      );
+    carrier(me, game.ref(12, 8));
+    executeTicks(game, 200);
+    expect(told()).toHaveLength(1);
+    expect(told()[0][2]).toBe(them.id());
   });
 
   test("its fighters capture a hostile cargo plane flying past, which lands on the carrier for its gold", async () => {
@@ -335,13 +428,18 @@ describe("carriers", () => {
 });
 
 describe("submarines", () => {
-  test("a submarine sinks a lone carrier; with a warship escort, the submarine sinks", async () => {
-    await openSea();
-    const sub = submarine(me, at(-50));
-    const c = carrier(them, at(0));
-    runUntil(1500, () => !sub.isActive() || !c.isActive());
-    expect(c.isActive()).toBe(false);
-    expect(sub.isActive()).toBe(true);
+  test("one submarine is driven off by a carrier, two together sink it; with a warship escort, the submarine sinks", async () => {
+    for (const n of [1, 2]) {
+      await openSea();
+      const c = carrier(them, at(0));
+      executeTicks(game, 600);
+      const pack: Unit[] = [];
+      for (let i = 0; i < n; i++) pack.push(submarine(me, at(-50, i * 4)));
+      runUntil(3000, () => pack.every((s) => !s.isActive()) || !c.isActive());
+      expect(c.isActive()).toBe(n === 1);
+      expect(pack.some((s) => s.isActive())).toBe(n === 2);
+      if (n === 1) expect(c.health()).toBeLessThan(CARRIER_MAX_HEALTH * 0.7);
+    }
 
     await openSea();
     const sub2 = submarine(me, at(-50));

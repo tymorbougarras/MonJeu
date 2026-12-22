@@ -997,7 +997,10 @@
     "airlift_returned": "Votre avion n'a pas pu atterrir : {troops} troupes sont de retour.",
     "needs_carrier": "Autre continent : envoyez d'abord un porte-avions près de cette côte.",
     "boat_carrier_gone": "Aucun de vos porte-avions ne couvre plus cette côte : votre bateau rentre.",
-    "airlift_carrier_gone": "Aucun de vos porte-avions ne couvre plus cet endroit : {troops} troupes sont de retour."
+    "airlift_carrier_gone": "Aucun de vos porte-avions ne couvre plus cet endroit : {troops} troupes sont de retour.",
+    "carrier_out_of_service": "Votre porte-avions est gravement touché : sa zone est fermée le temps des réparations.",
+    "carrier_back_in_service": "Votre porte-avions est réparé : sa zone est de nouveau ouverte.",
+    "enemy_carrier_near": "{name} a un porte-avions devant vos côtes : des troupes peuvent débarquer."
   },
   "featured_stream": {
     "expand": "Agrandir",

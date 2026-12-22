@@ -1,7 +1,9 @@
 import { MessageType, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { isCarrierInService } from "@sovnation/engine-lib/game/Airlift";
 import {
   FIGHTER_BOMB_DAMAGE,
   FIGHTER_REARM_TICKS,
+  FIGHTER_SUBMARINE_DAMAGE,
   WARSHIP_AA_MAX_PERCENT,
   WARSHIP_AA_PER_ESCORT_PERCENT,
   WARSHIP_AA_PERCENT,
@@ -37,11 +39,12 @@ import {
   isHostile,
 } from "./AirRules";
 
-/** Ships a carrier's fighters bomb. Submarines are the sonar's business. */
+/** Ships a carrier's fighters bomb; submarines only while they show themselves. */
 const SHIP_TARGETS = [
   UnitType.TransportShip,
   UnitType.Warship,
   UnitType.AircraftCarrier,
+  UnitType.Submarine,
 ] as const;
 
 /**
@@ -51,11 +54,13 @@ const SHIP_TARGETS = [
  *   carrier's air zone (a dogfight is a coin toss), and captures the cargo
  *   planes trading with someone else, as warships capture trade ships;
  * - bombs enemy ships up to CARRIER_AIR_ZONE from the carrier, farther than
- *   a warship's guns reach: first whoever is shooting at the carrier, then
+ *   a warship's guns reach: first whoever is shooting at the carrier (a
+ *   submarine that just fired included), then
  *   landing craft, then the most damaged warship, then enemy carriers. A
  *   bomb hits like a shell; then the fighter flies back to rearm. A warship
  *   it dives on may shoot it down, more surely with sister ships close by.
- * It crashes when its carrier is lost.
+ * With its carrier out of service (badly hit), it only defends it against the
+ * ships shooting at it. It crashes when its carrier is lost.
  */
 export class FighterJetExecution implements Execution {
   private active = true;
@@ -176,6 +181,9 @@ export class FighterJetExecution implements Execution {
     ) {
       return false;
     }
+    if (unit.type() === UnitType.Submarine && !unit.isTargetable()) {
+      return false;
+    }
     // An escorted landing has its escort's anti-aircraft cover.
     if (unit.type() === UnitType.TransportShip && isEscorted(this.mg, unit)) {
       return false;
@@ -184,6 +192,9 @@ export class FighterJetExecution implements Execution {
   }
 
   private findTarget(ticks: number): Unit | null {
+    if (!isCarrierInService(this.base)) {
+      return ticks >= this.armedAt ? this.findShip(true) : null;
+    }
     return this.findPlane() ?? (ticks >= this.armedAt ? this.findShip() : null);
   }
 
@@ -218,8 +229,9 @@ export class FighterJetExecution implements Execution {
    * The ship to bomb: whoever shoots at the carrier, then landing craft,
    * then warships (the most damaged first, so the wing finishes them), then
    * carriers. Ties go to the nearest to the carrier, then the lower id.
+   * `defend`: only whoever shoots at the carrier.
    */
-  private findShip(): Unit | null {
+  private findShip(defend = false): Unit | null {
     let best: Unit | null = null;
     let bestKey: [number, number, number, number] | null = null;
     for (const { unit, distSquared } of this.mg.nearbyUnits(
@@ -230,13 +242,15 @@ export class FighterJetExecution implements Execution {
       if (!this.validShip(unit, CARRIER_AIR_ZONE)) continue;
       const type = unit.type();
       const rank =
-        type === UnitType.Warship && unit.targetUnit() === this.base
+        type === UnitType.Submarine ||
+        (type === UnitType.Warship && unit.targetUnit() === this.base)
           ? 0
           : type === UnitType.TransportShip
             ? 1
             : type === UnitType.Warship
               ? 2
               : 3;
+      if (defend && rank !== 0) continue;
       const key: [number, number, number, number] = [
         rank,
         unit.hasHealth() ? unit.health() : 0,
@@ -316,7 +330,9 @@ export class FighterJetExecution implements Execution {
         jet.owner(),
         jet,
         target,
-        FIGHTER_BOMB_DAMAGE,
+        target.type() === UnitType.Submarine
+          ? FIGHTER_SUBMARINE_DAMAGE
+          : FIGHTER_BOMB_DAMAGE,
       ),
     );
   }

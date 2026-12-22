@@ -25,7 +25,7 @@ import { Game, Player, Unit } from "../../game/Game";
 /** Fighters a carrier keeps in the air. Airports have none. */
 export { CARRIER_AIR_ZONE, CARRIER_FIGHTERS };
 /** Ticks between two fighter launches from the same carrier. */
-export const FIGHTER_RESPAWN_TICKS = 120;
+export const FIGHTER_RESPAWN_TICKS = 90;
 /** A fighter never strays farther than this from its carrier. */
 export const FIGHTER_ZONE = CARRIER_AIR_ZONE;
 /** It patrols waypoints within this distance of its carrier. */

@@ -110,7 +110,7 @@ describe("continents", () => {
     const ship = carrier(me, 2070, 640);
     expect(canBuildTransportShip(game, me, sicily)).not.toBe(false);
     // Badly hit, it is out of service.
-    ship.modifyHealth(-ship.maxHealth() * 0.6);
+    ship.updateWarshipState({ state: "retreating" });
     expect(canBuildTransportShip(game, me, sicily)).toBe(false);
     // Another country's carrier is no help.
     carrier(them, 2071, 640);

@@ -5,6 +5,7 @@ import {
   PlayerType,
   TerraNullius,
   UnitType,
+  WarshipState,
 } from "./GameTypes";
 
 /*
@@ -42,6 +43,8 @@ export interface UnitLike {
   level(): number;
   health(): number;
   maxHealth(): number;
+  /** Throws on a unit that is not a ship of war. */
+  warshipState(): Readonly<WarshipState>;
 }
 
 export interface GameLike extends GameMap {

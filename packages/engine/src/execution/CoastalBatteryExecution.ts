@@ -1,6 +1,10 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import {
+  CARRIER_SIEGE_DAMAGE,
+  CARRIER_SIEGE_RANGE,
+} from "@sovnation/engine-lib/game/Balance";
+import {
   COASTAL_BATTERY_RELOAD_TICKS,
   coastalBatteryRange,
 } from "@sovnation/engine-lib/game/CoastalBattery";
@@ -26,7 +30,8 @@ const TARGETS = [
 /**
  * SovNation coastal battery: a gun on the shore. It shells the nearest
  * enemy ship inside its zone (transports first), every
- * COASTAL_BATTERY_RELOAD_TICKS. A submerged submarine can't be targeted.
+ * COASTAL_BATTERY_RELOAD_TICKS. A submerged submarine can't be targeted. With
+ * nothing closer, it wears down enemy carriers from CARRIER_SIEGE_RANGE.
  * Its wall (landing losses) is applied by TransportShipExecution.
  */
 export class CoastalBatteryExecution implements Execution {
@@ -48,12 +53,39 @@ export class CoastalBatteryExecution implements Execution {
     }
     if (battery.isUnderConstruction()) return;
     if (ticks - this.lastShot < COASTAL_BATTERY_RELOAD_TICKS) return;
-    const target = this.findTarget();
+    const near = this.findTarget();
+    const target = near ?? this.findCarrier();
     if (target === null) return;
     this.lastShot = ticks;
     this.mg.addExecution(
-      new ShellExecution(battery.tile(), battery.owner(), battery, target),
+      new ShellExecution(
+        battery.tile(),
+        battery.owner(),
+        battery,
+        target,
+        // Its long shots at a carrier wear it down, no more.
+        near === null ? CARRIER_SIEGE_DAMAGE : undefined,
+      ),
     );
+  }
+
+  /** The nearest enemy carrier within its long-range fire. */
+  private findCarrier(): Unit | null {
+    const owner = this.battery.owner();
+    let best: Unit | null = null;
+    let bestDist = Infinity;
+    for (const { unit, distSquared } of this.mg.nearbyUnits(
+      this.battery.tile(),
+      CARRIER_SIEGE_RANGE,
+      UnitType.AircraftCarrier,
+    )) {
+      if (!unit.isActive() || !isEnemy(owner, unit.owner())) continue;
+      if (distSquared < bestDist) {
+        best = unit;
+        bestDist = distSquared;
+      }
+    }
+    return best;
   }
 
   private findTarget(): Unit | null {

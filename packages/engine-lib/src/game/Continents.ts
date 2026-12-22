@@ -1,10 +1,8 @@
 import type { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
-import type {
-  PlayerLike,
-  UnitLike,
-} from "@sovnation/engine-api/game/ReadViews";
-import { CARRIER_AIR_ZONE, CARRIER_SERVICE_HEALTH } from "./Balance";
+import type { PlayerLike } from "@sovnation/engine-api/game/ReadViews";
+import { isCarrierInService } from "./Airlift";
+import { CARRIER_AIR_ZONE } from "./Balance";
 import { inArea } from "./Resources";
 
 /**
@@ -234,17 +232,6 @@ export function continentsUnder(
   return bits;
 }
 
-/**
- * Whether a carrier can work its air zone: below half its health its deck is
- * closed, until it is repaired.
- */
-export function isCarrierInService(carrier: UnitLike): boolean {
-  return (
-    carrier.isActive() &&
-    !carrier.isUnderConstruction() &&
-    carrier.health() >= carrier.maxHealth() * CARRIER_SERVICE_HEALTH
-  );
-}
 
 /** Whether a carrier of `player` covers `tile` with its air zone. */
 export function isCarrierNear(

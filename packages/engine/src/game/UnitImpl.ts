@@ -15,6 +15,10 @@ import {
   GameUpdateType,
   UnitUpdate,
 } from "@sovnation/engine-api/game/GameUpdates";
+import {
+  CARRIER_BURST_DAMAGE,
+  CARRIER_SINK_SECONDS,
+} from "@sovnation/engine-lib/game/Balance";
 import { maxHealthWithVeterancy } from "@sovnation/engine-lib/game/Veterancy";
 import {
   snapshotType,
@@ -70,6 +74,9 @@ export class UnitImpl implements Unit {
   private _conversionStart = 0;
   private _conversionEnd = 0;
   private _lastOwner: PlayerImpl | null = null;
+  // Carriers only (guardedHull): damage taken lately, as of _hullTick.
+  private _hullTaken = 0;
+  private _hullTick = 0;
   private _troops: number;
   // Number of missiles in cooldown, if empty all missiles are ready.
   private _missileTimerQueue: number[] = [];
@@ -325,7 +332,28 @@ export class UnitImpl implements Unit {
     );
   }
 
-  modifyHealth(delta: number, attacker?: Player): void {
+  /**
+   * SovNation: a carrier is too big to sink in a flash, whatever fires at
+   * it. It takes CARRIER_BURST_DAMAGE at once, then no more than what sinks
+   * a whole one in CARRIER_SINK_SECONDS. Returns the damage that gets through.
+   */
+  private guardedHull(delta: number): number {
+    if (this._type !== UnitType.AircraftCarrier || delta >= 0) return delta;
+    const now = this.mg.ticks();
+    const perTick =
+      (this.maxHealth() - CARRIER_BURST_DAMAGE) / (CARRIER_SINK_SECONDS * 10);
+    const taken = Math.max(
+      0,
+      this._hullTaken - Math.floor((now - this._hullTick) * perTick),
+    );
+    const through = Math.min(-delta, CARRIER_BURST_DAMAGE - taken);
+    this._hullTaken = taken + through;
+    this._hullTick = now;
+    return -through;
+  }
+
+  modifyHealth(change: number, attacker?: Player): void {
+    const delta = this.guardedHull(change);
     const previousHealth = this._health;
     const nextHealth = withinInt(
       this._health + toInt(delta),
@@ -903,6 +931,8 @@ export class UnitImpl implements Unit {
       underConstruction: this._underConstruction,
       conversionStart: this._conversionStart,
       conversionEnd: this._conversionEnd,
+      hullTaken: this._hullTaken,
+      hullTick: this._hullTick,
       lastOwner: w.playerOrNull(this._lastOwner),
       troops: this._troops,
       missileTimerQueue: [...this._missileTimerQueue],
@@ -957,6 +987,8 @@ export class UnitImpl implements Unit {
     this._underConstruction = s.underConstruction;
     this._conversionStart = s.conversionStart ?? 0;
     this._conversionEnd = s.conversionEnd ?? 0;
+    this._hullTaken = s.hullTaken ?? 0;
+    this._hullTick = s.hullTick ?? 0;
     this._lastOwner = r.playerOrNull(s.lastOwner) as PlayerImpl | null;
     this._troops = s.troops;
     this._missileTimerQueue = [...s.missileTimerQueue];
@@ -1015,6 +1047,8 @@ export const UnitSnapshot = snapshotType({
     underConstruction: z.boolean(),
     conversionStart: zInt().optional(),
     conversionEnd: zInt().optional(),
+    hullTaken: zInt().optional(),
+    hullTick: zInt().optional(),
     lastOwner: zPlayerRef().nullable(),
     troops: zFinite(),
     missileTimerQueue: z.array(zInt()),
