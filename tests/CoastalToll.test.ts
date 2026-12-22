@@ -5,22 +5,30 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { COASTAL_TOLL_GOLD } from "@sovnation/engine-lib/game/Balance";
-import { coastalBatteryRange } from "@sovnation/engine-lib/game/CoastalBattery";
 import {
+  COASTAL_STRIP_WIDTH,
+  coastalBatteryRange,
+} from "@sovnation/engine-lib/game/CoastalBattery";
+import {
+  gunOn,
   inTollZone,
-  mayBeTolled,
   tollWaters,
   tollZones,
+  underCoastalGuns,
+  zonesNear,
 } from "@sovnation/engine/game/CoastalToll";
 import { Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { WaterPathFinder } from "@sovnation/engine/pathfinding/PathFinder";
 import { TOLL_DETOUR_MAX_EXTRA } from "@sovnation/engine/pathfinding/TollDetour";
+import { holdCoast } from "./util/Coast";
 import { setup } from "./util/Setup";
+import { roundTrip } from "./util/Snapshot";
 
 /**
  * SovNation coastal toll on the test world map (2000×1000). The Strait of
  * Gibraltar is two tiles wide there, at y 291–292 between x 899 and 906;
- * the Atlantic west of x 880 is open sea.
+ * the Atlantic west of x 880 is open sea, and the coast of Portugal runs down
+ * x 882–886 between y 246 and 284.
  */
 let game: Game;
 let me: Player;
@@ -31,7 +39,8 @@ const TOLL = BigInt(COASTAL_TOLL_GOLD);
 function batteryAt(owner: Player, x: number, y: number): Unit {
   const tile = game.ref(x, y);
   expect(game.isLand(tile)).toBe(true);
-  owner.conquer(tile);
+  if (!game.hasOwner(tile)) owner.conquer(tile);
+  holdCoast(game, owner, tile);
   return owner.buildUnit(UnitType.CoastalBattery, tile, {});
 }
 
@@ -47,8 +56,15 @@ function sail(ship: Unit, x: number, y: number) {
 }
 
 function inZone(battery: Unit, tile: TileRef): boolean {
-  const r = coastalBatteryRange(battery.level());
-  return game.euclideanDistSquared(battery.tile(), tile) <= r * r;
+  return tollZones(game).some(
+    (z) => z.battery === battery && inTollZone(z, game.x(tile), game.y(tile)),
+  );
+}
+
+/** The first tile of `battery`'s zone, sailing east along y from x 845. */
+function edgeOf(battery: Unit, y: number): number {
+  for (let x = 845; x < 930; x++) if (inZone(battery, game.ref(x, y))) return x;
+  throw new Error("no zone on that course");
 }
 
 describe("coastal toll", () => {
@@ -61,12 +77,81 @@ describe("coastal toll", () => {
     them = game.player("them_id");
   });
 
+  test("the zone is a thin strip along the shore its owner holds", () => {
+    const battery = batteryAt(me, 882, 270);
+    const range = coastalBatteryRange(battery.level());
+    game.executeNextTick();
+    const [zone] = tollZones(game);
+    const shore: [number, number][] = [];
+    zone.strip.forEachShore((x, y) => shore.push([x, y]));
+    expect(shore.length).toBeGreaterThan(40);
+    for (const [x, y] of shore) {
+      expect(game.owner(game.ref(x, y))).toBe(me);
+      expect((x - 882) ** 2 + (y - 270) ** 2).toBeLessThanOrEqual(range ** 2);
+    }
+    let water = 0;
+    for (let y = 270 - range - 8; y <= 270 + range + 8; y++) {
+      for (let x = 882 - range - 8; x <= 882 + range + 8; x++) {
+        const off = Math.min(
+          ...shore.map(([sx, sy]) => (sx - x) ** 2 + (sy - y) ** 2),
+        );
+        const inside =
+          game.isWater(game.ref(x, y)) && off <= COASTAL_STRIP_WIDTH ** 2;
+        expect(inTollZone(zone, x, y)).toBe(inside);
+        if (!inside) continue;
+        water++;
+        expect(zone.strip.ringAt(x, y)).toBe(Math.ceil(Math.sqrt(off)));
+      }
+    }
+    // A sliver of the disc it used to be.
+    expect(water).toBeLessThan((Math.PI * range ** 2) / 6);
+  });
+
+  test("it follows the shore as it changes hands", () => {
+    const battery = batteryAt(me, 882, 270);
+    game.executeNextTick();
+    const [zone] = tollZones(game);
+    const off = game.ref(880, 255);
+    expect(inZone(battery, off)).toBe(true);
+    expect(underCoastalGuns(game, them, off)).toBe(true);
+    expect(underCoastalGuns(game, me, off)).toBe(false);
+    // Land changes behind the coast: the very same zone.
+    them.conquer(game.ref(895, 270));
+    game.executeNextTick();
+    expect(tollZones(game)[0]).toBe(zone);
+    // The north of that coast falls: no gun fires for it any more.
+    for (let y = 243; y < 264; y++) {
+      for (let x = 880; x < 896; x++) {
+        const tile = game.ref(x, y);
+        if (game.isLand(tile)) them.conquer(tile);
+      }
+    }
+    game.executeNextTick();
+    expect(tollZones(game)[0]).not.toBe(zone);
+    expect(inZone(battery, off)).toBe(false);
+    expect(inZone(battery, game.ref(880, 270))).toBe(true);
+  });
+
+  test("the margin is counted from the strip", () => {
+    batteryAt(me, 882, 270);
+    game.executeNextTick();
+    // The shore is at x 882 there, the cape at (881, 273).
+    const edge = 882 - COASTAL_STRIP_WIDTH;
+    expect(underCoastalGuns(game, them, game.ref(edge, 270))).toBe(true);
+    const out = game.ref(edge - 4, 270);
+    expect(underCoastalGuns(game, them, out)).toBe(false);
+    expect(underCoastalGuns(game, them, out, 2)).toBe(false);
+    expect(underCoastalGuns(game, them, out, 4)).toBe(true);
+  });
+
   test("the map of squares knows every zone, and its changes", () => {
     expect(tollWaters(game).zones).toHaveLength(0);
     batteryAt(me, 903, 290);
-    // Somewhere else on land.
+    // Somewhere else on the coast.
     let x = 1200;
-    while (!game.isLand(game.ref(x, 290))) x++;
+    while (!game.isShore(game.ref(x, 290)) || !game.isLand(game.ref(x, 290))) {
+      x++;
+    }
     const battery = batteryAt(them, x, 290);
     game.executeNextTick();
     const everyZoneIsMarked = () => {
@@ -74,10 +159,10 @@ describe("coastal toll", () => {
       let far = 0;
       for (let y = 0; y < game.height(); y += 3) {
         for (let x = 0; x < game.width(); x += 3) {
-          const near = mayBeTolled(waters, x, y);
-          if (!near) far++;
-          if (waters.zones.some((z) => inTollZone(z, x, y))) {
-            expect(near).toBe(true);
+          const near = zonesNear(waters, x, y);
+          if (near.length === 0) far++;
+          for (const zone of waters.zones) {
+            if (inTollZone(zone, x, y)) expect(near).toContain(zone);
           }
         }
       }
@@ -91,13 +176,47 @@ describe("coastal toll", () => {
     game.executeNextTick();
     expect(tollZones(game)).toBe(zones);
     battery.increaseLevel();
+    holdCoast(game, them, battery.tile(), coastalBatteryRange(2));
     game.executeNextTick();
     const wider = everyZoneIsMarked();
     expect(wider).not.toBe(zones);
-    expect(wider[1].r).toBeGreaterThan(zones[1].r);
+    expect(wider[0]).toBe(zones[0]);
+    expect(wider[1].strip.survey.tiles.length).toBeGreaterThan(
+      zones[1].strip.survey.tiles.length,
+    );
     battery.delete();
     game.executeNextTick();
     expect(everyZoneIsMarked()).toHaveLength(1);
+  });
+
+  test("a saved game finds the same zones again", async () => {
+    batteryAt(me, 882, 270);
+    batteryAt(them, 903, 290);
+    game.executeNextTick();
+    const { restored } = await roundTrip(game, "world");
+    const before = tollZones(game);
+    const after = tollZones(restored);
+    expect(after).toHaveLength(2);
+    after.forEach((zone, i) => {
+      expect(zone.owner.id()).toBe(before[i].owner.id());
+      expect(zone.strip.rings).toEqual(before[i].strip.rings);
+    });
+  });
+
+  test("one gun at a time, however many batteries watch those waters", () => {
+    const north = batteryAt(me, 885, 262);
+    const south = batteryAt(me, 882, 272);
+    const ship = warshipAt(them, 880, 264);
+    game.executeNextTick();
+    expect(inZone(north, ship.tile())).toBe(true);
+    expect(inZone(south, ship.tile())).toBe(true);
+    expect(gunOn(game, ship)).toBe(north);
+    sail(ship, 880, 269);
+    expect(gunOn(game, ship)).toBe(south);
+    // Out of the strip, no gun at all; nor on a ship of its own side.
+    sail(ship, 870, 269);
+    expect(gunOn(game, ship)).toBeNull();
+    expect(gunOn(game, warshipAt(me, 880, 264))).toBeNull();
   });
 
   test("a foreign ship entering the zone pays its owner once, and loses nothing", () => {
@@ -105,67 +224,72 @@ describe("coastal toll", () => {
     const ship = warshipAt(them, 845, 291);
     game.executeNextTick();
     expect(tollZones(game)).toHaveLength(1);
+    const edge = edgeOf(battery, 291);
 
     const mine = me.gold();
     const theirs = them.gold();
-    sail(ship, 860, 291); // still outside (43 tiles off)
+    sail(ship, edge - 1, 291); // still outside
     expect(me.gold()).toBe(mine);
-    sail(ship, 866, 291); // inside: the toll
-    expect(inZone(battery, ship.tile())).toBe(true);
+    sail(ship, edge, 291); // inside: the toll
     expect(me.gold()).toBe(mine + TOLL);
-    sail(ship, 870, 291); // lingering pays nothing more
-    sail(ship, 880, 291);
+    sail(ship, edge + 1, 291); // lingering pays nothing more
+    sail(ship, edge + 2, 291);
     expect(me.gold()).toBe(mine + TOLL);
     expect(them.gold()).toBe(theirs);
 
     // Out and back in: a new passage.
-    sail(ship, 850, 291);
-    sail(ship, 866, 291);
+    sail(ship, edge - 10, 291);
+    sail(ship, edge, 291);
     expect(me.gold()).toBe(mine + 2n * TOLL);
   });
 
   test("own ships pay nothing", () => {
-    batteryAt(me, 903, 290);
+    const battery = batteryAt(me, 903, 290);
     const ship = warshipAt(me, 845, 291);
     game.executeNextTick();
     const mine = me.gold();
-    sail(ship, 866, 291);
+    sail(ship, edgeOf(battery, 291), 291);
     expect(me.gold()).toBe(mine);
   });
 
   test("overlapping batteries of one owner charge one toll", () => {
-    batteryAt(me, 903, 290);
-    batteryAt(me, 900, 289);
+    const first = batteryAt(me, 903, 290);
+    const second = batteryAt(me, 900, 289);
     const ship = warshipAt(them, 845, 291);
     game.executeNextTick();
     expect(tollZones(game)).toHaveLength(2);
     const mine = me.gold();
-    sail(ship, 866, 291);
-    sail(ship, 890, 291);
+    const edge = Math.max(edgeOf(first, 291), edgeOf(second, 291));
+    for (let x = 846; x <= edge + 2; x++) sail(ship, x, 291);
+    expect(inZone(first, ship.tile())).toBe(true);
+    expect(inZone(second, ship.tile())).toBe(true);
     expect(me.gold()).toBe(mine + TOLL);
   });
 
   test("a battery under construction or a submerged submarine charges nothing", () => {
     const battery = batteryAt(me, 903, 290);
+    game.executeNextTick();
+    const edge = edgeOf(battery, 291);
     battery.setUnderConstruction(true);
     const ship = warshipAt(them, 845, 291);
     game.executeNextTick();
     let mine = me.gold();
-    sail(ship, 866, 291);
+    sail(ship, edge, 291);
     expect(me.gold()).toBe(mine);
 
     battery.setUnderConstruction(false);
-    const sub = them.buildUnit(UnitType.Submarine, game.ref(845, 292), {
-      patrolTile: game.ref(845, 292),
+    const sub = them.buildUnit(UnitType.Submarine, game.ref(845, 291), {
+      patrolTile: game.ref(845, 291),
     });
     sub.setTargetable(false);
     game.executeNextTick();
     mine = me.gold();
-    sail(sub, 866, 292);
+    sail(sub, edge, 291);
+    expect(inZone(battery, sub.tile())).toBe(true);
     expect(me.gold()).toBe(mine);
   });
 
-  describe("automated ships", () => {
+  describe("ships on their way", () => {
     function route(owner: Player | null, from: TileRef, to: TileRef) {
       const pf = new WaterPathFinder(game);
       const path = pf.findPath(from, to, owner);
@@ -174,11 +298,11 @@ describe("coastal toll", () => {
     }
 
     test("skirt a zone on the open sea when the detour is short", () => {
-      // Off Portugal: a route down the coast, a battery on the coast.
-      const from = game.ref(850, 240);
-      const to = game.ref(850, 300);
+      // Off Portugal: a route close along the coast, a battery on it.
+      const from = game.ref(878, 225);
+      const to = game.ref(879, 296);
       const straight = route(null, from, to);
-      const battery = batteryAt(me, 884, 270);
+      const battery = batteryAt(me, 882, 270);
       game.executeNextTick();
       expect(straight.some((t) => inZone(battery, t))).toBe(true);
 
@@ -224,11 +348,11 @@ describe("coastal toll", () => {
     });
 
     test("don't skirt a zone they sail to", () => {
-      const battery = batteryAt(me, 884, 270);
+      const battery = batteryAt(me, 882, 270);
       game.executeNextTick();
-      const from = game.ref(850, 240);
+      const from = game.ref(850, 270);
       // A destination inside the zone.
-      const to = game.ref(860, 270);
+      const to = game.ref(880, 270);
       expect(inZone(battery, to)).toBe(true);
       expect(route(them, from, to)).toEqual(route(null, from, to));
     });

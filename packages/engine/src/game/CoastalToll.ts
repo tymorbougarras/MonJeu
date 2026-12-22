@@ -1,18 +1,29 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
-import { coastalBatteryRange } from "@sovnation/engine-lib/game/CoastalBattery";
+import {
+  COASTAL_STRIP_WIDTH,
+  CoastalStrip,
+  coastalBatteryRange,
+  type CoastSurvey,
+  surveyCoast,
+} from "@sovnation/engine-lib/game/CoastalBattery";
 import type { Game, Player, Unit } from "./Game";
 
 /**
- * SovNation coastal toll: a finished coastal battery is a checkpoint. A
- * foreign ship that sails into its zone earns the battery's owner a little
- * gold (EngineConfig.coastalTollGold), once per passage: zones of one owner
- * that overlap count as one, and a ship that lingers pays nothing more. The
- * ship's owner loses nothing. A submerged submarine slips through unseen.
+ * SovNation: the water under the guns of the coastal batteries. A battery's
+ * zone is a thin strip along the shore its owner holds around it
+ * (engine-lib/game/CoastalBattery.ts), the same for its guns, for its toll
+ * and for the ships that keep clear of it.
  *
- * Automated ships (trade ships, the AI's landings) steer around the zones
- * when the detour is short (pathfinding/TollDetour.ts), so a battery only
- * earns where ships have no other way: straits and canals.
+ * The toll: a finished battery is a checkpoint. A foreign ship that sails
+ * into its zone earns the battery's owner a little gold
+ * (EngineConfig.coastalTollGold), once per passage: zones of one owner that
+ * overlap count as one, and a ship that lingers pays nothing more. The ship's
+ * owner loses nothing. A submerged submarine slips through unseen.
+ *
+ * Ships steer around the zones when the detour is short
+ * (pathfinding/TollDetour.ts), so a battery only earns where they have no
+ * other way: straits and canals.
  */
 
 /** The ships that pay. */
@@ -24,113 +35,150 @@ const TOLL_SHIPS: ReadonlySet<UnitType> = new Set([
   UnitType.Submarine,
 ]);
 
-/** A finished battery's zone. */
+/** A finished battery and the water under its guns. */
 export interface TollZone {
   readonly battery: Unit;
   readonly owner: Player;
+  /** Where the battery stands. */
   readonly x: number;
   readonly y: number;
-  readonly r: number;
-  readonly r2: number;
+  readonly strip: CoastalStrip;
 }
 
 /** Where the zones lie. */
 export interface TollWaters {
-  tick: number;
   readonly zones: readonly TollZone[];
   /**
-   * The map cut in squares: 1 where a zone may reach. Most ships sail far
-   * from any zone, and learn it from one look here (mayBeTolled).
+   * The map cut in squares: the zones that reach into each. Most ships sail
+   * far from any zone, and learn it from one look here (zonesNear).
    */
-  readonly near: Uint8Array;
+  readonly near: ReadonlyMap<number, readonly TollZone[]>;
   readonly squaresAcross: number;
 }
 
 /** Side of a square of TollWaters.near, as a power of two (32 tiles). */
 const SQUARE_BITS = 5;
 
-/** False where no zone reaches (x, y); true where one may. */
-export function mayBeTolled(
+const NO_ZONES: readonly TollZone[] = [];
+
+/** The zones that may hold (x, y): none, over most of the seas. */
+export function zonesNear(
   { near, squaresAcross }: TollWaters,
   x: number,
   y: number,
-): boolean {
-  return near[(y >> SQUARE_BITS) * squaresAcross + (x >> SQUARE_BITS)] === 1;
+): readonly TollZone[] {
+  return (
+    near.get((y >> SQUARE_BITS) * squaresAcross + (x >> SQUARE_BITS)) ??
+    NO_ZONES
+  );
 }
 
-const zoneCache = new WeakMap<Game, TollWaters>();
+interface Survey extends TollWaters {
+  /** The shore around each battery, whoever holds it, by its tile and range. */
+  readonly shores: Map<string, CoastSurvey>;
+  readonly terrainVersion: number;
+}
 
-/**
- * Every finished battery's zone, in the game's unit order. Read once per
- * tick: batteries only change between moves in rare cases (a build that
- * completes, a capture), and every client sees them in the same order. The
- * very same list comes back for as long as nothing in it changes.
- */
+const zoneCache = new WeakMap<Game, Survey>();
+
+/** Every finished battery's zone, in the game's unit order. */
 export function tollZones(game: Game): readonly TollZone[] {
   return tollWaters(game).zones;
 }
 
-function sameZones(a: readonly TollZone[], b: readonly TollZone[]): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) {
-    const p = a[i];
-    const q = b[i];
-    if (
-      p.battery !== q.battery ||
-      p.owner !== q.owner ||
-      p.r !== q.r ||
-      p.x !== q.x ||
-      p.y !== q.y
-    ) {
-      return false;
-    }
-  }
-  return true;
+/** The zones as the tick found them. */
+export function tollWaters(game: Game): TollWaters {
+  return zoneCache.get(game) ?? surveyTollWaters(game);
 }
 
-export function tollWaters(game: Game): TollWaters {
-  const tick = game.ticks();
-  const cached = zoneCache.get(game);
-  if (cached !== undefined && cached.tick === tick) return cached;
+/**
+ * Reads where the zones lie. Called once, before anything moves in a tick, so
+ * that every client reads them at the same moment, a restored game included.
+ * A zone is the very same object, and so is the whole, for as long as nothing
+ * in it changes: neither its battery nor the shore its owner holds.
+ */
+export function surveyTollWaters(game: Game): TollWaters {
+  const map = game.map();
+  const terrainVersion = map.terrainVersion();
+  const known = zoneCache.get(game);
+  const sameShores = known?.terrainVersion === terrainVersion;
+  const shores = new Map<string, CoastSurvey>();
   const zones: TollZone[] = [];
+  let changed = known === undefined || !sameShores;
   for (const battery of game.units(UnitType.CoastalBattery)) {
     if (!battery.isActive() || battery.isUnderConstruction()) continue;
-    const r = coastalBatteryRange(battery.level());
     const tile = battery.tile();
+    const range = coastalBatteryRange(battery.level());
+    const key = `${tile}:${range}`;
+    const shore =
+      (sameShores ? known?.shores.get(key) : undefined) ??
+      surveyCoast(map, tile, range);
+    shores.set(key, shore);
+    const owner = battery.owner();
+    const before = known?.zones[zones.length];
+    if (
+      before !== undefined &&
+      before.battery === battery &&
+      before.owner === owner &&
+      before.strip.survey === shore &&
+      before.strip.isUpToDate(map)
+    ) {
+      zones.push(before);
+      continue;
+    }
+    changed = true;
     zones.push({
       battery,
-      owner: battery.owner(),
+      owner,
       x: game.x(tile),
       y: game.y(tile),
-      r,
-      r2: r * r,
+      strip: new CoastalStrip(map, shore, owner.smallID()),
     });
   }
-  if (cached !== undefined && sameZones(cached.zones, zones)) {
-    cached.tick = tick;
-    return cached;
+  if (known !== undefined && !changed && zones.length === known.zones.length) {
+    return known;
   }
   const squaresAcross = (game.width() >> SQUARE_BITS) + 1;
-  const squaresDown = (game.height() >> SQUARE_BITS) + 1;
-  const near = new Uint8Array(squaresAcross * squaresDown);
-  for (const { x, y, r } of zones) {
-    const x0 = Math.max(0, x - r) >> SQUARE_BITS;
-    const x1 = Math.min(game.width() - 1, x + r) >> SQUARE_BITS;
-    const y0 = Math.max(0, y - r) >> SQUARE_BITS;
-    const y1 = Math.min(game.height() - 1, y + r) >> SQUARE_BITS;
-    for (let sy = y0; sy <= y1; sy++) {
-      near.fill(1, sy * squaresAcross + x0, sy * squaresAcross + x1 + 1);
-    }
-  }
-  const next = { tick, zones, near, squaresAcross };
+  const next: Survey = {
+    zones,
+    near: squaresOf(zones, squaresAcross),
+    squaresAcross,
+    shores,
+    terrainVersion,
+  };
   zoneCache.set(game, next);
   return next;
 }
 
+function squaresOf(
+  zones: readonly TollZone[],
+  squaresAcross: number,
+): Map<number, TollZone[]> {
+  const near = new Map<number, TollZone[]>();
+  const reach = COASTAL_STRIP_WIDTH;
+  for (const zone of zones) {
+    const add = (sx: number, sy: number) => {
+      const square = sy * squaresAcross + sx;
+      const there = near.get(square);
+      if (there === undefined) near.set(square, [zone]);
+      else if (there[there.length - 1] !== zone) there.push(zone);
+    };
+    zone.strip.forEachShore((x, y) => {
+      const x0 = Math.max(0, x - reach) >> SQUARE_BITS;
+      const x1 = Math.min(squaresAcross - 1, (x + reach) >> SQUARE_BITS);
+      const y0 = Math.max(0, y - reach) >> SQUARE_BITS;
+      const y1 = (y + reach) >> SQUARE_BITS;
+      for (let sy = y0; sy <= y1; sy++) {
+        for (let sx = x0; sx <= x1; sx++) add(sx, sy);
+      }
+    });
+  }
+  return near;
+}
+
+/** Whether (x, y) lies in the water under a battery's guns. */
 export function inTollZone(zone: TollZone, x: number, y: number): boolean {
-  const dx = x - zone.x;
-  const dy = y - zone.y;
-  return dx * dx + dy * dy <= zone.r2;
+  return zone.strip.ringAt(x, y) !== 0;
 }
 
 function inWatersOf(
@@ -145,7 +193,15 @@ function inWatersOf(
   return false;
 }
 
-/** Whether a battery at war with `player` reaches `tile`, give or take `margin`. */
+/** Whether `owner`'s batteries fire on the ships of `other`. */
+function firesOn(owner: Player, other: Player): boolean {
+  return owner !== other && owner.canAttackPlayer(other, true);
+}
+
+/**
+ * Whether `tile` is under the guns of a battery at war with `player`, or
+ * within `margin` tiles of such water.
+ */
 export function underCoastalGuns(
   game: Game,
   player: Player,
@@ -155,20 +211,39 @@ export function underCoastalGuns(
   const x = game.x(tile);
   const y = game.y(tile);
   const waters = tollWaters(game);
-  if (margin === 0 && !mayBeTolled(waters, x, y)) return false;
-  for (const zone of waters.zones) {
-    const dx = x - zone.x;
-    const dy = y - zone.y;
-    const reach = zone.r + margin;
-    if (
-      dx * dx + dy * dy <= reach * reach &&
-      zone.owner !== player &&
-      zone.owner.canAttackPlayer(player, true)
-    ) {
+  const zones = margin > 0 ? waters.zones : zonesNear(waters, x, y);
+  for (const zone of zones) {
+    if (zone.strip.isNear(x, y, margin) && firesOn(zone.owner, player)) {
       return true;
     }
   }
   return false;
+}
+
+/**
+ * The battery that has `ship` in its sights: the closest of those at war with
+ * it whose water it is in. One gun at a time, however many batteries stand
+ * along that coast or face each other across a strait: ten of them close a
+ * passage no more than one does.
+ */
+export function gunOn(game: Game, ship: Unit): Unit | null {
+  const tile = ship.tile();
+  const x = game.x(tile);
+  const y = game.y(tile);
+  let best: Unit | null = null;
+  let bestDist = Infinity;
+  for (const zone of zonesNear(tollWaters(game), x, y)) {
+    if (!inTollZone(zone, x, y) || !zone.battery.isActive()) continue;
+    const dx = zone.x - x;
+    const dy = zone.y - y;
+    const dist = dx * dx + dy * dy;
+    // Ties go to the first, in the game's unit order.
+    if (dist < bestDist && firesOn(zone.owner, ship.owner())) {
+      best = zone.battery;
+      bestDist = dist;
+    }
+  }
+  return best;
 }
 
 /**
@@ -178,8 +253,7 @@ export function underCoastalGuns(
 export function chargeCoastalToll(game: Game, ship: Unit): void {
   if (!TOLL_SHIPS.has(ship.type())) return;
   const waters = tollWaters(game);
-  const { zones } = waters;
-  if (zones.length === 0) return;
+  if (waters.zones.length === 0) return;
   if (ship.type() === UnitType.Submarine && !ship.isTargetable()) return;
   const to: TileRef = ship.tile();
   const from: TileRef = ship.lastTile();
@@ -187,7 +261,8 @@ export function chargeCoastalToll(game: Game, ship: Unit): void {
   const shipOwner = ship.owner();
   const tx = game.x(to);
   const ty = game.y(to);
-  if (!mayBeTolled(waters, tx, ty)) return;
+  const zones = zonesNear(waters, tx, ty);
+  if (zones.length === 0) return;
   const fx = game.x(from);
   const fy = game.y(from);
   for (let i = 0; i < zones.length; i++) {
@@ -200,7 +275,7 @@ export function chargeCoastalToll(game: Game, ship: Unit): void {
     }
     if (earlier) continue;
     // Already inside these waters: it paid on the way in.
-    if (inWatersOf(zones, zone.owner, fx, fy)) continue;
+    if (inWatersOf(zonesNear(waters, fx, fy), zone.owner, fx, fy)) continue;
     zone.owner.addGold(
       game.config().coastalTollGold(zone.owner),
       zone.battery.tile(),
