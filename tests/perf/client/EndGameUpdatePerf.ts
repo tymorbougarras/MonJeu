@@ -157,6 +157,8 @@ function createGlStub() {
     armyTick: noop("armyTick"),
     setFrontHover: noop("setFrontHover"),
     setCoastalBatteries: noop("setCoastalBatteries"),
+    updateGunWaters: noop("updateGunWaters"),
+    setGunShips: noop("setGunShips"),
     updateSpiralRibbons: noop("updateSpiralRibbons"),
   };
   return {
