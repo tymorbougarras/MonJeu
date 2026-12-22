@@ -715,10 +715,10 @@ export class NationStrikeBehavior {
       if (target === this.player || !this.isPrey(t, target)) {
         continue;
       }
-      // By land it needs no fleet.
-      if (this.player.sharesBorderWith(target)) continue;
       const coast = this.nearestCoast(target, sea, carrier.tile());
       if (coast === null) continue;
+      // By land it needs no fleet. Asked last: it walks our whole border.
+      if (this.player.sharesBorderWith(target)) continue;
       const far = Math.sqrt(
         this.game.euclideanDistSquared(coast, carrier.tile()),
       );

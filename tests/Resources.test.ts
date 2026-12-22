@@ -8,6 +8,7 @@ import {
   fullResourceRegions,
   inArea,
   RESOURCE_TYPES,
+  boxMeetsRegion,
   resourceAreaAt,
   resourceRegionAt,
   RESOURCES,
@@ -98,6 +99,38 @@ describe("regional resources", () => {
           );
         }
       }
+    }
+  });
+
+  test("a box that meets no region with room holds no tile of one", () => {
+    for (const type of RESOURCE_TYPES) {
+      const { regions } = RESOURCES[type];
+      const full = new Set([0]);
+      const met = { open: 0, shut: 0 };
+      for (let x = 0; x < 200; x += 20) {
+        for (let y = 0; y < 200; y += 20) {
+          const box = { minX: x, minY: y, maxX: x + 19, maxY: y + 19 };
+          const areas = new Set<number>();
+          for (let i = 0; i < 400; i++) {
+            const tile = game.ref(x + (i % 20), y + Math.floor(i / 20));
+            areas.add(resourceAreaAt(game, type, tile));
+          }
+          areas.delete(-1);
+          const meets = boxMeetsRegion(game, type, box, new Set());
+          if (areas.size > 0) expect(meets).toBe(true);
+          met[meets ? "open" : "shut"]++;
+          areas.delete(0);
+          if (areas.size > 0) {
+            expect(boxMeetsRegion(game, type, box, full)).toBe(true);
+          }
+        }
+      }
+      // It does leave most of the world out.
+      expect(met.open).toBeGreaterThan(0);
+      expect(met.shut).toBeGreaterThan(met.open);
+      const all = new Set(regions.map((_, i) => i));
+      const world = { minX: 0, minY: 0, maxX: 199, maxY: 199 };
+      expect(boxMeetsRegion(game, type, world, all)).toBe(false);
     }
   });
 

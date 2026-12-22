@@ -155,7 +155,7 @@ const diplomacies = new WeakMap<
 // Reusable buffers for hot loops. The simulation is single-threaded and these
 // are fully consumed before any re-entrant call, so sharing is safe.
 const NEIGHBOR_SCRATCH: TileRef[] = [0, 0, 0, 0];
-const UNITS_SCRATCH: Unit[] = [];
+const NO_UNITS: readonly Unit[] = [];
 const TYPE_SET_SCRATCH = new Set<UnitType>();
 // N, S, W, E — the sampling directions used by shoreReachableNeighbors().
 const SHORE_DIRECTIONS_DX = [0, 0, -1, 1];
@@ -197,9 +197,10 @@ export class PlayerImpl implements Player {
 
   public _units: Unit[] = [];
   /** Bumped on every change that can alter a per-type answer over _units: add, remove, ownership
-   *  transfer, level-up, construction toggle (see UnitImpl). Keys the three memos below. */
+   *  transfer, level-up, construction toggle (see UnitImpl). Keys the memos below. */
   public _myUnitsVersion = 0;
-  private myUnitsMemo = new Map<UnitType, { version: number; list: Unit[] }>();
+  private unitsByType = new Map<UnitType, Unit[]>();
+  private unitsByTypeVersion = -1;
   private myUnitCountMemo = new Map<
     UnitType,
     { version: number; count: number }
@@ -544,54 +545,56 @@ export class PlayerImpl implements Player {
       return this._units;
     }
 
-    // Hot path. Matches are gathered into a reusable scratch buffer and
-    // copied out with an exact-size slice, so each call allocates exactly
-    // one right-sized result array. Fixed-arity parameters (rather than a
-    // rest parameter) avoid allocating an argument array per call.
-    const scratch = UNITS_SCRATCH;
-    let n = 0;
-
     if (Array.isArray(first)) {
       const types = first as readonly UnitType[];
-      if (types.length === 0) {
-        return this._units;
-      }
-      const ts = TYPE_SET_SCRATCH;
-      ts.clear();
-      for (const t of types) {
-        ts.add(t);
-      }
-      for (const u of this._units) {
-        if (ts.has(u.type())) scratch[n++] = u;
-      }
-    } else if (second === undefined) {
-      // Single-type queries repeat heavily (warship heal, nation ship tracking,
-      // troop caps): memoised on the per-player units version; hits hand out a copy.
-      const memo = this.myUnitsMemo.get(first as UnitType);
-      if (memo !== undefined && memo.version === this._myUnitsVersion) {
-        return memo.list.slice();
-      }
-      for (const u of this._units) {
-        if (u.type() === first) scratch[n++] = u;
-      }
-      const list = scratch.slice(0, n);
-      this.myUnitsMemo.set(first as UnitType, {
-        version: this._myUnitsVersion,
-        list,
-      });
-      return list.slice();
-    } else if (third === undefined) {
-      for (const u of this._units) {
-        const t = u.type();
-        if (t === first || t === second) scratch[n++] = u;
-      }
-    } else {
-      for (const u of this._units) {
-        const t = u.type();
-        if (t === first || t === second || t === third) scratch[n++] = u;
-      }
+      if (types.length === 0) return this._units;
+      return this.collectUnits(types, []);
     }
-    return scratch.slice(0, n);
+    const type = first as UnitType;
+    if (second === undefined) return this.unitsOfType(type).slice();
+    return this.collectUnits(
+      third === undefined ? [type, second] : [type, second, third],
+      [],
+    );
+  }
+
+  /**
+   * Its units of a type, in the order of _units. The list is the memo itself:
+   * to read at once, never to keep or change. One walk over _units per change
+   * of it serves every type: nations, ports and ships ask for a dozen of them,
+   * and a large country's trains and shells change the list all the time.
+   */
+  unitsOfType(type: UnitType): readonly Unit[] {
+    if (this.unitsByTypeVersion !== this._myUnitsVersion) {
+      for (const list of this.unitsByType.values()) list.length = 0;
+      for (const u of this._units) {
+        const list = this.unitsByType.get(u.type());
+        if (list === undefined) this.unitsByType.set(u.type(), [u]);
+        else list.push(u);
+      }
+      this.unitsByTypeVersion = this._myUnitsVersion;
+    }
+    return this.unitsByType.get(type) ?? NO_UNITS;
+  }
+
+  /** Adds its units of `types` to `out`, in the order of _units. */
+  collectUnits(types: readonly UnitType[], out: Unit[]): Unit[] {
+    let only: readonly Unit[] = NO_UNITS;
+    for (const type of types) {
+      const list = this.unitsOfType(type);
+      if (list.length === 0 || list === only) continue;
+      if (only.length > 0) {
+        // Two types or more: their order is that of the whole list.
+        const wanted = TYPE_SET_SCRATCH;
+        wanted.clear();
+        for (const t of types) wanted.add(t);
+        for (const u of this._units) if (wanted.has(u.type())) out.push(u);
+        return out;
+      }
+      only = list;
+    }
+    for (const u of only) out.push(u);
+    return out;
   }
 
   private numUnitsConstructed: Partial<Record<UnitType, number>> = {};
@@ -620,11 +623,7 @@ export class PlayerImpl implements Player {
       return memo.count;
     }
     let total = 0;
-    for (const unit of this._units) {
-      if (unit.type() === type) {
-        total += unit.level();
-      }
-    }
+    for (const unit of this.unitsOfType(type)) total += unit.level();
     this.myUnitCountMemo.set(type, {
       version: this._myUnitsVersion,
       count: total,
@@ -639,13 +638,11 @@ export class PlayerImpl implements Player {
       return memo.owned;
     }
     let total = 0;
-    for (const unit of this._units) {
-      if (unit.type() === type) {
-        if (unit.isUnderConstruction() && !unit.isConverting()) {
-          total++;
-        } else {
-          total += unit.level();
-        }
+    for (const unit of this.unitsOfType(type)) {
+      if (unit.isUnderConstruction() && !unit.isConverting()) {
+        total++;
+      } else {
+        total += unit.level();
       }
     }
     this.myUnitsOwnedMemo.set(type, {
@@ -2291,7 +2288,8 @@ export class PlayerImpl implements Player {
     this._borderTiles = new TileSet(s.borderTiles);
     this._units = s.units.map((u) => r.unit(u));
     this._myUnitsVersion = s.unitsVersion;
-    this.myUnitsMemo = new Map();
+    this.unitsByType = new Map();
+    this.unitsByTypeVersion = -1;
     this.myUnitCountMemo = new Map();
     this.myUnitsOwnedMemo = new Map();
     this.pastOutgoingAllianceRequests = s.pastOutgoingAllianceRequests.map(
