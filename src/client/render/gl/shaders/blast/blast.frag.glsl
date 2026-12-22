@@ -6,6 +6,7 @@ precision highp float;
 // it breaks up into pixels. Output is premultiplied (alpha 0 adds light).
 
 uniform float uPixel; // side of one drawn pixel, in tiles
+uniform float uCell; // side of a cell of what is redrawn for afar, in tiles
 uniform float uDetail; // 0 on the lowest quality: no clouds of dust
 
 in vec2 vWorld;
@@ -17,6 +18,7 @@ flat in float vAge;
 flat in float vLife;
 flat in float vAngle;
 flat in vec3 vTint;
+flat in float vFar;
 out vec4 fragColor;
 
 #include_ramp
@@ -293,6 +295,33 @@ vec4 nova(vec2 p, float d) {
   return o;
 }
 
+// ---- 13: seen from afar, hardly there up close: wide quiet ripples round a
+// place that stays clear. vAngle: the share of the size left clear ----
+vec4 beacon(vec2 p, float d) {
+  float r = length(p);
+  if (r < vAngle || r > 1.0) return vec4(0.0);
+  // The farther the camera, the plainer it gets.
+  float far = clamp(log2(uPixel * 2.0) / 2.5, 0.0, 1.0);
+  float px = uPixel / vSize;
+  float out01 = (r - vAngle) / (1.0 - vAngle);
+  float edge = smoothstep(0.0, 0.18, out01) * (1.0 - smoothstep(0.45, 1.0, out01));
+  float whole = smoothstep(0.0, 0.08, vLife) * (1.0 - smoothstep(0.7, 1.0, vLife));
+  vec3 tint = mix(vTint, vec3(1.0), 0.35);
+  vec4 o = vec4(0.0);
+  for (int i = 0; i < 3; i++) {
+    float t = vAge / 2.6 - float(i) / 3.0;
+    if (t < 0.0) continue;
+    float behind = vAngle + fract(t) * (1.0 - vAngle) * 1.3 - r;
+    if (behind < 0.0 || behind > 0.3) continue;
+    float a = (1.0 - behind / 0.3) * edge * whole;
+    // Three flat steps, no grain: it must not catch the eye.
+    float veil = ceil(a * 3.0 - 0.15) / 3.0;
+    o = over(solid(tint, max(veil, 0.0) * mix(0.07, 0.13, far)), o);
+    if (behind < px) o = over(solid(tint, a * mix(0.18, 0.38, far)), o);
+  }
+  return o;
+}
+
 // ---- 6: an atom bomb's dome: a half globe of fire on the ground, plates
 // of ash closing over it, then a bank of smoke rolling out from its foot ----
 vec4 dome(vec2 p, float d) {
@@ -551,6 +580,54 @@ vec4 canopy(vec2 p, float d) {
   return vec4(0.0);
 }
 
+// The same from afar, where a globe would be a sweet: a parachute as one draws
+// it, dome, ropes and man, in its own fine cells, sinking to its shadow.
+// Half of it, 7 cells of 3 bits a row, from the top: 1 ink, 2 the country's
+// colour, 3 white, 4 rope, 5 the man.
+const int CHUTE[16] = int[16](
+  585, 5842, 42706, 337618, 337618, 337618, 333514, 266945,
+  131328, 16640, 2080, 32, 13, 13, 13, 8);
+const float FAR_HEIGHT = 7.0; // cells it still has to come down
+vec4 farCanopy(ivec2 c, float d) {
+  float k = vLife;
+  float fall = clamp(k / 0.74, 0.0, 1.0);
+  float down = smoothstep(0.74, 0.84, k);
+  if (smoothstep(0.9, 1.0, k) > d) return vec4(0.0);
+  vec3 ink = mix(vTint * 0.25, vec3(0.07, 0.05, 0.1), 0.5);
+  int r = c.y - int(round(FAR_HEIGHT * (1.0 - fall)));
+  // The dome swings over the man; once down, it sinks beside him.
+  float swing = sin(vAge * 2.3 + vSeed * 40.0) * 1.7 * (1.0 - down * 0.8);
+  int row = 15 - r;
+  int x = c.x;
+  if (row >= 0 && row < 12) {
+    float up = float(r - 3) / 12.0;
+    x -= int(round(swing * up + down * 6.0));
+    if (down > 0.0) {
+      // Air goes out of it: flatter, no more ropes.
+      row = 7 - int(float(r) / max(0.3, 1.0 - down * 0.7));
+      if (r < 0 || row < 0) row = -1;
+    }
+    float open = smoothstep(0.0, 0.07, k);
+    x = int(round(float(x) / max(open, 0.3)));
+  }
+  if (row >= 0 && row < 16 && abs(x) < 7) {
+    int what = (CHUTE[row] >> (3 * abs(x))) & 7;
+    if (what == 1) return solid(ink, 1.0);
+    if (what == 4) return solid(vec3(0.93, 0.9, 0.84), 0.85);
+    if (what == 5) return solid(row == 12 ? mix(vTint, vec3(1.0), 0.35) : vTint * 0.7, 1.0);
+    if (what > 1) {
+      vec3 cloth = what == 2 ? vTint : vec3(1.0, 0.97, 0.9);
+      float lit = float(-x) * 0.09 + float(4 - row) * 0.1;
+      cloth *= lit > 0.45 ? 1.2 : lit > -0.05 ? 1.0 : lit > -0.45 ? 0.84 : 0.68;
+      return solid(min(cloth, vec3(1.0)), 1.0);
+    }
+  }
+  // Its shadow on the ground, wider and darker as it nears.
+  vec2 s = vec2(c) / vec2(2.5 + 2.5 * fall, 1.3);
+  if (dot(s, s) < 1.0) return solid(vec3(0.04, 0.03, 0.07), 0.25 + 0.2 * fall);
+  return vec4(0.0);
+}
+
 vec3 water(float shade) {
   if (shade > 0.72) return vec3(0.98, 0.99, 1.0);
   if (shade > 0.5) return vec3(0.82, 0.91, 0.97);
@@ -663,6 +740,14 @@ vec4 slick(vec2 p, float d) {
 }
 
 void main() {
+  if (vFar > 0.5) {
+    vec2 at = floor(vCenter / uCell + 0.5);
+    ivec2 own = ivec2(floor(vWorld / uCell - at + 0.5));
+    vec4 f = farCanopy(ivec2(own.x, -own.y), bayer(own));
+    if (f.a <= 0.0) discard;
+    fragColor = f;
+    return;
+  }
   ivec2 cell = ivec2(floor(vWorld / uPixel));
   vec2 w = (vec2(cell) + 0.5) * uPixel;
   vec2 p = (w - vCenter) / vSize;
@@ -681,7 +766,8 @@ void main() {
   else if (vKind < 9.5) c = omen(p, d);
   else if (vKind < 10.5) c = canopy(p, d);
   else if (vKind < 11.5) c = column(p, d);
-  else c = slick(p, d);
+  else if (vKind < 12.5) c = slick(p, d);
+  else c = beacon(p, d);
   if (c.a <= 0.0 && max(c.r, max(c.g, c.b)) <= 0.0) discard;
   fragColor = c;
 }

@@ -1027,6 +1027,8 @@ export function planeFalls(
       life: between(k, 5, 6.5),
       delay: 0.35 + i * 0.4,
       color,
+      // From afar, one man; from farther, none.
+      angle: 2 + i * 1.2,
     });
   }
   ropeOfSmoke(k, fall, 24 + length * 4);
@@ -1159,10 +1161,11 @@ export function beachLanding(
   k.blast({
     kind: BlastKind.Nova,
     ...ashore(0, length * 0.5),
-    size: length * 1.9,
+    size: length * 1.5,
     life: 1.6,
     delay: 0.15,
     color,
+    angle: 1,
   });
   rollOut(k, x, y, 24, reach, Ramp.Foam);
   // The men, wave after wave, each man a dot of his country's colour with

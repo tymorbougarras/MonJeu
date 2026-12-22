@@ -9,6 +9,8 @@ layout(location = 3) in vec4 aTint;   // the country's colour; a: pace
 
 uniform mat3 uCamera;
 uniform float uNow; // s
+uniform float uZoom; // CSS pixels a tile
+uniform float uCell; // tiles
 
 out vec2 vWorld;          // tiles
 flat out vec2 vCenter;
@@ -19,6 +21,10 @@ flat out float vAge;      // s, at the blast's own pace
 flat out float vLife;     // 0..1
 flat out float vAngle;
 flat out vec3 vTint;
+flat out float vFar;      // 1: drawn as it is from afar
+
+// Under this zoom a canopy is a round dot: it gets its other look.
+const float CANOPY_NEAR = 4.4;
 
 // What the quad covers around the centre, in sizes: left/right, up, down.
 vec3 reach(float kind) {
@@ -34,7 +40,8 @@ vec3 reach(float kind) {
   if (kind < 9.5) return vec3(1.0, 3.2, 1.0);    // omen
   if (kind < 10.5) return vec3(2.8, 1.6, 3.1);   // canopy
   if (kind < 11.5) return vec3(2.0, 2.7, 1.0);   // column
-  return vec3(1.0, 0.8, 0.8);                    // slick
+  if (kind < 12.5) return vec3(1.0, 0.8, 0.8);   // slick
+  return vec3(1.0, 1.0, 1.0);                    // beacon
 }
 
 void main() {
@@ -48,11 +55,21 @@ void main() {
   vSeed = aAt.w;
   vCenter = aAt.xy;
   vWorld = vec2(0.0);
+  vFar = 0.0;
   if (vLife < 0.0 || vLife >= 1.0) {
     gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
     return;
   }
   vec3 r = reach(vKind) * vSize;
+  if (vKind > 9.5 && vKind < 10.5 && uZoom < CANOPY_NEAR) {
+    // aWhat.w: the zoom from which there is room for this one.
+    if (uZoom < vAngle) {
+      gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
+      return;
+    }
+    vFar = 1.0;
+    r = vec3(16.0, 26.0, 3.0) * uCell;
+  }
   vWorld = aAt.xy + vec2(mix(-r.x, r.x, aCorner.x), mix(-r.y, r.z, aCorner.y));
   vec3 clip = uCamera * vec3(vWorld, 1.0);
   gl_Position = vec4(clip.xy, 0.0, 1.0);

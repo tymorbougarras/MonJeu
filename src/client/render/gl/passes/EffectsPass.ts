@@ -141,16 +141,14 @@ export class EffectsPass {
 
   /** What lies on the water, under the ships. */
   drawLow(cameraMatrix: Float32Array, zoom: number): void {
-    const pixel = effectPixel(zoom);
-    this.blasts?.draw(cameraMatrix, pixel, this.allowed.detail, true);
+    this.blasts?.draw(cameraMatrix, zoom, this.allowed.detail, true);
   }
 
   /** `view`: what is on screen, tiles. `zoom`: screen pixels a tile. */
   draw(cameraMatrix: Float32Array, view: EffectView, zoom: number): void {
     this.director.setView(view, zoom);
-    const pixel = effectPixel(zoom);
-    this.blasts?.draw(cameraMatrix, pixel, this.allowed.detail, false);
-    this.particles?.draw(cameraMatrix, pixel);
+    this.blasts?.draw(cameraMatrix, zoom, this.allowed.detail, false);
+    this.particles?.draw(cameraMatrix, effectPixel(zoom));
   }
 
   dispose(): void {

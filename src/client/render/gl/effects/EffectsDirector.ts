@@ -35,7 +35,7 @@ import type { Blast } from "../passes/BlastPass";
 import { type Particle, Ramp } from "../passes/ParticlePass";
 import { type Drawn, drawnSize, smoothHeading } from "../units/UnitLooks";
 import { Ending, type Wreck } from "../units/Wrecks";
-import { FLIES_ON, paradrop } from "./airborne";
+import { BEACON, dropBeacon, FLIES_ON, paradrop } from "./airborne";
 import {
   advance,
   battle,
@@ -286,8 +286,8 @@ export class EffectsDirector {
   /** Bombs announced and still in the air. */
   private readonly coming = new Set<number>();
   private shows: Show[] = [];
-  /** When the last planes dropped their men. */
-  private drops: number[] = [];
+  /** When and where the last planes dropped their men. */
+  private drops: { tick: number; x: number; y: number }[] = [];
   private ticks = 0;
   private units: ReadonlyMap<number, UnitState> = new Map();
   /** What stands on each tile and can fire or launch, found when needed. */
@@ -485,7 +485,9 @@ export class EffectsDirector {
       if (d.unitType === UT_MIRV_WARHEAD && d.reachedTarget) {
         this.countWarhead(x, y);
       }
-      if (this.sees(x, y, (reach ?? 6) * 2.5)) this.death(d, x, y, reach);
+      const wide =
+        d.unitType === UT_TRANSPORT_PLANE ? BEACON : (reach ?? 6) * 2.5;
+      if (this.sees(x, y, wide)) this.death(d, x, y, reach);
     }
   }
 
@@ -564,11 +566,15 @@ export class EffectsDirector {
     heading: number,
     color: Rgb,
   ): void {
-    this.drops = this.drops.filter((tick) => this.ticks - tick < DROP_TICKS);
+    this.drops = this.drops.filter((o) => this.ticks - o.tick < DROP_TICKS);
     const drawn = drawnSize(d.unitType, this.zoom);
     const { length: crowd } = this.drops;
-    paradrop(this.kitchen, x, y, heading, drawn, color, crowd);
-    this.drops.push(this.ticks);
+    paradrop(this.kitchen, x, y, heading, drawn, color, crowd, this.zoom);
+    // Several planes on one place share their ripples.
+    if (this.drops.every((o) => Math.hypot(o.x - x, o.y - y) > BEACON / 2)) {
+      dropBeacon(this.kitchen, x, y, color);
+    }
+    this.drops.push({ tick: this.ticks, x, y });
     this.out.wreck({
       type: d.unitType,
       ending: Ending.Leaves,

@@ -5,6 +5,7 @@
  */
 
 import { withRamps } from "../effects/ramp";
+import { effectPixel, farCell } from "../utils/EffectPixel";
 import { createProgram } from "../utils/GlUtils";
 
 import fragSrc from "../shaders/blast/blast.frag.glsl?raw";
@@ -37,6 +38,8 @@ export enum BlastKind {
   Column = 11,
   /** Oil on the water, burning at its edges. */
   Slick = 12,
+  /** Wide, pale ripples round a place: a sign for those who look from afar. */
+  Beacon = 13,
 }
 
 export interface Blast {
@@ -53,7 +56,8 @@ export interface Blast {
   /**
    * For a Nova, 1 leaves it hollow; for an Omen, 1 is its last instant; for
    * a Column, how much fire there is in it; for a Slick, the way the ship
-   * pointed.
+   * pointed; for a Beacon, the share of its size that stays clear; for a
+   * Canopy, the zoom from which there is room for it on screen.
    */
   angle?: number;
   /** For a Ground blast, the red is how brightly it lights the land around. */
@@ -77,6 +81,8 @@ export class BlastPass {
   private uNow: WebGLUniformLocation | null;
   private uPixel: WebGLUniformLocation | null;
   private uDetail: WebGLUniformLocation | null;
+  private uZoom: WebGLUniformLocation | null;
+  private uCell: WebGLUniformLocation | null;
   private vao: WebGLVertexArrayObject;
   private buf: WebGLBuffer;
   private quad: WebGLBuffer;
@@ -97,6 +103,8 @@ export class BlastPass {
     this.uNow = gl.getUniformLocation(this.program, "uNow");
     this.uPixel = gl.getUniformLocation(this.program, "uPixel");
     this.uDetail = gl.getUniformLocation(this.program, "uDetail");
+    this.uZoom = gl.getUniformLocation(this.program, "uZoom");
+    this.uCell = gl.getUniformLocation(this.program, "uCell");
     this.vao = gl.createVertexArray()!;
     gl.bindVertexArray(this.vao);
     this.quad = gl.createBuffer()!;
@@ -142,12 +150,12 @@ export class BlastPass {
   }
 
   /**
-   * `detail` false leaves out the dust (lowest quality). `low`: only what lies
+   * `zoom`: CSS pixels a tile. `detail` false leaves out the dust (lowest quality). `low`: only what lies
    * on the water, under the ships; without it, all the rest.
    */
   draw(
     cameraMatrix: Float32Array,
-    pixel: number,
+    zoom: number,
     detail: boolean,
     low: boolean,
   ): void {
@@ -184,7 +192,9 @@ export class BlastPass {
     gl.useProgram(this.program);
     gl.uniformMatrix3fv(this.uCamera, false, cameraMatrix);
     gl.uniform1f(this.uNow, now);
-    gl.uniform1f(this.uPixel, pixel);
+    gl.uniform1f(this.uPixel, effectPixel(zoom));
+    gl.uniform1f(this.uZoom, zoom);
+    gl.uniform1f(this.uCell, farCell(zoom));
     gl.uniform1f(this.uDetail, detail ? 1 : 0);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindVertexArray(this.vao);
@@ -214,6 +224,7 @@ export class BlastPass {
 /** Ground effects under the rest, clouds over everything; under zero, what
  *  ships float on. */
 const LAYER: Record<BlastKind, number> = {
+  [BlastKind.Beacon]: -3,
   [BlastKind.Slick]: -2,
   [BlastKind.Whirl]: -1,
   [BlastKind.Omen]: 0,
