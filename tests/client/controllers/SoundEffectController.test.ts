@@ -876,12 +876,16 @@ describe("SoundEffectController", () => {
     });
 
     it("lets two wonders greet me one after the other", () => {
+      // The one between them is somebody else's, out of view.
       const both = (held: boolean) =>
         step([], {
-          [GameUpdateType.Wonder]: [0, 1].map((wonder) => ({
-            ...{ wonder, tile: 100, owner: 1, before: 1, since: 0, held },
-          })),
+          [GameUpdateType.Wonder]: [
+            { wonder: 0, tile: 100, owner: 1, before: 1, since: 0, held },
+            { wonder: 9, tile: 900, owner: 2, before: 2, since: 0, held },
+            { wonder: 1, tile: 100, owner: 1, before: 1, since: 0, held },
+          ],
         });
+      far.add(900);
       both(false);
       for (let i = 0; i < 30; i++) step();
       both(true);

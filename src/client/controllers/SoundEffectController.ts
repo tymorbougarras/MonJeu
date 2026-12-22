@@ -503,11 +503,10 @@ export class SoundEffectController implements Controller {
           this.heard("wonder/lost", u.tile, news);
         }
       } else if (u.held && !was) {
-        this.greetings.push({
-          cue: GREETINGS[u.wonder],
-          tile: u.tile,
-          source: mine ? news : { size: WONDER_SIZE },
-        });
+        const source = mine ? news : { size: WONDER_SIZE };
+        if (this.ear.at(u.tile, source) === null) continue;
+        const cue = GREETINGS[u.wonder];
+        this.greetings.push({ cue, tile: u.tile, source });
       }
     }
     // Two of them don't sing over each other.
