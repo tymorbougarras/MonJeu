@@ -190,7 +190,8 @@ export function openTheIce(
   target: Player,
   random: PseudoRandom,
 ): boolean {
-  if (!mg.config().seasons()) return false;
+  // Its fleet is on its way to a landing: that comes first.
+  if (!mg.config().seasons() || player.landing !== null) return false;
   const free = (u: Unit) =>
     u.isActive() &&
     !u.isUnderConstruction() &&
@@ -207,7 +208,14 @@ export function openTheIce(
     });
     return tiles;
   };
-  const closest = closestTwoTiles(mg, shores(player), shores(target));
+  // From a shore in the ice, no boat would leave for theirs anyway.
+  const open = (shore: TileRef) =>
+    mg.neighbors(shore).some((t) => mg.isWater(t) && !mg.isClosedWater(t));
+  const closest = closestTwoTiles(
+    mg,
+    shores(player).filter(open),
+    shores(target),
+  );
   if (closest === null) return false;
   const off = mg.neighbors(closest.y).find((t) => mg.isSolidIce(t));
   if (off === undefined) return false;
@@ -219,7 +227,14 @@ export function openTheIce(
     );
   });
   if (sent) return false;
-  const ship = ships.find((u) => cutOffByIce(mg, u.tile(), off));
+  const ship = ships.find((u) => {
+    const sea = mg.getWaterComponent(u.tile());
+    return (
+      sea !== null &&
+      mg.hasWaterComponent(closest.x, sea) &&
+      cutOffByIce(mg, u.tile(), off)
+    );
+  });
   if (ship === undefined) return false;
   mg.addExecution(new MoveWarshipExecution(player, [ship.id()], off));
   return true;

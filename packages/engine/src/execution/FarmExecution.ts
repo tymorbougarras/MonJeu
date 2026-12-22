@@ -62,6 +62,8 @@ export class FarmExecution implements Execution {
     this.active = s.active;
     this.mg = r.game;
     this.farm = r.unit(s.farm);
+    // The constructor did not run: looked up again at the next tick.
+    this.day = -1;
   }
 }
 

@@ -1,5 +1,6 @@
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
+  Difficulty,
   PlayerInfo,
   PlayerType,
   UnitType,
@@ -29,10 +30,13 @@ import {
   WORLD_EVENTS,
   WorldEventKind,
 } from "@sovnation/engine-lib/game/WorldEvents";
+import { AircraftCarrierExecution } from "@sovnation/engine/execution/air/AircraftCarrierExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { FarmExecution } from "@sovnation/engine/execution/FarmExecution";
+import { MoveWarshipExecution } from "@sovnation/engine/execution/MoveWarshipExecution";
 import { SeasonExecution } from "@sovnation/engine/execution/SeasonExecution";
 import { TransportShipExecution } from "@sovnation/engine/execution/TransportShipExecution";
+import { WarshipExecution } from "@sovnation/engine/execution/WarshipExecution";
 import { WorldEventsExecution } from "@sovnation/engine/execution/WorldEventsExecution";
 import type { Game, Player } from "@sovnation/engine/game/Game";
 import { worldEvents } from "@sovnation/engine/game/WorldEventState";
@@ -407,6 +411,60 @@ describe("a drought", () => {
     expect(them.numTilesOwned()).toBeLessThan(theirs);
   });
 
+  test("no warship or carrier sails over the river bed", () => {
+    const river = tileNear(game, ...MISSISSIPPI, isRiver);
+    const gulf = tileNear(
+      game,
+      -90,
+      27,
+      (t) => game.isOcean(t) && game.magnitude(t) > 3,
+    );
+    expect(game.joinedInSummer(river, gulf)).toBe(true);
+    const launch = (type: UnitType, at: TileRef) => {
+      const ship = me.buildUnit(type, at, { patrolTile: at } as never);
+      game.addExecution(
+        type === UnitType.Warship
+          ? new WarshipExecution(ship)
+          : new AircraftCarrierExecution(ship),
+      );
+      return ship;
+    };
+    const carrier = launch(UnitType.AircraftCarrier, river);
+    const e = rage(WorldEventKind.Drought, river);
+    const stuck = launch(UnitType.Warship, river);
+    const sent = launch(UnitType.Warship, gulf);
+    executeTicks(game, 2);
+    const ships = [carrier, stuck, sent];
+    expect(ships.map((s) => game.isDryBed(s.tile()))).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    for (const [ship, to] of [
+      [carrier, gulf],
+      [stuck, gulf],
+      [sent, river],
+    ] as const) {
+      game.addExecution(new MoveWarshipExecution(me, [ship.id()], to));
+    }
+    const from = ships.map((s) => s.tile());
+    while (game.ticks() < e.endAt - 1) {
+      expect(heard(1)).not.toContain("me_id:events_display.ships_freed");
+      expect(carrier.tile()).toBe(from[0]);
+      expect(stuck.tile()).toBe(from[1]);
+      expect(game.isDryBed(sent.tile())).toBe(false);
+    }
+    expect(sent.tile()).not.toBe(from[2]);
+    // The water is back: on they go.
+    let closest = Infinity;
+    for (let i = 0; i < 250; i++) {
+      game.executeNextTick();
+      closest = Math.min(closest, game.manhattanDist(stuck.tile(), gulf));
+    }
+    expect(game.manhattanDist(carrier.tile(), gulf)).toBeLessThan(3);
+    expect(closest).toBeLessThan(20);
+  });
+
   test("lasts through a save", async () => {
     const river = tileNear(game, ...MISSISSIPPI, isRiver);
     const e = rage(WorldEventKind.Drought, river);
@@ -574,6 +632,15 @@ describe("the harvest", () => {
       expect(gained(me, 6)).toBe(gold);
       expect(gained(me, 6)).toBe(0);
     }
+  });
+
+  test("is paid in a game resumed", async () => {
+    const { day } = farm(me, 2, 47);
+    wait(day, 5);
+    const again = await resumed(game);
+    const before = again.player("me_id").gold();
+    executeTicks(again, 10);
+    expect(Number(again.player("me_id").gold() - before)).toBe(HARVEST_GOLD);
   });
 
   test("goes to whoever holds the farm that day", () => {
@@ -779,6 +846,22 @@ describe("the screen", () => {
     expect(wet(until - 1)).toBe(true);
     expect(wet(until)).toBe(false);
   });
+});
+
+test("a game can be saved while people choose where to start", async () => {
+  const spawning = await setupSeasons(
+    [new PlayerInfo("me", PlayerType.Human, "me_client", "me_id")],
+    SUMMER,
+    Difficulty.Medium,
+    true,
+  );
+  spawning.addExecution(new WorldEventsExecution(7), new SeasonExecution());
+  executeTicks(spawning, 2);
+  expect(spawning.inSpawnPhase()).toBe(true);
+  const again = await resumed(spawning);
+  expect(again.inSpawnPhase()).toBe(true);
+  again.endSpawnPhase();
+  executeTicks(again, 20);
 });
 
 test("nobody loses troops to a closed border", () => {

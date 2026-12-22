@@ -105,6 +105,48 @@ describe("a nation at war", () => {
     expect(mind(game, me).strike(them)).toBe(true);
   });
 
+  test.each(["free", "ruined"])(
+    "leaves %s land alone while it is under water",
+    async (kind) => {
+      const { game, me } = await play(Difficulty.Hard, MONSOON);
+      turnTo(game, MONSOON);
+      executeTicks(game, 3);
+      const centre = tileNear(game, ...GANGES, (t) => game.isWater(t));
+      const drowned: TileRef[] = [];
+      for (let dy = -9; dy <= 9; dy++) {
+        for (let dx = -9; dx <= 9; dx++) {
+          const t = game.ref(game.x(centre) + dx, game.y(centre) + dy);
+          if (!game.isLand(t)) continue;
+          if (game.closedGround(t) === null) me.conquer(t);
+          else drowned.push(t);
+        }
+      }
+      // Nothing else is free around.
+      const other = game.player("them_id");
+      me.borderTiles().forEach((t) =>
+        game.forEachNeighbor(t, (n) => {
+          if (!game.isLand(n) || game.hasOwner(n)) return;
+          if (game.closedGround(n) === null) other.conquer(n);
+          else if (!drowned.includes(n)) drowned.push(n);
+        }),
+      );
+      if (kind === "ruined") for (const t of drowned) game.setFallout(t, true);
+      const nation = mind(game, me) as unknown as {
+        scanBorders(): { freeLand: boolean };
+        isBorderingNukedTerritory(): boolean;
+      };
+      const wanted = () =>
+        kind === "free"
+          ? nation.scanBorders().freeLand
+          : nation.isBorderingNukedTerritory();
+      expect(drowned.length).toBeGreaterThan(5);
+      expect(wanted()).toBe(false);
+      turnTo(game, 14.5);
+      executeTicks(game, 3);
+      expect(wanted()).toBe(true);
+    },
+  );
+
   test("the harder the game, the sooner it gives up a front on ice about to break", async () => {
     const left: number[] = [];
     for (const level of LEVELS) {
@@ -259,6 +301,28 @@ describe("the ice before a coast it wants", () => {
     },
     60_000,
   );
+
+  test("waits when its own shore is in the ice, or its fleet lands troops", async () => {
+    const { game, me, them } = await play(Difficulty.Impossible, DEEP_WINTER);
+    const sea = tileNear(
+      game,
+      18,
+      56.5,
+      (t) => game.isOcean(t) && !game.isClosedWater(t),
+    );
+    const ship = me.buildUnit(UnitType.Warship, sea, { patrolTile: sea });
+    game.addExecution(new WarshipExecution(ship));
+    executeTicks(game, 2);
+    them.conquer(shoreAt(game, [21.5, 63.3]));
+    // The north of Sweden, where no boat leaves in winter.
+    me.conquer(shoreAt(game, [22.5, 65.3]));
+    expect(openTheIce(game, me, them, new PseudoRandom(3))).toBe(false);
+    me.conquer(shoreAt(game, [16.5, 57]));
+    me.setLanding({} as never);
+    expect(openTheIce(game, me, them, new PseudoRandom(3))).toBe(false);
+    me.setLanding(null);
+    expect(openTheIce(game, me, them, new PseudoRandom(3))).toBe(true);
+  });
 
   test("stays shut in a game without seasons, or with no ship", async () => {
     const { game, me, them } = await play(Difficulty.Impossible, DEEP_WINTER);

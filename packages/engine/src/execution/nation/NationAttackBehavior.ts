@@ -473,7 +473,11 @@ export class NationAttackBehavior extends AiAttackBehavior {
           contact.ours.push(from);
         }
         contact.length++;
-      } else if (!this.game.hasFallout(t)) {
+      } else if (
+        !this.game.hasFallout(t) &&
+        // Under water or on fire, it is for later.
+        this.game.closedGround(t) === null
+      ) {
         freeLand = true;
       }
     };
@@ -1529,7 +1533,8 @@ export class NationAttackBehavior extends AiAttackBehavior {
         if (
           this.game.isLand(neighbor) &&
           !this.game.hasOwner(neighbor) &&
-          this.game.hasFallout(neighbor)
+          this.game.hasFallout(neighbor) &&
+          this.game.closedGround(neighbor) === null
         ) {
           return true;
         }
