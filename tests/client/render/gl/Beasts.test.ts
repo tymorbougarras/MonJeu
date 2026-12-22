@@ -367,7 +367,7 @@ describe("Beasts", () => {
     const m = new Meadow("french").live(30);
     const [h] = m.herds();
     m.world.puts(Held.Core, h.x / PX - 2, h.y / PX - 2, 5, 5);
-    m.live(1);
+    m.live(2);
     expect(h.away).toBe(true);
     expect(h.beasts.every((b) => b.act !== Act.Fall)).toBe(true);
     m.live(40);
@@ -480,12 +480,36 @@ describe("Beasts", () => {
     let changes = 0;
     let seen = "";
     m.live(60, () => {
-      const now = m.beasts.framing(ALL, 20);
+      const now = `${m.beasts.version} ${m.beasts.framing(ALL, 20)}`;
       if (now !== seen) changes++;
       seen = now;
     });
     // 240 looks, sixty herds' worth of land.
     expect(changes).toBeLessThan(235);
+  });
+
+  it("asks nothing of the land for herds nobody can see from so far", () => {
+    const m = new Meadow("french").live(30);
+    let asked = 0;
+    const { isLand } = m.world;
+    m.world.isLand = (x, y) => {
+      asked++;
+      return isLand.call(m.world, x, y);
+    };
+    for (let i = 0; i < 40; i++) {
+      m.beasts.work(ALL, (m.now += 0.25), Infinity, 3);
+    }
+    expect(asked).toBe(0);
+  });
+
+  it("is no longer where something was built while nobody looked", () => {
+    const m = new Meadow("french").live(30);
+    const [h] = m.herds();
+    m.world.puts(Held.Core, h.x / PX - 2, h.y / PX - 2, 5, 5);
+    m.now += 60;
+    m.live(0.25);
+    // Not in flight before one's eyes: gone.
+    expect(m.herds()).not.toContain(h);
   });
 
   describe("whoever points at one", () => {

@@ -94,7 +94,8 @@ export class BeastsPass {
   private readonly atlas: WebGLTexture;
   private atlasReady = false;
   private count = 0;
-  private sent = "";
+  private sent = -1;
+  private sentVersion = -1;
   private zoom = 1;
   private nearer = NEARER.full;
   private light = DAY;
@@ -204,7 +205,7 @@ export class BeastsPass {
   setLevel(level: EffectLevel, still: boolean): void {
     this.nearer = NEARER[level];
     this.beasts.still = still;
-    this.sent = "";
+    this.sent = -1;
   }
 
   /** Looks at the fronts again, and at what they have torn up by now. */
@@ -240,7 +241,7 @@ export class BeastsPass {
 
   hide(): void {
     this.count = 0;
-    this.sent = "";
+    this.sent = -1;
     this.view = null;
   }
   private view: Bounds | null = null;
@@ -264,10 +265,12 @@ export class BeastsPass {
     };
     this.view = view;
     this.lookOut(this.now());
-    beasts.work(view, this.now(), performance.now() + BUDGET);
+    const until = performance.now() + BUDGET;
+    beasts.work(view, this.now(), until, this.zoom);
     const framing = beasts.framing(view, this.zoom);
-    if (framing === this.sent) return;
+    if (framing === this.sent && beasts.version === this.sentVersion) return;
     this.sent = framing;
+    this.sentVersion = beasts.version;
     const list = beasts.shown(view, this.zoom);
     this.count = list.length;
     if (this.data.length < list.length * FLOATS) {

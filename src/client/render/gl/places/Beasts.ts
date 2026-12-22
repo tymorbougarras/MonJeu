@@ -120,8 +120,13 @@ const TALL = 8;
 const TRIES = 10;
 /** What they can live around, atlas pixels: a bush, a rock, a few trees. */
 const BUSH = 4 * PX * 3 * PX;
-/** Places looked at for one herd before it is put off. */
-const PLACES_TRIED = 24;
+/** Places looked at in one go for a herd, and goes before it is put off. */
+const PLACES_TRIED = 6;
+const TURNS = 4;
+/** A herd not looked after for so long may have lost its place. */
+const UNSEEN = 2;
+/** How often the ground they live on is looked at again. */
+const GROUND_EVERY = 1.5;
 /** Herds put up in one look at most: each one searches the land. */
 const SETTLERS = 2;
 
@@ -213,6 +218,8 @@ export interface Herd {
   /** ...because it had just come where there was no room after all. */
   astray: boolean;
   since: number;
+  /** When its ground was last looked at. */
+  looked: number;
   /** The way it fled, radians. */
   way: number;
   roll: Dice;
@@ -226,6 +233,10 @@ interface Pasture {
   /** Not looked at before then. */
   due: number;
   seen: number;
+  /** When its herd was last looked after. */
+  lived: number;
+  /** From which zoom on its herd shows. */
+  least: number;
   tries: number;
   /** Who fled from there and will come back. */
   back: { species: Species; n: number; way: number; spot: Spot } | null;
@@ -398,14 +409,27 @@ export class Beasts {
 
   // ---------------------------------------------------------------- the view
 
-  /** The herds in view live on, until `until` (performance.now()). */
-  work(view: Bounds, now: number, until: number): void {
+  /** The herds one sees at that zoom live on, until `until`
+   *  (performance.now()). */
+  work(view: Bounds, now: number, until: number, zoom = Infinity): void {
     if (now < this.lookAt) return;
     this.lookAt = now + LOOK;
     this.feel(view, now);
     let settlers = SETTLERS;
     for (const p of this.inView(view, now)) {
       p.seen = now;
+      if (p.least * 0.9 > zoom) continue;
+      const unseen = now - p.lived > UNSEEN;
+      p.lived = now;
+      if (p.herd !== null && unseen && !p.herd.away) {
+        const { species: kind, spot } = p.herd;
+        if (!this.fits(kind, spot, now, true)) {
+          // Something came to pass there while nobody looked.
+          p.herd = null;
+          p.due = now;
+          this.version++;
+        }
+      }
       if (p.herd !== null) {
         this.tend(p, p.herd, now);
         continue;
@@ -484,13 +508,17 @@ export class Beasts {
     };
   }
 
-  /** The same text as long as there is nothing new to see. */
-  framing(view: Bounds, zoom: number): string {
-    const cell = (v: number) => Math.floor(v / PASTURE);
-    const { minX, minY, maxX, maxY } = view;
-    const near = RANKS.filter(([, least]) => least * 0.9 <= zoom).length;
-    const all = [minX, minY, maxX, maxY].map(cell);
-    return `${this.version}|${near}|${all.join()}`;
+  /** Which pastures are in view, and from which size on their herds show, in
+   *  one number: what is shown changes with it and with `version`. */
+  framing({ minX, minY, maxX, maxY }: Bounds, zoom: number): number {
+    const cell = (v: number) =>
+      Math.min(255, Math.max(0, Math.floor(v / PASTURE)));
+    let all = 0;
+    for (const [, least] of RANKS) if (least * 0.9 <= zoom) all++;
+    all = all * 256 + cell(minX);
+    all = all * 256 + cell(minY);
+    all = all * 256 + cell(maxX);
+    return all * 256 + cell(maxY);
   }
 
   private found(key: number, now: number): Pasture {
@@ -501,13 +529,15 @@ export class Beasts {
       // Towns and villages first: what is in view has just been laid out.
       due: now + SETTLED,
       seen: 0,
+      lived: now,
+      least: this.leastOf(key),
       tries: 0,
       back: null,
     };
     const { x, y } = this.middle(key);
     const { life } = FAUNA[STYLES[this.at.land.styleAt(x, y)].name];
     // The first ones to be seen from afar are always there.
-    p.empty = this.leastOf(key) > 6 && dice(key, 301) > life;
+    p.empty = p.least > 6 && dice(key, 301) > life;
     this.pastures.set(key, p);
     return p;
   }
@@ -538,7 +568,8 @@ export class Beasts {
 
   /** A herd for a pasture that has none, or its own that comes back. */
   private settle(p: Pasture, now: number): void {
-    const roll = new Dice(p.key, 310 + p.tries++);
+    const turn = p.tries++;
+    const roll = new Dice(p.key, 310 + turn);
     const { back } = p;
     if (back !== null) {
       const { spot } = back;
@@ -555,10 +586,10 @@ export class Beasts {
     }
     const x0 = (p.key % this.wide) * PASTURE;
     const y0 = Math.floor(p.key / this.wide) * PASTURE;
-    const wells = this.wells(x0, y0, roll);
+    // Near water first, if there is any: they come there to drink.
+    const wells = turn % TURNS === 0 ? this.wells(x0, y0, roll) : [];
     for (let i = 0; i < PLACES_TRIED; i++) {
-      // Near water if there is any: they come there to drink.
-      const well = i < 6 ? wells[i % Math.max(1, wells.length)] : undefined;
+      const well = wells[i % Math.max(1, wells.length)];
       const side = roll.next() < 0.5 ? -1 : 1;
       const x = well
         ? Math.floor(well.x) + side * roll.whole(5, 9)
@@ -589,8 +620,10 @@ export class Beasts {
       this.version++;
       return;
     }
+    if (turn % TURNS < TURNS - 1) return;
     // Woods, a town, the sea: nothing will change soon.
-    p.due = now + CROWDED * Math.min(10, p.tries);
+    const round = (turn + 1) / TURNS;
+    p.due = now + CROWDED * Math.min(40, round * round);
   }
 
   /** No lion lives next to the zebras, nor a bear next to the sheep. */
@@ -652,29 +685,31 @@ export class Beasts {
     ty: number,
     now: number,
   ): Spot | null {
-    let x = (tx + 0.5) * PX;
-    let y = (ty + 0.5) * PX;
-    let rx = ROOM[0] + kind.gap * 1.1;
-    let ry = ROOM[1] + ROW * 1.35;
-    let banks: Bank[] = [];
-    if (kind.home === Home.Shore) {
-      rx = 16;
-      ry = 8;
+    const x = (tx + 0.5) * PX;
+    const y = (ty + 0.5) * PX;
+    const { home, gap, grown: looks } = kind;
+    let spot: Spot;
+    if (home === Home.Shore) {
       if (!this.nearSea(tx, ty)) return null;
+      spot = { x, y, rx: 16, ry: 8, banks: [] };
+    } else if (home === Home.Water) {
+      // They live at the water's edge.
+      const banks = this.banks(tx, ty, looks.mouth);
+      if (banks.length === 0) return null;
+      const [bank] = banks;
+      const rx = 13 + gap;
+      const side = bank.left ? 1 : -1;
+      spot = { x: bank.x + side * (rx - 4), y: bank.y, rx, ry: 9, banks };
     } else {
-      banks = this.banks(tx, ty, kind.grown.mouth);
-      if (kind.home === Home.Water) {
-        if (banks.length === 0) return null;
-        // They live at the water's edge.
-        const [bank] = banks;
-        rx = 13 + kind.gap;
-        ry = 9;
-        x = bank.x + (bank.left ? 1 : -1) * (rx - 4);
-        y = bank.y;
-      }
+      const rx = ROOM[0] + gap * 1.1;
+      spot = { x, y, rx, ry: ROOM[1] + ROW * 1.35, banks: [] };
     }
-    const spot = { x, y, rx, ry, banks };
-    return this.fits(kind, spot, now) ? spot : null;
+    if (!this.fits(kind, spot, now)) return null;
+    // Water is only looked for where they can live: it takes longest.
+    if (home !== Home.Shore && home !== Home.Water) {
+      spot.banks = this.banks(tx, ty, looks.mouth);
+    }
+    return spot;
   }
 
   /** The ground a herd needs, its heads included. */
@@ -689,12 +724,12 @@ export class Beasts {
   }
 
   /** Open land, in peace, and nobody's works anywhere near. */
-  private fits(kind: Species, spot: Spot, now: number): boolean {
+  private fits(kind: Species, spot: Spot, now: number, home = false): boolean {
     const ground = this.groundOf(kind, spot);
     if (!solid(this.at.land, ground)) return false;
     if (!this.inland(ground)) return false;
     if (!this.calm(spot.x / PX, spot.y / PX, now)) return false;
-    return this.quiet(ground, kind);
+    return this.quiet(ground, kind, home);
   }
 
   /** One country's, and no border close by. */
@@ -819,6 +854,7 @@ export class Beasts {
       away: false,
       astray: false,
       since: 0,
+      looked: 0,
       way: 0,
       roll,
     };
@@ -915,11 +951,18 @@ export class Beasts {
     if (this.chased(h, now)) return;
     if (h.away) return;
     // Something is being built, or has grown, where they are.
-    const ground = this.groundOf(h.species, h.spot);
-    if (!solid(this.at.land, ground) || !this.quiet(ground, h.species, true)) {
-      if (now - h.since < NEWCOMERS) this.vanish(h, now);
-      else this.flee(h, h.x / PX, h.y / PX, now, false);
-      return;
+    const fresh = now - h.since < NEWCOMERS;
+    if (fresh || now > h.looked + GROUND_EVERY) {
+      h.looked = now;
+      const ground = this.groundOf(h.species, h.spot);
+      if (
+        !solid(this.at.land, ground) ||
+        !this.quiet(ground, h.species, true)
+      ) {
+        if (fresh) this.vanish(h, now);
+        else this.flee(h, h.x / PX, h.y / PX, now, false);
+        return;
+      }
     }
     const alive = h.beasts.filter((b) => b.gone === 0);
     if (alive.length === 0) return;
@@ -977,7 +1020,7 @@ export class Beasts {
       // Back to its own place, when it is its turn.
       const home = this.slot(h, b);
       if (now < h.free) this.stay(b, now, Act.Stand, 1 + roll.next());
-      else {
+      {
         this.go(b, now, home.x, home.y, Act.Graze, 5 + roll.next() * 7);
         h.free = b.begin;
       }
