@@ -31,6 +31,8 @@ const country = (tiles: number, type = PlayerType.Human) =>
     numTilesOwned: () => tiles,
     units: () => [],
     isLobbyCreator: () => false,
+    levied: () => null,
+    id: () => "a_country",
   }) as unknown as PlayerLike;
 
 describe("Income follows the land", () => {

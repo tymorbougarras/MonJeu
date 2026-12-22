@@ -2418,6 +2418,7 @@ export class PlayerImpl implements Player {
     this._team = s.team;
     this._lastTileChange = s.lastTileChange;
     this._tileChangeVersion = s.tileChangeVersion;
+    this._mayBeUnsettled = true;
     this._pseudo_random = r.random(s.random);
     this._gold = s.gold;
     this._troops = s.troops;

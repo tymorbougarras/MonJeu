@@ -63,6 +63,10 @@ const PLAIN: Readonly<Record<string, Rgb8>> = {
   snow: [246, 250, 255],
   iron: [172, 122, 88],
   mud: [214, 158, 104],
+  // The influences.
+  bordeaux: [132, 40, 62],
+  canvas: [158, 156, 150],
+  slate: [104, 108, 118],
 };
 /** These let a little through. */
 const THIN: Readonly<Record<string, number>> = { smoke: 150, soot: 150 };

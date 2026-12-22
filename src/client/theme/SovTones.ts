@@ -126,32 +126,33 @@ export const FLAG_TONES: Record<string, [string, string]> = {
   zw: ["#319208", "#ffd200"],
 };
 
-/** Pairs for players, and for nations whose flag isn't listed. */
+/** Pairs for players, and for nations whose flag isn't listed. None of them
+ *  is a colour of the sea (scripts/sovnation/sea_gap.ts). */
 export const TONE_PAIRS: [string, string][] = [
   ["#8c2f39", "#e9d8a6"],
   ["#5b3f8c", "#f0e3c0"],
-  ["#2f6f73", "#f2c57c"],
-  ["#3d5a80", "#ee6c4d"],
+  ["#d9542b", "#f2e3c0"],
+  ["#5a50d8", "#ee6c4d"],
   ["#6a994e", "#f2e8cf"],
   ["#b56576", "#355070"],
   ["#e09f3e", "#540b0e"],
-  ["#457b9d", "#f1faee"],
+  ["#7f8df0", "#f1faee"],
   ["#7f5539", "#ede0d4"],
   ["#9d4edd", "#ffd166"],
-  ["#2a9d8f", "#264653"],
+  ["#3fae4f", "#264653"],
   ["#c06c84", "#f8b195"],
   ["#386641", "#bc4749"],
-  ["#4361ee", "#f4f1de"],
+  ["#7a4bf0", "#f4f1de"],
   ["#bc6c25", "#283618"],
   ["#6d597a", "#eaac8b"],
-  ["#118ab2", "#ffd166"],
+  ["#d1497a", "#ffd166"],
   ["#9a031e", "#fb8b24"],
   ["#5f0f40", "#e36414"],
-  ["#0f4c5c", "#e0c3fc"],
+  ["#a3b84a", "#5a3f86"],
   ["#7b6d8d", "#f2d0a4"],
   ["#588157", "#dad7cd"],
   ["#d4a373", "#3e2723"],
-  ["#264653", "#e9c46a"],
+  ["#e07a8b", "#5b2333"],
 ];
 
 const CREAM = "#efe6d2";

@@ -4,6 +4,7 @@ import {
   isClose,
   isConcern,
 } from "../../../../src/client/render/gl/influence/InfluenceBoard";
+import { Under } from "../../../../src/client/render/gl/passes/StructureRings";
 import type { InfluenceVisual } from "../../../../src/client/render/types";
 
 const W = 120;
@@ -101,10 +102,12 @@ describe("InfluenceBoard", () => {
       visual(),
       visual({ id: 2, kind: "bounty", target: 3 }),
     ]);
-    expect(b.isOff(7, 9)).toBe(false);
-    expect(b.isOff(7, 20)).toBe(true);
-    expect(b.isOff(7, 40)).toBe(false);
-    expect(b.isOff(3, 20)).toBe(false);
+    expect(b.under(7, 9)).toBe(Under.Nothing);
+    expect(b.under(7, 20)).toBe(Under.NoPower);
+    expect(b.under(7, 40)).toBe(Under.Nothing);
+    expect(b.under(3, 20)).toBe(Under.Nothing);
+    b.set([visual({ kind: "embargo", id: 5 })]);
+    expect(b.under(7, 20)).toBe(Under.Embargo);
   });
 
   it("sends its texture only when something changed", () => {

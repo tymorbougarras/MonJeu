@@ -68,6 +68,30 @@ export function townRelights(
   }
 }
 
+/** One drum of a boom is thrown overboard. */
+export function drumDrops(
+  k: Kitchen,
+  x: number,
+  y: number,
+  delay: number,
+): void {
+  const size = between(k, 0.9, 1.3);
+  k.blast({ kind: BlastKind.Splash, x, y, size, life: 0.7, delay });
+  for (let i = count(k, 5, 2); i > 0; i--) {
+    k.particle({
+      x: x + between(k, -0.4, 0.4),
+      y: y + between(k, -0.2, 0.3),
+      vx: between(k, -1.6, 1.6),
+      vz: between(k, 1.6, 3.6),
+      gravity: 8,
+      delay,
+      life: between(k, 0.35, 0.7),
+      size: 0.5,
+      ramp: Ramp.Foam,
+    });
+  }
+}
+
 /** The purse is put on the table: gold rains on the capital. */
 export function purseOpens(k: Kitchen, x: number, y: number): void {
   k.flash(x, y, 16, 0.7);

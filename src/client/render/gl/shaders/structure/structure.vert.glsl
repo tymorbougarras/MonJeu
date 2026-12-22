@@ -39,7 +39,7 @@ void main() {
   // What is happening to it now is told whatever stands beside it: taken or
   // switched off, anybody's; its other rings, mine only.
   int ring = int(aInst0.w);
-  bool told = (ring != 0 && ring != POWER_CUT) || aInst1.y > 0.0;
+  bool told = (ring != 0 && ring < POWER_CUT) || aInst1.y > 0.0;
   if (aInst1.y >= 2.0 || ring == OUTAGE || (watched && told)) shown = 1.0;
   if (css < uWorldZoom && !watched) shown = 0.0;
   if (shown < 0.01) {
