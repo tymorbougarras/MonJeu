@@ -4,7 +4,7 @@ precision highp float;
 layout(location = 0) in vec2 aPos;
 
 layout(location = 1) in vec4 aInst0; // x, y, ownerID, state (see StructurePass.ts)
-layout(location = 2) in vec3 aInst1; // atlasIdx, markedForDeletion, level
+layout(location = 2) in vec4 aInst1; // atlasIdx, markedForDeletion, level, room (TokenRoom.ts)
 
 uniform mat3  uCamera;
 
@@ -13,8 +13,6 @@ uniform mat3  uCamera;
 // SovNation: seen from this far, only my buildings and those of the country
 // under the cursor are drawn (0: all of them).
 uniform float uWorldZoom;
-uniform float uLocalPlayerID;
-uniform float uHoverOwner;
 uniform float uIconFills[ATLAS_COLS];
 
 out vec2  vLocalPos;
@@ -22,25 +20,32 @@ out vec2  vAtlasUV;
 flat out float vOwnerID;
 flat out float vState;
 flat out float vMarkedForDeletion;
-flat out float vZoom;
 flat out float vAtlasIdx;
 flat out float vSize;                // screen pixels across
-flat out float vPinned;              // 0 a token, 1 a pin
+flat out float vPinned;              // 0 a pip, 1 a pin
+flat out float vPresence;            // its opacity
 
 void main() {
   vOwnerID = aInst0.z;
   vState = aInst0.w;
   vMarkedForDeletion = aInst1.y;
-  vZoom = uZoom;
   vAtlasIdx = aInst1.x;
-
-  if (uZoom < uWorldZoom && aInst0.z != uLocalPlayerID && aInst0.z != uHoverOwner) {
-    gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // off screen
-    return;
-  }
 
   int col = int(aInst1.x);
   vSize = tokenSize(col, aInst1.z);
+  float css = uZoom / uDpr;
+  bool watched = tokenLookedAt(aInst0.z);
+  float shown = tokenShown(vSize, aInst1.w, aInst0.z);
+  // What is happening to it now is told whatever stands beside it: taken or
+  // switched off, anybody's; its other rings, mine only.
+  if (aInst1.y >= 2.0 || int(aInst0.w) == OUTAGE || (watched && (aInst0.w > 0.0 || aInst1.y > 0.0))) shown = 1.0;
+  if (css < uWorldZoom && !watched) shown = 0.0;
+  if (shown < 0.01) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // off screen
+    return;
+  }
+  // The others' are quieter than what I look at.
+  vPresence = shown * (watched || uEvery > 0.5 ? 1.0 : mix(0.75, 0.94, smoothstep(1.2, 3.5, css)));
   vPinned = tokenPinned();
 
   // SovNation: the quad is a little larger than the shape so the token's
