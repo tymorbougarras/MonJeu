@@ -441,6 +441,10 @@ export class SkyPass {
     if (over === null) {
       return { falls: "none", how: 0, cloud, aurora, left: null };
     }
+    // Weather called up by hand (Called.ts) is not in the forecast.
+    if (over.key < 0) {
+      return { falls: over.kind, how: over.how, cloud, aurora, left: null };
+    }
     let left = STEP;
     while (left < AHEAD) {
       const then = this.weather.at(this.worked + left, this.calendar);
@@ -452,10 +456,11 @@ export class SkyPass {
 
   /** The thickest of the showers over a tile. */
   private fallsAt(showers: readonly Shower[], x: number, y: number) {
-    let best: { kind: Shower["kind"]; how: number } | null = null;
+    let best: { key: number; kind: Shower["kind"]; how: number } | null = null;
     for (const s of showers) {
       const how = thicknessAt(this.outlines, s, x, y);
-      if (how > Math.max(FALLS, best?.how ?? 0)) best = { kind: s.kind, how };
+      if (how > Math.max(FALLS, best?.how ?? 0))
+        best = { key: s.key, kind: s.kind, how };
     }
     return best;
   }
