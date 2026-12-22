@@ -137,6 +137,16 @@ export class SendAttackIntentEvent implements GameEvent {
   ) {}
 }
 
+/** SovNation: an Influence order, or the end of one's own mercenaries. */
+export class SendInfluenceIntentEvent implements GameEvent {
+  constructor(
+    public readonly intent: Extract<
+      Intent,
+      { type: "influence" | "influence_stop" }
+    >,
+  ) {}
+}
+
 /** SovNation: fly troops from the nearest air base to a tile (airlift). */
 /** SovNation: a coordinated attack (engine-lib/game/StrikeRules). */
 export class SendStrikeIntentEvent implements GameEvent {
@@ -424,6 +434,7 @@ export class Transport {
     );
     this.subscribe(SendAirliftIntentEvent, (e) => this.onSendAirliftIntent(e));
     this.subscribe(SendStrikeIntentEvent, (e) => this.onSendStrikeIntent(e));
+    this.subscribe(SendInfluenceIntentEvent, (e) => this.sendIntent(e.intent));
     this.subscribe(SendUpgradeStructureIntentEvent, (e) =>
       this.onSendUpgradeStructureIntent(e),
     );

@@ -9,6 +9,7 @@ import {
   Structures,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import type { InfluenceKind } from "@sovnation/engine-api/game/Influences";
 import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
 import { ENDGAME_UNITS, PEACE_TICKS } from "@sovnation/engine-lib/game/Balance";
 import { isFarmland } from "@sovnation/engine-lib/game/Climate";
@@ -36,11 +37,20 @@ import { GameView, PlayerView, UnitView } from "../../view";
 import {
   BUILD_CATEGORIES,
   type BuildItem,
+  influenceIcon,
   isBulkBuyable,
   unitTypeName,
 } from "../BuildCategories";
 import { buildFact } from "../BuildFacts";
 import { ticksToSeconds } from "../GameTicks";
+import {
+  aimDetail,
+  armInfluence,
+  giveInfluence,
+  influenceDesk,
+  influenceOrder,
+  influenceRefusal,
+} from "../Influence";
 import {
   buyAction,
   type ClickOrder,
@@ -149,7 +159,11 @@ export interface WheelModel {
   items: WheelItem[];
 }
 
-export const Ring = { Build: "build", Bomb: "bomb" } as const;
+export const Ring = {
+  Build: "build",
+  Bomb: "bomb",
+  Influence: "influence",
+} as const;
 
 const drawing = (name: string) => assetUrl(`images/sov/${name}.svg`);
 const text = (key: string, params?: Record<string, string | number>) =>
@@ -369,7 +383,7 @@ function friendWheel(p: WheelParams, friend: PlayerView): WheelModel {
     (u) => BuildableAttacks.has(u.type) && u.canBuild !== false,
   );
   if (aftergame) items.push(bombItem(p));
-  items.push(sheetItem(p, friend));
+  items.push(...influenceItem(p, friend), sheetItem(p, friend));
   const troops = shareOfTroops(me, p.uiState);
   return {
     head: {
@@ -397,7 +411,7 @@ function countryWheel(p: WheelParams, other: PlayerView): WheelModel {
   const now = game.ticks();
   if (peace !== undefined && peace.peaceUntil > now) {
     const time = renderClock(ticksToSeconds(peace.peaceUntil - now));
-    const items = [sheetItem(p, other)];
+    const items = [...influenceItem(p, other), sheetItem(p, other)];
     if (other.type() === PlayerType.Human) items.unshift(allyItem(p, other));
     return {
       head: {
@@ -431,6 +445,7 @@ function countryWheel(p: WheelParams, other: PlayerView): WheelModel {
     ...bridgeItem(p),
     boatItem(p),
     airItem(p, "assault"),
+    ...influenceItem(p, other),
     sheetItem(p, other),
   );
   return {
@@ -626,7 +641,7 @@ function defendItem(p: WheelParams): WheelItem {
 /** An order of the Operations board, given to this very spot. */
 function orderItem(
   p: WheelParams,
-  order: Exclude<ClickOrder, "fleet">,
+  order: Exclude<ClickOrder, "fleet" | InfluenceKind>,
 ): Omit<WheelItem, "icon" | "label"> {
   const ctx = context(p);
   const status = orderStatus(
@@ -660,6 +675,87 @@ function orderItem(
     ...(detail ? { detail: lineText("strikes.aim", detail) } : {}),
     ...(status.price > 0n ? { note: renderNumber(status.price) } : {}),
     run,
+  };
+}
+
+// ---- Influence -----------------------------------------------------------
+
+/**
+ * What can be done to this country in the shadows, a peace or an alliance
+ * notwithstanding: nobody learns who it was.
+ */
+function influenceItem(p: WheelParams, other: PlayerView): WheelItem[] {
+  if (other.type() === PlayerType.Bot || other.isMercenary()) return [];
+  if (other.isOnSameTeam(p.myPlayer)) return [];
+  const truce = truceRefusal(p.game);
+  return [
+    {
+      id: Ring.Influence,
+      icon: drawing("cat-influence"),
+      tone: "gold",
+      label: text("influence"),
+      title: text("influence_title"),
+      detail: text("influence_detail"),
+      ...(truce === null
+        ? { ring: () => influenceRing(p, other) }
+        : refused(p, truce)),
+    },
+  ];
+}
+
+function influenceRing(p: WheelParams, other: PlayerView): WheelItem[] {
+  const items: WheelItem[] = [];
+  // Only where there is land to take back.
+  const rising = influenceOf(p, other, "guerrilla");
+  const lost = influenceDesk(p.game).read(orderHere(p, other, "guerrilla"));
+  if (lost !== null && lost.size > 0) items.push(rising);
+  for (const kind of [
+    "bounty",
+    "mercenaries",
+    "embargo",
+    "cyberattack",
+  ] as const) {
+    items.push(influenceOf(p, other, kind));
+  }
+  return items;
+}
+
+function orderHere(p: WheelParams, other: PlayerView, kind: InfluenceKind) {
+  return influenceOrder(p.myPlayer, p.uiState, kind, other.id(), p.tile);
+}
+
+function influenceOf(
+  p: WheelParams,
+  other: PlayerView,
+  kind: InfluenceKind,
+): WheelItem {
+  const ctx = context(p);
+  const item: WheelItem = {
+    id: `influence_${kind}`,
+    icon: drawing(influenceIcon(kind)),
+    tone: "gold",
+    label: translateText(`influence.brief.${kind}`),
+    title: translateText(`strikes.aim.${kind}`, { name: other.displayName() }),
+    // The sum of a bounty is picked over the bar.
+    run:
+      kind === "bounty"
+        ? () => armInfluence(ctx, kind, other.id())
+        : () => void giveInfluence(ctx, orderHere(p, other, kind)),
+  };
+  const aim = influenceDesk(p.game).read(orderHere(p, other, kind));
+  if (aim === null) return { ...item, detail: text("influence_detail") };
+  if (aim.block !== null) {
+    const refusal = influenceRefusal(p.game, p.myPlayer, aim);
+    return {
+      ...item,
+      ...(aim.price > 0 ? { note: renderNumber(aim.price) } : {}),
+      off: refusalText(refusal),
+    };
+  }
+  return {
+    ...item,
+    note: kind === "bounty" ? undefined : renderNumber(aim.price),
+    detail: lineText("strikes.aim", aimDetail(kind, aim)),
   };
 }
 

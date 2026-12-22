@@ -197,8 +197,8 @@ export class AttacksDisplay extends LitElement implements Controller {
     this.incomingBoats = resolvedIncomingBoats;
 
     this.incomingAttacks = myPlayer.incomingAttacks().filter((a) => {
-      const t = (this.game.playerBySmallID(a.attackerID) as PlayerView).type();
-      return t !== PlayerType.Bot;
+      const by = this.game.playerBySmallID(a.attackerID) as PlayerView;
+      return by.type() !== PlayerType.Bot || by.isMercenary();
     });
     this.markArrivals();
 

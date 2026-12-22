@@ -1,4 +1,9 @@
-import { ColoredTeams, GameMode } from "@sovnation/engine-api/game/GameTypes";
+import {
+  ColoredTeams,
+  GameMode,
+  PlayerType,
+} from "@sovnation/engine-api/game/GameTypes";
+import { renderNumber } from "@sovnation/engine-lib/Format";
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { LitElement, html, nothing } from "lit";
@@ -7,8 +12,10 @@ import { repeat } from "lit/directives/repeat.js";
 import "../../components/OfIcon";
 import { Controller } from "../../Controller";
 import { GoToPlayerEvent } from "../../TransformHandler";
+import type { UIState } from "../../UIState";
 import { renderPercent, translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
+import { armInfluence, influenceStatus } from "../Influence";
 import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
 
 interface Row {
@@ -20,6 +27,10 @@ interface Row {
   flag: string;
   mine: boolean;
   player: PlayerView | null;
+  /** Gold on its head. */
+  bounty: number;
+  /** Whether I can put some more there. */
+  huntable: boolean;
 }
 
 const FOLDED = 3;
@@ -33,15 +44,21 @@ const MEASURES_EVERY = 3000;
  * Each row is a nation (a team in team games) and the share of the land it
  * holds; a click on a nation takes the camera there. Below lg the full
  * leaderboard (game-left-sidebar) keeps that job.
+ *
+ * Open, it has a second page: what the head of each country is worth, all of
+ * them, with a button to put gold there too. On the first page a small sign
+ * marks those with a price on their head.
  */
 @customElement("sov-ranking")
 export class SovRanking extends LitElement implements Controller {
   public game: GameView | undefined;
   public eventBus: EventBus | undefined;
+  public uiState: UIState | undefined;
 
   @state() private rows: Row[] = [];
   @state() private me: Row | null = null;
   @state() private open = false;
+  @state() private page: "land" | "bounty" = "land";
   @state() private visible = false;
 
   /** What was measured, and when. */
@@ -52,8 +69,8 @@ export class SovRanking extends LitElement implements Controller {
   updated() {
     // Measuring makes the browser lay the page out on the spot: not at each
     // new share of the land, only when a row comes or goes, or in a while.
-    const { visible, open, rows, me } = this;
-    const shape = `${visible}${open}${rows.length}${me !== null}`;
+    const { visible, open, rows, me, page } = this;
+    const shape = `${visible}${open}${page}${rows.length}${me !== null}`;
     const now = performance.now();
     if (shape === this.measured && now - this.measuredAt < MEASURES_EVERY) {
       return;
@@ -94,6 +111,13 @@ export class SovRanking extends LitElement implements Controller {
     this.visible = true;
     const land = Math.max(1, game.numLandTiles() - game.numTilesWithFallout());
     const myPlayer = game.myPlayer();
+    if (this.open && this.page === "bounty") {
+      this.rows = this.nations(game, land, myPlayer)
+        .filter((r) => r.player?.type() !== PlayerType.Bot)
+        .sort((a, b) => b.bounty - a.bounty || a.rank - b.rank);
+      this.me = null;
+      return;
+    }
     const all =
       game.config().gameConfig().gameMode === GameMode.FFA
         ? this.nations(game, land, myPlayer)
@@ -104,6 +128,10 @@ export class SovRanking extends LitElement implements Controller {
   }
 
   private nations(game: GameView, land: number, me: PlayerView | null): Row[] {
+    const hunting =
+      me !== null &&
+      me.isAlive() &&
+      influenceStatus(game, me, "bounty").state !== "locked";
     return game
       .playerViews()
       .filter((p) => p.isAlive())
@@ -117,6 +145,8 @@ export class SovRanking extends LitElement implements Controller {
         flag: p.cosmetics.flag ? assetUrl(p.cosmetics.flag) : "",
         mine: me !== null && p.id() === me.id(),
         player: p,
+        bounty: p.bounty(),
+        huntable: hunting && p !== me && !me.isOnSameTeam(p),
       }));
   }
 
@@ -143,6 +173,8 @@ export class SovRanking extends LitElement implements Controller {
           flag: "",
           mine: me !== null && me.team() === team,
           player: null,
+          bounty: 0,
+          huntable: false,
         };
       });
   }
@@ -152,6 +184,19 @@ export class SovRanking extends LitElement implements Controller {
     if (open === this.open) return;
     this.open = open;
     this.tick();
+  }
+
+  private turnTo(page: "land" | "bounty") {
+    if (page === this.page) return;
+    this.page = page;
+    this.tick();
+  }
+
+  /** Puts a bounty in hand, on that country. */
+  private hunt(r: Row) {
+    const { uiState: ui, eventBus } = this;
+    if (r.player === null || !ui || !eventBus) return;
+    armInfluence({ ui, eventBus }, "bounty", r.player.id());
   }
 
   private go(r: Row) {
@@ -178,14 +223,73 @@ export class SovRanking extends LitElement implements Controller {
             ></span>`
       }
       <span class="sov-rank-name">${r.name}</span>
-      <span class="sov-rank-pct da-num"
-        >${renderPercent(r.pct, r.pct < 10 ? 1 : 0)}</span
-      >
+      ${
+        r.bounty > 0
+          ? html`<of-icon
+              class="sov-rank-hunted"
+              name="inf-bounty"
+              size="15"
+              title=${translateText("influence.on_head", {
+                gold: renderNumber(r.bounty),
+              })}
+            ></of-icon>`
+          : nothing
+      }
+      ${
+        this.open && this.page === "bounty"
+          ? html`<span class="sov-rank-pct da-num" ?data-none=${r.bounty === 0}
+              >${r.bounty > 0 ? renderNumber(r.bounty) : "—"}</span
+            >`
+          : html`<span class="sov-rank-pct da-num"
+              >${renderPercent(r.pct, r.pct < 10 ? 1 : 0)}</span
+            >`
+      }
     </button>`;
+  }
+
+  /** A country's line on the bounties' page, with the button to add some. */
+  private huntRow(r: Row) {
+    return html`<div class="sov-rank-hunt">
+      ${this.row(r)}
+      <button
+        type="button"
+        class="sov-rank-add"
+        ?disabled=${!r.huntable}
+        aria-label=${translateText("influence.put_bounty_on", { name: r.name })}
+        title=${translateText("influence.put_bounty_on", { name: r.name })}
+        @click=${(e: MouseEvent) => {
+          if (e.detail > 0) (e.currentTarget as HTMLElement).blur();
+          this.hunt(r);
+        }}
+      >
+        <of-icon name="buy" size="13"></of-icon>
+      </button>
+    </div>`;
+  }
+
+  /** The two pages of the open ranking. */
+  private renderPages() {
+    return html`<div class="sov-rank-pages" role="tablist">
+      ${(["land", "bounty"] as const).map(
+        (page) =>
+          html`<button
+            type="button"
+            role="tab"
+            aria-selected=${this.page === page}
+            @click=${(e: MouseEvent) => {
+              if (e.detail > 0) (e.currentTarget as HTMLElement).blur();
+              this.turnTo(page);
+            }}
+          >
+            ${translateText(`sovnation.hud.ranking_page_${page}`)}
+          </button>`,
+      )}
+    </div>`;
   }
 
   render() {
     if (!this.visible || this.rows.length === 0) return nothing;
+    const hunts = this.open && this.page === "bounty";
     return html`
       <section
         class="sov-rank da-panel ${this.open ? "is-open" : ""}"
@@ -205,7 +309,7 @@ export class SovRanking extends LitElement implements Controller {
         >
           <span>${translateText("sovnation.hud.ranking")}</span>
           <span class="da-lab"
-            >${translateText("sovnation.hud.ranking_land")}</span
+            >${translateText(hunts ? "influence.price_on_head" : "sovnation.hud.ranking_land")}</span
           >
           <of-icon
             class="sov-rank-chev"
@@ -213,11 +317,12 @@ export class SovRanking extends LitElement implements Controller {
             size="12"
           ></of-icon>
         </button>
-        <div class="sov-rank-list">
+        ${this.open ? this.renderPages() : nothing}
+        <div class="sov-rank-list ${hunts ? "is-hunts" : ""}">
           ${repeat(
             this.rows,
             (r) => r.key,
-            (r) => this.row(r),
+            (r) => (hunts ? this.huntRow(r) : this.row(r)),
           )}
           ${
             this.me !== null

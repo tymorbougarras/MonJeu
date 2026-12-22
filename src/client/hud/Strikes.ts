@@ -372,6 +372,8 @@ export type AimReading =
       detail: Line | null;
       /** Something asked for that will not come, or will hit nothing. */
       warning?: Line | null;
+      /** Where it happens, when that isn't where the pointer is. */
+      at?: TileRef | null;
     };
 
 /** Why no attack can be aimed at `tile` at all, or null. */

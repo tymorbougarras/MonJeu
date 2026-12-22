@@ -11,6 +11,7 @@ import {
 } from "@sovnation/engine-lib/game/InfluenceRules";
 import type { Game, Player } from "../Game";
 import { noteGift } from "../WonderState";
+import { capitalOf } from "./Cyberattack";
 import { endInfluence, InfluenceRules, say, tell } from "./Influence";
 import type { Bounty, SealedBounty } from "./InfluenceBook";
 
@@ -110,6 +111,7 @@ function postBounty(mg: Game, sealed: SealedBounty): void {
     since: now,
     until: 0,
     paid: 0,
+    tile: capitalOf(mg, victim),
     pot: 0,
     perTile: 0,
     stakes: [],
@@ -118,6 +120,7 @@ function postBounty(mg: Game, sealed: SealedBounty): void {
     won: [],
   };
   bounty.until = now + INFLUENCE_TICKS.bounty;
+  bounty.tile = capitalOf(mg, victim);
   bounty.paid += sealed.paid;
   bounty.pot += sealed.gold;
   bounty.stakes.push({ author: sealed.author, gold: sealed.gold });
