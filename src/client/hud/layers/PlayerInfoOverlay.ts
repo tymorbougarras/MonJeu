@@ -1619,8 +1619,14 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
         </div>
         ${
           stance
-            ? html`<div class="sov-hc-mood ${MOOD_TONE[stance.mood]}">
-                ${translateText(`sovnation.stance.why_${stance.mood}`)}
+            ? html`<div
+                class="sov-hc-mood ${peaceLeft > 0 ? "is-good" : MOOD_TONE[stance.mood]}"
+              >
+                ${translateText(
+                  peaceLeft > 0
+                    ? "sovnation.stance.why_peace"
+                    : `sovnation.stance.why_${stance.mood}`,
+                )}
               </div>`
             : ""
         }

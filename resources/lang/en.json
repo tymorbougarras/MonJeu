@@ -3957,6 +3957,7 @@
       "why_afraid": "Your border is too strong for it to attack.",
       "why_atWar": "It is attacking you or massing troops on your border.",
       "why_calm": "It is not after you for now.",
+      "why_peace": "You are at peace: it cannot attack you.",
       "why_tired": "It is fresh out of a war: no new attack for a while.",
       "why_vengeful": "You took its land lately: it wants to strike back.",
       "why_watching": "You are its next target if your border stays thin."
