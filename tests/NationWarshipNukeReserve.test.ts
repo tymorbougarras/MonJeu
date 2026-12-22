@@ -9,6 +9,8 @@ import { ConstructionExecution } from "@sovnation/engine/execution/ConstructionE
 import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
 import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
 import { createGame, L, W } from "./core/pathfinding/_fixtures";
+import { setup } from "./util/Setup";
+import { executeTicks } from "./util/utils";
 
 // 60x10: `nation` owns the land at x < 5, `navy` the land at x >= 55, open water between
 describe("Nation warships keep gold for nukes", () => {
@@ -194,3 +196,51 @@ test("a nation finds water for its first warship beside a lake its port doesn't 
   // Two looks in five fall in the lake: one in a hundred does so five times running.
   expect(orders.filter((ordered) => ordered).length).toBeGreaterThan(26);
 });
+
+test.each([
+  [Difficulty.Easy, 1],
+  [Difficulty.Medium, 2],
+  [Difficulty.Hard, 3],
+  [Difficulty.Impossible, 4],
+])(
+  "on %s a rich nation keeps %i warships, stationed together",
+  async (difficulty, wanted) => {
+    const game = await setup("world", { instantBuild: true, difficulty }, [
+      new PlayerInfo("nation", PlayerType.Nation, null, "n_id"),
+    ]);
+    const nation = game.player("n_id");
+    // The coast of Portugal.
+    let x = 870;
+    while (!game.isShore(game.ref(x, 260)) || game.isWater(game.ref(x, 260)))
+      x++;
+    nation.conquer(game.ref(x, 260));
+    nation.buildUnit(UnitType.Port, game.ref(x, 260), {});
+    const random = new PseudoRandom(3);
+    const warships = new NationWarshipBehavior(
+      random,
+      game,
+      nation,
+      new NationEmojiBehavior(random, game, nation),
+    );
+    const play = (times: number) => {
+      for (let i = 0; i < times; i++) {
+        warships.maybeSpawnWarship();
+        executeTicks(game, 2);
+      }
+      return nation.units(UnitType.Warship);
+    };
+    // Gold in hand but next to no income: one ship is all it can keep up.
+    vi.spyOn(nation, "goldEarned").mockReturnValue(0n);
+    nation.addGold(100_000_000n);
+    expect(play(400)).toHaveLength(1);
+    vi.spyOn(nation, "goldEarned").mockReturnValue(1_000_000_000n);
+    const fleet = play(400);
+    expect(fleet).toHaveLength(wanted);
+    const station = fleet[0].warshipState().patrolTile!;
+    for (const ship of fleet) {
+      expect(
+        game.manhattanDist(ship.warshipState().patrolTile!, station),
+      ).toBeLessThanOrEqual(60);
+    }
+  },
+);

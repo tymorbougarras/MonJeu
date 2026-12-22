@@ -29,7 +29,7 @@ import {
   EMOJI_WARSHIP_RETALIATION,
   NationEmojiBehavior,
 } from "./NationEmojiBehavior";
-import type { NukeFund } from "./NationUtils";
+import { incomePerMinute, type NukeFund } from "./NationUtils";
 
 /**
  * Warships it takes to sink a carrier: 5 lose every time, 10 win two times
@@ -49,6 +49,21 @@ const PACK_BAND = 40;
 const SUB_ON_IT_RANGE = 90;
 /** 1 in N decisions it orders its first warship, once it has the port and the gold. */
 const FIRST_SHIP_ODDS = 50;
+/** The same for each of the others of its fleet. */
+const NEXT_SHIP_ODDS = 20;
+/** Warships a nation rich enough keeps, whatever else calls for more. */
+const WANTED_FLEET: Record<Difficulty, number> = {
+  [Difficulty.Easy]: 1,
+  [Difficulty.Medium]: 2,
+  [Difficulty.Hard]: 3,
+  [Difficulty.Impossible]: 4,
+};
+/** Rich enough: the next ship costs this many minutes of its income at most. */
+const FLEET_REACH_MINUTES = 0.6;
+/** Warships in the world past which no fleet grows any more: each costs every computer. */
+const WORLD_WARSHIPS = 55;
+/** The first ship lies this far from a port at most, on either axis (tiles). */
+const HOME_WATERS = 250;
 /** Spots it looks at for a new warship before it leaves it for later. */
 const STATION_TRIES = 5;
 /** Lone warships pull back this far past an enemy carrier's air zone. */
@@ -114,16 +129,22 @@ export class NationWarshipBehavior {
     const ships = this.player.units(UnitType.Warship);
     if (
       ports.length === 0 ||
-      ships.length > 0 ||
-      this.spareGold() <= this.cost(UnitType.Warship)
+      this.spareGold() <= this.cost(UnitType.Warship) ||
+      (ships.length > 0 && !this.wantsMoreShips(ships.length))
     ) {
       return false;
     }
-    if (!this.random.chance(FIRST_SHIP_ODDS)) return false;
+    const odds = ships.length === 0 ? FIRST_SHIP_ODDS : NEXT_SHIP_ODDS;
+    if (!this.random.chance(odds)) return false;
+    // Beside the ships it has: apart, they are sunk one by one.
+    const station = this.homeStation(ships, ports);
     // The water around a port may be a lake it doesn't open on: look again.
     for (let attempt = 0; attempt < STATION_TRIES; attempt++) {
       const port = this.random.randElement(ports);
-      const targetTile = this.warshipSpawnTile(port.tile(), 250);
+      const targetTile =
+        station === null
+          ? this.warshipSpawnTile(port.tile(), HOME_WATERS)
+          : this.warshipSpawnTile(station, 30);
       if (
         targetTile === null ||
         this.player.canBuild(UnitType.Warship, targetTile) === false
@@ -136,6 +157,33 @@ export class NationWarshipBehavior {
       return true;
     }
     return false;
+  }
+
+  /** Whether it keeps up a fleet bigger than the `count` ships it has: only the rich do. */
+  private wantsMoreShips(count: number): boolean {
+    const { difficulty } = this.game.config().gameConfig();
+    return (
+      count < WANTED_FLEET[difficulty] &&
+      this.game.unitCount(UnitType.Warship) < WORLD_WARSHIPS &&
+      Number(this.cost(UnitType.Warship)) <=
+        incomePerMinute(this.game, this.player) * FLEET_REACH_MINUTES
+    );
+  }
+
+  /** Where its fleet lies: the station of one of its ships in the waters of a port of its own. */
+  private homeStation(ships: Unit[], ports: Unit[]): TileRef | null {
+    for (const ship of ships) {
+      const station = ship.warshipState().patrolTile;
+      if (
+        station !== undefined &&
+        ports.some(
+          (p) => this.game.manhattanDist(p.tile(), station) <= 2 * HOME_WATERS,
+        )
+      ) {
+        return station;
+      }
+    }
+    return null;
   }
 
   private warshipSpawnTile(portTile: TileRef, radius: number): TileRef | null {
