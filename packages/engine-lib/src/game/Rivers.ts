@@ -121,7 +121,6 @@ export class Rivers {
         const t = cy * 2 * w + cx * 2;
         let wet = false;
         let low = false;
-        let hill = false;
         let sea = false;
         for (let i = 0; i < 4; i++) {
           const byte = terrain(t + (i & 1) + (i >> 1) * w);
@@ -131,13 +130,12 @@ export class Rivers {
             sea ||= magnitude >= DEEP;
           } else {
             low ||= magnitude < HILL;
-            hill ||= magnitude >= HILL;
           }
         }
         if (wet) water[cell] = 1;
         if (sea) deep[cell] = 1;
-        // By the water, one tile of plain is enough.
-        if (low && (wet || !hill)) plain[cell] = 1;
+        // One tile of plain is enough: no army slips by at a hill's foot.
+        if (low) plain[cell] = 1;
       }
     }
     const sea = this.widen(this.widen(deep, 1), width);
