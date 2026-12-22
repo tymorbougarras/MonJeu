@@ -1956,7 +1956,7 @@ export class UserSettingModal extends BaseModal {
    */
   private renderGraphicsSettings() {
     return html`
-      ${mapQualitySetting()} ${reduceMotionSetting(this.userSettings)}
+      ${reduceMotionSetting(this.userSettings)} ${mapQualitySetting()}
       ${hudOpacitySetting(this.userSettings)}
       ${hudScaleSetting(this.userSettings)}
       ${notificationScaleSetting(this.userSettings)}

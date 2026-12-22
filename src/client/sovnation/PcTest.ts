@@ -1,15 +1,15 @@
 /**
  * "Test my PC" on the homepage: a real late game (a save of a solo game at
- * its fiftieth minute, every nation alive and thousands of units about) runs
+ * its fiftieth minute, some eighty nations and thousands of units about) runs
  * for a minute under a moving camera, and the player reads whether their PC
  * is up to it. Nothing of it is kept but the map quality the game settles on.
  */
 
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import type { EventBus } from "@sovnation/shared/EventBus";
+import { unzipped } from "@sovnation/shared/FetchGameMapLoader";
 import { TickMetricsEvent } from "../InputHandler";
 import type { MapQuality } from "../MapQuality";
-import { gunzip } from "../SavedGamesApi";
 import type { TransformHandler } from "../TransformHandler";
 import { PauseGameIntentEvent } from "../Transport";
 import { SovPcTest } from "./PcTestPanel";
@@ -32,7 +32,7 @@ const LENGTH_MS = PC_TEST_WARMUP_MS + PC_TEST_MEASURE_MS;
 export async function loadPcTestGame(): Promise<Uint8Array> {
   const response = await fetch(assetUrl(LATE_GAME));
   if (!response.ok) throw new Error(`late game: HTTP ${response.status}`);
-  return gunzip(new Uint8Array(await response.arrayBuffer()));
+  return unzipped(new Uint8Array(await response.arrayBuffer()));
 }
 
 /**
