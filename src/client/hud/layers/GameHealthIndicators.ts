@@ -1,5 +1,7 @@
-import { LitElement, css, html, nothing, svg, type PropertyValues } from "lit";
+import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import type { OfIconName } from "../../components/OfIcon";
+import "../../components/OfIcon";
 import type { GameHealthState } from "../../GameHealth";
 import { translateText } from "../../Utils";
 
@@ -10,6 +12,12 @@ const warnings = [
   ["connectionUnstable", "connection_unstable"],
   ["performance", "performance"],
 ] as const;
+
+const ICON: Record<Warning, OfIconName> = {
+  highLatency: "hourglass",
+  connectionUnstable: "offline",
+  performance: "gauge",
+};
 
 /** From this viewport width the top HUD is one row: corners and a centre. */
 const WIDE_HUD_PX = 1024;
@@ -154,14 +162,16 @@ export class GameHealthIndicators extends LitElement {
       outline: 2px solid var(--da-acc, white);
       outline-offset: 2px;
     }
-    svg {
+    of-icon {
+      display: block;
       width: 18px;
       height: 18px;
-      fill: none;
-      stroke: currentColor;
-      stroke-width: 2;
-      stroke-linecap: round;
-      stroke-linejoin: round;
+    }
+    of-icon > span {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: currentColor;
     }
     [role="tooltip"] {
       position: absolute;
@@ -211,16 +221,6 @@ export class GameHealthIndicators extends LitElement {
   private toggle(warning: Warning): void {
     this.pinned = this.pinned === warning ? null : warning;
     this.tooltip = this.pinned;
-  }
-
-  private icon(warning: Warning) {
-    const paths =
-      warning === "highLatency"
-        ? svg`<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6m-3 0v3"/>`
-        : warning === "connectionUnstable"
-          ? svg`<path d="M3 8a15 15 0 0 1 18 0M6 12a10 10 0 0 1 12 0m-9 4a5 5 0 0 1 6 0M12 20h.01M3 3l18 18"/>`
-          : svg`<rect x="3" y="3" width="18" height="14" rx="2"/><path d="M8 21h8m-4-4v4m0-14v4m0 3h.01"/>`;
-    return html`<svg viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
   }
 
   render() {
@@ -277,7 +277,7 @@ export class GameHealthIndicators extends LitElement {
                 }
               }}
             >
-              ${this.icon(warning)}
+              <of-icon .name=${ICON[warning]}></of-icon>
               <span aria-hidden="true"
                 >${translateText(`game_health.${key}`)}</span
               >

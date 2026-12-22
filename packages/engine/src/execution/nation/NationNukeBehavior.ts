@@ -43,11 +43,13 @@ import {
 } from "./NationMIRVBehavior";
 import {
   blastHitsFriendly,
+  bombFlightTicks,
   circleTiles,
   enemyLandBlastCoverage,
   IncomingNuke,
   incomingNukes,
   isNukeAlreadyLandingNear,
+  isSamOffUntil,
   isTrajectoryInterceptableBySam,
   NukeType,
   planSamSalvo,
@@ -112,6 +114,9 @@ const STRIKE_MIN_STACK_RATIO = 0.5;
 
 /** Tiles kept between a strike's blast and our land, so the front survives for the follow-up attack. */
 const STRIKE_BORDER_MARGIN = 10;
+
+/** Ticks between a launcher's switch-off and the bomb's launch: near the silo, it fires before the bomb has even left. */
+const OPEN_SKY_LEAD_TICKS = 15;
 
 /** Ticks a strike waits for its bomb to spawn before it's dropped. */
 const STRIKE_SPAWN_TICKS = 10;
@@ -252,6 +257,8 @@ export class NationNukeBehavior {
     ) {
       return;
     }
+    // None can leave: every spot would look like one no bomb is worth
+    if (silos.every((s) => s.isUnderConstruction() || s.isInCooldown())) return;
 
     const saving = this.isSavingForMirv();
     const incoming = incomingNukes(this.game);
@@ -296,7 +303,14 @@ export class NationNukeBehavior {
           : nukeTypes;
       if (types.length === 0) continue;
       if (!held) salvoTarget ??= target;
-      const launched = this.tryNuke(target, types, silos, incoming, emp);
+      const launched = this.tryNuke(
+        target,
+        types,
+        silos,
+        incoming,
+        emp,
+        target === leader,
+      );
       if (launched !== null) {
         if (target === leader) {
           // One paid for with the rest of the gold leaves the fund as it is
@@ -316,18 +330,22 @@ export class NationNukeBehavior {
     ) {
       // Two small missiles do for a while what a salvo does for good, at a
       // fraction of the price: the bomb leaves next time.
-      const bomb = this.cost(UnitType.AtomBomb);
+      const atLeader = salvoTarget === leader;
+      const bomb = this.stillToPay(UnitType.AtomBomb, atLeader);
       if (emp?.openSky(salvoTarget, bomb)) return;
       if (influence?.blackOut(salvoTarget, bomb)) return;
+      const forLeader = (type: NukeType) =>
+        atLeader && (this.nukeFund?.keptFromBombs(type, true) ?? 0n) === 0n;
+      // No spot was worth the hydrogen bomb it could pay for: its gold opens the way
+      const instead =
+        forLeader(UnitType.HydrogenBomb) &&
+        leaderNukeTypes.includes(UnitType.HydrogenBomb);
       this.maybeDestroyEnemySam(
         salvoTarget,
         incoming,
-        // No spot was worth the hydrogen bomb it could pay for: its gold opens the way
-        salvoTarget === leader &&
-          leaderNukeTypes.includes(UnitType.HydrogenBomb)
-          ? gold
-          : budget(salvoTarget === leader)(UnitType.AtomBomb),
-        salvoTarget === leader,
+        instead ? gold : budget(atLeader)(UnitType.AtomBomb),
+        // What it sets aside for a ship or a MIRV stays whole
+        instead || forLeader(UnitType.AtomBomb),
       );
     }
   }
@@ -359,14 +377,12 @@ export class NationNukeBehavior {
     return load >= FFA_NUKES_AT_ONCE[difficulty];
   }
 
-  /** FFA: whether a salvo of `bombs` is more than a person should get at once. */
-  private tooMuchAtOnce(target: Player, bombs: number): boolean {
+  /** FFA: the most bombs a person should get at once. */
+  private mostAtOnce(target: Player): number {
     const { difficulty, gameMode } = this.game.config().gameConfig();
-    return (
-      gameMode !== GameMode.Team &&
-      target.type() === PlayerType.Human &&
-      bombs > FFA_NUKES_AT_ONCE[difficulty]
-    );
+    return gameMode !== GameMode.Team && target.type() === PlayerType.Human
+      ? FFA_NUKES_AT_ONCE[difficulty]
+      : Infinity;
   }
 
   /** Launches our best nuke at the best spot on target and returns its type; null if no spot is worth any of nukeTypes. */
@@ -376,6 +392,7 @@ export class NationNukeBehavior {
     silos: Unit[],
     incoming: IncomingNuke[],
     emp: NationEmp | null,
+    atLeader: boolean,
   ): NukeType | null {
     const strike = this.isStrike(target);
     const structures = target.units(Structures.types);
@@ -403,8 +420,11 @@ export class NationNukeBehavior {
         incoming,
       );
       if (tile === null) continue;
-      emp?.openSkyOver(tile, this.cost(nukeType));
-      this.sendNuke(tile, nukeType, target);
+      const opens =
+        emp?.openSkyOver(tile, this.stillToPay(nukeType, atLeader)) ?? 0;
+      // Those missiles are five times slower: a bomb that left with them was shot down first
+      const waitTicks = opens > 0 ? opens + OPEN_SKY_LEAD_TICKS : 0;
+      this.sendNuke(tile, nukeType, target, waitTicks);
       if (strike && this.followsUpStrikes()) {
         this.strikes.push({
           target,
@@ -433,13 +453,15 @@ export class NationNukeBehavior {
     const types: NukeType[] = [];
     const hydrogenFund =
       this.nukeFund?.savesForBomb(UnitType.HydrogenBomb) ?? false;
+    // A bomb it set gold aside for costs what it costs
+    const price = (type: NukeType) =>
+      this.nukeFund?.savesForBomb(type)
+        ? this.cost(type)
+        : this.getPerceivedNukeCost(type);
     if (
       hydrogen &&
       !config.isUnitDisabled(UnitType.HydrogenBomb) &&
-      budget(UnitType.HydrogenBomb) >=
-        (hydrogenFund
-          ? this.cost(UnitType.HydrogenBomb)
-          : this.getPerceivedNukeCost(UnitType.HydrogenBomb))
+      budget(UnitType.HydrogenBomb) >= price(UnitType.HydrogenBomb)
     ) {
       types.push(UnitType.HydrogenBomb);
     }
@@ -449,8 +471,7 @@ export class NationNukeBehavior {
         difficulty === Difficulty.Hard ||
         difficulty === Difficulty.Impossible) &&
       !config.isUnitDisabled(UnitType.AtomBomb) &&
-      budget(UnitType.AtomBomb) >=
-        this.getPerceivedNukeCost(UnitType.AtomBomb) &&
+      budget(UnitType.AtomBomb) >= price(UnitType.AtomBomb) &&
       !(hydrogen && this.waitsForHydrogenBomb(budget(UnitType.HydrogenBomb)))
     ) {
       types.push(UnitType.AtomBomb);
@@ -460,6 +481,13 @@ export class NationNukeBehavior {
 
   private waitsForHydrogenBomb(budget: Gold): boolean {
     const config = this.game.config();
+    // Set aside for a ship or a MIRV, most of its income pays for no bomb: it would wait for ever
+    const elsewhere = [true, false].every(
+      (atLeader) =>
+        (this.nukeFund?.keptFromBombs(UnitType.HydrogenBomb, atLeader) ?? 0n) >
+        0n,
+    );
+    if (elsewhere) return false;
     if (
       config.gameConfig().gameMode === GameMode.Team ||
       config.isUnitDisabled(UnitType.HydrogenBomb) ||
@@ -1040,10 +1068,8 @@ export class NationNukeBehavior {
       return this.cost(type);
     }
     // Easy & Medium keep the price up for good, so only while a MIRV is worth saving for
-    if (
-      !this.forgetsNukePrices() &&
-      !isMirvWorthSavingFor(this.game, this.player)
-    ) {
+    // and near: the others held their bombs back for one they could never pay
+    if (!this.forgetsNukePrices() && !this.isMirvNear()) {
       return this.cost(type);
     }
     return this.inflatedNukeCost(type);
@@ -1113,18 +1139,31 @@ export class NationNukeBehavior {
     );
   }
 
-  /** Hard & Impossible in FFA: whether they're holding gold back for a MIRV their income will soon reach. */
+  /**
+   * Hard & Impossible in FFA: whether they're holding gold back for a MIRV their income will soon
+   * reach. Not while they save up for a ship or a hydrogen bomb: no MIRV would come of it.
+   */
   private isSavingForMirv(): boolean {
     return (
       this.forgetsNukePrices() &&
       !this.paysRealNukePrice() &&
-      isMirvWorthSavingFor(this.game, this.player) &&
+      (this.nukeFund === null ||
+        this.nukeFund.savesForBomb(UnitType.MIRV) ||
+        this.player.gold() >= this.cost(UnitType.MIRV)) &&
+      this.isMirvNear()
+    );
+  }
+
+  /** Whether a MIRV is worth saving for and their income will soon reach it. */
+  private isMirvNear(): boolean {
+    const { game, player } = this;
+    return (
       isSaveUpWithinReach(
-        this.game,
-        this.player,
-        mirvSaveUpTarget(this.game, this.player),
-        mirvPatience(this.game, this.player),
-      )
+        game,
+        player,
+        mirvSaveUpTarget(game, player),
+        mirvPatience(game, player),
+      ) && isMirvWorthSavingFor(game, player)
     );
   }
 
@@ -1228,6 +1267,24 @@ export class NationNukeBehavior {
             return 15_000 * level;
           case UnitType.Factory:
             return 15_000 * level;
+          case UnitType.Airport:
+            return 30_000 * level;
+          // What bombs and planes are made of
+          case UnitType.UraniumMine:
+          case UnitType.OilWell:
+            return 20_000 * level;
+          case UnitType.Farm:
+          case UnitType.CoastalBattery:
+          case UnitType.MilitaryBridge:
+          case UnitType.GasField:
+          case UnitType.GoldMine:
+          case UnitType.GrainFields:
+          case UnitType.Plantation:
+          case UnitType.Fishery:
+          case UnitType.RareEarthMine:
+          case UnitType.LumberCamp:
+            return 10_000 * level;
+          // A launcher is a job for a salvo (maybeDestroyEnemySam)
           default:
             return 0;
         }
@@ -1243,7 +1300,8 @@ export class NationNukeBehavior {
       const hasSam = targets.some(
         (unit) =>
           unit.type() === UnitType.SAMLauncher &&
-          dist50(this.game, unit.tile()),
+          dist50(this.game, unit.tile()) &&
+          !this.staysOff(unit, tile, silos),
       );
       if (hasSam) return -1;
     }
@@ -1305,6 +1363,19 @@ export class NationNukeBehavior {
     return tileValue;
   }
 
+  /** Whether a launcher isn't built yet, or switched off for longer than a bomb takes to reach `tile`. */
+  private staysOff(sam: Unit, tile: TileRef, silos: Unit[]): boolean {
+    if (!sam.isUnderConstruction()) return false;
+    const from = closestTwoTiles(
+      this.game,
+      silos.map((s) => s.tile()),
+      [tile],
+    );
+    if (from === null) return false;
+    const flight = bombFlightTicks(this.game, from.x, tile);
+    return isSamOffUntil(sam, this.game.ticks() + flight);
+  }
+
   private sendNuke(
     tile: TileRef,
     nukeType: UnitType.AtomBomb | UnitType.HydrogenBomb,
@@ -1354,9 +1425,9 @@ export class NationNukeBehavior {
       nukeTarget,
       incoming,
       budget,
+      this.mostAtOnce(nukeTarget),
     );
     if (salvo !== null) {
-      if (this.tooMuchAtOnce(nukeTarget, salvo.waitTicks.length)) return;
       for (const waitTicks of salvo.waitTicks) {
         this.sendNuke(
           salvo.targetTile,
@@ -1390,6 +1461,15 @@ export class NationNukeBehavior {
 
   private cost(type: UnitType): Gold {
     return this.game.unitInfo(type).cost(this.game, this.player);
+  }
+
+  /** What a bomb costs besides the gold set aside for it. */
+  private stillToPay(type: NukeType, atLeader: boolean): Gold {
+    const cost = this.cost(type);
+    const fund = this.nukeFund;
+    if (fund === null || fund.keptFromBombs(type, atLeader) > 0n) return cost;
+    const left = cost - fund.nukeFund();
+    return left > 0n ? left : 0n;
   }
 }
 

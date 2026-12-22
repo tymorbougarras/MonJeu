@@ -144,8 +144,8 @@ body.in-game .ops-row-icon {
   border-radius: var(--da-icon-radius, 14px);
 }
 body.in-game .ops-row-icon > of-icon {
-  width: 25px;
-  height: 25px;
+  width: 24px;
+  height: 24px;
 }
 body.in-game .ops-row-icon > .ops-key {
   position: absolute;
@@ -241,8 +241,8 @@ body.in-game .ops-buy:hover {
   box-shadow: var(--da-pri-shadow);
 }
 body.in-game .ops-buy > of-icon {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
 }
 
 body.in-game .ops-chain {
@@ -292,8 +292,8 @@ body.in-game .ops-aim-icon {
   border-radius: var(--da-icon-radius, 14px);
 }
 body.in-game .ops-aim-icon > of-icon {
-  width: 25px;
-  height: 25px;
+  width: 24px;
+  height: 24px;
 }
 body.in-game .ops-aim-text {
   display: flex;

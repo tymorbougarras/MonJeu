@@ -273,8 +273,8 @@ export interface NukeFund {
   nukeFund(): Gold;
   /** How much of it a bomb of this type leaves alone, at the runaway leader or at anyone else. */
   keptFromBombs(type: NukeType, atLeader?: boolean): Gold;
-  /** Whether it is set aside for a bomb of this very type, for anyone. */
-  savesForBomb(type: NukeType): boolean;
+  /** Whether it is set aside for a bomb of this very type, or a MIRV, for anyone. */
+  savesForBomb(type: NukeType | UnitType.MIRV): boolean;
   spendNukeFund(cost: Gold): void;
   /** A `type` was just ordered (or launched). */
   spend(type: UnitType): void;

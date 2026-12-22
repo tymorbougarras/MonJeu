@@ -10,6 +10,7 @@ import { AllianceRequestExecution } from "@sovnation/engine/execution/alliance/A
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { NationExecution } from "@sovnation/engine/execution/NationExecution";
 import { Game, Player } from "@sovnation/engine/game/Game";
+import { answerPeace, offerPeace } from "@sovnation/engine/game/Peace";
 import { setup } from "./util/Setup";
 
 let game: Game;
@@ -109,5 +110,48 @@ describe("Nation relations", () => {
   test("a nation resents a manual embargo", async () => {
     await setupNeighbors(Difficulty.Medium);
     expect(lowestRelationWhileEmbargoed(false)).toBe(Relation.Distrustful);
+  });
+
+  // The nation declares an embargo on the human after a bomb, say.
+  async function embargoed(difficulty: Difficulty) {
+    await setupNeighbors(difficulty);
+    game.addExecution(
+      new NationExecution("game_id", new Nation(new Cell(5, 5), nation.info())),
+    );
+    nation.updateRelation(human, -60);
+    const seconds = (n: number) => {
+      for (let i = 0; i < n * 10; i++) game.executeNextTick();
+    };
+    seconds(15);
+    expect(nation.hasEmbargoAgainst(human)).toBe(true);
+    return seconds;
+  }
+
+  test.each([
+    Difficulty.Easy,
+    Difficulty.Medium,
+    Difficulty.Hard,
+    Difficulty.Impossible,
+  ])("on %s a signed peace lifts the nation's own embargo", async (level) => {
+    const seconds = await embargoed(level);
+    game.wars().hostile(nation, human, game.ticks());
+    expect(offerPeace(game, nation, human)).toBe(true);
+    expect(answerPeace(game, nation, human, true)).toBe(true);
+    seconds(15);
+    expect(nation.hasEmbargoAgainst(human)).toBe(false);
+  });
+
+  test("hard nations lift an embargo once calm again, impossible ones 10 minutes after it", async () => {
+    let seconds = await embargoed(Difficulty.Hard);
+    nation.updateRelation(human, 60);
+    seconds(15);
+    expect(nation.hasEmbargoAgainst(human)).toBe(false);
+
+    seconds = await embargoed(Difficulty.Impossible);
+    nation.updateRelation(human, 60);
+    seconds(500);
+    expect(nation.hasEmbargoAgainst(human)).toBe(true);
+    seconds(100);
+    expect(nation.hasEmbargoAgainst(human)).toBe(false);
   });
 });

@@ -62,6 +62,7 @@ import {
   startsInTeamSpawnArea,
 } from "./NationUtils";
 import type { NationWarshipBehavior } from "./NationWarshipBehavior";
+import { wonderPull } from "./NationWonders";
 
 // Reusable neighbor buffer for hot loops; the simulation is single-threaded.
 const NEIGHBOR_SCRATCH: TileRef[] = [0, 0, 0, 0];
@@ -85,6 +86,19 @@ const IDLE_SPAWN_GRACE_SECONDS: Partial<Record<Difficulty, number>> = {
 
 /** Seconds after spawn until which we watch for such enemies */
 const IDLE_SPAWN_WATCH_SECONDS = 30;
+
+/**
+ * Share of the troops it would send that a nation sends at a person, keyed by
+ * difficulty. Since nations' boats carry a real army and each war counts once
+ * in their weariness, a person took almost twice the troops on Hard and
+ * Impossible. One who idles (isPrey) gets them all.
+ */
+const TROOPS_AT_PERSON: Record<Difficulty, number> = {
+  [Difficulty.Easy]: 1,
+  [Difficulty.Medium]: 1,
+  [Difficulty.Hard]: 0.8,
+  [Difficulty.Impossible]: 0.8,
+};
 
 /** Players already pressing a target that keep us from joining a crown, victim or rich-target attack on it */
 const MAX_PILE_ON_ATTACKERS = 2;
@@ -528,10 +542,11 @@ export class NationAttackBehavior extends AiAttackBehavior {
       }
     }
     const { tile: dst, launch } = found;
+    const owner = this.game.owner(dst);
+    if (owner.isPlayer() && this.bridgesTo(owner)) return;
     const crossing = this.sail(launch, dst);
     if (crossing.blocker !== null || crossing.bad === true) return;
 
-    const owner = this.game.owner(dst);
     if (this.landsBeachheads()) {
       if (owner.isPlayer() && owner.type() !== PlayerType.Bot) {
         this.sendInvasion(owner, dst);
@@ -716,7 +731,8 @@ export class NationAttackBehavior extends AiAttackBehavior {
    * take, as a share of ours, times what makes it worth more: a grudge,
    * the feared conqueror, a neighbour in trouble. A war needs enough troops
    * against what the neighbour holds on that border (minOdds) and enough
-   * land (appetite), both set by the temperament and the difficulty.
+   * land (appetite), both set by the temperament and the difficulty. Of
+   * those worth it, one with a wonder comes before its like (NationWonders).
    */
   private weighNeighbours(borderingEnemies: Player[]): boolean {
     const stance = this.stance;
@@ -807,6 +823,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       ) {
         continue;
       }
+      score *= wonderPull(this.game, this.player, target);
       scored.push({ target, score, troops, tiles });
     }
     stance.eye(eyed);
@@ -1939,6 +1956,13 @@ export class NationAttackBehavior extends AiAttackBehavior {
         ? this.troopSendCap(opponent)
         : this.expansionTroopCap(),
     );
+    if (
+      target.isPlayer() &&
+      target.type() === PlayerType.Human &&
+      preyBoldness(this.game, target) === 1
+    ) {
+      troops *= TROOPS_AT_PERSON[this.game.config().gameConfig().difficulty];
+    }
 
     if (troops < 1) {
       return null;
@@ -1978,15 +2002,20 @@ export class NationAttackBehavior extends AiAttackBehavior {
     return this.planned.tiles * Math.min(1, troops / this.planned.troops);
   }
 
+  // Over a narrow water, a bridge now and then: the attack follows once it is open
+  private bridgesTo(target: Player): boolean {
+    return (
+      this.bridges?.throwTo(target, () => ({
+        ours: this.shoreTiles(this.player),
+        theirs: this.shoreTiles(target),
+      })) ?? false
+    );
+  }
+
   // A beachhead boat is cheap enough to risk past a warship, one at a time; one that carries
   // a share of the army is not
   protected override sendBoatAttack(target: Player): boolean {
-    // Over a narrow water, a bridge now and then: the attack follows once it is open
-    const bridged = this.bridges?.throwTo(target, () => ({
-      ours: this.shoreTiles(this.player),
-      theirs: this.shoreTiles(target),
-    }));
-    if (bridged === true) return true;
+    if (this.bridgesTo(target)) return true;
     if (!this.landsBeachheads()) return super.sendBoatAttack(target);
     const route = this.boatRoute(target);
     if (route === null) return false;

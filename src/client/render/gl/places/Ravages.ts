@@ -62,36 +62,64 @@ export interface Told {
   why: "front" | "fresh" | "works" | null;
 }
 
-const VERSION = 1;
-const HEAD = 9;
+/** A house put up where war had been: it only answers for what came after. */
+interface Built {
+  /** The tile it stands on, and the second of the game it was built. */
+  tile: number;
+  at: number;
+  /** All that its square had been through by then. */
+  borne: number;
+}
+
+const VERSION = 2;
+const HEAD = 13;
 const RECORD = 8;
+/** The bit of a record's age that says a bomb emptied the square. */
+const EMPTIED = 0x8000;
 
 export class Ravages {
   private readonly wide: number;
-  /** By square: its harm when war was last there, 0..1, the worst of what
-   *  still stands broken, and when that was, seconds of the game. */
+  /** By square: its harm when war was last there, 0..1, and the worst of what
+   *  still stands broken. */
   private readonly harm: Float32Array;
   private readonly worst: Float32Array;
+  /** The seconds of the game when it last changed hands or was hurt: peace
+   *  begins there; and when it was last hurt. */
   private readonly last: Float32Array;
+  private readonly blow: Float32Array;
+  /** All the harm ever done to it, and whether a bomb left it to nobody. */
+  private readonly through: Float32Array;
+  private readonly emptied: Uint8Array;
   /** ...and how much land it has, once that was asked. */
   private readonly acres: Uint8Array;
+  /** The houses built there since, by square. */
+  private readonly built = new Map<number, Built[]>();
   private clock = 0;
+  /** The furthest the game has come: a replay may go back tick by tick. */
+  private newest = 0;
   private looked = -EVERY;
 
-  constructor(mapW: number, mapH: number) {
+  constructor(
+    private readonly mapW: number,
+    mapH: number,
+  ) {
     this.wide = Math.ceil(mapW / CELL);
     const n = this.wide * Math.ceil(mapH / CELL);
     this.harm = new Float32Array(n);
     this.worst = new Float32Array(n);
     this.last = new Float32Array(n);
+    this.blow = new Float32Array(n);
+    this.through = new Float32Array(n);
+    this.emptied = new Uint8Array(n);
     this.acres = new Uint8Array(n);
   }
 
   clear(): void {
-    this.harm.fill(0);
-    this.worst.fill(0);
-    this.last.fill(0);
+    const { harm, worst, last, blow, through, emptied } = this;
+    for (const all of [harm, worst, last, blow, through, emptied]) all.fill(0);
+    this.built.clear();
     this.clock = 0;
+    this.newest = 0;
     this.looked = -EVERY;
   }
 
@@ -104,8 +132,9 @@ export class Ravages {
   /** The game goes on, with the ground that is fought over. */
   tick(tick: number, torn: Iterable<Scar>): void {
     // A game begun again, or gone back in a replay.
-    if (tick / 10 < this.clock - 1) this.clear();
+    if (tick / 10 < this.newest - 1) this.clear();
     this.clock = tick / 10;
+    this.newest = Math.max(this.newest, this.clock);
     const ticks = tick - this.looked;
     if (ticks < EVERY) return;
     this.looked = tick;
@@ -120,8 +149,10 @@ export class Ravages {
   taken(x: number, y: number, from: number, to: number, land: Land): void {
     if (this.clock < FIRST || from === to) return;
     const key = this.keyAt(x, y);
-    if (to === 0) this.hit(key, BURNT / this.landIn(key, land));
-    else if (from !== 0) this.hit(key, OVERRUN / this.landIn(key, land));
+    if (to === 0) {
+      this.hit(key, BURNT / this.landIn(key, land));
+      this.emptied[key] = 1;
+    } else if (from !== 0) this.hit(key, OVERRUN / this.landIn(key, land));
     // Whoever settles on burnt land begins from there.
     else if (this.harm[key] > 0) this.hit(key, 0);
   }
@@ -156,17 +187,28 @@ export class Ravages {
   }
 
   private hit(key: number, more: number, most = 1): void {
-    const { harm, worst, last, clock } = this;
+    const { harm, worst, last, through, clock } = this;
     const left = this.leftOf(key);
+    if (left === 0) {
+      this.built.delete(key);
+      this.emptied[key] = 0;
+    }
     if (left < harm[key]) {
+      // So have the houses built since, by as much.
+      for (const one of this.built.get(key) ?? []) {
+        const own = Math.min(harm[key], through[key] - one.borne);
+        one.borne = through[key] - (own * left) / harm[key];
+      }
       // What was put up again since is no ruin any more; the rest still is.
       harm[key] = left;
       const luck = (left - hurtFrom(0)) / (hurtFrom(1) - hurtFrom(0));
       worst[key] = Math.max(0, Math.min(worst[key], ruinFrom(luck)));
     }
     if (left < most) harm[key] = Math.min(most, left + more);
+    if (left < most || most === 1) through[key] += more;
     worst[key] = Math.max(worst[key], harm[key]);
     last[key] = clock;
+    if (more > 0) this.blow[key] = clock;
   }
 
   // --------------------------------------------------------------- the peace
@@ -214,23 +256,70 @@ export class Ravages {
     return this.calm(x, y) < PEACE + luck * RETURNS * MENDS;
   }
 
+  /** A bomb took what stood there, and nobody is back yet. */
+  bereft(x: number, y: number, luck: number): boolean {
+    return this.emptied[this.keyAt(x, y)] !== 0 && this.unsafe(x, y, luck);
+  }
+
+  // -------------------------------------------------------------- the houses
+
+  /** A house was put up on that tile, at that second of the game. */
+  builds(x: number, y: number, at: number): void {
+    const key = this.keyAt(x, y);
+    if (this.leftOf(key) === 0) return;
+    this.falls(x, y);
+    // Older than the war after all: it went through it.
+    if (at < this.blow[key]) return;
+    const one = { tile: y * this.mapW + x, at, borne: this.through[key] };
+    const all = this.built.get(key);
+    if (all === undefined) this.built.set(key, [one]);
+    else all.push(one);
+  }
+
+  /** The one that stood there is gone. */
+  falls(x: number, y: number): void {
+    const all = this.built.get(this.keyAt(x, y));
+    const at = all?.findIndex((b) => b.tile === y * this.mapW + x) ?? -1;
+    if (at >= 0) all!.splice(at, 1);
+  }
+
+  /** It was put up since war was last there, or since a war before. */
+  isNew(x: number, y: number): boolean {
+    return this.noteOf(x, y) !== undefined;
+  }
+
+  private noteOf(x: number, y: number): Built | undefined {
+    const tile = y * this.mapW + x;
+    return this.built.get(this.keyAt(x, y))?.find((b) => b.tile === tile);
+  }
+
+  /** What a house on that tile has been through, before any of it mended. */
+  private bearsOf(key: number, note: Built | undefined): number {
+    if (note === undefined) return this.harm[key];
+    return Math.min(this.harm[key], this.through[key] - note.borne);
+  }
+
   /**
    * What a house on that tile looks like by now. `luck` is its own, 0..1;
-   * `since` the second of the game it was built; `rise` how tall it is.
+   * `rise` how tall it is.
    */
-  of(x: number, y: number, luck: number, since: number, rise = 0): Harm {
+  of(x: number, y: number, luck: number, rise = 0): Harm {
     const key = this.keyAt(x, y);
-    const left = this.leftOf(key);
-    if (left === 0) return Harm.None;
-    if (since > this.last[key]) {
-      return this.clock - since < WORKS ? Harm.Site : Harm.None;
-    }
+    const rest = this.leftOf(key);
+    if (rest === 0) return Harm.None;
+    const note = this.noteOf(x, y);
+    const bears = this.bearsOf(key, note);
+    const left = (bears * rest) / this.harm[key];
     const from = hurtFrom(luck);
-    if (left <= from) return Harm.None;
+    if (left <= from) {
+      const fresh = note !== undefined && this.clock - note.at < WORKS;
+      return fresh ? Harm.Site : Harm.None;
+    }
     const mending = this.clock - this.last[key] > PEACE;
     if (mending && left <= from + AT_WORK) return Harm.Site;
     const falls = ruinFrom(luck) + (rise >= TALL ? SOLID : 0);
-    return this.worst[key] > falls ? Harm.Ruin : Harm.Hurt;
+    const worst = note === undefined ? this.worst[key] : bears;
+    return worst > falls ? Harm.Ruin : Harm.Hurt;
   }
 
   /**
@@ -238,18 +327,24 @@ export class Ravages {
    * there (null: never, or all is forgotten), and how many seconds of peace it
    * takes until it is whole again (null: it is).
    */
-  told(x: number, y: number, luck: number, since: number, rise = 0): Told {
-    const harm = this.of(x, y, luck, since, rise);
+  told(x: number, y: number, luck: number, rise = 0): Told {
+    const harm = this.of(x, y, luck, rise);
     const key = this.keyAt(x, y);
     const calm = this.calm(x, y);
-    const last = calm === Infinity ? null : this.last[key];
+    const last = calm === Infinity ? null : this.blow[key];
     if (harm === Harm.None) return { harm, last, back: null, why: null };
-    const why = calm < FOUGHT ? "front" : calm < PEACE ? "fresh" : "works";
-    if (since > this.last[key]) {
-      const back = Math.max(0, WORKS - (this.clock - since));
+    const note = this.noteOf(x, y);
+    const bears = this.bearsOf(key, note);
+    const from = hurtFrom(luck);
+    if (
+      note !== undefined &&
+      (bears * this.leftOf(key)) / this.harm[key] <= from
+    ) {
+      const back = Math.max(0, WORKS - (this.clock - note.at));
       return { harm, last, back, why: "works" };
     }
-    const mends = PEACE + (this.harm[key] - hurtFrom(luck)) * MENDS;
+    const why = calm < FOUGHT ? "front" : calm < PEACE ? "fresh" : "works";
+    const mends = PEACE + this.harm[key] * (1 - from / bears) * MENDS;
     return { harm, last, back: Math.max(0, mends - calm), why };
   }
 
@@ -262,18 +357,30 @@ export class Ravages {
       if (this.leftOf(key) > 0) keys.push(key);
     }
     if (keys.length === 0) return null;
-    const out = new Uint8Array(HEAD + keys.length * RECORD);
+    const notes = keys.flatMap((key) =>
+      (this.built.get(key) ?? []).map((one) => ({ key, one })),
+    );
+    const out = new Uint8Array(HEAD + (keys.length + notes.length) * RECORD);
     const view = new DataView(out.buffer);
     out[0] = VERSION;
     view.setUint32(1, this.harm.length, true);
     view.setUint32(5, Math.round(this.clock * 10), true);
-    keys.forEach((key, n) => {
-      const at = HEAD + n * RECORD;
+    view.setUint32(9, keys.length, true);
+    let at = HEAD;
+    for (const key of keys) {
+      const age = Math.min(EMPTIED - 1, this.clock - this.last[key]);
       view.setUint32(at, key, true);
       out[at + 4] = Math.round(this.harm[key] * 255);
       out[at + 5] = Math.round(this.worst[key] * 255);
-      view.setUint16(at + 6, this.clock - this.last[key], true);
-    });
+      view.setUint16(at + 6, this.emptied[key] ? age | EMPTIED : age, true);
+      at += RECORD;
+    }
+    for (const { key, one } of notes) {
+      view.setUint32(at, one.tile, true);
+      out[at + 4] = Math.round(this.bearsOf(key, one) * 255);
+      view.setUint16(at + 6, Math.min(0xffff, this.clock - one.at), true);
+      at += RECORD;
+    }
     return out;
   }
 
@@ -283,13 +390,28 @@ export class Ravages {
     if (bytes.length < HEAD || bytes[0] !== VERSION) return;
     if (view.getUint32(1, true) !== this.harm.length) return;
     this.clear();
-    this.clock = view.getUint32(5, true) / 10;
+    this.clock = this.newest = view.getUint32(5, true) / 10;
+    const notes = HEAD + view.getUint32(9, true) * RECORD;
     for (let at = HEAD; at + RECORD <= bytes.length; at += RECORD) {
-      const key = view.getUint32(at, true);
-      if (key >= this.harm.length) continue;
-      this.harm[key] = bytes[at + 4] / 255;
-      this.worst[key] = bytes[at + 5] / 255;
-      this.last[key] = this.clock - view.getUint16(at + 6, true);
+      const first = view.getUint32(at, true);
+      const age = view.getUint16(at + 6, true);
+      if (at >= notes) {
+        const [x, y] = [first % this.mapW, Math.floor(first / this.mapW)];
+        const key = this.keyAt(x, y);
+        if (!(this.harm[key] > 0)) continue;
+        const borne = this.through[key] - bytes[at + 4] / 255;
+        const one = { tile: first, at: this.clock - age, borne };
+        const all = this.built.get(key);
+        if (all === undefined) this.built.set(key, [one]);
+        else all.push(one);
+        continue;
+      }
+      if (first >= this.harm.length) continue;
+      this.harm[first] = this.through[first] = bytes[at + 4] / 255;
+      this.worst[first] = bytes[at + 5] / 255;
+      this.emptied[first] = age & EMPTIED ? 1 : 0;
+      this.last[first] = this.clock - (age & (EMPTIED - 1));
+      this.blow[first] = this.last[first];
     }
   }
 }

@@ -1,0 +1,230 @@
+/**
+ * What the year does to the ground, besides snow and ice: the mud of the
+ * thaw, and what the seasons' events lay on it for a while, water over the
+ * banks, a river gone dry, a wood on fire. Where, the engine says; here it is
+ * only kept so that the picture (SeasonsPass) draws the squares that hold
+ * some, and nothing at all elsewhere.
+ */
+
+import {
+  type ByHalf,
+  CLIMATE_CELL,
+  type Climate,
+  NO_FROST,
+} from "@sovnation/engine-lib/game/Seasons";
+
+/** What lies on a cell. The numbers are ground.frag.glsl's. */
+export enum Laid {
+  None,
+  /** Water over the banks. */
+  Flood,
+  /** A river that has run dry. */
+  Dry,
+  /** Woods that burn, then what is left of them. */
+  Fire,
+}
+
+/** Side of a square, cells of the climate, and tiles. */
+export const SQUARE = 16;
+export const SQUARE_TILES = SQUARE * CLIMATE_CELL;
+/** A cell's byte: what lies there, and whether it goes or has settled. */
+const KIND = 0x07;
+export const GOING = 0x08;
+export const SETTLED = 0x10;
+/** What a fire finds to burn there, in its upper bits: 0 grass, 7 a wood. */
+export const MOST_FUEL = 7;
+const FUEL_SHIFT = 5;
+/** Seconds something takes to come in full and to go: the clock of a cell is
+ *  a byte, so what is older is marked as settled before it comes round. */
+export const COMES = 6;
+const CLOCK = 256;
+/** Fire has a longer story to tell. */
+const LASTS: Record<Laid, number> = {
+  [Laid.None]: 0,
+  [Laid.Flood]: COMES,
+  [Laid.Dry]: COMES,
+  [Laid.Fire]: 90,
+};
+
+export class Soil {
+  /** Squares across and down. */
+  readonly across: number;
+  readonly down: number;
+  /** Two bytes a cell: what lies there, and the second it came or began to
+   *  go. Made only once something does. */
+  cells: Uint8Array | null = null;
+  /** The cells changed since they were last sent: left, top, right, bottom. */
+  changed: [number, number, number, number] | null = null;
+  /** Squares that hold something laid, with how many cells. */
+  readonly held = new Map<number, number>();
+  private readonly unsettled = new Set<number>();
+  /** For each square, the frosts of its land: a bit each. Made with the first
+   *  mud. */
+  private frosts: Uint8Array | null = null;
+
+  constructor(
+    private readonly climate: Climate,
+    /** Whether that cell has land. */
+    private readonly hasLand: (cx: number, cy: number) => boolean,
+  ) {
+    this.across = Math.ceil(climate.width / SQUARE);
+    this.down = Math.ceil(climate.height / SQUARE);
+  }
+
+  /** Squares with land beyond the frost `from` and up to `to`: what thaws. */
+  between(from: ByHalf, to: ByHalf): number[] {
+    if (to[0] <= from[0] && to[1] <= from[1]) return [];
+    const frosts = (this.frosts ??= this.findFrosts());
+    const { across, down, climate } = this;
+    const found: number[] = [];
+    for (let row = 0; row < down; row++) {
+      // The equator may cut through a square: either half will do.
+      const north = row * SQUARE < climate.equator;
+      const south = (row + 1) * SQUARE > climate.equator;
+      for (let col = 0; col < across; col++) {
+        const n = row * across + col;
+        if (
+          (north && this.has(frosts, n, from[0], to[0])) ||
+          (south && this.has(frosts, n, from[1], to[1]))
+        ) {
+          found.push(n);
+        }
+      }
+    }
+    return found;
+  }
+
+  private has(frosts: Uint8Array, n: number, from: number, to: number) {
+    const last = Math.min(NO_FROST - 1, Math.floor(to));
+    for (let f = Math.max(0, Math.floor(from) + 1); f <= last; f++) {
+      if (frosts[n * 32 + (f >> 3)] & (1 << (f & 7))) return true;
+    }
+    return false;
+  }
+
+  private findFrosts(): Uint8Array {
+    const { climate, across, down } = this;
+    const frosts = new Uint8Array(across * down * 32);
+    for (let cy = 0; cy < climate.height; cy++) {
+      const row = Math.floor(cy / SQUARE) * across;
+      for (let cx = 0; cx < climate.width; cx++) {
+        const f = climate.frost[cy * climate.width + cx];
+        if (f === NO_FROST || !this.hasLand(cx, cy)) continue;
+        frosts[(row + Math.floor(cx / SQUARE)) * 32 + (f >> 3)] |= 1 << (f & 7);
+      }
+    }
+    return frosts;
+  }
+
+  /** What lies on a cell now. */
+  at(cell: number): Laid {
+    const byte = this.cells?.[cell * 2] ?? 0;
+    return byte & GOING ? Laid.None : byte & KIND;
+  }
+
+  /** Something comes over `cells` at this second of the game. `fuel`: how much
+   *  of a wood each is, 0..MOST_FUEL, for a fire. */
+  lay(
+    what: Laid,
+    cells: Iterable<number>,
+    second: number,
+    fuel?: (cell: number) => number,
+  ): void {
+    const bytes = (this.cells ??= new Uint8Array(
+      this.climate.width * this.climate.height * 2,
+    ));
+    for (const cell of cells) {
+      const before = bytes[cell * 2];
+      if ((before & (KIND | GOING)) === what) continue;
+      if (before === 0) this.count(cell, 1);
+      const burns = what === Laid.Fire ? (fuel?.(cell) ?? MOST_FUEL) : 0;
+      this.set(cell, what | (burns << FUEL_SHIFT), second);
+    }
+  }
+
+  /** What lies on `cells` begins to go. */
+  lift(cells: Iterable<number>, second: number): void {
+    const bytes = this.cells;
+    if (bytes === null) return;
+    for (const cell of cells) {
+      const before = bytes[cell * 2];
+      if (before === 0 || before & GOING) continue;
+      this.set(cell, (before & ~SETTLED) | GOING, second);
+    }
+  }
+
+  /** The squares where something caught fire less than `within` seconds
+   *  ago. */
+  burning(second: number, within: number): Set<number> {
+    const bytes = this.cells;
+    const found = new Set<number>();
+    if (bytes === null) return found;
+    const { width } = this.climate;
+    for (const cell of this.unsettled) {
+      if ((bytes[cell * 2] & (KIND | GOING)) !== Laid.Fire) continue;
+      const age = (Math.floor(second) - bytes[cell * 2 + 1]) & (CLOCK - 1);
+      if (age > within) continue;
+      const x = cell % width;
+      const y = (cell - x) / width;
+      found.add(Math.floor(y / SQUARE) * this.across + Math.floor(x / SQUARE));
+    }
+    return found;
+  }
+
+  /** Now and then: what has come stays, what has gone is forgotten. */
+  settle(second: number): void {
+    const bytes = this.cells;
+    if (bytes === null) return;
+    for (const cell of this.unsettled) {
+      const byte = bytes[cell * 2];
+      const age = (Math.floor(second) - bytes[cell * 2 + 1]) & (CLOCK - 1);
+      if (byte & GOING) {
+        if (age <= COMES) continue;
+        bytes[cell * 2] = 0;
+        this.count(cell, -1);
+      } else {
+        if (age <= LASTS[(byte & KIND) as Laid]) continue;
+        bytes[cell * 2] = byte | SETTLED;
+      }
+      this.unsettled.delete(cell);
+      this.touch(cell);
+    }
+  }
+
+  private set(cell: number, byte: number, second: number): void {
+    const bytes = this.cells!;
+    bytes[cell * 2] = byte;
+    bytes[cell * 2 + 1] = Math.floor(second) & (CLOCK - 1);
+    this.unsettled.add(cell);
+    this.touch(cell);
+  }
+
+  private touch(cell: number): void {
+    const x = cell % this.climate.width;
+    const y = (cell - x) / this.climate.width;
+    const c = (this.changed ??= [x, y, x + 1, y + 1]);
+    c[0] = Math.min(c[0], x);
+    c[1] = Math.min(c[1], y);
+    c[2] = Math.max(c[2], x + 1);
+    c[3] = Math.max(c[3], y + 1);
+  }
+
+  /** A cell is seen a little past its own square, which its neighbours
+   *  soften: the squares it touches are held as well. */
+  private count(cell: number, by: number): void {
+    const x = cell % this.climate.width;
+    const y = (cell - x) / this.climate.width;
+    const left = Math.max(0, Math.floor((x - 1) / SQUARE));
+    const right = Math.min(this.across - 1, Math.floor((x + 1) / SQUARE));
+    const top = Math.max(0, Math.floor((y - 1) / SQUARE));
+    const bottom = Math.min(this.down - 1, Math.floor((y + 1) / SQUARE));
+    for (let row = top; row <= bottom; row++) {
+      for (let col = left; col <= right; col++) {
+        const n = row * this.across + col;
+        const many = (this.held.get(n) ?? 0) + by;
+        if (many > 0) this.held.set(n, many);
+        else this.held.delete(n);
+      }
+    }
+  }
+}

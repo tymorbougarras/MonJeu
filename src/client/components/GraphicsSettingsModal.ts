@@ -1,3 +1,4 @@
+import "./OfIcon";
 import type { MapLayer } from "@sovnation/engine-api/game/MapFiles";
 import { html } from "lit";
 import { customElement, property } from "lit/decorators.js";
@@ -40,17 +41,7 @@ export class GraphicsSettingsModal extends BaseModal {
           aria-label=${translateText("common.close")}
           @click=${() => this.close()}
         >
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            aria-hidden="true"
-          >
-            <path d="M6 6l12 12M6 18L18 6" />
-          </svg>
+          <of-icon name="close" class="h-5 w-5"></of-icon>
         </button>
       </div>
     `;
