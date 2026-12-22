@@ -58,17 +58,19 @@ export class PlayerExecution implements Execution {
 
   tick(ticks: number) {
     this.player.decayRelations();
+    const smallID = this.player.smallID();
     for (const u of this.player.units()) {
-      if (!Structures.has(u.type())) {
+      // First, as it says no nearly every time: whose land the unit is on.
+      if (
+        this.map.ownerID(u.tile()) === smallID ||
+        !Structures.has(u.type())
+      ) {
         continue;
       }
 
       const owner = this.mg!.owner(u.tile());
       if (!owner?.isPlayer()) {
         u.delete();
-        continue;
-      }
-      if (owner === this.player) {
         continue;
       }
 
