@@ -1,252 +1,68 @@
 /**
- * PlaceMap — keeps the plan of the whole world up to date, one square of land
- * at a time. A square is planned again when a building near it, or the owner
- * of its land, changed; what was there before stays as it is, what is new goes
- * up from the middle of the town outward, what has to go sinks.
+ * PlaceMap — everything that stands on the land of the world. Each building
+ * of the game has its place (Town.ts, Estate.ts), laid out the first time it
+ * comes into view and looked at again when it, or something near it, changed.
+ * What stands stays; what is new goes up one after the other, what has to go
+ * sinks. The land is cut in squares only to find what is in view.
  */
 
-import { PX } from "./PlaceAtlas";
+import { dice } from "./Dice";
+import { material } from "./Paints";
+import { PX, picture } from "./PlaceAtlas";
 import {
-  type Before,
+  type Bundle,
+  bundleOf,
+  Claims,
+  Ground,
+  Held,
   type Land,
   type Patch,
-  type Rect,
+  type Place,
+  type Rank,
   type Site,
-  type Standing,
-  Survey,
-} from "./PlacePlan";
-import { buildTowns, FURTHEST, type Hill, hills } from "./Towns";
+  type Stage,
+  State,
+  spotOf,
+  type Thing,
+} from "./Plan";
+import { Town } from "./Town";
 
 /** Side of a square, tiles. */
 export const SQUARE = 48;
-/** A building changes the plan this far around it, tiles. */
-const REACH = FURTHEST / PX + 12;
-/** Land changes hands all the time at a front: at most one plan in this long. */
-const CALM = 2.5;
-/** What stood there when the game was loaded is not built before our eyes. */
+/** Older than the game: not built before our eyes. */
 export const LONG_AGO = -1000;
-/** Seconds from one house to the next, by its distance (tiles). */
-const PACE = 0.12;
 /** Seconds a picture takes to sink away. */
 export const SINKS = 0.5;
-
-/** A picture or a patch with its life. */
-export interface Placed<T> {
-  what: T;
-  born: number;
-  /** When it began to sink, 0 while it stands. */
-  gone: number;
-}
+/** A place reaches this far from its building, tiles. */
+const REACH = 18;
+/** Cities closer than this make each other greater, tiles. */
+const NEIGHBOURS = 24;
+/** One monument of a kind in this many tiles. */
+const PRIDE = 70;
+/** Burnt land is not built on again before this, seconds. */
+const MOURNING = 35;
+/** How long the ruins of a building stay. */
+const RUINS = 45;
+const AGAIN = 12;
+const CITY = "City";
 
 export interface Square {
-  standing: Placed<Standing>[];
-  patches: Placed<Patch>[];
-  /** Counts the plans: the pass reads it to see what changed. */
+  things: Thing[];
+  patches: Patch[];
+  /** Counts the changes: the pass reads it to see what is new. */
   version: number;
-}
-
-interface Cell extends Square {
-  stale: boolean;
-  /** Not before then. */
-  after: number;
-  planned: boolean;
-  /** When the last of what sinks is gone, 0 when nothing does. */
+  /** When something in it is next to be cleared away. */
   clear: number;
 }
 
-const CITY = "City";
-
-function sameSite(a: Site, b: Site): boolean {
-  return (
-    a.level === b.level &&
-    a.owner === b.owner &&
-    a.x === b.x &&
-    a.y === b.y &&
-    a.type === b.type
-  );
-}
-
-export class PlaceMap {
-  private readonly cells = new Map<number, Cell>();
-  private sites = new Map<number, Site>();
-  private readonly wide: number;
-  private synced = false;
-  private stale = new Set<number>();
-
-  constructor(
-    private readonly land: Land,
-    mapW: number,
-    private readonly now: () => number,
-  ) {
-    this.wide = Math.ceil(mapW / SQUARE);
-  }
-
-  /** Every building of the game, as it stands. */
-  update(sites: Map<number, Site>): void {
-    const near: Site[] = [];
-    for (const [id, site] of sites) {
-      const before = this.sites.get(id);
-      if (before === undefined) near.push(site);
-      else if (!sameSite(before, site)) near.push(before, site);
-    }
-    for (const [id, site] of this.sites) if (!sites.has(id)) near.push(site);
-    this.sites = sites;
-    for (const s of near) this.touch(s.x, s.y, REACH, 0);
-    this.synced = true;
-  }
-
-  /** A tile changed hands. */
-  taken(x: number, y: number): void {
-    const cell = this.cells.get(this.keyOf(x, y));
-    if (cell === undefined || cell.stale || !cell.planned) return;
-    if (cell.standing.length === 0 && cell.patches.length === 0) return;
-    cell.stale = true;
-    cell.after = this.now() + CALM;
-    this.stale.add(this.keyOf(x, y));
-  }
-
-  /** Tracks were laid or taken up in these rows of tiles. */
-  railsLaid(from: number, to: number): void {
-    const y0 = Math.floor(from / SQUARE);
-    const y1 = Math.floor(to / SQUARE);
-    for (const [key, cell] of this.cells) {
-      const y = Math.floor(key / this.wide);
-      if (y < y0 || y > y1 || cell.stale) continue;
-      cell.stale = true;
-      cell.after = this.now();
-      this.stale.add(key);
-    }
-  }
-
-  private keyOf(x: number, y: number): number {
-    return Math.floor(y / SQUARE) * this.wide + Math.floor(x / SQUARE);
-  }
-
-  private touch(x: number, y: number, reach: number, wait: number): void {
-    const x0 = Math.max(0, Math.floor((x - reach) / SQUARE));
-    const x1 = Math.min(this.wide - 1, Math.floor((x + reach) / SQUARE));
-    const y0 = Math.max(0, Math.floor((y - reach) / SQUARE));
-    const y1 = Math.floor((y + reach) / SQUARE);
-    for (let cy = y0; cy <= y1; cy++) {
-      for (let cx = x0; cx <= x1; cx++) {
-        const key = cy * this.wide + cx;
-        let cell = this.cells.get(key);
-        if (cell === undefined) {
-          cell = {
-            standing: [],
-            patches: [],
-            version: 0,
-            stale: true,
-            after: 0,
-            // Reached for the first time: built before our eyes, unless the
-            // game has only just been loaded.
-            planned: this.synced,
-            clear: 0,
-          };
-          this.cells.set(key, cell);
-        }
-        cell.stale = true;
-        cell.after = this.now() + wait;
-        this.stale.add(key);
-      }
-    }
-  }
-
-  /**
-   * Plans what is stale and in view (tiles), for at most `budget`
-   * milliseconds. True when something changed.
-   */
-  work(view: Bounds, budget: number): boolean {
-    if (this.stale.size === 0) return false;
-    const now = this.now();
-    const until = performance.now() + budget;
-    let changed = false;
-    for (const key of this.stale) {
-      const cell = this.cells.get(key)!;
-      if (cell.after > now || !this.inView(key, view)) continue;
-      this.plan(key, cell, now);
-      this.stale.delete(key);
-      changed = true;
-      if (performance.now() > until) break;
-    }
-    return changed;
-  }
-
-  private inView(key: number, view: Bounds): boolean {
-    const x = (key % this.wide) * SQUARE;
-    const y = Math.floor(key / this.wide) * SQUARE;
-    return (
-      x < view.maxX &&
-      y < view.maxY &&
-      x + SQUARE > view.minX &&
-      y + SQUARE > view.minY
-    );
-  }
-
-  /** The squares in view that hold anything. */
-  *inside(view: Bounds): Generator<[number, Square]> {
-    const now = this.now();
-    for (const [key, cell] of this.cells) {
-      if (cell.version === 0 || !this.inView(key, view)) continue;
-      if (cell.clear > 0 && now > cell.clear) {
-        cell.clear = 0;
-        cell.standing = cell.standing.filter((p) => p.gone === 0);
-        cell.patches = cell.patches.filter((p) => p.gone === 0);
-        cell.version++;
-      }
-      yield [key, cell];
-    }
-  }
-
-  private plan(key: number, cell: Cell, now: number): void {
-    const x = (key % this.wide) * SQUARE;
-    const y = Math.floor(key / this.wide) * SQUARE;
-    const around: Site[] = [];
-    for (const s of this.sites.values()) {
-      if (
-        s.x > x - REACH * 2 &&
-        s.y > y - REACH * 2 &&
-        s.x < x + SQUARE + REACH * 2 &&
-        s.y < y + SQUARE + REACH * 2
-      ) {
-        around.push(s);
-      }
-    }
-    around.sort((a, b) => a.id - b.id);
-    const area = { x: x * PX, y: y * PX, w: SQUARE * PX, h: SQUARE * PX };
-    const survey = surveyOf(this.land, around, area, beforeOf(cell));
-    // The middle first. What has to make room sinks just before, and its
-    // ground stays until the new one covers it.
-    const rebuilt = cell.standing.length > 0 ? SINKS * 0.6 : 0;
-    const born = (turn: number) =>
-      cell.planned ? now + rebuilt + turn * PACE : LONG_AGO;
-    const goes = (turn: number) => now + turn * PACE;
-    const covered = (turn: number) => born(turn) + 0.6;
-    cell.standing = renew(
-      cell.standing,
-      survey.standing,
-      standingKey,
-      born,
-      goes,
-      now,
-    );
-    cell.patches = renew(
-      cell.patches,
-      survey.patches,
-      patchKey,
-      born,
-      covered,
-      now,
-    );
-    let last = 0;
-    for (const p of cell.standing) last = Math.max(last, p.gone);
-    for (const p of cell.patches) last = Math.max(last, p.gone);
-    cell.clear = last > 0 ? last + SINKS : 0;
-    cell.standing.sort((a, b) => a.what.y - b.what.y || a.what.x - b.what.x);
-    cell.planned = true;
-    cell.stale = false;
-    cell.version++;
-  }
+interface Known {
+  site: Site;
+  place: Place | null;
+  /** When it last changed: what it builds is as old as that. */
+  since: number;
+  /** To be tended, not before then. */
+  due: number;
+  pride: string;
 }
 
 export interface Bounds {
@@ -256,66 +72,346 @@ export interface Bounds {
   maxY: number;
 }
 
-/** The whole plan of an area (quarter tiles) for the buildings around it. */
-export function surveyOf(
-  land: Land,
-  around: readonly Site[],
-  area: Rect,
-  before?: Before,
-): Survey {
-  const survey = new Survey(land, before);
-  const cities = around.filter((s) => s.type === CITY);
-  const of: Hill[] = hills(cities);
-  for (const s of around) survey.core(s);
-  buildTowns(survey, area, of);
-  return survey;
-}
+export class PlaceMap implements Stage {
+  readonly claims = new Claims();
+  private readonly squares = new Map<number, Square>();
+  private readonly known = new Map<number, Known>();
+  private readonly stale = new Set<number>();
+  private readonly wide: number;
+  private synced = false;
+  /** What the place being tended counts its delays from. */
+  private base = LONG_AGO;
 
-const standingKey = (s: Standing): string => `${s.picture.index},${s.x},${s.y}`;
-const patchKey = (p: Patch): string => `${p.kind},${p.x},${p.y},${p.w},${p.h}`;
-
-function beforeOf(cell: Square): Before {
-  const stood = new Set<string>();
-  for (const p of cell.standing)
-    if (p.gone === 0) stood.add(standingKey(p.what));
-  const towns = new Map<string, number>();
-  for (const { what, gone } of cell.patches) {
-    if (gone === 0) towns.set(`${what.x},${what.y}`, what.owner);
+  constructor(
+    readonly land: Land,
+    mapW: number,
+    private readonly now: () => number,
+  ) {
+    this.wide = Math.ceil(mapW / SQUARE);
   }
-  return {
-    standing: (s) => stood.has(standingKey(s)),
-    townAt: (x, y) => towns.get(`${x},${y}`) ?? 0,
-  };
-}
 
-/** What stays keeps its age; what is new is born; what is over sinks. */
-function renew<T extends { turn: number }>(
-  before: readonly Placed<T>[],
-  after: readonly T[],
-  keyOf: (t: T) => string,
-  born: (turn: number) => number,
-  goes: (turn: number) => number,
-  now: number,
-): Placed<T>[] {
-  const old = new Map<string, Placed<T>>();
-  for (const p of before) if (p.gone === 0) old.set(keyOf(p.what), p);
-  const out: Placed<T>[] = [];
-  for (const what of after) {
-    const key = keyOf(what);
-    const kept = old.get(key);
-    if (kept !== undefined) {
-      old.delete(key);
-      out.push({ ...kept, what });
-    } else {
-      out.push({ what, born: born(what.turn), gone: 0 });
+  // --------------------------------------------------------------- the game
+
+  /** Every building of the game, as it stands. */
+  update(sites: Map<number, Site>): void {
+    const now = this.synced ? this.now() : LONG_AGO;
+    const cities: Site[] = [];
+    for (const [id, site] of sites) {
+      const known = this.known.get(id);
+      if (known === undefined) {
+        this.known.set(id, {
+          site,
+          place: null,
+          since: now,
+          due: 0,
+          pride: "",
+        });
+        this.stale.add(id);
+        if (site.type === CITY) cities.push(site);
+        this.settle(site, now);
+        continue;
+      }
+      const was = known.site;
+      known.site = site;
+      if (was.off !== site.off) this.light(known);
+      if (
+        was.level === site.level &&
+        was.owner === site.owner &&
+        was.rising === site.rising
+      )
+        continue;
+      known.since = now;
+      known.due = 0;
+      this.stale.add(id);
+      if (site.type === CITY) cities.push(was, site);
+    }
+    if (this.known.size !== sites.size) {
+      for (const [id, known] of this.known) {
+        if (sites.has(id)) continue;
+        if (known.site.type === CITY) cities.push(known.site);
+        this.fall(known, now);
+        this.known.delete(id);
+        this.stale.delete(id);
+      }
+    }
+    // A city that changes makes its neighbours greater or smaller.
+    if (this.synced && cities.length > 0) {
+      for (const [id, k] of this.known) {
+        if (k.site.type !== CITY || k.place === null) continue;
+        const near = cities.some(
+          (c) =>
+            c.owner === k.site.owner &&
+            Math.hypot(c.x - k.site.x, c.y - k.site.y) < NEIGHBOURS,
+        );
+        if (!near || this.stale.has(id)) continue;
+        k.since = now;
+        k.due = 0;
+        this.stale.add(id);
+      }
+    }
+    this.synced = true;
+  }
+
+  /** A tile changed hands: on nobody's land, all that stood there burnt. */
+  taken(x: number, y: number): void {
+    if (!this.synced || this.claims.empty) return;
+    if (this.land.ownerAt(x, y) !== 0) return;
+    const tile = { x: x * PX, y: y * PX, w: PX, h: PX };
+    for (const { bundle, held } of this.claims.hits(tile)) {
+      if (held === Held.Core || !bundle.standing) continue;
+      this.base = this.now();
+      this.raze(bundle, dice(x, y) * 0.6);
+      this.again(bundle.site, MOURNING);
     }
   }
-  // The old ground lies under the new one.
-  const going: Placed<T>[] = [];
-  for (const p of before) if (p.gone > 0 && now - p.gone < SINKS) going.push(p);
-  for (const p of old.values()) {
-    if (p.born < now) going.push({ ...p, gone: goes(p.what.turn) });
+
+  /** Tracks were laid or taken up in these rows of tiles. */
+  railsLaid(from: number, to: number): void {
+    this.base = this.now();
+    for (const [id, { site, place }] of this.known) {
+      if (place === null || site.y < from - REACH || site.y > to + REACH) {
+        continue;
+      }
+      for (const b of place.bundles()) {
+        if (!b.claims.some((c) => this.crossed(c))) continue;
+        this.raze(b, 0);
+        this.again(id, 0);
+      }
+    }
   }
-  out.unshift(...going);
-  return out;
+
+  private crossed(c: {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    held: Held;
+  }) {
+    if (c.held === Held.Core || c.held === Held.Street) return false;
+    const x1 = Math.floor((c.x + c.w - 0.01) / PX);
+    const y1 = Math.floor((c.y + c.h - 0.01) / PX);
+    for (let y = Math.floor(c.y / PX); y <= y1; y++) {
+      for (let x = Math.floor(c.x / PX); x <= x1; x++) {
+        if (this.land.taken(x, y)) return true;
+      }
+    }
+    return false;
+  }
+
+  /** Has a place looked at again, `wait` seconds from now. */
+  private again(id: number, wait: number): void {
+    const known = this.known.get(id);
+    if (known === undefined) return;
+    const now = this.now();
+    known.since = now + wait;
+    known.due = now + wait;
+    this.stale.add(id);
+  }
+
+  /** A new building takes its ground, whatever stood there. */
+  private settle(site: Site, now: number): void {
+    this.base = now;
+    for (const { bundle } of this.claims.hits(spotOf(this.land, site).core)) {
+      if (!bundle.standing || bundle.site === site.id) continue;
+      this.raze(bundle, 0);
+      this.again(bundle.site, 1);
+    }
+  }
+
+  private light({ site, place }: Known): void {
+    for (const b of place?.bundles() ?? []) {
+      for (const t of b.things) {
+        t.state = site.off ? State.Off : State.Well;
+        this.touch(t);
+      }
+    }
+  }
+
+  /** A building is lost: ruins for a while, then the land closes over it. */
+  private fall({ site, place }: Known, now: number): void {
+    if (place === null) return;
+    this.base = now;
+    const style = this.land.styleAt(site.x, site.y);
+    for (const b of place.bundles()) {
+      const core = b.claims[0]?.held === Held.Core;
+      const seed = Math.floor(
+        dice(site.id, b.claims.length, b.things[0]?.x) * 256,
+      );
+      this.raze(b, core ? 0 : dice(seed, 3) * 5);
+      if (b.things.length === 0 || (!core && dice(seed, 5) < 0.55)) continue;
+      const left = bundleOf(-1);
+      for (const p of b.patches) {
+        left.patches.push({
+          ...p,
+          kind: Ground.Rubble,
+          material: material("soil"),
+        });
+      }
+      if (core) {
+        const [t] = b.things;
+        left.things.push({
+          ...t,
+          picture: picture(seed & 1 ? "ruin" : "ruin2"),
+          state: State.Well,
+          style,
+        });
+      }
+      this.raise(left, core ? 0.2 : 0.5);
+      this.raze(left, RUINS + dice(seed, 4) * 15);
+    }
+  }
+
+  // ------------------------------------------------------------ the builders
+
+  raise(bundle: Bundle, delay: number): void {
+    const born = this.base + delay;
+    const off = this.known.get(bundle.site)?.site.off === true;
+    bundle.standing = true;
+    for (const claim of bundle.claims) this.claims.add(claim);
+    for (const t of bundle.things) {
+      t.born = born;
+      t.state = off ? State.Off : State.Well;
+      this.squareAt(t.x, t.y).things.push(t);
+      this.touch(t);
+    }
+    for (const p of bundle.patches) {
+      p.born = born;
+      this.squareAt(p.x + p.w / 2, p.y + p.h / 2).patches.push(p);
+      this.touch({ x: p.x + p.w / 2, y: p.y + p.h / 2 });
+    }
+  }
+
+  raze(bundle: Bundle, delay: number): void {
+    if (!bundle.standing) return;
+    bundle.standing = false;
+    // Never exactly 0: that means it stands.
+    const gone = this.base + delay || 0.001;
+    for (const claim of bundle.claims) this.claims.remove(claim);
+    for (const t of bundle.things) this.mark(t, t.x, t.y, gone);
+    for (const p of bundle.patches) {
+      this.mark(p, p.x + p.w / 2, p.y + p.h / 2, gone + 0.2);
+    }
+  }
+
+  private mark(what: Thing | Patch, x: number, y: number, gone: number): void {
+    what.gone = gone;
+    const square = this.squareAt(x, y);
+    square.version++;
+    square.clear = Math.min(square.clear, gone + SINKS);
+  }
+
+  private touch({ x, y }: { x: number; y: number }): void {
+    this.squareAt(x, y).version++;
+  }
+
+  private squareAt(x: number, y: number): Square {
+    const key =
+      Math.floor(y / PX / SQUARE) * this.wide + Math.floor(x / PX / SQUARE);
+    let s = this.squares.get(key);
+    if (s === undefined) {
+      s = { things: [], patches: [], version: 0, clear: Infinity };
+      this.squares.set(key, s);
+    }
+    return s;
+  }
+
+  // ---------------------------------------------------------------- the view
+
+  /**
+   * Tends the places in view (tiles) that need it, for at most `budget`
+   * milliseconds.
+   */
+  work(view: Bounds, budget: number): void {
+    if (this.stale.size === 0) return;
+    const now = this.now();
+    const until = performance.now() + budget;
+    for (const id of this.stale) {
+      const known = this.known.get(id);
+      if (known === undefined) {
+        this.stale.delete(id);
+        continue;
+      }
+      const { x, y } = known.site;
+      if (
+        known.due > now ||
+        x < view.minX - REACH ||
+        y < view.minY - REACH ||
+        x > view.maxX + REACH ||
+        y > view.maxY + REACH
+      ) {
+        continue;
+      }
+      this.stale.delete(id);
+      this.base = known.since;
+      this.tend(known, now);
+      if (performance.now() > until) break;
+    }
+  }
+
+  private tend(known: Known, now: number): void {
+    const { site } = known;
+    if (known.place === null) {
+      if (site.type !== CITY) return;
+      known.place = new Town(site, this);
+    }
+    known.place.tend(site, this.rankOf(known), now);
+    if (known.place instanceof Town) known.pride = known.place.pride();
+    if (known.place.wanting) {
+      known.due = now + AGAIN;
+      known.since = now + AGAIN;
+      this.stale.add(site.id);
+    }
+  }
+
+  private rankOf(known: Known): Rank {
+    const { site } = known;
+    let mass = Math.max(1, site.level);
+    let first = true;
+    let pride = true;
+    const style = this.land.styleAt(site.x, site.y);
+    for (const k of this.known.values()) {
+      const other = k.site;
+      if (other.type !== CITY || other === site) continue;
+      const d = Math.hypot(other.x - site.x, other.y - site.y);
+      if (d < PRIDE && k.pride !== "" && known.pride === "") {
+        pride &&= this.land.styleAt(other.x, other.y) !== style;
+      }
+      if (d >= NEIGHBOURS || other.owner !== site.owner) continue;
+      mass += Math.max(1, other.level) * 0.6 * (1 - d / NEIGHBOURS);
+      first &&=
+        site.level > other.level ||
+        (site.level === other.level && site.id < other.id);
+    }
+    return { mass, first, pride };
+  }
+
+  /** The squares in view that hold anything. */
+  *inside(view: Bounds): Generator<[number, Square]> {
+    const now = this.now();
+    const x0 = Math.max(0, Math.floor(view.minX / SQUARE));
+    const x1 = Math.min(this.wide - 1, Math.floor(view.maxX / SQUARE));
+    const y0 = Math.max(0, Math.floor(view.minY / SQUARE));
+    const y1 = Math.floor(view.maxY / SQUARE);
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const key = y * this.wide + x;
+        const s = this.squares.get(key);
+        if (s === undefined || s.version === 0) continue;
+        if (now > s.clear) this.sweep(s, now);
+        yield [key, s];
+      }
+    }
+  }
+
+  private sweep(s: Square, now: number): void {
+    const stays = (what: Thing | Patch) =>
+      what.gone === 0 || what.gone + SINKS > now;
+    s.things = s.things.filter(stays);
+    s.patches = s.patches.filter(stays);
+    s.clear = Infinity;
+    for (const what of [...s.things, ...s.patches]) {
+      if (what.gone !== 0) s.clear = Math.min(s.clear, what.gone + SINKS);
+    }
+    s.version++;
+  }
 }

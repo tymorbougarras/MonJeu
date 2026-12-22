@@ -3,7 +3,7 @@ precision highp float;
 
 uniform sampler2D uAtlas;     // material x 4, light
 uniform sampler2D uPalette;   // countries: row 0 land, row 1 border
-uniform sampler2D uPaints;    // materials across, regions down
+uniform sampler2D uPaints;    // materials across, styles down
 uniform float uNow;
 
 in vec2 vAt;
@@ -11,7 +11,9 @@ in float vRow;
 flat in vec4 vCell;
 flat in float vOwner;
 flat in float vSeed;
-flat in float vRegion;
+flat in float vStyle;
+flat in float vOff;
+flat in float vShow;
 flat in float vDay;
 flat in float vRaise;
 out vec4 fragColor;
@@ -25,24 +27,25 @@ vec4 paint(vec2 at, vec3 land, vec3 edge) {
   vec2 texel = texelFetch(uAtlas, ivec2(at), 0).rg * 255.0;
   int m = int(texel.r / 4.0 + 0.5);
   if (m == 0) return vec4(0.0);
-  if (m == M_SHADOW) return vec4(0.1, 0.05, 0.16, 0.36);
+  if (m == M_SHADOW) return vec4(0.14, 0.08, 0.2, 0.24);
   float k = texel.g / 255.0;
-  vec3 c = m == M_MAIN ? land : m == M_SIDE ? edge
-         : texelFetch(uPaints, ivec2(m, int(vRegion + 0.5)), 0).rgb;
+  vec4 stuff = texelFetch(uPaints, ivec2(m, int(vStyle + 0.5)), 0);
+  // A breath of the country's own colour over everything it builds.
+  vec3 c = m == M_MAIN ? land : m == M_SIDE ? edge : mix(stuff.rgb, land, 0.1);
   float glow = 0.0;
   if (m == M_WINDOW) {
     // Lights come on one by one as it gets dark.
     float h = fract(sin(dot(floor(at), vec2(12.9898, 78.233)) + vSeed) * 43758.5453);
-    if (vDay < 0.55 && h > 0.22 + 0.3 * vDay) {
+    if (vOff < 0.5 && vDay < 0.55 && h > 0.22 + 0.3 * vDay) {
       c = h > 0.8 ? vec3(1.0, 0.95, 0.78) : vec3(1.0, 0.8, 0.42);
       k = 0.5;
       glow = 1.0;
     }
-  } else if (m == M_LAMP) {
+  } else if (m == M_LAMP && vOff < 0.5) {
     glow = step(0.5, fract(uNow * 0.7 + vSeed * 0.13));
     k = 0.5;
     c *= 0.45 + 0.55 * glow;
-  } else if (m == M_FIRE) {
+  } else if (m == M_FIRE && vOff < 0.5) {
     float f = fract(uNow * 7.0 + at.x * 0.37 + at.y * 0.21 + vSeed);
     c = mix(vec3(1.0, 0.45, 0.12), vec3(1.0, 0.9, 0.5), step(0.5, f));
     k = 0.5;
@@ -56,7 +59,8 @@ vec4 paint(vec2 at, vec3 land, vec3 edge) {
     vec3 moon = mix(vec3(l), c, 1.3) * vec3(0.52, 0.5, 0.55) + vec3(0.025, 0.025, 0.04);
     c = mix(clamp(moon, 0.0, 1.0), c, vDay);
   }
-  return vec4(c, 1.0);
+  if (vOff > 0.5) c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, 0.25) * vec3(0.6, 0.6, 0.68);
+  return vec4(c, stuff.a);
 }
 
 void main() {
@@ -78,5 +82,5 @@ void main() {
     }
   }
   if (sum.a < 0.01) discard;
-  fragColor = vec4(sum.rgb / sum.a, sum.a);
+  fragColor = vec4(sum.rgb / sum.a, sum.a * vShow);
 }

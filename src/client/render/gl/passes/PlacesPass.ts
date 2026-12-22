@@ -12,8 +12,8 @@ import { STRUCTURE_TYPES } from "../../types";
 import { paintsOf } from "../places/Paints";
 import { PICTURES, PLACE_MATERIALS, PX } from "../places/PlaceAtlas";
 import { type Bounds, LONG_AGO, PlaceMap, SINKS } from "../places/PlaceMap";
-import type { Land, Site } from "../places/PlacePlan";
-import { REGION_COUNT } from "../places/Regions";
+import { Ground, type Land, type Patch, type Site } from "../places/Plan";
+import { STYLES } from "../places/Styles";
 import { getPaletteSize } from "../utils/ColorUtils";
 import { createProgram, createTexture2D, shaderSrc } from "../utils/GlUtils";
 import type { Daylight } from "../utils/SunPosition";
@@ -25,11 +25,22 @@ import standingFragSrc from "../shaders/places/standing.frag.glsl?raw";
 import standingVertSrc from "../shaders/places/standing.vert.glsl?raw";
 
 /** Below this many screen pixels a tile, the map shows tokens only. */
-export const PLACES_FROM_ZOOM = 0.9;
+export const PLACES_FROM_ZOOM = 1.1;
 const FLOATS = 8;
 const FRAMES_A_SECOND = 5;
 /** Milliseconds of planning a frame. */
-const BUDGET = 2.5;
+const BUDGET = 2;
+/** What lies over what, on the ground: fields first, squares last. */
+const LAYERS: readonly (readonly Ground[])[] = [
+  [Ground.Fields, Ground.Wheat, Ground.Rows, Ground.Forest],
+  [Ground.Rubble, Ground.Yard],
+  [Ground.Pier, Ground.Down, Ground.Up],
+  [Ground.Runway, Ground.Plaza],
+];
+const layerOf = new Map(LAYERS.flatMap((l, i) => l.map((k) => [k, i])));
+
+/** Zooms at which more of what stands is sent. */
+const NEAR = [1.5, 2.1, 2.9, 4];
 
 export class PlacesPass {
   private readonly map: PlaceMap;
@@ -55,6 +66,7 @@ export class PlacesPass {
   private standingCount = 0;
   /** What the buffers hold: the squares in view and their versions. */
   private held = "";
+  private zoom = 1;
   private data = new Float32Array(1024 * FLOATS);
 
   constructor(
@@ -119,7 +131,7 @@ export class PlacesPass {
     });
     this.paints = createTexture2D(gl, {
       width: PLACE_MATERIALS.length,
-      height: REGION_COUNT,
+      height: STYLES.length,
       internalFormat: gl.RGBA8,
       format: gl.RGBA,
       type: gl.UNSIGNED_BYTE,
@@ -176,16 +188,11 @@ export class PlacesPass {
     return (performance.now() - this.start) / 1000;
   }
 
-  /** The game's buildings as they stand. */
-  update(units: ReadonlyMap<number, UnitState>): void {
+  /** The game's buildings as they stand at this tick. */
+  update(units: ReadonlyMap<number, UnitState>, tick: number): void {
     const sites = new Map<number, Site>();
     for (const u of units.values()) {
-      if (
-        !u.isActive ||
-        u.underConstruction ||
-        !STRUCTURE_TYPES.has(u.unitType)
-      )
-        continue;
+      if (!u.isActive || !STRUCTURE_TYPES.has(u.unitType)) continue;
       const x = u.pos % this.mapW;
       sites.set(u.id, {
         id: u.id,
@@ -194,6 +201,8 @@ export class PlacesPass {
         x,
         y: (u.pos - x) / this.mapW,
         owner: u.ownerID,
+        rising: u.underConstruction,
+        off: (u.disabledEnd ?? 0) > tick,
       });
     }
     this.map.update(sites);
@@ -216,6 +225,7 @@ export class PlacesPass {
 
   /** Plans and sends what is in view. Call before the two draws. */
   prepare(view: Bounds, zoom: number): void {
+    this.zoom = zoom;
     if (zoom < PLACES_FROM_ZOOM) {
       this.hide();
       return;
@@ -223,28 +233,36 @@ export class PlacesPass {
     this.map.work(view, BUDGET);
     // Towers reach up into view from below it.
     const wide = {
-      minX: view.minX - 6,
-      minY: view.minY - 2,
-      maxX: view.maxX + 6,
-      maxY: view.maxY + 14,
+      minX: view.minX - 12,
+      minY: view.minY - 12,
+      maxX: view.maxX + 12,
+      maxY: view.maxY + 12,
     };
     const squares = [...this.map.inside(wide)];
-    const held = squares.map(([k, s]) => `${k}:${s.version}`).join();
+    // Small things are not even sent while the map is too far off for them.
+    const near = NEAR.findIndex((z) => zoom < z);
+    const from = near < 0 ? Infinity : NEAR[near];
+    const held = `${near}|${squares.map(([k, s]) => `${k}:${s.version}`).join()}`;
     if (held === this.held) return;
     this.held = held;
-    const patches = squares.flatMap(([, s]) => s.patches);
-    const things = squares.flatMap(([, s]) => s.standing);
-    things.sort((a, b) => a.what.y - b.what.y || a.what.x - b.what.x);
+    const shown = ({ least }: { least: number }) => least * 0.85 < from;
+    const patches = squares.flatMap(([, s]) => s.patches.filter(shown));
+    const things = squares.flatMap(([, s]) => s.things.filter(shown));
+    patches.sort((a, b) => layerOf.get(a.kind)! - layerOf.get(b.kind)!);
+    things.sort((a, b) => a.y - b.y || a.x - b.x);
     this.groundCount = patches.length;
     this.standingCount = things.length;
     const need = Math.max(patches.length, things.length) * FLOATS;
     if (this.data.length < need) this.data = new Float32Array(need * 1.5);
     const { data, gl } = this;
-    patches.forEach(({ what: p, born, gone }, i) => {
+    patches.forEach((p, i) => {
       // One that is taken up again carries when, below zero.
-      const when = gone > 0 ? -gone : born;
-      const only = p.cut ? p.owner : 0;
-      data.set([p.x, p.y, p.w, p.h, p.kind, only, p.seed, when], i * FLOATS);
+      const when = p.gone !== 0 ? -p.gone : p.born;
+      const more = p.only + 4096 * Math.round(p.least * 4);
+      data.set(
+        [p.x, p.y, p.w, p.h, looksOf(p), more, p.seed, when],
+        i * FLOATS,
+      );
     });
     gl.bindBuffer(gl.ARRAY_BUFFER, this.groundBuf);
     gl.bufferData(
@@ -252,19 +270,18 @@ export class PlacesPass {
       data.subarray(0, patches.length * FLOATS),
       gl.DYNAMIC_DRAW,
     );
-    things.forEach(({ what: s, born, gone }, i) => {
-      const [fx, fy] = s.picture.foot;
-      const region = this.land.regionAt(s.x / PX, s.y / PX);
+    things.forEach((t, i) => {
+      const [fx, fy] = t.picture.foot;
       data.set(
         [
-          Math.round(s.x - fx),
-          Math.round(s.y - fy),
-          s.picture.index,
-          region,
-          s.seed,
-          0,
-          born,
-          gone,
+          Math.round(t.x - fx),
+          Math.round(t.y - fy),
+          t.picture.index + 256 * t.afloat,
+          t.style + 64 * t.state,
+          t.seed,
+          t.least,
+          t.born,
+          t.gone,
         ],
         i * FLOATS,
       );
@@ -287,6 +304,10 @@ export class PlacesPass {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tileTex);
     gl.uniform1i(u("uTiles"), 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.paints);
+    gl.uniform1i(u("uPaints"), 1);
+    gl.uniform1f(u("uZoom"), this.zoom);
     gl.bindVertexArray(this.groundVao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.groundCount);
     gl.bindVertexArray(null);
@@ -299,6 +320,7 @@ export class PlacesPass {
     gl.useProgram(this.standing);
     gl.uniformMatrix3fv(u("uCamera"), false, camera);
     gl.uniform1f(u("uNow"), this.now());
+    gl.uniform1f(u("uZoom"), this.zoom);
     gl.uniform2f(u("uMapSize"), this.mapW, this.mapH);
     gl.uniform1i(u("uSunMode"), sun.mode === "sun" ? 1 : 0);
     if (sun.mode === "sun") {
@@ -334,6 +356,17 @@ export class PlacesPass {
     }
     for (const t of [this.atlas, this.table, this.paints]) gl.deleteTexture(t);
   }
+}
+
+/** What ground.vert.glsl unpacks. */
+function looksOf(p: Patch): number {
+  return (
+    p.kind +
+    (p.dress << 4) +
+    (p.wide << 6) +
+    (p.material << 9) +
+    (p.style << 15)
+  );
 }
 
 function locations(gl: WebGL2RenderingContext, program: WebGLProgram) {

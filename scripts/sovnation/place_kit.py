@@ -54,7 +54,16 @@ MATERIALS = (
     "rock",
     "copper",  # green domes
     "red",
+    "smoke",  # half seen through
+    "soot",  # likewise
+    # The colour of each trade.
+    "barn",
+    "sky",
+    "navy",
+    "olive",
+    "olive2",
 )
+SOFT = ("smoke", "soot")
 M = {name: i for i, name in enumerate(MATERIALS)}
 
 SUN = np.array([-0.5, -0.62, 0.62])
@@ -204,6 +213,22 @@ class Plot:
         lit = 0.6 + (nx * SUN[0] + ny * SUN[1] + nz * SUN[2] - SUN[2]) * 0.5
         return self.solid(mask, z + np.round(up), z, material, material, light=lit)
 
+    def ball(self, cx, cy, z, r, material, band=None):
+        """A sphere, a true circle on the screen; `z`: how high its foot is."""
+        n = int(r) + 2
+        for dx in range(-n, n + 1):
+            for dz in range(-n, n + 1):
+                nx, nz = dx / r, dz / r
+                if nx * nx + nz * nz > 1:
+                    continue
+                ny = (1 - nx * nx - nz * nz) ** 0.5
+                lit = 0.5 + (-0.55 * nx + 0.6 * nz + 0.45 * ny - 0.3) * 0.42
+                name = band if band and abs(dz + round(nx * nx)) < 1 else material
+                self.dot(cx + dx, cy, z + r + dz, name, lit)
+        for x in range(int(cx - r), int(cx + r) + 1):
+            for y in range(int(cy - r / 2), int(cy + r / 2) + 1):
+                self.cast(x, y, z + r)
+
     def cone(self, cx, cy, z, r, h, material):
         dist = np.hypot(self.x + 0.5 - cx, self.y + 0.5 - cy)
         mask = dist <= r
@@ -241,16 +266,21 @@ class Plot:
         """Cropped arrays (material, light) and the place of the plot's middle
         south edge in them."""
         mat, lit = self.mat.copy(), self.lit.copy()
-        solid = mat > 0
+        solid = (mat > 0) & ~np.isin(mat, [M[name] for name in SOFT])
         if ink:
-            near = np.zeros_like(solid)
-            near[1:] |= solid[:-1]
-            near[:-1] |= solid[1:]
-            near[:, 1:] |= solid[:, :-1]
-            near[:, :-1] |= solid[:, 1:]
-            edge = near & ~solid
-            mat[edge] = M[self.outline]
-            lit[edge] = 0.5 if self.outline == "ink" else 0.0
+            # No black line round things: each edge is the darkest shade of
+            # what it borders, and lighter still where the sun comes from.
+            hard = mat.copy()
+            hard[~solid] = 0
+            line = np.zeros_like(mat)
+            pale = np.zeros_like(lit)
+            for dy, dx, l in ((-1, 0, 0.0), (0, -1, 0.0), (0, 1, 0.14), (1, 0, 0.2)):
+                # The neighbour above, to the left, to the right, below.
+                beside = np.roll(np.roll(hard, -dy, 0), -dx, 1)
+                free = (mat == 0) & (line == 0) & (beside > 0)
+                line[free], pale[free] = beside[free], l
+            edge = line > 0
+            mat[edge], lit[edge] = line[edge], pale[edge]
         shade = self.shade & (mat == 0)
         mat[shade] = M["shadow"]
         lit[shade] = 0.5

@@ -161,7 +161,7 @@ def _curtain(x0, w, z0=3, a="glass"):
     return front
 
 
-def office(w=12, d=9, h=18, top="flat"):
+def office(w=10, d=8, h=13, top="flat"):
     def model(f=0):
         p = Plot(w, d, h + 8)
         p.box(0, 0, 0, w, d, h, top, "glass", front=_curtain(0, w))
@@ -175,13 +175,13 @@ def office(w=12, d=9, h=18, top="flat"):
 def slab(f=0):
     """The owner's bank: stone ribs and a sign in the country's colour."""
     p = Plot(13, 9, 36)
-    h = 21
+    h = 16
 
     def front(x, z):
         if z < 3:
             return ("door", 0.4) if x in (5, 7) else ("stone", 0.42)
         if h - 4 <= z < h - 1:
-            return "main", 0.6
+            return ("main", 0.6) if z == h - 3 else ("stone", 0.5)
         if x % 3 == 0:
             return "stone", 0.46
         return ("window", 0.5) if (x * 5 + z * 3) % 7 == 0 else ("glass", 0.38)
@@ -201,42 +201,42 @@ def deco_tower(f=0):
             return ("window", 0.5) if (x * 3 + z * 7) % 5 < 2 else ("glass", 0.34)
         return None
 
-    p.box(0, 0, 0, 15, 12, 11, "stone", "stone", front=ribs)
-    p.box(2, 1, 11, 11, 9, 12, "stone", "stone", front=ribs)
-    p.box(4, 2, 23, 7, 6, 8, "stone", "stone", front=ribs)
-    p.box(5, 3, 31, 5, 4, 3, "gold", "stone", front=ribs)
-    p.cone(7.5, 5, 34, 2.4, 5, "copper")
-    p.mast(7, 5, 38, 6, "gold", "lamp" if f == 0 else None)
+    p.box(0, 0, 0, 15, 12, 7, "stone", "stone", front=ribs)
+    p.box(2, 1, 7, 11, 9, 8, "stone", "stone", front=ribs)
+    p.box(4, 2, 15, 7, 6, 6, "stone", "stone", front=ribs)
+    p.box(5, 3, 21, 5, 4, 3, "gold", "stone", front=ribs)
+    p.cone(7.5, 5, 24, 2.4, 5, "copper")
+    p.mast(7, 5, 28, 5, "gold", "lamp" if f == 0 else None)
     return p
 
 
 def glass_tower(f=0):
     """All glass, cut on a slant, with the owner's band of light."""
     p = Plot(13, 10, 58)
-    w, d, h = 13, 10, 30
+    w, d, h = 11, 9, 20
     glazing = _curtain(0, w)
     slant = h + (p.x * 0.9).round()
 
     def front(x, z):
         if z < 3:
             return "steel", 0.4
-        if z % 12 == 11:
+        if z % 12 == 11 and z < 12:
             return "main", 0.62
         return glazing(x, z)
 
     p.solid((p.x < w) & (p.y < d), slant, 0, "glass", "glass", front=front)
-    p.mast(12, 4, 41, 5, "steel", "lamp" if f == 0 else None)
+    p.mast(10, 4, 29, 4, "steel", "lamp" if f == 0 else None)
     return p
 
 
 def twin_tower(f=0):
     """Two shafts and a bridge."""
     p = Plot(17, 10, 56)
-    for x, h in ((0, 33), (10, 27)):
+    for x, h in ((0, 24), (10, 19)):
         p.box(x, 1, 0, 7, 8, h, "steel", "glass", front=_curtain(x, 7))
-        p.box(x + 2, 3, h, 3, 3, 3, "main", "side")
+        p.box(x + 2, 3, h, 3, 3, 2, "white", "steel")
         p.mast(x + 3, 4, h + 3, 6, "steel", "lamp" if (f == 0) == (x == 0) else None)
-    p.box(6, 4, 15, 5, 3, 3, "steel", "main")
+    p.box(6, 4, 11, 5, 3, 3, "steel", "main")
     return p
 
 
@@ -249,10 +249,10 @@ def round_tower(f=0):
             return "white"
         return "window" if (x * 5 + z * 3) % 13 == 0 else "glass"
 
-    p.round(6.5, 6.5, 0, 5, 24, "flat", "glass", front=rings)
-    p.round(6.5, 6.5, 24, 6.3, 3, "white", "main")
-    p.round(6.5, 6.5, 27, 3.6, 3, "steel", "steel")
-    p.mast(6, 6, 30, 7, "white", "lamp" if f == 0 else None)
+    p.round(6.5, 6.5, 0, 4.6, 17, "flat", "glass", front=rings)
+    p.round(6.5, 6.5, 17, 5.8, 3, "white", "gold")
+    p.round(6.5, 6.5, 20, 3.4, 3, "steel", "steel")
+    p.mast(6, 6, 23, 5, "white", "lamp" if f == 0 else None)
     return p
 
 
@@ -414,8 +414,8 @@ TOWN = [
     ("flats3", flats(16, 9, 11, "wall"), 1),
     ("court", court, 1),
     ("office", office(), 1),
-    ("office2", office(10, 10, 24), 1),
-    ("office3", office(16, 8, 14), 1),
+    ("office2", office(9, 8, 17), 1),
+    ("office3", office(14, 7, 10), 1),
     ("slab", slab, 4),
     ("deco", deco_tower, 2),
     ("glass", glass_tower, 2),

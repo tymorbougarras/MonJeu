@@ -5,13 +5,16 @@ precision highp usampler2D;
 // What stands on the land: one quad a picture, its foot on the map.
 
 layout(location = 0) in vec2 aPos;
-// Its top left corner (quarter tiles), its picture, its region
+// Its top left corner (atlas pixels), its picture + 256 * its owner when it is
+// out on the water, its style + 64 * its state
 layout(location = 1) in vec4 aPlace;
-// Seed 0..255, state, when it went up (seconds), when it sinks (0 never)
+// Seed 0..255, shown from this zoom on, when it went up (seconds), when it
+// sinks (0 never)
 layout(location = 2) in vec4 aLife;
 
 uniform mat3 uCamera;
 uniform float uNow;       // seconds
+uniform float uZoom;      // screen pixels a tile
 uniform vec2 uMapSize;
 uniform usampler2D uTiles;
 uniform sampler2D uTable;  // 2 texels a picture: x y w h / foot x y, frames, plot depth
@@ -24,7 +27,9 @@ out vec2 vAt;              // atlas pixels
 flat out vec4 vCell;       // x0 y0 x1 y1 of its frame
 flat out float vOwner;
 flat out float vSeed;
-flat out float vRegion;
+flat out float vStyle;
+flat out float vOff;       // 1 switched off
+flat out float vShow;
 flat out float vDay;       // 1 day, 0 night
 flat out float vRaise;     // rows of the picture still under the ground
 out float vRow;
@@ -32,22 +37,30 @@ out float vRow;
 const float PI = 3.14159265;
 
 void main() {
-  int row = int(aPlace.z + 0.5);
+  int name = int(aPlace.z + 0.5);
+  int row = name & 255;
   vec4 cell = texelFetch(uTable, ivec2(0, row), 0);
   vec4 more = texelFetch(uTable, ivec2(1, row), 0);
   vec2 foot = (aPlace.xy + more.xy) / float(PX);
 
   // It flies the colours of whoever holds its land; on nobody's, it is gone.
   ivec2 t = ivec2(floor(foot - vec2(0.0, 0.3)));
-  uint owner = texelFetch(uTiles, t, 0).r & uint(OWNER_MASK);
+  uint owner = uint(name >> 8);
+  if (owner == 0u) owner = texelFetch(uTiles, t, 0).r & uint(OWNER_MASK);
   float age = uNow - aLife.z;
   float sunk = aLife.w > 0.0 ? clamp((uNow - aLife.w) / float(SINKS), 0.0, 1.0) : 0.0;
-  if (owner == 0u || age < 0.0 || sunk >= 1.0) {
+  vShow = smoothstep(aLife.y * 0.85, aLife.y * 1.15, uZoom);
+  if (owner == 0u || age < 0.0 || sunk >= 1.0 || vShow <= 0.0) {
     gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
     return;
   }
 
-  float frame = mod(floor(uNow * float(FRAMES_A_SECOND) + aLife.x), more.z);
+  int looks = int(aPlace.w + 0.5);
+  vStyle = float(looks & 63);
+  vOff = float(looks >> 6);
+  // What is switched off stands still.
+  float clock = vOff > 0.5 ? 0.0 : floor(uNow * float(FRAMES_A_SECOND));
+  float frame = mod(clock + aLife.x, more.z);
   vCell = vec4(cell.x + frame * cell.z, cell.y, cell.x + (frame + 1.0) * cell.z, cell.y + cell.w);
   vAt = vCell.xy + aPos * cell.zw;
   vRow = aPos.y * cell.w;
@@ -56,7 +69,6 @@ void main() {
   vRaise = floor(max(1.0 - grown, sunk * sunk) * (more.y - more.w * 0.5));
   vOwner = float(owner);
   vSeed = aLife.x;
-  vRegion = aPlace.w;
 
   float level = clamp((uAmbient - uNightAmbient) / (1.0 - uNightAmbient), 0.0, 1.0);
   if (uSunMode == 1) {

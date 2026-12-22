@@ -82,7 +82,7 @@ import { UnitPass } from "./passes/UnitPass";
 import { WorldEventPass } from "./passes/WorldEventPass";
 import { WorldTextPass } from "./passes/WorldTextPass";
 import { type Zone, ZonePass } from "./passes/ZonePass";
-import { regionAt } from "./places/Regions";
+import { styleMap } from "./places/Styles";
 import type { RenderSettings } from "./RenderSettings";
 import { AffiliationPalette } from "./utils/Affiliation";
 import {
@@ -480,7 +480,7 @@ export class GPURenderer {
         ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
         isLand: (x, y) => this.isLand(x, y),
         taken: (x, y) => this.railroadPass.railAt(x, y),
-        regionAt: (x, y) => regionAt(x, y, mapW, mapH),
+        styleAt: styleMap(mapW, mapH),
       },
     );
     this.armyTintPass = new ArmyTintPass(gl, this.res.tileTex, mapW, mapH);
@@ -1080,7 +1080,7 @@ export class GPURenderer {
   updateStructures(units: Map<number, UnitState>): void {
     this.lastStructures = units;
     this.structurePass.updateStructures(units, this.sunTick);
-    this.placesPass.update(units);
+    this.placesPass.update(units, this.sunTick);
     this.structureLevelPass.updateStructures(units);
     this.samRadiusPass.updateStructures(units);
     this.unitPass.setStructures(units);
