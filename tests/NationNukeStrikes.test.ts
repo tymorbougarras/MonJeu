@@ -17,6 +17,7 @@ import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationA
 import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
 import { NationMIRVBehavior } from "@sovnation/engine/execution/nation/NationMIRVBehavior";
 import { NationNukeBehavior } from "@sovnation/engine/execution/nation/NationNukeBehavior";
+import { NationSavings } from "@sovnation/engine/execution/nation/NationSavings";
 import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
 import { Game, Player } from "@sovnation/engine/game/Game";
@@ -472,6 +473,45 @@ describe("Nation nuke saving", () => {
       );
     },
   );
+
+  // 800K a minute never makes 21M: they'd have held their bombs back for nothing
+  it.each([
+    [Difficulty.Easy, 400_000n, 1_000_000n],
+    [Difficulty.Medium, 400_000n, 1_000_000n],
+    [Difficulty.Easy, 4_000_000n, 10_000_000n],
+    [Difficulty.Medium, 4_000_000n, 10_000_000n],
+  ])(
+    "%s with %i earned in the first minute: an atom bomb that felt like 10M feels like %i",
+    async (difficulty, gold, perceived) => {
+      const { nukeBehavior } = await setupFront(difficulty, {
+        split: 20,
+        humanFrom: 20,
+        gold,
+      });
+      nukeBehavior["atomBombPerceivedCost"] = 10_000_000n;
+      expect(nukeBehavior["getPerceivedNukeCost"](UnitType.AtomBomb)).toBe(
+        perceived,
+      );
+    },
+  );
+
+  it("pays the real price of the atom bomb it set gold aside for", async () => {
+    const { game, nation, nukeBehavior } = await setupFront(Difficulty.Hard, {
+      gold: 1_000_000n,
+    });
+    // At 1M a minute it doesn't wait for a hydrogen bomb instead
+    vi.spyOn(game, "ticks").mockReturnValue(1200);
+    nukeBehavior["atomBombPerceivedCost"] = 1_500_000n;
+    nukeBehavior["atomBombLastLaunch"] = game.ticks();
+    const savings = new NationSavings(new PseudoRandom(1), game, nation);
+    nukeBehavior["nukeFund"] = savings;
+    const types = (goalType: UnitType) => {
+      savings.restore({ goalType, goalSince: 0, fund: 0n, earned: null });
+      return nukeBehavior["nukeTypesToTry"](() => nation.gold());
+    };
+    expect(types(UnitType.Submarine)).toEqual([]);
+    expect(types(UnitType.AtomBomb)).toEqual([UnitType.AtomBomb]);
+  });
 
   it("Hard: a launch raises the next atom bomb's price even with a MIRV out of reach", async () => {
     // 1.5M earned is 3M a minute, which takes over 5 minutes to make 21M

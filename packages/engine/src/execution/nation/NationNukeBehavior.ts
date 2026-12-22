@@ -427,13 +427,15 @@ export class NationNukeBehavior {
     const types: NukeType[] = [];
     const hydrogenFund =
       this.nukeFund?.savesForBomb(UnitType.HydrogenBomb) ?? false;
+    // A bomb it set gold aside for costs what it costs
+    const price = (type: NukeType) =>
+      this.nukeFund?.savesForBomb(type)
+        ? this.cost(type)
+        : this.getPerceivedNukeCost(type);
     if (
       hydrogen &&
       !config.isUnitDisabled(UnitType.HydrogenBomb) &&
-      budget(UnitType.HydrogenBomb) >=
-        (hydrogenFund
-          ? this.cost(UnitType.HydrogenBomb)
-          : this.getPerceivedNukeCost(UnitType.HydrogenBomb))
+      budget(UnitType.HydrogenBomb) >= price(UnitType.HydrogenBomb)
     ) {
       types.push(UnitType.HydrogenBomb);
     }
@@ -443,8 +445,7 @@ export class NationNukeBehavior {
         difficulty === Difficulty.Hard ||
         difficulty === Difficulty.Impossible) &&
       !config.isUnitDisabled(UnitType.AtomBomb) &&
-      budget(UnitType.AtomBomb) >=
-        this.getPerceivedNukeCost(UnitType.AtomBomb) &&
+      budget(UnitType.AtomBomb) >= price(UnitType.AtomBomb) &&
       !(hydrogen && this.waitsForHydrogenBomb(budget(UnitType.HydrogenBomb)))
     ) {
       types.push(UnitType.AtomBomb);
@@ -1034,10 +1035,8 @@ export class NationNukeBehavior {
       return this.cost(type);
     }
     // Easy & Medium keep the price up for good, so only while a MIRV is worth saving for
-    if (
-      !this.forgetsNukePrices() &&
-      !isMirvWorthSavingFor(this.game, this.player)
-    ) {
+    // and near: the others held their bombs back for one they could never pay
+    if (!this.forgetsNukePrices() && !this.isMirvNear()) {
       return this.cost(type);
     }
     return this.inflatedNukeCost(type);
@@ -1110,15 +1109,20 @@ export class NationNukeBehavior {
   /** Hard & Impossible in FFA: whether they're holding gold back for a MIRV their income will soon reach. */
   private isSavingForMirv(): boolean {
     return (
-      this.forgetsNukePrices() &&
-      !this.paysRealNukePrice() &&
-      isMirvWorthSavingFor(this.game, this.player) &&
+      this.forgetsNukePrices() && !this.paysRealNukePrice() && this.isMirvNear()
+    );
+  }
+
+  /** Whether a MIRV is worth saving for and their income will soon reach it. */
+  private isMirvNear(): boolean {
+    const { game, player } = this;
+    return (
       isSaveUpWithinReach(
-        this.game,
-        this.player,
-        mirvSaveUpTarget(this.game, this.player),
-        mirvPatience(this.game, this.player),
-      )
+        game,
+        player,
+        mirvSaveUpTarget(game, player),
+        mirvPatience(game, player),
+      ) && isMirvWorthSavingFor(game, player)
     );
   }
 
