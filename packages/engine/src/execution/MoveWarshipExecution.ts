@@ -1,5 +1,5 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
-import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { MessageType, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { zNum, zPlayerRef } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Execution, Game, Player } from "../game/Game";
@@ -35,6 +35,7 @@ export class MoveWarshipExecution implements Execution {
     // group fans out in formation around the spot (the first ship takes the
     // spot itself) instead of piling onto one tile.
     let slot = 0;
+    let elsewhere = false;
     for (const unitId of new Set(this.unitIds)) {
       const warship = warshipMap.get(unitId);
       if (!warship) {
@@ -47,6 +48,7 @@ export class MoveWarshipExecution implements Execution {
       }
       // Do not update the warship's patrolTile if it is in a different Water Component
       if (!mg.hasWaterComponent(warship.tile(), newPatrolTileWaterComponent!)) {
+        elsewhere = true;
         continue;
       }
       const patrolTile = formationTile(
@@ -57,6 +59,19 @@ export class MoveWarshipExecution implements Execution {
       );
       warship.updateWarshipState({ patrolTile });
       warship.setTargetTile(undefined);
+    }
+    // A lake, a closed sea: nobody leaves, so say why.
+    if (slot === 0 && elsewhere) {
+      mg.displayMessage(
+        "events_display.ships_no_way",
+        MessageType.ATTACK_FAILED,
+        this.owner.id(),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        this.position,
+      );
     }
   }
 
