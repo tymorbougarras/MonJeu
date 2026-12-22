@@ -19,8 +19,8 @@ export enum BlastKind {
   Burst = 2,
   /** Water thrown up. */
   Splash = 3,
-  /** A ship broken in two, going down. */
-  Wreck = 4,
+  /** The sea closing over what went down. */
+  Whirl = 4,
   /** A wave of a country's colour. */
   Nova = 5,
   /** An atom bomb's half globe of fire, then the smoke from its foot. */
@@ -31,6 +31,12 @@ export enum BlastKind {
   Molten = 8,
   /** Before a bomb falls: a shadow, rings closing, a point of light. */
   Omen = 9,
+  /** A parachute in its country's colours. */
+  Canopy = 10,
+  /** A tower of water with fire in its heart. */
+  Column = 11,
+  /** Oil on the water, burning at its edges. */
+  Slick = 12,
 }
 
 export interface Blast {
@@ -45,8 +51,9 @@ export interface Blast {
   /** Speed of what happens inside: 1 for an atom bomb. */
   pace?: number;
   /**
-   * Radians, for a wreck. For a Nova, 1 leaves it hollow; for an Omen, 1 is
-   * its last instant.
+   * For a Nova, 1 leaves it hollow; for an Omen, 1 is its last instant; for
+   * a Column, how much fire there is in it; for a Slick, the way the ship
+   * pointed.
    */
   angle?: number;
   /** For a Ground blast, the red is how brightly it lights the land around. */
@@ -134,18 +141,29 @@ export class BlastPass {
     this.live = this.live.filter((b) => b.tag !== tag);
   }
 
-  /** `detail` false leaves out the dust (lowest quality). */
-  draw(cameraMatrix: Float32Array, pixel: number, detail: boolean): void {
+  /**
+   * `detail` false leaves out the dust (lowest quality). `low`: only what lies
+   * on the water, under the ships; without it, all the rest.
+   */
+  draw(
+    cameraMatrix: Float32Array,
+    pixel: number,
+    detail: boolean,
+    low: boolean,
+  ): void {
     if (this.live.length === 0) return;
     const now = this.nowS();
     this.live = this.live.filter((b) => now - b.born < b.life);
-    const n = this.live.length;
+    const shown = this.live.filter(
+      (b) => now >= b.born && LAYER[b.kind] < 0 === low,
+    );
+    const n = shown.length;
     if (n === 0) return;
     // What lies on the ground first, then what stands, the nearest in front.
-    this.live.sort((a, b) => LAYER[a.kind] - LAYER[b.kind] || a.y - b.y);
+    shown.sort((a, b) => LAYER[a.kind] - LAYER[b.kind] || a.y - b.y);
     let o = 0;
     const d = this.data;
-    for (const b of this.live) {
+    for (const b of shown) {
       const c = b.color ?? NO_TINT;
       d[o++] = b.x;
       d[o++] = b.y;
@@ -193,16 +211,20 @@ export class BlastPass {
   }
 }
 
-/** Ground effects under the rest, clouds over everything. */
+/** Ground effects under the rest, clouds over everything; under zero, what
+ *  ships float on. */
 const LAYER: Record<BlastKind, number> = {
+  [BlastKind.Slick]: -2,
+  [BlastKind.Whirl]: -1,
   [BlastKind.Omen]: 0,
   [BlastKind.Molten]: 0,
   [BlastKind.Ground]: 1,
   [BlastKind.Nova]: 1,
-  [BlastKind.Wreck]: 2,
   [BlastKind.Splash]: 3,
   [BlastKind.Burst]: 3,
+  [BlastKind.Canopy]: 4,
   [BlastKind.Dome]: 4,
   [BlastKind.Cloud]: 4,
   [BlastKind.Lance]: 4,
+  [BlastKind.Column]: 4,
 };

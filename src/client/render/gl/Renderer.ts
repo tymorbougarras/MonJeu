@@ -647,6 +647,7 @@ export class GPURenderer {
       this.effectTex,
       this.settings,
       config,
+      this.terrainBytesTex,
     );
     this.namePass = new NamePass(
       gl,
@@ -659,6 +660,7 @@ export class GPURenderer {
     this.effects = new EffectsPass(gl, mapW, this.paletteData, {
       flash: (x, y, r, s, d) => this.pointLightPass.flash(x, y, r, s, d),
       scorch: (x, y, r, q, s) => this.territoryPass.scorch(x, y, r, q, s),
+      wreck: (w) => this.unitPass.addWreck(w),
       ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
     });
     this.barPass = new BarPass(gl, header, this.settings, config);
@@ -1650,6 +1652,7 @@ export class GPURenderer {
     // Over the border line, which runs along the same shore tiles.
     if (!this.altView) this.coastalWallPass.draw(cam);
     this.unitPass.setZoom(this.screenZoom());
+    if (pe.fx && !this.altView) this.effects.drawLow(cam, zoom);
     if (pe.unit) this.unitPass.drawGround(cam);
     if (pe.falloutBloom && this.lights)
       this.bloomPass.draw(cam, this.frameTick);

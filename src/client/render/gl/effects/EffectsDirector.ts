@@ -33,6 +33,9 @@ import {
 } from "../../types";
 import type { Blast } from "../passes/BlastPass";
 import { type Particle, Ramp } from "../passes/ParticlePass";
+import { type Drawn, drawnSize, smoothHeading } from "../units/UnitLooks";
+import { Ending, type Wreck } from "../units/Wrecks";
+import { FLIES_ON, paradrop } from "./airborne";
 import {
   advance,
   battle,
@@ -43,6 +46,7 @@ import {
   siege,
   skirmish,
 } from "./battle";
+import { carrierBreaks } from "./carrierLoss";
 import {
   FrontKind,
   FrontLines,
@@ -50,32 +54,50 @@ import {
   type Stretch,
 } from "./FrontLines";
 import {
-  atomBomb,
+  BEACHED,
   beachLanding,
+  bowSpray,
+  captured,
+  catapult,
+  contrail,
+  dives,
+  foamBurst,
+  gunBurst,
+  interceptorTrail,
+  muzzle,
+  planeFalls,
+  planeThrown,
+  putsOff,
+  rocketTrail,
+  samLaunch,
+  seaLaunch,
+  shipBurns,
+  shellTrail,
+  shipLaunched,
+  shipSinks,
+  siloLaunch,
+  spray,
+  surfaces,
+  takeOff,
+  touchDown,
+  type Way,
+} from "./movements";
+import {
+  atomBomb,
   bombStick,
   buildingFalls,
   coins,
   countryFalls,
   firestorm,
   firework,
-  foamBurst,
   hydrogenBomb,
   type Kitchen,
   mirvOpens,
-  muzzle,
   omen,
-  paradrop,
-  planeFalls,
   type Rgb,
-  runwayDust,
-  samLaunch,
-  seaLaunch,
   shellHit,
   shine,
-  shipLaunched,
-  shipSinks,
   shotDown,
-  siloLaunch,
   sparks,
   strike,
   warhead,
@@ -84,25 +106,30 @@ import {
 /** What one of those missiles or bombs destroys (StrikeRules.BOMB_RADIUS). */
 const STRIKE_REACH = 7;
 
-/** Length of a ship, tiles, for its wreck. */
-const SHIP_SIZE: Readonly<Record<string, number>> = {
-  [UT_AIRCRAFT_CARRIER]: 10,
-  [UT_WARSHIP]: 6,
-  [UT_SUBMARINE]: 5.5,
-  [UT_TRANSPORT]: 4,
-  [UT_TRADE_SHIP]: 4,
+/** Seconds a ship takes to go under: the bigger, the longer. */
+const SINKS_IN: Readonly<Record<string, number>> = {
+  [UT_AIRCRAFT_CARRIER]: 14,
+  [UT_WARSHIP]: 7,
+  [UT_SUBMARINE]: 5,
+  [UT_TRANSPORT]: 3,
+  [UT_TRADE_SHIP]: 3.2,
 };
-const PLANE_SIZE: Readonly<Record<string, number>> = {
-  [UT_FIGHTER_JET]: 2.6,
-  [UT_BOMBER]: 4,
-  [UT_TRANSPORT_PLANE]: 4,
+/** Seconds a plane takes to come down. */
+const FALLS_IN: Readonly<Record<string, number>> = {
+  [UT_FIGHTER_JET]: 1.4,
+  [UT_BOMBER]: 2,
+  [UT_TRANSPORT_PLANE]: 2,
 };
-/** A ship leaves foam once every so many ticks. */
-const WAKE_EVERY: Readonly<Record<string, number>> = {
+const DIVES_IN = 1.8;
+/** Ticks a drop fills the sky for. */
+const DROP_TICKS = 50;
+/** A ship throws spray once every so many ticks. */
+const SPRAY_EVERY: Readonly<Record<string, number>> = {
   [UT_AIRCRAFT_CARRIER]: 1,
-  [UT_WARSHIP]: 2,
-  [UT_TRANSPORT]: 2,
-  [UT_TRADE_SHIP]: 4,
+  [UT_WARSHIP]: 1,
+  [UT_SUBMARINE]: 2,
+  [UT_TRANSPORT]: 1,
+  [UT_TRADE_SHIP]: 3,
 };
 const PLANE_TRAIL_EVERY: Readonly<Record<string, number>> = {
   [UT_FIGHTER_JET]: 1,
@@ -110,13 +137,10 @@ const PLANE_TRAIL_EVERY: Readonly<Record<string, number>> = {
   [UT_TRANSPORT_PLANE]: 1,
   [UT_CARGO_PLANE]: 3,
 };
-/** Half the span of a plane, tiles: where its two trails start. */
-const HALF_SPAN: Readonly<Record<string, number>> = {
-  [UT_FIGHTER_JET]: 0.7,
-  [UT_BOMBER]: 1.6,
-  [UT_TRANSPORT_PLANE]: 1.6,
-  [UT_CARGO_PLANE]: 1.2,
-};
+/** A fighter opens fire this far from its prey, tiles. */
+const DOGFIGHT = 16;
+/** The place a missile's fire starts from its middle, share of its length. */
+const TAIL = 0.44;
 const LAUNCHED_FROM_SILO: ReadonlySet<string> = new Set([
   UT_ATOM_BOMB,
   UT_HYDROGEN_BOMB,
@@ -229,6 +253,8 @@ export interface EffectOutput {
   ): void;
   /** The signs of a bomb that is no longer coming go away. */
   cancel(tag: number): void;
+  /** Its last moments, with its own picture (UnitPass). */
+  wreck(w: Wreck): void;
   /** Its fire starts after `quiet` seconds, and takes `spread` to get there. */
   scorch(
     x: number,
@@ -260,7 +286,12 @@ export class EffectsDirector {
   /** Bombs announced and still in the air. */
   private readonly coming = new Set<number>();
   private shows: Show[] = [];
+  /** When the last planes dropped their men. */
+  private drops: number[] = [];
   private ticks = 0;
+  private units: ReadonlyMap<number, UnitState> = new Map();
+  /** What stands on each tile and can fire or launch, found when needed. */
+  private launchers: Map<number, UnitState> | null = null;
   private readonly kitchen: { -readonly [K in keyof Kitchen]: Kitchen[K] };
 
   constructor(
@@ -495,28 +526,105 @@ export class EffectsDirector {
         shotDown(k, x, y, 4.5);
         return;
       case UT_SHELL:
-        if (d.reachedTarget && this.close) shellHit(k, x, y);
+        if (d.reachedTarget && this.close) {
+          shellHit(k, x, y, d.overLand === false);
+        }
         return;
       case UT_TRAIN:
         if (!d.reachedTarget) shotDown(k, x, y, 2.6);
         return;
     }
     const color = this.colorOf(d.ownerSmallID);
-    const ship = SHIP_SIZE[type];
-    const plane = PLANE_SIZE[type];
     if (d.fell === true) {
-      if (ship !== undefined) shipSinks(k, x, y, ship, heading, color);
-      else if (plane !== undefined) {
-        planeFalls(k, x, y, plane, heading, d.overLand === true);
-      }
+      this.lost(d, x, y, heading);
       return;
     }
     // It got where it was going.
-    if (type === UT_TRANSPORT) beachLanding(k, x, y, heading, color);
-    else if (type === UT_TRANSPORT_PLANE) paradrop(k, x, y, color);
+    const drawn = drawnSize(type, this.zoom);
+    if (type === UT_TRANSPORT) {
+      beachLanding(k, x, y, heading, drawn, color);
+      this.out.wreck({
+        type,
+        ending: Ending.Stays,
+        owner: d.ownerSmallID,
+        ...{ x, y, heading },
+        seconds: BEACHED,
+      });
+    } else if (type === UT_TRANSPORT_PLANE) this.drop(d, x, y, heading, color);
     else if (!this.close) return;
-    else if (type === UT_TRADE_SHIP) foamBurst(k, x, y, 2.6);
-    else if (type === UT_CARGO_PLANE) runwayDust(k, x, y, heading);
+    else if (type === UT_TRADE_SHIP) foamBurst(k, x, y, drawn.length * 0.4);
+    else if (type === UT_CARGO_PLANE) touchDown(k, x, y, heading, drawn);
+  }
+
+  /** Troops jump, and the plane that brought them flies on. */
+  private drop(
+    d: DeadUnitFx,
+    x: number,
+    y: number,
+    heading: number,
+    color: Rgb,
+  ): void {
+    this.drops = this.drops.filter((tick) => this.ticks - tick < DROP_TICKS);
+    const drawn = drawnSize(d.unitType, this.zoom);
+    const { length: crowd } = this.drops;
+    paradrop(this.kitchen, x, y, heading, drawn, color, crowd);
+    this.drops.push(this.ticks);
+    this.out.wreck({
+      type: d.unitType,
+      ending: Ending.Leaves,
+      owner: d.ownerSmallID,
+      x,
+      y,
+      heading,
+      ...FLIES_ON,
+    });
+  }
+
+  /** A ship goes under, a plane comes down. */
+  private lost(d: DeadUnitFx, x: number, y: number, heading: number): void {
+    const type = d.unitType;
+    const drawn = drawnSize(type, this.zoom);
+    const wreck = { type, owner: d.ownerSmallID, x, y, heading };
+    const sinks = SINKS_IN[type];
+    if (type === UT_AIRCRAFT_CARRIER) {
+      this.carrierLost(wreck, drawn);
+      return;
+    }
+    if (sinks !== undefined) {
+      this.out.wreck({ ...wreck, ending: Ending.Sinks, seconds: sinks });
+      shipSinks(this.kitchen, x, y, drawn, heading, sinks);
+      return;
+    }
+    const falls = FALLS_IN[type];
+    if (falls === undefined) return;
+    const fall: Wreck = {
+      ...wreck,
+      ending: Ending.Falls,
+      seconds: falls,
+      way: drawn.length * 1.6 + 5,
+    };
+    this.out.wreck(fall);
+    planeFalls(
+      this.kitchen,
+      fall,
+      drawn,
+      d.overLand === true,
+      this.colorOf(d.ownerSmallID),
+    );
+  }
+
+  private carrierLost(wreck: Omit<Wreck, "ending" | "seconds">, d: Drawn) {
+    const { x, y, heading } = wreck;
+    const seconds = SINKS_IN[UT_AIRCRAFT_CARRIER];
+    this.out.wreck({ ...wreck, ending: Ending.Breaks, seconds });
+    const planes = carrierBreaks(this.kitchen, x, y, d, heading, seconds);
+    const jet = drawnSize(UT_FIGHTER_JET, this.zoom);
+    for (const p of planes) {
+      const fall = { ...wreck, ...p, type: UT_FIGHTER_JET };
+      const thrown: Wreck = { ...fall, ending: Ending.Falls };
+      this.out.wreck(thrown);
+      planeThrown(this.kitchen, thrown, jet);
+    }
   }
 
   /** A MIRV's warheads make one raid; its end is a moment of its own. */
@@ -564,6 +672,8 @@ export class EffectsDirector {
   /** Once a tick: departures, trails, wakes, fires, building sites. */
   tick(units: ReadonlyMap<number, UnitState>): void {
     this.ticks++;
+    this.units = units;
+    this.launchers = null;
     if (this.ticks % FORTS_EVERY === 1) this.findForts(units);
     this.fight();
     this.endRaid();
@@ -610,7 +720,13 @@ export class EffectsDirector {
       this.movers.set(u.id, m);
     }
     m.tick = this.ticks;
-    if (moved) m.heading = Math.atan2(y - ly, x - lx);
+    // As the unit is drawn, so that its foam leaves from its stern.
+    m.heading = smoothHeading(
+      isNew ? undefined : m.heading,
+      u.lastPos,
+      u.pos,
+      this.mapW,
+    );
     const { owner: wasOwner, up: wasUp } = m;
     m.owner = u.ownerID;
     m.up = up;
@@ -624,14 +740,15 @@ export class EffectsDirector {
     } else {
       if (wasOwner !== u.ownerID) {
         // Boarded, or turned round by a fighter.
-        shine(k, x, y, 7, this.colorOf(u.ownerID), 10);
+        captured(k, x, y, drawnSize(type, this.zoom), this.colorOf(u.ownerID));
       }
-      if (wasUp !== up && close) this.rises(type, x, y, m.heading, up);
+      if (wasUp !== up && close) this.rises(u, x, y, m.heading, up);
     }
     // A submarine under water shows nothing: it would give it away.
     if (type === UT_SUBMARINE && !up) return;
-    this.burns(u, x, y, close);
-    if (moved) this.trail(u, x, y, lx, ly, close);
+    this.burns(u, lx, ly, m.heading, close);
+    if (moved) this.trail(u, x, y, lx, ly, m.heading, close);
+    if (type === UT_FIGHTER_JET && close) this.dogfight(u, x, y);
   }
 
   /** A bomb near its end: its place on the ground is told, once. */
@@ -672,11 +789,12 @@ export class EffectsDirector {
             Math.floor(u.targetTile / this.mapW) + 0.5 - y,
             (u.targetTile % this.mapW) + 0.5 - x,
           );
+    const drawn = drawnSize(type, this.zoom);
     if (LAUNCHED_FROM_SILO.has(type)) {
-      siloLaunch(k, x, y);
+      siloLaunch(k, x, y, type === UT_ATOM_BOMB ? 1 : 1.6);
     } else if (type === UT_CRUISE_MISSILE) {
       // A bomber's load appears right over what it falls on.
-      if (u.targetTile === u.pos) bombStick(k, x, y, 0.35);
+      if (u.targetTile === u.pos) bombStick(k, x, y, this.bomberOver(u));
       else seaLaunch(k, x, y);
     } else if (type === UT_SAM_MISSILE) {
       samLaunch(k, x, y);
@@ -685,57 +803,132 @@ export class EffectsDirector {
       type === UT_AIRCRAFT_CARRIER ||
       type === UT_SUBMARINE
     ) {
-      shipLaunched(k, x, y, SHIP_SIZE[type], this.colorOf(u.ownerID));
+      shipLaunched(k, x, y, drawn, this.colorOf(u.ownerID));
     } else if (!close) {
       return;
     } else if (type === UT_SHELL) {
-      muzzle(k, x, y, heading);
+      const gun = this.launcherAt(u);
+      const out =
+        gun === undefined || STRUCTURE_TYPES.has(gun.unitType)
+          ? 1
+          : drawnSize(gun.unitType, this.zoom).length * 0.3;
+      muzzle(k, x + Math.cos(heading) * out, y + Math.sin(heading) * out, {
+        heading,
+        size: out > 1 ? 1.5 : 1,
+      });
     } else if (type === UT_TRANSPORT) {
-      foamBurst(k, x, y, 4);
+      putsOff(k, x, y, heading, drawn, this.colorOf(u.ownerID));
     } else if (type === UT_TRADE_SHIP) {
-      foamBurst(k, x, y, 2.6);
-    } else if (type === UT_FIGHTER_JET) {
-      runwayDust(k, x, y, heading, true);
-    } else if (type === UT_CARGO_PLANE || type === UT_TRANSPORT_PLANE) {
-      runwayDust(k, x, y, heading);
+      foamBurst(k, x, y, drawn.length * 0.5);
+    } else if (
+      type === UT_FIGHTER_JET ||
+      type === UT_CARGO_PLANE ||
+      type === UT_TRANSPORT_PLANE
+    ) {
+      const from = this.launcherAt(u);
+      if (from?.unitType === UT_AIRCRAFT_CARRIER) {
+        const deck = drawnSize(UT_AIRCRAFT_CARRIER, this.zoom).length;
+        catapult(k, x, y, heading, deck);
+      } else {
+        takeOff(k, x, y, heading, drawn);
+      }
     }
+  }
+
+  /** The ship or the building a shell or a plane has just left. */
+  private launcherAt(u: UnitState): UnitState | undefined {
+    if (this.launchers === null) {
+      this.launchers = new Map();
+      for (const v of this.units.values()) {
+        const type = v.unitType;
+        if (
+          type === UT_WARSHIP ||
+          type === UT_AIRCRAFT_CARRIER ||
+          STRUCTURE_TYPES.has(type)
+        ) {
+          this.launchers.set(v.pos, v);
+          if (v.lastPos !== v.pos) this.launchers.set(v.lastPos, v);
+        }
+      }
+    }
+    return this.launchers.get(u.lastPos) ?? this.launchers.get(u.pos);
+  }
+
+  /** The way the bomber above goes: its bombs fall along it. */
+  private bomberOver(load: UnitState): number {
+    const x = load.pos % this.mapW;
+    const y = Math.floor(load.pos / this.mapW);
+    let best = 0.35;
+    let least = 12;
+    for (const [id, m] of this.movers) {
+      const v = this.units.get(id);
+      if (v?.unitType !== UT_BOMBER || v.ownerID !== load.ownerID) continue;
+      const far = Math.hypot(
+        (v.pos % this.mapW) - x,
+        Math.floor(v.pos / this.mapW) - y,
+      );
+      if (far < least) {
+        least = far;
+        best = m.heading;
+      }
+    }
+    return best;
+  }
+
+  /** Two fighters turn round each other: short bursts of tracers. */
+  private dogfight(u: UnitState, x: number, y: number): void {
+    if (u.targetUnitId === null || (this.ticks + u.id) % 4 > 1) return;
+    const prey = this.units.get(u.targetUnitId);
+    if (prey === undefined) return;
+    const dx = (prey.pos % this.mapW) + 0.5 - x;
+    const dy = Math.floor(prey.pos / this.mapW) + 0.5 - y;
+    if (Math.hypot(dx, dy) > DOGFIGHT) return;
+    gunBurst(this.kitchen, x, y, x + dx, y + dy);
   }
 
   /** A bomber takes off or lands; a submarine surfaces or dives. */
   private rises(
-    type: string,
+    u: UnitState,
     x: number,
     y: number,
     heading: number,
     up: boolean,
   ): void {
-    if (type === UT_BOMBER) runwayDust(this.kitchen, x, y, heading);
+    const type = u.unitType;
+    const drawn = drawnSize(type, this.zoom);
+    if (type === UT_BOMBER) takeOff(this.kitchen, x, y, heading, drawn);
     else if (type === UT_SUBMARINE) {
-      foamBurst(this.kitchen, x, y, up ? 5 : 3.5);
+      if (up) {
+        surfaces(this.kitchen, x, y, heading, drawn);
+      } else {
+        this.out.wreck({
+          type,
+          owner: u.ownerID,
+          x,
+          y,
+          heading,
+          ending: Ending.Dives,
+          seconds: DIVES_IN,
+        });
+        dives(this.kitchen, x, y, heading, drawn, DIVES_IN);
+      }
     }
   }
 
   /** A ship in trouble smokes, then burns. */
-  private burns(u: UnitState, x: number, y: number, close: boolean): void {
+  private burns(
+    u: UnitState,
+    x: number,
+    y: number,
+    heading: number,
+    close: boolean,
+  ): void {
     const hull = HULL[u.unitType];
     if (hull === undefined || u.health === null || !close) return;
     const left = u.health / hull;
     if (left >= 0.6) return;
-    const k = this.kitchen;
-    const bad = 1 - left / 0.6;
-    const wide = SHIP_SIZE[u.unitType] * 0.35;
-    if (k.random() < (0.35 + 0.6 * bad) * k.density) {
-      k.particle({
-        x: x + (k.random() - 0.5) * wide,
-        y: y + (k.random() - 0.5) * wide,
-        vx: 0.4 + k.random(),
-        vz: 2 + k.random() * 3,
-        drag: 0.5,
-        life: 0.9 + k.random() * 1.3,
-        size: 0.8 + k.random() * 1.4,
-        ramp: k.random() < bad * 0.8 ? Ramp.Fire : Ramp.Smoke,
-      });
-    }
+    const { length, width } = drawnSize(u.unitType, this.zoom);
+    shipBurns(this.kitchen, x, y, heading, length, width, 1 - left / 0.6, u.id);
   }
 
   private trail(
@@ -744,66 +937,38 @@ export class EffectsDirector {
     y: number,
     lx: number,
     ly: number,
+    heading: number,
     close: boolean,
   ): void {
     const k = this.kitchen;
     const type = u.unitType;
-    const len = Math.hypot(x - lx, y - ly);
-    const cx = (x - lx) / len;
-    const cy = (y - ly) / len;
+    const { length, width } = drawnSize(type, this.zoom);
+    // Units glide from their last tile to this one while the tick lasts.
+    const way: Way = { x: lx, y: ly, dx: x - lx, dy: y - ly, heading };
     if (type === UT_MIRV_WARHEAD || LAUNCHED_FROM_SILO.has(type)) {
-      this.flame(type, x, y, lx, ly);
+      this.flame(type, way, length);
       return;
     }
     if (type === UT_CRUISE_MISSILE) {
       // Skims the waves: fire behind it, spray to both sides.
-      this.flame(type, x, y, lx, ly);
-      for (const side of [-1, 1]) {
-        if (k.random() > k.density) continue;
-        k.particle({
-          x: lx - cy * side * 0.5,
-          y: ly + cx * side * 0.5,
-          vx: -cy * side * 3,
-          vy: cx * side * 3,
-          drag: 2.5,
-          life: 0.6,
-          size: 0.5,
-          ramp: Ramp.Foam,
-        });
-      }
+      this.flame(type, way, length);
+      spray(k, way, width);
       return;
     }
     if (type === UT_SAM_MISSILE) {
-      for (let i = 0; i < 4; i++) {
-        if (k.random() > k.density) continue;
-        const t = i / 4;
-        k.particle({
-          x: lx + (x - lx) * t,
-          y: ly + (y - ly) * t,
-          vz: 0.5,
-          life: 0.7 + k.random() * 0.8,
-          size: 0.8 + k.random() * 0.6,
-          ramp: i === 0 ? Ramp.Spark : Ramp.Smoke,
-        });
-      }
+      interceptorTrail(k, way, length);
       return;
     }
     if (!close) return;
     if (type === UT_SHELL) {
-      k.particle({
-        x: lx,
-        y: ly,
-        vx: (x - lx) * 10,
-        vy: (y - ly) * 10,
-        life: 0.12,
-        size: 0.5,
-        ramp: Ramp.Tracer,
-      });
+      shellTrail(k, way);
       return;
     }
-    const wake = WAKE_EVERY[type];
-    if (wake !== undefined) {
-      if ((this.ticks + u.id) % wake === 0) this.wake(type, x, y, cx, cy);
+    const spell = SPRAY_EVERY[type];
+    if (spell !== undefined) {
+      if ((this.ticks + u.id) % spell === 0) {
+        bowSpray(k, way, length, width, type === UT_TRADE_SHIP ? 0.5 : 1);
+      }
       return;
     }
     if (type === UT_TRAIN) {
@@ -824,73 +989,20 @@ export class EffectsDirector {
     }
     const every = PLANE_TRAIL_EVERY[type];
     if (every === undefined || (this.ticks + u.id) % every !== 0) return;
-    const span = HALF_SPAN[type];
-    for (const side of [-1, 1]) {
-      if (k.random() > k.density) continue;
-      k.particle({
-        x: lx - cy * side * span,
-        y: ly + cx * side * span,
-        life: 0.6 + k.random() * 0.7,
-        size: 0.5,
-        ramp: Ramp.Foam,
-      });
-    }
+    contrail(k, way, length, width);
   }
 
-  /** The fire behind a missile, thicker for a bigger one. */
-  private flame(
-    type: string,
-    x: number,
-    y: number,
-    lx: number,
-    ly: number,
-  ): void {
-    const k = this.kitchen;
+  /** The fire behind a missile and the smoke it leaves, by its size. */
+  private flame(type: string, way: Way, length: number): void {
     const big = type === UT_HYDROGEN_BOMB || type === UT_MIRV;
     const small = type === UT_MIRV_WARHEAD || type === UT_CRUISE_MISSILE;
-    const n = big ? 8 : small ? 3 : 5;
-    for (let i = 0; i < n; i++) {
-      if (k.random() > k.density) continue;
-      const t = k.random();
-      const smoky = !small && i % 3 === 0;
-      k.particle({
-        x: lx + (x - lx) * t,
-        y: ly + (y - ly) * t,
-        vx: (k.random() - 0.5) * 1.8,
-        vy: (k.random() - 0.5) * 1.8,
-        life: (smoky ? 1 : 0.3) + k.random() * (small ? 0.4 : 0.8),
-        size: (small ? 0.6 : 0.9) + k.random() * (big ? 1.6 : 0.9),
-        ramp: smoky ? Ramp.Smoke : Ramp.Fire,
-      });
-    }
-  }
-
-  /** Two lines of foam opening behind a ship. */
-  private wake(
-    type: string,
-    x: number,
-    y: number,
-    cx: number,
-    cy: number,
-  ): void {
-    const k = this.kitchen;
-    const big = type === UT_AIRCRAFT_CARRIER;
-    const back = SHIP_SIZE[type] * 0.45;
-    const out = big ? 1.4 : 0.6;
-    const spread = big ? 1.5 : 0.8;
-    for (const side of [-1, 1]) {
-      if (k.random() > k.density) continue;
-      k.particle({
-        x: x - cx * back - cy * side * out,
-        y: y - cy * back + cx * side * out,
-        vx: -cy * side * spread,
-        vy: cx * side * spread,
-        drag: 0.8,
-        life: (big ? 1.7 : 0.9) + k.random() * 0.7,
-        size: big ? 1 : 0.5,
-        ramp: Ramp.Foam,
-      });
-    }
+    rocketTrail(
+      this.kitchen,
+      way,
+      length * TAIL,
+      small ? 0.5 : big ? 1.7 : 1,
+      type !== UT_MIRV_WARHEAD,
+    );
   }
 
   private structure(u: UnitState, close: boolean): void {

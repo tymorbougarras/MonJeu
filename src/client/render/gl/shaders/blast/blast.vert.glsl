@@ -26,12 +26,15 @@ vec3 reach(float kind) {
   if (kind < 1.5) return vec3(1.3, 2.75, 0.55);  // cloud
   if (kind < 2.5) return vec3(1.5, 1.7, 1.5);    // burst
   if (kind < 3.5) return vec3(1.25, 1.5, 1.25);  // splash
-  if (kind < 4.5) return vec3(1.3, 1.3, 1.3);    // wreck
+  if (kind < 4.5) return vec3(1.3, 1.3, 1.3);    // whirl
   if (kind < 5.5) return vec3(1.15, 1.15, 1.15); // nova
   if (kind < 6.5) return vec3(2.05, 1.3, 1.05);  // dome
   if (kind < 7.5) return vec3(1.75, 5.0, 1.2);   // lance
   if (kind < 8.5) return vec3(1.0, 1.0, 1.0);    // molten
-  return vec3(1.0, 3.2, 1.0);                    // omen
+  if (kind < 9.5) return vec3(1.0, 3.2, 1.0);    // omen
+  if (kind < 10.5) return vec3(2.8, 1.6, 3.1);   // canopy
+  if (kind < 11.5) return vec3(2.0, 2.7, 1.0);   // column
+  return vec3(1.0, 0.8, 0.8);                    // slick
 }
 
 void main() {

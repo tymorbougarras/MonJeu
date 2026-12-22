@@ -18,6 +18,7 @@ import {
   type EffectView,
 } from "../effects/EffectsDirector";
 import { FrontKnowledge } from "../effects/FrontKnowledge";
+import { effectPixel } from "../utils/EffectPixel";
 import { GLContextLostError } from "../utils/GlUtils";
 import type { ArmyTintState } from "./ArmyTint";
 import { BlastPass } from "./BlastPass";
@@ -41,20 +42,11 @@ const ALLOWED: Record<EffectLevel, Allowance> = {
   least: { particles: 700, blasts: 30, density: 0.18, detail: false },
 };
 
-/** An effect's pixel is at least this wide on screen, CSS pixels. */
-const MIN_PIXEL = 2.4;
-
-/** Side of one drawn pixel, tiles: half a tile, doubled until it shows. */
-export function effectPixel(zoom: number): number {
-  let pixel = 0.5;
-  while (pixel * zoom < MIN_PIXEL && pixel < 64) pixel *= 2;
-  return pixel;
-}
-
 /** What the effects need from the rest of the renderer. */
 export interface EffectsHost {
   flash: EffectOutput["flash"];
   scorch: EffectOutput["scorch"];
+  wreck: EffectOutput["wreck"];
   /** smallID of a tile's owner as the map shows it. */
   ownerAt(x: number, y: number): number;
 }
@@ -90,6 +82,7 @@ export class EffectsPass {
         add: (b) => this.blasts?.add(b),
         flash: host.flash,
         scorch: host.scorch,
+        wreck: host.wreck,
         cancel: (tag) => this.blasts?.cancel(tag),
       },
       mapW,
@@ -146,11 +139,17 @@ export class EffectsPass {
     for (const v of victories) this.director.celebrate(v.smallID);
   }
 
+  /** What lies on the water, under the ships. */
+  drawLow(cameraMatrix: Float32Array, zoom: number): void {
+    const pixel = effectPixel(zoom);
+    this.blasts?.draw(cameraMatrix, pixel, this.allowed.detail, true);
+  }
+
   /** `view`: what is on screen, tiles. `zoom`: screen pixels a tile. */
   draw(cameraMatrix: Float32Array, view: EffectView, zoom: number): void {
     this.director.setView(view, zoom);
     const pixel = effectPixel(zoom);
-    this.blasts?.draw(cameraMatrix, pixel, this.allowed.detail);
+    this.blasts?.draw(cameraMatrix, pixel, this.allowed.detail, false);
     this.particles?.draw(cameraMatrix, pixel);
   }
 

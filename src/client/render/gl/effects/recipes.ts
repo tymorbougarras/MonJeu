@@ -28,7 +28,7 @@ export interface Kitchen {
   readonly random: () => number;
 }
 
-const TAU = Math.PI * 2;
+export const TAU = Math.PI * 2;
 
 /**
  * The same recipe played slower (`pace` under 1) and later. The bigger a
@@ -64,12 +64,12 @@ function staged(k: Kitchen, pace: number, delay = 0): Kitchen {
 /** No single particle is bigger than this, tiles: they stay pixels. */
 const CHUNK = 2.6;
 
-function between(k: Kitchen, lo: number, hi: number): number {
+export function between(k: Kitchen, lo: number, hi: number): number {
   return lo + (hi - lo) * k.random();
 }
 
 /** `n` thinned out by the density, never less than `least`. */
-function count(k: Kitchen, n: number, least = 0): number {
+export function count(k: Kitchen, n: number, least = 0): number {
   const want = n * k.density;
   const whole = Math.floor(want);
   return Math.max(least, whole + (k.random() < want - whole ? 1 : 0));
@@ -631,107 +631,6 @@ export function shotDown(k: Kitchen, x: number, y: number, size: number): void {
   smoke(k, x, y, 5, size * 0.35, 1.6, 0.2);
 }
 
-/** A plane that goes down trailing fire, then hits. */
-export function planeFalls(
-  k: Kitchen,
-  x: number,
-  y: number,
-  size: number,
-  heading: number,
-  overLand: boolean,
-): void {
-  shotDown(k, x, y, size);
-  const fall = 1.1;
-  const speed = 7;
-  const dx = Math.cos(heading) * speed;
-  const dy = Math.sin(heading) * speed;
-  for (let i = count(k, 22, 4); i > 0; i--) {
-    const at = (k.random() * fall * 22) / 22;
-    k.particle({
-      x: x + dx * at,
-      y: y + dy * at,
-      vx: between(k, -0.5, 0.5),
-      vz: between(k, 0.5, 2),
-      delay: at,
-      life: between(k, 0.5, 1.3),
-      size: between(k, 0.6, 1.4),
-      ramp: i % 3 === 0 ? Ramp.Smoke : Ramp.Fire,
-    });
-  }
-  k.blast({
-    kind: overLand ? BlastKind.Burst : BlastKind.Splash,
-    x: x + dx * fall,
-    y: y + dy * fall,
-    size: size * 0.9,
-    life: overLand ? 0.8 : 1.1,
-    delay: fall,
-  });
-}
-
-/** A ship hit for the last time: it blows up, breaks in two and goes down. */
-export function shipSinks(
-  k: Kitchen,
-  x: number,
-  y: number,
-  size: number,
-  heading: number,
-  color: Rgb,
-): void {
-  k.blast({ kind: BlastKind.Burst, x, y, size: size * 0.85, life: 1 });
-  k.blast({
-    kind: BlastKind.Wreck,
-    x,
-    y,
-    size,
-    life: 3.2,
-    angle: heading,
-    color,
-    delay: 0.12,
-  });
-  k.blast({
-    kind: BlastKind.Splash,
-    x,
-    y,
-    size: size * 1.15,
-    life: 1.5,
-    delay: 0.1,
-  });
-  k.flash(x, y, size * 3.5, 1.1);
-  sparks(k, x, y, 14 + size * 2.5, size * 1.6);
-  smoke(k, x, y, 6 + size, size * 0.28, 2.6, 0.3);
-  if (size >= 8) {
-    // A great ship goes from one end to the other.
-    for (const [along, delay] of [
-      [-0.5, 0.45],
-      [0.55, 0.85],
-      [0, 1.3],
-    ]) {
-      const bx = x + Math.cos(heading) * size * along;
-      const by = y + Math.sin(heading) * size * along;
-      k.blast({
-        kind: BlastKind.Burst,
-        x: bx,
-        y: by,
-        size: size * 0.6,
-        life: 0.9,
-        delay,
-      });
-      sparks(k, bx, by, 16, size, delay);
-    }
-  }
-  // Air coming up from the hull.
-  for (let i = count(k, 10 + size); i > 0; i--) {
-    k.particle({
-      x: x + between(k, -0.7, 0.7) * size,
-      y: y + between(k, -0.4, 0.4) * size,
-      delay: between(k, 1.4, 3.4),
-      life: between(k, 0.4, 0.9),
-      size: 0.6,
-      ramp: Ramp.Foam,
-    });
-  }
-}
-
 /** A building blown apart. */
 export function buildingFalls(k: Kitchen, x: number, y: number): void {
   k.blast({ kind: BlastKind.Burst, x, y, size: 6, life: 1 });
@@ -754,259 +653,32 @@ export function buildingFalls(k: Kitchen, x: number, y: number): void {
 }
 
 /** A shell that lands: on a ship, in the water round it. */
-export function shellHit(k: Kitchen, x: number, y: number): void {
-  k.blast({ kind: BlastKind.Burst, x, y, size: 2.4, life: 0.5 });
-  k.blast({ kind: BlastKind.Splash, x, y, size: 2.6, life: 0.8 });
-  sparks(k, x, y, 6, 3.4);
-}
-
-// ------------------------------------------------------------- departures
-
-/** Smoke rolling away along the ground, all round. */
-function smokeRing(
+export function shellHit(
   k: Kitchen,
   x: number,
   y: number,
-  n: number,
-  reach: number,
-  ramp: Ramp = Ramp.Smoke,
+  atSea: boolean,
 ): void {
-  const all = count(k, n, 6);
-  for (let i = 0; i < all; i++) {
-    const a = (i / all) * TAU + k.random() * 0.3;
-    const v = reach * between(k, 1.5, 2.1);
-    k.particle({
-      x,
-      y,
-      vx: Math.cos(a) * v,
-      vy: Math.sin(a) * v * 0.5,
-      vz: 0.5,
-      drag: 1.9,
-      delay: k.random() * 0.1,
-      life: between(k, 0.9, 1.7),
-      size: between(k, 1, 2.2),
-      ramp,
-    });
+  k.blast({ kind: BlastKind.Burst, x, y, size: 2.8, life: 0.6 });
+  k.flash(x, y, 9, 0.35);
+  sparks(k, x, y, 9, 4.2);
+  smoke(k, x, y, 4, 1.4, 1.8, 0.1);
+  if (!atSea) {
+    dustRing(k, x, y, 8, 3);
+    return;
   }
-}
-
-/** A missile leaves its silo: a flash, a ring of smoke, a column of fire. */
-export function siloLaunch(k: Kitchen, x: number, y: number): void {
-  k.blast({ kind: BlastKind.Burst, x, y, size: 5, life: 0.8 });
-  k.flash(x, y, 26, 1.4);
-  smokeRing(k, x, y, 40, 6);
-  sparks(k, x, y, 26, 7);
-  for (let i = count(k, 34, 6); i > 0; i--) {
-    k.particle({
-      x: x + between(k, -0.8, 0.8),
-      y,
-      vx: between(k, -0.6, 0.6),
-      vz: between(k, 5, 16),
-      drag: 1.1,
-      delay: k.random() * 0.7,
-      life: between(k, 0.5, 1.3),
-      size: between(k, 1, 2.4),
-      ramp: k.random() < 0.6 ? Ramp.Fire : Ramp.Smoke,
-    });
-  }
-}
-
-/** An interceptor leaves its launcher: quick and dry. */
-export function samLaunch(k: Kitchen, x: number, y: number): void {
-  k.blast({ kind: BlastKind.Burst, x, y, size: 2.6, life: 0.45 });
-  k.flash(x, y, 12, 0.5);
-  smokeRing(k, x, y, 14, 3.2);
-  sparks(k, x, y, 8, 4);
-}
-
-/** A missile breaks the surface over its submarine. */
-export function seaLaunch(k: Kitchen, x: number, y: number): void {
-  k.blast({ kind: BlastKind.Splash, x, y, size: 6, life: 1.4 });
-  k.blast({
-    kind: BlastKind.Burst,
-    x,
-    y,
-    size: 2.6,
-    life: 0.6,
-    delay: 0.1,
-  });
-  k.flash(x, y, 16, 0.9);
-  smokeRing(k, x, y, 22, 4.5, Ramp.Foam);
-  smoke(k, x, y, 14, 1.8, 2.2, 0.1);
-  sparks(k, x, y, 10, 5, 0.1);
-}
-
-/** A gun fires, toward `heading`. */
-export function muzzle(
-  k: Kitchen,
-  x: number,
-  y: number,
-  heading: number,
-): void {
-  k.flash(x, y, 9, 0.25);
-  const cx = Math.cos(heading);
-  const cy = Math.sin(heading);
-  for (let i = count(k, 9, 3); i > 0; i--) {
-    const v = between(k, 4, 15);
-    k.particle({
-      x: x + cx,
-      y: y + cy,
-      vx: cx * v + between(k, -2, 2),
-      vy: cy * v + between(k, -2, 2),
-      drag: 3,
-      life: between(k, 0.12, 0.4),
-      size: 1,
-      ramp: i % 3 === 0 ? Ramp.Smoke : Ramp.Fire,
-    });
-  }
-}
-
-/** A ship new from the yard, in its country's colour. */
-export function shipLaunched(
-  k: Kitchen,
-  x: number,
-  y: number,
-  size: number,
-  color: Rgb,
-): void {
-  k.blast({ kind: BlastKind.Splash, x, y, size: size * 0.9, life: 1.3 });
-  k.blast({
-    kind: BlastKind.Nova,
-    x,
-    y,
-    size: size * 1.5,
-    life: 0.9,
-    delay: 0.1,
-    color,
-  });
-  smokeRing(k, x, y, 6 + size * 2, size * 0.7, Ramp.Foam);
-}
-
-/** Boats put off from the shore, or come alongside. */
-export function foamBurst(
-  k: Kitchen,
-  x: number,
-  y: number,
-  size: number,
-): void {
-  k.blast({ kind: BlastKind.Splash, x, y, size, life: 0.9 });
-  smokeRing(k, x, y, 8, size * 0.8, Ramp.Foam);
-}
-
-/** Dust off a runway, thrown back from a plane going `heading`. */
-export function runwayDust(
-  k: Kitchen,
-  x: number,
-  y: number,
-  heading: number,
-  steam = false,
-): void {
-  for (let i = count(k, 16, 4); i > 0; i--) {
-    const v = between(k, 1, 9);
-    k.particle({
-      x: x - Math.cos(heading) * k.random() * 2,
-      y: y - Math.sin(heading) * k.random() * 2,
-      vx: -Math.cos(heading) * v + between(k, -1.2, 1.2),
-      vy: -Math.sin(heading) * v + between(k, -1.2, 1.2),
-      vz: between(k, 0, 1.4),
-      drag: 2.2,
-      delay: k.random() * 0.25,
-      life: between(k, 0.4, 1.1),
-      size: k.random() < 0.4 ? 1.5 : 1,
-      ramp: steam ? Ramp.Foam : Ramp.Dust,
-    });
-  }
-}
-
-// --------------------------------------------------------------- arrivals
-
-/** Troops set foot on a beach: spray, sand, covering fire inland. */
-export function beachLanding(
-  k: Kitchen,
-  x: number,
-  y: number,
-  heading: number,
-  color: Rgb,
-): void {
-  k.blast({ kind: BlastKind.Splash, x, y, size: 5, life: 1.2 });
-  k.blast({
-    kind: BlastKind.Nova,
-    x,
-    y,
-    size: 9,
-    life: 1,
-    delay: 0.1,
-    color,
-  });
-  smokeRing(k, x, y, 18, 4, Ramp.Foam);
-  const cx = Math.cos(heading);
-  const cy = Math.sin(heading);
-  for (let i = count(k, 34, 8); i > 0; i--) {
-    const side = between(k, -4, 4);
-    k.particle({
-      x: x - cy * side + cx * 1.5,
-      y: y + cx * side + cy * 1.5,
-      vx: cx * between(k, 2, 7),
-      vy: cy * between(k, 2, 7),
-      vz: between(k, 1, 4),
-      gravity: 6,
-      drag: 1.2,
-      delay: k.random() * 0.7,
-      life: between(k, 0.5, 1.3),
-      size: k.random() < 0.4 ? 1.5 : 1,
-      ramp: Ramp.Dust,
-    });
-  }
-  for (let i = count(k, 16, 4); i > 0; i--) {
-    const side = between(k, -4, 4);
-    k.particle({
-      x: x - cy * side,
-      y: y + cx * side,
-      vx: cx * 26,
-      vy: cy * 26,
-      delay: 0.15 + k.random() * 1.6,
-      life: 0.22,
-      size: 0.5,
-      ramp: Ramp.Tracer,
-    });
-  }
-}
-
-/** Troops dropped from a plane, under canopies of their country's colour. */
-export function paradrop(k: Kitchen, x: number, y: number, color: Rgb): void {
-  for (let i = Math.max(5, count(k, 18)); i > 0; i--) {
-    const px = x + between(k, -7, 7);
-    const py = y + between(k, -4, 4);
-    const fall = between(k, 1.7, 2.6);
-    const high = between(k, 8, 14);
-    const at = { x: px, y: py, vx: between(k, -0.8, 0.8), life: fall };
-    const delay = k.random() * 0.9;
-    // The canopy, an arc of three, and the man under it.
-    for (const [side, up, ramp] of [
-      [-1, 1, Ramp.Country],
-      [0, 2, Ramp.Country],
-      [1, 1, Ramp.Country],
-      [0, 0, Ramp.Smoke],
-    ]) {
-      k.particle({
-        ...at,
-        x: px + side,
-        z: high + up,
-        vz: -high / fall,
-        delay,
-        size: 1,
-        ramp,
-        color,
-      });
-    }
-    k.particle({
-      x: px,
-      y: py,
-      vz: 1,
-      delay: delay + fall,
-      life: 0.5,
-      size: 1.5,
-      ramp: Ramp.Dust,
+  // The rest of the salvo falls round the ship, in tall white plumes.
+  const turn = k.random() * TAU;
+  for (let i = 0; i < 3; i++) {
+    const a = turn + (i / 3) * TAU + between(k, -0.5, 0.5);
+    const r = between(k, 3, 6.5);
+    k.blast({
+      kind: BlastKind.Splash,
+      x: x + Math.cos(a) * r,
+      y: y + Math.sin(a) * r * 0.8,
+      size: between(k, 2.4, 3.8),
+      life: between(k, 1, 1.4),
+      delay: i * 0.09,
     });
   }
 }

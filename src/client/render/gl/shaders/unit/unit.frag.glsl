@@ -35,6 +35,8 @@ flat in float vOwnerID;
 flat in float vFlags;
 flat in float vHash;
 flat in float vGlow;
+flat in float vGone;
+flat in vec2 vAxis;
 
 out vec4 fragColor;
 
@@ -142,6 +144,119 @@ vec4 paint(vec2 texel, vec3 hull, vec3 flank, float beat) {
   return vec4(c, 1.0);
 }
 
+// A ship in its last moments, on its picture's own pixels. The sea takes it
+// from the break outward (or, whole, from the bow back): what it has taken is
+// seen through the water, and foam runs along the line. The bow rears up and
+// shows its burning decks, the stern rolls over and shows its keel. A great
+// ship is thrown out of the water first, and snaps as it falls back.
+vec3 burning(float seed) {
+  return HOT[int(uTime * 12.0 + seed * 7.0) % 3];
+}
+
+vec4 keel(float along, float u, float torn) {
+  vec3 c = mix(vec3(0.5, 0.13, 0.13), vec3(0.74, 0.25, 0.2), step(0.62, u));
+  c = u < 0.2 ? vec3(0.27, 0.07, 0.1) : c;
+  if (torn > 0.86) c *= 0.75;                             // rust
+  if (along > 0.44 && abs(abs(u - 0.5) - 0.2) < 0.08) c = vec3(0.9, 0.68, 0.32); // propellers
+  return vec4(c, 1.0);
+}
+
+vec4 goesUnder(vec2 uv, vec3 hull, vec3 flank, float beat) {
+  bool whole = flagged(FLAG_DIVES);
+  bool great = flagged(FLAG_BREAKS);
+  float g = vGone;
+  // How far apart the halves are, how far they have tipped, how far the
+  // water has come.
+  float open = great ? 0.5 * smoothstep(0.15, 0.2, g) + 0.5 * smoothstep(0.2, 0.75, g)
+                     : smoothstep(0.06, 0.8, g);
+  float tip = great ? smoothstep(0.2, 0.78, g) : smoothstep(0.1, 0.85, g);
+  float sea = great ? smoothstep(0.26, 0.97, g) : smoothstep(0.12, 0.96, g);
+  float wide = great ? 0.38 : 0.3;
+  float px = 1.0 / vSide;
+
+  vec2 p = (floor(uv * vSide) + 0.5) * px - 0.5;
+  float torn = fract(sin(dot(floor(p * vSide), vec2(12.9898, 78.233))) * 43758.5453);
+  vec2 across = vec2(-vAxis.y, vAxis.x);
+  vec2 q = vec2(dot(p, vAxis), dot(p, across));
+  vec4 best = vec4(0.0);
+  for (int i = 0; i < 2; i++) {
+    if (whole && i == 1) break;
+    float s = i == 0 ? 1.0 : -1.0;
+    vec2 h = q;
+    float line;          // > 0: still above the water
+    float shown = 0.0;   // width of keel in sight
+    float deck = wide;   // width of deck in sight
+    bool inside = false;
+    if (whole) {
+      line = 0.5 - h.x - mix(-0.05, 1.08, g);
+    } else {
+      h -= vec2(s * open * (great ? 0.17 : 0.13), s * open * (great ? 0.05 : 0.02));
+      float turn = s * open * (great ? 0.55 : 0.5);
+      h = vec2(h.x * cos(turn) + h.y * sin(turn), -h.x * sin(turn) + h.y * cos(turn));
+      float pitch = tip * (i == 0 ? 1.12 : 0.5);
+      float x = h.x * s / cos(pitch);
+      // The bow stands up: the cut through its decks comes into view.
+      float cut = i == 0 ? wide * 0.62 * sin(pitch) : 0.0;
+      if (h.x * s < 0.0) {
+        if (h.x * s < -cut || abs(h.y) > wide * 0.42) continue;
+        inside = true;
+        x = 0.0;
+      } else if (open > 0.0 && x < 0.012 + torn * 0.04 && !inside && cut < px) {
+        continue;        // jagged where it broke
+      }
+      line = x - mix(-0.04, 0.52, sea);
+      h.x = s * x;
+      if (i == 1) {
+        float roll = tip * 2.5;
+        shown = wide * (0.5 * sin(roll) + max(0.0, -cos(roll)));
+        deck = wide * max(0.0, cos(roll));
+      }
+    }
+    vec4 c;
+    if (inside) {
+      // Four decks, lit by the fire in them.
+      float storey = floor((h.y / wide + 0.5) * 7.0);
+      c = mod(storey, 2.0) < 0.5 ? vec4(flank * 0.25, 1.0)
+                                 : vec4(burning(torn) * (1.0 - 0.6 * g), 1.0);
+    } else {
+      float u = h.y + (shown + deck) * 0.5;
+      bool under = u < shown;
+      float y = whole ? h.y
+              : under ? (u / max(shown, 1e-4) - 0.5) * wide
+                      : ((u - shown) / max(deck, 1e-4) - 0.5) * wide;
+      if (!whole && (u < 0.0 || u > shown + deck)) y = 9.0;
+      vec2 at = vAxis * h.x + across * y;
+      vec2 texel = atlas(at + 0.5);
+      if (texel.r > 0.0) {
+        c = under ? keel(abs(h.x), u / shown, torn) : paint(texel, hull, flank, beat);
+        if (!whole && !under) c.rgb *= 1.0 - 0.45 * smoothstep(0.0, 0.5, g) * step(0.35, torn);
+        // The keel splits: light comes through before it breaks.
+        if (great && open <= 0.0 && abs(h.x) < 0.02 + 0.05 * torn * smoothstep(0.02, 0.15, g)) {
+          c = vec4(burning(torn), 1.0);
+        }
+      } else {
+        // Foam all round what is still up.
+        float side = h.y - sign(h.y) * 1.7 * px;
+        float v = side + (shown + deck) * 0.5;
+        float near = shown > v ? (v / max(shown, 1e-4) - 0.5) * wide
+                               : ((v - shown) / max(deck, 1e-4) - 0.5) * wide;
+        if (whole) near = side;
+        if (line < -0.02 || torn < 0.45 + g * 0.4 ||
+            atlas(vAxis * h.x * 0.97 + across * near + 0.5).r == 0.0) continue;
+        c = vec4(0.88, 0.95, 1.0, 0.75);
+      }
+    }
+    if (line < 0.0) {
+      c.rgb = mix(c.rgb, vec3(0.12, 0.3, 0.46), 0.62);
+      c.a *= max(0.0, 0.62 + line * 2.4) * (1.0 - smoothstep(0.8, 1.0, g));
+    } else if (line < 1.5 * px && sea > 0.0) {
+      c = vec4(0.94, 0.98, 1.0, 1.0);
+    }
+    if (c.a > best.a) best = c;
+  }
+  return best;
+}
+
 void main() {
   // Untargetable nukes render translucent so players know SAMs can't hit them
   float alphaMul = flagged(FLAG_FLICKER_UNTARGETABLE) ? uUntargetableAlpha : 1.0;
@@ -150,6 +265,7 @@ void main() {
   // its height (see the vertex shader), as a soft dark stain on the map.
   if (uShadow > 0.5) {
     if (atlas(vCellUV).r == 0.0) discard;
+    if (vFlags > float(FLAG_SINKS) - 0.1) alphaMul *= 1.0 - smoothstep(0.8, 1.0, vGone);
     fragColor = vec4(0.04, 0.03, 0.07, 0.34 * alphaMul);
     return;
   }
@@ -189,6 +305,12 @@ void main() {
   // Four samples a screen pixel, so that the picture keeps even pixels at any
   // zoom: art pixels are rarely a whole number of screen pixels.
   float beat = uTick * uFlickerSpeed * 4.0 + vHash * 4.0;
+  if (uAltView == 0 &&
+      (flagged(FLAG_SINKS) || flagged(FLAG_DIVES) || flagged(FLAG_BREAKS))) {
+    fragColor = goesUnder(vCellUV, hull, flank, beat);
+    if (fragColor.a < 0.01) discard;
+    return;
+  }
   vec2 px = vec2(dFdx(vCellUV.x), dFdy(vCellUV.y)) * 0.25;
   vec4 sum = vec4(0.0);
   for (int i = 0; i < 4; i++) {
@@ -230,6 +352,15 @@ void main() {
   } else if (flagged(FLAG_OUT_OF_SERVICE)) {
     // No planes, no landing: lights out.
     color = mix(color, vec3(dot(color, vec3(0.3, 0.5, 0.2))), 0.55) * 0.42;
+  } else if (flagged(FLAG_LEAVES) || flagged(FLAG_STAYS)) {
+    // Taken away pixel by pixel.
+    vec2 at = floor(vCellUV * vSide);
+    float speck = fract(sin(dot(at, vec2(12.9898, 78.233))) * 43758.5453);
+    if (speck < smoothstep(0.72, 1.0, vGone)) discard;
+  } else if (flagged(FLAG_FALLS)) {
+    // Charred, and lit by its own fire.
+    float glow = step(0.5, fract(uTime * 11.0 + vCellUV.x * 3.0));
+    color = mix(color * (1.0 - 0.6 * vGone), vec3(1.0, 0.5, 0.15), 0.22 * glow);
   } else if (flagged(FLAG_SUBMERGED)) {
     color = mix(color, vec3(0.16, 0.32, 0.46), 0.5);
     alphaMul = 0.6;

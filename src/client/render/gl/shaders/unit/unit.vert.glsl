@@ -5,7 +5,7 @@ layout(location = 0) in vec2 aPos;
 
 // Per-instance attributes
 layout(location = 1) in vec3 aInstPos;   // x, y, ownerID
-layout(location = 2) in vec3 aInstFlags; // atlas column, flags, heading (uint8→float)
+layout(location = 2) in vec4 aInstFlags; // atlas column, flags, heading, gone (uint8→float)
 layout(location = 3) in vec2 aInstLast;  // x, y a tick ago
 
 uniform mat3  uCamera;
@@ -30,6 +30,8 @@ flat out float vOwnerID;
 flat out float vFlags;
 flat out float vHash;    // its heading, 0..1: shifts the blinking from one to the next
 flat out float vGlow;    // strength of the halo, 0 for most
+flat out float vGone;    // a wreck: 0..1, how far gone it is
+flat out vec2 vAxis;     // a wreck: the way its hull points
 
 void main() {
   float col = aInstFlags.x;
@@ -46,10 +48,24 @@ void main() {
   float zoom = max(uZoom, 1e-4);
   float css = uDpr / zoom; // tiles per CSS pixel
   // Seen from afar, what counts wears a medal of a constant size.
-  bool medal = look.w > 0.0 && uUnitSize < float(MEDAL_BELOW_PX) * css;
+  bool wreck = vFlags > float(FLAG_SINKS) - 0.1;
+  bool falls = abs(vFlags - float(FLAG_FALLS)) < 0.1;
+  vGone = aInstFlags.w / 255.0;
+  float turn = aInstFlags.z / 256.0 * 6.2831853;
+  vAxis = vec2(cos(turn), sin(turn));
+  bool medal = !wreck && look.w > 0.0 && uUnitSize < float(MEDAL_BELOW_PX) * css;
   float size = medal
     ? look.w * max(uUnitSize, float(MEDAL_LEAST_PX) * css)
     : max(uUnitSize * look.x, look.y * css);
+  if (falls) size *= 1.0 - 0.5 * vGone;
+  // A great ship is lifted out of the water by what blows up under it.
+  bool breaks = abs(vFlags - float(FLAG_BREAKS)) < 0.1;
+  float thrown = breaks ? sin(3.14159 * clamp((vGone - 0.115) / 0.09, 0.0, 1.0)) : 0.0;
+  size *= 1.0 + 0.34 * thrown;
+  // A plane that leaves climbs.
+  bool leaves = abs(vFlags - float(FLAG_LEAVES)) < 0.1;
+  bool whole = falls || leaves || abs(vFlags - float(FLAG_STAYS)) < 0.1;
+  if (leaves) size *= 1.0 + 0.2 * vGone;
 
   // The largest picture that still has a screen pixel for each of its own.
   float px = size * zoom;
@@ -67,14 +83,19 @@ void main() {
 
   vGlow = col > float(GLOW_FIRST_COL) - 0.5 && col < float(GLOW_LAST_COL) + 0.5
     ? 1.0 : 0.0;
-  float scale = vGlow > 0.5 && uShadow < 0.5 ? uGlowScale : 1.0;
+  // The two halves of a ship drift out of its cell.
+  float scale = vGlow > 0.5 && uShadow < 0.5 ? uGlowScale
+              : wreck && !whole ? (breaks ? 1.8 : 1.5) : 1.0;
 
   // The light is up-left, so shadows fall down-right, further for what flies.
   if (uShadow > 0.5) {
-    float lift = medal ? 0.08 : look.z;
+    float lift = medal ? 0.08 : falls ? look.z * (1.0 - vGone)
+               : breaks ? look.z + 0.55 * thrown
+               : leaves ? look.z * (1.0 + vGone) : look.z;
     at += vec2(0.55, 0.68) * size * lift;
     // Under water: nothing to cast one.
     if (abs(vFlags - float(FLAG_SUBMERGED)) < 0.1) size = 0.0;
+    if (wreck && !whole && vGone > (breaks ? 0.2 : 0.12)) size = 0.0;
   }
   vec2 worldPos = at + (aPos - 0.5) * size * scale;
   vWorldPos = worldPos;

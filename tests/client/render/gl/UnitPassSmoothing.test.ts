@@ -10,9 +10,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   outOfService,
   tickProgress,
-  UNIT_LOOKS,
   UnitPass,
 } from "../../../../src/client/render/gl/passes/UnitPass";
+import {
+  type Wake,
+  WakePower,
+} from "../../../../src/client/render/gl/passes/WakePass";
+import { createRenderSettings } from "../../../../src/client/render/gl/RenderSettings";
+import { UNIT_LOOKS } from "../../../../src/client/render/gl/units/UnitLooks";
+import { displayDpr } from "../../../../src/client/render/gl/utils/Dpr";
 import type { UnitState } from "../../../../src/client/render/types";
 
 const W = 100;
@@ -62,6 +68,17 @@ interface Sent {
 
 /** What a tick with these units sends, ground units then missiles. */
 function send(units: UnitState[], friends: number[] = []): Sent[] {
+  return play(units, friends).sent;
+}
+
+/** The same, with the wakes, after `ticks` ticks at `zoom` pixels a tile. */
+function play(
+  units: UnitState[],
+  friends: number[] = [],
+  ticks = 1,
+  zoom = 6,
+): { sent: Sent[]; wakes: Wake[] } {
+  const wakes = vi.fn<(w: readonly Wake[]) => void>();
   const ground = buffer();
   const missile = buffer();
   const pass = Object.create(UnitPass.prototype) as UnitPass;
@@ -81,9 +98,18 @@ function send(units: UnitState[], friends: number[] = []): Sent[] {
     tickIntervalMs: 100,
     groundCount: 0,
     missileCount: 0,
+    zoom: zoom * displayDpr(),
+    settings: createRenderSettings(),
+    wakePower: new WakePower(),
+    wakes: { set: wakes },
   };
   Object.assign(pass, inner);
-  pass.updateUnits(new Map(units.map((u, i) => [i, { ...u, id: i }])), 50);
+  for (let t = 0; t < ticks; t++) {
+    pass.updateUnits(
+      new Map(units.map((u, i) => [i, { ...u, id: i }])),
+      50 + t,
+    );
+  }
   const counts = pass as unknown as {
     groundCount: number;
     missileCount: number;
@@ -97,10 +123,13 @@ function send(units: UnitState[], friends: number[] = []): Sent[] {
       lastX: b.float32[i * 6 + 4],
       lastY: b.float32[i * 6 + 5],
     }));
-  return [
-    ...read(ground, counts.groundCount),
-    ...read(missile, counts.missileCount),
-  ];
+  return {
+    sent: [
+      ...read(ground, counts.groundCount),
+      ...read(missile, counts.missileCount),
+    ],
+    wakes: [...wakes.mock.lastCall![0]],
+  };
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -157,6 +186,31 @@ describe("UnitPass", () => {
   it("puts a shell on its last tile too", () => {
     const sent = send([unit("Shell")]);
     expect(sent.map((s) => s.x)).toEqual([10, 9]);
+  });
+});
+
+describe("wakes", () => {
+  const wakes = (u: UnitState, zoom = 6) => play([u], [], 10, zoom).wakes;
+
+  it("follow ships under way, and grow with their speed", () => {
+    const [first] = play([unit("Warship")]).wakes;
+    const [later] = wakes(unit("Warship"));
+    expect(later).toMatchObject({ x: 10, y: 20, lastX: 9, lastY: 20 });
+    expect(later.power).toBeGreaterThan(first.power);
+    expect(later.power).toBeLessThanOrEqual(1);
+    expect(wakes(unit("Warship", { lastPos: at(10, 20) }))).toEqual([]);
+    expect(wakes(unit("Bomber"))).toEqual([]);
+  });
+
+  it("don't give a submerged submarine away", () => {
+    expect(wakes(unit("Submarine"))).toHaveLength(1);
+    expect(wakes(unit("Submarine", { targetable: false }))).toEqual([]);
+  });
+
+  it("are left out from afar", () => {
+    expect(wakes(unit("Trade Ship"), 0.8)).toEqual([]);
+    // It wears a medal there.
+    expect(wakes(unit("Warship"), 1.5)).toEqual([]);
   });
 });
 

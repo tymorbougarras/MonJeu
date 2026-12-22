@@ -7,8 +7,9 @@
  * from the same side whichever way it goes, and nothing is rotated here. The
  * atlas holds materials and light; the shader gives them their colours.
  *
- * Two instanced draw calls per frame — ground units and missiles are
- * split into separate buffers for correct layer ordering:
+ * Two instanced draw calls per frame (three while something sinks or falls) —
+ * ground units and missiles are split into separate buffers for correct layer
+ * ordering:
  *   Ground/sea (boats, planes, trains) → rendered below structures
  *   Missiles (nukes, shells, SAM, MIRV warheads) → rendered above structures
  *
@@ -27,12 +28,9 @@ import {
   TrainType,
   UT_AIRCRAFT_CARRIER,
   UT_SUBMARINE,
-  UT_ARMY,
   UT_ATOM_BOMB,
   UT_BOMBER,
-  UT_CARGO_PLANE,
   UT_CRUISE_MISSILE,
-  UT_FIGHTER_JET,
   UT_HYDROGEN_BOMB,
   UT_MIRV,
   UT_MIRV_WARHEAD,
@@ -41,7 +39,6 @@ import {
   UT_TRADE_SHIP,
   UT_TRAIN,
   UT_TRANSPORT,
-  UT_TRANSPORT_PLANE,
   UT_WARSHIP,
 } from "../../types";
 import { DynamicInstanceBuffer } from "../DynamicBuffer";
@@ -49,68 +46,28 @@ import type { RenderSettings } from "../RenderSettings";
 import unitFragSrc from "../shaders/unit/unit.frag.glsl?raw";
 import unitVertSrc from "../shaders/unit/unit.vert.glsl?raw";
 import {
+  drawnSize,
+  headingByte,
+  smoothHeading,
+  UNIT_LOOKS,
+} from "../units/UnitLooks";
+import { Ending, type Wreck, Wrecks } from "../units/Wrecks";
+import {
   getPaletteSize,
   MAX_TRAIL_COLORS,
   TRAIN_EFFECT_BLOCK,
   WARSHIP_EFFECT_BLOCK,
 } from "../utils/ColorUtils";
 import { displayDpr } from "../utils/Dpr";
+import { effectPixel } from "../utils/EffectPixel";
 import { createProgram, shaderSrc } from "../utils/GlUtils";
+import { type Wake, WakePass, WakePower } from "./WakePass";
 
 const unitAtlasUrl = assetUrl("atlases/unit-atlas.png");
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
-
-/**
- * One entry per atlas column, in the order of unit_models.py's MODELS:
- * its size (times settings.unit.unitSize tiles), the least it may measure on
- * screen (CSS pixels), its height above the ground in its own lengths (how far
- * its shadow falls) and the size of its medal (0: none).
- *
- * Civilian traffic and troop boats stay small and discreet at every zoom;
- * warships and carriers are the ones that stand out from afar, the carrier
- * always plainly the largest.
- */
-interface Look {
-  size: number;
-  least: number;
-  lift: number;
-  medal: number;
-}
-
-const look = (size: number, least: number, lift: number, medal = 0): Look => ({
-  size,
-  least,
-  lift,
-  medal,
-});
-
-/** TrainEngine/TrainCarriage/TrainCarriageLoaded are synthetic names: Train
- *  is resolved in updateUnits() via trainType + loaded fields. */
-export const UNIT_LOOKS = {
-  [UT_TRANSPORT]: look(0.6, 8, 0.1),
-  [UT_TRADE_SHIP]: look(0.52, 7, 0.1),
-  [UT_WARSHIP]: look(1.15, 18, 0.1, 1),
-  [UT_AIRCRAFT_CARRIER]: look(1.9, 30, 0.08, 1.45),
-  [UT_SUBMARINE]: look(0.95, 16, 0.05, 1),
-  [UT_CARGO_PLANE]: look(0.45, 7, 0.9),
-  [UT_FIGHTER_JET]: look(0.48, 9, 0.9),
-  [UT_BOMBER]: look(0.95, 16, 0.8, 1),
-  [UT_TRANSPORT_PLANE]: look(0.95, 16, 0.8, 1),
-  [UT_ATOM_BOMB]: look(0.75, 13, 1.3),
-  [UT_HYDROGEN_BOMB]: look(1.1, 18, 1.1),
-  [UT_MIRV]: look(1.3, 22, 1),
-  [UT_CRUISE_MISSILE]: look(0.55, 10, 0.5),
-  [UT_SAM_MISSILE]: look(0.5, 7, 1.2),
-  [UT_SHELL]: look(0.5, 4, 0.5),
-  [UT_MIRV_WARHEAD]: look(0.36, 6, 1.5),
-  [UT_ARMY]: look(1, 16, 0.08),
-  TrainEngine: look(0.8, 7, 0.06),
-  TrainCarriage: look(0.8, 7, 0.06),
-  TrainCarriageLoaded: look(0.8, 7, 0.06),
-} as const satisfies Record<string, Look>;
 
 const UNIT_ORDER = Object.keys(UNIT_LOOKS);
 
@@ -128,33 +85,6 @@ const GLOW_CELLS = 44;
 /** Atlas column of the warship — gates the warship cosmetic effect. */
 const WARSHIP_COL = UNIT_ORDER.indexOf(UT_WARSHIP);
 
-const TAU = Math.PI * 2;
-
-/** Eases a unit's heading toward its last step. Without a previous heading
- *  it takes the step's direction at once (0 = east when it has not moved). */
-export function smoothHeading(
-  prev: number | undefined,
-  lastPos: number,
-  pos: number,
-  mapW: number,
-): number {
-  if (lastPos === pos) return prev ?? 0;
-  const lx = lastPos % mapW;
-  const dx = (pos % mapW) - lx;
-  const dy = (pos - (pos % mapW)) / mapW - (lastPos - lx) / mapW;
-  const target = Math.atan2(dy, dx);
-  if (prev === undefined) return target;
-  let diff = target - prev;
-  diff -= Math.round(diff / TAU) * TAU;
-  return prev + diff * 0.45;
-}
-
-/** A heading as one byte: 0..255 maps to one full turn. */
-export function headingByte(heading: number): number {
-  const turns = heading / TAU;
-  return Math.round((turns - Math.floor(turns)) * 256) & 255;
-}
-
 /** Where a unit of ordinary size would measure less than this many CSS
  *  pixels, medals take over; they never get smaller than the second. */
 const MEDAL_BELOW_PX = 26;
@@ -171,7 +101,8 @@ const TRAIN_FIRST_COL = UNIT_ORDER.indexOf("TrainEngine");
 /**
  * Per-instance data (24 bytes):
  *   float x, y, ownerID    — 12 bytes
- *   uint8 atlas column, flags, heading (headingByte), padding — 4 bytes
+ *   uint8 atlas column, flags, heading (headingByte), how far gone (a wreck) —
+ *   4 bytes
  *   float lastX, lastY     —  8 bytes, where it was a tick ago
  */
 const FLOATS_PER_INSTANCE = 6;
@@ -190,7 +121,23 @@ const FLAGS = {
   FLAG_OUT_OF_SERVICE: 7,
   /** A submarine under water, seen by its own side only. */
   FLAG_SUBMERGED: 8,
+  /** Wrecks (Wrecks.ts): the last byte says how far gone they are. */
+  FLAG_SINKS: 9,
+  FLAG_FALLS: 10,
+  FLAG_DIVES: 11,
+  FLAG_BREAKS: 12,
+  FLAG_LEAVES: 13,
+  FLAG_STAYS: 14,
 } as const;
+
+const WRECK_FLAGS: Readonly<Record<Ending, number>> = {
+  [Ending.Sinks]: FLAGS.FLAG_SINKS,
+  [Ending.Falls]: FLAGS.FLAG_FALLS,
+  [Ending.Dives]: FLAGS.FLAG_DIVES,
+  [Ending.Breaks]: FLAGS.FLAG_BREAKS,
+  [Ending.Leaves]: FLAGS.FLAG_LEAVES,
+  [Ending.Stays]: FLAGS.FLAG_STAYS,
+};
 
 /** Whether a carrier launches nothing for now (Airlift.isCarrierInService). */
 export function outOfService(u: UnitState, hull: number, now: number): boolean {
@@ -240,6 +187,16 @@ const UNIFORMS = [
   "uUntargetableAlpha",
 ] as const;
 
+const SHIPS: ReadonlySet<string> = new Set([
+  UT_AIRCRAFT_CARRIER,
+  UT_WARSHIP,
+  UT_SUBMARINE,
+  UT_TRANSPORT,
+  UT_TRADE_SHIP,
+]);
+/** CSS pixels a tile under which ships leave no wake. */
+const WAKE_ZOOM = 1.1;
+
 /** A unit that is further than this from its last tile didn't travel. */
 const LEAP = 60;
 
@@ -275,9 +232,10 @@ function createUnitVao(
   gl.vertexAttribPointer(1, 3, gl.FLOAT, false, BYTES_PER_INSTANCE, 0);
   gl.vertexAttribDivisor(1, 1);
 
-  // Attribute 2: per-instance (column, flags, heading) — uint8s, as floats
+  // Attribute 2: per-instance (column, flags, heading, gone) — uint8s, as
+  // floats
   gl.enableVertexAttribArray(2);
-  gl.vertexAttribPointer(2, 3, gl.UNSIGNED_BYTE, false, BYTES_PER_INSTANCE, 12);
+  gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, false, BYTES_PER_INSTANCE, 12);
   gl.vertexAttribDivisor(2, 1);
 
   // Attribute 3: per-instance vec2 (lastX, lastY)
@@ -313,6 +271,14 @@ export class UnitPass {
   private missileVao: WebGLVertexArrayObject;
   private missileBuf: DynamicInstanceBuffer;
   private missileCount = 0;
+
+  // What sinks, falls or dives: rebuilt every frame while there is any
+  private wreckVao: WebGLVertexArrayObject;
+  private wreckBuf: DynamicInstanceBuffer;
+  private readonly wrecks = new Wrecks(() => performance.now() / 1000);
+
+  private readonly wakes: WakePass;
+  private readonly wakePower = new WakePower();
 
   private lastUnitsUpdateMs = 0;
   /** What a tick lasts, in ms: Config.msPerTick, then as measured. */
@@ -352,6 +318,7 @@ export class UnitPass {
     effectTex: WebGLTexture,
     settings: RenderSettings,
     config: Config,
+    terrainBytesTex: WebGLTexture,
   ) {
     this.gl = gl;
     this.settings = settings;
@@ -360,6 +327,7 @@ export class UnitPass {
     this.effectTex = effectTex;
     this.tickIntervalMs = config.msPerTick();
     this.carrierHull = config.unitInfo(UnitType.AircraftCarrier).maxHealth ?? 1;
+    this.wakes = new WakePass(gl, terrainBytesTex);
 
     // Build unitType string → atlas column mapping
     for (let i = 0; i < header.unitTypes.length; i++) {
@@ -467,6 +435,16 @@ export class UnitPass {
       FLOATS_PER_INSTANCE,
     );
     this.missileVao = createUnitVao(gl, this.quadBuf, missileGlBuf);
+
+    // --- Wreck instance buffer + VAO ---
+    const wreckGlBuf = gl.createBuffer()!;
+    this.wreckBuf = new DynamicInstanceBuffer(
+      gl,
+      wreckGlBuf,
+      32,
+      FLOATS_PER_INSTANCE,
+    );
+    this.wreckVao = createUnitVao(gl, this.quadBuf, wreckGlBuf);
   }
 
   private async loadAtlas(): Promise<void> {
@@ -506,6 +484,7 @@ export class UnitPass {
     uint8[b] = column;
     uint8[b + 1] = flags;
     uint8[b + 2] = heading;
+    uint8[b + 3] = 0;
     float32[f + 4] = lx;
     float32[f + 5] = ly;
   }
@@ -533,6 +512,7 @@ export class UnitPass {
     this.groundCount = 0;
     this.missileCount = 0;
     const headings = new Map<number, number>();
+    const wakes: Wake[] = [];
 
     for (const unit of units.values()) {
       if (!unit.isActive || unit.waitTicks > 0) continue;
@@ -563,6 +543,7 @@ export class UnitPass {
         this.mapW,
       );
       headings.set(unit.id, heading);
+      if (SHIPS.has(unit.unitType)) this.wake(unit, heading, wakes);
       const missile = MISSILE_TYPES.has(unit.unitType);
       const flags = this.flagsOf(unit, gameTick);
       const turn = headingByte(heading);
@@ -574,6 +555,8 @@ export class UnitPass {
       }
     }
     this.headings = headings;
+    this.wakePower.turn();
+    this.wakes.set(wakes);
 
     const gl = this.gl;
     if (this.groundCount > 0) {
@@ -596,6 +579,29 @@ export class UnitPass {
         this.missileCount * FLOATS_PER_INSTANCE,
       );
     }
+  }
+
+  /** Tells what this ship leaves on the water, if anything shows of it. */
+  private wake(unit: UnitState, heading: number, into: Wake[]): void {
+    const power = this.wakePower.of(unit.id, unit.lastPos !== unit.pos);
+    const zoom = this.zoom / displayDpr();
+    if (power < 0.05 || zoom < WAKE_ZOOM) return;
+    // Under water, or behind a medal seen from afar.
+    if (unit.unitType === UT_SUBMARINE && !unit.targetable) return;
+    const medal = UNIT_LOOKS[unit.unitType as keyof typeof UNIT_LOOKS].medal;
+    const wide = this.settings.unit.unitSize * zoom;
+    if (medal > 0 && wide < MEDAL_BELOW_PX) return;
+    const x = unit.pos % this.mapW;
+    const lastX = unit.lastPos % this.mapW;
+    const y = (unit.pos - x) / this.mapW;
+    const lastY = (unit.lastPos - lastX) / this.mapW;
+    if (Math.abs(lastX - x) + Math.abs(lastY - y) > LEAP) return;
+    const { length, width } = drawnSize(unit.unitType, zoom);
+    into.push({
+      ...{ x, y, lastX, lastY, heading, length, width },
+      // Traffic stays discreet.
+      power: medal > 0 ? power : power * 0.5,
+    });
   }
 
   /** What this player may see: not every unit shows all the time. */
@@ -726,13 +732,63 @@ export class UnitPass {
     gl.bindTexture(gl.TEXTURE_2D, this.effectTex);
   }
 
+  /** Its last moments, drawn from now on without the game's help. */
+  addWreck(wreck: Wreck): void {
+    // Its own side still sees a submarine under water.
+    if (wreck.ending === Ending.Dives && this.isFriendly(wreck.owner)) return;
+    this.wrecks.add(wreck);
+  }
+
   /** Draw ground/sea units (boats, trains). Render below structures. */
   drawGround(cameraMatrix: Float32Array): void {
-    if (this.groundCount === 0) return;
+    const wrecks = this.uploadWrecks();
+    if (this.groundCount === 0 && wrecks === 0) return;
+    if (!this.altView) {
+      const now = performance.now();
+      this.wakes.draw(
+        cameraMatrix,
+        tickProgress(now, this.lastUnitsUpdateMs, this.tickIntervalMs),
+        effectPixel(this.zoom / displayDpr()),
+        (now - this.startTime) / 1000,
+      );
+    }
     this.bindProgram(cameraMatrix);
     const gl = this.gl;
-    gl.bindVertexArray(this.groundVao);
-    this.drawWithShadow(this.groundCount);
+    if (this.groundCount > 0) {
+      gl.bindVertexArray(this.groundVao);
+      this.drawWithShadow(this.groundCount);
+    }
+    if (wrecks > 0) {
+      gl.bindVertexArray(this.wreckVao);
+      this.drawWithShadow(wrecks);
+    }
+  }
+
+  private uploadWrecks(): number {
+    if (this.wrecks.size === 0) return 0;
+    const views = this.wrecks.views();
+    let n = 0;
+    this.wreckBuf.ensureCapacity(views.length);
+    const { float32, uint8 } = this.wreckBuf;
+    for (const v of views) {
+      const column = this.typeToAtlasCol.get(v.type);
+      if (column === undefined) continue;
+      const f = n++ * FLOATS_PER_INSTANCE;
+      // The shader adds the half tile the game's whole tiles lack.
+      float32[f] = float32[f + 4] = v.x - 0.5;
+      float32[f + 1] = float32[f + 5] = v.y - 0.5;
+      float32[f + 2] = v.owner;
+      const b = f * 4 + 12;
+      uint8[b] = column;
+      uint8[b + 1] = WRECK_FLAGS[v.ending];
+      uint8[b + 2] = v.turn;
+      uint8[b + 3] = v.gone;
+    }
+    if (n === 0) return 0;
+    const gl = this.gl;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.wreckBuf.buffer);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, float32, 0, n * FLOATS_PER_INSTANCE);
+    return n;
   }
 
   /** SovNation 3D: the instances' cast shadows first, then the units. */
@@ -758,11 +814,14 @@ export class UnitPass {
   dispose(): void {
     const gl = this.gl;
     gl.deleteProgram(this.program);
+    this.wakes.dispose();
     this.groundBuf.dispose();
     this.missileBuf.dispose();
+    this.wreckBuf.dispose();
     gl.deleteBuffer(this.quadBuf);
     gl.deleteVertexArray(this.groundVao);
     gl.deleteVertexArray(this.missileVao);
+    gl.deleteVertexArray(this.wreckVao);
     gl.deleteTexture(this.atlasTex);
   }
 }

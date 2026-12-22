@@ -241,29 +241,31 @@ vec4 splash(vec2 p, float d) {
   return o;
 }
 
-// ---- 4: a ship going down, broken in two ----
-vec4 wreck(vec2 p, float d) {
+// ---- 4: the sea closing over what went down: a dark eye, arms of foam
+// turning into it, then rings that spread and are gone ----
+vec4 whirl(vec2 p, float d) {
   float k = vLife;
-  float ca = cos(vAngle), sa = sin(vAngle);
-  vec2 q = vec2(p.x, -p.y);
-  q = vec2(q.x * ca + q.y * sa, -q.x * sa + q.y * ca); // along the hull
+  p.y *= 1.25;
+  float r = length(p);
+  float a = atan(p.y, p.x);
   vec4 o = vec4(0.0);
+  float px = uPixel / vSize;
+  float wide = 0.45 + 0.5 * smoothstep(0.0, 0.3, k);
+  float left = 1.0 - smoothstep(0.35, 0.85, k);
+  float eye = 0.34 * smoothstep(0.0, 0.2, k) * (1.0 - smoothstep(0.3, 0.7, k));
+  if (r < eye) {
+    o = solid(vec3(0.05, 0.12, 0.2), floor((1.0 - r / eye) * 3.0 + d) / 3.0 * 0.6);
+  }
+  float arm = fract(a / 6.28318 * 3.0 + r * 2.6 + k * 4.0);
+  float torn = noise(vec2(a * 3.0 + k * 9.0, r * 9.0 + vSeed * 30.0));
+  if (r < wide && r > eye * 0.7 && arm < 0.42 * left && torn > 0.3 + 0.4 * (r / wide)) {
+    o = solid(arm < 0.16 ? vec3(0.96, 0.98, 1.0) : vec3(0.68, 0.81, 0.92), 0.85);
+  }
   for (int i = 0; i < 2; i++) {
-    float s = i == 0 ? 1.0 : -1.0;
-    float turn = s * k * 0.75;
-    vec2 h = q - vec2(s * (0.36 + k * 0.3), 0.0);
-    h = vec2(h.x * cos(turn) + h.y * sin(turn), -h.x * sin(turn) + h.y * cos(turn));
-    float len = 0.36 * (1.0 - k * 0.55);  // it slides under from the break
-    float bow = clamp((h.x * s + len) / (2.0 * len), 0.0, 1.0);
-    float wide = 0.17 * (1.0 - pow(bow, 4.0) * 0.8);
-    float side = abs(h.y) / wide;
-    if (abs(h.x) < len && side < 1.0) {
-      vec3 hull = mix(vTint * 0.8, vec3(0.16, 0.22, 0.32), smoothstep(0.2, 1.0, k));
-      if (side > 0.62) hull *= 0.6;
-      if (bow < 0.22 && k < 0.7) hull = fireStep(0.15 + k * 0.8 + (d - 0.5) * 0.3);
-      if (smoothstep(0.45, 1.0, k) * 1.1 < d) o = solid(hull, 1.0);
-    } else if (abs(h.x) < len + 0.09 && side < 1.7 && k < 0.85 && d > 0.25 + k * 0.6) {
-      o = over(o, solid(vec3(0.92, 0.97, 1.0), 0.65)); // foam around it
+    float kk = (k - 0.5 - float(i) * 0.14) * 2.0;
+    if (kk > 0.0 && kk < 1.0 && abs(r - (0.12 + kk)) < px * 0.7 &&
+        1.0 - kk > noise(vec2(a * 4.0, float(i) * 9.0 + vSeed * 20.0))) {
+      o = solid(vec3(0.76, 0.87, 0.95), 0.75);
     }
   }
   return o;
@@ -501,6 +503,165 @@ vec4 omen(vec2 p, float d) {
   return o;
 }
 
+// ---- 10: a parachute seen from above, as planes are: its panels in two
+// colours, swinging, its shadow drawing in; then the cloth falls to one side
+// and uncovers the man ----
+vec4 canopy(vec2 p, float d) {
+  float k = vLife;
+  float px = uPixel / vSize;
+  float fall = clamp(k / 0.74, 0.0, 1.0);
+  float down = smoothstep(0.74, 0.82, k);
+  // It opens with a snap, a little too wide, then breathes.
+  float open = smoothstep(0.0, 0.05, k) * (1.0 + 0.22 * exp(-k * 26.0) * sin(k * 60.0));
+  float R = mix(1.1, 0.8, fall) * open * (1.0 + 0.025 * sin(vAge * 5.0 + vSeed * 9.0));
+  vec2 sway = vec2(sin(vAge * 2.2 + vSeed * 40.0), 0.6 * cos(vAge * 1.7 + vSeed * 23.0));
+  vec2 q = p - sway * 0.3 * (1.0 - fall) - down * vec2(0.75, 0.3);
+  q *= vec2(1.0 + down * 0.1, 1.0 + down * 0.7);
+  float r = length(q);
+  float a = atan(q.y, q.x) / 6.28318;
+  float turn = a * 8.0 + sway.x * 0.3 + 8.0;
+  // Its rim, drawn in between two ribs.
+  float rib = abs(fract(turn) - 0.5) * 2.0;     // 1 on a rib
+  float rim = R * (0.93 + 0.07 * rib);
+  if (down > 0.0) rim *= 0.82 + 0.3 * noise(q * 5.0 + vSeed * 30.0);
+  float gone = smoothstep(0.9, 1.0, k);
+  if (gone > d) return vec4(0.0);
+
+  if (r < rim) {
+    if (r > rim - px * 1.05) return solid(vTint * 0.3, 1.0);
+    vec3 c = mod(floor(turn), 2.0) < 0.5 ? vTint : vec3(0.98, 0.95, 0.88);
+    // A globe lit from the upper left, with a glint where it is highest.
+    vec2 s = q / R;
+    float lit = dot(vec3(s, sqrt(max(0.0, 1.0 - dot(s, s)))), vec3(-0.48, 0.52, 0.7)) + (d - 0.5) * 0.12;
+    c *= lit > 0.88 ? 1.22 : lit > 0.62 ? 1.04 : lit > 0.36 ? 0.86 : 0.64;
+    if (rib > 0.86 && r > R * 0.2) c *= 0.8;
+    if (r < R * 0.14) c = vTint * 0.25;
+    if (down > 0.0) c *= noise(q * 7.0 + vSeed * 11.0) > 0.5 ? 1.0 : 0.76;
+    return solid(min(c, vec3(1.0)), 1.0);
+  }
+  if (down > 0.3) {
+    if (max(abs(p.x), abs(p.y)) < px * 0.9) {
+      return solid(vec3(0.12, 0.09, 0.1), 1.0);
+    }
+    return vec4(0.0);
+  }
+  // Its shadow on the ground, coming closer.
+  vec2 drop = vec2(0.55, -0.68) * 2.6 * (1.0 - fall);
+  if (length(p - drop) < R * 0.9) return solid(vec3(0.04, 0.03, 0.07), 0.3);
+  return vec4(0.0);
+}
+
+vec3 water(float shade) {
+  if (shade > 0.72) return vec3(0.98, 0.99, 1.0);
+  if (shade > 0.5) return vec3(0.82, 0.91, 0.97);
+  if (shade > 0.3) return vec3(0.6, 0.76, 0.89);
+  return vec3(0.38, 0.55, 0.74);
+}
+
+// ---- 11: the sea thrown up by what blows under it: fingers of water around
+// a heart of fire (vAngle: how much), that climb, hang, and fall back in a
+// ring of foam. Over land (vTint.b 0) the same in smoke, lower: what a rocket
+// blows out of its pit ----
+vec4 column(vec2 p, float d) {
+  float t = vAge;
+  float pick = floor(vSeed * 97.0);
+  float px = uPixel / vSize;
+  bool dry = vTint.b < 0.5;
+  float up = (dry ? 1.25 : 2.15) * (1.0 - exp(-3.2 * t));
+  float fall = max(0.0, t - 0.75);
+  float rain = 0.34 * fall * fall;      // how far down it all has come
+  vec4 o = vec4(0.0);
+
+  // The ring of foam, its far side behind the tower and its near side before.
+  float roll = dry ? 0.22 + 0.95 * (1.0 - exp(-0.8 * t))
+                   : 0.3 + 1.35 * (1.0 - exp(-1.05 * max(0.0, t - 0.2)));
+  vec3 back = vec3(0.0), front = vec3(0.0);
+  vec2 boil = vec2(noise(p * 7.0 + vec2(vSeed * 40.0, -t)),
+                   noise(p * 7.0 + vec2(t * 0.7, vSeed * 70.0))) - 0.5;
+  vec2 b = p + boil * 0.2;
+  for (int i = 0; i < 24; i++) {
+    float n = hash(vec2(float(i) + 5.0, pick));
+    float a = (float(i) + n * 0.7) * 0.2618;
+    float wide = roll * (0.9 + 0.2 * hash(vec2(float(i) + 60.0, pick)));
+    vec2 c = vec2(cos(a) * wide, sin(a) * wide * 0.44);
+    float r = (dry ? 0.19 + 0.14 * n : 0.1 + 0.11 * n) * min(1.0, t * 3.0);
+    if (dry && i % 3 == 0) c *= 0.62; // it fills the ring
+    if (sin(a) > 0.0) puff(b, c, r, back); else puff(b, c, r, front);
+  }
+  float grain = noise(p * 15.0 * max(1.0, vSize / 20.0) + vec2(vSeed * 40.0, -t)) - 0.5;
+  float worn = smoothstep(0.35, 0.95, vLife) * 1.4;
+  for (int side = 0; side < 2; side++) {
+    if (side == 1) {
+      // The tower: each finger its own height and its own lean.
+      float best = 0.0, high = 0.0, across = 0.0;
+      for (int i = 0; i < 9; i++) {
+        float f = (float(i) - 4.0) / 4.0;
+        float n = hash(vec2(float(i) + 31.0, pick));
+        float h = up * (1.0 - 0.5 * f * f) * (0.62 + 0.42 * n) - rain * (0.75 + 0.5 * n);
+        if (h <= 0.02 || p.y < -0.04 || p.y > h) continue;
+        float at = clamp(p.y / h, 0.0, 1.0);
+        float lean = f * (0.2 + 0.36 * p.y * p.y / (1.0 + p.y));
+        float w = max(px * 0.8, (0.17 - 0.12 * at) * (1.0 + 0.35 * sin(p.y * 9.0 - t * 7.0 + n * 6.0) * at));
+        float m = 1.0 - abs(p.x - lean) / w;
+        if (m > best) { best = m; high = at; across = (p.x - lean) / w; }
+      }
+      // It comes apart into drops from the top, and all over as it falls.
+      float streak = noise(vec2(p.x * 24.0 + vSeed * 9.0, (p.y + rain) * 5.0 - t * 2.0));
+      float holes = smoothstep(0.35, 1.0, high) * 0.55 + smoothstep(0.7, 2.6, t) * 0.85;
+      if (best > 0.0 && streak * 0.8 + best * 0.45 + d * 0.1 > holes) {
+        float heart = vAngle * exp(-t * 1.25) * 1.5 - abs(p.x) * 1.4 - p.y * 0.28;
+        if (heart + grain * 0.7 > 0.3 + d * 0.12) {
+          o = solid(fireStep(clamp(0.72 - heart * 0.62 + grain * 0.3, 0.0, 0.7)), 1.0);
+        } else {
+          float shade = 0.62 - across * 0.24 + (streak - 0.5) * 0.7 + (d - 0.5) * 0.14 - (1.0 - high) * 0.12;
+          // Fire seen through the water.
+          vec3 c = dry ? smokeStep(1.0 - shade) : water(shade);
+          if (heart > 0.02 + d * 0.2) c *= vec3(1.06, 0.8, 0.52);
+          o = solid(c, 0.96);
+        }
+      }
+    }
+    vec3 best = side == 0 ? back : front;
+    if (best.z > 0.04 && worn < best.z * 0.5 + (grain + 0.5) * 0.7 + d * 0.15) {
+      float shade = 0.5 - best.x * 0.25 + best.y * 0.42 + best.z * 0.14 + grain * 0.5 + (d - 0.5) * 0.14;
+      // Lit from inside for a moment.
+      float warm = vAngle * exp(-t * 1.5) - best.z * 0.25 + grain * 0.3;
+      vec3 c = !dry ? water(shade)
+             : warm > 0.35 ? fireStep(clamp(0.85 - warm * 0.7, 0.1, 0.7))
+             : smokeStep(0.9 - shade);
+      o = over(solid(c, 0.94), o);
+    }
+  }
+  return o;
+}
+
+// ---- 12: oil on the water, spread along the ship (vAngle: the way it
+// pointed): a dark skin with a sheen, tongues of fire wandering over it ----
+vec4 slick(vec2 p, float d) {
+  float k = vLife;
+  float c = cos(vAngle), s = sin(vAngle);
+  p = vec2(p.x * c - p.y * s, p.x * s + p.y * c); // y is up here, down there
+  float big = noise(p * 3.1 + vSeed * 40.0);
+  float fine = noise(p * 10.0 + vSeed * 17.0);
+  float r = length(p * vec2(1.0, 1.65));
+  float open = 1.0 - exp(-k * 8.0);
+  float R = open * (0.34 + big * 0.85 + fine * 0.16);
+  if (r > R) return vec4(0.0);
+  float edge = r / max(R, 0.01);
+  // Fire comes and goes by patches, fewer and fewer of them.
+  float where = noise(p * 3.6 + vec2(vSeed * 9.0, vAge * 0.16));
+  float lick = noise(p * 15.0 + vec2(vAge * 0.9, vAge * 3.6));
+  float fire = where * 1.1 + edge * 0.16 - 0.7 - k * 0.4 + (lick - 0.5) * 0.42;
+  if (fire > 0.05 + d * 0.06) {
+    return solid(fireStep(clamp(0.74 - fire * 1.5, 0.05, 0.8)), 1.0);
+  }
+  if (fire > -0.08) return solid(vec3(0.42, 0.17, 0.12), 0.55); // its glow
+  if (smoothstep(0.55, 1.0, k) > fine * 0.6 + d * 0.45) return vec4(0.0);
+  float sheen = fract(big * 4.0 + fine * 0.4);
+  if (sheen < 0.06) return solid(vec3(0.42, 0.36, 0.5), 0.5);
+  return solid(vec3(0.07, 0.07, 0.13), edge > 0.86 ? 0.22 : 0.42);
+}
+
 void main() {
   ivec2 cell = ivec2(floor(vWorld / uPixel));
   vec2 w = (vec2(cell) + 0.5) * uPixel;
@@ -512,12 +673,15 @@ void main() {
   else if (vKind < 1.5) c = cloud(p, d);
   else if (vKind < 2.5) c = burst(p, d);
   else if (vKind < 3.5) c = splash(p, d);
-  else if (vKind < 4.5) c = wreck(p, d);
+  else if (vKind < 4.5) c = whirl(p, d);
   else if (vKind < 5.5) c = nova(p, d);
   else if (vKind < 6.5) c = dome(p, d);
   else if (vKind < 7.5) c = lance(p, d);
   else if (vKind < 8.5) c = molten(w, p, d);
-  else c = omen(p, d);
+  else if (vKind < 9.5) c = omen(p, d);
+  else if (vKind < 10.5) c = canopy(p, d);
+  else if (vKind < 11.5) c = column(p, d);
+  else c = slick(p, d);
   if (c.a <= 0.0 && max(c.r, max(c.g, c.b)) <= 0.0) discard;
   fragColor = c;
 }

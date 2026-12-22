@@ -3,7 +3,7 @@
 
 import { readFileSync } from "fs";
 import { describe, expect, it } from "vitest";
-import { UNIT_LOOKS } from "../../../../src/client/render/gl/passes/UnitPass";
+import { UNIT_LOOKS } from "../../../../src/client/render/gl/units/UnitLooks";
 import { ALL_UNIT_TYPES } from "../../../../src/client/render/types";
 
 const read = (path: string) => readFileSync(path, "utf8");
