@@ -290,6 +290,10 @@ interface Show {
 export interface EffectOutput {
   /** Where and which way a unit is drawn, or was just before it was gone. */
   courseOf(unitID: number): Course | undefined;
+  /** 1 by day, 0 by night. */
+  dayAt(x: number, y: number): number;
+  /** Hired soldiers and tribes: no gold for the land they take. */
+  isUnpaid(smallID: number): boolean;
   emit(p: Particle): void;
   add(b: Blast): void;
   flash(
@@ -379,6 +383,8 @@ export class EffectsDirector {
       me: () => sense.me(),
       colorOf: (smallID) => this.colorOf(smallID),
       sees: (x, y, margin) => this.sees(x, y, margin),
+      dayAt: (x, y) => out.dayAt(x, y),
+      isUnpaid: (smallID) => out.isUnpaid(smallID),
     });
     this.kitchen = {
       particle: (p) => out.emit(p),

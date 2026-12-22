@@ -35,18 +35,17 @@ describe("the land a guerrilla rises on", () => {
     expect(risingOf([], W, 1)).toBeNull();
   });
 
-  it("spreads with the guerrilla, shrinks as they are chased, then goes", () => {
-    const v = { progress: 0, endedTick: null } as InfluenceVisual;
-    expect(spreadAt(v, 10, 70, 10).spread).toBe(0);
-    const early = spreadAt(v, 10, 70, 15);
-    const late = spreadAt({ ...v, progress: 0.9 }, 10, 70, 65);
-    const chased = spreadAt({ ...v, progress: 0.4 }, 10, 70, 65);
+  it("spreads as time goes by, then goes", () => {
+    const v = { startTick: 100, endTick: 700, endedTick: null };
+    const at = (now: number, endedTick: number | null = null) =>
+      spreadAt({ ...v, endedTick } as InfluenceVisual, 10, 70, now);
+    expect(at(10).spread).toBe(0);
+    const [early, late] = [at(15), at(65)];
     expect(early.spread).toBeGreaterThan(0.2);
+    expect(early.spread).toBeLessThan(0.6);
     expect(late.spread).toBeGreaterThan(1);
-    expect(chased.spread).toBeLessThan(late.spread);
     expect(late.left).toBe(1);
-    const over = { ...v, endedTick: 700 };
-    expect(spreadAt(over, 10, 70, 71).left).toBeLessThan(1);
-    expect(spreadAt(over, 10, 70, 80).left).toBe(0);
+    expect(at(71, 700).left).toBeLessThan(1);
+    expect(at(80, 700).left).toBe(0);
   });
 });

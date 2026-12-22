@@ -13,6 +13,7 @@ import {
   Difficulty,
   PlayerType,
 } from "@sovnation/engine-api/game/GameTypes";
+import type { InfluenceUpdate } from "@sovnation/engine-api/game/GameUpdates";
 import type { GameStartInfo } from "@sovnation/engine-api/Schemas";
 import { Config } from "@sovnation/engine-lib/configuration/Config";
 import { EventBus } from "@sovnation/shared/EventBus";
@@ -36,6 +37,7 @@ import {
   ShowSettingsModalEvent,
   type SettingsModal,
 } from "../hud/layers/SettingsModal";
+import { InfluenceFrames } from "../InfluenceFrames";
 import { MouseMoveEvent } from "../InputHandler";
 import type { JoinLobbyEvent } from "../Main";
 import { buildTerrainRowSpans } from "../render/frame/derive/TerrainRowSpans";
@@ -605,6 +607,7 @@ export class ReplayViewer extends LitElement {
     adapter: ReplayGameView,
   ): void {
     const mapWidth = playback.header.mapWidth;
+    const influences = new InfluenceFrames();
     playback.onFrame = (fd, seeked, source) => {
       const changedTerrain = replayTerrain.apply(source);
       if (changedTerrain.length > 0) {
@@ -618,6 +621,18 @@ export class ReplayViewer extends LitElement {
       if (seeked) nukedLayers.seek(fd.tick);
       else nukedLayers.advance(fd.tick);
       uploadFrameData(view, fd);
+      if (seeked) {
+        // Another moment: nothing that was under way goes on from there.
+        influences.clear();
+        view.setInfluences([]);
+      }
+      const under = influences.follow({
+        tick: fd.tick,
+        players: (fd.players as ReadonlyMap<number, PlayerState>).values(),
+        news: (source.miscUpdates?.Influence ?? []) as InfluenceUpdate[],
+        own: [],
+      });
+      if (under !== null) view.setInfluences(under);
       // Snap names after a seek instead of animating them there.
       if (seeked) {
         view.updateNames(
