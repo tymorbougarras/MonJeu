@@ -1,12 +1,14 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
+  type BridgeBlock,
   Nation,
   PlayerType,
   Structures,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameID } from "@sovnation/engine-api/Schemas";
-import { bridgeAim } from "../../game/Bridges";
+import { bankToCross } from "@sovnation/engine-lib/game/BridgeRules";
+import { bridgeAim, bridgeJudge } from "../../game/Bridges";
 import type { Game, Player, Unit } from "../../game/Game";
 import { BRIDGEHEAD_REACH } from "../Bridgehead";
 import { structureExecution } from "../ConstructionExecution";
@@ -182,6 +184,57 @@ export function nationOf(mg: Game, player: Player): Nation {
   );
 }
 
+/**
+ * Sets down a finished bridge for a click at `tile`: from a bank of the
+ * country's own, or, when none leads across there, from one that it is given.
+ * Returns why there can be none.
+ */
+export function setBridge(
+  mg: Game,
+  player: Player,
+  tile: TileRef,
+): BridgeBlock | null {
+  let { near, far, block } = bridgeAim(mg, player, tile);
+  if (block === "no_bank" || block === "too_wide") {
+    const judge = bridgeJudge(mg, player);
+    const site = bankToCross(
+      mg.map(),
+      tile,
+      (far) => mg.owner(far) !== player && judge(far) === null,
+    );
+    if (site === null) return block;
+    for (const t of bankAround(mg, site.near)) {
+      if (mg.owner(t) !== player) player.conquer(t);
+    }
+    holdLand(mg, player, site.near);
+    ({ near, far, block } = bridgeAim(mg, player, site.near));
+  }
+  if (near === null || far === null) return block;
+  const unit = player.buildUnit(
+    UnitType.MilitaryBridge,
+    near,
+    { targetTile: far },
+    true,
+  );
+  mg.addExecution(structureExecution(unit));
+  return null;
+}
+
+/** The land around `bank` on its own side of the water. */
+function bankAround(mg: Game, bank: TileRef): TileRef[] {
+  const out = [bank];
+  const seen = new Set(out);
+  for (const t of out) {
+    mg.forEachNeighbor(t, (n) => {
+      if (seen.has(n) || !isLandToTake(mg, n)) return;
+      if (mg.euclideanDistSquared(n, bank) > PLOT_RADIUS * PLOT_RADIUS) return;
+      seen.add(n);
+      out.push(n);
+    });
+  }
+  return out;
+}
+
 /** The building on `tile`, finished or not. */
 export function buildingAt(mg: Game, tile: TileRef): Unit | null {
   return (
@@ -206,16 +259,8 @@ export function setDown(
     if (mg.unitInfo(type).upgradable) there.placeAtLevel(there.level() + level);
     return there;
   }
-  let unit: Unit;
-  if (type === UnitType.MilitaryBridge) {
-    // It stands where its two banks are, or not at all.
-    const { near, far } = bridgeAim(mg, player, tile);
-    if (near === null || far === null) return null;
-    unit = player.buildUnit(type, near, { targetTile: far }, true);
-  } else {
-    if (mg.owner(tile) !== player) paint(mg, player, tile, PLOT_RADIUS, false);
-    unit = player.buildUnit(type, tile, {}, true);
-  }
+  if (mg.owner(tile) !== player) paint(mg, player, tile, PLOT_RADIUS, false);
+  const unit = player.buildUnit(type, tile, {}, true);
   if (level > 1 && mg.unitInfo(type).upgradable) unit.placeAtLevel(level);
   mg.addExecution(structureExecution(unit));
   return unit;

@@ -32,6 +32,7 @@ function player(smallID: number, type = PlayerType.Human) {
     smallID: () => smallID,
     id: () => `p${smallID}`,
     type: () => type,
+    isMercenary: () => false,
     displayName: () => `Player${smallID}`,
   };
 }

@@ -22,6 +22,12 @@ import {
   AttackUpdate,
   PlayerUpdate,
 } from "@sovnation/engine-api/game/GameUpdates";
+import {
+  type InfluenceKind,
+  type InfluenceView,
+  isMercenary,
+  type PlayerInfluence,
+} from "@sovnation/engine-api/game/Influences";
 import { PlayerLike } from "@sovnation/engine-api/game/ReadViews";
 import { ClientID } from "@sovnation/engine-api/Schemas";
 import { ALL_SHORES } from "@sovnation/engine-lib/game/Continents";
@@ -34,6 +40,7 @@ import { PlayerState, PlayerStatic, PlayerTypeEnum } from "../render/types";
 import { localNationName } from "../sovnation/NationNames";
 import { themeProvider } from "../theme/ThemeProvider";
 import { UserSettings } from "../UserSettings";
+import { translateText } from "../Utils";
 import { type CosmeticOwner, visibleCosmetics } from "./CosmeticVisibility";
 import { playerStateFromUpdate, playerStaticFromUpdate } from "./EntityState";
 import { GameView } from "./GameView";
@@ -44,6 +51,9 @@ import { UnitView } from "./UnitView";
 const userSettings: UserSettings = new UserSettings();
 
 const FRIENDLY_TINT_TARGET = { r: 0, g: 255, b: 0, a: 1 };
+/** The armies for hire carry no colours: iron and dust (engine Mercenaries). */
+const MERCENARY_GREY = colord("#767b82");
+const MERCENARY_IRON = colord("#2e3237");
 const EMBARGO_TINT_TARGET = { r: 255, g: 0, b: 0, a: 1 };
 const BORDER_TINT_RATIO = 0.35;
 
@@ -139,19 +149,20 @@ export class PlayerView implements PlayerLike {
     const theme = themeProvider.current();
 
     const pattern = this.cosmetics.pattern;
+    const hired = this.isMercenary();
     const colors = resolvePlayerColors(
       theme,
-      theme.territoryColor(this),
+      hired ? MERCENARY_GREY : theme.territoryColor(this),
       this.cosmetics,
-      this.team(),
+      hired ? null : this.team(),
       this.game.myClientID() === this.static.clientID,
-      theme.secondaryColor(this),
+      hired ? MERCENARY_IRON : theme.secondaryColor(this),
     );
     this._territoryColor = colors.territory;
     this._borderColor = colors.border;
     this._structureColors = theme.structureColors(
       this._territoryColor,
-      theme.secondaryColor(this),
+      hired ? MERCENARY_IRON : theme.secondaryColor(this),
     );
 
     // Rail color (only used for the local player's rails): white for
@@ -397,6 +408,7 @@ export class PlayerView implements PlayerLike {
   }
 
   name(): string {
+    if (this.isMercenary()) return translateText("influence.mercenary_army");
     if (this.anonymousName !== null && userSettings.anonymousNames()) {
       return this.anonymousName;
     }
@@ -405,6 +417,7 @@ export class PlayerView implements PlayerLike {
       : this.static.name;
   }
   displayName(): string {
+    if (this.isMercenary()) return translateText("influence.mercenary_army");
     if (this.anonymousName !== null && userSettings.anonymousNames()) {
       return this.anonymousName;
     }
@@ -636,6 +649,30 @@ export class PlayerView implements PlayerLike {
   /** SovNation: known for people only, the engine sends no nation's. */
   diplomacy(): Diplomacy | null {
     return this.state.diplomacy ?? null;
+  }
+
+  /** SovNation: all that Influence does to it, and that this person orders. */
+  influence(): PlayerInfluence | null {
+    return this.state.influence ?? null;
+  }
+
+  /** The one of this kind under way on it, or null. */
+  influenceOf(kind: InfluenceKind): InfluenceView | null {
+    return this.state.influence?.on.find((i) => i.kind === kind) ?? null;
+  }
+
+  levied(): number | null {
+    return this.influenceOf("mobilization")?.troops ?? null;
+  }
+
+  /** The gold on its head, 0 when nobody put any. */
+  bounty(): number {
+    return this.influenceOf("bounty")?.pot ?? 0;
+  }
+
+  /** The grey armies hired by the day: in no list of countries. */
+  isMercenary(): boolean {
+    return isMercenary(this.id());
   }
 
   isAtWarWith(other: PlayerView): boolean {

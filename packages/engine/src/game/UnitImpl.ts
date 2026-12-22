@@ -243,7 +243,8 @@ export class UnitImpl implements Unit {
   }
 
   private outage(): UnitUpdate["conversion"] {
-    if (this.isDisabled()) {
+    // Of two stops at once, the one that lasts longer.
+    if (this.isDisabled() && this._disabledEnd >= this._conversionEnd) {
       return { start: this._disabledStart, end: this._disabledEnd, emp: true };
     }
     // Told as long as it still shelters the building from strikes.
@@ -342,6 +343,7 @@ export class UnitImpl implements Unit {
     this._owner = newOwner;
     this._owner._units.push(this);
     this._owner._myUnitsVersion++;
+    if (Structures.has(this._type)) this._owner._mayBeUnsettled = true;
     this.mg.bumpUnitsVersion();
     this.mg.addUpdate(this.toUpdate());
   }

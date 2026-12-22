@@ -7,6 +7,9 @@ flat in float vLife;
 flat in float vRamp;
 flat in vec3 vColor;
 flat in float vSeed;
+in vec2 vIn;
+flat in float vFace;
+flat in float vCorner;
 out vec4 fragColor;
 
 #include_ramp
@@ -62,10 +65,22 @@ void main() {
     c = iceStep(t * 0.85);
     glow = 0.7;
     a = fract(vSeed * 5.0 + t * 9.0) < 0.25 ? 0.35 : 1.0;
-  } else {
+  } else if (vRamp > 11.5) {
+    // A slab of ice: it turns over and catches the light, and shines no more.
+    c = vec3(0.86, 0.93, 0.98) * (fract(vSeed * 3.0 + t * 2.5) < 0.6 ? 1.0 : 0.74);
+    a = t < 0.88 ? 1.0 : 0.55;
+  } else if (vRamp < 10.5) {
     // A clod of earth: it stays what it is.
     c = earthStep(0.45 + vSeed * 0.5);
     a = t < 0.9 ? 1.0 : 0.5;
+  } else {
+    // A coin: lit from the upper left, bright when it faces us.
+    vec2 off = abs(vIn - 0.5);
+    if (vCorner > 0.0 && off.x > 0.5 - vCorner && off.y > 0.5 - vCorner) discard;
+    float lit = vIn.x + vIn.y;
+    c = lit < 0.7 ? vec3(1.0, 0.93, 0.62) : lit < 1.35 ? vec3(0.93, 0.74, 0.3) : vec3(0.6, 0.41, 0.14);
+    if (vFace > 0.93) c = mix(c, vec3(1.0, 0.97, 0.78), 0.35);
+    a = t < 0.92 ? 1.0 : 0.5;
   }
   fragColor = vec4(c * a, a * (1.0 - glow));
 }

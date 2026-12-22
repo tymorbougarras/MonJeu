@@ -1,7 +1,9 @@
 import type {
   BuildableUnit,
   PlayerBuildableUnitType,
+  PlayerID,
 } from "@sovnation/engine-api/game/GameTypes";
+import type { InfluenceKind } from "@sovnation/engine-api/game/Influences";
 
 export interface UIState {
   preventStacking?: boolean;
@@ -24,8 +26,13 @@ export interface UIState {
   /** SovNation: the Operations board is open over the command bar. */
   operationsOpen?: boolean;
   /** SovNation: what the next click on the map launches: an attack of the
-      Operations board, or the defence of the coast clicked. */
-  strikeArmed?: StrikeKind | "defend" | null;
+      Operations board, the defence of the coast clicked, or an Influence. */
+  strikeArmed?: StrikeKind | "defend" | InfluenceKind | null;
+  /** SovNation: whom the armed Influence is on, when it was opened from a
+      country (its card, the ranking) and no click is needed to say it. */
+  influenceTarget?: PlayerID | null;
+  /** SovNation: what the next bounty puts on a head. */
+  bountyGold?: number;
   /** SovNation: what a landing or an assault is chained to, bombs to fire. */
   strikeOptions?: StrikeOptions;
   /** SovNation: what atom bombs cost now (OperationsBoard keeps it). */
@@ -66,7 +73,13 @@ export const DEFAULT_STRIKE_OPTIONS: StrikeOptions = {
 };
 
 /** An order waiting for its spot: the next click on the map carries it. */
-export type ArmedOrder = "march" | "airlift" | "fleet" | "defend" | StrikeKind;
+export type ArmedOrder =
+  | "march"
+  | "airlift"
+  | "fleet"
+  | "defend"
+  | StrikeKind
+  | InfluenceKind;
 
 export function armedOrder(ui: UIState): ArmedOrder | null {
   if (ui.marchArmed === true) return "march";
@@ -84,6 +97,7 @@ export function armOrder(ui: UIState, order: ArmedOrder | null): void {
     order === "march" || order === "airlift" || order === "fleet"
       ? null
       : order;
+  ui.influenceTarget = null;
   if (order === "fleet") ui.fleetOrder ??= { ...DEFAULT_FLEET_ORDER };
   if (order === null) return;
   ui.ghostStructure = null;

@@ -32,7 +32,7 @@ export function isSharedBorder(
       return true;
     }
   }
-  return map.crossings(tile).some((far) => map.ownerID(far) === target);
+  return map.frontsAcross(tile).some((far) => map.ownerID(far) === target);
 }
 
 /** The shared-border tile nearest to `front` within FRONT_SEARCH_RADIUS. */

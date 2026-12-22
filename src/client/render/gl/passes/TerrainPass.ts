@@ -16,6 +16,7 @@ import shoreSquaresFragSrc from "../shaders/terrain/shore-squares.frag.glsl?raw"
 import shoresFragSrc from "../shaders/terrain/shores.frag.glsl?raw";
 import terrainFragSrc from "../shaders/terrain/terrain.frag.glsl?raw";
 import terrainVertSrc from "../shaders/terrain/terrain.vert.glsl?raw";
+import { BrokenIce, OPENINGS } from "../utils/BrokenIce";
 import {
   buildTerrainRGBA,
   encodeTerrainTile,
@@ -63,6 +64,8 @@ export class TerrainPass {
   private vao: WebGLVertexArrayObject;
   private readonly uniforms: (name: string) => WebGLUniformLocation | null;
   private lively = true;
+  /** The holes and channels in the ice. */
+  readonly brokenIce: BrokenIce;
   /** Tiles whose owners are to be read, when there are any. */
   private tileTex: WebGLTexture | null = null;
   private noTiles: WebGLTexture;
@@ -93,9 +96,10 @@ export class TerrainPass {
     this.program = createProgram(
       gl,
       shaderSrc(terrainVertSrc, { MAP_W: mapW, MAP_H: mapH }),
-      shaderSrc(withSeasons(terrainFragSrc), TILE_DEFINES),
+      shaderSrc(withSeasons(terrainFragSrc), { ...TILE_DEFINES, OPENINGS }),
       "TerrainPass",
     );
+    this.brokenIce = new BrokenIce(gl, mapW, mapH);
     const u = (this.uniforms = uniformsOf(gl, this.program));
     gl.useProgram(this.program);
     ["uTerrain", "uPaint", "uNoise", "uTiles"].forEach((name, i) =>
@@ -365,6 +369,15 @@ export class TerrainPass {
     gl.uniform2f(u("uTemperateRows"), rows.from, rows.to);
     gl.uniform1f(u("uLively"), this.lively ? 1 : 0);
     gl.uniform1f(u("uPlain"), plain ? 1 : 0);
+    const cracks = this.brokenIce.texture();
+    gl.uniform1f(u("uCracked"), cracks === null ? 0 : 1);
+    if (cracks !== null) {
+      const opening = this.brokenIce.opening(performance.now());
+      gl.uniform4fv(u("uOpenings[0]"), opening);
+    }
+    gl.uniform1i(u("uBroken"), 5);
+    gl.activeTexture(gl.TEXTURE5);
+    gl.bindTexture(gl.TEXTURE_2D, cracks ?? this.noiseTex);
 
     const textures = [
       this.tex,
@@ -387,6 +400,7 @@ export class TerrainPass {
     gl.deleteProgram(this.program);
     gl.deleteTexture(this.tex);
     this.paint.dispose();
+    this.brokenIce.dispose();
     gl.deleteTexture(this.noiseTex);
     gl.deleteTexture(this.noTiles);
     gl.deleteProgram(this.nearProgram);

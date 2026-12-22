@@ -5,11 +5,11 @@ import type { MapRenderer } from "../render/gl/MapRenderer";
 import type { MemorialVisual } from "../render/types";
 import type { BattleMoment } from "../story/Chronicle";
 import type { Chronicler } from "../story/Chronicler";
-import { battleLines, type StoryLang } from "../story/Places";
+import { battleLines } from "../story/Places";
 import { chroniclerOf } from "../story/Recorder";
 import { BattleNamedEvent, BattleRememberedEvent } from "../story/StoryEvents";
+import { onTheMap, storyLang } from "../story/Words";
 import type { TransformHandler } from "../TransformHandler";
-import { getCurrentLanguage } from "../Translate";
 import { prefersReducedMotion } from "../utilities/ReducedMotion";
 import type { GameView } from "../view/GameView";
 
@@ -28,15 +28,6 @@ const CLEAR = 4;
 const AWAY = 14;
 /** …or to the coast, for a battle at sea. */
 const AWAY_AT_SEA = 45;
-
-export function storyLang(): StoryLang {
-  return getCurrentLanguage().startsWith("fr") ? "fr" : "en";
-}
-
-/** How the map writes it: capitals, and no letter its font doesn't have. */
-export function onTheMap(text: string): string {
-  return text.toLocaleUpperCase().replace(/’/g, "'").replace(/–/g, "-");
-}
 
 /**
  * The named battles on the map: the name over the place for a few seconds

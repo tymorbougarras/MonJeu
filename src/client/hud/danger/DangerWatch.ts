@@ -46,6 +46,7 @@ const NOTICES: Readonly<Record<string, DangerKind>> = {
   "events_display.assault_incoming": "airborne",
   "events_display.port_blockaded": "fleet",
   "events_display.enemy_carrier_near": "fleet",
+  "events_display.mercenaries_on_you": "attack",
 };
 
 /** An attack back within this time was asked for: no alarm. */

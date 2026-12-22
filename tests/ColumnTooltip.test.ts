@@ -48,7 +48,7 @@ describe("ColumnTooltip", () => {
     expect(tips()).toHaveLength(0);
   });
 
-  it("explains the seven columns whose name does not say what they count", async () => {
+  it("explains the eight columns whose name does not say what they count", async () => {
     const explained: ColumnId[] = [
       "playerType",
       "tiles",
@@ -57,6 +57,7 @@ describe("ColumnTooltip", () => {
       "piracyGoldPerMin",
       "trainTradeGoldPerMin",
       "maxtroops",
+      "bounty",
     ];
     for (const column of COLUMN_DEFS) {
       const tooltip = await show(column.id);

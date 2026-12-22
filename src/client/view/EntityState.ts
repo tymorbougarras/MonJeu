@@ -194,6 +194,7 @@ export function playerStateFromUpdate(pu: PlayerUpdate): PlayerState {
     continents: pu.continents,
     landing: pu.landing ?? null,
     diplomacy: pu.diplomacy ?? null,
+    influence: pu.influence ?? null,
     hasSpawned: pu.hasSpawned!,
     spawnTile: pu.spawnTile,
     lastDeleteUnitTick: pu.lastDeleteUnitTick!,

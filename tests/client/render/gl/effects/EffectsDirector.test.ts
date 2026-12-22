@@ -1,18 +1,27 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { EffectsDirector } from "../../../../../src/client/render/gl/effects/EffectsDirector";
+import {
+  EffectsDirector,
+  iceOpens,
+} from "../../../../../src/client/render/gl/effects/EffectsDirector";
 import type { FrontSense } from "../../../../../src/client/render/gl/effects/FrontLines";
 import {
   BlastKind,
   type Blast,
 } from "../../../../../src/client/render/gl/passes/BlastPass";
-import type { Particle } from "../../../../../src/client/render/gl/passes/ParticlePass";
+import {
+  Ramp,
+  type Particle,
+} from "../../../../../src/client/render/gl/passes/ParticlePass";
 import {
   Ending,
   fallen,
   Wrecks,
   type Wreck,
 } from "../../../../../src/client/render/gl/units/Wrecks";
-import type { DeadUnitFx } from "../../../../../src/client/render/types";
+import type {
+  DeadUnitFx,
+  UnitState,
+} from "../../../../../src/client/render/types";
 
 const W = 1000;
 const nobody: FrontSense = {
@@ -96,6 +105,66 @@ class Stage {
     );
   }
 }
+
+describe("the ice that breaks", () => {
+  const at = 500 * W + 500;
+  const floes = (s: Stage) => s.particles.filter((p) => p.ramp === Ramp.Floe);
+  let stage: Stage;
+  beforeEach(() => {
+    stage = new Stage();
+  });
+
+  it("jumps where the hole gets to, the rim last", () => {
+    stage.director.iceBroken("Hydrogen Bomb", at, 74);
+    const { quiet, spread } = iceOpens("Hydrogen Bomb");
+    expect(floes(stage).length).toBeGreaterThan(20);
+    for (const p of floes(stage)) {
+      const far = Math.hypot(p.x - 500.5, p.y - 500.5) / 74;
+      expect(far).toBeLessThanOrEqual(1);
+      expect(p.delay! - quiet).toBeGreaterThanOrEqual(far * spread - 1e-6);
+      expect(p.delay! - quiet).toBeLessThan(far * spread + 0.2);
+    }
+  });
+
+  it("opens at the pace of the blast that is drawn", () => {
+    stage.dies("Atom Bomb", { reachedTarget: true });
+    expect(stage.scorched[0]).toMatchObject(iceOpens("Atom Bomb"));
+  });
+
+  it("shows nothing off screen", () => {
+    stage.director.iceBroken("Atom Bomb", 40 * W + 40, 36);
+    expect(stage.particles).toHaveLength(0);
+  });
+
+  it("is pushed aside by the ship that cut it, not by one in open water", () => {
+    const ship = (id: number, x: number, lastX: number): UnitState =>
+      ({
+        id,
+        unitType: "Aircraft Carrier",
+        ownerID: 1,
+        isActive: true,
+        targetable: true,
+        targetTile: null,
+        health: 6000,
+        pos: 500 * W + x,
+        lastPos: 500 * W + lastX,
+      }) as unknown as UnitState;
+    const sails = (s: Stage) => {
+      for (let x = 500; x < 504; x++) {
+        s.director.tick(new Map([[1, ship(1, x + 1, x)]]), x);
+      }
+    };
+    sails(stage);
+    expect(floes(stage)).toHaveLength(0);
+
+    const cuts = new Stage();
+    cuts.director.iceBroken("Aircraft Carrier", 500 * W + 502, 0);
+    sails(cuts);
+    expect(floes(cuts).length).toBeGreaterThan(0);
+    // Ahead of the ship's middle: that is where the bow is.
+    for (const p of floes(cuts)) expect(p.x).toBeGreaterThan(503);
+  });
+});
 
 describe("what the map shows of an event", () => {
   let stage: Stage;

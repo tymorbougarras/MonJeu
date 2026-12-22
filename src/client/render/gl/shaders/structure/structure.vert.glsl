@@ -38,7 +38,9 @@ void main() {
   float shown = tokenShown(vSize, aInst1.w, aInst0.z);
   // What is happening to it now is told whatever stands beside it: taken or
   // switched off, anybody's; its other rings, mine only.
-  if (aInst1.y >= 2.0 || int(aInst0.w) == OUTAGE || (watched && (aInst0.w > 0.0 || aInst1.y > 0.0))) shown = 1.0;
+  int ring = int(aInst0.w);
+  bool told = (ring != 0 && ring != POWER_CUT) || aInst1.y > 0.0;
+  if (aInst1.y >= 2.0 || ring == OUTAGE || (watched && told)) shown = 1.0;
   if (css < uWorldZoom && !watched) shown = 0.0;
   if (shown < 0.01) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // off screen

@@ -136,6 +136,8 @@ const DERIVED_FIELDS = new Set<string>([
   // SovNation: a resumed game tells its clients again who has the wonders.
   "told",
   "spots",
+  // SovNation, InfluenceBook: what a country's screen shows, made on demand.
+  "shownMemo",
   // GameImpl
   "updates",
   "tileUpdatePairs",
@@ -158,6 +160,7 @@ const DERIVED_FIELDS = new Set<string>([
   "myUnitCountMemo",
   "myUnitsOwnedMemo",
   "nearbyMemo",
+  "touching",
   // GameMapImpl: keys nearbyMemo, emptied with it
   "crossingVersion_",
   // MilitaryBridgeExecution: when it last looked at its lanes, which are

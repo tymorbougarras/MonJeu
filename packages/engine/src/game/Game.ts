@@ -46,6 +46,7 @@ import {
   ClientID,
   GameID,
 } from "@sovnation/engine-api/Schemas";
+import type { FootWays } from "@sovnation/engine-lib/game/FootWays";
 import { MotionPlanRecord } from "@sovnation/engine-lib/game/MotionPlans";
 import type { EngineConfig } from "../configuration/EngineConfig";
 import type { Bridgehead } from "../execution/Bridgehead";
@@ -53,6 +54,7 @@ import { AbstractGraph } from "../pathfinding/algorithms/AbstractGraph";
 import { PathFinder } from "../pathfinding/types";
 import type { ExecRecord, SnapshotWriter } from "../snapshot/SnapshotContext";
 import type { ConquestLedger } from "./ConquestLedger";
+import type { InfluenceBook } from "./influence/InfluenceBook";
 import { RailNetwork } from "./RailNetwork";
 import type { ClosedWater } from "./SeaChart";
 import { Stats } from "./Stats";
@@ -459,6 +461,8 @@ export interface Player extends PlayerLike {
   lastTileChange(): Tick;
   /** Counter bumped on every ownership change of one of this player's tiles (also when its border set can change). */
   tileChangeVersion(): number;
+  /** Whether its structures may have lost their land since this was asked. */
+  takeUnsettled(): boolean;
 
   isDisconnected(): boolean;
   markDisconnected(
@@ -842,6 +846,8 @@ export interface Game extends GameLike {
   conquests(): ConquestLedger;
   /** SovNation: who is at war with whom, and who made peace. */
   wars(): WarLedger;
+  /** SovNation: what is done in the shadows, and by whom. */
+  influences(): InfluenceBook;
   conquerPlayer(conqueror: Player, conquered: Player): void;
   miniWaterHPA(): PathFinder<number> | null;
   miniWaterGraph(): AbstractGraph | null;
@@ -869,6 +875,8 @@ export interface Game extends GameLike {
   breakIce(tile: TileRef, radius: number, by: UnitType): boolean;
   /** SovNation: whether there is unbroken ice on the water at `tile`. */
   isSolidIce(tile: TileRef): boolean;
+  /** Where armies walk over ice and dry beds, null in a game without seasons. */
+  footWays(): FootWays | null;
   /** SovNation: whether the ice on the water at `tile` is broken. */
   isBrokenIce(tile: TileRef): boolean;
   /**

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  type Darkness,
   type Moving,
   PointLightPass,
 } from "../../../../src/client/render/gl/passes/PointLightPass";
@@ -9,12 +10,17 @@ const W = 100;
 const FLOATS = 8;
 
 /** What a tick with these units sends: [x, y, x a tick ago, y a tick ago]. */
-function lights(units: Partial<UnitState>[], courseNow: Moving["courseNow"]) {
+function lights(
+  units: Partial<UnitState>[],
+  courseNow: Moving["courseNow"],
+  darkness: Darkness | null = null,
+) {
   const pass = Object.create(PointLightPass.prototype) as PointLightPass;
   const inner = {
     gl: { ARRAY_BUFFER: 0, bindBuffer: vi.fn(), bufferSubData: vi.fn() },
     mapW: W,
     moving: { courseNow, along: () => 0 },
+    darkness: () => darkness,
     typeToIdx: new Map([
       ["City", 0],
       ["Warship", 1],
@@ -57,5 +63,22 @@ describe("PointLightPass", () => {
     );
     expect(ship).toEqual([8.5, 20, 7.5, 20]);
     expect(city).toEqual([40, 30, 40, 30]);
+  });
+
+  it("puts out the lamps of a country without power, not its ships", () => {
+    const lamps = lights(
+      [
+        { unitType: "City", pos: 30 * W + 40 },
+        { unitType: "Warship", pos: 20 * W + 10 },
+        { unitType: "City", pos: 50 * W + 60, ownerID: 2 },
+      ],
+      () => undefined,
+      (country) => country === 1,
+    );
+    expect(lamps).toEqual([
+      [10, 20, 10, 20],
+      [60, 50, 60, 50],
+      [0, 0, 0, 0],
+    ]);
   });
 });

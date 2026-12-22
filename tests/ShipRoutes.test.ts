@@ -16,6 +16,7 @@ import { MoveWarshipExecution } from "@sovnation/engine/execution/MoveWarshipExe
 import { SubmarineExecution } from "@sovnation/engine/execution/SubmarineExecution";
 import {
   berthAt,
+  isNarrowWater,
   roadsteadOff,
   steadiestCourse,
 } from "@sovnation/engine/execution/utils/Seamanship";
@@ -287,6 +288,30 @@ describe("warships hold their course", () => {
         expect(twin.health()).toBe(fleet[k].health());
       });
     }
+  });
+
+  test("on a river it goes up and down along the banks, near its station", () => {
+    // A river two tiles wide, dug through the Sahara.
+    const river: TileRef[] = [];
+    for (let x = 900; x < 1040; x++) river.push(at(x, 360), at(x, 361));
+    expect(river.every((t) => game.isLand(t))).toBe(true);
+    game.setTerrain(
+      river,
+      river.map(() => 5),
+    );
+    game.endTerrainEdit();
+    executeTicks(game, 30);
+    const station = at(970, 360);
+    expect(isNarrowWater(game, station)).toBe(true);
+    expect(isNarrowWater(game, at(720, 340))).toBe(false);
+
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const w = warship(me, station);
+    const wake = sail(w, 600);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+    expect(wake.length).toBeGreaterThan(300);
+    for (const t of wake) expect(nearby(t, station, 52)).toBe(true);
   });
 
   test("its patrol goes on the same after a save", async () => {

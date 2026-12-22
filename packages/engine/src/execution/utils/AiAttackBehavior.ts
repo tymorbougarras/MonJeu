@@ -20,6 +20,7 @@ import { z } from "zod";
 import { Attack, Execution, Game, Player, Unit } from "../../game/Game";
 import {
   canBuildTransportShip,
+  launchShore,
   targetTransportTile,
 } from "../../game/TransportShipUtils";
 import type {
@@ -27,9 +28,13 @@ import type {
   SnapshotWriter,
 } from "../../snapshot/SnapshotContext";
 import { AttackExecution } from "../AttackExecution";
+import { isWalledCoast } from "../CoastalBatteryExecution";
 import { hasHighStartingGold } from "../nation/NationUtils";
 import { TransportShipExecution } from "../TransportShipExecution";
 import { closestTwoTiles } from "../Util";
+
+/** Tiles a boat goes out of its way, on top of twice the crossing, to land where no battery walls the shore. */
+const WALL_DETOUR = 60;
 
 // A planned boat attack: where it lands, how many tiles it sails, what would sink it
 export interface BoatRoute {
@@ -99,7 +104,10 @@ export abstract class AiAttackBehavior {
     if (!force && !this.shouldAttack(target)) return false;
 
     if (target.isPlayer()) {
-      if (this.player.sharesBorderWith(target)) {
+      if (
+        this.player.sharesBorderWith(target) &&
+        !this.armyIsOverseas(target)
+      ) {
         return this.sendLandAttack(target);
       } else {
         return this.sendBoatAttack(target);
@@ -117,6 +125,11 @@ export abstract class AiAttackBehavior {
 
   shouldAttack(other: Player | TerraNullius): boolean {
     return true;
+  }
+
+  // Whether the border we share with target is only a beach, our army being across the water
+  protected armyIsOverseas(_target: Player): boolean {
+    return false;
   }
 
   /**
@@ -243,6 +256,8 @@ export abstract class AiAttackBehavior {
     target: Player | TerraNullius,
     sendTroops = (reserveTroops: number) => this.homeTroops() - reserveTroops,
     opponent?: Player,
+    /** Where the army gathers for it. */
+    muster?: TileRef,
   ): boolean {
     const troops = this.calculateAttackTroops(target, sendTroops, opponent);
     if (troops === null) {
@@ -254,6 +269,11 @@ export abstract class AiAttackBehavior {
         troops,
         this.player,
         target.isPlayer() ? target.id() : this.game.terraNullius().id(),
+        null,
+        true,
+        null,
+        true,
+        muster ?? null,
       ),
       troops,
     );
@@ -264,10 +284,7 @@ export abstract class AiAttackBehavior {
     const route = this.boatRoute(target);
     if (route === null || route.blocker !== null) return false;
 
-    const troops = this.calculateAttackTroops(
-      target,
-      () => this.homeTroops() / 5,
-    );
+    const troops = this.calculateAttackTroops(target, () => this.boatLoad());
     if (troops === null) {
       return false;
     }
@@ -277,6 +294,11 @@ export abstract class AiAttackBehavior {
       troops,
     );
     return true;
+  }
+
+  // Troops one boat carries to a country
+  protected boatLoad(): number {
+    return this.homeTroops() / 5;
   }
 
   private hasLandBorderWithTerraNullius(): boolean {
@@ -298,7 +320,7 @@ export abstract class AiAttackBehavior {
           return true;
         }
       }
-      for (const far of map.crossings(border)) {
+      for (const far of map.frontsAcross(border)) {
         if (!map.hasOwner(far)) return true;
       }
     }
@@ -386,7 +408,8 @@ export abstract class AiAttackBehavior {
     return route;
   }
 
-  // The direct crossing, or if a warship blocks it, the shortest safe one landing elsewhere
+  // The direct crossing, or if a warship blocks it or (Medium and up) a coastal battery walls
+  // the shore, the shortest safe one landing elsewhere; behind the wall if there is no other
   private planBoatRoute(target: Player): BoatRoute | null {
     if (
       this.game.config().isUnitDisabled(UnitType.TransportShip) ||
@@ -403,16 +426,23 @@ export abstract class AiAttackBehavior {
     if (closest === null) return null;
     const warships = this.hostileWarships();
     const direct = this.routeTo(closest.y, warships);
-    if (direct !== null && direct.blocker === null) return direct;
+    const walled = isWalledCoast(this.game, target, closest.y);
+    if (direct !== null && direct.blocker === null && !walled) return direct;
 
+    const open = walled
+      ? theirs.filter((t) => !isWalledCoast(this.game, target, t))
+      : theirs;
     let best: BoatRoute | null = null;
-    for (const landing of this.otherLandings(
-      ours,
-      theirs,
-      closest.y,
-      warships,
-    )) {
+    for (const landing of this.otherLandings(ours, open, closest.y, warships)) {
       const route = this.routeTo(landing, warships);
+      // Not twice as far for the sake of a wall
+      if (
+        walled &&
+        direct?.blocker === null &&
+        (route?.length ?? 0) > 2 * direct.length + WALL_DETOUR
+      ) {
+        continue;
+      }
       if (
         route !== null &&
         route.blocker === null &&
@@ -427,8 +457,16 @@ export abstract class AiAttackBehavior {
   // The launch follows from the landing: our shore closest to it by water
   private routeTo(landing: TileRef, warships: Unit[]): BoatRoute | null {
     if (this.everyLaunchBlocked(landing, warships)) return null;
-    const launch = canBuildTransportShip(this.game, this.player, landing);
-    if (launch === false) return null;
+    const nearest = canBuildTransportShip(this.game, this.player, landing);
+    if (nearest === false) return null;
+    const launch = launchShore(
+      this.game,
+      this.player,
+      landing,
+      nearest,
+      this.boatLoad(),
+      false,
+    );
     return { landing, ...this.sail(launch, landing, warships) };
   }
 

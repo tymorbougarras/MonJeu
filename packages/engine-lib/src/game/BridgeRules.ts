@@ -151,6 +151,41 @@ export function bridgeSiteAt(
   return linkLength > OWN_SPAN ? link : "own";
 }
 
+/**
+ * The bank nearest `click`, whoever holds it, that a bridge leads from to
+ * land that `open` accepts; null when there is none (the test panel's).
+ */
+export function bankToCross(
+  map: GameMap,
+  click: TileRef,
+  open: (far: TileRef) => boolean,
+): BridgeSite | null {
+  let best: BridgeSite | null = null;
+  let bestD = BRIDGE_AIM * BRIDGE_AIM + 1;
+  for (let dy = -BRIDGE_AIM; dy <= BRIDGE_AIM; dy++) {
+    for (let dx = -BRIDGE_AIM; dx <= BRIDGE_AIM; dx++) {
+      const d = dx * dx + dy * dy;
+      if (d >= bestD) continue;
+      const x = map.x(click) + dx;
+      const y = map.y(click) + dy;
+      if (!map.isValidCoord(x, y)) continue;
+      const near = map.ref(x, y);
+      if (!map.isLand(near) || map.isImpassable(near) || !map.isShore(near)) {
+        continue;
+      }
+      let shortest = Infinity;
+      for (const far of landsAcross(map, near)) {
+        const length = map.euclideanDistSquared(near, far);
+        if (length >= shortest || !open(far)) continue;
+        best = { near, far };
+        bestD = d;
+        shortest = length;
+      }
+    }
+  }
+  return best;
+}
+
 /** Every land a bridge from the bank at `near` can reach, one per way. */
 export function landsAcross(map: GameMap, near: TileRef): TileRef[] {
   const lands: TileRef[] = [];

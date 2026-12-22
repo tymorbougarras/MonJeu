@@ -5,6 +5,7 @@ import {
   NationStanceView,
   NationTemperament,
   PlayerType,
+  UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { PREY_FROM_MINUTE } from "@sovnation/engine-lib/game/Balance";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
@@ -455,7 +456,8 @@ export class NationStance {
     const me = this.player;
     if (
       me.outgoingAttacks().some((a) => a.target() === person) ||
-      (armyField(this.game)?.gathering(me, person.smallID()) ?? false)
+      (armyField(this.game)?.gathering(me, person.smallID()) ?? false) ||
+      sailsAt(this.game, me, person)
     ) {
       return "atWar";
     }
@@ -501,7 +503,10 @@ export class NationStance {
     if (this.player.outgoingAttacks().some((a) => a.target() === target)) {
       return true;
     }
-    return armyField(this.game)?.gathering(this.player, id) ?? false;
+    return (
+      (armyField(this.game)?.gathering(this.player, id) ?? false) ||
+      sailsAt(this.game, this.player, target as Player)
+    );
   }
 
   private decayFatigue(now: number): void {
@@ -513,6 +518,18 @@ export class NationStance {
     }
     if (this.fatigue < 1) this.fatigue = 0;
   }
+}
+
+/** Whether a troop boat of `player` is on its way to `target`'s coast. */
+export function sailsAt(game: Game, player: Player, target: Player): boolean {
+  return player.units(UnitType.TransportShip).some((boat) => {
+    const landing = boat.targetTile();
+    return (
+      landing !== undefined &&
+      !boat.transportShipState().isRetreating &&
+      game.owner(landing) === target
+    );
+  });
 }
 
 function drawTemperament(

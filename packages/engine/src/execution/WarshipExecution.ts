@@ -30,6 +30,7 @@ import {
   Unit,
   UnitParams,
 } from "../game/Game";
+import { isGrounded } from "../game/influence/Embargo";
 import { WaterPathFinder } from "../pathfinding/PathFinder";
 import { PathResult, PathStatus } from "../pathfinding/types";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
@@ -54,6 +55,7 @@ import { launchTile, shipSeed } from "./utils/NavalFormation";
 import {
   berthAt,
   firstWaterClearOf,
+  isNarrowWater,
   roadsteadOff,
   steadiestCourse,
 } from "./utils/Seamanship";
@@ -261,18 +263,28 @@ export class WarshipExecution implements Execution {
     // A doomed side cannot repair its navy (see healWarship), so retreating to
     // a port only pulls a warship out of the fight to idle there forever. Undock
     // or abort any retreat and keep patrolling until the side recovers.
+    // SovNation: under an embargo and without oil it goes to port and stays
+    // there. Its station is kept: it sails back to it once it is over.
+    const grounded = isGrounded(this.mg, this.warship.owner());
     if (
+      !grounded &&
       this.warship.owner().inDoomsdayClock() &&
       this.warship.warshipState().state !== "patrolling"
     ) {
       this.cancelRepairRetreat();
+    }
+    if (grounded && this.warship.warshipState().state === "patrolling") {
+      if (!this.sailToPort()) {
+        this.lieIdle();
+        return;
+      }
     }
 
     if (this.warship.warshipState().state === "docked") {
       if (this.currentRetreatPort() === undefined) {
         this.cancelRepairRetreat();
       }
-      if (this.isFullyHealed()) {
+      if (this.isFullyHealed() && !grounded) {
         this.cancelRepairRetreat();
       }
       if (this.warship.warshipState().state === "docked") {
@@ -1358,6 +1370,27 @@ export class WarshipExecution implements Execution {
       this.standOffToSea();
       return;
     }
+    this.headFor(portTile);
+    this.giveUpBarredStation(portTile);
+  }
+
+  /** SovNation: to its nearest port, embargo or not; false without one. */
+  private sailToPort(): boolean {
+    const portTile = this.findNearestPort();
+    if (portTile === undefined) return false;
+    if (this.mode !== "patrol") this.setMode("patrol");
+    this.headFor(portTile);
+    return true;
+  }
+
+  /** No fuel and no port: it stays where it is, and fires back. */
+  private lieIdle(): void {
+    const target = this.findRetreatAggroTarget();
+    this.warship.setTargetUnit(target);
+    if (target !== undefined) this.shootTarget();
+  }
+
+  private headFor(portTile: TileRef): void {
     this.warship.updateWarshipState({
       retreatPort: portTile,
       state: "retreating",
@@ -1366,7 +1399,6 @@ export class WarshipExecution implements Execution {
     this.warship.setTargetUnit(undefined);
     this.orderedHull = null;
     this.underWay = false;
-    this.giveUpBarredStation(portTile);
   }
 
   /** Whether its station lies under the guns of a coast. */
@@ -1558,7 +1590,10 @@ export class WarshipExecution implements Execution {
         return true;
       } else {
         // Port is full - wait near port, but leave if already fully healed
-        if (this.isFullyHealed()) {
+        if (
+          this.isFullyHealed() &&
+          !isGrounded(this.mg, this.warship.owner())
+        ) {
           this.cancelRepairRetreat();
           return false;
         }
@@ -2067,7 +2102,9 @@ export class WarshipExecution implements Execution {
       const next = this.circuitTile(patrolTile, behind);
       if (next !== null) return next;
     }
-    const first = this.randomTile();
+    const first = this.randomTile(
+      patrolTile !== undefined && isNarrowWater(this.mg, patrolTile),
+    );
     if (first === undefined || patrolTile === undefined) return first;
     const here = this.warship.tile();
     const component = this.mg.getWaterComponent(here);

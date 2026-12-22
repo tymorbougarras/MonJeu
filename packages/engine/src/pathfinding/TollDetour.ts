@@ -60,9 +60,11 @@ interface Splice {
   seg: Uint32Array;
 }
 
-/** How a route was mended, and the zones it was mended for. */
+/** How a route was mended, and the zones and the water it was mended for. */
 interface Answer {
   zones: readonly TollZone[];
+  /** waterVersionIn() the box the search kept to. */
+  water: number;
   /** Null when it is best left as it is. */
   splices: Splice[] | null;
 }
@@ -70,31 +72,27 @@ interface Answer {
 /**
  * Per-game state: the search scratch and a memo of answers. Trade ships ask
  * the same routes again and again; an answer depends only on the route, the
- * owner (whose zones are skipped), the zones along it and the terrain, so the
+ * owner (whose zones are skipped), the zones and the water along it, so the
  * memo is keyed by a hash of the route and the owner, and an answer holds for
- * as long as those zones are the same. It only saves work: a restored game,
- * with an empty memo, computes the same answers.
+ * as long as those are the same: elsewhere, the sea may freeze and break all
+ * winter. It only saves work: a restored game, with an empty memo, computes
+ * the same answers.
  */
 interface DetourState {
   search: BoxSearch;
   memo: Map<string, Answer>;
-  waterVersion: number;
 }
 
 const MEMO_MAX = 20_000;
 const states = new WeakMap<Game, DetourState>();
 
 function stateFor(game: Game): DetourState {
-  const waterVersion = game.map().waterVersion();
   let st = states.get(game);
   if (st === undefined) {
-    st = { search: new BoxSearch(game), memo: new Map(), waterVersion };
+    st = { search: new BoxSearch(game), memo: new Map() };
     states.set(game, st);
   }
-  if (waterVersion !== st.waterVersion || st.memo.size > MEMO_MAX) {
-    st.waterVersion = waterVersion;
-    st.memo.clear();
-  }
+  if (st.memo.size > MEMO_MAX) st.memo.clear();
   return st;
 }
 
@@ -162,21 +160,33 @@ export function avoidTollZones(
     if (y > maxY) maxY = y;
   }
   // Those a detour may meet as well: the answer depends on them all.
+  minX = Math.max(0, minX - MARGIN);
+  minY = Math.max(0, minY - MARGIN);
+  maxX = Math.min(width - 1, maxX + MARGIN);
+  maxY = Math.min(game.height() - 1, maxY + MARGIN);
   const zones = all.filter(
-    (z) =>
-      z.owner !== owner &&
-      reaches(z, minX - MARGIN, minY - MARGIN, maxX + MARGIN, maxY + MARGIN),
+    (z) => z.owner !== owner && reaches(z, minX, minY, maxX, maxY),
   );
   if (zones.length === 0) return path;
   // The memo also knows the routes that cross no zone, which most do.
   const st = stateFor(game);
   const key = routeKey(path, owner);
+  const water = game.map().waterVersionIn(minX, minY, maxX, maxY);
   const known = st.memo.get(key);
-  if (known !== undefined && sameZones(known.zones, zones)) {
+  if (
+    known !== undefined &&
+    known.water === water &&
+    sameZones(known.zones, zones)
+  ) {
     return known.splices === null ? path : applySplices(path, known.splices);
   }
-  const splices = skirt(st.search, path, { owner, waters, width });
-  st.memo.set(key, { zones, splices: splices.length === 0 ? null : splices });
+  const box = { minX, minY, maxX, maxY };
+  const splices = skirt(st.search, path, { owner, waters, width, box });
+  st.memo.set(key, {
+    zones,
+    water,
+    splices: splices.length === 0 ? null : splices,
+  });
   return splices.length === 0 ? path : applySplices(path, splices);
 }
 
@@ -201,6 +211,8 @@ interface Guns {
   owner: Player;
   waters: TollWaters;
   width: number;
+  /** The search looks at nothing beyond. */
+  box: { minX: number; minY: number; maxX: number; maxY: number };
 }
 
 function underGuns({ owner, waters }: Guns, x: number, y: number): boolean {
@@ -368,10 +380,10 @@ class BoxSearch {
       if (y < minY) minY = y;
       if (y > maxY) maxY = y;
     }
-    minX = Math.max(0, minX - MARGIN);
-    minY = Math.max(0, minY - MARGIN);
-    maxX = Math.min(map.width() - 1, maxX + MARGIN);
-    maxY = Math.min(map.height() - 1, maxY + MARGIN);
+    minX = Math.max(guns.box.minX, minX - MARGIN);
+    minY = Math.max(guns.box.minY, minY - MARGIN);
+    maxX = Math.min(guns.box.maxX, maxX + MARGIN);
+    maxY = Math.min(guns.box.maxY, maxY + MARGIN);
     const w = maxX - minX + 1;
     const h = maxY - minY + 1;
     if (w * h > MAX_NODES) return null;
