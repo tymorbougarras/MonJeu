@@ -13,7 +13,15 @@ import { CRICKETS, landscapes, type Landscape } from "../sound/Landscapes";
 import type { BedName } from "../sound/Sounds";
 import { GameView } from "../view";
 
-type Place = Extract<BedName, `amb/${string}`>;
+export type Place = Extract<BedName, `amb/${string}`>;
+
+/** The only one heard, wherever the camera is, for as long as the solo test
+ *  panel holds it; null when it doesn't. */
+let held: Place | null = null;
+
+export function holdAmbience(place: Place | null): void {
+  held = place;
+}
 
 const PLACES: ReadonlyMap<UnitType, Place> = new Map([
   [UnitType.City, "amb/city"],
@@ -102,6 +110,10 @@ export class AmbienceController implements Controller {
 
   private look(): void {
     const want = new Map<Place, { level: number; pan: number }>();
+    if (held !== null) {
+      this.bring(want.set(held, { level: 1, pan: 0 }));
+      return;
+    }
     const space = this.ear.space();
     if (space !== null) {
       want.set("amb/sky", { level: 1 - space, pan: 0 });

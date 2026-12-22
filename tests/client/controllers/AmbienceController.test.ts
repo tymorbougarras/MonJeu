@@ -1,5 +1,8 @@
 import { TerrainType, UnitType } from "@sovnation/engine-api/game/GameTypes";
-import { AmbienceController } from "../../../src/client/controllers/AmbienceController";
+import {
+  AmbienceController,
+  holdAmbience,
+} from "../../../src/client/controllers/AmbienceController";
 import { YEAR } from "../../../src/client/render/gl/utils/Season";
 import type { Ear } from "../../../src/client/sound/Ear";
 import type { GameView } from "../../../src/client/view";
@@ -78,6 +81,15 @@ describe("AmbienceController", () => {
     controller.dispose();
     heard.stop();
     vi.useRealTimers();
+  });
+
+  it("plays the one place the test panel holds, then the view again", () => {
+    holdAmbience("amb/farm");
+    expect(look()).toEqual({ "amb/farm": 1 });
+    space = 1;
+    expect(look()).toEqual({ "amb/farm": 1 });
+    holdAmbience(null);
+    expect(look()).toEqual({ "amb/space": 1 });
   });
 
   it("is only wind when the whole Earth is in view", () => {
