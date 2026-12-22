@@ -34,7 +34,16 @@ import {
   siege,
   skirmish,
 } from "./battle";
+import { backSnaps, middleSinks } from "./bridge";
 import { EMP_REACH, empImpact, empLaunch, empOver, empShotDown } from "./emp";
+import { iceShatters } from "./iceBreaks";
+import {
+  gridFalls,
+  landPays,
+  purseOpens,
+  townRelights,
+  transformerBlows,
+} from "./influence";
 import {
   captured,
   catapult,
@@ -104,6 +113,8 @@ export const SCENES = [
   "submarine_lost",
   "carrier_lost",
   "trade_lost",
+  "ice_shatters",
+  "bridge_snaps",
   // The air.
   "take_off",
   "catapult",
@@ -119,6 +130,12 @@ export const SCENES = [
   "coins",
   "country_falls",
   "firework",
+  // Influence.
+  "grid_falls",
+  "transformer_blows",
+  "town_relights",
+  "purse_opens",
+  "land_pays",
 ] as const;
 export type SceneName = (typeof SCENES)[number];
 
@@ -128,6 +145,8 @@ const HYDROGEN = 100;
 const WARHEAD = 18;
 const MIRV = 95;
 const STRIKE = 7;
+/** A hole in the ice, about an atom bomb's. */
+const ICE_HOLE = 18;
 /** Out of the way of the units' own ids: no omen of theirs is called off. */
 const OMEN_TAG = -1;
 
@@ -246,6 +265,11 @@ export function playScene(
       return s.ends(UT_AIRCRAFT_CARRIER, true, heading);
     case "trade_lost":
       return s.ends(UT_TRADE_SHIP, true, heading);
+    case "ice_shatters":
+      return iceShatters(k, x, y, ICE_HOLE, 0, 0.5);
+    case "bridge_snaps":
+      backSnaps(k, x, y);
+      return middleSinks(k, x - 5, y, x + 5, y);
     case "take_off":
       return takeOff(k, x, y, heading, drawn(UT_CARGO_PLANE));
     case "catapult":
@@ -278,7 +302,22 @@ export function playScene(
         6 + k.random() * 3,
         color,
       );
+    case "grid_falls":
+      return gridFalls(k, x, y);
+    case "transformer_blows":
+      return transformerBlows(k, ...near(k, x, y, 14), 0);
+    case "town_relights":
+      return townRelights(k, x, y, 0);
+    case "purse_opens":
+      return purseOpens(k, x, y);
+    case "land_pays":
+      return landPays(k, ...near(k, x, y, 9));
   }
+}
+
+/** Somewhere around (x, y): for what the game does in many places at once. */
+function near(k: Kitchen, x: number, y: number, r: number): [number, number] {
+  return [x + (k.random() - 0.5) * 2 * r, y + (k.random() - 0.5) * 1.2 * r];
 }
 
 /** A tick of a front that runs along a line, a few squares wide. */

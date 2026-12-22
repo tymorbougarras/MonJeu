@@ -513,6 +513,8 @@ function toolText(tool: CheatTool, desk: CheatDesk): string {
       return translateText(`cheat_panel.edit.${tool.edit}`);
     case "attack":
       return `${translateText(`cheat_panel.attack.${tool.attack}`)} · ${name(tool.player)}`;
+    case "influence":
+      return `${translateText(`influence.name.${tool.influence}`)} · ${name(tool.player)}`;
     case "event":
       return eventName(tool.event);
     case "show":

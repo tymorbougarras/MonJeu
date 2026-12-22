@@ -1,6 +1,7 @@
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   type BridgeAim,
+  type BridgeBlock,
   Structures,
   type Tick,
 } from "@sovnation/engine-api/game/GameTypes";
@@ -78,24 +79,32 @@ export function bridges(mg: Game): Bridges {
   return all;
 }
 
+/** Says why no bridge of `player` may lead to some land, null when one may. */
+export function bridgeJudge(
+  mg: Game,
+  player: Player,
+): (far: TileRef) => BridgeBlock | null {
+  const mayLand = landingRule(mg.map(), player);
+  return (far) => {
+    const across = mg.owner(far);
+    if (across.isPlayer()) {
+      if (player.isFriendly(across)) return "ally";
+      if (mg.wars().atPeace(player, across)) return "peace";
+    }
+    return mayLand(far) ? null : "carrier";
+  };
+}
+
 /** The bridge `player` would throw for a click at `click`, or why none. */
 export function bridgeAim(mg: Game, player: Player, click: TileRef): BridgeAim {
   const none = { near: null, far: null };
   if (!mg.isValidRef(click)) return { ...none, block: "no_bank" };
-  const mayLand = landingRule(mg.map(), player);
   const minDist = mg.config().structureMinDist();
   const site = bridgeSiteAt(
     mg.map(),
     player.smallID(),
     click,
-    (far) => {
-      const across = mg.owner(far);
-      if (across.isPlayer()) {
-        if (player.isFriendly(across)) return "ally";
-        if (mg.wars().atPeace(player, across)) return "peace";
-      }
-      return mayLand(far) ? null : "carrier";
-    },
+    bridgeJudge(mg, player),
     (near) =>
       !mg.anyUnitNearby(
         near,

@@ -30,7 +30,7 @@ const EARTH = path.join(
 export class CalendarConfig extends TestConfig {
   shift = 0;
   seasonShift(): number {
-    return this.shift;
+    return this.shift + super.seasonShift();
   }
 }
 
