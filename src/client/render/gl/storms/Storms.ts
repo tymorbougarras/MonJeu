@@ -50,6 +50,17 @@ export function stormOf(kind: number): StormKind | null {
   }
 }
 
+/** Whether the season's own pictures show it (storms, floods, dry rivers,
+ *  fires): the common look of the world's events stays out. */
+export function isSeasons(kind: number): boolean {
+  return (
+    stormOf(kind) !== null ||
+    kind === WorldEventKind.Flood ||
+    kind === WorldEventKind.Drought ||
+    kind === WorldEventKind.ForestFire
+  );
+}
+
 /** Where its middle is. It gathers in one place, then sets off. */
 export function placeOf(s: Storm, second: number): { x: number; y: number } {
   const long = Math.max(0.1, s.over - s.strikes);

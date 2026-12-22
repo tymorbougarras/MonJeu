@@ -56,6 +56,7 @@ import type { AttackTroopLabel, MapTitle } from "./passes/WorldTextPass";
 import type { Zone } from "./passes/ZonePass";
 import { type GpuInfo, GPURenderer } from "./Renderer";
 import type { RenderSettings } from "./RenderSettings";
+import type { SeasonPicture } from "./seasons/Picture";
 import type { CalledSky } from "./sky/Called";
 import type { SkyInView, Strike } from "./sky/Weather";
 import { setRenderScale } from "./utils/Dpr";
@@ -180,6 +181,9 @@ export class MapRenderer {
     this.renderer.setPolarClimate(this.polar);
     this.renderer.setWonders(this.wonders);
     this.renderer.setInfluences(this.influences);
+    if (this.seasonPicture !== null) {
+      this.renderer.setSeasonPicture(this.seasonPicture);
+    }
     this.renderer.setMemorials(this.memorials);
     this.renderer.onLightning(this.thunder);
     this.renderer.setSeeAll(this.seeAll);
@@ -586,6 +590,14 @@ export class MapRenderer {
 
   setWorldEvents(events: readonly WorldEventVisual[]): void {
     this.renderer?.setWorldEvents(events);
+  }
+
+  private seasonPicture: SeasonPicture | null = null;
+
+  /** SovNation: storms, floods, fires and the like, all of them. */
+  setSeasonPicture(picture: SeasonPicture): void {
+    this.seasonPicture = picture;
+    this.renderer?.setSeasonPicture(picture);
   }
 
   private influences: readonly InfluenceVisual[] = [];

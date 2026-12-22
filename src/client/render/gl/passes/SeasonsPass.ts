@@ -15,13 +15,9 @@ import {
   yearTickAt,
 } from "@sovnation/engine-lib/game/Seasons";
 import { withRamps } from "../effects/ramp";
-import {
-  COMES,
-  type Laid,
-  MOST_FUEL,
-  Soil,
-  SQUARE_TILES,
-} from "../seasons/Soil";
+import type { LaidArea } from "../seasons/Picture";
+import { COMES, Laid, MOST_FUEL, Soil, SQUARE_TILES } from "../seasons/Soil";
+import { type Ember, type Fire, spread } from "../seasons/Wildfire";
 import { effectPixel } from "../utils/EffectPixel";
 import {
   createProgram,
@@ -40,18 +36,23 @@ import laidSrc from "../shaders/seasons/laid.glsl?raw";
 import smokeFragSrc from "../shaders/seasons/smoke.frag.glsl?raw";
 import sieveSrc from "../shaders/sky/sieve.glsl?raw";
 
-const FLOATS = 3;
+const FLOATS = 4;
 /** The squares are looked at again this often, seconds. */
 const LOOKS = 1;
 /** Seconds a place is in flames, and until it smokes no more. */
 const BURNS = 4;
 const SMOKES = 20;
+/** Seconds its ashes stay once a fire is over: the clock of a cell comes round
+ *  after 256, the fire itself included. */
+const ASHES = 120;
 /** The tallest flame, drawn pixels. */
 const HIGH = 9;
 /** How far down the wind smoke is seen, tiles: to the right and up. */
 const SMOKE_REACH = 14;
 /** Not a trace of mud from so far, pixels a tile. */
 const FROM_ZOOM = 0.6;
+/** Cracks in dry land show from here on. */
+const CRACKS_FROM = 4;
 /** A map without mud. */
 const NONE: ByHalf = [-1, -1];
 
@@ -78,7 +79,8 @@ export function mudAt(ticks: number, shift = 0): ByHalf {
   return [of(0), of(1)];
 }
 
-/** Squares of the map to draw, with the light of day on each. */
+/** Squares of the map to draw, with the light of day on each and what kinds
+ *  of things lie there. */
 class Squares {
   private readonly places: WebGLBuffer;
   private readonly vao: WebGLVertexArrayObject;
@@ -97,7 +99,7 @@ class Squares {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.places);
     gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, FLOATS * 4, 0);
+    gl.vertexAttribPointer(1, 4, gl.FLOAT, false, FLOATS * 4, 0);
     gl.vertexAttribDivisor(1, 1);
     gl.bindVertexArray(null);
   }
@@ -106,6 +108,7 @@ class Squares {
     squares: ReadonlySet<number>,
     across: number,
     light: (x: number, y: number) => number,
+    kindsOf: (square: number) => number,
   ): void {
     this.count = squares.size;
     if (this.count === 0) return;
@@ -119,6 +122,7 @@ class Squares {
       this.data[o++] = x;
       this.data[o++] = y;
       this.data[o++] = light(x + SQUARE_TILES / 2, y + SQUARE_TILES / 2);
+      this.data[o++] = kindsOf(n);
     }
     const { gl } = this;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.places);
@@ -167,6 +171,13 @@ export class SeasonsPass {
   private whole = false;
   private readonly climate: Climate;
   private readonly soil: Soil;
+  private readonly hasLand: (cx: number, cy: number) => boolean;
+  private areas: ReadonlyMap<string, LaidArea> = new Map();
+  /** How many embers of each fire have caught, and when all is forgotten. */
+  private readonly fires = new Map<
+    number,
+    { over: number; embers: Ember[]; lit: number }
+  >();
   private looked = -Infinity;
   private year = -1;
   /** The squares with mud, and the levels they were found for. */
@@ -189,7 +200,7 @@ export class SeasonsPass {
     private readonly woodAt: (x: number, y: number) => number,
   ) {
     this.climate = climateOf({ width: () => mapW, height: () => mapH });
-    this.soil = new Soil(this.climate, (cx, cy) => {
+    this.hasLand = (cx, cy) => {
       const x = cx * 2;
       const y = cy * 2;
       const right = Math.min(mapW - 1, x + 1);
@@ -202,7 +213,8 @@ export class SeasonsPass {
           128) !==
         0
       );
-    });
+    };
+    this.soil = new Soil(this.climate, this.hasLand);
     const source = (text: string) =>
       shaderSrc(
         withSeasons(withRamps(text))
@@ -269,25 +281,80 @@ export class SeasonsPass {
     this.lively = lively;
   }
 
-  /** Something comes over these cells of the climate, or begins to go. */
+  /** All that lies on the ground and burns now: what is new comes, what is
+   *  no longer there goes. */
+  set(
+    areas: readonly LaidArea[],
+    fires: readonly Fire[],
+    second: number,
+  ): void {
+    const { soil } = this;
+    const known = this.areas;
+    this.areas = new Map(areas.map((a) => [a.key, a]));
+    const gone = [...known.values()].filter((a) => !this.areas.has(a.key));
+    if (gone.length > 0) {
+      // A bank may be under two floods at once.
+      const still = new Set(areas.flatMap((a) => a.cells));
+      for (const a of gone) {
+        soil.lift(
+          a.cells.filter((c) => !still.has(c)),
+          second,
+        );
+      }
+    }
+    for (const a of areas) {
+      if (known.has(a.key)) continue;
+      const cells = a.open ? a.cells.filter((c) => !this.wooded(c)) : a.cells;
+      this.lay(a.what, cells, a.since);
+    }
+    for (const f of fires) {
+      if (this.fires.has(f.id)) continue;
+      const embers = spread(f, this.climate, this.hasLand, this.woodAt);
+      this.fires.set(f.id, { over: f.until + ASHES, embers, lit: 0 });
+    }
+    this.looked = -Infinity;
+  }
+
+  /** The fires go on: what they reach catches, old ashes are let go. */
+  private burn(second: number): void {
+    for (const [id, f] of this.fires) {
+      if (second >= f.over) {
+        this.soil.lift(
+          f.embers
+            .map((e) => e.cell)
+            .filter((c) => this.soil.at(c) === Laid.Fire),
+          second,
+        );
+        this.fires.delete(id);
+        continue;
+      }
+      while (f.lit < f.embers.length && f.embers[f.lit].second <= second) {
+        const e = f.embers[f.lit++];
+        this.lay(Laid.Fire, [e.cell], e.second);
+      }
+    }
+  }
+
+  private wooded(cell: number): boolean {
+    const x = cell % this.climate.width;
+    const y = (cell - x) / this.climate.width;
+    return this.woodAt(x * 2 + 1, y * 2 + 1) > 0.15;
+  }
+
+  /** Something comes over these cells of the climate. */
   lay(what: Laid, cells: Iterable<number>, second: number): void {
     const { width } = this.climate;
-    this.soil.lay(what, cells, second, (cell) => {
+    this.soil.lay(what, cells, Math.max(0, second), (cell) => {
       const x = cell % width;
       const y = (cell - x) / width;
       return Math.round(this.woodAt(x * 2 + 1, y * 2 + 1) * MOST_FUEL);
     });
-    this.looked = -Infinity;
   }
 
   /** What lies on a tile. */
   at(x: number, y: number): Laid {
     const { width } = this.climate;
     return this.soil.at((y >> 1) * width + (x >> 1));
-  }
-
-  lift(cells: Iterable<number>, second: number): void {
-    this.soil.lift(cells, second);
   }
 
   /** The land itself, under the armies and the borders. `zoom`: screen pixels
@@ -309,6 +376,7 @@ export class SeasonsPass {
     ) {
       this.looked = second;
       this.year = seasons.year;
+      this.burn(second);
       soil.settle(second);
       this.look(second, seasons, mud, light);
     }
@@ -317,7 +385,7 @@ export class SeasonsPass {
     this.begin(this.ground, at, camera, zoom, second);
     const levels = mud ?? NONE;
     gl.uniform2f(at("uMud"), levels[0], levels[1]);
-    gl.uniform1f(at("uAnyLaid"), soil.held.size > 0 ? 1 : 0);
+    gl.uniform1f(at("uFine"), zoom >= CRACKS_FROM ? 1 : 0);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.terrain);
     gl.uniform1i(at("uTerrain"), 1);
@@ -387,8 +455,16 @@ export class SeasonsPass {
     const squares = new Set([...this.muddy, ...soil.held.keys()]);
     const burning = soil.burning(second, SMOKES);
     // Flames go past the top of their square.
-    for (const n of burning) if (n >= soil.across) squares.add(n - soil.across);
-    this.changed.set(squares, soil.across, lit);
+    const licked = new Set<number>();
+    for (const n of burning) if (n >= soil.across) licked.add(n - soil.across);
+    for (const n of licked) squares.add(n);
+    const fire = 1 << Laid.Fire;
+    this.changed.set(
+      squares,
+      soil.across,
+      lit,
+      (n) => soil.kindsOf(n) | (licked.has(n) ? fire : 0),
+    );
     // Smoke goes past the square that burns, to the right and up.
     const smoky = new Set<number>();
     if (this.level !== "least" && this.lively) {
@@ -400,7 +476,7 @@ export class SeasonsPass {
         }
       }
     }
-    this.smoking.set(smoky, soil.across, lit);
+    this.smoking.set(smoky, soil.across, lit, () => fire);
   }
 
   /** The cells changed since last time. */

@@ -55,8 +55,8 @@ export class Soil {
   cells: Uint8Array | null = null;
   /** The cells changed since they were last sent: left, top, right, bottom. */
   changed: [number, number, number, number] | null = null;
-  /** Squares that hold something laid, with how many cells. */
-  readonly held = new Map<number, number>();
+  /** Squares that hold something laid, with how many cells of each kind. */
+  readonly held = new Map<number, Uint16Array>();
   private readonly unsettled = new Set<number>();
   /** For each square, the frosts of its land: a bit each. Made with the first
    *  mud. */
@@ -136,10 +136,23 @@ export class Soil {
     for (const cell of cells) {
       const before = bytes[cell * 2];
       if ((before & (KIND | GOING)) === what) continue;
-      if (before === 0) this.count(cell, 1);
+      if ((before & KIND) !== what) {
+        if (before !== 0) this.count(cell, before & KIND, -1);
+        this.count(cell, what, 1);
+      }
       const burns = what === Laid.Fire ? (fuel?.(cell) ?? MOST_FUEL) : 0;
       this.set(cell, what | (burns << FUEL_SHIFT), second);
     }
+  }
+
+  /** Which kinds a square holds, a bit to each: 1 << Laid. */
+  kindsOf(square: number): number {
+    const many = this.held.get(square);
+    let kinds = 0;
+    many?.forEach((m, what) => {
+      if (m > 0) kinds |= 1 << what;
+    });
+    return kinds;
   }
 
   /** What lies on `cells` begins to go. */
@@ -181,7 +194,7 @@ export class Soil {
       if (byte & GOING) {
         if (age <= COMES) continue;
         bytes[cell * 2] = 0;
-        this.count(cell, -1);
+        this.count(cell, byte & KIND, -1);
       } else {
         if (age <= LASTS[(byte & KIND) as Laid]) continue;
         bytes[cell * 2] = byte | SETTLED;
@@ -211,7 +224,7 @@ export class Soil {
 
   /** A cell is seen a little past its own square, which its neighbours
    *  soften: the squares it touches are held as well. */
-  private count(cell: number, by: number): void {
+  private count(cell: number, what: Laid, by: number): void {
     const x = cell % this.climate.width;
     const y = (cell - x) / this.climate.width;
     const left = Math.max(0, Math.floor((x - 1) / SQUARE));
@@ -221,9 +234,12 @@ export class Soil {
     for (let row = top; row <= bottom; row++) {
       for (let col = left; col <= right; col++) {
         const n = row * this.across + col;
-        const many = (this.held.get(n) ?? 0) + by;
-        if (many > 0) this.held.set(n, many);
-        else this.held.delete(n);
+        let many = this.held.get(n);
+        if (many === undefined) {
+          this.held.set(n, (many = new Uint16Array(4)));
+        }
+        many[what] += by;
+        if (many.every((m) => m === 0)) this.held.delete(n);
       }
     }
   }

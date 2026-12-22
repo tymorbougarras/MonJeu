@@ -113,11 +113,12 @@ import { type MapTitle, WorldTextPass } from "./passes/WorldTextPass";
 import { type Zone, ZonePass } from "./passes/ZonePass";
 import { styleMap } from "./places/Styles";
 import type { RenderSettings } from "./RenderSettings";
+import type { SeasonPicture } from "./seasons/Picture";
 import type { Laid } from "./seasons/Soil";
 import { treesOf } from "./seasons/Woods";
 import type { CalledSky } from "./sky/Called";
 import type { SkyAt, SkyInView, Strike } from "./sky/Weather";
-import { stormOf } from "./storms/Storms";
+import { isSeasons } from "./storms/Storms";
 import type { Trace } from "./traces/WarScars";
 import { drawnSize } from "./units/UnitLooks";
 import { AffiliationPalette } from "./utils/Affiliation";
@@ -1517,15 +1518,13 @@ export class GPURenderer {
   }
 
   setWorldEvents(events: readonly WorldEventVisual[]): void {
-    this.worldEventPass.setEvents(
-      events.filter((e) => stormOf(e.kind) === null),
-    );
-    this.stormsPass.set(
-      events.flatMap((e) => {
-        const kind = stormOf(e.kind);
-        return kind === null ? [] : { ...e, kind };
-      }),
-    );
+    this.worldEventPass.setEvents(events.filter((e) => !isSeasons(e.kind)));
+  }
+
+  /** What the season's events do to the map, all of it each time. */
+  setSeasonPicture({ storms, areas, fires }: SeasonPicture): void {
+    this.stormsPass.set(storms);
+    this.seasonsPass.set(areas, fires, this.gameSeconds());
   }
 
   /** The influences under way, and those that have just ended. */

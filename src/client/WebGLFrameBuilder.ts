@@ -51,6 +51,7 @@ import {
   UT_HYDROGEN_BOMB,
   UT_MIRV_WARHEAD,
 } from "./render/types/UnitType";
+import { SeasonPictures } from "./SeasonPictures";
 import type { GameView, PlayerView } from "./view";
 import { MERCENARY_GREY, MERCENARY_IRON, writeGreyArmy } from "./view/GreyArmy";
 
@@ -302,6 +303,7 @@ export class WebGLFrameBuilder {
     this.syncTerrainDeltas(gameView);
     this.syncNukeImpacts(gameView);
     this.syncWorldEvents(gameView);
+    this.syncSeasons(gameView);
     this.syncWonders(gameView);
     const influences = this.influences.next(gameView);
     if (influences !== null) this.view.setInfluences(influences);
@@ -443,6 +445,23 @@ export class WebGLFrameBuilder {
     );
   }
 
+  private seasonPictures: SeasonPictures | null = null;
+
+  /** SovNation: storms, floods, dry rivers and fires, as the engine says. */
+  private syncSeasons(gameView: GameView): void {
+    this.seasonPictures ??= new SeasonPictures(gameView);
+    const ticks = gameView.ticks();
+    const picture = this.seasonPictures.next({
+      ticks,
+      season: gameView.config().seasonAt(ticks),
+      events: gameView.worldEvents.all(),
+      dry: gameView.seaIce.dryCells(),
+      dryVersion: gameView.seaIce.closedVersion(),
+      farms: () => gameView.units(UnitType.Farm).map((u) => u.tile()),
+    });
+    if (picture !== null) this.view.setSeasonPicture(picture);
+  }
+
   /** What was drawn of SeaIce's changes. */
   private iceVersion = 0;
 
@@ -547,12 +566,7 @@ export class WebGLFrameBuilder {
           kind: u.kind,
           x: gameView.x(u.tile),
           y: gameView.y(u.tile),
-          toX: gameView.x(u.tile),
-          toY: gameView.y(u.tile),
           radius: u.radius,
-          announced: gameView.ticks() / 10,
-          strikes: u.startAt / 10,
-          over: u.endAt / 10,
           warnedAt: now,
           struckAt: null,
           endedAt: null,

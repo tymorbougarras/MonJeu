@@ -70,7 +70,7 @@ describe("Soil", () => {
     s.lay(Laid.Dry, [cell(SQUARE, SQUARE)], 0);
     expect(s.held.size).toBe(4);
     s.lay(Laid.Dry, [cell(SQUARE + 5, SQUARE + 5)], 0);
-    expect(s.held.get(s.across + 1)).toBe(2);
+    expect(s.held.get(s.across + 1)?.[Laid.Dry]).toBe(2);
   });
 
   it("counts a cell once when one thing takes the place of another", () => {
@@ -80,7 +80,8 @@ describe("Soil", () => {
     s.lay(Laid.Dry, [c], 30);
     s.lift([c], 60);
     s.lay(Laid.Fire, [c], 62);
-    expect(s.held.get(s.across + 1)).toBe(1);
+    expect(s.held.get(s.across + 1)?.[Laid.Fire]).toBe(1);
+    expect(s.kindsOf(s.across + 1)).toBe(1 << Laid.Fire);
     expect(s.at(c)).toBe(Laid.Fire);
   });
 
