@@ -286,7 +286,7 @@ function makeStartedRunner(
   };
   const renderer = {
     initialize: vi.fn(),
-    tick: vi.fn(),
+    tickSteps: vi.fn(() => []),
     uiState: { attackRatio: 0.5, ghostStructure: null },
     transformHandler: { screenToWorldCoordinates: vi.fn() },
   };
@@ -1359,7 +1359,7 @@ describe("ClientGameRunner lifecycle idempotency and cleanup", () => {
     };
     const renderer = {
       initialize: vi.fn(),
-      tick: vi.fn(),
+      tickSteps: vi.fn(() => []),
       uiState: { attackRatio: 0.5, ghostStructure: null },
       transformHandler: {
         screenToWorldCoordinates: vi.fn(() => ({ x: 0, y: 0 })),
