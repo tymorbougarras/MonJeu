@@ -678,7 +678,7 @@
     "allied_afk_neighbor_info": "Vous pouvez attaquer les joueurs déconnectés même lorsque vous êtes en alliance avec eux.",
     "army_limit_warning": "Vous approchez votre limite de troupes ! Pensez à envoyer des troupes aux membres de votre équipe.",
     "attack_ratio": "{percent} %\n{troops}",
-    "low_troops_warning": "Vous avez très peu de troupes - Vous devriez toujours garder des troupes pour la défense.",
+    "low_troops_warning": "Armée presque vide : gardez des soldats.",
     "teammate_afk_neighbor_info": "Vous pouvez attaquer les joueurs de votre équipe déconnectés.",
     "traitor_neighbor_info": "Vous pouvez trahir quelqu'un en état de trahison sans risquer d'avoir le debuff de traître vous-même.",
     "attack_ratio_button": "Part d'attaque : {percent} %"
