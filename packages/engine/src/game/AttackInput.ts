@@ -53,6 +53,7 @@ export function attackLogicInput(
       type: attacker.type(),
       numTiles: attacker.numTilesOwned(),
       elite: isGreatPower(mg, attacker),
+      hired: isMercenary(attacker.id()),
     },
     defender:
       defender === null

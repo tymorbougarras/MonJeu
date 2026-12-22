@@ -4,6 +4,7 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import { renderTroops } from "@sovnation/engine-lib/Format";
 import {
   COASTAL_BATTERY_BOAT_LOSS,
   COASTAL_BATTERY_DAMAGE,
@@ -15,6 +16,7 @@ import { CoastalBatteryExecution } from "@sovnation/engine/execution/CoastalBatt
 import { TransportShipExecution } from "@sovnation/engine/execution/TransportShipExecution";
 import { Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
+import { roundTrip } from "./util/Snapshot";
 import { executeTicks } from "./util/utils";
 
 /**
@@ -97,6 +99,83 @@ describe("coastal battery", () => {
     expect(ship.isActive()).toBe(true);
   });
 
+  test("nor do batteries that fire out of step", () => {
+    battery(3);
+    const ship = shipOff(2);
+    executeTicks(game, 10);
+    battery(4);
+    executeTicks(game, 8);
+    battery(5);
+    executeTicks(game, 2 * COASTAL_BATTERY_RELOAD_TICKS);
+    const hits = (ship.maxHealth() - ship.health()) / COASTAL_BATTERY_DAMAGE;
+    expect(hits).toBeGreaterThanOrEqual(2);
+    expect(hits).toBeLessThanOrEqual(3);
+  });
+
+  test("shares its shells out among a fleet", () => {
+    battery();
+    const fleet = [2, 3, 4].map((off) => shipOff(off));
+    executeTicks(game, 3 * COASTAL_BATTERY_RELOAD_TICKS);
+    for (const ship of fleet) {
+      expect(ship.maxHealth() - ship.health()).toBe(COASTAL_BATTERY_DAMAGE);
+    }
+  });
+
+  test("a boat in front is no shield where there is more than one gun", () => {
+    battery(3);
+    battery(5);
+    them.buildUnit(UnitType.TransportShip, game.ref(9, 4), { troops: 1000 });
+    const ship = shipOff(4);
+    executeTicks(game, 2 * COASTAL_BATTERY_RELOAD_TICKS);
+    expect(ship.health()).toBeLessThan(ship.maxHealth());
+  });
+
+  test("a game saved between two shells shells on at the same pace", async () => {
+    for (const y of [3, 5]) battery(y);
+    const ship = shipOff(2);
+    executeTicks(game, 30);
+    const { restored } = await roundTrip(game, "half_land_half_ocean");
+    const twin = restored
+      .player("them_id")
+      .units(UnitType.Warship)
+      .find((u) => u.id() === ship.id())!;
+    for (let i = 0; i < 60; i++) {
+      game.executeNextTick();
+      restored.executeNextTick();
+      expect(twin.health()).toBe(ship.health());
+    }
+    expect(ship.health()).toBeLessThan(ship.maxHealth());
+  });
+
+  test("spares its friends, and every merchant", () => {
+    battery();
+    const ship = shipOff(2);
+    const port = them.buildUnit(UnitType.Port, game.ref(7, 10), {});
+    const merchant = them.buildUnit(UnitType.TradeShip, game.ref(9, 4), {
+      targetUnit: port,
+      lastSetSafeFromPirates: 0,
+    });
+    them.createAllianceRequest(me)?.accept();
+    expect(me.isAlliedWith(them)).toBe(true);
+    executeTicks(game, 60);
+    expect(ship.health()).toBe(ship.maxHealth());
+    me.breakAlliance(me.allianceWith(them)!);
+    executeTicks(game, 60);
+    expect(ship.health()).toBeLessThan(ship.maxHealth());
+    expect(merchant.isActive()).toBe(true);
+  });
+
+  test("of two ships just come in, the boat first", () => {
+    battery();
+    const ship = shipOff(1);
+    const boat = them.buildUnit(UnitType.TransportShip, game.ref(11, 4), {
+      troops: 1000,
+    });
+    executeTicks(game, COASTAL_BATTERY_RELOAD_TICKS - 1);
+    expect(boat.troops()).toBeLessThan(1000);
+    expect(ship.health()).toBe(ship.maxHealth());
+  });
+
   test("ignores a submerged submarine", () => {
     battery();
     const sub = shipOff(3, UnitType.Submarine);
@@ -117,9 +196,13 @@ describe("coastal battery", () => {
     let before = boat.troops();
     for (let i = 0; i < 4 * COASTAL_BATTERY_RELOAD_TICKS; i++) {
       const updates = game.executeNextTick();
-      told += (updates[GameUpdateType.DisplayEvent] ?? []).filter(
+      const news = (updates[GameUpdateType.DisplayEvent] ?? []).filter(
         (e) => e.message === "events_display.boat_shelled",
-      ).length;
+      );
+      told += news.length;
+      for (const { params } of news) {
+        expect(params?.troops).toBe(renderTroops(before - boat.troops()));
+      }
       if (boat.troops() === before) continue;
       shells++;
       expect(boat.troops()).toBe(

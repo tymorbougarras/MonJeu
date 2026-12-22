@@ -58,6 +58,10 @@ import {
 import { GROUND_RULES } from "@sovnation/engine-lib/game/Climate";
 import { EMP_PRICE, EMP_PRICE_STEP } from "@sovnation/engine-lib/game/EmpRules";
 import {
+  MERCENARY_LOSS_MULT,
+  MERCENARY_SLOW_MULT,
+} from "@sovnation/engine-lib/game/InfluenceRules";
+import {
   RESOURCES,
   resourceIncome,
 } from "@sovnation/engine-lib/game/Resources";
@@ -79,6 +83,8 @@ export interface AttackLogicInput {
     numTiles: number;
     /** SovNation: a great power's army (GreatPowers.ts). */
     elite?: boolean;
+    /** SovNation: mercenaries (game/influence), whose trade is war. */
+    hired?: boolean;
   };
   /** null when attacking terra nullius. */
   defender: {
@@ -802,10 +808,12 @@ export class EngineConfig extends Config {
       !(this._gameConfig.tutorial ?? false);
     const lossFactor =
       (pvp ? DEFENDER_ADVANTAGE : 1) *
-      (elite ? POWER_LOSS_MULT[this._gameConfig.difficulty] : 1);
+      (elite ? POWER_LOSS_MULT[this._gameConfig.difficulty] : 1) *
+      (attacker.hired === true ? MERCENARY_LOSS_MULT : 1);
     const slowdown =
       (pvp ? FRONT_SLOWDOWN : 1) *
-      (elite ? POWER_SLOW_MULT[this._gameConfig.difficulty] : 1);
+      (elite ? POWER_SLOW_MULT[this._gameConfig.difficulty] : 1) *
+      (attacker.hired === true ? MERCENARY_SLOW_MULT : 1);
     const attackerTroopLoss =
       mag *
       traitorLossMod *
