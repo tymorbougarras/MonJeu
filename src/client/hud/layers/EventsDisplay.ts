@@ -1084,7 +1084,9 @@ export class EventsDisplay extends LitElement implements Controller {
       unsafeDescription: true,
       icon: event.message.startsWith("events_display.emp_missile_")
         ? "emp-missile"
-        : undefined,
+        : event.message === "events_display.bridge_toward_you"
+          ? "military-bridge"
+          : undefined,
       unitView: unitView,
       focusID: event.focusPlayerID,
       focusTile: event.focusTile,

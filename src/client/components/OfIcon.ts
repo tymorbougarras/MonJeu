@@ -144,6 +144,7 @@ export const OF_ICONS = {
   carrier: { file: "sov/carrier.svg" },
   submarine: { file: "sov/submarine.svg" },
   "coastal-battery": { file: "sov/coastal-battery.svg" },
+  "military-bridge": { file: "sov/military-bridge.svg" },
   airlift: { file: "sov/airlift.svg" },
   bomber: { file: "sov/bomber.svg" },
   // The coordinated attacks (Operations board).

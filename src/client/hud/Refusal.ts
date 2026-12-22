@@ -1,5 +1,6 @@
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
+  BridgeBlock,
   BuildableUnit,
   bulkCost,
   PlayerBuildableUnitType,
@@ -12,6 +13,7 @@ import {
   isAirBase,
   nearestAirBaseOf,
 } from "@sovnation/engine-lib/game/Airlift";
+import { BRIDGE_SPAN } from "@sovnation/engine-lib/game/BridgeRules";
 import { isFarmland } from "@sovnation/engine-lib/game/Climate";
 import { canLandOn } from "@sovnation/engine-lib/game/Continents";
 import { EMP_LAUNCHERS, EMP_RANGE } from "@sovnation/engine-lib/game/EmpRules";
@@ -151,6 +153,32 @@ function empRefusal(
   }
 }
 
+/** Why no military bridge can be thrown near the spot aimed at. */
+function bridgeRefusal(
+  game: GameView,
+  me: PlayerView,
+  block: BridgeBlock,
+  tile: TileRef,
+): Refusal {
+  switch (block) {
+    case "ally":
+      return { key: "ally" };
+    case "carrier":
+      return (
+        continentRefusal(game, me, tile) ??
+        (me.units(UnitType.AircraftCarrier).length > 0
+          ? { key: "needs_carrier" }
+          : { key: "needs_carrier_none", buy: UnitType.AircraftCarrier })
+      );
+    case "too_wide":
+      return { key: "bridge_too_wide", params: { range: BRIDGE_SPAN } };
+    case "crowded":
+      return { key: "too_close" };
+    default:
+      return { key: `bridge_${block}` };
+  }
+}
+
 /** Why `unit` can't be built or fired at `tile`. */
 export function buildRefusal(
   game: GameView,
@@ -164,6 +192,8 @@ export function buildRefusal(
   if (type === UnitType.EmpMissile && unit.emp?.block !== null) {
     return truceRefusal(game) ?? empRefusal(game, me, unit);
   }
+  const noBridge = unit.bridge?.block ?? null;
+  if (noBridge !== null) return bridgeRefusal(game, me, noBridge, tile);
   if (BOMBS.includes(type)) {
     const waiting = truceRefusal(game);
     if (waiting !== null) return waiting;
