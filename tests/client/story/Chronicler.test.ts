@@ -4,7 +4,7 @@ import {
   GameUpdateType,
 } from "@sovnation/engine-api/game/GameUpdates";
 import { EventBus, type EventConstructor } from "@sovnation/shared/EventBus";
-import type { Moment } from "../../../src/client/story/Chronicle";
+import { countOf, type Moment } from "../../../src/client/story/Chronicle";
 import { Chronicler } from "../../../src/client/story/Chronicler";
 import {
   BattleNamedEvent,
@@ -222,6 +222,18 @@ describe("Chronicler", () => {
     const whole = run([]);
     expect(whole.told.moments).toHaveLength(1);
     expect(run([0, 2, 5])).toEqual(whole);
+  });
+
+  it("counts every city taken, those it forgets as well, through a save", () => {
+    const t = new Told();
+    t.next([city(7, 2)]);
+    for (let i = 0; i < 520; i++) t.next([city(7, 1 + (i % 2))]);
+    expect(t.moments("city")).toHaveLength(500);
+    expect(countOf(t.chronicler.finished(), "city")).toBe(520);
+    t.resume();
+    t.next([city(7, 2)]);
+    t.next([city(7, 3)]);
+    expect(countOf(t.chronicler.finished(), "city")).toBe(521);
   });
 
   it("says where time was jumped over", () => {

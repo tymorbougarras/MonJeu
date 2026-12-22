@@ -101,6 +101,7 @@ describe("the names of places", () => {
   test("French little words", () => {
     expect(ofCity("Varsovie")).toBe("de Varsovie");
     expect(ofCity("Odessa")).toBe("d'Odessa");
+    expect(ofCity("Ürümqi")).toBe("d'Ürümqi");
     expect(ofCity("Le Caire")).toBe("du Caire");
     expect(ofCity("La Havane")).toBe("de La Havane");
     expect(ofCity("Helsinki")).toBe("d'Helsinki");

@@ -233,14 +233,14 @@ vec3 frozen(vec3 c, ivec2 q) {
   return mix(c, line ? vec3(0.55, 0.7, 0.82) : vec3(0.78, 0.87, 0.94), 0.82);
 }
 
-vec3 water(vec3 c, vec2 pos, ivec2 t, float tag, bool river, float frost, float north, float detail) {
+vec3 water(vec3 c, vec2 pos, ivec2 t, float tag, bool river, float north, float detail) {
   // Six frames a second, and half a tile to a pixel up close.
   float ft = floor(uTime * 6.0) / 6.0;
   float fine = uZoom >= 4.0 ? 2.0 : 1.0;
   ivec2 q = ivec2(floor(pos * fine));
   float off = tag >= TAG_SHORE ? 0.0 : tag - TAG_DEEP + 1.0;
   // Ice wherever it stops a ship; a few loose floes tell that it is near.
-  float depth = depthOf(uIce, frost, float(t.y));
+  float depth = iceAt(t, float(t.y));
   // The climate comes in squares: the ice reaches some tiles beyond them, here
   // more, there less, so that its edge wanders. Never less than the engine's,
   // or a ship would be stopped by open water.
@@ -252,7 +252,7 @@ vec3 water(vec3 c, vec2 pos, ivec2 t, float tag, bool river, float frost, float 
       ivec2 at = t + ivec2(round(reach * vec2(cos(a), sin(a))));
       at = clamp(at, ivec2(0), textureSize(uPaint, 0) - 1);
       if (texelFetch(uPaint, at, 0).a < 0.25) {
-        depth = max(depth, depthOf(uIce, frostAt(at), float(t.y)));
+        depth = max(depth, iceAt(at, float(t.y)));
       }
     }
   }
@@ -351,7 +351,7 @@ void main() {
     bool held = (texelFetch(uTiles, t, 0).r & uint(OWNER_MASK)) != 0u;
     c = landscape(c, (data - 128.0) / 125.0, frost, north, t, row, held);
   } else {
-    c = water(c, pos, t, tag, data >= 64.0, frostAt(t), north, detail);
+    c = water(c, pos, t, tag, data >= 64.0, north, detail);
   }
 
   if (uPlain > 0.5) c = mix(c, vec3(luma(c)), 0.8);

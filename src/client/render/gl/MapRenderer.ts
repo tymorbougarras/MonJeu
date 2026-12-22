@@ -884,6 +884,11 @@ export class MapRenderer {
     this.renderer?.breakIce(cells, tile, by);
   }
 
+  /** SovNation: all the water that cold waves freeze now. */
+  setColdIce(cells: ReadonlySet<number>): void {
+    this.renderer?.setColdIce(cells);
+  }
+
   /** SovNation: an army goes over the ice on foot, or no longer does. */
   iceCrossing(news: CrossingNews): void {
     this.renderer?.iceCrossing(news);

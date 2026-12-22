@@ -125,7 +125,6 @@ const STYLE = `
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgb(var(--da-ink-rgb) / 0.55);
   background: rgb(10 7 12 / 0.72);
   user-select: none;
 }

@@ -17,6 +17,8 @@ import {
   type BattleMoment,
   type BombMoment,
   type Chronicle,
+  type Counted,
+  countedAs,
   type Country,
   type Hero,
   type Moment,
@@ -123,6 +125,7 @@ export class Chronicler {
   /** The moment of each named battle under way. */
   private readonly named = new Map<Battle, BattleMoment>();
   private readonly kept = new Map<Moment["k"], number>();
+  private readonly tally = new Map<Counted, number>();
   /** Whose each city is. */
   private readonly cityOf = new Map<number, number>();
   private started = false;
@@ -222,6 +225,7 @@ export class Chronicler {
       ships,
     ]);
     c.open = this.battles.underWay();
+    c.tally = [...this.tally];
     this.countries();
     return c;
   }
@@ -342,6 +346,9 @@ export class Chronicler {
   private resume(old: Chronicle): void {
     for (const h of old.heroes) this.heroes.set(h.unit, h);
     for (const [id, men, ships] of old.dead) this.dead.set(id, [men, ships]);
+    for (const [what, n] of old.tally ?? []) {
+      this.tally.set(what as Counted, n);
+    }
     const greats: number[] = [];
     for (const m of old.moments) {
       this.kept.set(m.k, (this.kept.get(m.k) ?? 0) + 1);
@@ -365,7 +372,13 @@ export class Chronicler {
     moments.push(moment);
     const n = (this.kept.get(moment.k) ?? 0) + 1;
     this.kept.set(moment.k, n);
+    this.countOne(countedAs(moment));
     if (n > MOST[moment.k]) this.forgetOne(moment.k);
+  }
+
+  private countOne(what: Counted | null): void {
+    if (what === null) return;
+    this.tally.set(what, (this.tally.get(what) ?? 0) + 1);
   }
 
   /** The least of its kind makes room: the oldest, but for battles. */
@@ -634,6 +647,7 @@ export class Chronicler {
     if (m === null) return;
     m.named = b.great;
     this.add(m);
+    this.countOne("named");
     this.named.set(b, m);
     const place = this.place(m)!;
     this.say(new BattleNamedEvent(b, place, m.nth, this.isMine(b)));

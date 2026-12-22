@@ -138,6 +138,7 @@ import {
   MAX_TRAIL_COLORS,
 } from "./utils/ColorUtils";
 import { displayDpr, renderDpr, renderScale } from "./utils/Dpr";
+import { Frost } from "./utils/Frost";
 import {
   createRenderTarget,
   createTexture2D,
@@ -152,7 +153,7 @@ import {
   type GPUResources,
 } from "./utils/GpuResources";
 import { HeatManager } from "./utils/HeatManager";
-import { frostTexture, type Seasons, seasonsAt } from "./utils/Season";
+import { type Seasons, seasonsAt } from "./utils/Season";
 import {
   type DayNightMode,
   isSunHeld,
@@ -295,7 +296,7 @@ export class GPURenderer {
   /** The Earth, with its poles, its climates and its seasons. */
   private polar = false;
   /** Its frost, once it is known to be the Earth. */
-  private frost: WebGLTexture | null = null;
+  private frost: Frost | null = null;
   /** Stored layer definitions for context-restore re-creation. */
   private storedLayers: MapLayer[] = [];
   /** Stored layer images for context-restore re-creation. */
@@ -1528,7 +1529,10 @@ export class GPURenderer {
   /** SovNation: frozen poles drawn on the Earth map. */
   setPolarClimate(polar: boolean): void {
     this.polar = polar;
-    if (polar) this.frost ??= frostTexture(this.gl, this.mapW, this.mapH);
+    if (!polar) return;
+    this.frost ??= new Frost(this.gl, this.mapW, this.mapH, (x, y) =>
+      this.isLand(x, y),
+    );
   }
 
   /** Some of the sea's ice was broken: by a bomb or a ship at `tile`. */
@@ -1547,6 +1551,11 @@ export class GPURenderer {
     this.terrainPass.brokenIce.set(cells);
   }
 
+  /** All the water that cold waves freeze now, whatever the winter. */
+  setColdIce(cells: ReadonlySet<number>): void {
+    this.frost?.setCold(cells, this.gameSeconds());
+  }
+
   /** An army goes over the ice on foot, or no longer does. */
   iceCrossing(news: CrossingNews): void {
     const lost = this.iceMarchPass.tell(news, this.gameSeconds());
@@ -1562,7 +1571,7 @@ export class GPURenderer {
       ),
       earth: this.polar,
       rows: this.mapH,
-      frost: this.frost,
+      frost: this.frost?.texture ?? null,
     };
   }
 
@@ -2000,6 +2009,7 @@ export class GPURenderer {
       this.heatManager.activate();
     }
     this.trailPass.flushTexture();
+    this.frost?.update(this.gameSeconds());
     this.heatManager.updateHeat();
   }
 
@@ -2691,7 +2701,7 @@ export class GPURenderer {
     disposeGPUResources(this.gl, this.res);
     this.gl.deleteTexture(this.paletteTex);
     this.gl.deleteTexture(this.effectTex);
-    this.gl.deleteTexture(this.frost);
+    this.frost?.dispose();
     this.gl.deleteTexture(this.patternMetaTex);
     this.gl.deleteTexture(this.patternDataTex);
     this.gl.deleteTexture(this.skinLayerTex);

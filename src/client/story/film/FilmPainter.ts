@@ -80,10 +80,29 @@ const DUSK = 14;
 const BAR = { x: 16, y: 497, w: W - 32, h: 27 } as const;
 /** The feet of the two lines of words. */
 const LINES = [454, 482] as const;
+const ACCENT = /[À-ÅÈ-ÖÙ-ÝĀ-Ž]/;
 /** The widest a player's name can be. */
 const HERO = 210;
 const FLAG = { w: 54, h: 36, y: 441 } as const;
 const REST: Rgb = [72, 62, 74];
+
+/** Fire and smoke, a name's letters, the dark line around them. */
+export const OVER = { fire: 1, letter: 2, edge: 3 } as const;
+
+/** What a photograph holds. */
+export interface Taken {
+  /** Its corner in the sheet. */
+  x: number;
+  y: number;
+  /** For each of its pixels: what stands there over the map (OVER, 0 for
+   *  nothing), and whose the land is. */
+  over: Uint8Array;
+  owner: Uint16Array;
+  /** Where in it the place is. */
+  mark: { x: number; y: number };
+  /** The cell of the land log one of its pixels shows. */
+  cellAt: (x: number, y: number) => { x: number; y: number };
+}
 
 interface View {
   /** The cell at the top left, and pixels a cell. */
@@ -101,6 +120,9 @@ interface Box {
 
 const touch = (a: Box, b: Box) =>
   a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+
+const within = (a: Box, b: Box) =>
+  b.x0 >= a.x0 && b.x1 <= a.x1 && b.y0 >= a.y0 && b.y1 <= a.y1;
 
 export class FilmPainter {
   private readonly pen: FilmPen;
@@ -146,6 +168,63 @@ export class FilmPainter {
     this.band(t);
   }
 
+  /**
+   * That second seen from close, over a place, `w` x `h` of the sheet's
+   * pixels: a photograph for the front page, without a word but the names of
+   * the countries that hold in it. Says what is under each of its pixels.
+   */
+  photograph(
+    second: number,
+    at: { x: number; y: number },
+    w: number,
+    h: number,
+    /** The part of its height that no word will cover, from the top. */
+    clear: number,
+  ): Taken {
+    this.goTo(second);
+    const view = this.closeTo(at, CAMERA.near);
+    this.map(view);
+    this.glows(view, second);
+    const map = this.pen.px.slice(0, W * MAP);
+    this.fires(view, second);
+    const scene = this.pen.px.slice(0, W * MAP);
+    const [px, py] = [(at.x - view.x) * view.z, (at.y - view.y) * view.z];
+    const cut = (from: number, all: number, seen: number) =>
+      Math.round(Math.max(0, Math.min(all - seen, from)));
+    const x = cut(px - w / 2, W, w);
+    const y = cut(py - (h * clear) / 2, MAP, h);
+    const frame = { x0: x, x1: x + w, y0: y, y1: y + h * clear };
+    this.names(view, second, [], frame);
+    const over = new Uint8Array(w * h);
+    const owner = new Uint16Array(w * h);
+    const cell = (v: number, from: number) =>
+      Math.floor(from + (v + 0.5) / view.z);
+    for (let r = 0, i = 0; r < h; r++) {
+      const row = cell(y + r, view.y) * LAND_COLS;
+      for (let c = 0; c < w; c++, i++) {
+        const p = (y + r) * W + x + c;
+        const seen = this.pen.px[p];
+        if (seen !== scene[p]) {
+          over[i] = ((seen >> 8) & 255) > 120 ? OVER.letter : OVER.edge;
+        } else if (seen !== map[p]) {
+          over[i] = OVER.fire;
+        }
+        owner[i] = this.land.owner[row + cell(x + c, view.x)];
+      }
+    }
+    return {
+      x,
+      y,
+      over,
+      owner,
+      mark: { x: px - x, y: py - y },
+      cellAt: (c, r) => ({
+        x: view.x + (x + c + 0.5) / view.z,
+        y: view.y + (y + r + 0.5) / view.z,
+      }),
+    };
+  }
+
   // ------------------------------------------------------------- the world
 
   private goTo(t: number): void {
@@ -182,7 +261,10 @@ export class FilmPainter {
       );
       at = c;
     }
-    const z = CAMERA.near ** near;
+    return this.closeTo(at, CAMERA.near ** near);
+  }
+
+  private closeTo(at: { x: number; y: number }, z: number): View {
     // The place goes to the middle in a straight line.
     const part = (1 - 1 / z) / (1 - 1 / CAMERA.near);
     const [w, h] = [W / z, MAP / z];
@@ -333,13 +415,18 @@ export class FilmPainter {
   }
 
   /** The great countries' names, where they have the room for it. */
-  private names(view: View, t: number): void {
+  private names(
+    view: View,
+    t: number,
+    taken: Box[] = this.titleBoxes(view, t),
+    /** Where they must hold; without it they may be cut by the edges. */
+    frame: Box | null = null,
+  ): void {
     const now = this.sampleAt(t);
     if (now === null) return;
     const { play, pen } = this;
     const { a, b, k } = now;
     const comes = soft((t - FILM.opens - 0.4) / 0.6);
-    const taken = this.titleBoxes(view, t);
     const clouds = this.clouds(view, t);
     const order = [...a.has.map(([id]) => id)].sort(
       (p, q) => Number(q === play.me) - Number(p === play.me),
@@ -363,6 +450,7 @@ export class FilmPainter {
         y1: top + h + 3,
       };
       if (box.x1 < 0 || box.x0 > W || box.y0 < 2 || box.y1 > MAP - 4) continue;
+      if (frame !== null && !within(frame, box)) continue;
       if (taken.some((o) => touch(o, box))) continue;
       taken.push(box);
       let shows = comes * (b.spots.has(id) ? 1 : 1 - k);
@@ -431,7 +519,7 @@ export class FilmPainter {
     const at = this.placeOfTitle(view, now.star.x, now.star.y, great.w);
     const small = this.letters.mask(now.map[0], "great");
     const half = Math.max(great.w, small.w) / 2 + 6;
-    return [{ x0: at.x - half, x1: at.x + half, y0: at.y - 54, y1: at.y + 5 }];
+    return [{ x0: at.x - half, x1: at.x + half, y0: at.y - 60, y1: at.y + 5 }];
   }
 
   /** A battle's name over where it is fought. */
@@ -444,7 +532,9 @@ export class FilmPainter {
     const at = this.placeOfTitle(view, star.x, star.y, great.w);
     const leaves = 1 - clamp((age - TITLE.stays) / TITLE.leaves);
     const color = star.mine ? CHAMPAGNE : PALE;
-    this.pen.text(small, at.x, at.y - 32, {
+    // Higher over a capital with an accent.
+    const up = ACCENT.test(map[1].toLocaleUpperCase()) ? 6 : 0;
+    this.pen.text(small, at.x, at.y - 32 - up, {
       color: PALE,
       edge: true,
       from: 0,
@@ -750,6 +840,7 @@ export class FilmPainter {
       LINES[0],
       { color: CHAMPAGNE, open: soft(age / 0.4) },
     );
+    if (words.end.lines.length === 0) return;
     // One line after the other, the last one to the end.
     const each = (FILM.length - FILM.chord) / words.end.lines.length;
     const n = Math.min(words.end.lines.length - 1, Math.floor(age / each));

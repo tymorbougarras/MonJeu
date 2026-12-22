@@ -594,21 +594,28 @@ export class WinModal extends LitElement implements Controller {
     );
   }
 
-  /** The game told again: its film. Quiet: what the player came to
-   *  do is on the row under it. */
+  /** The game told again: its film, its front page. Quiet: what the player
+   *  came to do is on the row under it. */
   private renderStory(): TemplateResult | typeof nothing {
     if (!this.hasStory) return nothing;
-    return html`<div data-win-story class="flex flex-wrap gap-2 px-3 pt-3">
-      <button
+    const button = (
+      show: ShowStoryEvent["show"],
+      icon: "film" | "newspaper",
+      label: string,
+    ) =>
+      html`<button
         type="button"
-        data-win-action="film"
+        data-win-action=${show}
         data-win-tone="quiet"
         class="${HUD_BUTTON_QUIET} min-w-40 flex-1"
-        @click=${() => this.eventBus.emit(new ShowStoryEvent("film"))}
+        @click=${() => this.eventBus.emit(new ShowStoryEvent(show))}
       >
-        <of-icon name="film" size="20"></of-icon>
-        ${translateText("win_modal.film")}
-      </button>
+        <of-icon name=${icon} size="20"></of-icon>
+        ${label}
+      </button>`;
+    return html`<div data-win-story class="flex flex-wrap gap-2 px-3 pt-3">
+      ${button("film", "film", translateText("win_modal.film"))}
+      ${button("page", "newspaper", translateText("win_modal.page"))}
     </div>`;
   }
 
@@ -1977,7 +1984,7 @@ export class WinModal extends LitElement implements Controller {
     await shareGame(this.game?.gameID());
   }
 
-  /** There is a film to show of this game. */
+  /** There is a film to show of this game, and a front page. */
   private hasStory = false;
 
   /** Back as it was, for whoever closed it to look at the map. */
