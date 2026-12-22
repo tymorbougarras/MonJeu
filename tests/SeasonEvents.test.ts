@@ -197,8 +197,7 @@ describe("the monsoons", () => {
         const t = map.ref(x, y);
         // The plain at the water's edge.
         if (!map.isLand(t) || map.magnitude(t) >= 10) continue;
-        const cell = rivers().cellOf(t);
-        if (rivers().monsoon(cell) !== Monsoon.Asia) continue;
+        if (rivers().monsoonAt(t) !== Monsoon.Asia) continue;
         if (!map.neighbors(t).some(isRiver)) continue;
         banksSeen++;
         if (!isFlooded(map, t, season)) open++;

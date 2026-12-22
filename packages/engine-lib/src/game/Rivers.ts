@@ -120,7 +120,7 @@ export class Rivers {
         const cell = cy * width + cx;
         const t = cy * 2 * w + cx * 2;
         let wet = false;
-        let dry = false;
+        let low = false;
         let hill = false;
         let sea = false;
         for (let i = 0; i < 4; i++) {
@@ -130,13 +130,14 @@ export class Rivers {
             wet = true;
             sea ||= magnitude >= DEEP;
           } else {
-            dry = true;
+            low ||= magnitude < HILL;
             hill ||= magnitude >= HILL;
           }
         }
         if (wet) water[cell] = 1;
         if (sea) deep[cell] = 1;
-        if (dry && !hill) plain[cell] = 1;
+        // By the water, one tile of plain is enough.
+        if (low && (wet || !hill)) plain[cell] = 1;
       }
     }
     const sea = this.widen(this.widen(deep, 1), width);
