@@ -35,7 +35,7 @@ vec3 owned(int who) {
 }
 // An army is the dark shade of its country, as on the land.
 vec3 army(int who) {
-  return owned(who) * 0.5;
+  return owned(who) * 0.44;
 }
 
 // As standing.frag.glsl: the same light on everything a country builds.
