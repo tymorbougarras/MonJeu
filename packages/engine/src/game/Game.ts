@@ -453,6 +453,8 @@ export interface Player extends PlayerLike {
   lastTileChange(): Tick;
   /** Counter bumped on every ownership change of one of this player's tiles (also when its border set can change). */
   tileChangeVersion(): number;
+  /** Whether its structures may have lost their land since this was asked. */
+  takeUnsettled(): boolean;
 
   isDisconnected(): boolean;
   markDisconnected(
