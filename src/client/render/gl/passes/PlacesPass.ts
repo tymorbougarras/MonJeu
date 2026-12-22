@@ -427,10 +427,15 @@ export class PlacesPass {
       // One that is taken up again carries when, below zero.
       const when = p.gone !== 0 ? -p.gone : p.born;
       const more = p.only + 4096 * Math.round(p.least * 4);
-      data.set(
-        [p.x, p.y, p.w, p.h, looksOf(p), more, p.seed, when],
-        i * FLOATS,
-      );
+      const at = i * FLOATS;
+      data[at] = p.x;
+      data[at + 1] = p.y;
+      data[at + 2] = p.w;
+      data[at + 3] = p.h;
+      data[at + 4] = looksOf(p);
+      data[at + 5] = more;
+      data[at + 6] = p.seed;
+      data[at + 7] = when;
     });
     gl.bindBuffer(gl.ARRAY_BUFFER, this.groundBuf);
     gl.bufferData(
@@ -440,19 +445,15 @@ export class PlacesPass {
     );
     things.forEach((t, i) => {
       const [fx, fy] = t.picture.foot;
-      data.set(
-        [
-          Math.round(t.x - fx),
-          Math.round(t.y - fy),
-          t.picture.index + 1024 * t.afloat,
-          dressOf(t),
-          t.seed,
-          t.least,
-          t.born,
-          t.gone,
-        ],
-        i * FLOATS,
-      );
+      const at = i * FLOATS;
+      data[at] = Math.round(t.x - fx);
+      data[at + 1] = Math.round(t.y - fy);
+      data[at + 2] = t.picture.index + 1024 * t.afloat;
+      data[at + 3] = dressOf(t);
+      data[at + 4] = t.seed;
+      data[at + 5] = t.least;
+      data[at + 6] = t.born;
+      data[at + 7] = t.gone;
     });
     gl.bindBuffer(gl.ARRAY_BUFFER, this.standingBuf);
     gl.bufferData(
