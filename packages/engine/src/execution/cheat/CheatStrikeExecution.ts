@@ -88,9 +88,19 @@ export class CheatStrikeExecution implements Execution {
     if (mg.owner(this.dst) === p && this.attack !== "attack") return "own_land";
     // A click at sea goes for the coast beside it.
     if (!mg.isLand(this.dst) || mg.isImpassable(this.dst)) this.dst = land;
+    if (!mg.hasOwner(this.dst) && this.needsVictim()) {
+      // Free land, or a crater: it is meant for the country beside it.
+      const theirs = nearestTile(
+        mg,
+        this.dst,
+        COAST_REACH,
+        (t) => mg.hasOwner(t) && mg.owner(t) !== p,
+      );
+      if (theirs === null) return "no_target";
+      this.dst = theirs;
+    }
     const owner = mg.owner(this.dst);
     const target = owner.isPlayer() ? (owner as Player) : null;
-    if (target === null && this.needsVictim()) return "no_target";
     if (target !== null) this.breakTies(mg, target);
     switch (this.attack) {
       case "attack":

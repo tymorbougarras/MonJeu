@@ -50,6 +50,8 @@ import { CheatStrikeExecution } from "./CheatStrikeExecution";
 
 /** A click this far from what an order needs (a shore, water) still counts. */
 const CLICK_REACH = 12;
+/** Tiles between a building set down and those already there. */
+const SPACING = 4;
 /** Tiles between the buildings of one order for several. */
 const ROW_SPACING = 16;
 /** What a country brought back starts with. */
@@ -218,6 +220,11 @@ export class CheatOrderExecution implements Execution {
     }
     if (unit === UnitType.Bomber) return this.placeBombers(p, tile, count);
     if (!Structures.has(unit)) return "no_unit";
+    const mine = this.sameBuilding(p, unit, tile);
+    if (mine !== null) {
+      mine.placeAtLevel(mine.level() + level);
+      return null;
+    }
     const spot = this.buildingSpot(unit, tile);
     if (typeof spot === "string") return spot;
     const host = mg.owner(spot);
@@ -228,16 +235,40 @@ export class CheatOrderExecution implements Execution {
     return null;
   }
 
+  /** A building of that kind clicked on: it grows instead. */
+  private sameBuilding(p: Player, unit: UnitType, tile: TileRef): Unit | null {
+    if (!this.mg.unitInfo(unit).upgradable) return null;
+    return (
+      this.mg
+        .nearbyUnits(tile, SPACING - 1, [unit])
+        .find(({ unit: u }) => u.owner() === p)?.unit ?? null
+    );
+  }
+
+  /** Where the building goes: there, or beside what stands there. */
   private buildingSpot(unit: UnitType, tile: TileRef): TileRef | CheatRefusal {
     const mg = this.mg;
     const onShore = standsOnShore(unit);
-    const spot = nearestTile(
+    const good = (t: TileRef) =>
+      isLandToTake(mg, t) && (!onShore || mg.isShore(t));
+    const free = nearestTile(
       mg,
       tile,
       CLICK_REACH,
-      (t) => isLandToTake(mg, t) && (!onShore || mg.isShore(t)),
+      (t) =>
+        good(t) &&
+        !mg.anyUnitNearby(
+          t,
+          SPACING - 1,
+          Structures.types,
+          () => true,
+          undefined,
+          true,
+        ),
     );
-    return spot ?? (onShore ? "needs_shore" : "needs_land");
+    if (free !== null) return free;
+    if (nearestTile(mg, tile, CLICK_REACH, good) !== null) return "taken";
+    return onShore ? "needs_shore" : "needs_land";
   }
 
   /**

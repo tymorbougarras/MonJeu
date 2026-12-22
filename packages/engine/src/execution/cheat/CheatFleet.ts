@@ -98,7 +98,7 @@ const COMPASS: readonly (readonly [number, number])[] = [
   [92, -38],
 ];
 
-/** Seas smaller than this are lakes: no fleet is launched on one. */
+/** Inland water smaller than this is a lake: no fleet is launched on one. */
 const SEA_MIN_TILES = 500;
 
 /** A stretch of sea about `distance` from `tile`, nearest to `home`. */
@@ -121,7 +121,12 @@ export function seaSpot(
         4,
       );
       if (found === null) continue;
-      if ((mg.getWaterComponentSize(found) ?? 0) < SEA_MIN_TILES) continue;
+      if (
+        !mg.isOcean(found) &&
+        (mg.getWaterComponentSize(found) ?? 0) < SEA_MIN_TILES
+      ) {
+        continue;
+      }
       const d = home === null ? 0 : mg.euclideanDistSquared(found, home);
       if (d < bestD) {
         best = found;

@@ -204,7 +204,7 @@ describe("the test panel's orders", () => {
     run(150);
     expect(city.owner()).toBe(ann);
     expect(city.isActive()).toBe(true);
-    // Again on the same spot: a level more. Another kind: taken.
+    // Again on the same spot: a level more. Another kind: beside it.
     order({
       do: "place",
       player: "ann",
@@ -223,7 +223,10 @@ describe("the test panel's orders", () => {
         level: 1,
         count: 1,
       }),
-    ).toBe("taken");
+    ).toBe(null);
+    const [silo] = ann.units(UnitType.MissileSilo);
+    expect(game.manhattanDist(silo.tile(), city.tile())).toBeGreaterThan(3);
+    expect(game.manhattanDist(silo.tile(), city.tile())).toBeLessThan(10);
   });
 
   test("several buildings at once, side by side", () => {
