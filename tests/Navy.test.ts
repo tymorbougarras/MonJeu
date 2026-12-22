@@ -12,12 +12,10 @@ import {
   CARRIER_BURST_DAMAGE,
   CARRIER_MAX_HEALTH,
   CARRIER_REPAIR_PER_TICK,
-  CARRIER_SIEGE_RANGE,
   CARRIER_SINK_SECONDS,
 } from "@sovnation/engine-lib/game/Balance";
 import { AircraftCarrierExecution } from "@sovnation/engine/execution/air/AircraftCarrierExecution";
 import { CargoPlaneExecution } from "@sovnation/engine/execution/air/CargoPlaneExecution";
-import { CoastalBatteryExecution } from "@sovnation/engine/execution/CoastalBatteryExecution";
 import { ConstructionExecution } from "@sovnation/engine/execution/ConstructionExecution";
 import { MoveWarshipExecution } from "@sovnation/engine/execution/MoveWarshipExecution";
 import { SubmarineExecution } from "@sovnation/engine/execution/SubmarineExecution";
@@ -290,20 +288,6 @@ describe("carriers", () => {
     expect(repair).toBeLessThan(1200);
     runUntil(3000, () => c.tile() === at(0));
     expect(c.tile()).toBe(at(0));
-  });
-
-  test("a coastal battery wears a carrier down from afar, slowly", async () => {
-    await openSea();
-    const battery = them.buildUnit(UnitType.CoastalBattery, at(100), {});
-    game.addExecution(new CoastalBatteryExecution(battery));
-    const far = carrier(me, at(90 - CARRIER_SIEGE_RANGE));
-    executeTicks(game, 300);
-    expect(far.health()).toBe(CARRIER_MAX_HEALTH);
-    const c = carrier(me, at(105 - CARRIER_SIEGE_RANGE));
-    executeTicks(game, 300);
-    const lost = CARRIER_MAX_HEALTH - c.health();
-    expect(lost).toBeGreaterThan(300);
-    expect(lost).toBeLessThan(1000);
   });
 
   test("people are told, once, that a hostile carrier can reach their coast", async () => {

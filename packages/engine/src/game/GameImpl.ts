@@ -87,7 +87,7 @@ import type {
 import { AllianceImpl } from "./AllianceImpl";
 import { AllianceRequestImpl } from "./AllianceRequestImpl";
 import { armyField } from "./ArmyField";
-import { chargeCoastalToll } from "./CoastalToll";
+import { chargeCoastalToll, surveyTollWaters } from "./CoastalToll";
 import { ConquestLedger, ConquestLedgerSnapshot } from "./ConquestLedger";
 import {
   Alliance,
@@ -650,6 +650,7 @@ export class GameImpl implements Game {
       this.viewResyncQueued = false;
       this.addViewResync();
     }
+    surveyTollWaters(this);
     this.execs.forEach((e) => {
       if (
         (!this.inSpawnPhase() || e.activeDuringSpawnPhase()) &&
