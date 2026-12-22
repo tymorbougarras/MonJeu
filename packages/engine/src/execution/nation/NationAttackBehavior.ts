@@ -77,6 +77,19 @@ const IDLE_SPAWN_GRACE_SECONDS: Partial<Record<Difficulty, number>> = {
 /** Seconds after spawn until which we watch for such enemies */
 const IDLE_SPAWN_WATCH_SECONDS = 30;
 
+/**
+ * Share of the troops it would send that a nation sends at a person, keyed by
+ * difficulty. Since nations' boats carry a real army and each war counts once
+ * in their weariness, a person took almost twice the troops on Hard and
+ * Impossible. One who idles (isPrey) gets them all.
+ */
+const TROOPS_AT_PERSON: Record<Difficulty, number> = {
+  [Difficulty.Easy]: 1,
+  [Difficulty.Medium]: 1,
+  [Difficulty.Hard]: 0.8,
+  [Difficulty.Impossible]: 0.8,
+};
+
 /** Players already pressing a target that keep us from joining a crown, victim or rich-target attack on it */
 const MAX_PILE_ON_ATTACKERS = 2;
 
@@ -1907,6 +1920,13 @@ export class NationAttackBehavior extends AiAttackBehavior {
         ? this.troopSendCap(opponent)
         : this.expansionTroopCap(),
     );
+    if (
+      target.isPlayer() &&
+      target.type() === PlayerType.Human &&
+      preyBoldness(this.game, target) === 1
+    ) {
+      troops *= TROOPS_AT_PERSON[this.game.config().gameConfig().difficulty];
+    }
 
     if (troops < 1) {
       return null;

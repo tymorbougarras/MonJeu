@@ -489,6 +489,34 @@ describe("A peace with a neighbour", () => {
   });
 });
 
+describe("The troops sent at a person", () => {
+  it.each([
+    [Difficulty.Easy, 1],
+    [Difficulty.Medium, 1],
+    [Difficulty.Hard, 0.8],
+    [Difficulty.Impossible, 0.8],
+  ])("on %s are %f of those sent at a nation", async (difficulty, share) => {
+    const [nation, human, other] = await stripes(difficulty, [
+      ["nation", PlayerType.Nation, 100],
+      ["human", PlayerType.Human, 50],
+      ["other", PlayerType.Nation, 50],
+    ]);
+    nation.setTroops(500_000);
+    human.setTroops(10_000);
+    other.setTroops(10_000);
+    const behavior = behaviorOf(nation);
+    const at = (target: Player) =>
+      behavior["calculateAttackTroops"](target, () => 100_000)!;
+    // Before minute 10 nobody is prey
+    const clock = vi.spyOn(game, "elapsedGameSeconds");
+    clock.mockReturnValue(9 * 60);
+    expect(at(human) / at(other)).toBeCloseTo(share);
+    // Idle ever since, the person gets them all
+    clock.mockReturnValue(15 * 60);
+    expect(at(human)).toBe(at(other));
+  });
+});
+
 describe("A person who just made peace", () => {
   it("gets a respite: nobody takes the place of the nation they signed with", async () => {
     const [small, human, giant] = await stripes(Difficulty.Medium, [
