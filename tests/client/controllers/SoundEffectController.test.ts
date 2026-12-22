@@ -72,6 +72,7 @@ describe("SoundEffectController", () => {
     targetable: () => u.up,
     hasHealth: () => true,
     health: () => u.health,
+    maxHealth: () => 100,
     hasTrainStation: () => u.station,
     isUnderConstruction: () => u.building,
   });
@@ -329,9 +330,18 @@ describe("SoundEffectController", () => {
 
     it("hears my ship hit, and a submarine come up and go down", () => {
       const ship = old(UnitType.Warship);
-      ship.health = 80;
-      step([ship]);
-      expect(drain()).toEqual(["war/ship-hit"]);
+      const at = (health: number) => {
+        ship.health = health;
+        tick += 60;
+        step([ship]);
+        return drain();
+      };
+      expect(at(95)).toEqual(["war/ship-hit"]);
+      // Not every shell: each quarter of its hull.
+      expect(at(80)).toEqual([]);
+      expect(at(74)).toEqual(["war/ship-hit"]);
+      expect(at(60)).toEqual([]);
+      expect(at(40)).toEqual(["war/ship-hit"]);
       const sub = old(UnitType.Submarine);
       sub.up = false;
       step([sub]);

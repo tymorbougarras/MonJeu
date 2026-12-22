@@ -22,6 +22,7 @@ import {
   CueOptions,
   cueRest,
   cueUnder,
+  cueWears,
   cueWeight,
   DESK_CUES,
   SoundEffect,
@@ -111,6 +112,14 @@ const SAME_CUE_GAP_MS = 70;
  */
 const CROWD = 4;
 
+/**
+ * The ear gets used to it: a small sound that keeps coming back (a battery
+ * firing on a ship for an hour, coins) sinks into the background, and has its
+ * full level again after a rest. Each time counts for `s` seconds; `times` of
+ * them take 3 dB off.
+ */
+const HABIT = { s: 12, times: 4 };
+
 /** Under a great moment (a hydrogen bomb in view) the rest of the field draws
  *  back to this, for this long. */
 const DUCKED = 0.4;
@@ -194,6 +203,8 @@ export class AudioMixer {
   /** Take to play next, and when each cue last played. */
   private turns = new Map<SoundEffect, number>();
   private lastPlayed = new Map<SoundEffect, number>();
+  /** How often a small sound has just been heard, and since when. */
+  private readonly habits = new Map<SoundEffect, { n: number; at: number }>();
   /** Until when the small sounds of the field stay back. */
   private duckedUntil = -Infinity;
   private active: ActiveSound[] = [];
@@ -463,7 +474,10 @@ export class AudioMixer {
     const weight = cueWeight(name);
     if (!this.makeRoom(category, weight)) return;
     const asked = Math.max(0, Math.min(1, options.gain ?? 1));
-    const gain = asked * this.share(category, weight);
+    const gain =
+      asked *
+      this.share(category, weight) *
+      (cueWears(name) ? this.habit(name) : 1);
     if (category === "effects" && weight === 2 && asked >= DUCKS_FROM) {
       this.drawBack();
     }
@@ -489,6 +503,16 @@ export class AudioMixer {
     const others = this.active.filter((s) => s.category === category).length;
     const back = category === "effects" && performance.now() < this.duckedUntil;
     return (back ? DUCKED : 1) / Math.sqrt(1 + others / CROWD);
+  }
+
+  /** What is left of a small sound heard again and again. */
+  private habit(name: SoundEffect): number {
+    const now = performance.now();
+    const was = this.habits.get(name);
+    const n =
+      was === undefined ? 0 : was.n * Math.exp((was.at - now) / 1000 / HABIT.s);
+    this.habits.set(name, { n: n + 1, at: now });
+    return 1 / Math.sqrt(1 + n / HABIT.times);
   }
 
   /** The field holds its breath for a great moment. */

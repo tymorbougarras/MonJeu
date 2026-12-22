@@ -210,8 +210,8 @@ const EVERY = {
   shellHit: 3,
   burst: 5,
   station: 10,
-  hull: 30,
-  bonus: 20,
+  hull: 50,
+  bonus: 40,
   salvo: 3,
   thunder: 15,
   embargo: 300,
@@ -303,13 +303,20 @@ const RANK_FROM_S = 90;
 const SHOW_TICKS = 150;
 const ROCKET_EVERY = 9;
 
+function hull(unit: UnitView): number {
+  if (!unit.hasHealth()) return 0;
+  const share = unit.health() / unit.maxHealth();
+  return share >= 1 ? 5 : Math.ceil(share * 4);
+}
+
 /** What was last known of a unit, to hear it change. */
 interface Known {
   type: UnitType;
   owner: number;
   level: number;
   up: boolean;
-  health: number;
+  /** Quarters of its health left, and one more while it is whole. */
+  hull: number;
   station: boolean;
   building: boolean;
 }
@@ -443,7 +450,7 @@ export class SoundEffectController implements Controller {
       owner: unit.owner().smallID(),
       level: unit.level(),
       up: unit.targetable(),
-      health: unit.hasHealth() ? unit.health() : 0,
+      hull: hull(unit),
       station: unit.hasTrainStation(),
       building: unit.isUnderConstruction(),
     };
@@ -569,7 +576,8 @@ export class SoundEffectController implements Controller {
     if (now.station && !was.station && this.due("station")) {
       this.heard("build/station", tile, { least: 0.6 });
     }
-    if (SHIPS.has(now.type) && now.health < was.health && this.due("hull")) {
+    // The first blow, then each quarter it loses: not every shell for an hour.
+    if (SHIPS.has(now.type) && now.hull < was.hull && this.due("hull")) {
       this.heard("war/ship-hit", tile, { least: 0.3 });
     }
   }

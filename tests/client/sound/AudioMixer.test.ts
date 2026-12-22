@@ -435,6 +435,32 @@ describe("what a cue may ask", () => {
     expect([...gains].sort((a, b) => b - a)).toEqual(gains);
   });
 
+  it("gets used to a gun that fires all day, and hears it anew after a rest", () => {
+    build({ effects: 1 });
+    const shot = () => {
+      play("war/battery-shell");
+      const at = volumeOf("war/battery-shell")!;
+      mixer["active"].length = 0;
+      clock += 700;
+      return at;
+    };
+    const day = Array.from({ length: 40 }, shot);
+    expect(day[0]).toBe(1);
+    expect(day[20]).toBeLessThan(0.6);
+    expect(day[39]).toBeGreaterThan(0.35);
+    clock += 60_000;
+    expect(shot()).toBeGreaterThan(0.95);
+  });
+
+  it("never tires of a MIRV", () => {
+    build({ effects: 1 });
+    for (let i = 0; i < 10; i++) {
+      play("war/mirv-lance");
+      mixer["active"].length = 0;
+    }
+    expect(volumeOf("war/mirv-lance")).toBe(1);
+  });
+
   it("holds the field back under a hydrogen bomb in view", () => {
     build({ effects: 1 });
     play("build/city");

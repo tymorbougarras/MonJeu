@@ -29,6 +29,9 @@ interface Cue {
    * shells), 2 is never cut by the others (a bomb, the end of the game).
    */
   weight?: 0 | 1 | 2;
+  /** Whether the ear gets used to it: what may go on for an hour (guns,
+   *  coins) sinks into the background as it does. */
+  wears?: true;
   /**
    * Seconds before it may be heard again. An alert says that something has
    * begun: ten attacks in a minute are one alarm and ten lines on screen, not
@@ -43,6 +46,12 @@ const desk: Cue = { channel: "interface" };
 const field: Cue = { channel: "effects" };
 const minor: Cue = { channel: "effects", weight: 0 };
 const major: Cue = { channel: "effects", weight: 2 };
+const steady = (takes: number): Cue => ({
+  channel: "effects",
+  takes,
+  weight: 0,
+  wears: true,
+});
 const alert: Cue = { channel: "alerts" };
 const alarm = (every: number): Cue => ({ channel: "alerts", weight: 2, every });
 const news = (every: number): Cue => ({ channel: "alerts", every });
@@ -88,7 +97,7 @@ const CUES = {
   "state/emoji": news(1.5),
   "state/gift-in": alert,
   "state/gift-out": field,
-  "state/gold": { channel: "effects", takes: 3, weight: 0 },
+  "state/gold": steady(3),
   "state/embargo": alert,
   "state/embargo-end": alert,
   "state/pause": desk,
@@ -177,21 +186,21 @@ const CUES = {
   "war/intercept": { channel: "effects", takes: 2 },
   "war/sea-launch": { channel: "effects", takes: 2 },
   "war/bomb-stick": { channel: "effects", takes: 2 },
-  "war/shell": { channel: "effects", takes: 4, weight: 0 },
-  "war/shell-hit": { channel: "effects", takes: 3, weight: 0 },
-  "war/battery-shell": { channel: "effects", takes: 2, weight: 0 },
+  "war/shell": steady(4),
+  "war/shell-hit": steady(3),
+  "war/battery-shell": steady(2),
   "war/ship-sinks": { channel: "effects", takes: 2 },
   "war/warship-lost": { channel: "effects", takes: 2 },
   "war/sub-lost": field,
   "war/carrier-lost": major,
-  "war/ship-hit": { channel: "effects", takes: 2, weight: 0 },
+  "war/ship-hit": steady(2),
   "war/surface": minor,
   "war/dive": minor,
   "war/beach": field,
   "war/landing": { channel: "effects", takes: 2 },
   "war/jet-off": { channel: "effects", takes: 2, weight: 0 },
   "war/catapult": { channel: "effects", takes: 2, weight: 0 },
-  "war/gun-burst": { channel: "effects", takes: 3, weight: 0 },
+  "war/gun-burst": steady(3),
   "war/bomber-off": field,
   "war/plane-falls": { channel: "effects", takes: 2 },
   "war/bomber-falls": { channel: "effects", takes: 2 },
@@ -272,6 +281,10 @@ export function cueRest(name: SoundEffect): number {
 /** The cue that makes this one needless for a while. */
 export function cueUnder(name: SoundEffect): SoundEffect | undefined {
   return (CUES[name] as Cue).under as SoundEffect | undefined;
+}
+
+export function cueWears(name: SoundEffect): boolean {
+  return (CUES[name] as Cue).wears === true;
 }
 
 export function cueWeight(name: SoundEffect): number {
