@@ -405,6 +405,7 @@ describe("NationNukeBehavior - maybeDestroyEnemySam", () => {
 
       sendNukes(game, nation, {
         nukeFund: () => fund,
+        keptFromBombs: () => fund,
         spendNukeFund: () => {},
       });
 

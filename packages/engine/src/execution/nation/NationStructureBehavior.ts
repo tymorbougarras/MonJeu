@@ -938,7 +938,7 @@ export class NationStructureBehavior implements NukeFund {
   private maybeSpawnStructure(type: UnitType): boolean {
     const game = this.game;
     const perceivedCost = this.getPerceivedCost(type);
-    if (this.spendableGold() < perceivedCost) {
+    if (this.spendableGold(type) < perceivedCost) {
       return false;
     }
 
@@ -1203,12 +1203,12 @@ export class NationStructureBehavior implements NukeFund {
     return BigInt(Math.floor(Number(excess) * left));
   }
 
-  /** Gold beyond the nuke reserves and the starting gold not released yet. */
-  private spendableGold(): Gold {
+  /** Gold beyond the nuke reserves and the starting gold not released yet, for a `type` if that is what it saves for. */
+  private spendableGold(type?: UnitType): Gold {
     let kept = this.nukeReserve();
     const unreleased = this.unreleasedStartingGold();
     if (unreleased > kept) kept = unreleased;
-    const fund = this.nukeFund();
+    const fund = type === this.savings.goal() ? 0n : this.nukeFund();
     if (fund > kept) kept = fund;
     return this.player.gold() - kept;
   }
@@ -1216,6 +1216,10 @@ export class NationStructureBehavior implements NukeFund {
   /** Gold set aside for what the nation saves up for. */
   nukeFund(): Gold {
     return this.savings.nukeFund();
+  }
+
+  keptFromBombs(): Gold {
+    return this.savings.keptFromBombs();
   }
 
   spendNukeFund(cost: Gold): void {

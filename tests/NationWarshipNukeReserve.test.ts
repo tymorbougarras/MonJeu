@@ -44,7 +44,11 @@ describe("Nation warships keep gold for nukes", () => {
       game,
       nation,
       new NationEmojiBehavior(random, game, nation),
-      { nukeFund: () => kept, spendNukeFund: () => {} },
+      {
+        nukeFund: () => kept,
+        keptFromBombs: () => kept,
+        spendNukeFund: () => {},
+      },
     );
     const spy = vi.spyOn(game, "addExecution");
     const ordered = () =>

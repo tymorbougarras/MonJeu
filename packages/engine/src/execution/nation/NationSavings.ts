@@ -9,7 +9,7 @@ import { z } from "zod";
 import { Game, Player } from "../../game/Game";
 import { UnitTypeSchema } from "../../snapshot/CommonSchemas";
 import { navalGoals } from "./NationNavalGoals";
-import type { NukeFund } from "./NationUtils";
+import { incomePerMinute, type NukeFund } from "./NationUtils";
 
 /** Something dear a nation puts gold aside for. */
 export interface SavingGoal {
@@ -38,8 +38,10 @@ export const RUNAWAY_NUKE_FUND_SHARE: Record<Difficulty, number> = {
 /** The goal that stands for bombs in general, saved up for by NationStructureBehavior. */
 const BOMBS = UnitType.AtomBomb;
 const BOMBS_WEIGHT = 2;
-/** Until its first silo stands, bombs come first: rich nations have so many other goals that they'd get none. */
-const FIRST_SILO_WEIGHT = 8;
+/** Cities it has before it thinks of a silo. */
+const CITIES_BEFORE_SILO = 3;
+/** A first silo that takes longer than this many minutes of income to pay for waits. */
+const SILO_REACH_MINUTES = 10;
 
 /** Ticks after which a nation thinks again about what it saves for. */
 const GOAL_TICKS = 10 * 600;
@@ -52,10 +54,11 @@ const HEAVY_ATTACK_RATIO = 0.5;
 
 /**
  * What a nation saves up for. It has ONE goal at a time: the bombs for a
- * runaway leader before anything else, else one drawn among the ships and
- * planes it wants (NationNavalGoals) and, once the endgame is near, the
- * bombs. While a goal holds, a share of the income goes to it, and whoever
- * spends the nation's gold asks budget() how much of it is theirs.
+ * runaway leader before anything else, then its first missile silo once the
+ * endgame is near, else one drawn among the ships and planes it wants
+ * (NationNavalGoals) and more bombs. While a goal holds, a share of the
+ * income goes to it, and whoever spends the nation's gold asks budget() how
+ * much of it is theirs: without that, a rich nation's fleet takes it all.
  */
 export class NationSavings implements NukeFund {
   private goalType: UnitType | null = null;
@@ -100,8 +103,14 @@ export class NationSavings implements NukeFund {
     return (
       this.goalType === null ||
       this.goalType === BOMBS ||
-      this.goalType === UnitType.HydrogenBomb
+      this.goalType === UnitType.HydrogenBomb ||
+      this.goalType === UnitType.MissileSilo
     );
+  }
+
+  /** The gold its bombs leave alone: what is set aside for something else, or for the leader. */
+  keptFromBombs(): Gold {
+    return this.goalType === BOMBS ? 0n : this.nukeFund();
   }
 
   /** The gold it may spend on `type`: all of it for its goal, else what isn't set aside. */
@@ -189,17 +198,46 @@ export class NationSavings implements NukeFund {
     this.fund = fund > gold ? gold : fund;
   }
 
-  /** Keeps the goal it has while it stands, else draws one. Returns its price, 0 for none or for bombs. */
+  /** The price of the first silo, 0 when it has one, can't use one or can't pay for one in good time. */
+  private firstSilo(): Gold {
+    const { game, player } = this;
+    const config = game.config();
+    if (
+      player.unitsOwned(UnitType.MissileSilo) > 0 ||
+      config.isUnitDisabled(UnitType.MissileSilo) ||
+      config.isUnitDisabled(BOMBS) ||
+      (player.unitsOwned(UnitType.City) < CITIES_BEFORE_SILO &&
+        !config.isUnitDisabled(UnitType.City))
+    ) {
+      return 0n;
+    }
+    const price = this.price(UnitType.MissileSilo);
+    const reach = incomePerMinute(game, player) * SILO_REACH_MINUTES;
+    return Number(price) <= reach ? price : 0n;
+  }
+
+  private price(type: UnitType): Gold {
+    return this.game.unitInfo(type).cost(this.game, this.player);
+  }
+
+  /** Keeps the goal it has while it stands, else draws one. Returns its price, 0 for none. */
   private pickGoal(bombsSoon: boolean): Gold {
+    const silo = bombsSoon ? this.firstSilo() : 0n;
+    if (silo > 0n) {
+      if (this.goalType !== UnitType.MissileSilo) {
+        this.goalType = UnitType.MissileSilo;
+        this.goalSince = this.game.ticks();
+      }
+      return silo;
+    }
     const goals = navalGoals(this.game, this.player);
     if (goals.length === 0) {
       this.goalType = null;
       return 0n;
     }
-    if (bombsSoon) {
-      const armed = this.player.unitsOwned(UnitType.MissileSilo) > 0;
-      const weight = armed ? BOMBS_WEIGHT : FIRST_SILO_WEIGHT;
-      goals.push({ type: BOMBS, price: 0n, weight });
+    if (bombsSoon && this.player.unitsOwned(UnitType.MissileSilo) > 0) {
+      const price = this.price(BOMBS);
+      goals.push({ type: BOMBS, price, weight: BOMBS_WEIGHT });
     }
     const now = this.game.ticks();
     const held = goals.find((g) => g.type === this.goalType);
