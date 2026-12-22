@@ -1594,6 +1594,9 @@ export class SinglePlayerModal extends BaseModal {
           ? `Starting single player game with map: ${GameMapType[this.selectedMap as keyof typeof GameMapType]}${this.useRandomMap ? " (Randomly selected)" : ""}`
           : `Starting single player game on custom map ${custom.customMap.id} v${custom.customMap.version}`,
       );
+      // Started before the map's manifest arrived: 0 nations means "not
+      // counted yet" here, not "none".
+      if (this.defaultNationCount === 0) await this.loadNationCount();
       const clientID = generateID();
       const gameID = generateSingleplayerGameID();
       return {
@@ -1634,10 +1637,11 @@ export class SinglePlayerModal extends BaseModal {
             disabledUnits: this.disabledUnits.filter((unit): unit is UnitType =>
               Object.values(UnitType).includes(unit),
             ),
-            nations: sliderToNationsConfig(
-              this.nations,
-              this.defaultNationCount,
-            ),
+            // Still not counted (the manifest failed to load): the map's own.
+            nations:
+              this.defaultNationCount === 0
+                ? "default"
+                : sliderToNationsConfig(this.nations, this.defaultNationCount),
             ...(this.goldMultiplier && this.goldMultiplierValue
               ? { goldMultiplier: this.goldMultiplierValue }
               : {}),

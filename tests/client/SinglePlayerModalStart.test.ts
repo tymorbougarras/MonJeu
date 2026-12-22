@@ -19,6 +19,7 @@ vi.mock("../../src/client/TerrainMapFileLoader", () => ({
 // Side-effect import so the custom element registers (a type-only import
 // would be elided and createElement would return an inert element).
 import "../../src/client/SinglePlayerModal";
+import { terrainMapFileLoader } from "../../src/client/TerrainMapFileLoader";
 
 function createModal(): any {
   return document.createElement("single-player-modal") as any;
@@ -47,5 +48,44 @@ describe("SinglePlayerModal start", () => {
     const config = events[0].gameStartInfo.config;
     expect(config.playerTeams).toBe(4);
     expect(config.disabledUnits).toEqual([UnitType.Warship]);
+  });
+
+  /** Starts, and gives the config the game gets. */
+  async function startedConfig(modal: any): Promise<any> {
+    let config: any;
+    modal.addEventListener("join-lobby", (e: Event) => {
+      config = (e as CustomEvent).detail.gameStartInfo.config;
+    });
+    await modal.startGame();
+    return config;
+  }
+
+  describe("nations", () => {
+    const manifest = (load: () => Promise<unknown>) =>
+      vi
+        .mocked(terrainMapFileLoader.getMapData)
+        .mockReturnValue({ manifest: load } as any);
+
+    it("waits for the map's countries when Start is pressed before they are known", async () => {
+      let arrive!: (m: unknown) => void;
+      manifest(() => new Promise((resolve) => (arrive = resolve)));
+      const modal = createModal();
+      const started = startedConfig(modal);
+      await vi.waitFor(() => expect(arrive).toBeDefined());
+      arrive({ nations: Array(108).fill({}) });
+      expect((await started).nations).toBe("default");
+    });
+
+    it("keeps the map's countries when their list can't be read", async () => {
+      manifest(() => Promise.reject(new Error("offline")));
+      expect((await startedConfig(createModal())).nations).toBe("default");
+    });
+
+    it("still starts without any when the player asked for none", async () => {
+      const modal = createModal();
+      modal.defaultNationCount = 108;
+      modal.nations = 0;
+      expect((await startedConfig(modal)).nations).toBe("disabled");
+    });
   });
 });
