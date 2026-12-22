@@ -20,6 +20,7 @@ async function mount(resumedFromSave: boolean) {
     doomsdayClockConfig: () => ({ enabled: false }),
     overtimeConfig: () => ({ enabled: false, startMinutes: 0 }),
     isReplay: () => false,
+    seasons: () => false,
     listed: false,
   };
   const el = document.createElement("game-right-sidebar") as TestSidebar;

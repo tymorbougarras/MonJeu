@@ -296,12 +296,14 @@ function mirvRival(game: Game, player: Player): Player | null {
   const sparesPeople =
     difficulty === Difficulty.Easy || difficulty === Difficulty.Medium;
   const minTiles = player.numTilesOwned() * RIVAL_MIN_TILE_RATIO;
+  // Who is near is known already; whether we touch takes a walk along the border
+  const near = player.nearby();
   let best: Player | null = null;
   for (const p of validMirvTargets(game, player)) {
     if (sparesPeople && p.type() === PlayerType.Human) continue;
     if (player.isPeacefulWith(p) || p.numTilesOwned() < minTiles) continue;
     if (best !== null && p.numTilesOwned() <= best.numTilesOwned()) continue;
-    if (player.sharesBorderWith(p)) best = p;
+    if (near.includes(p) && player.sharesBorderWith(p)) best = p;
   }
   return best;
 }

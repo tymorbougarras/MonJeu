@@ -148,6 +148,38 @@ describe("What nations save up for", () => {
     );
   });
 
+  // Redrawn after ten minutes, the gold set aside went to the next ship.
+  it("goes on with a hydrogen bomb once well under way", async () => {
+    const { game, nation, savings } = await start(Difficulty.Hard, [carrier]);
+    nation.buildUnit(UnitType.MissileSilo, game.ref(20, 20), {});
+    vi.spyOn(nation, "goldEarned").mockReturnValue(200_000_000n);
+    nation.addGold(5_000_000n);
+    const ticks = vi.spyOn(game, "ticks");
+    /** What it saves for in the next hours, with this much aside for one. */
+    const goals = (fund: bigint) => {
+      savings.restore({
+        goalType: UnitType.HydrogenBomb,
+        goalSince: 0,
+        fund,
+        forLeader: false,
+        earned: nation.goldEarned(),
+      });
+      const seen = new Set<UnitType | null>();
+      for (let i = 1; i <= 30; i++) {
+        ticks.mockReturnValue(i * 6000);
+        savings.update(0n, true);
+        seen.add(savings.goal());
+      }
+      return seen;
+    };
+    expect(goals(900_000n)).toContain(UnitType.AircraftCarrier);
+    expect(goals(1_100_000n)).toEqual(new Set([UnitType.HydrogenBomb]));
+    expect(savings.nukeFund()).toBe(1_100_000n);
+    // All paid and still not launched: nothing is worth one.
+    nation.addGold(1_000_000n);
+    expect(goals(6_000_000n)).toContain(UnitType.AircraftCarrier);
+  });
+
   it("saves for its first SAM launcher once an enemy can send bombs, and only the first", async () => {
     const { game, nation, savings } = await start(Difficulty.Medium, [carrier]);
     for (let i = 0; i < 5; i++) {
@@ -364,6 +396,77 @@ describe("What nations save up for", () => {
     expect(savings.budget(UnitType.AircraftCarrier)).toBe(800_000n);
   });
 
+  // At a few hundred thousand a minute, the leader's 6M took the whole game.
+  it.each([
+    [Difficulty.Medium, 1_400_000n, false],
+    [Difficulty.Medium, 1_600_000n, true],
+    [Difficulty.Hard, 400_000n, false],
+    [Difficulty.Impossible, 400_000n, false],
+    [Difficulty.Impossible, 1_600_000n, true],
+  ])(
+    "%s, earning %i a minute, saves for a hydrogen bomb at the leader and nothing else: %s",
+    async (difficulty, rate, hydrogen) => {
+      const { game, nation, savings } = await start(difficulty, [carrier]);
+      // The one it saves for on its own account, for anyone.
+      vi.spyOn(
+        savings as unknown as { hydrogenBomb: () => null },
+        "hydrogenBomb",
+      ).mockReturnValue(null);
+      nation.buildUnit(UnitType.MissileSilo, game.ref(20, 20), {});
+      const ticks = vi.spyOn(game, "ticks");
+      const earned = vi.spyOn(nation, "goldEarned");
+      const seen = new Set<UnitType | null>();
+      for (let now = 6000; now <= 30 * 6000; now += 6000) {
+        ticks.mockReturnValue(now);
+        earned.mockReturnValue((rate * BigInt(now)) / 1200n);
+        savings.update(6_000_000n, true);
+        seen.add(savings.goal());
+      }
+      expect(seen).toEqual(
+        new Set(
+          hydrogen
+            ? [UnitType.HydrogenBomb]
+            : [UnitType.AtomBomb, UnitType.AircraftCarrier],
+        ),
+      );
+      // Atom bombs at the leader have the fund to themselves meanwhile.
+      if (savings.goal() !== UnitType.AtomBomb) return;
+      expect(savings.keptFromBombs(UnitType.AtomBomb, true)).toBe(0n);
+    },
+  );
+
+  it("saves for atom bombs at the leader even when it wants nothing else", async () => {
+    const { game, nation, savings } = await start(Difficulty.Medium, []);
+    nation.buildUnit(UnitType.MissileSilo, game.ref(20, 20), {});
+    savings.update(0n, true);
+    expect(savings.goal()).toBeNull();
+    savings.update(6_000_000n, true);
+    expect(savings.goal()).toBe(UnitType.AtomBomb);
+  });
+
+  it.each([UnitType.AircraftCarrier, UnitType.SAMLauncher] as const)(
+    "a runaway leader doesn't make it drop a %s it has begun to pay for",
+    async (goalType) => {
+      const { game, nation, savings } = await start(Difficulty.Hard, [carrier]);
+      for (let i = 0; i < 5; i++) {
+        nation.buildUnit(UnitType.City, game.ref(10, 5 + 11 * i), {});
+      }
+      nation.buildUnit(UnitType.MissileSilo, game.ref(30, 20), {});
+      const enemy = game.player("enemy_id");
+      enemy.conquer(game.ref(80, 80));
+      enemy.buildUnit(UnitType.MissileSilo, game.ref(80, 80), {});
+      nation.addGold(20_000_000n);
+      const price = game.unitInfo(goalType).cost(game, nation);
+      const goalAfter = (fund: bigint) => {
+        savings.restore({ goalType, goalSince: 0, fund, earned: null });
+        savings.update(6_000_000n, true);
+        return savings.goal();
+      };
+      expect(goalAfter(price / 7n)).toBe(UnitType.HydrogenBomb);
+      expect(goalAfter(price / 5n)).toBe(goalType);
+    },
+  );
+
   it("spends everything under a heavy attack, and sets nothing more aside", async () => {
     const { nation, savings } = await start(Difficulty.Medium, [carrier]);
     nation.addGold(1_000_000n);
@@ -465,10 +568,50 @@ describe("Saving up for a MIRV", () => {
     expect(goals()).not.toContain(UnitType.MIRV);
   });
 
+  it.each([
+    [Difficulty.Easy, 600_000n],
+    [Difficulty.Medium, 600_000n],
+    [Difficulty.Hard, 700_000n],
+    [Difficulty.Impossible, 750_000n],
+  ])("%s sets %i of each million aside for it", async (difficulty, share) => {
+    const { game, nation } = await late(difficulty, 2_500_000n);
+    const savings = new NationSavings(new PseudoRandom(1), game, nation);
+    const earned = nation.goldEarned();
+    savings.restore({
+      goalType: UnitType.MIRV,
+      goalSince: game.ticks(),
+      fund: 3_000_000n,
+      forLeader: false,
+      earned,
+    });
+    nation.addGold(20_000_000n);
+    vi.mocked(nation.goldEarned).mockReturnValue(earned + 1_000_000n);
+    savings.update(0n, true);
+    expect(savings.goal()).toBe(UnitType.MIRV);
+    expect(savings.nukeFund()).toBe(3_000_000n + share);
+  });
+
   it("not without someone to launch it at", async () => {
     const { nation, rival, goals } = await late(Difficulty.Medium, 2_500_000n);
     vi.spyOn(nation, "isFriendly").mockImplementation((p) => p === rival);
     expect(goals()).not.toContain(UnitType.MIRV);
+  });
+
+  it("goes by its last look at who it could hit for fifteen seconds, saved games too", async () => {
+    const { game, nation, rival } = await late(Difficulty.Medium, 2_500_000n);
+    const savings = new NationSavings(new PseudoRandom(1), game, nation);
+    expect(savings["seesMirvTarget"]()).toBe(true);
+    vi.spyOn(nation, "isFriendly").mockImplementation((p) => p === rival);
+    vi.mocked(game.ticks).mockReturnValue(40 * 600 + 149);
+    const restored = new NationSavings(new PseudoRandom(1), game, nation);
+    restored.restore(NationSavingsSchema.parse(savings.state()));
+    for (const s of [savings, restored]) {
+      expect(s["seesMirvTarget"]()).toBe(true);
+    }
+    vi.mocked(game.ticks).mockReturnValue(40 * 600 + 150);
+    for (const s of [savings, restored]) {
+      expect(s["seesMirvTarget"]()).toBe(false);
+    }
   });
 
   it("goes on with it once well under way, even past a runaway leader", async () => {
@@ -496,5 +639,60 @@ describe("Saving up for a MIRV", () => {
     });
     expect(savings.waitsFor(UnitType.MIRV)).toBe(false);
     expect(savings.goal()).toBeNull();
+  });
+
+  /** A great nation of Hard with 9M of its 10M set aside for a MIRV. */
+  async function wellUnderWay() {
+    const setup = await late(Difficulty.Hard, 2_500_000n);
+    const { game, nation } = setup;
+    const structures = new NationStructureBehavior(
+      new PseudoRandom(1),
+      game,
+      nation,
+    );
+    const { savings } = structures;
+    savings.restore({
+      goalType: UnitType.MIRV,
+      goalSince: 0,
+      fund: 9_000_000n,
+      forLeader: false,
+      earned: nation.goldEarned(),
+    });
+    nation.addGold(10_000_000n);
+    /** What it saves for this long after. */
+    const after = (minutes: number) => {
+      vi.mocked(game.ticks).mockReturnValue((40 + minutes) * 600);
+      savings.update(0n, true);
+      return savings.goal();
+    };
+    return { ...setup, structures, savings, after };
+  }
+
+  it("goes on with it for ten minutes with nobody in sight, no longer", async () => {
+    const { nation, rival, savings, after } = await wellUnderWay();
+    expect(after(0)).toBe(UnitType.MIRV);
+    vi.spyOn(nation, "isFriendly").mockImplementation((p) => p === rival);
+    expect(after(9)).toBe(UnitType.MIRV);
+    expect(savings.nukeFund()).toBe(9_000_000n);
+    expect(after(10)).not.toBe(UnitType.MIRV);
+  });
+
+  // The next goal was a silo, and all beyond its price went to anything.
+  it("pays for another silo out of it when it loses its last one", async () => {
+    const { game, nation, structures, savings, after } = await wellUnderWay();
+    for (let i = 0; i < 5; i++) {
+      nation.buildUnit(UnitType.City, game.ref(30, 5 + 11 * i), {});
+    }
+    nation.addGold(10_000_000n - nation.gold());
+    expect(after(0)).toBe(UnitType.MIRV);
+    nation.units(UnitType.MissileSilo).forEach((silo) => silo.delete());
+    expect(after(1)).toBe(UnitType.MIRV);
+    expect(savings.budget(UnitType.City)).toBe(1_000_000n);
+    expect(savings.budget(UnitType.MissileSilo)).toBe(10_000_000n);
+    expect(structures["maybeSpawnStructure"](UnitType.MissileSilo)).toBe(true);
+    for (let i = 0; i < 5; i++) game.executeNextTick();
+    expect(nation.unitsOwned(UnitType.MissileSilo)).toBe(1);
+    expect(savings.budget(UnitType.MissileSilo)).toBeLessThan(1_000_000n);
+    expect(after(12)).toBe(UnitType.MIRV);
   });
 });

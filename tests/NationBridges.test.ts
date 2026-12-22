@@ -10,8 +10,12 @@ import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { ConstructionExecution } from "@sovnation/engine/execution/ConstructionExecution";
+import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";
 import { NationBridges } from "@sovnation/engine/execution/nation/NationBridges";
+import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
 import { NationEmp } from "@sovnation/engine/execution/nation/NationEmp";
+import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
+import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
 import { PlayerExecution } from "@sovnation/engine/execution/PlayerExecution";
 import { armyField } from "@sovnation/engine/game/ArmyField";
 import { Attack, Game, Player, Unit } from "@sovnation/engine/game/Game";
@@ -112,6 +116,35 @@ describe.each(LEVELS)("a nation of level %s", (difficulty) => {
     game.addExecution(new AttackExecution(20_000, nation, foe.id()));
     executeTicks(game, 3);
     expect(bridges.justOpenedTo()).toEqual([]);
+  });
+
+  test("a crossing it takes to by chance goes by a bridge too", async () => {
+    await start(difficulty, PlayerType.Nation);
+    const random = new PseudoRandom(3);
+    vi.spyOn(random, "chance").mockImplementation(() => true);
+    const emoji = new NationEmojiBehavior(random, game, nation);
+    const attacks = new NationAttackBehavior(
+      random,
+      game,
+      nation,
+      0,
+      0,
+      0,
+      new NationStance(random, game, nation),
+      emoji,
+      new NationWarshipBehavior(random, game, nation, emoji),
+    );
+    // Too wide a water for the two to count as neighbours.
+    expect(nation.nearby()).not.toContain(foe);
+    const boats = () => nation.units(UnitType.TransportShip);
+    // It points at places by chance, some of them too far inland to land at.
+    for (let i = 0; i < 20 && mine().length + boats().length === 0; i++) {
+      attacks.maybeAttack(mind());
+      executeTicks(game, 3);
+    }
+    expect(boats()).toEqual([]);
+    expect(mine()).toHaveLength(1);
+    expect(game.owner(mine()[0].targetTile()!)).toBe(foe);
   });
 
   test("sends boats when it can't pay, or against a tribe", async () => {

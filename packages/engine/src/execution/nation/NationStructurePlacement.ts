@@ -5,11 +5,16 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { isFarmland } from "@sovnation/engine-lib/game/Climate";
+import {
+  isResourceType,
+  RESOURCE_TYPES,
+} from "@sovnation/engine-lib/game/Resources";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { assertNever } from "@sovnation/engine-lib/Util";
 import { Game, Player, Unit } from "../../game/Game";
 import { Cluster } from "../../game/TrainStation";
 import { nearestTileDist, nearestTileDistCapped } from "../Util";
+import { drownsEveryYear, portWorth } from "./NationSeasons";
 import { randTerritoryTileArray } from "./NationUtils";
 
 /**
@@ -20,6 +25,24 @@ import { randTerritoryTileArray } from "./NationUtils";
 const MIN_PORT_WATER_COMPONENT_SIZE = 3000;
 
 const SAM_NEAR_SAMPLE_ATTEMPTS = 100;
+
+/** Structures a nation wants under SAM cover; a farm is too cheap to draw one away. */
+export const SAM_PROTECTED_TYPES: readonly UnitType[] = [
+  UnitType.City,
+  UnitType.Factory,
+  UnitType.MissileSilo,
+  UnitType.Port,
+  UnitType.Airport,
+  ...RESOURCE_TYPES,
+];
+
+/** What a structure under a SAM is worth, in levels: a resource site earns more than a small city. */
+export function samWorth(unit: Unit): number {
+  return unit.level() * (isResourceType(unit.type()) ? 2 : 1);
+}
+
+/** The distance to the nearest other port, for the first one (tiles) */
+const NO_OTHER_PORT = 1_000_000;
 
 interface ReachableStation {
   tile: TileRef;
@@ -198,6 +221,7 @@ export class NationStructurePlacement {
         nearestTileDistCapped(game, borderTiles, tile, borderSpacing),
         borderSpacing,
       );
+      if (farmland && drownsEveryYear(game, tile)) w -= structureSpacing;
       const others = new Set(otherTiles);
       others.delete(tile);
       const d = nearestTileDist(game, others, tile);
@@ -253,7 +277,10 @@ export class NationStructurePlacement {
       const otherTiles: Set<TileRef> = new Set(otherUnits.map((u) => u.tile()));
       otherTiles.delete(tile);
       const closestOtherDist = nearestTileDist(game, otherTiles, tile);
-      w += closestOtherDist;
+      w += Math.min(closestOtherDist, NO_OTHER_PORT);
+
+      // Prefer one the winter never shuts
+      w *= portWorth(game, tile);
 
       return w;
     };
@@ -553,18 +580,12 @@ export class NationStructurePlacement {
       );
 
     const protectEntries: { tile: TileRef; weight: number }[] = [];
-    for (const unit of player.units()) {
-      switch (unit.type()) {
-        case UnitType.City:
-        case UnitType.Factory:
-        case UnitType.MissileSilo:
-        case UnitType.Port:
-          if (weightByLevel && coveredBySam(unit.tile())) break;
-          protectEntries.push({
-            tile: unit.tile(),
-            weight: weightByLevel ? unit.level() : 1,
-          });
-      }
+    for (const unit of player.units(SAM_PROTECTED_TYPES)) {
+      if (weightByLevel && coveredBySam(unit.tile())) continue;
+      protectEntries.push({
+        tile: unit.tile(),
+        weight: weightByLevel ? samWorth(unit) : 1,
+      });
     }
     const range = game.config().defaultSamRange();
     const rangeSquared = range * range;

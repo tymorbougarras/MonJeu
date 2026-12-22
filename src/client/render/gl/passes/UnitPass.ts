@@ -24,6 +24,7 @@ import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import type { Config } from "@sovnation/engine-lib/configuration/Config";
 import { CARRIER_SERVICE_HEALTH } from "@sovnation/engine-lib/game/Balance";
 import { assetUrl } from "@sovnation/shared/AssetUrls";
+import { moversOf } from "../../frame/UnitStates";
 import type { RendererConfig, UnitState } from "../../types";
 import {
   TrainType,
@@ -515,7 +516,7 @@ export class UnitPass {
     const wakes: Wake[] = [];
     const zoom = this.zoom / displayDpr();
 
-    for (const unit of units.values()) {
+    for (const unit of moversOf(units)) {
       if (!unit.isActive || unit.waitTicks > 0) continue;
 
       let atlasIdx = this.typeToAtlasCol.get(unit.unitType);

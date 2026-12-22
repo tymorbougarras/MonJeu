@@ -32,16 +32,21 @@ import {
   mirvPatience,
   mirvSaveUpTarget,
 } from "./NationMIRVBehavior";
+import { NationModernBehavior } from "./NationModernBehavior";
 import { isMajorNation } from "./NationNavalGoals";
 import type { NukeType } from "./NationNukePlanning";
-import { resourceOffers, wantedResourceSite } from "./NationResources";
+import { wantedResourceSite } from "./NationResources";
 import {
   NationSavings,
   NationSavingsSchema,
   RUNAWAY_NUKE_FUND_SHARE,
   SAM_RATIO_BY_DIFFICULTY,
 } from "./NationSavings";
-import { NationStructurePlacement } from "./NationStructurePlacement";
+import {
+  NationStructurePlacement,
+  SAM_PROTECTED_TYPES,
+  samWorth,
+} from "./NationStructurePlacement";
 import {
   hasHighStartingGold,
   isSaveUpWithinReach,
@@ -83,9 +88,10 @@ const AIRPORT_RATIO_BY_DIFFICULTY: Record<Difficulty, number> = {
 };
 
 /**
- * Airport levels the biggest nations want, however few cities they have: an
+ * Airports the biggest nations want, however few cities they have: an
  * airborne assault leaves from two bases, and on Easy hardly anyone but the
- * player owned the twenty cities that the ratio asks for.
+ * player owned the twenty cities that the ratio asks for. Elsewhere those
+ * with the cities for it have them.
  */
 const MAJOR_NATION_AIRPORTS: Record<Difficulty, number> = {
   [Difficulty.Easy]: 2,
@@ -159,21 +165,17 @@ const INCOME_STRUCTURE_SAVING_WEIGHT: Record<Difficulty, number> = {
   [Difficulty.Impossible]: 0.4,
 };
 
-/** Factory ratio multiplier when the nation has coastal tiles, keyed by difficulty */
+/**
+ * Factory ratio multiplier when the nation has coastal tiles, keyed by
+ * difficulty: the first factory comes with 5 cities on Easy, else 3. Easy
+ * nations have four or so: with one each, they earned 15 to 20 % more.
+ */
 const FACTORY_COASTAL_RATIO_MULTIPLIER: Record<Difficulty, number> = {
   [Difficulty.Easy]: 0.33,
   [Difficulty.Medium]: 0.45,
   [Difficulty.Hard]: 0.55,
   [Difficulty.Impossible]: 0.6,
 };
-
-/** Structures a nation wants under SAM cover */
-const SAM_PROTECTED_TYPES: readonly UnitType[] = [
-  UnitType.City,
-  UnitType.Factory,
-  UnitType.MissileSilo,
-  UnitType.Port,
-];
 
 /** Percent chance to upgrade a SAM instead of building one when SAMs already cover every structure */
 const SAM_UPGRADE_WHEN_COVERED_CHANCE: Record<Difficulty, number> = {
@@ -182,9 +184,6 @@ const SAM_UPGRADE_WHEN_COVERED_CHANCE: Record<Difficulty, number> = {
   [Difficulty.Hard]: 100,
   [Difficulty.Impossible]: 100,
 };
-
-/** Lowest SAM level whose range beats a hydrogen bomb's blast radius */
-const SAM_HYDRO_PROOF_LEVEL = 5;
 
 /** Spare gold beyond the save-up target from which Hard & Impossible also cover land without structures with SAMs */
 const SAM_LAND_COVER_SPARE_GOLD = 30_000_000n;
@@ -398,9 +397,9 @@ export class NationStructureBehavior implements NukeFund {
       if (this.tryBuildDefensePost()) {
         return true;
       }
-      // If the attack threshold is met, block other structures even when
-      // placement failed (no tile found / can't afford).
-      if (this.defensePostNeeded()) {
+      // A post it can't afford yet comes before the other structures. The
+      // rest of a war stops none of them: posts stand, or find no room.
+      if (this.isSavingForDefensePost()) {
         return false;
       }
     }
@@ -433,16 +432,52 @@ export class NationStructureBehavior implements NukeFund {
     if (single && !this.random.chance(difficulty === Difficulty.Easy ? 5 : 2))
       return false;
 
+    const due = this.dueDefensePost();
+    if (due === null) return false;
+    return this.buildDefensePostBehind(due.front, due.minDist, due.maxDist);
+  }
+
+  /**
+   * From Medium up: whether a post is due behind an attack front and has a
+   * place there, but not the gold yet; on Medium, which lets one chance in two
+   * go by, also when the gold is there: another building would take it.
+   */
+  private isSavingForDefensePost(): boolean {
+    const { difficulty } = this.game.config().gameConfig();
+    if (difficulty === Difficulty.Easy) return false;
+    if (
+      difficulty !== Difficulty.Medium &&
+      this.player.gold() >= this.cost(UnitType.DefensePost)
+    ) {
+      return false;
+    }
+    const due = this.dueDefensePost();
+    return (
+      due !== null &&
+      this.findDefensePostTile(due.front, due.minDist, due.maxDist) !== null
+    );
+  }
+
+  /** Where the next post against the attacks under way goes, null while none is due. */
+  private dueDefensePost(): {
+    front: TileRef[];
+    minDist: number;
+    maxDist: number;
+  } | null {
+    const { difficulty } = this.game.config().gameConfig();
+    const single =
+      difficulty === Difficulty.Easy || difficulty === Difficulty.Medium;
+
     const player = this.player;
     const attacks = player.incomingAttacks();
-    if (attacks.length === 0) return false;
+    if (attacks.length === 0) return null;
 
     const ourTroops = player.troops();
-    if (ourTroops <= 0) return false;
+    if (ourTroops <= 0) return null;
 
     const incomingTroops = attacks.reduce((sum, a) => sum + a.troops(), 0);
     const ratio = incomingTroops / ourTroops;
-    if (ratio < UNDER_ATTACK_THREAT_RATIO) return false;
+    if (ratio < UNDER_ATTACK_THREAT_RATIO) return null;
 
     let allowed: number;
     if (single) {
@@ -461,13 +496,10 @@ export class NationStructureBehavior implements NukeFund {
         DEFENSE_POST_FRONT_DIST_PER_RATIO * scaledRatio);
     const maxDist = minDist + range * DEFENSE_POST_FRONT_BAND;
 
-    const frontTiles = this.getAttackFrontTiles(attacks);
-    if (
-      this.countDefensePostsNearFront(frontTiles, maxDist, allowed) >= allowed
-    )
-      return false;
-
-    return this.buildDefensePostBehind(frontTiles, minDist, maxDist);
+    const front = this.getAttackFrontTiles(attacks);
+    if (this.countDefensePostsNearFront(front, maxDist, allowed) >= allowed)
+      return null;
+    return { front, minDist, maxDist };
   }
 
   /**
@@ -536,17 +568,6 @@ export class NationStructureBehavior implements NukeFund {
       new ConstructionExecution(player, UnitType.DefensePost, tile),
     );
     return true;
-  }
-
-  private defensePostNeeded(): boolean {
-    const { difficulty } = this.game.config().gameConfig();
-    if (difficulty === Difficulty.Easy) return false;
-    const attacks = this.player.incomingAttacks();
-    if (attacks.length === 0) return false;
-    const ourTroops = this.player.troops();
-    if (ourTroops <= 0) return false;
-    const incomingTroops = attacks.reduce((sum, a) => sum + a.troops(), 0);
-    return incomingTroops / ourTroops >= UNDER_ATTACK_THREAT_RATIO;
   }
 
   /**
@@ -671,7 +692,7 @@ export class NationStructureBehavior implements NukeFund {
         if (nearestSquared < minSquared) break;
       }
       if (nearestSquared < minSquared || nearestSquared > maxSquared) continue;
-      if (!player.canBuild(UnitType.DefensePost, t)) continue;
+      if (!player.canBuild(UnitType.DefensePost, t, null, true)) continue;
       return t;
     }
     return null;
@@ -800,9 +821,39 @@ export class NationStructureBehavior implements NukeFund {
       return true;
     }
 
-    // A resource site pays its price back in minutes: the gold waits for it
-    if (this.isSavingForResourceSite()) {
-      return false;
+    // A port the enemy's ships come for: its battery first, on Hard & Impossible
+    const guarded = new NationModernBehavior(
+      this.random,
+      this.game,
+      this.player,
+      this.savings,
+    ).guardPorts();
+    if (guarded !== null) return guarded;
+
+    // A resource site pays its price back in minutes: the gold waits for it,
+    // and buys it before anything else (not on Easy: NationModernBehavior)
+    const site =
+      difficulty === Difficulty.Easy
+        ? null
+        : wantedResourceSite(this.game, this.player);
+    if (site !== null) {
+      // The first silo or SAM launcher, or the silo its MIRV would leave from,
+      // comes before it once its gold is set aside: waiting for the site would
+      // keep that gold idle
+      for (const type of [UnitType.MissileSilo, UnitType.SAMLauncher]) {
+        if (
+          this.savings.paysFor(type) &&
+          this.usesStructure(type, hasCoastalTiles) &&
+          this.maybeSpawnStructure(type)
+        ) {
+          return true;
+        }
+      }
+      if (this.savings.budget(site.type) < site.cost) return false;
+      this.game.addExecution(
+        new ConstructionExecution(this.player, site.type, site.tile),
+      );
+      return true;
     }
 
     // Build order for non-city structures (priority order)
@@ -821,7 +872,8 @@ export class NationStructureBehavior implements NukeFund {
       }
 
       if (
-        this.shouldBuildStructure(structureType, cityCount, hasCoastalTiles)
+        this.shouldBuildStructure(structureType, cityCount, hasCoastalTiles) &&
+        (structureType !== UnitType.SAMLauncher || this.bombsThreaten())
       ) {
         if (this.maybeSpawnStructure(structureType)) {
           return true;
@@ -836,20 +888,16 @@ export class NationStructureBehavior implements NukeFund {
     return false;
   }
 
-  /** Whether a resource site on our land is worth more than what we'd buy now (NationModernBehavior buys it). */
-  private isSavingForResourceSite(): boolean {
-    const beyondUs = ({ type, cost }: { type: UnitType; cost: Gold }) =>
-      this.savings.budget(type) < cost;
-    const offers = resourceOffers(this.game, this.player);
-    if (!offers.some(beyondUs)) return false;
-    const site = wantedResourceSite(this.game, this.player, offers);
-    return site !== null && beyondUs(site);
-  }
-
-  /** Whether the structure type is enabled and of use to us: ports need a coast, silos and SAMs need nukes. */
+  /**
+   * Whether the structure type is enabled and of use to us: ports need a
+   * coast, silos and SAMs need nukes. Airports and silos wait for the
+   * endgame: until then no place would do, however long we look for one.
+   */
   private usesStructure(type: UnitType, hasCoastalTiles: boolean): boolean {
     const config = this.game.config();
     if (config.isUnitDisabled(type)) return false;
+    const seconds = this.game.elapsedGameSeconds();
+    if (config.isEndgameLocked(type, this.player, seconds)) return false;
     const nukesEnabled = NUKE_TYPES.some((t) => !config.isUnitDisabled(t));
     switch (type) {
       case UnitType.Port:
@@ -934,20 +982,13 @@ export class NationStructureBehavior implements NukeFund {
     } else {
       targetCount = Math.floor(cityCount * ratio);
     }
-    if (
-      type === UnitType.Airport &&
-      targetCount < MAJOR_NATION_AIRPORTS[difficulty] &&
-      !gameConfig.isEndgameLocked(
-        type,
-        this.player,
-        this.game.elapsedGameSeconds(),
-      ) &&
-      isMajorNation(this.game, this.player)
-    ) {
-      targetCount = MAJOR_NATION_AIRPORTS[difficulty];
-    }
-
-    return targetCount - owned;
+    const due = targetCount - owned;
+    if (type !== UnitType.Airport) return due;
+    const missing =
+      MAJOR_NATION_AIRPORTS[difficulty] - this.player.units(type).length;
+    return missing > Math.max(due, 0) && isMajorNation(this.game, this.player)
+      ? missing
+      : due;
   }
 
   private cost(type: UnitType, extraUnits: number = 0): Gold {
@@ -969,12 +1010,15 @@ export class NationStructureBehavior implements NukeFund {
     // Check if we should upgrade instead of building new; Hard & Impossible get here with a SAM only while SAM cover is missing
     const structures = this.player.units(type);
     const upgradable = game.config().unitInfo(type).upgradable === true;
+    // An airborne assault leaves from two bases, not from one twice as big
+    const secondAirport = type === UnitType.Airport && structures.length === 1;
     const samCoverMissing =
       type === UnitType.SAMLauncher && this.isHardOrImpossible();
     if (
       !samCoverMissing &&
       this.getTotalStructureDensity() > UPGRADE_DENSITY_THRESHOLD &&
-      upgradable
+      upgradable &&
+      !secondAirport
     ) {
       if (this.maybeUpgradeStructure(type, structures)) {
         return true;
@@ -1073,6 +1117,18 @@ export class NationStructureBehavior implements NukeFund {
     return (
       this.game.elapsedGameSeconds() + NUKE_SAVE_LEAD_SECONDS >=
       this.game.config().endgameOpensAtSeconds(this.player)
+    );
+  }
+
+  /**
+   * Whether others have bombs, or soon will. Long before that, a SAM launcher
+   * only takes the gold of a city or two.
+   */
+  private bombsThreaten(): boolean {
+    const { game } = this;
+    return (
+      game.elapsedGameSeconds() + NUKE_SAVE_LEAD_SECONDS >=
+        game.config().endgameMinute() * 60 || this.enemyOwnsMissileSilo()
     );
   }
 
@@ -1227,7 +1283,8 @@ export class NationStructureBehavior implements NukeFund {
     let kept = this.nukeReserve();
     const unreleased = this.unreleasedStartingGold();
     if (unreleased > kept) kept = unreleased;
-    const fund = type === this.savings.goal() ? 0n : this.nukeFund();
+    const free = type !== undefined && this.savings.paysFor(type);
+    const fund = free ? 0n : this.nukeFund();
     if (fund > kept) kept = fund;
     return this.player.gold() - kept;
   }
@@ -1241,7 +1298,7 @@ export class NationStructureBehavior implements NukeFund {
     return this.savings.keptFromBombs(type, atLeader);
   }
 
-  savesForBomb(type: NukeType): boolean {
+  savesForBomb(type: NukeType | UnitType.MIRV): boolean {
     return this.savings.savesForBomb(type);
   }
 
@@ -1379,12 +1436,24 @@ export class NationStructureBehavior implements NukeFund {
   /** Hard & Impossible first bring the SAM guarding the most structure levels up to where a hydrogen bomb can't outrange it. */
   private upgradeSam(): boolean {
     if (this.isHardOrImpossible()) {
-      const sam = this.samProtectingMost(SAM_HYDRO_PROOF_LEVEL);
+      const proof = this.hydroProofSamLevel();
+      const sam = this.samProtectingMost(proof);
       if (sam !== null) {
-        return this.upgradeStructure(sam, SAM_HYDRO_PROOF_LEVEL - sam.level());
+        return this.upgradeStructure(sam, proof - sam.level());
       }
     }
     return this.upgradeStructure(this.samProtectingMost());
+  }
+
+  /** Lowest SAM level whose range beats a hydrogen bomb's blast radius. */
+  private hydroProofSamLevel(): number {
+    const config = this.game.config();
+    const blast = config.nukeMagnitudes(UnitType.HydrogenBomb).outer;
+    let level = 1;
+    while (level < MAX_UPGRADE_AMOUNT && config.samRange(level) <= blast) {
+      level++;
+    }
+    return level;
   }
 
   private isHardOrImpossible(): boolean {
@@ -1480,7 +1549,7 @@ export class NationStructureBehavior implements NukeFund {
         if (
           game.euclideanDistSquared(unit.tile(), sam.tile()) <= rangeSquared
         ) {
-          levels += unit.level();
+          levels += samWorth(unit);
         }
       }
       if (levels > bestLevels) {
