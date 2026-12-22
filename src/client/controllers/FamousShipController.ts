@@ -7,6 +7,7 @@
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import type { EventBus } from "@sovnation/shared/EventBus";
 import type { Controller } from "../Controller";
+import { reachOf } from "../hud/PointedAt";
 import {
   AlternateViewEvent,
   MouseMoveEvent,
@@ -26,9 +27,8 @@ const OF_WAR = [
   UnitType.AircraftCarrier,
   UnitType.Submarine,
 ] as const;
-/** The pointer is on a ship within this many screen pixels, and has to stay
- *  there this long (ms), as for its zone (ReachController). */
-const ON_IT = 16;
+/** The pointer has to stay on a ship this long (ms), as for its zone
+ *  (ReachController). */
 const STAYS = 160;
 
 export class FamousShipController implements Controller {
@@ -144,12 +144,13 @@ export class FamousShipController implements Controller {
     );
     if (!game.isValidCoord(at.x, at.y)) return null;
     let best: UnitView | null = null;
-    let near = Math.max(1.5, ON_IT / Math.max(transform.scale, 1e-3));
+    let near = Infinity;
     for (const type of OF_WAR) {
+      const reach = reachOf(type, transform.scale);
       for (const u of game.units(type)) {
         const tile = u.tile();
         const d = Math.hypot(game.x(tile) - at.x, game.y(tile) - at.y);
-        if (d >= near || this.isSecret(u)) continue;
+        if (d >= Math.min(near, reach) || this.isSecret(u)) continue;
         near = d;
         best = u;
       }

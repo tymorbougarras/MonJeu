@@ -6,6 +6,7 @@ import {
   MouseMoveEvent,
   UnitSelectionEvent,
 } from "../../../src/client/InputHandler";
+import { drawnSize } from "../../../src/client/render/gl/units/UnitLooks";
 import type { FamousShip } from "../../../src/client/render/types";
 import type { Hero } from "../../../src/client/story/Chronicle";
 import type { Chronicler } from "../../../src/client/story/Chronicler";
@@ -106,6 +107,18 @@ describe("FamousShipController", () => {
     expect(s.last()).toBeNull();
     s.point(200);
     expect(s.shown).toHaveLength(2);
+  });
+
+  it("knows the ship by its bow as well as by its middle", () => {
+    const s = scene();
+    s.ship(1, 10);
+    s.heroes.set(1, { sunk: 1, transports: 0, name: null });
+    const half = drawnSize(UnitType.Warship, 20).length / 2;
+    expect(half).toBeGreaterThan(2);
+    s.point(10 + half * 0.8);
+    expect(s.last()).toMatchObject({ unit: 1 });
+    s.point(10 + half * 1.2);
+    expect(s.last()).toBeNull();
   });
 
   it("does not light up what the pointer only crosses", () => {

@@ -67,6 +67,7 @@ import {
   getPlayerIcons,
   IMAGE_ICON_KIND,
 } from "../PlayerIcons";
+import { reachOf } from "../PointedAt";
 import { wonderCard, WonderSpots } from "../WonderCard";
 import { ShowPlayerChatEvent } from "./ChatModal";
 import "./RelationSmiley";
@@ -502,7 +503,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     // From space none of them shows: only the countries do.
     const fromSpace = this.transform.onGlobe();
     this.stopped = fromSpace ? null : this.stoppedAt(worldCoord);
-    const reach = Math.max(1.5, 18 / Math.max(this.transform.scale, 1e-3));
+    const { scale } = this.transform;
     const hovered = fromSpace
       ? []
       : this.game
@@ -511,7 +512,8 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
             (u) =>
               u.isActive() &&
               !this.hiddenSub(u) &&
-              euclideanDistWorld(worldCoord, u.tile(), this.game) < reach,
+              euclideanDistWorld(worldCoord, u.tile(), this.game) <
+                reachOf(u.type(), scale),
           )
           .sort(distSortUnitWorld(worldCoord, this.game));
     if (hovered.length > 0) {
