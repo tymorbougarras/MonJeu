@@ -2659,8 +2659,8 @@
     "ends_in": "{time} left",
     "fact": {
       "bounty": "Gold for whoever takes its land",
-      "cyberattack": "Shuts down all its buildings for {seconds} s",
-      "embargo": "Nobody trades with it for {seconds} s",
+      "cyberattack": "Its buildings go dark for {seconds} s",
+      "embargo": "No trade at all for {seconds} s",
       "guerrilla": "Takes back the land you just lost",
       "mercenaries": "An army without a flag attacks for you",
       "mobilization": "More soldiers for {seconds} s, but no income"
@@ -4987,7 +4987,7 @@
       "bombers": "{count, plural, one {# bomber} other {# bombers}} on {name}",
       "bombers_detail": "There in {seconds} s",
       "bounty": "Put a bounty on {name}",
-      "bounty_detail": "{gold} gold, all paid once {tiles} tiles are taken",
+      "bounty_detail": "{gold} gold for taking {percent}% of the country",
       "cyberattack": "Cyberattack on {name}",
       "cyberattack_detail": "{gold} gold: {count, plural, one {# building} other {# buildings}} off for {seconds} s",
       "defend": "Defend this coast",
@@ -5074,9 +5074,9 @@
       "bounty": "{name}: the bounty will be posted in a few seconds.",
       "cyberattack": "{name} goes dark.",
       "defend": "{count, plural, =0 {{troops} soldiers run to this coast.} one {# ship and {troops} soldiers go to this coast.} other {# ships and {troops} soldiers go to this coast.}}",
-      "embargo": "{name} is cut off from the world.",
+      "embargo": "Embargo on {name}: trade stops.",
       "guerrilla": "Fighters rise on your lost land.",
-      "mercenaries": "They are on their way: {name} is warned.",
+      "mercenaries": "The mercenaries are on their way to {name}.",
       "mobilization": "Your cities answer the call.",
       "salvo": "The submarines surface to fire.",
       "saturation": "The missiles leave, to land together."

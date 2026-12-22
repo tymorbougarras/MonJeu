@@ -204,6 +204,7 @@ export class SovRanking extends LitElement implements Controller {
   }
 
   private row(r: Row) {
+    const hunts = this.open && this.page === "bounty";
     return html`<button
       type="button"
       class="sov-rank-row ${r.mine ? "is-me" : ""}"
@@ -224,7 +225,7 @@ export class SovRanking extends LitElement implements Controller {
       }
       <span class="sov-rank-name">${r.name}</span>
       ${
-        r.bounty > 0
+        r.bounty > 0 && !hunts
           ? html`<of-icon
               class="sov-rank-hunted"
               name="inf-bounty"
@@ -236,7 +237,7 @@ export class SovRanking extends LitElement implements Controller {
           : nothing
       }
       ${
-        this.open && this.page === "bounty"
+        hunts
           ? html`<span class="sov-rank-pct da-num" ?data-none=${r.bounty === 0}
               >${r.bounty > 0 ? renderNumber(r.bounty) : "—"}</span
             >`
@@ -262,7 +263,7 @@ export class SovRanking extends LitElement implements Controller {
           this.hunt(r);
         }}
       >
-        <of-icon name="buy" size="13"></of-icon>
+        <of-icon name="inf-bounty" size="16"></of-icon>
       </button>
     </div>`;
   }

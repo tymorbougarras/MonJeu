@@ -753,6 +753,15 @@ function influenceOf(
   };
   const aim = influenceDesk(p.game).read(orderHere(p, other, kind));
   if (aim === null) return { ...item, detail: text("influence_detail") };
+  if (aim.block === "not_a_border") {
+    // The spot is picked on the map, then.
+    return {
+      ...item,
+      note: renderNumber(aim.price),
+      detail: translateText(`influence.click.${kind}`),
+      run: () => armInfluence(ctx, kind),
+    };
+  }
   if (aim.block !== null) {
     const refusal = influenceRefusal(p.game, p.myPlayer, aim);
     return {
@@ -764,7 +773,7 @@ function influenceOf(
   return {
     ...item,
     note: kind === "bounty" ? undefined : renderNumber(aim.price),
-    detail: lineText("strikes.aim", aimDetail(kind, aim)),
+    detail: lineText("strikes.aim", aimDetail(p.game, kind, aim)),
   };
 }
 

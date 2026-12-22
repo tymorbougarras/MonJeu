@@ -363,7 +363,7 @@ export function readInfluence(
   return {
     refusal: null,
     title: { key: kind, params: { name: nameOf(game, aim.target) } },
-    detail: aimDetail(kind, aim),
+    detail: aimDetail(game, kind, aim),
     at: aim.tile,
   };
 }
@@ -374,7 +374,11 @@ function nameOf(game: GameView, smallID: number): string {
 }
 
 /** What it costs and how much of it there is. */
-export function aimDetail(kind: InfluenceKind, aim: InfluenceAim): Line {
+export function aimDetail(
+  game: GameView,
+  kind: InfluenceKind,
+  aim: InfluenceAim,
+): Line {
   const params: Line["params"] = {
     gold: renderNumber(aim.price),
     seconds: INFLUENCE_TICKS[kind] / 10,
@@ -387,6 +391,13 @@ export function aimDetail(kind: InfluenceKind, aim: InfluenceAim): Line {
     case "mobilization":
       params.troops = renderTroops(aim.size);
       break;
+    case "bounty": {
+      // The share of its land to take for the whole sum.
+      const target = game.playerBySmallID(aim.target);
+      const land = target.isPlayer() ? target.numTilesOwned() : aim.size;
+      params.percent = Math.ceil((100 * aim.size) / Math.max(1, land));
+      break;
+    }
     default:
       params.count = aim.size;
       params.tiles = renderNumber(aim.size);

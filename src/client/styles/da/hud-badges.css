@@ -117,10 +117,17 @@ effect-badge[size="small"] of-icon {
 /* Under one's own card, one square each; pointed at, it says what it does. */
 body.in-game .sov-fx-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
+  gap: 6px;
+  margin: 0;
   pointer-events: auto;
+}
+body.in-game .sov-fx-row effect-badge {
+  width: 48px;
+  height: 48px;
+}
+body.in-game .sov-fx-row effect-badge of-icon {
+  width: 24px;
+  height: 24px;
 }
 body.in-game .sov-fx {
   position: relative;
@@ -176,4 +183,9 @@ body.in-game .sov-fx-chip {
 body.in-game .sov-fx-chip b {
   font-weight: 700;
   color: var(--da-ink);
+}
+/* A card with badges is taller: it goes without the note on its land, so as
+   to stay under the build bar. */
+body.in-game .sov-hc-player:has(.sov-fx-list) ~ [data-terrain-note] {
+  display: none;
 }

@@ -3,7 +3,6 @@ import { renderNumber } from "@sovnation/engine-lib/Format";
 import { html, nothing, type TemplateResult } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { badgeClock } from "../components/EffectBadge";
-import "../components/EffectBadge";
 import type { OfIconName } from "../components/OfIcon";
 import { translateText } from "../Utils";
 import type { GameView, PlayerView } from "../view";

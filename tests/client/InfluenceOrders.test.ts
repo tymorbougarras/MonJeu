@@ -57,6 +57,7 @@ function viewOf(p: Player): PlayerView {
       type: () => p.type(),
       isPlayer: () => true,
       isAlive: () => p.isAlive(),
+      numTilesOwned: () => p.numTilesOwned(),
       displayName: () => p.id(),
       gold: () => p.gold(),
       isOnSameTeam: (o: PlayerView) => p.isOnSameTeam(w.game.player(o.id())),
@@ -164,7 +165,10 @@ describe("aiming", () => {
     const ctx = context({ bountyGold: 1_000_000 });
     const said = await reading("bounty", tileOf(them), ctx);
     expect(asked[0]).toMatchObject({ target: "them", gold: 1_000_000 });
-    expect(said.refusal).toBeNull();
+    expect(said).toMatchObject({
+      refusal: null,
+      detail: { params: { gold: "1.00M", percent: 20 } },
+    });
   });
 
   test("why it can't be done comes from the engine", async () => {
