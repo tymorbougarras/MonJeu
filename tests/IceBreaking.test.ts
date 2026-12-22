@@ -4,14 +4,21 @@ import {
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
-import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import {
+  GameUpdateType,
+  type GameUpdateViewData,
+} from "@sovnation/engine-api/game/GameUpdates";
 import { AircraftCarrierExecution } from "@sovnation/engine/execution/air/AircraftCarrierExecution";
+import { BomberExecution } from "@sovnation/engine/execution/air/BomberExecution";
+import { BombRunExecution } from "@sovnation/engine/execution/air/BombRunExecution";
 import { MoveWarshipExecution } from "@sovnation/engine/execution/MoveWarshipExecution";
 import { NukeExecution } from "@sovnation/engine/execution/NukeExecution";
+import { CoastalStrikeExecution } from "@sovnation/engine/execution/strike/CoastalStrikeExecution";
 import { TransportShipExecution } from "@sovnation/engine/execution/TransportShipExecution";
 import { WarshipExecution } from "@sovnation/engine/execution/WarshipExecution";
-import { Game, Player, Unit } from "@sovnation/engine/game/Game";
+import { Execution, Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { beforeEach, describe, expect, test } from "vitest";
+import { SeaIce } from "../src/client/view/SeaIce";
 import { executeTicks } from "./util/utils";
 import {
   DEEP_WINTER,
@@ -97,7 +104,7 @@ function crossing(type: UnitType, minute: number): number {
   return until(() => game.manhattanDist(unit.tile(), gulf) <= 4, 6000);
 }
 
-/** The tiles of open water across a channel at its narrowest. */
+/** How much ice is broken on Earth, in tiles. */
 function brokenTiles(): number {
   let n = 0;
   for (let t = 0; t < game.width() * game.height(); t++) {
@@ -157,6 +164,49 @@ describe("bombs", () => {
     expect(me.canBuild(UnitType.TransportShip, to)).not.toBe(false);
     game.addExecution(new TransportShipExecution(me, to, 5000, true));
     until(() => game.owner(to) === me, 600);
+  });
+
+  test("bombers open a wide way side by side, and declare no war", () => {
+    const base = coast(...GDANSK);
+    me.conquer(base);
+    them.conquer(coast(...TALLINN));
+    me.buildUnit(UnitType.Airport, base, {});
+    // An airport of one level holds two.
+    for (let i = 0; i < 2; i++) {
+      game.addExecution(new BomberExecution(me, base, true));
+    }
+    executeTicks(game, 3);
+    const at = water(...GULF);
+    game.addExecution(new BombRunExecution(me, at));
+    until(() => game.isBrokenIce(at), 600);
+    executeTicks(game, 60);
+    // Hardly any of the two holes is lost on the other.
+    expect(brokenTiles()).toBeGreaterThan(150);
+    expect(game.isClosedWater(at)).toBe(false);
+    expect(me.relation(them)).toBe(them.relation(me));
+  });
+
+  test("so do submarines' missiles", () => {
+    const sub = me.buildUnit(UnitType.Submarine, water(...SOUTH_BALTIC), {
+      patrolTile: water(...SOUTH_BALTIC),
+    });
+    me.addGold(10_000_000n);
+    const at = tileNear(game, 21, 58.5, (t) => game.isSolidIce(t));
+    expect(game.euclideanDistSquared(sub.tile(), at)).toBeLessThan(120 ** 2);
+    game.addExecution(new CoastalStrikeExecution(me, at));
+    until(() => game.isBrokenIce(at), 300);
+    executeTicks(game, 40);
+    expect(brokenTiles()).toBeGreaterThan(200);
+  });
+
+  test("a bomber finds nothing to do on open water", () => {
+    const base = coast(...GDANSK);
+    me.conquer(base);
+    const airport = me.buildUnit(UnitType.Airport, base, {});
+    const bomber = me.buildUnit(UnitType.Bomber, base, { targetUnit: airport });
+    game.addExecution(new BombRunExecution(me, water(...SOUTH_BALTIC)));
+    executeTicks(game, 3);
+    expect(bomber.targetTile()).toBeUndefined();
   });
 
   test("on open water they do nothing to the sea", () => {
@@ -292,6 +342,55 @@ describe("warships", () => {
     expect(unit.isActive()).toBe(true);
     expect(brokenTiles()).toBe(0);
   }, 30_000);
+});
+
+describe("the screen", () => {
+  test("knows what is frozen and what is broken as the engine does", () => {
+    const seen = new SeaIce(game.map(), game.config());
+    const play = (ticks: number) => {
+      for (let i = 0; i < ticks; i++) {
+        const tick = game.ticks();
+        const updates = game.executeNextTick();
+        seen.update({ tick, updates } as unknown as GameUpdateViewData);
+      }
+    };
+    const same = () => {
+      for (let t = 0; t < game.width() * game.height(); t += 3) {
+        if (
+          seen.isSolid(t) !== game.isSolidIce(t) ||
+          seen.isBroken(t) !== game.isBrokenIce(t)
+        ) {
+          expect.unreachable(`tile ${t}`);
+        }
+      }
+    };
+    const carrier = ship(me, UnitType.AircraftCarrier, water(...SOUTH_BALTIC));
+    play(2);
+    send(carrier, water(...GULF));
+    play(300);
+    // Within a tick, as all that breaks it: what happens between two is not told.
+    const bang = water(22.5, 63.6);
+    let left = 1;
+    game.addExecution({
+      init: () => {},
+      tick: () => {
+        game.breakIce(bang, 20, UnitType.AtomBomb);
+        left--;
+      },
+      isActive: () => left > 0,
+      activeDuringSpawnPhase: () => false,
+    } as unknown as Execution);
+    play(30);
+    expect(seen.brokenCells().size).toBeGreaterThan(200);
+    same();
+    turnTo(game, 20);
+    play(260);
+    same();
+    turnTo(game, SUMMER);
+    play(260);
+    expect(seen.brokenCells().size).toBe(0);
+    same();
+  });
 });
 
 describe("a saved game", () => {

@@ -72,6 +72,7 @@ import {
   type PlannedUnits,
 } from "./MotionPlanResolver";
 import { PlayerView } from "./PlayerView";
+import { SeaIce } from "./SeaIce";
 import { UnitView } from "./UnitView";
 
 function readCosmeticVisibility(): CosmeticVisibility {
@@ -166,6 +167,8 @@ export class GameView implements GameLike {
   private _cosmeticVisibility: CosmeticVisibility = readCosmeticVisibility();
 
   private _map: GameMap;
+  /** SovNation: the ice on the seas, and what was broken of it. */
+  readonly seaIce: SeaIce;
 
   constructor(
     public worker: WorkerClient,
@@ -180,6 +183,7 @@ export class GameView implements GameLike {
     private _startedFromScenario = false,
   ) {
     this._map = this._mapData.gameMap;
+    this.seaIce = new SeaIce(this._map, this._config);
     this.lastUpdate = null;
     this.unitGrid = new UnitGrid<UnitView>(this._map);
     this._cosmetics = new Map(
@@ -499,6 +503,7 @@ export class GameView implements GameLike {
       }
     });
 
+    this.seaIce.update(gu);
     this.syncCrossings();
 
     this.motion.advance(gu.tick, this.plannedUnits);
@@ -1124,6 +1129,10 @@ export class GameView implements GameLike {
   }
   setCrossings(links: ReadonlyMap<TileRef, readonly TileRef[]>): void {
     this._map.setCrossings(links);
+  }
+  /** SovNation: whether there is unbroken ice on the water at `tile`. */
+  isSolidIce(tile: TileRef): boolean {
+    return this.seaIce.isSolid(tile);
   }
   crossingVersion(): number {
     return this._map.crossingVersion();
