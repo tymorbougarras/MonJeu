@@ -49,7 +49,7 @@ export class SpatialQuery {
 
   private getBoundedAStar(): AStarWaterBounded {
     this.boundedAStar ??= new AStarWaterBounded(
-      this.game.map(),
+      this.game.seaMap(),
       REFINE_MAX_SEARCH_AREA,
     );
 

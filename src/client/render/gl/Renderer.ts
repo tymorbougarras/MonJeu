@@ -26,6 +26,7 @@ import type {
   DeadUnitFx,
   EliminationFx,
   GhostPreviewData,
+  MemorialVisual,
   WonderVisual,
   WorldEventVisual,
   RegionMask,
@@ -89,7 +90,7 @@ import { TrailPass } from "./passes/TrailPass";
 import { UnitPass } from "./passes/UnitPass";
 import { WonderPass } from "./passes/WonderPass";
 import { WorldEventPass } from "./passes/WorldEventPass";
-import { WorldTextPass } from "./passes/WorldTextPass";
+import { type MapTitle, WorldTextPass } from "./passes/WorldTextPass";
 import { type Zone, ZonePass } from "./passes/ZonePass";
 import { styleMap } from "./places/Styles";
 import type { RenderSettings } from "./RenderSettings";
@@ -1310,6 +1311,15 @@ export class GPURenderer {
     this.worldEventPass.setEvents(events);
   }
 
+  /** The stones of the named battles. */
+  setMemorials(stones: readonly MemorialVisual[]): void {
+    this.placesPass.setMemorials(stones);
+  }
+
+  showTitle(title: MapTitle): void {
+    this.worldTextPass.showTitle(title);
+  }
+
   /** The wonders of the world, with who has each. */
   setWonders(wonders: readonly WonderVisual[]): void {
     this.placesPass.setWonders(wonders);
@@ -1432,7 +1442,6 @@ export class GPURenderer {
     this.samRadiusPass.setLocalPlayer(id);
     this.structurePass.setLocalPlayer(id);
     this.structureLevelPass.setLocalPlayer(id);
-    this.barPass.setLocalPlayer(id);
     this.affiliationPalette.setLocalPlayer(id);
     this.unitPass.setLocalPlayer(id);
     this.effects.setLocalPlayer(id);
@@ -1479,7 +1488,23 @@ export class GPURenderer {
     this.effects.setArmies(state);
   }
 
+  private selectedShips: readonly number[] = [];
+  private pointedShip: number | null = null;
+  /** The ship under the pointer: its health and its rank show. */
+  setPointedShip(id: number | null): void {
+    if (id === this.pointedShip) return;
+    this.pointedShip = id;
+    this.askShips();
+  }
+  private askShips(): void {
+    const asked = new Set(this.selectedShips);
+    if (this.pointedShip !== null) asked.add(this.pointedShip);
+    this.barPass.setAsked(asked);
+  }
+
   setSelectedUnits(unitIds: readonly number[]): void {
+    this.selectedShips = unitIds;
+    this.askShips();
     // Copy in (callers may mutate their array).
     this.selectedUnitIds.length = 0;
     for (let i = 0; i < unitIds.length; i++) {

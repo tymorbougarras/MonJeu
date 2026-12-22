@@ -49,13 +49,13 @@ describe("GunZones", () => {
     terrain = 0;
   });
 
-  const second = (zones: GunZones, batteries: UnitView[]) => {
+  const allSeen = (zones: GunZones, batteries: UnitView[]) => {
     let last = zones.standing(batteries);
-    for (let i = 1; i < 10; i++) last = zones.standing(batteries);
+    for (let i = 1; i < 4; i++) last = zones.standing(batteries);
     return last;
   };
 
-  it("looks at a few batteries at a time, and at all of them within a second", () => {
+  it("looks at a few batteries at a time, and at all of them in a few calls", () => {
     const zones = new GunZones(game);
     const many = Array.from({ length: 40 }, (_, i) => battery(i, foe));
     // All at first: a saved game opens paused.
@@ -65,17 +65,18 @@ describe("GunZones", () => {
     holder = 1;
     const lost = (now: typeof all) =>
       now.filter((z) => z.strip.isEmpty()).length;
-    expect(lost(zones.standing(many))).toBe(4);
-    expect(lost(zones.standing(many))).toBe(8);
-    expect(lost(second(zones, many))).toBe(40);
-    // One that is gone goes at once.
+    expect(lost(zones.standing(many))).toBe(10);
+    expect(lost(zones.standing(many))).toBe(20);
+    expect(lost(allSeen(zones, many))).toBe(40);
+    // A new one is seen at once, one that is gone goes at once.
+    expect(zones.standing([...many, battery(41, foe)])).toHaveLength(41);
     expect(zones.standing(many.slice(1))).toHaveLength(39);
   });
 
   it("says nothing of friends unless asked", () => {
     const zones = new GunZones(game);
     const guns = [battery(1, foe), battery(2, ally), battery(3, me)];
-    const sides = () => second(zones, guns).map((z) => z.side);
+    const sides = () => allSeen(zones, guns).map((z) => z.side);
     expect(sides()).toEqual([GunSide.Hostile, GunSide.Mine]);
     peace = 500;
     expect(sides()).toEqual([GunSide.Mine]);
@@ -89,13 +90,13 @@ describe("GunZones", () => {
   it("keeps a strip until its coast or the land changes", () => {
     const zones = new GunZones(game);
     const guns = [battery(1, foe)];
-    const [{ strip }] = second(zones, guns);
+    const [{ strip }] = allSeen(zones, guns);
     expect(strip.ringAt(100, 99)).toBe(1);
-    expect(second(zones, guns)[0].strip).toBe(strip);
+    expect(allSeen(zones, guns)[0].strip).toBe(strip);
     holder = 1;
-    const [taken] = second(zones, guns);
+    const [taken] = allSeen(zones, guns);
     expect(taken.strip.ringAt(100, 99)).toBe(0);
     terrain = 1;
-    expect(second(zones, guns)[0].strip).not.toBe(taken.strip);
+    expect(allSeen(zones, guns)[0].strip).not.toBe(taken.strip);
   });
 });

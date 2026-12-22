@@ -9,6 +9,11 @@ export interface StepperConfig<T> {
   equals: (a: T, b: T) => boolean;
   distance?: (a: T, b: T) => number;
   preCheck?: (from: T, to: T) => PathResult<T> | null;
+  /**
+   * SovNation: whether the way is shut there now, though it was open when the
+   * path was planned (the sea freezes). Another path is looked for then.
+   */
+  blocked?: (node: T) => boolean;
 }
 
 /**
@@ -24,6 +29,9 @@ export class PathFinderStepper<T> implements SteppingPathFinder<T> {
   private path: T[] | Uint32Array | null = null;
   private pathIndex = 0;
   private lastTo: T | null = null;
+  /** Set when next() left its path for another round a blocked node. The
+   *  owner reads it after next(), and clears it. */
+  turned = false;
 
   constructor(
     private finder: PathFinder<T>,
@@ -60,30 +68,14 @@ export class PathFinderStepper<T> implements SteppingPathFinder<T> {
     }
 
     // Compute path if not cached
+    let planned = false;
     if (this.path === null) {
-      let path: T[] | null;
-      try {
-        path = this.finder.findPath(from, to);
-      } catch (err) {
-        console.error("PathFinder threw an error during findPath", err);
-        return { status: PathStatus.NOT_FOUND };
-      }
-
-      if (path === null) {
-        return { status: PathStatus.NOT_FOUND };
-      }
-
-      this.path =
-        path.length > 0 && typeof path[0] === "number"
-          ? new Uint32Array(path as number[])
-          : path;
-      this.pathIndex = 0;
-      if (path.length > 0 && this.config.equals(path[0], from)) {
-        this.pathIndex = 1;
-      }
+      if (!this.plan(from, to)) return { status: PathStatus.NOT_FOUND };
+      planned = true;
     }
+    let path = this.path!;
 
-    const expectedPos = this.path[this.pathIndex - 1] as T;
+    const expectedPos = path[this.pathIndex - 1] as T;
     if (this.pathIndex > 0 && !this.config.equals(from, expectedPos)) {
       this.invalidate();
       this.lastTo = to;
@@ -91,15 +83,49 @@ export class PathFinderStepper<T> implements SteppingPathFinder<T> {
     }
 
     // Check if we've reached the end
-    if (this.pathIndex >= this.path.length) {
+    if (this.pathIndex >= path.length) {
       return { status: PathStatus.COMPLETE, node: to };
     }
 
     // Return next step
-    const nextNode = this.path[this.pathIndex] as T;
+    let nextNode = path[this.pathIndex] as T;
+    if (!planned && this.config.blocked?.(nextNode) === true) {
+      // The new path may still begin over a tile that is shut: at the edge
+      // of the ice, a ship goes in or out of the last of it.
+      this.turned = true;
+      this.path = null;
+      if (!this.plan(from, to)) return { status: PathStatus.NOT_FOUND };
+      path = this.path!;
+      if (this.pathIndex >= path.length) {
+        return { status: PathStatus.COMPLETE, node: to };
+      }
+      nextNode = path[this.pathIndex] as T;
+    }
     this.pathIndex++;
 
     return { status: PathStatus.NEXT, node: nextNode };
+  }
+
+  /** Plans the path from `from`. False when there is none. */
+  private plan(from: T, to: T): boolean {
+    let path: T[] | null;
+    try {
+      path = this.finder.findPath(from, to);
+    } catch (err) {
+      console.error("PathFinder threw an error during findPath", err);
+      return false;
+    }
+    if (path === null) return false;
+
+    this.path =
+      path.length > 0 && typeof path[0] === "number"
+        ? new Uint32Array(path as number[])
+        : path;
+    this.pathIndex = 0;
+    if (path.length > 0 && this.config.equals(path[0], from)) {
+      this.pathIndex = 1;
+    }
+    return true;
   }
 
   invalidate(): void {

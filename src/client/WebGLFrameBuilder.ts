@@ -14,7 +14,7 @@ import {
 } from "@sovnation/shared/CosmeticSchemas";
 import { colord } from "colord";
 import { getCachedCosmetics } from "./CosmeticsCache";
-import { GunZones } from "./GunZones";
+import { GUNS_EVERY, GunZones } from "./GunZones";
 import { GunWaters } from "./render/frame/derive/GunWaters";
 import { buildTerrainRowSpans } from "./render/frame/derive/TerrainRowSpans";
 import { uploadFrameData } from "./render/frame/Upload";
@@ -436,6 +436,7 @@ export class WebGLFrameBuilder {
   /** SovNation: the strip of water under the guns of each coast. */
   private syncGunWaters(gameView: GameView): void {
     this.view.setGunShips(this.courses(gameView));
+    if (this.gunWaters !== null && gameView.ticks() % GUNS_EVERY !== 0) return;
     this.gunWaters ??= {
       zones: new GunZones(gameView),
       waters: new GunWaters(gameView),

@@ -72,6 +72,7 @@ import {
   type PlannedUnits,
 } from "./MotionPlanResolver";
 import { PlayerView } from "./PlayerView";
+import { SeaIce } from "./SeaIce";
 import { UnitView } from "./UnitView";
 
 function readCosmeticVisibility(): CosmeticVisibility {
@@ -113,9 +114,9 @@ export class GameView implements GameLike {
   private readonly _ownedLists = new Map<number, UnitView[]>();
   /** What moved or changed in the last tick: most units never do. */
   private readonly _touched: UnitView[] = [];
-  /** Those that leave a trail, and the bridges: a handful among thousands. */
-  private readonly _trailing = new Set<UnitView>();
-  private readonly _bridges = new Set<UnitView>();
+  /** Every unit by type: whoever looks for one kind finds a handful among
+   *  thousands. */
+  private readonly _unitsByType = new Map<UnitType, Set<UnitView>>();
 
   // ── FrameData accumulators (renderer-bound state) ─────────────────────
   private trailManager!: TrailManager;
@@ -173,6 +174,8 @@ export class GameView implements GameLike {
   private _cosmeticVisibility: CosmeticVisibility = readCosmeticVisibility();
 
   private _map: GameMap;
+  /** SovNation: the ice on the seas, and what was broken of it. */
+  readonly seaIce: SeaIce;
 
   constructor(
     public worker: WorkerClient,
@@ -187,6 +190,7 @@ export class GameView implements GameLike {
     private _startedFromScenario = false,
   ) {
     this._map = this._mapData.gameMap;
+    this.seaIce = new SeaIce(this._map, this._config);
     this.lastUpdate = null;
     this.unitGrid = new UnitGrid<UnitView>(this._map);
     this._cosmetics = new Map(
@@ -277,8 +281,7 @@ export class GameView implements GameLike {
   public update(gu: GameUpdateViewData) {
     this.toDelete.forEach((id) => {
       const unit = this._units.get(id)!;
-      this._trailing.delete(unit);
-      this._bridges.delete(unit);
+      this._unitsByType.get(unit.type())?.delete(unit);
       this._units.delete(id);
       this._unitStates.delete(id);
     });
@@ -497,8 +500,9 @@ export class GameView implements GameLike {
         this._unitStates.set(update.id, unit.state);
         this.unitGrid.addUnit(unit);
         this.own(unit);
-        if (TRAIL_TYPES.has(unit.type())) this._trailing.add(unit);
-        if (unit.type() === UnitType.MilitaryBridge) this._bridges.add(unit);
+        const alike = this._unitsByType.get(unit.type());
+        if (alike !== undefined) alike.add(unit);
+        else this._unitsByType.set(unit.type(), new Set([unit]));
         if (isStructure) this._structuresDirty = true;
       }
       this._touched.push(unit);
@@ -514,6 +518,7 @@ export class GameView implements GameLike {
       }
     });
 
+    this.seaIce.update(gu);
     this.syncCrossings();
 
     this.motion.advance(gu.tick, this.plannedUnits);
@@ -532,8 +537,8 @@ export class GameView implements GameLike {
   private syncCrossings(): void {
     const open: UnitView[] = [];
     let key = "";
-    for (const unit of this._bridges) {
-      if (!unit.isActive() || unit.isUnderConstruction()) continue;
+    for (const unit of this.units(UnitType.MilitaryBridge)) {
+      if (unit.isUnderConstruction()) continue;
       open.push(unit);
       key += `${unit.id()},`;
     }
@@ -569,8 +574,9 @@ export class GameView implements GameLike {
 
     // Trail update: walk active trail-type units and stamp/decay.
     this._trailIdsScratch.length = 0;
-    for (const u of this._trailing) {
-      if (u.isActive()) this._trailIdsScratch.push(u.id());
+    for (const type of TRAIL_TYPES) {
+      for (const u of this.units(type as UnitType))
+        this._trailIdsScratch.push(u.id());
     }
     this.trailManager.update(
       this._unitStates as Map<number, import("../render/types").UnitState>,
@@ -1038,6 +1044,10 @@ export class GameView implements GameLike {
     if (types.length === 0) {
       return Array.from(this._units.values()).filter((u) => u.isActive());
     }
+    if (types.length === 1) {
+      const alike = this._unitsByType.get(types[0]) ?? [];
+      return [...alike].filter((u) => u.isActive());
+    }
     return Array.from(this._units.values()).filter(
       (u) => u.isActive() && types.includes(u.type()),
     );
@@ -1137,6 +1147,10 @@ export class GameView implements GameLike {
   }
   setCrossings(links: ReadonlyMap<TileRef, readonly TileRef[]>): void {
     this._map.setCrossings(links);
+  }
+  /** SovNation: whether there is unbroken ice on the water at `tile`. */
+  isSolidIce(tile: TileRef): boolean {
+    return this.seaIce.isSolid(tile);
   }
   crossingVersion(): number {
     return this._map.crossingVersion();

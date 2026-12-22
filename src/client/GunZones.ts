@@ -18,9 +18,11 @@ export function gunSide(game: GameView, owner: PlayerView): GunSide {
     : GunSide.Hostile;
 }
 
-/** Looks it takes `standing` to see every battery: they are many late in a
- *  game, and a coast that changes hands can wait a second. */
-const TURNS = 10;
+/** Ticks between two calls of `standing`. */
+export const GUNS_EVERY = 5;
+/** Calls it takes `standing` to look again at every battery: they are many
+ *  late in a game, and a coast that changes hands can wait two seconds. */
+const TURNS = 4;
 
 interface Shore {
   survey: CoastSurvey;
@@ -49,15 +51,16 @@ export class GunZones {
   }
 
   /**
-   * The zones that are always on the map: not those of friends. To call once
-   * a tick: a few batteries are looked at each time, the others are given as
-   * they were last seen.
+   * The zones that are always on the map: not those of friends. A few
+   * batteries are looked at each time, and the new ones; the others are given
+   * as they were last seen.
    */
   standing(batteries: readonly UnitView[]): GunZone[] {
     const { turn } = this;
     this.turn = ((turn ?? 0) + 1) % TURNS;
     return this.take(batteries, (battery, known) => {
-      if (turn !== null && battery.id() % TURNS !== turn) return known;
+      const waits = turn !== null && battery.id() % TURNS !== turn;
+      if (waits && known !== undefined) return known;
       const side = gunSide(this.game, battery.owner());
       if (side === GunSide.Quiet) return undefined;
       return this.zone(battery, side, known, false);

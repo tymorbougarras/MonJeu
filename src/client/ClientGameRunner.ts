@@ -3,6 +3,7 @@ import {
   BuildableUnit,
   Cell,
   CustomGameMap,
+  GameMapType,
   GameType,
   PlayerType,
   Structures,
@@ -120,6 +121,9 @@ import {
   ReturnPoint,
 } from "./sovnation/ReturnPoint";
 import { SoloGuard } from "./sovnation/SoloGuard";
+import { chronicleIn } from "./story/ChronicleBytes";
+import { Chronicler } from "./story/Chronicler";
+import { chroniclerOf, keepChronicler } from "./story/Recorder";
 import { tabAttention } from "./TabAttention";
 import { reportGameError } from "./Telemetry";
 import {
@@ -127,6 +131,7 @@ import {
   terrainMapFileLoader,
 } from "./TerrainMapFileLoader";
 import { themeProvider } from "./theme/ThemeProvider";
+import { TickSteps } from "./TickSteps";
 import { GoToPlayerEvent } from "./TransformHandler";
 import {
   counterAttackTroops,
@@ -826,6 +831,7 @@ function mountWebGLFrameLoop(
   gameView: GameView,
   eventBus: EventBus,
   onFrame: (nowMs: number) => void,
+  afterFrame: () => void,
 ): { builder: WebGLFrameBuilder; stopFrameLoop: () => void } {
   const syncCamera = (): void => {
     const dpr = renderDpr();
@@ -878,11 +884,13 @@ function mountWebGLFrameLoop(
   let rafId: number | null = null;
   const pacer = new FramePacer();
   const driveFrame = (nowMs: number): void => {
-    if (pacer.due(nowMs)) {
+    const due = pacer.due(nowMs);
+    if (due) {
       onFrame(nowMs);
       syncCamera();
     }
     rafId = requestAnimationFrame(driveFrame);
+    if (due) afterFrame();
   };
   rafId = requestAnimationFrame(driveFrame);
 
@@ -1008,6 +1016,20 @@ async function createClientGame(
     lobbyConfig.snapshot !== undefined,
     scenarioSnapshot !== undefined,
   );
+  // The story of the game (named battles, the film, the front page), taken up
+  // where a save left it. Only the Earth has places to name.
+  if (
+    lobbyConfig.gameStartInfo.config.gameMap === GameMapType.World4000 &&
+    lobbyConfig.gameStartInfo.config.tutorial !== true &&
+    !config.isReplay() &&
+    lobbyConfig.pcTest !== true
+  ) {
+    const save = copy ?? lobbyConfig.snapshot;
+    keepChronicler(
+      gameView,
+      new Chronicler(gameView, eventBus, save ? chronicleIn(save) : null),
+    );
+  }
 
   // Transparent fullscreen overlay used purely as the pointer-event /
   // bounding-rect target for InputHandler + TransformHandler. The actual
@@ -1183,6 +1205,7 @@ async function createClientGame(
           })
         : null;
     pcTest?.start();
+    const tickSteps = new TickSteps();
     const { builder: webglBuilder, stopFrameLoop } = mountWebGLFrameLoop(
       view,
       cachedWebGLFrameCallback,
@@ -1204,6 +1227,7 @@ async function createClientGame(
           transformHandler.leaveGlobe();
         }
       },
+      () => tickSteps.next(),
     );
 
     // Releases all WebGL/DOM resources this game created. Without it, stopping
@@ -1272,6 +1296,7 @@ async function createClientGame(
         () => transport.acceptsIntents(),
       ),
       copy === undefined ? 0 : worker.turnsPlayed(),
+      tickSteps,
     );
   } catch (err) {
     soundManager.dispose();
@@ -1305,6 +1330,7 @@ export class ClientGameRunner {
 
   // SovNation: saves a solo game as it goes, and pauses it in a hidden tab.
   private soloGuard: SoloGuard | null = null;
+  private readonly story = chroniclerOf(this.gameView);
   // SovNation: the way back into a game with friends after an F5.
   private returnPoint: ReturnPoint | null = null;
 
@@ -1378,6 +1404,8 @@ export class ClientGameRunner {
     private crowdControl: CrowdControlController | null = null,
     /** The turns the engine already has: those of this browser's copy. */
     private turnsSeen = 0,
+    /** Spreads what a tick shows over the frames; null: all at once. */
+    private readonly tickSteps: TickSteps | null = null,
   ) {
     this.lastMessageTime = Date.now();
   }
@@ -1486,6 +1514,7 @@ export class ClientGameRunner {
       gu.updates[GameUpdateType.Hash].forEach((hu: HashUpdate) => {
         this.eventBus.emit(new SendHashEvent(hu.tick, hu.hash));
       });
+      this.tickSteps?.finish();
       this.gameView.update(gu);
       this.recolorAwayFromNeighbours();
       this.goToMyCountryOnce();
@@ -1494,8 +1523,15 @@ export class ClientGameRunner {
         this.healthPaused = pauseUpdates[pauseUpdates.length - 1].paused;
       }
       this.updateHealth();
-      this.webglBuilder?.update(this.gameView);
-      this.renderer.tick();
+      const show = [
+        () => {
+          this.webglBuilder?.update(this.gameView);
+          this.story?.tell();
+        },
+        () => this.renderer.tick(),
+      ];
+      if (this.tickSteps === null) show.forEach((step) => step());
+      else this.tickSteps.plan(...show);
       this.soloGuard?.update();
       this.returnPoint?.update();
       this.updateTabAttention();
@@ -1719,6 +1755,7 @@ export class ClientGameRunner {
     // disposals around it.
     this.input.destroy();
     this.crowdControl?.stop();
+    this.tickSteps?.clear();
     this.disposeRenderer?.();
     // Terminate the worker even if the runner never started (a lobby left while
     // it was loading), otherwise nothing else would ever stop it. Idempotent.
