@@ -681,9 +681,61 @@ export class PlayerImpl implements Player {
     this._empShots.push(now);
   }
 
+  /** Whom the land next to its own belongs to (0: water or no one), as last
+   *  looked at in full, and what the map was like then. */
+  private touching: {
+    territory: number;
+    water: number;
+    crossing: number;
+    owners: Set<number> | null;
+  } | null = null;
+
   sharesBorderWith(other: Player | TerraNullius): boolean {
-    const map = this.mg.map();
     const otherID = other.smallID();
+    const map = this.mg.map();
+    const territory = this.mg.territoryVersion();
+    const water = map.waterVersion();
+    const crossing = map.crossingVersion();
+    const last = this.touching;
+    if (
+      last === null ||
+      last.territory !== territory ||
+      last.water !== water ||
+      last.crossing !== crossing
+    ) {
+      // Asked once, it stops at the first tile that answers. Asked again of
+      // someone else with the map unchanged, as nations do of everyone in
+      // turn, a look at the whole border answers for all.
+      this.touching = { territory, water, crossing, owners: null };
+      return this.touches(otherID);
+    }
+    last.owners ??= this.ownersTouched();
+    return last.owners.has(otherID);
+  }
+
+  private ownersTouched(): Set<number> {
+    const map = this.mg.map();
+    const owners = new Set<number>();
+    // Neighbors come in long runs of the same.
+    let before = -1;
+    const visit = (tile: TileRef) => {
+      const owner = map.ownerID(tile);
+      if (owner === before) return;
+      before = owner;
+      owners.add(owner);
+    };
+    const nbuf = NEIGHBOR_SCRATCH;
+    this._borderTiles.forEach((border) => {
+      const n = map.neighbors4(border, nbuf);
+      for (let i = 0; i < n; i++) visit(nbuf[i]);
+      const over = map.frontsAcross(border);
+      for (let i = 0; i < over.length; i++) visit(over[i]);
+    });
+    return owners;
+  }
+
+  private touches(otherID: number): boolean {
+    const map = this.mg.map();
     const nbuf = NEIGHBOR_SCRATCH;
     for (const border of this._borderTiles) {
       const n = map.neighbors4(border, nbuf);
@@ -2421,6 +2473,7 @@ export class PlayerImpl implements Player {
       : (box as null);
     this.numUnitsConstructed = Object.fromEntries(s.numUnitsConstructed);
     this.nearbyMemo = null;
+    this.touching = null;
     this.continentsMemo = null;
   }
 }

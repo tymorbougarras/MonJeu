@@ -2458,77 +2458,88 @@ export class ArmyField {
   deltaOf(p: Player, out: FieldDelta, left?: number[]): void {
     const id = p.smallID();
     const f = this.players.get(id);
-    const sent = this.sent.get(id);
-    const now = new Map<number, number>();
-    if (f !== undefined && p.isAlive() && p.numTilesOwned() > 0) {
-      const mass = new Map<number, number>(f.rest);
-      const pulled = new Map<number, number>();
-      for (const o of f.orders) {
-        for (const [c, v] of o.carried) {
-          // Marching mass shows part-way into the cell it walks into,
-          // so the client sees it glide instead of hop.
-          const n = o.next.get(c);
-          const q = n !== undefined && f.land.has(n) ? (o.prog.get(c) ?? 0) : 0;
-          mass.set(c, (mass.get(c) ?? 0) + v * (1 - q));
-          if (q > 0) mass.set(n!, (mass.get(n!) ?? 0) + v * q);
-          if (left === undefined || o.pull === null) continue;
-          pulled.set(c, (pulled.get(c) ?? 0) + v * (1 - q));
-          if (q > 0) pulled.set(n!, (pulled.get(n!) ?? 0) + v * q);
-        }
-      }
-      // Troops fighting in an attack stand on its front.
-      for (const a of p.outgoingAttacks()) {
-        if (!a.isActive() || a.troops() < 1) continue;
-        const cells = new Set<number>();
-        for (const t of a.borderTiles()) {
-          const c = this.cellOf(t);
-          if (f.land.has(c)) cells.add(c);
-          if (cells.size >= 64) break;
-        }
-        if (cells.size === 0) continue;
-        const each = a.troops() / cells.size;
-        for (const c of cells) mass.set(c, (mass.get(c) ?? 0) + each);
-      }
-      // Against the army it has NOW (not its ceiling), so where the mass
-      // stands always reads dark; a nearly empty country stays light
-      // (ARMY_FLOOR). Stepped by 5 % so a growing army doesn't resend
-      // every cell each step.
-      const max = this.mg.config().maxTroops(p);
-      const share = Math.max(p.troops(), ARMY_FLOOR * max) / Math.max(1, max);
-      const army = Math.min(1, Math.ceil(share * 20) / 20) * max;
-      const full = (army / Math.max(1, p.numTilesOwned())) * DARKEST_DENSITY;
-      for (const [c, m] of mass) {
-        const land = f.land.get(c);
-        if (land === undefined) continue;
-        const v = Math.min(255, Math.round((255 * (m / land)) / full));
-        if (v > 0) now.set(c, v);
-        const gone = pulled.get(c);
-        if (gone === undefined) continue;
-        const stays = Math.round((255 * ((m - gone) / land)) / full);
-        left!.push(c, Math.min(255, Math.max(0, stays)));
-      }
-    }
-    if (sent !== undefined) {
-      for (const [c, v] of sent) {
-        if (!now.has(c)) {
-          out.owners.push(id);
-          out.cells.push(c);
-          out.values.push(0);
-        } else if (now.get(c) !== v) {
-          out.owners.push(id);
-          out.cells.push(c);
-          out.values.push(now.get(c)!);
-        }
-      }
-    }
-    for (const [c, v] of now) {
-      if (sent !== undefined && sent.has(c)) continue;
+    const tell = (cell: number, value: number) => {
       out.owners.push(id);
-      out.cells.push(c);
-      out.values.push(v);
+      out.cells.push(cell);
+      out.values.push(value);
+    };
+    let sent = this.sent.get(id);
+    if (f === undefined || !p.isAlive() || p.numTilesOwned() === 0) {
+      for (const c of sent?.keys() ?? []) tell(c, 0);
+      this.sent.delete(id);
+      return;
     }
-    if (now.size > 0) this.sent.set(id, now);
-    else this.sent.delete(id);
+    if (sent === undefined) this.sent.set(id, (sent = new Map()));
+    /** All the mass of the cells where some doesn't stand at rest. */
+    const moving = new Map<number, number>();
+    const add = (c: number, v: number) =>
+      moving.set(c, (moving.get(c) ?? f.rest.get(c) ?? 0) + v);
+    const pulled = new Map<number, number>();
+    for (const o of f.orders) {
+      for (const [c, v] of o.carried) {
+        // Marching mass shows part-way into the cell it walks into,
+        // so the client sees it glide instead of hop.
+        const n = o.next.get(c);
+        const q = n !== undefined && f.land.has(n) ? (o.prog.get(c) ?? 0) : 0;
+        add(c, v * (1 - q));
+        if (q > 0) add(n!, v * q);
+        if (left === undefined || o.pull === null) continue;
+        pulled.set(c, (pulled.get(c) ?? 0) + v * (1 - q));
+        if (q > 0) pulled.set(n!, (pulled.get(n!) ?? 0) + v * q);
+      }
+    }
+    // Troops fighting in an attack stand on its front.
+    for (const a of p.outgoingAttacks()) {
+      if (!a.isActive() || a.troops() < 1) continue;
+      const cells = new Set<number>();
+      for (const t of a.borderTiles()) {
+        const c = this.cellOf(t);
+        if (f.land.has(c)) cells.add(c);
+        if (cells.size >= 64) break;
+      }
+      if (cells.size === 0) continue;
+      const each = a.troops() / cells.size;
+      for (const c of cells) add(c, each);
+    }
+    // Against the army it has NOW (not its ceiling), so where the mass
+    // stands always reads dark; a nearly empty country stays light
+    // (ARMY_FLOOR). Stepped by 5 % so a growing army doesn't resend
+    // every cell each step.
+    const max = this.mg.config().maxTroops(p);
+    const share = Math.max(p.troops(), ARMY_FLOOR * max) / Math.max(1, max);
+    const army = Math.min(1, Math.ceil(share * 20) / 20) * max;
+    const full = (army / Math.max(1, p.numTilesOwned())) * DARKEST_DENSITY;
+    /** How many cells are told something else than nothing. */
+    let shown = 0;
+    const show = (c: number, m: number) => {
+      const land = f.land.get(c);
+      if (land === undefined) return;
+      const v = Math.min(255, Math.round((255 * (m / land)) / full));
+      if (v > 0) {
+        shown++;
+        if (sent.get(c) !== v) {
+          sent.set(c, v);
+          tell(c, v);
+        }
+      } else if (sent.delete(c)) {
+        tell(c, 0);
+      }
+      const gone = pulled.get(c);
+      if (gone === undefined) return;
+      const stays = Math.round((255 * ((m - gone) / land)) / full);
+      left!.push(c, Math.min(255, Math.max(0, stays)));
+    };
+    for (const [c, m] of f.rest) show(c, moving.get(c) ?? m);
+    for (const [c, m] of moving) if (!f.rest.has(c)) show(c, m);
+    // The cells it left, or lost.
+    if (sent.size > shown) {
+      for (const c of [...sent.keys()]) {
+        if (f.land.has(c) && (f.rest.has(c) || moving.has(c))) continue;
+        sent.delete(c);
+        tell(c, 0);
+      }
+    }
+    if (sent.size === 0) this.sent.delete(id);
   }
 
   // ---- snapshot -------------------------------------------------------
