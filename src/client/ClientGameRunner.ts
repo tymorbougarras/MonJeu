@@ -2140,7 +2140,10 @@ export class ClientGameRunner {
       return t !== PlayerType.Bot;
     });
 
-    if (incomingAttacks.length === 0) return;
+    if (incomingAttacks.length === 0) {
+      showRefusal({ key: "no_attacker" });
+      return;
+    }
 
     const mostRecentAttack = incomingAttacks[incomingAttacks.length - 1];
 

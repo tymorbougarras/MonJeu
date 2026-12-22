@@ -4037,6 +4037,7 @@
     "needs_carrier": "Another continent, across an ocean: bring an aircraft carrier near that coast first.",
     "needs_carrier_none": "Another continent, across an ocean: only an aircraft carrier can take you there.",
     "needs_coast": "Place it on your coast.",
+    "no_attacker": "No country is attacking you.",
     "no_boat": "No boat can land there from your coast.",
     "no_port": "Build a port first.",
     "no_silo": "Build a missile silo first.",

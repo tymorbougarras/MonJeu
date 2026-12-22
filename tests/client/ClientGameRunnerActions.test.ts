@@ -84,6 +84,7 @@ import {
   ArmyHoldEvent,
   DoBoatAttackEvent,
   DoRequestAllianceEvent,
+  DoRetaliateAttackEvent,
   DoTargetPlayerEvent,
   MouseMoveEvent,
   MouseUpEvent,
@@ -117,6 +118,7 @@ function makeRunner(overrides: {
     actions: vi.fn(async () => overrides.actions ?? {}),
     troops: () => 100,
     isAlive: () => true,
+    incomingAttacks: () => [],
     smallID: () => 1,
     units: () => new Array(overrides.boatsAtSea ?? 0).fill({}),
     buildables: vi.fn(async () => overrides.actions?.buildableUnits ?? []),
@@ -375,6 +377,12 @@ describe("auto boat", () => {
       "events_display.no_boats_available",
     ]);
   });
+});
+
+it("Shift+R says that nobody is attacking", () => {
+  const { eventBus } = makeRunner({});
+  eventBus.emit(new DoRetaliateAttackEvent());
+  expect(toasts).toEqual(["refusal.no_attacker"]);
 });
 
 describe("stop() (OPE-411)", () => {

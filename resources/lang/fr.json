@@ -4277,6 +4277,7 @@
     "start_taken": "Ces terres sont déjà prises : choisissez une terre libre.",
     "ally": "Ce pays est votre allié.",
     "no_troops": "Vous n'avez plus de troupes à envoyer.",
+    "no_attacker": "Aucun pays ne vous attaque.",
     "out_of_reach": "Hors de portée : vous n'avez pas de frontière avec ces terres.",
     "click_far": "Trop loin pour un simple clic : la touche {key} y envoie un bateau.",
     "click_far_wheel": "Trop loin pour un simple clic : clic droit, puis « Débarquer ».",
