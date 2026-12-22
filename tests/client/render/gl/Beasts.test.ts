@@ -38,7 +38,9 @@ class World implements Land {
   light = 1;
   lakes = new Set<string>();
 
-  ownerAt = () => 1;
+  /** From here on it is another country's. */
+  border = Infinity;
+  ownerAt = (x: number) => (x < this.border ? 1 : 2);
   isLand(x: number, y: number): boolean {
     if (this.lakes.has(`${x},${y}`)) return false;
     return x >= 0 && y >= 0 && x < 400 && y < H;
@@ -272,6 +274,51 @@ describe("Beasts", () => {
       const { x, y } = tileOf(b, m.now);
       const far = Math.max(100 - x, x - 106, 100 - y, y - 106);
       expect(far).toBeGreaterThan(11);
+    }
+  });
+
+  it("keeps those who hunt away from those who graze", () => {
+    const m = new Meadow("savanna").live(40);
+    const herds = m.herds();
+    const fierce = herds.filter((h) => h.species.fierce);
+    expect(fierce.length).toBeGreaterThan(0);
+    for (const a of fierce) {
+      for (const b of herds) {
+        if (b.species.fierce) continue;
+        const far = Math.hypot(a.spot.x - b.spot.x, a.spot.y - b.spot.y);
+        expect(far / PX).toBeGreaterThan(29);
+      }
+    }
+  });
+
+  it("sends something small past the hunters, and never lets them catch it", () => {
+    const m = new Meadow("savanna");
+    let hunts = 0;
+    let caught = 0;
+    m.live(400, (now) => {
+      for (const h of m.herds()) {
+        const prey = h.beasts.find((b) => b.species !== h.species);
+        if (prey === undefined) continue;
+        hunts++;
+        const at = whereIs(prey, now);
+        for (const b of h.beasts) {
+          if (b === prey || !b.runs || now < b.start) continue;
+          const { x, y } = whereIs(b, now);
+          if (Math.hypot(x - at.x, y - at.y) < 6 && now < prey.gone) caught++;
+        }
+      }
+    });
+    expect(hunts).toBeGreaterThan(20);
+    expect(caught).toBe(0);
+  });
+
+  it("lives in one country: no herd lies across a border", () => {
+    const m = new Meadow("french");
+    m.world.border = 210;
+    m.live(40);
+    expect(m.all().length).toBeGreaterThan(10);
+    for (const b of m.all()) {
+      expect(Math.abs(tileOf(b, m.now).x - 210)).toBeGreaterThan(4);
     }
   });
 

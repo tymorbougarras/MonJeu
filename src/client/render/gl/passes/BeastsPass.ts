@@ -43,15 +43,17 @@ const NEARER: Record<EffectLevel, number> = {
   light: 1.4,
   least: Infinity,
 };
+/** Tiles round the view where they live on too. */
+const BESIDE = 10;
 /** Milliseconds a frame for those who look for a place. */
 const BUDGET = 1;
 const FLOATS = 16;
 /** Pixels it runs from one picture to the next. */
 const STRIDE = 3.5;
-/** Ticks between two looks at the fronts; one counts from this heat on, and
+/** Seconds between two looks at the fronts; one counts from this heat on, and
  *  until nothing has moved for so many ticks. Ground worn less than that has
  *  grown over. */
-const WAR_EVERY = 5;
+const WAR_EVERY = 0.5;
 const HOT = 0.03;
 const COLD = 60;
 const WORN = 0.25;
@@ -72,6 +74,12 @@ const KILLS: Partial<Record<BlastKind, number>> = {
 
 const DAY: Daylight = { sun: { mode: "off" }, ambient: 1, night: 0.4 };
 
+/** Where it asks about the war. */
+interface War {
+  fronts(): Iterable<Stretch>;
+  torn(): Iterable<Scar>;
+}
+
 export class BeastsPass {
   readonly beasts: Beasts;
   private readonly start = performance.now();
@@ -90,6 +98,7 @@ export class BeastsPass {
   private nearer = NEARER.full;
   private light = DAY;
   private data = new Float32Array(64 * FLOATS);
+  private lookedOut = -Infinity;
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
@@ -97,6 +106,7 @@ export class BeastsPass {
     private readonly mapH: number,
     land: Land,
     claims: Claims,
+    private readonly war: War,
   ) {
     const light = (x: number, y: number) =>
       lightAt(this.light, x / mapW, y / mapH);
@@ -196,12 +206,15 @@ export class BeastsPass {
     this.sent = "";
   }
 
-  /** Where they fight, and what they have torn up by now. */
-  tick(tick: number, fronts: Iterable<Stretch>, torn: Iterable<Scar>): void {
-    if (tick % WAR_EVERY !== 0 || this.view === null) return;
-    const hot = [...fronts].filter((s) => s.heat > HOT && s.still < COLD);
-    const worn = [...torn].filter((s) => s.worn > WORN);
-    this.beasts.war(hot, worn);
+  /** Looks at the fronts again, and at what they have torn up by now. */
+  private lookOut(now: number): void {
+    if (now < this.lookedOut + WAR_EVERY) return;
+    this.lookedOut = now;
+    const hot = [...this.war.fronts()].filter(
+      (s) => s.heat > HOT && s.still < COLD,
+    );
+    const torn = [...this.war.torn()].filter((s) => s.worn > WORN);
+    this.beasts.war(hot, torn);
   }
 
   /** An explosion somewhere on the map, or the shadow of one to come. */
@@ -232,19 +245,28 @@ export class BeastsPass {
   private view: Bounds | null = null;
 
   /** Lets those in view (tiles) live on, and sends what is new. */
-  prepare(view: Bounds, zoom: number, light: Daylight): void {
+  prepare(seen: Bounds, zoom: number, light: Daylight): void {
     this.zoom = zoom / this.nearer;
     if (this.zoom < BEASTS_FROM_ZOOM || !this.atlasReady) {
       this.hide();
       return;
     }
-    this.view = view;
     this.light = light;
     const { beasts } = this;
+    const { minX, minY, maxX, maxY } = seen;
+    // Those of the next pastures may have a foot in the picture.
+    const view = {
+      minX: minX - BESIDE,
+      minY: minY - BESIDE,
+      maxX: maxX + BESIDE,
+      maxY: maxY + BESIDE,
+    };
+    this.view = view;
+    this.lookOut(this.now());
     beasts.work(view, this.now(), performance.now() + BUDGET);
-    const seen = beasts.framing(view, this.zoom);
-    if (seen === this.sent) return;
-    this.sent = seen;
+    const framing = beasts.framing(view, this.zoom);
+    if (framing === this.sent) return;
+    this.sent = framing;
     const list = beasts.shown(view, this.zoom);
     this.count = list.length;
     if (this.data.length < list.length * FLOATS) {
