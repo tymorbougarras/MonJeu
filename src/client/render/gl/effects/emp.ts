@@ -8,7 +8,15 @@ import { BlastKind } from "../passes/BlastPass";
 import { type Particle, Ramp } from "../passes/ParticlePass";
 import { EMP_RELIGHT, EMP_SPARK } from "./empTimes";
 import { rollOut, TICK, type Way } from "./movements";
-import { between, count, type Kitchen, type Rgb, smoke, TAU } from "./recipes";
+import {
+  between,
+  count,
+  type Kitchen,
+  type Rgb,
+  smoke,
+  sparks,
+  TAU,
+} from "./recipes";
 
 /** What the spark covers, tiles. */
 export const EMP_REACH = 4.6;
@@ -82,6 +90,15 @@ export function empTrail(k: Kitchen, way: Way, length: number): void {
   if (k.random() < 0.45 * k.density) {
     crackle(k, way.x + way.dx, way.y + way.dy, 2, 3.2);
   }
+}
+
+/** Stopped in the air: a small dry bang, and its charge spills out. */
+export function empShotDown(k: Kitchen, x: number, y: number): void {
+  k.blast({ kind: BlastKind.Burst, x, y, size: 2.4, life: 0.7 });
+  k.flash(x, y, 7, 0.5);
+  sparks(k, x, y, 14, 3.4);
+  smoke(k, x, y, 5, 0.9, 1.6, 0.15);
+  crackle(k, x, y, 16, 4.2, 0.06);
 }
 
 /**

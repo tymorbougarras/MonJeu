@@ -363,28 +363,28 @@
   },
   "lightConfigs": {
     "City": {
-      "radius": 18,
-      "intensity": 1.2
+      "radius": 13,
+      "intensity": 1.9
     },
     "Port": {
-      "radius": 18,
-      "intensity": 1.2
+      "radius": 11,
+      "intensity": 1.5
     },
     "Factory": {
-      "radius": 18,
-      "intensity": 1.2
+      "radius": 11,
+      "intensity": 1.6
     },
     "Defense Post": {
-      "radius": 18,
-      "intensity": 1.2
+      "radius": 7,
+      "intensity": 0.8
     },
     "SAM Launcher": {
-      "radius": 18,
-      "intensity": 1.2
+      "radius": 7,
+      "intensity": 0.9
     },
     "Missile Silo": {
-      "radius": 18,
-      "intensity": 1.2
+      "radius": 8,
+      "intensity": 1.1
     },
     "Transport": {
       "radius": 6,
