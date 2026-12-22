@@ -2374,12 +2374,17 @@
     "world": "Monde"
   },
   "map_component": {
+    "by_author": "Auteur de la carte : {author}",
     "error": "Erreur",
     "favorite": "Ajouter aux favoris",
     "favorites_empty": "Cliquez sur l'étoile de n'importe quelle carte pour l'ajouter aux favoris",
+    "info": "Informations sur la carte",
     "no_results": "Aucune carte trouvée",
     "search_maps": "Rechercher de carte...",
     "search_results": "Résultats de la recherche",
+    "stat_land": "{percent} % de terres",
+    "stat_nations": "{count, plural, one {# nation} other {# nations}}",
+    "stat_players": "~{count} joueurs",
     "unfavorite": "Retirer des favoris"
   },
   "map_layers": {
