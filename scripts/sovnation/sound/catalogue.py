@@ -46,6 +46,27 @@ def _wheel():
 
 # What came after the first page was approved: first on it.
 LATEST = [
+    ("Nouveau : la fin de la partie", "Sous les musiques de victoire et de défaite, les bruits de la scène, chacun à l'instant de son image.", E, [
+        ("state/victory-scene", "Victoire : la scène", "Sous la musique : le drapeau hissé, les lauriers, chaque fusée à son instant et de son côté, les confettis.", None),
+        ("state/defeat-scene", "Défaite : la scène", "Sous la musique : le noir qui se rapproche, le drapeau qu'on descend, la dernière lumière qu'on souffle.", None),
+    ]),
+    ("Nouveau : les merveilles du monde", "Treize lieux célèbres. Chacun salue son nouveau propriétaire avec la même phrase qui monte, dite par l'instrument de son pays.", E, [
+        ("wonder/eiffel", "Tour Eiffel", "Un accordéon.", None),
+        ("wonder/colosseum", "Colisée", "Trompette et trombone.", None),
+        ("wonder/basil", "Saint-Basile", "Des cloches et un chœur grave.", None),
+        ("wonder/pyramids", "Pyramides", "Une flûte et un tambour.", None),
+        ("wonder/carthage", "Carthage", "Un luth et une petite percussion.", None),
+        ("wonder/djenne", "Djenné", "Un piano à pouces, une harpe et un djembé.", None),
+        ("wonder/taj", "Taj Mahal", "Un sitar.", None),
+        ("wonder/wall", "Grande Muraille", "Une cithare et un gong lointain.", None),
+        ("wonder/fuji", "Mont Fuji", "Une flûte de bambou et un koto.", None),
+        ("wonder/sydney", "Opéra de Sydney", "Un chœur qui s'ouvre.", None),
+        ("wonder/liberty", "Statue de la Liberté", "Des cors, et un paquebot au loin.", None),
+        ("wonder/chichen", "Chichén Itzá", "Un ocarina et du bois.", None),
+        ("wonder/christ", "Christ Rédempteur", "Une guitare, un chœur doux.", None),
+        ("wonder/taken", "Tu prends sa terre", "Le drapeau, et la phrase qui attend sa fin : il faut tenir deux minutes.", None),
+        ("wonder/lost", "Tu la perds", "La même phrase, qui redescend.", None),
+    ]),
     ("Nouveau : le globe et les paysages", "La carte quitte la table et devient un globe de bureau, en laiton et en papier. Et chaque partie du monde a son paysage.", E, [
         ("globe/rise", "Monter vers le globe", "La grande feuille se courbe, ses deux bords se soudent, la boule tourne cran par cran et s'arrête sur ton pays.", None),
         ("globe/dive", "Plonger vers un pays", "Quelques crans, la traversée des nuages, la carte se repose sur la table.", None),
@@ -97,23 +118,6 @@ LATEST = [
 
 # (family, what ties it together, channel, [(files, name, what is heard, old one)])
 FAMILIES = [
-    ("Merveilles du monde", "Treize lieux célèbres. Chacun salue son nouveau propriétaire avec la même phrase qui monte, dite par l'instrument de son pays.", E, [
-        ("wonder/eiffel", "Tour Eiffel", "Un accordéon.", None),
-        ("wonder/colosseum", "Colisée", "Trompette et trombone.", None),
-        ("wonder/basil", "Saint-Basile", "Des cloches et un chœur grave.", None),
-        ("wonder/pyramids", "Pyramides", "Une flûte et un tambour.", None),
-        ("wonder/carthage", "Carthage", "Un luth et une petite percussion.", None),
-        ("wonder/djenne", "Djenné", "Un piano à pouces, une harpe et un djembé.", None),
-        ("wonder/taj", "Taj Mahal", "Un sitar.", None),
-        ("wonder/wall", "Grande Muraille", "Une cithare et un gong lointain.", None),
-        ("wonder/fuji", "Mont Fuji", "Une flûte de bambou et un koto.", None),
-        ("wonder/sydney", "Opéra de Sydney", "Un chœur qui s'ouvre.", None),
-        ("wonder/liberty", "Statue de la Liberté", "Des cors, et un paquebot au loin.", None),
-        ("wonder/chichen", "Chichén Itzá", "Un ocarina et du bois.", None),
-        ("wonder/christ", "Christ Rédempteur", "Une guitare, un chœur doux.", None),
-        ("wonder/taken", "Tu prends sa terre", "Le drapeau, et la phrase qui attend sa fin : il faut tenir deux minutes.", None),
-        ("wonder/lost", "Tu la perds", "La même phrase, qui redescend.", None),
-    ]),
     ("Musique", "Six morceaux dans la même tonalité, bâtis sur le même motif de trois notes. Avant, les quatre fichiers de musique étaient vides.", MU, [
         ("music/menu", "Menu", "Une harpe seule, puis violoncelle, cor et cordes : la pièce s'éclaire.", None),
         ("music/borders", "Partie calme : frontières", "Trois temps, clarinette et harpe.", None),
@@ -126,8 +130,6 @@ FAMILIES = [
         ("state/game-start", "Début de partie", "Le motif, laissé ouvert.", "game-start"),
         ("state/victory", "Victoire", "Le motif enfin complet, tout l'orchestre, sans fanfare.", "victory"),
         ("state/defeat", "Défaite", "Le motif redescend et la lumière s'éteint.", "defeat"),
-        ("state/victory-scene", "Victoire : la scène", "Sous la musique : le drapeau hissé, les lauriers, chaque fusée à son instant et de son côté, les confettis.", None),
-        ("state/defeat-scene", "Défaite : la scène", "Sous la musique : le noir qui se rapproche, le drapeau qu'on descend, la dernière lumière qu'on souffle.", None),
         ("state/nation-falls", "Un pays est conquis", "Le motif, court, cors et tambour.", "conquered"),
         ("state/person-falls", "Le pays d'un ami tombe", "Le motif entier, plus grave.", "conquered"),
         ("state/great-power", "Rang ou objectif atteint", "Harpe et cor qui montent.", None),
