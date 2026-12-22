@@ -48,6 +48,7 @@ import type {
 import { PlayerTypeEnum, UT_AIRCRAFT_CARRIER, UT_WARSHIP } from "../types";
 import { Camera } from "./Camera";
 import { iceOpens } from "./effects/EffectsDirector";
+import type { CrossingNews } from "./effects/iceMarch";
 import type { SceneName } from "./effects/scenes";
 import type { GlobePose } from "./globe/GlobeMotion";
 import { Convoys } from "./influence/convoy";
@@ -72,6 +73,7 @@ import { FxPass } from "./passes/fx-pass";
 import { GlobePass, type GlobeScene } from "./passes/GlobePass";
 import { type GunLayer, GunWatersPass } from "./passes/GunWatersPass";
 import { HullMarksPass, placeOf } from "./passes/HullMarksPass";
+import { IceMarchPass } from "./passes/IceMarchPass";
 import { InfluencePass } from "./passes/InfluencePass";
 import { LightmapPass } from "./passes/LightmapPass";
 import { MapLayerPass } from "./passes/MapLayerPass";
@@ -214,6 +216,7 @@ export class GPURenderer {
   private readonly unpaid = new Set<number>();
   private influencePass: InfluencePass;
   private bountyPass: BountyPass;
+  private iceMarchPass: IceMarchPass;
   private sealPass: SealPass;
   private risingPass: RisingPass;
   private wonderPass: WonderPass;
@@ -645,6 +648,13 @@ export class GPURenderer {
     );
     this.influencePass.setCalm(prefersReducedMotion());
     this.bountyPass.setCalm(prefersReducedMotion());
+    this.iceMarchPass = new IceMarchPass(
+      gl,
+      this.res.tileTex,
+      this.res.paletteTex,
+      () => this.terrainPass.brokenIce.texture(),
+      mapW,
+    );
     this.risingPass = new RisingPass(
       gl,
       this.res.tileTex,
@@ -1465,6 +1475,12 @@ export class GPURenderer {
     this.terrainPass.brokenIce.set(cells);
   }
 
+  /** An army goes over the ice on foot, or no longer does. */
+  iceCrossing(news: CrossingNews): void {
+    const lost = this.iceMarchPass.tell(news, this.gameSeconds());
+    if (lost !== null) this.effects.fallThroughIce(lost);
+  }
+
   /** What time of the year it is, for all that changes with it. */
   seasons(): Seasons {
     return {
@@ -2118,6 +2134,10 @@ export class GPURenderer {
     }
     // From space a town is its lights: its streets are for the map.
     if (this.skinZoom === null) this.placesPass.drawGround(cam);
+    if (this.skinZoom === null && !this.altView) {
+      const now = this.gameSeconds();
+      this.iceMarchPass.draw(cam, this.screenZoom(), this.inView(), now);
+    }
     if (!this.altView) {
       this.influencePass.drawLand(
         cam,
@@ -2413,6 +2433,7 @@ export class GPURenderer {
     this.worldEventPass.dispose();
     this.influencePass.dispose();
     this.bountyPass.dispose();
+    this.iceMarchPass.dispose();
     this.sealPass.dispose();
     this.risingPass.dispose();
     this.influences.dispose();
