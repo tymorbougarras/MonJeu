@@ -45,6 +45,7 @@ import type {
   UnitState,
   VictoryFx,
 } from "../types";
+import type { CrossingNews } from "./effects/iceMarch";
 import type { SceneName } from "./effects/scenes";
 import type { GlobePose } from "./globe/GlobeMotion";
 import { ArmyTintState } from "./passes/ArmyTint";
@@ -825,6 +826,11 @@ export class MapRenderer {
   /** SovNation: a bomb or a ship broke the ice there (IceBrokenUpdate). */
   breakIce(cells: Iterable<number>, tile: number, by: string): void {
     this.renderer?.breakIce(cells, tile, by);
+  }
+
+  /** SovNation: an army goes over the ice on foot, or no longer does. */
+  iceCrossing(news: CrossingNews): void {
+    this.renderer?.iceCrossing(news);
   }
 
   /** SovNation: all the ice that is broken now. */

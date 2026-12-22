@@ -305,6 +305,8 @@ export class ControlPanel extends LitElement implements Controller {
 
       // Compute notification
       this._notification = this.computeNotification(player, config);
+    } else {
+      this._notification = null;
     }
 
     const updates = this.game.updatesSinceLastTick();

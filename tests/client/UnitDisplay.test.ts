@@ -2032,6 +2032,28 @@ describe("why a unit cannot be built", () => {
     }
   });
 
+  test("a click on a greyed unit takes nothing in hand and says why", async () => {
+    const { display, inputHandler } = makeDisplay();
+    const said: unknown[] = [];
+    const listen = (e: Event) =>
+      said.push((e as CustomEvent<{ message: string }>).detail.message);
+    window.addEventListener("show-message", listen);
+    try {
+      own(display, 999n);
+      await display.updateComplete;
+      tile(display, "city")?.click();
+      tile(display, "atom_bomb")?.click();
+      expect(inputHandler.setGhostStructure).not.toHaveBeenCalled();
+      expect(said).toEqual([
+        "build_menu.not_enough_money",
+        "build_menu.requires",
+      ]);
+    } finally {
+      window.removeEventListener("show-message", listen);
+      display.remove();
+    }
+  });
+
   test("one render reads my gold once and my buildings once each", async () => {
     const { display } = makeDisplay();
     try {

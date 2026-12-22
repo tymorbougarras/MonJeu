@@ -19,6 +19,7 @@ import {
 } from "../effects/EffectsDirector";
 import { FrontKnowledge } from "../effects/FrontKnowledge";
 import type { Stretch } from "../effects/FrontLines";
+import type { Crossing } from "../effects/iceMarch";
 import type { Kitchen } from "../effects/recipes";
 import type { Concern } from "../effects/warHeat";
 import type { Shown } from "../influence/InfluenceBoard";
@@ -27,7 +28,7 @@ import { effectPixel } from "../utils/EffectPixel";
 import { GLContextLostError } from "../utils/GlUtils";
 import type { ArmyTintState } from "./ArmyTint";
 import { type Blast, BlastPass, type LiveBlast } from "./BlastPass";
-import { ParticlePass } from "./ParticlePass";
+import { type Particle, ParticlePass, Ramp } from "./ParticlePass";
 
 /** How much of it a PC is asked for (the map's quality). */
 export type EffectLevel = "full" | "light" | "least";
@@ -35,6 +36,8 @@ export type EffectLevel = "full" | "light" | "least";
 interface Allowance {
   particles: number;
   blasts: number;
+  /** Soldiers on foot at once. */
+  marchers: number;
   /** Share of the particles a recipe asks for. */
   density: number;
   /** Dust behind the waves. */
@@ -42,9 +45,27 @@ interface Allowance {
 }
 
 const ALLOWED: Record<EffectLevel, Allowance> = {
-  full: { particles: 6000, blasts: 220, density: 1, detail: true },
-  light: { particles: 2400, blasts: 90, density: 0.5, detail: true },
-  least: { particles: 700, blasts: 48, density: 0.18, detail: false },
+  full: {
+    particles: 6000,
+    marchers: 2600,
+    blasts: 220,
+    density: 1,
+    detail: true,
+  },
+  light: {
+    particles: 2400,
+    marchers: 1000,
+    blasts: 90,
+    density: 0.5,
+    detail: true,
+  },
+  least: {
+    particles: 700,
+    marchers: 300,
+    blasts: 48,
+    density: 0.18,
+    detail: false,
+  },
 };
 
 /** What the effects need from the rest of the renderer. */
@@ -55,6 +76,8 @@ export interface EffectsHost {
   wreck: EffectOutput["wreck"];
   /** Something blew up, or is about to. */
   struck(blast: Blast): void;
+  dayAt: EffectOutput["dayAt"];
+  isUnpaid: EffectOutput["isUnpaid"];
   /** smallID of a tile's owner as the map shows it. */
   ownerAt(x: number, y: number): number;
 }
@@ -62,6 +85,9 @@ export interface EffectsHost {
 export class EffectsPass {
   readonly director: EffectsDirector;
   private particles: ParticlePass | null = null;
+  /** Soldiers walk for up to a quarter of a minute: among the sparks of a war
+   *  they would be pushed out of the ring halfway. */
+  private marchers: ParticlePass | null = null;
   private blasts: BlastPass | null = null;
   private allowed = ALLOWED.full;
   private readonly start = performance.now();
@@ -79,6 +105,7 @@ export class EffectsPass {
     // A driver that refuses a shader costs the effects, never the game.
     try {
       this.particles = new ParticlePass(gl, ALLOWED.full.particles, this.now);
+      this.marchers = new ParticlePass(gl, ALLOWED.full.marchers, this.now);
       this.blasts = new BlastPass(gl, ALLOWED.full.blasts, this.now);
     } catch (e) {
       if (e instanceof GLContextLostError) throw e;
@@ -86,7 +113,7 @@ export class EffectsPass {
     }
     this.director = new EffectsDirector(
       {
-        emit: (p) => this.particles?.emit(p),
+        emit: (p) => this.emit(p),
         add: (b) => {
           this.blasts?.add(b);
           host.struck(b);
@@ -95,6 +122,8 @@ export class EffectsPass {
         flash: host.flash,
         scorch: host.scorch,
         wreck: host.wreck,
+        dayAt: host.dayAt,
+        isUnpaid: host.isUnpaid,
         cancel: (tag) => this.blasts?.cancel(tag),
       },
       mapW,
@@ -110,8 +139,14 @@ export class EffectsPass {
   setLevel(level: EffectLevel): void {
     this.allowed = ALLOWED[level];
     this.particles?.setLimit(this.allowed.particles);
+    this.marchers?.setLimit(this.allowed.marchers);
     this.blasts?.setLimit(this.allowed.blasts);
     this.director.setAllowance(this.allowed.density);
+  }
+
+  private emit(p: Particle): void {
+    const ring = p.ramp === Ramp.Soldier ? this.marchers : this.particles;
+    ring?.emit(p);
   }
 
   setArmies(armies: ArmyTintState): void {
@@ -162,6 +197,11 @@ export class EffectsPass {
     this.director.iceBroken(by, tile, reach);
   }
 
+  /** The ice has just given way under those who crossed it. */
+  fallThroughIce(crossing: Crossing): void {
+    this.director.fallThroughIce(crossing);
+  }
+
   applyGold(events: readonly BonusEvent[]): void {
     this.director.gold(events);
   }
@@ -203,10 +243,12 @@ export class EffectsPass {
   draw(cameraMatrix: Float32Array, view: EffectView, zoom: number): void {
     this.director.setView(view, zoom);
     this.blasts?.draw(cameraMatrix, zoom, this.allowed.detail, false);
+    this.marchers?.draw(cameraMatrix, effectPixel(zoom));
     this.particles?.draw(cameraMatrix, effectPixel(zoom));
   }
 
   dispose(): void {
+    this.marchers?.dispose();
     this.particles?.dispose();
     this.blasts?.dispose();
   }

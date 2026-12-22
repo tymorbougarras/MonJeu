@@ -9,6 +9,7 @@ import {
   vi,
 } from "vitest";
 import {
+  LOCAL_SAVES_CHANGED_EVENT,
   type LocalSaveBackend,
   type LocalSavedGame,
   LocalSavedGames,
@@ -120,6 +121,18 @@ describe("LocalSavedGames", () => {
     });
     expect(await saves.load("game")).toEqual(GAME);
     expect(await saves.rename("nope", "x")).toBe("not_found");
+  });
+
+  it("tells the homepage when a save is deleted or renamed", async () => {
+    const changed = vi.fn();
+    window.addEventListener(LOCAL_SAVES_CHANGED_EVENT, changed);
+    await saves.autosave("auto", GAME, META);
+    expect(changed).not.toHaveBeenCalled();
+    await saves.rename("auto", "Mine");
+    expect(changed).toHaveBeenCalledTimes(1);
+    await saves.remove("auto");
+    expect(changed).toHaveBeenCalledTimes(2);
+    window.removeEventListener(LOCAL_SAVES_CHANGED_EVENT, changed);
   });
 
   it("deletes a save", async () => {
