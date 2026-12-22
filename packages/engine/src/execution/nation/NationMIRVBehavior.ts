@@ -299,7 +299,7 @@ function mirvRival(game: Game, player: Player): Player | null {
   let best: Player | null = null;
   for (const p of validMirvTargets(game, player)) {
     if (sparesPeople && p.type() === PlayerType.Human) continue;
-    if (player.isFriendly(p) || p.numTilesOwned() < minTiles) continue;
+    if (player.isPeacefulWith(p) || p.numTilesOwned() < minTiles) continue;
     if (best !== null && p.numTilesOwned() <= best.numTilesOwned()) continue;
     if (player.sharesBorderWith(p)) best = p;
   }

@@ -257,7 +257,7 @@ describe("actionable-events", () => {
   it("plays the request sound when a request arrives", async () => {
     await tick({ [GameUpdateType.AllianceRequest]: [requestFrom(ANNA)] });
 
-    expect(sounds()).toEqual(["alliance-suggested"]);
+    expect(sounds()).toEqual(["state/alliance-asked"]);
   });
 
   it("focuses the requestor from the title and from Focus, and keeps the card", async () => {
@@ -286,7 +286,7 @@ describe("actionable-events", () => {
     button(cardOf("Anna")!, "accept").click();
     await display.updateComplete;
 
-    expect(sounds()).toEqual(["alliance-accepted"]);
+    expect(sounds()).toEqual(["state/alliance-signed"]);
     expect(intents()).toHaveLength(1);
     expect(intents()[0]).toBeInstanceOf(SendAllianceRequestIntentEvent);
     expect(cardOf("Anna")!.dataset.answered).toBe("accept");
@@ -299,7 +299,7 @@ describe("actionable-events", () => {
     button(cardOf("Anna")!, "reject").click();
     await display.updateComplete;
 
-    expect(sounds()).toEqual(["alliance-declined"]);
+    expect(sounds()).toEqual(["state/alliance-refused"]);
     expect(intents()).toHaveLength(1);
     expect(intents()[0]).toBeInstanceOf(SendAllianceRejectIntentEvent);
     expect((intents()[0] as SendAllianceRejectIntentEvent).requestor).toBe(
@@ -904,7 +904,7 @@ describe("actionable-events", () => {
       button(card, "ignore").click();
       await display.updateComplete;
 
-      expect(events).toEqual([]);
+      expect(intents()).toEqual([]);
       expect(card.dataset.answered).toBe("ignore");
     });
 

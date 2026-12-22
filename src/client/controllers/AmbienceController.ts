@@ -1,125 +1,223 @@
+import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
-import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
-import { AmbienceTrack, SetAmbienceEvent } from "../sound/Sounds";
-import { TransformHandler } from "../TransformHandler";
+import {
+  loadDayNightMode,
+  sunFor,
+  type DayNightMode,
+} from "../render/gl/utils/SunPosition";
+import { setBed } from "../sound/CuePlayer";
+import { span, type Ear } from "../sound/Ear";
+import { CRICKETS, landscapes, type Landscape } from "../sound/Landscapes";
+import type { BedName } from "../sound/Sounds";
 import { GameView } from "../view";
 
-// Only play ambience when zoomed in far enough that a single structure fills
-// a meaningful part of the view (scale is pixels per tile; default is 1.8,
-// clamped to [0.2, 20]).
-const AMBIENCE_ZOOM_SCALE = 8;
-const MAX_VIEW_SCALE = 20;
-/**
- * Ceiling of the zoom envelope: what the deepest zoom multiplies the ambience
- * channel by, fading to silence as the player pulls back out.
- *
- * The sound designer's spec is "-20 dB", which is a statement about where
- * ambience sits in the MIX -- under the cues, not under itself. This used to
- * be 0.1, the literal -20 dB, applied as a raw multiplier on top of a channel
- * that is already well down: perceptualGain squares the slider, so ambience at
- * its 0.4 default is 0.16, or -16 dB, before the envelope is applied at all.
- * The two stacked, and ambience peaked at 0.016 -- -36 dBFS, 30 dB under the
- * effects channel, which is inaudible under gameplay rather than quiet. That
- * is the "ambience never plays" report: it was playing.
- *
- * Staged against the effects channel instead, which is what the cues the spec
- * is relative to actually run at:
- *
- *     effects at its 0.7 default   0.7^2        = 0.49    (-6.2 dB)
- *     spec: 20 dB under that       0.49 * 0.1   = 0.049   (-26.2 dB)
- *     ambience at its 0.4 default  0.4^2        = 0.16
- *     so the envelope needs        0.049 / 0.16 = 0.3
- *
- * Master scales both channels equally, so the 20 dB relationship holds
- * wherever the player puts it. A player who pushes the ambience slider to 1.0
- * tops out at 0.3, -10.5 dB, which is as loud as background texture should
- * ever get.
- */
-const AMBIENCE_PEAK_GAIN = 0.3;
-// Re-emitting on every sub-perceptible step would put an event on the bus each
-// tick of a slow zoom. A quarter of a dB is the step that buys, and a quarter
-// dB is a ratio -- 10^(0.25/20), about 3% -- so it has to be taken against the
-// envelope rather than written flat, or tripling the ceiling above silently
-// triples how often this fires. Held near the top of the envelope, which is
-// where a slow zoom spends its time and the only place the dedup matters.
-const GAIN_EPSILON = AMBIENCE_PEAK_GAIN * 0.03;
-// The structure must be this close (in tiles) to the center of the view.
-const AMBIENCE_RANGE_TILES = 20;
+type Place = Extract<BedName, `amb/${string}`>;
 
-const AMBIENCE_BY_TYPE = new Map<UnitType, AmbienceTrack>([
-  [UnitType.City, "city"],
-  [UnitType.Factory, "factory"],
-  [UnitType.MissileSilo, "missile-silo"],
-  [UnitType.SAMLauncher, "sam-silo"],
+const PLACES: ReadonlyMap<UnitType, Place> = new Map([
+  [UnitType.City, "amb/city"],
+  [UnitType.Factory, "amb/factory"],
+  [UnitType.Port, "amb/port"],
+  [UnitType.Fishery, "amb/port"],
+  [UnitType.Airport, "amb/airport"],
+  [UnitType.Farm, "amb/farm"],
+  [UnitType.GrainFields, "amb/farm"],
+  [UnitType.Plantation, "amb/farm"],
+  [UnitType.LumberCamp, "amb/forest"],
+  [UnitType.MissileSilo, "amb/silo"],
+  [UnitType.SAMLauncher, "amb/radar"],
+  [UnitType.OilWell, "amb/pump"],
+  [UnitType.GasField, "amb/pump"],
+  [UnitType.GoldMine, "amb/mine"],
+  [UnitType.UraniumMine, "amb/mine"],
+  [UnitType.RareEarthMine, "amb/mine"],
 ]);
+const PLACE_TYPES: readonly UnitType[] = [...PLACES.keys()];
 
-const AMBIENT_STRUCTURE_TYPES: readonly UnitType[] = [
-  ...AMBIENCE_BY_TYPE.keys(),
-];
+/** Zoom (pixels a tile) between which the high wind gives way to the ground,
+ *  and between which a place comes out of the landscape. */
+const SKY = { from: 0.7, to: 2.5 };
+const PLACE = { from: 2.5, to: 9 };
+
+/** Every place there is would be a din: the two nearest speak. */
+const VOICES = 2;
+/** What is left of the landscape behind a place right under the eye. */
+const BEHIND = 0.45;
+/** A place is heard this far from the middle of the screen, in half-screens. */
+const REACH = 0.9;
+/** And never from further than this, in tiles. */
+const REACH_TILES = 60;
+
+/** Points looked at across and down the screen to tell sea from land, and one
+ *  part of the world from another: the two widest of them are heard. */
+const LOOK = 7;
+const COUNTRIES = 2;
+
+/** Milliseconds between two looks. Its own clock, not the game's ticks: the
+ *  camera still moves while the game is paused. */
+const EVERY_MS = 200;
+
+/** Cosine of the sun's angle under which crickets sing, and are all out. */
+const DUSK = 0.02;
+const DARK = -0.15;
 
 /**
- * Plays a structure's looping ambience when the player zooms in on it: the
- * structure closest to the view center wins, and zooming back out fades the
- * loop away (SoundManager owns the actual Howls and fading).
+ * The world under the map: a hush from space, wind when it is seen whole, then
+ * the sea and the country in view, by the part of the world it is in
+ * (sound/Landscapes.ts), then the place the player leans over (sound/Beds.ts
+ * does the melting).
+ *
+ * It costs a few lookups, five times a second.
  */
 export class AmbienceController implements Controller {
-  private current: AmbienceTrack | null = null;
-  private currentGain = 0;
+  private mode: DayNightMode = loadDayNightMode();
+  private clock: ReturnType<typeof setInterval> | null = null;
+  /** Beds this has turned up, to turn down what is gone. */
+  private up = new Set<Place>();
+  private readonly landAt: (x: number, y: number) => Landscape;
 
   constructor(
     private readonly game: GameView,
-    private readonly eventBus: EventBus,
-    private readonly transformHandler: TransformHandler,
-  ) {}
+    private readonly ear: Ear,
+  ) {
+    this.landAt = landscapes(game);
+  }
 
-  tick(): void {
-    const next = this.desiredTrack();
-    const gain = next === null ? 0 : this.zoomGain();
-    if (
-      next === this.current &&
-      Math.abs(gain - this.currentGain) < GAIN_EPSILON
-    ) {
+  init(): void {
+    window.addEventListener("sov-day-night", this.onDayNight);
+    this.clock = setInterval(() => this.look(), EVERY_MS);
+  }
+
+  dispose(): void {
+    if (this.clock !== null) clearInterval(this.clock);
+    this.clock = null;
+    window.removeEventListener("sov-day-night", this.onDayNight);
+    this.bring(new Map());
+  }
+
+  private onDayNight = (e: Event): void => {
+    this.mode = (e as CustomEvent<DayNightMode>).detail;
+  };
+
+  private look(): void {
+    const want = new Map<Place, { level: number; pan: number }>();
+    const space = this.ear.space();
+    if (space !== null) {
+      want.set("amb/sky", { level: 1 - space, pan: 0 });
+      want.set("amb/space", { level: space, pan: 0 });
+      this.bring(want);
       return;
     }
-    this.current = next;
-    this.currentGain = gain;
-    this.eventBus.emit(new SetAmbienceEvent(next, gain));
+    const zoom = this.ear.scale();
+    const low = span(zoom, SKY.from, SKY.to);
+    if (low < 1) want.set("amb/sky", { level: 1 - low, pan: 0 });
+    if (low > 0) {
+      const near = span(zoom, PLACE.from, PLACE.to);
+      const places = near > 0 ? this.places(near) : [];
+      for (const p of places) want.set(p.bed, p);
+      const loudest = places.reduce((m, p) => Math.max(m, p.level), 0);
+      this.landscape(want, low * (1 - (1 - BEHIND) * loudest));
+    }
+    this.bring(want);
   }
 
-  /**
-   * Zoom envelope, 0 at the threshold rising to the designer's -20 dB ceiling
-   * at maximum zoom, so a structure fades up as the player leans into it
-   * rather than snapping on.
-   */
-  private zoomGain(): number {
-    const span = MAX_VIEW_SCALE - AMBIENCE_ZOOM_SCALE;
-    const t = (this.transformHandler.scale - AMBIENCE_ZOOM_SCALE) / span;
-    return AMBIENCE_PEAK_GAIN * Math.max(0, Math.min(1, t));
+  private bring(want: Map<Place, { level: number; pan: number }>): void {
+    for (const bed of this.up) if (!want.has(bed)) setBed(bed, 0);
+    for (const [bed, { level, pan }] of want) setBed(bed, level, pan);
+    this.up = new Set(want.keys());
   }
 
-  private desiredTrack(): AmbienceTrack | null {
-    if (this.transformHandler.scale < AMBIENCE_ZOOM_SCALE) return null;
-    // Despite the field names, screenCenter() returns world coordinates
-    // (see TransformHandler.goTo(), which compares it to a world Cell).
-    const { screenX, screenY } = this.transformHandler.screenCenter();
-    if (!this.game.isValidCoord(screenX, screenY)) return null;
-    const tile = this.game.ref(screenX, screenY);
-    let closest: { type: UnitType; distSquared: number } | null = null;
-    for (const nearby of this.game.nearbyUnits(
-      tile,
-      AMBIENCE_RANGE_TILES,
-      AMBIENT_STRUCTURE_TYPES,
-    )) {
-      if (closest === null || nearby.distSquared < closest.distSquared) {
-        closest = {
-          type: nearby.unit.type(),
-          distSquared: nearby.distSquared,
-        };
+  private landscape(
+    want: Map<Place, { level: number; pan: number }>,
+    level: number,
+  ): void {
+    const { left, top, right, bottom } = this.ear.view();
+    let sea = 0;
+    let land = 0;
+    const lands = new Map<Landscape, number>();
+    let seaSide = 0;
+    for (let i = 0; i < LOOK; i++) {
+      for (let j = 0; j < LOOK; j++) {
+        const u = (i + 0.5) / LOOK;
+        const x = Math.floor(left + u * (right - left));
+        const y = Math.floor(top + ((j + 0.5) / LOOK) * (bottom - top));
+        if (!this.game.isValidCoord(x, y)) continue;
+        if (this.game.isWater(this.game.ref(x, y))) {
+          sea++;
+          seaSide += u * 2 - 1;
+        } else {
+          land++;
+          const here = this.landAt(x, y);
+          lands.set(here, (lands.get(here) ?? 0) + 1);
+        }
       }
     }
-    return closest === null
-      ? null
-      : (AMBIENCE_BY_TYPE.get(closest.type) ?? null);
+    const all = sea + land;
+    if (all === 0) return;
+    if (sea > 0) {
+      // Equal power: half and half is as loud as either alone.
+      want.set("amb/sea", {
+        level: level * Math.sqrt(sea / all),
+        pan: (seaSide / sea) * 0.5,
+      });
+    }
+    if (land === 0) return;
+    const dark = this.darkness((left + right) / 2, (top + bottom) / 2);
+    const widest = [...lands].sort((a, b) => b[1] - a[1]).slice(0, COUNTRIES);
+    const heard = widest.reduce((sum, [, n]) => sum + n, 0);
+    const ground = level * Math.sqrt(land / all);
+    let night = 0;
+    for (const [bed, n] of widest) {
+      const share = n / heard;
+      const asleep = dark * CRICKETS[bed];
+      night += share * asleep;
+      if (asleep < 1) {
+        const awake = ground * Math.sqrt(share * (1 - asleep));
+        want.set(bed, { level: awake, pan: 0 });
+      }
+    }
+    if (night > 0) {
+      want.set("amb/night", { level: ground * Math.sqrt(night), pan: 0 });
+    }
+  }
+
+  /** 0 by day, 1 at night, for the sun the map is lit by. */
+  private darkness(x: number, y: number): number {
+    const sun = sunFor(this.mode, new Date(), this.game.ticks() / 10);
+    if (sun.mode !== "sun") return sun.mode === "night" ? 1 : 0;
+    const lon = (x / this.game.width()) * 2 * Math.PI - Math.PI;
+    const lat = (0.5 - y / this.game.height()) * Math.PI;
+    const height =
+      Math.sin(lat) * Math.sin(sun.declination) +
+      Math.cos(lat) * Math.cos(sun.declination) * Math.cos(lon - sun.longitude);
+    return Math.max(0, Math.min(1, (DUSK - height) / (DUSK - DARK)));
+  }
+
+  private places(near: number): { bed: Place; level: number; pan: number }[] {
+    const { left, top, right, bottom } = this.ear.view();
+    const cx = Math.floor((left + right) / 2);
+    const cy = Math.floor((top + bottom) / 2);
+    if (!this.game.isValidCoord(cx, cy)) return [];
+    const reach = Math.min(REACH_TILES, ((bottom - top) / 2) * REACH);
+    const best = new Map<Place, { d: number; tile: TileRef }>();
+    for (const { unit, distSquared } of this.game.nearbyUnits(
+      this.game.ref(cx, cy),
+      reach,
+      PLACE_TYPES,
+    )) {
+      if (unit.isUnderConstruction()) continue;
+      const bed = PLACES.get(unit.type())!;
+      const d = Math.sqrt(distSquared) / reach;
+      if (d >= 1 || d >= (best.get(bed)?.d ?? 1)) continue;
+      best.set(bed, { d, tile: unit.tile() });
+    }
+    return [...best]
+      .sort((a, b) => a[1].d - b[1].d)
+      .slice(0, VOICES)
+      .map(([bed, { d, tile }], i) => ({
+        bed,
+        level: (near * (1 - d * d)) / (i + 1),
+        pan: this.ear.at(tile)?.pan ?? 0,
+      }));
   }
 }

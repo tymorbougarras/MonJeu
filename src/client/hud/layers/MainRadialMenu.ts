@@ -2,28 +2,6 @@ import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { PlayerActions } from "@sovnation/engine-api/game/GameTypes";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../../Controller";
-import { uiIconUrl } from "../../sovnation/DaIcons";
-import { TransformHandler } from "../../TransformHandler";
-import { UIState } from "../../UIState";
-import { GameView, PlayerView } from "../../view";
-import { BuildMenu } from "./BuildMenu";
-import { ChatIntegration } from "./ChatIntegration";
-import { EmojiTable } from "./EmojiTable";
-import { PlayerActionHandler } from "./PlayerActionHandler";
-import { emptyPlayerActions, PlayerPanel } from "./PlayerPanel";
-import {
-  CloseRadialMenuEvent,
-  RadialMenu,
-  RadialMenuConfig,
-} from "./RadialMenu";
-import {
-  centerButtonElement,
-  COLORS,
-  MenuElementParams,
-  rootMenuElement,
-  Slot,
-} from "./RadialMenuElements";
-
 import {
   CloseViewEvent,
   ContextMenuEvent,
@@ -31,12 +9,22 @@ import {
   DoDonateTroopsEvent,
   ShowBuildMenuEvent,
 } from "../../InputHandler";
+import { TransformHandler } from "../../TransformHandler";
+import { UIState } from "../../UIState";
+import { GameView, PlayerView } from "../../view";
+import { PlayerActionHandler } from "./PlayerActionHandler";
+import { emptyPlayerActions, PlayerPanel } from "./PlayerPanel";
+import { CloseRadialMenuEvent, RadialMenu } from "./RadialMenu";
+import { buildWheel, Ring } from "./RadialMenuElements";
 
+/** A click this close to a building on screen (px) means that building. */
+const BUILDING_REACH_PX = 16;
+const BUILDING_REACH_TILES = { min: 5, max: 30 };
+
+/** The right click: reads the spot, opens the wheel on it, keeps it fresh. */
 export class MainRadialMenu implements Controller {
   private radialMenu: RadialMenu;
-
   private playerActionHandler: PlayerActionHandler;
-  private chatIntegration: ChatIntegration;
 
   private clickedTile: TileRef | null = null;
   /**
@@ -55,37 +43,14 @@ export class MainRadialMenu implements Controller {
     private eventBus: EventBus,
     private game: GameView,
     private transformHandler: TransformHandler,
-    private emojiTable: EmojiTable,
-    private buildMenu: BuildMenu,
     private uiState: UIState,
     private playerPanel: PlayerPanel,
   ) {
-    const menuConfig: RadialMenuConfig = {
-      centerButtonIcon: uiIconUrl("sword"),
-      tooltipStyle: `
-        .radial-tooltip .cost {
-          margin-top: 4px;
-          color: ${COLORS.tooltip.cost};
-        }
-        .radial-tooltip .count {
-          color: ${COLORS.tooltip.count};
-        }
-      `,
-    };
-
-    this.radialMenu = new RadialMenu(
-      this.eventBus,
-      rootMenuElement,
-      centerButtonElement,
-      menuConfig,
-    );
-
+    this.radialMenu = new RadialMenu(this.eventBus);
     this.playerActionHandler = new PlayerActionHandler(
       this.eventBus,
       this.uiState,
     );
-
-    this.chatIntegration = new ChatIntegration(this.game, this.eventBus);
   }
 
   init() {
@@ -103,7 +68,7 @@ export class MainRadialMenu implements Controller {
     );
     // Straight to what can be built or launched there.
     this.eventBus.on(ShowBuildMenuEvent, (event) =>
-      this.openAt(event.x, event.y, [Slot.Build, Slot.Attack]),
+      this.openAt(event.x, event.y, [Ring.Build, Ring.Bomb]),
     );
     this.eventBus.on(DoDonateTroopsEvent, (e) =>
       this.donateAt(e.x, e.y, (myPlayer, recipient, actions) => {
@@ -151,7 +116,8 @@ export class MainRadialMenu implements Controller {
         // A tap or click elsewhere can close the menu while this query is in
         // flight. Its late result must not reopen the menu over eg. a build preview.
         if (this.menuRequest !== request) return;
-        void this.updatePlayerActions(myPlayer, actions, clickedTile, x, y);
+        this.read(myPlayer, actions, clickedTile);
+        this.radialMenu.showRadialMenu(x, y);
         rings.some((id) => this.radialMenu.openSubMenu(id));
       })
       .catch((error) => {
@@ -199,57 +165,29 @@ export class MainRadialMenu implements Controller {
       });
   }
 
-  private async updatePlayerActions(
-    myPlayer: PlayerView,
-    actions: PlayerActions,
-    tile: TileRef,
-    screenX: number | null = null,
-    screenY: number | null = null,
-  ) {
-    this.buildMenu.playerBuildables = actions.buildableUnits;
-
-    const tileOwner = this.game.owner(tile);
-    const recipient = tileOwner.isPlayer() ? (tileOwner as PlayerView) : null;
-
-    if (recipient) {
-      this.chatIntegration.setupChatModal(myPlayer, recipient);
-    }
-
-    const params: MenuElementParams = {
-      myPlayer,
-      selected: recipient,
-      tile,
-      playerActions: actions,
-      game: this.game,
-      buildMenu: this.buildMenu,
-      emojiTable: this.emojiTable,
-      playerActionHandler: this.playerActionHandler,
-      playerPanel: this.playerPanel,
-      chatIntegration: this.chatIntegration,
-      uiState: this.uiState,
-      closeMenu: () => this.closeMenu(),
-      eventBus: this.eventBus,
-    };
-
-    const isFriendlyTarget =
-      recipient !== null &&
-      recipient.isFriendly(myPlayer) &&
-      !recipient.isDisconnected();
-
-    this.radialMenu.setCenterButtonAppearance(
-      uiIconUrl(isFriendlyTarget ? "donate-troops" : "sword"),
-      isFriendlyTarget ? "#22d3ee" : "#0f2744",
-      isFriendlyTarget
-        ? this.radialMenu.getDefaultCenterIconSize() * 0.75
-        : this.radialMenu.getDefaultCenterIconSize(),
+  /** What the wheel shows of `tile`, from what the engine allows there. */
+  private read(myPlayer: PlayerView, actions: PlayerActions, tile: TileRef) {
+    const owner = this.game.owner(tile);
+    const reach = Math.round(
+      BUILDING_REACH_PX / Math.max(0.1, this.transformHandler.scale),
     );
-
-    this.radialMenu.setParams(params);
-    if (screenX !== null && screenY !== null) {
-      this.radialMenu.showRadialMenu(screenX, screenY);
-    } else {
-      this.radialMenu.refresh();
-    }
+    this.radialMenu.setModel(
+      buildWheel({
+        myPlayer,
+        selected: owner.isPlayer() ? (owner as PlayerView) : null,
+        tile,
+        playerActions: actions,
+        game: this.game,
+        playerActionHandler: this.playerActionHandler,
+        playerPanel: this.playerPanel,
+        eventBus: this.eventBus,
+        uiState: this.uiState,
+        reach: Math.max(
+          BUILDING_REACH_TILES.min,
+          Math.min(BUILDING_REACH_TILES.max, reach),
+        ),
+      }),
+    );
   }
 
   async tick() {
@@ -262,26 +200,10 @@ export class MainRadialMenu implements Controller {
       .actions(tile)
       .then((actions) => {
         if (request === null || this.menuRequest !== request) return;
-        void this.updatePlayerActions(myPlayer, actions, tile);
+        this.read(myPlayer, actions, tile);
       })
       .catch((error) => {
         console.warn("Failed to refresh radial menu actions:", error);
       });
-  }
-
-  closeMenu() {
-    this.menuRequest = null;
-    this.pendingDonations.clear();
-    if (this.radialMenu.isMenuVisible()) {
-      this.radialMenu.hideRadialMenu();
-    }
-
-    if (this.emojiTable.isVisible) {
-      this.emojiTable.hideTable();
-    }
-
-    if (this.playerPanel.isVisible) {
-      this.playerPanel.hide();
-    }
   }
 }

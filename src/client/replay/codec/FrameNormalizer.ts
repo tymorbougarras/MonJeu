@@ -86,6 +86,8 @@ const UPDATE_TYPE_ROUTING: Record<
   WorldEvent: "misc",
   ArmyField: "misc",
   ArmyPull: "misc",
+  Peace: "misc",
+  Cheat: "misc",
 };
 
 /**

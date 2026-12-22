@@ -18,6 +18,7 @@ import {
   UT_COASTAL_BATTERY,
   UT_CRUISE_MISSILE,
   UT_DEFENSE_POST,
+  UT_EMP_MISSILE,
   UT_FIGHTER_JET,
   UT_HYDROGEN_BOMB,
   UT_MIRV,
@@ -47,6 +48,15 @@ import {
   skirmish,
 } from "./battle";
 import { carrierBreaks } from "./carrierLoss";
+import {
+  EMP_REACH,
+  empImpact,
+  empLaunch,
+  empLeft,
+  empOver,
+  empShotDown,
+  empTrail,
+} from "./emp";
 import {
   FrontKind,
   FrontLines,
@@ -102,6 +112,7 @@ import {
   strike,
   warhead,
 } from "./recipes";
+import { playScene, type SceneName } from "./scenes";
 
 /** What one of those missiles or bombs destroys (StrikeRules.BOMB_RADIUS). */
 const STRIKE_REACH = 7;
@@ -156,6 +167,7 @@ const HULL: Readonly<Record<string, number>> = {
 /** Seconds a bomb is announced before it falls: the bigger, the longer. */
 const ANNOUNCED: Readonly<Record<string, number>> = {
   [UT_CRUISE_MISSILE]: 1.2,
+  [UT_EMP_MISSILE]: 1.6,
   [UT_ATOM_BOMB]: 2.6,
   [UT_HYDROGEN_BOMB]: 4.2,
   [UT_MIRV]: 5,
@@ -205,6 +217,10 @@ interface Built {
   building: boolean;
   level: number;
   owner: number;
+  /** Switched off by an EMP missile. */
+  off: boolean;
+  /** When it was last in view. */
+  tick: number;
 }
 
 /** What a moving unit was last tick, to see what changed. */
@@ -242,6 +258,8 @@ interface Show {
 }
 
 export interface EffectOutput {
+  /** Which way a unit is drawn, when it is. */
+  headingOf(unitID: number): number | undefined;
   emit(p: Particle): void;
   add(b: Blast): void;
   flash(
@@ -272,8 +290,24 @@ export interface EffectView {
   maxY: number;
 }
 
+/** Ticks between two looks at a building where nothing goes on. */
+const LOOKS_EVERY = 3;
+/** What stands this far out of the screen still counts as seen, tiles. */
+const IN_VIEW = 6;
+
+function within(v: EffectView, x: number, y: number, margin: number): boolean {
+  return (
+    x >= v.minX - margin &&
+    x <= v.maxX + margin &&
+    y >= v.minY - margin &&
+    y <= v.maxY + margin
+  );
+}
+
 export class EffectsDirector {
   private view: EffectView = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  /** The view of the last tick: what was in it is known. */
+  private lastView: EffectView = this.view;
   private zoom = 1;
   private readonly fronts: FrontLines;
   /** By square of FORT_RANGE tiles. */
@@ -289,6 +323,7 @@ export class EffectsDirector {
   /** When and where the last planes dropped their men. */
   private drops: { tick: number; x: number; y: number }[] = [];
   private ticks = 0;
+  private gameTick = 0;
   private units: ReadonlyMap<number, UnitState> = new Map();
   /** What stands on each tile and can fire or launch, found when needed. */
   private launchers: Map<number, UnitState> | null = null;
@@ -327,14 +362,13 @@ export class EffectsDirector {
     return this.fronts.stretches.values();
   }
 
-  private sees(x: number, y: number, margin = 6): boolean {
-    const v = this.view;
-    return (
-      x >= v.minX - margin &&
-      x <= v.maxX + margin &&
-      y >= v.minY - margin &&
-      y <= v.maxY + margin
-    );
+  private sees(x: number, y: number, margin = IN_VIEW): boolean {
+    return within(this.view, x, y, margin);
+  }
+
+  /** Whether it was in view at the last tick. */
+  private saw(x: number, y: number): boolean {
+    return within(this.lastView, x, y, IN_VIEW);
   }
 
   private get close(): boolean {
@@ -369,7 +403,7 @@ export class EffectsDirector {
   }
 
   private fight(): void {
-    this.fronts.tick();
+    this.fronts.tick((x, y) => this.sees(x, y));
     const near = this.nearness();
     const seen: Stretch[] = [];
     for (const s of this.fronts.stretches.values()) {
@@ -481,6 +515,9 @@ export class EffectsDirector {
   // ---------------------------------------------------------------- deaths
 
   deaths(dead: readonly DeadUnitFx[]): void {
+    const smallCatch = dead.some(
+      (d) => d.unitType === UT_EMP_MISSILE && !d.reachedTarget,
+    );
     for (const d of dead) {
       const x = (d.pos % this.mapW) + 0.5;
       const y = Math.floor(d.pos / this.mapW) + 0.5;
@@ -490,7 +527,7 @@ export class EffectsDirector {
       }
       const wide =
         d.unitType === UT_TRANSPORT_PLANE ? BEACON : (reach ?? 6) * 2.5;
-      if (this.sees(x, y, wide)) this.death(d, x, y, reach);
+      if (this.sees(x, y, wide)) this.death(d, x, y, reach, smallCatch);
     }
   }
 
@@ -499,6 +536,7 @@ export class EffectsDirector {
     x: number,
     y: number,
     reach: number | undefined,
+    smallCatch: boolean,
   ): void {
     const k = this.kitchen;
     const heading = d.heading ?? 0;
@@ -527,8 +565,13 @@ export class EffectsDirector {
         if (d.reachedTarget) strike(k, x, y, STRIKE_REACH, d.heading);
         else shotDown(k, x, y, 3.5);
         return;
+      case UT_EMP_MISSILE:
+        if (d.reachedTarget) empImpact(k, x, y, heading, this.goesDark(d.pos));
+        else empShotDown(k, x, y);
+        return;
       case UT_SAM_MISSILE:
-        shotDown(k, x, y, 4.5);
+        // A small missile makes a small bang of its own: nothing to add.
+        if (!smallCatch) shotDown(k, x, y, 4.5);
         return;
       case UT_SHELL:
         if (d.reachedTarget && this.close) {
@@ -679,8 +722,10 @@ export class EffectsDirector {
   // ----------------------------------------------------- what moves, burns
 
   /** Once a tick: departures, trails, wakes, fires, building sites. */
-  tick(units: ReadonlyMap<number, UnitState>): void {
+  /** `gameTick`: the game's own count, which outages are told in. */
+  tick(units: ReadonlyMap<number, UnitState>, gameTick = 0): void {
     this.ticks++;
+    this.gameTick = gameTick;
     this.units = units;
     this.launchers = null;
     if (this.ticks % FORTS_EVERY === 1) this.findForts(units);
@@ -690,8 +735,19 @@ export class EffectsDirector {
     const close = this.close;
     for (const u of units.values()) {
       if (!u.isActive) continue;
-      if (STRUCTURE_TYPES.has(u.unitType)) this.structure(u, close);
-      else this.mover(u, close);
+      if (STRUCTURE_TYPES.has(u.unitType)) {
+        const busy =
+          u.underConstruction ||
+          typeof u.conversionStart === "number" ||
+          (u.disabledEnd ?? 0) > gameTick;
+        // The others only change once in a while.
+        if (busy || (u.id + this.ticks) % LOOKS_EVERY === 0) {
+          this.structure(u, close);
+        }
+      } else if ((u.trainType ?? 0) === 0) {
+        // Behind the engine, carriages do nothing of their own.
+        this.mover(u, close);
+      }
     }
     // Fallen or shot down: nothing is coming any more.
     for (const id of this.coming) {
@@ -706,18 +762,25 @@ export class EffectsDirector {
       }
     }
     this.primed = true;
+    this.lastView = { ...this.view };
   }
 
   private mover(u: UnitState, close: boolean): void {
     const type = u.unitType;
     const x = (u.pos % this.mapW) + 0.5;
     const y = Math.floor(u.pos / this.mapW) + 0.5;
+    const seen = this.sees(x, y);
+    // Most of the world's traffic is out of view: nothing to do for it, but
+    // a bomb is told from afar.
+    if (!seen && ANNOUNCED[type] === undefined) return;
     const moved = u.pos !== u.lastPos;
     const lx = (u.lastPos % this.mapW) + 0.5;
     const ly = Math.floor(u.lastPos / this.mapW) + 0.5;
     const up = u.targetable;
     let m = this.movers.get(u.id);
-    const isNew = m === undefined;
+    // Unknown, or lost from view meanwhile: it only comes back into it.
+    const back = m === undefined || m.tick !== this.ticks - 1;
+    const isNew = m === undefined && this.saw(x, y) && this.saw(lx, ly);
     if (m === undefined) {
       m = {
         owner: u.ownerID,
@@ -730,23 +793,20 @@ export class EffectsDirector {
     }
     m.tick = this.ticks;
     // As the unit is drawn, so that its foam leaves from its stern.
-    m.heading = smoothHeading(
-      isNew ? undefined : m.heading,
-      u.lastPos,
-      u.pos,
-      this.mapW,
-    );
+    m.heading =
+      this.out.headingOf(u.id) ??
+      smoothHeading(back ? undefined : m.heading, u.lastPos, u.pos, this.mapW);
     const { owner: wasOwner, up: wasUp } = m;
     m.owner = u.ownerID;
     m.up = up;
     if (moved && !m.announced && u.targetTile !== null) {
       m.announced = this.announce(u, x, y, Math.hypot(x - lx, y - ly));
     }
-    if (!this.sees(x, y)) return;
+    if (!seen) return;
     const k = this.kitchen;
     if (isNew) {
       if (this.primed) this.leaves(u, moved ? lx : x, moved ? ly : y, close);
-    } else {
+    } else if (!back) {
       if (wasOwner !== u.ownerID) {
         // Boarded, or turned round by a fighter.
         captured(k, x, y, drawnSize(type, this.zoom), this.colorOf(u.ownerID));
@@ -771,7 +831,9 @@ export class EffectsDirector {
     const mirv = u.unitType === UT_MIRV;
     const reach = mirv
       ? MIRV_REACH
-      : (NUKE_MAGNITUDES[u.unitType]?.outer ?? STRIKE_REACH);
+      : u.unitType === UT_EMP_MISSILE
+        ? EMP_REACH
+        : (NUKE_MAGNITUDES[u.unitType]?.outer ?? STRIKE_REACH);
     if (left > 0.3 && this.sees(tx, ty, reach)) {
       omen(
         this.kitchen,
@@ -780,6 +842,7 @@ export class EffectsDirector {
         reach,
         left + (mirv ? MIRV_SHADOW : 0.1),
         u.id,
+        u.unitType === UT_EMP_MISSILE ? [0.45, 0.8, 1] : undefined,
       );
       // A MIRV's shadow outlives it: its warheads are still falling.
       if (!mirv) this.coming.add(u.id);
@@ -801,6 +864,8 @@ export class EffectsDirector {
     const drawn = drawnSize(type, this.zoom);
     if (LAUNCHED_FROM_SILO.has(type)) {
       siloLaunch(k, x, y, type === UT_ATOM_BOMB ? 1 : 1.6);
+    } else if (type === UT_EMP_MISSILE) {
+      empLaunch(k, x, y, heading);
     } else if (type === UT_CRUISE_MISSILE) {
       // A bomber's load appears right over what it falls on.
       if (u.targetTile === u.pos) bombStick(k, x, y, this.bomberOver(u));
@@ -964,6 +1029,10 @@ export class EffectsDirector {
       spray(k, way, width);
       return;
     }
+    if (type === UT_EMP_MISSILE) {
+      empTrail(k, way, length);
+      return;
+    }
     if (type === UT_SAM_MISSILE) {
       interceptorTrail(k, way, length);
       return;
@@ -1015,32 +1084,42 @@ export class EffectsDirector {
   }
 
   private structure(u: UnitState, close: boolean): void {
+    const x = (u.pos % this.mapW) + 0.5;
+    const y = Math.floor(u.pos / this.mapW) + 0.5;
+    if (!this.sees(x, y)) return;
     const was = this.built.get(u.id);
-    if (was === undefined) {
+    const off = (u.disabledEnd ?? 0) > this.gameTick;
+    if (was === undefined || was.tick < this.ticks - LOOKS_EVERY) {
       this.built.set(u.id, {
         building: u.underConstruction,
         level: u.level,
         owner: u.ownerID,
+        off,
+        tick: this.ticks,
       });
-      if (this.primed && u.underConstruction && close) this.siteOpens(u);
+      const isNew = was === undefined && this.primed && this.saw(x, y);
+      if (isNew && u.underConstruction && close) this.siteOpens(x, y);
       return;
     }
+    was.tick = this.ticks;
     const done = was.building && !u.underConstruction;
     const better = !u.underConstruction && u.level > was.level;
     const taken = u.ownerID !== was.owner;
     was.building = u.underConstruction;
     was.level = u.level;
     was.owner = u.ownerID;
+    const back = was.off && !off;
+    was.off = off;
     const hit = isHit(u);
-    if (!done && !better && !taken && !hit && !u.underConstruction) return;
-    const x = (u.pos % this.mapW) + 0.5;
-    const y = Math.floor(u.pos / this.mapW) + 0.5;
-    if (!this.sees(x, y)) return;
+    const quiet = !done && !better && !taken && !hit && !off && !back;
+    if (quiet && !u.underConstruction) return;
     const k = this.kitchen;
     if (done) shine(k, x, y, 7, this.colorOf(u.ownerID), 16);
     else if (better) shine(k, x, y, 5.5, [1, 0.86, 0.5], 12);
     else if (taken) shine(k, x, y, 6.5, this.colorOf(u.ownerID), 0);
+    if (back) empOver(k, x, y);
     if (!close) return;
+    if (off) empLeft(k, x, y);
     if (u.underConstruction) {
       if (k.random() < 0.35 * k.density) sparks(k, x, y, 2, 2.2);
       if (k.random() < 0.3 * k.density) {
@@ -1068,11 +1147,17 @@ export class EffectsDirector {
     }
   }
 
+  /** Whether the EMP missile that has just landed there switches it off. */
+  private goesDark(pos: number): boolean {
+    for (const u of this.units.values()) {
+      if (u.pos !== pos || !STRUCTURE_TYPES.has(u.unitType)) continue;
+      return Math.abs((u.disabledStart ?? -100) - this.gameTick) <= 3;
+    }
+    return false;
+  }
+
   /** The first sod: a ring of dust where a building will stand. */
-  private siteOpens(u: UnitState): void {
-    const x = (u.pos % this.mapW) + 0.5;
-    const y = Math.floor(u.pos / this.mapW) + 0.5;
-    if (!this.sees(x, y)) return;
+  private siteOpens(x: number, y: number): void {
     const k = this.kitchen;
     for (let i = 0; i < 18 * k.density; i++) {
       const a = k.random() * Math.PI * 2;
@@ -1156,6 +1241,38 @@ export class EffectsDirector {
       );
     }
     this.shows = this.shows.filter((s) => s.left > 0);
+  }
+
+  private performed = 0;
+
+  /** The solo test panel's gallery: one effect, where the player clicks. */
+  perform(name: SceneName, x: number, y: number, owner: number): void {
+    const pos = Math.floor(y) * this.mapW + Math.floor(x);
+    playScene(
+      name,
+      {
+        k: this.kitchen,
+        zoom: this.zoom,
+        owner,
+        color: this.colorOf(owner),
+        ticks: this.performed++,
+        wreck: (w) => this.out.wreck(w),
+        ends: (unitType, fell, heading) =>
+          this.deaths([
+            {
+              unitType,
+              pos,
+              ownerSmallID: owner,
+              reachedTarget: !fell,
+              fell,
+              heading,
+              overLand: true,
+            },
+          ]),
+      },
+      x,
+      y,
+    );
   }
 
   clear(): void {

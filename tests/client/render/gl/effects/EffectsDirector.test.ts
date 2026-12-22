@@ -44,6 +44,7 @@ class Stage {
       {
         emit: (p) => this.particles.push(p),
         add: (b) => this.blasts.push(b),
+        headingOf: () => undefined,
         flash: () => {},
         cancel: () => {},
         wreck: (w) => this.wrecks.push(w),

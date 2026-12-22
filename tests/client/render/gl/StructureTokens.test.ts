@@ -70,7 +70,24 @@ describe("the ring round a token", () => {
   it("runs out with an outage, and goes at its end by itself", () => {
     const at = { disabledStart: TICK - 100, disabledEnd: TICK + 200 };
     expect(ring(at)).toEqual([Ring.Outage, 0.67]);
-    expect(ring({ ...at, disabledEnd: TICK })).toEqual([Ring.None, 0]);
+    expect(ring({ ...at, disabledEnd: TICK - 10 })).toEqual([Ring.None, 0]);
+  });
+
+  it("flickers as the power goes and as it comes back", () => {
+    const seen = (disabledStart: number, disabledEnd: number, from: number) =>
+      Array.from({ length: 6 }, (_, i) => {
+        const u = building({ disabledStart, disabledEnd });
+        return Math.floor(ringOf(u, from + i, config)) === Ring.Outage;
+      });
+    // Nothing before the spark.
+    expect(seen(TICK, TICK + 300, TICK).slice(0, 2)).toEqual([false, false]);
+    for (const flicker of [
+      seen(TICK, TICK + 300, TICK + 4),
+      seen(TICK - 300, TICK, TICK),
+    ]) {
+      expect(new Set(flicker)).toEqual(new Set([true, false]));
+    }
+    expect(seen(TICK, TICK + 300, TICK + 20)).not.toContain(false);
   });
 
   it("counts the missiles that are ready", () => {

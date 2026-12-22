@@ -3,12 +3,14 @@ import {
   CARRIER_WAIT_SHARE,
   ENDGAME_MINUTE,
   ENDGAME_URANIUM_MINUTE,
+  PEACE_TICKS,
   PREY_FROM_MINUTE,
   SILO_RELOAD_SECONDS,
   SPAWN_PROTECTION_SECONDS,
   TRADE_SHIP_CAP,
 } from "@sovnation/engine-lib/game/Balance";
 import { BLOCKADE_SHIPS } from "@sovnation/engine-lib/game/Blockade";
+import { EMP_OFF_TICKS, EMP_RANGE } from "@sovnation/engine-lib/game/EmpRules";
 import {
   ASSAULT_PLANES,
   BOMBER_RANGE,
@@ -191,6 +193,8 @@ export class HelpModal extends BaseModal {
       ])}
       ${this.chapter("nations", "nation", [
         this.say("nations.moods"),
+        this.say("nations.peace", { minutes: PEACE_TICKS / 600 }),
+        this.say("nations.peace_when"),
         this.say("nations.powers"),
         this.say("nations.idle", { minute: PREY_FROM_MINUTE }),
       ])}
@@ -213,6 +217,10 @@ export class HelpModal extends BaseModal {
         this.say("bombs.use"),
         this.say("bombs.own"),
         this.say("bombs.sam", { minute: ENDGAME_MINUTE }),
+        this.say("bombs.emp", {
+          range: EMP_RANGE,
+          seconds: EMP_OFF_TICKS / 10,
+        }),
       ])}
     `;
   }

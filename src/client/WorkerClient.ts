@@ -1,3 +1,4 @@
+import type { NationMind } from "@sovnation/engine-api/Cheats";
 import type { EditorCommand } from "@sovnation/engine-api/EditorCommands";
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
@@ -22,6 +23,7 @@ import {
   EditorCommandMessage,
   InitMessage,
   ReadSnapshotHeaderMessage,
+  RunTurnsMessage,
   WorkerMessage,
 } from "@sovnation/engine-api/worker/WorkerMessages";
 import {
@@ -225,6 +227,33 @@ export class WorkerClient {
   }
 
   /**
+   * Runs `turns` as fast as the engine goes, telling nobody what happens:
+   * the game a jump in time prepares (cheats/TimeJump.ts). Says whether
+   * someone won meanwhile.
+   */
+  runQuietly(turns: Turn[]): Promise<boolean> {
+    return new Promise((resolve, reject) => {
+      if (!this.isInitialized) {
+        reject(new Error("Worker not initialized"));
+        return;
+      }
+      const messageId = generateID();
+      this.messageHandlers.set(messageId, (message) => {
+        if (message.type !== "run_turns_result") return;
+        if (message.error === undefined)
+          resolve(message.gameUpdates.length > 0);
+        else reject(new Error(message.error.errMsg));
+      });
+      this.worker!.postMessage({
+        type: "run_turns",
+        id: messageId,
+        turns,
+        quiet: true,
+      } satisfies RunTurnsMessage);
+    });
+  }
+
+  /**
    * Applies one command in an editor engine. Its updates reach the
    * callback given to start() before this resolves, with the map files
    * if the command was `export_terrain`. Rejects if the engine refused it,
@@ -300,6 +329,25 @@ export class WorkerClient {
         type: "player_profile",
         id: messageId,
         playerID: playerID,
+      });
+    });
+  }
+
+  /** What a nation has in mind (solo test panel); null without an answer. */
+  nationMind(playerID: number): Promise<NationMind | null> {
+    return new Promise((resolve, reject) => {
+      if (!this.isInitialized) {
+        reject(new Error("Worker not initialized"));
+        return;
+      }
+      const messageId = generateID();
+      this.messageHandlers.set(messageId, (message) => {
+        if (message.type === "nation_mind_result") resolve(message.result);
+      });
+      this.worker!.postMessage({
+        type: "nation_mind",
+        id: messageId,
+        playerID,
       });
     });
   }

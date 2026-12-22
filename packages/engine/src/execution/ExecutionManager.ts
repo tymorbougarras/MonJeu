@@ -17,6 +17,7 @@ import { ArmyExecution } from "./ArmyExecution";
 import { AttackExecution } from "./AttackExecution";
 import { BoatRetreatExecution } from "./BoatRetreatExecution";
 import { BorderGarrisonExecution } from "./BorderGarrisonExecution";
+import { CheatOrderExecution } from "./cheat/CheatOrderExecution";
 import { CheatExecution } from "./CheatExecution";
 import { ConstructionExecution } from "./ConstructionExecution";
 import { CrowdControlExecution } from "./CrowdControlExecution";
@@ -31,6 +32,8 @@ import { MoveWarshipExecution } from "./MoveWarshipExecution";
 import { NationExecution } from "./NationExecution";
 import { NoOpExecution } from "./NoOpExecution";
 import { PauseExecution } from "./PauseExecution";
+import { PeaceOfferExecution } from "./peace/PeaceOfferExecution";
+import { PeaceReplyExecution } from "./peace/PeaceReplyExecution";
 import { QuickChatExecution } from "./QuickChatExecution";
 import { RetreatExecution } from "./RetreatExecution";
 import { SpawnExecution } from "./SpawnExecution";
@@ -114,6 +117,8 @@ export class Executor {
         return new BorderGarrisonExecution(player, intent.troops);
       case "cheat":
         return new CheatExecution(player, intent.cheat);
+      case "cheat_order":
+        return new CheatOrderExecution(player, intent.order, this.gameID_);
       case "airlift":
         return new AirliftExecution(player, intent.tile, intent.troops);
       case "coastal_strike":
@@ -138,6 +143,10 @@ export class Executor {
         return new AllianceRejectExecution(intent.requestor, player);
       case "breakAlliance":
         return new BreakAllianceExecution(player, intent.recipient);
+      case "peace_offer":
+        return new PeaceOfferExecution(player, intent.recipient);
+      case "peace_reply":
+        return new PeaceReplyExecution(intent.requestor, player, intent.accept);
       case "targetPlayer":
         return new TargetPlayerExecution(player, intent.target);
       case "emoji":

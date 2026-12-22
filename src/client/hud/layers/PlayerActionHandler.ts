@@ -23,11 +23,17 @@ export class PlayerActionHandler {
     private uiState: UIState,
   ) {}
 
-  handleAttack(player: PlayerView, targetId: string | null) {
+  /** The attack opens on the side of `frontTile`, like a left click there. */
+  handleAttack(
+    player: PlayerView,
+    targetId: string | null,
+    frontTile: TileRef | null = null,
+  ) {
     this.eventBus.emit(
       new SendAttackIntentEvent(
         targetId,
         this.uiState.attackRatio * player.troops(),
+        frontTile,
       ),
     );
   }

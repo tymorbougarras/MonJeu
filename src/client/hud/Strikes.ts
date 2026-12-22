@@ -52,6 +52,7 @@ import type { GameView, PlayerView, UnitView } from "../view";
 import {
   airliftFar,
   continentRefusal,
+  peaceRefusal,
   planAirlift,
   Refusal,
   siloWait,
@@ -386,6 +387,8 @@ export function targetRefusal(
   if (!owner.isPlayer()) return { key: "strike_nobody" };
   const other = owner as PlayerView;
   if (me.isFriendly(other)) return { key: "ally" };
+  const peace = peaceRefusal(game, me, other);
+  if (peace !== null) return peace;
   if (spawnImmunityBlocksAttack(me, other, game)) {
     return truceRefusal(game) ?? { key: "strike_protected" };
   }

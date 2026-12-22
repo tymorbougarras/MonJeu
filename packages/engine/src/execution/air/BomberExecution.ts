@@ -55,6 +55,8 @@ export class BomberExecution implements Execution {
     private owner_: Player,
     /** Where it is wanted: the base nearest to it takes it in. */
     private near: TileRef,
+    /** Given, not bought (the test panel): no price, no date. */
+    private gift = false,
   ) {}
 
   init(mg: Game, _ticks: number): void {
@@ -62,14 +64,17 @@ export class BomberExecution implements Execution {
     const base = freeHangar(mg, this.owner_, this.near);
     if (
       base === null ||
-      this.owner_.canBuild(UnitType.Bomber, this.near) === false
+      (!this.gift && this.owner_.canBuild(UnitType.Bomber, this.near) === false)
     ) {
       this.active = false;
       return;
     }
-    this.bomber = this.owner_.buildUnit(UnitType.Bomber, base.tile(), {
-      targetUnit: base,
-    });
+    this.bomber = this.owner_.buildUnit(
+      UnitType.Bomber,
+      base.tile(),
+      { targetUnit: base },
+      this.gift,
+    );
     this.bomber.setTargetable(false);
     this.flight = Flight.from(mg, base.tile());
   }
@@ -221,6 +226,7 @@ export class BomberExecution implements Execution {
       initialized: this.mg !== undefined,
       owner: w.player(this.owner_),
       near: this.near,
+      gift: this.gift ? true : undefined,
       bomber: this.bomber === null ? null : w.unit(this.bomber),
       x: this.flight.x,
       y: this.flight.y,
@@ -234,6 +240,7 @@ export class BomberExecution implements Execution {
     if (s.initialized) this.mg = r.game;
     this.owner_ = r.player(s.owner);
     this.near = s.near;
+    this.gift = s.gift ?? false;
     this.bomber = s.bomber === null ? null : r.unit(s.bomber);
     this.flight = new Flight(s.x, s.y);
     this.phase = s.phase;
@@ -247,6 +254,7 @@ const BomberStateSchema = z.object({
   owner: zPlayerRef(),
   // Unvalidated until init() checks it.
   near: zInt(),
+  gift: z.boolean().optional(),
   bomber: zRef().nullable(),
   x: zFinite(),
   y: zFinite(),

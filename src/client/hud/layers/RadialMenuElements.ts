@@ -1,890 +1,868 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
-  AllPlayers,
   BuildableAttacks,
-  bulkCost,
-  maxBulkAmount,
-  NUKE_BULK_STEPS,
+  BuildableUnit,
+  PeaceInfo,
   PlayerActions,
   PlayerBuildableUnitType,
   PlayerType,
-  STRUCTURE_BULK_STEPS,
   Structures,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
-import { Emoji, flattenedEmojiTable } from "@sovnation/engine-api/Schemas";
-import { Config } from "@sovnation/engine-lib/configuration/Config";
-import { renderNumber } from "@sovnation/engine-lib/Format";
+import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
+import { ENDGAME_UNITS, PEACE_TICKS } from "@sovnation/engine-lib/game/Balance";
+import { isFarmland } from "@sovnation/engine-lib/game/Climate";
 import { isResourceType } from "@sovnation/engine-lib/game/Resources";
-import { findClosestBy } from "@sovnation/engine-lib/Util";
 import { assetUrl } from "@sovnation/shared/AssetUrls";
-import { uiIconUrl } from "../../sovnation/DaIcons";
-import { UIState } from "../../UIState";
-import { translateText } from "../../Utils";
-import { GameView, PlayerView } from "../../view";
-import { BuildItemDisplay, BuildMenu, flattenedBuildTable } from "./BuildMenu";
-import { ChatIntegration } from "./ChatIntegration";
-import { EmojiTable } from "./EmojiTable";
-import { PlayerActionHandler } from "./PlayerActionHandler";
-import { PlayerPanel } from "./PlayerPanel";
-import { TooltipItem } from "./RadialMenu";
-
 import { EventBus } from "@sovnation/shared/EventBus";
+import { SpreadArmyEvent } from "../../InputHandler";
+import { uiIconUrl } from "../../sovnation/DaIcons";
 import {
   BuildUnitIntentEvent,
+  SendArmyIntentEvent,
+  SendPeaceOfferIntentEvent,
+  SendPeaceReplyIntentEvent,
   SendUpgradeStructureIntentEvent,
 } from "../../Transport";
-const boatIcon = assetUrl("images/sov/boat.svg");
-const missileIcon = assetUrl("images/sov/atom-bomb.svg");
+import { UIState } from "../../UIState";
+import {
+  renderClock,
+  renderDuration,
+  renderPercent,
+  type ToastAction,
+  translateText,
+} from "../../Utils";
+import { GameView, PlayerView, UnitView } from "../../view";
+import {
+  BUILD_CATEGORIES,
+  type BuildItem,
+  isBulkBuyable,
+  unitTypeName,
+} from "../BuildCategories";
+import { buildFact } from "../BuildFacts";
+import { ticksToSeconds } from "../GameTicks";
+import {
+  buyAction,
+  type ClickOrder,
+  type OrderContext,
+  placeOrder,
+  readOrder,
+  refusalAction,
+} from "../MapOrders";
+import { peaceReason } from "../PeaceText";
+import {
+  attackRefusal,
+  buildRefusal,
+  continentRefusal,
+  type Refusal,
+  refusalText,
+  truceRefusal,
+} from "../Refusal";
+import {
+  airBases,
+  lineText,
+  orderStatus,
+  ownCoastNear,
+  shareOfTroops,
+} from "../Strikes";
+import { PlayerActionHandler } from "./PlayerActionHandler";
+import { PlayerPanel } from "./PlayerPanel";
 
-export interface MenuElementParams {
+/**
+ * SovNation: what a right click offers, decided by what was clicked. Only
+ * what can be decided about that very spot: an order that goes there now
+ * (attack, gather, bomb, land, drop), and the one question worth asking its
+ * owner (peace, or an alliance between people). Everything else lives in the
+ * bars and the country's sheet.
+ *
+ * buildWheel() is a plain reading of the game: MainRadialMenu calls it again
+ * while the wheel is open and RadialMenu redraws what changed.
+ */
+export interface WheelParams {
   myPlayer: PlayerView;
+  /** The owner of the tile, if any. */
   selected: PlayerView | null;
   tile: TileRef;
   playerActions: PlayerActions;
   game: GameView;
-  buildMenu: BuildMenu;
-  emojiTable: EmojiTable;
   playerActionHandler: PlayerActionHandler;
   playerPanel: PlayerPanel;
-  chatIntegration: ChatIntegration;
   eventBus: EventBus;
-  uiState?: UIState;
-  closeMenu: () => void;
+  uiState: UIState;
+  /** A click this close to one of my buildings (tiles) means it. */
+  reach: number;
 }
 
-export interface MenuElement {
+/** What an item is about: its colour in each art direction. */
+export type WheelTone =
+  | "war"
+  | "peace"
+  | "build"
+  | "sea"
+  | "air"
+  | "gold"
+  | "info";
+
+export interface WheelItem {
   id: string;
+  /** Address of the drawing, painted in the item's colour. */
+  icon: string;
+  tone: WheelTone;
+  /** One word under the icon. */
+  label: string;
+  /** What to know before picking it: a price, a wait, an answer to expect. */
+  note?: string;
+  /** What picking it does, in a line under the wheel, and its details. */
+  title: string;
+  detail?: string;
+  /** Why it can't be picked now, instead of the details. */
+  off?: string;
+  /** Off, but nothing is wrong: it isn't told as a refusal. */
+  calm?: boolean;
+  /** What puts that right, as a button by the reason. */
+  fix?: ToastAction | null;
+  /** Something is missing (a building, a ship, the hour), not a wait. */
+  locked?: boolean;
+  /** Something that runs out, from 1 to 0, drawn around the item. */
+  left?: number;
+  /** Worth being seen first: they wait for an answer. */
+  urgent?: boolean;
+  run?: () => void;
+  /** Can be picked several times in a row: the wheel stays open. */
+  stay?: boolean;
+  /** The items behind this one, instead of an order. */
+  ring?: () => WheelItem[];
+}
+
+export interface WheelHead {
   name: string;
-  displayed?: boolean | ((params: MenuElementParams) => boolean);
-  color?: string | ((params: MenuElementParams) => string);
-  icon?: string;
-  text?: string;
-  fontSize?: string;
-  /** The words under the icon: what the slice does, or what it costs. */
-  label?: string | ((params: MenuElementParams) => string);
-  tooltipItems?: TooltipItem[];
-  tooltipKeys?: TooltipKey[];
-
-  cooldown?: (params: MenuElementParams) => number;
-  disabled: (params: MenuElementParams) => boolean;
-  action?: (params: MenuElementParams) => void; // For leaf items that perform actions
-  subMenu?: (params: MenuElementParams) => MenuElement[]; // For non-leaf items that open submenus
-
-  renderType?: string;
-
-  timerFraction?: (params: MenuElementParams) => number; // 0..1, for arc timer overlay
+  flag?: string;
+  /** The country's colour on the map. */
+  color?: string;
+  state: string;
+  tone: WheelTone;
 }
 
-export interface TooltipKey {
-  key: string;
-  className: string;
-  params?: Record<string, string | number>;
+export interface WheelModel {
+  head: WheelHead;
+  centre: WheelItem;
+  items: WheelItem[];
 }
 
-const goldText = (cost: bigint): string =>
-  translateText("radial_menu.cost", { gold: renderNumber(cost) });
+export const Ring = { Build: "build", Bomb: "bomb" } as const;
 
-export interface CenterButtonElement {
-  disabled: (params: MenuElementParams) => boolean;
-  action: (params: MenuElementParams) => void;
+const drawing = (name: string) => assetUrl(`images/sov/${name}.svg`);
+const text = (key: string, params?: Record<string, string | number>) =>
+  translateText(`radial_menu.${key}`, params);
+
+export function buildWheel(p: WheelParams): WheelModel {
+  if (p.game.inSpawnPhase()) return spawnWheel(p);
+  if (!p.game.isLand(p.tile)) return seaWheel(p);
+  const owner = p.selected;
+  if (owner === null) return freeLandWheel(p);
+  if (owner === p.myPlayer) return homeWheel(p);
+  if (owner.isFriendly(p.myPlayer) && !owner.isDisconnected()) {
+    return friendWheel(p, owner);
+  }
+  return countryWheel(p, owner);
 }
 
-// SovNation: MUN'int's deep tones (bordeaux, mauve, champagne, plum), so
-// the menu sits with the rest of the HUD and white icons stay readable.
-export const COLORS = {
-  build: "#a9822f",
-  building: "#2b1f3a",
-  boat: "#2f5d8a",
-  disabled: "#5b5266",
-  ally: "#3c8a66",
-  breakAlly: "#8e1a3c",
-  breakAllyNoDebuff: "#a8652a",
-  delete: "#8e1a3c",
-  info: "#4a3a5c",
-  target: "#a3243f",
-  attack: "#8e1a3c",
-  infoDetails: "#5a4a6a",
-  infoEmoji: "#a9822f",
-  trade: "#2f7a80",
-  embargo: "#6b3fa8",
-  tooltip: {
-    cost: "#f59e0b",
-    count: "#94a3b8",
-  },
-  chat: {
-    default: "#6366f1",
-    help: "#22c55e",
-    attack: "#ef4444",
-    defend: "#3b82f6",
-    greet: "#f97316",
-    misc: "#a855f7",
-    warnings: "#fbbf24",
-  },
-};
-
-export enum Slot {
-  Info = "info",
-  Boat = "boat",
-  Build = "build",
-  Attack = "attack",
-  Ally = "ally",
-  Back = "back",
-  Delete = "delete",
-}
-
-function isFriendlyTarget(params: MenuElementParams): boolean {
-  const selectedPlayer = params.selected;
-  if (selectedPlayer === null) return false;
-  const isFriendly = (selectedPlayer as PlayerView).isFriendly;
-  if (typeof isFriendly !== "function") return false;
-  return isFriendly.call(selectedPlayer, params.myPlayer);
-}
-
-function isDisconnectedTarget(params: MenuElementParams): boolean {
-  const selectedPlayer = params.selected;
-  if (selectedPlayer === null) return false;
-  const isDisconnected = (selectedPlayer as PlayerView).isDisconnected;
-  if (typeof isDisconnected !== "function") return false;
-  return isDisconnected.call(selectedPlayer);
-}
-
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const infoChatElement: MenuElement = {
-  id: "info_chat",
-  name: "chat",
-  disabled: () => false,
-  color: COLORS.chat.default,
-  get icon() {
-    return uiIconUrl("chat");
-  },
-  subMenu: (params: MenuElementParams) =>
-    params.chatIntegration
-      .createQuickChatMenu(params.selected!)
-      .map((item) => ({
-        ...item,
-        action: item.action
-          ? (_params: MenuElementParams) => item.action!(params)
-          : undefined,
-      })),
-};
-
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const allyTargetElement: MenuElement = {
-  id: "ally_target",
-  name: "target",
-  disabled: (params: MenuElementParams): boolean => {
-    if (params.selected === null) return true;
-    return !params.playerActions.interaction?.canTarget;
-  },
-  color: COLORS.target,
-  get icon() {
-    return uiIconUrl("target");
-  },
-  action: (params: MenuElementParams) => {
-    params.playerActionHandler.handleTargetPlayer(params.selected!.id());
-    params.closeMenu();
-  },
-};
-
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const allyTradeElement: MenuElement = {
-  id: "ally_trade",
-  name: "trade",
-  disabled: (params: MenuElementParams) =>
-    !!params.playerActions?.interaction?.canEmbargo,
-  displayed: (params: MenuElementParams) =>
-    !params.playerActions?.interaction?.canEmbargo,
-  color: COLORS.trade,
-  text: translateText("player_panel.start_trade"),
-  action: (params: MenuElementParams) => {
-    params.playerActionHandler.handleEmbargo(params.selected!, "stop");
-    params.closeMenu();
-  },
-};
-
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const allyEmbargoElement: MenuElement = {
-  id: "ally_embargo",
-  name: "embargo",
-  disabled: (params: MenuElementParams) =>
-    !params.playerActions?.interaction?.canEmbargo,
-  displayed: (params: MenuElementParams) =>
-    !!params.playerActions?.interaction?.canEmbargo,
-  color: COLORS.embargo,
-  text: translateText("player_panel.stop_trade"),
-  action: (params: MenuElementParams) => {
-    params.playerActionHandler.handleEmbargo(params.selected!, "start");
-    params.closeMenu();
-  },
-};
-
-const allyRequestElement: MenuElement = {
-  id: "ally_request",
-  name: "request",
-  label: () => translateText("radial_menu.label_ally"),
-  disabled: (params: MenuElementParams) =>
-    !params.playerActions?.interaction?.canSendAllianceRequest,
-  displayed: (params: MenuElementParams) =>
-    !params.playerActions?.interaction?.canBreakAlliance,
-  color: COLORS.ally,
-  get icon() {
-    return uiIconUrl("alliance");
-  },
-  action: (params: MenuElementParams) => {
-    params.playerActionHandler.handleAllianceRequest(
-      params.myPlayer,
-      params.selected!,
-    );
-    params.closeMenu();
-  },
-};
-
-const allyExtendElement: MenuElement = {
-  id: "ally_extend",
-  name: "extend",
-  displayed: (params: MenuElementParams) =>
-    !!params.playerActions?.interaction?.allianceInfo?.inExtensionWindow,
-  disabled: (params: MenuElementParams) =>
-    !params.playerActions?.interaction?.allianceInfo?.canExtend,
-  color: COLORS.ally,
-  get icon() {
-    return uiIconUrl("alliance");
-  },
-  action: (params: MenuElementParams) => {
-    if (!params.playerActions?.interaction?.allianceInfo?.canExtend) return;
-    params.playerActionHandler.handleExtendAlliance(params.selected!);
-    params.closeMenu();
-  },
-  timerFraction: (params: MenuElementParams): number => {
-    const interaction = params.playerActions?.interaction;
-    if (!interaction?.allianceInfo) return 1;
-    const remaining = Math.max(
-      0,
-      interaction.allianceInfo.expiresAt - params.game.ticks(),
-    );
-    const extensionWindow = Math.max(
-      1,
-      params.game.config().allianceExtensionPromptOffset(),
-    );
-    return Math.max(0, Math.min(1, remaining / extensionWindow));
-  },
-  renderType: "allyExtend",
-};
-
-const allyBreakElement: MenuElement = {
-  id: "ally_break",
-  name: "break",
-  label: () => translateText("radial_menu.label_break"),
-  disabled: (params: MenuElementParams) =>
-    !params.playerActions?.interaction?.canBreakAlliance,
-  displayed: (params: MenuElementParams) =>
-    !!params.playerActions?.interaction?.canBreakAlliance,
-  color: (params: MenuElementParams) =>
-    params.selected?.isTraitor() || params.selected?.isDisconnected()
-      ? COLORS.breakAllyNoDebuff
-      : COLORS.breakAlly,
-  get icon() {
-    return uiIconUrl("break-alliance");
-  },
-  action: (params: MenuElementParams) => {
-    params.playerActionHandler.handleBreakAlliance(
-      params.myPlayer,
-      params.selected!,
-    );
-    params.closeMenu();
-  },
-};
-
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const allyDonateGoldElement: MenuElement = {
-  id: "ally_donate_gold",
-  name: "donate gold",
-  disabled: (params: MenuElementParams) =>
-    !params.playerActions?.interaction?.canDonateGold,
-  color: COLORS.ally,
-  get icon() {
-    return uiIconUrl("donate-gold");
-  },
-  action: (params: MenuElementParams) => {
-    params.playerActionHandler.handleDonateGold(params.selected!);
-    params.closeMenu();
-  },
-};
-
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const allyDonateTroopsElement: MenuElement = {
-  id: "ally_donate_troops",
-  name: "donate troops",
-  disabled: (params: MenuElementParams) =>
-    !params.playerActions?.interaction?.canDonateTroops,
-  color: COLORS.ally,
-  get icon() {
-    return uiIconUrl("donate-troops");
-  },
-  action: (params: MenuElementParams) => {
-    params.playerActionHandler.handleDonateTroops(params.selected!);
-    params.closeMenu();
-  },
-};
-
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const infoPlayerElement: MenuElement = {
-  id: "info_player",
-  name: "player",
-  disabled: () => false,
-  color: COLORS.info,
-  get icon() {
-    return uiIconUrl("info-mark");
-  },
-  action: (params: MenuElementParams) => {
-    params.playerPanel.show(params.playerActions, params.tile);
-  },
-};
-
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const infoEmojiElement: MenuElement = {
-  id: "info_emoji",
-  name: "emoji",
-  disabled: () => false,
-  color: COLORS.infoEmoji,
-  get icon() {
-    return uiIconUrl("emoji");
-  },
-  subMenu: (params: MenuElementParams) => {
-    const emojiElements: MenuElement[] = [
-      {
-        id: "emoji_more",
-        name: "more",
-        disabled: () => false,
-        color: COLORS.infoEmoji,
-        get icon() {
-          return uiIconUrl("emoji");
-        },
-        action: (params: MenuElementParams) => {
-          params.emojiTable.showTable((emoji) => {
-            const targetPlayer =
-              params.selected === params.game.myPlayer()
-                ? AllPlayers
-                : params.selected;
-            params.playerActionHandler.handleEmoji(
-              targetPlayer!,
-              flattenedEmojiTable.indexOf(emoji as Emoji),
-            );
-            params.emojiTable.hideTable();
-          });
-        },
-      },
-    ];
-
-    const emojiCount = 8;
-    for (let i = 0; i < emojiCount; i++) {
-      emojiElements.push({
-        id: `emoji_${i}`,
-        name: flattenedEmojiTable[i],
-        text: flattenedEmojiTable[i],
-        disabled: () => false,
-        fontSize: "25px",
-        action: (params: MenuElementParams) => {
-          const targetPlayer =
-            params.selected === params.game.myPlayer()
-              ? AllPlayers
-              : params.selected;
-          params.playerActionHandler.handleEmoji(targetPlayer!, i);
-          params.closeMenu();
-        },
-      });
-    }
-
-    return emojiElements;
-  },
-};
-
-const infoMenuElement: MenuElement = {
-  id: Slot.Info,
-  name: "info",
-  label: () => translateText("radial_menu.label_info"),
-  disabled: (params: MenuElementParams) =>
-    !params.selected || params.game.inSpawnPhase(),
-  get icon() {
-    return uiIconUrl("info-mark");
-  },
-  color: COLORS.info,
-  action: (params: MenuElementParams) => {
-    params.playerPanel.show(params.playerActions, params.tile);
-  },
-};
-
-function getAllEnabledUnits(
-  myPlayer: boolean,
-  config: Config,
-): Set<PlayerBuildableUnitType> {
-  const units: Set<PlayerBuildableUnitType> =
-    new Set<PlayerBuildableUnitType>();
-
-  const addIfEnabled = (unitType: PlayerBuildableUnitType) => {
-    if (!config.isUnitDisabled(unitType)) {
-      units.add(unitType);
-    }
+function context(p: WheelParams): OrderContext {
+  // The price of atom bombs, as the engine gave it for this very spot.
+  p.uiState.bombPrice = buildable(p, UnitType.AtomBomb) ?? p.uiState.bombPrice;
+  return {
+    game: p.game,
+    me: p.myPlayer,
+    ui: p.uiState,
+    eventBus: p.eventBus,
   };
+}
 
-  if (myPlayer) {
-    Structures.types.forEach(addIfEnabled);
-  } else {
-    BuildableAttacks.types.forEach(addIfEnabled);
+function buildable(p: WheelParams, type: UnitType): BuildableUnit | undefined {
+  return p.playerActions.buildableUnits.find((u) => u.type === type);
+}
+
+/** Why an item is off, and the button that puts it right. */
+function refused(
+  p: WheelParams,
+  refusal: Refusal,
+): Pick<WheelItem, "off" | "fix"> {
+  return {
+    off: refusalText(refusal),
+    fix: refusalAction(context(p), refusal, p.tile),
+  };
+}
+
+function soldiers(p: WheelParams): string {
+  return text("soldiers", {
+    troops: renderTroops(shareOfTroops(p.myPlayer, p.uiState)),
+    percent: renderPercent(p.uiState.attackRatio * 100),
+  });
+}
+
+// ---- The places a click can land on --------------------------------------
+
+function spawnWheel(p: WheelParams): WheelModel {
+  const taken =
+    !p.game.isLand(p.tile) ||
+    p.game.hasOwner(p.tile) ||
+    p.game.config().isRandomSpawn();
+  return {
+    head: { name: text("free_land"), state: text("state_free"), tone: "info" },
+    centre: {
+      id: "spawn",
+      icon: uiIconUrl("flag"),
+      tone: "peace",
+      label: text("spawn"),
+      title: text("spawn_title"),
+      ...(taken ? { off: text("spawn_off") } : {}),
+      run: () => p.playerActionHandler.handleSpawn(p.tile),
+    },
+    items: [],
+  };
+}
+
+function freeLandWheel(p: WheelParams): WheelModel {
+  return {
+    head: { name: text("free_land"), state: text("state_free"), tone: "info" },
+    centre: attackItem(p, text("take"), text("take_title")),
+    items: [boatItem(p), airItem(p, "airlift")],
+  };
+}
+
+function seaWheel(p: WheelParams): WheelModel {
+  const { game, myPlayer: me } = p;
+  const ctx = context(p);
+  const status = orderStatus(game, me, "fleet");
+  const reading = readOrder(ctx, "fleet", p.tile);
+  const ships = [
+    UnitType.Warship,
+    UnitType.Submarine,
+    UnitType.AircraftCarrier,
+  ];
+  const items = buildItems(p, (type) => ships.includes(type));
+  if (ownCoastNear(game, me, p.tile) !== null) items.push(defendItem(p));
+  return {
+    head: { name: text("sea"), state: text("state_sea"), tone: "sea" },
+    centre: {
+      id: "fleet",
+      icon: drawing("fleet-order"),
+      tone: "sea",
+      label: text("fleet"),
+      title:
+        status.state === "ready" && reading.refusal === null
+          ? lineText("strikes.aim", reading.title)
+          : text("fleet_title"),
+      detail: text("fleet_detail"),
+      ...(status.state === "ready"
+        ? {}
+        : {
+            off: lineText("strikes.status", status.note),
+            locked: true,
+            fix: status.buy === undefined ? null : buyAction(ctx, status.buy),
+          }),
+      run: () => placeOrder(ctx, "fleet", p.tile),
+    },
+    items,
+  };
+}
+
+function homeWheel(p: WheelParams): WheelModel {
+  const { game, myPlayer: me } = p;
+  const building = buildingNear(p);
+  const troops = shareOfTroops(me, p.uiState);
+  const items: WheelItem[] = [
+    {
+      id: Ring.Build,
+      icon: uiIconUrl("build"),
+      tone: "build",
+      label: text("build"),
+      title: text("build_title"),
+      detail: text("build_detail"),
+      ring: () => buildItems(p, (type) => Structures.has(type)),
+    },
+  ];
+  if (building !== null) items.push(...buildingItems(p, building));
+  if (ownCoastNear(game, me, p.tile) !== null) items.push(defendItem(p));
+  items.push({
+    id: "borders",
+    icon: uiIconUrl("shield"),
+    tone: "sea",
+    label: text("borders"),
+    title: text("borders_title"),
+    detail: translateText("operations.how_borders"),
+    run: () => p.eventBus.emit(new SpreadArmyEvent()),
+  });
+  if (airBases(me).length > 0) items.push(airItem(p, "airlift"));
+  return {
+    head: {
+      ...country(me),
+      state:
+        building === null
+          ? text("state_home")
+          : translateText("radial_menu.building", {
+              unit: unitTypeName(building.type()),
+              level: building.level(),
+            }),
+      tone: "peace",
+    },
+    centre: {
+      id: "gather",
+      icon: drawing("army"),
+      tone: "peace",
+      label: text("gather"),
+      title: text("gather_title"),
+      detail: soldiers(p),
+      ...(troops < 10 ? { off: refusalText({ key: "no_troops" }) } : {}),
+      run: () => p.eventBus.emit(new SendArmyIntentEvent(troops, p.tile)),
+    },
+    items,
+  };
+}
+
+function friendWheel(p: WheelParams, friend: PlayerView): WheelModel {
+  const { myPlayer: me, playerActionHandler: handler } = p;
+  const may = p.playerActions.interaction;
+  const items: WheelItem[] = [
+    {
+      id: "gold",
+      icon: uiIconUrl("donate-gold"),
+      tone: "gold",
+      label: text("gold"),
+      title: text("gold_title"),
+      ...(may?.canDonateGold ? {} : { off: text("cant_give") }),
+      run: () =>
+        p.playerPanel.openSendGoldModal(p.playerActions, p.tile, friend),
+    },
+  ];
+  const alliance = may?.allianceInfo;
+  if (alliance?.inExtensionWindow) {
+    const window = Math.max(1, p.game.config().allianceExtensionPromptOffset());
+    items.push({
+      id: "renew",
+      icon: uiIconUrl("alliance"),
+      tone: "peace",
+      label: text("renew"),
+      title: text("renew_title"),
+      urgent: alliance.canExtend,
+      left: clamp01((alliance.expiresAt - p.game.ticks()) / window),
+      ...(alliance.canExtend ? {} : { off: text("renew_off") }),
+      run: () => handler.handleExtendAlliance(friend),
+    });
+  }
+  if (may?.canBreakAlliance) {
+    items.push({
+      id: "betray",
+      icon: uiIconUrl("break-alliance"),
+      tone: "war",
+      label: text("betray"),
+      title: text("betray_title"),
+      detail: friend.isTraitor() ? undefined : text("betray_detail"),
+      run: () => handler.handleBreakAlliance(me, friend),
+    });
+  }
+  // Once a game with several people is won, bombs may fall on teammates too.
+  const aftergame = p.playerActions.buildableUnits.some(
+    (u) => BuildableAttacks.has(u.type) && u.canBuild !== false,
+  );
+  if (aftergame) items.push(bombItem(p));
+  items.push(sheetItem(p, friend));
+  const troops = shareOfTroops(me, p.uiState);
+  return {
+    head: {
+      ...country(friend),
+      state: text(friend.isAlliedWith(me) ? "state_ally" : "state_team"),
+      tone: "peace",
+    },
+    centre: {
+      id: "troops",
+      icon: uiIconUrl("donate-troops"),
+      tone: "peace",
+      label: text("troops"),
+      title: text("troops_title"),
+      detail: soldiers(p),
+      ...(may?.canDonateTroops ? {} : { off: text("cant_give") }),
+      run: () => handler.handleDonateTroops(friend, troops),
+    },
+    items,
+  };
+}
+
+function countryWheel(p: WheelParams, other: PlayerView): WheelModel {
+  const { game } = p;
+  const peace = p.playerActions.interaction?.peace;
+  const now = game.ticks();
+  if (peace !== undefined && peace.peaceUntil > now) {
+    const time = renderClock(ticksToSeconds(peace.peaceUntil - now));
+    const items = [sheetItem(p, other)];
+    if (other.type() === PlayerType.Human) items.unshift(allyItem(p, other));
+    return {
+      head: {
+        ...country(other),
+        state: text("state_peace", { time }),
+        tone: "peace",
+      },
+      centre: {
+        id: "at_peace",
+        icon: uiIconUrl("peace"),
+        tone: "peace",
+        label: time,
+        title: text("at_peace_title"),
+        off: text("at_peace_detail", { time }),
+        calm: true,
+        left: clamp01((peace.peaceUntil - now) / PEACE_TICKS),
+      },
+      items,
+    };
   }
 
-  return units;
+  const items: WheelItem[] = [];
+  const war = peace?.war ?? null;
+  if (war === null && other.type() === PlayerType.Human) {
+    items.push(allyItem(p, other));
+  } else if (peace !== undefined) {
+    items.push(peaceItem(p, other, peace));
+  }
+  items.push(
+    bombItem(p),
+    boatItem(p),
+    airItem(p, "assault"),
+    sheetItem(p, other),
+  );
+  return {
+    head: {
+      ...country(other),
+      state:
+        war === null
+          ? text("state_calm")
+          : text("state_war", {
+              time: renderDuration(
+                // To the minute once there is one: it isn't a stopwatch.
+                roundTime(ticksToSeconds(now - war.since)),
+              ),
+            }),
+      tone: war === null ? "info" : "war",
+    },
+    centre: attackItem(p, text("attack"), text("attack_title")),
+    items,
+  };
 }
 
-const SHIPS: readonly UnitType[] = [
-  UnitType.Warship,
-  UnitType.AircraftCarrier,
-  UnitType.Submarine,
+function country(
+  player: PlayerView,
+): Pick<WheelHead, "name" | "flag" | "color"> {
+  const flag = player.cosmetics.flag;
+  return {
+    name: player.displayName(),
+    ...(flag ? { flag: assetUrl(flag) } : {}),
+    color: player.territoryColor().toHex(),
+  };
+}
+
+const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
+const roundTime = (s: number) => (s < 60 ? s : Math.floor(s / 60) * 60);
+
+// ---- War and peace -------------------------------------------------------
+
+function attackItem(p: WheelParams, label: string, title: string): WheelItem {
+  const refusal = p.playerActions.canAttack
+    ? null
+    : (attackRefusal(p.game, p.myPlayer, p.tile) ?? { key: "out_of_reach" });
+  return {
+    id: "attack",
+    icon: uiIconUrl("sword"),
+    tone: "war",
+    label,
+    title,
+    detail: soldiers(p),
+    ...(refusal === null ? {} : refused(p, refusal)),
+    run: () =>
+      p.playerActionHandler.handleAttack(
+        p.myPlayer,
+        p.selected?.id() ?? null,
+        p.tile,
+      ),
+  };
+}
+
+function peaceItem(
+  p: WheelParams,
+  other: PlayerView,
+  peace: PeaceInfo,
+): WheelItem {
+  const { game, eventBus } = p;
+  const time = renderDuration(ticksToSeconds(PEACE_TICKS));
+  const item: WheelItem = {
+    id: "peace",
+    icon: uiIconUrl("peace"),
+    tone: "peace",
+    label: text("peace"),
+    title: text("peace_title"),
+    detail: text("peace_detail", { time }),
+    run: () => eventBus.emit(new SendPeaceOfferIntentEvent(other)),
+  };
+  if (peace.offered) {
+    return {
+      ...item,
+      label: text("peace_accept"),
+      title: text("peace_accept_title"),
+      urgent: true,
+      run: () => eventBus.emit(new SendPeaceReplyIntentEvent(other, true)),
+    };
+  }
+  const wait = renderDuration(
+    Math.ceil(ticksToSeconds(Math.max(0, peace.blockUntil - game.ticks()))),
+  );
+  switch (peace.block) {
+    case "not_at_war":
+      return { ...item, off: text("peace_no_war") };
+    case "waiting":
+      return { ...item, note: wait, off: text("peace_waiting"), calm: true };
+    case "refused":
+      return {
+        ...item,
+        note: wait,
+        off: text("peace_refused", { time: wait }),
+      };
+  }
+  if (peace.lean === undefined || peace.reason === undefined) return item;
+  return {
+    ...item,
+    note: text(`lean_${peace.lean}`),
+    detail: text(`answer_${peace.lean}`, {
+      reason: peaceReason(peace.reason),
+    }),
+  };
+}
+
+function allyItem(p: WheelParams, other: PlayerView): WheelItem {
+  const may = p.playerActions.interaction?.canSendAllianceRequest ?? false;
+  return {
+    id: "ally",
+    icon: uiIconUrl("alliance"),
+    tone: "peace",
+    label: text("ally"),
+    title: text("ally_title"),
+    ...(may ? {} : { off: text("ally_off") }),
+    run: () => p.playerActionHandler.handleAllianceRequest(p.myPlayer, other),
+  };
+}
+
+function sheetItem(p: WheelParams, other: PlayerView): WheelItem {
+  return {
+    id: "info",
+    icon: uiIconUrl("info-mark"),
+    tone: "info",
+    label: text("info"),
+    title: text("info_title"),
+    run: () => p.playerPanel.show(p.playerActions, p.tile),
+  };
+}
+
+// ---- Troops from the sea and the sky -------------------------------------
+
+function boatItem(p: WheelParams): WheelItem {
+  const ctx = context(p);
+  const item: WheelItem = {
+    id: "boat",
+    icon: drawing("boat"),
+    tone: "sea",
+    label: text("boat"),
+    title: text("boat_title"),
+    detail: soldiers(p),
+    run: () => p.playerActionHandler.handleBoatAttack(p.myPlayer, p.tile),
+  };
+  if (buildable(p, UnitType.TransportShip)?.canBuild) return item;
+  // Out of the boats' own reach: a carrier can still take them there.
+  if (p.selected !== null) {
+    const reading = readOrder(ctx, "landing", p.tile);
+    if (
+      reading.refusal === null &&
+      continentRefusal(p.game, p.myPlayer, p.tile) !== null
+    ) {
+      return {
+        ...item,
+        icon: drawing("landing"),
+        title: lineText("strikes.aim", reading.title),
+        detail: text("boat_carrier"),
+        run: () => placeOrder(ctx, "landing", p.tile),
+      };
+    }
+  }
+  const owned = p.selected !== null ? truceRefusal(p.game) : null;
+  return {
+    ...item,
+    ...refused(
+      p,
+      owned ??
+        continentRefusal(p.game, p.myPlayer, p.tile) ?? { key: "no_boat" },
+    ),
+  };
+}
+
+function airItem(p: WheelParams, order: "airlift" | "assault"): WheelItem {
+  return {
+    ...orderItem(p, order),
+    id: "air",
+    icon: drawing(order),
+    tone: "air",
+    label: text(p.selected === p.myPlayer ? "fly" : "drop"),
+  };
+}
+
+function defendItem(p: WheelParams): WheelItem {
+  return {
+    ...orderItem(p, "defend"),
+    icon: drawing("coastal-battery"),
+    tone: "sea",
+    label: text("defend"),
+  };
+}
+
+/** An order of the Operations board, given to this very spot. */
+function orderItem(
+  p: WheelParams,
+  order: Exclude<ClickOrder, "fleet">,
+): Omit<WheelItem, "icon" | "label"> {
+  const ctx = context(p);
+  const status = orderStatus(
+    p.game,
+    p.myPlayer,
+    order,
+    p.uiState.bombPrice ?? null,
+  );
+  const reading = readOrder(ctx, order, p.tile);
+  const run = () => placeOrder(ctx, order, p.tile);
+  if (reading.refusal !== null) {
+    return {
+      id: order,
+      tone: "war",
+      title: translateText(`strikes.name.${order}`),
+      ...(status.state === "wait" && status.note.params?.seconds !== undefined
+        ? { note: renderClock(Number(status.note.params.seconds)) }
+        : status.state === "poor"
+          ? { note: renderNumber(status.price) }
+          : {}),
+      locked: status.state === "locked",
+      ...refused(p, reading.refusal),
+      run,
+    };
+  }
+  const detail = reading.warning ?? reading.detail;
+  return {
+    id: order,
+    tone: "war",
+    title: lineText("strikes.aim", reading.title),
+    ...(detail ? { detail: lineText("strikes.aim", detail) } : {}),
+    ...(status.price > 0n ? { note: renderNumber(status.price) } : {}),
+    run,
+  };
+}
+
+// ---- Bombs ---------------------------------------------------------------
+
+function bombItem(p: WheelParams): WheelItem {
+  const truce = truceRefusal(p.game);
+  return {
+    id: Ring.Bomb,
+    icon: drawing("atom-bomb"),
+    tone: "war",
+    label: text("bomb"),
+    title: text("bomb_title"),
+    detail: text("bomb_detail"),
+    ...(truce === null ? { ring: () => bombRing(p) } : refused(p, truce)),
+  };
+}
+
+function bombRing(p: WheelParams): WheelItem[] {
+  const strikes = (["salvo", "bombers", "saturation"] as const).map(
+    (order): WheelItem => ({
+      ...orderItem(p, order),
+      icon: drawing(order === "bombers" ? "bomber" : order),
+      label: text(`order_${order}`),
+    }),
+  );
+  return [
+    ...buildItems(p, (type) => type === UnitType.EmpMissile),
+    ...buildItems(p, (type) => NUKES.includes(type)),
+    ...strikes,
+  ];
+}
+
+const NUKES: readonly UnitType[] = [
+  UnitType.AtomBomb,
+  UnitType.HydrogenBomb,
+  UnitType.MIRV,
 ];
 
-/**
- * Whether the wheel offers a unit on its tile at all, affordable or not: a
- * resource site only on its own land, ships only at sea, a MIRV only over a
- * country.
- */
-function fitsTile(params: MenuElementParams, type: UnitType): boolean {
-  if (isResourceType(type)) {
-    return params.playerActions.buildableUnits.some(
-      (bu) => bu.type === type && bu.canBuild !== false,
-    );
-  }
-  const land = params.game.isLand(params.tile);
-  if (SHIPS.includes(type)) return !land;
-  return type !== UnitType.MIRV || land;
-}
+// ---- What is bought and built here ---------------------------------------
 
-function createMenuElements(
-  params: MenuElementParams,
-  filterType: "attack" | "build",
-  elementIdPrefix: string,
-): MenuElement[] {
-  const unitTypes: Set<PlayerBuildableUnitType> = getAllEnabledUnits(
-    params.selected === params.myPlayer,
-    params.game.config(),
-  );
-
-  return flattenedBuildTable
+/** Everything on sale that `wanted` keeps and this ground can hold. */
+function buildItems(
+  p: WheelParams,
+  wanted: (type: PlayerBuildableUnitType) => boolean,
+): WheelItem[] {
+  const config = p.game.config();
+  return BUILD_CATEGORIES.flatMap((c) => c.items)
     .filter(
-      (item) =>
-        unitTypes.has(item.unitType) &&
-        (filterType === "attack"
-          ? BuildableAttacks.has(item.unitType)
-          : !BuildableAttacks.has(item.unitType)) &&
-        fitsTile(params, item.unitType),
+      ({ type }) =>
+        wanted(type) && !config.isUnitDisabled(type) && fits(p, type),
     )
-    .map((item: BuildItemDisplay) => {
-      return {
-        id: `${elementIdPrefix}_${item.unitType}`,
-        name: item.key.replace("unit_type.", ""),
-        disabled: (p: MenuElementParams) =>
-          !p.buildMenu.canBuildOrUpgrade(item),
-        color: (p: MenuElementParams) =>
-          p.buildMenu.canBuildOrUpgrade(item)
-            ? filterType === "attack"
-              ? COLORS.attack
-              : COLORS.building
-            : COLORS.building,
-        icon: item.icon,
-        label: (p: MenuElementParams) => renderNumber(p.buildMenu.cost(item)),
-        tooltipItems: [
-          { text: translateText(item.key), className: "title" },
-          { text: translateText(item.description), className: "description" },
-          {
-            text: goldText(params.buildMenu.cost(item)),
-            className: "cost",
-          },
-          item.countable
-            ? { text: `${params.buildMenu.count(item)}x`, className: "count" }
-            : null,
-        ].filter(
-          (tooltipItem): tooltipItem is TooltipItem => tooltipItem !== null,
-        ),
-        subMenu: (params: MenuElementParams) => {
-          const buildableUnit = params.playerActions.buildableUnits.find(
-            (bu) => bu.type === item.unitType,
-          );
-          if (!buildableUnit) {
-            return [];
-          }
-          const isStackableNuke =
-            item.unitType === UnitType.AtomBomb &&
-            buildableUnit.canBuild !== false;
-          if (
-            (params.uiState?.preventStacking && !isStackableNuke) ||
-            (buildableUnit.canUpgrade === false && !isStackableNuke) ||
-            !params.buildMenu.canBuildOrUpgrade(item)
-          ) {
-            return [];
-          }
-          // Always four slots in fixed positions for muscle memory — laid
-          // out clockwise from the top: x1, the two fixed steps, then the
-          // largest amount the player can execute right now (bombs: top x1,
-          // right x2, bottom x5, left xMax). max is capped by gold, and for
-          // nukes by loaded silo tubes; slots beyond it render disabled.
-          // With no executable amount past x1 there is nothing to choose —
-          // return no submenu so the click falls through to an immediate x1
-          // (see action below).
-          const myPlayer = params.game.myPlayer();
-          let maxAmount = maxBulkAmount(buildableUnit, myPlayer?.gold() ?? 0n);
-          if (isStackableNuke) {
-            maxAmount = Math.min(maxAmount, myPlayer?.readyMissileCount() ?? 0);
-          }
-          if (maxAmount <= 1) {
-            return [];
-          }
-          const steps = isStackableNuke
-            ? NUKE_BULK_STEPS
-            : STRUCTURE_BULK_STEPS;
-          const slots = [1, ...steps, maxAmount];
-          return slots.map((amount, i) => {
-            const isMaxSlot = i === slots.length - 1;
-            const executable = amount <= maxAmount;
-            const cost = bulkCost(buildableUnit, amount);
-            return {
-              id: isMaxSlot
-                ? `upgrade_${item.unitType}_max`
-                : `upgrade_${item.unitType}_${amount}`,
-              name: translateText("build_menu.upgrade_amount", {
-                amount: amount.toString(),
-              }),
-              text: translateText("build_menu.upgrade_amount", {
-                amount: amount.toString(),
-              }),
-              fontSize: "20px",
-              color: (p: MenuElementParams) =>
-                executable && (p.game.myPlayer()?.gold() ?? 0n) >= cost
-                  ? COLORS.building
-                  : COLORS.disabled,
-              icon: "",
-              tooltipItems: [
-                {
-                  text: translateText("radial_menu.upgrade_x", {
-                    amount: amount.toString(),
-                  }),
-                  className: "title",
-                },
-                { text: goldText(cost), className: "cost" },
-              ],
-              disabled: (p: MenuElementParams) =>
-                !executable || (p.game.myPlayer()?.gold() ?? 0n) < cost,
-              action: (p: MenuElementParams) => {
-                if (p.uiState?.preventStacking && !isStackableNuke) return;
-                if (isStackableNuke) {
-                  p.eventBus.emit(
-                    new BuildUnitIntentEvent(
-                      buildableUnit.type,
-                      p.tile,
-                      p.uiState?.rocketDirectionUp,
-                      amount,
-                    ),
-                  );
-                } else {
-                  p.eventBus.emit(
-                    new SendUpgradeStructureIntentEvent(
-                      buildableUnit.canUpgrade as number,
-                      buildableUnit.type,
-                      amount,
-                    ),
-                  );
-                }
-                p.closeMenu();
-              },
-            };
-          });
-        },
-        action: (params: MenuElementParams) => {
-          const buildableUnit = params.playerActions.buildableUnits.find(
-            (bu) => bu.type === item.unitType,
-          );
-          if (buildableUnit === undefined) {
-            return;
-          }
-          if (params.buildMenu.canBuildOrUpgrade(item)) {
-            if (
-              buildableUnit.canUpgrade !== false &&
-              !params.uiState?.preventStacking
-            ) {
-              params.eventBus.emit(
-                new SendUpgradeStructureIntentEvent(
-                  buildableUnit.canUpgrade,
-                  buildableUnit.type,
-                ),
-              );
-            } else if (buildableUnit.canBuild !== false) {
-              const rocketDirectionUp =
-                item.unitType === UnitType.AtomBomb ||
-                item.unitType === UnitType.HydrogenBomb
-                  ? params.uiState?.rocketDirectionUp
-                  : undefined;
-              params.eventBus.emit(
-                new BuildUnitIntentEvent(
-                  buildableUnit.type,
-                  params.tile,
-                  rocketDirectionUp,
-                ),
-              );
-            }
-          }
-          params.closeMenu();
-        },
-      };
-    });
+    .map((item) => buildItem(p, item));
 }
 
-export const attackMenuElement: MenuElement = {
-  id: Slot.Attack,
-  name: "radial_attack",
-  label: (params: MenuElementParams) =>
-    translateText(
-      params.game.isLand(params.tile)
-        ? "radial_menu.label_missiles"
-        : "radial_menu.label_fleet",
-    ),
-  disabled: (params: MenuElementParams) => params.game.inSpawnPhase(),
-  icon: missileIcon,
-  color: COLORS.attack,
+/** Whether this very ground can hold a `type`, whatever it costs. */
+function fits(p: WheelParams, type: UnitType): boolean {
+  if (isResourceType(type)) return buildable(p, type)?.canBuild !== false;
+  if (type === UnitType.Port || type === UnitType.CoastalBattery) {
+    return ownCoastNear(p.game, p.myPlayer, p.tile, COAST_BUILD_REACH) !== null;
+  }
+  if (type === UnitType.Farm) {
+    return isFarmland(p.game, p.tile, p.game.config().polarClimate());
+  }
+  return true;
+}
 
-  subMenu: (params: MenuElementParams) => {
-    if (params === undefined) return [];
-    return createMenuElements(params, "attack", "attack");
-  },
-};
+/** Ports and batteries snap to a coast this close (tiles). */
+const COAST_BUILD_REACH = 15;
 
-const donateGoldRadialElement: MenuElement = {
-  id: Slot.Attack,
-  name: "radial_donate_gold",
-  label: () => translateText("radial_menu.label_give_gold"),
-  disabled: (params: MenuElementParams) =>
-    params.game.inSpawnPhase() ||
-    !params.playerActions?.interaction?.canDonateGold,
-  get icon() {
-    return uiIconUrl("donate-gold");
-  },
-  color: "#f59e0b",
-  action: (params: MenuElementParams) => {
-    if (!params.selected) return;
-    params.playerPanel.openSendGoldModal(
-      params.playerActions,
-      params.tile,
-      params.selected,
-    );
-  },
-};
+function buildItem(p: WheelParams, { type, icon, key }: BuildItem): WheelItem {
+  const { game, myPlayer: me } = p;
+  const nuke = NUKES.includes(type);
+  const missile = type === UnitType.EmpMissile;
+  const unit = buildable(p, type);
+  const item: WheelItem = {
+    id: `build_${type}`,
+    icon: drawing(icon),
+    tone:
+      nuke || missile ? "war" : BuildableAttacks.has(type) ? "sea" : "build",
+    label: translateText(`unit_type.${key}`),
+    title: missile
+      ? missileTitle(p, unit?.emp?.target ?? null)
+      : translateText(`unit_type.${key}`),
+    detail: buildFact(game, me, type, key),
+    ...(unit === undefined ? {} : { note: renderNumber(unit.cost) }),
+    run: () =>
+      p.eventBus.emit(
+        new BuildUnitIntentEvent(
+          type,
+          (missile ? unit?.emp?.target : null) ?? p.tile,
+          nuke && type !== UnitType.MIRV
+            ? p.uiState.rocketDirectionUp
+            : undefined,
+        ),
+      ),
+  };
+  const opens = ENDGAME_UNITS.has(type)
+    ? game.config().endgameOpensAtSeconds(me, type)
+    : 0;
+  if (game.elapsedGameSeconds() < opens) {
+    const time = renderClock(opens);
+    return {
+      ...item,
+      note: time,
+      locked: true,
+      off: translateText("build_menu.endgame_locked", { time }),
+    };
+  }
+  if (unit === undefined) return { ...item, off: text("not_now") };
+  if (unit.canBuild !== false) return item;
+  const refusal = buildRefusal(game, me, unit, p.tile);
+  return {
+    ...item,
+    locked: refusal.key.startsWith("no_"),
+    ...refused(p, refusal),
+  };
+}
 
-const deleteUnitElement: MenuElement = {
-  id: Slot.Delete,
-  name: "delete",
-  label: () => translateText("radial_menu.label_delete"),
-  cooldown: (params: MenuElementParams) => params.myPlayer.deleteUnitCooldown(),
-  disabled: (params: MenuElementParams) => {
-    const tileOwner = params.game.owner(params.tile);
-    const isLand = params.game.isLand(params.tile);
+/** An EMP missile's title names the building it would switch off. */
+function missileTitle(p: WheelParams, target: TileRef | null): string {
+  const building =
+    target === null
+      ? undefined
+      : p.game.nearbyUnits(target, 0, Structures.types, undefined, true)[0];
+  return building === undefined
+    ? translateText("unit_type.emp_missile")
+    : text("emp_title", { unit: unitTypeName(building.unit.type()) });
+}
 
-    if (!tileOwner.isPlayer() || tileOwner.id() !== params.myPlayer.id()) {
-      return true;
+/** My building the click means: the nearest one, close enough. */
+function buildingNear(p: WheelParams): UnitView | null {
+  let best: UnitView | null = null;
+  let bestD = p.reach + 1;
+  for (const unit of p.myPlayer.units()) {
+    if (!Structures.has(unit.type()) || unit.markedForDeletion() !== false) {
+      continue;
     }
-
-    if (!isLand) {
-      return true;
+    const d = p.game.manhattanDist(unit.tile(), p.tile);
+    if (d < bestD) {
+      best = unit;
+      bestD = d;
     }
+  }
+  return best;
+}
 
-    if (params.game.inSpawnPhase()) {
-      return true;
+/** One more level for the building clicked, and the hammer that razes it. */
+function buildingItems(p: WheelParams, building: UnitView): WheelItem[] {
+  const { myPlayer: me } = p;
+  const type = building.type();
+  const unit = unitTypeName(type);
+  const items: WheelItem[] = [];
+  const sale = buildable(p, type);
+  if (
+    sale !== undefined &&
+    isBulkBuyable(type) &&
+    !building.isUnderConstruction()
+  ) {
+    const may = sale.canUpgrade === building.id();
+    const price = sale.upgradeCosts?.[0] ?? sale.cost;
+    const poor = me.gold() < price;
+    if (may || poor) {
+      items.push({
+        id: "upgrade",
+        icon: uiIconUrl("upgrade"),
+        tone: "build",
+        label: text("upgrade"),
+        note: renderNumber(price),
+        title: text("upgrade_title", { unit, level: building.level() + 1 }),
+        stay: true,
+        ...(may
+          ? {}
+          : {
+              off: refusalText({
+                key: "gold",
+                params: { missing: renderNumber(price - me.gold()) },
+              }),
+            }),
+        run: () =>
+          p.eventBus.emit(
+            new SendUpgradeStructureIntentEvent(building.id(), type),
+          ),
+      });
     }
-
-    if (params.myPlayer.deleteUnitCooldown() > 0) {
-      return true;
-    }
-
-    const DELETE_SELECTION_RADIUS = 5;
-    const myUnits = params.myPlayer
-      .units()
-      .filter(
-        (unit) =>
-          !unit.isUnderConstruction() &&
-          unit.markedForDeletion() === false &&
-          Structures.has(unit.type()) &&
-          params.game.manhattanDist(unit.tile(), params.tile) <=
-            DELETE_SELECTION_RADIUS,
-      );
-
-    return myUnits.length === 0;
-  },
-  get icon() {
-    return uiIconUrl("close");
-  },
-  color: COLORS.delete,
-  tooltipKeys: [
-    {
-      key: "radial_menu.delete_unit_title",
-      className: "title",
-    },
-    {
-      key: "radial_menu.delete_unit_description",
-      className: "description",
-    },
-  ],
-  action: (params: MenuElementParams) => {
-    const DELETE_SELECTION_RADIUS = 5;
-    const myUnits = params.myPlayer
-      .units()
-      .filter(
-        (unit) =>
-          !unit.isUnderConstruction() &&
-          unit.markedForDeletion() === false &&
-          Structures.has(unit.type()) &&
-          params.game.manhattanDist(unit.tile(), params.tile) <=
-            DELETE_SELECTION_RADIUS,
-      );
-
-    const closestUnit = findClosestBy(myUnits, (unit) =>
-      params.game.manhattanDist(unit.tile(), params.tile),
-    );
-    if (closestUnit) {
-      params.playerActionHandler.handleDeleteUnit(closestUnit.id());
-    }
-
-    params.closeMenu();
-  },
-};
-
-export const buildMenuElement: MenuElement = {
-  id: Slot.Build,
-  name: "build",
-  label: () => translateText("radial_menu.label_build"),
-  disabled: (params: MenuElementParams) => params.game.inSpawnPhase(),
-  get icon() {
-    return uiIconUrl("build");
-  },
-  color: COLORS.build,
-
-  subMenu: (params: MenuElementParams) => {
-    if (params === undefined) return [];
-    return createMenuElements(params, "build", "build");
-  },
-};
-
-const boatMenuElement: MenuElement = {
-  id: Slot.Boat,
-  name: "boat",
-  label: () => translateText("radial_menu.label_boat"),
-  disabled: (params: MenuElementParams) =>
-    !params.playerActions.buildableUnits.some(
-      (unit) => unit.type === UnitType.TransportShip && unit.canBuild,
-    ),
-  icon: boatIcon,
-  color: COLORS.boat,
-
-  action: async (params: MenuElementParams) => {
-    params.playerActionHandler.handleBoatAttack(params.myPlayer, params.tile);
-
-    params.closeMenu();
-  },
-};
-
-export const centerButtonElement: CenterButtonElement = {
-  disabled: (params: MenuElementParams): boolean => {
-    const tileOwner = params.game.owner(params.tile);
-    const isLand = params.game.isLand(params.tile);
-    if (!isLand) {
-      return true;
-    }
-    if (params.game.inSpawnPhase()) {
-      if (params.game.config().isRandomSpawn()) {
-        return true;
-      }
-      if (tileOwner.isPlayer()) {
-        return true;
-      }
-      return false;
-    }
-
-    if (isFriendlyTarget(params) && !isDisconnectedTarget(params)) {
-      return !params.playerActions.interaction?.canDonateTroops;
-    }
-
-    return !params.playerActions.canAttack;
-  },
-  action: (params: MenuElementParams) => {
-    if (params.game.inSpawnPhase()) {
-      params.playerActionHandler.handleSpawn(params.tile);
-    } else {
-      if (isFriendlyTarget(params) && !isDisconnectedTarget(params)) {
-        const selectedPlayer = params.selected as PlayerView;
-        const ratio = params.uiState?.attackRatio ?? 1;
-        const troopsToDonate = Math.floor(ratio * params.myPlayer.troops());
-        if (troopsToDonate > 0) {
-          params.playerActionHandler.handleDonateTroops(
-            selectedPlayer,
-            troopsToDonate,
-          );
-        }
-      } else {
-        params.playerActionHandler.handleAttack(
-          params.myPlayer,
-          params.selected?.id() ?? null,
-        );
-      }
-    }
-    params.closeMenu();
-  },
-};
-
-export const rootMenuElement: MenuElement = {
-  id: "root",
-  name: "root",
-  disabled: () => false,
-  get icon() {
-    return uiIconUrl("info-mark");
-  },
-  color: COLORS.info,
-  subMenu: (params: MenuElementParams) => {
-    const isAllied = params.selected?.isAlliedWith(params.myPlayer);
-    const isDisconnected = isDisconnectedTarget(params);
-
-    const tileOwner = params.game.owner(params.tile);
-    const isOwnTerritory =
-      tileOwner.isPlayer() &&
-      (tileOwner as PlayerView).id() === params.myPlayer.id();
-
-    const inExtensionWindow =
-      params.playerActions.interaction?.allianceInfo?.inExtensionWindow;
-
-    // After game-over, nukes can target teammates in multiplayer (nukeSpawn allows it,
-    // but not in singleplayer). Show the attack submenu so mobile users can access
-    // nukes in the aftergame.
-    const hasBuildableAttacks =
-      params.playerActions.buildableUnits?.some(
-        (bu) => BuildableAttacks.has(bu.type) && bu.canBuild !== false,
-      ) ?? false;
-
-    const showDonateInsteadOfAttack =
-      isFriendlyTarget(params) && !isDisconnected && !hasBuildableAttacks;
-
-    const menuItems: (MenuElement | null)[] = [
-      infoMenuElement,
-      ...(isOwnTerritory
-        ? [deleteUnitElement, buildMenuElement]
-        : [
-            isAllied && !isDisconnected ? allyBreakElement : boatMenuElement,
-            // SovNation: alliances are between people only.
-            params.selected?.type() !== PlayerType.Human
-              ? null
-              : inExtensionWindow
-                ? allyExtendElement
-                : allyRequestElement,
-            showDonateInsteadOfAttack
-              ? donateGoldRadialElement
-              : attackMenuElement,
-          ]),
-    ];
-
-    return menuItems.filter((item): item is MenuElement => item !== null);
-  },
-};
+  }
+  const wait = Math.ceil(me.deleteUnitCooldown());
+  items.push({
+    id: "raze",
+    icon: uiIconUrl("trash"),
+    tone: "war",
+    label: text("raze"),
+    title: text("raze_title", { unit }),
+    detail: text("raze_detail", {
+      time: renderDuration(
+        ticksToSeconds(p.game.config().deletionMarkDuration()),
+      ),
+    }),
+    ...(building.isUnderConstruction()
+      ? { off: text("raze_building") }
+      : wait > 0
+        ? {
+            note: renderDuration(wait),
+            off: text("raze_wait", { time: renderDuration(wait) }),
+          }
+        : {}),
+    run: () => p.playerActionHandler.handleDeleteUnit(building.id()),
+  });
+  return items;
+}

@@ -921,3 +921,30 @@ describe("GameView.unitsOwnedBy — per-tick owner index", () => {
     expect(alice.units()).toHaveLength(3);
   });
 });
+
+describe("GameView.update — playing another country (solo test panel)", () => {
+  const taken = (name: string, nationFlag: string | null) => {
+    const game = makeGameView({
+      myClientID: "client-a",
+      myUsername: "Tymor",
+      myClanTag: "MUN",
+    });
+    game.update(
+      withPlayers(1, [
+        makePlayerUpdate({ name, displayName: name, nationFlag }),
+      ]),
+    );
+    return game.myPlayer()!;
+  };
+
+  it("goes by the country's name and flag", () => {
+    const me = taken("Brazil", "br");
+    expect(me.displayName()).toBe("Brazil");
+    expect(me.cosmetics.flag).toBeDefined();
+  });
+
+  it("goes by the player's own name otherwise", () => {
+    expect(taken("Someone", null).displayName()).toContain("Tymor");
+    expect(taken("Tymor", "br").displayName()).toContain("Tymor");
+  });
+});

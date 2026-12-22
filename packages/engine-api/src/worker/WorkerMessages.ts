@@ -1,3 +1,4 @@
+import { NationMind } from "../Cheats";
 import { EditorCommand } from "../EditorCommands";
 import { TileRef } from "../game/GameMap";
 import {
@@ -34,6 +35,8 @@ export type WorkerMessageType =
   | "player_buildables_result"
   | "player_profile"
   | "player_profile_result"
+  | "nation_mind"
+  | "nation_mind_result"
   | "player_border_tiles"
   | "player_border_tiles_result"
   | "attack_clustered_positions"
@@ -102,6 +105,11 @@ export interface TurnMessage extends BaseWorkerMessage {
 export interface RunTurnsMessage extends BaseWorkerMessage {
   type: "run_turns";
   turns: Turn[];
+  /**
+   * Throw the ticks' updates away, but for one that ends the game: for
+   * whoever only wants the snapshot at the end.
+   */
+  quiet?: boolean;
 }
 
 // Messages from worker to main thread
@@ -183,6 +191,19 @@ export interface PlayerProfileMessage extends BaseWorkerMessage {
 export interface PlayerProfileResultMessage extends BaseWorkerMessage {
   type: "player_profile_result";
   result: PlayerProfile;
+}
+
+/** What a nation has in mind, for the solo test panel. */
+export interface NationMindMessage extends BaseWorkerMessage {
+  type: "nation_mind";
+  /** Small id. */
+  playerID: number;
+}
+
+export interface NationMindResultMessage extends BaseWorkerMessage {
+  type: "nation_mind_result";
+  /** Null when there is no such country. */
+  result: NationMind | null;
 }
 
 export interface PlayerBorderTilesMessage extends BaseWorkerMessage {
@@ -328,6 +349,7 @@ export type MainThreadMessage =
   | PlayerActionsMessage
   | PlayerBuildablesMessage
   | PlayerProfileMessage
+  | NationMindMessage
   | PlayerBorderTilesMessage
   | AttackClusteredPositionsMessage
   | TransportShipSpawnMessage
@@ -351,6 +373,7 @@ export type WorkerMessage =
   | PlayerActionsErrorMessage
   | PlayerBuildablesResultMessage
   | PlayerProfileResultMessage
+  | NationMindResultMessage
   | PlayerBorderTilesResultMessage
   | AttackClusteredPositionsResultMessage
   | TransportShipSpawnResultMessage

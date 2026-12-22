@@ -24,6 +24,13 @@ import {
 import { renderNumber } from "@sovnation/engine-lib/Format";
 import { coastalBatteryRange } from "@sovnation/engine-lib/game/CoastalBattery";
 import {
+  canLaunchEmp,
+  EMP_AIM_RADIUS,
+  EMP_ARC_SHARE,
+  EMP_LAUNCHERS,
+  EMP_RANGE,
+} from "@sovnation/engine-lib/game/EmpRules";
+import {
   isResourceType,
   RESOURCES,
   resourceRegionAt,
@@ -62,7 +69,7 @@ import {
 import { UIState } from "../UIState";
 import { UserSettings } from "../UserSettings";
 import { translateText } from "../Utils";
-import { GameView } from "../view";
+import { GameView, type PlayerView } from "../view";
 import { AIM_WARNING_EVENT } from "./AimWarning";
 
 /**
@@ -96,9 +103,13 @@ export function ownLandInBlast(
   return { tiles: tiles * step * step, buildings };
 }
 
-/** True for nuke types (AtomBomb, HydrogenBomb): ghost is preserved after placement so user can place multiple or keep selection (Enter/key confirm). */
+/** True for nuke types (AtomBomb, HydrogenBomb) and EMP missiles: ghost is preserved after placement so user can place multiple or keep selection (Enter/key confirm). */
 export function shouldPreserveGhostAfterBuild(unitType: UnitType): boolean {
-  return unitType === UnitType.AtomBomb || unitType === UnitType.HydrogenBomb;
+  return (
+    unitType === UnitType.AtomBomb ||
+    unitType === UnitType.HydrogenBomb ||
+    unitType === UnitType.EmpMissile
+  );
 }
 
 function requiresMissileSilo(unitType: UnitType | null | undefined): boolean {
@@ -144,7 +155,12 @@ interface NukeTrajectoryStatic {
   targetTile: TileRef;
   directionUp: boolean;
   sams: SAMInfo[];
+  /** An EMP missile: flies flat, and to its building, not to the cursor. */
+  emp?: boolean;
 }
+
+/** Radius of the ring around the building an EMP missile is aimed at. */
+const EMP_LOCK_RADIUS = 5;
 
 interface PendingConfirmation {
   tile: TileRef;
@@ -252,6 +268,31 @@ function findBestSilo(
     }
   }
   return bestSilo;
+}
+
+/** The launchers and defence posts that can shoot an EMP missile down. */
+function collectEmpGuards(
+  game: GameView,
+  myPlayer: NonNullable<ReturnType<GameView["myPlayer"]>>,
+  victim: PlayerView,
+): SAMInfo[] {
+  const guards: SAMInfo[] = [];
+  const posts = game.config().defensePostRange();
+  for (const unit of game.units(UnitType.SAMLauncher, UnitType.DefensePost)) {
+    const owner = unit.owner();
+    if (unit.isUnderConstruction() || owner === myPlayer) continue;
+    if (owner !== victim && !owner.isFriendly(victim)) continue;
+    if (myPlayer.isFriendly(owner)) continue;
+    guards.push({
+      x: game.x(unit.tile()),
+      y: game.y(unit.tile()),
+      r:
+        unit.type() === UnitType.DefensePost
+          ? posts
+          : game.config().samRange(unit.level()),
+    });
+  }
+  return guards;
 }
 
 function samThreatens(
@@ -652,15 +693,17 @@ export class BuildPreviewController implements Controller {
     const data = buildNukeTrajectory(
       traj.srcX,
       traj.srcY,
-      w.x - 0.5,
-      w.y - 0.5,
+      traj.emp ? this.game.x(traj.targetTile) : w.x - 0.5,
+      traj.emp ? this.game.y(traj.targetTile) : w.y - 0.5,
       this.game.height(),
       traj.directionUp,
       traj.sams,
+      traj.emp ? EMP_ARC_SHARE : undefined,
     );
     const tx = Math.floor(w.x);
     const ty = Math.floor(w.y);
     if (
+      !traj.emp &&
       this.game.isValidCoord(tx, ty) &&
       this.game.isImpassable(this.game.ref(tx, ty))
     ) {
@@ -1112,6 +1155,13 @@ export class BuildPreviewController implements Controller {
     rangeWarning: RangeWarning,
   ): void {
     const myPlayer = this.game.myPlayer();
+    if (
+      myPlayer &&
+      this.ghostUnit?.buildableUnit.type === UnitType.EmpMissile
+    ) {
+      this.updateEmpTrajectoryPreview(myPlayer, this.ghostUnit.buildableUnit);
+      return;
+    }
     if (!this.canShowNukeTrajectory(tileRef) || !myPlayer) {
       this.clearNukeTrajectory();
       return;
@@ -1132,6 +1182,30 @@ export class BuildPreviewController implements Controller {
       tileRef!,
       rangeWarning,
     );
+    if (!isTrajectoryEqual(this.nukeTrajectoryStatic, next)) {
+      this.nukeTrajectoryStatic = next;
+    }
+  }
+
+  /** The flight to the building aimed at, from the one that would fire. */
+  private updateEmpTrajectoryPreview(
+    myPlayer: PlayerView,
+    unit: BuildableUnit,
+  ): void {
+    const target = unit.emp?.target ?? null;
+    const victim = target === null ? null : this.game.owner(target);
+    if (unit.canBuild === false || target === null || !victim?.isPlayer()) {
+      this.clearNukeTrajectory();
+      return;
+    }
+    const next: NukeTrajectoryStatic = {
+      srcX: this.game.x(unit.canBuild),
+      srcY: this.game.y(unit.canBuild),
+      targetTile: target,
+      directionUp: true,
+      sams: collectEmpGuards(this.game, myPlayer, victim as PlayerView),
+      emp: true,
+    };
     if (!isTrajectoryEqual(this.nukeTrajectoryStatic, next)) {
       this.nukeTrajectoryStatic = next;
     }
@@ -1188,6 +1262,9 @@ export class BuildPreviewController implements Controller {
         return coastalBatteryRange(this.resolveGhostRangeLevel(u) ?? 1);
       case UnitType.DefensePost:
         return this.game.config().defensePostRange();
+      case UnitType.EmpMissile:
+        if ((u.emp?.target ?? null) === null) return EMP_AIM_RADIUS;
+        return u.emp?.block === "too_far" ? EMP_RANGE : EMP_LOCK_RADIUS;
       default:
         return 0;
     }
@@ -1200,6 +1277,10 @@ export class BuildPreviewController implements Controller {
     u: BuildableUnit,
     tileRef: TileRef,
   ): { placementTile: TileRef; snapToPlacement: boolean } {
+    // An EMP missile's cross stands on the building it would hit.
+    const target = u.emp?.target ?? null;
+    if (target !== null)
+      return { placementTile: target, snapToPlacement: true };
     const placementTile =
       this.userSettings?.snapBuildPreview?.() &&
       u.canUpgrade === false &&
@@ -1235,11 +1316,17 @@ export class BuildPreviewController implements Controller {
   }
 
   private resolveGhostRadiusCenter(
+    u: BuildableUnit,
     placementTile: TileRef,
     rangeRadius: number,
     canUpgrade: boolean,
     upgradeTargetTile: number | null,
   ): { radiusTileX: number; radiusTileY: number } {
+    if (u.emp?.block === "too_far") {
+      // Shows how far the nearest of my buildings reaches.
+      const from = this.nearestEmpLauncher(placementTile) ?? placementTile;
+      return { radiusTileX: this.game.x(from), radiusTileY: this.game.y(from) };
+    }
     if (rangeRadius > 0 && canUpgrade && upgradeTargetTile !== null) {
       return {
         radiusTileX: this.game.x(upgradeTargetTile),
@@ -1250,6 +1337,20 @@ export class BuildPreviewController implements Controller {
       radiusTileX: this.game.x(placementTile),
       radiusTileY: this.game.y(placementTile),
     };
+  }
+
+  private nearestEmpLauncher(target: TileRef): TileRef | null {
+    let best: TileRef | null = null;
+    let bestD = Infinity;
+    for (const unit of this.game.myPlayer()?.units(...EMP_LAUNCHERS) ?? []) {
+      if (!canLaunchEmp(unit)) continue;
+      const d = this.game.euclideanDistSquared(unit.tile(), target);
+      if (d < bestD) {
+        best = unit.tile();
+        bestD = d;
+      }
+    }
+    return best;
   }
 
   private buildGhostPreviewData(
@@ -1271,6 +1372,7 @@ export class BuildPreviewController implements Controller {
         : null;
     const rangeRadius = this.resolveGhostRangeRadius(u);
     const { radiusTileX, radiusTileY } = this.resolveGhostRadiusCenter(
+      u,
       placementTile,
       rangeRadius,
       u.canUpgrade !== false,
@@ -1650,7 +1752,7 @@ export class BuildPreviewController implements Controller {
       this.eventBus.emit(
         new BuildUnitIntentEvent(
           unitType,
-          targetTile,
+          unit.emp?.target ?? targetTile,
           rocketDirectionUp,
           isBulkBuyable(unitType)
             ? this.uiState.upgradeMultiplier || 1

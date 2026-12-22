@@ -96,8 +96,11 @@ function hitBuilding(
 ): void {
   if (isSheltered(mg, building)) return;
   const owner = building.owner();
-  const wasStopped = building.isUnderConstruction();
-  const stopped = !building.isConverting();
+  // Only switched off by an EMP missile: it still has to be stopped, and has
+  // all its levels to lose.
+  const switchedOff = building.isDisabled();
+  const wasStopped = building.isUnderConstruction() && !switchedOff;
+  const stopped = !building.isConverting() || switchedOff;
   building.knockOut(STRIKE_KNOCKOUT_TICKS);
   if (stopped) addHit(toll.hits, building.id(), Harm.Stopped);
   if (!wasStopped && !hard) return;
@@ -178,7 +181,8 @@ export function bombImpact(
     hitBuilding(mg, by, building, true, toll);
   }
   for (const near of victim.units(Structures.types)) {
-    if (near === building || !near.isActive() || near.isConverting()) continue;
+    if (near === building || !near.isActive()) continue;
+    if (near.isConverting() && !near.isDisabled()) continue;
     if (
       mg.euclideanDistSquared(near.tile(), tile) <= BOMB_RADIUS * BOMB_RADIUS &&
       !isSheltered(mg, near)

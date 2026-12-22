@@ -23,6 +23,8 @@ import { MarkDisconnectedExecution } from "@sovnation/engine/execution/MarkDisco
 import { MissileSiloExecution } from "@sovnation/engine/execution/MissileSiloExecution";
 import { MoveWarshipExecution } from "@sovnation/engine/execution/MoveWarshipExecution";
 import { PauseExecution } from "@sovnation/engine/execution/PauseExecution";
+import { PeaceOfferExecution } from "@sovnation/engine/execution/peace/PeaceOfferExecution";
+import { PeaceReplyExecution } from "@sovnation/engine/execution/peace/PeaceReplyExecution";
 import { PlayerExecution } from "@sovnation/engine/execution/PlayerExecution";
 import { QuickChatExecution } from "@sovnation/engine/execution/QuickChatExecution";
 import { RetreatExecution } from "@sovnation/engine/execution/RetreatExecution";
@@ -159,6 +161,9 @@ describe("basic execution snapshots", () => {
         new EmbargoAllExecution(b, "start"),
         new TargetPlayerExecution(c, d.id()),
         new TargetPlayerExecution(c, "nobody"),
+        new PeaceOfferExecution(a, d.id()),
+        new PeaceOfferExecution(a, "nobody"),
+        new PeaceReplyExecution(d.id(), a, true),
         new MarkDisconnectedExecution(d, true),
         new PauseExecution(a, true),
         new RetreatExecution(a, "no_such_attack"),
