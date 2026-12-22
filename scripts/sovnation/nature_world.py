@@ -137,19 +137,21 @@ def along(width, *pts):
     return near <= width
 
 
+NOBODY = 255
+
+
 def lands():
     """[(land, where)], the later over the earlier."""
     z = []
     add = lambda name, *where: z.append((name, np.logical_or.reduce(where)))
     # ---- by latitude first
-    add("desert", box(-180, 200, -90, 90))
     add("tundra", box(-180, 200, 62, 90))
     add("palmcoast", box(-180, -120, -28, 26), box(140, 200, -26, 24))
     add("saxaul", box(44, 100, 26, 50))
     add("steppe", poly((44, 39), (50, 37.6), (60, 37.4), (61, 32), (54, 29), (48, 32), (44, 36)))
     # ---- North America
     na = poly((-170, 75), (-50, 75), (-50, 45), (-75, 24), (-97, 24), (-118, 30), (-130, 45), (-170, 55))
-    add("prairie", na)
+    add("prairie", na & (Y < 52) & (X < -84))
     add("taiga", poly((-165, 67), (-140, 68), (-120, 67), (-100, 60), (-92, 57), (-80, 55), (-76, 58), (-60, 56), (-52, 47), (-66, 45), (-85, 46.5), (-96, 49.5), (-108, 53.5), (-122, 55), (-135, 58), (-152, 60), (-163, 61)))
     add("tundra", poly((-170, 75), (-60, 75), (-60, 57), (-77, 59), (-80, 56), (-94, 59), (-112, 65), (-135, 69), (-162, 67), (-162, 58), (-170, 58)))
     add("appalachia", poly((-93, 48), (-80, 47), (-64, 48), (-62, 44), (-75, 39), (-80, 32), (-88, 30.5), (-95, 31), (-95, 37), (-88, 40), (-92, 44)))
@@ -168,7 +170,7 @@ def lands():
     add("amazon", poly((-92, 18.6), (-88, 18.6), (-83, 11), (-77, 8), (-83, 8.4), (-87, 14)))
     # ---- South America
     add("cerrado", poly((-81, 12), (-60, 12), (-34, -4), (-34, -24), (-48, -28), (-58, -30), (-66, -22), (-72, 6)))
-    add("savanna", poly((-74, 10), (-61, 9.4), (-62, 6), (-71, 4)))  # the llanos
+    add("savanna", poly((-73.7, 2.8), (-73.2, 6.2), (-71.4, 8), (-72.4, 10), (-61, 9.4), (-62, 6.4), (-67, 5.7), (-69, 3.8), (-72, 2.4)))  # the llanos
     add("amazon", poly((-79, 9), (-76, 7), (-72, 3), (-66, 5), (-59, 8.6), (-50, 3), (-46, -1.5), (-47, -7), (-55, -12), (-62, -13), (-67, -16), (-73, -14), (-79, -4)), poly((-79, 8), (-76, 8), (-76, 1), (-81, 1)))
     add("amazon", along(1.5, (-39.4, -13), (-40, -19), (-44, -23), (-48, -26)))
     add("caatinga", poly((-44, -3.4), (-36, -5), (-37, -10), (-42, -15), (-45, -10)))
@@ -230,6 +232,8 @@ def lands():
     add("steppe", poly((28, 47.6), (35, 49.5), (45, 51.6), (60, 53.4), (62, 47), (48, 45.4), (38, 46), (31, 46)))
     add("plain", poly((18, 47.4), (21.4, 48), (21, 45.6), (18.6, 45.6)))
     add("atlantic", poly((-11, 61), (0, 61), (2, 51), (-5, 49.7), (-11, 51)), poly((-5, 48.8), (-1.6, 48.8), (-1.4, 47), (-4, 47)))
+    add("mediterranean", box(-10, 3.4, 35.9, 44) & (Y < 43.6 - 0.24 * X))  # Iberia
+    add("atlantic", along(0.75, (-9, 42.6), (-7.6, 43.4), (-1.6, 43.2)))
     add("mediterranean", poly((-10, 40), (-6, 40.6), (0, 41.6), (3.4, 43.8), (7.6, 44), (10, 44.3), (13.8, 44), (15, 42.4), (19.8, 41.6), (24, 41), (27, 41), (28, 35), (12, 35), (-9, 36.4)), poly((13.4, 45.4), (15, 45.2), (19.6, 42), (17, 42)))
     add("corkoaks", poly((-9, 39.6), (-6, 40), (-5, 37.6), (-6, 36.2), (-9, 37.6)), spot(9.2, 40.8, 0.8, 1.6), spot(3, 42.2, 0.6, 0.4))
     add("alps", along(1.0, (6.4, 44.6), (7.6, 46), (11, 47), (15, 47.2)), along(0.6, (-1.4, 42.9), (2.4, 42.5)), along(0.9, (19, 49.2), (24.4, 48.2), (25.6, 45.8), (22.6, 45.3)), along(0.7, (15, 45), (19.6, 42.8), (21.6, 41), (22.2, 39)), along(0.5, (23, 42.8), (25.6, 42.7)))
@@ -285,9 +289,14 @@ def picture(path):
 
 
 def main():
-    land = np.zeros((H, W), np.uint8)
+    land = np.full((H, W), NOBODY, np.uint8)
     for name, where in lands():
         land[where] = N[name]
+    # What no rule names is as the land next to it.
+    while (land == NOBODY).any():
+        for step, axis in ((1, 1), (-1, 1), (1, 0), (-1, 0)):
+            near = np.roll(land, step, axis)
+            land = np.where(land == NOBODY, near, land)
     # The map itself says what is land; a cell with a little of it counts.
     bits = np.frombuffer((ROOT / "resources/maps/world4000/map.bin").read_bytes(), np.uint8)
     dry = (bits.reshape(2060, 4120) & 0x80) != 0
@@ -297,10 +306,14 @@ def main():
     r, g, b = sat[..., 0], sat[..., 1], sat[..., 2]
     bright = (r + g + b) / 3
 
-    # Palms and mangroves along warm seas.
+    # Palms and mangroves along warm seas, not along rivers.
+    sea = ((bits.reshape(2060, 4120) & 0xA0) == 0x20).reshape(H, CELL, W, CELL).mean((1, 3)) == 1
+    near = lambda m, all_of: (np.logical_and if all_of else np.logical_or).reduce([np.roll(m, (j, i), (0, 1)) for j in (-1, 0, 1) for i in (-1, 0, 1)])
+    sea = near(near(near(sea, True), False), False)
     coast = (share < 0.98) & (share > 0)
     for _ in range(1):
         coast |= np.roll(coast, 1, 1) & (share > 0) | np.roll(coast, -1, 1) & (share > 0)
+    coast &= sea
     warm = np.abs(LAT) < 21
     wet = np.isin(land, [N[n] for n in ("amazon", "congo", "indies", "monsoon", "cerrado", "savanna", "woodland", "zealand", "mangrove")])
     wander = noise(5, 90)

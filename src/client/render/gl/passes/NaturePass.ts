@@ -50,8 +50,10 @@ const SEEN: Record<EffectLevel, readonly [number, number]> = {
   light: [2, 2.8],
   least: [3, 4],
 };
-/** Milliseconds a frame it may take to work out what grows where. */
-const BUDGET = 1.5;
+/** Milliseconds a frame it may take to work out what grows where, and its
+ *  share of a frame when they are long: a slow machine waits no longer. */
+const BUDGET = [1.2, 6] as const;
+const SHARE = 0.07;
 /** ...and while nothing of what is in view is known yet. */
 const FIRST = 6;
 
@@ -110,6 +112,7 @@ export class NaturePass {
   /** When each chunk appeared, seconds; 0 before that. */
   private born = new Float32Array(0);
   private turn = 0;
+  private last = 0;
   private zoom = 1;
   private range = SEEN.full;
   private seasons: Seasons = NO_SEASONS;
@@ -328,15 +331,21 @@ export class NaturePass {
     const { flora } = this;
     this.zoom = zoom;
     if (flora === null) return;
+    const clock = performance.now();
+    const usual = Math.min(
+      BUDGET[1],
+      Math.max(BUDGET[0], (clock - this.last) * SHARE),
+    );
+    this.last = clock;
     if (zoom <= this.range[0]) {
       this.hide();
       // The rest of the world meanwhile: it is there when one comes nearer.
-      const until = performance.now() + BUDGET * 0.5;
+      const until = clock + usual * 0.5;
       this.send(flora, flora.work(NOWHERE, until), NOWHERE);
       return;
     }
-    const budget = this.count === 0 ? FIRST : BUDGET;
-    this.send(flora, flora.work(view, performance.now() + budget), view);
+    const budget = this.count === 0 ? FIRST : usual;
+    this.send(flora, flora.work(view, clock + budget), view);
     const cell = (v: number, side: number, end: number) =>
       Math.min(end - 1, Math.max(0, Math.floor(v / side)));
     const x0 = cell(view.minX, CHUNK_W, flora.wide);
