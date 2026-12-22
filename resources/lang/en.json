@@ -5152,7 +5152,7 @@
       "defend_now": "One click: ships and soldiers go there now.",
       "fleet": "Pick your ships, then where they go.",
       "landing": "Carrier and boats leave together to take a coast.",
-      "salvo": "Your submarines strike a coast. Nothing can stop it.",
+      "salvo": "Your submarines strike a coast. No launcher stops their missiles.",
       "saturation": "Several atom bombs land together, to get past the launchers."
     },
     "landing": {
