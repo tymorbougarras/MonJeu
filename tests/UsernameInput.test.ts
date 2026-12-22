@@ -153,7 +153,9 @@ describe("UsernameInput random name toggle", () => {
       const el = await mount();
       const button = q<HTMLButtonElement>(el, DICE)!;
       expect(button.getAttribute("aria-pressed")).toBe("false");
-      expect(button.querySelector('[aria-hidden="true"] svg')).not.toBeNull();
+      expect(
+        button.querySelector('[aria-hidden="true"] of-icon'),
+      ).not.toBeNull();
 
       button.click();
       await el.updateComplete;

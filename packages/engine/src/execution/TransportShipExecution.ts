@@ -439,14 +439,13 @@ export class TransportShipExecution implements Execution {
 
     if (this.dst !== null && this.dst !== this.motionPlanDst) {
       this.motionPlanId++;
-      const fullPath = this.pathFinder.findPath(
+      // The very route next() follows: a fresh query from here may differ
+      // from it, and the client would draw the boat beside its real place.
+      const fullPath = this.pathFinder.pathForTraversal(
         this.boat.tile(),
         this.dst,
         this.tollAvoider(),
-      ) ?? [this.boat.tile()];
-      if (fullPath.length === 0 || fullPath[0] !== this.boat.tile()) {
-        fullPath.unshift(this.boat.tile());
-      }
+      );
 
       this.mg.recordMotionPlan({
         kind: "grid",
