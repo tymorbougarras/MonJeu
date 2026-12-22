@@ -1,8 +1,9 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
-import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { MessageType, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { zNum, zPlayerRef } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Execution, Game, Player } from "../game/Game";
+import { isGrounded } from "../game/influence/Embargo";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import type {
   ExecRecord,
@@ -57,6 +58,14 @@ export class MoveWarshipExecution implements Execution {
       );
       warship.updateWarshipState({ patrolTile });
       warship.setTargetTile(undefined);
+    }
+    // SovNation: the order stands, for when there is fuel again.
+    if (slot > 0 && isGrounded(mg, this.owner)) {
+      mg.displayMessage(
+        "events_display.grounded_fleet",
+        MessageType.ATTACK_FAILED,
+        this.owner.id(),
+      );
     }
   }
 

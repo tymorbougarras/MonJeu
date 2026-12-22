@@ -18,6 +18,7 @@ import {
   Trios,
   UnitType,
 } from "./game/GameTypes";
+import { INFLUENCE_KINDS } from "./game/Influences";
 import { PlayerStatsSchema } from "./StatsSchemas";
 
 export type GameID = string;
@@ -40,6 +41,8 @@ export type Intent =
   | PeaceReplyIntent
   | CheatIntent
   | CheatOrderIntent
+  | InfluenceIntent
+  | StopInfluenceIntent
   | CancelBoatIntent
   | AllianceRequestIntent
   | AllianceRejectIntent
@@ -79,6 +82,8 @@ export type LandingIntent = z.infer<typeof LandingIntentSchema>;
 export type AirAssaultIntent = z.infer<typeof AirAssaultIntentSchema>;
 export type CheatIntent = z.infer<typeof CheatIntentSchema>;
 export type CheatOrderIntent = z.infer<typeof CheatOrderIntentSchema>;
+export type InfluenceIntent = z.infer<typeof InfluenceIntentSchema>;
+export type StopInfluenceIntent = z.infer<typeof StopInfluenceIntentSchema>;
 export type EmbargoAllIntent = z.infer<typeof EmbargoAllIntentSchema>;
 export type CancelBoatIntent = z.infer<typeof CancelBoatIntentSchema>;
 export type AllianceRequestIntent = z.infer<typeof AllianceRequestIntentSchema>;
@@ -621,6 +626,23 @@ export const PeaceReplyIntentSchema = z.object({
   accept: z.boolean(),
 });
 
+/** SovNation: something done in the shadows, for gold (Influences.ts). */
+export const InfluenceIntentSchema = z.object({
+  type: z.literal("influence"),
+  kind: z.enum(INFLUENCE_KINDS),
+  /** Whom it is on; null for what one does to oneself. */
+  target: MappedID.nullable(),
+  tile: zb.uint().nullable(),
+  /** The sum, for a bounty. */
+  gold: zb.float({ min: 0 }),
+});
+
+/** SovNation: its author pays no longer: the mercenaries leave. */
+export const StopInfluenceIntentSchema = z.object({
+  type: z.literal("influence_stop"),
+  id: zb.uint(),
+});
+
 export const TargetPlayerIntentSchema = z.object({
   type: z.literal("targetPlayer"),
   target: MappedID,
@@ -901,6 +923,8 @@ export const IntentSchema = z.compile(
     PeaceOfferIntentSchema,
     PeaceReplyIntentSchema,
     CheatOrderIntentSchema,
+    InfluenceIntentSchema,
+    StopInfluenceIntentSchema,
   ]),
 );
 

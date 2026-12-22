@@ -7,6 +7,7 @@ import {
   UnitInfo,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { isMercenary } from "@sovnation/engine-api/game/Influences";
 import { PlayerLike } from "@sovnation/engine-api/game/ReadViews";
 import { GameConfig } from "@sovnation/engine-api/Schemas";
 import { pow } from "../DetMath";
@@ -655,7 +656,10 @@ export class Config {
   }
 
   maxTroops(player: PlayerLike): number {
-    const cap = this.troopCap(player, this.cityLevels(player, false));
+    // Those a mobilization called up come on top: the army still grows.
+    const cap =
+      this.troopCap(player, this.cityLevels(player, false)) +
+      (player.levied() ?? 0);
     return this._gameConfig.cheats === undefined
       ? cap
       : Math.max(cap, this.cheatTroopCap(player));
@@ -723,12 +727,16 @@ export class Config {
   }
 
   troopIncreaseRate(player: PlayerLike): number {
+    // Hired by the head: nobody joins them, nobody leaves.
+    if (isMercenary(player.id())) return 0;
     let max = this.maxTroops(player);
     const held = this.heldTroops(player);
     if (held > max) {
       // A city stopped for a moment by a missile or a bomb takes in nobody
       // new, but those it houses stay: only what it lost for good leaves.
-      const housed = this.troopCap(player, this.cityLevels(player, true));
+      const housed =
+        this.troopCap(player, this.cityLevels(player, true)) +
+        (player.levied() ?? 0);
       // `max` itself where a cheat holds it above what the land feeds.
       max = Math.max(max, housed);
       if (held <= max) return 0;

@@ -1,0 +1,245 @@
+import type { TileRef } from "@sovnation/engine-api/game/GameMap";
+import { PlayerInfo, PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import { MERCENARY_IDS } from "@sovnation/engine-api/game/Influences";
+import {
+  INFLUENCE_TICKS,
+  influencePrice,
+  MERCENARY_AIM_RADIUS,
+  MERCENARY_MAX_COMPANIES,
+  MERCENARY_NOTICE_TICKS,
+  MERCENARY_PAY_PER_1000,
+  mercenariesAgainst,
+} from "@sovnation/engine-lib/game/InfluenceRules";
+import { AttackExecution } from "../../execution/AttackExecution";
+import { seizeZone } from "../../execution/Bridgehead";
+import { PlayerExecution } from "../../execution/PlayerExecution";
+import type { Game, Player } from "../Game";
+import { endInfluence, InfluenceRules, say, tell } from "./Influence";
+import type { InfluenceOf } from "./InfluenceBook";
+
+/**
+ * SovNation "Mercenaires": a grey army without a flag lands on a border or a
+ * coast of a country and fights its way in. Whoever hired it pays as long as
+ * it fights; it stops when the gold does, when it is beaten, or when it is
+ * sent away. The land it took stays grey and empty, for whoever comes first.
+ *
+ * The army is a player of the simulation like a tribe is (a Bot: it wages no
+ * war, signs nothing, earns nothing), so it attacks, loses and holds land by
+ * the rules of everyone. It never says who pays: not even its victim's own
+ * strike back leads to them. A few such players serve in turn.
+ */
+
+/** How often they are counted and paid (ticks). */
+const PAY_TICKS = 10;
+/** Tiles around the landing they seize at once, and who stays there. */
+const LANDING_RADIUS = 6;
+const LANDING_HOLD = 0.15;
+/** Under this share of them left they are beaten. */
+const BEATEN_SHARE = 0.06;
+/** With nobody left to fight for this long, they go (ticks). */
+const IDLE_TICKS = 50;
+
+export const mercenariesKind: InfluenceRules<"mercenaries"> = {
+  aim({ mg, target, tile, factor }) {
+    const spot = tile === null ? null : landingSpot(mg, target, tile);
+    const companies = mg
+      .influences()
+      .on(target.smallID())
+      .filter((i) => i.kind === "mercenaries").length;
+    return {
+      block:
+        companies >= MERCENARY_MAX_COMPANIES || freeArmy(mg) === null
+          ? "too_many"
+          : spot === null
+            ? "not_a_border"
+            : null,
+      price: influencePrice("mercenaries", target, factor),
+      tile: spot,
+      size: mercenariesAgainst(target),
+    };
+  },
+
+  begin({ mg, author, target, free }, { tile, size }, paid) {
+    if (tile === null) return;
+    const now = mg.ticks();
+    const company: InfluenceOf<"mercenaries"> = {
+      kind: "mercenaries",
+      id: mg.influences().newID(),
+      author: author.smallID(),
+      target: target.smallID(),
+      since: now,
+      until: now + MERCENARY_NOTICE_TICKS + INFLUENCE_TICKS.mercenaries,
+      paid,
+      tile,
+      army: 0,
+      soldiers: size,
+      left: size,
+      perSecond: free ? 0 : Math.floor((size / 1000) * MERCENARY_PAY_PER_1000),
+      idle: 0,
+    };
+    mg.influences().add(company);
+    tell(mg, company, "began");
+    say(
+      mg,
+      target,
+      "mercenaries_on_you",
+      { seconds: MERCENARY_NOTICE_TICKS / 10 },
+      undefined,
+      tile,
+    );
+  },
+
+  tick(mg, company) {
+    const now = mg.ticks();
+    if (company.army === 0) {
+      if (now - company.since >= MERCENARY_NOTICE_TICKS) land(mg, company);
+      return;
+    }
+    if ((now - company.since) % PAY_TICKS !== 0) return;
+    const army = mg.playerBySmallID(company.army) as Player;
+    let left = army.troops();
+    let fighting = false;
+    for (const attack of army.outgoingAttacks()) {
+      left += attack.troops();
+      if (attack.isActive()) fighting = true;
+    }
+    company.left = Math.min(company.soldiers, Math.floor(left));
+    company.idle = fighting ? 0 : company.idle + PAY_TICKS;
+    if (!fighting) strike(mg, army, company);
+    mg.influences().changed(company);
+    if (company.left < company.soldiers * BEATEN_SHARE || !army.isAlive()) {
+      endInfluence(mg, company, true);
+    } else if (company.idle >= IDLE_TICKS) {
+      endInfluence(mg, company);
+    } else {
+      pay(mg, company);
+    }
+  },
+
+  finish(mg, company, broken) {
+    const target = mg.playerBySmallID(company.target) as Player;
+    const author = mg.playerBySmallID(company.author) as Player;
+    if (company.army !== 0) {
+      const army = mg.playerBySmallID(company.army) as Player;
+      for (const attack of [...army.outgoingAttacks()]) attack.delete();
+      army.setTroops(0);
+      army.setGold(0n);
+    }
+    const { tile } = company;
+    say(mg, target, broken ? "mercenaries_beaten" : "mercenaries_left");
+    const key = broken ? "mercenaries_lost" : "mercenaries_done";
+    say(mg, author, key, {}, target, tile);
+  },
+};
+
+/** Their attack was stopped: those left at their foothold try again. */
+function strike(
+  mg: Game,
+  army: Player,
+  company: InfluenceOf<"mercenaries">,
+): void {
+  const target = mg.playerBySmallID(company.target) as Player;
+  const holding = company.soldiers * LANDING_HOLD;
+  const troops = Math.floor(army.troops() - holding);
+  if (troops < holding || !army.sharesBorderWith(target)) return;
+  mg.addExecution(new AttackExecution(troops, army, target.id()));
+}
+
+/** What they take for a second of fighting; without it, they leave. */
+function pay(mg: Game, company: InfluenceOf<"mercenaries">): void {
+  if (company.perSecond === 0) return;
+  const author = mg.playerBySmallID(company.author) as Player;
+  const paid = Number(author.removeGold(BigInt(company.perSecond)));
+  company.paid += paid;
+  if (paid >= company.perSecond && author.isAlive()) return;
+  say(mg, author, "mercenaries_unpaid");
+  endInfluence(mg, company);
+}
+
+/** The nearest spot of `target`'s border or coast to `tile`, or null. */
+function landingSpot(mg: Game, target: Player, tile: TileRef): TileRef | null {
+  const x0 = mg.x(tile);
+  const y0 = mg.y(tile);
+  const r = MERCENARY_AIM_RADIUS;
+  let best: TileRef | null = null;
+  let bestD = Infinity;
+  for (let dy = -r; dy <= r; dy++) {
+    for (let dx = -r; dx <= r; dx++) {
+      const d = dx * dx + dy * dy;
+      if (d > r * r || d >= bestD) continue;
+      if (!mg.isValidCoord(x0 + dx, y0 + dy)) continue;
+      const t = mg.ref(x0 + dx, y0 + dy);
+      if (mg.owner(t) !== target || !mg.isBorder(t)) continue;
+      best = t;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+/** One of the grey armies nobody has hired, or null: they all fight. */
+function freeArmy(mg: Game): string | null {
+  const busy = new Set<number>();
+  for (const i of mg.influences().running()) {
+    if (i.kind === "mercenaries") busy.add(i.army);
+  }
+  // Those on their way have none yet: one has to be left for each.
+  let waiting = 0;
+  for (const i of mg.influences().running()) {
+    if (i.kind === "mercenaries" && i.army === 0) waiting++;
+  }
+  for (const id of MERCENARY_IDS) {
+    if (mg.hasPlayer(id) && busy.has(mg.player(id).smallID())) continue;
+    if (waiting-- > 0) continue;
+    return id;
+  }
+  return null;
+}
+
+function hire(mg: Game): Player | null {
+  const busy = new Set<number>();
+  for (const i of mg.influences().running()) {
+    if (i.kind === "mercenaries") busy.add(i.army);
+  }
+  const idle = MERCENARY_IDS.filter(
+    (m) => !mg.hasPlayer(m) || !busy.has(mg.player(m).smallID()),
+  );
+  if (idle.length === 0) return null;
+  // First one whose last land is all taken: it starts from nothing.
+  const id =
+    idle.find((m) => !mg.hasPlayer(m) || !mg.player(m).isAlive()) ?? idle[0];
+  if (mg.hasPlayer(id)) return mg.player(id);
+  return mg.addPlayer(new PlayerInfo("Mercenaries", PlayerType.Bot, null, id));
+}
+
+function land(mg: Game, company: InfluenceOf<"mercenaries">): void {
+  const target = mg.playerBySmallID(company.target) as Player;
+  const spot = landingSpot(mg, target, company.tile);
+  const army = spot === null ? null : hire(mg);
+  if (spot === null || army === null) {
+    // The land was lost in the meantime: nobody fights, nobody is paid.
+    const author = mg.playerBySmallID(company.author) as Player;
+    author.setGold(author.gold() + BigInt(company.paid));
+    endInfluence(mg, company);
+    return;
+  }
+  company.tile = spot;
+  company.army = army.smallID();
+  army.setTroops(0);
+  army.setGold(0n);
+  seizeZone(
+    mg,
+    army,
+    target,
+    spot,
+    company.soldiers,
+    LANDING_RADIUS,
+    LANDING_HOLD,
+  );
+  army.setSpawnTile(spot);
+  const runs = mg
+    .executions()
+    .some((e) => e instanceof PlayerExecution && e.isFor(army));
+  if (!runs) mg.addExecution(new PlayerExecution(army));
+  mg.influences().changed(company);
+}

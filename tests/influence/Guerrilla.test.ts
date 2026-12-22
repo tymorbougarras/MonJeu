@@ -1,0 +1,114 @@
+import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import {
+  GUERRILLA_MIN_TILES,
+  INFLUENCE_TICKS,
+  LOST_LAND_TICKS,
+} from "@sovnation/engine-lib/game/InfluenceRules";
+import { returnTroopsAt } from "@sovnation/engine/game/ArmyField";
+import type { Player } from "@sovnation/engine/game/Game";
+import { expectSameAfterSave, linesOf, world, World } from "./InfluenceSetup";
+
+/** SovNation: "Guérilla", land just lost that rises behind the front. */
+
+const { Human } = PlayerType;
+const LONG = INFLUENCE_TICKS.guerrilla;
+
+let w: World;
+let me: Player;
+let invader: Player;
+
+const at = (x: number, y: number) => w.game.ref(x, y);
+
+/** The invader takes a rectangle of my land. */
+function invade(x0: number, y0: number, x1: number, y1: number) {
+  for (let x = x0; x < x1; x++) {
+    for (let y = y0; y < y1; y++) invader.conquer(at(x, y));
+  }
+}
+const mine = (x: number, y: number) => w.game.owner(at(x, y)) === me;
+
+beforeEach(async () => {
+  w = await world(
+    [
+      ["me", Human, 100],
+      ["invader", Human, 100],
+    ],
+    { alive: true, troops: 400_000 },
+  );
+  [me, invader] = w.players;
+  w.run(5);
+});
+
+test("land just lost and left empty comes back after a minute", () => {
+  invade(70, 80, 100, 120);
+  // Its army stands on its old land: nobody watches what it took.
+  const aim = w.aim(me, "guerrilla", { tile: at(80, 100) });
+  expect(aim).toMatchObject({ block: null, target: invader.smallID() });
+  expect(aim.size).toBeGreaterThan(1000);
+  w.order(me, "guerrilla", { tile: at(80, 100) });
+  expect(linesOf(w, invader)).toContain("guerrilla_on_you");
+  expect(w.news[0].tiles?.length).toBe(aim.size);
+  w.run(LONG - 20);
+  expect(mine(80, 100)).toBe(false);
+  w.run(25);
+  expect(mine(80, 100)).toBe(true);
+  expect(linesOf(w, me)).toContain("guerrilla_won");
+  const end = w.news.at(-1)!;
+  expect(end.event).toBe("ended");
+  expect(end.tiles!.length).toBeGreaterThan(500);
+  // And stands: it is not walled in and handed back at once.
+  w.run(100);
+  expect(mine(80, 100)).toBe(true);
+});
+
+test("soldiers left on the land chase them off", () => {
+  invade(70, 80, 100, 120);
+  w.order(me, "guerrilla", { tile: at(80, 100) });
+  for (let i = 0; i < 12; i++) {
+    for (let x = 72; x < 100; x += 6) {
+      for (let y = 82; y < 120; y += 6) {
+        returnTroopsAt(w.game, invader, at(x, y), 8_000, true);
+      }
+    }
+    w.run(10);
+  }
+  w.run(LONG);
+  expect(w.news.map((n) => n.event)).toEqual(["began", "broken"]);
+  expect(mine(80, 100)).toBe(false);
+  expect(linesOf(w, me)).toContain("guerrilla_broken");
+  expect(linesOf(w, invader)).toContain("guerrilla_chased");
+});
+
+test("nothing lost lately, nothing to rise on", () => {
+  expect(w.aim(me, "guerrilla").block).toBe("nothing_lost");
+  invade(98, 100, 100, 104);
+  expect(w.aim(me, "guerrilla").block).toBe("nothing_lost");
+  invade(70, 80, 100, 120);
+  expect(w.aim(me, "guerrilla").block).toBe(null);
+  expect(w.aim(me, "guerrilla").size).toBeGreaterThan(GUERRILLA_MIN_TILES);
+  // Too far from it.
+  expect(w.aim(me, "guerrilla", { tile: at(10, 10) }).block).toBe(
+    "nothing_lost",
+  );
+  w.run(LOST_LAND_TICKS + 1);
+  expect(w.aim(me, "guerrilla").block).toBe("nothing_lost");
+});
+
+test("a peace holds: nobody rises, and those who did go home", () => {
+  invade(70, 80, 100, 120);
+  w.order(me, "guerrilla", { tile: at(80, 100) });
+  w.run(50);
+  w.game.wars().sign(me, invader, w.game.ticks(), w.game.ticks() + 3000);
+  w.run(20);
+  expect(w.news.map((n) => n.event)).toEqual(["began", "broken"]);
+  invade(70, 120, 100, 150);
+  w.run(700);
+  expect(["peace", "sheltered"]).toContain(w.aim(me, "guerrilla").block);
+});
+
+test("a save in the middle of it goes on the same", async () => {
+  invade(70, 80, 100, 120);
+  w.order(me, "guerrilla", { tile: at(80, 100) });
+  w.run(105);
+  await expectSameAfterSave(w, LONG);
+});

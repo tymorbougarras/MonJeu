@@ -45,5 +45,7 @@ test("only Nation and Spawn executions, and the editor, add players", () => {
     "execution/CrowdControlExecution.ts addPlayer",
     "execution/NationExecution.ts addPlayer",
     "execution/SpawnExecution.ts addPlayer",
+    // Six fixed names, the grey armies: nothing of them is in the record.
+    "game/influence/Mercenaries.ts addPlayer",
   ]);
 });

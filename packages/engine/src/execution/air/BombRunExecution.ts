@@ -9,6 +9,7 @@ import { worldEventFlagAt } from "@sovnation/engine-lib/game/WorldEvents";
 import { zInt, zPlayerRef } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Execution, Game, Player } from "../../game/Game";
+import { isGrounded } from "../../game/influence/Embargo";
 import { worldEvents } from "../../game/WorldEventState";
 import { execSnapshotType } from "../../snapshot/ExecutionSnapshot";
 import type {
@@ -38,6 +39,10 @@ export class BombRunExecution implements Execution {
     if (victim === null) return;
     const refuse = (message: string) =>
       mg.displayMessage(message, MessageType.ATTACK_FAILED, attacker.id());
+    if (isGrounded(mg, attacker)) {
+      refuse("events_display.grounded_bombers");
+      return;
+    }
     if (!canLandOn(mg, attacker, this.dst)) {
       refuse("events_display.needs_carrier");
       return;
