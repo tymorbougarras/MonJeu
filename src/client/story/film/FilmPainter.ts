@@ -80,6 +80,7 @@ const DUSK = 14;
 const BAR = { x: 16, y: 497, w: W - 32, h: 27 } as const;
 /** The feet of the two lines of words. */
 const LINES = [454, 482] as const;
+const ACCENT = /[À-ÅÈ-ÖÙ-ÝĀ-Ž]/;
 /** The widest a player's name can be. */
 const HERO = 210;
 const FLAG = { w: 54, h: 36, y: 441 } as const;
@@ -518,7 +519,7 @@ export class FilmPainter {
     const at = this.placeOfTitle(view, now.star.x, now.star.y, great.w);
     const small = this.letters.mask(now.map[0], "great");
     const half = Math.max(great.w, small.w) / 2 + 6;
-    return [{ x0: at.x - half, x1: at.x + half, y0: at.y - 54, y1: at.y + 5 }];
+    return [{ x0: at.x - half, x1: at.x + half, y0: at.y - 60, y1: at.y + 5 }];
   }
 
   /** A battle's name over where it is fought. */
@@ -531,7 +532,9 @@ export class FilmPainter {
     const at = this.placeOfTitle(view, star.x, star.y, great.w);
     const leaves = 1 - clamp((age - TITLE.stays) / TITLE.leaves);
     const color = star.mine ? CHAMPAGNE : PALE;
-    this.pen.text(small, at.x, at.y - 32, {
+    // Higher over a capital with an accent.
+    const up = ACCENT.test(map[1].toLocaleUpperCase()) ? 6 : 0;
+    this.pen.text(small, at.x, at.y - 32 - up, {
       color: PALE,
       edge: true,
       from: 0,
