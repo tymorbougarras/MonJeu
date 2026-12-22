@@ -1,4 +1,5 @@
 import { bulkCost, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { InfluenceKind } from "@sovnation/engine-api/game/Influences";
 import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
 import {
   ASSAULT_PLANES,
@@ -24,10 +25,33 @@ import {
   StrikeOptions,
   UIState,
 } from "../../UIState";
-import { renderPercent, showToast, translateText } from "../../Utils";
+import {
+  renderClock,
+  renderPercent,
+  showToast,
+  translateText,
+} from "../../Utils";
 import { GameView, PlayerView } from "../../view";
 import { BuildBarChangedEvent, FLEET_KIND_TYPES } from "../BuildCategories";
-import { buyAction, defendCoast, lookAt, OrderContext } from "../MapOrders";
+import {
+  BOUNTY_SUMS,
+  bountySum,
+  giveInfluence,
+  influenceDesk,
+  influenceOrder,
+  influenceRefusal,
+  influenceStatus,
+  priceText,
+  statusReason,
+  stopInfluence,
+} from "../Influence";
+import {
+  buyAction,
+  defendCoast,
+  isInfluence,
+  lookAt,
+  OrderContext,
+} from "../MapOrders";
 import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
 import { refusalText } from "../Refusal";
 import {
@@ -55,7 +79,7 @@ const GROUPS: readonly { key: string; orders: readonly BoardOrder[] }[] = [
 ];
 const ORDERS = GROUPS.flatMap((g) => g.orders);
 
-const ICONS: Record<BoardOrder | "march", OfIconName> = {
+const ICONS: Record<ArmedOrder, OfIconName> = {
   salvo: "salvo",
   bombers: "bomber",
   saturation: "saturation",
@@ -65,6 +89,12 @@ const ICONS: Record<BoardOrder | "march", OfIconName> = {
   fleet: "fleet-order",
   defend: "shield",
   march: "army",
+  mercenaries: "inf-mercenaries",
+  embargo: "inf-embargo",
+  guerrilla: "inf-guerrilla",
+  mobilization: "inf-mobilization",
+  bounty: "inf-bounty",
+  cyberattack: "inf-cyberattack",
 };
 
 const FLEET_KINDS: readonly FleetKind[] = [
@@ -136,11 +166,15 @@ export class OperationsBoard extends LitElement implements Controller {
     const armed = armedOrder(ui);
     if (ui.operationsOpen !== true && armed === null) {
       // Folded: only a landing under way is worth a line.
-      if (me.landing() !== null || this.shown) this.rev++;
+      const busy = me.landing() !== null || this.contracts(me).length > 0;
+      if (busy || this.shown) this.rev++;
       return;
     }
     if (this.ticks % PRICE_EVERY === 1) this.askBombPrice(me);
-    if (armed !== null && armed !== "march") this.dropImpossible(me, armed);
+    if (armed !== null && isInfluence(armed)) this.dropLost(me, armed);
+    else if (armed !== null && armed !== "march") {
+      this.dropImpossible(me, armed);
+    }
     // Seconds count down and troops move: four times a second is plenty.
     if (this.ticks % 3 === 0) this.rev++;
   }
@@ -173,6 +207,14 @@ export class OperationsBoard extends LitElement implements Controller {
     if (status.state !== "locked") return;
     this.close();
     showToast(refusalText(statusRefusal(status)), "red", 2600);
+  }
+
+  /** What I do to myself may stop being possible while it is in hand. */
+  private dropLost(me: PlayerView, kind: InfluenceKind) {
+    const status = influenceStatus(this.game, me, kind);
+    if (status.state !== "locked") return;
+    this.close();
+    showToast(refusalText(statusReason(this.game, me, status)), "red", 2600);
   }
 
   private status(me: PlayerView, order: BoardOrder): OrderStatus {
@@ -308,14 +350,17 @@ export class OperationsBoard extends LitElement implements Controller {
     const ui = this.uiState;
     const armed = armedOrder(ui);
     const landing = this.renderLanding(me);
+    const contracts = this.renderContracts(me);
     const main =
       ui.operationsOpen === true
         ? this.renderBoard(me)
         : armed !== null
           ? this.renderAim(me, armed)
           : nothing;
-    if (landing === nothing && main === nothing) return nothing;
-    return html`<div class="ops-float">${landing}${main}</div>`;
+    if (landing === nothing && main === nothing && contracts === nothing) {
+      return nothing;
+    }
+    return html`<div class="ops-float">${landing}${contracts}${main}</div>`;
   }
 
   // ------------------------------------------------------------- the board
@@ -431,6 +476,7 @@ export class OperationsBoard extends LitElement implements Controller {
   // -------------------------------------------------- waiting for the click
 
   private renderAim(me: PlayerView, order: ArmedOrder) {
+    if (isInfluence(order)) return this.renderInfluence(me, order);
     const troops = shareOfTroops(me, this.uiState);
     const choices = this.renderChoices(me, order);
     return html`<section
@@ -468,6 +514,134 @@ export class OperationsBoard extends LitElement implements Controller {
       </button>
       ${choices === nothing ? nothing : html`<i class="ops-aim-break"></i>${choices}`}
     </section>`;
+  }
+
+  /**
+   * An Influence in hand: on whom (a click says it, or the country whose
+   * card opened it), what it costs, and the sum of a bounty.
+   */
+  private renderInfluence(me: PlayerView, kind: InfluenceKind) {
+    const id = this.uiState.influenceTarget ?? null;
+    const target =
+      id !== null && this.game.hasPlayer(id) ? this.game.player(id) : null;
+    // Nothing to point at: a button gives it.
+    const known = target !== null || kind === "mobilization";
+    const order = influenceOrder(me, this.uiState, kind, id, null);
+    const aim = known ? influenceDesk(this.game).read(order) : null;
+    const refusal =
+      aim !== null && aim.block !== null
+        ? influenceRefusal(this.game, me, aim)
+        : null;
+    const price =
+      aim !== null && aim.price > 0
+        ? renderNumber(aim.price)
+        : kind === "bounty"
+          ? renderNumber(order.gold)
+          : priceText(influenceStatus(this.game, me, kind));
+    const line =
+      refusal !== null
+        ? refusalText(refusal)
+        : target !== null
+          ? translateText("influence.against", { name: target.displayName() })
+          : translateText(`influence.click.${kind}`);
+    return html`<section
+      class="ops-aim hud-panel"
+      data-order=${kind}
+      aria-live="polite"
+      @contextmenu=${(e: Event) => e.preventDefault()}
+    >
+      <span class="ops-aim-icon">
+        <of-icon name=${ICONS[kind]} size="24"></of-icon>
+      </span>
+      <div class="ops-aim-text" ?data-bad=${refusal !== null}>
+        <b>${translateText(`influence.name.${kind}`)}</b>
+        <span>${line}</span>
+      </div>
+      <span class="ops-aim-meta"
+        ><of-icon name="gold" size="14"></of-icon>${price}</span
+      >
+      ${
+        known
+          ? html`<button
+              type="button"
+              class="ops-aim-go"
+              ?disabled=${refusal !== null}
+              @click=${() => void giveInfluence(this.context(me), order)}
+            >
+              ${translateText(`influence.go.${kind}`)}
+            </button>`
+          : nothing
+      }
+      <button
+        type="button"
+        class="ops-aim-cancel"
+        title=${Platform.hasKeyboard ? "Esc" : ""}
+        @click=${() => this.close()}
+      >
+        ${translateText("strikes.cancel")}
+      </button>
+      ${
+        kind === "bounty"
+          ? html`<i class="ops-aim-break"></i>${this.renderSums(me)}`
+          : nothing
+      }
+    </section>`;
+  }
+
+  private renderSums(me: PlayerView) {
+    const picked = bountySum(me, this.uiState);
+    const gold = Number(me.gold());
+    return html`<div class="ops-choice">
+      ${BOUNTY_SUMS.map((sum) =>
+        this.chip(
+          renderNumber(sum),
+          sum === picked,
+          () => {
+            this.uiState.bountyGold = sum;
+            this.changed();
+          },
+          { disabled: sum > gold },
+        ),
+      )}
+      <span>${translateText("influence.bounty_fee")}</span>
+    </div>`;
+  }
+
+  /** The mercenaries I pay: they cost gold every second, so they are shown. */
+  private contracts(me: PlayerView) {
+    return (me.influence()?.own ?? []).filter((i) => i.kind === "mercenaries");
+  }
+
+  private renderContracts(me: PlayerView) {
+    const contracts = this.contracts(me);
+    if (contracts.length === 0) return nothing;
+    return contracts.map((c) => {
+      const target = this.game.playerBySmallID(c.target);
+      const name = target.isPlayer()
+        ? (target as PlayerView).displayName()
+        : "";
+      const seconds = Math.max(
+        0,
+        Math.ceil((c.until - this.game.ticks()) / 10),
+      );
+      return html`<div class="ops-landing ops-contract hud-panel">
+        <of-icon name="inf-mercenaries" size="18"></of-icon>
+        <b>${translateText("influence.contract", { name })}</b>
+        <span
+          >${translateText("influence.contract_pay", {
+            gold: renderNumber(c.perSecond),
+            time: renderClock(seconds),
+          })}</span
+        >
+        <button
+          type="button"
+          class="ops-aim-cancel"
+          @click=${() => stopInfluence({ eventBus: this.eventBus }, c.id)}
+        >
+          ${translateText("influence.contract_stop")}
+        </button>
+      </div>`;
+    });
   }
 
   private renderPrice(me: PlayerView, order: ArmedOrder) {

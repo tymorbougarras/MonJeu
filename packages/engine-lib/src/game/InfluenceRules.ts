@@ -219,3 +219,21 @@ export function influencePrice(
       return BOUNTY_MIN;
   }
 }
+
+/** The least `kind` can cost, whoever it is on: what the menus announce. */
+export function influenceFloor(kind: InfluenceKind, factor: number): number {
+  switch (kind) {
+    case "mercenaries":
+      return round((MERCENARY_MIN / 1000) * MERCENARY_HIRE_PER_1000 * factor);
+    case "embargo":
+      return round(EMBARGO_PRICE * factor);
+    case "guerrilla":
+      return round(GUERRILLA_PRICE * factor);
+    case "mobilization":
+      return round(LEVY_PRICE * factor);
+    case "cyberattack":
+      return round(CYBER_PRICE * factor);
+    case "bounty":
+      return BOUNTY_MIN;
+  }
+}

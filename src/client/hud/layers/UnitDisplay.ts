@@ -8,11 +8,17 @@ import {
   PlayerBuildableUnitType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import {
+  INFLUENCE_KINDS,
+  InfluenceKind,
+  isOwnInfluence,
+} from "@sovnation/engine-api/game/Influences";
 import { renderNumber } from "@sovnation/engine-lib/Format";
 import {
   ENDGAME_UNITS,
   ENDGAME_URANIUM_MINUTE,
 } from "@sovnation/engine-lib/game/Balance";
+import { INFLUENCE_TICKS } from "@sovnation/engine-lib/game/InfluenceRules";
 import {
   isResourceType,
   type ResourceType,
@@ -27,6 +33,7 @@ import {
   ConfirmGhostStructureEvent,
   InputHandler,
   OpenBuildEvent,
+  PickInfluenceEvent,
   ToggleStructureEvent,
   TouchGhostPlacementMoveEvent,
   TouchGhostPlacementSelectEvent,
@@ -35,6 +42,7 @@ import {
 } from "../../InputHandler";
 import { KeyboardLayoutController } from "../../KeyboardLayout";
 import { KEYBOARD_DETECTED_EVENT, Platform } from "../../Platform";
+import { playCue } from "../../sound/CuePlayer";
 import { armOrder, UIState } from "../../UIState";
 import { UserSettings } from "../../UserSettings";
 import {
@@ -50,11 +58,26 @@ import {
   BuildBarChangedEvent,
   BuildCategory,
   categoryOf,
+  InfluenceItem,
   isBulkBuyable,
 } from "../BuildCategories";
 import { buildFact, ownsRegionFor } from "../BuildFacts";
+import {
+  armInfluence,
+  influenceFact,
+  influenceStatus,
+  nextBountySum,
+  priceText,
+  statusNote,
+  statusReason,
+} from "../Influence";
 import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
-import { siloWait, truceSecondsLeft } from "../Refusal";
+import {
+  refusalText,
+  showRefusal,
+  siloWait,
+  truceSecondsLeft,
+} from "../Refusal";
 import { airBases, freeHangars } from "../Strikes";
 import { TutorialHighlight, TutorialHighlightEvent } from "../Tutorial";
 import { ghostLeave } from "./lib/ghostLeave";
@@ -86,6 +109,17 @@ function affordShare(gold: Gold, price: Gold, state: BuildState): number {
 
 /** The bombs' place in the build bar. */
 const NUCLEAR_CATEGORY = BUILD_CATEGORIES.findIndex((c) => c.key === "nuclear");
+/** Where Influence is: orders, not buildings. */
+const INFLUENCE_CATEGORY = BUILD_CATEGORIES.findIndex(
+  (c) => c.orders !== undefined,
+);
+
+/** What the open list says at its foot, by category. */
+const HINTS: Readonly<Record<string, string>> = {
+  nuclear: "sovnation.hud.build_hint_nuclear",
+  forces: "sovnation.hud.build_hint_sea",
+  influence: "sovnation.hud.build_hint_influence",
+};
 
 /** How often the resources my land holds are looked up again. */
 const REGION_CHECK_MS = 4000;
@@ -237,6 +271,12 @@ export class UnitDisplay extends LitElement implements Controller {
   /** The quantity menu stays open while the pointer is over it. */
   private overQuantityMenu = false;
   private quantityCloseTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The Influence under the pointer, for its card. */
+  private hoveredOrder: {
+    item: InfluenceItem;
+    hotkey: string;
+    element: HTMLElement;
+  } | null = null;
   private allDisabled = false;
   private enabledUnitCount = 0;
   private tutorialMode = false;
@@ -351,6 +391,7 @@ export class UnitDisplay extends LitElement implements Controller {
     this.eventBus.on(BuildBarChangedEvent, () => this.requestUpdate());
     this.listenToPanels();
     this.eventBus.on(OpenBuildEvent, (e) => this.openOn(e.type));
+    this.eventBus.on(PickInfluenceEvent, (e) => this.pickInfluence(e.kind));
     this.eventBus.on(TutorialHighlightEvent, (e) => {
       this.tutorialHighlight = (e.target && highlightUnits[e.target]) ?? null;
       this.requestUpdate();
@@ -980,7 +1021,9 @@ export class UnitDisplay extends LitElement implements Controller {
 
   private tooltipOpen(): boolean {
     return (
-      this._hoveredUnitTooltip !== null || this._peekedUnitTooltip !== null
+      this._hoveredUnitTooltip !== null ||
+      this._peekedUnitTooltip !== null ||
+      this.hoveredOrder !== null
     );
   }
 
@@ -1001,6 +1044,8 @@ export class UnitDisplay extends LitElement implements Controller {
       // The missiles' menu counts a silo's reload and the truce down
       this.uiState?.buildCategory === NUCLEAR_CATEGORY &&
         `${siloWait(this.game, player)} ${truceSecondsLeft(this.game)}`,
+      this.uiState?.buildCategory === INFLUENCE_CATEGORY &&
+        this.drawnInfluences(player),
       ...this.counts.values(),
       ...BuildMenus.types.map((type) => {
         const state = this.buildState(type, needs);
@@ -1155,11 +1200,7 @@ export class UnitDisplay extends LitElement implements Controller {
                 </div>
                 <p class="sov-fly-hint">
                   ${translateText(
-                    category?.key === "nuclear"
-                      ? "sovnation.hud.build_hint_nuclear"
-                      : category?.key === "forces"
-                        ? "sovnation.hud.build_hint_sea"
-                        : "sovnation.hud.build_hint",
+                    HINTS[category?.key ?? ""] ?? "sovnation.hud.build_hint",
                   )}
                 </p>
               </section>`
@@ -1203,7 +1244,9 @@ export class UnitDisplay extends LitElement implements Controller {
         hotkey,
         needs,
       );
-    })}${dock ? nothing : this.renderBackTile(category, keys)}`;
+    })}${(category.orders ?? []).map((item, i) =>
+      this.renderInfluenceItem(item, keys ? `${i + 1}` : "", needs),
+    )}${dock ? nothing : this.renderBackTile(category, keys)}`;
   }
 
   /** Another panel opens: the list closes, like with its own button. */
@@ -1224,6 +1267,7 @@ export class UnitDisplay extends LitElement implements Controller {
     this.getScroller()?.scrollTo?.({ top: 0, behavior: "instant" });
     this.eventBus?.emit(new BuildBarChangedEvent());
     this._hoveredUnitTooltip = null;
+    this.hoveredOrder = null;
     this.requestUpdate();
   }
 
@@ -1244,9 +1288,9 @@ export class UnitDisplay extends LitElement implements Controller {
     hotkey: string,
     isOpen = false,
   ) {
-    const shown = category.items.some((item) =>
-      this.isUnitDisplayed(item.type),
-    );
+    const shown =
+      category.orders !== undefined ||
+      category.items.some((item) => this.isUnitDisplayed(item.type));
     if (!shown) return nothing;
     const name = translateText(`build_category.${category.key}`);
     return html`
@@ -1332,6 +1376,7 @@ export class UnitDisplay extends LitElement implements Controller {
       if (this.overQuantityMenu) return;
       ghostLeave(this.querySelector(".unit-display-tooltip"));
       this._hoveredUnitTooltip = null;
+      this.hoveredOrder = null;
       this.requestUpdate();
     }, 220);
   }
@@ -1460,6 +1505,7 @@ export class UnitDisplay extends LitElement implements Controller {
         @mouseenter=${(event: MouseEvent) => {
           const item = event.currentTarget as HTMLElement;
           this.cancelTooltipClose();
+          this.hoveredOrder = null;
           this._hoveredUnitTooltip = {
             unitType,
             structureKey,
@@ -1575,6 +1621,196 @@ export class UnitDisplay extends LitElement implements Controller {
     `;
   }
 
+  // ------------------------------------------------------------- Influence
+
+  /** What the open Influence list shows, to compare between ticks. */
+  private drawnInfluences(me: PlayerView): string {
+    const lines = INFLUENCE_KINDS.map((kind) => {
+      const s = influenceStatus(this.game, me, kind);
+      return `${s.state} ${s.block} ${s.seconds} ${s.price}`;
+    });
+    // What I ordered counts its seconds down in the line of its kind.
+    const own = me.influence()?.own.length ?? 0;
+    const second = own > 0 ? Math.floor(this.game.ticks() / 10) : 0;
+    return `${lines.join()} ${own} ${second}`;
+  }
+
+  /**
+   * An Influence of the list. The same two digits again put more gold on the
+   * bounty in hand, as they buy one more of a building.
+   */
+  private pickInfluence(kind: InfluenceKind) {
+    const me = this.game?.myPlayer();
+    if (!me || !me.isAlive()) return;
+    const ui = this.uiState;
+    if (ui.strikeArmed === kind) {
+      if (kind === "bounty") ui.bountyGold = nextBountySum(me, ui);
+      this.eventBus.emit(new BuildBarChangedEvent());
+      return;
+    }
+    const status = influenceStatus(this.game, me, kind);
+    if (status.state !== "ready") {
+      showRefusal(statusReason(this.game, me, status));
+      return;
+    }
+    this.inputHandler.setGhostStructure(null);
+    playCue("order/aim");
+    armInfluence({ ui, eventBus: this.eventBus }, kind);
+  }
+
+  private renderInfluenceItem(
+    item: InfluenceItem,
+    hotkey: string,
+    needs: BuildNeeds,
+  ) {
+    const me = this.game.myPlayer();
+    if (me === null) return nothing;
+    const { kind } = item;
+    const status = influenceStatus(this.game, me, kind);
+    const { state } = status;
+    const selected = this.uiState.strikeArmed === kind;
+    const name = translateText(`influence.name.${kind}`);
+    const dock = this.isDock();
+    const afford = `--afford:${affordShare(needs.gold, BigInt(status.price), state)}`;
+    const reason =
+      state === "ready" ? "" : refusalText(statusReason(this.game, me, status));
+    return html`
+      <div
+        class="flex flex-col items-center relative"
+        data-influence=${kind}
+        data-build-state=${state}
+        style=${afford}
+        @mouseenter=${(event: MouseEvent) => {
+          this.cancelTooltipClose();
+          this._hoveredUnitTooltip = null;
+          this.hoveredOrder = {
+            item,
+            hotkey,
+            element: event.currentTarget as HTMLElement,
+          };
+          this.requestUpdate();
+        }}
+        @mouseleave=${() => this.scheduleTooltipClose()}
+      >
+        <div
+          class="${TILE} ${TILE_SELECTION[selected ? "selected" : "idle"]} ${
+            hotkey ? "" : KEYLESS.tile
+          }"
+          role="button"
+          aria-label=${reason === "" ? name : `${name}, ${reason}`}
+          aria-pressed=${selected}
+          aria-disabled=${!selected && state !== "ready"}
+          data-build-state=${state}
+          style=${afford}
+          @click=${() => {
+            if (selected) {
+              armOrder(this.uiState, null);
+              this.eventBus.emit(new BuildBarChangedEvent());
+            } else {
+              this.pickInfluence(kind);
+            }
+          }}
+        >
+          <div
+            class="${CONTENT} ${
+              hotkey || state === "locked" ? COLUMNS.two : COLUMNS.one
+            }"
+          >
+            <of-icon
+              name=${item.icon}
+              size="24"
+              class="${ICON} ${ICON_STATE[state]} ${
+                hotkey
+                  ? `${ICON_KEYED} ${state === "locked" ? ICON_CROWDED : ""}`
+                  : KEYLESS[state === "locked" ? "locked" : "open"]
+              }"
+            ></of-icon>
+            ${
+              hotkey
+                ? html`<span
+                    class="unit-display-hotkey ${HOTKEY} ${
+                      state === "locked" ? HOTKEY_LOCKED : ""
+                    }"
+                    >${compactKeyLabel(hotkey)}</span
+                  >`
+                : nothing
+            }
+            ${
+              state === "locked"
+                ? html`<of-icon
+                    name="lock"
+                    size="12"
+                    data-unit-lock
+                    class=${LOCK}
+                  ></of-icon>`
+                : nothing
+            }
+          </div>
+        </div>
+        <span class="unit-display-name" data-build-state=${state}
+          >${dock ? name : translateText(`influence.brief.${kind}`)}</span
+        >
+        ${
+          dock
+            ? html`<span class="unit-display-desc"
+                >${influenceFact(this.game, me, kind)}</span
+              >`
+            : nothing
+        }
+        ${
+          state === "locked"
+            ? html`<span class="unit-display-lock-note"
+                >${statusNote(status)}</span
+              >`
+            : html`<span class="unit-display-price" data-build-state=${state}
+                ><of-icon name="gold" size="10"></of-icon>${priceText(
+                  status,
+                )}</span
+              >`
+        }
+      </div>
+    `;
+  }
+
+  private renderInfluenceTooltip() {
+    const hovered = this.hoveredOrder;
+    const me = this.game.myPlayer();
+    if (hovered === null || me === null) return nothing;
+    if (!hovered.element.isConnected) return nothing;
+    const { kind } = hovered.item;
+    const { left, top, placement } = this.tooltipPlace(hovered.element);
+    const status = influenceStatus(this.game, me, kind);
+    return html`
+      <div
+        class="unit-display-tooltip hidden pointer-fine:block pointer-events-none absolute ${placement} text-white/70 text-center w-max break-words text-xs hud-modal rounded-md p-2 z-[100]"
+        style=${`left: ${left}px; top: ${top}px;`}
+      >
+        <div class="font-bold text-sm text-white mb-1">
+          ${translateText(`influence.name.${kind}`)}${
+            hovered.hotkey ? ` [${hovered.hotkey}]` : ""
+          }
+        </div>
+        <div class="p-2">
+          ${translateText(`influence.desc.${kind}`, {
+            seconds: INFLUENCE_TICKS[kind] / 10,
+          })}
+        </div>
+        ${
+          status.state === "ready"
+            ? nothing
+            : html`<div class="mb-0.5 ${REASON_STATE[status.state]}">
+                ${refusalText(statusReason(this.game, me, status))}
+              </div>`
+        }
+        <div class="unit-display-qty-hint">
+          ${translateText(
+            isOwnInfluence(kind) ? "influence.seen_own" : "influence.unseen",
+          )}
+        </div>
+      </div>
+    `;
+  }
+
   /** The few letters under a tile that say what it builds. */
   private shortName(structureKey: string, name: string): string {
     const key = "unit_short." + structureKey;
@@ -1660,23 +1896,12 @@ export class UnitDisplay extends LitElement implements Controller {
     this.eventBus?.emit(new ToggleStructureEvent(null));
   }
 
-  private renderUnitTooltip(needs: BuildNeeds) {
-    // A peek wins over a hover: it is the one the player asked for by
-    // holding the button.
-    const peek = this._peekedUnitTooltip;
-    const tooltip = peek ?? this._hoveredUnitTooltip;
-    if (!tooltip) return nothing;
-    // The item can go away (a unit gets disabled) while it is hovered.
-    if (!tooltip.element.isConnected) return nothing;
-    const state = this.buildState(tooltip.unitType, needs);
-    const displayHotkey = tooltip.hotkey
-      .replace("Digit", "")
-      .replace("Key", "")
-      .toUpperCase();
+  /** Where the card of the item `element` goes, in the bar's coordinates. */
+  private tooltipPlace(element: HTMLElement) {
     // Measured at render time so the tooltip follows the item when the bar
     // scrolls or the layout changes, instead of staying where it was hovered.
     const root = this.querySelector<HTMLElement>(".unit-display-root");
-    const itemBounds = tooltip.element.getBoundingClientRect();
+    const itemBounds = element.getBoundingClientRect();
     const rootBounds = root?.getBoundingClientRect();
     // The bounds are on screen; left and top are in the HUD's zoomed pixels.
     const zoom = root?.currentCSSZoom ?? 1;
@@ -1712,6 +1937,26 @@ export class UnitDisplay extends LitElement implements Controller {
         "-translate-x-1/2 -translate-y-full max-w-[min(100%_-_1rem,100vw/var(--hud-zoom,1)_-_1rem)]";
       this._tooltipCenter = left;
     }
+    return { left, top, placement };
+  }
+
+  private renderUnitTooltip(needs: BuildNeeds) {
+    if (this.hoveredOrder !== null && this._peekedUnitTooltip === null) {
+      return this.renderInfluenceTooltip();
+    }
+    // A peek wins over a hover: it is the one the player asked for by
+    // holding the button.
+    const peek = this._peekedUnitTooltip;
+    const tooltip = peek ?? this._hoveredUnitTooltip;
+    if (!tooltip) return nothing;
+    // The item can go away (a unit gets disabled) while it is hovered.
+    if (!tooltip.element.isConnected) return nothing;
+    const state = this.buildState(tooltip.unitType, needs);
+    const displayHotkey = tooltip.hotkey
+      .replace("Digit", "")
+      .replace("Key", "")
+      .toUpperCase();
+    const { left, top, placement } = this.tooltipPlace(tooltip.element);
 
     return html`
       <div

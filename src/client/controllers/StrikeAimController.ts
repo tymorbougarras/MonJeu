@@ -9,6 +9,10 @@ import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { AIRLIFT_RANGE } from "@sovnation/engine-lib/game/Airlift";
 import {
+  GUERRILLA_RADIUS,
+  MERCENARY_AIM_RADIUS,
+} from "@sovnation/engine-lib/game/InfluenceRules";
+import {
   BOMB_SPREAD,
   BOMBER_RANGE,
   LANDING_SPACING,
@@ -18,7 +22,13 @@ import {
 import type { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
 import { BuildBarChangedEvent } from "../hud/BuildCategories";
-import { aimedTile, ClickOrder, readOrder } from "../hud/MapOrders";
+import { influenceDesk } from "../hud/Influence";
+import {
+  aimedTile,
+  ClickOrder,
+  isInfluence,
+  readOrder,
+} from "../hud/MapOrders";
 import { refusalText } from "../hud/Refusal";
 import {
   airBases,
@@ -49,6 +59,7 @@ export class StrikeAimController implements Controller {
   private tagKey = "";
   private lastRead = 0;
   private aiming = false;
+  private stopListening: (() => void) | null = null;
 
   constructor(
     private readonly game: GameView,
@@ -66,6 +77,11 @@ export class StrikeAimController implements Controller {
       if (performance.now() - this.lastRead >= READ_EVERY) this.update();
     });
     this.eventBus.on(BuildBarChangedEvent, () => this.update());
+    // The engine says what an Influence would do a moment after it is asked.
+    this.stopListening = influenceDesk(this.game).listen(() => {
+      const order = this.order();
+      if (order !== null && isInfluence(order)) this.update();
+    });
   }
 
   tick() {
@@ -75,6 +91,7 @@ export class StrikeAimController implements Controller {
 
   dispose() {
     this.stop();
+    this.stopListening?.();
     this.tag?.remove();
     this.tag = null;
   }
@@ -132,8 +149,9 @@ export class StrikeAimController implements Controller {
     const spread = this.spread(order);
     if (tile !== null && spread > 0) {
       const good = reading !== null && reading.refusal === null;
+      const at = (good && reading.at) || tile;
       zones.push({
-        circles: [this.circle(tile, spread)],
+        circles: [this.circle(at, spread)],
         color: good ? GOOD : BAD,
         fill: 0.16,
         line: 0.95,
@@ -190,6 +208,10 @@ export class StrikeAimController implements Controller {
         return LANDING_SPACING;
       case "defend":
         return DEFENCE_COAST_REACH / 2;
+      case "mercenaries":
+        return MERCENARY_AIM_RADIUS;
+      case "guerrilla":
+        return GUERRILLA_RADIUS;
       default:
         return 0;
     }

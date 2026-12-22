@@ -314,7 +314,8 @@ export class FighterJetExecution implements Execution {
       const loser = this.random.chance(2) ? target : jet;
       const winner = loser === jet ? target.owner() : jet.owner();
       this.shotDown(loser, winner);
-      if (loser === jet) this.active = false;
+      // Not always: nothing brings down an invincible country's (Cheats.ts).
+      if (!jet.isActive()) this.active = false;
       return;
     }
     if (target.type() === UnitType.CargoPlane) {
@@ -347,8 +348,10 @@ export class FighterJetExecution implements Execution {
     this.waypoint = Flight.from(this.mg, this.base.tile());
     if (this.random.nextInt(0, 100) < this.flakPercent(target)) {
       jet.delete(false, target.owner());
-      this.active = false;
-      return;
+      if (!jet.isActive()) {
+        this.active = false;
+        return;
+      }
     }
     this.mg.addExecution(
       new ShellExecution(

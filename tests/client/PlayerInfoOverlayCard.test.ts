@@ -140,7 +140,9 @@ function makeOverlay(
     myPlayer: () => null,
     myClientID: () => "me",
     inSpawnPhase: () => false,
+    ticks: () => 0,
     config: () => ({
+      groundAt: () => null,
       isUnitDisabled: () => true,
       maxTroops: () => 1000,
       isReplay: () => false,

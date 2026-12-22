@@ -12,6 +12,12 @@ import { Controller } from "../../Controller";
 import { renderDecimal, translateText } from "../../Utils";
 import { GameView } from "../../view";
 import { TICKS_PER_SECOND } from "../GameTicks";
+import {
+  badgesKey,
+  influenceBadges,
+  type InfluenceBadge,
+  ownBadgeRow,
+} from "../InfluenceBadges";
 import { OnboardingLowTroopsEvent } from "../Onboarding";
 import { TutorialHighlight, TutorialHighlightEvent } from "../Tutorial";
 
@@ -45,6 +51,8 @@ export class TopStats extends LitElement implements Controller {
   /** null: too little seen yet to say (first seconds, a resumed game). */
   @state() private goldPerMin: number | null = null;
   @state() private visible = false;
+  /** What I am under (Influence), read again when a second went by. */
+  @state() private under: InfluenceBadge[] = [];
   @state() private highlight: TutorialHighlight | null = null;
   @state() private lowTroops = false;
 
@@ -95,6 +103,9 @@ export class TopStats extends LitElement implements Controller {
     this.attacking = me.outgoingAttacks().reduce((sum, a) => sum + a.troops, 0);
     this.rate = config.troopIncreaseRate(me) * TICKS_PER_SECOND;
     this.gold = me.gold();
+
+    const under = influenceBadges(game, me);
+    if (badgesKey(under) !== badgesKey(this.under)) this.under = under;
 
     const mine = me.numTilesOwned();
     let ahead = 0;
@@ -203,6 +214,7 @@ export class TopStats extends LitElement implements Controller {
             })}</small
           >
         </span>
+        ${ownBadgeRow(this.under)}
       </div>
     `;
   }

@@ -346,6 +346,12 @@ export class TransportShipExecution implements Execution {
       this.motionPlanDst = null; // Force motion plan re-recording
     }
 
+    // SovNation: caught in the ice, it waits for the thaw.
+    if (this.mg.isIcebound(this.boat.tile())) {
+      this.lieStill(ticks);
+      return;
+    }
+
     // Auto-retreat if destination was destroyed by nuke (turned to water)
     // Checked every tick (not just on graph rebuild) because graph rebuilds
     // are throttled and the tile may already be water before the version bumps.
@@ -363,6 +369,16 @@ export class TransportShipExecution implements Execution {
         this.boat.tile(),
       );
 
+      if (
+        this.retreatDst === false &&
+        this.src !== null &&
+        this.mg.joinedInSummer(this.boat.tile(), this.src)
+      ) {
+        // Every coast of ours is behind the ice.
+        this.retreatDst = null;
+        this.lieStill(ticks);
+        return;
+      }
       if (this.retreatDst === false) {
         console.warn(
           `TransportShipExecution: retreating but no retreat destination found`,
@@ -494,6 +510,16 @@ export class TransportShipExecution implements Execution {
         this.boat.move(result.node);
         break;
       case PathStatus.NOT_FOUND: {
+        if (this.mg.joinedInSummer(this.boat.tile(), this.dst)) {
+          // SovNation: the sea froze on the way. Home, then, or wait here.
+          if (this.boat.transportShipState().isRetreating) {
+            this.retreatDst = null;
+          } else {
+            this.turnBackFromIce();
+          }
+          this.lieStill(ticks);
+          return;
+        }
         // TODO: add to poisoned port list
         const map = this.mg.map();
         const boatTile = this.boat.tile();
@@ -592,6 +618,35 @@ export class TransportShipExecution implements Execution {
         holder.id(),
       );
     }
+  }
+
+  private turnBackFromIce(): void {
+    this.turnedBack = true;
+    this.retreatDst = null;
+    this.boat.updateTransportShipState({ isRetreating: true });
+    this.mg.displayMessage(
+      "events_display.boat_sea_frozen",
+      MessageType.ATTACK_CANCELLED,
+      this.attacker.id(),
+      undefined,
+      undefined,
+      this.boat.id(),
+    );
+  }
+
+  /** The screen draws the boat along its last plan: this one keeps it here. */
+  private lieStill(ticks: number): void {
+    const here = this.boat.tile();
+    if (this.motionPlanDst === here) return;
+    this.motionPlanDst = here;
+    this.mg.recordMotionPlan({
+      kind: "grid",
+      unitId: this.boat.id(),
+      planId: ++this.motionPlanId,
+      startTick: ticks + this.ticksPerMove,
+      ticksPerStep: this.ticksPerMove,
+      path: [here],
+    });
   }
 
   private rejectIncomingAllianceRequests(target: Player) {

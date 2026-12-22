@@ -43,6 +43,8 @@ const PaySchema = z.object({
 const BountySchema = z.object({
   kind: z.literal("bounty"),
   ...COMMON,
+  /** Its capital when gold was last put on its head: where it is shown. */
+  tile: zTile(),
   /** Gold left on its head. */
   pot: zFinite(),
   /** What each tile taken from it pays. */
@@ -418,6 +420,7 @@ export function influenceView(i: Influence): InfluenceView {
   };
   switch (i.kind) {
     case "bounty":
+      view.tile = i.tile;
       view.pot = i.pot;
       break;
     case "embargo":
