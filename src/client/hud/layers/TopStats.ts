@@ -42,7 +42,8 @@ export class TopStats extends LitElement implements Controller {
   @state() private attacking = 0;
   @state() private rate = 0;
   @state() private gold = 0n;
-  @state() private goldPerMin = 0;
+  /** null: too little seen yet to say (first seconds, a resumed game). */
+  @state() private goldPerMin: number | null = null;
   @state() private visible = false;
   @state() private highlight: TutorialHighlight | null = null;
   @state() private lowTroops = false;
@@ -126,7 +127,7 @@ export class TopStats extends LitElement implements Controller {
     this.goldPerMin =
       span >= 5 * TICKS_PER_SECOND
         ? ((earned - first.gold) / span) * 60 * TICKS_PER_SECOND
-        : 0;
+        : null;
   }
 
   private hl(target: TutorialHighlight): string {
@@ -198,7 +199,10 @@ export class TopStats extends LitElement implements Controller {
           </span>
           <small
             >${translateText("sovnation.hud.gold_per_min", {
-              n: renderNumber(Math.max(0, Math.round(this.goldPerMin))),
+              n:
+                this.goldPerMin === null
+                  ? "…"
+                  : renderNumber(Math.max(0, Math.round(this.goldPerMin))),
             })}</small
           >
         </span>

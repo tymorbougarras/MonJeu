@@ -165,9 +165,11 @@ export function mirvSaveUpTarget(game: Game, player: Player): Gold {
   );
 }
 
+export const MIRV_MAX_PATIENCE = 2;
+
 /** How much longer than for the rest nations save up for a MIRV: twice while someone is close to winning. */
 export function mirvPatience(game: Game, player: Player): number {
-  return victoryDenialTarget(game, player) === null ? 1 : 2;
+  return victoryDenialTarget(game, player) === null ? 1 : MIRV_MAX_PATIENCE;
 }
 
 /** The player with the most land over the victory denial threshold, or a team's biggest member by the team's land. */

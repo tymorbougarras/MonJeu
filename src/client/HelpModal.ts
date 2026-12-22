@@ -1,5 +1,6 @@
 import { WIN_LEAD_TENTHS } from "@sovnation/engine-lib/configuration/Config";
 import {
+  CARRIER_WAIT_SHARE,
   ENDGAME_MINUTE,
   ENDGAME_URANIUM_MINUTE,
   PREY_FROM_MINUTE,
@@ -7,6 +8,13 @@ import {
   SPAWN_PROTECTION_SECONDS,
   TRADE_SHIP_CAP,
 } from "@sovnation/engine-lib/game/Balance";
+import { BLOCKADE_SHIPS } from "@sovnation/engine-lib/game/Blockade";
+import {
+  ASSAULT_PLANES,
+  BOMBER_RANGE,
+  LANDING_BOATS,
+  STRIKE_KNOCKOUT_TICKS,
+} from "@sovnation/engine-lib/game/StrikeRules";
 import {
   SOLO_FINALE_MINUTE,
   SOLO_WIN_THRESHOLD_TENTHS,
@@ -189,7 +197,16 @@ export class HelpModal extends BaseModal {
       ${this.chapter("sea", "warship", [
         this.say("sea.triangle"),
         this.say("sea.move", { key: key("selectAllWarships") }),
+        this.say("sea.continent"),
+        this.say("sea.blockade", { ships: BLOCKADE_SHIPS }),
         this.say("sea.orders"),
+      ])}
+      ${this.chapter("strikes", "carrier", [
+        this.say("strikes.landing", { boats: LANDING_BOATS }),
+        this.say("strikes.assault", { planes: ASSAULT_PLANES }),
+        this.say("strikes.missiles", { seconds: STRIKE_KNOCKOUT_TICKS / 10 }),
+        this.say("strikes.bombers", { range: BOMBER_RANGE }),
+        this.say("strikes.guard"),
       ])}
       ${this.chapter("bombs", "atom-bomb", [
         this.say("bombs.silo", { seconds: SILO_RELOAD_SECONDS }),
@@ -210,6 +227,7 @@ export class HelpModal extends BaseModal {
         ${this.say("build.late", {
           minute: ENDGAME_MINUTE,
           uranium: ENDGAME_URANIUM_MINUTE,
+          carrier: Math.round(ENDGAME_MINUTE * CARRIER_WAIT_SHARE),
         })}
       </p>
       <div class="sov-help-build">
