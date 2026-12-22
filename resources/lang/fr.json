@@ -4269,6 +4269,7 @@
     "bridge_peace": "Vous êtes en paix avec le pays d'en face.",
     "bridge_too_wide": "Trop d'eau : un pont militaire franchit {range} cases au plus.",
     "resource_region": "Pas de cette ressource ici : construisez dans les régions éclairées.",
+    "resource_full": "Cette région est pleine : construisez dans une autre région éclairée.",
     "farm_plain": "Une ferme ne pousse qu'en plaine.",
     "too_close": "Trop près d'un autre bâtiment.",
     "impassable": "Personne ne peut traverser ces terres.",

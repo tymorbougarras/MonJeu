@@ -56,6 +56,7 @@ import {
   continentRefusal,
   type Refusal,
   refusalText,
+  siteRefusal,
   truceRefusal,
 } from "../Refusal";
 import {
@@ -717,7 +718,9 @@ function buildItems(
 
 /** Whether this very ground can hold a `type`, whatever it costs. */
 function fits(p: WheelParams, type: UnitType): boolean {
-  if (isResourceType(type)) return buildable(p, type)?.canBuild !== false;
+  if (isResourceType(type)) {
+    return siteRefusal(p.game, p.myPlayer, type, p.tile) === null;
+  }
   if (type === UnitType.Port || type === UnitType.CoastalBattery) {
     return ownCoastNear(p.game, p.myPlayer, p.tile, COAST_BUILD_REACH) !== null;
   }

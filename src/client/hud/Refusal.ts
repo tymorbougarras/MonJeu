@@ -1,9 +1,10 @@
-import type { TileRef } from "@sovnation/engine-api/game/GameMap";
+import type { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   BridgeBlock,
   BuildableUnit,
   bulkCost,
   PlayerBuildableUnitType,
+  Structures,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { renderNumber } from "@sovnation/engine-lib/Format";
@@ -18,7 +19,13 @@ import { BRIDGE_SPAN } from "@sovnation/engine-lib/game/BridgeRules";
 import { isFarmland } from "@sovnation/engine-lib/game/Climate";
 import { canLandOn } from "@sovnation/engine-lib/game/Continents";
 import { EMP_LAUNCHERS, EMP_RANGE } from "@sovnation/engine-lib/game/EmpRules";
-import { isResourceType } from "@sovnation/engine-lib/game/Resources";
+import {
+  fullResourceRegions,
+  isResourceType,
+  resourceAreaAt,
+  RESOURCES,
+  type ResourceType,
+} from "@sovnation/engine-lib/game/Resources";
 import { spawnImmunityBlocksAttack } from "@sovnation/engine-lib/game/SpawnImmunity";
 import {
   renderClock,
@@ -217,6 +224,62 @@ function bridgeRefusal(
   }
 }
 
+/** A site moves this far from the click to find room (the engine's rule). */
+const SITE_REACH = 15;
+
+/**
+ * Why my land around `tile` holds no site of `type`, or null when it can hold
+ * one, whatever it costs: no such resource, only inland, a region that has
+ * all its sites (everyone's count), or no room between the buildings.
+ */
+export function siteRefusal(
+  game: GameView,
+  me: PlayerView,
+  type: ResourceType,
+  tile: TileRef,
+): Refusal | null {
+  const none: Refusal = { key: "resource_region" };
+  if (!game.config().resourceRegions()) return none;
+  const map = game as unknown as GameMap;
+  const full = fullResourceRegions(map, type, game.units(type), true);
+  const buildings = game.nearbyUnits(
+    tile,
+    SITE_REACH * 2,
+    Structures.types,
+    undefined,
+    true,
+  );
+  const room = game.config().structureMinDist() ** 2;
+  const mine = me.smallID();
+  const x0 = game.x(tile);
+  const y0 = game.y(tile);
+  let inland = false;
+  let capped = false;
+  let crowded = false;
+  for (let dy = -SITE_REACH; dy <= SITE_REACH; dy++) {
+    for (let dx = -SITE_REACH; dx <= SITE_REACH; dx++) {
+      if (dx * dx + dy * dy >= SITE_REACH * SITE_REACH) continue;
+      if (!game.isValidCoord(x0 + dx, y0 + dy)) continue;
+      const t = game.ref(x0 + dx, y0 + dy);
+      if (game.ownerID(t) !== mine) continue;
+      const region = resourceAreaAt(map, type, t);
+      if (region < 0) continue;
+      if (RESOURCES[type].coastal && !game.isShore(t)) inland = true;
+      else if (full.has(region)) capped = true;
+      else if (
+        buildings.some(
+          ({ unit }) => game.euclideanDistSquared(unit.tile(), t) < room,
+        )
+      ) {
+        crowded = true;
+      } else return null;
+    }
+  }
+  if (crowded) return { key: "too_close" };
+  if (capped) return { key: "resource_full" };
+  return inland ? { key: "needs_coast" } : none;
+}
+
 /** Why `unit` can't be built or fired at `tile`. */
 export function buildRefusal(
   game: GameView,
@@ -289,7 +352,9 @@ export function buildRefusal(
     return { key: "needs_coast" };
   }
   if (!game.isLand(tile)) return { key: "not_yours" };
-  if (isResourceType(type)) return { key: "resource_region" };
+  if (isResourceType(type)) {
+    return siteRefusal(game, me, type, tile) ?? { key: "resource_region" };
+  }
   if (
     type === UnitType.Farm &&
     !isFarmland(game, tile, game.config().polarClimate())

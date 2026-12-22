@@ -4043,6 +4043,7 @@
     "out_of_reach": "Out of reach: you share no border with this land.",
     "own_land_bomb": "Those are your lands: aim at an enemy.",
     "own_land_strike": "This is your land: aim at an enemy.",
+    "resource_full": "This region has all the sites it can hold: pick another lit region.",
     "resource_region": "No such resource here: build in the lit regions.",
     "salvo_far": "No submarine in range: bring one within {range} tiles.",
     "salvo_inland": "Too far inland: missiles only reach {depth} tiles from the sea.",

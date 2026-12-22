@@ -20,6 +20,7 @@ import {
   type WheelItem,
   type WheelModel,
 } from "../../src/client/hud/layers/RadialMenuElements";
+import { buildRefusal } from "../../src/client/hud/Refusal";
 import { SpreadArmyEvent } from "../../src/client/InputHandler";
 import {
   BuildUnitIntentEvent,
@@ -532,6 +533,57 @@ describe("at home", () => {
       )!;
       expect(unit.canBuild, id).not.toBe(false);
     }
+  });
+
+  test("a resource site says what it lacks: gold, room, a coast, the resource", () => {
+    /** My land around a spot given on the thumbnail the regions use. */
+    const spot = (tx: number, ty: number): TileRef => {
+      const at: [number, number] = [
+        Math.round((tx * game.width()) / 1030),
+        Math.round((ty * game.height()) / 515),
+      ];
+      const tile = near(at, (t) => game.isLand(t) && !game.hasOwner(t));
+      land(me, [game.x(tile), game.y(tile)], 20);
+      return tile;
+    };
+    const RAND = spot(562, 342);
+    const said = (tile: TileRef, type: UnitType) =>
+      buildRefusal(
+        gameView(),
+        playerView(me) as unknown as PlayerView,
+        me.buildableUnits(tile, [type as UnitType.GoldMine])[0],
+        tile,
+      ).key;
+    const mine = (tile: TileRef) =>
+      pick(pick(wheel(tile), "build").ring!(), "build_Gold Mine");
+
+    me.addGold(100_000_000n);
+    expect(mine(RAND).off).toBeUndefined();
+    expect(mine(inland())).toBeUndefined();
+    expect(said(inland(), UnitType.GoldMine)).toBe("resource_region");
+    expect(said(RAND, UnitType.OilWell)).toBe("resource_region");
+
+    // Like a city, it stays in the ring when only the gold is short.
+    const gold = me.gold();
+    me.removeGold(gold);
+    expect(mine(RAND).off).toContain("refusal.gold");
+    me.addGold(gold);
+
+    const y = game.y(RAND);
+    const cities: Unit[] = [];
+    for (let dx = -20; dx <= 20; dx += 5) {
+      for (let dy = -20; dy <= 20; dy += 5) {
+        const t = game.ref(game.x(RAND) + dx, y + dy);
+        cities.push(me.buildUnit(UnitType.City, t, {}, true));
+      }
+    }
+    expect(said(RAND, UnitType.GoldMine)).toBe("too_close");
+    for (const city of cities) city.delete(false);
+
+    for (let i = 0; i < 3; i++) {
+      them.buildUnit(UnitType.GoldMine, game.ref(game.x(RAND) + 40, y + i), {});
+    }
+    expect(said(RAND, UnitType.GoldMine)).toBe("resource_full");
   });
 
   test("on a building: one more level, as many times as wanted, or raze it", () => {
