@@ -68,6 +68,7 @@ ICONS = {
     "mountains": "mountains",
     "nation": "bank",
     "pause": "pause",
+    "peace": "peace",
     "play": "play",
     "player": "user",
     "ranking": "ranking",

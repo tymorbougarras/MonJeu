@@ -65,6 +65,7 @@ export const UI_ICONS = [
   "mountains",
   "nation",
   "pause",
+  "peace",
   "play",
   "player",
   "plus",

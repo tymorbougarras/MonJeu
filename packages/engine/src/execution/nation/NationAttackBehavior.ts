@@ -251,7 +251,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       (a, b) => a.troops() - b.troops(),
     );
     const borderingEnemies = borderingPlayers.filter(
-      (o) => this.player?.isFriendly(o) === false,
+      (o) => this.player?.isPeacefulWith(o) === false,
     );
 
     // Attack TerraNullius but not nuked territory (direct border or across a river)
@@ -430,7 +430,8 @@ export class NationAttackBehavior extends AiAttackBehavior {
         matchesCriteria = !owner.isPlayer() || owner.type() === PlayerType.Bot;
       } else {
         // Normal targeting: return unowned tiles or tiles owned by non-friendly players
-        matchesCriteria = !owner.isPlayer() || !owner.isFriendly(this.player);
+        matchesCriteria =
+          !owner.isPlayer() || !owner.isPeacefulWith(this.player);
       }
       if (!matchesCriteria) {
         continue;
@@ -891,7 +892,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       for (const relation of this.player.allRelationsSorted()) {
         if (relation.relation !== Relation.Hostile) continue;
         const other = relation.player;
-        if (this.player.isFriendly(other)) continue;
+        if (this.player.isPeacefulWith(other)) continue;
         if (this.isFFA() && other.troops() > this.player.troops() * 3) continue;
         if (difficulty !== Difficulty.Easy && !this.canReach(other)) continue;
         return this.sendAttack(other);
@@ -970,7 +971,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
         (n) =>
           n.isPlayer() &&
           n.type() === PlayerType.Bot &&
-          !this.player.isFriendly(n) &&
+          !this.player.isPeacefulWith(n) &&
           n.units().some((u) => Structures.has(u.type())),
       );
   }
@@ -1054,7 +1055,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
   /** Attacks a player our nuke just hit, while its troops are down. Skips the trigger ratio. */
   strike(target: Player): boolean {
     if (
-      this.player.isFriendly(target) ||
+      this.player.isPeacefulWith(target) ||
       !this.player.sharesBorderWith(target)
     ) {
       return false;
@@ -1153,7 +1154,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       .filter(
         (n): n is Player =>
           n.isPlayer() &&
-          this.player.isFriendly(n) === false &&
+          this.player.isPeacefulWith(n) === false &&
           n.type() === PlayerType.Bot,
       );
   }
@@ -1175,7 +1176,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     for (const p of this.game.players()) {
       if (
         p.type() !== PlayerType.Bot ||
-        this.player.isFriendly(p) ||
+        this.player.isPeacefulWith(p) ||
         boarded.has(p)
       ) {
         continue;
@@ -1199,7 +1200,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
 
   private hasLandFront(): boolean {
     for (const neighbor of this.landNeighbors ?? []) {
-      if (!this.player.isFriendly(neighbor)) return true;
+      if (!this.player.isPeacefulWith(neighbor)) return true;
     }
     return false;
   }
@@ -1346,7 +1347,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       if (
         p === this.player ||
         p.type() === PlayerType.Bot ||
-        this.player.isFriendly(p) ||
+        this.player.isPeacefulWith(p) ||
         p.gold() < minTargetGold ||
         p.troops() > maxTroops ||
         p.numTilesOwned() > maxTiles ||
@@ -1392,7 +1393,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
 
     const filteredPlayers = this.game.players().filter((p) => {
       if (p === this.player) return false;
-      if (this.player.isFriendly(p)) return false;
+      if (this.player.isPeacefulWith(p)) return false;
       // In FFA, don't spam boats into players with more troops
       return !this.isFFA() || p.troops() < this.player.troops();
     });
@@ -1576,7 +1577,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       if (
         !n.isPlayer() ||
         n === ignore ||
-        this.player.isFriendly(n) ||
+        this.player.isPeacefulWith(n) ||
         n.type() === PlayerType.Bot
       ) {
         continue;
@@ -1763,7 +1764,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
         target === this.player ||
         target.type() === PlayerType.Bot ||
         target.numTilesOwned() >= INSTANT_CONQUEST_TILES ||
-        this.player.isFriendly(target) ||
+        this.player.isPeacefulWith(target) ||
         // Expanding into free land, or attacking us, which our attack would only cancel out
         target
           .outgoingAttacks()
@@ -1950,7 +1951,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
         (p) =>
           p !== this.player &&
           p.type() !== PlayerType.Bot &&
-          !this.player.isFriendly(p) &&
+          !this.player.isPeacefulWith(p) &&
           !borderingEnemies.includes(p) &&
           (!this.isFFA() || p.troops() < this.player.troops()) &&
           boxGap(ours, p.largestClusterBoundingBox) <= range,

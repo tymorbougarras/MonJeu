@@ -50,6 +50,7 @@ import { ArmyFieldExecution } from "./execution/ArmyFieldExecution";
 import { structureExecution } from "./execution/ConstructionExecution";
 import { DoomsdayClockExecution } from "./execution/DoomsdayClockExecution";
 import { Executor } from "./execution/ExecutionManager";
+import { peaceInfo } from "./execution/nation/NationPeace";
 import { nationStance } from "./execution/nation/NationStance";
 import { PlayerExecution } from "./execution/PlayerExecution";
 import { RecomputeRailClusterExecution } from "./execution/RecomputeRailClusterExecution";
@@ -641,6 +642,7 @@ export class GameRunner {
         canDonateTroops: player.canDonateTroops(other),
         canEmbargo: !player.hasEmbargoAgainst(other),
         allianceInfo: player.allianceInfo(other) ?? undefined,
+        peace: peaceInfo(this.game, player, other),
       };
     }
 

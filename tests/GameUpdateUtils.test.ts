@@ -44,6 +44,7 @@ function makePlayerState(overrides: Partial<PlayerState> = {}): PlayerState {
     alliances: [],
     outgoingEmojis: [],
     landing: null,
+    diplomacy: null,
     ...overrides,
   };
 }

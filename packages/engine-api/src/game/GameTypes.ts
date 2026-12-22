@@ -539,6 +539,77 @@ export interface AllianceInfo {
   canExtend: boolean;
 }
 
+/**
+ * SovNation: what weighs most when a nation says yes or no to a peace. The
+ * player reads it (peace.reason.*), so each one is something they can see
+ * and act on.
+ */
+export const PEACE_REASONS = [
+  // It leans towards peace because...
+  "tired", // it threw most of its troops into wars lately
+  "losing", // it is losing land in this war
+  "outmatched", // the other is stronger, or about to break through
+  "other_wars", // it fights others too
+  "common_fear", // someone else took so much land that it fears them more
+  "stalemate", // this war drags on and moves nothing
+  "calm", // it had nothing much to gain
+  // It leans towards war because...
+  "winning", // it is taking land in this war
+  "stronger", // it is far stronger
+  "ambition", // it wants to grow: a conqueror, a great power
+  "revenge", // it wants back the land it lost to them
+  "too_soon", // this war has just begun
+  "bomb_sent", // its own bomb is in the air
+  "broken_peace", // they went back to war after an earlier peace
+  "too_big", // they are close to winning the game
+  "opening", // they are in trouble: attacked by others, short of troops
+  "prey", // they sit on their land and take nothing
+] as const;
+export type PeaceReason = (typeof PEACE_REASONS)[number];
+
+/** How a nation leans, before it is asked. */
+export type PeaceLean = "open" | "hesitant" | "closed";
+
+/** Why a country cannot offer peace to another right now. */
+export type PeaceBlock =
+  | "not_at_war"
+  /** An offer waits for its answer. */
+  | "waiting"
+  /** They said no a moment ago. */
+  | "refused";
+
+/** SovNation: war and peace between a person and the country they look at. */
+export interface PeaceInfo {
+  /** The war there is between the two, if any. */
+  war: {
+    since: Tick;
+    startedByMe: boolean;
+    /** Tiles I took from them, and they from me, since it began. */
+    taken: number;
+    lost: number;
+  } | null;
+  /** The tick the peace between the two ends, 0 without one. */
+  peaceUntil: Tick;
+  /** They offered me peace and wait for my answer. */
+  offered: boolean;
+  /** Why I cannot offer peace now, null when I can. */
+  block: PeaceBlock | null;
+  /** The tick a "waiting" or "refused" block ends. */
+  blockUntil: Tick;
+  /** How a nation would answer, and what weighs most. */
+  lean?: PeaceLean;
+  reason?: PeaceReason;
+}
+
+/** SovNation: a person's own wars and peaces, for their screen. */
+export interface Diplomacy {
+  /** Small ids of the countries they are at war with. */
+  wars: number[];
+  peaces: { with: number; until: Tick }[];
+  /** Offers of peace waiting for their answer. */
+  offers: { from: number; until: Tick }[];
+}
+
 export interface PlayerInteraction {
   sharedBorder: boolean;
   canSendEmoji: boolean;
@@ -549,6 +620,8 @@ export interface PlayerInteraction {
   canDonateTroops: boolean;
   canEmbargo: boolean;
   allianceInfo?: AllianceInfo;
+  /** SovNation: absent with a tribe, an ally or a teammate. */
+  peace?: PeaceInfo;
 }
 
 export interface EmojiMessage {
@@ -584,6 +657,8 @@ export enum MessageType {
   WORLD_EVENT,
   /** SovNation: someone started a land attack on me (client-side). */
   UNDER_ATTACK,
+  /** SovNation: an offer of peace, its answer, a peace signed or over. */
+  PEACE,
 }
 
 // Message categories used for filtering events in the EventsDisplay
@@ -622,6 +697,7 @@ export const MESSAGE_TYPE_CATEGORIES: Record<MessageType, MessageCategory> = {
   [MessageType.CHAT]: MessageCategory.CHAT,
   [MessageType.WORLD_EVENT]: MessageCategory.WORLD,
   [MessageType.UNDER_ATTACK]: MessageCategory.ATTACK,
+  [MessageType.PEACE]: MessageCategory.ALLIANCE,
 } as const;
 
 /**

@@ -73,6 +73,7 @@ export const OF_ICONS = {
   "chevron-up": { ui: "chevron-up" },
   play: { ui: "play" },
   pause: { ui: "pause" },
+  peace: { ui: "peace" },
   speed: { ui: "fast-forward" },
   search: { ui: "search" },
   medal: { ui: "medal" },

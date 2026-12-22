@@ -38,6 +38,8 @@ import { NationExecutionSnapshot } from "../execution/NationExecution";
 import { NoOpExecutionSnapshot } from "../execution/NoOpExecution";
 import { NukeExecutionSnapshot } from "../execution/NukeExecution";
 import { PauseExecutionSnapshot } from "../execution/PauseExecution";
+import { PeaceOfferSnapshot } from "../execution/peace/PeaceOfferExecution";
+import { PeaceReplySnapshot } from "../execution/peace/PeaceReplyExecution";
 import { PlayerExecutionSnapshot } from "../execution/PlayerExecution";
 import { PortExecutionSnapshot } from "../execution/PortExecution";
 import { QuickChatExecutionSnapshot } from "../execution/QuickChatExecution";
@@ -120,6 +122,8 @@ export const EXECUTION_SNAPSHOT_TYPES = [
   NoOpExecutionSnapshot,
   NukeExecutionSnapshot,
   PauseExecutionSnapshot,
+  PeaceOfferSnapshot,
+  PeaceReplySnapshot,
   PlayerExecutionSnapshot,
   PortExecutionSnapshot,
   QuickChatExecutionSnapshot,

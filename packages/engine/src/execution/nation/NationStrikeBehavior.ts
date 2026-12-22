@@ -603,7 +603,7 @@ export class NationStrikeBehavior {
   private isPrey(t: StrikeTuning, other: Player): boolean {
     return (
       this.player.canAttackPlayer(other) &&
-      !this.player.isFriendly(other) &&
+      !this.player.isPeacefulWith(other) &&
       other.troops() <= this.player.troops() * t.preyTroops &&
       this.mayAttack(other) &&
       !this.struckEnough(t, other)

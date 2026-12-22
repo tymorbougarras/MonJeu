@@ -230,6 +230,9 @@ describe.each(VARIANTS)("full game snapshots: %s", (_, overrides) => {
         "Landing",
         "AirAssault",
         "Saturation",
+        // Answers to peace act in init; BasicExecutions.test.ts covers them.
+        "PeaceOffer",
+        "PeaceReply",
         // Solo cheats act in init; Balance.test.ts covers them.
         "Cheat",
       ]);

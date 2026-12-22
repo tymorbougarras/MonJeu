@@ -585,7 +585,11 @@ export class NationNukeBehavior {
           .sort((a, b) => b.numTilesOwned() - a.numTilesOwned());
         const crown = sortedByTiles[0];
 
-        if (crown && crown !== this.player && !this.player.isFriendly(crown)) {
+        if (
+          crown &&
+          crown !== this.player &&
+          !this.player.isPeacefulWith(crown)
+        ) {
           const crownShare = crown.numTilesOwned() / numTilesWithoutFallout;
           if (crownShare > this.crownNearWinShare()) {
             yield crown;
@@ -620,7 +624,7 @@ export class NationNukeBehavior {
     for (const relation of this.player.allRelationsSorted()) {
       if (relation.relation !== Relation.Hostile) continue;
       const other = relation.player;
-      if (this.player.isFriendly(other)) continue;
+      if (this.player.isPeacefulWith(other)) continue;
 
       const otherMaxTroops = this.game.config().maxTroops(other);
       if (myMaxTroops >= otherMaxTroops * 2) continue;
@@ -645,7 +649,7 @@ export class NationNukeBehavior {
     const isCandidate = (other: Player | TerraNullius): other is Player =>
       other.isPlayer() &&
       other.type() !== PlayerType.Bot &&
-      !this.player.isFriendly(other) &&
+      !this.player.isPeacefulWith(other) &&
       other.troops() >= myTroops * STRIKE_MIN_TROOP_RATIO;
 
     const { difficulty } = this.game.config().gameConfig();
@@ -677,7 +681,7 @@ export class NationNukeBehavior {
   private canStrike(target: Player): boolean {
     return (
       target.type() !== PlayerType.Bot &&
-      !this.player.isFriendly(target) &&
+      !this.player.isPeacefulWith(target) &&
       target.troops() >= this.player.troops() * STRIKE_MIN_TROOP_RATIO &&
       this.attackBehavior.strikeTroops(target) >=
         target.troops() * STRIKE_MIN_STACK_RATIO &&
@@ -737,7 +741,7 @@ export class NationNukeBehavior {
       if (target === undefined || !target.isPlayer() || tile === undefined) {
         continue;
       }
-      if (this.player.isFriendly(target)) continue;
+      if (this.player.isPeacefulWith(target)) continue;
       if (!this.player.sharesBorderWith(target)) continue;
       this.strikes.push({ target, tile, tick: this.game.ticks(), nuke: mirv });
     }
@@ -770,7 +774,7 @@ export class NationNukeBehavior {
     const nukes = this.game.units(UnitType.AtomBomb, UnitType.HydrogenBomb);
     for (const nuke of nukes) {
       const sender = nuke.owner();
-      if (this.player.isFriendly(sender)) continue;
+      if (this.player.isPeacefulWith(sender)) continue;
       if (this.isHarmlessTo(sender, this.player)) continue;
       const targetTile = nuke.targetTile();
       if (
@@ -798,7 +802,7 @@ export class NationNukeBehavior {
     for (const other of this.game.players()) {
       if (other === this.player) continue;
       if (other.type() === PlayerType.Bot) continue;
-      if (this.player.isFriendly(other)) continue;
+      if (this.player.isPeacefulWith(other)) continue;
       const tilesOwned = other.numTilesOwned();
       if (tilesOwned === 0) continue;
       const levelSum = structureLevels(other);
@@ -836,7 +840,7 @@ export class NationNukeBehavior {
     const firstPlace = sortedByTiles[0];
 
     // Don't target ourselves or allies
-    if (firstPlace === this.player || this.player.isFriendly(firstPlace)) {
+    if (firstPlace === this.player || this.player.isPeacefulWith(firstPlace)) {
       return null;
     }
 
@@ -867,7 +871,9 @@ export class NationNukeBehavior {
       .players()
       .filter((p) => p !== this.player && this.player.isOnSameTeam(p));
     const isEnemy = (p: Player | TerraNullius): p is Player =>
-      p.isPlayer() && p.type() !== PlayerType.Bot && !this.player.isFriendly(p);
+      p.isPlayer() &&
+      p.type() !== PlayerType.Bot &&
+      !this.player.isPeacefulWith(p);
     const biggestFirst = (attacks: Attack[]) =>
       attacks
         .filter((a) => a.troops() > 0)
@@ -940,7 +946,7 @@ export class NationNukeBehavior {
 
     // Filter out friendly players
     const validTargets = targetTeamPlayers.filter(
-      (p) => !this.player.isFriendly(p),
+      (p) => !this.player.isPeacefulWith(p),
     );
 
     if (validTargets.length === 0) {

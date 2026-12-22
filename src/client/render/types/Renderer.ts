@@ -1,5 +1,8 @@
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
-import type { LandingStatus } from "@sovnation/engine-api/game/GameTypes";
+import type {
+  Diplomacy,
+  LandingStatus,
+} from "@sovnation/engine-api/game/GameTypes";
 
 /** TrainType enum — numeric values matching UnitState.trainType. */
 export enum TrainType {
@@ -86,6 +89,8 @@ export interface PlayerState {
   continents?: number;
   /** The landing a person has under way, if any. */
   landing: LandingStatus | null;
+  /** A person's wars, peaces and offers of peace (null for others). */
+  diplomacy: Diplomacy | null;
   hasSpawned: boolean;
   /** TileRef the player picked as their spawn (undefined if not yet spawned). */
   spawnTile?: number;

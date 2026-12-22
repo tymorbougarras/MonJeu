@@ -9,6 +9,7 @@ import {
   DonateEventUpdate,
   EmojiUpdate,
   GameUpdateType,
+  PeaceUpdate,
   TargetPlayerUpdate,
   UnitIncomingUpdate,
   WorldEventUpdate,
@@ -42,7 +43,7 @@ import { GameView, PlayerView, UnitView } from "../../view";
 import { onlyImages } from "./OnlyImages";
 
 import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
-import { PlaySoundEffectEvent } from "../../sound/Sounds";
+import { PlaySoundEffectEvent, type SoundEffect } from "../../sound/Sounds";
 import { UIState } from "../../UIState";
 import {
   getMessageTypeClasses,
@@ -52,6 +53,7 @@ import {
 } from "../../Utils";
 import { requestTicksLeft, ticksToSeconds } from "../GameTicks";
 import { keepPressKeysFromGame, pressWithoutFocus } from "../HudKeys";
+import { peaceReason } from "../PeaceText";
 import { timeLeftLine } from "../TimeLeftLine";
 import { TINT } from "../Tint";
 import { EventParam, eventText, EventTextPart } from "./EventText";
@@ -88,6 +90,8 @@ interface GameEvent {
    * request: the tick it was made. The row then lives as long as it does.
    */
   requestedAt?: number;
+  /** Set on the line of my own offer of peace: its answer replaces it. */
+  peaceOffer?: boolean;
   /**
    * The line read out when the event arrived. Kept apart from the
    * description, so a missile line's new count is not read out again when
@@ -158,6 +162,7 @@ const TIER_1_TYPES: ReadonlySet<MessageType> = new Set([
   MessageType.DONATION_RECEIVED,
   MessageType.WORLD_EVENT,
   MessageType.UNDER_ATTACK,
+  MessageType.PEACE,
 ]);
 
 const isImportant = (event: GameEvent): boolean =>
@@ -184,6 +189,12 @@ function sentence(
   const parts = eventText(key, params, strong, emoji);
   return { description: parts.map((part) => part.text).join(""), parts };
 }
+
+const PEACE_SOUNDS: Partial<Record<PeaceUpdate["event"], SoundEffect>> = {
+  signed: "alliance-accepted",
+  refused: "alliance-declined",
+  expired: "alliance-declined",
+};
 
 // The icon of each message type. A Record, so a new type does not build
 // until it has one.
@@ -212,6 +223,7 @@ const EVENT_ICONS: Record<MessageType, OfIconName> = {
   [MessageType.RENEW_ALLIANCE]: "alliance",
   [MessageType.WORLD_EVENT]: "warning",
   [MessageType.UNDER_ATTACK]: "sword",
+  [MessageType.PEACE]: "peace",
 };
 
 // Good news about gold or troops: important, but not a warning, so it reads
@@ -443,6 +455,7 @@ export class EventsDisplay extends LitElement implements Controller {
       GameUpdateType.AllianceRequestReply,
       this.onAllianceRequestReplyEvent.bind(this),
     ],
+    [GameUpdateType.Peace, this.onPeaceEvent.bind(this)],
     [GameUpdateType.BrokeAlliance, this.onBrokeAllianceEvent.bind(this)],
     [GameUpdateType.TargetPlayer, this.onTargetPlayerEvent.bind(this)],
     [GameUpdateType.Emoji, this.onEmojiMessageEvent.bind(this)],
@@ -1108,6 +1121,52 @@ export class EventsDisplay extends LitElement implements Controller {
         update.accepted ? "alliance-accepted" : "alliance-declined",
       ),
     );
+  }
+
+  /**
+   * SovNation: what became of an offer of peace. Mine keeps one line, from
+   * the offer to its answer; the ones I get are cards (ActionableEvents).
+   */
+  onPeaceEvent(update: PeaceUpdate) {
+    const me = this.game.myPlayer()?.smallID();
+    if (me !== update.from && me !== update.to) return;
+    const mine = me === update.from;
+    // I know what I answered, and an offer I let pass needs no line.
+    const silent =
+      !mine &&
+      (update.event === "offer" ||
+        update.event === "refused" ||
+        update.event === "expired");
+    if (silent) return;
+    const otherID = mine ? update.to : update.from;
+    this.events = this.events.filter(
+      (event) => !event.peaceOffer || event.focusID !== otherID,
+    );
+    const other = this.game.playerBySmallID(otherID) as PlayerView;
+    const reason =
+      update.event === "refused" && update.reason !== undefined
+        ? peaceReason(update.reason)
+        : null;
+    this.addEvent({
+      ...sentence(
+        `events_display.peace_${update.event}${reason === null ? "" : "_because"}`,
+        {
+          name: other.displayName(),
+          time: renderDuration(
+            ticksToSeconds(Math.max(0, update.until - this.game.ticks())),
+          ),
+          reason: reason ?? "",
+        },
+        ["name", "time"],
+      ),
+      type: MessageType.PEACE,
+      highlight: true,
+      createdAt: this.game.ticks(),
+      focusID: otherID,
+      peaceOffer: update.event === "offer",
+    });
+    const sound = PEACE_SOUNDS[update.event];
+    if (sound) this.eventBus.emit(new PlaySoundEffectEvent(sound));
   }
 
   onBrokeAllianceEvent(update: BrokeAllianceUpdate) {

@@ -1030,7 +1030,21 @@
     "assault_incoming": "Assaut aéroporté de {name} : {count} avions pleins de soldats dans {seconds} s. Lanceurs de missiles et chasseurs peuvent les abattre.",
     "assault_under_way": "Un assaut aéroporté est déjà en cours.",
     "assault_no_base": "Aucun aéroport ni porte-avions assez proche pour cet assaut.",
-    "landing_under_way": "Un débarquement est déjà en route."
+    "landing_under_way": "Un débarquement est déjà en route.",
+    "accept_peace": "Faire la paix",
+    "reject_peace": "Continuer la guerre",
+    "peace_request": "{name} vous propose la paix.",
+    "peace_request_because": "{name} vous propose la paix : {reason}.",
+    "peace_offer": "Vous proposez la paix à {name}, qui réfléchit.",
+    "peace_signed": "Paix avec {name} : les combats s'arrêtent, et aucun de vous ne peut attaquer l'autre pendant {time}.",
+    "peace_refused": "{name} refuse la paix.",
+    "peace_refused_because": "{name} refuse la paix : {reason}.",
+    "peace_expired": "{name} n'a pas répondu à votre offre de paix.",
+    "peace_over": "Votre paix avec {name} est finie : la guerre est de nouveau possible.",
+    "peace_nukes_cancelled": "{count, plural, one {La bombe} other {Les # bombes}} en vol entre vous et {name} {count, plural, one {est annulée} other {sont annulées}}.",
+    "peace_spares": "Vous êtes en paix avec {name} : cette bombe toucherait ses terres, elle ne part pas.",
+    "boat_land_peace": "Vous avez fait la paix avec {name} : vos troupes rentrent en bateau.",
+    "boat_target_peace": "Vous êtes en paix avec {name} : vos troupes attendent sur la côte."
   },
   "featured_stream": {
     "expand": "Agrandir",
@@ -3847,5 +3861,24 @@
     "carrier_sent": "Votre porte-avions part vers cette côte. Attaquez quand il y sera.",
     "price_each": "{gold} par sous-marin",
     "troops_hint": "La part réglée par le curseur d'attaque"
+  },
+  "peace_reason": {
+    "tired": "ses troupes sont épuisées",
+    "losing": "ce pays perd du terrain",
+    "outmatched": "vous êtes plus fort",
+    "other_wars": "ce pays a d'autres ennemis à combattre",
+    "common_fear": "un autre conquérant l'inquiète davantage",
+    "stalemate": "cette guerre n'avance plus",
+    "calm": "ce pays a peu à gagner dans cette guerre",
+    "winning": "ce pays gagne du terrain sur vous",
+    "stronger": "ce pays est bien plus fort que vous",
+    "ambition": "ce pays veut s'agrandir",
+    "revenge": "ce pays veut reprendre ses terres",
+    "too_soon": "la guerre vient de commencer",
+    "bomb_sent": "sa bombe est déjà en route vers vous",
+    "broken_peace": "la dernière paix n'a pas tenu",
+    "too_big": "vous êtes trop près de gagner",
+    "opening": "vous êtes en difficulté",
+    "prey": "vous ne prenez plus de terres : une proie facile"
   }
 }

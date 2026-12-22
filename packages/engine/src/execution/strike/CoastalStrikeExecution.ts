@@ -107,6 +107,7 @@ export class CoastalStrikeExecution implements Execution {
     this.victim = victim;
     this.fireAt = ticks + SALVO_NOTICE_TICKS;
     resentStrike(victim, this.attacker);
+    mg.wars().hostile(this.attacker, victim, ticks);
     mg.displayMessage(
       "events_display.salvo_incoming",
       MessageType.NAVAL_INVASION_INBOUND,
