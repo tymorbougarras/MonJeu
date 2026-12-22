@@ -710,6 +710,9 @@ export class GPURenderer {
       this.settings,
       config,
     );
+    this.structurePass.setPower((country, tick) =>
+      this.influences.isOff(country, tick / 10),
+    );
     this.structureLevelPass = new StructureLevelPass(
       gl,
       header,

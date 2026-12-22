@@ -41,6 +41,12 @@ export interface Shown {
  *  influence.glsl. */
 export const CUT_WAVE = 1.6;
 
+/** Those that switch a whole country's buildings off. */
+export const TURNS_OFF: ReadonlySet<InfluenceKind> = new Set([
+  "cyberattack",
+  "mobilization",
+]);
+
 /** What the board asks about the map. */
 export interface Lands {
   mapW: number;
@@ -124,6 +130,17 @@ export class InfluenceBoard {
         const late = Math.min(1, far) * CUT_WAVE + 0.15;
         return now >= s.from + late && now < s.to + late;
       });
+  }
+
+  /** Whether a whole country is off, its buildings all together. */
+  isOff(country: number, now: number): boolean {
+    return this.list.some(
+      ({ visual, from, to }) =>
+        TURNS_OFF.has(visual.kind) &&
+        visual.target === country &&
+        now >= from &&
+        now < to + CUT_WAVE + 1,
+    );
   }
 
   /** All of them, whether they show or not. */

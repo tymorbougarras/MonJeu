@@ -6,7 +6,12 @@
 
 import type { UnitState } from "../../types";
 import { STRUCTURE_TYPES } from "../../types";
-import { CUT_WAVE, isConcern, type Shown } from "../influence/InfluenceBoard";
+import {
+  CUT_WAVE,
+  isConcern,
+  type Shown,
+  TURNS_OFF,
+} from "../influence/InfluenceBoard";
 import {
   gridFalls,
   townRelights,
@@ -60,7 +65,7 @@ export class InfluenceEffects {
   isCut(country: number): boolean {
     return this.list.some(
       ({ visual, to }) =>
-        visual.kind === "cyberattack" &&
+        TURNS_OFF.has(visual.kind) &&
         visual.target === country &&
         this.seconds < to + CUT_WAVE + 1,
     );

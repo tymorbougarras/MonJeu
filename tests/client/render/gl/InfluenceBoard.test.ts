@@ -79,6 +79,17 @@ describe("InfluenceBoard", () => {
     expect(later(3, 60, 40)).toBe(false);
   });
 
+  it("knows which countries are off as a whole", () => {
+    const { b } = board([
+      visual(),
+      visual({ id: 2, kind: "bounty", target: 3 }),
+    ]);
+    expect(b.isOff(7, 9)).toBe(false);
+    expect(b.isOff(7, 20)).toBe(true);
+    expect(b.isOff(7, 40)).toBe(false);
+    expect(b.isOff(3, 20)).toBe(false);
+  });
+
   it("sends its texture only when something changed", () => {
     const { b, texSubImage2D } = board([visual()]);
     b.use(() => null, 5, 12);
