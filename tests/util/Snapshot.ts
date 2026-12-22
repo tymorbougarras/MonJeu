@@ -157,6 +157,11 @@ const DERIVED_FIELDS = new Set<string>([
   "myUnitCountMemo",
   "myUnitsOwnedMemo",
   "nearbyMemo",
+  // GameMapImpl: keys nearbyMemo, emptied with it
+  "crossingVersion_",
+  // MilitaryBridgeExecution: when it last looked at its lanes, which are
+  // saved; a restore has it look again
+  "lanesVersion",
   // GameMapImpl BFS scratch buffers
   "bfsVisited",
   "bfsQueue",
