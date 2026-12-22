@@ -27,6 +27,7 @@ vi.mock("../../../../src/client/Utils", () => ({
   getTranslatedPlayerTeamLabel: vi.fn(() => ""),
   getSvgAspectRatio: vi.fn(() => 1),
   formatKeyForDisplay: vi.fn(() => "F"),
+  renderPercent: vi.fn(() => "0%"),
 }));
 vi.mock("@sovnation/engine-lib/Format", () => ({
   renderNumber: vi.fn(() => "0"),
@@ -41,6 +42,7 @@ vi.mock("../../../../src/client/hud/PlayerIcons", () => ({
 }));
 
 import { PlayerType, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { Ground } from "@sovnation/engine-lib/game/Seasons";
 import { EventBus } from "@sovnation/shared/EventBus";
 import {
   afterEach,
@@ -98,10 +100,12 @@ describe("PlayerInfoOverlay", () => {
   const makeGame = (myPlayer: unknown, isReplay = false) => ({
     isValidCoord: () => true,
     ref: () => 42,
-    // Water: no terrain note.
+    ticks: () => 0,
+    // Open water: no terrain note.
     isLand: () => false,
     units: () => [],
     owner: () => hovered,
+    playerViews: () => [hovered],
     myPlayer: () => myPlayer,
     inSpawnPhase: () => false,
     ticks: () => 0,
@@ -110,6 +114,7 @@ describe("PlayerInfoOverlay", () => {
       wonders: () => false,
       isUnitDisabled: () => true,
       maxTroops: () => 1000,
+      groundAt: () => Ground.Firm,
       isReplay: () => isReplay,
       gameConfig: () => ({}),
     }),
@@ -522,6 +527,183 @@ describe("PlayerInfoOverlay", () => {
       overlay.maybeShow(10, 10);
       expect(me.actions).not.toHaveBeenCalled();
       expect(flatten(overlay.render())).not.toContain("player_panel.target");
+    });
+  });
+
+  describe("the corner card of a wide screen", () => {
+    const realWidth = window.innerWidth;
+    const realMatchMedia = window.matchMedia;
+
+    function wide(width: number, touch = false) {
+      Object.defineProperty(window, "innerWidth", {
+        value: width,
+        configurable: true,
+      });
+      window.matchMedia = vi.fn((query: string) => ({
+        matches: query.includes("min-width: 64rem")
+          ? width >= 1024
+          : touch && query.includes("pointer"),
+      })) as never;
+    }
+
+    afterEach(() => {
+      Object.defineProperty(window, "innerWidth", {
+        value: realWidth,
+        configurable: true,
+      });
+      window.matchMedia = realMatchMedia;
+    });
+
+    const me = (actions: () => Promise<unknown>) => ({
+      isFriendly: () => false,
+      isAlliedWith: () => false,
+      isAtWarWith: () => false,
+      peaceUntil: () => 0,
+      smallID: () => 1,
+      actions,
+    });
+
+    // The country's card alone: `keyed` hides it from flatten().
+    const card = () =>
+      (
+        overlay as unknown as { renderDaPlayer(p: unknown): unknown }
+      ).renderDaPlayer(overlay["player"]);
+
+    /** The icons of the row of what the country has, with their counts. */
+    function counts(node: unknown): [string, number][] {
+      const out: [string, number][] = [];
+      const walk = (n: unknown) => {
+        if (Array.isArray(n)) n.forEach(walk);
+        else if (n && typeof n === "object" && "values" in n) {
+          const { strings, values } = n as {
+            strings: readonly string[];
+            values: unknown[];
+          };
+          if (strings[0].endsWith("><of-icon name=") && values.length === 2) {
+            out.push(values as [string, number]);
+          } else walk(values);
+        }
+      };
+      walk(node);
+      return out;
+    }
+
+    function hoverCountry(
+      owned: Partial<Record<UnitType, number>>,
+      hiddenSubs: number,
+      actions: () => Promise<unknown>,
+    ) {
+      const subs = Array.from({ length: hiddenSubs }, () => ({
+        type: () => UnitType.Submarine,
+        targetable: () => false,
+        isUnderConstruction: () => false,
+        level: () => 1,
+        owner: () => country,
+      }));
+      const country = {
+        ...hovered,
+        numTilesOwned: () => 10,
+        territoryColor: () => ({ toRgbString: () => "red" }),
+        totalUnitLevels: (t: UnitType) => owned[t] ?? 0,
+        units: (t: UnitType) => (t === UnitType.Submarine ? subs : []),
+      };
+      const game = makeGame(me(actions));
+      overlay.game = {
+        ...game,
+        owner: () => country,
+        playerViews: () => [country],
+        numLandTiles: () => 100,
+        numTilesWithFallout: () => 0,
+        config: () => ({ ...game.config(), isUnitDisabled: () => false }),
+      } as never;
+      overlay.maybeShow(10, 10);
+    }
+
+    it("counts every kind of building and ship the country has", () => {
+      wide(1300);
+      hoverCountry(
+        {
+          [UnitType.City]: 3,
+          [UnitType.Farm]: 2,
+          [UnitType.Airport]: 1,
+          [UnitType.CoastalBattery]: 4,
+          [UnitType.DefensePost]: 5,
+          [UnitType.AircraftCarrier]: 1,
+          [UnitType.OilWell]: 2,
+          // One of the two is under water: the map keeps it secret.
+          [UnitType.Submarine]: 2,
+        },
+        1,
+        async () => ({ buildableUnits: [] }),
+      );
+      expect(counts(card())).toEqual([
+        ["farm", 2],
+        ["city", 3],
+        ["airport", 1],
+        ["defense-post", 5],
+        ["coastal-battery", 4],
+        ["submarine", 1],
+        ["carrier", 1],
+        ["oil-well", 2],
+      ]);
+    });
+
+    it.each([1024, 1100, 1300])("lists its keys at %d px", async (width) => {
+      wide(width);
+      hoverCountry({}, 0, async () => ({
+        interaction: { canTarget: true },
+        buildableUnits: [{ type: UnitType.TransportShip, canBuild: 9 }],
+      }));
+      await Promise.resolve();
+      await Promise.resolve();
+      const out = flatten(card());
+      expect(out).toContain("player_panel.target");
+      expect(out).toContain("user_setting.boat_attack");
+    });
+
+    it("asks for no keys on a touch screen", () => {
+      wide(1100, true);
+      const actions = vi.fn(async () => ({ buildableUnits: [] }));
+      hoverCountry({}, 0, actions);
+      expect(actions).not.toHaveBeenCalled();
+    });
+
+    it("names a bomber under the cursor", () => {
+      wide(1300);
+      const bomber = {
+        isActive: () => true,
+        type: () => UnitType.Bomber,
+        tile: () => 42,
+        owner: () => ({
+          ...hovered,
+          territoryColor: () => ({ toRgbString: () => "red" }),
+        }),
+        secondsOff: () => 0,
+        hasHealth: () => false,
+        targetUnitId: () => undefined,
+        targetTile: () => undefined,
+      };
+      overlay.game = {
+        ...makeGame(null),
+        units: (...types: UnitType[]) =>
+          types.includes(UnitType.Bomber) ? [bomber] : [],
+        x: () => 5,
+        y: () => 5,
+      } as never;
+      overlay.transform = {
+        screenToWorldCoordinates: () => ({ x: 5, y: 5 }),
+        onGlobe: () => false,
+        scale: 1,
+      } as never;
+      overlay.maybeShow(10, 10);
+      expect(overlay["unit"]).toBe(bomber);
+      const out = flatten(
+        (
+          overlay as unknown as { renderUnitInfo(u: unknown): unknown }
+        ).renderUnitInfo(bomber),
+      );
+      expect(out).toContain("unit_type.bomber");
+      expect(out).toContain("Bob");
     });
   });
 

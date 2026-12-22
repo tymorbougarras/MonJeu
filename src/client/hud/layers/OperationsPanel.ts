@@ -25,6 +25,7 @@ import {
 } from "../../Utils";
 import { GameView } from "../../view";
 import { BuildBarChangedEvent } from "../BuildCategories";
+import { armyKeys } from "../HudKeys";
 import { compactHud, onCompactHud } from "./lib/compactHud";
 import { smoothFold } from "./lib/ghostLeave";
 
@@ -223,7 +224,8 @@ export class OperationsPanel extends LitElement implements Controller {
                       ><of-icon name="troops" size="14"></of-icon>
                       ${renderTroops(resting)}</span
                     >
-                    <span title=${translateText("operations.armies_hint")}
+                    <span
+                      title=${translateText("operations.armies_hint", armyKeys())}
                       ><of-icon name="army" size="14"></of-icon>
                       ${renderTroops(marching)}</span
                     >
@@ -231,7 +233,7 @@ export class OperationsPanel extends LitElement implements Controller {
                   ${this.button(
                     "army",
                     translateText("operations.march"),
-                    translateText("operations.how_march"),
+                    translateText("operations.how_march", armyKeys()),
                     () => this.toggleMarch(),
                     { pressed: marchArmed, key: this.key("groundAttack") },
                   )}

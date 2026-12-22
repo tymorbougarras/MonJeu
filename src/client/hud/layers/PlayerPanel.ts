@@ -65,7 +65,9 @@ import { ticksToSeconds } from "../GameTicks";
 import { HUD_ICON_BUTTON } from "../HudModal";
 import { armInfluence } from "../Influence";
 import { cardBadgeRow, influenceBadges } from "../InfluenceBadges";
+import { type AttitudeTone, nationAttitude } from "../NationAttitude";
 import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
+import { hasOtherPeople } from "../Refusal";
 import { ChatModal, ShowPlayerChatEvent } from "./ChatModal";
 import "./PlayerModerationModal";
 import "./PlayerReportModal";
@@ -73,6 +75,14 @@ import "./SendResourceModal";
 import { EmojiTable, ShowPlayerEmojiMenuEvent } from "./EmojiTable";
 import { ghostLeave } from "./lib/ghostLeave";
 import { visiblePlayerCard } from "./VisiblePlayerCard";
+
+/** The pill's colour for each tone of a nation's attitude. */
+const TONE_RELATION: Record<AttitudeTone, Relation> = {
+  "is-bad": Relation.Hostile,
+  "is-warn": Relation.Distrustful,
+  "is-good": Relation.Friendly,
+  "": Relation.Neutral,
+};
 
 export function emptyPlayerActions(): PlayerActions {
   return {
@@ -710,14 +720,22 @@ export class PlayerPanel extends LitElement implements Controller {
     if (my?.isAlliedWith && my.isAlliedWith(other)) return html``;
     if (!this.otherProfile || !my) return html``;
 
+    // The words of the hover card: the peace, the war, or its mood.
+    const attitude = nationAttitude(this.g, other, this.otherProfile);
     const relation =
-      this.otherProfile.relations?.[my.smallID()] ?? Relation.Neutral;
+      attitude !== null
+        ? TONE_RELATION[attitude.tone]
+        : (this.otherProfile.relations?.[my.smallID()] ?? Relation.Neutral);
     const cls = this.getRelationClass(relation);
-    const name = this.getRelationName(relation);
+    const name = attitude?.word ?? this.getRelationName(relation);
 
     return html`
       <div class="mt-1">
-        <span class="text-sm font-semibold ${cls}">${name}</span>
+        <span
+          class="text-sm font-semibold ${cls}"
+          title=${attitude?.why ?? name}
+          >${name}</span
+        >
       </div>
     `;
   }
@@ -1029,9 +1047,14 @@ export class PlayerPanel extends LitElement implements Controller {
           class="flex items-center justify-end gap-2 text-[14px] font-semibold"
         >
           ${
-            other.hasEmbargoAgainst(my)
+            // Either side's embargo stops the trade; say when it is mine.
+            other.hasEmbargo(my)
               ? html`<span class="text-amber-400"
-                  >${translateText("player_panel.stopped")}</span
+                  >${translateText(
+                    other.hasEmbargoAgainst(my)
+                      ? "player_panel.stopped"
+                      : "player_panel.stopped_by_you",
+                  )}</span
                 >`
               : html`<span class="text-blue-400"
                   >${translateText("player_panel.active")}</span
@@ -1177,14 +1200,29 @@ export class PlayerPanel extends LitElement implements Controller {
         : this.actions?.interaction?.canSendEmoji;
     const canBreakAlliance = this.actions?.interaction?.canBreakAlliance;
     const canTarget = this.actions?.interaction?.canTarget;
+    // Only other people help against a target. A target named less than 15 s
+    // ago greys the button rather than take it away from every card.
+    const showTarget =
+      canTarget !== undefined &&
+      other !== my &&
+      !my.isFriendly(other) &&
+      hasOtherPeople(this.g);
     const canEmbargo = this.actions?.interaction?.canEmbargo;
+    const canChat = other !== my && other.type() === PlayerType.Human;
+    // Alone against the AI, there may be nothing to say or give.
+    const talks =
+      canChat ||
+      canSendEmoji === true ||
+      showTarget ||
+      canDonateTroops === true ||
+      canDonateGold === true;
 
     return html`
       <div class="flex flex-col gap-2.5">
-        <div class="grid auto-cols-fr grid-flow-col gap-1">
+        <div class="grid auto-cols-fr grid-flow-col gap-1" ?hidden=${!talks}>
           ${
             // Only another person reads a chat message.
-            other !== my && other.type() === PlayerType.Human
+            canChat
               ? actionButton({
                   onClick: (e: MouseEvent) => this.handleChat(e, my, other),
                   icon: "chat",
@@ -1206,13 +1244,18 @@ export class PlayerPanel extends LitElement implements Controller {
               : ""
           }
           ${
-            canTarget
+            showTarget
               ? actionButton({
                   onClick: (e: MouseEvent) => this.handleTargetClick(e, other),
-                  icon: "target",
-                  title: translateText("player_panel.target"),
+                  icon: canTarget ? "target" : "hourglass",
+                  title: canTarget
+                    ? translateText("player_panel.target")
+                    : translateText("player_panel.cooldown", {
+                        action: translateText("player_panel.target"),
+                      }),
                   label: translateText("player_panel.target"),
                   type: "normal",
+                  disabled: !canTarget,
                 })
               : ""
           }
@@ -1241,7 +1284,7 @@ export class PlayerPanel extends LitElement implements Controller {
               : ""
           }
         </div>
-        <ui-divider color="bg-white/10"></ui-divider>
+        ${talks ? html`<ui-divider color="bg-white/10"></ui-divider>` : ""}
         ${
           other === my
             ? html``
@@ -1462,10 +1505,13 @@ export class PlayerPanel extends LitElement implements Controller {
                   : ""
               }
 
-              <ui-divider color="bg-white/10"></ui-divider>
-
-              <!-- Stats: betrayals / trading -->
-              ${this.renderStats(other, viewer)}
+              <!-- Stats: betrayals / trading, with someone else only -->
+              ${
+                other === my
+                  ? ""
+                  : html`<ui-divider color="bg-white/10"></ui-divider>
+                      ${this.renderStats(other, viewer)}`
+              }
 
               <!-- What the country is under -->
               ${cardBadgeRow(influenceBadges(this.g, other), true)}

@@ -68,7 +68,12 @@ import { goldRateTracker } from "./hud/layers/lib/GoldRateTracker";
 import { OnboardingOverlay } from "./hud/layers/OnboardingOverlay";
 import { UnitDisplay } from "./hud/layers/UnitDisplay";
 import { OrderContext, placeOrder, refusalAction } from "./hud/MapOrders";
-import { attackRefusal, Refusal, showRefusal } from "./hud/Refusal";
+import {
+  attackRefusal,
+  hasOtherPeople,
+  Refusal,
+  showRefusal,
+} from "./hud/Refusal";
 import { showInGameAlert } from "./InGameModal";
 import {
   ArmyHoldEvent,
@@ -2174,6 +2179,10 @@ export class ClientGameRunner {
     if (!tileOwner.isPlayer()) return;
     if (e.playerID !== undefined && tileOwner.id() !== e.playerID) return;
     const recipient = tileOwner as PlayerView;
+    if (recipient !== myPlayer && recipient.type() !== PlayerType.Human) {
+      showRefusal({ key: "ai_not_a_player" });
+      return;
+    }
 
     myPlayer
       .actions(tile)
@@ -2208,6 +2217,10 @@ export class ClientGameRunner {
     if (!tileOwner.isPlayer()) return;
     if (e.playerID !== undefined && tileOwner.id() !== e.playerID) return;
     const recipient = tileOwner as PlayerView;
+    if (recipient !== myPlayer && recipient.type() !== PlayerType.Human) {
+      showRefusal({ key: "ai_not_a_player" });
+      return;
+    }
 
     myPlayer
       .actions(tile)
@@ -2238,6 +2251,10 @@ export class ClientGameRunner {
     if (!tileOwner.isPlayer()) return;
     if (e.playerID !== undefined && tileOwner.id() !== e.playerID) return;
     const target = tileOwner as PlayerView;
+    if (!hasOtherPeople(this.gameView)) {
+      showRefusal({ key: "target_alone" });
+      return;
+    }
 
     this.myPlayer
       .actions(tile)
@@ -2415,7 +2432,7 @@ function showErrorModal(
           ${
             showDiscord
               ? html`<p class="m-0 text-sm text-white/70">
-                  ${translateText("error_modal.paste_discord")}
+                  ${translateText("error_modal.send_report")}
                 </p>`
               : ""
           }

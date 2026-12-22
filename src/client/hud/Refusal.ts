@@ -4,6 +4,7 @@ import {
   BuildableUnit,
   bulkCost,
   PlayerBuildableUnitType,
+  PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { renderNumber } from "@sovnation/engine-lib/Format";
@@ -62,6 +63,17 @@ const BOMBS: readonly UnitType[] = [
   UnitType.HydrogenBomb,
   UnitType.MIRV,
 ];
+
+/**
+ * Whether anyone else plays: naming a target only asks other people for help,
+ * the AI's countries never look at it.
+ */
+export function hasOtherPeople(game: GameView): boolean {
+  const me = game.myPlayer();
+  return game
+    .playerViews()
+    .some((p) => p !== me && p.type() === PlayerType.Human);
+}
 
 /** Seconds left of the opening truce, 0 once it is over. */
 export function truceSecondsLeft(game: GameView): number {

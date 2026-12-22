@@ -1,5 +1,6 @@
 import {
   GameMapType,
+  MessageType,
   PlayerInfo,
   PlayerType,
   UnitType,
@@ -569,6 +570,22 @@ describe("strikes and landings", () => {
       expect(told.mock.calls.map((c) => c[0])).not.toContain(
         "events_display.attack_cancelled_retreat",
       );
+      // The silenced guns are a danger to their owner only.
+      const guns = told.mock.calls.filter((c) =>
+        c[0].startsWith("events_display.landing_guns_"),
+      );
+      expect(guns.map(([key, type, player]) => [key, type, player])).toEqual([
+        [
+          "events_display.landing_guns_silenced",
+          MessageType.CAPTURED_ENEMY_UNIT,
+          me.id(),
+        ],
+        [
+          "events_display.landing_guns_lost",
+          MessageType.NAVAL_INVASION_INBOUND,
+          them.id(),
+        ],
+      ]);
     });
 
     test("tells its owner once that the beach is taken, not once a boat", () => {

@@ -181,23 +181,18 @@ export class HeadsUpMessage extends LitElement implements Controller {
     }
 
     const showImmunityHudDuration = 10 * 10;
-    const spawnEnd = this.game.config().numSpawnPhaseTurns();
-    const ticksSinceSpawnEnd = this.game.ticks() - spawnEnd;
 
-    this.isImmunityActive =
-      this.game.config().hasExtendedSpawnImmunity() &&
-      !this.game.inSpawnPhase() &&
-      this.game.isSpawnImmunityActive() &&
-      ticksSinceSpawnEnd < showImmunityHudDuration;
-
-    // The truce ending is the moment the game changes: say so for a few
-    // seconds, a new player took the silence for safety.
-    // Seen as it happens, not counted from the spawn phase's planned length:
-    // a solo game leaves that phase as soon as the player has spawned.
+    // Counted from the real start, not from the spawn phase's planned length:
+    // a solo game leaves that phase when the player has chosen, early or late.
     const truceOn =
       this.game.config().hasExtendedSpawnImmunity() &&
       !this.game.inSpawnPhase() &&
       this.game.isSpawnImmunityActive();
+    this.isImmunityActive =
+      truceOn && this.game.ticksSinceStart() < showImmunityHudDuration;
+
+    // The truce ending is the moment the game changes: say so for a few
+    // seconds, a new player took the silence for safety.
     if (this.truceWasOn && !truceOn && !this.game.inSpawnPhase()) {
       this.truceOverUntil =
         this.game.ticks() + HeadsUpMessage.TRUCE_OVER_NOTICE_TICKS;

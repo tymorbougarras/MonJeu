@@ -177,8 +177,8 @@ describe("HeadsUpMessage truce", () => {
     vi.unstubAllGlobals();
   });
 
-  it("says the truce is over when it ends, however early the spawn phase closed", async () => {
-    const state = { ticks: 400, immune: true };
+  it("says the truce and its end, however late the spawn phase closed", async () => {
+    const state = { ticks: 505, start: 500, immune: true };
     const element = document.createElement(
       "heads-up-message",
     ) as HeadsUpMessage;
@@ -187,9 +187,10 @@ describe("HeadsUpMessage truce", () => {
       inSpawnPhase: () => false,
       isSpawnImmunityActive: () => state.immune,
       elapsedGameSeconds: () => state.ticks / 10,
+      ticksSinceStart: () => state.ticks - state.start,
       updatesSinceLastTick: () => null,
       config: () => ({
-        // Planned at 300 turns, but a solo game left it at tick 40.
+        // Planned at 300 turns, but a solo game left it at tick 500.
         numSpawnPhaseTurns: () => 300,
         hasExtendedSpawnImmunity: () => true,
         spawnImmunityDuration: () => 1800,
@@ -205,16 +206,19 @@ describe("HeadsUpMessage truce", () => {
 
     element.tick();
     await element.updateComplete;
+    expect(element.textContent).toContain(
+      "heads_up_message.pvp_immunity_active",
+    );
     expect(element.textContent).not.toContain("heads_up_message.truce_over");
 
-    // The engine lifts the truce at tick 1840 (spawn at 40 + 1800).
-    state.ticks = 1841;
+    // The engine lifts the truce at tick 2300 (spawn at 500 + 1800).
+    state.ticks = 2301;
     state.immune = false;
     element.tick();
     await element.updateComplete;
     expect(element.textContent).toContain("heads_up_message.truce_over");
 
-    state.ticks = 1841 + 81;
+    state.ticks = 2301 + 81;
     element.tick();
     await element.updateComplete;
     expect(element.textContent).not.toContain("heads_up_message.truce_over");

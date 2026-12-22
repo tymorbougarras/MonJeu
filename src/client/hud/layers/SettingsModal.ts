@@ -12,11 +12,12 @@ import { ClientEnv } from "../../ClientEnv";
 import "../../components/OfIcon";
 import { Controller } from "../../Controller";
 import { canBeSaved, takeGameSave } from "../../GameSave";
+import { showInGameConfirm } from "../../InGameModal";
 import {
   AlternateViewEvent,
   ToggleRenderDebugGuiEvent,
 } from "../../InputHandler";
-import { saveBeforeLeaving } from "../../LeaveWarning";
+import { leaveQuestionKey, saveBeforeLeaving } from "../../LeaveWarning";
 import { localSavedGames } from "../../LocalSavedGames";
 import { type SavedGameError, uploadSavedGame } from "../../SavedGamesApi";
 import { lastUserMeResponse } from "../../UserMeBroadcast";
@@ -344,7 +345,14 @@ export class SettingsModal extends LitElement implements Controller {
   }
 
   private async onExitButtonClick() {
-    await saveBeforeLeaving();
+    // The question the top row's Quit button asks (GameRightSidebar.ts).
+    if (this.game?.myPlayer()?.isAlive()) {
+      const isConfirmed = await showInGameConfirm(
+        translateText(leaveQuestionKey()),
+      );
+      if (!isConfirmed) return;
+      await saveBeforeLeaving();
+    }
     // redirect to the home page
     exitGame();
   }

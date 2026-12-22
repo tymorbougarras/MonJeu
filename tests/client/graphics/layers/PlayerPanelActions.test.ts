@@ -77,6 +77,7 @@ const my = {
   type: () => PlayerType.Human,
   clientID: () => "client-1",
   isLobbyCreator: () => false,
+  isFriendly: () => false,
 } as unknown as PlayerView;
 
 const other = {
@@ -91,6 +92,7 @@ const other = {
 function makeGame() {
   return {
     myPlayer: () => my,
+    playerViews: () => [my, other],
     config: () => ({
       gameConfig: () => ({ gameType: GameType.Public }),
       isReplay: () => false,

@@ -1,3 +1,4 @@
+import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { vi } from "vitest";
 import { MainRadialMenu } from "../../../src/client/hud/layers/MainRadialMenu";
@@ -18,12 +19,14 @@ function setup({
   isSpectator = false,
   inSpawnPhase = false,
   isValidCoord = true,
+  type = PlayerType.Human,
 } = {}) {
   const bus = new EventBus();
   const recipient = {
     isPlayer: () => true,
     isFriendly: () => friendly,
     isDisconnected: () => disconnected,
+    type: () => type,
   };
   const actions = {
     canAttack: false,
@@ -147,6 +150,7 @@ describe("MainRadialMenu donate keybinds", () => {
       isPlayer: () => true,
       isFriendly: () => false,
       isDisconnected: () => false,
+      type: () => PlayerType.Human,
     };
 
     bus.emit(new DoDonateGoldEvent(50, 60));
@@ -154,6 +158,27 @@ describe("MainRadialMenu donate keybinds", () => {
     await flush();
 
     expect(playerPanel.openSendGoldModal).not.toHaveBeenCalled();
+  });
+
+  it("says that a country run by the AI takes no gift, unless it is in my team", async () => {
+    const said = vi.fn();
+    window.addEventListener("show-message", said);
+    const { bus, donations } = setup({
+      friendly: false,
+      type: PlayerType.Nation,
+    });
+    bus.emit(new DoDonateTroopsEvent(50, 60));
+    bus.emit(new DoDonateGoldEvent(50, 60));
+    await flush();
+    expect(donations).toHaveLength(0);
+    expect(said).toHaveBeenCalledTimes(2);
+
+    const team = setup({ type: PlayerType.Nation });
+    team.bus.emit(new DoDonateTroopsEvent(50, 60));
+    await flush();
+    expect(team.donations).toHaveLength(1);
+    expect(said).toHaveBeenCalledTimes(2);
+    window.removeEventListener("show-message", said);
   });
 
   it("completes all rapid troop donations instead of dropping earlier ones", async () => {
