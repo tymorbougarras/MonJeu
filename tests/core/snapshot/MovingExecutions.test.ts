@@ -140,6 +140,32 @@ describe("snapshot: transport ships", () => {
   });
 });
 
+describe("snapshot: boat whose coast was taken", () => {
+  test("turned back, still sailing home", async () => {
+    const MAP = "ocean_and_land";
+    const game = await setup(
+      MAP,
+      { infiniteGold: true },
+      humans("sailor", "other"),
+    );
+    const sailor = game.player("sailor");
+    const other = game.player("other");
+    conquerRect(game, sailor, 0, 0, 8, 16);
+    sailor.addTroops(5_000);
+    game.addExecution(new TransportShipExecution(sailor, game.ref(14, 7), 100));
+    executeTicks(game, 2);
+    conquerRect(game, other, 14, 0, 16, 16);
+    const [boat] = sailor.units(UnitType.TransportShip);
+    for (let i = 0; i < 40 && !boat.transportShipState().isRetreating; i++) {
+      executeTicks(game, 1);
+    }
+    expect(boat.transportShipState().isRetreating).toBe(true);
+    // Both games bring everyone home: no share of them is lost.
+    await expectSnapshotRoundTrip(game, MAP, 40);
+    expect(boat.isActive()).toBe(false);
+  });
+});
+
 describe("snapshot: warships and trade ships", () => {
   const MAP = "half_land_half_ocean";
   // Water starts just past this column.

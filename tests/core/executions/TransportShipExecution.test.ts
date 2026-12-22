@@ -70,4 +70,62 @@ describe("TransportShipExecution", () => {
     const [boat] = a.units(UnitType.TransportShip);
     expect(boat.troops()).toBe(10);
   });
+
+  // SovNation: a boat whose coast changed hands used to land all the same. It
+  // took one tile, even under the truce, and had nobody to fight there: a
+  // beach of one tile stayed stuck in a country it was not at war with.
+  describe("the coast it sailed for changed hands", () => {
+    async function sail() {
+      const game = await setup("ocean_and_land", { infiniteGold: true }, [
+        new PlayerInfo("sailor", PlayerType.Human, null, "sailor_id"),
+        new PlayerInfo("other", PlayerType.Human, null, "other_id"),
+      ]);
+      const sailor = game.player("sailor_id");
+      const other = game.player("other_id");
+      const island: number[] = [];
+      game.map().forEachTile((t) => {
+        if (!game.map().isLand(t)) return;
+        if (game.x(t) <= 7) sailor.conquer(t);
+        else if (game.x(t) >= 14) island.push(t);
+      });
+      sailor.setTroops(10_000);
+      game.addExecution(new TransportShipExecution(sailor, island[0], 1_000));
+      return { game, sailor, other, island };
+    }
+
+    test("free land taken on the way: the boat sails home whole", async () => {
+      const { game, sailor, other, island } = await sail();
+      executeTicks(game, 2);
+      expect(sailor.units(UnitType.TransportShip)).toHaveLength(1);
+      expect(sailor.troops()).toBe(9_000);
+      for (const t of island) other.conquer(t);
+      const message = vi.spyOn(game, "displayMessage");
+
+      executeTicks(game, 80);
+      expect(other.numTilesOwned()).toBe(island.length);
+      expect(sailor.units(UnitType.TransportShip)).toHaveLength(0);
+      expect(sailor.troops()).toBe(10_000);
+      expect(sailor.outgoingAttacks()).toHaveLength(0);
+      expect(message).toHaveBeenCalledTimes(1);
+      expect(message.mock.calls[0][0]).toBe("events_display.boat_land_taken");
+    });
+
+    test("its owner became an ally on the way: not one tile is taken", async () => {
+      const { game, sailor, other, island } = await sail();
+      for (const t of island) other.conquer(t);
+      executeTicks(game, 2);
+      expect(sailor.units(UnitType.TransportShip)).toHaveLength(1);
+      sailor.createAllianceRequest(other)!.accept();
+
+      executeTicks(game, 80);
+      expect(other.numTilesOwned()).toBe(island.length);
+      expect(sailor.troops()).toBe(10_000);
+    });
+
+    test("still free: it lands and settles", async () => {
+      const { game, sailor, island } = await sail();
+      executeTicks(game, 80);
+      expect(island.every((t) => game.owner(t) === sailor)).toBe(true);
+    });
+  });
 });

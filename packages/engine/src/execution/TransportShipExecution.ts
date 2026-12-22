@@ -61,6 +61,9 @@ export class TransportShipExecution implements Execution {
 
   private originalOwner: Player;
 
+  /** SovNation: nobody left to fight on arrival, so everyone sails home. */
+  private turnedBack = false;
+
   constructor(
     private attacker: Player,
     private ref: TileRef,
@@ -347,10 +350,11 @@ export class TransportShipExecution implements Execution {
     switch (result.status) {
       case PathStatus.COMPLETE:
         if (this.mg.owner(this.dst) === this.attacker) {
-          // A transfer to our own land lands whole; a landing whose target
-          // became ours on the way counts as a retreat.
+          // A transfer to our own land lands whole, and so does a boat that
+          // turned back; a landing whose target became ours on the way
+          // counts as a retreat.
           const deaths =
-            this.target === this.attacker
+            this.target === this.attacker || this.turnedBack
               ? 0
               : this.boat.troops() * (malusForRetreat / 100);
           const survivors = this.boat.troops() - deaths;
@@ -378,6 +382,10 @@ export class TransportShipExecution implements Execution {
               { troops: renderTroops(deaths) },
             );
           }
+          return;
+        }
+        if (this.landingIsOff(this.dst)) {
+          this.turnBack(this.dst);
           return;
         }
         // SovNation: a coastal battery's wall bleeds a landing.
@@ -460,6 +468,36 @@ export class TransportShipExecution implements Execution {
     return this.active;
   }
 
+  /**
+   * SovNation: whether the coast is no longer the one the boat sailed for:
+   * another country took it on the way, or its owner became a friend. A
+   * landing there took one tile, even under the truce, then had nobody to
+   * fight: a beach of one tile stayed stuck on that coast.
+   */
+  private landingIsOff(dst: TileRef): boolean {
+    const holder = this.mg.owner(dst);
+    if (!holder.isPlayer()) return false;
+    return holder !== this.target || !this.attacker.canAttackPlayer(holder);
+  }
+
+  private turnBack(dst: TileRef): void {
+    const holder = this.mg.owner(dst) as Player;
+    this.turnedBack = true;
+    this.retreatDst = null;
+    this.boat.updateTransportShipState({ isRetreating: true });
+    if (this.attacker.type() === PlayerType.Human) {
+      this.mg.displayMessage(
+        this.attacker.isFriendly(holder)
+          ? "events_display.boat_land_allied"
+          : "events_display.boat_land_taken",
+        MessageType.ATTACK_CANCELLED,
+        this.attacker.id(),
+        undefined,
+        { name: holder.displayName() },
+      );
+    }
+  }
+
   private rejectIncomingAllianceRequests(target: Player) {
     const request = this.attacker
       .incomingAllianceRequests()
@@ -493,6 +531,7 @@ export class TransportShipExecution implements Execution {
       troops: this.troops,
       ...(this.fromField ? { fromField: true } : {}),
       ...(this.from !== null ? { from: this.from } : {}),
+      ...(this.turnedBack ? { turnedBack: true } : {}),
     });
   }
 
@@ -525,6 +564,7 @@ export class TransportShipExecution implements Execution {
     this.troops = s.troops;
     this.fromField = s.fromField ?? false;
     this.from = s.from ?? null;
+    this.turnedBack = s.turnedBack ?? false;
   }
 }
 
@@ -549,6 +589,7 @@ const TransportShipExecutionStateSchema = z.object({
   troops: zFinite(),
   fromField: z.boolean().optional(),
   from: zTile().optional(),
+  turnedBack: z.boolean().optional(),
 });
 type TransportShipExecutionState = z.infer<
   typeof TransportShipExecutionStateSchema
