@@ -24,6 +24,7 @@ import { OF_ICONS } from "../../src/client/components/OfIcon";
 import "../../src/client/hud/layers/EventsDisplay";
 import type { AttackUpdate } from "@sovnation/engine-api/game/GameUpdates";
 import type { EventsDisplay } from "../../src/client/hud/layers/EventsDisplay";
+import { PlaySoundEffectEvent } from "../../src/client/sound/Sounds";
 import {
   GoToPlayerEvent,
   GoToPositionEvent,
@@ -959,6 +960,8 @@ describe("events-display", () => {
     });
 
     it("keeps the news of the world, and nothing that was for my country", async () => {
+      const heard: string[] = [];
+      display.eventBus.on(PlaySoundEffectEvent, (e) => heard.push(e.effect));
       attackRequest("asked", 0);
       await advanceTo(1);
       expect(rows()).toHaveLength(1);
@@ -977,6 +980,8 @@ describe("events-display", () => {
       await advanceTo(2);
       expect(rows()).toHaveLength(1);
       expect(rows()[0].textContent).toContain("world_event.earthquake.warning");
+
+      expect(heard).toEqual(["world/news"]);
 
       // It goes in its time, like any other line, and nothing is left.
       updates = null;

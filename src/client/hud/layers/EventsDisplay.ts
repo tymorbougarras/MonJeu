@@ -1481,6 +1481,7 @@ export class EventsDisplay extends LitElement implements Controller {
       if (!this.worldEventTouchesMe(update)) return;
       this.worldEventsShown.add(update.id);
     }
+    this.announce(kind, update.phase === WorldEventPhase.End);
     const regionKey = worldEventRegionKey(kind, update.region);
     const region = translateText(
       regionKey === null
@@ -1503,6 +1504,14 @@ export class EventsDisplay extends LitElement implements Controller {
       createdAt: this.game.ticks(),
       focusTile: update.radius > 0 ? update.tile : undefined,
     });
+  }
+
+  /** The cable, as it is printed: never for an event that isn't shown. */
+  private announce(kind: WorldEventKind, ended: boolean): void {
+    if (this.game.isCatchingUp()) return;
+    const good = isGoodWorldEvent(kind);
+    const cue = good ? "world/good-news" : "world/news";
+    this.eventBus.emit(new PlaySoundEffectEvent(ended ? "world/over" : cue));
   }
 
   /** World events whose warning was shown (their end shows too). */

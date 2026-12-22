@@ -13,6 +13,8 @@ import { FrontSoundController } from "../controllers/FrontSoundController";
 import { GlobeSoundController } from "../controllers/GlobeSoundController";
 import { HoverHighlightController } from "../controllers/HoverHighlightController";
 import { HullController } from "../controllers/HullController";
+import { IceSoundController } from "../controllers/IceSoundController";
+import { InfluenceSoundController } from "../controllers/InfluenceSoundController";
 import { LiveStatsController } from "../controllers/LiveStatsController";
 import { MapLayerController } from "../controllers/MapLayerController";
 import { OrderSoundController } from "../controllers/OrderSoundController";
@@ -20,6 +22,7 @@ import { PurseController } from "../controllers/PurseController";
 import { ReachController } from "../controllers/ReachController";
 import { SoundEffectController } from "../controllers/SoundEffectController";
 import { StoryNewsController } from "../controllers/StoryNewsController";
+import { StorySoundController } from "../controllers/StorySoundController";
 import { StrikeAimController } from "../controllers/StrikeAimController";
 import { StructureHighlightController } from "../controllers/StructureHighlightController";
 import { ThunderController } from "../controllers/ThunderController";
@@ -458,6 +461,9 @@ export function createRenderer(
     new FrontSoundController(game, eventBus, ear),
     new BurningGroundController(game, eventBus, ear),
     new BridgeSoundController(game, eventBus, ear),
+    new IceSoundController(game, eventBus, ear),
+    new InfluenceSoundController(game, eventBus, ear),
+    new StorySoundController(game, eventBus, ear),
     new AmbienceController(game, ear, view),
     new ThunderController(view, ear),
     new GlobeSoundController(eventBus, transformHandler),

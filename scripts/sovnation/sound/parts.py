@@ -9,9 +9,13 @@ from dsp import *
 
 
 def drawn(file):
-    """The times the effects draw to, by name, from their own file."""
+    """The times the effects draw to, by name, from their own file: a number,
+    or a few of them."""
     path = os.path.join(os.path.dirname(__file__), "../../../src/client/render/gl/effects", file)
-    return {k: float(v) for k, v in re.findall(r"^export const (\w+) = ([\d.]+);", open(path).read(), re.M)}
+    out = {}
+    for k, v in re.findall(r"^export const (\w+) = (\[[\d., ]+\]|[\d.]+)(?: as const)?;", open(path).read(), re.M):
+        out[k] = tuple(float(x) for x in v[1:-1].split(",")) if v[0] == "[" else float(v)
+    return out
 
 
 # An EMP missile, seconds after its blow: the flash, the last light out; and,

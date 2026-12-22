@@ -17,6 +17,7 @@ import {
   SendArmyIntentEvent,
   SendAttackIntentEvent,
   SendGarrisonIntentEvent,
+  SendInfluenceIntentEvent,
   SendSpawnIntentEvent,
   SendStrikeIntentEvent,
   SendTargetPlayerIntentEvent,
@@ -70,6 +71,12 @@ export class OrderSoundController implements Controller {
       // With a step it is key G, heard by its boots (sound/MarchSound.ts).
       if (e.hold === undefined) this.order("order/defend", e.tile);
     });
+    this.on(SendInfluenceIntentEvent, (e) =>
+      // Mercenaries sent home are called back like any attack.
+      this.order(
+        e.intent.type === "influence" ? "order/influence" : "order/retreat",
+      ),
+    );
     this.on(SendTargetPlayerIntentEvent, () => this.order("order/target"));
     this.on(SendGarrisonIntentEvent, () => this.order("order/rally"));
     this.on(SendSpawnIntentEvent, (e) => this.order("order/spawn", e.tile));
