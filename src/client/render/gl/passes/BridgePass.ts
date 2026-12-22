@@ -117,6 +117,7 @@ export class BridgePass {
     const defines = {
       PALETTE_SIZE: getPaletteSize(),
       OWN,
+      ATLAS_PX: PX,
       ...Object.fromEntries(
         PLACE_MATERIALS.map((name, i) => [`M_${name.toUpperCase()}`, i]),
       ),
@@ -468,6 +469,7 @@ export class BridgePass {
     gl.uniform1f(at("uLaid"), Math.min(look.steel, long) / PX);
     gl.uniform1f(at("uGap"), look.broken === 3 ? (long * 0.15) / PX : 0);
     gl.uniform1f(at("uShut"), life.closed ? 1 : 0);
+    gl.uniform1f(at("uLamps"), life.lit ? 1 : 0);
     gl.uniform1f(at("uShows"), life.shows(now));
     this.reach("uOut", life.reach(life.out));
     this.reach("uBack", life.reach(life.back));

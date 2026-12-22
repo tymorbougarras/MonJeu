@@ -12,6 +12,7 @@ uniform float uPixel;         // side of a pixel of the bar (tiles)
 uniform float uLaid;          // how much of it is there (tiles)
 uniform float uGap;           // half the hole in its middle (tiles)
 uniform float uShut;          // 1 nobody may cross
+uniform float uLamps;         // 1 the lamps at its two ends are lit
 uniform vec2 uOut;            // what of it those from its own bank fill: from, to
 uniform vec2 uBack;           // and those from the other
 uniform float uPlan;          // 0 it stands, 1 it is planned, 2 it may not stand there
@@ -110,6 +111,13 @@ void main() {
   if (sum.a < 0.01) discard;
   vec3 c = sum.rgb / sum.a;
   float a = min(sum.a, 1.0);
+  // By night its lamps light each end of it, by steps.
+  if (uLamps * uNear > 0.0 && vDay < 0.55) {
+    vec2 spot = vTile - fract(vAt) / float(ATLAS_PX);
+    float near = min(distance(spot, uEnds.xy), distance(spot, uEnds.zw));
+    float lit = floor(max(0.0, 1.0 - near / 3.6) * 4.0 + 0.5) / 4.0;
+    c = min(c * (1.0 + lit * vec3(1.5, 1.05, 0.45)), vec3(1.0));
+  }
   // As standing.frag.glsl: a blueprint, breathing.
   if (uPlan > 1.5) c = mix(c, vec3(0.95, 0.28, 0.24), 0.55);
   else if (uPlan > 0.5) c = mix(c, vec3(0.8, 0.95, 1.0), 0.22);

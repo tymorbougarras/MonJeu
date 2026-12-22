@@ -275,6 +275,13 @@ export class BridgeLife {
     return this.barred || (this.facts?.shut ?? null) !== null;
   }
 
+  /** Whether its lamps are lit. */
+  get lit(): boolean {
+    const { facts } = this;
+    if (facts === null || this.endAt !== Infinity) return false;
+    return facts.building === null && facts.shut === null;
+  }
+
   /** Whether nothing of it is left to be seen. */
   over(now: number): boolean {
     return now >= this.goneAt;
