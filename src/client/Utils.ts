@@ -330,14 +330,24 @@ export async function copyToClipboard(
   }
 }
 
+/** Making one takes far longer than using it: one a language and precision. */
+const percentFormats = new Map<string, Intl.NumberFormat>();
+
 /** Percent points as the page's language writes them: "9.2%", "9,2 %". */
 export function renderPercent(points: number, digits = 0): string {
-  return (points / 100).toLocaleString(document.documentElement.lang || "en", {
-    style: "percent",
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-    useGrouping: false,
-  });
+  const lang = document.documentElement.lang || "en";
+  const key = `${lang}${digits}`;
+  let format = percentFormats.get(key);
+  if (format === undefined) {
+    format = new Intl.NumberFormat(lang, {
+      style: "percent",
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+      useGrouping: false,
+    });
+    percentFormats.set(key, format);
+  }
+  return format.format(points / 100);
 }
 
 export function formatPercentage(value: number): string {

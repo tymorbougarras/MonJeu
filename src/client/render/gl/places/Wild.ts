@@ -160,7 +160,7 @@ export class Wild {
   }
 
   /** A tile changed hands. */
-  taken(x: number, y: number, now: number): void {
+  taken(x: number, y: number, now: () => number): void {
     const key = Math.floor(y / GLADE) * this.wide + Math.floor(x / GLADE);
     if (this.hearts[key] !== y * this.mapW + x) return;
     if (this.at.land.ownerAt(x, y) === 0) {
@@ -172,7 +172,7 @@ export class Wild {
       return;
     }
     if (this.since[key] === -1) this.since[key] = 0;
-    this.conquered(key, now);
+    this.conquered(key, now());
   }
 
   /** Tracks were laid or taken up in these rows of tiles. */

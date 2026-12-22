@@ -1,3 +1,4 @@
+import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import type { MapLayer } from "@sovnation/engine-api/game/MapFiles";
 import { html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
@@ -43,7 +44,7 @@ import {
   type DesktopDisplaySnapshot,
 } from "./DesktopDisplay";
 import { isDesktopShell } from "./DesktopShell";
-import { BUILD_CATEGORIES } from "./hud/BuildCategories";
+import { BUILD_CATEGORIES, categoryOf } from "./hud/BuildCategories";
 import { KeyboardLayoutController } from "./KeyboardLayout";
 import { pushMapLayerState } from "./MapLayerSettings";
 import { KEYBOARD_DETECTED_EVENT, Platform } from "./Platform";
@@ -1333,8 +1334,14 @@ export class UserSettingModal extends BaseModal {
    * the menu then the line. They are fixed, so there is nothing to rebind.
    */
   private renderBuildKeys() {
+    const city = categoryOf(UnitType.City);
+    const line = BUILD_CATEGORIES[city].items.findIndex(
+      (item) => item.type === UnitType.City,
+    );
     return html`<section class="sov-build-keys">
-      <p>${translateText("user_setting.build_keys_rule")}</p>
+      <p>
+        ${translateText("user_setting.build_keys_rule", { menu: city + 1, line: line + 1 })}
+      </p>
       <div>
         ${BUILD_CATEGORIES.map(
           (category, i) =>

@@ -5146,7 +5146,7 @@
     "break_alliance": "Break Alliance (Betray)",
     "break_alliance_desc": "Break alliance with the player whose tile is under your cursor.",
     "build_controls": "Build Controls",
-    "build_keys_rule": "Two digits place a building: the menu, then the line. For example 1 then 1 for a city. The same two again buy one more, and Esc closes everything.",
+    "build_keys_rule": "Two digits place a building: the menu, then the line. For example {menu} then {line} for a city. The same two again buy one more, and Esc closes everything.",
     "build_menu_modifier": "Build Menu Modifier",
     "build_menu_modifier_desc": "Hold this key while clicking to open the build menu.",
     "build_multiplier_cycle_desc": "Pressing a build hotkey repeatedly cycles the build multiplier (x1 → x5 → x10...)",
