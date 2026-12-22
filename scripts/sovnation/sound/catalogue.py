@@ -55,7 +55,7 @@ LATEST = [
         ("state/ship-famous-lost", "Le navire célèbre coule", "La même cloche, une seule fois, et les cors redescendent.", None),
         ("state/front-page", "La une du journal", "La presse tourne quatre fois, la feuille tombe sur le bureau.", None),
     ]),
-    ("Nouveau : le ciel", "Le temps qu'il fait là où tu regardes, jamais plus fort que la guerre.", A, [
+    ("Nouveau : le ciel", "Le temps qu'il fait là où tu regardes, jamais plus fort que la guerre.", AM, [
         ("amb/rain", "Pluie", "Sur les feuilles et les toits, vue d'en haut.", None),
         ("amb/storm", "Orage", "La même pluie, poussée par le vent.", None),
         ("world/thunder-1 world/thunder-2 world/thunder-3", "Tonnerre", "Une déchirure, puis un roulement qui passe de colline en colline. Jamais confondu avec une bombe.", None),
