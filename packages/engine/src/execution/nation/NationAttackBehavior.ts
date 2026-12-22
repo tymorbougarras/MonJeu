@@ -513,9 +513,10 @@ export class NationAttackBehavior extends AiAttackBehavior {
       }
     }
     const { tile: dst, launch } = found;
+    const owner = this.game.owner(dst);
+    if (owner.isPlayer() && this.bridgesTo(owner)) return;
     if (this.sail(launch, dst).blocker !== null) return;
 
-    const owner = this.game.owner(dst);
     if (this.landsBeachheads()) {
       if (owner.isPlayer() && owner.type() !== PlayerType.Bot) {
         this.sendInvasion(owner, dst);
@@ -1931,15 +1932,20 @@ export class NationAttackBehavior extends AiAttackBehavior {
     return this.planned.tiles * Math.min(1, troops / this.planned.troops);
   }
 
+  // Over a narrow water, a bridge now and then: the attack follows once it is open
+  private bridgesTo(target: Player): boolean {
+    return (
+      this.bridges?.throwTo(target, () => ({
+        ours: this.shoreTiles(this.player),
+        theirs: this.shoreTiles(target),
+      })) ?? false
+    );
+  }
+
   // A beachhead boat is cheap enough to risk past a warship, one at a time; one that carries
   // a share of the army is not
   protected override sendBoatAttack(target: Player): boolean {
-    // Over a narrow water, a bridge now and then: the attack follows once it is open
-    const bridged = this.bridges?.throwTo(target, () => ({
-      ours: this.shoreTiles(this.player),
-      theirs: this.shoreTiles(target),
-    }));
-    if (bridged === true) return true;
+    if (this.bridgesTo(target)) return true;
     if (!this.landsBeachheads()) return super.sendBoatAttack(target);
     const route = this.boatRoute(target);
     if (route === null) return false;
