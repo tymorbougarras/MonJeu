@@ -1,16 +1,19 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { Structures, UnitType } from "@sovnation/engine-api/game/GameTypes";
-import { renderTroops } from "@sovnation/engine-lib/Format";
 import {
+  addHit,
   BOMB_RADIUS,
   BOMB_TROOP_CAP,
   BOMB_TROOP_SHARE,
+  Harm,
+  hitsToText,
   isCoastal,
   MISSILE_TROOP_CAP,
   MISSILE_TROOP_SHARE,
   shelterLeft,
   STRIKE_KNOCKOUT_TICKS,
   STRIKE_MAX_SHARE,
+  type StrikeHits,
 } from "@sovnation/engine-lib/game/StrikeRules";
 import { armyField, takeTroopsNear } from "../../game/ArmyField";
 import type { Game, Player, Unit } from "../../game/Game";
@@ -23,26 +26,18 @@ import { isWalledCoast } from "../CoastalBatteryExecution";
 
 /** What a strike did, for its report. */
 export interface StrikeToll {
-  /** Buildings put out of service. */
-  stopped: number;
-  /** Buildings that lost a level, or fell. */
-  broken: number;
+  hits: StrikeHits;
   troops: number;
 }
 
 export function noToll(): StrikeToll {
-  return { stopped: 0, broken: 0, troops: 0 };
+  return { hits: new Map(), troops: 0 };
 }
 
-/** A strike's toll as its report tells it (EventsDisplay adds up those of a
- *  wing, hence the bare number of soldiers). */
+/** A strike's toll for its report. EventsDisplay writes the figures: it adds up
+ *  the bombs of a wing, and several may fall on the same building. */
 export function tollParams(toll: StrikeToll) {
-  return {
-    stopped: toll.stopped,
-    broken: toll.broken,
-    lost: toll.troops,
-    troops: renderTroops(toll.troops),
-  };
+  return { hits: hitsToText(toll.hits), lost: toll.troops };
 }
 
 /** The country `attacker` may strike at `tile`, or null. */
@@ -101,16 +96,22 @@ function hitBuilding(
 ): void {
   if (isSheltered(mg, building)) return;
   const owner = building.owner();
-  // Only switched off by an EMP missile: it still has all its levels to lose.
-  const wasStopped = building.isUnderConstruction() && !building.isDisabled();
-  const stopped = !building.isConverting();
+  // Only switched off by an EMP missile: it still has to be stopped, and has
+  // all its levels to lose.
+  const switchedOff = building.isDisabled();
+  const wasStopped = building.isUnderConstruction() && !switchedOff;
+  const stopped = !building.isConverting() || switchedOff;
   building.knockOut(STRIKE_KNOCKOUT_TICKS);
-  if (stopped) toll.stopped++;
+  if (stopped) addHit(toll.hits, building.id(), Harm.Stopped);
   if (!wasStopped && !hard) return;
   if (isLastCity(owner, building)) return;
   if (isWalledCoast(mg, owner, building.tile())) return;
-  toll.broken++;
   building.decreaseLevel(by);
+  addHit(
+    toll.hits,
+    building.id(),
+    building.isActive() ? Harm.Broken : Harm.Razed,
+  );
 }
 
 function isLastCity(owner: Player, building: Unit): boolean {
@@ -187,7 +188,7 @@ export function bombImpact(
       !isSheltered(mg, near)
     ) {
       near.knockOut(STRIKE_KNOCKOUT_TICKS);
-      toll.stopped++;
+      addHit(toll.hits, near.id(), Harm.Stopped);
     }
   }
 }

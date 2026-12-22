@@ -6,6 +6,8 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import {
   BOMBER_REARM_SECONDS,
+  countHits,
+  hitsFromText,
   isCoastal,
   LANDING_REINFORCE_TICKS,
   LANDING_SILENCE_TICKS,
@@ -197,6 +199,39 @@ describe("strikes and landings", () => {
       game.addExecution(new CoastalStrikeExecution(me, city.tile()));
       executeTicks(game, SALVO_NOTICE_TICKS + 60);
       expect(port.isActive()).toBe(false);
+    });
+
+    test("its report counts each building once, for the worst it suffered", async () => {
+      submarine(2075, 632);
+      const city = them.buildUnit(UnitType.City, landNear(them, ...SICILY), {});
+      const port = them.buildUnit(
+        UnitType.Port,
+        landNear(them, 2078, 616, (t) => game.isOceanShore(t)),
+        {},
+      );
+      const said = vi.spyOn(game, "displayMessage");
+      const report = () => {
+        const call = said.mock.calls
+          .filter(([key]) => key === "events_display.salvo_report")
+          .pop();
+        return countHits(hitsFromText(String(call?.[4]?.hits)));
+      };
+      port.increaseLevel();
+      executeTicks(game, 2);
+      game.addExecution(new CoastalStrikeExecution(me, city.tile()));
+      let guard = 0;
+      const spared = () => ![city, port].some((b) => b.isUnderConstruction());
+      while (spared() && guard++ < 200) executeTicks(game, 1);
+      // Saved while missiles are still in the air, with one building hit.
+      expect(me.units(UnitType.CruiseMissile).length).toBeGreaterThan(0);
+      await expectSnapshotRoundTrip(game, WORLD, 10);
+      executeTicks(game, 60);
+      expect(report()).toEqual({ stopped: 1, broken: 1, razed: 0 });
+      executeTicks(game, STRIKE_KNOCKOUT_TICKS + STRIKE_SHELTER_TICKS + 10);
+      game.addExecution(new CoastalStrikeExecution(me, city.tile()));
+      executeTicks(game, SALVO_NOTICE_TICKS + 60);
+      expect(port.isActive()).toBe(false);
+      expect(report()).toEqual({ stopped: 1, broken: 0, razed: 1 });
     });
 
     test("a coastal battery nearby keeps buildings standing", () => {
