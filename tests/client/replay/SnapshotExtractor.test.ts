@@ -11,6 +11,7 @@ import {
   ErrorUpdate,
   GameUpdateViewData,
 } from "@sovnation/engine-api/game/GameUpdates";
+import type { StampedIntent } from "@sovnation/engine-api/Schemas";
 import { NationExecution } from "@sovnation/engine/execution/NationExecution";
 import { SpawnTimerExecution } from "@sovnation/engine/execution/SpawnTimerExecution";
 import { TribeExecution } from "@sovnation/engine/execution/TribeExecution";
@@ -430,15 +431,29 @@ describe("SnapshotExtractor", () => {
       gameMode: GameMode.FFA,
       gameType: GameType.Public,
       bots: 2,
+      spawnImmunityDuration: 0,
     });
 
+    const attack = (
+      clientID: string,
+      targetID: string | null,
+    ): StampedIntent => ({
+      type: "attack",
+      clientID,
+      targetID,
+      troops: 1_000_000,
+    });
     const { record } = await playAndArchive({
       gameID: "DEAD0001",
       config: gameConfig,
       players: [p1, p2, p3],
-      ticks: 210,
+      ticks: 460,
       intents: (game, t) => {
-        // Spawn p1 and p2 during spawn phase, but do not spawn p3 so p3 is eliminated
+        // p3 starts against p1, sends every soldier away, and p1 walks in.
+        const id = (c: string) => game.playerByClientID(c)!.id();
+        if (t === 4) return [spawnOnLand(game, "client003", 100_000)];
+        if (t === 303) return [attack("client003", null)];
+        if (t === 306) return [attack("client001", id("client003"))];
         if (t === 2) {
           return [
             spawnOnLand(game, "client001", 100_000),
@@ -449,10 +464,10 @@ describe("SnapshotExtractor", () => {
       },
     });
 
-    // Extract snapshot at tick 205 (post spawn phase), taking over p1
+    // Extract snapshot at tick 455 (p3 is out), taking over p1
     const result = await extractSnapshotFromRecord({
       record,
-      targetTick: 205,
+      targetTick: 455,
       chosenPlayerID: "client001",
       localClientID: "LOCAL_CHOSEN",
       difficulty: Difficulty.Medium,

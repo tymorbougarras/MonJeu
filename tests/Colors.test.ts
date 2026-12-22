@@ -8,7 +8,8 @@ import {
   ColorAllocator,
   selectDistinctColorIndex,
 } from "../src/client/theme/ColorAllocator";
-import { SettingsTheme } from "../src/client/theme/ThemeProvider";
+import { flagTones } from "../src/client/theme/SovTones";
+import { SettingsTheme, twinTones } from "../src/client/theme/ThemeProvider";
 import type { PlayerView } from "../src/client/view/PlayerView";
 
 extend([labPlugin, lchPlugin]);
@@ -231,6 +232,7 @@ describe("human colour pinned away from neighbours", () => {
     team: () => null,
     type: () => PlayerType.Human,
     id: () => "me",
+    clientID: () => "me",
     cosmetics: {},
   } as unknown as PlayerView;
 
@@ -250,5 +252,54 @@ describe("human colour pinned away from neighbours", () => {
     const before = theme.territoryColor(human);
     expect(theme.pinHumanColor(human.id(), [colord("#ff0000")])).toBe(false);
     expect(theme.territoryColor(human).isEqual(before)).toBe(true);
+  });
+});
+
+// Two friends playing France looked like one country on the map.
+describe("humans sharing a country", () => {
+  const player = (clientID: string, flag?: string) => ({
+    clientID,
+    cosmetics: flag === undefined ? undefined : { flag: `/flags/${flag}.svg` },
+  });
+
+  test("the first keeps its colours, the others get clear ones", () => {
+    const roster = [
+      player("a", "fr"),
+      player("b", "fr"),
+      player("c", "tn"),
+      player("d", "fr"),
+      player("e"),
+    ];
+    const twins = twinTones(roster);
+    expect([...twins.keys()]).toEqual(["b", "d"]);
+    const all = [
+      flagTones("/flags/fr.svg")!.primary,
+      flagTones("/flags/tn.svg")!.primary,
+      twins.get("b")!.primary,
+      twins.get("d")!.primary,
+    ];
+    all.forEach((x, i) =>
+      all.slice(i + 1).forEach((y) => expect(x.delta(y)).toBeGreaterThan(0.1)),
+    );
+    // The same roster gives the same colours on every PC.
+    expect(twinTones(roster)).toEqual(twins);
+  });
+
+  test("the theme draws a twin's land and borders in its own pair", () => {
+    const theme = new SettingsTheme(createThemeSettings("default"));
+    theme.twins = twinTones([player("a", "fr"), player("b", "fr")]);
+    const view = (id: string) =>
+      ({
+        team: () => null,
+        type: () => PlayerType.Human,
+        id: () => id,
+        clientID: () => id,
+        cosmetics: { flag: "/flags/fr.svg" },
+      }) as unknown as PlayerView;
+    const france = flagTones("/flags/fr.svg")!;
+    const twin = theme.twins.get("b")!;
+    expect(theme.territoryColor(view("a"))).toBe(france.primary);
+    expect(theme.territoryColor(view("b"))).toBe(twin.primary);
+    expect(theme.secondaryColor(view("b"))).toBe(twin.secondary);
   });
 });

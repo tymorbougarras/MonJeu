@@ -108,13 +108,14 @@ export function nationSpots(except?: string): Spot[] {
 
 /**
  * Whether the player is choosing where to start and the start card helps
- * them: a solo game on the Earth at its full size (the spots are its own).
+ * them: a solo or private game on the Earth at its full size (the spots are
+ * its own).
  */
 export function choosingStart(game: GameView): boolean {
   const rules = game.config().gameConfig();
   return (
     game.inSpawnPhase() &&
-    rules.gameType === GameType.Singleplayer &&
+    rules.gameType !== GameType.Public &&
     rules.gameMap === GameMapType.World4000 &&
     rules.gameMapSize === GameMapSize.Normal &&
     rules.tutorial !== true &&

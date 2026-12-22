@@ -212,6 +212,7 @@ async function onMessage(e: MessageEvent<MainThreadMessage>) {
             sendMessage({
               type: "initialized",
               id: message.id,
+              turnsPlayed: gr.game.ticks(),
             } as InitializedMessage);
             return gr;
           },

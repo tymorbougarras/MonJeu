@@ -92,6 +92,7 @@ export async function readSnapshotHeader(
 export class WorkerClient {
   private worker: Worker | null = null;
   private isInitialized = false;
+  private _turnsPlayed = 0;
   private messageHandlers: Map<string, (message: WorkerMessage) => void>;
   private gameUpdateCallback?: (
     update: GameUpdateViewData | ErrorUpdate,
@@ -171,6 +172,7 @@ export class WorkerClient {
       this.messageHandlers.set(messageId, (message) => {
         if (message.type === "initialized") {
           this.isInitialized = true;
+          this._turnsPlayed = message.turnsPlayed;
           resolve();
         } else if (message.type === "init_error") {
           // No game will own this client, so nothing would stop the worker.
@@ -197,6 +199,11 @@ export class WorkerClient {
         }
       }, 60000);
     });
+  }
+
+  /** The turns the game had already played when it was initialized. */
+  turnsPlayed(): number {
+    return this._turnsPlayed;
   }
 
   start(gameUpdate: (gu: GameUpdateViewData | ErrorUpdate) => void) {

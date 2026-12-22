@@ -435,6 +435,7 @@ export class GameRightSidebar extends LitElement implements Controller {
           class=${`w-fit flex flex-row items-center gap-2 sm:gap-3 py-2 px-2 sm:px-3 hud-panel rounded-bl-lg transition-transform duration-160 ease-out motion-reduce:transition-none transform text-white ${shouldFlashSidebar ? "game-end-timer-sidebar-flash" : ""} ${
             this._isVisible ? "translate-x-0" : "translate-x-full"
           }`}
+          ?data-crowded=${this.isLobbyCreator && this.isPrivateLobby}
           @contextmenu=${(e: Event) => e.preventDefault()}
         >
           <!-- In-game time -->
