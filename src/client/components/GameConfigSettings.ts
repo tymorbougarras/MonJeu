@@ -409,17 +409,10 @@ export class GameConfigSettings extends LitElement {
         @input=${this.handleMapSearchInput}
         class="w-48 px-3 py-1.5 pl-8 pr-7 rounded-lg text-sm bg-transparent border border-white/10 text-white placeholder-white/40 focus:outline-none focus:border-malibu-blue/50 transition-all"
       />
-      <svg
+      <of-icon
+        name="search"
         class="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-white/40"
-        viewBox="0 0 20 20"
-        fill="currentColor"
-      >
-        <path
-          fill-rule="evenodd"
-          d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z"
-          clip-rule="evenodd"
-        />
-      </svg>
+      ></of-icon>
       ${
         this.mapSearchQuery
           ? html`<button
@@ -427,11 +420,7 @@ export class GameConfigSettings extends LitElement {
               @click=${this.clearMapSearch}
               class="absolute right-2 top-1/2 -translate-y-1/2 w-5 h-5 flex items-center justify-center rounded-full text-white/40 hover:text-white hover:bg-white/10 transition-all"
             >
-              <svg class="w-3 h-3" viewBox="0 0 20 20" fill="currentColor">
-                <path
-                  d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z"
-                />
-              </svg>
+              <of-icon name="close" class="w-3 h-3"></of-icon>
             </button>`
           : null
       }

@@ -158,6 +158,15 @@ def _(k):
     k.dot(one, turn(one, 180))
 
 
+@ui("day-night")
+def _(k):
+    # The sun, and the night that follows it.
+    w = k.w * 0.9
+    k.dot(circ(17, 17, 7.8), *(line_at(17, 17, 12.6, 15.6, a, w) for a in (-36, -81, -126, -171, 144, 108)))
+    night = circ(32, 32, 14.2) - circ(25, 25, 11.6)
+    k.dot(soft(night, 1), gap=2.4)
+
+
 @ui("seasons")
 def _(k):
     # Half a sun, half a snowflake.
@@ -678,6 +687,39 @@ def _(k):
     k.cut(circ(16.8, 19, 3), circ(31.2, 19, 3), arc(24, 24, 10.4, 25, 155, 3.6 if k.solid else k.w * 0.9))
 
 
+def face(k, mouth: str, brows: str = "", eyes: float = 19):
+    """What a country thinks of you, at 16 px: one disc, one mouth."""
+    w = 3.8 if k.solid else k.w * 0.92
+    k.body(circ(24, 24, 21))
+    k.cut(circ(16.6, eyes, 3), circ(31.4, eyes, 3), line(mouth, w))
+    if brows:
+        k.cut(line(brows, w * 0.86))
+
+
+@ui("face-friendly")
+def _(k):
+    face(k, "M14.6 27.6 C17.6 35.2 30.4 35.2 33.4 27.6")
+
+
+@ui("face-wary")
+def _(k):
+    face(k, "M15.6 32.4 L32.4 29")
+
+
+@ui("face-hostile")
+def _(k):
+    face(k, "M15.4 34.6 C18.6 28 29.4 28 32.6 34.6", "M12.6 13.6 L20.4 17 M35.4 13.6 L27.6 17", 22)
+
+
+@ui("offline")
+def _(k):
+    # The waves of a connection, struck out.
+    waves_ = join(arc(24, 38, 28.6, 222, 318, k.w), arc(24, 38, 17.4, 222, 318, k.w), circ(24, 36.4, 4.6))
+    bar = line("M7 7 L41 41", k.w)
+    k.dot(waves_)
+    k.dot(bar, gap=3)
+
+
 @ui("eye")
 def _(k):
     k.body(path("M2.4 24 C8 14 15.4 9 24 9 C32.6 9 40 14 45.6 24 C40 34 32.6 39 24 39 C15.4 39 8 34 2.4 24 Z"))
@@ -1166,6 +1208,20 @@ def _(k):
     k.cut(rr(21.8, 17.4, 4.4, 13.4, 2.2), circ(24, 36, 2.7))
 
 
+# The old screens (statistics, history of games) still ask for these files.
+OLD_FILES = {
+    "SoldierIconAquarius": ("sov/troops", "#40a8f8"),
+    "CityIcon": ("sov/city", "#000"),
+    "DestroyerIconWhite": ("sov/warship", "#fff"),
+    "GoldCoinIcon": ("ui/atlas/coins", "#f0b429"),
+    "MedalIconWhite": ("ui/atlas/medal", "#fff"),
+    "TradeShipIconWhite": ("ui/atlas/trade-ship", "#fff"),
+    "LeaderboardIconRegularWhite": ("ui/atlas/ranking", "#fff"),
+    "LinkIconWhite": ("ui/atlas/link", "#fff"),
+    "ReplayRegularIconWhite": ("ui/atlas/replay", "#fff"),
+}
+
+
 def main() -> None:
     only = sys.argv[2:] if len(sys.argv) > 2 else None
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else OUT
@@ -1185,6 +1241,11 @@ def main() -> None:
             write(folder, name, k)
             if hand == "bold":
                 print(report(name, k.ink))
+    if out == OUT:
+        images = ROOT / "resources/images"
+        for old, (new, colour) in OLD_FILES.items():
+            drawing = (images / f"{new}.svg").read_text()
+            (images / f"{old}.svg").write_text(drawing.replace('fill="#fff"', f'fill="{colour}"'))
 
 
 if __name__ == "__main__":

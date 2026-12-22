@@ -1,3 +1,4 @@
+import "../OfIcon";
 import {
   CustomGameMap,
   Difficulty,
@@ -194,16 +195,12 @@ export class MapPicker extends LitElement {
         <span
           class="flex items-center gap-3 text-sm font-bold text-white uppercase tracking-wider"
         >
-          <svg
+          <of-icon
+            name="chevron-right"
             class="w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
               expanded ? "rotate-90" : ""
             }"
-            viewBox="0 0 12 12"
-            fill="currentColor"
-            aria-hidden="true"
-          >
-            <path d="M4 2l5 4-5 4z" />
-          </svg>
+          ></of-icon>
           ${translateText(`map_categories.${categoryKey}`)}
         </span>
         <span class="text-xs font-bold text-white/40">${mapList.length}</span>
@@ -256,16 +253,12 @@ export class MapPicker extends LitElement {
         @click=${() => this.toggleExpandAll()}
         class="h-full flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold uppercase tracking-wider text-white/60 hover:text-white transition-all active:scale-95"
       >
-        <svg
+        <of-icon
+          name="chevron-down"
           class="w-3 h-3 shrink-0 transition-transform duration-200 ${
             anyExpanded ? "rotate-180" : ""
           }"
-          viewBox="0 0 12 12"
-          fill="currentColor"
-          aria-hidden="true"
-        >
-          <path d="M2 4l4 5 4-5z" />
-        </svg>
+        ></of-icon>
         <span class="hidden sm:inline">
           ${
             anyExpanded
@@ -328,17 +321,7 @@ export class MapPicker extends LitElement {
       return html`<div
         class="w-full flex flex-col items-center justify-center gap-3 py-12 px-4 text-center rounded-xl border border-dashed border-white/10 bg-black/20"
       >
-        <svg
-          class="w-8 h-8 text-white/30"
-          viewBox="0 0 20 20"
-          fill="currentColor"
-        >
-          <path
-            fill-rule="evenodd"
-            d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z"
-            clip-rule="evenodd"
-          />
-        </svg>
+        <of-icon name="search" class="w-8 h-8 text-white/30"></of-icon>
         <p class="text-sm text-white/50 leading-relaxed max-w-xs">
           ${translateText("map_component.no_results")}
         </p>
