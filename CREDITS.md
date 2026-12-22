@@ -190,6 +190,11 @@ Public Domain
 FFA rating model by [OFstats](https://ofstats.io/leaderboard/how-it-works) (MIT, © 2026 Klaudiusz Dembler; the model's code runs in the API, not in this repository).  
 Rank emblems in `resources/images/ffa-tiers/` by [OFstats](https://ofstats.io), licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
+## Sounds
+
+Every sound and piece of music in `resources/sounds/sov/` was made for SovNation by the scripts in `scripts/sovnation/sound/`.  
+Their instruments (harp, horns, strings, timpani…) are played from [FluidR3 GM](https://github.com/FluidSynth/fluidsynth/wiki/SoundFont), a SoundFont by Frank Wen (MIT, © 2000-2002, 2008 Frank Wen). The rest is synthesised.
+
 ## Icons
 
 ### [Phosphor Icons](https://phosphoricons.com)

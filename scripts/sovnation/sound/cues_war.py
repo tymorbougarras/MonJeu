@@ -216,6 +216,39 @@ def sea_launch(rng, i):
     return reverb(wide(y, rng, 0.45), "field", 0.14)
 
 
+# ------------------------------------------------------------ the EMP missile
+# The smallest of all, and the most frequent: nothing here rumbles for long.
+
+# From the blow to the flash, seconds, as the effects draw it.
+EMP_SPARK = 0.22
+
+
+@cue("emp-launch", -26, F, variants=2, mono=True)
+def emp_launch(rng, i):
+    """A spring lets go, a thin breath climbs away."""
+    d = 0.95
+    p = 1 + 0.07 * i
+    air = sweep(pink(d, rng), ramp([(0, 500), (0.35, 1900 * p), (d, 900)], d, True), 1.2, "bp") * env([(0, 0), (0.05, 1), (d, 0)], d, 2.6)
+    return bal(d, (click(0.02, 500, 2400, rng), 0, 0.5), (thump(170 * p, 0.12, rng), 0.004, 0.45), (norm(air), 0.02, 0.7))
+
+
+@cue("emp-hit", -21.5, F, variants=2)
+def emp_hit(rng, i):
+    """Still a missile: a short dull blow in the ground, the earth it throws
+    up and that falls back. No fire. Then the spark, and the current that runs
+    over everything and lets go."""
+    d = 2.1
+    p = 1 + 0.05 * i
+    blow = lp(blast(rng, 0.9, 0.14, 0.35, 78 * p, 300, 0.4), 1500)
+    dust = bp(pink(1.5, rng), 260, 1500) * env([(0, 0), (0.05, 1), (1.5, 0)], 1.5, 3)
+    earth = crackle(1.4, rng, 46, 260, 1700, ([0, 0.18, 0.5, 1.4], [0.1, 1, 0.7, 0.02]), (0.01, 0.04))
+    f = ramp([(0, 220), (0.12, 164), (1.4, 104)], 1.4, True)
+    hum = harmonics(f, [1, 0.7, 0.55, 0.3, 0.24, 0.12, 0.1], 1.4) * (0.72 + 0.28 * np.sin(2 * np.pi * 27 * T(1.4))) * env([(0, 0), (0.02, 1), (0.5, 0.5), (1.4, 0)], 1.4, 2)
+    arc = crackle(0.9, rng, 120, 900, 4200, ([0, 0.25, 0.9], [1, 0.45, 0.02]), (0.003, 0.014))
+    x = bal(d, (blow, 0, 1.0), (wide(norm(dust), rng, 0.7), 0.02, 0.42), (wide(norm(earth), rng, 0.9), 0.1, 0.4), (lp(norm(hum), 1500), EMP_SPARK, 0.46), (norm(arc), EMP_SPARK, 0.3), (glass(1244.5 * p, rng, 0.8, 0.4, 0.2), EMP_SPARK, 0.12))
+    return reverb(x, "field", 0.15)
+
+
 # --------------------------------------------------------------- the sea
 
 
