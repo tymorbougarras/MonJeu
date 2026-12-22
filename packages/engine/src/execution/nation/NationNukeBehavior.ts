@@ -248,6 +248,8 @@ export class NationNukeBehavior {
     ) {
       return;
     }
+    // None can leave: every spot would look like one no bomb is worth
+    if (silos.every((s) => s.isUnderConstruction() || s.isInCooldown())) return;
 
     const saving = this.isSavingForMirv();
     const incoming = incomingNukes(this.game);
@@ -353,14 +355,12 @@ export class NationNukeBehavior {
     return load >= FFA_NUKES_AT_ONCE[difficulty];
   }
 
-  /** FFA: whether a salvo of `bombs` is more than a person should get at once. */
-  private tooMuchAtOnce(target: Player, bombs: number): boolean {
+  /** FFA: the most bombs a person should get at once. */
+  private mostAtOnce(target: Player): number {
     const { difficulty, gameMode } = this.game.config().gameConfig();
-    return (
-      gameMode !== GameMode.Team &&
-      target.type() === PlayerType.Human &&
-      bombs > FFA_NUKES_AT_ONCE[difficulty]
-    );
+    return gameMode !== GameMode.Team && target.type() === PlayerType.Human
+      ? FFA_NUKES_AT_ONCE[difficulty]
+      : Infinity;
   }
 
   /** Launches our best nuke at the best spot on target and returns its type; null if no spot is worth any of nukeTypes. */
@@ -1360,9 +1360,9 @@ export class NationNukeBehavior {
       nukeTarget,
       incoming,
       budget,
+      this.mostAtOnce(nukeTarget),
     );
     if (salvo !== null) {
-      if (this.tooMuchAtOnce(nukeTarget, salvo.waitTicks.length)) return;
       for (const waitTicks of salvo.waitTicks) {
         this.sendNuke(
           salvo.targetTile,

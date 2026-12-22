@@ -15,6 +15,7 @@ import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { MissileSiloExecution } from "@sovnation/engine/execution/MissileSiloExecution";
 import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";
 import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
+import { NationEmp } from "@sovnation/engine/execution/nation/NationEmp";
 import { NationNukeBehavior } from "@sovnation/engine/execution/nation/NationNukeBehavior";
 import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NukeFund } from "@sovnation/engine/execution/nation/NationUtils";
@@ -419,4 +420,101 @@ describe("NationNukeBehavior - maybeDestroyEnemySam", () => {
       expect(upgraded).toEqual(expectUpgrade ? [protectedSilo.id()] : []);
     },
   );
+
+  /** What the nation orders in FFA against a launcher at each of `sams`, over a few seeds. */
+  async function answerTo(
+    difficulty: Difficulty,
+    sams: [number, number][],
+    silos: { level: number; reloading: number }[],
+  ) {
+    const game = await setup(
+      "big_plains",
+      { difficulty, disabledUnits: [UnitType.HydrogenBomb] },
+      [
+        new PlayerInfo("nation", PlayerType.Nation, null, "nation_id"),
+        new PlayerInfo("human", PlayerType.Human, null, "human_id"),
+      ],
+      undefined,
+      RealNukeRadiusConfig,
+    );
+    const nation = game.player("nation_id");
+    const human = game.player("human_id");
+    conquerRect(game, nation, 0, 0, 40, 15);
+    silos.forEach(({ level, reloading }, i) => {
+      const silo = nation.buildUnit(
+        UnitType.MissileSilo,
+        game.ref(5 + 15 * i, 5),
+        {},
+      );
+      silo.placeAtLevel(level);
+      for (let l = 0; l < reloading; l++) silo.launch();
+    });
+    // More than a MIRV costs, so it isn't saving up for one
+    nation.addGold(50_000_000n);
+    // Too small for a blast that hits nothing else, on Easy
+    for (const [x, y] of sams) {
+      conquerRect(game, human, x - 10, y - 10, x + 10, y + 10);
+      human.buildUnit(UnitType.SAMLauncher, game.ref(x, y), {});
+    }
+    nation.updateRelation(human, -100);
+    const emp = new NationEmp(new PseudoRandom(1), game, nation, null);
+    const openSky = vi.spyOn(emp, "openSky");
+    const spy = vi.spyOn(game, "addExecution").mockImplementation(() => {});
+    for (let seed = 1; seed <= 60; seed++) {
+      nukeBehavior(game, nation, null, seed).maybeSendNuke(emp);
+    }
+    const orders = spy.mock.calls.flat();
+    return {
+      opened: openSky.mock.calls.length > 0,
+      upgrades: orders.filter((e) => e instanceof UpgradeStructureExecution)
+        .length,
+      bombs: orders.flatMap((e) =>
+        e instanceof NukeExecution ? [game.x(e["dst"])] : [],
+      ),
+    };
+  }
+
+  it.each([
+    ["none", 0, true, true],
+    ["one", 1, false, true],
+    ["all", 2, false, false],
+  ])(
+    "with %s of its silos reloading, buys no level and opens no sky it can't use",
+    async (_, reloading, salvo, opened) => {
+      const answer = await answerTo(
+        Difficulty.Impossible,
+        [[150, 150]],
+        [0, 1].map((i) => ({ level: 1, reloading: i < reloading ? 1 : 0 })),
+      );
+      expect(answer.upgrades).toBe(0);
+      expect(answer.bombs.length > 0).toBe(salvo);
+      expect(answer.opened).toBe(opened);
+    },
+  );
+
+  it("Easy buys no silo level for a salvo a person never gets", async () => {
+    const answer = await answerTo(
+      Difficulty.Easy,
+      [[150, 150]],
+      [{ level: 1, reloading: 0 }],
+    );
+    expect(answer.upgrades).toBe(0);
+    expect(answer.bombs).toHaveLength(0);
+  });
+
+  it("Medium goes for a person's lone launcher when a cluster takes more bombs than it may send", async () => {
+    // Three launchers over one another take four bombs, one more than it may send
+    const cluster: [number, number][] = [
+      [170, 60],
+      [180, 60],
+      [175, 70],
+    ];
+    const answer = await answerTo(
+      Difficulty.Medium,
+      [...cluster, [60, 170]],
+      [{ level: 5, reloading: 0 }],
+    );
+    expect(new Set(answer.bombs)).toEqual(new Set([60]));
+    expect(answer.upgrades).toBe(0);
+  });
 });
