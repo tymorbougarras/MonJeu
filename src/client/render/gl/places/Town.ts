@@ -335,7 +335,7 @@ export class Town implements Place {
     let joins = false;
     for (const c of [...claims.hits(end), ...claims.hits(mid)]) {
       if (c.bundle === this.ground && tip.steps === 0) continue;
-      if (tip.from.includes(c.bundle)) continue;
+      if (tip.from.includes(c.bundle) || c.held === Held.Wild) continue;
       if (c.held !== Held.Street) return "shut";
       joins = true;
     }

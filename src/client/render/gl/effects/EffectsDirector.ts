@@ -54,6 +54,7 @@ import {
   empLaunch,
   empLeft,
   empOver,
+  empShotDown,
   empTrail,
 } from "./emp";
 import {
@@ -489,6 +490,9 @@ export class EffectsDirector {
   // ---------------------------------------------------------------- deaths
 
   deaths(dead: readonly DeadUnitFx[]): void {
+    const smallCatch = dead.some(
+      (d) => d.unitType === UT_EMP_MISSILE && !d.reachedTarget,
+    );
     for (const d of dead) {
       const x = (d.pos % this.mapW) + 0.5;
       const y = Math.floor(d.pos / this.mapW) + 0.5;
@@ -498,7 +502,7 @@ export class EffectsDirector {
       }
       const wide =
         d.unitType === UT_TRANSPORT_PLANE ? BEACON : (reach ?? 6) * 2.5;
-      if (this.sees(x, y, wide)) this.death(d, x, y, reach);
+      if (this.sees(x, y, wide)) this.death(d, x, y, reach, smallCatch);
     }
   }
 
@@ -507,6 +511,7 @@ export class EffectsDirector {
     x: number,
     y: number,
     reach: number | undefined,
+    smallCatch: boolean,
   ): void {
     const k = this.kitchen;
     const heading = d.heading ?? 0;
@@ -537,10 +542,11 @@ export class EffectsDirector {
         return;
       case UT_EMP_MISSILE:
         if (d.reachedTarget) empImpact(k, x, y, heading, this.goesDark(d.pos));
-        else shotDown(k, x, y, 3.2);
+        else empShotDown(k, x, y);
         return;
       case UT_SAM_MISSILE:
-        shotDown(k, x, y, 4.5);
+        // A small missile makes a small bang of its own: nothing to add.
+        if (!smallCatch) shotDown(k, x, y, 4.5);
         return;
       case UT_SHELL:
         if (d.reachedTarget && this.close) {

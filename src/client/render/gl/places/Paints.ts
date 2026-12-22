@@ -2,6 +2,7 @@
 
 import { PLACE_MATERIALS } from "./PlaceAtlas";
 import { type Rgb8, STYLES } from "./Styles";
+import { WAYS } from "./Ways";
 
 const PLAIN: Readonly<Record<string, Rgb8>> = {
   nothing: [0, 0, 0],
@@ -51,6 +52,7 @@ const PLAIN: Readonly<Record<string, Rgb8>> = {
   navy: [48, 76, 128],
   olive: [118, 126, 78],
   olive2: [160, 154, 104],
+  bloom: [236, 126, 170],
 };
 /** These let a little through. */
 const THIN: Readonly<Record<string, number>> = { smoke: 150, soot: 150 };
@@ -61,7 +63,9 @@ export function paintsOf(): Uint8Array {
   const out = new Uint8Array(wide * STYLES.length * 4);
   STYLES.forEach((style, r) => {
     PLACE_MATERIALS.forEach((name, m) => {
-      const c = style.paint[name] ?? PLAIN[name];
+      const { line, verge } = WAYS[style.name];
+      const own = { line, verge, ...style.paint };
+      const c = (own as Record<string, Rgb8 | undefined>)[name] ?? PLAIN[name];
       if (c === undefined) throw new Error(`No paint for ${name}`);
       out.set([...c, THIN[name] ?? 255], (r * wide + m) * 4);
     });

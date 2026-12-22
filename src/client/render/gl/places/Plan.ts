@@ -34,6 +34,11 @@ export interface Land {
   taken(x: number, y: number): boolean;
   /** Number of its style (Styles.ts). */
   styleAt(x: number, y: number): number;
+  /**
+   * 0..31: how high the land is (hills from 10, mountains from 20), how far
+   * out the sea.
+   */
+  heightAt(x: number, y: number): number;
 }
 
 /** How something looks because of what happens to its building. */
@@ -62,6 +67,21 @@ export interface Thing {
   born: number;
   /** When it begins to sink, 0 while it stands. */
   gone: number;
+  /** Nobody's work: it stands on nobody's land and on the water too. */
+  wild?: boolean;
+  /** Wanders round its place, this many times ROAM pixels away at most. */
+  roam?: number;
+  /** Seen for a moment, then not for a while. */
+  rare?: boolean;
+  spare?: Spare;
+}
+
+/** What the map does without on a PC that can't keep up. */
+export const enum Spare {
+  /** Left out at the lowest quality. */
+  Late = 1,
+  /** Left out at the middle one already. */
+  Early = 2,
 }
 
 /** Ground laid under them. The numbers are ground.frag.glsl's. */
@@ -83,6 +103,10 @@ export const enum Ground {
   Forest = 9,
   Rubble = 10,
   RunwayUp = 11,
+  /** A pond with a rim of sand. */
+  Pond = 12,
+  /** Rows of flowers. */
+  Bloom = 13,
 }
 
 /** How a street is dressed. */
@@ -96,17 +120,73 @@ export const enum Dress {
   Ruts = 3,
 }
 
+/** How far a wood goes. */
+export const enum Wood {
+  /** As far as its patch. */
+  Alone = 0,
+  /** Over its whole glade, up to the woods of the next ones. */
+  Joined = 1,
+}
+
 export interface Patch extends Rect {
   kind: Ground;
   material: number;
   /** Pixels across, for streets. */
   wide: number;
-  /** For fields, how they are cut (Lay). */
-  dress: Dress | Lay;
+  /** For fields, how they are cut (Lay), for woods how far they go. */
+  dress: Dress | Lay | Wood;
   /** The only country it shows on, 0 all of them. */
   only: number;
   seed: number;
   style: number;
+  least: number;
+  born: number;
+  gone: number;
+  /** Lies on nobody's land too. */
+  wild?: boolean;
+  spare?: Spare;
+}
+
+/** The numbers are road.frag.glsl's. */
+export const enum SpanKind {
+  Road = 0,
+  /** A road over water. */
+  Bridge = 1,
+  /** A cable hanging between its two ends. */
+  Wire = 2,
+}
+
+/** How great a road is. */
+export const enum Grade {
+  None = -1,
+  Track = 0,
+  Road = 1,
+  Highway = 2,
+}
+
+/** A straight piece of road, or a wire, from one point to another. */
+export interface Span {
+  kind: SpanKind;
+  ax: number;
+  ay: number;
+  bx: number;
+  by: number;
+  /** How its two ends are cut, radians: half the way to the next piece. */
+  cutA: number;
+  cutB: number;
+  /** How far its road has come at its first end, pixels. */
+  along: number;
+  grade: Grade;
+  /** Pixels across. */
+  wide: number;
+  material: number;
+  style: number;
+  /** People drive on the left. */
+  left: boolean;
+  /** Cars on it, 0..15. */
+  busy: number;
+  /** Its road's own number, 0..255. */
+  seed: number;
   least: number;
   born: number;
   gone: number;
@@ -126,6 +206,7 @@ export interface Bundle {
   main: boolean;
   things: Thing[];
   patches: Patch[];
+  spans: Span[];
   claims: Claim[];
   standing: boolean;
 }
@@ -138,13 +219,19 @@ export const enum Held {
   Street = 2,
   House = 3,
   Tree = 4,
+  /** Nobody built it: whoever builds may have the ground. */
+  Wild = 5,
 }
 
 export interface Claim extends Rect {
   held: Held;
   bundle: Bundle;
+  /** Trees or a field: a road may run through it. */
+  soft?: boolean;
 }
 
+/** One step of Thing.roam, atlas pixels. */
+export const ROAM = 4;
 const BUCKET = 32;
 const ROW = 4096;
 
@@ -184,9 +271,11 @@ export class Claims {
     return out;
   }
 
-  /** Nobody but `but` holds any of it. */
+  /** Nobody but `but` has built on any of it. */
   free(rect: Rect, but: Bundle | null = null): boolean {
-    return this.hits(rect).every((c) => c.bundle === but);
+    return this.hits(rect).every(
+      (c) => c.bundle === but || c.held === Held.Wild,
+    );
   }
 
   private each(r: Rect, f: (key: number) => void): void {
@@ -238,7 +327,15 @@ export interface Rank {
 }
 
 export function bundleOf(site: number, main = false): Bundle {
-  return { site, main, things: [], patches: [], claims: [], standing: false };
+  return {
+    site,
+    main,
+    things: [],
+    patches: [],
+    spans: [],
+    claims: [],
+    standing: false,
+  };
 }
 
 /** All of it dry land; `owner`'s, if one is given; clear of rails or not. */
