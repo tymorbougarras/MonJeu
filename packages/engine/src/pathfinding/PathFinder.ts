@@ -49,24 +49,28 @@ const _waterChainCache = new WeakMap<
 function buildWaterChain(game: Game): PathFinder<TileRef> {
   const hpa = game.miniWaterHPA();
   const graph = game.miniWaterGraph();
-  const miniMap = game.miniMap();
+  // SovNation: the seas as they are today, ice included. The ice comes and
+  // goes under this chain's feet: nothing in it keeps answers.
+  const seas = game.seaMap();
+  const miniSeas = game.seaMiniMap();
 
   if (!hpa || !graph || graph.nodeCount < 100) {
-    const simple = new AStarWater(miniMap);
+    const simple = new AStarWater(miniSeas);
     return PathFinderBuilder.create(simple)
-      .wrap((pf) => new ShoreCoercingTransformer(pf, miniMap))
-      .wrap((pf) => new MiniMapTransformer(pf, game.map(), miniMap))
-      .wrap((pf) => new OpenWaterTransformer(pf, game.map()))
+      .wrap((pf) => new ShoreCoercingTransformer(pf, miniSeas))
+      .wrap((pf) => new MiniMapTransformer(pf, seas, miniSeas))
+      .wrap((pf) => new OpenWaterTransformer(pf, seas))
       .build();
   }
 
-  const componentCheckFn = (t: TileRef) => graph.getComponentId(t);
+  const componentCheckFn = (t: TileRef) =>
+    game.miniWaterGraph()!.getComponentId(t);
   return PathFinderBuilder.create(hpa)
     .wrap((pf) => new ComponentCheckTransformer(pf, componentCheckFn))
-    .wrap((pf) => new SmoothingWaterTransformer(pf, miniMap))
-    .wrap((pf) => new ShoreCoercingTransformer(pf, miniMap))
-    .wrap((pf) => new MiniMapTransformer(pf, game.map(), miniMap))
-    .wrap((pf) => new OpenWaterTransformer(pf, game.map()))
+    .wrap((pf) => new SmoothingWaterTransformer(pf, miniSeas))
+    .wrap((pf) => new ShoreCoercingTransformer(pf, miniSeas))
+    .wrap((pf) => new MiniMapTransformer(pf, seas, miniSeas))
+    .wrap((pf) => new OpenWaterTransformer(pf, seas))
     .build();
 }
 
@@ -194,7 +198,7 @@ export class PathFinding {
   static Water(game: Game): SteppingPathFinder<TileRef> {
     return new PathFinderStepper(
       sharedWaterChain(game),
-      tileStepperConfig(game),
+      waterStepperConfig(game),
     );
   }
 
@@ -259,7 +263,7 @@ export class WaterPathFinder implements SteppingPathFinder<TileRef> {
   ) {
     this.stepper = new PathFinderStepper(
       this.detouring(sharedWaterChain(game, _memoized)),
-      tileStepperConfig(game),
+      waterStepperConfig(game),
     );
     this._waterGraphVersion = game.waterGraphVersion();
     this._staggerCountdown = 0;
@@ -279,7 +283,10 @@ export class WaterPathFinder implements SteppingPathFinder<TileRef> {
   /** Spread to use when auto-staggering ship pathfinders */
   static readonly STAGGER_SPREAD = 50;
 
-  /** True if the pathfinder was rebuilt since the last call to `rebuilt`. Resets on read. */
+  /**
+   * True if the pathfinder was rebuilt since the last call to `rebuilt`, or
+   * left its route for another round the ice. Resets on read.
+   */
   get rebuilt(): boolean {
     this.ensureFresh();
     const v = this._rebuilt;
@@ -308,7 +315,7 @@ export class WaterPathFinder implements SteppingPathFinder<TileRef> {
     this._waterGraphVersion = v;
     this.stepper = new PathFinderStepper(
       this.detouring(sharedWaterChain(this.game, this._memoized)),
-      tileStepperConfig(this.game),
+      waterStepperConfig(this.game),
     );
     this._rebuilt = true;
   }
@@ -327,9 +334,14 @@ export class WaterPathFinder implements SteppingPathFinder<TileRef> {
     avoidTollsOf: Player | null = null,
   ): PathResult<TileRef> {
     this.ensureFresh();
-    return this.withTolls(avoidTollsOf, () =>
+    const result = this.withTolls(avoidTollsOf, () =>
       this.stepper.next(from, to, dist),
     );
+    if (this.stepper.turned) {
+      this.stepper.turned = false;
+      this._rebuilt = true;
+    }
+    return result;
   }
 
   /** Runs a one-shot query without changing the path consumed by next(). */
@@ -407,6 +419,14 @@ export class WaterPathFinder implements SteppingPathFinder<TileRef> {
     pf.stepper.setState(s.stepper);
     return pf;
   }
+}
+
+/** SovNation: ships look where they go: the sea may have frozen since. */
+function waterStepperConfig(game: Game): StepperConfig<TileRef> {
+  return {
+    ...tileStepperConfig(game),
+    blocked: (tile) => game.isClosedWater(tile),
+  };
 }
 
 function tileStepperConfig(game: Game): StepperConfig<TileRef> {

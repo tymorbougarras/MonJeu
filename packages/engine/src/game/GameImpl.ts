@@ -211,6 +211,7 @@ export class GameImpl implements Game {
       this._map,
       this.miniGameMap,
       _config.disableNavMesh(),
+      _config.seasonAt(0),
     );
     this._sharedWaterCache = new SharedWaterCache(this);
 
@@ -702,7 +703,10 @@ export class GameImpl implements Game {
       });
     }
     // Flush pending water conversions + throttled graph rebuild
-    const waterChangedTiles = this._waterManager.tick(this._ticks);
+    const waterChangedTiles = this._waterManager.tick(
+      this._ticks,
+      this._config.seasonAt(this._ticks),
+    );
     for (const tile of waterChangedTiles) {
       this.recordTileUpdate(tile);
     }
@@ -1825,6 +1829,24 @@ export class GameImpl implements Game {
   }
   waterGraphVersion(): number {
     return this._waterManager.waterGraphVersion();
+  }
+  seaMap(): GameMap {
+    return this._waterManager.seaMap();
+  }
+  seaMiniMap(): GameMap {
+    return this._waterManager.seaMiniMap();
+  }
+  isClosedWater(tile: TileRef): boolean {
+    return this._waterManager.isClosedWater(tile);
+  }
+  isIcebound(tile: TileRef): boolean {
+    return this._waterManager.isIcebound(tile);
+  }
+  joinedInSummer(a: TileRef, b: TileRef): boolean {
+    return this._waterManager.joinedInSummer(a, b);
+  }
+  closeWater(cells: ReadonlySet<TileRef>): void {
+    this._waterManager.closeWater(cells);
   }
   getWaterComponent(tile: TileRef): number | null {
     return this._waterManager.getWaterComponent(tile);

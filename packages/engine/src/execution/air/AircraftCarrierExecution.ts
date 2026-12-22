@@ -47,6 +47,7 @@ import type {
 import { sameSide } from "../utils/NavalCombat";
 import { launchTile } from "../utils/NavalFormation";
 import { roadsteadOff } from "../utils/Seamanship";
+import { winterStation } from "../utils/Winter";
 import {
   CARRIER_AIR_ZONE,
   CARRIER_FIGHTERS,
@@ -206,8 +207,13 @@ export class AircraftCarrierExecution implements Execution {
     // Hit and sailing home, it gives all its engines have.
     const fleeing = this.refuge !== null && !isCarrierInService(carrier);
     if (!fleeing && ticks % CARRIER_TICKS_PER_TILE !== 0) return;
-    const dst = this.refuge ?? station;
-    if (dst === null || dst === carrier.tile()) return;
+    // SovNation: caught in the ice, its planes still fly.
+    const here = carrier.tile();
+    if (this.mg.isIcebound(here)) return;
+    const dst =
+      this.refuge ??
+      (station === null ? null : winterStation(this.mg, here, station));
+    if (dst === null || dst === here) return;
     const result = this.pathfinder.next(carrier.tile(), dst);
     if (result.status === PathStatus.NEXT) {
       carrier.move(result.node);

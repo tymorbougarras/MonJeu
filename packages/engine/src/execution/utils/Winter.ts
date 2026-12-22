@@ -1,0 +1,44 @@
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
+import { isIce, SEASON_STEP } from "@sovnation/engine-lib/game/Seasons";
+import { Game } from "../../game/Game";
+import { waterClearOf } from "./Seamanship";
+
+/**
+ * SovNation: captains know the calendar. A ship on station leaves waters that
+ * are about to freeze for the nearest that stay open, keeps there for the
+ * winter, and goes back to its station at the thaw. Only what surprises them
+ * catches ships in the ice: a cold wave, a chase too far north, a port they
+ * mend in.
+ */
+
+/** They leave this long before the ice comes (ticks, 50 s). */
+export const FREEZE_LEAD_TICKS = 2 * SEASON_STEP;
+
+/** Whether the water at `tile` is closed to ships, or soon freezes. */
+export function freezesSoon(mg: Game, tile: TileRef): boolean {
+  if (mg.isClosedWater(tile)) return true;
+  const later = mg.config().seasonAt(mg.ticks() + FREEZE_LEAD_TICKS);
+  return later !== null && isIce(mg.map(), tile, later);
+}
+
+/**
+ * Where a ship at `here` keeps station for now: `station` itself, or the
+ * water closest to it that stays open and that the ship can reach. `here`
+ * when there is none: it lies still.
+ */
+export function winterStation(
+  mg: Game,
+  here: TileRef,
+  station: TileRef,
+): TileRef {
+  if (!mg.config().seasons()) return station;
+  const sea = mg.getWaterComponent(here);
+  if (sea === null) return here;
+  if (mg.hasWaterComponent(station, sea) && !freezesSoon(mg, station)) {
+    return station;
+  }
+  const frozen = (tile: TileRef) => freezesSoon(mg, tile);
+  const near = waterClearOf(mg, station, sea, frozen);
+  if (near !== null) return near;
+  return frozen(here) ? (waterClearOf(mg, here, sea, frozen) ?? here) : here;
+}

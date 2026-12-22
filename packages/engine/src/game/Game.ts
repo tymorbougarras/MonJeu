@@ -831,6 +831,22 @@ export interface Game extends GameLike {
   conquerPlayer(conqueror: Player, conquered: Player): void;
   miniWaterHPA(): PathFinder<number> | null;
   miniWaterGraph(): AbstractGraph | null;
+  /**
+   * SovNation: the map as ships know it today: water under ice reads as land
+   * there (SeaChart). map() itself, for whoever looks for a way by water, in
+   * a game without seasons. Read only.
+   */
+  seaMap(): GameMap;
+  /** The same for the half-size map that routes are searched on. */
+  seaMiniMap(): GameMap;
+  /** SovNation: whether `tile` is water that is closed to ships today. */
+  isClosedWater(tile: TileRef): boolean;
+  /** SovNation: whether a ship at `tile` is caught in the ice, with no way out. */
+  isIcebound(tile: TileRef): boolean;
+  /** SovNation: whether ships go from one to the other when nothing is frozen. */
+  joinedInSummer(a: TileRef, b: TileRef): boolean;
+  /** SovNation: closes water to ships besides the winter's ice (WaterManager). */
+  closeWater(cells: ReadonlySet<TileRef>): void;
   getWaterComponent(tile: TileRef): number | null;
   hasWaterComponent(tile: TileRef, component: number): boolean;
   /**
