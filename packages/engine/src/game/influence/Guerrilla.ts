@@ -42,6 +42,8 @@ const HUNT_DENSITY = 2;
 const BROKEN_SHARE = 0.15;
 /** Soldiers a tile they took back starts with, as a share of the average. */
 const HOLD_DENSITY = 0.6;
+/** ... and all of them together, as a share of their country's army. */
+const HOLD_MOST = 0.15;
 /** They hold the pieces they take back for a while (Bridgehead.ts). */
 const MAX_PIECES = 12;
 
@@ -210,19 +212,23 @@ function isTaken(mg: Game, author: Player, tile: TileRef): boolean {
   );
 }
 
-/** Around where `author` lost most lately, or null. */
+/**
+ * Around where `author` lost most lately, or null. Land of a country it has
+ * signed a peace with only counts when nobody else holds any.
+ */
 export function mostLost(mg: Game, author: Player): TileRef | null {
-  let best: TileRef | null = null;
-  let most = 0;
-  for (const square of mg
+  const best: (TileRef | null)[] = [null, null];
+  const most = [0, 0];
+  for (const { tile, tiles } of mg
     .influences()
     .lostLand.squares(author.smallID(), mg.ticks())) {
-    if (square.tiles > most && isTaken(mg, author, square.tile)) {
-      best = square.tile;
-      most = square.tiles;
-    }
+    if (!isTaken(mg, author, tile)) continue;
+    const peace = mg.wars().atPeace(author, mg.owner(tile) as Player) ? 1 : 0;
+    if (tiles <= most[peace]) continue;
+    best[peace] = tile;
+    most[peace] = tiles;
   }
-  return best;
+  return best[0] ?? best[1];
 }
 
 /** Side of the squares soldiers are counted by, as a power of two. */
@@ -297,8 +303,9 @@ function hunt(
     const soldiers = field?.restNear(invader, group.tiles[0], 0) ?? 0;
     // A whole square's worth, however little of it is contested.
     const enough = average * HUNT_DENSITY * 64;
+    // Mercenaries who went home left their land to nobody: no one hunts.
     group.hunted =
-      soldiers >= enough
+      soldiers >= Math.max(1, enough)
         ? group.hunted + LOOK_TICKS
         : Math.max(0, group.hunted - LOOK_TICKS);
     if (group.hunted >= HUNT_TICKS) group.chased = true;
@@ -307,9 +314,14 @@ function hunt(
 
 /** `tiles` are `author`'s again, and stand for a while even if cut off. */
 function takeBack(mg: Game, author: Player, tiles: readonly TileRef[]): void {
-  const density =
-    (author.troops() / Math.max(1, author.numTilesOwned())) * HOLD_DENSITY;
   for (const t of tiles) author.conquer(t);
+  // A country that lost nearly everything has all its army on little land:
+  // the average is the one it has with this land back.
+  const army = author.troops();
+  const density = Math.min(
+    (army / Math.max(1, author.numTilesOwned())) * HOLD_DENSITY,
+    (army * HOLD_MOST) / Math.max(1, tiles.length),
+  );
   const now = mg.ticks();
   const left = new Set(tiles);
   const pieces: TileRef[][] = [];

@@ -8,7 +8,7 @@ import {
   townLevels,
 } from "@sovnation/engine-lib/game/InfluenceRules";
 import { returnTroopsAt } from "../ArmyField";
-import type { Game, Player } from "../Game";
+import type { Attack, Game, Player, Unit } from "../Game";
 import { capitalOf } from "./Cyberattack";
 import { InfluenceRules, say, tell } from "./Influence";
 import type { InfluenceOf } from "./InfluenceBook";
@@ -88,14 +88,41 @@ function levyOf(mg: Game, player: Player): number {
   return Math.floor(fed * LEVY_SHARE);
 }
 
-/** Its soldiers at home, attacking and on boats. */
+/** Whoever of its soldiers isn't at home: attacking, at sea or in the air. */
+function away(player: Player): (Attack | Unit)[] {
+  return [
+    ...player.outgoingAttacks(),
+    ...player.units(UnitType.TransportShip, UnitType.TransportPlane),
+  ];
+}
+
 function armyOf(player: Player): number {
   let army = player.troops();
-  for (const attack of player.outgoingAttacks()) army += attack.troops();
-  for (const boat of player.units(UnitType.TransportShip)) {
-    army += boat.troops();
-  }
+  for (const group of away(player)) army += group.troops();
   return army;
+}
+
+/**
+ * `count` of them lay down their arms, the same share at home and in every
+ * attack, boat and plane: an army that has all left to attack owes its levy
+ * like any other, and leaves nobody's home empty for it.
+ */
+function disband(player: Player, count: number): void {
+  const share = Math.min(1, count / Math.max(1, armyOf(player)));
+  player.removeTroops(player.troops() * share);
+  for (const group of away(player)) {
+    const gone = Math.floor(group.troops() * share);
+    if (gone > 0) group.setTroops(Math.max(1, group.troops() - gone));
+  }
+}
+
+/**
+ * `player` gave `troops` to a friend: they haven't fallen, so just as many
+ * of the levy have to go home.
+ */
+export function levyGaveAway(mg: Game, player: Player, troops: number): void {
+  const levy = mg.influences().find(player.smallID(), "mobilization");
+  if (levy !== null) levy.army = Math.max(0, levy.army - troops);
 }
 
 /** Each town sends its part, up to `share` of the levy so far. */
@@ -132,7 +159,7 @@ function goHome(
   }
   const due = Math.floor(levy.back * share) - levy.home;
   if (due < 1) return;
-  player.removeTroops(due);
+  disband(player, due);
   levy.home += due;
   mg.influences().changed(levy);
 }

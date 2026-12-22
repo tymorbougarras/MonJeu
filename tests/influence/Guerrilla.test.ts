@@ -112,3 +112,45 @@ test("a save in the middle of it goes on the same", async () => {
   w.run(105);
   await expectSameAfterSave(w, LONG);
 });
+
+test("a country that lost nearly everything raises no army out of it", () => {
+  invade(8, 0, 100, 200);
+  // All its soldiers stand on the little it has left.
+  expect(me.numTilesOwned()).toBeLessThan(2_000);
+  w.order(me, "guerrilla", { tile: at(20, 100) });
+  w.run(LONG - 5);
+  const before = me.troops();
+  w.run(10);
+  expect(linesOf(w, me)).toContain("guerrilla_won");
+  expect(me.numTilesOwned()).toBeGreaterThan(2_500);
+  expect(me.troops()).toBeLessThan(before * 1.2);
+});
+
+test("land an army left behind to nobody comes back", () => {
+  invade(70, 80, 100, 120);
+  w.order(me, "guerrilla", { tile: at(80, 100) });
+  for (let i = 0; i <= LONG; i++) {
+    invader.setTroops(0);
+    w.run(1);
+  }
+  expect(mine(80, 100)).toBe(true);
+});
+
+test("a peace with one invader leaves the others to rise against", async () => {
+  w = await world([
+    ["me", Human, 100],
+    ["friend", Human, 40],
+    ["foe", Human, 40],
+  ]);
+  const [, friend, foe] = ([me] = w.players);
+  invader = friend;
+  invade(60, 0, 100, 100);
+  invader = foe;
+  invade(70, 140, 100, 170);
+  expect(w.aim(me, "guerrilla").target).toBe(friend.smallID());
+  w.game.wars().sign(me, friend, w.game.ticks(), w.game.ticks() + 3000);
+  expect(w.aim(me, "guerrilla")).toMatchObject({
+    block: null,
+    target: foe.smallID(),
+  });
+});

@@ -64,6 +64,7 @@ import {
 import { buildFact, ownsRegionFor } from "../BuildFacts";
 import {
   armInfluence,
+  influenceDesk,
   influenceFact,
   influenceStatus,
   nextBountySum,
@@ -389,6 +390,12 @@ export class UnitDisplay extends LitElement implements Controller {
     };
     this.inputHandler?.setBulkLimit?.((type) => this.maxAffordable(type));
     this.eventBus.on(BuildBarChangedEvent, () => this.requestUpdate());
+    // In a pause no tick redraws the prices the engine answers.
+    influenceDesk(this.game).listen(() => {
+      if (this.uiState.buildCategory === INFLUENCE_CATEGORY) {
+        this.requestUpdate();
+      }
+    });
     this.listenToPanels();
     this.eventBus.on(OpenBuildEvent, (e) => this.openOn(e.type));
     this.eventBus.on(PickInfluenceEvent, (e) => this.pickInfluence(e.kind));

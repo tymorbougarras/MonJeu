@@ -926,7 +926,7 @@ export class PlayerPanel extends LitElement implements Controller {
         >
           <of-icon name="gold" size="16"></of-icon>
           <span translate="no" class="tabular-nums font-semibold">
-            ${renderNumber(other.gold() || 0)}
+            ${renderNumber(other.shownGold())}
           </span>
           <!-- The icon says it; the word, cut to "Tr…" in the narrow
                chip, is left to screen readers and the tooltip. -->

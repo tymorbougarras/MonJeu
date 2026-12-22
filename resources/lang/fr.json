@@ -4448,7 +4448,8 @@
     "inf_peace": "Vous êtes en paix avec le pays qui a pris ces terres.",
     "inf_no_city": "Il faut une ville pour lever des soldats.",
     "inf_nothing_to_stop": "Ce pays n'a rien qui marche à l'électricité.",
-    "inf_too_little": "Une prime commence à {gold} d'or."
+    "inf_too_little": "Une prime commence à {gold} d'or.",
+    "inf_waiting": "Le précédent n'est pas encore parti : les ordres donnés en pause partent à la reprise."
   },
   "build_fact": {
     "city": "+{troops} soldats au maximum",
@@ -4658,7 +4659,8 @@
       "mercenaries_detail": "{gold} d'or pour {troops} soldats, puis {pay} par seconde",
       "bounty_detail": "{gold} d'or à gagner en prenant {percent} % du pays",
       "embargo_detail": "{gold} d'or pour {seconds} s sans commerce",
-      "cyberattack_detail": "{gold} d'or : {count, plural, one {# bâtiment éteint} other {# bâtiments éteints}} pendant {seconds} s"
+      "cyberattack_detail": "{gold} d'or : {count, plural, one {# bâtiment éteint} other {# bâtiments éteints}} pendant {seconds} s",
+      "influence_instead": "Choisir plutôt : {name}"
     },
     "sent": {
       "salvo": "Les sous-marins remontent pour tirer.",

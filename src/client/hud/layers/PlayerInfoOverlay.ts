@@ -1052,7 +1052,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
                 translate="no"
               >
                 <of-icon name="gold" size="12"></of-icon>
-                <span class="px-0.5">${renderNumber(player.gold())}</span>
+                <span class="px-0.5">${renderNumber(player.shownGold())}</span>
               </div>
               <div
                 class="flex flex-1 flex-col items-center justify-center text-xs font-bold ${
@@ -1765,7 +1765,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
           </span>
           <span class="sov-hc-stat is-gold">
             <of-icon name="gold" size="14"></of-icon>
-            <b class="da-num">${renderNumber(player.gold())}</b>
+            <b class="da-num">${renderNumber(player.shownGold())}</b>
           </span>
           <span class="sov-hc-stat is-land">
             <of-icon name="land" size="14"></of-icon>
