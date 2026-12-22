@@ -27,6 +27,10 @@ import { DonateTroopsExecution } from "./DonateTroopExecution";
 import { EmbargoAllExecution } from "./EmbargoAllExecution";
 import { EmbargoExecution } from "./EmbargoExecution";
 import { EmojiExecution } from "./EmojiExecution";
+import {
+  InfluenceExecution,
+  StopInfluenceExecution,
+} from "./InfluenceExecution";
 import { MarkDisconnectedExecution } from "./MarkDisconnectedExecution";
 import { MoveWarshipExecution } from "./MoveWarshipExecution";
 import { NationExecution } from "./NationExecution";
@@ -147,6 +151,10 @@ export class Executor {
         return new PeaceOfferExecution(player, intent.recipient);
       case "peace_reply":
         return new PeaceReplyExecution(intent.requestor, player, intent.accept);
+      case "influence":
+        return new InfluenceExecution(player, intent);
+      case "influence_stop":
+        return new StopInfluenceExecution(player, intent.id);
       case "targetPlayer":
         return new TargetPlayerExecution(player, intent.target);
       case "emoji":

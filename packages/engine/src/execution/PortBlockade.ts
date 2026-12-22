@@ -6,6 +6,7 @@ import {
   BLOCKADE_TYPES,
 } from "@sovnation/engine-lib/game/Blockade";
 import { Game, Player, Unit } from "../game/Game";
+import { isGrounded } from "../game/influence/Embargo";
 
 /** A person is told of the same blockade once in this many ticks (90 s). */
 const NOTICE_TICKS = 900;
@@ -20,6 +21,8 @@ export function portBlockader(mg: Game, port: Unit): Player | null {
       const sea = mg.getWaterComponent(ship.tile());
       return (
         !ship.isUnderConstruction() &&
+        // Without fuel it closes nothing: it is on its way home.
+        !isGrounded(mg, ship.owner() as Player) &&
         sea !== null &&
         mg.hasWaterComponent(port.tile(), sea)
       );

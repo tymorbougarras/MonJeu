@@ -398,7 +398,9 @@ function frontForce(game: Game, p: Player, other: Player): number {
     game.forEachNeighbor(t, (n) => {
       if (game.ownerID(n) === otherID) touches = true;
     });
-    touches ||= game.crossings(t).some((far) => game.ownerID(far) === otherID);
+    touches ||= game
+      .frontsAcross(t)
+      .some((far) => game.ownerID(far) === otherID);
     if (!touches) return;
     length++;
     contact.push(t);

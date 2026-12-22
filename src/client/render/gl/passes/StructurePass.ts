@@ -129,6 +129,7 @@ export class StructurePass {
       shaderSrc(withToken(structureVertSrc), {
         ATLAS_COLS,
         OUTAGE: Ring.Outage,
+        POWER_CUT: Ring.PowerCut,
       }),
       shaderSrc(structureFragSrc, {
         PALETTE_SIZE: getPaletteSize(),
@@ -273,6 +274,12 @@ export class StructurePass {
     this.hoverOwner = ownerID;
   }
 
+  /** Countries that are off as a whole: no ring on each of their buildings. */
+  setPower(withoutPower: (country: number, tick: number) => boolean): void {
+    this.withoutPower = withoutPower;
+  }
+  private withoutPower = (_country: number, _tick: number) => false;
+
   /** Which building each place in the buffer holds. */
   private ids: number[] = [];
   /** Places where an EMP missile struck, dark or already coming back. */
@@ -396,7 +403,8 @@ export class StructurePass {
       start !== null && end !== null && end > start && tick < end;
     d[off + 2] =
       converting && unit.lastOwnerID !== null ? unit.lastOwnerID : unit.ownerID;
-    d[off + 3] = ringOf(unit, tick, this.config);
+    const countryOff = this.withoutPower(unit.ownerID, tick);
+    d[off + 3] = ringOf(unit, tick, this.config, countryOff);
     d[off + 5] = converting
       ? 2 + Math.min(0.999, Math.max(0, (tick - start) / (end - start)))
       : unit.markedForDeletion !== false

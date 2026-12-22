@@ -12,14 +12,14 @@ import {
   landsAcross,
 } from "@sovnation/engine-lib/game/BridgeRules";
 import { landingRule } from "@sovnation/engine-lib/game/Continents";
-import type { RegionMask } from "../render/types";
+import type { BridgePlan, RegionMask } from "../render/types";
 import type { GameView, PlayerView } from "../view";
 
 /** Mask values, as region-highlight.frag.glsl draws them. */
 const OPEN = 1;
-const REFUSED = 3;
 const DECK = 4;
 const FRONT = 6;
+const REFUSED = 7;
 
 /** Whether a bridge of mine may lead to the land at `far`. */
 export function mayBridgeTo(
@@ -49,13 +49,14 @@ export function mayBridgeTo(
 }
 
 /**
- * The water between my `shores` and every land a bridge from there can reach.
- * Null when there is none.
+ * The water between my `shores` and every land a bridge from there can reach,
+ * red while I can't pay for one. Null when there is none.
  */
 export function bridgeableWater(
   map: GameMap,
   shores: Iterable<TileRef>,
   mayJoin: (far: TileRef) => boolean,
+  canPay = true,
 ): RegionMask | null {
   const tiles = new Map<TileRef, number>();
   for (const near of shores) {
@@ -63,14 +64,30 @@ export function bridgeableWater(
     for (const far of landsAcross(map, near)) {
       if (!mayJoin(far)) continue;
       for (const t of bridgeDeck(map, near, far)) {
-        if (map.isWater(t)) tiles.set(t, OPEN);
+        if (map.isWater(t)) tiles.set(t, canPay ? OPEN : REFUSED);
       }
     }
   }
   return maskOf(map, tiles);
 }
 
-/** The bridge a click would build, null when it would build none. */
+/** The bridge a click would build, for the map to draw as a blueprint. */
+export function bridgePlan(
+  map: GameMap,
+  unit: BuildableUnit,
+): BridgePlan | null {
+  const { near, far } = unit.bridge ?? { near: null, far: null };
+  if (near === null || far === null) return null;
+  return {
+    x: map.x(near),
+    y: map.y(near),
+    dx: map.x(far) - map.x(near),
+    dy: map.y(far) - map.y(near),
+    allowed: unit.canBuild !== false,
+  };
+}
+
+/** The front it opens, null when a click would build none. */
 export function bridgePreview(
   map: GameMap,
   unit: BuildableUnit | null,

@@ -9,6 +9,7 @@ import {
   Tick,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { isMercenary } from "@sovnation/engine-api/game/Influences";
 import { PlayerLike } from "@sovnation/engine-api/game/ReadViews";
 import { TeamCountConfig } from "@sovnation/engine-api/Schemas";
 import { NukeType } from "@sovnation/engine-api/StatsSchemas";
@@ -887,6 +888,8 @@ export class EngineConfig extends Config {
   }
 
   goldAdditionRate(player: PlayerLike): Gold {
+    // Everybody is at the front, or paid by someone else.
+    if (player.levied() !== null || isMercenary(player.id())) return 0n;
     const multiplier = this.goldMultiplierFor(player);
     // SovNation: land works. A tribe keeps OpenFront's flat half.
     const work =

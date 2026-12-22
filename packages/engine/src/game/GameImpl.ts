@@ -1,4 +1,8 @@
-import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
+import {
+  FootCrossings,
+  GameMap,
+  TileRef,
+} from "@sovnation/engine-api/game/GameMap";
 import {
   Cell,
   ColoredTeams,
@@ -28,6 +32,7 @@ import {
   GameUpdate,
   GameUpdateType,
 } from "@sovnation/engine-api/game/GameUpdates";
+import { isMercenary } from "@sovnation/engine-api/game/Influences";
 import {
   ReadonlyTileSet,
   UnitPredicate,
@@ -40,6 +45,7 @@ import {
 } from "@sovnation/engine-api/Schemas";
 import { ATTACK_INDEX_SENT } from "@sovnation/engine-api/StatsSchemas";
 import { renderNumber } from "@sovnation/engine-lib/Format";
+import type { FootWays } from "@sovnation/engine-lib/game/FootWays";
 import { GameMapImpl } from "@sovnation/engine-lib/game/GameMapImpl";
 import {
   MotionPlanRecord,
@@ -100,6 +106,12 @@ import {
   PlayerIdentity,
   Unit,
 } from "./Game";
+import { iceGaveWay } from "./IceDecks";
+import { countryTaken, landTaken, runInfluences } from "./influence/Influence";
+import {
+  InfluenceBook,
+  InfluenceBookSnapshot,
+} from "./influence/InfluenceBook";
 import { endDueAgreements } from "./Peace";
 import { PlayerImpl } from "./PlayerImpl";
 import { RailNetwork } from "./RailNetwork";
@@ -185,6 +197,7 @@ export class GameImpl implements Game {
   private _sharedWaterCache: SharedWaterCache;
   private _conquests = new ConquestLedger();
   private _wars = new WarLedger();
+  private _influences: InfluenceBook;
   private _teamGameSpawnAreas: TeamGameSpawnAreas | undefined;
   /** Tiles from nuke blast radii this tick, drained by the renderer. */
   private _nukeImpactQueue: TileRef[] = [];
@@ -215,6 +228,7 @@ export class GameImpl implements Game {
       _config.seasonAt(0),
     );
     this._sharedWaterCache = new SharedWaterCache(this);
+    this._influences = new InfluenceBook(this._map);
 
     if (!restoring) {
       if (_config.gameConfig().gameMode === GameMode.Team) {
@@ -687,6 +701,7 @@ export class GameImpl implements Game {
 
     this.removeInactiveExecutions();
     endDueAgreements(this);
+    if (!this.inSpawnPhase()) runInfluences(this);
 
     for (const player of this._playersBySmallID) {
       // Sampled before toUpdate so the reading is of the tick that just ran.
@@ -1163,16 +1178,20 @@ export class GameImpl implements Game {
     const previousOwner = this.owner(tile) as TerraNullius | PlayerImpl;
     if (previousOwner.isPlayer()) {
       // SovNation rapport de force: who took land from whom.
-      this._conquests.record(
-        owner.smallID(),
-        previousOwner.smallID(),
-        this._ticks,
-      );
+      // Hired soldiers are nobody's: no grudge, and no conqueror to fear.
+      if (!isMercenary(owner.id()) && !isMercenary(previousOwner.id())) {
+        this._conquests.record(
+          owner.smallID(),
+          previousOwner.smallID(),
+          this._ticks,
+        );
+      }
       this._wars.tileTaken(
         owner.smallID(),
         previousOwner.smallID(),
         this._ticks,
       );
+      landTaken(this, owner, previousOwner, tile);
       previousOwner._lastTileChange = this._ticks;
       previousOwner._tileChangeVersion++;
       previousOwner._tiles.delete(tile);
@@ -1186,6 +1205,7 @@ export class GameImpl implements Game {
     owner._tiles.add(tile);
     owner._lastTileChange = this._ticks;
     owner._tileChangeVersion++;
+    this._influences.lostLand.regained(owner.smallID(), tile);
     this.updateBorders(tile);
     this._map.setFallout(tile, false);
     this.recordTileUpdate(tile);
@@ -1670,14 +1690,28 @@ export class GameImpl implements Game {
   waterVersion(): number {
     return this._map.waterVersion();
   }
+  waterVersionIn(
+    minX: number,
+    minY: number,
+    maxX: number,
+    maxY: number,
+  ): number {
+    return this._map.waterVersionIn(minX, minY, maxX, maxY);
+  }
   terrainVersion(): number {
     return this._map.terrainVersion();
   }
   crossings(ref: TileRef): readonly TileRef[] {
     return this._map.crossings(ref);
   }
+  frontsAcross(ref: TileRef): readonly TileRef[] {
+    return this._map.frontsAcross(ref);
+  }
   setCrossings(links: ReadonlyMap<TileRef, readonly TileRef[]>): void {
     this._map.setCrossings(links);
+  }
+  setFootWays(ways: FootCrossings, changed: Iterable<TileRef>): void {
+    this._map.setFootWays(ways, changed);
   }
   crossingVersion(): number {
     return this._map.crossingVersion();
@@ -1835,6 +1869,9 @@ export class GameImpl implements Game {
   wars(): WarLedger {
     return this._wars;
   }
+  influences(): InfluenceBook {
+    return this._influences;
+  }
   /** The PlayerInfo object this game holds for a player id, if any. */
   findPlayerInfo(id: PlayerID): PlayerInfo | undefined {
     return (
@@ -1879,7 +1916,16 @@ export class GameImpl implements Game {
       tile,
       by,
     });
+    const ways = this._waterManager.footWays();
+    const cut = ways?.update(cells) ?? [];
+    if (cut.length > 0) {
+      this._map.setFootWays(ways!, ways!.banksOf(cut));
+      iceGaveWay(this, ways!, cut, tile);
+    }
     return true;
+  }
+  footWays(): FootWays | null {
+    return this._waterManager.footWays();
   }
   isSolidIce(tile: TileRef): boolean {
     return this._waterManager.isSolidIce(tile);
@@ -1966,6 +2012,10 @@ export class GameImpl implements Game {
         this._conquests.snapshot(),
       ),
       wars: w.versioned(WarLedgerSnapshot, this._wars.snapshot()),
+      influences: w.versioned(
+        InfluenceBookSnapshot,
+        this._influences.snapshot(),
+      ),
     };
   }
 
@@ -2062,6 +2112,12 @@ export class GameImpl implements Game {
     if (s.wars !== null) {
       this._wars.restoreSnapshot(readVersioned(WarLedgerSnapshot, s.wars));
     }
+    // Games saved before Influence have none under way.
+    if (s.influences !== undefined) {
+      this._influences.restoreSnapshot(
+        readVersioned(InfluenceBookSnapshot, s.influences),
+      );
+    }
     this.checkRestoredState(s);
   }
 
@@ -2153,6 +2209,9 @@ export class GameImpl implements Game {
   }
 
   conquerPlayer(conqueror: Player, conquered: Player) {
+    // Hired soldiers are no country: nobody falls, nothing is inherited.
+    if (isMercenary(conquered.id())) return;
+    countryTaken(this, conqueror, conquered);
     if (conquered.isDisconnected() && conqueror.isOnSameTeam(conquered)) {
       const ships = conquered
         .units()
@@ -2280,6 +2339,7 @@ export const GameSnapshot = snapshotType({
     stats: VersionedSchema,
     conquests: VersionedSchema.nullable(),
     wars: VersionedSchema.nullable(),
+    influences: VersionedSchema.optional(),
   }),
 });
 export type GameState = z.infer<typeof GameSnapshot.schema>;

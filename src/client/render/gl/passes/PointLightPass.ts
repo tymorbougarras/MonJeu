@@ -125,6 +125,9 @@ export interface Moving {
   along(): number;
 }
 
+/** Whether a country's light is out at (x, y). */
+export type Darkness = (country: number, x: number, y: number) => boolean;
+
 export class PointLightPass {
   private gl: WebGL2RenderingContext;
   private settings: RenderSettings;
@@ -164,6 +167,8 @@ export class PointLightPass {
     paletteData: Float32Array,
     settings: RenderSettings,
     private readonly moving: Moving,
+    /** Which countries are without power, null when none is. */
+    private readonly darkness: () => Darkness | null = () => null,
   ) {
     this.gl = gl;
     this.settings = settings;
@@ -252,6 +257,7 @@ export class PointLightPass {
     const { units, tick } = this;
     this.stale = false;
     let count = 0;
+    const dark = this.darkness();
 
     for (const unit of units.values()) {
       if (!unit.isActive || unit.waitTicks > 0) continue;
@@ -265,9 +271,12 @@ export class PointLightPass {
 
       const x = unit.pos % this.mapW;
       const y = (unit.pos - x) / this.mapW;
-      const course = STRUCTURE_TYPES.has(unit.unitType)
-        ? undefined
-        : this.moving.courseNow(unit.id);
+      const stands = STRUCTURE_TYPES.has(unit.unitType);
+      // No power: neither lamps nor trains. Ships and planes have their own.
+      if (dark !== null && (stands || unit.unitType === UT_TRAIN)) {
+        if (dark(unit.ownerID, x, y)) continue;
+      }
+      const course = stands ? undefined : this.moving.courseNow(unit.id);
       const lit =
         course === undefined ? (this.brightness?.(x, y, unit.ownerID) ?? 1) : 1;
       const off = count * FLOATS_PER_LIGHT;

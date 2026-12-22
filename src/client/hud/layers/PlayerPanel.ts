@@ -63,6 +63,8 @@ import { renderDuration, showToast, translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
 import { ticksToSeconds } from "../GameTicks";
 import { HUD_ICON_BUTTON } from "../HudModal";
+import { armInfluence } from "../Influence";
+import { cardBadgeRow, influenceBadges } from "../InfluenceBadges";
 import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
 import { ChatModal, ShowPlayerChatEvent } from "./ChatModal";
 import "./PlayerModerationModal";
@@ -472,6 +474,25 @@ export class PlayerPanel extends LitElement implements Controller {
     e.stopPropagation();
     this.eventBus.emit(new SendTargetPlayerIntentEvent(other.id()));
     this.hide();
+  }
+
+  /** Puts a bounty in hand, on this country: its sum is picked over the bar. */
+  private handleBountyClick(e: Event, other: PlayerView) {
+    e.stopPropagation();
+    const { uiState: ui, eventBus } = this;
+    if (ui) armInfluence({ ui, eventBus }, "bounty", other.id());
+    this.hide();
+  }
+
+  private canPutBounty(my: PlayerView, other: PlayerView): boolean {
+    return (
+      this.g.myPlayer() === my &&
+      my.isAlive() &&
+      other.isAlive() &&
+      other.type() !== PlayerType.Bot &&
+      !other.isMercenary() &&
+      !my.isOnSameTeam(other)
+    );
   }
 
   private openModeration(e: MouseEvent, other: PlayerView) {
@@ -969,6 +990,31 @@ export class PlayerPanel extends LitElement implements Controller {
         </div>
       </div>
 
+      ${
+        other.bounty() > 0
+          ? html`<div class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
+              <div
+                class="flex items-center gap-2 text-[15px] font-medium text-zinc-100 leading-snug"
+              >
+                <span class="grid size-5 place-items-center">
+                  <of-icon
+                    name="inf-bounty"
+                    size="16"
+                    class="text-white/70"
+                  ></of-icon>
+                </span>
+                <span>${translateText("influence.name.bounty")}</span>
+              </div>
+              <div
+                class="text-end text-[14px] font-bold tabular-nums"
+                translate="no"
+              >
+                ${renderNumber(other.bounty())}
+              </div>
+            </div>`
+          : ""
+      }
+
       <!-- Trading / Embargo -->
       <div class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
         <div
@@ -1233,6 +1279,18 @@ export class PlayerPanel extends LitElement implements Controller {
                       : ""
                   }
                   ${
+                    this.canPutBounty(my, other)
+                      ? actionButton({
+                          onClick: (e: MouseEvent) =>
+                            this.handleBountyClick(e, other),
+                          icon: "inf-bounty",
+                          title: translateText("influence.desc.bounty"),
+                          label: translateText("influence.put_bounty"),
+                          type: "red",
+                        })
+                      : ""
+                  }
+                  ${
                     canSendAllianceRequest
                       ? actionButton({
                           onClick: (e: MouseEvent) =>
@@ -1408,6 +1466,9 @@ export class PlayerPanel extends LitElement implements Controller {
 
               <!-- Stats: betrayals / trading -->
               ${this.renderStats(other, viewer)}
+
+              <!-- What the country is under -->
+              ${cardBadgeRow(influenceBadges(this.g, other), true)}
 
               <!-- Alliances list -->
               ${

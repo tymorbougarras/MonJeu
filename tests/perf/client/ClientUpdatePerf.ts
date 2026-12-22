@@ -203,6 +203,7 @@ function createGlStub() {
     setSAMAllianceClusters: noop("setSAMAllianceClusters"),
     updateSmallPlayerGlow: noop("updateSmallPlayerGlow"),
     setWorldEvents: noop("setWorldEvents"),
+    setInfluences: noop("setInfluences"),
     setPolarClimate: noop("setPolarClimate"),
     setQuality: noop("setQuality"),
     applyArmyField: noop("applyArmyField"),

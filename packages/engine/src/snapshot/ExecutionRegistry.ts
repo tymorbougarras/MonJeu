@@ -33,6 +33,10 @@ import { EmbargoExecutionSnapshot } from "../execution/EmbargoExecution";
 import { EmojiExecutionSnapshot } from "../execution/EmojiExecution";
 import { FactoryExecutionSnapshot } from "../execution/FactoryExecution";
 import { FarmExecutionSnapshot } from "../execution/FarmExecution";
+import {
+  InfluenceExecutionSnapshot,
+  StopInfluenceSnapshot,
+} from "../execution/InfluenceExecution";
 import { MarkDisconnectedExecutionSnapshot } from "../execution/MarkDisconnectedExecution";
 import { MilitaryBridgeSnapshot } from "../execution/MilitaryBridgeExecution";
 import { MirvExecutionSnapshot } from "../execution/MIRVExecution";
@@ -138,6 +142,8 @@ export const EXECUTION_SNAPSHOT_TYPES = [
   PauseExecutionSnapshot,
   PeaceOfferSnapshot,
   PeaceReplySnapshot,
+  InfluenceExecutionSnapshot,
+  StopInfluenceSnapshot,
   PlayerExecutionSnapshot,
   PortExecutionSnapshot,
   QuickChatExecutionSnapshot,

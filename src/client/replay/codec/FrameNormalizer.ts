@@ -92,6 +92,7 @@ const UPDATE_TYPE_ROUTING: Record<
   Cheat: "misc",
   Kill: "dropped",
   Losses: "dropped",
+  Influence: "misc",
   IceBroken: "misc",
 };
 

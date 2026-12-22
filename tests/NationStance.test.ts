@@ -4,10 +4,12 @@ import {
   NationTemperament,
   PlayerInfo,
   PlayerType,
+  UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { PEACE_TICKS } from "@sovnation/engine-lib/game/Balance";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { AllianceRequestExecution } from "@sovnation/engine/execution/alliance/AllianceRequestExecution";
+import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";
 import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
@@ -19,10 +21,12 @@ import {
 } from "@sovnation/engine/execution/nation/NationStance";
 import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
 import { TransportShipExecution } from "@sovnation/engine/execution/TransportShipExecution";
+import { armyField } from "@sovnation/engine/game/ArmyField";
 import { ConquestLedger } from "@sovnation/engine/game/ConquestLedger";
 import { Game, Player } from "@sovnation/engine/game/Game";
 import { createGame, L, W } from "./core/pathfinding/_fixtures";
 import { playerInfo, setup } from "./util/Setup";
+import { TestConfig } from "./util/TestConfig";
 
 /**
  * SovNation's rapport de force: no alliance with a nation or a tribe; each
@@ -308,6 +312,75 @@ describe("Lessons", () => {
     vi.spyOn(game, "ticks").mockReturnValue(start + 100);
     stance.refresh();
     expect(stance.inLesson(soft)).toBe(false);
+  });
+});
+
+describe("Wars are counted for what they are", () => {
+  async function pair(difficulty = Difficulty.Hard, other = PlayerType.Nation) {
+    const [nation, weak] = await stripes(difficulty, [
+      ["nation", PlayerType.Nation, 100],
+      ["weak", other, 100],
+    ]);
+    nation.setTroops(500_000);
+    weak.setTroops(5_000);
+    const behavior = behaviorOf(nation);
+    const stance: NationStance = behavior["stance"];
+    return { nation, weak, behavior, stance };
+  }
+
+  it("the opening truce starts none, so it teaches nothing", async () => {
+    const { weak, behavior, stance } = await pair();
+    (game.config() as TestConfig).setNationSpawnImmunityDuration(10_000);
+    expect(weak.isImmune()).toBe(true);
+    behavior["weighNeighbours"]([weak]);
+    expect(stance.atWarWith(weak)).toBe(false);
+    expect(stance.tiredness()).toBe(0);
+
+    (game.config() as TestConfig).setNationSpawnImmunityDuration(0);
+    behavior["weighNeighbours"]([weak]);
+    expect(stance.atWarWith(weak)).toBe(true);
+  });
+
+  it("a column that gathers is one blow, however often the order is given again", async () => {
+    const { nation, weak, behavior, stance } = await pair();
+    game.addExecution(new ArmyFieldExecution());
+    for (let i = 0; i < 20; i++) game.executeNextTick();
+    const field = armyField(game)!;
+    // The whole army stands far from that border
+    const far = game.ref(4, 50);
+    field.deposit(nation, far, field.take(nation, far, 1e9, 1e6));
+
+    behavior["weighNeighbours"]([weak]);
+    game.executeNextTick();
+    expect(field.gathering(nation, weak.smallID())).toBe(true);
+    const once = stance.tiredness();
+    expect(once).toBeGreaterThan(0);
+    for (let i = 0; i < 3; i++) behavior["weighNeighbours"]([weak]);
+    expect(stance.tiredness()).toBe(once);
+  });
+
+  it("one goes on while its boats are at sea, and counts among those at war with a person", async () => {
+    const { nation, weak, stance } = await pair(
+      Difficulty.Hard,
+      PlayerType.Human,
+    );
+    const start = game.ticks();
+    stance.noteWar(weak, 10_000, 500);
+    const boat = nation.buildUnit(UnitType.TransportShip, game.ref(99, 50), {
+      troops: 10_000,
+      targetTile: game.ref(150, 50),
+    });
+    const other = behaviorOf(weak);
+    expect(other["nationsAtWarWith"](weak)).toBe(1);
+    vi.spyOn(game, "ticks").mockReturnValue(start + 100);
+    stance.refresh();
+    expect(stance.atWarWith(weak)).toBe(true);
+    // Sunk: the war is over, and it took nothing
+    boat.delete(false);
+    expect(other["nationsAtWarWith"](weak)).toBe(0);
+    stance.refresh();
+    expect(stance.atWarWith(weak)).toBe(false);
+    expect(stance.inLesson(weak)).toBe(true);
   });
 });
 

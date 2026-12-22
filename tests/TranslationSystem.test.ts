@@ -40,6 +40,8 @@ const DYNAMIC_KEY_PATTERNS: RegExp[] = [
   // PeaceText.peaceReason, and EventsDisplay.onPeaceEvent.
   /^peace_reason\.[^.]+$/,
   /^events_display\.peace_(offer|signed|refused|refused_because|expired|over)$/,
+  // Influence.say (engine): what is told of an influence, by its short name.
+  /^events_display\.(bounty|embargo|cyberattack|mobilization|guerrilla|mercenaries|influence_refused)_.+$/,
   // Strikes.lineText: the reading of an order, by the name it gives each line.
   /^strikes\.(aim|sent|status)\.[^.]+$/,
   /^news_box\.(tournament|tutorial|news|warning|firefox_warning)$/,

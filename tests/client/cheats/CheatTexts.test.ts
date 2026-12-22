@@ -20,6 +20,7 @@ import {
 } from "../../../src/client/cheats/Gallery";
 import { PRESETS } from "../../../src/client/cheats/Presets";
 import { READY_GAMES } from "../../../src/client/cheats/ReadyGames";
+import { STORIES } from "../../../src/client/cheats/StoryShows";
 import { MAP_WAYS, TABS } from "../../../src/client/cheats/ui/Picks";
 
 /** The texts whose key is made up while the game runs. */
@@ -47,7 +48,8 @@ const KEYS = [
   ...ALERTS.map((a) => `show.alert_${a}`),
   ...AMBIENCES.map((a) => `show.${ambienceKey(a)}`),
   ...ENDINGS.map((e) => `show.ending_${e}`),
-  ...["alerts", "ambiences", "endings"].flatMap((s) => [
+  ...STORIES.map((s) => `show.story_${s}`),
+  ...["alerts", "ambiences", "story", "endings"].flatMap((s) => [
     `shelf.${s}`,
     `show_${s}_lead`,
   ]),

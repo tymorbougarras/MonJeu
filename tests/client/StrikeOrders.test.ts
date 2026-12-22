@@ -405,5 +405,12 @@ const _orders: Record<ClickOrder, true> = {
   landing: true,
   salvo: true,
   saturation: true,
+  // Influence: read by hud/Influence.ts (tests/client/InfluenceOrders.test.ts).
+  bounty: true,
+  cyberattack: true,
+  embargo: true,
+  guerrilla: true,
+  mercenaries: true,
+  mobilization: true,
 };
 void _orders;

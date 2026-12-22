@@ -3,6 +3,11 @@ import { ReadonlyTileSet } from "./ReadViews";
 
 export type TileRef = number;
 
+/** The land across the water that an army walks to from a bank. */
+export interface FootCrossings {
+  across(bank: TileRef): readonly TileRef[];
+}
+
 export interface GameMap {
   ref(x: number, y: number): TileRef;
   isValidRef(ref: TileRef): boolean;
@@ -26,16 +31,30 @@ export interface GameMap {
   setWater(ref: TileRef): void;
   /** Bumped every time a land tile turns to water; lets callers cache anything derived from water components. */
   waterVersion(): number;
+  /** The version its last change came with, in that part of the map or, when
+   *  nobody said where it was, anywhere. */
+  waterVersionIn(
+    minX: number,
+    minY: number,
+    maxX: number,
+    maxY: number,
+  ): number;
   /** Bumped by every terrain write, whatever it changes. */
   terrainVersion(): number;
   /**
    * SovNation: the tiles an open military bridge joins to `ref`, over the
-   * water between them; none for nearly every tile. Where armies pass, these
-   * count as neighbors. Derived from the bridges, so no snapshot holds them.
+   * water between them, and those an army walks to over the ice or the bed of
+   * a dry river; none for nearly every tile. Where armies pass, these count
+   * as neighbors. Derived, so no snapshot holds them.
    */
   crossings(ref: TileRef): readonly TileRef[];
+  /** The same, but none when all of it is the owner's of `ref`: what to ask
+   *  for along a border. Those that are the owner's may still be among them. */
+  frontsAcross(ref: TileRef): readonly TileRef[];
   setCrossings(links: ReadonlyMap<TileRef, readonly TileRef[]>): void;
-  /** Bumped every time a bridge opens or closes. */
+  /** Where armies walk over the water: call it again when that changes. */
+  setFootWays(ways: FootCrossings, changed: Iterable<TileRef>): void;
+  /** Bumped every time a bridge or such a way opens or closes. */
   crossingVersion(): number;
   setShorelineBit(ref: TileRef): void;
   clearShorelineBit(ref: TileRef): void;

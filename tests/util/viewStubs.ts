@@ -51,6 +51,7 @@ export function stubConfig(overrides: Partial<Config> = {}): Config {
   const cfg = {
     theme: () => theme,
     SAMCooldown: () => 120,
+    seasonAt: () => null,
     SiloCooldown: () => 75,
     deleteUnitCooldown: () => 0,
     spawnImmunityDuration: () => 0,

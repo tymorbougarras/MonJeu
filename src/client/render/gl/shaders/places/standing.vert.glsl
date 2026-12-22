@@ -27,6 +27,7 @@ uniform ivec2 uLampsAt;       // squares across it, where the countries begin
 uniform float uAmbient;
 
 #include_season
+#include_influence
 
 out vec2 vAt;              // atlas pixels
 flat out vec4 vCell;       // x0 y0 x1 y1 of its frame
@@ -44,6 +45,16 @@ out float vRow;
 
 const float PI = 3.14159265;
 
+// Frozen, or as good as: the ice is drawn some tiles beyond where it is.
+bool frozenAt(ivec2 t) {
+  for (int i = 0; i < 5; i++) {
+    ivec2 at = t + ivec2[5](ivec2(0), ivec2(9, 0), ivec2(-9, 0), ivec2(0, 9), ivec2(0, -9))[i];
+    at = clamp(at, ivec2(0), ivec2(uMapSize) - 1);
+    if (depthOf(uIce, frostAt(at), float(t.y)) >= 0.0) return true;
+  }
+  return false;
+}
+
 void main() {
   int name = int(aPlace.z + 0.5);
   int row = name & 1023;
@@ -52,6 +63,7 @@ void main() {
   int looks = int(aPlace.w + 0.5);
   bool wild = (looks & 256) != 0;
   bool rare = (looks & 8192) != 0;
+  bool boat = (looks & 16384) != 0;
 
   // Beasts and boats wander: round and round, now slower, now faster.
   vec2 away = vec2(0.0);
@@ -72,13 +84,22 @@ void main() {
   float age = uNow - aLife.z;
   float sunk = aLife.w > 0.0 ? clamp((uNow - aLife.w) / float(SINKS), 0.0, 1.0) : 0.0;
   vShow = smoothstep(aLife.y * 0.85, aLife.y * 1.15, uZoom);
-  if ((owner == 0u && !wild) || age < 0.0 || sunk >= 1.0 || vShow <= 0.0) {
+  if ((owner == 0u && !wild) || age < 0.0 || sunk >= 1.0 || vShow <= 0.0 ||
+      (boat && frozenAt(t))) {
     gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
     return;
   }
 
   vStyle = float(looks & 63);
   vState = float((looks >> 6) & 3);
+  // No power, no light: town by town, whoever built it.
+  if (uInfluenceNow >= 0.0 && owner != 0u && vState == 0.0) {
+    vec4 cut = texelFetch(uInfluence, ivec2(int(owner), 0), 0);
+    if (cut.x >= 0.0 && uInfluenceNow >= cut.x) {
+      float reach = texelFetch(uInfluence, ivec2(int(owner), 1), 0).x;
+      vState = step(0.5, cutLevel(cutTimes(cut, reach, districtOf(foot))));
+    }
+  }
   // What is switched off stands still.
   float clock = vState == 1.0 ? 0.0 : floor(uNow * float(FRAMES_A_SECOND));
   float frame = mod(clock + aLife.x, more.z);
