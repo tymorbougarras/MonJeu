@@ -132,6 +132,23 @@ export class ArmyTintState {
     this.version++;
   }
 
+  /** How dark (0..255) `owner`'s army is around a tile: the darkest of its
+   *  cell and the four next to it. */
+  darknessAround(owner: number, x: number, y: number): number {
+    const cx = (x / this.cell) | 0;
+    const cy = (y / this.cell) | 0;
+    let most = 0;
+    for (const [dx, dy] of AROUND) {
+      const nx = cx + dx;
+      const ny = cy + dy;
+      if (nx < 0 || ny < 0 || nx >= this.cw || ny >= this.ch) continue;
+      const c = ny * this.cw + nx;
+      if (this.ownerA[c] === owner) most = Math.max(most, this.nextA[c]);
+      else if (this.ownerB[c] === owner) most = Math.max(most, this.nextB[c]);
+    }
+    return most;
+  }
+
   /** Sets what `o` has in cell `c`, in its slot or a free one. */
   private put(c: number, o: number, v: number): void {
     if (c < 0 || c >= this.ownerA.length) return;
@@ -466,6 +483,14 @@ function grow(r: Rect | null, c: number, cw: number): Rect {
   return r;
 }
 
+/** A cell and the four next to it. */
+const AROUND = [
+  [0, 0],
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+] as const;
 /** How much of the way the roads fill and empty each tick. */
 const ROAD_IN = 0.5;
 const ROAD_OUT = 0.6;

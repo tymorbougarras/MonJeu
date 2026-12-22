@@ -1,4 +1,9 @@
-import type { ConquestFx, DeadUnitFx } from "./Renderer";
+import type {
+  ConquestFx,
+  DeadUnitFx,
+  EliminationFx,
+  VictoryFx,
+} from "./Renderer";
 
 // ── Supporting event types ──────────────────────────────────────────────
 
@@ -23,4 +28,8 @@ export interface FrameEvents {
   readonly deadUnits: DeadUnitFx[];
   readonly conquestEvents: ConquestFx[];
   readonly bonusEvents: BonusEvent[];
+  /** Countries wiped off the map, whoever did it. */
+  readonly eliminations: EliminationFx[];
+  /** Somebody won (at most one). */
+  readonly victories: VictoryFx[];
 }

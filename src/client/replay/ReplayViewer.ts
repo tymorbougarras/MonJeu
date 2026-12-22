@@ -482,6 +482,7 @@ export class ReplayViewer extends LitElement {
     adapter.showEmojis = showEmojis;
     adapter.startTick = () => header.spawnPhaseEnd?.startTick ?? null;
     playback.frameBuilder.showEmojis = showEmojis;
+    playback.frameBuilder.baseTerrain = terrainOf(map);
 
     await this.updateComplete;
     if (this.abort.signal.aborted) return;

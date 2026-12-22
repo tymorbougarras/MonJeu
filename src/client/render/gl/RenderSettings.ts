@@ -309,28 +309,17 @@ export interface RenderSettings {
     attackRingScreenPx: number; // screen px — attack ring quad half-size (visible outer ring = 0.8×)
     nukeShockwaveDurationMs: number;
     nukeShockwaveRadiusFactor: number;
-    samShockwaveDurationMs: number;
-    samShockwaveRadius: number;
-    debrisLifetimeMs: number;
-    debrisFadeIn: number; // 0–1 fraction of lifetime
-    debrisFadeOut: number; // 0–1 fraction of lifetime (start of fade)
-    conquestLifetimeMs: number;
-    conquestFadeIn: number;
-    conquestFadeOut: number;
     /** Visual (not gameplay) explosion radii in world tiles, per bomb type. */
     nukeRadiusAtom: number;
     nukeRadiusHydro: number;
     nukeRadiusMirv: number;
     /** Multiplier on the nuke debris sprite count (1 = default scatter). */
-    debrisDensity: number;
   };
   nukeTrajectory: {
-    lineWidth: number; // px — main line stroke width
-    outlineWidth: number; // px — extra width for outline behind line
-    dashTargetable: number; // px — dash length in targetable zone
-    gapTargetable: number; // px — gap length in targetable zone
-    dashUntargetable: number; // px — dash length in untargetable zone
-    gapUntargetable: number; // px — gap length in untargetable zone
+    dashTargetable: number; // map pixels — dash length in targetable zone
+    gapTargetable: number; // map pixels — gap length in targetable zone
+    dashUntargetable: number; // map pixels — dash length in untargetable zone
+    gapUntargetable: number; // map pixels — gap length in untargetable zone
     lineR: number; // normal line color
     lineG: number;
     lineB: number;
@@ -343,8 +332,6 @@ export interface RenderSettings {
     interceptOutlineR: number; // outline color (after intercept)
     interceptOutlineG: number;
     interceptOutlineB: number;
-    markerCircleRadius: number; // px — zone boundary circle size
-    markerXRadius: number; // px — SAM intercept X size
   };
   nukeTelegraph: {
     strokeWidth: number; // world units — circle ring width
@@ -383,13 +370,11 @@ export interface RenderSettings {
     traitorPulseFloor: number; // 0–1 — lowest traitor-color strength in the pulse (1 = no fade toward white)
   };
   samRadius: {
-    strokeWidth: number; // ring half-width in world units
-    dashLen: number; // dash length in world units
-    gapLen: number; // gap length in world units
-    rotationSpeed: number; // world units per second
+    strokeWidth: number; // ring half-width in map pixels
+    dashLen: number; // dash length in map pixels
+    gapLen: number; // gap length in map pixels
+    rotationSpeed: number; // map pixels per second
     alpha: number; // base opacity (0–1)
-    outlineWidth: number; // outline border width in world units
-    outlineSoftness: number; // smoothstep range (0 = hard, higher = softer)
   };
   bonusPopup: {
     scale: number;

@@ -274,6 +274,10 @@ export class UnitDisplay extends LitElement implements Controller {
   // edge tells the player there is more to scroll to.
   private moreActionsStart = false;
   private moreActionsEnd = false;
+  /** Rows of the dock's open list that are still under its bottom edge. */
+  private rowsBelow = 0;
+  /** The item in hand at the last render: a new one is brought into view. */
+  private shownInHand: string | null = null;
   private observedScroller: HTMLElement | null = null;
   // Tells when the bar or its actions change size, which can hide actions
   // off an edge or bring them back.
@@ -681,15 +685,55 @@ export class UnitDisplay extends LitElement implements Controller {
   private measureScrollState() {
     const scroller = this.getScroller();
     if (!scroller) return;
-    const [scrolled, visible, total] = this.isSideBar()
-      ? [scroller.scrollTop, scroller.clientHeight, scroller.scrollHeight]
-      : [scroller.scrollLeft, scroller.clientWidth, scroller.scrollWidth];
+    const [scrolled, visible, total] =
+      this.isSideBar() || this.isDock()
+        ? [scroller.scrollTop, scroller.clientHeight, scroller.scrollHeight]
+        : [scroller.scrollLeft, scroller.clientWidth, scroller.scrollWidth];
     const start = scrolled > 1;
     const end = scrolled + visible < total - 1;
-    if (start === this.moreActionsStart && end === this.moreActionsEnd) return;
+    const below = end && this.isDock() ? this.countRowsBelow(scroller) : 0;
+    if (
+      start === this.moreActionsStart &&
+      end === this.moreActionsEnd &&
+      below === this.rowsBelow
+    ) {
+      return;
+    }
     this.moreActionsStart = start;
     this.moreActionsEnd = end;
+    this.rowsBelow = below;
     this.requestUpdate();
+  }
+
+  /** The rows of the open list whose middle is under its bottom edge. */
+  private countRowsBelow(scroller: HTMLElement): number {
+    const edge = scroller.getBoundingClientRect().bottom;
+    return [...(scroller.firstElementChild?.children ?? [])].filter((row) => {
+      const { top, bottom } = row.getBoundingClientRect();
+      return bottom > top && (top + bottom) / 2 > edge;
+    }).length;
+  }
+
+  /** Down by what the list shows, less a row to keep one's place. */
+  private showRowsBelow = () => {
+    const scroller = this.getScroller();
+    scroller?.scrollBy({ top: Math.max(80, scroller.clientHeight - 70) });
+  };
+
+  /**
+   * A number key can take in hand an item the open list still hides: the list
+   * goes to it.
+   */
+  private showItemInHand() {
+    if (!this.isDock()) return;
+    const row =
+      this.querySelector<HTMLElement>(
+        '.sov-fly-list [role="button"][aria-pressed="true"]',
+      )?.closest<HTMLElement>("[data-unit]") ?? null;
+    const inHand = row?.dataset.unit ?? null;
+    if (inHand === this.shownInHand) return;
+    this.shownInHand = inHand;
+    row?.scrollIntoView?.({ block: "nearest" });
   }
 
   private getScroller(): HTMLElement | null {
@@ -708,6 +752,7 @@ export class UnitDisplay extends LitElement implements Controller {
       this.observedScroller = scroller;
       this.watchScroller(scroller);
     }
+    this.showItemInHand();
     this.measureNextFrame();
     this.clampTooltipToViewport();
   }
@@ -1080,10 +1125,31 @@ export class UnitDisplay extends LitElement implements Controller {
                       : nothing
                   }
                 </header>
-                <div class="unit-display-scroll sov-fly-scroll">
-                  <div class="unit-display-grid sov-fly-list">
-                    ${this.renderBarItems(needs, true)}
+                <div
+                  class="sov-fly-body ${this.moreActionsStart ? "more-above" : ""} ${this.moreActionsEnd ? "more-below" : ""}"
+                >
+                  <div
+                    class="unit-display-scroll sov-fly-scroll"
+                    @scroll=${this.onScroll}
+                  >
+                    <div class="unit-display-grid sov-fly-list">
+                      ${this.renderBarItems(needs, true)}
+                    </div>
                   </div>
+                  ${
+                    this.rowsBelow > 0
+                      ? html`<button
+                          type="button"
+                          class="sov-fly-more"
+                          @click=${this.showRowsBelow}
+                        >
+                          ${translateText("sovnation.hud.build_more", {
+                            n: this.rowsBelow,
+                          })}
+                          <of-icon name="chevron-right" size="10"></of-icon>
+                        </button>`
+                      : nothing
+                  }
                 </div>
                 <p class="sov-fly-hint">
                   ${translateText(
@@ -1142,6 +1208,8 @@ export class UnitDisplay extends LitElement implements Controller {
     this.uiState.buildCategory = index;
     armOrder(this.uiState, null);
     if (index !== null) this.uiState.operationsOpen = false;
+    // Another list starts at its top.
+    this.getScroller()?.scrollTo?.({ top: 0, behavior: "instant" });
     this.eventBus?.emit(new BuildBarChangedEvent());
     this._hoveredUnitTooltip = null;
     this.requestUpdate();

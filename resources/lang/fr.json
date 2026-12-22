@@ -3252,6 +3252,7 @@
     },
     "hud": {
       "build_hint": "Cliquez sur vos terres pour le placer. Échap ferme la liste.",
+      "build_more": "Encore {n} plus bas",
       "goal_leader": "{name} {pct} % (en tête)",
       "gold_per_min": "+{n}/min",
       "rank": "#{rank} / {total} · {pct} % des terres",

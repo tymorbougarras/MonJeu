@@ -103,6 +103,19 @@ const FLOATS_PER_LIGHT = 6;
 const BYTES_PER_LIGHT = FLOATS_PER_LIGHT * 4;
 const MAX_LIGHT_TYPES = 64;
 const MAX_LIGHTS = 12288; // units + structures combined
+/** Explosions' light, for a moment: the last slots of the type tables. */
+const FLASHES = 16;
+const FIRST_FLASH = MAX_LIGHT_TYPES - FLASHES;
+const FLASH_COLOR = [1, 0.72, 0.42] as const;
+
+interface Flash {
+  x: number;
+  y: number;
+  radius: number;
+  /** performance.now() */
+  born: number;
+  lifeMs: number;
+}
 
 /** Values per smoothing segment in the flat `smoothSegs` array:
  *  (lightIdx, lastX, lastY, x, y). Mirrors UnitPass's nuke smoothing so the
@@ -127,6 +140,7 @@ export class PointLightPass {
   private lightBuf: WebGLBuffer;
   private lightData: Float32Array;
   private lightCount = 0;
+  private flashes: Flash[] = [];
 
   // Type config
   private typeToIdx = new Map<string, number>();
@@ -264,6 +278,66 @@ export class PointLightPass {
     }
   }
 
+  /** An explosion lights the night around it, then dies down. */
+  flash(
+    x: number,
+    y: number,
+    radius: number,
+    seconds: number,
+    delay = 0,
+  ): void {
+    const now = performance.now();
+    this.flashes = this.flashes.filter((f) => now - f.born < f.lifeMs);
+    if (this.flashes.length >= FLASHES) {
+      // Full: the smallest makes room, unless this one is smaller still.
+      let least = 0;
+      for (let i = 1; i < FLASHES; i++) {
+        if (this.flashes[i].radius < this.flashes[least].radius) least = i;
+      }
+      if (this.flashes[least].radius > radius) return;
+      this.flashes.splice(least, 1);
+    }
+    this.flashes.push({
+      x,
+      y,
+      radius,
+      born: now + delay * 1000,
+      lifeMs: seconds * 1000,
+    });
+  }
+
+  /** Puts the flashes alive after the others; returns how many. */
+  private packFlashes(): number {
+    if (this.flashes.length === 0) return 0;
+    const now = performance.now();
+    const first = this.lightCount;
+    let n = 0;
+    for (const f of this.flashes) {
+      const t = (now - f.born) / f.lifeMs;
+      if (t < 0 || t >= 1 || first + n >= MAX_LIGHTS) continue;
+      const o = (first + n) * FLOATS_PER_LIGHT;
+      const type = FIRST_FLASH + n;
+      this.lightData.set([f.x, f.y, type, ...FLASH_COLOR], o);
+      this.radiusArr[type] = f.radius * (0.7 + 0.3 * Math.min(1, t * 6));
+      this.intensityArr[type] = 2.6 * (1 - t) * (1 - t);
+      n++;
+    }
+    if (n === 0) {
+      this.flashes.length = 0;
+      return 0;
+    }
+    const gl = this.gl;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.lightBuf);
+    gl.bufferSubData(
+      gl.ARRAY_BUFFER,
+      first * BYTES_PER_LIGHT,
+      this.lightData,
+      first * FLOATS_PER_LIGHT,
+      n * FLOATS_PER_LIGHT,
+    );
+    return n;
+  }
+
   /** Lerp smoothed-nuke light positions lastPos→pos by wall-clock progress
    *  through the current tick and re-upload only the affected instances. */
   private applySmoothing(): void {
@@ -303,7 +377,8 @@ export class PointLightPass {
    * Caller must set up additive blending and viewport.
    */
   draw(cameraMatrix: Float32Array): void {
-    if (this.lightCount === 0) return;
+    const flashes = this.packFlashes();
+    if (this.lightCount + flashes === 0) return;
 
     this.applySmoothing();
 
@@ -326,7 +401,7 @@ export class PointLightPass {
     gl.uniform1fv(this.uIntensityArr, this.intensityArr);
 
     gl.bindVertexArray(this.lightVao);
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.lightCount);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.lightCount + flashes);
   }
 
   dispose(): void {

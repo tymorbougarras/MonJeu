@@ -1710,6 +1710,61 @@ body.in-game .sov-fly-scroll {
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-width: thin;
+  scroll-behavior: smooth;
+}
+:root.reduce-motion body.in-game .sov-fly-scroll {
+  scroll-behavior: auto;
+}
+/* On a low screen the list scrolls: the end that still hides items fades,
+   and a button says how many wait below. */
+body.in-game .sov-fly-body {
+  --fade-top: 0px;
+  --fade-bottom: 0px;
+  position: relative;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+body.in-game .sov-fly-body.more-above {
+  --fade-top: 26px;
+}
+body.in-game .sov-fly-body.more-below {
+  --fade-bottom: 44px;
+}
+body.in-game .sov-fly-body:is(.more-above, .more-below) .sov-fly-scroll {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--fade-top),
+    #000 calc(100% - var(--fade-bottom)),
+    transparent
+  );
+}
+body.in-game .sov-fly-more {
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 14px;
+  translate: -50% 0;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--da-ctl-ink);
+  background: var(--da-surface-solid, var(--da-surface-color));
+  box-shadow: var(--da-ctl-shadow);
+  border-radius: var(--da-radius-ctl);
+  cursor: var(--da-cursor-pointer);
+}
+body.in-game .sov-fly-more of-icon {
+  rotate: 90deg;
+}
+body.in-game .sov-fly-more:hover {
+  transform: var(--da-hover);
 }
 /* The open list stands where the hover card shows: one at a time. */
 body.in-game:has(.sov-build.is-open) player-info-overlay .sov-hc {
