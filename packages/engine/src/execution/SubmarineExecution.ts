@@ -33,7 +33,7 @@ import type {
 } from "../snapshot/SnapshotContext";
 import { ShellExecution } from "./ShellExecution";
 import { sameSide } from "./utils/NavalCombat";
-import { launchTile } from "./utils/NavalFormation";
+import { keepStationAfloat, launchTile } from "./utils/NavalFormation";
 import { hasWaterLineOfSight } from "./utils/WaterLineOfSight";
 import { winterStation } from "./utils/Winter";
 
@@ -217,6 +217,7 @@ export class SubmarineExecution implements Execution {
       }
     }
 
+    keepStationAfloat(this.mg, sub);
     const station = sub.warshipState().patrolTile;
     if (station === undefined) return;
     const dst = winterStation(this.mg, sub.tile(), station);

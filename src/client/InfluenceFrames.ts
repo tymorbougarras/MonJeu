@@ -12,6 +12,18 @@ import type { GameView } from "./view";
 /** One that is over stays in the list this long, for its last picture. */
 const LINGER_TICKS = 40;
 
+/** What it asks of a game, or of one that is being watched again. */
+export interface InfluenceNews {
+  tick: number;
+  /** Everybody the simulation knows, the grey armies too: a guerrilla may
+   *  rise on land they took. */
+  players: Iterable<{ smallID: number; influence: PlayerInfluence | null }>;
+  /** What happened at that tick. */
+  news: readonly InfluenceUpdate[];
+  /** The ones this player ordered. */
+  own: readonly { id: number }[];
+}
+
 /**
  * SovNation: what the map draws of every influence under way, put together
  * from what each country shows (PlayerView.influence) and the news of the
@@ -24,9 +36,21 @@ export class InfluenceFrames {
 
   /** The whole list when it changed since the last call, else null. */
   next(game: GameView): InfluenceVisual[] | null {
-    const now = game.ticks();
-    const news = game.updatesSinceLastTick()?.[GameUpdateType.Influence] ?? [];
-    let changed = this.look(game, news.length > 0);
+    return this.follow({
+      tick: game.ticks(),
+      players: game.armyViews().map((p) => ({
+        smallID: p.smallID(),
+        influence: p.influence(),
+      })),
+      news: game.updatesSinceLastTick()?.[GameUpdateType.Influence] ?? [],
+      own: game.myPlayer()?.influence()?.own ?? [],
+    });
+  }
+
+  /** The same, for one that isn't played. */
+  follow(at: InfluenceNews): InfluenceVisual[] | null {
+    const { tick: now, news } = at;
+    let changed = this.look(at);
     for (const update of news) {
       changed = this.told(update, now) || changed;
     }
@@ -38,17 +62,21 @@ export class InfluenceFrames {
     return changed ? [...this.visuals.values()].map((v) => ({ ...v })) : null;
   }
 
-  private look(game: GameView, news: boolean): boolean {
-    let changed = news;
-    for (const player of game.playerViews()) {
-      const now = player.influence();
-      if (now === (this.shown.get(player.smallID()) ?? null)) continue;
+  /** Forgets everything: what comes next is another moment of the game. */
+  clear(): void {
+    this.visuals.clear();
+    this.shown.clear();
+  }
+
+  private look({ tick, players, news, own }: InfluenceNews): boolean {
+    let changed = news.length > 0;
+    for (const { smallID, influence: now } of players) {
+      if (now === (this.shown.get(smallID) ?? null)) continue;
       changed = true;
-      if (now === null) this.shown.delete(player.smallID());
-      else this.shown.set(player.smallID(), now);
+      if (now === null) this.shown.delete(smallID);
+      else this.shown.set(smallID, now);
     }
     if (!changed) return false;
-    const own = game.myPlayer()?.influence()?.own ?? [];
     const mine = new Set(own.map((i) => i.id));
     const running = new Set<number>();
     for (const [target, { on }] of this.shown) {
@@ -59,7 +87,7 @@ export class InfluenceFrames {
       }
     }
     for (const v of this.visuals.values()) {
-      if (!running.has(v.id)) v.endedTick ??= game.ticks();
+      if (!running.has(v.id)) v.endedTick ??= tick;
     }
     return true;
   }
@@ -67,7 +95,8 @@ export class InfluenceFrames {
   private told(update: InfluenceUpdate, now: number): boolean {
     const visual = this.visuals.get(update.id);
     if (visual === undefined) return false;
-    // The land they rise on, then the land that went back to its owner.
+    // The land they rise on, what is left of it when some were chased off,
+    // then the land that went back to its owner.
     if (update.tiles !== undefined) visual.tiles = update.tiles;
     if (update.event === "ended" || update.event === "broken") {
       visual.endedTick = now;

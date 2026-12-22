@@ -497,8 +497,11 @@ export class AudioMixer {
   private start(name: SoundEffect, howl: Howl, options: CueOptions): void {
     const category = categoryOf(name);
     const weight = cueWeight(name);
-    if (!this.makeRoom(category, weight)) return;
     const asked = Math.max(0, Math.min(1, options.gain ?? 1));
+    // A level that isn't a number can't be faded out again: the sound would
+    // keep its place for ever, and the channel would end up mute.
+    if (Number.isNaN(asked)) return;
+    if (!this.makeRoom(category, weight)) return;
     const gain =
       asked *
       this.share(category, weight) *

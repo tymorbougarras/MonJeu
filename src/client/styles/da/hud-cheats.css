@@ -525,6 +525,10 @@ cheat-panel {
   line-height: 1.3;
   color: var(--da-sub);
 }
+.ct-row-acts {
+  display: flex;
+  gap: 6px;
+}
 /* A power: its name beside whom it is for, what it does under both. */
 .ct-power .ct-row-words {
   display: contents;

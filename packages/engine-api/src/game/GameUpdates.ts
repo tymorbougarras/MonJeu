@@ -368,7 +368,7 @@ export interface InfluenceUpdate {
   /**
    * "raised": more gold was put on the same head. "broken": someone put an
    * end to it before its time. "running": already under way in a game that
-   * was resumed.
+   * was resumed, or a guerrilla that soldiers chased off a part of its land.
    */
   event: "began" | "raised" | "running" | "ended" | "broken";
   id: number;
@@ -507,7 +507,10 @@ export interface WorldEventUpdate {
   kind: number;
   /** Index of the region in the kind's list (resource boom: type*16+region). */
   region: number;
+  /** The centre; a storm that travels goes from there as it strikes... */
   tile: TileRef;
+  /** ...to there as it ends, at an even pace (eventCentre). */
+  to?: TileRef;
   /** In tiles; 0 for an event that hits everyone. */
   radius: number;
   /** WorldEventPhase. */

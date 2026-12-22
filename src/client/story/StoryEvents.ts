@@ -80,6 +80,26 @@ export class WonderPaysEvent implements GameEvent {
   ) {}
 }
 
+/** Somebody asks for the film of the game, or for the newspaper's front page
+ *  (StoryShowController). */
+export class ShowStoryEvent implements GameEvent {
+  constructor(readonly show: "film" | "page") {}
+}
+
+/** Somebody wants the end screen back, that they had closed (WinModal). */
+export class ShowEndScreenEvent implements GameEvent {}
+
+/** The end screen has been shown: it can be asked for again. */
+export class EndScreenShownEvent implements GameEvent {}
+
+/** The film plays, with its own music, or no longer does. */
+export class FilmPlaysEvent implements GameEvent {
+  constructor(readonly plays: boolean) {}
+}
+
+/** The newspaper comes out: the press, then the sheet that lands. */
+export class FrontPageOutEvent implements GameEvent {}
+
 /** A line of the news for the player (EventsDisplay). */
 export class NewsEvent implements GameEvent {
   constructor(

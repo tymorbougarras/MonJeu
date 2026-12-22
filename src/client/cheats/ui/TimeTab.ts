@@ -1,13 +1,18 @@
+import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { html, nothing, type TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
+import type { OfIconName } from "../../components/OfIcon";
 import { ReplaySpeedMultiplier } from "../../utilities/ReplaySpeedMultiplier";
 import { renderClock, renderDuration, translateText } from "../../Utils";
 import {
   HEART,
+  type Moment,
+  MOMENTS,
   monthAt,
   monthName,
   seasonOf,
   turnCalendar,
+  turnToMoment,
   YEAR_SEASONS,
   type YearSeason,
 } from "../Calendar";
@@ -15,7 +20,7 @@ import { type CheatMarker, MAX_MARKERS } from "../CheatStore";
 import { READY_GAMES } from "../ReadyGames";
 import type { Journey } from "../TimeTravel";
 import { CheatTab } from "./CheatTab";
-import { action, choices, empty, group, sheet, slider } from "./parts";
+import { action, choices, empty, group, sheet, slider, tiles } from "./parts";
 
 const PACES: readonly [ReplaySpeedMultiplier, times: number][] = [
   [ReplaySpeedMultiplier.tenth, 0.1],
@@ -29,6 +34,12 @@ const JUMPS = [10, 20, 30, 50] as const;
 const LAST_MINUTE = 90;
 /** The slider of the months rests this long before the calendar moves. */
 const SLIDE_REST_MS = 300;
+
+const MOMENT_ICONS: Record<Moment, OfIconName> = {
+  monsoon: "flood",
+  amazon: "flood",
+  harvest: "farm",
+};
 
 /** "Time": how fast it goes, forward, back, the season, and how it ends. */
 @customElement("cheat-tab-time")
@@ -264,7 +275,26 @@ export class TimeTab extends CheatTab {
               (m) => this.slideTo(m),
             )}
           </div>`,
-        ])}`,
+        ])}
+        ${tiles(
+          MOMENTS.map((m) => ({
+            key: `moment_${m}`,
+            icon: MOMENT_ICONS[m],
+            text: translateText(`cheat_panel.season.${m}`),
+            act: () => {
+              clearTimeout(this.sliding);
+              this.month = null;
+              const farms = desk.me()?.units(UnitType.Farm).length ?? 0;
+              const said = m === "harvest" && farms === 0 ? "no_farm" : m;
+              turnToMoment(
+                desk,
+                m,
+                translateText(`cheat_panel.season.said_${said}`),
+              );
+            },
+          })),
+          "is-three",
+        )}`,
     );
   }
 

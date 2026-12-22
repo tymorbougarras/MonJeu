@@ -111,12 +111,19 @@ import { localNationName } from "../../sovnation/NationNames";
 import { PLAY_AGAIN_KEY } from "../../sovnation/PlayAgain";
 import { sovPromos } from "../../sovnation/SovFeatures";
 import { StoreTracker } from "../../StoreTracking";
+import { chroniclerOf } from "../../story/Recorder";
+import {
+  EndScreenShownEvent,
+  ShowEndScreenEvent,
+  ShowStoryEvent,
+} from "../../story/StoryEvents";
 import { FrameCountryEvent } from "../../TransformHandler";
 import { SendWinnerEvent } from "../../Transport";
 import { UserSettings } from "../../UserSettings";
-import { shareGame } from "../../utilities/ShareGame";
+import { isShareable, shareGame } from "../../utilities/ShareGame";
 import { GameView, PlayerView } from "../../view";
 import { endScreenStats, type EndScreenStats } from "../EndScreenStats";
+import { armyKeys } from "../HudKeys";
 import { HUD_BUTTON_MAIN, HUD_BUTTON_QUIET } from "../HudModal";
 import type { EndCardClan, EndCardMode } from "./EndCardSection";
 import {
@@ -438,6 +445,7 @@ export class WinModal extends LitElement implements Controller {
             }
             ${this.innerHtml()}
           </div>
+          ${this.renderStory()}
           <!-- Leaving is the quieter action, on the left; staying in the game
                is the main one, on the right. Sharing a milestone sits between
                them, or on its own row above where three don't fit. -->
@@ -491,7 +499,7 @@ export class WinModal extends LitElement implements Controller {
                 : null
             }
             ${
-              this.game?.resumedFromSave?.()
+              this.game?.resumedFromSave?.() || !isShareable(this.game)
                 ? null
                 : html`<button
                     type="button"
@@ -584,6 +592,31 @@ export class WinModal extends LitElement implements Controller {
       config.tutorial !== true &&
       rules?.isReplay?.() !== true
     );
+  }
+
+  /** The game told again: its film, its front page. Quiet: what the player
+   *  came to do is on the row under it. */
+  private renderStory(): TemplateResult | typeof nothing {
+    if (!this.hasStory) return nothing;
+    const button = (
+      show: ShowStoryEvent["show"],
+      icon: "film" | "newspaper",
+      label: string,
+    ) =>
+      html`<button
+        type="button"
+        data-win-action=${show}
+        data-win-tone="quiet"
+        class="${HUD_BUTTON_QUIET} min-w-40 flex-1"
+        @click=${() => this.eventBus.emit(new ShowStoryEvent(show))}
+      >
+        <of-icon name=${icon} size="20"></of-icon>
+        ${label}
+      </button>`;
+    return html`<div data-win-story class="flex flex-wrap gap-2 px-3 pt-3">
+      ${button("film", "film", translateText("win_modal.film"))}
+      ${button("page", "newspaper", translateText("win_modal.page"))}
+    </div>`;
   }
 
   /** A solo game that is over, by a death or a win: a new one comes first. */
@@ -695,9 +728,9 @@ export class WinModal extends LitElement implements Controller {
     if (!died) tips.push({ key: "win_modal.tip_leader" });
     // A game without the opening truce has no word about it.
     if (died && config.hasExtendedSpawnImmunity?.() === true) {
-      const truceEnd =
-        (config.numSpawnPhaseTurns() + config.spawnImmunityDuration()) / 10;
-      if (this.game.ticks() / 10 - truceEnd < 120) {
+      const sinceTruce =
+        this.game.ticksSinceStart() - config.spawnImmunityDuration();
+      if (sinceTruce < 120 * 10) {
         tips.push({ key: "win_modal.tip_truce" });
       }
     }
@@ -715,7 +748,7 @@ export class WinModal extends LitElement implements Controller {
     } else if (this.lastAlive.cities === 0) {
       tips.push({ key: "win_modal.tip_city" });
     }
-    tips.push({ key: "win_modal.tip_army" });
+    tips.push({ key: "win_modal.tip_army", params: armyKeys() });
     if (tips.length < 3) tips.push({ key: "win_modal.tip_moods" });
     return { tips: tips.slice(0, 3) };
   }
@@ -1479,6 +1512,9 @@ export class WinModal extends LitElement implements Controller {
     if (this.game.config().gameConfig().tutorial === true) return;
     this.requeueMode = requeueModeForGame(this.game.config().gameConfig());
     this.stats = stats ? this.statsNow() : null;
+    // Without figures nothing was played: there is nothing to tell either.
+    this.hasStory = stats && chroniclerOf(this.game)?.isWorthTelling === true;
+    this.eventBus.emit(new EndScreenShownEvent());
     this.isVisible = true;
     this.beginOfferPageView();
     this.requestUpdate();
@@ -1948,8 +1984,18 @@ export class WinModal extends LitElement implements Controller {
     await shareGame(this.game?.gameID());
   }
 
+  /** There is a film to show of this game, and a front page. */
+  private hasStory = false;
+
+  /** Back as it was, for whoever closed it to look at the map. */
+  private showAgain = (): void => {
+    this.isVisible = true;
+    this.requestUpdate();
+  };
+
   init() {
     if (this.game.config().isReplay()) return;
+    this.eventBus.on(ShowEndScreenEvent, this.showAgain);
     loadGameXpPanel();
     void this.captureStartProgress();
   }

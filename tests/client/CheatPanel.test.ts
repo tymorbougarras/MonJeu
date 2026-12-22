@@ -2,6 +2,12 @@ import { GameType } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { GameMapType } from "@sovnation/engine-api/game/Maps.gen";
 import type { GameConfig } from "@sovnation/engine-api/Schemas";
+import { HARVESTS } from "@sovnation/engine-lib/game/Harvest";
+import { yearTickAt } from "@sovnation/engine-lib/game/Seasons";
+import {
+  WorldEventKind,
+  WorldEventPhase,
+} from "@sovnation/engine-lib/game/WorldEvents";
 import en from "../../resources/lang/en.json";
 import fr from "../../resources/lang/fr.json";
 import { monthAt, monthName } from "../../src/client/cheats/Calendar";
@@ -14,6 +20,7 @@ import {
   AttackRatioEvent,
   ReplaySpeedChangeEvent,
 } from "../../src/client/InputHandler";
+import { GoToPositionEvent } from "../../src/client/TransformHandler";
 import { PauseGameIntentEvent } from "../../src/client/Transport";
 import { makePlace, type Place } from "./cheats/cheatPlace";
 
@@ -71,7 +78,8 @@ const type = (text: string) => [...text].map((ch) => press(ch));
 /** The panel loads the first time: waits for it. */
 async function opened(): Promise<CheatConsole> {
   const at = () => panel.querySelector<CheatConsole>("cheat-console");
-  await vi.waitFor(() => expect(at()?.isOpen).toBe(true));
+  // The very first time, it is also compiled: slow on a busy machine.
+  await vi.waitFor(() => expect(at()?.isOpen).toBe(true), { timeout: 4500 });
   await at()!.updateComplete;
   return at()!;
 }
@@ -95,6 +103,13 @@ describe("the door", () => {
     expect(el.querySelectorAll("[role=tab]")).toHaveLength(TABS.length);
   });
 
+  test("a T then a Y still lower and raise the troops sent", () => {
+    makePanel();
+    expect(CHEAT_CODE.startsWith("tym")).toBe(true);
+    const events = type("tytyy");
+    expect(events.some((e) => e.defaultPrevented)).toBe(false);
+  });
+
   test("the code does nothing in a game with friends", async () => {
     makePanel({ gameType: GameType.Private });
     const events = type(CHEAT_CODE);
@@ -116,11 +131,11 @@ describe("the door", () => {
     expect(place.sent).toEqual([]);
   });
 
-  test("from its second letter on, the code stops reaching the hotkeys", () => {
+  test("from its third letter on, the code stops reaching the hotkeys", () => {
     makePanel();
     const events = type(CHEAT_CODE);
-    expect(events[0].defaultPrevented).toBe(false);
-    expect(events.slice(1).every((e) => e.defaultPrevented)).toBe(true);
+    expect(events.slice(0, 2).some((e) => e.defaultPrevented)).toBe(false);
+    expect(events.slice(2).every((e) => e.defaultPrevented)).toBe(true);
     // A typo starts over: nothing swallowed.
     expect(type("tx").some((e) => e.defaultPrevented)).toBe(false);
   });
@@ -394,6 +409,75 @@ describe("the panel", () => {
     await time.updateComplete;
     expect(time.textContent).toContain(monthName(8));
     expect(chosen().textContent).toContain("Automne");
+  });
+
+  test("goes to the monsoon and to the harvest", async () => {
+    makePanel({ gameMap: GameMapType.World4000 });
+    speak(fr, "fr");
+    type(CHEAT_CODE);
+    const time = await tab(await opened(), "time");
+    const config = place.game.config();
+    const day = () => yearTickAt(place.game.ticks(), config.seasonShift());
+    const seen: GoToPositionEvent[] = [];
+    place.eventBus.on(GoToPositionEvent, (e) => seen.push(e));
+    const go = (moment: string) =>
+      time.querySelector<HTMLElement>(`[data-tile=moment_${moment}]`)!.click();
+    go("monsoon");
+    expect(day()).toBe(6_500);
+    go("amazon");
+    expect(day()).toBe(4_250);
+    expect(seen).toHaveLength(2);
+    // A little before the harvest of the player's own land; the map stays.
+    go("harvest");
+    expect(HARVESTS.map((h) => h - day())).toContain(20);
+    expect(seen).toHaveLength(2);
+    place.next((gu) => {
+      gu.updates[GameUpdateType.Cheat] = [1, 2, 3].map(() => ({
+        ...{ type: GameUpdateType.Cheat as const, order: "rules" as const },
+        refusal: null,
+      }));
+    });
+    panel.tick();
+    await vi.waitFor(() =>
+      expect(document.querySelector(".ct-note-line")!.textContent).toContain(
+        fr.cheat_panel.season.said_no_farm,
+      ),
+    );
+  });
+
+  test("tells the events under way, and ends them", async () => {
+    makePanel({ gameMap: GameMapType.World4000 });
+    speak(fr, "fr");
+    type(CHEAT_CODE);
+    const show = await tab(await opened(), "show");
+    const stop = () =>
+      show.querySelector<HTMLElement>(
+        `[title="${fr.cheat_panel.influence.end}"]`,
+      );
+    expect(stop()).toBeNull();
+    place.next((gu) => {
+      gu.updates[GameUpdateType.WorldEvent] = [
+        {
+          type: GameUpdateType.WorldEvent,
+          id: 4,
+          kind: WorldEventKind.Drought,
+          phase: WorldEventPhase.Warning,
+          region: -1,
+          tile: 100,
+          to: 100,
+          radius: 10,
+          startAt: 50,
+          endAt: 1_500,
+        },
+      ];
+    });
+    await show.updateComplete;
+    show.requestUpdate();
+    await show.updateComplete;
+    stop()!.click();
+    expect(place.sent[place.sent.length - 1]).toEqual({
+      ...{ do: "event_end", event: 4 },
+    });
   });
 
   test("says so when the game has no seasons", async () => {

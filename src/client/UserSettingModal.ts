@@ -13,7 +13,6 @@ import {
 import "./components/baseComponents/setting/SettingKeybind";
 import "./components/CrowdControlSettings";
 import { SettingKeybind } from "./components/baseComponents/setting/SettingKeybind";
-import "./components/baseComponents/setting/SettingNumber";
 // This type is erased at runtime; retain the import to register the setting.
 // oxlint-disable-next-line import/no-duplicates -- Required custom-element registration.
 import "./components/baseComponents/setting/SettingSelect";
@@ -105,6 +104,29 @@ const PREVIEWABLE: readonly CueCategory[] = ["effects", "alerts", "interface"];
  */
 const PREVIEW_CEILING_MS = 10_000;
 
+/** Actions whose row the Solo site leaves out of the Keybinds tab. */
+const SOLO_HIDDEN_ACTIONS: ReadonlySet<string> = new Set([
+  "altKey",
+  "resetGfx",
+  "emojiMenuModifier",
+  "emojiMenu",
+  "quickChat",
+  "performanceOverlay",
+  "requestAlliance",
+  "breakAlliance",
+  "targetPlayer",
+  "donateTroops",
+  "donateGold",
+  "zoomOutMinus",
+  "zoomOutNumpad",
+  "zoomInEqual",
+  "zoomInNumpad",
+  "moveUpArrow",
+  "moveLeftArrow",
+  "moveDownArrow",
+  "moveRightArrow",
+]);
+
 // Set by the inline script at the top of <body> in index.html.
 function isHalloweenSeason(): boolean {
   return document.body.dataset.halloweenSeason !== undefined;
@@ -153,9 +175,7 @@ export class UserSettingModal extends BaseModal {
   // of open() and invoked once on close. The in-game menu uses it to reappear.
   private onReturn?: () => void;
 
-  @state() private keySequence: string[] = [];
   @state() private graphicsAdvancedOpen = false;
-  @state() private showEasterEggSettings = false;
 
   @state() private userKeybinds: Record<
     string,
@@ -234,7 +254,6 @@ export class UserSettingModal extends BaseModal {
       `${USER_SETTINGS_CHANGED_EVENT}:${PERFORMANCE_OVERLAY_KEY}`,
       this.onPerformanceOverlayChanged,
     );
-    window.removeEventListener("keydown", this.handleEasterEggKey);
     // An element torn down without close() being called (the in-game instance
     // when the match ends) would otherwise leave the bridge holding a
     // callback into a dead component.
@@ -319,11 +338,18 @@ export class UserSettingModal extends BaseModal {
       }
     }
 
-    const values = Object.entries(activeKeybinds)
-      .filter(([k]) => k !== action && !keysMayBeShared(action, k, value))
-      .map(([, v]) => v);
+    const holders = Object.entries(activeKeybinds)
+      .filter(
+        ([k, v]) =>
+          v === value && k !== action && !keysMayBeShared(action, k, value),
+      )
+      .map(([k]) => k);
+    // An action the player can't see gives its key up to one they can.
+    const hidden = isSoloOnlyBuild()
+      ? holders.filter((k) => SOLO_HIDDEN_ACTIONS.has(k))
+      : [];
 
-    if (values.includes(value) && value !== "Null") {
+    if (holders.length > hidden.length && value !== "Null") {
       const displayKey = formatKeyForDisplay(value);
       window.dispatchEvent(
         new CustomEvent("show-message", {
@@ -366,6 +392,7 @@ export class UserSettingModal extends BaseModal {
 
     this.userKeybinds = {
       ...this.userKeybinds,
+      ...Object.fromEntries(hidden.map((k) => [k, { value: "Null", key: "" }])),
       [action]: { value: value, key: key },
     };
     this.userSettings.setKeybinds(this.userKeybinds);
@@ -397,39 +424,6 @@ export class UserSettingModal extends BaseModal {
           key,
         })
       : description;
-  }
-
-  private handleEasterEggKey = (e: KeyboardEvent) => {
-    if (!this.isModalOpen || this.showEasterEggSettings) return;
-
-    // Validate that the event target is inside this component
-    const target = e.target;
-    if (!(target instanceof Node) || !this.contains(target)) {
-      return;
-    }
-
-    const key = e.key.toLowerCase();
-    const nextSequence = [...this.keySequence, key].slice(-4);
-    this.keySequence = nextSequence;
-
-    if (nextSequence.join("") === "evan") {
-      this.triggerEasterEgg();
-      this.keySequence = [];
-    }
-  };
-
-  private triggerEasterEgg() {
-    console.log("🪺 Setting~ unlocked by EVAN combo!");
-    this.showEasterEggSettings = true;
-    const popup = document.createElement("div");
-    popup.className =
-      "fixed top-10 left-1/2 p-4 px-6 bg-black/80 text-white text-xl rounded-xl z-[9999]";
-    popup.textContent = "🎉 You found a secret setting!";
-    document.body.appendChild(popup);
-
-    setTimeout(() => {
-      popup.remove();
-    }, 5000);
   }
 
   private toggleEmojis() {
@@ -961,7 +955,6 @@ export class UserSettingModal extends BaseModal {
       },
     );
     this.leaveDisplayTab();
-    window.removeEventListener("keydown", this.handleEasterEggKey);
     // Fire once: a caller that reopens us on return would otherwise inherit
     // the previous caller's callback.
     const onReturn = this.onReturn;
@@ -2310,56 +2303,10 @@ export class UserSettingModal extends BaseModal {
               @change=${this.sliderNukeAllianceSafetyDuration}
             ></setting-slider> `
       }
-      ${
-        this.showEasterEggSettings
-          ? html`
-              <setting-slider
-                label="${translateText(
-                  "user_setting.easter_writing_speed_label",
-                )}"
-                description="${translateText(
-                  "user_setting.easter_writing_speed_desc",
-                )}"
-                min="0"
-                max="100"
-                value="40"
-                easter="true"
-                @change=${(e: CustomEvent) => {
-                  const value = e.detail?.value;
-                  if (value !== undefined) {
-                    console.log("Changed:", value);
-                  } else {
-                    console.warn("Slider event missing detail.value", e);
-                  }
-                }}
-              ></setting-slider>
-
-              <setting-number
-                label="${translateText("user_setting.easter_bug_count_label")}"
-                description="${translateText(
-                  "user_setting.easter_bug_count_desc",
-                )}"
-                value="100"
-                min="0"
-                max="1000"
-                easter="true"
-                @change=${(e: CustomEvent) => {
-                  const value = e.detail?.value;
-                  if (value !== undefined) {
-                    console.log("Changed:", value);
-                  } else {
-                    console.warn("Slider event missing detail.value", e);
-                  }
-                }}
-              ></setting-number>
-            `
-          : null
-      }
     `;
   }
 
   protected onOpen(args?: Record<string, unknown>): void {
-    window.addEventListener("keydown", this.handleEasterEggKey);
     // Keybinds are editable from either instance and were only read in
     // connectedCallback, so re-read them or the other one renders stale.
     this.loadKeybindsFromStorage();

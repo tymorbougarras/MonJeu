@@ -30,6 +30,7 @@ import {
 import { UIState } from "../../UIState";
 import { translateText } from "../../Utils";
 import { GameView, PlayerView, UnitView } from "../../view";
+import { invasionTile } from "../FrontTile";
 import { getColoredSprite } from "../SpriteLoader";
 
 // Look. Sizes, colours, radii and spacing of each part live here, so a
@@ -297,7 +298,11 @@ export class AttacksDisplay extends LitElement implements Controller {
       attack.troops,
       this.uiState.attackRatio * myPlayer.troops(),
     );
-    this.eventBus.emit(new SendAttackIntentEvent(attacker.id(), counterTroops));
+    void invasionTile(this.game, attack).then((front) =>
+      this.eventBus.emit(
+        new SendAttackIntentEvent(attacker.id(), counterTroops, front),
+      ),
+    );
   }
 
   private getBoatTargetName(boat: UnitView): string {

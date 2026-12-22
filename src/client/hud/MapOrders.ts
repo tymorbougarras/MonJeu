@@ -30,7 +30,12 @@ import {
   FLEET_KIND_TYPES,
   pickFleet,
 } from "./BuildCategories";
-import { giveInfluence, influenceOrder, readInfluence } from "./Influence";
+import {
+  giveInfluence,
+  influenceOrder,
+  movesTarget,
+  readInfluence,
+} from "./Influence";
 import { planAirlift, Refusal, showRefusal } from "./Refusal";
 import {
   aimAirlift,
@@ -201,6 +206,11 @@ function placeInfluence(ctx: OrderContext, kind: InfluenceKind, tile: TileRef) {
     return;
   }
   const target = other?.id() ?? null;
+  if (reading.refusal === null && target !== null && movesTarget(ui, target)) {
+    ui.influenceTarget = target;
+    ctx.eventBus.emit(new BuildBarChangedEvent());
+    return;
+  }
   void giveInfluence(ctx, influenceOrder(me, ui, kind, target, tile));
 }
 

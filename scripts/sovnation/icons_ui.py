@@ -630,6 +630,45 @@ def _(k):
     k.etch("M16 26 H32 M16 34 H32", w=3 if k.solid else k.w * 0.85)
 
 
+@ui("film")
+def _(k):
+    # A strip of film: its holes, one picture.
+    k.body(rr(3.4, 7, 41.2, 34, 4.4))
+    if k.solid:
+        k.cut(*(rr(x, y, 4.6, 4.2, 1) for x in (8.2, 17.2, 26.2, 35.2) for y in (10.8, 33)))
+        k.cut(poly((19.4, 17.8), (31.2, 24), (19.4, 30.2), r=1))
+    else:
+        w = k.w * 0.8
+        k.etch("M5 16.6 H43 M5 31.4 H43", w=w)
+        k.etch("M17 10 V16 M31 10 V16 M17 32 V38 M31 32 V38", w=w)
+
+
+@ui("newspaper")
+def _(k):
+    # The front page over the sheets behind it: a picture, a title, lines.
+    k.body(path("M3.4 16.6 H12 V41.4 H9.4 C6 41.4 3.4 38.8 3.4 35.4 Z"))
+    k.body(path("M11 10 C11 8 12.4 6.6 14.4 6.6 H41.2 C43.2 6.6 44.6 8 44.6 10 V35.8 C44.6 39 42.2 41.4 39 41.4 H8.6 C10.4 40.4 11 38.4 11 35.8 Z"), gap=2.4 if k.solid else 0)
+    w = 2.8 if k.solid else k.w * 0.8
+    k.cut(rr(17, 13, 9.6, 9.4, 1))
+    k.etch("M32 14.6 H38.6 M32 21 H38.6 M18.4 28.4 H38.6 M18.4 34.8 H38.6", w=w)
+
+
+def speaker(k: Ink) -> None:
+    k.body(path("M7 17 H13.4 L24.6 7.4 C25.6 6.6 26.8 7.2 26.8 8.4 V39.6 C26.8 40.8 25.6 41.4 24.6 40.6 L13.4 31 H7 C5 31 3.6 29.6 3.6 27.6 V20.4 C3.6 18.4 5 17 7 17 Z"))
+
+
+@ui("sound")
+def _(k):
+    speaker(k)
+    k.dot(arc(23, 24, 11.4, -38, 38, k.w), arc(23, 24, 20.4, -42, 42, k.w))
+
+
+@ui("sound-off")
+def _(k):
+    speaker(k)
+    k.mark("M33 18.4 L43.6 29.6 M43.6 18.4 L33 29.6")
+
+
 @ui("save")
 def _(k):
     k.body(path("M5 9.4 C5 6.6 6.6 5 9.4 5 H34 L43 14 V38.6 C43 41.4 41.4 43 38.6 43 H9.4 C6.6 43 5 41.4 5 38.6 Z"))

@@ -1,4 +1,4 @@
-import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import { GameType, PlayerType } from "@sovnation/engine-api/game/GameTypes";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -10,6 +10,7 @@ vi.mock("../../src/client/Utils", async (importOriginal) => ({
 
 import "../../src/client/hud/layers/TutorialPanel";
 import type { TutorialPanel } from "../../src/client/hud/layers/TutorialPanel";
+import { PauseGameIntentEvent } from "../../src/client/Transport";
 import type { UIState } from "../../src/client/UIState";
 import type { UserSettings } from "../../src/client/UserSettings";
 import type { GameView } from "../../src/client/view";
@@ -185,6 +186,69 @@ describe("TutorialPanel card", () => {
     expect(panel.textContent).not.toContain("tutorial.step_counter");
     expect(progress()?.getAttribute("aria-valuenow")).toBe("5");
     expect(button("tutorial.skip")).toBeUndefined();
+  });
+});
+
+describe("TutorialPanel in a paused solo game", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  async function solo() {
+    const mounted = await mount();
+    const { panel } = mounted;
+    const config = panel.game.config();
+    (panel.game as unknown as Record<string, unknown>).config = () => ({
+      ...config,
+      gameConfig: () => ({ gameType: GameType.Singleplayer }),
+    });
+    panel.init();
+    const pauses: boolean[] = [];
+    panel.eventBus.on(PauseGameIntentEvent, (e) => pauses.push(e.paused));
+    const note = () => panel.querySelector("[data-reading-pause]");
+    return { ...mounted, pauses, note };
+  }
+
+  it("Skip shows the next step at once, without a tick", async () => {
+    const { panel, button } = await solo();
+    button("tutorial.skip")!.click();
+    await panel.updateComplete;
+    expect(panel.textContent).toContain("tutorial.step.attack_wilderness");
+    button("tutorial.skip")!.click();
+    await panel.updateComplete;
+    expect(panel.textContent).toContain("tutorial.step.attack_ratio");
+    // The city is off in this game: straight to the army.
+    button("tutorial.skip")!.click();
+    await panel.updateComplete;
+    expect(panel.textContent).toContain("tutorial.step.army_g");
+  });
+
+  it("drops the pause note when the player resumes with P, for good", async () => {
+    const { panel, tick, button, pauses, note } = await solo();
+    for (let i = 0; i < 4; i++) button("tutorial.skip")!.click();
+    await tick();
+    expect(panel.textContent).toContain("tutorial.step.goal");
+    expect(pauses).toEqual([true]);
+    expect(note()).not.toBeNull();
+
+    panel.eventBus.emit(new PauseGameIntentEvent(false));
+    await panel.updateComplete;
+    expect(note()).toBeNull();
+    // The game goes on: the same step doesn't pause it again.
+    await tick();
+    expect(pauses).toEqual([true, false]);
+    expect(note()).toBeNull();
+    expect(panel.textContent).toContain("tutorial.step.goal");
+  });
+
+  it("still resumes a game it paused itself on Got it", async () => {
+    const { tick, button, pauses, note } = await solo();
+    for (let i = 0; i < 4; i++) button("tutorial.skip")!.click();
+    await tick();
+    button("tutorial.got_it")!.click();
+    await tick();
+    expect(pauses).toEqual([true, false]);
+    expect(note()).toBeNull();
   });
 });
 
