@@ -4,7 +4,6 @@ import {
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
-import { renderTroops } from "@sovnation/engine-lib/Format";
 import {
   CRUISE_MISSILE_SPEED,
   isCoastal,
@@ -33,6 +32,7 @@ import { Flight } from "../air/AirRules";
 import {
   missileImpact,
   noToll,
+  tollParams,
   resentStrike,
   strikeTarget,
   strikeTargets,
@@ -214,11 +214,7 @@ export class CoastalStrikeExecution implements Execution {
 
   private report(): void {
     if (this.victim === null) return;
-    const params = {
-      stopped: this.toll.stopped,
-      broken: this.toll.broken,
-      troops: renderTroops(this.toll.troops),
-    };
+    const params = tollParams(this.toll);
     if (this.attacker.type() === PlayerType.Human) {
       this.mg.displayMessage(
         "events_display.salvo_report",
