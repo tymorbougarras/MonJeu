@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   InfluenceBoard,
+  isClose,
   isConcern,
 } from "../../../../src/client/render/gl/influence/InfluenceBoard";
 import type { InfluenceVisual } from "../../../../src/client/render/types";
@@ -31,12 +32,17 @@ function visual(over: Partial<InfluenceVisual> = {}): InfluenceVisual {
   };
 }
 
-function board(list: InfluenceVisual[]) {
+function board(list: InfluenceVisual[], me = 0) {
   const texSubImage2D = vi.fn();
   const gl = new Proxy({ texSubImage2D } as Record<string, unknown>, {
     get: (own, key) => own[key as string] ?? (() => ({})),
   }) as unknown as WebGL2RenderingContext;
-  const b = new InfluenceBoard(gl, { mapW: W, mapH: H, ownerAt });
+  const b = new InfluenceBoard(gl, {
+    mapW: W,
+    mapH: H,
+    ownerAt,
+    me: () => me,
+  });
   b.set(list);
   return { b, texSubImage2D };
 }
@@ -66,6 +72,17 @@ describe("InfluenceBoard", () => {
     b.tileTaken(95, 30, 7);
     b.tileTaken(119, 79, 3);
     expect(b.all[0].area).toMatchObject({ maxX: 96, maxY: 60 });
+  });
+
+  it("knows whether the country touches the player's", () => {
+    expect(board([visual()]).b.all[0].near).toBe(false);
+    expect(board([visual()], 3).b.all[0].near).toBe(true);
+    const { b } = board([visual({ target: 5, tile: null })], 7);
+    expect(b.all[0].near).toBe(false);
+    b.tileTaken(82, 30, 5);
+    expect(b.all[0].near).toBe(true);
+    expect(isClose({ visual: visual(), near: false }, 9)).toBe(false);
+    expect(isClose({ visual: visual(), near: true }, 9)).toBe(true);
   });
 
   it("puts the lights out from the capital outward, for that country only", () => {

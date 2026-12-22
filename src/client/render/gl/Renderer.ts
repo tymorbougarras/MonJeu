@@ -577,6 +577,7 @@ export class GPURenderer {
       mapW,
       mapH,
       ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
+      me: () => this.localPlayerID,
     });
     this.influencePass = new InfluencePass(
       gl,

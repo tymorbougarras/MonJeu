@@ -7,8 +7,8 @@ uniform float uInfluenceNow; // seconds of the game; below zero: nobody is
 
 /** Tiles from one district to the next. */
 const float DISTRICT = 26.0;
-/** Seconds from the capital's lights going out to those of the borders. */
-const float CUT_WAVE = 1.6;
+// CUT_WAVE, seconds from the capital's lights going out to those of the
+// borders, is written before this by withInfluence().
 
 struct District {
   vec2 heart;

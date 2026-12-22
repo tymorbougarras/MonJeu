@@ -14,8 +14,10 @@ const EVERY = 9;
 const EVERY_OTHERS = 14;
 /** Radians a short run goes, at least and at most. */
 const SHORT = [0.9, 1.9] as const;
-/** What the first round leaves behind, and the seconds it takes to go. */
+/** What the first round leaves behind, for the player's business and for
+ *  the others', and the seconds it takes to go. */
 const LAID = 0.65;
+const LAID_OTHERS = 0.4;
 const CRUMBLES = 3;
 /** Seconds over which it comes and goes. */
 const COMES = 0.35;
@@ -45,13 +47,14 @@ function dice(a: number, b: number): number {
 export function goldLaid(
   { from, to }: Pick<Shown, "from" | "to">,
   now: number,
+  ours: boolean,
 ): { round: number; left: number } {
   const age = now - from;
   const gone = (age - FIRST_ROUND) / CRUMBLES;
   if (age < 0 || gone >= 1 || now >= to) return { round: 0, left: 0 };
   return {
     round: age < FIRST_ROUND ? travelled(age) : 4,
-    left: LAID * Math.min(1, 1 - gone),
+    left: (ours ? LAID : LAID_OTHERS) * Math.min(1, 1 - gone),
   };
 }
 

@@ -5,6 +5,7 @@
  * nobody reads it.
  */
 
+import { CYBER_WAVE_TICKS } from "@sovnation/engine-lib/game/InfluenceRules";
 import type { InfluenceKind, InfluenceVisual } from "../../types";
 import influenceSrc from "../shaders/shared/influence.glsl?raw";
 import { getPaletteSize } from "../utils/ColorUtils";
@@ -35,33 +36,36 @@ export interface Shown {
   x: number;
   y: number;
   reach: number;
+  /** The country touches the player's. */
+  near: boolean;
 }
 
-/** Seconds from the capital's lights going out to those of the borders, as in
- *  influence.glsl. */
-export const CUT_WAVE = 1.6;
-
-/** Those that switch a whole country's buildings off. */
-export const TURNS_OFF: ReadonlySet<InfluenceKind> = new Set([
-  "cyberattack",
-  "mobilization",
-]);
+/** Seconds from the capital's lights going out to those of the borders. */
+export const CUT_WAVE = CYBER_WAVE_TICKS / TICKS_A_SECOND;
 
 /** What the board asks about the map. */
 export interface Lands {
   mapW: number;
   mapH: number;
   ownerAt(x: number, y: number): number;
+  /** The player's small id, 0 when nobody plays. */
+  me(): number;
 }
 
 /** A shader with influence.glsl where it says so. */
 export function withInfluence(source: string): string {
-  return source.replace("#include_influence", influenceSrc);
+  const wave = `const float CUT_WAVE = ${CUT_WAVE.toFixed(2)};\n`;
+  return source.replace("#include_influence", wave + influenceSrc);
 }
 
 /** Whether it is done to `me`, or paid by them: the rest is news. */
 export function isConcern(v: InfluenceVisual, me: number): boolean {
   return v.yours || (me !== 0 && (v.target === me || v.other === me));
+}
+
+/** ... or done to a country next to theirs: it matters to them. */
+export function isClose(s: Pick<Shown, "visual" | "near">, me: number) {
+  return s.near || isConcern(s.visual, me);
 }
 
 /** Seconds of the game an influence goes on for on the map. */
@@ -136,7 +140,7 @@ export class InfluenceBoard {
   isOff(country: number, now: number): boolean {
     return this.list.some(
       ({ visual, from, to }) =>
-        TURNS_OFF.has(visual.kind) &&
+        visual.kind === "cyberattack" &&
         visual.target === country &&
         now >= from &&
         now < to + CUT_WAVE + 1,
@@ -150,14 +154,30 @@ export class InfluenceBoard {
 
   /** A country that grows takes its influences with it. */
   tileTaken(x: number, y: number, to: number): void {
+    const me = this.lands.me();
     for (const s of this.list) {
-      if (s.visual.target !== to) continue;
+      const { target } = s.visual;
+      if (to === me && !s.near) s.near = this.touches(target, x, y);
+      if (target !== to) continue;
       const { area } = s;
       area.minX = Math.min(area.minX, x);
       area.minY = Math.min(area.minY, y);
       area.maxX = Math.max(area.maxX, x + 1);
       area.maxY = Math.max(area.maxY, y + 1);
+      s.near ||= this.touches(me, x, y);
     }
+  }
+
+  /** A country holds land a step away from here. */
+  private touches(country: number, x: number, y: number): boolean {
+    const { mapW, mapH, ownerAt } = this.lands;
+    if (country === 0) return false;
+    return (
+      (x >= STRIDE && ownerAt(x - STRIDE, y) === country) ||
+      (x + STRIDE < mapW && ownerAt(x + STRIDE, y) === country) ||
+      (y >= STRIDE && ownerAt(x, y - STRIDE) === country) ||
+      (y + STRIDE < mapH && ownerAt(x, y + STRIDE) === country)
+    );
   }
 
   /** Finds the land of the countries that are now under something. */
@@ -189,14 +209,18 @@ export class InfluenceBoard {
         maxX: seen.maxX + STRIDE,
         maxY: seen.maxY + STRIDE,
       };
-      const shown = { visual, from: 0, to: 0, area, x, y, reach: 1 };
+      const place = { area, x, y, reach: 1, near: false };
+      const shown = { visual, from: 0, to: 0, ...place };
       found.set(visual.id, shown);
       const same = hearts.get(visual.target);
       if (same === undefined) hearts.set(visual.target, [shown]);
       else same.push(shown);
     }
+    const me = this.lands.me();
     this.each(hearts, (all, x, y) => {
+      const near = all[0].near || this.touches(me, x, y);
       for (const s of all) {
+        s.near = near;
         s.reach = Math.max(s.reach, Math.hypot(x - s.x, y - s.y));
       }
     });

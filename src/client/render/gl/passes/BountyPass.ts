@@ -9,7 +9,7 @@ import { type Glint, glintsOf, goldLaid } from "../influence/glints";
 import {
   type Area,
   type InfluenceBoard,
-  isConcern,
+  isClose,
 } from "../influence/InfluenceBoard";
 import { effectPixel } from "../utils/EffectPixel";
 import { createProgram, shaderSrc, uniformsOf } from "../utils/GlUtils";
@@ -19,7 +19,7 @@ import glintFragSrc from "../shaders/influence/glint.frag.glsl?raw";
 import landVertSrc from "../shaders/influence/land.vert.glsl?raw";
 
 /** How bright it is when it is nobody's business here. */
-const OTHERS = 0.86;
+const OTHERS = 0.72;
 
 export class BountyPass {
   private readonly program: WebGLProgram;
@@ -60,8 +60,8 @@ export class BountyPass {
     let ready = false;
     for (const s of this.board.shown("bounty", now)) {
       if (!meets(s.area, view)) continue;
-      const ours = isConcern(s.visual, this.me);
-      const laid = goldLaid(s, now);
+      const ours = isClose(s, this.me);
+      const laid = goldLaid(s, now, ours);
       const glints = this.calm ? [] : glintsOf(s, now, ours);
       if (laid.left === 0 && glints.length === 0) continue;
       if (!ready) {

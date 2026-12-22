@@ -8,9 +8,9 @@ import type { UnitState } from "../../types";
 import { STRUCTURE_TYPES } from "../../types";
 import {
   CUT_WAVE,
+  isClose,
   isConcern,
   type Shown,
-  TURNS_OFF,
 } from "../influence/InfluenceBoard";
 import {
   gridFalls,
@@ -83,7 +83,7 @@ export class InfluenceEffects {
   isCut(country: number): boolean {
     return this.list.some(
       ({ visual, to }) =>
-        TURNS_OFF.has(visual.kind) &&
+        visual.kind === "cyberattack" &&
         visual.target === country &&
         this.seconds < to + CUT_WAVE + 1,
     );
@@ -125,6 +125,8 @@ export class InfluenceEffects {
 
   private priced(k: Kitchen, s: Shown): void {
     if (!this.once(this.started, s.visual.id, s.from)) return;
+    // Far from the player's land, the line of the border says it all.
+    if (!isClose(s, this.watch.me())) return;
     if (this.watch.sees(s.x, s.y)) purseOpens(k, s.x, s.y);
   }
 

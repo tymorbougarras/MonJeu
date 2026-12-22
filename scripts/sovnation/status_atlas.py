@@ -235,10 +235,10 @@ def verified():
 def bounty():
     """A gold coin in bordeaux sights: there is a price on this head."""
     img, d = canvas()
-    d.ellipse([4, 4, 27, 27], outline=RED, width=3)
+    d.ellipse([4, 4, 27, 27], outline=BORD, width=3)
     for x0, y0, x1, y1 in ((15, 1, 16, 7), (15, 24, 16, 30), (1, 15, 7, 16), (24, 15, 30, 16)):
-        d.rectangle([x0, y0, x1, y1], fill=RED)
-    shade(img, RED_LT, RED_DK, RED)
+        d.rectangle([x0, y0, x1, y1], fill=BORD)
+    shade(img, BORD_LT, (70, 12, 28, 255), BORD)
     img = outline(img)
     d = ImageDraw.Draw(img)
     d.ellipse([8, 8, 23, 23], fill=INK)
