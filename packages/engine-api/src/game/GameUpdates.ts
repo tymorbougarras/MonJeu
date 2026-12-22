@@ -368,7 +368,7 @@ export interface InfluenceUpdate {
   /**
    * "raised": more gold was put on the same head. "broken": someone put an
    * end to it before its time. "running": already under way in a game that
-   * was resumed.
+   * was resumed, or a guerrilla that soldiers chased off a part of its land.
    */
   event: "began" | "raised" | "running" | "ended" | "broken";
   id: number;

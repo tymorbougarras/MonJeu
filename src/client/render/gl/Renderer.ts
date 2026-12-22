@@ -45,7 +45,7 @@ import type {
   UnitState,
   VictoryFx,
 } from "../types";
-import { UT_AIRCRAFT_CARRIER, UT_WARSHIP } from "../types";
+import { PlayerTypeEnum, UT_AIRCRAFT_CARRIER, UT_WARSHIP } from "../types";
 import { Camera } from "./Camera";
 import { iceOpens } from "./effects/EffectsDirector";
 import type { SceneName } from "./effects/scenes";
@@ -210,6 +210,8 @@ export class GPURenderer {
   /** What the countries are under, and what it does to their land. */
   private influences: InfluenceBoard;
   private readonly convoys: Convoys;
+  /** Tribes and hired soldiers: no bounty is for them. */
+  private readonly unpaid = new Set<number>();
   private influencePass: InfluencePass;
   private bountyPass: BountyPass;
   private sealPass: SealPass;
@@ -840,6 +842,7 @@ export class GPURenderer {
       wreck: (w) => this.unitPass.addWreck(w),
       courseOf: (id) => this.unitPass.courseOf(id),
       dayAt: (x, y) => this.dayAt(x, y),
+      isUnpaid: (smallID) => this.unpaid.has(smallID),
       ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
     });
     this.barPass = new BarPass(gl, this.settings, config, (id) =>
@@ -905,10 +908,7 @@ export class GPURenderer {
       this.setGridView(false);
     }
 
-    for (const p of header.players) {
-      if (p.team !== null) this.playerTeams.set(p.smallID, p.team);
-      this.globeNames.statics.set(p.id, p);
-    }
+    this.meet(header.players);
     // Team mode = any player has a team. Drives skin tint behavior:
     // FFA shows raw skin colors; teams multiply skin by team primary color.
     this.territoryPass.setTeamMode(this.playerTeams.size > 0);
@@ -957,6 +957,12 @@ export class GPURenderer {
   ): void {
     this.territoryPass.setLiveRef(tileState);
     this.trailPass.setLiveRef(trailState);
+    // The influences may have come before the land they are on.
+    const under = this.influences.all.map((s) => s.visual);
+    if (under.length === 0) return;
+    this.influences.measureAgain();
+    this.convoys.forget();
+    this.setInfluences(under);
   }
 
   uploadLiveDelta(
@@ -1034,6 +1040,14 @@ export class GPURenderer {
     );
   }
 
+  private meet(players: readonly PlayerStatic[]): void {
+    for (const p of players) {
+      if (p.team !== null) this.playerTeams.set(p.smallID, p.team);
+      if (p.playerType === PlayerTypeEnum.Bot) this.unpaid.add(p.smallID);
+      this.globeNames.statics.set(p.id, p);
+    }
+  }
+
   /** Register late-arriving players (updates palette + NamePass lookup maps). */
   addPlayers(
     players: PlayerStatic[],
@@ -1045,10 +1059,7 @@ export class GPURenderer {
     this.uploadPatterns(patternMeta, patternData);
 
     this.namePass.addPlayers(players, this.paletteData);
-    for (const p of players) {
-      if (p.team !== null) this.playerTeams.set(p.smallID, p.team);
-      this.globeNames.statics.set(p.id, p);
-    }
+    this.meet(players);
     // Renderer was constructed with players: [] (real list arrives via this
     // method), so team mode must be re-evaluated whenever new players arrive
     // — otherwise team games never enable the skin-tint branch.
@@ -1211,7 +1222,8 @@ export class GPURenderer {
       this.globePass?.tick(units);
     }
     this.samRadiusPass.setTick(gameTick);
-    if (this.structurePass.turnRings(units, gameTick)) {
+    const switched = this.structurePass.turnRings(units, gameTick);
+    if (switched || this.placesPass.isLevyNews(gameTick)) {
       this.placesPass.update(units, gameTick);
     }
     this.barPass.updateBars(units);
@@ -1656,6 +1668,8 @@ export class GPURenderer {
     this.sealPass.setLocalPlayer(id);
     this.risingPass.setLocalPlayer(id);
     this.railroadPass.setLocalPlayer(id);
+    // Which of the countries under something are next to theirs.
+    this.influences.measureAgain();
   }
 
   setLocalRailColor(r: number, g: number, b: number): void {
