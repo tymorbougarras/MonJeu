@@ -257,6 +257,20 @@ describe("a person's ship", () => {
   });
 });
 
+test("on patrol a ship turns back before the guns; bound for its station, it goes on", async () => {
+  const game = await channelGame(400, 171, 199);
+  guard(game, 172, 198);
+  const ship = warship(game, 150);
+  ship.setTargetTile(game.ref(230, MIDDLE));
+  run(game, 120);
+  expect(ship.health()).toBe(1000);
+  expect(game.x(ship.tile())).toBeLessThan(171);
+  send(game, ship, 230);
+  run(game, 120);
+  expect(game.x(ship.tile())).toBeGreaterThan(199);
+  expect(ship.health()).toBeLessThan(1000);
+});
+
 test("a port closed by the ice is no gun: the ship keeps its station", async () => {
   const game = await setupSeasons([info("me", PlayerType.Human)], SUMMER);
   const me = game.player("me_id");

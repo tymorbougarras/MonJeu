@@ -1036,14 +1036,21 @@ export class WarshipExecution implements Execution {
     const mg = this.mg;
     const owner = this.warship.owner();
     const station = this.station();
+    return (
+      station !== undefined &&
+      this.isBoundFor(station) &&
+      underCoastalGuns(mg, owner, this.warship.tile()) &&
+      !underCoastalGuns(mg, owner, station, GUNS_MARGIN)
+    );
+  }
+
+  /** Whether it is sailing to its station, or to a berth beside it. */
+  private isBoundFor(station: TileRef): boolean {
     const to = this.warship.targetTile();
     const beside = 2 * PATROL_SPACING;
     return (
-      station !== undefined &&
       to !== undefined &&
-      mg.euclideanDistSquared(to, station) <= beside * beside &&
-      underCoastalGuns(mg, owner, this.warship.tile()) &&
-      !underCoastalGuns(mg, owner, station, GUNS_MARGIN)
+      this.mg.euclideanDistSquared(to, station) <= beside * beside
     );
   }
 
@@ -1108,17 +1115,13 @@ export class WarshipExecution implements Execution {
     );
   }
 
-  /**
-   * About to come under the guns of a coast on its way to its station: it
-   * looks again, should there be more of them than when it left.
-   */
-  private isStoppedByGuns(next: TileRef): boolean {
+  /** Whether its next step brings it under the guns of a coast. */
+  private entersGuns(next: TileRef): boolean {
     const mg = this.mg;
     const owner = this.warship.owner();
     return (
       underCoastalGuns(mg, owner, next) &&
-      !underCoastalGuns(mg, owner, this.warship.tile()) &&
-      this.isBarredFrom(this.warship.targetTile()!, 0)
+      !underCoastalGuns(mg, owner, this.warship.tile())
     );
   }
 
@@ -1929,14 +1932,21 @@ export class WarshipExecution implements Execution {
       this.sailToStation();
       return;
     }
-    if (
-      result.status === PathStatus.NEXT &&
-      this.isStoppedByGuns(result.node)
-    ) {
-      this.stayOnThisSide();
-      return;
+    let stopped = leg === "barred";
+    if (result.status === PathStatus.NEXT && this.entersGuns(result.node)) {
+      const station = this.station();
+      if (station === undefined || this.isBoundFor(station)) {
+        // It looks again, should there be more of them than when it left.
+        if (this.isBarredFrom(this.warship.targetTile()!, 0)) {
+          this.stayOnThisSide();
+          return;
+        }
+      } else if (!this.underWay) {
+        // Not for a mere turn round its station.
+        stopped = true;
+      }
     }
-    if (leg === "barred") {
+    if (stopped) {
       this.warship.setTargetTile(undefined);
       this.lieUntil = this.mg.ticks() + THINK_INTERVAL;
       return;
