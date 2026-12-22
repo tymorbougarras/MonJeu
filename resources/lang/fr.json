@@ -3608,6 +3608,7 @@
     "fleet_on_land": "Les navires restent en mer : cliquez sur l'eau.",
     "bomb_hits_you": "Cette bombe toucherait vos propres terres : {tiles} cases, {buildings} bâtiments.",
     "airlift_far": "Trop loin : vos avions volent à {range} cases au plus d'un aéroport ou d'un porte-avions.",
+    "airlift_carrier_repair": "Votre porte-avions est en réparation : ses avions restent au sol.",
     "airlift_no_base": "Construisez d'abord un aéroport ou un porte-avions.",
     "globe": "Zoomez d'abord : d'aussi loin, un clic ne peut pas viser.",
     "needs_carrier": "Autre continent : amenez d'abord un porte-avions près de cette côte.",
