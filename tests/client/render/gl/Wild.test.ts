@@ -121,8 +121,8 @@ describe("the decks", () => {
     }
     // No two regions draw the same hand.
     const hands = STYLES.map(({ name }) => {
-      const { own, sights, wooded, life } = DECKS[name];
-      return JSON.stringify([own, sights, wooded, life]);
+      const { own, sights, life } = DECKS[name];
+      return JSON.stringify([own, sights, life]);
     });
     expect(new Set(hands).size).toBe(STYLES.length);
   });
@@ -147,9 +147,8 @@ describe("the decks", () => {
   it("use every kind there is", () => {
     const used = new Set<KindName>([...SHARED, ...SHORE, ...SIGHTS]);
     WATERS.forEach((k) => used.add(k));
-    for (const { own, sights, boat, woods } of Object.values(DECKS)) {
+    for (const { own, sights, boat } of Object.values(DECKS)) {
       [...own, ...sights, boat].forEach((k) => used.add(k));
-      if (woods !== null) used.add(woods);
     }
     const idle = Object.keys(KINDS).filter((k) => !used.has(k as KindName));
     expect(idle).toEqual([]);

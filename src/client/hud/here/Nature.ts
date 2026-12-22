@@ -1,12 +1,13 @@
+import type { NatureSeen } from "../../render/gl/nature/NatureAt";
 import { translateText } from "../../Utils";
-import type { Line, Look, NatureSeen } from "./Look";
+import type { Line, Look } from "./Look";
 
 /** Nothing that grows is drawn from farther than this (CSS pixels a tile). */
 const DRAWN = 1.5;
 
 /** What grows there, as the map draws it; null at sea or from too far. */
 export function natureOf({ view, scale, x, y }: Look): NatureSeen | null {
-  return scale >= DRAWN ? (view?.natureAt?.(x, y) ?? null) : null;
+  return scale >= DRAWN ? (view?.natureAt(x, y) ?? null) : null;
 }
 
 /** "Forêt de cèdres et de pins", or the open land around. */

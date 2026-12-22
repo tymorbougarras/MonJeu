@@ -1,5 +1,6 @@
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import type { OfIconName } from "../../components/OfIcon";
+import type { NatureSeen } from "../../render/gl/nature/NatureAt";
 import type { Sighting } from "../../render/gl/places/Beasts";
 import type { Standing } from "../../render/gl/places/Plan";
 import type { SkyAt } from "../../render/gl/sky/Weather";
@@ -17,16 +18,6 @@ import type { HereLog } from "./HereLog";
  * written: a source that lacks a fact leaves its line out.
  */
 
-/** What grows at a point of the map (render/gl/nature/NatureAt.ts). */
-export interface NatureSeen {
-  kind: "tree" | "plant" | "stone" | "ground" | "sight";
-  /** Keys of its name and of the wood it stands in. */
-  name: string;
-  wood: string | null;
-  /** Under nature.state in the language files. */
-  state: string | null;
-}
-
 /** What the map draws, as MapRenderer tells it; not there in every screen. */
 export interface HereView {
   buildingAt(x: number, y: number): number | null;
@@ -34,7 +25,7 @@ export interface HereView {
   beastAt(x: number, y: number, within: number): Sighting | null;
   skyAt(x: number, y: number): SkyAt | null;
   traceAt(x: number, y: number): Trace | null;
-  natureAt?(x: number, y: number): NatureSeen | null;
+  natureAt(x: number, y: number): NatureSeen | null;
 }
 
 /** One look at a point of the map. */

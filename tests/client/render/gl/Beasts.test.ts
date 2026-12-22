@@ -58,6 +58,7 @@ class World implements Land {
       ...{ site: 1, main: true, standing: true },
       ...{ since: -Infinity, harmed: false, looked: 0 },
       ...{ things: [], patches: [], spans: [], claims: [] },
+      ...{ since: 0, harmed: false, looked: 0 },
     };
     const claim = { ...rect, held, bundle };
     bundle.claims.push(claim);
@@ -86,7 +87,12 @@ class Meadow {
     this.world.style = styleOf(style);
     const { world } = this;
     this.beasts = new Beasts(
-      { land: world, claims: world.claims, lightAt: () => world.light },
+      {
+        land: world,
+        claims: world.claims,
+        lightAt: () => world.light,
+        wooded: () => false,
+      },
       W,
       H,
     );

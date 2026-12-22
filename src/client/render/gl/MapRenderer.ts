@@ -48,6 +48,7 @@ import type {
 import type { CrossingNews } from "./effects/iceMarch";
 import type { SceneName } from "./effects/scenes";
 import type { GlobePose } from "./globe/GlobeMotion";
+import type { NatureSeen } from "./nature/NatureAt";
 import { ArmyTintState } from "./passes/ArmyTint";
 import type { EffectLevel } from "./passes/EffectsPass";
 import type { GunLayer } from "./passes/GunWatersPass";
@@ -336,6 +337,12 @@ export class MapRenderer {
   /** What a war has left on a tile. */
   traceAt(x: number, y: number): Trace | null {
     return this.renderer?.traceAt(x, y) ?? null;
+  }
+
+  /** What grows at that point, and what war left of it: a tree, a bush, bare
+   *  ground (nature/NatureAt.ts). Null at sea, or on another map than Earth. */
+  natureAt(x: number, y: number): NatureSeen | null {
+    return this.renderer?.natureAt(x, y) ?? null;
   }
 
   get contextLossCount(): number {
