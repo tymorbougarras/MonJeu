@@ -14,7 +14,7 @@ import {
   type GunSquare,
 } from "../../../src/client/render/frame/derive/GunWaters";
 import type { Zone } from "../../../src/client/render/gl/passes/ZonePass";
-import type { UIState } from "../../../src/client/UIState";
+import { armOrder, type UIState } from "../../../src/client/UIState";
 
 const WIDE = 1000;
 
@@ -161,7 +161,20 @@ describe("ReachController", () => {
     eventBus.emit(new UnitSelectionEvent(mine as never, false));
     controller.tick();
     expect(aim).toBeNull();
-    ui.ghostStructure = UnitType.TransportShip;
+    for (const sent of [
+      UnitType.TransportShip,
+      UnitType.Warship,
+      UnitType.Submarine,
+      UnitType.AircraftCarrier,
+    ] as const) {
+      ui.ghostStructure = sent;
+      controller.tick();
+      expect(aim).toEqual({ x: 250, y: 100 });
+    }
+    ui.ghostStructure = UnitType.City;
+    controller.tick();
+    expect(aim).toBeNull();
+    armOrder(ui, "fleet");
     controller.tick();
     expect(aim).toEqual({ x: 250, y: 100 });
   });

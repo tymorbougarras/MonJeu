@@ -16,6 +16,7 @@ import { MoveWarshipExecution } from "@sovnation/engine/execution/MoveWarshipExe
 import { SubmarineExecution } from "@sovnation/engine/execution/SubmarineExecution";
 import {
   berthAt,
+  isNarrowWater,
   roadsteadOff,
   steadiestCourse,
 } from "@sovnation/engine/execution/utils/Seamanship";
@@ -259,6 +260,60 @@ describe("warships hold their course", () => {
     for (const d of closest) expect(d).toBeLessThanOrEqual(16);
   });
 
+  test("its way round the guns goes on the same after a save", async () => {
+    executeTicks(game, 60);
+    armTheStrait();
+    armTheCoast();
+    me.buildUnit(UnitType.Port, shoreNear(1000, 303), {});
+    me.buildUnit(UnitType.Port, shoreNear(868, 330), {});
+    const fleet = [at(862, 270), at(885, 291), at(925, 288)].map((t) =>
+      warship(me, t),
+    );
+    executeTicks(game, 1);
+    for (const w of fleet) w.modifyHealth(-350);
+    // On their way to a port, or with none they can reach.
+    executeTicks(game, 25);
+    const { restored } = await roundTrip(game, "world");
+    const twins = fleet.map((w) =>
+      restored
+        .player("me_id")
+        .units(UnitType.Warship)
+        .find((u) => u.id() === w.id())!,
+    );
+    for (let i = 0; i < 500; i++) {
+      game.executeNextTick();
+      restored.executeNextTick();
+      twins.forEach((twin, k) => {
+        expect(twin.tile()).toBe(fleet[k].tile());
+        expect(twin.health()).toBe(fleet[k].health());
+      });
+    }
+  });
+
+  test("on a river it goes up and down along the banks, near its station", () => {
+    // A river two tiles wide, dug through the Sahara.
+    const river: TileRef[] = [];
+    for (let x = 900; x < 1040; x++) river.push(at(x, 360), at(x, 361));
+    expect(river.every((t) => game.isLand(t))).toBe(true);
+    game.setTerrain(
+      river,
+      river.map(() => 5),
+    );
+    game.endTerrainEdit();
+    executeTicks(game, 30);
+    const station = at(970, 360);
+    expect(isNarrowWater(game, station)).toBe(true);
+    expect(isNarrowWater(game, at(720, 340))).toBe(false);
+
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const w = warship(me, station);
+    const wake = sail(w, 600);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+    expect(wake.length).toBeGreaterThan(300);
+    for (const t of wake) expect(nearby(t, station, 52)).toBe(true);
+  });
+
   test("its patrol goes on the same after a save", async () => {
     const w = warship(me, at(720, 340));
     executeTicks(game, 180);
@@ -338,7 +393,253 @@ function armTheCoast() {
 
 const clearOfGuns = (tile: TileRef) => !underCoastalGuns(game, me, tile);
 
+/** Gibraltar, a battery of `them` on each shore, of which they hold `range`. */
+function armTheStrait(range?: number) {
+  for (const [x, y] of [
+    [901, 290],
+    [903, 293],
+  ]) {
+    const gun = at(x, y);
+    expect(game.isLand(gun)).toBe(true);
+    holdCoast(game, them, gun, range);
+    const battery = them.buildUnit(UnitType.CoastalBattery, gun, {});
+    game.addExecution(new CoastalBatteryExecution(battery));
+  }
+  game.executeNextTick();
+}
+const west = () => at(850, 291);
+const east = () => at(960, 272);
+const nearby = (a: TileRef, b: TileRef, d: number) =>
+  game.euclideanDistSquared(a, b) <= d * d;
+
 describe("under a coastal battery's guns", () => {
+  test("beside the strip, a ship on patrol is not held there", () => {
+    executeTicks(game, 60);
+    armTheCoast();
+    // Two tiles out of it.
+    let x = 882;
+    while (!clearOfGuns(at(x, 270)) || game.isLand(at(x, 270))) x--;
+    const w = warship(me, at(x - 1, 270));
+    expect(underCoastalGuns(game, me, w.tile(), 4)).toBe(true);
+    executeTicks(game, 1);
+    w.setTargetTile(undefined);
+    const wake = sail(w, 300);
+    expect(wake.length).toBeGreaterThan(250);
+    expect(wake.every(clearOfGuns)).toBe(true);
+    expect(w.health()).toBe(w.maxHealth());
+  });
+
+  test("through a guarded strait it goes out the other side, a port behind it or not", () => {
+    executeTicks(game, 60);
+    me.buildUnit(UnitType.Port, shoreNear(868, 330), {});
+    armTheStrait();
+    const w = warship(me, west());
+    executeTicks(game, 60);
+    game.addExecution(new MoveWarshipExecution(me, [w.id()], east()));
+    sail(w, 300, () => w.tile() === east());
+    expect(w.tile()).toBe(east());
+    // Hurt, but it doesn't go back through those guns to mend.
+    expect(w.health()).toBeLessThan(w.maxHealth() * 0.75);
+    for (let i = 0; i < 300; i++) {
+      game.executeNextTick();
+      expect(w.warshipState().state).toBe("patrolling");
+      expect(clearOfGuns(w.tile())).toBe(true);
+    }
+    expect(nearby(w.tile(), east(), 80)).toBe(true);
+    // A port on that side is what it waited for.
+    w.modifyHealth(500 - w.health());
+    me.buildUnit(UnitType.Port, shoreNear(1000, 303), {});
+    sail(w, 200, () => w.warshipState().state === "docked");
+    expect(w.warshipState().state).toBe("docked");
+    expect(w.warshipState().patrolTile).toBe(east());
+  });
+
+  test("cut off from its station, it goes back there once mended", () => {
+    executeTicks(game, 60);
+    armTheStrait();
+    for (let i = 0; i < 4; i++) {
+      const w = warship(me, west());
+      executeTicks(game, 1);
+      w.updateWarshipState({ patrolTile: at(960 + i, 272) });
+      executeTicks(game, 1);
+      // As after repairs: no course laid.
+      w.setTargetTile(undefined);
+      sail(w, 300, () => nearby(w.tile(), east(), 30));
+      expect(nearby(w.tile(), east(), 30)).toBe(true);
+      w.delete(false);
+    }
+  });
+
+  test.each([
+    ["the whole coast", undefined],
+    ["12 tiles of it", 12],
+    ["8 tiles of it", 8],
+  ])(
+    "near its station but on the wrong side of a strait, %s held, it isn't stuck there",
+    (_, held) => {
+      executeTicks(game, 60);
+      armTheStrait(held);
+      for (const x of [865, 875, 885]) {
+        const w = warship(me, at(x, 291));
+        executeTicks(game, 1);
+        const station = at(945, 272);
+        w.updateWarshipState({ patrolTile: station });
+        executeTicks(game, 1);
+        w.setTargetTile(undefined);
+        sail(w, 400, () => nearby(w.tile(), station, 12));
+        expect(nearby(w.tile(), station, 12)).toBe(true);
+        w.delete(false);
+      }
+    },
+  );
+
+  /** A ship west of the strait, sent to the other side in that shape. */
+  function sentAcross(p: Player, hull: number): Unit {
+    const w = p.buildUnit(UnitType.Warship, west(), { patrolTile: east() });
+    w.modifyHealth(hull - w.health());
+    game.addExecution(new WarshipExecution(w));
+    return w;
+  }
+
+  function nation(): Player {
+    game.addPlayer(new PlayerInfo("ai", PlayerType.Nation, null, "ai_id"));
+    return game.player("ai_id");
+  }
+
+  test("guns that would sink it, or nearly, keep it on its side", () => {
+    executeTicks(game, 60);
+    armTheStrait();
+    const w = sentAcross(nation(), 600);
+    const wake = sail(w, 400);
+    expect(wake.every(clearOfGuns)).toBe(true);
+    expect(w.health()).toBe(600);
+    expect(nearby(w.warshipState().patrolTile!, west(), 5)).toBe(true);
+    // It guards those waters meanwhile.
+    expect(wake.length).toBeGreaterThan(300);
+    w.delete(false);
+
+    const sound = sentAcross(game.player("ai_id"), 1000);
+    sail(sound, 300, () => nearby(sound.tile(), east(), 12));
+    expect(nearby(sound.tile(), east(), 12)).toBe(true);
+  });
+
+  test("its owner is told so, and may send it all the same", () => {
+    executeTicks(game, 60);
+    armTheStrait();
+    const w = sentAcross(me, 600);
+    let told = 0;
+    for (let i = 0; i < 20; i++) {
+      told += (
+        game.executeNextTick()[GameUpdateType.DisplayEvent] ?? []
+      ).filter((e) => e.message === "events_display.warship_kept_back").length;
+    }
+    expect(told).toBe(1);
+    game.addExecution(new MoveWarshipExecution(me, [w.id()], east()));
+    sail(w, 300, () => nearby(w.tile(), east(), 12));
+    expect(nearby(w.tile(), east(), 12)).toBe(true);
+    expect(w.health()).toBeLessThan(400);
+  });
+
+  test("guns that come up on its way stop it in time", () => {
+    executeTicks(game, 60);
+    const w = sentAcross(nation(), 250);
+    executeTicks(game, 20);
+    armTheStrait();
+    const wake = sail(w, 400);
+    expect(game.x(wake[0])).toBeLessThan(880);
+    expect(wake.every(clearOfGuns)).toBe(true);
+    expect(w.health()).toBe(250);
+  });
+
+  test("its station under guns, it looks in there, then keeps to the water beside", () => {
+    executeTicks(game, 60);
+    armTheCoast();
+    const post = at(879, 270);
+    const w = warship(me, at(850, 270));
+    executeTicks(game, 1);
+    game.addExecution(new MoveWarshipExecution(me, [w.id()], post));
+    sail(w, 100, () => w.tile() === post);
+    expect(w.tile()).toBe(post);
+    const hull = () => w.health();
+    sail(w, 40);
+    const left = hull();
+    expect(left).toBeGreaterThanOrEqual(600);
+    const wake = sail(w, 600);
+    expect(hull()).toBe(left);
+    expect(wake.length).toBeGreaterThan(400);
+  });
+
+  test("it mends in a farther port rather than run the guns to the nearest", () => {
+    executeTicks(game, 60);
+    armTheStrait();
+    // Just behind the strait, and far down the coast of Africa.
+    me.buildUnit(UnitType.Port, shoreNear(938, 287), {});
+    const south = me.buildUnit(UnitType.Port, shoreNear(845, 350), {});
+    const w = warship(me, at(885, 291));
+    executeTicks(game, 1);
+    w.modifyHealth(-400);
+    sail(w, 400, () => w.warshipState().state === "docked");
+    expect(w.warshipState().state).toBe("docked");
+    expect(nearby(w.tile(), south.tile(), 10)).toBe(true);
+    expect(w.health()).toBeGreaterThanOrEqual(600);
+  });
+
+  test("hurt by something else, it keeps a station that no gun reaches", () => {
+    executeTicks(game, 60);
+    armTheCoast();
+    me.buildUnit(UnitType.Port, shoreNear(868, 330), {});
+    let x = 882;
+    while (!clearOfGuns(at(x, 270)) || game.isLand(at(x, 270))) x--;
+    const post = at(x - 8, 270);
+    const w = warship(me, post);
+    executeTicks(game, 1);
+    w.modifyHealth(-400);
+    sail(w, 600, () => w.health() >= w.maxHealth());
+    expect(w.health()).toBe(w.maxHealth());
+    expect(w.warshipState().patrolTile).toBe(post);
+  });
+
+  test("carriers and submarines skirt the strip too", () => {
+    executeTicks(game, 60);
+    armTheCoast();
+    const from = at(878, 225);
+    const to = at(879, 312);
+    const c = me.buildUnit(UnitType.AircraftCarrier, from, { patrolTile: to });
+    game.addExecution(new AircraftCarrierExecution(c));
+    const s = me.buildUnit(UnitType.Submarine, from, { patrolTile: to });
+    game.addExecution(new SubmarineExecution(s));
+    for (let i = 0; i < 400; i++) {
+      game.executeNextTick();
+      expect(clearOfGuns(c.tile())).toBe(true);
+      expect(clearOfGuns(s.tile())).toBe(true);
+    }
+    expect(c.tile()).toBe(to);
+    expect(s.tile()).toBe(to);
+  });
+
+  test("a carrier sunk to half its hull under guns waits off its port, for good", () => {
+    executeTicks(game, 60);
+    armTheCoast();
+    const port = me.buildUnit(UnitType.Port, shoreNear(868, 330), {});
+    const post = at(879, 270);
+    const c = me.buildUnit(UnitType.AircraftCarrier, post, {
+      patrolTile: post,
+    });
+    game.addExecution(new AircraftCarrierExecution(c));
+    executeTicks(game, 160);
+    c.modifyHealth(-Math.floor(c.health() - CARRIER_MAX_HEALTH * 0.45));
+    let told = 0;
+    for (let i = 0; i < 3000; i++) {
+      const updates = game.executeNextTick();
+      told += (updates[GameUpdateType.DisplayEvent] ?? []).filter(
+        (e) => e.message === "events_display.carrier_driven_back",
+      ).length;
+    }
+    expect(told).toBe(1);
+    expect(c.health()).toBe(c.maxHealth());
+    expect(game.manhattanDist(c.tile(), port.tile())).toBeLessThanOrEqual(18);
+  });
+
   test("driven back once, a ship guards its port instead of going back for ever", () => {
     // Past the start, when retreats are allowed.
     executeTicks(game, 60);
@@ -348,6 +649,9 @@ describe("under a coastal battery's guns", () => {
     const post = at(879, 270);
     expect(clearOfGuns(post)).toBe(false);
     const w = warship(me, post);
+    executeTicks(game, 1);
+    // Hurt enough for one shell to drive it back.
+    w.modifyHealth(-200);
     let told = 0;
     let trips = 0;
     let before = "patrolling";

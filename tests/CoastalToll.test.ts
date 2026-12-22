@@ -13,8 +13,9 @@ import {
 import { unpackMotionPlans } from "@sovnation/engine-lib/game/MotionPlans";
 import { TransportShipExecution } from "@sovnation/engine/execution/TransportShipExecution";
 import {
-  gunOn,
+  inSightsOf,
   inTollZone,
+  TOLL_PASSAGE_TICKS,
   tollWaters,
   tollZones,
   underCoastalGuns,
@@ -26,6 +27,7 @@ import { TOLL_DETOUR_MAX_EXTRA } from "@sovnation/engine/pathfinding/TollDetour"
 import { holdCoast } from "./util/Coast";
 import { setup } from "./util/Setup";
 import { roundTrip } from "./util/Snapshot";
+import { executeTicks } from "./util/utils";
 
 /**
  * SovNation coastal toll on the test world map (2000×1000). The Strait of
@@ -45,6 +47,13 @@ function batteryAt(owner: Player, x: number, y: number): Unit {
   if (!game.hasOwner(tile)) owner.conquer(tile);
   holdCoast(game, owner, tile);
   return owner.buildUnit(UnitType.CoastalBattery, tile, {});
+}
+
+/** The westernmost shore of Portugal at that height. */
+function shoreAt(y: number): TileRef {
+  let x = 860;
+  while (!game.isLand(game.ref(x, y))) x++;
+  return game.ref(x, y);
 }
 
 function warshipAt(owner: Player, x: number, y: number): Unit {
@@ -219,16 +228,35 @@ describe("coastal toll", () => {
         expect(zone.strip.isUpToDate(game.map())).toBe(true);
         expect(zone.strip.rings).toEqual(afresh.rings);
         if (zone !== before[i]) redrawn++;
-        for (const tile of survey.tiles) {
+        const astray = [...survey.tiles].filter((tile) => {
           const near = zonesNear(waters, game.x(tile), game.y(tile));
-          expect(near).toContain(zone);
-          expect(near.every((z) => waters.zones.includes(z))).toBe(true);
-        }
+          return (
+            !near.includes(zone) || near.some((z) => !waters.zones.includes(z))
+          );
+        });
+        expect(astray).toEqual([]);
       });
     }
     // Some of them each time, not all of them.
     expect(redrawn).toBeGreaterThan(20);
     expect(redrawn).toBeLessThan(100);
+  });
+
+  test("a shore turned to water is read afresh, as after a save", async () => {
+    const battery = batteryAt(me, 882, 270);
+    game.executeNextTick();
+    const [before] = tollZones(game);
+    const hole = shoreAt(278);
+    expect(before.strip.survey.tiles).toContain(hole);
+    me.relinquish(hole);
+    game.setWater(hole);
+    game.executeNextTick();
+    const [after] = tollZones(game);
+    expect(after.battery).toBe(battery);
+    expect(after.strip.survey.tiles).not.toContain(hole);
+    const { restored } = await roundTrip(game, "world");
+    restored.executeNextTick();
+    expect(tollZones(restored)[0].strip.rings).toEqual(after.strip.rings);
   });
 
   test("a saved game finds the same zones again", async () => {
@@ -245,20 +273,16 @@ describe("coastal toll", () => {
     });
   });
 
-  test("one gun at a time, however many batteries watch those waters", () => {
+  test("a battery sights the ships at war with it in its own strip", () => {
     const north = batteryAt(me, 885, 262);
     const south = batteryAt(me, 882, 272);
     const ship = warshipAt(them, 880, 264);
     game.executeNextTick();
-    expect(inZone(north, ship.tile())).toBe(true);
-    expect(inZone(south, ship.tile())).toBe(true);
-    expect(gunOn(game, ship)).toBe(north);
-    sail(ship, 880, 269);
-    expect(gunOn(game, ship)).toBe(south);
-    // Out of the strip, no gun at all; nor on a ship of its own side.
+    expect(inSightsOf(game, north, ship)).toBe(true);
+    expect(inSightsOf(game, south, ship)).toBe(true);
     sail(ship, 870, 269);
-    expect(gunOn(game, ship)).toBeNull();
-    expect(gunOn(game, warshipAt(me, 880, 264))).toBeNull();
+    expect(inSightsOf(game, north, ship)).toBe(false);
+    expect(inSightsOf(game, north, warshipAt(me, 880, 264))).toBe(false);
   });
 
   test("a foreign ship entering the zone pays its owner once, and loses nothing", () => {
@@ -279,10 +303,44 @@ describe("coastal toll", () => {
     expect(me.gold()).toBe(mine + TOLL);
     expect(them.gold()).toBe(theirs);
 
-    // Out and back in: a new passage.
+    // Out for a moment, along a jagged coast: still the same passage.
     sail(ship, edge - 10, 291);
+    executeTicks(game, TOLL_PASSAGE_TICKS - 1);
+    const before = me.gold();
     sail(ship, edge, 291);
-    expect(me.gold()).toBe(mine + 2n * TOLL);
+    expect(me.gold()).toBe(before);
+    // Gone for good, then back: a new one.
+    sail(ship, edge - 10, 291);
+    executeTicks(game, TOLL_PASSAGE_TICKS);
+    const after = me.gold();
+    sail(ship, edge, 291);
+    expect(me.gold()).toBe(after + TOLL);
+  });
+
+  test("one passage is one toll across the banks of a broken river", async () => {
+    const battery = batteryAt(me, 903, 290);
+    const ship = warshipAt(them, 845, 291);
+    game.executeNextTick();
+    const edge = edgeOf(battery, 291);
+    const mine = me.gold();
+    sail(ship, edge, 291);
+    // Land is in nobody's strip: over it and back to the water, twice.
+    for (let i = 0; i < 2; i++) {
+      ship.move(battery.tile());
+      expect(inZone(battery, ship.tile())).toBe(false);
+      sail(ship, edge + 1, 291);
+    }
+    expect(me.gold()).toBe(mine + TOLL);
+    // Nor does a save make it pay again.
+    const { restored } = await roundTrip(game, "world");
+    const twin = restored
+      .player("them_id")
+      .units(UnitType.Warship)
+      .find((u) => u.id() === ship.id())!;
+    const saved = restored.player("me_id").gold();
+    twin.move(battery.tile());
+    twin.move(game.ref(edge, 291));
+    expect(restored.player("me_id").gold()).toBe(saved);
   });
 
   test("own ships pay nothing", () => {
@@ -339,6 +397,14 @@ describe("coastal toll", () => {
       return path!;
     }
 
+    /** Every step is to a neighbouring water tile, no faster on a slant. */
+    function expectSailable(route: TileRef[]) {
+      for (let i = 1; i < route.length; i++) {
+        expect(game.manhattanDist(route[i - 1], route[i])).toBe(1);
+        if (i < route.length - 1) expect(game.isWater(route[i])).toBe(true);
+      }
+    }
+
     test("skirt a zone on the open sea when the detour is short", () => {
       // Off Portugal: a route close along the coast, a battery on it.
       const from = game.ref(878, 225);
@@ -355,18 +421,7 @@ describe("coastal toll", () => {
       expect(skirted.length - straight.length).toBeLessThanOrEqual(
         TOLL_DETOUR_MAX_EXTRA,
       );
-      // Every step is to a neighbouring water tile.
-      for (let i = 1; i < skirted.length; i++) {
-        const a = skirted[i - 1];
-        const b = skirted[i];
-        expect(
-          Math.max(
-            Math.abs(game.x(a) - game.x(b)),
-            Math.abs(game.y(a) - game.y(b)),
-          ),
-        ).toBeLessThanOrEqual(1);
-        if (i < skirted.length - 1) expect(game.isWater(b)).toBe(true);
-      }
+      expectSailable(skirted);
 
       // The battery's owner sails straight through its own waters.
       expect(route(me, from, to)).toEqual(straight);
@@ -434,6 +489,35 @@ describe("coastal toll", () => {
       expect([...plan!.path]).toEqual(route);
       expect(sailed.length).toBeGreaterThan(50);
       expect(route.slice(0, sailed.length)).toEqual(sailed);
+    });
+
+    test("leave a port behind a strip, and reach one, at its narrowest", async () => {
+      // Two ports on the coast of Portugal, a row of batteries over it.
+      const north = shoreAt(242);
+      const south = shoreAt(284);
+      const row = [250, 262, 274].map((y) =>
+        batteryAt(me, game.x(shoreAt(y)), y),
+      );
+      game.executeNextTick();
+      const shelled = (route: TileRef[]) =>
+        route.filter((t) => row.some((battery) => inZone(battery, t))).length;
+      const straight = route(null, north, south);
+      const skirted = route(them, north, south);
+      expect(shelled(straight)).toBeGreaterThan(30);
+      expect(shelled(skirted)).toBeLessThanOrEqual(2 * COASTAL_STRIP_WIDTH + 4);
+      expect(skirted[0]).toBe(north);
+      expect(skirted[skirted.length - 1]).toBe(south);
+      expectSailable(skirted);
+      // A restored game remembers no answer, and finds the same.
+      const { restored } = await roundTrip(game, "world");
+      restored.executeNextTick();
+      expect(
+        new WaterPathFinder(restored).findPath(
+          north,
+          south,
+          restored.player("them_id"),
+        ),
+      ).toEqual(skirted);
     });
 
     test("don't skirt a zone they sail to", () => {
