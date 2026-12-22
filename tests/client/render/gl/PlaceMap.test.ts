@@ -107,6 +107,54 @@ function clashes(things: Thing[]): string[] {
   return out;
 }
 
+describe("the stones of the named battles", () => {
+  const stones = (game: Game) =>
+    game
+      .things()
+      .filter((t) => t.picture.name === "battlestone")
+      .map((t) => [Math.floor(t.x / PX), t.born > 0]);
+
+  it("stand where they are told, and only from close by", () => {
+    const game = new Game();
+    game.time = 100;
+    game.map.setMemorials([{ x: 40, y: 50, fresh: false }]);
+    game.time = 200;
+    const both = [
+      { x: 40, y: 50, fresh: false },
+      { x: 90, y: 50, fresh: true },
+    ];
+    game.map.setMemorials(both);
+    game.map.setMemorials(both);
+    game.look();
+    // The old one stands already, the new one goes up now.
+    expect(stones(game)).toEqual([
+      [40, false],
+      [90, true],
+    ]);
+    for (const t of game.things()) expect(t.least).toBeGreaterThanOrEqual(2);
+  });
+
+  it("go when they are no longer told", () => {
+    const game = new Game();
+    game.map.setMemorials([{ x: 40, y: 50, fresh: false }]);
+    game.look();
+    game.time = 5;
+    game.map.setMemorials([]);
+    game.look();
+    expect(stones(game)).toEqual([]);
+  });
+
+  it("take no ground from a town", () => {
+    const plan = (stone: boolean) => {
+      const game = new Game();
+      if (stone) game.map.setMemorials([{ x: 40, y: 50, fresh: false }]);
+      game.shows(site(1, { level: 4 }));
+      return game.names().filter((n) => !n.startsWith("battlestone"));
+    };
+    expect(plan(true)).toEqual(plan(false));
+  });
+});
+
 describe("the places on the map", () => {
   it("come out the same every time", () => {
     const plan = () => {

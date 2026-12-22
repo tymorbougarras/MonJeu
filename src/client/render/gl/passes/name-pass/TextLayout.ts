@@ -22,7 +22,7 @@ export function layoutString(
   text: string,
   glyph: GlyphTables,
   kernTable: Int8Array,
-  charCodes: Uint8Array,
+  charCodes: Uint8Array | Uint16Array,
   cursors: Float32Array,
 ): number {
   charCodes.fill(0);

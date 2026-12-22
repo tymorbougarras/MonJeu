@@ -7,7 +7,7 @@
  */
 
 import { assetUrl } from "@sovnation/shared/AssetUrls";
-import type { UnitState, WonderVisual } from "../../types";
+import type { MemorialVisual, UnitState, WonderVisual } from "../../types";
 import { STRUCTURE_TYPES } from "../../types";
 import { HEM } from "../places/Estate";
 import { PAINT_ROWS, paintsOf } from "../places/Paints";
@@ -323,6 +323,10 @@ export class PlacesPass {
   }
 
   /** The wonders of the world, with who has each. */
+  setMemorials(stones: readonly MemorialVisual[]): void {
+    this.map.setMemorials(stones);
+  }
+
   setWonders(wonders: readonly WonderVisual[]): void {
     this.map.setWonders(wonders);
   }

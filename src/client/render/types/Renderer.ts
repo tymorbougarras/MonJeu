@@ -304,6 +304,14 @@ export interface WorldEventVisual {
   endedAt: number | null;
 }
 
+/** The stone of a named battle (Memorials.ts), on the tile it stands on. */
+export interface MemorialVisual {
+  x: number;
+  y: number;
+  /** Set down just now: it rises. Those of a save were always there. */
+  fresh: boolean;
+}
+
 /** A wonder of the world as the map draws it (Landmarks.ts, WonderPass). */
 export interface WonderVisual {
   /** Number in WONDERS (engine-lib/game/Wonders.ts). */
