@@ -21,7 +21,7 @@ import { roundNumber } from "../BuildFacts";
 import { line, say, type Line, type Look, type Sheet } from "./Look";
 import { nameOf, natureOf, treeLine } from "./Nature";
 import { eventLines, skyLines } from "./Weather";
-import { whereIs } from "./Where";
+import { inlandWater, isRiver, whereIs } from "./Where";
 
 /** A change of the ground farther off than this is not told (seconds). */
 const SOON = 600;
@@ -42,6 +42,7 @@ export function groundAt(look: Look): Sheet {
   if (tree !== null) lines.push(tree);
   const relief = land ? say(`land.${reliefOf(game, look)}`) : undefined;
   const dry = !land && game.isDryRiver(tile);
+  const river = dry || isRiver(game, tile);
   return {
     key: land ? "ground" : "sea",
     icon: land
@@ -60,17 +61,14 @@ export function groundAt(look: Look): Sheet {
     // "Forêt de chênes et de hêtres", and beside it what the rules know.
     title: land
       ? (wild ?? relief!)
-      : where === null
-        ? say(dry ? "sea.dry" : game.isOcean(tile) ? "sea.sea" : "sea.inland")
-        : capital(where),
-    kind:
-      wild !== null
-        ? relief
-        : dry && where !== null
-          ? say("sea.dry")
-          : undefined,
+      : river
+        ? say(`sea.${dry ? "dry" : inlandWater(game, tile)}`)
+        : where === null
+          ? say(game.isOcean(tile) ? "sea.sea" : "sea.inland")
+          : capital(where),
+    kind: wild !== null ? relief : undefined,
     owner: owner.isPlayer() ? (owner as PlayerView) : null,
-    where: land ? where : null,
+    where: land || river ? where : null,
     lines,
     more,
   };

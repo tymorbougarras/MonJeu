@@ -1396,7 +1396,9 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
 
   /** A country under the cursor: who, how strong, what it has, what to do. */
   private renderDaPlayer(player: PlayerView) {
-    const me = this.game.myPlayer();
+    // Who has fallen only watches: no mood toward them, nothing to order.
+    const mine = this.game.myPlayer();
+    const me = mine?.isAlive() === true ? mine : null;
     const isMe = me !== null && player === me;
     const allied = !isMe && (me?.isAlliedWith(player) ?? false);
     const friendly = !isMe && (me?.isFriendly(player) ?? false);
@@ -1432,7 +1434,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
         : (clanTag ?? getTranslatedPlayerTeamLabel(player.team(), clanTag));
 
     // One tag says where they stand with me; a nation says its mood.
-    const stance = isMe ? null : this.nationStance(player);
+    const stance = isMe || me === null ? null : this.nationStance(player);
     const peaceLeft = Math.ceil(
       ((me?.peaceUntil(player) ?? 0) - this.game.ticks()) / 10,
     );

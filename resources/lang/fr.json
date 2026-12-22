@@ -5187,7 +5187,9 @@
     "sea": {
       "sea": "Mer",
       "inland": "Lac ou fleuve",
-      "ice": "Banquise : aucun navire ne passe",
+      "river": "Fleuve",
+      "lake": "Lac",
+      "ice": "Glace : aucun navire ne passe",
       "on_foot": "Les armées la traversent là où c'est étroit",
       "break": "Une bombe ou un navire de guerre la brise",
       "broken": "Glace brisée : les navires passent",

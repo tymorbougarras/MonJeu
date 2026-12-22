@@ -1,4 +1,5 @@
 import type { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
+import { isFarmland } from "@sovnation/engine-lib/game/Climate";
 import {
   type ActiveWorldEvent,
   inWorldEvent,
@@ -54,6 +55,10 @@ export function eventsAt(game: GameView, tile: TileRef): ActiveWorldEvent[] {
   });
 }
 
+/** Whether something is grown there. */
+const isField = (game: GameView, tile: TileRef): boolean =>
+  isFarmland(game as unknown as GameMap, tile, game.config().polarClimate());
+
 /** Seconds until that tick. */
 const until = (game: GameView, tick: number): number =>
   Math.max(1, Math.ceil((tick - game.ticks()) / 10));
@@ -80,14 +85,18 @@ export function eventLines({ game, tile }: Look): {
       line(ICONS[key] ?? "warning", `event.${key}`, {}, { tone, left }),
     );
     if (key === "dry_river") lines.push(line("army", "sea.dry_ways"));
-    const does = effectsOf(info, land);
+    const does = effectsOf(info, land, land && isField(game, tile));
     if (does.length > 0) more.push({ icon: "info", text: does.join(", ") });
   }
   return { lines, more };
 }
 
 /** What an event does there, from its own figures, in a few words each. */
-export function effectsOf(info: WorldEventInfo, land: boolean): string[] {
+export function effectsOf(
+  info: WorldEventInfo,
+  land: boolean,
+  field: boolean,
+): string[] {
   const does: string[] = [];
   const percent = (share: number) => renderPercent(Math.round(share * 100));
   const { incomeLoss = 0, regenLoss, troopLoss, armySpeed } = info;
@@ -101,7 +110,7 @@ export function effectsOf(info: WorldEventInfo, land: boolean): string[] {
         say("does.sites", { times: renderDecimal(info.resourceBoost, 1) }),
       );
     }
-    if (info.ruinsHarvest === true) does.push(say("does.harvest"));
+    if (field && info.ruinsHarvest === true) does.push(say("does.harvest"));
     if (regenLoss !== undefined) {
       does.push(say("does.recruits", { n: percent(regenLoss) }));
     }

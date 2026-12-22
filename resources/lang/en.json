@@ -3064,7 +3064,9 @@
       "ice": "Ice: no ship gets through",
       "ice_soon": "The water freezes in",
       "inland": "Lake or river",
+      "lake": "Lake",
       "on_foot": "Armies walk over it where it is narrow",
+      "river": "River",
       "sea": "Sea"
     },
     "ship": {

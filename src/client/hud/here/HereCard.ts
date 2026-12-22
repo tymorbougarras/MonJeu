@@ -127,12 +127,12 @@ export function sheetCard(
                 ${
                   owner === null
                     ? ""
-                    : html`${swatch(owner)}${
+                    : html`${
                         owner === me
                           ? ""
-                          : html`<span class="sov-unit-name"
-                              >${owner.displayName()}</span
-                            >`
+                          : html`${swatch(owner)}<span class="sov-unit-name"
+                                >${owner.displayName()}</span
+                              >`
                       }${standing(game, me, owner)}`
                 }
                 ${where ? html`<span class="sov-here-where">${where}</span>` : ""}
