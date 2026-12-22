@@ -27,6 +27,7 @@ import { renderPercent, showToast, translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
 import { BuildBarChangedEvent, FLEET_KIND_TYPES } from "../BuildCategories";
 import { buyAction, defendCoast, lookAt, OrderContext } from "../MapOrders";
+import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
 import { refusalText } from "../Refusal";
 import {
   BoardOrder,
@@ -107,6 +108,13 @@ export class OperationsBoard extends LitElement implements Controller {
   init() {
     this.eventBus.on(BuildBarChangedEvent, () => this.requestUpdate());
     this.eventBus.on(ToggleOperationsEvent, () => this.toggle());
+    foldForOthers(this.eventBus, "operations", () => {
+      // An order being aimed is not a panel: it stays.
+      if (this.uiState.operationsOpen !== true) return;
+      ghostLeave(this.querySelector(".ops-board"));
+      this.uiState.operationsOpen = false;
+      this.changed();
+    });
     this.eventBus.on(PickOperationEvent, (e) => {
       const order = ORDERS[e.digit - 1];
       if (order !== undefined) this.pick(order);
@@ -178,6 +186,7 @@ export class OperationsBoard extends LitElement implements Controller {
       this.close();
       return;
     }
+    this.eventBus.emit(new PanelOpenedEvent("operations"));
     armOrder(ui, null);
     ui.ghostStructure = null;
     ui.buildCategory = null;

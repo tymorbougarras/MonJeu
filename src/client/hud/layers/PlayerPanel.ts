@@ -63,11 +63,12 @@ import { renderDuration, showToast, translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
 import { ticksToSeconds } from "../GameTicks";
 import { HUD_ICON_BUTTON } from "../HudModal";
+import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
 import { ChatModal, ShowPlayerChatEvent } from "./ChatModal";
-import { EmojiTable, ShowPlayerEmojiMenuEvent } from "./EmojiTable";
 import "./PlayerModerationModal";
 import "./PlayerReportModal";
 import "./SendResourceModal";
+import { EmojiTable, ShowPlayerEmojiMenuEvent } from "./EmojiTable";
 import { ghostLeave } from "./lib/ghostLeave";
 import { visiblePlayerCard } from "./VisiblePlayerCard";
 
@@ -147,6 +148,9 @@ export class PlayerPanel extends LitElement implements Controller {
       if (this.isVisible) {
         this.hide();
       }
+    });
+    foldForOthers(eventBus, "country", () => {
+      if (this.isVisible) this.hide();
     });
     const cancelPendingOpen = () => {
       this.pendingOpenRequest = null;
@@ -295,6 +299,7 @@ export class PlayerPanel extends LitElement implements Controller {
     this.moderationTarget = null;
     this.reportTarget = null;
     this.isVisible = true;
+    this.eventBus.emit(new PanelOpenedEvent("country"));
     this.requestUpdate();
   }
 
@@ -313,6 +318,7 @@ export class PlayerPanel extends LitElement implements Controller {
     this.moderationTarget = null;
     this.reportTarget = null;
     this.isVisible = true;
+    this.eventBus.emit(new PanelOpenedEvent("country"));
     this.requestUpdate();
   }
 

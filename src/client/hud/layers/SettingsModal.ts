@@ -36,6 +36,7 @@ import { prefersReducedMotion } from "../../utilities/ReducedMotion";
 import { exitGame, translateText } from "../../Utils";
 import type { GameView } from "../../view/GameView";
 import { HUD_LABEL, hudModalHeader, hudSwitch } from "../HudModal";
+import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
 import { ghostLeave } from "./lib/ghostLeave";
 
 const ROW_BASE =
@@ -130,6 +131,12 @@ export class SettingsModal extends LitElement implements Controller {
       // A save's outcome is news once; the next opening starts clean.
       if (this.saveStatus !== "saving") this.saveStatus = null;
       this.pauseGame(true);
+      if (event.isVisible) {
+        this.eventBus.emit(new PanelOpenedEvent("settings"));
+      }
+    });
+    foldForOthers(this.eventBus, "settings", () => {
+      if (this.isVisible) this.closeModal();
     });
   }
 

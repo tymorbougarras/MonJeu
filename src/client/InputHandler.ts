@@ -13,6 +13,7 @@ import {
   digitOfCode,
   isBulkBuyable,
 } from "./hud/BuildCategories";
+import { PanelOpenedEvent } from "./hud/OnePanel";
 import { Platform } from "./Platform";
 import { armedOrder, armOrder, UIState } from "./UIState";
 import {
@@ -2097,6 +2098,7 @@ export class InputHandler {
       if (digit > BUILD_CATEGORIES.length) return;
       this.lineNext = true;
       if (open !== digit - 1) {
+        this.eventBus.emit(new PanelOpenedEvent("build"));
         // Another menu: what the last one put in hand goes back.
         this.setGhostStructure(null);
         armOrder(ui, null);

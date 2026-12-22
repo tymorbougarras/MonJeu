@@ -9,6 +9,7 @@ import {
 } from "../../utilities/ReplaySpeedMultiplier";
 import { translateText } from "../../Utils";
 import { GameView } from "../../view";
+import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
 
 export class ShowReplayPanelEvent {
   constructor(
@@ -55,6 +56,13 @@ export class ReplayPanel extends LitElement implements Controller {
       this.eventBus.on(ShowReplayPanelEvent, (event: ShowReplayPanelEvent) => {
         this.visible = event.visible;
         this.isSingleplayer = event.isSingleplayer;
+        if (event.visible) this.eventBus.emit(new PanelOpenedEvent("speed"));
+      });
+      foldForOthers(this.eventBus, "speed", () => {
+        if (!this.visible) return;
+        this.eventBus.emit(
+          new ShowReplayPanelEvent(false, this.isSingleplayer),
+        );
       });
       this.eventBus.on(
         ReplaySpeedChangeEvent,

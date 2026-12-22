@@ -9,6 +9,7 @@ import { Controller } from "../../Controller";
 import { GoToPlayerEvent } from "../../TransformHandler";
 import { renderPercent, translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
+import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
 
 interface Row {
   key: string;
@@ -57,6 +58,11 @@ export class SovRanking extends LitElement implements Controller {
 
   createRenderRoot() {
     return this;
+  }
+
+  init() {
+    if (this.eventBus === undefined) return;
+    foldForOthers(this.eventBus, "ranking", () => this.setOpen(false));
   }
 
   getTickIntervalMs() {
@@ -125,6 +131,13 @@ export class SovRanking extends LitElement implements Controller {
       });
   }
 
+  /** The long list or the short one. */
+  private setOpen(open: boolean) {
+    if (open === this.open) return;
+    this.open = open;
+    this.tick();
+  }
+
   private go(r: Row) {
     if (r.player !== null) this.eventBus?.emit(new GoToPlayerEvent(r.player));
   }
@@ -168,8 +181,10 @@ export class SovRanking extends LitElement implements Controller {
           aria-expanded=${this.open}
           @click=${(e: MouseEvent) => {
             if (e.detail > 0) (e.currentTarget as HTMLElement).blur();
-            this.open = !this.open;
-            this.tick();
+            this.setOpen(!this.open);
+            if (this.open) {
+              this.eventBus?.emit(new PanelOpenedEvent("ranking"));
+            }
           }}
         >
           <span>${translateText("sovnation.hud.ranking")}</span>

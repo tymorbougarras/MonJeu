@@ -53,6 +53,7 @@ import {
   isBulkBuyable,
 } from "../BuildCategories";
 import { buildFact, ownsRegionFor } from "../BuildFacts";
+import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
 import { siloWait } from "../Refusal";
 import { airBases, freeHangars } from "../Strikes";
 import { TutorialHighlight, TutorialHighlightEvent } from "../Tutorial";
@@ -348,6 +349,7 @@ export class UnitDisplay extends LitElement implements Controller {
     };
     this.inputHandler?.setBulkLimit?.((type) => this.maxAffordable(type));
     this.eventBus.on(BuildBarChangedEvent, () => this.requestUpdate());
+    this.listenToPanels();
     this.eventBus.on(OpenBuildEvent, (e) => this.openOn(e.type));
     this.eventBus.on(TutorialHighlightEvent, (e) => {
       this.tutorialHighlight = (e.target && highlightUnits[e.target]) ?? null;
@@ -1204,7 +1206,17 @@ export class UnitDisplay extends LitElement implements Controller {
     })}${dock ? nothing : this.renderBackTile(category, keys)}`;
   }
 
+  /** Another panel opens: the list closes, like with its own button. */
+  private listenToPanels() {
+    foldForOthers(this.eventBus, "build", () => {
+      if ((this.uiState.buildCategory ?? null) === null) return;
+      this.inputHandler.setGhostStructure(null);
+      this.openCategory(null);
+    });
+  }
+
   private openCategory(index: number | null) {
+    if (index !== null) this.eventBus?.emit(new PanelOpenedEvent("build"));
     this.uiState.buildCategory = index;
     armOrder(this.uiState, null);
     if (index !== null) this.uiState.operationsOpen = false;

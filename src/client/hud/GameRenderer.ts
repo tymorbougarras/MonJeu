@@ -129,6 +129,7 @@ export function createRenderer(
     console.error("objective not found");
   }
   objective.game = game;
+  objective.eventBus = eventBus;
 
   // SovNation: the ranking, bottom right (wide screens).
   const ranking = document.querySelector("sov-ranking") as SovRanking;
