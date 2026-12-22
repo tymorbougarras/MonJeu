@@ -432,15 +432,20 @@ describe("the test panel's orders", () => {
   });
 
   test("a building switched off, then on again", () => {
-    const port = ann.buildUnit(UnitType.City, at(45, 30), {}, true);
+    const city = ann.buildUnit(UnitType.City, at(45, 30), {}, true);
     const edit = (e: "switch_off" | "switch_on") =>
-      order({ do: "edit", unit: port.id(), edit: e });
+      order({ do: "edit", unit: city.id(), edit: e });
     edit("switch_off");
-    expect(port.isDisabled()).toBe(true);
+    expect(city.isDisabled()).toBe(true);
     edit("switch_on");
-    expect(port.isDisabled()).toBe(false);
-    const ship = ann.buildUnit(UnitType.Bomber, at(45, 30), {}, true);
-    expect(order({ do: "edit", unit: ship.id(), edit: "switch_off" })).toBe(
+    expect(city.isDisabled()).toBe(false);
+    const bomber = ann.buildUnit(
+      UnitType.Bomber,
+      at(45, 30),
+      { targetUnit: city },
+      true,
+    );
+    expect(order({ do: "edit", unit: bomber.id(), edit: "switch_off" })).toBe(
       "no_unit",
     );
   });
