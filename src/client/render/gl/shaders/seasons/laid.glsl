@@ -35,6 +35,54 @@ int kindAt(ivec2 cell, out float age, out bool going) {
   return byte_ & 7;
 }
 
+// How much there is to burn on that cell: 0 bare grass, 1 thick wood.
+float fuelAt(ivec2 cell) {
+  float v = texelFetch(uLaid, clamp(cell, ivec2(0), textureSize(uLaid, 0) - 1), 0).r;
+  return float(int(v * 255.0 + 0.5) >> 5) / 7.0;
+}
+
+const float UNBURNT = -99.0;
+
+// Seconds since a fire came by a place, less than 0 before; 999 where it is out.
+// It runs ahead in tongues down the wind, late where there is little to burn,
+// and what it leaves has no edge that shows.
+const vec2 WIND = vec2(0.86, -0.51);
+float burntAt(vec2 at, out float fuel, out float left) {
+  fuel = 0.0;
+  left = 1.0;
+  vec2 along = vec2(dot(at, WIND), dot(at, vec2(-WIND.y, WIND.x)));
+  float tongue = cloud(along / vec2(11.0, 3.6) + 20.0);
+  float fine = cloud(at / 2.1 + 60.0);
+  vec2 bent = at + (vec2(tongue, fine) - 0.5) * 3.6;
+  ivec2 cell = ivec2(floor(bent * 0.5));
+  float age;
+  bool going;
+  if (kindAt(cell, age, going) != FIRE) return UNBURNT;
+  fuel = fuelAt(cell);
+  // Eaten from its edge on, where the wind changed its mind.
+  float in_ = 0.0;
+  float a;
+  bool g;
+  for (int i = 0; i < 4; i++) {
+    ivec2 to = i == 0 ? ivec2(3, 1) : i == 1 ? ivec2(-1, 3) : i == 2 ? ivec2(-3, -1) : ivec2(1, -3);
+    if (kindAt(cell + to, a, g) == FIRE) in_ += 0.25;
+  }
+  float eats = 0.62 * tongue + 0.38 * fine;
+  if (in_ < 1.0 && eats > 0.3 + 0.45 * in_ + 0.15 * fuel) return UNBURNT;
+  // Bare grass burns here and there only.
+  if (fuel < 0.3 && eats > 0.42 + fuel) return UNBURNT;
+  if (going) {
+    left = 1.0 - clamp(age / float(COMES), 0.0, 1.0);
+    return 999.0;
+  }
+  return age - 5.0 * tongue - 1.5 * fine - 2.0 * (1.0 - fuel);
+}
+
+// Where a front flares up, and where it only smoulders, 0..1.
+float flaresAt(vec2 at) {
+  return smoothstep(0.32, 0.6, cloud(at / 5.0 + 7.0));
+}
+
 float amountAt(ivec2 cell, int kind) {
   float age;
   bool going;

@@ -31,6 +31,9 @@ export const SQUARE_TILES = SQUARE * CLIMATE_CELL;
 const KIND = 0x07;
 export const GOING = 0x08;
 export const SETTLED = 0x10;
+/** What a fire finds to burn there, in its upper bits: 0 grass, 7 a wood. */
+export const MOST_FUEL = 7;
+const FUEL_SHIFT = 5;
 /** Seconds something takes to come in full and to go: the clock of a cell is
  *  a byte, so what is older is marked as settled before it comes round. */
 export const COMES = 6;
@@ -119,8 +122,14 @@ export class Soil {
     return byte & GOING ? Laid.None : byte & KIND;
   }
 
-  /** Something comes over `cells` at this second of the game. */
-  lay(what: Laid, cells: Iterable<number>, second: number): void {
+  /** Something comes over `cells` at this second of the game. `fuel`: how much
+   *  of a wood each is, 0..MOST_FUEL, for a fire. */
+  lay(
+    what: Laid,
+    cells: Iterable<number>,
+    second: number,
+    fuel?: (cell: number) => number,
+  ): void {
     const bytes = (this.cells ??= new Uint8Array(
       this.climate.width * this.climate.height * 2,
     ));
@@ -128,7 +137,8 @@ export class Soil {
       const before = bytes[cell * 2];
       if ((before & (KIND | GOING)) === what) continue;
       if (before === 0) this.count(cell, 1);
-      this.set(cell, what, second);
+      const burns = what === Laid.Fire ? (fuel?.(cell) ?? MOST_FUEL) : 0;
+      this.set(cell, what | (burns << FUEL_SHIFT), second);
     }
   }
 
@@ -139,7 +149,7 @@ export class Soil {
     for (const cell of cells) {
       const before = bytes[cell * 2];
       if (before === 0 || before & GOING) continue;
-      this.set(cell, (before & KIND) | GOING, second);
+      this.set(cell, (before & ~SETTLED) | GOING, second);
     }
   }
 
@@ -151,7 +161,7 @@ export class Soil {
     if (bytes === null) return found;
     const { width } = this.climate;
     for (const cell of this.unsettled) {
-      if (bytes[cell * 2] !== Laid.Fire) continue;
+      if ((bytes[cell * 2] & (KIND | GOING)) !== Laid.Fire) continue;
       const age = (Math.floor(second) - bytes[cell * 2 + 1]) & (CLOCK - 1);
       if (age > within) continue;
       const x = cell % width;

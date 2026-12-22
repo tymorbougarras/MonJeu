@@ -107,6 +107,7 @@ import { type MapTitle, WorldTextPass } from "./passes/WorldTextPass";
 import { type Zone, ZonePass } from "./passes/ZonePass";
 import { styleMap } from "./places/Styles";
 import type { RenderSettings } from "./RenderSettings";
+import { treesOf } from "./seasons/Woods";
 import type { SkyInView, Strike } from "./sky/Weather";
 import { drawnSize } from "./units/UnitLooks";
 import { AffiliationPalette } from "./utils/Affiliation";
@@ -749,6 +750,8 @@ export class GPURenderer {
       mapH,
       this.terrainBytesTex,
       terrainBytes,
+      this.res.tileTex,
+      treesOf((x, y) => this.placesPass.isWood(x, y)),
     );
     this.tracesPass = new TracesPass(
       gl,

@@ -8,13 +8,20 @@
 
 import {
   type ByHalf,
+  type Climate,
   climateOf,
   SEASON_STEP,
   seasonAt,
   yearTickAt,
 } from "@sovnation/engine-lib/game/Seasons";
 import { withRamps } from "../effects/ramp";
-import { COMES, type Laid, Soil, SQUARE_TILES } from "../seasons/Soil";
+import {
+  COMES,
+  type Laid,
+  MOST_FUEL,
+  Soil,
+  SQUARE_TILES,
+} from "../seasons/Soil";
 import { effectPixel } from "../utils/EffectPixel";
 import {
   createProgram,
@@ -24,6 +31,7 @@ import {
 } from "../utils/GlUtils";
 import { type Seasons, setSeasons, withSeasons } from "../utils/Season";
 import { type Daylight, lightAt } from "../utils/SunPosition";
+import { TILE_DEFINES } from "../utils/TileCodec";
 import type { EffectLevel } from "./EffectsPass";
 
 import groundFragSrc from "../shaders/seasons/ground.frag.glsl?raw";
@@ -36,10 +44,12 @@ const FLOATS = 3;
 /** The squares are looked at again this often, seconds. */
 const LOOKS = 1;
 /** Seconds a place is in flames, and until it smokes no more. */
-const BURNS = 7;
-const SMOKES = 24;
+const BURNS = 4;
+const SMOKES = 20;
+/** The tallest flame, drawn pixels. */
+const HIGH = 9;
 /** How far down the wind smoke is seen, tiles: to the right and up. */
-const SMOKE_REACH = 22;
+const SMOKE_REACH = 14;
 /** Not a trace of mud from so far, pixels a tile. */
 const FROM_ZOOM = 0.6;
 /** A map without mud. */
@@ -155,6 +165,7 @@ export class SeasonsPass {
   private laid: WebGLTexture;
   /** Whether it is the whole map's: it is only made once it is needed. */
   private whole = false;
+  private readonly climate: Climate;
   private readonly soil: Soil;
   private looked = -Infinity;
   private year = -1;
@@ -172,9 +183,13 @@ export class SeasonsPass {
     private readonly terrain: WebGLTexture,
     /** The same, to read. */
     terrainAt: Uint8Array,
+    /** Who holds each tile (R16UI). */
+    private readonly tiles: WebGLTexture,
+    /** How much of a wood is drawn round a tile, 0..1. */
+    private readonly woodAt: (x: number, y: number) => number,
   ) {
-    const climate = climateOf({ width: () => mapW, height: () => mapH });
-    this.soil = new Soil(climate, (cx, cy) => {
+    this.climate = climateOf({ width: () => mapW, height: () => mapH });
+    this.soil = new Soil(this.climate, (cx, cy) => {
       const x = cx * 2;
       const y = cy * 2;
       const right = Math.min(mapW - 1, x + 1);
@@ -193,7 +208,15 @@ export class SeasonsPass {
         withSeasons(withRamps(text))
           .replace("#include_sieve", sieveSrc)
           .replace("#include_laid", laidSrc),
-        { SQUARE_TILES, COMES, BURNS, SMOKES, SMOKE_REACH },
+        {
+          SQUARE_TILES,
+          COMES,
+          BURNS,
+          SMOKES,
+          SMOKE_REACH,
+          HIGH,
+          OWNER_MASK: TILE_DEFINES.OWNER_MASK,
+        },
       );
     const vert = source(groundVertSrc);
     this.ground = createProgram(
@@ -248,7 +271,12 @@ export class SeasonsPass {
 
   /** Something comes over these cells of the climate, or begins to go. */
   lay(what: Laid, cells: Iterable<number>, second: number): void {
-    this.soil.lay(what, cells, second);
+    const { width } = this.climate;
+    this.soil.lay(what, cells, second, (cell) => {
+      const x = cell % width;
+      const y = (cell - x) / width;
+      return Math.round(this.woodAt(x * 2 + 1, y * 2 + 1) * MOST_FUEL);
+    });
     this.looked = -Infinity;
   }
 
@@ -287,6 +315,9 @@ export class SeasonsPass {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.terrain);
     gl.uniform1i(at("uTerrain"), 1);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, this.tiles);
+    gl.uniform1i(at("uTiles"), 3);
     setSeasons(gl, at, seasons, 2, this.laid);
     this.changed.draw();
     gl.activeTexture(gl.TEXTURE0);
@@ -348,11 +379,14 @@ export class SeasonsPass {
     const lit = (x: number, y: number) =>
       lightAt(light, x / this.mapW, y / this.mapH);
     const squares = new Set([...this.muddy, ...soil.held.keys()]);
+    const burning = soil.burning(second, SMOKES);
+    // Flames go past the top of their square.
+    for (const n of burning) if (n >= soil.across) squares.add(n - soil.across);
     this.changed.set(squares, soil.across, lit);
     // Smoke goes past the square that burns, to the right and up.
     const smoky = new Set<number>();
     if (this.level !== "least" && this.lively) {
-      for (const n of soil.burning(second, SMOKES)) {
+      for (const n of burning) {
         const right = (n + 1) % soil.across === 0 ? 0 : 1;
         for (const m of [n, n + right]) {
           smoky.add(m);
@@ -366,10 +400,7 @@ export class SeasonsPass {
   /** The cells changed since last time. */
   private send(): void {
     const { gl, soil } = this;
-    const { width, height } = climateOf({
-      width: () => this.mapW,
-      height: () => this.mapH,
-    });
+    const { width, height } = this.climate;
     const cells = soil.cells!;
     const [left, top, right, bottom] = soil.changed!;
     soil.changed = null;

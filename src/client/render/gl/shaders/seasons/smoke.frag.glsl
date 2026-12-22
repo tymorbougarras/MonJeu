@@ -16,15 +16,19 @@ in vec2 vTile;
 flat in float vDay;
 out vec4 fragColor;
 
-const vec2 WIND = vec2(0.86, -0.51);
-const int LOOKS = 7;
+const int LOOKS = 6;
 
-// How much smoke comes from there: all of it in flames, less and less after.
+// How much smoke comes from there: from where it flares up, then a wisp.
 float smokes(vec2 at) {
-  float age;
-  bool going;
-  if (kindAt(ivec2(floor(at * 0.5)), age, going) != FIRE || going) return 0.0;
-  return age < float(BURNS) ? smoothstep(0.0, 2.0, age) : 0.4 * smoothstep(float(SMOKES), float(BURNS), age);
+  float fuel, left;
+  float since = burntAt(at, fuel, left);
+  if (since < 0.0) return 0.0;
+  float front = smoothstep(0.0, 1.0, since) * smoothstep(float(BURNS) + 3.0, 2.0, since) * flaresAt(at);
+  return max(front, 0.16 * smoothstep(float(SMOKES), float(BURNS), since)) * (0.3 + 0.7 * fuel);
+}
+
+float puffs(vec2 at, float t) {
+  return cloud(at / 4.6) * 0.66 + cloud(at / 2.0 + vec2(0.0, t * 0.35)) * 0.34;
 }
 
 void main() {
@@ -32,26 +36,27 @@ void main() {
   vec2 at = (vec2(q) + 0.5) * uPixel;
   // Up the wind, what burns there.
   float thick = 0.0;
-  float near = 0.0;
-  float side = (cloud(at / 6.0 + 11.0) - 0.5) * 4.0;
+  float far_ = 0.0;
+  float side = (cloud(at / 6.0 + 11.0) - 0.5) * 5.0;
   for (int i = 0; i < LOOKS; i++) {
-    float far = 0.5 + float(i) * float(SMOKE_REACH) / float(LOOKS);
-    float s = smokes(at - WIND * far + vec2(0.51, 0.86) * side * far / 12.0);
-    thick += s * (1.0 - far / float(SMOKE_REACH + 4)) * 0.42;
-    if (i < 2) near += s * 0.5;
+    float far = 1.5 + float(i) * float(SMOKE_REACH) / float(LOOKS);
+    float s = smokes(at - WIND * far + vec2(0.51, 0.86) * side * far / 12.0) * (1.0 - far / float(SMOKE_REACH + 3));
+    thick += s;
+    far_ += s * far;
   }
-  if (thick <= 0.0) discard;
-  // It rolls, twelve pictures a second.
+  if (thick <= 0.02) discard;
+  far_ /= thick * float(SMOKE_REACH);
+  // It rolls away in puffs, twelve pictures a second.
   float t = floor(uTime * 12.0) / 12.0;
-  vec2 drift = at - WIND * t * 2.6;
-  float roll = cloud(drift / 5.5) * 0.62 + cloud(drift / 2.3 + vec2(0.0, t * 0.35)) * 0.38;
-  float v = min(thick, 1.0) * 0.9 + (roll - 0.5) * 1.5 - 0.22;
-  float level = floor(clamp(v, 0.0, 1.0) * 4.0 + sieve(q) * 0.9) / 4.0;
-  if (level <= 0.0) discard;
-  // Lit from the upper left, red under the thickest where it is young.
-  float lit = roll - (cloud((drift + 1.4) / 5.5) * 0.62 + cloud((drift + 1.4) / 2.3 + vec2(0.0, t * 0.35)) * 0.38);
-  vec3 c = smokeStep(clamp(0.3 - lit * 1.1 + 0.12 * level, 0.0, 0.55));
-  c *= mix(vec3(0.5, 0.48, 0.55), vec3(1.0), vDay);
-  if (near > 0.45 && sieve(q + 1) < 0.35 * near) c = mix(c, fireStep(0.5), 0.45);
-  fragColor = vec4(c, 0.56 * level);
+  vec2 drift = at - WIND * t * 2.4;
+  float roll = puffs(drift, t);
+  float v = min(thick * 0.9, 1.0) * 0.95 + (roll - 0.5) * 1.7 - 0.36;
+  // Whole or not at all, and sieved where it frays: never a blur.
+  if (v < 0.34 * sieve(q)) discard;
+  // Four shades of the ramp: lit from the upper left, paler as it goes.
+  float lit = roll - puffs(drift + 1.3, t);
+  float shade = 1.55 - lit * 5.5 - 1.1 * far_ + 0.9 * min(thick, 1.0);
+  shade = clamp(floor(shade + sieve(q + 2)), 0.0, 3.0);
+  vec3 c = smokeStep((shade + 0.5) / 5.0) * mix(vec3(0.5, 0.48, 0.55), vec3(1.0), vDay);
+  fragColor = vec4(c, 0.72 - 0.2 * far_);
 }
