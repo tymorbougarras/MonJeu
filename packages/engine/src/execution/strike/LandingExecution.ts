@@ -479,7 +479,7 @@ export class LandingExecution implements Execution {
   private end(message: string | null): void {
     this.active = false;
     if (this.isShown()) this.attacker.setLanding(null);
-    if (message === null) return;
+    if (message === null || this.peaceSigned()) return;
     this.mg.displayMessage(
       message,
       MessageType.ATTACK_CANCELLED,
@@ -489,6 +489,14 @@ export class LandingExecution implements Execution {
       undefined,
       undefined,
       this.dst,
+    );
+  }
+
+  /** Called off by a peace: its own notice has said so already. */
+  private peaceSigned(): boolean {
+    const owner = this.mg.owner(this.dst);
+    return (
+      owner.isPlayer() && this.mg.wars().atPeace(this.attacker, owner as Player)
     );
   }
 

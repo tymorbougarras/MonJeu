@@ -1359,7 +1359,9 @@
       "title": "Les autres pays",
       "moods": "Ils ne signent pas d'alliance : seule la force compte. Survolez un pays pour lire son humeur envers vous.",
       "powers": "Quelques grandes puissances, signalées sur leur fiche, grandissent plus vite que les autres. Ce sont vos rivales pour la victoire.",
-      "idle": "Après la minute {minute}, un pays qui ne grandit plus devient une proie. Rester immobile, c'est perdre."
+      "idle": "Après la minute {minute}, un pays qui ne grandit plus devient une proie. Rester immobile, c'est perdre.",
+      "peace": "En guerre, vous pouvez proposer la paix : clic droit sur ce pays, puis Paix. S'il dit oui, combats, bateaux et bombes s'arrêtent aussitôt, et aucun de vous ne peut attaquer l'autre pendant {minutes} minutes.",
+      "peace_when": "Un pays épuisé, qui perd du terrain ou pris dans d'autres guerres dit oui plus facilement. Un pays bien plus fort refuse presque toujours. La roue dit ce qu'il en pense avant que vous demandiez."
     },
     "sea": {
       "title": "La mer",
@@ -1389,7 +1391,7 @@
       "right": "Clic droit",
       "drag": "Glisser",
       "attack": "Attaquer, prendre une terre libre ou choisir un navire",
-      "menu": "Ouvrir le menu de ce que vous visez",
+      "menu": "Voir tout ce que vous pouvez faire à cet endroit : attaquer, faire la paix, bâtir, envoyer la flotte",
       "g": "Maintenir : rassembler des troupes, viser, relâcher",
       "h": "Renvoyer l'armée sur les frontières",
       "b": "Débarquer par bateau sous le curseur",
@@ -2387,7 +2389,7 @@
     "info_title": "Tout savoir sur ce pays",
     "lean_closed": "contre",
     "lean_hesitant": "hésite",
-    "lean_open": "pour",
+    "lean_open": "favorable",
     "not_now": "Impossible pour l'instant.",
     "order_bombers": "Bombardiers",
     "order_salvo": "Salve",
@@ -3221,7 +3223,8 @@
     "reason_other": "{name} tient {pct} des terres, loin devant tous les autres.",
     "reason_you_finale": "La finale s'achève à la minute {minute} : avec {pct} des terres, vous êtes la plus grande puissance.",
     "reason_other_finale": "La finale s'achève à la minute {minute} : avec {pct} des terres, {name} est la plus grande puissance.",
-    "tip_leader": "Le pays en tête s'est envolé. Regardez l'objectif en haut de temps en temps, et frappez le plus grand avant qu'il soit hors d'atteinte."
+    "tip_leader": "Le pays en tête s'est envolé. Regardez l'objectif en haut de temps en temps, et frappez le plus grand avant qu'il soit hors d'atteinte.",
+    "tip_peace": "{count} pays vous combattaient en même temps. Faites un clic droit sur l'un d'eux et proposez-lui la paix, pour tenir face aux autres."
   },
   "ios_banner": {
     "got_it": "J'ai compris",

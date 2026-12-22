@@ -79,6 +79,10 @@
   user-select: none;
   -webkit-user-select: none;
 }
+/* The forces of a lit front, by the cursor: the wheel says it all by itself. */
+.radial-menu-container[style*="block"] ~ .sov-front-odds {
+  visibility: hidden;
+}
 /* On its way out, the map underneath is already in charge. */
 .radial-menu-container:has(> .sov-wheel.is-leaving) {
   pointer-events: none;
@@ -158,7 +162,7 @@
   line-height: 1.05;
   font-weight: 700;
   text-align: center;
-  white-space: nowrap;
+  text-wrap: balance;
 }
 .sov-wheel-centre .sov-wheel-label {
   font-size: 13px;
@@ -181,7 +185,6 @@
   height: 23px;
 }
 .sov-wheel[data-level="1"] .sov-wheel-item .sov-wheel-label {
-  white-space: normal;
   font-size: 10px;
   letter-spacing: 0;
 }

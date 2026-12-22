@@ -633,6 +633,8 @@ export class NationStrikeBehavior {
     let strikers = 0;
     for (const other of this.game.players()) {
       if (other === this.player || other === target) continue;
+      // What it had under way is on its way home.
+      if (this.game.wars().atPeace(other, target)) continue;
       if (
         aimsAtThem(other.landing?.tile) ||
         other

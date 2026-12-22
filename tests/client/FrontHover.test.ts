@@ -41,6 +41,17 @@ beforeEach(async () => {
   b = game.player("b_id");
   rect(a, 0, 0, 20, 40);
   rect(b, 20, 0, 40, 40);
+  // The one name the client's view adds to the engine's player.
+  Object.assign(a, {
+    peaceUntil: (other: Player) => game.wars().peaceUntil(a, other),
+  });
+});
+
+test("a border at peace is not a button, the other ones still are", () => {
+  game.wars().sign(a, b, game.ticks(), game.ticks() + 100);
+  expect(frontTargetNear(view(), me(), game.ref(25, 10), 10)).toBeNull();
+  expect(frontTargetNear(view(), me(), game.ref(15, 10), 10)).toBeNull();
+  expect(frontTargetNear(view(), me(), game.ref(18, 33), 10)).toBe(0);
 });
 
 test("on the enemy's land, the press attacks its owner", () => {
