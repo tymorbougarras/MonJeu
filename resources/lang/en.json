@@ -2523,6 +2523,14 @@
     "icon_alt_player_leaderboard": "Player Leaderboard",
     "icon_alt_team_leaderboard": "Team Leaderboard",
     "in_game_tutorial_start": "Start tutorial",
+    "influence": {
+      "attack": "Before an attack: mercenaries open a second front, a cyberattack turns the enemy's buildings off for {seconds} seconds, an embargo cuts its trade.",
+      "bounty": "Put a bounty on a country: whoever takes its land shares the gold. The ranking shows every bounty, and lets you put one.",
+      "guard": "Against it: keep soldiers on the land you take, own an oil well so that no embargo holds your fleet, and strike mercenaries as soon as they land.",
+      "home": "Invaded? The general mobilization gives you soldiers for {levy} seconds. A guerrilla takes back land lost less than {minutes} minutes ago, unless the enemy left soldiers there.",
+      "secret": "What you order there hits a country without a war, and nobody ever knows it was you. The others can do it to you too.",
+      "title": "Influence"
+    },
     "intro": "The whole game on one page. In a hurry? Read the first two parts, or play the guided game.",
     "keys": {
       "attack": "Attack, take free land or select a ship",

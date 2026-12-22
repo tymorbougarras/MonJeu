@@ -3,6 +3,7 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import type { InfluenceKind } from "@sovnation/engine-api/game/Influences";
+import { INFLUENCE_TICKS } from "@sovnation/engine-lib/game/InfluenceRules";
 import type { OfIconName } from "../components/OfIcon";
 import { translateText } from "../Utils";
 
@@ -122,6 +123,26 @@ export const BUILD_CATEGORIES: readonly BuildCategory[] = [
     ],
   },
 ];
+
+/** What a menu holds, in the order of its digits: its name and its use. */
+export function menuLines(
+  category: BuildCategory,
+): { icon: OfIconName; name: string; desc: string }[] {
+  return [
+    ...category.items.map(({ icon, key }) => ({
+      icon,
+      name: translateText(`unit_type.${key}`),
+      desc: translateText(`build_menu.desc.${key}`),
+    })),
+    ...(category.orders ?? []).map(({ icon, kind }) => ({
+      icon,
+      name: translateText(`influence.name.${kind}`),
+      desc: translateText(`influence.desc.${kind}`, {
+        seconds: INFLUENCE_TICKS[kind] / 10,
+      }),
+    })),
+  ];
+}
 
 /** The icon of an Influence, wherever it is named. */
 export function influenceIcon(kind: InfluenceKind): OfIconName {
