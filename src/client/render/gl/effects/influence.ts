@@ -3,10 +3,19 @@
  * land they change is the business of shaders/influence/.
  */
 
+import type { Way } from "../influence/levy";
 import { BlastKind } from "../passes/BlastPass";
 import { Ramp } from "../passes/ParticlePass";
+import { pennant } from "./battle";
 import { crackle } from "./emp";
-import { between, count, type Kitchen, smoke } from "./recipes";
+import {
+  between,
+  count,
+  type Kitchen,
+  type Rgb,
+  smoke,
+  sparks,
+} from "./recipes";
 
 /** The heart of a country's grid gives way: everything starts from there. */
 export function gridFalls(k: Kitchen, x: number, y: number): void {
@@ -42,6 +51,102 @@ export function wireJumps(k: Kitchen, x: number, y: number): void {
       y: at[1],
       size: between(k, 1, 1.8),
       life: 0.24,
+    });
+  }
+}
+
+/** A few shots out of a hideout, and its smoke. */
+export function ambush(k: Kitchen, x: number, y: number): void {
+  const way = k.random() * Math.PI * 2;
+  const [cx, cy] = [Math.cos(way), Math.sin(way) * 0.8];
+  const far = between(k, 3.5, 6);
+  const speed = 26;
+  k.flash(x, y, 3, 0.18);
+  for (let i = count(k, 3, 1); i > 0; i--) {
+    k.particle({
+      x: x + cx,
+      y: y + cy,
+      vx: cx * speed,
+      vy: cy * speed,
+      delay: i * 0.09,
+      life: (far * between(k, 0.8, 1.2)) / speed,
+      size: 0.5,
+      ramp: Ramp.Tracer,
+    });
+  }
+  if (k.random() < 0.6) sparks(k, x + cx * far, y + cy * far, 2, 1.6, 0.25);
+  if (k.random() < 0.4) smoke(k, x, y, 1.5, 0.9, 1.6, 0.1);
+}
+
+/** Tiles a soldier walks in a second, from one row to the next (seconds). */
+const MARCH = 3.2;
+const ROW = 0.24;
+/** They leave from the edge of the town. */
+const GATES = 1.4;
+
+/**
+ * A few rows of soldiers on their way: out of a town at (x, y), or back to
+ * it within `left` seconds.
+ */
+export function platoon(
+  k: Kitchen,
+  { x, y }: { x: number; y: number },
+  way: Way,
+  color: Rgb,
+  rows: number,
+  left: number | null,
+): void {
+  const back = left !== null;
+  const far = back ? Math.min(way.far, left * MARCH + GATES) : way.far;
+  const walk = (far - GATES) / MARCH;
+  if (walk < 0.4) return;
+  const from = back ? far : GATES;
+  const speed = back ? -MARCH : MARCH;
+  // Half the towns keep to one side of the road, half to the other.
+  const bend = between(k, -0.05, 0.05);
+  const [cx, cy] = [way.x - way.y * bend, way.y + way.x * bend];
+  for (let row = 0; row < rows; row++) {
+    for (const file of [-0.42, 0.42]) {
+      const off = file + between(k, -0.12, 0.12);
+      k.particle({
+        x: x + cx * from - cy * off,
+        y: y + cy * from + cx * off,
+        vx: cx * speed,
+        vy: cy * speed,
+        delay: row * ROW + between(k, 0, 0.06),
+        life: walk * between(k, 0.86, 0.98),
+        size: 0.85,
+        ramp: Ramp.Soldier,
+        color,
+      });
+    }
+  }
+}
+
+/** The people of a town are called up: its colours go up over the roofs. */
+export function callsToArms(
+  k: Kitchen,
+  x: number,
+  y: number,
+  color: Rgb,
+  delay: number,
+): void {
+  pennant(k, x + between(k, -1, 1), y - 2, color, delay, 3);
+  dustUp(k, x, y, delay);
+}
+
+function dustUp(k: Kitchen, x: number, y: number, delay: number): void {
+  for (let i = count(k, 5, 1); i > 0; i--) {
+    k.particle({
+      x: x + between(k, -2.4, 2.4),
+      y: y + between(k, 0.4, 1.8),
+      vx: between(k, -0.8, 0.8),
+      vz: between(k, 0.3, 1),
+      drag: 1.4,
+      delay: delay + k.random() * 0.8,
+      life: between(k, 0.7, 1.4),
+      size: k.random() < 0.3 ? 1 : 0.6,
+      ramp: Ramp.Dust,
     });
   }
 }

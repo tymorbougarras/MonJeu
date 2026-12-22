@@ -5,8 +5,8 @@
  */
 
 import type { UnitState } from "../../types";
-import { STRUCTURE_TYPES, UT_PORT } from "../../types";
-import { boomAt, type Coast, LAID_IN, TAKEN_UP_IN } from "../influence/boom";
+import { STRUCTURE_TYPES, UT_CITY, UT_PORT } from "../../types";
+import { boomAt, LAID_IN, TAKEN_UP_IN } from "../influence/boom";
 import {
   CUT_WAVE,
   isClose,
@@ -14,15 +14,25 @@ import {
   type Shown,
 } from "../influence/InfluenceBoard";
 import {
+  type Ground,
+  HOME_IN,
+  POURS_IN,
+  type Way,
+  waysOut,
+} from "../influence/levy";
+import {
+  ambush,
+  callsToArms,
   drumDrops,
   gridFalls,
   landPays,
+  platoon,
   purseOpens,
   townRelights,
   transformerBlows,
   wireJumps,
 } from "./influence";
-import type { Kitchen } from "./recipes";
+import type { Kitchen, Rgb } from "./recipes";
 
 const TICKS_A_SECOND = 10;
 /** Ticks between two looks at which buildings a country has. */
@@ -38,6 +48,15 @@ const PAID_EVERY = 3;
 const PAID_AT_ONCE = [3, 1] as const;
 /** Ports whose boom is seen going down, at most. */
 const BOOMS_AT_ONCE = 8;
+/** Chance a tick that a guerrilla in view opens fire: the player's, others'. */
+const AMBUSHED = [0.17, 0.07] as const;
+/** Towns that send soldiers at once, ticks between two platoons of a town, and
+ *  their rows: the player's, others'. */
+const LEVIED_AT_ONCE = [16, 8] as const;
+const PLATOON_EVERY = 13;
+const PLATOON_ROWS = [4, 2] as const;
+/** Seconds from the first town that is called up to the last. */
+const CALLED_IN = 1.6;
 /** Land remembered between two ticks. */
 const PAID_KEPT = 60;
 
@@ -46,16 +65,22 @@ interface Place {
   y: number;
 }
 
+interface Building extends Place {
+  id: number;
+  town: boolean;
+}
+
 /** What it asks the director. */
 interface Watch {
   mapW: number;
   me(): number;
+  colorOf(country: number): Rgb;
   sees(x: number, y: number, margin?: number): boolean;
 }
 
 export class InfluenceEffects {
   private list: readonly Shown[] = [];
-  private coast: Coast = { isLand: () => true };
+  private ground: Ground = { isLand: () => true, ownerAt: () => 0 };
   private readonly started = new Set<number>();
   private readonly ended = new Set<number>();
   /** Prices on heads, by whose head it is. */
@@ -63,16 +88,19 @@ export class InfluenceEffects {
   /** Land taken from them since the last tick: where, from whom, by whom. */
   private paid: (Place & { from: number; to: number })[] = [];
   /** The buildings of the countries that are under something. */
-  private places = new Map<number, Place[]>();
+  private places = new Map<number, Building[]>();
+  /** Which way the soldiers of a town go, by town, for one levy. */
+  private readonly ways = new Map<number, Way[]>();
   private listedAt = -Infinity;
   private seconds = 0;
 
   constructor(private readonly watch: Watch) {}
 
   /** `first`: they were under way before the map was watched. */
-  set(list: readonly Shown[], coast: Coast): void {
+  set(list: readonly Shown[], ground: Ground): void {
     this.list = list;
-    this.coast = coast;
+    this.ground = ground;
+    if (!list.some((s) => s.visual.kind === "mobilization")) this.ways.clear();
     this.bounties = new Map(
       list
         .filter(({ visual: v }) => v.kind === "bounty" && v.endedTick === null)
@@ -119,6 +147,8 @@ export class InfluenceEffects {
       if (s.visual.kind === "cyberattack") this.cut(share, s, mine);
       else if (s.visual.kind === "bounty") this.priced(share, s);
       else if (s.visual.kind === "embargo") this.barred(share, s, units);
+      else if (s.visual.kind === "guerrilla") this.harass(k, s, mine);
+      else if (s.visual.kind === "mobilization") this.levy(k, s, mine);
     }
     if (gameTick % PAID_EVERY === 0) this.pay(k);
   }
@@ -145,7 +175,7 @@ export class InfluenceEffects {
     }
     const lasts = down ? LAID_IN : TAKEN_UP_IN;
     for (const { x, y } of this.some(k, ports).slice(0, BOOMS_AT_ONCE)) {
-      for (const f of boomAt(this.coast, x, y)) {
+      for (const f of boomAt(this.ground, x, y)) {
         if (f.drum) drumDrops(k, f.x, f.y, 0.1 + f.late * lasts);
       }
     }
@@ -154,6 +184,58 @@ export class InfluenceEffects {
   private placeOf({ pos }: UnitState): Place {
     const { mapW } = this.watch;
     return { x: (pos % mapW) + 0.5, y: Math.floor(pos / mapW) + 0.5 };
+  }
+
+  /** Shots here and there, out of any of its hideouts. */
+  private harass(k: Kitchen, s: Shown, mine: boolean): void {
+    if (s.rising === null || this.seconds < s.from + 1) return;
+    if (this.seconds >= s.to) return;
+    if (k.random() > AMBUSHED[mine ? 0 : 1] * Math.min(1, k.density * 2)) {
+      return;
+    }
+    const { hideouts } = s.rising;
+    const at = hideouts[Math.floor(k.random() * hideouts.length)];
+    if (this.watch.sees(at.x, at.y)) ambush(k, at.x + 0.5, at.y + 0.5);
+  }
+
+  /**
+   * Out of each town in view a column of soldiers walks to the border while
+   * the levy pours, and comes back at its end.
+   */
+  private levy(k: Kitchen, { visual, from, to }: Shown, mine: boolean): void {
+    const { id, target } = visual;
+    const age = this.seconds - from;
+    const left = to - this.seconds;
+    const called = this.once(this.started, id, from);
+    const goes = age >= 0 && age < POURS_IN && left > 0;
+    const comes = left > 0 && left < HOME_IN;
+    if (!called && !goes && !comes) return;
+    const towns = (this.places.get(target) ?? []).filter(
+      (p) => p.town && this.watch.sees(p.x, p.y, 20),
+    );
+    const some = mine ? 0 : 1;
+    const color = this.watch.colorOf(target);
+    const share = Math.min(1, k.density);
+    const tick = Math.round(this.seconds * TICKS_A_SECOND);
+    const rows = Math.ceil(PLATOON_ROWS[some] * share);
+    for (const p of towns.slice(0, Math.ceil(LEVIED_AT_ONCE[some] * share))) {
+      const own = (p.id * 7) % PLATOON_EVERY;
+      const first = (own / PLATOON_EVERY) * CALLED_IN;
+      if (called) callsToArms(k, p.x, p.y, color, first);
+      if ((tick + own) % PLATOON_EVERY !== 0 || (goes && age < first)) continue;
+      for (const way of this.waysOf(p, target)) {
+        platoon(k, p, way, color, rows, comes ? left : null);
+      }
+    }
+  }
+
+  private waysOf({ id, x, y }: Building, owner: number): Way[] {
+    let ways = this.ways.get(id);
+    if (ways === undefined) {
+      ways = waysOut(this.ground, owner, x, y);
+      this.ways.set(id, ways);
+    }
+    return ways;
   }
 
   private priced(k: Kitchen, s: Shown): void {
@@ -220,7 +302,9 @@ export class InfluenceEffects {
     this.places = new Map(this.list.map((s) => [s.visual.target, []]));
     for (const u of units.values()) {
       if (!u.isActive || !STRUCTURE_TYPES.has(u.unitType)) continue;
-      this.places.get(u.ownerID)?.push(this.placeOf(u));
+      const town = u.unitType === UT_CITY && !u.underConstruction;
+      const at = { ...this.placeOf(u), id: u.id, town };
+      this.places.get(u.ownerID)?.push(at);
     }
   }
 }

@@ -189,14 +189,20 @@ export function advance(k: Kitchen, c: Clash): void {
 }
 
 /** A mast, and three waving pixels of cloth. */
-function pennant(k: Kitchen, x: number, y: number, color: Rgb): void {
-  const life = 1.5;
+export function pennant(
+  k: Kitchen,
+  x: number,
+  y: number,
+  color: Rgb,
+  delay = 0,
+  life = 1.5,
+): void {
   for (let i = 0; i < 4; i++) {
     k.particle({
       x,
       y,
       z: i * 0.5,
-      delay: i * 0.05,
+      delay: delay + i * 0.05,
       life: life - i * 0.05,
       size: 0.5,
       ramp: Ramp.Foam,
@@ -208,7 +214,7 @@ function pennant(k: Kitchen, x: number, y: number, color: Rgb): void {
       y,
       z: 1.5 + (i < 3 ? 0 : 0.5) - (i % 3 === 1 ? 0.25 : 0),
       vx: 0.12,
-      delay: 0.22 + (i % 3) * 0.05,
+      delay: delay + 0.22 + (i % 3) * 0.05,
       life: life - 0.3,
       size: 0.6,
       ramp: Ramp.Country,
