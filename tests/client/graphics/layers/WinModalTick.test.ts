@@ -47,7 +47,10 @@ vi.mock("../../../../src/client/GamePortal", () => ({
 
 // The last scene of a game, over the map before the end screen: off, but for
 // the test about it.
-vi.mock("../../../../src/client/sovnation/Finale", () => ({
+vi.mock("../../../../src/client/sovnation/Finale", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("../../../../src/client/sovnation/Finale")
+  >()),
   finalePlays: vi.fn(() => false),
   playFinale: vi.fn(async () => {}),
 }));

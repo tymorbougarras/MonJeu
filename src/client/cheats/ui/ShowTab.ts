@@ -12,7 +12,15 @@ import { holdSun } from "../../render/gl/utils/SunPosition";
 import { currentDa, DAS, type Da, saveDa } from "../../sovnation/Da";
 import { translateText } from "../../Utils";
 import { eventName } from "../CheatTools";
-import { ALERTS, AMBIENCES, ambienceKey, GALLERY, playAlert } from "../Gallery";
+import {
+  ALERTS,
+  AMBIENCES,
+  ambienceKey,
+  ENDINGS,
+  GALLERY,
+  playAlert,
+  playEnding,
+} from "../Gallery";
 import { CheatTab } from "./CheatTab";
 import { action, choices, group, sheet, slider, tiles } from "./parts";
 
@@ -136,7 +144,10 @@ const SHELF_ICONS: Record<string, OfIconName> = {
   country: "city",
   alerts: "report",
   ambiences: "terrain",
+  endings: "crown",
 };
+/** Shelves that play at once, without a click on the map. */
+const AT_ONCE = ["alerts", "ambiences", "endings"];
 
 /** "The show": every effect, sound and event of the game, on demand. */
 @customElement("cheat-tab-show")
@@ -174,7 +185,7 @@ export class ShowTab extends CheatTab {
       translateText("cheat_panel.group.gallery"),
       html`${choices(
           translateText("cheat_panel.group.gallery"),
-          [...GALLERY.map((g) => g.key), "alerts", "ambiences"].map((key) => ({
+          [...GALLERY.map((g) => g.key), ...AT_ONCE].map((key) => ({
             value: key,
             text: "",
             icon: SHELF_ICONS[key],
@@ -192,7 +203,7 @@ export class ShowTab extends CheatTab {
         ${this.shelf(shelf)}
         <p class="ct-lead">
           ${translateText(
-            shelf === "alerts" || shelf === "ambiences"
+            AT_ONCE.includes(shelf)
               ? `cheat_panel.show_${shelf}_lead`
               : "cheat_panel.show_lead",
           )}
@@ -208,6 +219,16 @@ export class ShowTab extends CheatTab {
           icon: ALERT_ICONS[kind],
           text: translateText(`cheat_panel.show.alert_${kind}`),
           act: () => playAlert(kind, this.desk),
+        })),
+      );
+    }
+    if (shelf === "endings") {
+      return tiles(
+        ENDINGS.map((kind) => ({
+          key: kind,
+          icon: kind === "victory" ? ("crown" as const) : ("skull" as const),
+          text: translateText(`cheat_panel.show.ending_${kind}`),
+          act: () => void playEnding(kind, this.desk),
         })),
       );
     }
