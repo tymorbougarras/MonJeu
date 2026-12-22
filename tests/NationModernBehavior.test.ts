@@ -19,6 +19,7 @@ import { armyField, OrderKind } from "@sovnation/engine/game/ArmyField";
 import { Game, Player } from "@sovnation/engine/game/Game";
 import { createGame, L, W } from "./core/pathfinding/_fixtures";
 import { setup } from "./util/Setup";
+import { TestConfig } from "./util/TestConfig";
 import { executeTicks } from "./util/utils";
 
 /** Nations use armies, carriers and submarines by difficulty. */
@@ -439,5 +440,38 @@ describe("NationModernBehavior", () => {
     nation.addGold(400_000n);
     expect(wantedResourceSite(game, nation)).toBeNull();
     expect(structures["doHandleStructures"]()).toBe(true);
+  });
+
+  test("wants uranium first while it opens the endgame well before the others get it", async () => {
+    const wanted = async (difficulty: Difficulty, minute: number) => {
+      const infos = Array.from({ length: 2 }, (_, i) => `n${i}`).map(
+        (id) => new PlayerInfo(id, PlayerType.Nation, null, id),
+      );
+      game = await setup(
+        "big_plains",
+        { gameMap: GameMapType.World4000, difficulty },
+        infos,
+      );
+      (game.config() as TestConfig).setEndgameMinute(30);
+      vi.spyOn(game, "elapsedGameSeconds").mockReturnValue(minute * 60);
+      return infos.map(({ id }) => {
+        nation = game.player(id);
+        // Kazakhstan's uranium, Siberia's gas and what lies around
+        own(nation, 110, 145, 25, 60);
+        for (let i = 0; i < 5; i++) {
+          nation.buildUnit(UnitType.City, game.ref(112, 27 + 7 * i), {});
+        }
+        nation.addGold(10_000_000n);
+        return wantedResourceSite(game, nation)?.type;
+      });
+    };
+    const uranium = UnitType.UraniumMine;
+    expect(await wanted(Difficulty.Impossible, 15)).toEqual([uranium, uranium]);
+    expect(await wanted(Difficulty.Hard, 26)).toEqual([uranium, uranium]);
+    expect(await wanted(Difficulty.Medium, 15)).toContain(uranium);
+    // One nation in two on Medium, and never so near the endgame, or on Easy
+    expect(new Set(await wanted(Difficulty.Medium, 15)).size).toBe(2);
+    expect(await wanted(Difficulty.Impossible, 28)).not.toContain(uranium);
+    expect(await wanted(Difficulty.Easy, 15)).not.toContain(uranium);
   });
 });

@@ -4,6 +4,7 @@ import {
   Gold,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { ENDGAME_URANIUM_MINUTE } from "@sovnation/engine-lib/game/Balance";
 import {
   boxMeetsRegion,
   fullResourceRegions,
@@ -41,6 +42,9 @@ const SITE_TUNING: Record<Difficulty, SiteTuning> = {
   [Difficulty.Impossible]: { minCities: 3, maxSites: 4, holdMinutes: 2 },
 };
 
+/** A uranium mine is worth more than any site when it opens the endgame at least this much sooner. */
+const URANIUM_LEAD_SECONDS = 3 * 60;
+
 /** Tiles of its land it looks at to know which regions it holds a part of. */
 const LAND_SAMPLES = 24;
 const NO_REGION: ReadonlySet<number> = new Set();
@@ -55,8 +59,29 @@ export interface WantedSite {
 export type SiteOffer = Omit<WantedSite, "tile">;
 
 /**
- * The kinds of site the nation could pay for soon, cheapest first: none when
- * it has all the sites it wants, or its first cities still to build.
+ * Whether a uranium mine would give the nation silos, bombs and airports
+ * well before the others. Nobody thinks of it on Easy, one in two on Medium.
+ */
+function wantsUranium(game: Game, player: Player): boolean {
+  const config = game.config();
+  const { difficulty } = config.gameConfig();
+  if (difficulty === Difficulty.Easy) return false;
+  if (difficulty === Difficulty.Medium && player.smallID() % 2 === 0) {
+    return false;
+  }
+  const withMine = Math.max(
+    game.elapsedGameSeconds(),
+    ENDGAME_URANIUM_MINUTE * 60,
+  );
+  return (
+    config.endgameOpensAtSeconds(player) - withMine >= URANIUM_LEAD_SECONDS
+  );
+}
+
+/**
+ * The kinds of site the nation could pay for soon, cheapest first (uranium
+ * before them all when it wants it): none when it has all the sites it
+ * wants, or its first cities still to build.
  */
 export function resourceOffers(game: Game, player: Player): SiteOffer[] {
   const config = game.config();
@@ -78,11 +103,14 @@ export function resourceOffers(game: Game, player: Player): SiteOffer[] {
   const soon =
     player.gold() +
     BigInt(Math.floor(incomePerMinute(game, player) * tuning.holdMinutes));
-  return offers.filter(({ cost }) => cost <= soon);
+  const payable = offers.filter(({ cost }) => cost <= soon);
+  const uranium = payable.find(({ type }) => type === UnitType.UraniumMine);
+  if (uranium === undefined || !wantsUranium(game, player)) return payable;
+  return [uranium, ...payable.filter((offer) => offer !== uranium)];
 }
 
 /**
- * The cheapest of `offers` (by default, all it could pay for soon) the nation
+ * The first of `offers` (by default, all it could pay for soon) the nation
  * could put on its land, or null. A pure function of the game, so that it
  * needs no memory of its own. Looking at its land is the slow part, and every
  * nation does it several times a second between them: narrow the offers first.
