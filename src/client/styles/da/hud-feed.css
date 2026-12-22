@@ -300,13 +300,15 @@ heads-up-message .sov-flash ~ .sov-banner {
   border-left: 2px solid var(--da-acc);
 }
 
-/* The short flash (show-message): green when it went right, red when not. */
+/* The short flash (show-message): green when it went right, red when not.
+   As high as an open window (o-modal, 9999) and later in the page, so it
+   shows over the settings that answer with it. */
 heads-up-message .sov-flash {
   position: fixed;
   top: 24px;
   left: 0;
   right: 0;
-  z-index: 1002;
+  z-index: 9999;
   width: fit-content;
   max-width: 90vw;
   margin-inline: auto;
