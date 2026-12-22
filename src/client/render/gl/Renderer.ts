@@ -44,6 +44,7 @@ import type {
 import { Camera } from "./Camera";
 import type { SceneName } from "./effects/scenes";
 import type { GlobePose } from "./globe/GlobeMotion";
+import { InfluenceBoard } from "./influence/InfluenceBoard";
 import { GLUnavailableError, initGL } from "./initGL";
 import type { ArmyTintState } from "./passes/ArmyTint";
 import { ArmyTintPass } from "./passes/ArmyTintPass";
@@ -57,9 +58,9 @@ import { DefenseCoveragePass } from "./passes/DefenseCoveragePass";
 import { type EffectLevel, EffectsPass } from "./passes/EffectsPass";
 import { FalloutBloomPass } from "./passes/FalloutBloomPass";
 import { FalloutLightPass } from "./passes/FalloutLightPass";
-import { InfluencePass } from "./passes/InfluencePass";
 import { FxPass } from "./passes/fx-pass";
 import { GlobePass, type GlobeScene } from "./passes/GlobePass";
+import { InfluencePass } from "./passes/InfluencePass";
 import { LightmapPass } from "./passes/LightmapPass";
 import { MapLayerPass } from "./passes/MapLayerPass";
 import { ALTITUDE, type EarthPictures } from "./passes/MapPaint";
@@ -91,7 +92,6 @@ import { WorldEventPass } from "./passes/WorldEventPass";
 import { WorldTextPass } from "./passes/WorldTextPass";
 import { type Zone, ZonePass } from "./passes/ZonePass";
 import { styleMap } from "./places/Styles";
-import { InfluenceBoard } from "./influence/InfluenceBoard";
 import type { RenderSettings } from "./RenderSettings";
 import { AffiliationPalette } from "./utils/Affiliation";
 import {

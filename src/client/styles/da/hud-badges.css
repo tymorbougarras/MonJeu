@@ -1,0 +1,113 @@
+/* SovNation: the badges of what a country is under (EffectBadge): a small
+   rounded square whose rim empties with the time left. */
+
+effect-badge {
+  --eb-tone: var(--da-bad);
+  --eb-soft: var(--da-bad-soft);
+  --eb-rim: 3px;
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  display: grid;
+  flex: none;
+  place-content: center;
+  justify-items: center;
+  gap: 2px;
+  width: 54px;
+  height: 54px;
+  border-radius: 15px;
+  color: var(--da-ink);
+  background: var(--da-surface-color);
+  box-shadow: var(--da-surface-shadow);
+  animation: var(--da-anim-pop);
+}
+effect-badge[tone="good"] {
+  --eb-tone: var(--da-good);
+  --eb-soft: var(--da-good-soft);
+}
+
+/* The rim: what is left, over what is gone. */
+effect-badge::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  padding: var(--eb-rim);
+  border-radius: inherit;
+  background: conic-gradient(
+    var(--eb-tone) var(--eb-part, 100%),
+    rgb(var(--da-ink-rgb) / 0.14) 0
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+/* A breath of its tone inside, so that good and bad differ at a glance. */
+effect-badge::after {
+  content: "";
+  position: absolute;
+  inset: var(--eb-rim);
+  z-index: -1;
+  border-radius: calc(var(--eb-radius, 15px) - var(--eb-rim));
+  background: var(--eb-soft);
+}
+
+effect-badge of-icon {
+  width: 28px;
+  height: 28px;
+  color: var(--eb-tone);
+}
+effect-badge b {
+  font: var(--da-num-weight, 700) 11.5px/1 var(--da-font-num);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* About to end: the icon fades in and out, once a second. */
+:root:not(.reduce-motion) effect-badge[leaving] of-icon {
+  animation: effect-badge-leaves 1s steps(6) infinite alternate;
+}
+@keyframes effect-badge-leaves {
+  to {
+    opacity: 0.25;
+  }
+}
+
+effect-badge[size="small"] {
+  --eb-rim: 2px;
+  --eb-radius: 9px;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: none;
+  box-shadow: none;
+  animation: none;
+}
+effect-badge[size="small"] of-icon {
+  width: 20px;
+  height: 20px;
+}
+
+:root[data-da="dossier"] effect-badge {
+  --eb-radius: 8px;
+  border-radius: 8px;
+}
+:root[data-da="dossier"] effect-badge[size="bar"] {
+  background: var(--da-card, var(--da-surface-color));
+  background-size: var(--da-card-size, auto);
+}
+:root[data-da="dossier"] effect-badge[size="small"] {
+  --eb-radius: 5px;
+  border-radius: 5px;
+}
+:root[data-da="crise"] effect-badge {
+  --eb-radius: 4px;
+  border-radius: 4px;
+}
+:root[data-da="crise"] effect-badge[size="small"] {
+  --eb-radius: 3px;
+  border-radius: 3px;
+}

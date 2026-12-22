@@ -33,6 +33,7 @@ import {
   UT_TRANSPORT_PLANE,
   UT_WARSHIP,
 } from "../../types";
+import type { Shown } from "../influence/InfluenceBoard";
 import type { Blast } from "../passes/BlastPass";
 import { type Particle, Ramp } from "../passes/ParticlePass";
 import type { Course } from "../units/Courses";
@@ -59,14 +60,13 @@ import {
   empShotDown,
   empTrail,
 } from "./emp";
-import type { Shown } from "../influence/InfluenceBoard";
-import { InfluenceEffects } from "./InfluenceEffects";
 import {
   FrontKind,
   FrontLines,
   type FrontSense,
   type Stretch,
 } from "./FrontLines";
+import { InfluenceEffects } from "./InfluenceEffects";
 import {
   BEACHED,
   beachLanding,

@@ -33,6 +33,7 @@ vi.mock("../../src/client/render/gl/Renderer", () => ({
     flushTileDrip() {}
     setPolarClimate() {}
     setWonders() {}
+    setInfluences() {}
     setSeeAll(on: boolean) {
       stub.seeAll.push(on);
     }

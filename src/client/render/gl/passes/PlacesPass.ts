@@ -9,7 +9,10 @@
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import type { UnitState, WonderVisual } from "../../types";
 import { STRUCTURE_TYPES } from "../../types";
-import { type InfluenceBoard, withInfluence } from "../influence/InfluenceBoard";
+import {
+  type InfluenceBoard,
+  withInfluence,
+} from "../influence/InfluenceBoard";
 import { HEM } from "../places/Estate";
 import { PAINT_ROWS, paintsOf } from "../places/Paints";
 import { PICTURES, PLACE_MATERIALS, PX } from "../places/PlaceAtlas";

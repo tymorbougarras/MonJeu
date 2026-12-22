@@ -126,7 +126,7 @@ export interface Moving {
 }
 
 /** Whether a country's light is out at (x, y). */
-type Darkness = (country: number, x: number, y: number) => boolean;
+export type Darkness = (country: number, x: number, y: number) => boolean;
 
 export class PointLightPass {
   private gl: WebGL2RenderingContext;
