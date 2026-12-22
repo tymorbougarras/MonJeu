@@ -140,7 +140,7 @@ describe("ArmyTintState", () => {
       const half = s.darkness(9, 3, 1);
       expect(half).toBeGreaterThan(50);
       expect(half).toBeLessThan(100);
-      for (let t = 25; t < 70; t += 5) s.applyStep(t, 5, [], [], []);
+      for (let t = 25; t < 90; t += 5) s.applyStep(t, 5, [], [], []);
       expect(s.darkness(9, 3, 1)).toBe(180);
     });
 

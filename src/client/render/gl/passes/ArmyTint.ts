@@ -471,7 +471,7 @@ const ROAD_OUT = 0.6;
  * Ticks the shade of troops takes to come back where G's soldiers stood, when
  * it is that much darker at least.
  */
-const RISE_TICKS = 40;
+const RISE_TICKS = 60;
 const RISE_LEAST = 6;
 /** A landing's ring of dust: how long it runs (ms), and how many at once. */
 const IMPACT_MS = 650;

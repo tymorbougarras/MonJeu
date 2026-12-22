@@ -14,6 +14,7 @@
 const MAN_PX = 1.9;
 /** Soldiers for each pixel of my land when the whole army moves, and at most. */
 const CROWD = 0.16;
+const CROWD_FAR = 0.42;
 export const CROWD_MAX = 2000;
 const CROWD_MIN = 80;
 const FEW = 0.75;
@@ -26,13 +27,27 @@ const PACE_MIN = 0.45;
 /** Tiles a tick once the attack is launched: they run at the front. */
 const CHARGE_PACE = 2;
 /** Ticks they press on it, some less, before the army there takes over. */
-const CHARGE = 20;
-const CHARGE_MORE = 50;
+const CHARGE = 30;
+const CHARGE_MORE = 60;
 /** On my own land they melt into the army sooner. */
-const REST = 0.5;
-/** How often the first ones strike over the border, and how far (pixels). */
-const STRIKE = 0.35;
+const REST = 0.4;
+/**
+ * They press in waves that run through the crowd up to the border: ticks
+ * from one to the next, pixels between two, and how far each pushes.
+ */
+const WAVE = 14;
+const WAVE_LONG = 24;
+const WAVE_HIGH = 1.8;
+/** How much darker the crest of a wave is. */
+const WAVE_DARK = 0.28;
+/** How far (tiles) they look for the border nearest them, and how finely. */
+const SEEK = 56;
+const SEEK_STEP = 4;
+const SEEK_WAYS = 16;
+/** How far (pixels) over the border a wave strikes, and how often. */
 const STRIKE_FAR = 2;
+const STRIKE = 0.6;
+
 /** Places nobody takes in a packed crowd: it is made of people. */
 const GAPS = 0.2;
 /** Among how many free places an arriving soldier picks the nearest. */
@@ -62,7 +77,7 @@ export interface Gathering {
   x: number;
   y: number;
   /** The spot they would attack from there. */
-  over: { x: number; y: number } | null;
+  over: { x: number; y: number; theirs(x: number, y: number): boolean } | null;
   /** The share (0..1) of the army on the move. */
   share: number;
   /** How much land I have. */
@@ -87,8 +102,10 @@ interface Soldier {
   gait: number;
   /** A little lighter or darker than the others: a crowd, not a blot. */
   tone: number;
-  /** How far (pixels) it strikes over the border now. */
-  strike: number;
+  /** It presses on a front: its heading there is (hx, hy). */
+  fights: boolean;
+  /** At the very border. */
+  first: boolean;
   /** Ticks since it was let loose, and after how many it is gone. */
   loose: number;
   gone: number;
@@ -126,6 +143,9 @@ export class ArmyMarch {
   private free = new Set<number>();
   /** Where they rush once let loose: a heading. */
   private charge: { x: number; y: number } | null = null;
+  private theirs: (x: number, y: number) => boolean = () => false;
+  /** The way to the border nearest each block of SEEK_STEP tiles. */
+  private fronts = new Map<number, { x: number; y: number }>();
   /** How far out the crowd goes (tiles). */
   private reach = 0;
   /** The last way known through each cell, for those behind the others. */
@@ -204,26 +224,47 @@ export class ArmyMarch {
       // Drawn: nobody else on that pixel is.
       this.on.set(at, -n);
       const v = s.pace / this.block;
-      this.data[i++] = s.x + s.hx * s.strike * this.block;
-      this.data[i++] = s.y + s.hy * s.strike * this.block;
+      const wave = s.fights ? this.wave(s) : 0;
+      const push = WAVE_HIGH * wave;
+      const over = s.first && push > 0;
+      const far = (over ? Math.min(STRIKE_FAR, push) : push) * this.block;
+      this.data[i++] = s.x + s.hx * far;
+      this.data[i++] = s.y + s.hy * far;
       this.data[i++] = s.hx * v;
       this.data[i++] = s.hy * v;
-      this.data[i++] = (n > 1 ? 0.85 : 1) * s.tone * (s.strike > 0 ? -1 : 1);
+      this.data[i++] =
+        (n > 1 ? 0.85 : 1) * s.tone * (1 - WAVE_DARK * wave) * (over ? -1 : 1);
     }
     this.drawn = i / 5;
   }
 
+  /** How far (-1.5..0.6) forward the waves carry `s` now. */
+  private wave(s: Soldier): number {
+    const deep = (s.x * s.hx + s.y * s.hy) / this.block;
+    const along = (s.y * s.hx - s.x * s.hy) / this.block;
+    const a =
+      2 * Math.PI * (this.now / WAVE - deep / WAVE_LONG) +
+      1.4 * Math.sin(along / 13);
+    // A slow draw back, then a rush.
+    const w = Math.sin(a + 0.6 * Math.sin(a));
+    const ease = Math.min(1, s.loose / 10, (s.gone - s.loose) / 10);
+    return ease * (w - 0.45);
+  }
+
   /** How many soldiers show the troops on the move. */
   private wanted(to: Gathering): number {
-    const all = (to.land / (this.block * this.block)) * CROWD;
+    // From afar a country has few pixels: more of them are soldiers.
+    const all =
+      (to.land / (this.block * this.block)) *
+      Math.min(CROWD_FAR, CROWD * this.block);
     const army = Math.min(CROWD_MAX, Math.max(CROWD_MIN, all));
     // More of them at first, or a small share would go unseen.
     return Math.ceil(army * Math.min(1, Math.max(0, to.share)) ** FEW);
   }
 
   private learn(roads: ReadonlyMap<number, March>, to: Gathering | null): void {
+    if (to === null || this.crowd.some((s) => s.loose > 0)) this.crowdOn();
     if (to === null) {
-      this.crowdOn();
       this.ways.clear();
       return;
     }
@@ -234,6 +275,8 @@ export class ArmyMarch {
       const y = to.over.y - to.y;
       const long = Math.max(1e-6, Math.hypot(x, y));
       this.charge = { x: x / long, y: y / long };
+      this.theirs = to.over.theirs;
+      this.fronts.clear();
     }
     for (const [c, m] of roads) {
       if (m.s > 0.05) this.ways.set(c, { x: m.x, y: m.y, at: this.now });
@@ -285,7 +328,8 @@ export class ArmyMarch {
   private heading = [0, 0];
 
   private walk(s: Soldier, ticks: number, to: Gathering | null): void {
-    if (to === null) {
+    // Those let loose stay at it, whatever G gathers next.
+    if (to === null || s.loose > 0) {
       this.rush(s, ticks);
       return;
     }
@@ -313,15 +357,19 @@ export class ArmyMarch {
    * the border does, one behind the other.
    */
   private rush(s: Soldier, ticks: number): void {
-    if (this.charge === null) {
+    if (s.loose === 0 && this.charge !== null) {
+      s.fights = true;
+      const h = this.frontFrom(s.x, s.y, this.charge);
+      s.hx = h.x;
+      s.hy = h.y;
+    }
+    if (!s.fights) {
       s.pace = 0;
       s.loose += ticks / REST;
       return;
     }
     s.loose += ticks;
-    s.strike = 0;
-    s.hx = this.charge.x;
-    s.hy = this.charge.y;
+    s.first = false;
     s.pace = CHARGE_PACE * s.gait;
     let left = s.pace * ticks;
     while (left > 0) {
@@ -333,6 +381,40 @@ export class ArmyMarch {
     }
   }
 
+  /** The way straight to the border of those attacked, `ahead` if far. */
+  private frontFrom(
+    x: number,
+    y: number,
+    ahead: { x: number; y: number },
+  ): { x: number; y: number } {
+    const i = Math.floor(x / SEEK_STEP);
+    const j = Math.floor(y / SEEK_STEP);
+    const key = j * 65536 + i;
+    const known = this.fronts.get(key);
+    if (known !== undefined) return known;
+    let way = ahead;
+    const x0 = (i + 0.5) * SEEK_STEP;
+    const y0 = (j + 0.5) * SEEK_STEP;
+    for (let d = SEEK_STEP; d <= SEEK; d += SEEK_STEP) {
+      let hx = 0;
+      let hy = 0;
+      for (let k = 0; k < SEEK_WAYS; k++) {
+        const a = (2 * Math.PI * k) / SEEK_WAYS;
+        const cos = Math.cos(a);
+        const sin = Math.sin(a);
+        if (!this.theirs(x0 + cos * d, y0 + sin * d)) continue;
+        hx += cos;
+        hy += sin;
+      }
+      const long = Math.hypot(hx, hy);
+      if (long < 0.1) continue;
+      way = { x: hx / long, y: hy / long };
+      break;
+    }
+    this.fronts.set(key, way);
+    return way;
+  }
+
   /** A step forward, straight on or slanting. False: there is no room. */
   private press(s: Soldier, far: number): boolean {
     const was = this.spot(s.x, s.y);
@@ -340,10 +422,7 @@ export class ArmyMarch {
       const x = s.x + (s.hx - s.hy * slant) * far;
       const y = s.y + (s.hy + s.hx * slant) * far;
       if (!this.mine(x, y)) {
-        // At the border: they strike over it now and then.
-        if (slant === 0 && this.random() < STRIKE) {
-          s.strike = 1 + Math.floor(this.random() * STRIKE_FAR);
-        }
+        if (slant === 0) s.first = this.random() < STRIKE;
         continue;
       }
       const at = this.spot(x, y);
@@ -490,7 +569,9 @@ export class ArmyMarch {
     roads: ReadonlyMap<number, March>,
     to: Gathering,
   ): void {
-    const missing = this.wanted(to) - this.crowd.length;
+    let there = 0;
+    for (const s of this.crowd) if (s.loose === 0) there++;
+    const missing = this.wanted(to) - there;
     if (missing <= 0) return;
     const n = Math.min(
       CROWD_MAX - this.crowd.length,
@@ -537,7 +618,8 @@ export class ArmyMarch {
       pace: 0,
       gait: 0.85 + 0.3 * this.random(),
       tone: 0.82 + 0.4 * this.random(),
-      strike: 0,
+      fights: false,
+      first: false,
       loose: 0,
       gone: CHARGE + CHARGE_MORE * this.random(),
     });

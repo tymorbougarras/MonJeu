@@ -158,7 +158,7 @@ describe("ArmyMarch: the soldiers key G sets walking", () => {
     let border = front;
     const to = gather({
       x: front - 0.5,
-      over: { x: 250, y: 84 },
+      over: { x: 250, y: 84, theirs: (x) => x >= 164 },
       called: [at(8, 10), 1],
       mine: (x) => x < border,
     });
@@ -171,7 +171,7 @@ describe("ArmyMarch: the soldiers key G sets walking", () => {
     }
     // The attack is launched: they strike over the border, no further.
     const struck: number[] = [];
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 24; i++) {
       run(1, new Map(), null);
       struck.push(...spots().flatMap((s) => (s.x >= front ? [s.x] : [])));
     }
@@ -184,8 +184,24 @@ describe("ArmyMarch: the soldiers key G sets walking", () => {
     expect(reach()).toBeGreaterThan(border - 3);
     expect(reach()).toBeLessThan(border + 3);
     // The army at rest takes over in the end.
-    run(60, new Map(), null);
+    run(80, new Map(), null);
     expect(march.count).toBe(0);
+  });
+
+  test("G again while they fight: they stay at the front, others gather", () => {
+    const to = gather({
+      x: 163.5,
+      over: { x: 250, y: 84, theirs: (x) => x >= 164 },
+      called: [at(18, 10), 1],
+      mine: (x) => x < 164,
+    });
+    run(60, new Map(), to);
+    run(4, new Map(), null);
+    const fighting = march.count;
+    run(6, new Map(), gather({ x: 60, called: [at(7, 10), 1], share: 0.2 }));
+    expect(march.count).toBeGreaterThan(fighting);
+    const right = spots().filter((s) => s.x > 120).length;
+    expect(right).toBeGreaterThan(fighting * 0.8);
   });
 
   test("let go on my own land they stay there, and melt into the army", () => {

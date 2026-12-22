@@ -583,7 +583,15 @@ export class MapRenderer {
         army.gather({
           x: x(h.muster),
           y: y(h.muster),
-          over: h.strike >= 0 && !h.boat ? { x: x(h.at), y: y(h.at) } : null,
+          over:
+            h.strike >= 0 && !h.boat
+              ? {
+                  x: x(h.at),
+                  y: y(h.at),
+                  theirs: (a, b) =>
+                    h.strike > 0 && this.ownedBy(h.strike, a, b, ownerAt),
+                }
+              : null,
           share: h.troops / Math.max(1, h.total),
           land: landOf(u.owner),
           called: u.called,
