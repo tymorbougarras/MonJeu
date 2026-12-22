@@ -95,7 +95,7 @@ void main() {
   vRaise = floor(max(1.0 - grown, sunk * sunk) * (more.y - more.w * 0.5));
   vOwner = float(owner);
   float north = northOf(foot.y);
-  vSnow = snowAt(north);
+  vSnow = snowAt(ivec2(floor(foot)));
   vTurned = fract(aLife.x * 0.3819) < turningAt(north) * 0.85 ? 1.0 : 0.0;
   vSeed = aLife.x;
 

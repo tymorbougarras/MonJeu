@@ -111,7 +111,7 @@ import {
   type GPUResources,
 } from "./utils/GpuResources";
 import { HeatManager } from "./utils/HeatManager";
-import { seasonAt, type Seasons } from "./utils/Season";
+import { frostTexture, type Seasons, seasonsAt } from "./utils/Season";
 import {
   type DayNightMode,
   isSunHeld,
@@ -228,6 +228,8 @@ export class GPURenderer {
   private terrainBytesTex: WebGLTexture | null = null;
   /** The Earth, with its poles, its climates and its seasons. */
   private polar = false;
+  /** Its frost, once it is known to be the Earth. */
+  private frost: WebGLTexture | null = null;
   /** Stored layer definitions for context-restore re-creation. */
   private storedLayers: MapLayer[] = [];
   /** Stored layer images for context-restore re-creation. */
@@ -296,7 +298,7 @@ export class GPURenderer {
     header: RendererConfig,
     terrainSource: () => Uint8Array,
     paletteData: Float32Array,
-    config: Config,
+    private readonly config: Config,
     settings: RenderSettings,
     raf: typeof requestAnimationFrame = requestAnimationFrame.bind(window),
     caf: typeof cancelAnimationFrame = cancelAnimationFrame.bind(window),
@@ -1264,14 +1266,19 @@ export class GPURenderer {
   /** SovNation: frozen poles drawn on the Earth map. */
   setPolarClimate(polar: boolean): void {
     this.polar = polar;
+    if (polar) this.frost ??= frostTexture(this.gl, this.mapW, this.mapH);
   }
 
   /** What time of the year it is, for all that changes with it. */
   seasons(): Seasons {
     return {
-      year: seasonAt(this.gameSeconds()),
+      ...seasonsAt(
+        this.config.seasons() ? this.gameSeconds() * 10 : null,
+        this.config.seasonShift(),
+      ),
       earth: this.polar,
       rows: this.mapH,
+      frost: this.frost,
     };
   }
 
@@ -2050,6 +2057,7 @@ export class GPURenderer {
     disposeGPUResources(this.gl, this.res);
     this.gl.deleteTexture(this.paletteTex);
     this.gl.deleteTexture(this.effectTex);
+    this.gl.deleteTexture(this.frost);
     this.gl.deleteTexture(this.patternMetaTex);
     this.gl.deleteTexture(this.patternDataTex);
     this.gl.deleteTexture(this.skinLayerTex);
