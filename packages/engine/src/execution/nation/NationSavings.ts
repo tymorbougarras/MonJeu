@@ -110,7 +110,7 @@ const SHIELD_FIRST_MINUTES: Record<Difficulty, number> = {
 const GOAL_TICKS = 10 * 600;
 /** Bombs leave room for the rest sooner. */
 const BOMBS_TICKS = 3 * 600;
-/** With this share (1 in N) of its price aside, a ship, a plane or a MIRV is never dropped for something else. */
+/** With this share (1 in N) of its price aside, a ship, a plane, a hydrogen bomb or a MIRV is never dropped for something else. */
 const KEPT_GOAL_FUND = 6n;
 
 /** An order is paid for a tick or two after it is given (ConstructionExecution). */
@@ -397,9 +397,15 @@ export class NationSavings implements NukeFund {
     const shield = bombsSoon ? this.firstShield() : null;
     if (shield !== null) goals.push(shield);
     if (this.keepsMirvGoal()) return this.price(UnitType.MIRV);
+    const armed = bombsSoon && this.player.unitsOwned(UnitType.MissileSilo) > 0;
+    const hydrogen = armed ? this.hydrogenBomb() : null;
+    if (hydrogen !== null) goals.push(hydrogen);
     const started = goals.find((g) => g.type === this.goalType);
     if (started !== undefined && this.fund * KEPT_GOAL_FUND >= started.price) {
-      return started.price;
+      if (started !== hydrogen) return started.price;
+      // One paid for may find nothing worth it: it waits ten minutes, no more
+      if (this.fund < started.price) this.goalSince = now;
+      if (now - this.goalSince < GOAL_TICKS) return started.price;
     }
     const first = bombsSoon ? this.firstBuilding(shield) : null;
     if (first !== null) {
@@ -409,9 +415,6 @@ export class NationSavings implements NukeFund {
       }
       return first.price;
     }
-    const armed = bombsSoon && this.player.unitsOwned(UnitType.MissileSilo) > 0;
-    const hydrogen = armed ? this.hydrogenBomb() : null;
-    if (hydrogen !== null) goals.push(hydrogen);
     const mirv = armed ? this.mirv() : null;
     if (mirv !== null) goals.push(mirv);
     if (goals.length === 0 && !(armed && leader)) {

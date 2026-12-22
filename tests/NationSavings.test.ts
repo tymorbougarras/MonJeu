@@ -148,6 +148,38 @@ describe("What nations save up for", () => {
     );
   });
 
+  // Redrawn after ten minutes, the gold set aside went to the next ship.
+  it("goes on with a hydrogen bomb once well under way", async () => {
+    const { game, nation, savings } = await start(Difficulty.Hard, [carrier]);
+    nation.buildUnit(UnitType.MissileSilo, game.ref(20, 20), {});
+    vi.spyOn(nation, "goldEarned").mockReturnValue(200_000_000n);
+    nation.addGold(5_000_000n);
+    const ticks = vi.spyOn(game, "ticks");
+    /** What it saves for in the next hours, with this much aside for one. */
+    const goals = (fund: bigint) => {
+      savings.restore({
+        goalType: UnitType.HydrogenBomb,
+        goalSince: 0,
+        fund,
+        forLeader: false,
+        earned: nation.goldEarned(),
+      });
+      const seen = new Set<UnitType | null>();
+      for (let i = 1; i <= 30; i++) {
+        ticks.mockReturnValue(i * 6000);
+        savings.update(0n, true);
+        seen.add(savings.goal());
+      }
+      return seen;
+    };
+    expect(goals(900_000n)).toContain(UnitType.AircraftCarrier);
+    expect(goals(1_100_000n)).toEqual(new Set([UnitType.HydrogenBomb]));
+    expect(savings.nukeFund()).toBe(1_100_000n);
+    // All paid and still not launched: nothing is worth one.
+    nation.addGold(1_000_000n);
+    expect(goals(6_000_000n)).toContain(UnitType.AircraftCarrier);
+  });
+
   it("saves for its first SAM launcher once an enemy can send bombs, and only the first", async () => {
     const { game, nation, savings } = await start(Difficulty.Medium, [carrier]);
     for (let i = 0; i < 5; i++) {
