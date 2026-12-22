@@ -75,7 +75,8 @@ export function sunkByBombs(dead: readonly DeadUnitFx[], mapW: number): void {
     if (d.unitType !== UT_TRADE_SHIP && d.unitType !== UT_TRANSPORT) continue;
     const x = d.pos % mapW;
     const y = (d.pos - x) / mapW;
-    d.fell ||= bombs.some((b) => {
+    if (d.fell === true) continue;
+    d.fell = bombs.some((b) => {
       const bx = b.pos % mapW;
       return (
         Math.hypot(bx - x, (b.pos - bx) / mapW - y) <=

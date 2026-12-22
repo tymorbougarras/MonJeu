@@ -14,7 +14,13 @@ export interface Kitchen {
   particle(p: Particle): void;
   blast(b: Blast): void;
   /** Light on the night side: radius in tiles, seconds. */
-  flash(x: number, y: number, radius: number, life: number): void;
+  flash(
+    x: number,
+    y: number,
+    radius: number,
+    life: number,
+    delay?: number,
+  ): void;
   /** 0..1: how generous to be with particles. */
   readonly density: number;
   /** Mushroom clouds, the dearest thing to draw. */
@@ -23,6 +29,38 @@ export interface Kitchen {
 }
 
 const TAU = Math.PI * 2;
+
+/**
+ * The same recipe played slower (`pace` under 1) and later. The bigger a
+ * bomb, the more time it takes.
+ */
+function staged(k: Kitchen, pace: number, delay = 0): Kitchen {
+  return {
+    density: k.density,
+    clouds: k.clouds,
+    random: k.random,
+    particle: (p) =>
+      k.particle({
+        ...p,
+        vx: (p.vx ?? 0) * pace,
+        vy: (p.vy ?? 0) * pace,
+        vz: (p.vz ?? 0) * pace,
+        gravity: (p.gravity ?? 0) * pace * pace,
+        drag: (p.drag ?? 0) * pace,
+        delay: delay + (p.delay ?? 0) / pace,
+        life: p.life / pace,
+      }),
+    blast: (b) =>
+      k.blast({
+        ...b,
+        pace: (b.pace ?? 1) * pace,
+        delay: delay + (b.delay ?? 0) / pace,
+        life: b.life / pace,
+      }),
+    flash: (x, y, radius, life, late = 0) =>
+      k.flash(x, y, radius, life / pace, delay + late / pace),
+  };
+}
 /** No single particle is bigger than this, tiles: they stay pixels. */
 const CHUNK = 2.6;
 
@@ -183,56 +221,168 @@ function emberRain(
   }
 }
 
-/** The hydrogen bomb: a great slow wave, a second one, a mushroom cloud. */
-export function hydrogenBomb(
+/**
+ * A bomb is coming down on this place: the land goes quiet under a shadow,
+ * rings close on it and a light grows above, `seconds` long. `tag`: the bomb.
+ */
+export function omen(
   k: Kitchen,
   x: number,
   y: number,
   reach: number,
+  seconds: number,
+  tag: number,
 ): void {
-  const pace = 0.6;
+  const size = reach * 1.55;
   k.blast({
-    kind: BlastKind.Ground,
+    kind: BlastKind.Omen,
     x,
     y,
-    size: reach,
-    life: 2.6 / pace,
-    pace,
+    size,
+    life: seconds,
+    color: [0.95, 0.42, 0.24],
+    tag,
   });
-  k.flash(x, y, reach * 3.2, 2.4 / pace);
+}
+
+/** The last instant: the light drawn back into a point. */
+function hush(
+  k: Kitchen,
+  x: number,
+  y: number,
+  reach: number,
+  seconds: number,
+): void {
+  k.blast({
+    kind: BlastKind.Omen,
+    x,
+    y,
+    size: reach * 1.55,
+    life: seconds,
+    angle: 1,
+  });
+  // Everything loose is sucked in.
+  for (let i = count(k, 20 + reach * 0.9, 6); i > 0; i--) {
+    const a = k.random() * TAU;
+    const r = reach * between(k, 0.45, 1.2);
+    k.particle({
+      x: x + Math.cos(a) * r,
+      y: y + Math.sin(a) * r,
+      vx: (-Math.cos(a) * r) / seconds,
+      vy: (-Math.sin(a) * r) / seconds,
+      life: seconds * between(k, 0.75, 1),
+      size: 1,
+      ramp: k.random() < 0.5 ? Ramp.Tracer : Ramp.Dust,
+    });
+  }
+}
+
+/** Ash that comes down long after, and columns of smoke that stay. */
+function aftermath(
+  k: Kitchen,
+  x: number,
+  y: number,
+  reach: number,
+  from: number,
+  seconds: number,
+): void {
+  const fires = Math.round(3 + reach / 14);
+  for (let f = 0; f < fires; f++) {
+    const a = (f / fires) * TAU + k.random();
+    const r = reach * between(k, 0.25, 0.85);
+    const fx = x + Math.cos(a) * r;
+    const fy = y + Math.sin(a) * r;
+    for (let i = count(k, 5 * seconds, 3); i > 0; i--) {
+      k.particle({
+        x: fx + between(k, -1, 1),
+        y: fy + between(k, -0.5, 0.5),
+        vx: between(k, 0.8, 1.8),
+        vz: between(k, 2.5, 5),
+        drag: 0.35,
+        delay: from + k.random() * seconds,
+        life: between(k, 1.6, 3.4),
+        size: between(k, 1, 2.2),
+        ramp: k.random() < 0.3 ? Ramp.Fire : Ramp.Smoke,
+      });
+    }
+  }
+  for (let i = count(k, reach * 1.6); i > 0; i--) {
+    const a = k.random() * TAU;
+    const r = reach * Math.sqrt(k.random()) * 1.3;
+    k.particle({
+      x: x + Math.cos(a) * r,
+      y: y + Math.sin(a) * r,
+      z: reach * between(k, 0.3, 0.9),
+      vx: between(k, 0.4, 1.6),
+      vz: -between(k, 2.5, 6),
+      delay: from + k.random() * seconds,
+      life: between(k, 2.5, 5),
+      size: 0.5,
+      ramp: k.random() < 0.35 ? Ramp.Spark : Ramp.Smoke,
+    });
+  }
+}
+
+/**
+ * The hydrogen bomb, the slowest of them: silence, then a great wave, two
+ * more after it, and a mushroom cloud that takes its time.
+ */
+export function hydrogenBomb(
+  kitchen: Kitchen,
+  x: number,
+  y: number,
+  reach: number,
+): void {
+  const quiet = 0.7;
+  hush(kitchen, x, y, reach, quiet);
+  const k = staged(kitchen, 0.42, quiet);
+  k.blast({ kind: BlastKind.Ground, x, y, size: reach, life: 2.6 });
+  k.flash(x, y, reach * 3.2, 2.6);
   if (k.clouds) {
     k.blast({
       kind: BlastKind.Cloud,
       x,
       y,
       size: reach * 0.55,
-      life: 7.5 / pace,
-      pace,
-      delay: 0.2 / pace,
+      life: 7.5,
+      delay: 0.2,
     });
   }
-  k.blast({
-    kind: BlastKind.Nova,
-    x,
-    y,
-    size: reach * 2.1,
-    life: 2.4,
-    delay: 0.55,
-    color: [1, 0.86, 0.6],
-  });
-  sparks(k, x, y, 110, reach);
-  debris(k, x, y, 38, reach);
+  for (const [delay, wide, tint] of [
+    [0.35, 2.1, [1, 0.86, 0.6]],
+    [0.95, 1.8, [1, 0.6, 0.3]],
+    [1.7, 1.5, [0.8, 0.3, 0.2]],
+  ] as const) {
+    k.blast({
+      kind: BlastKind.Nova,
+      x,
+      y,
+      size: reach * wide,
+      life: 1.7,
+      delay,
+      angle: delay > 0.5 ? 1 : 0,
+      color: tint,
+    });
+  }
+  // What flies is quicker than the wave.
+  const quick = staged(kitchen, 0.6, quiet);
+  sparks(quick, x, y, 110, reach);
+  debris(quick, x, y, 38, reach);
   dustRing(k, x, y, 52, reach);
-  emberRain(k, x, y, 90, reach, pace);
+  emberRain(k, x, y, 110, reach, 1);
+  aftermath(kitchen, x, y, reach, 6, 11);
 }
 
 /** The atom bomb: a dome of fire that closes, then smoke rolling out. */
 export function atomBomb(
-  k: Kitchen,
+  kitchen: Kitchen,
   x: number,
   y: number,
   reach: number,
 ): void {
+  const quiet = 0.45;
+  hush(kitchen, x, y, reach, quiet);
+  const k = staged(kitchen, 0.6, quiet);
   k.blast({
     kind: BlastKind.Ground,
     x,
@@ -251,7 +401,7 @@ export function atomBomb(
     delay: 0.12,
   });
   k.flash(x, y, reach * 3.2, 2.2);
-  sparks(k, x, y, 62, reach);
+  sparks(staged(kitchen, 0.75, quiet), x, y, 62, reach);
   // As the dome opens, its fire goes up in one breath.
   for (let i = count(k, 80, 8); i > 0; i--) {
     const a = k.random() * TAU;
@@ -272,6 +422,7 @@ export function atomBomb(
   debris(k, x, y, 18, reach);
   dustRing(k, x, y, 24, reach);
   emberRain(k, x, y, 26, reach, 1);
+  aftermath(kitchen, x, y, reach, 4.5, 6);
 }
 
 /**
@@ -279,12 +430,13 @@ export function atomBomb(
  * light, the ground in blades of fire, and a crack that joins its neighbours'.
  */
 export function warhead(
-  k: Kitchen,
+  kitchen: Kitchen,
   x: number,
   y: number,
   reach: number,
   overLand: boolean,
 ): void {
+  const k = staged(kitchen, 0.62);
   const size = reach * between(k, 0.8, 1.15);
   k.blast({ kind: BlastKind.Lance, x, y, size, life: 1.5 });
   k.flash(x, y, reach * 2.4, 1.1);
@@ -305,7 +457,7 @@ export function warhead(
     x,
     y,
     size: size * 1.1,
-    life: between(k, 6, 9),
+    life: between(k, 5, 7.5),
     delay: 0.16,
   });
   // Fire climbing off the cracks for as long as they glow.
@@ -326,32 +478,44 @@ export function warhead(
   }
 }
 
-/** A MIRV opens high above: a star, and its warheads streaking away. */
-export function mirvOpens(k: Kitchen, x: number, y: number): void {
-  k.flash(x, y, 60, 1.4);
-  k.blast({ kind: BlastKind.Burst, x, y, size: 9, life: 0.7 });
-  k.blast({
-    kind: BlastKind.Nova,
-    x,
-    y,
-    size: 34,
-    life: 1.1,
-    color: [1, 0.95, 0.82],
-  });
-  const rays = Math.max(12, Math.round(40 * k.density));
+/**
+ * A MIRV opens high above: a star that swells, holds, then its warheads
+ * streaking away, each on its own thread of light.
+ */
+export function mirvOpens(kitchen: Kitchen, x: number, y: number): void {
+  const swell = 0.8;
+  hush(kitchen, x, y, 22, swell);
+  const k = staged(kitchen, 0.55, swell);
+  k.flash(x, y, 90, 1.6);
+  k.blast({ kind: BlastKind.Burst, x, y, size: 11, life: 0.8 });
+  for (const [size, delay] of [
+    [40, 0],
+    [30, 0.22],
+  ]) {
+    k.blast({
+      kind: BlastKind.Nova,
+      x,
+      y,
+      size,
+      life: 1.2,
+      delay,
+      color: [1, 0.95, 0.82],
+    });
+  }
+  const rays = Math.max(14, Math.round(44 * k.density));
   for (let i = 0; i < rays; i++) {
     const a = (i / rays) * TAU + k.random() * 0.1;
-    const v = between(k, 40, 75);
-    for (let t = 0; t < 4; t++) {
+    const v = between(k, 45, 95);
+    for (let t = 0; t < 7; t++) {
       k.particle({
         x,
         y,
         vx: Math.cos(a) * v,
         vy: Math.sin(a) * v * 0.7,
         drag: 0.9,
-        delay: t * 0.03,
-        life: 0.9 - t * 0.12,
-        size: t === 0 ? 1.5 : 1,
+        delay: t * 0.022,
+        life: 1.1 - t * 0.09,
+        size: t === 0 ? 1.5 : t < 4 ? 1 : 0.5,
         ramp: Ramp.Spark,
       });
     }
@@ -359,33 +523,40 @@ export function mirvOpens(k: Kitchen, x: number, y: number): void {
 }
 
 /**
- * The last of the warheads is down: everything they lit goes up at once.
+ * The last of the warheads is down. Everything they lit draws breath, then
+ * one last spear comes down in the middle and it all goes up at once.
  * `size`: how far from the middle they fell.
  */
 export function firestorm(
-  k: Kitchen,
+  kitchen: Kitchen,
   x: number,
   y: number,
   size: number,
 ): void {
+  const quiet = 1.5;
+  hush(kitchen, x, y, size * 0.9, quiet);
+  const k = staged(kitchen, 0.42, quiet);
+  k.blast({ kind: BlastKind.Lance, x, y, size: size * 1.05, life: 1.5 });
   for (const [wide, delay, tint] of [
-    [1.7, 0, [1, 0.93, 0.78]],
-    [1.35, 0.3, [1, 0.6, 0.28]],
-    [1, 0.6, [0.76, 0.23, 0.17]],
+    [1.9, 0.08, [1, 0.93, 0.78]],
+    [1.6, 0.34, [1, 0.6, 0.28]],
+    [1.3, 0.64, [0.9, 0.35, 0.2]],
+    [1.05, 1, [0.76, 0.23, 0.17]],
   ] as const) {
     k.blast({
       kind: BlastKind.Nova,
       x,
       y,
       size: size * wide,
-      life: 2.6,
+      life: 2.1,
       delay,
       angle: 1,
       color: tint,
     });
   }
-  k.flash(x, y, size * 2.2, 3.2);
-  for (let i = count(k, 420, 30); i > 0; i--) {
+  k.flash(x, y, size * 2.4, 3);
+  sparks(staged(kitchen, 0.6, quiet), x, y, 90, size * 0.8);
+  for (let i = count(k, 480, 30); i > 0; i--) {
     const a = k.random() * TAU;
     const r = size * Math.sqrt(k.random());
     const far = 1 - r / size;
@@ -397,22 +568,27 @@ export function firestorm(
       vy: -Math.sin(a) * r * 0.2,
       vz: size * (0.12 + 0.4 * far) * between(k, 0.6, 1.4),
       drag: 0.35,
-      delay: between(k, 0, 1.8),
-      life: between(k, 1.6, 3.4),
+      // The wave lights them as it goes by.
+      delay: 0.15 + (r / size) * 0.7 + k.random() * 1.1,
+      life: between(k, 0.9, 2),
       size: k.random() < 0.35 ? 2 : 1,
       ramp: k.random() < 0.72 ? Ramp.Fire : Ramp.Smoke,
     });
   }
+  aftermath(kitchen, x, y, size, 5, 13);
 }
 
 /** A submarine's or a bomber's: short and sharp, `heading` its way in. */
 export function strike(
-  k: Kitchen,
+  kitchen: Kitchen,
   x: number,
   y: number,
   reach: number,
   heading?: number,
 ): void {
+  const quiet = 0.2;
+  hush(kitchen, x, y, reach, quiet);
+  const k = staged(kitchen, 0.7, quiet);
   k.blast({
     kind: BlastKind.Ground,
     x,
@@ -427,6 +603,7 @@ export function strike(
   smoke(k, x, y, 16, reach * 0.34, 3, 0.25);
   sparks(k, x, y, 24, reach);
   debris(k, x, y, 6, reach);
+  smoke(kitchen, x, y, 14, reach * 0.3, 5, 1.6);
   if (heading === undefined) return;
   // Earth thrown on, the way it came in.
   for (let i = count(k, 22); i > 0; i--) {

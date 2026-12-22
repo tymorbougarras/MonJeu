@@ -5,89 +5,81 @@ layout(location = 0) in vec2 aPos;
 
 // Per-instance attributes
 layout(location = 1) in vec3 aInstPos;   // x, y, ownerID
-layout(location = 2) in vec3 aInstFlags; // atlasIdx, flags, flickerHash (uint8→float)
+layout(location = 2) in vec3 aInstFlags; // atlas column, flags, heading (uint8→float)
+layout(location = 3) in vec2 aInstLast;  // x, y a tick ago
 
 uniform mat3  uCamera;
-uniform float uShadow; // 1 = shadow pass: offset by the unit's height
+uniform float uShadow;   // 1 = shadow pass: offset by the unit's height
+uniform float uAlong;    // 0..1, how far into the current tick
+uniform float uUnitSize; // tiles
+uniform float uZoom;     // screen pixels per tile
+uniform float uDpr;      // screen pixels per CSS pixel
+uniform float uGlowScale; // how much wider than the unit its halo reaches
 
-uniform float uUnitSize;
-uniform float uZoom; // screen pixels per tile
-uniform float uHBombGlowScale; // quad enlargement for the hydrogen bomb glow halo
+// Per atlas column: size (x uUnitSize), least size (CSS pixels), height above
+// the ground (for its shadow), size of its medal (0: none).
+uniform vec4 uLook[ATLAS_COLS];
 
-out vec2  vQuadPos;     // quad coords [0,1] — drives the radial glow falloff
-out vec2  vCellUV;      // sprite cell coords; the central 1/scale region is the sprite
-out vec2  vWorldPos;    // world-space tile coords — drives the train effect's gradient
+out vec2 vQuadPos;  // quad coords [0,1], halo included
+out vec2 vCellUV;   // cell coords [0,1]; outside is halo only
+out vec2 vWorldPos; // tile coords, for the train effect's gradient
+flat out ivec2 vCell;    // top-left corner of its picture in the atlas
+flat out float vSide;    // side of that picture, atlas pixels
 flat out float vAtlasCol;
 flat out float vOwnerID;
-flat out float vFlags;  // 0.0 = normal, 1.0 = flicker, 2.0 = angry
-flat out float vHash;   // per-instance hash for flicker phase offset
-flat out float vGlow;   // 1.0 if this instance is a hydrogen bomb (draw glow), else 0.0
-flat out float vFar;    // 1.0: draw the far-zoom badge (atlas row 1)
+flat out float vFlags;
+flat out float vHash;    // its heading, 0..1: shifts the blinking from one to the next
+flat out float vGlow;    // strength of the halo, 0 for most
 
 void main() {
-  float worldX = aInstPos.x;
-  float worldY = aInstPos.y;
+  float col = aInstFlags.x;
+  int c = int(col + 0.5);
+  vec4 look = uLook[c];
+  vAtlasCol = col;
   vOwnerID = aInstPos.z;
-
-  float atlasCol = aInstFlags.x;
   vFlags = aInstFlags.y;
-  vAtlasCol = atlasCol;
+  vHash = aInstFlags.z / 256.0;
 
-  // Per-instance hash so each unit flickers independently. Computed CPU-side
-  // from the tick position — hashing worldX/Y here would re-roll the phase
-  // every frame for nukes whose position is smoothed per frame.
-  vHash = aInstFlags.z * (1.0 / 255.0);
+  // Units move tile by tile, once a tick: glide from one to the next.
+  vec2 at = mix(aInstLast, aInstPos.xy, uAlong) + 0.5;
 
-  // Hydrogen bombs render an enlarged quad so there's room for a glow halo
-  // around the sprite. All other units keep scale 1 (no behavior change).
-  float isHBomb = step(abs(atlasCol - float(HYDROGEN_BOMB_COL)), 0.5);
-  vGlow = isHBomb;
-  float scale = mix(1.0, uHBombGlowScale, isHBomb);
-
-  // UNIT_SIZE is in world-space tiles: units scale with the map, but never
-  // shrink below MIN_UNIT_PX on screen. Small on screen, they switch to
-  // their round far-zoom badge so they stay readable.
   float zoom = max(uZoom, 1e-4);
-  // SovNation: civilian traffic (trade ships, cargo planes) stays small and
-  // discreet at every zoom, with no far badge; warships and carriers are the
-  // ones that stand out from afar.
-  // Troop transports (column 0) are as small and discreet as trade ships.
-  bool transport = atlasCol < 0.5;
-  bool civil = abs(atlasCol - float(TRADE_COL)) < 0.5 ||
-               abs(atlasCol - float(AIR_FIRST_COL)) < 0.5 || transport;
-  float typeScale = 1.0;
-  if (transport) typeScale = 0.7;
-  else if (civil) typeScale = 0.55;
-  else if (abs(atlasCol - float(CARRIER_COL)) < 0.5) typeScale = 1.6;
-  else if (abs(atlasCol - float(WARSHIP_COL)) < 0.5) typeScale = 1.15;
-  else if (abs(atlasCol - float(FIGHTER_COL)) < 0.5) typeScale = 0.8;
-  vFar = civil ? 0.0 : step(uUnitSize * zoom, float(FAR_UNIT_PX));
-  float minPx = civil ? 7.0 : float(MIN_UNIT_PX);
-  float size = max(uUnitSize * typeScale, minPx / zoom);
-  // Far badges keep one size for every type, the carrier's a bit larger.
-  if (vFar > 0.5) size = max(uUnitSize, float(MIN_UNIT_PX) / zoom) *
-    (abs(atlasCol - float(CARRIER_COL)) < 0.5 ? 1.3 : 1.0);
-  float halfSize = size * 0.5 * scale;
+  float css = uDpr / zoom; // tiles per CSS pixel
+  // Seen from afar, what counts wears a medal of a constant size.
+  bool medal = look.w > 0.0 && uUnitSize < float(MEDAL_BELOW_PX) * css;
+  float size = medal
+    ? look.w * max(uUnitSize, float(MEDAL_LEAST_PX) * css)
+    : max(uUnitSize * look.x, look.y * css);
 
-  vec2 center = vec2(worldX + 0.5, worldY + 0.5);
-  // Shadow pass: the light is up-left, so shadows fall down-right, further
-  // for what flies (planes) and furthest for missiles high in their arc.
+  // The largest picture that still has a screen pixel for each of its own.
+  float px = size * zoom;
+  int block = medal ? 3 : px >= 64.0 * 1.15 ? 0 : px >= 32.0 * 1.1 ? 1 : 2;
+  const ivec3 BLOCKS[4] = ivec3[4](
+    ivec3(64, 0, 0),
+    ivec3(32, ATLAS_COLS * 64, 0),
+    ivec3(16, ATLAS_COLS * 96, 0),
+    ivec3(MEDAL_CELL, ATLAS_COLS * 64, HEADINGS * 32)
+  );
+  ivec3 b = BLOCKS[block];
+  int row = int(aInstFlags.z * float(HEADINGS) / 256.0 + 0.5) % HEADINGS;
+  vCell = b.yz + ivec2(c, row) * b.x;
+  vSide = float(b.x);
+
+  vGlow = col > float(GLOW_FIRST_COL) - 0.5 && col < float(GLOW_LAST_COL) + 0.5
+    ? 1.0 : 0.0;
+  float scale = vGlow > 0.5 && uShadow < 0.5 ? uGlowScale : 1.0;
+
+  // The light is up-left, so shadows fall down-right, further for what flies.
   if (uShadow > 0.5) {
-    float lift = 0.14;                                   // ships, carriers
-    if (atlasCol > float(AIR_FIRST_COL) - 0.5) lift = 0.9;   // planes
-    if (atlasCol > float(AIR_LAST_COL) + 0.5) lift = 1.4;    // missiles
-    if (atlasCol > float(MISSILE_LAST_COL) + 0.5) lift = 0.08; // army, trains
-    center += vec2(0.55, 0.8) * size * lift;
+    float lift = medal ? 0.08 : look.z;
+    at += vec2(0.55, 0.68) * size * lift;
+    // Under water: nothing to cast one.
+    if (abs(vFlags - float(FLAG_SUBMERGED)) < 0.1) size = 0.0;
   }
-  vec2 worldPos = center + (aPos - 0.5) * halfSize * 2.0;
+  vec2 worldPos = at + (aPos - 0.5) * size * scale;
   vWorldPos = worldPos;
-
   vec3 clip = uCamera * vec3(worldPos, 1.0);
   gl_Position = vec4(clip.xy, 0.0, 1.0);
-
   vQuadPos = aPos;
-
-  // Map the enlarged quad back to sprite cell space: the central 1/scale
-  // portion is the sprite, anything outside [0,1] is glow-only margin.
   vCellUV = (aPos - 0.5) * scale + 0.5;
 }

@@ -29,6 +29,8 @@ export enum BlastKind {
   Lance = 7,
   /** The ground split open, glowing. */
   Molten = 8,
+  /** Before a bomb falls: a shadow, rings closing, a point of light. */
+  Omen = 9,
 }
 
 export interface Blast {
@@ -42,10 +44,15 @@ export interface Blast {
   delay?: number;
   /** Speed of what happens inside: 1 for an atom bomb. */
   pace?: number;
-  /** Radians, for a wreck. For a Nova, 1 leaves it hollow. */
+  /**
+   * Radians, for a wreck. For a Nova, 1 leaves it hollow; for an Omen, 1 is
+   * its last instant.
+   */
   angle?: number;
   /** For a Ground blast, the red is how brightly it lights the land around. */
   color?: readonly [number, number, number];
+  /** To call it off later (`cancel`): the unit it announces. */
+  tag?: number;
 }
 
 interface Live extends Blast {
@@ -122,6 +129,11 @@ export class BlastPass {
     });
   }
 
+  /** What was announced won't come: its signs are taken away. */
+  cancel(tag: number): void {
+    this.live = this.live.filter((b) => b.tag !== tag);
+  }
+
   /** `detail` false leaves out the dust (lowest quality). */
   draw(cameraMatrix: Float32Array, pixel: number, detail: boolean): void {
     if (this.live.length === 0) return;
@@ -183,6 +195,7 @@ export class BlastPass {
 
 /** Ground effects under the rest, clouds over everything. */
 const LAYER: Record<BlastKind, number> = {
+  [BlastKind.Omen]: 0,
   [BlastKind.Molten]: 0,
   [BlastKind.Ground]: 1,
   [BlastKind.Nova]: 1,

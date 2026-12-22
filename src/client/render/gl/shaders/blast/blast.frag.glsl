@@ -396,12 +396,17 @@ vec4 lance(vec2 p, float d) {
   }
   // Blades: each direction goes as far as its own strength.
   float a = atan(p.y * 1.5, p.x);
-  float blade = noise(vec2(a * 4.6 + vSeed * 50.0, vSeed * 9.0)) * 0.75 +
-                noise(vec2(a * 11.0, vSeed * 23.0)) * 0.35;
+  // A great one has more of them, forked, and torn along their length.
+  float great = clamp(vSize / 18.0, 1.0, 5.0);
+  float fork = a + (great - 1.0) * 0.05 * (noise(p * 9.0 + vSeed * 30.0) - 0.5);
+  float blade = noise(vec2(fork * (3.8 + 0.8 * great) + vSeed * 50.0, vSeed * 9.0)) * 0.75 +
+                noise(vec2(fork * (7.0 + 4.0 * great), vSeed * 23.0)) * 0.35;
   blade = 0.18 + 1.05 * blade * blade * (1.0 + 0.35 * step(0.0, p.y));
+  float torn2 = (great - 1.0) * 0.1 * (noise(vec2(r * 26.0 - t * 5.0, fork * 30.0)) + 0.4);
   float reach = blade * (1.0 - exp(-9.0 * hit));
   float cool = smoothstep(0.05, 1.05, hit);
-  if (r < reach && r > reach * smoothstep(0.35, 1.25, hit)) {
+  if (r < reach && r > reach * smoothstep(0.35, 1.25, hit) &&
+      1.0 - cool * 0.6 - r / max(reach, 0.01) * 0.45 > torn2) {
     float k = cool * 0.62 + 0.42 * r / max(reach, 0.01) + (d - 0.5) * 0.14;
     o = over(solid(fireStep(clamp(k, 0.0, 0.84)), 1.0), o);
   }
@@ -441,6 +446,61 @@ vec4 molten(vec2 w, vec2 p, float d) {
   return vec4(0.0);
 }
 
+// ---- 9: before a bomb falls: the land holds its breath under a shadow,
+// rings close on the place, a point of light grows over it. vAngle 1: the
+// last instant, when all the light is drawn back into that point ----
+vec4 omen(vec2 p, float d) {
+  float k = vLife;
+  float px = uPixel / vSize;
+  float r = length(p);
+  bool last = vAngle > 0.5;
+  vec4 o = vec4(0.0);
+  float dim = (last ? 1.0 - k * 0.4 : smoothstep(0.0, 0.6, k)) * smoothstep(1.0, 0.35, r);
+  dim = floor(dim * 4.0 + d) / 4.0;
+  if (dim > 0.0) o = solid(vec3(0.07, 0.035, 0.09), dim * 0.5);
+  float a = atan(p.y, p.x);
+  if (last) {
+    float front = 0.62 * (1.0 - k) * (1.0 - k);
+    if (r < front && r > front - 0.16 * (1.0 - k)) o = over(light(WARM, 0.8, d), o);
+    if (abs(r - front) < px) o = solid(CREAM, 1.0);
+  } else {
+    // Three broken rings, each turning its own way, closing one by one.
+    for (int i = 0; i < 3; i++) {
+      float kk = clamp(k * 1.55 - float(i) * 0.26, 0.0, 1.0);
+      if (kk <= 0.0 || kk >= 1.0) continue;
+      float ring = 0.98 * (1.0 - kk * kk * (3.0 - 2.0 * kk));
+      float turn = fract(a * (12.0 - float(i) * 3.0) / 6.28318 + vAge * (i == 1 ? -0.35 : 0.25));
+      if (abs(r - ring) < px * (0.6 + kk * 0.5) && turn < 0.4 + kk * 0.6 && kk * 4.0 > d) {
+        o = solid(mix(vTint, CREAM, kk * 0.6), 0.95);
+      }
+    }
+    // Marks at the four winds, drawing in with the last ring.
+    float arm = 0.98 - 0.72 * k;
+    vec2 q = abs(p);
+    if (min(q.x, q.y) < px * 0.55 && max(q.x, q.y) > arm && max(q.x, q.y) < arm + 0.12) {
+      o = solid(vTint, 0.95);
+    }
+  }
+  // The point: a star with four long rays, and its light coming down.
+  float near = last ? 1.0 + k : k * k * k;
+  vec2 q = abs(p);
+  float ray = near * 0.34 * (0.85 + 0.15 * sin(vAge * 21.0));
+  if ((q.x < px * 0.6 && q.y < ray) || (q.y < px * 0.6 && q.x < ray * 1.5) ||
+      r < near * 0.05) {
+    o = solid(vec3(1.0, 0.99, 0.94), 1.0);
+  } else {
+    o += light(WARM, near * 0.55 * smoothstep(0.5, 0.0, r), d);
+    // Its shaft, thin, lost in the sky.
+    float shaft = max(px * 0.6, 0.012 + 0.016 * near);
+    float far = smoothstep(2.6, 0.1, p.y);
+    if (p.y > 0.0) {
+      if (q.x < shaft * far) o += light(CREAM, near * 0.95 * far, d);
+      else if (q.x < shaft * 3.2) o += light(WARM, near * 0.45 * far * (1.0 - q.x / (shaft * 3.2)), d);
+    }
+  }
+  return o;
+}
+
 void main() {
   ivec2 cell = ivec2(floor(vWorld / uPixel));
   vec2 w = (vec2(cell) + 0.5) * uPixel;
@@ -456,7 +516,8 @@ void main() {
   else if (vKind < 5.5) c = nova(p, d);
   else if (vKind < 6.5) c = dome(p, d);
   else if (vKind < 7.5) c = lance(p, d);
-  else c = molten(w, p, d);
+  else if (vKind < 8.5) c = molten(w, p, d);
+  else c = omen(p, d);
   if (c.a <= 0.0 && max(c.r, max(c.g, c.b)) <= 0.0) discard;
   fragColor = c;
 }

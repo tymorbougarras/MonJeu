@@ -279,7 +279,13 @@ export class PointLightPass {
   }
 
   /** An explosion lights the night around it, then dies down. */
-  flash(x: number, y: number, radius: number, seconds: number): void {
+  flash(
+    x: number,
+    y: number,
+    radius: number,
+    seconds: number,
+    delay = 0,
+  ): void {
     const now = performance.now();
     this.flashes = this.flashes.filter((f) => now - f.born < f.lifeMs);
     if (this.flashes.length >= FLASHES) {
@@ -291,7 +297,13 @@ export class PointLightPass {
       if (this.flashes[least].radius > radius) return;
       this.flashes.splice(least, 1);
     }
-    this.flashes.push({ x, y, radius, born: now, lifeMs: seconds * 1000 });
+    this.flashes.push({
+      x,
+      y,
+      radius,
+      born: now + delay * 1000,
+      lifeMs: seconds * 1000,
+    });
   }
 
   /** Puts the flashes alive after the others; returns how many. */

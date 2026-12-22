@@ -30,7 +30,8 @@ vec3 reach(float kind) {
   if (kind < 5.5) return vec3(1.15, 1.15, 1.15); // nova
   if (kind < 6.5) return vec3(2.05, 1.3, 1.05);  // dome
   if (kind < 7.5) return vec3(1.75, 5.0, 1.2);   // lance
-  return vec3(1.0, 1.0, 1.0);                    // molten
+  if (kind < 8.5) return vec3(1.0, 1.0, 1.0);    // molten
+  return vec3(1.0, 3.2, 1.0);                    // omen
 }
 
 void main() {

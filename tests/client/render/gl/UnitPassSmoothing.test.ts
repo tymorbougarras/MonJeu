@@ -1,187 +1,169 @@
 /**
- * Render-side nuke smoothing (UnitPass).
+ * What UnitPass sends to the graphics card for each unit: which picture, which
+ * state, and where it was a tick ago so that the shader glides it along.
  *
- * `applyMissileSmoothing` lerps each recorded segment's lastPos→pos by
- * wall-clock progress through the current tick and rewrites the missile
- * instance buffer's x/y, leaving the packed per-instance bytes untouched.
- * `flickerHashByte` reproduces (CPU-side) the per-instance flicker phase the
- * vertex shader used to derive from its rendered position.
- *
- * The GL pass is exercised directly via its prototype with stubbed GL calls —
- * the real method runs, only the two WebGL calls it makes are captured.
+ * The pass is exercised through its prototype with stubbed GL calls: the real
+ * updateUnits runs, only the buffer uploads are swallowed.
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  flickerHashByte,
+  outOfService,
+  tickProgress,
+  UNIT_LOOKS,
   UnitPass,
 } from "../../../../src/client/render/gl/passes/UnitPass";
+import type { UnitState } from "../../../../src/client/render/types";
 
-const FLOATS_PER_INSTANCE = 4;
-const TICK_MS = 100;
+const W = 100;
+const HULL = 6000;
+const COLUMNS = Object.keys(UNIT_LOOKS);
+const at = (x: number, y: number) => y * W + x;
 
-interface SmoothingHarness {
-  pass: UnitPass;
-  f32: Float32Array;
-  bufferSubData: ReturnType<typeof vi.fn>;
+function unit(unitType: string, more: Partial<UnitState> = {}): UnitState {
+  return {
+    id: 1,
+    unitType,
+    ownerID: 7,
+    pos: at(10, 20),
+    lastPos: at(9, 20),
+    isActive: true,
+    targetable: true,
+    waitTicks: 0,
+    retreating: false,
+    health: null,
+    targetUnitId: null,
+    targetTile: null,
+    trainType: null,
+    loaded: null,
+    conversionEnd: null,
+    ...more,
+  } as UnitState;
 }
 
-/**
- * Build a UnitPass instance without its GL-heavy constructor, wiring up only
- * the fields applyMissileSmoothing touches.
- */
-function makeSmoothingHarness(
-  segs: number[],
-  instanceCount: number,
-  nowMs: number,
-  lastUpdateMs: number,
-): SmoothingHarness {
-  const f32 = new Float32Array(instanceCount * FLOATS_PER_INSTANCE);
-  const bufferSubData = vi.fn();
-  const gl = {
-    ARRAY_BUFFER: 0x8892,
-    bindBuffer: vi.fn(),
-    bufferSubData,
+function buffer() {
+  const float32 = new Float32Array(600);
+  return {
+    float32,
+    uint8: new Uint8Array(float32.buffer),
+    buffer: {},
+    ensureCapacity: vi.fn(),
   };
+}
 
-  vi.spyOn(performance, "now").mockReturnValue(nowMs);
+interface Sent {
+  type: string;
+  flags: number;
+  x: number;
+  y: number;
+  lastX: number;
+  lastY: number;
+}
 
+/** What a tick with these units sends, ground units then missiles. */
+function send(units: UnitState[], friends: number[] = []): Sent[] {
+  const ground = buffer();
+  const missile = buffer();
   const pass = Object.create(UnitPass.prototype) as UnitPass;
-  Object.assign(pass, {
-    gl,
-    smoothSegs: segs,
-    missileCount: instanceCount,
-    missileBuf: { float32: f32, buffer: {} },
-    lastUnitsUpdateMs: lastUpdateMs,
-    tickIntervalMs: TICK_MS,
-  });
-
-  return { pass, f32, bufferSubData };
-}
-
-function runSmoothing(h: SmoothingHarness): void {
-  (
-    h.pass as unknown as { applyMissileSmoothing(): void }
-  ).applyMissileSmoothing();
-}
-
-afterEach(() => {
-  vi.restoreAllMocks();
-});
-
-describe("UnitPass.applyMissileSmoothing", () => {
-  it("lerps lastPos→pos by wall-clock progress through the tick", () => {
-    // instance 2; lastPos (10,20) → pos (30,40); 50ms into a 100ms tick.
-    const h = makeSmoothingHarness([2, 10, 20, 30, 40], 5, 1050, 1000);
-    runSmoothing(h);
-
-    const off = 2 * FLOATS_PER_INSTANCE;
-    expect(h.f32[off + 0]).toBeCloseTo(20); // 10 + (30-10)*0.5
-    expect(h.f32[off + 1]).toBeCloseTo(30); // 20 + (40-20)*0.5
-  });
-
-  it("sits at lastPos at the start of the tick (alpha 0)", () => {
-    const h = makeSmoothingHarness([0, 10, 20, 30, 40], 1, 1000, 1000);
-    runSmoothing(h);
-    expect(h.f32[0]).toBeCloseTo(10);
-    expect(h.f32[1]).toBeCloseTo(20);
-  });
-
-  it("clamps alpha to 1 so a stalled tick settles exactly on pos", () => {
-    // 200ms elapsed into a 100ms tick → alpha would be 2, clamped to 1.
-    const h = makeSmoothingHarness([0, 10, 20, 30, 40], 1, 1200, 1000);
-    runSmoothing(h);
-    expect(h.f32[0]).toBeCloseTo(30);
-    expect(h.f32[1]).toBeCloseTo(40);
-  });
-
-  it("writes each segment to its own instance slot and leaves others alone", () => {
-    const h = makeSmoothingHarness([1, 0, 0, 8, 16], 3, 1050, 1000);
-    // Mark instance 0's slot; it has no segment and must be untouched.
-    h.f32[0] = 111;
-    h.f32[1] = 222;
-    runSmoothing(h);
-
-    expect(h.f32[0]).toBe(111);
-    expect(h.f32[1]).toBe(222);
-    const off = 1 * FLOATS_PER_INSTANCE;
-    expect(h.f32[off + 0]).toBeCloseTo(4); // 0 + 8*0.5
-    expect(h.f32[off + 1]).toBeCloseTo(8); // 0 + 16*0.5
-  });
-
-  it("overwrites only x/y, preserving the packed ownerID/atlas/flags floats", () => {
-    const h = makeSmoothingHarness([0, 10, 20, 30, 40], 1, 1050, 1000);
-    h.f32[2] = 999; // ownerID slot
-    h.f32[3] = 888; // packed atlasIdx/flags/flickerHash slot
-    runSmoothing(h);
-    expect(h.f32[2]).toBe(999);
-    expect(h.f32[3]).toBe(888);
-  });
-
-  it("handles multiple smoothed nukes in one pass", () => {
-    const h = makeSmoothingHarness(
-      [0, 0, 0, 10, 10, 2, 100, 100, 200, 200],
-      3,
-      1050,
-      1000,
-    );
-    runSmoothing(h);
-    expect(h.f32[0]).toBeCloseTo(5);
-    expect(h.f32[1]).toBeCloseTo(5);
-    expect(h.f32[2 * FLOATS_PER_INSTANCE + 0]).toBeCloseTo(150);
-    expect(h.f32[2 * FLOATS_PER_INSTANCE + 1]).toBeCloseTo(150);
-  });
-
-  it("re-uploads exactly the active missile-instance float range", () => {
-    const h = makeSmoothingHarness([0, 10, 20, 30, 40], 4, 1050, 1000);
-    runSmoothing(h);
-    expect(h.bufferSubData).toHaveBeenCalledTimes(1);
-    const args = h.bufferSubData.mock.calls[0];
-    // gl.bufferSubData(ARRAY_BUFFER, dstOffset, srcData, srcOffset, length)
-    expect(args[1]).toBe(0);
-    expect(args[3]).toBe(0);
-    expect(args[4]).toBe(4 * FLOATS_PER_INSTANCE);
-  });
-
-  it("does nothing when there are no smoothed segments", () => {
-    const h = makeSmoothingHarness([], 3, 1050, 1000);
-    runSmoothing(h);
-    expect(h.bufferSubData).not.toHaveBeenCalled();
-  });
-});
-
-describe("flickerHashByte", () => {
-  const fract = (x: number, y: number) => {
-    const v = x * 0.1731 + y * 0.3179;
-    return v - Math.floor(v);
+  const inner = {
+    gl: { ARRAY_BUFFER: 0, bindBuffer: vi.fn(), bufferSubData: vi.fn() },
+    mapW: W,
+    typeToAtlasCol: new Map(COLUMNS.map((t, i) => [t, i])),
+    groundBuf: ground,
+    missileBuf: missile,
+    headings: new Map(),
+    structures: new Map(),
+    friendlyOwners: new Set(friends),
+    localPlayerID: 1,
+    carrierHull: HULL,
+    lastGameTick: -1,
+    lastUnitsUpdateMs: 0,
+    tickIntervalMs: 100,
+    groundCount: 0,
+    missileCount: 0,
   };
+  Object.assign(pass, inner);
+  pass.updateUnits(new Map(units.map((u, i) => [i, { ...u, id: i }])), 50);
+  const counts = pass as unknown as {
+    groundCount: number;
+    missileCount: number;
+  };
+  const read = (b: typeof ground, n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      type: COLUMNS[b.uint8[i * 24 + 12]],
+      flags: b.uint8[i * 24 + 13],
+      x: b.float32[i * 6],
+      y: b.float32[i * 6 + 1],
+      lastX: b.float32[i * 6 + 4],
+      lastY: b.float32[i * 6 + 5],
+    }));
+  return [
+    ...read(ground, counts.groundCount),
+    ...read(missile, counts.missileCount),
+  ];
+}
 
-  it("returns an integer byte in [0, 254]", () => {
-    for (const [x, y] of [
-      [0, 0],
-      [3, 5],
-      [40, 80],
-      [127, 255],
-    ]) {
-      const h = flickerHashByte(x, y);
-      expect(Number.isInteger(h)).toBe(true);
-      expect(h).toBeGreaterThanOrEqual(0);
-      expect(h).toBeLessThanOrEqual(254);
-    }
+afterEach(() => vi.restoreAllMocks());
+
+describe("UnitPass", () => {
+  it("sends where a unit is and where it was", () => {
+    expect(send([unit("Warship")])).toEqual([
+      { type: "Warship", flags: 0, x: 10, y: 20, lastX: 9, lastY: 20 },
+    ]);
   });
 
-  it("is deterministic for a given tile position", () => {
-    expect(flickerHashByte(12, 34)).toBe(flickerHashByte(12, 34));
+  it("doesn't glide a unit that jumped across the map", () => {
+    const [sent] = send([unit("Fighter Jet", { lastPos: at(95, 60) })]);
+    expect([sent.lastX, sent.lastY]).toEqual([10, 20]);
   });
 
-  it("matches the shader's fract(worldX*0.1731 + worldY*0.3179) phase", () => {
-    for (const [x, y] of [
-      [3, 5],
-      [17, 42],
-      [80, 9],
+  it("shows a submerged submarine to its owner and allies only", () => {
+    const sub = unit("Submarine", { targetable: false });
+    expect(send([sub])).toEqual([]);
+    expect(send([sub], [7])).toHaveLength(1);
+    expect(send([{ ...sub, ownerID: 1 }])).toHaveLength(1);
+    expect(send([{ ...sub, targetable: true }])).toHaveLength(1);
+  });
+
+  it("hides a bomber in its hangar, from everyone", () => {
+    const bomber = unit("Bomber", { targetable: false, ownerID: 1 });
+    expect(send([bomber])).toEqual([]);
+    expect(send([{ ...bomber, targetable: true }])).toHaveLength(1);
+  });
+
+  it("draws a cruise missile in flight, not a bomber's load", () => {
+    const missile = unit("Cruise Missile", { targetTile: at(40, 40) });
+    expect(send([missile])).toHaveLength(1);
+    expect(send([{ ...missile, targetTile: missile.pos }])).toEqual([]);
+  });
+
+  it("tells a carrier out of service from one that works", () => {
+    const flags = (more: Partial<UnitState>) =>
+      send([unit("Aircraft Carrier", { health: HULL, ...more })])[0].flags;
+    const works = flags({});
+    expect(flags({ health: HULL * 0.6 })).toBe(works);
+    for (const more of [
+      { health: HULL * 0.4 },
+      { retreating: true },
+      { conversionEnd: 60 },
     ]) {
-      // byte/255 should reproduce the original fract phase to within one step.
-      expect(flickerHashByte(x, y) / 255).toBeCloseTo(fract(x, y), 2);
+      expect(flags(more)).not.toBe(works);
     }
+    expect(outOfService(unit("x", { conversionEnd: 40 }), HULL, 50)).toBe(
+      false,
+    );
+  });
+
+  it("puts a shell on its last tile too", () => {
+    const sent = send([unit("Shell")]);
+    expect(sent.map((s) => s.x)).toEqual([10, 9]);
+  });
+});
+
+describe("tickProgress", () => {
+  it("goes from the last tile to the next, and waits there", () => {
+    expect(tickProgress(1000, 1000, 100)).toBe(0);
+    expect(tickProgress(1050, 1000, 100)).toBeCloseTo(0.5);
+    expect(tickProgress(1900, 1000, 100)).toBe(1);
   });
 });

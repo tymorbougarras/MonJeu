@@ -8,11 +8,18 @@ import type {
   BonusEvent,
   DeadUnitFx,
   EliminationFx,
+  PlayerState,
   UnitState,
   VictoryFx,
 } from "../../types";
-import { EffectsDirector, type EffectView } from "../effects/EffectsDirector";
+import {
+  EffectsDirector,
+  type EffectOutput,
+  type EffectView,
+} from "../effects/EffectsDirector";
+import { FrontKnowledge } from "../effects/FrontKnowledge";
 import { GLContextLostError } from "../utils/GlUtils";
+import type { ArmyTintState } from "./ArmyTint";
 import { BlastPass } from "./BlastPass";
 import { ParticlePass } from "./ParticlePass";
 
@@ -50,13 +57,16 @@ export class EffectsPass {
   private blasts: BlastPass | null = null;
   private allowed = ALLOWED.full;
   private readonly start = performance.now();
+  private readonly known: FrontKnowledge;
 
   constructor(
     gl: WebGL2RenderingContext,
     mapW: number,
     paletteData: Float32Array,
-    onFlash: (x: number, y: number, radius: number, life: number) => void,
+    onFlash: EffectOutput["flash"],
+    ownerAt: (x: number, y: number) => number,
   ) {
+    this.known = new FrontKnowledge(ownerAt);
     // Seconds since the renderer started: small numbers, exact on the GPU.
     const now = () => (performance.now() - this.start) / 1000;
     // A driver that refuses a shader costs the effects, never the game.
@@ -72,6 +82,7 @@ export class EffectsPass {
         emit: (p) => this.particles?.emit(p),
         add: (b) => this.blasts?.add(b),
         flash: onFlash,
+        cancel: (tag) => this.blasts?.cancel(tag),
       },
       mapW,
       (id) => [
@@ -79,6 +90,7 @@ export class EffectsPass {
         paletteData[id * 4 + 1],
         paletteData[id * 4 + 2],
       ],
+      this.known,
     );
   }
 
@@ -89,12 +101,22 @@ export class EffectsPass {
     this.director.setAllowance(this.allowed.density, this.allowed.detail);
   }
 
+  setArmies(armies: ArmyTintState): void {
+    this.known.armies = armies;
+  }
+
+  /** Who attacks whom, and with how many. */
+  setPlayers(players: ReadonlyMap<number, PlayerState>): void {
+    this.known.players = players;
+  }
+
   /** One tile changed hands. */
   tileTaken(x: number, y: number, from: number, to: number): void {
     this.director.tileTaken(x, y, from, to);
   }
 
   tick(units: ReadonlyMap<number, UnitState>): void {
+    this.known.refresh();
     this.director.tick(units);
   }
 

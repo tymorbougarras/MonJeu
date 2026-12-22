@@ -15,7 +15,9 @@ import {
   UT_ATOM_BOMB,
   UT_BOMBER,
   UT_CARGO_PLANE,
+  UT_COASTAL_BATTERY,
   UT_CRUISE_MISSILE,
+  UT_DEFENSE_POST,
   UT_FIGHTER_JET,
   UT_HYDROGEN_BOMB,
   UT_MIRV,
@@ -29,8 +31,24 @@ import {
   UT_TRANSPORT_PLANE,
   UT_WARSHIP,
 } from "../../types";
-import { type Blast, BlastKind } from "../passes/BlastPass";
+import type { Blast } from "../passes/BlastPass";
 import { type Particle, Ramp } from "../passes/ParticlePass";
+import {
+  advance,
+  battle,
+  breakthrough,
+  type Clash,
+  furnace,
+  heart,
+  siege,
+  skirmish,
+} from "./battle";
+import {
+  FrontKind,
+  FrontLines,
+  type FrontSense,
+  type Stretch,
+} from "./FrontLines";
 import {
   atomBomb,
   beachLanding,
@@ -45,6 +63,7 @@ import {
   type Kitchen,
   mirvOpens,
   muzzle,
+  omen,
   paradrop,
   planeFalls,
   type Rgb,
@@ -57,7 +76,6 @@ import {
   shipSinks,
   shotDown,
   siloLaunch,
-  smoke,
   sparks,
   strike,
   warhead,
@@ -111,11 +129,33 @@ const HULL: Readonly<Record<string, number>> = {
   [UT_SUBMARINE]: 600,
 };
 
-/** Fighting is felt over squares of this many tiles. */
-const CELL = 8;
-/** What is left of a square's fighting from one tick to the next. */
-const CELL_COOLS = 0.78;
-const CELLS_PER_TICK = 48;
+/** Seconds a bomb is announced before it falls: the bigger, the longer. */
+const ANNOUNCED: Readonly<Record<string, number>> = {
+  [UT_CRUISE_MISSILE]: 1.2,
+  [UT_ATOM_BOMB]: 2.6,
+  [UT_HYDROGEN_BOMB]: 4.2,
+  [UT_MIRV]: 5,
+};
+/** A MIRV's shadow stays until its warheads reach the ground. */
+const MIRV_SHADOW = 3;
+const MIRV_REACH = 95;
+const TICKS_A_SECOND = 10;
+
+/** Squares of front drawn a tick at most, the hottest first, and the
+ *  particles they share. */
+const STRETCHES_PER_TICK = 40;
+const FRONT_PARTICLES = 170;
+/** Room (Stretch.room) from which a front shows all it has. */
+const SHOWY_ROOM = 2.4;
+/** What fires back at a siege, and how far it can be from the line, tiles. */
+const FORTS: ReadonlySet<string> = new Set([
+  UT_DEFENSE_POST,
+  UT_COASTAL_BATTERY,
+]);
+const FORT_RANGE = 16;
+const FORTS_EVERY = 20;
+/** A war's hottest place is at least this wide on screen, pixels. */
+const HEART_PX = 18;
 
 /** Zoom (screen pixels a tile) under which small things aren't drawn. */
 const SMALL_ZOOM = 1.1;
@@ -124,13 +164,10 @@ const SMALL_ZOOM = 1.1;
 const SHOW_TICKS = 150;
 const ROCKET_EVERY = 3;
 
-interface Fight {
+interface Fort {
   x: number;
   y: number;
-  /** Way the front moves, tiles. */
-  dx: number;
-  dy: number;
-  heat: number;
+  owner: number;
 }
 
 interface Built {
@@ -146,6 +183,8 @@ interface Mover {
   up: boolean;
   heading: number;
   tick: number;
+  /** Its fall has been announced on the ground. */
+  announced: boolean;
 }
 
 /** Warheads falling on the same land, until the last one is down. */
@@ -174,7 +213,15 @@ interface Show {
 export interface EffectOutput {
   emit(p: Particle): void;
   add(b: Blast): void;
-  flash(x: number, y: number, radius: number, life: number): void;
+  flash(
+    x: number,
+    y: number,
+    radius: number,
+    life: number,
+    delay?: number,
+  ): void;
+  /** The signs of a bomb that is no longer coming go away. */
+  cancel(tag: number): void;
 }
 
 export interface EffectView {
@@ -187,26 +234,32 @@ export interface EffectView {
 export class EffectsDirector {
   private view: EffectView = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
   private zoom = 1;
-  private readonly fights = new Map<number, Fight>();
+  private readonly fronts: FrontLines;
+  /** By square of FORT_RANGE tiles. */
+  private forts = new Map<number, Fort>();
   private readonly built = new Map<number, Built>();
   private readonly movers = new Map<number, Mover>();
   /** False until a first tick has been seen: nothing "just left" then. */
   private primed = false;
   private raid: Raid | null = null;
+  /** Bombs announced and still in the air. */
+  private readonly coming = new Set<number>();
   private shows: Show[] = [];
   private ticks = 0;
   private readonly kitchen: { -readonly [K in keyof Kitchen]: Kitchen[K] };
 
   constructor(
-    out: EffectOutput,
+    private readonly out: EffectOutput,
     private readonly mapW: number,
     private readonly colorOf: (smallID: number) => Rgb,
+    sense: FrontSense,
     random: () => number = Math.random,
   ) {
+    this.fronts = new FrontLines(sense);
     this.kitchen = {
       particle: (p) => out.emit(p),
       blast: (b) => out.add(b),
-      flash: (x, y, r, life) => out.flash(x, y, r, life),
+      flash: (x, y, r, life, delay) => out.flash(x, y, r, life, delay),
       density: 1,
       clouds: true,
       random,
@@ -243,10 +296,13 @@ export class EffectsDirector {
 
   /** One tile changed hands. */
   tileTaken(x: number, y: number, from: number, to: number): void {
-    if (from === to || to === 0 || !this.sees(x, y, 0)) return;
+    if (from === to || to === 0) return;
+    this.fronts.taken(x, y, from, to);
+    if (!this.sees(x, y, 0)) return;
+    // The land itself lights up: the least there is to an advance.
     const k = this.kitchen;
     const fought = from !== 0;
-    if (k.random() < (fought ? 0.75 : 0.22) * k.density * this.nearness()) {
+    if (k.random() < (fought ? 0.7 : 0.3) * k.density * this.nearness()) {
       k.particle({
         x: x + 0.5,
         y: y + 0.5,
@@ -256,74 +312,120 @@ export class EffectsDirector {
         color: this.colorOf(to),
       });
     }
-    if (!fought) return;
-    const key = ((y / CELL) | 0) * 4096 + ((x / CELL) | 0);
-    const fight = this.fights.get(key);
-    if (fight === undefined) {
-      this.fights.set(key, { x, y, dx: 0, dy: 0, heat: 1 });
-      return;
-    }
-    fight.dx = fight.dx * 0.7 + (x - fight.x) * 0.3;
-    fight.dy = fight.dy * 0.7 + (y - fight.y) * 0.3;
-    fight.x = x;
-    fight.y = y;
-    fight.heat = Math.min(16, fight.heat + 1);
   }
 
   /** 1 close up, down to 0 when a tile is far smaller than a pixel. */
   private nearness(): number {
-    return Math.min(1, Math.max(0, (this.zoom - 0.35) / 1.2));
+    return Math.min(1, Math.max(0, (this.zoom - 0.6) / 2.4));
   }
 
   private fight(): void {
-    const k = this.kitchen;
-    let budget = Math.ceil(CELLS_PER_TICK * k.density);
+    this.fronts.tick();
     const near = this.nearness();
-    for (const [key, f] of this.fights) {
-      f.heat *= CELL_COOLS;
-      if (f.heat < 0.35) {
-        this.fights.delete(key);
-        continue;
-      }
-      if (budget <= 0 || near === 0 || !this.sees(f.x, f.y)) continue;
-      budget--;
-      const force = Math.min(1, f.heat / 7) * near;
-      const x = f.x + 0.5 + (k.random() - 0.5) * 3;
-      const y = f.y + 0.5 + (k.random() - 0.5) * 3;
-      if (k.random() < 0.55 * force + 0.15) sparks(k, x, y, 2 + 3 * force, 2.6);
-      if (k.random() < 0.5 * force) this.shots(f, x, y);
-      if (k.random() < 0.3 * force) smoke(k, x, y, 1.5, 1.7, 1.7);
-      if (k.random() < 0.13 * force) {
-        k.blast({
-          kind: BlastKind.Burst,
-          x,
-          y,
-          size: 1.6 + 1.6 * force * k.random(),
-          life: 0.55,
-        });
-        k.flash(x, y, 9, 0.35);
-      }
+    const seen: Stretch[] = [];
+    for (const s of this.fronts.stretches.values()) {
+      if (this.sees(s.x, s.y)) seen.push(s);
+    }
+    if (seen.length === 0) return;
+    seen.sort((a, b) => b.heat - a.heat);
+    // The fronts share a purse, so that a world war costs what a war costs.
+    let purse = FRONT_PARTICLES * this.kitchen.density;
+    const k: Kitchen = {
+      ...this.kitchen,
+      density: this.kitchen.density * (0.3 + 0.7 * near),
+      particle: (p) => {
+        // From afar a spark is as big as a village: few are left.
+        if (p.size < 1.2 && this.kitchen.random() > near * near) return;
+        if (purse-- > 0) this.kitchen.particle(p);
+      },
+      blast: (b) => {
+        if (this.kitchen.random() < near) this.kitchen.blast(b);
+      },
+    };
+    const most = Math.ceil(STRETCHES_PER_TICK * this.kitchen.density);
+    // The hottest first; those left over take turns.
+    const sure = Math.min(seen.length, Math.ceil(most * 0.7));
+    const rest = seen.length - sure;
+    for (let i = 0; i < Math.min(seen.length, most); i++) {
+      const s =
+        i < sure
+          ? seen[i]
+          : seen[sure + ((this.ticks * (most - sure) + i - sure) % rest)];
+      this.stretch(k, s, near);
     }
   }
 
-  /** Two or three shots across the line, the way it moves. */
-  private shots(f: Fight, x: number, y: number): void {
-    const k = this.kitchen;
-    const still = Math.hypot(f.dx, f.dy) < 0.2;
-    const way = still ? k.random() * Math.PI * 2 : Math.atan2(f.dy, f.dx);
-    for (let i = 0; i < 3; i++) {
-      const back = k.random() < 0.35 ? Math.PI : 0;
-      const a = way + back + (k.random() - 0.5) * 0.7;
-      k.particle({
-        x: x - Math.cos(a) * 1.5,
-        y: y - Math.sin(a) * 1.5,
-        vx: Math.cos(a) * 24,
-        vy: Math.sin(a) * 24,
-        delay: i * 0.06,
-        life: 0.2,
-        size: 0.5,
-        ramp: Ramp.Tracer,
-      });
+  private stretch(kitchen: Kitchen, s: Stretch, near: number): void {
+    // A small front is a small affair: less of everything, not only smaller.
+    const calm = Math.min(1, Math.max(0.2, (s.room - 0.7) / SHOWY_ROOM));
+    const k = { ...kitchen, density: kitchen.density * calm };
+    const still = Math.hypot(s.dx, s.dy) < 0.05;
+    const c: Clash = {
+      x: s.x + 0.5,
+      y: s.y + 0.5,
+      way: still ? s.key % 7 : Math.atan2(s.dy, s.dx),
+      heat: s.heat,
+      balance: s.balance,
+      room: s.room,
+      taker: this.colorOf(s.taker),
+      loser: this.colorOf(s.loser),
+    };
+    if (s.hottest) {
+      const least = HEART_PX / this.zoom / 2;
+      heart(this.kitchen, c, this.ticks + s.key, least);
+    }
+    // From afar only the hottest places are left.
+    if (near === 0) return;
+    const fort = s.kind === FrontKind.Advance ? null : this.fortNear(s);
+    if (fort !== null) {
+      siege(k, c, fort.x, fort.y);
+      return;
+    }
+    switch (s.kind) {
+      case FrontKind.Advance:
+        advance(k, c);
+        return;
+      case FrontKind.Skirmish:
+        skirmish(k, c);
+        return;
+      case FrontKind.Breakthrough:
+        breakthrough(k, c);
+        return;
+      case FrontKind.Furnace:
+        furnace(k, c);
+        return;
+      default:
+        battle(k, c);
+    }
+  }
+
+  private fortNear(s: Stretch): Fort | null {
+    const cx = (s.x / FORT_RANGE) | 0;
+    const cy = (s.y / FORT_RANGE) | 0;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const f = this.forts.get((cy + dy) * 8192 + cx + dx);
+        if (
+          f?.owner === s.loser &&
+          Math.hypot(f.x - s.x, f.y - s.y) <= FORT_RANGE
+        ) {
+          return f;
+        }
+      }
+    }
+    return null;
+  }
+
+  private findForts(units: ReadonlyMap<number, UnitState>): void {
+    this.forts.clear();
+    for (const u of units.values()) {
+      if (!FORTS.has(u.unitType) || !u.isActive || u.underConstruction) {
+        continue;
+      }
+      const x = (u.pos % this.mapW) + 0.5;
+      const y = Math.floor(u.pos / this.mapW) + 0.5;
+      const key = ((y / FORT_RANGE) | 0) * 8192 + ((x / FORT_RANGE) | 0);
+      this.forts.set(key, { x, y, owner: u.ownerID });
     }
   }
 
@@ -443,6 +545,7 @@ export class EffectsDirector {
   /** Once a tick: departures, trails, wakes, fires, building sites. */
   tick(units: ReadonlyMap<number, UnitState>): void {
     this.ticks++;
+    if (this.ticks % FORTS_EVERY === 1) this.findForts(units);
     this.fight();
     this.endRaid();
     this.playShows();
@@ -451,6 +554,12 @@ export class EffectsDirector {
       if (!u.isActive) continue;
       if (STRUCTURE_TYPES.has(u.unitType)) this.structure(u, close);
       else this.mover(u, close);
+    }
+    // Fallen or shot down: nothing is coming any more.
+    for (const id of this.coming) {
+      if (this.movers.get(id)?.tick === this.ticks) continue;
+      this.coming.delete(id);
+      this.out.cancel(id);
     }
     // Forget those that are gone.
     if (this.ticks % 50 === 0) {
@@ -472,7 +581,13 @@ export class EffectsDirector {
     let m = this.movers.get(u.id);
     const isNew = m === undefined;
     if (m === undefined) {
-      m = { owner: u.ownerID, up, heading: 0, tick: this.ticks };
+      m = {
+        owner: u.ownerID,
+        up,
+        heading: 0,
+        tick: this.ticks,
+        announced: false,
+      };
       this.movers.set(u.id, m);
     }
     m.tick = this.ticks;
@@ -480,6 +595,9 @@ export class EffectsDirector {
     const { owner: wasOwner, up: wasUp } = m;
     m.owner = u.ownerID;
     m.up = up;
+    if (moved && !m.announced && u.targetTile !== null) {
+      m.announced = this.announce(u, x, y, Math.hypot(x - lx, y - ly));
+    }
     if (!this.sees(x, y)) return;
     const k = this.kitchen;
     if (isNew) {
@@ -495,6 +613,33 @@ export class EffectsDirector {
     if (type === UT_SUBMARINE && !up) return;
     this.burns(u, x, y, close);
     if (moved) this.trail(u, x, y, lx, ly, close);
+  }
+
+  /** A bomb near its end: its place on the ground is told, once. */
+  private announce(u: UnitState, x: number, y: number, step: number): boolean {
+    const seconds = ANNOUNCED[u.unitType];
+    if (seconds === undefined || u.targetTile === null) return false;
+    const tx = (u.targetTile % this.mapW) + 0.5;
+    const ty = Math.floor(u.targetTile / this.mapW) + 0.5;
+    const left = Math.hypot(tx - x, ty - y) / step / TICKS_A_SECOND;
+    if (left > seconds) return false;
+    const mirv = u.unitType === UT_MIRV;
+    const reach = mirv
+      ? MIRV_REACH
+      : (NUKE_MAGNITUDES[u.unitType]?.outer ?? STRIKE_REACH);
+    if (left > 0.3 && this.sees(tx, ty, reach)) {
+      omen(
+        this.kitchen,
+        tx,
+        ty,
+        reach,
+        left + (mirv ? MIRV_SHADOW : 0.1),
+        u.id,
+      );
+      // A MIRV's shadow outlives it: its warheads are still falling.
+      if (!mirv) this.coming.add(u.id);
+    }
+    return true;
   }
 
   /** First seen: what a departure looks like, by kind. */
@@ -874,9 +1019,10 @@ export class EffectsDirector {
   }
 
   clear(): void {
-    this.fights.clear();
+    this.fronts.clear();
     this.built.clear();
     this.movers.clear();
+    this.coming.clear();
     this.raid = null;
     this.primed = false;
     this.shows = [];

@@ -3,7 +3,7 @@ precision highp float;
 
 uniform float uShadow; // 1 = draw the unit's cast shadow only
 uniform sampler2D uPalette;
-uniform sampler2D uAtlas;
+uniform sampler2D uAtlas;         // RG8: material, light (unit_atlas.py)
 uniform sampler2D uAffiliation;   // 256×2 RGBA8 — row 1 = unit affiliation
 uniform sampler2D uEffect;        // RGBA32F — shared effect palette, keyed by
                                   //   ownerID. The warship block starts at row
@@ -20,16 +20,17 @@ uniform vec3  uAngryColor;
 uniform int   uAltView;
 uniform vec3  uSelfColor;         // affiliation self/ally colors (alt-view trade ships)
 uniform vec3  uAllyColor;
-uniform vec3  uHBombGlowColor;
-uniform float uHBombGlowStrength;
-uniform float uHBombGlowInner;
+uniform vec3  uGlowColor;
+uniform float uGlowStrength;
+uniform float uGlowInner;
 uniform float uUntargetableAlpha;
 
 in vec2  vQuadPos;
 in vec2  vCellUV;
 in vec2  vWorldPos;
+flat in ivec2 vCell;
+flat in float vSide;
 flat in float vAtlasCol;
-flat in float vFar;
 flat in float vOwnerID;
 flat in float vFlags;
 flat in float vHash;
@@ -37,21 +38,47 @@ flat in float vGlow;
 
 out vec4 fragColor;
 
-// Flag constants — must match CPU-side FLAG_* values
-const float FLAG_FLICKER        = 1.0;
-const float FLAG_ANGRY          = 2.0;
-const float FLAG_TRADE_FRIENDLY = 3.0;
-const float FLAG_RETREATING     = 4.0;
-const float FLAG_FLICKER_UNTARGETABLE = 5.0; // nuke out of SAM range — dimmed
-const float FLAG_TRADE_SELF     = 6.0;
-
-// Flicker hot colors: red → orange → yellow → white
-const vec3 FLICKER_COLORS[4] = vec3[4](
-  vec3(1.0, 0.0, 0.0),   // red
-  vec3(1.0, 0.5, 0.0),   // orange
-  vec3(1.0, 1.0, 0.0),   // yellow
-  vec3(1.0, 1.0, 1.0)    // white
+// Red → orange → yellow → white: what burns on a missile.
+const vec3 HOT[4] = vec3[4](
+  vec3(0.93, 0.24, 0.12),
+  vec3(1.0, 0.55, 0.12),
+  vec3(1.0, 0.85, 0.3),
+  vec3(1.0, 0.98, 0.88)
 );
+
+// Materials, in the order of unit_atlas.py's MATERIALS (0 = nothing).
+const int INK = 1;
+const int SIDE = 2;
+const int MAIN = 3;
+const int HOT_BAND = 8;
+const int LAMP = 9;
+const int FLAME = 10;
+const int PROP = 11;
+const vec3 PLAIN[13] = vec3[13](
+  vec3(0.0),               // nothing
+  vec3(0.0),               // ink: from the owner's border colour
+  vec3(0.0),               // side: the owner's border colour
+  vec3(0.0),               // main: the owner's territory colour
+  vec3(0.67, 0.69, 0.73),  // steel
+  vec3(0.34, 0.36, 0.41),  // deck
+  vec3(0.96, 0.91, 0.81),  // cream
+  vec3(0.23, 0.34, 0.49),  // glass
+  vec3(1.0),               // hot: cycles
+  vec3(1.0, 0.94, 0.67),   // lamp: blinks
+  vec3(1.0, 0.59, 0.2),    // flame: flickers
+  vec3(0.8, 0.83, 0.88),   // propeller: spins
+  vec3(0.71, 0.52, 0.33)   // wood
+);
+
+bool flagged(int flag) {
+  return abs(vFlags - float(flag)) < 0.1;
+}
+
+// Material and light of the picture's pixel under `uv`; 0 outside it.
+vec2 atlas(vec2 uv) {
+  if (uv.x < 0.0 || uv.x >= 1.0 || uv.y < 0.0 || uv.y >= 1.0) return vec2(0.0);
+  return texelFetch(uAtlas, vCell + ivec2(uv * vSide), 0).rg;
+}
 
 // The owner's sprite cosmetic color, if equipped, from the effect-palette
 // block starting at row rowBase (the warship or train block). Returns false
@@ -96,159 +123,116 @@ bool spriteEffectColor(int rowBase, int owner, float coord, bool iconSpace, out 
   return true;
 }
 
+// One pixel of the unit, in its owner's colours, under the light it was
+// photographed in: violet shade, white sun.
+vec4 paint(vec2 texel, vec3 hull, vec3 flank, float beat) {
+  int m = int(texel.r * 255.0 / 16.0 + 0.5);
+  if (m == 0) return vec4(0.0);
+  vec3 c = PLAIN[m];
+  if (m == INK) return vec4(flank * 0.3, 1.0);
+  if (m == SIDE) c = flank;
+  else if (m == MAIN) c = hull;
+  else if (m == HOT_BAND) c = HOT[int(beat) % 4];
+  else if (m == LAMP) c = mix(c * 0.45, c, step(0.5, fract(uTime * 0.9 + vHash)));
+  else if (m == FLAME) c = HOT[1 + int(uTime * 14.0 + vHash * 8.0) % 3];
+  else if (m == PROP) return vec4(c, 0.35 + 0.4 * step(0.5, fract(uTime * 9.0 + vHash)));
+  float k = texel.g;
+  c = k <= 0.5 ? c * mix(vec3(0.42, 0.38, 0.55), vec3(1.0), k * 2.0)
+               : mix(c, vec3(1.0), (k - 0.5) * 1.1);
+  return vec4(c, 1.0);
+}
+
 void main() {
   // Untargetable nukes render translucent so players know SAMs can't hit them
-  float alphaMul = abs(vFlags - FLAG_FLICKER_UNTARGETABLE) < 0.1
-    ? uUntargetableAlpha
-    : 1.0;
-
-  // The sprite lives in the central cell-space region [0,1]; for the enlarged
-  // hydrogen-bomb quad, anything outside that range is glow-only margin.
-  vec4 texel = vec4(0.0);
-  // SovNation: every unit is a top-down sprite pointing right; UnitPass
-  // puts its heading in the hash byte (it also seeds the flicker phase) and
-  // the sprite turns to face it, far-zoom badges included. Ships, planes
-  // and the army use the ink/highlight bands.
-  bool isSide = vAtlasCol < float(SIDE_LAST_COL) + 0.5;
-  bool isShip = isSide || abs(vAtlasCol - float(ARMY_COL)) < 0.5;
-  vec2 cellUV = vCellUV;
-  {
-    float a = vHash * (255.0 / 256.0) * 6.28318530718;
-    float c = cos(a);
-    float s = sin(a);
-    vec2 p = vCellUV - 0.5;
-    cellUV = vec2(c * p.x + s * p.y, -s * p.x + c * p.y) + 0.5;
-  }
-  bool inSprite = cellUV.x >= 0.0 && cellUV.x <= 1.0 &&
-                  cellUV.y >= 0.0 && cellUV.y <= 1.0;
-  if (inSprite) {
-    vec2 atlasUV = vec2(
-      (vAtlasCol + cellUV.x) / float(ATLAS_COLS),
-      (cellUV.y + vFar) * 0.5
-    );
-    texel = texture(uAtlas, atlasUV);
-  }
-
-  // Outside the sprite: render the steady soft glow under the hydrogen bomb,
-  // otherwise discard. Glow is suppressed in alt (affiliation) view.
-  if (texel.a < 0.01) {
-    if (vGlow > 0.5 && uAltView == 0 && uShadow < 0.5) {
-      float d = length(vQuadPos - 0.5) * 2.0; // 0 at center → ~1 at quad edge
-      float g = (1.0 - smoothstep(uHBombGlowInner, 1.0, d)) * uHBombGlowStrength;
-      if (g > 0.001) {
-        fragColor = vec4(uHBombGlowColor, g * alphaMul);
-        return;
-      }
-    }
-    discard;
-  }
+  float alphaMul = flagged(FLAG_FLICKER_UNTARGETABLE) ? uUntargetableAlpha : 1.0;
 
   // SovNation 3D: the shadow pass draws each unit's silhouette, offset by
   // its height (see the vertex shader), as a soft dark stain on the map.
   if (uShadow > 0.5) {
-    fragColor = vec4(0.04, 0.03, 0.07, texel.a * 0.32 * alphaMul);
-    return;
-  }
-
-  float gray = texel.r;
-
-  // Alt-view: solid affiliation color, no gray-replacement bands
-  if (uAltView != 0) {
-    // Trade ships: green if self is on either end, yellow if an ally is
-    vec3 ac = abs(vFlags - FLAG_TRADE_SELF) < 0.1
-      ? uSelfColor
-      : abs(vFlags - FLAG_TRADE_FRIENDLY) < 0.1
-        ? uAllyColor
-        : texelFetch(uAffiliation, ivec2(int(vOwnerID), 1), 0).rgb;
-    fragColor = vec4(ac, texel.a * alphaMul);
+    if (atlas(vCellUV).r == 0.0) discard;
+    fragColor = vec4(0.04, 0.03, 0.07, 0.34 * alphaMul);
     return;
   }
 
   // Player color lookup from palette
   float u = (vOwnerID + 0.5) / float(PALETTE_SIZE);
-  vec3 territoryColor = texture(uPalette, vec2(u, 0.25)).rgb;
-  vec3 borderColor    = texture(uPalette, vec2(u, 0.75)).rgb;
+  vec3 hull = texture(uPalette, vec2(u, 0.25)).rgb;
+  vec3 flank = texture(uPalette, vec2(u, 0.75)).rgb;
 
-  // warship cosmetic: recolor the warship's territory-color bands with the
-  // owner's effect (raw catalog colors, like trails). The border band keeps
-  // the player color so ownership stays readable, and combat signals win: the
-  // angry (attacking) override below replaces this with red, and the retreat
-  // blink still darkens the center band.
+  // warship cosmetic: recolor the hull with the owner's effect (raw catalog
+  // colors, like trails). The sides keep the player color so ownership stays
+  // readable, and combat signals win (angry red, retreat blink).
   if (abs(vAtlasCol - float(WARSHIP_COL)) < 0.1) {
     vec3 effectRGB;
     float dn = (vCellUV.x + vCellUV.y) * 0.5; // sprite diagonal, 0..1
     if (spriteEffectColor(WARSHIP_EFFECT_ROW_BASE, int(vOwnerID + 0.5), dn, true, effectRGB)) {
-      territoryColor = effectRGB;
+      hull = effectRGB;
     }
   }
-
-  // train cosmetic: the train sprites (engine, carriage, loaded carriage) are
-  // the last three atlas columns. The engine is drawn entirely in the border
-  // band and the carriages are a border-band frame around a territory-band
-  // fill, so recolor both bands — the border band darkened — to keep that
-  // engine/frame/fill structure while the whole train takes the effect.
-  // The gradient is world-space (like trails and the railroad effect): the
-  // 5×5 train sprites fill only the middle of the 13-tile unit cell, so an
-  // icon-space gradient would show a sliver of the palette per car, whereas a
-  // world-space one runs along the whole train.
+  // train cosmetic: the last three columns. World-space gradient (like trails
+  // and the railroad effect), so that it runs along the whole train.
   if (vAtlasCol > float(TRAIN_FIRST_COL) - 0.1) {
     vec3 effectRGB;
     float diag = vWorldPos.x + vWorldPos.y;
     if (spriteEffectColor(TRAIN_EFFECT_ROW_BASE, int(vOwnerID + 0.5), diag, false, effectRGB)) {
-      territoryColor = effectRGB;
-      borderColor = effectRGB * 0.6;
+      hull = effectRGB;
+      flank = effectRGB * 0.6;
     }
   }
-
-  // Flag states (uint8 passed as float via vertex attribute):
-  //   0 = normal
-  //   1 = flicker (nukes/warheads — cycling hot colors)
-  //   2 = angry (warships attacking — outer ring (180 band) solid red)
-  //   4 = retreating (warships fleeing to port — blinking black center)
-  float retreatBlink = 0.0;
-  if (abs(vFlags - FLAG_ANGRY) < 0.1) {
-    // Angry: the outer ring (180) and center (100) go red via territoryColor
-    territoryColor = uAngryColor;
-  } else if (abs(vFlags - FLAG_RETREATING) < 0.1) {
-    // Retreating: slowly blink the center (100 band) black so the ship reads as fleeing
-    retreatBlink = step(0.5, fract(uTick * 0.07));
-  } else if (abs(vFlags - FLAG_FLICKER) < 0.1 ||
-             abs(vFlags - FLAG_FLICKER_UNTARGETABLE) < 0.1) {
-    // Flicker: cycle through hot colors, offset by position hash
-    float phase = fract(uTick * uFlickerSpeed + vHash);
-    int idx = int(phase * 4.0) % 4;
-    territoryColor = FLICKER_COLORS[idx];
-    borderColor = FLICKER_COLORS[(idx + 2) % 4];
+  if (flagged(FLAG_ANGRY)) {
+    hull = uAngryColor;
+  } else if (flagged(FLAG_RETREATING)) {
+    // Fleeing to port: the hull goes dark and back.
+    hull *= step(0.5, fract(uTick * 0.07)) > 0.5 ? 0.12 : 1.0;
   }
 
-  // Four-band gray replacement:
-  //   180/255 ~ 0.706 -> territory color (light band)
-  //   130/255 ~ 0.510 -> spawn/mid color (interpolated; used by missiles)
-  //   100/255 ~ 0.392 -> center accent (warship center — tracks ring, blinks black)
-  //   70/255  ~ 0.275 -> border color (dark band)
-  vec3 spawnColor = mix(territoryColor, borderColor, 0.5);
-  vec3 centerColor = mix(territoryColor, vec3(0.0), retreatBlink);
-
-  vec3 color;
-  if (isShip && gray > 0.8) {
-    // Ship highlight (230) -> territory colour lit from above
-    color = mix(territoryColor, vec3(1.0), 0.35);
-  } else if (isShip && gray < 0.18) {
-    // Ship ink outline (30) -> border colour, darkened
-    color = borderColor * 0.35;
-  } else if (gray > 0.6) {
-    // Light band (180) -> territory color
-    color = territoryColor;
-  } else if (gray > 0.45) {
-    // Mid band (130) -> spawn color
-    color = spawnColor;
-  } else if (gray > 0.34) {
-    // Center accent band (100) -> center color
-    color = centerColor;
-  } else {
-    // Dark band (70) -> border color
-    color = borderColor;
+  // Four samples a screen pixel, so that the picture keeps even pixels at any
+  // zoom: art pixels are rarely a whole number of screen pixels.
+  float beat = uTick * uFlickerSpeed * 4.0 + vHash * 4.0;
+  vec2 px = vec2(dFdx(vCellUV.x), dFdy(vCellUV.y)) * 0.25;
+  vec4 sum = vec4(0.0);
+  for (int i = 0; i < 4; i++) {
+    vec2 o = vec2(i & 1, i >> 1) * 2.0 - 1.0;
+    vec4 p = paint(atlas(vCellUV + o * px), hull, flank, beat);
+    sum += vec4(p.rgb * p.a, p.a);
   }
+  float alpha = sum.a * 0.25;
 
-  fragColor = vec4(color, texel.a * alphaMul);
+  if (alpha < 0.01) {
+    // Around the big bombs, a halo in the map's own pixels: rings of dots
+    // that thin out.
+    if (vGlow > 0.0 && uAltView == 0) {
+      vec2 cell = floor(vQuadPos * float(GLOW_CELLS));
+      float d = length((cell + 0.5) / float(GLOW_CELLS) - 0.5) * 2.0;
+      float pulse = 0.8 + 0.2 * step(0.5, fract(uTime * 1.6 + vHash));
+      float g = (1.0 - smoothstep(uGlowInner * pulse, pulse, d)) * uGlowStrength;
+      const float BAYER[16] = float[16](
+        0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0,
+        3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0
+      );
+      ivec2 q = ivec2(cell) & 3;
+      if (g * 16.0 > BAYER[q.y * 4 + q.x] + 0.5) {
+        vec3 c = mix(HOT[1], uGlowColor, step(d, 0.55));
+        fragColor = vec4(c, (0.22 + 0.4 * g) * alphaMul);
+        return;
+      }
+    }
+    discard;
+  }
+  vec3 color = sum.rgb / sum.a;
+
+  // Alt-view: solid affiliation color
+  if (uAltView != 0) {
+    // Trade ships: green if self is on either end, yellow if an ally is
+    color = flagged(FLAG_TRADE_SELF) ? uSelfColor
+      : flagged(FLAG_TRADE_FRIENDLY) ? uAllyColor
+      : texelFetch(uAffiliation, ivec2(int(vOwnerID), 1), 0).rgb;
+  } else if (flagged(FLAG_OUT_OF_SERVICE)) {
+    // No planes, no landing: lights out.
+    color = mix(color, vec3(dot(color, vec3(0.3, 0.5, 0.2))), 0.55) * 0.42;
+  } else if (flagged(FLAG_SUBMERGED)) {
+    color = mix(color, vec3(0.16, 0.32, 0.46), 0.5);
+    alphaMul = 0.6;
+  }
+  fragColor = vec4(color, alpha * alphaMul);
 }

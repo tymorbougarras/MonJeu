@@ -656,8 +656,12 @@ export class GPURenderer {
       config,
     );
     this.fxPass = new FxPass(gl, header, this.settings);
-    this.effects = new EffectsPass(gl, mapW, this.paletteData, (x, y, r, s) =>
-      this.pointLightPass.flash(x, y, r, s),
+    this.effects = new EffectsPass(
+      gl,
+      mapW,
+      this.paletteData,
+      (x, y, r, s, d) => this.pointLightPass.flash(x, y, r, s, d),
+      (x, y) => this.territoryPass.ownerAt(x, y),
     );
     this.barPass = new BarPass(gl, header, this.settings, config);
     this.worldTextPass = new WorldTextPass(gl, this.settings, config);
@@ -1022,6 +1026,7 @@ export class GPURenderer {
     statusData?: Map<number, PlayerStatusData>,
   ): void {
     this.namePass.updateNames(names, players, snap, statusData);
+    this.effects.setPlayers(players);
 
     // Extract local player's allies + teammates for SAM radius coloring
     if (this.localPlayerID > 0) {
@@ -1322,6 +1327,7 @@ export class GPURenderer {
   /** SovNation living army: the troop field to draw (ArmyTintPass). */
   setArmyTint(state: ArmyTintState): void {
     this.armyTintPass.setState(state);
+    this.effects.setArmies(state);
   }
 
   setSelectedUnits(unitIds: readonly number[]): void {

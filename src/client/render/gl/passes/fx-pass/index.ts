@@ -93,7 +93,6 @@ export class FxPass {
   }
 
   applyDeadUnits(deadUnits: DeadUnitFx[]): void {
-    const now = this.timeFn();
     for (const unit of deadUnits) {
       if (unit.explosion === undefined || !unit.reachedTarget) continue;
       const radius = nukeExplosionRadius(this.settings.fx, unit.unitType);

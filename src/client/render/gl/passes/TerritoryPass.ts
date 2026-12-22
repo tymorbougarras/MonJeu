@@ -224,6 +224,12 @@ export class TerritoryPass {
     if (hadFallout || holdsFallout(tileState)) this.falloutTouched = true;
   }
 
+  /** smallID of a tile's owner as the map shows it, 0 for nobody's. */
+  ownerAt(x: number, y: number): number {
+    if (x < 0 || y < 0 || x >= this.mapW || y >= this.mapH) return 0;
+    return this.cpuTileState[y * this.mapW + x] & OWNER_MASK;
+  }
+
   /**
    * Wire a consumer that will be called once per tile coordinate change while
    * scatter mode is active (i.e., not during a full upload). The renderer
