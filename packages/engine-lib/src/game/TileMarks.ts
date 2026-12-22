@@ -8,6 +8,7 @@ import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 export class TileMarks {
   private readonly rough: Uint32Array;
   private fine: Uint32Array | null = null;
+  private marked = 0;
 
   constructor(tiles: number) {
     this.rough = new Uint32Array((tiles >>> 10) + 1);
@@ -22,12 +23,15 @@ export class TileMarks {
   }
 
   set(tile: TileRef, on: boolean): void {
-    if (!on && !this.has(tile)) return;
+    if (on === this.has(tile)) return;
     this.fine ??= new Uint32Array(this.rough.length << 5);
     const word = tile >>> 5;
-    this.fine[word] ^= (on ? ~this.fine[word] : -1) & (1 << (tile & 31));
+    this.fine[word] ^= 1 << (tile & 31);
     const bit = 1 << (word & 31);
     if (this.fine[word] !== 0) this.rough[word >>> 5] |= bit;
     else this.rough[word >>> 5] &= ~bit;
+    this.marked += on ? 1 : -1;
+    // With no mark left it is as it was at first, like a restored game's.
+    if (this.marked === 0) this.fine = null;
   }
 }
