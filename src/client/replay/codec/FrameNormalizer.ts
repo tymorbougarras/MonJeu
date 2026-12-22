@@ -94,6 +94,7 @@ const UPDATE_TYPE_ROUTING: Record<
   Losses: "dropped",
   Influence: "misc",
   IceBroken: "misc",
+  IceCrossing: "misc",
 };
 
 /**

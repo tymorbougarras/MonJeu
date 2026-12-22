@@ -4,19 +4,25 @@ import {
   type CheatAttack,
   type CheatPact,
   type NationMind,
+  type NationMindShadow,
 } from "@sovnation/engine-api/Cheats";
 import {
   Difficulty,
   type PlayerID,
   PlayerType,
 } from "@sovnation/engine-api/game/GameTypes";
+import {
+  INFLUENCE_KINDS,
+  type InfluenceKind,
+} from "@sovnation/engine-api/game/Influences";
 import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
 import { html, nothing, type TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import type { OfIconName } from "../../components/OfIcon";
+import { BUILD_CATEGORIES, influenceIcon } from "../../hud/BuildCategories";
 import { peaceReason } from "../../hud/PeaceText";
 import { GoToPlayerEvent } from "../../TransformHandler";
-import { renderPercent, translateText } from "../../Utils";
+import { renderClock, renderPercent, translateText } from "../../Utils";
 import type { PlayerView } from "../../view";
 import { unitIcon, unitName } from "../UnitFaces";
 import { CheatTab } from "./CheatTab";
@@ -64,6 +70,18 @@ const PACT_ICONS: Record<CheatPact, OfIconName> = {
   betray: "traitor",
   offer: "chat",
 };
+
+/** Sums that can be put on a head: far more than a game can pay for. */
+const BOUNTIES = [
+  ...[100_000, 250_000, 500_000, 1_000_000, 2_500_000, 5_000_000],
+  ...[10_000_000, 25_000_000, 50_000_000, 100_000_000],
+] as const;
+
+/** In the order of the build bar. */
+const INFLUENCES: readonly InfluenceKind[] =
+  BUILD_CATEGORIES.find((c) => c.key === "influence")?.orders?.map(
+    (o) => o.kind,
+  ) ?? INFLUENCE_KINDS;
 
 const TROOPS_SHOWN = 10;
 
@@ -121,6 +139,7 @@ export class NationsTab extends CheatTab {
     this.pick({ country: id });
     this.read();
     if (this.tools.current?.kind === "attack") this.hold();
+    else if (this.tools.current?.kind === "influence") this.holdInfluence();
   };
 
   render() {
@@ -140,8 +159,8 @@ export class NationsTab extends CheatTab {
       ${
         p === null
           ? empty(translateText("cheat_panel.no_country_found"))
-          : html`${this.portrait(p)} ${this.orders(p)} ${this.pacts(p)}
-            ${this.gifts(p)}`
+          : html`${this.portrait(p)} ${this.orders(p)} ${this.influences(p)}
+            ${this.pacts(p)} ${this.gifts(p)}`
       }
     `;
   }
@@ -294,12 +313,14 @@ export class NationsTab extends CheatTab {
       : temper;
   }
 
+  private nameOf(smallID: number): string {
+    const p = this.desk.game.playerBySmallID(smallID);
+    return p.isPlayer() ? (p as PlayerView).displayName() : "";
+  }
+
   /** What a nation has in mind, in sentences. */
   private thoughts(t: NonNullable<NationMind["thinks"]>): TemplateResult {
-    const name = (smallID: number) => {
-      const p = this.desk.game.playerBySmallID(smallID);
-      return p.isPlayer() ? (p as PlayerView).displayName() : "";
-    };
+    const name = (smallID: number) => this.nameOf(smallID);
     const lines: string[] = [];
     const wars = t.views.filter((v) => v.atWar);
     lines.push(
@@ -425,6 +446,119 @@ export class NationsTab extends CheatTab {
       share,
       count: SINGLE.has(attack) ? 1 : salvo,
     });
+  }
+
+  // ------------------------------------------------------------- influence
+
+  /** What it does in the shadows, by an order, and what goes on there. */
+  private influences(p: PlayerView): TemplateResult {
+    const { influence, bounty } = this.picks;
+    const armed = this.tools.current?.kind === "influence";
+    const at = Math.max(0, BOUNTIES.indexOf(bounty as (typeof BOUNTIES)[0]));
+    const shadows = this.mind?.shadows ?? [];
+    return group(
+      translateText("build_category.influence"),
+      html`${tiles(
+          INFLUENCES.map((kind) => ({
+            key: `influence_${kind}`,
+            icon: influenceIcon(kind),
+            text: translateText(`influence.brief.${kind}`),
+            on: armed && influence === kind,
+            act: () => this.influence(p, kind),
+          })),
+          "is-three",
+        )}
+        ${
+          armed && influence === "bounty"
+            ? sheet([
+                html`<div class="ct-block">
+                  ${slider(
+                    translateText("cheat_panel.influence.bounty"),
+                    at,
+                    renderNumber(BOUNTIES[at]),
+                    { min: 0, max: BOUNTIES.length - 1 },
+                    (n) => {
+                      this.pick({ bounty: BOUNTIES[n] });
+                      this.holdInfluence();
+                    },
+                  )}
+                </div>`,
+              ])
+            : nothing
+        }
+        <p class="ct-lead">
+          ${translateText(
+            !armed
+              ? "cheat_panel.influence.lead"
+              : influence === "guerrilla" || influence === "mercenaries"
+                ? `cheat_panel.influence.armed_${influence}`
+                : "cheat_panel.influence.armed",
+            { name: p.displayName() },
+          )}
+        </p>
+        ${
+          shadows.length === 0
+            ? nothing
+            : sheet(shadows.map((s) => this.shadow(s)))
+        }`,
+    );
+  }
+
+  private influence(p: PlayerView, kind: InfluenceKind): void {
+    const { tools } = this;
+    if (kind === "mobilization") {
+      if (tools.current?.kind === "influence") tools.drop();
+      tools.cast({ player: p.id(), influence: kind, gold: 0 }, null);
+      return;
+    }
+    const held = tools.current?.kind === "influence";
+    if (held && this.picks.influence === kind) return tools.drop();
+    this.pick({ influence: kind, country: p.id() });
+    this.holdInfluence();
+  }
+
+  private holdInfluence(): void {
+    const p = this.chosen();
+    if (p === null) return this.tools.drop();
+    const { influence, bounty } = this.picks;
+    this.tools.arm({
+      kind: "influence",
+      player: p.id(),
+      influence,
+      gold: bounty,
+    });
+  }
+
+  /** One under way: what, on whom, by whom, and a way to end it. */
+  private shadow(s: NationMindShadow): TemplateResult {
+    const { desk } = this;
+    const what = translateText(`influence.name.${s.kind}`);
+    const time = renderClock(
+      Math.max(0, Math.ceil((s.until - desk.game.ticks()) / 10)),
+    );
+    const own = s.kind === "mobilization";
+    return row(
+      influenceIcon(s.kind),
+      own
+        ? what
+        : translateText("cheat_panel.influence.on", {
+            what,
+            name: this.nameOf(s.on),
+          }),
+      translateText(`cheat_panel.influence.${own ? "left" : "by"}`, {
+        name: this.nameOf(s.by),
+        time,
+      }),
+      action(
+        "",
+        () =>
+          void desk.order(
+            { do: "influence_end", influence: s.id },
+            translateText("cheat_panel.influence.ended", { what }),
+          ),
+        { icon: "close", title: translateText("cheat_panel.influence.end") },
+      ),
+    );
   }
 
   // ----------------------------------------------------------------- pacts
