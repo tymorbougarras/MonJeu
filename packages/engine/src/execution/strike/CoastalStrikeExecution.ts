@@ -6,6 +6,7 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import {
   CRUISE_MISSILE_SPEED,
+  Harm,
   isCoastal,
   readySubmarines,
   SALVO_MISSILES,
@@ -268,7 +269,7 @@ export class CoastalStrikeExecution implements Execution {
         dst: m.dst,
         building: m.building === null ? null : w.unit(m.building),
       })),
-      toll: { ...this.toll },
+      toll: { hits: [...this.toll.hits], troops: this.toll.troops },
       victim: this.victim === null ? null : w.player(this.victim),
     });
   }
@@ -287,7 +288,7 @@ export class CoastalStrikeExecution implements Execution {
       dst: m.dst,
       building: m.building === null ? null : r.unit(m.building),
     }));
-    this.toll = { ...s.toll };
+    this.toll = { hits: new Map(s.toll.hits), troops: s.toll.troops };
     this.victim = s.victim === null ? null : r.player(s.victim);
   }
 }
@@ -310,7 +311,10 @@ const CoastalStrikeStateSchema = z.object({
       building: zRef().nullable(),
     }),
   ),
-  toll: z.object({ stopped: zInt(), broken: zInt(), troops: zFinite() }),
+  toll: z.object({
+    hits: z.array(z.tuple([zInt(), z.enum(Harm)])),
+    troops: zFinite(),
+  }),
   victim: zPlayerRef().nullable(),
 });
 type CoastalStrikeState = z.infer<typeof CoastalStrikeStateSchema>;
