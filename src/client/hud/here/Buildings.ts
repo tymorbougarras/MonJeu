@@ -67,9 +67,10 @@ function buildingUnder(look: Look): UnitView | null {
   if (drawn?.isActive()) return drawn;
   // A bridge has no token: it is what it is drawn as, from bank to bank.
   const bridge = bridgeUnder(look);
-  if (bridge !== null || view !== null) return bridge;
-  // Where nothing tells what is drawn: whatever stands a few pixels away.
-  const reach = Math.max(2, 14 / Math.max(scale, 1e-3));
+  if (bridge !== null) return bridge;
+  // Its own tile counts even before its picture is there; where nothing tells
+  // what is drawn, whatever stands a few pixels away.
+  const reach = view !== null ? 1 : Math.max(2, 14 / Math.max(scale, 1e-3));
   let best: UnitView | null = null;
   let bestD = reach;
   for (const { unit } of game.nearbyUnits(

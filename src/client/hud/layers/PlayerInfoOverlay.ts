@@ -93,6 +93,8 @@ const REST_MS = 700;
 const STOP_MS = 120;
 /** Moved this far (pixels), it no longer rests. */
 const REST_REACH = 40;
+/** Below the corner card, and between it and the build bar (pixels). */
+const CORNER_GAPS = 16 + 8;
 /** What stays under a still cursor is looked at again this often (ticks). */
 const LOOK_AGAIN = 5;
 
@@ -599,7 +601,19 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     this.requestUpdate();
   }
 
+  /** How tall the corner card may be under the build bar, in pixels. */
+  private room = "none";
+
+  private roomUnderBar(): string {
+    const bar = document.querySelector(".sov-dock")?.getBoundingClientRect();
+    if (bar === undefined || bar.height === 0) return "none";
+    const zoom =
+      parseFloat(getComputedStyle(this).getPropertyValue("--hud-scale")) || 1;
+    return `${Math.floor((innerHeight - bar.bottom) / zoom) - CORNER_GAPS}px`;
+  }
+
   setVisible(visible: boolean) {
+    if (visible && !this._isInfoVisible) this.room = this.roomUnderBar();
     this._isInfoVisible = visible;
     this.requestUpdate();
   }
@@ -1205,6 +1219,22 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   // can't run any more ends here.
   updated() {
     if (this.troopGlide.check(this.troopFills())) this.requestUpdate();
+    this.fitLines();
+  }
+
+  /** Under a tall country block, only the lines there is room for, whole. */
+  private fitLines() {
+    if (!this._isInfoVisible || this.player === null) return;
+    const box = this.querySelector(".sov-hc-player ~ .sov-here-lines");
+    if (box === null) return;
+    const lines = [...box.children] as HTMLElement[];
+    for (const el of lines) if (el.style.display) el.style.display = "";
+    if (box.scrollHeight <= box.clientHeight) return;
+    const { bottom } = box.getBoundingClientRect();
+    const ends = lines.map((el) => el.getBoundingClientRect().bottom);
+    lines.forEach((el, i) => {
+      if (ends[i] > bottom + 1) el.style.display = "none";
+    });
   }
 
   private renderTroopBar(
@@ -1341,6 +1371,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     }
     return html`<div
       class="sov-hc"
+      style=${`--sov-hc-room:${this.room}`}
       aria-hidden=${this._isInfoVisible ? "false" : "true"}
     >
       <div

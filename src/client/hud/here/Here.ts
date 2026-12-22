@@ -75,7 +75,12 @@ export function tell(look: Look, wonder: () => Sheet | null): Told | null {
     };
     return {
       ...{ subject: null, country, asks },
-      ...split(all, UNDER_A_COUNTRY, [place, ...deep]),
+      ...split(all, UNDER_A_COUNTRY, [
+        ...(attack?.more ?? []),
+        place,
+        ...ground.more,
+        ...past.more,
+      ]),
     };
   }
   const subject = alive ?? ground;

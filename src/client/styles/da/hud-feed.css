@@ -541,19 +541,19 @@ player-info-overlay .sov-hc-stats {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 6px 14px;
+  gap: 6px 11px;
   white-space: nowrap;
 }
 player-info-overlay .sov-hc-stat {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 player-info-overlay .sov-hc-stat b {
-  font: var(--da-num-weight) 15px/1 var(--da-font-num);
+  font: var(--da-num-weight) 14.5px/1 var(--da-font-num);
 }
 player-info-overlay .sov-hc-stat small {
-  font: 500 11.5px/1 var(--da-font-num);
+  font: 500 11px/1 var(--da-font-num);
   color: var(--da-sub);
 }
 player-info-overlay .sov-hc-stat small.sov-hc-out {
@@ -589,14 +589,14 @@ player-info-overlay .sov-hc-bar i.is-out {
 player-info-overlay .sov-hc-units {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 4px;
 }
 player-info-overlay .sov-hc-units > span {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 24px;
-  padding: 0 8px 0 6px;
+  gap: 3px;
+  height: 22px;
+  padding: 0 6px 0 5px;
   font: var(--da-num-weight) 12px/1 var(--da-font-num);
   color: var(--da-ink);
   background: rgb(var(--da-ink-rgb) / 0.06);
@@ -625,10 +625,27 @@ player-info-overlay .sov-hc-keys kbd {
   padding: 0 5px;
   font-size: 10.5px;
 }
-/* What else there is under the cursor, below the country whose land it is. */
+/* What else there is under the cursor, below the country whose land it is.
+   The corner has only so much room under the build bar (--sov-hc-room):
+   PlayerInfoOverlay leaves out the lines that would be cut. */
+player-info-overlay .sov-hc-body {
+  display: flex;
+  flex-direction: column;
+  max-height: var(--sov-hc-room, none);
+}
+player-info-overlay .sov-hc-body > * {
+  flex: none;
+}
 player-info-overlay .sov-hc-player ~ .sov-here-lines {
-  padding: 9px 14px 11px;
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0 14px 11px;
+  padding-top: 9px;
+  overflow: hidden;
   border-top: 1px solid var(--da-line);
+}
+player-info-overlay .sov-hc-player:has(~ .sov-here-lines) {
+  padding-bottom: 10px;
 }
 
 /* One thing under the cursor: a ship, a building, an animal, the ground. */
@@ -704,6 +721,12 @@ body.in-game .sov-here-where {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Whose it is matters more than where: that one is cut first. */
+body.in-game .sov-unit-owner .sov-unit-name:has(~ .sov-here-where) {
+  flex: none;
+  max-width: 62%;
+}
+body.in-game .sov-unit-tag ~ .sov-here-where::before,
 body.in-game .sov-unit-name ~ .sov-here-where::before {
   content: "·";
   margin-inline-end: 6px;

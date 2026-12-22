@@ -148,6 +148,9 @@ function landLines(look: Look): { lines: Line[]; more: Line[] } {
       );
     }
   }
+  if (ground === Ground.Polar || ground === Ground.Snow) {
+    more.push(line("hourglass", "land.slower", params));
+  }
   if (game.owner(tile) === me) {
     const pace = worldEventArmySpeed(
       map,

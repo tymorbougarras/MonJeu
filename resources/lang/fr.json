@@ -3598,7 +3598,8 @@
     "transport_plane": "Avion de troupes",
     "uranium_mine": "Mine d'uranium",
     "bomber": "Bombardier",
-    "cruise_missile": "Missile de croisière"
+    "cruise_missile": "Missile de croisière",
+    "train": "Train"
   },
   "update_available": {
     "desktop": "Une nouvelle version d’SovNation est disponible. Elle sera téléchargée en arrière-plan ; une fois prête, rechargez la page depuis la barre de mise à jour.",
@@ -5083,9 +5084,10 @@
       "impassable": "Terres infranchissables",
       "no_way": "Personne ne peut passer ici",
       "fallout": "Irradié : très coûteux à conquérir",
-      "snow": "Neige : attaques lentes, pertes +{loss}",
-      "polar": "Glace éternelle : attaques très lentes, pertes +{loss}",
-      "mud": "Boue : attaques et armées ralenties",
+      "snow": "Neige : pertes +{loss} à l'attaque",
+      "slower": "Les attaques y vont {slow}× moins vite",
+      "polar": "Glace éternelle : pertes +{loss}",
+      "mud": "Boue : attaques {slow}× plus lentes",
       "snow_soon": "La neige arrive dans",
       "mud_soon": "Le sol devient boueux dans",
       "march": "Vos armées y marchent {times}× moins vite",

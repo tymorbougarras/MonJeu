@@ -14,11 +14,11 @@ import { gamePortal } from "../../GamePortal";
 import { showInGameAlert, showInGameConfirm } from "../../InGameModal";
 import "../../components/OfIcon";
 import { TogglePauseIntentEvent } from "../../InputHandler";
+import { leaveQuestionKey, saveBeforeLeaving } from "../../LeaveWarning";
 import {
   EndScreenShownEvent,
   ShowEndScreenEvent,
 } from "../../story/StoryEvents";
-import { leaveQuestionKey, saveBeforeLeaving } from "../../LeaveWarning";
 import { PauseGameIntentEvent, SendWinnerEvent } from "../../Transport";
 import { isShareable, shareGame } from "../../utilities/ShareGame";
 import { exitGame, showToast, translateText } from "../../Utils";
