@@ -2,7 +2,7 @@ import type { PlayerView } from "../../view";
 import { attackHere } from "./Attack";
 import { buildingAt } from "./Buildings";
 import { groundAt } from "./Ground";
-import { MOST_LINES, type Line, type Look, type Sheet } from "./Look";
+import { isReplay, MOST_LINES, type Line, type Look, type Sheet } from "./Look";
 import { moverAt } from "./Movers";
 import { pastLines } from "./Past";
 import { beastAt, standingAt, traceLines } from "./Scenery";
@@ -36,8 +36,7 @@ export function tell(look: Look, wonder: () => Sheet | null): Told | null {
   const { game, me, tile, scale, wide } = look;
   const owner = game.owner(tile);
   const country = owner.isPlayer() ? (owner as PlayerView) : null;
-  // The replay viewer knows its units and its countries, and no more.
-  if (game.nearbyUnits === undefined) {
+  if (isReplay(game)) {
     const subject = moverAt(look);
     return subject === null && country === null
       ? null

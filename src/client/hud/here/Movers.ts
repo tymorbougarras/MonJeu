@@ -23,6 +23,7 @@ import { reachOf } from "../PointedAt";
 import {
   farFrom,
   isOurs,
+  isReplay,
   line,
   type Line,
   type Look,
@@ -55,7 +56,11 @@ export function moverAt(look: Look): Sheet | null {
 /** The card of a unit that moves. */
 export function moverSheet(unit: UnitView, look: Look): Sheet {
   const kind = KINDS[unit.type()]!;
-  const { lines, more } = kind.tell(unit, look);
+  // A replay keeps of a ship its place and its hull, not what it is up to.
+  const known = !isReplay(look.game);
+  const { lines, more } = known
+    ? kind.tell(unit, look)
+    : { lines: [], more: [] };
   const name = translateText(`unit_type.${kind.name}`);
   // A ship that made its name, or is on its way to one.
   const hero = chroniclerOf(look.game)?.hero(unit.id());
@@ -74,7 +79,7 @@ export function moverSheet(unit: UnitView, look: Look): Sheet {
       tone: "gold",
     });
   }
-  const most = unit.hasHealth() ? unit.maxHealth() : 0;
+  const most = !unit.hasHealth() ? 0 : known ? unit.maxHealth() : Infinity;
   return {
     key: `u${unit.id()}`,
     icon: kind.icon,
@@ -84,7 +89,9 @@ export function moverSheet(unit: UnitView, look: Look): Sheet {
     meter:
       most > 1
         ? {
-            share: Math.max(0, Math.min(1, unit.health() / most)),
+            share: known
+              ? Math.max(0, Math.min(1, unit.health() / most))
+              : null,
             label: `${Math.round(unit.health())}`,
           }
         : undefined,
@@ -115,7 +122,10 @@ function unitUnder(look: Look): UnitView | null {
 
 /** A submarine under water stays secret from its enemies, as on the map. */
 export function isSecret(unit: UnitView, me: PlayerView | null): boolean {
-  if (unit.type() !== UnitType.Submarine || unit.targetable()) return false;
+  if (unit.type() !== UnitType.Submarine) return false;
+  // A replay hides nothing, and does not know.
+  if ((unit as Partial<UnitView>).targetable === undefined) return false;
+  if (unit.targetable()) return false;
   return me === null || !isOurs(me, unit.owner());
 }
 

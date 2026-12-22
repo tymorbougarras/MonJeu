@@ -73,7 +73,8 @@ export interface Sheet {
   owner: PlayerView | null;
   /** Where it is, after its owner: "près de Lyon". */
   where?: string | null;
-  meter?: { share: number; label: string };
+  /** Its hull; the share is null where nobody knows how much is whole. */
+  meter?: { share: number | null; label: string };
   /** Said at once. */
   lines: Line[];
   /** Said once the cursor rests. */
@@ -81,6 +82,10 @@ export interface Sheet {
 }
 
 export type Source = (look: Look) => Sheet | null;
+
+/** The replay viewer's game knows its units and its countries, and no more. */
+export const isReplay = (game: GameView): boolean =>
+  (game as Partial<GameView>).nearbyUnits === undefined;
 
 /** Most lines at once. */
 export const MOST_LINES = 4;

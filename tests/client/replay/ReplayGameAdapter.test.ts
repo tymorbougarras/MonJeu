@@ -250,7 +250,8 @@ describe("ReplayGameAdapter", () => {
     overlay.eventBus = new EventBus();
     overlay.transform = {
       onGlobe: () => false,
-      screenToWorldCoordinates: () => new Cell(adapter.x(ref), adapter.y(ref)),
+      screenToWorldCoordinatesFloat: () =>
+        new Cell(adapter.x(ref), adapter.y(ref)),
     } as never;
     document.body.appendChild(overlay);
     try {
@@ -355,7 +356,8 @@ describe("ReplayGameAdapter", () => {
     let at = hoverTile;
     overlay.transform = {
       onGlobe: () => false,
-      screenToWorldCoordinates: () => new Cell(adapter.x(at), adapter.y(at)),
+      screenToWorldCoordinatesFloat: () =>
+        new Cell(adapter.x(at), adapter.y(at)),
     } as never;
     document.body.appendChild(overlay);
     try {

@@ -147,13 +147,17 @@ export function sheetCard(
             class="sov-unit-hp"
             title=${translateText("unit_info.health")}
           >
-            <span class="sov-unit-health"
-              ><span
-                class="sov-unit-health-fill"
-                data-low=${meter.share < 0.35}
-                style="width:${Math.round(meter.share * 100)}%"
-              ></span
-            ></span>
+            ${
+              meter.share === null
+                ? ""
+                : html`<span class="sov-unit-health"
+                    ><span
+                      class="sov-unit-health-fill"
+                      data-low=${meter.share < 0.35}
+                      style="width:${Math.round(meter.share * 100)}%"
+                    ></span
+                  ></span>`
+            }
             <span class="sov-unit-hp-n" translate="no">${meter.label}</span>
           </div>`
     }
