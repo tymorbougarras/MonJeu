@@ -32,6 +32,8 @@ export enum Ramp {
   Coin = 11,
   /** Slabs of sea ice (11 is a coin). */
   Floe = 12,
+  /** A soldier on foot, in the shade of their country; some hold a torch. */
+  Soldier = 13,
 }
 
 export interface Particle {
@@ -55,6 +57,8 @@ export interface Particle {
   ramp: Ramp;
   /** 0..1 each. */
   color?: readonly [number, number, number];
+  /** 0..1, what sets it apart from its twins; any when left out. */
+  seed?: number;
 }
 
 const FLOATS = 13;
@@ -158,7 +162,7 @@ export class ParticlePass {
     this.bytes[b] = c ? c[0] * 255 : 255;
     this.bytes[b + 1] = c ? c[1] * 255 : 255;
     this.bytes[b + 2] = c ? c[2] * 255 : 255;
-    this.bytes[b + 3] = (slot * 97) & 255; // sets twins apart
+    this.bytes[b + 3] = p.seed === undefined ? slot * 97 : p.seed * 255;
     this.lastDeath = Math.max(this.lastDeath, born + p.life);
   }
 

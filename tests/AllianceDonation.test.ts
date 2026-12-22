@@ -55,6 +55,20 @@ describe("Alliance Donation", () => {
     expect(player2.gold()).toBe(goldBefore + 100n);
   });
 
+  test("a gift says how long before the next one to the same player", () => {
+    player1.createAllianceRequest(player2)!.accept();
+    expect(player1.donationWait(player2)).toBe(0);
+    player1.donateGold(player2, 100n);
+    const wait = player1.donationWait(player2);
+    expect(wait).toBeGreaterThan(0);
+    for (let i = 1; i < wait; i++) game.executeNextTick();
+    expect(player1.donationWait(player2)).toBe(1);
+    expect(player1.canDonateGold(player2)).toBe(false);
+    game.executeNextTick();
+    expect(player1.donationWait(player2)).toBe(0);
+    expect(player1.canDonateTroops(player2)).toBe(true);
+  });
+
   test("Can donate troops after alliance formed by reply", () => {
     game.addExecution(new AllianceRequestExecution(player1, player2.id()));
     game.executeNextTick();

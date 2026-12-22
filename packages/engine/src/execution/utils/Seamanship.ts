@@ -95,6 +95,54 @@ export function roadsteadOff(
   return best ?? nearestWater(mg, px, py, component, radius * 2) ?? port;
 }
 
+const NARROW_LOOK = 8;
+const NARROW_OPEN = 8;
+
+/**
+ * Whether the water around `tile` is a river or a creek: hardly any of it but
+ * along the banks.
+ */
+export function isNarrowWater(mg: Game, tile: TileRef): boolean {
+  const x = mg.x(tile);
+  const y = mg.y(tile);
+  let open = 0;
+  for (let dy = -NARROW_LOOK; dy <= NARROW_LOOK; dy++) {
+    for (let dx = -NARROW_LOOK; dx <= NARROW_LOOK; dx++) {
+      if (!mg.isValidCoord(x + dx, y + dy)) continue;
+      const at = mg.ref(x + dx, y + dy);
+      if (!mg.isWater(at) || mg.isShoreline(at)) continue;
+      if (++open >= NARROW_OPEN) return false;
+    }
+  }
+  return true;
+}
+
+/** Tiles looked at, at most, for water a ship can sail to. */
+const SAIL_MAX = 40_000;
+
+/**
+ * The water a ship at `from` reaches first that `barred` does not refuse:
+ * `from` itself to begin with. Null when there is none close by.
+ */
+export function firstWaterClearOf(
+  mg: Game,
+  from: TileRef,
+  barred: (tile: TileRef) => boolean,
+): TileRef | null {
+  const seen = new Set<TileRef>([from]);
+  const queue: TileRef[] = [from];
+  for (let i = 0; i < queue.length && i < SAIL_MAX; i++) {
+    const tile = queue[i];
+    if (mg.isWater(tile) && !barred(tile)) return tile;
+    mg.forEachNeighbor(tile, (next) => {
+      if (seen.has(next) || !mg.isWater(next)) return;
+      seen.add(next);
+      queue.push(next);
+    });
+  }
+  return null;
+}
+
 const CLEAR_STEP = 8;
 const CLEAR_MAX = 160;
 

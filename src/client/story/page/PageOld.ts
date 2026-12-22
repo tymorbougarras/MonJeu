@@ -104,7 +104,7 @@ export function dossier(sheet: PageSheet, page: FrontPage, art: PageArt): void {
     title: { family: FRAUNCES, weight: 800, spacing: -0.015 },
     body: { family: FRAUNCES, weight: 400 },
     label: small,
-    figure: { family: COURIER, weight: 700 },
+    figure: { family: FRAUNCES, weight: 700 },
     ink: OLD.ink,
     sub: OLD.sub,
     accent: OLD.red,

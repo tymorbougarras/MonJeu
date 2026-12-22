@@ -24,6 +24,8 @@ const LINES = 3;
 const SHORE = 26;
 /** What is left of them in the open sea. */
 const SWELL = 0.07;
+/** Pixels of a country that is only a few across. */
+const TINY = 70;
 
 /** Steps from each pixel of the sea to the land, up to SHORE. */
 function fromTheCoast(sea: Uint8Array, w: number): Uint8Array {
@@ -55,6 +57,13 @@ function fromTheCoast(sea: Uint8Array, w: number): Uint8Array {
   return far;
 }
 
+/** Whether a country is too small in the picture for a line around it. */
+function tiny(owner: Uint16Array): (id: number) => boolean {
+  const has = new Map<number, number>();
+  for (const id of owner) has.set(id, (has.get(id) ?? 0) + 1);
+  return (id) => id !== 0 && has.get(id)! < TINY;
+}
+
 /** The paper left bare around letters, to read them on any ground. */
 function around(over: Uint8Array, w: number): Uint8Array {
   const bare = new Uint8Array(over.length);
@@ -84,9 +93,17 @@ export function engrave(shot: Shot, me: number, inks: Inks): void {
   const light = (i: number) =>
     (0.33 * data[i * 4] + 0.52 * data[i * 4 + 1] + 0.15 * data[i * 4 + 2]) /
     255;
-  /** Another country, or the sea, on this side. */
-  const ends = (i: number, j: number) =>
-    j >= 0 && j < sea.length && (sea[j] !== 0 || owner[j] !== owner[i]);
+  const isFine = shot.isWhole ? tiny(owner) : null;
+  /** The coast, or a border, on this side. */
+  const ends = (i: number, j: number) => {
+    if (j < 0 || j >= sea.length) return false;
+    if (sea[j] !== 0) return true;
+    if (owner[j] === owner[i]) return false;
+    // On the map of the world a border is one line, drawn on one side of it,
+    // and a country of a few pixels has none.
+    if (isFine === null || owner[i] === me) return true;
+    return j > i && owner[j] !== me && !isFine(owner[i]) && !isFine(owner[j]);
+  };
   const isBare = around(over, w);
   const out = new Uint8Array(w * h);
   for (let y = 0, i = 0; y < h; y++) {

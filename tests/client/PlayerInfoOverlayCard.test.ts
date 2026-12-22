@@ -59,6 +59,7 @@ vi.mock("../../src/client/Cosmetics", () => ({
 }));
 
 import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import { Ground } from "@sovnation/engine-lib/game/Seasons";
 import type { PlayerCard } from "@sovnation/shared/PlayerCardSchemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -130,6 +131,7 @@ function makeOverlay(
   overlay.game = {
     isValidCoord: () => true,
     ref: () => 42,
+    ticks: () => 0,
     owner: () => hovered,
     // Plains in the tropics: no terrain note.
     isLand: () => true,
@@ -140,12 +142,11 @@ function makeOverlay(
     myPlayer: () => null,
     myClientID: () => "me",
     inSpawnPhase: () => false,
-    ticks: () => 0,
     config: () => ({
-      groundAt: () => null,
       wonders: () => false,
       isUnitDisabled: () => true,
       maxTroops: () => 1000,
+      groundAt: () => Ground.Firm,
       isReplay: () => false,
       gameConfig: () => ({}),
       resourceRegions: () => false,

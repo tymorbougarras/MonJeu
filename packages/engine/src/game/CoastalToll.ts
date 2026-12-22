@@ -17,8 +17,8 @@ import type { Game, Player, Unit } from "./Game";
  *
  * The toll: a finished battery is a checkpoint. A foreign ship that sails
  * into its zone earns the battery's owner a little gold
- * (EngineConfig.coastalTollGold), once per passage: zones of one owner that
- * overlap count as one, and a ship that lingers pays nothing more. The ship's
+ * (EngineConfig.coastalTollGold), once per passage: all the zones of one owner
+ * count as one, and a ship that lingers pays nothing more. The ship's
  * owner loses nothing. A submerged submarine slips through unseen.
  *
  * Ships steer around the zones when the detour is short
@@ -34,6 +34,9 @@ const TOLL_SHIPS: ReadonlySet<UnitType> = new Set([
   UnitType.AircraftCarrier,
   UnitType.Submarine,
 ]);
+
+/** Out of someone's waters for this long, a ship pays again to come back. */
+export const TOLL_PASSAGE_TICKS = 100;
 
 /** A finished battery and the water under its guns. */
 export interface TollZone {
@@ -115,14 +118,14 @@ export function surveyTollWaters(game: Game): TollWaters {
     const tile = battery.tile();
     const range = coastalBatteryRange(battery.level());
     const owner = battery.owner();
-    const found = known?.byBattery.get(battery);
+    const inPlace = known?.zones[zones.length];
+    const found =
+      inPlace?.battery === battery ? inPlace : known?.byBattery.get(battery);
     const before =
       found !== undefined && found.tile === tile && found.range === range
         ? found
         : undefined;
-    if (known !== undefined && before !== known.zones[zones.length]) {
-      moved = true;
-    }
+    if (known !== undefined && before !== inPlace) moved = true;
     if (
       before !== undefined &&
       before.owner === owner &&
@@ -265,35 +268,21 @@ export function underCoastalGuns(
   return false;
 }
 
-/**
- * The battery that has `ship` in its sights: the closest of those at war with
- * it whose water it is in. One gun at a time, however many batteries stand
- * along that coast or face each other across a strait: ten of them close a
- * passage no more than one does.
- */
-export function gunOn(game: Game, ship: Unit): Unit | null {
-  const tile = ship.tile();
-  const x = game.x(tile);
-  const y = game.y(tile);
-  let best: Unit | null = null;
-  let bestDist = Infinity;
+/** Whether `ship` is at war with the owner of `battery` and in its water. */
+export function inSightsOf(game: Game, battery: Unit, ship: Unit): boolean {
+  const x = game.x(ship.tile());
+  const y = game.y(ship.tile());
   for (const zone of zonesNear(tollWaters(game), x, y)) {
-    if (!inTollZone(zone, x, y) || !zone.battery.isActive()) continue;
-    const dx = zone.x - x;
-    const dy = zone.y - y;
-    const dist = dx * dx + dy * dy;
-    // Ties go to the first, in the game's unit order.
-    if (dist < bestDist && firesOn(zone.owner, ship.owner())) {
-      best = zone.battery;
-      bestDist = dist;
-    }
+    if (zone.battery !== battery) continue;
+    return inTollZone(zone, x, y) && firesOn(zone.owner, ship.owner());
   }
-  return best;
+  return false;
 }
 
 /**
- * Called on every unit move: charges the toll when a ship has just entered
- * the waters a foreign battery owner watches.
+ * Called on every unit move: charges the toll when a ship enters the waters a
+ * foreign battery owner watches, after TOLL_PASSAGE_TICKS out of them. A
+ * jagged coast, a bank between two ponds of a river: still the same passage.
  */
 export function chargeCoastalToll(game: Game, ship: Unit): void {
   if (!TOLL_SHIPS.has(ship.type())) return;
@@ -303,27 +292,18 @@ export function chargeCoastalToll(game: Game, ship: Unit): void {
   const to: TileRef = ship.tile();
   const from: TileRef = ship.lastTile();
   if (from === to) return;
-  const shipOwner = ship.owner();
-  const tx = game.x(to);
-  const ty = game.y(to);
-  const zones = zonesNear(waters, tx, ty);
-  if (zones.length === 0) return;
-  const fx = game.x(from);
-  const fy = game.y(from);
-  for (let i = 0; i < zones.length; i++) {
-    const zone = zones[i];
-    if (zone.owner === shipOwner || !inTollZone(zone, tx, ty)) continue;
-    // One toll per owner: the first of its zones holding the ship collects.
-    let earlier = false;
-    for (let j = 0; j < i && !earlier; j++) {
-      earlier = zones[j].owner === zone.owner && inTollZone(zones[j], tx, ty);
-    }
-    if (earlier) continue;
-    // Already inside these waters: it paid on the way in.
-    if (inWatersOf(zonesNear(waters, fx, fy), zone.owner, fx, fy)) continue;
-    zone.owner.addGold(
-      game.config().coastalTollGold(zone.owner),
-      zone.battery.tile(),
-    );
+  const x = game.x(to);
+  const y = game.y(to);
+  for (const zone of zonesNear(waters, x, y)) {
+    const { owner } = zone;
+    if (owner === ship.owner() || !inTollZone(zone, x, y)) continue;
+    const away = game.ticks() - ship.lastInWatersOf(owner);
+    ship.noteInWatersOf(owner);
+    if (away < TOLL_PASSAGE_TICKS) continue;
+    // It lay there all that time.
+    const fx = game.x(from);
+    const fy = game.y(from);
+    if (inWatersOf(zonesNear(waters, fx, fy), owner, fx, fy)) continue;
+    owner.addGold(game.config().coastalTollGold(owner), zone.battery.tile());
   }
 }

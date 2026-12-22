@@ -33,8 +33,8 @@ import {
   UT_TRANSPORT_PLANE,
   UT_WARSHIP,
 } from "../../types";
-import type { Coast } from "../influence/boom";
 import type { Shown } from "../influence/InfluenceBoard";
+import type { Ground } from "../influence/levy";
 import type { Blast } from "../passes/BlastPass";
 import { type Particle, Ramp } from "../passes/ParticlePass";
 import type { Course } from "../units/Courses";
@@ -67,7 +67,13 @@ import {
   type FrontSense,
   type Stretch,
 } from "./FrontLines";
-import { iceShatters, shouldersIce, WARSHIP_STEP } from "./iceBreaks";
+import {
+  iceShatters,
+  menFallIn,
+  shouldersIce,
+  WARSHIP_STEP,
+} from "./iceBreaks";
+import { type Crossing, halfWidth } from "./iceMarch";
 import { InfluenceEffects } from "./InfluenceEffects";
 import {
   BEACHED,
@@ -284,6 +290,10 @@ interface Show {
 export interface EffectOutput {
   /** Where and which way a unit is drawn, or was just before it was gone. */
   courseOf(unitID: number): Course | undefined;
+  /** 1 by day, 0 by night. */
+  dayAt(x: number, y: number): number;
+  /** Hired soldiers and tribes: no gold for the land they take. */
+  isUnpaid(smallID: number): boolean;
   emit(p: Particle): void;
   add(b: Blast): void;
   flash(
@@ -371,7 +381,10 @@ export class EffectsDirector {
     this.influences = new InfluenceEffects({
       mapW,
       me: () => sense.me(),
+      colorOf: (smallID) => this.colorOf(smallID),
       sees: (x, y, margin) => this.sees(x, y, margin),
+      dayAt: (x, y) => out.dayAt(x, y),
+      isUnpaid: (smallID) => out.isUnpaid(smallID),
     });
     this.kitchen = {
       particle: (p) => out.emit(p),
@@ -394,8 +407,8 @@ export class EffectsDirector {
   }
 
   /** What the countries are under from now on. */
-  setInfluences(list: readonly Shown[], coast: Coast): void {
-    this.influences.set(list, coast);
+  setInfluences(list: readonly Shown[], ground: Ground): void {
+    this.influences.set(list, ground);
   }
 
   /** Every stretch of front, for those who show them another way. */
@@ -621,6 +634,15 @@ export class EffectsDirector {
     if (!this.sees(x, y, reach)) return;
     const { quiet, spread } = iceOpens(by);
     iceShatters(this.kitchen, x, y, reach, quiet, spread);
+  }
+
+  /** The ice has just given way under those who crossed it. */
+  fallThroughIce(c: Crossing): void {
+    if (this.nearness() === 0) return;
+    if (!this.sees(c.x + (c.wayX * c.long) / 2, c.y + (c.wayY * c.long) / 2)) {
+      return;
+    }
+    menFallIn(this.kitchen, c, halfWidth(c));
   }
 
   private death(

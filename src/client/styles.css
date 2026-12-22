@@ -554,7 +554,8 @@ unit-display .tutorial-highlight::after {
   opacity: 0.4;
 }
 
-:where(:root.reduce-motion) .tutorial-highlight {
+:where(:root.reduce-motion) .tutorial-highlight,
+:where(:root.reduce-motion) sov-objective .sov-goal-btn.tutorial-highlight {
   animation: none;
   box-shadow:
     0 0 0 2px #ffd700,

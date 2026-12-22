@@ -556,7 +556,11 @@ describe("the test panel's orders", () => {
   });
 
   test("a world event where I choose, in a game that has none", async () => {
-    await world({ gameMap: GameMapType.World4000, worldEvents: false });
+    await world({
+      gameMap: GameMapType.World4000,
+      worldEvents: false,
+      seasons: false,
+    });
     const kind = WorldEventKind.Heatwave;
     expect(order({ do: "event", kind, tile: at(40, 40) })).toBe(null);
     expect(worldEvents(game)).toHaveLength(1);

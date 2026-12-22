@@ -127,7 +127,12 @@ function greatMoment(
     return [cell.x / LAND_COLS, cell.y / LAND_ROWS];
   });
   // A bomb shows where it fell.
-  return { ...shot, sea, mark: star.moment.k === "battle" ? mark : null };
+  return {
+    ...shot,
+    sea,
+    mark: star.moment.k === "battle" ? mark : null,
+    isWhole: false,
+  };
 }
 
 /** The whole world as it stands, as wide as the frame. */
@@ -166,7 +171,14 @@ function asItStands(
           x: (home.x / LAND_COLS) * wide - left,
           y: (home.y / LAND_ROWS) * high - top,
         };
-  return { canvas, sea, owner, over: new Uint8Array(w * h), mark };
+  return {
+    canvas,
+    sea,
+    owner,
+    over: new Uint8Array(w * h),
+    mark,
+    isWhole: true,
+  };
 }
 
 async function flagsOf(

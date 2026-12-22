@@ -17,6 +17,7 @@ import {
   hudModalHeader,
   hudSwitch,
 } from "../HudModal";
+import { showRefusal } from "../Refusal";
 import { ghostLeave } from "./lib/ghostLeave";
 
 export type QuickChatPhrase = {
@@ -411,6 +412,11 @@ export class ChatModal extends LitElement {
       if (!this.g.isValidCoord(cell.x, cell.y)) return;
       const owner = this.g.owner(this.g.ref(cell.x, cell.y));
       if (!owner.isPlayer() || owner === myPlayer) return;
+      // Only another person reads a chat message.
+      if ((owner as PlayerView).type() !== PlayerType.Human) {
+        showRefusal({ key: "ai_no_messages" });
+        return;
+      }
       this.open(myPlayer, owner as PlayerView);
     });
     eventBus.on(ShowPlayerChatEvent, (e) => {

@@ -181,11 +181,21 @@ export class TutorialProgress {
     }
   }
 
-  /** Moves past the current step without completing it. */
-  skip(): void {
+  /**
+   * Moves past the current step without completing it. With `ctx`, straight
+   * to the next step that applies: a paused game sends no update() to do it.
+   */
+  skip(ctx: TutorialContext | null = null): void {
     if (this.finished()) return;
     this.index++;
     this.doneTicks = null;
+    while (
+      ctx !== null &&
+      !this.finished() &&
+      !this.stepApplies(this.index, ctx)
+    ) {
+      this.index++;
+    }
   }
 
   update(ctx: TutorialContext): void {

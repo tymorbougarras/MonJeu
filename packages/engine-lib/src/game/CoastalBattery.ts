@@ -18,8 +18,11 @@ export const COASTAL_BATTERY_RANGE_PER_LEVEL = 8;
 export const COASTAL_STRIP_WIDTH = 5;
 /** Ticks between two shells. */
 export const COASTAL_BATTERY_RELOAD_TICKS = 25;
-/** What a shell takes off a ship's hull (a warship has 1000). */
-export const COASTAL_BATTERY_DAMAGE = 200;
+/**
+ * What a shell takes off a ship's hull (a warship has 1000): it comes through
+ * a strait or up a guarded river alive, and dies if it lingers there.
+ */
+export const COASTAL_BATTERY_DAMAGE = 150;
 /** Share of its troops a boat loses to a shell: it bleeds, and sails on. */
 export const COASTAL_BATTERY_BOAT_LOSS = 0.2;
 /** Share of a landing's troops the wall kills. */

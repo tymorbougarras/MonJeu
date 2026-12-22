@@ -26,6 +26,8 @@ export interface Shot {
   over: Uint8Array;
   /** The place it is about, in its own pixels. */
   mark: { x: number; y: number } | null;
+  /** The whole world, its countries a few pixels wide. */
+  isWhole: boolean;
 }
 
 export const SHOT = 2;
@@ -343,8 +345,9 @@ export function strip(
 }
 
 /**
- * What goes in the columns. Three stories leave a place for the figures;
- * otherwise they are a strip as wide as the page.
+ * What goes in the columns, for them to end at about the same height. Four
+ * stories take two of them, and the figures are then a strip as wide as the
+ * page; with fewer, the figures have a place among them.
  */
 export function plan(
   sheet: PageSheet,
@@ -355,17 +358,18 @@ export function plan(
 ): { sets: Block[][]; hasStrip: boolean } {
   const [a, b, c, d] = page.stories.map((s) => story(sheet, s, t));
   const lands = world(sheet, page, art, t, track);
-  const isThree = page.stories.length === 3;
+  const numbers = figures(sheet, page, t);
+  const isFull = d !== undefined;
   const have = (...blocks: (Block | null | undefined)[]) =>
     blocks.filter((x): x is Block => x !== null && x !== undefined);
   return {
-    sets: (isThree
-      ? [have(a, b), have(c, figures(sheet, page, t)), have(lands)]
-      : d !== undefined
-        ? [have(a, b), have(c, d), have(lands)]
-        : [have(a), have(b), have(lands)]
+    sets: (isFull
+      ? [have(a, b), have(c, d), have(lands)]
+      : numbers === null && c === undefined
+        ? [have(a), have(b), have(lands)]
+        : [have(a, b), have(c, numbers), have(lands)]
     ).filter((set) => set.length > 0),
-    hasStrip: !isThree && page.figures.length > 0,
+    hasStrip: isFull && numbers !== null,
   };
 }
 

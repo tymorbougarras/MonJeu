@@ -228,8 +228,9 @@ export class Courses {
   /** Ends the tick: units that are gone are forgotten, now and then. */
   turn(units: ReadonlyMap<number, UnitState>, tick: number): void {
     if (tick % FORGETS_EVERY !== 0) return;
-    for (const id of this.tracks.keys()) {
-      if (!units.has(id)) this.tracks.delete(id);
+    for (const [id, t] of this.tracks) {
+      // Those of a convoy (influence/convoy.ts) are not among the units.
+      if (!units.has(id) && t.tick !== tick) this.tracks.delete(id);
     }
   }
 }

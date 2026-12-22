@@ -166,15 +166,16 @@ describe("SAM", () => {
     expect(sam.isInCooldown()).toBeTruthy();
   });
 
-  const interceptedNukes: ReadonlyArray<readonly [NukeType, string]> = [
-    [UnitType.AtomBomb, "unit_type.atom_bomb"],
-    [UnitType.HydrogenBomb, "unit_type.hydrogen_bomb"],
-    [UnitType.MIRVWarhead, "unit_type.mirv"],
+  const interceptedNukes: ReadonlyArray<readonly [NukeType, string, string]> = [
+    [UnitType.AtomBomb, "unit_type.atom_bomb", "atom_bomb"],
+    [UnitType.HydrogenBomb, "unit_type.hydrogen_bomb", "hydrogen_bomb"],
+    [UnitType.MIRVWarhead, "unit_type.mirv", "mirv_warhead"],
   ];
 
   test.each(interceptedNukes)(
-    "sends the translation key when intercepting a %s",
-    async (type, unit) => {
+    "tells both sides when a %s is intercepted",
+    async (type, unit, lost) => {
+      const intercepted = vi.spyOn(game.stats(), "bombIntercept");
       game.displayMessage = vi.fn();
       const sam = defender.buildUnit(UnitType.SAMLauncher, game.ref(1, 1), {});
       game.addExecution(new SAMLauncherExecution(defender, null, sam));
@@ -191,6 +192,16 @@ describe("SAM", () => {
         undefined,
         { unit },
       );
+      expect(game.displayMessage).toHaveBeenCalledWith(
+        `events_display.${lost}_shot_down`,
+        MessageType.UNIT_DESTROYED,
+        attacker.id(),
+        undefined,
+        { name: defender.displayName() },
+        undefined,
+        defender.id(),
+      );
+      expect(intercepted).toHaveBeenCalledWith(defender, type, 1);
     },
   );
 
