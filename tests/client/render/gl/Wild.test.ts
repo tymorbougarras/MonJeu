@@ -8,7 +8,7 @@ import {
   SIGHTS,
   WATERS,
 } from "src/client/render/gl/places/Decks";
-import { PICTURES, PX } from "src/client/render/gl/places/PlaceAtlas";
+import { brokenOf, PICTURES, PX } from "src/client/render/gl/places/PlaceAtlas";
 import { PlaceMap } from "src/client/render/gl/places/PlaceMap";
 import {
   Ground,
@@ -87,9 +87,10 @@ class Game {
     return this.things().filter((t) => t.wild);
   }
   conquer(owner: number): void {
+    const from = this.world.owner;
     this.world.owner = owner;
     for (let y = 0; y < 200; y++) {
-      for (let x = 0; x < SIZE; x++) this.map.taken(x, y);
+      for (let x = 0; x < SIZE; x++) this.map.taken(x, y, from);
     }
   }
 }
@@ -120,8 +121,8 @@ describe("the decks", () => {
     }
     // No two regions draw the same hand.
     const hands = STYLES.map(({ name }) => {
-      const { own, sights, beast, game, wooded, life } = DECKS[name];
-      return JSON.stringify([own, sights, beast, game, wooded, life]);
+      const { own, sights, life } = DECKS[name];
+      return JSON.stringify([own, sights, life]);
     });
     expect(new Set(hands).size).toBe(STYLES.length);
   });
@@ -140,18 +141,14 @@ describe("the decks", () => {
         }
       }
     }
-    for (const [name, { beast, game }] of Object.entries(DECKS)) {
-      [...beast, ...game].forEach((n) => check(n, name));
-    }
     expect(missing).toEqual([]);
   });
 
   it("use every kind there is", () => {
     const used = new Set<KindName>([...SHARED, ...SHORE, ...SIGHTS]);
     WATERS.forEach((k) => used.add(k));
-    for (const { own, sights, boat, woods } of Object.values(DECKS)) {
+    for (const { own, sights, boat } of Object.values(DECKS)) {
       [...own, ...sights, boat].forEach((k) => used.add(k));
-      if (woods !== null) used.add(woods);
     }
     const idle = Object.keys(KINDS).filter((k) => !used.has(k as KindName));
     expect(idle).toEqual([]);
@@ -180,11 +177,10 @@ describe("the wild", () => {
 
   it("differs from region to region", () => {
     const life = (style: string) => names(new Game(style).at(HOUR).wild());
-    expect(life("nordic").has("reindeer")).toBe(true);
-    expect(life("saharan").has("camel")).toBe(true);
-    expect(life("saharan").has("reindeer")).toBe(false);
+    expect(life("nordic").has("fir2")).toBe(true);
+    expect(life("saharan").has("blacktent")).toBe(true);
+    expect(life("saharan").has("fir2")).toBe(false);
     expect(life("savanna").has("acacia")).toBe(true);
-    expect(life("australian").has("kangaroo")).toBe(true);
   });
 
   it("starts with nature and fills up with people", () => {
@@ -269,7 +265,7 @@ describe("the wild", () => {
   });
 
   it("burns when the land is taken, some of it, and comes back", () => {
-    const game = new Game().builds(city(1, 100, 100)).at(HOUR);
+    const game = new Game("savanna").builds(city(1, 100, 100)).at(HOUR);
     const before = game.wild().length;
     game.conquer(2);
     expect(game.embers().length).toBeGreaterThan(0);
@@ -279,6 +275,52 @@ describe("the wild", () => {
     game.time += 200;
     game.at(HOUR + 200).at(HOUR + 1500);
     expect(game.wild().length).toBeGreaterThan(left);
+  });
+
+  it("does not lose a village at once: its houses break", () => {
+    const game = new Game().builds(city(1, 150, 100)).at(HOUR);
+    const villages = () =>
+      game
+        .wild()
+        .filter((t) => brokenOf(t.whole ?? t.picture).length > 0)
+        .map((t) => ({
+          t,
+          at: `${(t.whole ?? t.picture).name}@${t.x},${t.y}`,
+        }));
+    const before = villages();
+    expect(before.length).toBeGreaterThan(20);
+    for (const owner of [2, 1, 2]) game.conquer(owner);
+    game.at(HOUR + 5);
+    const after = villages();
+    expect(after.map((v) => v.at)).toEqual(before.map((v) => v.at));
+    const names = after.map(({ t }) => t.picture.name);
+    const ruins = names.filter((n) => n.endsWith("~ruin")).length;
+    const hurt = names.filter((n) => n.endsWith("~hurt")).length;
+    expect(ruins).toBeGreaterThan(3);
+    expect(hurt).toBeGreaterThan(ruins);
+    expect(ruins + hurt).toBeLessThan(names.length * 0.8);
+    // Long after, all of it is whole again.
+    game.at(HOUR + 1500).at(HOUR + 1505);
+    for (const { t } of villages()) expect(t.picture.name).not.toMatch(/~/);
+  });
+
+  it("says what scene it is", () => {
+    const game = new Game().builds(city(1, 150, 100)).at(HOUR);
+    const kinds = new Set<string | undefined>();
+    let houses = 0;
+    for (const t of game.wild()) {
+      const [x, y] = [t.x / PX, (t.y - 1) / PX];
+      const said = game.map.standingAt(x, y, (o) => o === t);
+      if (said === null) continue;
+      expect(said.site).toBe(-1);
+      if (said.what === "house") houses++;
+      else expect(said.what).toBe("wild");
+      kinds.add(said.kind);
+    }
+    kinds.delete(undefined);
+    expect(houses).toBeGreaterThan(20);
+    expect(kinds.size).toBeGreaterThan(4);
+    for (const kind of kinds) expect(KINDS[kind as KindName]).toBeDefined();
   });
 
   it("stands in every age it can have", () => {

@@ -153,6 +153,16 @@ export class LandLog {
     return row < 0 ? -1 : row * this.cols + col;
   }
 
+  /** The cell a tile is in. */
+  cellNear(tile: number): number {
+    const x = tile % this.mapW;
+    const y = (tile - x) / this.mapW;
+    return (
+      Math.floor((y * this.rows) / this.mapH) * this.cols +
+      Math.floor((x * this.cols) / this.mapW)
+    );
+  }
+
   /** A cell has this owner now: who had it, or -1 when nothing changed. */
   see(cell: number, owner: number): number {
     const before = this.now[cell];

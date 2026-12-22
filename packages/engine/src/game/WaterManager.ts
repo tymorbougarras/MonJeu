@@ -551,6 +551,11 @@ export class WaterManager {
     return this.chart !== null && this.chart.isSolidIce(tile);
   }
 
+  /** Whether a drought left no water there. */
+  isDryBed(tile: TileRef): boolean {
+    return this.chart !== null && this.chart.isDryBed(tile);
+  }
+
   /** Whether the ice there is broken. */
   isBrokenIce(tile: TileRef): boolean {
     return this.chart !== null && this.chart.isBrokenIce(tile);
@@ -583,7 +588,7 @@ export class WaterManager {
       miniMap.height(),
       miniMap.ref(map.x(tile) >> 1, map.y(tile) >> 1),
       reach >> 1,
-      (c) => miniMap.isWater(c),
+      (c) => miniMap.isWater(c) && !chart.isDryCell(c),
       (c) => {
         if (chart.isClosedCell(c)) return undefined;
         const there = onMap(c);

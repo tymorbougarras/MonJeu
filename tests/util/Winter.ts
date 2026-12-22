@@ -62,10 +62,13 @@ async function loadEarth() {
   return { gameMap: await load("map4x"), miniGameMap: await load("map16x") };
 }
 
-/** A game on the real Earth, at that minute's season, one tick old. */
+/** A game on the real Earth, at that minute's season, one tick old. With
+ *  `spawning`, people still choose where to start. */
 export async function setupSeasons(
   humans: PlayerInfo[],
   minute = SUMMER,
+  difficulty = Difficulty.Medium,
+  spawning = false,
 ): Promise<Game> {
   console.debug = () => {};
   const { gameMap, miniGameMap } = await loadEarth();
@@ -75,7 +78,7 @@ export async function setupSeasons(
       gameMapSize: GameMapSize.Compact,
       gameMode: GameMode.FFA,
       gameType: GameType.Singleplayer,
-      difficulty: Difficulty.Medium,
+      difficulty,
       nations: "disabled",
       donateGold: false,
       donateTroops: false,
@@ -90,7 +93,7 @@ export async function setupSeasons(
     false,
   );
   const game = createGame(humans, [], gameMap, miniGameMap, config);
-  game.endSpawnPhase();
+  if (!spawning) game.endSpawnPhase();
   turnTo(game, minute);
   game.executeNextTick();
   return game;

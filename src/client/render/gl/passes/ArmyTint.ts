@@ -86,6 +86,15 @@ export class ArmyTintState {
     this.march = new ArmyMarch(this.cw, cell);
   }
 
+  /** How dark the army makes that tile, 0..1; about. */
+  denseAt(x: number, y: number): number {
+    const i = Math.floor(x / this.cell);
+    const j = Math.floor(y / this.cell);
+    if (i < 0 || j < 0 || i >= this.cw || j >= this.ch) return 0;
+    const c = j * this.cw + i;
+    return Math.max(this.nextA[c], this.nextB[c]) / 255;
+  }
+
   /** A field step: the darkness of the (owner, cell) pairs that changed. */
   applyStep(
     tick: number,

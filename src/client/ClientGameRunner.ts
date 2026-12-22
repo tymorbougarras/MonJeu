@@ -135,9 +135,9 @@ import {
   ReturnPoint,
 } from "./sovnation/ReturnPoint";
 import { SoloGuard } from "./sovnation/SoloGuard";
-import { chronicleIn } from "./story/ChronicleBytes";
+import { chronicleIn, ravagesIn } from "./story/ChronicleBytes";
 import { Chronicler } from "./story/Chronicler";
-import { chroniclerOf, keepChronicler } from "./story/Recorder";
+import { chroniclerOf, keepChronicler, keepRavages } from "./story/Recorder";
 import { tabAttention } from "./TabAttention";
 import { reportGameError } from "./Telemetry";
 import {
@@ -1081,6 +1081,12 @@ async function createClientGame(
       config,
       resolveRenderSettings(),
     );
+    // What war had done to the houses when the game was saved.
+    const begun = copy ?? lobbyConfig.snapshot;
+    const ravages = begun ? ravagesIn(begun) : null;
+    if (ravages !== null) view.ravages.read(ravages);
+    keepRavages(gameView, view.ravages);
+
     const graphicsMonitor = new GraphicsMonitor(view, {
       gameID: lobbyConfig.gameID,
       map: String(lobbyConfig.gameStartInfo.config.gameMap),
@@ -2393,7 +2399,8 @@ export class ClientGameRunner {
   /** Says why the click on `tile` attacks nobody, and what would help. */
   private refuseAttack(tile: TileRef, otherwise?: Refusal): void {
     const me = this.myPlayer;
-    if (me === null) return;
+    // Watching after my fall, I order nothing: a click asks for nothing.
+    if (me === null || !me.isAlive()) return;
     const refusal = attackRefusal(this.gameView, me, tile);
     const shown =
       otherwise !== undefined &&

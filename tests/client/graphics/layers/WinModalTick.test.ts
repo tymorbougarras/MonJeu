@@ -223,7 +223,12 @@ describe("WinModal tick win handling", () => {
       territoryColor: () => colord("#c81428"),
       borderColor: () => colord("#ffffff"),
     };
-    setup({ ...game, myPlayer: () => me } as unknown as GameView);
+    let clock = 600;
+    setup({
+      ...game,
+      myPlayer: () => me,
+      elapsedGameSeconds: () => clock,
+    } as unknown as GameView);
     modal!.tick();
 
     await vi.waitFor(() =>
@@ -232,8 +237,12 @@ describe("WinModal tick win handling", () => {
       ),
     );
     expect(modal!.isVisible).toBe(false);
+    // The game runs on behind the scene: the end screen tells the time it won.
+    clock = 607;
     ends();
     await vi.waitFor(() => expect(modal!.isVisible).toBe(true));
+    const { stats } = modal as unknown as { stats: { seconds: number } };
+    expect(stats.seconds).toBe(600);
   });
 
   it("emits a winnerless result when the match is cancelled", async () => {

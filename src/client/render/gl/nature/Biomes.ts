@@ -1,0 +1,432 @@
+/**
+ * Biomes — what grows in each land of the world (nature-world.png, made by
+ * scripts/sovnation/nature_world.py): in its woods, at their edge, alone in
+ * the open, along its waters, and which giants stand over them.
+ */
+
+import type { PlantName } from "./NatureAtlas";
+
+/** What grows, and its share of the lot; "" is bare ground. */
+export type Mix = Partial<Record<PlantName | "", number>>;
+
+export interface Biome {
+  wood: Mix;
+  edge: Mix;
+  open: Mix;
+  /** Within two tiles of water. */
+  shore?: Mix;
+  /** How much of the shore that covers, 0..1. */
+  banks?: number;
+  /** Over its woods: a wide plot has one that often. */
+  giants?: Mix;
+  /** ...and in the open. */
+  lone?: Mix;
+}
+
+/** Undergrowth and dead wood that every damp wood has. */
+const LITTER: Mix = { fern: 4, log: 2, rock: 1 };
+
+export const BIOMES: Readonly<Record<string, Biome>> = {
+  ice: { wood: {}, edge: {}, open: {} },
+  high: {
+    wood: { rock: 3, cushion: 3, "": 6 },
+    edge: { rock: 3, cushion: 3, "": 4 },
+    open: { rock: 6, cushion: 5, limestone: 1, flowers: 1 },
+  },
+  tundra: {
+    wood: { "": 6, cushion: 5, heather: 4 },
+    edge: { cushion: 4, heather: 4 },
+    open: { cushion: 8, heather: 5, rock: 3, flowers: 2, grass: 2, reeds: 1 },
+    shore: { reeds: 4, cushion: 3, grass: 3, "": 8 },
+    banks: 0.4,
+  },
+  taiga: {
+    wood: { spruce: 56, pine: 18, birch: 10, fir: 8, ...LITTER },
+    edge: { birch: 10, spruce: 6, pine: 4, fern: 6, rock: 2, log: 1 },
+    open: { cushion: 4, fern: 5, spruce: 3, birch: 2, rock: 3, log: 1 },
+    shore: { birch: 5, reeds: 5, spruce: 4, rock: 1 },
+    banks: 0.55,
+  },
+  larches: {
+    wood: { larch: 70, birch: 8, pine: 6, spruce: 4, ...LITTER },
+    edge: { larch: 8, birch: 5, heather: 4, rock: 2 },
+    open: { cushion: 5, heather: 4, larch: 4, rock: 3, grass: 2 },
+    shore: { larch: 4, reeds: 4, birch: 3 },
+    banks: 0.4,
+  },
+  north: {
+    wood: { birch: 34, spruce: 28, pine: 24, oak: 4, ...LITTER },
+    edge: { birch: 12, pine: 4, fern: 5, grass: 4, flowers: 1 },
+    open: { grass: 6, birch: 5, pine: 2, fern: 2, flowers: 2, rock: 2 },
+    shore: { birch: 5, willow: 3, reeds: 6 },
+    banks: 0.5,
+  },
+  broadleaf: {
+    wood: { oak: 34, beech: 32, maple: 8, birch: 6, spruce: 8, ...LITTER },
+    edge: { oak: 6, birch: 4, maple: 3, fern: 6, flowers: 3, grass: 3 },
+    open: { grass: 7, oak: 5, beech: 3, poplar: 2, flowers: 4, rock: 1 },
+    shore: { willow: 8, poplar: 7, reeds: 6, grass: 2 },
+    banks: 0.5,
+  },
+  atlantic: {
+    wood: { oak: 42, beech: 18, birch: 10, holm: 4, ...LITTER },
+    edge: { oak: 5, fern: 7, heather: 5, flowers: 2 },
+    open: { grass: 8, heather: 7, oak: 4, rock: 3, flowers: 2 },
+    shore: { willow: 5, reeds: 6, grass: 3, rock: 1 },
+    banks: 0.4,
+  },
+  alps: {
+    wood: { fir: 34, spruce: 34, larch: 12, beech: 10, ...LITTER, rock: 4 },
+    edge: { larch: 7, fir: 6, rock: 5, flowers: 4, fern: 3 },
+    open: { rock: 7, grass: 6, flowers: 6, fir: 4, larch: 2 },
+    shore: { fir: 4, birch: 3, rock: 4, grass: 2 },
+    banks: 0.4,
+  },
+  mediterranean: {
+    wood: { "": 8, holm: 26, stonepine: 26, pine: 8, corkoak: 6, maquis: 24 },
+    edge: { maquis: 16, cypress: 5, olive: 5, limestone: 4, stonepine: 4 },
+    open: {
+      maquis: 12,
+      olive: 9,
+      cypress: 5,
+      stonepine: 4,
+      limestone: 5,
+      flowers: 3,
+      agave: 1,
+    },
+    shore: { stonepine: 4, reeds: 4, poplar: 3, maquis: 4, limestone: 2 },
+    banks: 0.35,
+  },
+  corkoaks: {
+    wood: { corkoak: 66, holm: 10, maquis: 16, stonepine: 4, fern: 3, log: 1 },
+    edge: { maquis: 10, corkoak: 8, fern: 3, limestone: 2, flowers: 2 },
+    open: { maquis: 8, corkoak: 5, olive: 5, flowers: 4, limestone: 2 },
+    shore: { stonepine: 3, reeds: 5, corkoak: 4, maquis: 3 },
+    banks: 0.45,
+  },
+  steppe: {
+    wood: { "": 10, poplar: 14, birch: 10, oak: 5, tallgrass: 6 },
+    edge: { tallgrass: 10, birch: 3, grass: 5 },
+    open: { tallgrass: 16, grass: 8, flowers: 3, rock: 1, tumble: 2 },
+    shore: { poplar: 6, willow: 5, reeds: 8 },
+    banks: 0.45,
+  },
+  prairie: {
+    wood: { "": 8, poplar: 12, oak: 8, maple: 5, tallgrass: 6 },
+    edge: { tallgrass: 10, poplar: 3, grass: 4 },
+    open: { tallgrass: 15, grass: 8, flowers: 6, oak: 1, rock: 1 },
+    shore: { poplar: 8, willow: 5, reeds: 6 },
+    banks: 0.5,
+  },
+  appalachia: {
+    wood: { maple: 36, oak: 20, beech: 18, pine: 12, birch: 5, ...LITTER },
+    edge: { maple: 7, birch: 4, fern: 6, grass: 3, flowers: 2 },
+    open: { grass: 7, maple: 5, oak: 3, fern: 2, flowers: 3, rock: 2 },
+    shore: { willow: 5, maple: 4, reeds: 6 },
+    banks: 0.5,
+  },
+  rainforest: {
+    wood: { fir: 40, spruce: 34, maple: 6, fern: 12, log: 5, rock: 1 },
+    edge: { fern: 9, fir: 6, spruce: 4, rock: 2, log: 2 },
+    open: { fern: 8, fir: 5, rock: 4, log: 2, grass: 3 },
+    shore: { fir: 5, spruce: 4, fern: 3, rock: 3 },
+    banks: 0.6,
+    giants: { douglas: 52, "": 48 },
+    lone: { douglas: 5, "": 95 },
+  },
+  sequoias: {
+    wood: { pine: 40, fir: 26, oak: 6, fern: 8, rock: 7, log: 3 },
+    edge: { pine: 8, rock: 5, fern: 4, maquis: 3 },
+    open: { rock: 7, pine: 5, grass: 5, flowers: 4, maquis: 2 },
+    shore: { pine: 4, rock: 4, poplar: 2, grass: 2 },
+    banks: 0.4,
+    giants: { sequoia: 62, "": 38 },
+    lone: { sequoia: 9, "": 91 },
+  },
+  rockies: {
+    wood: { "": 6, pine: 40, fir: 22, spruce: 12, birch: 12, rock: 6, log: 2 },
+    edge: { birch: 7, pine: 7, rock: 5, flowers: 3, grass: 2 },
+    open: { rock: 7, grass: 6, pine: 5, flowers: 4, tumble: 2 },
+    shore: { poplar: 5, birch: 3, rock: 4, grass: 2 },
+    banks: 0.4,
+  },
+  sonora: {
+    wood: { "": 14, saguaro: 8, thorn: 6, agave: 5 },
+    edge: { saguaro: 6, thorn: 5, agave: 5 },
+    open: { saguaro: 13, thorn: 9, agave: 11, redrock: 5, tumble: 4 },
+    shore: { poplar: 4, thorn: 4, reeds: 2, "": 4 },
+    banks: 0.3,
+  },
+  mojave: {
+    wood: { "": 12, joshua: 8, tumble: 5, rock: 2 },
+    edge: { joshua: 6, tumble: 5 },
+    open: { joshua: 9, tumble: 12, rock: 5, redrock: 2, agave: 3, pine: 1 },
+    shore: { poplar: 4, reeds: 3, "": 5 },
+    banks: 0.3,
+  },
+  sierra: {
+    wood: { "": 10, pine: 42, oak: 20, agave: 7, thorn: 5, rock: 4 },
+    edge: { agave: 7, pine: 5, thorn: 5, rock: 3 },
+    open: { agave: 12, thorn: 7, saguaro: 4, tallgrass: 6, rock: 4, pine: 3 },
+    shore: { poplar: 3, palm: 3, reeds: 4 },
+    banks: 0.3,
+  },
+  amazon: {
+    wood: { jungle: 50, lush: 28, treefern: 14, palm: 4, log: 2 },
+    edge: { lush: 9, treefern: 10, palm: 3, tallgrass: 2 },
+    open: { treefern: 8, lush: 6, grass: 6, palm: 3, flowers: 1 },
+    shore: { lush: 8, treefern: 6, palm: 5, reeds: 3 },
+    banks: 0.8,
+    giants: { kapok: 44, "": 56 },
+    lone: { kapok: 7, "": 93 },
+  },
+  congo: {
+    wood: { jungle: 56, lush: 22, treefern: 14, log: 2 },
+    edge: { lush: 9, treefern: 9, tallgrass: 4 },
+    open: { tallgrass: 7, treefern: 6, lush: 5, grass: 4 },
+    shore: { lush: 7, palm: 6, papyrus: 6, treefern: 4 },
+    banks: 0.75,
+    giants: { kapok: 48, "": 52 },
+    lone: { kapok: 6, "": 94 },
+  },
+  indies: {
+    wood: { jungle: 46, lush: 26, treefern: 14, bamboo: 7, palm: 3, log: 1 },
+    edge: { treefern: 9, lush: 8, bamboo: 4, cocopalm: 3 },
+    open: { treefern: 7, cocopalm: 5, lush: 5, grass: 6, bamboo: 2 },
+    shore: { lush: 6, cocopalm: 6, treefern: 5, reeds: 3 },
+    banks: 0.7,
+    giants: { kapok: 34, "": 66 },
+    lone: { kapok: 5, "": 95 },
+  },
+  monsoon: {
+    wood: { teak: 44, lush: 18, bamboo: 16, palm: 6, treefern: 5 },
+    edge: { bamboo: 6, teak: 6, tallgrass: 6, palm: 3 },
+    open: { tallgrass: 8, palm: 7, teak: 5, grass: 5, bamboo: 2, termites: 1 },
+    shore: { cocopalm: 5, lush: 4, reeds: 7, bamboo: 3 },
+    banks: 0.5,
+  },
+  plain: {
+    wood: { "": 12, poplar: 14, willow: 6, oak: 6, grass: 5 },
+    edge: { poplar: 5, grass: 6 },
+    open: { grass: 9, poplar: 6, willow: 2, tallgrass: 4, flowers: 1 },
+    shore: { willow: 6, reeds: 8, poplar: 4 },
+    banks: 0.45,
+  },
+  savanna: {
+    wood: { "": 34, acacia: 36, thorn: 12, tallgrass: 20 },
+    edge: { acacia: 6, tallgrass: 12, thorn: 4 },
+    open: { tallgrass: 21, acacia: 11, thorn: 5, termites: 4, rock: 1 },
+    shore: { palm: 4, acacia: 5, papyrus: 5, lush: 3 },
+    banks: 0.55,
+    lone: { baobab: 5, "": 95 },
+  },
+  woodland: {
+    wood: { "": 22, teak: 30, acacia: 22, lush: 8, tallgrass: 14, termites: 3 },
+    edge: { acacia: 6, tallgrass: 12, termites: 2 },
+    open: { tallgrass: 18, acacia: 8, teak: 5, termites: 5 },
+    shore: { lush: 6, palm: 4, papyrus: 5, reeds: 2 },
+    banks: 0.55,
+    lone: { baobab: 7, "": 93 },
+  },
+  baobabs: {
+    wood: { "": 26, thorn: 18, acacia: 12, tallgrass: 14 },
+    edge: { thorn: 7, tallgrass: 9 },
+    open: { tallgrass: 15, thorn: 10, acacia: 5, termites: 2 },
+    shore: { palm: 5, reeds: 4, acacia: 3 },
+    banks: 0.4,
+    giants: { baobab: 60, "": 40 },
+    lone: { baobab: 30, "": 70 },
+  },
+  sahel: {
+    wood: { "": 20, acacia: 14, thorn: 10, tallgrass: 6 },
+    edge: { acacia: 5, thorn: 6, tallgrass: 4 },
+    open: { tallgrass: 12, thorn: 10, acacia: 9, rock: 2, tumble: 3 },
+    shore: { palm: 6, acacia: 4, papyrus: 4 },
+    banks: 0.5,
+  },
+  erg: {
+    wood: { dune: 6, "": 3 },
+    edge: { dune: 5, "": 3 },
+    open: { dune: 30, thorn: 1, tumble: 1 },
+    shore: { palm: 7, reeds: 3, "": 4 },
+    banks: 0.5,
+  },
+  desert: {
+    wood: { thorn: 3, rock: 3 },
+    edge: { thorn: 3, rock: 3 },
+    open: { rock: 8, limestone: 5, thorn: 5, tumble: 4, dune: 5, acacia: 1 },
+    shore: { palm: 5, thorn: 2, reeds: 2, "": 6 },
+    banks: 0.35,
+  },
+  oasis: {
+    wood: { palm: 74, olive: 8, grass: 8, reeds: 3 },
+    edge: { palm: 9, grass: 4, thorn: 2 },
+    open: { palm: 8, dune: 5, thorn: 3, grass: 3 },
+    shore: { palm: 9, reeds: 5 },
+    banks: 0.7,
+  },
+  riverside: {
+    wood: { palm: 44, acacia: 12, papyrus: 10, grass: 10 },
+    edge: { palm: 7, grass: 7, papyrus: 3 },
+    open: { palm: 8, grass: 9, tallgrass: 5, acacia: 3 },
+    shore: { palm: 8, papyrus: 9, reeds: 5 },
+    banks: 0.75,
+  },
+  mangrove: {
+    wood: { mangrove: 74, cocopalm: 6, reeds: 5 },
+    edge: { mangrove: 9, reeds: 5, cocopalm: 2 },
+    open: { reeds: 7, mangrove: 6, grass: 4, cocopalm: 2 },
+    shore: { mangrove: 12, reeds: 2 },
+    banks: 0.9,
+  },
+  swamp: {
+    wood: { willow: 34, oak: 12, cypress: 14, reeds: 14, palm: 6 },
+    edge: { reeds: 10, willow: 6, tallgrass: 3 },
+    open: { reeds: 11, tallgrass: 6, willow: 4, palm: 3 },
+    shore: { reeds: 9, willow: 6, mangrove: 1 },
+    banks: 0.75,
+  },
+  cerrado: {
+    wood: { "": 20, acacia: 22, teak: 18, lush: 8, tallgrass: 14, termites: 3 },
+    edge: { acacia: 6, tallgrass: 9, termites: 2 },
+    open: { tallgrass: 17, acacia: 9, termites: 5, palm: 3, flowers: 2 },
+    shore: { palm: 7, lush: 6, treefern: 3 },
+    banks: 0.6,
+  },
+  caatinga: {
+    wood: { "": 14, thorn: 12, acacia: 10, agave: 4 },
+    edge: { thorn: 6, agave: 3 },
+    open: { thorn: 14, agave: 8, acacia: 7, tallgrass: 7, redrock: 3 },
+    shore: { palm: 6, acacia: 3, reeds: 3 },
+    banks: 0.4,
+  },
+  pampas: {
+    wood: { "": 8, willow: 9, gum: 6, tallgrass: 6 },
+    edge: { tallgrass: 9, willow: 2 },
+    open: { tallgrass: 19, grass: 7, flowers: 3, thorn: 1 },
+    shore: { willow: 6, reeds: 8 },
+    banks: 0.45,
+  },
+  araucarias: {
+    wood: { araucaria: 52, lush: 12, treefern: 14, beech: 6, log: 1 },
+    edge: { treefern: 6, araucaria: 6, tallgrass: 4 },
+    open: { grass: 7, araucaria: 6, tallgrass: 5, flowers: 2 },
+    shore: { treefern: 5, araucaria: 4, reeds: 4 },
+    banks: 0.5,
+  },
+  patagonia: {
+    wood: { "": 6, tumble: 5, cushion: 3 },
+    edge: { tumble: 5, cushion: 3 },
+    open: { tallgrass: 9, tumble: 9, cushion: 6, thorn: 3, rock: 4 },
+    shore: { poplar: 3, reeds: 3, "": 5 },
+    banks: 0.3,
+  },
+  valdivia: {
+    wood: { beech: 46, araucaria: 14, treefern: 16, cypress: 8, log: 3 },
+    edge: { treefern: 7, beech: 5, rock: 3, fern: 4 },
+    open: { fern: 5, beech: 4, rock: 4, treefern: 3, flowers: 2 },
+    shore: { beech: 5, treefern: 4, rock: 3 },
+    banks: 0.6,
+  },
+  puna: {
+    wood: { "": 6, cushion: 4, tallgrass: 4 },
+    edge: { cushion: 4, tallgrass: 4 },
+    open: { tallgrass: 11, cushion: 9, rock: 6, agave: 1 },
+    shore: { reeds: 5, grass: 5, cushion: 2 },
+    banks: 0.4,
+  },
+  outback: {
+    wood: { "": 12, gum: 10, thorn: 5 },
+    edge: { gum: 3, tallgrass: 5 },
+    open: {
+      tallgrass: 13,
+      thorn: 8,
+      redrock: 6,
+      tumble: 5,
+      gum: 5,
+      termites: 2,
+    },
+    shore: { gum: 8, reeds: 2, tallgrass: 3 },
+    banks: 0.5,
+    lone: { baobab: 0.6, "": 99 },
+  },
+  eucalypts: {
+    wood: { gum: 70, treefern: 12, acacia: 7, fern: 4, log: 2 },
+    edge: { gum: 8, acacia: 3, fern: 4, tallgrass: 3 },
+    open: { gum: 7, tallgrass: 6, acacia: 3, fern: 2, rock: 2 },
+    shore: { gum: 6, treefern: 4, reeds: 4 },
+    banks: 0.5,
+  },
+  zealand: {
+    wood: { treefern: 30, beech: 40, fir: 12, fern: 8, log: 2 },
+    edge: { treefern: 8, fern: 5, beech: 4, tallgrass: 2 },
+    open: { grass: 8, treefern: 5, tallgrass: 4, fern: 3, rock: 2 },
+    shore: { treefern: 6, beech: 3, reeds: 4 },
+    banks: 0.6,
+  },
+  japan: {
+    wood: { maple: 32, pine: 26, cherry: 12, bamboo: 9, fir: 10, fern: 4 },
+    edge: { cherry: 8, maple: 5, bamboo: 3, fern: 4 },
+    open: { cherry: 7, pine: 4, grass: 6, maple: 3, rock: 2 },
+    shore: { pine: 6, cherry: 4, reeds: 4 },
+    banks: 0.45,
+  },
+  bamboo: {
+    wood: { bamboo: 60, treefern: 9, pine: 10, maple: 7, rock: 2 },
+    edge: { bamboo: 9, fern: 5, pine: 2 },
+    open: { bamboo: 7, grass: 6, pine: 3, fern: 3, limestone: 2 },
+    shore: { bamboo: 7, willow: 3, reeds: 4 },
+    banks: 0.6,
+  },
+  china: {
+    wood: { pine: 34, maple: 22, oak: 16, poplar: 7, bamboo: 4, fern: 4 },
+    edge: { pine: 5, maple: 4, grass: 5, fern: 3 },
+    open: { grass: 8, pine: 5, poplar: 3, rock: 3, cherry: 2 },
+    shore: { willow: 8, reeds: 5, poplar: 3 },
+    banks: 0.45,
+  },
+  saxaul: {
+    wood: { "": 8, thorn: 6, tumble: 4 },
+    edge: { thorn: 5, tumble: 4 },
+    open: { thorn: 10, tumble: 11, rock: 5, dune: 3, tallgrass: 4 },
+    shore: { poplar: 6, reeds: 5, "": 4 },
+    banks: 0.45,
+  },
+  fynbos: {
+    wood: { "": 8, stonepine: 8, maquis: 8, heather: 4 },
+    edge: { heather: 8, maquis: 6 },
+    open: { heather: 14, maquis: 9, flowers: 7, rock: 3, agave: 2 },
+    shore: { reeds: 5, maquis: 4, stonepine: 2 },
+    banks: 0.4,
+  },
+  dragons: {
+    wood: { "": 12, dragon: 26, maquis: 8, agave: 5, rock: 2 },
+    edge: { dragon: 6, agave: 5, maquis: 4 },
+    open: { dragon: 11, agave: 8, thorn: 4, limestone: 4, palm: 2 },
+    shore: { palm: 5, agave: 3 },
+    banks: 0.4,
+  },
+  cedars: {
+    wood: { "": 6, fir: 26, pine: 22, holm: 14, maquis: 12, limestone: 6 },
+    edge: { maquis: 7, pine: 5, limestone: 4 },
+    open: { limestone: 7, maquis: 7, olive: 4, pine: 4, flowers: 2 },
+    shore: { poplar: 5, reeds: 4, maquis: 2 },
+    banks: 0.35,
+    giants: { cedar: 62, "": 38 },
+    lone: { cedar: 10, "": 90 },
+  },
+  palmcoast: {
+    wood: { "": 10, cocopalm: 40, lush: 20, treefern: 10, palm: 6, grass: 5 },
+    edge: { cocopalm: 9, grass: 4, treefern: 3 },
+    open: { cocopalm: 10, grass: 5, tallgrass: 4, lush: 2 },
+    shore: { cocopalm: 12, "": 5 },
+    banks: 0.6,
+  },
+  iceland: {
+    wood: { "": 8, birch: 8, cushion: 6, basalt: 3 },
+    edge: { cushion: 6, basalt: 4, birch: 2 },
+    open: { basalt: 9, cushion: 9, grass: 5, flowers: 2, heather: 3 },
+    shore: { grass: 4, basalt: 4, cushion: 3 },
+    banks: 0.3,
+  },
+};

@@ -58,5 +58,6 @@ export function privateGameDefaults(): GameConfig {
     winThresholdTenths: SOLO_WIN_THRESHOLD_TENTHS,
     overtime: { enabled: true, startMinutes: SOLO_FINALE_MINUTE },
     worldEvents: false,
+    seasons: true,
   };
 }

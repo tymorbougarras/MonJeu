@@ -9,32 +9,40 @@
 import type { MemorialVisual, WonderVisual } from "../../types";
 import { EMP_DARK, EMP_RELIGHT, EMP_SPARK } from "../effects/empTimes";
 import type { Shown } from "../influence/InfluenceBoard";
+import type { Scar } from "../traces/WarScars";
 import { dice } from "./Dice";
 import { Estate } from "./Estate";
 import { Influences } from "./Influences";
 import { Landmarks } from "./Landmarks";
 import { Memorials } from "./Memorials";
 import { material } from "./Paints";
-import { PX, picture } from "./PlaceAtlas";
+import { brokenOf, PX, picture } from "./PlaceAtlas";
 import {
   type Bundle,
   bundleOf,
   type Claim,
   Claims,
+  Dress,
   Ground,
+  grown,
+  Harm,
   Held,
+  isLandmark,
   type Land,
   type Patch,
   type Place,
   type Rank,
   type Site,
   type Span,
+  Spare,
   type Stage,
+  type Standing,
   State,
   spotOf,
   type Thing,
 } from "./Plan";
 import { PowerLines } from "./PowerLines";
+import { Ravages } from "./Ravages";
 import { middleOf, Roads, ROADS_FROM_ZOOM } from "./Roads";
 import { STYLES } from "./Styles";
 import { heartSeed, Town } from "./Town";
@@ -58,6 +66,21 @@ const MOURNING = 35;
 /** How long the ruins of a building stay. */
 const RUINS = 45;
 const AGAIN = 12;
+/** How long what is left of houses stays where nobody builds, seconds, and
+ *  half as long again by chance; and how many of them leave only dust. */
+const REMAIN = 240;
+const FLAT = 0.35;
+/** Bundles of what is left belong to no building any more. */
+const REMAINS = -1;
+/** The houses in view are looked at again this often, seconds, from the zoom
+ *  on that shows any. */
+const WEATHER = 1;
+const HOUSES_FROM_ZOOM = 1.3;
+/** Threads of smoke over ruins: so many at once at most, only close by, and
+ *  only so long after the last shot, seconds. */
+const WISPS = 3;
+const WISPS_FROM_ZOOM = 3;
+const HOT = 12;
 /** A view that stays still is looked over again after this, seconds. */
 const LOOK_AGAIN = 0.25;
 const CITY = "City";
@@ -79,11 +102,15 @@ interface Known {
   /** Holds the ground it stands on, laid out or not. */
   ground: Bundle;
   place: Place | null;
+  /** When it was first there. */
+  founded: number;
   /** When it last changed: what it builds is as old as that. */
   since: number;
   /** To be tended, not before then. */
   due: number;
   pride: string;
+  /** One of its houses at least is not whole. */
+  harmed: boolean;
 }
 
 /** A light that is about to go on or off. */
@@ -112,6 +139,10 @@ export interface Bounds {
 
 export class PlaceMap implements Stage, Wilderness {
   readonly claims = new Claims();
+  /** What grows (nature/Flora.ts); null on a map that is not the Earth. */
+  woods: { wooded(x: number, y: number): boolean } | null = null;
+  /** What war has done where: kept when the map is drawn anew. */
+  ravages: Ravages;
   private readonly squares = new Map<number, Square>();
   private readonly known = new Map<number, Known>();
   /** The places to be tended, and the same by square. */
@@ -128,6 +159,13 @@ export class PlaceMap implements Stage, Wilderness {
   /** The cities, by square. */
   private readonly towns = new Map<number, Site[]>();
   private flips: Flip[] = [];
+  /** What is left of houses, and until when. */
+  private remains: { bundle: Bundle; until: number }[] = [];
+  /** The ruins that smoke. */
+  private wisps: { ruin: Thing; bundle: Bundle }[] = [];
+  private weatherAt = -Infinity;
+  /** Seconds of the game. */
+  private clock = 0;
   private synced = false;
   /** What the place being tended counts its delays from. */
   private base = LONG_AGO;
@@ -151,6 +189,7 @@ export class PlaceMap implements Stage, Wilderness {
   ) {
     this.wide = Math.ceil(mapW / SQUARE);
     this.tall = Math.ceil(mapH / SQUARE);
+    this.ravages = new Ravages(mapW, mapH);
     this.wild = new Wild(this, mapW, mapH, LONG_AGO);
     this.roads = new Roads(this, mapW, mapH, LONG_AGO);
     this.lines = new PowerLines(this, LONG_AGO);
@@ -175,9 +214,11 @@ export class PlaceMap implements Stage, Wilderness {
           site,
           ground: this.settle(site, now),
           place: null,
+          founded: now,
           since: now,
           due: 0,
           pride: "",
+          harmed: false,
         });
         this.wants(site);
         fresh = true;
@@ -274,26 +315,35 @@ export class PlaceMap implements Stage, Wilderness {
     return this.known.values();
   }
 
-  /** Ten a second. */
-  tick(tick: number): void {
+  /** Ten a second, with the ground that is fought over. */
+  tick(tick: number, torn: Iterable<Scar> = []): void {
+    this.clock = tick / 10;
+    this.ravages.tick(tick, torn);
     // From too far to see them too, or they pile up until somebody looks.
     if (this.flips.length > 0) this.flip(this.now());
+    this.clearRemains();
     this.influences.tick(tick / 10);
     this.wild.tick(tick / 10);
     this.roads.tick(tick / 10);
     this.lines.tick(tick / 10);
   }
 
-  /** A tile changed hands: on nobody's land, all that stood there burnt. */
-  taken(x: number, y: number): void {
+  /** A tile that was `from`'s changed hands: on nobody's land, all that stood
+   *  there burnt. */
+  taken(x: number, y: number, from = 0): void {
+    const to = this.land.ownerAt(x, y);
+    this.ravages.taken(x, y, from, to, this.land);
     this.wild.taken(x, y, this.now);
-    if (this.land.ownerAt(x, y) !== 0) return;
+    if (to !== 0) return;
     if (!this.synced || this.claims.empty) return;
     const tile = { x: x * PX, y: y * PX, w: PX, h: PX };
     for (const { bundle, held } of this.claims.hits(tile)) {
       if (held === Held.Core || !bundle.standing) continue;
+      if (bundle.site === REMAINS) continue;
       this.base = this.now();
-      this.raze(bundle, dice(x, y) * 0.6);
+      const delay = dice(x, y) * 0.6;
+      this.raze(bundle, delay);
+      this.leave(bundle, delay);
       this.again(bundle.site, MOURNING);
     }
   }
@@ -432,9 +482,11 @@ export class PlaceMap implements Stage, Wilderness {
       const seed = Math.floor(
         dice(site.id, b.claims.length, b.things[0]?.x) * 256,
       );
-      this.raze(b, b.main ? 0 : dice(seed, 3) * 5);
-      if (b.things.length === 0 || (!b.main && dice(seed, 5) < 0.55)) continue;
-      const left = bundleOf(-1);
+      const delay = b.main ? 0 : dice(seed, 3) * 5;
+      this.raze(b, delay);
+      if (b.things.length === 0 || (!b.main && this.leave(b, delay))) continue;
+      if (!b.main && dice(seed, 5) < 0.55) continue;
+      const left = bundleOf(REMAINS);
       for (const p of b.patches) {
         left.patches.push({
           ...p,
@@ -456,6 +508,242 @@ export class PlaceMap implements Stage, Wilderness {
     }
   }
 
+  /**
+   * What is left of the houses of a bundle that is no more: most of them stand
+   * in ruins for some minutes, on nobody's land too, until somebody builds
+   * there. False when it had none.
+   */
+  private leave({ things }: Bundle, delay: number): boolean {
+    const left = bundleOf(REMAINS);
+    for (const t of things) {
+      const ruin = brokenOf(t.whole ?? t.picture)[Harm.Ruin - 1];
+      if (ruin === undefined) continue;
+      const [w, d] = ruin.plot;
+      const foot = { x: t.x - w / 2, y: t.y - d, w, h: d };
+      left.claims.push({ ...foot, held: Held.Wild, bundle: left });
+      left.patches.push({ ...dustOf(t), wild: true });
+      if (dice(t.x, t.y, 19) < FLAT) continue;
+      left.things.push({
+        ...t,
+        picture: ruin,
+        whole: undefined,
+        harm: undefined,
+        dust: undefined,
+        wild: true,
+        gone: 0,
+      });
+    }
+    if (left.claims.length === 0) return false;
+    this.raise(left, delay);
+    const { x, y } = left.claims[0];
+    const until = this.now() + REMAIN * (1 + dice(x, y, 20) / 2);
+    this.remains.push({ bundle: left, until });
+    return true;
+  }
+
+  private clearRemains(): void {
+    const { remains } = this;
+    if (remains.length === 0) return;
+    const now = this.now();
+    let n = 0;
+    for (const one of remains) {
+      if (one.bundle.standing && one.until > now) {
+        remains[n++] = one;
+        continue;
+      }
+      this.base = now;
+      this.raze(one.bundle, 0);
+    }
+    remains.length = n;
+  }
+
+  // --------------------------------------------------------------- the houses
+
+  unsafe(x: number, y: number, luck: number): boolean {
+    return this.ravages.unsafe(Math.floor(x / PX), Math.floor(y / PX), luck);
+  }
+
+  /** What war and peace have made of its houses by now (Ravages.ts). */
+  weather(bundle: Bundle): void {
+    if (this.works(bundle)) return;
+    const now = this.now();
+    // Before our eyes, or while nobody was looking?
+    const seen = now - bundle.looked < 5 * WEATHER;
+    bundle.looked = now;
+    bundle.harmed = false;
+    for (const t of bundle.things) {
+      const whole = t.whole ?? t.picture;
+      const states = brokenOf(whole);
+      if (states.length === 0) continue;
+      const x = Math.floor(t.x / PX);
+      const y = Math.floor((t.y - 1) / PX);
+      const luck = dice(t.x, t.y, 17);
+      const { since } = bundle;
+      const harm = this.ravages.of(x, y, luck, since, whole.rise);
+      if (harm !== Harm.None) bundle.harmed = true;
+      if (harm !== (t.harm ?? Harm.None)) {
+        t.whole = whole;
+        this.change(bundle, t, harm, seen);
+      }
+      if (harm === Harm.Ruin && this.wisps.length < WISPS) this.smokes(t);
+    }
+  }
+
+  /**
+   * What stands foremost at that point of the map (tiles, and parts of them),
+   * of all that is `shown`. Its picture is what counts, not its ground.
+   */
+  standingAt(
+    x: number,
+    y: number,
+    shown: (t: Thing) => boolean,
+  ): Standing | null {
+    const [px, py] = [x * PX, y * PX];
+    const near = { minX: x - 12, maxX: x + 12, minY: y - 2, maxY: y + 24 };
+    let found: Thing | null = null;
+    let front = -Infinity;
+    for (const [, s] of this.inside(near)) {
+      for (const t of s.things) {
+        const [, , w, h] = t.picture.at;
+        const [left, top] = [t.x - t.picture.foot[0], t.y - t.picture.foot[1]];
+        if (px < left || px >= left + w || py < top || py >= top + h) continue;
+        // What wanders is never where it is noted.
+        if (t.gone !== 0 || t.roam || t.rare || !shown(t)) continue;
+        const depth = t.y - (t.behind ?? 0);
+        if (depth < front) continue;
+        front = depth;
+        found = t;
+      }
+    }
+    return found && this.told(found);
+  }
+
+  /** Null for what nobody can say anything of. */
+  private told(t: Thing): Standing | null {
+    const whole = t.whole ?? t.picture;
+    const [tx, ty] = [Math.floor(t.x / PX), Math.floor((t.y - 1) / PX)];
+    const claims = this.claims.hits({ x: t.x - 1, y: t.y - 3, w: 2, h: 3 });
+    // The heart of a building has its ground held for it by another.
+    const claim =
+      claims.find((c) => c.bundle.things.includes(t)) ??
+      claims.find((c) => c.held === Held.Core && !isLandmark(c));
+    const bundle = claim?.bundle ?? null;
+    const site = bundle && this.known.has(bundle.site) ? bundle.site : -1;
+    const out: Standing = {
+      what: site < 0 ? "wild" : "building",
+      ...{ picture: whole.name, site, style: t.style },
+      ...{ harm: "none", back: null },
+    };
+    if (whole.name === "battlestone") return { ...out, what: "memorial" };
+    if (claim === undefined || bundle === null) return t.wild ? out : null;
+    if (isLandmark(claim)) return { ...out, what: "wonder" };
+    if (bundle.site === REMAINS) {
+      const picture = whole.name.split("~")[0];
+      return { ...out, what: "house", picture, harm: "ruined" };
+    }
+    if (site < 0) out.kind = this.wild.kindOf(bundle, tx, ty);
+    const house = brokenOf(whole).length > 0 && !this.works(bundle, t);
+    if (!house) return out;
+    const luck = dice(t.x, t.y, 17);
+    const { since } = bundle;
+    const told = this.ravages.told(tx, ty, luck, since, whole.rise);
+    out.what = "house";
+    out.harm = (["none", "damaged", "ruined", "rebuilding"] as const)[
+      told.harm
+    ];
+    out.back = told.back;
+    if (told.last !== null) out.since = told.last;
+    if (told.why !== null) out.why = told.why;
+    return out;
+  }
+
+  /** The game itself built it: it works, and has to look like it. */
+  private works(bundle: Bundle, t: Thing | null = null): boolean {
+    if (bundle.main || (t !== null && !bundle.things.includes(t))) return true;
+    const site = this.known.get(bundle.site)?.site;
+    return site !== undefined && site.type !== CITY;
+  }
+
+  private change(b: Bundle, t: Thing, harm: Harm, seen: boolean): void {
+    const now = this.now();
+    if (seen && (harm === Harm.Ruin || t.harm === Harm.Ruin)) {
+      // It comes down, or its ruin makes way for the works.
+      const old = { ...t };
+      this.squareAt(t.x, t.y).things.push(old);
+      this.mark(old, t.x, t.y, now || 0.001);
+      t.born = now;
+    }
+    t.picture = harm === Harm.None ? t.whole! : brokenOf(t.whole!)[harm - 1];
+    t.harm = harm;
+    this.touch(t);
+    if (harm === Harm.Ruin && t.dust === undefined) {
+      const dust = dustOf(t);
+      dust.born = seen ? now : LONG_AGO;
+      t.dust = dust;
+      b.patches.push(dust);
+      this.squareAt(t.x, t.y).patches.push(dust);
+    } else if (harm !== Harm.Ruin && t.dust !== undefined) {
+      b.patches.splice(b.patches.indexOf(t.dust), 1);
+      this.mark(t.dust, t.x, t.y, now || 0.001);
+      t.dust = undefined;
+    }
+  }
+
+  /** The houses of the towns in view. */
+  private weatherTowns(view: Bounds): void {
+    const minX = view.minX - REACH;
+    const minY = view.minY - REACH;
+    const maxX = view.maxX + REACH;
+    const maxY = view.maxY + REACH;
+    this.wisps = this.wisps.filter(({ ruin, bundle }) => {
+      const stays = this.burns(ruin);
+      this.base = this.now();
+      if (!stays) this.raze(bundle, 0);
+      return stays;
+    });
+    for (const key of this.keysIn(minX, minY, maxX, maxY)) {
+      for (const { id, x, y } of this.towns.get(key) ?? []) {
+        const known = this.known.get(id);
+        if (known === undefined || known.place === null) continue;
+        const [w, h] = [REACH, REACH];
+        const quiet = this.ravages.quiet(x - w, y - h, x + w, y + h);
+        if (quiet && !known.harmed) continue;
+        known.harmed = false;
+        for (const b of known.place.bundles()) {
+          this.weather(b);
+          known.harmed ||= b.harmed;
+        }
+      }
+    }
+  }
+
+  private smokes(ruin: Thing): void {
+    const { x, y } = ruin;
+    if (this.looked.zoom < WISPS_FROM_ZOOM || dice(x, y, 23) < 0.6) return;
+    if (!this.burns(ruin) || this.wisps.some((w) => w.ruin === ruin)) return;
+    const bundle = bundleOf(REMAINS);
+    bundle.things.push({
+      ...ruin,
+      ...{ picture: picture("wisp"), whole: undefined, harm: undefined },
+      ...{ dust: undefined, behind: -1, least: WISPS_FROM_ZOOM },
+      ...{ spare: Spare.Early, wild: true, gone: 0 },
+    });
+    this.base = this.now();
+    this.raise(bundle, 1);
+    this.wisps.push({ ruin, bundle });
+  }
+
+  /** There is war there, and somebody close by to see it. */
+  private burns({ x, y, gone, harm }: Thing): boolean {
+    const { looked: v } = this;
+    const [tx, ty] = [Math.floor(x / PX), Math.floor((y - 1) / PX)];
+    if (gone !== 0 || harm !== Harm.Ruin || v.zoom < WISPS_FROM_ZOOM) {
+      return false;
+    }
+    if (tx < v.minX || tx > v.maxX || ty < v.minY || ty > v.maxY) return false;
+    return this.ravages.calm(tx, ty) < HOT;
+  }
+
   // ---------------------------------------------------------------- the wild
 
   put(bundle: Bundle, born: number): void {
@@ -466,6 +754,10 @@ export class PlaceMap implements Stage, Wilderness {
   clear(bundle: Bundle, gone: number): void {
     this.base = gone;
     this.raze(bundle, 0);
+  }
+
+  wooded(x: number, y: number): boolean {
+    return this.woods?.wooded(x, y) ?? false;
   }
 
   townNear(x: number, y: number, owner: number, within: number): boolean {
@@ -508,6 +800,7 @@ export class PlaceMap implements Stage, Wilderness {
     const born = this.base + delay;
     const off = this.known.get(bundle.site)?.site.off === true;
     bundle.standing = true;
+    bundle.since = born < 0 ? -Infinity : this.clock - (this.now() - born);
     for (const claim of bundle.claims) this.claims.add(claim);
     for (const t of bundle.things) {
       t.born = born;
@@ -526,6 +819,7 @@ export class PlaceMap implements Stage, Wilderness {
       this.squareAt(x, y).spans.push(s);
       this.touch({ x, y });
     }
+    this.weather(bundle);
   }
 
   raze(bundle: Bundle, delay: number): void {
@@ -597,6 +891,10 @@ export class PlaceMap implements Stage, Wilderness {
   ): void {
     const now = this.now();
     if (this.flips.length > 0) this.flip(now);
+    if (now >= this.weatherAt && zoom >= HOUSES_FROM_ZOOM) {
+      this.weatherAt = now + WEATHER;
+      this.weatherTowns(view);
+    }
     // Nothing else in it is due to the tenth: a still view can wait its turn.
     const moved = this.moved(view, zoom);
     if (now < this.lookAt && !moved) return;
@@ -652,7 +950,8 @@ export class PlaceMap implements Stage, Wilderness {
           continue;
         }
         this.tended(known.site);
-        this.base = known.since;
+        // Whatever has become of it since, nobody saw its houses go up.
+        this.base = known.place === null ? known.founded : known.since;
         this.tend(known, now);
         if (performance.now() > until) {
           this.nextDue = -Infinity;
@@ -819,4 +1118,24 @@ export class PlaceMap implements Stage, Wilderness {
     s.version++;
     this.edits++;
   }
+}
+
+/** The dust a ruin lies in, a little wider than the house was. */
+function dustOf({ x, y, picture: p, seed, style, wild, spare }: Thing): Patch {
+  const [w, d] = p.plot;
+  return {
+    ...grown({ x: x - w / 2, y: y - d, w, h: d }, 5),
+    kind: Ground.Rubble,
+    material: material("soil"),
+    wide: 0,
+    dress: Dress.Plain,
+    only: 0,
+    seed,
+    style,
+    least: 1.8,
+    born: 0,
+    gone: 0,
+    wild,
+    spare,
+  };
 }

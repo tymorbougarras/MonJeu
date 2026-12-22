@@ -354,26 +354,21 @@ export class UserSettingModal extends BaseModal {
       window.dispatchEvent(
         new CustomEvent("show-message", {
           detail: {
-            message: html`
-              <of-icon
-                name="warning"
-                class="h-6 w-6 text-red-500 mr-2"
-              ></of-icon>
-              <span class="font-medium">
-                ${(() => {
-                  const placeholder = "__KEY__";
-                  const message = translateText(
-                    "user_setting.keybind_conflict_error",
-                    { key: placeholder },
-                  );
-                  const [prefix, suffix] = message.split(placeholder);
-                  return html`${prefix}<span
-                      class="font-mono font-bold bg-white/10 px-1.5 py-0.5 rounded text-red-200 mx-1 border border-white/10"
-                      >${displayKey}</span
-                    >${suffix || ""}`;
-                })()}
-              </span>
-            `,
+            // The toast has its own warning icon; the key looks as it does on
+            // the cards of the game.
+            message: html`<span>
+              ${(() => {
+                const placeholder = "__KEY__";
+                const message = translateText(
+                  "user_setting.keybind_conflict_error",
+                  { key: placeholder },
+                );
+                const [prefix, suffix] = message.split(placeholder);
+                return html`${prefix}<kbd class="da-key" translate="no"
+                    >${displayKey}</kbd
+                  >${suffix || ""}`;
+              })()}
+            </span>`,
             color: "red",
             duration: 3000,
           },
