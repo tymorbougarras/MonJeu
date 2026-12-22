@@ -5209,6 +5209,7 @@
       "repair": "Carrier under repair",
       "salvo": "{count, plural, one {# submarine ready} other {# submarines ready}}",
       "ships": "{count, plural, one {# ship} other {# ships}}",
+      "threat": "Threat: {name}",
       "two_missiles": "2 silos, or one at level 2",
       "under_way": "Already under way"
     },

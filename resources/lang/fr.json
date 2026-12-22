@@ -4647,6 +4647,7 @@
       "off": "{unit} hors service : {seconds} s",
       "needs": "Il faut : {unit}",
       "opens": "{unit} : dès {time}",
+      "threat": "Menace : {name}",
       "two_missiles": "2 silos, ou un de niveau 2"
     },
     "aim": {
