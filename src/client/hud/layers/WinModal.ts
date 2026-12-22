@@ -114,7 +114,7 @@ import { StoreTracker } from "../../StoreTracking";
 import { FrameCountryEvent } from "../../TransformHandler";
 import { SendWinnerEvent } from "../../Transport";
 import { UserSettings } from "../../UserSettings";
-import { shareGame } from "../../utilities/ShareGame";
+import { isShareable, shareGame } from "../../utilities/ShareGame";
 import { GameView, PlayerView } from "../../view";
 import { endScreenStats, type EndScreenStats } from "../EndScreenStats";
 import { HUD_BUTTON_MAIN, HUD_BUTTON_QUIET } from "../HudModal";
@@ -491,7 +491,7 @@ export class WinModal extends LitElement implements Controller {
                 : null
             }
             ${
-              this.game?.resumedFromSave?.()
+              this.game?.resumedFromSave?.() || !isShareable(this.game)
                 ? null
                 : html`<button
                     type="button"
