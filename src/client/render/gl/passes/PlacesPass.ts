@@ -13,6 +13,7 @@ import { BRIGHTEST, DIMMEST } from "../countries/Fortunes";
 import { CELL } from "../effects/FrontLines";
 import {
   type InfluenceBoard,
+  type Shown,
   withInfluence,
 } from "../influence/InfluenceBoard";
 import { HEM } from "../places/Estate";
@@ -355,6 +356,11 @@ export class PlacesPass {
     this.map.setMemorials(stones);
   }
 
+  setInfluences(list: readonly Shown[]): void {
+    this.map.setInfluences(list);
+  }
+
+  /** The wonders of the world, with who has each. */
   setWonders(wonders: readonly WonderVisual[]): void {
     this.map.setWonders(wonders);
   }

@@ -22,7 +22,7 @@ import {
   STRUCTURES_EFFECT_BLOCK,
 } from "../utils/ColorUtils";
 import { createProgram, shaderSrc } from "../utils/GlUtils";
-import { hasOutage, Ring, ringOf } from "./StructureRings";
+import { hasOutage, Ring, ringOf, Under } from "./StructureRings";
 import {
   ATLAS_COLS,
   atlasColumns,
@@ -130,6 +130,7 @@ export class StructurePass {
         ATLAS_COLS,
         OUTAGE: Ring.Outage,
         POWER_CUT: Ring.PowerCut,
+        CLOSED: Ring.Closed,
       }),
       shaderSrc(structureFragSrc, {
         PALETTE_SIZE: getPaletteSize(),
@@ -274,11 +275,11 @@ export class StructurePass {
     this.hoverOwner = ownerID;
   }
 
-  /** Countries that are off as a whole: no ring on each of their buildings. */
-  setPower(withoutPower: (country: number, tick: number) => boolean): void {
-    this.withoutPower = withoutPower;
+  /** What each country is under as a whole: its tokens tell it together. */
+  setUnder(under: (country: number, tick: number) => Under): void {
+    this.under = under;
   }
-  private withoutPower = (_country: number, _tick: number) => false;
+  private under = (_country: number, _tick: number) => Under.Nothing;
 
   /** Which building each place in the buffer holds. */
   private ids: number[] = [];
@@ -403,8 +404,8 @@ export class StructurePass {
       start !== null && end !== null && end > start && tick < end;
     d[off + 2] =
       converting && unit.lastOwnerID !== null ? unit.lastOwnerID : unit.ownerID;
-    const countryOff = this.withoutPower(unit.ownerID, tick);
-    d[off + 3] = ringOf(unit, tick, this.config, countryOff);
+    const under = this.under(unit.ownerID, tick);
+    d[off + 3] = ringOf(unit, tick, this.config, under);
     d[off + 5] = converting
       ? 2 + Math.min(0.999, Math.max(0, (tick - start) / (end - start)))
       : unit.markedForDeletion !== false
