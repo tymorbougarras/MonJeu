@@ -38,6 +38,8 @@ export const RUNAWAY_NUKE_FUND_SHARE: Record<Difficulty, number> = {
 /** The goal that stands for bombs in general, saved up for by NationStructureBehavior. */
 const BOMBS = UnitType.AtomBomb;
 const BOMBS_WEIGHT = 2;
+/** Until its first silo stands, bombs come first: rich nations have so many other goals that they'd get none. */
+const FIRST_SILO_WEIGHT = 8;
 
 /** Ticks after which a nation thinks again about what it saves for. */
 const GOAL_TICKS = 10 * 600;
@@ -159,7 +161,11 @@ export class NationSavings implements NukeFund {
       this.goalType = null;
       return 0n;
     }
-    if (bombsSoon) goals.push({ type: BOMBS, price: 0n, weight: BOMBS_WEIGHT });
+    if (bombsSoon) {
+      const armed = this.player.unitsOwned(UnitType.MissileSilo) > 0;
+      const weight = armed ? BOMBS_WEIGHT : FIRST_SILO_WEIGHT;
+      goals.push({ type: BOMBS, price: 0n, weight });
+    }
     const now = this.game.ticks();
     const held = goals.find((g) => g.type === this.goalType);
     if (held !== undefined && now - this.goalSince < GOAL_TICKS) {

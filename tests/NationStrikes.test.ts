@@ -215,3 +215,19 @@ test("nations only save up for what they can use and pay for soon", async () => 
     UnitType.Bomber,
   ]);
 });
+
+test("on Easy, only the biggest nations save up for carriers and submarines", async () => {
+  await start(Difficulty.Easy);
+  nation.buildUnit(UnitType.Port, landOf(nation, 2040, 648, true), {});
+  const ships = [UnitType.AircraftCarrier, UnitType.Submarine];
+  expect(navalGoals(game, nation).map((g) => g.type)).toEqual(ships);
+  const bigger = {
+    type: () => PlayerType.Nation,
+    numTilesOwned: () => nation.numTilesOwned() + 1,
+  } as Player;
+  const players = vi.spyOn(game, "players");
+  players.mockReturnValue([nation, ...new Array<Player>(4).fill(bigger)]);
+  expect(navalGoals(game, nation).map((g) => g.type)).toEqual(ships);
+  players.mockReturnValue([nation, ...new Array<Player>(5).fill(bigger)]);
+  expect(navalGoals(game, nation)).toEqual([]);
+});

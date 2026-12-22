@@ -125,6 +125,28 @@ describe("What nations save up for", () => {
     );
   });
 
+  it("goes for bombs first until its first silo stands", async () => {
+    const { game, nation, savings } = await start(Difficulty.Impossible, [
+      { ...carrier, weight: 2 },
+      { ...submarine, weight: 2 },
+    ]);
+    const ticks = vi.spyOn(game, "ticks");
+    let now = 0;
+    const bombs = () => {
+      let n = 0;
+      for (let i = 0; i < 100; i++) {
+        ticks.mockReturnValue((now += 6000));
+        savings.update(0n, true);
+        if (savings.goal() === UnitType.AtomBomb) n++;
+      }
+      return n;
+    };
+    // 8 to 4 without a silo, then 2 to 4.
+    expect(bombs()).toBeGreaterThan(50);
+    nation.buildUnit(UnitType.MissileSilo, game.ref(20, 20), {});
+    expect(bombs()).toBeLessThan(50);
+  });
+
   it("puts a runaway leader first", async () => {
     const { nation, savings } = await start(Difficulty.Hard, [carrier]);
     nation.addGold(1_000_000n);

@@ -197,6 +197,9 @@ const MAX_MISSILE_SILOS = 3;
 /** One more missile silo level per this much starting nuke reserve */
 const NUKE_RESERVE_PER_EXTRA_SILO = 25_000_000n;
 
+/** How much longer a nation waits for its first silo and a bomb to go with it. */
+const FIRST_SILO_PATIENCE = 1.5;
+
 /** Bombs a nation saves up for, by the size of its income (see saveUpGoal) */
 const SAVE_UP_HYDROGEN_BOMBS: readonly bigint[] = [5n, 3n, 1n];
 const SAVE_UP_ATOM_BOMBS: readonly bigint[] = [20n, 3n, 1n];
@@ -1091,7 +1094,17 @@ export class NationStructureBehavior implements NukeFund {
     // The biggest stockpile our income alone pays for in good time: a country
     // of the middle of the table saves up for an atom bomb, a great one for
     // more. Not by the gold we have: each goal met would call for the next.
-    const goal = goals.find(payable);
+    const smallest = goals[goals.length - 1];
+    const goal =
+      goals.find(payable) ??
+      // A first silo and its bomb are worth a longer wait.
+      (silo > 0n &&
+      payable({
+        ...smallest,
+        patience: smallest.patience * FIRST_SILO_PATIENCE,
+      })
+        ? smallest
+        : undefined);
     return goal === undefined
       ? byGoldAndIncome(goals[0].price)
       : { price: goal.price + silo, withinReach: true };

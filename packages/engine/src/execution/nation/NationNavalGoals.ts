@@ -1,6 +1,7 @@
 import {
   Difficulty,
   Gold,
+  PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { Game, Player } from "../../game/Game";
@@ -17,8 +18,8 @@ export type FleetUnit =
 interface FleetPlan {
   /** Most of each a nation keeps. */
   most: Record<FleetUnit, number>;
-  /** Only the great powers buy carriers and submarines. */
-  powersOnly: boolean;
+  /** Only the great powers and the few biggest nations buy carriers and submarines. */
+  biggestOnly: boolean;
   /** Carriers all the nations own between them. */
   worldCarriers: number;
 }
@@ -30,7 +31,7 @@ export const FLEET_PLANS: Record<Difficulty, FleetPlan> = {
       [UnitType.Submarine]: 1,
       [UnitType.Bomber]: 1,
     },
-    powersOnly: true,
+    biggestOnly: true,
     worldCarriers: 3,
   },
   [Difficulty.Medium]: {
@@ -39,7 +40,7 @@ export const FLEET_PLANS: Record<Difficulty, FleetPlan> = {
       [UnitType.Submarine]: 1,
       [UnitType.Bomber]: 2,
     },
-    powersOnly: false,
+    biggestOnly: false,
     worldCarriers: 6,
   },
   [Difficulty.Hard]: {
@@ -48,7 +49,7 @@ export const FLEET_PLANS: Record<Difficulty, FleetPlan> = {
       [UnitType.Submarine]: 2,
       [UnitType.Bomber]: 3,
     },
-    powersOnly: false,
+    biggestOnly: false,
     worldCarriers: 10,
   },
   [Difficulty.Impossible]: {
@@ -57,7 +58,7 @@ export const FLEET_PLANS: Record<Difficulty, FleetPlan> = {
       [UnitType.Submarine]: 3,
       [UnitType.Bomber]: 4,
     },
-    powersOnly: false,
+    biggestOnly: false,
     worldCarriers: 14,
   },
 };
@@ -118,9 +119,32 @@ export function wants(game: Game, player: Player, type: FleetUnit): boolean {
     );
   }
   if (player.unitCount(UnitType.Port) === 0) return false;
-  if (plan.powersOnly && !isGreatPower(game, player)) return false;
+  if (
+    type === UnitType.AircraftCarrier &&
+    game.units(UnitType.AircraftCarrier).length >= plan.worldCarriers
+  ) {
+    return false;
+  }
   return (
-    type !== UnitType.AircraftCarrier ||
-    game.units(UnitType.AircraftCarrier).length < plan.worldCarriers
+    !plan.biggestOnly ||
+    isGreatPower(game, player) ||
+    isAmongBiggest(game, player)
   );
+}
+
+/** How many nations count as the biggest: the great powers may all be gone by then. */
+const BIGGEST = 5;
+
+function isAmongBiggest(game: Game, player: Player): boolean {
+  let bigger = 0;
+  for (const p of game.players()) {
+    if (
+      p.type() === PlayerType.Nation &&
+      p.numTilesOwned() > player.numTilesOwned() &&
+      ++bigger >= BIGGEST
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
