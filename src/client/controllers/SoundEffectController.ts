@@ -190,7 +190,7 @@ const NEW_TICKS = 25;
 /** The raid is over after this many ticks without a warhead; fewer warheads
  *  than this was no raid. The effects end it by the same rule. */
 const RAID_OVER_TICKS = 6;
-const RAID_LEAST = 10;
+const RAID_LEAST = 5;
 
 /** What is left of an order's answer when it comes from out of view: the boat
  *  that leaves another coast, the silo that opens at home. */
