@@ -86,7 +86,7 @@ export function seizeZone(
   radius: number,
   hold: number,
 ): void {
-  owner.conquer(dst);
+  if (game.owner(dst) !== owner) owner.conquer(dst);
   const zone: TileRef[] = [dst];
   const x0 = game.x(dst);
   const y0 = game.y(dst);

@@ -385,15 +385,27 @@ export class TransportShipExecution implements Execution {
       this.tollAvoider(),
     );
     switch (result.status) {
-      case PathStatus.COMPLETE:
-        if (this.mg.owner(this.dst) === this.attacker) {
-          // A transfer to our own land lands whole, and so does a boat that
-          // turned back; a landing whose target became ours on the way
-          // counts as a retreat.
-          const deaths =
-            this.target === this.attacker || this.turnedBack
-              ? 0
-              : this.boat.troops() * (malusForRetreat / 100);
+      case PathStatus.COMPLETE: {
+        // The first boats of a landing may have taken this beach already: the
+        // next ones widen the foothold and fight on.
+        const ours = this.mg.owner(this.dst) === this.attacker;
+        const retreating = this.boat.transportShipState().isRetreating === true;
+        const followsUp =
+          this.landing &&
+          ours &&
+          !retreating &&
+          this.target.isPlayer() &&
+          this.target.isAlive() &&
+          this.attacker.canAttackPlayer(this.target);
+        if (ours && !followsUp) {
+          // A boat its owner called back pays for it. The others land whole:
+          // a transfer, a boat that had to turn back, and one whose beach
+          // became ours on the way.
+          const calledBack =
+            retreating && this.target !== this.attacker && !this.turnedBack;
+          const deaths = calledBack
+            ? this.boat.troops() * (malusForRetreat / 100)
+            : 0;
           const survivors = this.boat.troops() - deaths;
           // Sent there with G: they stay where they landed.
           returnTroopsAt(
@@ -421,7 +433,7 @@ export class TransportShipExecution implements Execution {
           }
           return;
         }
-        if (this.landingIsOff(this.dst)) {
+        if (!followsUp && this.landingIsOff(this.dst)) {
           if (this.waitsForCarrier(this.dst)) return;
           this.turnBack(this.dst);
           return;
@@ -475,6 +487,7 @@ export class TransportShipExecution implements Execution {
           .stats()
           .boatArriveTroops(this.attacker, this.target, this.boat.troops());
         return;
+      }
       case PathStatus.NEXT:
         this.boat.move(result.node);
         break;

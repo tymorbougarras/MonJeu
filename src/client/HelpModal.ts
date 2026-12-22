@@ -202,7 +202,7 @@ export class HelpModal extends BaseModal {
         this.say("sea.move", { key: key("selectAllWarships") }),
         this.say("sea.continent"),
         this.say("sea.blockade", { ships: BLOCKADE_SHIPS }),
-        this.say("sea.orders"),
+        this.say("sea.orders", { key: key("operations") }),
       ])}
       ${this.chapter("strikes", "carrier", [
         this.say("strikes.landing", { boats: LANDING_BOATS }),
@@ -275,6 +275,7 @@ export class HelpModal extends BaseModal {
         )}`,
       ],
       ["build", html`${this.renderKey("Digit1")}${this.renderKey("Digit1")}`],
+      ["operations", this.renderKey(k.operations)],
       ["ships", this.renderKey(k.selectAllWarships)],
       [
         "box",

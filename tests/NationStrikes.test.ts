@@ -10,6 +10,7 @@ import { AircraftCarrierExecution } from "@sovnation/engine/execution/air/Aircra
 import { BomberExecution } from "@sovnation/engine/execution/air/BomberExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { navalGoals } from "@sovnation/engine/execution/nation/NationNavalGoals";
+import * as NationStance from "@sovnation/engine/execution/nation/NationStance";
 import {
   NationStrikeBehavior,
   STRIKE_TUNING,
@@ -213,10 +214,33 @@ test("nations only save up for what they can use and pay for soon", async () => 
     UnitType.Submarine,
   ]);
   ship(UnitType.AircraftCarrier, 2060, 636);
-  expect(navalGoals(game, nation).map((g) => g.type)).toEqual([
+  const goals = () => navalGoals(game, nation);
+  expect(goals().map((g) => g.type)).toEqual([
     UnitType.Submarine,
     UnitType.Bomber,
   ]);
+  // One bomber stands: a second one is less pressing than a first submarine.
+  const bomber = () => goals().find((g) => g.type === UnitType.Bomber)!.weight;
+  const before = bomber();
+  nation.buildUnit(UnitType.Bomber, landOf(nation, 2040, 648), {
+    targetUnit: nation.units(UnitType.AircraftCarrier)[0],
+  });
+  expect(bomber()).toBeLessThan(before * 0.6);
+});
+
+test("a nation worn out by its wars still lands now and then", async () => {
+  await start(Difficulty.Medium);
+  ship(UnitType.AircraftCarrier, 2060, 636);
+  const stance = {
+    tired: () => true,
+    noteWar: () => {},
+    grudge: () => 0,
+    fear: () => 0,
+  };
+  vi.spyOn(NationStance, "nationStance").mockReturnValue(stance as never);
+  const landed = play(() => nation.landing !== null);
+  vi.restoreAllMocks();
+  expect(landed).toBe(true);
 });
 
 test("on Easy, only the biggest nations save up for carriers and submarines", async () => {
