@@ -81,7 +81,7 @@ interface StrikeTuning {
   airShare: number;
   /** Most troops, as a share of its own, whoever it lands on may have. */
   preyTroops: number;
-  /** Air bases of one assault; a single one makes it a plain airlift. */
+  /** Air bases of one assault at most; with a single one in reach it is a plain airlift. */
   assaultPlanes: number;
   /** Most nations that strike one person from the sea or the air at once. */
   strikersOnPerson: number;
@@ -90,7 +90,7 @@ interface StrikeTuning {
 export const STRIKE_TUNING: Record<Difficulty, StrikeTuning> = {
   [Difficulty.Easy]: {
     bombOdds: 10,
-    salvoOdds: 10,
+    salvoOdds: 5,
     landingOdds: 10,
     airliftOdds: 30,
     blockadeOdds: 30,
@@ -100,7 +100,7 @@ export const STRIKE_TUNING: Record<Difficulty, StrikeTuning> = {
     landingShare: 0.1,
     airShare: 0.05,
     preyTroops: 0.5,
-    assaultPlanes: 1,
+    assaultPlanes: 2,
     strikersOnPerson: 1,
   },
   [Difficulty.Medium]: {
@@ -500,7 +500,7 @@ export class NationStrikeBehavior {
     nationStance(this.game, this.player)?.noteWar(target, troops, 0);
     const support = this.supportFor(t, goal);
     this.game.addExecution(
-      used.length > 1 && t.assaultPlanes > 1
+      used.length > 1
         ? new AirAssaultExecution(this.player, goal, troops, support)
         : new AirliftExecution(this.player, goal, troops),
     );

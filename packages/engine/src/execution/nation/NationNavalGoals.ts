@@ -101,8 +101,11 @@ export function navalGoals(
     income ??= incomePerMinute(game, player);
     const effort = Number(price) / Math.max(1, income * REACH_MINUTES);
     if (type !== held && effort > 1) continue;
-    // The harder it is to pay for, the more it leans to something cheaper.
-    const weight = WEIGHTS[type] * (1.2 - Math.min(1, effort));
+    // The harder it is to pay for, the more it leans to something cheaper;
+    // and one of each before a second.
+    const weight =
+      (WEIGHTS[type] * (1.2 - Math.min(1, effort))) /
+      (1 + player.unitCount(type));
     goals.push({ type, price, weight });
   }
   return goals;
