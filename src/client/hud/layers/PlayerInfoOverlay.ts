@@ -56,7 +56,7 @@ import {
 } from "../../Utils";
 import { GameView, PlayerView, UnitView } from "../../view";
 import { BarGlide } from "../BarGlide";
-import { unitTypeName } from "../BuildCategories";
+import { BUILD_CATEGORIES, unitTypeName } from "../BuildCategories";
 import { nationAttitude, type NationAttitude } from "../NationAttitude";
 import {
   EMOJI_ICON_KIND,
@@ -118,6 +118,7 @@ const HOVER_UNIT_TYPES = [
   UnitType.FighterJet,
   UnitType.CargoPlane,
   UnitType.TransportPlane,
+  UnitType.Bomber,
   UnitType.Army,
 ];
 const UNIT_TYPE_KEY: Partial<Record<UnitType, string>> = {
@@ -129,6 +130,7 @@ const UNIT_TYPE_KEY: Partial<Record<UnitType, string>> = {
   [UnitType.FighterJet]: "fighter_jet",
   [UnitType.CargoPlane]: "cargo_plane",
   [UnitType.TransportPlane]: "transport_plane",
+  [UnitType.Bomber]: "bomber",
   [UnitType.Army]: "army",
 };
 
@@ -142,6 +144,7 @@ const UNIT_ICON: Partial<Record<UnitType, OfIconName>> = {
   [UnitType.FighterJet]: "airport",
   [UnitType.CargoPlane]: "airport",
   [UnitType.TransportPlane]: "airlift",
+  [UnitType.Bomber]: "bomber",
   [UnitType.Army]: "army",
 };
 
@@ -204,11 +207,12 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   // Not in a replay: there is nothing to do to a recorded player, and the
   // replay viewer's myPlayer() is a ReplayPlayerView, which has no actions().
   private showShortcutButtons(): boolean {
-    return (
-      window.innerWidth >= 1200 &&
-      !Platform.isTouch &&
-      !this.game.config().isReplay()
-    );
+    return window.innerWidth >= 1200 && this.canUseKeys();
+  }
+
+  // The corner card lists the keys as soon as it shows, below 1200 px too.
+  private canUseKeys(): boolean {
+    return !Platform.isTouch && !this.game.config().isReplay();
   }
 
   private get barOffset(): number {
@@ -540,9 +544,10 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   // once a second while it stays (alliances and boat reach change in play).
   private refreshPlayerActions(player: PlayerView, tile: TileRef) {
     const myPlayer = this.game.myPlayer();
-    if (!myPlayer || player === myPlayer || !this.showShortcutButtons()) {
-      return;
-    }
+    const offered = PlayerInfoOverlay.cornerMode()
+      ? this.canUseKeys()
+      : this.showShortcutButtons();
+    if (!myPlayer || player === myPlayer || !offered) return;
     // No buttons while players spawn (the game would drop the actions), or
     // once the shown tile has changed hands (the answer would be about its
     // new owner).
@@ -1593,17 +1598,21 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
       }
     }
 
-    const units: [UnitType, OfIconName][] = [
-      [UnitType.City, "city"],
-      [UnitType.Factory, "factory"],
-      [UnitType.Port, "port"],
-      [UnitType.MissileSilo, "missile-silo"],
-      [UnitType.SAMLauncher, "sam-launcher"],
-      [UnitType.Warship, "warship"],
-    ];
-    const chips = units
-      .filter(([t]) => !this.game.config().isUnitDisabled(t))
-      .map(([t, icon]) => [player.totalUnitLevels(t), icon] as const)
+    // Everything a country can own, in the build bar's order. Not the enemy
+    // submarines under water: the map keeps them secret too.
+    const secret = player
+      .units(UnitType.Submarine)
+      .filter((u) => !u.isUnderConstruction() && this.hiddenSub(u))
+      .reduce((n, u) => n + u.level(), 0);
+    const chips = BUILD_CATEGORIES.flatMap((c) => c.items)
+      .filter((i) => i.counted && !this.game.config().isUnitDisabled(i.type))
+      .map(
+        ({ type: t, icon }) =>
+          [
+            player.totalUnitLevels(t) - (t === UnitType.Submarine ? secret : 0),
+            icon,
+          ] as const,
+      )
       .filter(([n]) => n > 0);
 
     const keybinds = this.userSettings.keybinds(Platform.isMac);
