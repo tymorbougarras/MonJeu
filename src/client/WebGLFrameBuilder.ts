@@ -306,6 +306,7 @@ export class WebGLFrameBuilder {
     this.syncCoastalBatteries(gameView);
     this.syncGunWaters(gameView);
     this.syncBrokenIce(gameView);
+    this.syncIceCrossings(gameView);
     this.resolveDeadUnitExplosions(gameView);
     uploadFrameData(this.view, gameView.frameData());
   }
@@ -458,6 +459,13 @@ export class WebGLFrameBuilder {
     if (!allSeen || broken.some(({ by }) => by === null)) {
       this.view.setBrokenIce(seaIce.brokenCells());
     }
+  }
+
+  /** SovNation: the armies that walk over the ice. */
+  private syncIceCrossings(gameView: GameView): void {
+    const news =
+      gameView.updatesSinceLastTick()?.[GameUpdateType.IceCrossing] ?? [];
+    for (const crossing of news) this.view.iceCrossing(crossing);
   }
 
   /** SovNation: the strip of water under the guns of each coast. */

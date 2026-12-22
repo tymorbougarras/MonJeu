@@ -66,8 +66,14 @@ import {
   type FrontSense,
   type Stretch,
 } from "./FrontLines";
+import {
+  iceShatters,
+  menFallIn,
+  shouldersIce,
+  WARSHIP_STEP,
+} from "./iceBreaks";
+import { type Crossing, halfWidth } from "./iceMarch";
 import { InfluenceEffects } from "./InfluenceEffects";
-import { iceShatters, shouldersIce, WARSHIP_STEP } from "./iceBreaks";
 import {
   BEACHED,
   beachLanding,
@@ -620,6 +626,15 @@ export class EffectsDirector {
     if (!this.sees(x, y, reach)) return;
     const { quiet, spread } = iceOpens(by);
     iceShatters(this.kitchen, x, y, reach, quiet, spread);
+  }
+
+  /** The ice has just given way under those who crossed it. */
+  fallThroughIce(c: Crossing): void {
+    if (this.nearness() === 0) return;
+    if (!this.sees(c.x + (c.wayX * c.long) / 2, c.y + (c.wayY * c.long) / 2)) {
+      return;
+    }
+    menFallIn(this.kitchen, c, halfWidth(c));
   }
 
   private death(

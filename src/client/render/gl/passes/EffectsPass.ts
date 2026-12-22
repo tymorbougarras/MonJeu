@@ -19,6 +19,7 @@ import {
 } from "../effects/EffectsDirector";
 import { FrontKnowledge } from "../effects/FrontKnowledge";
 import type { Stretch } from "../effects/FrontLines";
+import type { Crossing } from "../effects/iceMarch";
 import type { Kitchen } from "../effects/recipes";
 import type { Concern } from "../effects/warHeat";
 import type { Shown } from "../influence/InfluenceBoard";
@@ -154,6 +155,11 @@ export class EffectsPass {
   /** The ice was broken there, `reach` tiles around (`by`: a unit's type). */
   iceBroken(by: string, tile: number, reach: number): void {
     this.director.iceBroken(by, tile, reach);
+  }
+
+  /** The ice has just given way under those who crossed it. */
+  fallThroughIce(crossing: Crossing): void {
+    this.director.fallThroughIce(crossing);
   }
 
   applyGold(events: readonly BonusEvent[]): void {
