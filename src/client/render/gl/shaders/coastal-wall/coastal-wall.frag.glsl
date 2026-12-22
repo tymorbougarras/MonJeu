@@ -7,7 +7,7 @@ precision highp usampler2D;
 // the sea and crenels.
 
 uniform sampler2D uTerrain; // RGBA8, alpha = kind/height tag
-uniform sampler2D uRelief;  // RG8, green = land near a shore (relief.frag.glsl)
+uniform sampler2D uShores;  // R8, land near a shore, half along a river (shores.frag.glsl)
 uniform usampler2D uTiles;  // R16UI, owner in the low bits
 uniform vec3 uBattery;      // x, y, radius in tiles
 uniform uint uOwner;        // small id of the battery's owner
@@ -37,8 +37,8 @@ void main() {
 
   vec4 outColor = vec4(0.0);
   // Most of these squares is still sea or inland: one look tells it.
-  bool shore = d <= uBattery.z && texelFetch(uRelief, t, 0).g > 0.5;
-  if (shore && mineAt(t)) {
+  float shore = d <= uBattery.z ? texelFetch(uShores, t, 0).r : 0.0;
+  if (shore > 0.25 && mineAt(t)) {
     bool w = !isLandAt(t + ivec2(-1, 0));
     bool e = !isLandAt(t + ivec2(1, 0));
     bool n = !isLandAt(t + ivec2(0, -1));
@@ -77,5 +77,7 @@ void main() {
     }
   }
   if (outColor.a <= 0.0) discard;
+  // Along a river a low bank of stone: nobody lives behind walls there.
+  if (shore < 0.75) outColor = vec4(outColor.rgb * 0.62, outColor.a * 0.4);
   fragColor = outColor;
 }

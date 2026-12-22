@@ -59,6 +59,22 @@ vec3 underside() {
   return mix(ground, ink, line * 0.35) * (0.5 + 0.5 * abs(vFacing.z));
 }
 
+// The map's last rows are hardly a circle on the ball: whatever floats there
+// would be drawn out into spokes. The sea is averaged round the pole instead,
+// as wide as it is high, and its rows sway so that the ice keeps a ragged edge.
+vec3 polarSea(vec3 here, vec2 at, float brink, float lod, float cl, vec3 E, float polar) {
+  float sway = (fbm3(E * 13.0) - 0.48) * 0.05 * polar;
+  float v = clamp(at.y + sway, 0.004, 0.996);
+  float reach = min(0.45, 0.014 / max(cl, 0.02));
+  vec4 sum = vec4(here, 1.0) * 0.001;
+  for (int i = -6; i <= 6; i++) {
+    float u = clamp(fract(at.x + float(i) / 6.0 * reach), brink, 1.0 - brink);
+    float water = 1.0 - smoothstep(0.2, 0.6, textureLod(uRelief, vec2(u, v), 0.0).a);
+    sum += vec4(textureLod(uSkin, vec2(u, 1.0 - v), lod).rgb, 1.0) * water;
+  }
+  return sum.rgb / sum.a;
+}
+
 void main() {
   if (!gl_FrontFacing) {
     fragColor = vec4(underside(), uSolid);
@@ -85,6 +101,10 @@ void main() {
   float lat = (0.5 - vMap.y) * PI;
   float cl = cos(lat), sl = sin(lat), co = cos(lon), so = sin(lon);
   vec3 E = vec3(cl * so, sl, cl * co);
+  float polar = smoothstep(1.28, 1.46, abs(lat)) * round_;
+  if (polar > 0.0 && land < 0.5) {
+    base = mix(base, polarSea(base, at, brink, log2(max(1.0, wide)), cl, E, polar), polar);
+  }
   vec3 T = vec3(co, 0.0, -so);
   vec3 B = vec3(-sl * so, cl, -sl * co);
   float across = max(0.45, cl);

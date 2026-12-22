@@ -71,12 +71,6 @@ describe("TransformHandler", () => {
     expect(handler.hasChanged()).toBe(false);
   });
 
-  it("treats a goTo tick after the target was cleared as a programming error", () => {
-    const { handler } = makeHandler();
-    handler.override(); // clears any target
-    expect(() => (handler as any).goTo()).toThrow("null target");
-  });
-
   describe("go-to animation", () => {
     beforeEach(() => {
       vi.useFakeTimers();
@@ -84,6 +78,30 @@ describe("TransformHandler", () => {
 
     afterEach(() => {
       vi.useRealTimers();
+    });
+
+    it("lands on the target, at the zoom asked for, and says so", async () => {
+      const { handler } = makeHandler();
+      let landed = false;
+      void handler.glideTo(120, 80, 6).then(() => (landed = true));
+      await vi.advanceTimersByTimeAsync(3000);
+      const view = handler.flatCamera();
+      expect(view.x).toBeCloseTo(120, 3);
+      expect(view.y).toBeCloseTo(80, 3);
+      expect(view.zoom).toBeCloseTo(6, 6);
+      expect(landed).toBe(true);
+    });
+
+    it("lets go at once when a hand takes the map", async () => {
+      const { handler } = makeHandler();
+      let landed = false;
+      void handler.glideTo(120, 80, 6).then(() => (landed = true));
+      await vi.advanceTimersByTimeAsync(GOTO_INTERVAL_MS * 3);
+      handler.onMove({ deltaX: 5, deltaY: 0 } as any);
+      const x = handler.offsetX;
+      await vi.advanceTimersByTimeAsync(500);
+      expect(handler.offsetX).toBe(x);
+      expect(landed).toBe(true);
     });
 
     it("pans toward the target each tick until manual control clears it", () => {

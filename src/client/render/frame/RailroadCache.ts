@@ -136,6 +136,9 @@ export class RailroadCache {
   /** Tile refs revealed by animation this tick (for dust FX). */
   readonly revealedRailTiles: number[] = [];
 
+  /** Whether a tick was told already. */
+  private started = false;
+
   constructor(mapW: number, mapH: number) {
     this.mapW = mapW;
     this.railroadState = new Uint8Array(mapW * mapH);
@@ -148,7 +151,11 @@ export class RailroadCache {
   apply(gu: GameUpdateViewData): void {
     const constructs = (gu.updates[GameUpdateType.RailroadConstructionEvent] ??
       []) as RailroadConstructionUpdate[];
-    for (const evt of constructs) this.addRailroad(evt.id, evt.tiles, false);
+    // Those the very first tick tells of were there before: a resumed game.
+    for (const evt of constructs) {
+      this.addRailroad(evt.id, evt.tiles, !this.started);
+    }
+    this.started = true;
 
     const snaps = (gu.updates[GameUpdateType.RailroadSnapEvent] ??
       []) as RailroadSnapUpdate[];

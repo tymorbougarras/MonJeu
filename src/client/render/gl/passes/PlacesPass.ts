@@ -31,7 +31,18 @@ import {
 import { STYLES } from "../places/Styles";
 import { GLADE, WILD_FROM_ZOOM } from "../places/Wild";
 import { getPaletteSize } from "../utils/ColorUtils";
-import { createProgram, createTexture2D, shaderSrc } from "../utils/GlUtils";
+import {
+  createProgram,
+  createTexture2D,
+  shaderSrc,
+  uniformsOf,
+} from "../utils/GlUtils";
+import {
+  NO_SEASONS,
+  type Seasons,
+  setSeasons,
+  withSeasons,
+} from "../utils/Season";
 import type { Daylight } from "../utils/SunPosition";
 import { TILE_DEFINES } from "../utils/TileCodec";
 import type { EffectLevel } from "./EffectsPass";
@@ -118,6 +129,7 @@ export class PlacesPass {
   private lastFrame = performance.now();
   private zoom = 1;
   private scenery = SCENERY.full;
+  private seasons = NO_SEASONS;
   private data = new Float32Array(1024 * FLOATS);
 
   constructor(
@@ -148,17 +160,17 @@ export class PlacesPass {
     this.ground = createProgram(
       gl,
       shaderSrc(groundVertSrc, defines),
-      shaderSrc(groundFragSrc, defines),
+      shaderSrc(withSeasons(groundFragSrc), defines),
       "PlacesPass.ground",
     );
     this.standing = createProgram(
       gl,
-      shaderSrc(standingVertSrc, defines),
+      shaderSrc(withSeasons(standingVertSrc), defines),
       shaderSrc(standingFragSrc, defines),
       "PlacesPass.standing",
     );
-    this.groundUniforms = locations(gl, this.ground);
-    this.standingUniforms = locations(gl, this.standing);
+    this.groundUniforms = uniformsOf(gl, this.ground);
+    this.standingUniforms = uniformsOf(gl, this.standing);
 
     this.quad = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
@@ -297,6 +309,11 @@ export class PlacesPass {
     this.seen = "";
   }
 
+  /** Woods turn and roofs whiten with them. */
+  setSeasons(seasons: Seasons): void {
+    this.seasons = seasons;
+  }
+
   /** Draws nothing until the next prepare(). */
   hide(): void {
     this.groundCount = this.standingCount = 0;
@@ -407,6 +424,7 @@ export class PlacesPass {
     gl.useProgram(this.ground);
     gl.uniformMatrix3fv(u("uCamera"), false, camera);
     gl.uniform1f(u("uNow"), this.now());
+    setSeasons(gl, u, this.seasons);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tileTex);
     gl.uniform1i(u("uTiles"), 0);
@@ -444,6 +462,7 @@ export class PlacesPass {
     gl.useProgram(this.standing);
     gl.uniformMatrix3fv(u("uCamera"), false, camera);
     gl.uniform1f(u("uNow"), this.now());
+    setSeasons(gl, u, this.seasons);
     gl.uniform1f(u("uZoom"), this.zoom);
     gl.uniform2f(u("uMapSize"), this.mapW, this.mapH);
     gl.uniform1i(u("uSunMode"), sun.mode === "sun" ? 1 : 0);
@@ -504,16 +523,4 @@ function dressOf(t: Thing): number {
     ((t.roam ?? 0) << 9) +
     (t.rare ? 8192 : 0)
   );
-}
-
-function locations(gl: WebGL2RenderingContext, program: WebGLProgram) {
-  const known = new Map<string, WebGLUniformLocation | null>();
-  return (name: string) => {
-    let at = known.get(name);
-    if (at === undefined) {
-      at = gl.getUniformLocation(program, name);
-      known.set(name, at);
-    }
-    return at;
-  };
 }
