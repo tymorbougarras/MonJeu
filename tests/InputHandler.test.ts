@@ -24,16 +24,18 @@ import {
   MouseMoveEvent,
   MouseOverEvent,
   MouseUpEvent,
+  PickOperationEvent,
   RefreshGraphicsEvent,
   ShowChatMenuEvent,
   ShowEmojiMenuEvent,
   ShowPlayerPanelEvent,
+  ToggleOperationsEvent,
+  ToggleStructureEvent,
+  TouchEvent,
   TouchGhostPlacementDragStartEvent,
   TouchGhostPlacementEvent,
   TouchGhostPlacementMoveEvent,
   TouchLongPressStartEvent,
-  TouchEvent,
-  ToggleStructureEvent,
   UnitSelectionEvent,
   WarshipSelectionBoxCancelEvent,
   WarshipSelectionBoxCompleteEvent,
@@ -1154,18 +1156,18 @@ describe("InputHandler AutoUpgrade", () => {
       expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.City);
     });
 
-    test("Digit4 then Digit1 picks the submarine, Digit2 the Missile Silo", () => {
+    test("Digit4 then Digit1 picks the Missile Silo, Digit2 the atom bomb", () => {
       press("Digit4");
       press("Digit1");
-      expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.Submarine);
+      expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.MissileSilo);
       press("Digit4");
       press("Digit2");
-      expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.MissileSilo);
+      expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.AtomBomb);
     });
 
-    test("Numpad4 then Numpad5 picks the MIRV", () => {
+    test("Numpad4 then Numpad4 picks the MIRV", () => {
       press("Numpad4");
-      press("Numpad5");
+      press("Numpad4");
       expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.MIRV);
     });
 
@@ -1212,15 +1214,53 @@ describe("InputHandler AutoUpgrade", () => {
       expect(inputHandler["uiState"].buildCategory).toBeNull();
     });
 
-    test("Forces then 2 picks the carrier; orders live in Operations", () => {
-      press("Digit3");
-      press("Digit2");
-      expect(inputHandler["uiState"].ghostStructure).toBe(
+    test("Forces holds the four ships and planes; orders live in Operations", () => {
+      const types = ["Digit1", "Digit2", "Digit3", "Digit4"].map((digit) => {
+        press("Digit3");
+        press(digit);
+        return inputHandler["uiState"].ghostStructure;
+      });
+      expect(types).toEqual([
+        UnitType.Warship,
+        UnitType.Submarine,
         UnitType.AircraftCarrier,
-      );
+        UnitType.Bomber,
+      ]);
       press("Digit3");
       press("Digit5");
       expect(inputHandler["uiState"].fleetArmed).toBeFalsy();
+    });
+
+    describe("the Operations board", () => {
+      const picked: number[] = [];
+      const toggled: number[] = [];
+
+      beforeEach(() => {
+        picked.length = 0;
+        toggled.length = 0;
+        eventBus.on(PickOperationEvent, (e) => picked.push(e.digit));
+        eventBus.on(ToggleOperationsEvent, () => toggled.push(1));
+      });
+
+      test("its key opens it", () => {
+        press("KeyZ");
+        expect(toggled).toHaveLength(1);
+      });
+
+      test("open, digits pick its orders instead of a build category", () => {
+        inputHandler["uiState"].operationsOpen = true;
+        press("Digit4");
+        expect(picked).toEqual([4]);
+        expect(inputHandler["uiState"].buildCategory ?? null).toBeNull();
+      });
+
+      test("Esc puts the board and an armed strike down", () => {
+        inputHandler["uiState"].operationsOpen = true;
+        inputHandler["uiState"].strikeArmed = "landing";
+        window.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape" }));
+        expect(inputHandler["uiState"].operationsOpen).toBeFalsy();
+        expect(inputHandler["uiState"].strikeArmed ?? null).toBeNull();
+      });
     });
 
     test("Esc puts down an armed march, fleet or airlift order", () => {

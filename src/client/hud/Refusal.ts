@@ -2,6 +2,7 @@ import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   BuildableUnit,
   bulkCost,
+  PlayerBuildableUnitType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { renderNumber } from "@sovnation/engine-lib/Format";
@@ -15,7 +16,12 @@ import { isFarmland } from "@sovnation/engine-lib/game/Climate";
 import { canLandOn } from "@sovnation/engine-lib/game/Continents";
 import { isResourceType } from "@sovnation/engine-lib/game/Resources";
 import { spawnImmunityBlocksAttack } from "@sovnation/engine-lib/game/SpawnImmunity";
-import { renderDuration, showToast, translateText } from "../Utils";
+import {
+  renderDuration,
+  showToast,
+  type ToastAction,
+  translateText,
+} from "../Utils";
 import type { GameView, PlayerView } from "../view";
 
 /**
@@ -27,6 +33,18 @@ import type { GameView, PlayerView } from "../view";
 export interface Refusal {
   key: string;
   params?: Record<string, string | number>;
+  /** Already in the player's language, instead of `key`. */
+  text?: string;
+  /** What would make it possible: bought or sent from the message itself. */
+  buy?: PlayerBuildableUnitType;
+  sendCarrier?: boolean;
+}
+
+export function refusalText(refusal: Refusal): string {
+  return (
+    refusal.text ??
+    translateText(`refusal.${refusal.key}`, refusal.params ?? {})
+  );
 }
 
 const SHIPS: readonly UnitType[] = [
@@ -100,6 +118,13 @@ export function buildRefusal(
     }
     return { key: "bomb_target" };
   }
+  if (type === UnitType.Bomber) {
+    return me
+      .units(UnitType.Airport, UnitType.AircraftCarrier)
+      .some((base) => isAirBase(base))
+      ? { key: "bomber_full" }
+      : { key: "bomber_no_base", buy: UnitType.Airport };
+  }
   if (SHIPS.includes(type)) {
     if (!me.units(UnitType.Port).some((p) => !p.isUnderConstruction())) {
       return { key: "no_port" };
@@ -133,12 +158,9 @@ export function continentRefusal(
   tile: TileRef,
 ): Refusal | null {
   if (canLandOn(game, me, tile)) return null;
-  return {
-    key:
-      me.units(UnitType.AircraftCarrier).length > 0
-        ? "needs_carrier"
-        : "needs_carrier_none",
-  };
+  return me.units(UnitType.AircraftCarrier).length > 0
+    ? { key: "needs_carrier", sendCarrier: true }
+    : { key: "needs_carrier_none", buy: UnitType.AircraftCarrier };
 }
 
 /** Why a click on `tile` sends no attack, or null when there's nothing to say. */
@@ -184,7 +206,9 @@ export function planAirlift(
     }
   }
   const bases = me.units(UnitType.Airport, UnitType.AircraftCarrier);
-  if (!bases.some(isAirBase)) return { key: "airlift_no_base" };
+  if (!bases.some(isAirBase)) {
+    return { key: "airlift_no_base", buy: UnitType.Airport };
+  }
   const base = nearestAirBaseOf(game, bases, tile);
   if (base === null) {
     return { key: "airlift_far", params: { range: AIRLIFT_RANGE } };
@@ -199,12 +223,16 @@ export function planAirlift(
   return { troops: Math.min(troops, cap), full: troops > cap };
 }
 
-/** Shows the refusal for a moment, under the top row. */
-export function showRefusal(refusal: Refusal | null): void {
+/**
+ * Shows the refusal for a moment, under the top row, with the button that
+ * puts it right when there is one.
+ */
+export function showRefusal(
+  refusal: Refusal | null,
+  action?: ToastAction | null,
+): void {
   if (refusal === null) return;
-  showToast(
-    translateText(`refusal.${refusal.key}`, refusal.params ?? {}),
-    "red",
-    2600,
-  );
+  // With a button to reach, it stays long enough to be clicked.
+  const shown = action ? 6000 : 2600;
+  showToast(refusalText(refusal), "red", shown, action ?? undefined);
 }

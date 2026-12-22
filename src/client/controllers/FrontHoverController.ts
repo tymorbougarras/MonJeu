@@ -22,7 +22,7 @@ import { ArmyHoldEvent, MouseMoveEvent } from "../InputHandler";
 import type { MapRenderer } from "../render/gl";
 import type { RegionMask } from "../render/types";
 import { TransformHandler } from "../TransformHandler";
-import { UIState } from "../UIState";
+import { armedOrder, UIState } from "../UIState";
 import { translateText } from "../Utils";
 import { GameView, PlayerView } from "../view";
 
@@ -155,10 +155,8 @@ export class FrontHoverController implements Controller {
       !me.isAlive() ||
       this.game.inSpawnPhase() ||
       ui.ghostStructure !== null ||
-      ui.marchArmed === true ||
       ui.armyHold === true ||
-      ui.fleetArmed === true ||
-      ui.airliftArmed === true
+      armedOrder(ui) !== null
     ) {
       this.clear();
       return;

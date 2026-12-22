@@ -4,11 +4,13 @@ import { AmbienceController } from "../controllers/AmbienceController";
 import { ArmyOrdersController } from "../controllers/ArmyOrdersController";
 import { AttackingTroopsController } from "../controllers/AttackingTroopsController";
 import { BuildPreviewController } from "../controllers/BuildPreviewController";
+import { CarrierZonesController } from "../controllers/CarrierZonesController";
 import { FrontHoverController } from "../controllers/FrontHoverController";
 import { HoverHighlightController } from "../controllers/HoverHighlightController";
 import { LiveStatsController } from "../controllers/LiveStatsController";
 import { MapLayerController } from "../controllers/MapLayerController";
 import { SoundEffectController } from "../controllers/SoundEffectController";
+import { StrikeAimController } from "../controllers/StrikeAimController";
 import { StructureHighlightController } from "../controllers/StructureHighlightController";
 import { ViewModeController } from "../controllers/ViewModeController";
 import { WarshipSelectionController } from "../controllers/WarshipSelectionController";
@@ -45,6 +47,7 @@ import { MainRadialMenu } from "./layers/MainRadialMenu";
 import { MultiTabModal } from "./layers/MultiTabModal";
 import { NewLobbyPrompt } from "./layers/NewLobbyPrompt";
 import { OnboardingOverlay } from "./layers/OnboardingOverlay";
+import { OperationsBoard } from "./layers/OperationsBoard";
 import { OperationsPanel } from "./layers/OperationsPanel";
 import { PerformanceOverlay } from "./layers/PerformanceOverlay";
 import { PlayerInfoOverlay } from "./layers/PlayerInfoOverlay";
@@ -175,6 +178,15 @@ export function createRenderer(
   operationsPanel.eventBus = eventBus;
   operationsPanel.game = game;
   operationsPanel.uiState = uiState;
+  const operationsBoard = document.querySelector(
+    "operations-board",
+  ) as OperationsBoard;
+  if (!(operationsBoard instanceof OperationsBoard)) {
+    console.error("operations board not found");
+  }
+  operationsBoard.eventBus = eventBus;
+  operationsBoard.game = game;
+  operationsBoard.uiState = uiState;
   const frontsPanel = document.querySelector("fronts-panel") as FrontsPanel;
   if (!(frontsPanel instanceof FrontsPanel)) {
     console.error("fronts panel not found");
@@ -402,11 +414,13 @@ export function createRenderer(
     ),
     new HoverHighlightController(game, eventBus, transformHandler, view),
     new FrontHoverController(game, eventBus, transformHandler, view, uiState),
+    new StrikeAimController(game, eventBus, transformHandler, view, uiState),
+    new CarrierZonesController(game, eventBus, transformHandler, view),
     new LiveStatsController(game, eventBus),
     new StructureHighlightController(eventBus, view),
     new ViewModeController(eventBus, view),
     new AttackingTroopsController(game, eventBus, userSettings, view),
-    new ArmyOrdersController(game, eventBus, view),
+    new ArmyOrdersController(game, eventBus, view, uiState),
     new SoundEffectController(game, eventBus),
     new AmbienceController(game, eventBus, transformHandler),
     ...(mapLayerController ? [mapLayerController] : []),
@@ -414,6 +428,7 @@ export function createRenderer(
     actionableEvents,
     attacksDisplay,
     operationsPanel,
+    operationsBoard,
     frontsPanel,
     cheatPanel,
     chatDisplay,
@@ -457,6 +472,7 @@ export function createRenderer(
     actionableEvents,
     attacksDisplay,
     operationsPanel,
+    operationsBoard,
     frontsPanel,
     cheatPanel,
     chatDisplay,

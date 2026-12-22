@@ -7,21 +7,17 @@ import type { OfIconName } from "../components/OfIcon";
 /**
  * SovNation build bar: two digits, the category (1–5) then the item (1–9);
  * the same two again buy one more (up to what the gold allows), Esc goes
- * back. The airlift is an order, not a build: it
- * arms the next click on the map.
+ * back. Orders to the forces you already have are in the Operations board
+ * (OperationsBoard), not among what you buy.
  */
-export type BuildItem =
-  | {
-      kind: "unit";
-      type: PlayerBuildableUnitType;
-      icon: OfIconName;
-      /** Key under unit_type / build_menu.desc in the language files. */
-      key: string;
-      /** Show how many the player has. */
-      counted: boolean;
-    }
-  | { kind: "airlift"; icon: "airlift"; key: "airlift" }
-  | { kind: "fleet"; icon: "fleet-order"; key: "fleet_order" };
+export interface BuildItem {
+  type: PlayerBuildableUnitType;
+  icon: OfIconName;
+  /** Key under unit_type / build_menu.desc in the language files. */
+  key: string;
+  /** Show how many the player has. */
+  counted: boolean;
+}
 
 export interface BuildCategory {
   /** Key under build_category in the language files. */
@@ -35,7 +31,7 @@ const unit = (
   icon: OfIconName,
   key: string,
   counted = true,
-): BuildItem => ({ kind: "unit", type, icon, key, counted });
+): BuildItem => ({ type, icon, key, counted });
 
 export const BUILD_CATEGORIES: readonly BuildCategory[] = [
   {
@@ -63,17 +59,15 @@ export const BUILD_CATEGORIES: readonly BuildCategory[] = [
     icon: "cat-forces",
     items: [
       unit(UnitType.Warship, "warship", "warship"),
+      unit(UnitType.Submarine, "submarine", "submarine"),
       unit(UnitType.AircraftCarrier, "carrier", "aircraft_carrier"),
-      // The airlift and the fleet order move forces you already have: they
-      // live in the Operations panel, not among what you buy.
+      unit(UnitType.Bomber, "bomber", "bomber"),
     ],
   },
   {
     key: "nuclear",
     icon: "cat-nuclear",
     items: [
-      // The nuclear submarine is a mobile silo: it belongs with the bombs.
-      unit(UnitType.Submarine, "submarine", "submarine"),
       unit(UnitType.MissileSilo, "missile-silo", "missile_silo"),
       unit(UnitType.AtomBomb, "atom-bomb", "atom_bomb", false),
       unit(UnitType.HydrogenBomb, "hydrogen-bomb", "hydrogen_bomb", false),
@@ -129,7 +123,7 @@ export function pickFleet<T>(
 /** The category holding `type`, or -1. */
 export function categoryOf(type: PlayerBuildableUnitType): number {
   return BUILD_CATEGORIES.findIndex((c) =>
-    c.items.some((i) => i.kind === "unit" && i.type === type),
+    c.items.some((i) => i.type === type),
   );
 }
 
@@ -150,6 +144,7 @@ export function isBulkBuyable(type: UnitType): boolean {
     case UnitType.Warship:
     case UnitType.AircraftCarrier:
     case UnitType.Submarine:
+    case UnitType.Bomber:
     case UnitType.AtomBomb:
     case UnitType.City:
     case UnitType.Farm:

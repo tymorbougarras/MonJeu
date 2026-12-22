@@ -125,6 +125,23 @@ export class SendAttackIntentEvent implements GameEvent {
 }
 
 /** SovNation: fly troops from the nearest air base to a tile (airlift). */
+/** SovNation: a coordinated attack (engine-lib/game/StrikeRules). */
+export class SendStrikeIntentEvent implements GameEvent {
+  constructor(
+    public readonly intent: Extract<
+      Intent,
+      {
+        type:
+          | "coastal_strike"
+          | "bomb_run"
+          | "saturation"
+          | "landing"
+          | "air_assault";
+      }
+    >,
+  ) {}
+}
+
 export class SendAirliftIntentEvent implements GameEvent {
   constructor(
     public readonly troops: number,
@@ -147,8 +164,11 @@ export class SendArmyIntentEvent implements GameEvent {
   constructor(
     public readonly troops: number,
     public readonly tile: number,
-    /** Key G's step: pressed, cursor moved, let go, or called off. */
-    public readonly hold: ArmyHold,
+    /**
+     * Key G's step: pressed, cursor moved, let go, or called off. Without
+     * it, the `troops` nearest the tile march there.
+     */
+    public readonly hold?: ArmyHold,
   ) {}
 }
 
@@ -380,6 +400,7 @@ export class Transport {
       this.onSendGarrisonIntent(e),
     );
     this.subscribe(SendAirliftIntentEvent, (e) => this.onSendAirliftIntent(e));
+    this.subscribe(SendStrikeIntentEvent, (e) => this.onSendStrikeIntent(e));
     this.subscribe(SendUpgradeStructureIntentEvent, (e) =>
       this.onSendUpgradeStructureIntent(e),
     );
@@ -1015,7 +1036,7 @@ export class Transport {
       type: "army",
       troops: event.troops,
       tile: event.tile,
-      hold: event.hold,
+      ...(event.hold === undefined ? {} : { hold: event.hold }),
     });
   }
 
@@ -1031,6 +1052,16 @@ export class Transport {
       troops: event.troops,
       tile: event.tile,
     });
+  }
+
+  private onSendStrikeIntent({ intent }: SendStrikeIntentEvent) {
+    if (
+      "troops" in intent &&
+      !this.isSendableTroops(intent.type, intent.troops)
+    ) {
+      return;
+    }
+    this.sendIntent(intent);
   }
 
   private onSendBoatAttackIntent(event: SendBoatAttackIntentEvent) {
