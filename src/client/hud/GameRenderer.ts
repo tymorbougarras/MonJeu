@@ -7,6 +7,7 @@ import { BattleNameController } from "../controllers/BattleNameController";
 import { BridgeSoundController } from "../controllers/BridgeSoundController";
 import { BuildPreviewController } from "../controllers/BuildPreviewController";
 import { BurningGroundController } from "../controllers/BurningGroundController";
+import { FamousShipController } from "../controllers/FamousShipController";
 import { FrontHoverController } from "../controllers/FrontHoverController";
 import { FrontSoundController } from "../controllers/FrontSoundController";
 import { GlobeSoundController } from "../controllers/GlobeSoundController";
@@ -16,6 +17,7 @@ import { MapLayerController } from "../controllers/MapLayerController";
 import { OrderSoundController } from "../controllers/OrderSoundController";
 import { ReachController } from "../controllers/ReachController";
 import { SoundEffectController } from "../controllers/SoundEffectController";
+import { StoryNewsController } from "../controllers/StoryNewsController";
 import { StrikeAimController } from "../controllers/StrikeAimController";
 import { StructureHighlightController } from "../controllers/StructureHighlightController";
 import { ThunderController } from "../controllers/ThunderController";
@@ -432,6 +434,8 @@ export function createRenderer(
     new FrontHoverController(game, eventBus, transformHandler, view, uiState),
     new StrikeAimController(game, eventBus, transformHandler, view, uiState),
     new BattleNameController(game, eventBus, transformHandler, view),
+    new FamousShipController(game, eventBus, transformHandler, view),
+    new StoryNewsController(game, eventBus),
     new ReachController(game, eventBus, transformHandler, view, uiState),
     new LiveStatsController(game, eventBus),
     new StructureHighlightController(eventBus, view),

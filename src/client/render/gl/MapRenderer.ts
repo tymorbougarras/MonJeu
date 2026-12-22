@@ -26,6 +26,7 @@ import type {
   DeadUnitFx,
   EliminationFx,
   GhostPreviewData,
+  FamousShip,
   MemorialVisual,
   WonderVisual,
   WorldEventVisual,
@@ -565,6 +566,11 @@ export class MapRenderer {
   /** SovNation: the name of a battle over its place, for a moment. */
   showTitle(title: MapTitle): void {
     this.renderer?.showTitle(title);
+  }
+
+  /** SovNation: the name and the marks of the ship asked about, or none. */
+  setFamousShip(ship: FamousShip | null): void {
+    this.renderer?.setFamousShip(ship);
   }
 
   /** SovNation: the wonders of the world, with who has each. */

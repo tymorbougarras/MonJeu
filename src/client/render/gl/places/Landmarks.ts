@@ -35,7 +35,11 @@ export interface Foot {
 }
 
 /** Where the picture of a wonder stands, tiles. */
-export function footOf({ wonder, x, y }: WonderVisual): Foot {
+export function footOf({
+  wonder,
+  x,
+  y,
+}: Pick<WonderVisual, "wonder" | "x" | "y">): Foot {
   const { key } = WONDERS[wonder];
   const { plot } = picture(`wonder_${key}`);
   const [dx, dy] = FEET[key] ?? [0, plot[1] / PX / 2];

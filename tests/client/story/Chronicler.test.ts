@@ -12,6 +12,8 @@ import {
   FamousShipLostEvent,
   ShipMarkEvent,
   ShipNamedEvent,
+  WonderPaysEvent,
+  WonderTakenEvent,
 } from "../../../src/client/story/StoryEvents";
 import type { GameView } from "../../../src/client/view/GameView";
 import {
@@ -29,6 +31,8 @@ const EVENTS: EventConstructor<object>[] = [
   ShipNamedEvent,
   ShipMarkEvent,
   FamousShipLostEvent,
+  WonderTakenEvent,
+  WonderPaysEvent,
 ];
 
 /** A game of the Earth with three countries, told tick by tick. */
@@ -252,6 +256,33 @@ describe("Chronicler", () => {
       [2, 1],
       [1, 3],
     ]);
+  });
+
+  it("says a wonder is taken, then that it pays, once each", () => {
+    const t = new Told();
+    const wonder = (before: number, owner: number, held = false) => ({
+      type: GameUpdateType.Wonder as const,
+      wonder: 4,
+      tile: 7,
+      owner,
+      before,
+      since: 0,
+      held,
+    });
+    t.next([wonder(0, 0)]);
+    for (let i = 0; i < 20; i++) t.next();
+    t.next([wonder(0, 1)]);
+    t.next([wonder(1, 1, true)]);
+    expect(t.heard).toEqual([
+      new WonderTakenEvent(4, 7, 0, 1),
+      new WonderPaysEvent(4, 7, 1),
+    ]);
+    expect(t.chronicler.wondersOf(1)).toBe(1);
+    // A game taken up again says how things stand: no news in that.
+    t.resume();
+    t.next([wonder(1, 1, true)]);
+    expect(t.heard).toHaveLength(2);
+    expect(t.chronicler.wonder(4)?.held).toBe(true);
   });
 
   it("never stops the game", () => {
