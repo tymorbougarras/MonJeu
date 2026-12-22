@@ -149,6 +149,7 @@ describe("Nation nuke targeting", () => {
         for (let i = 0; i < flying; i++) {
           other.buildUnit(UnitType.AtomBomb, game.ref(5, 65), {
             targetTile: game.ref(60 + i, 60),
+            trajectory: [],
           });
         }
         return { game, nation, human };
