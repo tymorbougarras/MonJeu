@@ -12,6 +12,7 @@ vi.mock("../../src/client/ClientEnv", async (importOriginal) => {
 
 import { leaveWarningArmed } from "../../src/client/LeaveWarning";
 import {
+  AUTOSAVE_AT_MOST_MS,
   AUTOSAVE_EVERY_MS,
   SoloGuard,
 } from "../../src/client/sovnation/SoloGuard";
@@ -34,6 +35,8 @@ describe("SoloGuard", () => {
   let pauses: boolean[];
   let guard: SoloGuard;
   const saves = { autosave: vi.fn(), remove: vi.fn() };
+  /** How long the engine takes to write a save. */
+  let saveTakes: number;
 
   function create() {
     const game = {
@@ -53,7 +56,12 @@ describe("SoloGuard", () => {
         [GameUpdateType.GamePaused]:
           state.pause === null ? [] : [{ paused: state.pause }],
       }),
-      worker: { snapshot: vi.fn(async () => SNAPSHOT) },
+      worker: {
+        snapshot: vi.fn(async () => {
+          now += saveTakes;
+          return SNAPSHOT;
+        }),
+      },
     } as unknown as GameView;
     const eventBus = new EventBus();
     eventBus.on(PauseGameIntentEvent, (e) => pauses.push(e.paused));
@@ -85,6 +93,7 @@ describe("SoloGuard", () => {
       gameMap: "World",
     };
     now = 0;
+    saveTakes = 0;
     hidden = false;
     pauses = [];
     saves.autosave.mockReset().mockResolvedValue({ id: "game1" });
@@ -111,6 +120,26 @@ describe("SoloGuard", () => {
     expect(saves.autosave).toHaveBeenCalledTimes(1);
     await tick(AUTOSAVE_EVERY_MS / 2);
     expect(saves.autosave).toHaveBeenCalledTimes(2);
+  });
+
+  it("saves less often where a save takes long", async () => {
+    saveTakes = 300;
+    await tick();
+    await tick(AUTOSAVE_EVERY_MS);
+    expect(saves.autosave).toHaveBeenCalledTimes(1);
+    await tick(AUTOSAVE_EVERY_MS);
+    expect(saves.autosave).toHaveBeenCalledTimes(1);
+    await tick(2 * AUTOSAVE_EVERY_MS);
+    expect(saves.autosave).toHaveBeenCalledTimes(2);
+
+    // Never less than every five minutes, however slow the PC.
+    saveTakes = 5000;
+    await tick(AUTOSAVE_AT_MOST_MS);
+    expect(saves.autosave).toHaveBeenCalledTimes(3);
+    await tick(AUTOSAVE_AT_MOST_MS - 1000);
+    expect(saves.autosave).toHaveBeenCalledTimes(3);
+    await tick(1000);
+    expect(saves.autosave).toHaveBeenCalledTimes(4);
   });
 
   it("saves at a pause, unless the game has hardly moved", async () => {

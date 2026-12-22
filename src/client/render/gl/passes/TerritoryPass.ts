@@ -21,6 +21,13 @@ import overlayVertSrc from "../shaders/map-overlay/overlay.vert.glsl?raw";
 import territoryFragSrc from "../shaders/map-overlay/territory.frag.glsl?raw";
 import { TileScatterPass } from "./TileScatterPass";
 
+function holdsFallout(tileState: Uint16Array): boolean {
+  for (let i = 0; i < tileState.length; i++) {
+    if ((tileState[i] & FALLOUT_BIT) !== 0) return true;
+  }
+  return false;
+}
+
 export class TerritoryPass {
   private gl: WebGL2RenderingContext;
   private settings: RenderSettings;
@@ -207,12 +214,14 @@ export class TerritoryPass {
 
   /** Live-game path: snapshot the initial tile state and clear pending drip. */
   setLiveRef(tileState: Uint16Array): void {
+    const hadFallout = holdsFallout(this.cpuTileState);
     this.cpuTileState.set(tileState);
     this.clearDripBuckets();
     this.scatter.clear();
     this.fullUploadPending = true;
     this.tilesDirty = true;
-    this.falloutTouched = true; // conservative: replaced state may have fallout
+    // A game with no fallout before nor after has no heat to update.
+    if (hadFallout || holdsFallout(tileState)) this.falloutTouched = true;
   }
 
   /**

@@ -1676,35 +1676,63 @@ export class SinglePlayerModal extends BaseModal {
     return this.startSavedGame(id, false, true);
   }
 
+  /** The homepage's "Test my PC" (sovnation/PcTest.ts). */
+  startPcTest(): Promise<void> {
+    return this.startFromSnapshot("the PC test", async () => {
+      const { loadPcTestGame } = await import("./sovnation/PcTest");
+      const snapshot = await loadPcTestGame().catch((err: unknown) => {
+        console.warn("Failed to download the test's game", err);
+        throw new SavedGameLoadError("saved_games.error.download_failed");
+      });
+      return { snapshot, pcTest: true };
+    });
+  }
+
   /**
    * Resumes a saved game, the player's own (on their account, or `local`: in
    * this browser) or a shared one, where it was saved. The game itself comes from the snapshot; the start only supplies
    * who is playing it.
    */
-  private async startSavedGame(id: string, shared: boolean, local = false) {
+  private startSavedGame(
+    id: string,
+    shared: boolean,
+    local = false,
+  ): Promise<void> {
+    return this.startFromSnapshot(`saved game ${id}`, async () => {
+      const snapshot = local
+        ? await localSavedGames.load(id)
+        : await downloadSavedGame(id, shared);
+      if (typeof snapshot === "string") {
+        throw new SavedGameLoadError(
+          snapshot === "not_found"
+            ? "saved_games.error.not_found"
+            : "saved_games.error.download_failed",
+        );
+      }
+      // A game resumed from its automatic save goes on in that same save. One
+      // the player saved stays as it is, and the game gets its own.
+      const autosaveID =
+        local && (await localSavedGames.find(id))?.auto ? id : undefined;
+      return { snapshot, autosaveID };
+    });
+  }
+
+  private async startFromSnapshot(
+    what: string,
+    load: () => Promise<
+      Pick<JoinLobbyEvent, "autosaveID" | "pcTest"> & { snapshot: Uint8Array }
+    >,
+  ): Promise<void> {
     if (this.starting) return;
     try {
       await this.launch(async ({ resolvedName, cosmetics }, usernameInput) => {
-        const snapshot = local
-          ? await localSavedGames.load(id)
-          : await downloadSavedGame(id, shared);
-        if (typeof snapshot === "string") {
-          throw new SavedGameLoadError(
-            snapshot === "not_found"
-              ? "saved_games.error.not_found"
-              : "saved_games.error.download_failed",
-          );
-        }
-        // A game resumed from its automatic save goes on in that same save. One
-        // the player saved stays as it is, and the game gets its own.
-        const autosaveID =
-          local && (await localSavedGames.find(id))?.auto ? id : undefined;
+        const loaded = await load();
         // The engine reads it, on a worker of its own (this page can't load
         // the engine).
         const { readSnapshotHeader } = await import("./WorkerClient");
         let header: SnapshotHeader;
         try {
-          header = await readSnapshotHeader(snapshot);
+          header = await readSnapshotHeader(loaded.snapshot);
         } catch (err) {
           console.warn("Saved game is not a snapshot this build reads", err);
           throw new SavedGameLoadError("saved_games.error.unreadable");
@@ -1717,7 +1745,7 @@ export class SinglePlayerModal extends BaseModal {
           throw new SavedGameLoadError("saved_games.error.not_singleplayer");
         }
         console.log(
-          `Resuming saved game ${id} on ${header.gameConfig.gameMap} at tick ${header.tick}`,
+          `Resuming ${what} on ${header.gameConfig.gameMap} at tick ${header.tick}`,
         );
         // A fresh id: a shared save is played by many, each its own game.
         const gameID = generateSingleplayerGameID();
@@ -1741,8 +1769,7 @@ export class SinglePlayerModal extends BaseModal {
             config: header.gameConfig,
             lobbyCreatedAt: Date.now(),
           },
-          snapshot,
-          autosaveID,
+          ...loaded,
           source: "singleplayer",
         };
       });

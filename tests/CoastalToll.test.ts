@@ -6,7 +6,12 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import { COASTAL_TOLL_GOLD } from "@sovnation/engine-lib/game/Balance";
 import { coastalBatteryRange } from "@sovnation/engine-lib/game/CoastalBattery";
-import { tollZones } from "@sovnation/engine/game/CoastalToll";
+import {
+  inTollZone,
+  mayBeTolled,
+  tollWaters,
+  tollZones,
+} from "@sovnation/engine/game/CoastalToll";
 import { Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { WaterPathFinder } from "@sovnation/engine/pathfinding/PathFinder";
 import { TOLL_DETOUR_MAX_EXTRA } from "@sovnation/engine/pathfinding/TollDetour";
@@ -54,6 +59,45 @@ describe("coastal toll", () => {
     ]);
     me = game.player("me_id");
     them = game.player("them_id");
+  });
+
+  test("the map of squares knows every zone, and its changes", () => {
+    expect(tollWaters(game).zones).toHaveLength(0);
+    batteryAt(me, 903, 290);
+    // Somewhere else on land.
+    let x = 1200;
+    while (!game.isLand(game.ref(x, 290))) x++;
+    const battery = batteryAt(them, x, 290);
+    game.executeNextTick();
+    const everyZoneIsMarked = () => {
+      const waters = tollWaters(game);
+      let far = 0;
+      for (let y = 0; y < game.height(); y += 3) {
+        for (let x = 0; x < game.width(); x += 3) {
+          const near = mayBeTolled(waters, x, y);
+          if (!near) far++;
+          if (waters.zones.some((z) => inTollZone(z, x, y))) {
+            expect(near).toBe(true);
+          }
+        }
+      }
+      // Most of the map is far from any zone, or it would be no help.
+      expect(far).toBeGreaterThan(200_000);
+      return waters.zones;
+    };
+    const zones = everyZoneIsMarked();
+    expect(zones).toHaveLength(2);
+    // The same list for as long as nothing changes, another one after.
+    game.executeNextTick();
+    expect(tollZones(game)).toBe(zones);
+    battery.increaseLevel();
+    game.executeNextTick();
+    const wider = everyZoneIsMarked();
+    expect(wider).not.toBe(zones);
+    expect(wider[1].r).toBeGreaterThan(zones[1].r);
+    battery.delete();
+    game.executeNextTick();
+    expect(everyZoneIsMarked()).toHaveLength(1);
   });
 
   test("a foreign ship entering the zone pays its owner once, and loses nothing", () => {

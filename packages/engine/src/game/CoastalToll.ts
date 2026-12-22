@@ -34,22 +34,64 @@ export interface TollZone {
   readonly r2: number;
 }
 
-interface ZoneCache {
+/** Where the zones lie. */
+export interface TollWaters {
   tick: number;
-  zones: TollZone[];
+  readonly zones: readonly TollZone[];
+  /**
+   * The map cut in squares: 1 where a zone may reach. Most ships sail far
+   * from any zone, and learn it from one look here (mayBeTolled).
+   */
+  readonly near: Uint8Array;
+  readonly squaresAcross: number;
 }
 
-const zoneCache = new WeakMap<Game, ZoneCache>();
+/** Side of a square of TollWaters.near, as a power of two (32 tiles). */
+const SQUARE_BITS = 5;
+
+/** False where no zone reaches (x, y); true where one may. */
+export function mayBeTolled(
+  { near, squaresAcross }: TollWaters,
+  x: number,
+  y: number,
+): boolean {
+  return near[(y >> SQUARE_BITS) * squaresAcross + (x >> SQUARE_BITS)] === 1;
+}
+
+const zoneCache = new WeakMap<Game, TollWaters>();
 
 /**
  * Every finished battery's zone, in the game's unit order. Read once per
  * tick: batteries only change between moves in rare cases (a build that
- * completes, a capture), and every client sees them in the same order.
+ * completes, a capture), and every client sees them in the same order. The
+ * very same list comes back for as long as nothing in it changes.
  */
 export function tollZones(game: Game): readonly TollZone[] {
+  return tollWaters(game).zones;
+}
+
+function sameZones(a: readonly TollZone[], b: readonly TollZone[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const p = a[i];
+    const q = b[i];
+    if (
+      p.battery !== q.battery ||
+      p.owner !== q.owner ||
+      p.r !== q.r ||
+      p.x !== q.x ||
+      p.y !== q.y
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function tollWaters(game: Game): TollWaters {
   const tick = game.ticks();
   const cached = zoneCache.get(game);
-  if (cached !== undefined && cached.tick === tick) return cached.zones;
+  if (cached !== undefined && cached.tick === tick) return cached;
   const zones: TollZone[] = [];
   for (const battery of game.units(UnitType.CoastalBattery)) {
     if (!battery.isActive() || battery.isUnderConstruction()) continue;
@@ -64,8 +106,25 @@ export function tollZones(game: Game): readonly TollZone[] {
       r2: r * r,
     });
   }
-  zoneCache.set(game, { tick, zones });
-  return zones;
+  if (cached !== undefined && sameZones(cached.zones, zones)) {
+    cached.tick = tick;
+    return cached;
+  }
+  const squaresAcross = (game.width() >> SQUARE_BITS) + 1;
+  const squaresDown = (game.height() >> SQUARE_BITS) + 1;
+  const near = new Uint8Array(squaresAcross * squaresDown);
+  for (const { x, y, r } of zones) {
+    const x0 = Math.max(0, x - r) >> SQUARE_BITS;
+    const x1 = Math.min(game.width() - 1, x + r) >> SQUARE_BITS;
+    const y0 = Math.max(0, y - r) >> SQUARE_BITS;
+    const y1 = Math.min(game.height() - 1, y + r) >> SQUARE_BITS;
+    for (let sy = y0; sy <= y1; sy++) {
+      near.fill(1, sy * squaresAcross + x0, sy * squaresAcross + x1 + 1);
+    }
+  }
+  const next = { tick, zones, near, squaresAcross };
+  zoneCache.set(game, next);
+  return next;
 }
 
 export function inTollZone(zone: TollZone, x: number, y: number): boolean {
@@ -92,7 +151,8 @@ function inWatersOf(
  */
 export function chargeCoastalToll(game: Game, ship: Unit): void {
   if (!TOLL_SHIPS.has(ship.type())) return;
-  const zones = tollZones(game);
+  const waters = tollWaters(game);
+  const { zones } = waters;
   if (zones.length === 0) return;
   if (ship.type() === UnitType.Submarine && !ship.isTargetable()) return;
   const to: TileRef = ship.tile();
@@ -101,6 +161,7 @@ export function chargeCoastalToll(game: Game, ship: Unit): void {
   const shipOwner = ship.owner();
   const tx = game.x(to);
   const ty = game.y(to);
+  if (!mayBeTolled(waters, tx, ty)) return;
   const fx = game.x(from);
   const fy = game.y(from);
   for (let i = 0; i < zones.length; i++) {

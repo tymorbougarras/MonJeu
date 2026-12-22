@@ -443,6 +443,18 @@ export class TransformHandler {
     this.changed = true;
   }
 
+  /** Puts a tile in the middle of the screen, at once. */
+  lookAt(x: number, y: number, scale: number) {
+    const { width, height } = this.boundingRect();
+    const mapWidth = this.game.width();
+    const mapHeight = this.game.height();
+    this.override(
+      x - mapWidth / 2 - (width - mapWidth) / (2 * scale),
+      y - mapHeight / 2 - (height - mapHeight) / (2 * scale),
+      scale,
+    );
+  }
+
   centerAll(fit: number = 1) {
     //position entire map centered on the screen
 

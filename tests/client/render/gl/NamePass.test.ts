@@ -219,7 +219,8 @@ describe("NamePass draw hover-owner forwarding", () => {
         cursorDataDirty: false,
         playerDataDirty: false,
         vao: {},
-        maxPlayers: 1,
+        maxPlayers: 16,
+        slotsUsed: 1,
         highlightOwnerID: 0,
       });
 
@@ -230,8 +231,12 @@ describe("NamePass draw hover-owner forwarding", () => {
       expect(statusDraw.mock.calls[0][0]).toBe(cameraMatrix);
       expect(iconDraw.mock.calls[0][0]).toBe(cameraMatrix);
       expect(textDraw.mock.calls[0][6]).toBe(42);
-      expect(statusDraw.mock.calls[0][3]).toBe(42);
-      expect(iconDraw.mock.calls[0][3]).toBe(42);
+      expect(statusDraw.mock.calls[0][4]).toBe(42);
+      expect(iconDraw.mock.calls[0][4]).toBe(42);
+      // Only the slots given to a player are drawn, not the whole capacity.
+      for (const draw of [textDraw, statusDraw, iconDraw]) {
+        expect(draw.mock.calls[0][3]).toBe(1);
+      }
     } finally {
       nowSpy.mockRestore();
     }
@@ -346,8 +351,6 @@ describe("NamePass capacity", () => {
       stringTex: {},
       cursorTex: {},
       playerDataTex: {},
-      iconProgram: { setMaxPlayers: vi.fn() },
-      statusIconProgram: { setMaxPlayers: vi.fn() },
       debugProgram: { setMaxPlayers: vi.fn() },
     });
     return pass;
@@ -374,9 +377,7 @@ describe("NamePass capacity", () => {
     expect(pass.cpuPlayerData.length).toBe(
       PLAYER_DATA_COLS * pass.maxPlayers * 4,
     );
-    expect(pass.iconProgram.setMaxPlayers).toHaveBeenCalledWith(
-      pass.maxPlayers,
-    );
+    expect(pass.slotsUsed).toBe(10);
     // The last player's name row was written into the grown buffer.
     const last = pass.slots.get("p9");
     const row = last.index * LINES_PER_PLAYER * MAX_CHARS;
@@ -391,6 +392,7 @@ describe("NamePass capacity", () => {
     expect(() => tick(pass, 6)).not.toThrow();
     expect(pass.maxPlayers).toBe(4);
     expect(pass.slots.size).toBe(4);
+    expect(pass.slotsUsed).toBe(4);
     expect(pass.slots.has("p5")).toBe(false);
     expect(() => tick(pass, 6)).not.toThrow();
   });

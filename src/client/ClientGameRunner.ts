@@ -48,6 +48,7 @@ import { cancelPendingResume, setGameInProgress } from "./Cosmetics";
 import { CrowdControlController } from "./crowdcontrol/CrowdControlController";
 import { crowdControl } from "./crowdcontrol/CrowdControlService";
 import { isDesktopShell } from "./DesktopShell";
+import { FramePacer } from "./FramePacer";
 import { GameHealth } from "./GameHealth";
 import { GameMetrics } from "./GameMetrics";
 import { GraphicsMonitor } from "./GraphicsMonitor";
@@ -85,6 +86,7 @@ import {
 } from "./InputHandler";
 import { rememberLobbyPublicGameType } from "./LobbyPublicGameType";
 import { rememberLobbyRoster } from "./LobbyRosterLevels";
+import { MapQualityControl } from "./MapQuality";
 import { pagePin } from "./PagePin";
 import { groupTokenOf, loggableStartMessage } from "./PresenceGroup";
 import {
@@ -111,6 +113,7 @@ import { versionedPathForMismatchedGame } from "./ServerList";
 import { audioMixer, initAudioMixer } from "./sound/AudioMixer";
 import { SoundManager } from "./sound/SoundManager";
 import { keepAwayFromNeighbours } from "./sovnation/HumanColour";
+import { PcTest } from "./sovnation/PcTest";
 import {
   copyToReturnTo,
   forgetCopy,
@@ -179,6 +182,8 @@ export interface LobbyConfig {
   // Set when resuming a game saved in this browser: the automatic save it
   // goes on writing (sovnation/SoloGuard.ts).
   autosaveID?: string;
+  // Set by "Test my PC" (sovnation/PcTest.ts).
+  pcTest?: boolean;
   // Watch without playing.
   spectator?: boolean;
   // Host only: the play token the lobby was created under, used for the
@@ -867,9 +872,12 @@ function mountWebGLFrameLoop(
   // renderer's captured frame callback (which draws). One RAF = one
   // synchronized camera-update + WebGL render.
   let rafId: number | null = null;
+  const pacer = new FramePacer();
   const driveFrame = (nowMs: number): void => {
-    onFrame(nowMs);
-    syncCamera();
+    if (pacer.due(nowMs)) {
+      onFrame(nowMs);
+      syncCamera();
+    }
     rafId = requestAnimationFrame(driveFrame);
   };
   rafId = requestAnimationFrame(driveFrame);
@@ -1153,6 +1161,17 @@ async function createClientGame(
     const metrics = new GameMetrics(lobbyConfig.gameID, clientID);
     metrics.gpuMB = () => graphicsMonitor.gpuMB();
     const health = new GameHealth();
+    const mapQuality = new MapQualityControl(view);
+    const pcTest =
+      lobbyConfig.pcTest === true
+        ? new PcTest({
+            eventBus,
+            camera: gameRenderer.transformHandler,
+            quality: () => mapQuality.current,
+            renderer: () => view.gpu?.renderer ?? "",
+          })
+        : null;
+    pcTest?.start();
     const { builder: webglBuilder, stopFrameLoop } = mountWebGLFrameLoop(
       gameMap,
       view,
@@ -1165,6 +1184,8 @@ async function createClientGame(
         metrics.recordFrame(nowMs);
         health.recordFrame(nowMs);
         graphicsMonitor.onFrame();
+        mapQuality.frame(nowMs);
+        pcTest?.frame(nowMs);
       },
     );
 
@@ -1177,6 +1198,8 @@ async function createClientGame(
       if (rendererDisposed) return;
       rendererDisposed = true;
       graphicsMonitor.stop();
+      mapQuality.stop();
+      pcTest?.stop();
       gameRenderer.dispose();
       stopFrameLoop();
       view.dispose();
@@ -1408,7 +1431,8 @@ export class ClientGameRunner {
     const config = this.gameView.config();
     if (
       config.gameConfig().gameType === GameType.Singleplayer &&
-      !config.isReplay()
+      !config.isReplay() &&
+      this.lobby.pcTest !== true
     ) {
       this.soloGuard = new SoloGuard(
         this.gameView,

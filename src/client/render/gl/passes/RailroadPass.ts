@@ -1,8 +1,8 @@
 /**
  * RailroadPass — GPU railroad overlay rendering.
  *
- * Renders railroad tracks as a fullscreen quad pass, reading rail orientation
- * from an R8UI texture. Two LOD modes: detailed 3×3 sub-grid sprites at high
+ * Renders railroad tracks over the squares of the map that hold any
+ * (MapChunks), reading rail orientation from an R8UI texture. Two LOD modes: detailed 3×3 sub-grid sprites at high
  * zoom, screen-space anti-aliased lines at medium zoom. Hidden below minimum
  * zoom threshold.
  *
@@ -19,19 +19,16 @@
 
 import type { GhostPreviewData, TerrainRect } from "../../types";
 import type { RenderSettings } from "../RenderSettings";
-import overlayVertSrc from "../shaders/map-overlay/overlay.vert.glsl?raw";
+import overlayVertSrc from "../shaders/map-overlay/overlay-chunks.vert.glsl?raw";
 import railroadFragSrc from "../shaders/railroad/railroad.frag.glsl?raw";
+import { ChunkQuads } from "../utils/ChunkQuads";
 import {
   getPaletteSize,
   MAX_TRAIL_COLORS,
   RAILROAD_EFFECT_BLOCK,
 } from "../utils/ColorUtils";
-import {
-  createMapQuad,
-  createProgram,
-  createTexture2D,
-  shaderSrc,
-} from "../utils/GlUtils";
+import { createProgram, createTexture2D, shaderSrc } from "../utils/GlUtils";
+import { MapChunks } from "../utils/MapChunks";
 import { TILE_DEFINES } from "../utils/TileCodec";
 
 // ---------------------------------------------------------------------------
@@ -97,7 +94,9 @@ export class RailroadPass {
   private paletteTex: WebGLTexture;
   private effectTex: WebGLTexture;
   private terrainTex: WebGLTexture;
-  private vao: WebGLVertexArrayObject;
+  /** Where there are rails, built or planned (a line spills one tile over). */
+  private chunks: MapChunks;
+  private quads: ChunkQuads;
 
   private uCamera: WebGLUniformLocation;
   private uMapSize: WebGLUniformLocation;
@@ -113,6 +112,7 @@ export class RailroadPass {
   private uHoverOwner: WebGLUniformLocation;
   private uRevealAll: WebGLUniformLocation;
   private uRestAlpha: WebGLUniformLocation;
+  private uHasGhost: WebGLUniformLocation;
   /** Placing or picking a building: every rail shows. */
   private revealAll = false;
 
@@ -127,6 +127,11 @@ export class RailroadPass {
    */
   private liveRailroadRef: Uint8Array | null = null;
   private railroadDirty = false;
+  /** Rows of the state to upload. */
+  private railRowMin = Infinity;
+  private railRowMax = -1;
+  /** The planned rails changed, or their squares were read again. */
+  private ghostChunksDirty = false;
 
   /**
    * Current ghost overlay content, sparse: tile ref → texel value (1-6 =
@@ -212,6 +217,7 @@ export class RailroadPass {
     this.uHoverOwner = gl.getUniformLocation(this.program, "uHoverOwner")!;
     this.uRevealAll = gl.getUniformLocation(this.program, "uRevealAll")!;
     this.uRestAlpha = gl.getUniformLocation(this.program, "uRestAlpha")!;
+    this.uHasGhost = gl.getUniformLocation(this.program, "uHasGhost")!;
 
     // Texture unit bindings + ghost defaults
     gl.useProgram(this.program);
@@ -262,12 +268,25 @@ export class RailroadPass {
       filter: gl.NEAREST,
     });
 
-    this.vao = createMapQuad(gl, mapW, mapH);
+    this.chunks = new MapChunks(mapW, mapH, 1);
+    this.quads = new ChunkQuads(gl, this.chunks);
   }
 
-  uploadRailroadState(railroadState: Uint8Array): void {
+  /** The rows it changed in, or none for all of it. */
+  uploadRailroadState(
+    railroadState: Uint8Array,
+    dirtyRowMin = 0,
+    dirtyRowMax = this.mapH - 1,
+  ): void {
+    // Another array than before: every row may differ.
+    const known = this.liveRailroadRef === railroadState;
     this.liveRailroadRef = railroadState;
     this.railroadDirty = true;
+    this.railRowMin = Math.min(this.railRowMin, known ? dirtyRowMin : 0);
+    this.railRowMax = Math.max(
+      this.railRowMax,
+      known ? dirtyRowMax : this.mapH - 1,
+    );
   }
 
   setLocalPlayer(smallID: number): void {
@@ -389,6 +408,7 @@ export class RailroadPass {
       }
     }
     this.ghostTiles = next;
+    this.ghostChunksDirty = true;
   }
 
   setRevealAll(all: boolean): void {
@@ -415,23 +435,8 @@ export class RailroadPass {
         : Math.min(1, Math.max(0, (zoom - fadeStart) / fadeRange));
     if (fade <= 0) return;
 
-    // Flush railroad state → GPU
-    if (this.railroadDirty && this.liveRailroadRef !== null) {
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.railroadTex);
-      gl.texSubImage2D(
-        gl.TEXTURE_2D,
-        0,
-        0,
-        0,
-        this.mapW,
-        this.mapH,
-        gl.RED_INTEGER,
-        gl.UNSIGNED_BYTE,
-        this.liveRailroadRef,
-      );
-      this.railroadDirty = false;
-    }
+    this.flushRailroads();
+    if (!this.quads.prepare()) return;
 
     gl.useProgram(this.program);
     gl.uniformMatrix3fv(this.uCamera, false, cameraMatrix);
@@ -447,6 +452,7 @@ export class RailroadPass {
     gl.uniform1f(this.uHoverOwner, this.hoverOwner);
     gl.uniform1f(this.uRevealAll, this.revealAll ? 1 : 0);
     gl.uniform1f(this.uRestAlpha, rs.railRestAlpha);
+    gl.uniform1f(this.uHasGhost, this.ghostTiles.size > 0 ? 1 : 0);
     gl.uniform3f(
       this.uLocalRailColor,
       this.localRailColor[0],
@@ -474,9 +480,51 @@ export class RailroadPass {
     gl.activeTexture(gl.TEXTURE5);
     gl.bindTexture(gl.TEXTURE_2D, this.effectTex);
 
-    gl.bindVertexArray(this.vao);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    this.quads.draw();
     gl.activeTexture(gl.TEXTURE0);
+  }
+
+  /** Uploads the rows of rails that changed, and finds where to draw. */
+  private flushRailroads(): void {
+    const state = this.liveRailroadRef;
+    if (this.railroadDirty && state !== null) {
+      const from = Math.max(0, this.railRowMin);
+      const rows = Math.min(this.mapH - 1, this.railRowMax) - from + 1;
+      if (rows > 0) {
+        const gl = this.gl;
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, this.railroadTex);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+        gl.texSubImage2D(
+          gl.TEXTURE_2D,
+          0,
+          0,
+          from,
+          this.mapW,
+          rows,
+          gl.RED_INTEGER,
+          gl.UNSIGNED_BYTE,
+          state,
+          from * this.mapW,
+        );
+        this.chunks.readRows(state, from, from + rows - 1);
+        this.ghostChunksDirty = true;
+      }
+      this.railroadDirty = false;
+      this.railRowMin = Infinity;
+      this.railRowMax = -1;
+    }
+    if (this.ghostChunksDirty) {
+      this.ghostChunksDirty = false;
+      // Squares a plan has left are forgotten once no plan shows.
+      if (this.ghostTiles.size === 0 && state !== null) {
+        this.chunks.prune(state);
+      }
+      for (const ref of this.ghostTiles.keys()) {
+        const x = ref % this.mapW;
+        this.chunks.mark(x, (ref - x) / this.mapW);
+      }
+    }
   }
 
   /**
@@ -546,6 +594,7 @@ export class RailroadPass {
     gl.deleteTexture(this.railroadTex);
     gl.deleteTexture(this.ghostRailTex);
     if (this.ownsTerrainTex) gl.deleteTexture(this.terrainTex);
+    this.quads.dispose();
     // Don't delete tileTex, paletteTex, or effectTex — shared with other passes
   }
 }

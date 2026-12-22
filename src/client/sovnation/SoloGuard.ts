@@ -6,16 +6,24 @@ import { type LocalSavedGames, localSavedGames } from "../LocalSavedGames";
 import { PauseGameIntentEvent } from "../Transport";
 import type { GameView } from "../view/GameView";
 
-/** Between two automatic saves of a game that isn't paused. */
+/** Between two automatic saves of a game that isn't paused, at least. */
 export const AUTOSAVE_EVERY_MS = 60_000;
+/** …and at most, however slow the PC. */
+export const AUTOSAVE_AT_MOST_MS = 300_000;
+/**
+ * The engine stands still while it writes a save, longer in a big game and
+ * on a slow PC. The next one waits this many times as long as the last one
+ * took, so saving never costs more than a six hundredth of the game.
+ */
+const AUTOSAVE_COST_RATIO = 600;
 /** A game that moved on by less than this since its last save keeps it. */
 const AUTOSAVE_MIN_TICKS = 100;
 
 /**
  * Keeps a solo game from being lost (counter-audit of 21 Dec 2026: closing
  * the tab, F5 or another tab cost the whole game):
- * - it is saved in this browser every minute and at each pause, and the
- *   homepage offers to resume it;
+ * - it is saved in this browser every minute or so (less often on a slow PC)
+ *   and at each pause, and the homepage offers to resume it;
  * - the browser asks before the page is closed or reloaded;
  * - it pauses while its tab is hidden, and goes on when the player is back.
  *
@@ -31,6 +39,8 @@ export class SoloGuard {
   private saving = false;
   private savedTick: number | null = null;
   private savedAt: number;
+  /** Until the next automatic save, from what the last one took. */
+  private saveEvery = AUTOSAVE_EVERY_MS;
 
   constructor(
     private readonly game: GameView,
@@ -79,7 +89,7 @@ export class SoloGuard {
     if (this.over) return;
     setLeaveWarning(true);
     this.savedTick ??= this.game.ticks();
-    if (justPaused || this.now() - this.savedAt >= AUTOSAVE_EVERY_MS) {
+    if (justPaused || this.now() - this.savedAt >= this.saveEvery) {
       void this.save();
     }
   }
@@ -89,7 +99,12 @@ export class SoloGuard {
     if (this.game.ticks() - (this.savedTick ?? 0) < AUTOSAVE_MIN_TICKS) return;
     this.saving = true;
     try {
+      const asked = this.now();
       const { snapshot, meta } = await takeGameSave(this.game);
+      this.saveEvery = Math.min(
+        AUTOSAVE_AT_MOST_MS,
+        Math.max(AUTOSAVE_EVERY_MS, (this.now() - asked) * AUTOSAVE_COST_RATIO),
+      );
       const saved = await this.saves.autosave(this.saveID, snapshot, meta);
       if (typeof saved !== "string") this.savedTick = meta.tick;
       // The game ended while this was being written.

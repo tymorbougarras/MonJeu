@@ -261,6 +261,7 @@ export class MapLayerPass {
   // ------------------------------------------------------------------
 
   draw(cam: Float32Array): void {
+    if (!this._visible || this._alpha <= 0) return;
     const gl = this.gl;
     gl.useProgram(this.program);
 

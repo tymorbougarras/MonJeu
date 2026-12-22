@@ -5,12 +5,12 @@
  * day/night is enabled. Composites the captured scene with a blurred
  * lightmap: output = scene * min(ambient + lightmap, 1.2).
  *
- * At full daytime (ambient ≈ 1.0) the composite is a visual identity —
- * multiplication by ~1.0 — so the pass runs continuously with no threshold.
+ * In full daylight the composite gives back the scene as it is: the renderer
+ * then draws straight to the screen and skips the lightmap (isFullDayInView).
  */
 
 import type { RenderSettings } from "../RenderSettings";
-import type { SunState } from "../utils/SunPosition";
+import { isFullDay, type SunState } from "../utils/SunPosition";
 
 /** How dark full night is: dark enough for city lights, light enough to play. */
 const NIGHT_AMBIENT = 0.42;
@@ -94,6 +94,30 @@ export class NightCompositePass {
   /** True when the sun darkens some of the map, so compositing must run. */
   isSunActive(): boolean {
     return this.sun.mode === "sun" || this.sun.mode === "night";
+  }
+
+  /**
+   * True when `cameraMatrix` shows only land and sea in full daylight, where
+   * compositing gives back the very scene it was given.
+   */
+  isFullDayInView(
+    cameraMatrix: Float32Array,
+    mapW: number,
+    mapH: number,
+  ): boolean {
+    if (this.sun.mode !== "sun") return false;
+    // World → clip, column by column: x' = m0·x + m6, y' = m4·y + m7.
+    const across = (clip: number) =>
+      (clip - cameraMatrix[6]) / cameraMatrix[0] / mapW;
+    const down = (clip: number) =>
+      (clip - cameraMatrix[7]) / cameraMatrix[4] / mapH;
+    return isFullDay(
+      this.sun,
+      Math.min(across(-1), across(1)),
+      Math.min(down(-1), down(1)),
+      Math.max(across(-1), across(1)),
+      Math.max(down(-1), down(1)),
+    );
   }
 
   // -------------------------------------------------------------------------

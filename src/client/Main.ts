@@ -325,6 +325,9 @@ export interface JoinLobbyEvent {
   snapshot?: Uint8Array;
   // Resumed from a save in this browser: the automatic save to go on with.
   autosaveID?: string;
+  // "Test my PC" (sovnation/PcTest.ts): the snapshot is only watched, for a
+  // minute, and never saved.
+  pcTest?: boolean;
   source?: "public" | "private" | "host" | "matchmaking" | "singleplayer";
   publicLobbyInfo?: GameInfo | PublicGameInfo;
   // Watch without playing.
@@ -2378,6 +2381,7 @@ class Client {
         gameRecord: lobby.gameRecord,
         snapshot: lobby.snapshot,
         autosaveID: lobby.autosaveID,
+        pcTest: lobby.pcTest,
         spectator: lobby.spectator,
         creatorToken: lobby.creatorToken,
       });

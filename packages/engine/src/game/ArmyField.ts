@@ -3,6 +3,7 @@ import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
 import { marchCost } from "@sovnation/engine-lib/game/Climate";
 import { nearestSharedBorderTile } from "@sovnation/engine-lib/game/Front";
 import { worldEventArmySpeed } from "@sovnation/engine-lib/game/WorldEvents";
+import { CellDistances, HeldCells } from "./ArmyCells";
 import type { Game, Player } from "./Game";
 import { worldEvents } from "./WorldEventState";
 
@@ -42,6 +43,8 @@ function fieldMarchCost(
  * The client draws the field as a darker shade of the owner's colour.
  */
 export const CELL = 8;
+/** CELL as a power of two. */
+const CELL_BITS = 3;
 /** Ticks between two steps of the field (movement, regrowth, losses). */
 export const FIELD_STEP = 5;
 /**
@@ -187,7 +190,7 @@ export interface FieldOrder {
   // Not stored: recomputed on demand.
   /** The cell each carried cell's mass walks into next (for the client). */
   next: Map<number, number>;
-  dist: Map<number, number> | null;
+  dist: CellDistances | null;
   distStep: number;
   distVersion: number;
   /** PlayerField.lossVersion when dist was last built from scratch. */
@@ -197,6 +200,8 @@ export interface FieldOrder {
 export class PlayerField {
   /** Owned land tiles per cell. */
   land = new Map<number, number>();
+  /** Not stored: the same cells as a grid, for the searches. */
+  held = new HeldCells();
   /** Mass at rest per cell. */
   rest = new Map<number, number>();
   /**
@@ -259,6 +264,9 @@ export function armyField(mg: Game): ArmyField | null {
   return store.get(mg) ?? null;
 }
 
+/** What a border cell faces (bits: often several at once). */
+const Facing = { Enemy: 1, Wild: 2, Ally: 4, Coast: 8, Bank: 16 } as const;
+
 /** The 8 neighbour offsets, in a fixed order. */
 const NX = [1, -1, 0, 0, 1, 1, -1, -1];
 const NY = [0, 0, 1, -1, 1, -1, 1, -1];
@@ -275,6 +283,8 @@ export class ArmyField {
   /** Local defence cache: (smallID * cells + cell) → per-tile density. */
   private defenseCache = new Map<number, number>();
   private defenseTick = -1;
+  /** borderCells' scratch, all zeros between two calls. */
+  private facing: Uint8Array | null = null;
 
   constructor(private mg: Game) {
     this.cw = Math.ceil(mg.width() / CELL);
@@ -287,8 +297,7 @@ export class ArmyField {
 
   cellOf(tile: TileRef): number {
     return (
-      Math.floor(this.mg.y(tile) / CELL) * this.cw +
-      Math.floor(this.mg.x(tile) / CELL)
+      (this.mg.y(tile) >> CELL_BITS) * this.cw + (this.mg.x(tile) >> CELL_BITS)
     );
   }
 
@@ -365,6 +374,7 @@ export class ArmyField {
         const n = (f.land.get(cell) ?? 0) - 1;
         if (n <= 0) {
           f.land.delete(cell);
+          f.held.delete(this.cellX(cell), this.cellY(cell));
           f.cellVersion++;
           f.lossVersion++;
         } else f.land.set(cell, n);
@@ -376,6 +386,7 @@ export class ArmyField {
       const f = this.field(p as Player);
       const n = (f.land.get(cell) ?? 0) + 1;
       if (n === 1) {
+        f.held.add(this.cellX(cell), this.cellY(cell));
         f.cellVersion++;
         f.gained.push(cell);
       }
@@ -386,6 +397,7 @@ export class ArmyField {
   private buildLand(): void {
     for (const f of this.players.values()) {
       f.land.clear();
+      f.held.clear();
       f.cellVersion++;
       f.lossVersion++;
       f.gained.length = 0;
@@ -398,6 +410,7 @@ export class ArmyField {
         const c = this.cellOf(t);
         f.land.set(c, (f.land.get(c) ?? 0) + 1);
       });
+      for (const c of f.land.keys()) f.held.add(this.cellX(c), this.cellY(c));
     }
     this.landBuilt = true;
   }
@@ -662,7 +675,7 @@ export class ArmyField {
   private setDistances(
     f: PlayerField,
     o: FieldOrder,
-    dist: Map<number, number>,
+    dist: CellDistances,
   ): void {
     o.dist = dist;
     o.distStep = this.stepCount;
@@ -803,7 +816,7 @@ export class ArmyField {
     f: PlayerField,
     tile: TileRef,
     r: number,
-    dist: Map<number, number>,
+    dist: CellDistances,
     amount: number,
   ): Map<number, number> {
     const taken = new Map<number, number>();
@@ -853,7 +866,7 @@ export class ArmyField {
   /** Up to `amount` of the mass at rest, nearest first by `dist`. */
   private takeNearest(
     f: PlayerField,
-    dist: Map<number, number>,
+    dist: CellDistances,
     amount: number,
   ): Map<number, number> {
     const near: number[] = [];
@@ -1214,7 +1227,7 @@ export class ArmyField {
   /** Up to `amount` of free mass at rest (not stationed), nearest first. */
   private takeFree(
     f: PlayerField,
-    dist: Map<number, number>,
+    dist: CellDistances,
     amount: number,
     skip: Set<number>,
   ): Map<number, number> {
@@ -1694,13 +1707,10 @@ export class ArmyField {
     coast: number[];
     bank: number[];
   } {
-    const enemy = new Set<number>();
-    const wild = new Set<number>();
-    const ally = new Set<number>();
-    const coast = new Set<number>();
-    const bank = new Set<number>();
     const me = p.smallID();
     const map = this.mg.map();
+    const facing = (this.facing ??= new Uint8Array(this.cw * this.ch));
+    const cells: number[] = [];
     const nb: TileRef[] = [0, 0, 0, 0];
     // A border faces few neighbours: each is looked up once.
     const friendly = new Map<number, boolean>();
@@ -1716,34 +1726,47 @@ export class ArmyField {
     p.borderTiles().forEach((t) => {
       const n = map.neighbors4(t, nb);
       const c = this.cellOf(t);
+      const before = facing[c];
+      let seen = before;
       for (let i = 0; i < n; i++) {
         const u = nb[i];
-        if (map.isWater(u)) {
-          coast.add(c);
-          // One tile of the cell facing another bank is enough.
-          if (bank.has(c)) continue;
-          const across = this.acrossWater(t, u, me);
-          if (across === 0 || (across > 0 && !isFriend(across))) bank.add(c);
-          continue;
-        }
         const o = map.ownerID(u);
-        if (o === me || map.isImpassable(u)) continue;
-        if (o === 0) {
-          wild.add(c);
+        if (o === me) continue;
+        if (map.isWater(u)) {
+          seen |= Facing.Coast;
+          // One tile of the cell facing another bank is enough.
+          if ((seen & Facing.Bank) !== 0) continue;
+          const across = this.acrossWater(t, u, me);
+          if (across === 0 || (across > 0 && !isFriend(across))) {
+            seen |= Facing.Bank;
+          }
           continue;
         }
-        if (isFriend(o)) ally.add(c);
-        else enemy.add(c);
+        if (map.isImpassable(u)) continue;
+        if (o === 0) seen |= Facing.Wild;
+        else if (isFriend(o)) seen |= Facing.Ally;
+        else seen |= Facing.Enemy;
       }
+      if (seen === before) return;
+      if (before === 0) cells.push(c);
+      facing[c] = seen;
     });
-    const sorted = (s: Set<number>) => [...s].sort((a, b) => a - b);
-    return {
-      enemy: sorted(enemy),
-      wild: sorted(wild),
-      ally: sorted(ally),
-      coast: sorted(coast),
-      bank: sorted(bank),
-    };
+    cells.sort((a, b) => a - b);
+    const enemy: number[] = [];
+    const wild: number[] = [];
+    const ally: number[] = [];
+    const coast: number[] = [];
+    const bank: number[] = [];
+    for (const c of cells) {
+      const seen = facing[c];
+      facing[c] = 0;
+      if ((seen & Facing.Enemy) !== 0) enemy.push(c);
+      if ((seen & Facing.Wild) !== 0) wild.push(c);
+      if ((seen & Facing.Ally) !== 0) ally.push(c);
+      if ((seen & Facing.Coast) !== 0) coast.push(c);
+      if ((seen & Facing.Bank) !== 0) bank.push(c);
+    }
+    return { enemy, wild, ally, coast, bank };
   }
 
   /**
@@ -1754,15 +1777,20 @@ export class ArmyField {
    */
   private acrossWater(t: TileRef, u: TileRef, me: number): number {
     const map = this.mg.map();
-    const dx = map.x(u) - map.x(t);
-    const dy = map.y(u) - map.y(t);
-    let x = map.x(u);
-    let y = map.y(u);
-    for (let i = 0; i < BANK_REACH; i++) {
-      x += dx;
-      y += dy;
-      if (!map.isValidCoord(x, y)) return -1;
-      const r = map.ref(x, y);
+    const step = u - t;
+    // How far the map goes on that way.
+    const room =
+      step === 1
+        ? map.width() - 1 - map.x(u)
+        : step === -1
+          ? map.x(u)
+          : step > 0
+            ? map.height() - 1 - map.y(u)
+            : map.y(u);
+    const reach = Math.min(BANK_REACH, room);
+    let r = u;
+    for (let i = 0; i < reach; i++) {
+      r += step;
       if (map.isWater(r)) continue;
       if (map.isImpassable(r)) return -1;
       const o = map.ownerID(r);
@@ -1988,7 +2016,7 @@ export class ArmyField {
         o.distLoss = f.lossVersion;
       } else if (o.distVersion !== f.cellVersion) {
         // Only gains since: extending gives the very same distances.
-        this.extendDistances(f, o.dist, f.gained);
+        o.dist.extend(f.held, f.gained);
       }
       o.distVersion = f.cellVersion;
       const dist = o.dist;
@@ -2095,7 +2123,7 @@ export class ArmyField {
   private nextCell(
     c: number,
     d: number,
-    dist: Map<number, number>,
+    dist: CellDistances,
     aim: number,
   ): number {
     const cx = this.cellX(c);
@@ -2107,13 +2135,11 @@ export class ArmyField {
     for (let i = 0; i < 8; i++) {
       const x = cx + NX[i];
       const y = cy + NY[i];
-      if (x < 0 || y < 0 || x >= this.cw || y >= this.ch) continue;
-      const n = y * this.cw + x;
-      if (dist.get(n) !== d - 1) continue;
+      if (dist.at(x, y) !== d - 1) continue;
       const e = (x - ax) * (x - ax) + (y - ay) * (y - ay);
       if (e < bestD) {
         bestD = e;
-        best = n;
+        best = y * this.cw + x;
       }
     }
     return best;
@@ -2134,79 +2160,9 @@ export class ArmyField {
     }
   }
 
-  /**
-   * Updates breadth-first distances after the player gained `cells` (and
-   * lost none): each gained cell takes its best neighbour's distance plus
-   * one, and any shorter way it opens spreads on. The result equals
-   * distances() run afresh (shortest distances are unique), so a restored
-   * game, which runs it afresh, walks the same way.
-   */
-  private extendDistances(
-    f: PlayerField,
-    dist: Map<number, number>,
-    cells: readonly number[],
-  ): void {
-    const queue: number[] = [];
-    for (const c of cells) {
-      if (!f.land.has(c) || dist.has(c)) continue;
-      let best = -1;
-      const cx = this.cellX(c);
-      const cy = this.cellY(c);
-      for (let i = 0; i < 8; i++) {
-        const x = cx + NX[i];
-        const y = cy + NY[i];
-        if (x < 0 || y < 0 || x >= this.cw || y >= this.ch) continue;
-        const d = dist.get(y * this.cw + x);
-        if (d !== undefined && (best < 0 || d < best)) best = d;
-      }
-      if (best < 0) continue;
-      dist.set(c, best + 1);
-      queue.push(c);
-    }
-    for (let qi = 0; qi < queue.length; qi++) {
-      const c = queue[qi];
-      const d = dist.get(c)! + 1;
-      const cx = this.cellX(c);
-      const cy = this.cellY(c);
-      for (let i = 0; i < 8; i++) {
-        const x = cx + NX[i];
-        const y = cy + NY[i];
-        if (x < 0 || y < 0 || x >= this.cw || y >= this.ch) continue;
-        const n = y * this.cw + x;
-        if (!f.land.has(n)) continue;
-        const old = dist.get(n);
-        if (old !== undefined && old <= d) continue;
-        dist.set(n, d);
-        queue.push(n);
-      }
-    }
-  }
-
   /** Breadth-first cell distances to the goals over the player's cells. */
-  private distances(f: PlayerField, goals: number[]): Map<number, number> {
-    const dist = new Map<number, number>();
-    const queue: number[] = [];
-    for (const g of goals) {
-      if (!f.land.has(g) || dist.has(g)) continue;
-      dist.set(g, 0);
-      queue.push(g);
-    }
-    for (let qi = 0; qi < queue.length; qi++) {
-      const c = queue[qi];
-      const d = dist.get(c)! + 1;
-      const cx = this.cellX(c);
-      const cy = this.cellY(c);
-      for (let i = 0; i < 8; i++) {
-        const x = cx + NX[i];
-        const y = cy + NY[i];
-        if (x < 0 || y < 0 || x >= this.cw || y >= this.ch) continue;
-        const n = y * this.cw + x;
-        if (dist.has(n) || !f.land.has(n)) continue;
-        dist.set(n, d);
-        queue.push(n);
-      }
-    }
-    return dist;
+  private distances(f: PlayerField, goals: number[]): CellDistances {
+    return CellDistances.from(f.held, goals, this.cw);
   }
 
   /**

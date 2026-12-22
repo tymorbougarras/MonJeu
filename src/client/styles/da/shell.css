@@ -901,6 +901,12 @@ sov-home {
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
+.da-home-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 22px;
+}
 .da-home-tuto {
   display: flex;
   align-items: center;
@@ -916,13 +922,15 @@ sov-home {
 .da-home-tuto:hover {
   opacity: 0.75;
 }
+[data-da-home="dossier"] .da-home-links {
+  padding-top: 10px;
+  border-top: 1px dashed var(--da-line);
+}
 [data-da-home="dossier"] .da-home-tuto {
-  padding-top: 14px;
   font-family: var(--da-font-note);
   font-weight: 400;
   font-size: 15px;
   color: var(--da-ink);
-  border-top: 1px dashed var(--da-line);
   border-radius: 0;
 }
 [data-da-home="crise"] .da-home-tuto {
@@ -1117,6 +1125,85 @@ sov-da-chooser {
   background: var(--da-ctl-bg);
   color: var(--da-sel-ink);
   box-shadow: var(--da-sel-shadow);
+}
+
+/* "Test my PC" (PcTestPanel.ts), over its game. */
+sov-pc-test {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 24px;
+  overflow-y: auto;
+  font-family: var(--da-font);
+  color: var(--da-ink);
+}
+sov-pc-test[data-done] {
+  background: var(--da-veil);
+}
+.da-pc-test-run {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 56px;
+  padding: 14px 18px;
+  background: var(--da-surface-solid);
+}
+.da-pc-test-run p {
+  margin: 2px 0 0;
+  font-size: 14px;
+  color: var(--da-sub);
+}
+.da-pc-test-left {
+  min-width: 3.2em;
+  text-align: right;
+  font-family: var(--da-font-num);
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.da-pc-test-card {
+  width: min(480px, 100%);
+  margin: auto;
+  padding: 26px 28px;
+  background: var(--da-surface-solid);
+}
+.da-pc-test-card h2 {
+  margin: 6px 0 8px;
+  font-size: 38px;
+}
+.da-pc-test-card[data-verdict="smooth"] h2 {
+  color: var(--da-good);
+}
+.da-pc-test-card[data-verdict="fair"] h2 {
+  color: var(--da-warn);
+}
+.da-pc-test-card[data-verdict="weak"] h2 {
+  color: var(--da-bad);
+}
+.da-pc-test-card dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 18px;
+  margin: 18px 0 22px;
+  padding-top: 16px;
+  font-size: 14.5px;
+  border-top: 1px solid var(--da-line);
+}
+.da-pc-test-card dt {
+  color: var(--da-sub);
+}
+.da-pc-test-card dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+}
+.da-pc-test-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
 }
 
 /* The style setting (Paramètres). */

@@ -1,5 +1,11 @@
 import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
-import { inTollZone, TollZone, tollZones } from "../game/CoastalToll";
+import {
+  inTollZone,
+  mayBeTolled,
+  type TollWaters,
+  tollWaters,
+  type TollZone,
+} from "../game/CoastalToll";
 import type { Game, Player } from "../game/Game";
 import { MinHeap } from "./algorithms/PriorityQueue";
 
@@ -61,7 +67,9 @@ interface DetourState {
   waterVersion: number;
 }
 
-const MEMO_MAX = 4_000;
+const MEMO_MAX = 20_000;
+/** Zones whose sea patches are kept: a late game has 150 batteries. */
+const PATCHES_MAX = 400;
 const states = new WeakMap<Game, DetourState>();
 
 function stateFor(game: Game, zones: readonly TollZone[]): DetourState {
@@ -77,7 +85,7 @@ function stateFor(game: Game, zones: readonly TollZone[]): DetourState {
     states.set(game, st);
   }
   if (st.zones !== zones) {
-    // A new list each tick: compare what matters.
+    // A new list whenever a battery changes: compare what matters.
     st.zones = zones;
     const signature = zones
       .map((z) => `${z.battery.id()}/${z.owner.smallID()}/${z.r}`)
@@ -138,7 +146,8 @@ export function avoidTollZones(
   owner: Player,
 ): TileRef[] {
   if (path.length < 3) return path;
-  const all = tollZones(game);
+  const waters = tollWaters(game);
+  const all = waters.zones;
   if (all.length === 0) return path;
   const width = game.width();
   // Most routes pass nowhere near a zone: test the route's bounds first.
@@ -163,16 +172,19 @@ export function avoidTollZones(
       z.y - z.r <= maxY,
   );
   if (zones.length === 0) return path;
-  const marks = markZones(path, zones, width);
-  if (marks === null) return path;
-
+  // The memo also knows the routes that cross no zone, which most do.
   const st = stateFor(game, all);
   const key = routeKey(path, owner);
   const known = st.memo.get(key);
   if (known !== undefined) {
     return known === null ? path : applySplices(path, known);
   }
-  const splices = skirt(game, st.search, path, marks, zones);
+  const marks = markZones(path, zones, waters, width);
+  if (marks === null) {
+    st.memo.set(key, null);
+    return path;
+  }
+  const splices = skirt(game, st.search, path, marks, zones, waters);
   st.memo.set(key, splices.length === 0 ? null : splices);
   return splices.length === 0 ? path : applySplices(path, splices);
 }
@@ -184,6 +196,7 @@ export function avoidTollZones(
 function markZones(
   route: TileRef[],
   zones: readonly TollZone[],
+  waters: TollWaters,
   width: number,
 ): Int16Array | null {
   const marks = new Int16Array(route.length).fill(-1);
@@ -191,6 +204,7 @@ function markZones(
   for (let k = 0; k < route.length; k++) {
     const x = route[k] % width;
     const y = (route[k] / width) | 0;
+    if (!mayBeTolled(waters, x, y)) continue;
     for (let z = 0; z < zones.length; z++) {
       if (inTollZone(zones[z], x, y)) {
         marks[k] = z;
@@ -208,6 +222,7 @@ function skirt(
   path: TileRef[],
   firstMarks: Int16Array,
   zones: readonly TollZone[],
+  waters: TollWaters,
 ): Splice[] {
   const width = game.width();
   const splices: Splice[] = [];
@@ -256,7 +271,8 @@ function skirt(
           splices.push({ a, b, seg: tiles });
           out = splice(out, a, b, tiles);
           marks =
-            markZones(out, zones, width) ?? new Int16Array(out.length).fill(-1);
+            markZones(out, zones, waters, width) ??
+            new Int16Array(out.length).fill(-1);
           budget -= Math.max(0, extra);
           from = a + seg.length;
           spliced = true;
@@ -306,7 +322,7 @@ class BoxSearch {
   private heap = new MinHeap(1024);
   private heapCapacity = 1024;
   /** Per zone: the patches of sea round it (labels by box cell, 0 = none). */
-  private patches = new Map<string, Int32Array>();
+  private patches = new Map<string, Int32Array | Uint16Array>();
   private patchesWaterVersion = -1;
 
   constructor(game: Game) {
@@ -343,7 +359,7 @@ class BoxSearch {
     return map.isWater(map.ref(nx, cy)) && map.isWater(map.ref(cx, ny));
   }
 
-  private patchesOf(zone: TollZone, box: Box): Int32Array {
+  private patchesOf(zone: TollZone, box: Box): Int32Array | Uint16Array {
     const wv = this.map.waterVersion();
     if (wv !== this.patchesWaterVersion) {
       this.patches.clear();
@@ -352,7 +368,7 @@ class BoxSearch {
     const key = `${zone.battery.id()}:${zone.x}:${zone.y}:${zone.r}`;
     const known = this.patches.get(key);
     if (known !== undefined) return known;
-    if (this.patches.size > 64) this.patches.clear();
+    if (this.patches.size > PATCHES_MAX) this.patches.clear();
     const map = this.map;
     const { minX, minY, maxX, maxY, w, h } = box;
     const labels = new Int32Array(w * h);
@@ -387,12 +403,18 @@ class BoxSearch {
         }
       }
     }
-    this.patches.set(key, labels);
-    return labels;
+    // A few hundred patches at most: half the memory to keep them.
+    const kept = next < 0x10000 ? Uint16Array.from(labels) : labels;
+    this.patches.set(key, kept);
+    return kept;
   }
 
   /** The patches a ship at `tile` is in, or can step into. */
-  private patchesAt(labels: Int32Array, box: Box, tile: TileRef): number[] {
+  private patchesAt(
+    labels: Int32Array | Uint16Array,
+    box: Box,
+    tile: TileRef,
+  ): number[] {
     const map = this.map;
     const tx = map.x(tile);
     const ty = map.y(tile);

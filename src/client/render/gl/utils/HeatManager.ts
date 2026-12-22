@@ -52,6 +52,8 @@ export class HeatManager {
    * GPU work at all.
    */
   private heatActive = false;
+  /** A fallout bit has flipped since the last update. */
+  private transitions = false;
   /** Accumulated decay since heatActive was last set true. */
   private decayAccumulated = 0;
 
@@ -169,6 +171,10 @@ export class HeatManager {
       this.blitTileToPrev();
       this.needsPrevTileCopy = false;
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      // Fallout there from the start was never stamped: nothing is hot.
+      this.heatActive = false;
+      this.transitions = false;
+      this.pendingDecay = 0;
       return;
     }
 
@@ -181,6 +187,10 @@ export class HeatManager {
       this.pendingDecay = 0;
       return;
     }
+    // Between two ticks nothing cools and nothing flips: this pass, over the
+    // whole map, would write what it reads. Six frames in ten skip it.
+    if (this.pendingDecay === 0 && !this.transitions) return;
+    this.transitions = false;
 
     // 3. Combined transition detection + decay (GPU ping-pong)
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.heatWriteFbo);
@@ -241,6 +251,7 @@ export class HeatManager {
    */
   activate(): void {
     this.heatActive = true;
+    this.transitions = true;
     this.decayAccumulated = 0;
   }
 

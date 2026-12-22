@@ -5,7 +5,8 @@ import { gunzip, gzip, type SavedGameError } from "./SavedGamesApi";
  * Solo games saved in this browser, for a player with no account to keep
  * them on (the Solo-only site has no API at all). They have the shape of the
  * account's saves (SavedGamesApi), so the same menu and the same list serve
- * both. IndexedDB, not localStorage: a late game is about 1 MB gzipped.
+ * both. IndexedDB, not localStorage: a late game is about 4 MB gzipped, 8
+ * as it is.
  *
  * Next to the games the player saves, each game in progress keeps one
  * automatic save, overwritten as it goes (sovnation/SoloGuard.ts).
@@ -29,6 +30,11 @@ export interface LocalSaveBackend {
   putInfo(info: LocalSavedGame): Promise<void>;
   remove(id: string): Promise<void>;
   list(): Promise<LocalSavedGame[]>;
+}
+
+/** A snapshot itself starts with its codec's object tag, never with this. */
+function isGzip(data: Uint8Array): boolean {
+  return data[0] === 0x1f && data[1] === 0x8b;
 }
 
 export class LocalSavedGames {
@@ -95,7 +101,9 @@ export class LocalSavedGames {
         const kept = (await backend.list()).filter((s) => !s.auto);
         if (kept.length >= MAX_LOCAL_SAVES) return "limit";
       }
-      const data = await gzip(snapshot);
+      // An automatic save is written as it is: compressing its 8 MB holds
+      // the page for a quarter of a second, every time (more on a slow PC).
+      const data = auto ? snapshot : await gzip(snapshot);
       const info: LocalSavedGame = {
         id,
         name: meta.name,
@@ -118,7 +126,8 @@ export class LocalSavedGames {
   async load(id: string): Promise<Uint8Array | SavedGameError> {
     try {
       const data = await (await this.backend()).get(id);
-      return data === undefined ? "not_found" : await gunzip(data);
+      if (data === undefined) return "not_found";
+      return isGzip(data) ? await gunzip(data) : data;
     } catch (err) {
       console.warn("Failed to read a game saved in this browser", err);
       return "request_failed";
