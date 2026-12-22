@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 const W = 200;
 const ME = 1;
 const OTHER = 2;
+const HIRED = 3;
 
 function town(id: number, x: number, y: number, owner = ME): UnitState {
   return {
@@ -26,8 +27,12 @@ class Scene {
     me: () => this.me,
     colorOf: () => [0.8, 0.2, 0.2],
     sees: (x) => x < this.seen,
+    dayAt: () => this.day,
+    isUnpaid: (id) => id === HIRED,
   });
   seen = W;
+  border = 100;
+  day = 1;
 
   constructor(
     over: Partial<InfluenceVisual>,
@@ -46,7 +51,7 @@ class Scene {
     };
     this.effects.set([shown], {
       isLand: () => true,
-      ownerAt: (x) => (x < 100 ? ME : OTHER),
+      ownerAt: (x) => (x < this.border ? ME : OTHER),
     });
   }
 
@@ -94,6 +99,13 @@ describe("a general mobilization", () => {
     expect(soldiers(s.play(70, 75))).toHaveLength(0);
   });
 
+  it("brings them home from where the border is by then", () => {
+    const s = new Scene({});
+    s.play(10, 25);
+    s.border = 88;
+    for (const p of soldiers(s.play(65, 70))) expect(p.x).toBeLessThan(90);
+  });
+
   it("is quieter in somebody else's country, and nothing out of view", () => {
     const mine = soldiers(new Scene({}).play(10, 25)).length;
     const theirs = soldiers(new Scene({}, OTHER).play(10, 25)).length;
@@ -102,6 +114,67 @@ describe("a general mobilization", () => {
     const away = new Scene({});
     away.seen = 10;
     expect(away.play(10, 25)).toHaveLength(0);
+  });
+});
+
+describe("a column of soldiers", () => {
+  /** Share of them with a torch, and the light they say they are in. */
+  function column(day: number) {
+    const s = new Scene({});
+    s.day = day;
+    const seeds = soldiers(s.play(10, 25)).map((p) => p.seed!);
+    const torches = seeds.filter((x) => x >= 0.5);
+    return {
+      share: torches.length / seeds.length,
+      light: seeds.map((x) => (x >= 0.5 ? x - 0.5 : x) / 0.49),
+    };
+  }
+
+  it("carries more torches by night", () => {
+    const [night, noon] = [column(0), column(1)];
+    expect(noon.share).toBeGreaterThan(0.04);
+    expect(noon.share).toBeLessThan(0.17);
+    expect(night.share).toBeGreaterThan(noon.share + 0.03);
+    expect(night.share).toBeLessThan(0.28);
+  });
+
+  it("knows how light it is", () => {
+    for (const day of [0, 0.4, 1]) {
+      for (const light of column(day).light) expect(light).toBeCloseTo(day);
+    }
+  });
+});
+
+describe("a cyberattack", () => {
+  it("leaves alone what needs no power", () => {
+    const post = { ...town(1, 80, 50), unitType: "Defense Post" } as UnitState;
+    const cut = { kind: "cyberattack" } as const;
+    expect(new Scene(cut, ME, [post]).play(11, 60)).toHaveLength(0);
+    expect(new Scene(cut).play(11, 60).length).toBeGreaterThan(5);
+  });
+});
+
+describe("a bounty", () => {
+  function takenBy(taker: number, pot = 1000, times = 1) {
+    const s = new Scene({ kind: "bounty", pot });
+    s.play(10, 11);
+    let coins = 0;
+    for (let n = 0; n < times; n++) {
+      s.effects.landTaken(90, 50, ME, taker);
+      coins += s.play(12 + n, 13 + n).length;
+    }
+    return coins;
+  }
+
+  it("shows coins where land pays, once each", () => {
+    const once = takenBy(OTHER);
+    expect(once).toBeGreaterThan(0);
+    expect(takenBy(OTHER, 1000, 4)).toBe(once);
+  });
+
+  it("shows none for hired soldiers, nor when nothing is left", () => {
+    expect(takenBy(HIRED)).toBe(0);
+    expect(takenBy(OTHER, 0)).toBe(0);
   });
 });
 
