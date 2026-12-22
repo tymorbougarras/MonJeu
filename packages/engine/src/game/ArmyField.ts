@@ -527,6 +527,19 @@ export class ArmyField {
     const key = p.smallID() * this.cw * this.ch + c0;
     const cached = this.defenseCache.get(key);
     if (cached !== undefined) return cached;
+    const d = this.densityNow(p, tile);
+    this.defenseCache.set(key, d);
+    return d;
+  }
+
+  /**
+   * The same as of this very moment, remembering nothing: what is asked from
+   * outside the simulation (the player's screen) must not decide what a tick
+   * finds in the memory above, or two PCs would no longer play the same game.
+   */
+  densityNow(p: Player, tile: TileRef): number {
+    this.ensureLand();
+    const c0 = this.cellOf(tile);
     const f = this.field(p);
     let mass = 0;
     let land = 0;
@@ -539,9 +552,7 @@ export class ArmyField {
     });
     const average = p.troops() / Math.max(1, p.numTilesOwned());
     const local = land > 0 ? mass / land : 0;
-    const d = Math.max(local, average * MILITIA_SHARE);
-    this.defenseCache.set(key, d);
-    return d;
+    return Math.max(local, average * MILITIA_SHARE);
   }
 
   // ---- taking and giving mass ----------------------------------------

@@ -16,6 +16,7 @@ import {
   HumanDisconnects,
   HumanStatsSnapshot,
   NameViewData,
+  GroundForecast,
   PlayerActions,
   PlayerBorderTiles,
   PlayerBuildableUnitType,
@@ -72,6 +73,7 @@ import { WorldEventsExecution } from "./execution/WorldEventsExecution";
 import { armyField, LOCAL_RADIUS } from "./game/ArmyField";
 import { Game, Player } from "./game/Game";
 import { createGame } from "./game/GameImpl";
+import { groundForecast } from "./game/GroundForecast";
 import { humanDisconnects, humanStatsSnapshot } from "./game/HumanStats";
 import { aimInfluence } from "./game/influence/Influence";
 import { placeName, placeSpawnName } from "./game/NameBoxCalculator";
@@ -769,6 +771,18 @@ export class GameRunner {
       }
     }
     return { mine, theirs };
+  }
+
+  /** SovNation: what an attack with `troops` would cost on `tile`. */
+  public groundForecast(
+    playerID: PlayerID,
+    tile: TileRef,
+    troops: number,
+  ): GroundForecast | null {
+    if (!this.game.hasPlayer(playerID) || !this.game.isValidRef(tile)) {
+      return null;
+    }
+    return groundForecast(this.game, this.game.player(playerID), tile, troops);
   }
 
   /** SovNation: what each Influence order would do, and cost, now. */

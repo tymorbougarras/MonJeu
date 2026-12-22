@@ -172,7 +172,7 @@ function largeTerritoryBonus(numTiles: number, depth: number): number {
   );
 }
 
-function terrainAttackBase(terrain: TerrainType): {
+export function terrainAttackBase(terrain: TerrainType): {
   mag: number;
   tileCost: number;
 } {

@@ -428,6 +428,39 @@ export interface PlayerActions {
   interaction?: PlayerInteraction;
 }
 
+/** SovNation: what makes a tile dearer to take than a plain on firm ground. */
+export interface Hardship {
+  what:
+    | "highland"
+    | "mountain"
+    | "post"
+    | "mud"
+    | "snow"
+    | "polar"
+    | "fallout"
+    | "traitor";
+  /** Times more soldiers the attacker loses there, and times slower it goes. */
+  loss: number;
+  slow: number;
+}
+
+/**
+ * SovNation: what a ground attack would cost on a tile, worked out by the
+ * very rules it would be fought with (engine's GroundForecast). To be read,
+ * never to be acted on.
+ */
+export interface GroundForecast {
+  /** An attack of this country can reach the tile's owner by land. */
+  open: boolean;
+  /** Soldiers lost to take the tile, and those its owner loses with it. */
+  loss: number;
+  kill: number;
+  /** Tiles the front moves forward in a second. */
+  pace: number;
+  /** For whoever attacks there; on one's own land too. */
+  hardships: Hardship[];
+}
+
 export interface BuildableUnit {
   canBuild: TileRef | false;
   // unit id of the existing unit that can be upgraded, or false if it cannot be upgraded.

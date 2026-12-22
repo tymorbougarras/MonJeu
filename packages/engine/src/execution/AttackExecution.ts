@@ -7,7 +7,6 @@ import {
   Relation,
   TerrainType,
   TerraNullius,
-  UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { isMercenary } from "@sovnation/engine-api/game/Influences";
@@ -29,7 +28,6 @@ import {
 } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { assertNever } from "@sovnation/engine-lib/Util";
 import { z } from "zod";
-import { AttackLogicInput } from "../configuration/EngineConfig";
 import {
   armyField,
   DEFENSE_RADIUS,
@@ -38,6 +36,7 @@ import {
   returnTroopsAt,
   takeTroopsNear,
 } from "../game/ArmyField";
+import { attackLogicInput } from "../game/AttackInput";
 import { Attack, Execution, Game, Player } from "../game/Game";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import type {
@@ -45,7 +44,6 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
-import { isGreatPower } from "./nation/GreatPowers";
 import { FlatBinaryHeap } from "./utils/FlatBinaryHeap"; // adjust path if needed
 
 const malusForRetreat = 25;
@@ -763,7 +761,14 @@ export class AttackExecution implements Execution {
       const { attackerTroopLoss, defenderTroopLoss, tickFraction } = this.mg
         .config()
         .attackLogic(
-          this.attackLogicInput(troopCount, tileToConquer, borderSize),
+          attackLogicInput(
+            this.mg,
+            this._owner,
+            targetPlayer,
+            troopCount,
+            tileToConquer,
+            borderSize,
+          ),
         );
       tickBudget -= tickFraction;
       troopCount -= attackerTroopLoss;
@@ -804,64 +809,6 @@ export class AttackExecution implements Execution {
       lost: Math.round(lost),
       killed: Math.round(killed),
     });
-  }
-
-  private attackLogicInput(
-    attackTroops: number,
-    tile: TileRef,
-    borderSize: number,
-  ): AttackLogicInput {
-    const defender = this.target.isPlayer() ? this.target : null;
-    // SovNation living army: the defence is the defender's mass around the
-    // tile (with a small militia where it has none), counted as if its whole
-    // country were that dense.
-    const field = armyField(this.mg);
-    const defenderTroops =
-      defender === null
-        ? 0
-        : field === null
-          ? defender.troops()
-          : field.localDensity(defender, tile) *
-            Math.max(1, defender.numTilesOwned());
-    // Same test as scanning nearbyUnits() for a post owned by the defender
-    // (active, not under construction, within range), without building a
-    // result array per conquered tile — this runs for every tile of every
-    // attack on the map.
-    const defenderHasDefensePost =
-      defender !== null &&
-      this.mg.hasUnitNearby(
-        tile,
-        this.mg.config().defensePostRange(),
-        UnitType.DefensePost,
-        defender.id(),
-      );
-    return {
-      terrain: this.map.terrainType(tile),
-      attackTroops,
-      attacker: {
-        type: this._owner.type(),
-        numTiles: this._owner.numTilesOwned(),
-        elite: isGreatPower(this.mg, this._owner),
-      },
-      defender:
-        defender === null
-          ? null
-          : {
-              type: defender.type(),
-              numTiles: defender.numTilesOwned(),
-              troops: defenderTroops,
-              isTraitor: defender.isTraitor(),
-              isDisconnectedTeammate:
-                defender.isDisconnected() && this._owner.isOnSameTeam(defender),
-              hired: isMercenary(defender.id()),
-            },
-      defenderHasDefensePost,
-      ground: this.mg.config().groundAt(this.map, tile, this.mg.ticks()),
-      falloutRatio: this.mg.hasFallout(tile)
-        ? this.mg.numTilesWithFallout() / this.mg.numLandTiles()
-        : null,
-      borderSize,
-    };
   }
 
   private rejectIncomingAllianceRequests(target: Player) {
