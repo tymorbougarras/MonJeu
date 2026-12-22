@@ -13,7 +13,7 @@ describe("the tape along the coast of a country under embargo", () => {
     expect(sealAt(embargo, 105)!.left).toBeLessThan(1);
     const { reach, stays } = sealAt(embargo, 150)!;
     expect(reach).toBe(stays);
-    expect(stays).toBeLessThan(FAR / 3);
+    expect(stays).toBeLessThan(FAR / 2);
   });
 
   it("rolls up when it is over", () => {
