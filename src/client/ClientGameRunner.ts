@@ -2136,6 +2136,10 @@ export class ClientGameRunner {
     if (!tileOwner.isPlayer()) return;
     if (e.playerID !== undefined && tileOwner.id() !== e.playerID) return;
     const recipient = tileOwner as PlayerView;
+    if (recipient !== myPlayer && recipient.type() !== PlayerType.Human) {
+      showRefusal({ key: "ai_not_a_player" });
+      return;
+    }
 
     myPlayer
       .actions(tile)
@@ -2170,6 +2174,10 @@ export class ClientGameRunner {
     if (!tileOwner.isPlayer()) return;
     if (e.playerID !== undefined && tileOwner.id() !== e.playerID) return;
     const recipient = tileOwner as PlayerView;
+    if (recipient !== myPlayer && recipient.type() !== PlayerType.Human) {
+      showRefusal({ key: "ai_not_a_player" });
+      return;
+    }
 
     myPlayer
       .actions(tile)

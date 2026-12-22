@@ -1,5 +1,5 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
-import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { PlayerType, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -22,6 +22,7 @@ vi.mock("../../src/client/InGameModal", () => ({
 }));
 vi.mock("../../src/client/Utils", () => ({
   translateText: (key: string) => key,
+  showToast: vi.fn(),
   reloadForUpdate: vi.fn(),
   createCanvas: () => document.createElement("canvas"),
   homeHref: () => "/",
@@ -75,6 +76,7 @@ import {
   LobbyConfig,
 } from "../../src/client/ClientGameRunner";
 import {
+  DoBreakAllianceEvent,
   DoRequestAllianceEvent,
   DoTargetPlayerEvent,
   MouseMoveEvent,
@@ -87,6 +89,7 @@ import {
   SendSpawnIntentEvent,
   SendTargetPlayerIntentEvent,
 } from "../../src/client/Transport";
+import { showToast } from "../../src/client/Utils";
 
 const startedRunners: ClientGameRunner[] = [];
 
@@ -295,7 +298,16 @@ describe("stop() (OPE-411)", () => {
 
 describe("player actions from keybinds and panel buttons", () => {
   const PANEL_TILE = 5 as TileRef;
-  const enemy = { id: () => "enemy1", isPlayer: () => true };
+  let enemyType = PlayerType.Human;
+  const enemy = {
+    id: () => "enemy1",
+    isPlayer: () => true,
+    type: () => enemyType,
+  };
+  beforeEach(() => {
+    enemyType = PlayerType.Human;
+    vi.mocked(showToast).mockClear();
+  });
 
   function setup(overrides: Parameters<typeof makeRunner>[0]) {
     const made = makeRunner(overrides);
@@ -358,6 +370,21 @@ describe("player actions from keybinds and panel buttons", () => {
     expect(myPlayer.actions).toHaveBeenCalledWith(PANEL_TILE);
     expect(requests).toHaveLength(1);
     expect(requests[0].recipient).toBe(enemy);
+  });
+
+  it("says that a country run by the AI signs no alliance", async () => {
+    enemyType = PlayerType.Nation;
+    const { eventBus, myPlayer } = setup({});
+
+    eventBus.emit(new DoRequestAllianceEvent(PANEL_TILE));
+    eventBus.emit(new DoBreakAllianceEvent(PANEL_TILE));
+    await flushPromises();
+
+    expect(myPlayer.actions).not.toHaveBeenCalled();
+    expect(vi.mocked(showToast).mock.calls.map((c) => c[0])).toEqual([
+      "refusal.ai_not_a_player",
+      "refusal.ai_not_a_player",
+    ]);
   });
 
   it("drops a panel action once its tile has changed hands", async () => {

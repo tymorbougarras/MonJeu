@@ -1,5 +1,8 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
-import { PlayerActions } from "@sovnation/engine-api/game/GameTypes";
+import {
+  PlayerActions,
+  PlayerType,
+} from "@sovnation/engine-api/game/GameTypes";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../../Controller";
 import {
@@ -12,6 +15,7 @@ import {
 import { TransformHandler } from "../../TransformHandler";
 import { UIState } from "../../UIState";
 import { GameView, PlayerView } from "../../view";
+import { showRefusal } from "../Refusal";
 import { PlayerActionHandler } from "./PlayerActionHandler";
 import { emptyPlayerActions, PlayerPanel } from "./PlayerPanel";
 import { CloseRadialMenuEvent, RadialMenu } from "./RadialMenu";
@@ -146,7 +150,12 @@ export class MainRadialMenu implements Controller {
     const owner = this.game.owner(tile);
     if (!owner.isPlayer()) return;
     const recipient = owner as PlayerView;
-    if (!recipient.isFriendly(myPlayer) || recipient.isDisconnected()) return;
+    if (!recipient.isFriendly(myPlayer) || recipient.isDisconnected()) {
+      if (recipient !== myPlayer && recipient.type() !== PlayerType.Human) {
+        showRefusal({ key: "ai_not_a_player" });
+      }
+      return;
+    }
     const request = {};
     this.pendingDonations.add(request);
     myPlayer
