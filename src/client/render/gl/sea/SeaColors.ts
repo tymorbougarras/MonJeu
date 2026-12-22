@@ -18,11 +18,11 @@ export type Realm = (typeof REALMS)[number];
 /** One colour everywhere, or one for each of `REALMS`. */
 export const SEA_COLORS: Record<string, string | readonly string[]> = {
   nothing: "#000000",
-  coral1: ["#b5703f", "#c4495a", "#b98a4e", "#c25f7a", "#c9653f", "#b77a5a"],
-  coral2: ["#a9925a", "#d07a3c", "#8f6fa0", "#6f8fc0", "#8a63a8", "#c9a24e"],
-  coral3: ["#8a5f86", "#b8879c", "#c9785e", "#b9a04a", "#4f9a94", "#8f7fa6"],
-  coral4: ["#c2a63f", "#7d5c94", "#5d9a8c", "#8d5a9c", "#cf8a9a", "#6f9a72"],
-  coral5: ["#6f8a5c", "#4f86a6", "#c06a86", "#4f9a86", "#c9b04c", "#5f86a8"],
+  coral1: ["#cc702f", "#e44157", "#cc8d3d", "#dd597d", "#e7622f", "#cc7b50"],
+  coral2: ["#b6984d", "#ec7927", "#9a6fb0", "#6b96d7", "#9561bd", "#dca838"],
+  coral3: ["#975e92", "#c987a3", "#e27754", "#c8a734", "#43a79f", "#9781b5"],
+  coral4: ["#d3ad24", "#875ba6", "#55a693", "#9b57af", "#e5899e", "#6ca570"],
+  coral5: ["#6f9356", "#468fba", "#d8668b", "#44a78d", "#d9b833", "#5a8ebb"],
   tip: ["#cdbd8e", "#d9aca2", "#c4c9b4", "#b9b9d6", "#d3c795", "#d6bfa2"],
   limestone: "#a89f8a",
   sand: "#d9cda2",

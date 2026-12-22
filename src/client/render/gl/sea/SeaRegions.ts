@@ -35,6 +35,20 @@ export function realmAt(lon: number, lat: number): number {
   return REALMS.indexOf(realm);
 }
 
+/** The great barriers: hardly a gap from one end to the other. */
+export const BARRIERS: readonly Spot[] = [
+  [143.8, -12, 1.4, 2.4],
+  [145.8, -15.6, 1.5, 2.2],
+  [147.8, -18.6, 1.9, 1.8],
+  [150.6, -20.6, 2.2, 1.8],
+  [152.4, -23, 1.6, 1.4],
+  [-87.8, 17.6, 1, 2.4],
+  [165.6, -21.4, 3, 1.8],
+  [35.4, 26.4, 1.6, 2.4],
+  [38, 21, 1.8, 3],
+  [178.4, -17.4, 2.4, 1.8],
+];
+
 /** Seas of coral rings around lagoons. */
 export const ATOLLS: readonly Spot[] = [
   [73.2, 4, 2.6, 6.6],
@@ -192,7 +206,7 @@ export const SPECIES: readonly Species[] = [
   {
     name: "reeffish",
     where: ["reef"],
-    often: 9,
+    often: 0.8,
     from: -31,
     to: 33,
     herd: [6, 11],
@@ -257,7 +271,7 @@ export const SPECIES: readonly Species[] = [
   {
     name: "whaleshark",
     where: ["coast", "shelf", "open", "reef"],
-    often: 3,
+    often: 4,
     spots: [
       [73, 3.6, 3, 5],
       [124, 9.8, 4, 3],
@@ -277,7 +291,7 @@ export const SPECIES: readonly Species[] = [
   {
     name: "manta",
     where: ["coast", "shelf", "reef"],
-    often: 3,
+    often: 5,
     spots: [
       [73, 3.6, 3, 7],
       [130.6, -1, 5, 4],
@@ -312,7 +326,7 @@ export const SPECIES: readonly Species[] = [
   {
     name: "turtle",
     where: ["coast", "shelf", "reef"],
-    often: 1.4,
+    often: 2,
     from: -30,
     to: 31,
     spots: [
@@ -768,7 +782,7 @@ export const WORKS: readonly Works[] = [
       [-14, 18, 3, 8],
       [77, 12, 6, 6],
     ],
-    share: 0.09,
+    share: 0.2,
     off: [2, 8],
     near: 5,
     rows: [4, 1, 3.6],
@@ -789,7 +803,7 @@ export const WORKS: readonly Works[] = [
       [-47, -25, 4, 5],
       [122, 12, 6, 6],
     ],
-    share: 0.05,
+    share: 0.11,
     off: [3, 9],
     near: 4.6,
   },
@@ -812,7 +826,7 @@ export const WORKS: readonly Works[] = [
       [-7, 62.1, 1.6, 0.8],
       [131, 33, 4, 2.4],
     ],
-    share: 0.08,
+    share: 0.11,
     off: [2, 6],
     near: 3.6,
     rows: [3, 2, 4.8],
@@ -827,7 +841,7 @@ export const WORKS: readonly Works[] = [
       [18, -33, 0.8, 0.6],
       [173.8, -41.2, 1.2, 0.8],
     ],
-    share: 0.3,
+    share: 0.66,
     off: [2, 6],
     near: 3.8,
     rows: [2, 2, 6],
@@ -845,7 +859,7 @@ export const WORKS: readonly Works[] = [
       [128, 34.8, 2, 0.8],
       [9.9, 37.2, 0.8, 0.5],
     ],
-    share: 0.26,
+    share: 0.57,
     off: [1, 4],
     near: 3.8,
   },
@@ -862,7 +876,7 @@ export const WORKS: readonly Works[] = [
       [141.4, 39, 1.2, 1.4],
       [12.4, 45, 0.8, 0.8],
     ],
-    share: 0.24,
+    share: 0.53,
     off: [2, 6],
     near: 3.8,
     rows: [2, 1, 7.4],
@@ -874,7 +888,7 @@ export const WORKS: readonly Works[] = [
       [11.2, 34.75, 1, 0.7],
       [10.6, 34.1, 0.8, 0.8],
     ],
-    share: 0.45,
+    share: 0.9,
     off: [2, 9],
     near: 3.6,
   },

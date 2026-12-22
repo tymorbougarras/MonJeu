@@ -10,6 +10,7 @@ import { type Waters, watersOf, WATERS_SCALE } from "../utils/Waters";
 import { type SeaPicture, seaPicture, seaPictures } from "./SeaAtlas";
 import {
   ATOLLS,
+  BARRIERS,
   BIRDS,
   GULFWEEDS,
   KELPS,
@@ -313,6 +314,7 @@ export class SeaPlan {
     const kelp = mostOf(KELPS, lon, lat);
     const rocks = mostOf(SKERRIES, lon, lat);
     const weed = mostOf(GULFWEEDS, lon, lat);
+    const barrier = mostOf(BARRIERS, lon, lat);
     const still = (
       kind: string,
       x: number,
@@ -347,7 +349,10 @@ export class SeaPlan {
       const patchy = smooth(x / 19, y / 19, 5);
       const luck = chance.next();
       const reef = this.coral(x, y) * Math.min(1, shallow * 1.4);
-      if (reef > 0.08 && luck < reef * (patchy > 0.47 ? 0.8 : 0.05)) {
+      if (
+        reef > 0.08 &&
+        luck < reef * (patchy > 0.47 - barrier * 0.22 ? 0.8 : 0.05)
+      ) {
         const kind = chance.pick(REEFS[realm]);
         if (still(kind, x, y, "reef", Kin.Reef, 2.5)) continue;
         if (still("bommie", x, y, "reef", Kin.Reef, 3)) continue;
@@ -432,27 +437,23 @@ export class SeaPlan {
     for (const w of WORKS) {
       if (off < w.off[0] || off > w.off[1]) continue;
       if (chance.next() > w.share * mostOf(w.spots, lon, lat)) continue;
-      const [cols, rows, apart] = w.rows ?? [1, 1, 0];
       const picture = seaPicture(chance.pick(w.pictures));
       const lean = chance.next() - 0.5;
       const seed = chance.next();
+      const fits = ([px, py]: readonly [number, number]) =>
+        this.fits(px, py, picture.w, picture.h, Math.min(1, w.off[0]));
+      // All its rows, or as many of them as there is room for.
+      const [cols, rows, apart] = w.rows ?? [1, 1, 0];
       const at: [number, number][] = [];
-      for (let j = 0; j < rows; j++) {
-        for (let i = 0; i < cols; i++) {
-          const u = (i - (cols - 1) / 2) * apart;
-          const v = (j - (rows - 1) / 2) * apart;
-          at.push([x + u - v * lean, y + v + u * lean]);
-        }
+      for (let k = 0; k < cols * rows; k++) {
+        const u = ((k % cols) - (cols - 1) / 2) * apart;
+        const v = (Math.floor(k / cols) - (rows - 1) / 2) * apart;
+        at.push([x + u - v * lean, y + v + u * lean]);
       }
-      if (
-        !at.every(([px, py]) =>
-          this.fits(px, py, picture.w, picture.h, w.off[0]),
-        )
-      ) {
-        continue;
-      }
+      const placed = at.filter(fits);
+      if (placed.length === 0) continue;
       const under = picture.name === "oysters" || picture.name === "charfia";
-      at.forEach(([px, py], i) =>
+      placed.forEach(([px, py], i) =>
         (under ? beds : above).push(
           lying(
             picture,
@@ -482,21 +483,33 @@ export class SeaPlan {
     const reefs = beds.filter((b) => b.kin === Kin.Reef);
     // Few of them, far fewer still far from everything.
     const coast = this.off((cx + 0.5) * SEA_CELL, (cy + 0.5) * SEA_CELL) < 40;
-    const meets = reefs.length > 1 ? 0.55 : coast ? 0.24 : 0.13;
+    const [lon, lat] = [
+      this.lon((cx + 0.5) * SEA_CELL),
+      this.lat((cy + 0.5) * SEA_CELL),
+    ];
+    // Where some beast is known for being, it is there.
+    let home = 0;
+    for (const s of SPECIES) {
+      if (s.spots) home = Math.max(home, mostOf(s.spots, lon, lat));
+    }
+    const meets = Math.max(
+      reefs.length > 1 ? 0.55 : coast ? 0.24 : 0.13,
+      home * 0.75,
+    );
     if (dice(cx, cy, 91) < meets) {
-      const home = this.home(cx, cy, chance, reefs);
-      if (home !== null) {
-        const herd = this.herd(SPECIES, home, chance, life);
+      const at = this.home(cx, cy, chance, reefs);
+      if (at !== null) {
+        const herd = this.herd(SPECIES, at, chance, life);
         const fishy = herd === "fish" || herd === "tuna" || herd === "bonito";
         // Where there is a school, there are birds.
         if (fishy && chance.next() < 0.45) {
-          this.herd(BIRDS, home, chance, above);
+          this.herd(BIRDS, at, chance, above);
         }
       }
     }
-    if (dice(cx, cy, 92) < 0.16) {
-      const home = this.home(cx, cy, chance, []);
-      if (home !== null) this.herd(BIRDS, home, chance, above);
+    if (dice(cx, cy, 92) < (coast ? 0.17 : 0.05)) {
+      const at = this.home(cx, cy, chance, []);
+      if (at !== null) this.herd(BIRDS, at, chance, above);
     }
     // Over a reef there is always something small.
     if (reefs.length > 2 && dice(cx, cy, 93) < 0.7) {
@@ -542,7 +555,7 @@ export class SeaPlan {
       if (!s.where.includes(where)) return 0;
       const band =
         s.from !== undefined && lat > s.from && lat < (s.to ?? 90) ? 1 : 0;
-      return s.often * Math.max(band, mostOf(s.spots ?? [], lon, lat));
+      return s.often * Math.max(band, 3 * mostOf(s.spots ?? [], lon, lat));
     });
     let draw = chance.next() * shares.reduce((a, b) => a + b, 0);
     const i = shares.findIndex((s) => s > 0 && (draw -= s) <= 0);
@@ -603,7 +616,7 @@ export class SeaPlan {
         const a = chance.next() * 6.2832;
         const d = Math.sqrt(chance.next()) * apart * Math.sqrt(count) * 0.6;
         const [px, py] = [x + Math.cos(a) * d, y + Math.sin(a) * d * 0.7];
-        if (this.off(px, py) < 2) continue;
+        if (this.off(px, py) < 5) continue;
         into.push({
           ...own,
           x: px,

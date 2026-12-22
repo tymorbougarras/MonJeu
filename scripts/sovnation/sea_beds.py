@@ -252,7 +252,7 @@ def reef(seed, growth, shape="heap", w=46, h=38, crowd=1.0):
             zone = float(wide(x * 0.11 + 40, y * 0.11))
             c = paints[int(np.clip((zone - 0.18) / 0.64, 0, 0.99) * 4)] if dice.random() < 0.8 else dice.choice(shares)
             q, name = seed * 31 + k, dice.choice(names)
-            deep = dice.uniform(0.2, 0.34) + 0.2 * max(0, away[int(y), int(x)])
+            deep = dice.uniform(0.12, 0.28) + 0.2 * max(0, away[int(y), int(x)])
             if r < 1.8:
                 bush(s, x, y, r, c, q, deep)
             elif name == "brain":
@@ -309,7 +309,7 @@ def atoll(seed, w=92, h=74):
             y, x = around[dice.randrange(len(around))]
             zone = float(wide(x * 0.1 + 40, y * 0.1))
             c = ("coral1", "coral2", "coral3", "coral4")[int(np.clip((zone - 0.18) / 0.64, 0, 0.99) * 4)]
-            (bush, brain, table, staghorn)[k % 4](s, x + 0.5, y + 0.5, dice.choice((1.5, 1.8, 2.2, 2.9)), c, seed + k, dice.uniform(0.24, 0.42))
+            (bush, brain, table, staghorn)[k % 4](s, x + 0.5, y + 0.5, dice.choice((1.5, 1.8, 2.2, 2.9)), c, seed + k, dice.uniform(0.16, 0.34))
         # Surf on the outer side, where the swell comes from.
         out = (r + torn * 0.7 > 1.0 + thick) & (r + torn * 0.7 < 1.05 + thick) & (thick > 0.05) & (fine(s.x * 0.5 + 50, s.y * 0.5) > 0.56)
         s.fill(out & (np.cos(a + 2) > -0.3), "foam", 0.6, 0.5)
@@ -640,7 +640,7 @@ def cage(_seed, w=26, h=24):
             s.dot(cx + math.cos(a - 0.18) * r, cy + math.sin(a - 0.18) * r * 0.9, "back", 0.5, 0.36)
         s.fill((np.roll(np.roll(d, 2, 0), 2, 1) > 9.4) & (np.roll(np.roll(d, 2, 0), 2, 1) < 11.4) & (d > 11.2), "hole", 0.5, 0.55)
         lit = np.clip(0.62 - 0.32 * (s.x - cx + s.y - cy) / 15, 0.12, 1)
-        s.fill((d >= 9.4) & (d < 11.2), "black", lit, 0)
+        s.fill((d >= 9.4) & (d < 11.2), "grey", lit, 0.12)
         s.fill((d >= 10) & (d < 10.9) & (((np.arctan2(s.y - cy, s.x - cx) * 14).astype(int) % 3) == 0), "float2", lit, 0)
         return s
 
@@ -919,8 +919,8 @@ BEDS = [
     *((f"reef-small{k}", reef(600 + k * 7, "mixed", "heap", 30, 25), 1, 0) for k in range(3)),
     *((f"atoll{k}", atoll(650 + k * 7, *size), 1, 0) for k, size in enumerate(((94, 72), (66, 88), (112, 62), (72, 58)))),
     *((f"bommie{k}", bommie(700 + k * 5), 1, 0) for k in range(3)),
-    *((f"meadow{k}", meadow(800 + k * 3), 4, 2) for k in range(3)),
-    *((f"kelp{k}", kelp(900 + k * 3), 4, 2) for k in range(3)),
+    *((f"meadow{k}", meadow(800 + k * 3, *size), 4, 2) for k, size in enumerate(((40, 32), (46, 30), (36, 34), (26, 22)))),
+    *((f"kelp{k}", kelp(900 + k * 3, *size), 4, 2) for k, size in enumerate(((38, 34), (42, 30), (28, 24), (26, 22)))),
     *((f"gulfweed{k}", gulfweed(950 + k * 3), 2, 1) for k in range(3)),
     *((f"lily{k}", lilies(1000 + k * 3), 2, 1) for k in range(3)),
     *((f"lilybit{k}", lilies(1010 + k * 3, 15, 11, 5, 1), 2, 1) for k in range(3)),
