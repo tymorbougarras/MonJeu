@@ -13,7 +13,7 @@ const ground: Ground = {
 
 describe("the ways soldiers leave a town by", () => {
   it("go to the nearest border, two of them well apart", () => {
-    const [first, second, ...more] = waysOut(ground, ME, 85, 20);
+    const [first, second, ...more] = waysOut(ground, ME, 85, 12);
     expect(more).toHaveLength(0);
     expect(first.x).toBeGreaterThan(0.9);
     expect(first.far).toBeGreaterThanOrEqual(13);
@@ -24,6 +24,16 @@ describe("the ways soldiers leave a town by", () => {
   it("prefer a border to a shore a little nearer", () => {
     expect(waysOut(ground, ME, 86, 12, 1)[0].x).toBeGreaterThan(0.9);
     expect(waysOut(ground, ME, 40, 12, 1)[0].y).toBeLessThan(-0.9);
+  });
+
+  it("cross a river that runs through their own country", () => {
+    const river: Ground = {
+      ...ground,
+      isLand: (x, y) => ground.isLand(x, y) && (x < 88 || x > 91),
+    };
+    const [first] = waysOut(river, ME, 80, 100);
+    expect(first.x).toBeGreaterThan(0.9);
+    expect(80 + first.far).toBeGreaterThan(96);
   });
 
   it("are none in the middle of a vast country, or right on the border", () => {

@@ -14,8 +14,14 @@ uniform uint uOther;        // whose land it was
 uniform float uPixel;       // side of one drawn pixel, tiles
 uniform float uSpread;      // how far it has come
 uniform float uLeft;        // 1, down to 0 once it is over
+uniform float uAfter;       // seconds since it was over, or -1
 uniform float uBeat;        // seconds, for the few pixels that waver; or -1
 uniform float uStrength;
+
+// Seconds the land takes to fill once it is won, stays bright, and calms down.
+const float WON_IN = 0.45;
+const float WON_STAYS = 0.25;
+const float WON_GOES = 0.9;
 
 in vec2 vWorld;
 out vec4 fragColor;
@@ -44,17 +50,26 @@ void main() {
   if (cell.x < 0 || cell.y < 0 || cell.x >= size.x || cell.y >= size.y) discard;
   float order = texelFetch(uOrder, cell, 0).r;
   if (order == 0.0) discard;
-  if ((texelFetch(uTiles, t, 0).r & uint(OWNER_MASK)) != uTarget) discard;
+  uint owner = texelFetch(uTiles, t, 0).r & uint(OWNER_MASK);
+  // The moment it is theirs again: what was missing comes in at once, bright,
+  // then it is land like any other.
+  bool home = uAfter >= 0.0 && owner == uOther;
+  if (owner != uTarget && !home) discard;
 
   // Thick near the hideouts, a few pixels where it is only beginning.
   float deep = clamp((uSpread - order) * 2.6, 0.0, 1.0);
   if (deep <= 0.0) discard;
   float grain = dice(px, 7u);
   float clump = soft(at * 0.42) * 0.6 + grain * 0.4;
-  float cover = mix(0.24, 0.8, deep) * uLeft;
+  // Seven pixels in ten at most: the land is still the invader's.
+  float cover = mix(0.24, 0.6, deep) * (home ? 1.0 : uLeft);
+  if (home) {
+    cover = mix(cover, 1.01, floor(min(uAfter / WON_IN, 1.0) * 5.0) / 5.0);
+    if (grain < floor((uAfter - WON_IN - WON_STAYS) / WON_GOES * 6.0) / 6.0) discard;
+  }
   if (clump > cover) discard;
   // Here and there one goes out for a moment: they hide.
-  if (uBeat >= 0.0) {
+  if (uBeat >= 0.0 && !home) {
     float own = fract(uBeat * 0.22 + dice(px, 13u));
     if (own < 0.07 && dice(px, 17u) < 0.5) discard;
   }
@@ -67,5 +82,6 @@ void main() {
   // As quiet as the rest of their land, where the ground shows through.
   c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, 0.86);
   c *= 0.84 + 0.12 * floor(dice(px / 2, 23u) * 3.0) / 2.0;
-  fragColor = vec4(c, uStrength);
+  if (home) c = mix(c, vec3(1.0, 0.98, 0.92), 0.28 * step(uAfter, WON_IN + WON_STAYS));
+  fragColor = vec4(c, home ? 1.0 : uStrength);
 }
