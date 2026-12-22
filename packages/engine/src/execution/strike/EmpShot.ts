@@ -115,11 +115,18 @@ function isAtLimit(mg: Game, victim: Player, target: Unit): boolean {
   return off.size >= Math.max(1, Math.floor(buildings.length * EMP_MAX_SHARE));
 }
 
-/** Missiles on their way to `victim`. */
-export function empsInFlightAt(mg: Game, victim: Player): number {
-  return mg
-    .units(UnitType.EmpMissile)
-    .filter((m) => m.isActive() && m.targetUnit()?.owner() === victim).length;
+/**
+ * Buildings of `victim` missiles are on their way to, `but` aside: a volley at
+ * one of them counts once, however many it takes to get past what guards it.
+ */
+export function empsInFlightAt(mg: Game, victim: Player, but?: Unit): number {
+  const aimedAt = new Set<Unit>();
+  for (const missile of mg.units(UnitType.EmpMissile)) {
+    const target = missile.targetUnit();
+    if (missile.isActive() && target?.owner() === victim) aimedAt.add(target);
+  }
+  if (but !== undefined) aimedAt.delete(but);
+  return aimedAt.size;
 }
 
 /** Tick from which `launcher` can fire: the one place its reload is read. */

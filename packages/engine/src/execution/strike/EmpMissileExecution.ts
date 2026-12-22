@@ -58,7 +58,7 @@ export class EmpMissileExecution implements Execution {
   constructor(
     private player: Player,
     private dst: TileRef,
-    /** No launch once this many are in the air at whoever it is aimed at (null: no limit). */
+    /** No launch once this many other buildings of the same country are aimed at (null: no limit). */
     private atMost: number | null = null,
   ) {}
 
@@ -90,7 +90,7 @@ export class EmpMissileExecution implements Execution {
     const { launcher, target } = shot;
     if (
       this.atMost !== null &&
-      empsInFlightAt(mg, target.owner()) >= this.atMost
+      empsInFlightAt(mg, target.owner(), target) >= this.atMost
     ) {
       this.active = false;
       return;

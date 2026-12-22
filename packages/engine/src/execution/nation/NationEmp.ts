@@ -45,7 +45,7 @@ interface EmpTuning {
   careful: boolean;
   /** Most missiles it sends at once. */
   volley: number;
-  /** Most missiles in the air at one person, all nations together. */
+  /** Most buildings of one person aimed at at once, all nations together: a volley at a guarded one is one shot. */
   atPerson: number;
   /** Leaves a person's last working city alone. */
   sparesLastCity: boolean;
@@ -261,7 +261,7 @@ export class NationEmp {
       victim.type() === PlayerType.Human ? this.tuning.atPerson : null;
     if (
       atMost !== null &&
-      empsInFlightAt(game, victim) + shots.length > atMost
+      empsInFlightAt(game, victim) + targets.length > atMost
     ) {
       return false;
     }

@@ -172,6 +172,25 @@ describe.each([Difficulty.Medium, Difficulty.Hard, Difficulty.Impossible])(
       expect(stopped()).toBe(true);
     });
 
+    // It takes two past a launcher: counted one by one, a person's never fell on Medium.
+    test("blind a person's launcher too, no more of them at once than the difficulty allows", async () => {
+      await start(difficulty, PlayerType.Human);
+      const sam = build(them, UnitType.SAMLauncher, 115, 60);
+      const other = build(them, UnitType.SAMLauncher, 115, 140);
+      // Enough buildings for two of them to be switched off at once.
+      for (const y of [20, 40, 80, 100, 120, 180]) {
+        build(them, UnitType.Farm, 180, y);
+      }
+      expect(emp().openSkyOver(sam.tile(), 0n)).toBe(true);
+      executeTicks(game, 2);
+      expect(nation.units(UnitType.EmpMissile)).toHaveLength(2);
+      expect(empsInFlightAt(game, them)).toBe(1);
+      const more = EMP_TUNING[difficulty].atPerson > 1;
+      expect(emp().openSkyOver(other.tile(), 0n)).toBe(more);
+      executeTicks(game, 40);
+      expect([sam, other].map((s) => s.isDisabled())).toEqual([true, more]);
+    });
+
     test("start no war with a third country whose launcher is in the way", async () => {
       await start(difficulty);
       build(them, UnitType.SAMLauncher, 115, 100);
