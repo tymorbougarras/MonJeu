@@ -46,6 +46,7 @@ import {
   ClientID,
   GameID,
 } from "@sovnation/engine-api/Schemas";
+import type { FootWays } from "@sovnation/engine-lib/game/FootWays";
 import { MotionPlanRecord } from "@sovnation/engine-lib/game/MotionPlans";
 import type { EngineConfig } from "../configuration/EngineConfig";
 import type { Bridgehead } from "../execution/Bridgehead";
@@ -368,6 +369,14 @@ export interface Unit extends UnitLike {
   empGuardReadyAt(): number;
   setEmpGuardReadyAt(tick: number): void;
 
+  // SovNation: coastal batteries (execution/CoastalBatteryExecution.ts)
+  /** Tick a battery last fired at this ship, -Infinity if none ever did. */
+  coastalShellAt(): number;
+  noteCoastalShell(): void;
+  /** Tick this ship last sailed in waters `owner`'s batteries watch. */
+  lastInWatersOf(owner: Player): number;
+  noteInWatersOf(owner: Player): void;
+
   // Troops
   setTroops(troops: number): void;
   troops(): number;
@@ -452,6 +461,8 @@ export interface Player extends PlayerLike {
   lastTileChange(): Tick;
   /** Counter bumped on every ownership change of one of this player's tiles (also when its border set can change). */
   tileChangeVersion(): number;
+  /** Whether its structures may have lost their land since this was asked. */
+  takeUnsettled(): boolean;
 
   isDisconnected(): boolean;
   markDisconnected(
@@ -864,6 +875,8 @@ export interface Game extends GameLike {
   breakIce(tile: TileRef, radius: number, by: UnitType): boolean;
   /** SovNation: whether there is unbroken ice on the water at `tile`. */
   isSolidIce(tile: TileRef): boolean;
+  /** Where armies walk over ice and dry beds, null in a game without seasons. */
+  footWays(): FootWays | null;
   /** SovNation: whether the ice on the water at `tile` is broken. */
   isBrokenIce(tile: TileRef): boolean;
   /**

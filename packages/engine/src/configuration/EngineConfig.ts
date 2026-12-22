@@ -58,6 +58,10 @@ import {
 import { GROUND_RULES } from "@sovnation/engine-lib/game/Climate";
 import { EMP_PRICE, EMP_PRICE_STEP } from "@sovnation/engine-lib/game/EmpRules";
 import {
+  MERCENARY_LOSS_MULT,
+  MERCENARY_SLOW_MULT,
+} from "@sovnation/engine-lib/game/InfluenceRules";
+import {
   RESOURCES,
   resourceIncome,
 } from "@sovnation/engine-lib/game/Resources";
@@ -79,6 +83,8 @@ export interface AttackLogicInput {
     numTiles: number;
     /** SovNation: a great power's army (GreatPowers.ts). */
     elite?: boolean;
+    /** SovNation: mercenaries (game/influence), whose trade is war. */
+    hired?: boolean;
   };
   /** null when attacking terra nullius. */
   defender: {
@@ -88,6 +94,8 @@ export interface AttackLogicInput {
     isTraitor: boolean;
     /** Defender is disconnected and on the attacker's team. */
     isDisconnectedTeammate: boolean;
+    /** SovNation: mercenaries (game/influence), who fight like a nation. */
+    hired?: boolean;
   } | null;
   /** A defense post owned by the defender is in range of the tile. */
   defenderHasDefensePost: boolean;
@@ -760,7 +768,8 @@ export class EngineConfig extends Config {
     if (
       (attacker.type === PlayerType.Human ||
         attacker.type === PlayerType.Nation) &&
-      defender.type === PlayerType.Bot
+      defender.type === PlayerType.Bot &&
+      defender.hired !== true
     ) {
       mag *= BOT_DEFENDER_LOSS_MULT;
     }
@@ -795,13 +804,16 @@ export class EngineConfig extends Config {
     // slower; a tribe (bot) falls as fast as in OpenFront, and the
     // onboarding tutorial keeps the pace it was tuned for.
     const pvp =
-      defender.type !== PlayerType.Bot && !(this._gameConfig.tutorial ?? false);
+      (defender.type !== PlayerType.Bot || defender.hired === true) &&
+      !(this._gameConfig.tutorial ?? false);
     const lossFactor =
       (pvp ? DEFENDER_ADVANTAGE : 1) *
-      (elite ? POWER_LOSS_MULT[this._gameConfig.difficulty] : 1);
+      (elite ? POWER_LOSS_MULT[this._gameConfig.difficulty] : 1) *
+      (attacker.hired === true ? MERCENARY_LOSS_MULT : 1);
     const slowdown =
       (pvp ? FRONT_SLOWDOWN : 1) *
-      (elite ? POWER_SLOW_MULT[this._gameConfig.difficulty] : 1);
+      (elite ? POWER_SLOW_MULT[this._gameConfig.difficulty] : 1) *
+      (attacker.hired === true ? MERCENARY_SLOW_MULT : 1);
     const attackerTroopLoss =
       mag *
       traitorLossMod *

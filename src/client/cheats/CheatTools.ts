@@ -12,24 +12,34 @@ import type { CheatAttack, CheatEdit } from "@sovnation/engine-api/Cheats";
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   type PlayerID,
+  PlayerType,
   Structures,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
-import { renderTroops } from "@sovnation/engine-lib/Format";
+import type { InfluenceKind } from "@sovnation/engine-api/game/Influences";
+import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
+import {
+  bankToCross,
+  bridgeDeck,
+  type BridgeSite,
+  bridgeSiteAt,
+} from "@sovnation/engine-lib/game/BridgeRules";
 import { EMP_AIM_RADIUS } from "@sovnation/engine-lib/game/EmpRules";
+import { GUERRILLA_RADIUS } from "@sovnation/engine-lib/game/InfluenceRules";
 import { BOMB_SPREAD } from "@sovnation/engine-lib/game/StrikeRules";
 import {
   WORLD_EVENTS,
   type WorldEventKind,
 } from "@sovnation/engine-lib/game/WorldEvents";
+import { mayBridgeTo } from "../controllers/BridgePreview";
 import { BuildBarChangedEvent } from "../hud/BuildCategories";
 import { MouseMoveEvent, ToggleStructureEvent } from "../InputHandler";
 import type { Zone } from "../render/gl/passes/ZonePass";
 import { armedOrder, armOrder, type MapTool } from "../UIState";
 import { renderPercent, translateText } from "../Utils";
-import type { PlayerView, UnitView } from "../view";
+import type { GameView, PlayerView, UnitView } from "../view";
 import type { CheatDesk } from "./CheatDesk";
-import { playShow, type Show } from "./Gallery";
+import { isSky, playShow, type Show } from "./Gallery";
 import { EDITABLE, unitName } from "./UnitFaces";
 import { unitReach } from "./UnitReach";
 
@@ -50,6 +60,13 @@ export type CheatTool =
       attack: CheatAttack;
       share: number;
       count: number;
+    }
+  | {
+      kind: "influence";
+      player: PlayerID;
+      influence: InfluenceKind;
+      /** The sum, for a bounty. */
+      gold: number;
     }
   | { kind: "event"; event: WorldEventKind }
   | { kind: "show"; show: Show }
@@ -260,9 +277,7 @@ export class CheatTools {
     const { tool, desk } = this;
     if (tool === null) return;
     const { camera } = desk.place;
-    // One building can't be picked out from space: down there first. All the
-    // rest works from up there too.
-    if (tool.kind === "edit" && camera.onGlobe()) {
+    if (camera.onGlobe() && needsTheGround(tool)) {
       camera.diveOnClick(x, y);
       return;
     }
@@ -314,6 +329,9 @@ export class CheatTools {
               }),
         );
         return;
+      case "influence":
+        this.cast(tool, tile);
+        return;
       case "event":
         void desk.order(
           { do: "event", kind: tool.event, tile },
@@ -338,6 +356,30 @@ export class CheatTools {
         void desk.revive(tile);
         return;
     }
+  }
+
+  /** Null: one that is aimed at nowhere, a mobilization. */
+  cast(
+    {
+      player,
+      influence,
+      gold,
+    }: Omit<CheatTool & { kind: "influence" }, "kind">,
+    tile: TileRef | null,
+  ): void {
+    void this.desk.order(
+      {
+        do: "influence",
+        player,
+        kind: influence,
+        ...(tile === null ? {} : { tile }),
+        ...(influence === "bounty" ? { gold } : {}),
+      },
+      translateText("cheat_panel.said.ordered", {
+        order: translateText(`influence.name.${influence}`),
+        name: this.nameOf(player),
+      }),
+    );
   }
 
   private edit(tool: CheatTool & { kind: "edit" }, tile: TileRef): void {
@@ -413,8 +455,15 @@ export class CheatTools {
   }
 
   private reading(tool: CheatTool, tile: TileRef): Reading {
+    const down =
+      this.desk.place.camera.onGlobe() && needsTheGround(tool)
+        ? translateText("cheat_panel.tool.dive")
+        : null;
     switch (tool.kind) {
       case "place": {
+        if (tool.unit === UnitType.MilitaryBridge) {
+          return this.bridgeReading(tool, tile);
+        }
         const reach = unitReach(this.desk.game, tool.unit, tool.level);
         const bad = this.placeRefusal(tool.unit, tile);
         return {
@@ -452,10 +501,10 @@ export class CheatTools {
         };
       }
       case "edit": {
-        if (this.desk.place.camera.onGlobe()) {
+        if (down !== null) {
           return {
             title: translateText(`cheat_panel.edit.${tool.edit}`),
-            detail: translateText("cheat_panel.tool.dive"),
+            detail: down,
             bad: false,
             zones: [],
           };
@@ -511,6 +560,8 @@ export class CheatTools {
           ],
         };
       }
+      case "influence":
+        return this.influenceReading(tool, tile);
       case "event": {
         const info = WORLD_EVENTS[tool.event];
         const land = this.desk.game.isLand(tile);
@@ -545,7 +596,7 @@ export class CheatTools {
       case "show":
         return {
           title: translateText(`cheat_panel.show.${tool.show}`),
-          detail: translateText("cheat_panel.tool.show"),
+          detail: down ?? translateText("cheat_panel.tool.show"),
           bad: false,
           zones: [],
         };
@@ -573,6 +624,78 @@ export class CheatTools {
     }
   }
 
+  /** Whom a click there is about, as the engine finds it (CheatInfluence). */
+  private influenceReading(
+    tool: CheatTool & { kind: "influence" },
+    tile: TileRef,
+  ): Reading {
+    let target = this.countryAt(tile);
+    if (target === null) {
+      this.near(tile, CLICK_REACH, (t) => {
+        const p = this.countryAt(t);
+        if (p === null || p.id() === tool.player) return false;
+        target = p;
+        return true;
+      });
+    }
+    const bad =
+      target === null
+        ? "no_target"
+        : target.id() === tool.player
+          ? "own_land"
+          : target.type() === PlayerType.Bot && tool.influence !== "guerrilla"
+            ? "tribe"
+            : null;
+    const sum =
+      tool.influence === "bounty" ? ` · ${renderNumber(tool.gold)}` : "";
+    return {
+      title: `${this.nameOf(tool.player)} · ${translateText(`influence.name.${tool.influence}`)}`,
+      detail:
+        bad === null
+          ? translateText("cheat_panel.tool.on", {
+              name: target!.displayName(),
+            }) + sum
+          : translateText(`cheat_panel.refusal.${bad}`),
+      bad: bad !== null,
+      zones: [
+        this.zone(
+          tile,
+          tool.influence === "guerrilla" ? GUERRILLA_RADIUS : 8,
+          bad === null ? GOOD : BAD,
+          0.16,
+          0.95,
+        ),
+      ],
+    };
+  }
+
+  /** The bridge a click would set down, from bank to bank (CheatLand). */
+  private bridgeReading(
+    tool: CheatTool & { kind: "place" },
+    tile: TileRef,
+  ): Reading {
+    const { game } = this.desk;
+    const p = this.desk.player(tool.player);
+    const site = p === null ? null : bridgeFor(game, p, tile);
+    const deck = site === null ? [] : bridgeDeck(game, site.near, site.far);
+    return {
+      title: `${unitName(tool.unit)} · ${this.nameOf(tool.player)}`,
+      detail:
+        site === null ? translateText("cheat_panel.refusal.no_crossing") : "",
+      bad: site === null,
+      zones: [
+        site === null
+          ? this.zone(tile, 4, BAD, 0.25, 0.95)
+          : {
+              circles: deck.map((t) => ({ x: game.x(t), y: game.y(t), r: 2 })),
+              color: GOOD,
+              fill: 0.25,
+              line: 0.95,
+            },
+      ],
+    };
+  }
+
   /** What the engine would refuse for the place alone, or null. */
   private placeRefusal(unit: UnitType, tile: TileRef): string | null {
     const { game } = this.desk;
@@ -583,7 +706,7 @@ export class CheatTools {
     const shore =
       unit === UnitType.Port ||
       unit === UnitType.CoastalBattery ||
-      unit === UnitType.MilitaryBridge;
+      unit === UnitType.Fishery;
     const fits = (t: TileRef) =>
       sails
         ? game.isWater(t)
@@ -741,6 +864,32 @@ const TROOP_ATTACKS: ReadonlySet<CheatAttack> = new Set([
   "landing",
   "assault",
 ]);
+
+/** From a bank of the country's own first, as the engine does. */
+function bridgeFor(
+  game: GameView,
+  p: PlayerView,
+  tile: TileRef,
+): BridgeSite | null {
+  const open = mayBridgeTo(game, p);
+  const own = bridgeSiteAt(
+    game,
+    p.smallID(),
+    tile,
+    (far) => (open(far) ? null : "peace"),
+    () => true,
+  );
+  if (typeof own !== "string") return own;
+  return own === "no_bank" || own === "too_wide"
+    ? bankToCross(game, tile, open)
+    : null;
+}
+
+/** One building can't be picked out from space, and no weather is drawn there:
+ *  down on the map first. All the rest works from up there too. */
+function needsTheGround(tool: CheatTool): boolean {
+  return tool.kind === "edit" || (tool.kind === "show" && isSky(tool.show));
+}
 
 /** The map itself, not something laid over it (InputHandler's canvas). */
 function isMap(target: EventTarget | null): boolean {

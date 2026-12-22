@@ -40,6 +40,7 @@ import { isSheltered } from "../strike/Strike";
 import { StrikeSupport } from "../strike/SupportFire";
 import { nearestWater } from "../utils/NavalFormation";
 import type { NationEmp } from "./NationEmp";
+import { bountyLure } from "./NationInfluence";
 import { FLEET_UNITS, FleetUnit, wants } from "./NationNavalGoals";
 import type { NationSavings } from "./NationSavings";
 import { nationStance } from "./NationStance";
@@ -151,6 +152,8 @@ export const STRIKE_TUNING: Record<Difficulty, StrikeTuning> = {
   },
 };
 
+/** Land a landing may bring, for what a price on that head is worth. */
+const BEACH_PRIZE = 0.1;
 /** Border tiles looked at when searching an enemy's coast or land. */
 const COAST_SAMPLES = 160;
 /** A coast with this many hostile ships close by is left alone. */
@@ -176,6 +179,9 @@ const PRIME_TARGETS: ReadonlySet<UnitType> = new Set([
 ]);
 
 export class NationStrikeBehavior {
+  /** Whom planes, missiles or boats of ours are on their way to, now. */
+  struck: Player | null = null;
+
   constructor(
     private random: PseudoRandom,
     private game: Game,
@@ -194,6 +200,7 @@ export class NationStrikeBehavior {
     const player = this.player;
     if (player.landing?.phase === "boats") {
       this.emp?.openBeach(player.landing.tile);
+      this.aimAt(player.landing.tile);
     }
     const airBase =
       player.unitCount(UnitType.Airport) > 0 ||
@@ -216,6 +223,11 @@ export class NationStrikeBehavior {
       this.random.chance(t.blockadeOdds)
     )
       this.blockade();
+  }
+
+  private aimAt(tile: TileRef): void {
+    const owner = this.game.owner(tile);
+    if (owner.isPlayer()) this.struck = owner as Player;
   }
 
   // ---- Buying -----------------------------------------------------------
@@ -325,6 +337,7 @@ export class NationStrikeBehavior {
     );
     if (goal === null) return;
     this.game.addExecution(new BombRunExecution(this.player, goal));
+    this.aimAt(goal);
   }
 
   private salvo(t: StrikeTuning): void {
@@ -348,6 +361,7 @@ export class NationStrikeBehavior {
       this.game.addExecution(
         new CoastalStrikeExecution(this.player, goal, Math.min(count, paid)),
       );
+      this.aimAt(goal);
       return;
     }
     this.moveSubmarines(subs.filter((s) => !s.isInCooldown()));
@@ -511,6 +525,7 @@ export class NationStrikeBehavior {
         ? new AirAssaultExecution(this.player, goal, troops, support)
         : new AirliftExecution(this.player, goal, troops),
     );
+    this.struck = target;
   }
 
   /** Fresh troops for a drop zone that still stands. */
@@ -737,7 +752,13 @@ export class NationStrikeBehavior {
         score *=
           1 +
           Math.min(2, stance.grudge(target)) +
-          Math.min(2, stance.fear(target));
+          Math.min(2, stance.fear(target)) +
+          bountyLure(
+            this.game,
+            this.player,
+            target,
+            target.numTilesOwned() * BEACH_PRIZE,
+          );
       }
       if (target.type() === PlayerType.Bot) score *= 0.5;
       if (!t.careful) score *= this.random.nextFloat(0.2, 1.8);

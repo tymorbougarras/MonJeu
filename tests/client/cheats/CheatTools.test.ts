@@ -113,6 +113,32 @@ describe("setting something down", () => {
     expect(tag()!.textContent).toContain("France");
   });
 
+  it("shows the bridge a click would set down, or that there is none", () => {
+    const bridge = { ...warships, unit: UnitType.MilitaryBridge, count: 1 };
+    tools.arm({ ...bridge, player: "me" });
+    // A bay of six tiles between the two countries: free water on x 22..27.
+    const terrain = desk.game;
+    vi.spyOn(terrain, "isWater").mockImplementation((t) => {
+      const x = terrain.x(t);
+      return (x >= 22 && x < 28) || x >= COAST;
+    });
+    vi.spyOn(terrain, "isLand").mockImplementation((t) => !terrain.isWater(t));
+    vi.spyOn(terrain, "isShore").mockImplementation((t) =>
+      [21, 28, COAST - 1].includes(terrain.x(t)),
+    );
+    const zones = vi.mocked(place.view.setZones);
+    place.eventBus.emit(new MouseMoveEvent(18, 30));
+    desk.tick();
+    expect(tag()!.dataset.kind).toBe("good");
+    const circles = zones.mock.lastCall![1][0].circles;
+    expect(circles[0].x).toBe(21);
+    expect(circles[circles.length - 1].x).toBe(28);
+    place.eventBus.emit(new MouseMoveEvent(COAST + 10, 30));
+    desk.tick();
+    expect(tag()!.dataset.kind).toBe("bad");
+    vi.restoreAllMocks();
+  });
+
   it("never writes under the panel", () => {
     const { classList, style } = document.body;
     const left = () => Number(/\((-?\d+)px/.exec(tag()!.style.transform)![1]);
@@ -280,6 +306,48 @@ describe("telling a nation where to strike", () => {
     place.eventBus.emit(new MouseMoveEvent(30, 10));
     desk.tick();
     expect(tag()!.dataset.kind).toBe("bad");
+  });
+});
+
+describe("ordering an influence", () => {
+  const embargo: CheatTool = {
+    ...{ kind: "influence", player: "me", influence: "embargo", gold: 5e6 },
+  };
+
+  it("is on whoever holds the land clicked, without a war", () => {
+    tools.arm(embargo);
+    place.eventBus.emit(new MouseMoveEvent(30, 10));
+    desk.tick();
+    expect(tag()!.dataset.kind).toBe("good");
+    click(30, 10);
+    expect(place.sent).toEqual([
+      { do: "influence", player: "me", kind: "embargo", tile: at(30, 10) },
+    ]);
+  });
+
+  it("is a nation's too, and a bounty says how much", () => {
+    tools.arm({ ...embargo, player: "france", influence: "bounty" });
+    place.eventBus.emit(new MouseMoveEvent(5, 10));
+    desk.tick();
+    expect(tag()!.textContent).toContain("5.00M");
+    click(5, 10);
+    expect(last()).toEqual({
+      ...{ do: "influence", player: "france", kind: "bounty" },
+      ...{ tile: at(5, 10), gold: 5e6 },
+    });
+  });
+
+  it("says where it can't be: at home, or far out at sea", () => {
+    tools.arm(embargo);
+    for (const x of [5, 58]) {
+      place.eventBus.emit(new MouseMoveEvent(x, 10));
+      desk.tick();
+      expect(tag()!.dataset.kind).toBe("bad");
+    }
+    // Just off a coast, it is about the country there.
+    place.eventBus.emit(new MouseMoveEvent(44, 10));
+    desk.tick();
+    expect(tag()!.dataset.kind).toBe("good");
   });
 });
 

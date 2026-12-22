@@ -47,7 +47,7 @@ export async function runPreset(
   const rival = nearestNation(me, desk);
   switch (name) {
     case "navy": {
-      desk.setRules({ ...FREE_HANDS, lawless: true, ...capsOf(desk) });
+      desk.setRules({ ...FREE_HANDS, lawless: true, ...staying(desk) });
       const sea = home === null ? null : openSea(home, desk);
       if (sea === null) break;
       await launch(desk, me, sea);
@@ -63,7 +63,7 @@ export async function runPreset(
       break;
     }
     case "bombs":
-      desk.setRules({ ...FREE_HANDS, ...capsOf(desk) });
+      desk.setRules({ ...FREE_HANDS, ...staying(desk) });
       desk.endTruce();
       if (home === null) break;
       await desk.order(
@@ -80,7 +80,7 @@ export async function runPreset(
       desk.place.eventBus.emit(new GoToPlayerEvent(me));
       break;
     case "peace":
-      desk.setRules({ ready: "me", ...capsOf(desk) });
+      desk.setRules({ ready: "me", ...staying(desk) });
       if (rival === null) break;
       await desk.order(
         { do: "pact", a: rival.id(), b: me.id(), pact: "war" },
@@ -120,10 +120,11 @@ async function launch(
   );
 }
 
-/** Troops given above what a country may hold stay given. */
-function capsOf(desk: CheatDesk): CheatRules {
-  const { caps } = desk.cheats;
-  return caps === undefined ? {} : { caps };
+/** What a preset leaves as it is: troops given above what a country may hold
+ *  stay given, and the season stays the one it is. */
+function staying(desk: CheatDesk): CheatRules {
+  const { caps, seasonShift } = desk.cheats;
+  return { caps, seasonShift };
 }
 
 function goTo(tile: TileRef, desk: CheatDesk): void {
@@ -216,12 +217,13 @@ function keep(presets: readonly OwnPreset[]): void {
 
 /** Keeps the switches as they stand, under that name. */
 export function keepPreset(name: string, desk: CheatDesk): void {
-  // A country id means nothing in another game, nor does a given army.
+  // A country id means nothing in another game, nor does a given army or date.
   const { frozen } = desk.cheats;
   const rules: CheatRules = {
     ...desk.cheats,
     caps: undefined,
     finaleMinute: undefined,
+    seasonShift: undefined,
     frozen: frozen === "all" ? frozen : undefined,
   };
   keep(
@@ -244,7 +246,7 @@ export function forgetPreset(id: string): void {
 export function runOwnPreset(preset: OwnPreset, desk: CheatDesk): void {
   desk.eyes.set(EYES.filter((e) => preset.eyes.includes(e)));
   desk.setRules(
-    { ...preset.rules, ...capsOf(desk) },
+    { ...preset.rules, ...staying(desk) },
     translateText("cheat_panel.preset.own_done", { name: preset.name }),
   );
 }

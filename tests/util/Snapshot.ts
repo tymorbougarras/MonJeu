@@ -155,11 +155,13 @@ const DERIVED_FIELDS = new Set<string>([
   "ghostPathsCache",
   // PlayerImpl
   "lastSentUpdate",
+  "_mayBeUnsettled", // a restore has the structures looked over once more
   "unitsByType",
   "unitsByTypeVersion",
   "myUnitCountMemo",
   "myUnitsOwnedMemo",
   "nearbyMemo",
+  "touching",
   // GameMapImpl: keys nearbyMemo, emptied with it
   "crossingVersion_",
   // MilitaryBridgeExecution: when it last looked at its lanes, which are
