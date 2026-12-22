@@ -21,10 +21,12 @@ import {
   SHAPE_H,
   SHAPE_W,
   SHAPES,
+  thicknessAt,
 } from "../sky/CloudShapes";
 import {
   type Cloud,
   type Shower,
+  type SkyAt,
   type SkyInView,
   skyInView,
   type Strike,
@@ -63,6 +65,14 @@ const BOLT_REACH = 34;
 const BOLT_FLOATS = 6;
 /** From this zoom on what falls is seen from near, and shows a little more. */
 const NEAR = 2.5;
+/** How thick a cloud is where it rains (fall.frag.glsl), and where its shade
+ *  shows. */
+const FALLS = 0.06;
+const SHADES = 0.15;
+/** How far ahead the end of a shower is looked for, and in what steps,
+ *  seconds. */
+const AHEAD = 150;
+const STEP = 3;
 /** Tiles off the screen that a flash may still light. */
 const FAR_OUT = 12;
 /** Half the height of an aurora, tiles, and how many there can be. */
@@ -99,6 +109,7 @@ export class SkyPass {
   private readonly boltAt: ReturnType<typeof uniformsOf>;
   private readonly auroraAt: ReturnType<typeof uniformsOf>;
   private readonly shapes: WebGLTexture;
+  private readonly outlines: Uint8Array;
   private readonly frames: number[][];
   private readonly bolts: WebGLTexture;
   private readonly quad: WebGLBuffer;
@@ -121,6 +132,7 @@ export class SkyPass {
   /** Of the game, when the sky was last worked out and last struck. */
   private worked = -Infinity;
   private struck = 0;
+  private calendar: Calendar | null = null;
   private view: View = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
   /** Whether it was drawn in the last frame asked for. */
   private shown = false;
@@ -176,6 +188,7 @@ export class SkyPass {
         filter,
       });
     const outlines = cloudShapes();
+    this.outlines = outlines;
     this.frames = framesOf(outlines);
     this.shapes = picture(SHAPE_W, SHAPE_H * SHAPES, outlines, gl.LINEAR);
     this.bolts = picture(BOLT_W * BOLTS, BOLT_H, boltShapes(), gl.NEAREST);
@@ -235,6 +248,7 @@ export class SkyPass {
     light: Daylight,
   ): void {
     this.view = view;
+    this.calendar = calendar;
     this.shown = SHOWN[this.level].falls;
     if (!this.shown) return;
     const late = second - this.worked;
@@ -393,6 +407,41 @@ export class SkyPass {
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.live.length);
     gl.bindVertexArray(null);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  }
+
+  /** What the sky does over a tile, as it is drawn; null when it isn't. */
+  at(x: number, y: number): SkyAt | null {
+    if (!this.shown || this.calendar === null) return null;
+    const over = this.fallsAt(this.showers, x, y);
+    const cloud =
+      over !== null ||
+      this.clouds.some((c) => thicknessAt(this.outlines, c, x, y) > SHADES);
+    const aurora = this.curtains.some(
+      (a) =>
+        a.strength > 0.3 &&
+        Math.abs(x - a.x) < a.wide * 0.8 &&
+        Math.abs(y - a.y) < AURORA_TALL * 0.7,
+    );
+    if (over === null) {
+      return { falls: "none", how: 0, cloud, aurora, left: null };
+    }
+    let left = STEP;
+    while (left < AHEAD) {
+      const then = this.weather.at(this.worked + left, this.calendar);
+      if (this.fallsAt(then, x, y) === null) break;
+      left += STEP;
+    }
+    return { falls: over.kind, how: over.how, cloud, aurora, left };
+  }
+
+  /** The thickest of the showers over a tile. */
+  private fallsAt(showers: readonly Shower[], x: number, y: number) {
+    let best: { kind: Shower["kind"]; how: number } | null = null;
+    for (const s of showers) {
+      const how = thicknessAt(this.outlines, s, x, y);
+      if (how > Math.max(FALLS, best?.how ?? 0)) best = { kind: s.kind, how };
+    }
+    return best;
   }
 
   /** What falls on the screen now, for the ear; null when nothing is drawn. */

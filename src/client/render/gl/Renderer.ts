@@ -107,8 +107,10 @@ import { type MapTitle, WorldTextPass } from "./passes/WorldTextPass";
 import { type Zone, ZonePass } from "./passes/ZonePass";
 import { styleMap } from "./places/Styles";
 import type { RenderSettings } from "./RenderSettings";
+import type { Laid } from "./seasons/Soil";
 import { treesOf } from "./seasons/Woods";
-import type { SkyInView, Strike } from "./sky/Weather";
+import type { SkyAt, SkyInView, Strike } from "./sky/Weather";
+import type { Trace } from "./traces/WarScars";
 import { drawnSize } from "./units/UnitLooks";
 import { AffiliationPalette } from "./utils/Affiliation";
 import {
@@ -1851,6 +1853,22 @@ export class GPURenderer {
   /** What falls on the screen now, for the ear; null when no sky is drawn. */
   skyInView(): SkyInView | null {
     return this.skyPass.inView();
+  }
+
+  /** What the sky does over a tile; null when no sky is drawn. */
+  skyAt(x: number, y: number): SkyAt | null {
+    return this.skyPass.at(x, y);
+  }
+
+  /** What a war has left on a tile; null when none of it is drawn. */
+  traceAt(x: number, y: number): Trace | null {
+    if (this.altView || this.globePose !== null) return null;
+    return this.tracesPass.markAt(x, y);
+  }
+
+  /** What the season has laid on a tile: a flood, a dry river, a fire. */
+  laidAt(x: number, y: number): Laid {
+    return this.seasonsPass.at(x, y);
   }
 
   /** Told of each flash of lightning as it is drawn. */

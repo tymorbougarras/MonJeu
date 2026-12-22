@@ -107,4 +107,21 @@ describe("SkyPass", () => {
       expect(gl.calls[`delete${what}`]).toBe(made(what));
     }
   });
+
+  it("tells what falls on a tile, and until when", () => {
+    const look = (at: number) => pass.prepare(view, at, CALENDAR, DAY as never);
+    look(second);
+    const x = (view.minX + view.maxX) / 2;
+    const y = (view.minY + view.maxY) / 2;
+    const wet = pass.at(x, y);
+    expect(wet).toMatchObject({ falls: "storm", cloud: true });
+    expect(wet!.how).toBeGreaterThan(0.06);
+    expect(wet!.left).toBeGreaterThan(0);
+    // It has gone by then.
+    look(second + wet!.left!);
+    expect(pass.at(x, y)?.falls).toBe("none");
+    // Nothing is told of a sky that isn't drawn.
+    pass.hide();
+    expect(pass.at(x, y)).toBeNull();
+  });
 });

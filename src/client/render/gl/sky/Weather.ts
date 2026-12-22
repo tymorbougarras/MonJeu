@@ -258,3 +258,16 @@ export function skyInView(
   if (whole > 0) sky.lean = Math.max(-1, Math.min(1, sky.lean / whole));
   return sky;
 }
+
+/** What the sky does over one tile. */
+export interface SkyAt {
+  falls: Sky | "none";
+  /** How hard it falls, 0..1. */
+  how: number;
+  /** A cloud goes by, whether anything falls from it or not. */
+  cloud: boolean;
+  aurora: boolean;
+  /** Seconds of the game until it no longer falls there, null when nothing
+   *  does. */
+  left: number | null;
+}

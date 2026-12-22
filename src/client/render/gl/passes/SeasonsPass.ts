@@ -280,6 +280,12 @@ export class SeasonsPass {
     this.looked = -Infinity;
   }
 
+  /** What lies on a tile. */
+  at(x: number, y: number): Laid {
+    const { width } = this.climate;
+    return this.soil.at((y >> 1) * width + (x >> 1));
+  }
+
   lift(cells: Iterable<number>, second: number): void {
     this.soil.lift(cells, second);
   }
