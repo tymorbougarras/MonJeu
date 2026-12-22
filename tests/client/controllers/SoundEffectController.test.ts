@@ -1,5 +1,6 @@
 import {
   AllPlayers,
+  MessageType,
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
@@ -255,6 +256,7 @@ describe("SoundEffectController", () => {
         [UnitType.Fishery, "build/fishery"],
         [UnitType.RareEarthMine, "build/rare-earth"],
         [UnitType.LumberCamp, "build/lumber"],
+        [UnitType.MilitaryBridge, "bridge/laid"],
         [UnitType.Warship, "build/warship"],
         [UnitType.AircraftCarrier, "build/carrier"],
         [UnitType.Submarine, "build/submarine"],
@@ -567,6 +569,77 @@ describe("SoundEffectController", () => {
       for (const h of heads) gone(h, { reached: true });
       for (let i = 0; i < 20; i++) step();
       expect(drain()).toEqual([]);
+    });
+  });
+
+  describe("a military bridge", () => {
+    /** From my bank (100) to theirs (110). */
+    const bridge = (more: Partial<Fake> = {}) => {
+      owners.set(100, ME).set(110, FOE);
+      return old(UnitType.MilitaryBridge, { target: 110, ...more });
+    };
+
+    it("opens for both banks, whoever built it", () => {
+      for (const owner of [ME, FOE]) {
+        const b = bridge({ owner, building: true });
+        b.building = false;
+        step([b]);
+        expect(drain()).toEqual(["bridge/open"]);
+        for (let i = 0; i < 10; i++) step();
+      }
+    });
+
+    it("shuts and reopens, by an EMP missile or by a strike", () => {
+      for (const end of ["offUntil", "busyUntil"] as const) {
+        const b = bridge();
+        b[end] = tick + 12;
+        step([b]);
+        expect(drain()).toEqual(["bridge/shut"]);
+        for (let i = 0; i < 10; i++) step();
+        expect(drain()).toEqual([]);
+        step();
+        expect(drain()).toEqual(["bridge/reopen"]);
+        step([b]);
+        expect(drain()).toEqual([]);
+      }
+    });
+
+    it("breaks at once, but after the blast of a great bomb", () => {
+      gone(bridge());
+      expect(drain()).toEqual(["bridge/broken"]);
+
+      const b = bridge();
+      const bomb = old(UnitType.AtomBomb, { target: 105, owner: FOE });
+      Object.assign(b, { active: false });
+      Object.assign(bomb, { active: false, reached: true });
+      step([b, bomb]);
+      expect(drain()).toEqual(["war/atom-hit"]);
+      for (let i = 0; i < 8; i++) step();
+      expect(drain()).toEqual([]);
+      step();
+      expect(drain()).toEqual(["bridge/broken"]);
+      for (let i = 0; i < 20; i++) step();
+      expect(drain()).toEqual([]);
+    });
+
+    it("changes hands as any building does", () => {
+      const b = bridge();
+      b.owner = FOE;
+      step([b]);
+      expect(drain()).toEqual(["build/lost"]);
+    });
+
+    it("sounds the alarm of whom it is thrown at", () => {
+      step([], {
+        [GameUpdateType.DisplayEvent]: [
+          {
+            playerID: 1,
+            message: "events_display.bridge_toward_you",
+            messageType: MessageType.UNDER_ATTACK,
+          },
+        ],
+      });
+      expect(drain()).toEqual(["alert/bridge"]);
     });
   });
 

@@ -6,6 +6,7 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameID } from "@sovnation/engine-api/Schemas";
+import { bridgeAim } from "../../game/Bridges";
 import type { Game, Player, Unit } from "../../game/Game";
 import { BRIDGEHEAD_REACH } from "../Bridgehead";
 import { structureExecution } from "../ConstructionExecution";
@@ -205,8 +206,16 @@ export function setDown(
     if (mg.unitInfo(type).upgradable) there.placeAtLevel(there.level() + level);
     return there;
   }
-  if (mg.owner(tile) !== player) paint(mg, player, tile, PLOT_RADIUS, false);
-  const unit = player.buildUnit(type, tile, {}, true);
+  let unit: Unit;
+  if (type === UnitType.MilitaryBridge) {
+    // It stands where its two banks are, or not at all.
+    const { near, far } = bridgeAim(mg, player, tile);
+    if (near === null || far === null) return null;
+    unit = player.buildUnit(type, near, { targetTile: far }, true);
+  } else {
+    if (mg.owner(tile) !== player) paint(mg, player, tile, PLOT_RADIUS, false);
+    unit = player.buildUnit(type, tile, {}, true);
+  }
   if (level > 1 && mg.unitInfo(type).upgradable) unit.placeAtLevel(level);
   mg.addExecution(structureExecution(unit));
   return unit;

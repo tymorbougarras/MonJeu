@@ -318,7 +318,8 @@ export class UnitImpl implements Unit {
         this.mg.stats().boatCapturedTroops(newOwner, this._owner);
         break;
     }
-    if (Structures.has(this._type)) {
+    // A bridge obeys whoever holds its bank, at once.
+    if (Structures.has(this._type) && this._type !== UnitType.MilitaryBridge) {
       this._disabledStart = 0;
       this._disabledEnd = 0;
       if (this.isConverting() && newOwner === this._lastOwner) {

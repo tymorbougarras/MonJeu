@@ -73,6 +73,8 @@ export interface Thing {
   roam?: number;
   /** Seen for a moment, then not for a while. */
   rare?: boolean;
+  /** Drawn as if it stood this much further back: what is on it shows. */
+  behind?: number;
   spare?: Spare;
 }
 
@@ -226,8 +228,13 @@ export const enum Held {
 export interface Claim extends Rect {
   held: Held;
   bundle: Bundle;
-  /** Trees or a field: a road may run through it. */
+  /** Trees, a field or the garden of a wonder: a road may run through it. */
   soft?: boolean;
+}
+
+/** A wonder's ground (Landmarks.ts): a street may run under it. */
+export function isLandmark(c: Claim): boolean {
+  return c.held === Held.Core && c.soft === true;
 }
 
 /** One step of Thing.roam, atlas pixels. */

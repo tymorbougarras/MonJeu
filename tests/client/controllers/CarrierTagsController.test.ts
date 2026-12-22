@@ -1,11 +1,11 @@
 import { EventBus } from "@sovnation/shared/EventBus";
-import { CarrierZonesController } from "../../../src/client/controllers/CarrierZonesController";
+import { CarrierTagsController } from "../../../src/client/controllers/CarrierTagsController";
 import { AlternateViewEvent } from "../../../src/client/InputHandler";
 
-describe("CarrierZonesController", () => {
+describe("CarrierTagsController", () => {
   let onGlobe: boolean;
   let eventBus: EventBus;
-  let controller: CarrierZonesController;
+  let controller: CarrierTagsController;
 
   const owner = {
     smallID: () => 1,
@@ -35,7 +35,7 @@ describe("CarrierZonesController", () => {
     });
     onGlobe = false;
     eventBus = new EventBus();
-    controller = new CarrierZonesController(
+    controller = new CarrierTagsController(
       {
         units: () => [carrier],
         myPlayer: () => owner,
@@ -48,7 +48,6 @@ describe("CarrierZonesController", () => {
         onGlobe: () => onGlobe,
         worldToScreenCoordinates: () => ({ x: 200, y: 200 }),
       } as never,
-      { setZones: () => {} } as never,
     );
     controller.init();
     controller.tick();

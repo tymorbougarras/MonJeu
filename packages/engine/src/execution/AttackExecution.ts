@@ -522,6 +522,9 @@ export class AttackExecution implements Execution {
           return t;
         }
       }
+      for (const far of this.map.crossings(t)) {
+        if (this.map.ownerID(far) === this.targetSmallID) return t;
+      }
     }
     return null;
   }
@@ -656,6 +659,10 @@ export class AttackExecution implements Execution {
           break;
         }
       }
+      // Over a bridge: the other bank is a neighbor for as long as it is open.
+      onBorder ||= this.map
+        .crossings(tileToConquer)
+        .some((near) => this.map.ownerID(near) === this.ownerSmallID);
       if (this.map.ownerID(tileToConquer) !== this.targetSmallID || !onBorder) {
         continue;
       }
@@ -768,49 +775,51 @@ export class AttackExecution implements Execution {
       throw new Error("Attack not initialized");
     }
 
-    const tickNow = this.mg.ticks(); // cache tick
-
     const numNeighbors = this.map.neighbors4(tile, this.nbuf);
-    for (let i = 0; i < numNeighbors; i++) {
-      const neighbor = this.nbuf[i];
-      if (
-        this.map.isWater(neighbor) ||
-        this.map.isImpassable(neighbor) ||
-        this.map.ownerID(neighbor) !== this.targetSmallID
-      ) {
-        continue;
-      }
-      this.attack.addBorderTile(neighbor);
-      let numOwnedByMe = 0;
-      const numInner = this.map.neighbors4(neighbor, this.nbuf2);
-      for (let j = 0; j < numInner; j++) {
-        if (this.map.ownerID(this.nbuf2[j]) === this.ownerSmallID) {
-          numOwnedByMe++;
-        }
-      }
+    for (let i = 0; i < numNeighbors; i++) this.queueTile(this.nbuf[i]);
+    // A bridge from here: the attack walks over it.
+    for (const far of this.map.crossings(tile)) this.queueTile(far);
+  }
 
-      let mag: number;
-      switch (this.map.terrainType(neighbor)) {
-        case TerrainType.Plains:
-          mag = 1;
-          break;
-        case TerrainType.Highland:
-          mag = 1.5;
-          break;
-        case TerrainType.Mountain:
-          mag = 2;
-          break;
-        default:
-          mag = 0;
-          break;
-      }
-
-      const priority =
-        (this.random.nextInt(0, 7) + 10) * (1 - numOwnedByMe * 0.5 + mag / 2) +
-        tickNow;
-
-      this.toConquer.enqueue(neighbor, priority);
+  /** Queues `neighbor`, next to a tile of ours, if it is the target's land. */
+  private queueTile(neighbor: TileRef) {
+    if (
+      this.map.isWater(neighbor) ||
+      this.map.isImpassable(neighbor) ||
+      this.map.ownerID(neighbor) !== this.targetSmallID
+    ) {
+      return;
     }
+    this.attack!.addBorderTile(neighbor);
+    let numOwnedByMe = 0;
+    const numInner = this.map.neighbors4(neighbor, this.nbuf2);
+    for (let j = 0; j < numInner; j++) {
+      if (this.map.ownerID(this.nbuf2[j]) === this.ownerSmallID) {
+        numOwnedByMe++;
+      }
+    }
+
+    let mag: number;
+    switch (this.map.terrainType(neighbor)) {
+      case TerrainType.Plains:
+        mag = 1;
+        break;
+      case TerrainType.Highland:
+        mag = 1.5;
+        break;
+      case TerrainType.Mountain:
+        mag = 2;
+        break;
+      default:
+        mag = 0;
+        break;
+    }
+
+    const priority =
+      (this.random.nextInt(0, 7) + 10) * (1 - numOwnedByMe * 0.5 + mag / 2) +
+      this.mg.ticks();
+
+    this.toConquer.enqueue(neighbor, priority);
   }
 
   private handleDeadDefender() {

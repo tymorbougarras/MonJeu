@@ -265,6 +265,7 @@ export class ReplayFrameBuilder {
       (((f.terrain.get(tile) ?? this.baseTerrain?.[tile] ?? 0) >> 7) & 1) === 1;
     for (const d of this.deadUnits.get(f.tick) ?? []) {
       const dead: DeadUnitFx = {
+        unitID: d.unitId,
         unitType: d.unitType,
         pos: d.pos,
         reachedTarget: d.reachedTarget,

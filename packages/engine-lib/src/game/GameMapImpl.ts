@@ -10,6 +10,8 @@ import {
 } from "../snapshot/SnapshotType";
 import { TileSet } from "./TileSet";
 
+const NO_CROSSING: readonly TileRef[] = [];
+
 export class GameMapImpl implements GameMap {
   private _numTilesWithFallout = 0;
   private bfsVisited: Uint16Array | null = null;
@@ -167,6 +169,25 @@ export class GameMapImpl implements GameMap {
   private terrainVersion_ = 0;
   terrainVersion(): number {
     return this.terrainVersion_;
+  }
+
+  private crossings_: ReadonlyMap<TileRef, readonly TileRef[]> = new Map();
+  private crossingVersion_ = 0;
+
+  crossings(ref: TileRef): readonly TileRef[] {
+    // Asked for every border tile: no bridge anywhere costs nothing.
+    return this.crossings_.size === 0
+      ? NO_CROSSING
+      : (this.crossings_.get(ref) ?? NO_CROSSING);
+  }
+
+  setCrossings(links: ReadonlyMap<TileRef, readonly TileRef[]>): void {
+    this.crossings_ = links;
+    this.crossingVersion_++;
+  }
+
+  crossingVersion(): number {
+    return this.crossingVersion_;
   }
 
   // Original terrain byte of every tile whose terrain changed (water nukes),

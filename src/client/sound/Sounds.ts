@@ -122,6 +122,7 @@ const CUES = {
   "alert/nuclear-mirv": alarm(5),
   "alert/carrier-near": news(5),
   "alert/blockade": news(5),
+  "alert/bridge": alarm(4),
   "alert/notice": news(6),
   "alert/bad-news": news(6),
 
@@ -199,6 +200,11 @@ const CUES = {
   "build/rubble": minor,
   "build/off": field,
   "build/on": field,
+  "bridge/laid": field,
+  "bridge/open": field,
+  "bridge/shut": field,
+  "bridge/reopen": field,
+  "bridge/broken": field,
 
   "war/omen-strike": minor,
   "war/omen-emp": minor,
@@ -393,6 +399,7 @@ const BEDS = {
   "war/front-breakthrough": { ...front, round: 11 },
   "war/front-siege": { ...front, round: 14 },
   "war/burning": { ...front, round: 12 },
+  "bridge/crossed": { ...front, round: 9.6 },
   "order/march-few": march,
   "order/march-many": march,
 } as const satisfies Record<string, Bed>;

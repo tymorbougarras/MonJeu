@@ -10,8 +10,9 @@
 import type { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import type { Config } from "@sovnation/engine-lib/configuration/Config";
 import { maxHealthWithVeterancy } from "@sovnation/engine-lib/game/Veterancy";
-import type { RendererConfig, UnitState } from "../../types";
+import type { UnitState } from "../../types";
 import type { RenderSettings } from "../RenderSettings";
+import type { Course } from "../units/Courses";
 import { createProgram } from "../utils/GlUtils";
 
 import barFragSrc from "../shaders/bar/bar.frag.glsl?raw";
@@ -21,7 +22,7 @@ import barVertSrc from "../shaders/bar/bar.vert.glsl?raw";
 // Constants
 // ---------------------------------------------------------------------------
 
-const FLOATS_PER_INSTANCE = 3; // x, y, progress
+const FLOATS_PER_INSTANCE = 5; // x, y, progress; x, y a tick ago
 const BYTES_PER_INSTANCE = FLOATS_PER_INSTANCE * 4;
 
 /**
@@ -51,6 +52,7 @@ export class BarPass {
   private maxBars = 2048;
 
   private uCamera: WebGLUniformLocation;
+  private uAlong: WebGLUniformLocation;
   private uBarSize: WebGLUniformLocation;
   private uBarOffset: WebGLUniformLocation;
   private uBorderWidth: WebGLUniformLocation;
@@ -71,21 +73,20 @@ export class BarPass {
   private veterancyData: Float32Array;
   private veterancyCount = 0;
 
-  private mapW: number;
-
   constructor(
     gl: WebGL2RenderingContext,
-    header: RendererConfig,
     settings: RenderSettings,
     private config: Config,
+    /** Where a unit is drawn, if it shows. */
+    private readonly courseNow: (unitID: number) => Course | undefined,
   ) {
     this.gl = gl;
     this.settings = settings;
-    this.mapW = header.mapWidth;
 
     // --- Shader program ---
     this.program = createProgram(gl, barVertSrc, barFragSrc, "BarPass");
     this.uCamera = gl.getUniformLocation(this.program, "uCamera")!;
+    this.uAlong = gl.getUniformLocation(this.program, "uAlong")!;
     this.uBarSize = gl.getUniformLocation(this.program, "uBarSize")!;
     this.uBarOffset = gl.getUniformLocation(this.program, "uBarOffset")!;
     this.uBorderWidth = gl.getUniformLocation(this.program, "uBorderWidth")!;
@@ -128,6 +129,9 @@ export class BarPass {
     gl.enableVertexAttribArray(1);
     gl.vertexAttribPointer(1, 3, gl.FLOAT, false, BYTES_PER_INSTANCE, 0);
     gl.vertexAttribDivisor(1, 1);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 2, gl.FLOAT, false, BYTES_PER_INSTANCE, 12);
+    gl.vertexAttribDivisor(2, 1);
 
     gl.bindVertexArray(null);
   }
@@ -140,15 +144,23 @@ export class BarPass {
     for (const unit of mobileUnits.values()) {
       if (unit.health === null || unit.health <= 0) continue;
       const left = healthLeft(unit, this.config);
-      if (left < 1) this.pushHealth(unit, left);
-      if (unit.veterancy > 0) {
-        this.pushVeterancy(unit);
+      if (left >= 1 && unit.veterancy <= 0) continue;
+      const course = this.courseNow(unit.id);
+      // Not drawn: a submarine of someone else's, under water.
+      if (course === undefined) continue;
+      if (left < 1 && this.healthCount < this.maxBars) {
+        this.push(this.healthData, this.healthCount++, course, left);
+      }
+      // One gold pip a level: its place in the row is read by the shader.
+      for (let slot = 0; slot < unit.veterancy; slot++) {
+        if (this.veterancyCount >= this.maxBars) break;
+        this.push(this.veterancyData, this.veterancyCount++, course, slot);
       }
     }
   }
 
   /** Render bars. Call once per frame after FX, before names. */
-  draw(cameraMat: Float32Array, zoom: number): void {
+  draw(cameraMat: Float32Array, zoom: number, along: number): void {
     if (this.healthCount === 0 && this.veterancyCount === 0) return;
 
     const gl = this.gl;
@@ -156,6 +168,7 @@ export class BarPass {
 
     gl.useProgram(this.program);
     gl.uniformMatrix3fv(this.uCamera, false, cameraMat);
+    gl.uniform1f(this.uAlong, along);
     gl.uniform1f(this.uSolid, 0); // health/progress bars use the colored path
     // Tiles, but never less than what can be seen.
     const barW = Math.max(b.healthBarW, 22 / zoom);
@@ -223,26 +236,17 @@ export class BarPass {
 
   // ---- Private ----
 
-  private pushHealth(unit: UnitState, progress: number): void {
-    if (this.healthCount >= this.maxBars) return;
-    const off = this.healthCount * FLOATS_PER_INSTANCE;
-    this.healthData[off] = unit.pos % this.mapW;
-    this.healthData[off + 1] = (unit.pos - this.healthData[off]) / this.mapW;
-    this.healthData[off + 2] = progress;
-    this.healthCount++;
-  }
-
-  /** Emit one gold pip instance per veterancy level, side by side. */
-  private pushVeterancy(unit: UnitState): void {
-    const x = unit.pos % this.mapW;
-    const y = (unit.pos - x) / this.mapW;
-    for (let slot = 0; slot < unit.veterancy; slot++) {
-      if (this.veterancyCount >= this.maxBars) return;
-      const off = this.veterancyCount * FLOATS_PER_INSTANCE;
-      this.veterancyData[off] = x;
-      this.veterancyData[off + 1] = y;
-      this.veterancyData[off + 2] = slot; // its place in the row, read by the shader
-      this.veterancyCount++;
-    }
+  private push(
+    into: Float32Array,
+    index: number,
+    c: Course,
+    value: number,
+  ): void {
+    const off = index * FLOATS_PER_INSTANCE;
+    into[off] = c.x;
+    into[off + 1] = c.y;
+    into[off + 2] = value;
+    into[off + 3] = c.lastX;
+    into[off + 4] = c.lastY;
   }
 }

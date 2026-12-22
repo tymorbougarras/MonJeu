@@ -34,6 +34,7 @@ import { EmojiExecutionSnapshot } from "../execution/EmojiExecution";
 import { FactoryExecutionSnapshot } from "../execution/FactoryExecution";
 import { FarmExecutionSnapshot } from "../execution/FarmExecution";
 import { MarkDisconnectedExecutionSnapshot } from "../execution/MarkDisconnectedExecution";
+import { MilitaryBridgeSnapshot } from "../execution/MilitaryBridgeExecution";
 import { MirvExecutionSnapshot } from "../execution/MIRVExecution";
 import { MissileSiloExecutionSnapshot } from "../execution/MissileSiloExecution";
 import { MoveWarshipExecutionSnapshot } from "../execution/MoveWarshipExecution";
@@ -88,6 +89,7 @@ export const EXECUTION_SNAPSHOT_TYPES = [
   SubmarineSnapshot,
   CoastalBatterySnapshot,
   WonderSnapshot,
+  MilitaryBridgeSnapshot,
   WorldEventsSnapshot,
   ResourceSiteSnapshot,
   AirliftSnapshot,

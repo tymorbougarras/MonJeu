@@ -25,6 +25,7 @@ import type {
   DeadUnitFx,
   EliminationFx,
   GhostPreviewData,
+  WonderVisual,
   WorldEventVisual,
   RegionMask,
   CoastalBatteryVisual,
@@ -168,6 +169,7 @@ export class MapRenderer {
     this.rendererStartedAt = performance.now();
     // A restored context gets a new renderer: give it the climate again.
     this.renderer.setPolarClimate(this.polar);
+    this.renderer.setWonders(this.wonders);
     this.renderer.setSeeAll(this.seeAll);
     if (this.armyTint !== null) this.renderer.setArmyTint(this.armyTint);
 
@@ -471,9 +473,9 @@ export class MapRenderer {
     this.renderer?.setFrontHover(mask);
   }
 
-  /** SovNation: the carriers' air zones, and the reach of an armed order. */
+  /** SovNation: how far what is asked about reaches, and an armed order. */
   setZones(
-    layer: "carriers" | "aim" | "eyes" | "tool",
+    layer: "reach" | "aim" | "eyes" | "tool",
     zones: readonly Zone[],
   ): void {
     this.renderer?.setZones(layer, zones);
@@ -516,6 +518,7 @@ export class MapRenderer {
 
   /** SovNation world events to animate on the map. */
   private polar = false;
+  private wonders: readonly WonderVisual[] = [];
 
   setCoastalBatteries(batteries: readonly CoastalBatteryVisual[]): void {
     this.renderer?.setCoastalBatteries(batteries);
@@ -528,6 +531,12 @@ export class MapRenderer {
 
   setWorldEvents(events: readonly WorldEventVisual[]): void {
     this.renderer?.setWorldEvents(events);
+  }
+
+  /** SovNation: the wonders of the world, with who has each. */
+  setWonders(wonders: readonly WonderVisual[]): void {
+    this.wonders = wonders;
+    this.renderer?.setWonders(wonders);
   }
 
   // ---- Nuke UI ----

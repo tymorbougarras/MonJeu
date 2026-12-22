@@ -26,6 +26,7 @@ export type {
   TerrainRect,
   UnitState,
   VictoryFx,
+  WonderVisual,
   WorldEventVisual,
   RegionMask,
   CoastalBatteryVisual,

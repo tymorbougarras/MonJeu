@@ -172,6 +172,7 @@ const PRIME_TARGETS: ReadonlySet<UnitType> = new Set([
   UnitType.Airport,
   UnitType.Port,
   UnitType.CoastalBattery,
+  UnitType.MilitaryBridge,
 ]);
 
 export class NationStrikeBehavior {

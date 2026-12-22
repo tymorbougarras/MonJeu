@@ -7,10 +7,10 @@
  */
 
 import { assetUrl } from "@sovnation/shared/AssetUrls";
-import type { UnitState } from "../../types";
+import type { UnitState, WonderVisual } from "../../types";
 import { STRUCTURE_TYPES } from "../../types";
 import { HEM } from "../places/Estate";
-import { paintsOf } from "../places/Paints";
+import { PAINT_ROWS, paintsOf } from "../places/Paints";
 import { PICTURES, PLACE_MATERIALS, PX } from "../places/PlaceAtlas";
 import {
   type Bounds,
@@ -28,7 +28,6 @@ import {
   Spare,
   type Thing,
 } from "../places/Plan";
-import { STYLES } from "../places/Styles";
 import { GLADE, WILD_FROM_ZOOM } from "../places/Wild";
 import { getPaletteSize } from "../utils/ColorUtils";
 import {
@@ -211,7 +210,7 @@ export class PlacesPass {
     });
     this.paints = createTexture2D(gl, {
       width: PLACE_MATERIALS.length,
-      height: STYLES.length,
+      height: PAINT_ROWS,
       internalFormat: gl.RGBA8,
       format: gl.RGBA,
       type: gl.UNSIGNED_BYTE,
@@ -323,6 +322,11 @@ export class PlacesPass {
     if (changed) this.map.update(sites);
   }
 
+  /** The wonders of the world, with who has each. */
+  setWonders(wonders: readonly WonderVisual[]): void {
+    this.map.setWonders(wonders);
+  }
+
   tick(tick: number): void {
     this.map.tick(tick);
     if (tick % RAILS_EVERY !== 0 || this.railsTo < this.railsFrom) return;
@@ -410,7 +414,8 @@ export class PlacesPass {
     const things = squares.flatMap(([, s]) => s.things.filter(shown));
     this.roads.send(squares.flatMap(([, s]) => s.spans.filter(shown)));
     patches.sort((a, b) => layerOf.get(a.kind)! - layerOf.get(b.kind)!);
-    things.sort((a, b) => a.y - b.y || a.x - b.x);
+    const depth = ({ y, behind }: Thing) => y - (behind ?? 0);
+    things.sort((a, b) => depth(a) - depth(b) || a.x - b.x);
     // Over all the rest: it is what the player looks at.
     if (ghost !== null) things.push(ghost);
     this.groundCount = patches.length;
@@ -439,7 +444,7 @@ export class PlacesPass {
         [
           Math.round(t.x - fx),
           Math.round(t.y - fy),
-          t.picture.index + 256 * t.afloat,
+          t.picture.index + 1024 * t.afloat,
           dressOf(t),
           t.seed,
           t.least,

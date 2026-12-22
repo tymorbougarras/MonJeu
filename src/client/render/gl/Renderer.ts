@@ -25,6 +25,7 @@ import type {
   DeadUnitFx,
   EliminationFx,
   GhostPreviewData,
+  WonderVisual,
   WorldEventVisual,
   RegionMask,
   CoastalBatteryVisual,
@@ -83,6 +84,7 @@ import { TerrainPass } from "./passes/TerrainPass";
 import { TerritoryPass } from "./passes/TerritoryPass";
 import { TrailPass } from "./passes/TrailPass";
 import { UnitPass } from "./passes/UnitPass";
+import { WonderPass } from "./passes/WonderPass";
 import { WorldEventPass } from "./passes/WorldEventPass";
 import { WorldTextPass } from "./passes/WorldTextPass";
 import { type Zone, ZonePass } from "./passes/ZonePass";
@@ -182,6 +184,7 @@ export class GPURenderer {
   private fxPass: FxPass;
   private rangeCirclePass: RangeCirclePass;
   private worldEventPass: WorldEventPass;
+  private wonderPass: WonderPass;
   private regionHighlightPass: RegionHighlightPass;
   private frontHoverPass: RegionHighlightPass;
   private coastalWallPass: CoastalWallPass;
@@ -624,7 +627,10 @@ export class GPURenderer {
       header,
       paletteData,
       this.settings,
-      config,
+      {
+        courseNow: (id) => this.unitPass.courseNow(id),
+        along: () => this.unitPass.along(),
+      },
     );
 
     // --- Fallout light (needs tileTex + heatManager; particle flicker is
@@ -668,6 +674,8 @@ export class GPURenderer {
     this.rangeCirclePass = new RangeCirclePass(gl, this.settings);
     this.zonePass = new ZonePass(gl);
     this.worldEventPass = new WorldEventPass(gl);
+    this.wonderPass = new WonderPass(gl, this.paletteTex);
+    this.wonderPass.setShine(!prefersReducedMotion());
     this.regionHighlightPass = new RegionHighlightPass(gl);
     this.frontHoverPass = new RegionHighlightPass(gl);
 
@@ -709,10 +717,12 @@ export class GPURenderer {
       flash: (x, y, r, s, d) => this.pointLightPass.flash(x, y, r, s, d),
       scorch: (x, y, r, q, s) => this.territoryPass.scorch(x, y, r, q, s),
       wreck: (w) => this.unitPass.addWreck(w),
-      headingOf: (id) => this.unitPass.headingOf(id),
+      courseOf: (id) => this.unitPass.courseOf(id),
       ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
     });
-    this.barPass = new BarPass(gl, header, this.settings, config);
+    this.barPass = new BarPass(gl, this.settings, config, (id) =>
+      this.unitPass.courseNow(id),
+    );
     this.worldTextPass = new WorldTextPass(gl, this.settings, config);
     this.worldTextPass.setMapWidth(this.mapW);
     this.selectionBoxPass = new SelectionBoxPass(gl);
@@ -1243,7 +1253,7 @@ export class GPURenderer {
     this.frontHoverPass.setMask(mask);
   }
 
-  /** Round zones drawn under the units: "carriers" or "aim". */
+  /** Round zones drawn under the units: "reach" or "aim". */
   setZones(layer: string, zones: readonly Zone[]): void {
     this.zonePass.setZones(layer, zones);
   }
@@ -1268,6 +1278,12 @@ export class GPURenderer {
 
   setWorldEvents(events: readonly WorldEventVisual[]): void {
     this.worldEventPass.setEvents(events);
+  }
+
+  /** The wonders of the world, with who has each. */
+  setWonders(wonders: readonly WonderVisual[]): void {
+    this.placesPass.setWonders(wonders);
+    this.wonderPass.setWonders(wonders);
   }
 
   updateGhostPreview(data: GhostPreviewData | null): void {
@@ -1387,6 +1403,7 @@ export class GPURenderer {
     this.structurePass.setLocalPlayer(id);
     this.affiliationPalette.setLocalPlayer(id);
     this.unitPass.setLocalPlayer(id);
+    this.effects.setLocalPlayer(id);
     this.railroadPass.setLocalPlayer(id);
   }
 
@@ -1449,6 +1466,7 @@ export class GPURenderer {
     // Build the entries for this frame and prune dead unit IDs in place.
     const entries = this.selectionBoxEntries;
     entries.length = 0;
+    const along = this.unitPass.along();
     let writeIdx = 0;
     for (let i = 0; i < this.selectedUnitIds.length; i++) {
       const id = this.selectedUnitIds[i];
@@ -1456,8 +1474,13 @@ export class GPURenderer {
       if (!unit || !unit.isActive) continue; // dead — drop
       this.selectedUnitIds[writeIdx++] = id;
 
-      const centerX = unit.pos % this.mapW;
-      const centerY = Math.floor(unit.pos / this.mapW);
+      // It goes with the ship as it is drawn.
+      const course = this.unitPass.courseOf(id);
+      const x = unit.pos % this.mapW;
+      const y = (unit.pos - x) / this.mapW;
+      const back = 1 - along;
+      const centerX = course ? course.x - (course.x - course.lastX) * back : x;
+      const centerY = course ? course.y - (course.y - course.lastY) * back : y;
       // Lighten the owner's territory color by ~20% (mix toward white).
       const off = unit.ownerID * 4;
       const r = Math.min(
@@ -1805,6 +1828,9 @@ export class GPURenderer {
       this.gameSeconds(),
     );
     this.zonePass.draw(cam, this.screenZoom());
+    if (!this.altView) {
+      this.wonderPass.draw(cam, zoom, this.gameSeconds() * 10);
+    }
     this.unitPass.setZoom(this.screenZoom());
     if (pe.fx && !this.altView) this.effects.drawLow(cam, zoom);
     if (pe.unit) this.unitPass.drawGround(cam);
@@ -1818,7 +1844,7 @@ export class GPURenderer {
     if (pe.structure) this.structureLevelPass.draw(cam, zoom);
     // Small-player glow draws after structures so buildings can't hide it.
     this.smallPlayerGlowPass.draw(cam);
-    if (pe.bar) this.barPass.draw(cam, zoom);
+    if (pe.bar) this.barPass.draw(cam, zoom, this.unitPass.along());
     this.updateSelectionBox();
     this.selectionBoxPass.draw(cam, this.frameTick);
     this.moveIndicatorPass.draw(cam, zoom);
@@ -1998,6 +2024,7 @@ export class GPURenderer {
     this.rangeCirclePass.dispose();
     this.zonePass.dispose();
     this.worldEventPass.dispose();
+    this.wonderPass.dispose();
     this.regionHighlightPass.dispose();
     this.frontHoverPass.dispose();
     this.coastalWallPass.dispose();

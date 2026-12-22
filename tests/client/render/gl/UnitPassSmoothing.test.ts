@@ -17,6 +17,7 @@ import {
   WakePower,
 } from "../../../../src/client/render/gl/passes/WakePass";
 import { createRenderSettings } from "../../../../src/client/render/gl/RenderSettings";
+import { Courses } from "../../../../src/client/render/gl/units/Courses";
 import { UNIT_LOOKS } from "../../../../src/client/render/gl/units/UnitLooks";
 import { displayDpr } from "../../../../src/client/render/gl/utils/Dpr";
 import type { UnitState } from "../../../../src/client/render/types";
@@ -71,7 +72,10 @@ function send(units: UnitState[], friends: number[] = []): Sent[] {
   return play(units, friends).sent;
 }
 
-/** The same, with the wakes, after `ticks` ticks at `zoom` pixels a tile. */
+/**
+ * The same, with the wakes, after `ticks` ticks at `zoom` pixels a tile: each
+ * unit keeps the step it makes, and ends where it is said to be.
+ */
 function play(
   units: UnitState[],
   friends: number[] = [],
@@ -84,11 +88,10 @@ function play(
   const pass = Object.create(UnitPass.prototype) as UnitPass;
   const inner = {
     gl: { ARRAY_BUFFER: 0, bindBuffer: vi.fn(), bufferSubData: vi.fn() },
-    mapW: W,
+    courses: new Courses(W),
     typeToAtlasCol: new Map(COLUMNS.map((t, i) => [t, i])),
     groundBuf: ground,
     missileBuf: missile,
-    headings: new Map(),
     structures: new Map(),
     friendlyOwners: new Set(friends),
     localPlayerID: 1,
@@ -105,8 +108,14 @@ function play(
   };
   Object.assign(pass, inner);
   for (let t = 0; t < ticks; t++) {
+    const back = (u: UnitState) => (ticks - 1 - t) * (u.pos - u.lastPos);
     pass.updateUnits(
-      new Map(units.map((u, i) => [i, { ...u, id: i }])),
+      new Map(
+        units.map((u, i) => [
+          i,
+          { ...u, id: i, pos: u.pos - back(u), lastPos: u.lastPos - back(u) },
+        ]),
+      ),
       50 + t,
     );
   }
@@ -137,8 +146,10 @@ afterEach(() => vi.restoreAllMocks());
 describe("UnitPass", () => {
   it("sends where a unit is and where it was", () => {
     expect(send([unit("Warship")])).toEqual([
-      { type: "Warship", flags: 0, x: 10, y: 20, lastX: 9, lastY: 20 },
+      { type: "Warship", flags: 0, x: 9.25, y: 20, lastX: 9, lastY: 20 },
     ]);
+    // What flies straight goes from tile to tile.
+    expect(send([unit("Atom Bomb")])[0]).toMatchObject({ x: 10, lastX: 9 });
   });
 
   it("doesn't glide a unit that jumped across the map", () => {
@@ -195,7 +206,7 @@ describe("wakes", () => {
   it("follow ships under way, and grow with their speed", () => {
     const [first] = play([unit("Warship")]).wakes;
     const [later] = wakes(unit("Warship"));
-    expect(later).toMatchObject({ x: 10, y: 20, lastX: 9, lastY: 20 });
+    expect(later).toMatchObject({ x: 8.5, y: 20, lastX: 7.5, lastY: 20 });
     expect(later.power).toBeGreaterThan(first.power);
     expect(later.power).toBeLessThanOrEqual(1);
     expect(wakes(unit("Warship", { lastPos: at(10, 20) }))).toEqual([]);
