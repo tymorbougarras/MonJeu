@@ -14,7 +14,14 @@ import { AttackExecution } from "../../execution/AttackExecution";
 import { seizeZone } from "../../execution/Bridgehead";
 import { PlayerExecution } from "../../execution/PlayerExecution";
 import type { Game, Player } from "../Game";
-import { endInfluence, InfluenceRules, say, tell } from "./Influence";
+import {
+  endInfluence,
+  InfluenceRules,
+  refund,
+  say,
+  takeGold,
+  tell,
+} from "./Influence";
 import type { InfluenceOf } from "./InfluenceBook";
 
 /**
@@ -34,6 +41,12 @@ const PAY_TICKS = 10;
 /** Tiles around the landing they seize at once, and who stays there. */
 const LANDING_RADIUS = 10;
 const LANDING_HOLD = 0.15;
+/**
+ * The landing itself meets nobody, so it takes a foothold, not a country:
+ * at most this share of its land, and always a few tiles to stand on.
+ */
+const LANDING_SHARE = 0.08;
+const LANDING_LEAST = 20;
 /** Under this share of them left they are beaten. */
 const BEATEN_SHARE = 0.06;
 /** Going home with fewer than this share, they were beaten too. */
@@ -152,7 +165,7 @@ function strike(
 function pay(mg: Game, company: InfluenceOf<"mercenaries">): void {
   if (company.perSecond === 0) return;
   const author = mg.playerBySmallID(company.author) as Player;
-  const paid = Number(author.removeGold(BigInt(company.perSecond)));
+  const paid = takeGold(mg, author, company.perSecond);
   company.paid += paid;
   if (paid >= company.perSecond && author.isAlive()) return;
   say(mg, author, "mercenaries_unpaid");
@@ -222,7 +235,7 @@ function land(mg: Game, company: InfluenceOf<"mercenaries">): void {
   if (spot === null || army === null) {
     // The land was lost in the meantime: nobody fights, nobody is paid.
     const author = mg.playerBySmallID(company.author) as Player;
-    author.setGold(author.gold() + BigInt(company.paid));
+    refund(mg, author, company.paid);
     endInfluence(mg, company);
     return;
   }
@@ -238,6 +251,7 @@ function land(mg: Game, company: InfluenceOf<"mercenaries">): void {
     company.soldiers,
     LANDING_RADIUS,
     LANDING_HOLD,
+    Math.max(LANDING_LEAST, target.numTilesOwned() * LANDING_SHARE),
   );
   army.setSpawnTile(spot);
   const runs = mg

@@ -31,7 +31,6 @@ const int PIER = 5;
 const int FIELDS = 6;
 const int WHEAT = 7;
 const int ROWS = 8;
-const int FOREST = 9;
 const int RUBBLE = 10;
 const int RUNWAY_UP = 11;
 const int POND = 12;
@@ -179,71 +178,6 @@ vec4 nearest(vec2 p, bool strips) {
 }
 vec2 middleOf(vec2 cell) {
   return cell + 0.2 + 0.6 * vec2(dice(cell), dice(cell + 41.7));
-}
-
-// Whether a tree grows there, in a wood of many glades. `sides` says which of
-// the eight round this one are woods too: the trees thin out where all of them
-// together are too far, and each glade draws those it is the nearest of.
-bool wooded(vec2 p, int sides, float chance) {
-  vec2 wide = vec2(cloud(p * 0.014), cloud(p * 0.014 + 57.0)) - 0.5;
-  vec2 fine = vec2(cloud(p * 0.045), cloud(p * 0.045 + 33.0)) - 0.5;
-  vec2 q = (p + 60.0 * wide + 18.0 * fine - vRect.xy - vRect.zw * 0.5) / float(GLADE * PX);
-  float mine = dot(q, q);
-  if (mine > 0.7) return false;
-  float shade = 0.0;
-  int side = 0;
-  for (int j = -1; j <= 1; j++) {
-    for (int i = -1; i <= 1; i++) {
-      bool here = i == 0 && j == 0;
-      if (!here && ((sides >> side++) & 1) == 0) continue;
-      vec2 to = q - vec2(i, j);
-      float d = dot(to, to);
-      if (d < mine) return false;
-      float k = max(0.0, 1.0 - d);
-      shade += k * k;
-    }
-  }
-  // Ragged at the edge, with deep bays: the glades it stands on never show.
-  float bay = smoothstep(0.42, 0.85, cloud(p * 0.015 + 90.0));
-  float edge = 0.23 + 0.5 * cloud(p * 0.045 + 21.0) + 0.24 * (chance - 0.5);
-  if (shade < edge + 0.75 * bay) return false;
-  // Clearings.
-  return cloud(p * 0.024 + 5.0) + 0.3 * (chance - 0.5) > 0.17;
-}
-
-// The crowns of a wood seen from above, lit from the north west.
-vec4 forest(vec2 px, float blur) {
-  // From afar a wood is one soft patch: its trees would only sparkle.
-  float far = smoothstep(1.1, 2.4, blur);
-  vec4 n = far < 1.0 ? nearest(px / 5.5, false) : vec4(floor(px / 5.5), 0.0, 0.0);
-  vec2 heart = middleOf(n.xy);
-  float kind = dice(n.xy + 13.0);
-  bool gap = n.z > 0.62 || kind < 0.12;
-  if (gap && far <= 0.0) discard;
-  vec2 at = heart * 5.5;
-  if (vDress == 1) {
-    if (!wooded(at, vPaint.x + int(vWide) * 64, kind)) discard;
-  } else {
-    vec2 off = (at - vRect.xy - vRect.zw * 0.5) / (vRect.zw * 0.5 - float(HEM));
-    if (length(off) + 0.9 * (cloud(at * 0.07 + 3.0) - 0.5) + 0.3 * (kind - 0.5) > 0.9) discard;
-  }
-  vec2 q = px / 5.5 - heart;
-  float light = 0.5 - q.x * 0.55 - q.y * 0.65;
-  vec3 c = paint(kind < 0.6 ? M_LEAF2 : M_LEAF);
-  float north = northOf(at.y / float(PX));
-  float snow = snowAt(ivec2(floor(at / float(PX))));
-  if (dice(n.xy + 71.0) < turningAt(north) * 0.85) {
-    float l = dot(c, vec3(0.3, 0.55, 0.15)) * 1.7;
-    c = l * (kind < 0.45 ? vec3(1.25, 0.72, 0.28) : kind < 0.75 ? vec3(1.3, 0.98, 0.34) : vec3(1.12, 0.46, 0.3));
-  }
-  // Snow on the crowns, the dark of the wood under it.
-  c = mix(c, vec3(0.9, 0.95, 1.0), snow * (light > 0.4 ? 0.62 : 0.3));
-  // Half seen through: whose land it is must still show.
-  c *= light > 0.72 ? 1.2 : light > 0.4 ? 1.0 : 0.7;
-  vec3 all = mix(paint(M_LEAF2), paint(M_LEAF), 0.45) * 0.95;
-  all = mix(all, vec3(0.74, 0.5, 0.24), turningAt(north) * 0.6);
-  all = mix(all, vec3(0.8, 0.87, 0.93), snow * 0.5);
-  return vec4(mix(c, all, far * 0.8), mix(gap ? 0.0 : 0.66, 0.54, far));
 }
 
 // Still water in a rim of sand, never round.
@@ -416,7 +350,6 @@ void main() {
   else if (vKind == RUNWAY || vKind == RUNWAY_UP) c = runway(px, blur);
   else if (vKind == PIER) c = pier(px);
   else if (vKind == RUBBLE) c = rubble(px);
-  else if (vKind == FOREST) c = forest(px, blur);
   else if (vKind == POND) c = pond(px);
   else if (vKind == BLOOM) c = flowers(px, blur);
   else c = field(px, blur);

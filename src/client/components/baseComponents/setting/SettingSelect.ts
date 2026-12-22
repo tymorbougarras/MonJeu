@@ -24,6 +24,8 @@ export class SettingSelect extends LitElement {
   }
 
   private handleChange(e: Event) {
+    // The list's own event bubbles too, without a detail: only ours goes on.
+    e.stopPropagation();
     const input = e.target as HTMLSelectElement;
     const selected = this.options.find(
       (option) => String(option.value) === input.value,

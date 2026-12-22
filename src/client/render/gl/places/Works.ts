@@ -171,5 +171,5 @@ export const ACRES: Readonly<Record<string, Acres>> = {
   Farm: { reach: 8, grows: 3, crops: Ground.Fields },
   "Grain Fields": { reach: 11, grows: 0, crops: Ground.Wheat },
   Plantation: { reach: 10, grows: 0, crops: Ground.Rows },
-  "Lumber Camp": { reach: 10, grows: 0, crops: Ground.Forest },
+  "Lumber Camp": { reach: 10, grows: 0, crops: Ground.Rows },
 };

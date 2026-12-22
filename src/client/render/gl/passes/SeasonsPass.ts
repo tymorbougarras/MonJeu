@@ -45,6 +45,8 @@ const SMOKES = 20;
 /** Seconds its ashes stay once a fire is over: the clock of a cell comes round
  *  after 256, the fire itself included. */
 const ASHES = 120;
+/** What hides thirsty ground: trees that close, 0..1, and not mere grass. */
+const WOODED = 0.5;
 /** The tallest flame, drawn pixels. */
 const HIGH = 9;
 /** How far down the wind smoke is seen, tiles: to the right and up. */
@@ -158,6 +160,14 @@ class Squares {
   }
 }
 
+/** The trees, as those who draw them know them; places in tiles. */
+export interface Woods {
+  /** What a fire finds there: 0 bare ground, 1 a thick wood. */
+  burnable(x: number, y: number): number;
+  /** The fire got there at that second: they burn, fall, and grow again. */
+  burn(x: number, y: number, radius: number, second: number): void;
+}
+
 export class SeasonsPass {
   private readonly ground: WebGLProgram;
   private readonly smoke: WebGLProgram;
@@ -196,8 +206,8 @@ export class SeasonsPass {
     terrainAt: Uint8Array,
     /** Who holds each tile (R16UI). */
     private readonly tiles: WebGLTexture,
-    /** How much of a wood is drawn round a tile, 0..1. */
-    private readonly woodAt: (x: number, y: number) => number,
+    /** What grows on the ground, and burns with it. */
+    private readonly woods: Woods,
   ) {
     this.climate = climateOf({ width: () => mapW, height: () => mapH });
     this.hasLand = (cx, cy) => {
@@ -309,7 +319,9 @@ export class SeasonsPass {
     }
     for (const f of fires) {
       if (this.fires.has(f.id)) continue;
-      const embers = spread(f, this.climate, this.hasLand, this.woodAt);
+      const embers = spread(f, this.climate, this.hasLand, (x, y) =>
+        this.woods.burnable(x, y),
+      );
       this.fires.set(f.id, { over: f.until + ASHES, embers, lit: 0 });
     }
     this.looked = -Infinity;
@@ -331,6 +343,10 @@ export class SeasonsPass {
       while (f.lit < f.embers.length && f.embers[f.lit].second <= second) {
         const e = f.embers[f.lit++];
         this.lay(Laid.Fire, [e.cell], e.second);
+        const { width } = this.climate;
+        const x = e.cell % width;
+        const y = (e.cell - x) / width;
+        this.woods.burn(x * 2 + 1, y * 2 + 1, 1, Math.max(0, e.second));
       }
     }
   }
@@ -338,7 +354,7 @@ export class SeasonsPass {
   private wooded(cell: number): boolean {
     const x = cell % this.climate.width;
     const y = (cell - x) / this.climate.width;
-    return this.woodAt(x * 2 + 1, y * 2 + 1) > 0.15;
+    return this.woods.burnable(x * 2 + 1, y * 2 + 1) > WOODED;
   }
 
   /** Something comes over these cells of the climate. */
@@ -347,7 +363,7 @@ export class SeasonsPass {
     this.soil.lay(what, cells, Math.max(0, second), (cell) => {
       const x = cell % width;
       const y = (cell - x) / width;
-      return Math.round(this.woodAt(x * 2 + 1, y * 2 + 1) * MOST_FUEL);
+      return Math.round(this.woods.burnable(x * 2 + 1, y * 2 + 1) * MOST_FUEL);
     });
   }
 

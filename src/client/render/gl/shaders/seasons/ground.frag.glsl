@@ -268,17 +268,9 @@ vec4 fire(ivec2 q, vec2 at) {
     shines = true;
     return vec4(fireStep(0.52), 0.9);
   }
-  // Ashes: pale, for the army is what is dark. Grey where the wood was, with
-  // what is left of its trunks; thin on the grass.
+  // Ashes: pale, for the army is what is dark. Grey where the wood was, whose
+  // trunks others draw (NaturePass); thin on the grass.
   float grain = hash(q);
-  if (uPixel < 0.75 && fuel > 0.4 && left > 0.5) {
-    const ivec2 SIZE = ivec2(5, 6);
-    ivec2 cell = ivec2(floor(vec2(q) / vec2(SIZE)));
-    ivec2 d = q - cell * SIZE - ivec2(1 + int(hash(cell + 17) * 3.0), 3 + int(hash(cell + 23) * 2.0));
-    float h = hash(cell + 411);
-    if (h < 0.5 * fuel && d.x == 0 && d.y <= 0 && d.y > (h < 0.2 ? -3 : -2)) return vec4(0.42, 0.36, 0.345, 0.9);
-    if (h < 0.5 * fuel && d.y == 0 && d.x == 1) return vec4(0.5, 0.455, 0.435, 0.7);
-  }
   float ash = (0.35 + 0.65 * fuel) * (0.6 + 0.6 * cloud(at / 4.0) + 0.3 * fuel) * left;
   ash = floor(ash * 3.0 + sieve(q)) / 3.0;
   if (ash <= 0.0) return vec4(0.0);
