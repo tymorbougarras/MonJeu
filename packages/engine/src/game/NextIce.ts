@@ -1,6 +1,7 @@
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import type { GameMapImpl } from "@sovnation/engine-lib/game/GameMapImpl";
 import type { ByHalf } from "@sovnation/engine-lib/game/Seasons";
+import { WATER_TURNS_TICKS } from "@sovnation/engine-lib/game/WorldEvents";
 import {
   type AbstractGraph,
   AbstractGraphBuilder,
@@ -10,7 +11,7 @@ import { ConnectedComponents } from "../pathfinding/algorithms/ConnectedComponen
 import type { ClosedWater, SeaChart } from "./SeaChart";
 
 /** The ticks it takes to work out the seas of the next ice, one part each. */
-export const ICE_LEAD = 3;
+export const ICE_LEAD = WATER_TURNS_TICKS;
 
 /**
  * SovNation: the seas and the routes of the day the ice moves next, worked

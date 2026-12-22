@@ -48,6 +48,7 @@ import {
 } from "@sovnation/engine-api/Schemas";
 import type { FootWays } from "@sovnation/engine-lib/game/FootWays";
 import { MotionPlanRecord } from "@sovnation/engine-lib/game/MotionPlans";
+import type { ClosedBy } from "@sovnation/engine-lib/game/WorldEvents";
 import type { EngineConfig } from "../configuration/EngineConfig";
 import type { Bridgehead } from "../execution/Bridgehead";
 import { AbstractGraph } from "../pathfinding/algorithms/AbstractGraph";
@@ -857,6 +858,9 @@ export interface Game extends GameLike {
   isIcebound(tile: TileRef): boolean;
   /** SovNation: whether ships go from one to the other when nothing is frozen. */
   joinedInSummer(a: TileRef, b: TileRef): boolean;
+  /** SovNation: what keeps attacks on foot off that land now, a flood, a
+   *  sandstorm or a fire (ClosedGround.ts); null almost everywhere. */
+  closedGround(tile: TileRef): ClosedBy | null;
   /** SovNation: closes water to ships besides the winter's ice (WaterManager). */
   closeWater(closed: ClosedWater): void;
   /**

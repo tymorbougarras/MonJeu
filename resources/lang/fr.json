@@ -1552,16 +1552,24 @@
     "atom_bomb_detonated": "{name} - Bombe atomique explosée",
     "atom_bomb_inbound": "{name} : bombe atomique en approche",
     "attack_cancelled_retreat": "Attaque annulée, {troops} soldats ont été tués pendant la retraite",
+    "attack_closed_fire": "L'incendie ferme cette frontière : vos troupes rentrent en attendant qu'il s'éteigne.",
+    "attack_closed_flood": "Le fleuve a noyé cette frontière : seul un débarquement passe. Vos troupes rentrent en attendant la décrue.",
+    "attack_closed_sandstorm": "La tempête de sable ferme cette frontière : vos troupes rentrent en attendant qu'elle retombe.",
     "attack_request": "{name} vous demande d'attaquer {target}",
     "betrayal_debuff_ends": "{time} secondes restantes jusqu'à la fin du malus de trahison",
     "betrayal_description": "Vous avez rompu votre alliance avec {name}, ce qui fait de vous un TRAÎTRE (affaiblissement de défense de {malusPercent} % pendant {durationText})",
     "betrayed_you": "{name} a rompu son alliance avec vous",
+    "boat_river_dry": "Le fleuve s'est vidé avant l'arrivée de votre bateau : vos troupes rentrent. Elles peuvent traverser à pied.",
     "boat_sea_frozen": "La mer a gelé avant l'arrivée de votre bateau : vos troupes rentrent. Une bombe, un porte-avions ou un navire de guerre ouvre la glace.",
     "bridge_toward_you": "{name} construit un pont militaire vers vous.",
     "conquered_no_gold": "{name} conquis (n'a pas joué, pas d'or reçu)",
     "duration_second": "1 seconde",
     "duration_seconds_plural": "{seconds} secondes",
     "focus": "Focaliser",
+    "harvest": "{count, plural, one {C'est la moisson : votre ferme rapporte} other {C'est la moisson : vos # fermes rapportent}} {gold} d'or ce mois-ci, tant que vous {count, plural, one {la} other {les}} tenez.",
+    "harvest_ruined_drought": "La sécheresse a tué la récolte {count, plural, one {d'une de vos fermes} other {de # de vos fermes}} : pas d'or de ce côté cette année.",
+    "harvest_ruined_flood": "La crue a noyé la récolte {count, plural, one {d'une de vos fermes} other {de # de vos fermes}} : pas d'or de ce côté cette année.",
+    "harvest_ruined_forest_fire": "Le feu a brûlé la récolte {count, plural, one {d'une de vos fermes} other {de # de vos fermes}} : pas d'or de ce côté cette année.",
     "hydrogen_bomb_detonated": "{name} - Bombe hydrogène explosée",
     "hydrogen_bomb_inbound": "{name} : bombe à hydrogène en approche",
     "ice_front": "La glace relie vos terres à {name} : les armées passent à pied, dans les deux sens, jusqu'au dégel.",
@@ -1570,6 +1578,8 @@
     "ignore": "Ignorer",
     "mirv_inbound": "⚠️⚠️⚠️ {name} : MIRV EN APPROCHE ⚠️⚠️⚠️",
     "missile_intercepted": "Votre batterie antimissile a intercepté : {unit}",
+    "monsoon": "La mousson est là : les grands fleuves noient leurs rives. On ne les attaque plus à pied, il faut débarquer, et les armées y avancent lentement.",
+    "monsoon_ends": "Fin des pluies : les rives des fleuves sont sèches, on peut de nouveau y attaquer.",
     "naval_invasion_inbound": "Invasion navale : {name} ({troops})",
     "no_boats_available": "Aucun bateau disponible, max {max}",
     "received_gold_from_captured_plane": "Avion marchand pris ({name}) : {gold} d'or reçu",
@@ -1581,6 +1591,8 @@
     "renew_alliance": "Demander le renouvellement",
     "request_alliance": "{name} demande une alliance !",
     "retreating": "en retraite",
+    "river_front": "Le fleuve entre vous et {name} est à sec : les armées passent à pied, dans les deux sens, jusqu'au retour de l'eau.",
+    "river_front_ends": "L'eau revient dans {seconds} s entre vous et {name} : ce qui attaque par là fera demi-tour.",
     "sent_emoji": "Envoyé à {name} : {emoji}",
     "sent_emoji_all": "Envoyé à tout le monde : {emoji}",
     "sent_gold_to_player": "Vous avez envoyé {gold} d'or à {name}",
@@ -1588,7 +1600,8 @@
     "bridgehead_lost": "Votre zone de parachutage est tombée : encerclée, avec trop peu de troupes pour la tenir.",
     "bridgehead_opened": "Tête de pont prise : elle tient {seconds} secondes. Ensuite, gardez-la avec un poste de défense, une attaque ou beaucoup de troupes.",
     "cargo_plane_captured": "Les chasseurs ennemis ({name}) ont capturé un de vos avions marchands",
-    "ships_freed": "La glace fond : vos navires peuvent repartir.",
+    "ships_aground": "{count, plural, one {Le fleuve s'est vidé sous un de vos navires.} other {Le fleuve s'est vidé sous # de vos navires.}} Il faut attendre le retour de l'eau.",
+    "ships_freed": "La voie est libre : vos navires peuvent repartir.",
     "ships_icebound": "{count, plural, one {La glace a pris un de vos navires.} other {La glace a pris # de vos navires.}} Un porte-avions, un navire de guerre ou une bombe peut ouvrir la voie avant le dégel.",
     "trade_ship_captured": "Votre navire marchand a été capturé par {name}",
     "unit_destroyed": "Détruit chez vous : {unit}",
@@ -1621,7 +1634,7 @@
     "under_attack": "{name} vous attaque avec {troops} soldats",
     "feared_conqueror": "Vous avez pris tant de terres que les nations vous redoutent : celles que vous menacez peuvent s'unir contre vous.",
     "idle_prey": "Vous ne prenez plus de terres : les nations vous voient maintenant comme une proie. Attaquez, ou tenez vos frontières.",
-    "airlift_grounded": "Cendres volcaniques : votre avion ne peut pas voler là-bas pour l'instant.",
+    "airlift_grounded": "Mauvais temps : vos avions ne peuvent pas voler là-bas pour l'instant.",
     "airlift_returned": "Votre avion n'a pas pu atterrir : {troops} troupes sont de retour.",
     "needs_carrier": "Autre continent, de l'autre côté d'un océan : envoyez d'abord un porte-avions près de cette côte.",
     "boat_carrier_gone": "Aucun de vos porte-avions ne couvre plus cette côte : votre bateau rentre.",
@@ -4199,8 +4212,8 @@
       "warning": "Coup d'État en préparation · {region} : un morceau de territoire va faire sécession."
     },
     "drought": {
-      "ended": "Fin de la sécheresse · {region}.",
-      "warning": "Sécheresse · {region} : les revenus et la croissance des troupes y baissent."
+      "ended": "La pluie revient · {region} : les fleuves se remplissent.",
+      "warning": "Sécheresse · {region} : les fleuves se vident et les armées passent à pied. Les récoltes encore sur pied sont perdues."
     },
     "earthquake": {
       "ended": "Fin des répliques · {region}.",
@@ -4212,12 +4225,12 @@
     },
     "everywhere": "Monde entier",
     "flood": {
-      "ended": "Décrue · {region}.",
-      "warning": "Inondations · {region} : les revenus y baissent et les armées marchent moins vite."
+      "ended": "Décrue · {region} : les rives sont de nouveau ouvertes.",
+      "warning": "Crue · {region} : les rives sont sous l'eau, personne n'y attaque à pied, il faut débarquer."
     },
     "forest_fire": {
       "ended": "Incendies éteints · {region}.",
-      "warning": "Feux de forêt · {region} : des revenus et des troupes y sont perdus."
+      "warning": "Feux de forêt · {region} : aucune attaque ne traverse les flammes."
     },
     "great_cold": {
       "ended": "Le froid recule · {region}.",
@@ -4229,7 +4242,7 @@
     },
     "hurricane": {
       "ended": "L'ouragan est passé · {region}.",
-      "warning": "Ouragan en approche · {region} : la croissance des troupes et les revenus y baissent, navires et bâtiments sont malmenés."
+      "warning": "Ouragan en approche · {region} : écartez vos navires de sa route. Ports et aéroports ferment à son passage."
     },
     "locusts": {
       "ended": "Les criquets sont partis · {region}.",
@@ -4257,15 +4270,15 @@
     },
     "sandstorm": {
       "ended": "La tempête de sable est retombée · {region}.",
-      "warning": "Tempête de sable · {region} : les armées marchent moins vite et les revenus baissent."
+      "warning": "Tempête de sable · {region} : aucune attaque ne passe et les avions restent au sol."
     },
     "sea_ice": {
-      "ended": "La glace se disloque · {region}.",
-      "warning": "La mer gèle · {region} : les ports y sont pris par les glaces et les navires sont abîmés."
+      "ended": "La glace se disloque · {region} : les navires repartent.",
+      "warning": "Vague de froid · {region} : l'eau gèle, les navires sont pris et les armées passent à pied."
     },
     "sea_storm": {
       "ended": "La tempête est passée · {region}.",
-      "warning": "Tempête en mer · {region} : les navires subissent des dégâts et des navires marchands peuvent couler."
+      "warning": "Tempête en mer · {region} : les navires pris dedans s'abîment, les barques perdent des soldats, les avions restent au sol."
     },
     "tsunami": {
       "ended": "La mer est redevenue calme · {region}.",
@@ -4284,32 +4297,42 @@
     "arabia": "Arabie",
     "argentina": "Argentine",
     "australia": "Australie",
+    "azov": "Mer d'Azov",
     "baltic": "Baltique",
     "bay_of_bengal": "Golfe du Bengale",
     "bering": "Mer de Béring",
+    "bosphorus": "Bosphore",
     "brazil": "Brésil",
     "california": "Californie",
     "canada": "Canada",
     "caribbean": "Caraïbes",
     "central_africa": "Afrique centrale",
     "central_america": "Amérique centrale",
+    "channel": "Manche",
     "chile": "Chili",
     "china": "Chine",
     "china_coast": "Côte chinoise",
     "congo_basin": "Bassin du Congo",
+    "denmark": "Détroits danois",
     "east_africa": "Afrique de l'Est",
+    "eastern_europe": "Europe de l'Est",
+    "egypt": "Égypte",
     "europe": "Europe",
     "florida": "Floride",
     "france": "France",
     "gobi": "Désert de Gobi",
+    "great_lakes": "Grands Lacs",
     "gulf_of_guinea": "Golfe de Guinée",
     "hudson": "Baie d'Hudson",
     "iceland": "Islande",
     "india": "Inde",
     "indonesia": "Indonésie",
+    "iraq": "Irak",
     "italy": "Italie",
     "japan": "Japon",
     "kazakhstan": "Kazakhstan",
+    "madagascar": "Madagascar",
+    "magellan": "Détroit de Magellan",
     "malacca": "Détroit de Malacca",
     "mediterranean": "Méditerranée",
     "middle_east": "Moyen-Orient",
@@ -4328,6 +4351,7 @@
     "sahara": "Sahara",
     "sahel": "Sahel",
     "scandinavia": "Scandinavie",
+    "scotland": "Écosse",
     "siberia": "Sibérie",
     "somalia": "Corne de l'Afrique",
     "south_africa": "Afrique du Sud",
@@ -4335,6 +4359,7 @@
     "south_atlantic": "Atlantique Sud",
     "south_australia": "Australie-Méridionale",
     "southeast_asia": "Asie du Sud-Est",
+    "spain": "Espagne",
     "texas": "Texas",
     "turkey": "Turquie",
     "turkmenistan": "Turkménistan",
@@ -4342,8 +4367,11 @@
     "us_east_coast": "Côte est des États-Unis",
     "us_midwest": "Midwest américain",
     "venezuela": "Venezuela",
+    "volga": "Volga",
     "west_africa": "Afrique de l'Ouest",
-    "western_australia": "Australie-Occidentale"
+    "western_australia": "Australie-Occidentale",
+    "yellow_sea": "Mer Jaune",
+    "zambezi": "Zambèze"
   },
   "unit_short": {
     "city": "Ville",
@@ -4378,6 +4406,7 @@
   "refusal": {
     "coast_frozen": "La mer est gelée devant cette côte. Une bombe ou un porte-avions ouvre la voie à vos barges.",
     "port_icebound": "La glace a fermé vos ports. Une bombe dessus rouvre la voie avant le dégel.",
+    "river_dry": "Ce fleuve est à sec : aucun navire n'y passe avant le retour de la pluie.",
     "sea_frozen": "Cette mer est gelée. Envoyez un porte-avions ou un navire de guerre casser la glace, ou bombardez-la.",
     "strike_open_sea": "Il n'y a rien à toucher en pleine mer. Visez la glace ou un pays.",
     "truce": "Trêve : aucun pays attaquable avant {time}. Prenez les terres libres.",

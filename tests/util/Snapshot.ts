@@ -165,6 +165,10 @@ const DERIVED_FIELDS = new Set<string>([
   // WaterManager: a head start on the next ice, made again or done without,
   // and what tells whether it still holds
   "nextIce",
+  // GameImpl, FarmExecution: read again from the calendar
+  "closedGroundTick",
+  "wetSeason",
+  "day",
   "shutVersion",
   // GameMapImpl: keys nearbyMemo, emptied with it
   "crossingVersion_",

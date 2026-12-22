@@ -45,18 +45,24 @@ import {
 } from "@sovnation/engine-api/Schemas";
 import { ATTACK_INDEX_SENT } from "@sovnation/engine-api/StatsSchemas";
 import { renderNumber } from "@sovnation/engine-lib/Format";
+import { closedGroundAt } from "@sovnation/engine-lib/game/ClosedGround";
 import type { FootWays } from "@sovnation/engine-lib/game/FootWays";
 import { GameMapImpl } from "@sovnation/engine-lib/game/GameMapImpl";
 import {
   MotionPlanRecord,
   packMotionPlans,
 } from "@sovnation/engine-lib/game/MotionPlans";
+import type { Season } from "@sovnation/engine-lib/game/Seasons";
 import {
   assignTeams,
   resolveTeamsList,
 } from "@sovnation/engine-lib/game/TeamAssignment";
 import { TerraNulliusImpl } from "@sovnation/engine-lib/game/TerraNulliusImpl";
 import { UnitGrid } from "@sovnation/engine-lib/game/UnitGrid";
+import {
+  type ClosedBy,
+  WorldEventPhase,
+} from "@sovnation/engine-lib/game/WorldEvents";
 import {
   readVersioned,
   SnapshotError,
@@ -126,6 +132,7 @@ import { Stats } from "./Stats";
 import { StatsImpl, StatsSnapshot } from "./StatsImpl";
 import { WarLedger, WarLedgerSnapshot } from "./WarLedger";
 import { WaterManager, WaterManagerSnapshot } from "./WaterManager";
+import { worldEvents, worldEventUpdate } from "./WorldEventState";
 
 export function createGame(
   humans: PlayerInfo[],
@@ -171,6 +178,9 @@ export class GameImpl implements Game {
   private updates: GameUpdates = createGameUpdatesMap();
   private tileUpdatePairs: number[] = [];
   private viewResyncQueued = false;
+  /** See closedGround(): the season of that tick, if rivers are in flood. */
+  private closedGroundTick = -1;
+  private wetSeason: Season | null = null;
   /** [smallID, tilesOwned, gold, troops] quads — see PlayerImpl.toUpdate. */
   private playerStatsQuads: number[] = [];
   /** [smallID, direction, index, troops] quads — see packAttackTroopDeltas. */
@@ -652,6 +662,13 @@ export class GameImpl implements Game {
         type: GameUpdateType.SpawnPhaseEnd,
         startTick: this.startTick,
       });
+    }
+    for (const e of worldEvents(this)) {
+      const phase =
+        e.startAt > this._ticks
+          ? WorldEventPhase.Warning
+          : WorldEventPhase.Strike;
+      this.addUpdate(worldEventUpdate(e, phase));
     }
     const broken = this._waterManager.brokenIce();
     if (broken.size > 0) {
@@ -1904,6 +1921,17 @@ export class GameImpl implements Game {
   }
   joinedInSummer(a: TileRef, b: TileRef): boolean {
     return this._waterManager.joinedInSummer(a, b);
+  }
+  closedGround(tile: TileRef): ClosedBy | null {
+    const events = worldEvents(this);
+    if (this.closedGroundTick !== this._ticks) {
+      this.closedGroundTick = this._ticks;
+      const season = this._config.seasonAt(this._ticks);
+      // Asked of every tile of every front: no season but a wet one matters.
+      this.wetSeason = season?.flood.some((rank) => rank > 0) ? season : null;
+    }
+    if (this.wetSeason === null && events.length === 0) return null;
+    return closedGroundAt(this._map, tile, this.wetSeason, events, this._ticks);
   }
   closeWater(closed: ClosedWater): void {
     this._waterManager.closeWater(closed, this._ticks);

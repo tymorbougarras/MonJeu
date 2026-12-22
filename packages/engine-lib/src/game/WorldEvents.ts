@@ -1,4 +1,7 @@
 import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
+import { earthX, earthY, noise } from "./ClimateCells";
+import { riversOf } from "./Rivers";
+import { YEAR_TICKS, yearTickAt } from "./Seasons";
 
 /**
  * SovNation world events ("faits divers"): pirates, hurricanes, heatwaves…
@@ -6,6 +9,13 @@ import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
  * ZONE, never a chosen player, are announced a few seconds ahead, and stay
  * mild: noticeable, never crippling. Each one is shared by the engine (the
  * effects) and the client (the animation and the notification).
+ *
+ * Those of the weather belong to the seasons (Seasons.ts): hurricanes in the
+ * autumn, droughts at the end of the summer, each region in its own months.
+ * They happen in every game with seasons, and are what makes one year unlike
+ * the next: they close land to attacks, open rivers and straits to armies,
+ * and hold ships and planes. The others only happen where the host asks for
+ * world events.
  *
  * Regions are given in degrees and placed on the Earth map (World 4000); on
  * any other map there are no events. Radii are in World 4000 tiles and scale
@@ -48,11 +58,32 @@ export interface WorldEventRegion {
   lat: number;
   /** How far (degrees) from that point the centre may land. */
   spread: number;
+  /** The months it can happen in, 1 for January, both included; those of an
+   *  event of the seasons. */
+  months?: readonly [first: number, last: number];
+  /** How far (degrees) a storm travels while it rages. */
+  travels?: readonly [east: number, north: number];
+}
+
+/** What closes land to every attack that comes on foot. */
+export enum ClosedBy {
+  Flood,
+  Sandstorm,
+  Fire,
 }
 
 export interface WorldEventInfo {
   /** Key under world_event in the language files. */
   key: string;
+  /** One of the seasons': see WorldEventRegion.months. */
+  seasonal?: true;
+  /** No attack on foot takes land in the zone. */
+  closes?: ClosedBy;
+  /** What becomes of the water in the zone: ice, or in the rivers none. Ships
+   *  can't pass, armies walk over. */
+  water?: "ice" | "dry";
+  /** The farms in the zone lose the harvest of the year. */
+  ruinsHarvest?: true;
   /** Where the centre must stand. */
   surface: "land" | "sea" | "any";
   regions: readonly WorldEventRegion[];
@@ -100,15 +131,26 @@ const r = (
   lon: number,
   lat: number,
   spread: number,
-): WorldEventRegion => ({ name, lon, lat, spread });
+  months?: readonly [number, number],
+  travels?: readonly [number, number],
+): WorldEventRegion => ({ name, lon, lat, spread, months, travels });
 
 /** Seconds between two events, drawn in [MIN, MAX). */
 export const WORLD_EVENT_MIN_GAP_SECONDS = 180;
 export const WORLD_EVENT_MAX_GAP_SECONDS = 300;
 /** The first event, counted from the end of the spawn phase. */
 export const WORLD_EVENT_FIRST_SECONDS = 240;
+/** The same for the events of the seasons, over the whole Earth: a country
+ *  meets one every ten minutes or so. */
+export const SEASON_EVENT_MIN_GAP_SECONDS = 50;
+export const SEASON_EVENT_MAX_GAP_SECONDS = 90;
+export const SEASON_EVENT_FIRST_SECONDS = 360;
+export const SEASON_EVENT_MAX_ACTIVE = 3;
 /** How long before it strikes an event is announced. */
 export const WORLD_EVENT_WARNING_TICKS = 50;
+/** Ticks between the moment an event freezes or dries water (or lets it go)
+ *  and the moment that water is closed (or open) to all. */
+export const WATER_TURNS_TICKS = 3;
 /** Most events running at once. */
 export const WORLD_EVENT_MAX_ACTIVE = 2;
 /** A coup takes at most this share of its victim's land. */
@@ -133,37 +175,50 @@ export const WORLD_EVENTS: Readonly<Record<WorldEventKind, WorldEventInfo>> = {
   },
   [WorldEventKind.SeaStorm]: {
     key: "sea_storm",
+    seasonal: true,
     surface: "sea",
+    // The storms of the winter, from west to east.
     regions: [
-      r("north_atlantic", -35, 50, 10),
-      r("north_pacific", -160, 42, 12),
-      r("south_atlantic", -25, -42, 10),
+      r("north_atlantic", -38, 49, 6, [10, 3], [22, 5]),
+      r("north_sea", -8, 58, 3, [10, 3], [14, -1]),
+      r("us_east_coast", -72, 37, 3, [11, 3], [12, 8]),
+      r("mediterranean", 5, 40, 3, [11, 2], [14, -4]),
+      r("north_pacific", 165, 44, 6, [10, 3], [12, 3]),
+      r("japan", 134, 40, 2, [11, 2], [12, 2]),
+      r("south_atlantic", -45, -44, 6, [4, 9], [24, 2]),
+      r("south_africa", 12, -38, 3, [5, 9], [18, 1]),
+      r("south_australia", 128, -38, 4, [5, 9], [22, -2]),
     ],
-    radius: 80,
-    seconds: 60,
+    radius: 70,
+    seconds: 90,
     weight: 3,
+    groundsAir: true,
     shipDamage: 4,
     transportLoss: 0.015,
     tradeShipLossOdds: 20,
   },
   [WorldEventKind.Hurricane]: {
     key: "hurricane",
-    surface: "any",
+    seasonal: true,
+    surface: "sea",
     regions: [
-      r("florida", -80, 26, 3),
-      r("caribbean", -72, 18, 5),
-      r("bay_of_bengal", 89, 19, 4),
-      r("philippines", 125, 13, 4),
+      r("caribbean", -62, 15, 2, [6, 11], [-20, 6]),
+      r("florida", -72, 23, 2, [6, 11], [-10, 9]),
+      r("bay_of_bengal", 89, 13, 2, [10, 12], [-3, 10]),
+      r("philippines", 134, 12, 3, [6, 12], [-18, 5]),
+      r("china_coast", 131, 20, 2, [7, 10], [-14, 6]),
+      r("japan", 132, 24, 2, [8, 10], [6, 14]),
+      r("madagascar", 58, -16, 2, [12, 4], [-20, -4]),
+      r("western_australia", 124, -14, 2, [12, 4], [-8, -11]),
     ],
-    radius: 55,
-    seconds: 45,
+    radius: 50,
+    seconds: 90,
     weight: 3,
-    regenLoss: 0.5,
-    incomeLoss: 0.3,
+    groundsAir: true,
+    closesPorts: true,
     shipDamage: 6,
     transportLoss: 0.02,
     tradeShipLossOdds: 15,
-    structureHits: 1,
   },
   [WorldEventKind.Heatwave]: {
     key: "heatwave",
@@ -180,32 +235,54 @@ export const WORLD_EVENTS: Readonly<Record<WorldEventKind, WorldEventInfo>> = {
   },
   [WorldEventKind.Drought]: {
     key: "drought",
+    seasonal: true,
     surface: "land",
     regions: [
-      r("east_africa", 40, 5, 6),
-      r("australia", 134, -25, 8),
-      r("california", -119, 37, 3),
-      r("sahel", 5, 15, 10),
+      r("europe", 9, 49, 4, [7, 9]),
+      r("eastern_europe", 27, 48, 4, [7, 9]),
+      r("volga", 44, 50, 3, [7, 9]),
+      r("us_midwest", -92, 38, 4, [7, 9]),
+      r("texas", -101, 31, 3, [6, 9]),
+      r("india", 80, 25, 4, [3, 5]),
+      r("china", 112, 30, 4, [11, 2]),
+      r("southeast_asia", 102, 17, 3, [1, 4]),
+      r("iraq", 43, 34, 2, [6, 9]),
+      r("egypt", 32, 26, 3, [4, 7]),
+      r("niger", 3, 14, 4, [1, 5]),
+      r("central_africa", 21, 2, 4, [1, 3]),
+      r("zambezi", 27, -16, 3, [8, 11]),
+      r("amazon", -61, -4, 5, [8, 11]),
+      r("argentina", -58, -30, 3, [1, 3]),
     ],
-    radius: 90,
+    radius: 80,
     seconds: 150,
-    weight: 2,
-    incomeLoss: 0.25,
-    regenLoss: 0.15,
+    weight: 4,
+    water: "dry",
+    ruinsHarvest: true,
   },
   [WorldEventKind.Flood]: {
     key: "flood",
+    seasonal: true,
     surface: "land",
+    // The rivers the monsoons (Rivers.ts) don't already flood every year.
     regions: [
-      r("south_asia", 88, 24, 4),
-      r("china", 113, 30, 5),
-      r("mississippi", -91, 35, 4),
+      r("mississippi", -91, 35, 3, [3, 6]),
+      r("europe", 9, 50, 3, [1, 3]),
+      r("eastern_europe", 27, 47, 3, [3, 5]),
+      r("volga", 46, 54, 3, [4, 5]),
+      r("egypt", 32, 25, 3, [8, 10]),
+      r("iraq", 44, 33, 2, [3, 5]),
+      r("niger", 4, 13, 3, [8, 10]),
+      r("central_africa", 21, 1, 3, [10, 12]),
+      r("zambezi", 29, -16, 3, [1, 4]),
+      r("argentina", -58, -30, 3, [2, 5]),
     ],
-    radius: 70,
+    radius: 60,
     seconds: 90,
-    weight: 2,
-    incomeLoss: 0.3,
-    armySpeed: 0.6,
+    weight: 3,
+    closes: ClosedBy.Flood,
+    ruinsHarvest: true,
+    armySpeed: 0.45,
   },
   [WorldEventKind.GreatCold]: {
     key: "great_cold",
@@ -253,19 +330,24 @@ export const WORLD_EVENTS: Readonly<Record<WorldEventKind, WorldEventInfo>> = {
   },
   [WorldEventKind.ForestFire]: {
     key: "forest_fire",
+    seasonal: true,
     surface: "land",
     regions: [
-      r("california", -121, 38, 3),
-      r("australia", 148, -34, 4),
-      r("mediterranean", 20, 39, 8),
-      r("siberia", 110, 60, 15),
-      r("amazon", -60, -8, 8),
+      r("california", -120, 38, 2, [7, 11]),
+      r("canada", -116, 56, 6, [5, 8]),
+      r("mediterranean", 21, 39, 3, [6, 9]),
+      r("spain", -6, 40, 2, [6, 9]),
+      r("siberia", 112, 60, 10, [6, 8]),
+      r("amazon", -58, -8, 5, [8, 10]),
+      r("central_africa", 20, -8, 4, [6, 9]),
+      r("australia", 148, -34, 3, [11, 3]),
+      r("chile", -71, -36, 1, [12, 3]),
     ],
-    radius: 50,
+    radius: 32,
     seconds: 60,
-    weight: 2,
-    incomeLoss: 0.25,
-    troopLoss: 0.02,
+    weight: 3,
+    closes: ClosedBy.Fire,
+    ruinsHarvest: true,
   },
   [WorldEventKind.ResourceBoom]: {
     key: "resource_boom",
@@ -336,31 +418,46 @@ export const WORLD_EVENTS: Readonly<Record<WorldEventKind, WorldEventInfo>> = {
   },
   [WorldEventKind.Sandstorm]: {
     key: "sandstorm",
+    seasonal: true,
     surface: "land",
     regions: [
-      r("sahara", 10, 23, 10),
-      r("arabia", 47, 23, 5),
-      r("gobi", 105, 43, 6),
+      r("sahara", 8, 24, 7, [2, 6]),
+      r("egypt", 28, 26, 3, [3, 5]),
+      r("sahel", 8, 16, 7, [11, 3]),
+      r("arabia", 47, 23, 5, [5, 8]),
+      r("iraq", 44, 32, 2, [5, 8]),
+      r("turkmenistan", 60, 40, 3, [5, 9]),
+      r("gobi", 105, 42, 5, [3, 5]),
+      r("australia", 132, -25, 5, [9, 12]),
     ],
-    radius: 90,
-    seconds: 90,
-    weight: 2,
+    radius: 60,
+    seconds: 60,
+    weight: 3,
+    closes: ClosedBy.Sandstorm,
     armySpeed: 0.5,
-    incomeLoss: 0.1,
+    groundsAir: true,
   },
   [WorldEventKind.SeaIce]: {
     key: "sea_ice",
+    seasonal: true,
     surface: "sea",
+    // Narrow seas that stay open in a common winter.
     regions: [
-      r("baltic", 20, 58, 3),
-      r("bering", -175, 60, 5),
-      r("hudson", -85, 60, 4),
+      r("denmark", 11.5, 55.7, 1, [12, 3]),
+      r("channel", 1.5, 51, 0.6, [1, 2]),
+      r("bosphorus", 28.7, 40.8, 0.6, [1, 2]),
+      r("azov", 36.5, 45.2, 0.6, [12, 3]),
+      r("great_lakes", -82.6, 42.6, 1, [12, 3]),
+      r("us_east_coast", -73.5, 41, 0.8, [1, 2]),
+      r("yellow_sea", 121, 38.6, 1, [12, 2]),
+      r("japan", 140.6, 41.4, 0.8, [1, 2]),
+      r("scotland", -5.5, 55.5, 1, [1, 2]),
+      r("magellan", -70, -53.4, 1, [6, 9]),
     ],
-    radius: 70,
-    seconds: 150,
-    weight: 1,
-    closesPorts: true,
-    shipDamage: 2,
+    radius: 36,
+    seconds: 120,
+    weight: 3,
+    water: "ice",
   },
   [WorldEventKind.Coup]: {
     key: "coup",
@@ -419,8 +516,10 @@ export interface ActiveWorldEvent {
   kind: WorldEventKind;
   /** Index into the kind's regions (or the resource region for a boom). */
   region: number;
-  /** The centre; meaningless when radius is 0. */
+  /** The centre, as it strikes; meaningless when radius is 0. */
   tile: TileRef;
+  /** The centre at its end, for a storm that travels. */
+  to?: TileRef;
   /** In tiles of this map. */
   radius: number;
   warnAt: number;
@@ -428,19 +527,13 @@ export interface ActiveWorldEvent {
   endAt: number;
 }
 
-/**
- * Degrees to a tile of the Earth map. The map is a plate carrée cut a little
- * west of the antimeridian, measured on its thumbnail (1030×515).
- */
+/** Degrees to a tile of the Earth map. */
 export function lonLatToTile(map: GameMap, lon: number, lat: number): TileRef {
-  const tx = 2.86 * (lon + 180) - 44;
-  const ty = 266 - 2.99 * lat;
   const w = map.width();
   const h = map.height();
-  let x = Math.floor((tx * w) / 1030);
-  x = ((x % w) + w) % w;
-  const y = Math.max(0, Math.min(h - 1, Math.floor((ty * h) / 515)));
-  return map.ref(x, y);
+  const x = Math.floor(earthX(lon) * w);
+  const y = Math.max(0, Math.min(h - 1, Math.floor(earthY(lat) * h)));
+  return map.ref(((x % w) + w) % w, y);
 }
 
 /** A World 4000 radius in tiles of `map`. */
@@ -448,7 +541,30 @@ export function scaledRadius(map: { width(): number }, radius: number): number {
   return Math.max(1, Math.round((radius * map.width()) / 4120));
 }
 
-/** Whether `tile` lies in the zone of `event` while it rages at `tick`. */
+/**
+ * Where the centre of `event` is at `tick`: a storm crosses its sea at an
+ * even pace, by the short way round.
+ */
+export function eventCentre(
+  map: GameMap,
+  event: Pick<ActiveWorldEvent, "tile" | "to" | "startAt" | "endAt">,
+  tick: number,
+): TileRef {
+  const { tile, to, startAt, endAt } = event;
+  if (to === undefined || tick <= startAt) return tile;
+  if (tick >= endAt) return to;
+  const w = map.width();
+  let dx = map.x(to) - map.x(tile);
+  if (dx > w / 2) dx -= w;
+  else if (dx < -w / 2) dx += w;
+  const dy = map.y(to) - map.y(tile);
+  const gone = (tick - startAt) / (endAt - startAt);
+  const x = map.x(tile) + Math.round(dx * gone);
+  return map.ref(((x % w) + w) % w, map.y(tile) + Math.round(dy * gone));
+}
+
+/** Whether `tile` lies in the zone of `event` while it rages at `tick`. Of a
+ *  flood, only the banks it covers. */
 export function inWorldEvent(
   map: GameMap,
   event: ActiveWorldEvent,
@@ -457,9 +573,90 @@ export function inWorldEvent(
 ): boolean {
   if (tick < event.startAt || tick >= event.endAt) return false;
   if (event.radius === 0) return true;
-  return (
-    map.euclideanDistSquared(event.tile, tile) <= event.radius * event.radius
-  );
+  const centre = eventCentre(map, event, tick);
+  if (map.euclideanDistSquared(centre, tile) > event.radius * event.radius) {
+    return false;
+  }
+  if (event.kind !== WorldEventKind.Flood) return true;
+  if (!map.isLand(tile)) return false;
+  const rivers = riversOf(map);
+  const rank = rivers.rank(rivers.cellOf(tile));
+  return rank !== 0 && rank <= FLOOD_RANK;
+}
+
+/** Banks up to that rank (Rivers.ts) are under water in a flood. */
+const FLOOD_RANK = 3;
+
+/** The event that closes the land at `tile` to attacks on foot, if any. */
+export function closingEventAt(
+  map: GameMap,
+  events: readonly ActiveWorldEvent[],
+  tile: TileRef,
+  tick: number,
+): ActiveWorldEvent | null {
+  for (const e of events) {
+    if (WORLD_EVENTS[e.kind].closes === undefined) continue;
+    if (inWorldEvent(map, e, tile, tick)) return e;
+  }
+  return null;
+}
+
+/** Tiles by which the edge of a frozen or dried zone wanders. */
+const RAGGED_EDGE = 5;
+
+/**
+ * The tiles of the half-size map whose water `event` turns to ice, or whose
+ * river it empties; none for any other event. A pure function of the event,
+ * for the engine and the screens alike.
+ */
+export function waterOf(map: GameMap, event: ActiveWorldEvent): TileRef[] {
+  const kind = WORLD_EVENTS[event.kind].water;
+  if (kind === undefined) return [];
+  const rivers = riversOf(map);
+  const { width, height } = rivers;
+  const x0 = map.x(event.tile);
+  const y0 = map.y(event.tile);
+  const r = event.radius;
+  const out: TileRef[] = [];
+  for (let cy = (y0 - r) >> 1; cy <= (y0 + r) >> 1; cy++) {
+    if (cy < 0 || cy >= height) continue;
+    for (let x = (x0 - r) >> 1; x <= (x0 + r) >> 1; x++) {
+      const cx = ((x % width) + width) % width;
+      const dx = x * 2 - x0;
+      const dy = cy * 2 - y0;
+      const reach = r - RAGGED_EDGE * (0.5 + 0.5 * noise(cx >> 1, cy >> 1));
+      if (dx * dx + dy * dy > reach * reach) continue;
+      const cell = cy * width + cx;
+      if (kind === "dry" ? !rivers.isRiver(cell) : !hasWater(map, cx, cy)) {
+        continue;
+      }
+      out.push(cell);
+    }
+  }
+  return out;
+}
+
+function hasWater(map: GameMap, cx: number, cy: number): boolean {
+  for (let i = 0; i < 4; i++) {
+    const x = cx * 2 + (i & 1);
+    const y = cy * 2 + (i >> 1);
+    if (map.isValidCoord(x, y) && map.isWater(map.ref(x, y))) return true;
+  }
+  return false;
+}
+
+/** Whether a region is in its season for its event at that tick. */
+export function inSeason(
+  region: WorldEventRegion,
+  ticks: number,
+  shift = 0,
+): boolean {
+  if (region.months === undefined) return true;
+  const [first, last] = region.months;
+  const month = 1 + Math.floor((yearTickAt(ticks, shift) * 12) / YEAR_TICKS);
+  return first <= last
+    ? month >= first && month <= last
+    : month >= first || month <= last;
 }
 
 /**

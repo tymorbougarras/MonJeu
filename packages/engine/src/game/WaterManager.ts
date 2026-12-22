@@ -2,6 +2,7 @@ import { authoredTerrain } from "@sovnation/engine-api/EditorCommands";
 import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import { FootWays } from "@sovnation/engine-lib/game/FootWays";
 import { GameMapImpl } from "@sovnation/engine-lib/game/GameMapImpl";
+import { riversOf } from "@sovnation/engine-lib/game/Rivers";
 import type { ByHalf, Season } from "@sovnation/engine-lib/game/Seasons";
 import { BOMB_RADIUS } from "@sovnation/engine-lib/game/StrikeRules";
 import { deriveTerrain } from "@sovnation/engine-lib/mapgen/DeriveTerrain";
@@ -127,6 +128,7 @@ export class WaterManager {
     season: Season | null = null,
   ) {
     if (season !== null) {
+      riversOf(map);
       this.chart = new SeaChart(map as GameMapImpl, miniMap as GameMapImpl);
     }
     this.seaMini = this.chart?.mini ?? miniMap;
