@@ -7,6 +7,7 @@
 
 import { CYBER_WAVE_TICKS } from "@sovnation/engine-lib/game/InfluenceRules";
 import type { InfluenceKind, InfluenceVisual } from "../../types";
+import { Under } from "../passes/StructureRings";
 import influenceSrc from "../shaders/shared/influence.glsl?raw";
 import { getPaletteSize } from "../utils/ColorUtils";
 import { createTexture2D } from "../utils/GlUtils";
@@ -136,15 +137,17 @@ export class InfluenceBoard {
       });
   }
 
-  /** Whether a whole country is off, its buildings all together. */
-  isOff(country: number, now: number): boolean {
-    return this.list.some(
-      ({ visual, from, to }) =>
-        visual.kind === "cyberattack" &&
-        visual.target === country &&
-        now >= from &&
-        now < to + CUT_WAVE + 1,
-    );
+  /** What a country is under as a whole, the worst of it. */
+  under(country: number, now: number): Under {
+    let worst = Under.Nothing;
+    for (const { visual, from, to } of this.list) {
+      if (visual.target !== country || now < from) continue;
+      if (visual.kind === "cyberattack" && now < to + CUT_WAVE + 1) {
+        return Under.NoPower;
+      }
+      if (visual.kind === "embargo" && now < to) worst = Under.Embargo;
+    }
+    return worst;
   }
 
   /** All of them, whether they show or not. */
