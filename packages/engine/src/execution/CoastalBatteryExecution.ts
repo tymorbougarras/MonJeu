@@ -27,6 +27,12 @@ const TARGETS = [
 ];
 
 /**
+ * How often a loaded battery looks for a ship, each in its turn: there are a
+ * hundred of them late in a game, and a ship is under the guns for longer.
+ */
+const LOOKOUT_TICKS = 3;
+
+/**
  * SovNation coastal battery: a gun on the shore. It shells the enemy ships
  * that come into the strip of water along the coast it defends
  * (game/CoastalToll.ts), one every COASTAL_BATTERY_RELOAD_TICKS, each in its
@@ -55,6 +61,7 @@ export class CoastalBatteryExecution implements Execution {
     }
     if (battery.isUnderConstruction()) return;
     if (ticks - this.lastShot < COASTAL_BATTERY_RELOAD_TICKS) return;
+    if ((ticks + battery.id()) % LOOKOUT_TICKS !== 0) return;
     const target = this.findTarget(ticks);
     if (target === null) return;
     this.lastShot = ticks;

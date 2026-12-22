@@ -352,7 +352,7 @@ export class UnitImpl implements Unit {
     this._owner._units.push(this);
     this._owner._myUnitsVersion++;
     if (Structures.has(this._type)) this._owner._mayBeUnsettled = true;
-    this.mg.bumpUnitsVersion();
+    this.mg.noteNewOwner(this);
     this.mg.addUpdate(this.toUpdate());
   }
 
