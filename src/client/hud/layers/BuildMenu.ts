@@ -11,6 +11,7 @@ import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { css, html, LitElement } from "lit";
 import { customElement, state } from "lit/decorators.js";
+import "../../components/OfIcon";
 import { translateText } from "../../../client/Utils";
 import { Controller } from "../../Controller";
 import {
@@ -29,7 +30,6 @@ import { GameView } from "../../view";
 const warshipIcon = assetUrl("images/BattleshipIconWhite.svg");
 const cityIcon = assetUrl("images/CityIconWhite.svg");
 const factoryIcon = assetUrl("images/FactoryIconWhite.svg");
-const goldCoinIcon = assetUrl("images/GoldCoinIcon.svg");
 const mirvIcon = assetUrl("images/MIRVIcon.svg");
 const missileSiloIcon = assetUrl("images/MissileSiloIconWhite.svg");
 const hydrogenBombIcon = assetUrl("images/MushroomCloudIconWhite.svg");
@@ -456,13 +456,7 @@ export class BuildMenu extends LitElement implements Controller {
                       ${renderNumber(
                         this.game && this.game.myPlayer() ? this.cost(item) : 0,
                       )}
-                      <img
-                        src=${goldCoinIcon}
-                        alt="gold"
-                        width="12"
-                        height="12"
-                        class="align-middle"
-                      />
+                      <of-icon name="gold" size="12"></of-icon>
                     </span>
                     ${
                       item.countable

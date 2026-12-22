@@ -1,5 +1,4 @@
 import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
-import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { html, LitElement } from "lit";
 import { customElement, property } from "lit/decorators.js";
@@ -9,7 +8,6 @@ import { SendKickPlayerIntentEvent } from "../../LobbyEvents";
 import { translateText } from "../../Utils";
 import { PlayerView } from "../../view";
 import { HUD_ICON_BUTTON } from "../HudModal";
-const shieldIcon = assetUrl("images/ShieldIconWhite.svg");
 
 @customElement("player-moderation-modal")
 export class PlayerModerationModal extends LitElement {
@@ -115,12 +113,7 @@ export class PlayerModerationModal extends LitElement {
           >
             <div class="mb-3 flex items-center justify-between relative">
               <div class="flex items-center gap-2">
-                <img
-                  src=${shieldIcon}
-                  alt=""
-                  aria-hidden="true"
-                  class="h-5 w-5"
-                />
+                <of-icon name="shield" size="16"></of-icon>
                 <h2
                   id="moderation-title"
                   class="text-lg font-semibold tracking-tight text-zinc-100"

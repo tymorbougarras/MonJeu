@@ -262,7 +262,8 @@ sov-nav {
   background: rgb(11 15 23 / 0.7);
   box-shadow: inset 0 0 0 1px var(--da-line);
 }
-.da-nav-btn.active {
+.da-nav-btn.active,
+.da-nav-btn.active:hover:not(:disabled) {
   color: var(--da-sel-ink);
   box-shadow: var(--da-sel-shadow);
   background: var(--da-sel-bg);
@@ -617,6 +618,7 @@ sov-home {
   white-space: nowrap;
 }
 .sn-chevron {
+  display: grid;
   color: var(--da-sub);
   transition: transform var(--da-t-fast) var(--da-spring);
 }
@@ -990,6 +992,8 @@ sov-footer {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--da-sub);
+  /* Some systems draw the © as a colour emoji. */
+  font-variant-emoji: text;
 }
 [data-da="dossier"] .da-footer-row {
   font-family: var(--da-font-label);

@@ -195,6 +195,11 @@ body.in-game:has(
   visibility: hidden;
 }
 
+/* The browser's resize grip stuck out of the sheet's rounded corner. */
+body.in-game player-panel .resize-y {
+  resize: none;
+}
+
 /* The end screen's podium. */
 .sov-podium {
   display: flex;

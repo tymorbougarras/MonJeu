@@ -6,10 +6,11 @@
  *   replay-speed (detail: speed), replay-export (detail: format), replay-menu
  */
 
-import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import type { OfIconName } from "../components/OfIcon";
 import { isDesktopShell } from "../DesktopShell";
+import "../components/OfIcon";
 import { gamePortal } from "../GamePortal";
 import { homeHref, translateText } from "../Utils";
 import { EXPORT_FORMATS, type ReplayExportFormat } from "./ReplayExport";
@@ -17,15 +18,6 @@ import { TICKS_PER_SECOND } from "./ReplayPlayback";
 
 const SPEEDS = [0.5, 1, 2, 4, 8, 16, 32];
 // Same icons as the in-game controls (GameRightSidebar).
-const playIcon = assetUrl("images/PlayIconWhite.svg");
-const pauseIcon = assetUrl("images/PauseIconWhite.svg");
-const continueIcon = assetUrl("images/SwordIconWhite.svg");
-const speedIcon = assetUrl("images/FastForwardIconSolidWhite.svg");
-const exportIcon = assetUrl("images/ExportIconWhite.svg");
-const settingsIcon = assetUrl("images/SettingIconWhite.svg");
-const fullscreenIcon = assetUrl("images/FullscreenIconWhite.svg");
-const exitFullscreenIcon = assetUrl("images/ExitFullscreenIconWhite.svg");
-const exitIcon = assetUrl("images/ExitIconWhite.svg");
 
 /** Game time of a tick, as m:ss or h:mm:ss. */
 export function formatGameTime(tick: number): string {
@@ -51,7 +43,7 @@ export function timelineFrames(
 
 /** An icon button in the in-game style (GameRightSidebar). */
 export function iconButton(
-  src: string,
+  icon: OfIconName,
   label: string,
   onClick: () => void,
   disabled = false,
@@ -63,14 +55,14 @@ export function iconButton(
     ?disabled=${disabled}
     @click=${onClick}
   >
-    <img src=${src} alt="" width="20" height="20" />
+    <of-icon name=${icon} size="16"></of-icon>
   </button>`;
 }
 
 /** Leaves the viewer (same as leaving a game). */
 export function exitButton() {
   return iconButton(
-    exitIcon,
+    "exit",
     translateText("user_setting.exit_game_label"),
     () => (window.location.href = homeHref()),
   );
@@ -221,7 +213,7 @@ export class ReplayControls extends LitElement {
         </span>
         <div class="relative flex items-center gap-3">
           ${iconButton(
-            this.playing ? pauseIcon : playIcon,
+            this.playing ? "pause" : "play",
             translateText(
               this.playing ? "replay_viewer.pause" : "replay_viewer.play",
             ),
@@ -229,13 +221,13 @@ export class ReplayControls extends LitElement {
             this.exporting,
           )}
           ${iconButton(
-            speedIcon,
+            "speed",
             translateText("replay_panel.replay_speed"),
             () => this.toggleSpeedMenu(),
             this.exporting,
           )}
           ${iconButton(
-            exportIcon,
+            "export",
             translateText(
               this.exporting
                 ? "replay_viewer.export_cancel"
@@ -246,7 +238,7 @@ export class ReplayControls extends LitElement {
           ${
             this.canContinue
               ? iconButton(
-                  continueIcon,
+                  "sword",
                   translateText("replay_viewer.continue_from_here"),
                   () => {
                     if (this.exporting) return;
@@ -257,7 +249,7 @@ export class ReplayControls extends LitElement {
               : nothing
           }
           ${iconButton(
-            settingsIcon,
+            "settings",
             translateText("user_setting.game_menu_title"),
             () => this.openMenu(),
             this.exporting,
@@ -265,7 +257,7 @@ export class ReplayControls extends LitElement {
           ${
             this.showFullscreen
               ? iconButton(
-                  this.isFullscreen ? exitFullscreenIcon : fullscreenIcon,
+                  this.isFullscreen ? "fullscreen-exit" : "fullscreen",
                   translateText(
                     this.isFullscreen ? "fullscreen.exit" : "fullscreen.enter",
                   ),

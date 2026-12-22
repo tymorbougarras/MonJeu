@@ -5,6 +5,7 @@ import { html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { translateText } from "../Utils";
 import { formatGameTime } from "./ReplayControls";
+import "../components/OfIcon";
 
 export interface ContinuePlayerOption {
   id: string;
@@ -135,11 +136,11 @@ export class ContinueGameModal extends LitElement {
               </p>
             </div>
             <button
-              class="text-zinc-400 hover:text-white transition p-1.5 rounded-lg hover:bg-white/10"
+              class="grid place-items-center text-zinc-400 hover:text-white transition p-1.5 rounded-lg hover:bg-white/10"
               @click=${this.close}
               aria-label=${translateText("common.close")}
             >
-              ✕
+              <of-icon name="close" size="14"></of-icon>
             </button>
           </div>
 

@@ -3,6 +3,7 @@ import { html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { currentPublicId } from "../../Auth";
 import "../../components/CosmeticCard";
+import "../../components/OfIcon";
 import "../../components/PurchaseButton";
 import { cardItemName } from "../../components/card/CardItems";
 import {
@@ -326,8 +327,9 @@ export class LoadoutRow extends LitElement {
         entry.state === "buy"
           ? this.renderBuy(entry, key)
           : html`<span
-              class="rounded-md border border-dashed border-white/30 py-1 text-center text-xs font-bold text-white/70"
-              >🔒 ${entry.unlockLabel}</span
+              class="flex items-center justify-center gap-1 rounded-md border border-dashed border-white/30 py-1 text-xs font-bold text-white/70"
+              ><of-icon name="lock" size="12"></of-icon
+              >${entry.unlockLabel}</span
             >`
       }
     </div>`;

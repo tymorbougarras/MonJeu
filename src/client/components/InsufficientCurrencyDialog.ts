@@ -4,6 +4,7 @@ import type { InsufficientCurrency } from "../Cosmetics";
 import { translateText } from "../Utils";
 import "./ConfirmDialog";
 import { rememberPendingPurchase } from "./inventory/PendingEquip";
+import "./OfIcon";
 
 /**
  * Shown when the player can't afford a cosmetic. Set `.info` to display it and
@@ -227,7 +228,7 @@ export class InsufficientCurrencyDialog extends LitElement {
           class="absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-lg text-xl leading-none text-white/50 transition-all hover:bg-white/10 hover:text-white"
           @click=${() => this.close()}
         >
-          ×
+          <of-icon name="close" size="14"></of-icon>
         </button>
         <h2 class="mb-2 pr-10 text-lg font-bold text-white">${heading}</h2>
         <p class="mb-2 text-sm font-medium text-amber-300">${message}</p>

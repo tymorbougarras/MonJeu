@@ -1,51 +1,109 @@
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { html } from "lit";
+import { currentDa, type Da } from "./Da";
 
 /**
- * The game's own small icons (the ones Tymor kept from the old interface),
- * drawn as masks in the text colour so each art direction tints them.
+ * The interface's own icons: one family, drawn once per art direction (solid
+ * in Atlas, pen and ink wash in Dossier, sharp outline in Salle de crise).
+ * scripts/sovnation/icons_ui.py writes them to resources/images/ui/<da>/.
  */
-const FILES: Record<string, string> = {
-  settings: "images/SettingIconWhite.svg",
-  help: "images/QuestionMarkIcon.svg",
-  info: "images/InfoIconRegularWhite.svg",
-  play: "images/PlayIconWhite.svg",
-  team: "images/TeamIconSolidWhite.svg",
-  plus: "images/PlusIconWhite.svg",
-  chevron: "images/ChevronRightIconWhite.svg",
-  back: "images/BackIconWhite.svg",
-  close: "images/XIcon.svg",
-  hourglass: "images/HourglassIconWhite.svg",
-  target: "images/TargetIconWhite.svg",
-  dice: "images/DiceIcon.svg",
-  gold: "images/GoldCoinIcon.svg",
-  sword: "images/SwordIconWhite.svg",
-  shield: "images/ShieldIconWhite.svg",
-  alliance: "images/AllianceIconWhite.svg",
-  chat: "images/ChatIconWhite.svg",
-  warning: "images/WarningIconWhite.svg",
-  check: "images/CheckIconWhite.svg",
-  lock: "images/LockIconWhite.svg",
-  pause: "images/PauseIconWhite.svg",
-  speed: "images/FastForwardIconSolidWhite.svg",
-  exit: "images/ExitIconWhite.svg",
-  leaderboard: "images/LeaderboardIconSolidWhite.svg",
-  trade: "images/TradeShipIconWhite.svg",
-  troops: "images/sov/troops.svg",
-  army: "images/sov/army.svg",
-  city: "images/sov/city.svg",
-};
+export const UI_ICONS = [
+  "ai",
+  "alliance",
+  "arrow-left",
+  "book",
+  "break-alliance",
+  "bug",
+  "build",
+  "chat",
+  "check",
+  "chevron-down",
+  "chevron-right",
+  "chevron-up",
+  "clan",
+  "clock",
+  "close",
+  "coins",
+  "columns",
+  "compass",
+  "crown",
+  "cycle",
+  "dice",
+  "disconnected",
+  "donate-gold",
+  "donate-troops",
+  "embargo",
+  "emoji",
+  "enter",
+  "exit",
+  "export",
+  "fast-forward",
+  "file",
+  "fire",
+  "flag",
+  "focus",
+  "fullscreen",
+  "fullscreen-exit",
+  "gauge",
+  "globe",
+  "help",
+  "hourglass",
+  "incognito",
+  "info",
+  "info-mark",
+  "leaf",
+  "learn",
+  "link",
+  "lock",
+  "map",
+  "max",
+  "medal",
+  "minus",
+  "monitor",
+  "moon",
+  "mountains",
+  "nation",
+  "pause",
+  "play",
+  "player",
+  "plus",
+  "ranking",
+  "replay",
+  "report",
+  "save",
+  "search",
+  "settings",
+  "share",
+  "shield",
+  "sun",
+  "swap",
+  "sword",
+  "target",
+  "team",
+  "trade",
+  "trade-ship",
+  "traitor",
+  "tribe",
+  "warning",
+] as const;
 
-export function daIconUrl(name: string): string {
-  return assetUrl(FILES[name] ?? `images/sov/${name}.svg`);
+export type UiIconName = (typeof UI_ICONS)[number];
+
+/**
+ * An interface icon's file in an art direction: white, for a mask or an
+ * <img> on a coloured ground. Call it while rendering, not once at import:
+ * the player can change the style in the middle of a game.
+ */
+export function uiIconUrl(name: UiIconName, da: Da = currentDa()): string {
+  return assetUrl(`images/ui/${da}/${name}.svg`);
 }
 
 /** A mask icon in the current text colour, `size` px square. */
-export function daIcon(name: string, size = 18) {
+export function daIcon(name: UiIconName, size = 18) {
   return html`<span
     class="da-ic"
     aria-hidden="true"
-    style="--i: url(${daIconUrl(name)}); --s: ${size}px"
+    style="--i: url(${uiIconUrl(name)}); --s: ${size}px"
   ></span>`;
 }
 

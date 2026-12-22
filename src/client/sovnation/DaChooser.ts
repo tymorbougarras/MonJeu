@@ -12,6 +12,7 @@ import {
   savedDa,
   type Da,
 } from "./Da";
+import "../components/OfIcon";
 
 /**
  * The art-direction chooser. On first launch it fills the screen and asks
@@ -95,7 +96,7 @@ export class SovDaChooser extends LitElement {
                   aria-label=${translateText("common.close")}
                   @click=${() => this.close(savedDa() ?? currentDa(), false)}
                 >
-                  ✕
+                  <of-icon name="close" size="14"></of-icon>
                 </button>`
           }
         </div>

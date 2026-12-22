@@ -192,6 +192,10 @@ Rank emblems in `resources/images/ffa-tiers/` by [OFstats](https://ofstats.io), 
 
 ## Icons
 
+### [Phosphor Icons](https://phosphoricons.com)
+
+Interface icons in `resources/images/ui/`, from [Phosphor Icons](https://github.com/phosphor-icons/core) (MIT, © 2023 Phosphor Icons; licence text in `resources/images/ui/LICENSE.txt`), adapted by `scripts/sovnation/icons_ui.py`.
+
 ### [The Noun Project](https://thenounproject.com/)
 
 Stats icon by [Meko](https://thenounproject.com/mekoda/) – https://thenounproject.com/icon/stats-4942475/

@@ -6,6 +6,7 @@ import {
 } from "../../utilities/ReducedMotion";
 import { translateText } from "../../Utils";
 import { documentStylesSheet } from "./SharedStyles";
+import "../OfIcon";
 
 export type OModalTab = { key: string; label: string };
 
@@ -317,10 +318,10 @@ export class OModal extends LitElement {
             this.inline || this.hideCloseButton
               ? html``
               : html`<div
-                  class="absolute top-5 right-5 z-10 text-white cursor-pointer"
+                  class="absolute top-5 right-5 z-10 grid place-items-center text-white cursor-pointer"
                   @click=${() => this.close()}
                 >
-                  ✕
+                  <of-icon name="close" size="16"></of-icon>
                 </div>`
           }
           ${

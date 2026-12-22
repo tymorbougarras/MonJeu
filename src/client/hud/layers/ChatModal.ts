@@ -271,7 +271,7 @@ export class ChatModal extends LitElement {
       <button
         class="max-w-[15rem] truncate rounded-lg px-3 py-1 text-start text-sm text-white
                bg-white/8 ring-1 ring-inset ring-white/20 transition-colors hover:bg-white/15 hover:ring-white/35
-               active:bg-malibu-blue cursor-pointer
+               active:bg-malibu-blue/80 cursor-pointer
                focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-aquarius"
         title=${full.replace(PLAYER_PLACEHOLDER, "___")}
         @click=${() => this.pickPhrase(category, phrase)}

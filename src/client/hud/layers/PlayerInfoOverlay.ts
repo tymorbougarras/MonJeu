@@ -41,6 +41,7 @@ import {
   TouchEvent,
 } from "../../InputHandler";
 import { Platform } from "../../Platform";
+import { uiIconUrl } from "../../sovnation/DaIcons";
 import { themeProvider } from "../../theme/ThemeProvider";
 import { TransformHandler } from "../../TransformHandler";
 import { UserSettings } from "../../UserSettings";
@@ -59,15 +60,14 @@ import {
   IMAGE_ICON_KIND,
 } from "../PlayerIcons";
 import { ShowPlayerChatEvent } from "./ChatModal";
-import { ShowPlayerEmojiMenuEvent } from "./EmojiTable";
 import "./RelationSmiley";
 import "../../components/OfIcon";
+import { ShowPlayerEmojiMenuEvent } from "./EmojiTable";
 import { ImmunityBarVisibleEvent } from "./ImmunityTimer";
 import { CloseRadialMenuEvent } from "./RadialMenu";
 import { SpawnBarVisibleEvent } from "./SpawnTimer";
 import { visiblePlayerCard } from "./VisiblePlayerCard";
 const soldierIconAquarius = assetUrl("images/SoldierIconAquarius.svg");
-const allianceIcon = assetUrl("images/AllianceIcon.svg");
 
 /** SovNation: the tone of a nation's mood toward me on the hover card. */
 const MOOD_TONE: Record<NationMood, string> = {
@@ -78,17 +78,10 @@ const MOOD_TONE: Record<NationMood, string> = {
   tired: "is-good",
   calm: "",
 };
-const traitorIcon = assetUrl("images/TraitorIcon.svg");
 const warshipIcon = assetUrl("images/BattleshipIconWhite.svg");
-const emojiIcon = assetUrl("images/EmojiIconWhite.svg");
-const chatIcon = assetUrl("images/ChatIconWhite.svg");
-const requestAllianceIcon = assetUrl("images/AllianceIconWhite.svg");
-const breakAllianceIcon = assetUrl("images/TraitorIconWhite.svg");
-const targetIcon = assetUrl("images/TargetIconWhite.svg");
 const boatIcon = assetUrl("images/BoatIconWhite.svg");
 const cityIcon = assetUrl("images/CityIconWhite.svg");
 const factoryIcon = assetUrl("images/FactoryIconWhite.svg");
-const goldCoinIcon = assetUrl("images/GoldCoinIcon.svg");
 const missileSiloIcon = assetUrl("images/MissileSiloIconWhite.svg");
 const portIcon = assetUrl("images/PortIcon.svg");
 const samLauncherIcon = assetUrl("images/SamLauncherIconWhite.svg");
@@ -887,12 +880,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
                 traitorTicks === 0 ? "ml-auto" : ""
               } flex flex-col items-center gap-0 text-xs font-bold leading-none shrink-0"
             >
-              <img
-                src=${allianceIcon}
-                width="14"
-                height="14"
-                class="shrink-0"
-              />
+              <of-icon name="alliance" size="12"></of-icon>
               <span class="text-[10px] leading-tight"
                 >${this.allianceExpirationText(alliance)}</span
               >
@@ -902,12 +890,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
                 traitorTicks === 0 ? "ml-auto" : ""
               } flex items-center mr-0 gap-1 text-xs font-bold leading-tight shrink-0"
             >
-              <img
-                src=${allianceIcon}
-                width="18"
-                height="18"
-                class="shrink-0"
-              />
+              <of-icon name="alliance" size="14"></of-icon>
               <span>${this.allianceExpirationText(alliance)}</span>
             </div>`;
       }
@@ -915,7 +898,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
 
     if (traitorTicks > 0) {
       betrayalHtml = html`<span class="flex ml-auto items-center shrink-0 "
-        ><img src=${traitorIcon} alt="" class="w-4 h-4 shrink-0" />
+        ><of-icon name="traitor" size="13" class="text-red-500"></of-icon>
         <span
           class="text-sm text-red-900 
           drop-shadow-[-.2px_-.2px_.8px_rgba(0,0,0,.7),.2px_.2px_.8px_rgba(0,0,0,.7)]"
@@ -945,7 +928,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
                 ${
                   player !== myPlayer
                     ? this.renderShortcutButton(
-                        chatIcon,
+                        uiIconUrl("chat"),
                         translateText("player_panel.chat"),
                         keybinds.quickChat,
                         () =>
@@ -957,7 +940,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
                   // SovNation: nations and tribes get no emoji.
                   player === myPlayer || player.type() === PlayerType.Human
                     ? this.renderShortcutButton(
-                        emojiIcon,
+                        uiIconUrl("emoji"),
                         translateText("player_panel.emotes"),
                         keybinds.emojiMenu,
                         () =>
@@ -985,7 +968,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
                 class="flex items-center justify-center px-1 py-0.5 border rounded-md border-yellow-400 font-bold text-yellow-400 text-sm lg:gap-1"
                 translate="no"
               >
-                <img src=${goldCoinIcon} width="13" height="13" />
+                <of-icon name="gold" size="12"></of-icon>
                 <span class="px-0.5">${renderNumber(player.gold())}</span>
               </div>
               <div
@@ -1153,7 +1136,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     if (can?.requestAlliance) {
       buttons.push(
         this.renderShortcutButton(
-          requestAllianceIcon,
+          uiIconUrl("alliance"),
           translateText("player_panel.send_alliance"),
           keybinds.requestAlliance,
           () =>
@@ -1163,7 +1146,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     } else if (can?.breakAlliance) {
       buttons.push(
         this.renderShortcutButton(
-          breakAllianceIcon,
+          uiIconUrl("break-alliance"),
           translateText("player_panel.break_alliance"),
           keybinds.breakAlliance,
           () => this.eventBus.emit(new DoBreakAllianceEvent(tile, player.id())),
@@ -1173,7 +1156,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     if (can?.target) {
       buttons.push(
         this.renderShortcutButton(
-          targetIcon,
+          uiIconUrl("target"),
           translateText("player_panel.target"),
           keybinds.targetPlayer,
           () => this.eventBus.emit(new DoTargetPlayerEvent(tile, player.id())),

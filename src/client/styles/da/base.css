@@ -134,6 +134,16 @@ h4 {
   color: var(--da-faint);
   opacity: 1;
 }
+/* A plain <select> gets the interface's chevron instead of the browser's
+   arrow. The ones that draw their own are already appearance-none. */
+select:not(.appearance-none) {
+  appearance: none;
+  padding-right: 32px !important;
+  background-image: var(--da-chevron) !important;
+  background-repeat: no-repeat !important;
+  background-position: right 10px center !important;
+  background-size: 16px !important;
+}
 select option {
   background: var(--da-page-bg);
   color: var(--da-ink);

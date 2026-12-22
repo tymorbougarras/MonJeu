@@ -18,6 +18,7 @@ import {
 } from "../StripeInline";
 import { translateText } from "../Utils";
 import { hasPendingPurchase } from "./inventory/PendingEquip";
+import "./OfIcon";
 
 /**
  * The webhook grants the entitlement, so the balance read immediately after a
@@ -497,7 +498,7 @@ export class InlineCheckout extends LitElement {
             aria-label=${translateText("common.close")}
             class="absolute top-3 right-3 flex h-8 w-8 items-center justify-center rounded-lg text-xl leading-none text-white/50 hover:bg-white/10 hover:text-white transition-all disabled:opacity-30"
           >
-            ×
+            <of-icon name="close" size="14"></of-icon>
           </button>
           <h2 class="text-lg font-bold text-white mb-4 pr-8">
             ${translateText("store.pay_with_card")}

@@ -1,6 +1,5 @@
 import { GameType } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
-import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { html, LitElement } from "lit";
 import { customElement, state } from "lit/decorators.js";
@@ -8,10 +7,12 @@ import { createNextLobby } from "../../Api";
 import { ClientEnv } from "../../ClientEnv";
 import "../../components/DoomsdayClockPanel";
 import "../../components/OvertimePanel";
+import type { OfIconName } from "../../components/OfIcon";
 import { Controller } from "../../Controller";
 import { isDesktopShell } from "../../DesktopShell";
 import { gamePortal } from "../../GamePortal";
 import { showInGameAlert, showInGameConfirm } from "../../InGameModal";
+import "../../components/OfIcon";
 import { TogglePauseIntentEvent } from "../../InputHandler";
 import { PauseGameIntentEvent, SendWinnerEvent } from "../../Transport";
 import { shareGame } from "../../utilities/ShareGame";
@@ -22,15 +23,6 @@ import { ImmunityBarVisibleEvent } from "./ImmunityTimer";
 import { ShowReplayPanelEvent } from "./ReplayPanel";
 import { ShowSettingsModalEvent } from "./SettingsModal";
 import { SpawnBarVisibleEvent } from "./SpawnTimer";
-const exitIcon = assetUrl("images/ExitIconWhite.svg");
-const FastForwardIconSolid = assetUrl("images/FastForwardIconSolidWhite.svg");
-const pauseIcon = assetUrl("images/PauseIconWhite.svg");
-const playIcon = assetUrl("images/PlayIconWhite.svg");
-const newLobbyIcon = assetUrl("images/ReplayRegularIconWhite.svg");
-const settingsIcon = assetUrl("images/SettingIconWhite.svg");
-const shareIcon = assetUrl("images/ShareIconWhite.svg");
-const fullscreenIcon = assetUrl("images/FullscreenIconWhite.svg");
-const exitFullscreenIcon = assetUrl("images/ExitFullscreenIconWhite.svg");
 
 const LAST_MINUTE_SECONDS = 60;
 const FLASH_TIMER_SECONDS = 30;
@@ -350,7 +342,7 @@ export class GameRightSidebar extends LitElement implements Controller {
 
   /** One of the top buttons: a picture and its name under it. */
   private topButton(
-    icon: string,
+    icon: OfIconName,
     label: string,
     onClick: (e: Event) => void,
     disabled = false,
@@ -369,15 +361,7 @@ export class GameRightSidebar extends LitElement implements Controller {
       @keydown=${this.onButtonKeyDown}
       @keyup=${this.onButtonKeyUp}
     >
-      <img
-        class="da-mask-img"
-        style=${`--i:url("${icon}")`}
-        src=${icon}
-        alt=""
-        aria-hidden="true"
-        width="20"
-        height="20"
-      />
+      <of-icon name=${icon} size="16"></of-icon>
       <span class="sov-top-lab" aria-hidden="true">${label}</span>
     </button>`;
   }
@@ -461,14 +445,14 @@ export class GameRightSidebar extends LitElement implements Controller {
           <!-- Buttons -->
           ${this.maybeRenderReplayButtons()}
           ${this.topButton(
-            settingsIcon,
+            "settings",
             translateText("game_right_sidebar.settings"),
             () => this.onSettingsButtonClick(),
           )}
           ${
             this.isShareable()
               ? this.topButton(
-                  shareIcon,
+                  "share",
                   translateText("game_right_sidebar.share_link"),
                   () => void this.onShareButtonClick(),
                 )
@@ -477,7 +461,7 @@ export class GameRightSidebar extends LitElement implements Controller {
           ${
             document.fullscreenEnabled && !this.hideFullscreenButton
               ? this.topButton(
-                  this.isFullscreen ? exitFullscreenIcon : fullscreenIcon,
+                  this.isFullscreen ? "fullscreen-exit" : "fullscreen",
                   translateText(
                     this.isFullscreen
                       ? "game_right_sidebar.window"
@@ -488,7 +472,7 @@ export class GameRightSidebar extends LitElement implements Controller {
               : ""
           }
           ${this.topButton(
-            exitIcon,
+            "exit",
             translateText("game_right_sidebar.exit"),
             () => void this.onExitButtonClick(),
           )}
@@ -523,7 +507,7 @@ export class GameRightSidebar extends LitElement implements Controller {
       ${
         isReplayOrSingleplayer
           ? this.topButton(
-              FastForwardIconSolid,
+              "speed",
               translateText("game_right_sidebar.speed"),
               () => this.toggleReplayPanel(),
             )
@@ -532,7 +516,7 @@ export class GameRightSidebar extends LitElement implements Controller {
       ${
         showPauseButton
           ? this.topButton(
-              this.isPaused ? playIcon : pauseIcon,
+              this.isPaused ? "play" : "pause",
               translateText(
                 this.isPaused
                   ? "game_right_sidebar.resume"
@@ -545,7 +529,7 @@ export class GameRightSidebar extends LitElement implements Controller {
       ${
         showNewLobbyButton
           ? this.topButton(
-              newLobbyIcon,
+              "replay",
               translateText("win_modal.new_lobby"),
               () => void this.onNewLobbyButtonClick(),
               this.newLobbyRequested,

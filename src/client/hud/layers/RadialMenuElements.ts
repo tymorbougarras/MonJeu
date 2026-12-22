@@ -17,6 +17,7 @@ import { Config } from "@sovnation/engine-lib/configuration/Config";
 import { renderNumber } from "@sovnation/engine-lib/Format";
 import { findClosestBy } from "@sovnation/engine-lib/Util";
 import { assetUrl } from "@sovnation/shared/AssetUrls";
+import { uiIconUrl } from "../../sovnation/DaIcons";
 import { UIState } from "../../UIState";
 import { translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
@@ -32,18 +33,8 @@ import {
   BuildUnitIntentEvent,
   SendUpgradeStructureIntentEvent,
 } from "../../Transport";
-const allianceIcon = assetUrl("images/AllianceIconWhite.svg");
-const boatIcon = assetUrl("images/BoatIconWhite.svg");
-const buildIcon = assetUrl("images/BuildIconWhite.svg");
-const chatIcon = assetUrl("images/ChatIconWhite.svg");
-const donateGoldIcon = assetUrl("images/DonateGoldIconWhite.svg");
-const donateTroopIcon = assetUrl("images/DonateTroopIconWhite.svg");
-const emojiIcon = assetUrl("images/EmojiIconWhite.svg");
-const infoIcon = assetUrl("images/InfoIcon.svg");
-const swordIcon = assetUrl("images/SwordIconWhite.svg");
-const targetIcon = assetUrl("images/TargetIconWhite.svg");
-const traitorIcon = assetUrl("images/TraitorIconWhite.svg");
-const xIcon = assetUrl("images/XIcon.svg");
+const boatIcon = assetUrl("images/sov/boat.svg");
+const missileIcon = assetUrl("images/sov/atom-bomb.svg");
 
 export interface MenuElementParams {
   myPlayer: PlayerView;
@@ -160,7 +151,9 @@ const infoChatElement: MenuElement = {
   name: "chat",
   disabled: () => false,
   color: COLORS.chat.default,
-  icon: chatIcon,
+  get icon() {
+    return uiIconUrl("chat");
+  },
   subMenu: (params: MenuElementParams) =>
     params.chatIntegration
       .createQuickChatMenu(params.selected!)
@@ -181,7 +174,9 @@ const allyTargetElement: MenuElement = {
     return !params.playerActions.interaction?.canTarget;
   },
   color: COLORS.target,
-  icon: targetIcon,
+  get icon() {
+    return uiIconUrl("target");
+  },
   action: (params: MenuElementParams) => {
     params.playerActionHandler.handleTargetPlayer(params.selected!.id());
     params.closeMenu();
@@ -229,7 +224,9 @@ const allyRequestElement: MenuElement = {
   displayed: (params: MenuElementParams) =>
     !params.playerActions?.interaction?.canBreakAlliance,
   color: COLORS.ally,
-  icon: allianceIcon,
+  get icon() {
+    return uiIconUrl("alliance");
+  },
   action: (params: MenuElementParams) => {
     params.playerActionHandler.handleAllianceRequest(
       params.myPlayer,
@@ -247,7 +244,9 @@ const allyExtendElement: MenuElement = {
   disabled: (params: MenuElementParams) =>
     !params.playerActions?.interaction?.allianceInfo?.canExtend,
   color: COLORS.ally,
-  icon: allianceIcon,
+  get icon() {
+    return uiIconUrl("alliance");
+  },
   action: (params: MenuElementParams) => {
     if (!params.playerActions?.interaction?.allianceInfo?.canExtend) return;
     params.playerActionHandler.handleExtendAlliance(params.selected!);
@@ -281,7 +280,9 @@ const allyBreakElement: MenuElement = {
     params.selected?.isTraitor() || params.selected?.isDisconnected()
       ? COLORS.breakAllyNoDebuff
       : COLORS.breakAlly,
-  icon: traitorIcon,
+  get icon() {
+    return uiIconUrl("break-alliance");
+  },
   action: (params: MenuElementParams) => {
     params.playerActionHandler.handleBreakAlliance(
       params.myPlayer,
@@ -298,7 +299,9 @@ const allyDonateGoldElement: MenuElement = {
   disabled: (params: MenuElementParams) =>
     !params.playerActions?.interaction?.canDonateGold,
   color: COLORS.ally,
-  icon: donateGoldIcon,
+  get icon() {
+    return uiIconUrl("donate-gold");
+  },
   action: (params: MenuElementParams) => {
     params.playerActionHandler.handleDonateGold(params.selected!);
     params.closeMenu();
@@ -312,7 +315,9 @@ const allyDonateTroopsElement: MenuElement = {
   disabled: (params: MenuElementParams) =>
     !params.playerActions?.interaction?.canDonateTroops,
   color: COLORS.ally,
-  icon: donateTroopIcon,
+  get icon() {
+    return uiIconUrl("donate-troops");
+  },
   action: (params: MenuElementParams) => {
     params.playerActionHandler.handleDonateTroops(params.selected!);
     params.closeMenu();
@@ -325,7 +330,9 @@ const infoPlayerElement: MenuElement = {
   name: "player",
   disabled: () => false,
   color: COLORS.info,
-  icon: infoIcon,
+  get icon() {
+    return uiIconUrl("info-mark");
+  },
   action: (params: MenuElementParams) => {
     params.playerPanel.show(params.playerActions, params.tile);
   },
@@ -337,7 +344,9 @@ const infoEmojiElement: MenuElement = {
   name: "emoji",
   disabled: () => false,
   color: COLORS.infoEmoji,
-  icon: emojiIcon,
+  get icon() {
+    return uiIconUrl("emoji");
+  },
   subMenu: (params: MenuElementParams) => {
     const emojiElements: MenuElement[] = [
       {
@@ -345,7 +354,9 @@ const infoEmojiElement: MenuElement = {
         name: "more",
         disabled: () => false,
         color: COLORS.infoEmoji,
-        icon: emojiIcon,
+        get icon() {
+          return uiIconUrl("emoji");
+        },
         action: (params: MenuElementParams) => {
           params.emojiTable.showTable((emoji) => {
             const targetPlayer =
@@ -391,7 +402,9 @@ const infoMenuElement: MenuElement = {
   label: () => translateText("radial_menu.label_info"),
   disabled: (params: MenuElementParams) =>
     !params.selected || params.game.inSpawnPhase(),
-  icon: infoIcon,
+  get icon() {
+    return uiIconUrl("info-mark");
+  },
   color: COLORS.info,
   action: (params: MenuElementParams) => {
     params.playerPanel.show(params.playerActions, params.tile);
@@ -610,7 +623,7 @@ export const attackMenuElement: MenuElement = {
   name: "radial_attack",
   label: () => translateText("radial_menu.label_missiles"),
   disabled: (params: MenuElementParams) => params.game.inSpawnPhase(),
-  icon: swordIcon,
+  icon: missileIcon,
   color: COLORS.attack,
 
   subMenu: (params: MenuElementParams) => {
@@ -626,7 +639,9 @@ const donateGoldRadialElement: MenuElement = {
   disabled: (params: MenuElementParams) =>
     params.game.inSpawnPhase() ||
     !params.playerActions?.interaction?.canDonateGold,
-  icon: donateGoldIcon,
+  get icon() {
+    return uiIconUrl("donate-gold");
+  },
   color: "#f59e0b",
   action: (params: MenuElementParams) => {
     if (!params.selected) return;
@@ -677,7 +692,9 @@ const deleteUnitElement: MenuElement = {
 
     return myUnits.length === 0;
   },
-  icon: xIcon,
+  get icon() {
+    return uiIconUrl("close");
+  },
   color: COLORS.delete,
   tooltipKeys: [
     {
@@ -718,7 +735,9 @@ export const buildMenuElement: MenuElement = {
   name: "build",
   label: () => translateText("radial_menu.label_build"),
   disabled: (params: MenuElementParams) => params.game.inSpawnPhase(),
-  icon: buildIcon,
+  get icon() {
+    return uiIconUrl("build");
+  },
   color: COLORS.build,
 
   subMenu: (params: MenuElementParams) => {
@@ -797,7 +816,9 @@ export const rootMenuElement: MenuElement = {
   id: "root",
   name: "root",
   disabled: () => false,
-  icon: infoIcon,
+  get icon() {
+    return uiIconUrl("info-mark");
+  },
   color: COLORS.info,
   subMenu: (params: MenuElementParams) => {
     const isAllied = params.selected?.isAlliedWith(params.myPlayer);

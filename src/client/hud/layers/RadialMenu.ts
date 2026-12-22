@@ -1,4 +1,3 @@
-import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { EventBus, GameEvent } from "@sovnation/shared/EventBus";
 import * as d3 from "d3";
 import { Controller } from "../../Controller";
@@ -8,6 +7,7 @@ import {
   FORWARDED_TOUCH_CLICK,
 } from "../../InputHandler";
 import { PlaySoundEffectEvent } from "../../sound/Sounds";
+import { uiIconUrl } from "../../sovnation/DaIcons";
 import { clickAt, ClickAt, isSecondClick } from "../../utilities/DoubleClick";
 import { prefersReducedMotion } from "../../utilities/ReducedMotion";
 import { getSvgAspectRatio, translateText } from "../../Utils";
@@ -18,7 +18,6 @@ import {
   TooltipKey,
 } from "./RadialMenuElements";
 import { daRadial } from "./radialPalette";
-const backIcon = assetUrl("images/BackIconWhite.svg");
 
 function resolveColor(
   item: MenuElement,
@@ -1103,7 +1102,7 @@ export class RadialMenu implements Controller {
 
       const backIconImg = this.menuElement.select(".center-button-icon");
       backIconImg
-        .attr("xlink:href", backIcon)
+        .attr("xlink:href", uiIconUrl("arrow-left"))
         .attr("width", this.backIconSize)
         .attr("height", this.backIconSize)
         .attr("x", -this.backIconSize / 2)

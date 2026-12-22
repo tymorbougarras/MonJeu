@@ -573,8 +573,8 @@ describe("<replay-controls> export menu", () => {
     expect(playBtn.disabled).toBe(true);
     expect(speedBtn.disabled).toBe(true);
 
-    const settingsBtn = buttons.find((b) =>
-      b.querySelector("img")?.getAttribute("src")?.includes("SettingIconWhite"),
+    const settingsBtn = buttons.find(
+      (b) => b.querySelector('of-icon[name="settings"]') !== null,
     );
     expect(settingsBtn?.disabled).toBe(true);
 
@@ -609,8 +609,8 @@ describe("<replay-controls> export menu", () => {
 
     // Find export button by its icon src
     const buttons = [...el.querySelectorAll("button")];
-    const exportBtn = buttons.find((b) =>
-      b.querySelector("img")?.getAttribute("src")?.includes("ExportIconWhite"),
+    const exportBtn = buttons.find(
+      (b) => b.querySelector('of-icon[name="export"]') !== null,
     );
     expect(exportBtn).toBeDefined();
 
@@ -652,8 +652,8 @@ describe("<replay-controls> export menu", () => {
     });
 
     const buttons = [...el.querySelectorAll("button")];
-    const exportBtn = buttons.find((b) =>
-      b.querySelector("img")?.getAttribute("src")?.includes("ExportIconWhite"),
+    const exportBtn = buttons.find(
+      (b) => b.querySelector('of-icon[name="export"]') !== null,
     );
     expect(exportBtn).toBeDefined();
     expect(exportBtn!.disabled).toBe(false);

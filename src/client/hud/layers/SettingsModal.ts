@@ -425,18 +425,11 @@ export class SettingsModal extends LitElement implements Controller {
             ${totalCount}
           </span>
         </div>
-        <svg
-          class="size-3.5 shrink-0 text-white/55 transition-transform duration-120 group-open:-rotate-90 group-[.is-closing]:rotate-0"
-          viewBox="0 0 16 16"
-          fill="currentColor"
-          aria-hidden="true"
-        >
-          <path
-            fill-rule="evenodd"
-            d="M9.78 12.78a.75.75 0 0 1-1.06 0L4.47 8.53a.75.75 0 0 1 0-1.06l4.25-4.25a.75.75 0 0 1 1.06 1.06L6.06 8l3.72 3.72a.75.75 0 0 1 0 1.06Z"
-            clip-rule="evenodd"
-          />
-        </svg>
+        <of-icon
+          name="chevron-right"
+          size="12"
+          class="text-white/55 transition-transform duration-120 rotate-180 group-open:rotate-90 group-[.is-closing]:rotate-180"
+        ></of-icon>
       </summary>
     `;
   }

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EventBus } from "@sovnation/shared/EventBus";
+import type { OfIcon } from "../../src/client/components/OfIcon";
 import "../../src/client/hud/layers/GameRightSidebar";
 import type { GameRightSidebar } from "../../src/client/hud/layers/GameRightSidebar";
 import type { GameView } from "../../src/client/view";
@@ -54,11 +55,11 @@ async function flush(el: TestSidebar): Promise<void> {
   await el.updateComplete;
 }
 
-function fullscreenButton(el: TestSidebar): HTMLImageElement | undefined {
-  const images = [
-    ...el.renderRoot.querySelectorAll<HTMLImageElement>("img"),
-  ].filter((img) => img.src.includes("Fullscreen"));
-  return images[0];
+function fullscreenButton(el: TestSidebar): OfIcon | undefined {
+  return (
+    el.renderRoot.querySelector<OfIcon>('of-icon[name^="fullscreen"]') ??
+    undefined
+  );
 }
 
 function clickFullscreen(el: TestSidebar): void {
@@ -153,12 +154,12 @@ describe("GameRightSidebar fullscreen button", () => {
   it("still tracks HTML fullscreen changes on the web", async () => {
     window.openfrontDesktop = undefined;
     const el = await mount();
-    expect(fullscreenButton(el)!.src).not.toContain("ExitFullscreen");
+    expect(fullscreenButton(el)!.name).toBe("fullscreen");
 
     (document as { fullscreenElement: Element | null }).fullscreenElement =
       document.documentElement;
     document.dispatchEvent(new Event("fullscreenchange"));
     await flush(el);
-    expect(fullscreenButton(el)!.src).toContain("ExitFullscreen");
+    expect(fullscreenButton(el)!.name).toBe("fullscreen-exit");
   });
 });

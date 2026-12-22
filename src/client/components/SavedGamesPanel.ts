@@ -1,6 +1,7 @@
 import type { SavedGame } from "@sovnation/shared/ApiSchemas";
 import { html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import "./OfIcon";
 import { ClientEnv } from "../ClientEnv";
 import { showInGameConfirm } from "../InGameModal";
 import { type LocalSavedGame, localSavedGames } from "../LocalSavedGames";
@@ -554,16 +555,11 @@ export class SavedGamesPanel extends LitElement {
             : "bg-white/5 border-white/10 hover:bg-white/10 hover:border-white/20"
         }"
       >
-        <svg
-          class="w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
-            expanded ? "rotate-90" : ""
-          }"
-          viewBox="0 0 12 12"
-          fill="currentColor"
-          aria-hidden="true"
-        >
-          <path d="M4 2l5 4-5 4z" />
-        </svg>
+        <of-icon
+          name="chevron-right"
+          size="13"
+          class="transition-transform duration-200 ${expanded ? "rotate-90" : ""}"
+        ></of-icon>
         ${translateText("saved_games.title")}
       </button>
       ${

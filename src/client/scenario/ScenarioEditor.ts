@@ -131,6 +131,7 @@ import {
 } from "./TerrainBrush";
 import { unitClick, type UnitPick, type UnitProblem } from "./UnitTool";
 import { publishToWorkshop } from "./WorkshopPublish";
+import "../components/OfIcon";
 
 const WHEEL_ZOOM = 1.0015;
 const MAX_BRUSH_RADIUS = 50;
@@ -2011,11 +2012,11 @@ export class ScenarioEditor extends LitElement {
             ${translateText("scenario_editor.settings")}
           </h2>
           <button
-            class="text-lg leading-none text-zinc-400 hover:text-white"
+            class="grid place-items-center text-zinc-400 hover:text-white"
             aria-label=${translateText("common.close")}
             @click=${() => this.toggleSettings()}
           >
-            &times;
+            <of-icon name="close" size="14"></of-icon>
           </button>
         </div>
         ${

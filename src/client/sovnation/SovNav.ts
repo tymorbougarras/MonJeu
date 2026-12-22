@@ -3,7 +3,7 @@ import { customElement, state } from "lit/decorators.js";
 import { translateText } from "../Utils";
 import { currentDa, onDaChange, type Da } from "./Da";
 import { openDaChooser } from "./DaChooser";
-import { DA_GLOBE, daIcon } from "./DaIcons";
+import { DA_GLOBE, daIcon, type UiIconName } from "./DaIcons";
 
 /**
  * SovNation's top bar. Right: the interface style, Help, Settings and the
@@ -30,13 +30,13 @@ export class SovNav extends LitElement {
     super.disconnectedCallback();
   }
 
-  private link(page: string, key: string, icon: string) {
+  private link(page: string, key: string, icon: UiIconName) {
     return html`<button
       type="button"
       class="nav-menu-item da-btn da-nav-btn"
       data-page=${page}
     >
-      ${daIcon(icon, 16)}<span>${translateText(key)}</span>
+      ${daIcon(icon, 18)}<span>${translateText(key)}</span>
     </button>`;
   }
 
@@ -50,7 +50,7 @@ export class SovNav extends LitElement {
           aria-label="SovNation"
         >
           <span class="da-nav-mark" aria-hidden="true"
-            >${this.da === "crise" ? daIcon("target", 18) : DA_GLOBE}</span
+            >${this.da === "crise" ? daIcon("focus", 22) : DA_GLOBE}</span
           >
           <span class="da-nav-word" aria-hidden="true"
             >Sov<span>Nation</span></span
@@ -67,7 +67,7 @@ export class SovNav extends LitElement {
               ><i></i><i></i><i></i></span
             ><span>${translateText("sovnation.da.nav_style")}</span>
           </button>
-          ${this.link("page-help", "sovnation.nav_help", "info")}
+          ${this.link("page-help", "sovnation.nav_help", "help")}
           ${this.link("page-settings", "sovnation.nav_settings", "settings")}
           <!-- Single instance: translateText() reads the active language
                from document.querySelector("lang-selector"). -->

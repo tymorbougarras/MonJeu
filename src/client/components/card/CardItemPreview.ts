@@ -4,6 +4,7 @@ import { translateText } from "../../Utils";
 import { type CardItem, type CardItemType, cardItemName } from "./CardItems";
 import "./PlayerCard";
 import type { PlayerCardView } from "./PlayerCardModel";
+import "../OfIcon";
 
 const RARITY_TEXT: Record<string, string> = {
   common: "text-white/60",
@@ -128,7 +129,7 @@ export class CardItemPreview extends LitElement {
             class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-lg font-bold text-white hover:bg-white/10"
             @click=${() => this.onClose?.()}
           >
-            <span aria-hidden="true">✕</span>
+            <of-icon name="close" size="14"></of-icon>
           </button>
         </div>
         <player-card

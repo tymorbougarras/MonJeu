@@ -4,6 +4,7 @@ import { customElement, state } from "lit/decorators.js";
 import { isDesktopShell } from "../DesktopShell";
 import { gamePortal } from "../GamePortal";
 import { getGamesPlayed, translateText } from "../Utils";
+import "./OfIcon";
 
 const SHOWN_KEY = "purchaseNudgeShown";
 const MIN_GAMES_PLAYED = 50;
@@ -85,11 +86,11 @@ export class PurchaseNudgeModal extends LitElement {
               ${translateText("purchase_nudge.title")}
             </h2>
             <button
-              class="shrink-0 text-white/70 hover:text-white text-2xl leading-none cursor-pointer"
+              class="grid place-items-center shrink-0 text-white/70 hover:text-white cursor-pointer"
               aria-label=${translateText("purchase_nudge.close")}
               @click=${this.dismiss}
             >
-              ✕
+              <of-icon name="close" size="16"></of-icon>
             </button>
           </div>
           <p class="mb-6 text-gray-200">

@@ -1,14 +1,13 @@
-import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { html } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { BaseModal } from "./components/BaseModal";
+import "./components/OfIcon";
 import { modalHeader } from "./components/ui/ModalHeader";
 import {
   collectGraphicsDiagnostics,
   GraphicsDiagnostics,
 } from "./utilities/Diagnostic";
 import { translateText } from "./Utils";
-const infoIcon = assetUrl("images/InfoIcon.svg");
 
 @customElement("troubleshooting-modal")
 export class TroubleshootingModal extends BaseModal {
@@ -155,7 +154,7 @@ export class TroubleshootingModal extends BaseModal {
           warning ? "border-orange-400" : "border-white/40"
         }"
       >
-        <img src="${infoIcon}" class="w-4" />
+        <of-icon name="info" size="13"></of-icon>
         ${text}
       </div>
     `;

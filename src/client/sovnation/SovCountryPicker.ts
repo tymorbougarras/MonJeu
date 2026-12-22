@@ -5,6 +5,7 @@ import manifest from "resources/maps/world4000/manifest.json";
 import { flagTones } from "../theme/SovTones";
 import { UserSettings } from "../UserSettings";
 import { translateText } from "../Utils";
+import { daIcon } from "./DaIcons";
 import { countryName } from "./NationNames";
 
 interface Country {
@@ -184,7 +185,7 @@ export class SovCountryPicker extends LitElement {
             >${current?.name ?? translateText("sovnation.no_country")}</span
           >
           ${this.swatch()}
-          <span class="sn-chevron" aria-hidden="true">▾</span>
+          <span class="sn-chevron">${daIcon("chevron-down", 16)}</span>
         </button>
 
         ${

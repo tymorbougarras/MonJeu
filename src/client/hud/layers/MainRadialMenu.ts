@@ -1,8 +1,8 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { PlayerActions } from "@sovnation/engine-api/game/GameTypes";
-import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../../Controller";
+import { uiIconUrl } from "../../sovnation/DaIcons";
 import { TransformHandler } from "../../TransformHandler";
 import { UIState } from "../../UIState";
 import { GameView, PlayerView } from "../../view";
@@ -22,8 +22,6 @@ import {
   MenuElementParams,
   rootMenuElement,
 } from "./RadialMenuElements";
-const donateTroopIcon = assetUrl("images/DonateTroopIconWhite.svg");
-const swordIcon = assetUrl("images/SwordIconWhite.svg");
 
 import {
   CloseViewEvent,
@@ -61,7 +59,7 @@ export class MainRadialMenu implements Controller {
     private playerPanel: PlayerPanel,
   ) {
     const menuConfig: RadialMenuConfig = {
-      centerButtonIcon: swordIcon,
+      centerButtonIcon: uiIconUrl("sword"),
       tooltipStyle: `
         .radial-tooltip .cost {
           margin-top: 4px;
@@ -238,7 +236,7 @@ export class MainRadialMenu implements Controller {
       !recipient.isDisconnected();
 
     this.radialMenu.setCenterButtonAppearance(
-      isFriendlyTarget ? donateTroopIcon : swordIcon,
+      uiIconUrl(isFriendlyTarget ? "donate-troops" : "sword"),
       isFriendlyTarget ? "#22d3ee" : "#0f2744",
       isFriendlyTarget
         ? this.radialMenu.getDefaultCenterIconSize() * 0.75

@@ -2,6 +2,8 @@ import fs from "fs";
 import path from "path";
 import { afterEach, describe, expect, it } from "vitest";
 import { OF_ICONS, type OfIcon } from "../../../src/client/components/OfIcon";
+import { applyDa, DAS } from "../../../src/client/sovnation/Da";
+import { UI_ICONS } from "../../../src/client/sovnation/DaIcons";
 
 const IMAGES_DIR = path.join(__dirname, "../../../resources/images");
 
@@ -19,40 +21,63 @@ describe("of-icon", () => {
     document.body.innerHTML = "";
   });
 
-  it("points every icon at a file in resources/images", () => {
+  it("points every icon at a file, in every art direction", () => {
     for (const [name, icon] of Object.entries(OF_ICONS)) {
-      expect(
-        fs.existsSync(path.join(IMAGES_DIR, icon.file)),
-        `${name}: ${icon.file}`,
-      ).toBe(true);
+      const files =
+        "ui" in icon ? DAS.map((da) => `ui/${da}/${icon.ui}.svg`) : [icon.file];
+      for (const file of files) {
+        expect(
+          fs.existsSync(path.join(IMAGES_DIR, file)),
+          `${name}: ${file}`,
+        ).toBe(true);
+      }
     }
   });
 
-  it("paints a single-colour icon from its file, hidden from screen readers", async () => {
-    const el = await mount("swap", 20);
+  it("ships exactly the interface icons the code names, in the three sets", () => {
+    for (const da of DAS) {
+      const shipped = fs
+        .readdirSync(path.join(IMAGES_DIR, "ui", da))
+        .map((file) => path.basename(file, ".svg"))
+        .sort();
+      expect(shipped, da).toEqual([...UI_ICONS].sort());
+    }
+  });
+
+  it("paints an icon from its file, hidden from screen readers", async () => {
+    const el = await mount("city", 20);
     expect(el.children).toHaveLength(1);
     const node = el.firstElementChild as HTMLElement;
     expect(node.getAttribute("aria-hidden")).toBe("true");
-    // SovNation draws icons 1.4× larger than asked, never under 20px.
-    expect(node.style.width).toBe("28px");
-    expect(node.style.height).toBe("28px");
-    expect(node.getAttribute("style")).toContain("images/SwapIconWhite.svg");
+    expect(node.getAttribute("style")).toContain("images/sov/city.svg");
   });
 
-  it("defaults to 16px, drawn at 22px", async () => {
-    const el = await mount("close");
-    const node = el.firstElementChild as HTMLElement;
-    expect(node.style.width).toBe("22px");
-    expect(node.style.height).toBe("22px");
+  it("sizes its own box, 1.25x the asked size and never under 16px", async () => {
+    const box = (el: OfIcon) => el.style.getPropertyValue("--of-icon");
+    expect(box(await mount("swap", 20))).toBe("25px");
+    expect(box(await mount("close"))).toBe("20px");
+    expect(box(await mount("close", 10))).toBe("16px");
   });
 
-  it("keeps the colours of multi-colour art in an image with no alt text", async () => {
+  // The drawing used to have a size of its own and spilled out of the box a
+  // stylesheet gave the element, so every such icon sat off centre.
+  it("leaves the drawing no size of its own: it fills the box", async () => {
     const el = await mount("gold", 16);
-    const img = el.querySelector("img");
-    expect(img).not.toBeNull();
-    expect(img!.getAttribute("alt")).toBe("");
-    expect(img!.getAttribute("src")).toContain("images/GoldCoinIcon.svg");
-    expect(img!.getAttribute("width")).toBe("22");
+    const node = el.firstElementChild as HTMLElement;
+    expect(node.style.width).toBe("");
+    expect(node.style.height).toBe("");
+    expect(node.classList.contains("size-full")).toBe(true);
+    expect(el.querySelector("img")).toBeNull();
+  });
+
+  it("follows the art direction while it is on screen", async () => {
+    document.documentElement.dataset.da = "atlas";
+    const el = await mount("settings");
+    const style = () => el.firstElementChild!.getAttribute("style");
+    expect(style()).toContain("images/ui/atlas/settings.svg");
+    applyDa("dossier");
+    await el.updateComplete;
+    expect(style()).toContain("images/ui/dossier/settings.svg");
   });
 
   it("renders nothing for an unknown name", async () => {
@@ -66,7 +91,7 @@ describe("of-icon", () => {
     el.name = "check";
     await el.updateComplete;
     const style = el.firstElementChild!.getAttribute("style");
-    expect(style).toContain("images/CheckIconWhite.svg");
-    expect(style).not.toContain("images/PlusIconWhite.svg");
+    expect(style).toContain("/check.svg");
+    expect(style).not.toContain("/plus.svg");
   });
 });

@@ -16,6 +16,7 @@ import { isPreviewableCosmetic } from "../CosmeticPreviewBubble";
 import "../PurchaseButton";
 import { lockIcon } from "./InventoryItemTile";
 import { unlockLabel } from "./ItemState";
+import "../OfIcon";
 
 /**
  * Preview and buy an item the player doesn't own, in place. The same
@@ -271,7 +272,7 @@ export class InventoryBuyDialog extends LitElement {
             class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/5 text-white/70 hover:bg-white/15 hover:text-white"
             @click=${() => this.onClose?.()}
           >
-            ✕
+            <of-icon name="close" size="14"></of-icon>
           </button>
         </div>
         <div

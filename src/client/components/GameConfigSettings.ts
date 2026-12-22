@@ -14,22 +14,17 @@ import {
   DOOMSDAY_CLOCK_SPEEDS,
   DoomsdayClockSpeed,
 } from "@sovnation/engine-lib/game/DoomsdayClock";
-import {
-  LitElement,
-  SVGTemplateResult,
-  TemplateResult,
-  html,
-  nothing,
-  svg,
-} from "lit";
+import { LitElement, TemplateResult, html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { SOV_SIMPLE_MAP_PICKER } from "../sovnation/SovFeatures";
 import "./Difficulties";
 import "./DifficultyInfo";
 import "./FluentSlider";
-import "./map/MapPicker";
+import "./OfIcon";
 import { translateText } from "../Utils";
+import "./map/MapPicker";
 import type { MapPicker } from "./map/MapPicker";
+import type { OfIconName } from "./OfIcon";
 
 // The art directions draw the cards (styles/da/menus.css: .da-card).
 const ACTIVE_CARD = "da-card is-sel";
@@ -91,7 +86,7 @@ function renderTextCardButton(
 }
 
 function renderSection(
-  iconSvg: SVGTemplateResult,
+  icon: OfIconName,
   colorClass: string,
   bgClass: string,
   titleKey: string,
@@ -101,13 +96,7 @@ function renderSection(
 ): TemplateResult {
   return html`
     <section class=${sectionClass}>
-      ${renderSectionHeader(
-        iconSvg,
-        colorClass,
-        bgClass,
-        titleKey,
-        headerAction,
-      )}
+      ${renderSectionHeader(icon, colorClass, bgClass, titleKey, headerAction)}
       ${content}
     </section>
   `;
@@ -127,34 +116,8 @@ const unitOptions: { type: UnitType; translationKey: string }[] = [
   { type: UnitType.Factory, translationKey: "unit_type.factory" },
 ];
 
-const MAP_ICON = svg`<path
-  d="M21.731 2.269a2.625 2.625 0 00-3.712 0l-1.157 1.157 3.712 3.712 1.157-1.157a2.625 2.625 0 000-3.712zM19.513 8.199l-3.712-3.712-12.15 12.15a5.25 5.25 0 00-1.32 2.214l-.8 2.685a.75.75 0 00.933.933l2.685-.8a5.25 5.25 0 002.214-1.32L19.513 8.2z"
-/>`;
-
-const DIFFICULTY_ICON = svg`<path
-  fill-rule="evenodd"
-  d="M12.97 3.97a.75.75 0 011.06 0l7.5 7.5a.75.75 0 010 1.06l-7.5 7.5a.75.75 0 11-1.06-1.06l6.22-6.22H3a.75.75 0 010-1.5h16.19l-6.22-6.22a.75.75 0 010-1.06z"
-  clip-rule="evenodd"
-/>`;
-
-const MODE_ICON = svg`<path
-  d="M11.25 4.533A9.707 9.707 0 006 3a9.735 9.735 0 00-3.25.555.75.75 0 00-.5.707v14.25a.75.75 0 001 .707A8.237 8.237 0 016 18.75c1.995 0 3.823.707 5.25 1.886V4.533zM12.75 20.636A8.214 8.214 0 0118 18.75c.966 0 1.89.166 2.75.47a.75.75 0 001-.708V4.262a.75.75 0 00-.5-.707A9.735 9.735 0 0018 3a9.707 9.707 0 00-5.25 1.533v16.103z"
-/>`;
-
-const HOST_CHEATS_ICON = svg`<path
-  fill-rule="evenodd"
-  d="M10.788 3.21c.448-1.077 1.976-1.077 2.424 0l2.082 5.006 5.404.434c1.164.093 1.636 1.545.749 2.305l-4.117 3.527 1.257 5.273c.271 1.136-.964 2.033-1.96 1.425L12 18.354 7.373 21.18c-.996.608-2.231-.29-1.96-1.425l1.257-5.273-4.117-3.527c-.887-.76-.415-2.212.749-2.305l5.404-.434 2.082-5.005Z"
-  clip-rule="evenodd"
-/>`;
-
-const ENABLES_ICON = svg`<path
-  fill-rule="evenodd"
-  d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25zm0 8.625a1.125 1.125 0 100 2.25 1.125 1.125 0 000-2.25zM15.375 12a1.125 1.125 0 112.25 0 1.125 1.125 0 01-2.25 0zM7.5 10.875a1.125 1.125 0 100 2.25 1.125 1.125 0 000-2.25z"
-  clip-rule="evenodd"
-/>`;
-
 function renderSectionHeader(
-  iconSvg: SVGTemplateResult,
+  icon: OfIconName,
   colorClass: string,
   bgClass: string,
   titleKey: string,
@@ -167,14 +130,7 @@ function renderSectionHeader(
       <div
         class="sn-section-icon w-8 h-8 rounded-lg flex items-center justify-center ${bgClass} ${colorClass}"
       >
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 24 24"
-          fill="currentColor"
-          class="w-5 h-5"
-        >
-          ${iconSvg}
-        </svg>
+        <of-icon name=${icon} size="16"></of-icon>
       </div>
       <h3 class="text-lg font-bold text-white uppercase tracking-wider">
         ${translateText(titleKey)}
@@ -282,16 +238,11 @@ export class GameConfigSettings extends LitElement {
         expanded ? ON_CARD : INACTIVE_CARD
       }"
     >
-      <svg
-        class="w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
-          expanded ? "rotate-90" : ""
-        }"
-        viewBox="0 0 12 12"
-        fill="currentColor"
-        aria-hidden="true"
-      >
-        <path d="M4 2l5 4-5 4z" />
-      </svg>
+      <of-icon
+        name="chevron-right"
+        size="13"
+        class="transition-transform duration-200 ${expanded ? "rotate-90" : ""}"
+      ></of-icon>
       ${translateText("game_settings.advanced_settings")}
     </button>`;
   }
@@ -491,7 +442,7 @@ export class GameConfigSettings extends LitElement {
       <div class=${this.sectionGapClass}>
         <div class=${lockedClass} ?inert=${this.locked}>
           ${renderSection(
-            MAP_ICON,
+            "map",
             "text-aquarius",
             "bg-malibu-blue/20",
             "map.map",
@@ -510,7 +461,7 @@ export class GameConfigSettings extends LitElement {
             this.renderMapSearchInput(),
           )}
           ${renderSection(
-            DIFFICULTY_ICON,
+            "gauge",
             "text-green-400",
             "bg-green-500/20",
             "difficulty.difficulty",
@@ -560,7 +511,7 @@ export class GameConfigSettings extends LitElement {
             settings.gameMode.hidden
               ? nothing
               : renderSection(
-                  MODE_ICON,
+                  "team",
                   "text-purple-400",
                   "bg-purple-500/20",
                   "host_modal.mode",
@@ -692,7 +643,7 @@ export class GameConfigSettings extends LitElement {
                 ${
                   settings.hostCheats?.visible
                     ? renderSection(
-                        HOST_CHEATS_ICON,
+                        "build",
                         "text-yellow-400",
                         "bg-yellow-500/20",
                         settings.hostCheats.titleKey,
@@ -716,7 +667,7 @@ export class GameConfigSettings extends LitElement {
                   settings.unitTypes === undefined
                     ? nothing
                     : renderSection(
-                        ENABLES_ICON,
+                        "columns",
                         "text-teal-400",
                         "bg-teal-500/20",
                         settings.unitTypes.titleKey,

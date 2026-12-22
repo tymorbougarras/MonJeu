@@ -14,6 +14,7 @@ import {
   UserSettings,
 } from "../UserSettings";
 import { translateText } from "../Utils";
+import "./OfIcon";
 
 const CUSTOM_VALUE = "custom";
 
@@ -161,10 +162,10 @@ export class GraphicsPresetSelector extends LitElement {
           selected.startsWith("user:")
             ? html`
                 <button
-                  class="px-2 py-1 text-slate-400 hover:text-white"
+                  class="grid place-items-center px-2 py-1 text-slate-400 hover:text-white"
                   @click=${this.onDelete}
                 >
-                  ✕
+                  <of-icon name="close" size="13"></of-icon>
                 </button>
               `
             : null

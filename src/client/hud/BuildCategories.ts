@@ -53,7 +53,7 @@ export const BUILD_CATEGORIES: readonly BuildCategory[] = [
     key: "defense",
     icon: "cat-defense",
     items: [
-      unit(UnitType.DefensePost, "shield", "defense_post"),
+      unit(UnitType.DefensePost, "defense-post", "defense_post"),
       unit(UnitType.SAMLauncher, "sam-launcher", "sam_launcher"),
       unit(UnitType.CoastalBattery, "coastal-battery", "coastal_battery"),
     ],

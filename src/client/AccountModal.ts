@@ -81,6 +81,7 @@ import {
 import { steamSDK } from "./SteamSDK";
 import { playerProfileUrl } from "./utilities/PlayerProfileUrl";
 import { currentPagePath, translateText } from "./Utils";
+import "./components/OfIcon";
 
 // Each login refusal says its own thing. Sharing one string was fine while
 // email_exists was the only recognised result; a player refused because their
@@ -1202,11 +1203,11 @@ export class AccountModal extends BaseModal {
           ${translateText(LOGIN_ERROR_KEYS[this.loginError])}
         </p>
         <button
-          class="text-red-200/60 hover:text-red-200 text-lg leading-none"
+          class="grid place-items-center text-red-200/60 hover:text-red-200"
           aria-label=${translateText("common.close")}
           @click=${() => (this.loginError = undefined)}
         >
-          &times;
+          <of-icon name="close" size="14"></of-icon>
         </button>
       </div>
     `;

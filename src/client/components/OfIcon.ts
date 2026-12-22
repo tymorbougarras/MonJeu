@@ -1,84 +1,110 @@
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { html, LitElement } from "lit";
 import { customElement, property } from "lit/decorators.js";
+import { onDaChange } from "../sovnation/Da";
+import { type UiIconName, uiIconUrl } from "../sovnation/DaIcons";
 
-interface IconFile {
-  file: string;
-  /** Drawn as an <img> to keep its colours; other icons take currentColor. */
-  multicolor?: boolean;
-  /** A 4:5 file whose art is its top square. */
-  crop?: boolean;
-}
+/** `ui` follows the art direction; `file` is the same drawing everywhere. */
+type IconSource = { ui: UiIconName } | { file: string };
 
 export const OF_ICONS = {
-  close: { file: "XIcon.svg", crop: true },
-  back: { file: "BackIconWhite.svg" },
-  check: { file: "CheckIconWhite.svg" },
-  focus: { file: "FocusIconWhite.svg" },
-  "chevron-right": { file: "ChevronRightIconWhite.svg" },
-  plus: { file: "PlusIconWhite.svg" },
-  minus: { file: "MinusIconWhite.svg" },
-  hourglass: { file: "HourglassIconWhite.svg" },
-  settings: { file: "SettingIconWhite.svg" },
-  graphics: { file: "MonitorIconWhite.svg" },
-  terrain: { file: "TreeIconWhite.svg" },
-  debug: { file: "BugIconWhite.svg" },
-  save: { file: "SaveIconWhite.svg" },
-  exit: { file: "ExitIconWhite.svg" },
-  share: { file: "ShareIconWhite.svg" },
-  land: { file: "ClaimIcon.svg" },
-  leaderboard: { file: "LeaderboardIconSolidWhite.svg" },
-  team: { file: "TeamIconSolidWhite.svg" },
-  "leaderboard-outline": { file: "LeaderboardIconRegularWhite.svg" },
-  "team-outline": { file: "TeamIconRegularWhite.svg" },
-  columns: { file: "ColumnsIconWhite.svg" },
-  clan: { file: "GuildIconWhite.svg" },
-  player: { file: "ProfileIcon.svg" },
-  "player-type": { file: "PlayerTypeIconWhite.svg" },
-  gold: { file: "GoldCoinIcon.svg", multicolor: true },
-  troops: { file: "SoldierIcon.svg" },
-  max: { file: "UpperLimitIcon.svg" },
-  traitor: { file: "TraitorIcon.svg" },
-  trade: { file: "TradingIconWhite.svg" },
-  embargo: { file: "StopIconWhite.svg" },
-  disconnected: { file: "DisconnectedIcon.svg" },
-  alliance: { file: "AllianceIconWhite.svg" },
-  "alliance-request": { file: "AllianceRequestWhiteIcon.svg" },
-  "break-alliance": { file: "TraitorIconWhite.svg" },
-  chat: { file: "ChatIconWhite.svg" },
-  emoji: { file: "EmojiIconWhite.svg" },
-  target: { file: "TargetIconWhite.svg" },
-  "donate-troops": { file: "DonateTroopIconWhite.svg" },
-  "donate-gold": { file: "DonateGoldIconWhite.svg" },
-  report: { file: "SirenIconWhite.svg" },
-  shield: { file: "ShieldIconWhite.svg" },
-  nation: { file: "CityIconWhite.svg" },
-  tribe: { file: "SwordIconWhite.svg" },
-  swap: { file: "SwapIconWhite.svg" },
-  sword: { file: "SwordIconWhite.svg" },
-  explosion: { file: "ExplosionIconWhite.svg" },
-  info: { file: "InfoIconRegularWhite.svg" },
-  warning: { file: "WarningIconWhite.svg" },
-  lock: { file: "LockIconWhite.svg" },
-  city: { file: "CityIconWhite.svg" },
-  factory: { file: "FactoryIconWhite.svg" },
-  port: { file: "PortIcon.svg" },
-  "missile-silo": { file: "MissileSiloIconWhite.svg" },
-  "sam-launcher": { file: "SamLauncherIconWhite.svg" },
-  warship: { file: "BattleshipIconWhite.svg" },
-  "trade-ship": { file: "TradeShipIconWhite.svg" },
-  boat: { file: "BoatIconWhite.svg" },
-  "atom-bomb": { file: "NukeIconWhite.svg" },
-  "hydrogen-bomb": { file: "MushroomCloudIconWhite.svg" },
-  mirv: { file: "MIRVIcon.svg" },
-  // SovNation (scripts/sovnation/icons_v2.py)
+  // The interface (scripts/sovnation/icons_ui.py): one drawing per style.
+  close: { ui: "close" },
+  back: { ui: "arrow-left" },
+  check: { ui: "check" },
+  focus: { ui: "focus" },
+  "chevron-right": { ui: "chevron-right" },
+  plus: { ui: "plus" },
+  minus: { ui: "minus" },
+  hourglass: { ui: "hourglass" },
+  settings: { ui: "settings" },
+  graphics: { ui: "monitor" },
+  terrain: { ui: "mountains" },
+  debug: { ui: "bug" },
+  save: { ui: "save" },
+  exit: { ui: "exit" },
+  share: { ui: "share" },
+  land: { ui: "flag" },
+  leaderboard: { ui: "ranking" },
+  team: { ui: "team" },
+  "leaderboard-outline": { ui: "ranking" },
+  "team-outline": { ui: "team" },
+  columns: { ui: "columns" },
+  clan: { ui: "clan" },
+  player: { ui: "player" },
+  "player-type": { ui: "ai" },
+  gold: { ui: "coins" },
+  max: { ui: "max" },
+  traitor: { ui: "traitor" },
+  trade: { ui: "trade" },
+  embargo: { ui: "embargo" },
+  disconnected: { ui: "disconnected" },
+  alliance: { ui: "alliance" },
+  "alliance-request": { ui: "alliance" },
+  "break-alliance": { ui: "break-alliance" },
+  chat: { ui: "chat" },
+  emoji: { ui: "emoji" },
+  target: { ui: "target" },
+  "donate-troops": { ui: "donate-troops" },
+  "donate-gold": { ui: "donate-gold" },
+  report: { ui: "report" },
+  shield: { ui: "shield" },
+  nation: { ui: "nation" },
+  tribe: { ui: "tribe" },
+  swap: { ui: "swap" },
+  sword: { ui: "sword" },
+  explosion: { ui: "fire" },
+  info: { ui: "info" },
+  warning: { ui: "warning" },
+  lock: { ui: "lock" },
+  "trade-ship": { ui: "trade-ship" },
+  "fleet-order": { ui: "compass" },
+  help: { ui: "help" },
+  file: { ui: "file" },
+  incognito: { ui: "incognito" },
+  learn: { ui: "learn" },
+  map: { ui: "map" },
+  gauge: { ui: "gauge" },
+  globe: { ui: "globe" },
+  crown: { ui: "crown" },
+  leaf: { ui: "leaf" },
+  book: { ui: "book" },
+  "chevron-down": { ui: "chevron-down" },
+  "chevron-up": { ui: "chevron-up" },
+  play: { ui: "play" },
+  pause: { ui: "pause" },
+  speed: { ui: "fast-forward" },
+  search: { ui: "search" },
+  medal: { ui: "medal" },
+  build: { ui: "build" },
+  replay: { ui: "replay" },
+  cycle: { ui: "cycle" },
+  clock: { ui: "clock" },
+  sun: { ui: "sun" },
+  moon: { ui: "moon" },
+  export: { ui: "export" },
+  fullscreen: { ui: "fullscreen" },
+  "fullscreen-exit": { ui: "fullscreen-exit" },
+  // Units, buildings and their menus (scripts/sovnation/icons_v2.py): the
+  // same silhouettes as on the map, in every style.
+  troops: { file: "sov/troops.svg" },
+  city: { file: "sov/city.svg" },
+  factory: { file: "sov/factory.svg" },
+  port: { file: "sov/port.svg" },
+  "missile-silo": { file: "sov/missile-silo.svg" },
+  "sam-launcher": { file: "sov/sam-launcher.svg" },
+  warship: { file: "sov/warship.svg" },
+  boat: { file: "sov/boat.svg" },
+  "atom-bomb": { file: "sov/atom-bomb.svg" },
+  "hydrogen-bomb": { file: "sov/hydrogen-bomb.svg" },
+  mirv: { file: "sov/mirv.svg" },
+  "defense-post": { file: "sov/defense-post.svg" },
   farm: { file: "sov/farm.svg" },
   airport: { file: "sov/airport.svg" },
   carrier: { file: "sov/carrier.svg" },
   submarine: { file: "sov/submarine.svg" },
   "coastal-battery": { file: "sov/coastal-battery.svg" },
   airlift: { file: "sov/airlift.svg" },
-  "fleet-order": { file: "sov/fleet-order.svg" },
   army: { file: "sov/army.svg" },
   "oil-well": { file: "sov/oil-well.svg" },
   "gas-field": { file: "sov/gas-field.svg" },
@@ -94,13 +120,17 @@ export const OF_ICONS = {
   "cat-forces": { file: "sov/cat-forces.svg" },
   "cat-nuclear": { file: "sov/cat-nuclear.svg" },
   "cat-resources": { file: "sov/cat-resources.svg" },
-} as const satisfies Record<string, IconFile>;
+} as const satisfies Record<string, IconSource>;
 
 export type OfIconName = keyof typeof OF_ICONS;
 
 /**
  * One of the game's icons, painted in the current text colour. Decorative
  * only: the control around it carries the accessible name.
+ *
+ * The element is a square box the icon always fills, so whatever centres the
+ * box centres the icon. `size` sets that box; a stylesheet that wants another
+ * size sets the element's width and height, and the icon follows.
  */
 @customElement("of-icon")
 export class OfIcon extends LitElement {
@@ -110,44 +140,41 @@ export class OfIcon extends LitElement {
   @property({ type: Number })
   size: number = 16;
 
+  private stopDa?: () => void;
+
   createRenderRoot() {
     return this;
   }
 
-  /**
-   * SovNation draws every icon larger than asked, never under 20px: the
-   * pixel icons must read at a glance.
-   */
+  connectedCallback(): void {
+    super.connectedCallback();
+    this.stopDa = onDaChange(() => this.requestUpdate());
+  }
+
+  disconnectedCallback(): void {
+    this.stopDa?.();
+    super.disconnectedCallback();
+  }
+
+  /** SovNation draws icons larger than asked, never under 16px. */
   private get px(): number {
-    return Math.max(20, Math.round(this.size * 1.4));
+    return Math.max(16, Math.round(this.size * 1.25));
   }
 
   render() {
-    const px = this.px;
-    const icon: IconFile | undefined = OF_ICONS[this.name];
+    const icon: IconSource | undefined = OF_ICONS[this.name];
     if (icon === undefined) {
       return html``;
     }
-    const src = assetUrl(`images/${icon.file}`);
-    if (icon.multicolor) {
-      return html`<img
-        src=${src}
-        width=${px}
-        height=${px}
-        alt=""
-        aria-hidden="true"
-        draggable="false"
-        class="block"
-      />`;
-    }
-    // The mask uses the file's alpha, so its fill colour does not matter. A
-    // cropped file is sized to the box's width, so what is under its top
-    // square falls below the box.
-    const mask = `url('${src}') ${icon.crop ? "top / 100% 125%" : "center / contain"} no-repeat`;
+    this.style.setProperty("--of-icon", `${this.px}px`);
+    const src =
+      "ui" in icon ? uiIconUrl(icon.ui) : assetUrl(`images/${icon.file}`);
+    // The mask uses the file's alpha, so its fill colour does not matter.
+    const mask = `url('${src}') center / contain no-repeat`;
     return html`<span
       aria-hidden="true"
-      class="block bg-current"
-      style="width:${px}px; height:${px}px; mask:${mask}; -webkit-mask:${mask};"
+      class="block size-full bg-current"
+      style="mask:${mask}; -webkit-mask:${mask};"
     ></span>`;
   }
 }

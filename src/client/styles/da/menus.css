@@ -299,10 +299,17 @@ setting-keybind > div {
   border-radius: var(--da-radius-ctl);
   box-shadow: inset 0 0 0 1px var(--da-line);
 }
+/* The icon over its word: the four labels have very different lengths. */
 .sn-daynight-key {
   flex: 1;
-  min-height: 36px;
-  padding: 0 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 56px;
+  padding: 6px 8px;
+  line-height: 1.2;
   font-size: 14px;
   font-weight: 700;
   color: var(--da-sub);
@@ -318,9 +325,6 @@ setting-keybind > div {
   color: var(--da-sel-ink);
   background: var(--da-sel-bg);
   box-shadow: var(--da-sel-shadow);
-}
-.sn-daynight-glyph {
-  margin-right: 6px;
 }
 
 /* ------------------------------------------------------ starting a game */

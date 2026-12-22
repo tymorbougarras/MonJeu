@@ -1,6 +1,7 @@
 import { GameType } from "@sovnation/engine-api/game/GameTypes";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { describe, expect, it, vi } from "vitest";
+import type { OfIcon } from "../../src/client/components/OfIcon";
 import { gamePortal } from "../../src/client/GamePortal";
 import "../../src/client/hud/layers/GameRightSidebar";
 import type { GameRightSidebar } from "../../src/client/hud/layers/GameRightSidebar";
@@ -34,15 +35,15 @@ async function mount(resumedFromSave: boolean) {
 }
 
 const pauseButton = (el: TestSidebar) =>
-  el.renderRoot.querySelector<HTMLImageElement>(
-    'img[src*="PlayIconWhite"], img[src*="PauseIconWhite"]',
+  el.renderRoot.querySelector<OfIcon>(
+    'of-icon[name="play"], of-icon[name="pause"]',
   )!;
 
 describe("GameRightSidebar on a resumed save", () => {
   it("shows Play, since LocalServer opens the game paused", async () => {
     vi.spyOn(gamePortal, "gameplayStart").mockImplementation(async () => {});
     const el = await mount(true);
-    expect(pauseButton(el).src).toContain("PlayIconWhite");
+    expect(pauseButton(el).name).toBe("play");
 
     const intents: boolean[] = [];
     el.eventBus.on(PauseGameIntentEvent, (e) => intents.push(e.paused));
@@ -52,6 +53,6 @@ describe("GameRightSidebar on a resumed save", () => {
 
   it("shows Pause in a new game", async () => {
     const el = await mount(false);
-    expect(pauseButton(el).src).toContain("PauseIconWhite");
+    expect(pauseButton(el).name).toBe("pause");
   });
 });

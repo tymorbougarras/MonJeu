@@ -122,10 +122,10 @@ describe("GameRightSidebar share button", () => {
   }
 
   function getShareButton(el: TestSidebar): HTMLElement | null {
-    const img = el.renderRoot.querySelector<HTMLImageElement>(
-      'img[src*="ShareIconWhite"]',
+    return (
+      el.renderRoot.querySelector('of-icon[name="share"]')?.parentElement ??
+      null
     );
-    return img ? (img.parentElement as HTMLElement) : null;
   }
 
   it("renders a 20x20 share button between settings and exit in multiplayer games", async () => {
@@ -138,12 +138,9 @@ describe("GameRightSidebar share button", () => {
     expect(shareBtn?.getAttribute("title")).toBe("Share Link");
     expect(shareBtn?.getAttribute("aria-label")).toBe("Share Link");
 
-    const img = shareBtn?.querySelector("img");
-    expect(img).not.toBeNull();
-    expect(img?.getAttribute("alt")).toBe("");
-    expect(img?.getAttribute("aria-hidden")).toBe("true");
-    expect(img?.getAttribute("width")).toBe("20");
-    expect(img?.getAttribute("height")).toBe("20");
+    const icon = shareBtn?.querySelector<HTMLElement>("of-icon");
+    expect(icon?.style.getPropertyValue("--of-icon")).toBe("20px");
+    expect(icon?.firstElementChild?.getAttribute("aria-hidden")).toBe("true");
 
     // Verify ordering: settings button -> share button -> exit button
     const container = el.renderRoot.querySelector("aside");
@@ -152,15 +149,15 @@ describe("GameRightSidebar share button", () => {
       container!.querySelectorAll<HTMLElement>(".cursor-pointer"),
     );
     const settingsIdx = buttons.findIndex((b) =>
-      b.querySelector('img[src*="SettingIconWhite"]'),
+      b.querySelector('of-icon[name="settings"]'),
     );
     const shareIdx = buttons.findIndex(
       (b) =>
         b.tagName.toLowerCase() === "button" &&
-        b.querySelector('img[src*="ShareIconWhite"]'),
+        b.querySelector('of-icon[name="share"]'),
     );
     const exitIdx = buttons.findIndex((b) =>
-      b.querySelector('img[src*="ExitIconWhite"]'),
+      b.querySelector('of-icon[name="exit"]'),
     );
 
     expect(settingsIdx).toBeGreaterThanOrEqual(0);

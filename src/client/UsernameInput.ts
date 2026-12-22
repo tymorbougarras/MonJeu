@@ -2,11 +2,10 @@ import { UserMeResponse } from "@sovnation/shared/ApiSchemas";
 import { sanitizeClanTag } from "@sovnation/shared/SharedUtil";
 import { html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import { unsafeSVG } from "lit/directives/unsafe-svg.js";
-import maskIcon from "../../resources/images/MaskIcon.svg?raw";
 import { translateText } from "../client/Utils";
 import { getUserMe, invalidateUserMe } from "./Api";
 import { checkClanTagOwnership } from "./ClanApi";
+import "./components/OfIcon";
 import { verifiedBadge } from "./components/ui/VerifiedBadge";
 import { fetchCosmetics } from "./Cosmetics";
 import { gamePortal } from "./GamePortal";
@@ -1073,7 +1072,7 @@ export class UsernameInput extends LitElement {
           }
         }}
       >
-        ✕
+        <of-icon name="close" size="14"></of-icon>
       </button>
     </div>`;
   }
@@ -1306,10 +1305,10 @@ export class UsernameInput extends LitElement {
           >${this.anonymizedName}</span
         >
         <span
-          class="w-5 h-5 sm:w-6 sm:h-6 shrink-0 text-aquarius"
+          class="grid place-items-center shrink-0 text-aquarius"
           aria-hidden="true"
         >
-          ${unsafeSVG(maskIcon)}
+          <of-icon name="incognito" size="18"></of-icon>
         </span>
       </div>
     `;
@@ -1373,7 +1372,9 @@ export class UsernameInput extends LitElement {
         aria-label=${translateText("username.random_name_label")}
         @click=${this.handleRandomNameToggle}
       >
-        <span class="w-6 h-6" aria-hidden="true"> ${unsafeSVG(maskIcon)} </span>
+        <span class="grid place-items-center" aria-hidden="true">
+          <of-icon name="incognito" size="18"></of-icon>
+        </span>
       </button>
     `;
   }

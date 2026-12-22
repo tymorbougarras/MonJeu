@@ -1,4 +1,3 @@
-import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { EventBus } from "@sovnation/shared/EventBus";
 import {
   ReportReason,
@@ -10,7 +9,6 @@ import { SendPlayerReportEvent } from "../../Transport";
 import { translateText } from "../../Utils";
 import { PlayerView } from "../../view";
 import { HUD_ICON_BUTTON } from "../HudModal";
-const reportIcon = assetUrl("images/SirenIconWhite.svg");
 
 // Picks a reason and files a report against `target` with the game server,
 // which forwards it to the API with the archived game (see
@@ -88,12 +86,7 @@ export class PlayerReportModal extends LitElement {
           >
             <div class="mb-3 flex items-center justify-between relative">
               <div class="flex items-center gap-2">
-                <img
-                  src=${reportIcon}
-                  alt=""
-                  aria-hidden="true"
-                  class="h-5 w-5"
-                />
+                <of-icon name="report" size="16"></of-icon>
                 <h2
                   id="report-title"
                   class="text-lg font-semibold tracking-tight text-zinc-100"

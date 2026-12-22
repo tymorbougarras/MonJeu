@@ -1,6 +1,7 @@
 import { html, LitElement, render as litRender } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { translateText } from "../Utils";
+import "./OfIcon";
 
 /**
  * A reusable inline confirmation / acknowledgement dialog.
@@ -97,7 +98,7 @@ export class ConfirmDialog extends LitElement {
                   @click=${() => this.handleCancel()}
                   class="absolute top-3 right-3 flex h-8 w-8 items-center justify-center rounded-lg text-xl leading-none text-white/50 hover:bg-white/10 hover:text-white transition-all"
                 >
-                  ×
+                  <of-icon name="close" size="14"></of-icon>
                 </button>`
               : ""
           }

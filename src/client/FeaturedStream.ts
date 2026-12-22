@@ -6,6 +6,7 @@ import { isDesktopShell } from "./DesktopShell";
 import { gamePortal } from "./GamePortal";
 import { broadcastKey, streamsFeed, watchUrl } from "./StreamsFeed";
 import { translateText } from "./Utils";
+import "./components/OfIcon";
 
 // Homepage "featured stream" panel: embeds a Twitch channel and shows ONLY while it is
 // actually live, then hides. Data comes from the shared streams feed (GET /streams.json,
@@ -532,7 +533,7 @@ export class FeaturedStream extends LitElement {
               aria-label=${translateText("common.close")}
               @click=${this.onClose}
             >
-              ✕
+              <of-icon name="close" size="14"></of-icon>
             </button>
             <button
               class="px-1 text-lg leading-none text-white/70 hover:text-white"

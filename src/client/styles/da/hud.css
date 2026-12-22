@@ -371,6 +371,10 @@ onboarding-overlay {
     z-index: 150 !important;
     zoom: var(--hud-scale, 1);
   }
+  /* Glass lets it show through the list: it waits for the list to close. */
+  body.in-game:has(.sov-build.is-open) game-health-indicators {
+    visibility: hidden;
+  }
   body.in-game game-health-indicators {
     --gh-tip-top: 42px;
     --gh-tip-bottom: auto;
@@ -788,10 +792,6 @@ body.in-game game-right-sidebar aside > button:hover {
 }
 body.in-game game-right-sidebar aside > button:active {
   transform: var(--da-press);
-}
-body.in-game game-right-sidebar img.da-mask-img {
-  width: 18px;
-  height: 18px;
 }
 /* Its name under the picture. */
 body.in-game game-right-sidebar aside > button.sov-top-btn {
@@ -1885,13 +1885,19 @@ body.in-game .sov-fly-list [data-unit-count] {
   background: var(--da-acc) !important;
   border-radius: 9px;
 }
+/* The lock answers the key's badge, in the opposite corner. */
 body.in-game .sov-fly-list [data-unit-lock] {
   position: absolute;
   right: -5px;
   bottom: -5px;
-  width: 14px !important;
-  height: 14px !important;
+  box-sizing: border-box;
+  width: 18px !important;
+  height: 18px !important;
+  padding: 3px;
   color: var(--da-sub);
+  background: linear-gradient(var(--da-key-bg) 0 100%) var(--da-surface-color);
+  box-shadow: inset 0 0 0 1px var(--da-key-line);
+  border-radius: calc(var(--da-radius-key) - 1px);
 }
 body.in-game .sov-fly-list .unit-display-name {
   position: relative;
@@ -2170,10 +2176,17 @@ body.in-game unit-display [data-unit-count][data-empty] {
   }
 }
 
+/* Gold is gold wherever its icon shows, except on a selected tile, whose ink
+   is its own. */
+body.in-game of-icon[name="gold"] {
+  color: var(--da-gold-ink);
+}
+body.in-game [aria-pressed="true"] of-icon[name="gold"] {
+  color: inherit;
+}
 body.in-game .sov-fly-close of-icon {
-  width: 11px !important;
-  height: 11px !important;
-  opacity: 0.75;
+  width: 16px !important;
+  height: 16px !important;
 }
 
 /* Short of room, the army buttons keep their icon and key only. */

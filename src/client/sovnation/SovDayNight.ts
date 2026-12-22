@@ -1,5 +1,7 @@
 import { LitElement, html } from "lit";
 import { customElement, state } from "lit/decorators.js";
+import "../components/OfIcon";
+import type { OfIconName } from "../components/OfIcon";
 import {
   DAY_NIGHT_MODES,
   type DayNightMode,
@@ -8,15 +10,15 @@ import {
 } from "../render/gl/utils/SunPosition";
 import { translateText } from "../Utils";
 
-const GLYPH: Record<DayNightMode, string> = {
-  cycle: "◐",
-  real: "●",
-  day: "☀",
-  night: "☾",
+const ICON: Record<DayNightMode, OfIconName> = {
+  cycle: "cycle",
+  real: "clock",
+  day: "sun",
+  night: "moon",
 };
 
 /**
- * The day/night picker: four pixel keys (moving cycle, real time, always
+ * The day/night picker: four keys (moving cycle, real time, always
  * day, always night). The map's renderer follows the choice at once.
  */
 @customElement("sov-day-night")
@@ -53,10 +55,8 @@ export class SovDayNight extends LitElement {
                 aria-checked=${this.mode === m ? "true" : "false"}
                 @click=${() => this.pick(m)}
               >
-                <span class="sn-daynight-glyph" aria-hidden="true"
-                  >${GLYPH[m]}</span
-                >
-                ${translateText(`sovnation.day_night_${m}`)}
+                <of-icon name=${ICON[m]} size="16"></of-icon>
+                <span>${translateText(`sovnation.day_night_${m}`)}</span>
               </button>
             `,
           )}

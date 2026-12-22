@@ -158,8 +158,13 @@
 }
 
 @layer components {
+  /* The box is the icon's size (OfIcon.ts); a rule that sizes an icon sizes
+     this box, and the drawing fills it. */
   of-icon {
-    display: inline-flex;
+    display: inline-block;
     flex: none;
+    width: var(--of-icon, 20px);
+    height: var(--of-icon, 20px);
+    vertical-align: middle;
   }
 }

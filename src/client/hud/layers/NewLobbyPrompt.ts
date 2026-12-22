@@ -7,6 +7,7 @@ import { Controller } from "../../Controller";
 import { gamePortal } from "../../GamePortal";
 import { NewLobbyEvent } from "../../Transport";
 import { GameView } from "../../view";
+import "../../components/OfIcon";
 
 // Shown to non-host players when the host reuses the private lobby for another
 // game. It reacts to NewLobbyEvent (fired when the server broadcasts the
@@ -93,11 +94,11 @@ export class NewLobbyPrompt extends LitElement implements Controller {
           @click=${this._handleJoin}
         ></o-button>
         <button
-          class="text-white/70 hover:text-white text-xl leading-none px-1"
+          class="grid place-items-center text-white/70 hover:text-white p-1"
           aria-label=${translateText("new_lobby_prompt.dismiss")}
           @click=${this._handleDismiss}
         >
-          ✕
+          <of-icon name="close" size="14"></of-icon>
         </button>
       </div>
     `;

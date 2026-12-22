@@ -12,6 +12,7 @@ import { translateText } from "../Utils";
 import "./CosmeticCard";
 import { cosmeticTypeLabel } from "./CosmeticPresentation";
 import { isPreviewableCosmetic } from "./CosmeticPreviewBubble";
+import "./OfIcon";
 
 /**
  * Shows everything in a cosmetic bundle: the store card for each resolved item
@@ -108,7 +109,7 @@ export class PackContentsDialog extends LitElement {
           @click=${() => this.close()}
           class="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-lg text-xl leading-none text-white/50 transition-all hover:bg-white/10 hover:text-white"
         >
-          ×
+          <of-icon name="close" size="14"></of-icon>
         </button>
         <h2 class="mb-1 pr-8 text-lg font-bold text-white">
           ${pack.displayName}

@@ -15,6 +15,7 @@ import {
   cosmeticRarityLabel,
 } from "./CosmeticPresentation";
 import type { CosmeticRenderCanvas } from "./cosmetics/CosmeticRenderCanvas";
+import "./OfIcon";
 
 const TEAM_COLORS = [
   { name: "Red", hex: "#eb3333" },
@@ -381,7 +382,7 @@ export class CosmeticPreviewModal extends LitElement {
               class="flex h-8 w-8 items-center justify-center rounded-full bg-white/5 text-white/70 hover:bg-white/15 hover:text-white transition-colors"
               @click=${() => this.close()}
             >
-              ✕
+              <of-icon name="close" size="14"></of-icon>
             </button>
           </div>
         </div>

@@ -82,7 +82,7 @@ export class SovHome extends LitElement {
       data-resume-game
       @click=${this.resume}
     >
-      ${daIcon("hourglass", 18)}
+      ${daIcon("replay", 22)}
       <span class="da-play-text">
         <b>${translateText("sovnation.home.resume")}</b>
         <span
@@ -120,7 +120,7 @@ export class SovHome extends LitElement {
 
   private emblem() {
     return html`<div class="da-emblem" aria-hidden="true">
-      ${this.da === "crise" ? daIcon("target", 30) : DA_GLOBE}
+      ${this.da === "crise" ? daIcon("focus", 36) : DA_GLOBE}
     </div>`;
   }
 
@@ -175,11 +175,11 @@ export class SovHome extends LitElement {
               })}</span
             >
             <span class="da-chip"
-              >${daIcon("hourglass", 15)}
+              >${daIcon("hourglass", 16)}
               ${translateText("sovnation.home.chip_length")}</span
             >
             <span class="da-chip"
-              >${daIcon("target", 15)}
+              >${daIcon("target", 16)}
               ${translateText("sovnation.home.chip_goal")}</span
             >
           </div>
@@ -195,12 +195,12 @@ export class SovHome extends LitElement {
 
           ${this.renderResume()}
           <button type="button" class="da-play" @click=${this.solo}>
-            <span class="da-play-icon">${daIcon("play", 22)}</span>
+            <span class="da-play-icon">${daIcon("play", 24)}</span>
             <span class="da-play-text">
               <b>${translateText("sovnation.play_solo")}</b>
               <span>${translateText("sovnation.solo_kicker")}</span>
             </span>
-            ${daIcon("chevron", 18)}
+            ${daIcon("chevron-right", 18)}
           </button>
 
           <div
@@ -222,13 +222,13 @@ export class SovHome extends LitElement {
               ?disabled=${soloOnly}
               @click=${this.join}
             >
-              ${daIcon("plus", 18)}
+              ${daIcon("enter", 20)}
               ${translateText("sovnation.home.join_short")} ${soon}
             </button>
           </div>
 
           <button type="button" class="da-home-tuto" @click=${this.tutorial}>
-            ${daIcon("info", 16)} ${translateText("sovnation.home.learn")}
+            ${daIcon("learn", 20)} ${translateText("sovnation.home.learn")}
           </button>
         </div>
       </section>

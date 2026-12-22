@@ -114,6 +114,7 @@ import "./ReplayStatus";
 import type { Preparing } from "./ReplayStatus";
 import { replayStore } from "./ReplayStore";
 import { ReplayTerrain } from "./ReplayTerrain";
+import "../components/OfIcon";
 
 const WHEEL_ZOOM = 1.0015;
 // The viewer draws the player table only. One array, so that its column
@@ -1255,11 +1256,11 @@ export class ReplayViewer extends LitElement {
           ></o-button>
         </div>
         <button
-          class="px-1 text-lg leading-none text-white/60 hover:text-white cursor-pointer"
+          class="grid place-items-center px-1 text-white/60 hover:text-white cursor-pointer"
           aria-label=${translateText("common.close")}
           @click=${() => (this.stoppedEarly = "")}
         >
-          ×
+          <of-icon name="close" size="13"></of-icon>
         </button>
       </div>
     `;
@@ -1275,11 +1276,11 @@ export class ReplayViewer extends LitElement {
           ${translateText("replay_viewer.unverified")}
         </p>
         <button
-          class="px-1 text-lg leading-none text-white/60 hover:text-white cursor-pointer"
+          class="grid place-items-center px-1 text-white/60 hover:text-white cursor-pointer"
           aria-label=${translateText("common.close")}
           @click=${() => (this.unverifiedNotice = false)}
         >
-          ×
+          <of-icon name="close" size="13"></of-icon>
         </button>
       </div>
     `;
