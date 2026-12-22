@@ -54,6 +54,7 @@ import {
 import { launchTile, shipSeed } from "./utils/NavalFormation";
 import {
   berthAt,
+  farthestFrom,
   firstWaterClearOf,
   isNarrowWater,
   roadsteadOff,
@@ -2076,6 +2077,7 @@ export class WarshipExecution implements Execution {
   private nextPatrolTile(): TileRef | undefined {
     const patrolTile = this.station();
     const behind = this.astern();
+    let river = false;
     if (patrolTile !== undefined) {
       if (patrolTile === this.iceGoal) {
         const here = this.warship.tile();
@@ -2099,17 +2101,19 @@ export class WarshipExecution implements Execution {
         this.stayOnThisSide();
         return this.warship.targetTile();
       }
-      const next = this.circuitTile(patrolTile, behind);
-      if (next !== null) return next;
+      if (!isNarrowWater(this.mg, patrolTile)) {
+        const next = this.circuitTile(patrolTile, behind);
+        if (next !== null) return next;
+      } else {
+        river = true;
+      }
     }
-    const first = this.randomTile(
-      patrolTile !== undefined && isNarrowWater(this.mg, patrolTile),
-    );
+    const first = this.randomTile(river);
     if (first === undefined || patrolTile === undefined) return first;
     const here = this.warship.tile();
     const component = this.mg.getWaterComponent(here);
     const reach = Math.floor(this.mg.config().warshipPatrolRange() / 2);
-    const narrow = this.mg.manhattanDist(here, first) < NARROW_LEG;
+    const narrow = river || this.mg.manhattanDist(here, first) < NARROW_LEG;
     const draws = narrow ? NARROW_PATROL_DRAWS : PATROL_DRAWS;
     const choices = this.crossesGuns(first) ? [] : [first];
     // Not under way yet, any point will do.
@@ -2130,7 +2134,11 @@ export class WarshipExecution implements Execution {
     // Back to its station rather than under the guns of a coast.
     if (choices.length === 0) return patrolTile;
     if (behind === null) return choices[0];
-    const next = steadiestCourse(this.mg, here, behind, choices);
+    // A river has no way round: it goes up to one end of its beat, then down
+    // to the other, rather than turn back every few tiles.
+    const next = river
+      ? farthestFrom(this.mg, behind, choices)
+      : steadiestCourse(this.mg, here, behind, choices);
     // Keep clear of sister ships, so a squadron spreads over its zone.
     return choices[0] === first && this.crowded(next) ? first : next;
   }

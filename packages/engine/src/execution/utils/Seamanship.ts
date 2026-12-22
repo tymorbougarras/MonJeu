@@ -48,6 +48,24 @@ export function steadiestCourse(
   return best;
 }
 
+/** Of `choices`, the one farthest from `from`. Ties go to the first. */
+export function farthestFrom(
+  mg: Game,
+  from: TileRef,
+  choices: readonly TileRef[],
+): TileRef {
+  let best = choices[0];
+  let bestDist = -1;
+  for (const tile of choices) {
+    const dist = mg.euclideanDistSquared(from, tile);
+    if (dist > bestDist) {
+      best = tile;
+      bestDist = dist;
+    }
+  }
+  return best;
+}
+
 /**
  * Where a ship lies at `port`: water of its own within `radius` tiles, so
  * that ships at the same port lie side by side. The same ship always finds

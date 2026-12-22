@@ -314,6 +314,42 @@ describe("warships hold their course", () => {
     for (const t of wake) expect(nearby(t, station, 52)).toBe(true);
   });
 
+  test("on a winding river it goes from one end of its beat to the other", () => {
+    // It bends every ten tiles: no straight way to anywhere.
+    const bank = (x: number) => 380 + 2 * Math.abs(((x - 900) % 20) - 10);
+    const river: TileRef[] = [];
+    for (let x = 945; x < 995; x++) {
+      for (let k = 0; k < 3; k++) river.push(at(x, bank(x) + k));
+    }
+    expect(river.every((t) => game.isLand(t))).toBe(true);
+    game.setTerrain(
+      river,
+      river.map(() => 5),
+    );
+    game.endTerrainEdit();
+    executeTicks(game, 30);
+    const station = at(970, bank(970) + 1);
+    expect(isNarrowWater(game, station)).toBe(true);
+    const w = warship(me, station);
+    const wake = sail(w, 1200);
+    // How far it sails between two turns, upstream or downstream.
+    let turns = 0;
+    let end = game.x(wake[0]);
+    let heading = 0;
+    for (const x of wake.map((t) => game.x(t))) {
+      if ((x - end) * heading >= 0) {
+        if (x !== end) heading = Math.sign(x - end);
+        end = x;
+      } else if (Math.abs(x - end) > 3) {
+        turns++;
+        heading = -heading;
+        end = x;
+      }
+    }
+    expect(wake.length).toBeGreaterThan(1000);
+    expect(turns).toBeLessThan(12);
+  });
+
   test("its patrol goes on the same after a save", async () => {
     const w = warship(me, at(720, 340));
     executeTicks(game, 180);
