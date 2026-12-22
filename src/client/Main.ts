@@ -109,7 +109,11 @@ import "./LangSelector";
 import { LangSelector } from "./LangSelector";
 import { initLayout } from "./Layout";
 import { loadModal, prefetchModals, whenModalLoaded } from "./LazyModals";
-import { leaveWarningArmed } from "./LeaveWarning";
+import {
+  leaveQuestionKey,
+  leaveWarningArmed,
+  saveBeforeLeaving,
+} from "./LeaveWarning";
 import {
   SendKickPlayerIntentEvent,
   SendToggleGameStartTimer,
@@ -1374,11 +1378,11 @@ class Client {
       onJoinChanged();
     };
 
-    const leaveGame = () => {
-      void gamePortal.gameplayStop().then(() => {
-        // redirect to the home page
-        exitGame();
-      });
+    const leaveGame = async () => {
+      await saveBeforeLeaving();
+      await gamePortal.gameplayStop();
+      // redirect to the home page
+      exitGame();
     };
 
     const onPopState = () => {
@@ -1413,17 +1417,17 @@ class Client {
           // We can't block navigation on an async confirmation, so restore the
           // history entry immediately and only leave once the player confirms.
           history.pushState(null, "", this.currentUrl);
-          void showInGameConfirm(
-            translateText("help_modal.exit_confirmation"),
-          ).then((isConfirmed) => {
-            if (isConfirmed) leaveGame();
-          });
+          void showInGameConfirm(translateText(leaveQuestionKey())).then(
+            (isConfirmed) => {
+              if (isConfirmed) void leaveGame();
+            },
+          );
           return;
         }
 
         console.info("Player is not active, leave the game immediately");
 
-        leaveGame();
+        void leaveGame();
       } else {
         console.info("Game not active, handle hash update");
 

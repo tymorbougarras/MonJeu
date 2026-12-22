@@ -3831,6 +3831,7 @@
     "day_night_real": "Temps réel",
     "day_night_real_desc": "Le soleil là où il est vraiment en ce moment.",
     "join_game": "Rejoindre une partie",
+    "leave_saved": "Quitter la partie ? Elle est sauvegardée : vous pourrez la reprendre depuis l'accueil.",
     "map_earth": "Terre",
     "map_earth_desc": "La Terre entière en haute définition, avec ses îles, ses détroits et ses fleuves. Carte de Patrick Plays Badly.",
     "multiplayer": "Entre amis",

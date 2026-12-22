@@ -4481,6 +4481,7 @@
       "send_attack": "Send to attack",
       "traitor_for": "Traitor · {time}"
     },
+    "leave_saved": "Exit the game? It is saved: you can resume it from the home page.",
     "map_earth": "Earth",
     "map_earth_desc": "The whole Earth in high detail, with its islands, straits and rivers. Map by Patrick Plays Badly.",
     "my_color": "My color",
