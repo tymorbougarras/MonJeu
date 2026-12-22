@@ -258,15 +258,6 @@ const COMMON = {
     ages: [[Age.Grown, [one("beach"), some(["@tree"], 1, 3)]]],
   },
   lighthouse: { where: "coast", ages: settled(one("lighthouse")) },
-  dolphins: {
-    where: "sea",
-    lat: [-48, 48],
-    ages: wild({ put: ["dolphins"], within: 10, wet: true, rare: true }),
-  },
-  whale: {
-    where: "deep",
-    ages: wild({ put: ["whale"], within: 10, wet: true, rare: true }),
-  },
   iceberg: {
     where: "deep",
     lat: [61, 90],
@@ -659,7 +650,7 @@ export const SHORE: readonly KindName[] = [
   "beach",
   "lighthouse",
 ];
-export const WATERS: readonly KindName[] = ["dolphins", "whale", "iceberg"];
+export const WATERS: readonly KindName[] = ["iceberg"];
 
 export interface Deck {
   /** What only lives here; drawn as often as what is shared. */
