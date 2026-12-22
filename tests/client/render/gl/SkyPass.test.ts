@@ -75,6 +75,25 @@ describe("SkyPass", () => {
     expect(pass.inView()).toEqual({ rain: 0, snow: 0, storm: 0, lean: 0 });
   });
 
+  it("shows what the test panel calls up, on any PC and in a paused game", () => {
+    pass.setLevel("least");
+    const clock = vi.spyOn(performance, "now").mockReturnValue(50_000);
+    pass.prepare(view, second, CALENDAR, DAY);
+    pass.call("rain", (view.minX + view.maxX) / 2, view.minY + 100);
+    clock.mockReturnValue(60_000);
+    pass.prepare(view, second, CALENDAR, DAY);
+    draw();
+    expect(pass.inView()?.rain).toBeGreaterThan(0.05);
+    expect(pass.inView()?.storm).toBe(0);
+    clock.mockReturnValue(100_000);
+    pass.prepare(view, second, CALENDAR, DAY);
+    expect(pass.inView()).toBeNull();
+    pass.setLevel("full");
+    pass.prepare(view, second, CALENDAR, DAY);
+    expect(pass.inView()?.storm).toBeGreaterThan(0.05);
+    clock.mockRestore();
+  });
+
   it("has no sky at all with reduced motion, on a small PC or hidden", () => {
     pass.setLevel("least");
     pass.prepare(view, second, CALENDAR, DAY);

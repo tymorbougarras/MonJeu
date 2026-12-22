@@ -22,6 +22,12 @@ describe("TileMarks", () => {
     marks.set(31, false);
     expect(marks.has(31)).toBe(false);
     expect(marks.has(32)).toBe(true);
+    // The last one gone: as new, and ready for more.
+    for (const t of tiles) marks.set(t, false);
+    expect(marks).toEqual(new TileMarks(4120 * 2060));
+    marks.set(1024, true);
+    expect(marks.has(1024)).toBe(true);
+    expect(marks.has(0)).toBe(false);
   });
 });
 

@@ -1194,6 +1194,7 @@ export class GameImpl implements Game {
       landTaken(this, owner, previousOwner, tile);
       previousOwner._lastTileChange = this._ticks;
       previousOwner._tileChangeVersion++;
+      previousOwner._mayBeUnsettled = true;
       previousOwner._tiles.delete(tile);
       previousOwner._borderTiles.delete(tile);
     }
@@ -1222,6 +1223,7 @@ export class GameImpl implements Game {
     const previousOwner = this.owner(tile) as PlayerImpl;
     previousOwner._lastTileChange = this._ticks;
     previousOwner._tileChangeVersion++;
+    previousOwner._mayBeUnsettled = true;
     previousOwner._tiles.delete(tile);
     previousOwner._borderTiles.delete(tile);
 

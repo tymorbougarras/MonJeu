@@ -207,6 +207,12 @@ export class PlayerImpl implements Player {
   /** Bumped on every change that can alter a per-type answer over _units: add, remove, ownership
    *  transfer, level-up, construction toggle (see UnitImpl). Keys the memos below. */
   public _myUnitsVersion = 0;
+  /**
+   * Whether a structure may stand on land that is not its owner's: it lost
+   * land, or won or built a structure. Not saved: a restored game looks once
+   * more, and finds nothing.
+   */
+  public _mayBeUnsettled = true;
   private unitsByType = new Map<UnitType, Unit[]>();
   private unitsByTypeVersion = -1;
   private myUnitCountMemo = new Map<
@@ -1640,6 +1646,7 @@ export class PlayerImpl implements Player {
     );
     this._units.push(b);
     this._myUnitsVersion++;
+    if (Structures.has(type)) this._mayBeUnsettled = true;
     if (!free && ACTS_OF_WAR.has(type)) this.noteActOfWar(b);
     this.recordUnitConstructed(type);
     this.removeGold(cost);
@@ -2172,6 +2179,12 @@ export class PlayerImpl implements Player {
     return this._tileChangeVersion;
   }
 
+  takeUnsettled(): boolean {
+    const unsettled = this._mayBeUnsettled;
+    this._mayBeUnsettled = false;
+    return unsettled;
+  }
+
   lastTileChange(): Tick {
     return this._lastTileChange;
   }
@@ -2405,6 +2418,7 @@ export class PlayerImpl implements Player {
     this._team = s.team;
     this._lastTileChange = s.lastTileChange;
     this._tileChangeVersion = s.tileChangeVersion;
+    this._mayBeUnsettled = true;
     this._pseudo_random = r.random(s.random);
     this._gold = s.gold;
     this._troops = s.troops;
