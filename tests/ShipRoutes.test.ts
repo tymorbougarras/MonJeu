@@ -7,6 +7,7 @@ import {
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { CARRIER_MAX_HEALTH } from "@sovnation/engine-lib/game/Balance";
 import { COASTAL_STRIP_WIDTH } from "@sovnation/engine-lib/game/CoastalBattery";
+import { GameMapImpl } from "@sovnation/engine-lib/game/GameMapImpl";
 import { AircraftCarrierExecution } from "@sovnation/engine/execution/air/AircraftCarrierExecution";
 import { Flight } from "@sovnation/engine/execution/air/AirRules";
 import { CoastalBatteryExecution } from "@sovnation/engine/execution/CoastalBatteryExecution";
@@ -21,6 +22,7 @@ import { WarshipExecution } from "@sovnation/engine/execution/WarshipExecution";
 import { underCoastalGuns } from "@sovnation/engine/game/CoastalToll";
 import { Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { PathFinding } from "@sovnation/engine/pathfinding/PathFinder";
+import { OpenWaterTransformer } from "@sovnation/engine/pathfinding/transformers/OpenWaterTransformer";
 import { holdCoast } from "./util/Coast";
 import { setup } from "./util/Setup";
 import { roundTrip } from "./util/Snapshot";
@@ -151,6 +153,31 @@ describe("routes over water", () => {
       const x = game.x(tile) - 620;
       const y = game.y(tile) - 300;
       expect(Math.abs(y - (x * 70) / 180)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  test("where a river is broken, it goes from pond to pond", () => {
+    // Two seas 40 tiles apart, and between them a string of ponds that the
+    // half-size map takes for a river.
+    const width = 80;
+    const rows = Array.from({ length: 20 }, (_, y) =>
+      Array.from({ length: width }, (_, x) => {
+        if (x < 20 || x >= 60) return "~";
+        return y === 11 && x % 9 !== 0 ? "~" : ".";
+      }).join(""),
+    );
+    const terrain = Uint8Array.from(rows.join(""), (c) =>
+      c === "~" ? 5 : 0x80,
+    );
+    const map = new GameMapImpl(width, rows.length, terrain, 0);
+    const straight = Array.from({ length: 61 }, (_, i) => map.ref(10 + i, 10));
+    const pf = new OpenWaterTransformer({ findPath: () => straight }, map);
+    const route = pf.findPath(straight[0], straight[60])!;
+    const ashore = route.filter((t) => map.isLand(t));
+    // Only the banks between two ponds: x 27, 36, 45 and 54.
+    expect(ashore.map((t) => map.x(t))).toEqual([27, 36, 45, 54]);
+    for (let i = 1; i < route.length; i++) {
+      expect(map.manhattanDist(route[i - 1], route[i])).toBe(1);
     }
   });
 

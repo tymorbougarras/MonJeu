@@ -32,27 +32,30 @@ export function coastalBatteryRange(level: number): number {
   );
 }
 
-/** The tiles around a shore tile its guns reach: dx, dy and the ring. */
-const REACH: readonly (readonly [number, number, number])[] = (() => {
-  const out: [number, number, number][] = [];
+/** The tiles around a shore tile its guns reach: dx, dy, ring, dx, dy... */
+const REACH: Int32Array = (() => {
+  const out: number[] = [];
   const w = COASTAL_STRIP_WIDTH;
   for (let dy = -w; dy <= w; dy++) {
     for (let dx = -w; dx <= w; dx++) {
       const d2 = dx * dx + dy * dy;
-      if (d2 > 0 && d2 <= w * w) out.push([dx, dy, Math.ceil(Math.sqrt(d2))]);
+      if (d2 > 0 && d2 <= w * w) out.push(dx, dy, Math.ceil(Math.sqrt(d2)));
     }
   }
-  return out;
+  return Int32Array.from(out);
 })();
 
 /** The shore around a battery, whoever holds it. */
 export interface CoastSurvey {
+  /** In growing order. */
   readonly tiles: Int32Array;
   /** The box that holds every strip along that shore. */
   readonly minX: number;
   readonly minY: number;
   readonly w: number;
   readonly h: number;
+  /** Which tiles of that box are water (x first). */
+  readonly water: Uint8Array;
 }
 
 /** Every shore tile a battery at `at` could defend. Depends on terrain only. */
@@ -84,20 +87,30 @@ export function surveyCoast(
     }
   }
   if (tiles.length === 0) {
-    return { tiles: new Int32Array(0), minX: cx, minY: cy, w: 0, h: 0 };
+    const none = new Uint8Array(0);
+    return {
+      tiles: new Int32Array(0),
+      minX: cx,
+      minY: cy,
+      w: 0,
+      h: 0,
+      water: none,
+    };
   }
   const out = COASTAL_STRIP_WIDTH;
   minX = Math.max(0, minX - out);
   minY = Math.max(0, minY - out);
   maxX = Math.min(map.width() - 1, maxX + out);
   maxY = Math.min(map.height() - 1, maxY + out);
-  return {
-    tiles: Int32Array.from(tiles),
-    minX,
-    minY,
-    w: maxX - minX + 1,
-    h: maxY - minY + 1,
-  };
+  const w = maxX - minX + 1;
+  const h = maxY - minY + 1;
+  const water = new Uint8Array(w * h);
+  for (let ly = 0; ly < h; ly++) {
+    for (let lx = 0; lx < w; lx++) {
+      if (map.isWater(map.ref(minX + lx, minY + ly))) water[ly * w + lx] = 1;
+    }
+  }
+  return { tiles: Int32Array.from(tiles), minX, minY, w, h, water };
 }
 
 /**
@@ -106,52 +119,85 @@ export function surveyCoast(
  * a stretch of that shore changes hands (isUpToDate), another one is made.
  */
 export class CoastalStrip {
-  /**
-   * For each tile of the box (x first), 0 out of the strip, else how far the
-   * defended shore is: 1 along it, COASTAL_STRIP_WIDTH at the outer edge.
-   */
-  readonly rings: Uint8Array;
   /** Which tiles of the survey the owner held. */
   private readonly held: Uint8Array;
   /** Where those are: x, y, x, y... */
   private readonly coast: Int32Array;
+  private ringsMemo: Uint8Array | null = null;
 
   constructor(
     map: GameMap,
     readonly survey: CoastSurvey,
-    private readonly owner: number,
+    readonly owner: number,
   ) {
-    const { tiles, minX, minY, w, h } = survey;
-    this.rings = new Uint8Array(w * h);
+    const { tiles } = survey;
     this.held = new Uint8Array(tiles.length);
-    const coast: number[] = [];
+    let n = 0;
     for (let i = 0; i < tiles.length; i++) {
-      const tile = tiles[i];
-      if (map.ownerID(tile) !== owner) continue;
+      if (map.ownerID(tiles[i]) !== owner) continue;
       this.held[i] = 1;
-      const x = map.x(tile);
-      const y = map.y(tile);
-      coast.push(x, y);
-      for (const [dx, dy, ring] of REACH) {
-        const lx = x + dx - minX;
-        const ly = y + dy - minY;
-        if (lx < 0 || ly < 0 || lx >= w || ly >= h) continue;
-        const at = ly * w + lx;
-        const known = this.rings[at];
-        if (known !== 0 && known <= ring) continue;
-        if (known === 0 && !map.isWater(map.ref(x + dx, y + dy))) continue;
-        this.rings[at] = ring;
-      }
+      n++;
     }
-    this.coast = Int32Array.from(coast);
+    this.coast = new Int32Array(2 * n);
+    for (let i = 0, at = 0; i < tiles.length; i++) {
+      if (this.held[i] === 0) continue;
+      this.coast[at++] = map.x(tiles[i]);
+      this.coast[at++] = map.y(tiles[i]);
+    }
   }
 
-  /** Whether the owner still holds the same stretches of the shore. */
-  isUpToDate(map: GameMap): boolean {
-    const { tiles } = this.survey;
+  /**
+   * For each tile of the box (x first), 0 out of the strip, else how far the
+   * defended shore is: 1 along it, COASTAL_STRIP_WIDTH at the outer edge.
+   * Worked out for the first ship that comes near: on a front, the shore
+   * changes hands far more often than ships pass.
+   */
+  get rings(): Uint8Array {
+    return (this.ringsMemo ??= this.drawRings());
+  }
+
+  private drawRings(): Uint8Array {
+    const { coast } = this;
+    const { minX, minY, w, h, water } = this.survey;
+    const rings = new Uint8Array(w * h);
+    for (let i = 0; i < coast.length; i += 2) {
+      const x = coast[i];
+      const y = coast[i + 1];
+      for (let k = 0; k < REACH.length; k += 3) {
+        const lx = x + REACH[k] - minX;
+        const ly = y + REACH[k + 1] - minY;
+        if (lx < 0 || ly < 0 || lx >= w || ly >= h) continue;
+        const at = ly * w + lx;
+        const known = rings[at];
+        const ring = REACH[k + 2];
+        if (water[at] === 1 && (known === 0 || ring < known)) rings[at] = ring;
+      }
+    }
+    return rings;
+  }
+
+  /**
+   * Whether the owner still holds the same stretches of the shore. With
+   * `turned`, the tiles that changed hands since it was last asked, only
+   * those are looked at.
+   */
+  isUpToDate(map: GameMap, turned?: ArrayLike<TileRef>): boolean {
+    const { tiles, minX, minY, w, h } = this.survey;
     const { held, owner } = this;
-    for (let i = 0; i < tiles.length; i++) {
-      if ((map.ownerID(tiles[i]) === owner) !== (held[i] === 1)) return false;
+    if (turned === undefined) {
+      for (let i = 0; i < tiles.length; i++) {
+        if ((map.ownerID(tiles[i]) === owner) !== (held[i] === 1)) return false;
+      }
+      return true;
+    }
+    for (let k = 0; k < turned.length; k++) {
+      const tile = turned[k];
+      const lx = map.x(tile) - minX;
+      const ly = map.y(tile) - minY;
+      if (lx < 0 || ly < 0 || lx >= w || ly >= h) continue;
+      const i = indexIn(tiles, tile);
+      if (i < 0) continue;
+      if ((map.ownerID(tile) === owner) !== (held[i] === 1)) return false;
     }
     return true;
   }
@@ -198,4 +244,17 @@ export class CoastalStrip {
       visit(this.coast[i], this.coast[i + 1]);
     }
   }
+}
+
+/** Where `value` is in a growing list, or -1. */
+function indexIn(list: Int32Array, value: number): number {
+  let lo = 0;
+  let hi = list.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    if (list[mid] === value) return mid;
+    if (list[mid] < value) lo = mid + 1;
+    else hi = mid - 1;
+  }
+  return -1;
 }

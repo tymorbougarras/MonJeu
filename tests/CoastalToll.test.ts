@@ -7,6 +7,7 @@ import {
 import { COASTAL_TOLL_GOLD } from "@sovnation/engine-lib/game/Balance";
 import {
   COASTAL_STRIP_WIDTH,
+  CoastalStrip,
   coastalBatteryRange,
 } from "@sovnation/engine-lib/game/CoastalBattery";
 import {
@@ -187,6 +188,45 @@ describe("coastal toll", () => {
     battery.delete();
     game.executeNextTick();
     expect(everyZoneIsMarked()).toHaveLength(1);
+  });
+
+  test("on a front that moves back and forth, the strips are the shore's of the day", () => {
+    batteryAt(me, 882, 270);
+    batteryAt(me, 885, 262);
+    batteryAt(them, 903, 290);
+    game.executeNextTick();
+    const coast = tollZones(game).flatMap((z) => [...z.strip.survey.tiles]);
+    // Always the same draw.
+    let seed = 7;
+    const draw = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    let redrawn = 0;
+    for (let tick = 0; tick < 40; tick++) {
+      const before = tollZones(game);
+      for (let i = 0; i < draw(4); i++) {
+        const tile = coast[draw(coast.length)];
+        const taker = [me, them][draw(2)];
+        const holder = game.owner(tile);
+        if (holder.isPlayer() && draw(3) === 0) holder.relinquish(tile);
+        else if (holder !== taker) taker.conquer(tile);
+      }
+      game.executeNextTick();
+      const waters = tollWaters(game);
+      waters.zones.forEach((zone, i) => {
+        const { survey, owner } = zone.strip;
+        const afresh = new CoastalStrip(game.map(), survey, owner);
+        expect(zone.strip.isUpToDate(game.map())).toBe(true);
+        expect(zone.strip.rings).toEqual(afresh.rings);
+        if (zone !== before[i]) redrawn++;
+        for (const tile of survey.tiles) {
+          const near = zonesNear(waters, game.x(tile), game.y(tile));
+          expect(near).toContain(zone);
+          expect(near.every((z) => waters.zones.includes(z))).toBe(true);
+        }
+      });
+    }
+    // Some of them each time, not all of them.
+    expect(redrawn).toBeGreaterThan(20);
+    expect(redrawn).toBeLessThan(100);
   });
 
   test("a saved game finds the same zones again", async () => {

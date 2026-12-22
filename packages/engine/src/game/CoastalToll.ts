@@ -1,4 +1,4 @@
-import { TileRef } from "@sovnation/engine-api/game/GameMap";
+import type { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import {
   COASTAL_STRIP_WIDTH,
@@ -40,8 +40,10 @@ export interface TollZone {
   readonly battery: Unit;
   readonly owner: Player;
   /** Where the battery stands. */
+  readonly tile: TileRef;
   readonly x: number;
   readonly y: number;
+  readonly range: number;
   readonly strip: CoastalStrip;
 }
 
@@ -49,8 +51,9 @@ export interface TollZone {
 export interface TollWaters {
   readonly zones: readonly TollZone[];
   /**
-   * The map cut in squares: the zones that reach into each. Most ships sail
-   * far from any zone, and learn it from one look here (zonesNear).
+   * The map cut in squares: the zones that may reach into each, whatever
+   * stretch of the shore their owner holds today. Most ships sail far from any
+   * zone, and learn it from one look here (zonesNear).
    */
   readonly near: ReadonlyMap<number, readonly TollZone[]>;
   readonly squaresAcross: number;
@@ -74,8 +77,8 @@ export function zonesNear(
 }
 
 interface Survey extends TollWaters {
-  /** The shore around each battery, whoever holds it, by its tile and range. */
-  readonly shores: Map<string, CoastSurvey>;
+  readonly near: Map<number, TollZone[]>;
+  readonly byBattery: Map<Unit, TollZone>;
   readonly terrainVersion: number;
 }
 
@@ -100,50 +103,73 @@ export function tollWaters(game: Game): TollWaters {
 export function surveyTollWaters(game: Game): TollWaters {
   const map = game.map();
   const terrainVersion = map.terrainVersion();
-  const known = zoneCache.get(game);
-  const sameShores = known?.terrainVersion === terrainVersion;
-  const shores = new Map<string, CoastSurvey>();
+  const turned = game.takeTurnedShore();
+  const cached = zoneCache.get(game);
+  const known = cached?.terrainVersion === terrainVersion ? cached : undefined;
   const zones: TollZone[] = [];
-  let changed = known === undefined || !sameShores;
+  // The zones whose owner lost or won a stretch of shore: before, after.
+  const redrawn: [TollZone, TollZone][] = [];
+  let moved = known === undefined;
   for (const battery of game.units(UnitType.CoastalBattery)) {
     if (!battery.isActive() || battery.isUnderConstruction()) continue;
     const tile = battery.tile();
     const range = coastalBatteryRange(battery.level());
-    const key = `${tile}:${range}`;
-    const shore =
-      (sameShores ? known?.shores.get(key) : undefined) ??
-      surveyCoast(map, tile, range);
-    shores.set(key, shore);
     const owner = battery.owner();
-    const before = known?.zones[zones.length];
+    const found = known?.byBattery.get(battery);
+    const before =
+      found !== undefined && found.tile === tile && found.range === range
+        ? found
+        : undefined;
+    if (known !== undefined && before !== known.zones[zones.length]) {
+      moved = true;
+    }
     if (
       before !== undefined &&
-      before.battery === battery &&
       before.owner === owner &&
-      before.strip.survey === shore &&
-      before.strip.isUpToDate(map)
+      before.strip.isUpToDate(map, turned)
     ) {
       zones.push(before);
       continue;
     }
-    changed = true;
-    zones.push({
+    const shore = before?.strip.survey ?? surveyCoast(map, tile, range);
+    const after: TollZone = {
       battery,
       owner,
+      tile,
       x: game.x(tile),
       y: game.y(tile),
+      range,
       strip: new CoastalStrip(map, shore, owner.smallID()),
-    });
+    };
+    zones.push(after);
+    if (before === undefined) moved = true;
+    else redrawn.push([before, after]);
   }
-  if (known !== undefined && !changed && zones.length === known.zones.length) {
-    return known;
+  if (known !== undefined && !moved && zones.length === known.zones.length) {
+    if (redrawn.length === 0) return known;
+    // The same batteries along the same shores: each takes its old place.
+    const { near, byBattery, squaresAcross } = known;
+    for (const [before, after] of redrawn) {
+      byBattery.set(after.battery, after);
+      for (const square of squaresAlong(
+        map,
+        after.strip.survey,
+        squaresAcross,
+      )) {
+        const there = near.get(square)!;
+        there[there.indexOf(before)] = after;
+      }
+    }
+    const next = { zones, near, squaresAcross, byBattery, terrainVersion };
+    zoneCache.set(game, next);
+    return next;
   }
   const squaresAcross = (game.width() >> SQUARE_BITS) + 1;
   const next: Survey = {
     zones,
-    near: squaresOf(zones, squaresAcross),
+    near: squaresOf(map, zones, squaresAcross),
     squaresAcross,
-    shores,
+    byBattery: new Map(zones.map((zone) => [zone.battery, zone])),
     terrainVersion,
   };
   zoneCache.set(game, next);
@@ -151,29 +177,48 @@ export function surveyTollWaters(game: Game): TollWaters {
 }
 
 function squaresOf(
+  map: GameMap,
   zones: readonly TollZone[],
   squaresAcross: number,
 ): Map<number, TollZone[]> {
   const near = new Map<number, TollZone[]>();
-  const reach = COASTAL_STRIP_WIDTH;
   for (const zone of zones) {
-    const add = (sx: number, sy: number) => {
-      const square = sy * squaresAcross + sx;
+    for (const square of squaresAlong(map, zone.strip.survey, squaresAcross)) {
       const there = near.get(square);
       if (there === undefined) near.set(square, [zone]);
-      else if (there[there.length - 1] !== zone) there.push(zone);
-    };
-    zone.strip.forEachShore((x, y) => {
-      const x0 = Math.max(0, x - reach) >> SQUARE_BITS;
-      const x1 = Math.min(squaresAcross - 1, (x + reach) >> SQUARE_BITS);
-      const y0 = Math.max(0, y - reach) >> SQUARE_BITS;
-      const y1 = (y + reach) >> SQUARE_BITS;
-      for (let sy = y0; sy <= y1; sy++) {
-        for (let sx = x0; sx <= x1; sx++) add(sx, sy);
-      }
-    });
+      else there.push(zone);
+    }
   }
   return near;
+}
+
+const squaresMemo = new WeakMap<CoastSurvey, readonly number[]>();
+
+/** The squares that the water along a shore reaches into, each once. */
+function squaresAlong(
+  map: GameMap,
+  shore: CoastSurvey,
+  squaresAcross: number,
+): readonly number[] {
+  const known = squaresMemo.get(shore);
+  if (known !== undefined) return known;
+  const { minX, minY, w, h, tiles } = shore;
+  const reach = COASTAL_STRIP_WIDTH;
+  const squares = new Set<number>();
+  for (const tile of tiles) {
+    const x = map.x(tile);
+    const y = map.y(tile);
+    const x0 = Math.max(minX, x - reach) >> SQUARE_BITS;
+    const x1 = Math.min(minX + w - 1, x + reach) >> SQUARE_BITS;
+    const y0 = Math.max(minY, y - reach) >> SQUARE_BITS;
+    const y1 = Math.min(minY + h - 1, y + reach) >> SQUARE_BITS;
+    for (let sy = y0; sy <= y1; sy++) {
+      for (let sx = x0; sx <= x1; sx++) squares.add(sy * squaresAcross + sx);
+    }
+  }
+  const out = [...squares];
+  squaresMemo.set(shore, out);
+  return out;
 }
 
 /** Whether (x, y) lies in the water under a battery's guns. */

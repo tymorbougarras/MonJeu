@@ -1131,6 +1131,14 @@ export class GameImpl implements Game {
     this.tileOwnerListener = fn;
   }
 
+  private turnedShore: TileRef[] = [];
+
+  takeTurnedShore(): readonly TileRef[] {
+    const turned = this.turnedShore;
+    if (turned.length > 0) this.turnedShore = [];
+    return turned;
+  }
+
   conquer(owner: PlayerImpl, tile: TileRef): void {
     if (!this.isLand(tile)) {
       throw Error(`cannot conquer water`);
@@ -1159,6 +1167,7 @@ export class GameImpl implements Game {
     this._territoryVersion++;
     const prevID = this._map.ownerID(tile);
     this._map.setOwnerID(tile, owner.smallID());
+    if (this._map.isShore(tile)) this.turnedShore.push(tile);
     this.tileOwnerListener?.(tile, prevID, owner.smallID());
     owner._tiles.add(tile);
     owner._lastTileChange = this._ticks;
@@ -1185,6 +1194,7 @@ export class GameImpl implements Game {
     this._territoryVersion++;
     const prevID = this._map.ownerID(tile);
     this._map.setOwnerID(tile, 0);
+    if (this._map.isShore(tile)) this.turnedShore.push(tile);
     this.tileOwnerListener?.(tile, prevID, 0);
     this.updateBorders(tile);
     this.recordTileUpdate(tile);
@@ -1705,6 +1715,7 @@ export class GameImpl implements Game {
   }
   setOwnerID(ref: TileRef, playerId: number): void {
     this._territoryVersion++;
+    if (this._map.isShore(ref)) this.turnedShore.push(ref);
     return this._map.setOwnerID(ref, playerId);
   }
   hasFallout(ref: TileRef): boolean {
