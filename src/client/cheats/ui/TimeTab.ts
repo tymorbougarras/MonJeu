@@ -2,6 +2,15 @@ import { html, nothing, type TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { ReplaySpeedMultiplier } from "../../utilities/ReplaySpeedMultiplier";
 import { renderClock, renderDuration, translateText } from "../../Utils";
+import {
+  HEART,
+  monthAt,
+  monthName,
+  seasonOf,
+  turnCalendar,
+  YEAR_SEASONS,
+  type YearSeason,
+} from "../Calendar";
 import { type CheatMarker, MAX_MARKERS } from "../CheatStore";
 import { READY_GAMES } from "../ReadyGames";
 import type { Journey } from "../TimeTravel";
@@ -18,17 +27,28 @@ const PACES: readonly [ReplaySpeedMultiplier, times: number][] = [
 /** The minutes one click away. */
 const JUMPS = [10, 20, 30, 50] as const;
 const LAST_MINUTE = 90;
+/** The slider of the months rests this long before the calendar moves. */
+const SLIDE_REST_MS = 300;
 
-/** "Time": how fast it goes, forward, back, and how it ends. */
+/** "Time": how fast it goes, forward, back, the season, and how it ends. */
 @customElement("cheat-tab-time")
 export class TimeTab extends CheatTab {
   protected readonly beat = 5;
 
   @state() private renaming: string | null = null;
+  /** The month under the slider, until it rests there. */
+  @state() private month: number | null = null;
+  private sliding: number | undefined;
 
   connectedCallback(): void {
     super.connectedCallback();
     void this.travel.load();
+  }
+
+  disconnectedCallback(): void {
+    clearTimeout(this.sliding);
+    this.month = null;
+    super.disconnectedCallback();
   }
 
   render() {
@@ -36,7 +56,8 @@ export class TimeTab extends CheatTab {
     return html`
       ${this.clock()}
       ${journey === null ? this.ahead() : this.onTheWay(journey)}
-      ${this.returnPoints()} ${this.readyGames()} ${this.endings()}
+      ${this.season()} ${this.returnPoints()} ${this.readyGames()}
+      ${this.endings()}
     `;
   }
 
@@ -207,6 +228,60 @@ export class TimeTab extends CheatTab {
           </div>
         </div>`,
       ]),
+    );
+  }
+
+  // ---------------------------------------------------------------- season
+
+  private season(): TemplateResult {
+    const { desk } = this;
+    const { game } = desk;
+    const title = translateText("cheat_panel.group.season");
+    if (!game.config().seasons()) {
+      return group(title, empty(translateText("cheat_panel.season.none")));
+    }
+    const month =
+      this.month ?? monthAt(game.ticks(), game.config().seasonShift());
+    return group(
+      title,
+      html`<p class="ct-lead">${translateText("cheat_panel.season.lead")}</p>
+        ${sheet([
+          html`<div class="ct-block" data-season>
+            ${choices<YearSeason>(
+              title,
+              YEAR_SEASONS.map((value) => ({
+                value,
+                text: translateText(`cheat_panel.season.${value}`),
+              })),
+              seasonOf(month),
+              (s) => this.turnTo(HEART[s]),
+            )}
+            ${slider(
+              translateText("cheat_panel.season.month"),
+              month,
+              monthName(month),
+              { min: 0, max: 11 },
+              (m) => this.slideTo(m),
+            )}
+          </div>`,
+        ])}`,
+    );
+  }
+
+  /** While it slides, the year waits: the seas freeze or thaw at once. */
+  private slideTo(month: number): void {
+    this.month = month;
+    clearTimeout(this.sliding);
+    this.sliding = window.setTimeout(() => this.turnTo(month), SLIDE_REST_MS);
+  }
+
+  private turnTo(month: number): void {
+    clearTimeout(this.sliding);
+    this.month = null;
+    turnCalendar(
+      this.desk,
+      month,
+      translateText("cheat_panel.season.said", { month: monthName(month) }),
     );
   }
 

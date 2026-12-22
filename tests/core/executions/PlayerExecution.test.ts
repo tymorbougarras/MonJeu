@@ -6,6 +6,7 @@ import {
 import { PlayerExecution } from "@sovnation/engine/execution/PlayerExecution";
 import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "../../util/Setup";
+import { expectSnapshotRoundTrip } from "../../util/Snapshot";
 import { executeTicks } from "../../util/utils";
 
 let game: Game;
@@ -80,5 +81,70 @@ describe("PlayerExecution", () => {
     expect(city.level()).toBe(1);
     expect(city.owner()).toBe(otherPlayer);
     expect(city.isActive()).toBe(true);
+  });
+
+  test("a structure goes with its land however long after it was built", () => {
+    // Both hold land enough for the last tile to change hands freely.
+    for (let x = 40; x < 60; x++) {
+      for (let y = 40; y < 60; y++) {
+        (y < 50 ? player : otherPlayer).conquer(game.ref(x, y));
+      }
+    }
+    const tile = game.ref(50, 49);
+    const city = player.buildUnit(UnitType.City, tile, {});
+    // Quiet ticks, then land won and other land lost: the city stays.
+    executeTicks(game, 5);
+    player.conquer(game.ref(50, 50));
+    otherPlayer.conquer(game.ref(59, 49));
+    executeTicks(game, 5);
+    expect(city.owner().id()).toBe(player.id());
+
+    otherPlayer.conquer(tile);
+    executeTicks(game, 2);
+    expect(city.owner().id()).toBe(otherPlayer.id());
+
+    // And back again, after quiet ticks under its new owner.
+    executeTicks(game, 5);
+    player.conquer(tile);
+    executeTicks(game, 2);
+    expect(city.owner().id()).toBe(player.id());
+  });
+
+  test("a structure taken without its land goes back to who holds it", () => {
+    const tile = game.ref(50, 50);
+    player.conquer(tile);
+    otherPlayer.conquer(game.ref(60, 60));
+    const city = player.buildUnit(UnitType.City, tile, {});
+    executeTicks(game, 5);
+
+    otherPlayer.captureUnit(city);
+    executeTicks(game, 2);
+    expect(city.owner().id()).toBe(player.id());
+  });
+
+  test("a structure goes down with land that nobody holds any more", () => {
+    const tile = game.ref(50, 50);
+    player.conquer(tile);
+    player.conquer(game.ref(52, 50));
+    const city = player.buildUnit(UnitType.City, tile, {});
+    executeTicks(game, 5);
+
+    player.relinquish(tile);
+    executeTicks(game, 2);
+    expect(city.isActive()).toBe(false);
+  });
+
+  test("land lost just before a save takes its structure along after it", async () => {
+    const tile = game.ref(50, 50);
+    player.conquer(tile);
+    player.conquer(game.ref(52, 50));
+    otherPlayer.conquer(game.ref(60, 60));
+    const city = player.buildUnit(UnitType.City, tile, {});
+    executeTicks(game, 5);
+
+    otherPlayer.conquer(tile);
+    const restored = await expectSnapshotRoundTrip(game, "big_plains");
+    executeTicks(restored, 2);
+    expect(restored.unit(city.id())?.owner().id()).toBe(otherPlayer.id());
   });
 });

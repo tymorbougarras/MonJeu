@@ -34,6 +34,7 @@ import {
   UT_WARSHIP,
 } from "../../types";
 import type { Shown } from "../influence/InfluenceBoard";
+import type { Ground } from "../influence/levy";
 import type { Blast } from "../passes/BlastPass";
 import { type Particle, Ramp } from "../passes/ParticlePass";
 import type { Course } from "../units/Courses";
@@ -66,8 +67,8 @@ import {
   type FrontSense,
   type Stretch,
 } from "./FrontLines";
-import { InfluenceEffects } from "./InfluenceEffects";
 import { iceShatters, shouldersIce, WARSHIP_STEP } from "./iceBreaks";
+import { InfluenceEffects } from "./InfluenceEffects";
 import {
   BEACHED,
   beachLanding,
@@ -370,6 +371,7 @@ export class EffectsDirector {
     this.influences = new InfluenceEffects({
       mapW,
       me: () => sense.me(),
+      colorOf: (smallID) => this.colorOf(smallID),
       sees: (x, y, margin) => this.sees(x, y, margin),
     });
     this.kitchen = {
@@ -393,8 +395,8 @@ export class EffectsDirector {
   }
 
   /** What the countries are under from now on. */
-  setInfluences(list: readonly Shown[]): void {
-    this.influences.set(list);
+  setInfluences(list: readonly Shown[], ground: Ground): void {
+    this.influences.set(list, ground);
   }
 
   /** Every stretch of front, for those who show them another way. */

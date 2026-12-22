@@ -44,7 +44,7 @@ import {
   type DesktopDisplaySnapshot,
 } from "./DesktopDisplay";
 import { isDesktopShell } from "./DesktopShell";
-import { BUILD_CATEGORIES, categoryOf } from "./hud/BuildCategories";
+import { BUILD_CATEGORIES, categoryOf, menuLines } from "./hud/BuildCategories";
 import { KeyboardLayoutController } from "./KeyboardLayout";
 import { pushMapLayerState } from "./MapLayerSettings";
 import { KEYBOARD_DETECTED_EVENT, Platform } from "./Platform";
@@ -1352,12 +1352,10 @@ export class UserSettingModal extends BaseModal {
                 )}</b
               >
               <ul>
-                ${category.items.map(
-                  (item, j) =>
+                ${menuLines(category).map(
+                  (line, j) =>
                     html`<li>
-                      <kbd>${i + 1}</kbd><kbd>${j + 1}</kbd> ${translateText(
-                        `unit_type.${item.key}`,
-                      )}
+                      <kbd>${i + 1}</kbd><kbd>${j + 1}</kbd> ${line.name}
                     </li>`,
                 )}
               </ul>

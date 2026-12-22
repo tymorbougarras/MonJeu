@@ -32,10 +32,12 @@ import type { InfluenceOf } from "./InfluenceBook";
 /** How often they are counted and paid (ticks). */
 const PAY_TICKS = 10;
 /** Tiles around the landing they seize at once, and who stays there. */
-const LANDING_RADIUS = 6;
+const LANDING_RADIUS = 10;
 const LANDING_HOLD = 0.15;
 /** Under this share of them left they are beaten. */
 const BEATEN_SHARE = 0.06;
+/** Going home with fewer than this share, they were beaten too. */
+const ROUTED_SHARE = 0.4;
 /** With nobody left to fight for this long, they go (ticks). */
 const IDLE_TICKS = 50;
 
@@ -110,7 +112,8 @@ export const mercenariesKind: InfluenceRules<"mercenaries"> = {
     if (company.left < company.soldiers * BEATEN_SHARE || !army.isAlive()) {
       endInfluence(mg, company, true);
     } else if (company.idle >= IDLE_TICKS) {
-      endInfluence(mg, company);
+      const routed = company.left < company.soldiers * ROUTED_SHARE;
+      endInfluence(mg, company, routed);
     } else {
       pay(mg, company);
     }

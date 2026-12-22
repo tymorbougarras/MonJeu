@@ -40,6 +40,9 @@ export const MERCENARY_IDS: readonly PlayerID[] = [
   "Mercenary4",
   "Mercenary5",
   "Mercenary6",
+  "Mercenary7",
+  "Mercenary8",
+  "Mercenary9",
 ];
 
 export function isMercenary(id: PlayerID): boolean {
