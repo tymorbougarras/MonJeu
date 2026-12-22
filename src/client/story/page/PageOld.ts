@@ -112,8 +112,9 @@ export function dossier(sheet: PageSheet, page: FrontPage, art: PageArt): void {
     leading: 1.32,
     labels: false,
   };
-  const { sets, hasStrip } = plan(sheet, page, art, t, "rgb(42 28 14 / 0.12)");
   const type = { from: 31, to: 21, gutter: 56, gap: 1.5 };
+  const track = "rgb(42 28 14 / 0.12)";
+  const { sets, hasStrip } = plan(sheet, page, art, t, track, wide, type);
   const [caption, figures, foot] = [38 + 26 + 34, hasStrip ? 138 : 0, 62];
   const high = pictureHeight(
     H - y - caption - figures - foot - tallest(sets, wide, type),

@@ -72,8 +72,8 @@ export function atlas(sheet: PageSheet, page: FrontPage, art: PageArt): void {
     leading: 1.38,
     labels: true,
   };
-  const { sets, hasStrip } = plan(sheet, page, art, t, "#e9edf3");
   const type = { from: 30, to: 20, gutter: 60, gap: 1.5 };
+  const { sets, hasStrip } = plan(sheet, page, art, t, "#e9edf3", wide, type);
   const [figures, foot] = [hasStrip ? 146 : 0, 112];
   const high = pictureHeight(
     H - at - lead - figures - 34 - foot - tallest(sets, wide, type),

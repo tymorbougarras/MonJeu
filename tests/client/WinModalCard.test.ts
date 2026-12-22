@@ -108,7 +108,7 @@ async function renderModal(state: Record<string, unknown>) {
 describe("WinModal and the story of the game", () => {
   afterEach(() => document.querySelector("win-modal")?.remove());
 
-  it("offers the film once there is one, over the way out", async () => {
+  it("offers the film and the front page once there are, over the way out", async () => {
     const none = await renderModal({});
     expect(none.querySelector("[data-win-story]")).toBeNull();
     none.remove();
@@ -122,7 +122,9 @@ describe("WinModal and the story of the game", () => {
       film.compareDocumentPosition(exit) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     film.click();
-    expect(asked).toHaveBeenCalledWith(new ShowStoryEvent("film"));
+    expect(asked).toHaveBeenLastCalledWith(new ShowStoryEvent("film"));
+    modal.querySelector<HTMLElement>("[data-win-action=page]")!.click();
+    expect(asked).toHaveBeenLastCalledWith(new ShowStoryEvent("page"));
   });
 });
 

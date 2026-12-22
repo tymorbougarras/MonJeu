@@ -1,16 +1,19 @@
 import { GameType } from "@sovnation/engine-api/game/GameTypes";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { StoryShowController } from "../../../src/client/controllers/StoryShowController";
+import { DA_CHANGE_EVENT } from "../../../src/client/sovnation/Da";
 import type { Chronicler } from "../../../src/client/story/Chronicler";
-import type { FilmScreen } from "../../../src/client/story/film/FilmScreen";
 import { FilmShow } from "../../../src/client/story/film/FilmShow";
 import { FILM } from "../../../src/client/story/film/FilmTimes";
 import * as video from "../../../src/client/story/film/FilmVideo";
+import * as pages from "../../../src/client/story/page/PageShow";
 import { keepChronicler } from "../../../src/client/story/Recorder";
 import {
   FilmPlaysEvent,
+  FrontPageOutEvent,
   ShowStoryEvent,
 } from "../../../src/client/story/StoryEvents";
+import type { StoryStage } from "../../../src/client/story/StoryStage";
 import { PauseGameIntentEvent } from "../../../src/client/Transport";
 import type { GameView } from "../../../src/client/view/GameView";
 
@@ -55,6 +58,7 @@ async function scene(
     isPaused = e.paused;
     heard.push(e.paused ? "pause" : "go on");
   });
+  bus.on(FrontPageOutEvent, () => heard.push("page"));
   bus.on(FilmPlaysEvent, (e) => heard.push(e.plays ? "film" : "film stops"));
   const setResting = vi.fn();
   keepChronicler(game, {
@@ -65,13 +69,13 @@ async function scene(
     setResting,
   });
   controller.init();
-  const open = async () => {
-    bus.emit(new ShowStoryEvent("film"));
+  const open = async (show: "film" | "page" = "film") => {
+    bus.emit(new ShowStoryEvent(show));
     await vi.waitFor(() =>
-      expect(document.querySelector("story-film")).not.toBeNull(),
+      expect(document.querySelector(`story-${show}`)).not.toBeNull(),
     );
     await wait();
-    return document.querySelector("story-film") as FilmScreen;
+    return document.querySelector(`story-${show}`) as StoryStage;
   };
   return { controller, open, heard, setResting, bus };
 }
@@ -213,5 +217,90 @@ describe("the film's screen", () => {
     expect(FilmShow.of).not.toHaveBeenCalled();
     expect(stage.textContent).toContain("film.none");
     expect(button(stage, "film.save")).toBeUndefined();
+  });
+});
+
+describe("the front page's screen", () => {
+  const printing = () =>
+    vi.spyOn(pages, "pageOf").mockImplementation(async () => {
+      const canvas = document.createElement("canvas");
+      canvas.toBlob = (done) => done(new Blob(["png"], { type: "image/png" }));
+      return {
+        canvas,
+        page: { headline: "Tymor gagne la guerre", deck: "Il tient 25 %." },
+        minutes: 46,
+      } as unknown as pages.PageShow;
+    });
+  beforeEach(() => downloads.mockClear());
+  afterEach(() => {
+    document.querySelector("story-page")?.remove();
+    vi.restoreAllMocks();
+  });
+
+  it("prints it once, reads it aloud, and gives the game back", async () => {
+    const print = printing();
+    const { open, heard, setResting } = await scene();
+    const stage = await open("page");
+    expect(print).toHaveBeenCalledTimes(1);
+    expect(heard).toEqual(["pause", "page"]);
+    expect(stage.querySelector("canvas")!.getAttribute("aria-label")).toBe(
+      "Tymor gagne la guerre. Il tient 25 %.",
+    );
+    key("Escape");
+    expect(document.querySelector("story-page")).toBeNull();
+    expect(heard).toEqual(["pause", "page", "go on"]);
+    expect(setResting.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("is brought closer, and back", async () => {
+    printing();
+    const { open } = await scene();
+    const stage = await open("page");
+    const desk = () => stage.querySelector(".story-page-desk")!.classList;
+    stage.querySelector<HTMLElement>(".story-page-sheet")!.click();
+    await stage.updateComplete;
+    expect(desk().contains("is-close")).toBe(true);
+    button(stage, "front_page.smaller").click();
+    await stage.updateComplete;
+    expect(desk().contains("is-close")).toBe(false);
+  });
+
+  it("is saved as a picture", async () => {
+    printing();
+    const { open } = await scene();
+    const stage = await open("page");
+    button(stage, "front_page.save").click();
+    await wait();
+    expect(downloads).toHaveBeenCalledTimes(1);
+    expect(downloads.mock.calls[0][1]).toBe(
+      "sovnation-front_page.file-46min.png",
+    );
+    expect(stage.textContent).toContain("front_page.saved");
+  });
+
+  it("is printed again in another art direction, without its noise", async () => {
+    const print = printing();
+    const { open, heard } = await scene();
+    await open("page");
+    document.dispatchEvent(
+      new CustomEvent(DA_CHANGE_EVENT, { detail: "crise" }),
+    );
+    await wait();
+    expect(print).toHaveBeenCalledTimes(2);
+    expect(heard).toEqual(["pause", "page"]);
+  });
+
+  it("says so when there is nothing to tell, or when the press breaks", async () => {
+    const print = printing();
+    const none = await scene({ worth: false });
+    const empty = await none.open("page");
+    expect(print).not.toHaveBeenCalled();
+    expect(empty.textContent).toContain("front_page.none");
+    key("Escape");
+    vi.spyOn(console, "warn").mockReturnValue();
+    print.mockRejectedValue(new Error("no paper"));
+    const { open, heard } = await scene();
+    expect((await open("page")).textContent).toContain("front_page.none");
+    expect(heard).toEqual(["pause"]);
   });
 });

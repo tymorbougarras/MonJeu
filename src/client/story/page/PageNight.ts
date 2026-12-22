@@ -95,14 +95,9 @@ export function crise(sheet: PageSheet, page: FrontPage, art: PageArt): void {
     labels: true,
   };
   const at = 172;
-  const { sets, hasStrip } = plan(
-    sheet,
-    page,
-    art,
-    t,
-    "rgb(170 210 255 / 0.1)",
-  );
   const type = { from: 30, to: 20, gutter: 56, gap: 1.6 };
+  const track = "rgb(170 210 255 / 0.1)";
+  const { sets, hasStrip } = plan(sheet, page, art, t, track, wide, type);
   const [figures, foot] = [hasStrip ? 136 + 40 : 0, 104];
   const high = pictureHeight(
     H - at - 34 - figures - foot - tallest(sets, wide, type),

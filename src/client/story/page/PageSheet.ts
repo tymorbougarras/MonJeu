@@ -159,7 +159,7 @@ export interface Box {
   h: number;
 }
 
-interface Setting {
+export interface Setting {
   /** The largest and the smallest type. */
   from: number;
   to: number;
@@ -185,6 +185,18 @@ export function tallest(
 ): number {
   const w = widthOf(sets.length, width, gutter);
   return Math.ceil(Math.max(0, ...sets.map((s) => tall(s, from, w, gap))));
+}
+
+/** The part of the columns left bare under those that end first, 0..1. */
+export function bareness(
+  sets: Sets,
+  width: number,
+  { from, gutter, gap }: Setting,
+): number {
+  const w = widthOf(sets.length, width, gutter);
+  const highs = sets.map((s) => tall(s, from, w, gap));
+  const most = Math.max(1, ...highs);
+  return highs.reduce((n, h) => n + (1 - h / most) / highs.length, 0);
 }
 
 /**

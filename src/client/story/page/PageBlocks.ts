@@ -1,5 +1,11 @@
 import type { FlagPixels } from "../../sovnation/FinalePainter";
-import type { Block, Font, PageSheet } from "./PageSheet";
+import {
+  bareness,
+  type Block,
+  type Font,
+  type PageSheet,
+  type Setting,
+} from "./PageSheet";
 import type { FrontPage, PageStory } from "./PageText";
 
 /** What the three pages are made of: stories, figures, the world as it
@@ -344,33 +350,54 @@ export function strip(
   }
 }
 
-/**
- * What goes in the columns, for them to end at about the same height. Four
- * stories take two of them, and the figures are then a strip as wide as the
- * page; with fewer, the figures have a place among them.
- */
+/** Every way to set them in columns, the stories in their order. The figures
+ *  are at the foot of a column, or not there: a strip as wide as the page. */
+function ways(
+  stories: readonly Block[],
+  numbers: Block | null,
+  lands: Block | null,
+): { sets: Block[][]; hasStrip: boolean }[] {
+  const all: { sets: Block[][]; hasStrip: boolean }[] = [];
+  const add = (hasStrip: boolean, ...sets: Block[][]) =>
+    all.push({
+      sets: [...sets, lands === null ? [] : [lands]].filter(
+        (set) => set.length > 0,
+      ),
+      hasStrip,
+    });
+  const strip = numbers !== null;
+  for (let n = 0; n <= stories.length; n++) {
+    const [left, right] = [stories.slice(0, n), stories.slice(n)];
+    add(strip, left, right);
+    if (numbers !== null) add(false, left, [...right, numbers]);
+  }
+  return all;
+}
+
+/** What goes in the columns, for them to end at about the same height. */
 export function plan(
   sheet: PageSheet,
   page: FrontPage,
   art: PageArt,
   t: Type,
   track: string,
+  width: number,
+  setting: Setting,
 ): { sets: Block[][]; hasStrip: boolean } {
-  const [a, b, c, d] = page.stories.map((s) => story(sheet, s, t));
-  const lands = world(sheet, page, art, t, track);
-  const numbers = figures(sheet, page, t);
-  const isFull = d !== undefined;
-  const have = (...blocks: (Block | null | undefined)[]) =>
-    blocks.filter((x): x is Block => x !== null && x !== undefined);
-  return {
-    sets: (isFull
-      ? [have(a, b), have(c, d), have(lands)]
-      : numbers === null && c === undefined
-        ? [have(a), have(b), have(lands)]
-        : [have(a, b), have(c, numbers), have(lands)]
-    ).filter((set) => set.length > 0),
-    hasStrip: isFull && numbers !== null,
-  };
+  const all = ways(
+    page.stories.map((s) => story(sheet, s, t)),
+    figures(sheet, page, t),
+    world(sheet, page, art, t, track),
+  );
+  let best = all[0];
+  let least = Infinity;
+  for (const way of all) {
+    const bare = bareness(way.sets, width, setting);
+    if (bare >= least) continue;
+    least = bare;
+    best = way;
+  }
+  return best;
 }
 
 /** The picture's height: what the rest leaves, whole pixels. */
