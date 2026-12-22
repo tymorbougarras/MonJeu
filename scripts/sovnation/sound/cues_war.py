@@ -95,13 +95,17 @@ def mirv_lance(rng, i):
 
 @cue("mirv-end", -11.5, F, kbps=128, **W)
 def mirv_end(rng, i):
-    """The raid's last blow, after a silence. The dearest sound of the game."""
-    d = 10.5
-    t = play(TIMPANI, [(1.5, "D2", 3, 1.0)], 6)
-    b = play(TROMBONE, [(1.5, "D2", 3.4, 0.9), (1.5, "Ab2", 3.4, 0.7)], 6, expr=[(0, 1), (1.6, 1), (4.8, 0)])
-    return scene(d, (wide(hush(rng, 1.5, 1.0), rng, 0.7), 0, 0.4), (wide(blast(rng, 5.0, 1.0, 0.25, 42, 190, 1.0, 2.4), rng, 0.5), 1.5, 1.0),
+    """The raid's last blow, after a silence. The dearest sound of the game.
+
+    The light goes out at 1.5 s; the last spear takes 0.13 s of its own slowed
+    time (a pace of 0.42) to come down, in silence."""
+    d = 10.8
+    blow = 1.5 + 0.13 / 0.42
+    t = play(TIMPANI, [(blow, "D2", 3, 1.0)], 6)
+    b = play(TROMBONE, [(blow, "D2", 3.4, 0.9), (blow, "Ab2", 3.4, 0.7)], 6, expr=[(0, 1), (blow + 0.1, 1), (5.1, 0)])
+    return scene(d, (wide(hush(rng, 1.5, 1.0), rng, 0.7), 0, 0.4), (wide(blast(rng, 5.0, 1.0, 0.25, 42, 190, 1.0, 2.4), rng, 0.5), blow, 1.0),
                  *[(wide(wave(rng, 2.6, h), rng, 0.85), at, g) for at, h, g in ((1.7, 700, 0.3), (2.3, 560, 0.27), (3.0, 460, 0.22), (3.9, 360, 0.17))],
-                 (wide(cloud(rng, 8.4, 170), rng, 0.6), 1.8, 0.5), (wide(embers(rng, 7.5, 40), rng, 0.9), 2.4, 0.12), (t, 0, 0.3), (b, 0, 0.17),
+                 (wide(cloud(rng, 8.4, 170), rng, 0.6), 2.1, 0.5), (wide(embers(rng, 7.5, 40), rng, 0.9), 2.4, 0.12), (t, 0, 0.3), (b, 0, 0.17),
                  (lament(9, ("D3", "F3", "A3"), 2.6, [(0, 0), (3, 0.1), (5, 0.9), (8.2, 0)]), 0.4, 0.15), wet=0.24)
 
 
