@@ -12,6 +12,7 @@ import { ARMY_TINT_MAX, ArmyTintState, IMPACT_MAX, Rect } from "./ArmyTint";
 
 import marchFragSrc from "../shaders/army-tint/army-march.frag.glsl?raw";
 import marchVertSrc from "../shaders/army-tint/army-march.vert.glsl?raw";
+import shadeSrc from "../shaders/army-tint/army-shade.glsl?raw";
 import fragSrc from "../shaders/army-tint/army-tint.frag.glsl?raw";
 import vertSrc from "../shaders/army-tint/army-tint.vert.glsl?raw";
 
@@ -24,11 +25,42 @@ function wholeOf(s: ArmyTintState): Rect {
   return { x0: 0, y0: 0, x1: s.cw - 1, y1: s.ch - 1 };
 }
 
-/** How much more colour than its country a soldier has, and how deep. */
-const SOLDIER_RICH = 1.25;
-const SOLDIER_DEEP = 0.4;
-/** How light a country is at least for darker soldiers to be seen on it. */
-const SOLDIER_NIGHT = 0.22;
+/**
+ * How much darker than its country's colour a soldier is (the army at rest:
+ * half at the most), the dust behind it, and the darkest of all: never black.
+ */
+const SOLDIER_DARK = 0.45;
+const SOLDIER_DUST = 0.16;
+const SOLDIER_MOST = 0.54;
+
+/** The uniforms of army-shade.glsl, that both programs share. */
+const SHADE_UNIFORMS = [
+  "uTiles",
+  "uField",
+  "uAlpha",
+  "uCell",
+  "uMax",
+  "uMine",
+  "uFocus",
+  "uMineAlpha",
+] as const;
+type ShadeUniforms = Record<
+  (typeof SHADE_UNIFORMS)[number],
+  WebGLUniformLocation | null
+>;
+
+function shadeUniforms(
+  gl: WebGL2RenderingContext,
+  program: WebGLProgram,
+): ShadeUniforms {
+  const out = {} as ShadeUniforms;
+  for (const name of SHADE_UNIFORMS) {
+    out[name] = gl.getUniformLocation(program, name);
+  }
+  return out;
+}
+
+const withShade = (src: string) => src.replace("//#shade", () => shadeSrc);
 
 export class ArmyTintPass {
   private program: WebGLProgram;
@@ -38,15 +70,8 @@ export class ArmyTintPass {
   private state: ArmyTintState | null = null;
   private uploaded = -1;
   private uCamera: WebGLUniformLocation | null;
+  private shade: ShadeUniforms;
   private uMapSize: WebGLUniformLocation | null;
-  private uTiles: WebGLUniformLocation | null;
-  private uField: WebGLUniformLocation | null;
-  private uAlpha: WebGLUniformLocation | null;
-  private uCell: WebGLUniformLocation | null;
-  private uMax: WebGLUniformLocation | null;
-  private uMine: WebGLUniformLocation | null;
-  private uFocus: WebGLUniformLocation | null;
-  private uMineAlpha: WebGLUniformLocation | null;
   private uBlock: WebGLUniformLocation | null;
   private uRings: WebGLUniformLocation | null;
   private uRingCount: WebGLUniformLocation | null;
@@ -55,23 +80,20 @@ export class ArmyTintPass {
   private marchVao: WebGLVertexArrayObject;
   private marchBuf: WebGLBuffer;
   private mCamera: WebGLUniformLocation | null;
+  private mShade: ShadeUniforms;
   private mMan: WebGLUniformLocation | null;
-  private mMine: WebGLUniformLocation | null;
-  private mTiles: WebGLUniformLocation | null;
-  private mPalette: WebGLUniformLocation | null;
   private readonly ringData = new Float32Array(IMPACT_MAX * 4);
 
   constructor(
     private gl: WebGL2RenderingContext,
     private tileTex: WebGLTexture,
-    private paletteTex: WebGLTexture,
     private mapW: number,
     private mapH: number,
   ) {
     this.program = createProgram(
       gl,
       vertSrc,
-      shaderSrc(fragSrc, {
+      shaderSrc(withShade(fragSrc), {
         OWNER_MASK: TILE_DEFINES.OWNER_MASK,
         RINGS: IMPACT_MAX,
       }),
@@ -79,14 +101,7 @@ export class ArmyTintPass {
     );
     this.uCamera = gl.getUniformLocation(this.program, "uCamera");
     this.uMapSize = gl.getUniformLocation(this.program, "uMapSize");
-    this.uTiles = gl.getUniformLocation(this.program, "uTiles");
-    this.uField = gl.getUniformLocation(this.program, "uField");
-    this.uAlpha = gl.getUniformLocation(this.program, "uAlpha");
-    this.uCell = gl.getUniformLocation(this.program, "uCell");
-    this.uMax = gl.getUniformLocation(this.program, "uMax");
-    this.uMine = gl.getUniformLocation(this.program, "uMine");
-    this.uFocus = gl.getUniformLocation(this.program, "uFocus");
-    this.uMineAlpha = gl.getUniformLocation(this.program, "uMineAlpha");
+    this.shade = shadeUniforms(gl, this.program);
     this.uBlock = gl.getUniformLocation(this.program, "uBlock");
     this.uRings = gl.getUniformLocation(this.program, "uRings");
     this.uRingCount = gl.getUniformLocation(this.program, "uRingCount");
@@ -105,19 +120,17 @@ export class ArmyTintPass {
     this.march = createProgram(
       gl,
       marchVertSrc,
-      shaderSrc(marchFragSrc, {
+      shaderSrc(withShade(marchFragSrc), {
         OWNER_MASK: TILE_DEFINES.OWNER_MASK,
-        RICH: SOLDIER_RICH,
-        DEEP: SOLDIER_DEEP,
-        NIGHT: SOLDIER_NIGHT,
+        DARK: SOLDIER_DARK,
+        DUST: SOLDIER_DUST,
+        MOST: SOLDIER_MOST,
       }),
       "ArmyMarch",
     );
     this.mCamera = gl.getUniformLocation(this.march, "uCamera");
     this.mMan = gl.getUniformLocation(this.march, "uMan");
-    this.mMine = gl.getUniformLocation(this.march, "uMine");
-    this.mTiles = gl.getUniformLocation(this.march, "uTiles");
-    this.mPalette = gl.getUniformLocation(this.march, "uPalette");
+    this.mShade = shadeUniforms(gl, this.march);
     this.marchVao = gl.createVertexArray()!;
     gl.bindVertexArray(this.marchVao);
     this.marchBuf = gl.createBuffer()!;
@@ -202,12 +215,7 @@ export class ArmyTintPass {
     gl.useProgram(this.program);
     gl.uniformMatrix3fv(this.uCamera, false, cameraMatrix);
     gl.uniform2f(this.uMapSize, this.mapW, this.mapH);
-    gl.uniform1f(this.uAlpha, s.alpha(nowMs));
-    gl.uniform1f(this.uCell, s.cell);
-    gl.uniform1f(this.uMax, ARMY_TINT_MAX);
-    gl.uniform1ui(this.uMine, s.mine);
-    gl.uniform1f(this.uFocus, s.focus(nowMs));
-    gl.uniform1f(this.uMineAlpha, s.mineAlpha(nowMs));
+    this.setShade(this.shade, s, nowMs);
     const marching = s.marching();
     const css = (zoom * renderScale()) / renderDpr();
     if (marching) s.walk(nowMs, css);
@@ -221,36 +229,41 @@ export class ArmyTintPass {
       this.ringData.set(rings);
       gl.uniform4fv(this.uRings, this.ringData);
     }
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.tileTex);
-    gl.uniform1i(this.uTiles, 0);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, this.fieldTex);
-    gl.uniform1i(this.uField, 1);
     // Black at up to uMax opacity over the country's colour: the colour
     // times (1 - a), its own hue, darker (the overlays draw into a
     // transparent target, so a multiply blend would have nothing to scale).
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
+    if (marching) this.drawMarch(cameraMatrix, nowMs);
     gl.activeTexture(gl.TEXTURE0);
-    if (marching) this.drawMarch(cameraMatrix);
     gl.bindVertexArray(null);
   }
 
-  private drawMarch(cameraMatrix: Float32Array): void {
-    const { march, mine } = this.state!;
+  private setShade(u: ShadeUniforms, s: ArmyTintState, nowMs: number): void {
+    const gl = this.gl;
+    gl.uniform1f(u.uAlpha, s.alpha(nowMs));
+    gl.uniform1f(u.uCell, s.cell);
+    gl.uniform1f(u.uMax, ARMY_TINT_MAX);
+    gl.uniform1ui(u.uMine, s.mine);
+    gl.uniform1f(u.uFocus, s.focus(nowMs));
+    gl.uniform1f(u.uMineAlpha, s.mineAlpha(nowMs));
+    gl.uniform1i(u.uTiles, 0);
+    gl.uniform1i(u.uField, 1);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.tileTex);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.fieldTex);
+  }
+
+  private drawMarch(cameraMatrix: Float32Array, nowMs: number): void {
+    const s = this.state!;
+    const march = s.march;
     if (march.seen === 0) return;
     const gl = this.gl;
     gl.useProgram(this.march);
     gl.uniformMatrix3fv(this.mCamera, false, cameraMatrix);
     gl.uniform1f(this.mMan, march.man);
-    gl.uniform1ui(this.mMine, mine);
-    gl.uniform1i(this.mTiles, 0);
-    gl.uniform1i(this.mPalette, 1);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, this.paletteTex);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.tileTex);
+    this.setShade(this.mShade, s, nowMs);
     gl.bindVertexArray(this.marchVao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.marchBuf);
     gl.bufferData(

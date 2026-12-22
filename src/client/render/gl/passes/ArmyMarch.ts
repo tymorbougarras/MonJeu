@@ -233,7 +233,7 @@ export class ArmyMarch {
       this.data[i++] = s.hx * v;
       this.data[i++] = s.hy * v;
       this.data[i++] =
-        (n > 1 ? 0.85 : 1) * s.tone * (1 - WAVE_DARK * wave) * (over ? -1 : 1);
+        (n > 1 ? 1.12 : 1) * s.tone * (1 + WAVE_DARK * wave) * (over ? -1 : 1);
     }
     this.drawn = i / 5;
   }
@@ -617,7 +617,7 @@ export class ArmyMarch {
       side: this.random() < 0.5 ? 1 : -1,
       pace: 0,
       gait: 0.85 + 0.3 * this.random(),
-      tone: 0.82 + 0.4 * this.random(),
+      tone: 0.88 + 0.2 * this.random(),
       fights: false,
       first: false,
       loose: 0,
