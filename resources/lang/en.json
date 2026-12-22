@@ -206,10 +206,15 @@
     "you": "You {troops}"
   },
   "army_orders": {
-    "minutes": "{m} min {s}",
-    "seconds": "{s} s",
+    "absorb": "Absorption",
+    "attack": "Attack {name}",
+    "barred": "Needs an aircraft carrier",
+    "facing": "against {troops} facing you",
+    "move": "Move there",
+    "sail": "Board the boats",
     "spread": "The whole army to the borders · {troops}",
-    "spread_defend": "The whole army to the borders · {troops} · and against {count} attack(s) under way"
+    "spread_defend": "The whole army to the borders · {troops} · and against {count} attack(s) under way",
+    "take": "Take this free land"
   },
   "ban_notice": {
     "appeal_prompt": "Think this is a mistake or want to appeal?",
@@ -1838,7 +1843,7 @@
       "attack": "A click on a country attacks it with the share set by the slider at the bottom. The troops closest to the click go first; clicking again brings more from nearby.",
       "boat": "For land across the sea, click on it: boats leave from the nearest coast. {key} does the same at the cursor.",
       "defend": "Land is held by the troops standing on it. Attacking costs more than defending, and a defence post makes it far worse for the attacker.",
-      "g": "Hold {key} over part of your army, move the mouse and let go: that part goes and stays there.",
+      "g": "Hold {key}: your troops flow to the cursor, more and more of them. Then aim at a spot and let go: they dash there, and attack if it is an enemy's. Esc calls them off.",
       "h": "{key} sends everybody back to the borders.",
       "shade": "Your troops are the darker shade on your land: the darker, the more troops. On their own they line your borders.",
       "title": "Your army"
@@ -1885,7 +1890,7 @@
       "click": "Left click",
       "drag": "Drag",
       "esc": "Close everything, put the tool down",
-      "g": "Move part of your army",
+      "g": "Hold: gather troops, aim, let go",
       "h": "Send the army back to the borders",
       "menu": "Open the menu of what you point at",
       "move": "Move the map",
@@ -2848,7 +2853,7 @@
     "airlift_locked": "Needs an airport or an aircraft carrier.",
     "armed_airlift": "Click where the planes should land, within {range} tiles of an airport or a carrier. Esc cancels.",
     "armed_fleet": "Click the sea where the ships should go. Esc cancels.",
-    "armed_march2": "Click where the army should go: your land, a border or the sea. Esc cancels.",
+    "armed_march2": "Press and hold on the map: your troops gather there. Drag to the spot you want and let go. Esc cancels.",
     "armies_hint": "Troops on the march (G, H, reinforcements)",
     "find_me": "Find my country",
     "find_me_hint": "Back to my country",
@@ -2857,7 +2862,7 @@
     "how_airlift": "Click here, then click where the planes land. Up to {cap} troops per airport level, {range} tiles away.",
     "how_borders": "The whole army goes back to the borders.",
     "how_fleet": "Click here, pick your ships, then click the sea.",
-    "how_march": "Hold G on your army: it follows the cursor.",
+    "how_march": "Hold G: your troops gather at the cursor. Aim, then let go.",
     "march": "Move the army",
     "pool_hint2": "Troops at rest: they defend where they stand. New troops join your last order.",
     "title": "Operations"
@@ -4195,7 +4200,7 @@
     "reading_pause": "The game is paused while you read.",
     "skip": "Skip",
     "step": {
-      "army_g": "Your army is the dark shade along your borders. Hold G over it, move the mouse and let go: it goes there. H sends it back.",
+      "army_g": "Your army is the dark shade along your borders. Hold G: it gathers at the cursor, more and more of it. Aim at a spot and let go: it dashes there. H sends it back.",
       "attack_nation": "The truce is over: click on the land of your weakest neighbour to attack it.",
       "attack_ratio": "This slider sets how much of your army each attack sends: move it.",
       "attack_wilderness": "Click on the free land around you to take it, as fast as you can.",
@@ -4393,8 +4398,8 @@
     "graphics_preset_label": "Graphics Preset",
     "graphics_refresh_modifier": "Graphics refresh modifier",
     "graphics_refresh_modifier_desc": "Hold this key and {key} to refresh graphics.",
-    "ground_attack": "Move the army (hold)",
-    "ground_attack_desc2": "Hold: your whole army, nearest troops first, marches to the cursor and follows it. Let go to station it there. On the sea, it gathers on your nearest coast; on land beyond the sea, it sails there.",
+    "ground_attack": "Gather and send troops (hold)",
+    "ground_attack_desc2": "Hold: your troops flow to the cursor, nearest first, and the longer you hold the more you have. Move the cursor and they follow it. Let go on your land to station them there, on an enemy to attack, on land beyond the sea to sail there. Esc calls them off.",
     "halloween_theme_desc": "Show the Halloween look on the home page.",
     "halloween_theme_label": "Halloween Theme",
     "help_messages_desc": "Show contextual tips and warnings during gameplay, such as army limit warnings and general gameplay advice.",

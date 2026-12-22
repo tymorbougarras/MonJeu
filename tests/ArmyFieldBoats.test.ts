@@ -252,14 +252,18 @@ describe("living army boats", () => {
     f.rest.set(field.cellOf(me.spawnTile()!), total);
     const boatsBefore = transports(me).length;
     // Grabbed at the capital, dragged over the sea, let go on my far land.
-    game.addExecution(new ArmyExecution(me, me.spawnTile()!, total, false, 16));
-    run(1);
-    game.addExecution(new ArmyExecution(me, beyond, 0, true));
+    game.addExecution(new ArmyExecution(me, me.spawnTile()!, 0, "grab"));
+    // Long enough for the whole army.
+    run(125);
+    game.addExecution(new ArmyExecution(me, beyond, 0, "aim"));
     run(5);
     const held = f.orders.filter((o) => o.embark >= 0);
     expect(held).toHaveLength(1);
-    expect(held[0].hold).toBe(true);
-    game.addExecution(new ArmyExecution(me, beyond, 0, true, 0, true));
+    expect(held[0]).toBe(field.pull.held(f));
+    // They gather on the coast, and wait for G to be let go.
+    run(100);
+    expect(transports(me).length).toBe(boatsBefore);
+    game.addExecution(new ArmyExecution(me, beyond, 0, "drop"));
     let sailed = false;
     for (let i = 0; i < 600 && !sailed; i++) {
       run(5);

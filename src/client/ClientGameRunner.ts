@@ -1,6 +1,7 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   BuildableUnit,
+  Cell,
   CustomGameMap,
   GameType,
   PlayerType,
@@ -157,8 +158,10 @@ import { GameView, PlayerView } from "./view";
 import { WebGLFrameBuilder } from "./WebGLFrameBuilder";
 import { WorkerClient } from "./WorkerClient";
 
-/** G grabs the part of the army within this many screen pixels. */
-const ARMY_GRAB_PX = 140;
+/** G held: this far (px) from where it was pressed, the cursor aims. */
+const ARMY_AIM_PX = 26;
+/** The shortest time (ms) between two aims: the server counts them. */
+const ARMY_AIM_MS = 200;
 /** Camera scale the game opens on once the player has spawned. */
 const SPAWN_ZOOM = 4.5;
 
@@ -854,17 +857,13 @@ function mountWebGLFrameLoop(
     if (firstUnit === undefined) return;
     view.showMoveIndicator(tx, ty, firstUnit.owner().smallID());
   });
-  // SovNation: the same chevrons where an army march (G, the Move the army
-  // button, a boat's troops) or an airlift is headed, so every order shows
-  // where it goes at once, before the tint gets there.
+  // SovNation: the same chevrons where an airlift is headed, so the order
+  // shows where it goes at once. (Key G's troops show it themselves.)
   const showOrderTarget = (tile: number) => {
     const me = gameView.myPlayer();
     if (me === null || !gameView.isValidRef(tile)) return;
     view.showMoveIndicator(gameView.x(tile), gameView.y(tile), me.smallID());
   };
-  eventBus.on(SendArmyIntentEvent, (e) => {
-    if (e.mark) showOrderTarget(e.tile);
-  });
   eventBus.on(SendAirliftIntentEvent, (e) => showOrderTarget(e.tile));
 
   // Self-driving RAF: syncCamera reads the latest camera state from
@@ -1418,7 +1417,7 @@ export class ClientGameRunner {
     this.onBus(MouseMoveEvent, (e) => this.onMouseMove(e));
     this.onBus(AutoUpgradeEvent, (e) => this.autoUpgradeEvent(e));
     this.onBus(DoBoatAttackEvent, (e) => this.doBoatAttackUnderCursor(e));
-    this.onBus(ArmyHoldEvent, (e) => this.onArmyHold(e.down));
+    this.onBus(ArmyHoldEvent, (e) => this.onArmyHold(e.down, e.cancelled));
     this.onBus(SpreadArmyEvent, () => this.spreadArmy());
     this.onBus(DoRetaliateAttackEvent, () =>
       this.doRetaliateAttackMostRecent(),
@@ -1756,16 +1755,6 @@ export class ClientGameRunner {
       if (myPlayer === null) return;
       this.myPlayer = myPlayer;
     }
-    // SovNation: an armed march sends the attack-ratio share there (as G).
-    if (this.renderer.uiState.marchArmed) {
-      this.renderer.uiState.marchArmed = false;
-      this.eventBus.emit(new BuildBarChangedEvent());
-      // On land or toward the sea (the army gathers on the coast).
-      this.eventBus.emit(
-        new SendArmyIntentEvent(this.armyTroops(this.myPlayer), tile),
-      );
-      return;
-    }
     // SovNation: an armed airlift lands the attack-ratio share there.
     if (this.renderer.uiState.airliftArmed) {
       if (!this.gameView.isLand(tile)) {
@@ -1990,13 +1979,15 @@ export class ClientGameRunner {
       });
   }
 
-  /** G held down: the army follows the cursor (see onArmyHold). */
+  /** G held down: the troops come to the cursor (see onArmyHold). */
   private armyHold: {
-    cell: number;
+    /** Where it was pressed, and where the troops were last sent. */
+    start: TileRef;
     tile: TileRef;
     sentAt: number;
-    moved: boolean;
-    retry: ReturnType<typeof setTimeout> | null;
+    /** The cursor left the spot: those absorbed follow it. */
+    aiming: boolean;
+    timer: ReturnType<typeof setInterval>;
   } | null = null;
 
   private me(): PlayerView | null {
@@ -2009,85 +2000,90 @@ export class ClientGameRunner {
       : null;
   }
 
-  /** G and H move the whole army (the slider is for attacks only). */
+  /** H moves the whole army (the slider is for attacks only). */
   private armyTroops(me: PlayerView): number {
     return Math.floor(me.troops());
   }
 
-  private cellKey(tile: TileRef): number {
-    return (
-      (this.gameView.y(tile) >> 3) * this.gameView.width() +
-      (this.gameView.x(tile) >> 3)
-    );
-  }
-
   /**
-   * SovNation key G: grab a part of the army. Pressed: the patch of the
-   * army under the cursor (or the nearest one), within ARMY_GRAB_PX of
-   * screen, sets off toward the cursor. Held: it follows the cursor, on
-   * land, toward the sea or beyond it. Let go: it goes to that last spot.
+   * SovNation key G (the engine's ArmyPull). Pressed: the troops flow to the
+   * cursor, more and more of them. Moved away: those absorbed follow it. Let
+   * go: they run to the spot, or attack whoever holds it. `cancelled` (Esc):
+   * they go back home.
    */
-  private onArmyHold(down: boolean): void {
-    const ui = this.renderer.uiState;
+  private onArmyHold(down: boolean, cancelled = false): void {
     if (down) {
       if (this.armyHold !== null) return;
       if (!this.isActive || this.gameView.inSpawnPhase()) return;
       const tile = this.getTileUnderCursor();
-      const me = this.me();
-      if (tile === null || me === null) return;
-      const scale = Math.max(0.05, this.renderer.transformHandler.scale);
-      const grab = Math.min(240, Math.max(16, ARMY_GRAB_PX / scale));
-      this.eventBus.emit(
-        new SendArmyIntentEvent(this.armyTroops(me), tile, false, true, grab),
-      );
+      if (tile === null || this.me() === null) return;
+      this.eventBus.emit(new SendArmyIntentEvent(0, tile, "grab"));
       this.armyHold = {
-        cell: this.cellKey(tile),
+        start: tile,
         tile,
         sentAt: performance.now(),
-        moved: false,
-        retry: null,
+        aiming: false,
+        // The map may slide under a still cursor.
+        timer: setInterval(() => this.followCursor(), ARMY_AIM_MS / 2),
       };
-      ui.armyHold = true;
+      this.renderer.uiState.armyHold = true;
       document.body.classList.add("sov-army-hold");
       return;
     }
-    const h = this.armyHold;
-    if (h === null) return;
-    if (h.retry !== null) clearTimeout(h.retry);
-    this.followCursor(true);
-    this.armyHold = null;
-    ui.armyHold = false;
-    document.body.classList.remove("sov-army-hold");
-  }
-
-  /** G held: the marching army turns toward the cursor's cell. */
-  private followCursor(release = false): void {
-    const h = this.armyHold;
-    if (h === null) return;
-    // Let go off the map: it settles where it was last sent.
-    const tile = this.getTileUnderCursor() ?? (release ? h.tile : null);
-    const me = this.me();
-    if (tile === null || me === null) return;
-    const cell = this.cellKey(tile);
-    if (cell === h.cell && !release) return;
-    const now = performance.now();
-    const wait = 200 - (now - h.sentAt);
-    if (!release && wait > 0) {
-      // Too soon after the last turn: try again once the wait is over.
-      h.retry ??= setTimeout(() => {
-        h.retry = null;
-        this.followCursor();
-      }, wait);
+    const h = this.endArmyHold();
+    if (h === null || this.me() === null) return;
+    if (cancelled) {
+      this.eventBus.emit(new SendArmyIntentEvent(0, h.tile, "cancel"));
       return;
     }
-    // Only the part grabbed follows: nobody else joins it (troops 0).
-    this.eventBus.emit(
-      new SendArmyIntentEvent(0, tile, true, release && h.moved, 0, release),
+    // Let go off the map, or where it was pressed: no new spot.
+    const under = this.getTileUnderCursor();
+    const tile =
+      under !== null && (h.aiming || this.leftSpot(h.start)) ? under : h.tile;
+    this.eventBus.emit(new SendArmyIntentEvent(0, tile, "drop"));
+  }
+
+  private endArmyHold() {
+    const h = this.armyHold;
+    if (h === null) return null;
+    clearInterval(h.timer);
+    this.armyHold = null;
+    this.renderer.uiState.armyHold = false;
+    document.body.classList.remove("sov-army-hold");
+    return h;
+  }
+
+  /** Whether the cursor is plainly away from `tile` on screen. */
+  private leftSpot(tile: TileRef): boolean {
+    const at = this.lastMousePosition;
+    if (at === null) return false;
+    const s = this.renderer.transformHandler.worldToScreenCoordinates(
+      new Cell(this.gameView.x(tile) + 0.5, this.gameView.y(tile) + 0.5),
     );
-    h.cell = cell;
+    const slack = Math.max(
+      ARMY_AIM_PX,
+      this.renderer.transformHandler.scale * 0.75,
+    );
+    return Math.hypot(at.x - s.x, at.y - s.y) > slack;
+  }
+
+  /** G held: once the cursor leaves the spot, the troops follow it. */
+  private followCursor(): void {
+    const h = this.armyHold;
+    if (h === null) return;
+    if (this.me() === null) {
+      this.eventBus.emit(new ArmyHoldEvent(false));
+      return;
+    }
+    const tile = this.getTileUnderCursor();
+    if (tile === null || tile === h.tile) return;
+    if (!h.aiming && !this.leftSpot(h.start)) return;
+    const now = performance.now();
+    if (now - h.sentAt < ARMY_AIM_MS) return;
+    this.eventBus.emit(new SendArmyIntentEvent(0, tile, "aim"));
     h.tile = tile;
     h.sentAt = now;
-    h.moved = true;
+    h.aiming = true;
   }
 
   /**
@@ -2099,15 +2095,10 @@ export class ClientGameRunner {
     if (!this.isActive || this.gameView.inSpawnPhase()) return;
     const me = this.me();
     if (me === null) return;
-    const h = this.armyHold;
-    if (h !== null) {
-      if (h.retry !== null) clearTimeout(h.retry);
-      this.armyHold = null;
-      this.renderer.uiState.armyHold = false;
-      document.body.classList.remove("sov-army-hold");
-      // The arrow and the glow listen for the end of G (armyHold is
-      // already cleared, so this sends no release).
-      this.eventBus.emit(new ArmyHoldEvent(false));
+    // The gauge listens for the end of G (armyHold is already cleared, so
+    // this sends no drop).
+    if (this.endArmyHold() !== null) {
+      this.eventBus.emit(new ArmyHoldEvent(false, true));
     }
     this.eventBus.emit(new SendGarrisonIntentEvent(this.armyTroops(me)));
   }

@@ -492,18 +492,20 @@ export const SpawnIntentSchema = z.object({
   tile: zb.uint(),
 });
 
-// SovNation G: send `troops` of the army, nearest first, marching to `tile`
-// (see ArmyExecution). `grab` (G pressed over the army): only the patch of
-// the army within `grab` tiles of `tile` goes. `follow` (G held down): the
-// army already marching to the last G turns toward `tile` instead.
+// SovNation G, step by step (see the engine's ArmyPull): pressed ("grab"),
+// the troops flow to `tile`, more of them the longer it is held; the cursor
+// moves away ("aim"), those absorbed follow it; let go ("drop"), they run
+// there or attack; "cancel" sends them home.
+export const ArmyHoldSchema = z.enum(["grab", "aim", "drop", "cancel"]);
+export type ArmyHold = z.infer<typeof ArmyHoldSchema>;
+
+// SovNation: without `hold`, `troops` of the army, nearest first, march to
+// `tile` (see ArmyExecution).
 export const ArmyIntentSchema = z.object({
   type: z.literal("army"),
   troops: zb.float({ min: 0 }),
   tile: zb.uint(),
-  follow: z.boolean().optional(),
-  grab: zb.uint().optional(),
-  // G let go: the part grabbed settles where it now goes.
-  release: z.boolean().optional(),
+  hold: ArmyHoldSchema.optional(),
 });
 
 // SovNation H: spread `troops` of the army evenly over the borders.

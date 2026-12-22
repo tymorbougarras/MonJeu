@@ -85,6 +85,7 @@ const UPDATE_TYPE_ROUTING: Record<
   NukeLaunchBlocked: "dropped",
   WorldEvent: "misc",
   ArmyField: "misc",
+  ArmyPull: "misc",
 };
 
 /**

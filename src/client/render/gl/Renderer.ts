@@ -1603,7 +1603,9 @@ export class GPURenderer {
     if (!this.altView) this.worldEventPass.draw(cam);
     if (!this.altView) this.builtLandPass.draw(cam);
     // The living army: a darker shade of each country where its troops are.
-    if (!this.altView) this.armyTintPass.draw(cam, performance.now());
+    if (!this.altView) {
+      this.armyTintPass.draw(cam, this.screenZoom(), performance.now());
+    }
     this.regionHighlightPass.draw(cam);
     if (!this.altView) this.frontHoverPass.draw(cam);
     if (pe.borderStamp) this.borderStampPass.draw(cam);

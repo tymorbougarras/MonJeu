@@ -28,6 +28,15 @@ export function playCue(name: SoundEffect): void {
 export interface AudioControls {
   previewCue(category: CueCategory): Promise<void>;
   isAudible(category: AudioCategory): boolean;
+  /** Where a sound made on the spot goes (ChargeHum); null: no sound. */
+  synth?(category: CueCategory): SynthBus | null;
+}
+
+/** A Web Audio place to plug into, and how loud its channel is now. */
+export interface SynthBus {
+  ctx: AudioContext;
+  out: AudioNode;
+  gain: number;
 }
 
 let controls: AudioControls | null = null;
