@@ -53,6 +53,7 @@ import {
 import { peaceReason } from "../PeaceText";
 import {
   attackRefusal,
+  beingBuilt,
   boatsOutRefusal,
   buildRefusal,
   continentRefusal,
@@ -867,7 +868,7 @@ function buildingItems(p: WheelParams, building: UnitView): WheelItem[] {
         ticksToSeconds(p.game.config().deletionMarkDuration()),
       ),
     }),
-    ...(building.isUnderConstruction()
+    ...(beingBuilt(building)
       ? { off: text("raze_building") }
       : wait > 0
         ? {

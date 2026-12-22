@@ -628,6 +628,18 @@ describe("at home", () => {
     expect(pick(wheel(tile), "upgrade").off).toBeDefined();
   });
 
+  test("a building just captured can be razed: nobody is building it", () => {
+    const tile = inland();
+    const city = foe.buildUnit(UnitType.City, tile, {});
+    me.captureUnit(city);
+    expect(city.isConverting()).toBe(true);
+    expect(pick(wheel(tile), "raze").off).toBeUndefined();
+
+    city.setUnderConstruction(true);
+    vi.spyOn(city, "isConverting").mockReturnValue(false);
+    expect(pick(wheel(tile), "raze").off).toBe("radial_menu.raze_building");
+  });
+
   test("seen from afar, the building named still goes up a level", () => {
     const tile = inland();
     const city = me.buildUnit(UnitType.City, tile, {});
