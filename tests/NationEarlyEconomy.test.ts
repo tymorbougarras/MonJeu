@@ -219,6 +219,22 @@ describe("Nation economy at the start", () => {
     },
   );
 
+  it.each([
+    [Difficulty.Easy, 4],
+    [Difficulty.Medium, 3],
+    [Difficulty.Hard, 3],
+    [Difficulty.Impossible, 3],
+  ])(
+    "%s on a coast wants its first factory with %i cities",
+    (difficulty, n) => {
+      const { behavior } = setupCoast({ difficulty, gameMode: ffa });
+      const due = (cities: number) =>
+        behavior["levelsDue"](UnitType.Factory, cities, true);
+      expect(due(n - 1)).toBe(0);
+      expect(due(n)).toBe(1);
+    },
+  );
+
   // Real city costs: 500k for the third, 1M for the fourth, then 500k more each (SovNation).
   // Harder nations start saving later and inflate cities less while they do.
   it.each([

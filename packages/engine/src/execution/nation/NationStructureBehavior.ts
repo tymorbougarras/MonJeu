@@ -164,9 +164,9 @@ const INCOME_STRUCTURE_SAVING_WEIGHT: Record<Difficulty, number> = {
   [Difficulty.Impossible]: 0.4,
 };
 
-/** Factory ratio multiplier when the nation has coastal tiles, keyed by difficulty */
+/** Factory ratio multiplier when the nation has coastal tiles, keyed by difficulty: the first factory comes with 4 cities on Easy, else 3 */
 const FACTORY_COASTAL_RATIO_MULTIPLIER: Record<Difficulty, number> = {
-  [Difficulty.Easy]: 0.33,
+  [Difficulty.Easy]: 0.34,
   [Difficulty.Medium]: 0.45,
   [Difficulty.Hard]: 0.55,
   [Difficulty.Impossible]: 0.6,
