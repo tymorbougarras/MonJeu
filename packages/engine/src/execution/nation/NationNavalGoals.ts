@@ -65,7 +65,7 @@ export const FLEET_PLANS: Record<Difficulty, FleetPlan> = {
 
 /** Odds of each being picked next to the bombs (2, NationSavings). */
 const WEIGHTS: Record<FleetUnit, number> = {
-  // As likely as the bombs: nothing else reaches another continent.
+  // As likely as the bombs: nothing else crosses an ocean.
   [UnitType.AircraftCarrier]: 2,
   [UnitType.Submarine]: 1.2,
   [UnitType.Bomber]: 1.6,

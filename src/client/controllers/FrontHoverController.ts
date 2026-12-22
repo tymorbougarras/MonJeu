@@ -91,6 +91,11 @@ export function frontTargetNear(
           const o = game.ownerID(nb);
           if (attackable(o)) return o;
         }
+        // What an open military bridge joins to it.
+        for (const far of map.crossings(t)) {
+          const o = game.ownerID(far);
+          if (attackable(o)) return o;
+        }
       }
     }
   }
@@ -282,17 +287,19 @@ export function frontMask(
     let layer: TileRef[] = [...segment];
     for (let d = 1; d <= reach && layer.length > 0; d++) {
       const next: TileRef[] = [];
+      const light = (nb: TileRef) => {
+        if (depth.has(nb) || map.ownerID(nb) !== side || !map.isLand(nb)) {
+          return;
+        }
+        // Scaled to the target side's depth, so both fade alike.
+        depth.set(nb, Math.max(1, Math.round((d * glow) / reach)));
+        next.push(nb);
+      };
       for (const t of layer) {
         const n = map.neighbors4(t, buf);
-        for (let i = 0; i < n; i++) {
-          const nb = buf[i];
-          if (depth.has(nb) || map.ownerID(nb) !== side || !map.isLand(nb)) {
-            continue;
-          }
-          // Scaled to the target side's depth, so both fade alike.
-          depth.set(nb, Math.max(1, Math.round((d * glow) / reach)));
-          next.push(nb);
-        }
+        for (let i = 0; i < n; i++) light(buf[i]);
+        // From one bank of a military bridge to the other.
+        if (d === 1) map.crossings(t).forEach(light);
       }
       layer = next;
     }

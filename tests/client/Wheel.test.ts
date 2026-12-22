@@ -51,6 +51,7 @@ const WORLD = "../../../resources/maps/world4000";
 const TUNIS: [number, number] = [2040, 648];
 const ALGERIA: [number, number] = [2004, 644];
 const SICILY: [number, number] = [2086, 614];
+const BRAZIL: [number, number] = [1515, 1140];
 const SEA: [number, number] = [2068, 622];
 
 let game: Game;
@@ -326,8 +327,14 @@ describe("on a country", () => {
     const w = wheel(of(them, SICILY));
     expect(ids(w)[0]).toBe("ally");
     expect(ids(w)).not.toContain("peace");
-    // Another continent: no way by land, and by sea only with a carrier.
+    // No way by land, but boats cross the strait.
     expect(w.centre.off).toBeDefined();
+    expect(pick(w, "boat").off).toBeUndefined();
+  });
+
+  test("across an ocean, boats take a carrier", () => {
+    land(them, BRAZIL, 9);
+    const w = wheel(of(them, BRAZIL));
     expect(pick(w, "boat").off).toBe("refusal.needs_carrier_none");
   });
 
@@ -399,6 +406,44 @@ describe("on a country", () => {
     expect(sent[0]).toEqual(
       new BuildUnitIntentEvent(UnitType.EmpMissile, city.tile()),
     );
+  });
+});
+
+describe("where the water is narrow", () => {
+  const MOROCCO: [number, number] = [1864, 644];
+  const GIBRALTAR: [number, number] = [1862, 628];
+  const STRAIT: [number, number] = [1862, 634];
+  const bridge = "build_Military Bridge";
+
+  test("a military bridge is sold on both banks and between them", () => {
+    land(me, MOROCCO, 8);
+    expect(ids(wheel(free(GIBRALTAR)))).toEqual([bridge, "boat", "air"]);
+    land(them, GIBRALTAR, 6);
+
+    const across = of(them, GIBRALTAR);
+    const item = pick(wheel(across), bridge);
+    expect(item.off).toBeUndefined();
+    expect(item.note).toBe("150K");
+    item.run!();
+    expect(sent[0]).toEqual(
+      new BuildUnitIntentEvent(UnitType.MilitaryBridge, across),
+    );
+    expect(ids(wheel(near(STRAIT, (t) => game.isOcean(t))))).toContain(bridge);
+    const home = pick(wheel(of(me, MOROCCO)), "build").ring!();
+    expect(ids(home)).toContain(bridge);
+  });
+
+  test("not where the sea is wide, nor toward a country at peace", () => {
+    expect(ids(wheel(of(them, SICILY)))).not.toContain(bridge);
+    land(me, [1890, 680], 12);
+    const inland = pick(wheel(game.ref(1890, 680)), "build").ring!();
+    expect(ids(inland)).toContain("build_City");
+    expect(ids(inland)).not.toContain(bridge);
+
+    land(me, MOROCCO, 8);
+    land(them, GIBRALTAR, 6);
+    game.wars().sign(me, them, game.ticks(), game.ticks() + 1_000);
+    expect(ids(wheel(of(them, GIBRALTAR)))).not.toContain(bridge);
   });
 });
 

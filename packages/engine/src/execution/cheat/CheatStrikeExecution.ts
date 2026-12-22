@@ -145,7 +145,7 @@ export class CheatStrikeExecution implements Execution {
 
   private prepareAttack(mg: Game, target: Player | null): CheatRefusal | null {
     if (this.bordersOn(target)) return null;
-    // By sea then: under a carrier if that is another continent.
+    // By sea then: under a carrier if that is across an ocean.
     const coast = targetTransportTile(mg, this.attacker, this.dst);
     if (coast === null) return "no_way";
     if (!canLandOn(mg, this.attacker, coast)) {
