@@ -242,9 +242,11 @@ export class OfIcon extends LitElement {
     super.disconnectedCallback();
   }
 
-  /** SovNation draws icons larger than asked, never under 16px. */
+  /** SovNation draws icons larger than asked, never under 16px. Always an even
+   *  number: buttons and lines have even heights too, so the middle falls on a
+   *  whole pixel (see styles/da/lines.css). */
   private get px(): number {
-    return Math.max(16, Math.round(this.size * 1.25));
+    return Math.max(16, 2 * Math.ceil(this.size * 0.625 - 0.5));
   }
 
   render() {
