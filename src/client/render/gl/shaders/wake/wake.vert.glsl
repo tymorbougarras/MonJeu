@@ -5,6 +5,7 @@ precision highp float;
 layout(location = 0) in vec2 aCorner; // 0..1
 layout(location = 1) in vec4 aShip;   // x, y; x, y a tick ago (tiles)
 layout(location = 2) in vec4 aBody;   // heading (rad), length, width (tiles), power (0..1)
+layout(location = 3) in float aSwing; // how far it turned during the tick (rad)
 
 uniform mat3 uCamera;
 uniform float uAlong; // 0..1, how far into the current tick
@@ -16,7 +17,8 @@ flat out vec3 vBody; // length, width, power
 
 void main() {
   vAt = mix(aShip.zw, aShip.xy, uAlong) + 0.5;
-  vAxis = vec2(cos(aBody.x), sin(aBody.x));
+  float way = aBody.x - aSwing * (1.0 - uAlong);
+  vAxis = vec2(cos(way), sin(way));
   vBody = aBody.yzw;
   float half_ = aBody.y * 1.5;
   vWorld = vAt - vAxis * aBody.y * 0.95 + (aCorner * 2.0 - 1.0) * half_;

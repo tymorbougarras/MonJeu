@@ -5,8 +5,11 @@
  * screen; so does anyone who asked for less motion.
  */
 
+import { assetUrl } from "@sovnation/shared/AssetUrls";
+import type { Colord } from "colord";
 import { playCue, stopCue } from "../sound/CuePlayer";
 import { prefersReducedMotion } from "../utilities/ReducedMotion";
+import type { PlayerView } from "../view";
 import {
   CREST,
   FinalePainter,
@@ -29,6 +32,19 @@ export interface FinaleScene {
   flag: string | null;
   /** Its two tones. */
   tones: readonly [Rgb, Rgb];
+}
+
+/** The country a scene is about, as it is drawn on the map. */
+export function onStage(
+  country: PlayerView,
+): Pick<FinaleScene, "country" | "flag" | "tones"> {
+  const tone = ({ rgba: { r, g, b } }: Colord): Rgb => [r, g, b];
+  const flag = country.cosmetics.flag;
+  return {
+    country: country.displayName(),
+    flag: flag ? assetUrl(flag) : null,
+    tones: [tone(country.territoryColor()), tone(country.borderColor())],
+  };
 }
 
 /** Rows of painted pixels on the screen, whatever its size. */

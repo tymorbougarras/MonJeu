@@ -19,6 +19,7 @@ import {
   type Claims,
   Grade,
   Held,
+  isLandmark,
   type Land,
   type Rect,
   type Site,
@@ -669,7 +670,11 @@ export class Roads {
           c.held === Held.Street &&
           this.on.claims
             .hits(c)
-            .some((o) => o.held === Held.Core || o.held === Held.Part),
+            .some(
+              (o) =>
+                (o.held === Held.Core && !isLandmark(o)) ||
+                o.held === Held.Part,
+            ),
       );
       if (blocked) {
         this.reroute(link, now);

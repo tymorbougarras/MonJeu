@@ -32,6 +32,7 @@ vi.mock("../../src/client/render/gl/Renderer", () => ({
     setLayerDestroyedMask() {}
     flushTileDrip() {}
     setPolarClimate() {}
+    setWonders() {}
     setSeeAll(on: boolean) {
       stub.seeAll.push(on);
     }

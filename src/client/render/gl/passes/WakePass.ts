@@ -18,6 +18,8 @@ export interface Wake {
   lastY: number;
   /** Radians, y down. */
   heading: number;
+  /** How far it turned during the tick, radians. */
+  swing: number;
   /** Size of the ship as it is drawn, tiles. */
   length: number;
   width: number;
@@ -25,7 +27,7 @@ export interface Wake {
   power: number;
 }
 
-const FLOATS = 8;
+const FLOATS = 9;
 /** Share of the way to its new power a wake goes in one tick. */
 const EASE = 0.12;
 /** Slow ships don't move every tick: this much is full speed already. */
@@ -91,6 +93,9 @@ export class WakePass {
       gl.vertexAttribPointer(1 + i, 4, gl.FLOAT, false, FLOATS * 4, i * 16);
       gl.vertexAttribDivisor(1 + i, 1);
     }
+    gl.enableVertexAttribArray(3);
+    gl.vertexAttribPointer(3, 1, gl.FLOAT, false, FLOATS * 4, 32);
+    gl.vertexAttribDivisor(3, 1);
     gl.bindVertexArray(null);
   }
 
@@ -110,6 +115,7 @@ export class WakePass {
       d[o++] = w.length;
       d[o++] = w.width;
       d[o++] = w.power;
+      d[o++] = w.swing;
     }
     const gl = this.gl;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buf.buffer);

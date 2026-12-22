@@ -47,6 +47,7 @@ const BUILT: Partial<Record<UnitType, SoundEffect>> = {
   [UnitType.Fishery]: "build/fishery",
   [UnitType.RareEarthMine]: "build/rare-earth",
   [UnitType.LumberCamp]: "build/lumber",
+  [UnitType.MilitaryBridge]: "bridge/laid",
   [UnitType.Warship]: "build/warship",
   [UnitType.AircraftCarrier]: "build/carrier",
   [UnitType.Submarine]: "build/submarine",
@@ -127,6 +128,10 @@ export const SIZE: Partial<Record<SoundEffect, number>> = {
   "war/omen-mirv": 90,
   "war/mirv-lance": 16,
   "war/mirv-end": 120,
+  "bridge/open": 14,
+  "bridge/shut": 12,
+  "bridge/reopen": 12,
+  "bridge/broken": 14,
 };
 
 /**
@@ -237,10 +242,15 @@ const EVERY = {
   bonus: 40,
   salvo: 3,
   power: 3,
+  bridge: 6,
   thunder: 15,
   embargo: 300,
   greeting: 22,
 } as const;
+
+/** Ticks after a great bomb before a bridge it breaks goes in the water: its
+ *  timbers would be lost in the blast. */
+const SINKS_AFTER = 9;
 
 /** Within this many tiles of where it was going, it had arrived. */
 const ARRIVED = 4;
@@ -277,6 +287,7 @@ const key = (message: string) => message.replace("events_display.", "");
 
 /** News of the engine that has a sound of its own, by its key. */
 const NEWS: Readonly<Record<string, SoundEffect>> = {
+  bridge_toward_you: "alert/bridge",
   bridgehead_lost: "alert/bad-news",
   carrier_out_of_service: "alert/bad-news",
   trade_ship_captured: "alert/bad-news",
@@ -355,6 +366,13 @@ function hull(unit: UnitView): number {
   return share >= 1 ? 5 : Math.ceil(share * 4);
 }
 
+/** Switched off by an EMP missile; a bridge is shut by a strike too. */
+function isOff(unit: UnitView): boolean {
+  return unit.type() === UnitType.MilitaryBridge
+    ? unit.isConverting()
+    : unit.isDisabled();
+}
+
 /** What was last known of a unit, to hear it change. */
 interface Known {
   type: UnitType;
@@ -382,6 +400,8 @@ export class SoundEffectController implements Controller {
   private razed = false;
   /** Buildings an EMP missile has switched off. */
   private readonly dark = new Set<number>();
+  /** A bridge that breaks, and when it is heard. */
+  private wreck: { tile: TileRef; mine: boolean; tick: number } | null = null;
   /** What I have just had pulled down: no ruin, only rubble. */
   private readonly sold = new Set<number>();
   private readonly last = new Map<keyof typeof EVERY, number>();
@@ -579,9 +599,10 @@ export class SoundEffectController implements Controller {
       building: unit.isUnderConstruction() && !unit.isConverting(),
     };
     this.known.set(id, now);
-    if (unit.isDisabled() && !this.dark.has(id)) {
+    if (isOff(unit) && !this.dark.has(id)) {
       this.dark.add(id);
-      if (this.due("power")) {
+      if (type === UnitType.MilitaryBridge) this.bridge("bridge/shut", unit);
+      else if (this.due("power")) {
         this.heard("build/off", unit.tile(), {
           least: this.isMine(unit) ? 0.4 : 0,
         });
@@ -689,6 +710,11 @@ export class SoundEffectController implements Controller {
       }
       return;
     }
+    // Both banks hear the last plank fall in place.
+    if (now.type === UnitType.MilitaryBridge) {
+      if (was.building && !now.building) this.bridge("bridge/open", unit);
+      return;
+    }
     // A city only takes two seconds.
     if (mine && was.building && !now.building && this.due("done")) {
       const town = now.type === UnitType.City;
@@ -756,6 +782,12 @@ export class SoundEffectController implements Controller {
       this.heard("build/sell", tile, { least: 0.7, always: ANSWER });
       return;
     }
+    if (type === UnitType.MilitaryBridge) {
+      if (this.wreck === null || (mine && !this.wreck.mine)) {
+        this.wreck = { tile, mine, tick: this.game.ticks() };
+      }
+      return;
+    }
     if (PLACES.has(type)) {
       if (this.ruin === null || (mine && !this.ruin.mine)) {
         this.ruin = { tile, mine };
@@ -815,21 +847,45 @@ export class SoundEffectController implements Controller {
 
   /** A building falls: with a great bomb, the bomb is what is heard. */
   private falls(): void {
-    const { ruin, razed } = this;
+    const { ruin, razed, wreck } = this;
     this.ruin = null;
     this.razed = false;
+    const tick = this.game.ticks();
+    if (wreck !== null) {
+      if (razed) wreck.tick = tick + SINKS_AFTER;
+      if (tick >= wreck.tick) {
+        this.wreck = null;
+        const least = wreck.mine ? 0.6 : 0;
+        this.heard("bridge/broken", wreck.tile, { least });
+      }
+    }
     if (ruin === null || razed || !this.due("ruin")) return;
     this.heard("build/destroyed", ruin.tile, { least: ruin.mine ? 0.5 : 0 });
     // What stood around it goes down for five seconds: once for a whole town.
     if (this.due("rubble")) this.heard("build/rubble", ruin.tile);
   }
 
+  /** What a bridge does, for whoever holds one of its banks and whoever
+   *  looks: the way opens or shuts for both. */
+  private bridge(cue: SoundEffect, unit: UnitView): void {
+    const to = unit.targetTile();
+    const mine =
+      this.isMine(unit) ||
+      (this.me !== null && to !== undefined && this.game.owner(to) === this.me);
+    if (!mine && !this.due("bridge")) return;
+    this.heard(cue, unit.tile(), { least: mine ? 0.6 : 0 });
+  }
+
   /** No update comes when a building's current does: it is looked at. */
   private lights(): void {
     for (const id of this.dark) {
       const unit = this.game.unit(id);
-      if (unit?.isActive() && unit.isDisabled()) continue;
+      if (unit?.isActive() && isOff(unit)) continue;
       this.dark.delete(id);
+      if (unit?.isActive() && unit.type() === UnitType.MilitaryBridge) {
+        this.bridge("bridge/reopen", unit);
+        continue;
+      }
       // Taken or struck meanwhile, it still doesn't work.
       if (!unit?.isActive() || unit.isConverting() || !this.due("power")) {
         continue;

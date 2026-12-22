@@ -760,10 +760,11 @@ export class GameView implements GameLike {
   }
 
   private pushDeadUnit(
-    u: Pick<UnitUpdate, "unitType" | "pos" | "reachedTarget"> & LastSeen,
+    u: Pick<UnitUpdate, "id" | "unitType" | "pos" | "reachedTarget"> & LastSeen,
     ownerSmallID: number,
   ): void {
     const dead: DeadUnitFx = {
+      unitID: u.id,
       unitType: u.unitType,
       pos: u.pos,
       reachedTarget: u.reachedTarget,

@@ -45,7 +45,7 @@ const ALLOWED: Record<EffectLevel, Allowance> = {
 
 /** What the effects need from the rest of the renderer. */
 export interface EffectsHost {
-  headingOf: EffectOutput["headingOf"];
+  courseOf: EffectOutput["courseOf"];
   flash: EffectOutput["flash"];
   scorch: EffectOutput["scorch"];
   wreck: EffectOutput["wreck"];
@@ -82,7 +82,7 @@ export class EffectsPass {
       {
         emit: (p) => this.particles?.emit(p),
         add: (b) => this.blasts?.add(b),
-        headingOf: host.headingOf,
+        courseOf: host.courseOf,
         flash: host.flash,
         scorch: host.scorch,
         wreck: host.wreck,
@@ -112,6 +112,11 @@ export class EffectsPass {
   /** Who attacks whom, and with how many. */
   setPlayers(players: ReadonlyMap<number, PlayerState>): void {
     this.known.players = players;
+  }
+
+  /** The player's small id, 0 when nobody plays. */
+  setLocalPlayer(smallID: number): void {
+    this.known.setPlayer(smallID);
   }
 
   /** One tile changed hands. */

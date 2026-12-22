@@ -53,18 +53,36 @@ const PLAIN: Readonly<Record<string, Rgb8>> = {
   olive: [118, 126, 78],
   olive2: [160, 154, 104],
   bloom: [236, 126, 170],
+  // The wonders.
+  marble: [252, 242, 222],
+  clay: [214, 116, 72],
+  purple: [148, 44, 122],
+  deep: [46, 118, 178],
+  jade: [70, 156, 128],
+  sand: [232, 200, 138],
+  snow: [246, 250, 255],
+  iron: [172, 122, 88],
+  mud: [214, 158, 104],
 };
 /** These let a little through. */
 const THIN: Readonly<Record<string, number>> = { smoke: 150, soot: 150 };
 
-/** RGBA8, a material a column, a style a row. */
+function ways(style: string) {
+  const { line, verge } = WAYS[style];
+  return { line, verge };
+}
+
+/** The style of what is no country's: the wonders. */
+export const PLAIN_STYLE = STYLES.length;
+export const PAINT_ROWS = STYLES.length + 1;
+
+/** RGBA8, a material a column, a style a row, PLAIN_STYLE last. */
 export function paintsOf(): Uint8Array {
   const wide = PLACE_MATERIALS.length;
-  const out = new Uint8Array(wide * STYLES.length * 4);
-  STYLES.forEach((style, r) => {
+  const out = new Uint8Array(wide * PAINT_ROWS * 4);
+  const rows = STYLES.map(({ name, paint }) => ({ ...ways(name), ...paint }));
+  [...rows, ways(STYLES[0].name)].forEach((own, r) => {
     PLACE_MATERIALS.forEach((name, m) => {
-      const { line, verge } = WAYS[style.name];
-      const own = { line, verge, ...style.paint };
       const c = (own as Record<string, Rgb8 | undefined>)[name] ?? PLAIN[name];
       if (c === undefined) throw new Error(`No paint for ${name}`);
       out.set([...c, THIN[name] ?? 255], (r * wide + m) * 4);

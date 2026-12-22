@@ -33,18 +33,18 @@ export class GoToUnitEvent implements GameEvent {
   constructor(public unit: UnitView) {}
 }
 
-/** The map starts to curl up into the globe, or to unroll out of it, for as
- *  long as GlobeMotion says; not sent when it changes at once. */
-export class GlobeChangeEvent implements GameEvent {
-  constructor(public readonly to: "globe" | "map") {}
-}
-
 /** The last scene of a game: a country, whole, under the title. */
 export class FrameCountryEvent implements GameEvent {
   constructor(
     public player: PlayerView,
     public ms: number,
   ) {}
+}
+
+/** The map starts to curl up into the globe, or to unroll out of it, for as
+ *  long as GlobeMotion says; not sent when it changes at once. */
+export class GlobeChangeEvent implements GameEvent {
+  constructor(public readonly to: "globe" | "map") {}
 }
 
 export const GOTO_INTERVAL_MS = 16;

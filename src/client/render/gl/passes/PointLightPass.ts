@@ -2,13 +2,12 @@
  * PointLightPass — instanced radial-falloff quads for unit/structure lights.
  *
  * Single VBO/VAO: units and structures packed together, uploaded once per tick.
- * draw() is pure GPU: uniforms + one drawArraysInstanced call.
+ * draw() is pure GPU: uniforms + one drawArraysInstanced call; the shader
+ * glides the lights of what moves along with it.
  */
 
-import type { Config } from "@sovnation/engine-lib/configuration/Config";
 import type { RendererConfig, UnitState } from "../../types";
 import {
-  SMOOTHED_NUKE_TYPES,
   UT_AIRCRAFT_CARRIER,
   UT_AIRPORT,
   UT_ATOM_BOMB,
@@ -39,6 +38,7 @@ import {
   UT_WARSHIP,
 } from "../../types";
 import type { RenderSettings } from "../RenderSettings";
+import type { Course } from "../units/Courses";
 import { createProgram, shaderSrc } from "../utils/GlUtils";
 
 import lightFragSrc from "../shaders/day-night/light.frag.glsl?raw";
@@ -98,7 +98,8 @@ const COUNTRY_SHARE = 0.25;
 /** How much further each level makes a building shine. */
 const LEVEL_REACH = 0.09;
 
-const FLOATS_PER_LIGHT = 6;
+/** x, y, type; r, g, b; x, y a tick ago. */
+const FLOATS_PER_LIGHT = 8;
 const BYTES_PER_LIGHT = FLOATS_PER_LIGHT * 4;
 const MAX_LIGHT_TYPES = 64;
 const MAX_LIGHTS = 12288; // units + structures combined
@@ -116,10 +117,12 @@ interface Flash {
   lifeMs: number;
 }
 
-/** Values per smoothing segment in the flat `smoothSegs` array:
- *  (lightIdx, lastX, lastY, x, y). Mirrors UnitPass's nuke smoothing so the
- *  light tracks the smoothly-lerped sprite instead of jumping once per tick. */
-const SMOOTH_SEG_STRIDE = 5;
+/** Where what moves is drawn, for its light to go with it (UnitPass). */
+export interface Moving {
+  courseNow(unitID: number): Course | undefined;
+  /** How far into the current tick, 0..1. */
+  along(): number;
+}
 
 export class PointLightPass {
   private gl: WebGL2RenderingContext;
@@ -129,6 +132,7 @@ export class PointLightPass {
   // Program + uniforms
   private lightProg: WebGLProgram;
   private uLightCam: WebGLUniformLocation;
+  private uAlong: WebGLUniformLocation;
   private uRadiusMultiplier: WebGLUniformLocation;
   private uRadiusArr: WebGLUniformLocation;
   private uIntensityArr: WebGLUniformLocation;
@@ -149,26 +153,17 @@ export class PointLightPass {
   private intensityArr = new Float32Array(MAX_LIGHT_TYPES);
   private paletteData: Float32Array;
 
-  // Per-frame nuke light smoothing: flat SMOOTH_SEG_STRIDE-wide tuples
-  // (lightIdx, lastX, lastY, x, y) recorded each tick, lerped into the light
-  // buffer in draw() so the glow tracks the per-frame-smoothed missile sprite.
-  private smoothSegs: number[] = [];
-  private lastUnitsUpdateMs = 0;
-  /** Simulation tick duration in ms (Config.msPerTick). */
-  private tickIntervalMs: number;
-
   constructor(
     gl: WebGL2RenderingContext,
     header: RendererConfig,
     paletteData: Float32Array,
     settings: RenderSettings,
-    config: Config,
+    private readonly moving: Moving,
   ) {
     this.gl = gl;
     this.settings = settings;
     this.paletteData = paletteData;
     this.mapW = header.mapWidth;
-    this.tickIntervalMs = config.msPerTick();
 
     // Build type → light config mapping
     this.typeNames = header.unitTypes;
@@ -186,6 +181,7 @@ export class PointLightPass {
       "PointLightPass",
     );
     this.uLightCam = gl.getUniformLocation(this.lightProg, "uCamera")!;
+    this.uAlong = gl.getUniformLocation(this.lightProg, "uAlong")!;
     this.uRadiusMultiplier = gl.getUniformLocation(
       this.lightProg,
       "uRadiusMultiplier",
@@ -228,14 +224,17 @@ export class PointLightPass {
     gl.vertexAttribPointer(2, 3, gl.FLOAT, false, BYTES_PER_LIGHT, 12);
     gl.vertexAttribDivisor(2, 1);
 
+    // Attribute 3: per-instance vec2 (x, y a tick ago)
+    gl.enableVertexAttribArray(3);
+    gl.vertexAttribPointer(3, 2, gl.FLOAT, false, BYTES_PER_LIGHT, 24);
+    gl.vertexAttribDivisor(3, 1);
+
     gl.bindVertexArray(null);
   }
 
   /** Pack all light-emitting entities into the instance buffer and upload. Called every tick. */
   updateLights(units: Map<number, UnitState>, tick: number): void {
     let count = 0;
-    this.smoothSegs.length = 0;
-    this.lastUnitsUpdateMs = performance.now();
 
     for (const unit of units.values()) {
       if (!unit.isActive || unit.waitTicks > 0) continue;
@@ -249,15 +248,13 @@ export class PointLightPass {
 
       const x = unit.pos % this.mapW;
       const y = (unit.pos - x) / this.mapW;
-      if (SMOOTHED_NUKE_TYPES.has(unit.unitType) && unit.lastPos !== unit.pos) {
-        const lx = unit.lastPos % this.mapW;
-        const ly = (unit.lastPos - lx) / this.mapW;
-        this.smoothSegs.push(count, lx, ly, x, y);
-      }
+      const course = this.moving.courseNow(unit.id);
       const off = count * FLOATS_PER_LIGHT;
       const pOff = unit.ownerID * 4;
-      this.lightData[off + 0] = x;
-      this.lightData[off + 1] = y;
+      this.lightData[off + 0] = course?.x ?? x;
+      this.lightData[off + 1] = course?.y ?? y;
+      this.lightData[off + 6] = course?.lastX ?? x;
+      this.lightData[off + 7] = course?.lastY ?? y;
       // The part after the point: how much further a larger place shines.
       this.lightData[off + 2] =
         typeIdx + Math.min(0.9, (Math.max(1, unit.level) - 1) * LEVEL_REACH);
@@ -321,7 +318,7 @@ export class PointLightPass {
       if (t < 0 || t >= 1 || first + n >= MAX_LIGHTS) continue;
       const o = (first + n) * FLOATS_PER_LIGHT;
       const type = FIRST_FLASH + n;
-      this.lightData.set([f.x, f.y, type, ...FLASH_COLOR], o);
+      this.lightData.set([f.x, f.y, type, ...FLASH_COLOR, f.x, f.y], o);
       this.radiusArr[type] = f.radius * (0.7 + 0.3 * Math.min(1, t * 6));
       this.intensityArr[type] = 2.6 * (1 - t) * (1 - t);
       n++;
@@ -342,40 +339,6 @@ export class PointLightPass {
     return n;
   }
 
-  /** Lerp smoothed-nuke light positions lastPos→pos by wall-clock progress
-   *  through the current tick and re-upload only the affected instances. */
-  private applySmoothing(): void {
-    const segs = this.smoothSegs;
-    if (segs.length === 0) return;
-    const alpha = Math.max(
-      0,
-      Math.min(
-        1,
-        (performance.now() - this.lastUnitsUpdateMs) / this.tickIntervalMs,
-      ),
-    );
-    const data = this.lightData;
-    let dirty = false;
-    for (let i = 0; i < segs.length; i += SMOOTH_SEG_STRIDE) {
-      const idx = segs[i];
-      const off = idx * FLOATS_PER_LIGHT;
-      data[off + 0] = segs[i + 1] + (segs[i + 3] - segs[i + 1]) * alpha;
-      data[off + 1] = segs[i + 2] + (segs[i + 4] - segs[i + 2]) * alpha;
-      dirty = true;
-    }
-    if (dirty && this.lightCount > 0) {
-      const gl = this.gl;
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.lightBuf);
-      gl.bufferSubData(
-        gl.ARRAY_BUFFER,
-        0,
-        this.lightData,
-        0,
-        this.lightCount * FLOATS_PER_LIGHT,
-      );
-    }
-  }
-
   /**
    * Render instanced point lights into the currently bound FBO.
    * Caller must set up additive blending and viewport.
@@ -384,13 +347,12 @@ export class PointLightPass {
     const flashes = this.packFlashes();
     if (this.lightCount + flashes === 0) return;
 
-    this.applySmoothing();
-
     const gl = this.gl;
     const dn = this.settings.lighting;
 
     gl.useProgram(this.lightProg);
     gl.uniformMatrix3fv(this.uLightCam, false, cameraMatrix);
+    gl.uniform1f(this.uAlong, this.moving.along());
     gl.uniform1f(this.uRadiusMultiplier, dn.lightRadiusMultiplier);
     gl.uniform1f(this.uFalloffPower, dn.falloffPower);
 

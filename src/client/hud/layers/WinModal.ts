@@ -18,7 +18,6 @@ import type {
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import type { Cosmetics, Pattern } from "@sovnation/shared/CosmeticSchemas";
 import { EventBus } from "@sovnation/shared/EventBus";
-import type { Colord } from "colord";
 import { html, LitElement, nothing, PropertyValues, TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import {
@@ -107,7 +106,7 @@ import {
 } from "../../ProvisionalXpAtDeath";
 import { requeueModeForGame } from "../../RequeueUrl";
 import { PlaySoundEffectEvent } from "../../sound/Sounds";
-import { finalePlays, playFinale } from "../../sovnation/Finale";
+import { finalePlays, onStage, playFinale } from "../../sovnation/Finale";
 import { localNationName } from "../../sovnation/NationNames";
 import { PLAY_AGAIN_KEY } from "../../sovnation/PlayAgain";
 import { sovPromos } from "../../sovnation/SovFeatures";
@@ -1501,26 +1500,22 @@ export class WinModal extends LitElement implements Controller {
     const me = this.game.myPlayer();
     const fell = me !== null && !me.isAlive();
     if (
+      !finalePlays() ||
       me === null ||
       !me.hasSpawned() ||
       (fell && this.finaleSeen && !this.isWin) ||
       this.game.config().gameConfig().tutorial === true ||
-      this.game.config().isReplay() ||
-      !finalePlays()
+      this.game.config().isReplay()
     ) {
       return this.show();
     }
     this.finaleSeen = true;
     this.eventBus.emit(new FrameCountryEvent(me, 2400));
-    const tone = ({ rgba: { r, g, b } }: Colord) => [r, g, b] as const;
-    const flag = me.cosmetics.flag;
     await playFinale({
       kind: this.isWin ? "victory" : "defeat",
       title: this._title,
-      country: me.displayName(),
       line: line(),
-      flag: flag ? assetUrl(flag) : null,
-      tones: [tone(me.territoryColor()), tone(me.borderColor())],
+      ...onStage(me),
     });
     return this.show();
   }
