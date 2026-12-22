@@ -22,8 +22,13 @@ const SIZE = 200;
 const LEADER_WEST_EDGE = 45;
 
 // 200x200 land in a ring of water, so territory samples span the whole territory: `nation`,
-// `bystander` and `leader` own the land west of each of `eastEdges`, the rest is free.
-function setupField(difficulty: Difficulty, eastEdges: number[]) {
+// `bystander` and `leader` own the land west of each of `eastEdges`, the rest is free. Those two
+// are people, or nations when `others` says so.
+function setupField(
+  difficulty: Difficulty,
+  eastEdges: number[],
+  others = PlayerType.Human,
+) {
   const grid: string[] = [];
   for (let y = 0; y < SIZE; y++) {
     for (let x = 0; x < SIZE; x++) {
@@ -34,8 +39,8 @@ function setupField(difficulty: Difficulty, eastEdges: number[]) {
   const add = (id: string, type: PlayerType) =>
     game.addPlayer(new PlayerInfo(id, type, null, `${id}_id`));
   const nation = add("nation", PlayerType.Nation);
-  const bystander = add("bystander", PlayerType.Human);
-  const leader = add("leader", PlayerType.Human);
+  const bystander = add("bystander", others);
+  const leader = add("leader", others);
   const owners = [nation, bystander, leader];
   game.map().forEachTile((tile) => {
     if (!game.map().isLand(tile)) return;
@@ -47,12 +52,13 @@ function setupField(difficulty: Difficulty, eastEdges: number[]) {
 }
 
 // `leader` owns the 77% east of x=45. With `sams`, a grid of the test config's 20-tile SAMs covers all of it.
+// On Easy it is a nation: nations never MIRV a person there.
 function setupLeader(difficulty: Difficulty, { sams }: { sams: boolean }) {
-  const { game, nation, leader } = setupField(difficulty, [
-    40,
-    LEADER_WEST_EDGE,
-    SIZE,
-  ]);
+  const { game, nation, leader } = setupField(
+    difficulty,
+    [40, LEADER_WEST_EDGE, SIZE],
+    difficulty === Difficulty.Easy ? PlayerType.Nation : PlayerType.Human,
+  );
   leader.buildUnit(UnitType.City, game.ref(120, 100), {});
   if (sams) {
     for (let x = LEADER_WEST_EDGE + 12; x < SIZE; x += 25) {
@@ -67,8 +73,8 @@ function setupLeader(difficulty: Difficulty, { sams }: { sams: boolean }) {
 
 // `leader` owns 48% of the land, 43 points more than `nation`, and 9.5x as much as `bystander`, which
 // borders `nation` and is a bit bigger
-function setupRunawayLeader(difficulty: Difficulty) {
-  const field = setupField(difficulty, [10, 20, 115]);
+function setupRunawayLeader(difficulty: Difficulty, others = PlayerType.Human) {
+  const field = setupField(difficulty, [10, 20, 115], others);
   field.game.endSpawnPhase();
   return field;
 }
@@ -114,12 +120,81 @@ describe("Nations and MIRVs at players close to winning", () => {
 
   it("Hard saves up for a MIRV and a hydrogen bomb before anyone is close to winning", () => {
     const { game, nation } = setupRunawayLeader(Difficulty.Hard);
+    // The first MIRV is cheaper than five hydrogen bombs
+    vi.spyOn(game, "mirvsLaunched").mockReturnValue(2);
     const behavior = new NationStructureBehavior(
       new PseudoRandom(1),
       game,
       nation,
     );
-    expect(behavior["getSaveUpTarget"]()).toBe(36_000_000n);
+    expect(behavior["getSaveUpTarget"]()).toBe(41_000_000n);
+  });
+});
+
+describe("Nations and MIRVs at people", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    [Difficulty.Easy, PlayerType.Human, false],
+    [Difficulty.Easy, PlayerType.Nation, true],
+    [Difficulty.Medium, PlayerType.Human, true],
+    [Difficulty.Hard, PlayerType.Human, true],
+    [Difficulty.Impossible, PlayerType.Human, true],
+  ])("%s, a %s close to winning: %s", (difficulty, others, hit) => {
+    const edges = [40, LEADER_WEST_EDGE, SIZE];
+    const { game, nation, leader } = setupField(difficulty, edges, others);
+    game.endSpawnPhase();
+    expect(mirvTarget(game, nation)).toBe(hit ? leader : null);
+  });
+
+  it.each([
+    [Difficulty.Easy, PlayerType.Human, false],
+    [Difficulty.Easy, PlayerType.Nation, true],
+    [Difficulty.Medium, PlayerType.Human, false],
+    [Difficulty.Medium, PlayerType.Nation, true],
+    [Difficulty.Hard, PlayerType.Human, true],
+  ])("%s, a rival %s next door: %s", (difficulty, others, hit) => {
+    const { game, nation, bystander } = setupRunawayLeader(difficulty, others);
+    expect(mirvTarget(game, nation)).toBe(hit ? bystander : null);
+  });
+
+  it.each([
+    [Difficulty.Medium, false],
+    [Difficulty.Hard, true],
+  ])("%s hits the same person twice: %s", (difficulty, again) => {
+    const { game, nation, leader } = setupLeader(difficulty, { sams: false });
+    expect(mirvTarget(game, nation)).toBe(leader);
+    const now = game.ticks();
+    vi.spyOn(game, "ticks").mockReturnValue(now + 3000);
+    vi.mocked(game.addExecution).mockClear();
+    expect(mirvTarget(game, nation)).toBe(again ? leader : null);
+  });
+
+  it("none leaves for a country it has a peace with, even one close to winning", () => {
+    const { game, nation, bystander, leader } = setupField(Difficulty.Hard, [
+      40,
+      LEADER_WEST_EDGE,
+      SIZE,
+    ]);
+    game.endSpawnPhase();
+    for (const p of [bystander, leader]) {
+      game.wars().sign(nation, p, game.ticks(), game.ticks() + 2400);
+    }
+    expect(mirvTarget(game, nation)).toBeNull();
+    game.wars().tearUp(nation, leader);
+    expect(mirvTarget(game, nation)).toBe(leader);
+  });
+
+  it("Easy answers a person's own MIRV", () => {
+    const edges = [40, LEADER_WEST_EDGE, SIZE];
+    const { game, nation, leader } = setupField(Difficulty.Easy, edges);
+    game.endSpawnPhase();
+    leader.buildUnit(UnitType.MIRV, game.ref(120, 100), {
+      targetTile: game.ref(5, 100),
+    });
+    expect(mirvTarget(game, nation)).toBe(leader);
   });
 });
 
@@ -155,12 +230,12 @@ describe("Nations and MIRVs at small targets", () => {
     vi.restoreAllMocks();
   });
 
-  // With 80-tile hydrogen bomb blasts and 6M hydrogen bombs, Hard wants a target of 15k tiles for a
-  // MIRV at its 30M base price and 37.5k at 75M; the leader has 30k
+  // With 80-tile hydrogen bomb blasts and 6M hydrogen bombs, Hard wants a target of 7.5k tiles for a
+  // MIRV at its 15M base price and 37.5k at 75M; the leader has 30k
   it.each([
     [Difficulty.Hard, 0, true],
-    [Difficulty.Hard, 3, false],
-    [Difficulty.Easy, 3, true],
+    [Difficulty.Hard, 6, false],
+    [Difficulty.Easy, 6, true],
   ])(
     "%s with %i MIRVs launched before MIRVs the leader: %s",
     (difficulty, launched, launches) => {
@@ -194,13 +269,15 @@ describe("Nations and MIRVs against SAM-covered leaders", () => {
   });
 
   it.each([
-    [Difficulty.Hard, false, 36_000_000n], // a MIRV and a hydrogen bomb
+    [Difficulty.Hard, false, 41_000_000n], // a third MIRV and a hydrogen bomb
     [Difficulty.Hard, true, 30_000_000n], // five hydrogen bombs
-    [Difficulty.Easy, true, 36_000_000n],
+    [Difficulty.Easy, true, 41_000_000n],
   ])(
     "%s, leader under SAMs: %s, saves up %i",
     (difficulty, sams, saveUpTarget) => {
       const { game, nation } = setupLeader(difficulty, { sams });
+      // The first MIRV is cheaper than five hydrogen bombs
+      vi.spyOn(game, "mirvsLaunched").mockReturnValue(2);
       const behavior = new NationStructureBehavior(
         new PseudoRandom(1),
         game,
