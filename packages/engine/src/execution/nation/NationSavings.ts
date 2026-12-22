@@ -19,12 +19,16 @@ export interface SavingGoal {
   weight: number;
 }
 
-/** Share of the income set aside for a goal, keyed by difficulty. */
+/**
+ * Share of the income set aside for a goal, keyed by difficulty. A goal is
+ * worth up to ten minutes of income (NationNavalGoals): at a fifth of it, a
+ * carrier took the rest of the game.
+ */
 const SAVING_SHARE: Record<Difficulty, number> = {
-  [Difficulty.Easy]: 0.2,
-  [Difficulty.Medium]: 0.3,
-  [Difficulty.Hard]: 0.35,
-  [Difficulty.Impossible]: 0.4,
+  [Difficulty.Easy]: 0.4,
+  [Difficulty.Medium]: 0.4,
+  [Difficulty.Hard]: 0.45,
+  [Difficulty.Impossible]: 0.5,
 };
 
 /** Share of income set aside for nukes at a runaway leader, up to a hydrogen bomb's price, keyed by difficulty */
@@ -43,12 +47,25 @@ const FIRST_SILO_WEIGHT = 8;
 
 /** Ticks after which a nation thinks again about what it saves for. */
 const GOAL_TICKS = 10 * 600;
+/** Bombs, once it has a silo to fire them from, leave room for the rest sooner. */
+const ARMED_BOMBS_TICKS = 3 * 600;
+/** With this share (1 in N) of its price aside, a goal is never dropped for another. */
+const KEPT_GOAL_FUND = 3n;
 
 /** An order is paid for a tick or two after it is given (ConstructionExecution). */
 const ORDER_TICKS = 5;
 
-/** Troops attacking it, as a share of its own, from which a nation spends all it has. */
-const HEAVY_ATTACK_RATIO = 0.5;
+/**
+ * Troops attacking it, as a share of its own, from which a nation spends all
+ * it has, keyed by difficulty. The harder, the more they fight each other: a
+ * nation of Impossible is at war all the time and never kept a fund.
+ */
+const HEAVY_ATTACK_RATIO: Record<Difficulty, number> = {
+  [Difficulty.Easy]: 0.5,
+  [Difficulty.Medium]: 0.6,
+  [Difficulty.Hard]: 0.8,
+  [Difficulty.Impossible]: 1,
+};
 
 /**
  * What a nation saves up for. It has ONE goal at a time: the bombs for a
@@ -191,20 +208,24 @@ export class NationSavings implements NukeFund {
 
   /** Keeps the goal it has while it stands, else draws one. Returns its price, 0 for none or for bombs. */
   private pickGoal(bombsSoon: boolean): Gold {
-    const goals = navalGoals(this.game, this.player);
+    const goals = navalGoals(this.game, this.player, this.goalType);
     if (goals.length === 0) {
       this.goalType = null;
       return 0n;
     }
+    const armed = this.player.unitsOwned(UnitType.MissileSilo) > 0;
     if (bombsSoon) {
-      const armed = this.player.unitsOwned(UnitType.MissileSilo) > 0;
       const weight = armed ? BOMBS_WEIGHT : FIRST_SILO_WEIGHT;
       goals.push({ type: BOMBS, price: 0n, weight });
     }
     const now = this.game.ticks();
     const held = goals.find((g) => g.type === this.goalType);
-    if (held !== undefined && now - this.goalSince < GOAL_TICKS) {
-      return held.price;
+    if (held !== undefined) {
+      const patience =
+        held.type === BOMBS && armed ? ARMED_BOMBS_TICKS : GOAL_TICKS;
+      const wellFunded =
+        held.price > 0n && this.fund * KEPT_GOAL_FUND >= held.price;
+      if (wellFunded || now - this.goalSince < patience) return held.price;
     }
     const total = goals.reduce((sum, g) => sum + g.weight, 0);
     let roll = (this.random.nextInt(0, 10_000) / 10_000) * total;
@@ -217,7 +238,11 @@ export class NationSavings implements NukeFund {
   private underHeavyAttack(): boolean {
     let troops = 0;
     for (const a of this.player.incomingAttacks()) troops += a.troops();
-    return troops > 0 && troops >= this.player.troops() * HEAVY_ATTACK_RATIO;
+    const { difficulty } = this.game.config().gameConfig();
+    return (
+      troops > 0 &&
+      troops >= this.player.troops() * HEAVY_ATTACK_RATIO[difficulty]
+    );
   }
 }
 

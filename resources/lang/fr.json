@@ -227,7 +227,6 @@
     "not_enough_money": "Pas assez d'or",
     "upgrade_amount": "x{amount}",
     "warship_shift_hint": "Maintenir la touche Maj et glisser le curseur pour sélectionner plusieurs navires de guerre à la fois",
-    "airlift_armed": "Cliquez là où les troupes doivent atterrir. Échap pour annuler.",
     "back": "Retour",
     "endgame_locked": "Unité de fin de partie : disponible à {time} de jeu",
     "endgame_uranium": "({time} si vous tenez une mine d'uranium)",
@@ -3316,9 +3315,7 @@
   },
   "fleet_order": {
     "all": "Tous",
-    "armed": "Cliquez sur la mer pour les envoyer. Échap annule.",
     "carriers": "Porte-avions",
-    "pick_then_click": "Choisissez les navires et la part, cliquez sur la tuile, puis sur la mer.",
     "submarines": "Sous-marins",
     "warships": "Navires de guerre"
   },
@@ -3373,21 +3370,14 @@
     "view_release_notes": "Voir les nouveautés"
   },
   "operations": {
-    "airlift_locked": "Nécessite un aéroport ou un porte-avions.",
-    "armed_airlift": "Cliquez là où les avions doivent atterrir, à {range} cases au plus d'un aéroport ou d'un porte-avions. Échap annule.",
-    "armed_fleet": "Cliquez sur la mer là où les navires doivent aller. Échap annule.",
-    "armed_march2": "Maintenez le clic sur la carte : vos troupes s'y rassemblent. Glissez jusqu'à l'endroit voulu et relâchez. Échap annule.",
     "armies_hint": "Troupes en marche (G, H, renforts)",
     "find_me": "Trouver mon pays",
     "find_me_hint": "Revenir à mon pays",
-    "fleet_locked": "Vous n'avez aucun navire à envoyer.",
     "hold_borders": "Retour aux frontières",
     "march": "Déplacer l'armée",
     "pool_hint2": "Troupes au repos : elles défendent là où elles se trouvent. Les nouvelles troupes suivent votre dernier ordre.",
     "title": "Opérations",
     "how_march": "Maintenez G : vos troupes se rassemblent au curseur. Visez, puis relâchez.",
-    "how_airlift": "Cliquez ici, puis là où les avions atterrissent. Jusqu'à {cap} troupes par niveau d'aéroport, à {range} cases au plus.",
-    "how_fleet": "Cliquez ici, choisissez vos navires, puis cliquez en mer.",
     "how_borders": "Toute l'armée revient aux frontières.",
     "how_operations": "Débarquements, missiles, bombardiers, avions et flotte.",
     "board_hint": "Choisissez un ordre, puis cliquez sur la carte.",
@@ -3682,7 +3672,6 @@
     "anyway": "Continuer quand même"
   },
   "airlift": {
-    "capacity": "Un avion emporte jusqu'à {cap} troupes par niveau d'aéroport, ou {carrier} depuis un porte-avions, jusqu'à {range} cases.",
     "sent": "L'avion décolle avec {troops} troupes.",
     "sent_full": "L'avion décolle avec {troops} troupes, c'est tout ce qu'il peut emporter."
   },
@@ -3788,7 +3777,6 @@
       "airlift": "Jusqu'à {troops} soldats",
       "ships": "{count, plural, one {# navire} other {# navires}}",
       "defend": "{troops} soldats",
-      "threat": "Menace : {name}",
       "reload": "Recharge : {seconds} s",
       "flying": "En vol",
       "repair": "Porte-avions en réparation",
