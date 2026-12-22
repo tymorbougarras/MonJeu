@@ -22,7 +22,6 @@ import {
   type GameUpdateViewData,
   type PlayerUpdate,
 } from "@sovnation/engine-api/game/GameUpdates";
-import type { Config } from "@sovnation/engine-lib/configuration/Config";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { BuildPreviewController } from "../../../src/client/controllers/BuildPreviewController";
 import type { MapRenderer } from "../../../src/client/render/gl/MapRenderer";
@@ -833,10 +832,10 @@ export function setupPointLightFixture(
   };
   const palette = new Float32Array(100 * 4).fill(1.0);
   const settings = createRenderSettings();
-  const config = {
-    msPerTick: () => 100,
-  } as unknown as Config;
-  return new PointLightPass(gl, header, palette, settings, config);
+  return new PointLightPass(gl, header, palette, settings, {
+    courseNow: () => undefined,
+    along: () => 0.5,
+  });
 }
 
 export function runPointLightPassSuite(

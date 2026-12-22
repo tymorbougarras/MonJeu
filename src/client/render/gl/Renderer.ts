@@ -627,7 +627,10 @@ export class GPURenderer {
       header,
       paletteData,
       this.settings,
-      config,
+      {
+        courseNow: (id) => this.unitPass.courseNow(id),
+        along: () => this.unitPass.along(),
+      },
     );
 
     // --- Fallout light (needs tileTex + heatManager; particle flicker is
