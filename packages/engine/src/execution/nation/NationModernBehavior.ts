@@ -7,16 +7,11 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import { coastalBatteryRange } from "@sovnation/engine-lib/game/CoastalBattery";
 import {
-  RESOURCE_TYPES,
-  RESOURCES,
-  resourceRegionTiles,
-} from "@sovnation/engine-lib/game/Resources";
-import {
   worldEventArmySpeed,
   worldEventFlagAt,
 } from "@sovnation/engine-lib/game/WorldEvents";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
-import { armyField, LOCAL_RADIUS } from "../../game/ArmyField";
+import { armyField, LOCAL_RADIUS, OrderKind } from "../../game/ArmyField";
 import { Game, Player } from "../../game/Game";
 import { worldEvents } from "../../game/WorldEventState";
 import { AirliftExecution } from "../air/AirliftExecution";
@@ -28,6 +23,8 @@ import {
 import { ArmyExecution } from "../ArmyExecution";
 import { BorderGarrisonExecution } from "../BorderGarrisonExecution";
 import { ConstructionExecution } from "../ConstructionExecution";
+import { UpgradeStructureExecution } from "../UpgradeStructureExecution";
+import { wantedResourceSite } from "./NationResources";
 
 /**
  * How nations use SovNation's additions: armies, airlifts, aircraft
@@ -35,7 +32,9 @@ import { ConstructionExecution } from "../ConstructionExecution";
  * randomness comes from the nation's own PseudoRandom), so it needs no
  * snapshot of its own.
  *
- *  - Easy: only spreads its army on its borders (H) now and then.
+ *  - Easy: spreads its army on its borders (H) now and then, and sometimes
+ *    brings a little of it where it is attacked. A battery or a resource
+ *    site now and then.
  *  - Medium: also brings its mass where it is attacked, to the front it
  *    attacks, and masses it before an attack on the weakest stretch of a
  *    weak neighbour's border.
@@ -52,8 +51,10 @@ interface Tuning {
   airliftOdds: number; // 1 in N attack ticks (0 = never)
   carriers: number;
   submarines: number;
-  batteryThreat: boolean; // builds coastal batteries where enemy ships roam
-  resources: boolean; // builds regional resource sites on land it holds
+  batteryOdds: number; // 1 in N attack ticks: a coastal battery where enemy ships roam
+  batteryLevel: number; // highest level it raises a battery to
+  defendOdds: number; // 1 in N attack ticks under attack: bring mass to the front
+  defendShare: number; // share of the mass such an order moves
 }
 
 const TUNING: Record<Difficulty, Tuning> = {
@@ -66,8 +67,10 @@ const TUNING: Record<Difficulty, Tuning> = {
     airliftOdds: 0,
     carriers: 0,
     submarines: 0,
-    batteryThreat: false,
-    resources: false,
+    batteryOdds: 12,
+    batteryLevel: 1,
+    defendOdds: 4,
+    defendShare: 0.1,
   },
   [Difficulty.Medium]: {
     armyShare: 0.15,
@@ -78,8 +81,10 @@ const TUNING: Record<Difficulty, Tuning> = {
     airliftOdds: 0,
     carriers: 0,
     submarines: 0,
-    batteryThreat: true,
-    resources: true,
+    batteryOdds: 4,
+    batteryLevel: 2,
+    defendOdds: 1,
+    defendShare: 0.15,
   },
   [Difficulty.Hard]: {
     armyShare: 0.25,
@@ -90,8 +95,10 @@ const TUNING: Record<Difficulty, Tuning> = {
     airliftOdds: 8,
     carriers: 1,
     submarines: 1,
-    batteryThreat: true,
-    resources: true,
+    batteryOdds: 4,
+    batteryLevel: 3,
+    defendOdds: 1,
+    defendShare: 0.25,
   },
   [Difficulty.Impossible]: {
     armyShare: 0.35,
@@ -102,8 +109,10 @@ const TUNING: Record<Difficulty, Tuning> = {
     airliftOdds: 4,
     carriers: 2,
     submarines: 2,
-    batteryThreat: true,
-    resources: true,
+    batteryOdds: 4,
+    batteryLevel: 4,
+    defendOdds: 1,
+    defendShare: 0.35,
   },
 };
 
@@ -133,8 +142,8 @@ export class NationModernBehavior {
     if (t.carriers > 0)
       this.maybeBuildShip(UnitType.AircraftCarrier, t.carriers);
     if (t.submarines > 0) this.maybeBuildShip(UnitType.Submarine, t.submarines);
-    if (t.batteryThreat) this.maybeBuildBattery();
-    if (t.resources) this.maybeBuildResource();
+    if (this.random.chance(t.batteryOdds)) this.maybeBuildBattery(t);
+    this.maybeBuildResource();
   }
 
   /**
@@ -146,6 +155,19 @@ export class NationModernBehavior {
     const field = armyField(this.game);
     if (field === null) return;
     const mine = field.field(this.player);
+
+    // Defend first: bring mass to the biggest incoming attack, whatever the
+    // army is walking to its borders in the meantime.
+    const attacker = this.biggestAttacker();
+    if (attacker !== null) {
+      const marching = mine.orders.filter((o) => o.kind === OrderKind.Move);
+      if (marching.length >= t.maxArmies) return;
+      if (this.random.chance(t.defendOdds)) {
+        this.march(attacker, false, t.defendShare);
+        return;
+      }
+    }
+
     if (mine.orders.length >= t.maxArmies) return;
     const troops = Math.floor(this.player.troops() * t.armyShare);
     if (troops < 500) return;
@@ -160,17 +182,8 @@ export class NationModernBehavior {
       return;
     }
 
-    // Defend first: bring mass to the biggest incoming attack.
     let enemy: Player | null = null;
     let offense = false;
-    let biggest = 0;
-    for (const a of this.player.incomingAttacks()) {
-      if (a.sourceTile() !== null) continue;
-      if (a.troops() > biggest) {
-        biggest = a.troops();
-        enemy = a.attacker();
-      }
-    }
     if (enemy === null && t.offensiveArmies) {
       for (const a of this.player.outgoingAttacks()) {
         const target = a.target();
@@ -195,6 +208,27 @@ export class NationModernBehavior {
       }
       return;
     }
+    this.march(enemy, offense, t.armyShare);
+  }
+
+  /** The country whose land attack on us is the biggest, or null. */
+  private biggestAttacker(): Player | null {
+    let enemy: Player | null = null;
+    let biggest = 0;
+    for (const a of this.player.incomingAttacks()) {
+      if (a.sourceTile() !== null) continue;
+      if (a.troops() > biggest) {
+        biggest = a.troops();
+        enemy = a.attacker();
+      }
+    }
+    return enemy;
+  }
+
+  /** Marches a share of the army (G) to the front with `enemy`. */
+  private march(enemy: Player, offense: boolean, share: number): void {
+    const troops = Math.floor(this.player.troops() * share);
+    if (troops < 500) return;
     const front = this.frontTile(enemy, offense);
     if (front === null) return;
     // A march waits out a flood, a great cold or a sandstorm on the way.
@@ -326,19 +360,21 @@ export class NationModernBehavior {
     }
   }
 
-  /** Guard a port that enemy warships or transports sail close to. */
-  private maybeBuildBattery(): void {
+  /**
+   * Guard a port that enemy warships or transports sail close to: build a
+   * battery there, or raise the one that stands (a longer reach).
+   */
+  private maybeBuildBattery(t: Tuning): void {
     if (this.game.config().isUnitDisabled(UnitType.CoastalBattery)) return;
-    if (!this.random.chance(4)) return;
     const batteries = this.player.units(UnitType.CoastalBattery);
     for (const port of this.player.units(UnitType.Port)) {
       if (!port.isActive() || port.isUnderConstruction()) continue;
-      const guarded = batteries.some(
+      const guard = batteries.find(
         (b) =>
           this.game.euclideanDistSquared(b.tile(), port.tile()) <=
           coastalBatteryRange(b.level()) ** 2,
       );
-      if (guarded) continue;
+      if (guard !== undefined && guard.level() >= t.batteryLevel) continue;
       const threatened = this.game.anyUnitNearby(
         port.tile(),
         60,
@@ -348,6 +384,13 @@ export class NationModernBehavior {
           this.player.canAttackPlayer(u.owner(), true),
       );
       if (!threatened) continue;
+      if (guard !== undefined) {
+        if (!this.player.canUpgradeUnit(guard)) continue;
+        this.game.addExecution(
+          new UpgradeStructureExecution(this.player, guard.id()),
+        );
+        return;
+      }
       const cost: Gold = this.game
         .unitInfo(UnitType.CoastalBattery)
         .cost(this.game, this.player);
@@ -370,28 +413,13 @@ export class NationModernBehavior {
     }
   }
 
-  /** Claim a free resource site in a region it holds land in. */
+  /** Open the resource site it wants on its land, once it has the gold. */
   private maybeBuildResource(): void {
-    const cfg = this.game.config();
-    if (!cfg.resourceRegions() || !this.random.chance(3)) return;
-    const type = this.random.randElement([...RESOURCE_TYPES]);
-    if (cfg.isUnitDisabled(type)) return;
-    const cost: Gold = this.game.unitInfo(type).cost(this.game, this.player);
-    if (this.player.gold() < cost) return;
-    const region = this.random.randElement([...RESOURCES[type].regions]);
-    const [x0, y0, x1, y1] = resourceRegionTiles(this.game, region);
-    for (let attempt = 0; attempt < 12; attempt++) {
-      const x = this.random.nextInt(x0, x1);
-      const y = this.random.nextInt(y0, y1);
-      if (!this.game.isValidCoord(x, y)) continue;
-      const tile = this.game.ref(x, y);
-      if (this.game.owner(tile) !== this.player) continue;
-      if (this.player.canBuild(type, tile) === false) continue;
-      this.game.addExecution(
-        new ConstructionExecution(this.player, type, tile),
-      );
-      return;
-    }
+    const site = wantedResourceSite(this.game, this.player);
+    if (site === null || this.player.gold() < site.cost) return;
+    this.game.addExecution(
+      new ConstructionExecution(this.player, site.type, site.tile),
+    );
   }
 
   private maybeBuildShip(type: UnitType, max: number): void {

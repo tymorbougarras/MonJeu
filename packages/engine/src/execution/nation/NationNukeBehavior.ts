@@ -35,6 +35,8 @@ import { NationAttackBehavior } from "./NationAttackBehavior";
 import { EMOJI_NUKE, NationEmojiBehavior } from "./NationEmojiBehavior";
 import {
   isMirvWorthSavingFor,
+  mirvPatience,
+  mirvSaveUpTarget,
   victoryDenialTarget,
 } from "./NationMIRVBehavior";
 import {
@@ -51,10 +53,12 @@ import {
   siloToUpgradeForSalvo,
 } from "./NationNukePlanning";
 import {
+  incomePerMinute,
   isSaveUpWithinReach,
   type NukeFund,
   randTerritoryTileArray,
   runawayLeaderToNuke,
+  winBarScale,
 } from "./NationUtils";
 
 /**
@@ -66,8 +70,16 @@ const HIGH_DENSITY_NUKE_THRESHOLD = 1 / 75;
 /** Minimum sum of structure levels a player needs to qualify as a high-density nuke target. */
 const MIN_LEVEL_SUM_FOR_HIGH_DENSITY_NUKE = 5;
 
-/** Share of the non-fallout land above which every FFA nation nukes the crown. */
-const CROWN_NEAR_WIN_SHARE = 0.5;
+/** Share of the non-fallout land above which every FFA nation nukes the crown, for a win at 80%; scaled to the game's win bar. */
+const CROWN_NEAR_WIN_SHARE: Record<Difficulty, number> = {
+  [Difficulty.Easy]: 0.64, // Only one about to win
+  [Difficulty.Medium]: 0.5,
+  [Difficulty.Hard]: 0.5,
+  [Difficulty.Impossible]: 0.5,
+};
+
+/** Minutes of income a hydrogen bomb may cost for a nation to wait for one rather than launch atom bombs. */
+const HYDROGEN_WAIT_MINUTES = 3;
 
 /** Minimum share of a blast that must hit enemy land (not water, fallout or unowned land). */
 const MIN_BLAST_COVERAGE: Record<NukeType, number> = {
@@ -324,7 +336,11 @@ export class NationNukeBehavior {
     return null;
   }
 
-  /** Hydrogen bomb first; on Hard & Impossible, an atom bomb if no spot is worth a hydrogen bomb. */
+  /**
+   * Hydrogen bomb first; on Hard & Impossible, an atom bomb if no spot is worth a hydrogen bomb.
+   * A nation rich enough for a hydrogen bomb every few minutes waits for it rather than spend its
+   * gold on atom bombs, unless it is under attack.
+   */
   private nukeTypesToTry(budget: Gold): NukeType[] {
     const config = this.game.config();
     const difficulty = config.gameConfig().difficulty;
@@ -340,11 +356,29 @@ export class NationNukeBehavior {
         difficulty === Difficulty.Hard ||
         difficulty === Difficulty.Impossible) &&
       !config.isUnitDisabled(UnitType.AtomBomb) &&
-      budget >= this.getPerceivedNukeCost(UnitType.AtomBomb)
+      budget >= this.getPerceivedNukeCost(UnitType.AtomBomb) &&
+      !this.waitsForHydrogenBomb(budget)
     ) {
       types.push(UnitType.AtomBomb);
     }
     return types;
+  }
+
+  private waitsForHydrogenBomb(budget: Gold): boolean {
+    const config = this.game.config();
+    if (
+      config.gameConfig().gameMode === GameMode.Team ||
+      config.isUnitDisabled(UnitType.HydrogenBomb) ||
+      this.player.incomingAttacks().length > 0
+    ) {
+      return false;
+    }
+    const price = this.cost(UnitType.HydrogenBomb);
+    return (
+      budget < price &&
+      Number(price) <=
+        incomePerMinute(this.game, this.player) * HYDROGEN_WAIT_MINUTES
+    );
   }
 
   private findBestNukeTile(
@@ -497,7 +531,7 @@ export class NationNukeBehavior {
     // In Teams, back up teammates in their fights before starting our own
     yield* this.teamFightTargets();
 
-    // On impossible difficulty, prioritize nuking the crown if they have more than 50% of the map
+    // On impossible difficulty, prioritize nuking the crown if they are close to winning
     if (difficulty === Difficulty.Impossible && gameMode === GameMode.FFA) {
       const numTilesWithoutFallout =
         this.game.numLandTiles() - this.game.numTilesWithFallout();
@@ -510,7 +544,7 @@ export class NationNukeBehavior {
 
         if (crown && crown !== this.player && !this.player.isFriendly(crown)) {
           const crownShare = crown.numTilesOwned() / numTilesWithoutFallout;
-          if (crownShare > CROWN_NEAR_WIN_SHARE) {
+          if (crownShare > this.crownNearWinShare()) {
             yield crown;
           }
         }
@@ -736,6 +770,13 @@ export class NationNukeBehavior {
     return bestTarget;
   }
 
+  private crownNearWinShare(): number {
+    return (
+      CROWN_NEAR_WIN_SHARE[this.game.config().gameConfig().difficulty] *
+      winBarScale(this.game)
+    );
+  }
+
   private findFFACrownTarget(): Player | null {
     if (this.game.config().gameConfig().gameMode !== GameMode.FFA) {
       return null;
@@ -763,7 +804,7 @@ export class NationNukeBehavior {
     }
 
     const firstPlaceShare = firstPlace.numTilesOwned() / numTilesWithoutFallout;
-    if (firstPlaceShare > CROWN_NEAR_WIN_SHARE) {
+    if (firstPlaceShare > this.crownNearWinShare()) {
       return firstPlace;
     }
 
@@ -928,7 +969,7 @@ export class NationNukeBehavior {
     }
 
     // Return the actual cost if we already have enough gold to buy both a MIRV and a hydro
-    if (this.player.gold() > this.mirvSaveUpTarget()) {
+    if (this.player.gold() > mirvSaveUpTarget(this.game, this.player)) {
       return true;
     }
 
@@ -977,12 +1018,13 @@ export class NationNukeBehavior {
       this.forgetsNukePrices() &&
       !this.paysRealNukePrice() &&
       isMirvWorthSavingFor(this.game, this.player) &&
-      isSaveUpWithinReach(this.game, this.player, this.mirvSaveUpTarget())
+      isSaveUpWithinReach(
+        this.game,
+        this.player,
+        mirvSaveUpTarget(this.game, this.player),
+        mirvPatience(this.game, this.player),
+      )
     );
-  }
-
-  private mirvSaveUpTarget(): Gold {
-    return this.cost(UnitType.MIRV) + this.cost(UnitType.HydrogenBomb);
   }
 
   /** Whether the player is attacking us or has a bomb flying at our land. */

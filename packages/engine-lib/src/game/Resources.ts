@@ -513,18 +513,23 @@ export function resourceRegionAt(
   tile: TileRef,
   hasRegions: boolean,
 ): number {
-  if (!hasRegions) return -1;
-  const info = RESOURCES[type];
-  if (!map.isLand(tile)) return -1;
+  if (!hasRegions || !map.isLand(tile)) return -1;
+  if (RESOURCES[type].coastal && !map.isShore(tile)) return -1;
+  return resourceAreaAt(map, type, tile);
+}
+
+/**
+ * Index of the region of `type` whose outline holds `tile`, or -1, wherever
+ * in it a site may stand: a coastal resource's site goes on its shore.
+ */
+export function resourceAreaAt(
+  map: GameMap,
+  type: ResourceType,
+  tile: TileRef,
+): number {
   const tx = (map.x(tile) * THUMB_W) / map.width();
   const ty = (map.y(tile) * THUMB_H) / map.height();
-  const regions = info.regions;
-  for (let i = 0; i < regions.length; i++) {
-    if (!inArea(regions[i].area, tx, ty)) continue;
-    if (info.coastal && !map.isShore(tile)) continue;
-    return i;
-  }
-  return -1;
+  return RESOURCES[type].regions.findIndex((r) => inArea(r.area, tx, ty));
 }
 
 /** Even-odd point-in-polygon test (exact: comparisons and one division). */

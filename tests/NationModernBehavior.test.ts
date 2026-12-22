@@ -10,6 +10,8 @@ import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { NationModernBehavior } from "@sovnation/engine/execution/nation/NationModernBehavior";
+import { wantedResourceSite } from "@sovnation/engine/execution/nation/NationResources";
+import { NationStructureBehavior } from "@sovnation/engine/execution/nation/NationStructureBehavior";
 import { armyField, OrderKind } from "@sovnation/engine/game/ArmyField";
 import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
@@ -69,15 +71,21 @@ describe("NationModernBehavior", () => {
     expect(nation.units(UnitType.Army)).toHaveLength(0);
   });
 
-  test("Easy only spreads its army on its borders (H), never marches it", async () => {
+  test("Easy spreads its army on its borders (H), and sometimes brings a little of it where it is attacked", async () => {
     await start(Difficulty.Easy, "big_plains");
     own(nation, 0, 100, 0, 200);
     own(enemy, 100, 200, 0, 200);
     nation.addTroops(500_000);
+    enemy.addTroops(500_000);
+    executeTicks(game, 12);
     game.addExecution(
       new AttackExecution(100_000, enemy, nation.id(), null, true),
     );
-    executeTicks(game, 12);
+    // The attack opens once the enemy's mass reaches the border.
+    for (let i = 0; i < 400 && nation.incomingAttacks().length === 0; i++) {
+      executeTicks(game, 1);
+    }
+    expect(nation.incomingAttacks().length).toBeGreaterThan(0);
     // Its army stands far from the border (else H settles it at once).
     const field = armyField(game)!;
     const f = field.field(nation);
@@ -91,14 +99,24 @@ describe("NationModernBehavior", () => {
       nation,
     );
     let spread = 0;
+    let marched = 0;
     for (let i = 0; i < 60; i++) {
       behavior.act();
       executeTicks(game, 1);
       const o = orders(nation);
-      expect(o.filter((x) => x.kind === OrderKind.Move)).toHaveLength(0);
+      // One march at a time, with a tenth of the army.
+      const moves = o.filter((x) => x.kind === OrderKind.Move);
+      expect(moves.length).toBeLessThanOrEqual(1);
+      for (const move of moves) {
+        let carried = 0;
+        for (const v of move.carried.values()) carried += v;
+        expect(carried).toBeLessThanOrEqual(nation.troops() * 0.12);
+        marched++;
+      }
       if (o.some((x) => x.kind === OrderKind.Spread)) spread++;
     }
     expect(spread).toBeGreaterThan(0);
+    expect(marched).toBeGreaterThan(0);
   });
 
   test("Medium masses its army on the weakest stretch of a weak neighbour", async () => {
@@ -150,53 +168,110 @@ describe("NationModernBehavior", () => {
     expect(nation.units(UnitType.Submarine)).toHaveLength(2);
   });
 
-  test("Medium guards a threatened port with a coastal battery", async () => {
-    await start(Difficulty.Medium, "half_land_half_ocean");
-    // The test map's coast is only 16 tiles long.
-    vi.spyOn(game.config(), "structureMinDist").mockReturnValue(4);
-    own(nation, 0, 8, 0, 16);
-    nation.buildUnit(UnitType.Port, game.ref(7, 8), {});
-    nation.addGold(100_000_000n);
-    enemy.buildUnit(UnitType.Warship, game.ref(12, 8), {
-      patrolTile: game.ref(12, 8),
-    });
-    const behavior = new NationModernBehavior(
-      new PseudoRandom(3),
-      game,
-      nation,
-    );
-    // Nations act every few ticks, never on two ticks in a row (a queued
-    // structure only stands the tick after).
-    for (let i = 0; i < 40; i++) {
-      behavior.act();
-      executeTicks(game, 2);
-    }
-    expect(nation.units(UnitType.CoastalBattery)).toHaveLength(1);
-  });
+  test.each([
+    [Difficulty.Easy, 1],
+    [Difficulty.Medium, 2],
+    [Difficulty.Hard, 3],
+    [Difficulty.Impossible, 4],
+  ])(
+    "%s guards a threatened port with a coastal battery, up to level %i",
+    async (difficulty, level) => {
+      await start(difficulty, "half_land_half_ocean");
+      // The test map's coast is only 16 tiles long.
+      vi.spyOn(game.config(), "structureMinDist").mockReturnValue(4);
+      own(nation, 0, 8, 0, 16);
+      nation.buildUnit(UnitType.Port, game.ref(7, 8), {});
+      nation.addGold(100_000_000n);
+      enemy.buildUnit(UnitType.Warship, game.ref(12, 8), {
+        patrolTile: game.ref(12, 8),
+      });
+      const behavior = new NationModernBehavior(
+        new PseudoRandom(3),
+        game,
+        nation,
+      );
+      // Nations act every few ticks, never on two ticks in a row (a queued
+      // structure only stands the tick after).
+      for (let i = 0; i < 80; i++) {
+        behavior.act();
+        executeTicks(game, 2);
+      }
+      const batteries = nation.units(UnitType.CoastalBattery);
+      expect(batteries).toHaveLength(1);
+      expect(batteries[0].level()).toBe(level);
+    },
+  );
 
-  test("Hard claims resource sites in regions it holds", async () => {
+  test.each([
+    [Difficulty.Easy, 1],
+    [Difficulty.Medium, 2],
+    [Difficulty.Hard, 3],
+    [Difficulty.Impossible, 4],
+  ])(
+    "%s opens %i resource sites on the land it holds",
+    async (difficulty, expected) => {
+      game = await setup(
+        "big_plains",
+        { gameMap: GameMapType.World4000, instantBuild: true, difficulty },
+        [new PlayerInfo("nation", PlayerType.Nation, null, "nation_id")],
+      );
+      nation = game.player("nation_id");
+      // Wild land all around: its borders tell where its land lies.
+      own(nation, 1, 199, 1, 199);
+      nation.addGold(1_000_000_000n);
+      const behavior = new NationModernBehavior(
+        new PseudoRandom(5),
+        game,
+        nation,
+      );
+      const sites = () =>
+        RESOURCE_TYPES.reduce((n, t) => n + nation.units(t).length, 0);
+      const act = (times: number) => {
+        for (let i = 0; i < times; i++) {
+          behavior.act();
+          executeTicks(game, 2);
+        }
+      };
+      // Its first cities come first.
+      act(20);
+      expect(sites()).toBe(0);
+      for (let i = 0; i < 5; i++) {
+        nation.buildUnit(UnitType.City, game.ref(100, 10 + 40 * i), {});
+      }
+      act(100);
+      expect(sites()).toBe(expected);
+    },
+  );
+
+  test("holds its gold for a resource site it can soon afford", async () => {
     game = await setup(
       "big_plains",
-      {
-        gameMap: GameMapType.World4000,
-        instantBuild: true,
-        difficulty: Difficulty.Hard,
-      },
+      { gameMap: GameMapType.World4000, difficulty: Difficulty.Hard },
       [new PlayerInfo("nation", PlayerType.Nation, null, "nation_id")],
     );
     nation = game.player("nation_id");
-    own(nation, 0, 200, 0, 200);
-    nation.addGold(1_000_000_000n);
-    const behavior = new NationModernBehavior(
-      new PseudoRandom(5),
+    own(nation, 1, 199, 1, 199);
+    for (let i = 0; i < 4; i++) {
+      nation.buildUnit(UnitType.City, game.ref(100, 10 + 40 * i), {});
+    }
+    // Landlocked, its first factory comes before all else.
+    nation.buildUnit(UnitType.Factory, game.ref(100, 185), {});
+    const structures = new NationStructureBehavior(
+      new PseudoRandom(7),
       game,
       nation,
     );
-    for (let i = 0; i < 200; i++) {
-      behavior.act();
-      executeTicks(game, 1);
-    }
-    const sites = RESOURCE_TYPES.flatMap((t) => nation.units(t));
-    expect(sites.length).toBeGreaterThan(0);
+    // Rich enough for another building, and for a site within two minutes of income.
+    nation.addGold(400_000n);
+    expect(wantedResourceSite(game, nation)).not.toBeNull();
+    const add = vi.spyOn(game, "addExecution");
+    expect(structures["doHandleStructures"]()).toBe(false);
+    expect(add).not.toHaveBeenCalled();
+    // Two minutes of its income no longer pay for one: it builds instead.
+    nation.removeGold(nation.gold());
+    vi.spyOn(nation, "goldEarned").mockReturnValue(1000n);
+    nation.addGold(400_000n);
+    expect(wantedResourceSite(game, nation)).toBeNull();
+    expect(structures["doHandleStructures"]()).toBe(true);
   });
 });

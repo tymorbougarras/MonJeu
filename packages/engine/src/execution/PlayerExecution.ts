@@ -61,10 +61,7 @@ export class PlayerExecution implements Execution {
     const smallID = this.player.smallID();
     for (const u of this.player.units()) {
       // First, as it says no nearly every time: whose land the unit is on.
-      if (
-        this.map.ownerID(u.tile()) === smallID ||
-        !Structures.has(u.type())
-      ) {
+      if (this.map.ownerID(u.tile()) === smallID || !Structures.has(u.type())) {
         continue;
       }
 
