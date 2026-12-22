@@ -121,7 +121,10 @@ describe("resource outlines", () => {
     expect(gasAt(33.88, 10.1), "Gabes").toBe(true);
     expect(gasAt(33.5, 11.1), "Zarzis").toBe(true);
     expect(gasAt(33.92, 8.13), "Tozeur").toBe(true);
-    expect(gasAt(34.74, 10.5), "near Sfax").toBe(true);
+    // All of the Algerian field is still there.
+    expect(gasAt(33.37, 6.85), "El Oued").toBe(true);
+    expect(gasAt(32.93, 3.27), "Hassi R'Mel").toBe(true);
+    expect(gasAt(34.74, 10.5), "Sfax").toBe(false);
     expect(gasAt(36.8, 10.18), "Tunis").toBe(false);
     expect(gasAt(35.82, 10.6), "Sousse").toBe(false);
     expect(gasAt(36.45, 10.73), "Nabeul").toBe(false);
