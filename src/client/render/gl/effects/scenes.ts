@@ -34,6 +34,7 @@ import {
   siege,
   skirmish,
 } from "./battle";
+import { EMP_REACH, empImpact, empLaunch, empOver } from "./emp";
 import {
   captured,
   catapult,
@@ -67,6 +68,7 @@ export const SCENES = [
   "omen_hydrogen",
   "omen_mirv",
   "omen_strike",
+  "omen_emp",
   "atom",
   "hydrogen",
   "mirv_opens",
@@ -74,6 +76,9 @@ export const SCENES = [
   "mirv_end",
   "strike",
   "bomb_stick",
+  "emp_launch",
+  "emp_hit",
+  "power_back",
   "silo_launch",
   "silo_launch_big",
   "sam_launch",
@@ -125,6 +130,8 @@ const STRIKE = 7;
 /** Out of the way of the units' own ids: no omen of theirs is called off. */
 const OMEN_TAG = -1;
 
+/** An EMP missile is announced in blue. */
+const EMP_COLOR: Rgb = [0.45, 0.8, 1];
 const FOE: Rgb = [0.78, 0.2, 0.2];
 
 export interface Stage {
@@ -158,6 +165,8 @@ export function playScene(
       return omen(k, x, y, MIRV, 8, OMEN_TAG);
     case "omen_strike":
       return omen(k, x, y, STRIKE, 1.2, OMEN_TAG);
+    case "omen_emp":
+      return omen(k, x, y, EMP_REACH, 1.6, OMEN_TAG, EMP_COLOR);
     case "atom":
       return s.ends(UT_ATOM_BOMB, false, heading);
     case "hydrogen":
@@ -174,6 +183,12 @@ export function playScene(
       return s.ends(UT_CRUISE_MISSILE, false, heading);
     case "bomb_stick":
       return bombStick(k, x, y, heading);
+    case "emp_launch":
+      return empLaunch(k, x, y, heading);
+    case "emp_hit":
+      return empImpact(k, x, y, heading, true);
+    case "power_back":
+      return empOver(k, x, y);
     case "silo_launch":
       return siloLaunch(k, x, y, 1);
     case "silo_launch_big":

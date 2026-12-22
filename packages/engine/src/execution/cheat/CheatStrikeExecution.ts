@@ -4,10 +4,11 @@ import {
   CheatRefusal,
 } from "@sovnation/engine-api/Cheats";
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
-import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { Structures, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { AIRLIFT_RANGE, isAirBase } from "@sovnation/engine-lib/game/Airlift";
 import { BLOCKADE_SHIPS } from "@sovnation/engine-lib/game/Blockade";
 import { canLandOn } from "@sovnation/engine-lib/game/Continents";
+import { EMP_RANGE } from "@sovnation/engine-lib/game/EmpRules";
 import { isCoastal, SALVO_PRICE } from "@sovnation/engine-lib/game/StrikeRules";
 import {
   zFinite,
@@ -34,6 +35,8 @@ import { MirvExecution } from "../MIRVExecution";
 import { NukeExecution } from "../NukeExecution";
 import { AirAssaultExecution } from "../strike/AirAssaultExecution";
 import { CoastalStrikeExecution } from "../strike/CoastalStrikeExecution";
+import { EmpMissileExecution } from "../strike/EmpMissileExecution";
+import { planEmpShot } from "../strike/EmpShot";
 import { LandingExecution } from "../strike/LandingExecution";
 import { TransportShipExecution } from "../TransportShipExecution";
 import { giveBombers, launchFleet, seaSpot } from "./CheatFleet";
@@ -113,6 +116,8 @@ export class CheatStrikeExecution implements Execution {
       case "hydrogen":
       case "mirv":
         return null;
+      case "emp":
+        return this.prepareEmp(mg, target!);
       case "salvo":
         return this.prepareSalvo(mg, target!);
       case "bombers":
@@ -157,6 +162,53 @@ export class CheatStrikeExecution implements Execution {
     return target === null
       ? this.attacker.canAttack(this.dst)
       : this.attacker.sharesBorderWith(target);
+  }
+
+  /** The building nearest the click, and something to fire at it from. */
+  private prepareEmp(mg: Game, target: Player): CheatRefusal | null {
+    const p = this.attacker;
+    const building = findClosestBy(
+      // Those being built or switched off too: better said than missed.
+      mg.nearbyUnits(this.dst, COAST_REACH, Structures.types, undefined, true),
+      ({ distSquared }) => distSquared,
+      ({ unit }) => unit.isActive() && unit.owner() === target,
+    )?.unit;
+    if (building === undefined) return "no_target";
+    this.dst = building.tile();
+    const price = mg.unitInfo(UnitType.EmpMissile).cost(mg, p);
+    if (p.gold() < price) p.addGold(price - p.gold());
+    const shot = planEmpShot(mg, p, this.dst);
+    if ("launcher" in shot) return null;
+    switch (shot.block) {
+      case "off":
+      case "sheltered":
+        return "sheltered";
+      case "too_many":
+        return "too_many";
+      case "reloading":
+      case "too_far":
+        return this.giveEmpLauncher(mg) ? null : "no_way";
+      default:
+        return "no_way";
+    }
+  }
+
+  /** A post on its own land in reach, else a submarine off that coast. */
+  private giveEmpLauncher(mg: Game): boolean {
+    const inReach = (t: TileRef) =>
+      mg.euclideanDistSquared(t, this.dst) <= (EMP_RANGE - 5) ** 2;
+    const home = this.nearestHome(mg);
+    if (
+      home !== null &&
+      inReach(home) &&
+      setDown(mg, this.attacker, UnitType.DefensePost, home, 1) !== null
+    ) {
+      return true;
+    }
+    const spot = seaSpot(mg, this.dst, OFFSHORE, this.home());
+    if (spot === null || !inReach(spot)) return false;
+    launchFleet(mg, this.attacker, UnitType.Submarine, spot, 1);
+    return true;
   }
 
   private prepareSalvo(mg: Game, target: Player): CheatRefusal | null {
@@ -296,6 +348,9 @@ export class CheatStrikeExecution implements Execution {
         }
         return;
       }
+      case "emp":
+        mg.addExecution(new EmpMissileExecution(p, this.dst));
+        return;
       case "salvo":
         mg.addExecution(new CoastalStrikeExecution(p, this.dst));
         return;

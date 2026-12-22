@@ -19,6 +19,7 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { GameID } from "@sovnation/engine-api/Schemas";
+import { EMP_OFF_TICKS } from "@sovnation/engine-lib/game/EmpRules";
 import { WorldEventKind } from "@sovnation/engine-lib/game/WorldEvents";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { zPlayerRef } from "@sovnation/engine-lib/snapshot/SnapshotType";
@@ -360,6 +361,12 @@ export class CheatOrderExecution implements Execution {
         return null;
       case "reload":
         while (unit.missileTimerQueue().length > 0) unit.reloadMissile();
+        return null;
+      case "switch_off":
+      case "switch_on":
+        // As an EMP missile does, or as if its half minute were over.
+        if (!Structures.has(unit.type())) return "no_unit";
+        unit.disable(edit === "switch_off" ? EMP_OFF_TICKS : 0);
         return null;
       case "own":
         return to === null

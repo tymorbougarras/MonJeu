@@ -32,6 +32,7 @@ import { nationMind } from "@sovnation/engine/execution/cheat/CheatMind";
 import { CheatOrderExecution } from "@sovnation/engine/execution/cheat/CheatOrderExecution";
 import { NukeExecution } from "@sovnation/engine/execution/NukeExecution";
 import { PlayerExecution } from "@sovnation/engine/execution/PlayerExecution";
+import { empReadyAt } from "@sovnation/engine/execution/strike/EmpShot";
 import { WinCheckExecution } from "@sovnation/engine/execution/WinCheckExecution";
 import { WorldEventsExecution } from "@sovnation/engine/execution/WorldEventsExecution";
 import { Game, Player } from "@sovnation/engine/game/Game";
@@ -322,6 +323,11 @@ describe("the test panel's orders", () => {
     silo.launch();
     run(1);
     expect(silo.missileTimerQueue()).toHaveLength(0);
+    // Its EMP missiles too, and only for whom the switch is on.
+    silo.noteEmpFired();
+    expect(empReadyAt(game, silo)).toBe(0);
+    order({ do: "rules", rules: { ready: "nations" } });
+    expect(empReadyAt(game, silo)).toBeGreaterThan(game.ticks());
   });
 
   test("the truce that opens a game can be lifted, and put back", async () => {
@@ -402,6 +408,41 @@ describe("the test panel's orders", () => {
     ).toBe(null);
     run(5);
     expect(ann.units(UnitType.MIRV)).toHaveLength(1);
+  });
+
+  test("an EMP missile on order: a launcher is found, the building goes out", () => {
+    const emp = () =>
+      order({
+        do: "attack",
+        player: "ann",
+        attack: "emp",
+        // Beside the building: the nearest one is meant.
+        tile: at(20, 40),
+        share: 0,
+        count: 1,
+      });
+    expect(emp()).toBe("no_target");
+    const city = me.buildUnit(UnitType.City, at(10, 30), {}, true);
+    expect(ann.units()).toHaveLength(0);
+    expect(emp()).toBe(null);
+    run(60);
+    expect(city.isDisabled()).toBe(true);
+    // Not twice in a row, whatever the panel says.
+    expect(emp()).toBe("sheltered");
+  });
+
+  test("a building switched off, then on again", () => {
+    const port = ann.buildUnit(UnitType.City, at(45, 30), {}, true);
+    const edit = (e: "switch_off" | "switch_on") =>
+      order({ do: "edit", unit: port.id(), edit: e });
+    edit("switch_off");
+    expect(port.isDisabled()).toBe(true);
+    edit("switch_on");
+    expect(port.isDisabled()).toBe(false);
+    const ship = ann.buildUnit(UnitType.Bomber, at(45, 30), {}, true);
+    expect(order({ do: "edit", unit: ship.id(), edit: "switch_off" })).toBe(
+      "no_unit",
+    );
   });
 
   test("an order to attack who can't be attacked says so", () => {

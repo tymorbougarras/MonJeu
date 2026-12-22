@@ -16,6 +16,7 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { renderTroops } from "@sovnation/engine-lib/Format";
+import { EMP_AIM_RADIUS } from "@sovnation/engine-lib/game/EmpRules";
 import { BOMB_SPREAD } from "@sovnation/engine-lib/game/StrikeRules";
 import {
   WORLD_EVENTS,
@@ -627,7 +628,7 @@ export class CheatTools {
         troops: renderTroops(p.troops() * tool.share),
       })}`;
     }
-    return tool.attack === "mirv" ? "" : ` · × ${tool.count}`;
+    return tool.count === 1 ? "" : ` · × ${tool.count}`;
   }
 
   /** About what the order touches. */
@@ -640,6 +641,8 @@ export class CheatTools {
         return config.nukeMagnitudes(UnitType.HydrogenBomb).outer;
       case "mirv":
         return 95;
+      case "emp":
+        return EMP_AIM_RADIUS;
       case "salvo":
       case "bombers":
         return BOMB_SPREAD;

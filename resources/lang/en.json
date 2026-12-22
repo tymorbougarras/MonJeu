@@ -491,6 +491,7 @@
       "attack": "Attack",
       "blockade": "Blockade",
       "bombers": "Bombers",
+      "emp": "EMP missile",
       "hydrogen": "Hydrogen bomb",
       "landing": "Landing",
       "mirv": "MIRV",
@@ -550,7 +551,9 @@
       "level_down": "Level down",
       "level_up": "Level up",
       "own": "Give away",
-      "reload": "Reload"
+      "reload": "Reload",
+      "switch_off": "Switch off",
+      "switch_on": "Switch on"
     },
     "end": {
       "finale": "Final phase",
@@ -765,9 +768,11 @@
       "own_land": "This is its own land.",
       "running": "This event is already under way.",
       "same": "It is the same country: choose another one.",
+      "sheltered": "This building is off or has just been: it is safe for now.",
       "shielded": "The target can't be attacked: a cheat protects it.",
       "spawning": "The game has to begin first.",
-      "taken": "There is no room left here."
+      "taken": "There is no room left here.",
+      "too_many": "A quarter of its buildings are off already: that is the most."
     },
     "reload": "Reload",
     "reopen": "Open the test panel (Tab)",
@@ -834,6 +839,8 @@
       "country_falls": "Country falls",
       "dives": "Submarine dives",
       "dogfight": "Dogfight",
+      "emp_hit": "EMP missile",
+      "emp_launch": "EMP launch",
       "firework": "Fireworks",
       "front_advance": "Advance",
       "front_battle": "Battle",
@@ -847,10 +854,12 @@
       "mirv_lance": "MIRV lance",
       "mirv_opens": "MIRV opens",
       "omen_atom": "Atom bomb coming",
+      "omen_emp": "EMP coming",
       "omen_hydrogen": "Hydrogen coming",
       "omen_mirv": "MIRV coming",
       "omen_strike": "Missile coming",
       "paradrop": "Paradrop",
+      "power_back": "Lights back on",
       "sam_launch": "Anti-missile shot",
       "sea_launch": "Launch at sea",
       "shell_hit": "Shell hits",

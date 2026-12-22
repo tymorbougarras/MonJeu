@@ -43,6 +43,8 @@ const EDIT_ICONS: Record<Picks["edit"], OfIconName> = {
   heal: "heart",
   hurt: "warning",
   reload: "cycle",
+  switch_off: "emp-missile",
+  switch_on: "bolt",
   own: "swap",
   destroy: "trash",
 };
@@ -400,6 +402,21 @@ export class MapTab extends CheatTab {
             : action(translateText("cheat_panel.edit.reload"), act("reload"), {
                 icon: "cycle",
               })
+        }
+        ${
+          building
+            ? unit.isDisabled()
+              ? action(
+                  translateText("cheat_panel.edit.switch_on"),
+                  act("switch_on"),
+                  { icon: "bolt" },
+                )
+              : action(
+                  translateText("cheat_panel.edit.switch_off"),
+                  act("switch_off"),
+                  { icon: "emp-missile" },
+                )
+            : nothing
         }
         ${action(translateText("cheat_panel.edit.destroy"), act("destroy"), {
           icon: "trash",

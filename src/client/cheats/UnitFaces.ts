@@ -18,6 +18,14 @@ const OTHERS: readonly [UnitType, Face][] = [
   [UnitType.TransportPlane, { icon: "airlift", key: "transport_plane" }],
 ];
 
+/** Fired, never set down nor picked up. */
+const FIRED: ReadonlySet<UnitType> = new Set([
+  UnitType.AtomBomb,
+  UnitType.HydrogenBomb,
+  UnitType.MIRV,
+  UnitType.EmpMissile,
+]);
+
 const FACES: ReadonlyMap<UnitType, Face> = new Map([
   ...BUILD_CATEGORIES.flatMap((c) =>
     c.items.map((i): [UnitType, Face] => [i.type, i]),
@@ -38,20 +46,10 @@ export function unitName(type: UnitType): string {
 export const PLACEABLE: readonly { key: string; types: UnitType[] }[] =
   BUILD_CATEGORIES.map((c) => ({
     key: c.key,
-    types: c.items
-      .map((i) => i.type as UnitType)
-      .filter(
-        (t) =>
-          t !== UnitType.AtomBomb &&
-          t !== UnitType.HydrogenBomb &&
-          t !== UnitType.MIRV,
-      ),
+    types: c.items.map((i) => i.type as UnitType).filter((t) => !FIRED.has(t)),
   }));
 
 /** What the "edit" tool can pick up: what stands, sails or flies. */
 export const EDITABLE: readonly UnitType[] = [...FACES.keys()].filter(
-  (t) =>
-    t !== UnitType.AtomBomb &&
-    t !== UnitType.HydrogenBomb &&
-    t !== UnitType.MIRV,
+  (t) => !FIRED.has(t),
 );

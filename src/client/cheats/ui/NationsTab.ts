@@ -40,6 +40,7 @@ const ATTACK_ICONS: Record<CheatAttack, OfIconName> = {
   atom: "atom-bomb",
   hydrogen: "hydrogen-bomb",
   mirv: "mirv",
+  emp: "emp-missile",
   salvo: "salvo",
   bombers: "bomber",
   landing: "landing",
@@ -52,6 +53,9 @@ const WITH_TROOPS: ReadonlySet<CheatAttack> = new Set([
   "landing",
   "assault",
 ]);
+
+/** One at a time: nothing to set. */
+const SINGLE: ReadonlySet<CheatAttack> = new Set(["mirv", "emp"]);
 
 const PACT_ICONS: Record<CheatPact, OfIconName> = {
   war: "sword",
@@ -367,7 +371,7 @@ export class NationsTab extends CheatTab {
           "is-three",
         )}
         ${
-          attack === "mirv"
+          SINGLE.has(attack)
             ? nothing
             : sheet([
                 html`<div class="ct-block">
@@ -419,7 +423,7 @@ export class NationsTab extends CheatTab {
       player: p.id(),
       attack,
       share,
-      count: attack === "mirv" ? 1 : salvo,
+      count: SINGLE.has(attack) ? 1 : salvo,
     });
   }
 

@@ -403,6 +403,7 @@
       "attack": "Attaque",
       "blockade": "Blocus",
       "bombers": "Bombardiers",
+      "emp": "Missile IEM",
       "hydrogen": "Bombe à hydrogène",
       "landing": "Débarquement",
       "mirv": "MIRV",
@@ -462,7 +463,9 @@
       "level_down": "Niveau −",
       "level_up": "Niveau +",
       "own": "Donner à",
-      "reload": "Recharger"
+      "reload": "Recharger",
+      "switch_off": "Éteindre",
+      "switch_on": "Rallumer"
     },
     "end": {
       "finale": "La finale",
@@ -677,9 +680,11 @@
       "own_land": "C'est sa propre terre.",
       "running": "Cet événement est déjà en cours.",
       "same": "C'est le même pays : choisissez-en un autre.",
+      "sheltered": "Ce bâtiment est éteint ou vient de l'être : il est protégé pour l'instant.",
       "shielded": "La cible est protégée par une triche.",
       "spawning": "Il faut d'abord que la partie commence.",
-      "taken": "Il n'y a plus de place ici."
+      "taken": "Il n'y a plus de place ici.",
+      "too_many": "Un quart de ses bâtiments est déjà éteint : c'est le maximum."
     },
     "reload": "Recharge",
     "reopen": "Ouvrir le panneau de test (Tab)",
@@ -746,6 +751,8 @@
       "country_falls": "Chute d'un pays",
       "dives": "Sous-marin plonge",
       "dogfight": "Combat aérien",
+      "emp_hit": "Missile IEM",
+      "emp_launch": "Départ IEM",
       "firework": "Feu d'artifice",
       "front_advance": "Avancée",
       "front_battle": "Bataille",
@@ -759,10 +766,12 @@
       "mirv_lance": "Lance du MIRV",
       "mirv_opens": "MIRV s'ouvre",
       "omen_atom": "Arrivée atomique",
+      "omen_emp": "Arrivée IEM",
       "omen_hydrogen": "Arrivée hydrogène",
       "omen_mirv": "Arrivée MIRV",
       "omen_strike": "Arrivée missile",
       "paradrop": "Parachutage",
+      "power_back": "Retour du courant",
       "sam_launch": "Tir antimissile",
       "sea_launch": "Tir en mer",
       "shell_hit": "Obus au but",
