@@ -160,6 +160,9 @@ const RICH_TARGET_HYDROS: Partial<Record<Difficulty, number>> = {
 /** Most troops and land, as a share of ours, a rich enemy may have for us to go after it */
 const RICH_TARGET_SHARE = 0.5;
 
+/** Best wars a decision tries to start before it lets go; the ones no boat sails to don't count */
+const MAX_WAR_TRIES = 3;
+
 /** The island search gives up after this many nearest players: a blockaded nation planned a boat to every one */
 const MAX_ISLAND_TARGETS = 20;
 
@@ -691,8 +694,9 @@ export class NationAttackBehavior extends AiAttackBehavior {
   }
 
   /**
-   * The rapport de force: scores each neighbour (and, from Medium, those
-   * across the water when there is no land front) by the land a war would
+   * The rapport de force: scores each neighbour (and those farther across
+   * the water, on Hard when there is no land front, on Impossible always;
+   * Medium only sails to the nearest one) by the land a war would
    * take, as a share of ours, times what makes it worth more: a grudge,
    * the feared conqueror, a neighbour in trouble. A war needs enough troops
    * against what the neighbour holds on that border (minOdds) and enough
@@ -790,7 +794,9 @@ export class NationAttackBehavior extends AiAttackBehavior {
 
     scored.sort((a, b) => b.score - a.score);
     let waits = false;
-    for (const { target, troops, tiles } of scored.slice(0, 3)) {
+    let tries = MAX_WAR_TRIES;
+    for (const { target, troops, tiles } of scored) {
+      if (tries === 0) break;
       // The war it would rather have is on hold: it waits, and does not take
       // it out on a person instead, who would pay for everyone's peaces.
       if (this.heldBack.includes(target)) {
@@ -798,13 +804,15 @@ export class NationAttackBehavior extends AiAttackBehavior {
         continue;
       }
       if (waits && target.type() === PlayerType.Human) continue;
-      if (
-        difficulty !== Difficulty.Easy &&
-        !this.bordersByLand(target) &&
-        !this.canReach(target)
-      ) {
-        continue;
+      if (!this.bordersByLand(target)) {
+        // No way there at all (another continent, a shore no boat leaves): it costs no try
+        if (this.boatRoute(target) === null) continue;
+        if (difficulty !== Difficulty.Easy && !this.canReach(target)) {
+          tries--;
+          continue;
+        }
       }
+      tries--;
       if (this.startWar(target, troops, tiles)) return true;
     }
     return false;

@@ -89,11 +89,11 @@ function stand(player: Player, tile: TileRef) {
 
 /** Where the last attack the nation ordered gathers. */
 function front(): number {
-  const attack = orders()
-    .filter((e): e is AttackExecution => e instanceof AttackExecution)
-    .at(-1);
-  expect(attack).toBeDefined();
-  const muster: TileRef | null = attack!["musterTile"];
+  const attacks = orders().filter(
+    (e): e is AttackExecution => e instanceof AttackExecution,
+  );
+  expect(attacks.length).toBeGreaterThan(0);
+  const muster: TileRef | null = attacks[attacks.length - 1]["musterTile"];
   expect(muster).not.toBeNull();
   expect(game.x(muster!)).toBe(BORDER - 1);
   return game.y(muster!);
