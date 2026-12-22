@@ -1506,7 +1506,6 @@ export class GPURenderer {
     this.samRadiusPass.setLocalPlayer(id);
     this.structurePass.setLocalPlayer(id);
     this.structureLevelPass.setLocalPlayer(id);
-    this.barPass.setLocalPlayer(id);
     this.affiliationPalette.setLocalPlayer(id);
     this.unitPass.setLocalPlayer(id);
     this.effects.setLocalPlayer(id);
@@ -1556,7 +1555,23 @@ export class GPURenderer {
     this.effects.setArmies(state);
   }
 
+  private selectedShips: readonly number[] = [];
+  private pointedShip: number | null = null;
+  /** The ship under the pointer: its health and its rank show. */
+  setPointedShip(id: number | null): void {
+    if (id === this.pointedShip) return;
+    this.pointedShip = id;
+    this.askShips();
+  }
+  private askShips(): void {
+    const asked = new Set(this.selectedShips);
+    if (this.pointedShip !== null) asked.add(this.pointedShip);
+    this.barPass.setAsked(asked);
+  }
+
   setSelectedUnits(unitIds: readonly number[]): void {
+    this.selectedShips = unitIds;
+    this.askShips();
     // Copy in (callers may mutate their array).
     this.selectedUnitIds.length = 0;
     for (let i = 0; i < unitIds.length; i++) {
