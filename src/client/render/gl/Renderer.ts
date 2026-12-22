@@ -656,13 +656,11 @@ export class GPURenderer {
       config,
     );
     this.fxPass = new FxPass(gl, header, this.settings);
-    this.effects = new EffectsPass(
-      gl,
-      mapW,
-      this.paletteData,
-      (x, y, r, s, d) => this.pointLightPass.flash(x, y, r, s, d),
-      (x, y) => this.territoryPass.ownerAt(x, y),
-    );
+    this.effects = new EffectsPass(gl, mapW, this.paletteData, {
+      flash: (x, y, r, s, d) => this.pointLightPass.flash(x, y, r, s, d),
+      scorch: (x, y, r, q, s) => this.territoryPass.scorch(x, y, r, q, s),
+      ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
+    });
     this.barPass = new BarPass(gl, header, this.settings, config);
     this.worldTextPass = new WorldTextPass(gl, this.settings, config);
     this.worldTextPass.setMapWidth(this.mapW);
@@ -1624,7 +1622,10 @@ export class GPURenderer {
       if (this.altView && layerPass.placement === 0) continue;
       layerPass.draw(cam);
     }
-    if (pe.territory) this.territoryPass.draw(cam);
+    if (pe.territory) {
+      this.territoryPass.setHeatTex(this.heatManager.getHeatTex());
+      this.territoryPass.draw(cam);
+    }
   }
 
   private renderOverlays(cam: Float32Array, zoom: number): void {

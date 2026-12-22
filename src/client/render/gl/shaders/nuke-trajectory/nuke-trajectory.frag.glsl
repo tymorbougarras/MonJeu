@@ -1,54 +1,53 @@
 #version 300 es
 precision highp float;
 
+// The way a bomb will take, in the map's own pixels: chunky dashes that run
+// to the target, dots where it flies too high to be shot at, and fading red
+// past the point where a defence would bring it down.
+
 in float vT;
 in float vArcDist;
-in float vEdgeDist;
+in vec2 vWorld;
+in vec2 vCurve;
+in vec2 vTangent;
 
-uniform float uPixelSize;
-uniform float uTUntargetableStart;  // -1 = no zone
-uniform float uTUntargetableEnd;    // -1 = no zone
-uniform float uTSamIntercept;       // 1.0 = no intercept
-
-// Settings uniforms
-uniform float uQuadHalfPx;          // total half-width of quad in pixels
-uniform float uLineHalfPx;          // main line half-width in pixels
-uniform float uOutlineHalfPx;       // outline half-width in pixels
-uniform vec4 uDashPattern;          // (dashTargetable, gapTargetable, dashUntargetable, gapUntargetable)
-uniform vec3 uLineColor;            // normal line color
-uniform vec3 uInterceptColor;       // line color after SAM intercept
-uniform vec3 uOutlineColor;         // outline color (normal)
-uniform vec3 uInterceptOutlineColor; // outline color (after intercept)
+uniform float uTime;                 // seconds
+uniform float uTUntargetableStart;   // -1 = no zone
+uniform float uTUntargetableEnd;     // -1 = no zone
+uniform float uTSamIntercept;        // 1.0 = no intercept
+uniform vec4 uDashPattern;           // map pixels: (dash, gap) low, (dash, gap) high
+uniform vec3 uLineColor;
+uniform vec3 uInterceptColor;
+uniform vec3 uOutlineColor;
+uniform vec3 uInterceptOutlineColor;
+uniform float uPixel;                // side of a drawn pixel, in tiles
 
 out vec4 fragColor;
 
 void main() {
-  // Zone classification
-  bool inUntargetable = uTUntargetableStart >= 0.0
-    && vT >= uTUntargetableStart
-    && vT <= uTUntargetableEnd;
-  bool intercepted = vT >= uTSamIntercept;
+  // The drawn pixel's own place along and across the curve.
+  vec2 p = (floor(vWorld / uPixel) + 0.5) * uPixel;
+  vec2 along = normalize(vTangent);
+  vec2 off = p - vCurve;
+  float across = abs(dot(off, vec2(-along.y, along.x))) / uPixel;
+  float dist = (vArcDist + dot(off, along)) / uPixel;
 
-  // Dash pattern (pixel space)
-  float dashLen = inUntargetable ? uDashPattern.z : uDashPattern.x;
-  float gapLen = inUntargetable ? uDashPattern.w : uDashPattern.y;
-  float period = dashLen + gapLen;
-  float pixelDist = vArcDist / uPixelSize;
-  float phase = mod(pixelDist, period);
-  float dashAlpha = 1.0 - smoothstep(dashLen - 0.5, dashLen + 0.5, phase);
-  if (dashAlpha < 0.01) discard;
+  bool high = uTUntargetableStart >= 0.0 && vT >= uTUntargetableStart &&
+              vT <= uTUntargetableEnd;
+  bool lost = vT >= uTSamIntercept;
+  vec2 dash = high ? uDashPattern.zw : uDashPattern.xy;
+  float period = dash.x + dash.y;
+  float step_ = mod(dist - floor(uTime * (lost ? 0.0 : 14.0)), period);
+  if (step_ > dash.x + 1.0) discard;
 
-  // Line vs outline (pixel distance from center line)
-  float d = abs(vEdgeDist) * uQuadHalfPx;
-  float lineAlpha = 1.0 - smoothstep(uLineHalfPx - 0.4, uLineHalfPx + 0.4, d);
-  float outlineAlpha = 1.0 - smoothstep(uOutlineHalfPx - 0.4, uOutlineHalfPx + 0.4, d);
-  if (outlineAlpha < 0.01) discard;
-
-  // Color selection
-  vec3 lineColor = intercepted ? uInterceptColor : uLineColor;
-  vec3 outlineColor = intercepted ? uInterceptOutlineColor : uOutlineColor;
-  float blend = outlineAlpha > 0.01 ? lineAlpha / outlineAlpha : 1.0;
-  vec3 color = mix(outlineColor, lineColor, blend);
-
-  fragColor = vec4(color, outlineAlpha * dashAlpha);
+  bool core = across < 0.75 && step_ > 0.5 && step_ < dash.x + 0.5;
+  if (!core && across > 1.75) discard;
+  vec3 color = lost ? uInterceptColor : uLineColor;
+  if (core) {
+    // The head of each dash is brighter: it shows which way it goes.
+    if (!lost && step_ > dash.x - 1.0) color = mix(color, vec3(1.0), 0.6);
+    fragColor = vec4(color, lost ? 0.75 : 1.0);
+  } else {
+    fragColor = vec4(lost ? uInterceptOutlineColor : uOutlineColor, 0.7);
+  }
 }

@@ -152,14 +152,11 @@ export class SAMRadiusPass {
 
   private uCamera: WebGLUniformLocation;
   private uTime: WebGLUniformLocation;
-  private uOutline: WebGLUniformLocation;
   private uStrokeWidth: WebGLUniformLocation;
   private uDashLen: WebGLUniformLocation;
   private uGapLen: WebGLUniformLocation;
   private uRotationSpeed: WebGLUniformLocation;
   private uAlpha: WebGLUniformLocation;
-  private uOutlineWidth: WebGLUniformLocation;
-  private uOutlineSoftness: WebGLUniformLocation;
 
   private settings: RenderSettings;
   private instanceCount = 0;
@@ -196,7 +193,6 @@ export class SAMRadiusPass {
 
     this.uCamera = gl.getUniformLocation(this.program, "uCamera")!;
     this.uTime = gl.getUniformLocation(this.program, "uTime")!;
-    this.uOutline = gl.getUniformLocation(this.program, "uOutline")!;
     this.uStrokeWidth = gl.getUniformLocation(this.program, "uStrokeWidth")!;
     this.uDashLen = gl.getUniformLocation(this.program, "uDashLen")!;
     this.uGapLen = gl.getUniformLocation(this.program, "uGapLen")!;
@@ -205,11 +201,6 @@ export class SAMRadiusPass {
       "uRotationSpeed",
     )!;
     this.uAlpha = gl.getUniformLocation(this.program, "uAlpha")!;
-    this.uOutlineWidth = gl.getUniformLocation(this.program, "uOutlineWidth")!;
-    this.uOutlineSoftness = gl.getUniformLocation(
-      this.program,
-      "uOutlineSoftness",
-    )!;
 
     // VAO
     this.vao = gl.createVertexArray()!;
@@ -563,14 +554,11 @@ export class SAMRadiusPass {
     gl.useProgram(this.program);
     gl.uniformMatrix3fv(this.uCamera, false, cameraMatrix);
     gl.uniform1f(this.uTime, time);
-    gl.uniform1f(this.uOutline, this.colorMode === "owner" ? 1.0 : 0.0);
     gl.uniform1f(this.uStrokeWidth, s.strokeWidth);
     gl.uniform1f(this.uDashLen, s.dashLen);
     gl.uniform1f(this.uGapLen, s.gapLen);
     gl.uniform1f(this.uRotationSpeed, s.rotationSpeed);
     gl.uniform1f(this.uAlpha, s.alpha);
-    gl.uniform1f(this.uOutlineWidth, s.outlineWidth);
-    gl.uniform1f(this.uOutlineSoftness, s.outlineSoftness);
 
     gl.bindVertexArray(this.vao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.instanceCount);

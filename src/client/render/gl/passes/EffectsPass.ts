@@ -51,6 +51,14 @@ export function effectPixel(zoom: number): number {
   return pixel;
 }
 
+/** What the effects need from the rest of the renderer. */
+export interface EffectsHost {
+  flash: EffectOutput["flash"];
+  scorch: EffectOutput["scorch"];
+  /** smallID of a tile's owner as the map shows it. */
+  ownerAt(x: number, y: number): number;
+}
+
 export class EffectsPass {
   readonly director: EffectsDirector;
   private particles: ParticlePass | null = null;
@@ -63,10 +71,9 @@ export class EffectsPass {
     gl: WebGL2RenderingContext,
     mapW: number,
     paletteData: Float32Array,
-    onFlash: EffectOutput["flash"],
-    ownerAt: (x: number, y: number) => number,
+    host: EffectsHost,
   ) {
-    this.known = new FrontKnowledge(ownerAt);
+    this.known = new FrontKnowledge(host.ownerAt);
     // Seconds since the renderer started: small numbers, exact on the GPU.
     const now = () => (performance.now() - this.start) / 1000;
     // A driver that refuses a shader costs the effects, never the game.
@@ -81,7 +88,8 @@ export class EffectsPass {
       {
         emit: (p) => this.particles?.emit(p),
         add: (b) => this.blasts?.add(b),
-        flash: onFlash,
+        flash: host.flash,
+        scorch: host.scorch,
         cancel: (tag) => this.blasts?.cancel(tag),
       },
       mapW,

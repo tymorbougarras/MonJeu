@@ -20,6 +20,8 @@ uniform float uStaleNukeBase;
 uniform float uStaleNukeVariation;
 uniform float uStaleNukeAlpha;
 uniform vec3 uStaleNukeColor;
+uniform sampler2D uHeatTex;        // R8 — 1 where a bomb just fell, 0 once cold
+uniform float uSeconds;
 uniform uint uHighlightOwner;      // 0 = no highlight; otherwise smallID of hovered owner
 uniform float uHighlightBrighten;  // hover contrast boost strength; 0 = disabled
 uniform sampler2D uDefenseCoverageTex; // R8 — 1.0 = tile defended by same-owner post
@@ -32,6 +34,59 @@ uniform float uAltFillAlpha;       // alt-view translucent fill opacity
 
 in vec2 vWorldPos;
 out vec4 fragColor;
+
+#include_ramp
+
+float hash(vec2 p) {
+  return fract(sin(dot(mod(p, 289.0), vec2(12.9898, 78.233))) * 43758.5453);
+}
+
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = p - i;
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+             mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+// Where a bomb fell: ash in the map's own pixels, split by cracks. They glow
+// while the ground is hot and go out one after the other; cold, only a few
+// embers are left to breathe in the dark.
+vec3 burntLand(float heat) {
+  float px = fwidth(vWorldPos.x) < 0.4 ? 0.5 : 1.0;
+  vec2 w = floor(vWorldPos / px) * px;
+  float grain = hash(w * 2.0);
+  // Turned and bent, so that nothing lines up with the map's rows.
+  vec2 q = mat2(0.8, 0.6, -0.6, 0.8) * w;
+  q += 5.0 * (vec2(noise(q * 0.11), noise(q * 0.11 + 31.0)) - 0.5);
+  float soil = noise(q * 0.13) * 0.6 + noise(q * 0.43) * 0.4;
+  float shade = floor((soil * 0.95 + grain * 0.16) * 7.0) / 7.0;
+  vec3 c = (uStaleNukeColor + uStaleNukeBase + grain * uStaleNukeVariation) *
+           (0.42 + 1.3 * shade);
+  // Pale ash gathers in the hollows, soot everywhere else.
+  if (soil > 0.62 && grain > 0.45) c = mix(c, vec3(0.6, 0.54, 0.55), 0.28);
+  // Fresh from the fire, the ground itself still glows, in patches.
+  float live = heat * 1.5 - 0.8 - soil * 0.6 + grain * 0.14;
+  if (live > 0.0) c = fireStep(clamp(0.86 - live * 0.62, 0.52, 0.86));
+
+  // Two sets of cracks: the great ones, and a web of small ones between.
+  float great = abs(noise(q * 0.12 + 57.0) - 0.5);
+  float small = abs(noise(q * 0.31 + 11.0) - 0.5) * 2.2;
+  float gap = min(great, small);
+  float wide = 0.012 + 0.03 * heat;
+  if (gap < wide) {
+    // Each part of the land cools at its own pace.
+    float left = heat * 1.35 - noise(q * 0.045 + 90.0) * 0.55 - gap / wide * 0.22;
+    left += 0.07 * sin(uSeconds * 1.7 + noise(q * 0.08) * 20.0) * heat;
+    c = left > 0.0 ? fireStep(clamp(0.84 - left * 0.72, 0.1, 0.84)) : c * 0.42;
+  }
+  float ember = hash(w * 2.0 + 71.0);
+  if (ember > 0.99 - heat * 0.03) {
+    float breath = 0.5 + 0.5 * sin(uSeconds * (0.6 + 2.0 * grain) + grain * 40.0);
+    if (breath > 0.6) c = fireStep(0.74 - 0.4 * (breath - 0.6) - 0.35 * heat);
+  }
+  return c;
+}
 
 void main() {
   ivec2 tc = ivec2(floor(vWorldPos));
@@ -48,10 +103,8 @@ void main() {
   // Renders for owned tiles too so the player's territory color can't bleed
   // through dim/transparent spots in the fallout bloom above.
   if (fallout) {
-    vec2 tcMod = mod(vec2(tc), 6.2831853);
-    float h = fract(sin(tcMod.x * 12.9898 + tcMod.y * 78.233) * 43758.5453);
-    float noise = uStaleNukeBase + h * uStaleNukeVariation;
-    fragColor = vec4(uStaleNukeColor + vec3(noise), uStaleNukeAlpha);
+    float heat = texelFetch(uHeatTex, tc, 0).r;
+    fragColor = vec4(burntLand(heat), uStaleNukeAlpha);
     return;
   }
 

@@ -136,6 +136,13 @@ const ANNOUNCED: Readonly<Record<string, number>> = {
   [UT_HYDROGEN_BOMB]: 4.2,
   [UT_MIRV]: 5,
 };
+/** When the fire of each reaches the ground, and how long it takes to run to
+ *  its edge, seconds (the pace of recipes.ts). */
+const BURNS: Readonly<Record<string, readonly [number, number]>> = {
+  [UT_MIRV_WARHEAD]: [0.1, 0.4],
+  [UT_ATOM_BOMB]: [0.45, 1.1],
+  [UT_HYDROGEN_BOMB]: [0.7, 2],
+};
 /** A MIRV's shadow stays until its warheads reach the ground. */
 const MIRV_SHADOW = 3;
 const MIRV_REACH = 95;
@@ -222,6 +229,14 @@ export interface EffectOutput {
   ): void;
   /** The signs of a bomb that is no longer coming go away. */
   cancel(tag: number): void;
+  /** Its fire starts after `quiet` seconds, and takes `spread` to get there. */
+  scorch(
+    x: number,
+    y: number,
+    reach: number,
+    quiet: number,
+    spread: number,
+  ): void;
 }
 
 export interface EffectView {
@@ -453,6 +468,10 @@ export class EffectsDirector {
     const heading = d.heading ?? 0;
     const type = d.unitType;
     if (reach !== undefined) {
+      if (d.reachedTarget) {
+        const [quiet, spread] = BURNS[type] ?? [0, 0.3];
+        this.out.scorch(x, y, reach, quiet, spread);
+      }
       if (!d.reachedTarget) shotDown(k, x, y, 7);
       else if (type === UT_MIRV_WARHEAD) {
         warhead(k, x, y, reach, d.overLand !== false);

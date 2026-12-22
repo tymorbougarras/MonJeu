@@ -12,6 +12,7 @@
  * uploads across render frames.
  */
 
+import { withRamps } from "../effects/ramp";
 import type { RenderSettings } from "../RenderSettings";
 import { getPaletteSize } from "../utils/ColorUtils";
 import { createMapQuad, createProgram, shaderSrc } from "../utils/GlUtils";
@@ -28,6 +29,17 @@ function holdsFallout(tileState: Uint16Array): boolean {
   return false;
 }
 
+/** A bomb's fire on its way outward, tiles and performance.now() ms. */
+interface Fire {
+  x: number;
+  y: number;
+  reach: number;
+  from: number;
+  perTile: number;
+  until: number;
+}
+const FIRE_SLICE_MS = 30;
+
 export class TerritoryPass {
   private gl: WebGL2RenderingContext;
   private settings: RenderSettings;
@@ -42,6 +54,8 @@ export class TerritoryPass {
   private uStaleNukeVariation: WebGLUniformLocation;
   private uStaleNukeAlpha: WebGLUniformLocation;
   private uStaleNukeColor: WebGLUniformLocation;
+  private uSeconds: WebGLUniformLocation | null;
+  private readonly startTime = performance.now();
   private uHighlightOwner: WebGLUniformLocation;
   private uHighlightBrighten: WebGLUniformLocation;
   private uShowPatterns: WebGLUniformLocation;
@@ -64,6 +78,8 @@ export class TerritoryPass {
   private defenseCoverageTex: WebGLTexture | null = null;
   private borderTex: WebGLTexture | null = null;
   private affiliationTex: WebGLTexture | null = null;
+  /** The ground's heat after a bomb (HeatManager); null: all cold. */
+  private heatTex: WebGLTexture | null = null;
 
   private altView = false;
 
@@ -145,7 +161,7 @@ export class TerritoryPass {
     this.program = createProgram(
       gl,
       overlayVertSrc,
-      shaderSrc(territoryFragSrc, {
+      shaderSrc(withRamps(territoryFragSrc), {
         PALETTE_SIZE: getPaletteSize(),
         ...TILE_DEFINES,
       }),
@@ -170,6 +186,7 @@ export class TerritoryPass {
       this.program,
       "uStaleNukeColor",
     )!;
+    this.uSeconds = gl.getUniformLocation(this.program, "uSeconds");
     this.uHighlightOwner = gl.getUniformLocation(
       this.program,
       "uHighlightOwner",
@@ -202,6 +219,7 @@ export class TerritoryPass {
     gl.uniform1i(gl.getUniformLocation(this.program, "uDefenseCoverageTex"), 7);
     gl.uniform1i(gl.getUniformLocation(this.program, "uBorderTex"), 8);
     gl.uniform1i(gl.getUniformLocation(this.program, "uAffiliation"), 9);
+    gl.uniform1i(gl.getUniformLocation(this.program, "uHeatTex"), 10);
 
     this.vao = createMapQuad(gl, mapW, mapH);
 
@@ -273,32 +291,107 @@ export class TerritoryPass {
     const due = last === 0 ? 1 : Math.round((now - last) / (1000 / 60));
     const count = Math.max(1, Math.min(this.nBuckets, due));
     for (let i = 0; i < count; i++) this.drainOneBucket();
+    this.burnOn(now);
   }
 
   private lastDrainAt = 0;
 
+  /** The map shows this tile's new state from now on. */
+  private show(ref: number, state: number): void {
+    const prev = this.cpuTileState[ref];
+    if (((prev ^ state) & FALLOUT_BIT) !== 0) this.falloutTouched = true;
+    this.cpuTileState[ref] = state;
+    if (this.fullUploadPending) return;
+    const x = ref % this.mapW;
+    const y = (ref - x) / this.mapW;
+    this.scatter.push(x, y, state);
+    this.borderPatchConsumer?.(x, y, prev & OWNER_MASK, state & OWNER_MASK);
+  }
+
+  // A bomb kills its land in one tick, but its fire is drawn over seconds:
+  // the ground turns to ash as the fire gets there, not before.
+
+  private fires: Fire[] = [];
+  /** Tiles whose fire is on its way, with the state to show then... */
+  private readonly waiting = new Map<number, number>();
+  /** ...and which of them it reaches when, by slices of time. */
+  private readonly slices = new Map<number, number[]>();
+
+  /**
+   * A bomb goes off at (x, y): its fire starts after `quiet` seconds and
+   * takes `spread` more to reach `reach` tiles.
+   */
+  scorch(
+    x: number,
+    y: number,
+    reach: number,
+    quiet: number,
+    spread: number,
+  ): void {
+    const now = performance.now();
+    this.fires = this.fires.filter((f) => f.until > now);
+    this.fires.push({
+      x,
+      y,
+      reach,
+      from: now + quiet * 1000,
+      perTile: (spread * 1000) / reach,
+      until: now + (quiet + spread) * 1000,
+    });
+  }
+
+  /** True when the tile keeps its look until the fire reaches it. */
+  private waits(ref: number, state: number): boolean {
+    if (this.waiting.size > 0 && this.waiting.has(ref)) {
+      this.waiting.set(ref, state);
+      return true;
+    }
+    if (this.fires.length === 0) return false;
+    if ((state & FALLOUT_BIT) === 0) return false;
+    if ((this.cpuTileState[ref] & FALLOUT_BIT) !== 0) return false;
+    const x = ref % this.mapW;
+    const y = (ref - x) / this.mapW;
+    const now = performance.now();
+    let due = Infinity;
+    for (const f of this.fires) {
+      const d = Math.hypot(x - f.x, y - f.y);
+      if (d > f.reach * 1.15) continue;
+      due = Math.min(due, f.from + d * f.perTile);
+    }
+    if (due === Infinity || due <= now) return false;
+    this.waiting.set(ref, state);
+    const slice = Math.ceil(due / FIRE_SLICE_MS);
+    const tiles = this.slices.get(slice);
+    if (tiles === undefined) this.slices.set(slice, [ref]);
+    else tiles.push(ref);
+    return true;
+  }
+
+  private burnOn(now: number): void {
+    if (this.waiting.size === 0) return;
+    for (const [slice, tiles] of this.slices) {
+      if (slice * FIRE_SLICE_MS > now) continue;
+      for (const ref of tiles) {
+        this.show(ref, this.waiting.get(ref)!);
+        this.waiting.delete(ref);
+      }
+      this.slices.delete(slice);
+      this.tilesDirty = true;
+    }
+  }
+
+  private forgetFires(): void {
+    this.waiting.clear();
+    this.slices.clear();
+    this.fires = [];
+  }
+
   private drainOneBucket(): void {
     const bucket = this.dripBuckets[this.currentBucket];
     if (bucket.length > 0) {
-      const ts = this.cpuTileState;
-      const w = this.mapW;
-      const pending = this.fullUploadPending;
-      const borderFn = this.borderPatchConsumer;
       for (let i = 0; i < bucket.length; i += 2) {
-        const ref = bucket[i];
-        const state = bucket[i + 1];
-        const prev = ts[ref];
-        if (((prev ^ state) & FALLOUT_BIT) !== 0) {
-          this.falloutTouched = true;
-        }
-        ts[ref] = state;
-        if (!pending) {
-          const x = ref % w;
-          const y = (ref - x) / w;
-          this.scatter.push(x, y, state);
-          if (borderFn) {
-            borderFn(x, y, prev & OWNER_MASK, state & OWNER_MASK);
-          }
+        if (!this.waits(bucket[i], bucket[i + 1])) {
+          this.show(bucket[i], bucket[i + 1]);
         }
       }
       bucket.length = 0;
@@ -312,31 +405,15 @@ export class TerritoryPass {
    * seek so tile state pops to current sim state without the 60Hz stagger.
    */
   flushAllDripBuckets(): void {
-    let any = false;
-    const ts = this.cpuTileState;
-    const w = this.mapW;
-    const pending = this.fullUploadPending;
-    const borderFn = this.borderPatchConsumer;
+    let any = this.waiting.size > 0;
+    for (const [ref, state] of this.waiting) this.show(ref, state);
+    this.forgetFires();
     for (let b = 0; b < this.nBuckets; b++) {
       const bucket = this.dripBuckets[b];
       if (bucket.length === 0) continue;
       any = true;
       for (let i = 0; i < bucket.length; i += 2) {
-        const ref = bucket[i];
-        const state = bucket[i + 1];
-        const prev = ts[ref];
-        if (((prev ^ state) & FALLOUT_BIT) !== 0) {
-          this.falloutTouched = true;
-        }
-        ts[ref] = state;
-        if (!pending) {
-          const x = ref % w;
-          const y = (ref - x) / w;
-          this.scatter.push(x, y, state);
-          if (borderFn) {
-            borderFn(x, y, prev & OWNER_MASK, state & OWNER_MASK);
-          }
-        }
+        this.show(bucket[i], bucket[i + 1]);
       }
       bucket.length = 0;
     }
@@ -346,6 +423,7 @@ export class TerritoryPass {
   }
 
   private clearDripBuckets(): void {
+    this.forgetFires();
     for (let b = 0; b < this.nBuckets; b++) this.dripBuckets[b].length = 0;
     this.currentBucket = 0;
   }
@@ -444,6 +522,10 @@ export class TerritoryPass {
   }
 
   /** Affiliation palette (row 0 = border/relation colors) for the alt-view fill. */
+  setHeatTex(tex: WebGLTexture): void {
+    this.heatTex = tex;
+  }
+
   setAffiliationTex(tex: WebGLTexture): void {
     this.affiliationTex = tex;
   }
@@ -506,6 +588,13 @@ export class TerritoryPass {
       gl.activeTexture(gl.TEXTURE9);
       gl.bindTexture(gl.TEXTURE_2D, this.affiliationTex);
     }
+
+    gl.activeTexture(gl.TEXTURE10);
+    gl.bindTexture(gl.TEXTURE_2D, this.heatTex ?? this.paletteTex);
+    gl.uniform1f(
+      this.uSeconds,
+      ((performance.now() - this.startTime) / 1000) % 3600,
+    );
 
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
