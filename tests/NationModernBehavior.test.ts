@@ -10,6 +10,7 @@ import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { BorderGarrisonExecution } from "@sovnation/engine/execution/BorderGarrisonExecution";
+import { ConstructionExecution } from "@sovnation/engine/execution/ConstructionExecution";
 import { NationModernBehavior } from "@sovnation/engine/execution/nation/NationModernBehavior";
 import { wantedResourceSite } from "@sovnation/engine/execution/nation/NationResources";
 import { NationSavings } from "@sovnation/engine/execution/nation/NationSavings";
@@ -370,10 +371,19 @@ describe("NationModernBehavior", () => {
         game,
         nation,
       );
+      const structures = new NationStructureBehavior(
+        new PseudoRandom(5),
+        game,
+        nation,
+      );
       const sites = () =>
         RESOURCE_TYPES.reduce((n, t) => n + nation.units(t).length, 0);
       const act = (times: number) => {
         for (let i = 0; i < times; i++) {
+          // Not while its cities are counted
+          if (nation.unitsOwned(UnitType.City) > 0) {
+            structures.handleStructures();
+          }
           behavior.act();
           executeTicks(game, 2);
         }
@@ -389,7 +399,7 @@ describe("NationModernBehavior", () => {
     },
   );
 
-  test("holds its gold for a resource site it can soon afford", async () => {
+  test("holds its gold for a resource site it can soon afford, then buys it first", async () => {
     game = await setup(
       "big_plains",
       { gameMap: GameMapType.World4000, difficulty: Difficulty.Hard },
@@ -413,6 +423,16 @@ describe("NationModernBehavior", () => {
     const add = vi.spyOn(game, "addExecution");
     expect(structures["doHandleStructures"]()).toBe(false);
     expect(add).not.toHaveBeenCalled();
+    // It has the gold: the site comes before the farm that is due.
+    nation.addGold(600_000n);
+    const { type } = wantedResourceSite(game, nation)!;
+    expect(structures["doHandleStructures"]()).toBe(true);
+    new NationModernBehavior(new PseudoRandom(7), game, nation).act();
+    const ordered = add.mock.calls.map(
+      ([e]) => (e as ConstructionExecution)["constructionType"],
+    );
+    expect(ordered).toEqual([type]);
+    add.mockClear();
     // Two minutes of its income no longer pay for one: it builds instead.
     nation.removeGold(nation.gold());
     vi.spyOn(nation, "goldEarned").mockReturnValue(1000n);

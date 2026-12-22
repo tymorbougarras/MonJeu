@@ -20,7 +20,7 @@ import type { NationSavings } from "./NationSavings";
 
 /**
  * How nations use SovNation's additions on land: armies, coastal batteries
- * and resource sites, scaled by difficulty (ships and planes:
+ * and, on Easy, resource sites, scaled by difficulty (ships and planes:
  * NationStrikeBehavior). Stateless (all randomness comes from the nation's
  * own PseudoRandom), so it needs no snapshot of its own.
  *
@@ -395,8 +395,13 @@ export class NationModernBehavior {
     );
   }
 
-  /** Open the resource site it wants on its land, once it has the gold. */
+  /**
+   * Easy: open the resource site it wants on its land, once it has the gold.
+   * The others keep their gold for it (NationStructureBehavior).
+   */
   private maybeBuildResource(): void {
+    const { difficulty } = this.game.config().gameConfig();
+    if (difficulty !== Difficulty.Easy) return;
     const site = wantedResourceSite(
       this.game,
       this.player,

@@ -34,7 +34,7 @@ import {
 } from "./NationMIRVBehavior";
 import { isMajorNation } from "./NationNavalGoals";
 import type { NukeType } from "./NationNukePlanning";
-import { resourceOffers, wantedResourceSite } from "./NationResources";
+import { wantedResourceSite } from "./NationResources";
 import {
   NationSavings,
   NationSavingsSchema,
@@ -816,9 +816,18 @@ export class NationStructureBehavior implements NukeFund {
       return true;
     }
 
-    // A resource site pays its price back in minutes: the gold waits for it
-    if (this.isSavingForResourceSite()) {
-      return false;
+    // A resource site pays its price back in minutes: the gold waits for it,
+    // and buys it before anything else (not on Easy: NationModernBehavior)
+    const site =
+      difficulty === Difficulty.Easy
+        ? null
+        : wantedResourceSite(this.game, this.player);
+    if (site !== null) {
+      if (this.savings.budget(site.type) < site.cost) return false;
+      this.game.addExecution(
+        new ConstructionExecution(this.player, site.type, site.tile),
+      );
+      return true;
     }
 
     // Build order for non-city structures (priority order)
@@ -850,16 +859,6 @@ export class NationStructureBehavior implements NukeFund {
     }
 
     return false;
-  }
-
-  /** Whether a resource site on our land is worth more than what we'd buy now (NationModernBehavior buys it). */
-  private isSavingForResourceSite(): boolean {
-    const beyondUs = ({ type, cost }: { type: UnitType; cost: Gold }) =>
-      this.savings.budget(type) < cost;
-    const offers = resourceOffers(this.game, this.player);
-    if (!offers.some(beyondUs)) return false;
-    const site = wantedResourceSite(this.game, this.player, offers);
-    return site !== null && beyondUs(site);
   }
 
   /** Whether the structure type is enabled and of use to us: ports need a coast, silos and SAMs need nukes. */
