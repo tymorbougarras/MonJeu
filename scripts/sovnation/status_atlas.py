@@ -214,7 +214,8 @@ def nuke_red():
 
 
 def nuke_white():
-    return warhead(CREAMS, ((60, 48, 70, 255),))
+    # The yellow and black of radiation: a white bomb was lost on the snow.
+    return warhead(((244, 190, 48, 255), (255, 226, 122, 255), (176, 116, 20, 255)), ((52, 40, 30, 255),))
 
 
 def doomsday():

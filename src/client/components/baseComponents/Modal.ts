@@ -362,18 +362,7 @@ export class OModal extends LitElement {
                     } right-4 z-20 flex h-10 w-10 items-center justify-center rounded-full bg-black/80 border border-white/20 text-white shadow-lg backdrop-blur-md transition-all hover:bg-white/20 active:scale-95 cursor-pointer"
                     @click=${this.scrollToTop}
                   >
-                    <svg
-                      class="h-5 w-5 stroke-2"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                    >
-                      <path
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        d="M12 19V5M5 12l7-7 7 7"
-                      />
-                    </svg>
+                    <of-icon name="chevron-up" class="h-5 w-5"></of-icon>
                   </button>`
                 : html``
             }
