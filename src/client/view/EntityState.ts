@@ -41,8 +41,16 @@ function trainTypeToNum(t: TrainType | undefined): number | null {
   }
 }
 
+/** What puts it out of service: a capture or a strike, or an EMP missile. */
+function outagesOf({ conversion }: UnitUpdate) {
+  return conversion?.emp
+    ? { captured: undefined, disabled: conversion }
+    : { captured: conversion, disabled: undefined };
+}
+
 /** Build a fresh UnitState from an incoming UnitUpdate. */
 export function unitStateFromUpdate(u: UnitUpdate): UnitState {
+  const { captured, disabled } = outagesOf(u);
   return {
     id: u.id,
     unitType: u.unitType,
@@ -60,8 +68,10 @@ export function unitStateFromUpdate(u: UnitUpdate): UnitState {
     markedForDeletion: u.markedForDeletion,
     health: u.health ?? null,
     underConstruction: u.underConstruction ?? false,
-    conversionStart: u.conversion?.start ?? null,
-    conversionEnd: u.conversion?.end ?? null,
+    conversionStart: captured?.start ?? null,
+    conversionEnd: captured?.end ?? null,
+    disabledStart: disabled?.start ?? null,
+    disabledEnd: disabled?.end ?? null,
     targetUnitId: u.targetUnitId ?? null,
     targetTile: u.targetTile ?? null,
     troops: u.troops,
@@ -96,8 +106,11 @@ export function applyUnitUpdateInPlace(target: UnitState, u: UnitUpdate): void {
   target.markedForDeletion = u.markedForDeletion;
   target.health = u.health ?? null;
   target.underConstruction = u.underConstruction ?? false;
-  target.conversionStart = u.conversion?.start ?? null;
-  target.conversionEnd = u.conversion?.end ?? null;
+  const { captured, disabled } = outagesOf(u);
+  target.conversionStart = captured?.start ?? null;
+  target.conversionEnd = captured?.end ?? null;
+  target.disabledStart = disabled?.start ?? null;
+  target.disabledEnd = disabled?.end ?? null;
   target.targetUnitId = u.targetUnitId ?? null;
   target.targetTile = u.targetTile ?? null;
   target.troops = u.troops;

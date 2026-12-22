@@ -329,6 +329,7 @@ export class Config {
       case UnitType.TransportPlane:
       case UnitType.Bomber:
       case UnitType.CruiseMissile:
+      case UnitType.EmpMissile:
         info = {};
         break;
       default:

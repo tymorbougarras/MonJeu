@@ -452,6 +452,8 @@ export const UNIT_FIELDS: readonly FieldDef<UnitFields>[] = [
     ["conversionStart", maybe(F64, null)],
     ["conversionEnd", maybe(F64, null)],
   ),
+  // SovNation: structures an EMP missile switched off.
+  field(["disabledStart", maybe(F64, null)], ["disabledEnd", maybe(F64, null)]),
 ];
 
 for (const [name, schema] of [

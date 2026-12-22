@@ -163,6 +163,12 @@ export interface UnitParamsMap {
   [UnitType.CruiseMissile]: {
     targetTile: TileRef;
   };
+  /** targetUnit: the building it is aimed at. */
+  [UnitType.EmpMissile]: {
+    targetTile: TileRef;
+    targetUnit: Unit;
+    trajectory: TileRef[];
+  };
   [UnitType.CoastalBattery]: Record<string, never>;
   [UnitType.OilWell]: Record<string, never>;
   [UnitType.GoldMine]: Record<string, never>;
@@ -339,6 +345,18 @@ export interface Unit extends UnitLike {
   /** Tick at which the conversion ends (0 if never captured). */
   conversionEnd(): number;
 
+  // SovNation: EMP missiles (engine-lib/game/EmpRules.ts)
+  /** Switches it off for at least `ticks` more; 0 switches it back on. */
+  disable(ticks: number): void;
+  /** Tick at which an EMP missile's effect ends (0 if never hit). */
+  disabledEnd(): number;
+  /** Tick it last launched one, -Infinity if it never did. */
+  empFiredAt(): number;
+  noteEmpFired(): void;
+  /** Tick from which it can stop one (launchers and defence posts). */
+  empGuardReadyAt(): number;
+  setEmpGuardReadyAt(tick: number): void;
+
   // Troops
   setTroops(troops: number): void;
   troops(): number;
@@ -482,6 +500,9 @@ export interface Player extends PlayerLike {
   unitCount(type: UnitType): number;
   unitsConstructed(type: UnitType): number;
   unitsOwned(type: UnitType): number;
+  /** SovNation: EMP missiles fired in the last minute, for the next's price. */
+  empShotsLately(): number;
+  noteEmpShot(): void;
   buildableUnits(
     tile: TileRef | null,
     units?: readonly PlayerBuildableUnitType[],

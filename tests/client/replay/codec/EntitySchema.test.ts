@@ -158,6 +158,8 @@ const baseUnit: UnitState = {
   samUpgradeDuration: null,
   conversionStart: null,
   conversionEnd: null,
+  disabledStart: null,
+  disabledEnd: null,
 };
 
 const unitAlternatives: { [K in keyof UnitFields]: UnitFields[K] } = {
@@ -189,6 +191,8 @@ const unitAlternatives: { [K in keyof UnitFields]: UnitFields[K] } = {
   samUpgradeDuration: 150,
   conversionStart: 1200,
   conversionEnd: 1700,
+  disabledStart: 1300,
+  disabledEnd: 1600,
 };
 
 function roundTripFull<T>(

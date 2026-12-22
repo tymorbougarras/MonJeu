@@ -563,6 +563,7 @@ export class NukeExecution implements Execution {
         type === UnitType.HydrogenBomb ||
         type === UnitType.MIRVWarhead ||
         type === UnitType.MIRV ||
+        type === UnitType.EmpMissile ||
         type === UnitType.SAMMissile
       ) {
         continue;

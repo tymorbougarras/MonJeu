@@ -41,6 +41,7 @@ import {
   ALL_CONTINENTS,
   continentsUnder,
 } from "@sovnation/engine-lib/game/Continents";
+import { EMP_PRICE_TICKS } from "@sovnation/engine-lib/game/EmpRules";
 import { andFN, manhattanDistFN } from "@sovnation/engine-lib/game/GameMapImpl";
 import {
   RESOURCES,
@@ -75,6 +76,7 @@ import {
 import { z } from "zod";
 import { freeHangar } from "../execution/air/AirRules";
 import type { Bridgehead } from "../execution/Bridgehead";
+import { empAim, planEmpShot } from "../execution/strike/EmpShot";
 import {
   newPlayerInfo,
   playerInfoData,
@@ -114,6 +116,7 @@ const ACTS_OF_WAR: ReadonlySet<UnitType> = new Set([
   UnitType.TransportShip,
   UnitType.TransportPlane,
   UnitType.CruiseMissile,
+  UnitType.EmpMissile,
   UnitType.AtomBomb,
   UnitType.HydrogenBomb,
   UnitType.MIRV,
@@ -184,6 +187,8 @@ export class PlayerImpl implements Player {
   private _piracyGold: bigint = 0n;
   /** Cumulative gold received from all sources (incremented in addGold). */
   private _goldEarned: bigint = 0n;
+  /** SovNation: ticks of the EMP missiles fired in the last minute or so. */
+  private _empShots: Tick[] = [];
 
   markedTraitorTick = -1;
   markedDoomsdayClockTick = -1;
@@ -653,6 +658,19 @@ export class PlayerImpl implements Player {
       owned: total,
     });
     return total;
+  }
+
+  empShotsLately(): number {
+    const since = this.mg.ticks() - EMP_PRICE_TICKS;
+    let n = 0;
+    for (const tick of this._empShots) if (tick > since) n++;
+    return n;
+  }
+
+  noteEmpShot(): void {
+    const now = this.mg.ticks();
+    this._empShots = this._empShots.filter((t) => t > now - EMP_PRICE_TICKS);
+    this._empShots.push(now);
   }
 
   sharesBorderWith(other: Player | TerraNullius): boolean {
@@ -1718,6 +1736,9 @@ export class PlayerImpl implements Player {
         ghostRailPaths: buildNew
           ? rail.computeGhostRailPaths(u, canBuild as TileRef)
           : [],
+        ...(u === UnitType.EmpMissile && tile !== null && !inSpawnPhase
+          ? { emp: empAim(mg, this, tile) }
+          : {}),
       };
     }
 
@@ -1767,6 +1788,10 @@ export class PlayerImpl implements Player {
         return targetTile;
       case UnitType.Bomber:
         return freeHangar(this.mg, this, targetTile)?.tile() ?? false;
+      case UnitType.EmpMissile: {
+        const shot = planEmpShot(this.mg, this, targetTile);
+        return "launcher" in shot ? shot.launcher.tile() : false;
+      }
       case UnitType.Shell:
       case UnitType.SAMMissile:
         return targetTile;
@@ -2201,6 +2226,7 @@ export class PlayerImpl implements Player {
       trainGold: this._trainGold,
       piracyGold: this._piracyGold,
       goldEarned: this._goldEarned,
+      empShots: [...this._empShots],
       markedTraitorTick: this.markedTraitorTick,
       markedDoomsdayClockTick: this.markedDoomsdayClockTick,
       rottedAtTick: this.rottedAtTick,
@@ -2275,6 +2301,7 @@ export class PlayerImpl implements Player {
     this._trainGold = s.trainGold;
     this._piracyGold = s.piracyGold;
     this._goldEarned = s.goldEarned;
+    this._empShots = [...(s.empShots ?? [])];
     this.markedTraitorTick = s.markedTraitorTick;
     this.markedDoomsdayClockTick = s.markedDoomsdayClockTick;
     this.rottedAtTick = s.rottedAtTick;
@@ -2360,6 +2387,8 @@ export const PlayerSnapshot = snapshotType({
     trainGold: z.bigint(),
     piracyGold: z.bigint(),
     goldEarned: z.bigint(),
+    // Absent in snapshots from before EMP missiles.
+    empShots: z.array(zInt()).optional(),
     markedTraitorTick: zInt(),
     markedDoomsdayClockTick: zInt(),
     rottedAtTick: zInt(),

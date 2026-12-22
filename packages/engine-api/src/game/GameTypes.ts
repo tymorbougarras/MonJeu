@@ -258,6 +258,9 @@ export enum UnitType {
   Bomber = "Bomber",
   // What a submarine's salvo fires at a coast; nothing can shoot it down.
   CruiseMissile = "Cruise Missile",
+  // The smallest missile, from any building, carrier or submarine: breaks
+  // nothing, but what it hits stops working for a while (EmpRules.ts).
+  EmpMissile = "EMP Missile",
 }
 
 /** SovNation: the steps of a landing under a carrier (LandingExecution). */
@@ -292,6 +295,7 @@ export const BuildableAttacks = unitTypeGroup([
   UnitType.AircraftCarrier,
   UnitType.Submarine,
   UnitType.Bomber,
+  UnitType.EmpMissile,
 ] as const);
 
 export const Structures = unitTypeGroup([
@@ -432,6 +436,28 @@ export interface BuildableUnit {
   upgradeCosts?: Gold[];
   overlappingRailroads: TileRef[];
   ghostRailPaths: TileRef[][];
+  /** EMP missile only: what it would hit, or why none leaves. */
+  emp?: EmpAim;
+}
+
+/** SovNation: why no EMP missile can be sent at a spot (engine's EmpShot). */
+export type EmpBlock =
+  | "no_target"
+  | "ally"
+  | "peace"
+  | "truce"
+  | "off"
+  | "sheltered"
+  | "too_many"
+  | "too_far"
+  | "reloading";
+
+export interface EmpAim {
+  /** The building it is aimed at, if there is one near the spot. */
+  target: TileRef | null;
+  block: EmpBlock | null;
+  /** Tick from which the block is over, 0 when that is not known. */
+  until: Tick;
 }
 
 // Total price of buying `amount` of a buildable in one intent. Upgrades use
