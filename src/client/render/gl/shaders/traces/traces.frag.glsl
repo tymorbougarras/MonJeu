@@ -18,10 +18,11 @@ flat in float vWorn;
 flat in float vDay;
 out vec4 fragColor;
 
-const vec3 DEEP = vec3(0.196, 0.176, 0.176);
-const vec3 EARTH = vec3(0.329, 0.278, 0.247);
-const vec3 DUST = vec3(0.620, 0.545, 0.451);
-const vec3 LIGHT = vec3(0.808, 0.745, 0.643);
+// Earth of ramp.ts, a little greyer, and never darker than its third shade:
+// that would read as an army.
+const vec3 LIGHT = vec3(0.925, 0.847, 0.690);
+const vec3 DUST = vec3(0.745, 0.647, 0.506);
+const vec3 DUG = vec3(0.541, 0.459, 0.376);
 
 float hash(ivec2 p) {
   uint h = uint(p.x) * 0x9E3779B1u + uint(p.y) * 0x85EBCA77u;
@@ -47,12 +48,12 @@ void main() {
     // Where in its tile: the far side of what is dug catches the sun.
     vec2 in_ = at - vec2(tile);
     bool sunny = uPixel < 0.75 && in_.x + in_.y > 1.2;
-    if (mark == 1) c = vec4(DUST, 0.34);
-    else if (mark == 2) c = vec4(DEEP, 0.62);
-    else if (mark == 3) c = vec4(EARTH, 0.6);
+    if (mark == 1) c = vec4(DUST, 0.26);
+    else if (mark == 2) c = vec4(DUG, 0.85);
+    else if (mark == 3) c = vec4(DUG, 0.6);
     else if (mark == 4) c = vec4(LIGHT, 0.5);
-    else if (mark == 5) c = sunny ? vec4(EARTH, 0.7) : vec4(DEEP, 0.68);
-    else c = vec4(LIGHT, 0.36);
+    else if (mark == 5) c = sunny ? vec4(DUST, 0.7) : vec4(DUG, 0.9);
+    else c = vec4(LIGHT, 0.3);
     c.a *= floor(seen * 2.0 + 0.99) / 2.0;
   }
   if (c.a <= 0.0) discard;

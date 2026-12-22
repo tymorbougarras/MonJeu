@@ -51,6 +51,7 @@ import { BorderComputePass } from "./passes/BorderComputePass";
 import { BorderStampPass } from "./passes/BorderStampPass";
 import { CoastalWallPass } from "./passes/CoastalWallPass";
 import { CoordinateGridPass } from "./passes/CoordinateGridPass";
+import { CountriesPass } from "./passes/CountriesPass";
 import { CrosshairPass } from "./passes/CrosshairPass";
 import { DefenseCoveragePass } from "./passes/DefenseCoveragePass";
 import { type EffectLevel, EffectsPass } from "./passes/EffectsPass";
@@ -190,6 +191,7 @@ export class GPURenderer {
   private wonderPass: WonderPass;
   private skyPass: SkyPass;
   private tracesPass: TracesPass;
+  private countriesPass: CountriesPass;
   private regionHighlightPass: RegionHighlightPass;
   private frontHoverPass: RegionHighlightPass;
   private coastalWallPass: CoastalWallPass;
@@ -684,7 +686,18 @@ export class GPURenderer {
       mapH,
       this.res.borderTex,
       (x, y) => this.territoryPass.ownerAt(x, y),
+      (x, y, side) => this.placesPass.builtIn(x, y, side, side),
     );
+    this.countriesPass = new CountriesPass(
+      gl,
+      mapW,
+      mapH,
+      (x, y) => this.territoryPass.ownerAt(x, y),
+      (x, y, w, h) => this.placesPass.builtIn(x, y, w, h).length > 0,
+    );
+    this.placesPass.setLamps(this.countriesPass.lamps);
+    this.pointLightPass.brightness = (x, y, owner) =>
+      this.countriesPass.brightness(x, y, owner);
     this.regionHighlightPass = new RegionHighlightPass(gl);
     this.frontHoverPass = new RegionHighlightPass(gl);
 
@@ -1085,6 +1098,12 @@ export class GPURenderer {
       this.effectsTick = gameTick;
       this.effects.tick(units, gameTick);
       this.tracesPass.tick(gameTick, this.effects.director.stretches);
+      this.countriesPass.tick(
+        gameTick,
+        this.globeNames.players.values(),
+        this.tracesPass.torn(),
+        units,
+      );
       this.placesPass.tick(gameTick);
       this.globePass?.tick(units);
     }
@@ -1184,6 +1203,7 @@ export class GPURenderer {
     this.effects.setLevel(moving);
     this.skyPass.setLevel(moving);
     this.tracesPass.setLevel(level);
+    this.countriesPass.setLevel(level);
     this.placesPass.setLevel(level);
     this.terrainPass.setLively(level !== "least");
   }
@@ -1898,6 +1918,14 @@ export class GPURenderer {
       this.nightCompositePass.daylight(this.isLightCompositingActive()),
       this.gameSeconds(),
     );
+    if (this.skinZoom === null && !this.altView) {
+      this.countriesPass.draw(
+        cam,
+        this.screenZoom(),
+        this.gameSeconds(),
+        this.nightCompositePass.daylight(this.isLightCompositingActive()),
+      );
+    }
     this.skyPass.drawFall(cam, zoom);
     this.zonePass.draw(cam, this.screenZoom());
     if (!this.altView) {
@@ -2099,6 +2127,7 @@ export class GPURenderer {
     this.wonderPass.dispose();
     this.skyPass.dispose();
     this.tracesPass.dispose();
+    this.countriesPass.dispose();
     this.regionHighlightPass.dispose();
     this.frontHoverPass.dispose();
     this.coastalWallPass.dispose();

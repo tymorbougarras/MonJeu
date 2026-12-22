@@ -6,7 +6,13 @@
  */
 
 import { CELL, type Stretch } from "../effects/FrontLines";
-import { SLOTS, TILES, WarScars } from "../traces/WarScars";
+import {
+  type Ground,
+  type Scar,
+  SLOTS,
+  TILES,
+  WarScars,
+} from "../traces/WarScars";
 import { effectPixel } from "../utils/EffectPixel";
 import {
   createProgram,
@@ -50,8 +56,10 @@ export class TracesPass {
     /** R: where the borders are (BorderComputePass). */
     private readonly border: WebGLTexture,
     ownerAt: (x: number, y: number) => number,
+    /** What is built in that square of so many tiles. */
+    builtIn?: (x: number, y: number, side: number) => Iterable<Ground>,
   ) {
-    this.scars = new WarScars(ownerAt);
+    this.scars = new WarScars(ownerAt, builtIn);
     const defines = { CELL, ATLAS };
     this.program = createProgram(
       gl,
@@ -90,6 +98,11 @@ export class TracesPass {
     gl.vertexAttribPointer(2, 1, gl.FLOAT, false, stride, 16);
     gl.vertexAttribDivisor(2, 1);
     gl.bindVertexArray(null);
+  }
+
+  /** The ground torn at present. */
+  torn(): Iterable<Scar> {
+    return this.scars.scars.values();
   }
 
   setLevel(level: EffectLevel): void {

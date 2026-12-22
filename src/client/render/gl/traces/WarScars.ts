@@ -57,13 +57,36 @@ const DIGS_AFTER = 260;
 const LOOKS_EVERY = 100;
 /** Lines looked at each time at most: in a world on fire, and in a game taken
  *  up again, each one waits for its turn. */
-const LOOKS = 8;
+const LOOKS = 16;
 /** How deep the front is on each side, and how far behind the line they dig,
  *  tiles from the enemy (1: right on the line). */
 const BAND = 5;
 const BEHIND = 3;
 /** Ranks a mark loses at each look once the line has moved away from it. */
-const OLDER = 2;
+const OLDER = 8;
+/** A line has moved when it has gained so many tiles in a short while (a gain
+ *  is forgotten little by little), or left this share of its marks behind: the
+ *  ground it is on now has seen little yet, nobody has dug there, and what it
+ *  had worn is this much less. */
+const GAINED = 4;
+const FORGETS = 0.97;
+/** Of Stretch.pace, what is really taken in one tick: it is a sum that fades. */
+const A_TICK = 0.14;
+const MOVED = 0.4;
+const FRESH = 0.3;
+/** Where the war has only moved on, the ground heals this much sooner than in
+ *  peace: a front is a line, not all the ground it has crossed. */
+const MOVED_ON = 14;
+/** Clear ground left around whatever is built, tiles. */
+const MARGIN = 1;
+
+/** Ground, in tiles. */
+export interface Ground {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 
 export interface Scar {
   readonly key: number;
@@ -72,6 +95,8 @@ export interface Scar {
   readonly y: number;
   /** Where its marks are kept. */
   readonly slot: number;
+  /** Whose war it is. */
+  sides: readonly [number, number];
   /** 0..1 */
   worn: number;
   /** When it was last fought over, ticks. */
@@ -79,6 +104,10 @@ export interface Scar {
   /** Ticks they have fought here, and at the last look at its line. */
   held: number;
   looked: number;
+  /** Tiles one of the two has gained here lately. */
+  gained: number;
+  /** The war has moved on from here, it isn't over. */
+  passed: boolean;
 }
 
 /** How far from a square its line may leave marks: a hole at the back of it. */
@@ -87,6 +116,8 @@ const REACH = BAND + 2;
 const EDGE = REACH + 2;
 const SPAN = CELL + EDGE * 2;
 const AREA = SPAN * SPAN;
+/** To the keys of the eight squares around one. */
+const NEXT_TO = [1, -1, ROW, -ROW, ROW + 1, -ROW - 1, ROW - 1, 1 - ROW];
 /** To the eight tiles around one. */
 const AROUND = [1, -1, SPAN, -SPAN, SPAN + 1, -SPAN - 1, SPAN - 1, 1 - SPAN];
 
@@ -141,6 +172,12 @@ export class WarScars {
   constructor(
     /** smallID of the tile's owner; 0 for nobody's, water and off the map. */
     private readonly ownerAt: (x: number, y: number) => number,
+    /** What is built in that square of so many tiles: it stays clear. */
+    private readonly builtIn: (
+      x: number,
+      y: number,
+      side: number,
+    ) => Iterable<Ground> = () => [],
   ) {}
 
   clear(): void {
@@ -168,7 +205,8 @@ export class WarScars {
     }
     for (const scar of this.scars.values()) {
       if (now - scar.fought <= QUIET) continue;
-      scar.worn -= ticks / HEALS;
+      scar.passed ||= this.stillNear(scar, now);
+      scar.worn -= (ticks / HEALS) * (scar.passed ? MOVED_ON : 1);
       scar.held = Math.max(0, scar.held - ticks);
       scar.looked = Math.min(scar.looked, scar.held);
       if (scar.worn <= 0) this.forget(scar);
@@ -179,10 +217,18 @@ export class WarScars {
   private fight(s: Stretch, now: number, ticks: number, wait: number) {
     const cx = Math.floor(s.x / CELL);
     const cy = Math.floor(s.y / CELL);
-    const scar = this.at(cx, cy, now);
+    const scar = this.at(cx, cy, now, s.taker, s.loser);
     if (scar === null) return;
+    if (scar.sides[0] !== s.taker || scar.sides[1] !== s.loser) {
+      scar.sides = [s.taker, s.loser];
+    }
     scar.fought = now;
+    scar.passed = false;
     scar.held += ticks;
+    // What is taken and taken back again moves nothing.
+    const net = ((s.pace - s.back) * A_TICK * ticks) / CELL;
+    scar.gained = scar.gained * FORGETS + (s.taker < s.loser ? net : -net);
+    if (Math.abs(scar.gained) > GAINED) this.startOver(scar);
     const most = reach(s.heat);
     if (scar.worn < most) {
       scar.worn = Math.min(most, scar.worn + ticks * WEARS * (0.35 + s.heat));
@@ -194,8 +240,30 @@ export class WarScars {
     this.mark(cx, cy, s.taker, s.loser, scar);
   }
 
+  private startOver(scar: Scar): void {
+    scar.gained = 0;
+    scar.worn *= FRESH;
+    scar.held = Math.min(scar.held, MARKS_AFTER);
+    scar.looked = Math.min(scar.looked, scar.held);
+  }
+
+  /** They still fight in a square that touches it. */
+  private stillNear(scar: Scar, now: number): boolean {
+    for (const step of NEXT_TO) {
+      const other = this.scars.get(scar.key + step);
+      if (other !== undefined && now - other.fought < QUIET) return true;
+    }
+    return false;
+  }
+
   /** The square's scar, made if there is room for it. */
-  private at(cx: number, cy: number, now: number): Scar | null {
+  private at(
+    cx: number,
+    cy: number,
+    now: number,
+    a: number,
+    b: number,
+  ): Scar | null {
     const key = cy * ROW + cx;
     const had = this.scars.get(key);
     if (had !== undefined) return had;
@@ -209,10 +277,13 @@ export class WarScars {
       x: cx * CELL,
       y: cy * CELL,
       slot,
+      sides: [a, b],
       worn: 0,
       fought: now,
       held: 0,
       looked: 0,
+      gained: 0,
+      passed: false,
     };
     this.scars.set(key, scar);
     this.marks.fill(0, slot * TILES, (slot + 1) * TILES);
@@ -248,6 +319,8 @@ export class WarScars {
     }
     this.measure(this.away, a, b);
     this.measure(this.near, 0, 0);
+    for (const g of this.builtIn(x0, y0, SPAN)) this.keepClear(g, x0, y0);
+    if (this.hasMoved(own)) this.startOver(own);
     plan.fill(0);
     this.planDust(x0, y0);
     this.planHoles(x0, y0);
@@ -258,6 +331,33 @@ export class WarScars {
         this.lay(sx, sy, x0, y0, own);
       }
     }
+  }
+
+  private keepClear(g: Ground, x0: number, y0: number): void {
+    const top = Math.max(0, Math.floor(g.y) - MARGIN - y0);
+    const left = Math.max(0, Math.floor(g.x) - MARGIN - x0);
+    const low = Math.min(SPAN, Math.ceil(g.y + g.h) + MARGIN - y0);
+    const right = Math.min(SPAN, Math.ceil(g.x + g.w) + MARGIN - x0);
+    for (let y = top; y < low; y++) {
+      for (let x = left; x < right; x++) {
+        this.away[y * SPAN + x] = 0;
+        this.near[y * SPAN + x] = 0;
+      }
+    }
+  }
+
+  /** The line isn't where it was when its square was last marked. */
+  private hasMoved(own: Scar): boolean {
+    let had = 0;
+    let left = 0;
+    for (let i = 0; i < TILES; i++) {
+      const b = this.marks[own.slot * TILES + i];
+      if (b === 0 || rankOf(b) > 9) continue;
+      had++;
+      const at = (EDGE + Math.floor(i / CELL)) * SPAN + EDGE + (i % CELL);
+      if (this.near[at] === 0) left++;
+    }
+    return had > 4 && left > had * MOVED;
   }
 
   /** The part of the plan that falls in the square (sx, sy). */
@@ -282,13 +382,14 @@ export class WarScars {
         if (mine && near[at] === 0) this.age(own, x, y);
         continue;
       }
-      scar ??= this.at(sx, sy, own.fought);
+      scar ??= this.at(sx, sy, own.fought, ...own.sides);
       if (scar === null) return;
       this.put(scar, x, y, plan[at]);
       marked = true;
     }
     if (mine || scar === null || !marked) return;
     scar.fought = own.fought;
+    scar.passed = false;
     scar.worn = Math.max(scar.worn, own.worn * 0.8);
   }
 
@@ -323,7 +424,7 @@ export class WarScars {
   }
 
   private planHoles(x0: number, y0: number): void {
-    const { away, owners, plan } = this;
+    const { away, plan } = this;
     const lastX = Math.floor((x0 + SPAN - 1) / APART);
     const lastY = Math.floor((y0 + SPAN - 1) / APART);
     for (let hy = Math.floor(y0 / APART); hy <= lastY; hy++) {
@@ -332,18 +433,20 @@ export class WarScars {
         if (d > 0.62) continue;
         const x = hx * APART + Math.floor(dice(hx, hy, 933) * APART) - x0;
         const y = hy * APART + Math.floor(dice(hx, hy, 934) * APART) - y0;
-        // Whole, or not at all.
         if (x < 1 || y < 1 || x > SPAN - 3 || y > SPAN - 2) continue;
         const middle = y * SPAN + x;
-        if (away[middle] === 0) continue;
         const large = d < 0.2;
         const shape = large ? LARGE : SMALL;
+        // Whole, or not at all.
+        if (away[middle] === 0 || away[middle - SPAN - 1] === 0) continue;
+        const last = middle + (shape.length - 2) * SPAN + shape[0].length - 2;
+        if (away[last] === 0) continue;
         // The large ones come last.
         const rank = (large ? 6 : 2) + dice(hx, hy, 935) * 7;
         for (let i = 0; i < shape.length; i++) {
           for (let j = 0; j < shape[i].length; j++) {
             const at = middle + (i - 1) * SPAN + j - 1;
-            if (shape[i][j] === Mark.None || owners[at] === 0) continue;
+            if (shape[i][j] === Mark.None || away[at] === 0) continue;
             plan[at] = byte(shape[i][j], rank);
           }
         }

@@ -20,7 +20,16 @@ const ownerAt = (x: number, y: number) =>
   x < 0 || y < 0 || y >= SEA ? 0 : x < line ? 1 : 2;
 
 const front = (cy: number, heat: number, x = line) =>
-  ({ key: cy, taker: 2, loser: 1, x, y: cy * CELL + 4, heat }) as Stretch;
+  ({
+    key: cy,
+    taker: 2,
+    loser: 1,
+    x,
+    y: cy * CELL + 4,
+    heat,
+    pace: 0,
+    back: 0,
+  }) as Stretch;
 /** The whole line from y = 32 to the sea. */
 const war = (heat: number) =>
   [4, 5, 6, 7, 8, 9, 10, 11, 12].map((cy) => front(cy, heat));
@@ -98,9 +107,45 @@ describe("WarScars", () => {
     const marks = seen(scars);
     expect(marks.length).toBeGreaterThan(200);
     for (const { x, y } of marks) {
-      expect(Math.abs(x + 0.5 - line)).toBeLessThan(8);
+      expect(Math.abs(x + 0.5 - line)).toBeLessThan(5);
       expect(y).toBeLessThan(SEA);
     }
+  });
+
+  it("shows a line, not all the ground it goes back and forth over", () => {
+    // Ten tiles every half minute.
+    for (let n = 0; n < 6; n++) {
+      line = 60 - n * 10;
+      fight(300, 0.3);
+    }
+    fight(200, 0.3);
+    for (const { x, y } of seen(scars)) {
+      if (y >= 4 * CELL) expect(Math.abs(x + 0.5 - line)).toBeLessThan(5);
+    }
+  });
+
+  it("starts over when one side gains ground, not when they trade it", () => {
+    const at = (pace: number, back: number) => {
+      const s = new WarScars(ownerAt);
+      for (let t = 0; t < 900; t += 5) {
+        s.tick(t, [{ ...front(5, 0.3), pace, back }]);
+      }
+      return Math.max(...[...s.scars.values()].map(({ worn }) => worn));
+    };
+    expect(at(6, 6)).toBeCloseTo(at(0, 0));
+    expect(at(6, 0)).toBeLessThan(at(0, 0) / 2);
+  });
+
+  it("keeps clear of what is built, and a tile around it", () => {
+    const house = { x: 57, y: 50, w: 2, h: 2 };
+    scars = new WarScars(ownerAt, () => [house]);
+    fight(900, 1);
+    const marks = seen(scars);
+    expect(marks.length).toBeGreaterThan(100);
+    const against = marks.filter(
+      ({ x, y }) => x > 55 && x < 60 && y > 48 && y < 53,
+    );
+    expect(against).toEqual([]);
   });
 
   it("wears the ground more in a great war than in a small one", () => {
