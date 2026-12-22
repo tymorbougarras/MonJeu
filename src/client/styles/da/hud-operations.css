@@ -20,7 +20,7 @@ body.in-game .ops-float > * {
     position: fixed;
     left: calc(var(--sov-corner-w) + 28px + env(safe-area-inset-left));
     right: calc(var(--sov-bar-right) + env(safe-area-inset-right));
-    bottom: calc(118px + env(safe-area-inset-bottom));
+    bottom: calc(118px + var(--sov-hint-h, 0px) + env(safe-area-inset-bottom));
     z-index: 206;
     width: auto !important;
     min-width: 0 !important;
@@ -43,7 +43,7 @@ body.in-game .ops-board {
   box-sizing: border-box;
   width: 100%;
   max-width: 820px;
-  max-height: calc(100vh / var(--hud-zoom, 1) - 220px);
+  max-height: calc(100vh / var(--hud-zoom, 1) - 220px - var(--sov-hint-h, 0px));
   padding: 14px 14px 12px;
   overflow-y: auto;
   scrollbar-width: thin;

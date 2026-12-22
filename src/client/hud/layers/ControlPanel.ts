@@ -111,6 +111,8 @@ const RATIO_POPUP =
 // Above the grid, not in it. The sentence wraps: some languages run long.
 const HINT =
   "mb-1 flex items-start gap-1.5 rounded-sm px-1.5 py-1 text-xs font-medium";
+/** Its bottom margin (mb-1). */
+const HINT_GAP_PX = 4;
 const HINT_TONE = {
   warning: "bg-orange-400/10 text-orange-300",
   info: "bg-blue-400/10 text-blue-300",
@@ -411,6 +413,13 @@ export class ControlPanel extends LitElement implements Controller {
   }
 
   updated() {
+    // The hint makes the command bar taller: what stands over the bar moves up
+    // by as much (styles/da/hud.css, hud-operations.css).
+    const hint = this.querySelector<HTMLElement>("[data-hint]");
+    document.documentElement.style.setProperty(
+      "--sov-hint-h",
+      `${hint === null ? 0 : hint.offsetHeight + HINT_GAP_PX}px`,
+    );
     if (this.troopGlide.check(this.troopFills())) this.requestUpdate();
     const layer = this.querySelector<HTMLElement>("[data-gold-pop-layer]");
     if (layer === null) return;

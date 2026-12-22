@@ -164,7 +164,7 @@ body.in-game {
   body.in-game {
     --sov-corner-w: 300px;
     --sov-bar-right: 14px;
-    --sov-rank-bottom: 122px;
+    --sov-rank-bottom: calc(122px + var(--sov-hint-h, 0px));
   }
 }
 @media (min-width: 1500px) {
@@ -1410,7 +1410,10 @@ body.in-game .sov-guide-btn:hover {
     position: fixed;
     left: calc(var(--sov-corner-w) + 28px + env(safe-area-inset-left));
     right: calc(var(--sov-rank-w, 260px) + 28px);
-    bottom: calc(120px + var(--sov-ops-h, 0px) + env(safe-area-inset-bottom));
+    bottom: calc(
+      120px + var(--sov-hint-h, 0px) + var(--sov-ops-h, 0px) +
+        env(safe-area-inset-bottom)
+    );
     z-index: 201;
     display: block;
     width: auto !important;
@@ -1489,8 +1492,8 @@ body.in-game .sov-start-place:hover span {
     right: calc(var(--sov-rank-w, 260px) + 28px);
     margin-inline: auto;
     bottom: calc(
-      118px + var(--sov-guide-h, 0px) + var(--sov-ops-h, 0px) +
-        env(safe-area-inset-bottom)
+      118px + var(--sov-hint-h, 0px) + var(--sov-guide-h, 0px) +
+        var(--sov-ops-h, 0px) + env(safe-area-inset-bottom)
     );
     z-index: 199;
     width: auto !important;
