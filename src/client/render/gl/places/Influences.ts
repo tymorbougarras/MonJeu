@@ -7,6 +7,7 @@
  * scripts/sovnation/place_influence.py's.
  */
 
+import { MERCENARY_NOTICE_TICKS } from "@sovnation/engine-lib/game/InfluenceRules";
 import { boomAt, type Float, LAID_IN, TAKEN_UP_IN } from "../influence/boom";
 import type { Shown } from "../influence/InfluenceBoard";
 import { dice } from "./Dice";
@@ -88,6 +89,8 @@ const CAMP_INSIDE = 2;
 /** Camps standing at once, and places looked at for one more. */
 const CAMPS_MOST = 7;
 const CAMPS_TRIED = 90;
+/** Seconds after they were hired when mercenaries land. */
+const LANDED = MERCENARY_NOTICE_TICKS / 10;
 /** Seconds from the first tent struck to the last. */
 const STRUCK_IN = 4;
 
@@ -138,6 +141,8 @@ export class Influences {
   private readonly closed = new Map<number, Map<number, Closed>>();
   private readonly camps = new Map<number, Camp[]>();
   private readonly lairs = new Map<number, Lair[]>();
+  /** How old an army of mercenaries was when its first camp was seen. */
+  private readonly seenAt = new Map<number, number>();
   private lookedAt = -Infinity;
 
   constructor(
@@ -190,7 +195,8 @@ export class Influences {
         const port = known ?? this.closePort(site, age);
         all.set(site.id, port);
         this.pile(site, port, age);
-      } else if (site.type === "Airport") {
+      } else if (site.type === "Airport" && visual.progress > 0) {
+        // With an oil well at work its planes still fly: nothing bars them.
         seen.add(site.id);
         // Its runway is only laid once somebody looks there.
         if (known !== undefined || place === null) continue;
@@ -313,6 +319,7 @@ export class Influences {
       this.at.clear(bundle, this.now() + STRUCK_IN * dice(x, y));
     }
     this.camps.delete(id);
+    this.seenAt.delete(id);
     for (const { hole, barricade } of this.lairs.get(id) ?? []) {
       for (const b of [barricade, hole]) {
         if (b === null) continue;
@@ -348,7 +355,11 @@ export class Influences {
     if (kept.length < CAMPS_MOST) {
       const camp = this.campNear(Math.floor(x), Math.floor(y), kept, visual);
       if (camp !== null) {
-        this.at.put(camp.bundle, this.born(age, 10));
+        // Those of an army that was there before anybody looked just stand.
+        const seen = this.seenAt.get(id) ?? age;
+        this.seenAt.set(id, seen);
+        const old = seen > LANDED + OLD && age < seen + CAMPS_MOST;
+        this.at.put(camp.bundle, old ? this.longAgo : this.now());
         kept.push(camp);
       }
     }
@@ -418,7 +429,16 @@ export class Influences {
       this.lairs.set(id, lairs);
     }
     lairs.forEach((lair, i) => {
-      const { x, y } = hideouts[i];
+      const { x, y, lost } = hideouts[i];
+      if (lost) {
+        // Soldiers chased them off: they leave the place at once.
+        for (const b of [lair.barricade, lair.hole]) {
+          if (b !== null) this.at.clear(b, this.now());
+        }
+        lair.hole = lair.barricade = null;
+        lair.retry = Infinity;
+        return;
+      }
       const opens = (RISEN_IN * (i + 0.6 * dice(x, y))) / hideouts.length;
       const bars = opens + BARRED_AFTER;
       if (age < lair.retry) return;
