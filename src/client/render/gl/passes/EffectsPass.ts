@@ -114,6 +114,11 @@ export class EffectsPass {
     this.known.players = players;
   }
 
+  /** The player's small id, 0 when nobody plays. */
+  setLocalPlayer(smallID: number): void {
+    this.known.setPlayer(smallID);
+  }
+
   /** One tile changed hands. */
   tileTaken(x: number, y: number, from: number, to: number): void {
     this.director.tileTaken(x, y, from, to);

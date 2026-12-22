@@ -1501,12 +1501,12 @@ export class WinModal extends LitElement implements Controller {
     const me = this.game.myPlayer();
     const fell = me !== null && !me.isAlive();
     if (
+      !finalePlays() ||
       me === null ||
       !me.hasSpawned() ||
       (fell && this.finaleSeen && !this.isWin) ||
       this.game.config().gameConfig().tutorial === true ||
-      this.game.config().isReplay() ||
-      !finalePlays()
+      this.game.config().isReplay()
     ) {
       return this.show();
     }

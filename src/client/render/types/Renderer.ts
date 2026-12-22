@@ -302,6 +302,27 @@ export interface WorldEventVisual {
   endedAt: number | null;
 }
 
+/** A wonder of the world as the map draws it (Landmarks.ts, WonderPass). */
+export interface WonderVisual {
+  /** Number in WONDERS (engine-lib/game/Wonders.ts). */
+  wonder: number;
+  /** The tile that decides who has it. */
+  x: number;
+  y: number;
+  /** Small id of who has it, 0 nobody. */
+  owner: number;
+  /** Tick they took it. */
+  since: number;
+  /** It pays them. */
+  held: boolean;
+  /**
+   * performance.now() when it last changed hands and when it began to pay,
+   * 0 for what was so when the game was opened.
+   */
+  takenAt: number;
+  heldAt: number;
+}
+
 export interface GhostPreviewData {
   snapToPlacement?: boolean; // Keep displaced structure previews at the resolved build tile.
   ghostType: string; // UnitType string ("City", "Port", etc.)

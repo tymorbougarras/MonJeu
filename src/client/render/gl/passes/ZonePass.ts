@@ -1,8 +1,8 @@
 /**
  * ZonePass — SovNation: round zones on the map, each made of one or more
- * circles drawn as a single shape (no double tint where they overlap): the
- * air zone of each country's aircraft carriers, and how far the order being
- * aimed reaches.
+ * circles drawn as a single shape (no double tint where they overlap): how
+ * far the carrier or launcher under the pointer reaches, and the order being
+ * aimed. They come and go softly.
  *
  * One quad per zone, the union of its circles in the fragment shader.
  */
@@ -29,6 +29,17 @@ export interface Zone {
   dashed?: boolean;
 }
 
+/** Milliseconds a layer takes to come, and to go. */
+const COMES = 140;
+const GOES = 180;
+
+interface Layer {
+  zones: readonly Zone[];
+  /** performance.now() since when it is shown, or leaving. */
+  since: number;
+  leaving: boolean;
+}
+
 /** As in zone.frag.glsl; a bigger zone is drawn in several. */
 const MAX_CIRCLES = 16;
 
@@ -49,7 +60,7 @@ export class ZonePass {
     WebGLUniformLocation
   >;
   private readonly circleData = new Float32Array(MAX_CIRCLES * 3);
-  private readonly layers = new Map<string, readonly Zone[]>();
+  private readonly layers = new Map<string, Layer>();
 
   constructor(private readonly gl: WebGL2RenderingContext) {
     this.program = createProgram(gl, vertSrc, fragSrc, "ZonePass");
@@ -81,13 +92,27 @@ export class ZonePass {
 
   /** Replaces the zones of `layer`, drawn in the order the layers came. */
   setZones(layer: string, zones: readonly Zone[]): void {
-    this.layers.set(layer, zones);
+    const was = this.layers.get(layer);
+    const there = was !== undefined && !was.leaving;
+    if (zones.length > 0) {
+      const since = there ? was.since : performance.now();
+      this.layers.set(layer, { zones, since, leaving: false });
+    } else if (there) {
+      was.since = performance.now();
+      was.leaving = true;
+    }
   }
 
   draw(camera: Float32Array, tilePx: number): void {
     const gl = this.gl;
     let ready = false;
-    for (const zones of this.layers.values()) {
+    const now = performance.now();
+    for (const [name, { zones, since, leaving }] of this.layers) {
+      const t = Math.min(1, (now - since) / (leaving ? GOES : COMES));
+      if (leaving && t === 1) {
+        this.layers.delete(name);
+        continue;
+      }
       for (const zone of zones) {
         if (zone.circles.length === 0) continue;
         if (!ready) {
@@ -97,18 +122,18 @@ export class ZonePass {
           gl.uniform1f(this.uniforms.uTilePx, tilePx);
           gl.bindVertexArray(this.vao);
         }
-        this.drawZone(zone);
+        this.drawZone(zone, leaving ? 1 - t : t);
       }
     }
     if (ready) gl.bindVertexArray(null);
   }
 
-  private drawZone(zone: Zone): void {
+  private drawZone(zone: Zone, shown: number): void {
     const gl = this.gl;
     const u = this.uniforms;
     gl.uniform3f(u.uColor, zone.color[0], zone.color[1], zone.color[2]);
-    gl.uniform1f(u.uFill, zone.fill);
-    gl.uniform1f(u.uLine, zone.line);
+    gl.uniform1f(u.uFill, zone.fill * shown);
+    gl.uniform1f(u.uLine, zone.line * shown);
     gl.uniform1f(u.uDashed, zone.dashed === true ? 1 : 0);
     for (let from = 0; from < zone.circles.length; from += MAX_CIRCLES) {
       const circles = zone.circles.slice(from, from + MAX_CIRCLES);

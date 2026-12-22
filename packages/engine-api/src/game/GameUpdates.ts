@@ -133,8 +133,8 @@ export enum GameUpdateType {
   ArmyField,
   ArmyPull,
   Peace,
-  Cheat,
   Wonder,
+  Cheat,
 }
 
 export type GameUpdate =
@@ -166,8 +166,8 @@ export type GameUpdate =
   | ArmyFieldUpdate
   | ArmyPullUpdate
   | PeaceUpdate
-  | CheatUpdate
-  | WonderUpdate;
+  | WonderUpdate
+  | CheatUpdate;
 
 /**
  * SovNation: something happened between two countries about peace. Sent only

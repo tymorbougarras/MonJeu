@@ -6,7 +6,7 @@ import { AttackingTroopsController } from "../controllers/AttackingTroopsControl
 import { BridgeSoundController } from "../controllers/BridgeSoundController";
 import { BuildPreviewController } from "../controllers/BuildPreviewController";
 import { BurningGroundController } from "../controllers/BurningGroundController";
-import { CarrierZonesController } from "../controllers/CarrierZonesController";
+import { CarrierTagsController } from "../controllers/CarrierTagsController";
 import { FrontHoverController } from "../controllers/FrontHoverController";
 import { FrontSoundController } from "../controllers/FrontSoundController";
 import { GlobeSoundController } from "../controllers/GlobeSoundController";
@@ -14,6 +14,7 @@ import { HoverHighlightController } from "../controllers/HoverHighlightControlle
 import { LiveStatsController } from "../controllers/LiveStatsController";
 import { MapLayerController } from "../controllers/MapLayerController";
 import { OrderSoundController } from "../controllers/OrderSoundController";
+import { ReachController } from "../controllers/ReachController";
 import { SoundEffectController } from "../controllers/SoundEffectController";
 import { StrikeAimController } from "../controllers/StrikeAimController";
 import { StructureHighlightController } from "../controllers/StructureHighlightController";
@@ -429,7 +430,8 @@ export function createRenderer(
     new HoverHighlightController(game, eventBus, transformHandler, view),
     new FrontHoverController(game, eventBus, transformHandler, view, uiState),
     new StrikeAimController(game, eventBus, transformHandler, view, uiState),
-    new CarrierZonesController(game, eventBus, transformHandler, view),
+    new CarrierTagsController(game, eventBus, transformHandler),
+    new ReachController(game, eventBus, transformHandler, view, uiState),
     new LiveStatsController(game, eventBus),
     new StructureHighlightController(eventBus, view),
     new ViewModeController(eventBus, view),

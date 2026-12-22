@@ -1,6 +1,7 @@
 import { PlayerType, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { coastalBatteryRange } from "@sovnation/engine-lib/game/CoastalBattery";
+import { wonderTiles } from "@sovnation/engine-lib/game/Wonders";
 import { WorldEventPhase } from "@sovnation/engine-lib/game/WorldEvents";
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import {
@@ -23,6 +24,7 @@ import {
   MAX_NUKE_EXPLOSION_COLORS,
   type NukeExplosionRenderParams,
   type UnitState,
+  type WonderVisual,
   type WorldEventVisual,
 } from "./render/types";
 // Value import from the leaf module (not the ./render/gl barrel) so non-Vite
@@ -158,6 +160,8 @@ export class WebGLFrameBuilder {
    * just first-seen — re-uploads only when the tile actually changes.
    */
   private readonly lastSpawnTile = new Map<number, number>();
+  private wonderVisuals: WonderVisual[] | null = null;
+  private wondersTold = false;
   private worldEventVisuals = new Map<number, WorldEventVisual>();
   /** Skin atlas allocated once on first syncPlayers — player set is locked at game start. */
   private skinsInitialized = false;
@@ -281,6 +285,7 @@ export class WebGLFrameBuilder {
     this.syncTerrainDeltas(gameView);
     this.syncNukeImpacts(gameView);
     this.syncWorldEvents(gameView);
+    this.syncWonders(gameView);
     this.syncArmyField(gameView);
     this.syncCoastalBatteries(gameView);
     this.resolveDeadUnitExplosions(gameView);
@@ -482,6 +487,43 @@ export class WebGLFrameBuilder {
       }
     }
     if (changed) this.view.setWorldEvents([...this.worldEventVisuals.values()]);
+  }
+
+  /**
+   * The wonders stand there before anybody does; then the game says who has
+   * which, all of them once when it starts or resumes, and what changes.
+   */
+  private syncWonders(gameView: GameView): void {
+    if (!gameView.config().wonders()) return;
+    const updates = gameView.updatesSinceLastTick()?.[GameUpdateType.Wonder];
+    if (this.wonderVisuals !== null && !updates?.length) return;
+    this.wonderVisuals ??= wonderTiles(gameView).flatMap((tile, wonder) =>
+      tile === null
+        ? []
+        : {
+            wonder,
+            x: gameView.x(tile),
+            y: gameView.y(tile),
+            owner: 0,
+            since: 0,
+            held: false,
+            takenAt: 0,
+            heldAt: 0,
+          },
+    );
+    const now = performance.now();
+    for (const u of updates ?? []) {
+      const visual = this.wonderVisuals.find((w) => w.wonder === u.wonder);
+      if (visual === undefined) continue;
+      // Told for the first time: it was so already.
+      if (this.wondersTold && visual.owner !== u.owner) visual.takenAt = now;
+      if (this.wondersTold && u.held && !visual.held) visual.heldAt = now;
+      visual.owner = u.owner;
+      visual.since = u.since;
+      visual.held = u.held;
+    }
+    this.wondersTold ||= (updates?.length ?? 0) > 0;
+    this.view.setWonders(this.wonderVisuals.map((w) => ({ ...w })));
   }
 
   private syncNukeImpacts(gameView: GameView): void {

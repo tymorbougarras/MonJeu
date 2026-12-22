@@ -18,6 +18,7 @@ import {
   Ground,
   grown,
   Held,
+  isLandmark,
   overlap,
   type Patch,
   type Place,
@@ -215,13 +216,17 @@ export class Town implements Place {
         : mass >= 2.4
           ? style.town
           : style.village;
-    const name = site.rising ? "works" : from[seed % from.length];
+    const { x, y, core } = this.spot;
+    // Founded on a wonder, it needs no other heart.
+    const wonder = this.stage.claims.hits(core).some(isLandmark);
+    const name = site.rising ? "works" : wonder ? "" : from[seed % from.length];
     if (name === this.pictureOfHeart && this.heart?.standing) return;
     const had = this.heart;
     if (had !== null && had.standing) this.stage.raze(had, 0);
-    const { x, y, core } = this.spot;
     const b = bundleOf(site.id, true);
-    b.things.push(this.thing(picture(name), x, y, seed & 255, LEAST.heart));
+    if (name !== "") {
+      b.things.push(this.thing(picture(name), x, y, seed & 255, LEAST.heart));
+    }
     b.patches.push({
       ...core,
       kind: Ground.Plaza,
@@ -336,6 +341,7 @@ export class Town implements Place {
     for (const c of [...claims.hits(end), ...claims.hits(mid)]) {
       if (c.bundle === this.ground && tip.steps === 0) continue;
       if (tip.from.includes(c.bundle) || c.held === Held.Wild) continue;
+      if (isLandmark(c)) continue;
       if (c.held !== Held.Street) return "shut";
       joins = true;
     }

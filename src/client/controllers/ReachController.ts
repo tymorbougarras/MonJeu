@@ -1,0 +1,204 @@
+/**
+ * ReachController — SovNation: how far a thing reaches is told when asked
+ * for, never all the time: the zone of the carrier, launcher, battery or post
+ * under the pointer or of the ship that is selected; and, while an order or a
+ * building waits for its place, the zones that decide where it may go.
+ */
+
+import {
+  type PlayerBuildableUnitType,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
+import { isCarrierInService } from "@sovnation/engine-lib/game/Airlift";
+import { CARRIER_AIR_ZONE } from "@sovnation/engine-lib/game/Balance";
+import { coastalBatteryRange } from "@sovnation/engine-lib/game/CoastalBattery";
+import type { EventBus } from "@sovnation/shared/EventBus";
+import { Controller } from "../Controller";
+import {
+  AlternateViewEvent,
+  MouseMoveEvent,
+  UnitSelectionEvent,
+} from "../InputHandler";
+import type { MapRenderer } from "../render/gl";
+import type { Zone, ZoneCircle } from "../render/gl/passes/ZonePass";
+import type { TransformHandler } from "../TransformHandler";
+import { type ArmedOrder, armedOrder, type UIState } from "../UIState";
+import type { GameView, UnitView } from "../view";
+
+/** What has a zone of its own to show. */
+const REACHING = [
+  UnitType.AircraftCarrier,
+  UnitType.CoastalBattery,
+  UnitType.SAMLauncher,
+  UnitType.DefensePost,
+] as const;
+/** The pointer is on something within this many screen pixels. */
+const ON_IT = 16;
+/** ...and has to stay there this long (ms): crossing the map lights nothing. */
+const STAYS = 160;
+/** Orders that fly: every carrier may help them or shoot them down. */
+const FLYING: ReadonlySet<ArmedOrder> = new Set([
+  "airlift",
+  "assault",
+  "bombers",
+]);
+/** What is placed with an eye on those of the same kind. The launchers' are
+ *  drawn by SAMRadiusPass. */
+const PLACED_APART: ReadonlySet<PlayerBuildableUnitType> = new Set([
+  UnitType.CoastalBattery,
+  UnitType.DefensePost,
+] as const);
+
+export class ReachController implements Controller {
+  private pointer: { x: number; y: number } | null = null;
+  private under: { id: number; since: number } | null = null;
+  private selected: readonly UnitView[] = [];
+  private hidden = false;
+  private shown = "";
+
+  constructor(
+    private readonly game: GameView,
+    private readonly eventBus: EventBus,
+    private readonly transformHandler: TransformHandler,
+    private readonly view: MapRenderer,
+    private readonly ui: UIState,
+  ) {}
+
+  init() {
+    this.eventBus.on(MouseMoveEvent, (e) => {
+      this.pointer = { x: e.x, y: e.y };
+    });
+    this.eventBus.on(UnitSelectionEvent, (e) => {
+      const units = e.unit === null ? e.units : [e.unit];
+      this.selected = e.isSelected ? units : [];
+    });
+    this.eventBus.on(AlternateViewEvent, (e) => {
+      this.hidden = e.alternateView;
+    });
+  }
+
+  tick() {
+    const units = new Map<number, UnitView>();
+    if (!this.hidden && !this.transformHandler.onGlobe()) {
+      for (const u of this.asked()) units.set(u.id(), u);
+    }
+    this.show([...units.values()]);
+  }
+
+  dispose() {
+    this.show([]);
+  }
+
+  /** Whatever has its zone shown now. */
+  private *asked(): Generator<UnitView> {
+    const pointed = this.pointed();
+    if (pointed !== null) yield pointed;
+    for (const u of this.selected) {
+      if (u.isActive() && u.type() === UnitType.AircraftCarrier) yield u;
+    }
+    const order = armedOrder(this.ui);
+    if (order !== null && FLYING.has(order)) {
+      yield* this.standing(UnitType.AircraftCarrier);
+    }
+    const { ghostStructure: ghost } = this.ui;
+    const me = this.game.myPlayer();
+    if (ghost !== null && PLACED_APART.has(ghost)) {
+      yield* this.standing(ghost).filter((u) => u.owner() === me);
+    }
+  }
+
+  private standing(...types: UnitType[]): UnitView[] {
+    return this.game
+      .units(...types)
+      .filter((u) => u.isActive() && !u.isUnderConstruction());
+  }
+
+  /** What the pointer has been resting on for a moment. */
+  private pointed(): UnitView | null {
+    const unit = this.underPointer();
+    if (unit === null) {
+      this.under = null;
+      return null;
+    }
+    const now = performance.now();
+    if (this.under?.id !== unit.id()) {
+      this.under = { id: unit.id(), since: now };
+    }
+    return now - this.under.since >= STAYS ? unit : null;
+  }
+
+  private underPointer(): UnitView | null {
+    if (this.pointer === null) return null;
+    const { x, y } = this.pointer;
+    const at = this.transformHandler.screenToWorldCoordinates(x, y);
+    if (!this.game.isValidCoord(at.x, at.y)) return null;
+    let best: UnitView | null = null;
+    let near = Math.max(
+      1.5,
+      ON_IT / Math.max(this.transformHandler.scale, 1e-3),
+    );
+    for (const u of this.standing(...REACHING)) {
+      const tile = u.tile();
+      const d = Math.hypot(this.game.x(tile) - at.x, this.game.y(tile) - at.y);
+      if (d >= near) continue;
+      near = d;
+      best = u;
+    }
+    return best;
+  }
+
+  private radiusOf(u: UnitView): number {
+    const config = this.game.config();
+    switch (u.type()) {
+      case UnitType.AircraftCarrier:
+        return CARRIER_AIR_ZONE;
+      case UnitType.CoastalBattery:
+        return coastalBatteryRange(u.level());
+      case UnitType.SAMLauncher:
+        return config.samRange(u.level());
+      default:
+        return config.defensePostRange();
+    }
+  }
+
+  /** One shape per country, and per state of its carriers. */
+  private show(units: readonly UnitView[]) {
+    const me = this.game.myPlayer();
+    const groups = new Map<string, { zone: Zone; at: ZoneCircle[] }>();
+    for (const u of units) {
+      const owner = u.owner();
+      const open =
+        u.type() !== UnitType.AircraftCarrier || isCarrierInService(u);
+      const key = `${owner.smallID()}|${open}|${u.type()}`;
+      let group = groups.get(key);
+      if (group === undefined) {
+        const { r, g, b } = owner.territoryColor().toRgb();
+        const foe = owner !== me && (me === null || !me.isFriendly(owner));
+        const at: ZoneCircle[] = [];
+        const zone: Zone = {
+          circles: at,
+          color: open ? [r / 255, g / 255, b / 255] : [0.25, 0.27, 0.3],
+          fill: open ? (foe ? 0.13 : 0.08) : 0.04,
+          line: open ? (foe ? 0.95 : 0.7) : 0.6,
+          dashed: !open,
+        };
+        groups.set(key, (group = { zone, at }));
+      }
+      const tile = u.tile();
+      group.at.push({
+        x: this.game.x(tile),
+        y: this.game.y(tile),
+        r: this.radiusOf(u),
+      });
+    }
+    const key = [...groups]
+      .map(([k, { at }]) => `${k}:${at.map((c) => `${c.x},${c.y},${c.r}`)}`)
+      .join(";");
+    if (key === this.shown) return;
+    this.shown = key;
+    this.view.setZones(
+      "reach",
+      [...groups.values()].map(({ zone }) => zone),
+    );
+  }
+}

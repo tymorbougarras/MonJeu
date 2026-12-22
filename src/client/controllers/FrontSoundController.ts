@@ -3,6 +3,15 @@ import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import type { AttackUpdate } from "@sovnation/engine-api/game/GameUpdates";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
+import {
+  COOLS,
+  Grade,
+  GRADE_FROM,
+  gradeOf,
+  greatArmy,
+  warHeat,
+  WARMS,
+} from "../render/gl/effects/warHeat";
 import { setBed } from "../sound/CuePlayer";
 import { span, type Ear } from "../sound/Ear";
 import {
@@ -13,17 +22,25 @@ import {
 import { PauseGameIntentEvent } from "../Transport";
 import type { GameView, PlayerView } from "../view";
 
-/**
- * The fronts, from boots in the grass to a furnace: each step has its bed,
- * and the heat of the fighting melts one into the next. `at` is the heat
- * where a bed speaks alone.
- */
-const STEPS: readonly { bed: BedName; at: number }[] = [
-  { bed: "war/front-advance", at: 0.08 },
-  { bed: "war/front-skirmish", at: 0.35 },
-  { bed: "war/front-battle", at: 0.65 },
-  { bed: "war/front-furnace", at: 0.95 },
+/** The fronts, from boots in the grass to a furnace: each grade of war has
+ *  its bed, and the heat of the fighting melts one into the next. */
+const BEDS: readonly BedName[] = [
+  "war/front-advance",
+  "war/front-skirmish",
+  "war/front-battle",
+  "war/front-furnace",
 ];
+/**
+ * The heat where each speaks alone. The eye and the ear change grade at the
+ * same heat (GRADE_FROM in warHeat.ts): there, two beds are equally loud.
+ */
+const ALONE: readonly number[] = (() => {
+  const at = [GRADE_FROM[Grade.Skirmish] / 4];
+  for (const g of [Grade.Skirmish, Grade.Battle, Grade.Furnace] as const) {
+    at.push(2 * GRADE_FROM[g] - at[g - 1]);
+  }
+  return at;
+})();
 
 /**
  * Two fronts are a kind, not a heat, by the same signs as they are drawn
@@ -35,7 +52,6 @@ const STEPS: readonly { bed: BedName; at: number }[] = [
 const SQUARE = 8;
 const FORGETS = 0.86;
 const RUSH = { from: 8, to: 12 };
-const RUSH_HEAT = { from: 0.16, to: 0.72 };
 const FORTS: readonly UnitType[] = [
   UnitType.DefensePost,
   UnitType.CoastalBattery,
@@ -52,44 +68,28 @@ const LOOKS = 160;
 const LINGERS = 0.94;
 /** How fast the ear follows a front, a tick. */
 const FOLLOWS = 0.25;
+/** Ticks between two looks at how large armies are in this world. */
+const WEIGH_EVERY = 10;
 /** Tiles in view changing hands in a tick that make a front fully heard. */
 const FULL = 12;
 
 /** Heat from which the music turns to war, from which it turns back, and how
  *  long each has to last, in ticks: no change for a skirmish. */
-const WAR_FROM = 0.45;
+const WAR_FROM = GRADE_FROM[Grade.Battle];
 const WAR_AFTER = 150;
 const CALM_UNDER = 0.2;
 const CALM_AFTER = 600;
 
-/** How the bed of each step sounds at `heat`: equal power between two. */
+/** How the bed of each grade sounds at `heat`: equal power between two. */
 export function frontMix(heat: number): readonly number[] {
-  const last = STEPS.length - 1;
-  if (heat <= STEPS[0].at) return STEPS.map((_, i) => (i === 0 ? 1 : 0));
-  if (heat >= STEPS[last].at) return STEPS.map((_, i) => (i === last ? 1 : 0));
-  const next = STEPS.findIndex((s) => heat < s.at);
-  const t = (heat - STEPS[next - 1].at) / (STEPS[next].at - STEPS[next - 1].at);
-  return STEPS.map((_, i) =>
+  const last = ALONE.length - 1;
+  if (heat <= ALONE[0]) return ALONE.map((_, i) => (i === 0 ? 1 : 0));
+  if (heat >= ALONE[last]) return ALONE.map((_, i) => (i === last ? 1 : 0));
+  const next = ALONE.findIndex((at) => heat < at);
+  const t = (heat - ALONE[next - 1]) / (ALONE[next] - ALONE[next - 1]);
+  return ALONE.map((_, i) =>
     i === next ? Math.sqrt(t) : i === next - 1 ? Math.sqrt(1 - t) : 0,
   );
-}
-
-/**
- * How hard an attack is fought, 0–1: what the attacker throws in, against
- * what stands in the way. An army walking into an empty country is a walk,
- * whatever its size.
- */
-export function attackHeat(
-  sent: number,
-  attackerLeft: number,
-  defenders: number,
-  answered: boolean,
-): number {
-  if (sent <= 0) return 0;
-  const effort = Math.sqrt(sent / (sent + Math.max(0, attackerLeft)));
-  const resistance = Math.min(1, defenders / (sent * 1.5));
-  const heat = effort * (0.2 + 0.8 * resistance) + (answered ? 0.2 : 0);
-  return Math.min(1, heat * 1.1);
 }
 
 interface Side {
@@ -104,8 +104,14 @@ interface Side {
   pan: number;
 }
 
-function isRush(heat: number): boolean {
-  return heat > RUSH_HEAT.from && heat < RUSH_HEAT.to;
+/** A country's troops, those under way included. */
+function armyOf(p: PlayerView): number {
+  return p.outgoingAttacks().reduce((sum, a) => sum + a.troops, p.troops());
+}
+
+/** What is under way from one country against another. */
+function strikeOn(attacks: readonly AttackUpdate[]): number {
+  return attacks.reduce((sum, a) => sum + a.troops, 0);
 }
 
 /** Ground taken in a tick by one side, within earshot. */
@@ -139,6 +145,9 @@ export class FrontSoundController implements Controller {
   private hotTicks = 0;
   private coldTicks = 0;
   private lit = false;
+  /** A great army of the day (warHeat.ts), and when it was last weighed. */
+  private great = 0;
+  private weighed = -Infinity;
 
   constructor(
     private readonly game: GameView,
@@ -161,7 +170,7 @@ export class FrontSoundController implements Controller {
   };
 
   private hush(): void {
-    for (const { bed } of STEPS) setBed(bed, 0);
+    for (const bed of BEDS) setBed(bed, 0);
     setBed("war/front-breakthrough", 0);
     setBed("war/front-siege", 0);
     this.lit = false;
@@ -190,33 +199,21 @@ export class FrontSoundController implements Controller {
     const out = me.outgoingAttacks().filter((a) => !a.retreating);
     const into = me.incomingAttacks().filter((a) => !a.retreating);
     const heats = new Map<number, number>();
+    if (out.length > 0) heats.set(mine, 0);
     let war = 0;
-    const add = (taker: number, heat: number) =>
-      heats.set(taker, Math.max(heats.get(taker) ?? 0, heat));
-    for (const a of out) {
-      const foe = this.country(a.targetID);
-      const heat =
-        foe === null
-          ? 0
-          : this.heat(
-              a,
-              me,
-              foe,
-              into.some((b) => b.attackerID === a.targetID),
-            );
-      add(mine, heat);
-      war = Math.max(war, heat);
-    }
-    for (const a of into) {
-      const foe = this.country(a.attackerID);
+    const foes = new Set([
+      ...out.map((a) => a.targetID),
+      ...into.map((a) => a.attackerID),
+    ]);
+    if (foes.size > 0) this.weighArmies();
+    for (const id of foes) {
+      const foe = this.country(id);
       if (foe === null) continue;
-      const heat = this.heat(
-        a,
-        foe,
-        me,
-        out.some((b) => b.targetID === a.attackerID),
-      );
-      add(a.attackerID, heat);
+      const mineOnThem = strikeOn(out.filter((a) => a.targetID === id));
+      const theirsOnMe = strikeOn(into.filter((a) => a.attackerID === id));
+      const heat = this.heat(me, foe, mineOnThem, theirsOnMe);
+      if (mineOnThem > 0) heats.set(mine, Math.max(heats.get(mine)!, heat));
+      if (theirsOnMe > 0) heats.set(id, heat);
       war = Math.max(war, heat);
     }
     for (const [taker, side] of this.sides) {
@@ -225,13 +222,17 @@ export class FrontSoundController implements Controller {
         // Over: it dies away rather than stops.
         side.near *= 0.85;
         if (side.near < 0.01) this.sides.delete(taker);
-      } else side.heat += (heat - side.heat) * FOLLOWS;
+      } else {
+        const follows = heat > side.heat ? WARMS : COOLS;
+        side.heat += (heat - side.heat) * follows;
+      }
     }
     for (const [taker, heat] of heats) {
       if (!this.sides.has(taker)) {
         const pace = new Map<number, number>();
         this.sides.set(taker, {
-          heat,
+          // As on the map: it starts with boots, and catches fire.
+          heat: Math.min(heat, GRADE_FROM[Grade.Skirmish]),
           rush: 0,
           siege: 0,
           pace,
@@ -243,13 +244,26 @@ export class FrontSoundController implements Controller {
     return war;
   }
 
+  /** How fierce a war of mine is, whoever began it: what is seen of it. */
   private heat(
-    a: AttackUpdate,
-    attacker: PlayerView,
-    defender: PlayerView,
-    answered: boolean,
+    me: PlayerView,
+    foe: PlayerView,
+    out: number,
+    into: number,
   ): number {
-    return attackHeat(a.troops, attacker.troops(), defender.troops(), answered);
+    const { great } = this;
+    const mine = armyOf(me);
+    return Math.max(
+      warHeat({ sent: out, answer: into, home: foe.troops(), great, mine }),
+      warHeat({ sent: into, answer: out, home: me.troops(), great, mine }),
+    );
+  }
+
+  private weighArmies(): void {
+    const tick = this.game.ticks();
+    if (tick - this.weighed < WEIGH_EVERY) return;
+    this.weighed = tick;
+    this.great = greatArmy(this.game.playerViews().map(armyOf));
   }
 
   private country(smallID: number): PlayerView | null {
@@ -291,7 +305,8 @@ export class FrontSoundController implements Controller {
     }
     const look = this.game.ticks() % LOOK_EVERY === 0;
     for (const [taker, side] of this.sides) {
-      const rush = isRush(side.heat) ? rushShare(side.pace) : 0;
+      const rush =
+        gradeOf(side.heat) === Grade.Battle ? rushShare(side.pace) : 0;
       side.rush += (rush - side.rush) * FOLLOWS;
       const h = heard.get(taker);
       if (h === undefined) {
@@ -327,7 +342,7 @@ export class FrontSoundController implements Controller {
   }
 
   private sound(): void {
-    const levels = STEPS.map(() => 0);
+    const levels = BEDS.map(() => 0);
     let rush = 0;
     let siege = 0;
     let pan = 0;
@@ -336,7 +351,8 @@ export class FrontSoundController implements Controller {
       // A hard fight is louder than a walk, on top of its own sound.
       const loud = side.near * (0.55 + 0.45 * side.heat);
       // Nobody lays siege to a country that lets them walk in.
-      const guns = side.siege * Math.min(1, side.heat / RUSH_HEAT.from);
+      const guns =
+        side.siege * Math.min(1, side.heat / GRADE_FROM[Grade.Skirmish]);
       const run = side.rush * (1 - guns);
       const rest = Math.sqrt((1 - run) * (1 - guns * (1 - BEHIND_GUNS ** 2)));
       frontMix(side.heat).forEach((m, i) => {
@@ -348,7 +364,7 @@ export class FrontSoundController implements Controller {
       weight += loud;
     }
     const at = weight > 0 ? pan / weight : 0;
-    STEPS.forEach(({ bed }, i) => setBed(bed, levels[i], at));
+    BEDS.forEach((bed, i) => setBed(bed, levels[i], at));
     setBed("war/front-breakthrough", rush, at);
     setBed("war/front-siege", siege, at);
     this.lit = true;

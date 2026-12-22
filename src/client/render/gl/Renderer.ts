@@ -25,6 +25,7 @@ import type {
   DeadUnitFx,
   EliminationFx,
   GhostPreviewData,
+  WonderVisual,
   WorldEventVisual,
   RegionMask,
   CoastalBatteryVisual,
@@ -83,6 +84,7 @@ import { TerrainPass } from "./passes/TerrainPass";
 import { TerritoryPass } from "./passes/TerritoryPass";
 import { TrailPass } from "./passes/TrailPass";
 import { UnitPass } from "./passes/UnitPass";
+import { WonderPass } from "./passes/WonderPass";
 import { WorldEventPass } from "./passes/WorldEventPass";
 import { WorldTextPass } from "./passes/WorldTextPass";
 import { type Zone, ZonePass } from "./passes/ZonePass";
@@ -182,6 +184,7 @@ export class GPURenderer {
   private fxPass: FxPass;
   private rangeCirclePass: RangeCirclePass;
   private worldEventPass: WorldEventPass;
+  private wonderPass: WonderPass;
   private regionHighlightPass: RegionHighlightPass;
   private frontHoverPass: RegionHighlightPass;
   private coastalWallPass: CoastalWallPass;
@@ -668,6 +671,8 @@ export class GPURenderer {
     this.rangeCirclePass = new RangeCirclePass(gl, this.settings);
     this.zonePass = new ZonePass(gl);
     this.worldEventPass = new WorldEventPass(gl);
+    this.wonderPass = new WonderPass(gl, this.paletteTex);
+    this.wonderPass.setShine(!prefersReducedMotion());
     this.regionHighlightPass = new RegionHighlightPass(gl);
     this.frontHoverPass = new RegionHighlightPass(gl);
 
@@ -1243,7 +1248,7 @@ export class GPURenderer {
     this.frontHoverPass.setMask(mask);
   }
 
-  /** Round zones drawn under the units: "carriers" or "aim". */
+  /** Round zones drawn under the units: "reach" or "aim". */
   setZones(layer: string, zones: readonly Zone[]): void {
     this.zonePass.setZones(layer, zones);
   }
@@ -1268,6 +1273,12 @@ export class GPURenderer {
 
   setWorldEvents(events: readonly WorldEventVisual[]): void {
     this.worldEventPass.setEvents(events);
+  }
+
+  /** The wonders of the world, with who has each. */
+  setWonders(wonders: readonly WonderVisual[]): void {
+    this.placesPass.setWonders(wonders);
+    this.wonderPass.setWonders(wonders);
   }
 
   updateGhostPreview(data: GhostPreviewData | null): void {
@@ -1387,6 +1398,7 @@ export class GPURenderer {
     this.structurePass.setLocalPlayer(id);
     this.affiliationPalette.setLocalPlayer(id);
     this.unitPass.setLocalPlayer(id);
+    this.effects.setLocalPlayer(id);
     this.railroadPass.setLocalPlayer(id);
   }
 
@@ -1805,6 +1817,9 @@ export class GPURenderer {
       this.gameSeconds(),
     );
     this.zonePass.draw(cam, this.screenZoom());
+    if (!this.altView) {
+      this.wonderPass.draw(cam, zoom, this.gameSeconds() * 10);
+    }
     this.unitPass.setZoom(this.screenZoom());
     if (pe.fx && !this.altView) this.effects.drawLow(cam, zoom);
     if (pe.unit) this.unitPass.drawGround(cam);
@@ -1998,6 +2013,7 @@ export class GPURenderer {
     this.rangeCirclePass.dispose();
     this.zonePass.dispose();
     this.worldEventPass.dispose();
+    this.wonderPass.dispose();
     this.regionHighlightPass.dispose();
     this.frontHoverPass.dispose();
     this.coastalWallPass.dispose();
