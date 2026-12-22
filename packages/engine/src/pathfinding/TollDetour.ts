@@ -333,7 +333,7 @@ class BoxSearch {
   private patchesWaterVersion = -1;
 
   constructor(game: Game) {
-    this.map = game.map();
+    this.map = game.seaMap();
   }
 
   private ensure(nodes: number): void {
