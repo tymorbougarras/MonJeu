@@ -48,6 +48,7 @@ import { cancelPendingResume, setGameInProgress } from "./Cosmetics";
 import { CrowdControlController } from "./crowdcontrol/CrowdControlController";
 import { crowdControl } from "./crowdcontrol/CrowdControlService";
 import { isDesktopShell } from "./DesktopShell";
+import { FramePacer } from "./FramePacer";
 import { GameHealth } from "./GameHealth";
 import { GameMetrics } from "./GameMetrics";
 import { GraphicsMonitor } from "./GraphicsMonitor";
@@ -85,6 +86,7 @@ import {
 } from "./InputHandler";
 import { rememberLobbyPublicGameType } from "./LobbyPublicGameType";
 import { rememberLobbyRoster } from "./LobbyRosterLevels";
+import { MapQualityControl } from "./MapQuality";
 import { pagePin } from "./PagePin";
 import { groupTokenOf, loggableStartMessage } from "./PresenceGroup";
 import {
@@ -862,9 +864,12 @@ function mountWebGLFrameLoop(
   // renderer's captured frame callback (which draws). One RAF = one
   // synchronized camera-update + WebGL render.
   let rafId: number | null = null;
+  const pacer = new FramePacer();
   const driveFrame = (nowMs: number): void => {
-    onFrame(nowMs);
-    syncCamera();
+    if (pacer.due(nowMs)) {
+      onFrame(nowMs);
+      syncCamera();
+    }
     rafId = requestAnimationFrame(driveFrame);
   };
   rafId = requestAnimationFrame(driveFrame);
@@ -1130,6 +1135,7 @@ async function createClientGame(
     const metrics = new GameMetrics(lobbyConfig.gameID, clientID);
     metrics.gpuMB = () => graphicsMonitor.gpuMB();
     const health = new GameHealth();
+    const mapQuality = new MapQualityControl(view);
     const { builder: webglBuilder, stopFrameLoop } = mountWebGLFrameLoop(
       gameMap,
       view,
@@ -1142,6 +1148,7 @@ async function createClientGame(
         metrics.recordFrame(nowMs);
         health.recordFrame(nowMs);
         graphicsMonitor.onFrame();
+        mapQuality.frame(nowMs);
       },
     );
 
@@ -1154,6 +1161,7 @@ async function createClientGame(
       if (rendererDisposed) return;
       rendererDisposed = true;
       graphicsMonitor.stop();
+      mapQuality.stop();
       gameRenderer.dispose();
       stopFrameLoop();
       view.dispose();

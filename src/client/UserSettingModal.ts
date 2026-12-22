@@ -28,6 +28,7 @@ import {
   hudScaleSetting,
   notificationScaleSetting,
 } from "./components/ui/HudScaleSetting";
+import { mapQualitySetting } from "./components/ui/MapQualitySetting";
 import { modalHeader } from "./components/ui/ModalHeader";
 import { reduceMotionSetting } from "./components/ui/ReduceMotionSetting";
 import {
@@ -1955,7 +1956,7 @@ export class UserSettingModal extends BaseModal {
    */
   private renderGraphicsSettings() {
     return html`
-      ${reduceMotionSetting(this.userSettings)}
+      ${mapQualitySetting()} ${reduceMotionSetting(this.userSettings)}
       ${hudOpacitySetting(this.userSettings)}
       ${hudScaleSetting(this.userSettings)}
       ${notificationScaleSetting(this.userSettings)}

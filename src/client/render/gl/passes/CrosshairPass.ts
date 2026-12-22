@@ -8,6 +8,7 @@
 
 import type { GhostPreviewData } from "../../types";
 import { UT_MIRV, UT_WARSHIP } from "../../types";
+import { renderScale } from "../utils/Dpr";
 import { createProgram } from "../utils/GlUtils";
 
 import fragSrc from "../shaders/crosshair/crosshair.frag.glsl?raw";
@@ -141,11 +142,7 @@ export class CrosshairPass {
         gl.uniformMatrix3fv(this.uCamera, false, cameraMatrix);
         gl.uniform2f(this.uCenter, this.blockedXTile.x, animY);
         gl.uniform1f(this.uHalfSize, CROSSHAIR_PX * 2.2);
-        gl.uniform2f(
-          this.uViewport,
-          gl.drawingBufferWidth,
-          gl.drawingBufferHeight,
-        );
+        this.setViewport();
         gl.uniform3f(this.uColor, 1.0, 0.05, 0.05); // bright red blocked X
         gl.uniform1f(this.uIsDiagonal, 1.0);
         gl.uniform1f(this.uAlpha, animAlpha);
@@ -162,7 +159,7 @@ export class CrosshairPass {
     gl.uniformMatrix3fv(this.uCamera, false, cameraMatrix);
     gl.uniform2f(this.uCenter, this.centerX, this.centerY);
     gl.uniform1f(this.uHalfSize, CROSSHAIR_PX);
-    gl.uniform2f(this.uViewport, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    this.setViewport();
     gl.uniform1f(this.uIsDiagonal, 0.0);
     gl.uniform1f(this.uAlpha, 1.0);
 
@@ -174,6 +171,16 @@ export class CrosshairPass {
 
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  /** In screen pixels: the cross keeps its size at any quality. */
+  private setViewport(): void {
+    const gl = this.gl;
+    gl.uniform2f(
+      this.uViewport,
+      gl.drawingBufferWidth / renderScale(),
+      gl.drawingBufferHeight / renderScale(),
+    );
   }
 
   dispose(): void {

@@ -10,7 +10,7 @@
 import type { Config } from "@sovnation/engine-lib/configuration/Config";
 import type { BonusEvent, ConquestFx } from "../../types";
 import type { RenderSettings } from "../RenderSettings";
-import { renderDpr } from "../utils/Dpr";
+import { displayDpr } from "../utils/Dpr";
 import { createProgram } from "../utils/GlUtils";
 import type { GlyphTables } from "./name-pass/AtlasData";
 import { buildGlyphTables, parseAtlasData } from "./name-pass/AtlasData";
@@ -410,9 +410,9 @@ export class WorldTextPass {
     bounds?: { minX: number; minY: number; maxX: number; maxY: number },
   ): void {
     let count = 0;
-    // canvasW in Camera is cssWidth*dpr, so `zoom` is device-px-per-world-unit.
+    // `zoom` is screen-px-per-world-unit, whatever the quality's scale.
     // Multiply screen-relative scales by dpr to keep a constant CSS-pixel size.
-    const dpr = renderDpr();
+    const dpr = displayDpr();
 
     for (const popup of this.active) {
       const elapsed = now - popup.startMs;
@@ -624,7 +624,7 @@ export class WorldTextPass {
     gl.useProgram(this.program);
     gl.uniformMatrix3fv(this.uCamera, false, cameraMatrix);
     gl.uniform1f(this.uZoom, zoom);
-    const dpr = renderDpr();
+    const dpr = displayDpr();
     gl.uniform1f(
       this.uMinScreenScale,
       this.settings.bonusPopup.minScreenScale * dpr,

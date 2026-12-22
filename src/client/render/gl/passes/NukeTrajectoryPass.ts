@@ -12,6 +12,7 @@
 
 import type { NukeTrajectoryData } from "../../types";
 import type { RenderSettings } from "../RenderSettings";
+import { renderScale } from "../utils/Dpr";
 import { createProgram } from "../utils/GlUtils";
 
 import markerFragSrc from "../shaders/nuke-trajectory/nuke-trajectory-marker.frag.glsl?raw";
@@ -245,7 +246,9 @@ export class NukeTrajectoryPass {
     const gl = this.gl;
     const d = this.data;
     const s = this.settings.nukeTrajectory;
-    const pixelSize = 2.0 / (cameraMatrix[0] * gl.drawingBufferWidth);
+    // A screen pixel, whatever the quality's scale.
+    const pixelSize =
+      (2.0 * renderScale()) / (cameraMatrix[0] * gl.drawingBufferWidth);
 
     // Derived pixel dimensions
     const lineHalfPx = s.lineWidth / 2;

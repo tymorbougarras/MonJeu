@@ -203,6 +203,7 @@ function createGlStub() {
     updateSmallPlayerGlow: noop("updateSmallPlayerGlow"),
     setWorldEvents: noop("setWorldEvents"),
     setPolarClimate: noop("setPolarClimate"),
+    setQuality: noop("setQuality"),
     applyArmyField: noop("applyArmyField"),
     armyTick: noop("armyTick"),
     setFrontHover: noop("setFrontHover"),

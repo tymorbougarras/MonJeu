@@ -39,6 +39,7 @@ import type { SpawnCenter } from "./passes/SpawnOverlayPass";
 import type { AttackTroopLabel } from "./passes/WorldTextPass";
 import { type GpuInfo, GPURenderer } from "./Renderer";
 import type { RenderSettings } from "./RenderSettings";
+import { setRenderScale } from "./utils/Dpr";
 
 /** A context loss and what came of it, for telemetry. */
 export type GLContextEvent =
@@ -59,6 +60,14 @@ export type GLContextEvent =
       restoreMs: number;
       error: unknown;
     };
+
+/** What the map's drawing gives up on a PC that can't keep up. */
+export interface MapDrawQuality {
+  /** Share of the screen's own resolution, each way. */
+  readonly scale: number;
+  /** Day, night and the fallout's glow. */
+  readonly lights: boolean;
+}
 
 export class MapRenderer {
   private renderer: GPURenderer | null = null;
@@ -81,6 +90,7 @@ export class MapRenderer {
   /** Called on every context loss, restore and failed restore. */
   onContextEvent: ((event: GLContextEvent) => void) | null = null;
 
+  private quality: MapDrawQuality = { scale: 1, lights: true };
   private lossCount = 0;
   private lostAt = 0;
   private rendererStartedAt = 0;
@@ -142,9 +152,20 @@ export class MapRenderer {
     this.renderer.setPolarClimate(this.polar);
     if (this.armyTint !== null) this.renderer.setArmyTint(this.armyTint);
 
-    const rect = this.canvas.getBoundingClientRect();
-    if (rect.width > 0) this.renderer.resize(rect.width, rect.height);
+    this.applyQuality();
   };
+
+  setQuality(quality: MapDrawQuality): void {
+    this.quality = quality;
+    this.applyQuality();
+  }
+
+  private applyQuality(): void {
+    setRenderScale(this.quality.scale);
+    this.renderer?.setLights(this.quality.lights);
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width > 0) this.renderer?.resize(rect.width, rect.height);
+  }
 
   private handleContextLost = (e: Event) => {
     // preventDefault is what asks the browser to restore the context. Disposal
@@ -600,6 +621,7 @@ export class MapRenderer {
     this.onContextRestored = null;
     this.onContextEvent = null;
     this.renderer?.dispose();
+    setRenderScale(1);
     this.canvas.removeEventListener("webglcontextlost", this.handleContextLost);
     this.canvas.removeEventListener(
       "webglcontextrestored",

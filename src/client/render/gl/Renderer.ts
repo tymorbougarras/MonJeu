@@ -83,7 +83,7 @@ import {
   hexToRgb,
   MAX_TRAIL_COLORS,
 } from "./utils/ColorUtils";
-import { renderDpr } from "./utils/Dpr";
+import { renderDpr, renderScale } from "./utils/Dpr";
 import { globeAmount, globePitch } from "./utils/Globe";
 import {
   createTexture2D,
@@ -217,6 +217,7 @@ export class GPURenderer {
   private canvas: HTMLCanvasElement;
   private settings: RenderSettings;
   private sceneTarget: RenderTarget;
+  private lights = true;
   private raf: typeof requestAnimationFrame;
   private caf: typeof cancelAnimationFrame;
 
@@ -1404,6 +1405,22 @@ export class GPURenderer {
     this.defenseCoveragePass.draw();
   }
 
+  /**
+   * Whether day, night and the fallout's glow are drawn. Off at the lowest
+   * quality: always plain daylight.
+   */
+  setLights(on: boolean): void {
+    this.lights = on;
+  }
+
+  /**
+   * Screen pixels per tile. What a pass sizes or hides by zoom must not change
+   * with the quality's scale, so passes get this, never `camera.zoom`.
+   */
+  private screenZoom(): number {
+    return this.camera.zoom / renderScale();
+  }
+
   private renderFrame(): void {
     const cam = this.camera.getMatrix();
     const zoom = this.camera.zoom;
@@ -1437,7 +1454,7 @@ export class GPURenderer {
       toScreen(this.gl, cw, ch, () => this.drawBaseLayer(cam));
     }
 
-    this.renderOverlays(cam, zoom);
+    this.renderOverlays(cam, this.screenZoom());
   }
 
   /**
@@ -1502,6 +1519,10 @@ export class GPURenderer {
   }
 
   private isLightCompositingActive(): boolean {
+    if (!this.lights) {
+      this.nightCompositePass.setSun({ mode: "off" });
+      return false;
+    }
     // Choosing where to start: the whole world in daylight, so no half of
     // it hides in the night while the player reads the map.
     this.nightCompositePass.setSun(
@@ -1557,7 +1578,7 @@ export class GPURenderer {
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.disable(gl.BLEND);
     if (pe.terrain) {
-      this.terrainPass.draw(cam, this.camera.zoom);
+      this.terrainPass.draw(cam, this.screenZoom());
     }
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -1589,9 +1610,10 @@ export class GPURenderer {
     if (pe.railroad) this.railroadPass.draw(cam, zoom);
     // Over the border line, which runs along the same shore tiles.
     if (!this.altView) this.coastalWallPass.draw(cam);
-    this.unitPass.setZoom(this.camera.zoom);
+    this.unitPass.setZoom(this.screenZoom());
     if (pe.unit) this.unitPass.drawGround(cam);
-    if (pe.falloutBloom) this.bloomPass.draw(cam, this.frameTick);
+    if (pe.falloutBloom && this.lights)
+      this.bloomPass.draw(cam, this.frameTick);
     this.samRadiusPass.draw(cam);
     this.rangeCirclePass.draw(cam);
     this.nukeTrajectoryPass.draw(cam);

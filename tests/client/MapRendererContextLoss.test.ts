@@ -32,6 +32,7 @@ vi.mock("../../src/client/render/gl/Renderer", () => ({
     flushTileDrip() {}
     setPolarClimate() {}
     setArmyTint() {}
+    setLights() {}
     setFrontHover() {}
   },
 }));
