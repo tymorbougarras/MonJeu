@@ -117,6 +117,7 @@ function makeRunner(overrides: {
     actions: vi.fn(async () => overrides.actions ?? {}),
     troops: () => 100,
     isAlive: () => true,
+    smallID: () => 1,
     units: () => new Array(overrides.boatsAtSea ?? 0).fill({}),
     buildables: vi.fn(async () => overrides.actions?.buildableUnits ?? []),
     isFriendly: () => false,
@@ -140,7 +141,16 @@ function makeRunner(overrides: {
     ref: () => TILE,
     isLand: () => true,
     hasOwner: () => overrides.hasOwner ?? false,
-    owner: () => ({ id: () => "enemy1", isPlayer: () => true }),
+    owner: () => ({
+      id: () => "enemy1",
+      isPlayer: () => true,
+      smallID: () => 1,
+    }),
+    // The tile clicked touches both of us (FrontTile has its own tests).
+    x: () => 1,
+    y: () => 2,
+    ownerID: () => 1,
+    neighbors4: () => 1,
     playerByClientID: vi.fn(overrides.playerByClientID ?? (() => myPlayer)),
     euclideanDistSquared: () => overrides.boatDistSquared ?? 0,
   };

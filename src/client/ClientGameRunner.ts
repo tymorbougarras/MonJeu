@@ -55,6 +55,7 @@ import { FramePacer } from "./FramePacer";
 import { GameHealth } from "./GameHealth";
 import { GameMetrics } from "./GameMetrics";
 import { GraphicsMonitor } from "./GraphicsMonitor";
+import { invasionTile, withFront } from "./hud/FrontTile";
 import { createRenderer, GameRenderer } from "./hud/GameRenderer";
 import {
   HUD_BUTTON_MAIN,
@@ -1812,13 +1813,21 @@ export class ClientGameRunner {
       .actions(tile, [UnitType.TransportShip])
       .then((actions) => {
         if (actions.canAttack) {
-          this.eventBus.emit(
-            new SendAttackIntentEvent(
-              this.gameView.owner(tile).id(),
-              this.myPlayer!.troops() * this.renderer.uiState.attackRatio,
-              // SovNation: the attack opens on the side that was clicked.
-              tile,
-            ),
+          const owner = this.gameView.owner(tile);
+          withFront(
+            this.gameView,
+            this.myPlayer!,
+            owner.isPlayer() ? (owner as PlayerView) : null,
+            tile,
+            // SovNation: the attack opens on the side that was clicked.
+            (front) =>
+              this.eventBus.emit(
+                new SendAttackIntentEvent(
+                  owner.id(),
+                  this.myPlayer!.troops() * this.renderer.uiState.attackRatio,
+                  front,
+                ),
+              ),
           );
         } else if (this.canAutoBoat(actions.buildableUnits, tile)) {
           this.sendBoatAttackIntent(tile);
@@ -2144,7 +2153,11 @@ export class ClientGameRunner {
       mostRecentAttack.troops,
       this.renderer.uiState.attackRatio * this.myPlayer.troops(),
     );
-    this.eventBus.emit(new SendAttackIntentEvent(attacker.id(), counterTroops));
+    void invasionTile(this.gameView, mostRecentAttack).then((front) =>
+      this.eventBus.emit(
+        new SendAttackIntentEvent(attacker.id(), counterTroops, front),
+      ),
+    );
   }
 
   private doRequestAllianceUnderCursor(e: DoRequestAllianceEvent): void {

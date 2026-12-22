@@ -40,6 +40,7 @@ import {
   unitTypeName,
 } from "../BuildCategories";
 import { buildFact } from "../BuildFacts";
+import { withFront } from "../FrontTile";
 import { ticksToSeconds } from "../GameTicks";
 import {
   buyAction,
@@ -483,10 +484,12 @@ function attackItem(p: WheelParams, label: string, title: string): WheelItem {
     detail: soldiers(p),
     ...(refusal === null ? {} : refused(p, refusal)),
     run: () =>
-      p.playerActionHandler.handleAttack(
-        p.myPlayer,
-        p.selected?.id() ?? null,
-        p.tile,
+      withFront(p.game, p.myPlayer, p.selected, p.tile, (front) =>
+        p.playerActionHandler.handleAttack(
+          p.myPlayer,
+          p.selected?.id() ?? null,
+          front,
+        ),
       ),
   };
 }
