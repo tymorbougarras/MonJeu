@@ -60,6 +60,7 @@ import {
   refusalText,
   siteRefusal,
   truceRefusal,
+  upgradeRefusal,
 } from "../Refusal";
 import {
   airBases,
@@ -835,32 +836,24 @@ function buildingItems(p: WheelParams, building: UnitView): WheelItem[] {
     isBulkBuyable(type) &&
     !building.isUnderConstruction()
   ) {
-    const may = sale.canUpgrade === building.id();
+    // Asked of the building itself: seen from afar, the click can be too far
+    // from it for the engine to link the two.
     const price = sale.upgradeCosts?.[0] ?? sale.cost;
-    const poor = me.gold() < price;
-    if (may || poor) {
-      items.push({
-        id: "upgrade",
-        icon: uiIconUrl("upgrade"),
-        tone: "build",
-        label: text("upgrade"),
-        note: renderNumber(price),
-        title: text("upgrade_title", { unit, level: building.level() + 1 }),
-        stay: true,
-        ...(may
-          ? {}
-          : {
-              off: refusalText({
-                key: "gold",
-                params: { missing: renderNumber(price - me.gold()) },
-              }),
-            }),
-        run: () =>
-          p.eventBus.emit(
-            new SendUpgradeStructureIntentEvent(building.id(), type),
-          ),
-      });
-    }
+    const refusal = upgradeRefusal(p.game, me, building, price);
+    items.push({
+      id: "upgrade",
+      icon: uiIconUrl("upgrade"),
+      tone: "build",
+      label: text("upgrade"),
+      note: renderNumber(price),
+      title: text("upgrade_title", { unit, level: building.level() + 1 }),
+      stay: true,
+      ...(refusal === null ? {} : { off: refusalText(refusal) }),
+      run: () =>
+        p.eventBus.emit(
+          new SendUpgradeStructureIntentEvent(building.id(), type),
+        ),
+    });
   }
   const wait = Math.ceil(me.deleteUnitCooldown());
   items.push({

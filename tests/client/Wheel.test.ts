@@ -140,7 +140,11 @@ function actions(tile: TileRef): PlayerActions {
   } as PlayerActions;
 }
 
-function wheel(tile: TileRef, change?: (a: PlayerActions) => void): WheelModel {
+function wheel(
+  tile: TileRef,
+  change?: (a: PlayerActions) => void,
+  reach = 5,
+): WheelModel {
   const bus = new EventBus();
   bus.emit = (event: object) => void sent.push(event);
   const uiState = { attackRatio: 0.3 } as UIState;
@@ -159,7 +163,7 @@ function wheel(tile: TileRef, change?: (a: PlayerActions) => void): WheelModel {
     playerPanel: panel as any,
     eventBus: bus,
     uiState,
-    reach: 5,
+    reach,
   });
 }
 
@@ -622,6 +626,20 @@ describe("at home", () => {
 
     me.removeGold(me.gold());
     expect(pick(wheel(tile), "upgrade").off).toBeDefined();
+  });
+
+  test("seen from afar, the building named still goes up a level", () => {
+    const tile = inland();
+    const city = me.buildUnit(UnitType.City, tile, {});
+    executeTicks(game, 2);
+    const away = game.ref(game.x(tile), game.y(tile) + 12);
+    expect(actions(away).buildableUnits.some((u) => u.canUpgrade)).toBe(false);
+    const upgrade = pick(wheel(away, undefined, 30), "upgrade");
+    expect(upgrade.off).toBeUndefined();
+    upgrade.run!();
+    expect(sent[0]).toEqual(
+      new SendUpgradeStructureIntentEvent(city.id(), UnitType.City),
+    );
   });
 
   test("an airport adds the flight, the coast adds its defence", () => {
