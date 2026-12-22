@@ -415,6 +415,9 @@ export class MapRenderer {
   updateUnits(units: Map<number, UnitState>, gameTick: number): void {
     this.renderer?.updateUnits(units, gameTick);
   }
+  playEffects(units: Map<number, UnitState>, gameTick: number): void {
+    this.renderer?.playEffects(units, gameTick);
+  }
   followUnits(units: Map<number, UnitState>, gameTick: number): void {
     this.renderer?.followUnits(units, gameTick);
   }
@@ -434,6 +437,9 @@ export class MapRenderer {
   }
   updateStructures(units: Map<number, UnitState>): void {
     this.renderer?.updateStructures(units);
+  }
+  updatePlaces(units: Map<number, UnitState>): void {
+    this.renderer?.updatePlaces(units);
   }
   applyDeadUnits(deadUnits: DeadUnitFx[]): void {
     this.renderer?.applyDeadUnits(deadUnits);

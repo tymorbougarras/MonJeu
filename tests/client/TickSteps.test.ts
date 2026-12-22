@@ -6,10 +6,10 @@ describe("TickSteps", () => {
     const done: string[] = [];
     const steps = new TickSteps();
     const tick = (n: number) =>
-      steps.plan(
-        () => void done.push(`map ${n}`),
-        () => void done.push(`panels ${n}`),
-      );
+      steps.plan([
+        ["map", () => void done.push(`map ${n}`)],
+        ["panels", () => void done.push(`panels ${n}`)],
+      ]);
     return { steps, done, tick };
   };
 
@@ -37,12 +37,15 @@ describe("TickSteps", () => {
   it("doesn't do a part twice when it fails", () => {
     const steps = new TickSteps();
     let shown = 0;
-    steps.plan(
-      () => {
-        throw new Error("no map");
-      },
-      () => void shown++,
-    );
+    steps.plan([
+      [
+        "map",
+        () => {
+          throw new Error("no map");
+        },
+      ],
+      ["panels", () => void shown++],
+    ]);
     expect(() => steps.next()).toThrow("no map");
     steps.finish();
     expect(shown).toBe(1);
@@ -71,7 +74,9 @@ describe("TickSteps", () => {
         if (t % tickMs < frameMs) {
           last = done;
           done = [];
-          steps.plan(...Array.from({ length: parts }, () => () => void n++));
+          steps.plan(
+            Array.from({ length: parts }, (_, i) => [`${i}`, () => void n++]),
+          );
         }
         n = 0;
         steps.next();
@@ -88,6 +93,38 @@ describe("TickSteps", () => {
       const done = partsAFrame(33, 99, 5);
       expect(done.reduce((sum, n) => sum + n, 0)).toBe(5);
       expect(Math.max(...done)).toBe(2);
+    });
+
+    it("shares the work out by what each part takes", () => {
+      vi.useFakeTimers({ toFake: ["performance"] });
+      const steps = new TickSteps();
+      const last: string[][] = [];
+      // One part takes as long as the four others.
+      const part = (name: string, ms: number) =>
+        [
+          name,
+          () => {
+            vi.advanceTimersByTime(ms);
+            last[last.length - 1].push(name);
+          },
+        ] as const;
+      for (let tick = 0; tick < 30; tick++) {
+        last.length = 0;
+        steps.plan([
+          part("a", 2),
+          part("b", 2),
+          part("long", 8),
+          part("c", 2),
+          part("d", 2),
+        ]);
+        for (let frame = 0; frame < 4; frame++) {
+          const from = performance.now();
+          last.push([]);
+          steps.next();
+          vi.advanceTimersByTime(Math.max(0, 30 - (performance.now() - from)));
+        }
+      }
+      expect(last).toEqual([["a", "b"], ["long"], ["c"], ["d"]]);
     });
   });
 });

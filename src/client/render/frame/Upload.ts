@@ -1,3 +1,4 @@
+import type { TickStep } from "../../TickSteps";
 import type {
   AttackRingInput,
   BonusEvent,
@@ -42,8 +43,10 @@ export interface FrameUploadTarget {
   applyRailroadDust(tileRefs: number[]): void;
   updateUnits(units: ReadonlyMap<number, UnitState>, gameTick: number): void;
   /** What goes by where the units are: effects, lights, traces. */
+  playEffects(units: ReadonlyMap<number, UnitState>, gameTick: number): void;
   followUnits(units: ReadonlyMap<number, UnitState>, gameTick: number): void;
   updateStructures(units: ReadonlyMap<number, UnitState>): void;
+  updatePlaces(units: ReadonlyMap<number, UnitState>): void;
   applyDeadUnits(deadUnits: DeadUnitFx[]): void;
   applyConquestEvents(events: ConquestFx[]): void;
   applyBonusEvents(events: BonusEvent[]): void;
@@ -71,23 +74,30 @@ export function uploadFrameData(
   view: FrameUploadTarget,
   frame: FrameData,
 ): void {
-  for (const step of uploadSteps(view, frame)) step();
+  for (const [, run] of uploadSteps(view, frame)) run();
 }
 
 /**
- * The same, in parts of about the same weight that may each wait for a frame
- * of its own (TickSteps.ts), in this order. All of them read the tick's own
- * data: they have to be done before the next one comes.
+ * The same, in parts that may each wait for a frame of its own (TickSteps.ts),
+ * in this order. All of them read the tick's own data: they have to be done
+ * before the next one comes.
  */
 export function uploadSteps(
   view: FrameUploadTarget,
   frame: FrameData,
-): (() => void)[] {
+): TickStep[] {
+  const { units, tick } = frame;
+  const built: TickStep[] = [
+    ["buildings", () => view.updateStructures(units)],
+    ["places", () => view.updatePlaces(units)],
+  ];
   return [
-    () => uploadLand(view, frame),
-    () => view.updateUnits(frame.units, frame.tick),
-    () => view.followUnits(frame.units, frame.tick),
-    () => uploadRest(view, frame),
+    ["land", () => uploadLand(view, frame)],
+    ["units", () => view.updateUnits(units, tick)],
+    ["effects", () => view.playEffects(units, tick)],
+    ["followers", () => view.followUnits(units, tick)],
+    ...(frame.structuresDirty ? built : []),
+    ["news and names", () => uploadRest(view, frame)],
   ];
 }
 
@@ -129,11 +139,6 @@ function uploadLand(view: FrameUploadTarget, frame: FrameData): void {
 }
 
 function uploadRest(view: FrameUploadTarget, frame: FrameData): void {
-  // --- Structures ---
-  if (frame.structuresDirty) {
-    view.updateStructures(frame.units);
-  }
-
   // --- Ephemeral effects ---
   if (frame.events.deadUnits.length > 0) {
     view.applyDeadUnits(frame.events.deadUnits);

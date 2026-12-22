@@ -1200,13 +1200,19 @@ export class GPURenderer {
     this.barPass.updateBars(units);
   }
 
-  /** What goes by where the units are, once updateUnits() has placed them. */
-  followUnits(units: Map<number, UnitState>, gameTick: number): void {
+  /** Fronts, wakes, launches: once updateUnits() has placed the units. */
+  playEffects(units: Map<number, UnitState>, gameTick: number): void {
     if (this.landed.length > 0) this.effects.applyDeadUnits(this.landed);
     this.landed = [];
-    if (gameTick !== this.effectsTick) {
-      this.effectsTick = gameTick;
-      this.effects.tick(units, gameTick);
+    if (gameTick === this.effectsTick) return;
+    this.effectsTick = gameTick;
+    this.effects.tick(units, gameTick);
+  }
+
+  /** What goes by the units and by the effects' fronts, after playEffects(). */
+  followUnits(units: Map<number, UnitState>, gameTick: number): void {
+    if (gameTick !== this.followedTick) {
+      this.followedTick = gameTick;
       this.bridgePass.update(units, gameTick);
       this.tracesPass.tick(gameTick, this.effects.director.stretches);
       this.countriesPass.tick(
@@ -1266,7 +1272,6 @@ export class GPURenderer {
   updateStructures(units: Map<number, UnitState>): void {
     this.lastStructures = units;
     this.structurePass.updateStructures(units, this.sunTick);
-    this.placesPass.update(units, this.sunTick);
     this.structureLevelPass.updateStructures(units);
     this.samRadiusPass.updateStructures(units);
     this.unitPass.setStructures(units);
@@ -1282,6 +1287,11 @@ export class GPURenderer {
       }
     }
     this.defenseCoveragePass.updateDefensePosts(posts);
+  }
+
+  /** What grows around the buildings, on the ground. */
+  updatePlaces(units: Map<number, UnitState>): void {
+    this.placesPass.update(units, this.sunTick);
   }
 
   applyDeadUnits(deadUnits: DeadUnitFx[]): void {
@@ -2052,6 +2062,7 @@ export class GPURenderer {
   private sunTick = 0;
   /** The last tick the effects lived through (a frame can repeat one). */
   private effectsTick = -1;
+  private followedTick = -1;
   private sunTickAt = performance.now();
   private gameSeconds(): number {
     const since = Math.min(1, (performance.now() - this.sunTickAt) / 100);
