@@ -182,6 +182,15 @@ export class WorldEventsExecution implements Execution {
     return null;
   }
 
+  /** The test panel ends one: it is over at the next tick, in the usual way.
+   *  False when it isn't on. */
+  stop(id: number, ticks: number): boolean {
+    const e = this.mg && worldEvents(this.mg).find((e) => e.id === id);
+    if (!e) return false;
+    e.endAt = Math.min(e.endAt, ticks);
+    return true;
+  }
+
   /** Draws the next event, or null when no place fits. */
   draw(ticks: number): ActiveWorldEvent | null {
     const mg = this.mg!;
