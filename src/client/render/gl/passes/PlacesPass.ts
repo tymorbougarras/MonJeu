@@ -576,6 +576,7 @@ function dressOf(t: Thing): number {
     (t.state << 6) +
     (t.wild ? 256 : 0) +
     ((t.roam ?? 0) << 9) +
-    (t.rare ? 8192 : 0)
+    (t.rare ? 8192 : 0) +
+    (t.boat ? 16384 : 0)
   );
 }

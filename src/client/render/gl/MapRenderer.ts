@@ -778,6 +778,16 @@ export class MapRenderer {
   }
 
   /** The ship under the pointer: its health and its rank show. */
+  /** SovNation: a bomb or a ship broke the ice there (IceBrokenUpdate). */
+  breakIce(cells: Iterable<number>, tile: number, by: string): void {
+    this.renderer?.breakIce(cells, tile, by);
+  }
+
+  /** SovNation: all the ice that is broken now. */
+  setBrokenIce(cells: ReadonlySet<number>): void {
+    this.renderer?.setBrokenIce(cells);
+  }
+
   setPointedShip(id: number | null): void {
     this.renderer?.setPointedShip(id);
   }

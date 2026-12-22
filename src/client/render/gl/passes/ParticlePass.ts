@@ -28,6 +28,8 @@ export enum Ramp {
   Ice = 9,
   /** Clods of earth. */
   Earth = 10,
+  /** Slabs of sea ice (11 is a coin). */
+  Floe = 12,
 }
 
 export interface Particle {
