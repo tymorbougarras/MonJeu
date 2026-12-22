@@ -5,7 +5,9 @@ import {
   LEVY_POUR_TICKS,
   LEVY_SHARE,
 } from "@sovnation/engine-lib/game/InfluenceRules";
-import type { Player } from "@sovnation/engine/game/Game";
+import type { TrainExecution } from "@sovnation/engine/execution/TrainExecution";
+import type { Attack, Player } from "@sovnation/engine/game/Game";
+import { TrainStation } from "@sovnation/engine/game/TrainStation";
 import { expectSameAfterSave, linesOf, world, World } from "./InfluenceSetup";
 
 /** SovNation: "Mobilisation générale", a whole people under arms. */
@@ -94,4 +96,77 @@ test("a save in the middle of it goes on the same", async () => {
   w.order(me, "mobilization");
   w.run(60);
   await expectSameAfterSave(w, LONG);
+});
+
+describe("soldiers away from home when the levy ends", () => {
+  /** All but a few of `p`'s soldiers, on their way to `them`. */
+  function march(p: Player): Attack {
+    const many = p.troops() - 1_000;
+    p.removeTroops(many);
+    return p.createAttack(them, many, null, new Set());
+  }
+
+  test("those attacking lay down their arms too", () => {
+    const { size } = w.aim(me, "mobilization");
+    w.order(me, "mobilization");
+    w.run(LONG - LEVY_HOME_TICKS - 5);
+    const mine = march(me);
+    const theirs = march(twin);
+    w.run(LEVY_HOME_TICKS + 10);
+    expect(me.levied()).toBe(null);
+    const more =
+      me.troops() + mine.troops() - (twin.troops() + theirs.troops());
+    expect(Math.abs(more / size)).toBeLessThan(0.15);
+    // And home isn't emptied to pay for them.
+    expect(me.troops()).toBeGreaterThan(900);
+  });
+
+  test("those in the air as well", () => {
+    const { size } = w.aim(me, "mobilization");
+    w.order(me, "mobilization");
+    w.run(LONG - LEVY_HOME_TICKS - 5);
+    const fly = (p: Player) => {
+      const over = at(p === me ? 30 : 150, 100);
+      return p.buildUnit(UnitType.TransportPlane, over, {
+        troops: Math.floor(p.troops() * 0.9),
+        targetTile: over,
+      });
+    };
+    const mine = fly(me);
+    const theirs = fly(twin);
+    w.run(LEVY_HOME_TICKS + 10);
+    expect(me.levied()).toBe(null);
+    const more =
+      me.troops() + mine.troops() - (twin.troops() + theirs.troops());
+    expect(Math.abs(more / size)).toBeLessThan(0.15);
+  });
+
+  test("those given to a friend haven't fallen", () => {
+    const { size } = w.aim(me, "mobilization");
+    w.order(me, "mobilization");
+    w.run(LONG - LEVY_HOME_TICKS - 5);
+    const gift = Math.floor(twin.troops() / 2);
+    expect(me.donateTroops(them, gift)).toBe(true);
+    twin.removeTroops(gift);
+    w.run(LEVY_HOME_TICKS + 10);
+    expect(me.levied()).toBe(null);
+    expect(Math.abs((me.troops() - twin.troops()) / size)).toBeLessThan(0.15);
+  });
+});
+
+test("its trains bring nothing home either, even from abroad", () => {
+  const abroad = them.buildUnit(UnitType.City, at(100, 100), {}, true);
+  const station = new TrainStation(w.game, abroad);
+  const train = {
+    owner: () => me,
+    tradeStopsVisited: () => 1,
+  } as unknown as TrainExecution;
+  const earns = () => {
+    const before = me.gold();
+    station.onTrainStop(train);
+    return Number(me.gold() - before);
+  };
+  expect(earns()).toBeGreaterThan(0);
+  w.order(me, "mobilization");
+  expect(earns()).toBe(0);
 });
