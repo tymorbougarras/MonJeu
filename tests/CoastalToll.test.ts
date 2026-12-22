@@ -240,6 +240,23 @@ describe("coastal toll", () => {
     expect(redrawn).toBeLessThan(100);
   });
 
+  test("a shore turned to water is read afresh, as after a save", async () => {
+    const battery = batteryAt(me, 882, 270);
+    game.executeNextTick();
+    const [before] = tollZones(game);
+    const hole = shoreAt(278);
+    expect(before.strip.survey.tiles).toContain(hole);
+    me.relinquish(hole);
+    game.setWater(hole);
+    game.executeNextTick();
+    const [after] = tollZones(game);
+    expect(after.battery).toBe(battery);
+    expect(after.strip.survey.tiles).not.toContain(hole);
+    const { restored } = await roundTrip(game, "world");
+    restored.executeNextTick();
+    expect(tollZones(restored)[0].strip.rings).toEqual(after.strip.rings);
+  });
+
   test("a saved game finds the same zones again", async () => {
     batteryAt(me, 882, 270);
     batteryAt(them, 903, 290);

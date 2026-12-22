@@ -1569,6 +1569,7 @@
     "carrier_back_in_service": "Votre porte-avions est réparé : sa zone est de nouveau ouverte.",
     "carrier_driven_back": "Votre porte-avions a été repoussé par une batterie côtière : une fois réparé, il attend vos ordres devant son port.",
     "warship_driven_back": "Votre navire de guerre a été repoussé par une batterie côtière : il se répare et attend vos ordres au port.",
+    "warship_kept_back": "Des batteries côtières couleraient votre navire de guerre sur le chemin de son poste : il reste de ce côté et attend vos ordres.",
     "enemy_carrier_near": "{name} a un porte-avions devant vos côtes : des troupes peuvent débarquer.",
     "salvo_incoming": "{name} : ses sous-marins font surface devant vos côtes. Missiles dans {seconds} s, coulez-les avant le tir.",
     "salvo_no_submarine": "Aucun sous-marin chargé à portée de cette côte.",

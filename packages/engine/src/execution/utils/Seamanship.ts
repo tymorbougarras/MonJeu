@@ -95,6 +95,32 @@ export function roadsteadOff(
   return best ?? nearestWater(mg, px, py, component, radius * 2) ?? port;
 }
 
+/** Tiles looked at, at most, for water a ship can sail to. */
+const SAIL_MAX = 40_000;
+
+/**
+ * The water a ship at `from` reaches first that `barred` does not refuse:
+ * `from` itself to begin with. Null when there is none close by.
+ */
+export function firstWaterClearOf(
+  mg: Game,
+  from: TileRef,
+  barred: (tile: TileRef) => boolean,
+): TileRef | null {
+  const seen = new Set<TileRef>([from]);
+  const queue: TileRef[] = [from];
+  for (let i = 0; i < queue.length && i < SAIL_MAX; i++) {
+    const tile = queue[i];
+    if (mg.isWater(tile) && !barred(tile)) return tile;
+    mg.forEachNeighbor(tile, (next) => {
+      if (seen.has(next) || !mg.isWater(next)) return;
+      seen.add(next);
+      queue.push(next);
+    });
+  }
+  return null;
+}
+
 const CLEAR_STEP = 8;
 const CLEAR_MAX = 160;
 

@@ -4,6 +4,7 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import { renderTroops } from "@sovnation/engine-lib/Format";
 import {
   COASTAL_BATTERY_BOAT_LOSS,
   COASTAL_BATTERY_DAMAGE,
@@ -146,6 +147,35 @@ describe("coastal battery", () => {
     expect(ship.health()).toBeLessThan(ship.maxHealth());
   });
 
+  test("spares its friends, and every merchant", () => {
+    battery();
+    const ship = shipOff(2);
+    const port = them.buildUnit(UnitType.Port, game.ref(7, 10), {});
+    const merchant = them.buildUnit(UnitType.TradeShip, game.ref(9, 4), {
+      targetUnit: port,
+      lastSetSafeFromPirates: 0,
+    });
+    them.createAllianceRequest(me)?.accept();
+    expect(me.isAlliedWith(them)).toBe(true);
+    executeTicks(game, 60);
+    expect(ship.health()).toBe(ship.maxHealth());
+    me.breakAlliance(me.allianceWith(them)!);
+    executeTicks(game, 60);
+    expect(ship.health()).toBeLessThan(ship.maxHealth());
+    expect(merchant.isActive()).toBe(true);
+  });
+
+  test("of two ships just come in, the boat first", () => {
+    battery();
+    const ship = shipOff(1);
+    const boat = them.buildUnit(UnitType.TransportShip, game.ref(11, 4), {
+      troops: 1000,
+    });
+    executeTicks(game, COASTAL_BATTERY_RELOAD_TICKS - 1);
+    expect(boat.troops()).toBeLessThan(1000);
+    expect(ship.health()).toBe(ship.maxHealth());
+  });
+
   test("ignores a submerged submarine", () => {
     battery();
     const sub = shipOff(3, UnitType.Submarine);
@@ -166,9 +196,13 @@ describe("coastal battery", () => {
     let before = boat.troops();
     for (let i = 0; i < 4 * COASTAL_BATTERY_RELOAD_TICKS; i++) {
       const updates = game.executeNextTick();
-      told += (updates[GameUpdateType.DisplayEvent] ?? []).filter(
+      const news = (updates[GameUpdateType.DisplayEvent] ?? []).filter(
         (e) => e.message === "events_display.boat_shelled",
-      ).length;
+      );
+      told += news.length;
+      for (const { params } of news) {
+        expect(params?.troops).toBe(renderTroops(before - boat.troops()));
+      }
       if (boat.troops() === before) continue;
       shells++;
       expect(boat.troops()).toBe(
