@@ -32,7 +32,8 @@ const SLOTS_ACROSS = 32;
 const COMES = 0.8;
 /** Floats per instance. */
 const STRIDE = 4;
-/** Ships looked at: those on screen, the ones nearest its middle first. */
+/** Ships looked at: the one being sent, then those on screen, from its middle
+ *  out. */
 const SHIPS = 24;
 /** A ship this far off the screen still wakes what is on it, tiles. */
 const SHIP_REACH = 46;
@@ -273,13 +274,13 @@ export class GunWatersPass {
     const seen: { x: number; y: number; off: number }[] = [];
     const reachX = 1 + SHIP_REACH * Math.abs(camera[0]);
     const reachY = 1 + SHIP_REACH * Math.abs(camera[4]);
-    const look = (x: number, y: number) => {
+    const look = (x: number, y: number, first = false) => {
       const cx = Math.abs(camera[0] * x + camera[6]);
       const cy = Math.abs(camera[4] * y + camera[7]);
       if (cx < reachX && cy < reachY)
-        seen.push({ x, y, off: Math.max(cx, cy) });
+        seen.push({ x, y, off: first ? -1 : Math.max(cx, cy) });
     };
-    if (this.aim !== null) look(this.aim.x, this.aim.y);
+    if (this.aim !== null) look(this.aim.x, this.aim.y, true);
     for (let i = 0; i < this.ships.length; i += 2) {
       look(this.ships[i], this.ships[i + 1]);
     }

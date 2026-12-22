@@ -149,6 +149,44 @@ describe("NukeExecution", () => {
     );
   });
 
+  test("a bomb aimed next door warns whoever its blast reaches", () => {
+    player.buildUnit(UnitType.MissileSilo, game.ref(1, 1), {});
+    const { outer } = game.config().nukeMagnitudes(UnitType.AtomBomb);
+    const target = game.ref(50, 50);
+    otherPlayer.conquer(game.ref(50 + outer, 50));
+    player.conquer(game.ref(50, 51));
+    const warned = vi.spyOn(game, "displayIncomingUnit");
+
+    game.addExecution(
+      new NukeExecution(UnitType.AtomBomb, player, target, game.ref(1, 1)),
+    );
+    executeTicks(game, 2);
+
+    // Nobody lives where it is aimed; the one who fires it knows.
+    expect(warned.mock.calls.map((call) => call[3])).toEqual([
+      otherPlayer.id(),
+    ]);
+  });
+
+  test("a bomb whose blast stops short of my land warns nobody", () => {
+    player.buildUnit(UnitType.MissileSilo, game.ref(1, 1), {});
+    const { outer } = game.config().nukeMagnitudes(UnitType.AtomBomb);
+    otherPlayer.conquer(game.ref(50 + outer + 1, 50));
+    const warned = vi.spyOn(game, "displayIncomingUnit");
+
+    game.addExecution(
+      new NukeExecution(
+        UnitType.AtomBomb,
+        player,
+        game.ref(50, 50),
+        game.ref(1, 1),
+      ),
+    );
+    executeTicks(game, 2);
+
+    expect(warned).not.toHaveBeenCalled();
+  });
+
   test("nuke should break alliances on launch", async () => {
     const req = player.createAllianceRequest(otherPlayer);
     req!.accept();

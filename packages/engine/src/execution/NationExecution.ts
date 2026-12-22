@@ -38,6 +38,7 @@ import { NationAttackBehavior } from "./nation/NationAttackBehavior";
 import { NationBridges } from "./nation/NationBridges";
 import { NationEmojiBehavior } from "./nation/NationEmojiBehavior";
 import { NationEmp } from "./nation/NationEmp";
+import { NationInfluence } from "./nation/NationInfluence";
 import { NationMIRVBehavior } from "./nation/NationMIRVBehavior";
 import { NationModernBehavior } from "./nation/NationModernBehavior";
 import { NationNukeBehavior } from "./nation/NationNukeBehavior";
@@ -301,26 +302,36 @@ export class NationExecution implements Execution {
       this.structureBehavior.savings,
       emp,
     );
+    const influence = new NationInfluence(
+      this.mg,
+      this.player,
+      this.stance,
+      this.structureBehavior.savings,
+    );
     bridges.defend();
+    influence.defend();
     const assault = this.attackBehavior.maybeAttack(bridges);
     if (assault !== null) emp.openAttack(assault);
+    influence.act(assault);
     this.warshipBehavior.counterWarshipInfestation();
     this.warshipBehavior.answerCarriers();
-    this.nukeBehavior.maybeSendNuke(emp);
+    this.nukeBehavior.maybeSendNuke(emp, influence);
     new NationModernBehavior(
       this.random,
       this.mg,
       this.player,
       this.structureBehavior.savings,
     ).act();
-    new NationStrikeBehavior(
+    const strikes = new NationStrikeBehavior(
       this.random,
       this.mg,
       this.player,
       this.structureBehavior.savings,
       (other) => this.attackBehavior.shouldAttack(other),
       emp,
-    ).act();
+    );
+    strikes.act();
+    influence.cover(strikes.struck);
   }
 
   /** SovNation: what makes a great power one (GreatPowers.ts). */
@@ -449,6 +460,9 @@ export class NationExecution implements Execution {
     const teamGame = this.mg.config().gameConfig().gameMode === GameMode.Team;
 
     others.forEach((other: Player) => {
+      // A signed peace opened the trade again: it decides anew once it is over.
+      if (this.mg.wars().atPeace(player, other)) return;
+
       // In team games on higher difficulties, refuse to trade with anyone
       // not on this nation's team.
       if (

@@ -4,6 +4,10 @@ import type { MapLayer } from "@sovnation/engine-api/game/MapFiles";
 import "../../src/client/UserSettingModal";
 import type { GraphicsPresetTools } from "../../src/client/components/GraphicsPresetTools";
 import type { GraphicsSettingsModal } from "../../src/client/components/GraphicsSettingsModal";
+import {
+  loadDayNightMode,
+  saveDayNightMode,
+} from "../../src/client/render/gl/utils/SunPosition";
 import type { UserSettingModal } from "../../src/client/UserSettingModal";
 import {
   GRAPHICS_KEY,
@@ -11,6 +15,7 @@ import {
   USER_SETTINGS_CHANGED_EVENT,
   UserSettings,
 } from "../../src/client/UserSettings";
+import "../../src/client/sovnation/SovDayNight";
 import { applyReducedMotion } from "../../src/client/utilities/ReducedMotion";
 
 type TestModal = UserSettingModal & {
@@ -162,7 +167,21 @@ describe("Graphics tab: advanced options in the graphics panel", () => {
     expect(overrides().cosmetics?.showFrom).toBe("teammates");
   });
 
+  it("keeps only the flags where there is no store", async () => {
+    vi.stubGlobal("__SOV_SOLO_ONLY__", true);
+    const el = await mountGraphics();
+    expect(el.querySelector("#cosmetics-show-from-select")).toBeNull();
+    expect(
+      [...el.querySelectorAll('setting-toggle[id^="cosmetics-"]')].map(
+        ({ id }) => id,
+      ),
+    ).toEqual(["cosmetics-flags-toggle"]);
+    expect(el.querySelector("#flag-opacity-slider")).not.toBeNull();
+    vi.unstubAllGlobals();
+  });
+
   it("renders every advanced control", async () => {
+    saveDayNightMode("day");
     const el = await mountGraphics();
     for (const id of [
       "ambient-light-slider",
@@ -206,7 +225,17 @@ describe("Graphics tab: advanced options in the graphics panel", () => {
     }
   });
 
+  it("offers the ambient light only where it has an effect", async () => {
+    // The sun lights the map by default.
+    const el = await mountGraphics();
+    expect(el.querySelector("#ambient-light-slider")).toBeNull();
+    saveDayNightMode("day");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(el.querySelector("#ambient-light-slider")).not.toBeNull();
+  });
+
   it("writes each option into the same settings.graphics shape the old modal used", async () => {
+    saveDayNightMode("day");
     const el = await mountGraphics();
     slide(el, "hud-opacity-slider", 50);
     expect(new UserSettings().hudOpacity()).toBe(0.5);
@@ -332,6 +361,45 @@ describe("Graphics tab: advanced options in the graphics panel", () => {
     expect(overrides()).not.toEqual({});
 
     el.querySelector<HTMLButtonElement>("#graphics-reset")!.click();
+    expect(overrides()).toEqual({});
+  });
+});
+
+describe("Graphics presets: Night is the night", () => {
+  beforeEach(resetGraphicsSettings);
+
+  async function pick(el: TestModal, preset: string) {
+    const dropdown = el.querySelector<HTMLSelectElement>(
+      "graphics-preset-selector select",
+    )!;
+    dropdown.value = `builtin:graphics_setting.${preset}`;
+    dropdown.dispatchEvent(new Event("change", { bubbles: true }));
+    await el.updateComplete;
+  }
+
+  it("sets the day/night mode, and gives the days back with another preset", async () => {
+    const el = await mountGraphics({ advanced: false });
+    await pick(el, "preset_night");
+    expect(loadDayNightMode()).toBe("night");
+    await pick(el, "preset_default");
+    expect(loadDayNightMode()).toBe("cycle");
+    // A mode the player chose stays as it is.
+    saveDayNightMode("real");
+    await pick(el, "preset_evans_pick");
+    expect(loadDayNightMode()).toBe("real");
+  });
+
+  it("goes with the night: another time of day drops it", async () => {
+    const el = await mountGraphics({ advanced: false });
+    await pick(el, "preset_night");
+    const picker = document.createElement("sov-day-night");
+    document.body.append(picker);
+    await (picker as TestModal).updateComplete;
+    const keys = picker.querySelectorAll<HTMLButtonElement>("[role=radio]");
+    // Cycle, real time, day, night.
+    expect(keys[3].getAttribute("aria-checked")).toBe("true");
+    keys[2].click();
+    expect(loadDayNightMode()).toBe("day");
     expect(overrides()).toEqual({});
   });
 });
@@ -484,11 +552,7 @@ describe("Graphics tab: live apply from the in-game instance", () => {
     await el.updateComplete;
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    // Night is ambient 0.36, which is level 8 on the slider.
-    const ambient = el.querySelector("#ambient-light-slider") as HTMLElement & {
-      value: number;
-    };
-    expect(ambient.value).toBe(8);
+    expect(overrides().lighting?.ambient).toBe(0.36);
     // Night carries no layer overrides, so every layer goes back to visible at
     // its manifest opacity.
     expect(visibility).toEqual([

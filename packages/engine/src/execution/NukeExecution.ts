@@ -1,6 +1,7 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   MessageType,
+  PlayerType,
   Structures,
   TerraNullius,
   UnitType,
@@ -9,7 +10,10 @@ import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { ReadonlyTileSet } from "@sovnation/engine-api/game/ReadViews";
 import { NukeType } from "@sovnation/engine-api/StatsSchemas";
 import { atan2 } from "@sovnation/engine-lib/DetMath";
-import { listNukeBreakAlliance } from "@sovnation/engine-lib/execution/NukeAlliance";
+import {
+  computeNukeBlastCounts,
+  listNukeBreakAlliance,
+} from "@sovnation/engine-lib/execution/NukeAlliance";
 import { TileSet } from "@sovnation/engine-lib/game/TileSet";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
@@ -209,6 +213,37 @@ export class NukeExecution implements Execution {
   }
 
   /**
+   * Announces the bomb to whoever it is aimed at, and to every other person
+   * whose land its blast reaches: aimed next door or at sea, it burns there too.
+   */
+  private warnThoseBelow(nuke: Unit) {
+    const atom = this.nukeType === UnitType.AtomBomb;
+    if (!atom && this.nukeType !== UnitType.HydrogenBomb) return;
+    const target = this.mg.owner(this.dst);
+    const warned = new Set<Player>(target.isPlayer() ? [target] : []);
+    const blast = computeNukeBlastCounts({
+      gm: this.mg,
+      targetTile: this.dst,
+      magnitude: this.mg.config().nukeMagnitudes(this.nukeType),
+    });
+    for (const id of blast.keys()) {
+      const below = this.mg.playerBySmallID(id);
+      if (!below.isPlayer() || below === this.player) continue;
+      if (below.type() === PlayerType.Human) warned.add(below);
+    }
+    for (const player of warned) {
+      this.mg.displayIncomingUnit(
+        nuke.id(),
+        atom
+          ? "events_display.atom_bomb_inbound"
+          : "events_display.hydrogen_bomb_inbound",
+        atom ? MessageType.NUKE_INBOUND : MessageType.HYDROGEN_BOMB_INBOUND,
+        player.id(),
+      );
+    }
+  }
+
+  /**
    * SovNation: a peace can't be broken, so no nuke leaves that would do real
    * harm to a country it holds with (the rule that breaks an alliance).
    */
@@ -325,26 +360,7 @@ export class NukeExecution implements Execution {
       if (this.nuke.type() !== UnitType.MIRVWarhead && !this.freeLaunch) {
         this.maybeBreakAlliances(precomputedBreakSet ?? undefined);
       }
-      if (this.mg.hasOwner(this.dst)) {
-        const target = this.mg.owner(this.dst);
-        if (!target.isPlayer()) {
-          // Ignore terra nullius
-        } else if (this.nukeType === UnitType.AtomBomb) {
-          this.mg.displayIncomingUnit(
-            this.nuke.id(),
-            "events_display.atom_bomb_inbound",
-            MessageType.NUKE_INBOUND,
-            target.id(),
-          );
-        } else if (this.nukeType === UnitType.HydrogenBomb) {
-          this.mg.displayIncomingUnit(
-            this.nuke.id(),
-            "events_display.hydrogen_bomb_inbound",
-            MessageType.HYDROGEN_BOMB_INBOUND,
-            target.id(),
-          );
-        }
-      }
+      this.warnThoseBelow(this.nuke);
 
       if (this.nukeType === UnitType.MIRV) {
         this.mg.recordMirvLaunch();

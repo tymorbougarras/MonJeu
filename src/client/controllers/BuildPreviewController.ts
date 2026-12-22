@@ -12,6 +12,7 @@ import {
   BuildableUnit,
   bulkCost,
   Cell,
+  maxBulkAmount,
   PlayerBuildableUnitType,
   Structures,
   UnitType,
@@ -44,8 +45,10 @@ import {
 import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
 import { GunZones } from "../GunZones";
+import { ownLandInBlast } from "../hud/Blast";
 import { isBulkBuyable } from "../hud/BuildCategories";
 import { buildRefusal, showRefusal } from "../hud/Refusal";
+import { airBases, freeHangars } from "../hud/Strikes";
 import {
   ConfirmGhostStructureEvent,
   MouseMoveEvent,
@@ -83,37 +86,6 @@ import {
   bridgePreview,
   mayBridgeTo,
 } from "./BridgePreview";
-
-/**
- * My own land and buildings within `radius` tiles of `target`. Wide blasts
- * are sampled (one tile in nine), so moving the cursor stays cheap.
- */
-export function ownLandInBlast(
-  game: GameView,
-  target: TileRef,
-  radius: number,
-): { tiles: number; buildings: number } {
-  const me = game.myPlayer();
-  if (me === null) return { tiles: 0, buildings: 0 };
-  const mine = me.smallID();
-  const step = radius > 40 ? 3 : 1;
-  const cx = game.x(target);
-  const cy = game.y(target);
-  const r2 = radius * radius;
-  let tiles = 0;
-  for (let dy = -radius; dy <= radius; dy += step) {
-    for (let dx = -radius; dx <= radius; dx += step) {
-      if (dx * dx + dy * dy > r2) continue;
-      if (!game.isValidCoord(cx + dx, cy + dy)) continue;
-      if (game.ownerID(game.ref(cx + dx, cy + dy)) === mine) tiles++;
-    }
-  }
-  if (tiles === 0) return { tiles: 0, buildings: 0 };
-  const buildings = me
-    .units(...Structures.types)
-    .filter((u) => game.euclideanDistSquared(u.tile(), target) <= r2).length;
-  return { tiles: tiles * step * step, buildings };
-}
 
 /** True for nuke types (AtomBomb, HydrogenBomb) and EMP missiles: ghost is preserved after placement so user can place multiple or keep selection (Enter/key confirm). */
 export function shouldPreserveGhostAfterBuild(unitType: UnitType): boolean {
@@ -1387,18 +1359,37 @@ export class BuildPreviewController implements Controller {
     return { placementTile, snapToPlacement: placementTile !== tileRef };
   }
 
+  /**
+   * How many of `u` a click orders, which is what the label prices: the
+   * quantity picked, as far as the gold, the loaded missiles and the hangars
+   * go. One in a held placement, which puts down one new structure.
+   */
+  private orderAmount(
+    u: BuildableUnit,
+    preventStacking = this.uiState.preventStacking,
+  ): number {
+    const asked = this.uiState.upgradeMultiplier || 1;
+    // SovNation: ships and new structures can be bought several at once too.
+    const bulk =
+      u.canUpgrade !== false || (isBulkBuyable(u.type) && !preventStacking);
+    if (asked === 1 || !bulk) return 1;
+    const me = this.game.myPlayer();
+    if (me === null) return asked;
+    let most = maxBulkAmount(u, me.gold());
+    if (u.type === UnitType.AtomBomb) {
+      most = Math.min(most, me.readyMissileCount());
+    } else if (u.type === UnitType.Bomber) {
+      most = Math.min(most, freeHangars(me, airBases(me)));
+    }
+    return Math.max(1, Math.min(asked, most));
+  }
+
   private resolveGhostAffordability(
     myPlayer: ReturnType<GameView["myPlayer"]>,
     u: BuildableUnit,
   ): { cost: number; multiplier: number; canAfford: boolean } {
     const isNuke = u.type === UnitType.AtomBomb;
-    // SovNation: ships and new structures can be bought several at once
-    // too, except in a held placement, which puts down one new structure.
-    const multiplier =
-      u.canUpgrade !== false ||
-      (isBulkBuyable(u.type) && !this.uiState.preventStacking)
-        ? (this.uiState.upgradeMultiplier ?? 1)
-        : 1;
+    const multiplier = this.orderAmount(u);
     const cost = bulkCost(u, multiplier);
     // Spectators and dead players only preview: nothing is affordable.
     if (!myPlayer?.isAlive()) {
@@ -1551,6 +1542,7 @@ export class BuildPreviewController implements Controller {
       tile = this.game.ref(position.x, position.y);
     }
     if (this.game.isImpassable && this.game.isImpassable(tile)) {
+      if (this.game.myPlayer()?.isAlive()) showRefusal({ key: "impassable" });
       if (endsPlacement) this.removeGhostStructure();
       return;
     }
@@ -1813,7 +1805,7 @@ export class BuildPreviewController implements Controller {
         new SendUpgradeStructureIntentEvent(
           unit.canUpgrade,
           unit.type,
-          this.uiState.upgradeMultiplier || 1,
+          this.orderAmount(unit, preventStacking),
         ),
       );
       if (endsPlacement || !this.keepsTool(unit.type)) {
@@ -1851,7 +1843,7 @@ export class BuildPreviewController implements Controller {
           unit.emp?.target ?? targetTile,
           rocketDirectionUp,
           isBulkBuyable(unitType)
-            ? this.uiState.upgradeMultiplier || 1
+            ? this.orderAmount(unit, preventStacking)
             : undefined,
           resolvedAllowBetrayal,
         ),
@@ -2159,10 +2151,8 @@ export class BuildPreviewController implements Controller {
   private resolveGhostRangeLevel(
     buildableUnit: BuildableUnit,
   ): number | undefined {
-    if (
-      buildableUnit.type !== UnitType.SAMLauncher &&
-      buildableUnit.type !== UnitType.CoastalBattery
-    ) {
+    const { type } = buildableUnit;
+    if (type !== UnitType.SAMLauncher && type !== UnitType.CoastalBattery) {
       return undefined;
     }
     if (buildableUnit.canUpgrade !== false) {
@@ -2170,7 +2160,7 @@ export class BuildPreviewController implements Controller {
       if (existing) {
         return existing.level() + 1;
       } else {
-        console.warn("Failed to find the building to upgrade");
+        console.warn(`Failed to find existing ${type} for upgrade`);
       }
     }
     return 1;
@@ -2232,7 +2222,9 @@ export function guardSelfNuke(
   tile: TileRef | undefined | null,
 ): BuildableUnit[] {
   const isBomb = (t: UnitType) =>
-    t === UnitType.AtomBomb || t === UnitType.HydrogenBomb;
+    t === UnitType.AtomBomb ||
+    t === UnitType.HydrogenBomb ||
+    t === UnitType.MIRV;
   if (tile === undefined || tile === null) return buildables;
   if (!buildables.some((u) => isBomb(u.type) && u.canBuild !== false)) {
     return buildables;

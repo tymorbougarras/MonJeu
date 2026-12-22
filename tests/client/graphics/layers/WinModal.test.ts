@@ -772,6 +772,7 @@ describe("WinModal share button", () => {
     isWin?: boolean;
     gameId?: string;
     resumedFromSave?: boolean;
+    gameType?: string;
   }) {
     modal = document.createElement("win-modal") as WinModal;
     modal.game = {
@@ -779,7 +780,10 @@ describe("WinModal share button", () => {
       myPlayer: () => null,
       resumedFromSave: () => opts?.resumedFromSave ?? false,
       config: () => ({
-        gameConfig: () => ({ rankedType: undefined }),
+        gameConfig: () => ({
+          rankedType: undefined,
+          gameType: opts?.gameType ?? "Public",
+        }),
       }),
     } as unknown as GameView;
     modal.isVisible = true;
@@ -797,6 +801,11 @@ describe("WinModal share button", () => {
       'button[data-win-action="share"]',
     );
     expect(shareButton).toBeNull();
+  });
+
+  it("hides the share button in a solo game: its link leads nowhere", async () => {
+    const el = await createModal({ gameType: "Singleplayer" });
+    expect(el.querySelector('button[data-win-action="share"]')).toBeNull();
   });
 
   it("renders a square share button with tooltip and aria-label matching row height", async () => {

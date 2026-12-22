@@ -10,6 +10,7 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import { isMercenary } from "@sovnation/engine-api/game/Influences";
 import { renderTroops } from "@sovnation/engine-lib/Format";
 import {
   frontSegment,
@@ -457,16 +458,15 @@ export class AttackExecution implements Execution {
   }
 
   /**
-   * Whether `other` fights on the same front as this attack: both along the
-   * whole border, or both single-front attacks whose fronts touch (the new
-   * front tile lies near the other attack's current front line).
-   */
-  /**
    * Whether an attack the target is making on us meets this one, so the two
    * cancel out. A landing from the sea meets nothing, and two fronts far
    * apart on the border don't meet either: each goes its own way.
+   * Mercenaries have no country behind them: whoever strikes meets them all.
    */
   private clashesWith(other: Attack): boolean {
+    if (isMercenary(this._owner.id()) || isMercenary(other.attacker().id())) {
+      return true;
+    }
     if (this.attack?.sourceTile() !== null || other.sourceTile() !== null) {
       return false;
     }
@@ -477,6 +477,11 @@ export class AttackExecution implements Execution {
     return this.sameFront(other);
   }
 
+  /**
+   * Whether `other` fights on the same front as this attack: both along the
+   * whole border, or both single-front attacks whose fronts touch (the new
+   * front tile lies near the other attack's current front line).
+   */
   private sameFront(other: Attack): boolean {
     const mine = this.attack?.frontTile() ?? null;
     const theirs = other.frontTile();
@@ -837,6 +842,7 @@ export class AttackExecution implements Execution {
         type: this._owner.type(),
         numTiles: this._owner.numTilesOwned(),
         elite: isGreatPower(this.mg, this._owner),
+        hired: isMercenary(this._owner.id()),
       },
       defender:
         defender === null
@@ -848,6 +854,7 @@ export class AttackExecution implements Execution {
               isTraitor: defender.isTraitor(),
               isDisconnectedTeammate:
                 defender.isDisconnected() && this._owner.isOnSameTeam(defender),
+              hired: isMercenary(defender.id()),
             },
       defenderHasDefensePost,
       ground: this.mg.config().groundAt(this.map, tile, this.mg.ticks()),

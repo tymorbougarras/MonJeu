@@ -1,3 +1,19 @@
+import { Platform } from "../Platform";
+import { getDefaultKeybinds, UserSettings } from "../UserSettings";
+import { formatKeyForDisplay } from "../Utils";
+
+/**
+ * The keys that move the army (G) and send it back to the borders (H), as the
+ * player has them: for the texts that name them.
+ */
+export function armyKeys(): { g: string; h: string } {
+  const bound = new UserSettings().keybinds(Platform.isMac);
+  const planned = getDefaultKeybinds(Platform.isMac);
+  const label = (action: "groundAttack" | "spreadArmy") =>
+    formatKeyForDisplay(bound[action] ?? planned[action]);
+  return { g: label("groundAttack"), h: label("spreadArmy") };
+}
+
 // The HUD control the Space now held went down on.
 let spaceDownOn: EventTarget | null = null;
 

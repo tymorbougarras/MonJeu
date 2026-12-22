@@ -222,8 +222,15 @@ export class AircraftCarrierExecution implements Execution {
     const here = carrier.tile();
     const dst = this.refuge ?? station;
     if (dst === null || dst === here) return;
-    // SovNation: no ice stops it, nor slows it down.
-    const result = this.pathfinder.next(here, dst, undefined, null, 1);
+    // SovNation: no ice stops it, nor slows it down. It keeps clear of the
+    // guns of foreign coasts, where the way round is short.
+    const result = this.pathfinder.next(
+      here,
+      dst,
+      undefined,
+      carrier.owner(),
+      1,
+    );
     if (result.status === PathStatus.NEXT) {
       breakTheWay(
         this.mg,
@@ -327,6 +334,7 @@ export class AircraftCarrierExecution implements Execution {
         hull >= this.orderedHull - ORDER_HULL_MARGIN;
       if (!held && ticks - this.lastOrder >= CARRIER_ORDER_GRACE_TICKS) {
         this.refuge = this.nearestRoadstead(carrier);
+        this.giveUpBarredStation(carrier);
       }
       return;
     }
@@ -367,6 +375,34 @@ export class AircraftCarrierExecution implements Execution {
     ) {
       this.refuge = null;
     }
+  }
+
+  /**
+   * Badly hit on a station under the guns of a coast, it waits for orders off
+   * its port once mended, like a warship, instead of going back for more.
+   */
+  private giveUpBarredStation(carrier: Unit) {
+    const owner = carrier.owner();
+    const station = carrier.warshipState().patrolTile;
+    if (
+      this.refuge === null ||
+      station === undefined ||
+      station === this.refuge ||
+      !underCoastalGuns(this.mg, owner, station) ||
+      underCoastalGuns(this.mg, owner, this.refuge)
+    ) {
+      return;
+    }
+    carrier.updateWarshipState({ patrolTile: this.refuge });
+    this.lastStation = this.refuge;
+    this.mg.displayMessage(
+      "events_display.carrier_driven_back",
+      MessageType.UNIT_DESTROYED,
+      owner.id(),
+      undefined,
+      undefined,
+      carrier.id(),
+    );
   }
 
   /** Tells people, once per visit, that it can reach their coast. */

@@ -43,7 +43,7 @@ import {
   ZoomEvent,
 } from "../src/client/InputHandler";
 import { Platform } from "../src/client/Platform";
-import { UIState } from "../src/client/UIState";
+import { armOrder, UIState } from "../src/client/UIState";
 import { KEYBINDS_KEY, UserSettings } from "../src/client/UserSettings";
 import { GameView, PlayerView, UnitView } from "../src/client/view";
 
@@ -577,6 +577,29 @@ describe("InputHandler AutoUpgrade", () => {
       beginTrackedPointer(149, 249);
 
       inputHandler["onPointerUp"](pointerEvent);
+
+      const emittedTypes = mockEmit.mock.calls.map(
+        (call) => call[0].constructor.name,
+      );
+      expect(emittedTypes).toContain("MouseUpEvent");
+      expect(emittedTypes).not.toContain("ContextMenuEvent");
+    });
+
+    test("should emit MouseUpEvent and not ContextMenuEvent when placing an order of the Operations board with left-click menu enabled", () => {
+      const mockEmit = vi.spyOn(eventBus, "emit");
+
+      inputHandler["userSettings"].leftClickOpensMenu = () => true;
+      armOrder(inputHandler["uiState"], "airlift");
+
+      beginTrackedPointer(149, 249);
+      inputHandler["onPointerUp"](
+        new PointerEvent("pointerup", {
+          button: 0,
+          clientX: 150,
+          clientY: 250,
+          pointerId: 1,
+        }),
+      );
 
       const emittedTypes = mockEmit.mock.calls.map(
         (call) => call[0].constructor.name,
@@ -1392,6 +1415,11 @@ describe("InputHandler AutoUpgrade", () => {
       window.dispatchEvent(new KeyboardEvent("keyup", { code: "Digit1" }));
       window.dispatchEvent(new KeyboardEvent("keyup", { code: "Digit1" }));
       expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.Farm);
+    });
+    test("0 alone takes nothing in hand", () => {
+      window.dispatchEvent(new KeyboardEvent("keyup", { code: "Digit0" }));
+      window.dispatchEvent(new KeyboardEvent("keyup", { code: "Numpad0" }));
+      expect(inputHandler["uiState"].ghostStructure).toBeNull();
     });
   });
 
@@ -4121,6 +4149,19 @@ describe("GhostStructure Hotkeys tapping/Scrolling", () => {
       }),
     );
     expect(inputHandler["uiState"].upgradeMultiplier).toBe(1);
+  });
+
+  test("wheel scroll stops at what the gold allows", () => {
+    uiState.ghostStructure = UnitType.City;
+    inputHandler.setBulkLimit(() => 2);
+    inputHandler["activeKeys"].add(
+      inputHandler["keybinds"].buildScrollModifier,
+    );
+
+    for (let i = 0; i < 5; i++) {
+      mockCanvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
+    }
+    expect(inputHandler["uiState"].upgradeMultiplier).toBe(2);
   });
 
   test("wheel scroll doesn't exceed MAX_UPGRADE_AMOUNT", () => {

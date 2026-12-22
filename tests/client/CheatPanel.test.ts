@@ -95,6 +95,13 @@ describe("the door", () => {
     expect(el.querySelectorAll("[role=tab]")).toHaveLength(TABS.length);
   });
 
+  test("a T then a Y still lower and raise the troops sent", () => {
+    makePanel();
+    expect(CHEAT_CODE.startsWith("tym")).toBe(true);
+    const events = type("tytyy");
+    expect(events.some((e) => e.defaultPrevented)).toBe(false);
+  });
+
   test("the code does nothing in a game with friends", async () => {
     makePanel({ gameType: GameType.Private });
     const events = type(CHEAT_CODE);
@@ -116,11 +123,11 @@ describe("the door", () => {
     expect(place.sent).toEqual([]);
   });
 
-  test("from its second letter on, the code stops reaching the hotkeys", () => {
+  test("from its third letter on, the code stops reaching the hotkeys", () => {
     makePanel();
     const events = type(CHEAT_CODE);
-    expect(events[0].defaultPrevented).toBe(false);
-    expect(events.slice(1).every((e) => e.defaultPrevented)).toBe(true);
+    expect(events.slice(0, 2).some((e) => e.defaultPrevented)).toBe(false);
+    expect(events.slice(2).every((e) => e.defaultPrevented)).toBe(true);
     // A typo starts over: nothing swallowed.
     expect(type("tx").some((e) => e.defaultPrevented)).toBe(false);
   });

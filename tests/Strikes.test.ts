@@ -1,5 +1,6 @@
 import {
   GameMapType,
+  MessageType,
   PlayerInfo,
   PlayerType,
   UnitType,
@@ -16,6 +17,7 @@ import {
   STRIKE_KNOCKOUT_TICKS,
   STRIKE_SHELTER_TICKS,
 } from "@sovnation/engine-lib/game/StrikeRules";
+import { WorldEventKind } from "@sovnation/engine-lib/game/WorldEvents";
 import { AircraftCarrierExecution } from "@sovnation/engine/execution/air/AircraftCarrierExecution";
 import { AirliftExecution } from "@sovnation/engine/execution/air/AirliftExecution";
 import { BomberExecution } from "@sovnation/engine/execution/air/BomberExecution";
@@ -34,6 +36,7 @@ import { TrainStationExecution } from "@sovnation/engine/execution/TrainStationE
 import { Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { answerPeace, offerPeace } from "@sovnation/engine/game/Peace";
 import type { PlayerImpl } from "@sovnation/engine/game/PlayerImpl";
+import { worldEvents } from "@sovnation/engine/game/WorldEventState";
 import { setup } from "./util/Setup";
 import { expectSnapshotRoundTrip } from "./util/Snapshot";
 import { executeTicks } from "./util/utils";
@@ -363,6 +366,27 @@ describe("strikes and landings", () => {
       expect(me.canBuild(UnitType.Bomber, airport.tile())).toBe(airport.tile());
     });
 
+    test("under volcanic ash they stay down, and their owner knows why", () => {
+      const [bomber] = buyBombers(1);
+      worldEvents(game).push({
+        id: 1,
+        kind: WorldEventKind.Volcano,
+        region: 0,
+        tile: city.tile(),
+        radius: 12,
+        warnAt: 0,
+        startAt: 0,
+        endAt: game.ticks() + 1000,
+      });
+      const said = vi.spyOn(game, "displayMessage");
+      game.addExecution(new BombRunExecution(me, city.tile()));
+      executeTicks(game, 3);
+      expect(bomber.targetTile()).toBeUndefined();
+      expect(said.mock.calls.map(([message]) => message)).toEqual([
+        "events_display.airlift_grounded",
+      ]);
+    });
+
     test("across an ocean it takes a carrier near the target", () => {
       acrossTheOcean();
       airport = me.buildUnit(UnitType.Airport, landNear(me, ...FREETOWN), {});
@@ -546,6 +570,22 @@ describe("strikes and landings", () => {
       expect(told.mock.calls.map((c) => c[0])).not.toContain(
         "events_display.attack_cancelled_retreat",
       );
+      // The silenced guns are a danger to their owner only.
+      const guns = told.mock.calls.filter((c) =>
+        c[0].startsWith("events_display.landing_guns_"),
+      );
+      expect(guns.map(([key, type, player]) => [key, type, player])).toEqual([
+        [
+          "events_display.landing_guns_silenced",
+          MessageType.CAPTURED_ENEMY_UNIT,
+          me.id(),
+        ],
+        [
+          "events_display.landing_guns_lost",
+          MessageType.NAVAL_INVASION_INBOUND,
+          them.id(),
+        ],
+      ]);
     });
 
     test("tells its owner once that the beach is taken, not once a boat", () => {
@@ -586,6 +626,29 @@ describe("strikes and landings", () => {
       expect(landingOf(me)?.tile).toBe(first);
       expect(said.mock.calls.map(([message]) => message)).toContain(
         "events_display.landing_under_way",
+      );
+    });
+
+    test("is over as soon as every boat is sunk, not when they were due", () => {
+      carrier(me, 2010, 600);
+      executeTicks(game, 2);
+      const goal = landNear(them, 2078, 616, (t) => game.isOceanShore(t));
+      const said = vi.spyOn(game, "displayMessage");
+      game.addExecution(new LandingExecution(me, goal, 900_000));
+      for (let i = 0; i < 900; i++) {
+        executeTicks(game, 1);
+        if (me.units(UnitType.TransportShip).length > 0) break;
+      }
+      executeTicks(game, 12);
+      const boats = me.units(UnitType.TransportShip);
+      expect(boats.length).toBeGreaterThanOrEqual(2);
+      const due = landingOf(me)!.until;
+      expect(due - game.ticks()).toBeGreaterThan(20);
+      for (const boat of boats) boat.delete(true, them);
+      executeTicks(game, 6);
+      expect(landingOf(me)).toBeNull();
+      expect(said.mock.calls.map(([message]) => message)).toContain(
+        "events_display.landing_repelled",
       );
     });
 

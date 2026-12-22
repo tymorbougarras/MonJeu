@@ -32,6 +32,7 @@ import {
 // Value import from the leaf module (not the ./render/gl barrel) so non-Vite
 // consumers don't pull in GPURenderer and its shaders — see note above.
 import { InfluenceFrames } from "./InfluenceFrames";
+import { HIRED } from "./render/gl/influence/convoy";
 import {
   EFFECT_PALETTE_BLOCKS,
   MAX_TRAIL_COLORS,
@@ -51,6 +52,7 @@ import {
   UT_MIRV_WARHEAD,
 } from "./render/types/UnitType";
 import type { GameView, PlayerView } from "./view";
+import { MERCENARY_GREY, MERCENARY_IRON, writeGreyArmy } from "./view/GreyArmy";
 
 // A human player counts as "small" (and glows) at or below this fraction of the
 // map; the glow is suppressed for a grace window after the game starts.
@@ -183,6 +185,7 @@ export class WebGLFrameBuilder {
 
   constructor(private readonly view: MapRenderer) {
     this.palette = new Float32Array(PALETTE_SIZE * 2 * 4);
+    writePaletteEntry(this.palette, HIRED, MERCENARY_GREY, MERCENARY_IRON);
     this.effectPalette = new Float32Array(
       PALETTE_SIZE * MAX_TRAIL_COLORS * EFFECT_PALETTE_BLOCKS * 4,
     );
@@ -489,7 +492,10 @@ export class WebGLFrameBuilder {
     const me = gameView.myPlayer();
     if (me === null) return at;
     for (const ship of me.units(...STEERED_SHIPS)) {
-      const to = ship.targetTile();
+      const to =
+        ship.type() === UnitType.TransportShip
+          ? ship.targetTile()
+          : ship.warshipState().patrolTile;
       at.push(gameView.x(ship.tile()), gameView.y(ship.tile()));
       if (to !== undefined) at.push(gameView.x(to), gameView.y(to));
     }
@@ -812,12 +818,16 @@ export class WebGLFrameBuilder {
       this.view.setPlayerSkin(smallID, skinUrl ? assetUrl(skinUrl) : null);
     }
 
-    writePatternEntry(
-      this.patternMeta,
-      this.patternData,
-      smallID,
-      p.cosmetics.pattern,
-    );
+    if (p.isMercenary()) {
+      writeGreyArmy(this.patternMeta, this.patternData, smallID);
+    } else {
+      writePatternEntry(
+        this.patternMeta,
+        this.patternData,
+        smallID,
+        p.cosmetics.pattern,
+      );
+    }
 
     return {
       ...p.static,

@@ -51,6 +51,7 @@ import { iceOpens } from "./effects/EffectsDirector";
 import type { CrossingNews } from "./effects/iceMarch";
 import type { SceneName } from "./effects/scenes";
 import type { GlobePose } from "./globe/GlobeMotion";
+import { Convoys } from "./influence/convoy";
 import { type Area, InfluenceBoard } from "./influence/InfluenceBoard";
 import { GLUnavailableError, initGL } from "./initGL";
 import type { ArmyTintState } from "./passes/ArmyTint";
@@ -87,7 +88,9 @@ import { PointLightPass } from "./passes/PointLightPass";
 import { RailroadPass } from "./passes/RailroadPass";
 import { RangeCirclePass } from "./passes/RangeCirclePass";
 import { RegionHighlightPass } from "./passes/RegionHighlightPass";
+import { RisingPass } from "./passes/RisingPass";
 import { SAMRadiusPass } from "./passes/SamRadiusPass";
+import { SealPass } from "./passes/SealPass";
 import { SelectionBoxPass } from "./passes/SelectionBoxPass";
 import { SkinAtlasArray } from "./passes/SkinAtlasArray";
 import { SkyPass } from "./passes/SkyPass";
@@ -207,9 +210,12 @@ export class GPURenderer {
   private worldEventPass: WorldEventPass;
   /** What the countries are under, and what it does to their land. */
   private influences: InfluenceBoard;
+  private readonly convoys: Convoys;
   private influencePass: InfluencePass;
   private bountyPass: BountyPass;
   private iceMarchPass: IceMarchPass;
+  private sealPass: SealPass;
+  private risingPass: RisingPass;
   private wonderPass: WonderPass;
   private skyPass: SkyPass;
   private tracesPass: TracesPass;
@@ -617,6 +623,13 @@ export class GPURenderer {
       ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
       me: () => this.localPlayerID,
     });
+    this.convoys = new Convoys(
+      {
+        isLand: (x, y) => this.isLand(x, y),
+        ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
+      },
+      mapW,
+    );
     this.influencePass = new InfluencePass(
       gl,
       this.res.tileTex,
@@ -639,6 +652,21 @@ export class GPURenderer {
       () => this.terrainPass.brokenIce.texture(),
       mapW,
     );
+    this.risingPass = new RisingPass(
+      gl,
+      this.res.tileTex,
+      this.paletteTex,
+      this.influences,
+    );
+    this.risingPass.setCalm(prefersReducedMotion());
+    this.sealPass = new SealPass(
+      gl,
+      this.terrainBytesTex,
+      mapW,
+      { isLand: (x, y) => this.isLand(x, y) },
+      this.influences,
+    );
+    this.sealPass.setCalm(prefersReducedMotion());
 
     // --- Spawn overlay (needs tileTex) ---
     this.spawnOverlayPass = new SpawnOverlayPass(
@@ -789,8 +817,8 @@ export class GPURenderer {
       this.settings,
       config,
     );
-    this.structurePass.setPower((country, tick) =>
-      this.influences.isOff(country, tick / 10),
+    this.structurePass.setUnder((country, tick) =>
+      this.influences.under(country, tick / 10),
     );
     this.structureLevelPass = new StructureLevelPass(
       gl,
@@ -1171,7 +1199,10 @@ export class GPURenderer {
     this.lastUnits = units;
     this.frameTick++;
     this.unitPass.setFrameTick(this.frameTick);
+    const { guests, landed } = this.convoys.at(gameTick);
+    this.unitPass.setGuests(guests);
     this.unitPass.updateUnits(units, gameTick);
+    if (landed.length > 0) this.effects.applyDeadUnits(landed);
     if (gameTick !== this.effectsTick) {
       this.effectsTick = gameTick;
       this.effects.tick(units, gameTick);
@@ -1184,6 +1215,7 @@ export class GPURenderer {
         units,
       );
       this.placesPass.tick(gameTick);
+      this.sealPass.tick(units, gameTick);
       this.globePass?.tick(units);
     }
     this.samRadiusPass.setTick(gameTick);
@@ -1284,7 +1316,9 @@ export class GPURenderer {
   setEffects(level: EffectLevel): void {
     this.effectLevel = level;
     this.influencePass.setCalm(prefersReducedMotion());
+    this.sealPass.setCalm(prefersReducedMotion());
     this.bountyPass.setCalm(prefersReducedMotion());
+    this.risingPass.setCalm(prefersReducedMotion());
     const moving = prefersReducedMotion() ? "least" : level;
     this.effects.setLevel(moving);
     this.skyPass.setLevel(moving);
@@ -1453,7 +1487,13 @@ export class GPURenderer {
   /** The influences under way, and those that have just ended. */
   setInfluences(influences: readonly InfluenceVisual[]): void {
     this.influences.set(influences);
-    this.effects.setInfluences(this.influences.all);
+    this.convoys.set(influences);
+    this.risingPass.update();
+    this.effects.setInfluences(this.influences.all, {
+      isLand: (x, y) => this.isLand(x, y),
+      ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
+    });
+    this.placesPass.setInfluences(this.influences.all);
     this.namePass.setBounties(
       new Set(
         influences
@@ -1627,6 +1667,8 @@ export class GPURenderer {
     this.effects.setLocalPlayer(id);
     this.influencePass.setLocalPlayer(id);
     this.bountyPass.setLocalPlayer(id);
+    this.sealPass.setLocalPlayer(id);
+    this.risingPass.setLocalPlayer(id);
     this.railroadPass.setLocalPlayer(id);
   }
 
@@ -2107,6 +2149,10 @@ export class GPURenderer {
     if (this.skinZoom === null) this.skyPass.drawShade(cam, this.screenZoom());
     this.regionHighlightPass.draw(cam);
     if (!this.altView) this.frontHoverPass.draw(cam);
+    if (!this.altView) {
+      const now = this.gameSeconds();
+      this.risingPass.draw(cam, this.screenZoom(), this.inView(), now);
+    }
     if (this.settings.passEnabled.borderStamp) this.borderStampPass.draw(cam);
     // What long wars leave on the ground, and on the border itself.
     if (this.skinZoom === null && !this.altView) {
@@ -2120,6 +2166,7 @@ export class GPURenderer {
     if (!this.altView) {
       const now = this.gameSeconds();
       this.bountyPass.draw(cam, this.screenZoom(), this.inView(), now);
+      this.sealPass.draw(cam, this.screenZoom(), this.inView(), now);
     }
   }
 
@@ -2131,8 +2178,13 @@ export class GPURenderer {
     if (pe.railroad) this.railroadPass.draw(cam, zoom);
     // Over the border line, which runs along the same shore tiles.
     if (!this.altView) {
-      const css = this.screenZoom();
-      this.gunWatersPass.draw(cam, css, css * displayDpr(), this.gameSeconds());
+      const tilePx = this.screenZoom();
+      this.gunWatersPass.draw(
+        cam,
+        tilePx / displayDpr(),
+        tilePx,
+        this.gameSeconds(),
+      );
       this.coastalWallPass.draw(cam);
     }
     this.placesPass.drawStanding(
@@ -2358,6 +2410,8 @@ export class GPURenderer {
     this.influencePass.dispose();
     this.bountyPass.dispose();
     this.iceMarchPass.dispose();
+    this.sealPass.dispose();
+    this.risingPass.dispose();
     this.influences.dispose();
     this.wonderPass.dispose();
     this.skyPass.dispose();

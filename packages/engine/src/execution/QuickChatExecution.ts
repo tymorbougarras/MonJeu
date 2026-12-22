@@ -64,7 +64,7 @@ export class QuickChatExecution implements Execution {
     );
 
     console.log(
-      `[QuickChat] ${this.sender.name} → ${this.recipient.displayName}: ${message}`,
+      `[QuickChat] ${this.sender.displayName()} → ${this.recipient.displayName()}: ${message}`,
     );
 
     this.active = false;
