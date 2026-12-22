@@ -1222,9 +1222,6 @@ export class WarshipExecution implements Execution {
       // A submerged submarine can't be targeted until it is revealed.
       if (type === UnitType.Submarine && !unit.isTargetable()) continue;
 
-      // SovNation: warships only fire at what they see across open water.
-      if (!hasWaterLineOfSight(mg, this.warship.tile(), unit.tile())) continue;
-
       // SovNation convoys: a transport sailing next to one of its owner's
       // warships is escorted; the escort must be sunk first.
       if (type === UnitType.TransportShip && isEscorted(mg, unit)) {
@@ -1300,15 +1297,18 @@ export class WarshipExecution implements Execution {
         if (theirs !== undefined && theirs <= distSquared) continue;
       }
 
+      // SovNation: warships only fire at what they see across open water. It
+      // costs the most to know, so it is asked last, of the best so far.
       if (
-        bestUnit === undefined ||
-        typePriority < bestTypePriority ||
-        (typePriority === bestTypePriority &&
-          (focus < bestFocus ||
-            (focus === bestFocus &&
-              (healthBucket < bestHealth ||
-                (healthBucket === bestHealth &&
-                  distSquared < bestDistSquared)))))
+        (bestUnit === undefined ||
+          typePriority < bestTypePriority ||
+          (typePriority === bestTypePriority &&
+            (focus < bestFocus ||
+              (focus === bestFocus &&
+                (healthBucket < bestHealth ||
+                  (healthBucket === bestHealth &&
+                    distSquared < bestDistSquared)))))) &&
+        hasWaterLineOfSight(mg, this.warship.tile(), unit.tile())
       ) {
         bestUnit = unit;
         bestTypePriority = typePriority;
