@@ -203,13 +203,13 @@
       "hydrogen_bomb": "Estropie un grand pays. Le souffle est immense : loin de vos propres terres.",
       "mirv": "Se sépare en dizaines de bombes sur tout le territoire d'un seul pays.",
       "missile_silo": "Lance vos bombes. À garder loin des frontières.",
-      "port": "Ses navires marchands rapportent de l'or : plus le trajet est long, plus il paie. Il en faut un aussi pour les navires de guerre.",
-      "sam_launcher": "Abat les bombes qui approchent. Une près de vos villes, une près de vos silos.",
-      "warship": "Chasse les navires ennemis, capture leurs navires marchands, arrête les débarquements et repère les sous-marins.",
-      "aircraft_carrier": "Le grand prédateur des mers. Ses 5 chasseurs coulent les navires de guerre hors de portée de leurs canons et abattent les avions ennemis qui approchent. Il répare vos navires de guerre autour de lui, empêche la capture de vos navires marchands et lance des ponts aériens. Il ne voit pas les sous-marins : donnez-lui une escorte.",
-      "airlift": "Transporte par avion une part de vos troupes, depuis votre aéroport ou porte-avions le plus proche, jusqu'à l'endroit cliqué.",
-      "airport": "Envoie des avions-cargos commercer avec tous les autres aéroports, ennemis compris, comme les ports avec leurs navires marchands. Les avions survolent tout ; seuls les chasseurs d'un porte-avions ennemi peuvent les abattre. Lance aussi des ponts aériens.",
-      "coastal_battery": "Fortifie la côte de sa zone (les débarquements y perdent la moitié de leurs troupes), bombarde les navires ennemis qui approchent et prélève un petit péage sur chaque navire étranger qui entre. Idéale sur un détroit ou un canal : ailleurs, les navires la contournent.",
+      "port": "Ses navires marchands rapportent de l'or : plus le trajet est long, plus il paie. Il en faut un aussi pour les navires de guerre. Trois navires de guerre ennemis au large le ferment.",
+      "sam_launcher": "Abat les bombes, les bombardiers et les avions de troupes qui approchent, un à la fois. Une près de vos villes, une près de vos silos.",
+      "warship": "Chasse les navires ennemis, capture leurs navires marchands, arrête les débarquements et repère les sous-marins. À trois devant un port ennemi, ils le ferment.",
+      "aircraft_carrier": "Le maître des mers, et le seul chemin vers un autre continent : vos bateaux et vos avions n'y débarquent que tout près de lui. Ses 5 chasseurs coulent les navires de guerre et capturent les avions marchands ennemis. Il répare vos navires autour de lui et abrite 3 bombardiers. À la moitié de sa coque, il ne sert plus et rentre réparer. Il ne voit pas les sous-marins : donnez-lui une escorte.",
+      "airlift": "Transporte par avion une part de vos troupes, depuis votre aéroport ou porte-avions le plus proche, jusqu'à l'endroit cliqué. Sur un autre continent, il faut un porte-avions tout près de cet endroit.",
+      "airport": "Ses avions marchands commercent avec tous les autres aéroports, ennemis compris ; seuls les chasseurs d'un porte-avions ennemi les arrêtent. Il abrite 2 bombardiers par niveau et envoie vos troupes par avion là où vous cliquez.",
+      "coastal_battery": "Fortifie la côte de sa zone (les débarquements y perdent la moitié de leurs troupes), bombarde les navires ennemis, les porte-avions même de loin, et empêche les bâtiments voisins de perdre un niveau sous les missiles. Elle prélève aussi un petit péage sur chaque navire étranger qui entre : idéale sur un détroit ou un canal.",
       "farm": "Nourrit vos troupes : elles se reforment plus vite. En plaine seulement. Chaque niveau rapporte un peu moins.",
       "fishery": "Rapporte de l'or chaque seconde. Sur votre côte en Norvège, au Pérou, au Japon et à Terre-Neuve.",
       "fleet_order": "Envoie une partie de votre flotte vers un point en mer, pour garder une côte ou mettre un pays sous pression. Les porte-avions emmènent leurs chasseurs.",
@@ -220,8 +220,9 @@
       "oil_well": "Rapporte de l'or chaque seconde. Uniquement dans le golfe Persique, au Texas, au Venezuela et au Nigeria.",
       "plantation": "Rapporte de l'or chaque seconde. Uniquement au Brésil, en Asie du Sud-Est et en Afrique de l'Ouest.",
       "rare_earth_mine": "Rapporte de l'or chaque seconde. Uniquement en Chine et en Mongolie.",
-      "submarine": "Un chasseur invisible. Il torpille les porte-avions (dégâts doublés), les navires de guerre et les barges de débarquement proches, et tire une bombe atomique, lente à recharger. Il n'apparaît que près des navires de guerre, ports et aéroports ennemis, ou juste après un tir, et plonge pour fuir les navires de guerre.",
-      "uranium_mine": "Rapporte de l'or chaque seconde. Uniquement au Kazakhstan, au Niger et en Australie-Méridionale."
+      "submarine": "Un chasseur invisible : il torpille les porte-avions, les navires de guerre et les barges proches, et deux ensemble coulent un porte-avions. Chaque minute, il peut aussi tirer 4 missiles sur une côte ennemie, que rien n'intercepte. Il fait surface pour tirer et plonge devant les navires de guerre.",
+      "uranium_mine": "Rapporte de l'or chaque seconde. Uniquement au Kazakhstan, au Niger et en Australie-Méridionale.",
+      "bomber": "Décolle d'un aéroport ou d'un porte-avions, bombarde le bâtiment cliqué et rentre se réarmer 45 secondes. Le bâtiment perd un niveau, ses voisins s'arrêtent un moment. Les antimissiles et les chasseurs l'abattent : envoyez-en plusieurs à la fois."
     },
     "not_enough_money": "Pas assez d'or",
     "upgrade_amount": "x{amount}",
@@ -1324,7 +1325,7 @@
       "defend": "Une terre est tenue par les soldats qui s'y trouvent. Attaquer coûte plus cher que défendre, et un poste de défense coûte bien plus encore à l'attaquant.",
       "g": "Maintenez {key} : vos soldats affluent vers le curseur, toujours plus nombreux. Visez ensuite un endroit et relâchez : ils y foncent, et attaquent s'il est à l'ennemi. Échap annule.",
       "h": "{key} renvoie tout le monde sur les frontières.",
-      "boat": "Pour une terre au-delà de la mer, cliquez dessus : des bateaux partent de la côte la plus proche. {key} fait de même sous le curseur."
+      "boat": "Pour une terre au-delà de la mer, cliquez dessus : des bateaux partent de la côte la plus proche. {key} fait de même sous le curseur. Un autre continent demande un porte-avions."
     },
     "gold": {
       "title": "L'or et les soldats",
@@ -1336,7 +1337,7 @@
     "build": {
       "title": "Que construire",
       "rule": "Deux touches : le menu, puis la ligne. {a} puis {b} prend une ville en main ; cliquez sur vos terres pour la poser.",
-      "late": "Sous-marins, porte-avions, aéroports et tout le nucléaire s'ouvrent à la minute {minute}, ou à la minute {uranium} si vous tenez une mine d'uranium."
+      "late": "Aéroports, bombardiers, sous-marins et tout le nucléaire s'ouvrent à la minute {minute}, ou à la minute {uranium} si vous tenez une mine d'uranium. Le porte-avions s'ouvre à la minute {carrier}."
     },
     "nations": {
       "title": "Les autres pays",
@@ -1345,17 +1346,27 @@
       "idle": "Après la minute {minute}, un pays qui ne grandit plus devient une proie. Rester immobile, c'est perdre."
     },
     "sea": {
-      "title": "Mer et air",
-      "triangle": "Le porte-avions bat le navire de guerre, le sous-marin bat le porte-avions, le navire de guerre bat le sous-marin.",
+      "title": "La mer",
+      "triangle": "Le porte-avions règne sur la mer : il faut deux sous-marins, ou une dizaine de navires de guerre, pour le couler. Les navires de guerre, eux, chassent les sous-marins.",
       "move": "Cliquez un navire, puis la mer, pour le déplacer. {key} sélectionne tous vos navires de guerre.",
-      "orders": "Le panneau Opérations envoie toute votre flotte à un endroit, ou transporte des soldats par avion depuis un aéroport ou un porte-avions."
+      "orders": "Le panneau Opérations commande toute la flotte, et lance tout ce qui suit.",
+      "continent": "Personne ne débarque sur un autre continent, en bateau ou en avion, sans un porte-avions près de cette côte. Une mer à l'intérieur de votre continent se traverse librement.",
+      "blockade": "{ships} navires de guerre devant un port ennemi le ferment : ses navires marchands restent à quai et la moitié de leur or vous revient. Contre un blocus, brisez la flotte ou commercez par avion."
+    },
+    "strikes": {
+      "title": "Débarquements, avions et missiles",
+      "landing": "Un débarquement demande un porte-avions : il s'approche, {boats} bateaux accostent pendant que ses avions font taire la côte, puis des renforts arrivent par les airs. Réduire sa coque de moitié arrête tout.",
+      "assault": "Un assaut aéroporté lâche des soldats depuis {planes} aéroports ou porte-avions au plus, tous ensemble. Tenez la zone de parachutage, sinon elle tombe.",
+      "missiles": "Les sous-marins tirent des missiles sur les côtes, et rien ne les arrête. Ce qu'ils touchent est hors service {seconds} secondes ; touché une deuxième fois, il perd un niveau.",
+      "bombers": "Les bombardiers font perdre un niveau à n'importe quel bâtiment, à {range} cases au plus de leur base. Une batterie antimissile arrête un avion, puis se recharge.",
+      "guard": "Pour garder une côte : des navires de guerre contre les sous-marins, une batterie côtière pour protéger les bâtiments, des antimissiles contre les avions."
     },
     "bombs": {
       "title": "Les bombes",
-      "silo": "Il faut un silo à missiles, ou un sous-marin en mer. Un silo met {seconds} secondes à se recharger.",
+      "silo": "Il faut un silo à missiles. Il met {seconds} secondes à se recharger.",
       "use": "Une bombe atomique ouvre une brèche : attaquez juste derrière. Une bombe à hydrogène estropie un grand pays.",
       "own": "Le souffle n'épargne personne, vous compris : un avertissement s'affiche si vos terres sont dedans.",
-      "sam": "Les batteries antimissiles les abattent. Placez-les près de vos villes avant la minute {minute}."
+      "sam": "Les batteries antimissiles les abattent, une à la fois : lancées ensemble, plusieurs bombes passent. Placez les vôtres près de vos villes avant la minute {minute}."
     },
     "keys": {
       "click": "Clic gauche",
@@ -2756,7 +2767,7 @@
     "warship": "Navire de guerre",
     "airlift": "Pont aérien",
     "army": "Armée",
-    "cargo_plane": "Avion-cargo",
+    "cargo_plane": "Avion marchand",
     "coastal_battery": "Batterie côtière",
     "fighter_jet": "Chasseur",
     "fishery": "Pêcherie",
@@ -2768,9 +2779,9 @@
     "oil_well": "Puits de pétrole",
     "plantation": "Plantation",
     "rare_earth_mine": "Mine de terres rares",
-    "submarine": "Sous-marin nucléaire",
+    "submarine": "Sous-marin",
     "trade_ship": "Navire marchand",
-    "transport_plane": "Avion de transport",
+    "transport_plane": "Avion de troupes",
     "uranium_mine": "Mine d'uranium",
     "bomber": "Bombardier",
     "cruise_missile": "Missile de croisière"
@@ -3567,7 +3578,8 @@
     "fishery": "Pêche",
     "rare_earth_mine": "Terres rares",
     "lumber_camp": "Bois",
-    "uranium_mine": "Uranium"
+    "uranium_mine": "Uranium",
+    "bomber": "Bombardier"
   },
   "refusal": {
     "truce": "Trêve : aucun pays attaquable avant {time}. Prenez les terres libres.",
@@ -3604,13 +3616,13 @@
     "farm": "Vos soldats reviennent {percent} % plus vite",
     "factory": "Des trains : de l'or à chaque ville et port de la ligne",
     "port": "Navires marchands : plus loin ils vont, plus ils rapportent",
-    "airport": "Avions-cargos, et ponts aériens pour vos troupes",
+    "airport": "Avions marchands, bombardiers et avions de troupes",
     "defense_post": "L'attaquant perd {times}× plus à {range} cases autour",
-    "sam_launcher": "Abat les bombes à {range} cases autour",
+    "sam_launcher": "Abat bombes et avions à {range} cases autour",
     "coastal_battery": "Tire sur les navires, divise les débarquements par 2",
     "warship": "Coule les navires, capture les marchands",
-    "aircraft_carrier": "5 chasseurs qui coulent les navires de loin",
-    "submarine": "Invisible, coule les porte-avions, porte 1 bombe A",
+    "aircraft_carrier": "La clé des autres continents, avec 5 chasseurs",
+    "submarine": "Invisible, coule les porte-avions, tire sur les côtes",
     "missile_silo": "Lance les bombes, 1 toutes les {seconds} s",
     "atom_bomb": "Rase tout à {radius} cases autour",
     "hydrogen_bomb": "Rase tout à {radius} cases autour",
@@ -3629,7 +3641,8 @@
       "lumber_camp": "Canada, Scandinavie, Congo",
       "uranium_mine": "Kazakhstan, Niger, Australie"
     },
-    "silo_wait": "Silo en recharge : prêt dans {seconds} s"
+    "silo_wait": "Silo en recharge : prêt dans {seconds} s",
+    "bomber": "Casse un bâtiment, jusqu'à {range} cases"
   },
   "start_card": {
     "title": "Où commencer ?",

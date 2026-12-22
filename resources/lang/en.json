@@ -246,9 +246,10 @@
     "resources": "Resources"
   },
   "build_fact": {
-    "aircraft_carrier": "5 fighters that sink warships from afar",
-    "airport": "Cargo planes and airlifts for your troops",
+    "aircraft_carrier": "The way to other continents, with 5 fighters",
+    "airport": "Cargo planes, bombers and troop planes",
     "atom_bomb": "Razes everything within {radius} tiles",
+    "bomber": "Breaks a building, up to {range} tiles away",
     "city": "+{troops} troops at most",
     "coastal_battery": "Fires on ships, halves enemy landings",
     "defense_post": "Attackers lose {times}× more within {range} tiles",
@@ -261,9 +262,9 @@
     "no_region_short": "None here",
     "port": "Trade ships: the farther they go, the more they pay",
     "resource": "+{gold} gold/min · {where}",
-    "sam_launcher": "Shoots down bombs within {range} tiles",
+    "sam_launcher": "Shoots down bombs and planes within {range} tiles",
     "silo_wait": "Silo reloading: ready in {seconds} s",
-    "submarine": "Invisible, sinks carriers, carries 1 atom bomb",
+    "submarine": "Invisible, sinks carriers, fires missiles at coasts",
     "warship": "Sinks ships, captures trade ships",
     "where": {
       "fishery": "Norway, Peru, Japan, Newfoundland",
@@ -281,12 +282,13 @@
     "airlift_armed": "Click where the troops should land. Esc to cancel.",
     "back": "Back",
     "desc": {
-      "aircraft_carrier": "The sea's apex predator. Its 5 fighters sink warships from beyond their guns' reach and shoot down enemy planes that come near. It repairs your warships around it, keeps your trade ships from being captured and launches airlifts. It can't see submarines: give it an escort.",
-      "airlift": "Fly a share of your troops from your nearest airport or carrier to the place you click.",
-      "airport": "Sends cargo planes trading with every other airport, enemies included, the way ports send trade ships. Planes fly over anything; only an enemy carrier's fighters can shoot them down. Also launches airlifts.",
+      "aircraft_carrier": "Rules the sea, and the only way to another continent: your boats and planes land there only close to it. Its 5 fighters sink warships and capture enemy cargo planes. It repairs your ships around it and holds 3 bombers. At half its hull it stops working and goes home for repairs. It can't see submarines: give it an escort.",
+      "airlift": "Fly a share of your troops from your nearest airport or carrier to the place you click. On another continent, a carrier must be close to that place.",
+      "airport": "Its cargo planes trade with every other airport, enemies included; only an enemy carrier's fighters can stop them. It holds 2 bombers per level and flies your troops where you click.",
       "atom_bomb": "Opens a hole in a border, a fleet or a city. Attack right behind it.",
+      "bomber": "Takes off from an airport or a carrier, bombs the building you click and comes home to rearm for 45 seconds. The building loses a level, those next to it stop working for a while. SAM launchers and fighters shoot it down: send several at once.",
       "city": "Room for more troops. Worth it when your army is full.",
-      "coastal_battery": "Walls the coast in its zone (landings lose half their troops), shells enemy ships that come close, and takes a small toll from every foreign ship that sails in. Best on a strait or a canal: elsewhere, ships go round.",
+      "coastal_battery": "Walls the coast in its zone (landings lose half their troops), shells enemy ships, carriers from afar, and keeps the buildings around it from losing a level to missiles. It also takes a small toll from every foreign ship that sails in: best on a strait or a canal.",
       "defense_post": "Holds a threatened border: attackers around it lose far more troops.",
       "factory": "Its trains pay at every city and port they stop at. Place it near them.",
       "farm": "Feeds your troops: faster troop growth. Plains only. Each level adds less.",
@@ -301,12 +303,12 @@
       "missile_silo": "Launches your bombs. Keep it far from the borders.",
       "oil_well": "Pays gold every second. Only in the Persian Gulf, Texas, Venezuela and Nigeria.",
       "plantation": "Pays gold every second. Only in Brazil, Southeast Asia and West Africa.",
-      "port": "Trade ships bring gold: the longer the trip, the more it pays. Also needed for ships of war.",
+      "port": "Trade ships bring gold: the longer the trip, the more it pays. Also needed for ships of war. Three enemy warships off it close it.",
       "rare_earth_mine": "Pays gold every second. Only in China and Mongolia.",
-      "sam_launcher": "Shoots down the bombs that come near. One by your cities, one by your silos.",
-      "submarine": "A hidden hunter. It torpedoes carriers (double damage), warships and landing boats close by, and fires one atom bomb with a slow reload. It shows only near enemy warships, ports and airports, or just after firing, and dives away from warships.",
+      "sam_launcher": "Shoots down the bombs, bombers and troop planes that come near, one at a time. One by your cities, one by your silos.",
+      "submarine": "A hidden hunter: it torpedoes carriers, warships and landing boats close by, and two together sink a carrier. Every minute it can also fire 4 missiles at an enemy coast, which nothing shoots down. It surfaces to fire and dives away from warships.",
       "uranium_mine": "Pays gold every second. Only in Kazakhstan, Niger and South Australia.",
-      "warship": "Hunts enemy ships, captures their trade ships, stops landings and finds submarines."
+      "warship": "Hunts enemy ships, captures their trade ships, stops landings and finds submarines. Three of them off an enemy port close it."
     },
     "endgame_locked": "Endgame unit: unlocks at {time} of play",
     "endgame_uranium": "({time} if you hold a uranium mine)",
@@ -1842,7 +1844,7 @@
     "action_reset_gfx": "Reset graphics",
     "army": {
       "attack": "A click on a country attacks it with the share set by the slider at the bottom. The troops closest to the click go first; clicking again brings more from nearby.",
-      "boat": "For land across the sea, click on it: boats leave from the nearest coast. {key} does the same at the cursor.",
+      "boat": "For land across the sea, click on it: boats leave from the nearest coast. {key} does the same at the cursor. Another continent takes a carrier.",
       "defend": "Land is held by the troops standing on it. Attacking costs more than defending, and a defence post makes it far worse for the attacker.",
       "g": "Hold {key}: your troops flow to the cursor, more and more of them. Then aim at a spot and let go: they dash there, and attack if it is an enemy's. Esc calls them off.",
       "h": "{key} sends everybody back to the borders.",
@@ -1851,13 +1853,13 @@
     },
     "bombs": {
       "own": "The blast spares nobody, you included: a warning shows when your own land is in it.",
-      "sam": "Anti-missile batteries shoot them down. Place them by your cities before minute {minute}.",
-      "silo": "You need a missile silo, or a submarine at sea. A silo takes {seconds} seconds to reload.",
+      "sam": "Anti-missile batteries shoot them down, one at a time: bombs sent together get through. Place yours by your cities before minute {minute}.",
+      "silo": "You need a missile silo. It takes {seconds} seconds to reload.",
       "title": "Bombs",
       "use": "An atom bomb opens a hole to rush into: attack right behind it. A hydrogen bomb cripples a big country."
     },
     "build": {
-      "late": "Submarines, carriers, airports and everything nuclear open at minute {minute}, or at minute {uranium} if you hold a uranium mine.",
+      "late": "Airports, bombers, submarines and everything nuclear open at minute {minute}, or at minute {uranium} if you hold a uranium mine. The carrier opens at minute {carrier}.",
       "rule": "Two keys: the menu, then the line. {a} then {b} takes a city in hand; click on your land to place it.",
       "title": "What to build"
     },
@@ -1910,10 +1912,12 @@
       "title": "The other countries"
     },
     "sea": {
+      "blockade": "{ships} warships off an enemy port close it: its trade ships stay at the quay, and half of their gold goes to you. Break such a fleet, or trade by plane.",
+      "continent": "Nobody lands on another continent, by boat or by plane, without a carrier close to that coast. A sea within your own continent is open to all.",
       "move": "Click a ship, then the sea, to move it. {key} selects all your warships.",
-      "orders": "The Operations panel sends your whole fleet to a spot, or flies troops anywhere from an airport or a carrier.",
-      "title": "Sea and air",
-      "triangle": "Carriers beat warships, submarines beat carriers, warships beat submarines."
+      "orders": "The Operations panel gives orders to the whole fleet, and starts everything below.",
+      "title": "The sea",
+      "triangle": "The carrier rules the sea: two submarines, or some ten warships, are what it takes to sink it. Warships hunt submarines."
     },
     "start": {
       "attack": "Attack the weakest one, and keep enough troops for the others. A bare border invites everybody.",
@@ -1922,6 +1926,14 @@
       "look": "Hover over your neighbours: the card in the bottom left corner gives their strength and their mood.",
       "spawn": "Choose where to start. The card at the bottom offers roomy places: far from everyone, you grow in peace.",
       "title": "Your first five minutes"
+    },
+    "strikes": {
+      "assault": "An airborne assault drops troops from up to {planes} airports or carriers at once. Hold the drop zone, or it falls.",
+      "bombers": "Bombers take a level off any building within {range} tiles of their base. One SAM launcher stops one plane, then reloads.",
+      "guard": "To guard a coast: warships against submarines, a coastal battery to shield the buildings, SAM launchers against planes.",
+      "landing": "A landing takes a carrier: it sails close, {boats} boats go in while its planes silence the coast, then fresh troops arrive by air. Hitting the carrier down to half its hull stops it all.",
+      "missiles": "Submarines fire missiles at coasts, and nothing stops them. What they hit is out of service for {seconds} seconds; hit again meanwhile, it loses a level.",
+      "title": "Landings, planes and missiles"
     },
     "trouble": {
       "title": "A problem?"
@@ -4229,6 +4241,7 @@
     "airlift": "Airlift",
     "airport": "Airport",
     "atom_bomb": "Atom",
+    "bomber": "Bomber",
     "city": "City",
     "coastal_battery": "Battery",
     "defense_post": "Post",
@@ -4281,7 +4294,7 @@
     "port": "Port",
     "rare_earth_mine": "Rare Earth Mine",
     "sam_launcher": "SAM Launcher",
-    "submarine": "Nuclear Submarine",
+    "submarine": "Submarine",
     "trade_ship": "Trade Ship",
     "transport_plane": "Transport Plane",
     "uranium_mine": "Uranium Mine",
