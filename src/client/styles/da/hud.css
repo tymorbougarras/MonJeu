@@ -2083,6 +2083,34 @@ body.in-game
   border-top: 0;
 }
 
+/* On a low window (a small laptop) the bar tightens, so that the card of what
+   is hovered, in the corner below, never covers its last category. */
+@media (min-width: 64rem) and (max-height: 820px) {
+  body.in-game .sov-dock {
+    gap: 2px;
+  }
+  body.in-game .sov-dock .unit-display-category {
+    height: 58px;
+    gap: 3px;
+  }
+}
+@media (min-width: 64rem) and (max-height: 700px) {
+  body.in-game .sov-dock {
+    padding: 6px 9px;
+  }
+  body.in-game .sov-dock .unit-display-category {
+    height: 48px;
+    gap: 2px;
+  }
+  body.in-game .sov-dock .unit-display-category of-icon {
+    width: 22px;
+    height: 22px;
+  }
+  body.in-game .sov-dock .unit-display-hotkey {
+    top: 3px;
+  }
+}
+
 /* An empty count says nothing: only what you have shows. */
 body.in-game unit-display [data-unit-count][data-empty] {
   display: none !important;

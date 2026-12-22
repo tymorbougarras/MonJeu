@@ -267,6 +267,8 @@ export function runawayLeaderToNuke(game: Game, player: Player): Player | null {
 /** Gold a nation keeps for what it saves up for, nukes at the runaway leader first (NationSavings). */
 export interface NukeFund {
   nukeFund(): Gold;
+  /** How much of it bombs for anyone but the leader leave alone. */
+  keptFromBombs(): Gold;
   spendNukeFund(cost: Gold): void;
 }
 
