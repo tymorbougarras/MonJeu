@@ -62,6 +62,9 @@ export const INSTANT_CONQUEST_TILES = 100;
  * still reinforce it rather than open a new front. */
 const FRONT_MERGE_DISTANCE = 12;
 
+/** How often the troops of an attack that crosses the ice are told (2 s). */
+const CROSSING_NEWS_TICKS = 20;
+
 export class AttackExecution implements Execution {
   private active: boolean = true;
   private toConquer = new FlatBinaryHeap();
@@ -84,6 +87,8 @@ export class AttackExecution implements Execution {
   private nbuf2: TileRef[] = [0, 0, 0, 0];
   /** The last tile taken: survivors stand there when the attack ends. */
   private lastTile: TileRef | null = null;
+  /** The banks it goes over the ice between, for the screens to show. */
+  private crossing: readonly [from: TileRef, to: TileRef] | null = null;
 
   constructor(
     private startTroops: number | null = null,
@@ -607,6 +612,54 @@ export class AttackExecution implements Execution {
   }
 
   tick(ticks: number) {
+    this.fight();
+    if (this.crossing !== null) this.followCrossing(ticks);
+  }
+
+  /** It takes its first land beyond the ice: shown until it no longer goes
+   *  that way. */
+  private showCrossing(from: TileRef, to: TileRef): void {
+    if (this.crossing !== null) return;
+    if (this.mg.footWays()?.across(from).includes(to) !== true) return;
+    this.crossing = [from, to];
+    this.tellCrossing(true);
+  }
+
+  private followCrossing(ticks: number): void {
+    const [from, to] = this.crossing!;
+    const open =
+      this.active &&
+      this.attack!.isActive() &&
+      this.map.crossings(from).includes(to);
+    if (open && ticks % CROSSING_NEWS_TICKS !== 0) return;
+    this.tellCrossing(open);
+    if (!open) this.crossing = null;
+  }
+
+  private tellCrossing(open: boolean): void {
+    const [from, to] = this.crossing!;
+    const attack = this.attack!;
+    let broke = false;
+    if (!open) {
+      const step = this.map.y(from) === this.map.y(to) ? 1 : this.map.width();
+      const last = Math.max(from, to);
+      for (let t = Math.min(from, to) + step; t < last; t += step) {
+        broke ||= this.mg.isBrokenIce(t);
+      }
+    }
+    this.mg.addUpdate({
+      type: GameUpdateType.IceCrossing,
+      attack: attack.id(),
+      owner: this.ownerSmallID,
+      from,
+      to,
+      troops: Math.floor(attack.troops()),
+      open,
+      broke,
+    });
+  }
+
+  private fight() {
     if (this.attack === null) {
       throw new Error("Attack not initialized");
     }
@@ -691,9 +744,12 @@ export class AttackExecution implements Execution {
         }
       }
       // Over a bridge: the other bank is a neighbor for as long as it is open.
-      onBorder ||= this.map
-        .frontsAcross(tileToConquer)
-        .some((near) => this.map.ownerID(near) === this.ownerSmallID);
+      const over = onBorder
+        ? undefined
+        : this.map
+            .frontsAcross(tileToConquer)
+            .find((near) => this.map.ownerID(near) === this.ownerSmallID);
+      onBorder ||= over !== undefined;
       if (this.map.ownerID(tileToConquer) !== this.targetSmallID || !onBorder) {
         continue;
       }
@@ -730,6 +786,7 @@ export class AttackExecution implements Execution {
         }
       }
       this._owner.conquer(tileToConquer);
+      if (over !== undefined) this.showCrossing(over, tileToConquer);
       this.lastTile = tileToConquer;
       this.handleDeadDefender();
     }
@@ -938,6 +995,7 @@ export class AttackExecution implements Execution {
       pullReinforcements: this.pullReinforcements,
       lastTile: this.lastTile,
       musterTile: this.musterTile,
+      crossing: this.crossing === null ? null : [...this.crossing],
     });
   }
 
@@ -982,6 +1040,7 @@ export class AttackExecution implements Execution {
     this.pullReinforcements = s.pullReinforcements ?? true;
     this.lastTile = s.lastTile ?? null;
     this.musterTile = s.musterTile ?? null;
+    this.crossing = s.crossing ?? null;
   }
 }
 
@@ -1013,6 +1072,8 @@ const AttackExecutionStateSchema = z.object({
   lastTile: zTile().nullable().optional(),
   // Optional: snapshots from before attacks chose where to gather have none.
   musterTile: zTile().nullable().optional(),
+  // Optional: snapshots from before armies walked over the ice have none.
+  crossing: z.tuple([zTile(), zTile()]).nullable().optional(),
 });
 type AttackExecutionState = z.infer<typeof AttackExecutionStateSchema>;
 
