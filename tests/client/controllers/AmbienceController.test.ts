@@ -1,10 +1,10 @@
 import { TerrainType, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { seasonAt, YEAR_TICKS } from "@sovnation/engine-lib/game/Seasons";
 import {
   AmbienceController,
   holdAmbience,
   type Sky,
 } from "../../../src/client/controllers/AmbienceController";
-import { YEAR } from "../../../src/client/render/gl/utils/Season";
 import type { Ear } from "../../../src/client/sound/Ear";
 import type { GameView } from "../../../src/client/view";
 import { listenIn } from "../../util/soundStubs";
@@ -22,7 +22,7 @@ describe("AmbienceController", () => {
   let left: number;
   let top: number;
   let terrain: TerrainType;
-  let seconds: number;
+  let ticks: number;
   let sky: ReturnType<Sky["skyInView"]>;
 
   const structure = (type: UnitType, distance: number, building = false) => ({
@@ -55,16 +55,19 @@ describe("AmbienceController", () => {
     left = 490;
     top = 88;
     terrain = TerrainType.Plains;
-    // The middle of July (render/gl/utils/Season.ts).
-    seconds = YEAR * 0.23;
+    // The middle of July.
+    ticks = YEAR_TICKS * 0.23;
     const game = {
       isValidCoord: (x: number, y: number) => x >= 0 && y >= 0,
       ref: (x: number, y: number) => y * 1000 + x,
+      x: (t: number) => t % 1000,
+      y: (t: number) => Math.floor(t / 1000),
       isWater: (t: number) => t % 1000 < left + coast,
+      isLand: (t: number) => t % 1000 >= left + coast,
       terrainType: () => terrain,
       nearbyUnits: () => nearby,
-      ticks: () => seconds * 10,
-      config: () => ({ resourceRegions: () => true }),
+      ticks: () => ticks,
+      config: () => ({ seasonAt }),
       width: () => 1000,
       height: () => 500,
     } as unknown as GameView;
@@ -148,11 +151,11 @@ describe("AmbienceController", () => {
   });
 
   it("follows the seasons", () => {
-    const january = YEAR * 0.7;
+    const january = YEAR_TICKS * 0.7;
     const loudest = () =>
       Object.entries(look()).sort((a, b) => b[1] - a[1])[0][0];
     // No bird sings over a frozen Europe, nor cicadas in a Greek winter.
-    seconds = january;
+    ticks = january;
     expect(loudest()).toBe("amb/cold");
     over(38, 22);
     expect(loudest()).toBe("amb/land");
@@ -161,7 +164,7 @@ describe("AmbienceController", () => {
     expect(loudest()).toBe("amb/jungle");
     over(-32, 20);
     expect(loudest()).toBe("amb/south");
-    seconds = YEAR * 0.23;
+    ticks = YEAR_TICKS * 0.23;
     expect(loudest()).toBe("amb/land");
   });
 

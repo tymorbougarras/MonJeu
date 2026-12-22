@@ -34,6 +34,7 @@ vi.mock("../../src/client/render/gl/Renderer", () => ({
     setPolarClimate() {}
     setWonders() {}
     setInfluences() {}
+    onLightning() {}
     setSeeAll(on: boolean) {
       stub.seeAll.push(on);
     }

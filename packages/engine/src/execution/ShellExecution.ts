@@ -1,5 +1,7 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
-import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { MessageType, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { renderTroops } from "@sovnation/engine-lib/Format";
+import { COASTAL_BATTERY_BOAT_LOSS } from "@sovnation/engine-lib/game/CoastalBattery";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
   zInt,
@@ -38,8 +40,8 @@ export class ShellExecution implements Execution {
     private ownerUnit: Unit,
     private target: Unit,
     /**
-     * SovNation: a fixed hit (a fighter's bomb, a submarine's torpedo)
-     * instead of the rolled shell damage.
+     * SovNation: a fixed hit (a fighter's bomb, a submarine's torpedo, a
+     * coastal battery's shell) instead of the rolled shell damage.
      */
     private damage?: number,
   ) {}
@@ -79,11 +81,18 @@ export class ShellExecution implements Execution {
         this.active = false;
         const targetType = this.target.type();
         const targetWasActive = this.target.isActive();
-        this.target.modifyHealth(
-          -this.effectOnTarget(),
-          this._owner,
-          this.ownerUnit,
-        );
+        if (
+          targetType === UnitType.TransportShip &&
+          this.ownerUnit.type() === UnitType.CoastalBattery
+        ) {
+          this.woundBoat();
+        } else {
+          this.target.modifyHealth(
+            -this.effectOnTarget(),
+            this._owner,
+            this.ownerUnit,
+          );
+        }
         // Award veterancy to the firing warship when this shell lands the
         // killing blow on an enemy warship or transport ship.
         if (
@@ -101,6 +110,30 @@ export class ShellExecution implements Execution {
         this.shell.move(result.node);
       }
     }
+  }
+
+  /**
+   * SovNation: a coastal battery's shell on a boat costs it part of its
+   * troops. A boat has no hull: any other hit sinks it with all hands.
+   */
+  private woundBoat(): void {
+    const boat = this.target;
+    const left = Math.floor(boat.troops() * (1 - COASTAL_BATTERY_BOAT_LOSS));
+    if (left < 1) {
+      boat.modifyHealth(-this.effectOnTarget(), this._owner, this.ownerUnit);
+      return;
+    }
+    const lost = boat.troops() - left;
+    boat.setTroops(left);
+    this.mg.displayMessage(
+      "events_display.boat_shelled",
+      MessageType.ATTACK_FAILED,
+      boat.owner().id(),
+      undefined,
+      { name: this._owner.displayName(), troops: renderTroops(lost) },
+      boat.id(),
+      this._owner.id(),
+    );
   }
 
   private effectOnTarget(): number {

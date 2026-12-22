@@ -103,13 +103,19 @@ export class GameView implements GameLike {
   private updatedTerrainTiles: TileRef[] = [];
   private nukeImpactTiles: TileRef[] = [];
   /**
-   * Active units grouped by owner smallID, built lazily at most once per
-   * tick. Keeps per-player unit queries (PlayerView.units) at O(own units)
-   * instead of O(all units) — the leaderboard asks for every player's units
-   * in one pass, which is O(players × units) without this.
+   * Active units by owner smallID, kept up to date as they come, go and
+   * change hands. Keeps per-player unit queries (PlayerView.units) at O(own
+   * units) instead of O(all units) — the leaderboard asks for every player's
+   * units in one pass, which is O(players × units) without this.
    */
-  private _unitsByOwner = new Map<number, UnitView[]>();
-  private _unitsByOwnerStale = true;
+  private readonly _unitsByOwner = new Map<number, Set<UnitView>>();
+  /** The same as lists, made when asked for and dropped at a change. */
+  private readonly _ownedLists = new Map<number, UnitView[]>();
+  /** What moved or changed in the last tick: most units never do. */
+  private readonly _touched: UnitView[] = [];
+  /** Those that leave a trail, and the bridges: a handful among thousands. */
+  private readonly _trailing = new Set<UnitView>();
+  private readonly _bridges = new Set<UnitView>();
 
   // ── FrameData accumulators (renderer-bound state) ─────────────────────
   private trailManager!: TrailManager;
@@ -153,6 +159,7 @@ export class GameView implements GameLike {
     move: (id, tile) => {
       const unit = this._units.get(id)!;
       unit.applyDerivedPosition(tile as TileRef);
+      this._touched.push(unit);
       this.unitGrid.updateUnitCell(unit);
     },
     rest: (id) => this._units.get(id)!.applyDerivedRest(),
@@ -268,10 +275,10 @@ export class GameView implements GameLike {
   }
 
   public update(gu: GameUpdateViewData) {
-    // Unit set/ownership changes below; rebuild the owner index on demand.
-    this._unitsByOwnerStale = true;
-
     this.toDelete.forEach((id) => {
+      const unit = this._units.get(id)!;
+      this._trailing.delete(unit);
+      this._bridges.delete(unit);
       this._units.delete(id);
       this._unitStates.delete(id);
     });
@@ -438,15 +445,13 @@ export class GameView implements GameLike {
       this._myPlayer ??= this.playerByClientID(this._myClientID);
     }
 
-    for (const unit of this._units.values()) {
+    for (const unit of this._touched) {
       unit._wasUpdated = false;
-      // Only trim when a move appended a position — slicing a ≤1-element
-      // array would allocate an identical array per unit per tick, and most
-      // units (structures) never move.
       if (unit.lastPos.length > 1) {
         unit.lastPos = unit.lastPos.slice(-1);
       }
     }
+    this._touched.length = 0;
     const unitUpdates = gu.packedUnitUpdates
       ? unpackUnitUpdates(gu.packedUnitUpdates, gu.packedMissileTimers)
       : (gu.updates[GameUpdateType.Unit] ?? []);
@@ -474,7 +479,13 @@ export class GameView implements GameLike {
         const hasMotionPlan = this.motion.hasGridPlan(update.id);
         const oldPos = unit.state.pos;
         const oldLastPos = unit.state.lastPos;
+        const owner = unit.state.ownerID;
+        const wasActive = unit.isActive();
         unit.update(update);
+        if (owner !== update.ownerID || wasActive !== unit.isActive()) {
+          this.disown(unit, owner);
+          this.own(unit);
+        }
         if (hasMotionPlan) {
           unit.state.pos = oldPos;
           unit.state.lastPos = oldLastPos;
@@ -485,8 +496,12 @@ export class GameView implements GameLike {
         this._units.set(update.id, unit);
         this._unitStates.set(update.id, unit.state);
         this.unitGrid.addUnit(unit);
+        this.own(unit);
+        if (TRAIL_TYPES.has(unit.type())) this._trailing.add(unit);
+        if (unit.type() === UnitType.MilitaryBridge) this._bridges.add(unit);
         if (isStructure) this._structuresDirty = true;
       }
+      this._touched.push(unit);
       if (!update.isActive) {
         this.unitGrid.removeUnit(unit);
       } else if (unit.tile() !== unit.lastTile()) {
@@ -517,14 +532,8 @@ export class GameView implements GameLike {
   private syncCrossings(): void {
     const open: UnitView[] = [];
     let key = "";
-    for (const unit of this._units.values()) {
-      if (
-        unit.type() !== UnitType.MilitaryBridge ||
-        !unit.isActive() ||
-        unit.isUnderConstruction()
-      ) {
-        continue;
-      }
+    for (const unit of this._bridges) {
+      if (!unit.isActive() || unit.isUnderConstruction()) continue;
       open.push(unit);
       key += `${unit.id()},`;
     }
@@ -560,10 +569,8 @@ export class GameView implements GameLike {
 
     // Trail update: walk active trail-type units and stamp/decay.
     this._trailIdsScratch.length = 0;
-    for (const u of this._units.values()) {
-      if (u.isActive() && TRAIL_TYPES.has(u.type())) {
-        this._trailIdsScratch.push(u.id());
-      }
+    for (const u of this._trailing) {
+      if (u.isActive()) this._trailIdsScratch.push(u.id());
     }
     this.trailManager.update(
       this._unitStates as Map<number, import("../render/types").UnitState>,
@@ -1037,25 +1044,31 @@ export class GameView implements GameLike {
   }
 
   /**
-   * Active units owned by the given player (smallID). The grouping is built
-   * lazily at most once per tick; the returned array must not be mutated.
+   * Active units owned by the given player (smallID); the returned array must
+   * not be mutated.
    */
   unitsOwnedBy(ownerSmallID: number): readonly UnitView[] {
-    if (this._unitsByOwnerStale) {
-      this._unitsByOwnerStale = false;
-      this._unitsByOwner.clear();
-      for (const u of this._units.values()) {
-        if (!u.isActive()) continue;
-        const sid = u.state.ownerID;
-        const arr = this._unitsByOwner.get(sid);
-        if (arr === undefined) {
-          this._unitsByOwner.set(sid, [u]);
-        } else {
-          arr.push(u);
-        }
-      }
+    let list = this._ownedLists.get(ownerSmallID);
+    if (list === undefined) {
+      list = [...(this._unitsByOwner.get(ownerSmallID) ?? [])];
+      this._ownedLists.set(ownerSmallID, list);
     }
-    return this._unitsByOwner.get(ownerSmallID) ?? [];
+    return list;
+  }
+
+  private own(unit: UnitView): void {
+    if (!unit.isActive()) return;
+    const owner = unit.state.ownerID;
+    const theirs = this._unitsByOwner.get(owner);
+    if (theirs === undefined) this._unitsByOwner.set(owner, new Set([unit]));
+    else theirs.add(unit);
+    this._ownedLists.delete(owner);
+  }
+
+  private disown(unit: UnitView, owner: number): void {
+    if (this._unitsByOwner.get(owner)?.delete(unit)) {
+      this._ownedLists.delete(owner);
+    }
   }
   unit(id: number): UnitView | undefined {
     return this._units.get(id);

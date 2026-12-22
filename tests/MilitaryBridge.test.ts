@@ -305,7 +305,7 @@ describe("an attack over a bridge", () => {
     expect(isOpen()).toBe(true);
   });
 
-  test("a coastal battery that stops boats does not stop it", async () => {
+  test("coastal batteries that bleed boats do nothing to it", async () => {
     await start(6);
     for (const y of [30, 48, 66]) {
       game.addExecution(
@@ -325,7 +325,8 @@ describe("an attack over a bridge", () => {
     build();
     attack(me, them, at(east()));
     executeTicks(game, 100);
-    expect(byBoat).toBeLessThan(10);
+    // 49 with no battery on that coast.
+    expect(byBoat).toBeLessThan(35);
     expect(landEast(me)).toBeGreaterThan(60);
   });
 });

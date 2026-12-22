@@ -10,9 +10,9 @@ precision highp int;
 // few shades to each kind of land, dithered into one another like a hand
 // painted map.
 //
-// Alpha: bit 7 is land, the rest is how cold the place is (0 never freezes,
-// 127 always does), for the snow and the ice that come and go. On water, bit
-// 6 is a river, and the cold has six bits.
+// Alpha: bit 7 is land, the rest is how white its peaks are (0 never, 127
+// always). On water, bit 6 is a river. What lies under snow or ice for armies
+// and ships is not painted: the season says it (season.glsl).
 
 uniform sampler2D uTerrain;  // alpha = kind and height (ColorUtils.ts)
 uniform sampler2D uLand;     // the land from space, in January
@@ -228,12 +228,6 @@ void main() {
         c = mix(c, WATER[kind * DEPTHS + depth], much);
       }
     }
-    // The ice's edge is laid round the pole, as on the ball of the Earth.
-    float lon = uv.x * 6.28318;
-    vec2 cap = vec2(cos(lon), sin(lon)) * (90.0 - away) * 11.4;
-    float cold = uEarth > 0.5
-      ? clamp((away - 52.0) / 30.0 + (cloud(cap * 0.03, 6) - 0.5) * 0.22 + shore * 0.06, 0.0, 1.0)
-      : 0.0;
     bool river = off < 3.0;
     for (int j = -5; j <= 5 && river; j++) {
       for (int i = -5; i <= 5; i++) {
@@ -243,7 +237,7 @@ void main() {
     }
     if (river) c = mix(SEA[4], SEA[6], 0.35 + 0.4 * step(0.5, dot_));
     c = mix(texelFetch(uTerrain, t, 0).rgb, c * uTint[0], uShare.y);
-    fragColor = vec4(c, (river ? 64.0 : 0.0) / 255.0 + floor(cold * 63.0 + 0.5) / 255.0);
+    fragColor = vec4(c, (river ? 64.0 : 0.0) / 255.0);
     return;
   }
 
@@ -352,16 +346,18 @@ void main() {
   int ground = tag == TAG_BEACH ? 1 : tag < TAG_LAND + 10.0 ? 2 : tag < TAG_LAND + 20.0 ? 3 : 4;
   vec3 plain = texelFetch(uTerrain, place, 0).rgb * (0.7 + 0.6 * clamp(light, 0.0, 1.0));
   c = mix(plain, c * uTint[ground], barred ? 1.0 : uShare.x);
-  float cold = barred ? 1.0 : 0.0;
+  float peak = barred ? 1.0 : 0.0;
   if (texelFetch(uBlasted, place, 0).r > 0.5) {
     // Where a bomb took everything, the scar stays.
     float ash = clamp(light * 0.7 + (cloud(at * 0.3, 16) - 0.5) * 0.5, 0.0, 1.0);
     c = mix(vec3(0.27, 0.235, 0.24), vec3(0.6, 0.545, 0.5), floor(ash * 5.0 + dot_) / 5.0);
   }
   if (uEarth > 0.5 && !barred) {
-    cold = (away - 26.0) / 52.0 + high / 6200.0 + (white ? 0.05 : -0.05);
-    cold += (cloud(at * 0.03, 17) - 0.5) * 0.05 + (dice(t, 18) - 0.5) * 0.03;
-    cold += 0.06 * (wide + fine);
+    peak = (away - 26.0) / 52.0 + high / 6200.0 + (white ? 0.05 : -0.05);
+    peak += (cloud(at * 0.03, 17) - 0.5) * 0.05 + (dice(t, 18) - 0.5) * 0.03;
+    peak += 0.06 * (wide + fine);
+    // Mountains only: the plains have the engine's own snow.
+    peak *= smoothstep(900.0, 1500.0, high);
   }
-  fragColor = vec4(c, (128.0 + floor(clamp(cold, 0.0, 1.0) * 125.0 + 0.5)) / 255.0);
+  fragColor = vec4(c, (128.0 + floor(clamp(peak, 0.0, 1.0) * 125.0 + 0.5)) / 255.0);
 }

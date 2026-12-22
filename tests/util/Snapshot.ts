@@ -148,6 +148,7 @@ const DERIVED_FIELDS = new Set<string>([
   "unitCountMemo",
   "unitsByTypeMemo",
   "borderNbuf",
+  "turnedShore", // what changed since the batteries' strips were last read
   "_structureVersion", // keys the rail preview memo; a restore just bumps it
   // RailNetworkImpl: the rail preview memo and the version that keys it
   "networkVersion",

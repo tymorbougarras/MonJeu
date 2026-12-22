@@ -1,39 +1,52 @@
-import { describe, expect, it } from "vitest";
 import {
-  isSnowy,
+  ALWAYS_SNOW,
+  SEASON_STEP,
   seasonAt,
-  winterAt,
-  YEAR,
-} from "../../../../src/client/render/gl/utils/Season";
+  YEAR_TICKS,
+} from "@sovnation/engine-lib/game/Seasons";
+import { seasonsAt } from "src/client/render/gl/utils/Season";
+import { describe, expect, it } from "vitest";
 
-describe("seasonAt", () => {
-  it("begins in spring and goes round the year", () => {
-    expect(seasonAt(0)).toBeGreaterThan(0.2);
-    expect(seasonAt(0)).toBeLessThan(0.45);
-    expect(seasonAt(YEAR / 4)).toBeCloseTo(seasonAt(0) + 0.25);
-    expect(seasonAt(YEAR)).toBeCloseTo(seasonAt(0));
-  });
-
-  it("stays within the year", () => {
-    for (let s = 0; s < 3 * YEAR; s += 37) {
-      expect(seasonAt(s)).toBeGreaterThanOrEqual(0);
-      expect(seasonAt(s)).toBeLessThan(1);
+describe("the seasons as they are drawn", () => {
+  it("never show less ice or snow than there is", () => {
+    for (let t = 0; t < 2 * YEAR_TICKS; t += 61.7) {
+      const drawn = seasonsAt(t);
+      const real = seasonAt(t);
+      for (const half of [0, 1] as const) {
+        expect(drawn.ice[half]).toBeGreaterThanOrEqual(real.ice[half]);
+        expect(drawn.snow[half]).toBeGreaterThanOrEqual(real.snow[half]);
+        // Nor much more: a step ahead when it comes, or behind when it goes.
+        const near = [t - SEASON_STEP, t, t + SEASON_STEP].map(
+          (at) => seasonAt(Math.max(0, at)).ice[half],
+        );
+        expect(drawn.ice[half]).toBeLessThanOrEqual(Math.max(...near));
+      }
     }
   });
-});
 
-describe("winter", () => {
-  it("comes in turn to each side of the Earth", () => {
-    expect(winterAt(0, 50)).toBeCloseTo(1);
-    expect(winterAt(0, -50)).toBeCloseTo(0);
-    expect(winterAt(0.5, 50)).toBeCloseTo(0);
-    expect(winterAt(0.5, -50)).toBeCloseTo(1);
+  it("come and go without a jump", () => {
+    let last = seasonsAt(0);
+    for (let t = 5; t < 2 * YEAR_TICKS; t += 5) {
+      const now = seasonsAt(t);
+      for (const half of [0, 1] as const) {
+        expect(Math.abs(now.ice[half] - last.ice[half])).toBeLessThan(1);
+        expect(Math.abs(now.snow[half] - last.snow[half])).toBeLessThan(1);
+      }
+      last = now;
+    }
   });
 
-  it("brings the snow down, and takes it back", () => {
-    expect(isSnowy(0, 60)).toBe(true);
-    expect(isSnowy(0.5, 60)).toBe(false);
-    expect(isSnowy(0, 40)).toBe(false);
-    expect(isSnowy(0.5, 80)).toBe(true);
+  it("begin in spring, the north thawed", () => {
+    const first = seasonsAt(0);
+    expect(first.year).toBeCloseTo(0.31);
+    expect(first.snow[0]).toBe(ALWAYS_SNOW);
+  });
+
+  it("stand still in a game without any", () => {
+    const { year, snow, ice, forever } = seasonsAt(null);
+    expect(year).toBe(0.4);
+    expect(snow).toEqual([ALWAYS_SNOW, ALWAYS_SNOW]);
+    expect(Math.max(...ice)).toBeLessThan(0);
+    expect(forever).toBeLessThan(0);
   });
 });

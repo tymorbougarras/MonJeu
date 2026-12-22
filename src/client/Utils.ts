@@ -350,6 +350,24 @@ export function renderPercent(points: number, digits = 0): string {
   return format.format(points / 100);
 }
 
+const decimalFormats = new Map<string, Intl.NumberFormat>();
+
+/** A number with so many digits after the point, as the player's language
+ *  writes it. */
+export function renderDecimal(value: number, digits: number): string {
+  const lang = document.documentElement.lang || "en";
+  const key = `${lang}${digits}`;
+  let format = decimalFormats.get(key);
+  if (format === undefined) {
+    format = new Intl.NumberFormat(lang, {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    });
+    decimalFormats.set(key, format);
+  }
+  return format.format(value);
+}
+
 export function formatPercentage(value: number): string {
   if (Number.isNaN(value)) return renderPercent(0);
   return renderPercent(value * 100, 1);
