@@ -1,3 +1,4 @@
+import { render } from "lit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import en from "../../resources/lang/en.json";
@@ -370,6 +371,16 @@ describe("user-setting tabs", () => {
       await bind(await keybindsTab(), "boatAttack", "KeyG");
       expect(refused).toHaveBeenCalledTimes(1);
       expect(new UserSettings().keybinds(false).boatAttack).toBe("KeyB");
+    });
+
+    // The toast that carries it has its icon and its ground, light or dark.
+    it("names the refused key as the game writes keys, with no icon of its own", async () => {
+      await bind(await keybindsTab(), "boatAttack", "KeyG");
+      const toast = document.createElement("div");
+      render(refused.mock.calls[0][0].detail.message, toast);
+      expect(toast.querySelector("kbd.da-key")?.textContent).toBe("G");
+      expect(toast.querySelector("svg")).toBeNull();
+      expect(toast.innerHTML).not.toMatch(/text-red-|white\//);
     });
   });
 

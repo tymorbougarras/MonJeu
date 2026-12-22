@@ -60,6 +60,18 @@ export function autoNotificationScale(
 const HUD_MIN_WIDTH = 1180;
 const HUD_MIN_HEIGHT = 600;
 
+/**
+ * Where the HUD's layouts switch, in its own pixels. The classes `hud-lt<n>`
+ * on <html> say so to the styles: a media query only knows the window, and an
+ * enlarged HUD would keep the layout of a window it no longer fits.
+ */
+export const HUD_ROOMS: readonly number[] = [1280, 1361, 1401, 1420, 1570];
+
+/** The `hud-lt<n>` classes of a HUD drawn at `scale` in a window this wide. */
+export function hudRoomClasses(width: number, scale: number): string[] {
+  return HUD_ROOMS.filter((n) => width / scale < n).map((n) => `hud-lt${n}`);
+}
+
 /** Rounded down, so the size found always fits. */
 function floorToStep(value: number): number {
   return Math.floor(value * 20 + 1e-9) / 20;
@@ -134,7 +146,12 @@ function apply(settings: UserSettings) {
       maxNotificationScale(scale, width),
     );
   }
-  const style = document.documentElement.style;
+  const root = document.documentElement;
+  const tight = hudRoomClasses(window.innerWidth, scale);
+  for (const n of HUD_ROOMS) {
+    root.classList.toggle(`hud-lt${n}`, tight.includes(`hud-lt${n}`));
+  }
+  const { style } = root;
   style.setProperty("--hud-scale", `${scale}`);
   style.setProperty("--hud-feed-scale", `${feedScale}`);
 }
