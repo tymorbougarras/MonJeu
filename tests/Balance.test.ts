@@ -48,12 +48,16 @@ describe("endgameOpensAtSeconds", () => {
     }) as unknown as PlayerLike;
 
   it("opens at minute 30, minute 20 with a working uranium mine", () => {
-    expect(endgameOpensAtSeconds(withMine(false))).toBe(30 * 60);
-    expect(endgameOpensAtSeconds(withMine(true))).toBe(20 * 60);
+    expect(endgameOpensAtSeconds(withMine(false), null)).toBe(30 * 60);
+    expect(endgameOpensAtSeconds(withMine(true), null)).toBe(20 * 60);
+    // Nobody reaches another continent without a carrier: it opens sooner.
+    const carrier = UnitType.AircraftCarrier;
+    expect(endgameOpensAtSeconds(withMine(false), carrier)).toBe(20 * 60);
+    expect(endgameOpensAtSeconds(withMine(true), carrier)).toBe(20 * 60);
   });
 
   it("never opens later because of uranium", () => {
-    expect(endgameOpensAtSeconds(withMine(true), 10, 20)).toBe(10 * 60);
+    expect(endgameOpensAtSeconds(withMine(true), null, 10, 20)).toBe(10 * 60);
   });
 });
 
@@ -80,7 +84,9 @@ describe("in a game", () => {
     expect(me.canBuild(UnitType.MissileSilo, game.ref(20, 20))).toBe(false);
     expect(me.canBuild(UnitType.City, game.ref(20, 20))).not.toBe(false);
     for (const type of ENDGAME_UNITS) {
-      expect(config.isEndgameLocked(type, me, 29 * 60)).toBe(true);
+      // The carrier opens at minute 20.
+      const early = type === UnitType.AircraftCarrier ? 19 : 29;
+      expect(config.isEndgameLocked(type, me, early * 60)).toBe(true);
       expect(config.isEndgameLocked(type, me, 30 * 60)).toBe(false);
     }
     expect(config.isEndgameLocked(UnitType.City, me, 0)).toBe(false);

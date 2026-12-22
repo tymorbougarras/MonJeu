@@ -7,7 +7,7 @@ import { repeat } from "lit/directives/repeat.js";
 import "../../components/OfIcon";
 import { Controller } from "../../Controller";
 import { GoToPlayerEvent } from "../../TransformHandler";
-import { translateText } from "../../Utils";
+import { renderPercent, translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
 
 interface Row {
@@ -125,13 +125,6 @@ export class SovRanking extends LitElement implements Controller {
       });
   }
 
-  private pct(v: number): string {
-    return v.toLocaleString(document.documentElement.lang || "en", {
-      minimumFractionDigits: v < 10 ? 1 : 0,
-      maximumFractionDigits: v < 10 ? 1 : 0,
-    });
-  }
-
   private go(r: Row) {
     if (r.player !== null) this.eventBus?.emit(new GoToPlayerEvent(r.player));
   }
@@ -156,7 +149,9 @@ export class SovRanking extends LitElement implements Controller {
             ></span>`
       }
       <span class="sov-rank-name">${r.name}</span>
-      <span class="sov-rank-pct da-num">${this.pct(r.pct)} %</span>
+      <span class="sov-rank-pct da-num"
+        >${renderPercent(r.pct, r.pct < 10 ? 1 : 0)}</span
+      >
     </button>`;
   }
 

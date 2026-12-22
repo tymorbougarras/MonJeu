@@ -49,6 +49,7 @@ import {
   formatKeyForDisplay,
   getTranslatedPlayerTeamLabel,
   renderDuration,
+  renderPercent,
   translateText,
 } from "../../Utils";
 import { GameView, PlayerView, UnitView } from "../../view";
@@ -1635,13 +1636,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
           </span>
           <span class="sov-hc-stat is-land">
             <of-icon name="land" size="14"></of-icon>
-            <b class="da-num"
-              >${share.toLocaleString(document.documentElement.lang || "en", {
-                minimumFractionDigits: share < 10 ? 1 : 0,
-                maximumFractionDigits: share < 10 ? 1 : 0,
-              })}
-              %</b
-            >
+            <b class="da-num">${renderPercent(share, share < 10 ? 1 : 0)}</b>
           </span>
         </div>
         <div class="sov-hc-bar" aria-hidden="true">

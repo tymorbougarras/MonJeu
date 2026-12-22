@@ -290,11 +290,16 @@ export class DoBoatAttackEvent implements GameEvent {
 }
 
 /**
- * SovNation G: pressed (down) or let go. While it is held, the army
- * follows the cursor (ClientGameRunner) and lights up (ArmyOrdersController).
+ * SovNation G: pressed (down) or let go. While it is held, the troops come
+ * to the cursor (ClientGameRunner), and a gauge says how many
+ * (ArmyOrdersController).
  */
 export class ArmyHoldEvent implements GameEvent {
-  constructor(public readonly down: boolean) {}
+  constructor(
+    public readonly down: boolean,
+    /** Called off (Esc, H): the troops go back to the borders. */
+    public readonly cancelled = false,
+  ) {}
 }
 
 /** SovNation H: spread the army evenly on all the borders. */
@@ -433,6 +438,8 @@ export class InputHandler {
   private keybindAndEvent: Array<[string, KeybindEntry]> = [];
   /** SovNation: G is held down. */
   private armyHeld = false;
+  /** The pointer that holds G's place, once "move the army" is armed. */
+  private armyPointer: number | null = null;
   private coordinateGridEnabled = false;
 
   private readonly PAN_SPEED = 5;
@@ -852,10 +859,7 @@ export class InputHandler {
       () => {
         this.activeKeys.clear();
         this.uiState.preventStacking = false;
-        if (this.armyHeld) {
-          this.armyHeld = false;
-          this.eventBus.emit(new ArmyHoldEvent(false));
-        }
+        this.letArmyGo();
         this.zoomKeysHeldBeforeControl.clear();
         this.shiftHeld = false;
         if (this.alternateView) {
@@ -1007,6 +1011,8 @@ export class InputHandler {
 
         if (e.code === "Escape") {
           e.preventDefault();
+          // G held: Escape calls the troops off, and nothing else.
+          if (this.letArmyGo(true)) return;
           let closedUI = false;
 
           // One Escape puts everything down: the unit in hand, an armed
@@ -1123,8 +1129,7 @@ export class InputHandler {
           this.armyHeld &&
           e.code === this.parseKeybind(this.keybinds.groundAttack).code
         ) {
-          this.armyHeld = false;
-          this.eventBus.emit(new ArmyHoldEvent(false));
+          this.letArmyGo();
         }
         const hold = this.parseKeybind(this.keybinds.preventStacking);
         // macOS can swallow H's keyup while Cmd is held. Reset on Cmd release
@@ -1234,6 +1239,23 @@ export class InputHandler {
     }
 
     if (event.button > 0) {
+      return;
+    }
+
+    // "Move the army" armed: the press on the map holds as key G does.
+    if (
+      this.uiState.marchArmed &&
+      !this.armyHeld &&
+      this.pointers.size === 0 &&
+      !this.gameView.inSpawnPhase()
+    ) {
+      event.preventDefault();
+      this.uiState.marchArmed = false;
+      this.eventBus.emit(new BuildBarChangedEvent());
+      this.eventBus.emit(new MouseMoveEvent(event.clientX, event.clientY));
+      this.armyPointer = event.pointerId;
+      this.armyHeld = true;
+      this.eventBus.emit(new ArmyHoldEvent(true));
       return;
     }
 
@@ -1373,7 +1395,20 @@ export class InputHandler {
     this.onPointerUp(event);
   };
 
+  /** G (or the press that stands for it) let go. False if it wasn't held. */
+  private letArmyGo(cancelled = false): boolean {
+    if (!this.armyHeld) return false;
+    this.armyHeld = false;
+    this.armyPointer = null;
+    this.eventBus.emit(new ArmyHoldEvent(false, cancelled));
+    return true;
+  }
+
   onPointerUp(event: PointerEvent) {
+    if (event.pointerId === this.armyPointer) {
+      this.letArmyGo(event.type === "pointercancel");
+      return;
+    }
     if (event.button === 1) {
       event.preventDefault();
       return;
@@ -1600,6 +1635,12 @@ export class InputHandler {
 
   private onPointerMove(event: PointerEvent) {
     this.clearReleasedModifiers(event);
+    if (event.pointerId === this.armyPointer) {
+      this.lastMouseX = event.clientX;
+      this.lastMouseY = event.clientY;
+      this.eventBus.emit(new MouseMoveEvent(event.clientX, event.clientY));
+      return;
+    }
     if (event.pointerType !== "touch") {
       this.lastMouseX = event.clientX;
       this.lastMouseY = event.clientY;

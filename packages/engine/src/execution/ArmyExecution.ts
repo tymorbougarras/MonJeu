@@ -1,5 +1,6 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { MessageType } from "@sovnation/engine-api/game/GameTypes";
+import { ArmyHold, ArmyHoldSchema } from "@sovnation/engine-api/Schemas";
 import {
   zFinite,
   zPlayerRef,
@@ -16,40 +17,49 @@ import type {
 } from "../snapshot/SnapshotContext";
 
 /**
- * SovNation "move the army" (key G): `troops` of the mass at rest, nearest
- * `targetTile` first, walk over the player's own land to it. Near a border,
- * or on a neighbour, it wraps the nearest stretch of border; on the sea, it
- * gathers on the nearest coast (see ArmyField). With `grab` (G pressed
- * over the army), only the patch of the army within `grab` tiles of
- * `targetTile` sets off. With `follow` (G held down), the army already
- * marching to the last G turns toward `targetTile` instead (`troops` 0:
- * nobody joins it). It never creates troops and never makes units.
+ * SovNation: orders to the army (game/ArmyField.ts). It never creates troops
+ * and never makes units.
+ *
+ * With `hold`, key G (game/ArmyPull.ts): "grab" when it is pressed (the
+ * troops flow to `targetTile`, more and more of them), "aim" when the cursor
+ * moves away (those absorbed follow), "drop" when it is let go (they run
+ * there, or attack) and "cancel" (they go back home).
+ *
+ * Without it, `troops` of the mass at rest, nearest `targetTile` first, walk
+ * over the player's own land to it and stay there: the nations' order.
  */
 export class ArmyExecution implements Execution {
   constructor(
     private owner_: Player,
     private targetTile: TileRef,
     private troops: number,
-    private follow = false,
-    private grab = 0,
-    private release = false,
+    private hold: ArmyHold | null = null,
   ) {}
 
   init(mg: Game, _ticks: number): void {
     const field = armyField(mg);
     if (field === null || !this.owner_.isAlive()) return;
     if (!mg.isValidRef(this.targetTile)) return;
-    if (!(this.troops >= 0) || this.owner_.troops() <= 0) return;
-    if (!this.follow && this.troops === 0) return;
-    const ok = field.orderMove(
-      this.owner_,
-      this.targetTile,
-      this.troops,
-      this.follow,
-      this.grab,
-      this.release,
-    );
-    if (!ok && !this.follow) {
+    if (this.owner_.troops() <= 0) return;
+    let ok = true;
+    switch (this.hold) {
+      case "grab":
+        ok = field.pull.grab(this.owner_, this.targetTile);
+        break;
+      case "aim":
+        field.pull.aim(this.owner_, this.targetTile);
+        break;
+      case "drop":
+        field.pull.drop(this.owner_, this.targetTile);
+        break;
+      case "cancel":
+        field.pull.cancel(this.owner_);
+        break;
+      default:
+        if (!(this.troops > 0)) return;
+        ok = field.orderMove(this.owner_, this.targetTile, this.troops);
+    }
+    if (!ok) {
       mg.displayMessage(
         "events_display.army_unreachable",
         MessageType.ATTACK_FAILED,
@@ -77,9 +87,7 @@ export class ArmyExecution implements Execution {
       owner: w.player(this.owner_),
       targetTile: this.targetTile,
       troops: this.troops,
-      follow: this.follow,
-      ...(this.grab > 0 ? { grab: this.grab } : {}),
-      ...(this.release ? { release: true } : {}),
+      ...(this.hold !== null ? { hold: this.hold } : {}),
     });
   }
 
@@ -87,9 +95,7 @@ export class ArmyExecution implements Execution {
     this.owner_ = r.player(s.owner);
     this.targetTile = s.targetTile;
     this.troops = s.troops;
-    this.follow = s.follow ?? false;
-    this.grab = s.grab ?? 0;
-    this.release = s.release ?? false;
+    this.hold = s.hold ?? null;
   }
 }
 
@@ -97,19 +103,27 @@ const ArmyStateSchema = z.object({
   owner: zPlayerRef(),
   targetTile: zTile(),
   troops: zFinite(),
-  follow: z.boolean().optional(),
-  grab: zFinite().optional(),
-  release: z.boolean().optional(),
+  hold: ArmyHoldSchema.optional(),
 });
 type ArmyState = z.infer<typeof ArmyStateSchema>;
 
+/** What versions 1 and 2 kept that still means something. */
+type OldArmyState = { owner: number; targetTile: number; troops: number };
+
 export const ArmyExecutionSnapshot = execSnapshotType({
   name: "Army",
-  version: 2,
+  version: 3,
   schema: ArmyStateSchema,
-  // Version 1 was a marching army unit; it comes back as the order alone.
   migrations: {
-    1: (d: { owner: number; targetTile: number; troops: number }) => ({
+    // Version 1 was a marching army unit; it comes back as the order alone.
+    1: (d: OldArmyState) => ({
+      owner: d.owner,
+      targetTile: d.targetTile,
+      troops: d.troops,
+    }),
+    // Version 2 had an older key G (a part of the army that followed the
+    // cursor): it comes back as a plain order.
+    2: (d: OldArmyState) => ({
       owner: d.owner,
       targetTile: d.targetTile,
       troops: d.troops,

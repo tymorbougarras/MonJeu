@@ -1,57 +1,107 @@
 /* What the army orders draw over the map (ArmyOrdersController, the army
- * thread's work), in the direction's colours: the G tags beside the cursor
- * and over the spot the troops walk to, the H banner, the odds on a front,
- * the order cursors. Behaviour unchanged; only the paint is the direction's.
+ * thread's work), in the direction's colours: the G gauge round the cursor,
+ * the H banner, the odds on a front, the order cursors. Only the paint is
+ * the direction's: what they do is the same in all three.
  */
 
-/* The troops a G is moving: a small pill beside the cursor while G holds
-   them, then over the spot they walk to, with the time left. */
-.sov-army-orders {
+/* G held: a ring round the cursor fills with the share of the army that
+   came, and a small card beside it says how much that is and what letting
+   go will do. Nothing else of G is drawn over the map. */
+.sov-army-gauge {
   position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 2;
-  overflow: hidden;
-}
-.sov-army-orders .sao-tag {
-  position: absolute;
   left: 0;
   top: 0;
-  padding: 5px 11px;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s var(--da-ease);
+  will-change: transform;
+  --sag: var(--da-acc);
+}
+.sov-army-gauge.sag-on {
+  opacity: 1;
+  transition-duration: 0.08s;
+}
+.sov-army-gauge[data-kind="good"] {
+  --sag: var(--da-good);
+}
+.sov-army-gauge[data-kind="bad"] {
+  --sag: var(--da-bad);
+}
+.sov-army-gauge .sag-ring {
+  position: absolute;
+  left: -32px;
+  top: -32px;
+  width: 64px;
+  height: 64px;
+  transition: transform 0.2s var(--da-ease);
+}
+/* The ring closes on the spot when let go, and opens out when called off. */
+.sov-army-gauge.sag-drop .sag-ring {
+  transform: scale(0.45);
+}
+.sov-army-gauge.sag-cancel .sag-ring {
+  transform: scale(1.3);
+}
+.sov-army-gauge circle {
+  fill: none;
+  transform: rotate(-90deg);
+}
+.sov-army-gauge .sag-back {
+  stroke: rgb(255 255 255 / 0.55);
+  stroke-width: 7;
+}
+.sov-army-gauge .sag-fill {
+  stroke: var(--sag);
+  stroke-width: 4;
+  transition: stroke 0.15s linear;
+}
+.sov-army-gauge .sag-card {
+  position: absolute;
+  left: 38px;
+  top: 0;
+  display: grid;
+  gap: 4px;
+  padding: 8px 13px 9px;
   border-radius: var(--da-radius-ctl);
   background: var(--da-surface-color);
   box-shadow:
     inset 0 0 0 1px var(--da-line),
     0 4px 14px rgb(0 0 0 / 0.18);
   color: var(--da-ink);
-  font: 700 15px/1 var(--da-font-num);
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  will-change: transform, opacity;
+  transform: translateY(-50%);
 }
-/* Let go: a small tip points at the spot the troops walk to. */
-.sov-army-orders .sao-tag::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: -5px;
-  width: 8px;
-  height: 8px;
-  margin-left: -4px;
-  background: var(--da-surface-color);
-  box-shadow: 1px 1px 0 var(--da-line);
-  transform: rotate(45deg);
+.sov-army-gauge.sag-left .sag-card {
+  left: auto;
+  right: 38px;
 }
-.sov-army-orders .sao-tag.sao-held {
-  box-shadow:
-    inset 0 0 0 2px var(--da-acc),
-    0 4px 14px rgb(0 0 0 / 0.18);
+.sov-army-gauge .sag-label {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 600 13px/1.2 var(--da-font);
+  color: var(--da-sub);
 }
-.sov-army-orders .sao-tag.sao-held::after {
+.sov-army-gauge .sag-share {
+  font: 700 18px/1 var(--da-font-num);
+  font-variant-numeric: tabular-nums;
+}
+.sov-army-gauge .sag-odds {
+  font: 700 14px/1.1 var(--da-font-num);
+  font-variant-numeric: tabular-nums;
+  color: var(--sag);
+}
+.sov-army-gauge .sag-odds:empty {
   display: none;
 }
-/* While G holds a part of the army, the cursor carries its tag: the card
-   of whatever lies under the cursor would sit on it, and in the way. */
+:root.reduce-motion .sov-army-gauge .sag-ring {
+  transition: none;
+  transform: none;
+}
+
+/* While G is held the gauge says what matters: the card of whatever lies
+   under the cursor would only be in the way. */
 body.in-game.sov-army-hold player-info-overlay :is(.sov-hover-card, .sov-hc) {
   display: none !important;
 }

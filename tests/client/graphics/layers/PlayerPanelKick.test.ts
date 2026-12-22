@@ -133,6 +133,20 @@ describe("PlayerPanel - kick player moderation", () => {
     expect(renderedLabels()).toContain("player_panel.moderation");
   });
 
+  test("no moderation on a nation: only a person can be kicked", () => {
+    const my = { isLobbyCreator: () => true } as unknown as PlayerView;
+    const nation = {
+      id: () => 3,
+      displayName: () => "Germany",
+      type: () => PlayerType.Nation,
+      clientID: () => null,
+    } as unknown as PlayerView;
+
+    mockActionButton.mockClear();
+    (panel as any).renderModeration(my, nation, true);
+    expect(mockActionButton).not.toHaveBeenCalled();
+  });
+
   test("opens moderation modal and hides after a kick", () => {
     const other = {
       id: () => 2,

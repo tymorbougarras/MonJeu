@@ -347,7 +347,7 @@ describe("living army", () => {
     expect(field.field(me).orders).toHaveLength(0);
   });
 
-  test("G takes the troops nearest the target first", () => {
+  test("an order to move takes the troops nearest the target first", () => {
     const f = field.field(me);
     const total = f.total();
     f.rest.clear();
@@ -357,44 +357,6 @@ describe("living army", () => {
     run(FIELD_STEP);
     // The far half did not move; the near one walks.
     expect(massNear(me, 28, 28, 0)).toBeCloseTo(total / 2, 0);
-  });
-
-  test("G held: the army following the cursor turns", () => {
-    parkAt(me, 28, 28);
-    game.addExecution(new ArmyExecution(me, game.ref(100, 28), me.troops()));
-    run(FIELD_STEP * 3);
-    const f = field.field(me);
-    expect(f.orders).toHaveLength(1);
-    const id = f.orders[0].id;
-    // G held: the same army turns south, no new order lifts more troops.
-    game.addExecution(
-      new ArmyExecution(me, game.ref(60, 90), me.troops(), true),
-    );
-    run(1);
-    expect(f.orders).toHaveLength(1);
-    expect(f.orders[0].id).toBe(id);
-    run(600);
-    expect(massNear(me, 60, 90, 2)).toBeGreaterThan(me.troops() * 0.95);
-  });
-
-  test("G held from a spot few troops reach: the army following it fills up to the share", () => {
-    parkAt(me, 28, 28);
-    // The first spot only got a handful (a small share), then the cursor
-    // moves on with the whole army asked for.
-    game.addExecution(new ArmyExecution(me, game.ref(100, 28), 5_000));
-    run(1);
-    const f = field.field(me);
-    expect(f.orders).toHaveLength(1);
-    game.addExecution(
-      new ArmyExecution(me, game.ref(60, 90), me.troops(), true),
-    );
-    run(1);
-    expect(f.orders).toHaveLength(1);
-    let carried = 0;
-    for (const v of f.orders[0].carried.values()) carried += v;
-    expect(carried).toBeGreaterThan(me.troops() * 0.95);
-    run(600);
-    expect(massNear(me, 60, 90, 2)).toBeGreaterThan(me.troops() * 0.95);
   });
 
   test("the army reads against the troops it has now, with a floor", () => {
@@ -450,72 +412,6 @@ describe("living army", () => {
       (c, k) => c === cellAt(60, 60) && packed.owners[k] === me.smallID(),
     );
     expect(packed.values[i]).toBe(255);
-  });
-
-  test("G grabs the part of the army under the cursor; held, it follows; let go, it settles", () => {
-    const f = field.field(me);
-    parkAt(me, 28, 28);
-    const total = f.total();
-    // Half of it far away, in another corner.
-    f.rest.set(cellAt(28, 28), total / 2);
-    f.rest.set(cellAt(100, 100), total / 2);
-    // G pressed over the first half (radius 16 tiles), still held.
-    game.addExecution(
-      new ArmyExecution(me, game.ref(30, 30), total, false, 16),
-    );
-    run(1);
-    expect(f.orders).toHaveLength(1);
-    let carried = 0;
-    for (const v of f.orders[0].carried.values()) carried += v;
-    expect(carried).toBeCloseTo(total / 2, 0);
-    expect(massNear(me, 100, 100, 0)).toBeGreaterThanOrEqual(total / 2 - 1);
-    // Held still: it stays one block in the order, under the cursor.
-    run(100);
-    const moves = () => f.orders.filter((o) => o.kind === OrderKind.Move);
-    expect(moves()).toHaveLength(1);
-    expect(moves()[0].hold).toBe(true);
-    // The cursor moves: only the part grabbed follows (troops 0: nobody joins).
-    game.addExecution(new ArmyExecution(me, game.ref(70, 60), 0, true));
-    run(300);
-    expect(massNear(me, 70, 60, 1)).toBeGreaterThan(total * 0.45);
-    expect(moves()).toHaveLength(1);
-    carried = 0;
-    for (const v of moves()[0].carried.values()) carried += v;
-    expect(carried).toBeCloseTo(total / 2, 0);
-    // Let go: it settles there, and stays (the guard takes the other half
-    // to the border, not this one).
-    game.addExecution(
-      new ArmyExecution(me, game.ref(70, 60), 0, true, 0, true),
-    );
-    run(50);
-    expect(moves()).toHaveLength(0);
-    run(1000);
-    expect(massNear(me, 70, 60, 1)).toBeGreaterThan(total * 0.45);
-    expect(massNear(me, 100, 100, 1)).toBeLessThan(total * 0.05);
-    expect(f.total()).toBeCloseTo(me.troops(), 0);
-  });
-
-  test("G held on the border: the part grabbed follows the cursor inward, not along the border", () => {
-    const f = field.field(me);
-    parkAt(me, 116, 70);
-    const total = f.total();
-    // Grabbed on the enemy border, then dragged one cell inland: still
-    // within BORDER_SNAP of that border, yet it must leave it.
-    game.addExecution(
-      new ArmyExecution(me, game.ref(117, 70), total, false, 23),
-    );
-    run(FIELD_STEP);
-    game.addExecution(new ArmyExecution(me, game.ref(106, 72), 0, true));
-    run(100);
-    expect(massNear(me, 106, 72, 0)).toBeGreaterThan(total * 0.9);
-    expect(f.orders.filter((o) => o.kind === OrderKind.Move)).toHaveLength(1);
-    // Let go there, near the border but not on it: it stays where dropped.
-    game.addExecution(
-      new ArmyExecution(me, game.ref(106, 72), 0, true, 0, true),
-    );
-    run(300);
-    expect(f.orders.filter((o) => o.kind === OrderKind.Move)).toHaveLength(0);
-    expect(massNear(me, 106, 72, 1)).toBeGreaterThan(total * 0.9);
   });
 
   test("at home, terrain slows the army but never makes it crawl", () => {
@@ -594,27 +490,6 @@ describe("living army", () => {
     // go evenly by land, which softens it a little).
     expect(avg(facing) / avg(wild)).toBeGreaterThan(1.7);
     expect(avg(facing) / avg(wild)).toBeLessThan(2.05);
-  });
-
-  test("H cancels G: a part grabbed and held is let go and runs to the border", () => {
-    parkAt(me, 28, 28);
-    const f = field.field(me);
-    const total = f.total();
-    game.addExecution(
-      new ArmyExecution(me, game.ref(70, 70), total, false, 16),
-    );
-    run(50);
-    expect(f.orders.some((o) => o.hold)).toBe(true);
-    game.addExecution(new BorderGarrisonExecution(me, me.troops()));
-    run(1);
-    expect(f.orders.some((o) => o.kind === OrderKind.Move)).toBe(false);
-    // A follow sent after H (the cursor still moving) finds nothing to move.
-    game.addExecution(new ArmyExecution(me, game.ref(60, 60), 0, true));
-    run(2000);
-    expect(f.orders).toHaveLength(0);
-    expect(massNear(me, 60, 60, 2)).toBeLessThan(total * 0.01);
-    expect(massNear(me, 70, 70, 2)).toBeLessThan(total * 0.01);
-    expect(f.total()).toBeCloseTo(me.troops(), 0);
   });
 
   test("H meets an attack under way where it hits, with as many troops as it has", () => {

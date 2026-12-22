@@ -426,6 +426,11 @@ export class WebGLFrameBuilder {
         u.values,
       );
     }
+    for (const u of gameView.updatesSinceLastTick()?.[
+      GameUpdateType.ArmyPull
+    ] ?? []) {
+      this.view.applyArmyPull(u);
+    }
     this.view.armyTick(gameView.ticks());
   }
 

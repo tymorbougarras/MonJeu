@@ -84,7 +84,8 @@ export interface PlayerState {
   betrayals: number;
   /** Continents a person has land on, one bit each (undefined for others). */
   continents?: number;
-  landing?: LandingStatus | null;
+  /** The landing a person has under way, if any. */
+  landing: LandingStatus | null;
   hasSpawned: boolean;
   /** TileRef the player picked as their spawn (undefined if not yet spawned). */
   spawnTile?: number;

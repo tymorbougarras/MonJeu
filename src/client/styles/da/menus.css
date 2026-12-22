@@ -257,11 +257,16 @@ button.sn-obtn-ghost {
 
 /* ------------------------------------------------ settings and toggles */
 
-/* <setting-toggle> / <setting-select> rows. */
-setting-toggle > div,
+/* <setting-toggle> / <setting-select> rows, and the graphics presets. */
+setting-toggle > label,
 setting-select > div,
 setting-slider > div,
-setting-keybind > div {
+setting-color > div,
+setting-keybind > div,
+.graphics-preset-card,
+graphics-preset-tools > :is(div, button),
+#graphics-reset,
+[data-open-graphics-panel] {
   border-radius: var(--da-radius-md) !important;
   background: var(--da-ctl-bg) !important;
   box-shadow: var(--da-ctl-shadow) !important;

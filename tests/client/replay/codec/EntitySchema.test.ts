@@ -63,6 +63,8 @@ const basePlayer: PlayerState = {
   outgoingAllianceRequests: [],
   alliances: [],
   outgoingEmojis: [],
+  continents: 63,
+  landing: null,
 };
 
 const playerAlternatives: { [K in keyof PlayerFields]: PlayerFields[K] } = {
@@ -115,6 +117,8 @@ const playerAlternatives: { [K in keyof PlayerFields]: PlayerFields[K] } = {
     { message: "🤝", senderID: 7, recipientID: "AllPlayers", createdAt: 55 },
     { message: "💀", senderID: 7, recipientID: 3, createdAt: 56 },
   ],
+  continents: undefined,
+  landing: { tile: 4242, phase: "boats", until: 9000 },
 };
 
 const baseUnit: UnitState = {

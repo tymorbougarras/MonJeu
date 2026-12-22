@@ -127,6 +127,56 @@ function isOnIsland(game: Game, tile: TileRef): boolean {
 }
 
 describe("Nation nuke targeting", () => {
+  // Every nation sees a leader near the win at the same moment
+  it.each([
+    [Difficulty.Easy, 1],
+    [Difficulty.Medium, 3],
+    [Difficulty.Hard, 6],
+    [Difficulty.Impossible, 10],
+  ])(
+    "%s keeps its bomb while %i are flying at the target in FFA",
+    async (difficulty, atOnce) => {
+      const setupWith = async (flying: number) => {
+        const { game, nation, human } = await setupDuel(true, difficulty);
+        const other = game.player("other_id");
+        conquerRect(game, other, 0, 60, 10, 70);
+        // Room for a blast that hits nothing else, which Easy asks for
+        conquerRect(game, human, 60, 60, 200, 200);
+        human.buildUnit(UnitType.City, game.ref(150, 150), {});
+        human.addTroops(100_000);
+        nation.updateRelation(human, -100);
+        // Spread out, so that none is where ours would land
+        for (let i = 0; i < flying; i++) {
+          other.buildUnit(UnitType.AtomBomb, game.ref(5, 65), {
+            targetTile: game.ref(60 + i, 60),
+            trajectory: [],
+          });
+        }
+        return { game, nation, human };
+      };
+      const free = await setupWith(atOnce - 1);
+      expect(launchNukes(free.game, free.nation)).toHaveLength(1);
+
+      const full = await setupWith(atOnce);
+      expect(launchNukes(full.game, full.nation)).toHaveLength(0);
+
+      // A country attacking us gets an answer all the same
+      const hit = await setupWith(atOnce);
+      hit.game.addExecution(
+        new AttackExecution(1000, hit.human, hit.nation.id()),
+      );
+      vi.spyOn(hit.nation, "incomingAttacks").mockReturnValue([
+        {
+          attacker: () => hit.human,
+          troops: () => 100_000,
+          isActive: () => true,
+          retreating: () => false,
+        } as never,
+      ]);
+      expect(launchNukes(hit.game, hit.nation)).toHaveLength(1);
+    },
+  );
+
   // Tiles: the target's, free land, a tribe's, another nation's, ours
   it.each([
     [Difficulty.Easy, [true, false, false, false, false]],

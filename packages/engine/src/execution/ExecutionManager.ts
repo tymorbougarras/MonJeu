@@ -34,6 +34,7 @@ import { PauseExecution } from "./PauseExecution";
 import { QuickChatExecution } from "./QuickChatExecution";
 import { RetreatExecution } from "./RetreatExecution";
 import { SpawnExecution } from "./SpawnExecution";
+import { AirAssaultExecution } from "./strike/AirAssaultExecution";
 import { CoastalStrikeExecution } from "./strike/CoastalStrikeExecution";
 import { LandingExecution } from "./strike/LandingExecution";
 import { SaturationExecution } from "./strike/SaturationExecution";
@@ -107,9 +108,7 @@ export class Executor {
           player,
           intent.tile,
           intent.troops,
-          intent.follow ?? false,
-          intent.grab ?? 0,
-          intent.release ?? false,
+          intent.hold ?? null,
         );
       case "garrison":
         return new BorderGarrisonExecution(player, intent.troops);
@@ -125,6 +124,11 @@ export class Executor {
         return new SaturationExecution(player, intent.tile, intent.amount);
       case "landing":
         return new LandingExecution(player, intent.tile, intent.troops, {
+          salvo: intent.salvo ?? false,
+          bombers: intent.bombers ?? false,
+        });
+      case "air_assault":
+        return new AirAssaultExecution(player, intent.tile, intent.troops, {
           salvo: intent.salvo ?? false,
           bombers: intent.bombers ?? false,
         });

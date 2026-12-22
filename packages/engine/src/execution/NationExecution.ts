@@ -40,6 +40,7 @@ import { NationMIRVBehavior } from "./nation/NationMIRVBehavior";
 import { NationModernBehavior } from "./nation/NationModernBehavior";
 import { NationNukeBehavior } from "./nation/NationNukeBehavior";
 import { NationStance } from "./nation/NationStance";
+import { NationStrikeBehavior } from "./nation/NationStrikeBehavior";
 import { NationStructureBehavior } from "./nation/NationStructureBehavior";
 import { NationWarshipBehavior } from "./nation/NationWarshipBehavior";
 import { tutorialCollapse } from "./nation/TutorialCollapse";
@@ -137,7 +138,6 @@ export class NationExecution implements Execution {
       this.behaviorsInitialized &&
       this.player !== null &&
       this.player.isAlive() &&
-      this.mg.config().gameConfig().difficulty !== Difficulty.Easy &&
       !this.mg.config().gameConfig().tutorial &&
       this.player.unitsConstructed(UnitType.Port) &&
       !this.mg.config().isUnitDisabled(UnitType.Warship)
@@ -276,6 +276,13 @@ export class NationExecution implements Execution {
       this.mg,
       this.player,
       this.structureBehavior.savings,
+    ).act();
+    new NationStrikeBehavior(
+      this.random,
+      this.mg,
+      this.player,
+      this.structureBehavior.savings,
+      (other) => this.attackBehavior.shouldAttack(other),
     ).act();
   }
 

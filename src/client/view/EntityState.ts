@@ -179,7 +179,7 @@ export function playerStateFromUpdate(pu: PlayerUpdate): PlayerState {
     markedDoomsdayClockTick: pu.markedDoomsdayClockTick ?? -1,
     betrayals: pu.betrayals!,
     continents: pu.continents,
-    landing: pu.landing,
+    landing: pu.landing ?? null,
     hasSpawned: pu.hasSpawned!,
     spawnTile: pu.spawnTile,
     lastDeleteUnitTick: pu.lastDeleteUnitTick!,

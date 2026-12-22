@@ -34,6 +34,7 @@ export type Intent =
   | BombRunIntent
   | SaturationIntent
   | LandingIntent
+  | AirAssaultIntent
   | CheatIntent
   | CancelBoatIntent
   | AllianceRequestIntent
@@ -71,6 +72,7 @@ export type CoastalStrikeIntent = z.infer<typeof CoastalStrikeIntentSchema>;
 export type BombRunIntent = z.infer<typeof BombRunIntentSchema>;
 export type SaturationIntent = z.infer<typeof SaturationIntentSchema>;
 export type LandingIntent = z.infer<typeof LandingIntentSchema>;
+export type AirAssaultIntent = z.infer<typeof AirAssaultIntentSchema>;
 export type CheatIntent = z.infer<typeof CheatIntentSchema>;
 export type EmbargoAllIntent = z.infer<typeof EmbargoAllIntentSchema>;
 export type CancelBoatIntent = z.infer<typeof CancelBoatIntentSchema>;
@@ -490,18 +492,20 @@ export const SpawnIntentSchema = z.object({
   tile: zb.uint(),
 });
 
-// SovNation G: send `troops` of the army, nearest first, marching to `tile`
-// (see ArmyExecution). `grab` (G pressed over the army): only the patch of
-// the army within `grab` tiles of `tile` goes. `follow` (G held down): the
-// army already marching to the last G turns toward `tile` instead.
+// SovNation G, step by step (see the engine's ArmyPull): pressed ("grab"),
+// the troops flow to `tile`, more of them the longer it is held; the cursor
+// moves away ("aim"), those absorbed follow it; let go ("drop"), they run
+// there or attack; "cancel" sends them home.
+export const ArmyHoldSchema = z.enum(["grab", "aim", "drop", "cancel"]);
+export type ArmyHold = z.infer<typeof ArmyHoldSchema>;
+
+// SovNation: without `hold`, `troops` of the army, nearest first, march to
+// `tile` (see ArmyExecution).
 export const ArmyIntentSchema = z.object({
   type: z.literal("army"),
   troops: zb.float({ min: 0 }),
   tile: zb.uint(),
-  follow: z.boolean().optional(),
-  grab: zb.uint().optional(),
-  // G let go: the part grabbed settles where it now goes.
-  release: z.boolean().optional(),
+  hold: ArmyHoldSchema.optional(),
 });
 
 // SovNation H: spread `troops` of the army evenly over the borders.
@@ -541,6 +545,16 @@ export const SaturationIntentSchema = z.object({
 // coast, with the submarines' salvo and the bombers just before they land.
 export const LandingIntentSchema = z.object({
   type: z.literal("landing"),
+  tile: zb.uint(),
+  troops: zb.float({ min: 0 }),
+  salvo: z.boolean().optional(),
+  bombers: z.boolean().optional(),
+});
+
+// SovNation: transport planes from several air bases that drop their troops
+// together, with the submarines' salvo and the bombers just before them.
+export const AirAssaultIntentSchema = z.object({
+  type: z.literal("air_assault"),
   tile: zb.uint(),
   troops: zb.float({ min: 0 }),
   salvo: z.boolean().optional(),
@@ -853,6 +867,7 @@ export const IntentSchema = z.compile(
     BombRunIntentSchema,
     SaturationIntentSchema,
     LandingIntentSchema,
+    AirAssaultIntentSchema,
   ]),
 );
 

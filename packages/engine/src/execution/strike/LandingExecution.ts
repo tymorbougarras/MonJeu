@@ -11,7 +11,6 @@ import {
 } from "@sovnation/engine-lib/game/Airlift";
 import { CARRIER_AIR_ZONE } from "@sovnation/engine-lib/game/Balance";
 import {
-  BOMBER_SPEED,
   LANDING_BOATS,
   LANDING_CARRIER_DISTANCE,
   LANDING_NOTICE_TICKS,
@@ -21,8 +20,6 @@ import {
   LANDING_SILENCE_RADIUS,
   LANDING_SILENCE_TICKS,
   LANDING_SPACING,
-  readyBombers,
-  SALVO_NOTICE_TICKS,
 } from "@sovnation/engine-lib/game/StrikeRules";
 import {
   zFinite,
@@ -46,20 +43,17 @@ import type {
 } from "../../snapshot/SnapshotContext";
 import { AirliftExecution } from "../air/AirliftExecution";
 import { CARRIER_TICKS_PER_TILE } from "../air/AirRules";
-import { BombRunExecution } from "../air/BombRunExecution";
+import { MoveWarshipExecution } from "../MoveWarshipExecution";
 import { TransportShipExecution } from "../TransportShipExecution";
-import { CoastalStrikeExecution } from "./CoastalStrikeExecution";
 import { strikeTarget } from "./Strike";
+import {
+  NO_SUPPORT,
+  StrikeSupport,
+  SUPPORT_LEAD_TICKS,
+  SupportFire,
+  SupportFireSchema,
+} from "./SupportFire";
 
-export interface LandingSupport {
-  /** The submarines' salvo, just before the boats land. */
-  salvo: boolean;
-  /** The bombers, as the boats land. */
-  bombers: boolean;
-}
-
-/** The batteries and posts go silent this long before the boats land. */
-const SILENCE_LEAD_TICKS = 60;
 /** What the carrier's planes silence. */
 const COAST_GUNS = [UnitType.CoastalBattery, UnitType.DefensePost] as const;
 /** The coast is looked at this often. */
@@ -90,10 +84,8 @@ export class LandingExecution implements Execution {
   private crossing = 0;
   private departAt = 0;
   private landAt = 0;
-  private bombAt = 0;
+  private supportFire = new SupportFire();
   private silenced = false;
-  private salvoSent = false;
-  private bombersSent = false;
   private reinforceAt = 0;
   private reinforcements = 0;
 
@@ -101,7 +93,9 @@ export class LandingExecution implements Execution {
     private attacker: Player,
     private dst: TileRef,
     private troops: number,
-    private support: LandingSupport = { salvo: false, bombers: false },
+    private support: StrikeSupport = NO_SUPPORT,
+    /** Warships sent along with the carrier. */
+    private escorts = 0,
   ) {}
 
   /** The carrier it is using, before the beachhead stands. */
@@ -137,7 +131,37 @@ export class LandingExecution implements Execution {
     this.carrier = found.carrier;
     this.station = found.station;
     this.carrier.updateWarshipState({ patrolTile: found.station });
+    this.sendEscorts(found.station);
     this.publish();
+  }
+
+  /** The nearest warships free to go take station around the carrier's. */
+  private sendEscorts(station: TileRef): void {
+    if (this.escorts === 0) return;
+    const mg = this.mg;
+    const sea = mg.getWaterComponent(station);
+    const free = this.attacker
+      .units(UnitType.Warship)
+      .filter(
+        (w) =>
+          w.isActive() &&
+          w.warshipState().state === "patrolling" &&
+          mg.getWaterComponent(w.tile()) === sea,
+      )
+      .sort(
+        (a, b) =>
+          mg.euclideanDistSquared(a.tile(), station) -
+            mg.euclideanDistSquared(b.tile(), station) || a.id() - b.id(),
+      )
+      .slice(0, this.escorts);
+    if (free.length === 0) return;
+    mg.addExecution(
+      new MoveWarshipExecution(
+        this.attacker,
+        free.map((w) => w.id()),
+        station,
+      ),
+    );
   }
 
   private refuse(message: string, params?: Record<string, number>): void {
@@ -244,7 +268,9 @@ export class LandingExecution implements Execution {
         if (this.stillOn()) this.sail(ticks);
         break;
       case "notice":
-        if (this.stillOn() && ticks >= this.departAt) this.launchBoats(ticks);
+        if (!this.stillOn()) break;
+        this.supportFire.tick(this.mg, this.attacker, this.dst, ticks);
+        if (ticks >= this.departAt) this.launchBoats(ticks);
         break;
       case "boats":
         this.supportBoats(ticks);
@@ -281,7 +307,13 @@ export class LandingExecution implements Execution {
     const wait = Math.max(left, LANDING_NOTICE_TICKS, this.crossing);
     this.landAt = ticks + Math.ceil(wait);
     this.departAt = this.landAt - this.crossing;
-    this.bombAt = this.landAt - this.bomberFlight();
+    this.supportFire = SupportFire.plan(
+      mg,
+      this.attacker,
+      this.dst,
+      this.support,
+      this.landAt,
+    );
     this.publish();
     const target = mg.owner(this.dst) as Player;
     mg.displayMessage(
@@ -297,20 +329,6 @@ export class LandingExecution implements Execution {
       this.attacker.id(),
       this.dst,
     );
-  }
-
-  /** Ticks the farthest bomber that can come needs to be there. */
-  private bomberFlight(): number {
-    const wing = readyBombers(
-      this.mg,
-      this.attacker.units(UnitType.Bomber),
-      this.dst,
-      (b) => b.targetUnit(),
-    );
-    const last = wing[wing.length - 1];
-    if (last === undefined) return 0;
-    const d2 = this.mg.euclideanDistSquared(last.tile(), this.dst);
-    return Math.ceil(Math.sqrt(d2) / BOMBER_SPEED);
   }
 
   private launchBoats(ticks: number): void {
@@ -340,19 +358,8 @@ export class LandingExecution implements Execution {
   }
 
   private supportBoats(ticks: number): void {
-    if (
-      this.support.salvo &&
-      !this.salvoSent &&
-      ticks >= this.landAt - SALVO_NOTICE_TICKS - SILENCE_LEAD_TICKS
-    ) {
-      this.salvoSent = true;
-      this.mg.addExecution(new CoastalStrikeExecution(this.attacker, this.dst));
-    }
-    if (this.support.bombers && !this.bombersSent && ticks >= this.bombAt) {
-      this.bombersSent = true;
-      this.mg.addExecution(new BombRunExecution(this.attacker, this.dst));
-    }
-    if (!this.silenced && ticks >= this.landAt - SILENCE_LEAD_TICKS) {
+    this.supportFire.tick(this.mg, this.attacker, this.dst, ticks);
+    if (!this.silenced && ticks >= this.landAt - SUPPORT_LEAD_TICKS) {
       this.silence();
     }
     if (ticks <= this.landAt || this.boatsAtSea()) return;
@@ -499,6 +506,7 @@ export class LandingExecution implements Execution {
       dst: this.dst,
       troops: this.troops,
       support: { ...this.support },
+      escorts: this.escorts,
       carrier: this.carrier === null ? null : w.unit(this.carrier),
       phase: this.phase,
       station: this.station,
@@ -506,10 +514,8 @@ export class LandingExecution implements Execution {
       crossing: this.crossing,
       departAt: this.departAt,
       landAt: this.landAt,
-      bombAt: this.bombAt,
+      supportFire: this.supportFire.state(),
       silenced: this.silenced,
-      salvoSent: this.salvoSent,
-      bombersSent: this.bombersSent,
       reinforceAt: this.reinforceAt,
       reinforcements: this.reinforcements,
     });
@@ -522,6 +528,7 @@ export class LandingExecution implements Execution {
     this.dst = s.dst;
     this.troops = s.troops;
     this.support = { ...s.support };
+    this.escorts = s.escorts;
     this.carrier = s.carrier === null ? null : r.unit(s.carrier);
     this.phase = s.phase;
     this.station = s.station;
@@ -529,10 +536,8 @@ export class LandingExecution implements Execution {
     this.crossing = s.crossing;
     this.departAt = s.departAt;
     this.landAt = s.landAt;
-    this.bombAt = s.bombAt;
+    this.supportFire = SupportFire.restore(s.supportFire);
     this.silenced = s.silenced;
-    this.salvoSent = s.salvoSent;
-    this.bombersSent = s.bombersSent;
     this.reinforceAt = s.reinforceAt;
     this.reinforcements = s.reinforcements;
     if (this.active && this.carrier !== null) this.publish();
@@ -547,6 +552,7 @@ const LandingStateSchema = z.object({
   dst: zInt(),
   troops: zFinite(),
   support: z.object({ salvo: z.boolean(), bombers: z.boolean() }),
+  escorts: zInt(),
   carrier: zRef().nullable(),
   phase: z.enum(["sail", "notice", "boats", "hold"]),
   station: zTile().nullable(),
@@ -554,10 +560,8 @@ const LandingStateSchema = z.object({
   crossing: zInt(),
   departAt: zInt(),
   landAt: zInt(),
-  bombAt: zInt(),
+  supportFire: SupportFireSchema,
   silenced: z.boolean(),
-  salvoSent: z.boolean(),
-  bombersSent: z.boolean(),
   reinforceAt: zInt(),
   reinforcements: zInt(),
 });

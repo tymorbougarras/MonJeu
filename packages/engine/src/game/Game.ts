@@ -418,6 +418,7 @@ export interface Player extends PlayerLike {
   bridgeheads: Bridgehead[];
   /** SovNation: its landing under way, for its owner's screen. */
   setLanding(landing: LandingStatus | null): void;
+  readonly landing: LandingStatus | null;
   lastTileChange(): Tick;
   /** Counter bumped on every ownership change of one of this player's tiles (also when its border set can change). */
   tileChangeVersion(): number;

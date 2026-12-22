@@ -26,6 +26,7 @@ import {
   AIRLIFT_SPEED,
   airliftCapacity,
   Flight,
+  isAirBase,
   nearestAirBase,
 } from "./AirRules";
 import { drawSamFire } from "./SamCover";
@@ -48,6 +49,8 @@ export class AirliftExecution implements Execution {
     private owner_: Player,
     private dst: TileRef,
     private troops: number,
+    /** The base it takes off from; the nearest one by default. */
+    private from: Unit | null = null,
   ) {}
 
   init(mg: Game, _ticks: number): void {
@@ -75,7 +78,12 @@ export class AirliftExecution implements Execution {
       this.active = false;
       return;
     }
-    const base = nearestAirBase(mg, this.owner_, this.dst);
+    const base =
+      this.from !== null &&
+      isAirBase(this.from) &&
+      this.from.owner() === this.owner_
+        ? this.from
+        : nearestAirBase(mg, this.owner_, this.dst);
     if (base === null) {
       this.active = false;
       return;
@@ -196,6 +204,7 @@ export class AirliftExecution implements Execution {
       owner: w.player(this.owner_),
       dst: this.dst,
       troops: this.troops,
+      from: this.from === null ? undefined : w.unit(this.from),
       init:
         this.mg === undefined
           ? null
@@ -212,6 +221,7 @@ export class AirliftExecution implements Execution {
     this.owner_ = r.player(s.owner);
     this.dst = s.dst;
     this.troops = s.troops;
+    this.from = s.from === undefined ? null : r.unit(s.from);
     if (s.init !== null) {
       this.mg = r.game;
       this.plane = s.init.plane === null ? null : r.unit(s.init.plane);
@@ -225,6 +235,8 @@ const AirliftStateSchema = z.object({
   owner: zPlayerRef(),
   dst: zTile(),
   troops: zFinite(),
+  /** Absent for the nearest base, and in older snapshots. */
+  from: zRef().optional(),
   init: z
     .object({
       plane: zRef().nullable(),

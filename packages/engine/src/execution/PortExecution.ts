@@ -15,6 +15,7 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
+import { heldByBlockade } from "./PortBlockade";
 import { TradeShipExecution } from "./TradeShipExecution";
 import { TrainStationExecution } from "./TrainStationExecution";
 
@@ -82,7 +83,8 @@ export class PortExecution implements Execution {
     }
 
     const port = this.pickTradingPort(this.tradingPorts());
-    if (port === null) {
+    // SovNation: hostile ships that hold the sea keep it at the quay.
+    if (port === null || heldByBlockade(this.mg, this.port, port)) {
       return;
     }
 

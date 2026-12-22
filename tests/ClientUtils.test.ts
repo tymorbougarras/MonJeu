@@ -214,11 +214,11 @@ describe("formatPercentage", () => {
   });
 
   it("should handle Infinity input", () => {
-    expect(formatPercentage(Infinity)).toBe("Infinity%");
+    expect(formatPercentage(Infinity)).toBe("∞%");
   });
 
   it("should handle -Infinity input", () => {
-    expect(formatPercentage(-Infinity)).toBe("-Infinity%");
+    expect(formatPercentage(-Infinity)).toBe("-∞%");
   });
 });
 

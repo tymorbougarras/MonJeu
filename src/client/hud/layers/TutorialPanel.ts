@@ -97,8 +97,9 @@ export class TutorialPanel extends LitElement implements Controller {
   private borderFetch: Promise<void> | null = null;
   /** Latched: an attack of ours on a country was seen at least once. */
   private nationAttackSeen = false;
-  /** Latched: G moved the army at least once. */
+  /** Latched: G was held, then let go, at least once. */
   private armyMoveSeen = false;
+  private armyHeldSeen = false;
   private completeTicks: number | null = null;
   private highlight: TutorialHighlight | null = null;
   /**
@@ -273,6 +274,14 @@ export class TutorialPanel extends LitElement implements Controller {
     return p.isPlayer() ? (p as PlayerView) : null;
   }
 
+  /** The step ends when G is let go: its text says what to do till then. */
+  private armyWasMoved(): boolean {
+    const held = this.uiState.armyHold === true;
+    if (this.armyHeldSeen && !held) this.armyMoveSeen = true;
+    this.armyHeldSeen ||= held;
+    return this.armyMoveSeen;
+  }
+
   private buildContext(player: PlayerView): TutorialContext {
     const attacks = player.outgoingAttacks();
     const attackRatio = this.uiState.attackRatio;
@@ -288,7 +297,7 @@ export class TutorialPanel extends LitElement implements Controller {
         (a) => a.targetID !== 0,
       )),
       truceLeft: truceSecondsLeft(this.game),
-      armyMoved: (this.armyMoveSeen ||= this.uiState.armyHold === true),
+      armyMoved: this.armyWasMoved(),
       attackRatioMoved,
       // While starting places are being chosen nobody holds land yet: a
       // nation that has not spawned still counts, or the step total would
