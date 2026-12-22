@@ -34,6 +34,7 @@ export type Intent =
   | BombRunIntent
   | SaturationIntent
   | LandingIntent
+  | AirAssaultIntent
   | CheatIntent
   | CancelBoatIntent
   | AllianceRequestIntent
@@ -71,6 +72,7 @@ export type CoastalStrikeIntent = z.infer<typeof CoastalStrikeIntentSchema>;
 export type BombRunIntent = z.infer<typeof BombRunIntentSchema>;
 export type SaturationIntent = z.infer<typeof SaturationIntentSchema>;
 export type LandingIntent = z.infer<typeof LandingIntentSchema>;
+export type AirAssaultIntent = z.infer<typeof AirAssaultIntentSchema>;
 export type CheatIntent = z.infer<typeof CheatIntentSchema>;
 export type EmbargoAllIntent = z.infer<typeof EmbargoAllIntentSchema>;
 export type CancelBoatIntent = z.infer<typeof CancelBoatIntentSchema>;
@@ -547,6 +549,16 @@ export const LandingIntentSchema = z.object({
   bombers: z.boolean().optional(),
 });
 
+// SovNation: transport planes from several air bases that drop their troops
+// together, with the submarines' salvo and the bombers just before them.
+export const AirAssaultIntentSchema = z.object({
+  type: z.literal("air_assault"),
+  tile: zb.uint(),
+  troops: zb.float({ min: 0 }),
+  salvo: z.boolean().optional(),
+  bombers: z.boolean().optional(),
+});
+
 // SovNation solo cheat code (typed in game): only a solo game's human may
 // use it; CheatExecution ignores it anywhere else.
 export const CheatIntentSchema = z.object({
@@ -853,6 +865,7 @@ export const IntentSchema = z.compile(
     BombRunIntentSchema,
     SaturationIntentSchema,
     LandingIntentSchema,
+    AirAssaultIntentSchema,
   ]),
 );
 

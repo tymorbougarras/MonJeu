@@ -400,12 +400,18 @@ export class Config {
   ): boolean {
     return (
       ENDGAME_UNITS.has(type) &&
-      elapsedSeconds < this.endgameOpensAtSeconds(player)
+      elapsedSeconds < this.endgameOpensAtSeconds(player, type)
     );
   }
 
-  /** Seconds of play from which `player` may build the endgame units. */
-  endgameOpensAtSeconds(player: PlayerLike): number {
+  /**
+   * Seconds of play from which `player` may build the endgame units, or
+   * `type`, the one among them that is asked for.
+   */
+  endgameOpensAtSeconds(
+    player: PlayerLike,
+    type: UnitType | null = null,
+  ): number {
     if (this._gameConfig.tutorial) return 0;
     if (
       (this._gameConfig.hostCheats?.unlockEndgame ?? false) &&
@@ -415,6 +421,7 @@ export class Config {
     }
     return endgameOpensAtSeconds(
       player,
+      type,
       this.endgameMinute(),
       ENDGAME_URANIUM_MINUTE,
     );

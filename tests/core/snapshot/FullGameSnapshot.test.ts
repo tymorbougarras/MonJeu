@@ -228,6 +228,7 @@ describe.each(VARIANTS)("full game snapshots: %s", (_, overrides) => {
         "BombRun",
         "CoastalStrike",
         "Landing",
+        "AirAssault",
         "Saturation",
         // Solo cheats act in init; Balance.test.ts covers them.
         "Cheat",

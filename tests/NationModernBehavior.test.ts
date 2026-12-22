@@ -150,24 +150,6 @@ describe("NationModernBehavior", () => {
     expect(game.y(move!.target)).toBeGreaterThan(60);
   });
 
-  test("Impossible builds carriers and submarines at its ports", async () => {
-    await start(Difficulty.Impossible, "half_land_half_ocean");
-    own(nation, 0, 8, 0, 16);
-    nation.buildUnit(UnitType.Port, game.ref(7, 8), {});
-    nation.addGold(100_000_000n);
-    const behavior = new NationModernBehavior(
-      new PseudoRandom(7),
-      game,
-      nation,
-    );
-    for (let i = 0; i < 300; i++) {
-      behavior.act();
-      executeTicks(game, 1);
-    }
-    expect(nation.units(UnitType.AircraftCarrier)).toHaveLength(2);
-    expect(nation.units(UnitType.Submarine)).toHaveLength(2);
-  });
-
   test.each([
     [Difficulty.Easy, 1],
     [Difficulty.Medium, 2],

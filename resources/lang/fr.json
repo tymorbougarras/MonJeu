@@ -1021,7 +1021,12 @@
     "landing_guns_lost": "Des avions de porte-avions font taire {count, plural, one {# de vos canons} other {# de vos canons}} sur la côte pendant {seconds} s.",
     "landing_repelled": "Votre débarquement est repoussé : personne ne tient la plage.",
     "landing_beach_lost": "La plage est perdue : plus de renforts.",
-    "landing_no_more_planes": "Votre porte-avions n'est plus là : plus de renforts pour la plage."
+    "landing_no_more_planes": "Votre porte-avions n'est plus là : plus de renforts pour la plage.",
+    "port_blockaded": "La flotte de {name} ferme ton port : ses navires restent à quai. Brise la flotte, ou commerce par avion.",
+    "blockade_holds": "Ta flotte ferme un port de {name} et prend la moitié de l'or de ses navires.",
+    "assault_incoming": "Assaut aéroporté de {name} : {count} avions pleins de soldats dans {seconds} s. Lanceurs de missiles et chasseurs peuvent les abattre.",
+    "assault_under_way": "Un assaut aéroporté est déjà en cours.",
+    "assault_no_base": "Aucun aéroport ni porte-avions assez proche pour cet assaut."
   },
   "featured_stream": {
     "expand": "Agrandir",

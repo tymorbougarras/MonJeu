@@ -1,11 +1,126 @@
+import {
+  Difficulty,
+  Gold,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
 import { Game, Player } from "../../game/Game";
+import { isGreatPower } from "./GreatPowers";
 import type { SavingGoal } from "./NationSavings";
+import { incomePerMinute } from "./NationUtils";
+
+/** Ships and planes a nation orders one by one, late in the game. */
+export type FleetUnit =
+  | UnitType.AircraftCarrier
+  | UnitType.Submarine
+  | UnitType.Bomber;
+
+interface FleetPlan {
+  /** Most of each a nation keeps. */
+  most: Record<FleetUnit, number>;
+  /** Only the great powers buy carriers and submarines. */
+  powersOnly: boolean;
+  /** Carriers all the nations own between them. */
+  worldCarriers: number;
+}
+
+export const FLEET_PLANS: Record<Difficulty, FleetPlan> = {
+  [Difficulty.Easy]: {
+    most: {
+      [UnitType.AircraftCarrier]: 1,
+      [UnitType.Submarine]: 1,
+      [UnitType.Bomber]: 1,
+    },
+    powersOnly: true,
+    worldCarriers: 3,
+  },
+  [Difficulty.Medium]: {
+    most: {
+      [UnitType.AircraftCarrier]: 1,
+      [UnitType.Submarine]: 1,
+      [UnitType.Bomber]: 2,
+    },
+    powersOnly: false,
+    worldCarriers: 6,
+  },
+  [Difficulty.Hard]: {
+    most: {
+      [UnitType.AircraftCarrier]: 1,
+      [UnitType.Submarine]: 2,
+      [UnitType.Bomber]: 3,
+    },
+    powersOnly: false,
+    worldCarriers: 10,
+  },
+  [Difficulty.Impossible]: {
+    most: {
+      [UnitType.AircraftCarrier]: 2,
+      [UnitType.Submarine]: 3,
+      [UnitType.Bomber]: 4,
+    },
+    powersOnly: false,
+    worldCarriers: 14,
+  },
+};
+
+/** Odds of each being picked next to the bombs (2, NationSavings). */
+const WEIGHTS: Record<FleetUnit, number> = {
+  // As likely as the bombs: nothing else reaches another continent.
+  [UnitType.AircraftCarrier]: 2,
+  [UnitType.Submarine]: 1.2,
+  [UnitType.Bomber]: 1.6,
+};
+
+/** It saves up for what this many minutes of income pay for. */
+const REACH_MINUTES = 10;
+/** It starts to save this long before a unit opens (seconds). */
+const LEAD_SECONDS = 180;
+
+export const FLEET_UNITS: readonly FleetUnit[] = [
+  UnitType.AircraftCarrier,
+  UnitType.Submarine,
+  UnitType.Bomber,
+];
 
 /**
  * The ships and planes a nation would save up for right now: only those it
  * still wants, has a use for, and could pay for in about ten minutes of
  * income. NationSavings draws one of them, by weight.
  */
-export function navalGoals(_game: Game, _player: Player): SavingGoal[] {
-  return [];
+export function navalGoals(game: Game, player: Player): SavingGoal[] {
+  const goals: SavingGoal[] = [];
+  let income: number | null = null;
+  for (const type of FLEET_UNITS) {
+    if (!wants(game, player, type)) continue;
+    const price: Gold = game.unitInfo(type).cost(game, player);
+    income ??= incomePerMinute(game, player);
+    if (Number(price) > income * REACH_MINUTES) continue;
+    goals.push({ type, price, weight: WEIGHTS[type] });
+  }
+  return goals;
+}
+
+/** Whether `player` has a use for one more `type`, price aside. */
+export function wants(game: Game, player: Player, type: FleetUnit): boolean {
+  const config = game.config();
+  if (config.isUnitDisabled(type)) return false;
+  const plan = FLEET_PLANS[config.gameConfig().difficulty];
+  if (player.unitCount(type) >= plan.most[type]) return false;
+  if (
+    game.elapsedGameSeconds() + LEAD_SECONDS <
+    config.endgameOpensAtSeconds(player, type)
+  ) {
+    return false;
+  }
+  if (type === UnitType.Bomber) {
+    return (
+      player.unitCount(UnitType.Airport) > 0 ||
+      player.unitCount(UnitType.AircraftCarrier) > 0
+    );
+  }
+  if (player.unitCount(UnitType.Port) === 0) return false;
+  if (plan.powersOnly && !isGreatPower(game, player)) return false;
+  return (
+    type !== UnitType.AircraftCarrier ||
+    game.units(UnitType.AircraftCarrier).length < plan.worldCarriers
+  );
 }
