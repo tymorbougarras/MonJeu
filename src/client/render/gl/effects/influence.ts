@@ -67,3 +67,37 @@ export function townRelights(
     });
   }
 }
+
+/** The purse is put on the table: gold rains on the capital. */
+export function purseOpens(k: Kitchen, x: number, y: number): void {
+  k.flash(x, y, 16, 0.7);
+  for (let i = count(k, 34, 8); i > 0; i--) {
+    const delay = k.random() ** 1.5 * 1.3;
+    const px = x + between(k, -5, 5);
+    const py = y + between(k, -2.4, 2.4);
+    const falls = between(k, 0.45, 0.6);
+    const from = between(k, 9, 13);
+    k.particle({
+      ...{ x: px, y: py, z: from, vz: -from / falls },
+      ...{ delay, life: falls, size: 2, ramp: Ramp.Coin },
+    });
+    // ... and bounces.
+    k.particle({
+      ...{ x: px, y: py, vx: between(k, -2, 2), vy: between(k, -1, 1) },
+      ...{ vz: between(k, 3, 6), gravity: 19, delay: delay + falls },
+      ...{ life: between(k, 0.5, 0.8), size: 2, ramp: Ramp.Coin },
+    });
+  }
+}
+
+/** A piece of land that was worth something is taken: it pays at once. */
+export function landPays(k: Kitchen, x: number, y: number): void {
+  // A coin or two jump out of the ground, high enough to be seen as such.
+  for (let i = count(k, 3, 1); i > 0; i--) {
+    k.particle({
+      ...{ x, y, vx: between(k, -3.4, 3.4), vy: between(k, -1.6, 1.6) },
+      ...{ vz: between(k, 8, 13), gravity: 19, delay: k.random() * 0.3 },
+      ...{ life: between(k, 0.85, 1.25), size: 2, ramp: Ramp.Coin },
+    });
+  }
+}
