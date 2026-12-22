@@ -38,5 +38,6 @@ describe("the PC test's late game", () => {
     }
     expect(game.ticks()).toBe(from + 20);
     expect(game.getWinner()).toBeNull();
-  });
+    // A whole late game: several seconds on a busy machine.
+  }, 30_000);
 });

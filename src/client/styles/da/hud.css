@@ -837,6 +837,17 @@ body.in-game game-right-sidebar aside > button.sov-top-btn:disabled {
   }
 }
 
+/* The smallest windows: the same for everybody. */
+@media (min-width: 64rem) and (max-width: 1100px) {
+  body.in-game game-right-sidebar aside .sov-top-lab {
+    display: none;
+  }
+  body.in-game game-right-sidebar aside > button.sov-top-btn {
+    min-width: 38px;
+    padding: 0 4px;
+  }
+}
+
 /* --------------------------------------------------------------- ranking */
 
 sov-ranking .sov-rank {
@@ -2272,6 +2283,13 @@ body.in-game .sov-fly-close of-icon {
     padding: 0 12px;
   }
   sov-objective :is(.sov-goal-lab, .sov-goal-mini) {
+    display: none;
+  }
+}
+/* Dossier and Salle de crise write wider: their goal goes by its target icon
+   and its figure, or it would slide under the clock. */
+@media (min-width: 64rem) and (max-width: 1400px) {
+  :root:is([data-da="dossier"], [data-da="crise"]) sov-objective .sov-goal-lab {
     display: none;
   }
 }
