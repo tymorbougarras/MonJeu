@@ -11,6 +11,7 @@ import type { MemorialVisual, UnitState, WonderVisual } from "../../types";
 import { STRUCTURE_TYPES } from "../../types";
 import {
   type InfluenceBoard,
+  type Shown,
   withInfluence,
 } from "../influence/InfluenceBoard";
 import { HEM } from "../places/Estate";
@@ -326,11 +327,15 @@ export class PlacesPass {
     if (changed) this.map.update(sites);
   }
 
-  /** The wonders of the world, with who has each. */
   setMemorials(stones: readonly MemorialVisual[]): void {
     this.map.setMemorials(stones);
   }
 
+  setInfluences(list: readonly Shown[]): void {
+    this.map.setInfluences(list);
+  }
+
+  /** The wonders of the world, with who has each. */
   setWonders(wonders: readonly WonderVisual[]): void {
     this.map.setWonders(wonders);
   }
@@ -549,7 +554,8 @@ export class PlacesPass {
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.uniform1i(u(name), i);
     });
-    influences.use(u, textures.length, game);
+    // 5 is the seasons', 6 the lamps'.
+    influences.use(u, 7, game);
     gl.bindVertexArray(this.standingVao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.standingCount);
     gl.bindVertexArray(null);

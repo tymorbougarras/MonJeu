@@ -110,6 +110,7 @@ const int OUTAGE = 2;
 const int RELOADING = 3;
 const int DEMOLITION = 4;
 const int POWER_CUT = 5;
+const int CLOSED = 6;
 
 // Signed distance to regular polygon edge.
 // R = circumradius (center-to-vertex), n = sides, rot = rotation in radians.
@@ -239,7 +240,7 @@ void main() {
   // buyers should see what they paid for. The border keeps the player color
   // so ownership stays readable. Skipped for alt view and construction gray.
   bool effectActive = false;
-  if (uAltView == 0 && ring != BUILDING && ring != OUTAGE && ring != POWER_CUT) {
+  if (uAltView == 0 && ring != BUILDING && ring != OUTAGE && ring < POWER_CUT) {
     int effOwner = int(vOwnerID + 0.5);
     if ((effOwner == int(uHoverOwner + 0.5) ||
          effOwner == int(uLocalPlayerID)) && effOwner > 0) {
@@ -256,6 +257,11 @@ void main() {
   if (off) {
     // Switched off: no colour left but a trace of its owner's.
     fillColor.rgb = mix(vec3(dot(fillColor.rgb, vec3(0.299, 0.587, 0.114))), fillColor.rgb, 0.25) * 0.55;
+  }
+
+  if (ring == CLOSED) {
+    // Nothing comes or goes: half its colour left.
+    fillColor.rgb = mix(vec3(dot(fillColor.rgb, vec3(0.299, 0.587, 0.114))), fillColor.rgb, 0.5) * 0.8;
   }
 
   vec4 bgColor = mix(borderColor, fillColor, borderMask);
@@ -328,7 +334,7 @@ void main() {
 
   // What it counts: a ring along its edge that fills or runs out, clockwise
   // from the top.
-  if (ring != 0 && ring != POWER_CUT) {
+  if (ring != 0 && ring < POWER_CUT) {
     vec3 color = ring == BUILDING ? vec3(1.0, 0.8, 0.26)
                : ring == OUTAGE ? vec3(0.62, 0.9, 1.0)
                : ring == RELOADING ? vec3(1.0, 0.56, 0.32) : vec3(1.0, 0.3, 0.28);
@@ -337,6 +343,15 @@ void main() {
     float a = atan(vLocalPos.x, -vLocalPos.y) / 6.2831853;
     float lit = step(a < 0.0 ? a + 1.0 : a, fract(vState));
     finalRGB = mix(finalRGB, mix(vec3(0.16, 0.13, 0.22), color, lit), onRing * 0.95);
+  }
+
+  // Closed: a bordeaux bar right across it, cream at its edges.
+  if (ring == CLOSED) {
+    float across = abs(vLocalPos.x + vLocalPos.y) * 0.7071;
+    float barW = max(radius * 0.17, fw * 1.1);
+    float rimW = barW + max(radius * 0.1, fw * 0.9);
+    finalRGB = mix(finalRGB, vec3(0.93, 0.88, 0.8), 1.0 - smoothstep(rimW - fw, rimW + fw, across));
+    finalRGB = mix(finalRGB, vec3(0.5, 0.13, 0.22), 1.0 - smoothstep(barW - fw, barW + fw, across));
   }
 
   // Red X overlay for units marked for deletion
