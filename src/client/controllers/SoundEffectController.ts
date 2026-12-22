@@ -157,6 +157,8 @@ interface Bomb {
   /** What tightens the air over its target, and for how long. */
   omen?: { cue: SoundEffect; seconds: number };
   hit: SoundEffect;
+  /** Starts with a silence, and brings down all that falls with it. */
+  razes?: boolean;
 }
 
 const BOMBS: Partial<Record<UnitType, Bomb>> = {
@@ -164,11 +166,13 @@ const BOMBS: Partial<Record<UnitType, Bomb>> = {
     launch: "war/atom-launch",
     omen: { cue: "war/omen-atom", seconds: 2.6 },
     hit: "war/atom-hit",
+    razes: true,
   },
   [UnitType.HydrogenBomb]: {
     launch: "war/hydrogen-launch",
     omen: { cue: "war/omen-hydrogen", seconds: 4.2 },
     hit: "war/hydrogen-hit",
+    razes: true,
   },
   [UnitType.MIRV]: {
     launch: "war/mirv-launch",
@@ -353,6 +357,10 @@ export class SoundEffectController implements Controller {
   private readonly known = new Map<number, Known>();
   /** Bombs in the air whose omen hasn't been heard. */
   private readonly coming = new Set<number>();
+  /** A building lost in this tick, one of mine if there is any. */
+  private ruin: { tile: TileRef; mine: boolean } | null = null;
+  /** A great bomb fell in this tick. */
+  private razed = false;
   /** Buildings an EMP missile has switched off. */
   private readonly dark = new Set<number>();
   /** What I have just had pulled down: no ruin, only rubble. */
@@ -410,6 +418,7 @@ export class SoundEffectController implements Controller {
       const unit = this.game.unit(u.id);
       if (unit !== undefined) this.handleUnit(unit);
     }
+    this.falls();
     this.lights();
     this.omens();
     this.endOfRaid();
@@ -648,6 +657,7 @@ export class SoundEffectController implements Controller {
         const small = type === UnitType.EmpMissile;
         const least = small ? (mine ? 0.5 : 0) : mine || onMe ? 0.8 : 0;
         this.heard(bomb.hit, at, { least });
+        if (bomb.razes === true) this.razed = true;
       } else this.heard("war/intercept", tile, { least: mine ? 0.5 : 0 });
       return;
     }
@@ -656,10 +666,8 @@ export class SoundEffectController implements Controller {
       return;
     }
     if (PLACES.has(type)) {
-      if (this.due("ruin")) {
-        this.heard("build/destroyed", tile, { least: mine ? 0.5 : 0 });
-        // What stood around it falls for five seconds: once for a whole town.
-        if (this.due("rubble")) this.heard("build/rubble", tile);
+      if (this.ruin === null || (mine && !this.ruin.mine)) {
+        this.ruin = { tile, mine };
       }
       return;
     }
@@ -712,6 +720,17 @@ export class SoundEffectController implements Controller {
     );
     this.drops.push({ tick, tile });
     this.heard(joins ? "war/paradrop" : "war/airdrop", tile, { least });
+  }
+
+  /** A building falls: with a great bomb, the bomb is what is heard. */
+  private falls(): void {
+    const { ruin, razed } = this;
+    this.ruin = null;
+    this.razed = false;
+    if (ruin === null || razed || !this.due("ruin")) return;
+    this.heard("build/destroyed", ruin.tile, { least: ruin.mine ? 0.5 : 0 });
+    // What stood around it goes down for five seconds: once for a whole town.
+    if (this.due("rubble")) this.heard("build/rubble", ruin.tile);
   }
 
   /** No update comes when a building's current does: it is looked at. */

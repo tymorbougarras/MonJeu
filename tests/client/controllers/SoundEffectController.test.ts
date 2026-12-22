@@ -460,6 +460,19 @@ describe("SoundEffectController", () => {
       expect(desk.preloaded).toEqual(["war/omen-hydrogen", "war/hydrogen-hit"]);
     });
 
+    it("leaves its silence alone: what falls with it isn't heard apart", () => {
+      const bomb = appears(UnitType.AtomBomb, { target: 100, tile: 60 });
+      const [port, city] = [old(UnitType.Port), old(UnitType.City)];
+      drain();
+      port.active = false;
+      Object.assign(bomb, { active: false, reached: true, tile: 100 });
+      step([port, bomb]);
+      expect(drain()).toEqual(["war/atom-hit"]);
+      city.active = false;
+      step([city]);
+      expect(drain()).toEqual(["build/destroyed", "build/rubble"]);
+    });
+
     it("starts the omen so that it ends with the blow", () => {
       const bomb = appears(UnitType.AtomBomb, { target: 200, tile: 100 });
       drain();
