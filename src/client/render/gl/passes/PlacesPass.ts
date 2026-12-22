@@ -343,6 +343,11 @@ export class PlacesPass {
     this.railsTo = Math.max(this.railsTo, to);
   }
 
+  /** What the materials look like: a style a row (Paints.ts). */
+  materials(): WebGLTexture {
+    return this.paints;
+  }
+
   tileTaken(x: number, y: number): void {
     this.map.taken(x, y);
   }

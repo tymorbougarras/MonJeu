@@ -49,6 +49,7 @@ import { ArmyTintPass } from "./passes/ArmyTintPass";
 import { BarPass } from "./passes/BarPass";
 import { BorderComputePass } from "./passes/BorderComputePass";
 import { BorderStampPass } from "./passes/BorderStampPass";
+import { BridgePass } from "./passes/BridgePass";
 import { CoastalWallPass } from "./passes/CoastalWallPass";
 import { CoordinateGridPass } from "./passes/CoordinateGridPass";
 import { CrosshairPass } from "./passes/CrosshairPass";
@@ -189,6 +190,7 @@ export class GPURenderer {
   private frontHoverPass: RegionHighlightPass;
   private coastalWallPass: CoastalWallPass;
   private placesPass: PlacesPass;
+  private bridgePass: BridgePass;
   /** Terrain as it stands: whether a tile is land. */
   private readonly terrain: Uint8Array;
   private armyTintPass: ArmyTintPass;
@@ -496,6 +498,7 @@ export class GPURenderer {
       mapW,
       mapH,
     );
+    const styleAt = styleMap(mapW, mapH);
     this.placesPass = new PlacesPass(
       gl,
       this.res.tileTex,
@@ -507,9 +510,17 @@ export class GPURenderer {
         ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
         isLand: (x, y) => this.isLand(x, y),
         taken: (x, y) => this.railroadPass.railAt(x, y),
-        styleAt: styleMap(mapW, mapH),
+        styleAt,
         heightAt: (x, y) => this.terrain[y * mapW + x] & MAGNITUDE_MASK,
       },
+    );
+    this.bridgePass = new BridgePass(
+      gl,
+      this.paletteTex,
+      this.placesPass.materials(),
+      mapW,
+      mapH,
+      styleAt,
     );
     this.armyTintPass = new ArmyTintPass(gl, this.res.tileTex, mapW, mapH);
 
@@ -1067,6 +1078,7 @@ export class GPURenderer {
     this.frameTick++;
     this.unitPass.setFrameTick(this.frameTick);
     this.unitPass.updateUnits(units, gameTick);
+    this.bridgePass.update(units);
     if (gameTick !== this.effectsTick) {
       this.effectsTick = gameTick;
       this.effects.tick(units, gameTick);
@@ -1834,6 +1846,11 @@ export class GPURenderer {
     this.unitPass.setZoom(this.screenZoom());
     if (pe.fx && !this.altView) this.effects.drawLow(cam, zoom);
     if (pe.unit) this.unitPass.drawGround(cam);
+    this.bridgePass.draw(
+      cam,
+      this.screenZoom(),
+      this.nightCompositePass.daylight(this.isLightCompositingActive()),
+    );
     if (pe.falloutBloom && this.lights)
       this.bloomPass.draw(cam, this.frameTick);
     this.samRadiusPass.draw(cam);
@@ -2029,6 +2046,7 @@ export class GPURenderer {
     this.frontHoverPass.dispose();
     this.coastalWallPass.dispose();
     this.placesPass.dispose();
+    this.bridgePass.dispose();
     this.armyTintPass.dispose();
     this.globePass?.dispose();
     this.offReducedMotion();
