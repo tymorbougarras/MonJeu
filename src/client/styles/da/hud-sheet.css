@@ -195,6 +195,18 @@ body.in-game:has(
   visibility: hidden;
 }
 
+/* The menu's two setting cards don't touch their neighbours. */
+body.in-game settings-modal :is(sov-da-setting, sov-day-night) {
+  display: block;
+  margin-block: 6px;
+}
+/* The game's mode takes the style's colour, not a sky blue of its own. */
+body.in-game settings-modal [data-header-badges] > span:first-child {
+  color: var(--da-acc);
+  background: var(--da-acc-soft);
+  border-color: transparent !important;
+}
+
 /* The browser's resize grip stuck out of the sheet's rounded corner. */
 body.in-game player-panel .resize-y {
   resize: none;

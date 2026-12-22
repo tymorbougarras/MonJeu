@@ -305,10 +305,10 @@ setting-keybind > div {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  /* From the top, so a word on two lines doesn't lift its icon. */
   gap: 4px;
   min-height: 56px;
-  padding: 6px 8px;
+  padding: 9px 8px 6px;
   line-height: 1.2;
   font-size: 14px;
   font-weight: 700;
