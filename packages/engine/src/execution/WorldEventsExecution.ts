@@ -106,6 +106,38 @@ export class WorldEventsExecution implements Execution {
     }
   }
 
+  /**
+   * The test panel's event: `kind` now, around `tile` when one is given. No
+   * warning is skipped: what is seen is what a game shows. False when no
+   * place fits, or the same is already on.
+   */
+  force(kind: WorldEventKind, ticks: number, tile?: TileRef): boolean {
+    const mg = this.mg;
+    if (mg === null) return false;
+    const events = worldEvents(mg);
+    if (events.some((e) => e.kind === kind)) return false;
+    const e = this.place(kind, ticks);
+    if (e === null) return false;
+    if (tile !== undefined && WORLD_EVENTS[kind].radius > 0) {
+      // Named after the known region nearest the spot chosen.
+      if (kind !== WorldEventKind.ResourceBoom) {
+        let best = Infinity;
+        WORLD_EVENTS[kind].regions.forEach((r, i) => {
+          const at = lonLatToTile(mg, r.lon, r.lat);
+          const d = mg.euclideanDistSquared(at, tile);
+          if (d < best) {
+            best = d;
+            e.region = i;
+          }
+        });
+      }
+      e.tile = tile;
+    }
+    events.push(e);
+    this.announce(e, WorldEventPhase.Warning);
+    return true;
+  }
+
   /** Draws the next event, or null when no place fits. */
   draw(ticks: number): ActiveWorldEvent | null {
     const mg = this.mg!;

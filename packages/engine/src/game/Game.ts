@@ -334,6 +334,11 @@ export interface Unit extends UnitLike {
 
   /** A captured structure still converting to its new owner. */
   isConverting(): boolean;
+  /**
+   * The test panel's repair and damage: `health` of its full health, out of
+   * service for `ticks` from now (0: in service at once).
+   */
+  setCondition(health: number, ticks: number): void;
   /** SovNation: out of service for at least `ticks` more, as when captured. */
   knockOut(ticks: number): void;
   /** Tick at which the conversion ends (0 if never captured). */

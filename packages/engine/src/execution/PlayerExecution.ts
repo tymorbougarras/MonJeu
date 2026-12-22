@@ -45,6 +45,11 @@ export class PlayerExecution implements Execution {
 
   constructor(private player: Player) {}
 
+  /** Whether it runs `player`'s country, and still does. */
+  isFor(player: Player): boolean {
+    return this.active && this.player === player;
+  }
+
   activeDuringSpawnPhase(): boolean {
     return false;
   }

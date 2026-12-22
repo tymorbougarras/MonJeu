@@ -184,6 +184,12 @@ export class WarLedger {
     this.version_++;
   }
 
+  /** The test panel's war: whatever the two signed holds no more. */
+  tearUp(a: Player, b: Player): void {
+    if (!this.atPeaceKeys.delete(pairKey(a.smallID(), b.smallID()))) return;
+    this.version_++;
+  }
+
   // --------------------------------------------------------------- offers
 
   offer(from: Player, to: Player, tick: Tick): void {
@@ -213,6 +219,11 @@ export class WarLedger {
     if (!this.offers.delete(offerKey(from, to))) return;
     this.refusals.set(offerKey(from, to), tick);
     this.version_++;
+  }
+
+  /** `from` may offer `to` peace again at once (the test panel). */
+  forgetRefusal(from: Player, to: Player): void {
+    if (this.refusals.delete(offerKey(from, to))) this.version_++;
   }
 
   /** The tick `to` last turned down an offer of `from`, or null. */

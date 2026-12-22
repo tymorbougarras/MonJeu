@@ -17,6 +17,7 @@ import {
   PlayerActionsResultMessage,
   PlayerBorderTilesResultMessage,
   PlayerBuildablesResultMessage,
+  NationMindResultMessage,
   PlayerProfileResultMessage,
   ReadSnapshotHeaderResultMessage,
   RunTurnsResultMessage,
@@ -364,6 +365,23 @@ async function onMessage(e: MessageEvent<MainThreadMessage>) {
         throw error;
       }
       break;
+    case "nation_mind": {
+      if (!gameRunner) {
+        throw new Error("Game runner not initialized");
+      }
+      let mind: NationMindResultMessage["result"] = null;
+      try {
+        mind = (await gameRunner).nationMind(message.playerID);
+      } catch (error) {
+        console.error("Failed to read a nation's mind:", error);
+      }
+      sendMessage({
+        type: "nation_mind_result",
+        id: message.id,
+        result: mind,
+      } as NationMindResultMessage);
+      break;
+    }
     case "human_stats":
       if (!gameRunner) {
         throw new Error("Game runner not initialized");

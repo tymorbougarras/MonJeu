@@ -1,3 +1,4 @@
+import type { NationMind } from "@sovnation/engine-api/Cheats";
 import type { EditorCommand } from "@sovnation/engine-api/EditorCommands";
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
@@ -300,6 +301,25 @@ export class WorkerClient {
         type: "player_profile",
         id: messageId,
         playerID: playerID,
+      });
+    });
+  }
+
+  /** What a nation has in mind (solo test panel); null without an answer. */
+  nationMind(playerID: number): Promise<NationMind | null> {
+    return new Promise((resolve, reject) => {
+      if (!this.isInitialized) {
+        reject(new Error("Worker not initialized"));
+        return;
+      }
+      const messageId = generateID();
+      this.messageHandlers.set(messageId, (message) => {
+        if (message.type === "nation_mind_result") resolve(message.result);
+      });
+      this.worker!.postMessage({
+        type: "nation_mind",
+        id: messageId,
+        playerID,
       });
     });
   }
