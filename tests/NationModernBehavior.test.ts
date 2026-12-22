@@ -293,14 +293,9 @@ describe("NationModernBehavior", () => {
     expect(game.y(move!.target)).toBeGreaterThan(60);
   });
 
-  test.each([
-    [Difficulty.Easy, 1],
-    [Difficulty.Medium, 1],
-    [Difficulty.Hard, 2],
-    [Difficulty.Impossible, 2],
-  ])(
-    "%s guards a threatened port with a coastal battery, up to level %i",
-    async (difficulty, level) => {
+  test.each(Object.values(Difficulty))(
+    "%s guards a threatened port with a coastal battery",
+    async (difficulty) => {
       await start(difficulty, "half_land_half_ocean");
       // The test map's coast is only 16 tiles long.
       vi.spyOn(game.config(), "structureMinDist").mockReturnValue(4);
@@ -323,7 +318,7 @@ describe("NationModernBehavior", () => {
       }
       const batteries = nation.units(UnitType.CoastalBattery);
       expect(batteries).toHaveLength(1);
-      expect(batteries[0].level()).toBe(level);
+      expect(batteries[0].level()).toBe(1);
     },
   );
 
@@ -375,22 +370,56 @@ describe("NationModernBehavior", () => {
     enemy.buildUnit(UnitType.Warship, tile, { patrolTile: tile });
   }
 
-  test("Impossible guards every threatened port before it raises a battery", () => {
+  function boat(landing: number, x = 60, y = 20) {
+    enemy.buildUnit(UnitType.TransportShip, game.ref(x, y), {
+      troops: 100,
+      targetTile: landing,
+    });
+  }
+
+  /** A boat for the shore `away` tiles south of the nation's first battery. */
+  function boatBeside(away: number) {
+    const [battery] = nation.units(UnitType.CoastalBattery);
+    const y = game.y(battery.tile()) + away;
+    boat(game.ref(29, y), 60, y);
+  }
+
+  test("Impossible guards every threatened port, and doesn't raise a battery for ships that pass", () => {
     const { act, levels } = twoPorts(Difficulty.Impossible);
     warship(40, 20);
     warship(40, 140);
-    for (let i = 0; i < 200 && levels().length < 2; i++) {
-      act(1);
-      expect(levels().every((level) => level === 1)).toBe(true);
-    }
-    expect(levels()).toHaveLength(2);
+    for (let i = 0; i < 200 && levels().length < 2; i++) act(1);
     act(100);
-    expect(levels()).toEqual([2, 2]);
+    expect(levels()).toEqual([1, 1]);
   });
+
+  test.each([
+    [Difficulty.Easy, 30, 1],
+    [Difficulty.Easy, 44, 1],
+    [Difficulty.Medium, 44, 1],
+    [Difficulty.Hard, 44, 2],
+    [Difficulty.Impossible, 30, 1],
+    [Difficulty.Impossible, 44, 2],
+    [Difficulty.Impossible, 60, 1],
+  ])(
+    "%s, a boat landing %i tiles from its battery: level %i",
+    (difficulty, away, level) => {
+      const { act, levels } = twoPorts(difficulty);
+      warship(40, 20);
+      for (let i = 0; i < 200 && levels().length < 1; i++) act(1);
+      expect(levels()).toEqual([1]);
+      boatBeside(away);
+      act(60);
+      expect(levels()[0]).toBe(level);
+    },
+  );
 
   test("a battery is not raised with the gold set aside for something else", () => {
     const { savings, act, levels } = twoPorts(Difficulty.Impossible);
     warship(40, 20);
+    act(40);
+    expect(levels()).toEqual([1]);
+    boatBeside(44);
     act(40);
     expect(levels()).toEqual([2]);
     nation.units(UnitType.CoastalBattery)[0].decreaseLevel();
@@ -406,11 +435,6 @@ describe("NationModernBehavior", () => {
   });
 
   test("a battery answers a boat coming to its shore or a warship close to a port, not what sails by", () => {
-    const boat = (x: number, y: number, landing: number) =>
-      enemy.buildUnit(UnitType.TransportShip, game.ref(x, y), {
-        troops: 100,
-        targetTile: landing,
-      });
     const guarded = (threat: () => void) => {
       const { act, levels } = twoPorts(Difficulty.Medium);
       threat();
@@ -419,8 +443,8 @@ describe("NationModernBehavior", () => {
     };
     expect(guarded(() => warship(55, 20))).toBe(false);
     expect(guarded(() => warship(40, 20))).toBe(true);
-    expect(guarded(() => boat(60, 20, game.ref(130, 60)))).toBe(false);
-    expect(guarded(() => boat(60, 20, game.ref(29, 40)))).toBe(true);
+    expect(guarded(() => boat(game.ref(130, 60)))).toBe(false);
+    expect(guarded(() => boat(game.ref(29, 40)))).toBe(true);
   });
 
   test.each([

@@ -30,8 +30,8 @@ import type { NationSavings } from "./NationSavings";
  *  - Medium: also brings its mass where it is attacked, to the front it
  *    attacks, and masses it before an attack on the weakest stretch of a
  *    weak neighbour's border.
- *  - Hard and Impossible: bigger armies, and they raise a battery once every
- *    threatened port has one.
+ *  - Hard and Impossible: bigger armies, and once every threatened port has a
+ *    battery, they raise one for a landing that comes just beyond its wall.
  */
 interface Tuning {
   armyShare: number; // share of the mass moved per order
@@ -340,7 +340,7 @@ export class NationModernBehavior {
 
   /**
    * Guard the ports that enemy boats or warships threaten: a battery at each
-   * of them first, then raise one that stands (a longer stretch of coast).
+   * of them first, then a level more for one if boats come beside its wall.
    */
   private maybeBuildBattery(t: Tuning): void {
     if (this.game.config().isUnitDisabled(UnitType.CoastalBattery)) return;
@@ -362,7 +362,7 @@ export class NationModernBehavior {
           toRaise === null &&
           guard.level() < t.batteryLevel &&
           this.player.canUpgradeUnit(guard) &&
-          this.isThreatened(port)
+          this.landsJustBeyond(guard, batteries)
         ) {
           toRaise = guard;
         }
@@ -392,13 +392,44 @@ export class NationModernBehavior {
   }
 
   /**
+   * Whether an enemy boat comes for the coast that one more level of
+   * `battery` would wall, and that none of ours does yet: a level adds
+   * nothing else, no longer gun and no stronger one.
+   */
+  private landsJustBeyond(battery: Unit, batteries: readonly Unit[]): boolean {
+    const walls = (b: Unit, level: number, tile: TileRef) =>
+      this.game.euclideanDistSquared(b.tile(), tile) <=
+      coastalBatteryRange(level) ** 2;
+    const reach = coastalBatteryRange(battery.level() + 1);
+    return this.game.anyUnitNearby(
+      battery.tile(),
+      reach + BOAT_THREAT_RANGE,
+      [UnitType.TransportShip],
+      (u) => {
+        const landing = u.targetTile();
+        return (
+          this.isEnemy(u) &&
+          landing !== undefined &&
+          this.game.owner(landing) === this.player &&
+          walls(battery, battery.level() + 1, landing) &&
+          !batteries.some((b) => walls(b, b.level(), landing))
+        );
+      },
+    );
+  }
+
+  private isEnemy(u: Unit): boolean {
+    return (
+      u.owner() !== this.player && this.player.canAttackPlayer(u.owner(), true)
+    );
+  }
+
+  /**
    * Whether an enemy boat near `port` is coming to our shore, or a warship or
    * a carrier is close to it. The guns only reach the water along the coast:
    * ships that sail by farther out are none of a battery's business.
    */
   private isThreatened(port: Unit): boolean {
-    const enemy = (u: Unit) =>
-      u.owner() !== this.player && this.player.canAttackPlayer(u.owner(), true);
     return (
       this.game.anyUnitNearby(
         port.tile(),
@@ -407,7 +438,7 @@ export class NationModernBehavior {
         (u) => {
           const landing = u.targetTile();
           return (
-            enemy(u) &&
+            this.isEnemy(u) &&
             landing !== undefined &&
             this.game.owner(landing) === this.player
           );
@@ -417,7 +448,7 @@ export class NationModernBehavior {
         port.tile(),
         WARSHIP_THREAT_RANGE,
         [UnitType.Warship, UnitType.AircraftCarrier],
-        enemy,
+        (u) => this.isEnemy(u),
       )
     );
   }
