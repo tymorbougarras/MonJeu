@@ -7,7 +7,7 @@ uniform sampler2D uCache;
 uniform float uThick;  // how much of the country's colour it hides
 
 in highp vec2 vUV;
-flat in highp float vThere;
+in highp float vThere;
 out vec4 fragColor;
 
 void main() {

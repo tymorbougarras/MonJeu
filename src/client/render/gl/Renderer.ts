@@ -247,6 +247,7 @@ export class GPURenderer {
   private placesPass: PlacesPass;
   /** What grows; of the Earth only. */
   private naturePass: NaturePass | null = null;
+  private armies: ArmyTintState | null = null;
   private beastsPass: BeastsPass;
   private bridgePass: BridgePass;
   /** Terrain as it stands: whether a tile is land. */
@@ -1796,6 +1797,8 @@ export class GPURenderer {
   setArmyTint(state: ArmyTintState): void {
     this.armyTintPass.setState(state);
     this.effects.setArmies(state);
+    this.armies = state;
+    this.naturePass?.setArmy(state);
   }
 
   private selectedShips: readonly number[] = [];
@@ -2483,6 +2486,7 @@ export class GPURenderer {
     const soil = placesPass.soil();
     const nature = new NaturePass(gl, this.res.tileTex, mapW, mapH, soil);
     nature.setLevel(this.effectLevel);
+    if (this.armies !== null) nature.setArmy(this.armies);
     this.naturePass = nature;
     void nature.load().then((woods) => {
       if (woods !== null) placesPass.setWoods(woods);

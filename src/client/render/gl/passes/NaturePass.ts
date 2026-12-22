@@ -35,6 +35,7 @@ import {
   setSeasons,
   withSeasons,
 } from "../utils/Season";
+import type { ArmyTintState } from "./ArmyTint";
 import type { EffectLevel } from "./EffectsPass";
 
 import worldInfo from "resources/atlases/nature-world.json";
@@ -116,6 +117,7 @@ export class NaturePass {
   private zoom = 1;
   private range = SEEN.full;
   private seasons: Seasons = NO_SEASONS;
+  private army: ArmyTintState | null = null;
   private gone = false;
   private readonly start = performance.now();
 
@@ -179,8 +181,11 @@ export class NaturePass {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 28, 0);
     gl.vertexAttribDivisor(1, 1);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 28, 12);
+    gl.vertexAttribDivisor(2, 1);
     gl.bindVertexArray(null);
     return { vao, buf };
   }
@@ -312,6 +317,11 @@ export class NaturePass {
     this.range = SEEN[level];
   }
 
+  /** Where the troops stand. */
+  setArmy(army: ArmyTintState): void {
+    this.army = army;
+  }
+
   setSeasons(seasons: Seasons): void {
     this.seasons = seasons;
   }
@@ -361,24 +371,59 @@ export class NaturePass {
     if (this.count === 0) return;
     this.bringUp(flora, at);
     const now = this.seconds();
-    this.fillBuffer(this.inView, at, (x, y) =>
-      Math.min(1, (now - this.born[y * flora.wide + x]) / APPEARS),
+    this.fillBuffer(
+      this.inView,
+      at,
+      (x, y) => Math.min(1, (now - this.born[y * flora.wide + x]) / APPEARS),
+      this.hides(x0, y0, x1, y1),
     );
+  }
+
+  /** How much of the trees the army takes the place of, at each corner of the
+   *  chunks in view: a dark ground is troops, nothing may be taken for it. */
+  private hides(
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+  ): ((x: number, y: number) => number) | undefined {
+    const { army } = this;
+    if (army === null) return undefined;
+    const wide = x1 - x0 + 2;
+    const all = new Float32Array(wide * (y1 - y0 + 2));
+    const most = 0.8 - 0.4 * between(5, 9, this.zoom);
+    for (let y = y0; y <= y1 + 1; y++) {
+      for (let x = x0; x <= x1 + 1; x++) {
+        const [i, j] = [x * CHUNK_W, y * CHUNK_H];
+        const dark =
+          army.denseAt(i - 4, j - 4) +
+          army.denseAt(i + 4, j - 4) +
+          army.denseAt(i - 4, j + 4) +
+          army.denseAt(i + 4, j + 4);
+        all[(y - y0) * wide + x - x0] = most * between(0.08, 0.6, dark / 4);
+      }
+    }
+    return (x, y) => all[(y - y0) * wide + x - x0];
   }
 
   private fillBuffer(
     { buf }: Instances,
     at: readonly number[],
     seen: (x: number, y: number) => number = () => 1,
+    army: (x: number, y: number) => number = () => 0,
   ): void {
     const { gl } = this;
     const n = at.length / 2;
-    const data = new Float32Array(n * 3);
+    const data = new Float32Array(n * 7);
     for (let k = 0; k < n; k++) {
       const [x, y] = [at[k * 2], at[k * 2 + 1]];
-      data[k * 3] = x;
-      data[k * 3 + 1] = y;
-      data[k * 3 + 2] = seen(x, y);
+      data[k * 7] = x;
+      data[k * 7 + 1] = y;
+      data[k * 7 + 2] = seen(x, y);
+      data[k * 7 + 3] = army(x, y);
+      data[k * 7 + 4] = army(x + 1, y);
+      data[k * 7 + 5] = army(x, y + 1);
+      data[k * 7 + 6] = army(x + 1, y + 1);
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
@@ -602,11 +647,9 @@ export class NaturePass {
     gl.uniformMatrix3fv(u("uCamera"), false, camera);
     gl.uniform2f(u("uSlots"), cache.wide, cache.tall);
     const [from, to] = this.range;
-    const between = (a: number, b: number) =>
-      Math.min(1, Math.max(0, (zoom - a) / (b - a)));
     // The further, the more of the country's colour comes through.
-    const thick = 0.58 + 0.24 * between(2, 6);
-    gl.uniform1f(u("uThick"), between(from, to) * thick);
+    const thick = 0.46 + 0.36 * between(3.4, 7, zoom);
+    gl.uniform1f(u("uThick"), between(from, to, zoom) * thick);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, cache.tex);
     gl.uniform1i(u("uCache"), 0);
@@ -636,6 +679,10 @@ export class NaturePass {
     }
   }
 }
+
+/** 0 at `a` and under, 1 at `b` and over. */
+const between = (a: number, b: number, v: number): number =>
+  Math.min(1, Math.max(0, (v - a) / (b - a)));
 
 function placeOf(c: Cache, x: number, y: number): number {
   return (y % c.tall) * c.wide + (x % c.wide);

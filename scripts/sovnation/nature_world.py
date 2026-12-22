@@ -26,7 +26,7 @@ LANDS = {
     "ice": (0, 0),
     "high": (0, 0.22),
     "tundra": (0.0, 0.32),
-    "taiga": (0.44, 0.2),
+    "taiga": (0.38, 0.2),
     "larches": (0.36, 0.22),
     "north": (0.3, 0.18),
     "broadleaf": (0.2, 0.16),
@@ -43,9 +43,9 @@ LANDS = {
     "sonora": (0.0, 0.34),
     "mojave": (0.0, 0.3),
     "sierra": (0.22, 0.28),  # Mexico
-    "amazon": (0.54, 0.2),
-    "congo": (0.52, 0.2),
-    "indies": (0.46, 0.22),
+    "amazon": (0.44, 0.2),
+    "congo": (0.42, 0.2),
+    "indies": (0.4, 0.22),
     "monsoon": (0.26, 0.24),
     "plain": (0.05, 0.16),  # tilled since ever
     "savanna": (0.08, 0.36),
@@ -344,6 +344,9 @@ def main():
     for m in (white, greenland):
         land[m], woods[m], lone[m] = N["ice"], 0, 0
 
+    # A country keeps its colour: half of it at most is under trees.
+    small = np.isin(land, [N["oasis"], N["mangrove"], N["palmcoast"], N["riverside"]])
+    woods = np.minimum(woods, np.where(small, 0.8, 0.46))
     out = np.stack([land, np.clip(woods, 0, 1) * 255, np.clip(lone, 0, 1) * 255], -1)
     out[share == 0, 1:] = 0
     out = np.round(out).astype(np.uint8)
