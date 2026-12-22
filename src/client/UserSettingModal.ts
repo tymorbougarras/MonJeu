@@ -1667,6 +1667,16 @@ export class UserSettingModal extends BaseModal {
       ></setting-keybind>
 
       <setting-keybind
+        action="operations"
+        label=${translateText("user_setting.operations")}
+        description=${translateText("user_setting.operations_desc")}
+        defaultKey=${this.defaultKeybinds.operations}
+        .value=${this.getKeyValue("operations")}
+        .display=${this.getKeyChar("operations")}
+        @change=${this.handleKeybindChange}
+      ></setting-keybind>
+
+      <setting-keybind
         action="retaliateAttack"
         label=${translateText("user_setting.retaliate_attack")}
         description=${translateText("user_setting.retaliate_attack_desc")}

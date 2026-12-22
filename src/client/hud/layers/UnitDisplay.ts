@@ -8,12 +8,7 @@ import {
   PlayerBuildableUnitType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
-import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
-import {
-  AIRLIFT_RANGE,
-  AIRLIFT_TROOPS_PER_LEVEL,
-  CARRIER_AIRLIFT_TROOPS,
-} from "@sovnation/engine-lib/game/Airlift";
+import { renderNumber } from "@sovnation/engine-lib/Format";
 import {
   ENDGAME_UNITS,
   ENDGAME_URANIUM_MINUTE,
@@ -31,6 +26,7 @@ import { Controller } from "../../Controller";
 import {
   ConfirmGhostStructureEvent,
   InputHandler,
+  OpenBuildEvent,
   ToggleStructureEvent,
   TouchGhostPlacementMoveEvent,
   TouchGhostPlacementSelectEvent,
@@ -39,15 +35,11 @@ import {
 } from "../../InputHandler";
 import { KeyboardLayoutController } from "../../KeyboardLayout";
 import { KEYBOARD_DETECTED_EVENT, Platform } from "../../Platform";
-import {
-  DEFAULT_FLEET_ORDER,
-  FleetKind,
-  FleetOrder,
-  UIState,
-} from "../../UIState";
+import { armOrder, UIState } from "../../UIState";
 import { UserSettings } from "../../UserSettings";
 import {
   compactKeyLabel,
+  renderClock,
   resolveKeybindLabel,
   translateText,
 } from "../../Utils";
@@ -57,11 +49,12 @@ import {
   BUILD_CATEGORIES,
   BuildBarChangedEvent,
   BuildCategory,
-  FLEET_KIND_TYPES,
+  categoryOf,
   isBulkBuyable,
 } from "../BuildCategories";
 import { buildFact, ownsRegionFor } from "../BuildFacts";
 import { siloWait } from "../Refusal";
+import { airBases, freeHangars } from "../Strikes";
 import { TutorialHighlight, TutorialHighlightEvent } from "../Tutorial";
 import { ghostLeave } from "./lib/ghostLeave";
 
@@ -73,10 +66,11 @@ interface BuildNeeds {
   gold: Gold;
   hasSilo: boolean;
   hasPort: boolean;
-  /** Seconds of play so far, and when the endgame (phase 3) opens for me. */
+  /** An airport or a carrier in service, for bombers, and its free places. */
+  hasAirBase: boolean;
+  hangars: number;
+  /** Seconds of play so far. */
   elapsed: number;
-  endgameOpensAt: number;
-  hasUranium: boolean;
 }
 
 /**
@@ -89,12 +83,6 @@ function affordShare(gold: Gold, price: Gold, state: BuildState): number {
   return Math.min(1, Number((gold * 1000n) / price) / 1000);
 }
 
-/** 1800 seconds as "30:00". */
-function clockLabel(seconds: number): string {
-  const s = Math.max(0, Math.ceil(seconds));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-}
-
 /** The bombs' place in the build bar. */
 const NUCLEAR_CATEGORY = BUILD_CATEGORIES.findIndex((c) => c.key === "nuclear");
 
@@ -103,8 +91,6 @@ const REGION_CHECK_MS = 4000;
 
 /** Quantities the hover menu offers, before "max". */
 const QUANTITY_STEPS = [1, 2, 5, 10] as const;
-// The shares a fleet order can send.
-const FLEET_PERCENTS = [25, 50, 75, 100] as const;
 
 // Look. Sizes, colours, radii and spacing of each part live here, so a
 // change of look is one edit. The templates below only hold structure.
@@ -227,9 +213,9 @@ export class UnitDisplay extends LitElement implements Controller {
     gold: 0n,
     hasSilo: false,
     hasPort: false,
+    hasAirBase: false,
+    hangars: 0,
     elapsed: 0,
-    endgameOpensAt: 0,
-    hasUranium: false,
   };
   // drawnState() as of the bar's last render, whatever asked for it.
   private lastDrawnState: string | null = null;
@@ -243,12 +229,10 @@ export class UnitDisplay extends LitElement implements Controller {
   private counts = new Map<UnitType, number>(
     BUILD_CATEGORIES.flatMap((category) =>
       category.items.flatMap((item): [UnitType, number][] =>
-        item.kind === "unit" && item.counted ? [[item.type, 0]] : [],
+        item.counted ? [[item.type, 0]] : [],
       ),
     ),
   );
-  /** Whether the player has a base an airlift can fly from. */
-  private hasAirBase = false;
   /** The quantity menu stays open while the pointer is over it. */
   private overQuantityMenu = false;
   private quantityCloseTimer: ReturnType<typeof setTimeout> | null = null;
@@ -360,6 +344,7 @@ export class UnitDisplay extends LitElement implements Controller {
     };
     this.inputHandler?.setBulkLimit?.((type) => this.maxAffordable(type));
     this.eventBus.on(BuildBarChangedEvent, () => this.requestUpdate());
+    this.eventBus.on(OpenBuildEvent, (e) => this.openOn(e.type));
     this.eventBus.on(TutorialHighlightEvent, (e) => {
       this.tutorialHighlight = (e.target && highlightUnits[e.target]) ?? null;
       this.requestUpdate();
@@ -810,18 +795,43 @@ export class UnitDisplay extends LitElement implements Controller {
   // reads them once here instead of once per tile.
   private buildNeeds(): BuildNeeds {
     const player = this.game?.myPlayer();
-    // The rules already open the endgame earlier with uranium.
-    const endgameOpensAt = player
-      ? this.game.config().endgameOpensAtSeconds(player)
-      : 0;
+    const bases = player ? airBases(player) : [];
     return {
       gold: player?.gold() ?? 0n,
       hasSilo: (player?.units(UnitType.MissileSilo).length ?? 0) > 0,
       hasPort: (player?.units(UnitType.Port).length ?? 0) > 0,
+      hasAirBase: bases.length > 0,
+      hangars: player ? freeHangars(player, bases) : 0,
       elapsed: this.game?.elapsedGameSeconds() ?? 0,
-      endgameOpensAt,
-      hasUranium: endgameOpensAt <= ENDGAME_URANIUM_MINUTE * 60,
     };
+  }
+
+  /** Seconds of play from which I may build `item` (sooner with uranium). */
+  private opensAt(item: UnitType): number {
+    const player = this.game?.myPlayer();
+    if (!player || !ENDGAME_UNITS.has(item)) return 0;
+    return this.game.config().endgameOpensAtSeconds(player, item);
+  }
+
+  /** What `item` can't be built without: a port, a silo, an air base. */
+  private missingBase(
+    item: UnitType,
+    needs: BuildNeeds,
+  ): "port" | "missile_silo" | "airport" | null {
+    switch (item) {
+      case UnitType.AtomBomb:
+      case UnitType.HydrogenBomb:
+      case UnitType.MIRV:
+        return needs.hasSilo ? null : "missile_silo";
+      case UnitType.Warship:
+      case UnitType.AircraftCarrier:
+      case UnitType.Submarine:
+        return needs.hasPort ? null : "port";
+      case UnitType.Bomber:
+        return needs.hasAirBase ? null : "airport";
+      default:
+        return null;
+    }
   }
 
   // A missing silo or port wins over missing gold: more gold would not help.
@@ -829,18 +839,8 @@ export class UnitDisplay extends LitElement implements Controller {
     if (this.game?.config().isUnitDisabled(item)) return "locked";
     if (this.endgameLocked(item, needs)) return "locked";
     if (isResourceType(item) && !this.hasRegionFor(item)) return "locked";
-    switch (item) {
-      case UnitType.AtomBomb:
-      case UnitType.HydrogenBomb:
-      case UnitType.MIRV:
-        if (!needs.hasSilo) return "locked";
-        break;
-      case UnitType.Warship:
-      case UnitType.AircraftCarrier:
-      case UnitType.Submarine:
-        if (!needs.hasPort) return "locked";
-        break;
-    }
+    if (this.missingBase(item, needs) !== null) return "locked";
+    if (item === UnitType.Bomber && needs.hangars === 0) return "locked";
     return this.cost(item) <= needs.gold ? "ready" : "poor";
   }
 
@@ -866,7 +866,7 @@ export class UnitDisplay extends LitElement implements Controller {
 
   /** SovNation phase 3: nukes, airports, carriers… wait for the endgame. */
   private endgameLocked(item: UnitType, needs: BuildNeeds): boolean {
-    return ENDGAME_UNITS.has(item) && needs.elapsed < needs.endgameOpensAt;
+    return needs.elapsed < this.opensAt(item);
   }
 
   /** Why a drawn unit cannot be picked. A unit the game disables has no tile. */
@@ -877,26 +877,25 @@ export class UnitDisplay extends LitElement implements Controller {
   ): string {
     if (state === "poor") return translateText("build_menu.not_enough_money");
     if (this.endgameLocked(item, needs)) {
+      const opensAt = this.opensAt(item);
       const opens = translateText("build_menu.endgame_locked", {
-        time: clockLabel(needs.endgameOpensAt),
+        time: renderClock(opensAt),
       });
-      return needs.hasUranium ||
-        needs.endgameOpensAt <= ENDGAME_URANIUM_MINUTE * 60
+      return opensAt <= ENDGAME_URANIUM_MINUTE * 60
         ? opens
         : `${opens} ${translateText("build_menu.endgame_uranium", {
-            time: clockLabel(ENDGAME_URANIUM_MINUTE * 60),
+            time: renderClock(ENDGAME_URANIUM_MINUTE * 60),
           })}`;
     }
     if (isResourceType(item)) {
       return translateText("build_fact.no_region");
     }
+    if (this.missingBase(item, needs) === null) {
+      return translateText("build_menu.hangars_full");
+    }
     return translateText("build_menu.requires", {
       unit: translateText(
-        item === UnitType.Warship ||
-          item === UnitType.AircraftCarrier ||
-          item === UnitType.Submarine
-          ? "unit_type.port"
-          : "unit_type.missile_silo",
+        `unit_type.${this.missingBase(item, needs) ?? "missile_silo"}`,
       ),
     });
   }
@@ -919,14 +918,11 @@ export class UnitDisplay extends LitElement implements Controller {
       .catch((error) => console.warn("Failed to refresh unit costs", error));
     for (const category of BUILD_CATEGORIES) {
       for (const item of category.items) {
-        if (item.kind === "unit" && item.counted) {
+        if (item.counted) {
           this.counts.set(item.type, player.totalUnitLevels(item.type));
         }
       }
     }
-    this.hasAirBase =
-      player.units(UnitType.Airport).length > 0 ||
-      player.units(UnitType.AircraftCarrier).length > 0;
     // Most ticks change nothing the bar shows: it draws again only when
     // something did since it last drew, or while a tooltip (with its live
     // cost) is open.
@@ -952,15 +948,9 @@ export class UnitDisplay extends LitElement implements Controller {
     return [
       this.game.inSpawnPhase(),
       player.isAlive(),
-      needs.hasSilo,
       this.uiState?.ghostStructure,
       this.uiState?.buildCategory,
-      this.uiState?.airliftArmed,
-      this.uiState?.fleetArmed,
-      this.uiState?.fleetOrder?.kind,
-      this.uiState?.fleetOrder?.percent,
       this.uiState?.upgradeMultiplier,
-      this.hasAirBase,
       // The nuclear menu counts a silo's reload down
       this.uiState?.buildCategory === NUCLEAR_CATEGORY &&
         siloWait(this.game, player),
@@ -1137,8 +1127,6 @@ export class UnitDisplay extends LitElement implements Controller {
     }
     return html`${category.items.map((item, i) => {
       const hotkey = keys ? `${i + 1}` : "";
-      if (item.kind === "airlift") return this.renderAirliftTile(hotkey);
-      if (item.kind === "fleet") return this.renderFleetTile(hotkey);
       return this.renderUnitItem(
         item.icon,
         item.counted ? (this.counts.get(item.type) ?? 0) : null,
@@ -1152,12 +1140,22 @@ export class UnitDisplay extends LitElement implements Controller {
 
   private openCategory(index: number | null) {
     this.uiState.buildCategory = index;
-    if (index === null) {
-      this.uiState.airliftArmed = false;
-      this.uiState.fleetArmed = false;
-    }
+    armOrder(this.uiState, null);
+    if (index !== null) this.uiState.operationsOpen = false;
+    this.eventBus?.emit(new BuildBarChangedEvent());
     this._hoveredUnitTooltip = null;
     this.requestUpdate();
+  }
+
+  /** Opens the list `type` is in, with it in hand when it can be bought. */
+  private openOn(type: PlayerBuildableUnitType) {
+    const index = categoryOf(type);
+    if (index < 0 || !this.isUnitDisplayed(type)) return;
+    this.openCategory(index);
+    this.inputHandler.setGhostStructure(
+      this.canBuild(type) ? type : null,
+      "GUIclick",
+    );
   }
 
   private renderCategoryTile(
@@ -1166,8 +1164,8 @@ export class UnitDisplay extends LitElement implements Controller {
     hotkey: string,
     isOpen = false,
   ) {
-    const shown = category.items.some(
-      (item) => item.kind !== "unit" || this.isUnitDisplayed(item.type),
+    const shown = category.items.some((item) =>
+      this.isUnitDisplayed(item.type),
     );
     if (!shown) return nothing;
     const name = translateText(`build_category.${category.key}`);
@@ -1247,75 +1245,6 @@ export class UnitDisplay extends LitElement implements Controller {
     `;
   }
 
-  /** The airlift: an order that arms the next click on the map. */
-  private renderAirliftTile(hotkey: string) {
-    const armed = this.uiState.airliftArmed === true;
-    const state: BuildState = this.hasAirBase ? "ready" : "locked";
-    const name = translateText("unit_type.airlift");
-    return html`
-      <div
-        class="flex flex-col items-center relative"
-        data-unit="airlift"
-        @mouseenter=${(event: MouseEvent) => {
-          this.cancelTooltipClose();
-          this._hoveredUnitTooltip = {
-            unitType: UnitType.TransportPlane as PlayerBuildableUnitType,
-            structureKey: "airlift",
-            hotkey,
-            element: event.currentTarget as HTMLElement,
-          };
-          this.requestUpdate();
-        }}
-        @mouseleave=${() => this.scheduleTooltipClose()}
-      >
-        <div
-          class="${TILE} ${TILE_SELECTION[armed ? "selected" : "idle"]}"
-          role="button"
-          aria-label=${name}
-          aria-pressed=${armed}
-          aria-disabled=${state !== "ready"}
-          data-build-state=${state}
-          @click=${() => this.toggleAirlift()}
-        >
-          <div class="${CONTENT} ${hotkey ? COLUMNS.two : COLUMNS.one}">
-            <of-icon
-              name="airlift"
-              size="24"
-              class="${ICON} ${ICON_STATE[state]}"
-            ></of-icon>
-            ${
-              hotkey
-                ? html`<span class="unit-display-hotkey ${HOTKEY}"
-                    >${compactKeyLabel(hotkey)}</span
-                  >`
-                : nothing
-            }
-            ${
-              state === "locked"
-                ? html`<of-icon
-                    name="lock"
-                    size="12"
-                    data-unit-lock
-                    class=${LOCK}
-                  ></of-icon>`
-                : nothing
-            }
-          </div>
-        </div>
-        <span class="unit-display-name" data-build-state=${state}
-          >${this.shortName("airlift", name)}</span
-        >
-        ${
-          state === "locked"
-            ? html`<span class="unit-display-lock-note"
-                >${translateText("build_menu.needs_airport_short")}</span
-              >`
-            : nothing
-        }
-      </div>
-    `;
-  }
-
   private scheduleTooltipClose() {
     this.cancelTooltipClose();
     this.quantityCloseTimer = setTimeout(() => {
@@ -1345,6 +1274,7 @@ export class UnitDisplay extends LitElement implements Controller {
     if (type === UnitType.AtomBomb) {
       max = Math.min(max, this.game.myPlayer()?.readyMissileCount?.() ?? 0);
     }
+    if (type === UnitType.Bomber) max = Math.min(max, this.needs.hangars);
     // An order above the intent's cap would be refused by the server.
     return Math.min(max, MAX_UPGRADE_AMOUNT);
   }
@@ -1400,145 +1330,6 @@ export class UnitDisplay extends LitElement implements Controller {
       </div>
       <div class="unit-display-qty-hint">
         ${translateText("build_menu.quantity_hint")}
-      </div>
-    `;
-  }
-
-  toggleAirlift() {
-    if (!this.hasAirBase) return;
-    const armed = !(this.uiState.airliftArmed === true);
-    this.inputHandler.setGhostStructure(null, "GUIclick");
-    this.uiState.fleetArmed = false;
-    this.uiState.airliftArmed = armed;
-    this.requestUpdate();
-  }
-
-  toggleFleet() {
-    if (this.fleetCount("all") === 0) return;
-    const armed = !(this.uiState.fleetArmed === true);
-    this.inputHandler.setGhostStructure(null, "GUIclick");
-    this.uiState.airliftArmed = false;
-    this.uiState.fleetArmed = armed;
-    this.uiState.fleetOrder ??= { ...DEFAULT_FLEET_ORDER };
-    this.requestUpdate();
-  }
-
-  /** How many ships of a fleet-order kind I have. */
-  private fleetCount(kind: FleetKind): number {
-    return FLEET_KIND_TYPES[kind].reduce(
-      (sum, type) => sum + (this.counts.get(type) ?? 0),
-      0,
-    );
-  }
-
-  private setFleetOrder(change: Partial<FleetOrder>) {
-    this.uiState.fleetOrder = {
-      ...(this.uiState.fleetOrder ?? DEFAULT_FLEET_ORDER),
-      ...change,
-    };
-    this.requestUpdate();
-  }
-
-  /** The fleet order: picks ships and a share, then arms a click on the sea. */
-  private renderFleetTile(hotkey: string) {
-    const armed = this.uiState.fleetArmed === true;
-    const state: BuildState = this.fleetCount("all") > 0 ? "ready" : "locked";
-    const name = translateText("unit_type.fleet_order");
-    return html`
-      <div
-        class="flex flex-col items-center relative"
-        data-unit="fleet_order"
-        @mouseenter=${(event: MouseEvent) => {
-          this.cancelTooltipClose();
-          this._hoveredUnitTooltip = {
-            unitType: UnitType.Warship,
-            structureKey: "fleet_order",
-            hotkey,
-            element: event.currentTarget as HTMLElement,
-          };
-          this.requestUpdate();
-        }}
-        @mouseleave=${() => this.scheduleTooltipClose()}
-      >
-        <div
-          class="${TILE} ${TILE_SELECTION[armed ? "selected" : "idle"]}"
-          role="button"
-          aria-label=${name}
-          aria-pressed=${armed}
-          aria-disabled=${state !== "ready"}
-          data-build-state=${state}
-          @click=${() => this.toggleFleet()}
-        >
-          <div class="${CONTENT} ${hotkey ? COLUMNS.two : COLUMNS.one}">
-            <of-icon
-              name="fleet-order"
-              size="24"
-              class="${ICON} ${ICON_STATE[state]}"
-            ></of-icon>
-            ${
-              hotkey
-                ? html`<span class="unit-display-hotkey ${HOTKEY}"
-                    >${compactKeyLabel(hotkey)}</span
-                  >`
-                : nothing
-            }
-            ${
-              state === "locked"
-                ? html`<of-icon
-                    name="lock"
-                    size="12"
-                    data-unit-lock
-                    class=${LOCK}
-                  ></of-icon>`
-                : nothing
-            }
-          </div>
-        </div>
-      </div>
-    `;
-  }
-
-  /** The fleet order's choices: which ships, what share, and how to send. */
-  private renderFleetPanel() {
-    const order = this.uiState.fleetOrder ?? DEFAULT_FLEET_ORDER;
-    const kinds: FleetKind[] = ["warships", "carriers", "submarines", "all"];
-    return html`
-      <div class="unit-display-fleet" role="group">
-        <div class="unit-display-quantity">
-          ${kinds.map((kind) => {
-            const count = this.fleetCount(kind);
-            return html`<button
-              type="button"
-              class="unit-display-qty ${order.kind === kind ? "is-picked" : ""}"
-              data-fleet-kind=${kind}
-              ?disabled=${count === 0}
-              @click=${() => this.setFleetOrder({ kind })}
-            >
-              <span class="qty-n">${translateText(`fleet_order.${kind}`)}</span>
-              <span class="qty-price">${count}</span>
-            </button>`;
-          })}
-        </div>
-        <div class="unit-display-quantity">
-          ${FLEET_PERCENTS.map(
-            (percent) =>
-              html`<button
-                type="button"
-                class="unit-display-qty ${order.percent === percent ? "is-picked" : ""}"
-                data-fleet-percent=${percent}
-                @click=${() => this.setFleetOrder({ percent })}
-              >
-                <span class="qty-n">${percent}%</span>
-              </button>`,
-          )}
-        </div>
-        <div class="unit-display-qty-hint">
-          ${translateText(
-            this.uiState.fleetArmed
-              ? "fleet_order.armed"
-              : "fleet_order.pick_then_click",
-          )}
-        </div>
       </div>
     `;
   }
@@ -1719,18 +1510,21 @@ export class UnitDisplay extends LitElement implements Controller {
     if (this.game?.config().isUnitDisabled(item)) return "";
     if (this.endgameLocked(item, needs)) {
       return translateText("build_menu.opens_short", {
-        time: clockLabel(needs.endgameOpensAt),
+        time: renderClock(this.opensAt(item)),
       });
     }
     if (isResourceType(item))
       return translateText("build_fact.no_region_short");
-    return translateText(
-      item === UnitType.Warship ||
-        item === UnitType.AircraftCarrier ||
-        item === UnitType.Submarine
-        ? "build_menu.needs_port_short"
-        : "build_menu.needs_silo_short",
-    );
+    switch (this.missingBase(item, needs)) {
+      case "port":
+        return translateText("build_menu.needs_port_short");
+      case "airport":
+        return translateText("build_menu.needs_airport_short");
+      case "missile_silo":
+        return translateText("build_menu.needs_silo_short");
+      case null:
+        return translateText("build_menu.hangars_full_short");
+    }
   }
 
   private onUnitClick(
@@ -1790,24 +1584,8 @@ export class UnitDisplay extends LitElement implements Controller {
     // A peek wins over a hover: it is the one the player asked for by
     // holding the button.
     const peek = this._peekedUnitTooltip;
-    // An armed fleet order keeps its choices open by its tile.
-    const fleetTile =
-      this.uiState?.fleetArmed === true
-        ? this.querySelector<HTMLElement>('[data-unit="fleet_order"]')
-        : null;
-    const tooltip =
-      peek ??
-      this._hoveredUnitTooltip ??
-      (fleetTile !== null
-        ? {
-            unitType: UnitType.Warship as PlayerBuildableUnitType,
-            structureKey: "fleet_order",
-            hotkey: "",
-            element: fleetTile,
-          }
-        : null);
+    const tooltip = peek ?? this._hoveredUnitTooltip;
     if (!tooltip) return nothing;
-    const fleet = tooltip.structureKey === "fleet_order";
     // The item can go away (a unit gets disabled) while it is hovered.
     if (!tooltip.element.isConnected) return nothing;
     const state = this.buildState(tooltip.unitType, needs);
@@ -1884,21 +1662,7 @@ export class UnitDisplay extends LitElement implements Controller {
             : nothing
         }
         ${
-          tooltip.structureKey === "airlift"
-            ? html`<div class="unit-display-qty-hint">
-                ${translateText("build_menu.airlift_armed")}
-                ${translateText("airlift.capacity", {
-                  cap: renderTroops(AIRLIFT_TROOPS_PER_LEVEL),
-                  carrier: renderTroops(CARRIER_AIRLIFT_TROOPS),
-                  range: AIRLIFT_RANGE,
-                })}
-              </div>`
-            : nothing
-        }
-        ${
-          tooltip.unitType === UnitType.Warship &&
-          Platform.hasKeyboard &&
-          !fleet
+          tooltip.unitType === UnitType.Warship && Platform.hasKeyboard
             ? html`<div
                 class="mt-1 px-2 py-1 text-[10px] text-cyan-300 border-t border-white/10"
               >
@@ -1907,26 +1671,21 @@ export class UnitDisplay extends LitElement implements Controller {
             : null
         }
         ${
-          state === "ready" || fleet
+          state === "ready"
             ? nothing
             : html`<div class="mb-0.5 ${REASON_STATE[state]}">
                 ${this.unbuildableReason(tooltip.unitType, state, needs)}
               </div>`
         }
-        ${fleet && !peek ? this.renderFleetPanel() : nothing}
-        ${
-          tooltip.structureKey === "airlift" || fleet
-            ? nothing
-            : html`<div class="flex items-center justify-center gap-1">
-                <of-icon name="gold" size="13"></of-icon>
-                <span class=${DETAILS_PRICE[state]}
-                  >${renderNumber(this.cost(tooltip.unitType))}</span
-                >
-              </div>`
-        }
+        <div class="flex items-center justify-center gap-1">
+          <of-icon name="gold" size="13"></of-icon>
+          <span class=${DETAILS_PRICE[state]}
+            >${renderNumber(this.cost(tooltip.unitType))}</span
+          >
+        </div>
         ${
           // Nothing to buy in bulk while it can't be built at all.
-          peek || fleet || state === "locked"
+          peek || state === "locked"
             ? nothing
             : this.renderQuantityMenu(tooltip.unitType, needs.gold)
         }

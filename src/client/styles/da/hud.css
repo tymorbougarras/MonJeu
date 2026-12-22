@@ -941,7 +941,7 @@ sov-ranking .sov-rank-dots {
 /* ----------------------------------------------------------- command bar */
 
 /* From lg the bottom panel is the command bar, bottom centre: the attack
-   share, then the army orders (G, H, airlift, fleet, find me). Its glass
+   share, then the army orders (G, H, Operations, find me). Its glass
    is drawn by ::before: a backdrop-filter on the bar itself would make it
    the containing block of the build dock fixed inside it. */
 @media (min-width: 64rem) {
@@ -1007,7 +1007,8 @@ sov-ranking .sov-rank-dots {
   /* The attack share: a title, the share and troops, the slider, marks. */
   body.in-game #sov-command-bar control-panel {
     width: 330px;
-    flex: none;
+    min-width: 220px;
+    flex: 0 1 auto;
   }
   body.in-game control-panel [data-control-panel] {
     padding: 0 !important;
@@ -1196,7 +1197,8 @@ body.in-game .ops-btn:hover:not(:disabled) {
 body.in-game .ops-btn:active:not(:disabled) {
   transform: var(--da-press);
 }
-body.in-game .ops-btn.is-armed {
+body.in-game .ops-btn.is-armed,
+body.in-game .ops-btn.is-armed:hover:not(:disabled) {
   color: var(--da-pri-ink);
   background: var(--da-pri-bg);
   box-shadow: var(--da-pri-shadow);
@@ -1250,46 +1252,11 @@ body.in-game .ops-locate > of-icon {
   width: 20px;
   height: 20px;
 }
-body.in-game .ops-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-body.in-game .ops-chip {
-  flex: 1 0 auto;
-  height: 30px;
-  padding: 0 10px;
-  font-size: 12px;
-  font-weight: 650;
-  color: var(--da-ctl-ink);
-  background: var(--da-ctl-bg);
-  box-shadow: var(--da-ctl-shadow);
-  border-radius: var(--da-radius-ctl);
-}
-body.in-game .ops-chip.is-picked {
-  color: var(--da-pri-ink);
-  background: var(--da-pri-bg);
-  box-shadow: var(--da-pri-shadow);
-}
-body.in-game .ops-chip:disabled {
-  opacity: 0.4;
-}
-body.in-game .ops-fleet {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
 body.in-game .ops-tip {
   display: none;
 }
-body.in-game .ops-armed-hint {
-  font-size: 13px;
-  color: var(--da-sub);
-  padding: 0 4px;
-}
 
-/* In the command bar (lg): one row; the fleet's choices and the armed
-   order's hint float over the bar. */
+/* In the command bar (lg): one row. */
 @media (min-width: 64rem) {
   body.in-game #sov-command-bar .ops-column {
     flex-direction: row-reverse;
@@ -1358,37 +1325,6 @@ body.in-game .ops-armed-hint {
     .ops-btn:is(:hover, :focus-visible):not(.is-armed)
     .ops-tip {
     display: block;
-  }
-  /* Orders you cannot give yet (no airport, no ships) stay out of the bar. */
-  body.in-game
-    #sov-command-bar
-    .ops-btn:disabled:has(
-      > of-icon[name="airlift"],
-      > of-icon[name="fleet-order"]
-    ) {
-    display: none;
-  }
-  body.in-game #sov-command-bar :is(.ops-fleet, .ops-armed-hint) {
-    position: absolute;
-    bottom: calc(100% + 18px);
-    right: 0;
-    width: max-content;
-    max-width: 360px;
-    padding: 10px 12px;
-    background: var(--da-surface-color);
-    box-shadow: var(--da-surface-shadow);
-    -webkit-backdrop-filter: var(--da-hud-fx);
-    backdrop-filter: var(--da-hud-fx);
-    border-radius: var(--da-radius-md);
-    animation: var(--da-anim-pop);
-  }
-  /* What to click next stays up while you aim: clear of the ranking. */
-  body.in-game #sov-command-bar .ops-armed-hint {
-    left: 0;
-    right: auto;
-  }
-  body.in-game #sov-command-bar .ops-fleet + .ops-armed-hint {
-    bottom: calc(100% + 108px);
   }
 }
 
@@ -1474,7 +1410,7 @@ body.in-game .sov-guide-btn:hover {
     position: fixed;
     left: calc(var(--sov-corner-w) + 28px + env(safe-area-inset-left));
     right: calc(var(--sov-rank-w, 260px) + 28px);
-    bottom: calc(120px + env(safe-area-inset-bottom));
+    bottom: calc(120px + var(--sov-ops-h, 0px) + env(safe-area-inset-bottom));
     z-index: 201;
     display: block;
     width: auto !important;
@@ -1552,7 +1488,10 @@ body.in-game .sov-start-place:hover span {
     left: calc(var(--sov-corner-w) + 28px + env(safe-area-inset-left));
     right: calc(var(--sov-rank-w, 260px) + 28px);
     margin-inline: auto;
-    bottom: calc(118px + var(--sov-guide-h, 0px) + env(safe-area-inset-bottom));
+    bottom: calc(
+      118px + var(--sov-guide-h, 0px) + var(--sov-ops-h, 0px) +
+        env(safe-area-inset-bottom)
+    );
     z-index: 199;
     width: auto !important;
     max-width: 560px;
@@ -2202,7 +2141,7 @@ body.in-game .sov-fly-close of-icon {
 }
 
 /* Short of room, the army buttons keep their icon and key only. */
-@media (min-width: 64rem) and (max-width: 1340px) {
+@media (min-width: 64rem) and (max-width: 1419px) {
   body.in-game #sov-command-bar .ops-btn .ops-label {
     display: none;
   }

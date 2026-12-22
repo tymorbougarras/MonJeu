@@ -40,6 +40,7 @@ import type {
 import { ArmyTintState } from "./passes/ArmyTint";
 import type { SpawnCenter } from "./passes/SpawnOverlayPass";
 import type { AttackTroopLabel } from "./passes/WorldTextPass";
+import type { Zone } from "./passes/ZonePass";
 import { type GpuInfo, GPURenderer } from "./Renderer";
 import type { RenderSettings } from "./RenderSettings";
 import { setRenderScale } from "./utils/Dpr";
@@ -436,6 +437,11 @@ export class MapRenderer {
 
   setFrontHover(mask: RegionMask | null): void {
     this.renderer?.setFrontHover(mask);
+  }
+
+  /** SovNation: the carriers' air zones, and the reach of an armed order. */
+  setZones(layer: "carriers" | "aim", zones: readonly Zone[]): void {
+    this.renderer?.setZones(layer, zones);
   }
 
   /** SovNation world events to animate on the map. */

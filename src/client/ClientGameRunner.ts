@@ -16,7 +16,6 @@ import {
 } from "@sovnation/engine-api/game/GameUpdates";
 import { ClientID, GameID } from "@sovnation/engine-api/Schemas";
 import { Config } from "@sovnation/engine-lib/configuration/Config";
-import { renderTroops } from "@sovnation/engine-lib/Format";
 import { TerrainMapData } from "@sovnation/engine-lib/game/TerrainMapLoader";
 import { findClosestBy } from "@sovnation/engine-lib/Util";
 import {
@@ -54,11 +53,6 @@ import { FramePacer } from "./FramePacer";
 import { GameHealth } from "./GameHealth";
 import { GameMetrics } from "./GameMetrics";
 import { GraphicsMonitor } from "./GraphicsMonitor";
-import {
-  BuildBarChangedEvent,
-  FLEET_KIND_TYPES,
-  pickFleet,
-} from "./hud/BuildCategories";
 import { createRenderer, GameRenderer } from "./hud/GameRenderer";
 import {
   HUD_BUTTON_MAIN,
@@ -69,7 +63,8 @@ import { GameHealthIndicators } from "./hud/layers/GameHealthIndicators";
 import { goldRateTracker } from "./hud/layers/lib/GoldRateTracker";
 import { OnboardingOverlay } from "./hud/layers/OnboardingOverlay";
 import { UnitDisplay } from "./hud/layers/UnitDisplay";
-import { attackRefusal, planAirlift, showRefusal } from "./hud/Refusal";
+import { OrderContext, placeOrder, refusalAction } from "./hud/MapOrders";
+import { attackRefusal, Refusal, showRefusal } from "./hud/Refusal";
 import { showInGameAlert } from "./InGameModal";
 import {
   ArmyHoldEvent,
@@ -137,6 +132,7 @@ import {
   SendAllianceExtensionIntentEvent,
   SendAllianceRequestIntentEvent,
   SendAirliftIntentEvent,
+  SendStrikeIntentEvent,
   SendArmyIntentEvent,
   SendAttackIntentEvent,
   SendBoatAttackIntentEvent,
@@ -148,13 +144,13 @@ import {
   SendUpgradeStructureIntentEvent,
   Transport,
 } from "./Transport";
-import { DEFAULT_FLEET_ORDER } from "./UIState";
+import { armedOrder } from "./UIState";
 import {
   GRAPHICS_KEY,
   USER_SETTINGS_CHANGED_EVENT,
   UserSettings,
 } from "./UserSettings";
-import { createCanvas, showToast } from "./Utils";
+import { createCanvas } from "./Utils";
 import { GameView, PlayerView } from "./view";
 import { WebGLFrameBuilder } from "./WebGLFrameBuilder";
 import { WorkerClient } from "./WorkerClient";
@@ -866,6 +862,7 @@ function mountWebGLFrameLoop(
     view.showMoveIndicator(gameView.x(tile), gameView.y(tile), me.smallID());
   };
   eventBus.on(SendAirliftIntentEvent, (e) => showOrderTarget(e.tile));
+  eventBus.on(SendStrikeIntentEvent, (e) => showOrderTarget(e.intent.tile));
 
   // Self-driving RAF: syncCamera reads the latest camera state from
   // TransformHandler, pushes it to WebGL, and synchronously invokes the
@@ -1756,42 +1753,10 @@ export class ClientGameRunner {
       if (myPlayer === null) return;
       this.myPlayer = myPlayer;
     }
-    // SovNation: an armed airlift lands the attack-ratio share there.
-    if (this.renderer.uiState.airliftArmed) {
-      if (!this.gameView.isLand(tile)) {
-        showRefusal({ key: "airlift_on_sea" });
-        return;
-      }
-      const share = Math.floor(
-        this.myPlayer.troops() * this.renderer.uiState.attackRatio,
-      );
-      const flight = planAirlift(this.gameView, this.myPlayer, tile, share);
-      // The order stays armed: the next click can be a better one.
-      if ("key" in flight) {
-        showRefusal(flight);
-        return;
-      }
-      this.renderer.uiState.airliftArmed = false;
-      this.eventBus.emit(new BuildBarChangedEvent());
-      this.eventBus.emit(new SendAirliftIntentEvent(flight.troops, tile));
-      showToast(
-        translateText(flight.full ? "airlift.sent_full" : "airlift.sent", {
-          troops: renderTroops(flight.troops),
-        }),
-        "green",
-        2600,
-      );
-      return;
-    }
-    // SovNation: an armed fleet order sends a share of my ships there.
-    if (this.renderer.uiState.fleetArmed) {
-      if (!this.gameView.isLand(tile)) {
-        this.sendFleetOrder(tile);
-        this.renderer.uiState.fleetArmed = false;
-        this.eventBus.emit(new BuildBarChangedEvent());
-      } else {
-        showRefusal({ key: "fleet_on_land" });
-      }
+    // SovNation: an order of the Operations board waits for its spot.
+    const order = armedOrder(this.renderer.uiState);
+    if (order !== null && order !== "march") {
+      placeOrder(this.orderContext(this.myPlayer), order, tile);
       return;
     }
     // SovNation: a press on our own land near a border attacks the stretch
@@ -1830,7 +1795,7 @@ export class ClientGameRunner {
         } else if (this.canAutoBoat(actions.buildableUnits, tile)) {
           this.sendBoatAttackIntent(tile);
         } else {
-          showRefusal(attackRefusal(this.gameView, this.myPlayer!, tile));
+          this.refuseAttack(tile);
         }
       })
       .catch((error) => {
@@ -1967,12 +1932,7 @@ export class ClientGameRunner {
         if (this.canBoatAttack(buildables) !== false) {
           this.sendBoatAttackIntent(tile);
         } else {
-          const refusal = attackRefusal(this.gameView, this.myPlayer!, tile);
-          showRefusal(
-            refusal === null || refusal.key === "out_of_reach"
-              ? { key: "no_boat" }
-              : refusal,
-          );
+          this.refuseAttack(tile, { key: "no_boat" });
         }
       })
       .catch((error) => {
@@ -2272,32 +2232,29 @@ export class ClientGameRunner {
     );
   }
 
-  /**
-   * The fleet order: the picked share of my ships of the picked kind, the
-   * closest first, sail to `tile`. Ships on another sea stay (the engine
-   * checks that too).
-   */
-  private sendFleetOrder(tile: TileRef) {
+  /** Says why the click on `tile` attacks nobody, and what would help. */
+  private refuseAttack(tile: TileRef, otherwise?: Refusal): void {
     const me = this.myPlayer;
     if (me === null) return;
-    const order = this.renderer.uiState.fleetOrder ?? DEFAULT_FLEET_ORDER;
-    const ships = me
-      .units(...FLEET_KIND_TYPES[order.kind])
-      .filter((ship) => ship.isActive());
-    const tx = this.gameView.x(tile);
-    const ty = this.gameView.y(tile);
-    const picked = pickFleet(ships, order.percent, (ship) => {
-      const dx = this.gameView.x(ship.tile()) - tx;
-      const dy = this.gameView.y(ship.tile()) - ty;
-      return dx * dx + dy * dy;
-    });
-    if (picked.length === 0) return;
-    this.eventBus.emit(
-      new MoveWarshipIntentEvent(
-        picked.map((ship) => ship.id()),
-        tile,
-      ),
+    const refusal = attackRefusal(this.gameView, me, tile);
+    const shown =
+      otherwise !== undefined &&
+      (refusal === null || refusal.key === "out_of_reach")
+        ? otherwise
+        : refusal;
+    showRefusal(
+      shown,
+      shown && refusalAction(this.orderContext(me), shown, tile),
     );
+  }
+
+  private orderContext(me: PlayerView): OrderContext {
+    return {
+      game: this.gameView,
+      me,
+      ui: this.renderer.uiState,
+      eventBus: this.eventBus,
+    };
   }
 
   private canAutoBoat(buildables: BuildableUnit[], tile: TileRef): boolean {

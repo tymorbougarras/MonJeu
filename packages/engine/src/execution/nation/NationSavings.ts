@@ -38,9 +38,14 @@ export const RUNAWAY_NUKE_FUND_SHARE: Record<Difficulty, number> = {
 /** The goal that stands for bombs in general, saved up for by NationStructureBehavior. */
 const BOMBS = UnitType.AtomBomb;
 const BOMBS_WEIGHT = 2;
+/** Until its first silo stands, bombs come first: rich nations have so many other goals that they'd get none. */
+const FIRST_SILO_WEIGHT = 8;
 
 /** Ticks after which a nation thinks again about what it saves for. */
 const GOAL_TICKS = 10 * 600;
+
+/** An order is paid for a tick or two after it is given (ConstructionExecution). */
+const ORDER_TICKS = 5;
 
 /** Troops attacking it, as a share of its own, from which a nation spends all it has. */
 const HEAVY_ATTACK_RATIO = 0.5;
@@ -58,6 +63,8 @@ export class NationSavings implements NukeFund {
   private fund: Gold = 0n;
   /** Gold earned, ever, as of the last update. */
   private earned: Gold | null = null;
+  /** How many of its goal it had when it ordered one more, and when. */
+  private ordered: { count: number; at: number } | null = null;
 
   constructor(
     private random: PseudoRandom,
@@ -71,6 +78,7 @@ export class NationSavings implements NukeFund {
       goalSince: this.goalSince,
       fund: this.fund,
       earned: this.earned,
+      ordered: this.ordered,
     };
   }
 
@@ -79,6 +87,7 @@ export class NationSavings implements NukeFund {
     this.goalSince = s.goalSince;
     this.fund = s.fund;
     this.earned = s.earned;
+    this.ordered = s.ordered ?? null;
   }
 
   /** What it saves for, or null. */
@@ -101,11 +110,38 @@ export class NationSavings implements NukeFund {
     return type === this.goalType ? gold : gold - this.nukeFund();
   }
 
-  /** A `type` was just ordered: if that was the goal, on to the next one. */
+  /**
+   * A `type` was just ordered. If that was the goal, its gold stays aside
+   * until it is really paid for, a moment later: a farm bought meanwhile
+   * would call the order off. Then on to the next goal.
+   */
   spend(type: UnitType): void {
     if (type !== this.goalType) return;
-    this.goalType = null;
-    this.fund = 0n;
+    this.ordered = {
+      count: this.player.unitsConstructed(type),
+      at: this.game.ticks(),
+    };
+  }
+
+  /** Whether its goal is ordered and not paid for yet. */
+  waitsFor(type: UnitType): boolean {
+    this.settle();
+    return this.ordered !== null && type === this.goalType;
+  }
+
+  /** The goal ordered stands: on to the next one. Else it tries again. */
+  private settle(): void {
+    const { ordered, goalType } = this;
+    if (ordered === null) return;
+    if (goalType === null) {
+      this.ordered = null;
+    } else if (this.player.unitsConstructed(goalType) > ordered.count) {
+      this.ordered = null;
+      this.goalType = null;
+      this.fund = 0n;
+    } else if (this.game.ticks() - ordered.at > ORDER_TICKS) {
+      this.ordered = null;
+    }
   }
 
   /** The gold set aside, none while an attack threatens to take it all. */
@@ -127,6 +163,7 @@ export class NationSavings implements NukeFund {
    * @param bombsSoon whether the endgame is near enough to save up for bombs
    */
   update(leaderBomb: Gold, bombsSoon: boolean): void {
+    this.settle();
     const { difficulty } = this.game.config().gameConfig();
     const earned = this.player.goldEarned();
     const income = this.earned === null ? 0n : earned - this.earned;
@@ -159,7 +196,11 @@ export class NationSavings implements NukeFund {
       this.goalType = null;
       return 0n;
     }
-    if (bombsSoon) goals.push({ type: BOMBS, price: 0n, weight: BOMBS_WEIGHT });
+    if (bombsSoon) {
+      const armed = this.player.unitsOwned(UnitType.MissileSilo) > 0;
+      const weight = armed ? BOMBS_WEIGHT : FIRST_SILO_WEIGHT;
+      goals.push({ type: BOMBS, price: 0n, weight });
+    }
     const now = this.game.ticks();
     const held = goals.find((g) => g.type === this.goalType);
     if (held !== undefined && now - this.goalSince < GOAL_TICKS) {
@@ -185,5 +226,7 @@ export const NationSavingsSchema = z.object({
   goalSince: zInt(),
   fund: z.bigint(),
   earned: z.bigint().nullable(),
+  // Absent in snapshots from before orders were followed to their payment.
+  ordered: z.object({ count: zInt(), at: zInt() }).nullable().optional(),
 });
 export type NationSavingsState = z.infer<typeof NationSavingsSchema>;

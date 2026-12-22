@@ -8,6 +8,7 @@ import {
   RESOURCES,
   type ResourceType,
 } from "@sovnation/engine-lib/game/Resources";
+import { BOMBER_RANGE } from "@sovnation/engine-lib/game/StrikeRules";
 import { translateText } from "../Utils";
 import type { GameView, PlayerView } from "../view";
 import { siloWait } from "./Refusal";
@@ -46,6 +47,8 @@ export function buildFact(
       });
     case UnitType.SAMLauncher:
       return say({ range: config.samRange(1) });
+    case UnitType.Bomber:
+      return say({ range: BOMBER_RANGE });
     case UnitType.MissileSilo:
       return say({ seconds: config.SiloCooldown() / 10 });
     case UnitType.AtomBomb:

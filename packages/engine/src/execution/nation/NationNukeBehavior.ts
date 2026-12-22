@@ -129,6 +129,18 @@ const FFA_NUKES_AT_ONCE: Record<Difficulty, number> = {
   [Difficulty.Impossible]: 10,
 };
 
+/**
+ * 1 in N of the times no spot is worth a nuke, a nation answers with bombs timed to fall together on a
+ * launcher that stands in the way. Easy only does it to other nations: on a person, a salvo is never
+ * more than what may fly at once (FFA_NUKES_AT_ONCE).
+ */
+const SAM_SALVO_ODDS: Record<Difficulty, number> = {
+  [Difficulty.Easy]: 8,
+  [Difficulty.Medium]: 4,
+  [Difficulty.Hard]: 2,
+  [Difficulty.Impossible]: 1,
+};
+
 /** Teams: players we look for a nuke spot on before giving up for this round. */
 const MAX_TEAM_NUKE_TARGETS = 3;
 
@@ -278,9 +290,10 @@ export class NationNukeBehavior {
         return;
       }
     }
+    const { difficulty } = this.game.config().gameConfig();
     if (
-      this.game.config().gameConfig().difficulty === Difficulty.Impossible &&
-      salvoTarget !== null
+      salvoTarget !== null &&
+      this.random.chance(SAM_SALVO_ODDS[difficulty])
     ) {
       this.maybeDestroyEnemySam(
         salvoTarget,
@@ -307,6 +320,16 @@ export class NationNukeBehavior {
     if (gameMode === GameMode.Team || this.isHittingUs(target)) return false;
     const load = incomingNukeLoads(this.game, incoming).get(target) ?? 0;
     return load >= FFA_NUKES_AT_ONCE[difficulty];
+  }
+
+  /** FFA: whether a salvo of `bombs` is more than a person should get at once. */
+  private tooMuchAtOnce(target: Player, bombs: number): boolean {
+    const { difficulty, gameMode } = this.game.config().gameConfig();
+    return (
+      gameMode !== GameMode.Team &&
+      target.type() === PlayerType.Human &&
+      bombs > FFA_NUKES_AT_ONCE[difficulty]
+    );
   }
 
   /** Launches our best nuke at the best spot on target and returns its type; null if no spot is worth any of nukeTypes. */
@@ -1236,7 +1259,7 @@ export class NationNukeBehavior {
     this.emojiBehavior.maybeSendEmoji(targetPlayer, EMOJI_NUKE);
   }
 
-  // On Impossible, when no spot is worth a nuke, overwhelm one of the target's SAMs with atom bombs
+  // When no spot is worth a nuke, overwhelm one of the target's SAMs with atom bombs
   private maybeDestroyEnemySam(
     nukeTarget: Player,
     incoming: IncomingNuke[],
@@ -1261,6 +1284,7 @@ export class NationNukeBehavior {
       budget,
     );
     if (salvo !== null) {
+      if (this.tooMuchAtOnce(nukeTarget, salvo.waitTicks.length)) return;
       for (const waitTicks of salvo.waitTicks) {
         this.sendNuke(
           salvo.targetTile,

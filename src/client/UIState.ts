@@ -1,4 +1,7 @@
-import { PlayerBuildableUnitType } from "@sovnation/engine-api/game/GameTypes";
+import type {
+  BuildableUnit,
+  PlayerBuildableUnitType,
+} from "@sovnation/engine-api/game/GameTypes";
 
 export interface UIState {
   preventStacking?: boolean;
@@ -18,6 +21,63 @@ export interface UIState {
   fleetArmed?: boolean;
   /** SovNation: which ships a fleet order sends, and what share of them. */
   fleetOrder?: FleetOrder;
+  /** SovNation: the Operations board is open over the command bar. */
+  operationsOpen?: boolean;
+  /** SovNation: what the next click on the map launches: an attack of the
+      Operations board, or the defence of the coast clicked. */
+  strikeArmed?: StrikeKind | "defend" | null;
+  /** SovNation: what a landing or an assault is chained to, bombs to fire. */
+  strikeOptions?: StrikeOptions;
+  /** SovNation: what atom bombs cost now (OperationsBoard keeps it). */
+  bombPrice?: BuildableUnit | null;
+}
+
+/** The attacks of the Operations board (rules: engine-lib StrikeRules). */
+export type StrikeKind =
+  | "salvo"
+  | "bombers"
+  | "saturation"
+  | "landing"
+  | "assault";
+
+export interface StrikeOptions {
+  /** The submarines fire just before the troops arrive. */
+  salvo: boolean;
+  /** The bombers come just before the troops. */
+  bombers: boolean;
+  /** Bombs of a saturation. */
+  bombs: number;
+}
+
+export const DEFAULT_STRIKE_OPTIONS: StrikeOptions = {
+  salvo: false,
+  bombers: false,
+  bombs: 3,
+};
+
+/** An order waiting for its spot: the next click on the map carries it. */
+export type ArmedOrder = "march" | "airlift" | "fleet" | "defend" | StrikeKind;
+
+export function armedOrder(ui: UIState): ArmedOrder | null {
+  if (ui.marchArmed === true) return "march";
+  if (ui.airliftArmed === true) return "airlift";
+  if (ui.fleetArmed === true) return "fleet";
+  return ui.strikeArmed ?? null;
+}
+
+/** Arms `order` alone, or puts down whatever is armed (null). */
+export function armOrder(ui: UIState, order: ArmedOrder | null): void {
+  ui.marchArmed = order === "march";
+  ui.airliftArmed = order === "airlift";
+  ui.fleetArmed = order === "fleet";
+  ui.strikeArmed =
+    order === "march" || order === "airlift" || order === "fleet"
+      ? null
+      : order;
+  if (order === "fleet") ui.fleetOrder ??= { ...DEFAULT_FLEET_ORDER };
+  if (order === null) return;
+  ui.ghostStructure = null;
+  ui.operationsOpen = false;
 }
 
 /** Which ships a fleet order moves. Carriers bring their fighters along. */

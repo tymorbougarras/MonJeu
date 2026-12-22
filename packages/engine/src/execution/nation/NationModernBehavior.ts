@@ -15,7 +15,7 @@ import { ArmyExecution } from "../ArmyExecution";
 import { BorderGarrisonExecution } from "../BorderGarrisonExecution";
 import { ConstructionExecution } from "../ConstructionExecution";
 import { UpgradeStructureExecution } from "../UpgradeStructureExecution";
-import { wantedResourceSite } from "./NationResources";
+import { resourceOffers, wantedResourceSite } from "./NationResources";
 import type { NationSavings } from "./NationSavings";
 
 /**
@@ -349,8 +349,14 @@ export class NationModernBehavior {
 
   /** Open the resource site it wants on its land, once it has the gold. */
   private maybeBuildResource(): void {
-    const site = wantedResourceSite(this.game, this.player);
-    if (site === null || this.budget(site.type) < site.cost) return;
+    const site = wantedResourceSite(
+      this.game,
+      this.player,
+      resourceOffers(this.game, this.player).filter(
+        ({ type, cost }) => cost <= this.budget(type),
+      ),
+    );
+    if (site === null) return;
     this.game.addExecution(
       new ConstructionExecution(this.player, site.type, site.tile),
     );

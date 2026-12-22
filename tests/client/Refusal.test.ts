@@ -39,7 +39,10 @@ describe("planAirlift", () => {
   });
 
   test("no plane leaves without an airport", () => {
-    expect(plan(110, 20, 50_000)).toEqual({ key: "airlift_no_base" });
+    expect(plan(110, 20, 50_000)).toEqual({
+      key: "airlift_no_base",
+      buy: UnitType.Airport,
+    });
   });
 
   test("a plane takes what it can carry, and says so when that is all", () => {

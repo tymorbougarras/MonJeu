@@ -75,6 +75,7 @@ import { TrailPass } from "./passes/TrailPass";
 import { UnitPass } from "./passes/UnitPass";
 import { WorldEventPass } from "./passes/WorldEventPass";
 import { WorldTextPass } from "./passes/WorldTextPass";
+import { type Zone, ZonePass } from "./passes/ZonePass";
 import type { RenderSettings } from "./RenderSettings";
 import { AffiliationPalette } from "./utils/Affiliation";
 import {
@@ -173,6 +174,7 @@ export class GPURenderer {
   private fx3dPass: Fx3DPass;
   private msPerTick: number;
   private samRadiusPass: SAMRadiusPass;
+  private zonePass: ZonePass;
   private crosshairPass: CrosshairPass;
   private railroadPass: RailroadPass;
   private barPass: BarPass;
@@ -609,6 +611,7 @@ export class GPURenderer {
 
     // --- Range circle (ghost preview radius) ---
     this.rangeCirclePass = new RangeCirclePass(gl, this.settings);
+    this.zonePass = new ZonePass(gl);
     this.worldEventPass = new WorldEventPass(gl);
     this.regionHighlightPass = new RegionHighlightPass(gl);
     this.frontHoverPass = new RegionHighlightPass(gl);
@@ -1137,6 +1140,11 @@ export class GPURenderer {
     this.frontHoverPass.setMask(mask);
   }
 
+  /** Round zones drawn under the units: "carriers" or "aim". */
+  setZones(layer: string, zones: readonly Zone[]): void {
+    this.zonePass.setZones(layer, zones);
+  }
+
   setCoastalBatteries(batteries: readonly CoastalBatteryVisual[]): void {
     this.coastalWallPass.setBatteries(batteries);
   }
@@ -1612,6 +1620,7 @@ export class GPURenderer {
     if (pe.railroad) this.railroadPass.draw(cam, zoom);
     // Over the border line, which runs along the same shore tiles.
     if (!this.altView) this.coastalWallPass.draw(cam);
+    this.zonePass.draw(cam, this.screenZoom());
     this.unitPass.setZoom(this.screenZoom());
     if (pe.unit) this.unitPass.drawGround(cam);
     if (pe.falloutBloom && this.lights)
@@ -1758,6 +1767,7 @@ export class GPURenderer {
     this.smallPlayerGlowPass.dispose();
     this.railroadPass.dispose();
     this.rangeCirclePass.dispose();
+    this.zonePass.dispose();
     this.worldEventPass.dispose();
     this.regionHighlightPass.dispose();
     this.frontHoverPass.dispose();

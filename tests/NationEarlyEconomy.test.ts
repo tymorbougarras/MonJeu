@@ -255,16 +255,17 @@ describe("Nation economy at the start", () => {
     },
   );
 
-  // A missile silo and an atom bomb cost 3M: Medium saves for them within 8 minutes of income, Hard
-  // within 5, Impossible within 6, and income earned so far counts twice as the current rate
+  // A missile silo and an atom bomb cost 3M: Medium saves for them within 12 minutes of income, Hard
+  // within 7.5, Impossible within 9 (half as long again as for the bombs that follow), and income
+  // earned so far counts twice as the current rate
   it.each([
     [Difficulty.Medium, 4, 0n, 1_500_000n],
-    [Difficulty.Medium, 4, 180_000n, 1_500_000n],
-    [Difficulty.Medium, 4, 190_000n, 6_300_000n],
-    [Difficulty.Hard, 4, 290_000n, 1_500_000n],
-    [Difficulty.Hard, 4, 300_000n, 5_100_000n],
-    [Difficulty.Impossible, 5, 240_000n, 2_000_000n],
-    [Difficulty.Impossible, 5, 250_000n, 6_000_000n],
+    [Difficulty.Medium, 4, 120_000n, 1_500_000n],
+    [Difficulty.Medium, 4, 130_000n, 6_300_000n],
+    [Difficulty.Hard, 4, 190_000n, 1_500_000n],
+    [Difficulty.Hard, 4, 200_000n, 5_100_000n],
+    [Difficulty.Impossible, 5, 160_000n, 2_000_000n],
+    [Difficulty.Impossible, 5, 170_000n, 6_000_000n],
   ])(
     "%s: with %i cities and %i gold earned in the first minute, the next city feels like %i",
     (difficulty, owned, income, perceived) => {

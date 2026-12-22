@@ -60,8 +60,8 @@ export interface ResourceInfo {
   regions: readonly ResourceRegion[];
 }
 
-const THUMB_W = 1030;
-const THUMB_H = 515;
+export const THUMB_W = 1030;
+export const THUMB_H = 515;
 
 /**
  * Spread so that every continent has 3 to 6 opportunities and none sits in a
@@ -529,7 +529,58 @@ export function resourceAreaAt(
 ): number {
   const tx = (map.x(tile) * THUMB_W) / map.width();
   const ty = (map.y(tile) * THUMB_H) / map.height();
-  return RESOURCES[type].regions.findIndex((r) => inArea(r.area, tx, ty));
+  const { regions } = RESOURCES[type];
+  const boxes = regionBoxes(type);
+  for (let i = 0; i < regions.length; i++) {
+    const b = boxes[i];
+    if (tx < b[0] || ty < b[1] || tx > b[2] || ty > b[3]) continue;
+    if (inArea(regions[i].area, tx, ty)) return i;
+  }
+  return -1;
+}
+
+/** The box around each region's outline: most tiles are outside of all. */
+const boxesByType = new Map<
+  ResourceType,
+  readonly (readonly [number, number, number, number])[]
+>();
+
+function regionBoxes(type: ResourceType) {
+  let boxes = boxesByType.get(type);
+  if (boxes === undefined) {
+    boxes = RESOURCES[type].regions.map(({ area }) => {
+      const xs = area.map((p) => p[0]);
+      const ys = area.map((p) => p[1]);
+      return [
+        Math.min(...xs),
+        Math.min(...ys),
+        Math.max(...xs),
+        Math.max(...ys),
+      ] as const;
+    });
+    boxesByType.set(type, boxes);
+  }
+  return boxes;
+}
+
+/**
+ * The regions of `type` whose cap is reached, counting every owner's sites
+ * (`sites`: all the units of that type).
+ */
+export function fullResourceRegions(
+  map: GameMap,
+  type: ResourceType,
+  sites: readonly { tile(): TileRef }[],
+  hasRegions: boolean,
+): Set<number> {
+  const { regions } = RESOURCES[type];
+  const counts = new Array<number>(regions.length).fill(0);
+  const full = new Set<number>();
+  for (const site of sites) {
+    const r = resourceRegionAt(map, type, site.tile(), hasRegions);
+    if (r >= 0 && ++counts[r] >= regions[r].cap) full.add(r);
+  }
+  return full;
 }
 
 /** Even-odd point-in-polygon test (exact: comparisons and one division). */

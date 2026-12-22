@@ -19,19 +19,13 @@ export interface BuildItemDisplay {
 /** Everything the build bar sells, for the wheel (same order, same icons). */
 export const flattenedBuildTable: readonly BuildItemDisplay[] =
   BUILD_CATEGORIES.flatMap((category) =>
-    category.items.flatMap((item): BuildItemDisplay[] =>
-      item.kind === "unit"
-        ? [
-            {
-              unitType: item.type,
-              icon: assetUrl(`images/sov/${item.icon}.svg`),
-              description: `build_menu.desc.${item.key}`,
-              key: `unit_type.${item.key}`,
-              countable: item.counted,
-            },
-          ]
-        : [],
-    ),
+    category.items.map((item) => ({
+      unitType: item.type,
+      icon: assetUrl(`images/sov/${item.icon}.svg`),
+      description: `build_menu.desc.${item.key}`,
+      key: `unit_type.${item.key}`,
+      countable: item.counted,
+    })),
   );
 
 /**

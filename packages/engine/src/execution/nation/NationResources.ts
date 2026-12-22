@@ -5,6 +5,7 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import {
+  fullResourceRegions,
   RESOURCE_TYPES,
   resourceAreaAt,
   ResourceType,
@@ -36,7 +37,7 @@ const SITE_TUNING: Record<Difficulty, SiteTuning> = {
 };
 
 /** Tiles of its land it looks at to know which regions it holds a part of. */
-const LAND_SAMPLES = 40;
+const LAND_SAMPLES = 24;
 
 export interface WantedSite {
   type: ResourceType;
@@ -44,44 +45,59 @@ export interface WantedSite {
   cost: Gold;
 }
 
+/** A kind of site at its price. */
+export type SiteOffer = Omit<WantedSite, "tile">;
+
 /**
- * The cheapest site the nation could put on its land, whether it has the
- * gold or not, or null: none in reach, or it has all the sites it wants. A
- * pure function of the game, so that it needs no memory of its own.
+ * The kinds of site the nation could pay for soon, cheapest first: none when
+ * it has all the sites it wants, or its first cities still to build.
  */
-export function wantedResourceSite(
-  game: Game,
-  player: Player,
-): WantedSite | null {
+export function resourceOffers(game: Game, player: Player): SiteOffer[] {
   const config = game.config();
-  if (!config.resourceRegions()) return null;
+  if (!config.resourceRegions()) return [];
   const tuning = SITE_TUNING[config.gameConfig().difficulty];
   let sites = 0;
   for (const type of RESOURCE_TYPES) sites += player.unitsOwned(type);
-  if (sites >= tuning.maxSites) return null;
+  if (sites >= tuning.maxSites) return [];
   if (
     !config.isUnitDisabled(UnitType.City) &&
     player.unitsOwned(UnitType.City) < tuning.minCities
   ) {
-    return null;
+    return [];
   }
 
   const offers = RESOURCE_TYPES.filter((type) => !config.isUnitDisabled(type))
     .map((type) => ({ type, cost: game.unitInfo(type).cost(game, player) }))
     .sort((a, b) => (a.cost < b.cost ? -1 : a.cost > b.cost ? 1 : 0));
-  // Nothing it could pay for soon: no need to look at its land.
   const soon =
     player.gold() +
     BigInt(Math.floor(incomePerMinute(game, player) * tuning.holdMinutes));
-  const within = offers.filter(({ cost }) => cost <= soon);
-  if (within.length === 0) return null;
+  return offers.filter(({ cost }) => cost <= soon);
+}
 
+/**
+ * The cheapest of `offers` (by default, all it could pay for soon) the nation
+ * could put on its land, or null. A pure function of the game, so that it
+ * needs no memory of its own. Looking at its land is the slow part, and every
+ * nation does it several times a second between them: narrow the offers first.
+ */
+export function wantedResourceSite(
+  game: Game,
+  player: Player,
+  offers: readonly SiteOffer[] = resourceOffers(game, player),
+): WantedSite | null {
   // Its own seed: asking twice in a tick gives the same answer.
   const random = new PseudoRandom(game.ticks() * 1024 + player.smallID());
   const tiles = randTerritoryTileArray(random, game, player, LAND_SAMPLES);
-  for (const { type, cost } of within) {
+  for (const { type, cost } of offers) {
+    // Counted once a tile of its land lies in a region of that type: most
+    // nations hold none of most types.
+    let full: Set<number> | null = null;
     for (const tile of tiles) {
-      if (resourceAreaAt(game, type, tile) < 0) continue;
+      const area = resourceAreaAt(game, type, tile);
+      if (area < 0) continue;
+      full ??= fullResourceRegions(game, type, game.units(type), true);
+      if (full.has(area)) continue;
       if (player.canBuild(type, tile, null, true) === false) continue;
       return { type, tile, cost };
     }

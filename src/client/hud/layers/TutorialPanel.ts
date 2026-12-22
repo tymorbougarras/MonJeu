@@ -325,7 +325,7 @@ export class TutorialPanel extends LitElement implements Controller {
       const cat = categoryOf(step.unit as PlayerBuildableUnitType);
       if (cat >= 0) {
         const item = BUILD_CATEGORIES[cat].items.findIndex(
-          (i) => i.kind === "unit" && i.type === step.unit,
+          (i) => i.type === step.unit,
         );
         if (item >= 0) return `${cat + 1} → ${item + 1}`;
       }

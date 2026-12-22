@@ -22,6 +22,7 @@ import { KEYBOARD_DETECTED_EVENT } from "../../src/client/Platform";
 
 /** A building of mine; as a silo, one with its missile ready. */
 const loadedSilo = {
+  type: () => UnitType.MissileSilo,
   isUnderConstruction: () => false,
   missileTimerQueue: () => [],
   level: () => 1,
@@ -1948,8 +1949,9 @@ describe("why a unit cannot be built", () => {
       display.requestUpdate();
       await display.updateComplete;
       expect(player.gold).toHaveBeenCalledTimes(1);
-      // The silos once more, for the reload the nuclear menu counts down.
-      expect(player.units).toHaveBeenCalledTimes(3);
+      // Silos, ports and air bases, and the silos once more, for the reload
+      // the nuclear menu counts down.
+      expect(player.units).toHaveBeenCalledTimes(4);
     } finally {
       display.remove();
     }
@@ -2004,7 +2006,7 @@ describe("what a build tile holds", () => {
       expect(key(display, "city")?.textContent?.trim()).toBe("1");
       expect(key(display, "port")?.textContent?.trim()).toBe("4");
       expect(key(display, "defense_post")?.textContent?.trim()).toBe("1");
-      expect(key(display, "atom_bomb")?.textContent?.trim()).toBe("3");
+      expect(key(display, "atom_bomb")?.textContent?.trim()).toBe("2");
       expect(classes(key(display, "city"))).toEqual(
         expect.arrayContaining(["bg-white/10", "rounded-[5px]", "truncate"]),
       );
