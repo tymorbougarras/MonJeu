@@ -17,6 +17,7 @@ import {
   prefersReducedMotion,
 } from "../../utilities/ReducedMotion";
 import { translateText } from "../../Utils";
+import type { GunSquare } from "../frame/derive/GunWaters";
 import type { SpiralRibbon } from "../frame/SpiralTrails";
 import type {
   AttackRingInput,
@@ -25,6 +26,7 @@ import type {
   DeadUnitFx,
   EliminationFx,
   GhostPreviewData,
+  MemorialVisual,
   WonderVisual,
   WorldEventVisual,
   RegionMask,
@@ -59,6 +61,7 @@ import { FalloutBloomPass } from "./passes/FalloutBloomPass";
 import { FalloutLightPass } from "./passes/FalloutLightPass";
 import { FxPass } from "./passes/fx-pass";
 import { GlobePass, type GlobeScene } from "./passes/GlobePass";
+import { type GunLayer, GunWatersPass } from "./passes/GunWatersPass";
 import { LightmapPass } from "./passes/LightmapPass";
 import { MapLayerPass } from "./passes/MapLayerPass";
 import { ALTITUDE, type EarthPictures } from "./passes/MapPaint";
@@ -89,7 +92,7 @@ import { TrailPass } from "./passes/TrailPass";
 import { UnitPass } from "./passes/UnitPass";
 import { WonderPass } from "./passes/WonderPass";
 import { WorldEventPass } from "./passes/WorldEventPass";
-import { WorldTextPass } from "./passes/WorldTextPass";
+import { type MapTitle, WorldTextPass } from "./passes/WorldTextPass";
 import { type Zone, ZonePass } from "./passes/ZonePass";
 import { styleMap } from "./places/Styles";
 import type { RenderSettings } from "./RenderSettings";
@@ -101,7 +104,7 @@ import {
   hexToRgb,
   MAX_TRAIL_COLORS,
 } from "./utils/ColorUtils";
-import { renderDpr, renderScale } from "./utils/Dpr";
+import { displayDpr, renderDpr, renderScale } from "./utils/Dpr";
 import {
   createTexture2D,
   toScreen,
@@ -195,6 +198,7 @@ export class GPURenderer {
   private regionHighlightPass: RegionHighlightPass;
   private frontHoverPass: RegionHighlightPass;
   private coastalWallPass: CoastalWallPass;
+  private gunWatersPass: GunWatersPass;
   private placesPass: PlacesPass;
   /** Terrain as it stands: whether a tile is land. */
   private readonly terrain: Uint8Array;
@@ -505,6 +509,7 @@ export class GPURenderer {
       mapW,
       mapH,
     );
+    this.gunWatersPass = new GunWatersPass(gl);
     this.placesPass = new PlacesPass(
       gl,
       this.res.tileTex,
@@ -1300,6 +1305,20 @@ export class GPURenderer {
     this.coastalWallPass.setBatteries(batteries);
   }
 
+  /** The squares of water under the guns of a coast that changed. */
+  updateGunWaters(layer: GunLayer, squares: readonly GunSquare[]): void {
+    this.gunWatersPass.update(layer, squares);
+  }
+
+  /** Where the player's ships are and go: x, y, x, y... */
+  setGunShips(ships: readonly number[]): void {
+    this.gunWatersPass.setShips(ships);
+  }
+
+  setGunAim(at: { x: number; y: number } | null): void {
+    this.gunWatersPass.setAim(at);
+  }
+
   /** SovNation: frozen poles drawn on the Earth map. */
   setPolarClimate(polar: boolean): void {
     this.polar = polar;
@@ -1321,6 +1340,15 @@ export class GPURenderer {
 
   setWorldEvents(events: readonly WorldEventVisual[]): void {
     this.worldEventPass.setEvents(events);
+  }
+
+  /** The stones of the named battles. */
+  setMemorials(stones: readonly MemorialVisual[]): void {
+    this.placesPass.setMemorials(stones);
+  }
+
+  showTitle(title: MapTitle): void {
+    this.worldTextPass.showTitle(title);
   }
 
   /** The wonders of the world, with who has each. */
@@ -1445,7 +1473,6 @@ export class GPURenderer {
     this.samRadiusPass.setLocalPlayer(id);
     this.structurePass.setLocalPlayer(id);
     this.structureLevelPass.setLocalPlayer(id);
-    this.barPass.setLocalPlayer(id);
     this.affiliationPalette.setLocalPlayer(id);
     this.unitPass.setLocalPlayer(id);
     this.effects.setLocalPlayer(id);
@@ -1492,7 +1519,23 @@ export class GPURenderer {
     this.effects.setArmies(state);
   }
 
+  private selectedShips: readonly number[] = [];
+  private pointedShip: number | null = null;
+  /** The ship under the pointer: its health and its rank show. */
+  setPointedShip(id: number | null): void {
+    if (id === this.pointedShip) return;
+    this.pointedShip = id;
+    this.askShips();
+  }
+  private askShips(): void {
+    const asked = new Set(this.selectedShips);
+    if (this.pointedShip !== null) asked.add(this.pointedShip);
+    this.barPass.setAsked(asked);
+  }
+
   setSelectedUnits(unitIds: readonly number[]): void {
+    this.selectedShips = unitIds;
+    this.askShips();
     // Copy in (callers may mutate their array).
     this.selectedUnitIds.length = 0;
     for (let i = 0; i < unitIds.length; i++) {
@@ -1912,7 +1955,11 @@ export class GPURenderer {
     this.renderLand(cam);
     if (pe.railroad) this.railroadPass.draw(cam, zoom);
     // Over the border line, which runs along the same shore tiles.
-    if (!this.altView) this.coastalWallPass.draw(cam);
+    if (!this.altView) {
+      const css = this.screenZoom();
+      this.gunWatersPass.draw(cam, css, css * displayDpr(), this.gameSeconds());
+      this.coastalWallPass.draw(cam);
+    }
     this.placesPass.drawStanding(
       cam,
       this.nightCompositePass.daylight(this.isLightCompositingActive()),
@@ -2131,6 +2178,7 @@ export class GPURenderer {
     this.regionHighlightPass.dispose();
     this.frontHoverPass.dispose();
     this.coastalWallPass.dispose();
+    this.gunWatersPass.dispose();
     this.placesPass.dispose();
     this.armyTintPass.dispose();
     this.globePass?.dispose();

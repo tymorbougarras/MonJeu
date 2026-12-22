@@ -48,6 +48,22 @@ const GHOST_COST_OUTLINE_WIDTH = 1.4;
 const ATTACK_LABEL_SCREEN_SCALE = 17.0;
 const ATTACK_LABEL_OUTLINE_WIDTH = 1.2;
 
+/** The name of a battle: "BATTLE OF" against the place under it, whose size
+ *  the title says; never smaller than this many CSS pixels. */
+const TITLE_SMALL = 0.42;
+const TITLE_SMALL_LEAST = 10;
+const TITLE_GAP = 0.8;
+const TITLE_OUTLINE = 1.7;
+/** Seconds: with the drum of its sound, the letters from the middle out. */
+const TITLE_SMALL_AT = 0.3;
+const TITLE_GREAT_AT = 0.5;
+const TITLE_LETTER = 0.035;
+const TITLE_FADE = 0.25;
+const TITLE_LEAVES = 1.2;
+/** How much wider the letters stand when they come, and all along. */
+const TITLE_WIDE = 0.16;
+const TITLE_TRACK = 1.06;
+
 // ---------------------------------------------------------------------------
 // Active popup tracking
 // ---------------------------------------------------------------------------
@@ -78,6 +94,47 @@ export interface AttackTroopLabel {
   colorR: number;
   colorG: number;
   colorB: number;
+}
+
+/** The name of a place of the map, shown for a moment over it. */
+export interface MapTitle {
+  /** The tile it is about, and how far over it (below 0) it stands, CSS px. */
+  x: number;
+  y: number;
+  lift: number;
+  /** Two lines: what it is, then where. */
+  small: string;
+  great: string;
+  /** Of the great line: height in CSS pixels, and colour, 0..1. */
+  px: number;
+  color: readonly [r: number, g: number, b: number];
+  /** How long it stays before it fades. */
+  seconds: number;
+  /** For who wants less movement: it only fades. */
+  calm: boolean;
+}
+
+interface TitleLine {
+  text: string;
+  /** Size, and how far under the great line; CSS pixels. */
+  px: number;
+  down: number;
+  /** Second it begins to come. */
+  from: number;
+  color: MapTitle["color"];
+}
+
+function linesOf({ small, great, px, color }: MapTitle): TitleLine[] {
+  return [
+    {
+      text: small,
+      px: Math.max(TITLE_SMALL_LEAST, px * TITLE_SMALL),
+      down: -px * TITLE_GAP,
+      from: TITLE_SMALL_AT,
+      color: [1, 1, 1],
+    },
+    { text: great, px, down: 0, from: TITLE_GREAT_AT, color },
+  ];
 }
 
 function formatGold(gold: number): string {
@@ -115,7 +172,8 @@ export class WorldTextPass {
   private kernTable: Int8Array;
 
   // Reusable buffers for layoutString
-  private charCodes = new Uint8Array(MAX_CHARS);
+  // Sixteen bits: the great Œ is letter 338.
+  private charCodes = new Uint16Array(MAX_CHARS);
   private cursors = new Float32Array(MAX_CHARS);
 
   private distanceRange: number;
@@ -140,6 +198,8 @@ export class WorldTextPass {
   // Persistent attack-troop labels. Controller pushes the full list each frame
   // (already interpolated), so we just iterate and render.
   private attackTroopLabels: AttackTroopLabel[] = [];
+
+  private titles: (MapTitle & { startMs: number })[] = [];
 
   // Settings reference
   private settings: RenderSettings;
@@ -375,6 +435,11 @@ export class WorldTextPass {
     this.attackTroopLabels = labels;
   }
 
+  /** One at a time: a new one takes the place of the last. */
+  showTitle(title: MapTitle): void {
+    this.titles = [{ ...title, startMs: this.now() }];
+  }
+
   // -------------------------------------------------------------------------
   // Tick — cull expired, rebuild instance buffer
   // -------------------------------------------------------------------------
@@ -386,7 +451,8 @@ export class WorldTextPass {
     if (
       this.active.length === 0 &&
       this.ghostCostLabel === null &&
-      this.attackTroopLabels.length === 0
+      this.attackTroopLabels.length === 0 &&
+      this.titles.length === 0
     ) {
       this.instanceCount = 0;
       return;
@@ -401,7 +467,57 @@ export class WorldTextPass {
       }
     }
 
+    if (this.titles.length > 0) {
+      this.titles = this.titles.filter(
+        (t) => now - t.startMs < (t.seconds + TITLE_LEAVES) * 1000,
+      );
+    }
+
     this.rebuildInstances(now, zoom, bounds);
+  }
+
+  /** Puts a line of a title in the buffer; the number of letters so far. */
+  private titleLine(
+    t: MapTitle,
+    { text, px, down, from, color }: TitleLine,
+    seconds: number,
+    perPx: number,
+    count: number,
+  ): number {
+    const left = 1 - (seconds - t.seconds) / TITLE_LEAVES;
+    const alpha = Math.min(1, left);
+    if (alpha <= 0 || seconds <= from) return count;
+    layoutString(
+      text,
+      this.glyph,
+      this.kernTable,
+      this.charCodes,
+      this.cursors,
+    );
+    const len = Math.min(text.length, MAX_CHARS);
+    const calm = t.calm;
+    const come = Math.max(0, 1 - (seconds - from) / 0.9);
+    const track = TITLE_TRACK + (calm ? 0 : TITLE_WIDE * come ** 2);
+    for (let i = 0; i < len; i++) {
+      if (this.charCodes[i] === 0) continue;
+      const late = calm ? 0 : Math.abs(i - (len - 1) / 2) * TITLE_LETTER;
+      const there = Math.min(1, (seconds - from - late) / TITLE_FADE);
+      if (there <= 0) continue;
+      if (count >= this.maxInstances) this.growBuffer();
+      const off = count * FLOATS_PER_INSTANCE;
+      this.instanceData[off + 0] = t.x;
+      this.instanceData[off + 1] = t.y + (t.lift + down) * perPx;
+      this.instanceData[off + 2] = this.cursors[i] * track;
+      this.instanceData[off + 3] = this.charCodes[i];
+      this.instanceData[off + 4] = alpha * there;
+      this.instanceData[off + 5] = color[0];
+      this.instanceData[off + 6] = color[1];
+      this.instanceData[off + 7] = color[2];
+      this.instanceData[off + 8] = px * perPx;
+      this.instanceData[off + 9] = TITLE_OUTLINE;
+      count++;
+    }
+    return count;
   }
 
   private rebuildInstances(
@@ -595,6 +711,14 @@ export class WorldTextPass {
       }
     }
 
+    for (const t of this.titles) {
+      const seconds = (now - t.startMs) / 1000;
+      const perPx = dpr / Math.max(zoom, 0.0001);
+      for (const line of linesOf(t)) {
+        count = this.titleLine(t, line, seconds, perPx, count);
+      }
+    }
+
     this.instanceCount = count;
   }
 
@@ -661,6 +785,7 @@ export class WorldTextPass {
   clear(): void {
     this.active.length = 0;
     this.attackTroopLabels = [];
+    this.titles = [];
     this.instanceCount = 0;
   }
 

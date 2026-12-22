@@ -53,6 +53,8 @@ export class GameMapImpl implements GameMap {
     height: number,
     terrainData: Uint8Array,
     private numLandTiles_: number,
+    /** Shared with another map of that size (withTerrain), else its own. */
+    state?: Uint16Array,
   ) {
     if (terrainData.length !== width * height) {
       throw new Error(
@@ -62,7 +64,7 @@ export class GameMapImpl implements GameMap {
     this.width_ = width;
     this.height_ = height;
     this.terrain = terrainData;
-    this.state = new Uint16Array(width * height);
+    this.state = state ?? new Uint16Array(width * height);
     this.yToRef = new Int32Array(height);
     for (let y = 0; y < height; y++) {
       this.yToRef[y] = y * width;
@@ -163,6 +165,29 @@ export class GameMapImpl implements GameMap {
   private waterVersion_ = 0;
   waterVersion(): number {
     return this.waterVersion_;
+  }
+
+  /**
+   * SovNation: tells whoever keyed on waterVersion() that the way ships may
+   * go changed though no water came: the sea froze or thawed (SeaChart).
+   */
+  touchWater(): void {
+    this.waterVersion_++;
+  }
+
+  /**
+   * SovNation: the same tiles and owners over other terrain, `terrain` being
+   * the caller's to change: the seas as ships may sail them (SeaChart). Read
+   * it only; its waterVersion() is its own.
+   */
+  withTerrain(terrain: Uint8Array): GameMapImpl {
+    return new GameMapImpl(
+      this.width_,
+      this.height_,
+      terrain,
+      this.numLandTiles_,
+      this.state,
+    );
   }
 
   // Not snapshotted: it keys caches of this map object only.

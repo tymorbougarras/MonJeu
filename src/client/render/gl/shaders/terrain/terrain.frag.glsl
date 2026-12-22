@@ -40,6 +40,15 @@ float luma(vec3 c) { return dot(c, vec3(0.3, 0.55, 0.15)); }
 // How high a peak has to be (paint.frag.glsl) to be white now.
 float peakLine(float north) { return mix(0.88, 0.52, winterAt(north)); }
 
+// The edge of the snow wanders: the engine's can be a straight line across a
+// whole continent. Read from land only, water has a frost of its own.
+float snowFrostAt(ivec2 t) {
+  vec4 far = texture(uNoise, vec2(t) / 157.0), near = texture(uNoise, vec2(t) / 41.0);
+  ivec2 at = t + ivec2((far.ag - 0.5) * vec2(30.0, 44.0) + (near.ga - 0.5) * 14.0);
+  at = clamp(at, ivec2(0), textureSize(uPaint, 0) - 1);
+  return frostAt(texelFetch(uPaint, at, 0).a > 0.5 ? at : t);
+}
+
 // `held`: under a country's colour the light and the shade are wanted, and only
 // a trace of what grows there. Snow is a veil that thickens slowly behind its
 // ragged edge: a clean line between light and dark would read as an army. Where
@@ -56,7 +65,7 @@ vec3 landscape(vec3 c, float peak, float frost, float north, ivec2 t, float row,
     }
   }
   float line = peakLine(north);
-  float depth = depthOf(uSnow, frost, row);
+  float depth = depthOf(uSnow, snowFrostAt(t), row);
   if (held) {
     c = (mix(c, vec3(luma(c)), 0.74) * 1.2 - 0.165) * vec3(1.02, 1.0, 0.88);
     // The shade of the mountains is held back: what is dark on a country's
@@ -238,9 +247,10 @@ void main() {
 
   if (uPlain > 0.5) c = mix(c, vec3(luma(c)), 0.8);
 
-  // The polar circles: a dotted ice-blue line across land and sea.
+  // The polar circles: a dotted ice-blue line across land and sea. With the
+  // seasons, the cold draws its own edge.
   if (
-    uPolar > 0.5 &&
+    uPolar > 0.5 && uForever < 0.0 &&
     (abs(row - (uTemperateRows.x - 1.0)) < 1.5 ||
       abs(row - uTemperateRows.y) < 1.5) &&
     t.x % 8 < 5

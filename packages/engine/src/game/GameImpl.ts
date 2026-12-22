@@ -87,7 +87,7 @@ import type {
 import { AllianceImpl } from "./AllianceImpl";
 import { AllianceRequestImpl } from "./AllianceRequestImpl";
 import { armyField } from "./ArmyField";
-import { chargeCoastalToll } from "./CoastalToll";
+import { chargeCoastalToll, surveyTollWaters } from "./CoastalToll";
 import { ConquestLedger, ConquestLedgerSnapshot } from "./ConquestLedger";
 import {
   Alliance,
@@ -109,6 +109,7 @@ import {
   RailNetworkSnapshot,
 } from "./RailNetworkImpl";
 import { Railroad } from "./Railroad";
+import type { ClosedWater } from "./SeaChart";
 import { Stats } from "./Stats";
 import { StatsImpl, StatsSnapshot } from "./StatsImpl";
 import { WarLedger, WarLedgerSnapshot } from "./WarLedger";
@@ -211,6 +212,7 @@ export class GameImpl implements Game {
       this._map,
       this.miniGameMap,
       _config.disableNavMesh(),
+      _config.seasonAt(0),
     );
     this._sharedWaterCache = new SharedWaterCache(this);
 
@@ -637,6 +639,15 @@ export class GameImpl implements Game {
         startTick: this.startTick,
       });
     }
+    const broken = this._waterManager.brokenIce();
+    if (broken.size > 0) {
+      this.addUpdate({
+        type: GameUpdateType.IceBroken,
+        cells: Uint32Array.from(broken),
+        tile: 0,
+        by: null,
+      });
+    }
   }
 
   ticks(): number {
@@ -650,6 +661,7 @@ export class GameImpl implements Game {
       this.viewResyncQueued = false;
       this.addViewResync();
     }
+    surveyTollWaters(this);
     this.execs.forEach((e) => {
       if (
         (!this.inSpawnPhase() || e.activeDuringSpawnPhase()) &&
@@ -702,7 +714,10 @@ export class GameImpl implements Game {
       });
     }
     // Flush pending water conversions + throttled graph rebuild
-    const waterChangedTiles = this._waterManager.tick(this._ticks);
+    const waterChangedTiles = this._waterManager.tick(
+      this._ticks,
+      this._config.seasonAt(this._ticks),
+    );
     for (const tile of waterChangedTiles) {
       this.recordTileUpdate(tile);
     }
@@ -1130,6 +1145,14 @@ export class GameImpl implements Game {
     this.tileOwnerListener = fn;
   }
 
+  private turnedShore: TileRef[] = [];
+
+  takeTurnedShore(): readonly TileRef[] {
+    const turned = this.turnedShore;
+    if (turned.length > 0) this.turnedShore = [];
+    return turned;
+  }
+
   conquer(owner: PlayerImpl, tile: TileRef): void {
     if (!this.isLand(tile)) {
       throw Error(`cannot conquer water`);
@@ -1158,6 +1181,7 @@ export class GameImpl implements Game {
     this._territoryVersion++;
     const prevID = this._map.ownerID(tile);
     this._map.setOwnerID(tile, owner.smallID());
+    if (this._map.isShore(tile)) this.turnedShore.push(tile);
     this.tileOwnerListener?.(tile, prevID, owner.smallID());
     owner._tiles.add(tile);
     owner._lastTileChange = this._ticks;
@@ -1184,6 +1208,7 @@ export class GameImpl implements Game {
     this._territoryVersion++;
     const prevID = this._map.ownerID(tile);
     this._map.setOwnerID(tile, 0);
+    if (this._map.isShore(tile)) this.turnedShore.push(tile);
     this.tileOwnerListener?.(tile, prevID, 0);
     this.updateBorders(tile);
     this.recordTileUpdate(tile);
@@ -1704,6 +1729,7 @@ export class GameImpl implements Game {
   }
   setOwnerID(ref: TileRef, playerId: number): void {
     this._territoryVersion++;
+    if (this._map.isShore(ref)) this.turnedShore.push(ref);
     return this._map.setOwnerID(ref, playerId);
   }
   hasFallout(ref: TileRef): boolean {
@@ -1825,6 +1851,54 @@ export class GameImpl implements Game {
   }
   waterGraphVersion(): number {
     return this._waterManager.waterGraphVersion();
+  }
+  seaMap(): GameMap {
+    return this._waterManager.seaMap();
+  }
+  seaMiniMap(): GameMap {
+    return this._waterManager.seaMiniMap();
+  }
+  isClosedWater(tile: TileRef): boolean {
+    return this._waterManager.isClosedWater(tile);
+  }
+  isIcebound(tile: TileRef): boolean {
+    return this._waterManager.isIcebound(tile);
+  }
+  joinedInSummer(a: TileRef, b: TileRef): boolean {
+    return this._waterManager.joinedInSummer(a, b);
+  }
+  closeWater(closed: ClosedWater): void {
+    this._waterManager.closeWater(closed);
+  }
+  breakIce(tile: TileRef, radius: number, by: UnitType): boolean {
+    const cells = this._waterManager.breakIce(tile, radius);
+    if (cells.length === 0) return false;
+    this.addUpdate({
+      type: GameUpdateType.IceBroken,
+      cells: Uint32Array.from(cells),
+      tile,
+      by,
+    });
+    return true;
+  }
+  isSolidIce(tile: TileRef): boolean {
+    return this._waterManager.isSolidIce(tile);
+  }
+  isBrokenIce(tile: TileRef): boolean {
+    return this._waterManager.isBrokenIce(tile);
+  }
+  openWaterBeyondIce(
+    tile: TileRef,
+    reach: number,
+    barred: (tile: TileRef) => boolean,
+  ): TileRef | null {
+    return this._waterManager.openWaterBeyondIce(tile, reach, barred);
+  }
+  summerWaterHPA(): PathFinder<number> | null {
+    return this._waterManager.summerWaterHPA();
+  }
+  summerWaterGraph(): AbstractGraph | null {
+    return this._waterManager.summerWaterGraph();
   }
   getWaterComponent(tile: TileRef): number | null {
     return this._waterManager.getWaterComponent(tile);
