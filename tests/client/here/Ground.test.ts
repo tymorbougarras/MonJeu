@@ -1,7 +1,8 @@
 import { TerrainType } from "@sovnation/engine-api/game/GameTypes";
+import { riversOf } from "@sovnation/engine-lib/game/Rivers";
 import { Ground } from "@sovnation/engine-lib/game/Seasons";
 import { WorldEventKind } from "@sovnation/engine-lib/game/WorldEvents";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { groundAt } from "../../../src/client/hud/here/Ground";
 import { inlandWater } from "../../../src/client/hud/here/Where";
 import { bareView, country, fakeGame, lookAt, W, type Fake } from "./scene";
@@ -73,6 +74,22 @@ describe("the ground under the cursor", () => {
     ]);
     // Next to it, the water that is still there says nothing of it.
     expect(at({ ...f, dry: false }).lines).toEqual([]);
+  });
+
+  test("sees a river out of its bed from its banks", () => {
+    const game = fakeGame({ land: (x) => x < 2699 || x > 2701 });
+    const river = vi.spyOn(riversOf(game as never), "isRiver");
+    const rains = vi.fn((tile: number) =>
+      game.isLand(tile) ? { kind: "monsoon", since: 0, until: 90_000 } : null,
+    );
+    Object.assign(game, { seasonEventAt: rains });
+    const said = () => groundAt(lookAt(game)).lines.map(({ text }) => text);
+    river.mockReturnValue(true);
+    expect(said()).toEqual(["here.sea.high"]);
+    // A sea does not rise.
+    river.mockReturnValue(false);
+    expect(said()).toEqual([]);
+    river.mockRestore();
   });
 
   test("tells how slowly my armies go there, and only mine", () => {

@@ -603,6 +603,8 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
 
   /** How tall the corner card may be under the build bar, in pixels. */
   private room = "none";
+  /** The size of the window it was measured in. */
+  private roomOf = "";
 
   private roomUnderBar(): string {
     const bar = document.querySelector(".sov-dock")?.getBoundingClientRect();
@@ -613,7 +615,12 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   }
 
   setVisible(visible: boolean) {
-    if (visible && !this._isInfoVisible) this.room = this.roomUnderBar();
+    // Measured as it appears, and when the window has changed under it.
+    const size = `${innerWidth}x${innerHeight}`;
+    if (visible && (!this._isInfoVisible || size !== this.roomOf)) {
+      this.room = this.roomUnderBar();
+      this.roomOf = size;
+    }
     this._isInfoVisible = visible;
     this.requestUpdate();
   }
@@ -1228,8 +1235,16 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     const box = this.querySelector(".sov-hc-player ~ .sov-here-lines");
     if (box === null) return;
     const lines = [...box.children] as HTMLElement[];
-    for (const el of lines) if (el.style.display) el.style.display = "";
+    const mood = this.querySelector<HTMLElement>(".sov-hc-mood");
+    for (const el of [mood, ...lines]) {
+      if (el?.style.display) el.style.display = "";
+    }
     if (box.scrollHeight <= box.clientHeight) return;
+    // What an attack costs matters more than why they are cross.
+    const first = lines[0].getBoundingClientRect().bottom;
+    if (mood !== null && first > box.getBoundingClientRect().bottom + 1) {
+      mood.style.display = "none";
+    }
     const { bottom } = box.getBoundingClientRect();
     const ends = lines.map((el) => el.getBoundingClientRect().bottom);
     lines.forEach((el, i) => {
