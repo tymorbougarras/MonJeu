@@ -46,6 +46,8 @@ const DYNAMIC_KEY_PATTERNS: RegExp[] = [
   /^strikes\.(aim|sent|status)\.[^.]+$/,
   // NatureAt (client): what grows under the cursor, and what became of it.
   /^nature\.(plant|land|wood|state)\.[^.]+$/,
+  // What lives in the sea, named by what draws it (render/gl/sea/SeaAt.ts).
+  /^sea\.((wreck|state)\.)?[^.]+$/,
   /^news_box\.(tournament|tutorial|news|warning|firefox_warning)$/,
   // Built-in graphics preset names/descriptions are referenced from
   // src/client/render/gl/graphics-presets.json, not translateText literals.
