@@ -116,6 +116,8 @@ export interface WheelItem {
   detail?: string;
   /** Why it can't be picked now, instead of the details. */
   off?: string;
+  /** Off, but nothing is wrong: it isn't told as a refusal. */
+  calm?: boolean;
   /** What puts that right, as a button by the reason. */
   fix?: ToastAction | null;
   /** Something is missing (a building, a ship, the hour), not a wait. */
@@ -246,9 +248,10 @@ function seaWheel(p: WheelParams): WheelModel {
       icon: drawing("fleet-order"),
       tone: "sea",
       label: text("fleet"),
-      ...(reading.refusal === null
-        ? { title: lineText("strikes.aim", reading.title) }
-        : { title: text("fleet_title") }),
+      title:
+        status.state === "ready" && reading.refusal === null
+          ? lineText("strikes.aim", reading.title)
+          : text("fleet_title"),
       detail: text("fleet_detail"),
       ...(status.state === "ready"
         ? {}
@@ -405,6 +408,7 @@ function countryWheel(p: WheelParams, other: PlayerView): WheelModel {
         label: time,
         title: text("at_peace_title"),
         off: text("at_peace_detail", { time }),
+        calm: true,
         left: clamp01((peace.peaceUntil - now) / PEACE_TICKS),
       },
       items,
@@ -512,7 +516,7 @@ function peaceItem(
     case "not_at_war":
       return { ...item, off: text("peace_no_war") };
     case "waiting":
-      return { ...item, note: wait, off: text("peace_waiting") };
+      return { ...item, note: wait, off: text("peace_waiting"), calm: true };
     case "refused":
       return {
         ...item,

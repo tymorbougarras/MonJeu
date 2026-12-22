@@ -159,17 +159,6 @@ describe("what the map shows of an event", () => {
     expect(stage.wrecks[0].ending).toBe(Ending.Leaves);
   });
 
-  it("keeps fewer canopies the farther one looks from", () => {
-    stage.dies("Transport Plane", { reachedTarget: true, fell: false });
-    const from = stage.kinds(BlastKind.Canopy).map((c) => c.angle!);
-    const shown = (zoom: number) => from.filter((f) => f <= zoom).length;
-    expect(shown(0.5)).toBe(1);
-    expect(shown(2)).toBeGreaterThan(1);
-    expect(shown(2)).toBeLessThan(6);
-    expect(shown(3)).toBeGreaterThan(shown(2));
-    expect(shown(4.4)).toBe(from.length);
-  });
-
   it("rings a drop from afar without touching the canopies", () => {
     stage.dies("Transport Plane", { reachedTarget: true, fell: false });
     const [ring] = stage.kinds(BlastKind.Beacon);
@@ -190,7 +179,7 @@ describe("what the map shows of an event", () => {
 
   it("asks a weak PC for far fewer particles", () => {
     const poor = new Stage();
-    poor.director.setAllowance(0.25, false);
+    poor.director.setAllowance(0.25);
     for (const s of [stage, poor]) s.dies("Aircraft Carrier", { fell: true });
     expect(poor.particles.length).toBeLessThan(stage.particles.length * 0.45);
   });

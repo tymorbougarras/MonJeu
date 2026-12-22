@@ -67,10 +67,15 @@ interface Gauge {
 
 const SVG = "http://www.w3.org/2000/svg";
 
+/** An army on the map, for the ear: a crowd, my own. */
+const ARMY = { size: 30, least: 0.7 };
+
 export class ArmyOrdersController implements Controller {
   private readonly march = new MarchSound();
   /** The last army let go runs into somebody's line. */
   private charge = false;
+  /** Where it was let go. */
+  private goal = 0;
   private gauge: Gauge | null = null;
   private holding = false;
   private mouse: { x: number; y: number } | null = null;
@@ -121,6 +126,7 @@ export class ArmyOrdersController implements Controller {
       if (u.sent !== null) {
         this.explain(u.sent);
         this.charge = u.sent.strike > 0 && !u.sent.boat;
+        this.goal = u.sent.tile;
         if (u.sent.strike > 0) playCue("order/attack");
         else if (u.sent.strike === 0) playCue("order/expand");
       }
@@ -128,11 +134,13 @@ export class ArmyOrdersController implements Controller {
         this.march.arrive(
           this.landedShare(u.landed),
           this.charge,
-          this.ear.at(u.landed[0], 1)?.pan,
+          this.ear.at(u.landed[0], ARMY),
         );
       } else if (u.done) this.march.stop();
       else if (!this.holding && u.flow.length > 0) {
-        this.march.walk(this.toShare, true);
+        // Let go, they are heard where they go, for as long as it is in view.
+        const near = this.ear.at(this.goal, ARMY)?.gain ?? 0;
+        this.march.walk(this.toShare, true, near);
       }
       const h = u.held;
       if (h === null || this.holding) this.orphan = 0;

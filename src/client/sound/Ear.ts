@@ -8,6 +8,21 @@ export interface Heard {
   gain: number;
   /** -1 left … 1 right. */
   pan: number;
+  /** 0–1, for what is out of view: how much the distance muffles it. */
+  far?: number;
+}
+
+/** What is heard, and how much of it there is to see. */
+export interface Source {
+  /** Tiles it covers on the map: a shell is a dot, a hydrogen bomb a country. */
+  size?: number;
+  /** A level it keeps for as long as it is in view, even from far above. */
+  least?: number;
+  /** Tiles from the edge of the screen at which it falls silent, on a map as
+   *  wide as World 4000: only what shakes the world is heard from afar. */
+  carries?: number;
+  /** A level it keeps even out of view: only what answers an order. */
+  always?: number;
 }
 
 /** Below this a sound isn't worth a voice. */
@@ -21,6 +36,14 @@ const WIDEST = 0.65;
 const NEAR_SCALE = 2.2;
 const FAR_SCALE = 0.2;
 const FAR_LEVEL = 0.5;
+/** A thing this small on screen, in pixels, can't be made out, so it can't be
+ *  heard; from that big on it is plain. */
+const UNSEEN = 3;
+const PLAIN = 24;
+/** Tiles covered by what doesn't say. */
+const USUAL_SIZE = 6;
+/** Width of World 4000, in tiles. */
+const WORLD_WIDTH = 4120;
 
 /** How far `zoom` has gone from one zoom to another, 0–1, as the eye judges
  *  it: each doubling counts the same. */
@@ -30,9 +53,13 @@ export function span(zoom: number, from: number, to: number): number {
 }
 
 /**
- * The player's ear: over the middle of the screen, as high as the zoom. What
- * happens in view is heard, on its side; what happens off the map's edge
- * fades with the distance.
+ * The player's ear, over the middle of the screen and as high as the zoom:
+ * what is seen is heard, on its side. A war on the other side of the Earth is
+ * silent, and so is a shell too small to be made out; that is what keeps
+ * forty countries at war from being a din.
+ *
+ * Only what shakes the world carries past the edge of the screen: a hydrogen
+ * bomb is thunder two countries away, and nothing at all beyond an ocean.
  */
 export class Ear {
   constructor(
@@ -58,22 +85,34 @@ export class Ear {
     return { left: from.x, top: from.y, right: to.x, bottom: to.y };
   }
 
-  /** Null when it is too far to be heard. `least`: a level it keeps anyway,
-   *  for what the player must not miss. */
-  at(tile: TileRef, least = 0): Heard | null {
-    return this.atPoint(this.game.x(tile), this.game.y(tile), least);
+  /** Null when there is nothing of it to see. */
+  at(tile: TileRef, source?: Source): Heard | null {
+    return this.atPoint(this.game.x(tile), this.game.y(tile), source);
   }
 
-  atPoint(x: number, y: number, least = 0): Heard | null {
+  atPoint(x: number, y: number, source: Source = {}): Heard | null {
+    const { size = USUAL_SIZE, least = 0, carries = 0, always = 0 } = source;
     const { left, top, right, bottom } = this.view();
     const u = ((x - left) / Math.max(1, right - left)) * 2 - 1;
     const v = ((y - top) / Math.max(1, bottom - top)) * 2 - 1;
-    // 0 in the middle, 1 on the edge of the screen, 2 a half-screen past it.
-    const off = Math.max(Math.abs(u), Math.abs(v));
-    const near =
-      off <= 1 ? 1 - (1 - EDGE) * off * off : EDGE / (1 + (off - 1) * 2) ** 2;
-    const gain = Math.max(least, near * this.height());
+    // 0 in the middle, 1 on the edge of the screen.
+    const off = Math.min(1, Math.max(Math.abs(u), Math.abs(v)));
+    // Past the edge, for as long as some of it still shows.
+    const past = Math.max(left - x, x - right, top - y, y - bottom, 0);
+    const shows = Math.max(0, 1 - past / Math.max(1, size));
+    const seen = span(size * this.scale(), UNSEEN, PLAIN);
+    const near = (1 - (1 - EDGE) * off * off) * this.height() * seen;
+    const reach = (carries * this.game.width()) / WORLD_WIDTH;
+    const away = reach > 0 ? Math.min(1, past / reach) : 1;
+    const gain = Math.max(
+      always,
+      shows * Math.max(least, near),
+      (1 - away) ** 2 * near,
+    );
     if (gain < FAINT) return null;
-    return { gain, pan: Math.max(-1, Math.min(1, u)) * WIDEST };
+    const pan = Math.max(-1, Math.min(1, u)) * WIDEST;
+    // As long as some of it shows, it is here.
+    if (shows > 0 || reach === 0) return { gain, pan };
+    return { gain, pan, far: away };
   }
 }

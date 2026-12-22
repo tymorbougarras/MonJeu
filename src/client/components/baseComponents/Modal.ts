@@ -1,10 +1,10 @@
 import { LitElement, PropertyValues, html } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";
+import { drawerCue } from "../../sound/DeskSounds";
 import {
   onReducedMotionChange,
   prefersReducedMotion,
 } from "../../utilities/ReducedMotion";
-import { drawerCue } from "../../sound/DeskSounds";
 import { translateText } from "../../Utils";
 import { documentStylesSheet } from "./SharedStyles";
 import "../OfIcon";

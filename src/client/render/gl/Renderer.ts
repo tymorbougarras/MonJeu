@@ -464,13 +464,7 @@ export class GPURenderer {
       mapH,
     );
     this.builtLandPass = new BuiltLandPass(gl, this.res.tileTex);
-    this.armyTintPass = new ArmyTintPass(
-      gl,
-      this.res.tileTex,
-      this.paletteTex,
-      mapW,
-      mapH,
-    );
+    this.armyTintPass = new ArmyTintPass(gl, this.res.tileTex, mapW, mapH);
     this.globePass = new GlobePass(gl, mapW, mapH);
 
     // --- Defense coverage (needs tileTex) — per-tile "defended by same-owner

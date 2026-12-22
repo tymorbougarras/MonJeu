@@ -20,6 +20,9 @@ import {
   CueCategory,
   cueFiles,
   CueOptions,
+  cueRest,
+  cueUnder,
+  cueWears,
   cueWeight,
   DESK_CUES,
   SoundEffect,
@@ -94,13 +97,40 @@ const LIMITER_RELEASE_S = 0.25;
  */
 const BUDGET: Record<CueCategory, number> = {
   effects: 10,
-  alerts: 3,
+  alerts: 2,
   interface: 4,
   ambience: 2,
 };
 
 /** The same cue twice within this is one cue: ten cities built at once. */
 const SAME_CUE_GAP_MS = 70;
+
+/**
+ * The more there is to hear, the less each of it weighs: with `CROWD` sounds
+ * already there a new one is 3 dB lower, with a full channel nearly 6. The
+ * whole stays about as loud in a world war as in a skirmish.
+ */
+const CROWD = 4;
+
+/**
+ * The ear gets used to it: a small sound that keeps coming back (a battery
+ * firing on a ship for an hour, coins) sinks into the background, and has its
+ * full level again after a rest. Each time counts for `s` seconds; `times` of
+ * them take 3 dB off.
+ */
+const HABIT = { s: 12, times: 4 };
+
+/** Under a great moment (a hydrogen bomb in view) the rest of the field draws
+ *  back to this, for this long. */
+const DUCKED = 0.4;
+const DUCK_MS = 2_600;
+const DUCK_FADE_MS = 180;
+/** From this loud on, a great moment silences the others. */
+const DUCKS_FROM = 0.5;
+
+/** What the distance leaves of a sound: under this, in Hz, just out of view,
+ *  and as far as it carries. Thunder, then a rumble. */
+const MUFFLED_HZ = { near: 3_200, far: 380 };
 
 /** A cue whose file comes later than this has missed its moment: it is kept
  *  for the next time. The great moments wait longer. */
@@ -173,6 +203,10 @@ export class AudioMixer {
   /** Take to play next, and when each cue last played. */
   private turns = new Map<SoundEffect, number>();
   private lastPlayed = new Map<SoundEffect, number>();
+  /** How often a small sound has just been heard, and since when. */
+  private readonly habits = new Map<SoundEffect, { n: number; at: number }>();
+  /** Until when the small sounds of the field stay back. */
+  private duckedUntil = -Infinity;
   private active: ActiveSound[] = [];
   private disposers: (() => void)[] = [];
   private changeListeners = new Set<(category: PlayableCategory) => void>();
@@ -408,9 +442,11 @@ export class AudioMixer {
     cueAsked();
     if (!this.isAudible(categoryOf(name)) || this.isLocked()) return;
     const now = performance.now();
-    if (now - (this.lastPlayed.get(name) ?? -Infinity) < SAME_CUE_GAP_MS) {
-      return;
-    }
+    const rest = Math.max(SAME_CUE_GAP_MS, cueRest(name));
+    const under = cueUnder(name);
+    const since = (cue: SoundEffect) =>
+      now - (this.lastPlayed.get(cue) ?? -Infinity);
+    if (since(name) < rest || (under && since(under) < rest)) return;
     this.lastPlayed.set(name, now);
     this.safely(`play sound ${name}`, () => {
       const howl = this.load(this.nextTake(name));
@@ -437,7 +473,14 @@ export class AudioMixer {
     const category = categoryOf(name);
     const weight = cueWeight(name);
     if (!this.makeRoom(category, weight)) return;
-    const gain = Math.max(0, Math.min(1, options.gain ?? 1));
+    const asked = Math.max(0, Math.min(1, options.gain ?? 1));
+    const gain =
+      asked *
+      this.share(category, weight) *
+      (cueWears(name) ? this.habit(name) : 1);
+    if (category === "effects" && weight === 2 && asked >= DUCKS_FROM) {
+      this.drawBack();
+    }
     const id = howl.play();
     howl.volume(this.volumeFor(category) * gain, id);
     if (options.pan) howl.stereo(options.pan, id);
@@ -445,9 +488,74 @@ export class AudioMixer {
     if (cueFiles(name).length > 1) {
       howl.rate(1 + (Math.random() - 0.5) * TAKE_RATE_SPREAD, id);
     }
-    const done = () => this.forget(id);
+    const clear = options.far ? this.muffle(howl, id, options.far) : null;
+    const done = () => {
+      clear?.();
+      this.forget(id);
+    };
     this.active.push({ howl, id, category, weight, gain, done });
     this.releaseOnce(howl, id, done);
+  }
+
+  /** What a newcomer gets of its level among all those already playing. */
+  private share(category: CueCategory, weight: number): number {
+    if (category === "interface" || weight === 2) return 1;
+    const others = this.active.filter((s) => s.category === category).length;
+    const back = category === "effects" && performance.now() < this.duckedUntil;
+    return (back ? DUCKED : 1) / Math.sqrt(1 + others / CROWD);
+  }
+
+  /** What is left of a small sound heard again and again. */
+  private habit(name: SoundEffect): number {
+    const now = performance.now();
+    const was = this.habits.get(name);
+    const n =
+      was === undefined ? 0 : was.n * Math.exp((was.at - now) / 1000 / HABIT.s);
+    this.habits.set(name, { n: n + 1, at: now });
+    return 1 / Math.sqrt(1 + n / HABIT.times);
+  }
+
+  /** The field holds its breath for a great moment. */
+  private drawBack(): void {
+    this.duckedUntil = performance.now() + DUCK_MS;
+    this.beds.drawBack("effects", DUCKED, DUCK_MS);
+    const channel = this.volumeFor("effects");
+    for (const s of this.active) {
+      if (s.category !== "effects" || s.weight === 2) continue;
+      const from = channel * s.gain;
+      s.gain *= DUCKED;
+      // Howler never finishes a fade from a level to itself.
+      if (from > 0) {
+        s.howl.fade(from, channel * s.gain, DUCK_FADE_MS, s.id);
+      }
+    }
+  }
+
+  /**
+   * Puts the distance between the player and a sound: a filter behind its
+   * own node. Howler has no way in, and hands the node on to the next sound,
+   * so what this returns puts everything back.
+   */
+  private muffle(howl: Howl, id: number, far: number): (() => void) | null {
+    const ctx = Howler.ctx as AudioContext | undefined;
+    const master = Howler.masterGain as GainNode | undefined;
+    const node = (
+      howl as unknown as {
+        _soundById?(id: number): { _node?: AudioNode } | null;
+      }
+    )._soundById?.(id)?._node;
+    if (!ctx || !master || !node?.connect) return null;
+    const { near, far: end } = MUFFLED_HZ;
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = near * (end / near) ** Math.min(1, far);
+    node.disconnect();
+    node.connect(filter).connect(master);
+    return () => {
+      node.disconnect();
+      node.connect(master);
+      filter.disconnect();
+    };
   }
 
   /**

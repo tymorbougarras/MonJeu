@@ -29,6 +29,7 @@ const LOOP_FROM_S = 0.1;
 const STOP_AFTER_MS = 4_000;
 const FORGET_AFTER_MS = 60_000;
 const SILENT = 0.002;
+const QUICK_S = 0.08;
 
 interface Running {
   source: AudioBufferSourceNode;
@@ -50,6 +51,9 @@ interface State {
 export class Beds {
   private readonly states = new Map<BedName, State>();
   private stopFollowing: (() => void) | null = null;
+  /** What is left of a channel's beds under a great moment. */
+  private readonly back = new Map<CueCategory, number>();
+  private returning: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
 
   constructor(private readonly host: BedHost) {}
@@ -93,8 +97,22 @@ export class Beds {
     }
   }
 
+  /** Lowers a channel's beds to `share` for a while: something greater. */
+  drawBack(category: CueCategory, share: number, ms: number): void {
+    if (this.states.size === 0 || this.disposed) return;
+    this.back.set(category, share);
+    this.follow(category);
+    if (this.returning !== null) clearTimeout(this.returning);
+    this.returning = setTimeout(() => {
+      this.returning = null;
+      this.back.clear();
+      this.follow(category);
+    }, ms);
+  }
+
   dispose(): void {
     this.disposed = true;
+    if (this.returning !== null) clearTimeout(this.returning);
     this.stopFollowing?.();
     this.stopFollowing = null;
     for (const s of this.states.values()) {
@@ -124,8 +142,10 @@ export class Beds {
     if (s.running === null) return;
     const { gain, pan } = s.running;
     const now = gain.context.currentTime;
-    const tau = bed(name).follow;
-    gain.gain.setTargetAtTime(heard ? s.level * bus.gain : 0, now, tau);
+    const back = this.back.get(bed(name).channel) ?? 1;
+    // It draws back at once, and returns slowly.
+    const tau = back < 1 ? QUICK_S : bed(name).follow;
+    gain.gain.setTargetAtTime(heard ? s.level * back * bus.gain : 0, now, tau);
     pan?.pan.setTargetAtTime(s.pan, now, tau);
     if (s.timer !== null) clearTimeout(s.timer);
     s.timer = heard ? null : setTimeout(() => this.rest(s), STOP_AFTER_MS);

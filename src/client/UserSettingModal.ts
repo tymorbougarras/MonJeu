@@ -48,7 +48,7 @@ import { KeyboardLayoutController } from "./KeyboardLayout";
 import { pushMapLayerState } from "./MapLayerSettings";
 import { KEYBOARD_DETECTED_EVENT, Platform } from "./Platform";
 import type { AudioControls } from "./sound/CuePlayer";
-import { audioControls, playCue } from "./sound/CuePlayer";
+import { audioControls } from "./sound/CuePlayer";
 import type { CueCategory } from "./sound/Sounds";
 import "./sovnation/DaChooser";
 import { isSoloOnlyBuild } from "./sovnation/SoloOnly";

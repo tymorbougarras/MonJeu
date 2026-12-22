@@ -1,10 +1,10 @@
 import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
 import { AmbienceController } from "../controllers/AmbienceController";
-import { BurningGroundController } from "../controllers/BurningGroundController";
 import { ArmyOrdersController } from "../controllers/ArmyOrdersController";
 import { AttackingTroopsController } from "../controllers/AttackingTroopsController";
 import { BuildPreviewController } from "../controllers/BuildPreviewController";
+import { BurningGroundController } from "../controllers/BurningGroundController";
 import { CarrierZonesController } from "../controllers/CarrierZonesController";
 import { FrontHoverController } from "../controllers/FrontHoverController";
 import { FrontSoundController } from "../controllers/FrontSoundController";
@@ -353,6 +353,8 @@ export function createRenderer(
     console.error("alert frame not found");
   }
   alertFrame.game = game;
+  alertFrame.transformHandler = transformHandler;
+  alertFrame.eventBus = eventBus;
 
   const spawnTimer = document.querySelector("spawn-timer") as SpawnTimer;
   if (!(spawnTimer instanceof SpawnTimer)) {

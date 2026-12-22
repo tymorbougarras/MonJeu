@@ -4,7 +4,11 @@ const howlInstances: any[] = [];
 let nextPlayId = 1;
 // vi.mock is hoisted above module-level consts, so anything the factory
 // closes over has to be hoisted with it.
-const { howlerVolume } = vi.hoisted(() => ({ howlerVolume: vi.fn() }));
+const { howlerVolume, seconds } = vi.hoisted(() => ({
+  howlerVolume: vi.fn(),
+  /** How long every file lasts. */
+  seconds: { each: 1 },
+}));
 
 vi.mock("howler", () => {
   class MockHowl {
@@ -39,6 +43,12 @@ vi.mock("howler", () => {
       if (fn === undefined && id === undefined) forEvent.clear();
       else forEvent.delete(id ?? -1);
     });
+    _state: "loading" | "loaded" = "loaded";
+    state = vi.fn(() => this._state);
+    duration = vi.fn(() => seconds.each);
+    seek = vi.fn();
+    stereo = vi.fn();
+    rate = vi.fn();
     _listeners = new Map<string, Map<number, () => void>>();
     _fire(event: string, id: number) {
       const cb = this._listeners.get(event)?.get(id);
@@ -72,11 +82,13 @@ import {
   streamsMusic,
 } from "../../../src/client/sound/AudioMixer";
 import {
-  AmbienceTrack,
-  ambienceUrls,
+  BED_NAMES,
+  bed,
   categoryOf,
+  cueFiles,
+  CueOptions,
+  SOUND_EFFECTS,
   SoundEffect,
-  soundEffectUrls,
 } from "../../../src/client/sound/Sounds";
 import { AudioCategory, UserSettings } from "../../../src/client/UserSettings";
 
@@ -98,6 +110,13 @@ function volumeOf(name: string): number | undefined {
 
 let mixer: AudioMixer;
 let settings: UserSettings;
+let clock = 0;
+
+/** Plays a cue long enough after the last one to be heard as another. */
+function play(name: SoundEffect, options?: CueOptions) {
+  clock += 100;
+  mixer.play(name, options);
+}
 
 function build(overrides: Record<string, number | boolean> = {}) {
   settings = new UserSettings();
@@ -116,7 +135,10 @@ function build(overrides: Record<string, number | boolean> = {}) {
 beforeEach(() => {
   howlInstances.length = 0;
   nextPlayId = 1;
+  seconds.each = 1;
   howlerVolume.mockClear();
+  clock = 1_000;
+  vi.spyOn(performance, "now").mockImplementation(() => clock);
   resetSettings();
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
 });
@@ -128,22 +150,17 @@ afterEach(() => {
 });
 
 describe("cue routing", () => {
-  it("assigns every sound effect and ambience track a channel", () => {
-    for (const name of soundEffectUrls.keys()) {
-      expect(categoryOf(name as SoundEffect)).toBeTruthy();
-    }
-    for (const name of ambienceUrls.keys()) {
-      expect(categoryOf(name as AmbienceTrack)).toBe("ambience");
-    }
+  it("assigns every cue and every bed a channel", () => {
+    for (const name of SOUND_EFFECTS) expect(categoryOf(name)).toBeTruthy();
+    for (const name of BED_NAMES) expect(bed(name).channel).toBeTruthy();
   });
 
-  it("routes clicks to interface, warnings to alerts, builds to effects", () => {
-    expect(categoryOf("click-2")).toBe("interface");
-    expect(categoryOf("slider")).toBe("interface");
-    expect(categoryOf("nuke-warning")).toBe("alerts");
-    expect(categoryOf("message")).toBe("alerts");
-    expect(categoryOf("build-city")).toBe("effects");
-    expect(categoryOf("victory")).toBe("effects");
+  it("routes the desk to interface, dangers to alerts, the field to effects", () => {
+    expect(categoryOf("ui/tap")).toBe("interface");
+    expect(categoryOf("alert/nuclear-atom")).toBe("alerts");
+    expect(categoryOf("state/message")).toBe("alerts");
+    expect(categoryOf("build/city")).toBe("effects");
+    expect(categoryOf("state/victory")).toBe("effects");
   });
 });
 
@@ -224,39 +241,38 @@ describe("channel volumes", () => {
     expect(howlerVolume).toHaveBeenCalledWith(perceptualGain(0.5));
   });
 
-  it("trims music and nothing else", () => {
-    build({ music: 1, effects: 1, alerts: 1, interface: 1 });
-    expect(mixer.volumeFor("music")).toBeCloseTo(0.89);
-    for (const channel of ["effects", "alerts", "interface"] as const) {
+  it("plays every channel at its slider's level, nothing on top", () => {
+    // How loud a sound is against the others is decided in its file.
+    const all = [
+      "music",
+      "effects",
+      "alerts",
+      "interface",
+      "ambience",
+    ] as const;
+    build(Object.fromEntries(all.map((c) => [c, 1])));
+    for (const channel of all) {
       expect(mixer.volumeFor(channel)).toBeCloseTo(1);
     }
   });
 
   it("moves only the channel whose slider moved", () => {
     build({ effects: 1, alerts: 1 });
-    mixer.play("build-city");
-    mixer.play("nuke-warning");
-    const alertsBefore = volumeOf("nuke-warning");
+    play("build/city");
+    play("alert/nuclear-atom");
+    const alertsBefore = volumeOf("alert/nuclear-atom");
 
     settings.setAudioVolume("effects", 0.25);
 
-    expect(volumeOf("build-city")).toBeCloseTo(perceptualGain(0.25));
-    expect(volumeOf("nuke-warning")).toBe(alertsBefore);
+    expect(volumeOf("build/city")).toBeCloseTo(perceptualGain(0.25));
+    expect(volumeOf("alert/nuclear-atom")).toBe(alertsBefore);
   });
 
   it("follows a settings change with no event bus attached", () => {
     build({ effects: 1 });
-    mixer.play("build-city");
+    play("build/city");
     settings.setAudioVolume("effects", 0.5);
-    expect(volumeOf("build-city")).toBeCloseTo(perceptualGain(0.5));
-  });
-
-  it("scales ambience by the zoom envelope", () => {
-    build({ ambience: 1 });
-    mixer.setAmbienceEnvelope(0.1); // the designer's -20 dB ceiling
-    expect(mixer.volumeFor("ambience")).toBeCloseTo(0.1);
-    mixer.setAmbienceEnvelope(0);
-    expect(mixer.volumeFor("ambience")).toBe(0);
+    expect(volumeOf("build/city")).toBeCloseTo(perceptualGain(0.5));
   });
 
   it("reports a channel inaudible when it or master is zero", () => {
@@ -269,37 +285,39 @@ describe("channel volumes", () => {
 });
 
 describe.each(["master", "channel"] as const)("muted %s", (muted) => {
-  it.each([...soundEffectUrls.keys()])("skips %s until unmuted", (name) => {
+  it.each(SOUND_EFFECTS)("skips %s until unmuted", (name) => {
+    const plays = () =>
+      howlInstances.reduce((n, h) => n + h.play.mock.calls.length, 0);
     const category = categoryOf(name);
     const mutedCategory = muted === "master" ? "master" : category;
     build({ master: 1, [category]: 1, [mutedCategory]: 0 });
-    mixer.play(name);
+    play(name);
     expect(howlInstances).toHaveLength(0);
 
     settings.setAudioVolume(mutedCategory, 1);
-    mixer.play(name);
-    const howl = howlInstances[0];
-    expect(howl.play).toHaveBeenCalledTimes(1);
+    play(name);
+    expect(plays()).toBe(1);
 
     settings.setAudioVolume(mutedCategory, 0);
-    mixer.play(name);
-    expect(howl.play).toHaveBeenCalledTimes(1);
+    play(name);
     settings.setAudioVolume(mutedCategory, 1);
-    expect(howl.play).toHaveBeenCalledTimes(1);
-    mixer.play(name);
-    expect(howl.play).toHaveBeenCalledTimes(2);
-    expect(howlInstances).toHaveLength(1);
+    expect(plays()).toBe(1);
+    for (let i = 0; i < cueFiles(name).length; i++) play(name);
+    // One Howl for each take, played in turn.
+    expect(howlInstances).toHaveLength(cueFiles(name).length);
   });
 });
 
 describe("per-channel budgets", () => {
   it("steals the oldest effect rather than an alert", () => {
     build({ effects: 1, alerts: 1 });
-    mixer.play("nuke-warning");
-    const alert = howlInstances.find((h) => h.src.includes("nuke-warning"));
-    for (let i = 0; i < 7; i++) mixer.play("build-city");
+    play("alert/nuclear-atom");
+    const alert = howlInstances.find((h) =>
+      h.src.includes("alert/nuclear-atom"),
+    );
+    for (let i = 0; i < 11; i++) play("build/city");
 
-    const build_ = howlInstances.find((h) => h.src.includes("build-city"));
+    const build_ = howlInstances.find((h) => h.src.includes("build/city"));
     expect(build_.fade).toHaveBeenCalled(); // oldest effect ducked out
     expect(alert.fade).not.toHaveBeenCalled();
     expect(alert.stop).not.toHaveBeenCalled();
@@ -307,8 +325,8 @@ describe("per-channel budgets", () => {
 
   it("fades an evicted cue instead of cutting it", () => {
     build({ effects: 1 });
-    for (let i = 0; i < 7; i++) mixer.play("build-city");
-    const howl = howlInstances.find((h) => h.src.includes("build-city"));
+    for (let i = 0; i < 11; i++) play("build/city");
+    const howl = howlInstances.find((h) => h.src.includes("build/city"));
     const [from, to, ms] = howl.fade.mock.calls[0];
     expect(from).toBeGreaterThan(0);
     expect(to).toBe(0);
@@ -322,29 +340,259 @@ describe("per-channel budgets", () => {
     build({ effects: 1, muteOnBlur: true });
     vi.spyOn(document, "hasFocus").mockReturnValue(false);
     globalThis.dispatchEvent(new Event("blur"));
-    for (let i = 0; i < 7; i++) mixer.play("build-city");
-    const howl = howlInstances.find((h) => h.src.includes("build-city"));
+    for (let i = 0; i < 11; i++) play("build/city");
+    const howl = howlInstances.find((h) => h.src.includes("build/city"));
     expect(howl.fade).not.toHaveBeenCalled();
     expect(howl.stop).toHaveBeenCalled();
   });
 
   it("drops the newest interface tick rather than stuttering the ratchet", () => {
     build({ interface: 1 });
-    for (let i = 0; i < 5; i++) mixer.play("slider");
-    const howl = howlInstances.find((h) => h.src.includes("slider"));
+    for (let i = 0; i < 5; i++) play("ui/tick");
+    const howl = howlInstances.find((h) => h.src.includes("ui/atlas/tick"));
     expect(howl.play).toHaveBeenCalledTimes(4);
     expect(howl.fade).not.toHaveBeenCalled();
   });
 });
 
+describe("what a cue may ask", () => {
+  const howl = (name: string) =>
+    howlInstances.find((h) => h.src.includes(name));
+
+  it("plays the same thing once when it happens ten times at once", () => {
+    build({ effects: 1 });
+    clock += 100;
+    for (let i = 0; i < 10; i++) mixer.play("build/city");
+    expect(howl("build/city").play).toHaveBeenCalledTimes(1);
+  });
+
+  it("plays its takes in turn, each a little different", () => {
+    build({ effects: 1 });
+    for (let i = 0; i < 6; i++) play("order/attack");
+    expect(howlInstances).toHaveLength(3);
+    for (const h of howlInstances) {
+      expect(h.play).toHaveBeenCalledTimes(2);
+      for (const [rate] of h.rate.mock.calls) {
+        expect(Math.abs(rate - 1)).toBeLessThanOrEqual(0.025);
+      }
+    }
+  });
+
+  it("is as loud, on its side and as late as asked", () => {
+    build({ effects: 0.5 });
+    play("war/atom-hit", { gain: 0.4, pan: -0.5, from: 1.2 });
+    const h = howl("war/atom-hit");
+    expect(volumeOf("war/atom-hit")).toBeCloseTo(0.25 * 0.4);
+    expect(h.stereo).toHaveBeenCalledWith(-0.5, 1);
+    expect(h.seek).toHaveBeenCalledWith(1.2, 1);
+
+    // The slider moves the channel, not how near the bomb was.
+    settings.setAudioVolume("effects", 1);
+    expect(volumeOf("war/atom-hit")).toBeCloseTo(0.4);
+  });
+
+  it("lets a shell go before a hydrogen bomb", () => {
+    build({ effects: 1 });
+    play("war/hydrogen-hit");
+    play("war/shell");
+    for (let i = 0; i < 9; i++) play("build/city");
+    expect(howl("war/hydrogen-hit").fade).not.toHaveBeenCalled();
+    expect(howl("war/shell").fade).toHaveBeenCalled();
+  });
+
+  it("rings the same alarm once, however many attacks begin", () => {
+    build({ alerts: 1 });
+    for (let i = 0; i < 20; i++) play("alert/attacked");
+    expect(howl("alert/attacked").play).toHaveBeenCalledTimes(1);
+    // Another danger has its own.
+    play("alert/nuclear-atom");
+    expect(howl("alert/nuclear-atom").play).toHaveBeenCalledTimes(1);
+    clock += 12_000;
+    play("alert/attacked");
+    expect(howl("alert/attacked").play).toHaveBeenCalledTimes(2);
+  });
+
+  it("has no word for a skirmish while an army marches in", () => {
+    build({ alerts: 1 });
+    play("alert/attacked");
+    clock += 5_000;
+    play("alert/skirmish");
+    clock += 8_000;
+    play("alert/skirmish");
+    play("alert/skirmish");
+    expect(howl("alert/skirmish").play).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays about as loud with ten things to hear as with one", () => {
+    build({ effects: 1 });
+    const gains: number[] = [];
+    for (let i = 0; i < 10; i++) {
+      play("build/city");
+      gains.push(volumeOf("build/city")!);
+    }
+    expect(gains[0]).toBe(1);
+    expect(gains[4]).toBeCloseTo(Math.SQRT1_2);
+    expect([...gains].sort((a, b) => b - a)).toEqual(gains);
+  });
+
+  it("gets used to a gun that fires all day, and hears it anew after a rest", () => {
+    build({ effects: 1 });
+    const shot = () => {
+      play("war/battery-shell");
+      const at = volumeOf("war/battery-shell")!;
+      mixer["active"].length = 0;
+      clock += 700;
+      return at;
+    };
+    const day = Array.from({ length: 40 }, shot);
+    expect(day[0]).toBe(1);
+    expect(day[20]).toBeLessThan(0.6);
+    expect(day[39]).toBeGreaterThan(0.35);
+    clock += 60_000;
+    expect(shot()).toBeGreaterThan(0.95);
+  });
+
+  it("never tires of a MIRV", () => {
+    build({ effects: 1 });
+    for (let i = 0; i < 10; i++) {
+      play("war/mirv-lance");
+      mixer["active"].length = 0;
+    }
+    expect(volumeOf("war/mirv-lance")).toBe(1);
+  });
+
+  it("holds the field back under a hydrogen bomb in view", () => {
+    build({ effects: 1 });
+    play("build/city");
+    play("war/hydrogen-hit");
+    expect(howl("build/city").fade).toHaveBeenCalledWith(1, 0.4, 180, 1);
+    expect(volumeOf("war/hydrogen-hit")).toBe(1);
+    play("build/farm");
+    expect(volumeOf("build/farm")).toBeLessThan(0.4);
+    clock += 3_000;
+    howl("build/city")._fire("end", 1);
+    howl("war/hydrogen-hit")._fire("end", 2);
+    howl("build/farm")._fire("end", 3);
+    play("build/port");
+    expect(volumeOf("build/port")).toBe(1);
+  });
+
+  it("holds nothing back for a bomb in the distance", () => {
+    build({ effects: 1 });
+    play("build/city");
+    play("war/hydrogen-hit", { gain: 0.3, far: 0.4 });
+    expect(howl("build/city").fade).not.toHaveBeenCalled();
+  });
+
+  it("muffles what is far, and gives the node back as it was", () => {
+    const node = { connect: vi.fn((to: unknown) => to), disconnect: vi.fn() };
+    const filter = {
+      type: "",
+      frequency: { value: 0 },
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+    };
+    build({ effects: 1 });
+    const master = {};
+    (Howler as any).ctx = { createBiquadFilter: () => filter };
+    (Howler as any).masterGain = master;
+    try {
+      mixer.preload("war/hydrogen-hit");
+      howl("war/hydrogen-hit")._soundById = () => ({ _node: node });
+      const cutoffs = [0.1, 0.9].map((far) => {
+        play("war/hydrogen-hit", { far });
+        return filter.frequency.value;
+      });
+      expect(filter.type).toBe("lowpass");
+      expect(cutoffs[0]).toBeGreaterThan(2_000);
+      expect(cutoffs[1]).toBeLessThan(500);
+      expect(node.connect).toHaveBeenLastCalledWith(filter);
+      howl("war/hydrogen-hit")._fire("end", 2);
+      expect(node.connect).toHaveBeenLastCalledWith(master);
+    } finally {
+      (Howler as any).ctx = undefined;
+      (Howler as any).masterGain = undefined;
+    }
+  });
+
+  it("drops a shell rather than cut anything heavier", () => {
+    build({ effects: 1 });
+    for (let i = 0; i < 10; i++) play("build/city");
+    play("war/shell");
+    expect(howl("build/city").fade).not.toHaveBeenCalled();
+    expect(howl("war/shell").play).not.toHaveBeenCalled();
+  });
+});
+
+describe("cues still loading", () => {
+  /** A cue asked for, whose file lands `ms` later. */
+  const late = (name: SoundEffect, ms: number, options?: CueOptions) => {
+    build({ effects: 1 });
+    mixer.preload(name);
+    const howl = howlInstances[0];
+    howl._state = "loading";
+    play(name, options);
+    expect(howl.play).not.toHaveBeenCalled();
+    clock += ms;
+    howl._state = "loaded";
+    howl._fire("load", -1);
+    return howl;
+  };
+
+  it("plays as soon as the file is there", () => {
+    expect(late("build/city", 300).play).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays silent when the moment is gone", () => {
+    expect(late("build/city", 900).play).not.toHaveBeenCalled();
+  });
+
+  it("waits longer for a great moment", () => {
+    expect(late("war/hydrogen-hit", 2_000).play).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips what was missed of a sound that ends with something", () => {
+    const howl = late("war/omen-hydrogen", 500, { from: 1 });
+    expect(howl.seek).toHaveBeenCalledWith(1.5, 1);
+  });
+});
+
+describe("memory", () => {
+  it("lets go of what hasn't been heard for longest", () => {
+    build({ effects: 1 });
+    // Three of these fill the budget (40 MB) and a fourth is too many.
+    seconds.each = 35;
+    const names = ["build/city", "build/farm", "build/port", "build/oil"];
+    for (const name of names) {
+      play(name as SoundEffect);
+      const howl = howlInstances[howlInstances.length - 1];
+      howl._fire("load", -1);
+      howl._fire("end", howl.play.mock.results[0].value);
+    }
+    expect(howlInstances.map((h) => h.unload.mock.calls.length)).toEqual([
+      1, 0, 0, 0,
+    ]);
+  });
+
+  it("never lets go of what is playing", () => {
+    build({ effects: 1 });
+    seconds.each = 200;
+    play("war/hydrogen-hit");
+    howlInstances[0]._fire("load", -1);
+    play("build/city");
+    howlInstances[1]._fire("load", -1);
+    expect(howlInstances[0].unload).not.toHaveBeenCalled();
+  });
+});
+
 describe("failed cues", () => {
   const builtCity = () =>
-    howlInstances.filter((h) => h.src.includes("build-city"));
+    howlInstances.filter((h) => h.src.includes("build/city"));
 
-  // effects holds 6 concurrent voices, so filling it is what makes a lost
+  // effects holds 10 concurrent voices, so filling it is what makes a lost
   // slot observable: the next play has to steal one.
   const fillEffectsChannel = () => {
-    for (let i = 0; i < 6; i++) mixer.play("build-city");
+    for (let i = 0; i < 10; i++) play("build/city");
   };
 
   it("gives the channel slot back when a cue fails to play", () => {
@@ -358,9 +606,9 @@ describe("failed cues", () => {
     expect(howl.fade).not.toHaveBeenCalled();
 
     howl._fire("playerror", howl.play.mock.results[0].value);
-    mixer.play("build-city");
+    play("build/city");
 
-    // The freed slot took the seventh play, so nothing had to be evicted.
+    // The freed slot took the eleventh play, so nothing had to be evicted.
     expect(howl.fade).not.toHaveBeenCalled();
   });
 
@@ -373,9 +621,9 @@ describe("failed cues", () => {
     // Howler emits loaderror with a null id, so there is nothing to match one
     // playback against -- every entry for this Howl has to go together.
     howl._fire("loaderror", -1);
-    mixer.play("build-city");
+    play("build/city");
 
-    // All six slots came back, so nothing was evicted...
+    // All ten slots came back, so nothing was evicted...
     expect(howl.fade).not.toHaveBeenCalled();
     expect(howl.stop).not.toHaveBeenCalled();
     // ...and the dead Howl left the cache, so this is a fresh one rather than
@@ -390,7 +638,7 @@ describe("failed cues", () => {
     // gap itself is Howler queue behaviour this double does not model; what
     // is checked here is the invariant it broke.
     build({ effects: 0.5 });
-    mixer.play("build-city");
+    play("build/city");
     const howl = builtCity()[0];
 
     const ceiling = perceptualGain(0.5);
@@ -423,7 +671,7 @@ describe("failed cues", () => {
     // there for the life of the page, unreachable and slowing every
     // Howler.volume() call, once per failed attempt.
     build({ effects: 1 });
-    mixer.play("build-city");
+    play("build/city");
     const howl = builtCity()[0];
 
     howl._fire("loaderror", -1);
@@ -445,7 +693,7 @@ describe("registered loops", () => {
 
     settings.setAudioVolume("music", 1);
 
-    expect(howl.volume).toHaveBeenLastCalledWith(0.89);
+    expect(howl.volume).toHaveBeenLastCalledWith(1);
   });
 });
 
@@ -530,8 +778,8 @@ describe("cue loading", () => {
     // small, need the Web Audio graph, and would pick up HTML5 Audio's start
     // latency on every click if this ever got applied across the board.
     build({ effects: 1, interface: 1 });
-    mixer.play("build-city");
-    mixer.play("click");
+    play("build/city");
+    play("ui/tap");
     expect(howlInstances.length).toBeGreaterThan(0);
     for (const howl of howlInstances) expect(howl.html5).toBe(false);
   });
@@ -547,8 +795,8 @@ describe("playback bookkeeping", () => {
 
   it("leaves no listener behind when a cue plays out", () => {
     build({ effects: 1 });
-    mixer.play("build-city");
-    const howl = howlInstances.find((h) => h.src.includes("build-city"));
+    play("build/city");
+    const howl = howlInstances.find((h) => h.src.includes("build/city"));
     const id = howl.play.mock.results[0].value;
 
     howl._fire("end", id);
@@ -558,8 +806,8 @@ describe("playback bookkeeping", () => {
 
   it("leaves no listener behind when a cue is stopped early", () => {
     build({ effects: 1 });
-    mixer.play("build-city");
-    const howl = howlInstances.find((h) => h.src.includes("build-city"));
+    play("build/city");
+    const howl = howlInstances.find((h) => h.src.includes("build/city"));
     const id = howl.play.mock.results[0].value;
 
     howl.stop(id);
@@ -568,13 +816,13 @@ describe("playback bookkeeping", () => {
   });
 
   it("does not accumulate listeners across repeated plays of one cue", () => {
-    build({ effects: 4 });
+    build({ effects: 1 });
     for (let i = 0; i < 6; i++) {
-      mixer.play("build-city");
-      const howl = howlInstances.find((h) => h.src.includes("build-city"));
+      play("build/city");
+      const howl = howlInstances.find((h) => h.src.includes("build/city"));
       howl._fire("end", howl.play.mock.results[i].value);
     }
-    const howl = howlInstances.find((h) => h.src.includes("build-city"));
+    const howl = howlInstances.find((h) => h.src.includes("build/city"));
     expect(listenerCount(howl)).toBe(0);
   });
 });
@@ -619,7 +867,7 @@ describe("preview cues", () => {
   it("plays the channel's representative cue and resolves when it ends", async () => {
     build({ effects: 1 });
     const pending = mixer.previewCue("effects");
-    const howl = howlInstances.find((h) => h.src.includes("build-city"));
+    const howl = howlInstances.find((h) => h.src.includes("build/city"));
     expect(howl.play).toHaveBeenCalled();
     howl._fire("end", 1);
     await expect(pending).resolves.toBeUndefined();
@@ -643,7 +891,7 @@ describe("initAudioMixer", () => {
     const created = initAudioMixer(new UserSettings());
     try {
       expect(localStorage.getItem("settings.audio.ambience")).toBeNull();
-      expect(created.volumeFor("ambience")).toBeCloseTo(perceptualGain(0.4));
+      expect(created.volumeFor("ambience")).toBeCloseTo(perceptualGain(0.8));
     } finally {
       resetAudioMixerForTest();
     }

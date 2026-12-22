@@ -24,6 +24,9 @@ const FIRE: Partial<Record<UnitType, number>> = {
 /** Bombs that fall this close to a fire feed it, in tiles. */
 const SAME_FIRE = 40;
 
+/** Tiles of burnt ground it takes to fill the ear. */
+const BURNT = 25;
+
 interface Fire {
   tile: TileRef;
   size: number;
@@ -75,7 +78,7 @@ export class BurningGroundController implements Controller {
     for (const f of this.fires) {
       const age = now - f.since;
       const heat = Math.min(1, age / AFTER) * (1 - age / (AFTER + GLOWS));
-      const at = this.ear.at(f.tile);
+      const at = this.ear.at(f.tile, { size: BURNT });
       if (at === null) continue;
       const loud = f.size * heat * at.gain;
       pan += loud * at.pan;

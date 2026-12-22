@@ -307,15 +307,13 @@ export class EffectsDirector {
       blast: (b) => out.add(b),
       flash: (x, y, r, life, delay) => out.flash(x, y, r, life, delay),
       density: 1,
-      clouds: true,
       random,
     };
   }
 
-  /** Share of the particles this PC is asked for, and whether clouds rise. */
-  setAllowance(density: number, clouds: boolean): void {
+  /** Share of the particles this PC is asked for. */
+  setAllowance(density: number): void {
     this.kitchen.density = density;
-    this.kitchen.clouds = clouds;
   }
 
   /** What is on screen, in tiles, and how big a tile is, in screen pixels. */
@@ -569,7 +567,7 @@ export class EffectsDirector {
     this.drops = this.drops.filter((o) => this.ticks - o.tick < DROP_TICKS);
     const drawn = drawnSize(d.unitType, this.zoom);
     const { length: crowd } = this.drops;
-    paradrop(this.kitchen, x, y, heading, drawn, color, crowd, this.zoom);
+    paradrop(this.kitchen, x, y, heading, drawn, color, crowd);
     // Several planes on one place share their ripples.
     if (this.drops.every((o) => Math.hypot(o.x - x, o.y - y) > BEACON / 2)) {
       dropBeacon(this.kitchen, x, y, color);

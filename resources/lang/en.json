@@ -1107,7 +1107,7 @@
     "army_limit_warning": "You're near your army limit! Consider sending troops to teammates.",
     "attack_ratio": "{percent}%\n{troops}",
     "attack_ratio_button": "Attack ratio: {percent}%",
-    "low_troops_warning": "You are very low on troops - You should always keep some troops for defense.",
+    "low_troops_warning": "Few troops left: keep some for defense.",
     "teammate_afk_neighbor_info": "You can attack disconnected teammates.",
     "traitor_neighbor_info": "You can betray traitors without becoming a traitor yourself."
   },
@@ -1908,7 +1908,7 @@
       "esc": "Close everything, put the tool down",
       "g": "Hold: gather troops, aim, let go",
       "h": "Send the army back to the borders",
-      "menu": "Open the menu of what you point at",
+      "menu": "See all you can do on that spot: attack, make peace, build, send the fleet",
       "move": "Move the map",
       "operations": "Open the Operations: strikes, landings, fleet",
       "pause": "Pause",
@@ -1922,6 +1922,8 @@
     "nations": {
       "idle": "After minute {minute}, a country that stopped growing becomes a prey. Standing still is losing.",
       "moods": "They sign no alliance: only strength speaks. Hover over a country to read its mood towards you.",
+      "peace": "At war, you can offer peace: right-click that country, then Peace. If it says yes, fighting, boats and bombs stop at once, and neither of you can attack the other for {minutes} minutes.",
+      "peace_when": "A country that is worn out, losing ground or caught in other wars says yes more easily. A far stronger one nearly always says no. The wheel tells you what it thinks before you ask.",
       "powers": "A few great powers, marked on their card, grow faster than the others. They are your rivals for the win.",
       "title": "The other countries"
     },
@@ -3378,7 +3380,7 @@
     "info_title": "Everything about this country",
     "lean_closed": "against",
     "lean_hesitant": "unsure",
-    "lean_open": "in favour",
+    "lean_open": "willing",
     "not_now": "Not possible for now.",
     "order_bombers": "Bombers",
     "order_salvo": "Salvo",
@@ -3433,6 +3435,7 @@
     "wait_minutes": "{m}m"
   },
   "refusal": {
+    "airlift_carrier_repair": "Your carrier is being repaired: its planes stay on deck.",
     "airlift_far": "Too far: your planes fly {range} tiles from an airport or a carrier.",
     "airlift_no_base": "Build an airport or an aircraft carrier first.",
     "airlift_on_sea": "Troops land on the ground: click on land.",
@@ -3892,6 +3895,7 @@
       "build_hint": "Click on your land to place it. Esc closes the list.",
       "build_hint_nuclear": "The silo goes on your land; bombs are aimed at the enemy.",
       "build_hint_sea": "Click on the open sea, near one of your ports.",
+      "build_more": "{n} more below",
       "goal_leader": "{name} {pct}% (leading)",
       "gold_per_min": "+{n}/min",
       "rank": "#{rank} / {total} · {pct}% of the land",
@@ -3953,6 +3957,7 @@
       "why_afraid": "Your border is too strong for it to attack.",
       "why_atWar": "It is attacking you or massing troops on your border.",
       "why_calm": "It is not after you for now.",
+      "why_peace": "You are at peace: it cannot attack you.",
       "why_tired": "It is fresh out of a war: no new attack for a while.",
       "why_vengeful": "You took its land lately: it wants to strike back.",
       "why_watching": "You are its next target if your border stays thin."
@@ -4909,6 +4914,7 @@
     "tip_gold": "You had {gold} gold unspent. Cities raise your troop ceiling and farms speed up recruitment: spend as soon as you can afford one.",
     "tip_leader": "The leader ran away with it. Open the goal at the top now and then, and strike the biggest country before it is out of reach.",
     "tip_moods": "Hover over your neighbours: their card tells which nation is eyeing you or wants revenge. Keep your army on that border.",
+    "tip_peace": "{count} countries were fighting you at once. Right-click one of them and offer peace, so you can face the others.",
     "tip_truce": "You fell right after the truce. During it, take all the free land you can and let your troops fill up: nations strike the weakest neighbour first.",
     "you_won": "You Won!",
     "your_team": "Your team won!",

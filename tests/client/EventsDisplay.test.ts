@@ -8,8 +8,10 @@ import {
   DonateEventUpdate,
   EmojiUpdate,
   GameUpdateType,
+  PeaceUpdate,
   UnitIncomingUpdate,
 } from "@sovnation/engine-api/game/GameUpdates";
+import { PEACE_TICKS } from "@sovnation/engine-lib/game/Balance";
 import { EventBus } from "@sovnation/shared/EventBus";
 import en from "../../resources/lang/en.json";
 import fr from "../../resources/lang/fr.json";
@@ -73,6 +75,7 @@ interface Feed {
   ): void;
   onDonateEvent(update: DonateEventUpdate): void;
   onDisplayMessageEvent(update: DisplayMessageUpdate): void;
+  onPeaceEvent(update: PeaceUpdate): void;
   events: { description: string; captureGroup?: unknown }[];
 }
 
@@ -144,6 +147,10 @@ describe("events-display", () => {
         // Emoji first, as some languages put it.
         "events_display.sent_emoji": "{emoji} sent to {name}",
         "events_display.sent_emoji_all": "Sent everyone: {emoji}",
+        "common.duration_minute_short": "min",
+        "events_display.army_massing": en.events_display.army_massing,
+        "events_display.peace_offer": en.events_display.peace_offer,
+        "events_display.peace_signed": en.events_display.peace_signed,
         "events_display.received_gold_from_player":
           "Received {gold} gold from {name}",
         "events_display.trade_ship_captured":
@@ -1755,7 +1762,7 @@ describe("events-display", () => {
       expect(alarms()).toHaveLength(1);
       expect(alarms()[0].textContent).not.toContain("\u26A0");
       expect(said('[aria-live="assertive"]')).toEqual([
-        "Player2 - MIRV EN APPROCHE",
+        "Player2 : MIRV EN APPROCHE",
       ]);
     });
   });
@@ -1922,6 +1929,41 @@ describe("events-display", () => {
       expect(goToPosition.map((e) => [e.x, e.y])).toEqual([[34, 12]]);
       expect(goTo).toEqual([]);
     });
+  });
+
+  it("a peace takes its own offer and their warnings away, and gives its length", async () => {
+    players.set(3, player(3));
+    const massing = (from: number) =>
+      feed().onDisplayMessageEvent({
+        message: "events_display.army_massing",
+        messageType: MessageType.UNDER_ATTACK,
+        playerID: ME,
+        focusPlayerID: from,
+        params: { name: `Player${from}` },
+      } as unknown as DisplayMessageUpdate);
+    const peace = (event: "offer" | "signed", until: number) =>
+      feed().onPeaceEvent({
+        type: GameUpdateType.Peace,
+        event,
+        from: ME,
+        to: ENEMY,
+        until,
+      });
+    massing(ENEMY);
+    massing(3);
+    peace("offer", 300);
+    await advanceTo(1);
+    expect(rows()).toHaveLength(3);
+
+    // Signed on tick 20 for PEACE_TICKS, shown one tick later.
+    ticks = 21;
+    peace("signed", 20 + PEACE_TICKS);
+    await advanceTo(21);
+    expect(rows()).toHaveLength(2);
+    expect(rowSaying("Player3")).toBeDefined();
+    const line = rowSaying("Player2").textContent;
+    expect(line).toContain("4min");
+    expect(line).not.toContain("59s");
   });
 
   it("announces an army on my border once per threat", async () => {

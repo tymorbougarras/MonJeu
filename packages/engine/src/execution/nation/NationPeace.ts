@@ -46,18 +46,22 @@ const GREAT_POWER_LEAN = -1.4;
 /** Against a person, how much harder the difficulty makes it. */
 const DIFFICULTY_LEAN: Record<Difficulty, number> = {
   [Difficulty.Easy]: 0.3,
-  [Difficulty.Medium]: 0,
-  [Difficulty.Hard]: -0.4,
-  [Difficulty.Impossible]: -0.8,
+  [Difficulty.Medium]: -0.2,
+  [Difficulty.Hard]: -0.5,
+  [Difficulty.Impossible]: -0.9,
 };
 
-const STRONGER = 2.6;
+const STRONGER = 3.6;
 const OUTMATCHED = 2.2;
 const MOMENTUM = 0.7;
 /** Land won or lost that counts as one step of momentum: this share of the smaller country. */
 const MOMENTUM_SHARE = 0.04;
 const MOMENTUM_MIN_TILES = 40;
 const TIRED = 1.3;
+/** Fatigue that starts to weigh, how much more until it fully does, and the most it counts. */
+const TIRED_FROM = 0.4;
+const TIRED_FULL = 0.8;
+const TIRED_MOST = 1.4;
 const OTHER_WARS = 0.6;
 const COMMON_FEAR = 0.9;
 const STALEMATE = 1.2;
@@ -99,6 +103,8 @@ export interface PeaceMind {
   lean: PeaceLean;
   /** What weighs most in that direction. */
   reason: PeaceReason;
+  /** What holds it back most, whatever it says. */
+  doubt: PeaceReason;
 }
 
 /** What `me`, a nation at war with `other`, thinks of a peace with it. */
@@ -164,8 +170,9 @@ export function weighPeace(
 
   const minutes = war === null ? 0 : (game.ticks() - war.since) / 600;
   if (minutes < 1) {
-    // A war it has just chosen, or one just forced on it.
-    const began = war?.startedBy === me.smallID() ? 1.5 : 0.4;
+    // A war it has just chosen, or one just forced on it: whoever strikes
+    // doesn't get to call it off the moment after.
+    const began = war?.startedBy === me.smallID() ? 1.5 : 1;
     add("too_soon", -began * (1 - minutes));
   }
   add(
@@ -176,8 +183,13 @@ export function weighPeace(
   );
 
   // What it can still bear.
-  const tiredness = stance.tiredness();
-  if (tiredness > 0.3) add("tired", TIRED * Math.min(1.8, tiredness));
+  const tiredness = within(
+    (stance.tiredness() - TIRED_FROM) / TIRED_FULL,
+    0,
+    TIRED_MOST,
+  );
+  // The more it crushes the other, the less its fatigue matters.
+  add("tired", TIRED * tiredness * (1 - Math.max(0, power)));
   let elsewhere = 0;
   for (const id of game.wars().enemiesOf(me)) {
     const enemy = game.playerBySmallID(id);
@@ -245,6 +257,7 @@ function mind(
     score,
     lean: score > SURE ? "open" : score < -SURE ? "closed" : "hesitant",
     reason: score > 0 ? forPeace : forWar,
+    doubt: forWar,
   };
 }
 
@@ -340,8 +353,9 @@ export function peaceInfo(
   };
   const stance = nationStance(game, other);
   if (war === null || stance === null) return info;
-  const { lean, reason } = weighPeace(game, other, person, stance);
-  return { ...info, lean, reason };
+  // To someone who hesitates, what the person could change is what to tell.
+  const { lean, reason, doubt } = weighPeace(game, other, person, stance);
+  return { ...info, lean, reason: lean === "hesitant" ? doubt : reason };
 }
 
 /** Everything a country can throw into a war: its troops, those out attacking, and what it can raise. */

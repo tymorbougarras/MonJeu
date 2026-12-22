@@ -90,6 +90,8 @@ interface GameEvent {
    * request: the tick it was made. The row then lives as long as it does.
    */
   requestedAt?: number;
+  /** Set on a warning of an attack: who comes. A peace with them ends it. */
+  threatFrom?: number;
   /** Set on the line of my own offer of peace: its answer replaces it. */
   peaceOffer?: boolean;
   /**
@@ -189,6 +191,12 @@ function sentence(
   const parts = eventText(key, params, strong, emoji);
   return { description: parts.map((part) => part.text).join(""), parts };
 }
+
+/** Messages that say someone is coming for me. */
+const COMING_FOR_ME: ReadonlySet<MessageType> = new Set([
+  MessageType.UNDER_ATTACK,
+  MessageType.NAVAL_INVASION_INBOUND,
+]);
 
 const PEACE_SOUNDS: Partial<Record<PeaceUpdate["event"], SoundEffect>> = {
   offer: "state/peace-sent",
@@ -989,6 +997,9 @@ export class EventsDisplay extends LitElement implements Controller {
       unitView: unitView,
       focusID: event.focusPlayerID,
       focusTile: event.focusTile,
+      threatFrom: COMING_FOR_ME.has(event.messageType)
+        ? event.focusPlayerID
+        : undefined,
     });
   }
 
@@ -1141,8 +1152,11 @@ export class EventsDisplay extends LitElement implements Controller {
         update.event === "expired");
     if (silent) return;
     const otherID = mine ? update.to : update.from;
+    const signed = update.event === "signed";
     this.events = this.events.filter(
-      (event) => !event.peaceOffer || event.focusID !== otherID,
+      (event) =>
+        !(event.peaceOffer && event.focusID === otherID) &&
+        !(signed && event.threatFrom === otherID),
     );
     const other = this.game.playerBySmallID(otherID) as PlayerView;
     const reason =
@@ -1154,8 +1168,11 @@ export class EventsDisplay extends LitElement implements Controller {
         `events_display.peace_${update.event}${reason === null ? "" : "_because"}`,
         {
           name: other.displayName(),
+          // The tick it took to get here is no second lost: "4min".
           time: renderDuration(
-            ticksToSeconds(Math.max(0, update.until - this.game.ticks())),
+            Math.ceil(
+              ticksToSeconds(Math.max(0, update.until - this.game.ticks())),
+            ),
           ),
           reason: reason ?? "",
         },
@@ -1212,7 +1229,6 @@ export class EventsDisplay extends LitElement implements Controller {
         focusID: update.betrayedID,
       });
     } else if (betrayed === myPlayer) {
-      this.eventBus.emit(new PlaySoundEffectEvent("state/betrayed"));
       this.addEvent({
         ...sentence(
           "events_display.betrayed_you",
@@ -1503,9 +1519,11 @@ export class EventsDisplay extends LitElement implements Controller {
         highlight: true,
         type: MessageType.UNDER_ATTACK,
         unsafeDescription: false,
+        threatFrom: attack.attackerID,
         goTo: () => void this.goToAttack(attacker, attack.id),
       });
-      this.eventBus.emit(new PlaySoundEffectEvent("alert/attacked"));
+      // The serious ones light the edge of the screen and have their alarm.
+      this.eventBus.emit(new PlaySoundEffectEvent("alert/skirmish"));
     }
     this.seenAttacks = current;
   }

@@ -20,9 +20,6 @@ const WIDE = 30;
 /** How far the ripples run, tiles, and the share left clear in the middle. */
 export const BEACON = 92;
 const CLEAR = 0.36;
-/** Every canopy shows from this zoom on (CSS pixels a tile); farther, fewer. */
-const ALL_FROM = 4.4;
-const SMOKE_FROM = 2.6;
 const CORNERS = [
   [-1, -1],
   [-1, 1],
@@ -34,7 +31,7 @@ const EARLY = 0.42;
 
 /**
  * `crowd`: how many other planes drop over the same land right now; the more
- * there are, the fewer canopies each of them needs. `zoom`: CSS pixels a tile.
+ * there are, the fewer canopies each of them needs.
  */
 export function paradrop(
   k: Kitchen,
@@ -44,7 +41,6 @@ export function paradrop(
   { length }: Drawn,
   color: Rgb,
   crowd: number,
-  zoom: number,
 ): void {
   const at = (along: number, across: number) =>
     on(x, y, heading, along, across);
@@ -53,7 +49,6 @@ export function paradrop(
   const passes = (along: number) => 0.15 + Math.max(0, along + 8) / speed;
 
   const men = Math.max(8, count(k, 34 / Math.sqrt(1 + crowd)));
-  const spots: Spot[] = [];
   for (let i = 0; i < men; i++) {
     // Four files, those in the middle longer.
     const file = (i % 4) - 1.5;
@@ -63,14 +58,9 @@ export function paradrop(
       along + between(k, -1.2, 1.2),
       file * WIDE * 0.27 + between(k, -2.2, 2.2),
     );
-    spots.push({ ...spot, delay: passes(along) + between(k, 0, 0.35) });
+    const delay = passes(along) + between(k, 0, 0.35);
+    lands(k, spot, between(k, 1.75, 2.45), between(k, 4, 5.4), delay, color);
   }
-  // From afar there is only room for some of them: well apart.
-  spread(spots).forEach(({ x, y, delay }, rank) => {
-    const size = between(k, 1.75, 2.45);
-    const from = rank === 0 ? 0 : ALL_FROM * Math.cbrt(rank / men);
-    lands(k, { x, y }, size, between(k, 4, 5.4), delay, color, from);
-  });
   // The men tumbling out of its doors.
   for (let i = count(k, 40, 8); i > 0; i--) {
     const along = (k.random() - EARLY) * LONG;
@@ -88,10 +78,8 @@ export function paradrop(
     });
   }
 
-  // Smoke of their colour at the four corners, as long as they come down; from
-  // afar it would only be specks among the canopies.
-  const corners = zoom < SMOKE_FROM ? [] : CORNERS;
-  for (const [a, b] of corners) {
+  // Smoke of their colour at the four corners, as long as they come down.
+  for (const [a, b] of CORNERS) {
     const flare = at(a * LONG * 0.5 + LONG * (0.5 - EARLY), b * WIDE * 0.62);
     k.flash(flare.x, flare.y, 9, 4.5, 0.2);
     for (let i = count(k, 74, 8); i > 0; i--) {
@@ -142,44 +130,6 @@ export function dropBeacon(k: Kitchen, x: number, y: number, color: Rgb): void {
   });
 }
 
-interface Spot {
-  x: number;
-  y: number;
-  delay: number;
-}
-
-/** The same places, each next one the farthest from those before it. */
-export function spread<T extends { x: number; y: number }>(
-  spots: readonly T[],
-): T[] {
-  if (spots.length === 0) return [];
-  const left = [...spots];
-  const x = left.reduce((sum, s) => sum + s.x, 0) / left.length;
-  const y = left.reduce((sum, s) => sum + s.y, 0) / left.length;
-  const middle = left.reduce((a, b) =>
-    Math.hypot(a.x - x, a.y - y) <= Math.hypot(b.x - x, b.y - y) ? a : b,
-  );
-  const out: T[] = [];
-  const far = new Map(left.map((s) => [s, Infinity]));
-  let next = middle;
-  while (far.size > 0) {
-    out.push(next);
-    far.delete(next);
-    let best = -1;
-    for (const [s, was] of far) {
-      const d = Math.min(was, Math.hypot(s.x - next.x, s.y - next.y));
-      far.set(s, d);
-    }
-    for (const [s, d] of far) {
-      if (d > best) {
-        best = d;
-        next = s;
-      }
-    }
-  }
-  return out;
-}
-
 /** One canopy, from the sky to the dust it raises. */
 function lands(
   k: Kitchen,
@@ -188,7 +138,6 @@ function lands(
   life: number,
   delay: number,
   color: Rgb,
-  from: number,
 ): void {
   k.blast({
     kind: BlastKind.Canopy,
@@ -197,7 +146,6 @@ function lands(
     life,
     delay,
     color,
-    angle: from,
   });
   for (let d = count(k, 6, 2); d > 0; d--) {
     const a = k.random() * TAU;
