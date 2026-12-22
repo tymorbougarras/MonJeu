@@ -4007,6 +4007,7 @@
     "airlift_on_sea": "Troops land on the ground: click on land.",
     "ally": "This country is your ally.",
     "at_peace": "You are at peace with this country for another {time}.",
+    "being_built": "{unit} still being built: {seconds} s left.",
     "bomb_hits_you": "This bomb would hit your own land: {tiles} tiles, {buildings} buildings.",
     "bomb_target": "This bomb can't be fired there.",
     "bomber_full": "Your bases are full: 2 bombers per airport level, 3 per carrier.",

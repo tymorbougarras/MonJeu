@@ -131,6 +131,7 @@ describe("Why an order was refused", () => {
         SiloCooldown: () => 300,
         nukeMagnitudes: () => ({ inner: 20, outer: 36 }),
         endgameOpensAtSeconds: () => 300,
+        unitInfo: () => ({ constructionDuration: 100 }),
       }),
       ...over,
     }) as unknown as GameView;
@@ -164,6 +165,26 @@ describe("Why an order was refused", () => {
     });
     // A second level still holds a bomb
     expect(siloWait(game(), me({ units: () => [silo([900], 2)] }))).toBe(0);
+  });
+
+  it("a silo, a port or an airport on its way is not a missing one", () => {
+    const started = (at: number) => ({
+      isUnderConstruction: () => true,
+      isConverting: () => false,
+      secondsOff: () => 0,
+      createdAt: () => at,
+      isActive: () => true,
+      type: () => UnitType.Airport,
+    });
+    const building = me({ units: () => [started(955), started(930)] });
+    const told = (type: UnitType) =>
+      buildRefusal(game(), building, unit(type), 5);
+    for (const type of [UnitType.AtomBomb, UnitType.Warship, UnitType.Bomber]) {
+      expect(told(type)).toMatchObject({
+        key: "being_built",
+        params: { seconds: 3 },
+      });
+    }
   });
 
   it("a unit of the end of the game: when it opens, whatever the gold", () => {

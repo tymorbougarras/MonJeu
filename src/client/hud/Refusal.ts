@@ -27,7 +27,7 @@ import {
   type ToastAction,
   translateText,
 } from "../Utils";
-import type { GameView, PlayerView } from "../view";
+import type { GameView, PlayerView, UnitView } from "../view";
 import { unitTypeName } from "./BuildCategories";
 
 /**
@@ -138,6 +138,28 @@ function allOff(me: PlayerView, type: UnitType): Refusal | null {
   };
 }
 
+/** Really being built: a capture, a strike or an EMP missile stops it too. */
+export function beingBuilt(unit: UnitView): boolean {
+  return unit.isUnderConstruction() && !unit.isConverting();
+}
+
+/** The first of my `type` still being built, and for how long, or null. */
+function builtSoon(
+  game: GameView,
+  me: PlayerView,
+  type: UnitType,
+): Refusal | null {
+  const works = me.units(type).filter(beingBuilt);
+  if (works.length === 0) return null;
+  const since = Math.min(...works.map((u) => u.createdAt()));
+  const duration = game.config().unitInfo(type).constructionDuration ?? 0;
+  const left = Math.ceil((since + duration - game.ticks()) / 10);
+  return {
+    key: "being_built",
+    params: { unit: unitTypeName(type), seconds: Math.max(1, left) },
+  };
+}
+
 /** Why no EMP missile leaves for the spot aimed at. */
 function empRefusal(
   game: GameView,
@@ -217,7 +239,10 @@ export function buildRefusal(
     if (waiting !== null) return waiting;
     const wait = siloWait(game, me);
     if (wait === null) {
-      return allOff(me, UnitType.MissileSilo) ?? { key: "no_silo" };
+      return (
+        allOff(me, UnitType.MissileSilo) ??
+        builtSoon(game, me, UnitType.MissileSilo) ?? { key: "no_silo" }
+      );
     }
     if (wait > 0) return { key: "silo_reload", params: { seconds: wait } };
   }
@@ -243,11 +268,17 @@ export function buildRefusal(
       .units(UnitType.Airport, UnitType.AircraftCarrier)
       .some((base) => isAirBase(base))
       ? { key: "bomber_full" }
-      : { key: "bomber_no_base", buy: UnitType.Airport };
+      : (builtSoon(game, me, UnitType.Airport) ?? {
+          key: "bomber_no_base",
+          buy: UnitType.Airport,
+        });
   }
   if (SHIPS.includes(type)) {
     if (!me.units(UnitType.Port).some((p) => !p.isUnderConstruction())) {
-      return allOff(me, UnitType.Port) ?? { key: "no_port" };
+      return (
+        allOff(me, UnitType.Port) ??
+        builtSoon(game, me, UnitType.Port) ?? { key: "no_port" }
+      );
     }
     return { key: game.isLand(tile) ? "ship_on_land" : "ship_far" };
   }

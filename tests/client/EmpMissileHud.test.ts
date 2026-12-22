@@ -126,7 +126,11 @@ describe("why no EMP missile leaves", () => {
   test("a silo that is off is not a missing silo", () => {
     const tile = place(them, UnitType.Farm, 120).tile();
     const silo = place(me, UnitType.MissileSilo, 60);
-    const seen = { ...silo, isUnderConstruction: () => true };
+    const seen = {
+      ...silo,
+      isUnderConstruction: () => true,
+      isConverting: () => true,
+    };
     const unit = { type: UnitType.AtomBomb, canBuild: false } as BuildableUnit;
     const told = (secondsOff: number) =>
       buildRefusal(

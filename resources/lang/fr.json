@@ -4296,6 +4296,7 @@
     "defend_where": "Cliquez une de vos côtes.",
     "at_peace": "Vous êtes en paix avec ce pays, encore {time}.",
     "building_off": "{unit} hors service encore {seconds} s.",
+    "being_built": "{unit} en construction : encore {seconds} s.",
     "emp_no_launcher": "Construisez d'abord un bâtiment : n'importe lequel le lance.",
     "emp_no_target": "Visez un bâtiment d'un autre pays.",
     "emp_off": "Ce bâtiment ne fonctionne pas : rien à éteindre.",
