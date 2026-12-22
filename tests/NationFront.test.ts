@@ -225,3 +225,14 @@ describe("Calling an attack back", () => {
     expect(recalls()).toBe(1);
   });
 });
+
+describe("Prey on Hard and Impossible", () => {
+  it("a small neighbour dares attack an idle person, not one who fights", () => {
+    borderWar(Difficulty.Hard, 64, 64, PlayerType.Human);
+    vi.spyOn(game, "elapsedGameSeconds").mockReturnValue(30 * 60);
+    enemy.setTroops(1_000_000);
+    expect(behavior["isAttackTooWeak"](100_000, enemy)).toBe(false);
+    enemy.createAttack(game.terraNullius(), 1_000, null, new Set());
+    expect(behavior["isAttackTooWeak"](100_000, enemy)).toBe(true);
+  });
+});

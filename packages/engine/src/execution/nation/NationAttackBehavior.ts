@@ -1756,7 +1756,8 @@ export class NationAttackBehavior extends AiAttackBehavior {
   /**
    * For Hard & Impossible nations in FFA: returns true if `troops` is less
    * than 20% of the target's troop count, meaning the attack is too weak to
-   * be worthwhile.  Team games are exempt.
+   * be worthwhile; less against prey, which a handful of small neighbours
+   * dares attack together (see preyBoldness).  Team games are exempt.
    */
   private isAttackTooWeak(troops: number, target: Player): boolean {
     if (this.game.config().gameConfig().gameMode === GameMode.Team)
@@ -1767,7 +1768,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     return (
       (difficulty === Difficulty.Hard ||
         difficulty === Difficulty.Impossible) &&
-      troops < target.troops() * 0.2
+      troops < (target.troops() * 0.2) / preyBoldness(this.game, target)
     );
   }
 
