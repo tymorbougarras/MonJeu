@@ -73,6 +73,14 @@ export class SovHome extends LitElement {
     });
   };
 
+  private testPc = () => {
+    if (!this.canPlay()) return;
+    whenModalLoaded("single-player-modal", () => {
+      const modal = document.querySelector("single-player-modal");
+      void (modal as SinglePlayerModal | null)?.startPcTest();
+    });
+  };
+
   private renderResume() {
     const save = this.unfinished;
     if (save === null) return nothing;
@@ -227,9 +235,20 @@ export class SovHome extends LitElement {
             </button>
           </div>
 
-          <button type="button" class="da-home-tuto" @click=${this.tutorial}>
-            ${daIcon("learn", 20)} ${translateText("sovnation.home.learn")}
-          </button>
+          <div class="da-home-links">
+            <button type="button" class="da-home-tuto" @click=${this.tutorial}>
+              ${daIcon("learn", 20)} ${translateText("sovnation.home.learn")}
+            </button>
+            <button
+              type="button"
+              class="da-home-tuto"
+              data-test-pc
+              @click=${this.testPc}
+            >
+              ${daIcon("gauge", 20)}
+              ${translateText("sovnation.pc_test.button")}
+            </button>
+          </div>
         </div>
       </section>
     `;
