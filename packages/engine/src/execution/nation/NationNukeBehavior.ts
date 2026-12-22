@@ -42,11 +42,13 @@ import {
 } from "./NationMIRVBehavior";
 import {
   blastHitsFriendly,
+  bombFlightTicks,
   circleTiles,
   enemyLandBlastCoverage,
   IncomingNuke,
   incomingNukes,
   isNukeAlreadyLandingNear,
+  isSamOffUntil,
   isTrajectoryInterceptableBySam,
   NukeType,
   planSamSalvo,
@@ -111,6 +113,9 @@ const STRIKE_MIN_STACK_RATIO = 0.5;
 
 /** Tiles kept between a strike's blast and our land, so the front survives for the follow-up attack. */
 const STRIKE_BORDER_MARGIN = 10;
+
+/** Ticks between a launcher's switch-off and the bomb's launch: near the silo, it fires before the bomb has even left. */
+const OPEN_SKY_LEAD_TICKS = 15;
 
 /** Ticks a strike waits for its bomb to spawn before it's dropped. */
 const STRIKE_SPAWN_TICKS = 10;
@@ -397,8 +402,10 @@ export class NationNukeBehavior {
         incoming,
       );
       if (tile === null) continue;
-      emp?.openSkyOver(tile, this.cost(nukeType));
-      this.sendNuke(tile, nukeType, target);
+      const opens = emp?.openSkyOver(tile, this.cost(nukeType)) ?? 0;
+      // Those missiles are five times slower: a bomb that left with them was shot down first
+      const waitTicks = opens > 0 ? opens + OPEN_SKY_LEAD_TICKS : 0;
+      this.sendNuke(tile, nukeType, target, waitTicks);
       if (strike && this.followsUpStrikes()) {
         this.strikes.push({
           target,
@@ -1249,7 +1256,8 @@ export class NationNukeBehavior {
       const hasSam = targets.some(
         (unit) =>
           unit.type() === UnitType.SAMLauncher &&
-          dist50(this.game, unit.tile()),
+          dist50(this.game, unit.tile()) &&
+          !this.staysOff(unit, tile, silos),
       );
       if (hasSam) return -1;
     }
@@ -1309,6 +1317,19 @@ export class NationNukeBehavior {
       .reduce((prev, cur) => prev + cur, 0);
 
     return tileValue;
+  }
+
+  /** Whether a launcher isn't built yet, or switched off for longer than a bomb takes to reach `tile`. */
+  private staysOff(sam: Unit, tile: TileRef, silos: Unit[]): boolean {
+    if (!sam.isUnderConstruction()) return false;
+    const from = closestTwoTiles(
+      this.game,
+      silos.map((s) => s.tile()),
+      [tile],
+    );
+    if (from === null) return false;
+    const flight = bombFlightTicks(this.game, from.x, tile);
+    return isSamOffUntil(sam, this.game.ticks() + flight);
   }
 
   private sendNuke(

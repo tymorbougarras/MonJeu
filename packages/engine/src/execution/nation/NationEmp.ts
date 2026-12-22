@@ -138,7 +138,7 @@ export class NationEmp {
       ? prizes.sort((a, b) => b.worth - a.worth || a.unit.id() - b.unit.id())
       : this.random.shuffleArray(prizes);
     for (const { unit } of looks.slice(0, MOST_LOOKS)) {
-      if (this.fire([unit])) return;
+      if (this.fire([unit]) > 0) return;
     }
   }
 
@@ -186,22 +186,24 @@ export class NationEmp {
     );
   }
 
-  /** A bomb leaves for `tile`: switches off the launchers that would stop it. */
-  openSkyOver(tile: TileRef, keep: Gold): boolean {
+  /**
+   * A bomb leaves for `tile`: switches off the launchers that would stop it.
+   * Returns the ticks until they are, 0 when no missile leaves.
+   */
+  openSkyOver(tile: TileRef, keep: Gold): number {
     // One alone never gets past a launcher.
-    if (!this.tuning.careful) return false;
+    if (!this.tuning.careful) return 0;
     const launchers = findEnemySamsCoveringTile(
       this.game,
       this.player,
       tile,
     ).filter((sam) => !sam.isUnderConstruction());
     const target = this.game.owner(tile);
-    return (
-      launchers.length > 0 &&
-      // Another country's launcher is not worth a war with it.
-      launchers.every((sam) => sam.owner() === target) &&
-      this.fire(launchers, keep)
-    );
+    // Another country's launcher is not worth a war with it.
+    return launchers.length > 0 &&
+      launchers.every((sam) => sam.owner() === target)
+      ? this.fire(launchers, keep)
+      : 0;
   }
 
   /** Every spot worth a bomb is covered: makes a hole for the next one. */
@@ -212,7 +214,7 @@ export class NationEmp {
       .sort((a, b) => a.level() - b.level() || a.id() - b.id());
     return easiest
       .slice(0, MOST_LOOKS)
-      .some((sam) => this.openSkyOver(sam.tile(), keep));
+      .some((sam) => this.openSkyOver(sam.tile(), keep) > 0);
   }
 
   /** Boats are on their way to `beach`: silences a battery that covers it. */
@@ -225,37 +227,40 @@ export class NationEmp {
       return (
         !gun.isUnderConstruction() &&
         this.game.euclideanDistSquared(gun.tile(), beach) <= range * range &&
-        this.fire([gun])
+        this.fire([gun]) > 0
       );
     });
   }
 
   /** An enemy attacks over `bridge`: closes it. */
   closeBridge(bridge: Unit): boolean {
-    return this.canPay(1) && this.fire([bridge]);
+    return this.canPay(1) && this.fire([bridge]) > 0;
   }
 
   /**
    * Fires all it takes to switch off every one of `targets`, which belong to
-   * one country, or nothing.
+   * one country, or nothing. Returns the ticks until the last one lands, 0
+   * when none leaves.
    */
-  private fire(targets: Unit[], keep: Gold = 0n): boolean {
+  private fire(targets: Unit[], keep: Gold = 0n): number {
     const { game, player, tuning } = this;
     const free = this.readyLaunchers();
     const shots: Unit[] = [];
+    let flight = 0;
     for (const target of targets) {
       const from = nearest(game, free, target.tile());
-      if (from === null || !this.mayAimAt(target)) return false;
+      if (from === null || !this.mayAimAt(target)) return 0;
       const needed = tuning.careful ? 1 + this.stopped(from, target) : 1;
-      if (shots.length + needed > tuning.volley) return false;
+      if (shots.length + needed > tuning.volley) return 0;
       for (let i = 0; i < needed; i++) {
         const launcher = nearest(game, free, target.tile());
-        if (launcher === null) return false;
+        if (launcher === null) return 0;
         free.splice(free.indexOf(launcher), 1);
         shots.push(target);
+        flight = Math.max(flight, this.flightTicks(launcher, target));
       }
     }
-    if (!this.canPay(shots.length, keep)) return false;
+    if (!this.canPay(shots.length, keep)) return 0;
     const victim = targets[0].owner();
     const atMost =
       victim.type() === PlayerType.Human ? this.tuning.atPerson : null;
@@ -263,12 +268,20 @@ export class NationEmp {
       atMost !== null &&
       empsInFlightAt(game, victim) + targets.length > atMost
     ) {
-      return false;
+      return 0;
     }
     for (const target of shots) {
       game.addExecution(new EmpMissileExecution(player, target.tile(), atMost));
     }
-    return true;
+    return Math.max(1, Math.ceil(flight));
+  }
+
+  private flightTicks(launcher: Unit, target: Unit): number {
+    return (
+      Math.sqrt(
+        this.game.euclideanDistSquared(launcher.tile(), target.tile()),
+      ) / EMP_SPEED
+    );
   }
 
   private readyLaunchers(): Unit[] {
@@ -298,9 +311,7 @@ export class NationEmp {
     const config = game.config();
     const now = game.ticks();
     const victim = target.owner();
-    const flight =
-      Math.sqrt(game.euclideanDistSquared(launcher.tile(), target.tile())) /
-      EMP_SPEED;
+    const flight = this.flightTicks(launcher, target);
     let shots = 0;
     for (const { unit } of game.nearbyUnits(
       target.tile(),

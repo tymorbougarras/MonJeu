@@ -11,14 +11,17 @@ import {
   NukeMagnitude,
 } from "@sovnation/engine-lib/configuration/Config";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { EngineConfig } from "@sovnation/engine/configuration/EngineConfig";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { MirvExecution } from "@sovnation/engine/execution/MIRVExecution";
 import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";
 import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
+import { NationEmp } from "@sovnation/engine/execution/nation/NationEmp";
 import { NationNukeBehavior } from "@sovnation/engine/execution/nation/NationNukeBehavior";
 import { incomingNukes } from "@sovnation/engine/execution/nation/NationNukePlanning";
 import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
+import { SAMLauncherExecution } from "@sovnation/engine/execution/SAMLauncherExecution";
 import { Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
 import { TestConfig } from "./util/TestConfig";
@@ -702,6 +705,71 @@ describe("Nation nuke targets in team games", () => {
   });
 });
 
+describe("A bomb behind the EMP missiles that open its way", () => {
+  class RealRangesConfig extends RealNukeRadiusConfig {
+    samRange(level: number): number {
+      return EngineConfig.prototype.samRange.call(this, level);
+    }
+    maxSamRange(): number {
+      return EngineConfig.prototype.maxSamRange.call(this);
+    }
+    nukeSpeed(unitType: UnitType): number {
+      return EngineConfig.prototype.nukeSpeed.call(this, unitType);
+    }
+    defaultNukeTargetableRange(): number {
+      return EngineConfig.prototype.defaultNukeTargetableRange.call(this);
+    }
+    defaultSamMissileSpeed(): number {
+      return EngineConfig.prototype.defaultSamMissileSpeed.call(this);
+    }
+  }
+
+  it("Medium: leaves late enough to find the launcher switched off", async () => {
+    const game = await setup(
+      "big_plains",
+      {
+        difficulty: Difficulty.Medium,
+        disabledUnits: [UnitType.HydrogenBomb],
+      },
+      [
+        new PlayerInfo("nation", PlayerType.Nation, null, "nation_id"),
+        new PlayerInfo("enemy", PlayerType.Nation, null, "enemy_id"),
+      ],
+      undefined,
+      RealRangesConfig,
+    );
+    const nation = game.player("nation_id");
+    const enemy = game.player("enemy_id");
+    conquerRect(game, nation, 0, 0, 60, 200);
+    conquerRect(game, enemy, 90, 0, 200, 200);
+    nation.buildUnit(UnitType.MissileSilo, game.ref(40, 100), {});
+    for (const y of [90, 110]) {
+      nation.buildUnit(UnitType.City, game.ref(55, y), {});
+    }
+    nation.addGold(40_000_000n);
+    nation.addTroops(100_000);
+    enemy.addTroops(100_000);
+    // Its range covers the city, too far away for a nation of Medium to mind it
+    const samTile = game.ref(102, 100);
+    const sam = enemy.buildUnit(UnitType.SAMLauncher, samTile, {});
+    game.addExecution(new SAMLauncherExecution(enemy, null, sam));
+    const city = enemy.buildUnit(UnitType.City, game.ref(158, 100), {});
+    nation.updateRelation(enemy, -100);
+
+    const behavior = nukeBehavior(game, nation);
+    behavior.maybeSendNuke(
+      new NationEmp(new PseudoRandom(1), game, nation, null),
+    );
+    let landed = false;
+    for (let i = 0; i < 120 && !landed; i++) {
+      game.executeNextTick();
+      landed = !city.isActive();
+    }
+    expect(landed).toBe(true);
+    expect(sam.isDisabled()).toBe(true);
+  });
+});
+
 describe("Nuke tile scores around SAMs", () => {
   // The nation's silo sits in the top-left corner, the human holds the bottom-right quarter
   async function setupScore(difficulty: Difficulty) {
@@ -743,6 +811,20 @@ describe("Nuke tile scores around SAMs", () => {
     expect(score(target, UnitType.AtomBomb)).toBeGreaterThan(0);
     human.buildUnit(UnitType.SAMLauncher, game.ref(130, 120), {});
     expect(score(target, UnitType.AtomBomb)).toBe(-1);
+  });
+
+  // The bomb takes about 45 ticks from the nation's corner at the test config's speed
+  it.each([
+    ["not built yet", true, (sam: Unit) => sam.setUnderConstruction(true)],
+    ["switched off for a while", true, (sam: Unit) => sam.disable(300)],
+    ["back before the bomb lands", false, (sam: Unit) => sam.disable(20)],
+  ])("Medium nukes a city near a SAM %s: %s", async (_, nukes, stop) => {
+    const { game, human, score } = await setupScore(Difficulty.Medium);
+    const target = game.ref(120, 120);
+    human.buildUnit(UnitType.City, target, {});
+    const sam = human.buildUnit(UnitType.SAMLauncher, game.ref(130, 120), {});
+    stop(sam);
+    expect(score(target, UnitType.AtomBomb) > 0).toBe(nukes);
   });
 
   // The test config gives SAMs a 20-tile range, a hydrogen bomb blasts 100 tiles wide

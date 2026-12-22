@@ -2,6 +2,7 @@ import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   Gold,
   Structures,
+  Tick,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { Game, Player, Unit } from "../../game/Game";
@@ -181,6 +182,28 @@ export function blastHitsFriendly(
   return false;
 }
 
+/** Ticks an atom or hydrogen bomb takes from a silo at `from` to `to`. */
+export function bombFlightTicks(
+  game: Game,
+  from: TileRef,
+  to: TileRef,
+): number {
+  const pathFinder = UniversalPathFinding.Parabola(game, {
+    increment: game.config().nukeSpeed(UnitType.AtomBomb),
+    distanceBasedHeight: true,
+    directionUp: true,
+  });
+  // One tick for each step of the path
+  return pathFinder.findPath(from, to)?.length ?? 0;
+}
+
+/** Whether a launcher is out of service, and not only held by an EMP missile that lets go of it before `tick`. */
+export function isSamOffUntil(sam: Unit, tick: Tick): boolean {
+  return (
+    sam.isUnderConstruction() && (!sam.isDisabled() || sam.disabledEnd() > tick)
+  );
+}
+
 // Whether a SAM hostile to player can shoot down a bomb flying from spawnTile
 // to targetTile; mirroring NukeTrajectoryPreviewLayer.ts logic a bit
 export function isTrajectoryInterceptableBySam(
@@ -252,13 +275,7 @@ export function isTrajectoryInterceptableBySam(
       if (owner === player || player.isFriendly(owner)) {
         continue;
       }
-      // Out of service, unless an EMP missile only holds it until the bomb is there
-      if (
-        sam.unit.isUnderConstruction() &&
-        (!sam.unit.isDisabled() || sam.unit.disabledEnd() > landsAt)
-      ) {
-        continue;
-      }
+      if (isSamOffUntil(sam.unit, landsAt)) continue;
       // Skip SAMs we're intentionally overwhelming
       if (excludedSamIds?.has(sam.unit.id())) {
         continue;

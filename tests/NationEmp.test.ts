@@ -163,7 +163,7 @@ describe.each([Difficulty.Medium, Difficulty.Hard, Difficulty.Impossible])(
       const stopped = () =>
         isTrajectoryInterceptableBySam(game, nation, silo, target);
       expect(stopped()).toBe(true);
-      expect(emp().openSkyOver(target, 1_000_000n)).toBe(true);
+      expect(emp().openSkyOver(target, 1_000_000n)).toBeGreaterThan(0);
       executeTicks(game, 40);
       expect(sam.isDisabled()).toBe(true);
       expect(stopped()).toBe(false);
@@ -181,12 +181,12 @@ describe.each([Difficulty.Medium, Difficulty.Hard, Difficulty.Impossible])(
       for (const y of [20, 40, 80, 100, 120, 180]) {
         build(them, UnitType.Farm, 180, y);
       }
-      expect(emp().openSkyOver(sam.tile(), 0n)).toBe(true);
+      expect(emp().openSkyOver(sam.tile(), 0n)).toBeGreaterThan(0);
       executeTicks(game, 2);
       expect(nation.units(UnitType.EmpMissile)).toHaveLength(2);
       expect(empsInFlightAt(game, them)).toBe(1);
       const more = EMP_TUNING[difficulty].atPerson > 1;
-      expect(emp().openSkyOver(other.tile(), 0n)).toBe(more);
+      expect(emp().openSkyOver(other.tile(), 0n) > 0).toBe(more);
       executeTicks(game, 40);
       expect([sam, other].map((s) => s.isDisabled())).toEqual([true, more]);
     });
@@ -194,13 +194,13 @@ describe.each([Difficulty.Medium, Difficulty.Hard, Difficulty.Impossible])(
     test("start no war with a third country whose launcher is in the way", async () => {
       await start(difficulty);
       build(them, UnitType.SAMLauncher, 115, 100);
-      expect(emp().openSkyOver(at(95, 100), 0n)).toBe(false);
+      expect(emp().openSkyOver(at(95, 100), 0n)).toBe(0);
     });
 
     test("keep the gold of the bomb itself", async () => {
       await start(difficulty);
       build(them, UnitType.SAMLauncher, 115, 100);
-      expect(emp().openSkyOver(at(120, 100), nation.gold())).toBe(false);
+      expect(emp().openSkyOver(at(120, 100), nation.gold())).toBe(0);
     });
   },
 );
