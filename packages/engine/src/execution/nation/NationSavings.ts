@@ -27,8 +27,8 @@ export interface SavingGoal {
 const SAVING_SHARE: Record<Difficulty, number> = {
   [Difficulty.Easy]: 0.4,
   [Difficulty.Medium]: 0.4,
-  [Difficulty.Hard]: 0.45,
-  [Difficulty.Impossible]: 0.5,
+  [Difficulty.Hard]: 0.5,
+  [Difficulty.Impossible]: 0.6,
 };
 
 /** Share of income set aside for nukes at a runaway leader, up to a hydrogen bomb's price, keyed by difficulty */
@@ -52,7 +52,7 @@ const GOAL_TICKS = 10 * 600;
 /** Bombs leave room for the rest sooner. */
 const BOMBS_TICKS = 3 * 600;
 /** With this share (1 in N) of its price aside, a ship or a plane is never dropped for something else. */
-const KEPT_GOAL_FUND = 3n;
+const KEPT_GOAL_FUND = 6n;
 
 /** An order is paid for a tick or two after it is given (ConstructionExecution). */
 const ORDER_TICKS = 5;

@@ -91,7 +91,7 @@ export const STRIKE_TUNING: Record<Difficulty, StrikeTuning> = {
   [Difficulty.Easy]: {
     bombOdds: 10,
     salvoOdds: 10,
-    landingOdds: 16,
+    landingOdds: 10,
     airliftOdds: 30,
     blockadeOdds: 30,
     careful: false,
@@ -122,7 +122,7 @@ export const STRIKE_TUNING: Record<Difficulty, StrikeTuning> = {
     bombOdds: 3,
     salvoOdds: 3,
     landingOdds: 5,
-    airliftOdds: 8,
+    airliftOdds: 10,
     blockadeOdds: 6,
     careful: true,
     supportOdds: 1,
@@ -137,7 +137,7 @@ export const STRIKE_TUNING: Record<Difficulty, StrikeTuning> = {
     bombOdds: 2,
     salvoOdds: 2,
     landingOdds: 3,
-    airliftOdds: 4,
+    airliftOdds: 7,
     blockadeOdds: 4,
     careful: true,
     supportOdds: 1,
@@ -156,6 +156,10 @@ const COAST_SAMPLES = 160;
 const GUARDED_COAST = 4;
 /** Troops around a landing spot beyond this share of those it sends call it off. */
 const MOST_DEFENDERS = 0.7;
+/** 1 in N landings that a nation worn out by its wars still tries: it has the ship for it. */
+const TIRED_LANDING_ODDS = 3;
+/** Buildings a careless nation looks at before it gives up. */
+const CARELESS_LOOKS = 5;
 /** Incoming attacks beyond this share of its army keep it at home. */
 const BUSY_AT_HOME = 0.35;
 /** A submarine waits this far from the coast it is to strike (tiles). */
@@ -397,7 +401,7 @@ export class NationStrikeBehavior {
 
   /**
    * The building of an enemy at war with it, within `range` of `from`, with
-   * the most worth hitting around it. A careless nation takes any.
+   * the most worth hitting around it. A careless nation takes the first it finds.
    */
   private bestTarget(
     t: StrikeTuning,
@@ -421,8 +425,11 @@ export class NationStrikeBehavior {
     }
     if (buildings.length === 0) return null;
     if (!t.careful) {
-      const any = this.random.randElement(buildings).tile();
-      return ok(any) ? any : null;
+      for (let look = 0; look < CARELESS_LOOKS; look++) {
+        const any = this.random.randElement(buildings).tile();
+        if (ok(any)) return any;
+      }
+      return null;
     }
     let best: TileRef | null = null;
     let bestWorth = 0;
@@ -669,7 +676,7 @@ export class NationStrikeBehavior {
     if (this.player.landing !== null || this.busyAtHome()) return;
     if (this.game.config().isUnitDisabled(UnitType.TransportShip)) return;
     const stance = nationStance(this.game, this.player);
-    if (stance?.tired()) return;
+    if (stance?.tired() && !this.random.chance(TIRED_LANDING_ODDS)) return;
     const carrier = this.player
       .units(UnitType.AircraftCarrier)
       .find(isCarrierInService);
