@@ -4540,6 +4540,7 @@
       "why_peace": "You are at peace: it cannot attack you.",
       "why_tired": "It is fresh out of a war: no new attack for a while.",
       "why_vengeful": "You took its land lately: it wants to strike back.",
+      "why_war": "You are at war: it can strike back at any time.",
       "why_watching": "You are its next target if your border stays thin."
     },
     "top_gold_hint": "Your gold: it pays for every building and unit.",

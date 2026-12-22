@@ -63,6 +63,7 @@ import { renderDuration, showToast, translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
 import { ticksToSeconds } from "../GameTicks";
 import { HUD_ICON_BUTTON } from "../HudModal";
+import { type AttitudeTone, nationAttitude } from "../NationAttitude";
 import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
 import { hasOtherPeople } from "../Refusal";
 import { ChatModal, ShowPlayerChatEvent } from "./ChatModal";
@@ -72,6 +73,14 @@ import "./SendResourceModal";
 import { EmojiTable, ShowPlayerEmojiMenuEvent } from "./EmojiTable";
 import { ghostLeave } from "./lib/ghostLeave";
 import { visiblePlayerCard } from "./VisiblePlayerCard";
+
+/** The pill's colour for each tone of a nation's attitude. */
+const TONE_RELATION: Record<AttitudeTone, Relation> = {
+  "is-bad": Relation.Hostile,
+  "is-warn": Relation.Distrustful,
+  "is-good": Relation.Friendly,
+  "": Relation.Neutral,
+};
 
 export function emptyPlayerActions(): PlayerActions {
   return {
@@ -690,14 +699,22 @@ export class PlayerPanel extends LitElement implements Controller {
     if (my?.isAlliedWith && my.isAlliedWith(other)) return html``;
     if (!this.otherProfile || !my) return html``;
 
+    // The words of the hover card: the peace, the war, or its mood.
+    const attitude = nationAttitude(this.g, other, this.otherProfile);
     const relation =
-      this.otherProfile.relations?.[my.smallID()] ?? Relation.Neutral;
+      attitude !== null
+        ? TONE_RELATION[attitude.tone]
+        : (this.otherProfile.relations?.[my.smallID()] ?? Relation.Neutral);
     const cls = this.getRelationClass(relation);
-    const name = this.getRelationName(relation);
+    const name = attitude?.word ?? this.getRelationName(relation);
 
     return html`
       <div class="mt-1">
-        <span class="text-sm font-semibold ${cls}">${name}</span>
+        <span
+          class="text-sm font-semibold ${cls}"
+          title=${attitude?.why ?? name}
+          >${name}</span
+        >
       </div>
     `;
   }

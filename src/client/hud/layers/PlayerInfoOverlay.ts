@@ -1,6 +1,5 @@
 import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
-  NationMood,
   NationTemperament,
   PlayerProfile,
   PlayerType,
@@ -58,6 +57,7 @@ import {
 import { GameView, PlayerView, UnitView } from "../../view";
 import { BarGlide } from "../BarGlide";
 import { unitTypeName } from "../BuildCategories";
+import { nationAttitude, type NationAttitude } from "../NationAttitude";
 import {
   EMOJI_ICON_KIND,
   getFirstPlacePlayer,
@@ -75,15 +75,6 @@ import { SpawnBarVisibleEvent } from "./SpawnTimer";
 import { visiblePlayerCard } from "./VisiblePlayerCard";
 const soldierIconAquarius = assetUrl("images/SoldierIconAquarius.svg");
 
-/** SovNation: the tone of a nation's mood toward me on the hover card. */
-const MOOD_TONE: Record<NationMood, string> = {
-  atWar: "is-bad",
-  vengeful: "is-bad",
-  watching: "is-warn",
-  afraid: "is-good",
-  tired: "is-good",
-  calm: "",
-};
 const warshipIcon = assetUrl("images/BattleshipIconWhite.svg");
 const boatIcon = assetUrl("images/BoatIconWhite.svg");
 const cityIcon = assetUrl("images/CityIconWhite.svg");
@@ -604,16 +595,14 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   /** SovNation: how the hovered nation looks at me, and its temper. */
   private nationStance(
     player: PlayerView,
-  ): { mood: NationMood; temper: NationTemperament | "power" } | null {
-    const me = this.game.myPlayer();
-    if (!me || player === me || player.type() !== PlayerType.Nation) {
-      return null;
-    }
-    const stance =
-      this.playerProfileFor === player ? this.playerProfile?.stance : undefined;
-    if (stance === undefined) return null;
+  ): (NationAttitude & { temper: NationTemperament | "power" }) | null {
+    const profile =
+      this.playerProfileFor === player ? this.playerProfile : null;
+    const attitude = nationAttitude(this.game, player, profile);
+    const stance = profile?.stance;
+    if (attitude === null || stance === undefined) return null;
     return {
-      mood: stance.moods[me.smallID()] ?? "calm",
+      ...attitude,
       temper: stance.power === true ? "power" : stance.temperament,
     };
   }
@@ -674,9 +663,9 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     const stance = this.nationStance(player);
     if (stance !== null) {
       return html`<span
-        class="sov-mood-word is-${stance.mood} text-xs font-sans font-semibold whitespace-nowrap shrink-0"
-        title=${translateText(`sovnation.stance.why_${stance.mood}`)}
-        >${translateText(`sovnation.stance.mood_${stance.mood}`)}</span
+        class="sov-mood-word ${stance.tone} text-xs font-sans font-semibold whitespace-nowrap shrink-0"
+        title=${stance.why}
+        >${stance.word}</span
       >`;
     }
     const relation =
@@ -1589,9 +1578,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
         >${translateText("unit_info.at_war")}</span
       >`;
     } else if (stance !== null) {
-      tag = html`<span class="sov-hc-tag ${MOOD_TONE[stance.mood]}"
-        >${translateText(`sovnation.stance.mood_${stance.mood}`)}</span
-      >`;
+      tag = html`<span class="sov-hc-tag ${stance.tone}">${stance.word}</span>`;
     } else if (me && player.type() === PlayerType.Nation) {
       const relation =
         this.playerProfile?.relations[me.smallID()] ?? Relation.Neutral;
@@ -1670,15 +1657,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
         </div>
         ${
           stance
-            ? html`<div
-                class="sov-hc-mood ${peaceLeft > 0 ? "is-good" : MOOD_TONE[stance.mood]}"
-              >
-                ${translateText(
-                  peaceLeft > 0
-                    ? "sovnation.stance.why_peace"
-                    : `sovnation.stance.why_${stance.mood}`,
-                )}
-              </div>`
+            ? html`<div class="sov-hc-mood ${stance.tone}">${stance.why}</div>`
             : ""
         }
         ${

@@ -3940,6 +3940,7 @@
       "mood_tired": "Au repos",
       "mood_calm": "Calme",
       "why_atWar": "Elle vous attaque ou masse des troupes à votre frontière.",
+      "why_war": "Vous êtes en guerre : elle peut riposter à tout moment.",
       "why_vengeful": "Vous lui avez pris des terres : elle veut riposter.",
       "why_watching": "Vous êtes sa prochaine cible si votre frontière reste dégarnie.",
       "why_afraid": "Votre frontière est trop forte pour qu'elle vous attaque.",
