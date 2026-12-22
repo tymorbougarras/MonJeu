@@ -1518,8 +1518,14 @@ cheat-panel {
   }
 }
 
-/* The right column makes room for the panel against the edge. */
+/* The right column makes room for the panel against the edge. The ranking
+   stands above the bar then, however wide the window: moved beside the panel,
+   it lay over the bar's last buttons. */
 @media (min-width: 64rem) {
+  :root body.in-game.sov-cheats-docked {
+    --sov-bar-right: 14px;
+    --sov-rank-bottom: calc(122px + var(--sov-hint-h, 0px));
+  }
   body.in-game.sov-cheats-docked
     :is(#sov-feed, fronts-panel, sov-ranking, replay-panel) {
     right: calc(14px + var(--sov-cheats-w, 0px) + env(safe-area-inset-right));

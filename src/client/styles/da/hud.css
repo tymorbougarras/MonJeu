@@ -184,7 +184,7 @@ body.in-game {
 }
 
 /* The bottom row, from lg: the hover card's corner, the command bar, the
-   ranking. Short of 1500px the ranking stands over the bar instead, which
+   ranking. Short of 1570px the ranking stands over the bar instead, which
    then has the rest of the row to itself. */
 @media (min-width: 64rem) {
   body.in-game {
