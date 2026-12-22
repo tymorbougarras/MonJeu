@@ -28,9 +28,13 @@ import type {
   SnapshotWriter,
 } from "../../snapshot/SnapshotContext";
 import { AttackExecution } from "../AttackExecution";
+import { isWalledCoast } from "../CoastalBatteryExecution";
 import { hasHighStartingGold } from "../nation/NationUtils";
 import { TransportShipExecution } from "../TransportShipExecution";
 import { closestTwoTiles } from "../Util";
+
+/** Tiles a boat goes out of its way, on top of twice the crossing, to land where no battery walls the shore. */
+const WALL_DETOUR = 60;
 
 // A planned boat attack: where it lands, how many tiles it sails, what would sink it
 export interface BoatRoute {
@@ -252,7 +256,8 @@ export abstract class AiAttackBehavior {
     target: Player | TerraNullius,
     sendTroops = (reserveTroops: number) => this.homeTroops() - reserveTroops,
     opponent?: Player,
-    muster: TileRef | null = null,
+    /** Where the army gathers for it. */
+    muster?: TileRef,
   ): boolean {
     const troops = this.calculateAttackTroops(target, sendTroops, opponent);
     if (troops === null) {
@@ -268,7 +273,7 @@ export abstract class AiAttackBehavior {
         true,
         null,
         true,
-        muster,
+        muster ?? null,
       ),
       troops,
     );
@@ -403,7 +408,8 @@ export abstract class AiAttackBehavior {
     return route;
   }
 
-  // The direct crossing, or if a warship blocks it, the shortest safe one landing elsewhere
+  // The direct crossing, or if a warship blocks it or (Medium and up) a coastal battery walls
+  // the shore, the shortest safe one landing elsewhere; behind the wall if there is no other
   private planBoatRoute(target: Player): BoatRoute | null {
     if (
       this.game.config().isUnitDisabled(UnitType.TransportShip) ||
@@ -420,16 +426,23 @@ export abstract class AiAttackBehavior {
     if (closest === null) return null;
     const warships = this.hostileWarships();
     const direct = this.routeTo(closest.y, warships);
-    if (direct !== null && direct.blocker === null) return direct;
+    const walled = isWalledCoast(this.game, target, closest.y);
+    if (direct !== null && direct.blocker === null && !walled) return direct;
 
+    const open = walled
+      ? theirs.filter((t) => !isWalledCoast(this.game, target, t))
+      : theirs;
     let best: BoatRoute | null = null;
-    for (const landing of this.otherLandings(
-      ours,
-      theirs,
-      closest.y,
-      warships,
-    )) {
+    for (const landing of this.otherLandings(ours, open, closest.y, warships)) {
       const route = this.routeTo(landing, warships);
+      // Not twice as far for the sake of a wall
+      if (
+        walled &&
+        direct?.blocker === null &&
+        (route?.length ?? 0) > 2 * direct.length + WALL_DETOUR
+      ) {
+        continue;
+      }
       if (
         route !== null &&
         route.blocker === null &&
