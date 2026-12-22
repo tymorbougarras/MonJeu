@@ -193,8 +193,10 @@ body.in-game {
     --sov-rank-bottom: calc(122px + var(--sov-hint-h, 0px));
   }
 }
-@media (min-width: 1500px) {
-  body.in-game {
+/* From here the ranking stands beside the bar. (hud-lt<n>: fewer than n pixels
+   of the HUD's own across the window, see HudScale.ts.) */
+@media (min-width: 1570px) {
+  :root:not(.hud-lt1570) body.in-game {
     --sov-bar-right: calc(var(--sov-rank-w, 260px) + 28px);
     --sov-rank-bottom: 16px;
   }
@@ -841,14 +843,12 @@ body.in-game game-right-sidebar aside > button.sov-top-btn:disabled {
   font-weight: 600;
   white-space: nowrap;
 }
-@media (max-width: 79.99rem) {
-  .sov-top-lab {
-    font-size: 10.5px;
-  }
-  body.in-game game-right-sidebar aside > button.sov-top-btn {
-    min-width: 44px;
-    padding: 0 4px;
-  }
+:root.hud-lt1280 .sov-top-lab {
+  font-size: 10.5px;
+}
+:root.hud-lt1280 body.in-game game-right-sidebar aside > button.sov-top-btn {
+  min-width: 44px;
+  padding: 0 4px;
 }
 /* The host of a private game has six buttons: until there is room for all
    the names, pictures only (each name stays in the button's tooltip), or the
@@ -2300,8 +2300,9 @@ body.in-game unit-display [data-unit-count][data-empty] {
 }
 /* On a narrow window the guide and the attacks make room for the open list,
    and below 1200px the ranking gives them its place. */
-@media (min-width: 64rem) and (max-width: 1400px) {
-  body.in-game:has(.sov-build.is-open)
+@media (min-width: 64rem) {
+  :root.hud-lt1401
+    body.in-game:has(.sov-build.is-open)
     :is(tutorial-panel:not(.hidden), attacks-display) {
     left: 474px;
   }
@@ -2346,8 +2347,8 @@ body.in-game .sov-fly-close of-icon {
 }
 
 /* Short of room, the army buttons keep their icon and key only. */
-@media (min-width: 64rem) and (max-width: 1419px) {
-  body.in-game #sov-command-bar .ops-btn .ops-label {
+@media (min-width: 64rem) {
+  :root.hud-lt1420 body.in-game #sov-command-bar .ops-btn .ops-label {
     display: none;
   }
 }
@@ -2371,42 +2372,44 @@ body.in-game .sov-fly-close of-icon {
    share what the clock leaves, so both tighten. The rank line goes (the
    ranking card has it), the troops bar shortens, and the goal keeps its
    icon, its figure and its chevron. */
-@media (min-width: 64rem) and (max-width: 1279px) {
-  body.in-game #sov-top-bar {
+@media (min-width: 64rem) {
+  :root.hud-lt1280 body.in-game #sov-top-bar {
     gap: 10px;
   }
-  sov-top-stats .sov-nation {
+  :root.hud-lt1280 sov-top-stats .sov-nation {
     gap: 10px;
     padding: 0 14px 0 10px;
   }
-  sov-top-stats .sov-nation-who b {
+  :root.hud-lt1280 sov-top-stats .sov-nation-who b {
     max-width: 7.5rem;
   }
-  sov-top-stats .sov-nation-who > span {
+  :root.hud-lt1280 sov-top-stats .sov-nation-who > span {
     display: none;
   }
-  sov-top-stats .sov-nation-bar {
+  :root.hud-lt1280 sov-top-stats .sov-nation-bar {
     min-width: 84px;
   }
-  sov-objective .sov-goal-btn {
+  :root.hud-lt1280 sov-objective .sov-goal-btn {
     gap: 8px;
     padding: 0 12px;
   }
-  sov-objective :is(.sov-goal-lab, .sov-goal-mini) {
+  :root.hud-lt1280 sov-objective :is(.sov-goal-lab, .sov-goal-mini) {
     display: none;
   }
 }
 /* Dossier and Salle de crise write wider: their goal goes by its target icon
    and its figure, or it would slide under the clock. */
-@media (min-width: 64rem) and (max-width: 1400px) {
-  :root:is([data-da="dossier"], [data-da="crise"]) sov-objective .sov-goal-lab {
+@media (min-width: 64rem) {
+  .hud-lt1401:is([data-da="dossier"], [data-da="crise"])
+    sov-objective
+    .sov-goal-lab {
     display: none;
   }
 }
 /* Up to 1360px the goal's small progress bar goes too (the panel has it):
    Salle de crise's monospaced figures are wider. */
-@media (min-width: 64rem) and (max-width: 1360px) {
-  sov-objective .sov-goal-mini {
+@media (min-width: 64rem) {
+  :root.hud-lt1361 sov-objective .sov-goal-mini {
     display: none;
   }
 }

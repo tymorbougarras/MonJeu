@@ -279,10 +279,10 @@ heads-up-message .sov-banner[data-kind="overtime"] > of-icon {
     zoom: var(--hud-scale, 1);
   }
 }
-@media (min-width: 64rem) and (max-width: 1279px) {
+@media (min-width: 64rem) {
   /* No room to centre it: in the middle of what the dock and the alerts
      leave. */
-  body.in-game heads-up-message .sov-banner {
+  :root.hud-lt1280 body.in-game heads-up-message .sov-banner {
     left: 120px;
     right: 368px;
     max-width: none;
