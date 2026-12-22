@@ -43,6 +43,12 @@ import { GameView, PlayerView, UnitView } from "../../view";
 import { onlyImages } from "./OnlyImages";
 
 import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
+import {
+  addHit,
+  countHits,
+  hitsFromText,
+  type StrikeHits,
+} from "@sovnation/engine-lib/game/StrikeRules";
 import { PlaySoundEffectEvent, type SoundEffect } from "../../sound/Sounds";
 import { UIState } from "../../UIState";
 import {
@@ -83,6 +89,8 @@ interface GameEvent {
   missileGroup?: InboundMissileGroup;
   /** Set on the line that stands for every trade ship of mine captured lately. */
   captureGroup?: CapturedShipsGroup;
+  /** Set on a strike's report: the next bomber of the wing adds to it. */
+  strikeReport?: StrikeReport;
   /** How many of my soldiers march to a front: the next order updates it. */
   marching?: boolean;
   /**
@@ -122,6 +130,22 @@ interface CapturedShipsGroup {
   /** Each capturer's small ID and how many ships they took, in the order they first took one. */
   capturers: Map<number, number>;
 }
+
+/** What the salvo or the wing the line stands for has done so far. */
+interface StrikeReport {
+  key: string;
+  hits: StrikeHits;
+  lost: number;
+}
+
+// Reports of strikes, given and suffered, and what each says when nothing at
+// all was hit.
+const STRIKE_REPORTS: Readonly<Record<string, string>> = {
+  "events_display.salvo_report": "events_display.salvo_report_none",
+  "events_display.salvo_suffered": "events_display.salvo_suffered_none",
+  "events_display.bomb_report": "events_display.bomb_report_none",
+  "events_display.bomb_suffered": "events_display.bomb_suffered_none",
+};
 
 // The capture line names this many capturers. With more, it names the two
 // that took the most and counts the rest.
@@ -421,6 +445,7 @@ export class EventsDisplay extends LitElement implements Controller {
 
   private onBlockScroll = (e: Event) => {
     const block = e.currentTarget as HTMLElement;
+    this.markCut(block);
     if (this.pinnedAt.get(block) === block.scrollTop) return;
     // Anywhere else, the player moved it: back on that spot later, it is
     // their scroll too.
@@ -452,6 +477,12 @@ export class EventsDisplay extends LitElement implements Controller {
   private pinToBottom(block: HTMLElement) {
     block.scrollTop = block.scrollHeight;
     this.pinnedAt.set(block, block.scrollTop);
+    this.markCut(block);
+  }
+
+  /** Older rows hidden above fade out instead of being sliced (hud-feed.css). */
+  private markCut(block: HTMLElement) {
+    block.toggleAttribute("data-cut", block.scrollTop > 2);
   }
 
   private updateMap = [
@@ -839,6 +870,60 @@ export class EventsDisplay extends LitElement implements Controller {
     });
   }
 
+  // Each bomber reports on its own; the wing is one line that adds them up.
+  private addStrikeReport(event: DisplayMessageUpdate) {
+    const now = this.game.ticks();
+    const existing = this.events.find((e) => {
+      const age = now - e.createdAt;
+      return (
+        e.strikeReport?.key === event.message &&
+        e.focusID === event.focusPlayerID &&
+        age >= 0 &&
+        age < 80
+      );
+    });
+    const { name, hits, lost } = this.resolveParams(event);
+    const report: StrikeReport = existing?.strikeReport ?? {
+      key: event.message,
+      hits: new Map(),
+      lost: 0,
+    };
+    for (const [building, harm] of hitsFromText(String(hits))) {
+      addHit(report.hits, building, harm);
+    }
+    report.lost += Number(lost);
+    const soldiers = Math.floor(report.lost / 10);
+    const line = {
+      ...(report.hits.size + soldiers === 0
+        ? sentence(STRIKE_REPORTS[event.message], { name }, ["name"])
+        : sentence(
+            event.message,
+            {
+              name,
+              ...countHits(report.hits),
+              soldiers,
+              troops: renderTroops(report.lost),
+            },
+            ["name", "troops"],
+          )),
+      createdAt: now,
+      focusTile: event.focusTile,
+    };
+    if (existing) {
+      Object.assign(existing, line);
+      this.events = [...this.events];
+      this.requestUpdate();
+      return;
+    }
+    this.addEvent({
+      ...line,
+      type: event.messageType,
+      highlight: true,
+      focusID: event.focusPlayerID,
+      strikeReport: report,
+    });
+  }
+
   // One ship keeps the sentence a single capture has always had. More name
   // the capturers who took the most first, in this viewer's names, so
   // Anonymous Names hold.
@@ -942,6 +1027,11 @@ export class EventsDisplay extends LitElement implements Controller {
         event.focusPlayerID,
         event.unitID !== undefined ? this.game.unit(event.unitID) : undefined,
       );
+      return;
+    }
+
+    if (event.message in STRIKE_REPORTS) {
+      this.addStrikeReport(event);
       return;
     }
 

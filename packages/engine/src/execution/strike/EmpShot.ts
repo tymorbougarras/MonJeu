@@ -115,6 +115,13 @@ function isAtLimit(mg: Game, victim: Player, target: Unit): boolean {
   return off.size >= Math.max(1, Math.floor(buildings.length * EMP_MAX_SHARE));
 }
 
+/** Missiles on their way to `victim`. */
+export function empsInFlightAt(mg: Game, victim: Player): number {
+  return mg
+    .units(UnitType.EmpMissile)
+    .filter((m) => m.isActive() && m.targetUnit()?.owner() === victim).length;
+}
+
 /** Tick from which `launcher` can fire: the one place its reload is read. */
 export function empReadyAt(launcher: Unit): Tick {
   return Math.max(0, launcher.empFiredAt() + EMP_RELOAD_TICKS);

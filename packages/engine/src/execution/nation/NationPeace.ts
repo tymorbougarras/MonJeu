@@ -84,10 +84,16 @@ const HESITATION = 0.3;
 const THINK_TICKS = 20;
 const THINK_SPREAD = 25;
 
-/** A nation asks for peace itself only when it wants it this much. */
+/**
+ * A nation asks for peace itself only when it wants it this much, and not in
+ * the first moments of a war. Between two nations it takes more of both:
+ * their wars keep them busy, and a world that makes peace too fast turns all
+ * its armies on the person playing.
+ */
 const SEEK_SCORE = 1;
-/** And not in the first moments of a war. */
 const SEEK_AFTER_TICKS = 900;
+const SEEK_NATION_SCORE = 1.6;
+const SEEK_NATION_AFTER_TICKS = 2400;
 /** After a no, it waits this long before it asks the same country again. */
 const SEEK_RETRY_TICKS = 1800;
 
@@ -299,19 +305,18 @@ export function seekPeace(game: Game, me: Player, stance: NationStance): void {
   for (const id of wars.enemiesOf(me)) {
     const other = game.playerBySmallID(id) as Player;
     const war = wars.between(me, other)!;
-    if (now - war.since < SEEK_AFTER_TICKS) continue;
+    const person = other.type() === PlayerType.Human;
+    if (now - war.since < (person ? SEEK_AFTER_TICKS : SEEK_NATION_AFTER_TICKS))
+      continue;
     const refused = wars.refusedAt(me, other);
     if (refused !== null && now - refused < SEEK_RETRY_TICKS) continue;
     if (peaceBlock(game, me, other) !== null) continue;
     // One question at a time: a person isn't buried under them.
-    if (
-      other.type() === PlayerType.Human &&
-      (other.isDisconnected() || wars.offersTo(other).length > 0)
-    ) {
+    if (person && (other.isDisconnected() || wars.offersTo(other).length > 0)) {
       continue;
     }
     const thought = weighPeace(game, me, other, stance);
-    if (thought.score < SEEK_SCORE) continue;
+    if (thought.score < (person ? SEEK_SCORE : SEEK_NATION_SCORE)) continue;
     if (bestMind === null || thought.score > bestMind.score) {
       best = other;
       bestMind = thought;

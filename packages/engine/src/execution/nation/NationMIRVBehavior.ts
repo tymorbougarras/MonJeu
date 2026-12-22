@@ -73,6 +73,47 @@ const RIVAL_MIN_TILE_RATIO = 0.5;
 /** Target tiles sampled to estimate SAM coverage */
 const MIRV_COVERAGE_SAMPLES = 40;
 
+interface SamCover {
+  tick: number;
+  /** Tiles of the target's land that were drawn. */
+  samples: number;
+  /** For each of them that has any, the SAMs in range, whoever owns them. */
+  inRange: Unit[][];
+}
+
+/**
+ * The SAMs over a target's land. Every nation asks it of the same land
+ * leader, several times a second between them: looked up once a tick.
+ */
+const samCovers = new WeakMap<Player, SamCover>();
+
+function samCover(game: Game, target: Player): SamCover {
+  const tick = game.ticks();
+  const known = samCovers.get(target);
+  if (known?.tick === tick) return known;
+  const config = game.config();
+  // Own seed, so the estimate is a pure function of the game state
+  const tiles = randTerritoryTileArray(
+    new PseudoRandom(tick * 1024 + target.smallID()),
+    game,
+    target,
+    MIRV_COVERAGE_SAMPLES,
+  );
+  const inRange: Unit[][] = [];
+  for (const tile of tiles) {
+    const sams = game
+      .nearbyUnits(tile, config.maxSamRange(), UnitType.SAMLauncher)
+      .filter(
+        ({ unit, distSquared }) =>
+          distSquared <= config.samRange(unit.level()) ** 2,
+      );
+    if (sams.length > 0) inRange.push(sams.map(({ unit }) => unit));
+  }
+  const cover = { tick, samples: tiles.length, inRange };
+  samCovers.set(target, cover);
+  return cover;
+}
+
 /** Estimated share of a MIRV's warheads at `target` that SAMs, each shooting its level in warheads, would miss */
 export function mirvLeakShare(
   game: Game,
@@ -83,30 +124,17 @@ export function mirvLeakShare(
     MIRV_MAX_WARHEADS,
     Math.max(1, target.numTilesOwned() / LAND_TILES_PER_MIRV_WARHEAD),
   );
-  // Own seed, so the estimate is a pure function of the game state
-  const random = new PseudoRandom(game.ticks() * 1024 + target.smallID());
-  const samples = randTerritoryTileArray(
-    random,
-    game,
-    target,
-    MIRV_COVERAGE_SAMPLES,
-  );
-  if (samples.length === 0) return 1;
+  const cover = samCover(game, target);
+  if (cover.samples === 0) return 1;
 
-  const config = game.config();
-  const warheadsPerSample = warheads / samples.length;
+  const warheadsPerSample = warheads / cover.samples;
   const warheadsInRange = new Map<Unit, number>();
   let coveredSamples = 0;
-  for (const tile of samples) {
+  for (const sams of cover.inRange) {
     let covered = false;
-    for (const { unit: sam, distSquared } of game.nearbyUnits(
-      tile,
-      config.maxSamRange(),
-      UnitType.SAMLauncher,
-    )) {
+    for (const sam of sams) {
       const owner = sam.owner();
       if (owner === attacker || owner.isFriendly(attacker)) continue;
-      if (distSquared > config.samRange(sam.level()) ** 2) continue;
       warheadsInRange.set(
         sam,
         (warheadsInRange.get(sam) ?? 0) + warheadsPerSample,

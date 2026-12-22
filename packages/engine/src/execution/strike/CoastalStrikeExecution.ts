@@ -4,9 +4,9 @@ import {
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
-import { renderTroops } from "@sovnation/engine-lib/Format";
 import {
   CRUISE_MISSILE_SPEED,
+  Harm,
   isCoastal,
   readySubmarines,
   SALVO_MISSILES,
@@ -33,6 +33,7 @@ import { Flight } from "../air/AirRules";
 import {
   missileImpact,
   noToll,
+  tollParams,
   resentStrike,
   strikeTarget,
   strikeTargets,
@@ -217,11 +218,7 @@ export class CoastalStrikeExecution implements Execution {
     if (this.victim === null) return;
     // A peace took its missiles out of the sky: nothing to report.
     if (this.mg.wars().atPeace(this.attacker, this.victim)) return;
-    const params = {
-      stopped: this.toll.stopped,
-      broken: this.toll.broken,
-      troops: renderTroops(this.toll.troops),
-    };
+    const params = tollParams(this.toll);
     if (this.attacker.type() === PlayerType.Human) {
       this.mg.displayMessage(
         "events_display.salvo_report",
@@ -272,7 +269,7 @@ export class CoastalStrikeExecution implements Execution {
         dst: m.dst,
         building: m.building === null ? null : w.unit(m.building),
       })),
-      toll: { ...this.toll },
+      toll: { hits: [...this.toll.hits], troops: this.toll.troops },
       victim: this.victim === null ? null : w.player(this.victim),
     });
   }
@@ -291,7 +288,7 @@ export class CoastalStrikeExecution implements Execution {
       dst: m.dst,
       building: m.building === null ? null : r.unit(m.building),
     }));
-    this.toll = { ...s.toll };
+    this.toll = { hits: new Map(s.toll.hits), troops: s.toll.troops };
     this.victim = s.victim === null ? null : r.player(s.victim);
   }
 }
@@ -314,7 +311,10 @@ const CoastalStrikeStateSchema = z.object({
       building: zRef().nullable(),
     }),
   ),
-  toll: z.object({ stopped: zInt(), broken: zInt(), troops: zFinite() }),
+  toll: z.object({
+    hits: z.array(z.tuple([zInt(), z.enum(Harm)])),
+    troops: zFinite(),
+  }),
   victim: zPlayerRef().nullable(),
 });
 type CoastalStrikeState = z.infer<typeof CoastalStrikeStateSchema>;

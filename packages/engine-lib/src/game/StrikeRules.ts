@@ -44,6 +44,11 @@ export const BOMB_RADIUS = 6;
 export const STRIKE_KNOCKOUT_TICKS = 450;
 /** Back in service, a building is safe from missiles and bombs (2 min). */
 export const STRIKE_SHELTER_TICKS = 1200;
+/** Ticks a building is still safe, `end` being when its last stop ended. */
+export function shelterLeft(end: number, now: number): number {
+  if (end <= 0 || end > now) return 0;
+  return Math.max(0, end + STRIKE_SHELTER_TICKS - now);
+}
 /** Most of a country's buildings one strike reaches. */
 export const STRIKE_MAX_SHARE = 0.25;
 /** An enemy coastal battery this close keeps buildings from losing a level. */
@@ -189,4 +194,43 @@ export function assaultBases<U extends UnitLike & { id(): number }>(
     0,
     ASSAULT_PLANES,
   );
+}
+
+/** What became of a building a strike hit, from the least to the worst: put
+ *  out of service, lost a level and still stands, razed. */
+export enum Harm {
+  Stopped = 1,
+  Broken,
+  Razed,
+}
+
+/** The buildings a strike hit, by unit id, each with the worst it suffered. */
+export type StrikeHits = Map<number, Harm>;
+
+export function addHit(hits: StrikeHits, building: number, harm: Harm): void {
+  if ((hits.get(building) ?? 0) < harm) hits.set(building, harm);
+}
+
+/** For a message's parameters: "id:harm id:harm". */
+export function hitsToText(hits: StrikeHits): string {
+  return [...hits].map(([id, harm]) => `${id}:${harm}`).join(" ");
+}
+
+export function hitsFromText(text: string): StrikeHits {
+  const hits: StrikeHits = new Map();
+  for (const hit of text.split(" ")) {
+    const [id, harm] = hit.split(":").map(Number);
+    if (harm in Harm) addHit(hits, id, harm);
+  }
+  return hits;
+}
+
+export function countHits(hits: StrikeHits) {
+  const count = (harm: Harm) =>
+    [...hits.values()].filter((h) => h === harm).length;
+  return {
+    stopped: count(Harm.Stopped),
+    broken: count(Harm.Broken),
+    razed: count(Harm.Razed),
+  };
 }

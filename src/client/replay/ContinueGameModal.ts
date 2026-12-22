@@ -3,7 +3,7 @@ import { renderTroops } from "@sovnation/engine-lib/Format";
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import { translateText } from "../Utils";
+import { renderPercent, translateText } from "../Utils";
 import { formatGameTime } from "./ReplayControls";
 import "../components/OfIcon";
 
@@ -232,7 +232,7 @@ export class ContinueGameModal extends LitElement {
                           ${translateText(
                             "replay_viewer.player_stats_control",
                             {
-                              percent: `${(p.controlPercent ?? 0).toFixed(1)}%`,
+                              percent: renderPercent(p.controlPercent ?? 0, 1),
                             },
                           )}
                         </span>

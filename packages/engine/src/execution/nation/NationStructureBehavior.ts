@@ -37,6 +37,7 @@ import {
   NationSavings,
   NationSavingsSchema,
   RUNAWAY_NUKE_FUND_SHARE,
+  SAM_RATIO_BY_DIFFICULTY,
 } from "./NationSavings";
 import { NationStructurePlacement } from "./NationStructurePlacement";
 import {
@@ -59,14 +60,6 @@ interface StructureRatioConfig {
   /** Perceived cost increase percentage per owned structure (e.g., 0.1 = 10% more expensive per owned) */
   perceivedCostIncreasePerOwned: number;
 }
-
-/** SAM launcher ratio per city, keyed by difficulty */
-const SAM_RATIO_BY_DIFFICULTY: Record<Difficulty, number> = {
-  [Difficulty.Easy]: 0.15,
-  [Difficulty.Medium]: 0.2,
-  [Difficulty.Hard]: 0.25,
-  [Difficulty.Impossible]: 0.3,
-};
 
 /** SovNation farm levels per city, keyed by difficulty */
 const FARM_RATIO_BY_DIFFICULTY: Record<Difficulty, number> = {

@@ -2,7 +2,7 @@ import { PlayerType, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
 import type { OfIconName } from "../../../components/OfIcon";
 import type { ColumnId, StatsTableKind } from "../../../StatsConstants";
-import { translateText } from "../../../Utils";
+import { renderPercent, translateText } from "../../../Utils";
 import type { GameView, PlayerView } from "../../../view";
 import { goldRateTracker } from "./GoldRateTracker";
 
@@ -207,14 +207,14 @@ export const COLUMN_DEFS: readonly ColumnDef[] = [
     labelKey: "leaderboard.owned",
     headerVisual: { kind: "icon", icon: "land" },
     // A full 100.0% only shows once the game is over.
-    widest: () => ["99.9%"],
+    widest: () => [renderPercent(99.9, 1)],
     value: (player) => player.numTilesOwned(),
     cell: (row, game) => {
       const validTiles = game.numLandTiles() - game.numTilesWithFallout();
       const percent = validTiles > 0 ? (row.value / validTiles) * 100 : 0;
       // Late in a big game most players hold under 1%: two decimals tell
       // them apart. From 9.995% they would round to a wider "10.00%".
-      return `${percent.toFixed(percent < 9.995 ? 2 : 1)}%`;
+      return renderPercent(percent, percent < 9.995 ? 2 : 1);
     },
   }),
   defineColumn({

@@ -528,6 +528,26 @@ describe("What a nation makes of a peace", () => {
     );
   });
 
+  it("two nations fight on longer than one facing a person", async () => {
+    const pair = async (other: PlayerType) => {
+      const [n, o] = await stripes([
+        ["n", NATION, 6],
+        ["o", other, 24],
+      ]);
+      n.removeTroops(n.troops() - 20_000);
+      o.addTroops(430_000);
+      const stance = new NationStance(new PseudoRandom(5), game, n, "builder");
+      const asks = (minutes: number) => {
+        war(o, n, minutes);
+        seekPeace(game, n, stance);
+        return game.wars().offersTo(o).length === 1;
+      };
+      return [asks(2), asks(2.5)];
+    };
+    expect(await pair(HUMAN)).toEqual([true, expect.anything()]);
+    expect(await pair(NATION)).toEqual([false, true]);
+  });
+
   it("asks for peace itself when it wants out, one question at a time", async () => {
     const [n, h] = await duel(6, 24, 20_000, 450_000);
     war(h, n, 0.5);

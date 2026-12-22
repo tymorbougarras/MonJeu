@@ -74,6 +74,15 @@ describe("planAirlift", () => {
     expect(airport.isActive()).toBe(true);
   });
 
+  test("it refuses the land of a country at peace, and says for how long", () => {
+    me.buildUnit(UnitType.Airport, game.ref(20, 20), {});
+    game.wars().sign(me, them, game.ticks(), game.ticks() + 1230);
+    expect(plan(110, 20, 50_000)).toEqual({
+      key: "at_peace",
+      params: { time: "2:03" },
+    });
+  });
+
   test("next to a carrier under repair, it says so rather than too far", () => {
     const carrier = me.buildUnit(UnitType.AircraftCarrier, game.ref(20, 20), {
       patrolTile: game.ref(20, 20),
@@ -85,15 +94,6 @@ describe("planAirlift", () => {
       game.executeNextTick();
     }
     expect(plan(110, 20, 50_000)).toEqual({ key: "airlift_carrier_repair" });
-  });
-
-  test("it refuses the land of a country at peace, and says for how long", () => {
-    me.buildUnit(UnitType.Airport, game.ref(20, 20), {});
-    game.wars().sign(me, them, game.ticks(), game.ticks() + 1230);
-    expect(plan(110, 20, 50_000)).toEqual({
-      key: "at_peace",
-      params: { time: "2:03" },
-    });
   });
 
   test("it refuses a country's land during the truce, not free land", () => {
