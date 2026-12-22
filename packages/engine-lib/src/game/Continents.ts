@@ -6,13 +6,15 @@ import { CARRIER_AIR_ZONE } from "./Balance";
 import { inArea } from "./Resources";
 
 /**
- * SovNation: the continents of the Earth map (World 4000), and the rule they
- * are there for: nobody lands on another continent, by boat or by plane,
- * without an aircraft carrier close to the landing. A country already on a
- * continent moves freely there, and seas within a continent are open to all.
+ * SovNation: the continents and the seas of the Earth map (World 4000), and
+ * the rule they are there for: nobody crosses an ocean to another continent,
+ * by boat or by plane, without an aircraft carrier close to the landing.
+ * Everything else is open: a country lands anywhere on a continent where it
+ * has land, and anywhere around a sea where it has a shore, whatever the
+ * continent (Tunisia to Sardinia, Turkey to Egypt, Florida to Venezuela).
  *
  * Any other map is one single world, where the rule never applies
- * (PlayerLike.continents answers ALL_CONTINENTS there).
+ * (PlayerLike.continents answers ALL_SHORES there).
  */
 export const CONTINENTS = [
   "north_america",
@@ -23,14 +25,24 @@ export const CONTINENTS = [
   "oceania",
 ] as const;
 export type Continent = (typeof CONTINENTS)[number];
-export const ALL_CONTINENTS = (1 << CONTINENTS.length) - 1;
 
-/**
- * Water this narrow (tiles) is a canal, not a sea: Suez and Panama are
- * crossed like the land they were dug in. Gibraltar and the Bosphorus are
- * wider.
- */
-export const CANAL_REACH = 3;
+/** What two continents share: seas, and the rivers of the Urals. */
+export const SEAS = [
+  "mediterranean",
+  "red_sea",
+  "caribbean",
+  "greenland_sea",
+  "timor_sea",
+  "kara_sea",
+  "caspian",
+  "ural",
+] as const;
+export type Sea = (typeof SEAS)[number];
+
+/** Every bit `shoresOf` can answer. */
+export const ALL_SHORES = (1 << (CONTINENTS.length + SEAS.length)) - 1;
+
+type Outline = readonly (readonly [number, number])[];
 
 const THUMB_W = 1030;
 const THUMB_H = 515;
@@ -43,10 +55,7 @@ const SOUTH_EDGE = 447;
  * Europe ends at the Urals, the Caucasus and the Bosphorus; Africa at Suez;
  * North America at Panama; Asia at the Moluccas.
  */
-const OUTLINES: readonly (readonly [
-  Continent,
-  readonly (readonly [number, number])[],
-])[] = [
+const OUTLINES: readonly (readonly [Continent, Outline])[] = [
   [
     "north_america",
     [
@@ -185,29 +194,152 @@ const OUTLINES: readonly (readonly [
   ],
 ];
 
-let grid: Uint8Array | null = null;
+/**
+ * Each sea with the lands around it, on both continents: whoever has land in
+ * one may land anywhere in it. They stop short of the open ocean.
+ */
+const SEA_OUTLINES: readonly (readonly [Sea, Outline])[] = [
+  // With the Black Sea, and the Atlantic from Brittany to the Canaries.
+  [
+    "mediterranean",
+    [
+      [428, 119],
+      [622, 119],
+      [622, 145],
+      [597, 165],
+      [590, 187],
+      [428, 187],
+    ],
+  ],
+  // With the Gulf of Aden, up to Oman.
+  [
+    "red_sea",
+    [
+      [550, 165],
+      [597, 165],
+      [625, 192],
+      [660, 192],
+      [660, 210],
+      [640, 230],
+      [634, 262],
+      [600, 262],
+      [570, 230],
+      [550, 200],
+    ],
+  ],
+  // With the Gulf of Mexico, and both shores of Central America.
+  [
+    "caribbean",
+    [
+      [318, 168],
+      [328, 212],
+      [328, 255],
+      [300, 275],
+      [225, 275],
+      [180, 215],
+      [180, 168],
+    ],
+  ],
+  // Greenland, Iceland, Svalbard.
+  [
+    "greenland_sea",
+    [
+      [330, 20],
+      [520, 8],
+      [560, 36],
+      [500, 42],
+      [450, 82],
+      [340, 95],
+    ],
+  ],
+  // From the Philippines and Java to New Guinea and northern Australia.
+  [
+    "timor_sea",
+    [
+      [768, 250],
+      [800, 222],
+      [880, 218],
+      [910, 262],
+      [910, 335],
+      [795, 335],
+      [768, 295],
+    ],
+  ],
+  [
+    "kara_sea",
+    [
+      [600, 18],
+      [760, 18],
+      [760, 72],
+      [600, 72],
+    ],
+  ],
+  [
+    "caspian",
+    [
+      [604, 116],
+      [645, 116],
+      [645, 165],
+      [604, 165],
+    ],
+  ],
+  // No sea, but the rivers of the land border of Europe and Asia.
+  [
+    "ural",
+    [
+      [610, 60],
+      [700, 60],
+      [700, 130],
+      [610, 130],
+    ],
+  ],
+];
 
-/** The continent (index in CONTINENTS) of each thumbnail pixel. */
-function continentGrid(): Uint8Array {
+let grid: Uint16Array | null = null;
+
+/** What `shoresOf` answers for each thumbnail pixel. */
+function shoreGrid(): Uint16Array {
   if (grid !== null) return grid;
-  const cells = new Uint8Array(THUMB_W * THUMB_H).fill(
-    CONTINENTS.indexOf("asia"),
+  const cells = new Uint16Array(THUMB_W * THUMB_H).fill(
+    1 << CONTINENTS.indexOf("asia"),
   );
   // Last outline first, so that the first one wins.
   for (const [name, area] of [...OUTLINES].reverse()) {
-    const id = CONTINENTS.indexOf(name);
-    const xs = area.map((p) => p[0]);
-    const ys = area.map((p) => p[1]);
-    const x1 = Math.min(THUMB_W, Math.ceil(Math.max(...xs)));
-    const y1 = Math.min(THUMB_H, Math.ceil(Math.max(...ys)));
-    for (let y = Math.floor(Math.min(...ys)); y < y1; y++) {
-      for (let x = Math.floor(Math.min(...xs)); x < x1; x++) {
-        if (inArea(area, x + 0.5, y + 0.5)) cells[y * THUMB_W + x] = id;
-      }
-    }
+    const bit = 1 << CONTINENTS.indexOf(name);
+    eachPixel(area, (i) => (cells[i] = bit));
+  }
+  for (const [name, area] of SEA_OUTLINES) {
+    const bit = 1 << (CONTINENTS.length + SEAS.indexOf(name));
+    eachPixel(area, (i) => (cells[i] |= bit));
   }
   grid = cells;
   return cells;
+}
+
+/** Calls back with the index of every thumbnail pixel in an outline. */
+function eachPixel(area: Outline, visit: (index: number) => void): void {
+  const xs = area.map((p) => p[0]);
+  const ys = area.map((p) => p[1]);
+  const x1 = Math.min(THUMB_W, Math.ceil(Math.max(...xs)));
+  const y1 = Math.min(THUMB_H, Math.ceil(Math.max(...ys)));
+  for (let y = Math.floor(Math.min(...ys)); y < y1; y++) {
+    for (let x = Math.floor(Math.min(...xs)); x < x1; x++) {
+      if (inArea(area, x + 0.5, y + 0.5)) visit(y * THUMB_W + x);
+    }
+  }
+}
+
+/**
+ * The continent `tile` lies on and the seas around which it lies: one bit
+ * each, by index in CONTINENTS, then in SEAS.
+ */
+export function shoresOf(
+  map: Pick<GameMap, "x" | "y" | "width" | "height">,
+  tile: TileRef,
+): number {
+  const tx = Math.floor((map.x(tile) * THUMB_W) / map.width());
+  const ty = Math.floor((map.y(tile) * THUMB_H) / map.height());
+  return shoreGrid()[ty * THUMB_W + tx];
 }
 
 /** The continent `tile` lies on: an index in CONTINENTS. */
@@ -215,19 +347,18 @@ export function continentOf(
   map: Pick<GameMap, "x" | "y" | "width" | "height">,
   tile: TileRef,
 ): number {
-  const tx = Math.floor((map.x(tile) * THUMB_W) / map.width());
-  const ty = Math.floor((map.y(tile) * THUMB_H) / map.height());
-  return continentGrid()[ty * THUMB_W + tx];
+  const bits = shoresOf(map, tile);
+  return CONTINENTS.findIndex((_, i) => (bits & (1 << i)) !== 0);
 }
 
-/** The continents (one bit each, by index in CONTINENTS) under `tiles`. */
-export function continentsUnder(
+/** All that `shoresOf` answers for these `tiles`. */
+export function shoresUnder(
   map: Pick<GameMap, "x" | "y" | "width" | "height">,
   tiles: { forEach(callback: (tile: TileRef) => void): void },
 ): number {
   let bits = 0;
   tiles.forEach((tile) => {
-    bits |= 1 << continentOf(map, tile);
+    bits |= shoresOf(map, tile);
   });
   return bits;
 }
@@ -249,8 +380,8 @@ export function isCarrierNear(
 
 /**
  * Whether `player` may land troops at `tile`, by boat or by plane: always on
- * a continent where it has land, or across a canal; anywhere else, only
- * under the air zone of one of its carriers.
+ * a continent where it has land, or around a sea where it has a shore;
+ * anywhere else, only under the air zone of one of its carriers.
  */
 export function canLandOn(
   game: GameMap,
@@ -266,30 +397,7 @@ export function landingRule(
   player: PlayerLike,
 ): (tile: TileRef) => boolean {
   const mine = player.continents();
-  if (mine === ALL_CONTINENTS) return () => true;
+  if (mine === ALL_SHORES) return () => true;
   return (tile) =>
-    (mine & (1 << continentOf(game, tile))) !== 0 ||
-    isCarrierNear(game, player, tile) ||
-    isAcrossCanal(game, player, tile);
-}
-
-function isAcrossCanal(
-  map: GameMap,
-  player: PlayerLike,
-  tile: TileRef,
-): boolean {
-  const mine = player.smallID();
-  const x0 = map.x(tile);
-  const y0 = map.y(tile);
-  for (let dy = -CANAL_REACH; dy <= CANAL_REACH; dy++) {
-    for (let dx = -CANAL_REACH; dx <= CANAL_REACH; dx++) {
-      if (dx * dx + dy * dy > CANAL_REACH * CANAL_REACH) continue;
-      const x = x0 + dx;
-      const y = y0 + dy;
-      if (map.isValidCoord(x, y) && map.ownerID(map.ref(x, y)) === mine) {
-        return true;
-      }
-    }
-  }
-  return false;
+    (mine & shoresOf(game, tile)) !== 0 || isCarrierNear(game, player, tile);
 }

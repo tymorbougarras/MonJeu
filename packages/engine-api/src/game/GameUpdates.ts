@@ -335,7 +335,7 @@ export interface PlayerUpdate {
   isLobbyCreator?: boolean;
   /** Scenario nations: a human may be assigned this one. */
   playable?: boolean;
-  /** SovNation: the continents a person has land on (engine-lib Continents). */
+  /** SovNation: the continents and seas a person has land on (engine-lib Continents). */
   continents?: number;
   /** SovNation: a person's landing under way, null when there is none. */
   landing?: LandingStatus | null;
@@ -542,7 +542,7 @@ export interface ArmyPullUpdate {
     facing: number;
     /** Whether letting go sends boats. */
     boat: boolean;
-    /** Another continent, that takes a carrier to land on: no boat goes. */
+    /** Across an ocean, where it takes a carrier to land: no boat goes. */
     barred: boolean;
     /** The pool they make under the cursor: its middle, and its radius in
      *  tiles (0: they line up along a front or a coast instead). */

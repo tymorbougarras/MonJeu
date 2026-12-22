@@ -560,7 +560,7 @@ export class Config {
   resourceRegions(): boolean {
     return hasPolarClimate(this._gameConfig.gameMap);
   }
-  /** SovNation: another continent takes a carrier to land on, on the Earth map. */
+  /** SovNation: crossing an ocean takes a carrier, on the Earth map (Continents.ts). */
   continents(): boolean {
     return hasPolarClimate(this._gameConfig.gameMap);
   }

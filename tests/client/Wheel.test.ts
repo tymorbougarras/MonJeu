@@ -51,6 +51,7 @@ const WORLD = "../../../resources/maps/world4000";
 const TUNIS: [number, number] = [2040, 648];
 const ALGERIA: [number, number] = [2004, 644];
 const SICILY: [number, number] = [2086, 614];
+const BRAZIL: [number, number] = [1515, 1140];
 const SEA: [number, number] = [2068, 622];
 
 let game: Game;
@@ -326,8 +327,14 @@ describe("on a country", () => {
     const w = wheel(of(them, SICILY));
     expect(ids(w)[0]).toBe("ally");
     expect(ids(w)).not.toContain("peace");
-    // Another continent: no way by land, and by sea only with a carrier.
+    // No way by land, but boats cross the strait.
     expect(w.centre.off).toBeDefined();
+    expect(pick(w, "boat").off).toBeUndefined();
+  });
+
+  test("across an ocean, boats take a carrier", () => {
+    land(them, BRAZIL, 9);
+    const w = wheel(of(them, BRAZIL));
     expect(pick(w, "boat").off).toBe("refusal.needs_carrier_none");
   });
 

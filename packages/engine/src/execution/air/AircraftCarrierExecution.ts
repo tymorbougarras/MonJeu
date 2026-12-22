@@ -94,7 +94,7 @@ export function staffFighters(
  * - it repairs its own warships around it (a floating dock);
  * - its own and its allies' trade ships near it can't be captured;
  * - it is an air base for airlifts.
- * It also opens the way to other continents (engine-lib/game/Continents.ts).
+ * It also opens the way across the oceans (engine-lib/game/Continents.ts).
  * Its weak spot is below the waves: it only sees a submarine that fires. Left
  * alone against a great fleet, it withdraws toward its nearest port, then
  * returns to its station once the sea is calm. Below half its hull it is out

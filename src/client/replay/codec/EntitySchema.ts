@@ -415,7 +415,7 @@ export const PLAYER_FIELDS: readonly FieldDef<PlayerFields>[] = [
   field(["alliances", list(ALLIANCE)]),
   field(["outgoingEmojis", list(EMOJI)]),
   // SovNation
-  field(["continents", maybe(U8, undefined)]),
+  field(["continents", maybe(U16, undefined)]),
   field(["landing", maybe(LANDING, null)]),
   field(["diplomacy", maybe(DIPLOMACY, null)]),
 ];
