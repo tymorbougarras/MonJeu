@@ -28,6 +28,7 @@ import { CoastalStrikeExecution } from "@sovnation/engine/execution/strike/Coast
 import { LandingExecution } from "@sovnation/engine/execution/strike/LandingExecution";
 import { SaturationExecution } from "@sovnation/engine/execution/strike/SaturationExecution";
 import { SubmarineExecution } from "@sovnation/engine/execution/SubmarineExecution";
+import { TrainStationExecution } from "@sovnation/engine/execution/TrainStationExecution";
 import { Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { answerPeace, offerPeace } from "@sovnation/engine/game/Peace";
 import type { PlayerImpl } from "@sovnation/engine/game/PlayerImpl";
@@ -239,6 +240,51 @@ describe("strikes and landings", () => {
       executeTicks(game, 2);
       expect(me.gold()).toBeGreaterThanOrEqual(gold);
     });
+  });
+
+  test("a city out of service keeps its soldiers, one that shrinks does not", () => {
+    const city = them.buildUnit(UnitType.City, landNear(them, ...SICILY), {});
+    city.increaseLevel();
+    executeTicks(game, 2);
+    const config = game.config();
+    const full = config.maxTroops(them);
+    them.addTroops(Math.floor(full) - them.troops());
+    city.knockOut(STRIKE_KNOCKOUT_TICKS);
+    expect(config.maxTroops(them)).toBeLessThan(full - 200_000);
+    // Nobody leaves, nobody new comes.
+    expect(config.troopIncreaseRate(them)).toBe(0);
+    executeTicks(game, STRIKE_KNOCKOUT_TICKS + 1);
+    expect(config.maxTroops(them)).toBe(full);
+    city.decreaseLevel();
+    expect(config.troopIncreaseRate(them)).toBeLessThan(-100_000);
+  });
+
+  test("a factory out of service sends no train", () => {
+    const factory = me.buildUnit(UnitType.Factory, landNear(me, ...TUNIS), {});
+    const city = me.buildUnit(
+      UnitType.City,
+      landNear(me, TUNIS[0], TUNIS[1] + 16),
+      {},
+    );
+    game.addExecution(
+      new TrainStationExecution(factory, true),
+      new TrainStationExecution(city),
+    );
+    executeTicks(game, 5);
+    const sent = (ticks: number) => {
+      const seen = new Set<Unit>();
+      for (let i = 0; i < ticks; i++) {
+        game.executeNextTick();
+        for (const t of me.units(UnitType.Train)) seen.add(t);
+      }
+      return seen.size;
+    };
+    expect(sent(600)).toBeGreaterThan(0);
+    factory.knockOut(900);
+    // Those already on the rails arrive.
+    sent(300);
+    expect(sent(599)).toBe(0);
+    expect(sent(600)).toBeGreaterThan(0);
   });
 
   describe("bombers", () => {

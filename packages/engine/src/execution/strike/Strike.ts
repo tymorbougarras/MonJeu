@@ -7,9 +7,9 @@ import {
   isCoastal,
   MISSILE_TROOP_CAP,
   MISSILE_TROOP_SHARE,
+  shelterLeft,
   STRIKE_KNOCKOUT_TICKS,
   STRIKE_MAX_SHARE,
-  STRIKE_SHELTER_TICKS,
 } from "@sovnation/engine-lib/game/StrikeRules";
 import { armyField, takeTroopsNear } from "../../game/ArmyField";
 import type { Game, Player, Unit } from "../../game/Game";
@@ -47,9 +47,7 @@ export function strikeTarget(
 
 /** Hit lately and back in service: left alone for a while. */
 export function isSheltered(mg: Game, building: Unit): boolean {
-  const end = building.conversionEnd();
-  const now = mg.ticks();
-  return end > 0 && end <= now && now - end < STRIKE_SHELTER_TICKS;
+  return shelterLeft(building.conversionEnd(), mg.ticks()) > 0;
 }
 
 /**
