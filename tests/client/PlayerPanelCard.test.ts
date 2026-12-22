@@ -374,6 +374,34 @@ describe("player panel: chat and alliances are for people", () => {
     expect(target(false, friend)).toContain('"disabled":true');
   });
 
+  it("keeps trade and betrayals off your own card", () => {
+    const nation = allied(player(null, PlayerType.Nation));
+    const { panel, me } = withPlayers(nation);
+    allied(me);
+    for (const p of [me, nation]) {
+      Object.assign(p, {
+        isPlayer: () => true,
+        gold: () => 0n,
+        troops: () => 0,
+        betrayals: () => 0,
+        isTraitor: () => false,
+        hasEmbargo: () => false,
+      });
+    }
+    const shown = (whose: PlayerView) => {
+      Object.assign(panel.g, { isSpectator: () => false, owner: () => whose });
+      panel.renderIdentityRow = () => "";
+      panel.renderCosmeticsRow = () => "";
+      panel.renderRocketDirectionToggle = () => "";
+      panel.renderActions = () => "";
+      panel.isVisible = true;
+      panel.tile = 1;
+      return flatten(panel.render());
+    };
+    expect(shown(nation)).toContain("player_panel.trading");
+    expect(shown(me)).not.toMatch(/player_panel\.(trading|betrayals)/);
+  });
+
   it("says who stopped the trade", () => {
     const trade = (mine: boolean, theirs: boolean) => {
       const nation = Object.assign(player(null, PlayerType.Nation), {

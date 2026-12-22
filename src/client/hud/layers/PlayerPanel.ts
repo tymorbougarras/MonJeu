@@ -1447,10 +1447,13 @@ export class PlayerPanel extends LitElement implements Controller {
                   : ""
               }
 
-              <ui-divider color="bg-white/10"></ui-divider>
-
-              <!-- Stats: betrayals / trading -->
-              ${this.renderStats(other, viewer)}
+              <!-- Stats: betrayals / trading, with someone else only -->
+              ${
+                other === my
+                  ? ""
+                  : html`<ui-divider color="bg-white/10"></ui-divider>
+                      ${this.renderStats(other, viewer)}`
+              }
 
               <!-- Alliances list -->
               ${
