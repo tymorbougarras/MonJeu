@@ -172,6 +172,21 @@ describe("Nations and MIRVs at people", () => {
     expect(mirvTarget(game, nation)).toBe(again ? leader : null);
   });
 
+  it("none leaves for a country it has a peace with, even one close to winning", () => {
+    const { game, nation, bystander, leader } = setupField(Difficulty.Hard, [
+      40,
+      LEADER_WEST_EDGE,
+      SIZE,
+    ]);
+    game.endSpawnPhase();
+    for (const p of [bystander, leader]) {
+      game.wars().sign(nation, p, game.ticks(), game.ticks() + 2400);
+    }
+    expect(mirvTarget(game, nation)).toBeNull();
+    game.wars().tearUp(nation, leader);
+    expect(mirvTarget(game, nation)).toBe(leader);
+  });
+
   it("Easy answers a person's own MIRV", () => {
     const edges = [40, LEADER_WEST_EDGE, SIZE];
     const { game, nation, leader } = setupField(Difficulty.Easy, edges);

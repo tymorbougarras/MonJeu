@@ -1,8 +1,8 @@
 """Build resources/atlases/place-atlas.png and place-atlas.json: everything that
 stands on the land of SovNation's map, from a bush to a skyscraper.
 
-The models live in place_town.py, place_world.py, place_works.py and
-place_wild.py, on the tools of place_kit.py. Six atlas pixels make one tile of the map.
+The models live in place_town.py, place_world.py, place_tunisia.py,
+place_works.py, place_wild.py and place_wonders.py, on the tools of place_kit.py. Six atlas pixels make one tile of the map.
 
 Channels: R = material (its number in place_kit.MATERIALS, times 4), G = light
 on it. place.frag.glsl gives the materials their colours.
@@ -25,8 +25,9 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from place_kit import MATERIALS  # noqa: E402
 from place_town import TOWN  # noqa: E402
-
+from place_tunisia import TUNISIA  # noqa: E402
 from place_wild import WILD  # noqa: E402
+from place_wonders import WONDERS  # noqa: E402
 from place_works import WORKS  # noqa: E402
 from place_world import NATIONS  # noqa: E402
 
@@ -58,7 +59,7 @@ def frames(model, count: int):
 
 def main() -> None:
     pics = []
-    for name, model, count in [*TOWN, *NATIONS, *WORKS, *WILD]:
+    for name, model, count in [*TOWN, *NATIONS, *WORKS, *WILD, *TUNISIA, *WONDERS]:
         cells, w, h, foot, plot = frames(model, count)
         pics.append((name, cells, w, h, foot, plot, count))
     # Shelves, the tallest first.

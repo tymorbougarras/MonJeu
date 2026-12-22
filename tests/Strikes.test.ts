@@ -110,6 +110,16 @@ function landingOf(p: Player) {
 
 const SICILY: [number, number] = [2086, 614];
 const TUNIS: [number, number] = [2040, 648];
+/** Across the ocean from each other, within a plane's range. */
+const FREETOWN: [number, number] = [1790, 950];
+const RECIFE: [number, number] = [1515, 1140];
+
+/** Only West Africa for me, only Brazil for them. */
+function acrossTheOcean() {
+  land(me, ...FREETOWN, 16);
+  land(them, ...RECIFE, 16);
+  land(them, ...TUNIS, 20);
+}
 
 describe("strikes and landings", () => {
   beforeEach(async () => {
@@ -353,12 +363,28 @@ describe("strikes and landings", () => {
       expect(me.canBuild(UnitType.Bomber, airport.tile())).toBe(airport.tile());
     });
 
-    test("another continent takes a carrier near the target", () => {
+    test("across an ocean it takes a carrier near the target", () => {
+      acrossTheOcean();
+      airport = me.buildUnit(UnitType.Airport, landNear(me, ...FREETOWN), {});
+      city = them.buildUnit(UnitType.City, landNear(them, ...RECIFE), {});
       const [bomber] = buyBombers(1);
       game.addExecution(new BombRunExecution(me, city.tile()));
       executeTicks(game, 5);
       expect(bomber.targetTile()).toBeUndefined();
       expect(bomber.isTargetable()).toBe(false);
+      carrier(me, 1560, 1160);
+      game.addExecution(new BombRunExecution(me, city.tile()));
+      executeTicks(game, 5);
+      expect(bomber.targetTile()).toBe(city.tile());
+      expect(bomber.isTargetable()).toBe(true);
+    });
+
+    test("across a sea it takes none", () => {
+      const [bomber] = buyBombers(1);
+      game.addExecution(new BombRunExecution(me, city.tile()));
+      executeTicks(game, 5);
+      expect(bomber.targetTile()).toBe(city.tile());
+      expect(bomber.isTargetable()).toBe(true);
     });
 
     test("bomb a building, come home and rearm", () => {
@@ -618,7 +644,6 @@ describe("strikes and landings", () => {
     }
 
     test("a plane from each base, dropping together on spots of their own", () => {
-      land(me, 2078, 616, 4); // A foothold in Europe: no carrier needed there.
       airports();
       const goal = landNear(them, ...SICILY);
       const troops = me.troops();
@@ -643,7 +668,6 @@ describe("strikes and landings", () => {
 
     test("one at a time, and none without a base", () => {
       const goal = landNear(them, ...SICILY);
-      land(me, 2078, 616, 4);
       game.addExecution(new AirAssaultExecution(me, goal, 300_000));
       executeTicks(game, 60);
       expect(me.units(UnitType.TransportPlane)).toHaveLength(0);
@@ -661,17 +685,27 @@ describe("strikes and landings", () => {
       expect(planes).toBe(2);
     });
 
-    test("another continent takes a carrier", () => {
-      airports();
-      const goal = landNear(them, ...SICILY);
-      game.addExecution(new AirAssaultExecution(me, goal, 300_000));
-      executeTicks(game, 150);
-      expect(me.units(UnitType.TransportPlane)).toHaveLength(0);
+    test("across an ocean it takes a carrier", () => {
+      acrossTheOcean();
+      me.buildUnit(UnitType.Airport, landNear(me, ...FREETOWN), {});
+      me.buildUnit(UnitType.Airport, landNear(me, 1784, 964), {});
+      const goal = landNear(them, ...RECIFE);
+      const assault = () => {
+        game.addExecution(new AirAssaultExecution(me, goal, 300_000));
+        let planes = 0;
+        for (let i = 0; i < 150; i++) {
+          game.executeNextTick();
+          planes = Math.max(planes, me.unitCount(UnitType.TransportPlane));
+        }
+        return planes;
+      };
+      expect(assault()).toBe(0);
       expect(game.owner(goal) === them).toBe(true);
+      carrier(me, 1560, 1160);
+      expect(assault()).toBeGreaterThan(0);
     });
 
     test("a game saved in the middle goes on the same", async () => {
-      land(me, 2078, 616, 4);
       airports();
       submarine(2075, 632);
       const goal = landNear(them, ...SICILY);

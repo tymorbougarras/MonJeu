@@ -1,0 +1,58 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  type Moving,
+  PointLightPass,
+} from "../../../../src/client/render/gl/passes/PointLightPass";
+import type { UnitState } from "../../../../src/client/render/types";
+
+const W = 100;
+const FLOATS = 8;
+
+/** What a tick with these units sends: [x, y, x a tick ago, y a tick ago]. */
+function lights(units: Partial<UnitState>[], courseNow: Moving["courseNow"]) {
+  const pass = Object.create(PointLightPass.prototype) as PointLightPass;
+  const inner = {
+    gl: { ARRAY_BUFFER: 0, bindBuffer: vi.fn(), bufferSubData: vi.fn() },
+    mapW: W,
+    moving: { courseNow, along: () => 0 },
+    typeToIdx: new Map([
+      ["City", 0],
+      ["Warship", 1],
+    ]),
+    typeConfigs: [
+      { r: 1, g: 1, b: 1 },
+      { r: 1, g: 1, b: 1 },
+    ],
+    paletteData: new Float32Array(400),
+    lightData: new Float32Array(200),
+  };
+  Object.assign(pass, inner);
+  const all = units.map((u, id) => ({
+    ...{ id, ownerID: 1, isActive: true, waitTicks: 0, level: 1 },
+    ...u,
+  }));
+  pass.updateLights(
+    new Map(all.map((u) => [u.id, u as unknown as UnitState])),
+    10,
+  );
+  return all.map((_, i) => {
+    const d = inner.lightData.subarray(i * FLOATS, (i + 1) * FLOATS);
+    return [d[0], d[1], d[6], d[7]];
+  });
+}
+
+describe("PointLightPass", () => {
+  it("moves a ship's light with the ship as it is drawn", () => {
+    const course = { x: 8.5, y: 20, lastX: 7.5, lastY: 20 };
+    const [ship, city] = lights(
+      [
+        { unitType: "Warship", pos: 20 * W + 10 },
+        { unitType: "City", pos: 30 * W + 40 },
+      ],
+      (id) =>
+        id === 0 ? { ...course, heading: 0, lastHeading: 0 } : undefined,
+    );
+    expect(ship).toEqual([8.5, 20, 7.5, 20]);
+    expect(city).toEqual([40, 30, 40, 30]);
+  });
+});

@@ -52,7 +52,7 @@ export interface PullState {
   strike: number;
   /** strike: our border tile the attack opens from (else -1). */
   front: TileRef;
-  /** The spot is on another continent, and takes a carrier to land on. */
+  /** The spot is across an ocean, and takes a carrier to land on. */
   barred: boolean;
   /** In a snapshot: its land changed since it last looked at its way. */
   stale?: boolean;
@@ -234,7 +234,7 @@ export class ArmyPull {
       if (g?.sea === true) {
         cells = g.cells;
         spread = true;
-        // Another continent takes a carrier, as for any boat: without one
+        // Crossing an ocean takes a carrier, as for any boat: without one
         // they go no further than the coast.
         barred = !canLandOn(this.mg, p, tile);
         if (!barred) embark = tile;

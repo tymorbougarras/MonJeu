@@ -28,6 +28,15 @@ export interface GameMap {
   waterVersion(): number;
   /** Bumped by every terrain write, whatever it changes. */
   terrainVersion(): number;
+  /**
+   * SovNation: the tiles an open military bridge joins to `ref`, over the
+   * water between them; none for nearly every tile. Where armies pass, these
+   * count as neighbors. Derived from the bridges, so no snapshot holds them.
+   */
+  crossings(ref: TileRef): readonly TileRef[];
+  setCrossings(links: ReadonlyMap<TileRef, readonly TileRef[]>): void;
+  /** Bumped every time a bridge opens or closes. */
+  crossingVersion(): number;
   setShorelineBit(ref: TileRef): void;
   clearShorelineBit(ref: TileRef): void;
   setOcean(ref: TileRef): void;

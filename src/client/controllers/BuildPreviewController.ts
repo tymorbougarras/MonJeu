@@ -71,6 +71,7 @@ import { UserSettings } from "../UserSettings";
 import { translateText } from "../Utils";
 import { GameView, type PlayerView } from "../view";
 import { AIM_WARNING_EVENT } from "./AimWarning";
+import { bridgeableWater, bridgePreview, mayBridgeTo } from "./BridgePreview";
 
 /**
  * My own land and buildings within `radius` tiles of `target`. Wide blasts
@@ -125,6 +126,8 @@ function requiresMissileSilo(unitType: UnitType | null | undefined): boolean {
 // visible line unchanged (1.0 would mean "no marker").
 const T_BLOCKED_DST = 0.9999;
 const TOUCH_CONFIRM_DISTANCE_PX = 32;
+/** Ticks between two looks at where a bridge can go. */
+const BRIDGE_WATER_TICKS = 20;
 const CLICK_JITTER_TOLERANCE_PX = 8;
 
 /**
@@ -429,8 +432,12 @@ export class BuildPreviewController implements Controller {
   init() {
     this.eventBus.on(MouseMoveEvent, (e) => this.moveGhost(e));
     this.eventBus.on(ToggleStructureEvent, (e) => {
-      const t = e.structureTypes?.find((u) => isResourceType(u)) ?? null;
+      // A single type is the one under the pointer; the EMP missile's button
+      // sends every building there is.
+      const types = e.structureTypes ?? [];
+      const t = types.length === 1 ? types[0] : null;
       this.hoveredResource = t !== null && isResourceType(t) ? t : null;
+      this.hoveredBridge = t === UnitType.MilitaryBridge;
       this.syncRegionHighlights();
     });
     this.eventBus.on(MouseUpEvent, (e) => this.requestConfirmStructure(e));
@@ -769,6 +776,13 @@ export class BuildPreviewController implements Controller {
    */
   private syncRegionHighlights(): void {
     const ghost = this.uiState.ghostStructure;
+    if (
+      ghost === UnitType.MilitaryBridge ||
+      (ghost === null && this.hoveredBridge)
+    ) {
+      this.lightBridgeableWater();
+      return;
+    }
     const type =
       ghost !== null && isResourceType(ghost) ? ghost : this.hoveredResource;
     const hasRegions = type !== null && this.game.config().resourceRegions();
@@ -798,6 +812,58 @@ export class BuildPreviewController implements Controller {
         total[i] >= regions[i].cap ? 3 : mine[i] > 0 ? 2 : 1,
       ),
     );
+  }
+
+  /** Whether the pointer is over the military bridge's build button. */
+  private hoveredBridge = false;
+  private bridgeWaterAt = -Infinity;
+
+  /**
+   * SovNation: while a military bridge is hovered in the build bar or being
+   * placed, light every water one can be thrown over from my coasts. Worked
+   * out again every BRIDGE_WATER_TICKS: the front moves.
+   */
+  private lightBridgeableWater(): void {
+    const me = this.game.myPlayer();
+    const lit = this.regionKey === UnitType.MilitaryBridge;
+    if (!lit) {
+      if (this.regionKey !== "") this.view.setRegionHighlights(null);
+      this.regionKey = UnitType.MilitaryBridge;
+    }
+    const now = this.game.ticks();
+    if (me === null || (lit && now - this.bridgeWaterAt < BRIDGE_WATER_TICKS)) {
+      return;
+    }
+    this.bridgeWaterAt = now;
+    me.borderTiles()
+      .then(({ borderTiles }) => {
+        if (this.regionKey !== UnitType.MilitaryBridge) return;
+        this.view.setRegionHighlights(
+          bridgeableWater(
+            this.game as unknown as GameMap,
+            borderTiles,
+            mayBridgeTo(this.game, me),
+          ),
+        );
+      })
+      .catch((err) => console.error("Failed to query the coasts:", err));
+  }
+
+  /** Whether the bridge under the cursor is drawn. */
+  private bridgeShown = false;
+
+  /** The very bridge a click would build, drawn from bank to bank. */
+  private updateBridgePreview(): void {
+    const unit = this.ghostUnit?.buildableUnit ?? null;
+    if (unit?.type === UnitType.MilitaryBridge) {
+      this.bridgeShown = true;
+      this.view.setFrontHover(
+        bridgePreview(this.game as unknown as GameMap, unit),
+      );
+    } else if (this.bridgeShown) {
+      this.bridgeShown = false;
+      this.view.setFrontHover(null);
+    }
   }
 
   /**
@@ -1106,6 +1172,7 @@ export class BuildPreviewController implements Controller {
     // The trajectory target is tracked separately from the ghost tile:
     // impassable terrain voids the ghost but still gets a trajectory arc.
     this.updateNukeTrajectoryPreview(trajectoryTileRef, rangeWarning);
+    this.updateBridgePreview();
   }
 
   /**
@@ -1277,8 +1344,9 @@ export class BuildPreviewController implements Controller {
     u: BuildableUnit,
     tileRef: TileRef,
   ): { placementTile: TileRef; snapToPlacement: boolean } {
-    // An EMP missile's cross stands on the building it would hit.
-    const target = u.emp?.target ?? null;
+    // An EMP missile's cross stands on the building it would hit, a military
+    // bridge on the bank it would be thrown from.
+    const target = u.emp?.target ?? u.bridge?.near ?? null;
     if (target !== null)
       return { placementTile: target, snapToPlacement: true };
     const placementTile =
@@ -2012,6 +2080,7 @@ export class BuildPreviewController implements Controller {
     this.resetCursorCaches();
     this.view.updateGhostPreview(null);
     this.clearNukeTrajectory();
+    this.updateBridgePreview();
   }
 
   private removeGhostStructure() {

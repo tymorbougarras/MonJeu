@@ -56,9 +56,9 @@ export const EMP_POST_TICKS = 200;
 /** What a missile does to the target's opinion of whoever fired it. */
 export const EMP_RELATION = -20;
 
-/** Everything that launches it. */
+/** Everything that launches it: any building (a bridge is none). */
 export const EMP_LAUNCHERS: readonly UnitType[] = [
-  ...Structures.types,
+  ...Structures.types.filter((type) => type !== UnitType.MilitaryBridge),
   UnitType.AircraftCarrier,
   UnitType.Submarine,
 ];

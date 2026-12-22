@@ -133,6 +133,7 @@ export enum GameUpdateType {
   ArmyField,
   ArmyPull,
   Peace,
+  Wonder,
   Cheat,
 }
 
@@ -165,6 +166,7 @@ export type GameUpdate =
   | ArmyFieldUpdate
   | ArmyPullUpdate
   | PeaceUpdate
+  | WonderUpdate
   | CheatUpdate;
 
 /**
@@ -335,7 +337,7 @@ export interface PlayerUpdate {
   isLobbyCreator?: boolean;
   /** Scenario nations: a human may be assigned this one. */
   playable?: boolean;
-  /** SovNation: the continents a person has land on (engine-lib Continents). */
+  /** SovNation: the continents and seas a person has land on (engine-lib Continents). */
   continents?: number;
   /** SovNation: a person's landing under way, null when there is none. */
   landing?: LandingStatus | null;
@@ -481,6 +483,26 @@ export interface WorldEventUpdate {
 }
 
 /**
+ * SovNation wonder (see engine-lib/game/Wonders.ts): its land changed hands,
+ * or it was kept long enough to pay. All of them are sent once when a game
+ * starts or resumes. Sent to everyone.
+ */
+export interface WonderUpdate {
+  type: GameUpdateType.Wonder;
+  /** Number in WONDERS. */
+  wonder: number;
+  tile: TileRef;
+  /** Small id of who has its land; 0 for nobody, or a tribe. */
+  owner: number;
+  /** Who had it before; the same as `owner` when it did not change hands. */
+  before: number;
+  /** Tick the owner took it: it pays WONDER_HOLD_TICKS later. */
+  since: number;
+  /** It pays its owner. */
+  held: boolean;
+}
+
+/**
  * SovNation living army: how dark each (owner, cell) of the troop field is
  * now, for the cells that changed since the last one. Cells are
  * ARMY_FIELD_CELL tiles square, numbered row by row; a value of 0 means the
@@ -542,7 +564,7 @@ export interface ArmyPullUpdate {
     facing: number;
     /** Whether letting go sends boats. */
     boat: boolean;
-    /** Another continent, that takes a carrier to land on: no boat goes. */
+    /** Across an ocean, where it takes a carrier to land: no boat goes. */
     barred: boolean;
     /** The pool they make under the cursor: its middle, and its radius in
      *  tiles (0: they line up along a front or a coast instead). */

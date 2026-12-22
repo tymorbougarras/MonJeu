@@ -102,7 +102,11 @@ describe("ArmyOrdersController: the gauge while G is held", () => {
     cues = [];
     inView = true;
     beds = new Map();
-    setCuePlayer({ play: (cue) => cues.push(cue), preload: () => {} });
+    setCuePlayer({
+      play: (cue) => cues.push(cue),
+      preload: () => {},
+      stop: () => {},
+    });
     setBedPlayer({ set: (bed, level) => beds.set(bed, level) });
     bus = new EventBus();
     bus.on(SendArmyIntentEvent, (e) => sent.push(e));

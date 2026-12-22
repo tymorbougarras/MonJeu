@@ -15,7 +15,8 @@
  *
  * Data flow:
  *   FrameSnapshot.units → filter by typeToAtlasIdx → instance VBO → GPU,
- *   once a tick; the shader glides each unit from its last tile to the next.
+ *   once a tick; the shader glides each unit from its last place to the next
+ *   (Courses.ts says which: not quite the tiles the game has it on).
  *   Shells emit 2 instances to match the live game's 2-pixel trail.
  */
 
@@ -46,12 +47,8 @@ import { DynamicInstanceBuffer } from "../DynamicBuffer";
 import type { RenderSettings } from "../RenderSettings";
 import unitFragSrc from "../shaders/unit/unit.frag.glsl?raw";
 import unitVertSrc from "../shaders/unit/unit.vert.glsl?raw";
-import {
-  drawnSize,
-  headingByte,
-  smoothHeading,
-  UNIT_LOOKS,
-} from "../units/UnitLooks";
+import { type Course, Courses, shortWay } from "../units/Courses";
+import { drawnSize, headingByte, UNIT_LOOKS } from "../units/UnitLooks";
 import { Ending, type Wreck, Wrecks } from "../units/Wrecks";
 import {
   getPaletteSize,
@@ -102,8 +99,8 @@ const TRAIN_FIRST_COL = UNIT_ORDER.indexOf("TrainEngine");
 /**
  * Per-instance data (24 bytes):
  *   float x, y, ownerID    — 12 bytes
- *   uint8 atlas column, flags, heading (headingByte), how far gone (a wreck) —
- *   4 bytes
+ *   uint8 atlas column, flags, heading (headingByte), its heading a tick ago
+ *   or, for a wreck, how far gone it is — 4 bytes
  *   float lastX, lastY     —  8 bytes, where it was a tick ago
  */
 const FLOATS_PER_INSTANCE = 6;
@@ -198,12 +195,8 @@ const SHIPS: ReadonlySet<string> = new Set([
 ]);
 /** CSS pixels a tile under which ships leave no wake. */
 const WAKE_ZOOM = 1.1;
-/** Ticks between two sweeps of what is known of units that are gone. */
-const FORGETS_EVERY = 50;
-
-/** A unit that is further than this from its last tile didn't travel. */
-const LEAP = 60;
-
+/** Tiles a tick a ship makes along its own axis to leave one. */
+const ADVANCES = 0.12;
 /** How far into the current tick we are, 0 to 1. */
 export function tickProgress(
   now: number,
@@ -236,7 +229,7 @@ function createUnitVao(
   gl.vertexAttribPointer(1, 3, gl.FLOAT, false, BYTES_PER_INSTANCE, 0);
   gl.vertexAttribDivisor(1, 1);
 
-  // Attribute 2: per-instance (column, flags, heading, gone) — uint8s, as
+  // Attribute 2: per-instance (column, flags, heading, last) — uint8s, as
   // floats
   gl.enableVertexAttribArray(2);
   gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, false, BYTES_PER_INSTANCE, 12);
@@ -294,9 +287,8 @@ export class UnitPass {
   private paletteTex: WebGLTexture;
   private effectTex: WebGLTexture;
   private atlasTex: WebGLTexture;
-  /** Unit id → smoothed heading (radians, y down), kept while it is stopped
-   *  so it does not snap back. */
-  private readonly headings = new Map<number, number>();
+  /** Where each unit is drawn, and which way. */
+  private readonly courses: Courses;
 
   /** Render frame counter received from renderer — drives the blinking */
   private frameTick = 0;
@@ -308,7 +300,6 @@ export class UnitPass {
 
   /** unitType string → atlas column */
   private typeToAtlasCol = new Map<string, number>();
-  private mapW: number;
 
   // Trade-friendly detection: enemy trade ships heading to a self/allied port
   private localPlayerID = 0;
@@ -326,7 +317,7 @@ export class UnitPass {
   ) {
     this.gl = gl;
     this.settings = settings;
-    this.mapW = header.mapWidth;
+    this.courses = new Courses(header.mapWidth);
     this.paletteTex = paletteTex;
     this.effectTex = effectTex;
     this.tickIntervalMs = config.msPerTick();
@@ -463,34 +454,26 @@ export class UnitPass {
 
   private emit(
     missile: boolean,
-    u: UnitState,
+    owner: number,
     column: number,
     flags: number,
-    heading: number,
+    c: Course,
   ): void {
     const buf = missile ? this.missileBuf : this.groundBuf;
     const i = missile ? this.missileCount++ : this.groundCount++;
     buf.ensureCapacity(i + 1);
     const { float32, uint8 } = buf;
-    const x = u.pos % this.mapW;
-    const y = (u.pos - x) / this.mapW;
-    let lx = u.lastPos % this.mapW;
-    let ly = (u.lastPos - lx) / this.mapW;
-    if (Math.abs(lx - x) + Math.abs(ly - y) > LEAP) {
-      lx = x;
-      ly = y;
-    }
     const f = i * FLOATS_PER_INSTANCE;
-    float32[f] = x;
-    float32[f + 1] = y;
-    float32[f + 2] = u.ownerID;
+    float32[f] = c.x;
+    float32[f + 1] = c.y;
+    float32[f + 2] = owner;
     const b = f * 4 + 12;
     uint8[b] = column;
     uint8[b + 1] = flags;
-    uint8[b + 2] = heading;
-    uint8[b + 3] = 0;
-    float32[f + 4] = lx;
-    float32[f + 5] = ly;
+    uint8[b + 2] = headingByte(c.heading);
+    uint8[b + 3] = headingByte(c.lastHeading);
+    float32[f + 4] = c.lastX;
+    float32[f + 5] = c.lastY;
   }
 
   /** Screen pixels per tile; drives the least sizes and the medals. */
@@ -538,26 +521,18 @@ export class UnitPass {
 
       if (atlasIdx === undefined || !this.shown(unit)) continue;
 
-      // Eased, so that tile-by-tile steps turn into smooth turns.
-      const was = this.headings.get(unit.id);
-      const heading = smoothHeading(was, unit.lastPos, unit.pos, this.mapW);
-      if (heading !== was) this.headings.set(unit.id, heading);
-      if (SHIPS.has(unit.unitType)) this.wake(unit, heading, zoom, wakes);
+      const course = this.courses.step(unit, gameTick);
+      if (SHIPS.has(unit.unitType)) this.wake(unit, course, zoom, wakes);
       const missile = MISSILE_TYPES.has(unit.unitType);
       const flags = this.flagsOf(unit, gameTick);
-      const turn = headingByte(heading);
-      this.emit(missile, unit, atlasIdx, flags, turn);
+      this.emit(missile, unit.ownerID, atlasIdx, flags, course);
       // Shells emit a second instance at lastPos (2-pixel trail effect)
       if (unit.unitType === UT_SHELL && unit.lastPos !== unit.pos) {
-        const back = { ...unit, pos: unit.lastPos };
-        this.emit(missile, back, atlasIdx, flags, turn);
+        const back = { ...course, x: course.lastX, y: course.lastY };
+        this.emit(missile, unit.ownerID, atlasIdx, flags, back);
       }
     }
-    if (gameTick % FORGETS_EVERY === 0) {
-      for (const id of this.headings.keys()) {
-        if (!units.has(id)) this.headings.delete(id);
-      }
-    }
+    this.courses.turn(units, gameTick);
     this.wakePower.turn();
     this.wakes.set(wakes);
 
@@ -584,9 +559,19 @@ export class UnitPass {
     }
   }
 
-  /** Which way a unit is drawn, when it is. */
-  headingOf(unitID: number): number | undefined {
-    return this.headings.get(unitID);
+  /** Where and which way a unit is drawn, or was just before it was gone. */
+  courseOf(unitID: number): Course | undefined {
+    return this.courses.of(unitID);
+  }
+
+  /** The same, for those that show now. */
+  courseNow(unitID: number): Course | undefined {
+    return this.courses.now(unitID);
+  }
+
+  /** How far into the current tick what moves is drawn, 0..1. */
+  along(now = performance.now()): number {
+    return tickProgress(now, this.lastUnitsUpdateMs, this.tickIntervalMs);
   }
 
   /**
@@ -595,25 +580,24 @@ export class UnitPass {
    */
   private wake(
     unit: UnitState,
-    heading: number,
+    { x, y, lastX, lastY, heading, lastHeading }: Course,
     zoom: number,
     into: Wake[],
   ): void {
-    const power = this.wakePower.of(unit.id, unit.lastPos !== unit.pos);
+    // It cuts the water with its bow: none while it swings round.
+    const ahead =
+      (x - lastX) * Math.cos(heading) + (y - lastY) * Math.sin(heading);
+    const power = this.wakePower.of(unit.id, ahead > ADVANCES);
     if (power < 0.05 || zoom < WAKE_ZOOM) return;
     // Under water, or behind a medal seen from afar.
     if (unit.unitType === UT_SUBMARINE && !unit.targetable) return;
     const medal = UNIT_LOOKS[unit.unitType as keyof typeof UNIT_LOOKS].medal;
     const wide = this.settings.unit.unitSize * zoom;
     if (medal > 0 && wide < MEDAL_BELOW_PX) return;
-    const x = unit.pos % this.mapW;
-    const lastX = unit.lastPos % this.mapW;
-    const y = (unit.pos - x) / this.mapW;
-    const lastY = (unit.lastPos - lastX) / this.mapW;
-    if (Math.abs(lastX - x) + Math.abs(lastY - y) > LEAP) return;
     const { length, width } = drawnSize(unit.unitType, zoom);
     into.push({
       ...{ x, y, lastX, lastY, heading, length, width },
+      swing: shortWay(heading - lastHeading),
       // Traffic stays discreet.
       power: medal > 0 ? power : power * 0.5,
     });
@@ -717,10 +701,7 @@ export class UnitPass {
     const now = performance.now();
     gl.uniformMatrix3fv(u.uCamera, false, cameraMatrix);
     gl.uniform1f(u.uShadow, 0);
-    gl.uniform1f(
-      u.uAlong,
-      tickProgress(now, this.lastUnitsUpdateMs, this.tickIntervalMs),
-    );
+    gl.uniform1f(u.uAlong, this.along(now));
     gl.uniform1f(u.uTick, this.frameTick);
     gl.uniform1f(u.uTime, (now - this.startTime) / 1000);
     gl.uniform1f(u.uUnitSize, us.unitSize);
@@ -768,7 +749,7 @@ export class UnitPass {
       const now = performance.now();
       this.wakes.draw(
         cameraMatrix,
-        tickProgress(now, this.lastUnitsUpdateMs, this.tickIntervalMs),
+        this.along(now),
         effectPixel(this.zoom / displayDpr()),
         (now - this.startTime) / 1000,
       );

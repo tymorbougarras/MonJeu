@@ -25,6 +25,10 @@ import {
 } from "@sovnation/engine-api/game/ReadViews";
 import { ClientID, GameID, type Winner } from "@sovnation/engine-api/Schemas";
 import { Config } from "@sovnation/engine-lib/configuration/Config";
+import {
+  bridgeLanes,
+  crossingLinks,
+} from "@sovnation/engine-lib/game/BridgeRules";
 import { unpackMotionPlans } from "@sovnation/engine-lib/game/MotionPlans";
 import {
   PackedUnitUpdateDecoder,
@@ -495,9 +499,47 @@ export class GameView implements GameLike {
       }
     });
 
+    this.syncCrossings();
+
     this.motion.advance(gu.tick, this.plannedUnits);
 
     this.populateFrame(gu);
+  }
+
+  /** The military bridges open when the crossings were last worked out. */
+  private openBridges = "";
+
+  /**
+   * SovNation: the banks that open military bridges join, as in the engine
+   * (Bridges.ts), so that a front across one is seen, lit and attacked here
+   * like any other.
+   */
+  private syncCrossings(): void {
+    const open: UnitView[] = [];
+    let key = "";
+    for (const unit of this._units.values()) {
+      if (
+        unit.type() !== UnitType.MilitaryBridge ||
+        !unit.isActive() ||
+        unit.isUnderConstruction()
+      ) {
+        continue;
+      }
+      open.push(unit);
+      key += `${unit.id()},`;
+    }
+    if (key === this.openBridges) return;
+    this.openBridges = key;
+    this._map.setCrossings(
+      crossingLinks(
+        open.flatMap((unit) => {
+          const far = unit.targetTile();
+          return far === undefined
+            ? []
+            : bridgeLanes(this._map, unit.tile(), far);
+        }),
+      ),
+    );
   }
 
   // ── FrameData population ────────────────────────────────────────────────
@@ -718,10 +760,11 @@ export class GameView implements GameLike {
   }
 
   private pushDeadUnit(
-    u: Pick<UnitUpdate, "unitType" | "pos" | "reachedTarget"> & LastSeen,
+    u: Pick<UnitUpdate, "id" | "unitType" | "pos" | "reachedTarget"> & LastSeen,
     ownerSmallID: number,
   ): void {
     const dead: DeadUnitFx = {
+      unitID: u.id,
       unitType: u.unitType,
       pos: u.pos,
       reachedTarget: u.reachedTarget,
@@ -1075,6 +1118,15 @@ export class GameView implements GameLike {
   }
   terrainVersion(): number {
     return this._map.terrainVersion();
+  }
+  crossings(ref: TileRef): readonly TileRef[] {
+    return this._map.crossings(ref);
+  }
+  setCrossings(links: ReadonlyMap<TileRef, readonly TileRef[]>): void {
+    this._map.setCrossings(links);
+  }
+  crossingVersion(): number {
+    return this._map.crossingVersion();
   }
   /** Map layers defined in the map's info.json, if any. */
   layers(): import("@sovnation/engine-api/game/MapFiles").MapLayer[] {

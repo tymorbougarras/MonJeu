@@ -27,6 +27,7 @@ import {
   TROOP_REGEN_MULT,
   endgameOpensAtSeconds,
 } from "../game/Balance";
+import { BRIDGE_BUILD_TICKS } from "../game/BridgeRules";
 import { hasPolarClimate } from "../game/Climate";
 import { DoomsdayClockSpeed } from "../game/DoomsdayClock";
 import { assertNever } from "../Util";
@@ -308,6 +309,11 @@ export class Config {
           upgradable: true,
         };
         break;
+      case UnitType.MilitaryBridge:
+        info = {
+          constructionDuration: this.instantBuild() ? 0 : BRIDGE_BUILD_TICKS,
+        };
+        break;
       case UnitType.SAMLauncher:
         info = {
           constructionDuration: this.instantBuild()
@@ -560,8 +566,12 @@ export class Config {
   resourceRegions(): boolean {
     return hasPolarClimate(this._gameConfig.gameMap);
   }
-  /** SovNation: another continent takes a carrier to land on, on the Earth map. */
+  /** SovNation: crossing an ocean takes a carrier, on the Earth map (Continents.ts). */
   continents(): boolean {
+    return hasPolarClimate(this._gameConfig.gameMap);
+  }
+  /** SovNation: the thirteen wonders stand on the Earth map only. */
+  wonders(): boolean {
     return hasPolarClimate(this._gameConfig.gameMap);
   }
   /** SovNation: world events, on the Earth map unless the host turned them off. */

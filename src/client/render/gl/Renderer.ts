@@ -25,6 +25,7 @@ import type {
   DeadUnitFx,
   EliminationFx,
   GhostPreviewData,
+  WonderVisual,
   WorldEventVisual,
   RegionMask,
   CoastalBatteryVisual,
@@ -59,6 +60,7 @@ import { FxPass } from "./passes/fx-pass";
 import { GlobePass, type GlobeScene } from "./passes/GlobePass";
 import { LightmapPass } from "./passes/LightmapPass";
 import { MapLayerPass } from "./passes/MapLayerPass";
+import { ALTITUDE, type EarthPictures } from "./passes/MapPaint";
 import { MoveIndicatorPass } from "./passes/MoveIndicatorPass";
 import { NamePass } from "./passes/name-pass";
 import { NightCompositePass } from "./passes/NightCompositePass";
@@ -82,6 +84,7 @@ import { TerrainPass } from "./passes/TerrainPass";
 import { TerritoryPass } from "./passes/TerritoryPass";
 import { TrailPass } from "./passes/TrailPass";
 import { UnitPass } from "./passes/UnitPass";
+import { WonderPass } from "./passes/WonderPass";
 import { WorldEventPass } from "./passes/WorldEventPass";
 import { WorldTextPass } from "./passes/WorldTextPass";
 import { type Zone, ZonePass } from "./passes/ZonePass";
@@ -108,6 +111,7 @@ import {
   type GPUResources,
 } from "./utils/GpuResources";
 import { HeatManager } from "./utils/HeatManager";
+import { seasonAt, type Seasons } from "./utils/Season";
 import {
   type DayNightMode,
   isSunHeld,
@@ -180,6 +184,7 @@ export class GPURenderer {
   private fxPass: FxPass;
   private rangeCirclePass: RangeCirclePass;
   private worldEventPass: WorldEventPass;
+  private wonderPass: WonderPass;
   private regionHighlightPass: RegionHighlightPass;
   private frontHoverPass: RegionHighlightPass;
   private coastalWallPass: CoastalWallPass;
@@ -217,8 +222,12 @@ export class GPURenderer {
 
   // Map-layer passes keyed by layer id, drawn between terrain and territory.
   private mapLayerPasses: Map<string, MapLayerPass> = new Map();
+  /** The layers the map was painted from, which are not drawn themselves. */
+  private paintedFrom = new Map<string, "land" | "sea">();
   /** R8UI terrain-bytes texture shared by all layer passes. */
   private terrainBytesTex: WebGLTexture | null = null;
+  /** The Earth, with its poles, its climates and its seasons. */
+  private polar = false;
   /** Stored layer definitions for context-restore re-creation. */
   private storedLayers: MapLayer[] = [];
   /** Stored layer images for context-restore re-creation. */
@@ -474,9 +483,12 @@ export class GPURenderer {
       mapW,
       mapH,
       this.res.tileTex,
+      this.terrainPass.texture(),
+      (x, y) => this.isLand(x, y),
       this.settings,
     );
     this.res.borderTex = this.borderPass.getBorderTex();
+    this.terrainPass.setTiles(this.res.tileTex);
     this.coastalWallPass = new CoastalWallPass(
       gl,
       this.terrainPass,
@@ -615,7 +627,10 @@ export class GPURenderer {
       header,
       paletteData,
       this.settings,
-      config,
+      {
+        courseNow: (id) => this.unitPass.courseNow(id),
+        along: () => this.unitPass.along(),
+      },
     );
 
     // --- Fallout light (needs tileTex + heatManager; particle flicker is
@@ -659,6 +674,8 @@ export class GPURenderer {
     this.rangeCirclePass = new RangeCirclePass(gl, this.settings);
     this.zonePass = new ZonePass(gl);
     this.worldEventPass = new WorldEventPass(gl);
+    this.wonderPass = new WonderPass(gl, this.paletteTex);
+    this.wonderPass.setShine(!prefersReducedMotion());
     this.regionHighlightPass = new RegionHighlightPass(gl);
     this.frontHoverPass = new RegionHighlightPass(gl);
 
@@ -700,10 +717,12 @@ export class GPURenderer {
       flash: (x, y, r, s, d) => this.pointLightPass.flash(x, y, r, s, d),
       scorch: (x, y, r, q, s) => this.territoryPass.scorch(x, y, r, q, s),
       wreck: (w) => this.unitPass.addWreck(w),
-      headingOf: (id) => this.unitPass.headingOf(id),
+      courseOf: (id) => this.unitPass.courseOf(id),
       ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
     });
-    this.barPass = new BarPass(gl, header, this.settings, config);
+    this.barPass = new BarPass(gl, this.settings, config, (id) =>
+      this.unitPass.courseNow(id),
+    );
     this.worldTextPass = new WorldTextPass(gl, this.settings, config);
     this.worldTextPass.setMapWidth(this.mapW);
     this.selectionBoxPass = new SelectionBoxPass(gl);
@@ -1148,6 +1167,7 @@ export class GPURenderer {
     this.effectLevel = level;
     this.effects.setLevel(prefersReducedMotion() ? "least" : level);
     this.placesPass.setLevel(level);
+    this.terrainPass.setLively(level !== "least");
   }
 
   /**
@@ -1233,7 +1253,7 @@ export class GPURenderer {
     this.frontHoverPass.setMask(mask);
   }
 
-  /** Round zones drawn under the units: "carriers" or "aim". */
+  /** Round zones drawn under the units: "reach" or "aim". */
   setZones(layer: string, zones: readonly Zone[]): void {
     this.zonePass.setZones(layer, zones);
   }
@@ -1244,11 +1264,26 @@ export class GPURenderer {
 
   /** SovNation: frozen poles drawn on the Earth map. */
   setPolarClimate(polar: boolean): void {
-    this.terrainPass.setPolar(polar);
+    this.polar = polar;
+  }
+
+  /** What time of the year it is, for all that changes with it. */
+  seasons(): Seasons {
+    return {
+      year: seasonAt(this.gameSeconds()),
+      earth: this.polar,
+      rows: this.mapH,
+    };
   }
 
   setWorldEvents(events: readonly WorldEventVisual[]): void {
     this.worldEventPass.setEvents(events);
+  }
+
+  /** The wonders of the world, with who has each. */
+  setWonders(wonders: readonly WonderVisual[]): void {
+    this.placesPass.setWonders(wonders);
+    this.wonderPass.setWonders(wonders);
   }
 
   updateGhostPreview(data: GhostPreviewData | null): void {
@@ -1368,6 +1403,7 @@ export class GPURenderer {
     this.structurePass.setLocalPlayer(id);
     this.affiliationPalette.setLocalPlayer(id);
     this.unitPass.setLocalPlayer(id);
+    this.effects.setLocalPlayer(id);
     this.railroadPass.setLocalPlayer(id);
   }
 
@@ -1430,6 +1466,7 @@ export class GPURenderer {
     // Build the entries for this frame and prune dead unit IDs in place.
     const entries = this.selectionBoxEntries;
     entries.length = 0;
+    const along = this.unitPass.along();
     let writeIdx = 0;
     for (let i = 0; i < this.selectedUnitIds.length; i++) {
       const id = this.selectedUnitIds[i];
@@ -1437,8 +1474,13 @@ export class GPURenderer {
       if (!unit || !unit.isActive) continue; // dead — drop
       this.selectedUnitIds[writeIdx++] = id;
 
-      const centerX = unit.pos % this.mapW;
-      const centerY = Math.floor(unit.pos / this.mapW);
+      // It goes with the ship as it is drawn.
+      const course = this.unitPass.courseOf(id);
+      const x = unit.pos % this.mapW;
+      const y = (unit.pos - x) / this.mapW;
+      const back = 1 - along;
+      const centerX = course ? course.x - (course.x - course.lastX) * back : x;
+      const centerY = course ? course.y - (course.y - course.lastY) * back : y;
       // Lighten the owner's territory color by ~20% (mix toward white).
       const off = unit.ownerID * 4;
       const r = Math.min(
@@ -1576,6 +1618,7 @@ export class GPURenderer {
   }
 
   private renderFrame(): void {
+    this.terrainPass.prepare();
     const pose = this.globePose;
     if (pose === null) {
       this.renderFlat();
@@ -1732,8 +1775,10 @@ export class GPURenderer {
     gl.clearColor(bgR / 255, bgG / 255, bgB / 255, 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.disable(gl.BLEND);
+    const seasons = this.seasons();
+    this.placesPass.setSeasons(seasons);
     if (pe.terrain) {
-      this.terrainPass.draw(cam, this.screenZoom());
+      this.terrainPass.draw(cam, this.screenZoom(), seasons, this.altView);
     }
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -1783,6 +1828,9 @@ export class GPURenderer {
       this.gameSeconds(),
     );
     this.zonePass.draw(cam, this.screenZoom());
+    if (!this.altView) {
+      this.wonderPass.draw(cam, zoom, this.gameSeconds() * 10);
+    }
     this.unitPass.setZoom(this.screenZoom());
     if (pe.fx && !this.altView) this.effects.drawLow(cam, zoom);
     if (pe.unit) this.unitPass.drawGround(cam);
@@ -1796,7 +1844,7 @@ export class GPURenderer {
     if (pe.structure) this.structureLevelPass.draw(cam, zoom);
     // Small-player glow draws after structures so buildings can't hide it.
     this.smallPlayerGlowPass.draw(cam);
-    if (pe.bar) this.barPass.draw(cam, zoom);
+    if (pe.bar) this.barPass.draw(cam, zoom, this.unitPass.along());
     this.updateSelectionBox();
     this.selectionBoxPass.draw(cam, this.frameTick);
     this.moveIndicatorPass.draw(cam, zoom);
@@ -1844,13 +1892,21 @@ export class GPURenderer {
     // Dispose any previous layer passes.
     for (const p of this.mapLayerPasses.values()) p.dispose();
     this.mapLayerPasses.clear();
+    this.paintedFrom.clear();
     this.storedLayers = layers;
     this.storedLayerImages = images;
 
     if (!this.terrainBytesTex) return;
     const gl = this.gl;
+    const earth = earthOf(layers, images);
+    this.terrainPass.paint.setEarth(earth);
 
     for (const layer of layers) {
+      if (earth !== null) {
+        const where = layer.placement === "water" ? "sea" : "land";
+        this.paintedFrom.set(layer.id, where);
+        continue;
+      }
       const image = images.get(layer.id);
       if (!image) {
         console.warn(`[Renderer] Layer image "${layer.id}" not found`);
@@ -1873,11 +1929,38 @@ export class GPURenderer {
   /** Toggle visibility of a single layer (driven by graphics settings). */
   setLayerVisible(layerId: string, visible: boolean): void {
     this.mapLayerPasses.get(layerId)?.setVisible(visible);
+    this.shareOf(layerId).visible = visible;
+    this.paintLayer(layerId);
   }
 
   /** Set the alpha multiplier for a single layer (0–1). */
   setLayerAlpha(layerId: string, alpha: number): void {
     this.mapLayerPasses.get(layerId)?.setAlpha(alpha);
+    this.shareOf(layerId).alpha = alpha;
+    this.paintLayer(layerId);
+  }
+
+  private readonly shares = new Map<
+    string,
+    { visible: boolean; alpha: number }
+  >();
+
+  private shareOf(layerId: string): { visible: boolean; alpha: number } {
+    let share = this.shares.get(layerId);
+    if (share === undefined) {
+      share = { visible: true, alpha: 1 };
+      this.shares.set(layerId, share);
+    }
+    return share;
+  }
+
+  /** The painting shows as much as the layers it was made from would. */
+  private paintLayer(layerId: string): void {
+    const where = this.paintedFrom.get(layerId);
+    if (where === undefined) return;
+    const usual = this.storedLayers.find((l) => l.id === layerId)?.alpha ?? 1;
+    const { visible, alpha } = this.shareOf(layerId);
+    this.terrainPass.paint.setShare(where, visible ? alpha / usual : 0);
   }
 
   /**
@@ -1886,6 +1969,9 @@ export class GPURenderer {
    */
   markLayerTilesDestroyed(layerId: string, tileIndices: number[]): void {
     this.mapLayerPasses.get(layerId)?.markTilesDestroyed(tileIndices);
+    if (this.paintedFrom.get(layerId) === "land") {
+      this.terrainPass.paint.blast(tileIndices);
+    }
   }
 
   /**
@@ -1894,6 +1980,9 @@ export class GPURenderer {
    */
   setLayerDestroyedMask(layerId: string, mask: Uint8Array): void {
     this.mapLayerPasses.get(layerId)?.updateDestroyedMask(mask);
+    if (this.paintedFrom.get(layerId) === "land") {
+      this.terrainPass.paint.setBlasted(mask);
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -1935,6 +2024,7 @@ export class GPURenderer {
     this.rangeCirclePass.dispose();
     this.zonePass.dispose();
     this.worldEventPass.dispose();
+    this.wonderPass.dispose();
     this.regionHighlightPass.dispose();
     this.frontHoverPass.dispose();
     this.coastalWallPass.dispose();
@@ -1975,4 +2065,20 @@ export class GPURenderer {
       this.gl.getExtension("WEBGL_lose_context")?.loseContext();
     }
   }
+}
+
+/** The pictures the Earth is painted from, when these layers are they. */
+function earthOf(
+  layers: readonly MapLayer[],
+  images: ReadonlyMap<string, ImageBitmap>,
+): EarthPictures | null {
+  const of = (placement: MapLayer["placement"]) =>
+    images.get(layers.find((l) => l.placement === placement)?.id ?? "");
+  const land = of("land");
+  const sea = of("water");
+  const altitude = images.get(ALTITUDE);
+  if (land === undefined || sea === undefined || altitude === undefined) {
+    return null;
+  }
+  return { land, sea, altitude };
 }

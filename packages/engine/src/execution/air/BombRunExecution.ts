@@ -21,7 +21,7 @@ import { strikeTarget, strikeTargets } from "../strike/Strike";
 /**
  * Sends every bomber that is ready and in range at an enemy spot. Each takes
  * a building of its own near it, nearest first; those left over bomb the
- * troops on the spot itself. Another continent takes a carrier near it, as
+ * troops on the spot itself. Across an ocean it takes a carrier near it, as
  * for any attack (engine-lib/game/Continents.ts).
  */
 export class BombRunExecution implements Execution {

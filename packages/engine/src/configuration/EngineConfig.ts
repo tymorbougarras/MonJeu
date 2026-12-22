@@ -50,6 +50,11 @@ import {
   doublingThenSteps,
 } from "@sovnation/engine-lib/game/Balance";
 import {
+  BRIDGE_PRICE,
+  BRIDGE_PRICE_MAX,
+  BRIDGE_PRICE_STEP,
+} from "@sovnation/engine-lib/game/BridgeRules";
+import {
   FROZEN_ATTACK_LOSS_MULT,
   FROZEN_ATTACK_SPEED_MULT,
 } from "@sovnation/engine-lib/game/Climate";
@@ -518,6 +523,15 @@ export class EngineConfig extends Config {
         return this.costWrapper(
           (numUnits: number) => Math.min(1_500_000, (numUnits + 1) * 300_000),
           UnitType.CoastalBattery,
+        );
+      case UnitType.MilitaryBridge:
+        return this.costWrapper(
+          (numUnits: number) =>
+            Math.min(
+              BRIDGE_PRICE_MAX,
+              BRIDGE_PRICE + numUnits * BRIDGE_PRICE_STEP,
+            ),
+          UnitType.MilitaryBridge,
         );
       case UnitType.Farm:
         return this.costWrapper(

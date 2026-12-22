@@ -5,7 +5,9 @@
  * depends on GameView and InputHandler, which the viewer doesn't have.
  */
 
-import { CAMERA_MAX_SPEED, CAMERA_SMOOTHING } from "../TransformHandler";
+/** The easing of goTo(), and its limit in tiles a step. */
+const CAMERA_MAX_SPEED = 15;
+const CAMERA_SMOOTHING = 0.03;
 
 /** CSS pixels per tile. */
 const MIN_ZOOM = 0.1;
@@ -49,8 +51,7 @@ export class ReplayCamera {
   }
 
   /**
-   * Move towards the goTo() target, `dtMs` after the last step. Same
-   * easing and speed limit as TransformHandler.goTo.
+   * Move towards the goTo() target, `dtMs` after the last step.
    */
   step(dtMs: number): void {
     const t = this.target;

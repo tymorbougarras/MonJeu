@@ -168,7 +168,7 @@ describe.each(ALL)("nations on %s", (difficulty) => {
     expect(fired).toBe(true);
   });
 
-  test("land on another continent under their carrier", () => {
+  test("land across the sea under their carrier", () => {
     ship(UnitType.AircraftCarrier, 2060, 636);
     expect(play(() => nation.landing !== null)).toBe(true);
     const before = them.numTilesOwned();
@@ -177,8 +177,6 @@ describe.each(ALL)("nations on %s", (difficulty) => {
   });
 
   test("drop troops behind a weaker enemy", () => {
-    // A foothold, so that the rest of the continent is within their rights.
-    land(nation, 2078, 616, 3);
     nation.buildUnit(UnitType.Airport, landOf(nation, 2040, 648), {});
     them.buildUnit(UnitType.City, landOf(them, 2090, 612), {});
     executeTicks(game, 2);

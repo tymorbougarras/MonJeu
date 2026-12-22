@@ -298,6 +298,9 @@ export abstract class AiAttackBehavior {
           return true;
         }
       }
+      for (const far of map.crossings(border)) {
+        if (!map.hasOwner(far)) return true;
+      }
     }
     return false;
   }
@@ -393,7 +396,7 @@ export abstract class AiAttackBehavior {
       return null;
     }
     const ours = this.shoreTiles(this.player);
-    // SovNation: on another continent, only the coast our carriers cover.
+    // SovNation: across an ocean, only the coast our carriers cover.
     const mayLand = landingRule(this.game, this.player);
     const theirs = this.shoreTiles(target).filter(mayLand);
     const closest = closestTwoTiles(this.game, ours, theirs);

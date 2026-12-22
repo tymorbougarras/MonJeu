@@ -66,6 +66,16 @@ MATERIALS = (
     # Ways.ts: the lines painted on the roads, the strip down a highway.
     "line",  # *
     "verge",  # *
+    # The wonders (place_wonders.py), the same the world over.
+    "marble",
+    "clay",
+    "purple",  # of Tyre
+    "deep",  # deep water
+    "jade",
+    "sand",
+    "snow",
+    "iron",
+    "mud",
 )
 SOFT = ("smoke", "soot")
 M = {name: i for i, name in enumerate(MATERIALS)}

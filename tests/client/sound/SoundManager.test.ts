@@ -449,6 +449,21 @@ describe("peace and war", () => {
     expect(currentMusic().play).toHaveBeenCalledTimes(1);
   });
 
+  it("makes way for the music of the end, and lets war wait for it", () => {
+    soundManager.playBackgroundMusic();
+    const piece = currentMusic();
+    eventBus.emit(new PlaySoundEffectEvent("state/victory"));
+    expect(piece.fade).toHaveBeenCalledWith(1, 0, 500);
+    vi.advanceTimersByTime(500);
+    expect(piece.unload).toHaveBeenCalled();
+    war();
+    vi.advanceTimersByTime(20_000);
+    expect(currentMusic().play).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(6_000);
+    expect(isWar(currentMusic())).toBe(true);
+    expect(currentMusic().play).toHaveBeenCalledTimes(1);
+  });
+
   it("changes nothing for a mood it already has", () => {
     soundManager.playBackgroundMusic();
     calm();

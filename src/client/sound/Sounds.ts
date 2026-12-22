@@ -1,6 +1,7 @@
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { GameEvent } from "@sovnation/shared/EventBus";
 import { currentDa } from "../sovnation/Da";
+import { DEFEAT, VICTORY } from "../sovnation/FinaleTimes";
 import { AudioCategory } from "../UserSettings";
 
 /**
@@ -40,6 +41,9 @@ interface Cue {
   every?: number;
   /** Not worth hearing for that long after this one either. */
   under?: string;
+  /** For that many seconds the stage is its own: the field and its places
+   *  draw far back, and no alarm rings. */
+  stage?: number;
 }
 
 const desk: Cue = { channel: "interface" };
@@ -78,6 +82,8 @@ const CUES = {
   "state/game-start": major,
   "state/victory": major,
   "state/defeat": major,
+  "state/victory-scene": { ...major, stage: VICTORY.opens },
+  "state/defeat-scene": { ...major, stage: DEFEAT.opens },
   "state/nation-falls": major,
   "state/person-falls": major,
   "state/great-power": field,
@@ -116,8 +122,25 @@ const CUES = {
   "alert/nuclear-mirv": alarm(5),
   "alert/carrier-near": news(5),
   "alert/blockade": news(5),
+  "alert/bridge": alarm(4),
   "alert/notice": news(6),
   "alert/bad-news": news(6),
+
+  "wonder/eiffel": field,
+  "wonder/colosseum": field,
+  "wonder/basil": field,
+  "wonder/pyramids": field,
+  "wonder/carthage": field,
+  "wonder/djenne": field,
+  "wonder/taj": field,
+  "wonder/wall": field,
+  "wonder/fuji": field,
+  "wonder/sydney": field,
+  "wonder/liberty": field,
+  "wonder/chichen": field,
+  "wonder/christ": field,
+  "wonder/taken": field,
+  "wonder/lost": field,
 
   "globe/rise": field,
   "globe/dive": field,
@@ -177,6 +200,11 @@ const CUES = {
   "build/rubble": minor,
   "build/off": field,
   "build/on": field,
+  "bridge/laid": field,
+  "bridge/open": field,
+  "bridge/shut": field,
+  "bridge/reopen": field,
+  "bridge/broken": field,
 
   "war/omen-strike": minor,
   "war/omen-emp": minor,
@@ -301,6 +329,11 @@ export function cueWears(name: SoundEffect): boolean {
   return (CUES[name] as Cue).wears === true;
 }
 
+/** Milliseconds this cue has the stage for itself, 0 for nearly all. */
+export function cueStage(name: SoundEffect): number {
+  return ((CUES[name] as Cue).stage ?? 0) * 1000;
+}
+
 export function cueWeight(name: SoundEffect): number {
   return (CUES[name] as Cue).weight ?? 1;
 }
@@ -366,6 +399,7 @@ const BEDS = {
   "war/front-breakthrough": { ...front, round: 11 },
   "war/front-siege": { ...front, round: 14 },
   "war/burning": { ...front, round: 12 },
+  "bridge/crossed": { ...front, round: 9.6 },
   "order/march-few": march,
   "order/march-many": march,
 } as const satisfies Record<string, Bed>;

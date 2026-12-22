@@ -6,13 +6,19 @@
  * so the game starts without blocking on layer images.
  */
 
-import { GameMapId, GameMapSize } from "@sovnation/engine-api/game/GameTypes";
+import {
+  GameMapId,
+  GameMapSize,
+  GameMapType,
+} from "@sovnation/engine-api/game/GameTypes";
 import { MapLayer } from "@sovnation/engine-api/game/MapFiles";
 import { TerrainMapData } from "@sovnation/engine-lib/game/TerrainMapLoader";
+import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { GameMapLoader } from "@sovnation/shared/GameMapLoader";
 import { Controller } from "../Controller";
 import { pushMapLayerState } from "../MapLayerSettings";
 import { MapRenderer } from "../render/gl";
+import { ALTITUDE } from "../render/gl/passes/MapPaint";
 import { UserSettings } from "../UserSettings";
 
 export class MapLayerController implements Controller {
@@ -58,6 +64,8 @@ export class MapLayerController implements Controller {
 /**
  * Load the layer images for a map that already has layer definitions.
  * Compact games load the map4x-sized variant, matching the grid they draw on.
+ * The Earth is painted from them (MapPaint.ts), for which that variant is
+ * fine enough, and from its altitude.
  */
 export async function loadLayerImages(
   map: GameMapId,
@@ -66,8 +74,16 @@ export async function loadLayerImages(
   layers: MapLayer[],
 ): Promise<Map<string, ImageBitmap>> {
   const mapFiles = terrainMapFileLoader.getMapData(map);
-  const compact = mapSize === GameMapSize.Compact;
+  const painted = map === GameMapType.World4000;
+  const compact = painted || mapSize === GameMapSize.Compact;
   const images = new Map<string, ImageBitmap>();
+  if (painted) {
+    try {
+      images.set(ALTITUDE, await pictureAt("images/globe/altitude.webp"));
+    } catch (e) {
+      console.warn("[MapLoader] Failed to load the altitude:", e);
+    }
+  }
   await Promise.all(
     layers.map(async (layer) => {
       try {
@@ -80,4 +96,10 @@ export async function loadLayerImages(
     }),
   );
   return images;
+}
+
+async function pictureAt(path: string): Promise<ImageBitmap> {
+  const response = await fetch(assetUrl(path));
+  if (!response.ok) throw new Error(response.statusText);
+  return createImageBitmap(await response.blob());
 }

@@ -147,6 +147,9 @@ export const RESOURCES: Readonly<Record<ResourceType, ResourceInfo>> = {
         area: [
           [478, 165],
           [505, 160],
+          // From El Oued over the south of Tunisia to Tataouine.
+          [508.5, 163],
+          [514.5, 166],
           [515, 170],
           [512, 195],
           [485, 198],
@@ -665,9 +668,14 @@ export function resourceIncome(player: {
 }
 
 /**
- * Whether a structure has levels: all but the defense post and resource
- * sites (a site's region caps how many there are, levels would bypass it).
+ * Whether a structure has levels: all but the defense post, the military
+ * bridge and resource sites (a site's region caps how many there are, levels
+ * would bypass it).
  */
 export function hasLevels(type: UnitType): boolean {
-  return type !== UnitType.DefensePost && !isResourceType(type);
+  return (
+    type !== UnitType.DefensePost &&
+    type !== UnitType.MilitaryBridge &&
+    !isResourceType(type)
+  );
 }

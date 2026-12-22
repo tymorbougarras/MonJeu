@@ -254,15 +254,15 @@ function isBigEnoughForMirv(
 }
 
 function validMirvTargets(game: Game, player: Player): Player[] {
-  return game
-    .players()
-    .filter(
-      (p) =>
-        p !== player &&
-        p.isPlayer() &&
-        p.type() !== PlayerType.Bot &&
-        !player.isOnSameTeam(p),
-    );
+  return game.players().filter(
+    (p) =>
+      p !== player &&
+      p.isPlayer() &&
+      p.type() !== PlayerType.Bot &&
+      !player.isOnSameTeam(p) &&
+      // No missile leaves for a country it has a peace with.
+      !game.wars().atPeace(player, p),
+  );
 }
 
 /**

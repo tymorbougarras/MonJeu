@@ -6,6 +6,7 @@
 import type { PlayerState } from "../../types";
 import type { ArmyTintState } from "../passes/ArmyTint";
 import type { FrontSense } from "./FrontLines";
+import { greatArmy } from "./warHeat";
 
 /** The darkest a cell gets is this many times its country's average
  *  (ArmyField.DARKEST_DENSITY). */
@@ -15,26 +16,57 @@ export class FrontKnowledge implements FrontSense {
   players: ReadonlyMap<number, PlayerState> = new Map();
   armies: ArmyTintState | null = null;
   private readonly attacks = new Map<number, number>();
+  /** Troops of each country, those under way included. */
+  private readonly whole = new Map<number, number>();
   private average = 1;
+  private largest = 1;
+  /** smallID of the player, 0 when nobody plays. */
+  private player = 0;
 
   constructor(readonly ownerAt: (x: number, y: number) => number) {}
 
   /** Once a tick, before the fronts are judged. */
   refresh(): void {
     this.attacks.clear();
+    this.whole.clear();
     let troops = 0;
     let tiles = 0;
-    for (const p of this.players.values()) {
+    for (const [id, p] of this.players) {
       if (!p.isAlive) continue;
       troops += p.troops;
       tiles += p.tilesOwned;
+      let army = p.troops;
       for (const a of p.outgoingAttacks) {
+        army += a.troops;
         if (a.retreating) continue;
         const key = a.attackerID * 65536 + a.targetID;
         this.attacks.set(key, (this.attacks.get(key) ?? 0) + a.troops);
       }
+      this.whole.set(id, army);
     }
     if (tiles > 0) this.average = troops / tiles;
+    this.largest = greatArmy(this.whole.values());
+  }
+
+  setPlayer(smallID: number): void {
+    this.player = smallID;
+  }
+
+  /** The player; nobody once they are out: they watch. */
+  me(): number {
+    return this.whole.has(this.player) ? this.player : 0;
+  }
+
+  home(owner: number): number {
+    return this.players.get(owner)?.troops ?? 0;
+  }
+
+  army(owner: number): number {
+    return this.whole.get(owner) ?? 0;
+  }
+
+  great(): number {
+    return this.largest;
   }
 
   troopsAt(owner: number, x: number, y: number): number {

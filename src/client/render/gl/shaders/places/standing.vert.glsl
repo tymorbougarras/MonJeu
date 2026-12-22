@@ -5,7 +5,7 @@ precision highp usampler2D;
 // What stands on the land: one quad a picture, its foot on the map.
 
 layout(location = 0) in vec2 aPos;
-// Its top left corner (atlas pixels), its picture + 256 * its owner when it is
+// Its top left corner (atlas pixels), its picture + 1024 * its owner when it is
 // out on the water, its style + 64 * its state + 256 if nobody built it +
 // 512 * how far it wanders + 8192 if it only shows now and then
 layout(location = 1) in vec4 aPlace;
@@ -24,6 +24,8 @@ uniform vec2 uSun;
 uniform float uNightAmbient;
 uniform float uAmbient;
 
+#include_season
+
 out vec2 vAt;              // atlas pixels
 flat out vec4 vCell;       // x0 y0 x1 y1 of its frame
 flat out float vOwner;
@@ -33,13 +35,15 @@ flat out float vState;     // Plan.ts: State
 flat out float vShow;
 flat out float vDay;       // 1 day, 0 night
 flat out float vRaise;     // rows of the picture still under the ground
+flat out float vSnow;      // 1 when snow lies there
+flat out float vTurned;    // 1 when its leaves have turned
 out float vRow;
 
 const float PI = 3.14159265;
 
 void main() {
   int name = int(aPlace.z + 0.5);
-  int row = name & 255;
+  int row = name & 1023;
   vec4 cell = texelFetch(uTable, ivec2(0, row), 0);
   vec4 more = texelFetch(uTable, ivec2(1, row), 0);
   int looks = int(aPlace.w + 0.5);
@@ -60,7 +64,7 @@ void main() {
 
   // It flies the colours of whoever holds its land; on nobody's, it is gone.
   ivec2 t = ivec2(floor(foot - vec2(0.0, 0.3)));
-  uint owner = uint(name >> 8);
+  uint owner = uint(name >> 10);
   if (owner == 0u) owner = texelFetch(uTiles, t, 0).r & uint(OWNER_MASK);
   float age = uNow - aLife.z;
   float sunk = aLife.w > 0.0 ? clamp((uNow - aLife.w) / float(SINKS), 0.0, 1.0) : 0.0;
@@ -90,6 +94,9 @@ void main() {
   float grown = clamp(age / (0.35 + cell.w * 0.03), 0.0, 1.0);
   vRaise = floor(max(1.0 - grown, sunk * sunk) * (more.y - more.w * 0.5));
   vOwner = float(owner);
+  float north = northOf(foot.y);
+  vSnow = snowAt(north);
+  vTurned = fract(aLife.x * 0.3819) < turningAt(north) * 0.85 ? 1.0 : 0.0;
   vSeed = aLife.x;
 
   float level = clamp((uAmbient - uNightAmbient) / (1.0 - uNightAmbient), 0.0, 1.0);

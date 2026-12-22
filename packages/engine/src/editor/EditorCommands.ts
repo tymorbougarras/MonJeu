@@ -115,6 +115,9 @@ export function applyEditorCommand(
       if (command.unit === UnitType.Port && !game.isShore(command.tile)) {
         throw new Error(`a port needs a shore tile, ${command.tile} is not`);
       }
+      if (command.unit === UnitType.MilitaryBridge) {
+        throw new Error("a bridge joins two banks, it has no single tile");
+      }
       if (game.config().isUnitDisabled(command.unit)) {
         throw new Error(`${command.unit} is disabled in this game`);
       }
