@@ -167,4 +167,10 @@ export interface PlayerInfluence {
   own: OwnInfluence[];
   /** People only: what they ordered lately, which raises the next price. */
   uses: InfluenceTick[];
+  /**
+   * People only: gold to add to theirs on the screens of the others, so that
+   * a purse that empties, or fills up again, the very second something
+   * happens tells nobody who paid. It goes back to 0 little by little.
+   */
+  veil: number;
 }

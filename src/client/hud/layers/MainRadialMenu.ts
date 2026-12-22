@@ -15,6 +15,7 @@ import {
 import { TransformHandler } from "../../TransformHandler";
 import { UIState } from "../../UIState";
 import { GameView, PlayerView } from "../../view";
+import { influenceDesk } from "../Influence";
 import { giftRefusal, showRefusal } from "../Refusal";
 import { PlayerActionHandler } from "./PlayerActionHandler";
 import { emptyPlayerActions, PlayerPanel } from "./PlayerPanel";
@@ -38,6 +39,8 @@ export class MainRadialMenu implements Controller {
    */
   private menuRequest: object | null = null;
   private pendingDonations = new Set<object>();
+  /** What the engine allowed where the wheel is open. */
+  private lastActions: PlayerActions | null = null;
 
   getTickIntervalMs() {
     return 500;
@@ -59,6 +62,14 @@ export class MainRadialMenu implements Controller {
 
   init() {
     this.radialMenu.init();
+    // The engine says what an Influence costs a moment after the ring asked,
+    // and in a pause no tick reads it again.
+    influenceDesk(this.game).listen(() => {
+      const myPlayer = this.game.myPlayer();
+      if (!this.radialMenu.isMenuVisible() || myPlayer === null) return;
+      if (this.clickedTile === null || this.lastActions === null) return;
+      this.read(myPlayer, this.lastActions, this.clickedTile);
+    });
     this.eventBus.on(CloseViewEvent, () => {
       this.menuRequest = null;
       this.pendingDonations.clear();
@@ -102,6 +113,7 @@ export class MainRadialMenu implements Controller {
     }
     const clickedTile = this.game.ref(worldCoords.x, worldCoords.y);
     this.clickedTile = clickedTile;
+    this.lastActions = null;
 
     // Spectators (replay, dead, pre-spawn): skip the action radial and open
     // the read-only PlayerPanel directly when right-clicking on a player.
@@ -192,6 +204,7 @@ export class MainRadialMenu implements Controller {
 
   /** What the wheel shows of `tile`, from what the engine allows there. */
   private read(myPlayer: PlayerView, actions: PlayerActions, tile: TileRef) {
+    this.lastActions = actions;
     const owner = this.game.owner(tile);
     const reach = Math.round(
       BUILDING_REACH_PX / Math.max(0.1, this.transformHandler.scale),

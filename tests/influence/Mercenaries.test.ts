@@ -179,3 +179,27 @@ test("whoever strikes at them meets all of them, man for man", () => {
   expect(army()!.incomingAttacks()).toHaveLength(0);
   expect(army()!.numTilesOwned()).toBeGreaterThan(90);
 });
+
+test("their landing takes a foothold, not a small country", async () => {
+  w = await world(
+    [
+      ["author", Human, 40],
+      ["prey", Human, 18],
+      ["other", Human, 60],
+    ],
+    { alive: true, troops: 200_000 },
+  );
+  [author, prey, other] = w.players;
+  for (const tile of [...prey.tiles()]) {
+    if (Math.abs(w.game.y(tile) - 100) > 8) other.conquer(tile);
+  }
+  w.run(5);
+  const before = prey.numTilesOwned();
+  expect(before).toBe(18 * 17);
+  w.order(author, "mercenaries", { on: prey, tile: at(40, 100) });
+  while (army() === undefined) w.run(1);
+  expect(before - prey.numTilesOwned()).toBeLessThanOrEqual(before * 0.1);
+  // Behind it they fight like anyone else, against all its soldiers.
+  w.run(20);
+  expect(prey.isAlive()).toBe(true);
+});

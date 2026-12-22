@@ -74,8 +74,9 @@ export function openBridgehead(game: Game, owner: Player, tile: TileRef): void {
 
 /**
  * Troops of `owner` land at `dst`, on `target`'s land: they seize the ground
- * within `radius` at once, `hold` (a share) of them digs in there, so the
- * foothold stands while the others attack from its edge.
+ * within `radius` at once, `most` tiles of it, the closest ones; `hold` (a
+ * share) of them digs in there, so the foothold stands while the others
+ * attack from its edge.
  */
 export function seizeZone(
   game: Game,
@@ -85,9 +86,10 @@ export function seizeZone(
   troops: number,
   radius: number,
   hold: number,
+  most = Infinity,
 ): void {
   if (game.owner(dst) !== owner) owner.conquer(dst);
-  const zone: TileRef[] = [dst];
+  const ground: TileRef[] = [];
   const x0 = game.x(dst);
   const y0 = game.y(dst);
   for (let dy = -radius; dy <= radius; dy++) {
@@ -98,11 +100,16 @@ export function seizeZone(
       if (!game.isValidCoord(x, y)) continue;
       const t = game.ref(x, y);
       if (!game.isLand(t) || game.isImpassable(t)) continue;
-      if (game.owner(t) !== target) continue;
-      owner.conquer(t);
-      zone.push(t);
+      if (game.owner(t) === target) ground.push(t);
     }
   }
+  if (ground.length >= most) {
+    const far = (t: TileRef) => game.euclideanDistSquared(dst, t);
+    ground.sort((a, b) => far(a) - far(b) || a - b);
+    ground.length = Math.max(0, Math.floor(most) - 1);
+  }
+  for (const t of ground) owner.conquer(t);
+  const zone = [dst, ...ground];
   if (target.isPlayer()) openBridgehead(game, owner, dst);
   const staying = Math.floor(troops * hold);
   returnTroopsAt(game, owner, dst, staying, true);

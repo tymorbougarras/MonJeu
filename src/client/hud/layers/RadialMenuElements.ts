@@ -728,10 +728,12 @@ function influenceItem(p: WheelParams, other: PlayerView): WheelItem[] {
 
 function influenceRing(p: WheelParams, other: PlayerView): WheelItem[] {
   const items: WheelItem[] = [];
-  // Only where there is land to take back.
+  // Only where there is land to take back, and from this very country.
   const rising = influenceOf(p, other, "guerrilla");
   const lost = influenceDesk(p.game).read(orderHere(p, other, "guerrilla"));
-  if (lost !== null && lost.size > 0) items.push(rising);
+  if (lost !== null && lost.size > 0 && lost.target === other.smallID()) {
+    items.push(rising);
+  }
   for (const kind of [
     "bounty",
     "mercenaries",

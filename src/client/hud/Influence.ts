@@ -50,9 +50,19 @@ interface Answer {
 function placeKey(o: InfluenceOrder): string {
   return `${o.kind}|${o.target}|${o.tile}|${o.gold}`;
 }
+/** Apart when no place is asked about: a spot's answer isn't the bar's. */
 function countryKey(o: InfluenceOrder): string {
-  return `${o.kind}|${o.target}`;
+  return `${o.kind}|${o.target}|${o.tile === null}`;
 }
+
+/** An order sent that the engine has not carried out yet. */
+interface SentOrder {
+  kind: InfluenceKind;
+  price: number;
+  tick: number;
+}
+/** An order is carried out within this many ticks, but in a pause. */
+const SENT_TICKS = 10;
 
 /** Asks the engine what orders would do, one question at a time. */
 export class InfluenceDesk {
@@ -62,6 +72,9 @@ export class InfluenceDesk {
   private pending = new Map<string, InfluenceOrder>();
   private asking = false;
   private listeners = new Set<() => void>();
+  /** One is being given: a second click must not give it twice. */
+  giving = false;
+  private sent: SentOrder[] = [];
 
   constructor(private readonly game: GameView) {}
 
@@ -96,6 +109,20 @@ export class InfluenceDesk {
       console.warn("Failed to aim an influence", error);
       return null;
     }
+  }
+
+  noteSent(kind: InfluenceKind, price: number): void {
+    this.sent.push({ kind, price, tick: this.game.ticks() });
+  }
+
+  /**
+   * What was ordered and hasn't happened yet: in a pause the engine still
+   * answers as if none of it had been.
+   */
+  waiting(): readonly SentOrder[] {
+    const now = this.game.ticks();
+    this.sent = this.sent.filter((s) => now - s.tick < SENT_TICKS);
+    return this.sent;
   }
 
   private keep(order: InfluenceOrder, aim: InfluenceAim | undefined) {
@@ -335,6 +362,15 @@ function countryAt(
   return other;
 }
 
+/**
+ * A country's card or the ranking already said whom the order in hand is on:
+ * a click on another one changes that, the button gives the order.
+ */
+export function movesTarget(ui: UIState, target: PlayerID): boolean {
+  const aimedAt = ui.influenceTarget ?? null;
+  return aimedAt !== null && aimedAt !== target;
+}
+
 /** What a click on `tile` would do with `kind` armed. */
 export function readInfluence(
   ctx: OrderContext,
@@ -347,6 +383,14 @@ export function readInfluence(
     const country = countryAt(ctx, tile);
     if ("key" in country) return { refusal: country };
     target = country.id();
+    if (movesTarget(ui, target)) {
+      const params = { name: country.displayName() };
+      return {
+        refusal: null,
+        title: { key: "influence_instead", params },
+        detail: null,
+      };
+    }
   }
   const order = influenceOrder(me, ui, kind, target, tile);
   const aim = influenceDesk(game).read(order);
@@ -397,7 +441,8 @@ export function aimDetail(
       // The share of its land to take for the whole sum.
       const target = game.playerBySmallID(aim.target);
       const land = target.isPlayer() ? target.numTilesOwned() : aim.size;
-      params.percent = Math.ceil((100 * aim.size) / Math.max(1, land));
+      const percent = Math.ceil((100 * aim.size) / Math.max(1, land));
+      params.percent = Math.min(100, percent);
       break;
     }
     default:
@@ -425,13 +470,50 @@ export async function giveInfluence(
   ctx: OrderContext,
   order: InfluenceOrder,
 ): Promise<boolean> {
+  const desk = influenceDesk(ctx.game);
+  if (desk.giving) return false;
+  desk.giving = true;
+  try {
+    return await give(ctx, order, desk);
+  } finally {
+    desk.giving = false;
+  }
+}
+
+/** Why `aim` can't be ordered after what already waits to be done. */
+function waitingRefusal(
+  me: PlayerView,
+  aim: InfluenceAim,
+  waiting: readonly SentOrder[],
+): Refusal | null {
+  // Its price, and whether it can be at all, depend on the first one.
+  if (aim.kind !== "bounty" && waiting.some((s) => s.kind === aim.kind)) {
+    return { key: "inf_waiting" };
+  }
+  let spent = 0;
+  for (const { price } of waiting) spent += price;
+  const missing = BigInt(aim.price + spent) - me.gold();
+  if (missing <= 0n) return null;
+  return { key: "gold", params: { missing: renderNumber(missing) } };
+}
+
+async function give(
+  ctx: OrderContext,
+  order: InfluenceOrder,
+  desk: InfluenceDesk,
+): Promise<boolean> {
   const { game, me, ui, eventBus } = ctx;
-  const aim = await influenceDesk(game).ask(order);
+  const aim = await desk.ask(order);
   if (aim === null) return false;
-  if (aim.block !== null) {
-    showRefusal(influenceRefusal(game, me, aim));
+  const refusal =
+    aim.block !== null
+      ? influenceRefusal(game, me, aim)
+      : waitingRefusal(me, aim, desk.waiting());
+  if (refusal !== null) {
+    showRefusal(refusal);
     return false;
   }
+  desk.noteSent(order.kind, aim.price);
   eventBus.emit(new SendInfluenceIntentEvent({ type: "influence", ...order }));
   const name = nameOf(game, aim.target);
   showToast(
@@ -440,8 +522,11 @@ export async function giveInfluence(
     3200,
   );
   // Another one may have been picked while the engine was asked.
+  // Its list closes with it: left open with nothing in hand, the next digits
+  // and clicks would do something else than they did a moment before.
   if (ui.strikeArmed === order.kind) {
     armOrder(ui, null);
+    ui.buildCategory = null;
     eventBus.emit(new BuildBarChangedEvent());
   }
   return true;

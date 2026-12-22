@@ -203,12 +203,35 @@ export function orderInfluence(
 ): InfluenceAim {
   const { aim, ask, aimed } = resolve(mg, author, order, free);
   if (aim.block !== null || ask === null || aimed === null) return aim;
-  const paid = free ? 0 : Number(author.removeGold(BigInt(aim.price)));
+  const paid = free ? 0 : takeGold(mg, author, aim.price);
   rulesOf(order.kind).begin(ask, aimed, paid);
   if (order.kind !== "bounty" && !free) {
     mg.influences().noteUse(author.smallID(), order.kind, mg.ticks());
   }
   return aim;
+}
+
+/**
+ * `gold` of a person's leaves for an influence. Their purse says so at once
+ * on their own screen, and little by little on the others'.
+ */
+export function takeGold(mg: Game, author: Player, gold: number): number {
+  const paid = Number(author.removeGold(BigInt(gold)));
+  veil(mg, author, paid);
+  return paid;
+}
+
+/** Their own gold back: no income, so nothing a rival's table would show. */
+export function refund(mg: Game, author: Player, gold: number): void {
+  if (gold <= 0) return;
+  author.setGold(author.gold() + BigInt(gold));
+  veil(mg, author, -gold);
+}
+
+function veil(mg: Game, author: Player, gold: number): void {
+  if (author.type() === PlayerType.Human) {
+    mg.influences().veil(author.smallID(), gold);
+  }
 }
 
 /** Its author pays no longer: only mercenaries can be sent away. */

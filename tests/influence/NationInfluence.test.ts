@@ -5,6 +5,7 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import type { InfluenceKind } from "@sovnation/engine-api/game/Influences";
 import { MERCENARY_NOTICE_TICKS } from "@sovnation/engine-lib/game/InfluenceRules";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { ArmyExecution } from "@sovnation/engine/execution/ArmyExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import {
@@ -14,6 +15,7 @@ import {
   NationInfluence,
 } from "@sovnation/engine/execution/nation/NationInfluence";
 import type { NationStance } from "@sovnation/engine/execution/nation/NationStance";
+import { NationStrikeBehavior } from "@sovnation/engine/execution/nation/NationStrikeBehavior";
 import type { Player } from "@sovnation/engine/game/Game";
 import { world, World } from "./InfluenceSetup";
 
@@ -205,4 +207,52 @@ test("it marches on mercenaries who land on its ground", async () => {
   expect(sent.mock.calls.flat().some((e) => e instanceof ArmyExecution)).toBe(
     true,
   );
+});
+
+test("mercenaries are for who can pay a minute of them", async () => {
+  await start(Difficulty.Impossible);
+  const { price } = w.aim(us, "mercenaries", { on: them, tile: at(82, 100) });
+  const hires = (gold: number) => {
+    const { kinds } = rounds(300, (n) => {
+      us.setGold(BigInt(gold));
+      n.act(null);
+    });
+    return kinds.has("mercenaries");
+  };
+  expect(hires(Math.floor(price * 1.5))).toBe(false);
+  expect(hires(price * 10)).toBe(true);
+});
+
+test("it sends its mercenaries away before its last coin", async () => {
+  await start(Difficulty.Medium, Nation, true);
+  w.run(5);
+  w.order(us, "mercenaries", { on: them, tile: at(82, 100) });
+  w.run(MERCENARY_NOTICE_TICKS + 10);
+  mind().defend();
+  w.run(1);
+  expect(running(them)).toHaveLength(1);
+  us.setGold(5_000n);
+  mind().defend();
+  w.run(1);
+  expect(running(them)).toHaveLength(0);
+  expect(Number(us.gold())).toBeGreaterThan(0);
+});
+
+test("without oil under an embargo, it plans no bombing and no landing", async () => {
+  await start(Difficulty.Impossible);
+  us.buildUnit(UnitType.Port, at(40, 50), {}, true);
+  w.order(them, "embargo", { on: us });
+  const strikes = new NationStrikeBehavior(
+    new PseudoRandom(3),
+    w.game,
+    us,
+    null,
+    () => true,
+  );
+  const bombers = vi.spyOn(us, "units");
+  const looked = () =>
+    bombers.mock.calls.some(([type]) => type === UnitType.Bomber);
+  strikes["bomb"]({} as never);
+  strikes["land"]({} as never);
+  expect(looked()).toBe(false);
 });
