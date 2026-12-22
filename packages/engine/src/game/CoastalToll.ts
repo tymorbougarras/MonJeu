@@ -154,7 +154,9 @@ export function underCoastalGuns(
 ): boolean {
   const x = game.x(tile);
   const y = game.y(tile);
-  for (const zone of tollWaters(game).zones) {
+  const waters = tollWaters(game);
+  if (margin === 0 && !mayBeTolled(waters, x, y)) return false;
+  for (const zone of waters.zones) {
     const dx = x - zone.x;
     const dy = y - zone.y;
     const reach = zone.r + margin;

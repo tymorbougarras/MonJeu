@@ -94,3 +94,43 @@ export function roadsteadOff(
   }
   return best ?? nearestWater(mg, px, py, component, radius * 2) ?? port;
 }
+
+const CLEAR_STEP = 8;
+const CLEAR_MAX = 160;
+
+/**
+ * The closest open water around `from` that `barred` does not refuse, looked
+ * for on wider and wider squares; null when there is none.
+ */
+export function waterClearOf(
+  mg: Game,
+  from: TileRef,
+  component: number | null,
+  barred: (tile: TileRef) => boolean,
+): TileRef | null {
+  const fx = mg.x(from);
+  const fy = mg.y(from);
+  for (let r = 0; r <= CLEAR_MAX; r += CLEAR_STEP) {
+    let best: TileRef | null = null;
+    let bestD = Infinity;
+    for (let dy = -r; dy <= r; dy += CLEAR_STEP) {
+      const edge = Math.abs(dy) === r;
+      const step = edge || r === 0 ? CLEAR_STEP : 2 * r;
+      for (let dx = -r; dx <= r; dx += step) {
+        if (!mg.isValidCoord(fx + dx, fy + dy)) continue;
+        const d = dx * dx + dy * dy;
+        if (d >= bestD) continue;
+        const tile = mg.ref(fx + dx, fy + dy);
+        if (!mg.isWater(tile) || mg.isShoreline(tile)) continue;
+        if (component !== null && !mg.hasWaterComponent(tile, component)) {
+          continue;
+        }
+        if (barred(tile)) continue;
+        best = tile;
+        bestD = d;
+      }
+    }
+    if (best !== null) return best;
+  }
+  return null;
+}

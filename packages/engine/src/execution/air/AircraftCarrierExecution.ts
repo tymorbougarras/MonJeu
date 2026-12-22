@@ -22,6 +22,7 @@ import {
 } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { findMinimumBy } from "@sovnation/engine-lib/Util";
 import { z } from "zod";
+import { underCoastalGuns } from "../../game/CoastalToll";
 import {
   Execution,
   Game,
@@ -387,14 +388,24 @@ export class AircraftCarrierExecution implements Execution {
   private nearestRoadstead(carrier: Unit): TileRef | null {
     const component = this.mg.getWaterComponent(carrier.tile());
     if (component === null) return null;
-    const port = findMinimumBy(
-      carrier.owner().units(UnitType.Port),
-      (p) => this.mg.euclideanDistSquared(p.tile(), carrier.tile()),
-      (p) =>
-        p.isActive() &&
-        !p.isUnderConstruction() &&
-        this.mg.hasWaterComponent(p.tile(), component),
-    );
+    const owner = carrier.owner();
+    const ports = owner
+      .units(UnitType.Port)
+      .filter(
+        (p) =>
+          p.isActive() &&
+          !p.isUnderConstruction() &&
+          this.mg.hasWaterComponent(p.tile(), component),
+      );
+    const distance = (p: Unit) =>
+      this.mg.euclideanDistSquared(p.tile(), carrier.tile());
+    // Off a port that enemy batteries can't reach, if there is one.
+    const port =
+      findMinimumBy(
+        ports,
+        distance,
+        (p) => !underCoastalGuns(this.mg, owner, p.tile(), ROADSTEAD_RADIUS),
+      ) ?? findMinimumBy(ports, distance);
     return port === null
       ? null
       : roadsteadOff(this.mg, port.tile(), component, ROADSTEAD_RADIUS);

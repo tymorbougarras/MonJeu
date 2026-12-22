@@ -373,16 +373,6 @@ export class WaterPathFinder implements SteppingPathFinder<TileRef> {
     this.stepper.invalidate();
   }
 
-  /**
-   * SovNation: the tile it was on `steps` steps ago along its route (or where
-   * that route began), or null when it has not sailed any.
-   */
-  behind(steps: number): TileRef | null {
-    const { path, pathIndex } = this.stepper.getState();
-    if (path === null || pathIndex < 2) return null;
-    return path[Math.max(0, pathIndex - 1 - steps)];
-  }
-
   /** Stagger and traversal progress, for game snapshots. */
   getState() {
     return {
