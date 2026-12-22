@@ -9,6 +9,7 @@ import { RESOURCE_TYPES } from "@sovnation/engine-lib/game/Resources";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
+import { BorderGarrisonExecution } from "@sovnation/engine/execution/BorderGarrisonExecution";
 import { NationModernBehavior } from "@sovnation/engine/execution/nation/NationModernBehavior";
 import { wantedResourceSite } from "@sovnation/engine/execution/nation/NationResources";
 import { NationStructureBehavior } from "@sovnation/engine/execution/nation/NationStructureBehavior";
@@ -117,6 +118,71 @@ describe("NationModernBehavior", () => {
     }
     expect(spread).toBeGreaterThan(0);
     expect(marched).toBeGreaterThan(0);
+  });
+
+  /** Half its army stands inside its land: the guard walks it to the border. */
+  async function onItsWayToTheBorder(difficulty: Difficulty, attack = 0) {
+    await start(difficulty, "big_plains");
+    own(nation, 0, 100, 0, 200);
+    own(enemy, 100, 200, 0, 200);
+    nation.addTroops(500_000);
+    enemy.addTroops(500_000);
+    executeTicks(game, 12);
+    if (attack > 0) {
+      game.addExecution(
+        new AttackExecution(attack, nation, enemy.id(), null, true),
+      );
+      for (let i = 0; i < 400 && nation.outgoingAttacks().length === 0; i++) {
+        executeTicks(game, 1);
+      }
+      expect(nation.outgoingAttacks().length).toBeGreaterThan(0);
+    }
+    const field = armyField(game)!;
+    const f = field.field(nation);
+    let half = 0;
+    for (const [cell, troops] of [...f.rest]) {
+      f.rest.set(cell, troops / 2);
+      half += troops / 2;
+    }
+    f.rest.set(field.cellOf(game.ref(10, 100)), half);
+    const walks = (kind: OrderKind) =>
+      orders(nation).some((x) => x.kind === kind);
+    for (let i = 0; i < 60 && !walks(OrderKind.Line); i++) {
+      executeTicks(game, 1);
+    }
+    expect(walks(OrderKind.Line)).toBe(true);
+    return walks;
+  }
+
+  test("Medium brings its mass to the front it attacks, whatever walks to its borders", async () => {
+    const walks = await onItsWayToTheBorder(Difficulty.Medium, 100_000);
+    expect(nation.outgoingAttacks().length).toBeGreaterThan(0);
+    new NationModernBehavior(new PseudoRandom(1), game, nation).act();
+    executeTicks(game, 2);
+    expect(walks(OrderKind.Move)).toBe(true);
+  });
+
+  test("Easy spreads its army while a part of it walks to its borders, not while a column gathers", async () => {
+    const walks = await onItsWayToTheBorder(Difficulty.Easy);
+    const behavior = new NationModernBehavior(
+      new PseudoRandom(1),
+      game,
+      nation,
+    );
+    const spreads = (acts: number) => {
+      const add = vi.spyOn(game, "addExecution");
+      for (let i = 0; i < acts; i++) behavior.act();
+      const n = add.mock.calls.filter(
+        ([e]) => e instanceof BorderGarrisonExecution,
+      ).length;
+      add.mockRestore();
+      return n;
+    };
+    expect(spreads(60)).toBeGreaterThan(0);
+    const front = game.ref(99, 100);
+    armyField(game)!.reinforce(nation, front, enemy.smallID(), 50_000, true);
+    expect(walks(OrderKind.Reinforce)).toBe(true);
+    expect(spreads(60)).toBe(0);
   });
 
   test("Medium masses its army on the weakest stretch of a weak neighbour", async () => {

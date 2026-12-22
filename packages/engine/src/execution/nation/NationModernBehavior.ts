@@ -130,27 +130,28 @@ export class NationModernBehavior {
   private maybeSendArmy(t: Tuning): void {
     const field = armyField(this.game);
     if (field === null) return;
-    const mine = field.field(this.player);
+    const { orders } = field.field(this.player);
+    // Only the marches (G) count: what lines its borders by itself, or
+    // gathers for an attack, holds none of them back.
+    const marching = orders.filter((o) => o.kind === OrderKind.Move);
+    if (marching.length >= t.maxArmies) return;
 
     // Defend first: bring mass to the biggest incoming attack, whatever the
     // army is walking to its borders in the meantime.
     const attacker = this.biggestAttacker();
-    if (attacker !== null) {
-      const marching = mine.orders.filter((o) => o.kind === OrderKind.Move);
-      if (marching.length >= t.maxArmies) return;
-      if (this.random.chance(t.defendOdds)) {
-        this.march(attacker, false, t.defendShare);
-        return;
-      }
+    if (attacker !== null && this.random.chance(t.defendOdds)) {
+      this.march(attacker, false, t.defendShare);
+      return;
     }
 
-    if (mine.orders.length >= t.maxArmies) return;
     const troops = Math.floor(this.player.troops() * t.armyShare);
     if (troops < 500) return;
+    // H would call on the troops a column gathering for an attack needs.
+    const gathering = orders.some((o) => o.kind === OrderKind.Reinforce);
 
     // Easy: only the borders, now and then.
     if (t.massOdds === 0 && !t.offensiveArmies && t.spreadOdds > 0) {
-      if (mine.orders.length === 0 && this.random.chance(t.spreadOdds)) {
+      if (!gathering && this.random.chance(t.spreadOdds)) {
         this.game.addExecution(
           new BorderGarrisonExecution(this.player, troops),
         );
@@ -177,7 +178,7 @@ export class NationModernBehavior {
     }
     if (enemy === null) {
       // Quiet: thicken the borders from time to time.
-      if (this.random.chance(t.spreadOdds)) {
+      if (!gathering && this.random.chance(t.spreadOdds)) {
         this.game.addExecution(
           new BorderGarrisonExecution(this.player, troops),
         );
