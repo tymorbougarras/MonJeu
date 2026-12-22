@@ -1795,7 +1795,8 @@ export class ClientGameRunner {
   }
 
   private autoUpgradeEvent(event: AutoUpgradeEvent) {
-    if (!this.isActive) {
+    // From space no building shows: none is upgraded blindly.
+    if (!this.isActive || this.renderer.transformHandler.onGlobe()) {
       return;
     }
 
