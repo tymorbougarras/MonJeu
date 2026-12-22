@@ -120,9 +120,12 @@ bool parts(ivec2 t) {
 }
 
 vec4 flood(ivec2 q, vec2 at) {
-  float much = smoothAt(at, FLOOD) + (cloud(at / 3.3) - 0.5) * 0.6 - 0.45;
-  if (much <= 0.0) return vec4(0.0);
   bool river = (groundAt(ivec2(at)) & LAND) == 0u;
+  // The water finds its own way: no edge of it runs straight, whatever the
+  // cells. Three cells at the most (Soil.ts, STRAYS).
+  vec2 to = river ? at : at + (vec2(cloud(at / 7.0 + 11.0), cloud(at / 7.0 + 71.0)) - 0.5) * 9.0;
+  float much = smoothAt(to, FLOOD) + (cloud(at / 3.3) - 0.5) * 0.6 - 0.45;
+  if (much <= 0.0) return vec4(0.0);
   if (!river && much < 0.09 && uPixel < 0.75) {
     // The silt along its edge, seen from near only, with gaps: it must never
     // be taken for a border, so there is none where the river is one.

@@ -27,6 +27,8 @@ export enum Laid {
 /** Side of a square, cells of the climate, and tiles. */
 export const SQUARE = 16;
 export const SQUARE_TILES = SQUARE * CLIMATE_CELL;
+/** How far the edge of what lies on a cell may wander from it, cells. */
+const STRAYS = 3;
 /** A cell's byte: what lies there, and whether it goes or has settled. */
 const KIND = 0x07;
 export const GOING = 0x08;
@@ -222,15 +224,15 @@ export class Soil {
     c[3] = Math.max(c[3], y + 1);
   }
 
-  /** A cell is seen a little past its own square, which its neighbours
-   *  soften: the squares it touches are held as well. */
+  /** A cell is seen a little past its own square, as edges wander: the
+   *  squares near it are held as well. */
   private count(cell: number, what: Laid, by: number): void {
     const x = cell % this.climate.width;
     const y = (cell - x) / this.climate.width;
-    const left = Math.max(0, Math.floor((x - 1) / SQUARE));
-    const right = Math.min(this.across - 1, Math.floor((x + 1) / SQUARE));
-    const top = Math.max(0, Math.floor((y - 1) / SQUARE));
-    const bottom = Math.min(this.down - 1, Math.floor((y + 1) / SQUARE));
+    const left = Math.max(0, Math.floor((x - STRAYS) / SQUARE));
+    const right = Math.min(this.across - 1, Math.floor((x + STRAYS) / SQUARE));
+    const top = Math.max(0, Math.floor((y - STRAYS) / SQUARE));
+    const bottom = Math.min(this.down - 1, Math.floor((y + STRAYS) / SQUARE));
     for (let row = top; row <= bottom; row++) {
       for (let col = left; col <= right; col++) {
         const n = row * this.across + col;
