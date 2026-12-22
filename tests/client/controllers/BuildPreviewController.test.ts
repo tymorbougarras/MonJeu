@@ -1,5 +1,6 @@
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import { coastalBatteryRange } from "@sovnation/engine-lib/game/CoastalBattery";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { describe, expect, test, vi } from "vitest";
 import {
@@ -260,6 +261,22 @@ describe("BuildPreviewController confirm with the pointer off the map", () => {
       expect(c.ghostUnit.buildableUnit.canUpgrade).toBe(7);
     },
   );
+
+  test("upgrading a coastal battery shows the coast its next level defends", () => {
+    const { controller } = makeController(3, 4);
+    const c = controller as any;
+    c.game.unit = () => ({ tile: () => 21, level: () => 1 });
+    const range = (canUpgrade: number | false) => {
+      Object.assign(c.ghostUnit.buildableUnit, {
+        type: UnitType.CoastalBattery,
+        canUpgrade,
+        cost: 1n,
+      });
+      return c.buildGhostPreviewData(43, "none").rangeRadius;
+    };
+    expect(range(false)).toBe(coastalBatteryRange(1));
+    expect(range(7)).toBe(coastalBatteryRange(2));
+  });
 
   test("a click on an invalid held preview keeps the tool and queues no build", () => {
     const { controller, emitted } = makeController(3, 4);

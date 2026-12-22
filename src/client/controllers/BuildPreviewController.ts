@@ -2116,13 +2116,16 @@ export class BuildPreviewController implements Controller {
   private resolveGhostRangeLevel(
     buildableUnit: BuildableUnit,
   ): number | undefined {
-    if (buildableUnit.type !== UnitType.SAMLauncher) return undefined;
+    const { type } = buildableUnit;
+    if (type !== UnitType.SAMLauncher && type !== UnitType.CoastalBattery) {
+      return undefined;
+    }
     if (buildableUnit.canUpgrade !== false) {
       const existing = this.game.unit(buildableUnit.canUpgrade);
       if (existing) {
         return existing.level() + 1;
       } else {
-        console.warn("Failed to find existing SAMLauncher for upgrade");
+        console.warn(`Failed to find existing ${type} for upgrade`);
       }
     }
     return 1;
