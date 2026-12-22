@@ -3043,7 +3043,7 @@
     "tab_attention_desc": "Fait clignoter le titre et l'icône de l'onglet quand la partie commence ou qu'il vous reste à choisir votre départ, si l'onglet est en arrière-plan.",
     "tab_attention_label": "Faire clignoter l'onglet au début de la partie",
     "tab_crowd_control": "Crowd Control",
-    "build_keys_rule": "Deux chiffres suffisent pour construire : le menu, puis la ligne. Par exemple 1 puis 1 pour une ville. Les deux mêmes à nouveau en achètent une de plus, et Échap ferme tout.",
+    "build_keys_rule": "Deux chiffres suffisent pour construire : le menu, puis la ligne. Par exemple {menu} puis {line} pour une ville. Les deux mêmes à nouveau en achètent une de plus, et Échap ferme tout.",
     "operations": "Opérations",
     "operations_desc": "Ouvre la liste des attaques coordonnées, des avions et de la flotte."
   },

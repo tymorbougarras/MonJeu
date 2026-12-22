@@ -1148,11 +1148,11 @@ describe("InputHandler AutoUpgrade", () => {
       window.dispatchEvent(new KeyboardEvent("keyup", { code }));
 
     // SovNation: a digit opens a category, a second one picks inside it.
-    test("Numpad1 opens the economy, then Numpad1 picks the City", () => {
+    test("Numpad1 opens the economy, then Numpad2 picks the City", () => {
       press("Numpad1");
       expect(inputHandler["uiState"].buildCategory).toBe(0);
       expect(inputHandler["uiState"].ghostStructure).toBeNull();
-      press("Numpad1");
+      press("Numpad2");
       expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.City);
     });
 
@@ -1183,11 +1183,11 @@ describe("InputHandler AutoUpgrade", () => {
     test("the same two digits again buy one more, up to what the gold allows", () => {
       inputHandler.setBulkLimit(() => 3);
       press("Digit1");
-      press("Digit1");
+      press("Digit2");
       expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.City);
       const again = () => {
         press("Digit1");
-        press("Digit1");
+        press("Digit2");
         return inputHandler["uiState"].upgradeMultiplier;
       };
       expect(again()).toBe(2);
@@ -1202,7 +1202,9 @@ describe("InputHandler AutoUpgrade", () => {
       expect(inputHandler["uiState"].buildCategory).toBe(1);
       expect(inputHandler["uiState"].ghostStructure).toBeNull();
       press("Digit2");
-      expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.SAMLauncher);
+      expect(inputHandler["uiState"].ghostStructure).toBe(
+        UnitType.CoastalBattery,
+      );
     });
 
     test("one Esc puts the unit down and closes the menu", () => {
@@ -1222,9 +1224,9 @@ describe("InputHandler AutoUpgrade", () => {
       });
       expect(types).toEqual([
         UnitType.Warship,
+        UnitType.Bomber,
         UnitType.Submarine,
         UnitType.AircraftCarrier,
-        UnitType.Bomber,
       ]);
       press("Digit3");
       press("Digit5");
@@ -1342,7 +1344,7 @@ describe("InputHandler AutoUpgrade", () => {
       press("Numpad1");
       press("Numpad1");
 
-      expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.City);
+      expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.Farm);
     });
 
     test("sets the preview ghost for a spectator", () => {
@@ -1351,7 +1353,7 @@ describe("InputHandler AutoUpgrade", () => {
       press("Numpad1");
       press("Numpad1");
 
-      expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.City);
+      expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.Farm);
     });
 
     test("does not set ghost structure during the spawn phase", () => {
@@ -1388,7 +1390,7 @@ describe("InputHandler AutoUpgrade", () => {
     test("the digits drive the bar even when a build action is bound to one", () => {
       window.dispatchEvent(new KeyboardEvent("keyup", { code: "Digit1" }));
       window.dispatchEvent(new KeyboardEvent("keyup", { code: "Digit1" }));
-      expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.City);
+      expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.Farm);
     });
   });
 
