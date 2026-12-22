@@ -65,6 +65,7 @@ const basePlayer: PlayerState = {
   outgoingEmojis: [],
   continents: 63,
   landing: null,
+  diplomacy: null,
 };
 
 const playerAlternatives: { [K in keyof PlayerFields]: PlayerFields[K] } = {
@@ -119,6 +120,11 @@ const playerAlternatives: { [K in keyof PlayerFields]: PlayerFields[K] } = {
   ],
   continents: undefined,
   landing: { tile: 4242, phase: "boats", until: 9000 },
+  diplomacy: {
+    wars: [3, 12],
+    peaces: [{ with: 5, until: 9400 }],
+    offers: [{ from: 3, until: 7300 }],
+  },
 };
 
 const baseUnit: UnitState = {

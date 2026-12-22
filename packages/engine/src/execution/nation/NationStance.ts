@@ -339,6 +339,8 @@ export class NationStance {
       this.wars.delete(id);
       const other = this.game.playerBySmallID(id);
       if (!other.isPlayer() || !other.isAlive()) continue;
+      // A peace is no lesson: both chose to stop.
+      if (this.game.wars().atPeace(this.player, other as Player)) continue;
       const ledger = this.game.conquests();
       const me = this.player.smallID();
       const gained = ledger.totalTaken(id, me) - war.takenAtStart;

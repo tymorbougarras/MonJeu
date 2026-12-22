@@ -107,6 +107,7 @@ export class CoastalStrikeExecution implements Execution {
     this.victim = victim;
     this.fireAt = ticks + SALVO_NOTICE_TICKS;
     resentStrike(victim, this.attacker);
+    mg.wars().hostile(this.attacker, victim, ticks);
     mg.displayMessage(
       "events_display.salvo_incoming",
       MessageType.NAVAL_INVASION_INBOUND,
@@ -214,6 +215,8 @@ export class CoastalStrikeExecution implements Execution {
 
   private report(): void {
     if (this.victim === null) return;
+    // A peace took its missiles out of the sky: nothing to report.
+    if (this.mg.wars().atPeace(this.attacker, this.victim)) return;
     const params = {
       stopped: this.toll.stopped,
       broken: this.toll.broken,

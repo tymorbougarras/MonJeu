@@ -1,11 +1,7 @@
-import {
-  MessageType,
-  PlayerID,
-  UnitType,
-} from "@sovnation/engine-api/game/GameTypes";
-import { wouldNukeBreakAlliance } from "@sovnation/engine-lib/execution/NukeAlliance";
+import { MessageType, PlayerID } from "@sovnation/engine-api/game/GameTypes";
 import { zPlayerRef, zRef } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
+import { cancelNukesBetween } from "../../game/CancelNukes";
 import { AllianceRequest, Execution, Game, Player } from "../../game/Game";
 import { execSnapshotType } from "../../snapshot/ExecutionSnapshot";
 import type {
@@ -53,7 +49,7 @@ export class AllianceRequestExecution implements Execution {
         recipient.updateRelation(this.requestor, 100);
 
         // Cancel incoming nukes between players
-        this.cancelNukesBetweenAlliedPlayers(recipient);
+        this.cancelNukes(recipient);
       } else {
         this.req = this.requestor.createAllianceRequest(recipient);
       }
@@ -85,67 +81,8 @@ export class AllianceRequestExecution implements Execution {
     return false;
   }
 
-  cancelNukesBetweenAlliedPlayers(recipient: Player): void {
-    const neutralized = new Map<Player, number>();
-    const cancelledWarheadLaunchers = new Set<Player>();
-
-    const players = [this.requestor, recipient];
-
-    for (const launcher of players) {
-      const other = launcher === this.requestor ? recipient : this.requestor;
-
-      for (const unit of launcher.units([
-        UnitType.AtomBomb,
-        UnitType.HydrogenBomb,
-        UnitType.MIRV,
-        UnitType.MIRVWarhead,
-      ])) {
-        if (!unit.isActive() || unit.reachedTarget()) continue;
-
-        const targetTile = unit.targetTile();
-
-        if (unit.type() === UnitType.MIRV) {
-          // Compare against the captured target player at launch rather than
-          // the tile's current owner, so tile ownership changes mid-flight
-          // (e.g. from third-party conquest or fallout) don't skip cancellation
-          // while the MIRV continues seeking the newly allied player's tiles.
-          const target =
-            unit.targetPlayer() ??
-            (targetTile ? this.mg.owner(targetTile) : null);
-          if (target !== other) continue;
-        } else if (unit.type() === UnitType.MIRVWarhead) {
-          if (!targetTile || this.mg.owner(targetTile) !== other) continue;
-        } else {
-          if (!targetTile) continue;
-          const magnitude = this.mg.config().nukeMagnitudes(unit.type());
-          if (
-            !wouldNukeBreakAlliance({
-              game: this.mg,
-              targetTile,
-              magnitude,
-              allySmallIds: new Set([other.smallID()]),
-              threshold: this.mg
-                .config()
-                .nukeAllianceBreakThreshold(unit.type()),
-            })
-          ) {
-            continue;
-          }
-        }
-
-        unit.delete(false);
-        if (unit.type() === UnitType.MIRVWarhead) {
-          cancelledWarheadLaunchers.add(launcher);
-        } else {
-          neutralized.set(launcher, (neutralized.get(launcher) ?? 0) + 1);
-        }
-      }
-    }
-
-    for (const launcher of cancelledWarheadLaunchers) {
-      neutralized.set(launcher, (neutralized.get(launcher) ?? 0) + 1);
-    }
-
+  private cancelNukes(recipient: Player): void {
+    const neutralized = cancelNukesBetween(this.mg, this.requestor, recipient);
     for (const [launcher, count] of neutralized) {
       const other = launcher === this.requestor ? recipient : this.requestor;
 

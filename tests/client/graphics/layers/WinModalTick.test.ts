@@ -540,6 +540,8 @@ describe("WinModal title and stats", () => {
       id: () => "me",
       gold: () => 300_000n,
       totalUnitLevels: () => 0,
+      // Two countries at once were on it.
+      diplomacy: () => ({ wars: state.alive ? [4, 9] : [], peaces: [] }),
     };
     const rival = {
       ...player(500),
@@ -580,6 +582,7 @@ describe("WinModal title and stats", () => {
     const debrief = modal!.querySelector("[data-death-debrief]")!;
     expect(debrief.textContent).toContain("win_modal.conquered_by");
     expect(debrief.textContent).toContain("win_modal.tip_truce");
+    expect(debrief.textContent).toContain("win_modal.tip_peace");
     expect(debrief.textContent).toContain("win_modal.tip_gold");
     expect(debrief.querySelectorAll("li")).toHaveLength(3);
     expect(modal!.textContent).toContain("win_modal.play_again");

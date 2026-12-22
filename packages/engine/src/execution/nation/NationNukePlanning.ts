@@ -89,7 +89,11 @@ export function enemyLandBlastCoverage(
       if (!game.isValidCoord(cx + dx, cy + dy)) continue;
       // Water, fallout and unowned land have no player owner
       const owner = game.owner(game.ref(cx + dx, cy + dy));
-      if (owner.isPlayer() && !player.isFriendly(owner, true)) {
+      if (
+        owner.isPlayer() &&
+        !player.isFriendly(owner, true) &&
+        !player.isPeacefulWith(owner)
+      ) {
         enemyLand += weight;
       }
     }
@@ -120,9 +124,17 @@ export function circleTiles(
   return tiles;
 }
 
-/** Whether player's nukes keep off owner's land: its own, and allies' (even AFK ones), as hitting them breaks the alliance. */
+/**
+ * Whether player's nukes keep off owner's land: its own, allies' (even AFK
+ * ones), as hitting them breaks the alliance, and that of a country it made
+ * peace with, as the launch would be refused.
+ */
 export function sparesLandOf(player: Player, owner: Player): boolean {
-  return owner === player || player.isAlliedWith(owner);
+  return (
+    owner === player ||
+    player.isAlliedWith(owner) ||
+    (player.isPeacefulWith(owner) && !player.isFriendly(owner))
+  );
 }
 
 /**

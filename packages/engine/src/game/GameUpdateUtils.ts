@@ -63,6 +63,7 @@ export function diffPlayerUpdate(
     prev.betrayals === next.betrayals &&
     prev.continents === next.continents &&
     prev.landing === next.landing &&
+    prev.diplomacy === next.diplomacy &&
     prev.lastDeleteUnitTick === next.lastDeleteUnitTick &&
     prev.isLobbyCreator === next.isLobbyCreator &&
     prev.playable === next.playable &&
@@ -136,6 +137,7 @@ export function diffPlayerUpdate(
   setIfDifferent("playable", prev.playable === next.playable);
   setIfDifferent("continents", prev.continents === next.continents);
   setIfDifferent("landing", prev.landing === next.landing);
+  setIfDifferent("diplomacy", prev.diplomacy === next.diplomacy);
   setIfDifferent("allies", numberArrayEqual(prev.allies, next.allies));
   setIfDifferent("targets", numberArrayEqual(prev.targets, next.targets));
   setIfDifferent(

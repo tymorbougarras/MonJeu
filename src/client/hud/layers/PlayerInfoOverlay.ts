@@ -48,6 +48,7 @@ import { UserSettings } from "../../UserSettings";
 import {
   formatKeyForDisplay,
   getTranslatedPlayerTeamLabel,
+  renderClock,
   renderDuration,
   renderPercent,
   translateText,
@@ -1507,6 +1508,9 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
 
     // One tag says where they stand with me; a nation says its mood.
     const stance = isMe ? null : this.nationStance(player);
+    const peaceLeft = Math.ceil(
+      ((me?.peaceUntil(player) ?? 0) - this.game.ticks()) / 10,
+    );
     let tag: TemplateResult | string = "";
     if (isMe) {
       tag = html`<span class="sov-hc-tag is-me"
@@ -1521,6 +1525,17 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
         ><of-icon name="alliance" size="12"></of-icon>${translateText(
           "unit_info.ally",
         )}${left ? html` · ${left}` : ""}</span
+      >`;
+    } else if (peaceLeft > 0) {
+      tag = html`<span class="sov-hc-tag is-good"
+        ><of-icon name="peace" size="12"></of-icon>${translateText(
+          "unit_info.at_peace",
+        )}
+        · ${renderClock(peaceLeft)}</span
+      >`;
+    } else if (me?.isAtWarWith(player)) {
+      tag = html`<span class="sov-hc-tag is-bad"
+        >${translateText("unit_info.at_war")}</span
       >`;
     } else if (stance !== null) {
       tag = html`<span class="sov-hc-tag ${MOOD_TONE[stance.mood]}"
@@ -1604,8 +1619,14 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
         </div>
         ${
           stance
-            ? html`<div class="sov-hc-mood ${MOOD_TONE[stance.mood]}">
-                ${translateText(`sovnation.stance.why_${stance.mood}`)}
+            ? html`<div
+                class="sov-hc-mood ${peaceLeft > 0 ? "is-good" : MOOD_TONE[stance.mood]}"
+              >
+                ${translateText(
+                  peaceLeft > 0
+                    ? "sovnation.stance.why_peace"
+                    : `sovnation.stance.why_${stance.mood}`,
+                )}
               </div>`
             : ""
         }

@@ -134,7 +134,7 @@ export abstract class AiAttackBehavior {
       .incomingAttacks()
       .filter(
         (attack) =>
-          !this.player.isFriendly(attack.attacker()) &&
+          !this.player.isPeacefulWith(attack.attacker()) &&
           !this.ignoresAttacksFrom(attack.attacker()),
       );
     let largestAttack = 0;

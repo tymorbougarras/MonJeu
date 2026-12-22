@@ -17,6 +17,7 @@ import { canLandOn } from "@sovnation/engine-lib/game/Continents";
 import { isResourceType } from "@sovnation/engine-lib/game/Resources";
 import { spawnImmunityBlocksAttack } from "@sovnation/engine-lib/game/SpawnImmunity";
 import {
+  renderClock,
   renderDuration,
   showToast,
   type ToastAction,
@@ -74,6 +75,18 @@ export function truceRefusal(game: GameView): Refusal | null {
     : null;
 }
 
+/** The peace I signed with `other`, while it holds. */
+export function peaceRefusal(
+  game: GameView,
+  me: PlayerView,
+  other: PlayerView,
+): Refusal | null {
+  const left = Math.ceil((me.peaceUntil(other) - game.ticks()) / 10);
+  return left > 0
+    ? { key: "at_peace", params: { time: renderClock(left) } }
+    : null;
+}
+
 /** Seconds until one of my silos can fire again, or null with none built. */
 export function siloWait(game: GameView, me: PlayerView): number | null {
   const reload = game.config().SiloCooldown();
@@ -113,10 +126,13 @@ export function buildRefusal(
   }
   if (BOMBS.includes(type)) {
     if (game.owner(tile) === me) return { key: "own_land_bomb" };
-    if (type === UnitType.MIRV && !game.hasOwner(tile)) {
-      return { key: "mirv_target" };
+    const owner = game.owner(tile);
+    if (!owner.isPlayer()) {
+      return { key: type === UnitType.MIRV ? "mirv_target" : "bomb_target" };
     }
-    return { key: "bomb_target" };
+    return (
+      peaceRefusal(game, me, owner as PlayerView) ?? { key: "bomb_target" }
+    );
   }
   if (type === UnitType.Bomber) {
     return me
@@ -175,7 +191,8 @@ export function attackRefusal(
   if (owner === me) return null;
   if (owner.isPlayer()) {
     if (me.isFriendly(owner as PlayerView)) return { key: "ally" };
-    const waiting = truceRefusal(game);
+    const waiting =
+      peaceRefusal(game, me, owner as PlayerView) ?? truceRefusal(game);
     if (waiting !== null) return waiting;
   }
   if (me.troops() < 10) return { key: "no_troops" };
@@ -223,6 +240,8 @@ export function planAirlift(
   if (owner.isPlayer() && owner !== me) {
     const other = owner as PlayerView;
     if (me.isFriendly(other)) return { key: "ally" };
+    const peace = peaceRefusal(game, me, other);
+    if (peace !== null) return peace;
     if (spawnImmunityBlocksAttack(me, other, game)) {
       return truceRefusal(game) ?? { key: "airlift_far" };
     }

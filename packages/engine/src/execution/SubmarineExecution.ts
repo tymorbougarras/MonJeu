@@ -456,7 +456,7 @@ export function isSubmarineSpotted(
     (u) =>
       u.isActive() &&
       u.owner() !== owner &&
-      !u.owner().isFriendly(owner) &&
+      !u.owner().isPeacefulWith(owner) &&
       !u.isUnderConstruction(),
   );
 }

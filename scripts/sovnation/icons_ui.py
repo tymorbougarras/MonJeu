@@ -68,6 +68,7 @@ ICONS = {
     "mountains": "mountains",
     "nation": "bank",
     "pause": "pause",
+    "peace": "peace",
     "play": "play",
     "player": "user",
     "ranking": "ranking",
@@ -83,7 +84,9 @@ ICONS = {
     "team": "users",
     "trade-ship": "boat",
     "traitor": "heart-break",
+    "trash": "trash",
     "tribe": "tent",
+    "upgrade": "arrow-fat-lines-up",
     "warning": "warning",
 }
 
