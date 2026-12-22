@@ -1,0 +1,268 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { EffectsDirector } from "../../../../../src/client/render/gl/effects/EffectsDirector";
+import type { FrontSense } from "../../../../../src/client/render/gl/effects/FrontLines";
+import {
+  BlastKind,
+  type Blast,
+} from "../../../../../src/client/render/gl/passes/BlastPass";
+import type { Particle } from "../../../../../src/client/render/gl/passes/ParticlePass";
+import {
+  Ending,
+  fallen,
+  Wrecks,
+  type Wreck,
+} from "../../../../../src/client/render/gl/units/Wrecks";
+import type { DeadUnitFx } from "../../../../../src/client/render/types";
+
+const W = 1000;
+const nobody: FrontSense = {
+  ownerAt: () => 0,
+  troopsAt: () => 0,
+  attack: () => 0,
+  usual: () => 1,
+  tilesOf: () => 0,
+};
+
+interface Scorch {
+  x: number;
+  y: number;
+  reach: number;
+  quiet: number;
+  spread: number;
+}
+
+class Stage {
+  particles: Particle[] = [];
+  blasts: Blast[] = [];
+  wrecks: Wreck[] = [];
+  scorched: Scorch[] = [];
+  readonly director: EffectsDirector;
+
+  constructor() {
+    let n = 0;
+    this.director = new EffectsDirector(
+      {
+        emit: (p) => this.particles.push(p),
+        add: (b) => this.blasts.push(b),
+        flash: () => {},
+        cancel: () => {},
+        wreck: (w) => this.wrecks.push(w),
+        scorch: (x, y, reach, quiet, spread) =>
+          this.scorched.push({ x, y, reach, quiet, spread }),
+      },
+      W,
+      () => [0.8, 0.2, 0.2],
+      nobody,
+      () => (n = (n * 16807 + 11) % 2147483647) / 2147483647,
+    );
+    this.look(4);
+  }
+
+  look(zoom: number, x = 500, y = 500, half = 120): void {
+    this.director.setView(
+      { minX: x - half, minY: y - half, maxX: x + half, maxY: y + half },
+      zoom,
+    );
+  }
+
+  dies(unitType: string, more: Partial<DeadUnitFx> = {}, x = 500, y = 500) {
+    this.director.deaths([
+      {
+        unitType,
+        pos: y * W + x,
+        reachedTarget: false,
+        ownerSmallID: 1,
+        heading: 0,
+        ...more,
+      },
+    ]);
+  }
+
+  kinds(kind: BlastKind): Blast[] {
+    return this.blasts.filter((b) => b.kind === kind);
+  }
+
+  /** Seconds until the last of it is gone. */
+  get lasts(): number {
+    return Math.max(
+      ...[...this.particles, ...this.blasts].map(
+        (p) => (p.delay ?? 0) + p.life,
+      ),
+    );
+  }
+}
+
+describe("what the map shows of an event", () => {
+  let stage: Stage;
+  beforeEach(() => {
+    stage = new Stage();
+  });
+
+  it("draws nothing for what happens off screen", () => {
+    stage.dies("Warship", { fell: true }, 40, 40);
+    stage.dies("Atom Bomb", { reachedTarget: true }, 40, 40);
+    expect(stage.blasts).toHaveLength(0);
+    expect(stage.particles).toHaveLength(0);
+  });
+
+  it("gives each bomb its own explosion, the bigger the longer", () => {
+    const lasts = ["Atom Bomb", "Hydrogen Bomb"].map((type) => {
+      const s = new Stage();
+      s.dies(type, { reachedTarget: true });
+      return s.lasts;
+    });
+    expect(lasts[1]).toBeGreaterThan(lasts[0] * 1.3);
+
+    stage.dies("Atom Bomb", { reachedTarget: true });
+    expect(stage.kinds(BlastKind.Dome).length).toBeGreaterThan(0);
+    expect(stage.kinds(BlastKind.Cloud)).toHaveLength(0);
+    const h = new Stage();
+    h.dies("Hydrogen Bomb", { reachedTarget: true });
+    expect(h.kinds(BlastKind.Cloud).length).toBeGreaterThan(0);
+    expect(h.kinds(BlastKind.Dome)).toHaveLength(0);
+    const m = new Stage();
+    m.dies("MIRV Warhead", { reachedTarget: true });
+    expect(m.kinds(BlastKind.Lance).length).toBeGreaterThan(0);
+  });
+
+  it("lets the ground burn only once the fire gets there", () => {
+    stage.dies("Hydrogen Bomb", { reachedTarget: true });
+    const [fire] = stage.scorched;
+    expect(fire).toMatchObject({ x: 500.5, y: 500.5 });
+    expect(fire.quiet).toBeGreaterThan(0.3);
+    expect(fire.spread).toBeGreaterThan(1);
+  });
+
+  it("sinks each ship its own way, the carrier longest of all", () => {
+    stage.dies("Aircraft Carrier", { fell: true });
+    stage.dies("Warship", { fell: true });
+    stage.dies("Submarine", { fell: true });
+    const [carrier, warship, sub] = [
+      "Aircraft Carrier",
+      "Warship",
+      "Submarine",
+    ].map((type) => stage.wrecks.find((w) => w.type === type)!);
+    expect(carrier.ending).toBe(Ending.Breaks);
+    expect(warship.ending).toBe(Ending.Sinks);
+    expect(carrier.seconds).toBeGreaterThan(warship.seconds * 1.5);
+    expect(warship.seconds).toBeGreaterThan(sub.seconds);
+  });
+
+  it("drops many canopies, none of them huge", () => {
+    stage.dies("Transport Plane", { reachedTarget: true, fell: false });
+    const canopies = stage.kinds(BlastKind.Canopy);
+    expect(canopies.length).toBeGreaterThan(20);
+    for (const c of canopies) {
+      expect(c.size).toBeGreaterThan(1.5);
+      expect(c.size).toBeLessThan(2.6);
+    }
+    expect(stage.wrecks[0].ending).toBe(Ending.Leaves);
+  });
+
+  it("rings a drop from afar without touching the canopies", () => {
+    stage.dies("Transport Plane", { reachedTarget: true, fell: false });
+    const [ring] = stage.kinds(BlastKind.Beacon);
+    const clear = ring.size * ring.angle!;
+    for (const c of stage.kinds(BlastKind.Canopy)) {
+      expect(Math.hypot(c.x - ring.x, c.y - ring.y)).toBeLessThan(clear);
+    }
+  });
+
+  it("rings one place once, whatever the number of planes", () => {
+    const plane = { reachedTarget: true, fell: false };
+    stage.dies("Transport Plane", plane);
+    stage.dies("Transport Plane", plane, 510, 496);
+    expect(stage.kinds(BlastKind.Beacon)).toHaveLength(1);
+    stage.dies("Transport Plane", plane, 590, 420);
+    expect(stage.kinds(BlastKind.Beacon)).toHaveLength(2);
+  });
+
+  it("asks a weak PC for far fewer particles", () => {
+    const poor = new Stage();
+    poor.director.setAllowance(0.25);
+    for (const s of [stage, poor]) s.dies("Aircraft Carrier", { fell: true });
+    expect(poor.particles.length).toBeLessThan(stage.particles.length * 0.45);
+  });
+
+  it("only ever asks for finite places, sizes and times", () => {
+    const types = [
+      "Atom Bomb",
+      "Hydrogen Bomb",
+      "MIRV",
+      "MIRV Warhead",
+      "Cruise Missile",
+      "SAM Missile",
+      "Shell",
+      "Aircraft Carrier",
+      "Warship",
+      "Submarine",
+      "Transport",
+      "Trade Ship",
+      "Transport Plane",
+      "Cargo Plane",
+      "Fighter Jet",
+      "Bomber",
+      "Train",
+      "City",
+      "Missile Silo",
+    ];
+    for (const type of types) {
+      for (const reachedTarget of [true, false]) {
+        for (const fell of [true, false]) {
+          for (const overLand of [true, false]) {
+            stage.dies(type, { reachedTarget, fell, overLand, heading: 1.2 });
+          }
+        }
+      }
+    }
+    const made = [...stage.particles, ...stage.blasts];
+    expect(made.length).toBeGreaterThan(1000);
+    const wrong = made.filter(
+      (it) =>
+        !(it.life > 0 && it.size > 0) ||
+        Object.values(it)
+          .flat()
+          .some((v) => typeof v === "number" && !Number.isFinite(v)),
+    );
+    expect(wrong).toEqual([]);
+  });
+});
+
+describe("units on their way out", () => {
+  const wreck: Wreck = {
+    type: "Bomber",
+    ending: Ending.Falls,
+    owner: 3,
+    x: 10,
+    y: 20,
+    heading: 0,
+    seconds: 2,
+    way: 12,
+  };
+
+  it("shows a wreck for its time, then forgets it", () => {
+    let now = 0;
+    const wrecks = new Wrecks(() => now);
+    wrecks.add({ ...wreck, delay: 1 });
+    expect(wrecks.views()).toHaveLength(0);
+    now = 2;
+    expect(wrecks.views()[0]).toMatchObject({ owner: 3, gone: 128 });
+    now = 3.1;
+    expect(wrecks.views()).toHaveLength(0);
+    expect(wrecks.size).toBe(0);
+  });
+
+  it("slows a falling plane down, not one that leaves", () => {
+    const half = fallen(wreck, 0.5).x - wreck.x;
+    expect(half).toBeGreaterThan(8);
+    expect(fallen(wreck, 1).x).toBeCloseTo(22);
+    const leaves = fallen({ ...wreck, ending: Ending.Leaves }, 0.5);
+    expect(leaves.x - wreck.x).toBeCloseTo(6);
+  });
+
+  it("never keeps more than it can draw", () => {
+    const wrecks = new Wrecks(() => 0);
+    for (let i = 0; i < 500; i++) wrecks.add(wreck);
+    expect(wrecks.size).toBeLessThanOrEqual(60);
+  });
+});

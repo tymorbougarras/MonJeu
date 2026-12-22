@@ -108,7 +108,7 @@ describe("key G: absorption", () => {
     expect(chargeShare(500)).toBe(1);
   });
 
-  test("the longer G is held, the more troops come, the nearest first", () => {
+  test("the longer G is held, the more troops come", () => {
     order(70, 70, "grab");
     run(11);
     const total = field.field(me).total();
@@ -117,8 +117,9 @@ describe("key G: absorption", () => {
     const half = carried(held()) / field.field(me).total();
     expect(half).toBeGreaterThan(0.48);
     expect(half).toBeLessThan(0.54);
-    // They do come: most of them already stand around the cursor.
-    expect(near(70, 70, 2)).toBeGreaterThan(total * 0.35);
+    // They do come: most of them already stand around the cursor, the last
+    // ones called are on their way.
+    expect(near(70, 70, 2)).toBeGreaterThan(total * 0.3);
     // Below a full charge the borders keep a thin guard.
     run(35);
     const f = field.field(me);
@@ -131,6 +132,25 @@ describe("key G: absorption", () => {
     expect(f.total()).toBeCloseTo(me.troops(), 0);
   });
 
+  test("they march: a walk one can watch, and no crawl", () => {
+    const f = field.field(me);
+    const total = f.total();
+    f.orders = [];
+    f.rest.clear();
+    f.rest.set(cellAt(30, 30), total);
+    order(30, 30, "grab");
+    run(50);
+    order(110, 110, "aim");
+    // 80 tiles away: on the road after a second and a half, there in four.
+    run(15);
+    const share = carried(held());
+    const home = f.total() - share;
+    expect(near(30, 30, 2)).toBeLessThan(home + share * 0.05);
+    expect(near(110, 110, 2)).toBeLessThan(share * 0.05);
+    run(25);
+    expect(near(110, 110, 3)).toBeGreaterThan(share * 0.95);
+  });
+
   test("the troops nearest the cursor answer first", () => {
     const f = field.field(me);
     const total = f.total();
@@ -140,7 +160,11 @@ describe("key G: absorption", () => {
     f.rest.set(cellAt(110, 110), total / 2);
     order(44, 44, "grab");
     run(30);
-    expect(near(110, 110, 0)).toBeGreaterThan(total * 0.49);
+    const gone = (x: number, y: number) =>
+      total / 2 - (f.rest.get(cellAt(x, y)) ?? 0);
+    expect(gone(40, 40)).toBeGreaterThan(gone(110, 110) * 3);
+    // But the others hear the call too.
+    expect(gone(110, 110)).toBeGreaterThan(total * 0.01);
     expect(carried(held())).toBeGreaterThan(total * 0.25);
   });
 
@@ -328,6 +352,18 @@ describe("key G: absorption", () => {
     expect(last.flow.length % 4).toBe(0);
     expect(last.flow.length).toBeGreaterThan(0);
     expect(last.cells.length).toBeGreaterThan(0);
+    // Which ones left their place, and how dark those who stay are there.
+    const called = seen.flatMap((u) => u.called.filter((_, i) => i % 2 === 1));
+    const sum = called.reduce((x, y) => x + y, 0);
+    expect(sum / last.held!.troops).toBeCloseTo(1, 1);
+    const left = new Map<number, number>();
+    for (let i = 0; i < last.left.length; i += 2) {
+      left.set(last.left[i], last.left[i + 1]);
+    }
+    for (const c of held()!.carried.keys()) expect(left.has(c)).toBe(true);
+    const shade = new Map<number, number>();
+    for (const u of seen) u.cells.forEach((c, i) => shade.set(c, u.values[i]));
+    expect(left.get(cellAt(70, 70))).toBeLessThan(shade.get(cellAt(70, 70))!);
     // Over the enemy: who it would attack, and what stands there.
     order(140, 70, "aim");
     tick();

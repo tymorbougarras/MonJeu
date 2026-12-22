@@ -9,6 +9,8 @@
  * Texel (RGBA16UI): R = owner A, G = prevA << 8 | nextA,
  *                   B = owner B, A = prevB << 8 | nextB.
  */
+import { ArmyMarch, type Gathering, type March } from "./ArmyMarch";
+
 export class ArmyTintState {
   readonly cw: number;
   readonly ch: number;
@@ -37,25 +39,25 @@ export class ArmyTintState {
   /** My cells that changed at the last tick of a G. */
   private fastCells = new Set<number>();
   /**
-   * Where my troops on the move head, per cell, for the running pixels:
-   * eased from tick to tick, so the current swells and dies down.
+   * Where my troops on the move head, per cell, for the soldiers seen
+   * walking there: eased from tick to tick.
    */
-  private flow = new Map<number, Flow>();
-  private flowTick = -1;
-  /** RGBA8: R, G the direction (128 = none), B how many run. */
-  private flowData: Uint8Array | null = null;
-  /** Bumped whenever the flow changes. */
-  flowVersion = 0;
+  private roads = new Map<number, March>();
+  private roadsTick = -1;
+  /** Those soldiers. */
+  readonly march: ArmyMarch;
+  private marchClock = 0;
   /** Cells to send again, when not all of them (applyPull). */
   private dirty: Rect | null = null;
   /** Every cell is to be sent again. */
   private dirtyAll = true;
-  private flowDirty: Rect | null = null;
   private impacts: Impact[] = [];
-  /** The pool of troops under the cursor (tiles), eased (see pool()). */
-  private poolNow = { x: 0, y: 0, r: 0, s: 0 };
-  private poolTo = { x: 0, y: 0, r: 0, s: 0 };
-  private poolAt = 0;
+  /** What G does with my troops, null once they are let loose. */
+  private to: Gathering | null = null;
+  /** My darkness, all troops counted, in the cells G's troops are in. */
+  private whole = new Map<number, number>();
+  /** My cells where G's soldiers just became a shade again: it rises slowly. */
+  private rising = new Map<number, { from: number; to: number; at: number }>();
 
   private stepTick = -1;
   private stepTicks = 5;
@@ -78,6 +80,7 @@ export class ArmyTintState {
     this.prevB = new Uint8Array(n);
     this.nextB = new Uint8Array(n);
     this.texelData = new Uint16Array(n * 4);
+    this.march = new ArmyMarch(this.cw, cell);
   }
 
   /** A field step: the darkness of the (owner, cell) pairs that changed. */
@@ -107,13 +110,43 @@ export class ArmyTintState {
       else if (this.ownerB[c] === this.mine) this.prevB[c] = kept[i + 1];
     }
     for (let i = 0; i < cells.length; i++) {
-      this.put(cells[i], owners[i], values[i]);
+      const r = owners[i] === this.mine ? this.rising.get(cells[i]) : undefined;
+      if (r === undefined) this.put(cells[i], owners[i], values[i]);
+      else r.to = values[i];
+    }
+    for (const [c, r] of this.rising) {
+      const k = (tick + stepTicks - r.at) / RISE_TICKS;
+      if (k >= 1) this.rising.delete(c);
+      this.put(
+        c,
+        this.mine,
+        r.to <= r.from || k >= 1
+          ? r.to
+          : Math.round(r.from + (r.to - r.from) * k),
+      );
     }
     for (let c = 0; c < this.ownerA.length; c++) this.texel(c);
     this.dirtyAll = true;
     this.stepTick = tick;
     this.stepTicks = Math.max(1, stepTicks);
     this.version++;
+  }
+
+  /** How dark (0..255) `owner`'s army is around a tile: the darkest of its
+   *  cell and the four next to it. */
+  darknessAround(owner: number, x: number, y: number): number {
+    const cx = (x / this.cell) | 0;
+    const cy = (y / this.cell) | 0;
+    let most = 0;
+    for (const [dx, dy] of AROUND) {
+      const nx = cx + dx;
+      const ny = cy + dy;
+      if (nx < 0 || ny < 0 || nx >= this.cw || ny >= this.ch) continue;
+      const c = ny * this.cw + nx;
+      if (this.ownerA[c] === owner) most = Math.max(most, this.nextA[c]);
+      else if (this.ownerB[c] === owner) most = Math.max(most, this.nextB[c]);
+    }
+    return most;
   }
 
   /** Sets what `o` has in cell `c`, in its slot or a free one. */
@@ -138,6 +171,11 @@ export class ArmyTintState {
     }
   }
 
+  private nextOf(c: number, o: number): number {
+    if (this.ownerA[c] === o) return this.nextA[c];
+    return this.ownerB[c] === o ? this.nextB[c] : 0;
+  }
+
   private texel(c: number): void {
     if (this.prevA[c] === 0 && this.nextA[c] === 0) this.ownerA[c] = 0;
     if (this.prevB[c] === 0 && this.nextB[c] === 0) this.ownerB[c] = 0;
@@ -152,7 +190,9 @@ export class ArmyTintState {
   /**
    * A tick of the troops a G moves (the engine's ArmyPullUpdate): what
    * changed in `owner`'s army, and where its troops head ([cell, dx, dy,
-   * density] each).
+   * density] each, dx and dy as long as they walk fast). `left`: [cell,
+   * darkness] of those that stay where G takes troops from or has them now:
+   * mine on the move are seen as soldiers, not as a shade.
    */
   applyPull(
     tick: number,
@@ -162,6 +202,7 @@ export class ArmyTintState {
     flow: readonly number[],
     done: boolean,
     nowMs: number,
+    left: readonly number[] = [],
   ): void {
     if (owner !== this.mine || owner === 0) {
       // Somebody else's: it joins the field step under way.
@@ -195,15 +236,46 @@ export class ArmyTintState {
       for (const c of this.fastCells) settle(c, 1);
       this.fastCells.clear();
     }
-    for (let i = 0; i < cells.length; i++) {
-      const c = cells[i];
-      this.put(c, owner, values[i]);
+    const show = (c: number, v: number) => {
+      this.put(c, owner, v);
       this.fastCells.add(c);
       this.touch(c);
+    };
+    // Where they were, all is shown again, unless they are still there.
+    const before = this.whole;
+    const now = new Map<number, number>();
+    for (let i = 0; i + 1 < left.length; i += 2) {
+      const c = left[i];
+      now.set(c, before.get(c) ?? this.nextOf(c, owner));
     }
+    this.whole = now;
+    const seen = new Map<number, number>();
+    for (const [c, v] of before) {
+      if (now.has(c)) continue;
+      seen.set(c, this.nextOf(c, owner));
+      show(c, v);
+    }
+    for (let i = 0; i < cells.length; i++) {
+      const c = cells[i];
+      if (now.has(c)) now.set(c, values[i]);
+      else show(c, values[i]);
+    }
+    for (let i = 0; i + 1 < left.length; i += 2) {
+      if (this.nextOf(left[i], owner) !== left[i + 1]) {
+        show(left[i], left[i + 1]);
+      }
+    }
+    // Their soldiers are still there to see: no blot all at once.
+    for (const [c, from] of seen) {
+      const to = this.nextOf(c, owner);
+      if (to < from + RISE_LEAST) continue;
+      this.rising.set(c, { from, to, at: tick });
+      show(c, from);
+    }
+    for (const c of now.keys()) this.rising.delete(c);
     this.fastTick = tick;
     this.version++;
-    this.easeFlow(tick, flow);
+    this.easeRoads(tick, flow);
     if (done) {
       for (const c of this.fastCells) settle(c, 1);
       this.fastCells.clear();
@@ -218,61 +290,59 @@ export class ArmyTintState {
     this.dirty = grow(this.dirty, c, this.cw);
   }
 
-  /** Moves the current toward `flow` by one tick. */
-  private easeFlow(tick: number, flow: readonly number[]): void {
-    this.flowTick = tick;
-    if (flow.length === 0 && this.flow.size === 0) return;
+  /** Moves the roads toward `flow` by one tick. */
+  private easeRoads(tick: number, flow: readonly number[]): void {
+    this.roadsTick = tick;
+    if (flow.length === 0 && this.roads.size === 0) return;
     const now = new Set<number>();
     for (let i = 0; i + 3 < flow.length; i += 4) {
       const c = flow[i];
       const long = Math.hypot(flow[i + 1], flow[i + 2]) || 1;
       const x = flow[i + 1] / long;
       const y = flow[i + 2] / long;
-      // A thin column still shows: it is what moves that must be seen. Let
-      // go, they all dash.
-      const s =
-        this.poolTo.s === 0
-          ? 1
-          : Math.min(1, 0.45 + Math.sqrt(flow[i + 3] / 64) * 0.4);
+      const v = (long / 1000) * this.cell;
+      // A thin column still shows: it is what moves that must be seen.
+      const s = Math.min(1, 0.4 + Math.sqrt(flow[i + 3] / 64) * 0.4);
       now.add(c);
-      const f = this.flow.get(c);
-      if (f === undefined) {
-        this.flow.set(c, { x, y, s: s * FLOW_IN });
+      const m = this.roads.get(c);
+      if (m === undefined) {
+        this.roads.set(c, { x, y, v, s: s * ROAD_IN });
       } else {
-        f.x += (x - f.x) * 0.5;
-        f.y += (y - f.y) * 0.5;
-        f.s += (s - f.s) * FLOW_IN;
+        m.x += (x - m.x) * 0.5;
+        m.y += (y - m.y) * 0.5;
+        m.v += (v - m.v) * 0.5;
+        m.s += (s - m.s) * ROAD_IN;
       }
-      this.flowCell(c);
     }
-    for (const [c, f] of this.flow) {
+    for (const [c, m] of this.roads) {
       if (now.has(c)) continue;
-      f.s *= FLOW_OUT;
-      if (f.s < 0.03) {
-        this.flow.delete(c);
-        f.s = 0;
-      }
-      this.flowCell(c, f);
+      m.s *= ROAD_OUT;
+      if (m.s < 0.03) this.roads.delete(c);
     }
-    this.flowVersion++;
   }
 
-  private flowCell(c: number, f = this.flow.get(c)!): void {
-    this.flowData ??= new Uint8Array(this.cw * this.ch * 4).fill(128);
-    const d = this.flowData;
-    d[c * 4] = Math.round(128 + 127 * f.x);
-    d[c * 4 + 1] = Math.round(128 + 127 * f.y);
-    d[c * 4 + 2] = Math.round(255 * f.s);
-    this.flowDirty = grow(this.flowDirty, c, this.cw);
+  /** Walks the soldiers on to now (see ArmyMarch); `zoom`: CSS px a tile. */
+  walk(nowMs: number, zoom: number): void {
+    const clock = this.clock(nowMs);
+    const past = clock - this.marchClock;
+    // Whole pixels at a walk: no use in more than some 30 looks a second.
+    if (past >= 0 && past < WALK_STEP) return;
+    this.marchClock = clock;
+    this.march.advance(
+      past > 0 && past < 20 ? Math.min(past, 3) : 0,
+      this.roads,
+      this.to,
+      zoom,
+    );
   }
 
-  /** Troops landed at (x, y), in tiles: a ring runs out from there. */
+  /** Troops landed at (x, y), in tiles: a ring of dust runs out from there. */
   addImpact(x: number, y: number, troops: number, nowMs: number): void {
     this.impacts.push({
       x,
       y,
       at: nowMs,
-      reach: 10 + 5 * Math.log10(1 + troops),
+      reach: 6 + 3 * Math.log10(1 + troops),
     });
     if (this.impacts.length > IMPACT_MAX) this.impacts.shift();
   }
@@ -289,39 +359,14 @@ export class ArmyTintState {
     return out;
   }
 
-  /** Where the troops G holds gather: middle and radius, in tiles. */
-  setPool(x: number, y: number, radius: number): void {
-    const p = this.poolTo;
-    if (radius > 0) {
-      // From nothing, it opens on the spot.
-      if (this.poolNow.s < 0.02) Object.assign(this.poolNow, { x, y, r: 0 });
-      Object.assign(p, { x, y, r: radius, s: 1 });
-    } else p.s = 0;
+  /** Where G takes my troops; null: the attack is launched, or it is over. */
+  gather(to: Gathering | null): void {
+    this.to = to;
   }
 
-  /** The pool as shown now: x, y, radius (tiles), strength (0: none). */
-  pool(nowMs: number): [number, number, number, number] {
-    const n = this.poolNow;
-    const to = this.poolTo;
-    const dt = Math.min(200, Math.max(0, nowMs - this.poolAt));
-    this.poolAt = nowMs;
-    const near = 1 - Math.exp(-dt / POOL_MS);
-    n.x += (to.x - n.x) * near;
-    n.y += (to.y - n.y) * near;
-    n.r += (to.r - n.r) * near;
-    n.s += (to.s - n.s) * near;
-    if (to.s === 0 && n.s < 0.02) n.s = 0;
-    return [n.x, n.y, Math.max(1, n.r), n.s];
-  }
-
-  /** Whether any pixel runs. */
-  flowing(): boolean {
-    return this.flow.size > 0 || this.poolTo.s > 0 || this.poolNow.s > 0;
-  }
-
-  flowTexels(): Uint8Array {
-    this.flowData ??= new Uint8Array(this.cw * this.ch * 4).fill(128);
-    return this.flowData;
+  /** Whether any troops are seen walking or in ranks. */
+  marching(): boolean {
+    return this.roads.size > 0 || this.to !== null || this.march.count > 0;
   }
 
   /** The cells to send again since the last call (null: none). */
@@ -334,13 +379,7 @@ export class ArmyTintState {
     return d;
   }
 
-  takeFlowDirty(): Rect | null {
-    const d = this.flowDirty;
-    this.flowDirty = null;
-    return d;
-  }
-
-  /** Game ticks, with the way into the next one: the current's clock. */
+  /** Game ticks, with the way into the next one: the soldiers' clock. */
   clock(nowMs: number): number {
     const frac = Math.min(
       1,
@@ -358,8 +397,8 @@ export class ArmyTintState {
   /** A game tick arrived (never while paused). */
   onTick(tick: number, nowMs: number): void {
     if (tick === this.lastTick) return;
-    // The current dies down once nothing moves any more.
-    if (this.flow.size > 0 && this.flowTick < tick) this.easeFlow(tick, []);
+    // The roads empty once nothing moves any more.
+    if (this.roads.size > 0 && this.roadsTick < tick) this.easeRoads(tick, []);
     if (this.lastTick >= 0 && tick === this.lastTick + 1) {
       const dt = nowMs - this.lastTickAt;
       if (dt > 0 && dt < 1000) this.tickMs = this.tickMs * 0.8 + dt * 0.2;
@@ -417,12 +456,6 @@ export class ArmyTintState {
   }
 }
 
-interface Flow {
-  x: number;
-  y: number;
-  s: number;
-}
-
 interface Impact {
   x: number;
   y: number;
@@ -450,12 +483,26 @@ function grow(r: Rect | null, c: number, cw: number): Rect {
   return r;
 }
 
-/** How much of the way the current goes each tick, swelling and dying. */
-const FLOW_IN = 0.5;
-const FLOW_OUT = 0.6;
-/** Time constant (ms) of the pool following the cursor and growing. */
-const POOL_MS = 110;
-/** A landing's ring: how long it runs (ms), and how many at once. */
+/** A cell and the four next to it. */
+const AROUND = [
+  [0, 0],
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+] as const;
+/** How much of the way the roads fill and empty each tick. */
+const ROAD_IN = 0.5;
+const ROAD_OUT = 0.6;
+/** The least the soldiers walk at once, in ticks. */
+const WALK_STEP = 0.3;
+/**
+ * Ticks the shade of troops takes to come back where G's soldiers stood, when
+ * it is that much darker at least.
+ */
+const RISE_TICKS = 60;
+const RISE_LEAST = 6;
+/** A landing's ring of dust: how long it runs (ms), and how many at once. */
 const IMPACT_MS = 650;
 export const IMPACT_MAX = 4;
 

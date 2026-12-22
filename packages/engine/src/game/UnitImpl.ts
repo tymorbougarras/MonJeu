@@ -19,6 +19,7 @@ import {
   CARRIER_BURST_DAMAGE,
   CARRIER_SINK_SECONDS,
 } from "@sovnation/engine-lib/game/Balance";
+import { shelterLeft } from "@sovnation/engine-lib/game/StrikeRules";
 import { maxHealthWithVeterancy } from "@sovnation/engine-lib/game/Veterancy";
 import {
   snapshotType,
@@ -219,8 +220,10 @@ export class UnitImpl implements Unit {
       lastPos: this._lastTile,
       health: this.hasHealth() ? Number(this._health) : undefined,
       underConstruction: this._underConstruction,
+      // Told as long as it still shelters the building from strikes.
       conversion:
-        this._conversionEnd > this.mg.ticks()
+        this.isConverting() ||
+        shelterLeft(this._conversionEnd, this.mg.ticks()) > 0
           ? { start: this._conversionStart, end: this._conversionEnd }
           : undefined,
       targetUnitId: this._targetUnit?.id() ?? undefined,

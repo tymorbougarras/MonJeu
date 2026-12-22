@@ -531,21 +531,26 @@ export class Config {
   }
 
   maxTroops(player: PlayerLike): number {
-    return this.troopCap(player, true);
+    return this.troopCap(player, this.cityLevels(player, false));
   }
 
   /** maxTroops without what cities add */
   maxTroopsWithoutCities(player: PlayerLike): number {
-    return this.troopCap(player, false);
+    return this.troopCap(player, 0);
   }
 
-  private troopCap(player: PlayerLike, withCities: boolean): number {
-    let cityLevels = 0;
-    if (withCities) {
-      for (const city of player.units(UnitType.City)) {
-        if (!city.isUnderConstruction()) cityLevels += city.level();
+  /** Levels of its built cities, with or without those out of service. */
+  private cityLevels(player: PlayerLike, stopped: boolean): number {
+    let levels = 0;
+    for (const city of player.units(UnitType.City)) {
+      if (!city.isUnderConstruction() || (stopped && city.isConverting())) {
+        levels += city.level();
       }
     }
+    return levels;
+  }
+
+  private troopCap(player: PlayerLike, cityLevels: number): number {
     const cityTroops = cityLevels * this.cityTroopIncrease();
     const maxTroops =
       player.type() === PlayerType.Human && this.hasInfiniteTroopsFor(player)
@@ -591,8 +596,14 @@ export class Config {
   }
 
   troopIncreaseRate(player: PlayerLike): number {
-    const max = this.maxTroops(player);
+    let max = this.maxTroops(player);
     const held = this.heldTroops(player);
+    if (held > max) {
+      // A city stopped for a moment by a missile or a bomb takes in nobody
+      // new, but those it houses stay: only what it lost for good leaves.
+      max = this.troopCap(player, this.cityLevels(player, true));
+      if (held <= max) return 0;
+    }
 
     // The onboarding tutorial keeps the pace it was tuned for.
     const regenMult = this._gameConfig.tutorial ? 1 : TROOP_REGEN_MULT;

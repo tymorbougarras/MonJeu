@@ -1,0 +1,1173 @@
+/**
+ * EffectsDirector — turns what happens in the game into effects on the map:
+ * what died and how, where the front moved, what was built, what flies by.
+ * It decides what is worth drawing (nothing off screen, less from afar, less
+ * on a slow PC) and leaves the look to the recipes.
+ *
+ * Reads only what the renderer already receives; no WebGL, no game rules.
+ */
+
+import type { BonusEvent, DeadUnitFx, UnitState } from "../../types";
+import {
+  NUKE_MAGNITUDES,
+  STRUCTURE_TYPES,
+  UT_AIRCRAFT_CARRIER,
+  UT_ATOM_BOMB,
+  UT_BOMBER,
+  UT_CARGO_PLANE,
+  UT_COASTAL_BATTERY,
+  UT_CRUISE_MISSILE,
+  UT_DEFENSE_POST,
+  UT_FIGHTER_JET,
+  UT_HYDROGEN_BOMB,
+  UT_MIRV,
+  UT_MIRV_WARHEAD,
+  UT_SAM_MISSILE,
+  UT_SHELL,
+  UT_SUBMARINE,
+  UT_TRADE_SHIP,
+  UT_TRAIN,
+  UT_TRANSPORT,
+  UT_TRANSPORT_PLANE,
+  UT_WARSHIP,
+} from "../../types";
+import type { Blast } from "../passes/BlastPass";
+import { type Particle, Ramp } from "../passes/ParticlePass";
+import { type Drawn, drawnSize, smoothHeading } from "../units/UnitLooks";
+import { Ending, type Wreck } from "../units/Wrecks";
+import { BEACON, dropBeacon, FLIES_ON, paradrop } from "./airborne";
+import {
+  advance,
+  battle,
+  breakthrough,
+  type Clash,
+  furnace,
+  heart,
+  siege,
+  skirmish,
+} from "./battle";
+import { carrierBreaks } from "./carrierLoss";
+import {
+  FrontKind,
+  FrontLines,
+  type FrontSense,
+  type Stretch,
+} from "./FrontLines";
+import {
+  BEACHED,
+  beachLanding,
+  bowSpray,
+  captured,
+  catapult,
+  contrail,
+  dives,
+  foamBurst,
+  gunBurst,
+  interceptorTrail,
+  muzzle,
+  planeFalls,
+  planeThrown,
+  putsOff,
+  rocketTrail,
+  samLaunch,
+  seaLaunch,
+  shipBurns,
+  shellTrail,
+  shipLaunched,
+  shipSinks,
+  siloLaunch,
+  spray,
+  surfaces,
+  takeOff,
+  touchDown,
+  type Way,
+} from "./movements";
+import {
+  atomBomb,
+  bombStick,
+  buildingFalls,
+  coins,
+  countryFalls,
+  firestorm,
+  firework,
+  hydrogenBomb,
+  type Kitchen,
+  mirvOpens,
+  omen,
+  type Rgb,
+  shellHit,
+  shine,
+  shotDown,
+  sparks,
+  strike,
+  warhead,
+} from "./recipes";
+
+/** What one of those missiles or bombs destroys (StrikeRules.BOMB_RADIUS). */
+const STRIKE_REACH = 7;
+
+/** Seconds a ship takes to go under: the bigger, the longer. */
+const SINKS_IN: Readonly<Record<string, number>> = {
+  [UT_AIRCRAFT_CARRIER]: 14,
+  [UT_WARSHIP]: 7,
+  [UT_SUBMARINE]: 5,
+  [UT_TRANSPORT]: 3,
+  [UT_TRADE_SHIP]: 3.2,
+};
+/** Seconds a plane takes to come down. */
+const FALLS_IN: Readonly<Record<string, number>> = {
+  [UT_FIGHTER_JET]: 1.4,
+  [UT_BOMBER]: 2,
+  [UT_TRANSPORT_PLANE]: 2,
+};
+const DIVES_IN = 1.8;
+/** Ticks a drop fills the sky for. */
+const DROP_TICKS = 50;
+/** A ship throws spray once every so many ticks. */
+const SPRAY_EVERY: Readonly<Record<string, number>> = {
+  [UT_AIRCRAFT_CARRIER]: 1,
+  [UT_WARSHIP]: 1,
+  [UT_SUBMARINE]: 2,
+  [UT_TRANSPORT]: 1,
+  [UT_TRADE_SHIP]: 3,
+};
+const PLANE_TRAIL_EVERY: Readonly<Record<string, number>> = {
+  [UT_FIGHTER_JET]: 1,
+  [UT_BOMBER]: 1,
+  [UT_TRANSPORT_PLANE]: 1,
+  [UT_CARGO_PLANE]: 3,
+};
+/** A fighter opens fire this far from its prey, tiles. */
+const DOGFIGHT = 16;
+/** The place a missile's fire starts from its middle, share of its length. */
+const TAIL = 0.44;
+const LAUNCHED_FROM_SILO: ReadonlySet<string> = new Set([
+  UT_ATOM_BOMB,
+  UT_HYDROGEN_BOMB,
+  UT_MIRV,
+]);
+/** Whole hulls (Config.unitInfo), to tell a ship in trouble. */
+const HULL: Readonly<Record<string, number>> = {
+  [UT_WARSHIP]: 1000,
+  [UT_AIRCRAFT_CARRIER]: 6000,
+  [UT_SUBMARINE]: 600,
+};
+
+/** Seconds a bomb is announced before it falls: the bigger, the longer. */
+const ANNOUNCED: Readonly<Record<string, number>> = {
+  [UT_CRUISE_MISSILE]: 1.2,
+  [UT_ATOM_BOMB]: 2.6,
+  [UT_HYDROGEN_BOMB]: 4.2,
+  [UT_MIRV]: 5,
+};
+/** When the fire of each reaches the ground, and how long it takes to run to
+ *  its edge, seconds (the pace of recipes.ts). */
+const BURNS: Readonly<Record<string, readonly [number, number]>> = {
+  [UT_MIRV_WARHEAD]: [0.1, 0.4],
+  [UT_ATOM_BOMB]: [0.45, 1.1],
+  [UT_HYDROGEN_BOMB]: [0.7, 2],
+};
+/** A MIRV's shadow stays until its warheads reach the ground. */
+const MIRV_SHADOW = 3;
+const MIRV_REACH = 95;
+const TICKS_A_SECOND = 10;
+
+/** Squares of front drawn a tick at most, the hottest first, and the
+ *  particles they share. */
+const STRETCHES_PER_TICK = 40;
+const FRONT_PARTICLES = 170;
+/** Room (Stretch.room) from which a front shows all it has. */
+const SHOWY_ROOM = 2.4;
+/** What fires back at a siege, and how far it can be from the line, tiles. */
+const FORTS: ReadonlySet<string> = new Set([
+  UT_DEFENSE_POST,
+  UT_COASTAL_BATTERY,
+]);
+const FORT_RANGE = 16;
+const FORTS_EVERY = 20;
+/** A war's hottest place is at least this wide on screen, pixels. */
+const HEART_PX = 18;
+
+/** Zoom (screen pixels a tile) under which small things aren't drawn. */
+const SMALL_ZOOM = 1.1;
+
+/** Seconds of fireworks, and ticks between two rockets. */
+const SHOW_TICKS = 150;
+const ROCKET_EVERY = 3;
+
+interface Fort {
+  x: number;
+  y: number;
+  owner: number;
+}
+
+interface Built {
+  building: boolean;
+  level: number;
+  owner: number;
+}
+
+/** What a moving unit was last tick, to see what changed. */
+interface Mover {
+  owner: number;
+  /** For a plane, in the air; for a submarine, on the surface. */
+  up: boolean;
+  heading: number;
+  tick: number;
+  /** Its fall has been announced on the ground. */
+  announced: boolean;
+}
+
+/** Warheads falling on the same land, until the last one is down. */
+interface Raid {
+  /** Sums over the warheads, then their middle and how far they spread. */
+  x: number;
+  y: number;
+  n: number;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  lastTick: number;
+}
+
+/** Ticks without a warhead after which a raid is over, and its least size. */
+const RAID_OVER = 6;
+const RAID_LEAST = 10;
+
+interface Show {
+  color: Rgb;
+  /** Ticks to go. */
+  left: number;
+}
+
+export interface EffectOutput {
+  emit(p: Particle): void;
+  add(b: Blast): void;
+  flash(
+    x: number,
+    y: number,
+    radius: number,
+    life: number,
+    delay?: number,
+  ): void;
+  /** The signs of a bomb that is no longer coming go away. */
+  cancel(tag: number): void;
+  /** Its last moments, with its own picture (UnitPass). */
+  wreck(w: Wreck): void;
+  /** Its fire starts after `quiet` seconds, and takes `spread` to get there. */
+  scorch(
+    x: number,
+    y: number,
+    reach: number,
+    quiet: number,
+    spread: number,
+  ): void;
+}
+
+export interface EffectView {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+export class EffectsDirector {
+  private view: EffectView = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  private zoom = 1;
+  private readonly fronts: FrontLines;
+  /** By square of FORT_RANGE tiles. */
+  private forts = new Map<number, Fort>();
+  private readonly built = new Map<number, Built>();
+  private readonly movers = new Map<number, Mover>();
+  /** False until a first tick has been seen: nothing "just left" then. */
+  private primed = false;
+  private raid: Raid | null = null;
+  /** Bombs announced and still in the air. */
+  private readonly coming = new Set<number>();
+  private shows: Show[] = [];
+  /** When and where the last planes dropped their men. */
+  private drops: { tick: number; x: number; y: number }[] = [];
+  private ticks = 0;
+  private units: ReadonlyMap<number, UnitState> = new Map();
+  /** What stands on each tile and can fire or launch, found when needed. */
+  private launchers: Map<number, UnitState> | null = null;
+  private readonly kitchen: { -readonly [K in keyof Kitchen]: Kitchen[K] };
+
+  constructor(
+    private readonly out: EffectOutput,
+    private readonly mapW: number,
+    private readonly colorOf: (smallID: number) => Rgb,
+    sense: FrontSense,
+    random: () => number = Math.random,
+  ) {
+    this.fronts = new FrontLines(sense);
+    this.kitchen = {
+      particle: (p) => out.emit(p),
+      blast: (b) => out.add(b),
+      flash: (x, y, r, life, delay) => out.flash(x, y, r, life, delay),
+      density: 1,
+      random,
+    };
+  }
+
+  /** Share of the particles this PC is asked for. */
+  setAllowance(density: number): void {
+    this.kitchen.density = density;
+  }
+
+  /** What is on screen, in tiles, and how big a tile is, in screen pixels. */
+  setView(view: EffectView, zoom: number): void {
+    this.view = view;
+    this.zoom = zoom;
+  }
+
+  private sees(x: number, y: number, margin = 6): boolean {
+    const v = this.view;
+    return (
+      x >= v.minX - margin &&
+      x <= v.maxX + margin &&
+      y >= v.minY - margin &&
+      y <= v.maxY + margin
+    );
+  }
+
+  private get close(): boolean {
+    return this.zoom >= SMALL_ZOOM;
+  }
+
+  // ---------------------------------------------------------------- fronts
+
+  /** One tile changed hands. */
+  tileTaken(x: number, y: number, from: number, to: number): void {
+    if (from === to || to === 0) return;
+    this.fronts.taken(x, y, from, to);
+    if (!this.sees(x, y, 0)) return;
+    // The land itself lights up: the least there is to an advance.
+    const k = this.kitchen;
+    const fought = from !== 0;
+    if (k.random() < (fought ? 0.7 : 0.3) * k.density * this.nearness()) {
+      k.particle({
+        x: x + 0.5,
+        y: y + 0.5,
+        life: fought ? 0.7 : 0.45,
+        size: 1,
+        ramp: Ramp.Ground,
+        color: this.colorOf(to),
+      });
+    }
+  }
+
+  /** 1 close up, down to 0 when a tile is far smaller than a pixel. */
+  private nearness(): number {
+    return Math.min(1, Math.max(0, (this.zoom - 0.6) / 2.4));
+  }
+
+  private fight(): void {
+    this.fronts.tick();
+    const near = this.nearness();
+    const seen: Stretch[] = [];
+    for (const s of this.fronts.stretches.values()) {
+      if (this.sees(s.x, s.y)) seen.push(s);
+    }
+    if (seen.length === 0) return;
+    seen.sort((a, b) => b.heat - a.heat);
+    // The fronts share a purse, so that a world war costs what a war costs.
+    let purse = FRONT_PARTICLES * this.kitchen.density;
+    const k: Kitchen = {
+      ...this.kitchen,
+      density: this.kitchen.density * (0.3 + 0.7 * near),
+      particle: (p) => {
+        // From afar a spark is as big as a village: few are left.
+        if (p.size < 1.2 && this.kitchen.random() > near * near) return;
+        if (purse-- > 0) this.kitchen.particle(p);
+      },
+      blast: (b) => {
+        if (this.kitchen.random() < near) this.kitchen.blast(b);
+      },
+    };
+    const most = Math.ceil(STRETCHES_PER_TICK * this.kitchen.density);
+    // The hottest first; those left over take turns.
+    const sure = Math.min(seen.length, Math.ceil(most * 0.7));
+    const rest = seen.length - sure;
+    for (let i = 0; i < Math.min(seen.length, most); i++) {
+      const s =
+        i < sure
+          ? seen[i]
+          : seen[sure + ((this.ticks * (most - sure) + i - sure) % rest)];
+      this.stretch(k, s, near);
+    }
+  }
+
+  private stretch(kitchen: Kitchen, s: Stretch, near: number): void {
+    // A small front is a small affair: less of everything, not only smaller.
+    const calm = Math.min(1, Math.max(0.2, (s.room - 0.7) / SHOWY_ROOM));
+    const k = { ...kitchen, density: kitchen.density * calm };
+    const still = Math.hypot(s.dx, s.dy) < 0.05;
+    const c: Clash = {
+      x: s.x + 0.5,
+      y: s.y + 0.5,
+      way: still ? s.key % 7 : Math.atan2(s.dy, s.dx),
+      heat: s.heat,
+      balance: s.balance,
+      room: s.room,
+      taker: this.colorOf(s.taker),
+      loser: this.colorOf(s.loser),
+    };
+    if (s.hottest) {
+      const least = HEART_PX / this.zoom / 2;
+      heart(this.kitchen, c, this.ticks + s.key, least);
+    }
+    // From afar only the hottest places are left.
+    if (near === 0) return;
+    const fort = s.kind === FrontKind.Advance ? null : this.fortNear(s);
+    if (fort !== null) {
+      siege(k, c, fort.x, fort.y);
+      return;
+    }
+    switch (s.kind) {
+      case FrontKind.Advance:
+        advance(k, c);
+        return;
+      case FrontKind.Skirmish:
+        skirmish(k, c);
+        return;
+      case FrontKind.Breakthrough:
+        breakthrough(k, c);
+        return;
+      case FrontKind.Furnace:
+        furnace(k, c);
+        return;
+      default:
+        battle(k, c);
+    }
+  }
+
+  private fortNear(s: Stretch): Fort | null {
+    const cx = (s.x / FORT_RANGE) | 0;
+    const cy = (s.y / FORT_RANGE) | 0;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const f = this.forts.get((cy + dy) * 8192 + cx + dx);
+        if (
+          f?.owner === s.loser &&
+          Math.hypot(f.x - s.x, f.y - s.y) <= FORT_RANGE
+        ) {
+          return f;
+        }
+      }
+    }
+    return null;
+  }
+
+  private findForts(units: ReadonlyMap<number, UnitState>): void {
+    this.forts.clear();
+    for (const u of units.values()) {
+      if (!FORTS.has(u.unitType) || !u.isActive || u.underConstruction) {
+        continue;
+      }
+      const x = (u.pos % this.mapW) + 0.5;
+      const y = Math.floor(u.pos / this.mapW) + 0.5;
+      const key = ((y / FORT_RANGE) | 0) * 8192 + ((x / FORT_RANGE) | 0);
+      this.forts.set(key, { x, y, owner: u.ownerID });
+    }
+  }
+
+  // ---------------------------------------------------------------- deaths
+
+  deaths(dead: readonly DeadUnitFx[]): void {
+    for (const d of dead) {
+      const x = (d.pos % this.mapW) + 0.5;
+      const y = Math.floor(d.pos / this.mapW) + 0.5;
+      const reach = NUKE_MAGNITUDES[d.unitType]?.outer;
+      if (d.unitType === UT_MIRV_WARHEAD && d.reachedTarget) {
+        this.countWarhead(x, y);
+      }
+      const wide =
+        d.unitType === UT_TRANSPORT_PLANE ? BEACON : (reach ?? 6) * 2.5;
+      if (this.sees(x, y, wide)) this.death(d, x, y, reach);
+    }
+  }
+
+  private death(
+    d: DeadUnitFx,
+    x: number,
+    y: number,
+    reach: number | undefined,
+  ): void {
+    const k = this.kitchen;
+    const heading = d.heading ?? 0;
+    const type = d.unitType;
+    if (reach !== undefined) {
+      if (d.reachedTarget) {
+        const [quiet, spread] = BURNS[type] ?? [0, 0.3];
+        this.out.scorch(x, y, reach, quiet, spread);
+      }
+      if (!d.reachedTarget) shotDown(k, x, y, 7);
+      else if (type === UT_MIRV_WARHEAD) {
+        warhead(k, x, y, reach, d.overLand !== false);
+      } else if (type === UT_HYDROGEN_BOMB) hydrogenBomb(k, x, y, reach);
+      else atomBomb(k, x, y, reach);
+      return;
+    }
+    if (STRUCTURE_TYPES.has(type)) {
+      buildingFalls(k, x, y);
+      return;
+    }
+    switch (type) {
+      case UT_MIRV:
+        mirvOpens(k, x, y);
+        return;
+      case UT_CRUISE_MISSILE:
+        if (d.reachedTarget) strike(k, x, y, STRIKE_REACH, d.heading);
+        else shotDown(k, x, y, 3.5);
+        return;
+      case UT_SAM_MISSILE:
+        shotDown(k, x, y, 4.5);
+        return;
+      case UT_SHELL:
+        if (d.reachedTarget && this.close) {
+          shellHit(k, x, y, d.overLand === false);
+        }
+        return;
+      case UT_TRAIN:
+        if (!d.reachedTarget) shotDown(k, x, y, 2.6);
+        return;
+    }
+    const color = this.colorOf(d.ownerSmallID);
+    if (d.fell === true) {
+      this.lost(d, x, y, heading);
+      return;
+    }
+    // It got where it was going.
+    const drawn = drawnSize(type, this.zoom);
+    if (type === UT_TRANSPORT) {
+      beachLanding(k, x, y, heading, drawn, color);
+      this.out.wreck({
+        type,
+        ending: Ending.Stays,
+        owner: d.ownerSmallID,
+        ...{ x, y, heading },
+        seconds: BEACHED,
+      });
+    } else if (type === UT_TRANSPORT_PLANE) this.drop(d, x, y, heading, color);
+    else if (!this.close) return;
+    else if (type === UT_TRADE_SHIP) foamBurst(k, x, y, drawn.length * 0.4);
+    else if (type === UT_CARGO_PLANE) touchDown(k, x, y, heading, drawn);
+  }
+
+  /** Troops jump, and the plane that brought them flies on. */
+  private drop(
+    d: DeadUnitFx,
+    x: number,
+    y: number,
+    heading: number,
+    color: Rgb,
+  ): void {
+    this.drops = this.drops.filter((o) => this.ticks - o.tick < DROP_TICKS);
+    const drawn = drawnSize(d.unitType, this.zoom);
+    const { length: crowd } = this.drops;
+    paradrop(this.kitchen, x, y, heading, drawn, color, crowd);
+    // Several planes on one place share their ripples.
+    if (this.drops.every((o) => Math.hypot(o.x - x, o.y - y) > BEACON / 2)) {
+      dropBeacon(this.kitchen, x, y, color);
+    }
+    this.drops.push({ tick: this.ticks, x, y });
+    this.out.wreck({
+      type: d.unitType,
+      ending: Ending.Leaves,
+      owner: d.ownerSmallID,
+      x,
+      y,
+      heading,
+      ...FLIES_ON,
+    });
+  }
+
+  /** A ship goes under, a plane comes down. */
+  private lost(d: DeadUnitFx, x: number, y: number, heading: number): void {
+    const type = d.unitType;
+    const drawn = drawnSize(type, this.zoom);
+    const wreck = { type, owner: d.ownerSmallID, x, y, heading };
+    const sinks = SINKS_IN[type];
+    if (type === UT_AIRCRAFT_CARRIER) {
+      this.carrierLost(wreck, drawn);
+      return;
+    }
+    if (sinks !== undefined) {
+      this.out.wreck({ ...wreck, ending: Ending.Sinks, seconds: sinks });
+      shipSinks(this.kitchen, x, y, drawn, heading, sinks);
+      return;
+    }
+    const falls = FALLS_IN[type];
+    if (falls === undefined) return;
+    const fall: Wreck = {
+      ...wreck,
+      ending: Ending.Falls,
+      seconds: falls,
+      way: drawn.length * 1.6 + 5,
+    };
+    this.out.wreck(fall);
+    planeFalls(
+      this.kitchen,
+      fall,
+      drawn,
+      d.overLand === true,
+      this.colorOf(d.ownerSmallID),
+    );
+  }
+
+  private carrierLost(wreck: Omit<Wreck, "ending" | "seconds">, d: Drawn) {
+    const { x, y, heading } = wreck;
+    const seconds = SINKS_IN[UT_AIRCRAFT_CARRIER];
+    this.out.wreck({ ...wreck, ending: Ending.Breaks, seconds });
+    const planes = carrierBreaks(this.kitchen, x, y, d, heading, seconds);
+    const jet = drawnSize(UT_FIGHTER_JET, this.zoom);
+    for (const p of planes) {
+      const fall = { ...wreck, ...p, type: UT_FIGHTER_JET };
+      const thrown: Wreck = { ...fall, ending: Ending.Falls };
+      this.out.wreck(thrown);
+      planeThrown(this.kitchen, thrown, jet);
+    }
+  }
+
+  /** A MIRV's warheads make one raid; its end is a moment of its own. */
+  private countWarhead(x: number, y: number): void {
+    const r = this.raid;
+    if (r === null) {
+      this.raid = {
+        x,
+        y,
+        n: 1,
+        minX: x,
+        maxX: x,
+        minY: y,
+        maxY: y,
+        lastTick: this.ticks,
+      };
+      return;
+    }
+    r.x += x;
+    r.y += y;
+    r.n++;
+    r.minX = Math.min(r.minX, x);
+    r.maxX = Math.max(r.maxX, x);
+    r.minY = Math.min(r.minY, y);
+    r.maxY = Math.max(r.maxY, y);
+    r.lastTick = this.ticks;
+  }
+
+  private endRaid(): void {
+    const r = this.raid;
+    if (r === null || this.ticks - r.lastTick < RAID_OVER) return;
+    this.raid = null;
+    if (r.n < RAID_LEAST) return;
+    const x = r.x / r.n;
+    const y = r.y / r.n;
+    const size = Math.min(
+      160,
+      Math.max(20, (r.maxX - r.minX + r.maxY - r.minY) / 4),
+    );
+    if (this.sees(x, y, size * 1.8)) firestorm(this.kitchen, x, y, size);
+  }
+
+  // ----------------------------------------------------- what moves, burns
+
+  /** Once a tick: departures, trails, wakes, fires, building sites. */
+  tick(units: ReadonlyMap<number, UnitState>): void {
+    this.ticks++;
+    this.units = units;
+    this.launchers = null;
+    if (this.ticks % FORTS_EVERY === 1) this.findForts(units);
+    this.fight();
+    this.endRaid();
+    this.playShows();
+    const close = this.close;
+    for (const u of units.values()) {
+      if (!u.isActive) continue;
+      if (STRUCTURE_TYPES.has(u.unitType)) this.structure(u, close);
+      else this.mover(u, close);
+    }
+    // Fallen or shot down: nothing is coming any more.
+    for (const id of this.coming) {
+      if (this.movers.get(id)?.tick === this.ticks) continue;
+      this.coming.delete(id);
+      this.out.cancel(id);
+    }
+    // Forget those that are gone.
+    if (this.ticks % 50 === 0) {
+      for (const [id, m] of this.movers) {
+        if (m.tick !== this.ticks) this.movers.delete(id);
+      }
+    }
+    this.primed = true;
+  }
+
+  private mover(u: UnitState, close: boolean): void {
+    const type = u.unitType;
+    const x = (u.pos % this.mapW) + 0.5;
+    const y = Math.floor(u.pos / this.mapW) + 0.5;
+    const moved = u.pos !== u.lastPos;
+    const lx = (u.lastPos % this.mapW) + 0.5;
+    const ly = Math.floor(u.lastPos / this.mapW) + 0.5;
+    const up = u.targetable;
+    let m = this.movers.get(u.id);
+    const isNew = m === undefined;
+    if (m === undefined) {
+      m = {
+        owner: u.ownerID,
+        up,
+        heading: 0,
+        tick: this.ticks,
+        announced: false,
+      };
+      this.movers.set(u.id, m);
+    }
+    m.tick = this.ticks;
+    // As the unit is drawn, so that its foam leaves from its stern.
+    m.heading = smoothHeading(
+      isNew ? undefined : m.heading,
+      u.lastPos,
+      u.pos,
+      this.mapW,
+    );
+    const { owner: wasOwner, up: wasUp } = m;
+    m.owner = u.ownerID;
+    m.up = up;
+    if (moved && !m.announced && u.targetTile !== null) {
+      m.announced = this.announce(u, x, y, Math.hypot(x - lx, y - ly));
+    }
+    if (!this.sees(x, y)) return;
+    const k = this.kitchen;
+    if (isNew) {
+      if (this.primed) this.leaves(u, moved ? lx : x, moved ? ly : y, close);
+    } else {
+      if (wasOwner !== u.ownerID) {
+        // Boarded, or turned round by a fighter.
+        captured(k, x, y, drawnSize(type, this.zoom), this.colorOf(u.ownerID));
+      }
+      if (wasUp !== up && close) this.rises(u, x, y, m.heading, up);
+    }
+    // A submarine under water shows nothing: it would give it away.
+    if (type === UT_SUBMARINE && !up) return;
+    this.burns(u, lx, ly, m.heading, close);
+    if (moved) this.trail(u, x, y, lx, ly, m.heading, close);
+    if (type === UT_FIGHTER_JET && close) this.dogfight(u, x, y);
+  }
+
+  /** A bomb near its end: its place on the ground is told, once. */
+  private announce(u: UnitState, x: number, y: number, step: number): boolean {
+    const seconds = ANNOUNCED[u.unitType];
+    if (seconds === undefined || u.targetTile === null) return false;
+    const tx = (u.targetTile % this.mapW) + 0.5;
+    const ty = Math.floor(u.targetTile / this.mapW) + 0.5;
+    const left = Math.hypot(tx - x, ty - y) / step / TICKS_A_SECOND;
+    if (left > seconds) return false;
+    const mirv = u.unitType === UT_MIRV;
+    const reach = mirv
+      ? MIRV_REACH
+      : (NUKE_MAGNITUDES[u.unitType]?.outer ?? STRIKE_REACH);
+    if (left > 0.3 && this.sees(tx, ty, reach)) {
+      omen(
+        this.kitchen,
+        tx,
+        ty,
+        reach,
+        left + (mirv ? MIRV_SHADOW : 0.1),
+        u.id,
+      );
+      // A MIRV's shadow outlives it: its warheads are still falling.
+      if (!mirv) this.coming.add(u.id);
+    }
+    return true;
+  }
+
+  /** First seen: what a departure looks like, by kind. */
+  private leaves(u: UnitState, x: number, y: number, close: boolean): void {
+    const k = this.kitchen;
+    const type = u.unitType;
+    const heading =
+      u.targetTile === null
+        ? 0
+        : Math.atan2(
+            Math.floor(u.targetTile / this.mapW) + 0.5 - y,
+            (u.targetTile % this.mapW) + 0.5 - x,
+          );
+    const drawn = drawnSize(type, this.zoom);
+    if (LAUNCHED_FROM_SILO.has(type)) {
+      siloLaunch(k, x, y, type === UT_ATOM_BOMB ? 1 : 1.6);
+    } else if (type === UT_CRUISE_MISSILE) {
+      // A bomber's load appears right over what it falls on.
+      if (u.targetTile === u.pos) bombStick(k, x, y, this.bomberOver(u));
+      else seaLaunch(k, x, y);
+    } else if (type === UT_SAM_MISSILE) {
+      samLaunch(k, x, y);
+    } else if (
+      type === UT_WARSHIP ||
+      type === UT_AIRCRAFT_CARRIER ||
+      type === UT_SUBMARINE
+    ) {
+      shipLaunched(k, x, y, drawn, this.colorOf(u.ownerID));
+    } else if (!close) {
+      return;
+    } else if (type === UT_SHELL) {
+      const gun = this.launcherAt(u);
+      const out =
+        gun === undefined || STRUCTURE_TYPES.has(gun.unitType)
+          ? 1
+          : drawnSize(gun.unitType, this.zoom).length * 0.3;
+      muzzle(k, x + Math.cos(heading) * out, y + Math.sin(heading) * out, {
+        heading,
+        size: out > 1 ? 1.5 : 1,
+      });
+    } else if (type === UT_TRANSPORT) {
+      putsOff(k, x, y, heading, drawn, this.colorOf(u.ownerID));
+    } else if (type === UT_TRADE_SHIP) {
+      foamBurst(k, x, y, drawn.length * 0.5);
+    } else if (
+      type === UT_FIGHTER_JET ||
+      type === UT_CARGO_PLANE ||
+      type === UT_TRANSPORT_PLANE
+    ) {
+      const from = this.launcherAt(u);
+      if (from?.unitType === UT_AIRCRAFT_CARRIER) {
+        const deck = drawnSize(UT_AIRCRAFT_CARRIER, this.zoom).length;
+        catapult(k, x, y, heading, deck);
+      } else {
+        takeOff(k, x, y, heading, drawn);
+      }
+    }
+  }
+
+  /** The ship or the building a shell or a plane has just left. */
+  private launcherAt(u: UnitState): UnitState | undefined {
+    if (this.launchers === null) {
+      this.launchers = new Map();
+      for (const v of this.units.values()) {
+        const type = v.unitType;
+        if (
+          type === UT_WARSHIP ||
+          type === UT_AIRCRAFT_CARRIER ||
+          STRUCTURE_TYPES.has(type)
+        ) {
+          this.launchers.set(v.pos, v);
+          if (v.lastPos !== v.pos) this.launchers.set(v.lastPos, v);
+        }
+      }
+    }
+    return this.launchers.get(u.lastPos) ?? this.launchers.get(u.pos);
+  }
+
+  /** The way the bomber above goes: its bombs fall along it. */
+  private bomberOver(load: UnitState): number {
+    const x = load.pos % this.mapW;
+    const y = Math.floor(load.pos / this.mapW);
+    let best = 0.35;
+    let least = 12;
+    for (const [id, m] of this.movers) {
+      const v = this.units.get(id);
+      if (v?.unitType !== UT_BOMBER || v.ownerID !== load.ownerID) continue;
+      const far = Math.hypot(
+        (v.pos % this.mapW) - x,
+        Math.floor(v.pos / this.mapW) - y,
+      );
+      if (far < least) {
+        least = far;
+        best = m.heading;
+      }
+    }
+    return best;
+  }
+
+  /** Two fighters turn round each other: short bursts of tracers. */
+  private dogfight(u: UnitState, x: number, y: number): void {
+    if (u.targetUnitId === null || (this.ticks + u.id) % 4 > 1) return;
+    const prey = this.units.get(u.targetUnitId);
+    if (prey === undefined) return;
+    const dx = (prey.pos % this.mapW) + 0.5 - x;
+    const dy = Math.floor(prey.pos / this.mapW) + 0.5 - y;
+    if (Math.hypot(dx, dy) > DOGFIGHT) return;
+    gunBurst(this.kitchen, x, y, x + dx, y + dy);
+  }
+
+  /** A bomber takes off or lands; a submarine surfaces or dives. */
+  private rises(
+    u: UnitState,
+    x: number,
+    y: number,
+    heading: number,
+    up: boolean,
+  ): void {
+    const type = u.unitType;
+    const drawn = drawnSize(type, this.zoom);
+    if (type === UT_BOMBER) takeOff(this.kitchen, x, y, heading, drawn);
+    else if (type === UT_SUBMARINE) {
+      if (up) {
+        surfaces(this.kitchen, x, y, heading, drawn);
+      } else {
+        this.out.wreck({
+          type,
+          owner: u.ownerID,
+          x,
+          y,
+          heading,
+          ending: Ending.Dives,
+          seconds: DIVES_IN,
+        });
+        dives(this.kitchen, x, y, heading, drawn, DIVES_IN);
+      }
+    }
+  }
+
+  /** A ship in trouble smokes, then burns. */
+  private burns(
+    u: UnitState,
+    x: number,
+    y: number,
+    heading: number,
+    close: boolean,
+  ): void {
+    const hull = HULL[u.unitType];
+    if (hull === undefined || u.health === null || !close) return;
+    const left = u.health / hull;
+    if (left >= 0.6) return;
+    const { length, width } = drawnSize(u.unitType, this.zoom);
+    shipBurns(this.kitchen, x, y, heading, length, width, 1 - left / 0.6, u.id);
+  }
+
+  private trail(
+    u: UnitState,
+    x: number,
+    y: number,
+    lx: number,
+    ly: number,
+    heading: number,
+    close: boolean,
+  ): void {
+    const k = this.kitchen;
+    const type = u.unitType;
+    const { length, width } = drawnSize(type, this.zoom);
+    // Units glide from their last tile to this one while the tick lasts.
+    const way: Way = { x: lx, y: ly, dx: x - lx, dy: y - ly, heading };
+    if (type === UT_MIRV_WARHEAD || LAUNCHED_FROM_SILO.has(type)) {
+      this.flame(type, way, length);
+      return;
+    }
+    if (type === UT_CRUISE_MISSILE) {
+      // Skims the waves: fire behind it, spray to both sides.
+      this.flame(type, way, length);
+      spray(k, way, width);
+      return;
+    }
+    if (type === UT_SAM_MISSILE) {
+      interceptorTrail(k, way, length);
+      return;
+    }
+    if (!close) return;
+    if (type === UT_SHELL) {
+      shellTrail(k, way);
+      return;
+    }
+    const spell = SPRAY_EVERY[type];
+    if (spell !== undefined) {
+      if ((this.ticks + u.id) % spell === 0) {
+        bowSpray(k, way, length, width, type === UT_TRADE_SHIP ? 0.5 : 1);
+      }
+      return;
+    }
+    if (type === UT_TRAIN) {
+      // Steam off the engine only.
+      if (u.trainType !== 0 || (this.ticks + u.id) % 2 !== 0) return;
+      if (k.random() > k.density) return;
+      k.particle({
+        x,
+        y: y - 0.4,
+        vz: 2,
+        vx: 0.5,
+        drag: 0.8,
+        life: 0.6 + k.random() * 0.5,
+        size: 0.8 + k.random() * 0.6,
+        ramp: Ramp.Smoke,
+      });
+      return;
+    }
+    const every = PLANE_TRAIL_EVERY[type];
+    if (every === undefined || (this.ticks + u.id) % every !== 0) return;
+    contrail(k, way, length, width);
+  }
+
+  /** The fire behind a missile and the smoke it leaves, by its size. */
+  private flame(type: string, way: Way, length: number): void {
+    const big = type === UT_HYDROGEN_BOMB || type === UT_MIRV;
+    const small = type === UT_MIRV_WARHEAD || type === UT_CRUISE_MISSILE;
+    rocketTrail(
+      this.kitchen,
+      way,
+      length * TAIL,
+      small ? 0.5 : big ? 1.7 : 1,
+      type !== UT_MIRV_WARHEAD,
+    );
+  }
+
+  private structure(u: UnitState, close: boolean): void {
+    const was = this.built.get(u.id);
+    if (was === undefined) {
+      this.built.set(u.id, {
+        building: u.underConstruction,
+        level: u.level,
+        owner: u.ownerID,
+      });
+      if (this.primed && u.underConstruction && close) this.siteOpens(u);
+      return;
+    }
+    const done = was.building && !u.underConstruction;
+    const better = !u.underConstruction && u.level > was.level;
+    const taken = u.ownerID !== was.owner;
+    was.building = u.underConstruction;
+    was.level = u.level;
+    was.owner = u.ownerID;
+    const hit = isHit(u);
+    if (!done && !better && !taken && !hit && !u.underConstruction) return;
+    const x = (u.pos % this.mapW) + 0.5;
+    const y = Math.floor(u.pos / this.mapW) + 0.5;
+    if (!this.sees(x, y)) return;
+    const k = this.kitchen;
+    if (done) shine(k, x, y, 7, this.colorOf(u.ownerID), 16);
+    else if (better) shine(k, x, y, 5.5, [1, 0.86, 0.5], 12);
+    else if (taken) shine(k, x, y, 6.5, this.colorOf(u.ownerID), 0);
+    if (!close) return;
+    if (u.underConstruction) {
+      if (k.random() < 0.35 * k.density) sparks(k, x, y, 2, 2.2);
+      if (k.random() < 0.3 * k.density) {
+        k.particle({
+          x: x + (k.random() - 0.5) * 4,
+          y: y + 1.5,
+          vx: (k.random() - 0.5) * 2,
+          vz: 1,
+          life: 0.8,
+          size: 1,
+          ramp: Ramp.Dust,
+        });
+      }
+    } else if (hit && k.random() < 0.55 * k.density) {
+      k.particle({
+        x: x + (k.random() - 0.5) * 3,
+        y: y + (k.random() - 0.5) * 2,
+        vx: 0.3 + k.random() * 0.8,
+        vz: 2 + k.random() * 2.5,
+        drag: 0.4,
+        life: 0.8 + k.random() * 1.1,
+        size: 0.8 + k.random() * 1.2,
+        ramp: k.random() < 0.5 ? Ramp.Fire : Ramp.Smoke,
+      });
+    }
+  }
+
+  /** The first sod: a ring of dust where a building will stand. */
+  private siteOpens(u: UnitState): void {
+    const x = (u.pos % this.mapW) + 0.5;
+    const y = Math.floor(u.pos / this.mapW) + 0.5;
+    if (!this.sees(x, y)) return;
+    const k = this.kitchen;
+    for (let i = 0; i < 18 * k.density; i++) {
+      const a = k.random() * Math.PI * 2;
+      k.particle({
+        x,
+        y,
+        vx: Math.cos(a) * 6,
+        vy: Math.sin(a) * 4,
+        vz: 1,
+        drag: 2,
+        life: 0.5 + k.random() * 0.6,
+        size: 1,
+        ramp: Ramp.Dust,
+      });
+    }
+  }
+
+  /** Rails that have just been laid: a little dust off each. */
+  railsLaid(tiles: readonly number[]): void {
+    if (!this.close) return;
+    const k = this.kitchen;
+    for (const tile of tiles) {
+      const x = (tile % this.mapW) + 0.5;
+      const y = Math.floor(tile / this.mapW) + 0.5;
+      if (k.random() > 0.6 * k.density || !this.sees(x, y, 0)) continue;
+      k.particle({
+        x,
+        y,
+        vx: (k.random() - 0.5) * 3,
+        vz: 1 + k.random() * 2,
+        drag: 1.5,
+        life: 0.5 + k.random() * 0.6,
+        size: 1,
+        ramp: Ramp.Dust,
+      });
+    }
+  }
+
+  // ---------------------------------------------------------- great moments
+
+  gold(events: readonly BonusEvent[]): void {
+    for (const e of events) {
+      if (e.gold <= 0) continue;
+      const x = (e.tile % this.mapW) + 0.5;
+      const y = Math.floor(e.tile / this.mapW) + 0.5;
+      if (this.close && this.sees(x, y)) coins(this.kitchen, x, y, e.gold);
+    }
+  }
+
+  countryFell(x: number, y: number, size: number, smallID: number): void {
+    if (!this.sees(x, y, size)) return;
+    countryFalls(
+      this.kitchen,
+      x,
+      y,
+      Math.min(60, Math.max(14, size)),
+      this.colorOf(smallID),
+    );
+  }
+
+  /** Fireworks in a country's colours, for a while, wherever we look. */
+  celebrate(smallID: number): void {
+    this.shows.push({ color: this.colorOf(smallID), left: SHOW_TICKS });
+  }
+
+  private playShows(): void {
+    if (this.shows.length === 0) return;
+    const k = this.kitchen;
+    const v = this.view;
+    const wide = v.maxX - v.minX;
+    const high = v.maxY - v.minY;
+    for (const s of this.shows) {
+      s.left--;
+      if (s.left % ROCKET_EVERY !== 0) continue;
+      firework(
+        k,
+        v.minX + wide * (0.06 + 0.88 * k.random()),
+        v.minY + high * (0.35 + 0.6 * k.random()),
+        high * (0.055 + 0.05 * k.random()),
+        s.color,
+      );
+    }
+    this.shows = this.shows.filter((s) => s.left > 0);
+  }
+
+  clear(): void {
+    this.fronts.clear();
+    this.built.clear();
+    this.movers.clear();
+    this.coming.clear();
+    this.raid = null;
+    this.primed = false;
+    this.shows = [];
+  }
+}
+
+/** Out of service after a strike; a captured building says so another way. */
+function isHit(u: UnitState): boolean {
+  return (
+    typeof u.conversionStart === "number" &&
+    (u.lastOwnerID === null || u.lastOwnerID === u.ownerID)
+  );
+}

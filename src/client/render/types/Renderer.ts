@@ -149,6 +149,25 @@ export interface DeadUnitFx {
   explosion?: NukeExplosionRenderParams;
   /** Ticks since the event occurred (0 = this frame, >0 = seeked past it). */
   tickAge?: number;
+  /** A ship or a plane brought down, not one that simply arrived. */
+  fell?: boolean;
+  /** Way it was going, radians, and whether there is land under it. */
+  heading?: number;
+  overLand?: boolean;
+}
+
+/** A country that has just lost its last tile. */
+export interface EliminationFx {
+  smallID: number;
+  x: number;
+  y: number;
+  /** Size of its name on the map, in tiles: how big it still looked. */
+  size: number;
+}
+
+/** The end of the game: in whose colours the fireworks are. */
+export interface VictoryFx {
+  smallID: number;
 }
 
 /**

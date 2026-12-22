@@ -1,276 +1,177 @@
-import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
-import {
-  BrokeAllianceUpdate,
-  GameUpdateType,
-} from "@sovnation/engine-api/game/GameUpdates";
-import { LitElement, css, html } from "lit";
-import { customElement, state } from "lit/decorators.js";
+import { Cell } from "@sovnation/engine-api/game/GameTypes";
+import type { EventBus } from "@sovnation/shared/EventBus";
+import { LitElement } from "lit";
+import { customElement } from "lit/decorators.js";
 import { Controller } from "../../Controller";
+import type { TransformHandler } from "../../TransformHandler";
 import { UserSettings } from "../../UserSettings";
-import { GameView, PlayerView } from "../../view";
+import { GameView } from "../../view";
+import {
+  type Danger,
+  edgeToward,
+  LASTS,
+  paintDanger,
+  type Rgb8,
+} from "../danger/DangerArt";
+import { DangerEvent, DangerWatch, type Threat } from "../danger/DangerWatch";
 
-// Parameters for the alert animation
-const ALERT_SPEED = 1.6;
-const ALERT_COUNT = 2;
-// Seconds the frame holds under reduced motion.
-const ALERT_HOLD = 2;
-const RETALIATION_WINDOW_TICKS = 15 * 10; // 15 seconds
-const ALERT_COOLDOWN_TICKS = 15 * 10; // 15 seconds
+/** Side of one painted cell, screen pixels, on a window 900 pixels high. */
+const CELL = 3;
+/** Milliseconds between two pictures: it moves in steps, like the map. */
+const STEP = 66;
+/** Reduced motion: one still picture, at this moment of its life, seconds. */
+const STILL_AT = 1.3;
+/** At most this many at once; the oldest gives way. */
+const AT_ONCE = 2;
+/** Behind a country we know nothing of. */
+const UNKNOWN: Rgb8 = [196, 60, 52];
 
+interface Live {
+  danger: Danger;
+  /** performance.now() */
+  born: number;
+}
+
+/**
+ * The edge of the screen when we are in danger: a drawing for each kind
+ * (DangerArt), thickest on the side it comes from. Under the panels, over the
+ * map; nothing is drawn, and nothing runs, when nothing threatens.
+ */
 @customElement("alert-frame")
 export class AlertFrame extends LitElement implements Controller {
   public game: GameView;
-  private userSettings: UserSettings = new UserSettings();
-
-  @state()
-  private isActive = false;
-  @state()
-  private alertType: "betrayal" | "land-attack" = "betrayal";
-
-  private animationTimeout: number | null = null;
-  private seenAttackIds: Set<string> = new Set();
-  private lastAlertTick: number = -1;
-  // Map of player ID -> tick when we last attacked them
-  private outgoingAttackTicks: Map<number, number> = new Map();
-
-  static styles = css`
-    .alert-border {
-      position: fixed;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      pointer-events: none;
-      border: 17px solid;
-      box-sizing: border-box;
-      z-index: 40;
-      opacity: 0;
-    }
-
-    .alert-border.betrayal {
-      border-color: #ee0000;
-    }
-
-    .alert-border.land-attack {
-      border-color: #ffa500;
-    }
-
-    .alert-border.animate {
-      animation: alertBlink ${ALERT_SPEED}s ease-in-out ${ALERT_COUNT};
-    }
-
-    @keyframes alertBlink {
-      0% {
-        opacity: 0;
-      }
-      50% {
-        opacity: 1;
-      }
-      100% {
-        opacity: 0;
-      }
-    }
-
-    /* Reduce motion: the frame holds steady instead of blinking. It still
-       runs a keyframe, because its animationend is what removes the frame. */
-    :where(:root.reduce-motion) .alert-border.animate {
-      animation: alertHold ${ALERT_HOLD}s;
-    }
-
-    @keyframes alertHold {
-      from,
-      to {
-        opacity: 1;
-      }
-    }
-  `;
-
-  constructor() {
-    super();
-    if (!document.querySelector("style[data-alert-frame]")) {
-      const styleEl = document.createElement("style");
-      styleEl.setAttribute("data-alert-frame", "");
-      styleEl.textContent = AlertFrame.styles.cssText;
-      document.head.appendChild(styleEl);
-    }
-  }
+  public transformHandler?: TransformHandler;
+  public eventBus?: EventBus;
+  private readonly userSettings = new UserSettings();
+  private readonly watch = new DangerWatch();
+  private live: Live[] = [];
+  private canvas: HTMLCanvasElement | null = null;
+  private image: ImageData | null = null;
+  private frame: number | null = null;
+  private painted = -Infinity;
 
   createRenderRoot() {
     return this;
   }
 
-  init() {
-    // Listen for BrokeAllianceUpdate events directly from game updates
-  }
-
   tick() {
-    if (!this.game) {
-      return; // Game not initialized yet
-    }
+    if (!this.game) return;
+    for (const threat of this.watch.tick(this.game)) this.raise(threat);
+  }
 
-    const myPlayer = this.game.myPlayer();
+  dispose() {
+    this.stop();
+  }
 
-    // Clear tracked attacks if player dies or doesn't exist
-    if (!myPlayer || !myPlayer.isAlive()) {
-      this.seenAttackIds.clear();
-      this.outgoingAttackTicks.clear();
-      this.lastAlertTick = -1;
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this.stop();
+  }
+
+  private raise(threat: Threat) {
+    this.eventBus?.emit(new DangerEvent(threat));
+    if (!this.userSettings.alertFrame()) return;
+    const canvas = this.canvas ?? this.open();
+    const c = threat.by?.territoryColor().toRgb();
+    this.live = this.live.filter((l) => l.danger.kind !== threat.kind);
+    this.live.push({
+      danger: {
+        kind: threat.kind,
+        color: c === undefined ? UNKNOWN : [c.r, c.g, c.b],
+        at: this.side(threat, canvas),
+      },
+      born: performance.now(),
+    });
+    this.live = this.live.slice(-AT_ONCE);
+    this.painted = -Infinity;
+    this.frame ??= requestAnimationFrame(this.paint);
+  }
+
+  /** The side of the screen it comes from. */
+  private side(threat: Threat, { width, height }: HTMLCanvasElement): number {
+    const place = this.onScreen(threat.place);
+    const from = this.onScreen(threat.from);
+    const target = place ?? from;
+    if (target === null) return width / 2;
+    const { innerWidth: w, innerHeight: h } = window;
+    const seen =
+      target.x > w * 0.1 &&
+      target.x < w * 0.9 &&
+      target.y > h * 0.1 &&
+      target.y < h * 0.9;
+    // In sight: the side it arrives from. Out of sight: the side to look at.
+    const [dx, dy] =
+      seen && place !== null && from !== null
+        ? [from.x - place.x, from.y - place.y]
+        : [target.x - w / 2, target.y - h / 2];
+    return edgeToward(dx, dy, width, height);
+  }
+
+  private onScreen(tile: number | null): { x: number; y: number } | null {
+    if (tile === null || this.transformHandler === undefined) return null;
+    const cell = new Cell(this.game.x(tile), this.game.y(tile));
+    const at = this.transformHandler.worldToScreenCoordinates(cell);
+    return Number.isFinite(at.x) && Number.isFinite(at.y) ? at : null;
+  }
+
+  private open(): HTMLCanvasElement {
+    const canvas = document.createElement("canvas");
+    const { innerWidth: w, innerHeight: h } = window;
+    const cell = Math.max(CELL, Math.round((CELL * h) / 900));
+    canvas.width = Math.max(1, Math.ceil(w / cell));
+    canvas.height = Math.max(1, Math.ceil(h / cell));
+    canvas.className = "danger-frame";
+    canvas.setAttribute("aria-hidden", "true");
+    Object.assign(canvas.style, {
+      position: "fixed",
+      left: "0",
+      top: "0",
+      width: `${canvas.width * cell}px`,
+      height: `${canvas.height * cell}px`,
+      zIndex: "2",
+      pointerEvents: "none",
+      imageRendering: "pixelated",
+    });
+    this.canvas = canvas;
+    this.image =
+      canvas.getContext("2d")?.createImageData(canvas.width, canvas.height) ??
+      null;
+    this.appendChild(canvas);
+    return canvas;
+  }
+
+  private readonly paint = (): void => {
+    this.frame = null;
+    const now = performance.now();
+    this.live = this.live.filter(
+      ({ danger, born }) => now - born < LASTS[danger.kind] * 1000,
+    );
+    if (this.live.length === 0) {
+      this.stop();
       return;
     }
-
-    // Track outgoing attacks to detect retaliation
-    this.trackOutgoingAttacks();
-
-    // Check for BrokeAllianceUpdate events
-    this.game
-      .updatesSinceLastTick()
-      ?.[GameUpdateType.BrokeAlliance]?.forEach((update) => {
-        this.onBrokeAllianceUpdate(update as BrokeAllianceUpdate);
-      });
-
-    // Check for new incoming attacks
-    this.checkForNewAttacks();
-  }
-
-  // The alert frame is not affected by the camera transform
-
-  private onBrokeAllianceUpdate(update: BrokeAllianceUpdate) {
-    const myPlayer = this.game.myPlayer();
-    if (!myPlayer) return;
-
-    const betrayed = this.game.playerBySmallID(update.betrayedID);
-
-    // Only trigger alert if the current player is the betrayed one
-    if (betrayed === myPlayer) {
-      this.alertType = "betrayal";
-      this.activateAlert();
+    this.frame = requestAnimationFrame(this.paint);
+    const { canvas, image } = this;
+    if (canvas === null || image === null || now - this.painted < STEP) return;
+    const still = document.documentElement.classList.contains("reduce-motion");
+    if (still && this.painted !== -Infinity) return;
+    this.painted = now;
+    const cells = new Uint32Array(image.data.buffer);
+    cells.fill(0);
+    const { width, height } = canvas;
+    for (const { danger, born } of this.live) {
+      const t = still ? STILL_AT : (now - born) / 1000;
+      paintDanger({ cells, width, height }, danger, t);
     }
-  }
+    canvas.getContext("2d")?.putImageData(image, 0, 0);
+  };
 
-  private activateAlert() {
-    if (this.userSettings.alertFrame()) {
-      this.isActive = true;
-      this.lastAlertTick = this.game.ticks();
-      this.requestUpdate();
-    }
-  }
-
-  private trackOutgoingAttacks() {
-    const myPlayer = this.game.myPlayer();
-    if (!myPlayer || !myPlayer.isAlive()) {
-      return;
-    }
-
-    const currentTick = this.game.ticks();
-    const outgoingAttacks = myPlayer.outgoingAttacks();
-
-    // Track when we attack other players (not terra nullius)
-    for (const attack of outgoingAttacks) {
-      // Only track attacks on players (targetID !== 0 means it's a player, not unclaimed land)
-      if (attack.targetID !== 0 && !attack.retreating) {
-        const existingTick = this.outgoingAttackTicks.get(attack.targetID);
-
-        // Only update timestamp if:
-        // 1. This is a new attack (not in map yet), OR
-        // 2. The existing entry has expired (older than retaliation window)
-        if (
-          existingTick === undefined ||
-          currentTick - existingTick >= RETALIATION_WINDOW_TICKS
-        ) {
-          this.outgoingAttackTicks.set(attack.targetID, currentTick);
-        }
-      }
-    }
-
-    // Clean up old entries (older than retaliation window)
-    for (const [playerID, tick] of this.outgoingAttackTicks.entries()) {
-      if (currentTick - tick > RETALIATION_WINDOW_TICKS) {
-        this.outgoingAttackTicks.delete(playerID);
-      }
-    }
-  }
-
-  private checkForNewAttacks() {
-    const myPlayer = this.game.myPlayer();
-    if (!myPlayer || !myPlayer.isAlive()) {
-      return;
-    }
-
-    const incomingAttacks = myPlayer.incomingAttacks();
-    const currentTick = this.game.ticks();
-
-    // Check if we're in cooldown (within 10 seconds of last alert)
-    const inCooldown =
-      this.lastAlertTick !== -1 &&
-      currentTick - this.lastAlertTick < ALERT_COOLDOWN_TICKS;
-
-    // Find new attacks that we haven't seen yet
-    const playerTroops = myPlayer.troops();
-    const minAttackTroopsThreshold = playerTroops / 5; // 1/5 of current troops
-
-    for (const attack of incomingAttacks) {
-      // Only alert for non-retreating attacks
-      if (!attack.retreating && !this.seenAttackIds.has(attack.id)) {
-        const attacker = this.game.playerBySmallID(attack.attackerID);
-        if ((attacker as PlayerView).type() === PlayerType.Bot) {
-          this.seenAttackIds.add(attack.id);
-          continue;
-        }
-
-        // Check if this is a retaliation (we attacked them recently)
-        const ourAttackTick = this.outgoingAttackTicks.get(attack.attackerID);
-        const isRetaliation =
-          ourAttackTick !== undefined &&
-          currentTick - ourAttackTick < RETALIATION_WINDOW_TICKS;
-
-        // Check if attack is too small (less than 1/5 of our troops)
-        const isSmallAttack = attack.troops < minAttackTroopsThreshold;
-
-        // Don't alert if:
-        // 1. We're in cooldown from a recent alert
-        // 2. This is a retaliation (we attacked them within 15 seconds)
-        // 3. The attack is too small (less than 1/5 of our troops)
-        if (!inCooldown && !isRetaliation && !isSmallAttack) {
-          this.seenAttackIds.add(attack.id);
-          this.alertType = "land-attack";
-          this.activateAlert();
-        } else {
-          // Still mark as seen so we don't alert later
-          this.seenAttackIds.add(attack.id);
-        }
-      }
-    }
-
-    // Clean up IDs for attacks that are no longer active (retreating or completed)
-    const activeAttackIds = new Set(incomingAttacks.map((a) => a.id));
-
-    // Remove IDs for attacks that are no longer in the incoming attacks list
-    for (const attackId of this.seenAttackIds) {
-      if (!activeAttackIds.has(attackId)) {
-        this.seenAttackIds.delete(attackId);
-      }
-    }
-  }
-
-  public dismissAlert() {
-    this.isActive = false;
-    if (this.animationTimeout) {
-      clearTimeout(this.animationTimeout);
-      this.animationTimeout = null;
-    }
-    this.requestUpdate();
-  }
-
-  render() {
-    if (!this.isActive) {
-      return html``;
-    }
-
-    return html`
-      <div
-        class=${`alert-border animate ${this.alertType}`}
-        @animationend=${() => this.dismissAlert()}
-      ></div>
-    `;
+  private stop() {
+    if (this.frame !== null) cancelAnimationFrame(this.frame);
+    this.frame = null;
+    this.live = [];
+    this.canvas?.remove();
+    this.canvas = null;
+    this.image = null;
   }
 }
