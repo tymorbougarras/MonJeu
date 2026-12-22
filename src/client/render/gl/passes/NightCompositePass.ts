@@ -31,9 +31,6 @@ export class NightCompositePass {
   private uCamera: WebGLUniformLocation | null;
   private uMapSize: WebGLUniformLocation | null;
   private uNightAmbient: WebGLUniformLocation | null;
-  private uSmooth: WebGLUniformLocation | null;
-  /** A smooth terminator instead of the flat map's pixel-art bands. */
-  private smooth = false;
   private sun: SunState = { mode: "off" };
   private quadVao: WebGLVertexArrayObject;
 
@@ -53,7 +50,6 @@ export class NightCompositePass {
       "uAmbient",
     )!;
     this.uSunMode = gl.getUniformLocation(this.compositeProg, "uSunMode");
-    this.uSmooth = gl.getUniformLocation(this.compositeProg, "uSmooth");
     this.uSun = gl.getUniformLocation(this.compositeProg, "uSun");
     this.uCamera = gl.getUniformLocation(this.compositeProg, "uCamera");
     this.uMapSize = gl.getUniformLocation(this.compositeProg, "uMapSize");
@@ -81,14 +77,6 @@ export class NightCompositePass {
   /** The sun to light the map with this frame (SovNation day/night). */
   setSun(sun: SunState): void {
     this.sun = sun;
-  }
-
-  /**
-   * The globe wraps the map on a ball, where the flat map's stepped
-   * terminator reads as stripes: it draws a smooth one instead.
-   */
-  setSmoothTerminator(smooth: boolean): void {
-    this.smooth = smooth;
   }
 
   /** True when the sun darkens some of the map, so compositing must run. */
@@ -139,7 +127,6 @@ export class NightCompositePass {
     gl.uniform1f(this.uCompositeAmbient, this.getAmbient());
     const sun = this.sun;
     gl.uniform1i(this.uSunMode, sun.mode === "sun" && cameraMatrix ? 1 : 0);
-    gl.uniform1i(this.uSmooth, this.smooth ? 1 : 0);
     gl.uniform1f(this.uNightAmbient, NIGHT_AMBIENT);
     if (sun.mode === "sun" && cameraMatrix) {
       gl.uniform2f(this.uSun, sun.longitude, sun.declination);

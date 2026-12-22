@@ -14,7 +14,6 @@ uniform vec2 uSun;
 uniform mat3 uCamera; // world → clip
 uniform vec2 uMapSize;
 uniform float uNightAmbient;
-uniform int uSmooth; // 1 on the globe: a soft terminator, no bands
 
 in vec2 vUV;
 out vec4 fragColor;
@@ -57,17 +56,11 @@ void main() {
     // Summer light: the day reaches past the geometric horizon (long
     // twilights), so more of the Earth is lit than dark.
     float day = clamp((cosZ + 0.32) / 0.24, 0.0, 1.0);
-    if (uSmooth == 1) {
-      // On the ball: a soft, continuous twilight.
-      level = smoothstep(0.0, 1.0, day);
-      dusk = (1.0 - abs(day - 0.5) * 2.0) * 0.6;
-    } else {
-      // Pixel-art terminator: five clean bands, no dithering noise.
-      level = floor(day * 5.0 + 0.5) / 5.0;
-      // A warm band where the sun sets or rises.
-      dusk = 1.0 - abs(day - 0.5) * 2.0;
-      dusk = step(0.2, dusk) * dusk;
-    }
+    // Pixel-art terminator: five clean bands, no dithering noise.
+    level = floor(day * 5.0 + 0.5) / 5.0;
+    // A warm band where the sun sets or rises.
+    dusk = 1.0 - abs(day - 0.5) * 2.0;
+    dusk = step(0.2, dusk) * dusk;
   }
 
   vec3 lit = mix(moonlit(scene), scene, level);

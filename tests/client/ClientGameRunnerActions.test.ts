@@ -100,6 +100,7 @@ function makeRunner(overrides: {
   playerByClientID?: () => unknown;
   actions?: Record<string, unknown>;
   boatDistSquared?: number;
+  onGlobe?: boolean;
 }) {
   const eventBus = new EventBus();
   const myPlayer = {
@@ -124,6 +125,11 @@ function makeRunner(overrides: {
     euclideanDistSquared: () => overrides.boatDistSquared ?? 0,
   };
   const input = { initialize: vi.fn(), destroy: vi.fn() };
+  const transformHandler = {
+    screenToWorldCoordinates: vi.fn(() => ({ x: 1, y: 2 })),
+    onGlobe: () => overrides.onGlobe ?? false,
+    diveOnClick: vi.fn(),
+  };
   const runner = new ClientGameRunner(
     { gameID: "game1234" } as LobbyConfig,
     "c0000001",
@@ -132,9 +138,7 @@ function makeRunner(overrides: {
       initialize: vi.fn(),
       tick: vi.fn(),
       uiState: { attackRatio: 0.5, ghostStructure: null },
-      transformHandler: {
-        screenToWorldCoordinates: vi.fn(() => ({ x: 1, y: 2 })),
-      },
+      transformHandler,
     } as never,
     input as never,
     {
@@ -150,7 +154,7 @@ function makeRunner(overrides: {
   );
   runner.start();
   startedRunners.push(runner);
-  return { runner, eventBus, gameView, myPlayer, input };
+  return { runner, eventBus, gameView, myPlayer, input, transformHandler };
 }
 
 const flushPromises = () => new Promise((r) => setTimeout(r, 0));
@@ -192,6 +196,22 @@ describe("left click", () => {
     expect(attacks).toHaveLength(1);
     expect(attacks[0].targetID).toBe("enemy1");
     expect(attacks[0].troops).toBe(50); // 100 troops * 0.5 attack ratio
+  });
+
+  it("dives on the place clicked from space, and orders nothing", async () => {
+    const { eventBus, transformHandler } = makeRunner({
+      hasOwner: true,
+      onGlobe: true,
+      actions: { canAttack: true, buildableUnits: [] },
+    });
+    const attacks: SendAttackIntentEvent[] = [];
+    eventBus.on(SendAttackIntentEvent, (e) => attacks.push(e));
+
+    eventBus.emit(new MouseUpEvent(CLICK.x, CLICK.y));
+    await flushPromises();
+
+    expect(transformHandler.diveOnClick).toHaveBeenCalledWith(CLICK.x, CLICK.y);
+    expect(attacks).toHaveLength(0);
   });
 
   it("does nothing when the player is not in the view yet", async () => {
