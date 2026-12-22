@@ -61,31 +61,6 @@ interface Grown {
   lone: Rolls;
 }
 
-const rolls = (mix: Mix | undefined): Rolls => {
-  const all = Object.entries(mix ?? {}) as [PlantName | "", number][];
-  const sum = all.reduce((n, [, share]) => n + share, 0);
-  let at = 0;
-  return all.map(([name, share]) => {
-    at += share / sum;
-    return [at, name === "" ? null : plant(name)] as const;
-  });
-};
-const GROWN = new Map<string, Grown>(
-  Object.entries(BIOMES).map(([name, b]) => [
-    name,
-    {
-      wood: rolls(b.wood),
-      edge: rolls(b.edge),
-      open: rolls(b.open),
-      shore: rolls(b.shore),
-      banks: b.banks ?? 0,
-      giants: rolls(b.giants),
-      lone: rolls(b.lone),
-    },
-  ]),
-);
-const NOTHING: Grown = GROWN.get("ice")!;
-
 /** Stones, sand and termites: fire does nothing to them. */
 const STONES = new Set<PlantName>([
   "rock",
@@ -111,6 +86,44 @@ const HERBS = new Set<PlantName>([
   "maquis",
   "thorn",
 ]);
+
+const rolls = (mix: Mix | undefined): Rolls => {
+  const all = Object.entries(mix ?? {}) as [PlantName | "", number][];
+  const sum = all.reduce((n, [, share]) => n + share, 0);
+  let at = 0;
+  return all.map(([name, share]) => {
+    at += share / sum;
+    return [at, name === "" ? null : plant(name)] as const;
+  });
+};
+const GROWN = new Map<string, Grown>(
+  Object.entries(BIOMES).map(([name, b]) => [
+    name,
+    {
+      wood: rolls(b.wood),
+      edge: rolls(b.edge),
+      open: rolls(b.open),
+      shore: rolls(b.shore),
+      banks: b.banks ?? 0,
+      giants: rolls(b.giants),
+      lone: rolls(b.lone),
+    },
+  ]),
+);
+/** Lands whose woods are more trees than anything else. */
+const WOODY = new Set(
+  Object.entries(BIOMES)
+    .filter(([, { wood }]) => {
+      const all = Object.entries(wood) as [PlantName | "", number][];
+      const trees = all.filter(
+        ([name]) => name !== "" && !HERBS.has(name) && !STONES.has(name),
+      );
+      const sum = (of: typeof all) => of.reduce((n, [, share]) => n + share, 0);
+      return sum(trees) > sum(all) * 0.4;
+    })
+    .map(([name]) => name),
+);
+const NOTHING: Grown = GROWN.get("ice")!;
 
 /** Where `woodedAt` is under this, a tenth of the land more is wood each. */
 const QUANTILES = [
@@ -139,8 +152,9 @@ export interface Found {
   /** What it was before war or fire came. */
   was: Plant;
   years: Years;
+  /** The age it has when it is left in peace. */
+  due: Years;
   wood: boolean;
-  land: string;
 }
 
 export class Flora {
@@ -200,8 +214,13 @@ export class Flora {
       this.harms.clear();
       this.lost.clear();
       this.state.fill(NONE);
+      this.swept = clock;
     }
     this.clock = clock;
+    if (clock > this.swept + 60) {
+      this.swept = clock;
+      this.harms.sweep(clock);
+    }
     if (this.scars === null) return;
     const { ravages } = this.soil;
     this.harms.restore(this.scars, clock, (x, y) =>
@@ -220,6 +239,7 @@ export class Flora {
     this.scars = mask;
   }
   private scars: Uint8Array | null = null;
+  private swept = 0;
 
   /** Something was built or taken down there (atlas pixels). */
   changed({ x, y, w, h }: Rect): void {
@@ -567,8 +587,16 @@ export class Flora {
     return world.lands[world.data[(cy * world.wide + cx) * 4]] ?? "";
   }
 
+  /** Trees stand close together in the woods of that land. */
+  woody(land: string): boolean {
+    return WOODY.has(land);
+  }
+
   /** How thick the wood is there: 0 none, 1 a deep one. Burnt ones are none. */
   burnable(x: number, y: number): number {
+    const chunk = this.row(y) * this.wide + this.column(x);
+    // Nobody has looked there yet.
+    if (this.state[chunk] === NONE) return this.wooded(x, y) ? 0.8 : 0.1;
     const [i0, j0] = [Math.floor((x * PX) / 9), Math.floor((y * PX) / 8)];
     let trees = 0;
     for (let j = j0 - 1; j <= j0 + 1; j++) {
@@ -613,8 +641,8 @@ export class Flora {
             plant: is,
             was: was?.plant ?? is,
             years,
+            due: was?.years ?? years,
             wood: was?.wood ?? false,
-            land: this.landAt(fx / PX, fy / PX),
           };
         }
       }

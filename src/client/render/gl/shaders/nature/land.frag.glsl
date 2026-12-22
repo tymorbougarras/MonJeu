@@ -7,10 +7,11 @@ uniform sampler2D uCache;
 uniform float uThick;  // how much of the country's colour it hides
 
 in highp vec2 vUV;
+flat in highp float vThere;
 out vec4 fragColor;
 
 void main() {
   vec4 c = texture(uCache, vUV);
   if (c.a == 0.0) discard;
-  fragColor = vec4(c.rgb, c.a * uThick);
+  fragColor = vec4(c.rgb, c.a * uThick * vThere);
 }

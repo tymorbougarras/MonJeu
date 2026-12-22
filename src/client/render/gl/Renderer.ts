@@ -58,6 +58,7 @@ import type { GlobePose } from "./globe/GlobeMotion";
 import { Convoys } from "./influence/convoy";
 import { type Area, InfluenceBoard } from "./influence/InfluenceBoard";
 import { GLUnavailableError, initGL } from "./initGL";
+import { natureAt, type NatureSeen } from "./nature/NatureAt";
 import type { ArmyTintState } from "./passes/ArmyTint";
 import { ArmyTintPass } from "./passes/ArmyTintPass";
 import { BarPass } from "./passes/BarPass";
@@ -1300,6 +1301,12 @@ export class GPURenderer {
    *  that is drawn there now: a house, a mill, a building, or nothing. */
   standingAt(x: number, y: number): Standing | null {
     return this.placesPass.standingAt(x, y, this.screenZoom());
+  }
+
+  /** What grows at that point (tiles, and parts of them). */
+  natureAt(x: number, y: number): NatureSeen | null {
+    const flora = this.naturePass?.living;
+    return flora ? natureAt(flora, x, y) : null;
   }
 
   /** The houses around feel a bomb, and a missile a little. */

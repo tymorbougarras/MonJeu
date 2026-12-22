@@ -62,6 +62,8 @@ const TURNED = 2;
 const READIED = 60;
 /** Times a second that flames flicker. */
 const FLICKERS = 6;
+/** Seconds a chunk takes to appear when it was in view before it was known. */
+const APPEARS = 0.7;
 
 /** A view of nothing. */
 const NOWHERE: Bounds = { minX: 0, minY: 0, maxX: -1, maxY: -1 };
@@ -105,6 +107,8 @@ export class NaturePass {
   private coming: Cache | null = null;
   private readonly most: number;
   private count = 0;
+  /** When each chunk appeared, seconds; 0 before that. */
+  private born = new Float32Array(0);
   private turn = 0;
   private zoom = 1;
   private range = SEEN.full;
@@ -172,7 +176,7 @@ export class NaturePass {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
     gl.vertexAttribDivisor(1, 1);
     gl.bindVertexArray(null);
     return { vao, buf };
@@ -210,6 +214,7 @@ export class NaturePass {
       gl.RED_INTEGER,
       flora.plots,
     );
+    this.born = new Float32Array(flora.wide * flora.tall);
     this.flora = flora;
     if (this.scars !== null) this.restore(this.scars);
     return flora;
@@ -226,6 +231,16 @@ export class NaturePass {
   /** A missile: it breaks what is close, no more. */
   struck(x: number, y: number, far: number): void {
     this.flora?.harms.blast(x, y, far * 0.6, this.flora.now);
+  }
+
+  /** A fire of the season reaches that ground, so many tiles around. */
+  burn(x: number, y: number, radius: number): void {
+    this.flora?.harms.burn(x, y, radius, this.flora.now);
+  }
+
+  /** What a fire finds there: 0 bare ground or grass, 1 a thick wood. */
+  burnable(x: number, y: number): number {
+    return this.flora?.burnable(x, y) ?? 0;
   }
 
   /** What bombs had burnt when the game was saved: 1 or more where they did. */
@@ -317,11 +332,11 @@ export class NaturePass {
       this.hide();
       // The rest of the world meanwhile: it is there when one comes nearer.
       const until = performance.now() + BUDGET * 0.5;
-      this.send(flora, flora.work(NOWHERE, until));
+      this.send(flora, flora.work(NOWHERE, until), NOWHERE);
       return;
     }
     const budget = this.count === 0 ? FIRST : BUDGET;
-    this.send(flora, flora.work(view, performance.now() + budget));
+    this.send(flora, flora.work(view, performance.now() + budget), view);
     const cell = (v: number, side: number, end: number) =>
       Math.min(end - 1, Math.max(0, Math.floor(v / side)));
     const x0 = cell(view.minX, CHUNK_W, flora.wide);
@@ -336,13 +351,28 @@ export class NaturePass {
     this.count = at.length / 2;
     if (this.count === 0) return;
     this.bringUp(flora, at);
-    this.fillBuffer(this.inView, at);
+    const now = this.seconds();
+    this.fillBuffer(this.inView, at, (x, y) =>
+      Math.min(1, (now - this.born[y * flora.wide + x]) / APPEARS),
+    );
   }
 
-  private fillBuffer({ buf }: Instances, at: readonly number[]): void {
+  private fillBuffer(
+    { buf }: Instances,
+    at: readonly number[],
+    seen: (x: number, y: number) => number = () => 1,
+  ): void {
     const { gl } = this;
+    const n = at.length / 2;
+    const data = new Float32Array(n * 3);
+    for (let k = 0; k < n; k++) {
+      const [x, y] = [at[k * 2], at[k * 2 + 1]];
+      data[k * 3] = x;
+      data[k * 3 + 1] = y;
+      data[k * 3 + 2] = seen(x, y);
+    }
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(at), gl.DYNAMIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
   }
 
   /** A cache as large as the view, of the size plants are seen in. */
@@ -515,9 +545,10 @@ export class NaturePass {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
-  private send(flora: Flora, chunks: readonly number[]): void {
+  private send(flora: Flora, chunks: readonly number[], view: Bounds): void {
     if (chunks.length === 0) return;
     this.forget(flora, chunks);
+    const now = this.seconds();
     const { gl } = this;
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.plots);
@@ -526,6 +557,15 @@ export class NaturePass {
     for (const key of chunks) {
       const i = key % flora.wide;
       const j = (key - i) / flora.wide;
+      if (this.born[key] === 0) {
+        // Out of view, nobody sees it come.
+        const seen =
+          (i + 1) * CHUNK_W > view.minX &&
+          i * CHUNK_W < view.maxX &&
+          (j + 1) * CHUNK_H > view.minY &&
+          j * CHUNK_H < view.maxY;
+        this.born[key] = seen ? now : -APPEARS;
+      }
       PLOTS.forEach((n, wide) => {
         const y = (wide === 0 ? 0 : flora.rows) + j * n;
         gl.texSubImage2D(
