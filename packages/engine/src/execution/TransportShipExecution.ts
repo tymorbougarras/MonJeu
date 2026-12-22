@@ -287,14 +287,11 @@ export class TransportShipExecution implements Execution {
       targetTile: this.dst,
     });
 
-    const fullPath = this.pathFinder.findPath(
+    const fullPath = this.pathFinder.setOut(
       this.src,
       this.dst,
       this.tollAvoider(),
-    ) ?? [this.src];
-    if (fullPath.length === 0 || fullPath[0] !== this.src) {
-      fullPath.unshift(this.src);
-    }
+    );
 
     const motionPlan: MotionPlanRecord = {
       kind: "grid",
