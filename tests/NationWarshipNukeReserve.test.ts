@@ -8,6 +8,7 @@ import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { ConstructionExecution } from "@sovnation/engine/execution/ConstructionExecution";
 import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
 import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
+import { portBlockader } from "@sovnation/engine/execution/PortBlockade";
 import { createGame, L, W } from "./core/pathfinding/_fixtures";
 import { setup } from "./util/Setup";
 import { executeTicks } from "./util/utils";
@@ -242,5 +243,60 @@ test.each([
         game.manhattanDist(ship.warshipState().patrolTile!, station),
       ).toBeLessThanOrEqual(60);
     }
+  },
+);
+
+test.each([
+  [Difficulty.Easy, 0],
+  [Difficulty.Medium, 3],
+  [Difficulty.Hard, 3],
+  [Difficulty.Impossible, 4],
+])(
+  "on %s a nation sends %i ships at once against the three that close its port",
+  async (difficulty, sent) => {
+    const game = await setup("world", { instantBuild: true, difficulty }, [
+      new PlayerInfo("nation", PlayerType.Nation, null, "n_id"),
+      new PlayerInfo("navy", PlayerType.Human, null, "navy_id"),
+    ]);
+    const nation = game.player("n_id");
+    const navy = game.player("navy_id");
+    // The coast of Portugal.
+    let x = 870;
+    while (!game.isShore(game.ref(x, 260)) || game.isWater(game.ref(x, 260)))
+      x++;
+    nation.conquer(game.ref(x, 260));
+    navy.conquer(game.ref(x + 40, 260));
+    const port = nation.buildUnit(UnitType.Port, game.ref(x, 260), {});
+    for (const dy of [0, 4, 8]) {
+      const tile = game.ref(x - 50, 260 + dy);
+      navy.buildUnit(UnitType.Warship, tile, { patrolTile: tile });
+    }
+    executeTicks(game, 1);
+    expect(portBlockader(game, port)).toBe(navy);
+
+    const random = new PseudoRandom(3);
+    const warships = new NationWarshipBehavior(
+      random,
+      game,
+      nation,
+      new NationEmojiBehavior(random, game, nation),
+    );
+    const play = () => {
+      for (let i = 0; i < 20; i++) {
+        warships.breakBlockade();
+        executeTicks(game, 2);
+      }
+      return nation.units(UnitType.Warship);
+    };
+    const price = (count: number) =>
+      Array.from({ length: count }, (_, i) =>
+        game.unitInfo(UnitType.Warship).cost(game, nation, i),
+      ).reduce((sum, p) => sum + p, 0n);
+    // Not enough for as many as they are: one by one, they would be sunk.
+    nation.addGold(price(2));
+    expect(play()).toHaveLength(0);
+    nation.addGold(price(sent));
+    expect(play()).toHaveLength(sent);
+    expect(portBlockader(game, port)).toBe(sent === 0 ? navy : null);
   },
 );

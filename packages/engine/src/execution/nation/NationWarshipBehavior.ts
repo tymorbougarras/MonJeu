@@ -7,6 +7,7 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { CARRIER_AIR_ZONE } from "@sovnation/engine-lib/game/Balance";
+import { BLOCKADE_RANGE } from "@sovnation/engine-lib/game/Blockade";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
   readVersioned,
@@ -24,6 +25,7 @@ import type {
 } from "../../snapshot/SnapshotContext";
 import { ConstructionExecution } from "../ConstructionExecution";
 import { MoveWarshipExecution } from "../MoveWarshipExecution";
+import { portBlockader } from "../PortBlockade";
 import { nearestWater } from "../utils/NavalFormation";
 import {
   EMOJI_WARSHIP_RETALIATION,
@@ -62,6 +64,13 @@ const WANTED_FLEET: Record<Difficulty, number> = {
 const FLEET_REACH_MINUTES = 0.6;
 /** Warships in the world past which no fleet grows any more: each costs every computer. */
 const WORLD_WARSHIPS = 55;
+/** 1 in N decisions it goes for the fleet that closes one of its ports. Easy never does. */
+const BREAK_BLOCKADE_ODDS: Record<Difficulty, number | null> = {
+  [Difficulty.Easy]: null,
+  [Difficulty.Medium]: 4,
+  [Difficulty.Hard]: 2,
+  [Difficulty.Impossible]: 1,
+};
 /** The first ship lies this far from a port at most, on either axis (tiles). */
 const HOME_WATERS = 250;
 /** Spots it looks at for a new warship before it leaves it for later. */
@@ -419,7 +428,43 @@ export class NationWarshipBehavior {
       default:
         assertNever(difficulty);
     }
+    this.sendSquad(target, wanted);
+  }
 
+  /**
+   * From Medium up: ships against the fleet that closes one of our ports, as
+   * many as they have there (Impossible one more), sooner the better they
+   * play. On Easy the port stays closed until something else drives them off.
+   */
+  breakBlockade(): void {
+    if (this.game.config().isUnitDisabled(UnitType.Warship)) return;
+    const { difficulty } = this.game.config().gameConfig();
+    const odds = BREAK_BLOCKADE_ODDS[difficulty];
+    if (odds === null) return;
+    for (const port of this.player.units(UnitType.Port)) {
+      const enemy = portBlockader(this.game, port);
+      if (enemy === null) continue;
+      if (!this.random.chance(odds)) return;
+      const nearest = this.game
+        .nearbyUnits(port.tile(), BLOCKADE_RANGE, UnitType.Warship)
+        .filter(({ unit }) => unit.owner() === enemy)
+        .sort((a, b) => a.distSquared - b.distSquared)[0];
+      // Under a carrier's fighters, answerCarriers decides.
+      if (
+        nearest === undefined ||
+        this.hostileCarrierCovering(nearest.unit.tile()) !== null
+      ) {
+        continue;
+      }
+      const target = nearest.unit.tile();
+      const more = difficulty === Difficulty.Impossible ? 1 : 0;
+      this.sendSquad(target, this.hostileWarshipsNear(target) + more);
+      return;
+    }
+  }
+
+  /** `wanted` warships at `target`, ours there included, or none at all. */
+  private sendSquad(target: TileRef, wanted: number): void {
     const covering = this.warshipsCovering(target);
     const component = this.game.getWaterComponent(target);
     // Ships with enemies around their patrol tile are busy; pulling them away would thrash

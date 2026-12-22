@@ -308,6 +308,7 @@ export class NationExecution implements Execution {
     const assault = this.attackBehavior.maybeAttack(bridges);
     if (assault !== null) emp.openAttack(assault);
     this.warshipBehavior.counterWarshipInfestation();
+    this.warshipBehavior.breakBlockade();
     this.warshipBehavior.answerCarriers();
     this.nukeBehavior.maybeSendNuke(emp);
     new NationModernBehavior(
