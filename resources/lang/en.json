@@ -5235,7 +5235,7 @@
     "ground_attack_desc2": "Hold: your troops gather at the cursor, nearest first, and the longer you hold the more you have. Move the cursor and they follow it. Let go on your land to station them there, on an enemy to attack, on land beyond the sea to sail there. Esc calls them off.",
     "halloween_theme_desc": "Show the Halloween look on the home page.",
     "halloween_theme_label": "Halloween Theme",
-    "help_messages_desc": "Show contextual tips and warnings during gameplay, such as army limit warnings and general gameplay advice.",
+    "help_messages_desc": "During your first 20 games, show tips and warnings while you play, for example when your army is nearly empty.",
     "help_messages_label": "Help Messages",
     "highlight_glow_strength_label": "Highlight strength",
     "highlight_small_players_desc": "Add a glow to small players so they're easy to find.",

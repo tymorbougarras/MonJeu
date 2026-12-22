@@ -3554,7 +3554,7 @@
     "ground_attack_desc": "Fait marcher la part de votre armée choisie (ratio d'attaque) vers le curseur. Chez vous, elle s'installe et défend la zone ; à une frontière, elle attaque uniquement de ce côté.",
     "halloween_theme_desc": "Affiche le thème Halloween sur la page d'accueil.",
     "halloween_theme_label": "Thème Halloween",
-    "help_messages_desc": "Afficher des conseils et des avertissements contextuels pendant la partie, tels que des avertissements sur la limite de troupes et des conseils généraux de jeu.",
+    "help_messages_desc": "Pendant vos 20 premières parties, afficher des conseils et des avertissements en jeu, par exemple quand votre armée est presque vide.",
     "help_messages_label": "Messages d'aide",
     "highlight_glow_strength_label": "Force de la surbrillance",
     "highlight_small_players_desc": "Mettre les joueurs les plus petits en surbrillance pour les rendre plus visibles.",
