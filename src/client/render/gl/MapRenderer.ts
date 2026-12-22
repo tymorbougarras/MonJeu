@@ -29,6 +29,7 @@ import type {
   MemorialVisual,
   WonderVisual,
   WorldEventVisual,
+  BridgePlan,
   RegionMask,
   CoastalBatteryVisual,
   NameEntry,
@@ -477,6 +478,11 @@ export class MapRenderer {
 
   setFrontHover(mask: RegionMask | null): void {
     this.renderer?.setFrontHover(mask);
+  }
+
+  /** SovNation: the military bridge a click would build. */
+  setBridgePlan(plan: BridgePlan | null): void {
+    this.renderer?.setBridgePlan(plan);
   }
 
   /** SovNation: how far what is asked about reaches, and an armed order. */

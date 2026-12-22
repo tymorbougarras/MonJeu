@@ -29,6 +29,7 @@ export type {
   MemorialVisual,
   WonderVisual,
   WorldEventVisual,
+  BridgePlan,
   RegionMask,
   CoastalBatteryVisual,
 } from "./Renderer";

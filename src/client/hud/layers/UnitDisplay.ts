@@ -1157,9 +1157,12 @@ export class UnitDisplay extends LitElement implements Controller {
                   ${translateText(
                     category?.key === "nuclear"
                       ? "sovnation.hud.build_hint_nuclear"
-                      : category?.key === "forces"
-                        ? "sovnation.hud.build_hint_sea"
-                        : "sovnation.hud.build_hint",
+                      : category?.key !== "forces"
+                        ? "sovnation.hud.build_hint"
+                        : this.uiState?.ghostStructure ===
+                            UnitType.MilitaryBridge
+                          ? "sovnation.hud.build_hint_bridge"
+                          : "sovnation.hud.build_hint_sea",
                   )}
                 </p>
               </section>`

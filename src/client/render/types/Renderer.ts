@@ -274,6 +274,15 @@ export interface RegionMask {
   data: Uint8Array;
 }
 
+/** SovNation: a military bridge a click would build, from bank to bank. */
+export interface BridgePlan {
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  allowed: boolean;
+}
+
 /** A SovNation coastal battery as the map draws it (CoastalWallPass). */
 export interface CoastalBatteryVisual {
   id: number;

@@ -187,6 +187,8 @@ const MIRV_SHADOW = 3;
 const MIRV_REACH = 95;
 const TICKS_A_SECOND = 10;
 
+/** Particles a tick for whoever has a show of their own (brush). */
+const BRUSH = 60;
 /** Squares of front drawn a tick at most, the hottest first, and the
  *  particles they share. */
 const STRETCHES_PER_TICK = 40;
@@ -371,6 +373,15 @@ export class EffectsDirector {
   /** Every stretch of front, for those who show them another way. */
   get stretches(): Iterable<Stretch> {
     return this.fronts.stretches.values();
+  }
+
+  /** What to draw with at (x, y) for whoever has a show of their own there:
+   *  null out of view or from too far. A war of others gets less of it. */
+  brush(x: number, y: number, concern: Concern): Kitchen | null {
+    const near = this.nearness();
+    if (near === 0 || !this.sees(x, y)) return null;
+    const share = this.shareOf(concern);
+    return this.kitchenOf(BRUSH * this.kitchen.density * share, near);
   }
 
   private sees(x: number, y: number, margin = IN_VIEW): boolean {

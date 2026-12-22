@@ -29,6 +29,7 @@ import type {
   MemorialVisual,
   WonderVisual,
   WorldEventVisual,
+  BridgePlan,
   RegionMask,
   CoastalBatteryVisual,
   NameEntry,
@@ -51,6 +52,7 @@ import { ArmyTintPass } from "./passes/ArmyTintPass";
 import { BarPass } from "./passes/BarPass";
 import { BorderComputePass } from "./passes/BorderComputePass";
 import { BorderStampPass } from "./passes/BorderStampPass";
+import { BridgePass } from "./passes/BridgePass";
 import { CoastalWallPass } from "./passes/CoastalWallPass";
 import { CoordinateGridPass } from "./passes/CoordinateGridPass";
 import { CrosshairPass } from "./passes/CrosshairPass";
@@ -196,6 +198,7 @@ export class GPURenderer {
   private coastalWallPass: CoastalWallPass;
   private gunWatersPass: GunWatersPass;
   private placesPass: PlacesPass;
+  private bridgePass: BridgePass;
   /** Terrain as it stands: whether a tile is land. */
   private readonly terrain: Uint8Array;
   private armyTintPass: ArmyTintPass;
@@ -506,6 +509,7 @@ export class GPURenderer {
       mapH,
     );
     this.gunWatersPass = new GunWatersPass(gl);
+    const styleAt = styleMap(mapW, mapH);
     this.placesPass = new PlacesPass(
       gl,
       this.res.tileTex,
@@ -517,8 +521,21 @@ export class GPURenderer {
         ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
         isLand: (x, y) => this.isLand(x, y),
         taken: (x, y) => this.railroadPass.railAt(x, y),
-        styleAt: styleMap(mapW, mapH),
+        styleAt,
         heightAt: (x, y) => this.terrain[y * mapW + x] & MAGNITUDE_MASK,
+      },
+    );
+    this.bridgePass = new BridgePass(
+      gl,
+      this.paletteTex,
+      this.placesPass.materials(),
+      mapW,
+      mapH,
+      {
+        ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
+        styleAt,
+        knowledge: () => this.effects.knowledge,
+        brush: (x, y, concern) => this.effects.brush(x, y, concern),
       },
     );
     this.armyTintPass = new ArmyTintPass(gl, this.res.tileTex, mapW, mapH);
@@ -568,6 +585,7 @@ export class GPURenderer {
       this.defenseCoveragePass.markTileDirty(x, y);
       this.effects.tileTaken(x, y, prevOwner, newOwner);
       this.placesPass.tileTaken(x, y);
+      this.bridgePass.tileTaken(x, y, prevOwner, newOwner);
     });
 
     // --- Spawn overlay (needs tileTex) ---
@@ -1080,6 +1098,7 @@ export class GPURenderer {
     if (gameTick !== this.effectsTick) {
       this.effectsTick = gameTick;
       this.effects.tick(units, gameTick);
+      this.bridgePass.update(units, gameTick);
       this.placesPass.tick(gameTick);
       this.globePass?.tick(units);
     }
@@ -1263,6 +1282,11 @@ export class GPURenderer {
   /** The stretch of border a click would attack (FrontHoverController). */
   setFrontHover(mask: RegionMask | null): void {
     this.frontHoverPass.setMask(mask);
+  }
+
+  /** The military bridge a click would build. */
+  setBridgePlan(plan: BridgePlan | null): void {
+    this.bridgePass.setPlan(plan);
   }
 
   /** Round zones drawn under the units: "reach" or "aim". */
@@ -1933,6 +1957,12 @@ export class GPURenderer {
     this.unitPass.setZoom(this.screenZoom());
     if (pe.fx && !this.altView) this.effects.drawLow(cam, zoom);
     if (pe.unit) this.unitPass.drawGround(cam);
+    this.bridgePass.draw(
+      cam,
+      this.screenZoom(),
+      this.nightCompositePass.daylight(this.isLightCompositingActive()),
+      this.gameSeconds(),
+    );
     if (pe.falloutBloom && this.lights)
       this.bloomPass.draw(cam, this.frameTick);
     this.samRadiusPass.draw(cam);
@@ -2130,6 +2160,7 @@ export class GPURenderer {
     this.coastalWallPass.dispose();
     this.gunWatersPass.dispose();
     this.placesPass.dispose();
+    this.bridgePass.dispose();
     this.armyTintPass.dispose();
     this.globePass?.dispose();
     this.offReducedMotion();
