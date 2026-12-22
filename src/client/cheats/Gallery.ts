@@ -127,6 +127,8 @@ export const AMBIENCES: readonly Place[] = [
   "amb/jungle",
   "amb/desert",
   "amb/cold",
+  "amb/rain",
+  "amb/storm",
   "amb/night",
   "amb/city",
   "amb/farm",
