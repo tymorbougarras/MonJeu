@@ -193,6 +193,23 @@ describe("TrainStation", () => {
     expect(stationA.getRailroads().size).toBe(0);
   });
 
+  it("keeps the second line to a station when the first one goes", () => {
+    const stationA = new TrainStation(game, unit);
+    const stationB = new TrainStation(game, unit);
+    const first = { from: stationA, to: stationB, tiles: [] } as any;
+    const second = { from: stationB, to: stationA, tiles: [] } as any;
+    stationA.addRailroad(first);
+    stationA.addRailroad(second);
+
+    stationA.removeRailroad(second);
+    expect(stationA.neighbors()).toEqual([stationB]);
+    expect(stationA.getRailroadTo(stationB)).toBe(first);
+
+    stationA.removeRailroad(first);
+    expect(stationA.neighbors()).toEqual([]);
+    expect(stationA.getRailroadTo(stationB)).toBeNull();
+  });
+
   it("assigns and retrieves cluster", () => {
     const cluster: Cluster = {} as Cluster;
     const station = new TrainStation(game, unit);
