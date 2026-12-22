@@ -305,6 +305,25 @@ describe("the wild", () => {
     for (const { t } of villages()) expect(t.picture.name).not.toMatch(/~/);
   });
 
+  it("says what scene it is", () => {
+    const game = new Game().builds(city(1, 150, 100)).at(HOUR);
+    const kinds = new Set<string | undefined>();
+    let houses = 0;
+    for (const t of game.wild()) {
+      const [x, y] = [t.x / PX, (t.y - 1) / PX];
+      const said = game.map.standingAt(x, y, (o) => o === t);
+      if (said === null) continue;
+      expect(said.site).toBe(-1);
+      if (said.what === "house") houses++;
+      else expect(said.what).toBe("wild");
+      kinds.add(said.kind);
+    }
+    kinds.delete(undefined);
+    expect(houses).toBeGreaterThan(20);
+    expect(kinds.size).toBeGreaterThan(4);
+    for (const kind of kinds) expect(KINDS[kind as KindName]).toBeDefined();
+  });
+
   it("stands in every age it can have", () => {
     const game = new Game().builds(city(1, 100, 100)).at(HOUR);
     const modern = Object.values(KINDS).some((k) =>

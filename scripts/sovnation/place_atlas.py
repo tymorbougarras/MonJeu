@@ -3,8 +3,8 @@ stands on the land of SovNation's map, from a bush to a skyscraper.
 
 The models live in place_town.py, place_world.py, place_tunisia.py,
 place_works.py, place_wild.py, place_wonders.py and place_influence.py, on the
-tools of place_kit.py; place_harm.py breaks the houses. Six atlas pixels make
-one tile of the map.
+tools of place_kit.py; place_harm.py breaks the houses. Six atlas pixels make one
+tile of the map.
 
 Channels: R = material (its number in place_kit.MATERIALS, times 4), G = light
 on it. place.frag.glsl gives the materials their colours.

@@ -1,5 +1,5 @@
 import { CELL } from "src/client/render/gl/effects/FrontLines";
-import { Harm } from "src/client/render/gl/places/Plan";
+import { Harm, type Land } from "src/client/render/gl/places/Plan";
 import { MENDS, PEACE, Ravages } from "src/client/render/gl/places/Ravages";
 import type { Scar } from "src/client/render/gl/traces/WarScars";
 import { describe, expect, it } from "vitest";
@@ -9,6 +9,9 @@ const H = 120;
 /** A street of a hundred houses, from the least lucky to the luckiest. */
 const LUCK = Array.from({ length: 100 }, (_, i) => (i + 0.5) / 100);
 const LONG_AGO = -Infinity;
+/** The sea from there on. */
+const SHORE = 100;
+const LAND = { isLand: (x: number) => x < SHORE } as unknown as Land;
 
 class War {
   readonly ravages = new Ravages(W, H);
@@ -33,7 +36,8 @@ class War {
     const x0 = Math.floor(this.at.x / CELL) * CELL;
     const y0 = Math.floor(this.at.y / CELL) * CELL;
     for (let y = y0; y < y0 + CELL; y++) {
-      for (let x = x0; x < x0 + CELL; x++) this.ravages.taken(x, y, from, to);
+      for (let x = x0; x < x0 + CELL; x++)
+        this.ravages.taken(x, y, from, to, LAND);
     }
     return this;
   }
@@ -109,12 +113,23 @@ describe("what war does to houses", () => {
     expect(war.ravages.quiet(x - CELL, y - CELL, x, y)).toBe(false);
   });
 
+  it("is as bad for half a square by the sea", () => {
+    const inland = new War().falls();
+    const shore = new War({ x: SHORE - 2, y: 60 });
+    const x0 = Math.floor(shore.at.x / CELL) * CELL;
+    for (let y = 56; y < 64; y++) {
+      for (let x = x0; x < SHORE; x++) shore.ravages.taken(x, y, 1, 2, LAND);
+    }
+    expect(SHORE - x0).toBe(4);
+    expect(shore.count(Harm.Hurt)).toBe(inland.count(Harm.Hurt));
+  });
+
   it("is nothing when land is settled, or before the war can begin", () => {
     const war = new War().falls(0, 1).waits(5);
     expect(war.count(Harm.None)).toBe(100);
     const early = new Ravages(W, H);
     early.tick(100, []);
-    for (let x = 0; x < W; x++) early.taken(x, 60, 1, 2);
+    for (let x = 0; x < W; x++) early.taken(x, 60, 1, 2, LAND);
     expect(early.quiet(0, 0, W, H)).toBe(true);
   });
 
@@ -212,6 +227,22 @@ describe("what peace does to houses", () => {
       .falls(0, 2)
       .waits(60);
     expect(war.count(Harm.Site)).toBe(0);
+  });
+
+  it("lets nobody back before that, and then not all at once", () => {
+    const war = new War().falls(1, 0);
+    const back = () => {
+      const { x, y } = war.at;
+      return LUCK.filter((l) => !war.ravages.unsafe(x, y, l)).length;
+    };
+    expect(back()).toBe(0);
+    war.waits(PEACE - 1);
+    expect(back()).toBe(0);
+    war.waits(MENDS * 0.3);
+    expect(back()).toBeGreaterThan(40);
+    expect(back()).toBeLessThan(60);
+    war.waits(MENDS * 0.35);
+    expect(back()).toBe(100);
   });
 
   it("puts up new houses on burnt land behind scaffolding", () => {
