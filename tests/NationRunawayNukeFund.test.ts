@@ -172,7 +172,7 @@ describe("Nations nuking a runaway leader", () => {
       Difficulty.Impossible,
     );
     leader.buildUnit(UnitType.City, game.ref(50, 100), {});
-    // 10M of a MIRV and a hydrogen bomb's 30M, with income enough to save the rest
+    // 10M of a MIRV and a hydrogen bomb's 21M, with income enough to save the rest
     setGold(30_000_000n);
     nation.removeGold(20_000_000n);
     const behavior = nukeBehavior(game, nation);
@@ -201,6 +201,8 @@ describe("Nations nuking a runaway leader", () => {
     far.addTroops(100_000);
     nation.updateRelation(far, -100);
     setGold(HYDRO_PRICE);
+    // Too dear for the nation to hold its bombs back for a MIRV
+    vi.spyOn(game, "mirvsLaunched").mockReturnValue(3);
     const spend = vi.fn();
     const behavior = nukeBehavior(game, nation, {
       nukeFund: () => kept,

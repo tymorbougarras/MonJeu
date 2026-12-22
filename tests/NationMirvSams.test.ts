@@ -114,12 +114,14 @@ describe("Nations and MIRVs at players close to winning", () => {
 
   it("Hard saves up for a MIRV and a hydrogen bomb before anyone is close to winning", () => {
     const { game, nation } = setupRunawayLeader(Difficulty.Hard);
+    // The first MIRV is cheaper than five hydrogen bombs
+    vi.spyOn(game, "mirvsLaunched").mockReturnValue(2);
     const behavior = new NationStructureBehavior(
       new PseudoRandom(1),
       game,
       nation,
     );
-    expect(behavior["getSaveUpTarget"]()).toBe(36_000_000n);
+    expect(behavior["getSaveUpTarget"]()).toBe(41_000_000n);
   });
 });
 
@@ -155,12 +157,12 @@ describe("Nations and MIRVs at small targets", () => {
     vi.restoreAllMocks();
   });
 
-  // With 80-tile hydrogen bomb blasts and 6M hydrogen bombs, Hard wants a target of 15k tiles for a
-  // MIRV at its 30M base price and 37.5k at 75M; the leader has 30k
+  // With 80-tile hydrogen bomb blasts and 6M hydrogen bombs, Hard wants a target of 7.5k tiles for a
+  // MIRV at its 15M base price and 37.5k at 75M; the leader has 30k
   it.each([
     [Difficulty.Hard, 0, true],
-    [Difficulty.Hard, 3, false],
-    [Difficulty.Easy, 3, true],
+    [Difficulty.Hard, 6, false],
+    [Difficulty.Easy, 6, true],
   ])(
     "%s with %i MIRVs launched before MIRVs the leader: %s",
     (difficulty, launched, launches) => {
@@ -194,13 +196,15 @@ describe("Nations and MIRVs against SAM-covered leaders", () => {
   });
 
   it.each([
-    [Difficulty.Hard, false, 36_000_000n], // a MIRV and a hydrogen bomb
+    [Difficulty.Hard, false, 41_000_000n], // a third MIRV and a hydrogen bomb
     [Difficulty.Hard, true, 30_000_000n], // five hydrogen bombs
-    [Difficulty.Easy, true, 36_000_000n],
+    [Difficulty.Easy, true, 41_000_000n],
   ])(
     "%s, leader under SAMs: %s, saves up %i",
     (difficulty, sams, saveUpTarget) => {
       const { game, nation } = setupLeader(difficulty, { sams });
+      // The first MIRV is cheaper than five hydrogen bombs
+      vi.spyOn(game, "mirvsLaunched").mockReturnValue(2);
       const behavior = new NationStructureBehavior(
         new PseudoRandom(1),
         game,

@@ -279,16 +279,17 @@ describe("Nation economy at the start", () => {
     },
   );
 
-  // An atom bomb costs 1M, a hydrogen bomb 6M, a MIRV 30M, a first missile silo 2M
+  // An atom bomb costs 1M, a hydrogen bomb 6M, a MIRV 15M, a first missile silo 2M
   it.each([
-    [0n, false, 36_000_000n],
+    [0n, false, 30_000_000n],
     [100_000n, true, 1_000_000n],
-    [100_000n, false, 36_000_000n],
+    [100_000n, false, 30_000_000n],
     [300_000n, false, 3_000_000n],
     [300_000n, true, 3_000_000n],
     [600_000n, true, 6_000_000n],
     [1_900_000n, true, 18_000_000n],
-    [3_600_000n, true, 36_000_000n],
+    [2_200_000n, true, 21_000_000n],
+    [3_600_000n, true, 30_000_000n],
   ])(
     "saves up for what an income of 2x%i a minute pays for (silo: %s): %i",
     (income, silo, target) => {
@@ -416,7 +417,7 @@ describe("Nation structure upgrades", () => {
   });
 
   // A SAM guarding a level-10 city and a level-6 SAM guarding a level-100 city. 15M beyond the
-  // 38M savings pays for five SAM levels at 3M.
+  // 30M savings pays for five SAM levels at 3M.
   it.each([
     ["first raises a SAM below level 5 to 5", 1, 5, 6],
     ["then the one guarding the most", 5, 5, 11],
@@ -434,7 +435,7 @@ describe("Nation structure upgrades", () => {
     };
     const small = guarded(20, smallLevel, 10);
     const big = guarded(120, 6, 100);
-    nation.addGold(53_000_000n);
+    nation.addGold(47_000_000n);
     game.endSpawnPhase();
     expect(behavior["maybeSpawnStructure"](UnitType.SAMLauncher)).toBe(true);
     game.executeNextTick();
@@ -510,7 +511,7 @@ describe("Nation structure upgrades", () => {
   });
 
   // Two cities and a port leave nothing else due, and are dense enough to upgrade a city.
-  // The nation saves up 30M for a MIRV and a hydrogen bomb.
+  // The nation saves up 30M for five hydrogen bombs.
   function withCities(difficulty: Difficulty) {
     const setup = setupCoast({
       difficulty,
@@ -715,7 +716,7 @@ describe("Nation nuke reserve from a high starting gold", () => {
     return { ...setup, spendAll };
   }
 
-  // On top of the 38M saved for a MIRV and a hydrogen bomb; bought bombs count at 8M each
+  // On top of the 30M saved for five hydrogen bombs; bought bombs count at 8M each
   it.each([
     [Difficulty.Hard, 0, 60_000_000n],
     [Difficulty.Impossible, 0, 100_000_000n],
@@ -749,7 +750,7 @@ describe("Nation nuke reserve from a high starting gold", () => {
     });
     game.recordMirvLaunch();
     game.recordMirvLaunch();
-    expect(behavior["nukeReserve"]()).toBe(100_000_000n - 30_000_000n);
+    expect(behavior["nukeReserve"]()).toBe(100_000_000n - 15_000_000n);
   });
 
   it.each([
@@ -789,7 +790,7 @@ describe("Nation nuke reserve from a high starting gold", () => {
   });
 });
 
-// After first saving up a MIRV and a hydrogen bomb (38M), structures pause every other 15s
+// After first saving up five hydrogen bombs (30M), structures pause every other 15s
 // until twice that is saved
 describe("Nation structure pauses after saving up", () => {
   it.each([

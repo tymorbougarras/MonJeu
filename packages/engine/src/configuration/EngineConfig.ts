@@ -106,8 +106,12 @@ export interface AttackLogicResult {
 }
 
 // attackLogic tunables
-/** The first MIRV's price; each MIRV launched raises it */
-export const MIRV_BASE_COST = 30_000_000n;
+/**
+ * The first MIRV's price, and what each one launched adds to it. At 30M no
+ * nation ever got to afford one; the step keeps them rare.
+ */
+export const MIRV_BASE_COST = 15_000_000n;
+const MIRV_COST_STEP = 10_000_000n;
 
 const LARGE_TERRITORY_MIDPOINT = 300_000;
 const LARGE_TERRITORY_STEEPNESS = 2.5;
@@ -457,7 +461,7 @@ export class EngineConfig extends Config {
           ) {
             return 0n;
           }
-          return MIRV_BASE_COST + BigInt(game.mirvsLaunched()) * 15_000_000n;
+          return MIRV_BASE_COST + BigInt(game.mirvsLaunched()) * MIRV_COST_STEP;
         };
       case UnitType.MissileSilo:
         // Was a flat 1M: silos were bought in bulk.
