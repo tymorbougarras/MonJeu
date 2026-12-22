@@ -375,6 +375,8 @@ export class FighterJetExecution implements Execution {
         unit.owner().id(),
         undefined,
         { name: by.displayName() },
+        undefined,
+        by.id(),
       );
     }
     unit.delete(false, by);
