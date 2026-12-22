@@ -3790,6 +3790,7 @@
       "build_hint": "Click on your land to place it. Esc closes the list.",
       "build_hint_nuclear": "The silo goes on your land; bombs are aimed at the enemy.",
       "build_hint_sea": "Click on the open sea, near one of your ports.",
+      "build_more": "{n} more below",
       "goal_leader": "{name} {pct}% (leading)",
       "gold_per_min": "+{n}/min",
       "rank": "#{rank} / {total} · {pct}% of the land",
