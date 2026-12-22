@@ -166,7 +166,9 @@ function words({ kind, title, country, line }: FinaleScene): HTMLElement {
 }
 
 /** The flag's picture, brought down to the size it is painted at. */
-async function flagPixels(url: string | null): Promise<FlagPixels | null> {
+export async function flagPixels(
+  url: string | null,
+): Promise<FlagPixels | null> {
   if (url === null) return null;
   try {
     const img = new Image();
