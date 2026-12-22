@@ -3,6 +3,7 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import type { OfIconName } from "../components/OfIcon";
+import { translateText } from "../Utils";
 
 /**
  * SovNation build bar: two digits, the category (1–5) then the item (1–9);
@@ -74,6 +75,7 @@ export const BUILD_CATEGORIES: readonly BuildCategory[] = [
     key: "nuclear",
     icon: "cat-nuclear",
     items: [
+      unit(UnitType.EmpMissile, "emp-missile", "emp_missile", false),
       unit(UnitType.MissileSilo, "missile-silo", "missile_silo"),
       unit(UnitType.AtomBomb, "atom-bomb", "atom_bomb", false),
       unit(UnitType.HydrogenBomb, "hydrogen-bomb", "hydrogen_bomb", false),
@@ -96,6 +98,14 @@ export const BUILD_CATEGORIES: readonly BuildCategory[] = [
     ],
   },
 ];
+
+/** What the player calls a `type` the build bar sells. */
+export function unitTypeName(type: UnitType): string {
+  const item = BUILD_CATEGORIES.flatMap((c) => c.items).find(
+    (i) => i.type === type,
+  );
+  return item === undefined ? type : translateText(`unit_type.${item.key}`);
+}
 
 /** Unit types each fleet-order kind moves. */
 export const FLEET_KIND_TYPES = {

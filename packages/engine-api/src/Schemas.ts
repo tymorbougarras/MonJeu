@@ -1,6 +1,7 @@
 import { zb } from "@sovnation/zbin";
 import quickChatData from "resources/QuickChat.json";
 import { z } from "zod";
+import { CheatOrderSchema, CheatRulesSchema } from "./Cheats";
 import {
   AllPlayers,
   CustomGameMap,
@@ -35,7 +36,10 @@ export type Intent =
   | SaturationIntent
   | LandingIntent
   | AirAssaultIntent
+  | PeaceOfferIntent
+  | PeaceReplyIntent
   | CheatIntent
+  | CheatOrderIntent
   | CancelBoatIntent
   | AllianceRequestIntent
   | AllianceRejectIntent
@@ -74,11 +78,14 @@ export type SaturationIntent = z.infer<typeof SaturationIntentSchema>;
 export type LandingIntent = z.infer<typeof LandingIntentSchema>;
 export type AirAssaultIntent = z.infer<typeof AirAssaultIntentSchema>;
 export type CheatIntent = z.infer<typeof CheatIntentSchema>;
+export type CheatOrderIntent = z.infer<typeof CheatOrderIntentSchema>;
 export type EmbargoAllIntent = z.infer<typeof EmbargoAllIntentSchema>;
 export type CancelBoatIntent = z.infer<typeof CancelBoatIntentSchema>;
 export type AllianceRequestIntent = z.infer<typeof AllianceRequestIntentSchema>;
 export type AllianceRejectIntent = z.infer<typeof AllianceRejectIntentSchema>;
 export type BreakAllianceIntent = z.infer<typeof BreakAllianceIntentSchema>;
+export type PeaceOfferIntent = z.infer<typeof PeaceOfferIntentSchema>;
+export type PeaceReplyIntent = z.infer<typeof PeaceReplyIntentSchema>;
 export type TargetPlayerIntent = z.infer<typeof TargetPlayerIntentSchema>;
 export type EmojiIntent = z.infer<typeof EmojiIntentSchema>;
 export type DonateGoldIntent = z.infer<typeof DonateGoldIntentSchema>;
@@ -406,6 +413,9 @@ export const GameConfigSchema = z.compile(
     // Made by a matchmaking queue. Set on casual (unrated) 1v1/2v2 matches,
     // which have no rankedType but play by the ranked rules (MatchRules.ts).
     matchmade: z.boolean().optional(),
+    // SovNation: the solo test panel's switches (Cheats.ts). They bend no
+    // rule outside a solo game (Config.cheats).
+    cheats: CheatRulesSchema.optional(),
   }),
 );
 
@@ -568,6 +578,13 @@ export const CheatIntentSchema = z.object({
   cheat: z.enum(["gold", "troops", "unlock", "instant"]),
 });
 
+// SovNation: everything else the test panel does (Cheats.ts), under the same
+// condition.
+export const CheatOrderIntentSchema = z.object({
+  type: z.literal("cheat_order"),
+  order: CheatOrderSchema,
+});
+
 export const BoatAttackIntentSchema = z.object({
   type: z.literal("boat"),
   // Not an int: troops are fractional throughout the sim (attackRatio *
@@ -589,6 +606,19 @@ export const AllianceRejectIntentSchema = z.object({
 export const BreakAllianceIntentSchema = z.object({
   type: z.literal("breakAlliance"),
   recipient: MappedID,
+});
+
+/** SovNation: offers peace to a country one is at war with. */
+export const PeaceOfferIntentSchema = z.object({
+  type: z.literal("peace_offer"),
+  recipient: MappedID,
+});
+
+/** SovNation: the answer to an offer of peace. */
+export const PeaceReplyIntentSchema = z.object({
+  type: z.literal("peace_reply"),
+  requestor: MappedID,
+  accept: z.boolean(),
 });
 
 export const TargetPlayerIntentSchema = z.object({
@@ -868,6 +898,9 @@ export const IntentSchema = z.compile(
     SaturationIntentSchema,
     LandingIntentSchema,
     AirAssaultIntentSchema,
+    PeaceOfferIntentSchema,
+    PeaceReplyIntentSchema,
+    CheatOrderIntentSchema,
   ]),
 );
 

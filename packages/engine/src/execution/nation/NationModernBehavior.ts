@@ -277,7 +277,10 @@ export class NationModernBehavior {
       if (!n.isPlayer()) continue;
       const other = n as Player;
       if (other.type() === PlayerType.Bot) continue;
-      if (this.player.isFriendly(other) || !this.player.canAttackPlayer(other))
+      if (
+        this.player.isPeacefulWith(other) ||
+        !this.player.canAttackPlayer(other)
+      )
         continue;
       if (best === null || other.troops() < best.troops()) best = other;
     }

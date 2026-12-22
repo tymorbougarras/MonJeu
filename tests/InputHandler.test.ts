@@ -1156,18 +1156,18 @@ describe("InputHandler AutoUpgrade", () => {
       expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.City);
     });
 
-    test("Digit4 then Digit1 picks the Missile Silo, Digit2 the atom bomb", () => {
-      press("Digit4");
-      press("Digit1");
-      expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.MissileSilo);
+    test("Digit4 then Digit2 picks the Missile Silo, Digit3 the atom bomb", () => {
       press("Digit4");
       press("Digit2");
+      expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.MissileSilo);
+      press("Digit4");
+      press("Digit3");
       expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.AtomBomb);
     });
 
-    test("Numpad4 then Numpad4 picks the MIRV", () => {
+    test("Numpad4 then Numpad5 picks the MIRV", () => {
       press("Numpad4");
-      press("Numpad4");
+      press("Numpad5");
       expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.MIRV);
     });
 

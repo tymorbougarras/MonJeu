@@ -253,6 +253,7 @@ const DISABLEABLE_UNITS: [UnitType, string][] = [
   [UnitType.AtomBomb, "unit_type.atom_bomb"],
   [UnitType.HydrogenBomb, "unit_type.hydrogen_bomb"],
   [UnitType.MIRV, "unit_type.mirv"],
+  [UnitType.EmpMissile, "unit_type.emp_missile"],
   [UnitType.Factory, "unit_type.factory"],
 ];
 

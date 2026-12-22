@@ -89,7 +89,11 @@ export function enemyLandBlastCoverage(
       if (!game.isValidCoord(cx + dx, cy + dy)) continue;
       // Water, fallout and unowned land have no player owner
       const owner = game.owner(game.ref(cx + dx, cy + dy));
-      if (owner.isPlayer() && !player.isFriendly(owner, true)) {
+      if (
+        owner.isPlayer() &&
+        !player.isFriendly(owner, true) &&
+        !player.isPeacefulWith(owner)
+      ) {
         enemyLand += weight;
       }
     }
@@ -120,9 +124,17 @@ export function circleTiles(
   return tiles;
 }
 
-/** Whether player's nukes keep off owner's land: its own, and allies' (even AFK ones), as hitting them breaks the alliance. */
+/**
+ * Whether player's nukes keep off owner's land: its own, allies' (even AFK
+ * ones), as hitting them breaks the alliance, and that of a country it made
+ * peace with, as the launch would be refused.
+ */
 export function sparesLandOf(player: Player, owner: Player): boolean {
-  return owner === player || player.isAlliedWith(owner);
+  return (
+    owner === player ||
+    player.isAlliedWith(owner) ||
+    (player.isPeacefulWith(owner) && !player.isFriendly(owner))
+  );
 }
 
 /**
@@ -191,6 +203,8 @@ export function isTrajectoryInterceptableBySam(
   }
 
   const targetRangeSquared = game.config().defaultNukeTargetableRange() ** 2;
+  // One tick for each step of the path
+  const landsAt = game.ticks() + trajectory.length;
 
   let untargetableStart = -1;
   let untargetableEnd = -1;
@@ -229,11 +243,20 @@ export function isTrajectoryInterceptableBySam(
       tile,
       game.config().maxSamRange(),
       UnitType.SAMLauncher,
+      undefined,
+      true,
     );
 
     for (const sam of nearbySams) {
       const owner = sam.unit.owner();
       if (owner === player || player.isFriendly(owner)) {
+        continue;
+      }
+      // Out of service, unless an EMP missile only holds it until the bomb is there
+      if (
+        sam.unit.isUnderConstruction() &&
+        (!sam.unit.isDisabled() || sam.unit.disabledEnd() > landsAt)
+      ) {
         continue;
       }
       // Skip SAMs we're intentionally overwhelming

@@ -60,6 +60,7 @@ export class BombRunExecution implements Execution {
     }
     const wing = ready.slice(0, Math.min(ready.length, this.most));
     const targets = strikeTargets(mg, victim, this.dst, BOMB_SPREAD, false);
+    mg.wars().hostile(attacker, victim, ticks);
     wing.forEach((bomber, i) => {
       bomber.setTargetTile(targets[i]?.tile() ?? this.dst);
     });

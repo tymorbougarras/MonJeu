@@ -12,6 +12,7 @@
  */
 
 import type {
+  Diplomacy,
   LandingPhase,
   LandingStatus,
 } from "@sovnation/engine-api/game/GameTypes";
@@ -297,6 +298,12 @@ const LANDING = struct<LandingStatus>({
   until: U32,
 });
 
+const DIPLOMACY = struct<Diplomacy>({
+  wars: list(U16),
+  peaces: list(struct<Diplomacy["peaces"][number]>({ with: U16, until: U32 })),
+  offers: list(struct<Diplomacy["offers"][number]>({ from: U16, until: U32 })),
+});
+
 /** A unit type, stored as its index in the file's unit type dictionary. */
 const UNIT_TYPE: ValueCodec<string> = {
   write: (w, v, _prev, ctx) => w.writeU8(ctx.unitTypeIndex(v)),
@@ -410,6 +417,7 @@ export const PLAYER_FIELDS: readonly FieldDef<PlayerFields>[] = [
   // SovNation
   field(["continents", maybe(U8, undefined)]),
   field(["landing", maybe(LANDING, null)]),
+  field(["diplomacy", maybe(DIPLOMACY, null)]),
 ];
 
 export const UNIT_FIELDS: readonly FieldDef<UnitFields>[] = [
@@ -444,6 +452,8 @@ export const UNIT_FIELDS: readonly FieldDef<UnitFields>[] = [
     ["conversionStart", maybe(F64, null)],
     ["conversionEnd", maybe(F64, null)],
   ),
+  // SovNation: structures an EMP missile switched off.
+  field(["disabledStart", maybe(F64, null)], ["disabledEnd", maybe(F64, null)]),
 ];
 
 for (const [name, schema] of [

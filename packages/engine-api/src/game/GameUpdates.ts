@@ -1,6 +1,8 @@
+import { CheatOrder, CheatRefusal } from "../Cheats";
 import { AllPlayersStats, ClientID, Winner } from "../Schemas";
 import { TileRef } from "./GameMap";
 import {
+  Diplomacy,
   EmojiMessage,
   GameUpdates,
   Gold,
@@ -8,6 +10,7 @@ import {
   MessageType,
   NameViewData,
   NukeState,
+  PeaceReason,
   PlayerID,
   PlayerType,
   SamLauncherState,
@@ -129,6 +132,8 @@ export enum GameUpdateType {
   WorldEvent,
   ArmyField,
   ArmyPull,
+  Peace,
+  Cheat,
 }
 
 export type GameUpdate =
@@ -158,7 +163,33 @@ export type GameUpdate =
   | NukeLaunchBlockedUpdate
   | WorldEventUpdate
   | ArmyFieldUpdate
-  | ArmyPullUpdate;
+  | ArmyPullUpdate
+  | PeaceUpdate
+  | CheatUpdate;
+
+/**
+ * SovNation: something happened between two countries about peace. Sent only
+ * when one of the two is a person.
+ */
+/** What became of an order of the solo test panel. */
+export interface CheatUpdate {
+  type: GameUpdateType.Cheat;
+  order: CheatOrder["do"];
+  /** Null when it was carried out. */
+  refusal: CheatRefusal | null;
+}
+
+export interface PeaceUpdate {
+  type: GameUpdateType.Peace;
+  event: "offer" | "signed" | "refused" | "expired" | "over";
+  /** Small ids: who offered it, and to whom. */
+  from: number;
+  to: number;
+  /** The tick the offer runs out (offer), or the peace ends (signed). */
+  until: Tick;
+  /** What weighed most for the nation that answered or offered. */
+  reason?: PeaceReason;
+}
 
 export interface BonusEventUpdate {
   type: GameUpdateType.BonusEvent;
@@ -224,8 +255,11 @@ export interface UnitUpdate {
   targetTile?: TileRef; // Only for nukes
   health?: number;
   underConstruction?: boolean;
-  /** SovNation: a captured structure converting to its new owner (ticks). */
-  conversion?: { start: number; end: number };
+  /**
+   * SovNation: a structure out of service for a while (ticks): captured and
+   * converting to its new owner, struck, or switched off by an EMP missile.
+   */
+  conversion?: { start: number; end: number; emp?: boolean };
   missileTimerQueue: number[];
   level: number;
   hasTrainStation: boolean;
@@ -305,6 +339,8 @@ export interface PlayerUpdate {
   continents?: number;
   /** SovNation: a person's landing under way, null when there is none. */
   landing?: LandingStatus | null;
+  /** SovNation: a person's wars, peaces and offers of peace to answer. */
+  diplomacy?: Diplomacy;
 }
 
 export interface AllianceView {

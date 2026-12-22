@@ -6,6 +6,8 @@ import { PathResult, PathStatus, SteppingPathFinder } from "./types";
 export interface ParabolaOptions {
   increment?: number;
   distanceBasedHeight?: boolean;
+  /** SovNation: a flat flight, this share of the distance high, no least height. */
+  arcShare?: number;
   directionUp?: boolean;
   ignoreMapBounds?: boolean;
 }
@@ -32,9 +34,12 @@ export function getParabolaControlPoints(
   const dx = p3.x - p0.x;
   const dy = p3.y - p0.y;
   const distance = Math.sqrt(dx * dx + dy * dy);
-  const maxHeight = distanceBasedHeight
-    ? Math.max(distance / 3, PARABOLA_MIN_HEIGHT)
-    : 0;
+  const maxHeight =
+    options?.arcShare !== undefined
+      ? distance * options.arcShare
+      : distanceBasedHeight
+        ? Math.max(distance / 3, PARABOLA_MIN_HEIGHT)
+        : 0;
   const heightMult = directionUp ? -1 : 1;
   const mapHeight = gameMap.height();
 

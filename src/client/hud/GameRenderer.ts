@@ -4,11 +4,15 @@ import { AmbienceController } from "../controllers/AmbienceController";
 import { ArmyOrdersController } from "../controllers/ArmyOrdersController";
 import { AttackingTroopsController } from "../controllers/AttackingTroopsController";
 import { BuildPreviewController } from "../controllers/BuildPreviewController";
+import { BurningGroundController } from "../controllers/BurningGroundController";
 import { CarrierZonesController } from "../controllers/CarrierZonesController";
 import { FrontHoverController } from "../controllers/FrontHoverController";
+import { FrontSoundController } from "../controllers/FrontSoundController";
+import { GlobeSoundController } from "../controllers/GlobeSoundController";
 import { HoverHighlightController } from "../controllers/HoverHighlightController";
 import { LiveStatsController } from "../controllers/LiveStatsController";
 import { MapLayerController } from "../controllers/MapLayerController";
+import { OrderSoundController } from "../controllers/OrderSoundController";
 import { SoundEffectController } from "../controllers/SoundEffectController";
 import { StrikeAimController } from "../controllers/StrikeAimController";
 import { StructureHighlightController } from "../controllers/StructureHighlightController";
@@ -17,6 +21,7 @@ import { WarshipSelectionController } from "../controllers/WarshipSelectionContr
 import { GameStartingModal } from "../GameStartingModal";
 import { migrateLegacyGraphicsSettings } from "../GraphicsPresets";
 import { MapRenderer } from "../render/gl";
+import { Ear } from "../sound/Ear";
 import { TransformHandler } from "../TransformHandler";
 import { UIState } from "../UIState";
 // The homepage loads it on demand, but the in-game instance (#game-settings)
@@ -30,10 +35,9 @@ import { FrameProfiler } from "./FrameProfiler";
 import { ActionableEvents } from "./layers/ActionableEvents";
 import { AlertFrame } from "./layers/AlertFrame";
 import { AttacksDisplay } from "./layers/AttacksDisplay";
-import { BuildMenu } from "./layers/BuildMenu";
 import { ChatDisplay } from "./layers/ChatDisplay";
 import { ChatModal } from "./layers/ChatModal";
-import { CheatPanel } from "./layers/CheatPanel";
+import { type CheatGame, CheatPanel } from "./layers/CheatPanel";
 import { ControlPanel } from "./layers/ControlPanel";
 import { EmojiTable } from "./layers/EmojiTable";
 import { EventsDisplay } from "./layers/EventsDisplay";
@@ -72,8 +76,10 @@ export function createRenderer(
   view: MapRenderer,
   mapLayerController?: MapLayerController,
   visibleAt?: number,
+  cheatGame?: CheatGame,
 ): GameRenderer {
   const transformHandler = new TransformHandler(game, eventBus, inputEl);
+  const ear = new Ear(transformHandler, game);
   const userSettings = new UserSettings();
 
   const uiState: UIState = {
@@ -201,6 +207,10 @@ export function createRenderer(
   }
   cheatPanel.eventBus = eventBus;
   cheatPanel.game = game;
+  cheatPanel.transformHandler = transformHandler;
+  cheatPanel.uiState = uiState;
+  cheatPanel.view = view;
+  cheatPanel.cheatGame = cheatGame ?? null;
 
   const chatDisplay = document.querySelector("chat-display") as ChatDisplay;
   if (!(chatDisplay instanceof ChatDisplay)) {
@@ -423,9 +433,13 @@ export function createRenderer(
     new StructureHighlightController(eventBus, view),
     new ViewModeController(eventBus, view),
     new AttackingTroopsController(game, eventBus, userSettings, view),
-    new ArmyOrdersController(game, eventBus, view, uiState),
-    new SoundEffectController(game, eventBus),
-    new AmbienceController(game, eventBus, transformHandler),
+    new ArmyOrdersController(game, eventBus, view, uiState, ear),
+    new SoundEffectController(game, eventBus, ear),
+    new OrderSoundController(game, eventBus, ear),
+    new FrontSoundController(game, eventBus, ear),
+    new BurningGroundController(game, eventBus, ear),
+    new AmbienceController(game, ear),
+    new GlobeSoundController(eventBus, transformHandler),
     ...(mapLayerController ? [mapLayerController] : []),
     eventsDisplay,
     actionableEvents,
@@ -435,15 +449,7 @@ export function createRenderer(
     frontsPanel,
     cheatPanel,
     chatDisplay,
-    new MainRadialMenu(
-      eventBus,
-      game,
-      transformHandler,
-      emojiTable as EmojiTable,
-      new BuildMenu(game, uiState),
-      uiState,
-      playerPanel,
-    ),
+    new MainRadialMenu(eventBus, game, transformHandler, uiState, playerPanel),
     spawnTimer,
     immunityTimer,
     gameLeftSidebar,

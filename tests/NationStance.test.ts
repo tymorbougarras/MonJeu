@@ -5,6 +5,7 @@ import {
   PlayerInfo,
   PlayerType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { PEACE_TICKS } from "@sovnation/engine-lib/game/Balance";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { AllianceRequestExecution } from "@sovnation/engine/execution/alliance/AllianceRequestExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
@@ -352,6 +353,92 @@ describe("Grace for a person", () => {
     expect(attack["startTroops"]).toBeLessThanOrEqual(
       nation.troops() * DIFFICULTY_DIALS[Difficulty.Medium].firstStrike + 1,
     );
+  });
+});
+
+describe("A peace with a neighbour", () => {
+  // prize | nation | other: the prize is the better war of the two
+  async function between(other: PlayerType) {
+    const [prize, nation, second] = await stripes(Difficulty.Medium, [
+      ["prize", PlayerType.Nation, 90],
+      ["nation", PlayerType.Nation, 70],
+      ["second", other, 40],
+    ]);
+    // Past the grace a person gets
+    vi.spyOn(game, "elapsedGameSeconds").mockReturnValue(9 * 60);
+    nation.setTroops(game.config().maxTroops(nation));
+    prize.setTroops(2_000);
+    second.setTroops(2_000);
+    const behavior = behaviorOf(nation);
+    const spy = vi.spyOn(game, "addExecution");
+    /** Whom it goes after when it decides, over a few rounds (it misjudges some). */
+    const attacked = () => {
+      spy.mockClear();
+      for (let i = 0; i < 10; i++) behavior.maybeAttack();
+      return [prize, second]
+        .filter((p) => attacksOn(spy, p).length > 0)
+        .map((p) => p.name());
+    };
+    const peace = (a: Player, b: Player) =>
+      game.wars().sign(a, b, game.ticks(), game.ticks() + PEACE_TICKS);
+    return { prize, nation, second, behavior, attacked, peace };
+  }
+
+  it("a person does not pay for it: the nation waits for the war it wants", async () => {
+    const { prize, nation, attacked, peace } = await between(PlayerType.Human);
+    expect(attacked()[0]).toBe("prize");
+    peace(nation, prize);
+    expect(attacked()).toEqual([]);
+    // Once the person is the better war, they are a target like any other.
+    take(nation, prize, prize.numTilesOwned() - 1_000);
+    expect(attacked()).toEqual(["second"]);
+  });
+
+  it("another nation is fair game meanwhile", async () => {
+    const { prize, nation, attacked, peace } = await between(PlayerType.Nation);
+    peace(nation, prize);
+    expect(attacked()).toEqual(["second"]);
+  });
+
+  it("does not empty that border: the troops it keeps home stay the same", async () => {
+    const { prize, nation, second, behavior, peace } = await between(
+      PlayerType.Nation,
+    );
+    prize.setTroops(100_000);
+    const kept = behavior["neighborTroopCap"](second);
+    expect(kept).toBeLessThan(behavior["homeTroops"]());
+    peace(nation, prize);
+    expect(behavior["neighborTroopCap"](second)).toBe(kept);
+  });
+});
+
+describe("A person who just made peace", () => {
+  it("gets a respite: nobody takes the place of the nation they signed with", async () => {
+    const [small, human, giant] = await stripes(Difficulty.Medium, [
+      ["small", PlayerType.Nation, 40],
+      ["human", PlayerType.Human, 60],
+      ["giant", PlayerType.Nation, 100],
+    ]);
+    // Past the grace a person gets, before they can be taken for prey
+    vi.spyOn(game, "elapsedGameSeconds").mockReturnValue(9 * 60);
+    const behavior = behaviorOf(giant);
+    expect(behavior.shouldAttack(human)).toBe(true);
+    // On Medium, one nation at a time.
+    const war = small.createAttack(human, 1_000, null, new Set());
+    expect(behavior.shouldAttack(human)).toBe(false);
+    war.delete();
+    const signed = game.ticks();
+    game.wars().sign(small, human, signed, signed + PEACE_TICKS);
+    expect(behavior.shouldAttack(human)).toBe(false);
+    // Whoever they attack still answers.
+    const mine = human.createAttack(giant, 1_000, null, new Set());
+    expect(behavior.shouldAttack(human)).toBe(true);
+    mine.delete();
+    // It lasts two minutes, not the whole peace.
+    vi.spyOn(game, "ticks").mockReturnValue(signed + 1_199);
+    expect(behavior.shouldAttack(human)).toBe(false);
+    vi.spyOn(game, "ticks").mockReturnValue(signed + 1_200);
+    expect(behavior.shouldAttack(human)).toBe(true);
   });
 });
 

@@ -87,7 +87,12 @@ describe("DangerWatch", () => {
     const world = new World();
     world.notice(`events_display.${message}`);
     const [threat] = world.threats();
-    expect(threat).toMatchObject({ kind, place: 77, by: { id: 3 } });
+    expect(threat).toMatchObject({
+      kind,
+      place: 77,
+      by: { id: 3 },
+      said: `events_display.${message}`,
+    });
   });
 
   it.each([

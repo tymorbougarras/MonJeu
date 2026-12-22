@@ -28,6 +28,7 @@ import {
   GameSpeedDownIntentEvent,
   GameSpeedUpIntentEvent,
   ReplaySpeedChangeEvent,
+  StepTurnsEvent,
 } from "./InputHandler";
 import { startSingleplayerHeartbeat } from "./SingleplayerHeartbeat";
 import {
@@ -35,8 +36,10 @@ import {
   ReplaySpeedMultiplier,
 } from "./utilities/ReplaySpeedMultiplier";
 
-// Order: 0.5, 1, 2, max (same as ReplayPanel)
+// Order: 0.5, 1, 2, max (same as ReplayPanel), after the test panel's two.
 const SPEED_ORDER: ReplaySpeedMultiplier[] = [
+  ReplaySpeedMultiplier.tenth,
+  ReplaySpeedMultiplier.quarter,
   ReplaySpeedMultiplier.slow,
   ReplaySpeedMultiplier.normal,
   ReplaySpeedMultiplier.fast,
@@ -45,6 +48,11 @@ const SPEED_ORDER: ReplaySpeedMultiplier[] = [
 
 // build a small backlog so MAX can catch up.
 const MAX_REPLAY_BACKLOG_TURNS = 60;
+
+/** What an order of the test panel takes to be carried out: init, then tick. */
+const CHEAT_ORDER_TURNS = 2;
+/** The most a paused game goes on in one step: ten seconds. */
+const MAX_STEP_TURNS = 100;
 
 export class LocalServer {
   // All turns from the game record on replay.
@@ -116,6 +124,10 @@ export class LocalServer {
     });
 
     if (!this.isReplay) {
+      this.eventBus.on(StepTurnsEvent, (event) =>
+        this.stepWhilePaused(Math.min(event.turns, MAX_STEP_TURNS)),
+      );
+
       this.eventBus.on(GameSpeedUpIntentEvent, () => {
         const idx = SPEED_ORDER.indexOf(this.replaySpeedMultiplier);
         if (idx < 0 || idx >= SPEED_ORDER.length - 1) return;
@@ -127,7 +139,8 @@ export class LocalServer {
 
       this.eventBus.on(GameSpeedDownIntentEvent, () => {
         const idx = SPEED_ORDER.indexOf(this.replaySpeedMultiplier);
-        if (idx <= 0) return;
+        // The test panel's two are only chosen there.
+        if (idx <= SPEED_ORDER.indexOf(ReplaySpeedMultiplier.slow)) return;
         this.replaySpeedMultiplier = SPEED_ORDER[idx - 1];
         this.eventBus.emit(
           new ReplaySpeedChangeEvent(this.replaySpeedMultiplier),
@@ -215,6 +228,13 @@ export class LocalServer {
         return;
       }
 
+      // The test panel's orders show at once, pause or not: the world moves
+      // just enough to carry them out.
+      if (this.paused && stampedIntent.type === "cheat_order") {
+        this.stepWhilePaused(CHEAT_ORDER_TURNS, [stampedIntent]);
+        return;
+      }
+
       this.intents.push(stampedIntent);
     }
     if (clientMsg.type === "hash") {
@@ -269,6 +289,20 @@ export class LocalServer {
   // This is so the client can tell us when it finished processing the turn.
   public turnComplete() {
     this.turnsExecuted++;
+  }
+
+  /**
+   * Runs `turns` of a paused game, with `intents` alone in the first: what
+   * the player ordered during the pause still waits for the resume.
+   */
+  private stepWhilePaused(turns: number, intents: StampedIntent[] = []) {
+    if (!this.paused) return;
+    const waiting = this.intents;
+    this.intents = intents;
+    this.paused = false;
+    for (let i = 0; i < turns; i++) this.endTurn();
+    this.paused = true;
+    this.intents = waiting;
   }
 
   // endTurn in this context means the server has collected all the intents

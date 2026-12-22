@@ -861,7 +861,7 @@ export class WarshipExecution implements Execution {
           // A carrier's fighters fly cover over its side's merchants.
           underCarrierCover(mg, unit.owner(), unit.tile()) ||
           unit.targetUnit()?.owner() === owner ||
-          unit.targetUnit()?.owner().isFriendly(owner)
+          unit.targetUnit()?.owner().isPeacefulWith(owner)
         ) {
           continue;
         }

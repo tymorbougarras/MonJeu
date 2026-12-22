@@ -112,6 +112,14 @@ export class GameRightSidebar extends LitElement implements Controller {
       this.requestUpdate();
     });
 
+    // Paused from elsewhere (the test panel, a step of the guide): tick() only
+    // looks now and then, and a paused game has no next tick to catch up on.
+    this.eventBus.on(PauseGameIntentEvent, (e) => {
+      if (!this._isSinglePlayer || e.paused === this.isPaused) return;
+      this.isPaused = e.paused;
+      this.requestUpdate();
+    });
+
     this.eventBus.on(TogglePauseIntentEvent, () => {
       const isReplayOrSingleplayer =
         this._isSinglePlayer || this.game?.config()?.isReplay();

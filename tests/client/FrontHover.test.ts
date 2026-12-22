@@ -2,7 +2,9 @@ import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { PlayerInfo, PlayerType } from "@sovnation/engine-api/game/GameTypes";
 import { frontSegment } from "@sovnation/engine-lib/game/Front";
 import { Game, Player } from "@sovnation/engine/game/Game";
+import { EventBus } from "@sovnation/shared/EventBus";
 import {
+  FrontHoverController,
   frontGlowDepth,
   frontHoverRadius,
   frontMask,
@@ -10,6 +12,8 @@ import {
   FRONT_HOVER_RADIUS,
   FRONT_MASK_VALUE,
 } from "../../src/client/controllers/FrontHoverController";
+import { MouseMoveEvent } from "../../src/client/InputHandler";
+import type { UIState } from "../../src/client/UIState";
 import type { GameView, PlayerView } from "../../src/client/view";
 import { setup } from "../util/Setup";
 
@@ -41,6 +45,17 @@ beforeEach(async () => {
   b = game.player("b_id");
   rect(a, 0, 0, 20, 40);
   rect(b, 20, 0, 40, 40);
+  // The one name the client's view adds to the engine's player.
+  Object.assign(a, {
+    peaceUntil: (other: Player) => game.wars().peaceUntil(a, other),
+  });
+});
+
+test("a border at peace is not a button, the other ones still are", () => {
+  game.wars().sign(a, b, game.ticks(), game.ticks() + 100);
+  expect(frontTargetNear(view(), me(), game.ref(25, 10), 10)).toBeNull();
+  expect(frontTargetNear(view(), me(), game.ref(15, 10), 10)).toBeNull();
+  expect(frontTargetNear(view(), me(), game.ref(18, 33), 10)).toBe(0);
 });
 
 test("on the enemy's land, the press attacks its owner", () => {
@@ -103,4 +118,31 @@ test("the lit band covers both sides of the line", () => {
   expect(at(game.ref(17, 10))).toBeGreaterThan(FRONT_MASK_VALUE);
   expect(mask.x0).toBe(17);
   expect(mask.x0 + mask.w - 1).toBe(23);
+});
+
+test("a tool of the test panel in hand: a click attacks nobody, nothing lights up", () => {
+  const eventBus = new EventBus();
+  const ui = { ghostStructure: null, mapTool: null } as unknown as UIState;
+  const setFrontHover = vi.fn();
+  new FrontHoverController(
+    Object.assign(Object.create(game), {
+      myPlayer: () => a,
+      worker: { armyFront: async () => ({ mine: 1, theirs: 1 }) },
+    }) as GameView,
+    eventBus,
+    {
+      scale: 1,
+      screenToWorldCoordinates: (x: number, y: number) => ({ x, y }),
+    } as never,
+    { setFrontHover } as never,
+    ui,
+  ).init();
+  const clock = vi.spyOn(performance, "now").mockReturnValue(1000);
+  eventBus.emit(new MouseMoveEvent(25, 10));
+  expect(setFrontHover.mock.lastCall![0]).not.toBeNull();
+  ui.mapTool = { click: () => {}, drop: () => {} };
+  clock.mockReturnValue(2000);
+  eventBus.emit(new MouseMoveEvent(26, 10));
+  expect(setFrontHover.mock.lastCall![0]).toBeNull();
+  clock.mockRestore();
 });

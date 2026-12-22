@@ -2,10 +2,12 @@ import { PlayerActions } from "@sovnation/engine-api/game/GameTypes";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { describe, expect, test, vi } from "vitest";
 
-vi.mock("../../src/client/hud/layers/ChatIntegration", () => ({
-  ChatIntegration: class {
-    setupChatModal = vi.fn();
-  },
+// What the wheel holds has its own tests (Wheel.test.ts).
+vi.mock("../../src/client/hud/layers/RadialMenuElements", async (original) => ({
+  ...(await original<
+    typeof import("../../src/client/hud/layers/RadialMenuElements")
+  >()),
+  buildWheel: () => ({}),
 }));
 
 import { MainRadialMenu } from "../../src/client/hud/layers/MainRadialMenu";
@@ -43,24 +45,20 @@ function makeMenu(nextActions: () => Promise<PlayerActions>) {
   const menu = new MainRadialMenu(
     eventBus,
     game as any,
-    { screenToWorldCoordinates: () => ({ x: 1, y: 1 }) } as any,
-    {} as any,
-    {} as any,
+    { screenToWorldCoordinates: () => ({ x: 1, y: 1 }), scale: 1 } as any,
     { ghostStructure: null } as any,
     {} as any,
   );
   const radialMenu = {
     init: vi.fn(),
-    setCenterButtonAppearance: vi.fn(),
-    getDefaultCenterIconSize: () => 48,
-    setParams: vi.fn(),
+    setModel: vi.fn(),
+    isMenuVisible: vi.fn(() => true),
     showRadialMenu: vi.fn(),
-    refresh: vi.fn(),
-    openSubMenu: vi.fn((id: string) => id === "attack"),
+    openSubMenu: vi.fn((id: string) => id === "bomb"),
   };
   (menu as any).radialMenu = radialMenu;
   menu.init();
-  return { eventBus, radialMenu };
+  return { eventBus, radialMenu, menu, myPlayer };
 }
 
 describe("MainRadialMenu build key", () => {
@@ -71,8 +69,8 @@ describe("MainRadialMenu build key", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(radialMenu.showRadialMenu).toHaveBeenCalledWith(100, 120);
-    // Nothing to build on someone else's land: the missiles instead.
-    expect(radialMenu.openSubMenu.mock.calls).toEqual([["build"], ["attack"]]);
+    // Nothing to build on someone else's land: the bombs instead.
+    expect(radialMenu.openSubMenu.mock.calls).toEqual([["build"], ["bomb"]]);
   });
 
   test("a plain opening stays on the first ring", async () => {
@@ -83,6 +81,31 @@ describe("MainRadialMenu build key", () => {
 
     expect(radialMenu.showRadialMenu).toHaveBeenCalledWith(100, 120);
     expect(radialMenu.openSubMenu).not.toHaveBeenCalled();
+  });
+});
+
+describe("MainRadialMenu while the wheel is open", () => {
+  test("reads the spot again at each tick, until it closes", async () => {
+    const { eventBus, radialMenu, menu, myPlayer } = makeMenu(
+      async () => playerActions,
+    );
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+    eventBus.emit(new ContextMenuEvent(100, 100));
+    await settle();
+    expect(radialMenu.setModel).toHaveBeenCalledTimes(1);
+    void menu.tick();
+    await settle();
+    expect(myPlayer.actions).toHaveBeenCalledTimes(2);
+    expect(radialMenu.setModel).toHaveBeenCalledTimes(2);
+
+    // Closed while the answer was on its way: nothing is redrawn.
+    void menu.tick();
+    eventBus.emit(new CloseRadialMenuEvent());
+    await settle();
+    expect(radialMenu.setModel).toHaveBeenCalledTimes(2);
+    radialMenu.isMenuVisible.mockReturnValue(false);
+    void menu.tick();
+    expect(myPlayer.actions).toHaveBeenCalledTimes(3);
   });
 });
 

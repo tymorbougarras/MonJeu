@@ -54,7 +54,7 @@ import {
 } from "../BuildCategories";
 import { buildFact, ownsRegionFor } from "../BuildFacts";
 import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
-import { siloWait } from "../Refusal";
+import { siloWait, truceSecondsLeft } from "../Refusal";
 import { airBases, freeHangars } from "../Strikes";
 import { TutorialHighlight, TutorialHighlightEvent } from "../Tutorial";
 import { ghostLeave } from "./lib/ghostLeave";
@@ -998,9 +998,9 @@ export class UnitDisplay extends LitElement implements Controller {
       this.uiState?.ghostStructure,
       this.uiState?.buildCategory,
       this.uiState?.upgradeMultiplier,
-      // The nuclear menu counts a silo's reload down
+      // The missiles' menu counts a silo's reload and the truce down
       this.uiState?.buildCategory === NUCLEAR_CATEGORY &&
-        siloWait(this.game, player),
+        `${siloWait(this.game, player)} ${truceSecondsLeft(this.game)}`,
       ...this.counts.values(),
       ...BuildMenus.types.map((type) => {
         const state = this.buildState(type, needs);

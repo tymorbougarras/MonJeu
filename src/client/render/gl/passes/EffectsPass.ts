@@ -117,9 +117,9 @@ export class EffectsPass {
     this.director.tileTaken(x, y, from, to);
   }
 
-  tick(units: ReadonlyMap<number, UnitState>): void {
+  tick(units: ReadonlyMap<number, UnitState>, gameTick: number): void {
     this.known.refresh();
-    this.director.tick(units);
+    this.director.tick(units, gameTick);
   }
 
   applyDeadUnits(dead: readonly DeadUnitFx[]): void {

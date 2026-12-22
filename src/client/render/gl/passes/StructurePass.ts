@@ -22,7 +22,7 @@ import {
   STRUCTURES_EFFECT_BLOCK,
 } from "../utils/ColorUtils";
 import { createProgram, shaderSrc } from "../utils/GlUtils";
-import { Ring, ringOf } from "./StructureRings";
+import { hasOutage, Ring, ringOf } from "./StructureRings";
 import {
   ATLAS_COLS,
   atlasColumns,
@@ -311,7 +311,7 @@ export class StructurePass {
         start !== null && end !== null && end > start && tick < end;
       const ring = ringOf(unit, tick, this.config);
       if (converting || ring !== Ring.None) this.ringsMove = true;
-      if (Math.floor(ring) === Ring.Outage) this.outage = true;
+      if (hasOutage(unit, tick)) this.ringsMove = this.outage = true;
       this.instanceBuf.float32[off + 2] =
         converting && unit.lastOwnerID !== null
           ? unit.lastOwnerID

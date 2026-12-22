@@ -5,6 +5,7 @@ import {
   PlayerProfile,
   PlayerType,
   Relation,
+  Structures,
   TerrainType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
@@ -48,12 +49,14 @@ import { UserSettings } from "../../UserSettings";
 import {
   formatKeyForDisplay,
   getTranslatedPlayerTeamLabel,
+  renderClock,
   renderDuration,
   renderPercent,
   translateText,
 } from "../../Utils";
 import { GameView, PlayerView, UnitView } from "../../view";
 import { BarGlide } from "../BarGlide";
+import { unitTypeName } from "../BuildCategories";
 import {
   EMOJI_ICON_KIND,
   getFirstPlacePlayer,
@@ -406,6 +409,24 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     this.unit = null;
     this.player = null;
     this.terrainNote = null;
+    this.stopped = null;
+  }
+
+  /** The building under the cursor that an EMP missile or a strike stopped. */
+  private stopped: UnitView | null = null;
+
+  private stoppedAt(at: { x: number; y: number }): UnitView | null {
+    // About its own size on screen, at any zoom.
+    const reach = Math.max(4, 18 / Math.max(this.transform.scale, 1e-3));
+    const found = this.game
+      .units(...Structures.types)
+      .filter(
+        (u) =>
+          u.secondsOff() > 0 &&
+          euclideanDistWorld(at, u.tile(), this.game) < reach,
+      )
+      .sort(distSortUnitWorld(at, this.game));
+    return found[0] ?? null;
   }
 
   /**
@@ -454,6 +475,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     // px) names its owner first, over land as over sea.
     // From space none of them shows: only the countries do.
     const fromSpace = this.transform.onGlobe();
+    this.stopped = fromSpace ? null : this.stoppedAt(worldCoord);
     const reach = Math.max(1.5, 18 / Math.max(this.transform.scale, 1e-3));
     const hovered = fromSpace
       ? []
@@ -1432,7 +1454,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
         >
           ${this.player ? this.renderPlayerInfo(this.player) : ""}
           ${this.unit ? this.renderUnitInfo(this.unit) : ""}
-          ${this.renderTerrainNote()}
+          ${this.renderStoppedNote()} ${this.renderTerrainNote()}
         </div>
       </div>
     `;
@@ -1452,7 +1474,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
         html`<div class="sov-hc-body">
           ${this.player ? this.renderDaPlayer(this.player) : ""}
           ${this.unit ? this.renderUnitInfo(this.unit) : ""}
-          ${this.renderTerrainNote()}
+          ${this.renderStoppedNote()} ${this.renderTerrainNote()}
         </div>`,
       )}`;
       this.lastCornerContent = content;
@@ -1512,6 +1534,9 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
 
     // One tag says where they stand with me; a nation says its mood.
     const stance = isMe ? null : this.nationStance(player);
+    const peaceLeft = Math.ceil(
+      ((me?.peaceUntil(player) ?? 0) - this.game.ticks()) / 10,
+    );
     let tag: TemplateResult | string = "";
     if (isMe) {
       tag = html`<span class="sov-hc-tag is-me"
@@ -1526,6 +1551,17 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
         ><of-icon name="alliance" size="12"></of-icon>${translateText(
           "unit_info.ally",
         )}${left ? html` · ${left}` : ""}</span
+      >`;
+    } else if (peaceLeft > 0) {
+      tag = html`<span class="sov-hc-tag is-good"
+        ><of-icon name="peace" size="12"></of-icon>${translateText(
+          "unit_info.at_peace",
+        )}
+        · ${renderClock(peaceLeft)}</span
+      >`;
+    } else if (me?.isAtWarWith(player)) {
+      tag = html`<span class="sov-hc-tag is-bad"
+        >${translateText("unit_info.at_war")}</span
       >`;
     } else if (stance !== null) {
       tag = html`<span class="sov-hc-tag ${MOOD_TONE[stance.mood]}"
@@ -1609,8 +1645,14 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
         </div>
         ${
           stance
-            ? html`<div class="sov-hc-mood ${MOOD_TONE[stance.mood]}">
-                ${translateText(`sovnation.stance.why_${stance.mood}`)}
+            ? html`<div
+                class="sov-hc-mood ${peaceLeft > 0 ? "is-good" : MOOD_TONE[stance.mood]}"
+              >
+                ${translateText(
+                  peaceLeft > 0
+                    ? "sovnation.stance.why_peace"
+                    : `sovnation.stance.why_${stance.mood}`,
+                )}
               </div>`
             : ""
         }
@@ -1683,6 +1725,25 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
         }
       </div>
     `;
+  }
+
+  /** The hovered building is stopped, and for how long. */
+  private renderStoppedNote() {
+    const building = this.stopped;
+    const seconds = building?.secondsOff() ?? 0;
+    if (building === null || seconds === 0 || this.unit !== null) return "";
+    return html`<div
+      data-terrain-note="stopped"
+      class="flex items-center gap-2 px-3 py-1.5 text-sm text-sky-200 border-t border-white/10"
+    >
+      <of-icon name="warning" size="14"></of-icon>
+      <span
+        >${translateText("unit_info.off", {
+          unit: unitTypeName(building.type()),
+          seconds,
+        })}</span
+      >
+    </div>`;
   }
 
   /** The hovered land's hardship, in one line under the panel's content. */

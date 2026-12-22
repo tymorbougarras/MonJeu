@@ -40,6 +40,10 @@ export enum BlastKind {
   Slick = 12,
   /** Wide, pale ripples round a place: a sign for those who look from afar. */
   Beacon = 13,
+  /** Something heavy and cold hits the ground: earth, dust, a crater. */
+  Earth = 14,
+  /** Lightning running over the ground from one point. */
+  Arc = 15,
 }
 
 export interface Blast {
@@ -240,6 +244,8 @@ const LAYER: Record<BlastKind, number> = {
   [BlastKind.Molten]: 0,
   [BlastKind.Ground]: 1,
   [BlastKind.Nova]: 1,
+  [BlastKind.Earth]: 3,
+  [BlastKind.Arc]: 4,
   [BlastKind.Splash]: 3,
   [BlastKind.Burst]: 3,
   [BlastKind.Canopy]: 4,

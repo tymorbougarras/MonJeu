@@ -1,3 +1,4 @@
+import type { CheatOrder } from "@sovnation/engine-api/Cheats";
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   AllPlayers,
@@ -15,7 +16,6 @@ import {
   Intent,
   Winner,
 } from "@sovnation/engine-api/Schemas";
-import type { SoloCheat } from "@sovnation/engine-lib/configuration/Config";
 import {
   CloseCode,
   CloseReason,
@@ -98,6 +98,19 @@ export class SendAllianceRejectIntentEvent implements GameEvent {
   constructor(public readonly requestor: PlayerView) {}
 }
 
+/** SovNation: offers peace to a country one is at war with. */
+export class SendPeaceOfferIntentEvent implements GameEvent {
+  constructor(public readonly recipient: PlayerView) {}
+}
+
+/** SovNation: says yes or no to the peace `requestor` offers. */
+export class SendPeaceReplyIntentEvent implements GameEvent {
+  constructor(
+    public readonly requestor: PlayerView,
+    public readonly accept: boolean,
+  ) {}
+}
+
 export class SendAllianceExtensionIntentEvent implements GameEvent {
   constructor(public readonly recipient: PlayerView) {}
 }
@@ -155,9 +168,9 @@ export class SendGarrisonIntentEvent implements GameEvent {
   constructor(public readonly troops: number) {}
 }
 
-/** SovNation solo cheat code (cheat panel). */
-export class SendCheatIntentEvent implements GameEvent {
-  constructor(public readonly cheat: SoloCheat) {}
+/** SovNation: an order of the solo test panel (engine-api/Cheats.ts). */
+export class SendCheatOrderEvent implements GameEvent {
+  constructor(public readonly order: CheatOrder) {}
 }
 
 export class SendArmyIntentEvent implements GameEvent {
@@ -383,6 +396,16 @@ export class Transport {
     this.subscribe(SendAllianceRejectIntentEvent, (e) =>
       this.onAllianceRejectUIEvent(e),
     );
+    this.subscribe(SendPeaceOfferIntentEvent, (e) =>
+      this.sendIntent({ type: "peace_offer", recipient: e.recipient.id() }),
+    );
+    this.subscribe(SendPeaceReplyIntentEvent, (e) =>
+      this.sendIntent({
+        type: "peace_reply",
+        requestor: e.requestor.id(),
+        accept: e.accept,
+      }),
+    );
     this.subscribe(SendAllianceExtensionIntentEvent, (e) =>
       this.onSendAllianceExtensionIntent(e),
     );
@@ -393,8 +416,8 @@ export class Transport {
     this.subscribe(SendSpawnIntentEvent, (e) => this.onSendSpawnIntentEvent(e));
     this.subscribe(SendAttackIntentEvent, (e) => this.onSendAttackIntent(e));
     this.subscribe(SendArmyIntentEvent, (e) => this.onSendArmyIntent(e));
-    this.subscribe(SendCheatIntentEvent, (e) =>
-      this.sendIntent({ type: "cheat", cheat: e.cheat }),
+    this.subscribe(SendCheatOrderEvent, (e) =>
+      this.sendIntent({ type: "cheat_order", order: e.order }),
     );
     this.subscribe(SendGarrisonIntentEvent, (e) =>
       this.onSendGarrisonIntent(e),

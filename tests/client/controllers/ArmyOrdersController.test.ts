@@ -9,9 +9,14 @@ import {
   MouseMoveEvent,
 } from "../../../src/client/InputHandler";
 import type { MapRenderer } from "../../../src/client/render/gl";
+import {
+  setBedPlayer,
+  setCuePlayer,
+} from "../../../src/client/sound/CuePlayer";
 import { SendArmyIntentEvent } from "../../../src/client/Transport";
 import type { UIState } from "../../../src/client/UIState";
 import type { GameView } from "../../../src/client/view";
+import { stubEar } from "../../util/soundStubs";
 
 vi.mock("../../../src/client/Utils", async (original) => ({
   ...(await original<typeof import("../../../src/client/Utils")>()),
@@ -27,12 +32,18 @@ describe("ArmyOrdersController: the gauge while G is held", () => {
   let ui: UIState;
   let updates: ArmyPullUpdate[];
   let sent: SendArmyIntentEvent[];
+  let cues: string[];
+  let beds: Map<string, number>;
+  let inView: boolean;
+  const ear = stubEar(() => (inView ? { gain: 1, pan: 0.2 } : null));
+  const me = {
+    isAlive: () => true,
+    smallID: () => 1,
+    troops: () => 1000,
+  };
   const game = {
-    myPlayer: () => ({
-      isAlive: () => true,
-      smallID: () => 1,
-      troops: () => 1000,
-    }),
+    myPlayer: () => me,
+    owner: () => me,
     inSpawnPhase: () => false,
     playerBySmallID: () => ({
       isPlayer: () => true,
@@ -41,7 +52,10 @@ describe("ArmyOrdersController: the gauge while G is held", () => {
     updatesSinceLastTick: () => ({ [GameUpdateType.ArmyPull]: updates }),
   } as unknown as GameView;
 
-  const tell = (held: Partial<Held> | null) => {
+  const tell = (
+    held: Partial<Held> | null,
+    more: Partial<ArmyPullUpdate> = {},
+  ) => {
     updates = [
       {
         type: GameUpdateType.ArmyPull,
@@ -71,6 +85,7 @@ describe("ArmyOrdersController: the gauge while G is held", () => {
         sent: null,
         landed: [],
         done: false,
+        ...more,
       },
     ];
     controller.tick();
@@ -84,6 +99,11 @@ describe("ArmyOrdersController: the gauge while G is held", () => {
     vi.useFakeTimers();
     updates = [];
     sent = [];
+    cues = [];
+    inView = true;
+    beds = new Map();
+    setCuePlayer({ play: (cue) => cues.push(cue), preload: () => {} });
+    setBedPlayer({ set: (bed, level) => beds.set(bed, level) });
     bus = new EventBus();
     bus.on(SendArmyIntentEvent, (e) => sent.push(e));
     ui = { armyHold: true } as UIState;
@@ -92,6 +112,7 @@ describe("ArmyOrdersController: the gauge while G is held", () => {
       bus,
       { setArmyFocus: () => {} } as unknown as MapRenderer,
       ui,
+      ear,
     );
     controller.init();
     controller.tick();
@@ -100,6 +121,8 @@ describe("ArmyOrdersController: the gauge while G is held", () => {
 
   afterEach(() => {
     controller.dispose();
+    setCuePlayer(null);
+    setBedPlayer(null);
     vi.useRealTimers();
   });
 
@@ -155,5 +178,69 @@ describe("ArmyOrdersController: the gauge while G is held", () => {
     bus.emit(new ArmyHoldEvent(true));
     for (let i = 0; i < 60; i++) tell({});
     expect(sent).toEqual([]);
+  });
+
+  test("boots walk to the cursor, more of them the longer it is held", () => {
+    bus.emit(new ArmyHoldEvent(true));
+    expect(beds.get("order/march-few")).toBeGreaterThan(0.5);
+    expect(beds.get("order/march-many")).toBe(0);
+    tell({ troops: 800 }, { flow: [1, 0, 0, 64] });
+    expect(beds.get("order/march-many")).toBeGreaterThan(
+      beds.get("order/march-few")!,
+    );
+  });
+
+  test("against a country: the drum at once, the clash when they get there", () => {
+    bus.emit(new ArmyHoldEvent(true));
+    tell({}, { flow: [1, 0, 0, 64] });
+    bus.emit(new ArmyHoldEvent(false));
+    tell(null, { sent: { tile: 9, strike: 2, boat: false } });
+    expect(cues).toEqual(["order/attack"]);
+    tell(null, { flow: [1, 0, 0, 64] });
+    expect(cues).toHaveLength(1);
+    tell(null, { landed: [9, 300] });
+    expect(cues).toEqual(["order/attack", "order/clash"]);
+    expect(beds.get("order/march-many")).toBe(0);
+    // Those who come in after them don't strike it again.
+    tell(null, { landed: [9, 50], done: true });
+    expect(cues).toHaveLength(2);
+  });
+
+  test("at home, or aboard, they only halt", () => {
+    for (const sent of [
+      { tile: 9, strike: -1, boat: false },
+      { tile: 9, strike: 2, boat: true },
+    ]) {
+      cues.length = 0;
+      bus.emit(new ArmyHoldEvent(true));
+      tell({}, { flow: [1, 0, 0, 64] });
+      bus.emit(new ArmyHoldEvent(false));
+      tell(null, { sent });
+      tell(null, { landed: [9, 300], done: true });
+      expect(cues[cues.length - 1]).toBe("order/halt");
+      expect(cues).not.toContain("order/clash");
+    }
+  });
+
+  test("called off, the boots stop and nothing strikes", () => {
+    bus.emit(new ArmyHoldEvent(true));
+    tell({}, { flow: [1, 0, 0, 64] });
+    bus.emit(new ArmyHoldEvent(false, true));
+    expect(beds.get("order/march-few")).toBe(0);
+    expect(beds.get("order/march-many")).toBe(0);
+    expect(cues).toEqual([]);
+  });
+
+  test("sent out of view, they march and strike in silence", () => {
+    bus.emit(new ArmyHoldEvent(true));
+    tell({}, { flow: [1, 0, 0, 64] });
+    bus.emit(new ArmyHoldEvent(false));
+    inView = false;
+    tell(null, { sent: { tile: 9, strike: 2, boat: false } });
+    tell(null, { flow: [1, 0, 0, 64] });
+    expect(beds.get("order/march-many")).toBe(0);
+    tell(null, { landed: [9, 300] });
+    // The order itself is always answered.
+    expect(cues).toEqual(["order/attack"]);
   });
 });
