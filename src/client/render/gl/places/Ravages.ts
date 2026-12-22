@@ -240,6 +240,17 @@ export class Ravages {
     return this.leftOf(key) > 0 ? this.clock - this.last[key] : Infinity;
   }
 
+  /** The harm it had when war was last there, 0..1; 0 too where none was. The
+   *  woods heal at their own pace (nature/Flora.ts). */
+  wound(x: number, y: number): number {
+    return this.harm[this.keyAt(x, y)];
+  }
+
+  /** ...and the seconds since. */
+  rest(x: number, y: number): number {
+    return this.clock - this.last[this.keyAt(x, y)];
+  }
+
   /** Too soon for whoever lost everything there to come back and build. */
   unsafe(x: number, y: number, luck: number): boolean {
     return this.calm(x, y) < PEACE + luck * RETURNS * MENDS;

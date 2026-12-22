@@ -123,8 +123,8 @@ describe("the decks", () => {
     }
     // No two regions draw the same hand.
     const hands = STYLES.map(({ name }) => {
-      const { own, sights, beast, game, wooded, life } = DECKS[name];
-      return JSON.stringify([own, sights, beast, game, wooded, life]);
+      const { own, sights, life } = DECKS[name];
+      return JSON.stringify([own, sights, life]);
     });
     expect(new Set(hands).size).toBe(STYLES.length);
   });
@@ -143,18 +143,14 @@ describe("the decks", () => {
         }
       }
     }
-    for (const [name, { beast, game }] of Object.entries(DECKS)) {
-      [...beast, ...game].forEach((n) => check(n, name));
-    }
     expect(missing).toEqual([]);
   });
 
   it("use every kind there is", () => {
     const used = new Set<KindName>([...SHARED, ...SHORE, ...SIGHTS]);
     WATERS.forEach((k) => used.add(k));
-    for (const { own, sights, boat, woods } of Object.values(DECKS)) {
+    for (const { own, sights, boat } of Object.values(DECKS)) {
       [...own, ...sights, boat].forEach((k) => used.add(k));
-      if (woods !== null) used.add(woods);
     }
     const idle = Object.keys(KINDS).filter((k) => !used.has(k as KindName));
     expect(idle).toEqual([]);
@@ -183,11 +179,10 @@ describe("the wild", () => {
 
   it("differs from region to region", () => {
     const life = (style: string) => names(new Game(style).at(HOUR).wild());
-    expect(life("nordic").has("reindeer")).toBe(true);
-    expect(life("saharan").has("camel")).toBe(true);
-    expect(life("saharan").has("reindeer")).toBe(false);
+    expect(life("nordic").has("fir2")).toBe(true);
+    expect(life("saharan").has("blacktent")).toBe(true);
+    expect(life("saharan").has("fir2")).toBe(false);
     expect(life("savanna").has("acacia")).toBe(true);
-    expect(life("australian").has("kangaroo")).toBe(true);
   });
 
   it("starts with nature and fills up with people", () => {

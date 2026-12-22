@@ -165,6 +165,8 @@ export interface Bounds {
 
 export class PlaceMap implements Stage, Wilderness {
   readonly claims = new Claims();
+  /** What grows (nature/Flora.ts); null on a map that is not the Earth. */
+  woods: { wooded(x: number, y: number): boolean } | null = null;
   /** What war has done where: kept when the map is drawn anew. */
   ravages: Ravages;
   private readonly squares = new Map<number, Square>();
@@ -354,9 +356,9 @@ export class PlaceMap implements Stage, Wilderness {
   tick(tick: number, torn: Iterable<Scar> = []): void {
     this.clock = tick / 10;
     this.ravages.tick(tick, torn);
-    this.clearRemains();
     // From too far to see them too, or they pile up until somebody looks.
     if (this.flips.length > 0) this.flip(this.now());
+    this.clearRemains();
     this.influences.tick(tick / 10);
     this.wild.tick(tick / 10);
     this.roads.tick(tick / 10);
@@ -857,6 +859,10 @@ export class PlaceMap implements Stage, Wilderness {
     this.raze(bundle, 0);
   }
 
+  wooded(x: number, y: number): boolean {
+    return this.woods?.wooded(x, y) ?? false;
+  }
+
   townNear(x: number, y: number, owner: number, within: number): boolean {
     for (const t of this.townsAround(x, y, within)) {
       if (t.owner !== owner) continue;
@@ -1129,11 +1135,6 @@ export class PlaceMap implements Stage, Wilderness {
         (site.level === other.level && site.id < other.id);
     }
     return { mass, first, pride };
-  }
-
-  /** Whether that glade (Wild.ts) is a wood. */
-  isWood(x: number, y: number): boolean {
-    return this.wild.isWood(x, y);
   }
 
   /** What a building of this type would look like on a tile. */

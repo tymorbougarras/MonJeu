@@ -11,6 +11,7 @@
 
 import type { MapLayer } from "@sovnation/engine-api/game/MapFiles";
 import type { Config } from "@sovnation/engine-lib/configuration/Config";
+import { ALWAYS_SNOW } from "@sovnation/engine-lib/game/Seasons";
 import { currentDa } from "../../sovnation/Da";
 import {
   onReducedMotionChange,
@@ -60,9 +61,11 @@ import type { GlobePose } from "./globe/GlobeMotion";
 import { Convoys } from "./influence/convoy";
 import { type Area, InfluenceBoard } from "./influence/InfluenceBoard";
 import { GLUnavailableError, initGL } from "./initGL";
+import { natureAt, type NatureSeen } from "./nature/NatureAt";
 import type { ArmyTintState } from "./passes/ArmyTint";
 import { ArmyTintPass } from "./passes/ArmyTintPass";
 import { BarPass } from "./passes/BarPass";
+import { BeastsPass } from "./passes/BeastsPass";
 import { BorderComputePass } from "./passes/BorderComputePass";
 import { BorderStampPass } from "./passes/BorderStampPass";
 import { BountyPass } from "./passes/BountyPass";
@@ -86,6 +89,7 @@ import { MapLayerPass } from "./passes/MapLayerPass";
 import { ALTITUDE, type EarthPictures } from "./passes/MapPaint";
 import { MoveIndicatorPass } from "./passes/MoveIndicatorPass";
 import { NamePass } from "./passes/name-pass";
+import { NaturePass } from "./passes/NaturePass";
 import { NightCompositePass } from "./passes/NightCompositePass";
 import { NukeTelegraphPass } from "./passes/NukeTelegraphPass";
 import { NukeTrajectoryPass } from "./passes/NukeTrajectoryPass";
@@ -116,12 +120,11 @@ import { WonderPass } from "./passes/WonderPass";
 import { WorldEventPass } from "./passes/WorldEventPass";
 import { type MapTitle, WorldTextPass } from "./passes/WorldTextPass";
 import { type Zone, ZonePass } from "./passes/ZonePass";
-import type { Standing } from "./places/Plan";
+import type { Land, Standing } from "./places/Plan";
 import type { Ravages } from "./places/Ravages";
 import { styleMap } from "./places/Styles";
 import type { RenderSettings } from "./RenderSettings";
 import type { Laid } from "./seasons/Soil";
-import { treesOf } from "./seasons/Woods";
 import type { CalledSky } from "./sky/Called";
 import type { SkyAt, SkyInView, Strike } from "./sky/Weather";
 import type { Trace } from "./traces/WarScars";
@@ -136,6 +139,7 @@ import {
 import { displayDpr, renderDpr, renderScale } from "./utils/Dpr";
 import { Frost } from "./utils/Frost";
 import {
+  createRenderTarget,
   createTexture2D,
   toScreen,
   toTarget,
@@ -245,6 +249,10 @@ export class GPURenderer {
   private coastalWallPass: CoastalWallPass;
   private gunWatersPass: GunWatersPass;
   private placesPass: PlacesPass;
+  /** What grows; of the Earth only. */
+  private naturePass: NaturePass | null = null;
+  private armies: ArmyTintState | null = null;
+  private beastsPass: BeastsPass;
   private bridgePass: BridgePass;
   /** Terrain as it stands: whether a tile is land. */
   private readonly terrain: Uint8Array;
@@ -559,6 +567,13 @@ export class GPURenderer {
     );
     this.gunWatersPass = new GunWatersPass(gl);
     const styleAt = styleMap(mapW, mapH);
+    const land: Land = {
+      ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
+      isLand: (x, y) => this.isLand(x, y),
+      taken: (x, y) => this.railroadPass.railAt(x, y),
+      styleAt,
+      heightAt: (x, y) => this.terrain[y * mapW + x] & MAGNITUDE_MASK,
+    };
     this.placesPass = new PlacesPass(
       gl,
       this.res.tileTex,
@@ -566,14 +581,14 @@ export class GPURenderer {
       this.terrainBytesTex,
       mapW,
       mapH,
-      {
-        ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
-        isLand: (x, y) => this.isLand(x, y),
-        taken: (x, y) => this.railroadPass.railAt(x, y),
-        styleAt,
-        heightAt: (x, y) => this.terrain[y * mapW + x] & MAGNITUDE_MASK,
-      },
+      land,
     );
+    const { claims } = this.placesPass;
+    this.beastsPass = new BeastsPass(gl, mapW, mapH, land, claims, {
+      fronts: () => this.effects.director.stretches,
+      torn: () => this.tracesPass.torn(),
+      wooded: (x, y) => this.naturePass?.living?.wooded(x, y) ?? false,
+    });
     this.bridgePass = new BridgePass(
       gl,
       this.paletteTex,
@@ -807,7 +822,7 @@ export class GPURenderer {
       this.terrainBytesTex,
       terrainBytes,
       this.res.tileTex,
-      treesOf((x, y) => this.placesPass.isWood(x, y)),
+      (x, y) => this.naturePass?.burnable(x, y) ?? 0,
     );
     this.tracesPass = new TracesPass(
       gl,
@@ -876,6 +891,7 @@ export class GPURenderer {
       flash: (x, y, r, s, d) => this.pointLightPass.flash(x, y, r, s, d),
       scorch: (x, y, r, q, s) => this.territoryPass.scorch(x, y, r, q, s),
       wreck: (w) => this.unitPass.addWreck(w),
+      struck: (b) => this.beastsPass.struck(b),
       courseOf: (id) => this.unitPass.courseOf(id),
       dayAt: (x, y) => this.dayAt(x, y),
       isUnpaid: (smallID) => this.unpaid.has(smallID),
@@ -1254,6 +1270,7 @@ export class GPURenderer {
         units,
       );
       this.placesPass.tick(gameTick, this.tracesPass.torn());
+      this.naturePass?.tick(gameTick / 10);
       this.sealPass.tick(units, gameTick);
       this.globePass?.tick(units);
     }
@@ -1338,6 +1355,12 @@ export class GPURenderer {
     return this.placesPass.standingAt(x, y, this.screenZoom());
   }
 
+  /** What grows at that point (tiles, and parts of them). */
+  natureAt(x: number, y: number): NatureSeen | null {
+    const flora = this.naturePass?.living;
+    return flora ? natureAt(flora, x, y) : null;
+  }
+
   /** The houses around feel a bomb, and a missile a little. */
   private shakes({ unitType, reachedTarget, pos }: DeadUnitFx): void {
     if (!reachedTarget) return;
@@ -1345,7 +1368,10 @@ export class GPURenderer {
       NUKE_MAGNITUDES[unitType]?.outer ??
       (unitType === UT_CRUISE_MISSILE ? MISSILE_REACH : 0);
     if (far === 0) return;
-    this.placesPass.struck(pos % this.mapW, Math.floor(pos / this.mapW), far);
+    const [x, y] = [pos % this.mapW, Math.floor(pos / this.mapW)];
+    this.placesPass.struck(x, y, far);
+    // What the great bombs burn is told tile by tile (blast).
+    if (unitType === UT_CRUISE_MISSILE) this.naturePass?.struck(x, y, far);
   }
 
   applyRailroadDust(tileRefs: number[]): void {
@@ -1384,6 +1410,8 @@ export class GPURenderer {
     this.seasonsPass.setLively(moving !== "least");
     this.countriesPass.setLevel(level);
     this.placesPass.setLevel(level);
+    this.naturePass?.setLevel(level);
+    this.beastsPass.setLevel(level, prefersReducedMotion());
     this.terrainPass.setLively(level !== "least");
   }
 
@@ -1784,6 +1812,8 @@ export class GPURenderer {
   setArmyTint(state: ArmyTintState): void {
     this.armyTintPass.setState(state);
     this.effects.setArmies(state);
+    this.armies = state;
+    this.naturePass?.setArmy(state);
   }
 
   private selectedShips: readonly number[] = [];
@@ -1882,7 +1912,15 @@ export class GPURenderer {
   // Render — normalized draw order
   // ---------------------------------------------------------------------------
 
+  /** SovNation: the map keeps its last picture while something else covers
+   *  it, and leaves the machine to it (the film of the game). */
+  setResting(on: boolean): void {
+    this.isResting = on;
+  }
+  private isResting = false;
+
   draw(): void {
+    if (this.isResting) return;
     this.uploadTextures();
     this.computeTextures();
     this.renderFrame();
@@ -1900,6 +1938,53 @@ export class GPURenderer {
   /** Hands the map over once, as soon as its next frame is drawn. */
   onceDrawn(take: (canvas: HTMLCanvasElement) => void): void {
     this.onNextDrawn = take;
+  }
+
+  /**
+   * The whole map in plain daylight, `w` pixels wide: the ground as it was
+   * before anybody came, a day in May, or the countries as they stand now.
+   * RGBA rows from the north down. It waits for the graphics card: for a
+   * moment when nobody plays.
+   */
+  wholeMap(w: number, h: number, what: "ground" | "countries"): ImageData {
+    const gl = this.gl;
+    this.terrainPass.prepare();
+    // North is up in a picture, and first in its rows.
+    const cam = new Float32Array([
+      2 / this.mapW,
+      0,
+      0,
+      0,
+      2 / this.mapH,
+      0,
+      -1,
+      -1,
+      1,
+    ]);
+    const target = createRenderTarget(gl, w, h);
+    const picture = new ImageData(w, h);
+    this.skinZoom = w / this.mapW;
+    toTarget(gl, target, () => {
+      if (what === "countries") {
+        this.drawBaseLayer(cam);
+        this.renderLand(cam);
+      } else {
+        gl.disable(gl.BLEND);
+        // May, and no line at the polar circles.
+        const may = {
+          ...this.seasons(),
+          ...seasonsAt(null),
+          forever: ALWAYS_SNOW,
+        };
+        this.terrainPass.draw(cam, this.screenZoom(), may, false);
+      }
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, picture.data);
+    });
+    this.skinZoom = null;
+    gl.deleteFramebuffer(target.fbo);
+    gl.deleteTexture(target.tex);
+    for (let i = 3; i < picture.data.length; i += 4) picture.data[i] = 255;
+    return picture;
   }
 
   /** Everybody's submarines show, under water too (the solo test panel). */
@@ -2009,6 +2094,7 @@ export class GPURenderer {
     this.skyPass.hide();
     // At both ends of the change, the sheet melts into the flat map.
     if (pose.sheet < 1) this.renderFlat();
+    else this.beastsPass.hide();
     if (pose.sheet > 0) this.renderGlobe(pose);
   }
 
@@ -2016,10 +2102,19 @@ export class GPURenderer {
     const cam = this.camera.getMatrix();
     const cw = this.canvas.width;
     const ch = this.canvas.height;
-    if (this.altView) this.placesPass.hide();
-    else {
+    if (this.altView) {
+      this.placesPass.hide();
+      this.naturePass?.hide();
+      this.beastsPass.hide();
+    } else {
       const view = this.camera.getWorldBounds(0, this.effectBounds);
       this.placesPass.prepare(view, this.screenZoom());
+      this.naturePass?.prepare(view, this.screenZoom());
+      this.beastsPass.prepare(
+        view,
+        this.screenZoom(),
+        this.nightCompositePass.daylight(this.isLightCompositingActive()),
+      );
     }
     const compositingActive =
       this.isLightCompositingActive() &&
@@ -2192,6 +2287,7 @@ export class GPURenderer {
     gl.disable(gl.BLEND);
     const seasons = this.seasons();
     this.placesPass.setSeasons(seasons);
+    this.naturePass?.setSeasons(seasons);
     if (pe.terrain) {
       this.terrainPass.draw(cam, this.screenZoom(), seasons, this.altView);
     }
@@ -2208,7 +2304,10 @@ export class GPURenderer {
       this.territoryPass.draw(cam);
     }
     // From space a town is its lights: its streets are for the map.
-    if (this.skinZoom === null) this.placesPass.drawGround(cam);
+    if (this.skinZoom === null) {
+      this.naturePass?.draw(cam);
+      this.placesPass.drawGround(cam);
+    }
     if (this.skinZoom === null && !this.altView) {
       const now = this.gameSeconds();
       this.iceMarchPass.draw(cam, this.screenZoom(), this.inView(), now);
@@ -2301,6 +2400,8 @@ export class GPURenderer {
       );
       this.coastalWallPass.draw(cam);
     }
+    // Under the trees, the armies and the names.
+    this.beastsPass.draw(cam);
     this.placesPass.drawStanding(
       cam,
       this.nightCompositePass.daylight(this.isLightCompositingActive()),
@@ -2405,6 +2506,7 @@ export class GPURenderer {
     const gl = this.gl;
     const earth = earthOf(layers, images);
     this.terrainPass.paint.setEarth(earth);
+    if (earth !== null) this.plant();
 
     for (const layer of layers) {
       if (earth !== null) {
@@ -2429,6 +2531,20 @@ export class GPURenderer {
       );
       this.mapLayerPasses.set(layer.id, pass);
     }
+  }
+
+  /** The Earth is known tree by tree, other maps are not. */
+  private plant(): void {
+    if (this.naturePass !== null) return;
+    const { gl, mapW, mapH, placesPass } = this;
+    const soil = placesPass.soil();
+    const nature = new NaturePass(gl, this.res.tileTex, mapW, mapH, soil);
+    nature.setLevel(this.effectLevel);
+    if (this.armies !== null) nature.setArmy(this.armies);
+    this.naturePass = nature;
+    void nature.load().then((woods) => {
+      if (woods !== null) placesPass.setWoods(woods);
+    });
   }
 
   /** Toggle visibility of a single layer (driven by graphics settings). */
@@ -2476,6 +2592,7 @@ export class GPURenderer {
     this.mapLayerPasses.get(layerId)?.markTilesDestroyed(tileIndices);
     if (this.paintedFrom.get(layerId) === "land") {
       this.terrainPass.paint.blast(tileIndices);
+      this.naturePass?.blasted(tileIndices);
     }
   }
 
@@ -2487,6 +2604,7 @@ export class GPURenderer {
     this.mapLayerPasses.get(layerId)?.updateDestroyedMask(mask);
     if (this.paintedFrom.get(layerId) === "land") {
       this.terrainPass.paint.setBlasted(mask);
+      this.naturePass?.restore(mask);
     }
   }
 
@@ -2545,6 +2663,8 @@ export class GPURenderer {
     this.coastalWallPass.dispose();
     this.gunWatersPass.dispose();
     this.placesPass.dispose();
+    this.naturePass?.dispose();
+    this.beastsPass.dispose();
     this.bridgePass.dispose();
     this.armyTintPass.dispose();
     this.globePass?.dispose();

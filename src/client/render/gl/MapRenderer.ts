@@ -48,6 +48,7 @@ import type {
 import type { CrossingNews } from "./effects/iceMarch";
 import type { SceneName } from "./effects/scenes";
 import type { GlobePose } from "./globe/GlobeMotion";
+import type { NatureSeen } from "./nature/NatureAt";
 import { ArmyTintState } from "./passes/ArmyTint";
 import type { EffectLevel } from "./passes/EffectsPass";
 import type { GunLayer } from "./passes/GunWatersPass";
@@ -316,6 +317,12 @@ export class MapRenderer {
     return this.renderer?.standingAt(x, y) ?? null;
   }
 
+  /** What grows at that point, and what war left of it: a tree, a bush, bare
+   *  ground (nature/NatureAt.ts). Null at sea, or on another map than Earth. */
+  natureAt(x: number, y: number): NatureSeen | null {
+    return this.renderer?.natureAt(x, y) ?? null;
+  }
+
   get contextLossCount(): number {
     return this.lossCount;
   }
@@ -551,6 +558,21 @@ export class MapRenderer {
         resolve(picture);
       });
     });
+  }
+
+  /** SovNation: the whole map, `w` pixels wide, for the film of the game: the
+   *  ground alone, or the countries on it. Null without a graphics context. */
+  wholeMap(
+    w: number,
+    h: number,
+    what: "ground" | "countries",
+  ): ImageData | null {
+    return this.renderer?.wholeMap(w, h, what) ?? null;
+  }
+
+  /** SovNation: no picture of the map while the film of the game covers it. */
+  setResting(on: boolean): void {
+    this.renderer?.setResting(on);
   }
 
   /** SovNation world events to animate on the map. */

@@ -12,7 +12,7 @@ import {
 import type { Game, Player } from "../Game";
 import { noteGift } from "../WonderState";
 import { capitalOf } from "./Cyberattack";
-import { endInfluence, InfluenceRules, say, tell } from "./Influence";
+import { endInfluence, InfluenceRules, refund, say, tell } from "./Influence";
 import type { Bounty, SealedBounty } from "./InfluenceBook";
 
 /**
@@ -228,11 +228,6 @@ function giveBack(mg: Game, bounty: Bounty, target: Player): void {
     say(mg, author as Player, "bounty_unclaimed", gold, target);
   }
   bounty.pot = 0;
-}
-
-/** Their own gold back: no income, so nothing a rival's table would show. */
-function refund(_mg: Game, author: Player, gold: number): void {
-  if (gold > 0) author.setGold(author.gold() + BigInt(gold));
 }
 
 /** A wonder pays on what a country earns, not on a price put by a friend. */

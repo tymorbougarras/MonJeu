@@ -298,11 +298,15 @@ export function orderStatus(
         return !b.isInCooldown() && base !== undefined && isAirBase(base);
       });
       if (loaded.length > 0) return ready("bombers", { count: loaded.length });
-      const rearming = home.filter((b) => b.isInCooldown());
+      // The rearming starts once they have landed: in the air, no time to give.
+      const rearming = home.filter(
+        (b) => b.isInCooldown() && b.tile() === bomberBase(game, b)?.tile(),
+      );
       if (rearming.length === 0) {
-        if (home.length === 0) return wait("flying");
+        if (home.every((b) => b.isInCooldown())) return wait("flying");
         // Loaded, on a base that lets nothing take off.
-        const base = bomberBase(game, home[0]);
+        const parked = home.find((b) => !b.isInCooldown())!;
+        const base = bomberBase(game, parked);
         if (base?.type() === UnitType.AircraftCarrier) return wait("repair");
         return (
           notInService(base ? [base] : [], UnitType.Airport) ?? wait("flying")
@@ -328,7 +332,7 @@ export function orderStatus(
           };
         }
         return wait("reload", {
-          seconds: Math.max(1, siloWait(game, me) ?? 1),
+          seconds: Math.max(1, siloWait(game, me, MIN_BOMBS) ?? 1),
         });
       }
       if (bomb !== null && maxBulkAmount(bomb, me.gold()) < MIN_BOMBS) {

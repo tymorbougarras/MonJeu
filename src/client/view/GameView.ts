@@ -802,7 +802,7 @@ export class GameView implements GameLike {
     if (kind === "player") return this.playerByClientID(name) ?? undefined;
     let best: PlayerView | undefined;
     for (const p of this._players.values()) {
-      if (kind === "nation" ? p.name() !== name : p.team() !== name) continue;
+      if ((kind === "nation" ? p.static.name : p.team()) !== name) continue;
       if (best === undefined || p.numTilesOwned() > best.numTilesOwned()) {
         best = p;
       }

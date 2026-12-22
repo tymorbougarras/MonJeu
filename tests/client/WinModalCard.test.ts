@@ -56,6 +56,7 @@ vi.mock("../../src/client/Auth", async (orig) => {
   };
 });
 
+import { EventBus } from "@sovnation/shared/EventBus";
 import { getUserMe } from "../../src/client/Api";
 import {
   clearLocalSession,
@@ -76,6 +77,7 @@ import { sovPromos } from "../../src/client/sovnation/SovFeatures";
 // kept code, so they switch them back on.
 sovPromos.enabled = true;
 
+import { ShowStoryEvent } from "../../src/client/story/StoryEvents";
 import { UserSettings } from "../../src/client/UserSettings";
 
 if (!customElements.get("win-modal")) {
@@ -102,6 +104,29 @@ async function renderModal(state: Record<string, unknown>) {
   await section?.updateComplete;
   return modal as unknown as HTMLElement;
 }
+
+describe("WinModal and the story of the game", () => {
+  afterEach(() => document.querySelector("win-modal")?.remove());
+
+  it("offers the film and the front page once there are, over the way out", async () => {
+    const none = await renderModal({});
+    expect(none.querySelector("[data-win-story]")).toBeNull();
+    none.remove();
+    const bus = new EventBus();
+    const asked = vi.fn();
+    bus.on(ShowStoryEvent, asked);
+    const modal = await renderModal({ hasStory: true, eventBus: bus });
+    const film = modal.querySelector<HTMLElement>("[data-win-action=film]")!;
+    const exit = modal.querySelector("[data-win-action=exit]")!;
+    expect(
+      film.compareDocumentPosition(exit) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    film.click();
+    expect(asked).toHaveBeenLastCalledWith(new ShowStoryEvent("film"));
+    modal.querySelector<HTMLElement>("[data-win-action=page]")!.click();
+    expect(asked).toHaveBeenLastCalledWith(new ShowStoryEvent("page"));
+  });
+});
 
 describe("WinModal card section", () => {
   // Past the first three games, so the tutorial doesn't take the promo box.
