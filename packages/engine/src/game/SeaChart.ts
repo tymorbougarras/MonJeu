@@ -131,6 +131,19 @@ export class SeaChart {
     return (bits & (ICE | COLD)) !== 0 && !this.broken.has(cell);
   }
 
+  /** Whether the water at `tile` dried up: no ship gets through, whatever it
+   *  breaks. */
+  isDryBed(tile: TileRef): boolean {
+    return (
+      (this.mapTerrain[tile] & LAND) === 0 && this.isDryCell(this.cellOf(tile))
+    );
+  }
+
+  /** The same for a tile of the half-size map. */
+  isDryCell(cell: TileRef): boolean {
+    return (this.closed[cell] & DRY) !== 0;
+  }
+
   /** Whether the ice on the water at `tile` is broken. */
   isBrokenIce(tile: TileRef): boolean {
     return (

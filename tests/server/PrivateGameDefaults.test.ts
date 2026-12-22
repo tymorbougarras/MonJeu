@@ -34,6 +34,7 @@ describe("a new private lobby", () => {
       humanStartingGold: SOLO_STARTING_GOLD,
       overtime: { enabled: true, startMinutes: SOLO_FINALE_MINUTE },
       worldEvents: false,
+      seasons: true,
     });
   });
 
