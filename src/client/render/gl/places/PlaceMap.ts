@@ -134,6 +134,7 @@ export class PlaceMap implements Stage, Wilderness {
   update(sites: Map<number, Site>): void {
     const now = this.synced ? this.now() : LONG_AGO;
     const cities: Site[] = [];
+    let fresh = false;
     for (const [id, site] of sites) {
       const known = this.known.get(id);
       if (known === undefined) {
@@ -146,6 +147,7 @@ export class PlaceMap implements Stage, Wilderness {
           pride: "",
         });
         this.wants(site);
+        fresh = true;
         if (site.type === CITY) cities.push(site);
         continue;
       }
@@ -161,6 +163,7 @@ export class PlaceMap implements Stage, Wilderness {
       known.since = now;
       known.due = 0;
       this.wants(site);
+      fresh = true;
       if (site.type === CITY) cities.push(was, site);
     }
     if (this.known.size !== sites.size) {
@@ -188,7 +191,8 @@ export class PlaceMap implements Stage, Wilderness {
       }
     }
     this.synced = true;
-    this.lookAt = -Infinity;
+    // Whoever builds sees the works begin at once.
+    if (fresh) this.lookAt = -Infinity;
     this.towns.clear();
     for (const site of sites.values()) {
       if (site.type !== CITY) continue;

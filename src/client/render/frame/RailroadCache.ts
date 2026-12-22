@@ -136,7 +136,12 @@ export class RailroadCache {
   /** Tile refs revealed by animation this tick (for dust FX). */
   readonly revealedRailTiles: number[] = [];
 
-  constructor(mapW: number, mapH: number) {
+  /** `resumes`: the rails its very first tick tells of were there before. */
+  constructor(
+    mapW: number,
+    mapH: number,
+    private resumes = false,
+  ) {
     this.mapW = mapW;
     this.railroadState = new Uint8Array(mapW * mapH);
   }
@@ -148,7 +153,10 @@ export class RailroadCache {
   apply(gu: GameUpdateViewData): void {
     const constructs = (gu.updates[GameUpdateType.RailroadConstructionEvent] ??
       []) as RailroadConstructionUpdate[];
-    for (const evt of constructs) this.addRailroad(evt.id, evt.tiles, false);
+    for (const evt of constructs) {
+      this.addRailroad(evt.id, evt.tiles, this.resumes);
+    }
+    this.resumes = false;
 
     const snaps = (gu.updates[GameUpdateType.RailroadSnapEvent] ??
       []) as RailroadSnapUpdate[];
