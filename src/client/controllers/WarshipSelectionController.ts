@@ -16,6 +16,7 @@ import {
 import { MapRenderer } from "../render/gl";
 import { TransformHandler } from "../TransformHandler";
 import { MoveWarshipIntentEvent } from "../Transport";
+import { armedOrder, UIState } from "../UIState";
 import { GameView, UnitView } from "../view";
 
 const WARSHIP_SELECTION_RADIUS = 10;
@@ -55,15 +56,23 @@ export class WarshipSelectionController implements Controller {
     private eventBus: EventBus,
     private transformHandler: TransformHandler,
     private view: MapRenderer,
+    private uiState?: UIState,
   ) {}
 
   tick() {
-    // Prune any destroyed warships from the multi-selection so callers
+    // Prune any destroyed warships from the selection so callers
     // (move-warship intent) don't try to act on dead units. The WebGL
     // SelectionBoxPass also drops them automatically.
+    const lost =
+      this.selectedUnit?.isActive() === false ||
+      (this.multiSelectedWarships.length > 0 &&
+        this.multiSelectedWarships.every((u) => !u.isActive()));
     this.multiSelectedWarships = this.multiSelectedWarships.filter((u) =>
       u.isActive(),
     );
+    // The last one sank: everyone who follows the selection must know (the
+    // cursor, the right click), not this controller alone.
+    if (lost) this.eventBus.emit(new UnitSelectionEvent(null, false));
   }
 
   init() {
@@ -178,6 +187,9 @@ export class WarshipSelectionController implements Controller {
   ) {
     // Ships don't show from space: there, a click only goes down to a place.
     if (this.transformHandler.onGlobe()) return;
+    // The click places what is in hand (a building, an order, a test tool):
+    // it doesn't move or select ships as well.
+    if (this.handsFull()) return;
     if (clickRef === undefined) {
       const cell = this.transformHandler.screenToWorldCoordinates(
         event.x,
@@ -213,6 +225,16 @@ export class WarshipSelectionController implements Controller {
     if (nearbyWarships.length > 0) {
       this.eventBus.emit(new UnitSelectionEvent(nearbyWarships[0], true));
     }
+  }
+
+  private handsFull(): boolean {
+    const ui = this.uiState;
+    return (
+      ui !== undefined &&
+      (ui.ghostStructure !== null ||
+        armedOrder(ui) !== null ||
+        (ui.mapTool ?? null) !== null)
+    );
   }
 
   /**

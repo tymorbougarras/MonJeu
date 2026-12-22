@@ -97,6 +97,7 @@ import {
   getNationsForCompactMap,
   getRandomMapType,
   getUpdatedDisabledUnits,
+  keepLastValid,
   nationsConfigToSlider,
   parseBoundedFloatFromInput,
   parseBoundedIntegerFromInput,
@@ -170,6 +171,10 @@ const TUTORIAL_DISABLED_UNITS: UnitType[] = [
   UnitType.HydrogenBomb,
   UnitType.MIRV,
 ];
+
+/** What the two gold cards start from when ticked. */
+const DEFAULT_GOLD_MULTIPLIER = 2;
+const DEFAULT_STARTING_GOLD_MILLIONS = 5;
 
 const DEFAULT_OPTIONS = {
   selectedMap: SOV_DEFAULT_MAP,
@@ -588,7 +593,7 @@ export class SinglePlayerModal extends BaseModal {
         .inputValue=${this.goldMultiplierValue}
         .inputAriaLabel=${translateText("game_settings.gold_multiplier")}
         .inputPlaceholder=${"2.0x"}
-        .defaultInputValue=${2}
+        .defaultInputValue=${DEFAULT_GOLD_MULTIPLIER}
         .minValidOnEnable=${0.1}
         .onToggle=${this.handleGoldMultiplierToggle}
         .onChange=${this.handleGoldMultiplierValueChanges}
@@ -604,7 +609,7 @@ export class SinglePlayerModal extends BaseModal {
         .inputValue=${this.startingGoldValue}
         .inputAriaLabel=${translateText("game_settings.starting_gold")}
         .inputPlaceholder=${"5"}
-        .defaultInputValue=${5}
+        .defaultInputValue=${DEFAULT_STARTING_GOLD_MILLIONS}
         .minValidOnEnable=${0.1}
         .onToggle=${this.handleStartingGoldToggle}
         .onChange=${this.handleStartingGoldValueChanges}
@@ -621,10 +626,11 @@ export class SinglePlayerModal extends BaseModal {
         .inputValue=${this.overtimeStartMinutes}
         .inputAriaLabel=${translateText("game_settings.overtime")}
         .inputPlaceholder=${translateText("game_settings.mins_placeholder")}
-        .defaultInputValue=${30}
+        .defaultInputValue=${SOLO_FINALE_MINUTE}
         .minValidOnEnable=${1}
         .onToggle=${this.handleOvertimeToggle}
         .onInput=${this.handleOvertimeMinutesInput}
+        .onChange=${this.handleOvertimeMinutesChange}
         .onKeyDown=${this.handleOvertimeMinutesKeyDown}
       ></toggle-input-card>`,
     ];
@@ -1382,6 +1388,13 @@ export class SinglePlayerModal extends BaseModal {
     this.overtimeStartMinutes = value;
   };
 
+  // Once typing is over: an empty field shows the number still in force.
+  private handleOvertimeMinutesChange = (e: Event) => {
+    (e.target as HTMLInputElement).value = String(
+      this.overtimeStartMinutes ?? SOLO_FINALE_MINUTE,
+    );
+  };
+
   private handleCustomAllianceMinutesKeyDown = (e: KeyboardEvent) => {
     preventDisallowedKeys(e, ["-", "+", "e"]);
   };
@@ -1427,12 +1440,11 @@ export class SinglePlayerModal extends BaseModal {
     const input = e.target as HTMLInputElement;
     const value = parseBoundedFloatFromInput(input, { min: 0.1, max: 1000 });
 
-    if (value === undefined) {
-      this.goldMultiplierValue = undefined;
-      input.value = "";
-    } else {
-      this.goldMultiplierValue = value;
-    }
+    this.goldMultiplierValue = keepLastValid(
+      input,
+      value,
+      this.goldMultiplierValue ?? DEFAULT_GOLD_MULTIPLIER,
+    );
   };
 
   private handleStartingGoldValueKeyDown = (e: KeyboardEvent) => {
@@ -1446,12 +1458,11 @@ export class SinglePlayerModal extends BaseModal {
       max: 1000,
     });
 
-    if (value === undefined) {
-      this.startingGoldValue = undefined;
-      input.value = "";
-    } else {
-      this.startingGoldValue = value;
-    }
+    this.startingGoldValue = keepLastValid(
+      input,
+      value,
+      this.startingGoldValue ?? DEFAULT_STARTING_GOLD_MILLIONS,
+    );
   };
 
   private handleGameModeSelection(value: GameMode) {
@@ -1607,6 +1618,9 @@ export class SinglePlayerModal extends BaseModal {
           ? `Starting single player game with map: ${GameMapType[this.selectedMap as keyof typeof GameMapType]}${this.useRandomMap ? " (Randomly selected)" : ""}`
           : `Starting single player game on custom map ${custom.customMap.id} v${custom.customMap.version}`,
       );
+      // Started before the map's manifest arrived: 0 nations means "not
+      // counted yet" here, not "none".
+      if (this.defaultNationCount === 0) await this.loadNationCount();
       const clientID = generateID();
       const gameID = generateSingleplayerGameID();
       return {
@@ -1647,10 +1661,11 @@ export class SinglePlayerModal extends BaseModal {
             disabledUnits: this.disabledUnits.filter((unit): unit is UnitType =>
               Object.values(UnitType).includes(unit),
             ),
-            nations: sliderToNationsConfig(
-              this.nations,
-              this.defaultNationCount,
-            ),
+            // Still not counted (the manifest failed to load): the map's own.
+            nations:
+              this.defaultNationCount === 0
+                ? "default"
+                : sliderToNationsConfig(this.nations, this.defaultNationCount),
             ...(this.goldMultiplier && this.goldMultiplierValue
               ? { goldMultiplier: this.goldMultiplierValue }
               : {}),

@@ -10,6 +10,8 @@ import {
   CoastalStrip,
   coastalBatteryRange,
 } from "@sovnation/engine-lib/game/CoastalBattery";
+import { unpackMotionPlans } from "@sovnation/engine-lib/game/MotionPlans";
+import { TransportShipExecution } from "@sovnation/engine/execution/TransportShipExecution";
 import {
   inSightsOf,
   inTollZone,
@@ -440,6 +442,53 @@ describe("coastal toll", () => {
       const mine = me.gold();
       for (const t of through.slice(1)) ship.move(t);
       expect(me.gold()).toBe(mine + TOLL);
+    });
+
+    test("a boat keeps the route it told, though a battery falls as it leaves", () => {
+      const shoreNear = (x: number, y: number) => {
+        let best = -1;
+        let nearest = Infinity;
+        for (let dy = -12; dy <= 12; dy++) {
+          for (let dx = -12; dx <= 12; dx++) {
+            const tile = game.ref(x + dx, y + dy);
+            const off = dx * dx + dy * dy;
+            if (!game.isShore(tile) || off >= nearest) continue;
+            best = tile;
+            nearest = off;
+          }
+        }
+        return best;
+      };
+      const battery = batteryAt(me, 882, 270);
+      const home = shoreNear(908, 217);
+      const beach = shoreNear(882, 330);
+      them.conquer(home);
+      if (!game.hasOwner(beach)) me.conquer(beach);
+      them.addTroops(10_000);
+      game.executeNextTick();
+      game.addExecution(new TransportShipExecution(them, beach, 1000, true));
+      const told = () =>
+        unpackMotionPlans(game.drainPackedMotionPlans() ?? new Uint32Array())
+          .filter((plan) => plan.kind === "grid")
+          .pop();
+      let plan: ReturnType<typeof told>;
+      while (them.units(UnitType.TransportShip).length === 0) {
+        game.executeNextTick();
+        plan = told();
+      }
+      const [boat] = them.units(UnitType.TransportShip);
+      const route = [...plan!.path];
+      expect(route.some((t) => inZone(battery, t))).toBe(false);
+      battery.delete();
+      const sailed = [boat.tile()];
+      while (boat.isActive() && sailed.length < 500) {
+        game.executeNextTick();
+        plan = told() ?? plan;
+        if (boat.tile() !== sailed[sailed.length - 1]) sailed.push(boat.tile());
+      }
+      expect([...plan!.path]).toEqual(route);
+      expect(sailed.length).toBeGreaterThan(50);
+      expect(route.slice(0, sailed.length)).toEqual(sailed);
     });
 
     test("leave a port behind a strip, and reach one, at its narrowest", async () => {

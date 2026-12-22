@@ -1,11 +1,16 @@
 import type { MapLayer } from "@sovnation/engine-api/game/MapFiles";
 import { html, LitElement, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import { migrateLegacyGraphicsSettings } from "../GraphicsPresets";
+import {
+  applyGraphicsPreset,
+  migrateLegacyGraphicsSettings,
+} from "../GraphicsPresets";
 import { isLayerVisible, layerAlpha } from "../MapLayerSettings";
 import { type GraphicsOverrides } from "../render/gl";
 import { COSMETICS_SHOW_FROM } from "../render/gl/GraphicsOverrides";
 import renderDefaults from "../render/gl/render-settings.json";
+import { loadDayNightMode } from "../render/gl/utils/SunPosition";
+import { isSoloOnlyBuild } from "../sovnation/SoloOnly";
 import {
   GRAPHICS_KEY,
   MAP_LAYERS_KEY,
@@ -281,9 +286,11 @@ export class GraphicsAdvancedSettings extends LitElement {
       `${USER_SETTINGS_CHANGED_EVENT}:${MAP_LAYERS_KEY}`,
       this.onGraphicsChange,
     );
+    window.addEventListener("sov-day-night", this.onGraphicsChange);
   }
 
   disconnectedCallback() {
+    window.removeEventListener("sov-day-night", this.onGraphicsChange);
     globalThis.removeEventListener(
       `${USER_SETTINGS_CHANGED_EVENT}:${GRAPHICS_KEY}`,
       this.onGraphicsChange,
@@ -909,7 +916,7 @@ export class GraphicsAdvancedSettings extends LitElement {
   // ---- Reset ----
 
   private onResetClick() {
-    this.writeOverrides({});
+    applyGraphicsPreset(this.userSettings, {});
     this.requestUpdate();
   }
 
@@ -985,24 +992,35 @@ export class GraphicsAdvancedSettings extends LitElement {
   private renderCosmetics() {
     const cosmetics = this.currentCosmetics();
     const showFrom = cosmetics.showFrom ?? "everyone";
+    // The Solo site has no store: the nations' flags are all there is to show.
+    const flagsOnly = isSoloOnlyBuild();
     return html`
       <!-- 👑 Cosmetics -->
-      ${GraphicsAdvancedSettings.section("graphics_setting.section_cosmetics")}
-      <setting-select
-        label=${translateText("graphics_setting.cosmetics_show_from_label")}
-        description=${translateText(
-          "graphics_setting.cosmetics_show_from_desc",
-        )}
-        id="cosmetics-show-from-select"
-        .options=${COSMETICS_SHOW_FROM.map((value) => ({
-          value,
-          label: translateText(COSMETICS_SHOW_FROM_LABELS[value]),
-        }))}
-        .value=${showFrom}
-        @change=${this.onCosmeticsShowFromChange}
-      ></setting-select>
-
-      ${COSMETIC_CATEGORIES.map(
+      ${GraphicsAdvancedSettings.section(
+        flagsOnly
+          ? "graphics_setting.cosmetics_flags_label"
+          : "graphics_setting.section_cosmetics",
+      )}
+      ${
+        flagsOnly
+          ? nothing
+          : html`<setting-select
+              label=${translateText("graphics_setting.cosmetics_show_from_label")}
+              description=${translateText(
+                "graphics_setting.cosmetics_show_from_desc",
+              )}
+              id="cosmetics-show-from-select"
+              .options=${COSMETICS_SHOW_FROM.map((value) => ({
+                value,
+                label: translateText(COSMETICS_SHOW_FROM_LABELS[value]),
+              }))}
+              .value=${showFrom}
+              @change=${this.onCosmeticsShowFromChange}
+            ></setting-select>`
+      }
+      ${COSMETIC_CATEGORIES.filter(
+        ({ key }) => !flagsOnly || key === "flags",
+      ).map(
         ({ key, labelKey, descKey }) => html`
           <setting-toggle
             label=${translateText(labelKey)}
@@ -1041,18 +1059,25 @@ export class GraphicsAdvancedSettings extends LitElement {
     return html`
       <!-- 💡 Lighting -->
       ${GraphicsAdvancedSettings.section("graphics_setting.section_lighting")}
-      <setting-slider
-        label=${translateText("graphics_setting.lighting_ambient_label")}
-        description=${translateText("graphics_setting.lighting_ambient_desc")}
-        id="ambient-light-slider"
-        min=${AMBIENT_LEVEL_MIN}
-        max=${AMBIENT_LEVEL_MAX}
-        step=${AMBIENT_LEVEL_STEP}
-        unit=""
-        .formatValue=${whole}
-        .value=${this.currentAmbientLevel()}
-        @change=${this.onAmbientLevelChange}
-      ></setting-slider>
+      ${
+        // The sun, or the night, sets the light in the other modes.
+        loadDayNightMode() === "day"
+          ? html`<setting-slider
+              label=${translateText("graphics_setting.lighting_ambient_label")}
+              description=${translateText(
+                "graphics_setting.lighting_ambient_desc",
+              )}
+              id="ambient-light-slider"
+              min=${AMBIENT_LEVEL_MIN}
+              max=${AMBIENT_LEVEL_MAX}
+              step=${AMBIENT_LEVEL_STEP}
+              unit=""
+              .formatValue=${whole}
+              .value=${this.currentAmbientLevel()}
+              @change=${this.onAmbientLevelChange}
+            ></setting-slider>`
+          : nothing
+      }
 
       <setting-slider
         label=${translateText("graphics_setting.lighting_unit_glow_label")}

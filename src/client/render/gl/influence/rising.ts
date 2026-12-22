@@ -11,6 +11,8 @@ import type { Area } from "./InfluenceBoard";
 export interface Hideout {
   x: number;
   y: number;
+  /** Soldiers chased them off it. */
+  lost?: boolean;
 }
 
 export interface Rising {
@@ -85,6 +87,29 @@ export function risingOf(
   return { area, order, hideouts };
 }
 
+/** The same once only `tiles` are left of it. */
+export function withoutLost(
+  { area, order, hideouts }: Rising,
+  tiles: readonly number[],
+  mapW: number,
+): Rising {
+  const wide = area.maxX - area.minX;
+  const placeOf = (x: number, y: number) =>
+    (y - area.minY) * wide + x - area.minX;
+  const left = new Uint8Array(order.length);
+  for (const t of tiles) {
+    const i = placeOf(t % mapW, Math.floor(t / mapW));
+    left[i] = order[i];
+  }
+  return {
+    area,
+    order: left,
+    hideouts: hideouts.map((h) =>
+      left[placeOf(h.x, h.y)] === 0 ? { ...h, lost: true } : h,
+    ),
+  };
+}
+
 /** How far it has spread, 0..1 and a bit, and how much of it is left once it
  *  is over, at `now` seconds of the game. */
 export function spreadAt(
@@ -95,8 +120,11 @@ export function spreadAt(
 ): { spread: number; left: number } {
   const shows = Math.min(1, Math.max(0, (now - from) / RISES_IN));
   const left = v.endedTick === null ? 1 : 1 - Math.max(0, now - to) / FADES_IN;
+  // By the time that went by: where they still stand, nothing holds them up.
+  const whole = Math.max(1, (v.endTick - v.startTick) / 10);
+  const gone = Math.min(1, Math.max(0, Math.min(now, to) - from) / whole);
   return {
-    spread: shows * (0.34 + 0.86 * v.progress),
+    spread: shows * (0.34 + 0.86 * gone),
     left: Math.min(1, Math.max(0, left)),
   };
 }

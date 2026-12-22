@@ -16,8 +16,9 @@ import { gamePortal } from "../../GamePortal";
 import { showInGameAlert, showInGameConfirm } from "../../InGameModal";
 import "../../components/OfIcon";
 import { TogglePauseIntentEvent } from "../../InputHandler";
+import { leaveQuestionKey, saveBeforeLeaving } from "../../LeaveWarning";
 import { PauseGameIntentEvent, SendWinnerEvent } from "../../Transport";
-import { shareGame } from "../../utilities/ShareGame";
+import { isShareable, shareGame } from "../../utilities/ShareGame";
 import { exitGame, showToast, translateText } from "../../Utils";
 import { GameView } from "../../view";
 import { LeaderboardVisibleEvent } from "./GameLeftSidebar";
@@ -299,9 +300,10 @@ export class GameRightSidebar extends LitElement implements Controller {
     const isAlive = this.game.myPlayer()?.isAlive();
     if (isAlive) {
       const isConfirmed = await showInGameConfirm(
-        translateText("help_modal.exit_confirmation"),
+        translateText(leaveQuestionKey()),
       );
       if (!isConfirmed) return;
+      await saveBeforeLeaving();
     }
     await gamePortal.requestMidgameAd();
     await gamePortal.gameplayStop();
@@ -312,16 +314,6 @@ export class GameRightSidebar extends LitElement implements Controller {
   private onSettingsButtonClick() {
     this.eventBus.emit(
       new ShowSettingsModalEvent(true, this._isSinglePlayer, this.isPaused),
-    );
-  }
-
-  private isShareable(): boolean {
-    const isReplay = this.game?.config?.()?.isReplay?.();
-    const gameType = this.game?.config?.()?.gameConfig?.()?.gameType;
-    return (
-      Boolean(this.game?.gameID?.()) &&
-      gameType !== GameType.Singleplayer &&
-      !isReplay
     );
   }
 
@@ -479,7 +471,7 @@ export class GameRightSidebar extends LitElement implements Controller {
             () => this.onSettingsButtonClick(),
           )}
           ${
-            this.isShareable()
+            this.game?.gameID?.() && isShareable(this.game)
               ? this.topButton(
                   "share",
                   translateText("game_right_sidebar.share_link"),

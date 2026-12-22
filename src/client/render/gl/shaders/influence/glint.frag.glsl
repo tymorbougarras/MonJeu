@@ -40,15 +40,40 @@ bool lineAt(ivec2 t) {
     (texelFetch(uTiles, t, 0).r & uint(OWNER_MASK)) == uTarget;
 }
 
-/** ... on this drawn pixel, which may be several tiles from afar. */
+/** ... on this drawn pixel, which may be many tiles from very far: then only
+ *  its middle row and column are looked at, a line that crosses it cuts one. */
 bool lineOn(vec2 px) {
   if (uPixel <= 1.0) return lineAt(ivec2(floor((px + 0.5) * uPixel)));
   ivec2 from = ivec2(px * uPixel);
-  int n = min(int(uPixel), 4);
+  int n = int(uPixel);
+  if (n > 4) {
+    for (int i = 0; i < n; i++) {
+      if (lineAt(from + ivec2(i, n / 2)) || lineAt(from + ivec2(n / 2, i))) return true;
+    }
+    return false;
+  }
   for (int y = 0; y < n; y++) {
     for (int x = 0; x < n; x++) if (lineAt(from + ivec2(x, y))) return true;
   }
   return false;
+}
+
+bool isTheirs(vec2 at) {
+  return (texelFetch(uTiles, ivec2(at), 0).r & uint(OWNER_MASK)) == uTarget;
+}
+
+/** From afar: well inside the country, or out of it, no line is close. Cheap,
+ *  for nearly all of the land is. */
+bool isAway(vec2 px) {
+  if (uPixel < 2.0) return false;
+  vec2 at = (px + 0.5) * uPixel;
+  float d = 1.6 * uPixel;
+  vec2 most = vec2(textureSize(uTiles, 0)) - 1.0;
+  bool own = isTheirs(clamp(at, vec2(0.0), most));
+  return own == isTheirs(clamp(at + vec2(d, 0.0), vec2(0.0), most)) &&
+    own == isTheirs(clamp(at - vec2(d, 0.0), vec2(0.0), most)) &&
+    own == isTheirs(clamp(at + vec2(0.0, d), vec2(0.0), most)) &&
+    own == isTheirs(clamp(at - vec2(0.0, d), vec2(0.0), most));
 }
 
 /** How bright this place is: 1 at a head that runs, 0 where nothing is. */
@@ -78,6 +103,7 @@ void main() {
   float luck = dice(ivec2(px));
   // It breaks up into grains as it goes.
   if (shine < 0.6 && luck > shine * 1.66) discard;
+  if (isAway(px)) discard;
   bool line = lineOn(px);
   if (!line) {
     // As thick again on its own side, thinner sooner.

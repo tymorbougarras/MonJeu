@@ -16,6 +16,7 @@
 import { isMercenary } from "@sovnation/engine-api/game/Influences";
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import type { PlayerCosmetics } from "@sovnation/shared/WireSchemas";
+import { HIRED } from "../render/gl/influence/convoy";
 import { createThemeSettings } from "../render/gl/RenderSettings";
 import {
   PALETTE_SIZE,
@@ -75,6 +76,8 @@ export function buildReplayPalette(
   const patternData = new Uint8Array(PALETTE_SIZE * 1024);
   const skins = new Map<number, string>();
   const out: PlayerStatic[] = [];
+  // The boats and planes that bring them are nobody's.
+  writePaletteEntry(palette, HIRED, MERCENARY_GREY, MERCENARY_IRON);
   for (const p of players) {
     const own =
       (p.clientID === null ? undefined : cosmetics.get(p.clientID)) ?? {};

@@ -155,6 +155,7 @@ const DERIVED_FIELDS = new Set<string>([
   "ghostPathsCache",
   // PlayerImpl
   "lastSentUpdate",
+  "noFactoryAt", // PortExecution: a restored port looks for one again
   "_mayBeUnsettled", // a restore has the structures looked over once more
   "unitsByType",
   "unitsByTypeVersion",
@@ -187,7 +188,6 @@ const DERIVED_FIELDS = new Set<string>([
   "engineUnitInfoCache",
   // executions: basic
   "nbuf", // PlayerExecution scratch neighbor buffers
-  "nbuf8",
   // executions: structures and missiles
   "tilesToDestroyCache", // NukeExecution: filled and read in the detonation tick only
   // executions: attacks, ships and trains
