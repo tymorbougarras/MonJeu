@@ -1048,29 +1048,31 @@ export class WarshipExecution implements Execution {
   }
 
   /**
-   * How many shells the guns of the coasts on its way to `to` put into it.
-   * Those it is under now don't count: it has to get out of there anyway.
+   * How many shells the guns of the coasts on its way to `to` put into it;
+   * Infinity when there is no way. Under them now, it has to get out of there
+   * anyway: as many tiles as its closest way out takes don't count.
    */
   private shellsOnTheWay(to: TileRef, skirting: Player | null): number {
     const mg = this.mg;
     const owner = this.warship.owner();
+    const here = this.warship.tile();
     const icePace = to === this.iceGoal ? WARSHIP_ICE_TICKS : null;
-    const route = this.pathfinder.findPath(
-      this.warship.tile(),
-      to,
-      skirting,
-      icePace,
-    );
+    const route = this.pathfinder.findPath(here, to, skirting, icePace);
     if (route === null) return Infinity;
-    let clear = false;
+    let wayOut = 0;
+    if (underCoastalGuns(mg, owner, here)) {
+      const out = this.waterOffTheGuns();
+      wayOut = out === null ? Infinity : mg.manhattanDist(here, out);
+    }
     let shells = 0;
     let now = 0;
     let reloaded = 0;
-    for (const tile of route) {
+    for (let i = 0; i < route.length; i++) {
+      const tile = route[i];
       now += icePace !== null && mg.isSolidIce(tile) ? icePace : 1;
-      if (!underCoastalGuns(mg, owner, tile)) clear = true;
+      if (!underCoastalGuns(mg, owner, tile)) wayOut = 0;
       // In the ice it is under them for more than one.
-      else if (clear && now >= reloaded) {
+      else if (i >= wayOut && now >= reloaded) {
         shells++;
         reloaded = Math.max(reloaded, now - 1) + COASTAL_BATTERY_RELOAD_TICKS;
       }
@@ -1092,13 +1094,15 @@ export class WarshipExecution implements Execution {
 
   /**
    * Whether guns that would leave it less than `floor` of its hull part it
-   * from its station. A person's order is carried out all the same.
+   * from its station. A person's order is carried out all the same, and a
+   * station it has no way to is another matter: ice, not guns.
    */
   private isBarredFrom(station: TileRef, floor = PASSAGE_HULL_FLOOR): boolean {
     if (this.underWay || this.hasArrived()) return false;
     const shells = this.shellsOnTheWay(station, this.tollAvoider());
     return (
       shells > 0 &&
+      Number.isFinite(shells) &&
       this.warship.health() - shells * COASTAL_BATTERY_DAMAGE <=
         this.warship.maxHealth() * floor
     );
@@ -1127,11 +1131,18 @@ export class WarshipExecution implements Execution {
     this.warship.setTargetTile(station === here ? undefined : station);
   }
 
-  /** The closest water no coast's guns reach. */
+  /**
+   * The closest water well clear of the guns of the coasts, and not across
+   * the waters they cover; else the closest they don't reach.
+   */
   private waterOffTheGuns(): TileRef | null {
+    const mg = this.mg;
     const owner = this.warship.owner();
-    return firstWaterClearOf(this.mg, this.warship.tile(), (tile) =>
-      underCoastalGuns(this.mg, owner, tile, GUNS_MARGIN),
+    return firstWaterClearOf(
+      mg,
+      this.warship.tile(),
+      (tile) => underCoastalGuns(mg, owner, tile, GUNS_MARGIN),
+      (tile) => underCoastalGuns(mg, owner, tile),
     );
   }
 
@@ -1379,7 +1390,11 @@ export class WarshipExecution implements Execution {
     const portTile = this.findNearestPort();
     if (portTile === undefined) return false;
     if (this.mode !== "patrol") this.setMode("patrol");
+    // Where it was sent, it goes once the embargo is over.
+    const { underWay, orderedHull } = this;
     this.headFor(portTile);
+    this.underWay = underWay;
+    this.orderedHull = orderedHull;
     return true;
   }
 
@@ -1435,6 +1450,14 @@ export class WarshipExecution implements Execution {
     if (!this.isStationShelled()) return;
     const safe = this.waterOffTheGuns();
     if (safe === null) return;
+    const owner = this.warship.owner();
+    const station = this.warship.warshipState().patrolTile!;
+    if (
+      underCoastalGuns(this.mg, owner, safe, GUNS_MARGIN) &&
+      !underCoastalGuns(this.mg, owner, station)
+    ) {
+      return; // No better there than where it is.
+    }
     this.moveStation(safe);
     this.warship.setTargetTile(safe);
   }
@@ -1499,6 +1522,22 @@ export class WarshipExecution implements Execution {
       this.lastObservedPatrolTile !== undefined &&
       patrolTile !== this.lastObservedPatrolTile
     ) {
+      const isPerson = this.warship.owner().type() === PlayerType.Human;
+      const iceGoal = this.iceGoal;
+      this.iceGoal =
+        patrolTile !== undefined && this.goesThroughIce(patrolTile)
+          ? patrolTile
+          : null;
+      const station = this.station();
+      if (!isPerson && station !== undefined && this.isBarredFrom(station)) {
+        // It would be sunk on its way: it goes on with what it was doing,
+        // repairs included, however often it is asked.
+        this.iceGoal = iceGoal;
+        this.warship.updateWarshipState({
+          patrolTile: this.lastObservedPatrolTile,
+        });
+        return;
+      }
       this.lastManualMoveTickRetreatDisabled = this.mg.ticks();
       if (this.warship.warshipState().state !== "patrolling") {
         this.cancelRepairRetreat(false);
@@ -1506,17 +1545,13 @@ export class WarshipExecution implements Execution {
       // Its owner's order beats any tactic it was following.
       if (this.mode !== "patrol") this.setMode("patrol");
       this.modeTile = null;
-      if (this.warship.owner().type() === PlayerType.Human) {
+      if (isPerson) {
         this.orderedHull = this.hull();
         this.underWay = true;
       }
-      this.iceGoal =
-        patrolTile !== undefined && this.goesThroughIce(patrolTile)
-          ? patrolTile
-          : null;
       this.sailToStation();
     }
-    this.lastObservedPatrolTile = patrolTile;
+    this.lastObservedPatrolTile = this.warship.warshipState().patrolTile;
   }
 
   /**
@@ -2038,7 +2073,8 @@ export class WarshipExecution implements Execution {
     if (station === undefined || this.hasArrived() || this.isStationShelled()) {
       return false;
     }
-    return this.shellsOnTheWay(station, this.tollAvoider()) > 0;
+    const shells = this.shellsOnTheWay(station, this.tollAvoider());
+    return shells > 0 && Number.isFinite(shells);
   }
 
   /**

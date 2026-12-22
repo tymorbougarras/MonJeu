@@ -79,17 +79,44 @@ export async function riverMaps({
   };
 }
 
+interface GameOptions {
+  config?: Partial<GameConfig>;
+  ConfigClass?: typeof EngineConfig;
+}
+
 /** A game on riverMaps, past its spawn phase. */
 export async function riverGame(
   river: River,
   players: PlayerInfo[],
-  options: {
-    config?: Partial<GameConfig>;
-    ConfigClass?: typeof EngineConfig;
-  } = {},
+  options: GameOptions = {},
 ): Promise<Game> {
+  return playOn(await riverMaps(river), players, options);
+}
+
+/** A game on a map of plains with water wherever `isWater` says so. */
+export async function drawnGame(
+  width: number,
+  height: number,
+  isWater: (x: number, y: number) => boolean,
+  players: PlayerInfo[],
+  options: GameOptions = {},
+): Promise<Game> {
+  const maps = {
+    gameMap: await terrain(width, height, isWater),
+    // As in the game's maps: water as soon as one of its four tiles is.
+    miniGameMap: await terrain(width >> 1, height >> 1, (x, y) =>
+      [0, 1, 2, 3].some((i) => isWater(x * 2 + (i & 1), y * 2 + (i >> 1))),
+    ),
+  };
+  return playOn(maps, players, options);
+}
+
+function playOn(
+  { gameMap, miniGameMap }: { gameMap: GameMap; miniGameMap: GameMap },
+  players: PlayerInfo[],
+  options: GameOptions,
+): Game {
   console.debug = () => {};
-  const { gameMap, miniGameMap } = await riverMaps(river);
   const Config = options.ConfigClass ?? EngineConfig;
   const game = createGame(
     players,

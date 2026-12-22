@@ -2203,7 +2203,7 @@
     "unit_voluntarily_deleted": "Unit voluntarily deleted",
     "wants_to_renew_alliance": "{name} wants to renew your alliance",
     "warship_driven_back": "Your warship was driven back by a coastal battery: it is under repair and waits for your orders at its port.",
-    "warship_kept_back": "Coastal batteries would sink your warship on its way back to its post: it stays on this side and waits for your orders.",
+    "warship_kept_back": "Coastal batteries would sink your warship on its way to its post: it stays on this side. Order it there again to send it all the same.",
     "wonder_lost": "Wonder lost: {wonder}.",
     "wonder_lost_to": "Wonder lost: {wonder}, taken by {name}.",
     "wonder_pays": "{wonder} pays: your wonders bring you +{gold} gold.",
