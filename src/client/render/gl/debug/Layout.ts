@@ -122,7 +122,6 @@ export function buildTree(s: RenderSettings, d: RenderSettings): DebugNode[] {
     folder("Map Overlay", [
       slider(s.mapOverlay, "trailAlpha", d.mapOverlay, 0, 1, 0.01),
       slider(s.mapOverlay, "defenseCheckerDarken", d.mapOverlay, 0, 1, 0.01),
-      slider(s.mapOverlay, "territoryDefenseDarken", d.mapOverlay, 0, 1, 0.01),
       slider(
         s.mapOverlay,
         "territorySaturation",
@@ -215,18 +214,11 @@ export function buildTree(s: RenderSettings, d: RenderSettings): DebugNode[] {
 
     folder("Structure", [
       slider(s.structure, "iconSize", d.structure, 10, 100, 1),
-      slider(s.structure, "dotsZoomThreshold", d.structure, 0.1, 2, 0.05),
-      slider(
-        s.structure,
-        "iconScaleFactorZoomedOut",
-        d.structure,
-        0.5,
-        3,
-        0.05,
-      ),
+      slider(s.structure, "pipScale", d.structure, 0.05, 0.5, 0.01),
       slider(s.structure, "pinScale", d.structure, 0.2, 1, 0.02),
-      slider(s.structure, "pinFromZoom", d.structure, 1, 10, 0.5),
-      slider(s.structure, "pinAtZoom", d.structure, 1, 12, 0.5),
+      slider(s.structure, "pinFromZoom", d.structure, 0.5, 10, 0.1),
+      slider(s.structure, "pinAtZoom", d.structure, 0.5, 12, 0.1),
+      slider(s.structure, "quiet", d.structure, 0, 60, 1),
       slider(
         s.structure,
         "highlightOutlineWidth",

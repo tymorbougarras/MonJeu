@@ -97,6 +97,13 @@ class Track implements Course {
   private readonly ys: Float32Array;
   /** Where the oldest one is. */
   private at = 0;
+  /** The sums of the older half of the ring, and of the newer. */
+  private oldX = 0;
+  private oldY = 0;
+  private newX = 0;
+  private newY = 0;
+  /** Ticks it has been on its last tile. */
+  private still = 0;
 
   constructor(readonly gait: Gait | undefined) {
     const kept = gait === undefined ? 0 : gait.over * 2;
@@ -110,34 +117,35 @@ class Track implements Course {
     this.ys.fill(y);
     this.x = this.lastX = x;
     this.y = this.lastY = y;
+    const over = this.xs.length / 2;
+    this.oldX = this.newX = x * over;
+    this.oldY = this.newY = y * over;
+    this.still = this.xs.length;
   }
 
   step(x: number, y: number, { over, turn }: Gait): void {
-    const { xs, ys } = this;
+    const { xs, ys, at } = this;
     const kept = over * 2;
-    xs[this.at] = x;
-    ys[this.at] = y;
-    this.at = (this.at + 1) % kept;
     this.lastX = this.x;
     this.lastY = this.y;
     this.lastHeading = this.heading;
-    // The older half, then the newer.
-    let oldX = 0;
-    let oldY = 0;
-    let newX = 0;
-    let newY = 0;
-    for (let k = 0; k < over; k++) {
-      const older = (this.at + k) % kept;
-      const newer = (older + over) % kept;
-      oldX += xs[older];
-      oldY += ys[older];
-      newX += xs[newer];
-      newY += ys[newer];
-    }
-    this.x = newX / over;
-    this.y = newY / over;
-    const wayX = this.x - oldX / over;
-    const wayY = this.y - oldY / over;
+    // In port or at anchor, as most are: the whole ring is this very tile.
+    const before = (at + kept - 1) % kept;
+    this.still = xs[before] === x && ys[before] === y ? this.still + 1 : 0;
+    if (this.still >= kept) return;
+    // The oldest of the newer half goes over to the older one.
+    const half = (at + over) % kept;
+    this.oldX += xs[half] - xs[at];
+    this.oldY += ys[half] - ys[at];
+    this.newX += x - xs[half];
+    this.newY += y - ys[half];
+    xs[at] = x;
+    ys[at] = y;
+    this.at = (at + 1) % kept;
+    this.x = this.newX / over;
+    this.y = this.newY / over;
+    const wayX = this.x - this.oldX / over;
+    const wayY = this.y - this.oldY / over;
     const gone = Math.hypot(wayX, wayY);
     if (gone < (this.aimed ? UNDER_WAY : LEAVES)) return;
     const target = Math.atan2(wayY, wayX);

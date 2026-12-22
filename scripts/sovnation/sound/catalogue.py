@@ -46,6 +46,20 @@ def _wheel():
 
 # What came after the first page was approved: first on it.
 LATEST = [
+    ("Nouveau : la partie qui se raconte", "Les grands moments entrent dans l'histoire : un tambour ou une cloche, puis deux notes de cor.", E, [
+        ("music/film", "Le film de ta partie", "Trente secondes pour toute une guerre : la harpe seule, puis un instrument de plus toutes les deux mesures, et l'accord final sur la dernière carte.", None),
+        ("state/battle-named", "Une bataille reçoit son nom", "Un roulement de tambour, puis deux notes de cor graves.", None),
+        ("state/battle-remembered", "La pierre du souvenir", "Une pierre qu'on pose, un cor au loin, le vent.", None),
+        ("state/ship-named", "Un navire devient célèbre", "La cloche du bord sonne deux fois, les cors répondent.", None),
+        ("state/ship-mark", "Une victoire de plus sur sa coque", "Deux coups de pinceau.", None),
+        ("state/ship-famous-lost", "Le navire célèbre coule", "La même cloche, une seule fois, et les cors redescendent.", None),
+        ("state/front-page", "La une du journal", "La presse tourne quatre fois, la feuille tombe sur le bureau.", None),
+    ]),
+    ("Nouveau : le ciel", "Le temps qu'il fait là où tu regardes, jamais plus fort que la guerre.", AM, [
+        ("amb/rain", "Pluie", "Sur les feuilles et les toits, vue d'en haut.", None),
+        ("amb/storm", "Orage", "La même pluie, poussée par le vent.", None),
+        ("world/thunder-1 world/thunder-2 world/thunder-3", "Tonnerre", "Une déchirure, puis un roulement qui passe de colline en colline. Jamais confondu avec une bombe.", None),
+    ]),
     ("Nouveau : le pont militaire", "Toujours du bois creux au-dessus de l'eau, pour ne jamais le confondre avec un bâtiment posé sur la terre.", E, [
         ("bridge/laid", "Poser un pont", "Le premier flotteur glisse dans l'eau, on l'amarre.", None),
         ("bridge/open", "Le pont est ouvert", "Une planche après l'autre jusqu'à la rive d'en face, puis deux notes de corne : la voie est libre.", None),
@@ -127,7 +141,7 @@ LATEST = [
 
 # (family, what ties it together, channel, [(files, name, what is heard, old one)])
 FAMILIES = [
-    ("Musique", "Six morceaux dans la même tonalité, bâtis sur le même motif de trois notes. Avant, les quatre fichiers de musique étaient vides.", MU, [
+    ("Musique", "Des morceaux dans la même tonalité, bâtis sur le même motif de trois notes. Avant, les quatre fichiers de musique étaient vides.", MU, [
         ("music/menu", "Menu", "Une harpe seule, puis violoncelle, cor et cordes : la pièce s'éclaire.", None),
         ("music/borders", "Partie calme : frontières", "Trois temps, clarinette et harpe.", None),
         ("music/chancery", "Partie calme : chancellerie", "Un piano la nuit, des cordes derrière.", None),

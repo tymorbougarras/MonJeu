@@ -49,7 +49,8 @@ import type { MiscUpdates } from "./ReplayTypes";
  *   entity: folded into the per-tick player, unit and tile state
  *   events: collected into an event list (EventCollector)
  *   misc: stored as-is in the frame's misc updates, keyed by name
- *   dropped: not needed in a replay (sync hashes, local-player-only FX)
+ *   dropped: not needed in a replay (sync hashes, local-player-only FX,
+ *     what only the chronicle of a live game reads)
  *
  * Keyed by enum name, so a new GameUpdateType won't compile until someone
  * decides how replays handle it.
@@ -89,6 +90,8 @@ const UPDATE_TYPE_ROUTING: Record<
   Peace: "misc",
   Wonder: "misc",
   Cheat: "misc",
+  Kill: "dropped",
+  Losses: "dropped",
 };
 
 /**

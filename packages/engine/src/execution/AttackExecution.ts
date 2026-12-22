@@ -9,6 +9,7 @@ import {
   TerraNullius,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { renderTroops } from "@sovnation/engine-lib/Format";
 import {
   frontSegment,
@@ -373,6 +374,8 @@ export class AttackExecution implements Execution {
     for (const incoming of this._owner.incomingAttacks()) {
       if (incoming.attacker() === this.target && this.clashesWith(incoming)) {
         // Target has opposing attack, cancel them out
+        const fallen = Math.min(incoming.troops(), this.attack.troops());
+        this.reportLosses(fallen, fallen);
         if (incoming.troops() > this.attack.troops()) {
           incoming.setTroops(incoming.troops() - this.attack.troops());
           this.attack.delete();
@@ -546,6 +549,7 @@ export class AttackExecution implements Execution {
 
     const deaths = this.attack.troops() * (malusPercent / 100);
     if (deaths) {
+      this.reportLosses(deaths, 0);
       this.mg.displayMessage(
         "events_display.attack_cancelled_retreat",
         MessageType.ATTACK_CANCELLED,
@@ -623,18 +627,24 @@ export class AttackExecution implements Execution {
     // Losses of the defender no troops stood near enough to take: the
     // militia that held the tile is levied from the whole country.
     let levied = 0;
+    // What this tick costs both sides, for the story of the game.
+    const sent = troopCount;
+    let killed = 0;
     const payLevy = () => {
       if (targetPlayer === null || levied <= 0) return;
       const whole = Math.floor(levied);
       // The fraction is paid by lot, so thin militias are not free.
       const extra = this.random.next() < levied - whole ? 1 : 0;
-      if (whole + extra >= 1) targetPlayer.removeTroops(whole + extra);
+      if (whole + extra >= 1) {
+        killed += targetPlayer.removeTroops(whole + extra);
+      }
       levied = 0;
     };
 
     while (tickBudget > 0) {
       if (troopCount < 1) {
         payLevy();
+        this.reportLosses(sent - troopCount, killed);
         this.attack.delete();
         this.active = false;
         return;
@@ -642,6 +652,7 @@ export class AttackExecution implements Execution {
 
       if (this.toConquer.size() === 0) {
         payLevy();
+        this.reportLosses(sent - troopCount, killed);
         this.refreshToConquer();
         this.retreat();
         return;
@@ -689,6 +700,7 @@ export class AttackExecution implements Execution {
           defenderTroopLoss,
           DEFENSE_RADIUS,
         );
+        killed += paid;
         if (
           armyField(this.mg) !== null &&
           targetPlayer.type() !== PlayerType.Bot
@@ -701,6 +713,19 @@ export class AttackExecution implements Execution {
       this.handleDeadDefender();
     }
     payLevy();
+    this.reportLosses(sent - troopCount, killed);
+  }
+
+  /** Tells the client what a blow cost both sides. */
+  private reportLosses(lost: number, killed: number): void {
+    if (!this.target.isPlayer() || (lost < 1 && killed < 1)) return;
+    this.mg.addUpdate({
+      type: GameUpdateType.Losses,
+      attacker: this._owner.smallID(),
+      defender: this.target.smallID(),
+      lost: Math.round(lost),
+      killed: Math.round(killed),
+    });
   }
 
   private attackLogicInput(

@@ -99,6 +99,8 @@ const AMBIENCE_ICONS: Record<Place, OfIconName> = {
   "amb/jungle": "leaf",
   "amb/desert": "heat",
   "amb/cold": "snowflake",
+  "amb/rain": "flood",
+  "amb/storm": "storm",
   "amb/night": "moon",
   "amb/city": "city",
   "amb/farm": "farm",

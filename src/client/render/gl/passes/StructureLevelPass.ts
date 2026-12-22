@@ -9,8 +9,8 @@
  * Both fonts are loaded up front; draw() binds the active one. One instanced
  * draw call per frame.
  *
- * Only visible when zoom > dotsThreshold (matching structure icon visibility),
- * and SovNation: only over the country the cursor is on, or everywhere while
+ * Only beside a token that is large enough and has room for itself, and
+ * SovNation: only over the country the cursor is on, or everywhere while
  * a building is being placed or picked in the build bar. A late game has
  * hundreds of them, and all at once they hid the map.
  */
@@ -47,8 +47,9 @@ const msdfAtlasUrl = assetUrl("atlases/msdf-atlas.png");
 
 /** Max characters per level label (handles up to "99"). */
 const MAX_LEVEL_CHARS = 4;
-// worldX, worldY, cursorX, charCode, atlasIdx, ownerID, level, width of it all
-const FLOATS_PER_INSTANCE = 8;
+// worldX, worldY, cursorX, charCode, atlasIdx, ownerID, level, width of it
+// all, room of its token
+const FLOATS_PER_INSTANCE = 9;
 const BYTES_PER_INSTANCE = FLOATS_PER_INSTANCE * 4;
 
 // ---------------------------------------------------------------------------
@@ -117,7 +118,6 @@ export class StructureLevelPass {
   private uHighlightMask: WebGLUniformLocation;
   private uHighlightDimAlpha: WebGLUniformLocation;
   private uClassic: WebGLUniformLocation;
-  private uShownOwner: WebGLUniformLocation;
 
   private vao: WebGLVertexArrayObject;
   private instanceBuf: DynamicInstanceBuffer;
@@ -151,6 +151,8 @@ export class StructureLevelPass {
     gl: WebGL2RenderingContext,
     header: RendererConfig,
     settings: RenderSettings,
+    /** Room of a building's token, by its id (StructurePass). */
+    private readonly roomOf: (id: number) => number,
   ) {
     this.gl = gl;
     this.settings = settings;
@@ -228,8 +230,6 @@ export class StructureLevelPass {
     )!;
     this.uClassic = gl.getUniformLocation(this.program, "uClassic")!;
 
-    this.uShownOwner = gl.getUniformLocation(this.program, "uShownOwner")!;
-
     // Start async atlas loads (both fonts)
     this.loadAtlas(classicAtlasUrl, this.classic);
     this.loadAtlas(msdfAtlasUrl, this.msdf);
@@ -268,6 +268,10 @@ export class StructureLevelPass {
     gl.enableVertexAttribArray(2);
     gl.vertexAttribPointer(2, 4, gl.FLOAT, false, BYTES_PER_INSTANCE, 16);
     gl.vertexAttribDivisor(2, 1);
+
+    gl.enableVertexAttribArray(3);
+    gl.vertexAttribPointer(3, 1, gl.FLOAT, false, BYTES_PER_INSTANCE, 32);
+    gl.vertexAttribDivisor(3, 1);
 
     gl.bindVertexArray(null);
   }
@@ -329,6 +333,7 @@ export class StructureLevelPass {
         data[off + 5] = unit.ownerID;
         data[off + 6] = unit.level;
         data[off + 7] = this.cursors[len - 1] - this.cursors[0];
+        data[off + 8] = this.roomOf(unit.id);
         count++;
       }
     }
@@ -368,7 +373,10 @@ export class StructureLevelPass {
 
     gl.useProgram(this.program);
     gl.uniformMatrix3fv(this.uCamera, false, cameraMatrix);
-    this.sendToken(ss, zoom);
+    this.sendToken(ss, {
+      ...{ zoom, every: all },
+      ...{ mine: this.localPlayerID, hovered: this.hoverOwner },
+    });
     gl.uniform1f(this.uFontSize, font.fontSize);
     gl.uniform1f(this.uAtlasScaleH, font.atlasScaleH);
     gl.uniform1f(this.uBase, font.base);
@@ -379,7 +387,6 @@ export class StructureLevelPass {
     gl.uniform1i(this.uHighlightMask, this.highlightMask);
     gl.uniform1f(this.uHighlightDimAlpha, ss.highlightDimAlpha);
     gl.uniform1i(this.uClassic, classic ? 1 : 0);
-    gl.uniform1f(this.uShownOwner, all ? 0 : this.hoverOwner);
 
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, font.atlasTex!);
@@ -388,6 +395,11 @@ export class StructureLevelPass {
 
     gl.bindVertexArray(this.vao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.instanceCount);
+  }
+
+  private localPlayerID = 0;
+  setLocalPlayer(id: number): void {
+    this.localPlayerID = id;
   }
 
   /** Hovered territory's owner (0 = none): its levels show. */

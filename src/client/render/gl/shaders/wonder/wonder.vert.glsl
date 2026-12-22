@@ -38,14 +38,16 @@ void main() {
   float near = smoothstep(1.7, 2.3, css);
   bool counting = vOwner > 0.5 && vPays < 0.0;
   float stays = counting ? 1.0 : vPays >= 0.0 ? 1.0 - smoothstep(3.0, 4.0, vPays) : 0.0;
-  vShow = mix(1.0, stays, near);
+  vShow = mix(vOwner > 0.5 ? 1.0 : 0.85, stays, near);
   if (vShow <= 0.01) {
     gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
     return;
   }
 
-  // One pixel of the coin, in screen pixels.
-  float px = uDpr * mix(0.68, 1.0, smoothstep(0.3, 1.2, css));
+  // One pixel of the coin, in screen pixels: a small one, that grows for the
+  // moment it changes hands or begins to pay.
+  float news = max(1.0 - smoothstep(1.2, 2.0, vTaken), vPays < 0.0 ? 0.0 : 1.0 - smoothstep(3.0, 4.0, vPays));
+  float px = uDpr * mix(0.5, 1.0, news);
   // It jumps when it changes hands, and turns to gold with a leap.
   float hop = max(1.0 - vTaken / 0.45, vPays < 0.0 ? 0.0 : 1.0 - vPays / 0.6);
   hop = hop > 0.0 && hop < 1.0 ? sin(hop * 3.14159) : 0.0;

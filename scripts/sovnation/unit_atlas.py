@@ -127,9 +127,11 @@ def photograph(model, side: int, heading: float) -> np.ndarray:
     return out
 
 
-def badge(sign, side: int, heading: float) -> np.ndarray:
-    """From afar: a medal in the owner's colours, the unit's sign in cream on it
-    and a notch on the rim to say which way it goes."""
+def badge(sign, heading: float) -> np.ndarray:
+    """From afar: a small plain medal in the owner's colour, the unit's sign in
+    cream on it, pointing the way it goes. Each of its pixels is two of the
+    atlas, so that it stays sharp on any screen."""
+    side = BADGE // 2
     c = (side - 1) / 2
     y, x = np.mgrid[0:side, 0:side]
     r = np.hypot(x - c, y - c)
@@ -138,37 +140,26 @@ def badge(sign, side: int, heading: float) -> np.ndarray:
     def paint(mask, name, shade):
         out[mask] = (NAMES.index(name) * 16, shade, 0, 255)
 
-    rim = side / 2 - 1.6
-    # The rim catches the sun, up-left; so does the field.
-    sunny = (x - c) * SUN[0] + (y - c) * SUN[1] > rim * 0.42
+    # The field catches the sun, up-left.
+    rim = side / 2 - 0.6
+    sunny = (x - c) * SUN[0] + (y - c) * SUN[1] > rim * 0.35
     paint(r <= rim, "ink", 128)
-    paint(r <= rim - 0.9, "side", 128)
-    paint((r <= rim - 0.9) & sunny, "side", 200)
-    paint(r <= rim - 2.4, "main", 118)
-    paint((r <= rim - 2.4) & sunny, "main", 160)
-    inner = side - 9
+    paint(r <= rim - 1, "main", 72)
+    paint((r <= rim - 1) & sunny, "main", 104)
+    inner = side - 4
     u, v = grid(inner, heading)
     m = Model(u, v, thin=2 / inner)
     sign(m)
-    full = boxes((m.material >= 0) * 1.0, inner) >= FINE * FINE * 0.5
-    dark = boxes((m.material == INK) * 1.0, inner) >= FINE * FINE * 0.45
+    full = boxes((m.material >= 0) * 1.0, inner) >= FINE * FINE * 0.45
+    dark = boxes((m.material == INK) * 1.0, inner) >= FINE * FINE * 0.5
     o = (side - inner) // 2
     shape = np.zeros((side, side), bool)
     shape[o : o + inner, o : o + inner] = full
     holes = np.zeros_like(shape)
     holes[o : o + inner, o : o + inner] = dark
-    edge = np.zeros_like(shape)
-    for axis, way in ((0, 1), (0, -1), (1, 1), (1, -1)):
-        edge |= np.roll(shape, way, axis)
-    paint(edge & ~shape & (r <= rim - 0.9), "ink", 128)
-    paint(shape & ~holes, "cream", 150)
+    paint(shape & ~holes & (r <= rim - 1), "cream", 140)
     paint(shape & holes, "ink", 128)
-    # The notch.
-    along = (x - c) * np.cos(heading) + (y - c) * np.sin(heading)
-    across = np.abs(-(x - c) * np.sin(heading) + (y - c) * np.cos(heading))
-    tip = rim + 1.4
-    paint((along > tip - 3.2) & (along < tip) & (across < (tip + 0.4 - along) * 0.8), "cream", 170)
-    return out
+    return np.repeat(np.repeat(out, 2, 0), 2, 1)
 
 
 def column(job: tuple[int, int]) -> np.ndarray:
@@ -179,7 +170,7 @@ def column(job: tuple[int, int]) -> np.ndarray:
     if block < len(LODS):
         cells = [photograph(model, LODS[block], h * turn) for h in range(HEADINGS)]
     elif far:
-        cells = [badge(far, BADGE, h * turn) for h in range(HEADINGS)]
+        cells = [badge(far, h * turn) for h in range(HEADINGS)]
     else:
         # No medal: the small sprite stands in for it.
         cells = [np.zeros((BADGE, BADGE, 4), np.uint8) for _ in range(HEADINGS)]
@@ -277,7 +268,7 @@ def preview(path: str) -> None:
             pad[:] = (58, 104, 142)
             pad[: c.shape[0]] = c
             small = np.concatenate([small, pad], 1)
-        c = badge(far, BADGE, 0.8) if far else np.zeros((BADGE, BADGE, 4), np.uint8)
+        c = badge(far, 0.8) if far else np.zeros((BADGE, BADGE, 4), np.uint8)
         c = np.kron(colour(c), np.ones((3, 3, 1), np.uint8))
         pad = np.empty((192, 84, 3), np.uint8)
         pad[:] = (58, 104, 142)

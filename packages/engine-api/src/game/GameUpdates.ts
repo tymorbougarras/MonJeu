@@ -135,6 +135,8 @@ export enum GameUpdateType {
   Peace,
   Wonder,
   Cheat,
+  Kill,
+  Losses,
 }
 
 export type GameUpdate =
@@ -167,7 +169,9 @@ export type GameUpdate =
   | ArmyPullUpdate
   | PeaceUpdate
   | WonderUpdate
-  | CheatUpdate;
+  | CheatUpdate
+  | KillUpdate
+  | LossesUpdate;
 
 /**
  * SovNation: something happened between two countries about peace. Sent only
@@ -500,6 +504,34 @@ export interface WonderUpdate {
   since: number;
   /** It pays its owner. */
   held: boolean;
+}
+
+/**
+ * SovNation: an enemy destroyed this unit, for the story of the game. The
+ * unit's own last update says what it was and where. Sent to everyone:
+ * whoever shows it must not give a hidden submarine away.
+ */
+export interface KillUpdate {
+  type: GameUpdateType.Kill;
+  unit: number;
+  /** Small id of who did it. */
+  by: number;
+  /** The unit that fired, when one did (not a bomb, nor a fighter). */
+  with: number | null;
+}
+
+/**
+ * SovNation: the soldiers an attack cost each side this tick, for the story
+ * of the game. Nothing for an attack on nobody's land.
+ */
+export interface LossesUpdate {
+  type: GameUpdateType.Losses;
+  /** Small ids. */
+  attacker: number;
+  defender: number;
+  /** Lost by the attacker, and by the defender. */
+  lost: number;
+  killed: number;
 }
 
 /**

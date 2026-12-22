@@ -2,7 +2,8 @@
  * ReachController — SovNation: how far a thing reaches is told when asked
  * for, never all the time: the zone of the carrier, launcher, battery or post
  * under the pointer or of the ship that is selected; and, while an order or a
- * building waits for its place, the zones that decide where it may go.
+ * building waits for its place, the zones that decide where it may go. No
+ * circle, flag or name ever stays on the map by itself.
  */
 
 import {
@@ -24,6 +25,7 @@ import type { Zone, ZoneCircle } from "../render/gl/passes/ZonePass";
 import type { TransformHandler } from "../TransformHandler";
 import { type ArmedOrder, armedOrder, type UIState } from "../UIState";
 import type { GameView, UnitView } from "../view";
+import { CarrierTags } from "./CarrierTags";
 
 /** What has a zone of its own to show. */
 const REACHING = [
@@ -55,6 +57,7 @@ export class ReachController implements Controller {
   private selected: readonly UnitView[] = [];
   private hidden = false;
   private shown = "";
+  private readonly tags: CarrierTags;
 
   constructor(
     private readonly game: GameView,
@@ -62,7 +65,9 @@ export class ReachController implements Controller {
     private readonly transformHandler: TransformHandler,
     private readonly view: MapRenderer,
     private readonly ui: UIState,
-  ) {}
+  ) {
+    this.tags = new CarrierTags(game, transformHandler);
+  }
 
   init() {
     this.eventBus.on(MouseMoveEvent, (e) => {
@@ -78,24 +83,31 @@ export class ReachController implements Controller {
   }
 
   tick() {
-    const units = new Map<number, UnitView>();
-    if (!this.hidden && !this.transformHandler.onGlobe()) {
-      for (const u of this.asked()) units.set(u.id(), u);
-    }
-    this.show([...units.values()]);
+    const seen = !this.hidden && !this.transformHandler.onGlobe();
+    const looked = seen ? new Set(this.lookedAt()) : new Set<UnitView>();
+    const planned = seen ? this.planned() : [];
+    this.show([...new Set([...looked, ...planned])]);
+    this.tags.show(
+      [...looked].filter((u) => u.type() === UnitType.AircraftCarrier),
+    );
   }
 
   dispose() {
     this.show([]);
+    this.tags.dispose();
   }
 
-  /** Whatever has its zone shown now. */
-  private *asked(): Generator<UnitView> {
+  /** What the player asks about: pointed at, or selected. */
+  private *lookedAt(): Generator<UnitView> {
     const pointed = this.pointed();
     if (pointed !== null) yield pointed;
     for (const u of this.selected) {
       if (u.isActive() && u.type() === UnitType.AircraftCarrier) yield u;
     }
+  }
+
+  /** What decides where the order or the building in hand may go. */
+  private *planned(): Generator<UnitView> {
     const order = armedOrder(this.ui);
     if (order !== null && FLYING.has(order)) {
       yield* this.standing(UnitType.AircraftCarrier);
@@ -178,8 +190,8 @@ export class ReachController implements Controller {
         const zone: Zone = {
           circles: at,
           color: open ? [r / 255, g / 255, b / 255] : [0.25, 0.27, 0.3],
-          fill: open ? (foe ? 0.13 : 0.08) : 0.04,
-          line: open ? (foe ? 0.95 : 0.7) : 0.6,
+          fill: open ? (foe ? 0.08 : 0.05) : 0.03,
+          line: open ? (foe ? 0.6 : 0.45) : 0.4,
           dashed: !open,
         };
         groups.set(key, (group = { zone, at }));

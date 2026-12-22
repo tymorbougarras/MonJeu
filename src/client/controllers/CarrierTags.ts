@@ -1,20 +1,15 @@
 /**
- * CarrierTagsController — SovNation: every aircraft carrier shows whose it is
- * from any distance, by a tag with the flag and the name of the country, the
- * flag alone from far away. How far it reaches is ReachController's to tell.
+ * CarrierTags — SovNation: whose the carrier under the pointer is, or the one
+ * selected: a small tag over it with the flag and the name of its country.
+ * ReachController says which: none stays on the map by itself.
  */
 
-import { Cell, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { Cell } from "@sovnation/engine-api/game/GameTypes";
 import { isCarrierInService } from "@sovnation/engine-lib/game/Airlift";
 import { assetUrl } from "@sovnation/shared/AssetUrls";
-import type { EventBus } from "@sovnation/shared/EventBus";
-import { Controller } from "../Controller";
-import { AlternateViewEvent } from "../InputHandler";
 import type { TransformHandler } from "../TransformHandler";
 import type { GameView, PlayerView, UnitView } from "../view";
 
-/** From this scale (screen pixels per tile) the country's name shows too. */
-const NAME_SCALE = 1.1;
 /** The tag stands this far over the ship (tiles, and screen pixels). */
 const OVER_TILES = 5;
 const OVER_PX = 10;
@@ -25,30 +20,15 @@ interface Tag {
   owner: PlayerView;
 }
 
-export class CarrierTagsController implements Controller {
+export class CarrierTags {
   private readonly tags = new Map<number, Tag>();
   private layer: HTMLDivElement | null = null;
   private frame: number | null = null;
-  private hidden = false;
 
   constructor(
     private readonly game: GameView,
-    private readonly eventBus: EventBus,
     private readonly transformHandler: TransformHandler,
   ) {}
-
-  init() {
-    this.eventBus.on(AlternateViewEvent, (e) => {
-      this.hidden = e.alternateView;
-    });
-  }
-
-  tick() {
-    const carriers = this.game
-      .units(UnitType.AircraftCarrier)
-      .filter((c) => c.isActive() && !c.isUnderConstruction());
-    this.updateTags(carriers);
-  }
 
   dispose() {
     if (this.frame !== null) cancelAnimationFrame(this.frame);
@@ -58,7 +38,8 @@ export class CarrierTagsController implements Controller {
     this.tags.clear();
   }
 
-  private updateTags(carriers: readonly UnitView[]) {
+  /** These carry a tag, and no others. */
+  show(carriers: readonly UnitView[]) {
     const seen = new Set<number>();
     for (const carrier of carriers) {
       seen.add(carrier.id());
@@ -116,12 +97,6 @@ export class CarrierTagsController implements Controller {
     this.frame = null;
     if (this.layer === null || this.tags.size === 0) return;
     this.frame = requestAnimationFrame(this.follow);
-    // From space the ships do not show.
-    const hidden = this.hidden || this.transformHandler.onGlobe();
-    this.layer.classList.toggle("hidden", hidden);
-    if (hidden) return;
-    const scale = this.transformHandler.scale;
-    this.layer.classList.toggle("is-far", scale < NAME_SCALE);
     for (const { el, carrier } of this.tags.values()) {
       const tile = carrier.tile();
       const at = this.transformHandler.worldToScreenCoordinates(

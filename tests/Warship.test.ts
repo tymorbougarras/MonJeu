@@ -16,6 +16,17 @@ let game: Game;
 let player1: Player;
 let player2: Player;
 
+/** On its way to lie in the port's water, close enough to be repaired. */
+function headsFor(warship: Unit, port: Unit): boolean {
+  const to = warship.targetTile();
+  const reach = game.config().warshipDockingRange();
+  return (
+    to !== undefined &&
+    game.isWater(to) &&
+    game.euclideanDistSquared(to, port.tile()) <= reach * reach
+  );
+}
+
 describe("Warship", () => {
   beforeEach(async () => {
     game = await setup(
@@ -747,15 +758,14 @@ describe("Warship", () => {
       game.executeNextTick();
       if (
         warship.warshipState().state !== "patrolling" &&
-        warship.targetTile() === homePort.tile() &&
-        warship.tile() !== homePort.tile()
+        headsFor(warship, homePort)
       ) {
         break;
       }
     }
 
     expect(warship.warshipState().state).not.toBe("patrolling");
-    expect(warship.targetTile()).toBe(homePort.tile());
+    expect(headsFor(warship, homePort)).toBe(true);
 
     const enemyTransport = player2.buildUnit(
       UnitType.TransportShip,
@@ -768,7 +778,7 @@ describe("Warship", () => {
     game.executeNextTick();
 
     expect(warship.warshipState().state).not.toBe("patrolling");
-    expect(warship.targetTile()).toBe(homePort.tile());
+    expect(headsFor(warship, homePort)).toBe(true);
     expect(warship.targetUnit()).toBe(enemyTransport);
   });
 
@@ -806,12 +816,46 @@ describe("Warship", () => {
     expect(warship.targetTile()).not.toBe(homePortTile);
   });
 
-  test("Manual MoveWarshipExecution suppresses auto-retreat for 5 seconds before retreat starts", async () => {
+  test("a person's order holds: the ship goes, stays, and only turns back once hurt more", async () => {
+    game.config().warshipPortHealingBonusPerLevel = () => 0;
+    game.config().warshipPassiveHealing = () => 0;
+    game.config().warshipRetreatHealthPercent = () => 60;
+
+    player1.buildUnit(UnitType.Port, game.ref(coastX, 10), {});
+    const warship = player1.buildUnit(
+      UnitType.Warship,
+      game.ref(coastX + 1, 1),
+      { patrolTile: game.ref(coastX + 1, 1) },
+    );
+    game.addExecution(new WarshipExecution(warship));
+    game.executeNextTick();
+
+    const post = game.ref(coastX + 6, 15);
+    game.addExecution(new MoveWarshipExecution(player1, [warship.id()], post));
+    game.executeNextTick();
+
+    // Hurt on the way, at half its hull: it carries on, and stays there.
+    warship.modifyHealth(-Math.floor(warship.maxHealth() / 2));
+    let reached = false;
+    for (let i = 0; i < 300; i++) {
+      game.executeNextTick();
+      expect(warship.warshipState().state).toBe("patrolling");
+      reached ||= game.manhattanDist(warship.tile(), post) <= 1;
+    }
+    expect(reached).toBe(true);
+    expect(warship.warshipState().patrolTile).toBe(post);
+
+    // A fifth of its hull more, and it goes for repairs.
+    warship.modifyHealth(-Math.ceil(warship.maxHealth() * 0.21));
+    executeTicks(game, 2);
+    expect(warship.warshipState().state).not.toBe("patrolling");
+  });
+
+  test("a person's order gives way when the ship is about to sink, but not in its first 5 seconds", async () => {
     game.config().warshipPortHealingBonusPerLevel = () => 0;
     game.config().warshipRetreatHealthPercent = () => 60;
 
     player1.buildUnit(UnitType.Port, game.ref(coastX, 10), {});
-
     const warship = player1.buildUnit(
       UnitType.Warship,
       game.ref(coastX + 1, 11),
@@ -828,7 +872,7 @@ describe("Warship", () => {
     );
     game.executeNextTick();
 
-    warship.modifyHealth(-700);
+    warship.modifyHealth(-800);
 
     game.executeNextTick();
     expect(warship.warshipState().state).toBe("patrolling");
@@ -837,16 +881,8 @@ describe("Warship", () => {
     executeTicks(game, 48);
     expect(warship.warshipState().state).toBe("patrolling");
 
-    let resumedRetreat = false;
-    for (let i = 0; i < 5; i++) {
-      game.executeNextTick();
-      if (warship.warshipState().state !== "patrolling") {
-        resumedRetreat = true;
-        break;
-      }
-    }
-
-    expect(resumedRetreat).toBe(true);
+    executeTicks(game, 5);
+    expect(warship.warshipState().state).not.toBe("patrolling");
   });
 
   test("Warship isInCombat becomes true when hit by a shell from an enemy", async () => {
@@ -960,13 +996,13 @@ describe("Warship", () => {
       game.executeNextTick();
       if (
         warship.warshipState().state !== "patrolling" &&
-        warship.targetTile() === homePort.tile()
+        headsFor(warship, homePort)
       ) {
         break;
       }
     }
     expect(warship.warshipState().state).not.toBe("patrolling");
-    expect(warship.targetTile()).toBe(homePort.tile());
+    expect(headsFor(warship, homePort)).toBe(true);
 
     const tileBeforeCombat = warship.tile();
 
@@ -981,7 +1017,7 @@ describe("Warship", () => {
     game.executeNextTick();
 
     expect(warship.warshipState().state).not.toBe("patrolling");
-    expect(warship.targetTile()).toBe(homePort.tile());
+    expect(headsFor(warship, homePort)).toBe(true);
     expect(warship.targetUnit()).toBe(enemyTransport);
 
     // Warship should still be moving (not frozen at tileBeforeCombat)
