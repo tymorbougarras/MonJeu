@@ -107,6 +107,7 @@ function hoveredPlayer(type: PlayerType, clientID: string | null = "bob") {
     outgoingAttacks: () => [],
     troops: () => 100,
     gold: () => 0n,
+    shownGold: () => 0n,
     type: () => type,
     team: () => null,
     displayName: () => "Bob",

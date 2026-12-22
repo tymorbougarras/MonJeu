@@ -26,7 +26,7 @@ import {
   badgesKey,
   influenceBadges,
 } from "../../src/client/hud/InfluenceBadges";
-import type { OrderContext } from "../../src/client/hud/MapOrders";
+import { type OrderContext, placeOrder } from "../../src/client/hud/MapOrders";
 import { InfluenceFrames } from "../../src/client/InfluenceFrames";
 import { SendInfluenceIntentEvent } from "../../src/client/Transport";
 import type { UIState } from "../../src/client/UIState";
@@ -206,6 +206,84 @@ describe("ordering", () => {
     expect(await giveInfluence(ctx, order)).toBe(false);
     expect(sentBy(ctx)).toEqual([]);
     expect(ctx.ui.strikeArmed).toBe("cyberattack");
+  });
+});
+
+describe("orders that would surprise", () => {
+  const sentBy = (ctx: OrderContext) =>
+    (ctx as unknown as { sent: object[] }).sent.filter(
+      (e) => e instanceof SendInfluenceIntentEvent,
+    );
+  const orderOf = (ctx: OrderContext, kind: InfluenceKind) =>
+    influenceOrder(myView(), ctx.ui, kind, "them", tileOf(them));
+
+  test("a second click while the engine is asked gives nothing more", async () => {
+    const ctx = context({ strikeArmed: "embargo" });
+    const order = orderOf(ctx, "embargo");
+    const given = await Promise.all([
+      giveInfluence(ctx, order),
+      giveInfluence(ctx, order),
+    ]);
+    expect(given).toEqual([true, false]);
+    expect(sentBy(ctx)).toHaveLength(1);
+  });
+
+  test("in a pause, the same one waits for the first to leave", async () => {
+    const ctx = context();
+    expect(await giveInfluence(ctx, orderOf(ctx, "embargo"))).toBe(true);
+    // No tick goes by: the engine still answers the first price.
+    expect(await giveInfluence(ctx, orderOf(ctx, "embargo"))).toBe(false);
+    expect(sentBy(ctx)).toHaveLength(1);
+    // The next ones only count on the gold that is left.
+    const { price } = w.aim(me, "embargo", { on: them });
+    me.setGold(BigInt(price + 1_000_000));
+    ctx.ui.bountyGold = 1_000_000;
+    const bounty = orderOf(ctx, "bounty");
+    expect(await giveInfluence(ctx, bounty)).toBe(true);
+    expect(await giveInfluence(ctx, bounty)).toBe(false);
+    expect(sentBy(ctx)).toHaveLength(2);
+    // Carried out: the engine alone decides again.
+    me.setGold(20_000_000n);
+    w.run(10);
+    expect(await giveInfluence(ctx, bounty)).toBe(true);
+  });
+
+  test("the list closes with the order given from it", async () => {
+    const ctx = context({ strikeArmed: "embargo", buildCategory: 9 as never });
+    await giveInfluence(ctx, orderOf(ctx, "embargo"));
+    expect(ctx.ui.buildCategory).toBeNull();
+  });
+
+  test("a click on another country than the one named only changes it", async () => {
+    const ctx = context({ strikeArmed: "bounty", influenceTarget: "tribe" });
+    expect(readInfluence(ctx, "bounty", tileOf(them))).toMatchObject({
+      refusal: null,
+      title: { key: "influence_instead", params: { name: "them" } },
+    });
+    placeOrder(ctx, "bounty", tileOf(them));
+    expect(ctx.ui.influenceTarget).toBe("them");
+    expect(sentBy(ctx)).toHaveLength(0);
+    placeOrder(ctx, "bounty", tileOf(them));
+    await vi.waitFor(() => expect(sentBy(ctx)).toHaveLength(1));
+  });
+
+  test("what is under the pointer is not what the bar says of the order", async () => {
+    const lost = [...me.tiles()].sort((a, b) => b - a).slice(0, 1_500);
+    for (const tile of lost) them.conquer(tile);
+    const bar = () => influenceStatus(game, myView(), "guerrilla").state;
+    bar();
+    await vi.waitFor(() => expect(asked.length).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(bar()).toBe("ready"));
+    // Far from what was lost: refused there, still ready in the bar.
+    const far = await reading("guerrilla", tileOf(me));
+    expect(far.refusal?.key).toBe("inf_nothing_lost");
+    expect(bar()).toBe("ready");
+  });
+
+  test("a small country's whole land is the most there is to take", async () => {
+    for (const tile of [...them.tiles()].slice(40)) tribe.conquer(tile);
+    const said = await reading("bounty", tileOf(them));
+    expect(said.detail?.params?.percent).toBeLessThanOrEqual(100);
   });
 });
 

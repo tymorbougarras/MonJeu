@@ -387,6 +387,7 @@ describe("player panel: chat and alliances are for people", () => {
       Object.assign(p, {
         isPlayer: () => true,
         gold: () => 0n,
+        shownGold: () => 0n,
         troops: () => 0,
         betrayals: () => 0,
         isTraitor: () => false,
