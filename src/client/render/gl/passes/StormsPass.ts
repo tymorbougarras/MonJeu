@@ -26,7 +26,6 @@ import {
   uniformsOf,
 } from "../utils/GlUtils";
 import { type Daylight, lightAt } from "../utils/SunPosition";
-import type { EffectLevel } from "./EffectsPass";
 import type { View } from "./SkyPass";
 
 import sieveSrc from "../shaders/sky/sieve.glsl?raw";
@@ -66,7 +65,6 @@ export class StormsPass {
   private readonly quad: WebGLBuffer;
   private readonly vao: WebGLVertexArrayObject;
   private storms: Storm[] = [];
-  private level: EffectLevel = "full";
   private lively = true;
   private struck = 0;
 
@@ -117,11 +115,8 @@ export class StormsPass {
     this.storms = [...storms];
   }
 
-  setLevel(level: EffectLevel): void {
-    this.level = level;
-  }
-
-  /** Whether they may turn and blow: they travel all the same. */
+  /** Whether they may turn, blow and flash. They travel all the same, and are
+   *  drawn at the lowest quality too: they catch ships and armies. */
   setLively(lively: boolean): void {
     this.lively = lively;
   }
@@ -131,7 +126,7 @@ export class StormsPass {
     // After a pause or a leap in time, the flashes missed are let go.
     const from = Math.max(this.struck, second - 1);
     this.struck = second;
-    if (!this.lively || this.level === "least" || from >= second) return [];
+    if (!this.lively || from >= second) return [];
     return this.storms.flatMap((s) => flashesOf(s, from, second));
   }
 
@@ -143,7 +138,7 @@ export class StormsPass {
     second: number,
     light: Daylight,
   ): void {
-    if (this.storms.length === 0 || this.level === "least") return;
+    if (this.storms.length === 0) return;
     this.storms = this.storms.filter((s) => !gone(s, second));
     const { gl, mapW, mapH } = this;
     const pixel = effectPixel(zoom);
