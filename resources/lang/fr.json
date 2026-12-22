@@ -1470,7 +1470,7 @@
     "login_token_consumed": "Ce lien de connexion a déjà été utilisé. Vous êtes probablement déjà connecté — vérifiez un autre onglet.",
     "login_token_expired": "Ce lien de connexion a expiré. Merci de demander un nouveau lien de connexion.",
     "login_token_invalid": "Ce lien de connexion est invalide ou a expiré. Merci de demander un nouveau lien de connexion.",
-    "paste_discord": "Veuillez coller ce qui suit dans votre rapport de bogue dans Discord :",
+    "send_report": "Copiez ce rapport et envoyez-le-nous :",
     "spawn_failed": {
       "description": "La sélection automatique du spawn a échoué. Vous ne pouvez pas jouer à cette partie.",
       "title": "Échec du spawn"

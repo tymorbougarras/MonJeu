@@ -2394,7 +2394,7 @@ function showErrorModal(
           ${
             showDiscord
               ? html`<p class="m-0 text-sm text-white/70">
-                  ${translateText("error_modal.paste_discord")}
+                  ${translateText("error_modal.send_report")}
                 </p>`
               : ""
           }
