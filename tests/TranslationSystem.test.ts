@@ -37,6 +37,8 @@ const DYNAMIC_KEY_PATTERNS: RegExp[] = [
   // EventsDisplay.onWorldEvent: world_event.<kind>.warning / .ended.
   /^world_event\.[^.]+\.(warning|ended)$/,
   /^unit_type\.[^.]+$/,
+  // Strikes.lineText: the reading of an order, by the name it gives each line.
+  /^strikes\.(aim|sent|status)\.[^.]+$/,
   /^news_box\.(tournament|tutorial|news|warning|firefox_warning)$/,
   // Built-in graphics preset names/descriptions are referenced from
   // src/client/render/gl/graphics-presets.json, not translateText literals.
