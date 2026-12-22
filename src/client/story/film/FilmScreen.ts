@@ -78,6 +78,10 @@ export class FilmScreen extends StoryStage {
     await new Promise((next) => requestAnimationFrame(() => setTimeout(next)));
     try {
       const { game, chronicler, view } = source;
+      if (!chronicler.isWorthTelling) {
+        this.isMissing = true;
+        return;
+      }
       const still = prefersReducedMotion();
       const show = await FilmShow.of(game, chronicler, view, still);
       if (!this.isConnected) return;

@@ -750,6 +750,7 @@ export class FilmPainter {
       LINES[0],
       { color: CHAMPAGNE, open: soft(age / 0.4) },
     );
+    if (words.end.lines.length === 0) return;
     // One line after the other, the last one to the end.
     const each = (FILM.length - FILM.chord) / words.end.lines.length;
     const n = Math.min(words.end.lines.length - 1, Math.floor(age / each));

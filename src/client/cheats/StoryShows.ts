@@ -1,7 +1,8 @@
 /**
  * The story of the game in the gallery of the test panel: each of its scenes
  * at once, in the middle of the screen. They are made up: nothing of them goes
- * into the chronicle, and nothing of the game changes.
+ * into the chronicle, and nothing of the game changes. Only the film is the
+ * true one, of the game so far.
  */
 
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
@@ -13,6 +14,7 @@ import {
   BattleNamedEvent,
   FamousShipLostEvent,
   ShipNamedEvent,
+  ShowStoryEvent,
   WonderPaysEvent,
   WonderTakenEvent,
 } from "../story/StoryEvents";
@@ -30,6 +32,7 @@ export const STORIES = [
   "wonder_won",
   "wonder_pays",
   "wonder_lost",
+  "film",
 ] as const;
 export type StoryShow = (typeof STORIES)[number];
 
@@ -46,6 +49,10 @@ let putAway: ReturnType<typeof setTimeout> | null = null;
 export function playStory(show: StoryShow, desk: CheatDesk): void {
   const { game } = desk;
   const { camera, view, eventBus } = desk.place;
+  if (show === "film") {
+    eventBus.emit(new ShowStoryEvent(show));
+    return;
+  }
   const at = camera.screenToWorldCoordinates(innerWidth / 2, innerHeight / 2);
   if (!game.isValidCoord(at.x, at.y)) return;
   const tile = game.ref(at.x, at.y);
