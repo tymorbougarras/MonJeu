@@ -8,13 +8,18 @@
  */
 
 import type { RenderSettings } from "../RenderSettings";
+import { ChunkQuads } from "../utils/ChunkQuads";
 import { getPaletteSize, MAX_TRAIL_COLORS } from "../utils/ColorUtils";
-import { createMapQuad, createProgram, shaderSrc } from "../utils/GlUtils";
+import { createProgram, shaderSrc } from "../utils/GlUtils";
+import { MapChunks } from "../utils/MapChunks";
 import { TILE_DEFINES } from "../utils/TileCodec";
 import { TileScatterPass } from "./TileScatterPass";
 
-import overlayVertSrc from "../shaders/map-overlay/overlay.vert.glsl?raw";
+import overlayVertSrc from "../shaders/map-overlay/overlay-chunks.vert.glsl?raw";
 import trailFragSrc from "../shaders/map-overlay/trail.frag.glsl?raw";
+
+/** How often the squares whose trails have faded are given up. */
+const PRUNE_EVERY_MS = 1000;
 
 export class TrailPass {
   private gl: WebGL2RenderingContext;
@@ -29,7 +34,10 @@ export class TrailPass {
   private uTime: WebGLUniformLocation;
   private uAltView: WebGLUniformLocation;
 
-  private vao: WebGLVertexArrayObject;
+  /** Where there are trails: only those squares are drawn. */
+  private chunks: MapChunks;
+  private quads: ChunkQuads;
+  private prunedAt = 0;
   private trailTex: WebGLTexture;
   private paletteTex: WebGLTexture;
   private effectTex: WebGLTexture;
@@ -99,7 +107,8 @@ export class TrailPass {
     gl.uniform1i(gl.getUniformLocation(this.program, "uAffiliation"), 2);
     gl.uniform1i(gl.getUniformLocation(this.program, "uEffect"), 3);
 
-    this.vao = createMapQuad(gl, mapW, mapH);
+    this.chunks = new MapChunks(mapW, mapH);
+    this.quads = new ChunkQuads(gl, this.chunks);
   }
 
   /** Toggle alternate view mode (hides boat trails). */
@@ -126,6 +135,7 @@ export class TrailPass {
     this.scatter.clear();
     this.scatterRowMin = Infinity;
     this.scatterRowMax = -1;
+    this.chunks.readRows(trailState);
   }
 
   /** Live trail delta: update live ref + accept dirty row range or tile list from TrailManager. */
@@ -136,6 +146,7 @@ export class TrailPass {
     changedTiles?: readonly number[],
   ): void {
     this.liveTrailRef = trailState;
+    this.markTrails(trailState, dirtyRowMax, changedTiles);
     const isRowUploadPending = this.dirtyRowMax >= 0;
 
     // Sparse scatter path only runs when no full or row upload is already pending;
@@ -177,6 +188,33 @@ export class TrailPass {
       }
     }
     this.trailsDirty = true;
+  }
+
+  /** Notes the squares the trails just reached. */
+  private markTrails(
+    trailState: Uint16Array,
+    dirtyRowMax: number,
+    changedTiles?: readonly number[],
+  ): void {
+    if (changedTiles === undefined) {
+      if (dirtyRowMax >= 0) this.chunks.markAll();
+      return;
+    }
+    for (const ref of changedTiles) {
+      if (trailState[ref] === 0) continue;
+      const x = ref % this.mapW;
+      this.chunks.mark(x, (ref - x) / this.mapW);
+    }
+  }
+
+  /** Gives up the squares whose trails are gone. */
+  private pruneChunks(): void {
+    const now = performance.now();
+    if (this.liveTrailRef === null || now - this.prunedAt < PRUNE_EVERY_MS) {
+      return;
+    }
+    this.prunedAt = now;
+    this.chunks.prune(this.liveTrailRef);
   }
 
   /** Flush trail texture to GPU. Called once per render frame in uploadTextures. */
@@ -237,6 +275,8 @@ export class TrailPass {
   /** Draw trail overlay. Blending must be enabled by caller. */
   draw(cameraMatrix: Float32Array): void {
     this.flushTexture();
+    this.pruneChunks();
+    if (!this.quads.prepare()) return;
     const gl = this.gl;
 
     gl.useProgram(this.program);
@@ -257,14 +297,13 @@ export class TrailPass {
     gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_2D, this.effectTex);
 
-    gl.bindVertexArray(this.vao);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    this.quads.draw();
   }
 
   dispose(): void {
     const gl = this.gl;
     gl.deleteProgram(this.program);
-    gl.deleteVertexArray(this.vao);
+    this.quads.dispose();
     this.scatter.dispose();
   }
 }

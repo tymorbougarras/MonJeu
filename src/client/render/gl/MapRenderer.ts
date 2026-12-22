@@ -338,8 +338,12 @@ export class MapRenderer {
   setPlayerSpawn(smallID: number, x: number, y: number): void {
     this.renderer?.setPlayerSpawn(smallID, x, y);
   }
-  uploadRailroadState(data: Uint8Array): void {
-    this.renderer?.uploadRailroadState(data);
+  uploadRailroadState(
+    data: Uint8Array,
+    dirtyRowMin?: number,
+    dirtyRowMax?: number,
+  ): void {
+    this.renderer?.uploadRailroadState(data, dirtyRowMin, dirtyRowMax);
   }
   updateUnits(units: Map<number, UnitState>, gameTick: number): void {
     this.renderer?.updateUnits(units, gameTick);

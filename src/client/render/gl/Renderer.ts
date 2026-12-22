@@ -446,6 +446,7 @@ export class GPURenderer {
     this.coastalWallPass = new CoastalWallPass(
       gl,
       () => this.terrainPass.texture(),
+      () => this.terrainPass.relief(),
       this.res.tileTex,
     );
     this.builtLandPass = new BuiltLandPass(gl, this.res.tileTex);
@@ -970,8 +971,12 @@ export class GPURenderer {
     );
   }
 
-  uploadRailroadState(data: Uint8Array): void {
-    this.railroadPass.uploadRailroadState(data);
+  uploadRailroadState(
+    data: Uint8Array,
+    dirtyRowMin?: number,
+    dirtyRowMax?: number,
+  ): void {
+    this.railroadPass.uploadRailroadState(data, dirtyRowMin, dirtyRowMax);
   }
 
   updateUnits(units: Map<number, UnitState>, gameTick: number): void {
@@ -1408,7 +1413,9 @@ export class GPURenderer {
       this.renderGlobe(cam, cw, ch, morph);
       return;
     }
-    const compositingActive = this.isLightCompositingActive();
+    const compositingActive =
+      this.isLightCompositingActive() &&
+      !this.nightCompositePass.isFullDayInView(cam, this.mapW, this.mapH);
 
     if (compositingActive) {
       this.resizeSceneTargetIfNeeded(cw, ch);

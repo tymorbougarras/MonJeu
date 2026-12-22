@@ -27,6 +27,7 @@ uniform float uLocalPlayerID;        // Local player smallID (0 = none)
 uniform vec3 uLocalRailColor;        // Rail color for the local player's rails
 uniform float uHoverOwner;           // Hovered territory's owner smallID (0 = none)
 uniform float uRevealAll;            // 1 while placing or picking a building: every rail shows
+uniform float uHasGhost;             // 1 while uGhostRailTex holds anything
 uniform float uRestAlpha;            // How much of the local player's rails shows the rest of the time
 
 in vec2 vWorldPos;
@@ -167,8 +168,8 @@ void main() {
   if (tc.x < 0 || tc.y < 0 || tc.x >= int(uMapSize.x) || tc.y >= int(uMapSize.y))
     discard;
 
-  uint railType = texelFetch(uRailroadTex, tc, 0).r;
-  uint ghostRailType = texelFetch(uGhostRailTex, tc, 0).r;
+  uint ghostRailType =
+    uHasGhost > 0.5 ? texelFetch(uGhostRailTex, tc, 0).r : 0u;
   vec2 f = fract(vWorldPos);
 
   // SovNation: rails show for the country the cursor is on, faintly for the
@@ -181,7 +182,9 @@ void main() {
       : railOwner != 0u && railOwner == uint(uLocalPlayerID)
         ? uRestAlpha
         : 0.0;
+  // Most pixels stop here, after a single look at who owns the land.
   if (reveal <= 0.0 && ghostRailType == 0u) discard;
+  uint railType = texelFetch(uRailroadTex, tc, 0).r;
 
   bool detailMode = uZoom >= uRailDetailZoom;
 

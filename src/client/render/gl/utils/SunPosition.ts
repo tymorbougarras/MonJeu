@@ -86,6 +86,47 @@ export function sunFor(
   }
 }
 
+/**
+ * How far the sun must stand (as the cosine of its angle from overhead) for
+ * the map to be drawn just as in plain daylight: composite.frag.glsl's `day`
+ * reaches 1 at -0.08, and its first dusk band ends a little before.
+ */
+const FULL_DAY_COS = -0.08;
+
+/**
+ * Whether all the map between two corners (0..1 across and down it) is in
+ * full daylight. Lighting it then changes nothing, so the renderer skips it.
+ */
+export function isFullDay(
+  sun: SunState,
+  left: number,
+  top: number,
+  right: number,
+  bottom: number,
+): boolean {
+  if (sun.mode !== "sun") return sun.mode === "off";
+  const at = (u: number) => u * 2 * Math.PI - Math.PI;
+  const x0 = at(Math.max(0, left));
+  const x1 = at(Math.min(1, right));
+  if (x1 - x0 >= Math.PI) return false;
+  // The darkest meridian in view is the one furthest from the sun's.
+  const midnight = wrap(sun.longitude + Math.PI);
+  const cosHour =
+    midnight >= x0 && midnight <= x1
+      ? -1
+      : Math.min(Math.cos(x0 - sun.longitude), Math.cos(x1 - sun.longitude));
+  // Along it the light goes a·sin(lat) + b·cos(lat): one hump and one dip.
+  const a = Math.sin(sun.declination);
+  const b = Math.cos(sun.declination) * cosHour;
+  const south = (0.5 - Math.min(1, bottom)) * Math.PI;
+  const north = (0.5 - Math.max(0, top)) * Math.PI;
+  const light = (lat: number) => a * Math.sin(lat) + b * Math.cos(lat);
+  let least = Math.min(light(south), light(north));
+  const dip = wrap(Math.atan2(a, b) + Math.PI);
+  if (dip >= south && dip <= north) least = Math.min(least, light(dip));
+  return least >= FULL_DAY_COS;
+}
+
 /** The sun's declination at the June solstice. */
 export const SUMMER_DECLINATION = 23.44 * DEG;
 

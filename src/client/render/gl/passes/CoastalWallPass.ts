@@ -23,6 +23,8 @@ export class CoastalWallPass {
   constructor(
     private gl: WebGL2RenderingContext,
     private terrainTex: () => WebGLTexture,
+    /** TerrainPass.relief */
+    private reliefTex: () => WebGLTexture,
     private tileTex: WebGLTexture,
   ) {
     this.program = createProgram(
@@ -36,6 +38,7 @@ export class CoastalWallPass {
       "uBattery",
       "uTerrain",
       "uTiles",
+      "uRelief",
       "uOwner",
       "uColor",
       "uTime",
@@ -82,6 +85,9 @@ export class CoastalWallPass {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.tileTex);
     gl.uniform1i(this.u.uTiles, 1);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.reliefTex());
+    gl.uniform1i(this.u.uRelief, 2);
     gl.bindVertexArray(this.vao);
     for (const b of this.batteries) {
       gl.uniform3f(this.u.uBattery, b.x, b.y, b.radius);

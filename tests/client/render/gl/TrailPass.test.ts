@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { TrailPass } from "../../../../src/client/render/gl/passes/TrailPass";
+import { MapChunks } from "../../../../src/client/render/gl/utils/MapChunks";
 
 function createTrailPass(mapW = 100, mapH = 100) {
   const pass = Object.create(TrailPass.prototype) as any;
@@ -12,6 +13,7 @@ function createTrailPass(mapW = 100, mapH = 100) {
   pass.scatterRowMin = Infinity;
   pass.scatterRowMax = -1;
   pass.liveTrailRef = null;
+  pass.chunks = new MapChunks(mapW, mapH);
 
   let patchCount = 0;
   pass.scatter = {
@@ -41,6 +43,31 @@ function createTrailPass(mapW = 100, mapH = 100) {
 
   return { pass, mockGl };
 }
+
+describe("TrailPass squares", () => {
+  it("covers the squares that hold a trail, and gives them up afterwards", () => {
+    const { pass } = createTrailPass();
+    const trailState = new Uint16Array(100 * 100);
+    trailState[40 * 100 + 70] = 3;
+    trailState[5] = 0; // a trail that has just faded there
+    pass.applyLiveDelta(trailState, 0, 40, [5, 40 * 100 + 70]);
+    expect(pass.chunks.rects()).toEqual([64, 32, 96, 64]);
+
+    pass.prunedAt = -10_000;
+    pass.pruneChunks();
+    expect(pass.chunks.rects()).toEqual([64, 32, 96, 64]);
+    trailState[40 * 100 + 70] = 0;
+    pass.pruneChunks(); // too soon after the last time
+    expect(pass.chunks.rects()).toHaveLength(4);
+    pass.prunedAt = -10_000;
+    pass.pruneChunks();
+    expect(pass.chunks.rects()).toEqual([]);
+
+    // Without the list of tiles it can't tell: the whole map.
+    pass.applyLiveDelta(trailState, 0, 40);
+    expect(pass.chunks.rects()).toHaveLength(4 * 4);
+  });
+});
 
 describe("TrailPass upload management", () => {
   it("accumulates consecutive sparse trail deltas in the scatter queue across ticks", () => {

@@ -545,6 +545,8 @@ export class GameView implements GameLike {
     f.tick = gu.tick;
     f.inSpawnPhase = inSpawnPhase;
     f.railroadDirty = this.railroadCache.railroadDirty;
+    f.railroadDirtyRowMin = this.railroadCache.dirtyRowMin;
+    f.railroadDirtyRowMax = this.railroadCache.dirtyRowMax;
     f.trailDirtyRowMin = this.trailManager.dirtyRowMin;
     f.trailDirtyRowMax = this.trailManager.dirtyRowMax;
     // References TrailManager's live array; must be read before the next tick clears it.

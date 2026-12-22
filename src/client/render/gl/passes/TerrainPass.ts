@@ -10,6 +10,8 @@
 
 import { temperateRows } from "@sovnation/engine-lib/game/Climate";
 import type { TerrainRect } from "../../types";
+import fullscreenNoUvVertSrc from "../shaders/shared/fullscreen-no-uv.vert.glsl?raw";
+import reliefFragSrc from "../shaders/terrain/relief.frag.glsl?raw";
 import terrainFragSrc from "../shaders/terrain/terrain.frag.glsl?raw";
 import terrainVertSrc from "../shaders/terrain/terrain.vert.glsl?raw";
 import {
@@ -18,11 +20,21 @@ import {
   TerrainColorOverrides,
 } from "../utils/ColorUtils";
 import {
+  createFullscreenQuad,
   createMapQuad,
   createProgram,
   createTexture2D,
   shaderSrc,
 } from "../utils/GlUtils";
+
+/** How far a ridge's shadow falls, in tiles. */
+const RELIEF_REACH = 5;
+/** The relief's range (a factor on the land's colour), kept in 8 bits. */
+const RELIEF_DEFINES = {
+  RELIEF_REACH,
+  RELIEF_MIN: 0.6,
+  RELIEF_SPAN: 0.6,
+};
 
 // ---------------------------------------------------------------------------
 // TerrainPass
@@ -31,6 +43,11 @@ import {
 export class TerrainPass {
   private program: WebGLProgram;
   private tex: WebGLTexture;
+  /** The land's relief, one texel per tile (relief.frag.glsl). */
+  private reliefTex: WebGLTexture;
+  private reliefFbo: WebGLFramebuffer;
+  private reliefProgram: WebGLProgram;
+  private reliefQuad: WebGLVertexArrayObject;
   private vao: WebGLVertexArrayObject;
   private uCamera: WebGLUniformLocation;
   private uTime: WebGLUniformLocation | null;
@@ -65,9 +82,12 @@ export class TerrainPass {
     this.program = createProgram(
       gl,
       shaderSrc(terrainVertSrc, { MAP_W: mapW, MAP_H: mapH }),
-      terrainFragSrc,
+      shaderSrc(terrainFragSrc, RELIEF_DEFINES),
       "TerrainPass",
     );
+    gl.useProgram(this.program);
+    gl.uniform1i(gl.getUniformLocation(this.program, "uTerrain"), 0);
+    gl.uniform1i(gl.getUniformLocation(this.program, "uRelief"), 1);
     this.uCamera = gl.getUniformLocation(this.program, "uCamera")!;
     this.uTime = gl.getUniformLocation(this.program, "uTime");
     this.uZoom = gl.getUniformLocation(this.program, "uZoom");
@@ -85,6 +105,61 @@ export class TerrainPass {
     });
 
     this.vao = createMapQuad(gl, mapW, mapH);
+
+    this.reliefProgram = createProgram(
+      gl,
+      fullscreenNoUvVertSrc,
+      shaderSrc(reliefFragSrc, RELIEF_DEFINES),
+      "TerrainPass.relief",
+    );
+    this.reliefTex = createTexture2D(gl, {
+      width: mapW,
+      height: mapH,
+      internalFormat: gl.RG8,
+      format: gl.RG,
+      type: gl.UNSIGNED_BYTE,
+      data: null,
+      filter: gl.NEAREST,
+    });
+    this.reliefFbo = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.reliefFbo);
+    gl.framebufferTexture2D(
+      gl.FRAMEBUFFER,
+      gl.COLOR_ATTACHMENT0,
+      gl.TEXTURE_2D,
+      this.reliefTex,
+      0,
+    );
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.reliefQuad = createFullscreenQuad(gl);
+    this.bakeRelief([{ x: 0, y: 0, w: mapW, h: mapH }]);
+  }
+
+  /** Works the relief out again wherever `rects` of new land may change it. */
+  private bakeRelief(rects: readonly TerrainRect[]): void {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.reliefFbo);
+    gl.viewport(0, 0, this.mapW, this.mapH);
+    gl.disable(gl.BLEND);
+    gl.useProgram(this.reliefProgram);
+    gl.uniform1i(gl.getUniformLocation(this.reliefProgram, "uTerrain"), 0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    gl.bindVertexArray(this.reliefQuad);
+    gl.enable(gl.SCISSOR_TEST);
+    for (const r of rects) {
+      // The shore reaches two tiles each way, shadows fall south-east.
+      gl.scissor(
+        r.x - 2,
+        r.y - 2,
+        r.w + 2 + RELIEF_REACH,
+        r.h + 2 + RELIEF_REACH,
+      );
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
+    gl.disable(gl.SCISSOR_TEST);
+    gl.bindVertexArray(null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
   /**
@@ -155,12 +230,18 @@ export class TerrainPass {
       );
       offset += count;
     }
+    this.bakeRelief(rects);
   }
 
   /** Render the terrain. Call with depth test disabled, no blending. */
   /** The baked terrain texture (colour + kind/height tag in alpha). */
   texture(): WebGLTexture {
     return this.tex;
+  }
+
+  /** The land's relief (red) and shores (green), see relief.frag.glsl. */
+  relief(): WebGLTexture {
+    return this.reliefTex;
   }
 
   /** SovNation: whether this map has frozen poles (the Earth). */
@@ -180,6 +261,9 @@ export class TerrainPass {
 
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.reliefTex);
+    gl.activeTexture(gl.TEXTURE0);
 
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
@@ -189,6 +273,10 @@ export class TerrainPass {
     const gl = this.gl;
     gl.deleteProgram(this.program);
     gl.deleteTexture(this.tex);
+    gl.deleteProgram(this.reliefProgram);
+    gl.deleteFramebuffer(this.reliefFbo);
+    gl.deleteTexture(this.reliefTex);
+    gl.deleteVertexArray(this.reliefQuad);
     // VAO + buffer leak is acceptable on dispose (context is being destroyed)
   }
 }

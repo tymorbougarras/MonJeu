@@ -45,6 +45,9 @@ export interface FrameData {
    */
   readonly changedTiles: readonly number[] | null;
   readonly railroadDirty: boolean;
+  /** Rows railroadState changed in, when known; without them, all of it. */
+  readonly railroadDirtyRowMin?: number;
+  readonly railroadDirtyRowMax?: number;
   readonly revealedRailTiles: number[];
 
   /**

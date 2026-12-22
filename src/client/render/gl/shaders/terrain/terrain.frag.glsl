@@ -8,6 +8,7 @@ precision highp float;
 // it moves like pixel art, and faded out when tiles are too small to see.
 
 uniform sampler2D uTerrain;
+uniform sampler2D uRelief; // RG8, baked by relief.frag.glsl
 uniform float uTime; // seconds
 uniform float uZoom; // screen pixels per tile
 // SovNation: 1 on the Earth, where land past the polar circles is frozen.
@@ -28,18 +29,6 @@ float hash(vec2 p) {
   return fract(p.x * p.y);
 }
 
-float tagAt(ivec2 t) {
-  ivec2 size = textureSize(uTerrain, 0);
-  t = clamp(t, ivec2(0), size - 1);
-  return floor(texelFetch(uTerrain, t, 0).a * 255.0 + 0.5);
-}
-
-float heightOf(float tag) {
-  if (tag >= TAG_LAND && tag < TAG_BEACH) return tag - TAG_LAND;
-  if (tag == TAG_BEACH) return 0.0;
-  return -2.0;
-}
-
 void main() {
   vec2 size = vec2(textureSize(uTerrain, 0));
   ivec2 t = ivec2(floor(vUV * size));
@@ -53,26 +42,12 @@ void main() {
 
   bool land = tag >= TAG_LAND && tag <= TAG_BEACH;
   if (land) {
-    // Land in relief: a hillshade lit from the north-west (the slope from
-    // the four neighbours), and the shadow a high ridge casts to its
-    // south-east, so ranges stand up off the map. Plus a faint grain.
-    float h = heightOf(tag);
-    float hW = max(heightOf(tagAt(t + ivec2(-1, 0))), 0.0);
-    float hE = max(heightOf(tagAt(t + ivec2(1, 0))), 0.0);
-    float hN = max(heightOf(tagAt(t + ivec2(0, -1))), 0.0);
-    float hS = max(heightOf(tagAt(t + ivec2(0, 1))), 0.0);
-    vec3 n = normalize(vec3((hW - hE) * 0.55, (hN - hS) * 0.55, 1.0));
-    vec3 light = normalize(vec3(-0.6, -0.6, 0.55));
-    float lambert = dot(n, light) - light.z;
-    float shade = clamp(lambert, -0.45, 0.35);
-    float shadowed = 0.0;
-    for (int k = 1; k <= 5; k++) {
-      float hk = heightOf(tagAt(t + ivec2(-k, -k)));
-      shadowed = max(shadowed, step(float(k) * 1.4, hk - h));
-    }
+    // Land in relief (relief.frag.glsl), plus a faint grain.
+    float relief =
+      RELIEF_MIN + texelFetch(uRelief, t, 0).r * RELIEF_SPAN;
     float grain = (hash(tf) - 0.5) * 0.06;
     // The relief shows from afar too, the grain only up close.
-    col *= 1.0 + shade * 0.55 - shadowed * 0.14;
+    col *= relief;
     col *= 1.0 + grain * detail;
   }
   // Frozen land: a cold glaze with a few glints of ice, so the land planes

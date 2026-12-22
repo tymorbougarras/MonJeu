@@ -96,6 +96,8 @@ export class NamePass {
   private playerByID: Map<string, PlayerStatic>;
   private slots: Map<string, PlayerSlot> = new Map();
   private maxPlayers: number;
+  /** One past the last slot given to a player. */
+  private slotsUsed = 0;
   private playerColors: Map<string, [number, number, number]> = new Map();
   private flagAtlas: FlagAtlasArray;
   private crownAtlas: FlagAtlasArray;
@@ -223,14 +225,12 @@ export class NamePass {
       atlas,
       this.playerDataTex,
       this.flagAtlas,
-      this.maxPlayers,
     );
     this.statusIconProgram = new StatusIconProgram(
       gl,
       atlas,
       this.playerDataTex,
       this.crownAtlas,
-      this.maxPlayers,
       config.allianceExtensionPromptOffset(),
     );
     this.debugProgram = new DebugProgram(
@@ -436,6 +436,7 @@ export class NamePass {
           );
         }
       }
+      this.slotsUsed = nextSlotIndex;
     }
 
     // Round-robin time slicing: each call refreshes 1/UPDATE_SLICES of the
@@ -697,8 +698,6 @@ export class NamePass {
     );
 
     this.maxPlayers = next;
-    this.iconProgram.setMaxPlayers(next);
-    this.statusIconProgram.setMaxPlayers(next);
     this.debugProgram.setMaxPlayers(next);
   }
 
@@ -992,11 +991,12 @@ export class NamePass {
       cameraMatrix,
     );
 
+    // Rows past the last slot in use hold no name: don't draw them.
     this.textProgram.draw(
       cameraMatrix,
       this.settings,
       this.vao,
-      this.maxPlayers,
+      this.slotsUsed,
       ambient,
       this.highlightOwnerID,
       fadeOwnerID,
@@ -1005,9 +1005,16 @@ export class NamePass {
       cameraMatrix,
       this.settings,
       this.vao,
+      this.slotsUsed,
       fadeOwnerID,
     );
-    this.iconProgram.draw(cameraMatrix, this.settings, this.vao, fadeOwnerID);
+    this.iconProgram.draw(
+      cameraMatrix,
+      this.settings,
+      this.vao,
+      this.slotsUsed,
+      fadeOwnerID,
+    );
 
     if (this.settings.passEnabled.nameDebug) {
       this.debugProgram.draw(cameraMatrix, this.settings, this.vao);
