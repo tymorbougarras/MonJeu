@@ -83,6 +83,28 @@ const BOMB_KINDS: Partial<Record<string, BombMoment["kind"]>> = {
   [UnitType.MIRVWarhead]: "mirv",
 };
 
+/** Tiles: a battle whose stone is this close was fought around here. */
+const AROUND = 45;
+/** The most battles told of one place. */
+const MOST_PAST = 3;
+
+/** What the chronicle knows of a place (Chronicler.past). */
+export interface PastOfPlace {
+  /** The city or the sea it is closest to: atPlace (Places.ts) says it. */
+  near: { place: Place; far: number };
+  /** The named battles fought around it, the last one first. */
+  battles: { battle: BattleMoment; place: Place; isOver: boolean }[];
+  /** The first country that had it: null for nobody, or when not known. */
+  first: number | null;
+  /** How many times it went from a country to another, null if not known. */
+  taken: number | null;
+  /** Tick its owner took it, a few seconds late at most; null: not known. */
+  since: number | null;
+}
+
+/** Ticks: a game shorter than a minute has no story yet. */
+const LEAST_STORY = 600;
+
 /**
  * Keeps the chronicle of the game being played: told of every tick after the
  * view has it, it reads what changed and writes down the great moments. It
@@ -202,6 +224,62 @@ export class Chronicler {
     c.open = this.battles.underWay();
     this.countries();
     return c;
+  }
+
+  /** Whether enough was seen for a film, or for a front page. */
+  get isWorthTelling(): boolean {
+    const { since, until, land } = this.chronicle;
+    return (
+      !this.isLost && until - since >= LEAST_STORY && land.steps.length > 1
+    );
+  }
+
+  /**
+   * The story of a tile, for the corner card. Cheap enough for each move of
+   * the cursor: ten microseconds, but for the first call (LandLog.past).
+   */
+  past(x: number, y: number): PastOfPlace {
+    const { game, chronicle } = this;
+    const { land, moments } = chronicle;
+    const tile = game.ref(x, y);
+    const sea = game.isOcean(tile);
+    const near = this.places.nearest(x, y, sea);
+    const open = new Map([...this.named].map(([b, m]) => [m, b]));
+    const battles: PastOfPlace["battles"] = [];
+    for (let i = moments.length - 1; i >= 0; i--) {
+      if (battles.length === MOST_PAST) break;
+      const m = moments[i];
+      if (m.k !== "battle" || m.named === null) continue;
+      if (Math.hypot(m.x - x, m.y - y) > AROUND) continue;
+      const b = open.get(m);
+      battles.push({
+        battle: b === undefined ? m : { ...m, ...this.countOf(b) },
+        place: this.place(m)!,
+        isOver: b === undefined,
+      });
+    }
+    const said: PastOfPlace = {
+      near,
+      battles,
+      first: null,
+      taken: null,
+      since: null,
+    };
+    // A game taken up without its chronicle: what came before is not known.
+    const isWhole =
+      chronicle.since <= game.config().numSpawnPhaseTurns() + TOLD_TICKS;
+    if (game.isWater(tile) || this.isLost || !this.started) return said;
+    const past = land.past(x, y);
+    // The cell stands for a few tiles: near a border it may be the other's.
+    if (past.owner !== game.ownerID(tile)) return said;
+    const jumped = moments.some((m) => m.k === "gap" && m.end === past.since);
+    if (isWhole) {
+      said.first = past.first === 0 ? null : past.first;
+      said.taken = past.taken;
+    }
+    if (past.owner > 0 && !jumped && (isWhole || past.since > chronicle.since))
+      said.since = past.since;
+    return said;
   }
 
   hero(unit: number): Hero | undefined {

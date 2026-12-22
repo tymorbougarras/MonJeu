@@ -14,6 +14,10 @@ import { gamePortal } from "../../GamePortal";
 import { showInGameAlert, showInGameConfirm } from "../../InGameModal";
 import "../../components/OfIcon";
 import { TogglePauseIntentEvent } from "../../InputHandler";
+import {
+  EndScreenShownEvent,
+  ShowEndScreenEvent,
+} from "../../story/StoryEvents";
 import { PauseGameIntentEvent, SendWinnerEvent } from "../../Transport";
 import { shareGame } from "../../utilities/ShareGame";
 import { exitGame, showToast, translateText } from "../../Utils";
@@ -45,6 +49,10 @@ export class GameRightSidebar extends LitElement implements Controller {
 
   @state()
   private isPaused: boolean = false;
+
+  /** The end screen has been seen: this is the way back to it. */
+  @state()
+  private hasEnded = false;
 
   @state()
   private isFullscreen: boolean = false;
@@ -105,6 +113,10 @@ export class GameRightSidebar extends LitElement implements Controller {
 
     this.eventBus.on(LeaderboardVisibleEvent, (e) => {
       this.leaderboardOpen = e.visible;
+    });
+
+    this.eventBus.on(EndScreenShownEvent, () => {
+      this.hasEnded = true;
     });
 
     this.eventBus.on(SendWinnerEvent, () => {
@@ -480,6 +492,15 @@ export class GameRightSidebar extends LitElement implements Controller {
                       : "game_right_sidebar.fullscreen",
                   ),
                   () => this.onFullscreenButtonClick(),
+                )
+              : ""
+          }
+          ${
+            this.hasEnded
+              ? this.topButton(
+                  "medal",
+                  translateText("game_right_sidebar.end"),
+                  () => this.eventBus.emit(new ShowEndScreenEvent()),
                 )
               : ""
           }

@@ -2,6 +2,7 @@ import fs from "fs";
 import { earthAt } from "../../../src/client/render/gl/places/Styles";
 import { CITIES, SEAS } from "../../../src/client/story/PlaceList";
 import {
+  atPlace,
   battleLines,
   battleName,
   Gazetteer,
@@ -126,6 +127,38 @@ describe("the names of places", () => {
     expect(battleName(north, 2, "en")).toBe("Second Battle of the North Sea");
     expect(battleLines(north, 1, "en")).toEqual(["Battle of the", "North Sea"]);
     expect(battleLines(odessa, 1, "fr")).toEqual(["Bataille d'", "Odessa"]);
+  });
+
+  test("where a tile is, for a sentence", () => {
+    const say = (key: string, sea: boolean, far = 0) => {
+      const place = places.find(key, sea)!;
+      return [atPlace(place, far, "fr"), atPlace(place, far, "en")];
+    };
+    expect(say("Lyon", false)).toEqual(["à Lyon", "in Lyon"]);
+    expect(say("Lyon", false, 20)).toEqual(["près de Lyon", "near Lyon"]);
+    expect(say("Cairo", false)).toEqual(["au Caire", "in Cairo"]);
+    expect(say("Cairo", false, 20)).toEqual(["près du Caire", "near Cairo"]);
+    expect(say("Odesa", false, 20)[0]).toBe("près d'Odessa");
+    expect(say("the North Sea", true)).toEqual([
+      "en mer du Nord",
+      "in the North Sea",
+    ]);
+    expect(say("the Aegean", true)).toEqual(["en mer Égée", "in the Aegean"]);
+    expect(say("the Atlantic", true)[0]).toBe("dans l'Atlantique");
+    expect(say("the Gulf of Mexico", true)).toEqual([
+      "dans le golfe du Mexique",
+      "in the Gulf of Mexico",
+    ]);
+    expect(say("the Caribbean", true)[0]).toBe("dans les Caraïbes");
+    expect(say("Crete", true)).toEqual(["au large de la Crète", "off Crete"]);
+    expect(say("Cape Bon", true)).toEqual([
+      "au large du cap Bon",
+      "off Cape Bon",
+    ]);
+    expect(say("the Equator", true)).toEqual([
+      "près de l'équateur",
+      "near the Equator",
+    ]);
   });
 
   test("every sea begins with its French little word", () => {

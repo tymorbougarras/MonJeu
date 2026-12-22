@@ -3931,7 +3931,8 @@
     "reason_you_finale": "La finale s'achève à la minute {minute} : avec {pct} des terres, vous êtes la plus grande puissance.",
     "reason_other_finale": "La finale s'achève à la minute {minute} : avec {pct} des terres, {name} est la plus grande puissance.",
     "tip_leader": "Le pays en tête s'est envolé. Regardez l'objectif en haut de temps en temps, et frappez le plus grand avant qu'il soit hors d'atteinte.",
-    "tip_peace": "{count} pays vous combattaient en même temps. Faites un clic droit sur l'un d'eux et proposez-lui la paix, pour tenir face aux autres."
+    "tip_peace": "{count} pays vous combattaient en même temps. Faites un clic droit sur l'un d'eux et proposez-lui la paix, pour tenir face aux autres.",
+    "film": "Le film de la partie"
   },
   "ios_banner": {
     "got_it": "J'ai compris",
@@ -4132,7 +4133,8 @@
     "exit": "Quitter",
     "speed": "Vitesse",
     "pause": "Pause",
-    "resume": "Reprendre"
+    "resume": "Reprendre",
+    "end": "Bilan"
   },
   "lobby_config": {
     "preset": {
@@ -4733,6 +4735,51 @@
     "nobody": "À personne",
     "pays": "+{gold} d'or ({most} merveilles au maximum)",
     "soon": "+{gold} d'or dans {time}"
+  },
+  "film": {
+    "again": "Revoir",
+    "at": "Moment du film",
+    "atom_nobody": "Bombe atomique",
+    "atom_on": "Bombe atomique sur {who}",
+    "battle": "{a} contre {b}",
+    "bomb_by": "Lancée par {who}",
+    "cancel": "Annuler",
+    "dead": "Soldats perdus : {n}",
+    "end_facts": "{battles, plural, one {# bataille} other {# batailles}} · {bombs, plural, one {# bombe} other {# bombes}} · {falls, plural, one {# pays tombé} other {# pays tombés}}",
+    "end_held": "{name} a tenu {minutes, plural, one {# minute} other {# minutes}}",
+    "end_mine": "{name} : {rank}, {land} des terres",
+    "end_won": "{land} des terres en {minutes, plural, one {# minute} other {# minutes}}",
+    "failed": "La vidéo n'a pas pu être enregistrée. Vous pouvez réessayer.",
+    "falls": "{who} tombe",
+    "falls_plural": "{who} tombent",
+    "fell": "La fin de {name}",
+    "first_atom": "La première bombe atomique",
+    "hydrogen_nobody": "Bombe hydrogène",
+    "hydrogen_on": "Bombe hydrogène sur {who}",
+    "last_land": "{who} prend ses dernières terres",
+    "last_land_plural": "{who} prennent ses dernières terres",
+    "making": "Le film de votre partie se prépare…",
+    "mirv_nobody": "Un MIRV se divise dans le ciel",
+    "mirv_on": "MIRV sur {who}",
+    "none": "Il n'y a pas de film de cette partie.",
+    "pause": "Pause",
+    "play": "Lire",
+    "save": "Enregistrer la vidéo",
+    "saved": "Vidéo enregistrée ({size} Mo)",
+    "saving": "Enregistrement : {percent} %",
+    "saving_live": "Enregistrement pendant la lecture : laissez cette page ouverte. {percent} %",
+    "send": "Envoyer",
+    "ships": "{n, plural, one {# navire coulé} other {# navires coulés}}",
+    "so_far": "La guerre continue",
+    "sound_off": "Couper la musique",
+    "sound_on": "Remettre la musique",
+    "strikes": "{a} frappe {b}",
+    "title": "Le film de la partie",
+    "unable": "Ce navigateur ne sait pas enregistrer de vidéo. Chrome, Edge ou Safari à jour savent le faire.",
+    "under": "{minutes, plural, one {# minute} other {# minutes}}",
+    "under_name": "{name} · {minutes, plural, one {# minute} other {# minutes}}",
+    "won": "{who} gagne la partie",
+    "won_plural": "{who} gagnent la partie"
   },
   "influence": {
     "name": {
