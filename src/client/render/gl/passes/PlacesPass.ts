@@ -112,7 +112,7 @@ export class PlacesPass {
   /** The building that follows the cursor. */
   private ghost: Thing | null = null;
   /** What the buffers hold: the squares in view and their versions. */
-  private held = "";
+  private held = -1;
   private seen = "";
   private sentAt = 0;
   private lastFrame = performance.now();
@@ -326,20 +326,20 @@ export class PlacesPass {
       maxX: view.maxX + 12,
       maxY: view.maxY + 12,
     };
-    const squares = [...this.map.inside(wide)];
     // Small things are not even sent while the map is too far off for them.
     const near = NEAR.findIndex((z) => zoom < z);
     const from = near < 0 ? Infinity : NEAR[near];
     const { ghost } = this;
     const planned = ghost && `${ghost.picture.index},${ghost.x},${ghost.y}`;
-    const seen = `${near}|${most}|${planned}|${ghost?.state}|${squares.map(([k]) => k).join()}`;
-    const held = squares.map(([, s]) => s.version).join();
+    const seen = `${near}|${most}|${planned}|${ghost?.state}|${this.map.framing(wide)}`;
+    const held = this.map.changes(wide);
     if (seen === this.seen) {
       if (held === this.held || this.now() - this.sentAt < RESEND) return;
     }
     this.seen = seen;
     this.held = held;
     this.sentAt = this.now();
+    const squares = [...this.map.inside(wide)];
     const shown = ({ least, spare }: { least: number; spare?: Spare }) =>
       spare === undefined
         ? least * 0.85 < from
