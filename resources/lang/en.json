@@ -1913,7 +1913,7 @@
     },
     "sea": {
       "blockade": "{ships} warships off an enemy port close it: its trade ships stay at the quay, and half of their gold goes to you. Break such a fleet, or trade by plane.",
-      "continent": "Nobody lands on another continent, by boat or by plane, without a carrier close to that coast. A sea within your own continent is open to all.",
+      "continent": "Nobody lands on another continent, by boat or by plane, nor sends bombers there, without a carrier close to that coast. A sea within your own continent is open to all.",
       "move": "Click a ship, then the sea, to move it. {key} selects all your warships.",
       "orders": "The Operations panel gives orders to the whole fleet, and starts everything below.",
       "title": "The sea",

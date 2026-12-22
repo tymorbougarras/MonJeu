@@ -1350,7 +1350,7 @@
       "triangle": "Le porte-avions règne sur la mer : il faut deux sous-marins, ou une dizaine de navires de guerre, pour le couler. Les navires de guerre, eux, chassent les sous-marins.",
       "move": "Cliquez un navire, puis la mer, pour le déplacer. {key} sélectionne tous vos navires de guerre.",
       "orders": "Le panneau Opérations commande toute la flotte, et lance tout ce qui suit.",
-      "continent": "Personne ne débarque sur un autre continent, en bateau ou en avion, sans un porte-avions près de cette côte. Une mer à l'intérieur de votre continent se traverse librement.",
+      "continent": "Personne ne débarque sur un autre continent, en bateau ou en avion, ni n'y envoie de bombardiers, sans un porte-avions près de cette côte. Une mer à l'intérieur de votre continent se traverse librement.",
       "blockade": "{ships} navires de guerre devant un port ennemi le ferment : ses navires marchands restent à quai et la moitié de leur or vous revient. Contre un blocus, brisez la flotte ou commercez par avion."
     },
     "strikes": {
