@@ -887,8 +887,6 @@ export class EventsDisplay extends LitElement implements Controller {
   ): Record<string, string | number> {
     let params = event.params ?? {};
     if (
-      (event.message === "events_display.missile_intercepted" ||
-        event.message === "events_display.unit_destroyed") &&
       typeof params.unit === "string" &&
       params.unit.startsWith("unit_type.")
     ) {
@@ -994,6 +992,9 @@ export class EventsDisplay extends LitElement implements Controller {
       highlight: true,
       type: event.messageType,
       unsafeDescription: true,
+      icon: event.message.startsWith("events_display.emp_missile_")
+        ? "emp-missile"
+        : undefined,
       unitView: unitView,
       focusID: event.focusPlayerID,
       focusTile: event.focusTile,

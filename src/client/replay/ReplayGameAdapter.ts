@@ -82,6 +82,14 @@ class ReplayUnitView {
   isUnderConstruction(): boolean {
     return this.state.underConstruction;
   }
+  /** Seconds until it works again, as UnitView's. */
+  secondsOff(): number {
+    const end = Math.max(
+      this.state.conversionEnd ?? 0,
+      this.state.disabledEnd ?? 0,
+    );
+    return Math.max(0, Math.ceil((end - this.game.ticks()) / 10));
+  }
   missileTimerQueue(): number[] {
     return this.state.missileTimerQueue;
   }

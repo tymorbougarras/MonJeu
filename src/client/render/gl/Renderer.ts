@@ -118,6 +118,7 @@ const SAM_RADIUS_GHOST_TYPES = new Set([
   "City",
   "Atom Bomb",
   "Hydrogen Bomb",
+  "EMP Missile",
 ]);
 
 /** Subset for build-button hover — excludes City/Silo (SAM radii irrelevant). */

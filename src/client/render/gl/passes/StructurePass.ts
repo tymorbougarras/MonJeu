@@ -347,12 +347,15 @@ export class StructurePass {
       const end = unit.conversionEnd ?? null;
       const converting =
         start !== null && end !== null && end > start && tick < end;
-      if (converting) this.hasConverting = true;
+      // Switched off by an EMP missile: grey like a site, until it is back.
+      const dark = (unit.disabledEnd ?? 0) > tick;
+      if (converting || dark) this.hasConverting = true;
       this.instanceBuf.float32[off + 2] =
         converting && unit.lastOwnerID !== null
           ? unit.lastOwnerID
           : unit.ownerID;
-      this.instanceBuf.float32[off + 3] = unit.underConstruction ? 1 : 0;
+      this.instanceBuf.float32[off + 3] =
+        unit.underConstruction || dark ? 1 : 0;
       this.instanceBuf.float32[off + 4] = atlasIdx;
       this.instanceBuf.float32[off + 5] = converting
         ? 2 + Math.min(0.999, Math.max(0, (tick - start) / (end - start)))
