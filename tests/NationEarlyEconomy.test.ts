@@ -360,6 +360,8 @@ describe("Nation structure upgrades", () => {
   it.each([
     ["a city is out of SAM range", Difficulty.Hard, UnitType.City, 10, 190],
     ["a port is out of SAM range", Difficulty.Hard, UnitType.Port, 49, 25],
+    ["an airport is out of it", Difficulty.Hard, UnitType.Airport, 10, 190],
+    ["a gold mine is out of it", Difficulty.Hard, UnitType.GoldMine, 10, 190],
     ["Easy", Difficulty.Easy, UnitType.Factory, 20, 25],
   ])("builds another SAM when %s", (_, difficulty, type, x, y) => {
     const { behavior, built, upgraded } = withSam(difficulty, [type, x, y]);
@@ -403,6 +405,18 @@ describe("Nation structure upgrades", () => {
     const value = behavior["placement"]["samLauncherValue"](false);
     // 15 tiles from the factory vs 15 tiles from the city
     expect(value(game.ref(30, 135))).toBeGreaterThan(value(game.ref(10, 45)));
+  });
+
+  it.each([
+    [Difficulty.Medium, UnitType.Airport],
+    [Difficulty.Medium, UnitType.OilWell],
+    [Difficulty.Impossible, UnitType.Airport],
+    [Difficulty.Impossible, UnitType.OilWell],
+  ])("%s wants a SAM near its %s", (difficulty, type) => {
+    const { game, behavior } = withSam(difficulty, [type, 30, 150]);
+    const value = behavior["placement"]["samLauncherValue"](false);
+    // 15 tiles from it, and 40 tiles from it, as far from the border
+    expect(value(game.ref(30, 135))).toBeGreaterThan(value(game.ref(30, 110)));
   });
 
   it("Impossible with plenty of spare gold puts a new SAM over land no SAM covers", () => {

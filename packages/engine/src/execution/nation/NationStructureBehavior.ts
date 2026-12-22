@@ -41,7 +41,11 @@ import {
   RUNAWAY_NUKE_FUND_SHARE,
   SAM_RATIO_BY_DIFFICULTY,
 } from "./NationSavings";
-import { NationStructurePlacement } from "./NationStructurePlacement";
+import {
+  NationStructurePlacement,
+  SAM_PROTECTED_TYPES,
+  samWorth,
+} from "./NationStructurePlacement";
 import {
   hasHighStartingGold,
   isSaveUpWithinReach,
@@ -166,14 +170,6 @@ const FACTORY_COASTAL_RATIO_MULTIPLIER: Record<Difficulty, number> = {
   [Difficulty.Hard]: 0.55,
   [Difficulty.Impossible]: 0.6,
 };
-
-/** Structures a nation wants under SAM cover */
-const SAM_PROTECTED_TYPES: readonly UnitType[] = [
-  UnitType.City,
-  UnitType.Factory,
-  UnitType.MissileSilo,
-  UnitType.Port,
-];
 
 /** Percent chance to upgrade a SAM instead of building one when SAMs already cover every structure */
 const SAM_UPGRADE_WHEN_COVERED_CHANCE: Record<Difficulty, number> = {
@@ -1509,7 +1505,7 @@ export class NationStructureBehavior implements NukeFund {
         if (
           game.euclideanDistSquared(unit.tile(), sam.tile()) <= rangeSquared
         ) {
-          levels += unit.level();
+          levels += samWorth(unit);
         }
       }
       if (levels > bestLevels) {
