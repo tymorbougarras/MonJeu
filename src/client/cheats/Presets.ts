@@ -216,14 +216,20 @@ function keep(presets: readonly OwnPreset[]): void {
 /** Keeps the switches as they stand, under that name. */
 export function keepPreset(name: string, desk: CheatDesk): void {
   // A country id means nothing in another game, nor does a given army.
-  const { caps: _caps, frozen, finaleMinute: _m, ...rules } = desk.cheats;
+  const { frozen } = desk.cheats;
+  const rules: CheatRules = {
+    ...desk.cheats,
+    caps: undefined,
+    finaleMinute: undefined,
+    frozen: frozen === "all" ? frozen : undefined,
+  };
   keep(
     [
       ...ownPresets(),
       {
         id: crypto.randomUUID(),
         name: name.trim().slice(0, 40),
-        rules: { ...rules, ...(frozen === "all" ? { frozen } : {}) },
+        rules,
         eyes: desk.eyes.list(),
       },
     ].slice(-MAX_OWN_PRESETS),

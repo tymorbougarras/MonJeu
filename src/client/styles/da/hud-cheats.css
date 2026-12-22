@@ -211,7 +211,6 @@ cheat-panel {
   flex-direction: column;
   width: 392px;
   max-height: 100%;
-  overflow: hidden;
   border-radius: var(--da-radius);
   animation: var(--da-anim-pop);
   transform-origin: 0 12%;
@@ -540,7 +539,7 @@ cheat-panel {
 .ct-power .ct-choices {
   grid-row: 1;
   grid-column: 3;
-  width: 188px;
+  width: 176px;
 }
 .ct-power .ct-row-words span {
   grid-column: 2 / 4;
@@ -689,6 +688,12 @@ cheat-panel {
 .ct-tiles.is-five {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
+.ct-tiles.is-five .ct-tile {
+  padding-inline: 1px;
+}
+.ct-tiles.is-five .ct-tile span {
+  font-size: 10.5px;
+}
 .ct-tile {
   --t: var(--da-ink);
   display: flex;
@@ -822,6 +827,9 @@ cheat-panel {
   flex-wrap: wrap;
   gap: 7px;
 }
+.ct-actions > .is-main {
+  flex: 1;
+}
 .ct-actions.is-even {
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
@@ -864,7 +872,7 @@ cheat-panel {
 }
 .ct-steppers {
   display: flex;
-  gap: 8px;
+  gap: 22px;
   padding: 9px 12px;
 }
 .ct-stepper {
@@ -1175,9 +1183,10 @@ cheat-panel {
   vertical-align: -1px;
 }
 .ct-facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(74px, 1fr));
-  gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 12px;
   margin: 0;
   padding: 10px 12px;
 }
@@ -1473,7 +1482,6 @@ cheat-panel {
   pointer-events: none;
 }
 .ct-open {
-  align-self: flex-start;
   cursor: var(--da-cursor-pointer);
 }
 
@@ -1511,6 +1519,12 @@ cheat-panel {
     :is(#sov-feed, fronts-panel, sov-ranking, replay-panel) {
     right: calc(14px + var(--sov-cheats-w, 0px) + env(safe-area-inset-right));
   }
+}
+
+/* The banner under the top row keeps to the middle of what is left. */
+body.in-game.sov-cheats-docked heads-up-message .sov-banner {
+  right: var(--sov-cheats-w, 0px);
+  max-width: min(60vw, 34rem);
 }
 
 /* The whole interface out of sight, for a picture or a film: what is left is

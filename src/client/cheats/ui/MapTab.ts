@@ -198,6 +198,7 @@ export class MapTab extends CheatTab {
                         ? this.tools.drop()
                         : this.choose({ unit: type }, true),
                   })),
+                  "is-five",
                 )}`,
         )}`,
       )}

@@ -917,7 +917,7 @@ export class GameView implements GameLike {
     return player;
   }
   hasPlayer(id: PlayerID): boolean {
-    return false;
+    return this._players.has(id);
   }
   playerViews(): PlayerView[] {
     return Array.from(this._players.values());

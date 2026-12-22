@@ -324,6 +324,9 @@ export interface AmountRow {
   bad: () => void;
 }
 
+/** A round amount without its decimals: 10M. */
+const short = (n: number) => (n >= 1e6 ? `${n / 1e6}M` : `${n / 1e3}K`);
+
 /** What a country has, buttons to give it more, and a field for any amount. */
 export function amountRow(a: AmountRow): TemplateResult {
   const send = (e: Event) => {
@@ -352,10 +355,10 @@ export function amountRow(a: AmountRow): TemplateResult {
     </div>
     <div class="ct-amount-add">
       ${a.steps.map((n) =>
-        action(`+${renderNumber(n)}`, () => a.add(n), {
+        action(`+${short(n)}`, () => a.add(n), {
           cheat: n === legacy ? a.key : undefined,
           title: translateText(`cheat_panel.amount.give_${a.key}`, {
-            amount: renderNumber(n),
+            amount: short(n),
           }),
         }),
       )}

@@ -144,7 +144,7 @@ export function tiles(items: readonly Tile[], kind = ""): TemplateResult {
           class="ct-tile"
           data-tile=${t.key}
           data-tone=${t.tone ?? nothing}
-          aria-pressed=${t.on === undefined ? nothing : t.on}
+          aria-pressed=${t.on ?? nothing}
           title=${t.title ?? nothing}
           ?disabled=${t.disabled === true}
           @click=${t.act}
@@ -176,7 +176,7 @@ export function action(
     class="ct-btn ${kind === undefined ? "" : `is-${kind}`} ${text === "" ? "is-round" : ""}"
     title=${title ?? nothing}
     aria-label=${title ?? text}
-    aria-pressed=${on === undefined ? nothing : on}
+    aria-pressed=${on ?? nothing}
     data-cheat=${cheat ?? nothing}
     ?disabled=${disabled === true}
     @click=${act}

@@ -92,7 +92,7 @@ export class CheatDesk {
   private stopped: boolean;
 
   constructor(readonly place: CheatPlace) {
-    this.rules = { ...(place.game.config().cheats() ?? {}) };
+    this.rules = { ...place.game.config().cheats() };
     this.stopped = place.game.isPaused();
     place.eventBus.on(ReplaySpeedChangeEvent, this.onSpeed);
   }
