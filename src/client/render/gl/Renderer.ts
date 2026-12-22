@@ -1181,6 +1181,9 @@ export class GPURenderer {
     this.placesPass.railsLaid(dirtyRowMin, dirtyRowMax);
   }
 
+  /** Convoys that reached their port with the last units placed. */
+  private landed: DeadUnitFx[] = [];
+
   updateUnits(units: Map<number, UnitState>, gameTick: number): void {
     if (gameTick !== this.sunTick) {
       this.sunTick = gameTick;
@@ -1190,9 +1193,16 @@ export class GPURenderer {
     this.frameTick++;
     this.unitPass.setFrameTick(this.frameTick);
     const { guests, landed } = this.convoys.at(gameTick);
+    this.landed = landed;
     this.unitPass.setGuests(guests);
     this.unitPass.updateUnits(units, gameTick);
-    if (landed.length > 0) this.effects.applyDeadUnits(landed);
+    this.barPass.updateBars(units);
+  }
+
+  /** What goes by where the units are, once updateUnits() has placed them. */
+  followUnits(units: Map<number, UnitState>, gameTick: number): void {
+    if (this.landed.length > 0) this.effects.applyDeadUnits(this.landed);
+    this.landed = [];
     if (gameTick !== this.effectsTick) {
       this.effectsTick = gameTick;
       this.effects.tick(units, gameTick);
@@ -1212,7 +1222,6 @@ export class GPURenderer {
     if (this.structurePass.turnRings(units, gameTick)) {
       this.placesPass.update(units, gameTick);
     }
-    this.barPass.updateBars(units);
     this.pointLightPass.updateLights(units, gameTick);
     this.heatManager.decayHeat();
   }

@@ -17,7 +17,7 @@ import { getCachedCosmetics } from "./CosmeticsCache";
 import { GUNS_EVERY, GunZones } from "./GunZones";
 import { GunWaters } from "./render/frame/derive/GunWaters";
 import { buildTerrainRowSpans } from "./render/frame/derive/TerrainRowSpans";
-import { uploadFrameData } from "./render/frame/Upload";
+import { uploadSteps } from "./render/frame/Upload";
 // Type-only: a value import would pull GPURenderer and its `.glsl?raw` shader
 // imports into any non-Vite consumer (e.g. the Node perf harness).
 import type { MapRenderer, PlayerStatic, SpawnCenter } from "./render/gl";
@@ -293,6 +293,22 @@ export class WebGLFrameBuilder {
   private glowRescanTick = 0;
 
   update(gameView: GameView): void {
+    for (const step of this.steps(gameView)) step();
+  }
+
+  /** The same, in parts that may each wait for a frame (TickSteps.ts). */
+  steps(gameView: GameView): (() => void)[] {
+    const [land, ...rest] = uploadSteps(this.view, gameView.frameData());
+    return [
+      () => {
+        this.sync(gameView);
+        land();
+      },
+      ...rest,
+    ];
+  }
+
+  private sync(gameView: GameView): void {
     this.syncPlayers(gameView);
     this.syncPlayerEffects(gameView);
     this.syncPlayerSpawns(gameView);
@@ -310,7 +326,6 @@ export class WebGLFrameBuilder {
     this.syncGunWaters(gameView);
     this.syncBrokenIce(gameView);
     this.resolveDeadUnitExplosions(gameView);
-    uploadFrameData(this.view, gameView.frameData());
   }
 
   /**

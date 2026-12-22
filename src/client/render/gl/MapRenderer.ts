@@ -415,6 +415,9 @@ export class MapRenderer {
   updateUnits(units: Map<number, UnitState>, gameTick: number): void {
     this.renderer?.updateUnits(units, gameTick);
   }
+  followUnits(units: Map<number, UnitState>, gameTick: number): void {
+    this.renderer?.followUnits(units, gameTick);
+  }
   updateNames(
     names: Map<string, NameEntry>,
     players: Map<number, PlayerState>,

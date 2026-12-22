@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { TickSteps } from "../../src/client/TickSteps";
 
 describe("TickSteps", () => {
@@ -54,5 +54,40 @@ describe("TickSteps", () => {
     steps.clear();
     steps.finish();
     expect(done).toEqual([]);
+  });
+
+  describe("with a clock", () => {
+    afterEach(() => vi.useRealTimers());
+
+    /** Parts done after each frame of a whole tick, once the pace is known. */
+    const partsAFrame = (frameMs: number, tickMs: number, parts: number) => {
+      vi.useFakeTimers({ toFake: ["performance"] });
+      const steps = new TickSteps();
+      let last: number[] = [];
+      let done: number[] = [];
+      let n = 0;
+      for (let t = 0; t < 6000; t += frameMs) {
+        vi.advanceTimersByTime(frameMs);
+        if (t % tickMs < frameMs) {
+          last = done;
+          done = [];
+          steps.plan(...Array.from({ length: parts }, () => () => void n++));
+        }
+        n = 0;
+        steps.next();
+        done.push(n);
+      }
+      return last;
+    };
+
+    it("does one at a time while frames are many", () => {
+      expect(Math.max(...partsAFrame(10, 100, 5))).toBe(1);
+    });
+
+    it("does several when few frames come before the next tick", () => {
+      const done = partsAFrame(33, 99, 5);
+      expect(done.reduce((sum, n) => sum + n, 0)).toBe(5);
+      expect(Math.max(...done)).toBe(2);
+    });
   });
 });

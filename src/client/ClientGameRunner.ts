@@ -1524,11 +1524,11 @@ export class ClientGameRunner {
       }
       this.updateHealth();
       const show = [
+        ...(this.webglBuilder?.steps(this.gameView) ?? []),
         () => {
-          this.webglBuilder?.update(this.gameView);
           this.story?.tell();
+          this.renderer.tick();
         },
-        () => this.renderer.tick(),
       ];
       if (this.tickSteps === null) show.forEach((step) => step());
       else this.tickSteps.plan(...show);

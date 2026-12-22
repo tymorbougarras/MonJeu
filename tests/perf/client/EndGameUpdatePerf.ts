@@ -130,6 +130,7 @@ function createGlStub() {
     applyDelta: noop("applyDelta"),
     uploadRailroadState: noop("uploadRailroadState"),
     applyRailroadDust: noop("applyRailroadDust"),
+    followUnits: () => bump("followUnits"),
     updateUnits: (units: ReadonlyMap<number, unknown>) => {
       bump("updateUnits");
       unitsSeen += units.size;
