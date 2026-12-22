@@ -378,7 +378,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     this.player.borderTiles().forEach((t) => {
       from = t;
       this.game.forEachNeighbor(t, visit);
-      for (const far of this.game.crossings(t)) visit(far);
+      for (const far of this.game.frontsAcross(t)) visit(far);
     });
     return { borders, freeLand };
   }

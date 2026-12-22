@@ -46,6 +46,7 @@ import {
   ClientID,
   GameID,
 } from "@sovnation/engine-api/Schemas";
+import type { FootWays } from "@sovnation/engine-lib/game/FootWays";
 import { MotionPlanRecord } from "@sovnation/engine-lib/game/MotionPlans";
 import type { EngineConfig } from "../configuration/EngineConfig";
 import type { Bridgehead } from "../execution/Bridgehead";
@@ -864,6 +865,8 @@ export interface Game extends GameLike {
   breakIce(tile: TileRef, radius: number, by: UnitType): boolean;
   /** SovNation: whether there is unbroken ice on the water at `tile`. */
   isSolidIce(tile: TileRef): boolean;
+  /** Where armies walk over ice and dry beds, null in a game without seasons. */
+  footWays(): FootWays | null;
   /** SovNation: whether the ice on the water at `tile` is broken. */
   isBrokenIce(tile: TileRef): boolean;
   /**

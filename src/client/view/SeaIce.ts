@@ -4,6 +4,7 @@ import {
   type GameUpdateViewData,
 } from "@sovnation/engine-api/game/GameUpdates";
 import type { Config } from "@sovnation/engine-lib/configuration/Config";
+import { FootWays } from "@sovnation/engine-lib/game/FootWays";
 import { isIce } from "@sovnation/engine-lib/game/Seasons";
 
 /**
@@ -16,6 +17,8 @@ export class SeaIce {
   private readonly cells = new Set<TileRef>();
   private changes = 0;
   private ticks = 0;
+  /** Where armies walk over it, as in the engine (WaterManager.footWays). */
+  private ways: FootWays | null = null;
   /** How far the ice reached when the thaw was last looked at. */
   private reach: string | null = null;
   private readonly halfWidth: number;
@@ -28,13 +31,15 @@ export class SeaIce {
   }
 
   update(gu: GameUpdateViewData): void {
+    const season = this.config.seasonAt(gu.tick);
+    if (season === null) return;
+    this.ticks = gu.tick;
     for (const { cells } of gu.updates[GameUpdateType.IceBroken] ?? []) {
       for (const cell of cells) this.cells.add(cell);
       this.changes++;
+      this.walkAgain(cells);
     }
-    this.ticks = gu.tick;
-    if (this.cells.size === 0) return;
-    const reach = this.config.seasonAt(gu.tick)?.ice.join() ?? "";
+    const reach = season.ice.join();
     if (reach === this.reach) return;
     this.reach = reach;
     // Where it has thawed, it is whole again next winter.
@@ -43,6 +48,15 @@ export class SeaIce {
       this.cells.delete(cell);
       this.changes++;
     }
+    this.walkAgain(null);
+  }
+
+  /** Fronts across the ice are seen, lit and attacked here like any other. */
+  private walkAgain(cells: Iterable<TileRef> | null): void {
+    this.ways ??= new FootWays(this.map, (tile) => this.isSolid(tile));
+    const changed = this.ways.update(cells);
+    if (changed.length === 0) return;
+    this.map.setFootWays(this.ways, this.ways.banksOf(changed));
   }
 
   /** The tiles of the half-size map whose ice is broken. */

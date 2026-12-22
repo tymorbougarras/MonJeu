@@ -540,7 +540,7 @@ export class AttackExecution implements Execution {
           return t;
         }
       }
-      for (const far of this.map.crossings(t)) {
+      for (const far of this.map.frontsAcross(t)) {
         if (this.map.ownerID(far) === this.targetSmallID) return t;
       }
     }
@@ -687,7 +687,7 @@ export class AttackExecution implements Execution {
       }
       // Over a bridge: the other bank is a neighbor for as long as it is open.
       onBorder ||= this.map
-        .crossings(tileToConquer)
+        .frontsAcross(tileToConquer)
         .some((near) => this.map.ownerID(near) === this.ownerSmallID);
       if (this.map.ownerID(tileToConquer) !== this.targetSmallID || !onBorder) {
         continue;
@@ -817,7 +817,8 @@ export class AttackExecution implements Execution {
 
     const numNeighbors = this.map.neighbors4(tile, this.nbuf);
     for (let i = 0; i < numNeighbors; i++) this.queueTile(this.nbuf[i]);
-    // A bridge from here: the attack walks over it.
+    // A bridge from here: the attack walks over it. `tile` may still be the
+    // target's, about to be taken.
     for (const far of this.map.crossings(tile)) this.queueTile(far);
   }
 

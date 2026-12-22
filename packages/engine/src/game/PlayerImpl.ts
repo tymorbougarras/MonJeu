@@ -692,7 +692,7 @@ export class PlayerImpl implements Player {
           return true;
         }
       }
-      for (const far of map.crossings(border)) {
+      for (const far of map.frontsAcross(border)) {
         if (map.ownerID(far) === otherID) return true;
       }
     }
@@ -760,7 +760,7 @@ export class PlayerImpl implements Player {
     };
     for (const border of this.borderTiles()) {
       map.forEachNeighbor(border, visit);
-      for (const far of map.crossings(border)) visit(far);
+      for (const far of map.frontsAcross(border)) visit(far);
     }
     for (const n of this.shoreReachableNeighbors()) {
       ns.add(n);

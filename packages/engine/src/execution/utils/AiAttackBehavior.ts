@@ -315,7 +315,7 @@ export abstract class AiAttackBehavior {
           return true;
         }
       }
-      for (const far of map.crossings(border)) {
+      for (const far of map.frontsAcross(border)) {
         if (!map.hasOwner(far)) return true;
       }
     }
