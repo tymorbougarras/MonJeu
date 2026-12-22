@@ -58,8 +58,8 @@ describe("What nations save up for", () => {
   it.each([
     [Difficulty.Easy, 400_000n],
     [Difficulty.Medium, 400_000n],
-    [Difficulty.Hard, 450_000n],
-    [Difficulty.Impossible, 500_000n],
+    [Difficulty.Hard, 500_000n],
+    [Difficulty.Impossible, 600_000n],
   ])(
     "%s sets %i of each million aside for its goal",
     async (difficulty, share) => {
