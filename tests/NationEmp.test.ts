@@ -119,6 +119,29 @@ describe.each(ALL)("nations on %s", (difficulty) => {
     expect(empsInFlightAt(game, them)).toBeLessThanOrEqual(most);
     expect(empsInFlightAt(game, them)).toBeGreaterThan(0);
   });
+
+  test("two of them don't join their missiles at one building of a person", async () => {
+    await start(difficulty, PlayerType.Human);
+    const city = build(them, UnitType.City, 170, 100);
+    for (const y of [40, 70, 130, 160]) build(them, UnitType.Farm, 175, y);
+    game.addPlayer(new PlayerInfo("third", PlayerType.Nation, null, "third"));
+    const third = game.player("third");
+    third.conquer(at(110, 100));
+    third.addGold(10_000_000n);
+    build(third, UnitType.City, 110, 100);
+    const most = EMP_TUNING[difficulty].atPerson;
+    // Both decide on the same tick, when neither missile is in the air yet.
+    const order = (p: Player) =>
+      game.addExecution(new EmpMissileExecution(p, city.tile(), most));
+    order(nation);
+    order(third);
+    // The second one of a volley still leaves.
+    order(nation);
+    executeTicks(game, 3);
+    const flying = (p: Player) => p.units(UnitType.EmpMissile).length;
+    expect(flying(nation)).toBe(2);
+    expect(flying(third)).toBe(most > 1 ? 1 : 0);
+  });
 });
 
 describe.each([Difficulty.Easy, Difficulty.Medium])("on %s", (difficulty) => {

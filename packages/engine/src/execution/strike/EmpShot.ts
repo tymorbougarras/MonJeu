@@ -116,16 +116,24 @@ function isAtLimit(mg: Game, victim: Player, target: Unit): boolean {
 }
 
 /**
- * Buildings of `victim` missiles are on their way to, `but` aside: a volley at
- * one of them counts once, however many it takes to get past what guards it.
+ * Buildings of `victim` missiles are on their way to: a volley at one of them
+ * counts once, however many it takes to get past what guards it. The volley
+ * of `own.by` at `own.at` is left out, unless another country aims there too.
  */
-export function empsInFlightAt(mg: Game, victim: Player, but?: Unit): number {
+export function empsInFlightAt(
+  mg: Game,
+  victim: Player,
+  own?: { at: Unit; by: Player },
+): number {
   const aimedAt = new Set<Unit>();
+  let shared = false;
   for (const missile of mg.units(UnitType.EmpMissile)) {
     const target = missile.targetUnit();
-    if (missile.isActive() && target?.owner() === victim) aimedAt.add(target);
+    if (!missile.isActive() || target?.owner() !== victim) continue;
+    aimedAt.add(target);
+    if (target === own?.at && missile.owner() !== own.by) shared = true;
   }
-  if (but !== undefined) aimedAt.delete(but);
+  if (own !== undefined && !shared) aimedAt.delete(own.at);
   return aimedAt.size;
 }
 
