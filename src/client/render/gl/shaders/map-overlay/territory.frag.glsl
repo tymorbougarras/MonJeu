@@ -196,9 +196,10 @@ void main() {
 
   color.a = uTerritoryAlpha;
   // Where snow lies, more of the ground shows.
-  if (uPolar > 0.5) {
+  float north = northOf(vWorldPos.y);
+  if (abs(north) > 22.0) {
     float cold = (texelFetch(uPaint, tc, 0).a * 255.0 - 128.0) / 125.0;
-    if (cold > snowLineAt(northOf(vWorldPos.y))) color.a *= 0.74;
+    if (cold > snowLineAt(north)) color.a *= 0.74;
   }
 
   fragColor = color;

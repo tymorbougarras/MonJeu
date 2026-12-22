@@ -14,7 +14,7 @@ void main() {
   ivec2 to = min(from + SHORE_SQUARE, textureSize(uShores, 0));
   for (int y = from.y; y < to.y; y++) {
     for (int x = from.x; x < to.x; x++) {
-      if (texelFetch(uShores, ivec2(x, y), 0).r > 0.5) {
+      if (texelFetch(uShores, ivec2(x, y), 0).r > 0.25) {
         fragColor = vec4(1.0);
         return;
       }

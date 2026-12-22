@@ -478,7 +478,6 @@ export class GPURenderer {
       gl,
       this.terrainPass,
       this.res.tileTex,
-      this.res.borderTex,
       mapW,
       mapH,
     );

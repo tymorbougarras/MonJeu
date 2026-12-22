@@ -36,6 +36,8 @@ import { MapPaint } from "./MapPaint";
 /** Side of the noise's texture, and its cells across for each channel. */
 const NOISE = 64;
 const NOISE_CELLS = [8, 16, 8, 32];
+/** How far shores.frag.glsl looks round a tile. */
+const SHORE_LOOKS = 6;
 /** Side of TerrainPass.shoreSquares()'s squares, in tiles. */
 export const SHORE_SQUARE = 16;
 
@@ -191,12 +193,12 @@ export class TerrainPass {
    */
   private findShores(rects: readonly TerrainRect[]): void {
     const gl = this.gl;
-    // A shore reaches two tiles each way.
+    // What there is within six tiles tells a river from the sea.
     const reached = rects.map((r) => ({
-      x: Math.max(0, r.x - 2),
-      y: Math.max(0, r.y - 2),
-      right: Math.min(this.mapW, r.x + r.w + 2),
-      bottom: Math.min(this.mapH, r.y + r.h + 2),
+      x: Math.max(0, r.x - SHORE_LOOKS),
+      y: Math.max(0, r.y - SHORE_LOOKS),
+      right: Math.min(this.mapW, r.x + r.w + SHORE_LOOKS),
+      bottom: Math.min(this.mapH, r.y + r.h + SHORE_LOOKS),
     }));
     gl.disable(gl.BLEND);
     gl.enable(gl.SCISSOR_TEST);
@@ -318,7 +320,7 @@ export class TerrainPass {
     return this.tex;
   }
 
-  /** 1 on the land near water (shores.frag.glsl). */
+  /** The land near water (shores.frag.glsl). */
   shores(): WebGLTexture {
     return this.nearTex;
   }
