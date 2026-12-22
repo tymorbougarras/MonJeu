@@ -50,6 +50,15 @@ describe("what the corner card tells", () => {
     expect(theirs.lines[0].text).toBe("here.beast.deer · here.does_beast.eat");
   });
 
+  test("what lies in the water, and what the war did to it", () => {
+    const seen = { kind: "reef", name: "sea.reef", state: "bleached" };
+    const view = bareView({ seaAt: () => seen as never });
+    const { subject, lines, more } = told({ land: () => false }, { view });
+    expect(subject?.title).toBe("sea.reef");
+    expect(lines.map((l) => l.text)).toEqual(["sea.state.bleached"]);
+    expect(more.map((l) => l.text)).toContain("here.house.only_looks");
+  });
+
   test("four lines at once, the rest when the cursor stays", () => {
     const events = [
       WorldEventKind.Drought,

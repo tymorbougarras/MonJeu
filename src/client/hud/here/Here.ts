@@ -6,6 +6,7 @@ import { isReplay, MOST_LINES, type Line, type Look, type Sheet } from "./Look";
 import { moverAt } from "./Movers";
 import { pastLines } from "./Past";
 import { beastAt, standingAt, traceLines } from "./Scenery";
+import { seaThingAt } from "./Sea";
 
 /** What the card says of a point of the map. */
 export interface Told {
@@ -58,7 +59,7 @@ export function tell(look: Look, wonder: () => Sheet | null): Told | null {
       ? null
       : { subject: null, country, lines: [], more: [], asks: false };
   }
-  const alive = beastAt(look) ?? standingAt(look);
+  const alive = beastAt(look) ?? standingAt(look) ?? seaThingAt(look);
   const ground = groundAt(look);
   const past = pastLines(look);
   const attack = attackHere(look);

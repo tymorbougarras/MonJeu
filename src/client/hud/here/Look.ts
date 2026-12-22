@@ -3,6 +3,7 @@ import type { OfIconName } from "../../components/OfIcon";
 import type { NatureSeen } from "../../render/gl/nature/NatureAt";
 import type { Sighting } from "../../render/gl/places/Beasts";
 import type { Standing } from "../../render/gl/places/Plan";
+import type { SeaSeen } from "../../render/gl/sea/SeaAt";
 import type { SkyAt } from "../../render/gl/sky/Weather";
 import type { Trace } from "../../render/gl/traces/WarScars";
 import { translateText } from "../../Utils";
@@ -26,6 +27,7 @@ export interface HereView {
   skyAt(x: number, y: number): SkyAt | null;
   traceAt(x: number, y: number): Trace | null;
   natureAt(x: number, y: number): NatureSeen | null;
+  seaAt(x: number, y: number): SeaSeen | null;
 }
 
 /** One look at a point of the map. */

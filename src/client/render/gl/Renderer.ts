@@ -103,6 +103,7 @@ import { RegionHighlightPass } from "./passes/RegionHighlightPass";
 import { RisingPass } from "./passes/RisingPass";
 import { SAMRadiusPass } from "./passes/SamRadiusPass";
 import { SealPass } from "./passes/SealPass";
+import { SeaPass } from "./passes/SeaPass";
 import { mudAt, SeasonsPass } from "./passes/SeasonsPass";
 import { SelectionBoxPass } from "./passes/SelectionBoxPass";
 import { SkinAtlasArray } from "./passes/SkinAtlasArray";
@@ -128,6 +129,7 @@ import type { Land, Standing } from "./places/Plan";
 import type { Ravages } from "./places/Ravages";
 import { styleMap } from "./places/Styles";
 import type { RenderSettings } from "./RenderSettings";
+import type { SeaSeen } from "./sea/SeaAt";
 import type { SeasonPicture } from "./seasons/Picture";
 import type { Laid } from "./seasons/Soil";
 import type { CalledSky } from "./sky/Called";
@@ -261,6 +263,8 @@ export class GPURenderer {
   private armies: ArmyTintState | null = null;
   private beastsPass: BeastsPass;
   private bridgePass: BridgePass;
+  /** What lives and lies in the seas. */
+  private readonly seaPass: SeaPass;
   /** Terrain as it stands: whether a tile is land. */
   private readonly terrain: Uint8Array;
   private armyTintPass: ArmyTintPass;
@@ -581,6 +585,14 @@ export class GPURenderer {
       styleAt,
       heightAt: (x, y) => this.terrain[y * mapW + x] & MAGNITUDE_MASK,
     };
+    this.seaPass = new SeaPass(
+      gl,
+      mapW,
+      mapH,
+      (x, y) => this.terrain[y * mapW + x],
+      () => this.gameSeconds(),
+      this.terrainBytesTex,
+    );
     this.placesPass = new PlacesPass(
       gl,
       this.res.tileTex,
@@ -1353,6 +1365,7 @@ export class GPURenderer {
     this.structurePass.updateStructures(units, this.sunTick);
     this.structureLevelPass.updateStructures(units);
     this.samRadiusPass.updateStructures(units);
+    this.seaPass.updateStructures(units);
     this.unitPass.setStructures(units);
     const posts: { x: number; y: number; ownerID: number }[] = [];
     const w = this.mapW;
@@ -1377,6 +1390,7 @@ export class GPURenderer {
     if (deadUnits.length > 0) {
       this.fxPass.applyDeadUnits(deadUnits);
       this.effects.applyDeadUnits(deadUnits);
+      this.seaPass.applyDeadUnits(deadUnits);
       for (const d of deadUnits) this.shakes(d);
     }
   }
@@ -1391,6 +1405,11 @@ export class GPURenderer {
   natureAt(x: number, y: number): NatureSeen | null {
     const flora = this.naturePass?.living;
     return flora ? natureAt(flora, x, y) : null;
+  }
+
+  /** What lives or lies at that point of the water. */
+  seaAt(x: number, y: number): SeaSeen | null {
+    return this.seaPass.at(x, y, this.screenZoom());
   }
 
   /** The houses around feel a bomb, and a missile a little. */
@@ -1444,6 +1463,7 @@ export class GPURenderer {
     this.stormsPass.setLively(moving !== "least");
     this.countriesPass.setLevel(level);
     this.placesPass.setLevel(level);
+    this.seaPass.setLevel(level, prefersReducedMotion());
     this.naturePass?.setLevel(level);
     this.beastsPass.setLevel(level, prefersReducedMotion());
     this.terrainPass.setLively(level !== "least");
@@ -2167,6 +2187,7 @@ export class GPURenderer {
     } else {
       const view = this.camera.getWorldBounds(0, this.effectBounds);
       this.placesPass.prepare(view, this.screenZoom());
+      this.seaPass.prepare(view, this.screenZoom());
       this.naturePass?.prepare(view, this.screenZoom());
       this.beastsPass.prepare(
         view,
@@ -2358,6 +2379,10 @@ export class GPURenderer {
     for (const layerPass of this.mapLayerPasses.values()) {
       if (this.altView && layerPass.placement === 0) continue;
       layerPass.draw(cam);
+    }
+    if (this.skinZoom === null && !this.altView) {
+      this.seaPass.setSeasons(seasons);
+      this.seaPass.draw(cam, this.screenZoom(), renderScale());
     }
     if (pe.territory) {
       this.territoryPass.setHeatTex(this.heatManager.getHeatTex());
@@ -2574,6 +2599,7 @@ export class GPURenderer {
     if (!this.terrainBytesTex) return;
     const gl = this.gl;
     const earth = earthOf(layers, images);
+    this.seaPass.setEarth(earth?.sea ?? null);
     this.terrainPass.paint.setEarth(earth);
     if (earth !== null) this.plant();
 
@@ -2733,6 +2759,7 @@ export class GPURenderer {
     this.coastalWallPass.dispose();
     this.gunWatersPass.dispose();
     this.placesPass.dispose();
+    this.seaPass.dispose();
     this.naturePass?.dispose();
     this.beastsPass.dispose();
     this.bridgePass.dispose();

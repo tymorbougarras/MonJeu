@@ -95,9 +95,12 @@ export function eventLines({ game, tile }: Look): {
   const land = game.isLand(tile);
   const rains = land ? game.seasonEventAt(tile) : highWater(game, tile);
   if (rains !== null && (!land || rains.kind === "monsoon")) {
-    const key = land ? "event.monsoon" : "sea.high";
-    const left = until(game, rains.until);
-    lines.push(line("flood", key, {}, { tone: "bad", left }));
+    const rest = { tone: "bad", left: until(game, rains.until) } as const;
+    lines.push(
+      land
+        ? line("flood", "event.monsoon", {}, rest)
+        : line("flood", "sea.high", {}, rest),
+    );
   }
   for (const { kind, endAt } of eventsAt(game, tile)) {
     const info = WORLD_EVENTS[kind];

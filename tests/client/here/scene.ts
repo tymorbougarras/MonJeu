@@ -143,5 +143,6 @@ export const bareView = (rest: Partial<HereView> = {}): HereView => ({
   skyAt: () => null,
   traceAt: () => null,
   natureAt: () => null,
+  seaAt: () => null,
   ...rest,
 });
