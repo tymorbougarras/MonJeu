@@ -1241,6 +1241,24 @@ export class NationNukeBehavior {
             return 15_000 * level;
           case UnitType.Factory:
             return 15_000 * level;
+          case UnitType.Airport:
+            return 30_000 * level;
+          // What bombs and planes are made of
+          case UnitType.UraniumMine:
+          case UnitType.OilWell:
+            return 20_000 * level;
+          case UnitType.Farm:
+          case UnitType.CoastalBattery:
+          case UnitType.MilitaryBridge:
+          case UnitType.GasField:
+          case UnitType.GoldMine:
+          case UnitType.GrainFields:
+          case UnitType.Plantation:
+          case UnitType.Fishery:
+          case UnitType.RareEarthMine:
+          case UnitType.LumberCamp:
+            return 10_000 * level;
+          // A launcher is a job for a salvo (maybeDestroyEnemySam)
           default:
             return 0;
         }

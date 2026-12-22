@@ -4,6 +4,7 @@ import {
   GameMode,
   PlayerInfo,
   PlayerType,
+  Structures,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import {
@@ -811,6 +812,35 @@ describe("Nuke tile scores around SAMs", () => {
     expect(score(target, UnitType.AtomBomb)).toBeGreaterThan(0);
     human.buildUnit(UnitType.SAMLauncher, game.ref(130, 120), {});
     expect(score(target, UnitType.AtomBomb)).toBe(-1);
+  });
+
+  it("every building but a launcher is worth a bomb, a silo most of all", async () => {
+    const { game, human, score } = await setupScore(Difficulty.Impossible);
+    const worth = (type: UnitType) => {
+      const unit = human.buildUnit(
+        type as UnitType.City,
+        game.ref(150, 150),
+        {},
+        true,
+      );
+      const value = score(game.ref(150, 150), UnitType.AtomBomb);
+      unit.delete(false);
+      return value;
+    };
+    const order = [
+      UnitType.MissileSilo,
+      UnitType.Airport,
+      UnitType.City,
+      UnitType.UraniumMine,
+      UnitType.Port,
+      UnitType.Farm,
+      UnitType.DefensePost,
+      UnitType.SAMLauncher,
+    ].map(worth);
+    expect(order).toEqual([...order].sort((a, b) => b - a));
+    expect(new Set(order).size).toBe(order.length);
+    const worthless = Structures.types.filter((type) => worth(type) <= 0);
+    expect(worthless).toEqual([UnitType.SAMLauncher]);
   });
 
   // The bomb takes about 45 ticks from the nation's corner at the test config's speed
