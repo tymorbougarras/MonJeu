@@ -19,6 +19,7 @@ uniform sampler2D uLand;     // the land from space, in January
 uniform sampler2D uSea;      // the sea floor: the darker the deeper
 uniform sampler2D uAltitude; // R8, 0 at sea level
 uniform sampler2D uLift;     // R8, how high each place stands, 0..1
+uniform sampler2D uWaters;   // how clear, muddy, green, dark the sea is (Waters.ts)
 uniform sampler2D uBlasted;  // R8, 1 where a bomb took everything
 uniform float uEarth;        // 1 when the three pictures are there
 uniform vec2 uShare;         // of the painting over plain colours: land, sea
@@ -68,6 +69,23 @@ const int DEPTHS = 8;
 const vec3 SEA[DEPTHS] = vec3[](
   vec3(0.135, 0.29, 0.43), vec3(0.155, 0.335, 0.475), vec3(0.18, 0.385, 0.52), vec3(0.21, 0.44, 0.565),
   vec3(0.24, 0.485, 0.595), vec3(0.285, 0.54, 0.625), vec3(0.36, 0.61, 0.655), vec3(0.5, 0.715, 0.695)
+);
+
+// The same, for the waters known for another colour (utils/Waters.ts).
+const int WATERS = 4;
+const vec3 WATER[WATERS * DEPTHS] = vec3[](
+  // Clear, over white sand and reefs.
+  vec3(0.105, 0.3, 0.49), vec3(0.11, 0.36, 0.55), vec3(0.12, 0.435, 0.61), vec3(0.14, 0.525, 0.665),
+  vec3(0.185, 0.615, 0.7), vec3(0.28, 0.705, 0.735), vec3(0.43, 0.8, 0.765), vec3(0.64, 0.885, 0.81),
+  // Brown with the mud of a river.
+  vec3(0.23, 0.33, 0.38), vec3(0.27, 0.355, 0.385), vec3(0.315, 0.385, 0.38), vec3(0.365, 0.415, 0.375),
+  vec3(0.415, 0.445, 0.375), vec3(0.465, 0.475, 0.385), vec3(0.525, 0.52, 0.42), vec3(0.6, 0.585, 0.48),
+  // Green with life.
+  vec3(0.135, 0.285, 0.36), vec3(0.155, 0.33, 0.385), vec3(0.185, 0.38, 0.405), vec3(0.225, 0.435, 0.42),
+  vec3(0.275, 0.49, 0.44), vec3(0.34, 0.55, 0.465), vec3(0.425, 0.615, 0.5), vec3(0.54, 0.695, 0.56),
+  // Dark: deep, cold or closed.
+  vec3(0.095, 0.2, 0.31), vec3(0.11, 0.235, 0.345), vec3(0.13, 0.275, 0.38), vec3(0.155, 0.32, 0.415),
+  vec3(0.185, 0.365, 0.445), vec3(0.23, 0.42, 0.485), vec3(0.3, 0.49, 0.53), vec3(0.42, 0.59, 0.59)
 );
 
 float dice(ivec2 p, int n) {
@@ -180,15 +198,35 @@ void main() {
     // Reefs: small pale banks a little way off a warm coast.
     if (warm * shallow > 0.5 && off > 1.0) {
       float bank = cloud(at * 0.21, 3) * 0.75 + cloud(at * 0.03, 4) * 0.5;
-      shallow += 0.26 * smoothstep(0.84, 0.94, bank);
+      shallow += 0.2 * smoothstep(0.87, 0.97, bank);
     }
-    shallow += floor_ * 0.09 + (cloud(at * 0.019, 5) - 0.5) * 0.05;
+    // Clear, brown, green, dark: in ragged clouds, thinner far from the coast
+    // for what comes from the land.
+    vec4 waters = vec4(0.0);
+    if (uEarth > 0.5) {
+      vec2 drift = vec2(cloud(at * 0.035, 23), cloud(at * 0.035, 24)) - 0.5;
+      drift += (vec2(cloud(at * 0.13, 25), cloud(at * 0.13, 26)) - 0.5) * 0.4;
+      waters = texture(uWaters, (at + drift * 24.0) / size);
+      float ragged = cloud(at * 0.06, 27) * 0.65 + cloud(at * 0.19, 28) * 0.35 - 0.5;
+      waters = clamp(waters + ragged * vec4(0.5, 0.12, 0.5, 0.5) * waters * (1.6 - waters), 0.0, 1.0);
+      waters.y *= min(1.0, 0.4 + 0.9 * exp2(-off / 18.0));
+      // Sand shines through clear water, not through the other kinds.
+      shallow += 0.14 * waters.x * smoothstep(0.3, 0.7, shallow);
+      shallow = mix(shallow, 0.66, 0.7 * waters.y);
+    }
+    shallow += floor_ * 0.09 * (1.0 - waters.y) + (cloud(at * 0.019, 5) - 0.5) * 0.05;
     float step_ = clamp(shallow, 0.0, 1.0) * float(DEPTHS - 1);
     int depth = min(DEPTHS - 1, int(floor(step_ + 0.5 + (dot_ - 0.5) * 0.3)));
     vec3 c = SEA[depth];
     if (uEarth > 0.5) {
       // Grey and green towards the poles.
       c = mix(c, vec3(dot(c, vec3(0.3, 0.5, 0.2))) * vec3(0.86, 1.02, 1.12), 0.4 * smoothstep(42.0, 70.0, away));
+      for (int k = 0; k < WATERS; k++) {
+        // Dark first, mud over everything, in steps with dots between them.
+        int kind = k == 0 ? 3 : k == 1 ? 2 : k == 2 ? 0 : 1;
+        float much = floor(waters[kind] * 4.0 + edged(dot_)) / 4.0;
+        c = mix(c, WATER[kind * DEPTHS + depth], much);
+      }
     }
     // The ice's edge is laid round the pole, as on the ball of the Earth.
     float lon = uv.x * 6.28318;
