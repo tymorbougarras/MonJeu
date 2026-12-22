@@ -281,6 +281,15 @@ describe("SoundEffectController", () => {
       expect(drain()).toEqual([]);
     });
 
+    it("is finished however little time it took", () => {
+      const city = appears(UnitType.City, { building: true });
+      drain();
+      for (let i = 0; i < 18; i++) step();
+      city.building = false;
+      step([city]);
+      expect(drain()).toEqual(["build/town"]);
+    });
+
     it("sets a city's houses down one by one", () => {
       const city = old(UnitType.City, { building: true });
       city.building = false;

@@ -593,6 +593,11 @@ export class SoundEffectController implements Controller {
       }
       return;
     }
+    // A city only takes two seconds.
+    if (mine && was.building && !now.building && this.due("done")) {
+      const town = now.type === UnitType.City;
+      this.heard(town ? "build/town" : "build/done", tile, { least: 0.4 });
+    }
     // What a new one does first is part of being built.
     if (this.game.ticks() - unit.createdAt() < NEW_TICKS) return;
     if (was.up !== now.up) {
@@ -603,10 +608,6 @@ export class SoundEffectController implements Controller {
       }
     }
     if (!mine) return;
-    if (was.building && !now.building && this.due("done")) {
-      const town = now.type === UnitType.City;
-      this.heard(town ? "build/town" : "build/done", tile, { least: 0.4 });
-    }
     if (now.level > was.level && this.due("upgrade")) {
       const town = now.type === UnitType.City;
       this.heard(town ? "build/town-grows" : "build/upgrade", tile, {
