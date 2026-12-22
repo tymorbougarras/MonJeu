@@ -47,6 +47,8 @@ const iconAtlasUrl = assetUrl("atlases/icon-atlas.png");
 // State: a kind of ring and how much of it is lit (StructureRings.ts).
 const FLOATS_PER_INSTANCE = 7;
 const BYTES_PER_INSTANCE = FLOATS_PER_INSTANCE * 4;
+/** Ticks between two looks at a building whose ring is still. */
+const LOOKS_EVERY = 3;
 
 // ---------------------------------------------------------------------------
 // StructurePass
@@ -273,14 +275,10 @@ export class StructurePass {
     this.hoverOwner = ownerID;
   }
 
-  /** Whether some token's ring moves each tick. */
-  ringsMove = false;
-  /** Whether some building is switched off. */
-  outage = false;
+  /** Which building each place in the buffer holds. */
+  private ids: number[] = [];
 
   updateStructures(units: Map<number, UnitState>, tick = 0): void {
-    this.ringsMove = this.outage = false;
-
     // The least important first, so that nothing hides a city.
     const starts = new Uint32Array(ATLAS_COLS + 1);
     for (const unit of units.values()) {
@@ -296,49 +294,83 @@ export class StructurePass {
       const atlasIdx = this.typeToAtlasCol.get(unit.unitType);
       if (atlasIdx === undefined) continue;
 
-      const off = starts[WEIGHTS[atlasIdx]]++ * FLOATS_PER_INSTANCE;
+      const slot = starts[WEIGHTS[atlasIdx]]++;
+      this.ids[slot] = unit.id;
+      const off = slot * FLOATS_PER_INSTANCE;
       const x = unit.pos % this.mapW;
       const y = (unit.pos - x) / this.mapW;
 
       this.instanceBuf.float32[off + 0] = x;
       this.instanceBuf.float32[off + 1] = y;
-      // SovNation: a captured structure keeps its old owner's colour while
-      // it converts, with a gold ring filling as it does (2 + progress in
-      // the deletion slot).
-      const start = unit.conversionStart ?? null;
-      const end = unit.conversionEnd ?? null;
-      const converting =
-        start !== null && end !== null && end > start && tick < end;
-      const ring = ringOf(unit, tick, this.config);
-      if (converting || ring !== Ring.None) this.ringsMove = true;
-      if (Math.floor(ring) === Ring.Outage) this.outage = true;
-      this.instanceBuf.float32[off + 2] =
-        converting && unit.lastOwnerID !== null
-          ? unit.lastOwnerID
-          : unit.ownerID;
-      this.instanceBuf.float32[off + 3] = ring;
+      this.dress(unit, off, tick);
       this.instanceBuf.float32[off + 4] = atlasIdx;
-      this.instanceBuf.float32[off + 5] = converting
-        ? 2 + Math.min(0.999, Math.max(0, (tick - start) / (end - start)))
-        : unit.markedForDeletion !== false
-          ? 1
-          : 0;
       this.instanceBuf.float32[off + 6] = unit.level;
     }
 
     this.instanceCount = count;
+    this.send(0, count - 1);
+  }
 
-    if (count > 0) {
-      const gl = this.gl;
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.instanceBuf.buffer);
-      gl.bufferSubData(
-        gl.ARRAY_BUFFER,
-        0,
-        this.instanceBuf.float32,
-        0,
-        count * FLOATS_PER_INSTANCE,
-      );
+  /**
+   * Once a tick: rings turn, start and end between two updates, and nothing
+   * else tells. True when a building was switched off or on again.
+   */
+  turnRings(units: ReadonlyMap<number, UnitState>, tick: number): boolean {
+    const d = this.instanceBuf.float32;
+    let from = Infinity;
+    let to = -1;
+    let switched = false;
+    for (let slot = 0; slot < this.instanceCount; slot++) {
+      const off = slot * FLOATS_PER_INSTANCE;
+      const was = d[off + 3];
+      const idle = was === Ring.None && d[off + 5] < 2;
+      if (idle && (slot + tick) % LOOKS_EVERY !== 0) continue;
+      const unit = units.get(this.ids[slot]);
+      if (unit === undefined || !this.dress(unit, off, tick)) continue;
+      from = Math.min(from, slot);
+      to = slot;
+      const out = Math.floor(d[off + 3]) === Ring.Outage;
+      if (out !== (Math.floor(was) === Ring.Outage)) switched = true;
     }
+    this.send(from, to);
+    return switched;
+  }
+
+  /** Writes what of a building changes by itself; false when nothing did. */
+  private dress(unit: UnitState, off: number, tick: number): boolean {
+    const d = this.instanceBuf.float32;
+    const [owner, ring, mark] = [d[off + 2], d[off + 3], d[off + 5]];
+    // SovNation: a captured structure keeps its old owner's colour while
+    // it converts, with a gold ring filling as it does (2 + progress in
+    // the deletion slot).
+    const start = unit.conversionStart ?? null;
+    const end = unit.conversionEnd ?? null;
+    const converting =
+      start !== null && end !== null && end > start && tick < end;
+    d[off + 2] =
+      converting && unit.lastOwnerID !== null ? unit.lastOwnerID : unit.ownerID;
+    d[off + 3] = ringOf(unit, tick, this.config);
+    d[off + 5] = converting
+      ? 2 + Math.min(0.999, Math.max(0, (tick - start) / (end - start)))
+      : unit.markedForDeletion !== false
+        ? 1
+        : 0;
+    return d[off + 2] !== owner || d[off + 3] !== ring || d[off + 5] !== mark;
+  }
+
+  /** Sends these places of the buffer, both ends included. */
+  private send(from: number, to: number): void {
+    if (to < from) return;
+    const { gl } = this;
+    const first = from * FLOATS_PER_INSTANCE;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.instanceBuf.buffer);
+    gl.bufferSubData(
+      gl.ARRAY_BUFFER,
+      first * 4,
+      this.instanceBuf.float32,
+      first,
+      (to - from + 1) * FLOATS_PER_INSTANCE,
+    );
   }
 
   updateGhostPreview(data: GhostPreviewData | null): void {

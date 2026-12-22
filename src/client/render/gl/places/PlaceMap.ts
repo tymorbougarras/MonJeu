@@ -55,6 +55,8 @@ const AGAIN = 12;
 /** A view that stays still is looked over again after this, seconds. */
 const LOOK_AGAIN = 0.25;
 const CITY = "City";
+/** What roads and power lines run between. */
+const LINKED: ReadonlySet<string> = new Set([CITY, "Factory"]);
 
 export interface Square {
   things: Thing[];
@@ -143,6 +145,7 @@ export class PlaceMap implements Stage, Wilderness {
     const now = this.synced ? this.now() : LONG_AGO;
     const cities: Site[] = [];
     let fresh = false;
+    let linked = false;
     for (const [id, site] of sites) {
       const known = this.known.get(id);
       if (known === undefined) {
@@ -156,12 +159,14 @@ export class PlaceMap implements Stage, Wilderness {
         });
         this.wants(site);
         fresh = true;
+        linked ||= LINKED.has(site.type);
         if (site.type === CITY) cities.push(site);
         continue;
       }
       const was = known.site;
       if (was === site) continue;
       known.site = site;
+      linked ||= LINKED.has(site.type);
       if (was.off !== site.off) this.light(known);
       if (
         was.level === site.level &&
@@ -178,6 +183,7 @@ export class PlaceMap implements Stage, Wilderness {
     if (this.known.size !== sites.size) {
       for (const [id, known] of this.known) {
         if (sites.has(id)) continue;
+        linked ||= LINKED.has(known.site.type);
         if (known.site.type === CITY) cities.push(known.site);
         this.fall(known, now);
         this.known.delete(id);
@@ -199,9 +205,15 @@ export class PlaceMap implements Stage, Wilderness {
         this.wants(k.site);
       }
     }
+    const first = !this.synced;
     this.synced = true;
     // Whoever builds sees the works begin at once.
     if (fresh) this.lookAt = -Infinity;
+    if (first || linked) this.link(sites);
+  }
+
+  /** The towns and the factories, for the roads and the lines. */
+  private link(sites: Map<number, Site>): void {
     this.towns.clear();
     for (const site of sites.values()) {
       if (site.type !== CITY) continue;
@@ -378,17 +390,23 @@ export class PlaceMap implements Stage, Wilderness {
   }
 
   townNear(x: number, y: number, owner: number, within: number): boolean {
+    for (const t of this.townsAround(x, y, within)) {
+      if (t.owner !== owner) continue;
+      if (Math.hypot(t.x - x, t.y - y) < within) return true;
+    }
+    return false;
+  }
+
+  /** The cities of the squares that lie `within` tiles; some are farther. */
+  private *townsAround(x: number, y: number, within: number): Generator<Site> {
     const x1 = Math.floor((x + within) / SQUARE);
     const y1 = Math.floor((y + within) / SQUARE);
     for (let j = Math.floor((y - within) / SQUARE); j <= y1; j++) {
       for (let i = Math.floor((x - within) / SQUARE); i <= x1; i++) {
-        for (const t of this.towns.get(j * this.wide + i) ?? []) {
-          if (t.owner !== owner) continue;
-          if (Math.hypot(t.x - x, t.y - y) < within) return true;
-        }
+        const key = j * this.wide + i;
+        for (const t of this.towns.get(key) ?? []) yield t;
       }
     }
-    return false;
   }
 
   /** Whoever builds takes the ground of the wild. */
@@ -606,9 +624,9 @@ export class PlaceMap implements Stage, Wilderness {
     let first = true;
     let pride = true;
     const style = this.land.styleAt(site.x, site.y);
-    for (const k of this.known.values()) {
-      const other = k.site;
-      if (other.type !== CITY || other === site) continue;
+    for (const other of this.townsAround(site.x, site.y, PRIDE)) {
+      const k = this.known.get(other.id);
+      if (k === undefined || other.id === site.id) continue;
       const d = Math.hypot(other.x - site.x, other.y - site.y);
       if (d < PRIDE && k.pride !== "" && known.pride === "") {
         pride &&= this.land.styleAt(other.x, other.y) !== style;

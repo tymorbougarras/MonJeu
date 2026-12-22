@@ -81,6 +81,8 @@ const WARMS = 0.22;
  *  as much as in all of them: 1 - (1 - WARMS)^4. */
 const UNSEEN_EVERY = 4;
 const WARMS_UNSEEN = 0.63;
+/** FORGETS^4. */
+const FORGETS_UNSEEN = 0.547;
 /** Both sides this many times denser than usual fight as hard as it gets. */
 const FULL = 3;
 /** What is left of a fight when the attacked country doesn't hit back. */
@@ -198,23 +200,20 @@ export class FrontLines {
     this.ticks++;
     const wars = new Map<number, Stretch[]>();
     for (const [key, s] of this.stretches) {
-      s.pace *= FORGETS;
-      s.back *= FORGETS;
       s.still++;
       s.hottest = false;
-      const attacked = this.fought(s);
-      if (s.still > (attacked ? HELD : OVER)) {
-        this.stretches.delete(key);
-        continue;
-      }
-      // The line may have moved on without this square.
-      if (s.still > 10 && (this.ticks + key) % 6 === 0 && !this.settle(s)) {
-        this.stretches.delete(key);
-        continue;
-      }
-      if (seen(s.x, s.y)) this.judge(s, WARMS);
-      else if ((this.ticks + key) % UNSEEN_EVERY === 0) {
-        this.judge(s, WARMS_UNSEEN);
+      const near = seen(s.x, s.y);
+      if (near || (this.ticks + key) % UNSEEN_EVERY === 0) {
+        s.pace *= near ? FORGETS : FORGETS_UNSEEN;
+        s.back *= near ? FORGETS : FORGETS_UNSEEN;
+        // The line may have moved on without this square.
+        const check = s.still > 10 && (this.ticks + key) % 6 < (near ? 1 : 2);
+        const over = s.still > (this.fought(s) ? HELD : OVER);
+        if (over || (check && !this.settle(s))) {
+          this.stretches.delete(key);
+          continue;
+        }
+        this.judge(s, near ? WARMS : WARMS_UNSEEN);
       }
       if (s.loser === 0) continue;
       const war =
