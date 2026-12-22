@@ -143,15 +143,16 @@ ICONS: dict[str, Geo] = {}
 WIDEST = 46.0  # no drawing is larger: one unit of air on each side
 
 
-def icon(name: str, lean: tuple[float, float] = (0, 0), centre: bool = True):
-    """Registers a drawing under its name, centred in its square."""
+def icon(name: str, lean: tuple[float, float] = (0, 0), kept: bool = False):
+    """Registers a drawing under its name, centred in its square. A `kept`
+    one is as it was drawn first: moved, never resized."""
 
     def add(draw):
         shape = draw()
-        if centre:
+        if not kept:
             x0, y0, x1, y1 = shape.bounds
             shape = zoom(shape, min(1, WIDEST / max(x1 - x0, y1 - y0)))
-            shape = move(shape, *shift_to_centre(shape, lean))
+        shape = move(shape, *shift_to_centre(shape, lean))
         ICONS[name] = shape
         return draw
 
@@ -563,8 +564,8 @@ def _():
     return zoom(turn(join(head, handle), 45), 0.98)
 
 
-# ---- kept: the Influence, the bridge and the EMP missile were drawn on 22 Dec --------
-@icon("inf-mercenaries", centre=False)
+# ---- kept as drawn: the Influence (the model of the family), the bridge, the EMP missile --
+@icon("inf-mercenaries", kept=True)
 def _():
     # A soldier without a flag, and what he is paid.
     man = join(
@@ -575,7 +576,7 @@ def _():
     return join(man - circ(37, 36, 13), coin)
 
 
-@icon("inf-embargo", centre=False)
+@icon("inf-embargo", kept=True)
 def _():
     # A cargo ship behind a bar.
     ship = join(
@@ -586,7 +587,7 @@ def _():
     return join(ship - line("M5 5 L43 43", 11), line("M5 5 L43 43", 5.6))
 
 
-@icon("inf-guerrilla", centre=False)
+@icon("inf-guerrilla", kept=True)
 def _():
     # A bottle with a burning rag.
     bottle = path("M20 19 H28 V24 C28 26 33 27 33 32 V43 A3 3 0 0 1 30 46 H18 A3 3 0 0 1 15 43 V32 C15 27 20 26 20 24 Z")
@@ -596,7 +597,7 @@ def _():
     return join(turn(bottle, 24, 24, 28), fire)
 
 
-@icon("inf-mobilization", centre=False)
+@icon("inf-mobilization", kept=True)
 def _():
     # Everybody under arms: rank upon rank.
     behind = join(
@@ -618,14 +619,14 @@ def _():
     return join(behind - gap, front)
 
 
-@icon("inf-bounty", centre=False)
+@icon("inf-bounty", kept=True)
 def _():
     # A price on somebody: a coin in the sights.
     sights = join(line_ring(24, 24, 17.4, 4.4), rr(21.6, 0, 4.8, 12, 2), rr(21.6, 36, 4.8, 12, 2), rr(0, 21.6, 12, 4.8, 2), rr(36, 21.6, 12, 4.8, 2))
     return join(sights - circ(24, 24, 12.6), circ(24, 24, 10) - rr(22.6, 17.6, 2.8, 12.8, 1.3))
 
 
-@icon("inf-cyberattack", centre=False)
+@icon("inf-cyberattack", kept=True)
 def _():
     # A screen that is somebody else's now.
     screen = join(rr(1, 4, 46, 32, 4), rr(19, 35, 10, 6), rr(12, 40, 24, 5, 2.4))
@@ -634,7 +635,7 @@ def _():
     return join(screen - skull, face)
 
 
-@icon("cat-influence", centre=False)
+@icon("cat-influence", kept=True)
 def _():
     # The hand nobody sees: a cross, its strings, and who dances under it.
     cross = turn(join(rr(3, 4, 42, 6.4, 3.2), rr(20.4, 0, 7.2, 14, 3)), -9, 24, 7)
@@ -648,7 +649,7 @@ def _():
     )
 
 
-@icon("military-bridge", centre=False)
+@icon("military-bridge", kept=True)
 def _():
     # A steel span on its two piers, the water under it.
     return join(
@@ -660,7 +661,7 @@ def _():
     )
 
 
-@icon("emp-missile", centre=False)
+@icon("emp-missile", kept=True)
 def _():
     # A slim missile and the lightning it carries.
     rocket = join(
