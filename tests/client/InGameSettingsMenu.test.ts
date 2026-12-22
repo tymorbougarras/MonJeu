@@ -21,6 +21,8 @@ import { PauseGameIntentEvent } from "../../src/client/Transport";
 import type { UserSettingModal } from "../../src/client/UserSettingModal";
 import { UserSettings } from "../../src/client/UserSettings";
 import { applyReducedMotion } from "../../src/client/utilities/ReducedMotion";
+import * as Utils from "../../src/client/Utils";
+import type { GameView } from "../../src/client/view";
 
 type TestMenu = SettingsModal & { updateComplete: Promise<unknown> };
 type TestSettings = UserSettingModal & {
@@ -334,6 +336,42 @@ describe("in-game menu opens the shared settings modal", () => {
     expect(views).toEqual([true, false]);
     expect(terrain().getAttribute("aria-checked")).toBe("false");
   });
+
+  it.each([true, false])(
+    "asks before leaving while my country lives (alive: %s)",
+    async (alive) => {
+      const leave = vi.spyOn(Utils, "exitGame").mockImplementation(() => {});
+      const solo = { gameType: "Singleplayer", gameMode: "Free For All" };
+      menu.game = {
+        config: () => ({ gameConfig: () => solo, isReplay: () => false }),
+        myPlayer: () => ({ isAlive: () => alive }),
+      } as unknown as GameView;
+      await openMenu();
+      const exit = menu
+        .querySelector('of-icon[name="exit"]')!
+        .closest("button")!;
+      exit.click();
+      await settle();
+      const question = document.querySelector("confirm-dialog");
+      if (!alive) {
+        expect(question).toBeNull();
+        expect(leave).toHaveBeenCalledTimes(1);
+        return;
+      }
+      expect(question).not.toBeNull();
+      expect(leave).not.toHaveBeenCalled();
+      question!.dispatchEvent(new CustomEvent("cancel"));
+      await settle();
+      expect(leave).not.toHaveBeenCalled();
+
+      exit.click();
+      document
+        .querySelector("confirm-dialog")!
+        .dispatchEvent(new CustomEvent("confirm"));
+      await settle();
+      expect(leave).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("is a dialog named by its title", async () => {
     await openMenu();

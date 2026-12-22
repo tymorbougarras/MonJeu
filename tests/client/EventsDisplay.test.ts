@@ -12,6 +12,10 @@ import {
   UnitIncomingUpdate,
 } from "@sovnation/engine-api/game/GameUpdates";
 import { PEACE_TICKS } from "@sovnation/engine-lib/game/Balance";
+import {
+  WorldEventKind,
+  WorldEventPhase,
+} from "@sovnation/engine-lib/game/WorldEvents";
 import { EventBus } from "@sovnation/shared/EventBus";
 import en from "../../resources/lang/en.json";
 import fr from "../../resources/lang/fr.json";
@@ -938,6 +942,46 @@ describe("events-display", () => {
       players.get(ME)!.isAlive = () => true;
       await advanceTo(82);
       expect(leaving()).toEqual([]);
+    });
+  });
+
+  describe("once my country has fallen", () => {
+    const quake = (id: number, phase: WorldEventPhase) => ({
+      type: GameUpdateType.WorldEvent,
+      id,
+      kind: WorldEventKind.Earthquake,
+      region: 0,
+      tile: 500,
+      radius: 10,
+      phase,
+      startAt: 0,
+      endAt: 100,
+    });
+
+    it("keeps the news of the world, and nothing that was for my country", async () => {
+      attackRequest("asked", 0);
+      await advanceTo(1);
+      expect(rows()).toHaveLength(1);
+
+      players.get(ME)!.isAlive = () => false;
+      updates = {
+        [GameUpdateType.WorldEvent]: [quake(1, WorldEventPhase.Warning)],
+        [GameUpdateType.TargetPlayer]: [
+          {
+            type: GameUpdateType.TargetPlayer,
+            playerID: ENEMY,
+            targetID: ME,
+          },
+        ],
+      };
+      await advanceTo(2);
+      expect(rows()).toHaveLength(1);
+      expect(rows()[0].textContent).toContain("world_event.earthquake.warning");
+
+      // It goes in its time, like any other line, and nothing is left.
+      updates = null;
+      await advanceTo(90);
+      expect(rows()).toEqual([]);
     });
   });
 

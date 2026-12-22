@@ -109,7 +109,11 @@ import "./LangSelector";
 import { LangSelector } from "./LangSelector";
 import { initLayout } from "./Layout";
 import { loadModal, prefetchModals, whenModalLoaded } from "./LazyModals";
-import { leaveWarningArmed } from "./LeaveWarning";
+import {
+  leaveQuestionKey,
+  leaveWarningArmed,
+  saveBeforeLeaving,
+} from "./LeaveWarning";
 import {
   SendKickPlayerIntentEvent,
   SendToggleGameStartTimer,
@@ -238,6 +242,8 @@ import "./sovnation/SovNav";
 import { installDeskSounds } from "./sound/DeskSounds";
 import { startDaShell } from "./sovnation/DaShell";
 import { installUiFx } from "./sovnation/fx/UiFx";
+import { SOV_ACCOUNTS } from "./sovnation/SovFeatures";
+import { isSwitchedOffHash, SWITCHED_OFF_PAGES } from "./sovnation/SwitchedOff";
 import "./components/baseComponents/Button";
 import "./components/baseComponents/Modal";
 import "./styles.css";
@@ -625,6 +631,7 @@ class Client {
       tag: "inventory-modal",
       pageId: "page-inventory",
     });
+    for (const name of SWITCHED_OFF_PAGES) modalRouter.unregister(name);
 
     // Kick the server-list fetch off here, before anything below awaits the
     // network, so it overlaps with the rest of boot: by the time a player
@@ -1331,6 +1338,14 @@ class Client {
         this.leaveScenarioEditor();
         return;
       }
+      if (isSwitchedOffHash(window.location.hash)) {
+        history.replaceState(
+          null,
+          "",
+          window.location.pathname + window.location.search,
+        );
+        return;
+      }
       // Checked before the join modal is closed below: closing it resets
       // the URL, which would drop the hash before handleUrl reads it.
       const replayViewerID = parseReplayViewerHash(window.location.hash);
@@ -1376,11 +1391,11 @@ class Client {
       onJoinChanged();
     };
 
-    const leaveGame = () => {
-      void gamePortal.gameplayStop().then(() => {
-        // redirect to the home page
-        exitGame();
-      });
+    const leaveGame = async () => {
+      await saveBeforeLeaving();
+      await gamePortal.gameplayStop();
+      // redirect to the home page
+      exitGame();
     };
 
     const onPopState = () => {
@@ -1415,17 +1430,17 @@ class Client {
           // We can't block navigation on an async confirmation, so restore the
           // history entry immediately and only leave once the player confirms.
           history.pushState(null, "", this.currentUrl);
-          void showInGameConfirm(
-            translateText("help_modal.exit_confirmation"),
-          ).then((isConfirmed) => {
-            if (isConfirmed) leaveGame();
-          });
+          void showInGameConfirm(translateText(leaveQuestionKey())).then(
+            (isConfirmed) => {
+              if (isConfirmed) void leaveGame();
+            },
+          );
           return;
         }
 
         console.info("Player is not active, leave the game immediately");
 
-        leaveGame();
+        void leaveGame();
       } else {
         console.info("Game not active, handle hash update");
 
@@ -1723,6 +1738,10 @@ class Client {
     };
 
     const hash = window.location.hash;
+    if (isSwitchedOffHash(hash)) {
+      strip();
+      return;
+    }
 
     // Decode the hash first to handle encoded characters
     const decodedHash = decodeURIComponent(hash);
@@ -1922,7 +1941,7 @@ class Client {
     const requeueMode = consumeRequeueUrl(window.location, (url) =>
       history.replaceState(null, "", url),
     );
-    if (requeueMode !== null) {
+    if (requeueMode !== null && SOV_ACCOUNTS) {
       document.dispatchEvent(
         new CustomEvent("open-matchmaking", {
           detail: { mode: requeueMode },

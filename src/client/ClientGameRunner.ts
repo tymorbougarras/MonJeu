@@ -56,6 +56,7 @@ import { FramePacer } from "./FramePacer";
 import { GameHealth } from "./GameHealth";
 import { GameMetrics } from "./GameMetrics";
 import { GraphicsMonitor } from "./GraphicsMonitor";
+import { invasionTile, withFront } from "./hud/FrontTile";
 import { createRenderer, GameRenderer } from "./hud/GameRenderer";
 import {
   HUD_BUTTON_MAIN,
@@ -68,7 +69,14 @@ import { goldRateTracker } from "./hud/layers/lib/GoldRateTracker";
 import { OnboardingOverlay } from "./hud/layers/OnboardingOverlay";
 import { UnitDisplay } from "./hud/layers/UnitDisplay";
 import { OrderContext, placeOrder, refusalAction } from "./hud/MapOrders";
-import { attackRefusal, Refusal, showRefusal } from "./hud/Refusal";
+import {
+  attackRefusal,
+  boatsOutRefusal,
+  hasOtherPeople,
+  Refusal,
+  showRefusal,
+  upgradeRefusal,
+} from "./hud/Refusal";
 import { showInGameAlert } from "./InGameModal";
 import {
   ArmyHoldEvent,
@@ -89,6 +97,7 @@ import { rememberLobbyPublicGameType } from "./LobbyPublicGameType";
 import { rememberLobbyRoster } from "./LobbyRosterLevels";
 import { MapQualityControl } from "./MapQuality";
 import { pagePin } from "./PagePin";
+import { Platform } from "./Platform";
 import { groupTokenOf, loggableStartMessage } from "./PresenceGroup";
 import {
   applyGraphicsOverrides,
@@ -158,7 +167,7 @@ import {
   USER_SETTINGS_CHANGED_EVENT,
   UserSettings,
 } from "./UserSettings";
-import { createCanvas } from "./Utils";
+import { createCanvas, formatKeyForDisplay } from "./Utils";
 import { GameView, PlayerView } from "./view";
 import { WebGLFrameBuilder } from "./WebGLFrameBuilder";
 import { WorkerClient } from "./WorkerClient";
@@ -1358,8 +1367,8 @@ export class ClientGameRunner {
   // Once the game is on, the view goes to the player's country. After a tick
   // rather than on a turn: a resumed game opens paused, with no turn to come.
   private hasGoneToPlayer = false;
-  private goToMyCountryOnce(): void {
-    if (this.hasGoneToPlayer || this.gameView.inSpawnPhase()) return;
+  private goToMyCountryOnce(placed = !this.gameView.inSpawnPhase()): void {
+    if (this.hasGoneToPlayer || !placed) return;
     // The test panel puts the view back where it was (CheatPanel.arrive).
     if (this.lobby.cheatArrival?.camera) return;
     const me = this.gameView.myPlayer();
@@ -1595,7 +1604,8 @@ export class ClientGameRunner {
               return;
             }
 
-            this.eventBus.emit(new GoToPlayerEvent(myPlayer, 10));
+            // The game chose the place: no need to wait for the others.
+            this.goToMyCountryOnce(true);
           };
 
           goToPlayer();
@@ -1809,6 +1819,7 @@ export class ClientGameRunner {
       return;
     }
     if (this.gameView.inSpawnPhase()) {
+      this.refuseStart(tile);
       return;
     }
     if (this.myPlayer === null) {
@@ -1848,23 +1859,47 @@ export class ClientGameRunner {
       .actions(tile, [UnitType.TransportShip])
       .then((actions) => {
         if (actions.canAttack) {
-          this.eventBus.emit(
-            new SendAttackIntentEvent(
-              this.gameView.owner(tile).id(),
-              this.myPlayer!.troops() * this.renderer.uiState.attackRatio,
-              // SovNation: the attack opens on the side that was clicked.
-              tile,
-            ),
+          const owner = this.gameView.owner(tile);
+          withFront(
+            this.gameView,
+            this.myPlayer!,
+            owner.isPlayer() ? (owner as PlayerView) : null,
+            tile,
+            // SovNation: the attack opens on the side that was clicked.
+            (front) =>
+              this.eventBus.emit(
+                new SendAttackIntentEvent(
+                  owner.id(),
+                  this.myPlayer!.troops() * this.renderer.uiState.attackRatio,
+                  front,
+                ),
+              ),
           );
         } else if (this.canAutoBoat(actions.buildableUnits, tile)) {
           this.sendBoatAttackIntent(tile);
         } else {
-          this.refuseAttack(tile);
+          this.refuseAttack(
+            tile,
+            this.clickBoatRefusal(actions.buildableUnits, tile),
+          );
         }
       })
       .catch((error) => {
         console.warn("Failed to check boat attack actions:", error);
       });
+  }
+
+  /** Choosing a start: why nobody settles at `tile`. */
+  private refuseStart(tile: TileRef): void {
+    const config = this.gameView.config();
+    if (!this.clientID || config.isReplay() || config.isRandomSpawn()) return;
+    if (!this.gameView.isLand(tile)) {
+      showRefusal({ key: "start_sea" });
+      return;
+    }
+    const owner = this.gameView.owner(tile);
+    const me = this.gameView.playerByClientID(this.clientID);
+    if (owner.isPlayer() && owner !== me) showRefusal({ key: "start_taken" });
   }
 
   private autoUpgradeEvent(event: AutoUpgradeEvent) {
@@ -1927,6 +1962,7 @@ export class ClientGameRunner {
         }
 
         if (upgradeUnits.length === 0) {
+          this.refuseUpgrade(clickedTile, actions.buildableUnits);
           return;
         }
 
@@ -1960,6 +1996,7 @@ export class ClientGameRunner {
               if (dist <= bestUpgrade.distance) {
                 // An unaffordable building of type bu.type is at least as close
                 // as bestUpgrade — player clicked on it, not on bestUpgrade.
+                this.refuseUpgrade(clickedTile, actions.buildableUnits);
                 return;
               }
             }
@@ -1976,6 +2013,25 @@ export class ClientGameRunner {
       .catch((error) => {
         console.warn("Failed to check structure upgrade actions:", error);
       });
+  }
+
+  /** Says why the building clicked gets no level more. */
+  private refuseUpgrade(tile: TileRef, buildables: BuildableUnit[]): void {
+    const me = this.me();
+    if (me === null) return;
+    const reach = this.gameView.config().structureMinDist();
+    const building = findClosestBy(
+      this.gameView
+        .nearbyUnits(tile, reach, Structures.types, undefined, true)
+        .filter(({ unit }) => unit.owner() === me),
+      ({ distSquared }) => distSquared,
+    )?.unit;
+    const sale = buildables.find((b) => b.type === building?.type());
+    const refusal =
+      building === undefined
+        ? null
+        : upgradeRefusal(this.gameView, me, building, sale?.cost ?? 0n);
+    showRefusal(refusal ?? { key: "upgrade_where" });
   }
 
   private doBoatAttackUnderCursor(e: DoBoatAttackEvent): void {
@@ -1997,7 +2053,12 @@ export class ClientGameRunner {
         if (this.canBoatAttack(buildables) !== false) {
           this.sendBoatAttackIntent(tile);
         } else {
-          this.refuseAttack(tile, { key: "no_boat" });
+          this.refuseAttack(
+            tile,
+            boatsOutRefusal(this.myPlayer!) ?? {
+              key: "no_boat",
+            },
+          );
         }
       })
       .catch((error) => {
@@ -2146,7 +2207,10 @@ export class ClientGameRunner {
       return t !== PlayerType.Bot;
     });
 
-    if (incomingAttacks.length === 0) return;
+    if (incomingAttacks.length === 0) {
+      showRefusal({ key: "no_attacker" });
+      return;
+    }
 
     const mostRecentAttack = incomingAttacks[incomingAttacks.length - 1];
 
@@ -2159,7 +2223,11 @@ export class ClientGameRunner {
       mostRecentAttack.troops,
       this.renderer.uiState.attackRatio * this.myPlayer.troops(),
     );
-    this.eventBus.emit(new SendAttackIntentEvent(attacker.id(), counterTroops));
+    void invasionTile(this.gameView, mostRecentAttack).then((front) =>
+      this.eventBus.emit(
+        new SendAttackIntentEvent(attacker.id(), counterTroops, front),
+      ),
+    );
   }
 
   private doRequestAllianceUnderCursor(e: DoRequestAllianceEvent): void {
@@ -2179,6 +2247,10 @@ export class ClientGameRunner {
     if (!tileOwner.isPlayer()) return;
     if (e.playerID !== undefined && tileOwner.id() !== e.playerID) return;
     const recipient = tileOwner as PlayerView;
+    if (recipient !== myPlayer && recipient.type() !== PlayerType.Human) {
+      showRefusal({ key: "ai_not_a_player" });
+      return;
+    }
 
     myPlayer
       .actions(tile)
@@ -2213,6 +2285,10 @@ export class ClientGameRunner {
     if (!tileOwner.isPlayer()) return;
     if (e.playerID !== undefined && tileOwner.id() !== e.playerID) return;
     const recipient = tileOwner as PlayerView;
+    if (recipient !== myPlayer && recipient.type() !== PlayerType.Human) {
+      showRefusal({ key: "ai_not_a_player" });
+      return;
+    }
 
     myPlayer
       .actions(tile)
@@ -2243,6 +2319,10 @@ export class ClientGameRunner {
     if (!tileOwner.isPlayer()) return;
     if (e.playerID !== undefined && tileOwner.id() !== e.playerID) return;
     const target = tileOwner as PlayerView;
+    if (!hasOtherPeople(this.gameView)) {
+      showRefusal({ key: "target_alone" });
+      return;
+    }
 
     this.myPlayer
       .actions(tile)
@@ -2269,6 +2349,10 @@ export class ClientGameRunner {
       return null;
     }
     if (this.gameView.inSpawnPhase()) {
+      return null;
+    }
+    // From space no key gives an order either (see inputEvent).
+    if (this.renderer.transformHandler.onGlobe()) {
       return null;
     }
     const cell = this.renderer.transformHandler.screenToWorldCoordinates(
@@ -2311,6 +2395,25 @@ export class ClientGameRunner {
       shown,
       shown && refusalAction(this.orderContext(me), shown, tile),
     );
+  }
+
+  /** What keeps a click overseas from sending a boat, when it is no border. */
+  private clickBoatRefusal(
+    buildables: BuildableUnit[],
+    tile: TileRef,
+  ): Refusal | undefined {
+    const me = this.myPlayer;
+    if (me === null || !this.gameView.isLand(tile)) return undefined;
+    if (this.gameView.owner(tile) === me) return undefined;
+    // Past the reach of a click (canAutoBoat): the key still sends one.
+    if (this.canBoatAttack(buildables) !== false) {
+      const code = new UserSettings().keybinds(Platform.isMac).boatAttack;
+      const key = Platform.hasKeyboard ? formatKeyForDisplay(code) : "";
+      return key === ""
+        ? { key: "click_far_wheel" }
+        : { key: "click_far", params: { key } };
+    }
+    return boatsOutRefusal(me) ?? undefined;
   }
 
   private orderContext(me: PlayerView): OrderContext {
@@ -2420,7 +2523,7 @@ function showErrorModal(
           ${
             showDiscord
               ? html`<p class="m-0 text-sm text-white/70">
-                  ${translateText("error_modal.paste_discord")}
+                  ${translateText("error_modal.send_report")}
                 </p>`
               : ""
           }

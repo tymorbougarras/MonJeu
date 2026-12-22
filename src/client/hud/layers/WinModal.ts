@@ -120,9 +120,10 @@ import {
 import { FrameCountryEvent } from "../../TransformHandler";
 import { SendWinnerEvent } from "../../Transport";
 import { UserSettings } from "../../UserSettings";
-import { shareGame } from "../../utilities/ShareGame";
+import { isShareable, shareGame } from "../../utilities/ShareGame";
 import { GameView, PlayerView } from "../../view";
 import { endScreenStats, type EndScreenStats } from "../EndScreenStats";
+import { armyKeys } from "../HudKeys";
 import { HUD_BUTTON_MAIN, HUD_BUTTON_QUIET } from "../HudModal";
 import type { EndCardClan, EndCardMode } from "./EndCardSection";
 import {
@@ -498,7 +499,7 @@ export class WinModal extends LitElement implements Controller {
                 : null
             }
             ${
-              this.game?.resumedFromSave?.()
+              this.game?.resumedFromSave?.() || !isShareable(this.game)
                 ? null
                 : html`<button
                     type="button"
@@ -720,9 +721,9 @@ export class WinModal extends LitElement implements Controller {
     if (!died) tips.push({ key: "win_modal.tip_leader" });
     // A game without the opening truce has no word about it.
     if (died && config.hasExtendedSpawnImmunity?.() === true) {
-      const truceEnd =
-        (config.numSpawnPhaseTurns() + config.spawnImmunityDuration()) / 10;
-      if (this.game.ticks() / 10 - truceEnd < 120) {
+      const sinceTruce =
+        this.game.ticksSinceStart() - config.spawnImmunityDuration();
+      if (sinceTruce < 120 * 10) {
         tips.push({ key: "win_modal.tip_truce" });
       }
     }
@@ -740,7 +741,7 @@ export class WinModal extends LitElement implements Controller {
     } else if (this.lastAlive.cities === 0) {
       tips.push({ key: "win_modal.tip_city" });
     }
-    tips.push({ key: "win_modal.tip_army" });
+    tips.push({ key: "win_modal.tip_army", params: armyKeys() });
     if (tips.length < 3) tips.push({ key: "win_modal.tip_moods" });
     return { tips: tips.slice(0, 3) };
   }

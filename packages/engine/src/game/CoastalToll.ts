@@ -118,14 +118,14 @@ export function surveyTollWaters(game: Game): TollWaters {
     const tile = battery.tile();
     const range = coastalBatteryRange(battery.level());
     const owner = battery.owner();
-    const found = known?.byBattery.get(battery);
+    const inPlace = known?.zones[zones.length];
+    const found =
+      inPlace?.battery === battery ? inPlace : known?.byBattery.get(battery);
     const before =
       found !== undefined && found.tile === tile && found.range === range
         ? found
         : undefined;
-    if (known !== undefined && before !== known.zones[zones.length]) {
-      moved = true;
-    }
+    if (known !== undefined && before !== inPlace) moved = true;
     if (
       before !== undefined &&
       before.owner === owner &&

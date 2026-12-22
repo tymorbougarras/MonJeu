@@ -1,6 +1,7 @@
 import { html, LitElement } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import {
+  applyGraphicsPreset,
   BUILTIN_PRESETS,
   migrateLegacyGraphicsSettings,
   stableStringify,
@@ -106,7 +107,7 @@ export class GraphicsPresetSelector extends LitElement {
       // only used the main-menu selector.
       migrateLegacyGraphicsSettings(this.userSettings);
       this.lastSelected = value;
-      this.userSettings.setGraphicsOverrides(overrides);
+      applyGraphicsPreset(this.userSettings, overrides);
     }
   }
 
