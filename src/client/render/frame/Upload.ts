@@ -3,12 +3,14 @@ import type {
   BonusEvent,
   ConquestFx,
   DeadUnitFx,
+  EliminationFx,
   FrameData,
   NameEntry,
   NukeTelegraphData,
   PlayerState,
   PlayerStatusData,
   UnitState,
+  VictoryFx,
 } from "../types";
 import type { SpiralRibbon } from "./SpiralTrails";
 
@@ -43,6 +45,10 @@ export interface FrameUploadTarget {
   applyDeadUnits(deadUnits: DeadUnitFx[]): void;
   applyConquestEvents(events: ConquestFx[]): void;
   applyBonusEvents(events: BonusEvent[]): void;
+  applyGreatMoments(
+    eliminations: readonly EliminationFx[],
+    victories: readonly VictoryFx[],
+  ): void;
   updateAttackRings(rings: AttackRingInput[]): void;
   updateNukeTelegraphs(data: NukeTelegraphData[]): void;
   updateNames(
@@ -115,6 +121,10 @@ export function uploadFrameData(
   }
   if (frame.events.bonusEvents.length > 0) {
     view.applyBonusEvents(frame.events.bonusEvents);
+  }
+  const { eliminations, victories } = frame.events;
+  if (eliminations.length > 0 || victories.length > 0) {
+    view.applyGreatMoments(eliminations, victories);
   }
 
   // --- Attack rings + nuke telegraphs ---

@@ -1,7 +1,7 @@
 /**
  * FxShockwavePass — instanced procedural ring quads.
  *
- * Spawned alongside sprite FX for nuke and SAM interception events.
+ * A player's own nuke explosion (cosmetics), over the game's.
  * Uses an SDF circle rendered in a unit quad, no texture required.
  */
 
@@ -23,16 +23,13 @@ import shockwaveVertSrc from "../../shaders/fx/shockwave.vert.glsl?raw";
 
 type RGB = readonly [number, number, number];
 
-// SAM interception keeps the classic white ring (color fields go unused there).
-const WHITE: RGB = [1, 1, 1];
-
 interface ActiveShockwave {
   x: number;
   y: number;
   startMs: number;
   durationMs: number;
   maxRadius: number;
-  style: number; // 0 = classic ring (SAM + no-cosmetic nuke), 1 = EMP, 2 = sparkles, 3 = embers
+  style: number; // 0 = classic ring (no-cosmetic nuke), 1 = EMP, 2 = sparkles, 3 = embers
   colors: readonly RGB[]; // 1..MAX_NUKE_EXPLOSION_COLORS palette, never empty
   speed: number; // crackle-animation multiplier (effect pace vs the default)
   transitionSpeed: number; // palette step rate (colors/s); 0 = static, <0 = reverse
@@ -230,23 +227,6 @@ export class FxShockwavePass {
       // World tiles; the classic ring reads its width from uRingWidth instead.
       thickness: params ? (params.thickness ?? 4.0) : 0,
       cell,
-    });
-  }
-
-  pushSAMShockwave(x: number, y: number): void {
-    const fx = this.settings.fx;
-    this.active.push({
-      x,
-      y,
-      startMs: this.timeFn(),
-      durationMs: fx.samShockwaveDurationMs,
-      maxRadius: fx.samShockwaveRadius,
-      style: 0, // SAM interception keeps the classic ring
-      colors: [WHITE],
-      speed: 1,
-      transitionSpeed: 0,
-      thickness: 0, // classic style uses uRingWidth
-      cell: 0,
     });
   }
 

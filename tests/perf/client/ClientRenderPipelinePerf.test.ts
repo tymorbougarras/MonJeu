@@ -1038,7 +1038,7 @@ function populateShockwaves(pass: FxShockwavePassType, count: number): void {
         maxRadius: 60,
       });
     } else {
-      pass.pushSAMShockwave(300 + i * 2, 400 + i * 2);
+      pass.pushNukeShockwave(300 + i * 2, 400 + i * 2, 40);
     }
   }
 }
@@ -1077,7 +1077,7 @@ export function runFxShockwavePassSuite(
       "Continuous Spawn/Prune Shockwave Churn",
       "shockwave",
       () => {
-        pass.pushSAMShockwave(500, 500);
+        pass.pushNukeShockwave(500, 500, 40);
         pass.tick();
         pass.draw(camMatrix);
       },

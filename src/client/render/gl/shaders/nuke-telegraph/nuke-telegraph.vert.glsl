@@ -10,22 +10,22 @@ layout(location = 2) in float aRelation;
 
 uniform mat3 uCamera;
 
-out vec2 vLocal;              // [-1, +1] local coords
+out vec2 vWorld;
+flat out vec2 vCenter;
 flat out float vInnerRadius;
 flat out float vOuterRadius;
 flat out float vRelation;
 
 void main() {
-  vLocal = aPos * 2.0 - 1.0;
   vInnerRadius = aInstance.z;
   vOuterRadius = aInstance.w;
   vRelation = aRelation;
+  vCenter = aInstance.xy + 0.5;
 
-  // Expand quad to cover outer circle bbox + padding
-  float r = aInstance.w + 2.0;
-  vec2 center = aInstance.xy + 0.5;
-  vec2 worldPos = center + vLocal * r;
+  // Room around the outer circle for the sight's marks, on any zoom.
+  float r = aInstance.w * 1.14 + 6.0;
+  vWorld = vCenter + (aPos * 2.0 - 1.0) * r;
 
-  vec3 clip = uCamera * vec3(worldPos, 1.0);
+  vec3 clip = uCamera * vec3(vWorld, 1.0);
   gl_Position = vec4(clip.xy, 0.0, 1.0);
 }

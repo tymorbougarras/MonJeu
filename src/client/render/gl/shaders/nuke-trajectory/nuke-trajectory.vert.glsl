@@ -6,12 +6,13 @@ layout(location = 0) in vec3 aVertex;
 
 uniform mat3 uCamera;
 uniform vec2 uP0, uP1, uP2, uP3;   // Bezier control points
-uniform float uPixelSize;           // world units per pixel
-uniform float uQuadHalfPx;          // half-width of quad in pixels
+uniform float uPixel;               // side of a drawn pixel, in tiles
 
 out float vT;          // curve parameter (0..1)
 out float vArcDist;    // cumulative arc distance (world units)
-out float vEdgeDist;   // -1..+1 across the line width
+out vec2 vWorld;
+out vec2 vCurve;       // the curve's point this one was pushed away from
+out vec2 vTangent;
 
 vec2 bezier(float t) {
   float T = 1.0 - t;
@@ -35,12 +36,13 @@ void main() {
   vec2 normTang = tangLen > 0.001 ? tang / tangLen : vec2(1.0, 0.0);
   vec2 perp = vec2(-normTang.y, normTang.x);
 
-  float halfWidth = uQuadHalfPx * uPixelSize;
-  pos += perp * side * halfWidth;
   pos += 0.5; // tile center offset
+  vCurve = pos;
+  vTangent = normTang;
+  pos += perp * side * uPixel * 3.0;
+  vWorld = pos;
 
   vT = t;
-  vEdgeDist = side;
   vArcDist = aVertex.z;
 
   vec3 clip = uCamera * vec3(pos, 1.0);

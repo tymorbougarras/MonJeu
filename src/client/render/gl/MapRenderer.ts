@@ -23,6 +23,7 @@ import type {
   BonusEvent,
   ConquestFx,
   DeadUnitFx,
+  EliminationFx,
   GhostPreviewData,
   WorldEventVisual,
   RegionMask,
@@ -36,8 +37,10 @@ import type {
   RendererConfig,
   TerrainRect,
   UnitState,
+  VictoryFx,
 } from "../types";
 import { ArmyTintState } from "./passes/ArmyTint";
+import type { EffectLevel } from "./passes/EffectsPass";
 import type { SpawnCenter } from "./passes/SpawnOverlayPass";
 import type { AttackTroopLabel } from "./passes/WorldTextPass";
 import type { Zone } from "./passes/ZonePass";
@@ -71,6 +74,8 @@ export interface MapDrawQuality {
   readonly scale: number;
   /** Day, night and the fallout's glow. */
   readonly lights: boolean;
+  /** Sparks, smoke, clouds: how many. */
+  readonly effects: EffectLevel;
 }
 
 export class MapRenderer {
@@ -94,7 +99,11 @@ export class MapRenderer {
   /** Called on every context loss, restore and failed restore. */
   onContextEvent: ((event: GLContextEvent) => void) | null = null;
 
-  private quality: MapDrawQuality = { scale: 1, lights: true };
+  private quality: MapDrawQuality = {
+    scale: 1,
+    lights: true,
+    effects: "full",
+  };
   private lossCount = 0;
   private lostAt = 0;
   private rendererStartedAt = 0;
@@ -167,6 +176,7 @@ export class MapRenderer {
   private applyQuality(): void {
     setRenderScale(this.quality.scale);
     this.renderer?.setLights(this.quality.lights);
+    this.renderer?.setEffects(this.quality.effects);
     const rect = this.canvas.getBoundingClientRect();
     if (rect.width > 0) this.renderer?.resize(rect.width, rect.height);
   }
@@ -399,6 +409,12 @@ export class MapRenderer {
   setAttackTroopLabels(labels: AttackTroopLabel[]): void {
     this.renderer?.setAttackTroopLabels(labels);
   }
+  applyGreatMoments(
+    eliminations: readonly EliminationFx[],
+    victories: readonly VictoryFx[],
+  ): void {
+    this.renderer?.applyGreatMoments(eliminations, victories);
+  }
   applyBonusEvents(events: BonusEvent[]): void {
     this.renderer?.applyBonusEvents(events);
   }
@@ -557,25 +573,65 @@ export class MapRenderer {
   }
 
   /** SovNation key G: a tick of the troops it moves (ArmyPullUpdate). */
-  applyArmyPull(u: ArmyPullUpdate): void {
+  applyArmyPull(
+    u: ArmyPullUpdate,
+    ownerAt: (tile: number) => number,
+    landOf: (owner: number) => number,
+  ): void {
     const army = this.army();
     const now = performance.now();
-    army.applyPull(u.tick, u.owner, u.cells, u.values, u.flow, u.done, now);
+    army.applyPull(
+      u.tick,
+      u.owner,
+      u.cells,
+      u.values,
+      u.flow,
+      u.done,
+      now,
+      u.left,
+    );
     const w = this.header.mapWidth;
+    const x = (t: number) => (t % w) + 0.5;
+    const y = (t: number) => Math.floor(t / w) + 0.5;
     if (u.owner === this.armyFocus.mine) {
       const h = u.held;
-      const t = h?.at ?? 0;
-      army.setPool((t % w) + 0.5, Math.floor(t / w) + 0.5, h?.wide ?? 0);
+      if (h !== null) {
+        army.gather({
+          x: x(h.muster),
+          y: y(h.muster),
+          over:
+            h.strike >= 0 && !h.boat
+              ? {
+                  x: x(h.at),
+                  y: y(h.at),
+                  theirs: (a, b) =>
+                    h.strike > 0 && this.ownedBy(h.strike, a, b, ownerAt),
+                }
+              : null,
+          share: h.troops / Math.max(1, h.total),
+          land: landOf(u.owner),
+          called: u.called,
+          mine: (a, b) => this.ownedBy(u.owner, a, b, ownerAt),
+        });
+      } else if (u.done || u.landed.length > 0) {
+        // Until then those let go keep on as they were told last.
+        army.gather(null);
+      }
     }
     for (let i = 0; i + 1 < u.landed.length; i += 2) {
-      const t = u.landed[i];
-      army.addImpact(
-        (t % w) + 0.5,
-        Math.floor(t / w) + 0.5,
-        u.landed[i + 1],
-        now,
-      );
+      army.addImpact(x(u.landed[i]), y(u.landed[i]), u.landed[i + 1], now);
     }
+  }
+
+  private ownedBy(
+    owner: number,
+    x: number,
+    y: number,
+    ownerAt: (tile: number) => number,
+  ): boolean {
+    const w = this.header.mapWidth;
+    if (x < 0 || y < 0 || x >= w || y >= this.header.mapHeight) return false;
+    return ownerAt(Math.floor(y) * w + Math.floor(x)) === owner;
   }
 
   private army(): ArmyTintState {

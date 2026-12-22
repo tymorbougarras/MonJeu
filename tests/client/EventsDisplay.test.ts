@@ -137,6 +137,8 @@ describe("events-display", () => {
           "{name} - {count, plural, other {# atom bombs}} inbound",
         "events_display.attack_reinforcements_coming":
           en.events_display.attack_reinforcements_coming,
+        "events_display.bomb_report": en.events_display.bomb_report,
+        "events_display.bomb_report_none": en.events_display.bomb_report_none,
         "events_display.betrayal_debuff_ends":
           "{time} seconds left until betrayal debuff ends",
         "events_display.log_label": "Game events",
@@ -1022,6 +1024,45 @@ describe("events-display", () => {
     });
   });
 
+  // Bombers of a wing drop their bombs one after the other.
+  describe("a strike's report", () => {
+    function bombed(at: number, stopped: number, broken: number, lost: number) {
+      ticks = at;
+      feed().onDisplayMessageEvent({
+        type: GameUpdateType.DisplayEvent,
+        message: "events_display.bomb_report",
+        messageType: MessageType.CAPTURED_ENEMY_UNIT,
+        playerID: ME,
+        params: { name: "Real2", stopped, broken, lost, troops: "x" },
+        focusPlayerID: ENEMY,
+      });
+    }
+
+    it("is one line that adds up the wing's bombs", async () => {
+      bombed(0, 1, 0, 1200);
+      bombed(6, 2, 1, 800);
+      bombed(9, 0, 0, 0);
+      await advanceTo(10);
+
+      expect(rows()).toHaveLength(1);
+      expect(rows()[0].textContent?.trim()).toBe(
+        "Bombs on Player2: 3 buildings stopped, 1 damaged, 200 soldiers lost.",
+      );
+    });
+
+    it("says so when nothing was hit, until something is", async () => {
+      bombed(0, 0, 0, 0);
+      await advanceTo(1);
+      expect(rows()[0].textContent?.trim()).toBe(
+        "Bombs on Player2: nothing was hit.",
+      );
+      bombed(5, 1, 0, 0);
+      await advanceTo(6);
+      expect(rows()).toHaveLength(1);
+      expect(rows()[0].textContent).toContain("1 building stopped");
+    });
+  });
+
   // Pirates take trade ships in waves: one line counts them.
   describe("captured trade ships", () => {
     const strong = (row: HTMLElement) =>
@@ -1762,7 +1803,7 @@ describe("events-display", () => {
       expect(alarms()).toHaveLength(1);
       expect(alarms()[0].textContent).not.toContain("\u26A0");
       expect(said('[aria-live="assertive"]')).toEqual([
-        "Player2 - MIRV EN APPROCHE",
+        "Player2 : MIRV EN APPROCHE",
       ]);
     });
   });

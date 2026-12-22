@@ -50,6 +50,8 @@ describe("ArmyOrdersController: the gauge while G is held", () => {
         cells: [],
         values: [],
         flow: [],
+        left: [],
+        called: [],
         held:
           held === null
             ? null
@@ -63,6 +65,7 @@ describe("ArmyOrdersController: the gauge while G is held", () => {
                 barred: false,
                 at: 7,
                 wide: 5,
+                muster: 7,
                 ...held,
               },
         sent: null,

@@ -5,11 +5,11 @@ import {
   Gold,
   maxBulkAmount,
   PlayerBuildableUnitType,
+  Structures,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
 import {
-  AIRLIFT_RANGE,
   airliftCapacity,
   isAirBase,
   isCarrierInService,
@@ -24,6 +24,7 @@ import { spawnImmunityBlocksAttack } from "@sovnation/engine-lib/game/SpawnImmun
 import {
   ASSAULT_PLANES,
   assaultBases,
+  BOMB_SPREAD,
   BOMBER_RANGE,
   BOMBER_REARM_SECONDS,
   BOMBER_SPEED,
@@ -37,6 +38,8 @@ import {
   SALVO_NOTICE_TICKS,
   SALVO_PRICE,
   SALVO_RANGE,
+  SALVO_SPREAD,
+  shelterLeft,
 } from "@sovnation/engine-lib/game/StrikeRules";
 import {
   DEFAULT_STRIKE_OPTIONS,
@@ -47,6 +50,7 @@ import {
 import { renderClock, translateText } from "../Utils";
 import type { GameView, PlayerView, UnitView } from "../view";
 import {
+  airliftFar,
   continentRefusal,
   peaceRefusal,
   planAirlift,
@@ -366,7 +370,7 @@ export type AimReading =
       /** Under `strikes.aim`. */
       title: Line;
       detail: Line | null;
-      /** Something asked for that will not come. */
+      /** Something asked for that will not come, or will hit nothing. */
       warning?: Line | null;
     };
 
@@ -435,6 +439,7 @@ export function aimStrike(
             seconds: SALVO_NOTICE_TICKS / 10,
           },
         },
+        warning: hitWarning(game, tile, SALVO_SPREAD, true),
       };
     }
     case "bombers": {
@@ -453,6 +458,7 @@ export function aimStrike(
           key: "bombers_detail",
           params: { seconds: Math.ceil(d / BOMBER_SPEED / 10) },
         },
+        warning: hitWarning(game, tile, BOMB_SPREAD, false),
       };
     }
     case "saturation": {
@@ -489,8 +495,7 @@ export function aimStrike(
       const sea = continentRefusal(game, me, tile);
       if (sea !== null) return { refusal: sea };
       const bases = assaultBases(game, airBases(me), tile);
-      if (bases.length === 0)
-        return no("airlift_far", { range: AIRLIFT_RANGE });
+      if (bases.length === 0) return { refusal: airliftFar(game, me, tile) };
       const room = bases.reduce((sum, b) => sum + airliftCapacity(b), 0);
       const troops = Math.min(room, shareOfTroops(me, ui));
       if (troops < ONE_TROOP) return no("no_troops");
@@ -539,6 +544,28 @@ function supportWarning(
   if (salvo && bombers) return { key: "no_support" };
   if (salvo) return { key: "no_salvo" };
   return bombers ? { key: "no_bombers" } : null;
+}
+
+/** What a salvo or bombs on `tile` would miss: there is no building to hit,
+ *  or those there were struck lately and are safe for now. */
+function hitWarning(
+  game: GameView,
+  tile: TileRef,
+  spread: number,
+  coastOnly: boolean,
+): Line | null {
+  const victim = game.owner(tile) as PlayerView;
+  let wait = Infinity;
+  for (const u of victim.units(...Structures.types)) {
+    if (!u.isActive()) continue;
+    if (game.euclideanDistSquared(u.tile(), tile) > spread * spread) continue;
+    if (coastOnly && !isCoastal(game, u.tile())) continue;
+    wait = Math.min(wait, shelterLeft(u.conversionEnd(), game.ticks()));
+    if (wait === 0) return null;
+  }
+  return wait === Infinity
+    ? { key: "no_building" }
+    : { key: "sheltered", params: { seconds: Math.ceil(wait / 10) } };
 }
 
 /** An order that can't be given at all, said as a refusal. */

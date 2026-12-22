@@ -2,12 +2,13 @@
  * NukeTrajectoryPass — renders the nuke trajectory preview arc during
  * build mode (Atom Bomb / Hydrogen Bomb ghost active).
  *
- * Renders as a triangle strip with screen-space line width. The cubic
- * Bezier is evaluated on the GPU from 4 control-point uniforms; cumulative
- * arc distances are pre-computed on the CPU for accurate pixel-space dashing.
+ * Renders as a triangle strip drawn in the map's own pixels, whose size
+ * follows the zoom. The cubic Bezier is evaluated on the GPU from 4
+ * control-point uniforms; cumulative arc distances are pre-computed on the CPU
+ * for accurate dashing.
  *
- * Zone boundary circles and SAM intercept X markers are drawn with a
- * separate marker program.
+ * The diamonds where the bomb gets out of the defences' reach and the cross
+ * where one would stop it are drawn with a separate marker program.
  */
 
 import type { NukeTrajectoryData } from "../../types";
@@ -23,6 +24,8 @@ import vertSrc from "../shaders/nuke-trajectory/nuke-trajectory.vert.glsl?raw";
 const NUM_SEGMENTS = 128;
 const VERTS_PER_PAIR = 2;
 const FLOATS_PER_VERT = 3; // (t, side, cumDist)
+/** Smallest side a drawn pixel takes on screen, in screen pixels. */
+const LEAST_PIXEL = 2.2;
 
 export class NukeTrajectoryPass {
   private gl: WebGL2RenderingContext;
@@ -39,13 +42,11 @@ export class NukeTrajectoryPass {
   private uLineP1: WebGLUniformLocation;
   private uLineP2: WebGLUniformLocation;
   private uLineP3: WebGLUniformLocation;
-  private uLinePixelSize: WebGLUniformLocation;
+  private uLinePixel: WebGLUniformLocation;
+  private uLineTime: WebGLUniformLocation;
   private uLineTUntargetableStart: WebGLUniformLocation;
   private uLineTUntargetableEnd: WebGLUniformLocation;
   private uLineTSamIntercept: WebGLUniformLocation;
-  private uLineQuadHalfPx: WebGLUniformLocation;
-  private uLineLineHalfPx: WebGLUniformLocation;
-  private uLineOutlineHalfPx: WebGLUniformLocation;
   private uLineDashPattern: WebGLUniformLocation;
   private uLineLineColor: WebGLUniformLocation;
   private uLineInterceptColor: WebGLUniformLocation;
@@ -60,9 +61,9 @@ export class NukeTrajectoryPass {
   private uMarkerP1: WebGLUniformLocation;
   private uMarkerP2: WebGLUniformLocation;
   private uMarkerP3: WebGLUniformLocation;
-  private uMarkerPixelSize: WebGLUniformLocation;
+  private uMarkerPixel: WebGLUniformLocation;
+  private uMarkerTime: WebGLUniformLocation;
   private uMarker: WebGLUniformLocation;
-  private uMarkerRadii: WebGLUniformLocation;
 
   private visible = false;
   private data: NukeTrajectoryData | null = null;
@@ -83,10 +84,8 @@ export class NukeTrajectoryPass {
     this.uLineP1 = gl.getUniformLocation(this.lineProgram, "uP1")!;
     this.uLineP2 = gl.getUniformLocation(this.lineProgram, "uP2")!;
     this.uLineP3 = gl.getUniformLocation(this.lineProgram, "uP3")!;
-    this.uLinePixelSize = gl.getUniformLocation(
-      this.lineProgram,
-      "uPixelSize",
-    )!;
+    this.uLinePixel = gl.getUniformLocation(this.lineProgram, "uPixel")!;
+    this.uLineTime = gl.getUniformLocation(this.lineProgram, "uTime")!;
     this.uLineTUntargetableStart = gl.getUniformLocation(
       this.lineProgram,
       "uTUntargetableStart",
@@ -98,18 +97,6 @@ export class NukeTrajectoryPass {
     this.uLineTSamIntercept = gl.getUniformLocation(
       this.lineProgram,
       "uTSamIntercept",
-    )!;
-    this.uLineQuadHalfPx = gl.getUniformLocation(
-      this.lineProgram,
-      "uQuadHalfPx",
-    )!;
-    this.uLineLineHalfPx = gl.getUniformLocation(
-      this.lineProgram,
-      "uLineHalfPx",
-    )!;
-    this.uLineOutlineHalfPx = gl.getUniformLocation(
-      this.lineProgram,
-      "uOutlineHalfPx",
     )!;
     this.uLineDashPattern = gl.getUniformLocation(
       this.lineProgram,
@@ -164,15 +151,9 @@ export class NukeTrajectoryPass {
     this.uMarkerP1 = gl.getUniformLocation(this.markerProgram, "uP1")!;
     this.uMarkerP2 = gl.getUniformLocation(this.markerProgram, "uP2")!;
     this.uMarkerP3 = gl.getUniformLocation(this.markerProgram, "uP3")!;
-    this.uMarkerPixelSize = gl.getUniformLocation(
-      this.markerProgram,
-      "uPixelSize",
-    )!;
+    this.uMarkerPixel = gl.getUniformLocation(this.markerProgram, "uPixel")!;
+    this.uMarkerTime = gl.getUniformLocation(this.markerProgram, "uTime")!;
     this.uMarker = gl.getUniformLocation(this.markerProgram, "uMarker")!;
-    this.uMarkerRadii = gl.getUniformLocation(
-      this.markerProgram,
-      "uMarkerRadii",
-    )!;
 
     this.markerVAO = gl.createVertexArray()!;
     gl.bindVertexArray(this.markerVAO);
@@ -250,10 +231,10 @@ export class NukeTrajectoryPass {
     const pixelSize =
       (2.0 * renderScale()) / (cameraMatrix[0] * gl.drawingBufferWidth);
 
-    // Derived pixel dimensions
-    const lineHalfPx = s.lineWidth / 2;
-    const outlineHalfPx = (s.lineWidth + s.outlineWidth) / 2;
-    const quadHalfPx = outlineHalfPx + 1.0; // AA padding
+    // Half a tile, doubled until it shows: the pixels stay on the map's grid.
+    let pixel = 0.5;
+    while (pixel < pixelSize * LEAST_PIXEL) pixel *= 2;
+    const time = (performance.now() / 1000) % 1000;
 
     // --- Draw trajectory line ---
     gl.useProgram(this.lineProgram);
@@ -262,13 +243,11 @@ export class NukeTrajectoryPass {
     gl.uniform2f(this.uLineP1, d.p1x, d.p1y);
     gl.uniform2f(this.uLineP2, d.p2x, d.p2y);
     gl.uniform2f(this.uLineP3, d.p3x, d.p3y);
-    gl.uniform1f(this.uLinePixelSize, pixelSize);
+    gl.uniform1f(this.uLinePixel, pixel);
+    gl.uniform1f(this.uLineTime, time);
     gl.uniform1f(this.uLineTUntargetableStart, d.tUntargetableStart);
     gl.uniform1f(this.uLineTUntargetableEnd, d.tUntargetableEnd);
     gl.uniform1f(this.uLineTSamIntercept, d.tSamIntercept);
-    gl.uniform1f(this.uLineQuadHalfPx, quadHalfPx);
-    gl.uniform1f(this.uLineLineHalfPx, lineHalfPx);
-    gl.uniform1f(this.uLineOutlineHalfPx, outlineHalfPx);
     gl.uniform4f(
       this.uLineDashPattern,
       s.dashTargetable,
@@ -295,13 +274,14 @@ export class NukeTrajectoryPass {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, this.lineVertexCount);
 
     // --- Draw markers ---
-    this.drawMarkers(cameraMatrix, d, pixelSize);
+    this.drawMarkers(cameraMatrix, d, pixel, time);
   }
 
   private drawMarkers(
     cameraMatrix: Float32Array,
     d: NukeTrajectoryData,
-    pixelSize: number,
+    pixel: number,
+    time: number,
   ): void {
     const markers: [number, number][] = [];
     if (d.tUntargetableStart >= 0) {
@@ -314,15 +294,14 @@ export class NukeTrajectoryPass {
     if (markers.length === 0) return;
 
     const gl = this.gl;
-    const s = this.settings.nukeTrajectory;
     gl.useProgram(this.markerProgram);
     gl.uniformMatrix3fv(this.uMarkerCamera, false, cameraMatrix);
     gl.uniform2f(this.uMarkerP0, d.p0x, d.p0y);
     gl.uniform2f(this.uMarkerP1, d.p1x, d.p1y);
     gl.uniform2f(this.uMarkerP2, d.p2x, d.p2y);
     gl.uniform2f(this.uMarkerP3, d.p3x, d.p3y);
-    gl.uniform1f(this.uMarkerPixelSize, pixelSize);
-    gl.uniform2f(this.uMarkerRadii, s.markerCircleRadius, s.markerXRadius);
+    gl.uniform1f(this.uMarkerPixel, pixel);
+    gl.uniform1f(this.uMarkerTime, time);
 
     gl.bindVertexArray(this.markerVAO);
     for (const [t, type] of markers) {
