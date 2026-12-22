@@ -23,10 +23,14 @@
   opacity: 1;
   transition-duration: 0.08s;
 }
-.sov-army-gauge[data-kind="good"] {
+/* The dossier's accent is a red, too close to its "bad": plain ink instead. */
+:root[data-da="dossier"] .sov-army-gauge {
+  --sag: var(--da-ink);
+}
+:root .sov-army-gauge[data-kind="good"] {
   --sag: var(--da-good);
 }
-.sov-army-gauge[data-kind="bad"] {
+:root .sov-army-gauge[data-kind="bad"] {
   --sag: var(--da-bad);
 }
 .sov-army-gauge .sag-ring {
@@ -85,6 +89,9 @@
   text-overflow: ellipsis;
   font: 600 13px/1.2 var(--da-font);
   color: var(--da-sub);
+}
+.sov-army-gauge[data-kind="bad"] .sag-label {
+  color: var(--sag);
 }
 .sov-army-gauge .sag-share {
   font: 700 18px/1 var(--da-font-num);
