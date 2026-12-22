@@ -1862,9 +1862,10 @@ export class UnitDisplay extends LitElement implements Controller {
       this.suppressReleaseClick = false;
       return;
     }
+    const state = this.buildState(unitType);
     if (selected) {
       this.inputHandler.setGhostStructure(null, "GUIclick");
-    } else if (this.canBuild(unitType)) {
+    } else if (state === "ready") {
       this.inputHandler.setGhostStructure(unitType, "GUIclick");
       if (fromTouch) {
         this.eventBus?.emit(new TouchGhostPlacementSelectEvent());
@@ -1872,14 +1873,19 @@ export class UnitDisplay extends LitElement implements Controller {
           new ToggleStructureEvent(highlightTypesForUnit(unitType)),
         );
       }
-    } else if (fromTouch) {
-      // A tap has no hover to fall back to: show the selected unit's.
-      const selectedGhost = this.uiState.ghostStructure;
-      this.eventBus?.emit(
-        new ToggleStructureEvent(
-          selectedGhost === null ? null : highlightTypesForUnit(selectedGhost),
-        ),
-      );
+    } else {
+      showRefusal({ key: "", text: this.unbuildableReason(unitType, state) });
+      if (fromTouch) {
+        // A tap has no hover to fall back to: show the selected unit's.
+        const selectedGhost = this.uiState.ghostStructure;
+        this.eventBus?.emit(
+          new ToggleStructureEvent(
+            selectedGhost === null
+              ? null
+              : highlightTypesForUnit(selectedGhost),
+          ),
+        );
+      }
     }
     this.requestUpdate();
   }

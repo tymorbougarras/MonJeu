@@ -15,7 +15,7 @@ import {
 import { TransformHandler } from "../../TransformHandler";
 import { UIState } from "../../UIState";
 import { GameView, PlayerView } from "../../view";
-import { showRefusal } from "../Refusal";
+import { giftRefusal, showRefusal } from "../Refusal";
 import { PlayerActionHandler } from "./PlayerActionHandler";
 import { emptyPlayerActions, PlayerPanel } from "./PlayerPanel";
 import { CloseRadialMenuEvent, RadialMenu } from "./RadialMenu";
@@ -76,7 +76,7 @@ export class MainRadialMenu implements Controller {
     );
     this.eventBus.on(DoDonateTroopsEvent, (e) =>
       this.donateAt(e.x, e.y, (myPlayer, recipient, actions) => {
-        if (!actions.interaction?.canDonateTroops) return;
+        if (this.refuseGift(recipient, actions, "troops")) return;
         this.playerActionHandler.handleDonateTroops(
           recipient,
           Math.floor(this.uiState.attackRatio * myPlayer.troops()),
@@ -85,7 +85,7 @@ export class MainRadialMenu implements Controller {
     );
     this.eventBus.on(DoDonateGoldEvent, (e) =>
       this.donateAt(e.x, e.y, (myPlayer, recipient, actions, tile) => {
-        if (!actions.interaction?.canDonateGold) return;
+        if (this.refuseGift(recipient, actions, "gold")) return;
         this.playerPanel.openSendGoldModal(actions, tile, recipient, false);
       }),
     );
@@ -127,6 +127,22 @@ export class MainRadialMenu implements Controller {
       .catch((error) => {
         console.warn("Failed to load radial menu actions:", error);
       });
+  }
+
+  /** Says why a gift would not arrive; false when it would. */
+  private refuseGift(
+    recipient: PlayerView,
+    actions: PlayerActions,
+    gift: "gold" | "troops",
+  ): boolean {
+    const refusal = giftRefusal(
+      this.game,
+      recipient,
+      actions.interaction,
+      gift,
+    );
+    showRefusal(refusal);
+    return refusal !== null;
   }
 
   // The donate keybinds do what the radial menu's donate buttons do, which it

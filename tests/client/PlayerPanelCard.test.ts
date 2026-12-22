@@ -3,6 +3,7 @@ vi.mock("lit", () => ({
     strings,
     values,
   }),
+  nothing: null,
   LitElement: class extends EventTarget {
     requestUpdate() {}
   },
@@ -110,6 +111,7 @@ function player(
     clientID: () => clientID,
     isMercenary: () => false,
     isAlive: () => true,
+    bounty: () => 0,
     isOnSameTeam: () => false,
     cosmetics: { flag: "/flags/gb.svg" },
   } as unknown as PlayerView;

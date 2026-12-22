@@ -34,6 +34,9 @@ function player(smallID: number, type = PlayerType.Human) {
     type: () => type,
     isMercenary: () => false,
     displayName: () => `Player${smallID}`,
+    attackClusteredPositions: async (id: string) => [
+      { id, positions: [{ x: smallID, y: 7 }] },
+    ],
   };
 }
 
@@ -105,6 +108,7 @@ describe("attacks-display", () => {
       ticks: () => 100,
       myPlayer: () => me,
       playerBySmallID: (id: number) => (id === ME ? me : players.get(id)),
+      ref: (x: number, y: number) => y * 100 + x,
       unit: (id: number) => units.get(id),
       // Tile 50 is wilderness, any other tile belongs to the enemy.
       ownerID: (tile: number) => (tile === 50 ? 0 : ENEMY),
@@ -218,6 +222,7 @@ describe("attacks-display", () => {
     const [small, big] = rows();
     action(small, "retaliate").click();
     action(big, "retaliate").click();
+    await new Promise((done) => setTimeout(done));
 
     expect(events).toHaveLength(2);
     const [first, second] = events as SendAttackIntentEvent[];
@@ -225,6 +230,8 @@ describe("attacks-display", () => {
     expect([first.targetID, first.troops]).toEqual(["p2", 1500]);
     // 20% of my 10,000 troops.
     expect([second.targetID, second.troops]).toEqual(["p4", 2000]);
+    // Where each of them came in.
+    expect([first.frontTile, second.frontTile]).toEqual([702, 704]);
   });
 
   it("offers no retaliation on a retreating attack", async () => {

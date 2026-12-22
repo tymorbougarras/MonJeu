@@ -1,5 +1,6 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { PlayerType, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { ALL_SHORES } from "@sovnation/engine-lib/game/Continents";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -20,16 +21,19 @@ vi.mock("../../src/client/InGameModal", () => ({
   showInGameAlert: vi.fn(async () => {}),
   showInGameConfirm: vi.fn(async () => false),
 }));
-vi.mock("../../src/client/Utils", () => ({
-  translateText: (key: string) => key,
-  showToast: vi.fn(),
-  reloadForUpdate: vi.fn(),
-  createCanvas: () => document.createElement("canvas"),
-  homeHref: () => "/",
-  exitGame: vi.fn(() => {
-    window.location.href = "/";
-  }),
-}));
+vi.mock("../../src/client/Utils", async (original) => {
+  const real = await original<typeof import("../../src/client/Utils")>();
+  return {
+    ...real,
+    showToast: vi.fn(real.showToast),
+    reloadForUpdate: vi.fn(),
+    createCanvas: () => document.createElement("canvas"),
+    homeHref: () => "/",
+    exitGame: vi.fn(() => {
+      window.location.href = "/";
+    }),
+  };
+});
 vi.mock("../../src/client/TerrainMapFileLoader", () => ({
   terrainMapFileLoader: {},
   loadCachedTerrainMap: vi.fn(async () => ({}) as never),
@@ -76,14 +80,19 @@ import {
   LobbyConfig,
 } from "../../src/client/ClientGameRunner";
 import {
+  ArmyHoldEvent,
+  AutoUpgradeEvent,
+  DoBoatAttackEvent,
   DoBreakAllianceEvent,
   DoRequestAllianceEvent,
+  DoRetaliateAttackEvent,
   DoTargetPlayerEvent,
   MouseMoveEvent,
   MouseUpEvent,
 } from "../../src/client/InputHandler";
 import {
   SendAllianceRequestIntentEvent,
+  SendArmyIntentEvent,
   SendAttackIntentEvent,
   SendBoatAttackIntentEvent,
   SendSpawnIntentEvent,
@@ -103,6 +112,7 @@ function makeRunner(overrides: {
   playerByClientID?: () => unknown;
   actions?: Record<string, unknown>;
   boatDistSquared?: number;
+  boatsAtSea?: number;
   onGlobe?: boolean;
   /** Who else plays: another person by default. */
   others?: unknown[];
@@ -111,21 +121,46 @@ function makeRunner(overrides: {
   const myPlayer = {
     actions: vi.fn(async () => overrides.actions ?? {}),
     troops: () => 100,
+    isAlive: () => true,
+    gold: () => 100n,
+    incomingAttacks: () => [],
+    smallID: () => 1,
+    units: () => new Array(overrides.boatsAtSea ?? 0).fill({}),
+    buildables: vi.fn(async () => overrides.actions?.buildableUnits ?? []),
+    isFriendly: () => false,
+    peaceUntil: () => 0,
+    continents: () => ALL_SHORES,
   };
   const gameView = {
     config: () => ({
       isRandomSpawn: () => false,
       isReplay: () => false,
       gameConfig: () => ({ gameType: "Private" }),
+      spawnImmunityDuration: () => 0,
+      structureMinDist: () => 6,
+      unitInfo: () => ({ constructionDuration: 20 }),
     }),
+    isImpassable: () => false,
+    elapsedGameSeconds: () => 600,
+    ticks: () => 6000,
     isCatchingUp: () => false,
     inSpawnPhase: () => overrides.inSpawnPhase ?? false,
     myPlayer: () => null,
     isValidCoord: () => true,
     ref: () => TILE,
     isLand: () => true,
+    isWater: () => false,
     hasOwner: () => overrides.hasOwner ?? false,
-    owner: () => ({ id: () => "enemy1" }),
+    owner: () => ({
+      id: () => "enemy1",
+      isPlayer: () => true,
+      smallID: () => 1,
+    }),
+    // The tile clicked touches both of us (FrontTile has its own tests).
+    x: () => 1,
+    y: () => 2,
+    ownerID: () => 1,
+    neighbors4: () => 1,
     playerViews: () => overrides.others ?? [{ type: () => PlayerType.Human }],
     playerByClientID: vi.fn(overrides.playerByClientID ?? (() => myPlayer)),
     euclideanDistSquared: () => overrides.boatDistSquared ?? 0,
@@ -163,6 +198,12 @@ function makeRunner(overrides: {
   return { runner, eventBus, gameView, myPlayer, input, transformHandler };
 }
 
+/** What the player was told, in order. */
+const toasts: string[] = [];
+window.addEventListener("show-message", (e) =>
+  toasts.push((e as CustomEvent).detail.message),
+);
+
 const flushPromises = () => new Promise((r) => setTimeout(r, 0));
 
 beforeEach(() => {
@@ -171,6 +212,7 @@ beforeEach(() => {
 
 afterEach(() => {
   startedRunners.splice(0).forEach((runner) => runner.stop());
+  toasts.length = 0;
   document.body.innerHTML = "";
   vi.restoreAllMocks();
 });
@@ -185,6 +227,25 @@ describe("left click", () => {
 
     expect(spawns).toHaveLength(1);
     expect(spawns[0].tile).toBe(TILE);
+  });
+
+  it("says why nobody can start at sea or on a country's land", () => {
+    const { eventBus, gameView, myPlayer } = makeRunner({
+      inSpawnPhase: true,
+      hasOwner: true,
+    });
+    eventBus.emit(new MouseUpEvent(CLICK.x, CLICK.y));
+    gameView.isLand = () => false;
+    eventBus.emit(new MouseUpEvent(CLICK.x, CLICK.y));
+    expect(toasts).toEqual(["refusal.start_taken", "refusal.start_sea"]);
+
+    // A click on the place already chosen asks for nothing.
+    gameView.isLand = () => true;
+    const mine = { ...myPlayer, id: () => "me", isPlayer: () => true };
+    gameView.owner = () => mine;
+    gameView.playerByClientID.mockReturnValue(mine);
+    eventBus.emit(new MouseUpEvent(CLICK.x, CLICK.y));
+    expect(toasts).toHaveLength(2);
   });
 
   it("lazily resolves myPlayer by clientID and emits an attack intent", async () => {
@@ -218,6 +279,29 @@ describe("left click", () => {
 
     expect(transformHandler.diveOnClick).toHaveBeenCalledWith(CLICK.x, CLICK.y);
     expect(attacks).toHaveLength(0);
+  });
+
+  it("no key sends a boat or an army from space", async () => {
+    const { eventBus } = makeRunner({
+      hasOwner: true,
+      onGlobe: true,
+      actions: {
+        buildableUnits: [
+          { type: UnitType.TransportShip, canBuild: 5 as TileRef },
+        ],
+      },
+    });
+    const orders: unknown[] = [];
+    eventBus.on(SendBoatAttackIntentEvent, (e) => orders.push(e));
+    eventBus.on(SendArmyIntentEvent, (e) => orders.push(e));
+
+    eventBus.emit(new MouseMoveEvent(CLICK.x, CLICK.y));
+    eventBus.emit(new DoBoatAttackEvent());
+    eventBus.emit(new ArmyHoldEvent(true));
+    eventBus.emit(new ArmyHoldEvent(false));
+    await flushPromises();
+
+    expect(orders).toEqual([]);
   });
 
   it("does nothing when the player is not in the view yet", async () => {
@@ -277,7 +361,98 @@ describe("auto boat", () => {
     await flushPromises();
 
     expect(boats).toHaveLength(0);
+    // The key would: it isn't out of reach.
+    expect(toasts).toEqual(["refusal.click_far"]);
   });
+
+  it("says that every boat is at sea, for a click and for the key", async () => {
+    const { eventBus } = makeRunner({
+      hasOwner: true,
+      actions: {
+        canAttack: false,
+        buildableUnits: [{ type: UnitType.TransportShip, canBuild: false }],
+      },
+      boatsAtSea: 3,
+    });
+
+    eventBus.emit(new MouseUpEvent(CLICK.x, CLICK.y));
+    await flushPromises();
+    eventBus.emit(new MouseMoveEvent(CLICK.x, CLICK.y));
+    eventBus.emit(new DoBoatAttackEvent());
+    await flushPromises();
+
+    expect(toasts).toEqual([
+      "events_display.no_boats_available",
+      "events_display.no_boats_available",
+    ]);
+  });
+});
+
+describe("middle click", () => {
+  const building = (type: UnitType, distSquared: number, over = {}) => ({
+    distSquared,
+    unit: {
+      type: () => type,
+      isUnderConstruction: () => false,
+      isConverting: () => false,
+      ...over,
+    },
+  });
+
+  it("says why the building clicked gets no level more", async () => {
+    const { eventBus, gameView, myPlayer } = makeRunner({
+      hasOwner: true,
+      actions: {
+        buildableUnits: [
+          { type: UnitType.City, canUpgrade: false, cost: 125_000n },
+        ],
+      },
+    });
+    let near: ReturnType<typeof building>[] = [];
+    Object.assign(gameView, {
+      units: () => [],
+      nearbyUnits: () =>
+        near.map((n) => ({
+          ...n,
+          unit: { owner: () => myPlayer, ...n.unit },
+        })),
+    });
+    const click = async (...units: typeof near) => {
+      near = units;
+      eventBus.emit(new AutoUpgradeEvent(CLICK.x, CLICK.y));
+      await flushPromises();
+    };
+
+    await click();
+    await click(building(UnitType.DefensePost, 9), building(UnitType.City, 1));
+    await click(building(UnitType.DefensePost, 1), building(UnitType.City, 9));
+    await click(
+      building(UnitType.City, 1, {
+        isUnderConstruction: () => true,
+        createdAt: () => 5990,
+      }),
+    );
+    await click(
+      building(UnitType.City, 1, {
+        isUnderConstruction: () => true,
+        isConverting: () => true,
+        secondsOff: () => 12,
+      }),
+    );
+    expect(toasts).toEqual([
+      "refusal.upgrade_where",
+      "refusal.gold",
+      "refusal.no_levels",
+      "refusal.being_built",
+      "refusal.building_off",
+    ]);
+  });
+});
+
+it("Shift+R says that nobody is attacking", () => {
+  const { eventBus } = makeRunner({});
+  eventBus.emit(new DoRetaliateAttackEvent());
+  expect(toasts).toEqual(["refusal.no_attacker"]);
 });
 
 describe("stop() (OPE-411)", () => {

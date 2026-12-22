@@ -49,6 +49,7 @@ import {
 } from "../UIState";
 import { renderClock, translateText } from "../Utils";
 import type { GameView, PlayerView, UnitView } from "../view";
+import { breaksAlliance, ownLandInBlast } from "./Blast";
 import {
   airliftFar,
   continentRefusal,
@@ -538,7 +539,12 @@ export function aimStrike(
       };
     }
     case "saturation": {
+      if (breaksAlliance(game, me, UnitType.AtomBomb, tile)) {
+        return no("ally_in_blast");
+      }
       const count = bombsReady(me, options.bombs, bomb);
+      const { outer } = game.config().nukeMagnitudes(UnitType.AtomBomb);
+      const own = ownLandInBlast(game, tile, outer);
       return {
         refusal: null,
         title: { key: "saturation", params: { count, name } },
@@ -548,6 +554,16 @@ export function aimStrike(
             : {
                 key: "gold",
                 params: { gold: renderNumber(bulkCost(bomb, count)) },
+              },
+        warning:
+          own.tiles === 0
+            ? null
+            : {
+                key: "own_land",
+                params: {
+                  tiles: renderNumber(own.tiles),
+                  buildings: own.buildings,
+                },
               },
       };
     }

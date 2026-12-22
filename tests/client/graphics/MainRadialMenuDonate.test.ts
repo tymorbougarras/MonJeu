@@ -20,6 +20,8 @@ function setup({
   inSpawnPhase = false,
   isValidCoord = true,
   type = PlayerType.Human,
+  donationWait = 0,
+  recipientTroops = 0,
 } = {}) {
   const bus = new EventBus();
   const recipient = {
@@ -27,12 +29,13 @@ function setup({
     isFriendly: () => friendly,
     isDisconnected: () => disconnected,
     type: () => type,
+    troops: () => recipientTroops,
   };
   const actions = {
     canAttack: false,
     buildableUnits: [],
     canSendEmojiAllPlayers: false,
-    interaction: { canDonateTroops, canDonateGold },
+    interaction: { canDonateTroops, canDonateGold, donationWait },
   };
   const myPlayer = {
     troops: () => 1000,
@@ -44,7 +47,11 @@ function setup({
     myPlayer: () => myPlayer,
     isValidCoord: () => isValidCoord,
     ref: () => TILE,
-    owner: () => recipient,
+    owner: (): object => recipient,
+    config: () => ({
+      gameConfig: () => ({ donateGold: true, donateTroops: true }),
+      maxTroops: () => 5000,
+    }),
   };
   const transformHandler = {
     screenToWorldCoordinates: vi.fn(() => ({ x: 3, y: 4 })),
@@ -108,6 +115,26 @@ describe("MainRadialMenu donate keybinds", () => {
     await flush();
 
     expect(donations).toHaveLength(0);
+  });
+
+  it("says why a gift does not leave", async () => {
+    const said: string[] = [];
+    const listen = (e: Event) =>
+      said.push((e as CustomEvent<{ message: string }>).detail.message);
+    window.addEventListener("show-message", listen);
+    try {
+      const full = setup({ recipientTroops: 5000 });
+      full.bus.emit(new DoDonateTroopsEvent(50, 60));
+      await flush();
+      const waiting = setup({ canDonateGold: false, donationWait: 95 });
+      waiting.bus.emit(new DoDonateGoldEvent(50, 60));
+      await flush();
+      expect(full.donations).toHaveLength(0);
+      expect(waiting.playerPanel.openSendGoldModal).not.toHaveBeenCalled();
+      expect(said).toEqual(["refusal.army_full", "refusal.gift_wait"]);
+    } finally {
+      window.removeEventListener("show-message", listen);
+    }
   });
 
   it("opens the send-gold modal for the friendly player at the cursor without suppressing the next hide", async () => {
