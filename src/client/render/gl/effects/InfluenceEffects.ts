@@ -53,7 +53,7 @@ const AMBUSHED = [0.17, 0.07] as const;
 /** Towns that send soldiers at once, ticks between two platoons of a town, and
  *  their rows: the player's, others'. */
 const LEVIED_AT_ONCE = [16, 8] as const;
-const PLATOON_EVERY = 13;
+const PLATOON_EVERY = 17;
 const PLATOON_ROWS = [4, 2] as const;
 /** Seconds from the first town that is called up to the last. */
 const CALLED_IN = 1.6;

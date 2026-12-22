@@ -80,7 +80,7 @@ export function ambush(k: Kitchen, x: number, y: number): void {
 
 /** Tiles a soldier walks in a second, from one row to the next (seconds). */
 const MARCH = 3.2;
-const ROW = 0.24;
+const ROW = 0.36;
 /** They leave from the edge of the town. */
 const GATES = 1.4;
 
@@ -106,7 +106,7 @@ export function platoon(
   const bend = between(k, -0.05, 0.05);
   const [cx, cy] = [way.x - way.y * bend, way.y + way.x * bend];
   for (let row = 0; row < rows; row++) {
-    for (const file of [-0.42, 0.42]) {
+    for (const file of [-0.5, 0.5]) {
       const off = file + between(k, -0.12, 0.12);
       k.particle({
         x: x + cx * from - cy * off,
@@ -115,7 +115,7 @@ export function platoon(
         vy: cy * speed,
         delay: row * ROW + between(k, 0, 0.06),
         life: walk * between(k, 0.86, 0.98),
-        size: 0.85,
+        size: 0.8,
         ramp: Ramp.Soldier,
         color,
       });

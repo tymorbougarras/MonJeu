@@ -25,7 +25,10 @@ export interface Way {
 const TURNS = 20;
 const FURTHEST = 60;
 /** The shore is held too, but the border first: as if it were further. */
-const SHORE = 1.6;
+const SHORE = 2.4;
+/** Water this wide at most is a river: they cross it, but rather not. */
+const RIVER = 7;
+const CROSSING = 1.3;
 /** Two ways of a town go apart at least this much (cosine). */
 const APART = 0.35;
 /** A second way is worth it when it isn't this much longer. */
@@ -49,16 +52,24 @@ export function waysOut(
   for (let i = 0; i < TURNS; i++) {
     const a = ((i + 0.5) / TURNS) * Math.PI * 2;
     const [dx, dy] = [Math.cos(a), Math.sin(a)];
+    const way = { x: dx, y: dy, far: 0 };
+    let cost = 1;
+    let wet = 0;
     let far = 1;
-    let land = true;
     for (; far < FURTHEST; far++) {
       const tx = Math.floor(x + dx * far);
       const ty = Math.floor(y + dy * far);
-      land = ground.isLand(tx, ty);
-      if (!land || ground.ownerAt(tx, ty) !== owner) break;
+      if (!ground.isLand(tx, ty)) {
+        if (++wet > RIVER) break;
+        continue;
+      }
+      if (ground.ownerAt(tx, ty) !== owner) break;
+      if (wet > 0) cost *= CROSSING;
+      wet = 0;
+      way.far = far;
     }
     if (far === FURTHEST) continue;
-    all.push({ x: dx, y: dy, far: far - 1, cost: far * (land ? 1 : SHORE) });
+    all.push({ ...way, cost: way.far * cost * (wet > RIVER ? SHORE : 1) });
   }
   all.sort((a, b) => a.cost - b.cost);
   const ways: Way[] = [];

@@ -73,8 +73,9 @@ void main() {
     // A soldier: a pale helmet over the shade of their country; one in nine
     // holds a torch.
     bool torch = vSeed > 0.89;
-    c = vIn.y > 0.5 ? vColor * 0.4 : torch ? vec3(1.0, 0.76, 0.34) : mix(vColor, vec3(1.0, 0.97, 0.9), 0.62);
-    if (torch && vIn.y <= 0.5) glow = 0.5;
+    bool head = vIn.y < 0.36;
+    c = !head ? vColor * 0.38 : torch ? vec3(1.0, 0.76, 0.34) : mix(vColor, vec3(1.0, 0.97, 0.9), 0.5);
+    if (torch && head) glow = 0.5;
   } else {
     // A coin: lit from the upper left, bright when it faces us.
     vec2 off = abs(vIn - 0.5);
