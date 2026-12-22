@@ -22,7 +22,10 @@ import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { INFLUENCE_KINDS } from "@sovnation/engine-api/game/Influences";
 import { GameID } from "@sovnation/engine-api/Schemas";
 import { EMP_OFF_TICKS } from "@sovnation/engine-lib/game/EmpRules";
-import { WorldEventKind } from "@sovnation/engine-lib/game/WorldEvents";
+import {
+  findsGround,
+  WorldEventKind,
+} from "@sovnation/engine-lib/game/WorldEvents";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { zPlayerRef } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { simpleHash } from "@sovnation/engine-lib/Util";
@@ -182,6 +185,10 @@ export class CheatOrderExecution implements Execution {
         return this.withPlayer(o.player, (p) =>
           castInfluence(mg, p, o.kind, o.tile ?? null, o.gold ?? 0),
         );
+      case "event_end":
+        return this.worldEvents()?.stop(o.event, mg.ticks()) === true
+          ? null
+          : "no_target";
       case "influence_end":
         return this.endInfluence(o.influence);
     }
@@ -586,6 +593,14 @@ export class CheatOrderExecution implements Execution {
     return null;
   }
 
+  private worldEvents(): WorldEventsExecution | undefined {
+    return this.mg
+      .executions()
+      .find(
+        (e): e is WorldEventsExecution => e instanceof WorldEventsExecution,
+      );
+  }
+
   private event(kind: number, tile?: TileRef): CheatRefusal | null {
     const mg = this.mg;
     if (mg.inSpawnPhase()) return "spawning";
@@ -593,11 +608,10 @@ export class CheatOrderExecution implements Execution {
     if (tile !== undefined && !mg.isValidRef(tile)) return "bad_tile";
     // They strike the Earth's own places.
     if (!mg.config().resourceRegions()) return "no_event";
-    const running = mg
-      .executions()
-      .find(
-        (e): e is WorldEventsExecution => e instanceof WorldEventsExecution,
-      );
+    if (tile !== undefined && !findsGround(mg.map(), kind, tile)) {
+      return mg.isLand(tile) ? "needs_water" : "needs_land";
+    }
+    const running = this.worldEvents();
     const events =
       running ??
       // Solo games have none, and would start this one at the next tick.
