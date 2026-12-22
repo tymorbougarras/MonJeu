@@ -31,16 +31,14 @@ const BEDS: readonly BedName[] = [
   "war/front-furnace",
 ];
 /**
- * The heat where each speaks alone. The eye and the ear change grade at the
- * same heat (GRADE_FROM in warHeat.ts): there, two beds are equally loud.
+ * The eye and the ear change grade at the same heat (GRADE_FROM in
+ * warHeat.ts): there two beds are equally loud, and this far from it, in
+ * heat, one speaks alone.
  */
-const ALONE: readonly number[] = (() => {
-  const at = [GRADE_FROM[Grade.Skirmish] / 4];
-  for (const g of [Grade.Skirmish, Grade.Battle, Grade.Furnace] as const) {
-    at.push(2 * GRADE_FROM[g] - at[g - 1]);
-  }
-  return at;
-})();
+const MELTS = 0.06;
+const TURNS = [Grade.Skirmish, Grade.Battle, Grade.Furnace].map(
+  (g) => GRADE_FROM[g],
+);
 
 /**
  * Two fronts are a kind, not a heat, by the same signs as they are drawn
@@ -82,13 +80,12 @@ const CALM_AFTER = 600;
 
 /** How the bed of each grade sounds at `heat`: equal power between two. */
 export function frontMix(heat: number): readonly number[] {
-  const last = ALONE.length - 1;
-  if (heat <= ALONE[0]) return ALONE.map((_, i) => (i === 0 ? 1 : 0));
-  if (heat >= ALONE[last]) return ALONE.map((_, i) => (i === last ? 1 : 0));
-  const next = ALONE.findIndex((at) => heat < at);
-  const t = (heat - ALONE[next - 1]) / (ALONE[next] - ALONE[next - 1]);
-  return ALONE.map((_, i) =>
-    i === next ? Math.sqrt(t) : i === next - 1 ? Math.sqrt(1 - t) : 0,
+  // How far past the start of each grade: 0 before, 1 well into it.
+  const into = TURNS.map((from) =>
+    Math.min(1, Math.max(0, (heat - from + MELTS) / (2 * MELTS))),
+  );
+  return BEDS.map((_, i) =>
+    Math.sqrt((into[i - 1] ?? 1) * (1 - (into[i] ?? 0))),
   );
 }
 

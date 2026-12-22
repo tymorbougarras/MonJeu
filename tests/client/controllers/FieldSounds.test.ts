@@ -140,6 +140,7 @@ describe("FrontSoundController", () => {
       const mix = frontMix(GRADE_FROM[g]);
       expect(mix[g]).toBeCloseTo(mix[g - 1]);
       expect(frontMix(GRADE_FROM[g] + 0.01)[g]).toBeGreaterThan(mix[g]);
+      expect(frontMix(GRADE_FROM[g] + 0.1)[g]).toBe(1);
     }
   });
 
