@@ -6,6 +6,8 @@ import {
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { Config } from "@sovnation/engine-lib/configuration/Config";
+import { HYDROGEN_BLAST } from "@sovnation/engine-lib/game/Balance";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { ConstructionExecution } from "@sovnation/engine/execution/ConstructionExecution";
 import { NationStructureBehavior } from "@sovnation/engine/execution/nation/NationStructureBehavior";
@@ -431,10 +433,10 @@ describe("Nation structure upgrades", () => {
   });
 
   // A SAM guarding a level-10 city and a level-6 SAM guarding a level-100 city. 15M beyond the
-  // 30M savings pays for five SAM levels at 3M.
+  // 30M savings pays for five SAM levels at 3M. From level 3 a SAM outranges the hydrogen bomb.
   it.each([
-    ["first raises a SAM below level 5 to 5", 1, 5, 6],
-    ["then the one guarding the most", 5, 5, 11],
+    ["first raises a SAM the hydrogen bomb outranges to level 3", 1, 3, 6],
+    ["then the one guarding the most", 3, 3, 11],
   ])("Impossible %s", (_, smallLevel, smallAfter, bigAfter) => {
     const { game, nation, behavior } = setupCoast(
       { difficulty: Difficulty.Impossible, gameMode: ffa },
@@ -447,6 +449,9 @@ describe("Nation structure upgrades", () => {
       for (let i = 1; i < cityLevel; i++) city.increaseLevel();
       return sam;
     };
+    const config = game.config();
+    vi.spyOn(config, "samRange").mockImplementation((level) => 15 + 2 * level);
+    vi.spyOn(config, "nukeMagnitudes").mockReturnValue({ inner: 9, outer: 20 });
     const small = guarded(20, smallLevel, 10);
     const big = guarded(120, 6, 100);
     nation.addGold(47_000_000n);
@@ -455,6 +460,19 @@ describe("Nation structure upgrades", () => {
     game.executeNextTick();
     expect(small.level()).toBe(smallAfter);
     expect(big.level()).toBe(bigAfter);
+  });
+
+  it("a level-2 SAM outranges the hydrogen bomb of today", () => {
+    const { game, behavior } = setupCoast({
+      difficulty: Difficulty.Hard,
+      gameMode: ffa,
+    });
+    const config = game.config();
+    vi.spyOn(config, "samRange").mockImplementation((level) =>
+      Config.prototype.samRange.call(config, level),
+    );
+    vi.spyOn(config, "nukeMagnitudes").mockReturnValue(HYDROGEN_BLAST);
+    expect(behavior["hydroProofSamLevel"]()).toBe(2);
   });
 
   // Ports are due (cities disabled: one city per 2000 tiles), and nothing else is. Without silos

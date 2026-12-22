@@ -179,9 +179,6 @@ const SAM_UPGRADE_WHEN_COVERED_CHANCE: Record<Difficulty, number> = {
   [Difficulty.Impossible]: 100,
 };
 
-/** Lowest SAM level whose range beats a hydrogen bomb's blast radius */
-const SAM_HYDRO_PROOF_LEVEL = 5;
-
 /** Spare gold beyond the save-up target from which Hard & Impossible also cover land without structures with SAMs */
 const SAM_LAND_COVER_SPARE_GOLD = 30_000_000n;
 
@@ -1404,12 +1401,24 @@ export class NationStructureBehavior implements NukeFund {
   /** Hard & Impossible first bring the SAM guarding the most structure levels up to where a hydrogen bomb can't outrange it. */
   private upgradeSam(): boolean {
     if (this.isHardOrImpossible()) {
-      const sam = this.samProtectingMost(SAM_HYDRO_PROOF_LEVEL);
+      const proof = this.hydroProofSamLevel();
+      const sam = this.samProtectingMost(proof);
       if (sam !== null) {
-        return this.upgradeStructure(sam, SAM_HYDRO_PROOF_LEVEL - sam.level());
+        return this.upgradeStructure(sam, proof - sam.level());
       }
     }
     return this.upgradeStructure(this.samProtectingMost());
+  }
+
+  /** Lowest SAM level whose range beats a hydrogen bomb's blast radius. */
+  private hydroProofSamLevel(): number {
+    const config = this.game.config();
+    const blast = config.nukeMagnitudes(UnitType.HydrogenBomb).outer;
+    let level = 1;
+    while (level < MAX_UPGRADE_AMOUNT && config.samRange(level) <= blast) {
+      level++;
+    }
+    return level;
   }
 
   private isHardOrImpossible(): boolean {
