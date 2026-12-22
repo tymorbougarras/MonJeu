@@ -751,7 +751,7 @@ export class PlaceMap implements Stage, Wilderness {
     this.raise(bundle, 0);
   }
 
-  clear(bundle: Bundle, gone: number): void {
+  clear(bundle: Bundle, gone = this.now()): void {
     this.base = gone;
     this.raze(bundle, 0);
   }

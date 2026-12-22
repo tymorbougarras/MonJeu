@@ -1345,7 +1345,7 @@ export class GPURenderer {
   /** What grows at that point (tiles, and parts of them). */
   natureAt(x: number, y: number): NatureSeen | null {
     const flora = this.naturePass?.living;
-    return flora ? natureAt(flora, x, y) : null;
+    return flora ? natureAt(flora, x, y, this.naturePass!.known) : null;
   }
 
   /** The houses around feel a bomb, and a missile a little. */
@@ -2486,6 +2486,7 @@ export class GPURenderer {
     const soil = placesPass.soil();
     const nature = new NaturePass(gl, this.res.tileTex, mapW, mapH, soil);
     nature.setLevel(this.effectLevel);
+    nature.setStill(prefersReducedMotion());
     if (this.armies !== null) nature.setArmy(this.armies);
     this.naturePass = nature;
     void nature.load().then((woods) => {
