@@ -29,7 +29,9 @@ import type {
   FamousShip,
   MemorialVisual,
   WonderVisual,
+  InfluenceVisual,
   WorldEventVisual,
+  BridgePlan,
   RegionMask,
   CoastalBatteryVisual,
   NameEntry,
@@ -175,6 +177,7 @@ export class MapRenderer {
     // A restored context gets a new renderer: give it the climate again.
     this.renderer.setPolarClimate(this.polar);
     this.renderer.setWonders(this.wonders);
+    this.renderer.setInfluences(this.influences);
     this.renderer.setMemorials(this.memorials);
     this.renderer.onLightning(this.thunder);
     this.renderer.setSeeAll(this.seeAll);
@@ -480,6 +483,11 @@ export class MapRenderer {
     this.renderer?.setFrontHover(mask);
   }
 
+  /** SovNation: the military bridge a click would build. */
+  setBridgePlan(plan: BridgePlan | null): void {
+    this.renderer?.setBridgePlan(plan);
+  }
+
   /** SovNation: how far what is asked about reaches, and an armed order. */
   setZones(
     layer: "reach" | "aim" | "eyes" | "tool",
@@ -565,6 +573,14 @@ export class MapRenderer {
 
   setWorldEvents(events: readonly WorldEventVisual[]): void {
     this.renderer?.setWorldEvents(events);
+  }
+
+  private influences: readonly InfluenceVisual[] = [];
+
+  /** SovNation: the influences under way, and those that have just ended. */
+  setInfluences(influences: readonly InfluenceVisual[]): void {
+    this.influences = influences;
+    this.renderer?.setInfluences(influences);
   }
 
   /** SovNation: the stones of the named battles, all of them. */
@@ -791,6 +807,21 @@ export class MapRenderer {
   /** SovNation living army: a game tick arrived (the tint's clock). */
   armyTick(tick: number): void {
     this.armyTint?.onTick(tick, performance.now());
+  }
+
+  /** The ship under the pointer: its health and its rank show. */
+  /** SovNation: a bomb or a ship broke the ice there (IceBrokenUpdate). */
+  breakIce(cells: Iterable<number>, tile: number, by: string): void {
+    this.renderer?.breakIce(cells, tile, by);
+  }
+
+  /** SovNation: all the ice that is broken now. */
+  setBrokenIce(cells: ReadonlySet<number>): void {
+    this.renderer?.setBrokenIce(cells);
+  }
+
+  setPointedShip(id: number | null): void {
+    this.renderer?.setPointedShip(id);
   }
 
   setSelectedUnits(unitIds: readonly number[]): void {

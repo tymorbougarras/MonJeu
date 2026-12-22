@@ -46,6 +46,7 @@ import {
   ClientID,
   GameID,
 } from "@sovnation/engine-api/Schemas";
+import type { FootWays } from "@sovnation/engine-lib/game/FootWays";
 import { MotionPlanRecord } from "@sovnation/engine-lib/game/MotionPlans";
 import type { EngineConfig } from "../configuration/EngineConfig";
 import type { Bridgehead } from "../execution/Bridgehead";
@@ -53,7 +54,9 @@ import { AbstractGraph } from "../pathfinding/algorithms/AbstractGraph";
 import { PathFinder } from "../pathfinding/types";
 import type { ExecRecord, SnapshotWriter } from "../snapshot/SnapshotContext";
 import type { ConquestLedger } from "./ConquestLedger";
+import type { InfluenceBook } from "./influence/InfluenceBook";
 import { RailNetwork } from "./RailNetwork";
+import type { ClosedWater } from "./SeaChart";
 import { Stats } from "./Stats";
 import type { WarLedger } from "./WarLedger";
 
@@ -833,9 +836,54 @@ export interface Game extends GameLike {
   conquests(): ConquestLedger;
   /** SovNation: who is at war with whom, and who made peace. */
   wars(): WarLedger;
+  /** SovNation: what is done in the shadows, and by whom. */
+  influences(): InfluenceBook;
   conquerPlayer(conqueror: Player, conquered: Player): void;
   miniWaterHPA(): PathFinder<number> | null;
   miniWaterGraph(): AbstractGraph | null;
+  /**
+   * SovNation: the map as ships know it today: water under ice reads as land
+   * there (SeaChart). map() itself, for whoever looks for a way by water, in
+   * a game without seasons. Read only.
+   */
+  seaMap(): GameMap;
+  /** The same for the half-size map that routes are searched on. */
+  seaMiniMap(): GameMap;
+  /** SovNation: whether `tile` is water that is closed to ships today. */
+  isClosedWater(tile: TileRef): boolean;
+  /** SovNation: whether a ship at `tile` is caught in the ice, with no way out. */
+  isIcebound(tile: TileRef): boolean;
+  /** SovNation: whether ships go from one to the other when nothing is frozen. */
+  joinedInSummer(a: TileRef, b: TileRef): boolean;
+  /** SovNation: closes water to ships besides the winter's ice (WaterManager). */
+  closeWater(closed: ClosedWater): void;
+  /**
+   * SovNation: breaks the ice within `radius` tiles of `tile`, at least that
+   * under it; it opens to every ship within two seconds and stays open until
+   * it would have thawed. `by` is what broke it. False when there was none.
+   */
+  breakIce(tile: TileRef, radius: number, by: UnitType): boolean;
+  /** SovNation: whether there is unbroken ice on the water at `tile`. */
+  isSolidIce(tile: TileRef): boolean;
+  /** Where armies walk over ice and dry beds, null in a game without seasons. */
+  footWays(): FootWays | null;
+  /** SovNation: whether the ice on the water at `tile` is broken. */
+  isBrokenIce(tile: TileRef): boolean;
+  /**
+   * SovNation: the open water closest to `tile` by sea, across the ice, that
+   * `barred` does not refuse; null when there is none within `reach` tiles.
+   */
+  openWaterBeyondIce(
+    tile: TileRef,
+    reach: number,
+    barred: (tile: TileRef) => boolean,
+  ): TileRef | null;
+  /**
+   * SovNation: routes on the seas as if nothing was frozen, for ships that
+   * break the ice. Null in a game without seasons.
+   */
+  summerWaterHPA(): PathFinder<number> | null;
+  summerWaterGraph(): AbstractGraph | null;
   getWaterComponent(tile: TileRef): number | null;
   hasWaterComponent(tile: TileRef, component: number): boolean;
   /**

@@ -387,6 +387,31 @@ body.in-game .ops-aim-cancel:hover {
   background: var(--da-ctl-hover-bg);
 }
 
+/* What stands in the way is told in the colour of a refusal. */
+body.in-game .ops-aim-text[data-bad] span {
+  color: var(--da-bad);
+}
+/* An influence whose country is known goes at once: its button. */
+body.in-game .ops-aim-go {
+  height: 34px;
+  padding: 0 16px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--da-pri-ink);
+  background: var(--da-pri-bg);
+  box-shadow: var(--da-pri-shadow);
+  border-radius: var(--da-radius-ctl);
+  cursor: var(--da-cursor-pointer);
+}
+body.in-game .ops-aim-go:hover:not(:disabled) {
+  background: var(--da-pri-hover-bg, var(--da-pri-bg));
+}
+body.in-game .ops-aim-go:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 /* --------------------------------------------------- a landing under way */
 
 body.in-game .ops-landing {
@@ -416,6 +441,17 @@ body.in-game .ops-landing span {
 }
 body.in-game .ops-landing[data-phase="hold"] > of-icon {
   color: var(--da-good);
+}
+
+/* Hired soldiers at work: what they cost, and the button to end it. */
+body.in-game .ops-contract {
+  height: 40px;
+  padding: 0 4px 0 12px;
+  cursor: default;
+}
+body.in-game .ops-contract .ops-aim-cancel {
+  height: 32px;
+  margin-inline-start: 4px;
 }
 
 /* ------------------------------------------------- the button of a toast */

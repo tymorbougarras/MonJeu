@@ -49,7 +49,7 @@ export class SpatialQuery {
 
   private getBoundedAStar(): AStarWaterBounded {
     this.boundedAStar ??= new AStarWaterBounded(
-      this.game.map(),
+      this.game.seaMap(),
       REFINE_MAX_SEARCH_AREA,
     );
 
@@ -202,15 +202,23 @@ export class SpatialQuery {
   }
 
   /**
-   * Find closest shore tile by water pathfinding.
+   * Find closest shore tile by water pathfinding, among those `accept` takes
+   * (never remembered: what it reads may change every tick).
    * Returns null for terra nullius (no borderTiles).
    */
-  closestShoreByWater(owner: Owner, target: TileRef): TileRef | null {
+  closestShoreByWater(
+    owner: Owner,
+    target: TileRef,
+    accept?: (shore: TileRef) => boolean,
+  ): TileRef | null {
     return DebugSpan.wrap("SpatialQuery.closestShoreByWater", () => {
       if (!owner.isPlayer()) return null;
 
       const gm = this.game;
       const player = owner as Player;
+      if (accept !== undefined) {
+        return this.findShoreByWater(player, target, accept);
+      }
       const tileVersion = player.tileChangeVersion();
       const waterVersion = gm.map().waterVersion();
       const graphVersion = gm.waterGraphVersion();
@@ -238,7 +246,11 @@ export class SpatialQuery {
     });
   }
 
-  private findShoreByWater(player: Player, target: TileRef): TileRef | null {
+  private findShoreByWater(
+    player: Player,
+    target: TileRef,
+    accept: (shore: TileRef) => boolean = () => true,
+  ): TileRef | null {
     const gm = this.game;
 
     // Target must be water or shore (land adjacent to water)
@@ -257,7 +269,7 @@ export class SpatialQuery {
     // and allocated a full copy).
     const shores: TileRef[] = [];
     player.borderTiles().forEach((t) => {
-      if (isValidTile(t)) shores.push(t);
+      if (isValidTile(t) && accept(t)) shores.push(t);
     });
     if (shores.length === 0) return null;
 

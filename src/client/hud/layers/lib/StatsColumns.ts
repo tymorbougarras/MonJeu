@@ -319,6 +319,15 @@ export const COLUMN_DEFS: readonly ColumnDef[] = [
     value: (player) => player.betrayals(),
     cell: (row) => renderNumber(row.value),
   }),
+  defineColumn({
+    id: "bounty",
+    labelKey: "leaderboard.bounty",
+    headerVisual: { kind: "icon", icon: "inf-bounty", color: "text-red-400" },
+    widest: () => ["88.8M"],
+    align: "center",
+    value: (player) => player.bounty(),
+    cell: (row) => (row.value > 0 ? renderNumber(row.value) : "—"),
+  }),
 ];
 
 export function columnsFor(kind: StatsTableKind): readonly ColumnDef[] {

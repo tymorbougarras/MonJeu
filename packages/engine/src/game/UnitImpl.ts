@@ -239,7 +239,8 @@ export class UnitImpl implements Unit {
   }
 
   private outage(): UnitUpdate["conversion"] {
-    if (this.isDisabled()) {
+    // Of two stops at once, the one that lasts longer.
+    if (this.isDisabled() && this._disabledEnd >= this._conversionEnd) {
       return { start: this._disabledStart, end: this._disabledEnd, emp: true };
     }
     // Told as long as it still shelters the building from strikes.

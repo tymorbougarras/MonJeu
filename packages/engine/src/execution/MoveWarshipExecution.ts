@@ -1,8 +1,9 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
-import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { MessageType, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { zNum, zPlayerRef } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Execution, Game, Player } from "../game/Game";
+import { isGrounded } from "../game/influence/Embargo";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import type {
   ExecRecord,
@@ -46,7 +47,12 @@ export class MoveWarshipExecution implements Execution {
         continue;
       }
       // Do not update the warship's patrolTile if it is in a different Water Component
-      if (!mg.hasWaterComponent(warship.tile(), newPatrolTileWaterComponent!)) {
+      // (SovNation: unless only the ice parts them. It goes as far as it can,
+      // and the rest of the way at the thaw.)
+      if (
+        !mg.hasWaterComponent(warship.tile(), newPatrolTileWaterComponent!) &&
+        !mg.joinedInSummer(warship.tile(), this.position)
+      ) {
         continue;
       }
       const patrolTile = formationTile(
@@ -57,6 +63,14 @@ export class MoveWarshipExecution implements Execution {
       );
       warship.updateWarshipState({ patrolTile });
       warship.setTargetTile(undefined);
+    }
+    // SovNation: the order stands, for when there is fuel again.
+    if (slot > 0 && isGrounded(mg, this.owner)) {
+      mg.displayMessage(
+        "events_display.grounded_fleet",
+        MessageType.ATTACK_FAILED,
+        this.owner.id(),
+      );
     }
   }
 

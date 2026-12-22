@@ -33,6 +33,10 @@ import { EmbargoExecutionSnapshot } from "../execution/EmbargoExecution";
 import { EmojiExecutionSnapshot } from "../execution/EmojiExecution";
 import { FactoryExecutionSnapshot } from "../execution/FactoryExecution";
 import { FarmExecutionSnapshot } from "../execution/FarmExecution";
+import {
+  InfluenceExecutionSnapshot,
+  StopInfluenceSnapshot,
+} from "../execution/InfluenceExecution";
 import { MarkDisconnectedExecutionSnapshot } from "../execution/MarkDisconnectedExecution";
 import { MilitaryBridgeSnapshot } from "../execution/MilitaryBridgeExecution";
 import { MirvExecutionSnapshot } from "../execution/MIRVExecution";
@@ -52,6 +56,7 @@ import { ResourceSiteSnapshot } from "../execution/ResourceSiteExecution";
 import { RetreatExecutionSnapshot } from "../execution/RetreatExecution";
 import { SAMLauncherExecutionSnapshot } from "../execution/SAMLauncherExecution";
 import { SAMMissileExecutionSnapshot } from "../execution/SAMMissileExecution";
+import { SeasonSnapshot } from "../execution/SeasonExecution";
 import { ShellExecutionSnapshot } from "../execution/ShellExecution";
 import { SpawnExecutionSnapshot } from "../execution/SpawnExecution";
 import { SpawnTimerExecutionSnapshot } from "../execution/SpawnTimerExecution";
@@ -89,6 +94,7 @@ export const EXECUTION_SNAPSHOT_TYPES = [
   SubmarineSnapshot,
   CoastalBatterySnapshot,
   WonderSnapshot,
+  SeasonSnapshot,
   MilitaryBridgeSnapshot,
   WorldEventsSnapshot,
   ResourceSiteSnapshot,
@@ -136,6 +142,8 @@ export const EXECUTION_SNAPSHOT_TYPES = [
   PauseExecutionSnapshot,
   PeaceOfferSnapshot,
   PeaceReplySnapshot,
+  InfluenceExecutionSnapshot,
+  StopInfluenceSnapshot,
   PlayerExecutionSnapshot,
   PortExecutionSnapshot,
   QuickChatExecutionSnapshot,

@@ -1509,6 +1509,7 @@
     "betrayal_debuff_ends": "{time} secondes restantes jusqu'à la fin du malus de trahison",
     "betrayal_description": "Vous avez rompu votre alliance avec {name}, ce qui fait de vous un TRAÎTRE (affaiblissement de défense de {malusPercent} % pendant {durationText})",
     "betrayed_you": "{name} a rompu son alliance avec vous",
+    "boat_sea_frozen": "La mer a gelé avant l'arrivée de votre bateau : vos troupes rentrent. Une bombe, un porte-avions ou un navire de guerre ouvre la glace.",
     "bridge_toward_you": "{name} construit un pont militaire vers vous.",
     "conquered_no_gold": "{name} conquis (n'a pas joué, pas d'or reçu)",
     "duration_second": "1 seconde",
@@ -1516,6 +1517,9 @@
     "focus": "Focaliser",
     "hydrogen_bomb_detonated": "{name} - Bombe hydrogène explosée",
     "hydrogen_bomb_inbound": "{name} : bombe à hydrogène en approche",
+    "ice_front": "La glace relie vos terres à {name} : les armées passent à pied, dans les deux sens, jusqu'au dégel.",
+    "ice_front_ends": "La glace entre vous et {name} fond dans {seconds} s : ce qui attaque par là fera demi-tour.",
+    "ice_gave_way": "La glace a cédé sous vos troupes : {troops} soldats perdus.",
     "ignore": "Ignorer",
     "mirv_inbound": "⚠️⚠️⚠️ {name} : MIRV EN APPROCHE ⚠️⚠️⚠️",
     "missile_intercepted": "Votre batterie antimissile a intercepté : {unit}",
@@ -1537,6 +1541,8 @@
     "bridgehead_lost": "Votre zone de parachutage est tombée : encerclée, avec trop peu de troupes pour la tenir.",
     "bridgehead_opened": "Tête de pont prise : elle tient {seconds} secondes. Ensuite, gardez-la avec un poste de défense, une attaque ou beaucoup de troupes.",
     "cargo_plane_captured": "Les chasseurs ennemis ({name}) ont capturé un de vos avions marchands",
+    "ships_freed": "La glace fond : vos navires peuvent repartir.",
+    "ships_icebound": "{count, plural, one {La glace a pris un de vos navires.} other {La glace a pris # de vos navires.}} Un porte-avions, un navire de guerre ou une bombe peut ouvrir la voie avant le dégel.",
     "trade_ship_captured": "Votre navire marchand a été capturé par {name}",
     "unit_destroyed": "Détruit chez vous : {unit}",
     "unit_voluntarily_deleted": "Unité volontairement supprimée",
@@ -1581,15 +1587,15 @@
     "salvo_no_submarine": "Aucun sous-marin chargé à portée de cette côte.",
     "salvo_no_gold": "Pas assez d'or pour une salve.",
     "salvo_sunk": "Vos sous-marins ont été coulés avant de tirer.",
-    "salvo_report": "Salve sur {name} : {razed, plural, =0 {} one {# bâtiment rasé, } other {# bâtiments rasés, }}{broken, plural, =0 {} one {# bâtiment abîmé, } other {# bâtiments abîmés, }}{stopped, plural, =0 {} one {# bâtiment à l'arrêt, } other {# bâtiments à l'arrêt, }}{soldiers, plural, =0 {aucun soldat perdu} one {{troops} soldat perdu} other {{troops} soldats perdus}}.",
+    "salvo_report": "Salve sur {name} : {razed, plural, =0 {} one {# bâtiment rasé } other {# bâtiments rasés }}{broken, plural, =0 {} one {# bâtiment abîmé } other {# bâtiments abîmés }}{stopped, plural, =0 {} one {# bâtiment à l'arrêt } other {# bâtiments à l'arrêt }}{soldiers, plural, =0 {aucun soldat perdu} one {{troops} soldat perdu} other {{troops} soldats perdus}}.",
     "salvo_report_none": "Salve sur {name} : rien n'a été touché.",
-    "salvo_suffered": "{name} a tiré des missiles sur votre côte : {razed, plural, =0 {} one {# bâtiment rasé, } other {# bâtiments rasés, }}{broken, plural, =0 {} one {# bâtiment abîmé, } other {# bâtiments abîmés, }}{stopped, plural, =0 {} one {# bâtiment à l'arrêt, } other {# bâtiments à l'arrêt, }}{soldiers, plural, =0 {aucun soldat perdu} one {{troops} soldat perdu} other {{troops} soldats perdus}}.",
+    "salvo_suffered": "{name} a tiré des missiles sur votre côte : {razed, plural, =0 {} one {# bâtiment rasé } other {# bâtiments rasés }}{broken, plural, =0 {} one {# bâtiment abîmé } other {# bâtiments abîmés }}{stopped, plural, =0 {} one {# bâtiment à l'arrêt } other {# bâtiments à l'arrêt }}{soldiers, plural, =0 {aucun soldat perdu} one {{troops} soldat perdu} other {{troops} soldats perdus}}.",
     "salvo_suffered_none": "Les missiles de {name} sont tombés sur votre côte sans rien toucher.",
     "bombers_incoming": "{name} vous envoie {count, plural, one {un bombardier} other {# bombardiers}}. Les antimissiles peuvent les abattre.",
     "no_bomber_ready": "Aucun bombardier prêt à portée de cet endroit.",
-    "bomb_report": "Bombes sur {name} : {razed, plural, =0 {} one {# bâtiment rasé, } other {# bâtiments rasés, }}{broken, plural, =0 {} one {# bâtiment abîmé, } other {# bâtiments abîmés, }}{stopped, plural, =0 {} one {# bâtiment à l'arrêt, } other {# bâtiments à l'arrêt, }}{soldiers, plural, =0 {aucun soldat perdu} one {{troops} soldat perdu} other {{troops} soldats perdus}}.",
+    "bomb_report": "Bombes sur {name} : {razed, plural, =0 {} one {# bâtiment rasé } other {# bâtiments rasés }}{broken, plural, =0 {} one {# bâtiment abîmé } other {# bâtiments abîmés }}{stopped, plural, =0 {} one {# bâtiment à l'arrêt } other {# bâtiments à l'arrêt }}{soldiers, plural, =0 {aucun soldat perdu} one {{troops} soldat perdu} other {{troops} soldats perdus}}.",
     "bomb_report_none": "Bombes sur {name} : rien n'a été touché.",
-    "bomb_suffered": "Bombardé par {name} : {razed, plural, =0 {} one {# bâtiment rasé, } other {# bâtiments rasés, }}{broken, plural, =0 {} one {# bâtiment abîmé, } other {# bâtiments abîmés, }}{stopped, plural, =0 {} one {# bâtiment à l'arrêt, } other {# bâtiments à l'arrêt, }}{soldiers, plural, =0 {aucun soldat perdu} one {{troops} soldat perdu} other {{troops} soldats perdus}}.",
+    "bomb_suffered": "Bombardé par {name} : {razed, plural, =0 {} one {# bâtiment rasé } other {# bâtiments rasés }}{broken, plural, =0 {} one {# bâtiment abîmé } other {# bâtiments abîmés }}{stopped, plural, =0 {} one {# bâtiment à l'arrêt } other {# bâtiments à l'arrêt }}{soldiers, plural, =0 {aucun soldat perdu} one {{troops} soldat perdu} other {{troops} soldats perdus}}.",
     "bomb_suffered_none": "{name} vous a bombardé sans rien toucher.",
     "bomber_shot_down": "Votre bombardier a été abattu par {name}.",
     "bomber_no_base": "Un de vos bombardiers est perdu : plus aucun aéroport ni porte-avions pour le recevoir.",
@@ -1636,7 +1642,44 @@
     "wonder_won_more": "Merveille prise : {wonder}. Seules {most} merveilles rapportent : celle-ci prive au moins les autres de son or.",
     "wonder_pays": "{wonder} : vos merveilles vous rapportent +{gold} d'or.",
     "wonder_lost": "Merveille perdue : {wonder}.",
-    "wonder_lost_to": "Merveille perdue : {wonder}, prise par {name}."
+    "wonder_lost_to": "Merveille perdue : {wonder}, prise par {name}.",
+    "bounty_on_you": "Votre tête est mise à prix : {gold} d'or pour ceux qui prennent vos terres.",
+    "bounty_posted": "Mise à prix : {name}. {gold} d'or pour ceux qui prennent ses terres.",
+    "bounty_won": "{name} : la prime vous a rapporté {gold} d'or.",
+    "bounty_unclaimed": "{name} : {gold} d'or de votre prime n'ont pas été gagnés et vous reviennent.",
+    "embargo_on_you": "Embargo : plus personne ne commerce avec vous, et sans pétrole votre flotte et vos bombardiers rentrent.",
+    "embargo_on_you_oil": "Embargo : plus personne ne commerce avec vous. Votre pétrole fait encore tourner la flotte.",
+    "embargo_well_lost": "Plus de pétrole : votre flotte et vos bombardiers rentrent.",
+    "embargo_well_works": "Votre pétrole coule : la flotte peut repartir.",
+    "embargo_over": "L'embargo est fini : le commerce reprend.",
+    "grounded_fleet": "Embargo : sans puits de pétrole, vos navires de guerre restent au port.",
+    "grounded_bombers": "Embargo : sans puits de pétrole, vos bombardiers restent au sol.",
+    "cyberattack_on_you": "Cyberattaque : {count, plural, one {# de vos bâtiments s'éteint} other {# de vos bâtiments s'éteignent}} pour {seconds} s.",
+    "cyberattack_over": "Le courant est revenu.",
+    "mobilization_over": "Mobilisation finie : vos habitants rentrent, vos terres rapportent de nouveau.",
+    "guerrilla_on_you": "{name} soulève des combattants sur les terres que vous avez prises. Envoyez-y des soldats avant {seconds} s.",
+    "guerrilla_broken": "Vos combattants ont été chassés par {name}.",
+    "guerrilla_chased": "{name} : vous avez chassé ses combattants.",
+    "guerrilla_won": "{name} : vos combattants ont repris {count, plural, one {# case} other {# cases}}.",
+    "guerrilla_lost": "{name} : ses combattants ont repris {count, plural, one {# case} other {# cases}}.",
+    "mercenaries_on_you": "Des mercenaires sans drapeau vous attaquent dans {seconds} s.",
+    "mercenaries_beaten": "Vous avez battu les mercenaires.",
+    "mercenaries_left": "Les mercenaires s'en vont. Les terres qu'ils ont prises ne sont à personne.",
+    "mercenaries_lost": "Vos mercenaires ont été battus par {name}.",
+    "mercenaries_done": "{name} : vos mercenaires s'en vont. Les terres qu'ils ont prises sont libres, entrez-y.",
+    "mercenaries_unpaid": "Plus d'or pour vos mercenaires : ils arrêtent le combat.",
+    "influence_refused_truce": "La trêve tient encore : il faut attendre.",
+    "influence_refused_no_target": "Ce pays ne peut plus être visé.",
+    "influence_refused_running": "Quelqu'un a été plus rapide : c'est déjà en cours là-bas.",
+    "influence_refused_sheltered": "Pas deux fois de suite sur le même pays.",
+    "influence_refused_too_many": "Plus de mercenaires disponibles pour le moment.",
+    "influence_refused_not_a_border": "La frontière a bougé : les mercenaires ne sont pas partis.",
+    "influence_refused_nothing_lost": "Il n'y a plus de terres perdues à reprendre ici.",
+    "influence_refused_peace": "Vous êtes maintenant en paix : personne ne se soulève.",
+    "influence_refused_no_city": "Vous n'avez plus de ville où lever des soldats.",
+    "influence_refused_nothing_to_stop": "Ce pays n'a plus rien à éteindre.",
+    "influence_refused_too_little": "La somme est trop petite pour une prime.",
+    "influence_refused_gold": "Vous n'avez plus assez d'or pour ça."
   },
   "featured_stream": {
     "expand": "Agrandir",
@@ -2154,7 +2197,9 @@
     "show_neighbours": "Afficher les joueurs classés près de vous",
     "teams_table": "Équipes",
     "trend_down": "A reculé ces 30 dernières secondes",
-    "trend_up": "A progressé ces 30 dernières secondes"
+    "trend_up": "A progressé ces 30 dernières secondes",
+    "bounty": "Mise à prix",
+    "desc_bounty": "Or promis à qui prend ses terres"
   },
   "leaderboard_modal": {
     "clan": "Clan",
@@ -3013,6 +3058,7 @@
     "state_calm": "Pas en guerre avec vous",
     "state_free": "Personne n'habite ici",
     "state_home": "Vos terres",
+    "state_ice": "Gelée : une bombe ou un porte-avions l'ouvre",
     "state_peace": "En paix, encore {time}",
     "state_sea": "Vos navires peuvent venir ici",
     "state_team": "Dans votre équipe",
@@ -3023,7 +3069,10 @@
     "troops_title": "Envoyer des soldats",
     "upgrade": "Améliorer",
     "upgrade_title": "{unit} : passer au niveau {level}",
-    "emp_title": "Éteindre : {unit}"
+    "emp_title": "Éteindre : {unit}",
+    "influence": "Influence",
+    "influence_title": "Agir dans l'ombre",
+    "influence_detail": "Personne ne saura que c'est vous."
   },
   "relation": {
     "default": "Défaut",
@@ -3947,8 +3996,12 @@
       "ranking_land": "terres",
       "send_attack": "Envoyer à l'attaque",
       "traitor_for": "Traître · {time}",
+      "build_hint_bridge": "Cliquez sur l'eau, entre votre côte et la terre d'en face.",
       "build_hint_nuclear": "Le silo se pose chez vous ; les bombes se tirent sur l'ennemi.",
-      "build_hint_sea": "Cliquez en mer, près d'un de vos ports."
+      "build_hint_sea": "Cliquez en mer, près d'un de vos ports.",
+      "build_hint_influence": "Tout le monde voit ce qui se passe. Personne ne sait que c'est vous.",
+      "ranking_page_land": "Terres",
+      "ranking_page_bounty": "Mises à prix"
     },
     "stance": {
       "temper_conqueror": "Conquérante",
@@ -3991,7 +4044,8 @@
     "economy": "Économie",
     "forces": "Forces",
     "nuclear": "Missiles",
-    "resources": "Ressources"
+    "resources": "Ressources",
+    "influence": "Influence"
   },
   "fleet_order": {
     "all": "Tous",
@@ -4275,6 +4329,10 @@
     "bomber": "Bombardier"
   },
   "refusal": {
+    "coast_frozen": "La mer est gelée devant cette côte. Une bombe ou un porte-avions ouvre la voie à vos barges.",
+    "port_icebound": "La glace a fermé vos ports. Une bombe dessus rouvre la voie avant le dégel.",
+    "sea_frozen": "Cette mer est gelée. Envoyez un porte-avions ou un navire de guerre casser la glace, ou bombardez-la.",
+    "strike_open_sea": "Il n'y a rien à toucher en pleine mer. Visez la glace ou un pays.",
     "truce": "Trêve : aucun pays attaquable avant {time}. Prenez les terres libres.",
     "gold": "Or insuffisant : il manque {missing}.",
     "no_silo": "Construisez d'abord un silo à missiles.",
@@ -4325,7 +4383,17 @@
     "emp_reloading": "Vos bâtiments à portée rechargent : prêts dans {seconds} s.",
     "emp_sheltered": "Ce bâtiment est protégé des missiles IEM, encore {time}.",
     "emp_too_far": "Trop loin : un missile IEM vole à {range} cases au plus de vos bâtiments.",
-    "emp_too_many": "Trop de ses bâtiments sont déjà éteints : attendez qu'un redémarre."
+    "emp_too_many": "Trop de ses bâtiments sont déjà éteints : attendez qu'un redémarre.",
+    "inf_no_target": "Visez un pays : ni une tribu, ni un des vôtres.",
+    "inf_running": "Déjà en cours, encore {time}.",
+    "inf_sheltered": "Pas deux fois de suite : de nouveau possible dans {time}.",
+    "inf_too_many": "Plus de mercenaires disponibles contre ce pays pour le moment.",
+    "inf_not_a_border": "Cliquez tout près d'une de ses frontières ou de ses côtes.",
+    "inf_nothing_lost": "Vous n'avez perdu aucune terre ici depuis 3 minutes.",
+    "inf_peace": "Vous êtes en paix avec le pays qui a pris ces terres.",
+    "inf_no_city": "Il faut une ville pour lever des soldats.",
+    "inf_nothing_to_stop": "Ce pays n'a rien qui marche à l'électricité.",
+    "inf_too_little": "Une prime commence à {gold} d'or."
   },
   "build_fact": {
     "city": "+{troops} soldats au maximum",
@@ -4497,6 +4565,10 @@
       "two_missiles": "Il faut 2 silos"
     },
     "aim": {
+      "fleet_ice": "Le porte-avions casse la glace, les navires de guerre lentement",
+      "ice_bombers": "{count, plural, one {# bombardier casse} other {# bombardiers cassent}} la glace ici",
+      "ice_detail": "Les navires passent jusqu'au dégel",
+      "ice_salvo": "{count} missiles cassent la glace ici",
       "salvo": "{count} missiles sur {name}",
       "salvo_detail": "{gold} d'or. Tir {seconds} s après la remontée.",
       "bombers": "{count, plural, one {# bombardier} other {# bombardiers}} sur {name}",
@@ -4519,14 +4591,32 @@
       "sheltered": "Bâtiments déjà touchés : à l'abri encore {seconds} s",
       "no_salvo": "Aucun sous-marin à portée : sans la salve",
       "no_bombers": "Aucun bombardier à portée : sans eux",
-      "no_support": "Ni sous-marin ni bombardier à portée"
+      "no_support": "Ni sous-marin ni bombardier à portée",
+      "guerrilla": "Soulèvement contre {name}",
+      "mobilization": "Appeler votre peuple aux armes",
+      "mercenaries": "Mercenaires contre {name}",
+      "bounty": "Mettre à prix : {name}",
+      "embargo": "Embargo contre {name}",
+      "cyberattack": "Cyberattaque contre {name}",
+      "guerrilla_detail": "{gold} d'or pour reprendre {tiles} cases en {seconds} s",
+      "mobilization_detail": "{gold} d'or pour {troops} soldats de plus",
+      "mercenaries_detail": "{gold} d'or pour {troops} soldats, puis {pay} par seconde",
+      "bounty_detail": "{gold} d'or à gagner en prenant {percent} % du pays",
+      "embargo_detail": "{gold} d'or pour {seconds} s sans commerce",
+      "cyberattack_detail": "{gold} d'or : {count, plural, one {# bâtiment éteint} other {# bâtiments éteints}} pendant {seconds} s"
     },
     "sent": {
       "salvo": "Les sous-marins remontent pour tirer.",
       "bombers": "Les bombardiers décollent.",
       "saturation": "Les missiles partent pour tomber ensemble.",
       "assault": "Les avions décollent pour larguer ensemble.",
-      "defend": "{count, plural, =0 {{troops} soldats courent vers cette côte.} one {# navire et {troops} soldats partent vers cette côte.} other {# navires et {troops} soldats partent vers cette côte.}}"
+      "defend": "{count, plural, =0 {{troops} soldats courent vers cette côte.} one {# navire et {troops} soldats partent vers cette côte.} other {# navires et {troops} soldats partent vers cette côte.}}",
+      "guerrilla": "Des combattants se lèvent sur vos terres perdues.",
+      "mobilization": "Vos villes répondent à l'appel.",
+      "mercenaries": "Les mercenaires sont en route contre {name}.",
+      "bounty": "{name} : la prime sera affichée dans quelques secondes.",
+      "embargo": "Embargo contre {name} : le commerce s'arrête.",
+      "cyberattack": "{name} s'éteint."
     },
     "landing": {
       "ashore": "Les bateaux touchent la plage",
@@ -4614,5 +4704,84 @@
     "under_name": "{name} · {minutes} minutes",
     "won": "{who} gagne la partie",
     "won_plural": "{who} gagnent la partie"
+  },
+  "influence": {
+    "name": {
+      "guerrilla": "Guérilla",
+      "mobilization": "Mobilisation générale",
+      "mercenaries": "Mercenaires",
+      "bounty": "Mise à prix",
+      "embargo": "Embargo",
+      "cyberattack": "Cyberattaque"
+    },
+    "brief": {
+      "guerrilla": "Guérilla",
+      "mobilization": "Mobiliser",
+      "mercenaries": "Mercenaires",
+      "bounty": "Mise à prix",
+      "embargo": "Embargo",
+      "cyberattack": "Cyberattaque"
+    },
+    "fact": {
+      "guerrilla": "Reprend les terres que vous venez de perdre",
+      "mobilization": "Des soldats en plus pendant {seconds} s, sans revenus",
+      "mercenaries": "Une armée sans drapeau attaque pour vous",
+      "bounty": "De l'or pour ceux qui prennent ses terres",
+      "embargo": "Plus aucun commerce pendant {seconds} s",
+      "cyberattack": "Ses bâtiments s'éteignent {seconds} s"
+    },
+    "desc": {
+      "guerrilla": "Des combattants se lèvent sur les terres perdues depuis moins de 3 minutes, derrière le front ennemi. Si personne ne les chasse en 60 secondes, ces terres sont de nouveau à vous. Des soldats laissés sur place les chassent, et une paix arrête tout.",
+      "mobilization": "Vos villes envoient une partie de leurs habitants à l'armée pendant 60 secondes, puis les survivants rentrent. En attendant, vos terres et vos trains ne rapportent plus rien. Utile pour tenir une frontière ou finir une guerre.",
+      "mercenaries": "Ils débarquent sur la frontière ou la côte de votre choix et avancent. Vous payez pour les engager, puis chaque seconde de combat. Le pays est prévenu 10 secondes avant. Les terres qu'ils prennent ne sont à personne : entrez-y le premier.",
+      "bounty": "Mettez de l'or sur la tête d'un pays. Tout le monde le voit, et chacun touche sa part en prenant de ses terres. Plus la somme est grosse, plus il attire de pays. Ce que personne n'a gagné en 5 minutes vous revient.",
+      "embargo": "Le monde entier arrête de commercer avec ce pays : plus de navires, d'avions ni de trains étrangers. Sans pétrole, ses navires de guerre et ses bombardiers restent chez eux. Un seul puits de pétrole suffit à sa flotte. Plus il vit du commerce, plus ça fait mal.",
+      "cyberattack": "Tout ce qui marche à l'électricité s'arrête : silos, antimissiles, ports, aéroports, usines, fermes et villes. Ses soldats défendent toujours. Préparez d'abord vos bombes ou votre attaque : ça ne dure que {seconds} secondes."
+    },
+    "click": {
+      "guerrilla": "Cliquez les terres que vous venez de perdre.",
+      "mobilization": "Vos villes envoient du monde à l'armée.",
+      "mercenaries": "Cliquez la frontière ou la côte à attaquer.",
+      "bounty": "Cliquez le pays à mettre à prix.",
+      "embargo": "Cliquez le pays à isoler.",
+      "cyberattack": "Cliquez le pays à éteindre."
+    },
+    "go": {
+      "mobilization": "Mobiliser",
+      "bounty": "Mettre à prix",
+      "embargo": "Lancer",
+      "cyberattack": "Lancer"
+    },
+    "short": {
+      "truce": "Après la trêve",
+      "nothing_lost": "Aucune perte",
+      "no_city": "Il faut une ville",
+      "sheltered": "Dans {time}",
+      "running": "En cours",
+      "peace": "En paix"
+    },
+    "from": "dès {gold}",
+    "on_now": "{name} : encore {time}",
+    "against": "Contre {name}",
+    "unseen": "Personne ne saura que c'est vous.",
+    "seen_own": "Tout le monde le voit chez vous.",
+    "bounty_fee": "10 % vont aux intermédiaires",
+    "contract": "Mercenaires contre {name}",
+    "contract_pay": "{gold} d'or par seconde, {time} au plus",
+    "contract_stop": "Renvoyer",
+    "mercenary_army": "Mercenaires",
+    "ends_in": "Encore {time}",
+    "put_bounty": "Mettre à prix",
+    "put_bounty_on": "Mettre à prix : {name}",
+    "on_head": "{gold} d'or sur sa tête",
+    "price_on_head": "prime",
+    "under": {
+      "guerrilla": "Des combattants se sont levés sur vos nouvelles terres. Gardez-y des soldats ou vous les perdez.",
+      "mobilization": "Plus de soldats pour un moment, mais vos terres et vos trains ne rapportent rien.",
+      "mercenaries": "Une armée sans drapeau vous attaque. Battez-la, ou tenez jusqu'à ce qu'on ne la paie plus.",
+      "bounty": "Qui prend vos terres est payé. La prime baisse à mesure.",
+      "embargo": "Plus personne ne commerce avec vous. Sans puits de pétrole, navires de guerre et bombardiers restent chez vous.",
+      "cyberattack": "Vos bâtiments sont éteints. Vos soldats défendent toujours."
+    }
   }
 }

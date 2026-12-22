@@ -14,6 +14,8 @@ export type {
   EliminationFx,
   EmojiData,
   GhostPreviewData,
+  InfluenceKind,
+  InfluenceVisual,
   NameEntry,
   NukeExplosionRenderParams,
   NukeTelegraphData,
@@ -30,6 +32,7 @@ export type {
   MemorialVisual,
   WonderVisual,
   WorldEventVisual,
+  BridgePlan,
   RegionMask,
   CoastalBatteryVisual,
 } from "./Renderer";

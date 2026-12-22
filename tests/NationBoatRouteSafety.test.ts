@@ -20,10 +20,13 @@ import { setup } from "./util/Setup";
 
 // ocean_and_land: land at x <= 7, open water, and a small island at x >= 14.
 describe("Nation boats and hostile warships", () => {
-  async function setupBoats(difficulty: Difficulty) {
+  async function setupBoats(
+    difficulty: Difficulty,
+    islandType: PlayerType = PlayerType.Nation,
+  ) {
     const game = await setup("ocean_and_land", { difficulty }, [
       new PlayerInfo("nation", PlayerType.Nation, null, "nation_id"),
-      new PlayerInfo("island", PlayerType.Nation, null, "island_id"),
+      new PlayerInfo("island", islandType, null, "island_id"),
       new PlayerInfo("navy", PlayerType.Human, null, "navy_id"),
     ]);
     const nation = game.player("nation_id");
@@ -85,21 +88,25 @@ describe("Nation boats and hostile warships", () => {
     },
   );
 
-  it("Medium: holds the boat when a hostile warship covers the route", async () => {
-    const { game, island, navy, behavior } = await setupBoats(
-      Difficulty.Medium,
-    );
-    const water = game.ref(11, 12);
-    navy.buildUnit(UnitType.Warship, water, { patrolTile: water });
-    const spy = spyExecutions(game);
-    expect(behavior.sendAttack(island)).toBe(false);
-    expect(boatsSent(spy)).toHaveLength(0);
-  });
-
-  it.each([Difficulty.Hard, Difficulty.Impossible])(
-    "%s: risks only a 1%% beachhead boat when a hostile warship covers the route",
+  it.each([Difficulty.Medium, Difficulty.Hard, Difficulty.Impossible])(
+    "%s: holds the boat when a hostile warship covers the route",
     async (difficulty) => {
       const { game, island, navy, behavior } = await setupBoats(difficulty);
+      const water = game.ref(11, 12);
+      navy.buildUnit(UnitType.Warship, water, { patrolTile: water });
+      const spy = spyExecutions(game);
+      expect(behavior.sendAttack(island)).toBe(false);
+      expect(boatsSent(spy)).toHaveLength(0);
+    },
+  );
+
+  it.each([Difficulty.Hard, Difficulty.Impossible])(
+    "%s: risks a 1%% beachhead boat to a tribe when a hostile warship covers the route",
+    async (difficulty) => {
+      const { game, island, navy, behavior } = await setupBoats(
+        difficulty,
+        PlayerType.Bot,
+      );
       const water = game.ref(11, 12);
       navy.buildUnit(UnitType.Warship, water, { patrolTile: water });
       const spy = spyExecutions(game);
@@ -134,15 +141,15 @@ describe("Nation boats and hostile warships", () => {
     expect(boatsSent(spy)).toHaveLength(1);
   });
 
-  // Hard & Impossible send a beachhead boat through the blocked lane anyway
+  // The boat waits for them to clear the lane
   it.each([
-    [Difficulty.Impossible, 2, 1],
-    [Difficulty.Hard, 1, 1],
-    [Difficulty.Medium, 0, 0],
-    [Difficulty.Easy, 0, 0],
+    [Difficulty.Impossible, 2],
+    [Difficulty.Hard, 1],
+    [Difficulty.Medium, 0],
+    [Difficulty.Easy, 0],
   ])(
-    "%s: blocked boat orders %i warships against the blocker at once (%i boats)",
-    async (difficulty, expected, boats) => {
+    "%s: blocked boat orders %i warships against the blocker at once",
+    async (difficulty, expected) => {
       const { game, nation, navy, behavior } = await setupBoats(difficulty);
       nation.buildUnit(UnitType.Port, game.ref(7, 8), {});
       nation.addGold(10_000_000n);
@@ -150,7 +157,7 @@ describe("Nation boats and hostile warships", () => {
       navy.buildUnit(UnitType.Warship, water, { patrolTile: water });
       const spy = spyExecutions(game);
       behavior.maybeAttack();
-      expect(boatsSent(spy)).toHaveLength(boats);
+      expect(boatsSent(spy)).toHaveLength(0);
       expect(warshipsOrdered(spy, nation)).toHaveLength(expected);
     },
   );
@@ -172,7 +179,7 @@ describe("Nation boats and hostile warships", () => {
       }
       const spy = spyExecutions(game);
       behavior.maybeAttack();
-      expect(boatsSent(spy)).toHaveLength(1);
+      expect(boatsSent(spy)).toHaveLength(0);
       expect(warshipsOrdered(spy, nation)).toHaveLength(expected);
     },
   );
@@ -253,7 +260,7 @@ describe("Nation boats and hostile warships", () => {
       nation.buildUnit(UnitType.Warship, near, { patrolTile: near });
       const spy = spyExecutions(game);
       behavior.maybeAttack();
-      expect(boatsSent(spy)).toHaveLength(1);
+      expect(boatsSent(spy)).toHaveLength(0);
       expect(warshipsOrdered(spy, nation)).toHaveLength(expected);
     },
   );
@@ -280,7 +287,7 @@ describe("Nation boats and hostile warships", () => {
       nation.addGold(price(0) + price(1) + extraGold);
       const spy = spyExecutions(game);
       behavior.maybeAttack();
-      expect(boatsSent(spy)).toHaveLength(1);
+      expect(boatsSent(spy)).toHaveLength(0);
       expect(warshipsOrdered(spy, nation)).toHaveLength(expected);
     },
   );

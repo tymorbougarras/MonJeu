@@ -329,11 +329,13 @@ class BoxSearch {
   private heap = new MinHeap(1024);
   private heapCapacity = 1024;
   /** Per zone: the patches of sea round it (labels by box cell, 0 = none). */
-  private patches = new WeakMap<TollZone, Int32Array | Uint16Array>();
-  private patchesWaterVersion = -1;
+  private patches = new WeakMap<
+    TollZone,
+    { labels: Int32Array | Uint16Array; version: number }
+  >();
 
   constructor(game: Game) {
-    this.map = game.map();
+    this.map = game.seaMap();
   }
 
   private ensure(nodes: number): void {
@@ -367,15 +369,12 @@ class BoxSearch {
   }
 
   private patchesOf(zone: TollZone, box: Box): Int32Array | Uint16Array {
-    const wv = this.map.waterVersion();
-    if (wv !== this.patchesWaterVersion) {
-      this.patches = new WeakMap();
-      this.patchesWaterVersion = wv;
-    }
-    const known = this.patches.get(zone);
-    if (known !== undefined) return known;
     const map = this.map;
     const { minX, minY, maxX, maxY, w, h } = box;
+    // Elsewhere, the sea may freeze and break all winter.
+    const version = map.waterVersionIn(minX, minY, maxX, maxY);
+    const known = this.patches.get(zone);
+    if (known !== undefined && known.version === version) return known.labels;
     const labels = new Int32Array(w * h);
     const stack: number[] = [];
     let next = 0;
@@ -410,7 +409,7 @@ class BoxSearch {
     }
     // A few hundred patches at most: half the memory to keep them.
     const kept = next < 0x10000 ? Uint16Array.from(labels) : labels;
-    this.patches.set(zone, kept);
+    this.patches.set(zone, { labels: kept, version });
     return kept;
   }
 

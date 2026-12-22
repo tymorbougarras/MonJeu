@@ -2,11 +2,12 @@ import {
   PlayerBuildableUnitType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import type { InfluenceKind } from "@sovnation/engine-api/game/Influences";
 import type { OfIconName } from "../components/OfIcon";
 import { translateText } from "../Utils";
 
 /**
- * SovNation build bar: two digits, the category (1–5) then the item (1–9);
+ * SovNation build bar: two digits, the category (1–6) then the item (1–9);
  * the same two again buy one more (up to what the gold allows), Esc goes
  * back. Orders to the forces you already have are in the Operations board
  * (OperationsBoard), not among what you buy.
@@ -25,6 +26,15 @@ export interface BuildCategory {
   key: string;
   icon: OfIconName;
   items: readonly BuildItem[];
+  /** What it orders instead of building (Influence); then `items` is empty. */
+  orders?: readonly InfluenceItem[];
+}
+
+/** SovNation "Influence": bought like a building, but done, not placed. */
+export interface InfluenceItem {
+  /** Also its key under influence.name, .fact and .desc. */
+  kind: InfluenceKind;
+  icon: OfIconName;
 }
 
 const unit = (
@@ -98,7 +108,25 @@ export const BUILD_CATEGORIES: readonly BuildCategory[] = [
       unit(UnitType.RareEarthMine, "rare-earth-mine", "rare_earth_mine"),
     ],
   },
+  {
+    key: "influence",
+    icon: "cat-influence",
+    items: [],
+    orders: [
+      { kind: "guerrilla", icon: "inf-guerrilla" },
+      { kind: "mobilization", icon: "inf-mobilization" },
+      { kind: "mercenaries", icon: "inf-mercenaries" },
+      { kind: "bounty", icon: "inf-bounty" },
+      { kind: "embargo", icon: "inf-embargo" },
+      { kind: "cyberattack", icon: "inf-cyberattack" },
+    ],
+  },
 ];
+
+/** The icon of an Influence, wherever it is named. */
+export function influenceIcon(kind: InfluenceKind): OfIconName {
+  return `inf-${kind}`;
+}
 
 /** What the player calls a `type` the build bar sells. */
 export function unitTypeName(type: UnitType): string {

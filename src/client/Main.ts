@@ -237,6 +237,7 @@ import "./sovnation/SovHome";
 import "./sovnation/SovNav";
 import { installDeskSounds } from "./sound/DeskSounds";
 import { startDaShell } from "./sovnation/DaShell";
+import { installUiFx } from "./sovnation/fx/UiFx";
 import "./components/baseComponents/Button";
 import "./components/baseComponents/Modal";
 import "./styles.css";
@@ -503,6 +504,7 @@ class Client {
 
     // Every button of the page answers the touch, once the mixer is there.
     installDeskSounds();
+    installUiFx();
 
     // One mixer for the page: the menu theme here and the SoundManager a game
     // creates later both route through it, so the volume sliders reach both.

@@ -73,6 +73,12 @@ describe("the ring round a token", () => {
     expect(ring({ ...at, disabledEnd: TICK - 10 })).toEqual([Ring.None, 0]);
   });
 
+  it("is not on each building of a country that is off as a whole", () => {
+    const u = building({ disabledStart: TICK - 100, disabledEnd: TICK + 200 });
+    expect(ringOf(u, TICK, config, true)).toBe(Ring.PowerCut);
+    expect(ringOf(building(), TICK, config, true)).toBe(Ring.None);
+  });
+
   it("flickers as the power goes and as it comes back", () => {
     const seen = (disabledStart: number, disabledEnd: number, from: number) =>
       Array.from({ length: 6 }, (_, i) => {

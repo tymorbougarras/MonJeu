@@ -7,7 +7,10 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { Config } from "@sovnation/engine-lib/configuration/Config";
-import { healthLeft } from "../../../src/client/render/gl/passes/BarPass";
+import {
+  healthLeft,
+  wearOf,
+} from "../../../../src/client/render/gl/units/Wear";
 
 const config = new Config(
   {
@@ -28,7 +31,7 @@ const config = new Config(
   false,
 );
 
-describe("health bars", () => {
+describe("how hurt a ship is", () => {
   test.each([UnitType.Warship, UnitType.AircraftCarrier, UnitType.Submarine])(
     "%s: full at its own hull, half at half of it",
     (unitType) => {
@@ -44,5 +47,11 @@ describe("health bars", () => {
     const health = config.unitInfo(UnitType.Warship).maxHealth!;
     const veteran = { unitType: UnitType.Warship, health, veterancy: 2 };
     expect(healthLeft(veteran, config)).toBeLessThan(1);
+  });
+
+  test("looks worse step by step, and new when it is nearly whole", () => {
+    expect([1, 0.95, 0.8, 0.6, 0.59, 0.3, 0.29, 0].map(wearOf)).toEqual([
+      0, 0, 1, 1, 2, 2, 3, 3,
+    ]);
   });
 });

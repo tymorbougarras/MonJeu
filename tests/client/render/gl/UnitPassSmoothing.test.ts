@@ -96,6 +96,10 @@ function play(
     friendlyOwners: new Set(friends),
     localPlayerID: 1,
     carrierHull: HULL,
+    config: {
+      unitInfo: () => ({ maxHealth: HULL }),
+      warshipVeterancyHealthBonus: () => 0,
+    },
     lastGameTick: -1,
     lastUnitsUpdateMs: 0,
     tickIntervalMs: 100,
@@ -179,7 +183,9 @@ describe("UnitPass", () => {
 
   it("tells a carrier out of service from one that works", () => {
     const flags = (more: Partial<UnitState>) =>
-      send([unit("Aircraft Carrier", { health: HULL, ...more })])[0].flags;
+      send([
+        unit("Aircraft Carrier", { health: HULL, veterancy: 0, ...more }),
+      ])[0].flags & 15;
     const works = flags({});
     expect(flags({ health: HULL * 0.6 })).toBe(works);
     for (const more of [
@@ -191,6 +197,25 @@ describe("UnitPass", () => {
     }
     expect(outOfService(unit("x", { conversionEnd: 40 }), HULL, 50)).toBe(
       false,
+    );
+  });
+
+  it("scars a hurt ship, each in its own places, whatever it is doing", () => {
+    const sent = (more: Partial<UnitState>) =>
+      send([unit("Warship", { health: HULL, veterancy: 0, ...more })])[0].flags;
+    expect(sent({}) >> 4).toBe(0);
+    const wear = (flags: number) => (flags >> 4) & 3;
+    expect(wear(sent({ health: HULL * 0.7 }))).toBe(1);
+    expect(wear(sent({ health: HULL * 0.4 }))).toBe(2);
+    expect(wear(sent({ health: HULL * 0.1 }))).toBe(3);
+    const hurt = { health: HULL * 0.1 };
+    const side = [1, 2].map((id) =>
+      unit("Warship", { ...hurt, veterancy: 0, id }),
+    );
+    const [one, other] = send(side).map((s) => s.flags >> 6);
+    expect(one).not.toBe(other);
+    expect(sent({ ...hurt, retreating: true }) & 15).toBe(
+      sent({ retreating: true }) & 15,
     );
   });
 
