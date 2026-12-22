@@ -18,11 +18,13 @@ import { reloadSeconds, unitReach } from "./UnitReach";
 export const EYES = ["submarines", "ranges", "reloads", "numbers"] as const;
 export type Eye = (typeof EYES)[number];
 
-/** Each weapon's own colour, the same whoever owns it. */
+/**
+ * Each weapon's own colour, the same whoever owns it. A coastal battery
+ * shells a strip along its coast, no circle: the buoys show it.
+ */
 const RANGE_COLORS: readonly [UnitType, readonly [number, number, number]][] = [
   [UnitType.SAMLauncher, [0.2, 0.55, 1]],
   [UnitType.DefensePost, [0.75, 0.75, 0.78]],
-  [UnitType.CoastalBattery, [1, 0.62, 0.15]],
   [UnitType.Warship, [0.2, 0.8, 0.75]],
   [UnitType.Submarine, [0.95, 0.3, 0.3]],
   [UnitType.Bomber, [0.75, 0.45, 1]],

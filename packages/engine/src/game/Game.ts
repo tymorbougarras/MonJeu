@@ -370,6 +370,14 @@ export interface Unit extends UnitLike {
   empGuardReadyAt(): number;
   setEmpGuardReadyAt(tick: number): void;
 
+  // SovNation: coastal batteries (execution/CoastalBatteryExecution.ts)
+  /** Tick a battery last fired at this ship, -Infinity if none ever did. */
+  coastalShellAt(): number;
+  noteCoastalShell(): void;
+  /** Tick this ship last sailed in waters `owner`'s batteries watch. */
+  lastInWatersOf(owner: Player): number;
+  noteInWatersOf(owner: Player): void;
+
   // Troops
   setTroops(troops: number): void;
   troops(): number;

@@ -10,6 +10,7 @@ import {
 import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
 import {
   BOUNTY_MIN,
+  bountyPot,
   INFLUENCE_TICKS,
   influenceFloor,
   MERCENARY_PAY_PER_1000,
@@ -392,6 +393,7 @@ export function aimDetail(
       params.troops = renderTroops(aim.size);
       break;
     case "bounty": {
+      params.gold = renderNumber(bountyPot(aim.price));
       // The share of its land to take for the whole sum.
       const target = game.playerBySmallID(aim.target);
       const land = target.isPlayer() ? target.numTilesOwned() : aim.size;

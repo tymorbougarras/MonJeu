@@ -22,7 +22,7 @@ import type { InfluenceOf } from "./InfluenceBook";
  * SovNation "Guérilla": fighters rise on land an invader has just taken,
  * behind its front. Left alone for a minute they take it back: the land is
  * its former owner's again, with a few soldiers on it. Where the invader
- * keeps enough soldiers they are chased off, square by square.
+ * keeps enough soldiers they are chased off, group by group.
  *
  * It is the answer to an army that rushes on and leaves nothing behind. It
  * hides nothing: everybody sees whose fighters they are. A peace between the
@@ -85,7 +85,7 @@ export const guerrillaKind: InfluenceRules<"guerrilla"> = {
       until: now + INFLUENCE_TICKS.guerrilla,
       paid,
       tile: rising.middle,
-      groups: bySquare(mg, rising.tiles),
+      groups: byGroup(mg, rising.tiles),
       land: rising.tiles.length,
       progress: 0,
     };
@@ -225,16 +225,49 @@ export function mostLost(mg: Game, author: Player): TileRef | null {
   return best;
 }
 
-function bySquare(mg: Game, tiles: readonly TileRef[]) {
-  const squares = new Map<number, TileRef[]>();
+/** Side of the squares soldiers are counted by, as a power of two. */
+const SQUARE_BITS = 3;
+
+/**
+ * One group for each square of the army's grid, around a spot of its own in
+ * it: the land goes to the nearest spot, so that what is taken back, or
+ * cleared, never has straight edges on the map. A group's first tile is the
+ * one beside its spot: that is where soldiers have to stand.
+ */
+function byGroup(mg: Game, tiles: readonly TileRef[]) {
+  const groups = new Map<number, { tiles: TileRef[]; closest: number }>();
+  const side = 1 << SQUARE_BITS;
   for (const t of tiles) {
-    const key = (mg.y(t) >> 3) * mg.width() + (mg.x(t) >> 3);
-    const square = squares.get(key);
-    if (square === undefined) squares.set(key, [t]);
-    else square.push(t);
+    const x = mg.x(t);
+    const y = mg.y(t);
+    let key = 0;
+    let nearest = Infinity;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const sx = (x >> SQUARE_BITS) + dx;
+        const sy = (y >> SQUARE_BITS) + dy;
+        const dice = Math.imul(sx, 73_856_093) ^ Math.imul(sy, 19_349_663);
+        const px = sx * side + ((dice >>> 7) & (side - 1));
+        const py = sy * side + ((dice >>> 13) & (side - 1));
+        const d = (x - px) ** 2 + (y - py) ** 2;
+        if (d >= nearest) continue;
+        nearest = d;
+        key = (sy + 1) * mg.width() + sx;
+      }
+    }
+    const group = groups.get(key);
+    if (group === undefined) {
+      groups.set(key, { tiles: [t], closest: nearest });
+    } else if (nearest < group.closest) {
+      group.closest = nearest;
+      group.tiles.push(group.tiles[0]);
+      group.tiles[0] = t;
+    } else {
+      group.tiles.push(t);
+    }
   }
-  return [...squares.values()].map((square) => ({
-    tiles: square,
+  return [...groups.values()].map((group) => ({
+    tiles: group.tiles,
     hunted: 0,
     chased: false,
   }));
