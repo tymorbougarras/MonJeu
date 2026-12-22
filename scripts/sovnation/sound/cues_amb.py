@@ -171,6 +171,30 @@ def south(rng, i):
     return turn(17.0, make, 2.5)
 
 
+@cue("rain", -39, **L)
+def rain(rng, i):
+    """On leaves and roofs, seen from above: soft, with nearer drops."""
+
+    def make(d):
+        drop = lambda: lp(click(0.03, 900, 3600, rng), 3200)
+        fall = bp(white(d, rng), 600, 3600) * (0.75 + 0.25 * wander(d, 0.4, rng))
+        return lay(rng, d, (wide(tilt(fall, 0, -8, 1500), rng, 0.95), 0.75), (scatter(rng, d, 26, drop, 0.05, 0.95), 0.2), (wide(bubbles(d, rng, 5, 380, 1100), rng, 0.8), 0.1), (wind(rng, d, 170, 600, 0.18), 0.4))
+
+    return turn(17.0, make, 2.5)
+
+
+@cue("storm", -37, **L)
+def storm(rng, i):
+    """The same, driven by the wind in sheets."""
+
+    def make(d):
+        g = 0.4 + 0.6 * wander(d, 0.45, rng) ** 1.3
+        fall = np.stack([bp(white(d, rng), 600, 4200) * g, bp(white(d, rng), 600, 4200) * (0.4 + 0.6 * wander(d, 0.45, rng) ** 1.3)], 1)
+        return lay(rng, d, (fall, 0.7), (wind(rng, d, 190, 1300, 0.4), 0.75), (wide(rumble(rng, d, 160, None, 0.5), rng, 0.8), 0.22))
+
+    return turn(17.0, make, 2.5)
+
+
 @cue("night", -42, **L)
 def night(rng, i):
     return turn(14.0, lambda d: lay(rng, d, (wind(rng, d, 150, 480, 0.15), 0.6), (scatter(rng, d, 3.2, lambda: cricket(rng, rng.uniform(3600, 4400)), 0.1), 0.12)))

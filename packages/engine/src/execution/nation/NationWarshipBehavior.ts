@@ -16,6 +16,7 @@ import {
 } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { assertNever } from "@sovnation/engine-lib/Util";
 import { z } from "zod";
+import { underCoastalGuns } from "../../game/CoastalToll";
 import { Game, Player, Unit } from "../../game/Game";
 import type {
   SnapshotReader,
@@ -133,6 +134,7 @@ export class NationWarshipBehavior {
   }
 
   private warshipSpawnTile(portTile: TileRef, radius: number): TileRef | null {
+    let shelled: TileRef | null = null;
     for (let attempts = 0; attempts < 50; attempts++) {
       const randX = this.random.nextInt(
         this.game.x(portTile) - radius,
@@ -150,9 +152,14 @@ export class NationWarshipBehavior {
       if (!this.game.isWater(tile)) {
         continue;
       }
+      // Under the guns of a coast at war with us, only for want of better.
+      if (underCoastalGuns(this.game, this.player, tile)) {
+        shelled ??= tile;
+        continue;
+      }
       return tile;
     }
-    return null;
+    return shelled;
   }
 
   trackShipsAndRetaliate(): void {

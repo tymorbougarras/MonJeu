@@ -106,6 +106,12 @@ const CUES = {
   "state/gold": steady(3),
   "state/embargo": alert,
   "state/embargo-end": alert,
+  "state/battle-named": news(6),
+  "state/battle-remembered": news(6),
+  "state/ship-named": alert,
+  "state/ship-mark": { channel: "effects", weight: 0, every: 1 },
+  "state/ship-famous-lost": alert,
+  "state/front-page": field,
   "state/pause": desk,
   "state/resume": desk,
 
@@ -271,6 +277,7 @@ const CUES = {
   "world/crash": field,
   "world/boom": field,
   "world/deposit": field,
+  "world/thunder": { channel: "effects", takes: 3, weight: 0 },
   "world/fireworks": { channel: "effects", takes: 2, weight: 0 },
 } as const satisfies Record<string, Cue>;
 
@@ -381,6 +388,8 @@ const BEDS = {
   "amb/jungle": place(17),
   "amb/desert": place(17),
   "amb/cold": place(17),
+  "amb/rain": place(17),
+  "amb/storm": place(17),
   "amb/night": place(14),
   "amb/city": place(16),
   "amb/factory": place(14),
@@ -422,6 +431,10 @@ export function bedFile(name: BedName): string {
 export type MusicMood = "calm" | "war";
 
 export const MENU_TRACK = "sounds/sov/music/menu.mp3";
+
+/** The film of a game: twelve bars of 2.5 s for the map, then a last chord of
+ *  5 s. A plain file, so that it can be put whole in a saved video. */
+export const FILM_TRACK = "sounds/sov/music/film.mp3";
 
 export const GAME_TRACKS: Record<MusicMood, readonly string[]> = {
   calm: [

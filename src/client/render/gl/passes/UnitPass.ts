@@ -585,11 +585,12 @@ export class UnitPass {
     zoom: number,
     into: Wake[],
   ): void {
+    if (zoom < WAKE_ZOOM) return;
     // It cuts the water with its bow: none while it swings round.
     const ahead =
       (x - lastX) * Math.cos(heading) + (y - lastY) * Math.sin(heading);
     const power = this.wakePower.of(unit.id, ahead > ADVANCES);
-    if (power < 0.05 || zoom < WAKE_ZOOM) return;
+    if (power < 0.05) return;
     // Under water, or behind a medal seen from afar.
     if (unit.unitType === UT_SUBMARINE && !unit.targetable) return;
     const medal = UNIT_LOOKS[unit.unitType as keyof typeof UNIT_LOOKS].medal;

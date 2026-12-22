@@ -35,6 +35,9 @@ function lights(units: Partial<UnitState>[], courseNow: Moving["courseNow"]) {
     new Map(all.map((u) => [u.id, u as unknown as UnitState])),
     10,
   );
+  // Nothing is worked out before the night draws them.
+  expect(inner.gl.bufferSubData).not.toHaveBeenCalled();
+  (pass as unknown as { pack: () => void }).pack();
   return all.map((_, i) => {
     const d = inner.lightData.subarray(i * FLOATS, (i + 1) * FLOATS);
     return [d[0], d[1], d[6], d[7]];

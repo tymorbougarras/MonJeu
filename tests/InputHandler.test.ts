@@ -1216,20 +1216,21 @@ describe("InputHandler AutoUpgrade", () => {
       expect(inputHandler["uiState"].buildCategory).toBeNull();
     });
 
-    test("Forces holds the four ships and planes; orders live in Operations", () => {
-      const types = ["Digit1", "Digit2", "Digit3", "Digit4"].map((digit) => {
+    test("Forces holds the bridge, the ships and the planes; orders live in Operations", () => {
+      const types = [1, 2, 3, 4, 5].map((digit) => {
         press("Digit3");
-        press(digit);
+        press(`Digit${digit}`);
         return inputHandler["uiState"].ghostStructure;
       });
       expect(types).toEqual([
+        UnitType.MilitaryBridge,
         UnitType.Warship,
         UnitType.Bomber,
         UnitType.Submarine,
         UnitType.AircraftCarrier,
       ]);
       press("Digit3");
-      press("Digit5");
+      press("Digit6");
       expect(inputHandler["uiState"].fleetArmed).toBeFalsy();
     });
 

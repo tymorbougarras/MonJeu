@@ -10,6 +10,9 @@ import {
   PlaySoundEffectEvent,
   type SoundEffect,
 } from "../sound/Sounds";
+import { finalePlays, onStage, playFinale } from "../sovnation/Finale";
+import { FrameCountryEvent } from "../TransformHandler";
+import { formatPercentage, renderDuration, translateText } from "../Utils";
 import type { CheatDesk } from "./CheatDesk";
 
 export type AlertShow = `alert_${DangerKind}`;
@@ -124,6 +127,8 @@ export const AMBIENCES: readonly Place[] = [
   "amb/jungle",
   "amb/desert",
   "amb/cold",
+  "amb/rain",
+  "amb/storm",
   "amb/night",
   "amb/city",
   "amb/farm",
@@ -234,4 +239,39 @@ export function playAlert(kind: DangerKind, desk: CheatDesk): void {
         ? game.ref(Math.round(from.x), Math.round(from.y))
         : null,
   });
+}
+
+/** The two ways a game ends. */
+export const ENDINGS = ["victory", "defeat"] as const;
+export type Ending = (typeof ENDINGS)[number];
+
+let ending = false;
+
+/** The last scene of a game, with its music: the game goes on behind it. */
+export async function playEnding(kind: Ending, desk: CheatDesk): Promise<void> {
+  const me = desk.me();
+  if (me === null || ending) return;
+  const { eventBus } = desk.place;
+  eventBus.emit(new PlaySoundEffectEvent(`state/${kind}`));
+  if (!finalePlays()) return;
+  hush?.();
+  ending = true;
+  const game = desk.game;
+  const land = game.numLandTiles() - game.numTilesWithFallout();
+  eventBus.emit(new FrameCountryEvent(me, 2400));
+  try {
+    await playFinale({
+      kind,
+      title: translateText(
+        `win_modal.${kind === "victory" ? "you_won" : "died"}`,
+      ),
+      line: translateText("win_modal.finale_won", {
+        pct: formatPercentage(me.numTilesOwned() / Math.max(1, land)),
+        time: renderDuration(game.elapsedGameSeconds()),
+      }),
+      ...onStage(me),
+    });
+  } finally {
+    ending = false;
+  }
 }

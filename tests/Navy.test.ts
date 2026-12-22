@@ -217,10 +217,10 @@ describe("carriers", () => {
     }
   });
 
-  test("a carrier sinks five warships together; a fleet of twelve sinks it, but not in a flash", async () => {
+  test("a carrier sinks five warships together; a fleet of sixteen sinks it, but not in a flash", async () => {
     for (const [n, carrierWins] of [
       [5, true],
-      [12, false],
+      [16, false],
     ] as const) {
       await openSea();
       const c = carrier(me, at(-60));

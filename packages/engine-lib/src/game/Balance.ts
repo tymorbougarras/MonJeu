@@ -170,7 +170,7 @@ export const SUBMARINE_RELOAD_SECONDS = 60;
 
 // ---- Navy and air ----------------------------------------------------------
 //
-// The carrier rules the sea: it is the only way to another continent, five
+// The carrier rules the sea: it is the only way across an ocean, five
 // warships together lose to it, and everybody sees it. Its counters hinder
 // it, then close its deck, then sink it, and none does so in a flash:
 // - a coastal battery wears it down from the shore (CARRIER_SIEGE_*);
@@ -218,7 +218,7 @@ export const FIGHTER_BOMB_DAMAGE = 500;
  */
 export const FIGHTER_SUBMARINE_DAMAGE = 16;
 /** Ticks a fighter needs to rearm after a strike on a ship (3 s). */
-export const FIGHTER_REARM_TICKS = 30;
+export const FIGHTER_REARM_TICKS = 34;
 /**
  * Chance, in percent, that a warship's anti-aircraft guns down a fighter
  * diving on it, plus this much per other warship of its side within
@@ -284,8 +284,8 @@ export const ENDGAME_URANIUM_MINUTE = 20;
 
 /**
  * An aircraft carrier opens after this share of the wait (minute 20): nobody
- * reaches another continent without one, so a country alone on its own, like
- * Australia, would have nothing left to take until the endgame.
+ * crosses an ocean without one, so a country at the end of the world, like
+ * Australia, would soon have nothing left to take until the endgame.
  */
 export const CARRIER_WAIT_SHARE = 2 / 3;
 

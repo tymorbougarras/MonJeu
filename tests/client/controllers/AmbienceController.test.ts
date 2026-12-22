@@ -2,6 +2,7 @@ import { TerrainType, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import {
   AmbienceController,
   holdAmbience,
+  type Sky,
 } from "../../../src/client/controllers/AmbienceController";
 import { YEAR } from "../../../src/client/render/gl/utils/Season";
 import type { Ear } from "../../../src/client/sound/Ear";
@@ -22,6 +23,7 @@ describe("AmbienceController", () => {
   let top: number;
   let terrain: TerrainType;
   let seconds: number;
+  let sky: ReturnType<Sky["skyInView"]>;
 
   const structure = (type: UnitType, distance: number, building = false) => ({
     unit: {
@@ -72,7 +74,8 @@ describe("AmbienceController", () => {
       view: () => ({ left, top, right: left + 40, bottom: top + 24 }),
       at: () => ({ gain: 1, pan: 0.3 }),
     } as unknown as Ear;
-    controller = new AmbienceController(game, ear);
+    sky = null;
+    controller = new AmbienceController(game, ear, { skyInView: () => sky });
     controller.init();
     sun("day");
   });
@@ -220,6 +223,39 @@ describe("AmbienceController", () => {
     nearby = [structure(UnitType.City, 0)];
     zoom = 2.4;
     expect(look()["amb/city"]).toBeUndefined();
+  });
+
+  it("lets the rain fall over the country, on its side", () => {
+    const dry = look()["amb/land"];
+    sky = { rain: 1, snow: 0, storm: 0, lean: -0.6 };
+    const wet = look();
+    expect(wet["amb/rain"]).toBe(1);
+    expect(wet["amb/storm"]).toBeUndefined();
+    expect(wet["amb/land"]).toBeLessThan(dry / 2);
+    expect(heard.beds.get("amb/rain")!.pan).toBeLessThan(0);
+    sky = null;
+    expect(look()).toEqual({ "amb/land": dry });
+  });
+
+  it("hears a storm instead of its own rain", () => {
+    sky = { rain: 0.5, snow: 0, storm: 0.5, lean: 0 };
+    const under = look();
+    expect(under["amb/storm"]).toBeGreaterThan(0.6);
+    expect(under["amb/rain"]).toBeUndefined();
+  });
+
+  it("only softens the country under snow", () => {
+    const dry = look()["amb/land"];
+    sky = { rain: 0, snow: 1, storm: 0, lean: 0 };
+    const white = look();
+    expect(Object.keys(white)).toEqual(["amb/land"]);
+    expect(white["amb/land"]).toBeLessThan(dry);
+  });
+
+  it("leaves the weather down there when the whole Earth is in view", () => {
+    sky = { rain: 1, snow: 0, storm: 1, lean: 0 };
+    zoom = 0.5;
+    expect(look()).toEqual({ "amb/sky": 1 });
   });
 
   it("turns everything down when the game ends", () => {

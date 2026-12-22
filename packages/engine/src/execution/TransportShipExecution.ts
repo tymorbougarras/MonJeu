@@ -212,7 +212,7 @@ export class TransportShipExecution implements Execution {
     }
 
     if (src === false && !transfer && !this.mayLand(this.dst)) {
-      // Not a mistake: another continent takes a carrier.
+      // Not a mistake: crossing an ocean takes a carrier.
       mg.displayMessage(
         "events_display.needs_carrier",
         MessageType.ATTACK_FAILED,
@@ -541,8 +541,8 @@ export class TransportShipExecution implements Execution {
    * SovNation: whether the coast is no longer the one the boat sailed for:
    * another country took it on the way, or its owner became a friend. A
    * landing there took one tile, even under the truce, then had nobody to
-   * fight: a beach of one tile stayed stuck on that coast. On another
-   * continent, it is also off once no carrier covers that coast any more.
+   * fight: a beach of one tile stayed stuck on that coast. Across an ocean,
+   * it is also off once no carrier covers that coast any more.
    */
   private landingIsOff(dst: TileRef): boolean {
     if (!this.mayLand(dst)) return true;

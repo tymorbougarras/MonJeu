@@ -135,6 +135,8 @@ export enum GameUpdateType {
   Peace,
   Wonder,
   Cheat,
+  Kill,
+  Losses,
 }
 
 export type GameUpdate =
@@ -167,7 +169,9 @@ export type GameUpdate =
   | ArmyPullUpdate
   | PeaceUpdate
   | WonderUpdate
-  | CheatUpdate;
+  | CheatUpdate
+  | KillUpdate
+  | LossesUpdate;
 
 /**
  * SovNation: something happened between two countries about peace. Sent only
@@ -337,7 +341,7 @@ export interface PlayerUpdate {
   isLobbyCreator?: boolean;
   /** Scenario nations: a human may be assigned this one. */
   playable?: boolean;
-  /** SovNation: the continents a person has land on (engine-lib Continents). */
+  /** SovNation: the continents and seas a person has land on (engine-lib Continents). */
   continents?: number;
   /** SovNation: a person's landing under way, null when there is none. */
   landing?: LandingStatus | null;
@@ -503,6 +507,34 @@ export interface WonderUpdate {
 }
 
 /**
+ * SovNation: an enemy destroyed this unit, for the story of the game. The
+ * unit's own last update says what it was and where. Sent to everyone:
+ * whoever shows it must not give a hidden submarine away.
+ */
+export interface KillUpdate {
+  type: GameUpdateType.Kill;
+  unit: number;
+  /** Small id of who did it. */
+  by: number;
+  /** The unit that fired, when one did (not a bomb, nor a fighter). */
+  with: number | null;
+}
+
+/**
+ * SovNation: the soldiers an attack cost each side this tick, for the story
+ * of the game. Nothing for an attack on nobody's land.
+ */
+export interface LossesUpdate {
+  type: GameUpdateType.Losses;
+  /** Small ids. */
+  attacker: number;
+  defender: number;
+  /** Lost by the attacker, and by the defender. */
+  lost: number;
+  killed: number;
+}
+
+/**
  * SovNation living army: how dark each (owner, cell) of the troop field is
  * now, for the cells that changed since the last one. Cells are
  * ARMY_FIELD_CELL tiles square, numbered row by row; a value of 0 means the
@@ -564,7 +596,7 @@ export interface ArmyPullUpdate {
     facing: number;
     /** Whether letting go sends boats. */
     boat: boolean;
-    /** Another continent, that takes a carrier to land on: no boat goes. */
+    /** Across an ocean, where it takes a carrier to land: no boat goes. */
     barred: boolean;
     /** The pool they make under the cursor: its middle, and its radius in
      *  tiles (0: they line up along a front or a coast instead). */

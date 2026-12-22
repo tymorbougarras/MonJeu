@@ -37,10 +37,7 @@ import { ReadonlyTileSet } from "@sovnation/engine-api/game/ReadViews";
 import { ClientID } from "@sovnation/engine-api/Schemas";
 import { PEACE_OFFER_TICKS } from "@sovnation/engine-lib/game/Balance";
 import { isFarmland } from "@sovnation/engine-lib/game/Climate";
-import {
-  ALL_CONTINENTS,
-  continentsUnder,
-} from "@sovnation/engine-lib/game/Continents";
+import { ALL_SHORES, shoresUnder } from "@sovnation/engine-lib/game/Continents";
 import { EMP_PRICE_TICKS } from "@sovnation/engine-lib/game/EmpRules";
 import { andFN, manhattanDistFN } from "@sovnation/engine-lib/game/GameMapImpl";
 import {
@@ -509,11 +506,11 @@ export class PlayerImpl implements Player {
 
   continents(): number {
     const config = this.mg.config();
-    if (!config.continents() || config.isLawless(this)) return ALL_CONTINENTS;
+    if (!config.continents() || config.isLawless(this)) return ALL_SHORES;
     if (this.continentsMemo?.version !== this._tileChangeVersion) {
       this.continentsMemo = {
         version: this._tileChangeVersion,
-        bits: continentsUnder(this.mg, this._borderTiles),
+        bits: shoresUnder(this.mg, this._borderTiles),
       };
     }
     return this.continentsMemo.bits;

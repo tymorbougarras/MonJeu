@@ -14,6 +14,7 @@ import { PathFinderStepper, StepperConfig } from "./PathFinderStepper";
 import { avoidTollZones } from "./TollDetour";
 import { ComponentCheckTransformer } from "./transformers/ComponentCheckTransformer";
 import { MiniMapTransformer } from "./transformers/MiniMapTransformer";
+import { OpenWaterTransformer } from "./transformers/OpenWaterTransformer";
 import { ShoreCoercingTransformer } from "./transformers/ShoreCoercingTransformer";
 import { SmoothingWaterTransformer } from "./transformers/SmoothingWaterTransformer";
 import {
@@ -55,6 +56,7 @@ function buildWaterChain(game: Game): PathFinder<TileRef> {
     return PathFinderBuilder.create(simple)
       .wrap((pf) => new ShoreCoercingTransformer(pf, miniMap))
       .wrap((pf) => new MiniMapTransformer(pf, game.map(), miniMap))
+      .wrap((pf) => new OpenWaterTransformer(pf, game.map()))
       .build();
   }
 
@@ -64,6 +66,7 @@ function buildWaterChain(game: Game): PathFinder<TileRef> {
     .wrap((pf) => new SmoothingWaterTransformer(pf, miniMap))
     .wrap((pf) => new ShoreCoercingTransformer(pf, miniMap))
     .wrap((pf) => new MiniMapTransformer(pf, game.map(), miniMap))
+    .wrap((pf) => new OpenWaterTransformer(pf, game.map()))
     .build();
 }
 

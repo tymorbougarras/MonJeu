@@ -474,9 +474,9 @@ describe("Nation nuke saving", () => {
   );
 
   it("Hard: a launch raises the next atom bomb's price even with a MIRV out of reach", async () => {
-    // 2M earned is 4M a minute, which takes over 5 minutes to make 30M
+    // 1.5M earned is 3M a minute, which takes over 5 minutes to make 21M
     const { game, human, nukeBehavior } = await setupFront(Difficulty.Hard, {
-      gold: 2_000_000n,
+      gold: 1_500_000n,
     });
     expect(nukeBehavior["isSavingForMirv"]()).toBe(false);
 
@@ -487,7 +487,7 @@ describe("Nation nuke saving", () => {
     );
   });
 
-  // 20M left of 40M earned in the first minute: the 30M of a MIRV and a hydrogen bomb is within reach
+  // 20M left of 40M earned in the first minute: the 21M of a MIRV and a hydrogen bomb is within reach
   async function setupSaving(difficulty: Difficulty) {
     // A narrow nation, so a hydrogen bomb fits on the human's side
     const { game, nation, human, nukeBehavior } = await setupFront(difficulty, {

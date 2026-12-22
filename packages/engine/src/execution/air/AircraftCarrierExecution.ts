@@ -14,9 +14,15 @@ import {
   CARRIER_SERVICE_HEALTH,
 } from "@sovnation/engine-lib/game/Balance";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
-import { zInt, zRef, zTile } from "@sovnation/engine-lib/snapshot/SnapshotType";
+import {
+  zFinite,
+  zInt,
+  zRef,
+  zTile,
+} from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { findMinimumBy } from "@sovnation/engine-lib/Util";
 import { z } from "zod";
+import { underCoastalGuns } from "../../game/CoastalToll";
 import {
   Execution,
   Game,
@@ -40,6 +46,7 @@ import type {
 } from "../../snapshot/SnapshotContext";
 import { sameSide } from "../utils/NavalCombat";
 import { launchTile } from "../utils/NavalFormation";
+import { roadsteadOff } from "../utils/Seamanship";
 import {
   CARRIER_AIR_ZONE,
   CARRIER_FIGHTERS,
@@ -59,6 +66,13 @@ const CARRIER_CALM_TICKS = 100;
 /** After an order from its owner, it obeys this long before withdrawing. */
 const CARRIER_ORDER_GRACE_TICKS = 150;
 const THREAT_CHECK_INTERVAL = 10;
+/** How far off its port a carrier lies: open water, never ashore. */
+const ROADSTEAD_RADIUS = 9;
+/**
+ * Sent somewhere by a person while out of service, it goes and stays, and
+ * only makes for port after losing this much more of its hull.
+ */
+const ORDER_HULL_MARGIN = 0.15;
 
 /** Fighters currently based on `base`. */
 export function fightersOf(base: Unit): number {
@@ -94,7 +108,7 @@ export function staffFighters(
  * - it repairs its own warships around it (a floating dock);
  * - its own and its allies' trade ships near it can't be captured;
  * - it is an air base for airlifts.
- * It also opens the way to other continents (engine-lib/game/Continents.ts).
+ * It also opens the way across the oceans (engine-lib/game/Continents.ts).
  * Its weak spot is below the waves: it only sees a submarine that fires. Left
  * alone against a great fleet, it withdraws toward its nearest port, then
  * returns to its station once the sea is calm. Below half its hull it is out
@@ -106,11 +120,13 @@ export class AircraftCarrierExecution implements Execution {
   private carrier: Unit | null = null;
   private pathfinder: WaterPathFinder;
   private lastFighterLaunch = -FIGHTER_RESPAWN_TICKS;
-  /** The port tile it withdraws to while outgunned, or null on station. */
+  /** The water off the port it withdraws to, or null on station. */
   private refuge: TileRef | null = null;
   private lastThreat = -CARRIER_CALM_TICKS;
   private lastOrder = -CARRIER_ORDER_GRACE_TICKS;
   private lastStation: TileRef | null = null;
+  /** Its hull (0..1) when a person last gave it an order, until repaired. */
+  private orderedHull: number | null = null;
   /** People told it is off their coast (small ids). */
   private warned: number[] = [];
 
@@ -178,6 +194,9 @@ export class AircraftCarrierExecution implements Execution {
       this.lastStation = station;
       this.lastOrder = ticks;
       this.refuge = null;
+      if (carrier.owner().type() === PlayerType.Human) {
+        this.orderedHull = carrier.health() / carrier.maxHealth();
+      }
     }
     if (ticks % THREAT_CHECK_INTERVAL === 0) {
       this.checkThreat(carrier, ticks);
@@ -264,6 +283,7 @@ export class AircraftCarrierExecution implements Execution {
     } else if (!working && hull >= CARRIER_READY_HEALTH) {
       carrier.updateWarshipState({ state: "patrolling" });
       this.refuge = null;
+      this.orderedHull = null;
       this.mg.displayMessage(
         "events_display.carrier_back_in_service",
         MessageType.CAPTURED_ENEMY_UNIT,
@@ -279,8 +299,12 @@ export class AircraftCarrierExecution implements Execution {
   private checkThreat(carrier: Unit, ticks: number) {
     const owner = carrier.owner();
     if (!isCarrierInService(carrier)) {
-      if (ticks - this.lastOrder >= CARRIER_ORDER_GRACE_TICKS) {
-        this.refuge = this.nearestPort(carrier);
+      const hull = carrier.health() / carrier.maxHealth();
+      const held =
+        this.orderedHull !== null &&
+        hull >= this.orderedHull - ORDER_HULL_MARGIN;
+      if (!held && ticks - this.lastOrder >= CARRIER_ORDER_GRACE_TICKS) {
+        this.refuge = this.nearestRoadstead(carrier);
       }
       return;
     }
@@ -313,7 +337,7 @@ export class AircraftCarrierExecution implements Execution {
         this.refuge === null &&
         ticks - this.lastOrder >= CARRIER_ORDER_GRACE_TICKS
       ) {
-        this.refuge = this.nearestPort(carrier);
+        this.refuge = this.nearestRoadstead(carrier);
       }
     } else if (
       this.refuge !== null &&
@@ -361,18 +385,30 @@ export class AircraftCarrierExecution implements Execution {
     }
   }
 
-  private nearestPort(carrier: Unit): TileRef | null {
+  private nearestRoadstead(carrier: Unit): TileRef | null {
     const component = this.mg.getWaterComponent(carrier.tile());
     if (component === null) return null;
-    const port = findMinimumBy(
-      carrier.owner().units(UnitType.Port),
-      (p) => this.mg.euclideanDistSquared(p.tile(), carrier.tile()),
-      (p) =>
-        p.isActive() &&
-        !p.isUnderConstruction() &&
-        this.mg.hasWaterComponent(p.tile(), component),
-    );
-    return port?.tile() ?? null;
+    const owner = carrier.owner();
+    const ports = owner
+      .units(UnitType.Port)
+      .filter(
+        (p) =>
+          p.isActive() &&
+          !p.isUnderConstruction() &&
+          this.mg.hasWaterComponent(p.tile(), component),
+      );
+    const distance = (p: Unit) =>
+      this.mg.euclideanDistSquared(p.tile(), carrier.tile());
+    // Off a port that enemy batteries can't reach, if there is one.
+    const port =
+      findMinimumBy(
+        ports,
+        distance,
+        (p) => !underCoastalGuns(this.mg, owner, p.tile(), ROADSTEAD_RADIUS),
+      ) ?? findMinimumBy(ports, distance);
+    return port === null
+      ? null
+      : roadsteadOff(this.mg, port.tile(), component, ROADSTEAD_RADIUS);
   }
 
   /** Whether it is withdrawing from a stronger fleet (for tests and AI). */
@@ -395,6 +431,7 @@ export class AircraftCarrierExecution implements Execution {
       lastOrder: this.lastOrder,
       lastStation: this.lastStation,
       warned: [...this.warned],
+      ...(this.orderedHull === null ? {} : { orderedHull: this.orderedHull }),
     };
     if (!isUnit(this.input) && this.carrier === null) {
       // Never initialized: nothing to restore but the order itself.
@@ -428,6 +465,7 @@ export class AircraftCarrierExecution implements Execution {
     this.lastOrder = s.lastOrder ?? -CARRIER_ORDER_GRACE_TICKS;
     this.lastStation = s.lastStation ?? null;
     this.warned = s.warned ?? [];
+    this.orderedHull = s.orderedHull ?? null;
     if (s.carrier !== null) {
       this.carrier = r.unit(s.carrier);
       this.input = this.carrier;
@@ -456,6 +494,8 @@ const CarrierStateSchema = z.object({
   lastOrder: zInt().optional(),
   lastStation: zTile().nullable().optional(),
   warned: z.array(zInt()).optional(),
+  // Absent when no order holds it.
+  orderedHull: zFinite().optional(),
 });
 type CarrierState = z.infer<typeof CarrierStateSchema>;
 
