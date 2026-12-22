@@ -82,7 +82,8 @@
   box-shadow: var(--shadow-hud-panel);
 }
 
-/* Reuse the settings controls with the compact rows of the HUD, not page cards. */
+/* Reuse the settings controls with the compact rows of the HUD, not page cards:
+   flat, with a thin line between them (over the cards of styles/da/menus.css). */
 .graphics-settings-panel
   :is(setting-slider, setting-color, setting-select)
   > div,
@@ -90,9 +91,11 @@
 .graphics-settings-panel graphics-preset-tools > :is(div, button),
 .graphics-settings-panel #graphics-reset {
   padding: 0.75rem 0;
-  background: transparent;
+  background: transparent !important;
   border: 0;
-  border-radius: 0;
+  border-bottom: 1px solid var(--da-line) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
 }
 
 .graphics-settings-panel .text-base {
@@ -101,12 +104,12 @@
 }
 
 .graphics-settings-panel [class~="text-white/50"] {
-  color: var(--color-slate-400);
+  color: var(--da-sub);
   font-size: 16px;
 }
 
 .graphics-settings-panel graphics-advanced-settings > .text-xs {
-  color: var(--color-slate-400);
+  color: var(--da-sub);
   padding: 1rem 0 0.25rem;
 }
 

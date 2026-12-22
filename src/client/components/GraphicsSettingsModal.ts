@@ -12,6 +12,7 @@ import {
   hudScaleSetting,
   notificationScaleSetting,
 } from "./ui/HudScaleSetting";
+import { mapQualitySetting } from "./ui/MapQualitySetting";
 import { reduceMotionSetting } from "./ui/ReduceMotionSetting";
 
 /** Reuses the shared controls and storage while leaving the map visible. */
@@ -28,14 +29,14 @@ export class GraphicsSettingsModal extends BaseModal {
   protected renderHeaderSlot() {
     return html`
       <div
-        class="flex items-center justify-between gap-3 p-3 border-b border-slate-600"
+        class="flex items-center justify-between gap-3 p-3 border-b border-(--da-line)"
       >
         <h2 class="text-base font-semibold text-white">
           ${translateText("user_setting.tab_graphics")}
         </h2>
         <button
           type="button"
-          class="flex items-center justify-center w-8 h-8 rounded-sm text-slate-400 hover:text-white hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-blue-400"
+          class="flex items-center justify-center w-8 h-8 rounded-sm text-(--da-sub) hover:text-(--da-ink) focus-visible:outline-2 focus-visible:outline-blue-400"
           aria-label=${translateText("common.close")}
           @click=${() => this.close()}
         >
@@ -60,7 +61,7 @@ export class GraphicsSettingsModal extends BaseModal {
     if (!this.isOpen()) return html``;
     return html`
       <div class="graphics-settings-panel flex flex-col px-4 pb-4">
-        ${reduceMotionSetting(this.userSettings)}
+        ${reduceMotionSetting(this.userSettings)} ${mapQualitySetting()}
         ${hudOpacitySetting(this.userSettings)}
         ${hudScaleSetting(this.userSettings)}
         ${notificationScaleSetting(this.userSettings)}
@@ -69,7 +70,7 @@ export class GraphicsSettingsModal extends BaseModal {
           .mapLayers=${this.mapLayers}
         ></graphics-advanced-settings>
         <div
-          class="text-slate-400 text-xs font-semibold uppercase tracking-wider pt-4 pb-2"
+          class="text-(--da-sub) text-xs font-semibold uppercase tracking-wider pt-4 pb-2"
         >
           ${translateText("user_setting.graphics_preset_label")}
         </div>
