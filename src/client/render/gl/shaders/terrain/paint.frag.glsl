@@ -181,8 +181,11 @@ void main() {
       // Grey and green towards the poles.
       c = mix(c, vec3(dot(c, vec3(0.3, 0.5, 0.2))) * vec3(0.86, 1.02, 1.12), 0.4 * smoothstep(42.0, 70.0, away));
     }
+    // The ice's edge is laid round the pole, as on the ball of the Earth.
+    float lon = uv.x * 6.28318;
+    vec2 cap = vec2(cos(lon), sin(lon)) * (90.0 - away) * 11.4;
     float cold = uEarth > 0.5
-      ? clamp((away - 52.0) / 30.0 + (cloud(at * 0.03, 6) - 0.5) * 0.22 + shore * 0.06, 0.0, 1.0)
+      ? clamp((away - 52.0) / 30.0 + (cloud(cap * 0.03, 6) - 0.5) * 0.22 + shore * 0.06, 0.0, 1.0)
       : 0.0;
     bool river = off < 3.0;
     for (int j = -5; j <= 5 && river; j++) {

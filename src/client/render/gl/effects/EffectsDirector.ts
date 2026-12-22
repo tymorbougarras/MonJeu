@@ -336,6 +336,11 @@ export class EffectsDirector {
     this.zoom = zoom;
   }
 
+  /** Every stretch of front, for those who show them another way. */
+  get stretches(): Iterable<Stretch> {
+    return this.fronts.stretches.values();
+  }
+
   private sees(x: number, y: number, margin = 6): boolean {
     const v = this.view;
     return (

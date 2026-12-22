@@ -32,10 +32,6 @@ uniform float uTerritoryAlpha;     // absolute fill opacity; 1 = fully opaque
 uniform sampler2D uAffiliation;    // RGBA8 — alt-view relation colors (row 0)
 uniform float uAltFillAlpha;       // alt-view translucent fill opacity
 
-uniform sampler2D uPaint;         // the painted map, alpha = how cold (paint.frag.glsl)
-
-#include_season
-
 in vec2 vWorldPos;
 out vec4 fragColor;
 
@@ -195,12 +191,6 @@ void main() {
   }
 
   color.a = uTerritoryAlpha;
-  // Where snow lies, more of the ground shows.
-  float north = northOf(vWorldPos.y);
-  if (abs(north) > 22.0) {
-    float cold = (texelFetch(uPaint, tc, 0).a * 255.0 - 128.0) / 125.0;
-    if (cold > snowLineAt(north)) color.a *= 0.74;
-  }
 
   fragColor = color;
 }

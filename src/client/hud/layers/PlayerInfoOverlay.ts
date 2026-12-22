@@ -470,20 +470,24 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
 
     const owner = this.game.owner(tile);
     this.terrainNote = this.terrainNoteAt(tile);
-    this.stopped = this.stoppedAt(worldCoord);
 
     // SovNation: a ship, plane or army under the cursor (within ~18 screen
     // px) names its owner first, over land as over sea.
+    // From space none of them shows: only the countries do.
+    const fromSpace = this.transform.onGlobe();
+    this.stopped = fromSpace ? null : this.stoppedAt(worldCoord);
     const reach = Math.max(1.5, 18 / Math.max(this.transform.scale, 1e-3));
-    const hovered = this.game
-      .units(...HOVER_UNIT_TYPES)
-      .filter(
-        (u) =>
-          u.isActive() &&
-          !this.hiddenSub(u) &&
-          euclideanDistWorld(worldCoord, u.tile(), this.game) < reach,
-      )
-      .sort(distSortUnitWorld(worldCoord, this.game));
+    const hovered = fromSpace
+      ? []
+      : this.game
+          .units(...HOVER_UNIT_TYPES)
+          .filter(
+            (u) =>
+              u.isActive() &&
+              !this.hiddenSub(u) &&
+              euclideanDistWorld(worldCoord, u.tile(), this.game) < reach,
+          )
+          .sort(distSortUnitWorld(worldCoord, this.game));
     if (hovered.length > 0) {
       this.unit = hovered[0];
       this.setVisible(true);
@@ -502,6 +506,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
       this.refreshPlayerActions(this.player, tile);
       this.setVisible(true);
     } else if (!this.game.isLand(tile)) {
+      if (fromSpace) return;
       const units = this.game
         .units(...NAVAL_HOVER_TYPES)
         .filter(

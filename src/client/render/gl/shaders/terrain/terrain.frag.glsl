@@ -38,7 +38,10 @@ float hash(ivec2 p) {
 
 float luma(vec3 c) { return dot(c, vec3(0.3, 0.55, 0.15)); }
 
-vec3 landscape(vec3 c, float cold, float north, ivec2 t, float row) {
+// `held`: under a country's colour the light and the shade are wanted, and only
+// a trace of what grows there. Snow is a veil that thickens slowly: a sharp
+// edge between light and dark would read as an army.
+vec3 landscape(vec3 c, float cold, float north, ivec2 t, float row, bool held) {
   float l = luma(c);
   // Autumn: broad leaves turn, one grove after another.
   float turning = turningAt(north);
@@ -49,7 +52,11 @@ vec3 landscape(vec3 c, float cold, float north, ivec2 t, float row) {
     }
   }
   float line = snowLineAt(north);
-  if (cold > line) {
+  if (held) {
+    c = (mix(c, vec3(luma(c)), 0.74) * 1.2 - 0.165) * vec3(1.02, 1.0, 0.88);
+    float veil = smoothstep(line - 0.02, line + 0.13, cold);
+    if (veil > 0.0) c = mix(c, vec3(0.62, 0.66, 0.74) + (l - 0.45) * 1.1, veil * 0.9);
+  } else if (cold > line) {
     vec3 snow = vec3(0.83, 0.88, 0.95) + (l - 0.5) * vec3(0.62, 0.55, 0.42);
     c = mix(c, min(snow, vec3(1.0)), cold > line + 0.035 ? 0.92 : 0.6);
   }
@@ -63,10 +70,13 @@ vec3 landscape(vec3 c, float cold, float north, ivec2 t, float row) {
 }
 
 // Broken ice: the colder, the closer the floes.
-vec3 ice(vec3 c, vec2 at, float much) {
+vec3 ice(vec3 c, vec2 at, float much, float north) {
   if (uZoom < 1.6) {
-    // From afar a white veil, with leads of open water in it.
-    float open = texture(uNoise, at / 131.0).g * 1.2 + texture(uNoise, at / 67.0).b * 0.8;
+    // From afar a white veil, with leads of open water in it. Laid as on the
+    // ball of the Earth, or the globe would show it in petals round the pole.
+    float lon = at.x / float(textureSize(uTerrain, 0).x) * 6.28318;
+    vec2 cap = vec2(cos(lon), sin(lon)) * (90.0 - abs(north)) * 11.4 + 700.0;
+    float open = texture(uNoise, cap / 131.0).g * 1.2 + texture(uNoise, cap / 67.0).b * 0.8;
     float veil = smoothstep(0.5, 1.0, much * 1.5 + 0.3 - open * 0.55);
     return mix(c, vec3(0.74, 0.83, 0.9), floor(veil * 3.0 + 0.5) / 3.0 * 0.84);
   }
@@ -122,7 +132,7 @@ vec3 water(vec3 c, vec2 pos, ivec2 t, float tag, bool river, float cold, float n
 
   float much = (cold - mix(0.86, 0.47, winterAt(north))) * 4.5;
   if (much > 0.0) {
-    vec3 floes = ice(c, floor(pos * fine) / fine, min(much, 0.97));
+    vec3 floes = ice(c, floor(pos * fine) / fine, min(much, 0.97), north);
     if (floes != c) return floes;
   }
 
@@ -188,12 +198,8 @@ void main() {
   if (data > 253.5) {
     // Neither land nor sea.
   } else if (data >= 128.0) {
-    c = landscape(c, (data - 128.0) / 125.0, north, t, row);
-    if ((texelFetch(uTiles, t, 0).r & uint(OWNER_MASK)) != 0u) {
-      // Under a country's colour the light and the shade are wanted, and only
-      // a trace of what grows there.
-      c = (mix(c, vec3(luma(c)), 0.74) * 1.2 - 0.165) * vec3(1.02, 1.0, 0.88);
-    }
+    bool held = (texelFetch(uTiles, t, 0).r & uint(OWNER_MASK)) != 0u;
+    c = landscape(c, (data - 128.0) / 125.0, north, t, row, held);
   } else {
     bool river = data >= 64.0;
     float cold = (data - (river ? 64.0 : 0.0)) / 63.0;
