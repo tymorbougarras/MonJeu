@@ -11,6 +11,7 @@ import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationA
 import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
 import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
+import { RetreatExecution } from "@sovnation/engine/execution/RetreatExecution";
 import { armyField } from "@sovnation/engine/game/ArmyField";
 import { Game, Player } from "@sovnation/engine/game/Game";
 import { createGame, L } from "./core/pathfinding/_fixtures";
@@ -156,5 +157,71 @@ describe("Where a nation attacks", () => {
     borderWar(Difficulty.Impossible, 64, 64);
     expect(behavior.strike(enemy, game.ref(BORDER + 20, y))).toBe(true);
     expect(Math.abs(front() - y)).toBeLessThanOrEqual(16);
+  });
+});
+
+describe("Calling an attack back", () => {
+  /** An attack of the nation at y = 64, down to `left` troops, the enemy's army right there. */
+  function attackDownTo(left: number) {
+    game.addExecution(
+      new AttackExecution(
+        50_000,
+        nation,
+        enemy.id(),
+        null,
+        true,
+        game.ref(BORDER, 64),
+        false,
+      ),
+    );
+    game.executeNextTick();
+    game.executeNextTick();
+    const [attack] = nation.outgoingAttacks();
+    expect(attack).toBeDefined();
+    attack.setTroops(left);
+    return attack;
+  }
+  const recalls = () =>
+    orders().filter((e) => e instanceof RetreatExecution).length;
+
+  it.each([Difficulty.Medium, Difficulty.Hard, Difficulty.Impossible])(
+    "%s saves what is left of a lost attack",
+    (difficulty) => {
+      borderWar(difficulty, 64, 64);
+      attackDownTo(1_000);
+      vi.spyOn(behavior["random"], "chance").mockReturnValue(true);
+      behavior["recallAttacks"]();
+      expect(recalls()).toBe(1);
+      const before = nation.troops();
+      for (let i = 0; i < 25; i++) game.executeNextTick();
+      expect(nation.outgoingAttacks()).toHaveLength(0);
+      expect(nation.troops()).toBeGreaterThan(before);
+    },
+  );
+
+  it("one that still can win goes on", () => {
+    borderWar(Difficulty.Impossible, 64, 0);
+    attackDownTo(50_000);
+    behavior["recallAttacks"]();
+    expect(recalls()).toBe(0);
+  });
+
+  it("comes home when its own land is about to fall", () => {
+    borderWar(Difficulty.Impossible, 64, 0);
+    attackDownTo(50_000);
+    // A third country falls on it with more than it has left at home
+    game.addPlayer(
+      new PlayerInfo("third", PlayerType.Nation, null, "third_id"),
+    );
+    const third = game.player("third_id");
+    for (let x = 0; x < 20; x++) {
+      for (let y = 0; y < 20; y++) third.conquer(game.ref(x, y));
+    }
+    third.setTroops(300_000);
+    nation.setTroops(80_000);
+    const invasion = third.createAttack(nation, 100_000, null, new Set());
+    expect(invasion.isActive()).toBe(true);
+    behavior["recallAttacks"]();
+    expect(recalls()).toBe(1);
   });
 });

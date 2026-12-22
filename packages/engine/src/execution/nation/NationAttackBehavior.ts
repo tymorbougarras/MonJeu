@@ -35,6 +35,7 @@ import type {
 } from "../../snapshot/SnapshotContext";
 import { AttackExecution, INSTANT_CONQUEST_TILES } from "../AttackExecution";
 import { DonateTroopsExecution } from "../DonateTroopExecution";
+import { RetreatExecution } from "../RetreatExecution";
 import { TransportShipExecution } from "../TransportShipExecution";
 import { AiAttackBehavior, BoatRoute } from "../utils/AiAttackBehavior";
 import { planBotAttacks, walledInBots } from "./BotAnnexation";
@@ -106,6 +107,22 @@ const BOAT_LOAD: Record<Difficulty, number> = {
   [Difficulty.Medium]: 0.2,
   [Difficulty.Hard]: 0.2,
   [Difficulty.Impossible]: 0.25,
+};
+
+/** An attack down to this share of the troops the enemy has before it is lost: what is left is worth more at home, keyed by difficulty */
+const LOST_ODDS: Record<Difficulty, number> = {
+  [Difficulty.Easy]: 0.05,
+  [Difficulty.Medium]: 0.1,
+  [Difficulty.Hard]: 0.15,
+  [Difficulty.Impossible]: 0.2,
+};
+
+/** 1 in N decisions a nation looks at how its attacks fare, keyed by difficulty */
+const RECALL_ODDS: Record<Difficulty, number> = {
+  [Difficulty.Easy]: 6,
+  [Difficulty.Medium]: 3,
+  [Difficulty.Hard]: 2,
+  [Difficulty.Impossible]: 1,
 };
 
 /** Least share of a neighbour's army counted as facing us, however short the border: armies move */
@@ -227,6 +244,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     this.assault = null;
     let landFront = false;
     try {
+      this.recallAttacks();
       this.chooseAttack();
       landFront = this.hasLandFront();
     } finally {
@@ -241,6 +259,69 @@ export class NationAttackBehavior extends AiAttackBehavior {
     const assault = this.assault;
     this.assault = null;
     return assault;
+  }
+
+  /**
+   * Calls back the attacks on countries that are lost, and, except on Easy,
+   * the biggest one when those who attack us outnumber what is left at home.
+   * A landing has nowhere to go back to: it fights to the end.
+   */
+  private recallAttacks(): void {
+    const { difficulty } = this.game.config().gameConfig();
+    if (!this.random.chance(RECALL_ODDS[difficulty])) return;
+    const attacks = this.player
+      .outgoingAttacks()
+      .filter(
+        (a) =>
+          a.sourceTile() === null &&
+          !a.retreating() &&
+          a.target().isPlayer() &&
+          (a.target() as Player).type() !== PlayerType.Bot,
+      );
+    if (attacks.length === 0) return;
+    const recall = (attack: Attack) =>
+      this.game.addExecution(new RetreatExecution(this.player, attack.id()));
+
+    let incoming = 0;
+    const attackers = new Set<Player>();
+    for (const attack of this.player.incomingAttacks()) {
+      if (this.ignoresAttacksFrom(attack.attacker())) continue;
+      incoming += attack.troops();
+      attackers.add(attack.attacker());
+    }
+    let away: Attack | null = null;
+    for (const attack of attacks) {
+      if (attack.troops() < this.troopsBefore(attack) * LOST_ODDS[difficulty]) {
+        recall(attack);
+      } else if (
+        !attackers.has(attack.target() as Player) &&
+        attack.troops() > (away?.troops() ?? 0)
+      ) {
+        away = attack;
+      }
+    }
+    if (
+      difficulty !== Difficulty.Easy &&
+      away !== null &&
+      incoming > this.homeTroops()
+    ) {
+      recall(away);
+    }
+  }
+
+  // The troops the target of `attack` holds along the line it fights on
+  private troopsBefore(attack: Attack): number {
+    const target = attack.target();
+    const field = armyField(this.game);
+    if (field === null || !target.isPlayer()) return 0;
+    for (const tile of attack.borderTiles()) {
+      const band = attack.borderSize() * FRONT_DEPTH;
+      return (
+        field.localDensity(target, tile) *
+        Math.min(target.numTilesOwned(), band)
+      );
+    }
+    return 0;
   }
 
   // Called every tick. Hard & Impossible boats to free land and tribes are beachheads: the
