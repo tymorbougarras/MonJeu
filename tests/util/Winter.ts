@@ -38,6 +38,9 @@ export class CalendarConfig extends TestConfig {
 export const SUMMER = 4;
 export const AUTUMN = 7;
 export const DEEP_WINTER = 13.8;
+/** The Amazon in flood, then the rivers of Asia; neither the first year. */
+export const AMAZON_RAINS = 18.8;
+export const MONSOON = 24.8;
 
 /** Moves the calendar so that the next tick is that minute of a game. */
 export function turnTo(game: Game, minute: number): void {

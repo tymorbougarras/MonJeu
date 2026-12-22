@@ -393,6 +393,7 @@ export function buildRefusal(
     }
     if (game.isLand(tile)) return { key: "ship_on_land" };
     if (game.isSolidIce(tile)) return { key: "sea_frozen" };
+    if (game.isDryRiver(tile)) return { key: "river_dry" };
     return {
       key: me.units(UnitType.Port).every((p) => iceAround(game, p.tile(), 2))
         ? "port_icebound"

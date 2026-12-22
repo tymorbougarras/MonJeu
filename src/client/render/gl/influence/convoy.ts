@@ -176,6 +176,11 @@ export class Convoys {
     private readonly mapW: number,
   ) {}
 
+  /** The whole map changed hands: their ways are to be found again. */
+  forget(): void {
+    this.live = [];
+  }
+
   /** Every influence under way. */
   set(list: readonly InfluenceVisual[]): void {
     const known = new Map(this.live.map((l) => [l.visual.id, l.convoy]));

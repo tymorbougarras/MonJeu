@@ -5,6 +5,7 @@
 
 import { BlastKind } from "../passes/BlastPass";
 import { Ramp } from "../passes/ParticlePass";
+import type { Crossing } from "./iceMarch";
 import type { Way } from "./movements";
 import { on, TICK } from "./movements";
 import { between, count, type Kitchen, TAU } from "./recipes";
@@ -125,6 +126,41 @@ export function shouldersIce(
   if (heavy && k.random() < 0.25 * k.density) {
     const at = on(way.x, way.y, way.heading, length * 0.5, 0);
     k.blast({ kind: BlastKind.Splash, ...at, size: width * 0.5, life: 0.7 });
+  }
+}
+
+/**
+ * An army goes through the ice it was crossing: the water leaps up here and
+ * there along its way, and slabs tip over.
+ */
+export function menFallIn(k: Kitchen, c: Crossing, half: number): void {
+  const at = () => {
+    const s = between(k, 0.08, 0.92) * c.long;
+    const t = between(k, -half, half);
+    return {
+      x: c.x + c.wayX * s - c.wayY * t,
+      y: c.y + c.wayY * s + c.wayX * t,
+    };
+  };
+  for (let i = count(k, 2 + c.long * 0.4, 1); i > 0; i--) {
+    const size = between(k, 0.7, 1.3);
+    const delay = between(k, 0.1, 1);
+    k.blast({ kind: BlastKind.Splash, ...at(), size, life: 0.6, delay });
+  }
+  for (let i = count(k, 8 + c.long * 2, 4); i > 0; i--) {
+    const vz = between(k, 1.4, 3.4);
+    k.particle({
+      ...at(),
+      vx: between(k, -1, 1),
+      vy: between(k, -1, 1),
+      vz,
+      gravity: 6,
+      drag: 0.8,
+      delay: between(k, 0, 1.1),
+      life: vz / 3,
+      size: between(k, 0.5, 0.9),
+      ramp: k.random() < 0.4 ? Ramp.Floe : Ramp.Foam,
+    });
   }
 }
 

@@ -107,6 +107,7 @@ export const guerrillaKind: InfluenceRules<"guerrilla"> = {
     if (now % LOOK_TICKS !== 0) return;
     const invader = mg.playerBySmallID(guerrilla.target) as Player;
     const author = mg.playerBySmallID(guerrilla.author) as Player;
+    let cleared = false;
     if (
       !author.isAlive() ||
       author.isFriendly(invader) ||
@@ -114,13 +115,14 @@ export const guerrillaKind: InfluenceRules<"guerrilla"> = {
     ) {
       guerrilla.groups = [];
     } else {
-      hunt(mg, invader, guerrilla);
+      cleared = hunt(mg, invader, guerrilla);
     }
     const standing = landOf(guerrilla) / guerrilla.land;
     if (standing < BROKEN_SHARE) {
       endInfluence(mg, guerrilla, true);
       return;
     }
+    if (cleared) tell(mg, guerrilla, "running");
     const elapsed = (now - guerrilla.since) / INFLUENCE_TICKS.guerrilla;
     guerrilla.progress = Math.round(1000 * elapsed * standing);
     mg.influences().changed(guerrilla);
@@ -279,12 +281,13 @@ function landOf(guerrilla: InfluenceOf<"guerrilla">): number {
   return land;
 }
 
-/** Soldiers standing where they rise chase them off. */
+/** Soldiers standing where they rise chase them off: whether some just did. */
 function hunt(
   mg: Game,
   invader: Player,
   guerrilla: InfluenceOf<"guerrilla">,
-): void {
+): boolean {
+  let cleared = false;
   const field = armyField(mg);
   const average = invader.troops() / Math.max(1, invader.numTilesOwned());
   for (const group of guerrilla.groups) {
@@ -298,11 +301,16 @@ function hunt(
     // A whole square's worth, however little of it is contested.
     const enough = average * HUNT_DENSITY * 64;
     group.hunted =
-      soldiers >= enough
+      // Nobody left at all (mercenaries gone home) chases nobody.
+      soldiers > 0 && soldiers >= enough
         ? group.hunted + LOOK_TICKS
         : Math.max(0, group.hunted - LOOK_TICKS);
-    if (group.hunted >= HUNT_TICKS) group.chased = true;
+    if (group.hunted >= HUNT_TICKS) {
+      group.chased = true;
+      cleared = true;
+    }
   }
+  return cleared;
 }
 
 /** `tiles` are `author`'s again, and stand for a while even if cut off. */
