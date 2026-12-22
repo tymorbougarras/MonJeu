@@ -4,6 +4,9 @@ import numpy as np
 
 from dsp import *
 
+# From an EMP missile's blow to its flash, seconds, as the effects draw it.
+EMP_SPARK = 0.22
+
 
 def piece(rng, hz=210, weight=1.0):
     """A wooden piece set down on the map table: how everything built starts."""

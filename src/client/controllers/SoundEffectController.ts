@@ -6,7 +6,10 @@ import {
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
-import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import {
+  type DisplayMessageUpdate,
+  GameUpdateType,
+} from "@sovnation/engine-api/game/GameUpdates";
 import {
   WORLD_EVENTS,
   WorldEventKind,
@@ -73,6 +76,14 @@ const PLACES: ReadonlySet<UnitType> = new Set(
   ),
 );
 
+/** Goods on their way: nine updates out of ten late in a game, and nothing to
+ *  hear in any of them. */
+const TRAFFIC: ReadonlySet<UnitType> = new Set([
+  UnitType.Train,
+  UnitType.TradeShip,
+  UnitType.CargoPlane,
+]);
+
 /**
  * How much of the map each thing covers, in tiles, as it is drawn: what is
  * too small to be made out isn't heard, and a great blast still is when only
@@ -90,6 +101,8 @@ const SIZE: Partial<Record<SoundEffect, number>> = {
   "war/plane-falls": 5,
   "war/intercept": 10,
   "war/strike-hit": 12,
+  "war/emp-launch": 4,
+  "war/emp-hit": 8,
   "war/omen-strike": 12,
   "war/bomb-stick": 14,
   "war/ship-sinks": 8,
@@ -140,36 +153,33 @@ const WORLD_CARRIES = 450;
  */
 interface Bomb {
   launch: SoundEffect;
-  omen: SoundEffect;
-  omenS: number;
+  /** What tightens the air over its target, and for how long. */
+  omen?: { cue: SoundEffect; seconds: number };
   hit: SoundEffect;
 }
 
 const BOMBS: Partial<Record<UnitType, Bomb>> = {
   [UnitType.AtomBomb]: {
     launch: "war/atom-launch",
-    omen: "war/omen-atom",
-    omenS: 2.6,
+    omen: { cue: "war/omen-atom", seconds: 2.6 },
     hit: "war/atom-hit",
   },
   [UnitType.HydrogenBomb]: {
     launch: "war/hydrogen-launch",
-    omen: "war/omen-hydrogen",
-    omenS: 4.2,
+    omen: { cue: "war/omen-hydrogen", seconds: 4.2 },
     hit: "war/hydrogen-hit",
   },
   [UnitType.MIRV]: {
     launch: "war/mirv-launch",
-    omen: "war/omen-mirv",
-    omenS: 5,
+    omen: { cue: "war/omen-mirv", seconds: 5 },
     hit: "war/mirv-opens",
   },
   [UnitType.CruiseMissile]: {
     launch: "war/sea-launch",
-    omen: "war/omen-strike",
-    omenS: 1.2,
+    omen: { cue: "war/omen-strike", seconds: 1.2 },
     hit: "war/strike-hit",
   },
+  [UnitType.EmpMissile]: { launch: "war/emp-launch", hit: "war/emp-hit" },
 };
 
 const TICKS_A_SECOND = 10;
@@ -213,6 +223,7 @@ const EVERY = {
   hull: 50,
   bonus: 40,
   salvo: 3,
+  power: 3,
   thunder: 15,
   embargo: 300,
 } as const;
@@ -266,6 +277,12 @@ const NEWS: Readonly<Record<string, SoundEffect>> = {
   blockade_holds: "alert/notice",
   landing_guns_silenced: "alert/notice",
   alliance_renewed: "state/alliance-signed",
+};
+
+/** The same, only for what wasn't seen happening: a sight says it better. */
+const UNSEEN: Readonly<Record<string, SoundEffect>> = {
+  emp_missile_hit: "alert/bad-news",
+  emp_missile_hit_city: "alert/bad-news",
 };
 
 const WORLD: Record<WorldEventKind, SoundEffect> = {
@@ -330,6 +347,8 @@ export class SoundEffectController implements Controller {
   private readonly known = new Map<number, Known>();
   /** Bombs in the air whose omen hasn't been heard. */
   private readonly coming = new Set<number>();
+  /** Buildings an EMP missile has switched off. */
+  private readonly dark = new Set<number>();
   /** What I have just had pulled down: no ruin, only rubble. */
   private readonly sold = new Set<number>();
   private readonly last = new Map<keyof typeof EVERY, number>();
@@ -381,9 +400,11 @@ export class SoundEffectController implements Controller {
     if (!updates) return;
     this.me = this.game.myPlayer();
     for (const u of updates[GameUpdateType.Unit] ?? []) {
+      if (u.isActive && TRAFFIC.has(u.unitType)) continue;
       const unit = this.game.unit(u.id);
       if (unit !== undefined) this.handleUnit(unit);
     }
+    this.lights();
     this.omens();
     this.endOfRaid();
     this.news(updates);
@@ -452,9 +473,18 @@ export class SoundEffectController implements Controller {
       up: unit.targetable(),
       hull: hull(unit),
       station: unit.hasTrainStation(),
-      building: unit.isUnderConstruction(),
+      // Out of service isn't back on the scaffolding.
+      building: unit.isUnderConstruction() && !unit.isConverting(),
     };
     this.known.set(id, now);
+    if (unit.isDisabled() && !this.dark.has(id)) {
+      this.dark.add(id);
+      if (this.due("power")) {
+        this.heard("build/off", unit.tile(), {
+          least: this.isMine(unit) ? 0.4 : 0,
+        });
+      }
+    }
     if (was !== undefined) this.onChanged(unit, was, now);
   }
 
@@ -493,7 +523,7 @@ export class SoundEffectController implements Controller {
     const mine = this.isMine(unit);
     const bomb = BOMBS[type];
     if (bomb !== undefined) {
-      this.coming.add(unit.id());
+      if (bomb.omen !== undefined) this.coming.add(unit.id());
       // A bomber's load appears right over what it falls on.
       if (unit.targetTile() === unit.tile()) {
         this.heard("war/bomb-stick", unit.tile(), { least: mine ? 0.5 : 0 });
@@ -506,7 +536,7 @@ export class SoundEffectController implements Controller {
         always: answers ? ANSWER : 0,
       });
       // These have to be ready to the tenth of a second.
-      preloadCue(bomb.omen);
+      if (bomb.omen !== undefined) preloadCue(bomb.omen.cue);
       preloadCue(bomb.hit);
       if (type === UnitType.MIRV) {
         preloadCue("war/mirv-lance");
@@ -603,7 +633,10 @@ export class SoundEffectController implements Controller {
           to !== undefined && this.ear.at(tile, { size }) === null ? to : tile;
         const onMe =
           this.me !== null && this.game.owner(to ?? tile) === this.me;
-        this.heard(bomb.hit, at, { least: mine || onMe ? 0.8 : 0 });
+        // The small one breaks nothing: what it does to me is news (UNSEEN).
+        const small = type === UnitType.EmpMissile;
+        const least = small ? (mine ? 0.5 : 0) : mine || onMe ? 0.8 : 0;
+        this.heard(bomb.hit, at, { least });
       } else this.heard("war/intercept", tile, { least: mine ? 0.5 : 0 });
       return;
     }
@@ -668,6 +701,22 @@ export class SoundEffectController implements Controller {
     this.heard(joins ? "war/paradrop" : "war/airdrop", tile, { least });
   }
 
+  /** No update comes when a building's current does: it is looked at. */
+  private lights(): void {
+    for (const id of this.dark) {
+      const unit = this.game.unit(id);
+      if (unit?.isActive() && unit.isDisabled()) continue;
+      this.dark.delete(id);
+      // Taken or struck meanwhile, it still doesn't work.
+      if (!unit?.isActive() || unit.isConverting() || !this.due("power")) {
+        continue;
+      }
+      this.heard("build/on", unit.tile(), {
+        least: this.isMine(unit) ? 0.4 : 0,
+      });
+    }
+  }
+
   // ---------------------------------------------------------------- bombs
 
   private warhead(tile: TileRef): void {
@@ -697,9 +746,9 @@ export class SoundEffectController implements Controller {
   private omens(): void {
     for (const id of this.coming) {
       const unit = this.game.unit(id);
-      const bomb = unit && BOMBS[unit.type()];
+      const omen = unit && BOMBS[unit.type()]?.omen;
       const to = unit?.targetTile();
-      if (unit === undefined || bomb === undefined || to === undefined) {
+      if (unit === undefined || omen === undefined || to === undefined) {
         this.coming.delete(id);
         continue;
       }
@@ -712,10 +761,10 @@ export class SoundEffectController implements Controller {
         Math.sqrt(this.game.euclideanDistSquared(at, to)) /
         step /
         TICKS_A_SECOND;
-      if (left > bomb.omenS) continue;
+      if (left > omen.seconds) continue;
       this.coming.delete(id);
-      if (left < bomb.omenS * 0.3) continue;
-      this.heard(bomb.omen, to, {}, bomb.omenS - left);
+      if (left < omen.seconds * 0.3) continue;
+      this.heard(omen.cue, to, {}, omen.seconds - left);
     }
   }
 
@@ -754,7 +803,7 @@ export class SoundEffectController implements Controller {
     }
     for (const d of updates[GameUpdateType.DisplayEvent] ?? []) {
       if (d.playerID !== mine) continue;
-      const news = NEWS[key(d.message)];
+      const news = NEWS[key(d.message)] ?? this.unseen(d);
       if (news !== undefined) this.emit(news);
       else if (d.messageType === MessageType.ATTACK_FAILED) {
         this.emit("ui/refuse");
@@ -788,6 +837,12 @@ export class SoundEffectController implements Controller {
       if (near === null || near.gain < 0.7 || !this.due("bonus")) continue;
       this.emit("state/gold", { gain: near.gain * 0.5, pan: near.pan });
     }
+  }
+
+  private unseen(d: DisplayMessageUpdate): SoundEffect | undefined {
+    const cue = UNSEEN[key(d.message)];
+    if (cue === undefined || d.focusTile === undefined) return cue;
+    return this.ear.at(d.focusTile) === null ? cue : undefined;
   }
 
   // -------------------------------------------------------------- helpers

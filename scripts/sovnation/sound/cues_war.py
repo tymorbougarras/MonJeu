@@ -223,9 +223,6 @@ def sea_launch(rng, i):
 # ------------------------------------------------------------ the EMP missile
 # The smallest of all, and the most frequent: nothing here rumbles for long.
 
-# From the blow to the flash, seconds, as the effects draw it.
-EMP_SPARK = 0.22
-
 
 @cue("emp-launch", -26, F, variants=2, mono=True)
 def emp_launch(rng, i):

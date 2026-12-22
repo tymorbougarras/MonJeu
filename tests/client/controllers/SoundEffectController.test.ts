@@ -35,6 +35,9 @@ interface Fake {
   health: number;
   station: boolean;
   building: boolean;
+  /** Switched off by an EMP missile, taken or struck, until these ticks. */
+  offUntil?: number;
+  busyUntil?: number;
 }
 
 const ME = { smallID: () => 1, id: () => "me", isAlive: () => true };
@@ -57,6 +60,8 @@ describe("SoundEffectController", () => {
   let controller: SoundEffectController;
   let ids: number;
 
+  const off = (u: Fake) => (u.offUntil ?? 0) > tick;
+  const busy = (u: Fake) => (u.busyUntil ?? 0) > tick;
   const view = (u: Fake) => ({
     id: () => u.id,
     type: () => u.type,
@@ -74,14 +79,20 @@ describe("SoundEffectController", () => {
     health: () => u.health,
     maxHealth: () => 100,
     hasTrainStation: () => u.station,
-    isUnderConstruction: () => u.building,
+    isUnderConstruction: () => u.building || busy(u) || off(u),
+    isConverting: () => busy(u) || off(u),
+    isDisabled: () => off(u),
   });
 
   /** One tick of the game: what changed in it, and its news. */
   const step = (changed: Fake[] = [], news: object = {}) => {
     tick++;
     game.updatesSinceLastTick = () => ({
-      [GameUpdateType.Unit]: changed.map((u) => ({ id: u.id })),
+      [GameUpdateType.Unit]: changed.map((u) => ({
+        id: u.id,
+        unitType: u.type,
+        isActive: u.active,
+      })),
       ...news,
     });
     controller.tick();
@@ -515,6 +526,100 @@ describe("SoundEffectController", () => {
       for (let i = 0; i < 20; i++) step();
       expect(drain()).toEqual([]);
     });
+  });
+
+  describe("an EMP missile", () => {
+    /** The missile lands on `there`, which goes out for `ticks`. */
+    const hits = (there: Fake, ticks: number, owner: object = FOE) => {
+      const m = appears(UnitType.EmpMissile, {
+        owner,
+        tile: there.tile - 50,
+        target: there.tile,
+      });
+      drain();
+      if (ticks > 0) there.offUntil = tick + 1 + ticks;
+      Object.assign(m, { active: false, reached: true, tile: there.tile });
+      step([m, there]);
+    };
+
+    it("leaves, lands and switches the building off in the same moment", () => {
+      const port = old(UnitType.Port, { owner: FOE });
+      appears(UnitType.EmpMissile, { target: 100, tile: 60 });
+      expect(drain()).toEqual(["war/emp-launch"]);
+      hits(port, 300, ME);
+      expect(drain()).toEqual(["war/emp-hit", "build/off"]);
+    });
+
+    it("lights up again by itself, once, without an update", () => {
+      const port = old(UnitType.Port);
+      hits(port, 20);
+      drain();
+      for (let i = 0; i < 19; i++) step();
+      expect(drain()).toEqual([]);
+      step();
+      expect(drain()).toEqual(["build/on"]);
+      step([port]);
+      expect(drain()).toEqual([]);
+    });
+
+    it("stays dark when it was taken or struck meanwhile", () => {
+      const port = old(UnitType.Port);
+      hits(port, 20);
+      port.busyUntil = tick + 200;
+      drain();
+      for (let i = 0; i < 40; i++) step();
+      expect(drain()).toEqual([]);
+    });
+
+    it("only thuds on a building that is sheltered", () => {
+      hits(old(UnitType.Port), 0);
+      expect(drain()).toEqual(["war/emp-hit"]);
+    });
+
+    it("is stopped like any other, and says nothing of what it did", () => {
+      const m = appears(UnitType.EmpMissile, { owner: FOE, target: 300 });
+      drain();
+      m.active = false;
+      step([m]);
+      expect(drain()).toEqual(["war/intercept"]);
+    });
+
+    it("is news when it hits me out of view, and not in view", () => {
+      const news = {
+        [GameUpdateType.DisplayEvent]: [
+          {
+            playerID: 1,
+            message: "events_display.emp_missile_hit",
+            focusTile: 700,
+          },
+        ],
+      };
+      step([], news);
+      expect(drain()).toEqual([]);
+      far.add(700);
+      step([], news);
+      expect(drain()).toEqual(["alert/bad-news"]);
+    });
+
+    it("isn't a building site when it comes back", () => {
+      const port = old(UnitType.Port);
+      hits(port, 5);
+      for (let i = 0; i < 8; i++) step();
+      drain();
+      step([port]);
+      expect(drain()).toEqual([]);
+    });
+  });
+
+  it("doesn't look at goods on their way", () => {
+    const train = old(UnitType.Train);
+    const ship = old(UnitType.TradeShip, { owner: FOE });
+    const looked = vi.spyOn(game, "unit");
+    step([train, ship]);
+    expect(looked).not.toHaveBeenCalled();
+    ship.active = false;
+    step([ship]);
+    expect(looked).toHaveBeenCalledTimes(1);
   });
 
   describe("in the distance", () => {

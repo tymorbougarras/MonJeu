@@ -216,11 +216,12 @@ def machine(rng, d, turns):
 @cue("off", -24, F)
 def off(rng, i):
     """The current is cut: a relay falls, the machine runs down, the lights
-    go, one low note."""
+    go, one low note. It starts with the blow, and the spark comes a moment
+    after (EMP_SPARK)."""
     d = 1.7
     m = machine(rng, d, ramp([(0, 233), (0.12, 233), (d, 52)], d, True)) * env([(0, 0), (0.02, 1), (1.2, 0.7), (d, 0)], d, 1)
     x = bal(d, (wood(320, rng, 0.2, 0.4, 0.07), 0, 0.55), (m, 0.02, 0.8), (glass(293.66, rng, 0.8, 0.5, 0.1), 0.62, 0.22), (thump(120, 0.16, rng), 1.02, 0.3))
-    return reverb(wide(x, rng, 0.35), "study", 0.18)
+    return reverb(wide(mix(d + EMP_SPARK, (x, EMP_SPARK)), rng, 0.35), "study", 0.18)
 
 
 @cue("on", -24.5, F)

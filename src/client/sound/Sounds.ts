@@ -168,6 +168,8 @@ const CUES = {
   "build/captured": field,
   "build/lost": field,
   "build/destroyed": field,
+  "build/off": field,
+  "build/on": field,
 
   "war/omen-strike": minor,
   "war/omen-atom": field,
@@ -179,6 +181,8 @@ const CUES = {
   "war/mirv-lance": { channel: "effects", takes: 4, weight: 0 },
   "war/mirv-end": major,
   "war/strike-hit": { channel: "effects", takes: 3 },
+  "war/emp-launch": { channel: "effects", takes: 2, weight: 0 },
+  "war/emp-hit": { channel: "effects", takes: 2 },
   "war/atom-launch": field,
   "war/hydrogen-launch": major,
   "war/mirv-launch": major,

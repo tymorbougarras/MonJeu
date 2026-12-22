@@ -178,6 +178,8 @@ FAMILIES = [
         ("build/captured", "Bâtiment pris", "Votre drapeau monte.", None),
         ("build/lost", "Bâtiment perdu", "Le drapeau descend.", None),
         ("build/destroyed", "Bâtiment détruit", "L'effondrement.", None),
+        ("build/off", "Bâtiment éteint par un Missile IEM", "Un relais tombe, la machine ralentit jusqu'à l'arrêt.", None),
+        ("build/on", "Bâtiment qui se rallume", "Le relais reprend, la machine remonte, deux notes claires.", None),
     ]),
     ("Armes et bombes", "Les bombes suivent les nouvelles scènes de l'écran : l'annonce, un silence, l'éclair, puis la longue retombée.", E, [
         ("war/omen-atom", "Bombe atomique : l'annonce", "Un souffle qui se tend.", None),
@@ -192,6 +194,8 @@ FAMILIES = [
         ("war/hydrogen-launch", "Départ d'une bombe H", "Plus lourd.", "hydrogen-launch"),
         ("war/mirv-launch", "Départ d'un MIRV", "Le plus lourd.", "mirv-launch"),
         ("war/strike-hit-1 war/strike-hit-2 war/strike-hit-3", "Missile ou bombe classique", "Un coup sourd, des débris.", None),
+        ("war/emp-launch-1 war/emp-launch-2", "Départ d'un Missile IEM", "Un ressort qui lâche, un petit souffle qui s'éloigne.", None),
+        ("war/emp-hit-1 war/emp-hit-2", "Missile IEM : l'impact", "Un coup sourd, la terre qui retombe, puis l'étincelle et le courant.", None),
         ("war/omen-strike", "Missile qui arrive", "Un sifflement court.", None),
         ("war/sam-launch-1 war/sam-launch-2", "Tir antiaérien", "La fusée part.", "sam-shoot"),
         ("war/intercept-1 war/intercept-2", "Bombe interceptée", "Une bouffée sèche là-haut, du métal, le soulagement.", "sam-hit"),
