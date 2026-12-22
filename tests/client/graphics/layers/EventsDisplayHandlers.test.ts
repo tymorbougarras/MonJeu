@@ -45,9 +45,11 @@ vi.mock("@sovnation/engine-lib/Format", () => ({
 
 import { MessageType } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import { EventBus } from "@sovnation/shared/EventBus";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { EventsDisplay } from "../../../../src/client/hud/layers/EventsDisplay";
 import { PlaySoundEffectEvent } from "../../../../src/client/sound/Sounds";
+import { NewsEvent } from "../../../../src/client/story/StoryEvents";
 
 interface Ed {
   events: { description: string; type: MessageType; focusID?: number }[];
@@ -550,5 +552,39 @@ describe("EventsDisplay handlers", () => {
         'events_display.missile_intercepted {"unit":"Atom Bomb"}',
       ]);
     });
+  });
+
+  it("tells the loss of a famous ship once, in the words of the story", () => {
+    const bus = new EventBus();
+    ed.eventBus = bus;
+    ed.init();
+    bus.emit(
+      new NewsEvent({
+        key: "ship_lost",
+        params: { ship: "Carthage" },
+        strong: ["ship"],
+        icon: "warship",
+        tile: 5,
+        insteadOfLoss: 9,
+      }),
+    );
+    const lost = (unitID: number) =>
+      ed.onDisplayMessageEvent({
+        type: GameUpdateType.DisplayEvent,
+        message: "events_display.unit_destroyed",
+        messageType: MessageType.UNIT_DESTROYED,
+        playerID: 1,
+        params: { unit: "unit_type.warship" },
+        unitID,
+      });
+    lost(9);
+    lost(10);
+    const said = (ed as unknown as Ed).events.map((e) => e.description);
+    expect(said).toHaveLength(2);
+    expect(said[0]).toContain("Carthage");
+    expect(said[1]).toContain("unit_destroyed");
+    ed.dispose();
+    bus.emit(new NewsEvent({ key: "x", params: {}, strong: [], icon: "star" }));
+    expect((ed as unknown as Ed).events).toEqual([]);
   });
 });

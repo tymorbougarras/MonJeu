@@ -52,6 +52,36 @@ export function strikeTarget(
   return attacker.canAttackPlayer(owner as Player) ? (owner as Player) : null;
 }
 
+/** Holes that far apart in the ice meet (each is BOMB_RADIUS wide). */
+const ICE_SPACING = 9;
+
+/**
+ * SovNation: where the next bombs of a strike on the ice at `tile` fall: side
+ * by side, the closest to it first, so that together they open a wide way.
+ */
+export function iceTargets(mg: Game, tile: TileRef, count: number): TileRef[] {
+  const spots: { dx: number; dy: number; d: number }[] = [];
+  for (let row = -2; row <= 2; row++) {
+    for (let col = -2; col <= 2; col++) {
+      const dx = Math.floor((col + row / 2) * ICE_SPACING);
+      const dy = row * (ICE_SPACING - 1);
+      spots.push({ dx, dy, d: dx * dx + dy * dy });
+    }
+  }
+  spots.sort((a, b) => a.d - b.d || a.dy - b.dy || a.dx - b.dx);
+  const out: TileRef[] = [];
+  for (const { dx, dy } of spots) {
+    if (out.length >= count) break;
+    const x = mg.x(tile) + dx;
+    const y = mg.y(tile) + dy;
+    if (!mg.isValidCoord(x, y)) continue;
+    const at = mg.ref(x, y);
+    if (mg.isSolidIce(at)) out.push(at);
+  }
+  while (out.length < count) out.push(tile);
+  return out;
+}
+
 /** Hit lately and back in service: left alone for a while. */
 export function isSheltered(mg: Game, building: Unit): boolean {
   return shelterLeft(building.conversionEnd(), mg.ticks()) > 0;
@@ -152,6 +182,7 @@ export function missileImpact(
   building: Unit | null,
   toll: StrikeToll,
 ): void {
+  mg.breakIce(tile, BOMB_RADIUS, UnitType.CruiseMissile);
   const victim = strikeTarget(mg, by, tile);
   if (victim === null) return;
   toll.troops += killTroops(
@@ -174,6 +205,7 @@ export function bombImpact(
   building: Unit | null,
   toll: StrikeToll,
 ): void {
+  mg.breakIce(tile, BOMB_RADIUS, UnitType.Bomber);
   const victim = strikeTarget(mg, by, tile);
   if (victim === null) return;
   toll.troops += killTroops(mg, victim, tile, BOMB_TROOP_SHARE, BOMB_TROOP_CAP);

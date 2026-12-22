@@ -23,6 +23,7 @@ import { armyField, returnTroopsAt } from "../game/ArmyField";
 import { Execution, Game, Player, Unit } from "../game/Game";
 import {
   bestShoreDeploymentSource,
+  launchShore,
   targetTransportTile,
 } from "../game/TransportShipUtils";
 import { WaterPathFinder } from "../pathfinding/PathFinder";
@@ -42,6 +43,7 @@ import type {
 import { AttackExecution } from "./AttackExecution";
 import { seizeZone } from "./Bridgehead";
 import { isWalledCoast } from "./CoastalBatteryExecution";
+import { homeBehindIce } from "./utils/Winter";
 
 const malusForRetreat = 25;
 
@@ -230,7 +232,10 @@ export class TransportShipExecution implements Execution {
       return;
     }
 
-    this.src = src;
+    // From the land its troops stand on, not from the last beach they took.
+    this.src = transfer
+      ? src
+      : launchShore(mg, this.attacker, this.dst, src, this.troops, true);
 
     // SovNation living army: a player's troops walk to the coast first,
     // then board (orderEmbark launches this boat again once they are all
@@ -242,9 +247,14 @@ export class TransportShipExecution implements Execution {
       !this.fromField &&
       !this.landing &&
       this.attacker.type() === PlayerType.Human &&
-      field.restNear(this.attacker, src, BOARD_RADIUS) < this.troops * 0.9
+      field.restNear(this.attacker, this.src, BOARD_RADIUS) < this.troops * 0.9
     ) {
-      const sent = field.orderEmbark(this.attacker, src, this.ref, this.troops);
+      const sent = field.orderEmbark(
+        this.attacker,
+        this.src,
+        this.ref,
+        this.troops,
+      );
       if (sent < 1) {
         mg.displayMessage(
           "events_display.boat_no_troops_free",
@@ -256,10 +266,10 @@ export class TransportShipExecution implements Execution {
       return;
     }
     if (field !== null) {
-      const taken = field.take(this.attacker, src, this.troops, Infinity);
+      const taken = field.take(this.attacker, this.src, this.troops, Infinity);
       this.troops = Math.floor(taken);
       if (taken > this.troops) {
-        field.deposit(this.attacker, src, taken - this.troops);
+        field.deposit(this.attacker, this.src, taken - this.troops);
       }
       if (this.troops <= 0) {
         mg.displayMessage(
@@ -346,6 +356,12 @@ export class TransportShipExecution implements Execution {
       this.motionPlanDst = null; // Force motion plan re-recording
     }
 
+    // SovNation: caught in the ice, it waits for the thaw.
+    if (this.mg.isIcebound(this.boat.tile())) {
+      this.lieStill(ticks);
+      return;
+    }
+
     // Auto-retreat if destination was destroyed by nuke (turned to water)
     // Checked every tick (not just on graph rebuild) because graph rebuilds
     // are throttled and the tile may already be water before the version bumps.
@@ -363,6 +379,16 @@ export class TransportShipExecution implements Execution {
         this.boat.tile(),
       );
 
+      if (
+        this.retreatDst === false &&
+        homeBehindIce(this.mg, this.attacker, this.boat.tile())
+      ) {
+        // SovNation: every coast of ours is behind the ice: it waits. With no
+        // coast left at all, it would wait for ever: not that one.
+        this.retreatDst = null;
+        this.lieStill(ticks);
+        return;
+      }
       if (this.retreatDst === false) {
         console.warn(
           `TransportShipExecution: retreating but no retreat destination found`,
@@ -494,6 +520,16 @@ export class TransportShipExecution implements Execution {
         this.boat.move(result.node);
         break;
       case PathStatus.NOT_FOUND: {
+        if (this.mg.joinedInSummer(this.boat.tile(), this.dst)) {
+          // SovNation: the sea froze on the way. Home, then, or wait here.
+          if (this.boat.transportShipState().isRetreating) {
+            this.retreatDst = null;
+          } else {
+            this.turnBackFromIce();
+          }
+          this.lieStill(ticks);
+          return;
+        }
         // TODO: add to poisoned port list
         const map = this.mg.map();
         const boatTile = this.boat.tile();
@@ -592,6 +628,35 @@ export class TransportShipExecution implements Execution {
         holder.id(),
       );
     }
+  }
+
+  private turnBackFromIce(): void {
+    this.turnedBack = true;
+    this.retreatDst = null;
+    this.boat.updateTransportShipState({ isRetreating: true });
+    this.mg.displayMessage(
+      "events_display.boat_sea_frozen",
+      MessageType.ATTACK_CANCELLED,
+      this.attacker.id(),
+      undefined,
+      undefined,
+      this.boat.id(),
+    );
+  }
+
+  /** The screen draws the boat along its last plan: this one keeps it here. */
+  private lieStill(ticks: number): void {
+    const here = this.boat.tile();
+    if (this.motionPlanDst === here) return;
+    this.motionPlanDst = here;
+    this.mg.recordMotionPlan({
+      kind: "grid",
+      unitId: this.boat.id(),
+      planId: ++this.motionPlanId,
+      startTick: ticks + this.ticksPerMove,
+      ticksPerStep: this.ticksPerMove,
+      path: [here],
+    });
   }
 
   private rejectIncomingAllianceRequests(target: Player) {

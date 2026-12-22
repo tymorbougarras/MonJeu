@@ -77,6 +77,8 @@ export interface PlayerSlot {
   allianceReq: boolean;
   target: boolean;
   embargo: boolean;
+  /** A price on its head (SovNation). */
+  bounty: boolean;
   nukeActive: boolean;
   nukeTargetsMe: boolean;
   inDoomsdayClock: boolean;

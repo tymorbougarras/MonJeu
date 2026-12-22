@@ -1,19 +1,19 @@
 /**
- * BarPass — what is left of a damaged ship, as a thin line over it, and its
- * rank, as gold pips under that line. Two draw calls (they share one program
- * and one instance buffer). What buildings count is on their tokens
+ * BarPass — what is left of a ship, as a thin line over it, and its rank, as
+ * gold pips under that line. Two draw calls (they share one program and one
+ * instance buffer). What buildings count is on their tokens
  * (StructureRings.ts).
  *
- * Both are discreet: a few tiles wide, but always a pixel or two thick, and
- * from afar only those of the player's own ships.
+ * Only for the ships the player asks about, pointed at or selected
+ * (HullController): a fleet would drown under its own bars, and a hurt ship
+ * shows it by itself (units/Wear.ts).
  */
 
-import type { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import type { Config } from "@sovnation/engine-lib/configuration/Config";
-import { maxHealthWithVeterancy } from "@sovnation/engine-lib/game/Veterancy";
 import type { UnitState } from "../../types";
 import type { RenderSettings } from "../RenderSettings";
 import type { Course } from "../units/Courses";
+import { healthLeft } from "../units/Wear";
 import { displayDpr } from "../utils/Dpr";
 import { createProgram } from "../utils/GlUtils";
 
@@ -26,25 +26,6 @@ import barVertSrc from "../shaders/bar/bar.vert.glsl?raw";
 
 const FLOATS_PER_INSTANCE = 5; // x, y, progress; x, y a tick ago
 const BYTES_PER_INSTANCE = FLOATS_PER_INSTANCE * 4;
-/** From this zoom on every ship has its line (CSS pixels a tile); from
- *  farther, only mine. */
-const BARS_FROM = 1.4;
-
-/**
- * Share of its health a unit has left (1 = none lost). Each kind of ship has
- * its own hull, and a veteran's is stronger: as UnitImpl.maxHealth().
- */
-export function healthLeft(
-  unit: Pick<UnitState, "unitType" | "health" | "veterancy">,
-  config: Config,
-): number {
-  const full = maxHealthWithVeterancy(
-    config.unitInfo(unit.unitType as UnitType).maxHealth ?? 1,
-    unit.veterancy,
-    config.warshipVeterancyHealthBonus(),
-  );
-  return Math.min(1, (unit.health ?? full) / full);
-}
 
 // ---------------------------------------------------------------------------
 // BarPass
@@ -54,7 +35,7 @@ export class BarPass {
   private gl: WebGL2RenderingContext;
   private settings: RenderSettings;
   private program: WebGLProgram;
-  private maxBars = 2048;
+  private maxBars = 256;
 
   private uCamera: WebGLUniformLocation;
   private uAlong: WebGLUniformLocation;
@@ -75,7 +56,6 @@ export class BarPass {
 
   private healthData: Float32Array;
   private healthCount = 0;
-  private healthOfMine = 0;
   private veterancyData: Float32Array;
   private veterancyCount = 0;
 
@@ -142,34 +122,25 @@ export class BarPass {
     gl.bindVertexArray(null);
   }
 
-  private localPlayerID = 0;
-  setLocalPlayer(id: number): void {
-    this.localPlayerID = id;
+  private asked: ReadonlySet<number> = new Set();
+  /** The ships, by their ids, whose health and rank show. */
+  setAsked(ships: ReadonlySet<number>): void {
+    this.asked = ships;
   }
 
   /** Rebuild bar instance data from current unit state. */
-  updateBars(mobileUnits: Map<number, UnitState>): void {
+  updateBars(mobileUnits: ReadonlyMap<number, UnitState>): void {
     this.healthCount = 0;
     this.veterancyCount = 0;
-    // Mine first: from afar the others' are not drawn.
-    this.addBars(mobileUnits, true);
-    this.healthOfMine = this.healthCount;
-    this.addBars(mobileUnits, false);
-  }
-
-  private addBars(mobileUnits: Map<number, UnitState>, mine: boolean): void {
-    // Only ships carry health among mobile units.
-    for (const unit of mobileUnits.values()) {
-      if ((unit.ownerID === this.localPlayerID) !== mine) continue;
-      if (unit.health === null || unit.health <= 0) continue;
-      const left = healthLeft(unit, this.config);
-      if (left >= 1 && unit.veterancy <= 0) continue;
-      const course = this.courseNow(unit.id);
+    for (const id of this.asked) {
+      const unit = mobileUnits.get(id);
+      // Only ships carry health among mobile units.
+      if (unit === undefined || unit.health === null) continue;
+      const course = this.courseNow(id);
       // Not drawn: a submarine of someone else's, under water.
-      if (course === undefined) continue;
-      if (left < 1 && this.healthCount < this.maxBars) {
-        this.push(this.healthData, this.healthCount++, course, left);
-      }
+      if (course === undefined || this.healthCount >= this.maxBars) continue;
+      const left = healthLeft(unit, this.config);
+      this.push(this.healthData, this.healthCount++, course, left);
       // One gold pip a level: its place in the row is read by the shader.
       for (let slot = 0; slot < unit.veterancy; slot++) {
         if (this.veterancyCount >= this.maxBars) break;
@@ -181,9 +152,8 @@ export class BarPass {
   /** Render bars. Call once per frame after FX, before names. */
   draw(cameraMat: Float32Array, zoom: number, along: number): void {
     const css = zoom / displayDpr();
-    const near = css >= BARS_FROM;
-    const health = near ? this.healthCount : this.healthOfMine;
-    const pips = near ? this.veterancyCount : 0;
+    const health = this.healthCount;
+    const pips = this.veterancyCount;
     if (health === 0 && pips === 0) return;
 
     const gl = this.gl;

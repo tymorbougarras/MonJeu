@@ -59,9 +59,9 @@ describe("Nation beachhead boats", () => {
     return { game, nation, island, behavior, executions, attacks };
   }
 
-  it("Hard attacks by land the tick after its beachhead boat lands", async () => {
+  it("Hard attacks a tribe by land the tick after its beachhead boat lands", async () => {
     const { game, nation, island, behavior, executions, attacks } =
-      await setupBeachhead(Difficulty.Hard);
+      await setupBeachhead(Difficulty.Hard, PlayerType.Bot);
     expect(behavior.sendAttack(island)).toBe(true);
     const boats = executions().filter(
       (e) => e instanceof TransportShipExecution,
@@ -79,8 +79,8 @@ describe("Nation beachhead boats", () => {
     expect(landedAt).toBeGreaterThan(0);
     expect(followedAt).toBe(landedAt);
     const [followUp] = attacks(false) as AttackExecution[];
-    // Everything left at home goes in: the reserve ratio is 0 here
-    expect(followUp["startTroops"]).toBe(99_000);
+    // What a tribe this strong takes, not another 1%
+    expect(followUp["startTroops"]).toBeGreaterThan(10_000);
 
     // Only once, however much the troops grow back
     for (let i = 0; i < 30; i++) {
@@ -94,6 +94,7 @@ describe("Nation beachhead boats", () => {
   it("doesn't follow up later when it had no troops to spare at the landing", async () => {
     const { game, nation, island, behavior, attacks } = await setupBeachhead(
       Difficulty.Hard,
+      PlayerType.Bot,
     );
     expect(behavior.sendAttack(island)).toBe(true);
     for (let i = 0; i < 50 && attacks(true).length === 0; i++) {
@@ -163,15 +164,28 @@ describe("Nation beachhead boats", () => {
     expect(behavior["botAttackTroopsSent"]).toBe(1_000);
   });
 
-  it("Medium still boats a fifth of its troops", async () => {
-    const { island, behavior, executions } = await setupBeachhead(
-      Difficulty.Medium,
-    );
+  // The army can't walk over the sea after a boat, so it carries the blow itself
+  it.each([
+    [Difficulty.Easy, 0.2],
+    [Difficulty.Medium, 0.2],
+    [Difficulty.Hard, 0.2],
+    [Difficulty.Impossible, 0.25],
+  ])("%s boats %d of its troops to a country", async (difficulty, share) => {
+    const { game, nation, island, behavior, executions, attacks } =
+      await setupBeachhead(difficulty);
+    const home = Math.min(nation.troops(), game.config().maxTroops(nation));
     expect(behavior.sendAttack(island)).toBe(true);
     const boats = executions().filter(
       (e) => e instanceof TransportShipExecution,
     );
-    expect(boats.map((e) => e["troops"])).toEqual([20_000]);
+    expect(boats.map((e) => e["troops"])).toEqual([home * share]);
+    for (let i = 0; i < 50 && attacks(true).length === 0; i++) {
+      game.executeNextTick();
+      behavior.followUpLandings();
+    }
+    expect(attacks(true)).toHaveLength(1);
+    behavior.followUpLandings();
+    expect(attacks(false)).toHaveLength(0);
   });
 });
 

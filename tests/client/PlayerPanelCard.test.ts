@@ -108,6 +108,9 @@ function player(
     clanTag: () => "UN",
     type: () => type,
     clientID: () => clientID,
+    isMercenary: () => false,
+    isAlive: () => true,
+    isOnSameTeam: () => false,
     cosmetics: { flag: "/flags/gb.svg" },
   } as unknown as PlayerView;
 }

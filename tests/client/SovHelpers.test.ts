@@ -126,6 +126,9 @@ describe("Why an order was refused", () => {
       isImpassable: () => false,
       owner: () => ({ isPlayer: () => false }),
       hasOwner: () => false,
+      x: () => 0,
+      y: () => 0,
+      isValidCoord: () => false, // no water around, so no ice either
       config: () => ({
         spawnImmunityDuration: () => 900,
         SiloCooldown: () => 300,

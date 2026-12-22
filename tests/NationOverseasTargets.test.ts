@@ -223,10 +223,13 @@ describe("Nation targets across the water", () => {
   );
 
   // About 560 tiles apart, beyond Impossible's 500 and Hard's 300: with nobody nearer,
-  // the island strategy still gets there, with a 1% beachhead boat
-  it.each([Difficulty.Hard, Difficulty.Impossible])(
-    "%s sends only a beachhead beyond its boat range",
-    (difficulty) => {
+  // the island strategy still gets there
+  it.each([
+    [Difficulty.Hard, 0.2],
+    [Difficulty.Impossible, 0.25],
+  ])(
+    "%s sails beyond its boat range when nobody is nearer, with %d of its troops",
+    (difficulty, share) => {
       const { player, behavior, juicy, boats, boatTargets } = setupSea(
         difficulty,
         620,
@@ -237,7 +240,7 @@ describe("Nation targets across the water", () => {
       juicy(player("rich"), [600, 20]);
       behavior.maybeAttack();
       expect(boatTargets()).toEqual([player("rich")]);
-      expect(boats()[0]["troops"]).toBe(10_000);
+      expect(boats()[0]["troops"]).toBe(player("nation").troops() * share);
     },
   );
 

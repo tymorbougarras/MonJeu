@@ -31,6 +31,7 @@ import {
   Unit,
   UnitParams,
 } from "../../game/Game";
+import { isGrounded } from "../../game/influence/Embargo";
 import { WaterPathFinder } from "../../pathfinding/PathFinder";
 import { PathStatus } from "../../pathfinding/types";
 import { execSnapshotType } from "../../snapshot/ExecutionSnapshot";
@@ -47,6 +48,7 @@ import type {
 import { sameSide } from "../utils/NavalCombat";
 import { launchTile } from "../utils/NavalFormation";
 import { roadsteadOff } from "../utils/Seamanship";
+import { breakTheWay, CARRIER_ICE_RADIUS, cutOffByIce } from "../utils/Winter";
 import {
   CARRIER_AIR_ZONE,
   CARRIER_FIGHTERS,
@@ -109,6 +111,8 @@ export function staffFighters(
  * - its own and its allies' trade ships near it can't be captured;
  * - it is an air base for airlifts.
  * It also opens the way across the oceans (engine-lib/game/Continents.ts).
+ * SovNation: the ice of the winter opens before it, and stays open behind it
+ * for the boats that follow (utils/Winter.ts).
  * Its weak spot is below the waves: it only sees a submarine that fires. Left
  * alone against a great fleet, it withdraws toward its nearest port, then
  * returns to its station once the sea is calm. Below half its hull it is out
@@ -198,18 +202,36 @@ export class AircraftCarrierExecution implements Execution {
         this.orderedHull = carrier.health() / carrier.maxHealth();
       }
     }
+    // SovNation: an embargo and no oil: it lies off its nearest port, or
+    // where it is, until it is over (checkThreat then lets it go again).
+    const grounded = isGrounded(this.mg, carrier.owner());
     if (ticks % THREAT_CHECK_INTERVAL === 0) {
-      this.checkThreat(carrier, ticks);
+      if (grounded) this.refuge ??= this.nearestRoadstead(carrier);
+      else this.checkThreat(carrier, ticks);
       this.warnCoasts(carrier);
+      // SovNation: at anchor in a sea that freezes, it keeps its basin open.
+      if (this.mg.isSolidIce(carrier.tile())) {
+        this.mg.breakIce(carrier.tile(), CARRIER_ICE_RADIUS, carrier.type());
+      }
     }
+    if (grounded && this.refuge === null) return;
 
     // Hit and sailing home, it gives all its engines have.
     const fleeing = this.refuge !== null && !isCarrierInService(carrier);
     if (!fleeing && ticks % CARRIER_TICKS_PER_TILE !== 0) return;
+    const here = carrier.tile();
     const dst = this.refuge ?? station;
-    if (dst === null || dst === carrier.tile()) return;
-    const result = this.pathfinder.next(carrier.tile(), dst);
+    if (dst === null || dst === here) return;
+    // SovNation: no ice stops it, nor slows it down.
+    const result = this.pathfinder.next(here, dst, undefined, null, 1);
     if (result.status === PathStatus.NEXT) {
+      breakTheWay(
+        this.mg,
+        here,
+        result.node,
+        CARRIER_ICE_RADIUS,
+        carrier.type(),
+      );
       carrier.move(result.node);
     } else if (result.status === PathStatus.COMPLETE) {
       if (result.node !== carrier.tile()) carrier.move(result.node);
@@ -386,16 +408,18 @@ export class AircraftCarrierExecution implements Execution {
   }
 
   private nearestRoadstead(carrier: Unit): TileRef | null {
-    const component = this.mg.getWaterComponent(carrier.tile());
-    if (component === null) return null;
+    const here = carrier.tile();
+    const sea = this.mg.getWaterComponent(here);
     const owner = carrier.owner();
+    const open = (p: Unit) =>
+      sea !== null && this.mg.hasWaterComponent(p.tile(), sea);
     const ports = owner
       .units(UnitType.Port)
       .filter(
         (p) =>
           p.isActive() &&
           !p.isUnderConstruction() &&
-          this.mg.hasWaterComponent(p.tile(), component),
+          (open(p) || cutOffByIce(this.mg, here, p.tile())),
       );
     const distance = (p: Unit) =>
       this.mg.euclideanDistSquared(p.tile(), carrier.tile());
@@ -408,7 +432,12 @@ export class AircraftCarrierExecution implements Execution {
       ) ?? findMinimumBy(ports, distance);
     return port === null
       ? null
-      : roadsteadOff(this.mg, port.tile(), component, ROADSTEAD_RADIUS);
+      : roadsteadOff(
+          this.mg,
+          port.tile(),
+          open(port) ? sea : null,
+          ROADSTEAD_RADIUS,
+        );
   }
 
   /** Whether it is withdrawing from a stronger fleet (for tests and AI). */

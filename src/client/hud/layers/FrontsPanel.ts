@@ -143,7 +143,7 @@ export class FrontsPanel extends LitElement implements Controller {
   private refresh() {
     const me = this.game.myPlayer();
     const rows: FrontRow[] = [];
-    for (const attacker of this.game.playerViews()) {
+    for (const attacker of this.game.armyViews()) {
       if (!attacker.isAlive()) continue;
       const pairs = new Map<number, FrontRow>();
       for (const attack of attacker.outgoingAttacks()) {

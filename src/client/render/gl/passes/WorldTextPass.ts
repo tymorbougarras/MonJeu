@@ -200,6 +200,8 @@ export class WorldTextPass {
   private attackTroopLabels: AttackTroopLabel[] = [];
 
   private titles: (MapTitle & { startMs: number })[] = [];
+  /** The name of the ship pointed at: there at once, for as long as asked. */
+  private shipName: MapTitle | null = null;
 
   // Settings reference
   private settings: RenderSettings;
@@ -440,6 +442,16 @@ export class WorldTextPass {
     this.titles = [{ ...title, startMs: this.now() }];
   }
 
+  /** Each frame, where the ship is: only its great line shows. */
+  setShipName(
+    name: Pick<MapTitle, "x" | "y" | "lift" | "great" | "px" | "color"> | null,
+  ): void {
+    this.shipName =
+      name === null
+        ? null
+        : { ...name, small: "", seconds: Infinity, calm: true };
+  }
+
   // -------------------------------------------------------------------------
   // Tick — cull expired, rebuild instance buffer
   // -------------------------------------------------------------------------
@@ -452,7 +464,8 @@ export class WorldTextPass {
       this.active.length === 0 &&
       this.ghostCostLabel === null &&
       this.attackTroopLabels.length === 0 &&
-      this.titles.length === 0
+      this.titles.length === 0 &&
+      this.shipName === null
     ) {
       this.instanceCount = 0;
       return;
@@ -711,9 +724,13 @@ export class WorldTextPass {
       }
     }
 
+    const perPx = dpr / Math.max(zoom, 0.0001);
+    if (this.shipName !== null) {
+      const [, great] = linesOf(this.shipName);
+      count = this.titleLine(this.shipName, great, 1000, perPx, count);
+    }
     for (const t of this.titles) {
       const seconds = (now - t.startMs) / 1000;
-      const perPx = dpr / Math.max(zoom, 0.0001);
       for (const line of linesOf(t)) {
         count = this.titleLine(t, line, seconds, perPx, count);
       }
@@ -786,6 +803,7 @@ export class WorldTextPass {
     this.active.length = 0;
     this.attackTroopLabels = [];
     this.titles = [];
+    this.shipName = null;
     this.instanceCount = 0;
   }
 

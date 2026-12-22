@@ -6,6 +6,7 @@ import {
   Structures,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import type { InfluenceKind } from "@sovnation/engine-api/game/Influences";
 import { EventBus, GameEvent } from "@sovnation/shared/EventBus";
 import { favoriteSlotForKey } from "./EmojiKeys";
 import {
@@ -319,6 +320,11 @@ export class ToggleOperationsEvent implements GameEvent {}
 /** Opens the build list on `type`, in hand when it can be bought. */
 export class OpenBuildEvent implements GameEvent {
   constructor(public readonly type: PlayerBuildableUnitType) {}
+}
+
+/** The digits of an Influence of the build bar: puts it in hand. */
+export class PickInfluenceEvent implements GameEvent {
+  constructor(public readonly kind: InfluenceKind) {}
 }
 
 /** A digit pressed while the Operations board is open: its n-th order. */
@@ -2112,7 +2118,7 @@ export class InputHandler {
   private lineNext = false;
 
   /**
-   * SovNation build bar keys, one rule: two digits, the menu (1–5) then the
+   * SovNation build bar keys, one rule: two digits, the menu (1–6) then the
    * line (1–9). With a unit in hand the next digit is a menu again, so a
    * digit never means "a line" to a player who expects a menu. The same two
    * digits again buy one more of it, up to what the gold allows (then back
@@ -2143,6 +2149,12 @@ export class InputHandler {
         playCue("ui/select");
       }
       this.eventBus.emit(new BuildBarChangedEvent());
+      return;
+    }
+    const order = BUILD_CATEGORIES[open]?.orders?.[digit - 1];
+    if (order !== undefined) {
+      this.lineNext = false;
+      this.eventBus.emit(new PickInfluenceEvent(order.kind));
       return;
     }
     const item = BUILD_CATEGORIES[open]?.items[digit - 1];

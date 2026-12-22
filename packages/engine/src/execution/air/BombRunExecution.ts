@@ -9,6 +9,7 @@ import { worldEventFlagAt } from "@sovnation/engine-lib/game/WorldEvents";
 import { zInt, zPlayerRef } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Execution, Game, Player } from "../../game/Game";
+import { isGrounded } from "../../game/influence/Embargo";
 import { worldEvents } from "../../game/WorldEventState";
 import { execSnapshotType } from "../../snapshot/ExecutionSnapshot";
 import type {
@@ -16,7 +17,7 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../../snapshot/SnapshotContext";
-import { strikeTarget, strikeTargets } from "../strike/Strike";
+import { iceTargets, strikeTarget, strikeTargets } from "../strike/Strike";
 
 /**
  * Sends every bomber that is ready and in range at an enemy spot. Each takes
@@ -35,10 +36,20 @@ export class BombRunExecution implements Execution {
   init(mg: Game, ticks: number): void {
     const attacker = this.attacker;
     const victim = strikeTarget(mg, attacker, this.dst);
-    if (victim === null) return;
+    // SovNation: on the ice of a frozen sea, they open a way for ships.
+    if (
+      victim === null &&
+      !(mg.isValidRef(this.dst) && mg.isSolidIce(this.dst))
+    ) {
+      return;
+    }
     const refuse = (message: string) =>
       mg.displayMessage(message, MessageType.ATTACK_FAILED, attacker.id());
-    if (!canLandOn(mg, attacker, this.dst)) {
+    if (isGrounded(mg, attacker)) {
+      refuse("events_display.grounded_bombers");
+      return;
+    }
+    if (victim !== null && !canLandOn(mg, attacker, this.dst)) {
       refuse("events_display.needs_carrier");
       return;
     }
@@ -61,6 +72,11 @@ export class BombRunExecution implements Execution {
       return;
     }
     const wing = ready.slice(0, Math.min(ready.length, this.most));
+    if (victim === null) {
+      const holes = iceTargets(mg, this.dst, wing.length);
+      wing.forEach((bomber, i) => bomber.setTargetTile(holes[i]));
+      return;
+    }
     const targets = strikeTargets(mg, victim, this.dst, BOMB_SPREAD, false);
     mg.wars().hostile(attacker, victim, ticks);
     wing.forEach((bomber, i) => {

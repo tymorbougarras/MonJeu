@@ -66,6 +66,7 @@ const basePlayer: PlayerState = {
   continents: 63,
   landing: null,
   diplomacy: null,
+  influence: null,
 };
 
 const playerAlternatives: { [K in keyof PlayerFields]: PlayerFields[K] } = {
@@ -120,6 +121,44 @@ const playerAlternatives: { [K in keyof PlayerFields]: PlayerFields[K] } = {
   ],
   continents: undefined,
   landing: { tile: 4242, phase: "boats", until: 9000 },
+  influence: {
+    on: [
+      {
+        id: 4,
+        kind: "guerrilla",
+        since: 8000,
+        until: 8600,
+        tile: 777,
+        other: 12,
+        progress: 420,
+        troops: 0,
+        pot: 0,
+      },
+      {
+        id: 5,
+        kind: "bounty",
+        since: 8100,
+        until: 11100,
+        tile: null,
+        other: 0,
+        progress: 1000,
+        troops: 0,
+        pot: 2_750_000,
+      },
+    ],
+    safe: [{ kind: "cyberattack", tick: 9000 }],
+    own: [
+      {
+        id: 9,
+        kind: "mercenaries",
+        target: 3,
+        until: 9100,
+        paid: 180_000,
+        perSecond: 1200,
+      },
+    ],
+    uses: [{ kind: "embargo", tick: 7000 }],
+  },
   diplomacy: {
     wars: [3, 12],
     peaces: [{ with: 5, until: 9400 }],

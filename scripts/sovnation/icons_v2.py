@@ -329,6 +329,62 @@ ICONS: dict[str, str] = {
         + path("M15 11 C15 4 33 4 33 11 L35 13 H13 Z")
         + path("M10 45 C10 32 15 25 24 25 C33 25 38 32 38 45 Z")
     ),
+    # ---- influence ------------------------------------------------------------
+    # A soldier without a flag, and what he is paid.
+    "inf-mercenaries": (
+        path("M5 21 C5 9 12 3 21 3 C30 3 37 9 37 21 L40 24 H2 Z")
+        + path("M7 27 H35 V33 C35 40 29 45 21 45 C13 45 7 40 7 33 Z")
+        + rr(10.5, 29.5, 21, 5.4, 2.7, K)
+        + circ(37, 36, 13, K) + circ(37, 36, 10.4)
+        + circ(37, 36, 7, sw(2.2, "#000")) + rr(35.7, 32.6, 2.6, 6.8, 1.2, K)
+    ),
+    # A cargo ship behind a bar.
+    "inf-embargo": (
+        poly([(2, 30), (46, 30), (39, 43), (9, 43)])
+        + rr(8, 19, 9, 9, 1.4) + rr(19, 19, 9, 9, 1.4) + rr(19, 8, 9, 9, 1.4)
+        + rr(31, 12, 9, 16, 1.6) + rr(33.4, 15, 4.2, 3.4, 0.8, K)
+        + f'<path d="M5 5 L43 43" {sw(11, "#000")}/>'
+        + f'<path d="M5 5 L43 43" {sw(5.6)}/>'
+    ),
+    # A bottle with a burning rag.
+    "inf-guerrilla": (
+        '<g transform="rotate(24 24 28)">'
+        + path("M20 19 H28 V24 C28 26 33 27 33 32 V43 A3 3 0 0 1 30 46 H18 A3 3 0 0 1 15 43 V32 C15 27 20 26 20 24 Z")
+        + rr(15, 33.5, 18, 2.6, 0, K)
+        + rr(19, 14.6, 10, 3.4, 1.2)
+        + "</g>"
+        + path("M30 16 C25 12 27 7 32 1 C32 5 35 6 37 9 C38 7 38 6 38 4 C43 9 43 16 37 19 C35 20 32 18 30 16 Z")
+        + path("M34 16.4 C32 14.4 33 12 35 10 C35.4 12 38 13 37 16 C36.4 17.4 35 17.4 34 16.4 Z", K)
+    ),
+    # Everybody under arms: rank upon rank.
+    "inf-mobilization": (
+        "".join(
+            circ(x, 13, 5) + path(f"M{x - 6.5} 11.6 C{x - 6.5} 5 {x + 6.5} 5 {x + 6.5} 11.6 L{x + 8} 13 H{x - 8} Z")
+            + path(f"M{x - 8} 34 C{x - 8} 24 {x - 5} 20 {x} 20 C{x + 5} 20 {x + 8} 24 {x + 8} 34 Z")
+            for x in (9, 39)
+        )
+        + circ(24, 18.5, 9.6, K)
+        + path("M10.6 48 C10.6 32 16 25.4 24 25.4 C32 25.4 37.4 32 37.4 48 Z", K)
+        + circ(24, 18, 6.4)
+        + path("M15.6 16.4 C15.6 8 32.4 8 32.4 16.4 L34.4 18.4 H13.6 Z")
+        + path("M13 46 C13 33 17.4 27.4 24 27.4 C30.6 27.4 35 33 35 46 Z")
+    ),
+    # A price on somebody: a coin in the sights.
+    "inf-bounty": (
+        f'<circle cx="24" cy="24" r="17.4" {sw(4.4)}/>'
+        + rr(21.6, 0, 4.8, 12, 2) + rr(21.6, 36, 4.8, 12, 2)
+        + rr(0, 21.6, 12, 4.8, 2) + rr(36, 21.6, 12, 4.8, 2)
+        + circ(24, 24, 12.6, K) + circ(24, 24, 10)
+        + rr(22.6, 17.6, 2.8, 12.8, 1.3, K)
+    ),
+    # A screen that is somebody else's now.
+    "inf-cyberattack": (
+        rr(1, 4, 46, 32, 4) + rr(19, 35, 10, 6, 0) + rr(12, 40, 24, 5, 2.4)
+        + path("M24 8 C31.4 8 35.4 12.4 35.4 18 C35.4 21.6 33.8 24 31 25.6 V29 A2.4 2.4 0 0 1 28.6 31.4 H19.4 A2.4 2.4 0 0 1 17 29 V25.6 C14.2 24 12.6 21.6 12.6 18 C12.6 12.4 16.6 8 24 8 Z", K)
+        + circ(19.4, 18.6, 3.2) + circ(28.6, 18.6, 3.2)
+        + poly([(24, 21.6), (26, 25.4), (22, 25.4)])
+        + rr(20.7, 27.6, 1.7, 4, 0.4) + rr(25.6, 27.6, 1.7, 4, 0.4)
+    ),
     # ---- resources ------------------------------------------------------------
     "oil-well": path(DROP) + path("M17 27 C17 22 20 18 22 16", sw(3, "#000")),
     "gas-field": path(FLAME) + path(FLAME_IN, K),
@@ -382,6 +438,15 @@ ICONS: dict[str, str] = {
         f'<path d="M8 8 L36 36 M40 8 L12 36" {sw(5)}/>'
         + f'<path d="M5 31 L17 43 M43 31 L31 43" {sw(5)}/>'
         + poly([(4, 4), (12, 5), (5, 12)]) + poly([(44, 4), (36, 5), (43, 12)])
+    ),
+    # The hand nobody sees: a cross, its strings, and who dances under it.
+    "cat-influence": (
+        f'<g transform="rotate(-9 24 7)">{rr(3, 4, 42, 6.4, 3.2)}{rr(20.4, 0, 7.2, 14, 3)}</g>'
+        + f'<path d="M7.5 10 L12.4 27 M24 12 V20 M40.5 5 L35.6 27" {sw(2.2)}/>'
+        + circ(24, 23, 5.6)
+        + f'<path d="M12.4 28 L24 32 L35.6 28" {sw(4.4)}/>'
+        + path("M19.4 30 H28.6 L29.6 38 H18.4 Z")
+        + f'<path d="M20.6 38 L17.4 45.4 M27.4 38 L30.6 45.4" {sw(4.4)}/>'
     ),
     # The nuclear category is the bomb (the trefoil is uranium's).
     "cat-resources": (

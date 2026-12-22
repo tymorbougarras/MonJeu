@@ -31,6 +31,8 @@ class TradeStationStopHandler implements TrainStopHandler {
   ): void {
     const stationOwner = station.unit.owner();
     const trainOwner = trainExecution.owner();
+    // SovNation: no power, or everybody called up: nobody buys anything.
+    if (station.unit.isDisabled() || stationOwner.levied() !== null) return;
     const gold = mg
       .config()
       .trainGold(
@@ -102,7 +104,16 @@ export class TrainStation {
   removeRailroad(railRoad: Railroad) {
     this.railroads.delete(railRoad);
     const neighbor = railRoad.from === this ? railRoad.to : railRoad.from;
+    if (this.railroadByNeighbor.get(neighbor) !== railRoad) return;
     this.railroadByNeighbor.delete(neighbor);
+    // SovNation: two lines may run between the same two stations; trains still
+    // find the other one.
+    for (const other of this.railroads) {
+      if (other.from === neighbor || other.to === neighbor) {
+        this.railroadByNeighbor.set(neighbor, other);
+        return;
+      }
+    }
   }
 
   removeNeighboringRails(station: TrainStation) {

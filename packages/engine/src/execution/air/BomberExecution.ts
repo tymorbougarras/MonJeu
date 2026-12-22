@@ -17,6 +17,7 @@ import {
 } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Execution, Game, Player, Unit } from "../../game/Game";
+import { isGrounded } from "../../game/influence/Embargo";
 import { execSnapshotType } from "../../snapshot/ExecutionSnapshot";
 import type {
   ExecRecord,
@@ -106,6 +107,11 @@ export class BomberExecution implements Execution {
       bomber.reloadMissile();
     }
     if (bomber.targetTile() === undefined) return;
+    // SovNation: no fuel (an embargo): it stays on the ground.
+    if (isGrounded(this.mg, bomber.owner())) {
+      bomber.setTargetTile(undefined);
+      return;
+    }
     this.phase = "out";
     this.flight = Flight.from(this.mg, home);
     bomber.launch();
@@ -117,7 +123,10 @@ export class BomberExecution implements Execution {
     if (
       this.phase === "out" &&
       (target === undefined ||
-        strikeTarget(this.mg, bomber.owner(), target) === null)
+        isGrounded(this.mg, bomber.owner()) ||
+        // At sea it goes for the ice, broken or not since.
+        (this.mg.isLand(target) &&
+          strikeTarget(this.mg, bomber.owner(), target) === null))
     ) {
       // Nothing to bomb any more: a friend now, or our own land.
       this.turnHome(bomber);
@@ -154,7 +163,14 @@ export class BomberExecution implements Execution {
     const mg = this.mg;
     const by = bomber.owner();
     const victim = strikeTarget(mg, by, dst);
-    if (victim === null) return;
+    if (victim === null) {
+      if (mg.isLand(dst)) return;
+      this.load = by.buildUnit(UnitType.CruiseMissile, dst, {
+        targetTile: dst,
+      });
+      bombImpact(mg, by, dst, null, noToll());
+      return;
+    }
     const toll = noToll();
     const building =
       strikeTargets(mg, victim, dst, BOMB_SPREAD, false).find(

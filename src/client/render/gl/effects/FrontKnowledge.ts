@@ -16,6 +16,8 @@ export class FrontKnowledge implements FrontSense {
   players: ReadonlyMap<number, PlayerState> = new Map();
   armies: ArmyTintState | null = null;
   private readonly attacks = new Map<number, number>();
+  /** Attacks that turn back. */
+  private readonly homeward = new Set<number>();
   /** Troops of each country, those under way included. */
   private readonly whole = new Map<number, number>();
   private average = 1;
@@ -28,6 +30,7 @@ export class FrontKnowledge implements FrontSense {
   /** Once a tick, before the fronts are judged. */
   refresh(): void {
     this.attacks.clear();
+    this.homeward.clear();
     this.whole.clear();
     let troops = 0;
     let tiles = 0;
@@ -38,8 +41,11 @@ export class FrontKnowledge implements FrontSense {
       let army = p.troops;
       for (const a of p.outgoingAttacks) {
         army += a.troops;
-        if (a.retreating) continue;
         const key = a.attackerID * 65536 + a.targetID;
+        if (a.retreating) {
+          this.homeward.add(key);
+          continue;
+        }
         this.attacks.set(key, (this.attacks.get(key) ?? 0) + a.troops);
       }
       this.whole.set(id, army);
@@ -80,6 +86,22 @@ export class FrontKnowledge implements FrontSense {
 
   attack(a: number, b: number): number {
     return this.attacks.get(a * 65536 + b) ?? 0;
+  }
+
+  /** Whether what `a` threw at `b` comes home. */
+  retreats(a: number, b: number): boolean {
+    return this.homeward.has(a * 65536 + b);
+  }
+
+  /** Whether peace or an alliance keeps the two apart, as far as is known:
+   *  only a person's peaces are told. */
+  barred(a: number, b: number, tick: number): boolean {
+    const [p, q] = [this.players.get(a), this.players.get(b)];
+    if (p === undefined || q === undefined) return false;
+    const signed = (of: PlayerState, other: number) =>
+      of.diplomacy?.peaces.some((s) => s.with === other && s.until > tick) ??
+      false;
+    return p.allies.includes(b) || signed(p, b) || signed(q, a);
   }
 
   usual(): number {

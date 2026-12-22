@@ -63,13 +63,18 @@ export class TrainExecution implements Execution {
     }
 
     this.stations = stations;
-    const railroad = getOrientedRailroad(this.stations[0], this.stations[1]);
-    if (railroad) {
-      this.currentRailroad = railroad;
-    } else {
-      this.active = false;
-      return;
+    // The whole line first: a train that could not leave would stand at its
+    // station for ever.
+    const segments: OrientedRailroad[] = [];
+    for (let i = 0; i + 1 < stations.length; i++) {
+      const segment = getOrientedRailroad(stations[i], stations[i + 1]);
+      if (segment === null) {
+        this.active = false;
+        return;
+      }
+      segments.push(segment);
     }
+    this.currentRailroad = segments[0];
 
     const spawn = this.player.canBuild(UnitType.Train, this.stations[0].tile());
     if (spawn === false) {
@@ -81,17 +86,7 @@ export class TrainExecution implements Execution {
 
     const carUnitIds = this.cars.map((c) => c.id());
     const pathTiles: TileRef[] = [];
-    for (let i = 0; i + 1 < this.stations.length; i++) {
-      const segment = getOrientedRailroad(
-        this.stations[i],
-        this.stations[i + 1],
-      );
-      if (!segment) {
-        this.active = false;
-        return;
-      }
-      pathTiles.push(...segment.getTiles());
-    }
+    for (const segment of segments) pathTiles.push(...segment.getTiles());
     const startTile = this.train.tile();
     if (pathTiles.length === 0 || pathTiles[0] !== startTile) {
       pathTiles.unshift(startTile);

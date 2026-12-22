@@ -404,6 +404,8 @@ export type AimReading =
       detail: Line | null;
       /** Something asked for that will not come, or will hit nothing. */
       warning?: Line | null;
+      /** Where it happens, when that isn't where the pointer is. */
+      at?: TileRef | null;
     };
 
 /** Why no attack can be aimed at `tile` at all, or null. */
@@ -427,6 +429,43 @@ export function targetRefusal(
   return null;
 }
 
+/** The ice of a frozen sea, opened by a salvo or by bombers. */
+function aimAtIce(
+  game: GameView,
+  me: PlayerView,
+  kind: StrikeKind,
+  tile: TileRef,
+): AimReading | null {
+  if (game.isLand(tile)) return null;
+  if (kind !== "salvo" && kind !== "bombers") return null;
+  if (!game.isSolidIce(tile)) {
+    return { refusal: { key: "strike_open_sea" } };
+  }
+  const detail = { key: "ice_detail" };
+  if (kind === "bombers") {
+    const wing = readyBombers(game, me.units(UnitType.Bomber), tile, (b) =>
+      bomberBase(game, b),
+    );
+    return wing.length === 0
+      ? { refusal: { key: "bombers_far", params: { range: BOMBER_RANGE } } }
+      : {
+          refusal: null,
+          title: { key: "ice_bombers", params: { count: wing.length } },
+          detail,
+        };
+  }
+  const subs = readySubmarines(game, me.units(UnitType.Submarine), tile);
+  if (subs.length === 0) {
+    return { refusal: { key: "salvo_far", params: { range: SALVO_RANGE } } };
+  }
+  const paid = Math.min(subs.length, Number(me.gold() / BigInt(SALVO_PRICE)));
+  return {
+    refusal: null,
+    title: { key: "ice_salvo", params: { count: paid * SALVO_MISSILES } },
+    detail,
+  };
+}
+
 /** The troops an attack takes: the share the slider says. */
 export function shareOfTroops(me: PlayerView, ui: UIState): number {
   return Math.floor(me.troops() * ui.attackRatio);
@@ -446,6 +485,8 @@ export function aimStrike(
   const bomb = ui.bombPrice ?? null;
   const status = orderStatus(game, me, kind, bomb);
   if (status.state !== "ready") return { refusal: statusRefusal(status) };
+  const ice = aimAtIce(game, me, kind, tile);
+  if (ice !== null) return ice;
   const bad = targetRefusal(game, me, tile);
   if (bad !== null) return { refusal: bad };
   const name = (game.owner(tile) as PlayerView).displayName();
