@@ -39,10 +39,9 @@ void main() {
     : texture(uStatusAtlas, vUV);
 
   // Alliance drain: composite faded icon behind colored icon, clipped by fraction.
-  // Matches the game's CSS clip-path: inset(topCut% -2px 0 -2px) behavior.
+  // The hands of the sign go from 11 % to 88 % of its square.
   if (vAllianceFraction > 0.0) {
-    // Game formula: topCut = 20 + (1-fraction) * 80 * 0.78  (% → 0..1)
-    float topCut = 0.20 + (1.0 - vAllianceFraction) * 0.624;
+    float topCut = 0.10 + (1.0 - vAllianceFraction) * 0.78;
 
     // Sample faded icon at corresponding local position
     vec2 fadedUV = mix(vFadedUV0, vFadedUV1, vLocalUV);
