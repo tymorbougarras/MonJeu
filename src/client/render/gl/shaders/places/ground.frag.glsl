@@ -31,11 +31,13 @@ const int PIER = 5;
 const int FIELDS = 6;
 const int WHEAT = 7;
 const int ROWS = 8;
-const int FOREST = 9;
 const int RUBBLE = 10;
 const int RUNWAY_UP = 11;
 const int POND = 12;
 const int BLOOM = 13;
+// How flowers grow (Plan.ts, Bed).
+const int BANDS = 1;
+const int MEADOW = 2;
 
 // 0..1, the same for the same quarter of a pixel. In whole numbers: there are
 // dozens of these to a pixel, and a sine is slow without a graphics card.
@@ -181,71 +183,6 @@ vec2 middleOf(vec2 cell) {
   return cell + 0.2 + 0.6 * vec2(dice(cell), dice(cell + 41.7));
 }
 
-// Whether a tree grows there, in a wood of many glades. `sides` says which of
-// the eight round this one are woods too: the trees thin out where all of them
-// together are too far, and each glade draws those it is the nearest of.
-bool wooded(vec2 p, int sides, float chance) {
-  vec2 wide = vec2(cloud(p * 0.014), cloud(p * 0.014 + 57.0)) - 0.5;
-  vec2 fine = vec2(cloud(p * 0.045), cloud(p * 0.045 + 33.0)) - 0.5;
-  vec2 q = (p + 60.0 * wide + 18.0 * fine - vRect.xy - vRect.zw * 0.5) / float(GLADE * PX);
-  float mine = dot(q, q);
-  if (mine > 0.7) return false;
-  float shade = 0.0;
-  int side = 0;
-  for (int j = -1; j <= 1; j++) {
-    for (int i = -1; i <= 1; i++) {
-      bool here = i == 0 && j == 0;
-      if (!here && ((sides >> side++) & 1) == 0) continue;
-      vec2 to = q - vec2(i, j);
-      float d = dot(to, to);
-      if (d < mine) return false;
-      float k = max(0.0, 1.0 - d);
-      shade += k * k;
-    }
-  }
-  // Ragged at the edge, with deep bays: the glades it stands on never show.
-  float bay = smoothstep(0.42, 0.85, cloud(p * 0.015 + 90.0));
-  float edge = 0.23 + 0.5 * cloud(p * 0.045 + 21.0) + 0.24 * (chance - 0.5);
-  if (shade < edge + 0.75 * bay) return false;
-  // Clearings.
-  return cloud(p * 0.024 + 5.0) + 0.3 * (chance - 0.5) > 0.17;
-}
-
-// The crowns of a wood seen from above, lit from the north west.
-vec4 forest(vec2 px, float blur) {
-  // From afar a wood is one soft patch: its trees would only sparkle.
-  float far = smoothstep(1.1, 2.4, blur);
-  vec4 n = far < 1.0 ? nearest(px / 5.5, false) : vec4(floor(px / 5.5), 0.0, 0.0);
-  vec2 heart = middleOf(n.xy);
-  float kind = dice(n.xy + 13.0);
-  bool gap = n.z > 0.62 || kind < 0.12;
-  if (gap && far <= 0.0) discard;
-  vec2 at = heart * 5.5;
-  if (vDress == 1) {
-    if (!wooded(at, vPaint.x + int(vWide) * 64, kind)) discard;
-  } else {
-    vec2 off = (at - vRect.xy - vRect.zw * 0.5) / (vRect.zw * 0.5 - float(HEM));
-    if (length(off) + 0.9 * (cloud(at * 0.07 + 3.0) - 0.5) + 0.3 * (kind - 0.5) > 0.9) discard;
-  }
-  vec2 q = px / 5.5 - heart;
-  float light = 0.5 - q.x * 0.55 - q.y * 0.65;
-  vec3 c = paint(kind < 0.6 ? M_LEAF2 : M_LEAF);
-  float north = northOf(at.y / float(PX));
-  float snow = snowAt(ivec2(floor(at / float(PX))));
-  if (dice(n.xy + 71.0) < turningAt(north) * 0.85) {
-    float l = dot(c, vec3(0.3, 0.55, 0.15)) * 1.7;
-    c = l * (kind < 0.45 ? vec3(1.25, 0.72, 0.28) : kind < 0.75 ? vec3(1.3, 0.98, 0.34) : vec3(1.12, 0.46, 0.3));
-  }
-  // Snow on the crowns, the dark of the wood under it.
-  c = mix(c, vec3(0.9, 0.95, 1.0), snow * (light > 0.4 ? 0.62 : 0.3));
-  // Half seen through: whose land it is must still show.
-  c *= light > 0.72 ? 1.2 : light > 0.4 ? 1.0 : 0.7;
-  vec3 all = mix(paint(M_LEAF2), paint(M_LEAF), 0.45) * 0.95;
-  all = mix(all, vec3(0.74, 0.5, 0.24), turningAt(north) * 0.6);
-  all = mix(all, vec3(0.8, 0.87, 0.93), snow * 0.5);
-  return vec4(mix(c, all, far * 0.8), mix(gap ? 0.0 : 0.66, 0.54, far));
-}
-
 // Still water in a rim of sand, never round.
 vec4 pond(vec2 px) {
   vec2 q = (px - vRect.xy - vRect.zw * 0.5) / (vRect.zw * 0.5);
@@ -257,23 +194,89 @@ vec4 pond(vec2 px) {
   return vec4(c + glint * 0.16, 0.95);
 }
 
-// Lavender, tulips, sunflowers: whatever flowers there, in rows.
+// What time of its own year a piece of land is at, 0 in January: half a year
+// later in the south, and never quite when the next one is. Near the equator
+// each has its own. Below 0 in a game without seasons.
+float monthOf(vec2 mine, vec2 heart) {
+  if (uForever < 0.0) return -1.0;
+  float north = northOf(heart.y / float(PX));
+  float own = dice(mine + 53.0);
+  if (abs(north) < 15.0) return fract(uSeason + own);
+  return fract(uSeason + (north > 0.0 ? 0.0 : 0.5) + (own - 0.5) * 0.08);
+}
+
+// From one colour to the next, pixel by pixel.
+vec3 turns(vec3 from, vec3 to, float t, vec2 px) {
+  return mix(from, to, clamp(floor(t * 4.0 + dice(floor(px) + 5.0)) / 4.0, 0.0, 1.0));
+}
+
+// Wheat and its like: green in spring, gold in summer, mown from one side to
+// the other in August and September, then stubble, ploughed land and shoots.
+vec3 cereal(vec2 px, vec2 mine, vec2 heart, float size, float kind, float furrow, float blur) {
+  vec3 ripe = mix(paint(M_CROP), paint(M_HAY), step(0.55, kind)) * (0.94 + 0.1 * furrow);
+  float when = monthOf(mine, heart);
+  if (when < 0.0) return ripe;
+  vec3 green = mix(paint(M_GRASS), paint(M_LEAF), 0.4) * (0.94 + 0.1 * furrow);
+  vec3 bare = paint(M_SOIL) * (0.88 + 0.14 * furrow);
+  vec3 shoots = mix(bare, green, 0.45);
+  // Stubble: paler than what stood there.
+  vec3 cut = mix(mix(paint(M_HAY), paint(M_SOIL), 0.4), vec3(0.8, 0.76, 0.66), 0.35) * (0.88 + 0.16 * furrow);
+  if (when < 0.32) return turns(shoots, green, smoothstep(0.16, 0.32, when), px);
+  if (when > 0.72) {
+    if (when < 0.8) return turns(cut, bare, smoothstep(0.75, 0.8, when), px);
+    return turns(bare, shoots, smoothstep(0.84, 0.94, when), px);
+  }
+  float side = kind * 43.0;
+  float along = dot(px - heart, vec2(cos(side), sin(side))) / size + 0.5;
+  if (along < smoothstep(0.62, 0.72, when) * 1.6 - 0.3) {
+    // A few bales wait on it.
+    if (blur < 0.8 && dice(floor(px * vec2(0.34, 0.5)) + 23.0) > 0.93) return paint(M_HAY);
+    return cut;
+  }
+  return turns(green, ripe, smoothstep(0.44, 0.56, when), px);
+}
+
+// Colza, tulips, lavender: whatever flowers there, in rows. It does for some
+// weeks a year only, a field a little before the next one; the rest of it, the
+// ground looks like what else is done there.
 vec4 flowers(vec2 px, float blur) {
   vec4 n = nearest(px / 20.0, true);
   vec2 heart = middleOf(n.xy) * 20.0;
   if (!worked(heart, n.xy) || n.w * 20.0 < 1.2) discard;
   float kind = dice(n.xy + 13.0);
-  float way = vDress == 1 ? 0.0 : dice(vec2(vSeed)) * 3.14159;
+  float way = vDress == BANDS ? 0.0 : dice(vec2(vSeed)) * 3.14159;
   float across = dot(px, vec2(cos(way), sin(way)));
   // Tulips come in bands of every colour.
-  vec3 c = paint(M_BLOOM);
-  if (vDress == 1) {
+  vec3 bloom = paint(M_BLOOM), c = bloom;
+  if (vDress == BANDS) {
     float band = mod(floor(across / 4.0) + floor(kind * 7.0), 4.0);
     c = band < 1.0 ? c : band < 2.0 ? paint(M_HAZARD) : band < 3.0 ? paint(M_WHITE) : paint(M_RED);
   }
+  // What stands between the rows.
+  vec3 bed = paint(M_LEAF) * 0.95;
+  float when = monthOf(n.xy, heart);
+  if (when >= 0.0) {
+    // Lavender is a bush: it flowers in summer, and stays.
+    bool bush = bloom.b > bloom.r;
+    float spring = bush ? when - 0.2 : when;
+    vec3 green = mix(paint(M_GRASS), paint(M_LEAF), bush ? 0.9 : 0.5);
+    vec3 soil = paint(M_SOIL), idle = green;
+    if (bush) idle = mix(green, vec3(0.62, 0.66, 0.6), 0.35);
+    else if (vDress != MEADOW) {
+      // Cut early in summer, ploughed in autumn, sown again before the frost.
+      vec3 cut = vDress == BANDS ? soil : mix(mix(paint(M_HAY), soil, 0.4), vec3(0.8, 0.76, 0.66), 0.35);
+      vec3 shoots = mix(soil, green, 0.45);
+      idle = when < 0.25 ? turns(shoots, green, smoothstep(0.12, 0.22, when), px)
+        : when < 0.6 ? turns(green, cut, smoothstep(0.46, 0.5, when), px)
+        : when < 0.8 ? turns(cut, soil * 0.94, smoothstep(0.66, 0.74, when), px)
+        : turns(soil * 0.94, shoots, smoothstep(0.86, 0.96, when), px);
+      if (when > 0.48 || when < 0.16) bed = mix(idle, soil, 0.5);
+    }
+    c = turns(idle, c, smoothstep(0.23, 0.27, spring) * smoothstep(0.44, 0.4, spring), px);
+  }
   float row = blur > 0.8 ? 0.66 : step(mod(floor(across), 4.0), 2.5);
   c *= 0.92 + 0.2 * step(0.6, dice(floor(px)));
-  return vec4(mix(paint(M_LEAF) * 0.95, c, row * 0.85), 0.62);
+  return vec4(mix(bed, c, row * 0.85), 0.62);
 }
 
 vec4 field(vec2 px, float blur) {
@@ -328,7 +331,7 @@ vec4 field(vec2 px, float blur) {
   vec3 c;
   float a = 0.55;
   if (vKind == WHEAT) {
-    c = mix(paint(M_CROP), paint(M_HAY), step(0.55, kind)) * (0.94 + 0.1 * furrow);
+    c = cereal(px, mine, heart, size, kind, furrow, blur);
   } else if (vKind == ROWS) {
     // Bushes in rows on bare earth.
     float bush = blur > 0.8 ? 0.7 : step(1.5, mod(floor(across), 4.0)) * step(0.25, dice(floor(px)));
@@ -337,10 +340,15 @@ vec4 field(vec2 px, float blur) {
     // The sky in the water, and young rice in lines.
     float rice = blur > 0.8 ? 0.3 : step(1.5, mod(floor(across), 3.0)) * step(0.3, dice(floor(px)));
     float sky = step(0.74, cloud(px * vec2(0.12, 0.3) + 9.0));
-    c = mix(mix(paint(M_WATER), vec3(1.0), 0.18 + 0.3 * sky), paint(M_LEAF), rice * (kind < 0.3 ? 0.85 : 0.4));
+    // It thickens and turns to gold, then the water comes back between it.
+    float when = monthOf(mine, heart);
+    float gold = when < 0.0 ? 0.0 : smoothstep(0.52, 0.66, when) * smoothstep(0.84, 0.7, when);
+    float thick = mix(rice * (kind < 0.3 ? 0.85 : 0.4), 0.7 + 0.25 * rice, gold);
+    vec3 stalks = turns(paint(M_LEAF), paint(M_CROP) * 0.97, gold * 0.9, px);
+    c = mix(mix(paint(M_WATER), vec3(1.0), 0.18 + 0.3 * sky), stalks, thick);
     a = 0.6;
   } else if (kind < 0.3) {
-    c = paint(M_CROP) * (0.94 + 0.1 * furrow);
+    c = cereal(px, mine, heart, size, 0.0, furrow, blur);
   } else if (kind < 0.5) {
     c = paint(M_SOIL) * (0.88 + 0.14 * furrow);
   } else if (kind < 0.8) {
@@ -369,7 +377,6 @@ void main() {
   else if (vKind == RUNWAY || vKind == RUNWAY_UP) c = runway(px, blur);
   else if (vKind == PIER) c = pier(px);
   else if (vKind == RUBBLE) c = rubble(px);
-  else if (vKind == FOREST) c = forest(px, blur);
   else if (vKind == POND) c = pond(px);
   else if (vKind == BLOOM) c = flowers(px, blur);
   else c = field(px, blur);

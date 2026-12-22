@@ -23,6 +23,11 @@
   font-display: swap;
   src: url("../../fonts/da/fraunces-latin-wght-normal.woff2") format("woff2");
 }
+/* The two typewriters are drawn high in their line (1 px at 14 px, 2 px for
+   Special Elite): next to an icon, or alone in a button, their words sat above
+   the middle. The overrides share the same height so that the middle of the
+   capitals is the middle of the line, as Inter's is; line heights and layout
+   do not move. */
 @font-face {
   font-family: "Courier Prime";
   font-style: normal;
@@ -30,6 +35,9 @@
   font-display: swap;
   src: url("../../fonts/da/courier-prime-latin-400-normal.woff2")
     format("woff2");
+  ascent-override: 85.2%;
+  descent-override: 27.1%;
+  line-gap-override: 0%;
 }
 @font-face {
   font-family: "Courier Prime";
@@ -38,6 +46,9 @@
   font-display: swap;
   src: url("../../fonts/da/courier-prime-latin-700-normal.woff2")
     format("woff2");
+  ascent-override: 85.2%;
+  descent-override: 27.1%;
+  line-gap-override: 0%;
 }
 @font-face {
   font-family: "Special Elite";
@@ -46,6 +57,9 @@
   font-display: swap;
   src: url("../../fonts/da/special-elite-latin-400-normal.woff2")
     format("woff2");
+  ascent-override: 84.5%;
+  descent-override: 15.5%;
+  line-gap-override: 0%;
 }
 @font-face {
   font-family: "Space Grotesk";

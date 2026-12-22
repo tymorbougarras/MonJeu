@@ -6,6 +6,8 @@ import {
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { Config } from "@sovnation/engine-lib/configuration/Config";
+import { HYDROGEN_BLAST } from "@sovnation/engine-lib/game/Balance";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { ConstructionExecution } from "@sovnation/engine/execution/ConstructionExecution";
 import { NationStructureBehavior } from "@sovnation/engine/execution/nation/NationStructureBehavior";
@@ -217,6 +219,22 @@ describe("Nation economy at the start", () => {
     },
   );
 
+  it.each([
+    [Difficulty.Easy, 5],
+    [Difficulty.Medium, 3],
+    [Difficulty.Hard, 3],
+    [Difficulty.Impossible, 3],
+  ])(
+    "%s on a coast wants its first factory with %i cities",
+    (difficulty, n) => {
+      const { behavior } = setupCoast({ difficulty, gameMode: ffa });
+      const due = (cities: number) =>
+        behavior["levelsDue"](UnitType.Factory, cities, true);
+      expect(due(n - 1)).toBe(0);
+      expect(due(n)).toBe(1);
+    },
+  );
+
   // Real city costs: 500k for the third, 1M for the fourth, then 500k more each (SovNation).
   // Harder nations start saving later and inflate cities less while they do.
   it.each([
@@ -360,6 +378,8 @@ describe("Nation structure upgrades", () => {
   it.each([
     ["a city is out of SAM range", Difficulty.Hard, UnitType.City, 10, 190],
     ["a port is out of SAM range", Difficulty.Hard, UnitType.Port, 49, 25],
+    ["an airport is out of it", Difficulty.Hard, UnitType.Airport, 10, 190],
+    ["a gold mine is out of it", Difficulty.Hard, UnitType.GoldMine, 10, 190],
     ["Easy", Difficulty.Easy, UnitType.Factory, 20, 25],
   ])("builds another SAM when %s", (_, difficulty, type, x, y) => {
     const { behavior, built, upgraded } = withSam(difficulty, [type, x, y]);
@@ -405,6 +425,18 @@ describe("Nation structure upgrades", () => {
     expect(value(game.ref(30, 135))).toBeGreaterThan(value(game.ref(10, 45)));
   });
 
+  it.each([
+    [Difficulty.Medium, UnitType.Airport],
+    [Difficulty.Medium, UnitType.OilWell],
+    [Difficulty.Impossible, UnitType.Airport],
+    [Difficulty.Impossible, UnitType.OilWell],
+  ])("%s wants a SAM near its %s", (difficulty, type) => {
+    const { game, behavior } = withSam(difficulty, [type, 30, 150]);
+    const value = behavior["placement"]["samLauncherValue"](false);
+    // 15 tiles from it, and 40 tiles from it, as far from the border
+    expect(value(game.ref(30, 135))).toBeGreaterThan(value(game.ref(30, 110)));
+  });
+
   it("Impossible with plenty of spare gold puts a new SAM over land no SAM covers", () => {
     const { game, nation, behavior, sam, built, builtTiles } = withSam(
       Difficulty.Impossible,
@@ -417,10 +449,10 @@ describe("Nation structure upgrades", () => {
   });
 
   // A SAM guarding a level-10 city and a level-6 SAM guarding a level-100 city. 15M beyond the
-  // 30M savings pays for five SAM levels at 3M.
+  // 30M savings pays for five SAM levels at 3M. From level 3 a SAM outranges the hydrogen bomb.
   it.each([
-    ["first raises a SAM below level 5 to 5", 1, 5, 6],
-    ["then the one guarding the most", 5, 5, 11],
+    ["first raises a SAM the hydrogen bomb outranges to level 3", 1, 3, 6],
+    ["then the one guarding the most", 3, 3, 11],
   ])("Impossible %s", (_, smallLevel, smallAfter, bigAfter) => {
     const { game, nation, behavior } = setupCoast(
       { difficulty: Difficulty.Impossible, gameMode: ffa },
@@ -433,6 +465,9 @@ describe("Nation structure upgrades", () => {
       for (let i = 1; i < cityLevel; i++) city.increaseLevel();
       return sam;
     };
+    const config = game.config();
+    vi.spyOn(config, "samRange").mockImplementation((level) => 15 + 2 * level);
+    vi.spyOn(config, "nukeMagnitudes").mockReturnValue({ inner: 9, outer: 20 });
     const small = guarded(20, smallLevel, 10);
     const big = guarded(120, 6, 100);
     nation.addGold(47_000_000n);
@@ -441,6 +476,19 @@ describe("Nation structure upgrades", () => {
     game.executeNextTick();
     expect(small.level()).toBe(smallAfter);
     expect(big.level()).toBe(bigAfter);
+  });
+
+  it("a level-2 SAM outranges the hydrogen bomb of today", () => {
+    const { game, behavior } = setupCoast({
+      difficulty: Difficulty.Hard,
+      gameMode: ffa,
+    });
+    const config = game.config();
+    vi.spyOn(config, "samRange").mockImplementation((level) =>
+      Config.prototype.samRange.call(config, level),
+    );
+    vi.spyOn(config, "nukeMagnitudes").mockReturnValue(HYDROGEN_BLAST);
+    expect(behavior["hydroProofSamLevel"]()).toBe(2);
   });
 
   // Ports are due (cities disabled: one city per 2000 tiles), and nothing else is. Without silos
@@ -790,6 +838,59 @@ describe("Nation nuke reserve from a high starting gold", () => {
   });
 });
 
+describe("A nation's second airport", () => {
+  // Dense enough to raise what it has rather than build
+  function withAirport(difficulty: Difficulty, cityLevels: number) {
+    const setup = setupCoast({ difficulty, gameMode: GameMode.FFA });
+    const { game, nation, cities } = setup;
+    cities(1);
+    const [city] = nation.units(UnitType.City);
+    for (let i = 1; i < cityLevels; i++) city.increaseLevel();
+    const airport = nation.buildUnit(UnitType.Airport, game.ref(10, 90), {});
+    nation.addGold(100_000_000n);
+    return { ...setup, airport };
+  }
+
+  it.each([
+    [Difficulty.Easy, 20],
+    [Difficulty.Medium, 14],
+    [Difficulty.Hard, 8],
+    [Difficulty.Impossible, 7],
+  ])("%s with %i cities: another building, not a level", (difficulty, n) => {
+    const { game, nation, behavior, built, upgraded } = withAirport(
+      difficulty,
+      n,
+    );
+    expect(behavior["maybeSpawnStructure"](UnitType.Airport)).toBe(true);
+    expect(built()).toEqual([UnitType.Airport]);
+    expect(upgraded()).toEqual([]);
+    // The third is a level again
+    nation.buildUnit(UnitType.Airport, game.ref(10, 50), {});
+    expect(behavior["maybeSpawnStructure"](UnitType.Airport)).toBe(true);
+    expect(upgraded()).toHaveLength(1);
+  });
+
+  it("with no room for it, raises the first one from Medium up", () => {
+    for (const [difficulty, levels] of [
+      [Difficulty.Easy, 0],
+      [Difficulty.Medium, 1],
+      [Difficulty.Impossible, 1],
+    ] as const) {
+      const { behavior, built, upgraded } = withAirport(difficulty, 14);
+      vi.spyOn(behavior["placement"], "spawnTile").mockReturnValue(null);
+      behavior["maybeSpawnStructure"](UnitType.Airport);
+      expect(built()).toEqual([]);
+      expect(upgraded()).toHaveLength(levels);
+    }
+  });
+
+  it("one of the biggest on Easy misses it even with a level-2 airport", () => {
+    const { behavior, airport } = withAirport(Difficulty.Easy, 6);
+    airport.increaseLevel();
+    expect(behavior["levelsDue"](UnitType.Airport, 6, true)).toBe(1);
+  });
+});
+
 // After first saving up five hydrogen bombs (30M), structures pause every other 15s
 // until twice that is saved
 describe("Nation structure pauses after saving up", () => {
@@ -833,4 +934,70 @@ describe("SovNation structures", () => {
       expect(built()).toContain(UnitType.Airport);
     },
   );
+
+  // Six cities want a launcher at every level but Easy, nine there
+  it.each([
+    [Difficulty.Easy, 9],
+    [Difficulty.Medium, 6],
+    [Difficulty.Hard, 6],
+    [Difficulty.Impossible, 6],
+  ])(
+    "%s builds SAM launchers five minutes before the first bombs, or once a rival has a silo",
+    (difficulty, count) => {
+      const sams = (minute: number, rivalSilo = false) => {
+        const { game, nation, behavior, built } = setupCoast(
+          { difficulty, gameMode: GameMode.FFA },
+          { size: 200 },
+        );
+        (game.config() as TestConfig).setEndgameMinute(30);
+        for (let i = 0; i < count; i++) {
+          nation.buildUnit(UnitType.City, game.ref(5, 10 + 20 * i), {});
+        }
+        if (rivalSilo) {
+          game
+            .player("other_id")
+            .buildUnit(UnitType.MissileSilo, game.ref(180, 50), {});
+        }
+        nation.addGold(100_000_000n);
+        game.endSpawnPhase();
+        vi.spyOn(game, "elapsedGameSeconds").mockReturnValue(minute * 60);
+        for (let i = 0; i < 40; i++) {
+          behavior.handleStructures();
+          game.executeNextTick();
+          game.executeNextTick();
+        }
+        return built().filter((type) => type === UnitType.SAMLauncher).length;
+      };
+      expect(sams(15)).toBe(0);
+      expect(sams(26)).toBeGreaterThan(0);
+      expect(sams(15, true)).toBeGreaterThan(0);
+    },
+  );
+
+  it("looks for a place for its airport and its silo once they can be built", () => {
+    const looked = (minute: number) => {
+      const { game, nation, behavior, cities } = setupCoast({
+        difficulty: Difficulty.Impossible,
+        gameMode: GameMode.FFA,
+      });
+      (game.config() as TestConfig).setEndgameMinute(30);
+      cities(4);
+      nation.addGold(100_000_000n);
+      game.endSpawnPhase();
+      vi.spyOn(game, "elapsedGameSeconds").mockReturnValue(minute * 60);
+      const look = vi.spyOn(behavior["placement"], "spawnTile");
+      for (let i = 0; i < 60; i++) {
+        behavior.handleStructures();
+        game.executeNextTick();
+      }
+      return look.mock.calls.map(([type]) => type);
+    };
+    const early = looked(20);
+    expect(early).toContain(UnitType.Farm);
+    expect(early).not.toContain(UnitType.Airport);
+    expect(early).not.toContain(UnitType.MissileSilo);
+    const late = looked(30);
+    expect(late).toContain(UnitType.Airport);
+    expect(late).toContain(UnitType.MissileSilo);
+  });
 });

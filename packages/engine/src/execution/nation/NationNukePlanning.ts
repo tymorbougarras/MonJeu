@@ -2,6 +2,7 @@ import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   Gold,
   Structures,
+  Tick,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { Game, Player, Unit } from "../../game/Game";
@@ -181,6 +182,28 @@ export function blastHitsFriendly(
   return false;
 }
 
+/** Ticks an atom or hydrogen bomb takes from a silo at `from` to `to`. */
+export function bombFlightTicks(
+  game: Game,
+  from: TileRef,
+  to: TileRef,
+): number {
+  const pathFinder = UniversalPathFinding.Parabola(game, {
+    increment: game.config().nukeSpeed(UnitType.AtomBomb),
+    distanceBasedHeight: true,
+    directionUp: true,
+  });
+  // One tick for each step of the path
+  return pathFinder.findPath(from, to)?.length ?? 0;
+}
+
+/** Whether a launcher is out of service, and not only held by an EMP missile that lets go of it before `tick`. */
+export function isSamOffUntil(sam: Unit, tick: Tick): boolean {
+  return (
+    sam.isUnderConstruction() && (!sam.isDisabled() || sam.disabledEnd() > tick)
+  );
+}
+
 // Whether a SAM hostile to player can shoot down a bomb flying from spawnTile
 // to targetTile; mirroring NukeTrajectoryPreviewLayer.ts logic a bit
 export function isTrajectoryInterceptableBySam(
@@ -252,13 +275,7 @@ export function isTrajectoryInterceptableBySam(
       if (owner === player || player.isFriendly(owner)) {
         continue;
       }
-      // Out of service, unless an EMP missile only holds it until the bomb is there
-      if (
-        sam.unit.isUnderConstruction() &&
-        (!sam.unit.isDisabled() || sam.unit.disabledEnd() > landsAt)
-      ) {
-        continue;
-      }
+      if (isSamOffUntil(sam.unit, landsAt)) continue;
       // Skip SAMs we're intentionally overwhelming
       if (excludedSamIds?.has(sam.unit.id())) {
         continue;
@@ -292,7 +309,8 @@ export interface FailedSamSalvo {
  * before going on cooldown, so it takes N+1 bombs (accounting for all
  * covering SAMs). A SAM some bomb is already landing at is left to it.
  * Without one, `failed` is the first SAM our silos lacked the capacity for;
- * a SAM we only lack the gold (of `budget`) for leaves it null.
+ * a SAM we only lack the gold (of `budget`) or loaded silos for leaves it
+ * null, and so does one that takes more than `atMost` bombs.
  */
 export function planSamSalvo(
   game: Game,
@@ -300,6 +318,7 @@ export function planSamSalvo(
   target: Player,
   incoming: IncomingNuke[],
   budget: Gold,
+  atMost = Infinity,
 ): { salvo: SamSalvo | null; failed: FailedSamSalvo | null } {
   const atomCost = game.unitInfo(UnitType.AtomBomb).cost(game, player);
   const enemySams = target.units(UnitType.SAMLauncher);
@@ -339,6 +358,11 @@ export function planSamSalvo(
       0,
     );
     const bombsNeeded = totalInterceptions + 1;
+    // Add extra bombs: 1 for every 5 to account for enemy building more SAMs
+    // while our bombs are in flight
+    const extraBombs = Math.floor(bombsNeeded / 5);
+    const totalBombs = bombsNeeded + extraBombs;
+    if (totalBombs > atMost) continue;
 
     // NukeExecution always picks the closest non-cooldown silo by Manhattan
     // distance to target (via nukeSpawn). Our planning must mirror that order.
@@ -351,11 +375,9 @@ export function planSamSalvo(
       flightTicks: number;
       interceptable: boolean;
     }[] = [];
+    // What they could fire together once reloaded
+    let capacity = 0;
     for (const silo of ourSilos) {
-      const availableSlots = silo.level() - silo.missileTimerQueue().length;
-      if (availableSlots <= 0) {
-        continue;
-      }
       const interceptable = isTrajectoryInterceptableBySam(
         game,
         player,
@@ -363,6 +385,11 @@ export function planSamSalvo(
         targetTile,
         coveringSamIds,
       );
+      if (!interceptable) capacity += silo.level();
+      const availableSlots = silo.level() - silo.missileTimerQueue().length;
+      if (availableSlots <= 0) {
+        continue;
+      }
       // Compute actual parabolic flight time in ticks
       const pathFinder = UniversalPathFinding.Parabola(game, {
         increment: nukeSpeed,
@@ -406,11 +433,6 @@ export function planSamSalvo(
     const samCooldown = game.config().SAMCooldown();
     const maxTotalArrivalSpread = Math.floor(samCooldown / 2);
 
-    // Add extra bombs: 1 for every 5 to account for enemy building more SAMs
-    // while our bombs are in flight
-    const extraBombs = Math.floor(bombsNeeded / 5);
-    const totalBombs = bombsNeeded + extraBombs;
-
     // Collect bombs from silos whose trajectory to the target is NOT blocked
     // by enemy SAMs other than the covering SAMs we're trying to overwhelm.
     const unblockedBombs: { index: number; flightTicks: number }[] = [];
@@ -424,7 +446,9 @@ export function planSamSalvo(
     }
 
     if (unblockedBombs.length < totalBombs) {
-      failed ??= { targetTile, coveringSamIds, totalBombs };
+      if (capacity < totalBombs) {
+        failed ??= { targetTile, coveringSamIds, totalBombs };
+      }
       continue;
     }
 
@@ -467,6 +491,7 @@ export function planSamSalvo(
     const selectedSet = new Set(selected.map((b) => b.index));
     const lastSelectedIndex = selected[selected.length - 1].index;
     const bombsToFire = lastSelectedIndex + 1;
+    if (bombsToFire > atMost) continue;
 
     // Compute per-bomb waitTicks so all selected bombs arrive in the window.
     // Target: spread arrivals evenly, anchored at the earliest flight time

@@ -4,6 +4,7 @@ import { airliftCapacity } from "@sovnation/engine-lib/game/Airlift";
 import { canLandOn } from "@sovnation/engine-lib/game/Continents";
 import {
   ASSAULT_NOTICE_TICKS,
+  ASSAULT_PLANES,
   ASSAULT_SPACING,
   assaultBases,
 } from "@sovnation/engine-lib/game/StrikeRules";
@@ -62,6 +63,8 @@ export class AirAssaultExecution implements Execution {
     private dst: TileRef,
     private troops: number,
     private support: StrikeSupport = NO_SUPPORT,
+    /** Most planes to use. */
+    private most: number = ASSAULT_PLANES,
   ) {}
 
   /** Whose it is, while it is under way. */
@@ -101,7 +104,7 @@ export class AirAssaultExecution implements Execution {
         .units(UnitType.Airport, UnitType.AircraftCarrier)
         .filter((b) => !grounded(b.tile())),
       this.dst,
-    );
+    ).slice(0, this.most);
     if (bases.length === 0) {
       return this.refuse("events_display.assault_no_base");
     }
@@ -226,6 +229,7 @@ export class AirAssaultExecution implements Execution {
       dst: this.dst,
       troops: this.troops,
       support: { ...this.support },
+      most: this.most,
       drops: this.drops.map((d) => ({ ...d, base: w.unit(d.base) })),
       supportFire: this.supportFire.state(),
       arrival: this.arrival,
@@ -239,6 +243,7 @@ export class AirAssaultExecution implements Execution {
     this.dst = s.dst;
     this.troops = s.troops;
     this.support = { ...s.support };
+    this.most = s.most;
     this.drops = s.drops.map((d) => ({ ...d, base: r.unit(d.base) }));
     this.supportFire = SupportFire.restore(s.supportFire);
     this.arrival = s.arrival;
@@ -264,6 +269,7 @@ const AirAssaultStateSchema = z.object({
   dst: zInt(),
   troops: zFinite(),
   support: z.object({ salvo: z.boolean(), bombers: z.boolean() }),
+  most: zInt().default(ASSAULT_PLANES),
   drops: z.array(
     z.object({
       base: zRef(),

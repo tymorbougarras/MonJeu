@@ -14,6 +14,7 @@ function fakeGame(): GameView {
     doomsdayClockConfig: () => ({ enabled: false }),
     overtimeConfig: () => ({ enabled: false, startMinutes: 0 }),
     isReplay: () => false,
+    seasons: () => false,
     listed: true,
   };
   return {

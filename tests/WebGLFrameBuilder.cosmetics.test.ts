@@ -43,6 +43,7 @@ function setup(visibility: CosmeticVisibility = {}) {
     cosmetics: EQUIPPED,
     static: { id: "p", smallID: SID },
     smallID: () => SID,
+    isMercenary: () => false,
     displayName: () => "p",
     territoryColor: () => colord("#112233"),
     borderColor: () => colord("#445566"),

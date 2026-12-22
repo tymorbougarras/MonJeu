@@ -362,6 +362,11 @@ export class WarshipExecution implements Execution {
     const mg = this.mg;
     if (!mg.config().seasons()) return false;
     const here = this.warship.tile();
+    if (mg.isDryBed(here)) {
+      // Aground: nothing to do but wait for the water.
+      this.fightFromTheIce();
+      return true;
+    }
     const caught = mg.isIcebound(here);
     const sentThere =
       this.iceGoal !== null &&
@@ -1984,6 +1989,8 @@ export class WarshipExecution implements Execution {
         break;
       case PathStatus.NOT_FOUND: {
         console.log(`path not found to target`);
+        // Not even through the ice: as close to its station as it can.
+        if (this.warship.targetTile() === this.iceGoal) this.iceGoal = null;
         this.warship.setTargetTile(undefined);
         break;
       }

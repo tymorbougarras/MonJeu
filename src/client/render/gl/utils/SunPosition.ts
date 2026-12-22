@@ -36,7 +36,7 @@ export interface Daylight {
   night: number;
 }
 
-/** 1 by day, 0 by night, in the map's own five steps, for a place given as a
+/** 1 by day, 0 by night, in the map's own steps, for a place given as a
  *  share of the map's width and height: composite.frag.glsl's sum. */
 export function lightAt(
   { sun, ambient, night }: Daylight,
@@ -52,7 +52,7 @@ export function lightAt(
     Math.sin(lat) * Math.sin(sun.declination) +
     Math.cos(lat) * Math.cos(sun.declination) * Math.cos(lon);
   const day = Math.min(1, Math.max(0, (height + 0.32) / 0.24));
-  return Math.floor(day * 5 + 0.5) / 5;
+  return Math.floor(day * 24 + 0.5) / 24;
 }
 
 /** One full day in "cycle" mode, in seconds. */

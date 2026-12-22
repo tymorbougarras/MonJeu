@@ -881,6 +881,9 @@ export interface Game extends GameLike {
   breakIce(tile: TileRef, radius: number, by: UnitType): boolean;
   /** SovNation: whether there is unbroken ice on the water at `tile`. */
   isSolidIce(tile: TileRef): boolean;
+  /** SovNation: whether the water at `tile` dried up: ships lie there until it
+   *  is back, those that break the ice too. */
+  isDryBed(tile: TileRef): boolean;
   /** Where armies walk over ice and dry beds, null in a game without seasons. */
   footWays(): FootWays | null;
   /** SovNation: whether the ice on the water at `tile` is broken. */

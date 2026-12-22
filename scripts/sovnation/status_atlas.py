@@ -6,7 +6,7 @@ who knows one knows the other. It is brought down to a 32×32 pixel grid, shaded
 (light top-left, dark bottom-right), outlined in ink, then scaled ×7 into the
 256px cells of status-atlas-meta.json (16px padding). Palette: MUN'int gold,
 bordeaux, cream, mauve; warning colours are kept for what must read at a
-glance (alliance green, nuke red) but softened.
+glance (alliance's green sleeves, nuke red) but softened.
 
 Run: python3 scripts/sovnation/status_atlas.py
 """
@@ -169,12 +169,23 @@ def disconnected():
     return sign((join(z(23, 5.4, 18.4, 5.6), z(5, 27, 13, 5)), *SKIES))
 
 
+def shake(skin, sleeve):
+    """Two hands that shake, out of green sleeves. All green, they were lost on
+    a green country."""
+    parts = sorted(ui("alliance").geoms, key=lambda p: min(p.bounds[0], GRID - p.bounds[2]))
+    return sign((join(*parts[2:]), *skin), (join(*parts[:2]), *sleeve))
+
+
 def alliance():
-    return sign((ui("alliance"), *GREENS))
+    return shake(CREAMS, GREENS)
 
 
 def alliance_faded():
-    return sign((ui("alliance"), (150, 186, 150, 255), (196, 220, 196, 255), (110, 140, 110, 255)))
+    """Behind the other one, which empties as the treaty runs out."""
+    return shake(
+        ((176, 170, 162, 255), (200, 194, 186, 255), (146, 140, 134, 255)),
+        ((122, 152, 124, 255), (158, 182, 158, 255), (88, 112, 92, 255)),
+    )
 
 
 def alliance_request():
@@ -214,7 +225,8 @@ def nuke_red():
 
 
 def nuke_white():
-    return warhead(CREAMS, ((60, 48, 70, 255),))
+    # The yellow and black of radiation: a white bomb was lost on the snow.
+    return warhead(((244, 190, 48, 255), (255, 226, 122, 255), (176, 116, 20, 255)), ((52, 40, 30, 255),))
 
 
 def doomsday():

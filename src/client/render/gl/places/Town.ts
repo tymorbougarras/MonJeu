@@ -76,6 +76,8 @@ interface Plot {
   tier: number;
   built: Bundle | null;
   notBefore: number;
+  /** What stood there was torn down. */
+  lost: boolean;
 }
 
 export class Town implements Place {
@@ -89,6 +91,7 @@ export class Town implements Place {
   private readonly roads: Bundle[] = [];
   private heart: Bundle | null = null;
   private pictureOfHeart = "";
+  private level = 0;
   /** True when a plot it wants is still empty: worth another look later. */
   wanting = false;
 
@@ -157,8 +160,16 @@ export class Town implements Place {
       Math.round(3 + 4 * site.level + 0.8 * (rank.mass - site.level)),
     );
     const reach = 26 + 7.5 * Math.sqrt(want);
+    // Whoever founds a city or enlarges it builds at once, war or not.
+    const grows = site.level > this.level;
+    this.level = site.level;
     let built = 0;
+    let lost = 0;
+    let waits = false;
     let order = 0;
+    // What stands goes before what is still to come, or to come back.
+    let room = want;
+    for (const { built: b } of this.plots) if (b?.standing) room--;
     this.wanting = false;
     for (const plot of this.plots) {
       if (plot.built !== null && !plot.built.standing) {
@@ -166,38 +177,77 @@ export class Town implements Place {
         plot.built = null;
         plot.tier = -1;
         plot.notBefore = now + PATIENCE;
+        plot.lost = true;
       }
-      if (built >= want) {
-        if (plot.built !== null) {
-          this.stage.raze(plot.built, dice(plot.seed) * 1.5);
-          plot.built = null;
-          plot.tier = -1;
-        }
+      if (plot.built !== null && built >= want) {
+        this.stage.raze(plot.built, dice(plot.seed) * 1.5);
+        plot.built = null;
+        plot.tier = -1;
         continue;
       }
-      const tier = tierOf(built, rank.mass);
-      if (plot.built === null) {
-        if (plot.notBefore > now) this.wanting = true;
-        else if (this.build(plot, tier, order * 0.12)) order++;
-        else plot.notBefore = now + PATIENCE;
-      } else if (tier > plot.tier && !plot.green) {
-        if (this.build(plot, tier, order * 0.12)) order++;
+      const tier = tierOf(built + lost, rank.mass);
+      if (plot.built !== null) {
+        built++;
+        if (tier <= plot.tier || plot.green) continue;
+        // Nobody builds on in the middle of a war, nor on a ruin.
+        if (!grows && (plot.built.harmed || this.unsafe(plot))) {
+          this.wanting = true;
+        } else if (this.build(plot, tier, order * 0.12)) order++;
+        continue;
       }
-      if (plot.built !== null) built++;
+      if (room <= 0) continue;
+      if (!grows && this.unsafe(plot)) {
+        // Whoever lost it comes back, its place is kept.
+        if (plot.lost) {
+          lost++;
+          room--;
+        }
+        waits = true;
+      } else if (plot.notBefore > now) {
+        this.wanting = true;
+      } else if (this.build(plot, tier, order * 0.12)) {
+        order++;
+        built++;
+        room--;
+      } else {
+        plot.notBefore = now + PATIENCE;
+        // Something else stands there now: the town does without.
+        if (!this.unsafe(plot)) plot.lost = false;
+      }
     }
-    for (let guard = 0; built < want && guard < 400; guard++) {
+    // Nobody makes up for them further out.
+    const most = waits ? 0 : 400;
+    for (let guard = 0; built + lost < want && guard < most; guard++) {
       const fresh = this.pave(reach, order * 0.12);
       if (fresh === null) break;
       for (const plot of fresh) {
         this.plots.push(plot);
-        if (built >= want) continue;
-        if (this.build(plot, tierOf(built, rank.mass), order * 0.12)) {
+        if (built + lost >= want) continue;
+        if (!grows && this.unsafe(plot)) {
+          guard = most;
+          continue;
+        }
+        const tier = tierOf(built + lost, rank.mass);
+        if (this.build(plot, tier, order * 0.12)) {
           order++;
           built++;
-        } else plot.notBefore = now + PATIENCE;
+        } else {
+          plot.notBefore = now + PATIENCE;
+          if (plot.lost) lost++;
+        }
       }
     }
     if (built < want) this.wanting = true;
+  }
+
+  private unsafe({ x, y, seed }: Plot): boolean {
+    return this.stage.unsafe(x, y, dice(seed, 31));
+  }
+
+  *homes(): Generator<Bundle> {
+    for (const { built, green } of this.plots) {
+      if (built?.standing && !green) yield built;
+    }
   }
 
   bundles(): Bundle[] {
@@ -386,6 +436,7 @@ export class Town implements Place {
         tier: -1,
         built: null,
         notBefore: 0,
+        lost: false,
       });
     }
     return out;
@@ -405,9 +456,14 @@ export class Town implements Place {
         const p = picture(list[(n + i) % list.length]);
         const b = this.house(plot, p, t);
         if (b === null) continue;
+        if (this.stage.lost(b, dice(plot.seed, 31))) {
+          plot.lost = true;
+          return false;
+        }
         if (plot.built !== null) this.stage.raze(plot.built, delay);
         this.stage.raise(b, delay + (plot.built === null ? 0 : 0.35));
         plot.built = b;
+        plot.lost = false;
         plot.tier = t;
         return true;
       }
@@ -478,6 +534,7 @@ export class Town implements Place {
     b.things.sort((p, q) => p.y - q.y);
     this.stage.raise(b, delay);
     plot.built = b;
+    plot.lost = false;
     plot.tier = 0;
     return true;
   }

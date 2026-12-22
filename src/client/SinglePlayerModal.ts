@@ -205,6 +205,7 @@ const DEFAULT_OPTIONS = {
   // SovNation: they touched the player three times an hour and changed
   // nothing anyone felt (audit of 21 Dec 2026): off, and the switch online only.
   worldEvents: false,
+  seasons: true,
   doomsdayClock: false,
   doomsdayClockSpeed: "normal" as DoomsdayClockSpeed,
   // SovNation: on by default, so a game ends within the hour.
@@ -305,6 +306,7 @@ export class SinglePlayerModal extends BaseModal {
     DEFAULT_OPTIONS.customAllianceMinutes;
   @state() private waterNukes: boolean = DEFAULT_OPTIONS.waterNukes;
   @state() private worldEvents: boolean = DEFAULT_OPTIONS.worldEvents;
+  @state() private seasons: boolean = DEFAULT_OPTIONS.seasons;
   @state() private doomsdayClock: boolean = DEFAULT_OPTIONS.doomsdayClock;
   @state() private doomsdayClockSpeed: DoomsdayClockSpeed =
     DEFAULT_OPTIONS.doomsdayClockSpeed;
@@ -724,6 +726,10 @@ export class SinglePlayerModal extends BaseModal {
                     labelKey: "game_settings.infinite_troops",
                     checked: this.infiniteTroops,
                   },
+                  {
+                    labelKey: "game_settings.seasons",
+                    checked: this.seasons,
+                  },
                   ...(soloOnly
                     ? []
                     : [
@@ -828,6 +834,7 @@ export class SinglePlayerModal extends BaseModal {
       this.customAllianceMinutes !== DEFAULT_OPTIONS.customAllianceMinutes ||
       this.waterNukes !== DEFAULT_OPTIONS.waterNukes ||
       this.worldEvents !== DEFAULT_OPTIONS.worldEvents ||
+      this.seasons !== DEFAULT_OPTIONS.seasons ||
       this.doomsdayClock !== DEFAULT_OPTIONS.doomsdayClock ||
       // Pace only matters when the mode is on (startGame drops it when off).
       (this.doomsdayClock &&
@@ -971,6 +978,7 @@ export class SinglePlayerModal extends BaseModal {
     this.customAllianceMinutes = DEFAULT_OPTIONS.customAllianceMinutes;
     this.waterNukes = DEFAULT_OPTIONS.waterNukes;
     this.worldEvents = DEFAULT_OPTIONS.worldEvents;
+    this.seasons = DEFAULT_OPTIONS.seasons;
     this.doomsdayClock = DEFAULT_OPTIONS.doomsdayClock;
     this.doomsdayClockSpeed = DEFAULT_OPTIONS.doomsdayClockSpeed;
     this.overtime = DEFAULT_OPTIONS.overtime;
@@ -1022,6 +1030,7 @@ export class SinglePlayerModal extends BaseModal {
       customAllianceMinutes: this.customAllianceMinutes,
       waterNukes: this.waterNukes,
       worldEvents: this.worldEvents,
+      seasons: this.seasons,
       doomsdayClock: this.doomsdayClock,
       doomsdayClockSpeed: this.doomsdayClockSpeed,
       overtime: this.overtime,
@@ -1057,6 +1066,7 @@ export class SinglePlayerModal extends BaseModal {
     this.customAllianceMinutes = config.customAllianceMinutes;
     this.waterNukes = config.waterNukes ?? false;
     this.worldEvents = config.worldEvents ?? DEFAULT_OPTIONS.worldEvents;
+    this.seasons = config.seasons ?? DEFAULT_OPTIONS.seasons;
     this.doomsdayClock = config.doomsdayClock ?? false;
     this.doomsdayClockSpeed = config.doomsdayClockSpeed ?? "normal";
     this.overtime = config.overtime ?? DEFAULT_OPTIONS.overtime;
@@ -1281,6 +1291,9 @@ export class SinglePlayerModal extends BaseModal {
         break;
       case "game_settings.world_events":
         this.worldEvents = checked;
+        break;
+      case "game_settings.seasons":
+        this.seasons = checked;
         break;
       case "game_settings.doomsday_clock":
         this.doomsdayClock = checked;
@@ -1666,6 +1679,7 @@ export class SinglePlayerModal extends BaseModal {
               : {}),
             ...(this.waterNukes ? { waterNukes: true } : {}),
             ...(this.worldEvents ? {} : { worldEvents: false }),
+            ...(this.seasons ? {} : { seasons: false }),
             ...(this.doomsdayClock
               ? {
                   doomsdayClock: {

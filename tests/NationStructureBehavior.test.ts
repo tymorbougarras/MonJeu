@@ -518,6 +518,75 @@ describe("NationStructureBehavior defense posts (real simulation)", () => {
     },
   );
 
+  /** The nation under attack by land, with `gold` and a few posts standing. */
+  function atWar(
+    difficulty: Difficulty,
+    posts: number[][],
+    gold: bigint,
+    seed = 42,
+  ) {
+    const { game, nation, invader } = makeFrontGame(difficulty);
+    game.addExecution(
+      new AttackExecution(5_000, invader, nation.id(), null, false),
+    );
+    for (let i = 0; i < 5; i++) game.executeNextTick();
+    expect(nation.incomingAttacks()).toHaveLength(1);
+    for (const [x, y] of posts) {
+      nation.buildUnit(UnitType.DefensePost, game.ref(x, y), {});
+    }
+    nation.removeGold(nation.gold());
+    nation.addGold(gold);
+    const behavior = makeBehavior(game, nation, new PseudoRandom(seed));
+    (behavior as any).placementsCount = 1;
+    const spy = vi.spyOn(game, "addExecution");
+    // The posts due are ordered first, then the rest of what it can buy.
+    const built = () => {
+      const from = spy.mock.calls.length;
+      behavior.handleStructures();
+      return spy.mock.calls
+        .slice(from)
+        .map((c) => c[0])
+        .filter((e) => e instanceof ConstructionExecution)
+        .map((e) => e["constructionType"]);
+    };
+    return { game, nation, built };
+  }
+
+  it.each([Difficulty.Medium, Difficulty.Hard, Difficulty.Impossible])(
+    "%s goes on building at war once its posts stand",
+    (difficulty) => {
+      const front = [
+        [30, 45],
+        [90, 45],
+      ];
+      const { built } = atWar(difficulty, front, 200_000n);
+      expect(built()).toEqual([UnitType.City]);
+    },
+  );
+
+  it("Medium at war spends the gold of a post that is due on nothing else", () => {
+    for (let seed = 1; seed <= 8; seed++) {
+      const { built } = atWar(Difficulty.Medium, [], 200_000n, seed);
+      // One chance in two lets the post wait for the next look.
+      const orders: UnitType[] = [];
+      for (let i = 0; i < 12 && orders.length === 0; i++) {
+        orders.push(...built());
+      }
+      expect(orders).toEqual([UnitType.DefensePost]);
+    }
+  });
+
+  it("Hard at war keeps its gold for a post it has a place for", () => {
+    // Five posts far from the front: the next one costs more than a city.
+    const far = [10, 40, 70, 100, 130].map((x) => [x, 95]);
+    const { game, nation, built } = atWar(Difficulty.Hard, far, 150_000n);
+    const price = game.unitInfo(UnitType.DefensePost).cost(game, nation);
+    expect(price).toBeGreaterThan(150_000n);
+    expect(built()).toEqual([]);
+    nation.addGold(price);
+    expect(built()).toEqual([UnitType.DefensePost]);
+  });
+
   const CITY_TILES = [
     [60, 90],
     [120, 90],
@@ -625,77 +694,6 @@ describe("NationStructureBehavior defense posts (real simulation)", () => {
     invader.setTroops(20_000);
     nation.updateRelation(invader, -100);
     expect(proactive(game, nation)).toBe(false);
-  });
-});
-
-// ── defensePostNeeded ────────────────────────────────────────────────────────
-
-describe("NationStructureBehavior.defensePostNeeded", () => {
-  function makeAttack(troops: number, sourceTile: number | null = null): any {
-    return {
-      troops: () => troops,
-      sourceTile: () => sourceTile,
-      attacker: () => ({ id: () => "a" }),
-    };
-  }
-
-  function makeGame(difficulty: Difficulty): any {
-    return {
-      config: () => ({ gameConfig: () => ({ difficulty }) }),
-    };
-  }
-
-  function makePlayer(troops: number, attacks: any[]): any {
-    return {
-      troops: () => troops,
-      incomingAttacks: () => attacks,
-    };
-  }
-
-  function call(
-    difficulty: Difficulty,
-    troops: number,
-    attacks: any[],
-  ): boolean {
-    const behavior = makeBehavior(
-      makeGame(difficulty),
-      makePlayer(troops, attacks),
-    );
-    return (behavior as any).defensePostNeeded();
-  }
-
-  it("returns false on Easy", () => {
-    expect(call(Difficulty.Easy, 1000, [makeAttack(1000)])).toBe(false);
-  });
-
-  it("returns false when there are no incoming attacks", () => {
-    expect(call(Difficulty.Hard, 1000, [])).toBe(false);
-  });
-
-  it("returns false when own troops are zero", () => {
-    expect(call(Difficulty.Hard, 0, [makeAttack(1000)])).toBe(false);
-  });
-
-  it("returns false when ratio is below threshold (0.35)", () => {
-    expect(call(Difficulty.Hard, 1000, [makeAttack(349)])).toBe(false);
-  });
-
-  it("returns true when ratio is exactly at threshold (0.35)", () => {
-    expect(call(Difficulty.Hard, 1000, [makeAttack(350)])).toBe(true);
-  });
-
-  it("returns true when ratio is above threshold", () => {
-    expect(call(Difficulty.Medium, 1000, [makeAttack(700)])).toBe(true);
-  });
-
-  it("counts boat attacks (sourceTile != null)", () => {
-    expect(call(Difficulty.Hard, 1000, [makeAttack(5000, 999)])).toBe(true);
-  });
-
-  it("sums troops across multiple land attacks for the ratio", () => {
-    expect(
-      call(Difficulty.Hard, 1000, [makeAttack(200), makeAttack(200)]),
-    ).toBe(true);
   });
 });
 
@@ -996,7 +994,9 @@ describe("NationStructureBehavior.doHandleStructures — crowded-map exception",
         }),
         startingGold: () => 0n,
         resourceRegions: () => false,
+        isEndgameLocked: () => false,
       }),
+      elapsedGameSeconds: () => 0,
       sharedWaterComponents: () => null, // landlocked -> Factory preferred
       nations: () => Array(400).fill({}),
       numLandTiles: () => 1_000_000, // 400 / 1_000_000 > 1/7500 -> high density
@@ -1006,6 +1006,7 @@ describe("NationStructureBehavior.doHandleStructures — crowded-map exception",
   function makeCrowdedPlayer(): any {
     return {
       unitsOwned: () => 0, // never owns a city
+      units: () => [],
       numTilesOwned: () => 100_000,
       info: () => ({}),
     };
