@@ -155,6 +155,7 @@ const DERIVED_FIELDS = new Set<string>([
   "ghostPathsCache",
   // PlayerImpl
   "lastSentUpdate",
+  "_mayBeUnsettled", // a restore has the structures looked over once more
   "unitsByType",
   "unitsByTypeVersion",
   "myUnitCountMemo",
