@@ -2020,7 +2020,7 @@
     "accept_alliance": "Accept",
     "accept_peace": "Make peace",
     "airlift_carrier_gone": "No carrier of yours covers that place any more: {troops} troops are back.",
-    "airlift_grounded": "Volcanic ash: your plane can't fly there for now.",
+    "airlift_grounded": "Bad weather: your planes can't fly there for now.",
     "airlift_returned": "Your plane couldn't land: {troops} troops are back.",
     "alliance_accepted": "accepted",
     "alliance_expired": "Your alliance with {name} expired",
@@ -2041,6 +2041,9 @@
     "atom_bomb_inbound_count": "{name} - {count, plural, other {# atom bombs}} inbound",
     "atom_bomb_shot_down": "Your atom bomb was shot down by {name}.",
     "attack_cancelled_retreat": "Attack cancelled, {troops} soldiers killed during retreat",
+    "attack_closed_fire": "The fire closes that border: your troops go home until it is out.",
+    "attack_closed_flood": "The river has drowned that border: only a landing gets through. Your troops go home until the water falls.",
+    "attack_closed_sandstorm": "The sandstorm closes that border: your troops go home until it has died down.",
     "attack_incoming": "Incoming",
     "attack_no_troops_here": "No troops on this front. Hold {g} to bring your army here first.",
     "attack_outgoing": "Outgoing",
@@ -2059,6 +2062,7 @@
     "boat_land_peace": "You made peace with {name}: your troops are sailing home.",
     "boat_land_taken": "{name} took that coast before your boat arrived: your troops are sailing home.",
     "boat_no_troops_free": "No troops at rest to embark: they are all marching or fighting.",
+    "boat_river_dry": "The river ran dry before your boat got there: your troops are going home. They can walk across instead.",
     "boat_sea_frozen": "The sea froze before your boat got there: your troops are sailing home. A bomb, a carrier or a warship opens the ice.",
     "boat_shelled": "{name}'s coastal battery hit your boat: {troops} troops lost.",
     "boat_target_friendly": "{name} is your ally: your troops wait on the coast.",
@@ -2106,6 +2110,10 @@
     "guerrilla_lost": "The fighters of {name} took back {count, plural, one {# tile} other {# tiles}}.",
     "guerrilla_on_you": "{name} raises fighters on the land you took. Send soldiers there within {seconds} s.",
     "guerrilla_won": "Your fighters took back {count, plural, one {# tile} other {# tiles}} from {name}.",
+    "harvest": "{count, plural, one {Harvest time: your farm brings in} other {Harvest time: your # farms bring in}} {gold} gold over the month, as long as you hold {count, plural, one {it} other {them}}.",
+    "harvest_ruined_drought": "The drought has killed the harvest of {count, plural, one {one of your farms} other {# of your farms}}: no gold from {count, plural, one {it} other {them}} this year.",
+    "harvest_ruined_flood": "The flood has drowned the harvest of {count, plural, one {one of your farms} other {# of your farms}}: no gold from {count, plural, one {it} other {them}} this year.",
+    "harvest_ruined_forest_fire": "The fire has burnt the harvest of {count, plural, one {one of your farms} other {# of your farms}}: no gold from {count, plural, one {it} other {them}} this year.",
     "hydrogen_bomb_detonated": "{name} - hydrogen bomb detonated",
     "hydrogen_bomb_inbound": "{name} - hydrogen bomb inbound",
     "hydrogen_bomb_inbound_count": "{name} - {count, plural, other {# hydrogen bombs}} inbound",
@@ -2149,6 +2157,8 @@
     "mirv_warhead_shot_down": "{count, plural, one {# bomb of your MIRV was shot down by {name}.} other {# bombs of your MIRV were shot down by {name}.}}",
     "missile_intercepted": "Your SAM intercepted {unit}",
     "mobilization_over": "Mobilization over: your people go home, your land earns again.",
+    "monsoon": "The monsoon is here: the great rivers flood their banks. Nobody attacks across them, except by landing, and marches slow down.",
+    "monsoon_ends": "The rains are over: the river banks are dry again, attacks go through.",
     "naval_invasion_inbound": "Naval invasion incoming from {name} ({troops})",
     "needs_carrier": "Another continent, across an ocean: send an aircraft carrier near that coast first.",
     "no_boats_available": "No boats available, max {max}",
@@ -2175,6 +2185,8 @@
     "renew_alliance": "Request to renew",
     "request_alliance": "{name} requests an alliance!",
     "retreating": "retreating",
+    "river_front": "The river between you and {name} has run dry: armies walk across, both ways, until the water is back.",
+    "river_front_ends": "The river between you and {name} fills again in {seconds} s: whatever attacks over it will turn back.",
     "salvo_incoming": "{name}'s submarines surface off your coast: missiles in {seconds} s. Sink them before they fire.",
     "salvo_no_gold": "Not enough gold for a salvo.",
     "salvo_no_submarine": "No loaded submarine in range of that coast.",
@@ -2191,7 +2203,8 @@
     "ship_lost": "{ship} went down: your {unit} had sunk {count, plural, one {# ship} other {# ships}}.",
     "ship_named": "After {count, plural, one {# ship} other {# ships}} sunk, your {unit} has earned a name: {ship}.",
     "ship_sunk": "You sank {ship}: this {unit} {of} had sunk {count, plural, one {# ship} other {# ships}}.",
-    "ships_freed": "The ice is melting: your ships are free to sail again.",
+    "ships_aground": "{count, plural, one {The river has run dry under one of your ships.} other {The river has run dry under # of your ships.}} They wait for the water.",
+    "ships_freed": "The way is open: your ships are free to sail again.",
     "ships_icebound": "{count, plural, one {The ice has caught one of your ships.} other {The ice has caught # of your ships.}} A carrier, a warship or a bomb can open the way before the thaw.",
     "ships_no_way": "None of your ships can reach that water.",
     "time_to_answer": "{seconds, plural, one {# second} other {# seconds}} to answer",
@@ -2203,7 +2216,7 @@
     "unit_voluntarily_deleted": "Unit voluntarily deleted",
     "wants_to_renew_alliance": "{name} wants to renew your alliance",
     "warship_driven_back": "Your warship was driven back by a coastal battery: it is under repair and waits for your orders at its port.",
-    "warship_kept_back": "Coastal batteries would sink your warship on its way back to its post: it stays on this side and waits for your orders.",
+    "warship_kept_back": "Coastal batteries would sink your warship on its way to its post: it stays on this side. Order it there again to send it all the same.",
     "wonder_lost": "Wonder lost: {wonder}.",
     "wonder_lost_to": "Wonder lost: {wonder}, taken by {name}.",
     "wonder_pays": "{wonder} pays: your wonders bring you +{gold} gold.",
@@ -4281,6 +4294,7 @@
     "port_icebound": "The ice has closed your ports. A bomb on it opens the way before the thaw.",
     "resource_full": "This region has all the sites it can hold: pick another lit region.",
     "resource_region": "No such resource here: build in the lit regions.",
+    "river_dry": "This river has run dry: no ship goes there until the rain is back.",
     "salvo_far": "No submarine in range: bring one within {range} tiles.",
     "salvo_inland": "Too far inland: missiles only reach {depth} tiles from the sea.",
     "sea_frozen": "This sea is frozen. Send a carrier or a warship to break the ice, or bomb it.",
@@ -5817,8 +5831,8 @@
       "warning": "A coup is brewing in {region}: a piece of land is about to break away."
     },
     "drought": {
-      "ended": "The drought in {region} is over.",
-      "warning": "Drought in {region}: income and troop growth fall there."
+      "ended": "Rain at last in {region}: the rivers fill again.",
+      "warning": "Drought in {region}: the rivers run dry and armies cross on foot. Harvests still growing are lost."
     },
     "earthquake": {
       "ended": "The aftershocks in {region} have stopped.",
@@ -5830,12 +5844,12 @@
     },
     "everywhere": "the whole world",
     "flood": {
-      "ended": "The floods in {region} are receding.",
-      "warning": "Floods in {region}: income falls there and armies march slower."
+      "ended": "The water falls in {region}: the banks are open again.",
+      "warning": "The rivers overflow in {region}: nobody attacks across their banks, except from the sea."
     },
     "forest_fire": {
       "ended": "The fires in {region} are out.",
-      "warning": "Forest fires in {region}: income and troops are lost there."
+      "warning": "Forest fires in {region}: no attack goes through the flames."
     },
     "great_cold": {
       "ended": "The cold in {region} is easing.",
@@ -5847,7 +5861,7 @@
     },
     "hurricane": {
       "ended": "The hurricane over {region} has passed.",
-      "warning": "A hurricane is heading for {region}: troop growth and income fall there, ships and buildings are battered."
+      "warning": "A hurricane heads for {region}: bring your ships out of its way. Ports and airports close as it goes by."
     },
     "locusts": {
       "ended": "The locusts have left {region}.",
@@ -5875,15 +5889,15 @@
     },
     "sandstorm": {
       "ended": "The sandstorm over {region} has died down.",
-      "warning": "A sandstorm sweeps over {region}: armies march slower and income falls."
+      "warning": "A sandstorm sweeps over {region}: no attack goes through, and planes stay on the ground."
     },
     "sea_ice": {
-      "ended": "The ice around {region} is breaking up.",
-      "warning": "The sea freezes over around {region}: ports there are icebound and ships are scraped."
+      "ended": "The ice breaks up in {region}: ships sail again.",
+      "warning": "Freak cold in {region}: the water freezes, ships are caught and armies cross on foot."
     },
     "sea_storm": {
       "ended": "The storm over {region} has passed.",
-      "warning": "A storm is rising over {region}: ships take damage and trade ships may sink."
+      "warning": "A storm crosses {region}: ships caught in it lose hull, boats lose troops, planes stay on the ground."
     },
     "tsunami": {
       "ended": "The waters off {region} are calm again.",
@@ -5902,32 +5916,42 @@
     "arabia": "Arabia",
     "argentina": "Argentina",
     "australia": "Australia",
+    "azov": "the Sea of Azov",
     "baltic": "the Baltic",
     "bay_of_bengal": "the Bay of Bengal",
     "bering": "the Bering Sea",
+    "bosphorus": "the Bosphorus",
     "brazil": "Brazil",
     "california": "California",
     "canada": "Canada",
     "caribbean": "the Caribbean",
     "central_africa": "Central Africa",
     "central_america": "Central America",
+    "channel": "the English Channel",
     "chile": "Chile",
     "china": "China",
     "china_coast": "the Chinese coast",
     "congo_basin": "the Congo Basin",
+    "denmark": "the Danish straits",
     "east_africa": "East Africa",
+    "eastern_europe": "Eastern Europe",
+    "egypt": "Egypt",
     "europe": "Europe",
     "florida": "Florida",
     "france": "France",
     "gobi": "the Gobi",
+    "great_lakes": "the Great Lakes",
     "gulf_of_guinea": "the Gulf of Guinea",
     "hudson": "Hudson Bay",
     "iceland": "Iceland",
     "india": "India",
     "indonesia": "Indonesia",
+    "iraq": "Iraq",
     "italy": "Italy",
     "japan": "Japan",
     "kazakhstan": "Kazakhstan",
+    "madagascar": "Madagascar",
+    "magellan": "the Strait of Magellan",
     "malacca": "the Strait of Malacca",
     "mediterranean": "the Mediterranean",
     "middle_east": "the Middle East",
@@ -5946,6 +5970,7 @@
     "sahara": "the Sahara",
     "sahel": "the Sahel",
     "scandinavia": "Scandinavia",
+    "scotland": "Scotland",
     "siberia": "Siberia",
     "somalia": "the Horn of Africa",
     "south_africa": "South Africa",
@@ -5953,6 +5978,7 @@
     "south_atlantic": "the South Atlantic",
     "south_australia": "South Australia",
     "southeast_asia": "Southeast Asia",
+    "spain": "Spain",
     "texas": "Texas",
     "turkey": "Turkey",
     "turkmenistan": "Turkmenistan",
@@ -5960,7 +5986,10 @@
     "us_east_coast": "the US East Coast",
     "us_midwest": "the US Midwest",
     "venezuela": "Venezuela",
+    "volga": "the Volga",
     "west_africa": "West Africa",
-    "western_australia": "Western Australia"
+    "western_australia": "Western Australia",
+    "yellow_sea": "the Yellow Sea",
+    "zambezi": "the Zambezi"
   }
 }
