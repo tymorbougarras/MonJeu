@@ -34,6 +34,7 @@ import {
   type Rect,
   type Site,
   Spare,
+  type Standing,
   type Thing,
 } from "../places/Plan";
 import type { Ravages } from "../places/Ravages";
@@ -385,6 +386,18 @@ export class PlacesPass {
 
   tileTaken(x: number, y: number, from: number): void {
     this.map.taken(x, y, from);
+  }
+
+  /** What stands at that point of the map (tiles, and parts of them), of all
+   *  that this map quality shows at that zoom. */
+  standingAt(x: number, y: number, zoom: number): Standing | null {
+    const { spare: most, nearer } = this.scenery;
+    if (zoom < PLACES_FROM_ZOOM) return null;
+    return this.map.standingAt(x, y, ({ least, spare }) =>
+      spare === undefined
+        ? least <= zoom
+        : spare <= most && Math.max(least, WILD_FROM_ZOOM) * nearer <= zoom,
+    );
   }
 
   /** Something blew up there, felt that far around, tiles. */

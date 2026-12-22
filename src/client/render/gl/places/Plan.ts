@@ -8,6 +8,7 @@
  * Lengths are atlas pixels, PX to a tile, unless they say tiles.
  */
 
+import type { KindName } from "./Decks";
 import { PX, type Picture } from "./PlaceAtlas";
 import type { Lay } from "./Styles";
 
@@ -101,6 +102,27 @@ export const enum Spare {
   Late = 1,
   /** Left out at the middle one already. */
   Early = 2,
+}
+
+/** What the player may be told of something that stands on the map. */
+export interface Standing {
+  what: "house" | "wild" | "building" | "memorial" | "wonder";
+  /** The picture's name, of a house what it is when it is whole. */
+  picture: string;
+  /** The building of the game it belongs to, -1 none. */
+  site: number;
+  /** Its region (Styles.ts). */
+  style: number;
+  /** What scene of the wild it is part of. */
+  kind?: KindName;
+  harm: "none" | "damaged" | "ruined" | "rebuilding";
+  /** The second of the game when war was last there. */
+  since?: number;
+  /** Seconds of peace until it is whole again; null when it is, or when nobody
+   *  will put it up again. */
+  back: number | null;
+  /** What it waits for: the front to go, the peace to last, or the works. */
+  why?: "front" | "fresh" | "works";
 }
 
 /** Ground laid under them. The numbers are ground.frag.glsl's. */
@@ -333,6 +355,9 @@ export interface Stage {
   /** Puts a bundle up, `delay` seconds after what caused it. */
   raise(bundle: Bundle, delay: number): void;
   raze(bundle: Bundle, delay: number): void;
+  /** War went over that point too lately for anybody to build there again;
+   *  `luck`: some come back sooner than others. */
+  unsafe(x: number, y: number, luck: number): boolean;
 }
 
 /** What a building of the game has made of its surroundings. */

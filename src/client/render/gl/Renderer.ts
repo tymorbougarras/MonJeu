@@ -109,6 +109,7 @@ import { WonderPass } from "./passes/WonderPass";
 import { WorldEventPass } from "./passes/WorldEventPass";
 import { type MapTitle, WorldTextPass } from "./passes/WorldTextPass";
 import { type Zone, ZonePass } from "./passes/ZonePass";
+import type { Standing } from "./places/Plan";
 import type { Ravages } from "./places/Ravages";
 import { styleMap } from "./places/Styles";
 import type { RenderSettings } from "./RenderSettings";
@@ -1256,6 +1257,12 @@ export class GPURenderer {
       this.effects.applyDeadUnits(deadUnits);
       for (const d of deadUnits) this.shakes(d);
     }
+  }
+
+  /** What stands at that point of the map (tiles, and parts of them), of all
+   *  that is drawn there now: a house, a mill, a building, or nothing. */
+  standingAt(x: number, y: number): Standing | null {
+    return this.placesPass.standingAt(x, y, this.screenZoom());
   }
 
   /** The houses around feel a bomb, and a missile a little. */

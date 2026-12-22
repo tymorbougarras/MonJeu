@@ -231,6 +231,73 @@ describe("houses in a war", () => {
     game.map.ravages.struck(60, 60, 40);
     game.waits(5);
     expect(stateOf(huts)).toBe("whole");
+    // Nor when it is built anew where there was war.
+    game.shows(site(1, { level: 1, rising: true }));
+    game.waits(3);
+    game.shows(site(1, { level: 1 }));
+    game.waits(5);
+    const now = heart().filter((t) => wholeOf(t) === "huts");
+    expect(now.length).toBeGreaterThan(0);
+    expect(now.map(stateOf)).toContain("whole");
+  });
+
+  it("are built again one by one, long after a bomb took them", () => {
+    const game = new Front(9);
+    const before = game.houses().length;
+    const [x0, x1, y0, y1] = [20, 100, 40, 80];
+    const all = (f: (x: number, y: number) => void) => {
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) f(x, y);
+    };
+    all((x, y) => game.world.burnt.add(`${x},${y}`));
+    all((x, y) => game.map.taken(x, y, 1));
+    game.waits(20);
+    // It is held again, and still nobody comes back for minutes.
+    game.world.burnt.clear();
+    all((x, y) => game.map.taken(x, y, 0));
+    game.waits(200);
+    const early = game.states();
+    expect(early.site ?? 0).toBe(0);
+    expect(early.whole ?? 0).toBeLessThan(before * 0.2);
+    const ruins = () => game.things().filter((t) => stateOf(t) === "ruin");
+    expect(ruins().length).toBeGreaterThan(before * 0.3);
+    let last = early.whole ?? 0;
+    let steps = 0;
+    for (let n = 0; n < 60; n++) {
+      game.waits(10);
+      const whole = game.states().whole ?? 0;
+      expect(whole - last).toBeLessThan(before * 0.35);
+      if (whole > last) steps++;
+      last = whole;
+    }
+    expect(steps).toBeGreaterThan(4);
+    expect(last).toBeGreaterThan(before * 0.8);
+    expect(ruins()).toEqual([]);
+    expect(clashes(game.things())).toEqual([]);
+  });
+
+  it("of a city nobody saw being taken are old all the same", () => {
+    const game = new Front(6);
+    const far = { minX: 180, minY: 0, maxX: 190, maxY: 10 };
+    const other = new Game();
+    other.map.ravages = game.map.ravages;
+    other.time = 1000;
+    other.map.tick(game.clock * 10);
+    const looks = (view = EVERYWHERE) =>
+      other.map.work(view, 3, Infinity, Infinity);
+    other.map.update(new Map([[1, site(1, { level: 6, owner: 2 })]]));
+    looks(far);
+    for (let y = 30; y < 90; y++) {
+      for (let x = 20; x < 100; x++) {
+        for (let n = 0; n < 3; n++) other.map.taken(x, y, 2);
+      }
+    }
+    other.time += 30;
+    other.map.tick((game.clock + 30) * 10);
+    other.map.update(new Map([[1, site(1, { level: 6 })]]));
+    looks();
+    const states = other.things().map(stateOf);
+    expect(states).toContain("ruin");
+    expect(states).not.toContain("site");
   });
 
   it("show the war they went through to who comes later", () => {
@@ -276,6 +343,92 @@ describe("houses in a war", () => {
     expect(wisps()).toHaveLength(0);
   });
 
+  it("can be asked how they are, and when they will be whole", () => {
+    const game = new Front(9);
+    const all = () => true;
+    /** A point of its picture that no other one covers, tiles. */
+    const at = (t: Thing) => {
+      const { foot, at } = t.picture;
+      for (let dy = 1; dy < at[3]; dy++) {
+        for (let dx = 0; dx < at[2]; dx++) {
+          const x = (t.x - foot[0] + dx + 0.5) / PX;
+          const y = (t.y - foot[1] + at[3] - dy - 0.5) / PX;
+          const seen = game.map.standingAt(x, y, all);
+          if (seen?.picture !== wholeOf(t)) continue;
+          if (game.map.standingAt(x, y, (o) => o !== t) === null) return [x, y];
+        }
+      }
+      return null;
+    };
+    const asked = (t: Thing) => {
+      const p = at(t);
+      return p && game.map.standingAt(p[0], p[1], all);
+    };
+    const calm = game
+      .houses()
+      .map(asked)
+      .filter((s) => s !== null);
+    expect(calm.length).toBeGreaterThan(8);
+    for (const s of calm) {
+      expect(s).toMatchObject({ what: "house", site: 1, harm: "none" });
+      expect(s.back).toBeNull();
+      expect(s.since).toBeUndefined();
+    }
+    const war = game.clock;
+    game.falls().falls().falls().waits(3);
+    const words = { hurt: "damaged", ruin: "ruined", site: "rebuilding" };
+    const states = new Set<string>();
+    const promised: [Thing, number][] = [];
+    for (const t of game.houses()) {
+      const s = asked(t);
+      if (s === null) continue;
+      states.add(s.harm);
+      expect(s.picture).toBe(wholeOf(t));
+      const state = stateOf(t) as keyof typeof words;
+      expect(s.harm).toBe(words[state] ?? "none");
+      expect(s.since).toBeCloseTo(war, 0);
+      if (s.harm === "none") continue;
+      expect(s.why).toBe("front");
+      promised.push([t, game.clock + s.back!]);
+    }
+    expect([...states].sort()).toEqual(["damaged", "none", "ruined"]);
+    game.waits(10);
+    const [first] = promised.sort((a, b) => a[1] - b[1]);
+    expect(asked(first[0])!.why).toBe("fresh");
+    // And it is as they said.
+    for (const [t, when] of promised) {
+      if (when > game.clock + 3) game.waits(Math.ceil(when - game.clock) - 3);
+      expect(stateOf(t)).toBe("site");
+      expect(asked(t)!.why).toBe("works");
+      game.waits(5);
+      expect(stateOf(t)).toBe("whole");
+    }
+  });
+
+  it("are not taken for what stands in front of them, nor out of sight", () => {
+    const game = new Front(3);
+    const [core] = game.things().filter((t) => !brokenOf(t.picture).length);
+    const heart = game.things().find((t) => t.y > 58 * PX && t.y < 64 * PX);
+    expect(core).toBeDefined();
+    const seen = game.map.standingAt(60.5, 60, () => true);
+    expect(seen).toMatchObject({ what: "building", site: 1, harm: "none" });
+    expect(seen!.picture).toBe(heart!.picture.name);
+    expect(game.map.standingAt(60.5, 60, () => false)).toBeNull();
+    expect(game.map.standingAt(150, 100, () => true)).toBeNull();
+    // What is left of it belongs to nobody, and nobody will mend it.
+    const [house] = game.houses();
+    const p = [house.x / PX, (house.y - 2) / PX] as const;
+    game.shows();
+    game.waits(8);
+    const left = game.map.standingAt(p[0], p[1], () => true);
+    if (left !== null) {
+      expect(left).toMatchObject({ site: -1, harm: "ruined", back: null });
+    }
+    game.map.setMemorials([{ x: 20, y: 20, fresh: false }]);
+    game.waits(2);
+    expect(game.map.standingAt(20.5, 20.8, () => true)?.what).toBe("memorial");
+  });
+
   it("stay as ruins where a bomb left nobody, until somebody builds", () => {
     const game = new Front(9);
     const before = places(game.houses());
@@ -292,7 +445,8 @@ describe("houses in a war", () => {
     expect(left.length).toBeLessThan(before.length * 0.9);
     for (const t of left) expect(t.picture.name).toMatch(/~ruin$/);
     for (const at of places(left)) expect(before).toContain(at);
-    // The land is taken again, and a new city stands there.
+    // The land is taken again, and a new city stands there. It is only new
+    // houses that go up at once; see below for those of an old one.
     game.world.burnt.clear();
     game.shows(site(2, { level: 6 }));
     game.waits(6);

@@ -25,6 +25,7 @@ import {
   grown,
   Harm,
   Held,
+  isLandmark,
   type Land,
   type Patch,
   type Place,
@@ -33,6 +34,7 @@ import {
   type Span,
   Spare,
   type Stage,
+  type Standing,
   State,
   spotOf,
   type Thing,
@@ -98,6 +100,8 @@ interface Known {
   /** Holds the ground it stands on, laid out or not. */
   ground: Bundle;
   place: Place | null;
+  /** When it was first there. */
+  founded: number;
   /** When it last changed: what it builds is as old as that. */
   since: number;
   /** To be tended, not before then. */
@@ -203,6 +207,7 @@ export class PlaceMap implements Stage, Wilderness {
           site,
           ground: this.settle(site, now),
           place: null,
+          founded: now,
           since: now,
           due: 0,
           pride: "",
@@ -307,7 +312,7 @@ export class PlaceMap implements Stage, Wilderness {
    *  there burnt. */
   taken(x: number, y: number, from = 0): void {
     const to = this.land.ownerAt(x, y);
-    this.ravages.taken(x, y, from, to);
+    this.ravages.taken(x, y, from, to, this.land);
     this.wild.taken(x, y, this.now);
     if (to !== 0) return;
     if (!this.synced || this.claims.empty) return;
@@ -529,8 +534,13 @@ export class PlaceMap implements Stage, Wilderness {
 
   // --------------------------------------------------------------- the houses
 
+  unsafe(x: number, y: number, luck: number): boolean {
+    return this.ravages.unsafe(Math.floor(x / PX), Math.floor(y / PX), luck);
+  }
+
   /** What war and peace have made of its houses by now (Ravages.ts). */
   weather(bundle: Bundle): void {
+    if (this.works(bundle)) return;
     const now = this.now();
     // Before our eyes, or while nobody was looking?
     const seen = now - bundle.looked < 5 * WEATHER;
@@ -552,6 +562,81 @@ export class PlaceMap implements Stage, Wilderness {
       }
       if (harm === Harm.Ruin && this.wisps.length < WISPS) this.smokes(t);
     }
+  }
+
+  /**
+   * What stands foremost at that point of the map (tiles, and parts of them),
+   * of all that is `shown`. Its picture is what counts, not its ground.
+   */
+  standingAt(
+    x: number,
+    y: number,
+    shown: (t: Thing) => boolean,
+  ): Standing | null {
+    const [px, py] = [x * PX, y * PX];
+    const near = { minX: x - 12, maxX: x + 12, minY: y - 2, maxY: y + 24 };
+    let found: Thing | null = null;
+    let front = -Infinity;
+    for (const [, s] of this.inside(near)) {
+      for (const t of s.things) {
+        const [, , w, h] = t.picture.at;
+        const [left, top] = [t.x - t.picture.foot[0], t.y - t.picture.foot[1]];
+        if (px < left || px >= left + w || py < top || py >= top + h) continue;
+        // What wanders is never where it is noted.
+        if (t.gone !== 0 || t.roam || t.rare || !shown(t)) continue;
+        const depth = t.y - (t.behind ?? 0);
+        if (depth < front) continue;
+        front = depth;
+        found = t;
+      }
+    }
+    return found && this.told(found);
+  }
+
+  /** Null for what nobody can say anything of. */
+  private told(t: Thing): Standing | null {
+    const whole = t.whole ?? t.picture;
+    const [tx, ty] = [Math.floor(t.x / PX), Math.floor((t.y - 1) / PX)];
+    const claims = this.claims.hits({ x: t.x - 1, y: t.y - 3, w: 2, h: 3 });
+    // The heart of a building has its ground held for it by another.
+    const claim =
+      claims.find((c) => c.bundle.things.includes(t)) ??
+      claims.find((c) => c.held === Held.Core && !isLandmark(c));
+    const bundle = claim?.bundle ?? null;
+    const site = bundle && this.known.has(bundle.site) ? bundle.site : -1;
+    const out: Standing = {
+      what: site < 0 ? "wild" : "building",
+      ...{ picture: whole.name, site, style: t.style },
+      ...{ harm: "none", back: null },
+    };
+    if (whole.name === "battlestone") return { ...out, what: "memorial" };
+    if (claim === undefined || bundle === null) return t.wild ? out : null;
+    if (isLandmark(claim)) return { ...out, what: "wonder" };
+    if (bundle.site === REMAINS) {
+      const picture = whole.name.split("~")[0];
+      return { ...out, what: "house", picture, harm: "ruined" };
+    }
+    if (site < 0) out.kind = this.wild.kindOf(bundle, tx, ty);
+    const house = brokenOf(whole).length > 0 && !this.works(bundle, t);
+    if (!house) return out;
+    const luck = dice(t.x, t.y, 17);
+    const { since } = bundle;
+    const told = this.ravages.told(tx, ty, luck, since, whole.rise);
+    out.what = "house";
+    out.harm = (["none", "damaged", "ruined", "rebuilding"] as const)[
+      told.harm
+    ];
+    out.back = told.back;
+    if (told.last !== null) out.since = told.last;
+    if (told.why !== null) out.why = told.why;
+    return out;
+  }
+
+  /** The game itself built it: it works, and has to look like it. */
+  private works(bundle: Bundle, t: Thing | null = null): boolean {
+    if (bundle.main || (t !== null && !bundle.things.includes(t))) return true;
+    const site = this.known.get(bundle.site)?.site;
+    return site !== undefined && site.type !== CITY;
   }
 
   private change(b: Bundle, t: Thing, harm: Harm, seen: boolean): void {
@@ -600,7 +685,6 @@ export class PlaceMap implements Stage, Wilderness {
         if (quiet && !known.harmed) continue;
         known.harmed = false;
         for (const b of known.place.bundles()) {
-          if (b.main || b.things.length === 0) continue;
           this.weather(b);
           known.harmed ||= b.harmed;
         }
@@ -837,7 +921,8 @@ export class PlaceMap implements Stage, Wilderness {
           continue;
         }
         this.tended(known.site);
-        this.base = known.since;
+        // Whatever has become of it since, nobody saw its houses go up.
+        this.base = known.place === null ? known.founded : known.since;
         this.tend(known, now);
         if (performance.now() > until) {
           this.nextDue = -Infinity;

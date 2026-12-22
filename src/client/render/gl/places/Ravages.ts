@@ -14,12 +14,14 @@
 
 import { CELL } from "../effects/FrontLines";
 import type { Scar } from "../traces/WarScars";
-import { Harm } from "./Plan";
+import { Harm, type Land } from "./Plan";
 
 /** What a square that is overrun once takes; the third time is the worst. */
-const OVERRUN = 0.4 / (CELL * CELL);
+const OVERRUN = 0.45;
 /** ...and one a bomb empties: half of its land is enough. */
-const BURNT = 2 / (CELL * CELL);
+const BURNT = 2;
+/** A square by the sea has as much to lose, but not an islet: tiles. */
+const LEAST_LAND = CELL * 2;
 /** What a front of the worst kind does a second, and how far it may go: a
  *  small war breaks some tiles, never a whole street. */
 const WEARS = 0.0035;
@@ -35,6 +37,8 @@ export const MENDS = 600;
 const AT_WORK = 0.12;
 /** ...and the seconds of it for one that is built anew on burnt land. */
 const WORKS = 75;
+/** Where nothing is left, they come back one by one over that share of it. */
+const RETURNS = 0.6;
 
 /** The harm from which a house is hurt, or in ruins: from the least lucky one
  *  (0) to the luckiest (1), who never is. */
@@ -45,6 +49,18 @@ const TALL = 18;
 const SOLID = 0.25;
 /** Before that many seconds of the game, nobody has any land to lose. */
 const FIRST = 30;
+
+/** Seconds after the last shot that it still is a battlefield. */
+const FOUGHT = 5;
+
+/** What the player may be told of a house. */
+export interface Told {
+  harm: Harm;
+  last: number | null;
+  back: number | null;
+  /** What it waits for: the front to go, the peace to last, or the works. */
+  why: "front" | "fresh" | "works" | null;
+}
 
 const VERSION = 1;
 const HEAD = 9;
@@ -57,6 +73,8 @@ export class Ravages {
   private readonly harm: Float32Array;
   private readonly worst: Float32Array;
   private readonly last: Float32Array;
+  /** ...and how much land it has, once that was asked. */
+  private readonly acres: Uint8Array;
   private clock = 0;
   private looked = -EVERY;
 
@@ -66,6 +84,7 @@ export class Ravages {
     this.harm = new Float32Array(n);
     this.worst = new Float32Array(n);
     this.last = new Float32Array(n);
+    this.acres = new Uint8Array(n);
   }
 
   clear(): void {
@@ -98,13 +117,26 @@ export class Ravages {
   }
 
   /** A tile changed hands: 0 is nobody. */
-  taken(x: number, y: number, from: number, to: number): void {
+  taken(x: number, y: number, from: number, to: number, land: Land): void {
     if (this.clock < FIRST || from === to) return;
     const key = this.keyAt(x, y);
-    if (to === 0) this.hit(key, BURNT);
-    else if (from !== 0) this.hit(key, OVERRUN);
+    if (to === 0) this.hit(key, BURNT / this.landIn(key, land));
+    else if (from !== 0) this.hit(key, OVERRUN / this.landIn(key, land));
     // Whoever settles on burnt land begins from there.
     else if (this.harm[key] > 0) this.hit(key, 0);
+  }
+
+  private landIn(key: number, land: Land): number {
+    if (this.acres[key] === 0) {
+      const x0 = (key % this.wide) * CELL;
+      const y0 = Math.floor(key / this.wide) * CELL;
+      let n = 0;
+      for (let y = y0; y < y0 + CELL; y++) {
+        for (let x = x0; x < x0 + CELL; x++) if (land.isLand(x, y)) n++;
+      }
+      this.acres[key] = Math.max(LEAST_LAND, n);
+    }
+    return this.acres[key];
   }
 
   /** Something blew up there, felt as far as that (tiles). */
@@ -166,6 +198,11 @@ export class Ravages {
     return this.leftOf(key) > 0 ? this.clock - this.last[key] : Infinity;
   }
 
+  /** Too soon for whoever lost everything there to come back and build. */
+  unsafe(x: number, y: number, luck: number): boolean {
+    return this.calm(x, y) < PEACE + luck * RETURNS * MENDS;
+  }
+
   /**
    * What a house on that tile looks like by now. `luck` is its own, 0..1;
    * `since` the second of the game it was built; `rise` how tall it is.
@@ -183,6 +220,26 @@ export class Ravages {
     if (mending && left <= from + AT_WORK) return Harm.Site;
     const falls = ruinFrom(luck) + (rise >= TALL ? SOLID : 0);
     return this.worst[key] > falls ? Harm.Ruin : Harm.Hurt;
+  }
+
+  /**
+   * What there is to say about such a house, None included: when war was last
+   * there (null: never, or all is forgotten), and how many seconds of peace it
+   * takes until it is whole again (null: it is).
+   */
+  told(x: number, y: number, luck: number, since: number, rise = 0): Told {
+    const harm = this.of(x, y, luck, since, rise);
+    const key = this.keyAt(x, y);
+    const calm = this.calm(x, y);
+    const last = calm === Infinity ? null : this.last[key];
+    if (harm === Harm.None) return { harm, last, back: null, why: null };
+    const why = calm < FOUGHT ? "front" : calm < PEACE ? "fresh" : "works";
+    if (since > this.last[key]) {
+      const back = Math.max(0, WORKS - (this.clock - since));
+      return { harm, last, back, why: "works" };
+    }
+    const mends = PEACE + (this.harm[key] - hurtFrom(luck)) * MENDS;
+    return { harm, last, back: Math.max(0, mends - calm), why };
   }
 
   // --------------------------------------------------------------- the saves

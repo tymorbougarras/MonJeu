@@ -89,6 +89,7 @@ const FAR_OUT = 0.07;
 interface Glade {
   key: number;
   kind: Kind | null;
+  name?: KindName;
   deck: Deck;
   style: number;
   /** Its middle, tiles. */
@@ -178,6 +179,18 @@ export class Wild {
     }
     if (this.since[key] === -1) this.since[key] = 0;
     this.conquered(key, now());
+  }
+
+  /** What scene that is, near this tile; undefined when it is none of them. */
+  kindOf(bundle: Bundle, x: number, y: number): KindName | undefined {
+    const [i, j] = [Math.floor(x / GLADE), Math.floor(y / GLADE)];
+    for (let b = j - 1; b <= j + 1; b++) {
+      for (let a = i - 1; a <= i + 1; a++) {
+        const g = this.glades.get(b * this.wide + a);
+        if (g !== undefined && g.bundle === bundle) return g.name;
+      }
+    }
+    return undefined;
   }
 
   /** Tracks were laid or taken up in these rows of tiles. */
@@ -278,7 +291,10 @@ export class Wild {
       seen: -1,
     };
     const name = this.draw(g);
-    if (name !== null) g.kind = KINDS[name];
+    if (name !== null) {
+      g.kind = KINDS[name];
+      g.name = name;
+    }
     this.glades.set(key, g);
     return g;
   }
