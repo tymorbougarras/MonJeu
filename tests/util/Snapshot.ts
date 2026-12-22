@@ -163,6 +163,14 @@ const DERIVED_FIELDS = new Set<string>([
   "myUnitsOwnedMemo",
   "nearbyMemo",
   "touching",
+  // WaterManager: a head start on the next ice, made again or done without,
+  // and what tells whether it still holds
+  "nextIce",
+  // GameImpl, FarmExecution: read again from the calendar
+  "closedGroundTick",
+  "wetSeason",
+  "day",
+  "shutVersion",
   // GameMapImpl: keys nearbyMemo, emptied with it
   "crossingVersion_",
   // MilitaryBridgeExecution: when it last looked at its lanes, which are
@@ -180,7 +188,6 @@ const DERIVED_FIELDS = new Set<string>([
   "engineUnitInfoCache",
   // executions: basic
   "nbuf", // PlayerExecution scratch neighbor buffers
-  "nbuf8",
   // executions: structures and missiles
   "tilesToDestroyCache", // NukeExecution: filled and read in the detonation tick only
   // executions: attacks, ships and trains

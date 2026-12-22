@@ -21,10 +21,15 @@ import { WarshipExecution } from "@sovnation/engine/execution/WarshipExecution";
 import { Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { WaterManagerSnapshot } from "@sovnation/engine/game/WaterManager";
 import {
+  type AbstractGraph,
+  AbstractGraphBuilder,
+} from "@sovnation/engine/pathfinding/algorithms/AbstractGraph";
+import { ConnectedComponents } from "@sovnation/engine/pathfinding/algorithms/ConnectedComponents";
+import {
   PathFinding,
   WaterPathFinder,
 } from "@sovnation/engine/pathfinding/PathFinder";
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { executeTicks } from "./util/utils";
 import {
   AUTUMN,
@@ -195,6 +200,83 @@ describe("the chart of the seas", () => {
         PathFinding.Water(fresh).findPath(a, b),
       );
     }
+  });
+});
+
+describe("the work of the day the ice moves", () => {
+  /** The routes as a game that begins on these seas would work them out. */
+  const plain = (graph: AbstractGraph) => ({
+    nodes: graph.getAllNodes().map((n) => [n.tile, n.componentId]),
+    edges: graph
+      .getAllEdges()
+      .map((e) => [e.nodeA, e.nodeB, e.cost, e.clusterX, e.clusterY]),
+  });
+  const afresh = () =>
+    plain(new AbstractGraphBuilder(game.seaMiniMap()).build());
+  /** The minutes of a tick at which the ice reaches further, then less. */
+  const [FREEZE, THAW] = [11, 17].map((minute) => {
+    const levels = (t: number) => seasonAt(t).ice.join();
+    let t = minute * 600;
+    while (levels(t) === levels(t - 1)) t++;
+    return t / 600;
+  });
+
+  test.each([
+    ["it freezes", FREEZE],
+    ["it thaws", THAW],
+  ])("is done over the ticks before it, for the same routes: %s", (_, day) => {
+    turnTo(game, day - 5 / 600);
+    executeTicks(game, 1);
+    const before = afresh();
+    expect(plain(game.miniWaterGraph()!)).toEqual(before);
+    const adopt = vi.spyOn(ConnectedComponents.prototype, "adopt");
+    const label = vi.spyOn(ConnectedComponents.prototype, "initialize");
+    executeTicks(game, 5);
+    expect(adopt).toHaveBeenCalledTimes(1);
+    // Ahead of the day, never on it.
+    expect(label).toHaveBeenCalledTimes(1);
+    vi.restoreAllMocks();
+    const now = afresh();
+    expect(now).not.toEqual(before);
+    expect(plain(game.miniWaterGraph()!)).toEqual(now);
+  });
+
+  test("is done anew when a ship breaks the ice meanwhile", () => {
+    turnTo(game, FREEZE - 5 / 600);
+    executeTicks(game, 3);
+    const hole = tileNear(game, ...HELSINKI, (t) => game.isSolidIce(t));
+    game.breakIce(hole, 20, UnitType.AtomBomb);
+    executeTicks(game, 4);
+    expect(game.isClosedWater(hole)).toBe(false);
+    const { nodes, edges } = plain(game.miniWaterGraph()!);
+    const now = afresh();
+    // Seas that joined keep their first number, so only which tiles are told.
+    expect(nodes.map(([tile]) => tile)).toEqual(
+      now.nodes.map(([tile]) => tile),
+    );
+    expect(edges).toEqual(now.edges);
+  });
+
+  test("other water closes three ticks after it was asked, saved or not", async () => {
+    const strait = water(12.7, 55.9, 1);
+    const cell = game
+      .seaMiniMap()
+      .ref(game.x(strait) >> 1, game.y(strait) >> 1);
+    game.closeWater({ cold: new Set([cell]), dry: new Set() });
+    executeTicks(game, 2);
+    expect(game.isClosedWater(strait)).toBe(false);
+    const again = await resumed(game);
+    for (const mg of [game, again]) {
+      executeTicks(mg, 2);
+      expect(mg.isClosedWater(strait)).toBe(true);
+      expect(mg.isSolidIce(strait)).toBe(true);
+    }
+    expect(plain(again.miniWaterGraph()!)).toEqual(
+      plain(game.miniWaterGraph()!),
+    );
+    game.closeWater({ cold: new Set(), dry: new Set() });
+    executeTicks(game, 4);
+    expect(game.isClosedWater(strait)).toBe(false);
   });
 });
 
