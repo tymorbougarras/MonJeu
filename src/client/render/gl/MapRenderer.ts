@@ -53,12 +53,14 @@ import type { GunLayer } from "./passes/GunWatersPass";
 import type { SpawnCenter } from "./passes/SpawnOverlayPass";
 import type { AttackTroopLabel, MapTitle } from "./passes/WorldTextPass";
 import type { Zone } from "./passes/ZonePass";
+import type { Sighting } from "./places/Beasts";
 import type { Standing } from "./places/Plan";
 import { Ravages } from "./places/Ravages";
 import { type GpuInfo, GPURenderer } from "./Renderer";
 import type { RenderSettings } from "./RenderSettings";
 import type { CalledSky } from "./sky/Called";
-import type { SkyInView, Strike } from "./sky/Weather";
+import type { SkyAt, SkyInView, Strike } from "./sky/Weather";
+import type { Trace } from "./traces/WarScars";
 import { setRenderScale } from "./utils/Dpr";
 
 /** A context loss and what came of it, for telemetry. */
@@ -313,6 +315,26 @@ export class MapRenderer {
    *  drawn now: a house and what war did to it, a building, a mill. */
   standingAt(x: number, y: number): Standing | null {
     return this.renderer?.standingAt(x, y) ?? null;
+  }
+
+  /** The building whose token or picture is there, by its id. */
+  buildingAt(x: number, y: number): number | null {
+    return this.renderer?.buildingAt(x, y) ?? null;
+  }
+
+  /** The animal drawn there, or at most `within` tiles away. */
+  beastAt(x: number, y: number, within: number): Sighting | null {
+    return this.renderer?.beastAt(x, y, within) ?? null;
+  }
+
+  /** What the sky does over a tile, as it is drawn. */
+  skyAt(x: number, y: number): SkyAt | null {
+    return this.renderer?.skyAt(x, y) ?? null;
+  }
+
+  /** What a war has left on a tile. */
+  traceAt(x: number, y: number): Trace | null {
+    return this.renderer?.traceAt(x, y) ?? null;
   }
 
   get contextLossCount(): number {

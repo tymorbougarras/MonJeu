@@ -108,3 +108,54 @@ export function tokenUniforms(
     gl.uniform1f(at("uEvery"), every || !ss.crowdControl ? 1 : 0);
   };
 }
+
+const TOKEN_FOOT = 1.7;
+const smoothstep = (from: number, to: number, at: number): number => {
+  const t = Math.min(1, Math.max(0, (at - from) / (to - from)));
+  return t * t * (3 - 2 * t);
+};
+const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+/** One building, as the token of it is drawn. */
+export interface TokenOf {
+  column: number;
+  level: number;
+  owner: number;
+  /** Tiles to the nearest that matters more (TokenRoom.ts). */
+  room: number;
+}
+
+/**
+ * token.glsl's sums, for whoever asks what is under the pointer: how wide the
+ * token is, in CSS pixels, how far below the building's tile its middle lies,
+ * in tiles, and whether it is there at all. `zoom` is in CSS pixels a tile.
+ */
+export function tokenBox(
+  ss: RenderSettings["structure"],
+  { zoom, mine, hovered, every }: TokenView,
+  { column: col, level, owner, room }: TokenOf,
+): { size: number; down: number; shown: boolean } {
+  const type = STRUCTURE_ORDER[col];
+  const scale = (ss.shapes[type] ?? ss.shapes.Resource).scale;
+  const [from, to] = ss.crowdControl
+    ? [ss.pinFromZoom, ss.pinAtZoom]
+    : [-2, -1];
+  const pinned = smoothstep(from, to, zoom);
+  const grown =
+    1 +
+    (col === 0 ? 0.3 : 0.15) *
+      (1 - 1 / (1 + Math.max(level - 1, 0) * 0.22));
+  const pin =
+    ss.pinScale * mix(1, scale, 0.6) * (1 + 0.3 * smoothstep(8, 16, zoom));
+  const size = ss.iconSize * grown * mix(ss.pipScale * scale, pin, pinned);
+  const down = pinned * (TOKEN_FOOT + (size * 0.5 + 1) / zoom);
+  const all = every || !ss.crowdControl;
+  const watched = owner === mine || (hovered > 0 && owner === hovered);
+  if (all) return { size, down, shown: true };
+  if (zoom < ss.worldZoom && !watched && mine !== 0) {
+    return { size, down, shown: false };
+  }
+  const quiet = watched ? 1 : mix(ss.quiet, 3, smoothstep(1.2, 4, zoom));
+  // Half there is there.
+  return { size, down, shown: room * zoom >= size + quiet };
+}

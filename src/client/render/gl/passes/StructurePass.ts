@@ -27,6 +27,7 @@ import {
   ATLAS_COLS,
   atlasColumns,
   STRUCTURE_ORDER,
+  tokenBox,
   tokenUniforms,
   WEIGHTS,
   withToken,
@@ -324,6 +325,42 @@ export class StructurePass {
   /** Room of each building by its id, and what it was worked out from. */
   private rooms = new Map<number, number>();
   private roomsOf = "";
+
+  /**
+   * The building whose token is under that point of the map (tiles, and parts
+   * of them), at `zoom` CSS pixels a tile; null where none is drawn. A pip is
+   * a few pixels wide: `within` of its middle is on it too.
+   */
+  at(x: number, y: number, zoom: number, within = 7): number | null {
+    const d = this.instanceBuf.float32;
+    const ss = this.settings.structure;
+    const view = {
+      ...{ zoom, mine: this.localPlayerID, hovered: this.hoverOwner },
+      every: this.placing || this.highlightMask !== 0,
+    };
+    // No token is wider than that, nor hangs lower.
+    const reach = Math.max(within, ss.iconSize) / zoom + 8;
+    let found: number | null = null;
+    let least = 1;
+    for (let slot = 0; slot < this.instanceCount; slot++) {
+      const off = slot * FLOATS_PER_INSTANCE;
+      const dx = d[off] + 0.5 - x;
+      const dy = d[off + 1] + 0.5 - y;
+      if (Math.abs(dx) > reach || Math.abs(dy) > reach) continue;
+      const { size, down, shown } = tokenBox(ss, view, {
+        ...{ owner: d[off + 2], column: d[off + 4] },
+        ...{ level: d[off + 6], room: d[off + 7] },
+      });
+      // Taken or switched off: drawn whatever stands beside it.
+      if (!shown && d[off + 5] < 2 && d[off + 3] !== Ring.Outage) continue;
+      const far =
+        (Math.hypot(dx, dy + down) * zoom) / Math.max(within, size / 2);
+      if (far > least) continue;
+      least = far;
+      found = this.ids[slot];
+    }
+    return found;
+  }
 
   /** How far a building is from the nearest that matters more, tiles. */
   roomOf(id: number): number {

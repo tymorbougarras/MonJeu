@@ -115,6 +115,7 @@ import { WonderPass } from "./passes/WonderPass";
 import { WorldEventPass } from "./passes/WorldEventPass";
 import { type MapTitle, WorldTextPass } from "./passes/WorldTextPass";
 import { type Zone, ZonePass } from "./passes/ZonePass";
+import type { Sighting } from "./places/Beasts";
 import type { Land, Standing } from "./places/Plan";
 import type { Ravages } from "./places/Ravages";
 import { styleMap } from "./places/Styles";
@@ -2007,6 +2008,23 @@ export class GPURenderer {
   /** What the sky does over a tile; null when no sky is drawn. */
   skyAt(x: number, y: number): SkyAt | null {
     return this.skyPass.at(x, y);
+  }
+
+  /** The building whose token or picture is there; null on the globe. */
+  buildingAt(x: number, y: number): number | null {
+    if (this.globePose !== null) return null;
+    const zoom = this.screenZoom() / displayDpr();
+    const token = this.structurePass.at(x, y, zoom);
+    if (token !== null || this.altView) return token;
+    const thing = this.standingAt(x, y);
+    return thing !== null && thing.site >= 0 && thing.what !== "wild"
+      ? thing.site
+      : null;
+  }
+
+  /** The animal drawn there, or at most `within` tiles away. */
+  beastAt(x: number, y: number, within: number): Sighting | null {
+    return this.beastsPass.at(x, y, within);
   }
 
   /** What a war has left on a tile; null when none of it is drawn. */
