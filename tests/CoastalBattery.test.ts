@@ -3,7 +3,14 @@ import {
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
-import { COASTAL_WALL_LANDING_LOSS } from "@sovnation/engine-lib/game/CoastalBattery";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import {
+  COASTAL_BATTERY_BOAT_LOSS,
+  COASTAL_BATTERY_DAMAGE,
+  COASTAL_BATTERY_RELOAD_TICKS,
+  COASTAL_STRIP_WIDTH,
+  COASTAL_WALL_LANDING_LOSS,
+} from "@sovnation/engine-lib/game/CoastalBattery";
 import { CoastalBatteryExecution } from "@sovnation/engine/execution/CoastalBatteryExecution";
 import { TransportShipExecution } from "@sovnation/engine/execution/TransportShipExecution";
 import { Game, Player, Unit } from "@sovnation/engine/game/Game";
@@ -26,8 +33,8 @@ function own(p: Player, y0: number, y1: number) {
   }
 }
 
-function battery(): Unit {
-  const b = me.buildUnit(UnitType.CoastalBattery, game.ref(7, 4), {});
+function battery(y = 4): Unit {
+  const b = me.buildUnit(UnitType.CoastalBattery, game.ref(7, y), {});
   game.addExecution(new CoastalBatteryExecution(b));
   return b;
 }
@@ -61,21 +68,38 @@ describe("coastal battery", () => {
     expect(me.canBuild(UnitType.CoastalBattery, game.ref(15, 4))).toBe(false);
   });
 
-  test("shells an enemy warship in its zone", () => {
-    battery();
-    const warship = them.buildUnit(UnitType.Warship, game.ref(12, 6), {
-      patrolTile: game.ref(12, 6),
+  /** A ship of theirs lying off my coast, `off` tiles from the shore. */
+  const shipOff = (off: number, type: UnitType = UnitType.Warship) =>
+    them.buildUnit(type as UnitType.Warship, game.ref(7 + off, 4), {
+      patrolTile: game.ref(7 + off, 4),
     });
-    const full = warship.health();
-    executeTicks(game, 40);
-    expect(warship.health()).toBeLessThan(full);
+
+  test("shells what comes close to its coast, and nothing further out", () => {
+    battery();
+    const close = shipOff(COASTAL_STRIP_WIDTH);
+    const clear = shipOff(COASTAL_STRIP_WIDTH + 1);
+    const carrier = shipOff(COASTAL_STRIP_WIDTH + 2, UnitType.AircraftCarrier);
+    const hull = carrier.health();
+    executeTicks(game, 60);
+    expect(close.health()).toBeLessThan(close.maxHealth());
+    expect(clear.health()).toBe(clear.maxHealth());
+    expect(carrier.health()).toBe(hull);
+  });
+
+  test("a whole line of batteries hits a ship no harder than one", () => {
+    for (const y of [2, 3, 4, 5, 6]) battery(y);
+    const ship = shipOff(2);
+    const reloads = 3;
+    executeTicks(game, reloads * COASTAL_BATTERY_RELOAD_TICKS);
+    const hits = (ship.maxHealth() - ship.health()) / COASTAL_BATTERY_DAMAGE;
+    expect(hits).toBe(reloads);
+    // It has had the time to feel it and leave.
+    expect(ship.isActive()).toBe(true);
   });
 
   test("ignores a submerged submarine", () => {
     battery();
-    const sub = them.buildUnit(UnitType.Submarine, game.ref(12, 6), {
-      patrolTile: game.ref(12, 6),
-    });
+    const sub = shipOff(3, UnitType.Submarine);
     sub.setTargetable(false);
     executeTicks(game, 40);
     expect(sub.health()).toBe(
@@ -83,10 +107,38 @@ describe("coastal battery", () => {
     );
   });
 
+  test("a boat it hits bleeds and sails on, down to its last men", () => {
+    battery();
+    const boat = them.buildUnit(UnitType.TransportShip, game.ref(10, 4), {
+      troops: 1000,
+    });
+    let told = 0;
+    let shells = 0;
+    let before = boat.troops();
+    for (let i = 0; i < 4 * COASTAL_BATTERY_RELOAD_TICKS; i++) {
+      const updates = game.executeNextTick();
+      told += (updates[GameUpdateType.DisplayEvent] ?? []).filter(
+        (e) => e.message === "events_display.boat_shelled",
+      ).length;
+      if (boat.troops() === before) continue;
+      shells++;
+      expect(boat.troops()).toBe(
+        Math.floor(before * (1 - COASTAL_BATTERY_BOAT_LOSS)),
+      );
+      before = boat.troops();
+    }
+    expect(shells).toBeGreaterThanOrEqual(3);
+    expect(told).toBe(shells);
+    expect(boat.isActive()).toBe(true);
+    // One man left has no crew to lose.
+    boat.setTroops(1);
+    executeTicks(game, 2 * COASTAL_BATTERY_RELOAD_TICKS);
+    expect(boat.isActive()).toBe(false);
+  });
+
   test("its wall bleeds a landing on the coast it covers", () => {
     battery();
     them.addTroops(100_000);
-    const before = me.troops();
     game.addExecution(new TransportShipExecution(them, game.ref(7, 2), 10_000));
     let landed: number | null = null;
     for (let i = 0; i < 200 && landed === null; i++) {
@@ -94,12 +146,11 @@ describe("coastal battery", () => {
       const attack = them.outgoingAttacks()[0];
       if (attack !== undefined) landed = attack.troops();
     }
-    expect(before).toBeGreaterThan(0);
-    // The battery may also sink the boat on the way: then nothing lands.
-    if (landed !== null) {
-      expect(landed).toBeLessThanOrEqual(
-        10_000 * (1 - COASTAL_WALL_LANDING_LOSS),
-      );
-    }
+    // Dear, but not hopeless: what the wall leaves gets ashore.
+    expect(landed).not.toBeNull();
+    expect(landed!).toBeLessThanOrEqual(
+      10_000 * (1 - COASTAL_WALL_LANDING_LOSS),
+    );
+    expect(landed!).toBeGreaterThan(1000);
   });
 });

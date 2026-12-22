@@ -127,7 +127,7 @@ export class StrikeAimController implements Controller {
     const zones: Zone[] = [];
     const reach = this.reach(me, order);
     if (reach.length > 0) {
-      zones.push({ circles: reach, color: REACH, fill: 0.05, line: 0.75 });
+      zones.push({ circles: reach, color: REACH, fill: 0.03, line: 0.4 });
     }
     const spread = this.spread(order);
     if (tile !== null && spread > 0) {

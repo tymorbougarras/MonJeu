@@ -7,7 +7,6 @@ import { BattleNameController } from "../controllers/BattleNameController";
 import { BridgeSoundController } from "../controllers/BridgeSoundController";
 import { BuildPreviewController } from "../controllers/BuildPreviewController";
 import { BurningGroundController } from "../controllers/BurningGroundController";
-import { CarrierTagsController } from "../controllers/CarrierTagsController";
 import { FrontHoverController } from "../controllers/FrontHoverController";
 import { FrontSoundController } from "../controllers/FrontSoundController";
 import { GlobeSoundController } from "../controllers/GlobeSoundController";
@@ -19,6 +18,7 @@ import { ReachController } from "../controllers/ReachController";
 import { SoundEffectController } from "../controllers/SoundEffectController";
 import { StrikeAimController } from "../controllers/StrikeAimController";
 import { StructureHighlightController } from "../controllers/StructureHighlightController";
+import { ThunderController } from "../controllers/ThunderController";
 import { ViewModeController } from "../controllers/ViewModeController";
 import { WarshipSelectionController } from "../controllers/WarshipSelectionController";
 import { GameStartingModal } from "../GameStartingModal";
@@ -431,7 +431,6 @@ export function createRenderer(
     new HoverHighlightController(game, eventBus, transformHandler, view),
     new FrontHoverController(game, eventBus, transformHandler, view, uiState),
     new StrikeAimController(game, eventBus, transformHandler, view, uiState),
-    new CarrierTagsController(game, eventBus, transformHandler),
     new BattleNameController(game, eventBus, transformHandler, view),
     new ReachController(game, eventBus, transformHandler, view, uiState),
     new LiveStatsController(game, eventBus),
@@ -444,7 +443,8 @@ export function createRenderer(
     new FrontSoundController(game, eventBus, ear),
     new BurningGroundController(game, eventBus, ear),
     new BridgeSoundController(game, eventBus, ear),
-    new AmbienceController(game, ear),
+    new AmbienceController(game, ear, view),
+    new ThunderController(view, ear),
     new GlobeSoundController(eventBus, transformHandler),
     ...(mapLayerController ? [mapLayerController] : []),
     eventsDisplay,

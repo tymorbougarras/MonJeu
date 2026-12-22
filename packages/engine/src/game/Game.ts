@@ -664,6 +664,11 @@ export interface Game extends GameLike {
   setTileOwnerListener(
     fn: ((tile: TileRef, prev: number, next: number) => void) | null,
   ): void;
+  /**
+   * SovNation coastal batteries: the shore tiles that changed hands since the
+   * last call, some more than once. A restored game starts from none.
+   */
+  takeTurnedShore(): readonly TileRef[];
   hasPlayer(id: PlayerID): boolean;
   addPlayer(playerInfo: PlayerInfo): Player;
   terraNullius(): TerraNullius;

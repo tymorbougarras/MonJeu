@@ -1,12 +1,13 @@
 import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import { TerrainType } from "@sovnation/engine-api/game/GameTypes";
 import { GameMapType } from "@sovnation/engine-api/game/Maps.gen";
+import { Ground } from "./Seasons";
 
 /**
- * SovNation climate: on the Earth map, land beyond the polar circles is
- * frozen. Frozen land, like mountains, is slow and costly to cross and to
- * conquer, which makes planes the way over it (and stops Antarctica from
- * being free real estate).
+ * SovNation climate: what the ground does to armies on the Earth map. Which
+ * ground lies where follows the seasons (Seasons.ts); in a game without any,
+ * the land beyond the polar circles is frozen all year. No farm stands there
+ * either way.
  *
  * The Earth map (World 4000) is an equirectangular projection covering
  * 90°N..90°S, so a tile's latitude follows from its row.
@@ -56,25 +57,37 @@ export function isFarmland(
 }
 
 /**
- * How many plains tiles of marching one tile of this land is worth (armies
- * march at ARMY_TILES_PER_TICK over plains).
+ * How many plains tiles of marching one tile of this land is worth, by its
+ * relief alone (armies march at ARMY_TILES_PER_TICK over plains).
  */
-export function marchCost(map: GameMap, tile: TileRef, polar: boolean): number {
-  let cost: number;
+export function marchCost(map: GameMap, tile: TileRef): number {
   switch (map.terrainType(tile)) {
     case TerrainType.Highland:
-      cost = 1.6;
-      break;
+      return 1.6;
     case TerrainType.Mountain:
-      cost = 3.5;
-      break;
+      return 3.5;
     default:
-      cost = 1;
+      return 1;
   }
-  return isFrozenTile(map, tile, polar) ? cost * FROZEN_MARCH_MULT : cost;
 }
 
-/** Frozen land: slower marches, bloodier and slower attacks. */
-export const FROZEN_MARCH_MULT = 2.5;
-export const FROZEN_ATTACK_LOSS_MULT = 1.6;
-export const FROZEN_ATTACK_SPEED_MULT = 2.4;
+/** What a ground does to whoever fights or walks on it. */
+export interface GroundRule {
+  /** Times slower an army walks. */
+  march: number;
+  /** Times more troops an attack loses. */
+  loss: number;
+  /** Times slower an attack goes. */
+  slow: number;
+}
+
+/**
+ * Mud holds armies back, snow makes attacks bloody, and the land where it
+ * never melts does both: planes are the way over it.
+ */
+export const GROUND_RULES: Readonly<Record<Ground, GroundRule>> = {
+  [Ground.Firm]: { march: 1, loss: 1, slow: 1 },
+  [Ground.Mud]: { march: 1.8, loss: 1, slow: 1.6 },
+  [Ground.Snow]: { march: 1.4, loss: 1.4, slow: 1.6 },
+  [Ground.Polar]: { march: 1.6, loss: 1.6, slow: 2.4 },
+};

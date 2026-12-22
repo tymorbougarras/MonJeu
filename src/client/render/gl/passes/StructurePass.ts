@@ -3,9 +3,9 @@
  * colour, with a silhouette and a size of its own for each kind, and an icon
  * sampled from a pre-built atlas (generate-sprite-atlases.mjs).
  *
- * From afar only the silhouettes show, small; then the whole token; up close
- * it draws back to a pin at the foot of the building, whose picture
- * (PlacesPass) says the rest.
+ * From afar it is a pip, up close a pin at the foot of the building, whose
+ * picture (PlacesPass) says the rest; and it only shows where there is room
+ * for it (TokenRoom.ts): a late game has over a thousand buildings.
  *
  * One instanced draw call per frame.
  *
@@ -31,6 +31,7 @@ import {
   WEIGHTS,
   withToken,
 } from "./StructureTokens";
+import { roomOf, ROOMY } from "./TokenRoom";
 
 import type { Config } from "@sovnation/engine-lib/configuration/Config";
 import { assetUrl } from "@sovnation/shared/AssetUrls";
@@ -43,9 +44,9 @@ const iconAtlasUrl = assetUrl("atlases/icon-atlas.png");
 // Constants
 // ---------------------------------------------------------------------------
 
-// Per-instance: x, y, ownerID, state, atlasIdx, markedForDeletion, level.
+// Per-instance: x, y, ownerID, state, atlasIdx, markedForDeletion, level, room.
 // State: a kind of ring and how much of it is lit (StructureRings.ts).
-const FLOATS_PER_INSTANCE = 7;
+const FLOATS_PER_INSTANCE = 8;
 const BYTES_PER_INSTANCE = FLOATS_PER_INSTANCE * 4;
 /** Ticks between two looks at a building whose ring is still. */
 const LOOKS_EVERY = 3;
@@ -60,7 +61,6 @@ export class StructurePass {
   private program: WebGLProgram;
   private localPlayerID = 0;
 
-  private uLocalPlayerID: WebGLUniformLocation;
   private uCamera: WebGLUniformLocation;
   private sendToken: ReturnType<typeof tokenUniforms>;
   private uWorldZoom: WebGLUniformLocation;
@@ -77,7 +77,6 @@ export class StructurePass {
   private uIconColor: WebGLUniformLocation;
   private uIconDarken: WebGLUniformLocation;
   private uTime: WebGLUniformLocation;
-  private uHoverOwner: WebGLUniformLocation;
   // Anchored at construction so the uniform stays small (float32 precision).
   private readonly startTime = performance.now();
   /** smallID of the hovered territory's owner (0 = none) — gates the effect. */
@@ -127,7 +126,10 @@ export class StructurePass {
     // Compile shaders
     this.program = createProgram(
       gl,
-      shaderSrc(withToken(structureVertSrc), { ATLAS_COLS }),
+      shaderSrc(withToken(structureVertSrc), {
+        ATLAS_COLS,
+        OUTAGE: Ring.Outage,
+      }),
       shaderSrc(structureFragSrc, {
         PALETTE_SIZE: getPaletteSize(),
         ATLAS_COLS,
@@ -136,10 +138,6 @@ export class StructurePass {
       }),
       "StructurePass",
     );
-    this.uLocalPlayerID = gl.getUniformLocation(
-      this.program,
-      "uLocalPlayerID",
-    )!;
     this.uCamera = gl.getUniformLocation(this.program, "uCamera")!;
     this.sendToken = tokenUniforms(gl, this.program);
     this.uWorldZoom = gl.getUniformLocation(this.program, "uWorldZoom")!;
@@ -165,7 +163,6 @@ export class StructurePass {
     this.uIconColor = gl.getUniformLocation(this.program, "uIconColor")!;
     this.uIconDarken = gl.getUniformLocation(this.program, "uIconDarken")!;
     this.uTime = gl.getUniformLocation(this.program, "uTime")!;
-    this.uHoverOwner = gl.getUniformLocation(this.program, "uHoverOwner")!;
 
     // Texture unit bindings + ghost defaults
     gl.useProgram(this.program);
@@ -236,9 +233,9 @@ export class StructurePass {
     gl.vertexAttribPointer(1, 4, gl.FLOAT, false, BYTES_PER_INSTANCE, 0);
     gl.vertexAttribDivisor(1, 1);
 
-    // Attribute 2: per-instance vec3 (atlasIdx, markedForDeletion, level)
+    // Attribute 2: per-instance vec4 (atlasIdx, markedForDeletion, level, room)
     gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(2, 3, gl.FLOAT, false, BYTES_PER_INSTANCE, 16);
+    gl.vertexAttribPointer(2, 4, gl.FLOAT, false, BYTES_PER_INSTANCE, 16);
     gl.vertexAttribDivisor(2, 1);
 
     gl.bindVertexArray(null);
@@ -265,12 +262,13 @@ export class StructurePass {
     this.localPlayerID = smallID;
   }
 
-  /** Hovered territory's owner (0 = none) — shows that player's structures effect. */
   /** Whether the player has a building in hand (SovNation, see worldZoom). */
   setPlacing(placing: boolean): void {
     this.placing = placing;
   }
 
+  /** Hovered territory's owner (0 = none): its buildings all show, with
+   *  that player's structures effect. */
   setHighlightOwner(ownerID: number): void {
     this.hoverOwner = ownerID;
   }
@@ -311,7 +309,45 @@ export class StructurePass {
     }
 
     this.instanceCount = count;
+    this.makeRoom(units);
     this.send(0, count - 1);
+  }
+
+  /** Room of each building by its id, and what it was worked out from. */
+  private rooms = new Map<number, number>();
+  private roomsOf = "";
+
+  /** How far a building is from the nearest that matters more, tiles. */
+  roomOf(id: number): number {
+    return this.rooms.get(id) ?? 0;
+  }
+
+  private makeRoom(units: ReadonlyMap<number, UnitState>): void {
+    const { ids, instanceCount: count, localPlayerID: mine } = this;
+    const d = this.instanceBuf.float32;
+    // Most updates change a ring or a reload, not what stands where.
+    let sum = mine;
+    for (let slot = 0; slot < count; slot++) {
+      const off = slot * FLOATS_PER_INSTANCE;
+      const own = d[off + 2] === mine ? 7 : 3;
+      sum = (Math.imul(sum, 31) + ids[slot] * own + d[off + 6]) | 0;
+    }
+    const key = `${count}:${sum}`;
+    if (key !== this.roomsOf) {
+      this.roomsOf = key;
+      // Mine first, then by kind and by size.
+      const order = Array.from({ length: count }, (_, slot) => {
+        const off = slot * FLOATS_PER_INSTANCE;
+        const own = d[off + 2] === mine && mine !== 0 ? 1e6 : 0;
+        const rank = own + WEIGHTS[d[off + 4]] * 1000 + d[off + 6];
+        return { x: d[off], y: d[off + 1], id: ids[slot], rank };
+      }).sort((a, b) => b.rank - a.rank || a.id - b.id);
+      this.rooms.clear();
+      roomOf(order).forEach((room, i) => this.rooms.set(order[i].id, room));
+    }
+    for (let slot = 0; slot < count; slot++) {
+      d[slot * FLOATS_PER_INSTANCE + 7] = this.roomOf(ids[slot]);
+    }
   }
 
   /**
@@ -417,15 +453,14 @@ export class StructurePass {
 
     const ss = this.settings.structure;
     gl.uniformMatrix3fv(this.uCamera, false, cameraMatrix);
-    gl.uniform1f(this.uLocalPlayerID, this.localPlayerID);
-    this.sendToken(ss, zoom);
-    // Every building while aiming or picking a type, for a spectator, and
-    // for whoever turned the dots off.
-    const all =
-      this.placing ||
-      this.highlightMask !== 0 ||
-      this.localPlayerID === 0 ||
-      ss.dotsZoomThreshold === 0;
+    // Every building while aiming or picking a type.
+    const every = this.placing || this.highlightMask !== 0;
+    this.sendToken(ss, {
+      ...{ zoom, every },
+      ...{ mine: this.localPlayerID, hovered: this.hoverOwner },
+    });
+    // A spectator has none to look at but the others'.
+    const all = every || this.localPlayerID === 0 || !ss.crowdControl;
     gl.uniform1f(this.uWorldZoom, all ? 0 : ss.worldZoom);
     const fills = STRUCTURE_ORDER.map(
       (type) => (ss.shapes[type] ?? ss.shapes.Resource).iconFill,
@@ -446,7 +481,6 @@ export class StructurePass {
     gl.uniform1f(this.uIconDarken, ss.iconDarken);
     // Seconds; drives the structures-effect gradient scroll / transition cycle.
     gl.uniform1f(this.uTime, (performance.now() - this.startTime) / 1000);
-    gl.uniform1f(this.uHoverOwner, this.hoverOwner);
 
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.paletteTex);
@@ -479,7 +513,7 @@ export class StructurePass {
       // Temporarily rebind instance attrs to ghost buffer
       gl.bindBuffer(gl.ARRAY_BUFFER, this.ghostInstanceBuf);
       gl.vertexAttribPointer(1, 4, gl.FLOAT, false, BYTES_PER_INSTANCE, 0);
-      gl.vertexAttribPointer(2, 3, gl.FLOAT, false, BYTES_PER_INSTANCE, 16);
+      gl.vertexAttribPointer(2, 4, gl.FLOAT, false, BYTES_PER_INSTANCE, 16);
 
       // -- Green highlight on existing structure being upgraded --
       if (g.canUpgrade && g.upgradeTargetTile !== null) {
@@ -492,6 +526,7 @@ export class StructurePass {
         this.ghostBuf[4] = atlasIdx;
         this.ghostBuf[5] = 0;
         this.ghostBuf[6] = 1;
+        this.ghostBuf[7] = ROOMY;
         gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.ghostBuf);
 
         gl.uniform1f(this.uGhostAlpha, 0.6);
@@ -507,6 +542,7 @@ export class StructurePass {
       this.ghostBuf[4] = atlasIdx;
       this.ghostBuf[5] = 0;
       this.ghostBuf[6] = 1;
+      this.ghostBuf[7] = ROOMY;
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.ghostBuf);
 
       gl.uniform1f(this.uGhostAlpha, 0.5);
@@ -522,7 +558,7 @@ export class StructurePass {
       // Restore instance attrs to main buffer
       gl.bindBuffer(gl.ARRAY_BUFFER, this.instanceBuf.buffer);
       gl.vertexAttribPointer(1, 4, gl.FLOAT, false, BYTES_PER_INSTANCE, 0);
-      gl.vertexAttribPointer(2, 3, gl.FLOAT, false, BYTES_PER_INSTANCE, 16);
+      gl.vertexAttribPointer(2, 4, gl.FLOAT, false, BYTES_PER_INSTANCE, 16);
     }
   }
 

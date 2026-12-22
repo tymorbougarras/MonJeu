@@ -13,7 +13,7 @@ uniform sampler2D uEffect;        // RGBA32F — shared effect palette, keyed by
 uniform float uTime;              // seconds, for animated effect styles
 uniform float uHoverOwner;        // smallID of the hovered territory's owner
                                   //   (0 = none) — gates the structures effect
-uniform float uDotsThreshold;
+uniform float uDpr;
 uniform float uGhostAlpha;       // 1.0 = normal, <1.0 = ghost transparency
 uniform vec3  uOutlineColor;     // ghost outline color (vec3(0) = no outline)
 uniform int   uAltView;
@@ -33,10 +33,10 @@ flat in float vOwnerID;
 flat in float vState;             // a kind of ring + how much of it is lit
                                   //   (StructureRings.ts)
 flat in float vMarkedForDeletion;
-flat in float vZoom;
 flat in float vAtlasIdx;
 flat in float vSize;
 flat in float vPinned;
+flat in float vPresence;         // its opacity, less for another country's
 
 out vec4 fragColor;
 
@@ -267,9 +267,10 @@ void main() {
   bgColor.rgb *= 1.0 + (1.0 - onRim) * (-vLocalPos.y) * 0.32;
 
   // Sample icon from atlas (white on transparent)
-  // Only show icon detail when zoomed in enough
+  // Only on a token large enough for it to be read
   float iconAlpha = 0.0;
-  if (vZoom > uDotsThreshold) {
+  float legible = smoothstep(9.0, 12.5, vSize / uDpr);
+  if (legible > 0.0) {
     // Clamp UV to this atlas column to prevent bleeding into neighbours
     // when uIconFill shrinks the icon (expanding UV range beyond column).
     float colStart = vAtlasIdx / float(ATLAS_COLS);
@@ -280,7 +281,7 @@ void main() {
     float inBounds = step(colStart, vAtlasUV.x) * step(vAtlasUV.x, colEnd)
                    * step(0.0, vAtlasUV.y) * step(vAtlasUV.y, 1.0);
     // Clip to fill area so icon doesn't bleed into the border ring.
-    iconAlpha = iconSample.a * borderMask * inBounds;
+    iconAlpha = iconSample.a * borderMask * inBounds * legible;
   }
 
   // Composite: tinted icon over player-colored shape.
@@ -385,5 +386,5 @@ void main() {
   float outA = faceA + underA * (1.0 - faceA);
   if (outA <= 0.002) discard;
   vec3 outRGB = (finalRGB * faceA + underRGB * underA * (1.0 - faceA)) / outA;
-  fragColor = vec4(outRGB, outA);
+  fragColor = vec4(outRGB, outA * vPresence);
 }

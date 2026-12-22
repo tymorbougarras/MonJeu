@@ -11,7 +11,6 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { renderTroops } from "@sovnation/engine-lib/Format";
-import { isFrozenTile } from "@sovnation/engine-lib/game/Climate";
 import {
   frontSegment,
   nearestSharedBorderTile,
@@ -778,7 +777,7 @@ export class AttackExecution implements Execution {
                 defender.isDisconnected() && this._owner.isOnSameTeam(defender),
             },
       defenderHasDefensePost,
-      frozen: isFrozenTile(this.map, tile, this.mg.config().polarClimate()),
+      ground: this.mg.config().groundAt(this.map, tile, this.mg.ticks()),
       falloutRatio: this.mg.hasFallout(tile)
         ? this.mg.numTilesWithFallout() / this.mg.numLandTiles()
         : null,

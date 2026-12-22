@@ -50,6 +50,7 @@ import type { AttackTroopLabel, MapTitle } from "./passes/WorldTextPass";
 import type { Zone } from "./passes/ZonePass";
 import { type GpuInfo, GPURenderer } from "./Renderer";
 import type { RenderSettings } from "./RenderSettings";
+import type { SkyInView, Strike } from "./sky/Weather";
 import { setRenderScale } from "./utils/Dpr";
 
 /** A context loss and what came of it, for telemetry. */
@@ -172,6 +173,7 @@ export class MapRenderer {
     this.renderer.setPolarClimate(this.polar);
     this.renderer.setWonders(this.wonders);
     this.renderer.setMemorials(this.memorials);
+    this.renderer.onLightning(this.thunder);
     this.renderer.setSeeAll(this.seeAll);
     if (this.armyTint !== null) this.renderer.setArmyTint(this.armyTint);
 
@@ -551,6 +553,25 @@ export class MapRenderer {
   setWonders(wonders: readonly WonderVisual[]): void {
     this.wonders = wonders;
     this.renderer?.setWonders(wonders);
+  }
+
+  /**
+   * SovNation: the rain, the snow and the storm on the screen now, each 0..1;
+   * null when no sky is drawn (the globe, a small PC, reduced motion).
+   */
+  skyInView(): SkyInView | null {
+    return this.renderer?.skyInView() ?? null;
+  }
+
+  private readonly lightning = new Set<(strike: Strike) => void>();
+  private readonly thunder = (strike: Strike) => {
+    for (const listener of this.lightning) listener(strike);
+  };
+
+  /** Told of each flash as it is drawn. Gives back what stops it. */
+  onLightning(listener: (strike: Strike) => void): () => void {
+    this.lightning.add(listener);
+    return () => this.lightning.delete(listener);
   }
 
   // ---- Nuke UI ----
