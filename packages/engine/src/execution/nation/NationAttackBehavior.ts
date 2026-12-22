@@ -41,6 +41,7 @@ import { isGreatPower } from "./GreatPowers";
 import { NationEmojiBehavior } from "./NationEmojiBehavior";
 import { NationStance, preyBoldness } from "./NationStance";
 import {
+  borderBoundingBox,
   findJuiciestTarget,
   findRunawayLeader,
   startsInTeamSpawnArea,
@@ -1900,6 +1901,21 @@ export class NationAttackBehavior extends AiAttackBehavior {
     if (dst === null) return false;
     const component = this.game.getWaterComponent(dst);
     if (component === null) return false;
+    // Only the ships near enough to our land or the landing can block a route
+    const { min, max } = borderBoundingBox(this.game, this.player);
+    const range = this.dangerRange();
+    const dx = this.game.x(dst);
+    const dy = this.game.y(dst);
+    const near = warships.filter((w) => {
+      const x = this.game.x(w.tile());
+      const y = this.game.y(w.tile());
+      return (
+        x >= Math.min(min.x, dx) - range &&
+        x <= Math.max(max.x, dx) + range &&
+        y >= Math.min(min.y, dy) - range &&
+        y <= Math.max(max.y, dy) + range
+      );
+    });
     // The shores closestShoreByWater launches from
     for (const t of this.player.borderTiles()) {
       if (
@@ -1910,7 +1926,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
         continue;
       }
       const direct = this.game.manhattanDist(t, dst);
-      if (this.blockerOn([t, dst], direct, false, warships) === null) {
+      if (this.blockerOn([t, dst], direct, false, near) === null) {
         return false;
       }
     }

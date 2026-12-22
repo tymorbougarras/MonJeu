@@ -540,13 +540,13 @@ export class Config {
   }
 
   private troopCap(player: PlayerLike, withCities: boolean): number {
-    const cityTroops = withCities
-      ? player
-          .units(UnitType.City)
-          .filter((u) => !u.isUnderConstruction())
-          .map((city) => city.level())
-          .reduce((a, b) => a + b, 0) * this.cityTroopIncrease()
-      : 0;
+    let cityLevels = 0;
+    if (withCities) {
+      for (const city of player.units(UnitType.City)) {
+        if (!city.isUnderConstruction()) cityLevels += city.level();
+      }
+    }
+    const cityTroops = cityLevels * this.cityTroopIncrease();
     const maxTroops =
       player.type() === PlayerType.Human && this.hasInfiniteTroopsFor(player)
         ? 1_000_000_000
