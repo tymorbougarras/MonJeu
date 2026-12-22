@@ -4209,6 +4209,7 @@
       "saturation": "Several atom bombs land together, to get past the launchers."
     },
     "landing": {
+      "ashore": "The boats reach the beach",
       "at": "Landing in {name}",
       "boats": "The boats land in {seconds} s",
       "hold": "Beach held, fresh soldiers in {seconds} s",
