@@ -83,6 +83,35 @@ def trefoil(cx, cy, r_in, r_out, fill):
     return "".join(out)
 
 
+# A flying wing seen from above, nose up: no other plane has its shape.
+WING = [
+    (24, 2), (47, 19), (45, 24), (36.5, 19.5), (31, 24.5), (24, 19.5),
+    (17, 24.5), (11.5, 19.5), (3, 24), (1, 19),
+]
+
+
+def falling(cx, tip, h, w, turn=0, fill=W):
+    """A missile pointing down, its nose at `tip`."""
+    return (
+        f'<g transform="rotate({180 + turn} {cx} {tip})">'
+        + missile(cx, tip, h, w, fill)
+        + "</g>"
+    )
+
+
+def parachute(cx, top, w):
+    """A canopy and what hangs under it."""
+    x0, x1, y = cx - w / 2, cx + w / 2, top + w * 0.52
+    return (
+        path(
+            f"M{x0} {y} C{x0} {top - w * 0.17:.1f} {x1} {top - w * 0.17:.1f} {x1} {y} "
+            f"Q{cx + w * 0.25} {y - w * 0.12:.1f} {cx} {y} Q{cx - w * 0.25} {y - w * 0.12:.1f} {x0} {y} Z"
+        )
+        + f'<path d="M{x0 + 0.8} {y} L{cx} {y + w * 0.55:.1f} L{x1 - 0.8} {y}" {sw(1.7)}/>'
+        + rr(cx - w * 0.15, y + w * 0.45, w * 0.3, w * 0.3, 1.2)
+    )
+
+
 def missile(cx, top, h, w, fill=W):
     """A missile pointing up: nose, body and two fins."""
     return (
@@ -180,6 +209,38 @@ ICONS: dict[str, str] = {
         path("M6 20 C6 9 14 4 24 4 C34 4 42 9 42 20 C38 17 34 17 30 20 C27 17 21 17 18 20 C14 17 10 17 6 20 Z")
         + f'<path d="M7 21 L21 34 M41 21 L27 34 M18 20 L22 34 M30 20 L26 34" {sw(1.8)}/>'
         + rr(18, 33, 12, 12, 2) + rr(18, 37.5, 12, 1.8, 0.6, K)
+    ),
+    "bomber": (
+        poly(WING)
+        + path("M24 5.5 L27 9 V13 H21 V9 Z", K)
+        + falling(24, 47, 15, 5.6)
+        + falling(11.5, 41, 12, 4.4) + falling(36.5, 41, 12, 4.4)
+    ),
+    # ---- coordinated attacks (the Operations board) ------------------------
+    # A submarine under three missiles on their way up.
+    "salvo": (
+        rr(3, 33, 38, 11, 5.5) + rr(16, 27, 10, 9, 2.4)
+        + poly([(40, 35), (46, 30), (46, 47), (40, 42)])
+        + "".join(circ(x, 38.5, 1.4, K) for x in (10, 17, 31))
+        + missile(8, 9, 15, 5) + missile(21, 1, 20, 5.6) + missile(35, 9, 15, 5)
+    ),
+    # Bombs that fall together.
+    "saturation": (
+        falling(24, 34, 30, 8.4)
+        + falling(8.5, 30, 22, 6.4) + falling(39.5, 30, 22, 6.4)
+        + f'<path d="M4 41 C12 36.6 36 36.6 44 41" {sw(3.2)}/>'
+        + f'<path d="M14 46 C19 44 29 44 34 46" {sw(2.6)}/>'
+    ),
+    # A flag planted on the beach, the sea at its foot.
+    "landing": (
+        rr(24, 3, 3.2, 26, 1.4) + poly([(27, 4), (43, 9.5), (27, 15)])
+        + path("M8 33 C14 25 37 25 43 33 Z")
+        + f'<path d="M4 38.5 Q9 34.5 14 38.5 T24 38.5 T34 38.5 T44 38.5" {sw(3)}/>'
+        + f'<path d="M9 45 Q14 41 19 45 T29 45 T39 45" {sw(3)}/>'
+    ),
+    # Several drops at once.
+    "assault": (
+        parachute(24, 3, 24) + parachute(10, 20, 17) + parachute(38, 20, 17)
     ),
     # A fleet sent somewhere: two hulls under an arrow to the target.
     "fleet-order": (

@@ -164,6 +164,23 @@ describe("Attack", () => {
     expect(boat_troops).toBeLessThan(defender.troops());
     expect(defender.troops()).toBeLessThan(player_start_troops);
   });
+
+  test("a boat whose beach became ours on the way lands whole", () => {
+    const start = defender.troops();
+    const told = vi.spyOn(game, "displayMessage");
+    const dst = game.ref(15, 8);
+    sendBoat(dst, Math.floor(start * 0.5));
+    game.executeNextTick();
+    const ship = defender.units(UnitType.TransportShip)[0];
+    defender.conquer(ship.targetTile()!);
+    for (let i = 0; i < 100 && ship.isActive(); i++) game.executeNextTick();
+
+    expect(ship.isActive()).toBe(false);
+    expect(defender.troops()).toBeGreaterThanOrEqual(start);
+    expect(told.mock.calls.map((c) => c[0])).not.toContain(
+      "events_display.attack_cancelled_retreat",
+    );
+  });
 });
 
 let playerA: Player;

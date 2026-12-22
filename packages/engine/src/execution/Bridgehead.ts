@@ -28,6 +28,10 @@ export interface Bridgehead {
 /** How long a bridgehead stands whatever surrounds it (60 s). */
 export const BRIDGEHEAD_TICKS = 600;
 
+/** Boats or planes of one attack come down this close in space and time. */
+const SAME_ATTACK_TILES = 60;
+const SAME_ATTACK_TICKS = 150;
+
 /** Land this close (tiles) to the drop point belongs to the bridgehead. */
 export const BRIDGEHEAD_REACH = 8;
 
@@ -48,13 +52,23 @@ export function openBridgehead(game: Game, owner: Player, tile: TileRef): void {
     near.since = now;
     return;
   }
+  // One attack opens several side by side: its owner is told once.
+  const told = owner.bridgeheads.some(
+    (b) =>
+      now - b.since < SAME_ATTACK_TICKS &&
+      game.euclideanDistSquared(b.tile, tile) <= SAME_ATTACK_TILES ** 2,
+  );
   owner.bridgeheads.push({ tile, since: now, heldAt: now });
+  if (told) return;
   game.displayMessage(
     "events_display.bridgehead_opened",
     MessageType.CAPTURED_ENEMY_UNIT,
     owner.id(),
     undefined,
     { seconds: BRIDGEHEAD_TICKS / 10 },
+    undefined,
+    undefined,
+    tile,
   );
 }
 
@@ -72,7 +86,7 @@ export function seizeZone(
   radius: number,
   hold: number,
 ): void {
-  owner.conquer(dst);
+  if (game.owner(dst) !== owner) owner.conquer(dst);
   const zone: TileRef[] = [dst];
   const x0 = game.x(dst);
   const y0 = game.y(dst);

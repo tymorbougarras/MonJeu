@@ -198,6 +198,7 @@ describe("Nations nuking a runaway leader", () => {
     const spend = vi.fn();
     const behavior = nukeBehavior(game, nation, {
       nukeFund: () => kept,
+      keptFromBombs: () => kept,
       spendNukeFund: spend,
     });
 
@@ -229,6 +230,7 @@ describe("Nations nuking a runaway leader", () => {
     const spend = vi.fn();
     const behavior = nukeBehavior(game, nation, {
       nukeFund: () => HYDRO_PRICE,
+      keptFromBombs: () => HYDRO_PRICE,
       spendNukeFund: spend,
     });
 

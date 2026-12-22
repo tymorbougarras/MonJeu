@@ -304,3 +304,6 @@ export function endgameOpensAtSeconds(
   if (type !== UnitType.AircraftCarrier) return minute * 60;
   return Math.min(minute, endgameMinute * CARRIER_WAIT_SHARE) * 60;
 }
+
+/** Most transport boats a country has at sea at once. */
+export const MAX_BOATS = 3;

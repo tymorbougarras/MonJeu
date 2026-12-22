@@ -56,10 +56,10 @@ function attacked(player: Player, troops: number) {
 
 describe("What nations save up for", () => {
   it.each([
-    [Difficulty.Easy, 200_000n],
-    [Difficulty.Medium, 300_000n],
-    [Difficulty.Hard, 350_000n],
-    [Difficulty.Impossible, 400_000n],
+    [Difficulty.Easy, 400_000n],
+    [Difficulty.Medium, 400_000n],
+    [Difficulty.Hard, 500_000n],
+    [Difficulty.Impossible, 600_000n],
   ])(
     "%s sets %i of each million aside for its goal",
     async (difficulty, share) => {
@@ -75,16 +75,38 @@ describe("What nations save up for", () => {
   );
 
   it("stops at the price, and thinks of the next goal once it is bought", async () => {
-    const { nation, savings } = await start(Difficulty.Medium, [carrier]);
+    const { game, nation, savings } = await start(Difficulty.Medium, [carrier]);
     nation.addGold(50_000_000n);
     savings.update(0n, false);
     expect(savings.nukeFund()).toBe(carrier.price);
 
     savings.spend(UnitType.City);
-    expect(savings.goal()).toBe(UnitType.AircraftCarrier);
+    expect(savings.waitsFor(UnitType.City)).toBe(false);
     savings.spend(UnitType.AircraftCarrier);
+    expect(savings.waitsFor(UnitType.AircraftCarrier)).toBe(true);
+    nation.buildUnit(UnitType.AircraftCarrier, game.ref(10, 10), {
+      patrolTile: game.ref(10, 10),
+    });
+    expect(savings.waitsFor(UnitType.AircraftCarrier)).toBe(false);
     expect(savings.goal()).toBeNull();
     expect(savings.nukeFund()).toBe(0n);
+  });
+
+  // The ship ordered is paid for a tick or two later: a farm bought meanwhile
+  // took its gold, the order fell through and the goal was forgotten.
+  it("keeps the gold of what it ordered until it is paid for, and tries again if it never is", async () => {
+    const { game, nation, savings } = await start(Difficulty.Medium, [carrier]);
+    nation.addGold(50_000_000n);
+    savings.update(0n, false);
+    savings.spend(UnitType.AircraftCarrier);
+    expect(savings.budget(UnitType.City)).toBe(46_000_000n);
+    savings.update(0n, false);
+    expect(savings.nukeFund()).toBe(carrier.price);
+    const now = game.ticks();
+    vi.spyOn(game, "ticks").mockReturnValue(now + 10);
+    expect(savings.waitsFor(UnitType.AircraftCarrier)).toBe(false);
+    expect(savings.goal()).toBe(UnitType.AircraftCarrier);
+    expect(savings.nukeFund()).toBe(carrier.price);
   });
 
   it("has one goal at a time, and drops one it no longer wants", async () => {
@@ -107,8 +129,9 @@ describe("What nations save up for", () => {
     expect(game.ticks()).toBeGreaterThanOrEqual(0);
   });
 
-  it("thinks again after ten minutes, bombs included once the endgame is near", async () => {
-    const { game, savings } = await start(Difficulty.Medium, [carrier]);
+  it("thinks again after ten minutes, bombs included once it has a silo", async () => {
+    const { game, nation, savings } = await start(Difficulty.Medium, [carrier]);
+    nation.buildUnit(UnitType.MissileSilo, game.ref(20, 20), {});
     const ticks = vi.spyOn(game, "ticks");
     const seen = new Set<UnitType | null>();
     for (let i = 1; i <= 30; i++) {
@@ -123,6 +146,92 @@ describe("What nations save up for", () => {
     expect(seen).toEqual(
       new Set([UnitType.AtomBomb, UnitType.AircraftCarrier]),
     );
+  });
+
+  it("saves for its first silo before any ship, once the endgame is near", async () => {
+    const { game, nation, savings } = await start(Difficulty.Impossible, [
+      carrier,
+    ]);
+    const silo = game.unitInfo(UnitType.MissileSilo).cost(game, nation);
+    for (let i = 0; i < 3; i++) {
+      nation.buildUnit(UnitType.City, game.ref(10, 10 + 15 * i), {});
+    }
+    const earned = vi.spyOn(nation, "goldEarned").mockReturnValue(0n);
+    nation.addGold(10_000_000n);
+    savings.update(0n, true);
+    // Out of its reach: it goes on with its carrier.
+    expect(savings.goal()).toBe(UnitType.AircraftCarrier);
+
+    earned.mockReturnValue(1_000_000n);
+    savings.update(0n, false);
+    expect(savings.goal()).toBe(UnitType.AircraftCarrier);
+    savings.update(0n, true);
+    expect(savings.goal()).toBe(UnitType.MissileSilo);
+    expect(savings.maySaveForBombs()).toBe(true);
+    earned.mockReturnValue(20_000_000n);
+    savings.update(0n, true);
+    // Warships and farms leave the silo's gold alone, the silo may take it all.
+    expect(savings.nukeFund()).toBe(silo);
+    expect(savings.budget(UnitType.Warship)).toBe(10_000_000n - silo);
+    expect(savings.budget(UnitType.MissileSilo)).toBe(10_000_000n);
+
+    nation.buildUnit(UnitType.MissileSilo, game.ref(40, 40), {});
+    savings.update(0n, true);
+    expect(savings.goal()).not.toBe(UnitType.MissileSilo);
+  });
+
+  it("sets a bomb's price aside, for any target", async () => {
+    const { game, nation, savings } = await start(Difficulty.Impossible, [
+      { ...carrier, weight: 0 },
+    ]);
+    nation.buildUnit(UnitType.MissileSilo, game.ref(20, 20), {});
+    vi.mocked(NavalGoals.navalGoals).mockImplementation(() => [
+      { ...submarine, weight: 0 },
+    ]);
+    nation.addGold(10_000_000n);
+    savings.update(0n, true);
+    expect(savings.goal()).toBe(UnitType.AtomBomb);
+    expect(savings.nukeFund()).toBe(
+      game.unitInfo(UnitType.AtomBomb).cost(game, nation),
+    );
+    expect(savings.keptFromBombs()).toBe(0n);
+    // A bomb for the leader leaves the others none of its fund.
+    savings.update(8_000_000n, true);
+    expect(savings.keptFromBombs()).toBe(savings.nukeFund());
+  });
+
+  it("never drops a ship a third of which is already paid for, even for its first silo", async () => {
+    const { game, nation, savings } = await start(Difficulty.Medium, [carrier]);
+    const ticks = vi.spyOn(game, "ticks");
+    nation.addGold(4_000_000n);
+    savings.update(0n, false);
+    expect(savings.nukeFund()).toBe(1_600_000n);
+    for (let i = 1; i <= 30; i++) {
+      ticks.mockReturnValue(i * 6000);
+      savings.update(0n, true);
+      expect(savings.goal()).toBe(UnitType.AircraftCarrier);
+    }
+  });
+
+  it("saves up for bombs three minutes at a time", async () => {
+    const { game, nation, savings } = await start(Difficulty.Medium, [carrier]);
+    nation.buildUnit(UnitType.MissileSilo, game.ref(10, 10), {});
+    const ticks = vi.spyOn(game, "ticks");
+    const draw = vi.spyOn(savings["random"], "nextInt");
+    let since = 0;
+    for (let i = 1; i <= 50 && savings.goal() !== UnitType.AtomBomb; i++) {
+      since = i * 6000;
+      ticks.mockReturnValue(since);
+      savings.update(0n, true);
+    }
+    expect(savings.goal()).toBe(UnitType.AtomBomb);
+    draw.mockClear();
+    ticks.mockReturnValue(since + 2 * 600);
+    savings.update(0n, true);
+    expect(draw).not.toHaveBeenCalled();
+    ticks.mockReturnValue(since + 3 * 600);
+    savings.update(0n, true);
+    expect(draw).toHaveBeenCalled();
   });
 
   it("puts a runaway leader first", async () => {
@@ -143,7 +252,7 @@ describe("What nations save up for", () => {
     nation.addGold(1_000_000n);
     savings.update(0n, false);
     attacked(nation, 0);
-    expect(savings.nukeFund()).toBe(300_000n);
+    expect(savings.nukeFund()).toBe(400_000n);
   });
 
   it("no longer inflates prices for bombs while it saves for a ship", async () => {
@@ -179,6 +288,6 @@ describe("What nations save up for", () => {
     const again = new NationSavings(new PseudoRandom(3), game, nation);
     again.restore(state);
     expect(again.state()).toEqual(savings.state());
-    expect(again.nukeFund()).toBe(300_000n);
+    expect(again.nukeFund()).toBe(400_000n);
   });
 });

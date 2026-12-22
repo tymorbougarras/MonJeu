@@ -9,7 +9,7 @@ import { LitElement, html } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { Controller } from "../../Controller";
 import { AIM_WARNING_EVENT } from "../../controllers/AimWarning";
-import { translateText } from "../../Utils";
+import { type ToastAction, translateText } from "../../Utils";
 import { GameView } from "../../view";
 import { choosingStart } from "../StartPlaces";
 import "../../components/OfIcon";
@@ -51,6 +51,7 @@ export class HeadsUpMessage extends LitElement implements Controller {
   /** My own land under the bomb being aimed (BuildPreviewController). */
   @state()
   private aimWarning: string | null = null;
+  private toastAction: ToastAction | null = null;
   private toastTimeout: number | null = null;
   private toastPointerId: number | null = null;
   private toastDragStart = { x: 0, y: 0 };
@@ -105,12 +106,13 @@ export class HeadsUpMessage extends LitElement implements Controller {
   };
 
   private handleShowMessage = (event: CustomEvent) => {
-    const { message, duration, color } = event.detail ?? {};
+    const { message, duration, color, action } = event.detail ?? {};
     if (
       typeof message === "string" ||
       (message && typeof message.values === "object")
     ) {
       this.toastMessage = message;
+      this.toastAction = action ?? null;
       this.toastColor = color === "red" ? "red" : "green";
       this.toastPointerId = null;
       this.toastDragOffset = { x: 0, y: 0 };
@@ -123,6 +125,12 @@ export class HeadsUpMessage extends LitElement implements Controller {
         typeof duration === "number" ? (duration ?? 2000) : 2000,
       );
     }
+  };
+
+  private runToastAction = () => {
+    const action = this.toastAction;
+    this.dismissToast();
+    action?.run();
   };
 
   private onToastPointerDown = (event: PointerEvent) => {
@@ -329,6 +337,18 @@ export class HeadsUpMessage extends LitElement implements Controller {
                       typeof this.toastMessage === "string"
                         ? html`<span>${this.toastMessage}</span>`
                         : this.toastMessage
+                    }
+                    ${
+                      this.toastAction === null
+                        ? null
+                        : html`<button
+                            type="button"
+                            class="sov-flash-action"
+                            @pointerdown=${(e: Event) => e.stopPropagation()}
+                            @click=${this.runToastAction}
+                          >
+                            ${this.toastAction.label}
+                          </button>`
                     }
                   </div>
                 </div>

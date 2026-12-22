@@ -11,7 +11,8 @@
   position: fixed;
   left: 0;
   top: 0;
-  z-index: 3;
+  /* Over the panels: aiming near one must not hide how many go. */
+  z-index: 790;
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.2s var(--da-ease);
@@ -22,10 +23,14 @@
   opacity: 1;
   transition-duration: 0.08s;
 }
-.sov-army-gauge[data-kind="good"] {
+/* The dossier's accent is a red, too close to its "bad": plain ink instead. */
+:root[data-da="dossier"] .sov-army-gauge {
+  --sag: var(--da-ink);
+}
+:root .sov-army-gauge[data-kind="good"] {
   --sag: var(--da-good);
 }
-.sov-army-gauge[data-kind="bad"] {
+:root .sov-army-gauge[data-kind="bad"] {
   --sag: var(--da-bad);
 }
 .sov-army-gauge .sag-ring {
@@ -60,6 +65,8 @@
   position: absolute;
   left: 38px;
   top: 0;
+  /* The box it stands in has no width of its own. */
+  width: max-content;
   display: grid;
   gap: 4px;
   padding: 8px 13px 9px;
@@ -77,11 +84,14 @@
   right: 38px;
 }
 .sov-army-gauge .sag-label {
-  max-width: 200px;
+  max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
   font: 600 13px/1.2 var(--da-font);
   color: var(--da-sub);
+}
+.sov-army-gauge[data-kind="bad"] .sag-label {
+  color: var(--sag);
 }
 .sov-army-gauge .sag-share {
   font: 700 18px/1 var(--da-font-num);
@@ -225,10 +235,11 @@ body.in-game.sov-army-hold player-info-overlay :is(.sov-hover-card, .sov-hc) {
   }
 }
 
-/* While an order from the command bar waits for its spot (move the army,
-   airlift, fleet), the pointer over the map is an aim ring with the
-   order's badge: the next click places it. OperationsPanel toggles the
-   body classes. Drawn in the direction's accent. */
+/* While an order waits for its spot (move the army, or one picked on the
+   Operations board), the pointer over the map is an aim ring with the
+   order's badge: the next click places it. OperationsBoard toggles the
+   body classes. Drawn in the direction's accent; red to strike, green to
+   defend. */
 body.in-game.sov-armed-march #game-input-overlay,
 body.in-game.sov-army-hold #game-input-overlay {
   cursor:
@@ -245,6 +256,18 @@ body.in-game.sov-armed-airlift #game-input-overlay {
 body.in-game.sov-armed-fleet #game-input-overlay {
   cursor:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Ccircle cx='9' cy='9' r='6' fill='none' stroke='%23ffffff' stroke-width='4'/%3E%3Ccircle cx='9' cy='9' r='6' fill='none' stroke='%230b1120' stroke-width='2'/%3E%3Crect x='8' y='8' width='2' height='2' fill='%230b1120'/%3E%3Crect x='14' y='14' width='17' height='17' rx='6' fill='%23ffffff'/%3E%3Crect x='15' y='15' width='15' height='15' rx='5' fill='%230a84ff'/%3E%3Cpath d='M17.5 23 Q20 20.5 22.5 23 T27.5 23' fill='none' stroke='%23ffffff' stroke-width='2'/%3E%3Cpath d='M17.5 27 Q20 24.5 22.5 27 T27.5 27' fill='none' stroke='%23ffffff' stroke-width='2'/%3E%3Crect x='21.5' y='17' width='2' height='4' fill='%23ffffff'/%3E%3C/svg%3E")
+      9 9,
+    crosshair !important;
+}
+body.in-game.sov-armed-strike #game-input-overlay {
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Ccircle cx='9' cy='9' r='6' fill='none' stroke='%23ffffff' stroke-width='4'/%3E%3Ccircle cx='9' cy='9' r='6' fill='none' stroke='%230b1120' stroke-width='2'/%3E%3Crect x='8' y='8' width='2' height='2' fill='%230b1120'/%3E%3Crect x='14' y='14' width='17' height='17' rx='6' fill='%23ffffff'/%3E%3Crect x='15' y='15' width='15' height='15' rx='5' fill='%23d92d3a'/%3E%3Ccircle cx='22.5' cy='22.5' r='3.6' fill='none' stroke='%23ffffff' stroke-width='1.8'/%3E%3Cpath d='M22.5 16.6 V19.8 M22.5 25.2 V28.4 M16.6 22.5 H19.8 M25.2 22.5 H28.4' stroke='%23ffffff' stroke-width='1.8'/%3E%3C/svg%3E")
+      9 9,
+    crosshair !important;
+}
+body.in-game.sov-armed-defend #game-input-overlay {
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Ccircle cx='9' cy='9' r='6' fill='none' stroke='%23ffffff' stroke-width='4'/%3E%3Ccircle cx='9' cy='9' r='6' fill='none' stroke='%230b1120' stroke-width='2'/%3E%3Crect x='8' y='8' width='2' height='2' fill='%230b1120'/%3E%3Crect x='14' y='14' width='17' height='17' rx='6' fill='%23ffffff'/%3E%3Crect x='15' y='15' width='15' height='15' rx='5' fill='%231f9d55'/%3E%3Cpath d='M22.5 17 L27 18.6 V22.4 Q27 26 22.5 28 Q18 26 18 22.4 V18.6 Z' fill='%23ffffff'/%3E%3C/svg%3E")
       9 9,
     crosshair !important;
 }

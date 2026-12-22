@@ -50,6 +50,7 @@ const HUD_TAGS = [
   "start-card",
   "onboarding-overlay",
   "operations-panel",
+  "operations-board",
   "fronts-panel",
   "cheat-panel",
   "sov-top-stats",

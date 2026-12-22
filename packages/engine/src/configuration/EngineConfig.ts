@@ -39,6 +39,7 @@ import {
   LARGE_ATTACKER_SPEED_DEPTH as BALANCE_LARGE_ATTACKER_SPEED_DEPTH,
   LARGE_DEFENDER_DEPTH as BALANCE_LARGE_DEFENDER_DEPTH,
   COASTAL_TOLL_GOLD,
+  MAX_BOATS,
   RESOURCE_COST_PER_GOLD_TICK,
   TRADE_GOLD_MULT,
   TRADE_SHIP_CAP,
@@ -677,7 +678,7 @@ export class EngineConfig extends Config {
     if (this.isUnitDisabled(UnitType.TransportShip)) {
       return 0;
     }
-    return 3;
+    return MAX_BOATS;
   }
   numBots(): number {
     return this.bots();

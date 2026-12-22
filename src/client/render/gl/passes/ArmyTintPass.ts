@@ -14,6 +14,8 @@ import vertSrc from "../shaders/army-tint/army-tint.vert.glsl?raw";
 
 /** The smallest a running pixel gets on screen (px). */
 const BLOCK_PX = 3;
+/** Bright comets for each dark one: sparks in the current, no more. */
+const BRIGHT_COMETS = 0.2;
 /** How fast they run: tiles a tick, and at least this many px a second. */
 const RUN_TILES = 2.2;
 const RUN_PX = 130;
@@ -225,7 +227,7 @@ export class ArmyTintPass {
     this.clock = clock;
     gl.uniform1f(this.uClock, this.run);
     gl.uniform4fv(this.uPool, s.pool(nowMs));
-    gl.uniform1f(this.uBright, +((globalThis as any).__gstyle ?? 0.2));
+    gl.uniform1f(this.uBright, BRIGHT_COMETS);
     const rings = s.rings(nowMs, RING_PX / Math.max(0.01, zoom));
     gl.uniform1i(this.uRingCount, rings.length / 4);
     if (rings.length > 0) {

@@ -5,8 +5,14 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameMapType } from "@sovnation/engine-api/game/Maps.gen";
 import {
-  RESOURCES,
+  fullResourceRegions,
+  inArea,
+  RESOURCE_TYPES,
+  resourceAreaAt,
   resourceRegionAt,
+  RESOURCES,
+  THUMB_H,
+  THUMB_W,
   resourceRegionTiles,
 } from "@sovnation/engine-lib/game/Resources";
 import { ResourceSiteExecution } from "@sovnation/engine/execution/ResourceSiteExecution";
@@ -73,6 +79,26 @@ describe("regional resources", () => {
         (u) => resourceRegionAt(game, UnitType.OilWell, u.tile(), true) === 0,
       );
     expect(inGulf).toHaveLength(GULF.cap);
+    const wells = game.units(UnitType.OilWell);
+    const full = fullResourceRegions(game, UnitType.OilWell, wells, true);
+    expect(full.has(0)).toBe(true);
+    expect(
+      fullResourceRegions(game, UnitType.OilWell, inGulf.slice(1), true).size,
+    ).toBe(0);
+  });
+
+  test("the box test in front of the outlines changes no answer", () => {
+    for (const type of RESOURCE_TYPES) {
+      const { regions } = RESOURCES[type];
+      for (let x = 0; x < 200; x += 3) {
+        for (let y = 0; y < 200; y += 3) {
+          const [tx, ty] = [(x * THUMB_W) / 200, (y * THUMB_H) / 200];
+          expect(resourceAreaAt(game, type, game.ref(x, y))).toBe(
+            regions.findIndex((r) => inArea(r.area, tx, ty)),
+          );
+        }
+      }
+    }
   });
 
   test("a finished site pays gold every tick", () => {

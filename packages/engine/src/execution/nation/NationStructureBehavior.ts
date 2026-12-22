@@ -28,10 +28,11 @@ import { ConstructionExecution } from "../ConstructionExecution";
 import { UpgradeStructureExecution } from "../UpgradeStructureExecution";
 import {
   isMirvWorthSavingFor,
+  MIRV_MAX_PATIENCE,
   mirvPatience,
   mirvSaveUpTarget,
 } from "./NationMIRVBehavior";
-import { wantedResourceSite } from "./NationResources";
+import { resourceOffers, wantedResourceSite } from "./NationResources";
 import {
   NationSavings,
   NationSavingsSchema,
@@ -195,6 +196,9 @@ const MAX_MISSILE_SILOS = 3;
 
 /** One more missile silo level per this much starting nuke reserve */
 const NUKE_RESERVE_PER_EXTRA_SILO = 25_000_000n;
+
+/** How much longer a nation waits for its first silo and a bomb to go with it. */
+const FIRST_SILO_PATIENCE = 1.5;
 
 /** Bombs a nation saves up for, by the size of its income (see saveUpGoal) */
 const SAVE_UP_HYDROGEN_BOMBS: readonly bigint[] = [5n, 3n, 1n];
@@ -827,8 +831,12 @@ export class NationStructureBehavior implements NukeFund {
 
   /** Whether a resource site on our land is worth more than what we'd buy now (NationModernBehavior buys it). */
   private isSavingForResourceSite(): boolean {
-    const site = wantedResourceSite(this.game, this.player);
-    return site !== null && this.savings.budget(site.type) < site.cost;
+    const beyondUs = ({ type, cost }: { type: UnitType; cost: Gold }) =>
+      this.savings.budget(type) < cost;
+    const offers = resourceOffers(this.game, this.player);
+    if (!offers.some(beyondUs)) return false;
+    const site = wantedResourceSite(this.game, this.player, offers);
+    return site !== null && beyondUs(site);
   }
 
   /** Whether the structure type is enabled and of use to us: ports need a coast, silos and SAMs need nukes. */
@@ -930,7 +938,7 @@ export class NationStructureBehavior implements NukeFund {
   private maybeSpawnStructure(type: UnitType): boolean {
     const game = this.game;
     const perceivedCost = this.getPerceivedCost(type);
-    if (this.spendableGold() < perceivedCost) {
+    if (this.spendableGold(type) < perceivedCost) {
       return false;
     }
 
@@ -1074,7 +1082,10 @@ export class NationStructureBehavior implements NukeFund {
       return byGoldAndIncome(this.cost(UnitType.HydrogenBomb));
     }
 
-    const goals = this.nukeStockpiles();
+    const silo = this.missingSiloCost();
+    const payable = ({ price, patience }: { price: Gold; patience: number }) =>
+      isWorthSavingFor(game, player, price + silo + reserve, patience);
+    const goals = this.nukeStockpiles(payable);
     // No nukes enabled, just save up for SAMs
     if (goals.length === 0) {
       return byGoldAndIncome(this.cost(UnitType.SAMLauncher));
@@ -1083,27 +1094,28 @@ export class NationStructureBehavior implements NukeFund {
     // The biggest stockpile our income alone pays for in good time: a country
     // of the middle of the table saves up for an atom bomb, a great one for
     // more. Not by the gold we have: each goal met would call for the next.
-    const silo = this.missingSiloCost();
-    const goal = goals.find(({ price, patience }) =>
-      isWorthSavingFor(game, player, price + silo + reserve, patience),
-    );
+    const smallest = goals[goals.length - 1];
+    const goal =
+      goals.find(payable) ??
+      // A first silo and its bomb are worth a longer wait.
+      (silo > 0n &&
+      payable({
+        ...smallest,
+        patience: smallest.patience * FIRST_SILO_PATIENCE,
+      })
+        ? smallest
+        : undefined);
     return goal === undefined
       ? byGoldAndIncome(goals[0].price)
       : { price: goal.price + silo, withinReach: true };
   }
 
   /** Nuke stockpiles worth saving up for, the biggest first. */
-  private nukeStockpiles(): { price: Gold; patience: number }[] {
+  private nukeStockpiles(
+    payable: (goal: { price: Gold; patience: number }) => boolean,
+  ): { price: Gold; patience: number }[] {
     const config = this.game.config();
     const goals: { price: Gold; patience: number }[] = [];
-    // Not for a MIRV that SAMs would shoot down
-    if (!config.isUnitDisabled(UnitType.MIRV)) {
-      const { worth, patience } = this.mirvPlan();
-      if (worth) {
-        const price = mirvSaveUpTarget(this.game, this.player);
-        goals.push({ price, patience });
-      }
-    }
     if (!config.isUnitDisabled(UnitType.HydrogenBomb)) {
       const price = this.cost(UnitType.HydrogenBomb);
       for (const n of SAVE_UP_HYDROGEN_BOMBS) {
@@ -1114,6 +1126,19 @@ export class NationStructureBehavior implements NukeFund {
       const price = this.cost(UnitType.AtomBomb);
       for (const n of SAVE_UP_ATOM_BOMBS) {
         goals.push({ price: price * n, patience: 1 });
+      }
+    }
+    if (!config.isUnitDisabled(UnitType.MIRV)) {
+      const price = mirvSaveUpTarget(this.game, this.player);
+      // Whether a MIRV would hit is slow to tell: not asked when our income
+      // could never pay for one but does for a smaller stockpile.
+      if (
+        payable({ price, patience: MIRV_MAX_PATIENCE }) ||
+        !goals.some(payable)
+      ) {
+        // Not for a MIRV that SAMs would shoot down
+        const { worth, patience } = this.mirvPlan();
+        if (worth) goals.push({ price, patience });
       }
     }
     return goals.sort((a, b) =>
@@ -1178,12 +1203,12 @@ export class NationStructureBehavior implements NukeFund {
     return BigInt(Math.floor(Number(excess) * left));
   }
 
-  /** Gold beyond the nuke reserves and the starting gold not released yet. */
-  private spendableGold(): Gold {
+  /** Gold beyond the nuke reserves and the starting gold not released yet, for a `type` if that is what it saves for. */
+  private spendableGold(type?: UnitType): Gold {
     let kept = this.nukeReserve();
     const unreleased = this.unreleasedStartingGold();
     if (unreleased > kept) kept = unreleased;
-    const fund = this.nukeFund();
+    const fund = type === this.savings.goal() ? 0n : this.nukeFund();
     if (fund > kept) kept = fund;
     return this.player.gold() - kept;
   }
@@ -1191,6 +1216,10 @@ export class NationStructureBehavior implements NukeFund {
   /** Gold set aside for what the nation saves up for. */
   nukeFund(): Gold {
     return this.savings.nukeFund();
+  }
+
+  keptFromBombs(): Gold {
+    return this.savings.keptFromBombs();
   }
 
   spendNukeFund(cost: Gold): void {

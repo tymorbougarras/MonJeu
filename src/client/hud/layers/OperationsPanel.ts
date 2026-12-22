@@ -1,50 +1,43 @@
-import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { renderTroops } from "@sovnation/engine-lib/Format";
-import {
-  AIRLIFT_RANGE,
-  AIRLIFT_TROOPS_PER_LEVEL,
-} from "@sovnation/engine-lib/game/Airlift";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { html, LitElement, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import "../../components/OfIcon";
 import type { OfIconName } from "../../components/OfIcon";
 import { Controller } from "../../Controller";
-import { SpreadArmyEvent } from "../../InputHandler";
+import { SpreadArmyEvent, ToggleOperationsEvent } from "../../InputHandler";
+import { KeyboardLayoutController } from "../../KeyboardLayout";
+import { Platform } from "../../Platform";
 import { GoToPlayerEvent } from "../../TransformHandler";
+import { armOrder, UIState } from "../../UIState";
 import {
-  DEFAULT_FLEET_ORDER,
-  FleetKind,
-  FleetOrder,
-  UIState,
-} from "../../UIState";
-import { translateText } from "../../Utils";
+  getDefaultKeybinds,
+  KEYBINDS_KEY,
+  USER_SETTINGS_CHANGED_EVENT,
+  UserSettings,
+} from "../../UserSettings";
+import {
+  compactKeyLabel,
+  resolveKeybindLabel,
+  translateText,
+} from "../../Utils";
 import { GameView } from "../../view";
-import { BuildBarChangedEvent, FLEET_KIND_TYPES } from "../BuildCategories";
+import { BuildBarChangedEvent } from "../BuildCategories";
 import { compactHud, onCompactHud } from "./lib/compactHud";
 import { smoothFold } from "./lib/ghostLeave";
 
-const FLEET_KINDS: FleetKind[] = ["warships", "carriers", "submarines", "all"];
-const FLEET_PERCENTS = [25, 50, 75, 100] as const;
-
-/** The airlift's numbers, from the rules themselves. */
-const AIRLIFT_FACTS = {
-  cap: renderTroops(AIRLIFT_TROOPS_PER_LEVEL),
-  range: AIRLIFT_RANGE,
-};
-
-/** Which order the panel has armed: the next click on the map carries it. */
-type Armed = "march" | "airlift" | "fleet" | null;
+const KEYBINDS_CHANGED = `${USER_SETTINGS_CHANGED_EVENT}:${KEYBINDS_KEY}`;
 
 /**
- * SovNation "Opérations": everything that moves forces you already have,
- * kept apart from what you buy. On the right edge of the map:
- *  - the troops at rest and on the march;
- *  - move the whole army (hold G, or click here then on the map);
+ * SovNation: the army's orders in the command bar, beside the attack share:
+ *  - move the whole army (hold G, or click here then press on the map);
  *  - spread the whole army evenly on the borders (H);
- *  - airlift and fleet orders (pick the ships and their share first);
+ *  - Operations: every coordinated attack, the airlift, the fleet and the
+ *    defence of a coast (OperationsBoard, over the bar);
  *  - find me: back to my country, like a maps app.
+ * Below lg it is a column on the edge of the map, with the troops at rest and
+ * on the march.
  */
 @customElement("operations-panel")
 export class OperationsPanel extends LitElement implements Controller {
@@ -63,8 +56,24 @@ export class OperationsPanel extends LitElement implements Controller {
 
   init() {
     this.eventBus?.on(BuildBarChangedEvent, () => this.requestUpdate());
+    this.readKeybinds();
     onCompactHud(() => (this.open = false));
   }
+
+  connectedCallback() {
+    super.connectedCallback();
+    window.addEventListener(KEYBINDS_CHANGED, this.readKeybinds);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    window.removeEventListener(KEYBINDS_CHANGED, this.readKeybinds);
+  }
+
+  private readKeybinds = () => {
+    this.keybinds = new UserSettings().parsedUserKeybinds();
+    this.requestUpdate();
+  };
 
   /** My troops on the march (the living army), from the last field step. */
   private marching = 0;
@@ -95,24 +104,11 @@ export class OperationsPanel extends LitElement implements Controller {
     return me !== null && me !== undefined && me.isAlive() ? me : null;
   }
 
-  private armed(): Armed {
+  private toggleMarch() {
     const ui = this.uiState;
-    if (ui?.marchArmed) return "march";
-    if (ui?.airliftArmed) return "airlift";
-    if (ui?.fleetArmed) return "fleet";
-    return null;
-  }
-
-  private arm(kind: Armed) {
-    const ui = this.uiState;
-    const next = this.armed() === kind ? null : kind;
-    ui.marchArmed = next === "march";
-    ui.airliftArmed = next === "airlift";
-    ui.fleetArmed = next === "fleet";
-    if (next === "fleet") ui.fleetOrder ??= { ...DEFAULT_FLEET_ORDER };
-    if (next !== null) ui.ghostStructure = null;
+    armOrder(ui, ui.marchArmed === true ? null : "march");
+    ui.buildCategory = null;
     this.eventBus.emit(new BuildBarChangedEvent());
-    this.requestUpdate();
   }
 
   private holdBorders() {
@@ -129,18 +125,19 @@ export class OperationsPanel extends LitElement implements Controller {
     this.eventBus.emit(new GoToPlayerEvent(me));
   }
 
-  private count(types: readonly UnitType[]): number {
-    const me = this.me();
-    if (me === null) return 0;
-    return me.units(...types).length;
-  }
+  private keybinds: ReturnType<UserSettings["parsedUserKeybinds"]> = {};
+  private keyboardLayout = new KeyboardLayoutController(this);
 
-  private setFleet(change: Partial<FleetOrder>) {
-    this.uiState.fleetOrder = {
-      ...(this.uiState.fleetOrder ?? DEFAULT_FLEET_ORDER),
-      ...change,
-    };
-    this.requestUpdate();
+  /** The key of `action` as it is printed on this keyboard, "" without one. */
+  private key(action: "groundAttack" | "spreadArmy" | "operations"): string {
+    if (!Platform.hasKeyboard) return "";
+    return compactKeyLabel(
+      resolveKeybindLabel(
+        this.keybinds[action],
+        getDefaultKeybinds(Platform.isMac)[action],
+        this.keyboardLayout.map,
+      ),
+    );
   }
 
   private button(
@@ -171,29 +168,17 @@ export class OperationsPanel extends LitElement implements Controller {
     </button>`;
   }
 
-  updated() {
-    // The armed order's cursor over the map (hud.css, "armed orders").
-    const armed = this.armed();
-    const body = document.body.classList;
-    body.toggle("sov-armed-march", armed === "march");
-    body.toggle("sov-armed-airlift", armed === "airlift");
-    body.toggle("sov-armed-fleet", armed === "fleet");
-  }
-
   render() {
     if (!this.game || !this.uiState) return html``;
     const me = this.me();
     // Before you spawn and once you are out, there is nothing to order (the
     // panel is a row of the bottom bar from lg, which would stay up empty).
     if (me === null) return html``;
-    const armed = this.armed();
-    const pool = me?.troops() ?? 0;
+    const pool = me.troops();
     const marching = Math.min(pool, this.marching);
     const resting = pool - marching;
-    const hasAirBase =
-      this.count([UnitType.Airport, UnitType.AircraftCarrier]) > 0;
-    const ships = this.count(FLEET_KIND_TYPES.all);
-    const order = this.uiState.fleetOrder ?? DEFAULT_FLEET_ORDER;
+    const marchArmed = this.uiState.marchArmed === true;
+    const operationsOpen = this.uiState.operationsOpen === true;
 
     return html`
       <div class="ops-column">
@@ -229,7 +214,7 @@ export class OperationsPanel extends LitElement implements Controller {
             ></of-icon>
           </button>
           ${
-            this.open && me !== null
+            this.open
               ? html`
                   <div class="ops-troops">
                     <span title=${translateText("operations.pool_hint2")}
@@ -245,83 +230,23 @@ export class OperationsPanel extends LitElement implements Controller {
                     "army",
                     translateText("operations.march"),
                     translateText("operations.how_march"),
-                    () => this.arm("march"),
-                    { pressed: armed === "march", key: "G" },
+                    () => this.toggleMarch(),
+                    { pressed: marchArmed, key: this.key("groundAttack") },
                   )}
                   ${this.button(
                     "shield",
                     translateText("operations.hold_borders"),
                     translateText("operations.how_borders"),
                     () => this.holdBorders(),
-                    { disabled: pool < 1, key: "H" },
+                    { disabled: pool < 1, key: this.key("spreadArmy") },
                   )}
                   ${this.button(
-                    "airlift",
-                    translateText("unit_type.airlift"),
-                    translateText(
-                      hasAirBase
-                        ? "operations.how_airlift"
-                        : "operations.airlift_locked",
-                      AIRLIFT_FACTS,
-                    ),
-                    () => this.arm("airlift"),
-                    { pressed: armed === "airlift", disabled: !hasAirBase },
+                    "operations",
+                    translateText("operations.title"),
+                    translateText("operations.how_operations"),
+                    () => this.eventBus.emit(new ToggleOperationsEvent()),
+                    { pressed: operationsOpen, key: this.key("operations") },
                   )}
-                  ${this.button(
-                    "fleet-order",
-                    translateText("unit_type.fleet_order"),
-                    translateText(
-                      ships > 0
-                        ? "operations.how_fleet"
-                        : "operations.fleet_locked",
-                    ),
-                    () => this.arm("fleet"),
-                    { pressed: armed === "fleet", disabled: ships === 0 },
-                  )}
-                  ${
-                    armed === "fleet"
-                      ? html`<div class="ops-fleet">
-                          <div class="ops-chips">
-                            ${FLEET_KINDS.map(
-                              (kind) =>
-                                html`<button
-                                  type="button"
-                                  class="ops-chip ${order.kind === kind ? "is-picked" : ""}"
-                                  ?disabled=${this.count(FLEET_KIND_TYPES[kind]) === 0}
-                                  @click=${() => this.setFleet({ kind })}
-                                >
-                                  ${translateText(`fleet_order.${kind}`)}
-                                  ${this.count(FLEET_KIND_TYPES[kind])}
-                                </button>`,
-                            )}
-                          </div>
-                          <div class="ops-chips">
-                            ${FLEET_PERCENTS.map(
-                              (percent) =>
-                                html`<button
-                                  type="button"
-                                  class="ops-chip ${order.percent === percent ? "is-picked" : ""}"
-                                  @click=${() => this.setFleet({ percent })}
-                                >
-                                  ${percent}%
-                                </button>`,
-                            )}
-                          </div>
-                        </div>`
-                      : nothing
-                  }
-                  ${
-                    armed !== null
-                      ? html`<p class="ops-armed-hint">
-                          ${translateText(
-                            armed === "march"
-                              ? "operations.armed_march2"
-                              : `operations.armed_${armed}`,
-                            AIRLIFT_FACTS,
-                          )}
-                        </p>`
-                      : nothing
-                  }
                 `
               : nothing
           }

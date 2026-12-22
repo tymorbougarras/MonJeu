@@ -1,0 +1,372 @@
+import type { TileRef } from "@sovnation/engine-api/game/GameMap";
+import {
+  GameMapType,
+  PlayerInfo,
+  PlayerType,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
+import type { BuildableUnit } from "@sovnation/engine-api/game/GameTypes";
+import { AircraftCarrierExecution } from "@sovnation/engine/execution/air/AircraftCarrierExecution";
+import { BomberExecution } from "@sovnation/engine/execution/air/BomberExecution";
+import { BombRunExecution } from "@sovnation/engine/execution/air/BombRunExecution";
+import { MissileSiloExecution } from "@sovnation/engine/execution/MissileSiloExecution";
+import { AirAssaultExecution } from "@sovnation/engine/execution/strike/AirAssaultExecution";
+import { CoastalStrikeExecution } from "@sovnation/engine/execution/strike/CoastalStrikeExecution";
+import { LandingExecution } from "@sovnation/engine/execution/strike/LandingExecution";
+import { SaturationExecution } from "@sovnation/engine/execution/strike/SaturationExecution";
+import { SubmarineExecution } from "@sovnation/engine/execution/SubmarineExecution";
+import type {
+  Execution,
+  Game,
+  Player,
+  Unit,
+} from "@sovnation/engine/game/Game";
+import type { PlayerImpl } from "@sovnation/engine/game/PlayerImpl";
+import { EventBus } from "@sovnation/shared/EventBus";
+import { beforeEach, describe, expect, test } from "vitest";
+import {
+  aimedTile,
+  ClickOrder,
+  OrderContext,
+  placeOrder,
+  readOrder,
+} from "../../src/client/hud/MapOrders";
+import { BoardOrder, orderStatus } from "../../src/client/hud/Strikes";
+import {
+  MoveWarshipIntentEvent,
+  SendStrikeIntentEvent,
+} from "../../src/client/Transport";
+import { armOrder, StrikeKind, UIState } from "../../src/client/UIState";
+import type { GameView, PlayerView } from "../../src/client/view";
+import { setup } from "../util/Setup";
+import { executeTicks } from "../util/utils";
+
+/**
+ * SovNation: the tag beside the pointer says what a click would do. These
+ * tests read it on the real Earth map and give the same order to the real
+ * engine: whatever the tag promises must start, and what it refuses must not.
+ * `me` holds Tunisia's coast, `them` Sicily, across a strait.
+ */
+const WORLD = "../../../resources/maps/world4000";
+const TUNIS: [number, number] = [2040, 648];
+const SICILY: [number, number] = [2086, 614];
+
+let game: Game;
+let me: Player;
+let them: Player;
+
+/** The engine's own objects, with the few names the client's views add. */
+const seen = new WeakMap<object, object>();
+function asView<T extends object>(target: T, extra: object): T {
+  let view = seen.get(target) as T | undefined;
+  if (view === undefined) {
+    view = new Proxy(target, {
+      get(on, key) {
+        if (key in extra) return extra[key as keyof typeof extra];
+        const value = Reflect.get(on, key, on);
+        return typeof value === "function" ? value.bind(on) : value;
+      },
+    });
+    seen.set(target, view);
+  }
+  return view;
+}
+const unitView = (u: Unit): Unit =>
+  asView(u, {
+    owner: () => playerView(u.owner()),
+    targetUnitId: () => u.targetUnit()?.id(),
+  });
+const playerView = (p: Player): Player =>
+  asView(p, {
+    units: (...types: UnitType[]) => p.units(types).map(unitView),
+    landing: () => (p as PlayerImpl).landing,
+    readyMissileCount: () =>
+      p
+        .units(UnitType.MissileSilo)
+        .reduce((n, s) => n + s.level() - s.missileTimerQueue().length, 0),
+    isFriendly: (o: Player) => p.isFriendly(o),
+  });
+const gameView = (): GameView =>
+  asView(game, {
+    owner: (t: TileRef) => {
+      const owner = game.owner(t);
+      return owner.isPlayer() ? playerView(owner as Player) : owner;
+    },
+    unit: (id: number) => {
+      const u = game.unit(id);
+      return u === undefined ? undefined : unitView(u);
+    },
+    units: (...types: UnitType[]) =>
+      types.flatMap((type) => game.units(type)).map(unitView),
+    elapsedGameSeconds: () => 3600,
+  }) as unknown as GameView;
+
+const BOMB = {
+  type: UnitType.AtomBomb,
+  cost: 750_000n,
+} as unknown as BuildableUnit;
+
+function context(ui: Partial<UIState> = {}): OrderContext {
+  return {
+    game: gameView(),
+    me: playerView(me) as unknown as PlayerView,
+    ui: { attackRatio: 0.3, bombPrice: BOMB, ...ui } as UIState,
+    eventBus: new EventBus(),
+  };
+}
+
+function land(p: Player, x: number, y: number, r: number) {
+  for (let dx = -r; dx <= r; dx++) {
+    for (let dy = -r; dy <= r; dy++) {
+      const t = game.ref(x + dx, y + dy);
+      if (game.isLand(t) && !game.isImpassable(t)) p.conquer(t);
+    }
+  }
+}
+
+function near(x: number, y: number, ok: (t: TileRef) => boolean): TileRef {
+  for (let r = 0; r < 60; r++) {
+    for (let dx = -r; dx <= r; dx++) {
+      for (let dy = -r; dy <= r; dy++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const t = game.ref(x + dx, y + dy);
+        if (ok(t)) return t;
+      }
+    }
+  }
+  throw new Error("nothing there");
+}
+
+function ship(type: UnitType.Submarine | UnitType.AircraftCarrier) {
+  const t = near(2068, 622, (t) => game.isOcean(t));
+  const u = me.buildUnit(type, t, { patrolTile: t });
+  if (type === UnitType.Submarine) u.setTargetable(false);
+  game.addExecution(
+    type === UnitType.Submarine
+      ? new SubmarineExecution(u)
+      : new AircraftCarrierExecution(u),
+  );
+  return u;
+}
+
+beforeEach(async () => {
+  game = await setup(
+    WORLD,
+    { gameMap: GameMapType.World4000, instantBuild: true },
+    [
+      new PlayerInfo("me", PlayerType.Human, null, "me_id"),
+      new PlayerInfo("them", PlayerType.Human, null, "them_id"),
+    ],
+  );
+  me = game.player("me_id");
+  them = game.player("them_id");
+  land(me, ...TUNIS, 20);
+  land(them, ...SICILY, 16);
+  me.addTroops(2_000_000);
+  them.addTroops(500_000);
+  me.addGold(50_000_000n);
+  executeTicks(game, 2);
+});
+
+/** Everything the five attacks need. */
+function arm() {
+  ship(UnitType.Submarine);
+  ship(UnitType.AircraftCarrier);
+  const mine = (t: TileRef) => game.owner(t) === me;
+  const airport = me.buildUnit(UnitType.Airport, near(...TUNIS, mine), {});
+  const silo = me.buildUnit(UnitType.MissileSilo, near(2044, 652, mine), {});
+  silo.increaseLevel();
+  silo.increaseLevel();
+  game.addExecution(new MissileSiloExecution(silo));
+  executeTicks(game, 2);
+  game.addExecution(new BomberExecution(me, airport.tile()));
+  // The silo's new levels load.
+  executeTicks(game, 320);
+}
+
+const ORDER: Record<StrikeKind, (t: TileRef) => Execution> = {
+  salvo: (t) => new CoastalStrikeExecution(me, t),
+  bombers: (t) => new BombRunExecution(me, t),
+  saturation: (t) => new SaturationExecution(me, t, 2),
+  landing: (t) => new LandingExecution(me, t, 300_000),
+  assault: (t) => new AirAssaultExecution(me, t, 60_000),
+};
+
+/** Spots of every sort: enemy coast and inland, mine, nobody's, sea, far. */
+const SPOTS: [string, number, number][] = [
+  ["the enemy's coast", 2078, 616],
+  ["the enemy's middle", 2086, 612],
+  ["my own land", 2040, 648],
+  ["free land", 2060, 540],
+  ["open sea", 2010, 590],
+  ["land out of reach", 2600, 500],
+];
+
+/** Gives the order to the engine; whether something came of it. */
+function starts(kind: StrikeKind, tile: TileRef): boolean {
+  const exec = ORDER[kind](tile);
+  exec.init(game, game.ticks());
+  switch (kind) {
+    // Over once ordered: the bombers have a spot to go to, the bombs fly.
+    case "bombers":
+      return me.units(UnitType.Bomber)[0].targetTile() !== undefined;
+    case "saturation":
+      executeTicks(game, 3);
+      return me.units(UnitType.AtomBomb).length > 0;
+    default:
+      return exec.isActive();
+  }
+}
+
+describe("the tag and the engine agree", () => {
+  for (const kind of Object.keys(ORDER) as StrikeKind[]) {
+    test(kind, () => {
+      arm();
+      const ctx = context();
+      expect(orderStatus(ctx.game, ctx.me, kind, BOMB).state).toBe("ready");
+      const spots = SPOTS.map(([what, x, y]) => {
+        const at = game.ref(x, y);
+        const refused = readOrder(ctx, kind, at).refusal !== null;
+        return { what, tile: aimedTile(ctx, kind, at), refused };
+      });
+      const good = spots.filter((s) => !s.refused);
+      expect(good.map((s) => s.what)).toContain("the enemy's coast");
+      for (const { what, tile } of spots.filter((s) => s.refused)) {
+        // The engine would let me bomb free land or my own: the board won't.
+        if (kind === "saturation") continue;
+        expect(starts(kind, tile), `${kind} on ${what}`).toBe(false);
+      }
+      expect(starts(kind, good[0].tile), `${kind} on ${good[0].what}`).toBe(
+        true,
+      );
+    });
+  }
+});
+
+describe("a click", () => {
+  test("just off a coast means that coast, for a landing and a salvo only", () => {
+    const ctx = context();
+    const shore = near(
+      2070,
+      614,
+      (t) => game.owner(t) === them && game.isOceanShore(t),
+    );
+    const sea = near(
+      game.x(shore) - 6,
+      game.y(shore),
+      (t) => game.isOcean(t) && game.euclideanDistSquared(t, shore) > 9,
+    );
+    for (const order of ["landing", "salvo"] as const) {
+      const aimed = aimedTile(ctx, order, sea);
+      expect(game.owner(aimed) === them).toBe(true);
+      expect(game.isOceanShore(aimed)).toBe(true);
+    }
+    expect(aimedTile(ctx, "bombers", sea)).toBe(sea);
+    expect(aimedTile(ctx, "fleet", sea)).toBe(sea);
+    const open = game.ref(2010, 590);
+    expect(aimedTile(ctx, "landing", open)).toBe(open);
+  });
+
+  test("sends the order once, with its help, then puts it down", () => {
+    arm();
+    const ctx = context({
+      strikeOptions: { salvo: true, bombers: false, bombs: 2 },
+    });
+    armOrder(ctx.ui, "landing");
+    const sent: SendStrikeIntentEvent[] = [];
+    ctx.eventBus.on(SendStrikeIntentEvent, (e) => sent.push(e));
+    placeOrder(ctx, "landing", game.ref(2078, 616));
+    expect(sent).toHaveLength(1);
+    expect(sent[0].intent).toMatchObject({
+      type: "landing",
+      salvo: true,
+      troops: Math.floor(me.troops() * 0.3),
+    });
+    expect(ctx.ui.strikeArmed ?? null).toBeNull();
+  });
+
+  test("that can do nothing keeps the order armed", () => {
+    arm();
+    const ctx = context();
+    armOrder(ctx.ui, "bombers");
+    const sent: unknown[] = [];
+    ctx.eventBus.on(SendStrikeIntentEvent, (e) => sent.push(e));
+    placeOrder(ctx, "bombers", game.ref(...TUNIS));
+    expect(sent).toHaveLength(0);
+    expect(ctx.ui.strikeArmed).toBe("bombers");
+  });
+
+  test("at sea moves the picked share of the fleet, the closest first", () => {
+    const subs = [0, 1, 2, 3].map(() => ship(UnitType.Submarine));
+    const ctx = context({ fleetOrder: { kind: "submarines", percent: 50 } });
+    const moved: MoveWarshipIntentEvent[] = [];
+    ctx.eventBus.on(MoveWarshipIntentEvent, (e) => moved.push(e));
+    placeOrder(ctx, "fleet", game.ref(2010, 590));
+    expect(moved).toHaveLength(1);
+    expect(moved[0].unitIds).toHaveLength(2);
+    expect(subs.map((s) => s.id())).toEqual(
+      expect.arrayContaining(moved[0].unitIds),
+    );
+  });
+});
+
+describe("what an order needs", () => {
+  const status = (order: BoardOrder) => {
+    const ctx = context();
+    return orderStatus(ctx.game, ctx.me, order, BOMB);
+  };
+
+  test("nothing owned: each says what to buy first", () => {
+    const buys = (
+      ["salvo", "bombers", "saturation", "landing", "assault", "fleet"] as const
+    ).map((order) => {
+      const s = status(order);
+      expect(s.state, order).toBe("locked");
+      return s.buy;
+    });
+    // Ships wait for a port, planes for an airport.
+    expect(buys).toEqual([
+      UnitType.Port,
+      UnitType.Airport,
+      UnitType.MissileSilo,
+      UnitType.Port,
+      UnitType.Airport,
+      UnitType.Port,
+    ]);
+    expect(status("defend").state).toBe("ready");
+  });
+
+  test("a salvo waits for its reload, then for its gold", () => {
+    const sub = ship(UnitType.Submarine);
+    expect(status("salvo").state).toBe("ready");
+    sub.launch();
+    const waiting = status("salvo");
+    expect(waiting.state).toBe("wait");
+    expect(waiting.note.key).toBe("reload");
+    executeTicks(game, 620);
+    expect(status("salvo").state).toBe("ready");
+    me.removeGold(me.gold());
+    expect(status("salvo").state).toBe("poor");
+  });
+
+  test("a carrier under repair opens no landing", () => {
+    const carrier = ship(UnitType.AircraftCarrier);
+    expect(status("landing").state).toBe("ready");
+    carrier.updateWarshipState({ state: "retreating" });
+    expect(status("landing").state).toBe("wait");
+    expect(status("landing").note.key).toBe("repair");
+  });
+});
+
+// Kept in step with ClickOrder: a new order needs a reading.
+const _orders: Record<ClickOrder, true> = {
+  airlift: true,
+  assault: true,
+  bombers: true,
+  defend: true,
+  fleet: true,
+  landing: true,
+  salvo: true,
+  saturation: true,
+};
+void _orders;

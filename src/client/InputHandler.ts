@@ -14,7 +14,7 @@ import {
   isBulkBuyable,
 } from "./hud/BuildCategories";
 import { Platform } from "./Platform";
-import { UIState } from "./UIState";
+import { armedOrder, armOrder, UIState } from "./UIState";
 import {
   KEYBINDS_KEY,
   USER_SETTINGS_CHANGED_EVENT,
@@ -150,6 +150,8 @@ export function highlightTypesForUnit(
       return [UnitType.Port];
     case UnitType.MIRV:
       return [UnitType.MissileSilo];
+    case UnitType.Bomber:
+      return [UnitType.Airport, UnitType.AircraftCarrier];
     default:
       return [unitType];
   }
@@ -304,6 +306,19 @@ export class ArmyHoldEvent implements GameEvent {
 
 /** SovNation H: spread the army evenly on all the borders. */
 export class SpreadArmyEvent implements GameEvent {}
+
+/** SovNation Z: opens or folds the Operations board. */
+export class ToggleOperationsEvent implements GameEvent {}
+
+/** Opens the build list on `type`, in hand when it can be bought. */
+export class OpenBuildEvent implements GameEvent {
+  constructor(public readonly type: PlayerBuildableUnitType) {}
+}
+
+/** A digit pressed while the Operations board is open: its n-th order. */
+export class PickOperationEvent implements GameEvent {
+  constructor(public readonly digit: number) {}
+}
 
 export class DoRetaliateAttackEvent implements GameEvent {}
 
@@ -596,6 +611,10 @@ export class InputHandler {
     // G is held, not tapped: see the keydown and keyup listeners.
     this.addKeybindAndEvent(this.keybinds.spreadArmy, () => {
       this.eventBus.emit(new SpreadArmyEvent());
+    });
+    this.addKeybindAndEvent(this.keybinds.operations, () => {
+      if (this.gameView.inSpawnPhase()) return;
+      this.eventBus.emit(new ToggleOperationsEvent());
     });
     this.addKeybindAndEvent(this.keybinds.retaliateAttack, () => {
       this.eventBus.emit(new DoRetaliateAttackEvent());
@@ -1772,21 +1791,13 @@ export class InputHandler {
   private putToolsDown(): boolean {
     const ui = this.uiState;
     const held = ui.ghostStructure !== null;
-    const open = (ui.buildCategory ?? null) !== null;
-    if (
-      !held &&
-      !open &&
-      !ui.airliftArmed &&
-      !ui.fleetArmed &&
-      !ui.marchArmed
-    ) {
-      return false;
-    }
+    const open =
+      (ui.buildCategory ?? null) !== null || ui.operationsOpen === true;
+    if (!held && !open && armedOrder(ui) === null) return false;
     if (held) this.setGhostStructure(null);
-    ui.airliftArmed = false;
-    ui.fleetArmed = false;
-    ui.marchArmed = false;
+    armOrder(ui, null);
     ui.buildCategory = null;
+    ui.operationsOpen = false;
     this.lineNext = false;
     this.eventBus.emit(new BuildBarChangedEvent());
     return true;
@@ -1802,6 +1813,11 @@ export class InputHandler {
     }
     if (previousGhostStructure !== null && ghostStructure === null) {
       this.eventBus.emit(new ToggleStructureEvent(null));
+    }
+    // One thing in hand at a time: a building, or an order.
+    if (ghostStructure !== null && armedOrder(this.uiState) !== null) {
+      armOrder(this.uiState, null);
+      this.eventBus.emit(new BuildBarChangedEvent());
     }
 
     if (
@@ -2070,19 +2086,20 @@ export class InputHandler {
       if (digit === 1) this.setGhostStructure(UnitType.AtomBomb);
       return;
     }
+    // The Operations board is up: the digits are its orders.
+    if (ui.operationsOpen === true) {
+      this.eventBus.emit(new PickOperationEvent(digit));
+      return;
+    }
     const open = ui.buildCategory ?? null;
-    const held =
-      ui.ghostStructure !== null ||
-      ui.airliftArmed === true ||
-      ui.fleetArmed === true;
+    const held = ui.ghostStructure !== null || armedOrder(ui) !== null;
     if (open === null || (held && !this.lineNext)) {
       if (digit > BUILD_CATEGORIES.length) return;
       this.lineNext = true;
       if (open !== digit - 1) {
         // Another menu: what the last one put in hand goes back.
         this.setGhostStructure(null);
-        ui.airliftArmed = false;
-        ui.fleetArmed = false;
+        armOrder(ui, null);
         ui.buildCategory = digit - 1;
       }
       this.eventBus.emit(new BuildBarChangedEvent());
@@ -2091,22 +2108,7 @@ export class InputHandler {
     const item = BUILD_CATEGORIES[open]?.items[digit - 1];
     if (item === undefined) return;
     this.lineNext = false;
-    if (item.kind === "airlift") {
-      this.setGhostStructure(null);
-      ui.fleetArmed = false;
-      ui.airliftArmed = !(ui.airliftArmed ?? false);
-      this.eventBus.emit(new BuildBarChangedEvent());
-      return;
-    }
-    if (item.kind === "fleet") {
-      this.setGhostStructure(null);
-      ui.airliftArmed = false;
-      ui.fleetArmed = !(ui.fleetArmed ?? false);
-      this.eventBus.emit(new BuildBarChangedEvent());
-      return;
-    }
-    ui.airliftArmed = false;
-    ui.fleetArmed = false;
+    armOrder(ui, null);
     if (this.gameView.config().isUnitDisabled(item.type)) return;
     if (ui.ghostStructure === item.type) {
       if (isBulkBuyable(item.type)) {

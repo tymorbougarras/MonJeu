@@ -1,0 +1,571 @@
+/* SovNation: the Operations board and the strip of an armed order
+   (OperationsBoard), just over the command bar, and the tag beside the
+   pointer while an order waits for its spot (StrikeAimController). */
+
+body.in-game operations-board {
+  display: block;
+  pointer-events: none;
+}
+body.in-game .ops-float {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+body.in-game .ops-float > * {
+  pointer-events: auto;
+}
+@media (min-width: 64rem) {
+  body.in-game operations-board {
+    position: fixed;
+    left: calc(var(--sov-corner-w) + 28px + env(safe-area-inset-left));
+    right: calc(var(--sov-bar-right) + env(safe-area-inset-right));
+    bottom: calc(118px + env(safe-area-inset-bottom));
+    z-index: 206;
+    width: auto !important;
+    min-width: 0 !important;
+  }
+}
+/* Room for the ranking on its right (sov-ranking, 250px). */
+@media (min-width: 1430px) {
+  body.in-game .ops-float {
+    padding-inline-end: 262px;
+  }
+}
+body.sov-ops-over-ranking sov-ranking {
+  visibility: hidden;
+}
+
+/* ------------------------------------------------------------- the board */
+
+body.in-game .ops-board {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 820px;
+  max-height: calc(100vh / var(--hud-zoom, 1) - 220px);
+  padding: 14px 14px 12px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  border-radius: var(--da-radius-lg) !important;
+  transform-origin: 70% 100%;
+  animation: var(--da-anim-pop);
+}
+body.in-game .ops-board::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  background: var(--da-brackets);
+  pointer-events: none;
+}
+body.in-game .ops-board-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 2px 8px 8px;
+}
+body.in-game .ops-board-head b {
+  font-family: var(--da-font-title);
+  font-weight: var(--da-title-weight);
+  letter-spacing: var(--da-title-tracking);
+  text-transform: var(--da-title-case);
+  font-size: 18px;
+}
+body.in-game .ops-board-head span {
+  flex: 1;
+  font-family: var(--da-font-note);
+  font-size: 12.5px;
+  color: var(--da-sub);
+}
+body.in-game .ops-groups {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 4px 14px;
+}
+body.in-game .ops-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+body.in-game .ops-group h3 {
+  margin: 0 0 4px 8px;
+  font-family: var(--da-font-label);
+  font-size: var(--da-label-size, 11px);
+  font-weight: var(--da-label-weight);
+  letter-spacing: var(--da-label-tracking);
+  text-transform: var(--da-label-case);
+  color: var(--da-sub);
+}
+body.in-game .ops-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  border-radius: var(--da-radius-md);
+}
+body.in-game .ops-row-main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 12px;
+  padding: 6px 0 6px 8px;
+  color: var(--da-ink);
+  text-align: start;
+  background: transparent;
+  border-radius: inherit;
+  cursor: var(--da-cursor-pointer);
+}
+/* The whole row is the button; the "buy" button lies over it. */
+body.in-game .ops-row-main::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+body.in-game .ops-row:hover,
+body.in-game .ops-row:has(.ops-row-main:focus-visible) {
+  background: color-mix(in srgb, var(--da-acc) 9%, transparent);
+}
+body.in-game .ops-row-icon {
+  position: relative;
+  grid-row: 1 / 3;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--da-ctl-ink);
+  background: var(--da-ctl-bg);
+  box-shadow: var(--da-ctl-shadow);
+  border-radius: var(--da-icon-radius, 14px);
+}
+body.in-game .ops-row-icon > of-icon {
+  width: 25px;
+  height: 25px;
+}
+body.in-game .ops-row-icon > .ops-key {
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 3px;
+  font-size: 10px;
+  background: linear-gradient(var(--da-key-bg) 0 100%) var(--da-surface-color);
+}
+body.in-game .ops-row-name {
+  align-self: end;
+  font-size: 14.5px;
+  font-weight: var(--da-num-weight);
+  line-height: 1.2;
+}
+body.in-game .ops-row-how {
+  grid-column: 2;
+  align-self: start;
+  font-family: var(--da-font-note);
+  font-size: 12px;
+  line-height: 1.25;
+  color: var(--da-sub);
+}
+body.in-game .ops-row-state {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  max-width: 116px;
+  padding: 0 10px 0 8px;
+  text-align: end;
+}
+body.in-game .ops-row-note {
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.2;
+  color: var(--da-sub);
+}
+body.in-game .ops-row-price {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: var(--da-num-weight) 12.5px/1 var(--da-font-num);
+  color: var(--da-gold-ink);
+}
+body.in-game .ops-row[data-state="ready"] .ops-row-note {
+  color: var(--da-good);
+}
+body.in-game .ops-row[data-state="poor"] .ops-row-note {
+  color: var(--da-bad);
+}
+/* What can't be ordered yet steps back; its reason and its button stay. */
+body.in-game .ops-row[data-state="locked"] :is(.ops-row-icon, .ops-row-name) {
+  opacity: 0.55;
+}
+body.in-game .ops-row[data-state="threat"],
+body.in-game .ops-row[data-state="threat"]:hover {
+  background: var(--da-bad-soft);
+}
+body.in-game .ops-row[data-state="threat"] .ops-row-note {
+  color: var(--da-bad);
+}
+body.in-game .ops-row[data-state="threat"] .ops-row-icon {
+  color: var(--da-danger-ink);
+  background: var(--da-danger-bg);
+}
+body.in-game .ops-buy {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 27px;
+  padding: 0 10px 0 8px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--da-ctl-ink);
+  background: var(--da-ctl-bg);
+  box-shadow:
+    var(--da-ctl-shadow),
+    inset 0 0 0 1px var(--da-ctl-line);
+  border-radius: var(--da-radius-ctl);
+  cursor: var(--da-cursor-pointer);
+}
+body.in-game .ops-buy:hover {
+  color: var(--da-pri-ink);
+  background: var(--da-pri-bg);
+  box-shadow: var(--da-pri-shadow);
+}
+body.in-game .ops-buy > of-icon {
+  width: 15px;
+  height: 15px;
+}
+
+body.in-game .ops-chain {
+  margin: auto 6px 6px 8px;
+  padding: 10px 14px;
+  font-family: var(--da-font-note);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--da-sub);
+  background: color-mix(in srgb, var(--da-acc) 8%, transparent);
+  border-radius: var(--da-radius-md);
+}
+body.in-game .ops-chain b {
+  display: block;
+  font: 700 12.5px/1.4 var(--da-font);
+  color: var(--da-ink);
+}
+
+/* --------------------------------------------- an order waits for a click */
+
+body.in-game .ops-aim {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 14px;
+  max-width: 100%;
+  min-height: 60px;
+  padding: 8px 10px 8px 12px;
+  border-radius: var(--da-radius-lg) !important;
+  animation: var(--da-anim-pop);
+}
+body.in-game .ops-aim-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  color: var(--da-pri-ink);
+  background: var(--da-pri-bg);
+  box-shadow: var(--da-pri-shadow);
+  border-radius: var(--da-icon-radius, 14px);
+}
+body.in-game .ops-aim-icon > of-icon {
+  width: 25px;
+  height: 25px;
+}
+body.in-game .ops-aim-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 190px;
+}
+body.in-game .ops-aim-text b {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+body.in-game .ops-aim-text span {
+  font-size: 12.5px;
+  line-height: 1.3;
+  color: var(--da-sub);
+}
+/* The order's choices take a second line, under what it does. */
+body.in-game .ops-aim-break {
+  flex-basis: 100%;
+  height: 8px;
+}
+body.in-game .ops-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--da-sub);
+}
+body.in-game .ops-choice > span {
+  padding: 0 6px 0 2px;
+}
+body.in-game .ops-choice-sep {
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  background: var(--da-line);
+}
+body.in-game .ops-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 11px;
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  color: var(--da-ctl-ink);
+  background: var(--da-ctl-bg);
+  box-shadow: var(--da-ctl-shadow);
+  border-radius: var(--da-radius-ctl);
+  cursor: var(--da-cursor-pointer);
+}
+body.in-game .ops-chip > of-icon {
+  width: 16px;
+  height: 16px;
+}
+body.in-game .ops-chip:hover:not(:disabled):not(.is-picked) {
+  background: var(--da-ctl-hover-bg);
+}
+body.in-game .ops-chip.is-picked {
+  color: var(--da-pri-ink);
+  background: var(--da-pri-bg);
+  box-shadow: var(--da-pri-shadow);
+}
+body.in-game .ops-chip:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+body.in-game .ops-aim-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: var(--da-num-weight) 14px/1 var(--da-font-num);
+  color: var(--da-ink);
+}
+body.in-game .ops-aim-meta small {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--da-sub);
+}
+body.in-game .ops-aim-cancel {
+  height: 34px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--da-ctl-ink);
+  background: var(--da-ctl-bg);
+  box-shadow:
+    var(--da-ctl-shadow),
+    inset 0 0 0 1px var(--da-ctl-line);
+  border-radius: var(--da-radius-ctl);
+  cursor: var(--da-cursor-pointer);
+}
+body.in-game .ops-aim-cancel:hover {
+  background: var(--da-ctl-hover-bg);
+}
+
+/* --------------------------------------------------- a landing under way */
+
+body.in-game .ops-landing {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  height: 36px;
+  padding: 0 14px 0 10px;
+  font-size: 13px;
+  color: var(--da-ink);
+  border-radius: var(--da-radius-ctl) !important;
+  cursor: var(--da-cursor-pointer);
+  animation: var(--da-anim-toast);
+}
+body.in-game .ops-landing > of-icon {
+  width: 20px;
+  height: 20px;
+  color: var(--da-acc);
+}
+body.in-game .ops-landing b {
+  font-weight: 700;
+}
+body.in-game .ops-landing span {
+  color: var(--da-sub);
+  font-variant-numeric: tabular-nums;
+}
+body.in-game .ops-landing[data-phase="hold"] > of-icon {
+  color: var(--da-good);
+}
+
+/* ------------------------------------------------- the button of a toast */
+
+heads-up-message .sov-flash-action {
+  flex: none;
+  height: 30px;
+  margin: -4px -6px -4px 6px;
+  padding: 0 12px;
+  font: 650 13px/1 var(--da-font);
+  white-space: nowrap;
+  color: var(--da-pri-ink);
+  background: var(--da-pri-bg);
+  box-shadow: var(--da-pri-shadow);
+  border-radius: var(--da-radius-ctl);
+  cursor: var(--da-cursor-pointer);
+}
+
+/* Small computer screens: the same two columns, set tighter. */
+@media (min-width: 64rem) and (max-width: 1180px) {
+  body.in-game .ops-groups {
+    column-gap: 6px;
+  }
+  body.in-game .ops-row-main {
+    column-gap: 10px;
+  }
+  body.in-game .ops-row-how,
+  body.in-game .ops-chain {
+    font-size: 11px;
+  }
+  body.in-game .ops-row-state {
+    max-width: 104px;
+    padding: 0 6px 0 4px;
+  }
+  body.in-game .ops-row-note {
+    font-size: 11.5px;
+  }
+}
+@media (max-width: 52rem) {
+  body.in-game .ops-groups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body.in-game .ops-board {
+    max-height: 55vh;
+  }
+}
+
+/* ----------------------------------------- the tag of the order aimed at */
+
+.sov-aim-tag {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 207;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-width: 280px;
+  padding: 8px 13px;
+  border-radius: var(--da-radius-md);
+  background: var(--da-surface-solid, var(--da-surface-color));
+  box-shadow:
+    inset 0 0 0 1.5px var(--da-good),
+    0 4px 14px rgb(0 0 0 / 0.22);
+  color: var(--da-ink);
+  font: 500 13px/1.3 var(--da-font);
+  opacity: 0;
+  transition: opacity 0.12s var(--da-ease);
+}
+.sov-aim-tag.is-on {
+  opacity: 1;
+}
+.sov-aim-tag b {
+  font-weight: 700;
+  font-size: 14px;
+}
+.sov-aim-tag span {
+  color: var(--da-sub);
+  font-variant-numeric: tabular-nums;
+}
+.sov-aim-tag i {
+  font-style: normal;
+  color: var(--da-warn);
+}
+.sov-aim-tag[data-kind="bad"] {
+  box-shadow:
+    inset 0 0 0 1.5px var(--da-bad),
+    0 4px 14px rgb(0 0 0 / 0.22);
+}
+.sov-aim-tag[data-kind="bad"] b {
+  font-size: 13px;
+  color: var(--da-bad);
+}
+
+/* ------------------------------------------ whose aircraft carrier it is */
+
+.sov-carrier-tags {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.sov-carrier-tags.hidden {
+  display: none;
+}
+.sov-carrier-tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px 0 5px;
+  overflow: hidden;
+  font: 700 12.5px/1 var(--da-font);
+  white-space: nowrap;
+  color: var(--da-ink);
+  background: var(--da-surface-solid, var(--da-surface-color));
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.35);
+  border-radius: var(--da-radius-key);
+}
+/* The country's colour, along the left edge. */
+.sov-carrier-tag > i {
+  align-self: stretch;
+  width: 5px;
+  margin-inline-start: -5px;
+}
+.sov-carrier-tag > img {
+  width: 21px;
+  height: 14px;
+  object-fit: cover;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.18);
+}
+.sov-carrier-tag[data-side="foe"] {
+  box-shadow:
+    0 0 0 1.5px var(--da-bad),
+    0 2px 8px rgb(0 0 0 / 0.35);
+}
+.sov-carrier-tag.is-shut {
+  opacity: 0.62;
+}
+.sov-carrier-tags.is-far .sov-carrier-tag {
+  gap: 4px;
+  height: 20px;
+  padding-inline-end: 4px;
+}
+.sov-carrier-tags.is-far .sov-carrier-tag > img ~ span {
+  display: none;
+}

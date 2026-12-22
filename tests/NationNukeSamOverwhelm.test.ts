@@ -20,6 +20,7 @@ import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NukeFund } from "@sovnation/engine/execution/nation/NationUtils";
 import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
 import { NationExecution } from "@sovnation/engine/execution/NationExecution";
+import { NukeExecution } from "@sovnation/engine/execution/NukeExecution";
 import { SAMLauncherExecution } from "@sovnation/engine/execution/SAMLauncherExecution";
 import { UpgradeStructureExecution } from "@sovnation/engine/execution/UpgradeStructureExecution";
 import { Game, Player } from "@sovnation/engine/game/Game";
@@ -69,6 +70,7 @@ function nukeBehavior(
   game: Game,
   nation: Player,
   nukeFund: NukeFund | null = null,
+  seed = 2,
 ): NationNukeBehavior {
   const emojiBehavior = new NationEmojiBehavior(
     new PseudoRandom(1),
@@ -76,7 +78,7 @@ function nukeBehavior(
     nation,
   );
   const attackBehavior = new NationAttackBehavior(
-    new PseudoRandom(1),
+    new PseudoRandom(seed - 1),
     game,
     nation,
     0.5,
@@ -87,7 +89,7 @@ function nukeBehavior(
     new NationWarshipBehavior(new PseudoRandom(1), game, nation, emojiBehavior),
   );
   return new NationNukeBehavior(
-    new PseudoRandom(2),
+    new PseudoRandom(seed),
     game,
     nation,
     attackBehavior,
@@ -254,6 +256,54 @@ describe("NationNukeBehavior - maybeDestroyEnemySam", () => {
     },
   );
 
+  // Every difficulty knows the trick; on Easy it never falls on a person
+  it.each([
+    [Difficulty.Easy, PlayerType.Nation, 2],
+    [Difficulty.Easy, PlayerType.Human, 0],
+    [Difficulty.Medium, PlayerType.Human, 2],
+    [Difficulty.Hard, PlayerType.Human, 2],
+    [Difficulty.Impossible, PlayerType.Human, 2],
+  ])(
+    "%s: now and then, a %s behind a launcher gets %i bombs together",
+    async (difficulty, type, expected) => {
+      const game = await setup(
+        "big_plains",
+        { difficulty, disabledUnits: [UnitType.HydrogenBomb] },
+        [
+          new PlayerInfo("nation", PlayerType.Nation, null, "nation_id"),
+          new PlayerInfo("target", type, null, "target_id"),
+        ],
+        undefined,
+        RealNukeRadiusConfig,
+      );
+      const nation = game.player("nation_id");
+      const target = game.player("target_id");
+      conquerRect(game, nation, 0, 0, 15, 15);
+      nation.buildUnit(UnitType.MissileSilo, game.ref(5, 5), {});
+      nation.buildUnit(UnitType.MissileSilo, game.ref(10, 10), {});
+      // More than a MIRV costs, so it isn't saving up for one
+      nation.addGold(50_000_000n);
+      conquerRect(game, target, 130, 130, 170, 170);
+      const samTile = game.ref(150, 150);
+      target.buildUnit(UnitType.SAMLauncher, samTile, {});
+      nation.updateRelation(target, -100);
+
+      let salvos = 0;
+      for (let seed = 1; seed <= 60 && salvos === 0; seed++) {
+        const planned = vi
+          .spyOn(game, "addExecution")
+          .mockImplementation(() => {});
+        nukeBehavior(game, nation, null, seed).maybeSendNuke();
+        const bombs = planned.mock.calls
+          .flat()
+          .filter((e) => e instanceof NukeExecution);
+        planned.mockRestore();
+        if (bombs.length >= 2) salvos = bombs.length;
+      }
+      expect(salvos).toBe(expected);
+    },
+  );
+
   // A bomb only exists from its execution's first tick, the tick after its launch
   it.each([0, 1])(
     "a teammate deciding %i tick(s) after a salvo leaves that SAM to it",
@@ -355,6 +405,7 @@ describe("NationNukeBehavior - maybeDestroyEnemySam", () => {
 
       sendNukes(game, nation, {
         nukeFund: () => fund,
+        keptFromBombs: () => fund,
         spendNukeFund: () => {},
       });
 

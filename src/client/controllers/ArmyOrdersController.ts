@@ -21,10 +21,13 @@ import {
   MouseMoveEvent,
   SpreadArmyEvent,
 } from "../InputHandler";
+import { Platform } from "../Platform";
 import { MapRenderer } from "../render/gl";
 import { chargeHum, landingThud } from "../sound/ChargeHum";
 import { SendArmyIntentEvent } from "../Transport";
-import { translateText } from "../Utils";
+import { UIState } from "../UIState";
+import { UserSettings } from "../UserSettings";
+import { formatKeyForDisplay, renderPercent, translateText } from "../Utils";
 import { GameView, PlayerView } from "../view";
 
 /** How long H's banner and glow stay (ms). */
@@ -83,6 +86,7 @@ export class ArmyOrdersController implements Controller {
     private readonly game: GameView,
     private readonly eventBus: EventBus,
     private readonly view: MapRenderer,
+    private readonly uiState: UIState,
   ) {}
 
   init() {
@@ -152,12 +156,17 @@ export class ArmyOrdersController implements Controller {
     const g = this.ensureGauge();
     g.root.className = "sov-army-gauge";
     g.root.dataset.kind = "absorb";
-    g.label.textContent = translateText("army_orders.absorb");
+    g.label.textContent = translateText("army_orders.gather");
     g.odds.textContent = "";
     this.draw();
     this.place();
     void g.root.offsetWidth;
     g.root.classList.add("sag-on");
+    // Nothing was grabbed (off the map, a replay): no gauge either. Known
+    // once every listener has run (ClientGameRunner's says so).
+    queueMicrotask(() => {
+      if (this.holding && this.uiState.armyHold !== true) this.end(true);
+    });
     chargeHum(0);
     if (this.raf === null) {
       this.lastFrame = performance.now();
@@ -212,7 +221,7 @@ export class ArmyOrdersController implements Controller {
       label = translateText("army_orders.sail");
     } else if (h.phase === 0) {
       kind = "absorb";
-      label = translateText("army_orders.absorb");
+      label = translateText("army_orders.gather");
     }
     g.root.dataset.kind = kind;
     if (g.label.textContent !== label) g.label.textContent = label;
@@ -234,7 +243,7 @@ export class ArmyOrdersController implements Controller {
   private draw() {
     const g = this.gauge;
     if (g === null) return;
-    const text = `${Math.round(this.share * 100)} % · ${renderTroops(this.troops)}`;
+    const text = `${renderPercent(this.share * 100)} · ${renderTroops(this.troops)}`;
     if (g.share.textContent !== text) g.share.textContent = text;
     g.ring.style.strokeDashoffset = (RING_LENGTH * (1 - this.share)).toFixed(1);
   }
@@ -311,7 +320,9 @@ export class ArmyOrdersController implements Controller {
     }
     b.replaceChildren();
     const key = document.createElement("kbd");
-    key.textContent = "H";
+    key.textContent = formatKeyForDisplay(
+      new UserSettings().keybinds(Platform.isMac).spreadArmy,
+    );
     const span = document.createElement("span");
     span.textContent = text;
     b.append(key, span);

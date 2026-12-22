@@ -54,7 +54,9 @@ export class CoastalBatteryExecution implements Execution {
     if (battery.isUnderConstruction()) return;
     if (ticks - this.lastShot < COASTAL_BATTERY_RELOAD_TICKS) return;
     const near = this.findTarget();
-    const target = near ?? this.findCarrier();
+    // Carriers are slow: a look a second is enough for the long range.
+    const target =
+      near ?? ((ticks + battery.id()) % 10 === 0 ? this.findCarrier() : null);
     if (target === null) return;
     this.lastShot = ticks;
     this.mg.addExecution(
