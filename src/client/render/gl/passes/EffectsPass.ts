@@ -21,6 +21,7 @@ import { FrontKnowledge } from "../effects/FrontKnowledge";
 import type { Stretch } from "../effects/FrontLines";
 import type { Kitchen } from "../effects/recipes";
 import type { Concern } from "../effects/warHeat";
+import type { Coast } from "../influence/boom";
 import type { Shown } from "../influence/InfluenceBoard";
 import { effectPixel } from "../utils/EffectPixel";
 import { GLContextLostError } from "../utils/GlUtils";
@@ -118,8 +119,8 @@ export class EffectsPass {
   }
 
   /** What the countries are under. */
-  setInfluences(list: readonly Shown[]): void {
-    this.director.setInfluences(list);
+  setInfluences(list: readonly Shown[], coast: Coast): void {
+    this.director.setInfluences(list, coast);
   }
 
   /** The player's small id, 0 when nobody plays. */

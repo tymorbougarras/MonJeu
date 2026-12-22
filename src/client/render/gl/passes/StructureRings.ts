@@ -6,7 +6,12 @@
 import type { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import type { Config } from "@sovnation/engine-lib/configuration/Config";
 import type { UnitState } from "../../types";
-import { UT_MISSILE_SILO, UT_SAM_LAUNCHER } from "../../types";
+import {
+  UT_AIRPORT,
+  UT_MISSILE_SILO,
+  UT_PORT,
+  UT_SAM_LAUNCHER,
+} from "../../types";
 import { EMP_DARK, EMP_RELIGHT, EMP_SPARK } from "../effects/empTimes";
 
 /** The numbers are structure.frag.glsl's. */
@@ -18,6 +23,17 @@ export const enum Ring {
   Demolition = 4,
   /** Off with its whole country: dark, and nothing more to say about it. */
   PowerCut = 5,
+  /** A port or an airport nothing may leave: barred. */
+  Closed = 6,
+}
+
+/** What a whole country is under, as its tokens tell it. */
+export const enum Under {
+  Nothing = 0,
+  /** No power anywhere (cyberattack). */
+  NoPower = 1,
+  /** Its trade is stopped (embargo). */
+  Embargo = 2,
 }
 
 const NEARLY = 0.999;
@@ -28,13 +44,13 @@ const FLICKERS_BACK = Math.round(EMP_RELIGHT * TICKS_A_SECOND);
 
 /**
  * The kind of ring, plus how much of it is lit (0 to just under 1).
- * `countryOff`: its whole country is without power.
+ * `under`: what its whole country is under.
  */
 export function ringOf(
   u: UnitState,
   tick: number,
   config: Config,
-  countryOff = false,
+  under = Under.Nothing,
 ): number {
   const lit = (kind: Ring, share: number) =>
     kind + Math.max(0, Math.min(NEARLY, share));
@@ -51,13 +67,15 @@ export function ringOf(
   const from = u.disabledStart ?? null;
   const until = u.disabledEnd ?? null;
   if (from !== null && until !== null && isOut(tick, from, until)) {
-    if (countryOff) return Ring.PowerCut;
+    if (under === Under.NoPower) return Ring.PowerCut;
     return lit(Ring.Outage, (until - tick) / Math.max(1, until - from));
   }
   if (u.unitType === UT_MISSILE_SILO || u.unitType === UT_SAM_LAUNCHER) {
     const ready = missilesReady(u, tick, config);
     if (ready < 1) return lit(Ring.Reloading, ready);
   }
+  const trades = u.unitType === UT_PORT || u.unitType === UT_AIRPORT;
+  if (trades && under === Under.Embargo) return Ring.Closed;
   return Ring.None;
 }
 
