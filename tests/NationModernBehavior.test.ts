@@ -195,6 +195,10 @@ describe("NationModernBehavior", () => {
     field.deposit(nation, home, field.take(nation, home, Infinity, Infinity));
     expect(nation.sharesBorderWith(enemy)).toBe(true);
     expect(marchesTo()).toHaveLength(0);
+    // A fifth of its army stands over there, less than the share it marches with.
+    const beach = game.ref(98, 4);
+    field.deposit(nation, beach, field.take(nation, home, 100_000, Infinity));
+    expect(marchesTo().length).toBeGreaterThan(0);
   });
 
   /** Half its army stands inside its land: the guard walks it to the border. */

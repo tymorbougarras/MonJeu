@@ -97,6 +97,9 @@ const FRONT_SEARCH_LIMIT = 4000;
 /** Border tiles sampled (evenly) when choosing where on a front to go. */
 const FRONT_SAMPLES = 400;
 
+/** Fewer troops than this are not worth a march. */
+const LEAST_MARCH = 500;
+
 /** How close to a port a boat that comes to our shore calls for a battery (tiles). */
 const BOAT_THREAT_RANGE = 60;
 /** Same for a warship or a carrier, which the guns only stop along the coast. */
@@ -159,7 +162,7 @@ export class NationModernBehavior {
     }
 
     const troops = Math.floor(this.player.troops() * t.armyShare);
-    if (troops < 500) return;
+    if (troops < LEAST_MARCH) return;
     // H would call on the troops a column gathering for an attack needs.
     const gathering = orders.some((o) => o.kind === OrderKind.Reinforce);
 
@@ -222,8 +225,8 @@ export class NationModernBehavior {
     at: TileRef | null = null,
   ): void {
     const troops = Math.floor(this.player.troops() * share);
-    if (troops < 500) return;
-    const front = this.frontTile(enemy, troops, offense, at);
+    if (troops < LEAST_MARCH) return;
+    const front = this.frontTile(enemy, offense, at);
     if (front === null) return;
     // A march waits out a flood, a great cold or a sandstorm on the way.
     if (
@@ -240,13 +243,12 @@ export class NationModernBehavior {
   }
 
   /**
-   * One of our border tiles touching `enemy`'s land that `troops` can walk
-   * to, or null: the one nearest `at`, else, to strike (`offense`), where the
+   * One of our border tiles touching `enemy`'s land that troops of ours can
+   * walk to, or null: the one nearest `at`, else, to strike (`offense`), where the
    * enemy has the fewest troops; to defend, where we have the fewest.
    */
   private frontTile(
     enemy: Player,
-    troops: number,
     offense = false,
     at: TileRef | null = null,
   ): TileRef | null {
@@ -262,11 +264,12 @@ export class NationModernBehavior {
     if (found.length === 0) return null;
     const field = armyField(this.game);
     if (field === null) return this.random.randElement(found);
-    // A beach taken overseas borders them too, but no army walks there.
+    // A beach taken overseas borders them too, but no army walks there. A
+    // province overseas sends those it has, fewer than the share or not.
     const land = field.landmasses(this.player);
     found = found.filter((tile) => {
       const k = land.of(tile);
-      return k !== undefined && (land.troops.get(k) ?? 0) >= troops;
+      return k !== undefined && (land.troops.get(k) ?? 0) >= LEAST_MARCH;
     });
     if (found.length === 0) return null;
     if (at !== null) {
