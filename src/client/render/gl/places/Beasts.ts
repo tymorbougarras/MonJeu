@@ -104,7 +104,7 @@ const PLACES: readonly (readonly [col: number, row: number])[] = [
   [0.3, 1.35],
   [-1.1, 1.2],
 ];
-const CALF = [0.7, 0.45] as const;
+const CALF = [0.75, 0.3] as const;
 const ROW = 8;
 /** A round can end after so many parts of it. */
 export const EIGHTHS = 8;
@@ -112,6 +112,12 @@ export const EIGHTHS = 8;
 const ROOM = [14, 6];
 /** Tiles between those who hunt and those who graze. */
 const APART = 30;
+/** Between two of them: that much of a body along, or that many pixels up. */
+const CLEAR = 2 / 3;
+const TALL = 8;
+/** Ways to play that are tried out to find one where nobody runs through
+ *  another. */
+const TRIES = 10;
 /** What they can live around, atlas pixels: a bush, a rock, a few trees. */
 const BUSH = 4 * PX * 3 * PX;
 /** Places looked at for one herd before it is put off. */
@@ -978,7 +984,10 @@ export class Beasts {
       return;
     }
     if (b.young && die < 0.2 && now >= h.free) {
-      this.round(h, b, now, 7 + roll.next() * 5, 1 + roll.whole(0, 1));
+      this.best(h, now, () => {
+        const wide = 8 + roll.next() * 5;
+        this.round(h, b, now, wide, 1 + roll.whole(0, 1));
+      });
       h.free = b.until + 2;
       return;
     }
@@ -1015,7 +1024,7 @@ export class Beasts {
       if (o === b || o.gone !== 0) return false;
       const { x, y } = whereIs(o, o.until);
       const wide = (looksOf(b).long + looksOf(o).long) / 2;
-      return Math.abs(x - at.x) < wide * 0.75 && Math.abs(y - at.y) < 6;
+      return Math.abs(x - at.x) < wide * CLEAR && Math.abs(y - at.y) < TALL;
     });
   }
 
@@ -1081,6 +1090,48 @@ export class Beasts {
     h.till = Math.max(...alive.map((b) => b.until));
   }
 
+  /** Tries it out a few times and keeps the time when they are least in each
+   *  other: each scene is known to its end as soon as it is set. */
+  private best(h: Herd, now: number, act: () => void): void {
+    const kept = h.beasts.map((b) => ({ ...b }));
+    const back = (to: Beast[]) =>
+      h.beasts.forEach((b, i) => Object.assign(b, to[i]));
+    let least = Infinity;
+    let best = kept;
+    for (let i = 0; i < TRIES && least > 0; i++) {
+      back(kept);
+      act();
+      const bad = this.tangle(h, now);
+      if (bad >= least) continue;
+      least = bad;
+      best = h.beasts.map((b) => ({ ...b }));
+    }
+    back(best);
+  }
+
+  /** How often two of them are in each other, or one out of its ground, until
+   *  the last run is over. */
+  private tangle(h: Herd, now: number): number {
+    const { spot, beasts } = h;
+    const runs = beasts.filter((b) => b.gone === 0 && b.runs);
+    const end = Math.max(now, ...runs.map((b) => b.until));
+    let bad = 0;
+    for (let t = now + 0.2; t < end; t += 0.2) {
+      for (const b of runs) {
+        const { x, y } = whereIs(b, t);
+        if (Math.abs(x - spot.x) > spot.rx + 5) bad++;
+        if (Math.abs(y - spot.y) > spot.ry + 5) bad++;
+        for (const o of beasts) {
+          if (o === b || o.gone !== 0) continue;
+          const at = whereIs(o, t);
+          const wide = ((looksOf(b).long + looksOf(o).long) / 2) * CLEAR;
+          if (Math.abs(at.x - x) < wide && Math.abs(at.y - y) < TALL) bad++;
+        }
+      }
+    }
+    return bad;
+  }
+
   private play(h: Herd, alive: Beast[], now: number): void {
     const { species: kind, roll } = h;
     h.mood = Mood.Play;
@@ -1094,9 +1145,12 @@ export class Beasts {
       this.suckle(alive[0], small, now, roll);
     else if (duel) this.duel(h, grownUp[0], grownUp[1], now);
     else if (alive.length > 1) {
-      // The young first.
-      const [b, a] = [alive[alive.length - 1], alive[alive.length - 2]];
-      this.chase(h, a, b, now);
+      this.best(h, now, () => {
+        // The young first.
+        const b = small.young ? small : alive[roll.whole(0, alive.length - 1)];
+        const others = alive.filter((o) => o !== b);
+        this.chase(h, others[roll.whole(0, others.length - 1)], b, now);
+      });
     } else {
       this.round(h, alive[0], now, 9 + roll.next() * 5, 1);
     }
@@ -1116,9 +1170,11 @@ export class Beasts {
     const { x, y } = whereIs(mother, now);
     const way = mother.left ? -1 : 1;
     const wait = 0.4;
-    this.go(small, now, x + way * 2, y + 1, Act.Stand, secs, wait);
+    // From behind, its head under her belly.
+    const far = Math.round(looksOf(mother).long * CLEAR);
+    this.go(small, now, x - way * far, y + 1, Act.Stand, secs, wait);
     this.stay(mother, now, Act.Stand, small.until - now);
-    small.left = !mother.left;
+    small.left = mother.left;
   }
 
   /** Something small runs past, and one of them after it. It never catches
@@ -1144,7 +1200,7 @@ export class Beasts {
     const run = { ...h, species: kind };
     const small = this.beastOf(run, false, 1);
     // In front of all of them.
-    const y = Math.round(Math.max(...h.beasts.map((b) => b.toY)) + 7);
+    const y = Math.round(Math.max(...h.beasts.map((b) => b.toY)) + TALL + 1);
     small.fromX = small.toX = at.x - side * far * PX;
     small.fromY = small.toY = y;
     const pace = 30;
@@ -1154,7 +1210,7 @@ export class Beasts {
     small.until = small.begin;
     small.gone = small.begin - FADES;
     // It sees it when it is past, and is a little slower.
-    const wait = small.start + (far * PX + 9) / pace - now;
+    const wait = small.start + (far * PX + 16) / pace - now;
     const goal = at.x + side * far * PX * 0.68;
     this.go(hunter, now, goal, y - 1, Act.Stand, 3 + roll.next() * 2, wait);
     hunter.runs = true;
@@ -1179,11 +1235,13 @@ export class Beasts {
       others.filter((o) => {
         const at = whereIs(o, now);
         const wide = apart + looksOf(o).long / 2 + l.species.grown.long / 2;
-        return Math.abs(at.x - x) < wide && Math.abs(at.y - y) < 6;
+        return Math.abs(at.x - x) < wide && Math.abs(at.y - y) < TALL;
       }).length;
-    const [mid] = [8, 14, -8, 0, -14]
-      .map((dy) =>
-        this.inside(h, (l.toX + r.toX) / 2, (l.toY + r.toY) / 2 + dy),
+    const x = (l.toX + r.toX) / 2;
+    const y = (l.toY + r.toY) / 2;
+    const [mid] = [0, 12, -12]
+      .flatMap((dx) =>
+        [8, 14, -8, 0, -14].map((dy) => this.inside(h, x + dx, y + dy)),
       )
       .sort((p, q) => inWay(p) - inWay(q));
     this.go(l, now, mid.x - apart, mid.y, Act.Push, 0);
@@ -1205,21 +1263,12 @@ export class Beasts {
     const from = whereIs(a, now);
     const at = whereIs(b, now);
     const far = Math.hypot(at.x - from.x, at.y - from.y);
-    const apart = (a.species.grown.long + looksOf(b).long) / 2 + 4;
+    const apart = (looksOf(a).long + looksOf(b).long) * 0.8;
     const turns = roll.whole(1, 2);
-    const wide = 11 + roll.next() * 6;
-    this.round(h, b, now, wide, turns, at.x < from.x ? -1 : 1);
-    const { pace, rx } = b;
-    // On the side where fewer of the others stand.
-    const inWay = (ry: number) =>
-      h.beasts.filter((o) => {
-        if (o === a || o === b) return false;
-        const { x, y } = whereIs(o, now);
-        const deep = Math.abs(y - (at.y + ry));
-        return Math.abs(x - at.x) < wide + 9 && deep < Math.abs(ry) + 5;
-      }).length;
-    if (inWay(-b.ry) < inWay(b.ry)) b.ry = -b.ry;
-    const { ry } = b;
+    const wide = 14 + roll.next() * 6;
+    this.round(h, b, now, wide, turns, roll.next() < 0.5 ? -1 : 1);
+    b.ry = wide * (roll.next() < 0.5 ? -0.5 : 0.5);
+    const { pace, rx, ry } = b;
     const wait = 0.3 + Math.max(0, apart - far) / pace;
     this.go(a, now, at.x, at.y, Act.Loop, 0, wait);
     a.begin = a.start + far / pace;
