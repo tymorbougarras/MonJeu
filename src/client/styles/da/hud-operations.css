@@ -566,6 +566,8 @@ heads-up-message .sov-flash-action {
   height: 20px;
   padding-inline-end: 4px;
 }
-.sov-carrier-tags.is-far .sov-carrier-tag > img ~ span {
+.sov-carrier-tags.is-far .sov-carrier-tag > img ~ span,
+/* One's own is known by its circle: the tag would hide the country's name. */
+.sov-carrier-tags.is-far .sov-carrier-tag[data-side="mine"] {
   display: none;
 }

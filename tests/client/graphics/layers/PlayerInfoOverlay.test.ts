@@ -173,7 +173,11 @@ describe("PlayerInfoOverlay", () => {
     overlay.maybeShow(10, 10);
     expect((overlay as unknown as { unit: unknown }).unit).toBe(ship);
 
+    // Up on the globe with the pointer still: the ship's card goes.
     overlay.transform = view(true);
+    overlay.tick();
+    expect((overlay as unknown as { unit: unknown }).unit).toBeNull();
+
     overlay.maybeShow(10, 10);
     expect((overlay as unknown as { unit: unknown }).unit).toBeNull();
     expect((overlay as unknown as { player: unknown }).player).toBe(hovered);
