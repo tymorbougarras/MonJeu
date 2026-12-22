@@ -10,6 +10,7 @@ import { type GraphicsOverrides } from "../render/gl";
 import { COSMETICS_SHOW_FROM } from "../render/gl/GraphicsOverrides";
 import renderDefaults from "../render/gl/render-settings.json";
 import { loadDayNightMode } from "../render/gl/utils/SunPosition";
+import { isSoloOnlyBuild } from "../sovnation/SoloOnly";
 import {
   GRAPHICS_KEY,
   MAP_LAYERS_KEY,
@@ -991,24 +992,35 @@ export class GraphicsAdvancedSettings extends LitElement {
   private renderCosmetics() {
     const cosmetics = this.currentCosmetics();
     const showFrom = cosmetics.showFrom ?? "everyone";
+    // The Solo site has no store: the nations' flags are all there is to show.
+    const flagsOnly = isSoloOnlyBuild();
     return html`
       <!-- 👑 Cosmetics -->
-      ${GraphicsAdvancedSettings.section("graphics_setting.section_cosmetics")}
-      <setting-select
-        label=${translateText("graphics_setting.cosmetics_show_from_label")}
-        description=${translateText(
-          "graphics_setting.cosmetics_show_from_desc",
-        )}
-        id="cosmetics-show-from-select"
-        .options=${COSMETICS_SHOW_FROM.map((value) => ({
-          value,
-          label: translateText(COSMETICS_SHOW_FROM_LABELS[value]),
-        }))}
-        .value=${showFrom}
-        @change=${this.onCosmeticsShowFromChange}
-      ></setting-select>
-
-      ${COSMETIC_CATEGORIES.map(
+      ${GraphicsAdvancedSettings.section(
+        flagsOnly
+          ? "graphics_setting.cosmetics_flags_label"
+          : "graphics_setting.section_cosmetics",
+      )}
+      ${
+        flagsOnly
+          ? nothing
+          : html`<setting-select
+              label=${translateText("graphics_setting.cosmetics_show_from_label")}
+              description=${translateText(
+                "graphics_setting.cosmetics_show_from_desc",
+              )}
+              id="cosmetics-show-from-select"
+              .options=${COSMETICS_SHOW_FROM.map((value) => ({
+                value,
+                label: translateText(COSMETICS_SHOW_FROM_LABELS[value]),
+              }))}
+              .value=${showFrom}
+              @change=${this.onCosmeticsShowFromChange}
+            ></setting-select>`
+      }
+      ${COSMETIC_CATEGORIES.filter(
+        ({ key }) => !flagsOnly || key === "flags",
+      ).map(
         ({ key, labelKey, descKey }) => html`
           <setting-toggle
             label=${translateText(labelKey)}

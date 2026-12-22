@@ -167,6 +167,19 @@ describe("Graphics tab: advanced options in the graphics panel", () => {
     expect(overrides().cosmetics?.showFrom).toBe("teammates");
   });
 
+  it("keeps only the flags where there is no store", async () => {
+    vi.stubGlobal("__SOV_SOLO_ONLY__", true);
+    const el = await mountGraphics();
+    expect(el.querySelector("#cosmetics-show-from-select")).toBeNull();
+    expect(
+      [...el.querySelectorAll('setting-toggle[id^="cosmetics-"]')].map(
+        ({ id }) => id,
+      ),
+    ).toEqual(["cosmetics-flags-toggle"]);
+    expect(el.querySelector("#flag-opacity-slider")).not.toBeNull();
+    vi.unstubAllGlobals();
+  });
+
   it("renders every advanced control", async () => {
     saveDayNightMode("day");
     const el = await mountGraphics();
