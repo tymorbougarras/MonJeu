@@ -243,6 +243,15 @@ test.each([
         game.manhattanDist(ship.warshipState().patrolTile!, station),
       ).toBeLessThanOrEqual(60);
     }
+    // It replaces a lost ship soon: what it leaves unspent goes to buildings.
+    let decisions = 0;
+    for (let lost = 0; lost < 10; lost++) {
+      nation.units(UnitType.Warship)[wanted - 1].delete(false);
+      for (; nation.units(UnitType.Warship).length < wanted; decisions++) {
+        play(1);
+      }
+    }
+    if (wanted > 1) expect(decisions / 10).toBeLessThan(12);
   },
 );
 

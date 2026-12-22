@@ -52,7 +52,7 @@ const SUB_ON_IT_RANGE = 90;
 /** 1 in N decisions it orders its first warship, once it has the port and the gold. */
 const FIRST_SHIP_ODDS = 50;
 /** The same for each of the others of its fleet. */
-const NEXT_SHIP_ODDS = 20;
+const NEXT_SHIP_ODDS = 6;
 /** Warships a nation rich enough keeps, whatever else calls for more. */
 const WANTED_FLEET: Record<Difficulty, number> = {
   [Difficulty.Easy]: 1,
