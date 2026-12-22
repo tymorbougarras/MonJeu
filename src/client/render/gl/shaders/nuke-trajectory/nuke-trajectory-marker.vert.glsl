@@ -6,11 +6,10 @@ layout(location = 0) in vec2 aCorner;
 
 uniform mat3 uCamera;
 uniform vec2 uP0, uP1, uP2, uP3;
-uniform float uPixelSize;
-uniform vec4 uMarker;           // (t, type: 0=circle 1=X, 0, 0)
-uniform vec2 uMarkerRadii;     // (circleRadiusPx, xRadiusPx)
+uniform float uPixel;           // side of a drawn pixel, in tiles
+uniform vec4 uMarker;           // (t, type: 0 = diamond 1 = cross, 0, 0)
 
-out vec2 vUV;
+out vec2 vCell;
 flat out float vType;
 
 vec2 bezier(float t) {
@@ -22,11 +21,11 @@ vec2 bezier(float t) {
 
 void main() {
   vType = uMarker.y;
-  vUV = aCorner;
+  vCell = aCorner * 9.0;
 
-  vec2 center = bezier(uMarker.x) + 0.5;
-  float radius = (vType < 0.5 ? uMarkerRadii.x : uMarkerRadii.y) * uPixelSize;
-  vec2 pos = center + aCorner * radius;
+  // On the map's grid, so that its pixels line up with the line's.
+  vec2 center = (floor((bezier(uMarker.x) + 0.5) / uPixel) + 0.5) * uPixel;
+  vec2 pos = center + vCell * uPixel;
 
   vec3 clip = uCamera * vec3(pos, 1.0);
   gl_Position = vec4(clip.xy, 0.0, 1.0);

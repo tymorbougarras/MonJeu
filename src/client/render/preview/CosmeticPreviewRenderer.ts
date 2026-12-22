@@ -125,6 +125,7 @@ export class CosmeticPreviewRenderer {
   private paletteData = new Float32Array(getPaletteSize() * 2 * 4);
   private effectTex: WebGLTexture;
   private trailTex: WebGLTexture;
+  private terrainBytesTex: WebGLTexture;
   private liveTrailData = new Uint16Array(PREVIEW_MAP_W * PREVIEW_MAP_H);
   private lastActiveTrailIndices: number[] = [];
   private effectBuffer = new Float32Array(
@@ -201,7 +202,18 @@ export class CosmeticPreviewRenderer {
 
     const mockConfig = {
       msPerTick: () => PREVIEW_TICK_MS,
-    } as Config;
+      unitInfo: () => ({}),
+    } as unknown as Config;
+
+    this.terrainBytesTex = createTexture2D(this.gl, {
+      width: map.mapW,
+      height: map.mapH,
+      internalFormat: this.gl.R8UI,
+      format: this.gl.RED_INTEGER,
+      type: this.gl.UNSIGNED_BYTE,
+      data: map.terrainBytes,
+      filter: this.gl.NEAREST,
+    });
 
     this.unitPass = new UnitPass(
       this.gl,
@@ -210,6 +222,7 @@ export class CosmeticPreviewRenderer {
       this.effectTex,
       this.settings,
       mockConfig,
+      this.terrainBytesTex,
     );
     this.unitPass.setLocalPlayer(1);
 
@@ -241,12 +254,7 @@ export class CosmeticPreviewRenderer {
     this.trailPass.setLiveRef(this.liveTrailData);
 
     this.spiralPass = new SpiralRibbonPass(this.gl, this.settings);
-    this.fxPass = new FxPass(
-      this.gl,
-      rendererHeader,
-      this.settings,
-      mockConfig,
-    );
+    this.fxPass = new FxPass(this.gl, rendererHeader, this.settings);
 
     this.ticker = new PreviewAnimationTicker({ mode: "SKIN" });
 
@@ -747,6 +755,7 @@ export class CosmeticPreviewRenderer {
     gl.deleteTexture(this.paletteTex);
     gl.deleteTexture(this.effectTex);
     gl.deleteTexture(this.trailTex);
+    gl.deleteTexture(this.terrainBytesTex);
 
     this.terrainPass.dispose();
     this.territoryPass.dispose();

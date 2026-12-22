@@ -1,0 +1,62 @@
+#version 300 es
+precision highp float;
+
+// Colours step through a short ramp as the particle ages; it never fades
+// smoothly. Premultiplied: alpha 0 with colour adds light.
+flat in float vLife;
+flat in float vRamp;
+flat in vec3 vColor;
+flat in float vSeed;
+out vec4 fragColor;
+
+#include_ramp
+
+void main() {
+  float t = vLife;
+  vec3 c;
+  float a = 1.0;
+  float glow = 0.0; // 1 = adds light instead of covering
+  if (vRamp < 0.5) {
+    // Spark: white-hot, gold, orange, gone.
+    c = fireStep(t * 0.72);
+    glow = 0.65;
+    a = t < 0.75 ? 1.0 : 0.6;
+  } else if (vRamp < 1.5) {
+    // Fire that turns to smoke.
+    c = fireStep(0.12 + t);
+    a = t < 0.7 ? 0.95 : 0.55;
+  } else if (vRamp < 2.5) {
+    // Smoke.
+    c = smokeStep(vSeed * 0.5 + t * 0.6);
+    a = t < 0.25 ? 0.6 : t < 0.6 ? 0.45 : 0.22;
+  } else if (vRamp < 3.5) {
+    // Dust off the ground.
+    c = mix(vec3(0.86, 0.77, 0.62), vec3(0.6, 0.52, 0.47), step(0.5, t));
+    a = t < 0.4 ? 0.65 : t < 0.75 ? 0.4 : 0.2;
+  } else if (vRamp < 4.5) {
+    // Foam and spray.
+    c = t < 0.4 ? vec3(0.97, 0.98, 1.0) : vec3(0.74, 0.86, 0.95);
+    a = t < 0.35 ? 0.85 : t < 0.7 ? 0.5 : 0.25;
+  } else if (vRamp < 5.5) {
+    // The country's colour, out of a white flash.
+    c = t < 0.07 ? vec3(1.0, 0.98, 0.92) : mix(vColor, vec3(1.0), t < 0.45 ? 0.45 : 0.12);
+    glow = 0.35;
+    a = t < 0.6 ? 0.9 : 0.5;
+  } else if (vRamp < 6.5) {
+    // Champagne gold, twinkling.
+    float beat = step(0.5, fract(vSeed * 7.0 + t * 5.0));
+    c = mix(vec3(0.843, 0.706, 0.416), vec3(1.0, 0.96, 0.8), beat);
+    glow = 0.3;
+    a = t < 0.75 ? 1.0 : 0.5;
+  } else if (vRamp < 7.5) {
+    // Ground just taken: the conqueror's colour lights up, over the tile.
+    c = mix(vColor, vec3(1.0), t < 0.15 ? 0.6 : 0.22);
+    glow = 0.45;
+    a = t < 0.3 ? 0.62 : t < 0.65 ? 0.4 : 0.18;
+  } else {
+    // Tracer: a shot across the border.
+    c = vec3(1.0, 0.93, 0.68);
+    glow = 0.8;
+  }
+  fragColor = vec4(c * a, a * (1.0 - glow));
+}

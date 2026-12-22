@@ -13,9 +13,9 @@ export type MapQualityChoice = "auto" | MapQuality;
 export const MAP_QUALITIES: readonly MapQuality[] = ["high", "medium", "low"];
 
 const DRAWN: Record<MapQuality, MapDrawQuality> = {
-  high: { scale: 1, lights: true },
-  medium: { scale: 0.75, lights: true },
-  low: { scale: 0.55, lights: false },
+  high: { scale: 1, lights: true, effects: "full" },
+  medium: { scale: 0.75, lights: true, effects: "light" },
+  low: { scale: 0.55, lights: false, effects: "least" },
 };
 
 const CHOICE_KEY = "sovnation:map-quality";

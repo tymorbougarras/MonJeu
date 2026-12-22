@@ -1,0 +1,158 @@
+/**
+ * EffectsPass — everything that sparks, burns, sinks or shines on the map:
+ * the director decides, the particles and the blasts draw. Two draw calls at
+ * most, and none when nothing happens.
+ */
+
+import type {
+  BonusEvent,
+  DeadUnitFx,
+  EliminationFx,
+  PlayerState,
+  UnitState,
+  VictoryFx,
+} from "../../types";
+import {
+  EffectsDirector,
+  type EffectOutput,
+  type EffectView,
+} from "../effects/EffectsDirector";
+import { FrontKnowledge } from "../effects/FrontKnowledge";
+import { effectPixel } from "../utils/EffectPixel";
+import { GLContextLostError } from "../utils/GlUtils";
+import type { ArmyTintState } from "./ArmyTint";
+import { BlastPass } from "./BlastPass";
+import { ParticlePass } from "./ParticlePass";
+
+/** How much of it a PC is asked for (the map's quality). */
+export type EffectLevel = "full" | "light" | "least";
+
+interface Allowance {
+  particles: number;
+  blasts: number;
+  /** Share of the particles a recipe asks for. */
+  density: number;
+  /** Mushroom clouds, dust behind the waves. */
+  detail: boolean;
+}
+
+const ALLOWED: Record<EffectLevel, Allowance> = {
+  full: { particles: 6000, blasts: 220, density: 1, detail: true },
+  light: { particles: 2400, blasts: 90, density: 0.5, detail: true },
+  least: { particles: 700, blasts: 30, density: 0.18, detail: false },
+};
+
+/** What the effects need from the rest of the renderer. */
+export interface EffectsHost {
+  flash: EffectOutput["flash"];
+  scorch: EffectOutput["scorch"];
+  wreck: EffectOutput["wreck"];
+  /** smallID of a tile's owner as the map shows it. */
+  ownerAt(x: number, y: number): number;
+}
+
+export class EffectsPass {
+  readonly director: EffectsDirector;
+  private particles: ParticlePass | null = null;
+  private blasts: BlastPass | null = null;
+  private allowed = ALLOWED.full;
+  private readonly start = performance.now();
+  private readonly known: FrontKnowledge;
+
+  constructor(
+    gl: WebGL2RenderingContext,
+    mapW: number,
+    paletteData: Float32Array,
+    host: EffectsHost,
+  ) {
+    this.known = new FrontKnowledge(host.ownerAt);
+    // Seconds since the renderer started: small numbers, exact on the GPU.
+    const now = () => (performance.now() - this.start) / 1000;
+    // A driver that refuses a shader costs the effects, never the game.
+    try {
+      this.particles = new ParticlePass(gl, ALLOWED.full.particles, now);
+      this.blasts = new BlastPass(gl, ALLOWED.full.blasts, now);
+    } catch (e) {
+      if (e instanceof GLContextLostError) throw e;
+      console.error(e);
+    }
+    this.director = new EffectsDirector(
+      {
+        emit: (p) => this.particles?.emit(p),
+        add: (b) => this.blasts?.add(b),
+        flash: host.flash,
+        scorch: host.scorch,
+        wreck: host.wreck,
+        cancel: (tag) => this.blasts?.cancel(tag),
+      },
+      mapW,
+      (id) => [
+        paletteData[id * 4],
+        paletteData[id * 4 + 1],
+        paletteData[id * 4 + 2],
+      ],
+      this.known,
+    );
+  }
+
+  setLevel(level: EffectLevel): void {
+    this.allowed = ALLOWED[level];
+    this.particles?.setLimit(this.allowed.particles);
+    this.blasts?.setLimit(this.allowed.blasts);
+    this.director.setAllowance(this.allowed.density, this.allowed.detail);
+  }
+
+  setArmies(armies: ArmyTintState): void {
+    this.known.armies = armies;
+  }
+
+  /** Who attacks whom, and with how many. */
+  setPlayers(players: ReadonlyMap<number, PlayerState>): void {
+    this.known.players = players;
+  }
+
+  /** One tile changed hands. */
+  tileTaken(x: number, y: number, from: number, to: number): void {
+    this.director.tileTaken(x, y, from, to);
+  }
+
+  tick(units: ReadonlyMap<number, UnitState>): void {
+    this.known.refresh();
+    this.director.tick(units);
+  }
+
+  applyDeadUnits(dead: readonly DeadUnitFx[]): void {
+    this.director.deaths(dead);
+  }
+
+  applyGold(events: readonly BonusEvent[]): void {
+    this.director.gold(events);
+  }
+
+  applyGreatMoments(
+    eliminations: readonly EliminationFx[],
+    victories: readonly VictoryFx[],
+  ): void {
+    for (const e of eliminations) {
+      this.director.countryFell(e.x, e.y, e.size, e.smallID);
+    }
+    for (const v of victories) this.director.celebrate(v.smallID);
+  }
+
+  /** What lies on the water, under the ships. */
+  drawLow(cameraMatrix: Float32Array, zoom: number): void {
+    this.blasts?.draw(cameraMatrix, zoom, this.allowed.detail, true);
+  }
+
+  /** `view`: what is on screen, tiles. `zoom`: screen pixels a tile. */
+  draw(cameraMatrix: Float32Array, view: EffectView, zoom: number): void {
+    this.director.setView(view, zoom);
+    this.blasts?.draw(cameraMatrix, zoom, this.allowed.detail, false);
+    this.particles?.draw(cameraMatrix, effectPixel(zoom));
+  }
+
+  dispose(): void {
+    this.particles?.dispose();
+    this.blasts?.dispose();
+  }
+}

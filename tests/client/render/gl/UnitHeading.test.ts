@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   headingByte,
   smoothHeading,
-} from "../../../../src/client/render/gl/passes/UnitPass";
+} from "../../../../src/client/render/gl/units/UnitLooks";
 
 const W = 100;
 const at = (x: number, y: number) => y * W + x;
