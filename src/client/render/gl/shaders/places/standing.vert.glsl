@@ -6,7 +6,8 @@ precision highp usampler2D;
 
 layout(location = 0) in vec2 aPos;
 // Its top left corner (atlas pixels), its picture + 256 * its owner when it is
-// out on the water, its style + 64 * its state
+// out on the water, its style + 64 * its state + 256 if nobody built it +
+// 512 * how far it wanders + 8192 if it only shows now and then
 layout(location = 1) in vec4 aPlace;
 // Seed 0..255, shown from this zoom on, when it went up (seconds), when it
 // sinks (0 never)
@@ -41,7 +42,21 @@ void main() {
   int row = name & 255;
   vec4 cell = texelFetch(uTable, ivec2(0, row), 0);
   vec4 more = texelFetch(uTable, ivec2(1, row), 0);
-  vec2 foot = (aPlace.xy + more.xy) / float(PX);
+  int looks = int(aPlace.w + 0.5);
+  bool wild = (looks & 256) != 0;
+  bool rare = (looks & 8192) != 0;
+
+  // Beasts and boats wander: round and round, now slower, now faster.
+  vec2 away = vec2(0.0);
+  bool back = false;
+  float roam = float((looks >> 9) & 15) * float(ROAM);
+  if (roam > 0.0) {
+    float a = uNow * 2.6 / roam + aLife.x * 0.0982;
+    a += 0.8 * sin(a * 0.7 + aLife.x);
+    away = floor(roam * vec2(cos(a), 0.5 * sin(a)) + 0.5);
+    back = sin(a) > 0.0;
+  }
+  vec2 foot = (aPlace.xy + more.xy + away) / float(PX);
 
   // It flies the colours of whoever holds its land; on nobody's, it is gone.
   ivec2 t = ivec2(floor(foot - vec2(0.0, 0.3)));
@@ -50,19 +65,26 @@ void main() {
   float age = uNow - aLife.z;
   float sunk = aLife.w > 0.0 ? clamp((uNow - aLife.w) / float(SINKS), 0.0, 1.0) : 0.0;
   vShow = smoothstep(aLife.y * 0.85, aLife.y * 1.15, uZoom);
-  if (owner == 0u || age < 0.0 || sunk >= 1.0 || vShow <= 0.0) {
+  if ((owner == 0u && !wild) || age < 0.0 || sunk >= 1.0 || vShow <= 0.0) {
     gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
     return;
   }
 
-  int looks = int(aPlace.w + 0.5);
   vStyle = float(looks & 63);
-  vState = float(looks >> 6);
+  vState = float((looks >> 6) & 3);
   // What is switched off stands still.
   float clock = vState == 1.0 ? 0.0 : floor(uNow * float(FRAMES_A_SECOND));
   float frame = mod(clock + aLife.x, more.z);
+  if (rare) {
+    // Once through its pictures, then nothing for a good while.
+    frame = mod(floor(uNow * 3.0) + aLife.x * 5.0, more.z * 6.0);
+    if (frame >= more.z) {
+      gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
+      return;
+    }
+  }
   vCell = vec4(cell.x + frame * cell.z, cell.y, cell.x + (frame + 1.0) * cell.z, cell.y + cell.w);
-  vAt = vCell.xy + aPos * cell.zw;
+  vAt = vCell.xy + vec2(back ? 1.0 - aPos.x : aPos.x, aPos.y) * cell.zw;
   vRow = aPos.y * cell.w;
   // It goes up row by row out of its plot, then settles.
   float grown = clamp(age / (0.35 + cell.w * 0.03), 0.0, 1.0);
@@ -80,7 +102,7 @@ void main() {
   }
   vDay = level;
 
-  vec2 world = (aPlace.xy + aPos * cell.zw + vec2(0.0, vRaise)) / float(PX);
+  vec2 world = (aPlace.xy + away + aPos * cell.zw + vec2(0.0, vRaise)) / float(PX);
   vec3 clip = uCamera * vec3(world, 1.0);
   gl_Position = vec4(clip.xy, 0.0, 1.0);
 }

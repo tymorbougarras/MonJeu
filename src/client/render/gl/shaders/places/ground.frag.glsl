@@ -1,9 +1,12 @@
 #version 300 es
 precision highp float;
+precision highp int;
 precision highp usampler2D;
 
 uniform usampler2D uTiles;
+uniform usampler2D uTerrain;  // bit 7: land
 uniform sampler2D uPaints;    // materials across, styles down
+uniform float uNow;
 
 in vec2 vAt;
 flat in vec4 vRect;
@@ -11,6 +14,7 @@ flat in int vKind;
 flat in int vDress;
 flat in float vWide;
 flat in ivec2 vPaint;
+flat in int vWild;
 flat in uint vOwner;
 flat in float vSeed;
 flat in float vOpen;
@@ -25,9 +29,16 @@ const int PIER = 5;
 const int FOREST = 9;
 const int RUBBLE = 10;
 const int RUNWAY_UP = 11;
+const int POND = 12;
+const int BLOOM = 13;
 
+// 0..1, the same for the same quarter of a pixel. In whole numbers: there are
+// dozens of these to a pixel, and a sine is slow without a graphics card.
 float dice(vec2 p) {
-  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+  uvec2 q = uvec2(ivec2(floor(p * 4.0)) + 65536);
+  uint h = q.x * 0x9E3779B1u + q.y * 0x85EBCA77u;
+  h = (h ^ (h >> 15)) * 0x2C1B3C6Du;
+  return float((h ^ (h >> 12)) >> 8) / 16777216.0;
 }
 float cloud(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -165,16 +176,85 @@ vec2 middleOf(vec2 cell) {
   return cell + 0.2 + 0.6 * vec2(dice(cell), dice(cell + 41.7));
 }
 
+// Whether a tree grows there, in a wood of many glades. `sides` says which of
+// the eight round this one are woods too: the trees thin out where all of them
+// together are too far, and each glade draws those it is the nearest of.
+bool wooded(vec2 p, int sides, float chance) {
+  vec2 bend = vec2(cloud(p * 0.04), cloud(p * 0.04 + 57.0)) - 0.5;
+  vec2 q = (p + 36.0 * bend - vRect.xy - vRect.zw * 0.5) / float(GLADE * PX);
+  float mine = dot(q, q);
+  if (mine > 0.7) return false;
+  float shade = 0.0;
+  int side = 0;
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      bool here = i == 0 && j == 0;
+      if (!here && ((sides >> side++) & 1) == 0) continue;
+      vec2 to = q - vec2(i, j);
+      float d = dot(to, to);
+      if (d < mine) return false;
+      float k = max(0.0, 1.0 - d);
+      shade += k * k;
+    }
+  }
+  if (shade < 0.26 + 0.55 * cloud(p * 0.045 + 21.0) + 0.24 * (chance - 0.5)) return false;
+  // Clearings.
+  return cloud(p * 0.024 + 5.0) + 0.3 * (chance - 0.5) > 0.17;
+}
+
 // The crowns of a wood seen from above, lit from the north west.
-vec4 forest(vec2 px) {
-  vec4 n = nearest(px / 5.5, false);
+vec4 forest(vec2 px, float blur) {
+  // From afar a wood is one soft patch: its trees would only sparkle.
+  float far = smoothstep(1.1, 2.4, blur);
+  vec4 n = far < 1.0 ? nearest(px / 5.5, false) : vec4(floor(px / 5.5), 0.0, 0.0);
   vec2 heart = middleOf(n.xy);
   float kind = dice(n.xy + 13.0);
-  if (!worked(heart * 5.5, n.xy) || n.z > 0.62 || kind < 0.12) discard;
+  bool gap = n.z > 0.62 || kind < 0.12;
+  if (gap && far <= 0.0) discard;
+  vec2 at = heart * 5.5;
+  if (vDress == 1) {
+    if (!wooded(at, vPaint.x + int(vWide) * 64, kind)) discard;
+  } else {
+    vec2 off = (at - vRect.xy - vRect.zw * 0.5) / (vRect.zw * 0.5 - float(HEM));
+    if (length(off) + 0.9 * (cloud(at * 0.07 + 3.0) - 0.5) + 0.3 * (kind - 0.5) > 0.9) discard;
+  }
   vec2 q = px / 5.5 - heart;
   float light = 0.5 - q.x * 0.55 - q.y * 0.65;
   vec3 c = paint(kind < 0.6 ? M_LEAF2 : M_LEAF);
-  return vec4(c * (light > 0.72 ? 1.22 : light > 0.4 ? 1.0 : 0.72), 0.95);
+  // Half seen through: whose land it is must still show.
+  c *= light > 0.72 ? 1.2 : light > 0.4 ? 1.0 : 0.7;
+  vec3 all = mix(paint(M_LEAF2), paint(M_LEAF), 0.45) * 0.95;
+  return vec4(mix(c, all, far * 0.8), mix(gap ? 0.0 : 0.66, 0.54, far));
+}
+
+// Still water in a rim of sand, never round.
+vec4 pond(vec2 px) {
+  vec2 q = (px - vRect.xy - vRect.zw * 0.5) / (vRect.zw * 0.5);
+  float d = length(q) + (cloud(px * 0.13 + vSeed) - 0.5) * 0.55;
+  if (d > 1.0 || (d > 0.93 && sieve(px) > 0.5)) discard;
+  if (d > 0.8) return vec4(paint(M_FLAT), 0.8);
+  vec3 c = paint(M_WATER) * (d > 0.7 ? 1.1 : 0.94);
+  float glint = step(0.88, dice(floor(px * vec2(0.34, 1.0) + vec2(floor(uNow * 1.4), 0.0))));
+  return vec4(c + glint * 0.16, 0.95);
+}
+
+// Lavender, tulips, sunflowers: whatever flowers there, in rows.
+vec4 flowers(vec2 px, float blur) {
+  vec4 n = nearest(px / 20.0, true);
+  vec2 heart = middleOf(n.xy) * 20.0;
+  if (!worked(heart, n.xy) || n.w * 20.0 < 1.2) discard;
+  float kind = dice(n.xy + 13.0);
+  float way = vDress == 1 ? 0.0 : dice(vec2(vSeed)) * 3.14159;
+  float across = dot(px, vec2(cos(way), sin(way)));
+  // Tulips come in bands of every colour.
+  vec3 c = paint(M_BLOOM);
+  if (vDress == 1) {
+    float band = mod(floor(across / 4.0) + floor(kind * 7.0), 4.0);
+    c = band < 1.0 ? c : band < 2.0 ? paint(M_HAZARD) : band < 3.0 ? paint(M_WHITE) : paint(M_RED);
+  }
+  float row = blur > 0.8 ? 0.66 : step(mod(floor(across), 4.0), 2.5);
+  c *= 0.92 + 0.2 * step(0.6, dice(floor(px)));
+  return vec4(mix(paint(M_LEAF) * 0.95, c, row * 0.85), 0.62);
 }
 
 vec4 field(vec2 px, float blur) {
@@ -232,7 +312,7 @@ vec4 field(vec2 px, float blur) {
     c = mix(paint(M_CROP), paint(M_HAY), step(0.55, kind)) * (0.94 + 0.1 * furrow);
   } else if (vKind == 8) {
     // Bushes in rows on bare earth.
-    float bush = blur > 0.8 ? 0.55 : step(1.5, mod(floor(across), 4.0)) * step(0.25, dice(floor(px)));
+    float bush = blur > 0.8 ? 0.7 : step(1.5, mod(floor(across), 4.0)) * step(0.25, dice(floor(px)));
     c = mix(paint(M_SOIL), paint(kind < 0.5 ? M_LEAF : M_LEAF2), bush);
   } else if (paddy && kind < 0.62) {
     // The sky in the water, and young rice in lines.
@@ -259,7 +339,9 @@ void main() {
   ivec2 t = ivec2(floor(px / float(PX)));
   uint owner = texelFetch(uTiles, t, 0).r & uint(OWNER_MASK);
   if (vKind != PIER) {
-    if (owner == 0u || (vOwner != 0u && owner != vOwner)) discard;
+    if (vOwner != 0u && owner != vOwner) discard;
+    // On nobody's land there is only what nobody made.
+    if (owner == 0u && (vWild == 0 || texelFetch(uTerrain, t, 0).r < 128u)) discard;
   }
   vec4 c;
   if (vKind == YARD) c = yard(px, 0.5);
@@ -268,7 +350,9 @@ void main() {
   else if (vKind == RUNWAY || vKind == RUNWAY_UP) c = runway(px, blur);
   else if (vKind == PIER) c = pier(px);
   else if (vKind == RUBBLE) c = rubble(px);
-  else if (vKind == FOREST) c = forest(px);
+  else if (vKind == FOREST) c = forest(px, blur);
+  else if (vKind == POND) c = pond(px);
+  else if (vKind == BLOOM) c = flowers(px, blur);
   else c = field(px, blur);
   fragColor = vec4(c.rgb, c.a * vOpen);
 }

@@ -62,6 +62,10 @@ MATERIALS = (
     "navy",
     "olive",
     "olive2",
+    "bloom",  # * what flowers there
+    # Ways.ts: the lines painted on the roads, the strip down a highway.
+    "line",  # *
+    "verge",  # *
 )
 SOFT = ("smoke", "soot")
 M = {name: i for i, name in enumerate(MATERIALS)}
@@ -198,7 +202,7 @@ class Plot:
             if front is not None:
                 got = front(i, z_)
                 if got:
-                    name = got
+                    name = got[0] if isinstance(got, tuple) else got
             return name, max(0.12, float(l))
 
         return self.solid(mask, z + h, z, roof, wall, light=lit, front=turned)

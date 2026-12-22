@@ -19,6 +19,7 @@ flat in float vRaise;
 out vec4 fragColor;
 
 vec3 owned(float row) {
+  if (vOwner < 0.5) return vec3(0.78, 0.7, 0.58);
   return texture(uPalette, vec2((vOwner + 0.5) / float(PALETTE_SIZE), row)).rgb;
 }
 

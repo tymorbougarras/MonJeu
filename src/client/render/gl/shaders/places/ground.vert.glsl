@@ -19,6 +19,7 @@ flat out int vKind;
 flat out int vDress;
 flat out float vWide;
 flat out ivec2 vPaint;     // material, style
+flat out int vWild;        // 1: it lies on nobody's land too
 flat out uint vOwner;
 flat out float vSeed;
 flat out float vOpen;      // 0 not there, 1 all of it
@@ -28,7 +29,8 @@ void main() {
   vKind = looks & 15;
   vDress = (looks >> 4) & 3;
   vWide = float((looks >> 6) & 7);
-  vPaint = ivec2((looks >> 9) & 63, looks >> 15);
+  vPaint = ivec2((looks >> 9) & 63, (looks >> 15) & 63);
+  vWild = looks >> 21;
   int more = int(aMore.y + 0.5);
   vOwner = uint(more & 4095);
   float least = float(more >> 12) * 0.25;

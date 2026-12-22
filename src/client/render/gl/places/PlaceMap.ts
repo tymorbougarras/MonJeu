@@ -13,6 +13,7 @@ import { PX, picture } from "./PlaceAtlas";
 import {
   type Bundle,
   bundleOf,
+  type Claim,
   Claims,
   Ground,
   Held,
@@ -21,13 +22,17 @@ import {
   type Place,
   type Rank,
   type Site,
+  type Span,
   type Stage,
   State,
   spotOf,
   type Thing,
 } from "./Plan";
+import { PowerLines } from "./PowerLines";
+import { middleOf, Roads, ROADS_FROM_ZOOM } from "./Roads";
 import { STYLES } from "./Styles";
 import { heartSeed, Town } from "./Town";
+import { Wild, WILD_FROM_ZOOM, type Wilderness } from "./Wild";
 import { WORKS } from "./Works";
 
 /** Side of a square, tiles. */
@@ -52,6 +57,7 @@ const CITY = "City";
 export interface Square {
   things: Thing[];
   patches: Patch[];
+  spans: Span[];
   /** Counts the changes: the pass reads it to see what is new. */
   version: number;
   /** When something in it is next to be cleared away. */
@@ -86,12 +92,17 @@ export interface Bounds {
   maxY: number;
 }
 
-export class PlaceMap implements Stage {
+export class PlaceMap implements Stage, Wilderness {
   readonly claims = new Claims();
   private readonly squares = new Map<number, Square>();
   private readonly known = new Map<number, Known>();
   private readonly stale = new Set<number>();
   private readonly wide: number;
+  private readonly wild: Wild;
+  private readonly roads: Roads;
+  private readonly lines: PowerLines;
+  /** The cities, by square. */
+  private readonly towns = new Map<number, Site[]>();
   private synced = false;
   /** What the place being tended counts its delays from. */
   private base = LONG_AGO;
@@ -99,9 +110,13 @@ export class PlaceMap implements Stage {
   constructor(
     readonly land: Land,
     mapW: number,
+    mapH: number,
     private readonly now: () => number,
   ) {
     this.wide = Math.ceil(mapW / SQUARE);
+    this.wild = new Wild(this, mapW, mapH, LONG_AGO);
+    this.roads = new Roads(this, mapW, mapH, LONG_AGO);
+    this.lines = new PowerLines(this, LONG_AGO);
   }
 
   // --------------------------------------------------------------- the game
@@ -164,10 +179,34 @@ export class PlaceMap implements Stage {
       }
     }
     this.synced = true;
+    this.towns.clear();
+    for (const site of sites.values()) {
+      if (site.type !== CITY) continue;
+      const key = this.keyAt(site.x, site.y);
+      const list = this.towns.get(key);
+      if (list === undefined) this.towns.set(key, [site]);
+      else list.push(site);
+    }
+    const done = [...sites.values()].filter((site) => !site.rising);
+    const towns = done.filter((site) => site.type === CITY);
+    this.roads.towns(towns);
+    this.lines.update(
+      done.filter((site) => site.type === "Factory"),
+      towns,
+      this.now(),
+    );
+  }
+
+  /** Ten a second. */
+  tick(tick: number): void {
+    this.wild.tick(tick / 10);
+    this.roads.tick(tick / 10);
+    this.lines.tick(tick / 10);
   }
 
   /** A tile changed hands: on nobody's land, all that stood there burnt. */
   taken(x: number, y: number): void {
+    this.wild.taken(x, y, this.now());
     if (!this.synced || this.claims.empty) return;
     if (this.land.ownerAt(x, y) !== 0) return;
     const tile = { x: x * PX, y: y * PX, w: PX, h: PX };
@@ -181,6 +220,11 @@ export class PlaceMap implements Stage {
 
   /** Tracks were laid or taken up in these rows of tiles. */
   railsLaid(from: number, to: number): void {
+    this.base = this.now();
+    const crossed = (c: Claim) => this.crossed(c);
+    this.wild.railsLaid(from, to, crossed, this.base);
+    this.roads.railsLaid(crossed, this.now());
+    this.lines.railsLaid(crossed, this.now());
     this.base = this.now();
     for (const [id, { site, place }] of this.known) {
       if (place === null || site.y < from - REACH || site.y > to + REACH) {
@@ -281,9 +325,49 @@ export class PlaceMap implements Stage {
     }
   }
 
+  // ---------------------------------------------------------------- the wild
+
+  put(bundle: Bundle, born: number): void {
+    this.base = born;
+    this.raise(bundle, 0);
+  }
+
+  clear(bundle: Bundle, gone: number): void {
+    this.base = gone;
+    this.raze(bundle, 0);
+  }
+
+  townNear(x: number, y: number, owner: number, within: number): boolean {
+    const x1 = Math.floor((x + within) / SQUARE);
+    const y1 = Math.floor((y + within) / SQUARE);
+    for (let j = Math.floor((y - within) / SQUARE); j <= y1; j++) {
+      for (let i = Math.floor((x - within) / SQUARE); i <= x1; i++) {
+        for (const t of this.towns.get(j * this.wide + i) ?? []) {
+          if (t.owner !== owner) continue;
+          if (Math.hypot(t.x - x, t.y - y) < within) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /** Whoever builds takes the ground of the wild. */
+  private clearWild(bundle: Bundle): void {
+    for (const claim of bundle.claims) {
+      if (claim.held === Held.Wild) return;
+      const road = claim.held === Held.Street;
+      for (const { held, bundle: other, soft } of this.claims.hits(claim)) {
+        // Roads and streets run through a wood, houses clear it.
+        if (road && soft === true) continue;
+        if (held === Held.Wild && other.standing) this.raze(other, 0);
+      }
+    }
+  }
+
   // ------------------------------------------------------------ the builders
 
   raise(bundle: Bundle, delay: number): void {
+    this.clearWild(bundle);
     const born = this.base + delay;
     const off = this.known.get(bundle.site)?.site.off === true;
     bundle.standing = true;
@@ -299,6 +383,12 @@ export class PlaceMap implements Stage {
       this.squareAt(p.x + p.w / 2, p.y + p.h / 2).patches.push(p);
       this.touch({ x: p.x + p.w / 2, y: p.y + p.h / 2 });
     }
+    for (const s of bundle.spans) {
+      const { x, y } = middleOf(s);
+      s.born = born;
+      this.squareAt(x, y).spans.push(s);
+      this.touch({ x, y });
+    }
   }
 
   raze(bundle: Bundle, delay: number): void {
@@ -311,25 +401,43 @@ export class PlaceMap implements Stage {
     for (const p of bundle.patches) {
       this.mark(p, p.x + p.w / 2, p.y + p.h / 2, gone + 0.2);
     }
+    for (const s of bundle.spans) {
+      const { x, y } = middleOf(s);
+      this.mark(s, x, y, gone + 0.2);
+    }
   }
 
-  private mark(what: Thing | Patch, x: number, y: number, gone: number): void {
+  private mark(
+    what: Thing | Patch | Span,
+    x: number,
+    y: number,
+    gone: number,
+  ): void {
     what.gone = gone;
     const square = this.squareAt(x, y);
     square.version++;
     square.clear = Math.min(square.clear, gone + SINKS);
   }
 
-  private touch({ x, y }: { x: number; y: number }): void {
+  touch({ x, y }: { x: number; y: number }): void {
     this.squareAt(x, y).version++;
   }
 
+  private keyAt(x: number, y: number): number {
+    return Math.floor(y / SQUARE) * this.wide + Math.floor(x / SQUARE);
+  }
+
   private squareAt(x: number, y: number): Square {
-    const key =
-      Math.floor(y / PX / SQUARE) * this.wide + Math.floor(x / PX / SQUARE);
+    const key = this.keyAt(x / PX, y / PX);
     let s = this.squares.get(key);
     if (s === undefined) {
-      s = { things: [], patches: [], version: 0, clear: Infinity };
+      s = {
+        things: [],
+        patches: [],
+        spans: [],
+        version: 0,
+        clear: Infinity,
+      };
       this.squares.set(key, s);
     }
     return s;
@@ -339,12 +447,20 @@ export class PlaceMap implements Stage {
 
   /**
    * Tends the places in view (tiles) that need it, for at most `budget`
-   * milliseconds.
+   * milliseconds; the roads once every town has its ground, and the wild
+   * where neither wants it.
    */
-  work(view: Bounds, budget: number): void {
-    if (this.stale.size === 0) return;
+  work(view: Bounds, zoom: number, budget: number): void {
     const now = this.now();
     const until = performance.now() + budget;
+    if (this.stale.size > 0) this.tendAll(view, now, until);
+    if (zoom < ROADS_FROM_ZOOM || performance.now() > until) return;
+    if (this.roads.work(view, now, until) || zoom < WILD_FROM_ZOOM) return;
+    this.lines.work(view, now);
+    this.wild.work(view, now, until);
+  }
+
+  private tendAll(view: Bounds, now: number, until: number): void {
     for (const id of this.stale) {
       const known = this.known.get(id);
       if (known === undefined) {
@@ -462,12 +578,13 @@ export class PlaceMap implements Stage {
   }
 
   private sweep(s: Square, now: number): void {
-    const stays = (what: Thing | Patch) =>
+    const stays = (what: Thing | Patch | Span) =>
       what.gone === 0 || what.gone + SINKS > now;
     s.things = s.things.filter(stays);
     s.patches = s.patches.filter(stays);
+    s.spans = s.spans.filter(stays);
     s.clear = Infinity;
-    for (const what of [...s.things, ...s.patches]) {
+    for (const what of [...s.things, ...s.patches, ...s.spans]) {
       if (what.gone !== 0) s.clear = Math.min(s.clear, what.gone + SINKS);
     }
     s.version++;

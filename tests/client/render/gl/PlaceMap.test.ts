@@ -37,6 +37,9 @@ class World implements Land {
   styleAt(): number {
     return this.style;
   }
+  heightAt(): number {
+    return 4;
+  }
 }
 
 function site(id: number, of: Partial<Site> = {}): Site {
@@ -56,14 +59,14 @@ function site(id: number, of: Partial<Site> = {}): Site {
 class Game {
   readonly world = new World();
   time = 0;
-  readonly map = new PlaceMap(this.world, SIZE, () => this.time);
+  readonly map = new PlaceMap(this.world, SIZE, SIZE, () => this.time);
 
   shows(...sites: Site[]): void {
     this.map.update(new Map(sites.map((s) => [s.id, s])));
     this.look();
   }
   look(): void {
-    this.map.work(EVERYWHERE, Infinity);
+    this.map.work(EVERYWHERE, 1, Infinity);
   }
   /** What stands, or will in a moment. */
   things(): Thing[] {
