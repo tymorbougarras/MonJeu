@@ -2280,11 +2280,13 @@
     "visit_store": "Visiter la boutique"
   },
   "radial_menu": {
+    "cost": "{gold} d'or",
     "delete_unit_description": "Cliquez pour supprimer l'unité la plus proche",
     "delete_unit_title": "Supprimer une unité",
     "upgrade_x": "Améliorer x{amount}",
     "label_info": "Infos",
     "label_missiles": "Missiles",
+    "label_fleet": "Flotte",
     "label_give_gold": "Donner",
     "label_delete": "Raser",
     "label_build": "Bâtir",

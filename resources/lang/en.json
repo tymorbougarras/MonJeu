@@ -3250,6 +3250,7 @@
     "visit_store": "Visit store"
   },
   "radial_menu": {
+    "cost": "{gold} gold",
     "delete_unit_description": "Click to delete the nearest unit",
     "delete_unit_title": "Delete Unit",
     "label_ally": "Ally",
@@ -3257,6 +3258,7 @@
     "label_break": "Betray",
     "label_build": "Build",
     "label_delete": "Delete",
+    "label_fleet": "Fleet",
     "label_give_gold": "Give gold",
     "label_info": "Info",
     "label_missiles": "Missiles",
