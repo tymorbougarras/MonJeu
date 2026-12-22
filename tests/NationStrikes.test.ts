@@ -9,7 +9,11 @@ import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { AircraftCarrierExecution } from "@sovnation/engine/execution/air/AircraftCarrierExecution";
 import { BomberExecution } from "@sovnation/engine/execution/air/BomberExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
-import { navalGoals } from "@sovnation/engine/execution/nation/NationNavalGoals";
+import {
+  FLEET_PLANS,
+  navalGoals,
+  wants,
+} from "@sovnation/engine/execution/nation/NationNavalGoals";
 import * as NationStance from "@sovnation/engine/execution/nation/NationStance";
 import {
   NationStrikeBehavior,
@@ -320,6 +324,24 @@ test("nations only save up for what and pay for soon", async () => {
     targetUnit: nation.units(UnitType.AircraftCarrier)[0],
   });
   expect(bomber()).toBeLessThan(before * 0.6);
+});
+
+test("a person's carriers don't count in what the nations may own between them", async () => {
+  await start(Difficulty.Medium);
+  nation.buildUnit(UnitType.Port, landOf(nation, 2040, 648, true), {});
+  const person = game.addPlayer(
+    new PlayerInfo("person", PlayerType.Human, null, "person_id"),
+  );
+  const carriers = (owner: Player) => {
+    for (let i = 0; i < FLEET_PLANS[Difficulty.Medium].worldCarriers; i++) {
+      const t = waterNear(2060 + i, 636);
+      owner.buildUnit(UnitType.AircraftCarrier, t, { patrolTile: t });
+    }
+  };
+  carriers(person);
+  expect(wants(game, nation, UnitType.AircraftCarrier)).toBe(true);
+  carriers(them);
+  expect(wants(game, nation, UnitType.AircraftCarrier)).toBe(false);
 });
 
 test("a nation worn out by its wars still lands now and then", async () => {

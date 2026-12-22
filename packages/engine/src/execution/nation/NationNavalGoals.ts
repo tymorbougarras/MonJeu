@@ -132,7 +132,10 @@ export function wants(game: Game, player: Player, type: FleetUnit): boolean {
   if (player.unitCount(UnitType.Port) === 0) return false;
   if (
     type === UnitType.AircraftCarrier &&
-    game.units(UnitType.AircraftCarrier).length >= plan.worldCarriers
+    game
+      .units(UnitType.AircraftCarrier)
+      .filter((c) => c.owner().type() === PlayerType.Nation).length >=
+      plan.worldCarriers
   ) {
     return false;
   }
