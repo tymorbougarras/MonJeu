@@ -10,6 +10,7 @@ import {
 } from "../../../src/client/InputHandler";
 import type { MapRenderer } from "../../../src/client/render/gl";
 import { SendArmyIntentEvent } from "../../../src/client/Transport";
+import type { UIState } from "../../../src/client/UIState";
 import type { GameView } from "../../../src/client/view";
 
 vi.mock("../../../src/client/Utils", async (original) => ({
@@ -23,6 +24,7 @@ type Held = NonNullable<ArmyPullUpdate["held"]>;
 describe("ArmyOrdersController: the gauge while G is held", () => {
   let bus: EventBus;
   let controller: ArmyOrdersController;
+  let ui: UIState;
   let updates: ArmyPullUpdate[];
   let sent: SendArmyIntentEvent[];
   const game = {
@@ -81,9 +83,13 @@ describe("ArmyOrdersController: the gauge while G is held", () => {
     sent = [];
     bus = new EventBus();
     bus.on(SendArmyIntentEvent, (e) => sent.push(e));
-    controller = new ArmyOrdersController(game, bus, {
-      setArmyFocus: () => {},
-    } as unknown as MapRenderer);
+    ui = { armyHold: true } as UIState;
+    controller = new ArmyOrdersController(
+      game,
+      bus,
+      { setArmyFocus: () => {} } as unknown as MapRenderer,
+      ui,
+    );
     controller.init();
     controller.tick();
     bus.emit(new MouseMoveEvent(300, 200));
@@ -109,6 +115,13 @@ describe("ArmyOrdersController: the gauge while G is held", () => {
     expect(gauge()).toBeNull();
     vi.advanceTimersByTime(500);
     expect(document.querySelector(".sov-army-gauge")).toBeNull();
+  });
+
+  test("a press that grabs nobody shows nothing", async () => {
+    ui.armyHold = false;
+    bus.emit(new ArmyHoldEvent(true));
+    await Promise.resolve();
+    expect(gauge()).toBeNull();
   });
 
   test("over a country: whom, against how many, green or red", () => {

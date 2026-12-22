@@ -21,10 +21,13 @@ import {
   MouseMoveEvent,
   SpreadArmyEvent,
 } from "../InputHandler";
+import { Platform } from "../Platform";
 import { MapRenderer } from "../render/gl";
 import { chargeHum, landingThud } from "../sound/ChargeHum";
 import { SendArmyIntentEvent } from "../Transport";
-import { translateText } from "../Utils";
+import { UIState } from "../UIState";
+import { UserSettings } from "../UserSettings";
+import { formatKeyForDisplay, translateText } from "../Utils";
 import { GameView, PlayerView } from "../view";
 
 /** How long H's banner and glow stay (ms). */
@@ -83,6 +86,7 @@ export class ArmyOrdersController implements Controller {
     private readonly game: GameView,
     private readonly eventBus: EventBus,
     private readonly view: MapRenderer,
+    private readonly uiState: UIState,
   ) {}
 
   init() {
@@ -158,6 +162,11 @@ export class ArmyOrdersController implements Controller {
     this.place();
     void g.root.offsetWidth;
     g.root.classList.add("sag-on");
+    // Nothing was grabbed (off the map, a replay): no gauge either. Known
+    // once every listener has run (ClientGameRunner's says so).
+    queueMicrotask(() => {
+      if (this.holding && this.uiState.armyHold !== true) this.end(true);
+    });
     chargeHum(0);
     if (this.raf === null) {
       this.lastFrame = performance.now();
@@ -311,7 +320,9 @@ export class ArmyOrdersController implements Controller {
     }
     b.replaceChildren();
     const key = document.createElement("kbd");
-    key.textContent = "H";
+    key.textContent = formatKeyForDisplay(
+      new UserSettings().keybinds(Platform.isMac).spreadArmy,
+    );
     const span = document.createElement("span");
     span.textContent = text;
     b.append(key, span);
