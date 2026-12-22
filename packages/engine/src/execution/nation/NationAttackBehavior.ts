@@ -13,6 +13,7 @@ import {
   TerraNullius,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import type { Ground } from "@sovnation/engine-lib/game/Seasons";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { Versioned } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import {
@@ -836,6 +837,12 @@ export class NationAttackBehavior extends AiAttackBehavior {
           UnitType.DefensePost,
           target.id(),
         ),
+      ground:
+        tile !== null
+          ? this.game
+              .config()
+              .groundAt(this.game.map(), tile, this.game.ticks())
+          : undefined,
       falloutRatio: null,
       borderSize: 1,
     }).attackerTroopLoss;
@@ -2131,7 +2138,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
   // Troops lost per tile at that stack: Impossible reads the terrain on a 6x6 grid
   // over the bot's land, Hard assumes highland
   private botTileLoss(bot: Player, stack: number): number {
-    const terrains: TerrainType[] = [];
+    const lands: { terrain: TerrainType; ground?: Ground }[] = [];
     const box = bot.largestClusterBoundingBox;
     const { difficulty } = this.game.config().gameConfig();
     if (difficulty === Difficulty.Impossible && box) {
@@ -2144,16 +2151,22 @@ export class NationAttackBehavior extends AiAttackBehavior {
             box.min.y + Math.floor(((2 * j + 1) * height) / 12),
           );
           if (this.game.ownerID(tile) === bot.smallID()) {
-            terrains.push(this.game.terrainType(tile));
+            lands.push({
+              terrain: this.game.terrainType(tile),
+              ground: this.game
+                .config()
+                .groundAt(this.game.map(), tile, this.game.ticks()),
+            });
           }
         }
       }
     }
-    if (terrains.length === 0) terrains.push(TerrainType.Highland);
+    if (lands.length === 0) lands.push({ terrain: TerrainType.Highland });
     let loss = 0;
-    for (const terrain of terrains) {
+    for (const { terrain, ground } of lands) {
       loss += this.game.config().attackLogic({
         terrain,
+        ground,
         attackTroops: stack,
         attacker: {
           type: this.player.type(),
@@ -2171,7 +2184,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
         borderSize: 1,
       }).attackerTroopLoss;
     }
-    return loss / terrains.length;
+    return loss / lands.length;
   }
 
   // Land attacks on the same target merge, so these troops join the next one we send,

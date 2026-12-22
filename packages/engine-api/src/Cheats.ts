@@ -67,6 +67,8 @@ export const CheatRulesSchema = z.object({
     .array(z.object({ player: PlayerRef, troops: zb.float({ min: 0 }) }))
     .max(1000)
     .optional(),
+  /** Ticks the calendar was moved by (Seasons.yearTickAt). */
+  seasonShift: zb.uint({ max: 12_000 }).optional(),
   /** The minute the finale was brought forward to. */
   finaleMinute: zb.float({ min: 0 }).optional(),
 });

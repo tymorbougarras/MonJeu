@@ -130,3 +130,25 @@ export function atan2(y: number, x: number): number {
   if (x < 0) a = PI - a;
   return y < 0 ? -a : a;
 }
+
+/** The cosine of `turns` whole turns: 1 at 0, -1 at a half, 1 at one. */
+export function cosTurn(turns: number): number {
+  let t = turns - Math.floor(turns); // [0, 1)
+  if (t > 0.5) t = 1 - t; // the same both ways round
+  // Fold the second quarter onto the first.
+  const flip = t > 0.25;
+  if (flip) t = 0.5 - t;
+  const x = 2 * PI * t; // [0, pi/2]
+  const z = x * x;
+  // Taylor to x^14; the next term is below 7e-11 at pi/2.
+  const c =
+    1 -
+    (z / 2) *
+      (1 -
+        (z / 12) *
+          (1 -
+            (z / 30) *
+              (1 -
+                (z / 56) * (1 - (z / 90) * (1 - (z / 132) * (1 - z / 182))))));
+  return flip ? -c : c;
+}
