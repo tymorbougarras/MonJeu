@@ -49,15 +49,17 @@ void main() {
       fragColor = vec4(scene, 1.0);
       return;
     }
-    vec2 w = world / uMapSize;
+    // One light a tile, so the edge of the night is made of the map's pixels.
+    vec2 w = (floor(world) + 0.5) / uMapSize;
     float lon = w.x * 2.0 * PI - PI;
     float lat = (0.5 - w.y) * PI;
     float cosZ = sin(lat) * sin(uSun.y) + cos(lat) * cos(uSun.y) * cos(lon - uSun.x);
     // Summer light: the day reaches past the geometric horizon (long
     // twilights), so more of the Earth is lit than dark.
     float day = clamp((cosZ + 0.32) / 0.24, 0.0, 1.0);
-    // Pixel-art terminator: five clean bands, no dithering noise.
-    level = floor(day * 5.0 + 0.5) / 5.0;
+    // Small steps without dithering: with a few big ones, a hard slanted line
+    // crossed the land from up close.
+    level = floor(day * 24.0 + 0.5) / 24.0;
     // A warm band where the sun sets or rises.
     dusk = 1.0 - abs(day - 0.5) * 2.0;
     dusk = step(0.2, dusk) * dusk;

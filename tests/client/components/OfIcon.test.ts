@@ -52,9 +52,10 @@ describe("of-icon", () => {
     expect(node.getAttribute("style")).toContain("images/sov/city.svg");
   });
 
-  it("sizes its own box, 1.25x the asked size and never under 16px", async () => {
+  it("sizes its own box: about 1.25x the asked size, even, never under 16px", async () => {
     const box = (el: OfIcon) => el.style.getPropertyValue("--of-icon");
-    expect(box(await mount("swap", 20))).toBe("25px");
+    expect(box(await mount("swap", 20))).toBe("24px");
+    expect(box(await mount("swap", 18))).toBe("22px");
     expect(box(await mount("close"))).toBe("20px");
     expect(box(await mount("close", 10))).toBe("16px");
   });

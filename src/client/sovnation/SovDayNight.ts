@@ -14,7 +14,7 @@ import { UserSettings } from "../UserSettings";
 import { translateText } from "../Utils";
 
 const ICON: Record<DayNightMode, OfIconName> = {
-  cycle: "cycle",
+  cycle: "day-night",
   real: "clock",
   day: "sun",
   night: "moon",

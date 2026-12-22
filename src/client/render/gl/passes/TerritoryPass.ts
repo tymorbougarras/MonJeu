@@ -39,6 +39,8 @@ interface Fire {
   until: number;
 }
 const FIRE_SLICE_MS = 30;
+/** Without a frame for so long, nobody is looking: milliseconds. */
+const UNSEEN = 1000;
 
 export class TerritoryPass {
   private gl: WebGL2RenderingContext;
@@ -266,6 +268,11 @@ export class TerritoryPass {
       const ref = changedTiles[i];
       const b = ((ref * 2654435761) >>> 0) % N;
       buckets[b].push(ref, tileState[ref]);
+    }
+    // In a tab nobody looks at no frame drains them: whoever counts what
+    // changed hands must not hear of it all at once, on the way back.
+    if (performance.now() - this.lastDrainAt > UNSEEN) {
+      this.flushAllDripBuckets();
     }
   }
 
