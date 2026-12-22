@@ -3,9 +3,12 @@ precision highp float;
 precision highp int;
 
 // The world, painted once per tile (MapPaint.ts): what grows there, the lie
-// of the land lit from the north west, the depth of the sea. Real pictures of
-// the Earth say what is where; the colours are the game's own, a few shades
-// to each kind of land, dithered into one another like a hand painted map.
+// of the land lit from the north west, the depth of the sea. What the rules
+// make hard to cross stands up from the map (lift.frag.glsl): seen a little
+// from the south, it hides what is behind it and throws its shadow. Real
+// pictures of the Earth say what is where; the colours are the game's own, a
+// few shades to each kind of land, dithered into one another like a hand
+// painted map.
 //
 // Alpha: bit 7 is land, the rest is how cold the place is (0 never freezes,
 // 127 always does), for the snow and the ice that come and go. On water, bit
@@ -15,6 +18,7 @@ uniform sampler2D uTerrain;  // alpha = kind and height (ColorUtils.ts)
 uniform sampler2D uLand;     // the land from space, in January
 uniform sampler2D uSea;      // the sea floor: the darker the deeper
 uniform sampler2D uAltitude; // R8, 0 at sea level
+uniform sampler2D uLift;     // R8, how high each place stands, 0..1
 uniform sampler2D uBlasted;  // R8, 1 where a bomb took everything
 uniform float uEarth;        // 1 when the three pictures are there
 uniform vec2 uShare;         // of the painting over plain colours: land, sea
@@ -101,7 +105,7 @@ bool land(float tag) { return tag >= TAG_LAND; }
 float altitude(vec2 at) {
   if (uEarth > 0.5) {
     vec2 uv = at / vec2(textureSize(uTerrain, 0));
-    return texture(uAltitude, uv).r * 255.0 * 24.0;
+    return textureLod(uAltitude, uv, 0.0).r * 255.0 * 24.0;
   }
   float tag = tagAt(ivec2(floor(at)));
   return tag >= TAG_LAND && tag < TAG_BEACH ? (tag - TAG_LAND) * 130.0 : 0.0;
@@ -111,6 +115,11 @@ float slope(vec2 at, float reach) {
   float w = altitude(at - vec2(reach, 0.0)), e = altitude(at + vec2(reach, 0.0));
   float n = altitude(at - vec2(0.0, reach)), s = altitude(at + vec2(0.0, reach));
   return ((e - w) + (s - n)) / (2.0 * reach);
+}
+
+// Tiles it stands above the plain.
+float lift(vec2 at) {
+  return textureLod(uLift, at / vec2(textureSize(uTerrain, 0)), 0.0).r * float(TALL);
 }
 
 // Bands with a narrow edge of dots between them.
@@ -200,6 +209,20 @@ void main() {
     return;
   }
 
+  // Something higher to the south may stand in front of this place: then that
+  // is what shows here. Water is never hidden, so valleys keep their rivers.
+  ivec2 place = t;
+  for (int k = TALL; k > 0; k--) {
+    if (lift(at + vec2(0.0, float(k))) < float(k)) continue;
+    float front = tagAt(place + ivec2(0, k));
+    if (!land(front)) break;
+    t = place + ivec2(0, k);
+    at = vec2(t) + 0.5;
+    uv = at / size;
+    tag = front;
+    break;
+  }
+
   float high = altitude(at);
   // What lies there, seen from space.
   int kind = GRASS, other = GRASS;
@@ -262,13 +285,37 @@ void main() {
   float light = 0.5 + bright + 0.34 * wide + 0.34 * fine;
   light += (dice(t, 14) - 0.5) * mix(0.1, 0.2, rough);
   light += (cloud(at * 0.09, 15) - 0.5) * 0.16;
+
+  // What stands up has its own light: its slopes, its crests, and the shadow
+  // of whatever is higher to the north west.
+  float up = lift(at);
+  float stands = smoothstep(0.6, 3.0, up);
+  float dark = 0.0;
+  if (up > 0.0 || lift(at - vec2(9.0, 8.0)) > 0.0) {
+    float east = lift(at + vec2(1.5, 0.0)) - lift(at - vec2(1.5, 0.0));
+    float south = lift(at + vec2(0.0, 1.5)) - lift(at - vec2(0.0, 1.5));
+    float face = clamp((east + south * 1.25) * 0.25, -1.0, 1.0);
+    light = mix(light, 0.52 + bright * 0.6 + 0.55 * face + (dice(t, 14) - 0.5) * 0.12, stands);
+    for (int k = 1; k <= SHADOW; k++) {
+      float over = lift(at - vec2(0.72, 0.62) * float(k)) - up - float(k) * 0.6;
+      dark = max(dark, smoothstep(0.0, 1.6, over));
+    }
+    light = light * (1.0 + 0.22 * stands * face) - dark * 0.2;
+  }
+  if (up > 5.5 && kind != ROCK && kind != SAND && dice(t, 11) < 0.7) kind = ROCK;
   vec3 c = shades(kind, light, dot_);
+  // Light and bluish: a dark patch of a country's own colour is its army.
+  c *= mix(vec3(1.0), vec3(0.8, 0.86, 0.98), dark);
+  if (up > 2.0 && lift(at - vec2(0.0, 1.5)) < up - 0.75) {
+    // A crest: behind it the ground drops out of sight.
+    c = mix(c, vec3(1.0, 0.98, 0.92), 0.35);
+  }
 
   int ground = tag == TAG_BEACH ? 1 : tag < TAG_LAND + 10.0 ? 2 : tag < TAG_LAND + 20.0 ? 3 : 4;
-  vec3 plain = texelFetch(uTerrain, t, 0).rgb * (0.7 + 0.6 * clamp(light, 0.0, 1.0));
+  vec3 plain = texelFetch(uTerrain, place, 0).rgb * (0.7 + 0.6 * clamp(light, 0.0, 1.0));
   c = mix(plain, c * uTint[ground], barred ? 1.0 : uShare.x);
   float cold = barred ? 1.0 : 0.0;
-  if (texelFetch(uBlasted, t, 0).r > 0.5) {
+  if (texelFetch(uBlasted, place, 0).r > 0.5) {
     // Where a bomb took everything, the scar stays.
     float ash = clamp(light * 0.7 + (cloud(at * 0.3, 16) - 0.5) * 0.5, 0.0, 1.0);
     c = mix(vec3(0.27, 0.235, 0.24), vec3(0.6, 0.545, 0.5), floor(ash * 5.0 + dot_) / 5.0);
