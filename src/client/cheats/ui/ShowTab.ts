@@ -162,6 +162,7 @@ const STORY_ICONS: Record<StoryShow, OfIconName> = {
   wonder_pays: "gold",
   wonder_lost: "star",
   film: "film",
+  page: "newspaper",
 };
 
 const SHELF_ICONS: Record<string, OfIconName> = {

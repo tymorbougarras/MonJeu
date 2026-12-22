@@ -1,5 +1,5 @@
 import { renderClock, renderPercent, translateText } from "../../Utils";
-import type { BombKind, Chronicle } from "../Chronicle";
+import { type BombKind, type Chronicle, countOf } from "../Chronicle";
 import { agreement, capital, theCountry } from "../Countries";
 import { battleLines, type Place, type StoryLang } from "../Places";
 import { onTheMap } from "../Words";
@@ -26,7 +26,7 @@ export interface FilmSubject {
 }
 
 /** "2,1 millions", "223 mille", "840". */
-function many(n: number, lang: StoryLang): string {
+export function many(n: number, lang: StoryLang): string {
   return new Intl.NumberFormat(lang, {
     notation: "compact",
     compactDisplay: "long",
@@ -45,11 +45,6 @@ export function ranked(rank: number, lang: StoryLang): string {
 export function filmWords(of: FilmSubject): FilmWords {
   const { chronicle, script, lang, nameOf, me, winner } = of;
   const minutes = Math.max(1, Math.round(of.secondsAt(chronicle.until) / 60));
-  const count = (k: string) =>
-    chronicle.moments.filter((m) => m.k === k).length;
-  const battles = chronicle.moments.filter(
-    (m) => m.k === "battle" && m.named !== null,
-  ).length;
   const end = (): FilmWords["end"] => {
     const name = nameOf(me);
     const held =
@@ -61,7 +56,9 @@ export function filmWords(of: FilmSubject): FilmWords {
               minutes: Math.max(1, Math.floor(of.secondsAt(of.fellAt) / 60)),
             }),
           ];
-    const [bombs, falls] = [count("bomb"), count("fall")];
+    const [battles, bombs, falls] = (["named", "bomb", "fall"] as const).map(
+      (what) => countOf(chronicle, what),
+    );
     const facts = [
       battles > 0 && translateText("film.end_battles", { n: battles }),
       bombs > 0 && translateText("film.end_bombs", { n: bombs }),

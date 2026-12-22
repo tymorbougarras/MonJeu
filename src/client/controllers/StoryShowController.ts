@@ -9,8 +9,8 @@ import { PauseGameIntentEvent } from "../Transport";
 import type { GameView } from "../view/GameView";
 
 /**
- * Opens the film of the game when it is asked for: its code only comes then.
- * A solo game waits while it is watched.
+ * Opens the film of the game, or its front page, when it is asked for: their
+ * code only comes then. A solo game waits while they are looked at.
  */
 export class StoryShowController implements Controller {
   private stage: StoryStage | null = null;
@@ -41,9 +41,10 @@ export class StoryShowController implements Controller {
     }
     this.isOpening = true;
     try {
-      if (show !== "film") return;
-      const { FilmScreen } = await import("../story/film/FilmScreen");
-      const stage = new FilmScreen();
+      const stage =
+        show === "film"
+          ? new (await import("../story/film/FilmScreen")).FilmScreen()
+          : new (await import("../story/page/PageScreen")).PageScreen();
       stage.source = { game, chronicler, view, eventBus };
       this.present(stage);
     } catch (e) {

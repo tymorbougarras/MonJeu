@@ -1,25 +1,16 @@
-import type { EventBus } from "@sovnation/shared/EventBus";
 import { html, nothing, type TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { downloadBlob } from "../../replay/ReplayExport";
 import { prefersReducedMotion } from "../../utilities/ReducedMotion";
 import { renderClock, translateText } from "../../Utils";
-import type { GameView } from "../../view/GameView";
-import type { Chronicler } from "../Chronicler";
+import { canSend, sendFile } from "../SendFile";
 import { FilmPlaysEvent } from "../StoryEvents";
 import { StoryStage } from "../StoryStage";
 import { FilmMusic } from "./FilmMusic";
-import { FilmShow, type FilmView } from "./FilmShow";
+import { FilmShow } from "./FilmShow";
+import type { FilmSource } from "./FilmSource";
 import { FILM } from "./FilmTimes";
 import { type FilmFile, filmWay, type FilmWay, takeFilm } from "./FilmVideo";
-
-/** What the film is made of. */
-export interface FilmSource {
-  game: GameView;
-  chronicler: Chronicler;
-  view: FilmView;
-  eventBus: EventBus;
-}
 
 /** Seconds a press of an arrow goes. */
 const STEP = 2.5;
@@ -221,30 +212,6 @@ export class FilmScreen extends StoryStage {
     }
   }
 
-  private get canSend(): boolean {
-    const { file } = this;
-    return (
-      file !== null &&
-      typeof navigator.share === "function" &&
-      navigator.canShare?.({ files: [file] }) === true
-    );
-  }
-
-  private async send(): Promise<void> {
-    if (this.file === null) return;
-    try {
-      await navigator.share({
-        files: [this.file],
-        title: translateText("film.title"),
-      });
-    } catch (e) {
-      // Closed without choosing anybody.
-      if (!(e instanceof DOMException && e.name === "AbortError")) {
-        console.warn("the film was not sent", e);
-      }
-    }
-  }
-
   // ------------------------------------------------------------- the screen
 
   protected content(): TemplateResult {
@@ -371,11 +338,12 @@ export class FilmScreen extends StoryStage {
     if (this.way === null) return nothing;
     return html`
       ${
-        this.canSend
+        canSend(this.file)
           ? html`<button
               type="button"
               class="da-btn"
-              @click=${() => void this.send()}
+              @click=${() =>
+                void sendFile(this.file!, translateText("film.title"))}
             >
               <of-icon name="share" size="18"></of-icon>
               ${translateText("film.send")}

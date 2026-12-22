@@ -10,8 +10,13 @@ import type { Chronicler } from "../Chronicler";
 import { storyLang } from "../Words";
 import { type Rgb } from "./FilmLand";
 import { PageLetters } from "./FilmLetters";
-import { type Actor, FilmPainter } from "./FilmPainter";
-import { writeScript } from "./FilmScript";
+import {
+  type Actor,
+  FilmPainter,
+  type FilmWords,
+  type Taken,
+} from "./FilmPainter";
+import { type FilmScript, type Star, writeScript } from "./FilmScript";
 import { FILM, PICTURE } from "./FilmTimes";
 import { filmWords, ranked } from "./FilmWords";
 
@@ -23,6 +28,13 @@ import { filmWords, ranked } from "./FilmWords";
  */
 
 const { w, h, map, scale } = PICTURE;
+
+/** Seconds after a great moment its photograph is taken. */
+const PHOTO = { bomb: 1.05, battle: 0.6 } as const;
+
+export interface Photograph extends Taken {
+  canvas: HTMLCanvasElement;
+}
 
 export type FilmView = Pick<MapRenderer, "wholeMap">;
 
@@ -68,10 +80,14 @@ export class FilmShow {
   private readonly smallPen: CanvasRenderingContext2D;
 
   private constructor(
+    /** What it tells and in which words. */
+    readonly chronicle: Chronicle,
+    readonly script: FilmScript,
+    readonly words: FilmWords,
     private readonly painter: FilmPainter,
     private readonly sheet: ImageData,
     /** The map as it stands, twice as fine as the sheet. */
-    private readonly world: HTMLCanvasElement,
+    readonly world: HTMLCanvasElement,
     /** Minutes the game lasted. */
     readonly minutes: number,
   ) {
@@ -185,7 +201,39 @@ export class FilmShow {
       from = performance.now();
     }
     const minutes = Math.max(1, Math.round(at(chronicle.until) / 60));
-    return new FilmShow(painter, sheet, world, minutes);
+    return new FilmShow(
+      chronicle,
+      script,
+      words,
+      painter,
+      sheet,
+      world,
+      minutes,
+    );
+  }
+
+  /** A great moment seen from close when its fire is at its highest, as many
+   *  of the film's own pixels as the frame takes. */
+  photograph(
+    { at, moment, x, y }: Star,
+    wide: number,
+    high: number,
+    clear: number,
+  ): Photograph {
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.min(w, wide);
+    canvas.height = Math.min(map, high);
+    const late = moment.k === "bomb" ? PHOTO.bomb : PHOTO.battle;
+    const second = Math.min(FILM.chord - 0.1, at + late);
+    const taken = this.painter.photograph(
+      second,
+      { x, y },
+      canvas.width,
+      canvas.height,
+      clear,
+    );
+    canvas.getContext("2d")!.putImageData(this.sheet, -taken.x, -taken.y);
+    return { ...taken, canvas };
   }
 
   /** Paints this second of it. */
