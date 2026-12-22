@@ -191,6 +191,7 @@ const CUES = {
   "war/strike-hit": { channel: "effects", takes: 3 },
   "war/emp-launch": { channel: "effects", takes: 2, weight: 0 },
   "war/emp-hit": { channel: "effects", takes: 2 },
+  "war/emp-stopped": { channel: "effects", takes: 2 },
   "war/atom-launch": field,
   "war/hydrogen-launch": major,
   "war/mirv-launch": major,

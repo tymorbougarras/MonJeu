@@ -205,6 +205,7 @@ FAMILIES = [
         ("war/omen-emp", "Missile IEM : l'annonce", "Un courant très fin qui monte.", None),
         ("war/emp-launch-1 war/emp-launch-2", "Départ d'un Missile IEM", "Un ressort qui lâche, un petit souffle qui s'éloigne.", None),
         ("war/emp-hit-1 war/emp-hit-2", "Missile IEM : l'impact", "Un coup sourd, la terre qui retombe, puis l'étincelle et le courant.", None),
+        ("war/emp-stopped-1 war/emp-stopped-2", "Missile IEM abattu en vol", "Un petit coup sec en l'air, et sa charge qui se perd.", None),
         ("war/omen-strike", "Missile qui arrive", "Un sifflement court.", None),
         ("war/sam-launch-1 war/sam-launch-2", "Tir antiaérien", "La fusée part.", "sam-shoot"),
         ("war/intercept-1 war/intercept-2", "Bombe interceptée", "Une bouffée sèche là-haut, du métal, le soulagement.", "sam-hit"),
