@@ -1,6 +1,7 @@
 import { AllPlayersStats, ClientID, Winner } from "../Schemas";
 import { TileRef } from "./GameMap";
 import {
+  Diplomacy,
   EmojiMessage,
   GameUpdates,
   Gold,
@@ -8,6 +9,7 @@ import {
   MessageType,
   NameViewData,
   NukeState,
+  PeaceReason,
   PlayerID,
   PlayerType,
   SamLauncherState,
@@ -129,6 +131,7 @@ export enum GameUpdateType {
   WorldEvent,
   ArmyField,
   ArmyPull,
+  Peace,
 }
 
 export type GameUpdate =
@@ -158,7 +161,24 @@ export type GameUpdate =
   | NukeLaunchBlockedUpdate
   | WorldEventUpdate
   | ArmyFieldUpdate
-  | ArmyPullUpdate;
+  | ArmyPullUpdate
+  | PeaceUpdate;
+
+/**
+ * SovNation: something happened between two countries about peace. Sent only
+ * when one of the two is a person.
+ */
+export interface PeaceUpdate {
+  type: GameUpdateType.Peace;
+  event: "offer" | "signed" | "refused" | "expired" | "over";
+  /** Small ids: who offered it, and to whom. */
+  from: number;
+  to: number;
+  /** The tick the offer runs out (offer), or the peace ends (signed). */
+  until: Tick;
+  /** What weighed most for the nation that answered or offered. */
+  reason?: PeaceReason;
+}
 
 export interface BonusEventUpdate {
   type: GameUpdateType.BonusEvent;
@@ -224,8 +244,11 @@ export interface UnitUpdate {
   targetTile?: TileRef; // Only for nukes
   health?: number;
   underConstruction?: boolean;
-  /** SovNation: a captured structure converting to its new owner (ticks). */
-  conversion?: { start: number; end: number };
+  /**
+   * SovNation: a structure out of service for a while (ticks): captured and
+   * converting to its new owner, struck, or switched off by an EMP missile.
+   */
+  conversion?: { start: number; end: number; emp?: boolean };
   missileTimerQueue: number[];
   level: number;
   hasTrainStation: boolean;
@@ -305,6 +328,8 @@ export interface PlayerUpdate {
   continents?: number;
   /** SovNation: a person's landing under way, null when there is none. */
   landing?: LandingStatus | null;
+  /** SovNation: a person's wars, peaces and offers of peace to answer. */
+  diplomacy?: Diplomacy;
 }
 
 export interface AllianceView {
@@ -481,10 +506,18 @@ export interface ArmyPullUpdate {
   cells: number[];
   values: number[];
   /**
-   * Where the troops on the move head: [cell, dx, dy, density] each (dx, dy
-   * in hundredths of the longer side, density 64 for the country's average).
+   * Where the troops on the move head: [cell, dx, dy, density] each ((dx,
+   * dy) their way in a tick on plains, in thousandths of a cell; density 64
+   * for the country's average).
    */
   flow: number[];
+  /**
+   * [cell, darkness] of the troops that stay behind, for each cell some of
+   * G's are in: what `values` says there, without G's.
+   */
+  left: number[];
+  /** Troops that just left their place for G: [cell, troops] each. */
+  called: number[];
   /** The army G holds now; null once let go (or lost). */
   held: {
     /** Troops absorbed, and all the army there was to absorb from. */
@@ -504,6 +537,8 @@ export interface ArmyPullUpdate {
      *  tiles (0: they line up along a front or a coast instead). */
     at: TileRef;
     wide: number;
+    /** Where they gather: `at` itself, or the front or coast they take. */
+    muster: TileRef;
   } | null;
   /** G was just let go over `tile`: whom it attacks (as in held), and
    *  whether boats go. */

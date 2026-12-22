@@ -34,7 +34,9 @@ vec3 reach(float kind) {
   if (kind < 10.5) return vec3(2.8, 1.6, 3.1);   // canopy
   if (kind < 11.5) return vec3(2.0, 2.7, 1.0);   // column
   if (kind < 12.5) return vec3(1.0, 0.8, 0.8);   // slick
-  return vec3(1.0, 1.0, 1.0);                    // beacon
+  if (kind < 13.5) return vec3(1.0, 1.0, 1.0);   // beacon
+  if (kind < 14.5) return vec3(1.5, 1.9, 1.1);   // earth
+  return vec3(1.8, 1.4, 1.4);                    // arc
 }
 
 void main() {

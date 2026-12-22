@@ -429,7 +429,14 @@ export class WebGLFrameBuilder {
     for (const u of gameView.updatesSinceLastTick()?.[
       GameUpdateType.ArmyPull
     ] ?? []) {
-      this.view.applyArmyPull(u);
+      this.view.applyArmyPull(
+        u,
+        (t) => gameView.ownerID(t),
+        (id) => {
+          const p = gameView.playerBySmallID(id);
+          return p.isPlayer() ? p.numTilesOwned() : 0;
+        },
+      );
     }
     this.view.armyTick(gameView.ticks());
   }

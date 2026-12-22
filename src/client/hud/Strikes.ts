@@ -9,7 +9,6 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
 import {
-  AIRLIFT_RANGE,
   airliftCapacity,
   isAirBase,
   isCarrierInService,
@@ -47,7 +46,9 @@ import {
 import { renderClock, translateText } from "../Utils";
 import type { GameView, PlayerView, UnitView } from "../view";
 import {
+  airliftFar,
   continentRefusal,
+  peaceRefusal,
   planAirlift,
   Refusal,
   siloWait,
@@ -382,6 +383,8 @@ export function targetRefusal(
   if (!owner.isPlayer()) return { key: "strike_nobody" };
   const other = owner as PlayerView;
   if (me.isFriendly(other)) return { key: "ally" };
+  const peace = peaceRefusal(game, me, other);
+  if (peace !== null) return peace;
   if (spawnImmunityBlocksAttack(me, other, game)) {
     return truceRefusal(game) ?? { key: "strike_protected" };
   }
@@ -486,8 +489,7 @@ export function aimStrike(
       const sea = continentRefusal(game, me, tile);
       if (sea !== null) return { refusal: sea };
       const bases = assaultBases(game, airBases(me), tile);
-      if (bases.length === 0)
-        return no("airlift_far", { range: AIRLIFT_RANGE });
+      if (bases.length === 0) return { refusal: airliftFar(game, me, tile) };
       const room = bases.reduce((sum, b) => sum + airliftCapacity(b), 0);
       const troops = Math.min(room, shareOfTroops(me, ui));
       if (troops < ONE_TROOP) return no("no_troops");

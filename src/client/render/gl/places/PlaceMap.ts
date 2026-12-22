@@ -6,6 +6,7 @@
  * sinks. The land is cut in squares only to find what is in view.
  */
 
+import { EMP_DARK, EMP_RELIGHT, EMP_SPARK } from "../effects/empTimes";
 import { dice } from "./Dice";
 import { Estate } from "./Estate";
 import { material } from "./Paints";
@@ -70,6 +71,14 @@ interface Known {
   pride: string;
 }
 
+/** A light that is about to go on or off. */
+interface Flip {
+  site: number;
+  thing: Thing;
+  state: State;
+  at: number;
+}
+
 /** A building that follows the cursor. */
 export interface Planned {
   type: string;
@@ -92,6 +101,7 @@ export class PlaceMap implements Stage {
   private readonly known = new Map<number, Known>();
   private readonly stale = new Set<number>();
   private readonly wide: number;
+  private flips: Flip[] = [];
   private synced = false;
   /** What the place being tended counts its delays from. */
   private base = LONG_AGO;
@@ -127,7 +137,7 @@ export class PlaceMap implements Stage {
       }
       const was = known.site;
       known.site = site;
-      if (was.off !== site.off) this.light(known);
+      if (was.off !== site.off) this.light(known, now);
       if (
         was.level === site.level &&
         was.owner === site.owner &&
@@ -238,13 +248,42 @@ export class PlaceMap implements Stage {
     return ground;
   }
 
-  private light({ site, place }: Known): void {
+  /**
+   * The lights go out, or come back, one after the other from the middle on;
+   * each blinks once.
+   */
+  private light({ site, place }: Known, now: number): void {
+    this.flips = this.flips.filter((f) => f.site !== site.id);
+    const [first, last] = site.off ? [EMP_SPARK, EMP_DARK] : [0, EMP_RELIGHT];
+    const state = site.off ? State.Off : State.Well;
+    const other = site.off ? State.Well : State.Off;
+    const blink = 0.1;
     for (const b of place?.bundles() ?? []) {
-      for (const t of b.things) {
-        t.state = site.off ? State.Off : State.Well;
-        this.touch(t);
+      for (const thing of b.things) {
+        const far = Math.hypot(thing.x / PX - site.x, thing.y / PX - site.y);
+        const late = Math.min(
+          1,
+          (far / REACH) * 0.8 + dice(thing.x, site.id) * 0.3,
+        );
+        const at = now + first + (last - first - 2 * blink) * late;
+        for (const [i, s] of [state, other, state].entries()) {
+          // In steps: each one sends what is in view again.
+          const when = Math.round((at + i * blink) * 10) / 10;
+          this.flips.push({ site: site.id, thing, state: s, at: when });
+        }
       }
     }
+    this.flips.sort((a, b) => a.at - b.at);
+  }
+
+  private flip(now: number): void {
+    let n = 0;
+    for (; n < this.flips.length && this.flips[n].at <= now; n++) {
+      const { thing, state } = this.flips[n];
+      thing.state = state;
+      this.touch(thing);
+    }
+    this.flips.splice(0, n);
   }
 
   /** A building is lost: ruins for a while, then the land closes over it. */
@@ -342,8 +381,9 @@ export class PlaceMap implements Stage {
    * milliseconds.
    */
   work(view: Bounds, budget: number): void {
-    if (this.stale.size === 0) return;
     const now = this.now();
+    if (this.flips.length > 0) this.flip(now);
+    if (this.stale.size === 0) return;
     const until = performance.now() + budget;
     for (const id of this.stale) {
       const known = this.known.get(id);

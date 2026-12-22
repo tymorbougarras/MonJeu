@@ -1,3 +1,8 @@
+import {
+  EMP_DARK,
+  EMP_RELIGHT,
+  EMP_SPARK,
+} from "src/client/render/gl/effects/empTimes";
 import { PICTURES, PX } from "src/client/render/gl/places/PlaceAtlas";
 import { PlaceMap } from "src/client/render/gl/places/PlaceMap";
 import {
@@ -253,10 +258,20 @@ describe("the places on the map", () => {
   it("go dark while their building is off", () => {
     const game = new Game();
     game.shows(site(1, { level: 3 }));
+    const lights = (at: number) => {
+      game.time = at;
+      game.look();
+      return new Set(game.things().map((t) => t.state));
+    };
     game.shows(site(1, { level: 3, off: true }));
-    expect(game.things().every((t) => t.state === State.Off)).toBe(true);
+    expect(lights(EMP_SPARK / 2)).toEqual(new Set([State.Well]));
+    // One house after the other.
+    expect(lights((EMP_SPARK + EMP_DARK) / 2).size).toBe(2);
+    expect(lights(EMP_DARK + 0.1)).toEqual(new Set([State.Off]));
     game.shows(site(1, { level: 3 }));
-    expect(game.things().every((t) => t.state === State.Well)).toBe(true);
+    expect(lights(EMP_DARK + 0.1 + EMP_RELIGHT + 0.1)).toEqual(
+      new Set([State.Well]),
+    );
   });
 
   it("show what a building would look like before it is there", () => {

@@ -65,6 +65,7 @@ function makeDisplay(
       defensePostRange: () => 30,
       samRange: () => 70,
       SiloCooldown: () => 300,
+      spawnImmunityDuration: () => 0,
       nukeMagnitudes: () => ({ inner: 12, outer: 30 }),
     }),
   } as any;
@@ -1626,6 +1627,84 @@ describe("UnitDisplay as a side column below lg in portrait", () => {
       } finally {
         display.remove();
       }
+    });
+  });
+});
+
+describe("UnitDisplay open list on a low screen", () => {
+  const wide = (query: string) => query.includes("min-width: 64rem");
+  const box = (el: Element, top: number, bottom: number) => {
+    el.getBoundingClientRect = () => ({ top, bottom }) as DOMRect;
+  };
+
+  /** The list shows 280 of its 68 px rows; the rest is under its edge. */
+  async function lowList(run: (display: any, list: any) => Promise<void>) {
+    await withMediaQueries(wide, async () => {
+      const { display } = makeDisplay(UnitType.City);
+      try {
+        await display.updateComplete;
+        const list = display.querySelector(".sov-fly-scroll") as HTMLElement;
+        const rows = [...list.firstElementChild!.children];
+        const set = (name: string, value: number) =>
+          Object.defineProperty(list, name, { value, configurable: true });
+        const scrollTo = async (top: number) => {
+          set("scrollTop", top);
+          box(list, 0, 280);
+          rows.forEach((row, i) => box(row, i * 68 - top, i * 68 + 64 - top));
+          list.dispatchEvent(new Event("scroll"));
+          await display.updateComplete;
+        };
+        set("scrollHeight", rows.length * 68);
+        set("clientHeight", 280);
+        await run(display, { list, rows, scrollTo });
+      } finally {
+        display.remove();
+      }
+    });
+  }
+
+  test("says how many items wait below, until the end of the list", async () => {
+    await lowList(async (display, { rows, scrollTo }) => {
+      const body = display.querySelector(".sov-fly-body") as HTMLElement;
+      await scrollTo(0);
+      // Rows 1 to 4 stand over the edge at 280.
+      expect(rows.length).toBeGreaterThan(4);
+      expect(body.classList.contains("more-below")).toBe(true);
+      expect(body.classList.contains("more-above")).toBe(false);
+      expect(display.querySelector(".sov-fly-more")).not.toBeNull();
+      expect((display as any).rowsBelow).toBe(rows.length - 4);
+
+      await scrollTo(rows.length * 68 - 280);
+      expect(body.classList.contains("more-below")).toBe(false);
+      expect(body.classList.contains("more-above")).toBe(true);
+      expect(display.querySelector(".sov-fly-more")).toBeNull();
+    });
+  });
+
+  test("its button goes down the list", async () => {
+    await lowList(async (display, { list, scrollTo }) => {
+      await scrollTo(0);
+      list.scrollBy = vi.fn();
+      (display.querySelector(".sov-fly-more") as HTMLElement).click();
+      expect(list.scrollBy).toHaveBeenCalledWith({ top: 210 });
+    });
+  });
+
+  test("goes to an item taken in hand with its key", async () => {
+    await lowList(async (display, { rows }) => {
+      const port = rows.find(
+        (row: Element) => row.getAttribute("data-unit") === "port",
+      );
+      port.scrollIntoView = vi.fn();
+      display.uiState.ghostStructure = UnitType.Port;
+      display.requestUpdate();
+      await display.updateComplete;
+      expect(port.scrollIntoView).toHaveBeenCalledTimes(1);
+
+      // Only once: the player may scroll away from it.
+      display.requestUpdate();
+      await display.updateComplete;
+      expect(port.scrollIntoView).toHaveBeenCalledTimes(1);
     });
   });
 });

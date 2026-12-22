@@ -609,8 +609,8 @@ export class AttackExecution implements Execution {
       return;
     }
 
-    if (targetPlayer && this._owner.isFriendly(targetPlayer)) {
-      // In this case a new alliance was created AFTER the attack started.
+    if (targetPlayer && this._owner.isPeacefulWith(targetPlayer)) {
+      // A new alliance or a peace was made AFTER the attack started.
       this.retreat();
       return;
     }

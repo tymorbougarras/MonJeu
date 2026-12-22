@@ -60,8 +60,10 @@ export function frontTargetNear(
       other.isPlayer() &&
       !me.isFriendly(other as PlayerView) &&
       !(other as PlayerView).isFriendly(me) &&
-      // The opening truce: a border nobody can cross yet is not a button.
-      !spawnImmunityBlocksAttack(me, other as PlayerView, game)
+      // The opening truce, or a peace: a border nobody can cross is not a
+      // button.
+      !spawnImmunityBlocksAttack(me, other as PlayerView, game) &&
+      me.peaceUntil(other as PlayerView) <= game.ticks()
     );
   };
   const owner = game.ownerID(tile);

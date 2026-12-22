@@ -28,7 +28,9 @@ import { CoastalStrikeExecution } from "@sovnation/engine/execution/strike/Coast
 import { LandingExecution } from "@sovnation/engine/execution/strike/LandingExecution";
 import { SaturationExecution } from "@sovnation/engine/execution/strike/SaturationExecution";
 import { SubmarineExecution } from "@sovnation/engine/execution/SubmarineExecution";
+import { TrainStationExecution } from "@sovnation/engine/execution/TrainStationExecution";
 import { Game, Player, Unit } from "@sovnation/engine/game/Game";
+import { answerPeace, offerPeace } from "@sovnation/engine/game/Peace";
 import type { PlayerImpl } from "@sovnation/engine/game/PlayerImpl";
 import { setup } from "./util/Setup";
 import { expectSnapshotRoundTrip } from "./util/Snapshot";
@@ -238,6 +240,51 @@ describe("strikes and landings", () => {
       executeTicks(game, 2);
       expect(me.gold()).toBeGreaterThanOrEqual(gold);
     });
+  });
+
+  test("a city out of service keeps its soldiers, one that shrinks does not", () => {
+    const city = them.buildUnit(UnitType.City, landNear(them, ...SICILY), {});
+    city.increaseLevel();
+    executeTicks(game, 2);
+    const config = game.config();
+    const full = config.maxTroops(them);
+    them.addTroops(Math.floor(full) - them.troops());
+    city.knockOut(STRIKE_KNOCKOUT_TICKS);
+    expect(config.maxTroops(them)).toBeLessThan(full - 200_000);
+    // Nobody leaves, nobody new comes.
+    expect(config.troopIncreaseRate(them)).toBe(0);
+    executeTicks(game, STRIKE_KNOCKOUT_TICKS + 1);
+    expect(config.maxTroops(them)).toBe(full);
+    city.decreaseLevel();
+    expect(config.troopIncreaseRate(them)).toBeLessThan(-100_000);
+  });
+
+  test("a factory out of service sends no train", () => {
+    const factory = me.buildUnit(UnitType.Factory, landNear(me, ...TUNIS), {});
+    const city = me.buildUnit(
+      UnitType.City,
+      landNear(me, TUNIS[0], TUNIS[1] + 16),
+      {},
+    );
+    game.addExecution(
+      new TrainStationExecution(factory, true),
+      new TrainStationExecution(city),
+    );
+    executeTicks(game, 5);
+    const sent = (ticks: number) => {
+      const seen = new Set<Unit>();
+      for (let i = 0; i < ticks; i++) {
+        game.executeNextTick();
+        for (const t of me.units(UnitType.Train)) seen.add(t);
+      }
+      return seen.size;
+    };
+    expect(sent(600)).toBeGreaterThan(0);
+    factory.knockOut(900);
+    // Those already on the rails arrive.
+    sent(300);
+    expect(sent(599)).toBe(0);
+    expect(sent(600)).toBeGreaterThan(0);
   });
 
   describe("bombers", () => {
@@ -601,6 +648,113 @@ describe("strikes and landings", () => {
       );
       executeTicks(game, 40);
       await expectSnapshotRoundTrip(game, WORLD, 10);
+    });
+  });
+
+  describe("a peace signed while it is under way", () => {
+    let said: string[] = [];
+    beforeEach(() => {
+      said = [];
+      const say = game.displayMessage.bind(game);
+      vi.spyOn(game, "displayMessage").mockImplementation((...args) => {
+        said.push(args[0]);
+        say(...args);
+      });
+    });
+
+    /** Both agree, as they would by offering at the same time. */
+    function signPeace() {
+      expect(offerPeace(game, me, them)).toBe(true);
+      expect(answerPeace(game, me, them, true)).toBe(true);
+      expect(game.wars().atPeace(me, them)).toBe(true);
+    }
+
+    function runUntil(done: () => boolean, most = 1500) {
+      for (let i = 0; i < most && !done(); i++) executeTicks(game, 1);
+      expect(done()).toBe(true);
+    }
+
+    test("a salvo: no missile lands, before it is fired or after", () => {
+      submarine(2075, 632);
+      const city = them.buildUnit(UnitType.City, landNear(them, ...SICILY), {});
+      executeTicks(game, 2);
+      game.addExecution(new CoastalStrikeExecution(me, city.tile()));
+      runUntil(() => me.units(UnitType.CruiseMissile).length > 0);
+      signPeace();
+      const troops = them.troops();
+      executeTicks(game, 100);
+      expect(me.units(UnitType.CruiseMissile)).toHaveLength(0);
+      expect(city.isUnderConstruction()).toBe(false);
+      expect(them.troops()).toBeGreaterThanOrEqual(troops);
+      expect(said).not.toContain("events_display.salvo_report");
+    });
+
+    test("bombers turn back with their bombs", () => {
+      const airport = me.buildUnit(
+        UnitType.Airport,
+        landNear(me, ...TUNIS),
+        {},
+      );
+      const city = them.buildUnit(UnitType.City, landNear(them, ...SICILY), {});
+      city.increaseLevel();
+      carrier(me, 2075, 632);
+      executeTicks(game, 1);
+      game.addExecution(new BomberExecution(me, airport.tile()));
+      executeTicks(game, 2);
+      const [bomber] = me.units(UnitType.Bomber);
+      game.addExecution(new BombRunExecution(me, city.tile()));
+      runUntil(() => bomber.isTargetable());
+      executeTicks(game, 5);
+      signPeace();
+      executeTicks(game, 150);
+      expect(city.level()).toBe(2);
+      expect(city.isUnderConstruction()).toBe(false);
+      expect(bomber.isActive()).toBe(true);
+      expect(bomber.tile()).toBe(airport.tile());
+    });
+
+    test.each(["sail", "notice", "boats"] as const)(
+      "a landing at the step '%s': nobody lands, the troops come home",
+      (phase) => {
+        carrier(me, 2010, 600);
+        executeTicks(game, 2);
+        const land0 = them.numTilesOwned();
+        const goal = landNear(them, 2078, 616, (t) => game.isOceanShore(t));
+        game.wars().hostile(me, them, game.ticks());
+        game.addExecution(new LandingExecution(me, goal, 900_000));
+        runUntil(() => landingOf(me)?.phase === phase);
+        executeTicks(game, 5);
+        signPeace();
+        // Long enough for the boats to land, had they gone on.
+        executeTicks(game, 900);
+        expect(landingOf(me)).toBeNull();
+        expect(me.units(UnitType.TransportShip)).toHaveLength(0);
+        expect(me.units(UnitType.TransportPlane)).toHaveLength(0);
+        expect(them.numTilesOwned()).toBe(land0);
+        // The peace has its own notice: no "driven back" on top of it.
+        expect(said).not.toContain("events_display.landing_repelled");
+        expect(said).not.toContain("events_display.landing_called_off");
+      },
+    );
+
+    test("an airborne assault: planes on the ground stay, the others return", () => {
+      land(me, 2078, 616, 4);
+      me.buildUnit(UnitType.Airport, landNear(me, ...TUNIS), {});
+      me.buildUnit(
+        UnitType.Airport,
+        landNear(me, TUNIS[0] - 14, TUNIS[1] + 14),
+        {},
+      );
+      const goal = landNear(them, ...SICILY);
+      const land0 = them.numTilesOwned();
+      game.addExecution(new AirAssaultExecution(me, goal, 300_000));
+      runUntil(() => me.units(UnitType.TransportPlane).length === 1);
+      signPeace();
+      executeTicks(game, 200);
+      expect(me.units(UnitType.TransportPlane)).toHaveLength(0);
+      expect(them.numTilesOwned()).toBe(land0);
+      expect(game.owner(goal) === them).toBe(true);
+      expect(said).toContain("events_display.airlift_returned");
     });
   });
 

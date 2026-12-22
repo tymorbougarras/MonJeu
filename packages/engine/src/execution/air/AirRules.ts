@@ -61,7 +61,7 @@ export const AIR_UNITS = [
 
 /** Whether `a`'s fighters shoot at `b`'s planes. */
 export function isHostile(a: Player, b: Player): boolean {
-  return a !== b && !a.isFriendly(b) && !a.isOnSameTeam(b);
+  return a !== b && !a.isPeacefulWith(b) && !a.isOnSameTeam(b);
 }
 
 /** The owner's air base nearest `tile` within AIRLIFT_RANGE, or null. */

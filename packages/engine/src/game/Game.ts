@@ -55,6 +55,7 @@ import type { ExecRecord, SnapshotWriter } from "../snapshot/SnapshotContext";
 import type { ConquestLedger } from "./ConquestLedger";
 import { RailNetwork } from "./RailNetwork";
 import { Stats } from "./Stats";
+import type { WarLedger } from "./WarLedger";
 
 /** Who a human taking over a player is, as their start info gives it. */
 export type PlayerIdentity = Pick<
@@ -161,6 +162,12 @@ export interface UnitParamsMap {
   };
   [UnitType.CruiseMissile]: {
     targetTile: TileRef;
+  };
+  /** targetUnit: the building it is aimed at. */
+  [UnitType.EmpMissile]: {
+    targetTile: TileRef;
+    targetUnit: Unit;
+    trajectory: TileRef[];
   };
   [UnitType.CoastalBattery]: Record<string, never>;
   [UnitType.OilWell]: Record<string, never>;
@@ -338,6 +345,18 @@ export interface Unit extends UnitLike {
   /** Tick at which the conversion ends (0 if never captured). */
   conversionEnd(): number;
 
+  // SovNation: EMP missiles (engine-lib/game/EmpRules.ts)
+  /** Switches it off for at least `ticks` more; 0 switches it back on. */
+  disable(ticks: number): void;
+  /** Tick at which an EMP missile's effect ends (0 if never hit). */
+  disabledEnd(): number;
+  /** Tick it last launched one, -Infinity if it never did. */
+  empFiredAt(): number;
+  noteEmpFired(): void;
+  /** Tick from which it can stop one (launchers and defence posts). */
+  empGuardReadyAt(): number;
+  setEmpGuardReadyAt(tick: number): void;
+
   // Troops
   setTroops(troops: number): void;
   troops(): number;
@@ -481,6 +500,9 @@ export interface Player extends PlayerLike {
   unitCount(type: UnitType): number;
   unitsConstructed(type: UnitType): number;
   unitsOwned(type: UnitType): number;
+  /** SovNation: EMP missiles fired in the last minute, for the next's price. */
+  empShotsLately(): number;
+  noteEmpShot(): void;
   buildableUnits(
     tile: TileRef | null,
     units?: readonly PlayerBuildableUnitType[],
@@ -519,6 +541,8 @@ export interface Player extends PlayerLike {
   isOnSameTeam(other: Player): boolean;
   // Either allied or on same team.
   isFriendly(other: Player, treatAFKFriendly?: boolean): boolean;
+  /** SovNation: a friend, or a country a signed peace holds with. */
+  isPeacefulWith(other: Player): boolean;
   team(): Team | null;
   /** Scenario editor: puts the nation on a team, or on none. */
   setTeam(team: Team | null): void;
@@ -793,6 +817,8 @@ export interface Game extends GameLike {
   nationMirvTargets(): Map<PlayerID, Tick>;
   /** SovNation: who took land from whom (the nations' rapport de force). */
   conquests(): ConquestLedger;
+  /** SovNation: who is at war with whom, and who made peace. */
+  wars(): WarLedger;
   conquerPlayer(conqueror: Player, conquered: Player): void;
   miniWaterHPA(): PathFinder<number> | null;
   miniWaterGraph(): AbstractGraph | null;

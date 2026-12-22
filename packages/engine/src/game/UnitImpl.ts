@@ -73,6 +73,12 @@ export class UnitImpl implements Unit {
   // and serves no one until then (see CAPTURE_CONVERSION_*).
   private _conversionStart = 0;
   private _conversionEnd = 0;
+  // SovNation: EMP missiles. Their effect is kept apart from a capture or a
+  // strike: a bomb on a building that is only switched off is a first hit.
+  private _disabledStart = 0;
+  private _disabledEnd = 0;
+  private _empFiredAt: number | null = null;
+  private _empGuardReadyAt = 0;
   private _lastOwner: PlayerImpl | null = null;
   // Carriers only (guardedHull): damage taken lately, as of _hullTick.
   private _hullTaken = 0;
@@ -219,10 +225,7 @@ export class UnitImpl implements Unit {
       lastPos: this._lastTile,
       health: this.hasHealth() ? Number(this._health) : undefined,
       underConstruction: this._underConstruction,
-      conversion:
-        this._conversionEnd > this.mg.ticks()
-          ? { start: this._conversionStart, end: this._conversionEnd }
-          : undefined,
+      conversion: this.outage(),
       targetUnitId: this._targetUnit?.id() ?? undefined,
       targetTile: this.targetTile() ?? undefined,
       missileTimerQueue: this._missileTimerQueue,
@@ -232,6 +235,15 @@ export class UnitImpl implements Unit {
       loaded: this._loaded,
     };
     return update;
+  }
+
+  private outage(): UnitUpdate["conversion"] {
+    if (this.isDisabled()) {
+      return { start: this._disabledStart, end: this._disabledEnd, emp: true };
+    }
+    return this.isConverting()
+      ? { start: this._conversionStart, end: this._conversionEnd }
+      : undefined;
   }
 
   type(): UnitType {
@@ -304,6 +316,8 @@ export class UnitImpl implements Unit {
         break;
     }
     if (Structures.has(this._type)) {
+      this._disabledStart = 0;
+      this._disabledEnd = 0;
       if (this.isConverting() && newOwner === this._lastOwner) {
         // Retaken before it changed hands for good: back in service.
         this._conversionStart = 0;
@@ -611,7 +625,45 @@ export class UnitImpl implements Unit {
   }
 
   isConverting(): boolean {
-    return this._conversionEnd > this.mg.ticks();
+    const now = this.mg.ticks();
+    return this._conversionEnd > now || this._disabledEnd > now;
+  }
+
+  isDisabled(): boolean {
+    return this._disabledEnd > this.mg.ticks();
+  }
+
+  disabledEnd(): number {
+    return this._disabledEnd;
+  }
+
+  disable(ticks: number): void {
+    const now = this.mg.ticks();
+    if (ticks <= 0) {
+      if (!this.isDisabled()) return;
+      this._disabledEnd = now;
+    } else {
+      if (this._disabledEnd >= now + ticks) return;
+      if (!this.isDisabled()) this._disabledStart = now;
+      this._disabledEnd = now + ticks;
+    }
+    this.noteOutage();
+  }
+
+  empFiredAt(): number {
+    return this._empFiredAt ?? -Infinity;
+  }
+
+  noteEmpFired(): void {
+    this._empFiredAt = this.mg.ticks();
+  }
+
+  empGuardReadyAt(): number {
+    return this._empGuardReadyAt;
+  }
+
+  setEmpGuardReadyAt(tick: number): void {
+    this._empGuardReadyAt = tick;
   }
 
   conversionEnd(): number {
@@ -626,8 +678,15 @@ export class UnitImpl implements Unit {
   knockOut(ticks: number): void {
     const now = this.mg.ticks();
     if (this._conversionEnd >= now + ticks) return;
-    if (!this.isConverting()) this._conversionStart = now;
+    if (this._conversionEnd <= now) this._conversionStart = now;
     this._conversionEnd = now + ticks;
+    // The heavier hit takes over from an EMP missile's.
+    this._disabledStart = 0;
+    this._disabledEnd = 0;
+    this.noteOutage();
+  }
+
+  private noteOutage(): void {
     this.mg.noteStructureChange(this);
     this._owner._myUnitsVersion++;
     this.mg.bumpUnitsVersion();
@@ -950,6 +1009,10 @@ export class UnitImpl implements Unit {
       underConstruction: this._underConstruction,
       conversionStart: this._conversionStart,
       conversionEnd: this._conversionEnd,
+      disabledStart: this._disabledStart,
+      disabledEnd: this._disabledEnd,
+      empFiredAt: this._empFiredAt,
+      empGuardReadyAt: this._empGuardReadyAt,
       hullTaken: this._hullTaken,
       chasedBySam: this._chasedBySam,
       hullTick: this._hullTick,
@@ -1007,6 +1070,10 @@ export class UnitImpl implements Unit {
     this._underConstruction = s.underConstruction;
     this._conversionStart = s.conversionStart ?? 0;
     this._conversionEnd = s.conversionEnd ?? 0;
+    this._disabledStart = s.disabledStart ?? 0;
+    this._disabledEnd = s.disabledEnd ?? 0;
+    this._empFiredAt = s.empFiredAt ?? null;
+    this._empGuardReadyAt = s.empGuardReadyAt ?? 0;
     this._hullTaken = s.hullTaken ?? 0;
     this._chasedBySam = s.chasedBySam ?? false;
     this._hullTick = s.hullTick ?? 0;
@@ -1068,6 +1135,11 @@ export const UnitSnapshot = snapshotType({
     underConstruction: z.boolean(),
     conversionStart: zInt().optional(),
     conversionEnd: zInt().optional(),
+    // Absent in snapshots from before EMP missiles.
+    disabledStart: zInt().optional(),
+    disabledEnd: zInt().optional(),
+    empFiredAt: zInt().nullable().optional(),
+    empGuardReadyAt: zInt().optional(),
     hullTaken: zInt().optional(),
     chasedBySam: z.boolean().optional(),
     hullTick: zInt().optional(),

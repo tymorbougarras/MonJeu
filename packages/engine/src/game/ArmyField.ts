@@ -2345,14 +2345,19 @@ export class ArmyField {
     return out;
   }
 
-  /** What changed in one player's army since it was last told, into `out`. */
-  deltaOf(p: Player, out: FieldDelta): void {
+  /**
+   * What changed in one player's army since it was last told, into `out`;
+   * and into `left`, [cell, darkness] of the others in the cells where a G
+   * has troops.
+   */
+  deltaOf(p: Player, out: FieldDelta, left?: number[]): void {
     const id = p.smallID();
     const f = this.players.get(id);
     const sent = this.sent.get(id);
     const now = new Map<number, number>();
     if (f !== undefined && p.isAlive() && p.numTilesOwned() > 0) {
       const mass = new Map<number, number>(f.rest);
+      const pulled = new Map<number, number>();
       for (const o of f.orders) {
         for (const [c, v] of o.carried) {
           // Marching mass shows part-way into the cell it walks into,
@@ -2361,6 +2366,9 @@ export class ArmyField {
           const q = n !== undefined && f.land.has(n) ? (o.prog.get(c) ?? 0) : 0;
           mass.set(c, (mass.get(c) ?? 0) + v * (1 - q));
           if (q > 0) mass.set(n!, (mass.get(n!) ?? 0) + v * q);
+          if (left === undefined || o.pull === null) continue;
+          pulled.set(c, (pulled.get(c) ?? 0) + v * (1 - q));
+          if (q > 0) pulled.set(n!, (pulled.get(n!) ?? 0) + v * q);
         }
       }
       // Troops fighting in an attack stand on its front.
@@ -2389,6 +2397,10 @@ export class ArmyField {
         if (land === undefined) continue;
         const v = Math.min(255, Math.round((255 * (m / land)) / full));
         if (v > 0) now.set(c, v);
+        const gone = pulled.get(c);
+        if (gone === undefined) continue;
+        const stays = Math.round((255 * ((m - gone) / land)) / full);
+        left!.push(c, Math.min(255, Math.max(0, stays)));
       }
     }
     if (sent !== undefined) {

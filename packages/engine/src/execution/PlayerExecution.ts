@@ -201,7 +201,7 @@ export class PlayerExecution implements Execution {
       lMaxX,
       lMaxY,
     );
-    if (surroundedBy && !surroundedBy.isFriendly(this.player)) {
+    if (surroundedBy && !surroundedBy.isPeacefulWith(this.player)) {
       const removed = this.removeCluster(
         largestCluster,
         lMinX,
@@ -1192,7 +1192,7 @@ export class PlayerExecution implements Execution {
           continue;
         }
         const owner = this.mg.playerBySmallID(ownerId) as Player;
-        if (!owner.isFriendly(this.player)) {
+        if (!owner.isPeacefulWith(this.player)) {
           neighbors.set(owner, (neighbors.get(owner) ?? 0) + 1);
         }
       }
@@ -1398,7 +1398,8 @@ export class PlayerExecution implements Execution {
         u.type() !== UnitType.AtomBomb &&
         u.type() !== UnitType.HydrogenBomb &&
         u.type() !== UnitType.MIRVWarhead &&
-        u.type() !== UnitType.MIRV
+        u.type() !== UnitType.MIRV &&
+        u.type() !== UnitType.EmpMissile
       ) {
         u.delete();
       }

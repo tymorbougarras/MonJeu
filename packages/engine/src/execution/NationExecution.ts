@@ -39,6 +39,7 @@ import { NationEmojiBehavior } from "./nation/NationEmojiBehavior";
 import { NationMIRVBehavior } from "./nation/NationMIRVBehavior";
 import { NationModernBehavior } from "./nation/NationModernBehavior";
 import { NationNukeBehavior } from "./nation/NationNukeBehavior";
+import { answerOffers, seekPeace } from "./nation/NationPeace";
 import { NationStance } from "./nation/NationStance";
 import { NationStrikeBehavior } from "./nation/NationStrikeBehavior";
 import { NationStructureBehavior } from "./nation/NationStructureBehavior";
@@ -239,6 +240,7 @@ export class NationExecution implements Execution {
 
     if (isGreatPower(this.mg, this.player)) this.feedGreatPower();
 
+    answerOffers(this.mg, this.player, this.stance, this.random);
     this.attackBehavior.followUpLandings();
     this.attackBehavior.strikeIdleSpawn();
     this.nukeBehavior.followUpStrikes();
@@ -267,6 +269,7 @@ export class NationExecution implements Execution {
     this.structureBehavior.handleStructures();
     this.warshipBehavior.maybeSpawnWarship();
     this.handleEmbargoesToHostileNations();
+    seekPeace(this.mg, this.player, this.stance);
     this.attackBehavior.maybeAttack();
     this.warshipBehavior.counterWarshipInfestation();
     this.warshipBehavior.answerCarriers();

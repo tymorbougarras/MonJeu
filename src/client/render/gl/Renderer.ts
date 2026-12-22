@@ -122,6 +122,7 @@ const SAM_RADIUS_GHOST_TYPES = new Set([
   "City",
   "Atom Bomb",
   "Hydrogen Bomb",
+  "EMP Missile",
 ]);
 
 /** Subset for build-button hover — excludes City/Silo (SAM radii irrelevant). */
@@ -1032,7 +1033,7 @@ export class GPURenderer {
     this.unitPass.updateUnits(units, gameTick);
     if (gameTick !== this.effectsTick) {
       this.effectsTick = gameTick;
-      this.effects.tick(units);
+      this.effects.tick(units, gameTick);
     }
     this.samRadiusPass.setTick(gameTick);
     // The rings round the tokens move with the game; nothing else tells that

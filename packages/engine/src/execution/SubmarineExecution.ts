@@ -151,6 +151,7 @@ export class SubmarineExecution implements Execution {
     const firedRecently =
       (lastLaunch !== undefined &&
         ticks - lastLaunch < SUBMARINE_REVEAL_TICKS) ||
+      ticks - sub.empFiredAt() < SUBMARINE_REVEAL_TICKS ||
       ticks < this.revealedUntil;
     if (firedRecently) {
       sub.setTargetable(true);
@@ -456,7 +457,7 @@ export function isSubmarineSpotted(
     (u) =>
       u.isActive() &&
       u.owner() !== owner &&
-      !u.owner().isFriendly(owner) &&
+      !u.owner().isPeacefulWith(owner) &&
       !u.isUnderConstruction(),
   );
 }

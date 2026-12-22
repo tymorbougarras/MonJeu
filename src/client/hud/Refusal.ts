@@ -14,15 +14,18 @@ import {
 } from "@sovnation/engine-lib/game/Airlift";
 import { isFarmland } from "@sovnation/engine-lib/game/Climate";
 import { canLandOn } from "@sovnation/engine-lib/game/Continents";
+import { EMP_LAUNCHERS, EMP_RANGE } from "@sovnation/engine-lib/game/EmpRules";
 import { isResourceType } from "@sovnation/engine-lib/game/Resources";
 import { spawnImmunityBlocksAttack } from "@sovnation/engine-lib/game/SpawnImmunity";
 import {
+  renderClock,
   renderDuration,
   showToast,
   type ToastAction,
   translateText,
 } from "../Utils";
 import type { GameView, PlayerView } from "../view";
+import { unitTypeName } from "./BuildCategories";
 
 /**
  * SovNation: why an order was refused. Every click that does nothing says so
@@ -74,6 +77,18 @@ export function truceRefusal(game: GameView): Refusal | null {
     : null;
 }
 
+/** The peace I signed with `other`, while it holds. */
+export function peaceRefusal(
+  game: GameView,
+  me: PlayerView,
+  other: PlayerView,
+): Refusal | null {
+  const left = Math.ceil((me.peaceUntil(other) - game.ticks()) / 10);
+  return left > 0
+    ? { key: "at_peace", params: { time: renderClock(left) } }
+    : null;
+}
+
 /** Seconds until one of my silos can fire again, or null with none built. */
 export function siloWait(game: GameView, me: PlayerView): number | null {
   const reload = game.config().SiloCooldown();
@@ -88,6 +103,54 @@ export function siloWait(game: GameView, me: PlayerView): number | null {
   return waits.length === 0 ? null : Math.ceil(Math.min(...waits) / 10);
 }
 
+/**
+ * Why nothing leaves although I have a `type`: every one of mine is out of
+ * service (an EMP missile, a strike, a capture). Null when one works.
+ */
+function allOff(me: PlayerView, type: UnitType): Refusal | null {
+  const mine = me.units(type);
+  const waits = mine.map((u) => u.secondsOff());
+  if (waits.length === 0 || waits.includes(0)) return null;
+  return {
+    key: "building_off",
+    params: {
+      unit: unitTypeName(type),
+      seconds: Math.min(...waits),
+    },
+  };
+}
+
+/** Why no EMP missile leaves for the spot aimed at. */
+function empRefusal(
+  game: GameView,
+  me: PlayerView,
+  { emp }: BuildableUnit,
+): Refusal {
+  const wait = Math.max(0, Math.ceil(((emp?.until ?? 0) - game.ticks()) / 10));
+  switch (emp?.block) {
+    case "ally":
+      return { key: "ally" };
+    case "peace":
+      return { key: "at_peace", params: { time: renderClock(wait) } };
+    case "truce":
+      return truceRefusal(game) ?? { key: "strike_protected" };
+    case "off":
+      return { key: "emp_off" };
+    case "sheltered":
+      return { key: "emp_sheltered", params: { time: renderDuration(wait) } };
+    case "too_many":
+      return { key: "emp_too_many" };
+    case "too_far":
+      return me.units(...EMP_LAUNCHERS).length === 0
+        ? { key: "emp_no_launcher" }
+        : { key: "emp_too_far", params: { range: EMP_RANGE } };
+    case "reloading":
+      return { key: "emp_reloading", params: { seconds: wait } };
+    default:
+      return { key: "emp_no_target" };
+  }
+}
+
 /** Why `unit` can't be built or fired at `tile`. */
 export function buildRefusal(
   game: GameView,
@@ -97,11 +160,17 @@ export function buildRefusal(
   amount = 1,
 ): Refusal {
   const type = unit.type;
+  // Its own reason first: more gold would not help.
+  if (type === UnitType.EmpMissile && unit.emp?.block !== null) {
+    return truceRefusal(game) ?? empRefusal(game, me, unit);
+  }
   if (BOMBS.includes(type)) {
     const waiting = truceRefusal(game);
     if (waiting !== null) return waiting;
     const wait = siloWait(game, me);
-    if (wait === null) return { key: "no_silo" };
+    if (wait === null) {
+      return allOff(me, UnitType.MissileSilo) ?? { key: "no_silo" };
+    }
     if (wait > 0) return { key: "silo_reload", params: { seconds: wait } };
   }
   const price = bulkCost(unit, amount);
@@ -113,10 +182,13 @@ export function buildRefusal(
   }
   if (BOMBS.includes(type)) {
     if (game.owner(tile) === me) return { key: "own_land_bomb" };
-    if (type === UnitType.MIRV && !game.hasOwner(tile)) {
-      return { key: "mirv_target" };
+    const owner = game.owner(tile);
+    if (!owner.isPlayer()) {
+      return { key: type === UnitType.MIRV ? "mirv_target" : "bomb_target" };
     }
-    return { key: "bomb_target" };
+    return (
+      peaceRefusal(game, me, owner as PlayerView) ?? { key: "bomb_target" }
+    );
   }
   if (type === UnitType.Bomber) {
     return me
@@ -127,7 +199,7 @@ export function buildRefusal(
   }
   if (SHIPS.includes(type)) {
     if (!me.units(UnitType.Port).some((p) => !p.isUnderConstruction())) {
-      return { key: "no_port" };
+      return allOff(me, UnitType.Port) ?? { key: "no_port" };
     }
     return { key: game.isLand(tile) ? "ship_on_land" : "ship_far" };
   }
@@ -175,11 +247,34 @@ export function attackRefusal(
   if (owner === me) return null;
   if (owner.isPlayer()) {
     if (me.isFriendly(owner as PlayerView)) return { key: "ally" };
-    const waiting = truceRefusal(game);
+    const waiting =
+      peaceRefusal(game, me, owner as PlayerView) ?? truceRefusal(game);
     if (waiting !== null) return waiting;
   }
   if (me.troops() < 10) return { key: "no_troops" };
   return continentRefusal(game, me, tile) ?? { key: "out_of_reach" };
+}
+
+/**
+ * Why no plane of mine reaches `tile`: too far, or the carrier that is close
+ * enough is being repaired (saying "too far" next to it reads like a bug).
+ */
+export function airliftFar(
+  game: GameView,
+  me: PlayerView,
+  tile: TileRef,
+): Refusal {
+  const repaired = me
+    .units(UnitType.AircraftCarrier)
+    .some(
+      (c) =>
+        !isAirBase(c) &&
+        !c.isUnderConstruction() &&
+        game.euclideanDistSquared(c.tile(), tile) <= AIRLIFT_RANGE ** 2,
+    );
+  return repaired
+    ? { key: "airlift_carrier_repair" }
+    : { key: "airlift_far", params: { range: AIRLIFT_RANGE } };
 }
 
 /** An airlift about to leave, or why none can. */
@@ -201,17 +296,19 @@ export function planAirlift(
   if (owner.isPlayer() && owner !== me) {
     const other = owner as PlayerView;
     if (me.isFriendly(other)) return { key: "ally" };
+    const peace = peaceRefusal(game, me, other);
+    if (peace !== null) return peace;
     if (spawnImmunityBlocksAttack(me, other, game)) {
       return truceRefusal(game) ?? { key: "airlift_far" };
     }
   }
   const bases = me.units(UnitType.Airport, UnitType.AircraftCarrier);
-  if (!bases.some(isAirBase)) {
-    return { key: "airlift_no_base", buy: UnitType.Airport };
-  }
   const base = nearestAirBaseOf(game, bases, tile);
   if (base === null) {
-    return { key: "airlift_far", params: { range: AIRLIFT_RANGE } };
+    const far = airliftFar(game, me, tile);
+    return far.key === "airlift_far" && !bases.some(isAirBase)
+      ? { key: "airlift_no_base", buy: UnitType.Airport }
+      : far;
   }
   if (owner !== me) {
     const sea = continentRefusal(game, me, tile);

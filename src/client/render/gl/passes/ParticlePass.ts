@@ -24,6 +24,10 @@ export enum Ramp {
   Gold = 6,
   Ground = 7,
   Tracer = 8,
+  /** Electric sparks. */
+  Ice = 9,
+  /** Clods of earth. */
+  Earth = 10,
 }
 
 export interface Particle {
