@@ -33,6 +33,18 @@ const SAVING_SHARE: Record<Difficulty, number> = {
   [Difficulty.Impossible]: 0.6,
 };
 
+/**
+ * Same for a MIRV, dearer than all the rest: at the share above it took the
+ * greatest nations up to twenty minutes, and they had lost the silo, the
+ * target or the income long before.
+ */
+const MIRV_SAVING_SHARE: Record<Difficulty, number> = {
+  [Difficulty.Easy]: 0.6,
+  [Difficulty.Medium]: 0.6,
+  [Difficulty.Hard]: 0.7,
+  [Difficulty.Impossible]: 0.75,
+};
+
 /** Share of income set aside for nukes at a runaway leader, up to a hydrogen bomb's price, keyed by difficulty */
 export const RUNAWAY_NUKE_FUND_SHARE: Record<Difficulty, number> = {
   [Difficulty.Easy]: 0,
@@ -317,7 +329,10 @@ export class NationSavings implements NukeFund {
       this.goalSince = this.game.ticks();
     } else {
       price = this.pickGoal(bombsSoon, leaderBomb > 0n);
-      share = SAVING_SHARE[difficulty];
+      share =
+        this.goalType === UnitType.MIRV
+          ? MIRV_SAVING_SHARE[difficulty]
+          : SAVING_SHARE[difficulty];
     }
     if (price === 0n) {
       this.fund = 0n;

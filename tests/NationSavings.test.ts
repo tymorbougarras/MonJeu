@@ -568,6 +568,29 @@ describe("Saving up for a MIRV", () => {
     expect(goals()).not.toContain(UnitType.MIRV);
   });
 
+  it.each([
+    [Difficulty.Easy, 600_000n],
+    [Difficulty.Medium, 600_000n],
+    [Difficulty.Hard, 700_000n],
+    [Difficulty.Impossible, 750_000n],
+  ])("%s sets %i of each million aside for it", async (difficulty, share) => {
+    const { game, nation } = await late(difficulty, 2_500_000n);
+    const savings = new NationSavings(new PseudoRandom(1), game, nation);
+    const earned = nation.goldEarned();
+    savings.restore({
+      goalType: UnitType.MIRV,
+      goalSince: game.ticks(),
+      fund: 3_000_000n,
+      forLeader: false,
+      earned,
+    });
+    nation.addGold(20_000_000n);
+    vi.mocked(nation.goldEarned).mockReturnValue(earned + 1_000_000n);
+    savings.update(0n, true);
+    expect(savings.goal()).toBe(UnitType.MIRV);
+    expect(savings.nukeFund()).toBe(3_000_000n + share);
+  });
+
   it("not without someone to launch it at", async () => {
     const { nation, rival, goals } = await late(Difficulty.Medium, 2_500_000n);
     vi.spyOn(nation, "isFriendly").mockImplementation((p) => p === rival);
