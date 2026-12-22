@@ -57,12 +57,12 @@ interface LightConfig {
 }
 
 const LIGHT_CONFIGS: Record<string, LightConfig> = {
-  [UT_CITY]: { r: 1.0, g: 0.85, b: 0.5, radius: 18, intensity: 1.2 },
-  [UT_PORT]: { r: 1.0, g: 0.75, b: 0.4, radius: 18, intensity: 1.2 },
-  [UT_FACTORY]: { r: 1.0, g: 0.6, b: 0.3, radius: 18, intensity: 1.2 },
-  [UT_DEFENSE_POST]: { r: 0.8, g: 0.85, b: 1.0, radius: 18, intensity: 1.2 },
-  [UT_SAM_LAUNCHER]: { r: 0.8, g: 0.85, b: 1.0, radius: 18, intensity: 1.2 },
-  [UT_MISSILE_SILO]: { r: 1.0, g: 0.4, b: 0.2, radius: 18, intensity: 1.2 },
+  [UT_CITY]: { r: 1.0, g: 0.7, b: 0.32, radius: 13, intensity: 1.9 },
+  [UT_PORT]: { r: 1.0, g: 0.74, b: 0.4, radius: 11, intensity: 1.5 },
+  [UT_FACTORY]: { r: 1.0, g: 0.5, b: 0.2, radius: 11, intensity: 1.6 },
+  [UT_DEFENSE_POST]: { r: 0.85, g: 0.86, b: 0.9, radius: 7, intensity: 0.8 },
+  [UT_SAM_LAUNCHER]: { r: 0.75, g: 0.85, b: 1.0, radius: 7, intensity: 0.9 },
+  [UT_MISSILE_SILO]: { r: 1.0, g: 0.42, b: 0.24, radius: 8, intensity: 1.1 },
   [UT_TRANSPORT]: { r: 0.9, g: 0.8, b: 0.6, radius: 6, intensity: 2.7 },
   [UT_TRADE_SHIP]: { r: 0.9, g: 0.8, b: 0.6, radius: 6, intensity: 2.7 },
   [UT_WARSHIP]: { r: 0.9, g: 0.85, b: 0.7, radius: 10, intensity: 2.8 },
@@ -77,15 +77,9 @@ const LIGHT_CONFIGS: Record<string, LightConfig> = {
   // SovNation structures: built land glows at night. Farms and fields are
   // dim farmhouse lamps; airports a cool runway white; extraction sites a
   // warm work light, oil and gas a flare. Submarines stay dark (stealth).
-  [UT_FARM]: { r: 1.0, g: 0.82, b: 0.5, radius: 10, intensity: 0.6 },
-  [UT_AIRPORT]: { r: 0.85, g: 0.92, b: 1.0, radius: 16, intensity: 1.2 },
-  [UT_COASTAL_BATTERY]: {
-    r: 1.0,
-    g: 0.78,
-    b: 0.45,
-    radius: 12,
-    intensity: 1.0,
-  },
+  [UT_FARM]: { r: 1.0, g: 0.78, b: 0.4, radius: 7, intensity: 0.8 },
+  [UT_AIRPORT]: { r: 0.85, g: 0.92, b: 1.0, radius: 14, intensity: 1.4 },
+  [UT_COASTAL_BATTERY]: { r: 1.0, g: 0.78, b: 0.45, radius: 7, intensity: 0.9 },
   [UT_AIRCRAFT_CARRIER]: { r: 0.9, g: 0.9, b: 1.0, radius: 12, intensity: 2.6 },
   [UT_CARGO_PLANE]: { r: 1.0, g: 0.95, b: 0.85, radius: 5, intensity: 1.6 },
   [UT_OIL_WELL]: { r: 1.0, g: 0.55, b: 0.2, radius: 12, intensity: 1.3 },
@@ -98,6 +92,11 @@ const LIGHT_CONFIGS: Record<string, LightConfig> = {
   [UT_PLANTATION]: { r: 1.0, g: 0.82, b: 0.5, radius: 8, intensity: 0.5 },
   [UT_FISHERY]: { r: 0.95, g: 0.88, b: 0.7, radius: 9, intensity: 0.7 },
 };
+
+/** Lamps are lamps; only a hint of the country's colour is left in them. */
+const COUNTRY_SHARE = 0.25;
+/** How much further each level makes a building shine. */
+const LEVEL_REACH = 0.09;
 
 const FLOATS_PER_LIGHT = 6;
 const BYTES_PER_LIGHT = FLOATS_PER_LIGHT * 4;
@@ -233,13 +232,15 @@ export class PointLightPass {
   }
 
   /** Pack all light-emitting entities into the instance buffer and upload. Called every tick. */
-  updateLights(units: Map<number, UnitState>): void {
+  updateLights(units: Map<number, UnitState>, tick: number): void {
     let count = 0;
     this.smoothSegs.length = 0;
     this.lastUnitsUpdateMs = performance.now();
 
     for (const unit of units.values()) {
       if (!unit.isActive || unit.waitTicks > 0) continue;
+      // Switched off by an EMP missile: in the dark until it is over.
+      if ((unit.disabledEnd ?? 0) > tick) continue;
       const typeIdx = this.typeToIdx.get(unit.unitType);
       if (typeIdx === undefined) continue;
       const cfg = this.typeConfigs[typeIdx];
@@ -257,10 +258,13 @@ export class PointLightPass {
       const pOff = unit.ownerID * 4;
       this.lightData[off + 0] = x;
       this.lightData[off + 1] = y;
-      this.lightData[off + 2] = typeIdx;
-      this.lightData[off + 3] = this.paletteData[pOff];
-      this.lightData[off + 4] = this.paletteData[pOff + 1];
-      this.lightData[off + 5] = this.paletteData[pOff + 2];
+      // The part after the point: how much further a larger place shines.
+      this.lightData[off + 2] =
+        typeIdx + Math.min(0.9, (Math.max(1, unit.level) - 1) * LEVEL_REACH);
+      const own = this.paletteData;
+      this.lightData[off + 3] = cfg.r + (own[pOff] - cfg.r) * COUNTRY_SHARE;
+      this.lightData[off + 4] = cfg.g + (own[pOff + 1] - cfg.g) * COUNTRY_SHARE;
+      this.lightData[off + 5] = cfg.b + (own[pOff + 2] - cfg.b) * COUNTRY_SHARE;
       count++;
     }
 

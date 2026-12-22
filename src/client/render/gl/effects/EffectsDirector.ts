@@ -233,7 +233,7 @@ interface Raid {
 
 /** Ticks without a warhead after which a raid is over, and its least size. */
 const RAID_OVER = 6;
-const RAID_LEAST = 10;
+const RAID_LEAST = 5;
 
 interface Show {
   color: Rgb;

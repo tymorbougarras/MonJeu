@@ -67,6 +67,12 @@
     margin: -2px -18px -14px;
     scrollbar-width: none;
   }
+  body.in-game
+    #sov-feed
+    :is(.events-container, .important-events-container)[data-cut] {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 2px, #000 30px);
+    mask-image: linear-gradient(to bottom, transparent 2px, #000 30px);
+  }
   body.in-game #sov-feed [data-event-row] {
     margin-bottom: 7px;
     color: var(--da-ink);

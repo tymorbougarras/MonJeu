@@ -289,6 +289,11 @@ export class RailroadPass {
     );
   }
 
+  /** Whether tracks run over a tile. */
+  railAt(x: number, y: number): boolean {
+    return (this.liveRailroadRef?.[y * this.mapW + x] ?? 0) !== 0;
+  }
+
   setLocalPlayer(smallID: number): void {
     this.localPlayerID = smallID;
   }

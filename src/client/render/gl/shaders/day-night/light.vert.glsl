@@ -2,7 +2,7 @@
 precision highp float;
 
 layout(location = 0) in vec2 aPos;         // quad corner [0,1]
-layout(location = 1) in vec3 aLightPosIdx;  // x, y, typeIdx
+layout(location = 1) in vec3 aLightPosIdx;  // x, y, typeIdx + how much further it shines
 layout(location = 2) in vec3 aLightColor;   // r, g, b
 
 uniform mat3 uCamera;
@@ -16,7 +16,7 @@ flat out float vIntensity;
 
 void main() {
   int typeIdx = int(aLightPosIdx.z);
-  float radius = uRadius[typeIdx] * uRadiusMultiplier;
+  float radius = uRadius[typeIdx] * (1.0 + fract(aLightPosIdx.z)) * uRadiusMultiplier;
   vec2 center = vec2(aLightPosIdx.x + 0.5, aLightPosIdx.y + 0.5);
   vec2 worldPos = center + (aPos - 0.5) * radius * 2.0;
 

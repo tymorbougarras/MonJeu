@@ -115,6 +115,8 @@ export class SAMMissileExecution implements Execution {
             this.target.owner().id(),
             undefined,
             { name: this._owner.displayName() },
+            undefined,
+            this._owner.id(),
           );
         }
         this.target.delete(true, this._owner);
