@@ -1001,9 +1001,14 @@ export class PlayerPanel extends LitElement implements Controller {
           class="flex items-center justify-end gap-2 text-[14px] font-semibold"
         >
           ${
-            other.hasEmbargoAgainst(my)
+            // Either side's embargo stops the trade; say when it is mine.
+            other.hasEmbargo(my)
               ? html`<span class="text-amber-400"
-                  >${translateText("player_panel.stopped")}</span
+                  >${translateText(
+                    other.hasEmbargoAgainst(my)
+                      ? "player_panel.stopped"
+                      : "player_panel.stopped_by_you",
+                  )}</span
                 >`
               : html`<span class="text-blue-400"
                   >${translateText("player_panel.active")}</span
