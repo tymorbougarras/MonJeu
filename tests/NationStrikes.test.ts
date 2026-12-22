@@ -373,6 +373,37 @@ test("nations only save up for what and pay for soon", async () => {
   expect(bomber()).toBeLessThan(before * 0.6);
 });
 
+test.each([
+  [Difficulty.Easy, false],
+  [Difficulty.Medium, true],
+  [Difficulty.Hard, true],
+  [Difficulty.Impossible, true],
+])(
+  "on %s an enemy carrier in their waters makes a second submarine pressing: %s",
+  async (difficulty, pressing) => {
+    await start(difficulty);
+    nation.buildUnit(UnitType.Port, landOf(nation, 2040, 648, true), {});
+    ship(UnitType.Submarine, 2060, 636);
+    const weight = () =>
+      navalGoals(game, nation).find((g) => g.type === UnitType.Submarine)
+        ?.weight ?? 0;
+    const before = weight();
+    const at = waterNear(2120, 640);
+    const carrier = them.buildUnit(UnitType.AircraftCarrier, at, {
+      patrolTile: at,
+    });
+    executeTicks(game, 1);
+    if (pressing) expect(weight()).toBeGreaterThan(Math.max(before * 1.9, 0.5));
+    else expect(weight()).toBe(before);
+    // Two are enough to sink it.
+    ship(UnitType.Submarine, 2060, 640);
+    const withTwo = weight();
+    carrier.delete(false);
+    executeTicks(game, 1);
+    expect(weight()).toBe(withTwo);
+  },
+);
+
 test("a person's carriers don't count in what the nations may own between them", async () => {
   await start(Difficulty.Medium);
   nation.buildUnit(UnitType.Port, landOf(nation, 2040, 648, true), {});

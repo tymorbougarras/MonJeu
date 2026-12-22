@@ -8,6 +8,7 @@ import { Game, Player } from "../../game/Game";
 import { isGreatPower } from "./GreatPowers";
 import type { SavingGoal } from "./NationSavings";
 import { incomePerMinute } from "./NationUtils";
+import { CARRIER_HUNTERS, threateningCarrier } from "./NationWarshipBehavior";
 
 /** Ships and planes a nation orders one by one, late in the game. */
 export type FleetUnit =
@@ -102,10 +103,12 @@ export function navalGoals(
     const effort = Number(price) / Math.max(1, income * REACH_MINUTES);
     if (type !== held && effort > 1) continue;
     // The harder it is to pay for, the more it leans to something cheaper;
-    // and one of each before a second.
-    const weight =
-      (WEIGHTS[type] * (1.2 - Math.min(1, effort))) /
-      (1 + player.unitCount(type));
+    // and one of each before a second, but for the pair that sinks a carrier.
+    const others =
+      type === UnitType.Submarine && huntsCarrier(game, player)
+        ? 0
+        : player.unitCount(type);
+    const weight = (WEIGHTS[type] * (1.2 - Math.min(1, effort))) / (1 + others);
     goals.push({ type, price, weight });
   }
   return goals;
@@ -116,7 +119,12 @@ export function wants(game: Game, player: Player, type: FleetUnit): boolean {
   const config = game.config();
   if (config.isUnitDisabled(type)) return false;
   const plan = FLEET_PLANS[config.gameConfig().difficulty];
-  if (player.unitCount(type) >= plan.most[type]) return false;
+  if (
+    player.unitCount(type) >= plan.most[type] &&
+    !(type === UnitType.Submarine && huntsCarrier(game, player))
+  ) {
+    return false;
+  }
   if (
     game.elapsedGameSeconds() + LEAD_SECONDS <
     config.endgameOpensAtSeconds(player, type)
@@ -140,6 +148,18 @@ export function wants(game: Game, player: Player, type: FleetUnit): boolean {
     return false;
   }
   return !plan.biggestOnly || isMajorNation(game, player);
+}
+
+/**
+ * From Medium up: whether an enemy carrier rules its waters and it lacks the
+ * submarines to sink it. One alone never does.
+ */
+function huntsCarrier(game: Game, player: Player): boolean {
+  return (
+    game.config().gameConfig().difficulty !== Difficulty.Easy &&
+    player.unitCount(UnitType.Submarine) < CARRIER_HUNTERS &&
+    threateningCarrier(game, player) !== null
+  );
 }
 
 /** A great power, or one of the few biggest nations. */

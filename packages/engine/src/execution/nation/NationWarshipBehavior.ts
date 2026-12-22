@@ -39,7 +39,7 @@ import { incomePerMinute, type NukeFund } from "./NationUtils";
  */
 export const CARRIER_PACK = 10;
 /** Submarines it takes: one never does it, two always do. */
-const CARRIER_HUNTERS = 2;
+export const CARRIER_HUNTERS = 2;
 /** Most warships a nation builds up to for its pack. */
 const MAX_PACK_FLEET = 13;
 /**
@@ -753,7 +753,7 @@ export class NationWarshipBehavior {
     const config = this.game.config();
     const { difficulty } = config.gameConfig();
     if (config.isUnitDisabled(UnitType.Warship)) return;
-    const carrier = this.threateningCarrier();
+    const carrier = threateningCarrier(this.game, this.player);
     if (carrier === null) return;
     if (difficulty === Difficulty.Easy || this.submarinesOn(carrier)) {
       this.pullOutOfAirZone(carrier);
@@ -796,48 +796,15 @@ export class NationWarshipBehavior {
     );
   }
 
-  /**
-   * The nearest hostile carrier within a patrol's reach of its air zone
-   * from our ships or ports: it rules our waters.
-   */
-  private threateningCarrier(): Unit | null {
-    const reach = CARRIER_AIR_ZONE + this.game.config().warshipPatrolRange();
-    let best: Unit | null = null;
-    let bestDist = Infinity;
-    for (const carrier of this.game.units(UnitType.AircraftCarrier)) {
-      if (!this.isHostileCarrier(carrier)) continue;
-      for (const { unit, distSquared } of this.game.nearbyUnits(
-        carrier.tile(),
-        reach,
-        [UnitType.Warship, UnitType.Port],
-      )) {
-        if (unit.owner() !== this.player || distSquared >= bestDist) continue;
-        bestDist = distSquared;
-        best = carrier;
-      }
-    }
-    return best;
-  }
-
   private hostileCarrierCovering(tile: TileRef): Unit | null {
     for (const { unit } of this.game.nearbyUnits(
       tile,
       CARRIER_AIR_ZONE,
       UnitType.AircraftCarrier,
     )) {
-      if (this.isHostileCarrier(unit)) return unit;
+      if (isHostileCarrier(this.player, unit)) return unit;
     }
     return null;
-  }
-
-  private isHostileCarrier(carrier: Unit): boolean {
-    const enemy = carrier.owner();
-    return (
-      carrier.isActive() &&
-      enemy !== this.player &&
-      !enemy.isPeacefulWith(this.player) &&
-      enemy.canAttackPlayer(this.player, true)
-    );
   }
 
   /**
@@ -1014,6 +981,39 @@ export class NationWarshipBehavior {
   private cost(type: UnitType, extraUnits: number = 0): Gold {
     return this.game.unitInfo(type).cost(this.game, this.player, extraUnits);
   }
+}
+
+/**
+ * The nearest hostile carrier within a patrol's reach of its air zone
+ * from `player`'s ships or ports: it rules their waters.
+ */
+export function threateningCarrier(game: Game, player: Player): Unit | null {
+  const reach = CARRIER_AIR_ZONE + game.config().warshipPatrolRange();
+  let best: Unit | null = null;
+  let bestDist = Infinity;
+  for (const carrier of game.units(UnitType.AircraftCarrier)) {
+    if (!isHostileCarrier(player, carrier)) continue;
+    for (const { unit, distSquared } of game.nearbyUnits(
+      carrier.tile(),
+      reach,
+      [UnitType.Warship, UnitType.Port],
+    )) {
+      if (unit.owner() !== player || distSquared >= bestDist) continue;
+      bestDist = distSquared;
+      best = carrier;
+    }
+  }
+  return best;
+}
+
+function isHostileCarrier(player: Player, carrier: Unit): boolean {
+  const enemy = carrier.owner();
+  return (
+    carrier.isActive() &&
+    enemy !== player &&
+    !enemy.isPeacefulWith(player) &&
+    enemy.canAttackPlayer(player, true)
+  );
 }
 
 export const NationWarshipBehaviorSnapshot = snapshotType({
