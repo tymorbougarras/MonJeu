@@ -197,9 +197,13 @@ export function makePlace(some: Partial<GameConfig> = {}, width = 60): Place {
     // One tile a pixel: a click's place is a tile's.
     camera: {
       scale: 1,
-      globeAmount: () => 0,
+      hasGlobe: vi.fn(() => true),
+      onGlobe: vi.fn(() => false),
+      riseToGlobe: vi.fn(),
+      leaveGlobe: vi.fn(),
+      diveOnClick: vi.fn(),
       screenToWorldCoordinates: (x: number, y: number) => ({ x, y }),
-      screenCenter: () => ({ screenX: 20, screenY: 20 }),
+      flatCamera: () => ({ x: 20, y: 20, zoom: 1 }),
       lookAt: vi.fn(),
     } as unknown as TransformHandler,
     ui: {

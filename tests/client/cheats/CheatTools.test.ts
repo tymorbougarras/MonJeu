@@ -178,6 +178,18 @@ describe("changing what is there", () => {
     });
   });
 
+  it("goes down first from the globe, where one building can't be told", () => {
+    vi.mocked(place.camera.onGlobe).mockReturnValue(true);
+    tools.arm({ kind: "edit", edit: "destroy", player: null });
+    click(10, 12);
+    expect(place.camera.diveOnClick).toHaveBeenCalledWith(10, 12);
+    expect(place.sent).toEqual([]);
+    // Still in hand for when it gets there.
+    vi.mocked(place.camera.onGlobe).mockReturnValue(false);
+    click(10, 12);
+    expect(last()).toEqual({ do: "edit", unit: 1, edit: "destroy" });
+  });
+
   it("only picks it up when inspecting", () => {
     tools.arm({ kind: "edit", edit: "inspect", player: null });
     click(10, 12);

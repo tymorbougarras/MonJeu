@@ -247,7 +247,7 @@ export class CheatEyes {
     this.frame = null;
     if (this.labels.size === 0) return;
     const { camera } = this.desk.place;
-    const flat = camera.globeAmount() < 0.02;
+    const flat = !camera.onGlobe();
     this.layer?.classList.toggle("is-away", !flat);
     if (flat) {
       for (const { el, x, y, under } of this.labels.values()) {

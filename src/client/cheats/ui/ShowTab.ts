@@ -35,6 +35,7 @@ const SHOW_ICONS: Record<SceneName, OfIconName> = {
   silo_launch_big: "missile-silo",
   sam_launch: "sam-launcher",
   shot_down: "explosion",
+  emp_stopped: "explosion",
   front_advance: "army",
   front_skirmish: "sword",
   front_battle: "sword",
@@ -117,12 +118,14 @@ const SHELF_ICONS: Record<string, OfIconName> = {
 export class ShowTab extends CheatTab {
   /** Kept over a change of tab: the sun stays held meanwhile. */
   private static hour: number | null = null;
+  /** The way to the globe turns with the camera, moved by hand too. */
+  protected readonly beat = 3;
   @state() private da: Da = currentDa();
   @state() private anywhere = false;
 
   render() {
-    return html`${this.gallery()} ${this.events()} ${this.light()}
-    ${this.bare()}`;
+    return html`${this.gallery()} ${this.events()} ${this.globe()}
+    ${this.light()} ${this.bare()}`;
   }
 
   /** The panel closes for good: the sun is the game's again. */
@@ -236,6 +239,27 @@ export class ShowTab extends CheatTab {
     void this.desk.order(
       { do: "event", kind: event },
       translateText("cheat_panel.said.event", { name: eventName(event) }),
+    );
+  }
+
+  // ----------------------------------------------------------------- globe
+
+  private globe(): TemplateResult | typeof nothing {
+    const { camera } = this.desk.place;
+    if (!camera.hasGlobe()) return nothing;
+    const up = camera.onGlobe();
+    return group(
+      translateText("cheat_panel.group.globe"),
+      html`<p class="ct-lead">${translateText("cheat_panel.globe_lead")}</p>
+        ${action(
+          translateText(up ? "cheat_panel.globe_down" : "cheat_panel.globe_up"),
+          () => {
+            if (up) camera.leaveGlobe();
+            else camera.riseToGlobe();
+            this.requestUpdate();
+          },
+          { icon: up ? "map" : "globe" },
+        )}`,
     );
   }
 

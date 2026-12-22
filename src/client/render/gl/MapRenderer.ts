@@ -40,6 +40,7 @@ import type {
   VictoryFx,
 } from "../types";
 import type { SceneName } from "./effects/scenes";
+import type { GlobePose } from "./globe/GlobeMotion";
 import { ArmyTintState } from "./passes/ArmyTint";
 import type { EffectLevel } from "./passes/EffectsPass";
 import type { SpawnCenter } from "./passes/SpawnOverlayPass";
@@ -75,7 +76,7 @@ export interface MapDrawQuality {
   readonly scale: number;
   /** Day, night and the fallout's glow. */
   readonly lights: boolean;
-  /** Sparks, smoke, clouds: how many. */
+  /** Sparks, smoke, clouds, countryside: how much. */
   readonly effects: EffectLevel;
 }
 
@@ -303,6 +304,16 @@ export class MapRenderer {
 
   setCameraState(x: number, y: number, z: number): void {
     this.renderer?.setCameraState(x, y, z);
+  }
+
+  /** The globe to show, in canvas pixels; null for the flat map alone. */
+  setGlobe(pose: GlobePose | null): void {
+    this.renderer?.setGlobe(pose);
+  }
+
+  /** Builds the globe ahead of its first use. */
+  prepareGlobe(): void {
+    this.renderer?.prepareGlobe();
   }
 
   // ---- Data upload ----

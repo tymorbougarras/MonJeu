@@ -301,6 +301,31 @@ describe("the panel", () => {
     expect(armed()).toBe("inspect");
   });
 
+  test("goes up to the globe and back, on the maps that have one", async () => {
+    makePanel();
+    speak(en, "en");
+    type(CHEAT_CODE);
+    const el = await opened();
+    const show = await tab(el, "show");
+    const button = (text: string) =>
+      [...show.querySelectorAll<HTMLElement>(".ct-btn")].find((b) =>
+        b.textContent!.includes(text),
+      );
+    const { camera } = place;
+    button(en.cheat_panel.globe_up)!.click();
+    expect(camera.riseToGlobe).toHaveBeenCalledOnce();
+    vi.mocked(camera.onGlobe).mockReturnValue(true);
+    show.requestUpdate();
+    await show.updateComplete;
+    button(en.cheat_panel.globe_down)!.click();
+    expect(camera.leaveGlobe).toHaveBeenCalledOnce();
+    vi.mocked(camera.hasGlobe).mockReturnValue(false);
+    show.requestUpdate();
+    await show.updateComplete;
+    expect(button(en.cheat_panel.globe_up)).toBeUndefined();
+    expect(button(en.cheat_panel.globe_down)).toBeUndefined();
+  });
+
   test("hides the whole interface until a key is pressed", async () => {
     makePanel();
     type(CHEAT_CODE);

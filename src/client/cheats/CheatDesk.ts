@@ -409,10 +409,10 @@ export class CheatDesk {
     return this.leaving;
   }
 
+  /** From the globe, the flat map it was left from. */
   cameraNow(): { x: number; y: number; scale: number } {
-    const { camera } = this.place;
-    const c = camera.screenCenter();
-    return { x: c.screenX, y: c.screenY, scale: camera.scale };
+    const { x, y, zoom } = this.place.camera.flatCamera();
+    return { x: Math.floor(x), y: Math.floor(y), scale: zoom };
   }
 
   /** The game as it stands. */

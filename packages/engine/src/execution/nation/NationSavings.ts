@@ -9,6 +9,7 @@ import { z } from "zod";
 import { Game, Player } from "../../game/Game";
 import { UnitTypeSchema } from "../../snapshot/CommonSchemas";
 import { navalGoals } from "./NationNavalGoals";
+import type { NukeType } from "./NationNukePlanning";
 import { incomePerMinute, type NukeFund } from "./NationUtils";
 
 /** Something dear a nation puts gold aside for. */
@@ -42,6 +43,17 @@ export const RUNAWAY_NUKE_FUND_SHARE: Record<Difficulty, number> = {
 /** The goal that stands for bombs in general, saved up for by NationStructureBehavior. */
 const BOMBS = UnitType.AtomBomb;
 const BOMBS_WEIGHT = 2;
+/** Odds of saving up for a hydrogen bomb, next to the ships and planes, keyed by difficulty. */
+const HYDROGEN_WEIGHT: Record<Difficulty, number> = {
+  [Difficulty.Easy]: 1,
+  [Difficulty.Medium]: 2,
+  [Difficulty.Hard]: 2.5,
+  [Difficulty.Impossible]: 3,
+};
+/** Only nations that earn a hydrogen bomb in this many minutes save up for one. */
+const HYDROGEN_REACH_MINUTES = 6;
+/** Same for one at the leader; the others go on with atom bombs. */
+const LEADER_HYDROGEN_REACH_MINUTES = 4;
 /** Cities it has before it thinks of a silo. */
 const CITIES_BEFORE_SILO = 3;
 /** A first silo, or SAM launcher, that takes longer than this many minutes of income to pay for waits. */
@@ -105,6 +117,8 @@ export class NationSavings implements NukeFund {
   private goalType: UnitType | null = null;
   private goalSince = 0;
   private fund: Gold = 0n;
+  /** Whether the hydrogen bomb it saves for is meant for a runaway leader only. */
+  private forLeader = false;
   /** Gold earned, ever, as of the last update. */
   private earned: Gold | null = null;
   /** How many of its goal it had when it ordered one more, and when. */
@@ -121,6 +135,7 @@ export class NationSavings implements NukeFund {
       goalType: this.goalType,
       goalSince: this.goalSince,
       fund: this.fund,
+      forLeader: this.forLeader,
       earned: this.earned,
       ordered: this.ordered,
     };
@@ -130,6 +145,7 @@ export class NationSavings implements NukeFund {
     this.goalType = s.goalType;
     this.goalSince = s.goalSince;
     this.fund = s.fund;
+    this.forLeader = s.forLeader ?? s.goalType === UnitType.HydrogenBomb;
     this.earned = s.earned;
     this.ordered = s.ordered ?? null;
   }
@@ -149,9 +165,26 @@ export class NationSavings implements NukeFund {
     );
   }
 
-  /** The gold its bombs leave alone: what is set aside for something else, or for the leader. */
-  keptFromBombs(): Gold {
-    return this.goalType === BOMBS ? 0n : this.nukeFund();
+  /**
+   * The gold a bomb of this type leaves alone: what is set aside for something
+   * else, or for the leader. Atom bombs at the leader spare it too when a
+   * hydrogen bomb is within reach: they used to eat every one of those funds.
+   */
+  keptFromBombs(type: NukeType, atLeader = false): Gold {
+    const free =
+      atLeader && this.forLeader
+        ? type === UnitType.HydrogenBomb ||
+          this.priceWithinReach(
+            UnitType.HydrogenBomb,
+            LEADER_HYDROGEN_REACH_MINUTES,
+          ) === 0n
+        : this.goalType === BOMBS || this.savesForBomb(type);
+    return free ? 0n : this.nukeFund();
+  }
+
+  /** Whether it saves up for a bomb of this very type, for anyone it likes. */
+  savesForBomb(type: NukeType): boolean {
+    return type === this.goalType && !this.forLeader;
   }
 
   /** The gold it may spend on `type`: all of it for its goal, else what isn't set aside. */
@@ -221,7 +254,8 @@ export class NationSavings implements NukeFund {
 
     let price = leaderBomb;
     let share = RUNAWAY_NUKE_FUND_SHARE[difficulty];
-    if (leaderBomb > 0n) {
+    this.forLeader = leaderBomb > 0n;
+    if (this.forLeader) {
       this.goalType = UnitType.HydrogenBomb;
       this.goalSince = this.game.ticks();
     } else {
@@ -294,9 +328,12 @@ export class NationSavings implements NukeFund {
   }
 
   /** The price of a `type`, 0 when its income can't pay for it in good time. */
-  private priceWithinReach(type: UnitType): Gold {
+  private priceWithinReach(
+    type: UnitType,
+    minutes = FIRST_REACH_MINUTES,
+  ): Gold {
     const price = this.price(type);
-    const reach = incomePerMinute(this.game, this.player) * FIRST_REACH_MINUTES;
+    const reach = incomePerMinute(this.game, this.player) * minutes;
     return Number(price) <= reach ? price : 0n;
   }
 
@@ -322,11 +359,14 @@ export class NationSavings implements NukeFund {
       }
       return first.price;
     }
+    const armed = bombsSoon && this.player.unitsOwned(UnitType.MissileSilo) > 0;
+    const hydrogen = armed ? this.hydrogenBomb() : null;
+    if (hydrogen !== null) goals.push(hydrogen);
     if (goals.length === 0) {
       this.goalType = null;
       return 0n;
     }
-    if (bombsSoon && this.player.unitsOwned(UnitType.MissileSilo) > 0) {
+    if (armed) {
       const price = this.price(BOMBS);
       goals.push({ type: BOMBS, price, weight: BOMBS_WEIGHT });
     }
@@ -345,6 +385,21 @@ export class NationSavings implements NukeFund {
     return next.price;
   }
 
+  /**
+   * A hydrogen bomb, for the few that earn enough: what the smaller purchases
+   * leave of a great nation's gold never came to the price of one.
+   */
+  private hydrogenBomb(): SavingGoal | null {
+    const config = this.game.config();
+    const { difficulty } = config.gameConfig();
+    const type = UnitType.HydrogenBomb;
+    if (config.isUnitDisabled(type)) return null;
+    const price = this.priceWithinReach(type, HYDROGEN_REACH_MINUTES);
+    return price > 0n
+      ? { type, price, weight: HYDROGEN_WEIGHT[difficulty] }
+      : null;
+  }
+
   private underHeavyAttack(): boolean {
     let troops = 0;
     for (const a of this.player.incomingAttacks()) troops += a.troops();
@@ -360,6 +415,8 @@ export const NationSavingsSchema = z.object({
   goalType: UnitTypeSchema.nullable(),
   goalSince: zInt(),
   fund: z.bigint(),
+  // Absent in snapshots from before nations saved up for one of their own.
+  forLeader: z.boolean().optional(),
   earned: z.bigint().nullable(),
   // Absent in snapshots from before orders were followed to their payment.
   ordered: z.object({ count: zInt(), at: zInt() }).nullable().optional(),

@@ -34,7 +34,7 @@ import {
   siege,
   skirmish,
 } from "./battle";
-import { EMP_REACH, empImpact, empLaunch, empOver } from "./emp";
+import { EMP_REACH, empImpact, empLaunch, empOver, empShotDown } from "./emp";
 import {
   captured,
   catapult,
@@ -78,6 +78,7 @@ export const SCENES = [
   "bomb_stick",
   "emp_launch",
   "emp_hit",
+  "emp_stopped",
   "power_back",
   "silo_launch",
   "silo_launch_big",
@@ -187,6 +188,8 @@ export function playScene(
       return empLaunch(k, x, y, heading);
     case "emp_hit":
       return empImpact(k, x, y, heading, true);
+    case "emp_stopped":
+      return empShotDown(k, x, y);
     case "power_back":
       return empOver(k, x, y);
     case "silo_launch":

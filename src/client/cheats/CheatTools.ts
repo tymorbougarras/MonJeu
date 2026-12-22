@@ -23,7 +23,6 @@ import {
   type WorldEventKind,
 } from "@sovnation/engine-lib/game/WorldEvents";
 import { BuildBarChangedEvent } from "../hud/BuildCategories";
-import { showRefusal } from "../hud/Refusal";
 import { MouseMoveEvent, ToggleStructureEvent } from "../InputHandler";
 import type { Zone } from "../render/gl/passes/ZonePass";
 import { armedOrder, armOrder, type MapTool } from "../UIState";
@@ -78,8 +77,6 @@ const READ_EVERY = 60;
 /** A stroke of the brush sends a dab at most this often (ms). */
 const DAB_EVERY = 90;
 const EDGE = 12;
-/** From this far out the map is a globe: a click wouldn't land there. */
-const GLOBE = 0.15;
 
 export class CheatTools {
   private tool: CheatTool | null = null;
@@ -262,8 +259,11 @@ export class CheatTools {
   private click(x: number, y: number): void {
     const { tool, desk } = this;
     if (tool === null) return;
-    if (desk.place.camera.globeAmount() > GLOBE) {
-      showRefusal({ key: "globe" });
+    const { camera } = desk.place;
+    // One building can't be picked out from space: down there first. All the
+    // rest works from up there too.
+    if (tool.kind === "edit" && camera.onGlobe()) {
+      camera.diveOnClick(x, y);
       return;
     }
     const tile = this.tileAt(x, y);
@@ -452,6 +452,14 @@ export class CheatTools {
         };
       }
       case "edit": {
+        if (this.desk.place.camera.onGlobe()) {
+          return {
+            title: translateText(`cheat_panel.edit.${tool.edit}`),
+            detail: translateText("cheat_panel.tool.dive"),
+            bad: false,
+            zones: [],
+          };
+        }
         const unit = this.unitAt(tile);
         const held = this.picked();
         const zones = [];

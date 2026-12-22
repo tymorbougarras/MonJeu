@@ -412,6 +412,36 @@ describe("A peace with a neighbour", () => {
   });
 });
 
+describe("A person who just made peace", () => {
+  it("gets a respite: nobody takes the place of the nation they signed with", async () => {
+    const [small, human, giant] = await stripes(Difficulty.Medium, [
+      ["small", PlayerType.Nation, 40],
+      ["human", PlayerType.Human, 60],
+      ["giant", PlayerType.Nation, 100],
+    ]);
+    // Past the grace a person gets, before they can be taken for prey
+    vi.spyOn(game, "elapsedGameSeconds").mockReturnValue(9 * 60);
+    const behavior = behaviorOf(giant);
+    expect(behavior.shouldAttack(human)).toBe(true);
+    // On Medium, one nation at a time.
+    const war = small.createAttack(human, 1_000, null, new Set());
+    expect(behavior.shouldAttack(human)).toBe(false);
+    war.delete();
+    const signed = game.ticks();
+    game.wars().sign(small, human, signed, signed + PEACE_TICKS);
+    expect(behavior.shouldAttack(human)).toBe(false);
+    // Whoever they attack still answers.
+    const mine = human.createAttack(giant, 1_000, null, new Set());
+    expect(behavior.shouldAttack(human)).toBe(true);
+    mine.delete();
+    // It lasts two minutes, not the whole peace.
+    vi.spyOn(game, "ticks").mockReturnValue(signed + 1_199);
+    expect(behavior.shouldAttack(human)).toBe(false);
+    vi.spyOn(game, "ticks").mockReturnValue(signed + 1_200);
+    expect(behavior.shouldAttack(human)).toBe(true);
+  });
+});
+
 describe("A person who takes no land", () => {
   const strike = async (minute: number) => {
     const [nation, human] = await stripes(Difficulty.Medium, [

@@ -762,13 +762,30 @@ describe("Nation nuke reserve from a high starting gold", () => {
 
   // A player's airports only trade with those of other countries
   it.each([
-    [Difficulty.Easy, 1],
+    [Difficulty.Easy, 2],
     [Difficulty.Medium, 1],
     [Difficulty.Hard, 2],
     [Difficulty.Impossible, 3],
   ])("%s with 10 cities wants %i airport levels", (difficulty, levels) => {
     const { behavior } = richNation(difficulty);
     expect(behavior["levelsDue"](UnitType.Airport, 10, true)).toBe(levels);
+  });
+
+  // An airborne assault leaves from two bases, and cities are few on Easy
+  it("only Easy's biggest nations want two airports whatever their cities", () => {
+    const { game, nation, behavior } = richNation(Difficulty.Easy);
+    const due = () => behavior["levelsDue"](UnitType.Airport, 6, true);
+    expect(due()).toBe(2);
+    nation.buildUnit(UnitType.Airport, game.ref(5, 100), {});
+    expect(due()).toBe(1);
+    for (let i = 0; i < 5; i++) {
+      const bigger = game.addPlayer(
+        new PlayerInfo(`big${i}`, PlayerType.Nation, null, `big${i}_id`),
+      );
+      bigger.conquer(game.ref(195, i));
+      vi.spyOn(bigger, "numTilesOwned").mockReturnValue(1_000_000);
+    }
+    expect(due()).toBe(-1);
   });
 });
 
