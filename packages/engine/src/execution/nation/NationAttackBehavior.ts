@@ -43,6 +43,7 @@ import { isGreatPower } from "./GreatPowers";
 import type { NationBridges } from "./NationBridges";
 import { NationEmojiBehavior } from "./NationEmojiBehavior";
 import type { Assault } from "./NationEmp";
+import { bountyLure, hiredAgainstOther } from "./NationInfluence";
 import { NationStance, preyBoldness, sailsAt } from "./NationStance";
 import {
   borderBoundingBox,
@@ -738,13 +739,15 @@ export class NationAttackBehavior extends AiAttackBehavior {
         target.numTilesOwned(),
         troops / Math.max(0.01, this.tileLoss(target, troops)),
       );
+      const lure = bountyLure(this.game, this.player, target, tiles);
       let score =
         (tiles / ourTiles) *
         (this.bordersByLand(target) ? 1 : OVERSEAS_GAIN_SHARE) *
         (1 +
           traits.revenge * grudge +
           traits.coalition * fear +
-          traits.opportunity * this.opportunity(target));
+          traits.opportunity * this.opportunity(target) +
+          lure);
       // Easy and Medium misjudge now and then: the openings a player can use
       if (dials.carelessness > 0 && this.random.chance(dials.carelessness)) {
         score *= this.random.nextFloat(0.5, 1.8);
@@ -771,7 +774,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       const minOdds = coalition
         ? COALITION_MIN_ODDS
         : (traits.minOdds * dials.oddsScale) /
-          ((1 + 0.25 * grudge + 0.25 * fear) * (1 + hunt) * boldness);
+          ((1 + 0.25 * (grudge + fear + lure)) * (1 + hunt) * boldness);
       if (
         target.type() === PlayerType.Human &&
         !this.heldBack.includes(target) &&
@@ -784,7 +787,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       if (
         odds < minOdds ||
         score < appetite ||
-        !this.mayStartWar(target, grudge, fear)
+        !this.mayStartWar(target, grudge, fear, lure)
       ) {
         continue;
       }
@@ -819,15 +822,22 @@ export class NationAttackBehavior extends AiAttackBehavior {
   }
 
   // Whether we may start (or keep up) a war on target: lessons, grace, packs, pile-ons
-  private mayStartWar(target: Player, grudge: number, fear: number): boolean {
+  private mayStartWar(
+    target: Player,
+    grudge: number,
+    fear: number,
+    lure: number,
+  ): boolean {
     if (this.stance.atWarWith(target)) return true;
     if (!this.shouldAttack(target)) return false;
     // Nobody joins once two others press it, unless it wronged us, is the
-    // conqueror or sits on its land (the pack then has its own limit)
+    // conqueror, has a price worth it on its head, or sits on its land (the
+    // pack then has its own limit)
     return !(
       this.isPiledOn(target) &&
       grudge < 1 &&
       fear < 1 &&
+      lure < 1 &&
       preyBoldness(this.game, target) === 1
     );
   }
@@ -1367,7 +1377,8 @@ export class NationAttackBehavior extends AiAttackBehavior {
         (n): n is Player =>
           n.isPlayer() &&
           this.player.isPeacefulWith(n) === false &&
-          n.type() === PlayerType.Bot,
+          n.type() === PlayerType.Bot &&
+          !hiredAgainstOther(this.game, this.player, n),
       );
   }
 

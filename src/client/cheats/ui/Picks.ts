@@ -6,6 +6,7 @@
 
 import type { CheatAttack, CheatEdit } from "@sovnation/engine-api/Cheats";
 import { type PlayerID, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import type { InfluenceKind } from "@sovnation/engine-api/game/Influences";
 import type { JumpPilot } from "../TimeJump";
 
 export const TABS = ["me", "map", "nations", "time", "show", "tools"] as const;
@@ -37,6 +38,9 @@ export interface Picks {
   attack: CheatAttack;
   share: number;
   salvo: number;
+  influence: InfluenceKind;
+  /** The sum put on a head. */
+  bounty: number;
   /** The "Time" tab. */
   minute: number;
   pilot: JumpPilot;
@@ -63,6 +67,8 @@ const FIRST: Picks = {
   attack: "attack",
   share: 0.5,
   salvo: 3,
+  influence: "embargo",
+  bounty: 1_000_000,
   minute: 20,
   pilot: "nation",
   shelf: "bombs",

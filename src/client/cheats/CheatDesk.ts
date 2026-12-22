@@ -311,6 +311,9 @@ export class CheatDesk {
     }
     if (r.aggro === "nobody") flag("aggro", "cheat_panel.aggro.nobody");
     if (r.aggro === "everyone") flag("aggro", "cheat_panel.aggro.everyone");
+    if (r.seasonShift !== undefined) {
+      flag("seasonShift", "cheat_panel.chip.season");
+    }
     if (r.finaleMinute !== undefined) {
       flag("finaleMinute", "cheat_panel.chip.finale");
     }
@@ -541,6 +544,7 @@ function makesWar(order: CheatOrder): boolean {
   return (
     order.do === "attack" ||
     (order.do === "pact" && order.pact === "war") ||
-    (order.do === "crowd" && order.crowd !== "ships")
+    (order.do === "crowd" &&
+      (order.crowd === "wars" || order.crowd === "bombs"))
   );
 }

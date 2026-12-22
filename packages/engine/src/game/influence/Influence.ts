@@ -59,7 +59,10 @@ export interface InfluenceAsk {
   target: Player;
   tile: TileRef | null;
   gold: number;
-  /** Ordered from the test panel: costs nothing. */
+  /**
+   * Ordered from the test panel: costs nothing, never waits (no truce, no
+   * pause after the last one) and doesn't raise the price of the next one.
+   */
   free: boolean;
   /** What the price is multiplied by, for ordering it again and again. */
   factor: number;
@@ -139,7 +142,7 @@ function resolve(
     factor: repeatFactor(book.usesOf(author.smallID()), kind, now),
   };
   aim.target = target.smallID();
-  const shared = own ? null : sharedBlock(mg, author, target);
+  const shared = own ? null : sharedBlock(mg, author, target, free);
   if (shared !== null) {
     return no(shared);
   }
@@ -148,7 +151,7 @@ function resolve(
   aim.tile = aimed.tile;
   aim.size = aimed.size;
   aim.target = aimed.on ?? aim.target;
-  const safe = safeUntil(mg, author, target, kind);
+  const safe = free ? 0 : safeUntil(mg, author, target, kind);
   if (safe > now) {
     aim.block = "sheltered";
     aim.until = safe;
@@ -166,11 +169,12 @@ function sharedBlock(
   mg: Game,
   author: Player,
   target: Player,
+  free: boolean,
 ): InfluenceBlock | null {
   if (author === target || author.isOnSameTeam(target)) return "no_target";
   if (target.type() === PlayerType.Bot) return "no_target";
   if (mg.config().cheatShields(target, author)) return "no_target";
-  return target.isImmune() ? "truce" : null;
+  return target.isImmune() && !free ? "truce" : null;
 }
 
 function safeUntil(
@@ -201,7 +205,7 @@ export function orderInfluence(
   if (aim.block !== null || ask === null || aimed === null) return aim;
   const paid = free ? 0 : Number(author.removeGold(BigInt(aim.price)));
   rulesOf(order.kind).begin(ask, aimed, paid);
-  if (order.kind !== "bounty") {
+  if (order.kind !== "bounty" && !free) {
     mg.influences().noteUse(author.smallID(), order.kind, mg.ticks());
   }
   return aim;

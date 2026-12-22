@@ -32,6 +32,19 @@ export function nationMind(mg: Game, player: Player): NationMind {
     units: Object.values(UnitType)
       .map((type) => ({ type, count: player.unitCount(type) }))
       .filter((u) => u.count > 0),
+    shadows: mg
+      .influences()
+      .running()
+      .filter(
+        (i) => i.author === player.smallID() || i.target === player.smallID(),
+      )
+      .map((i) => ({
+        id: i.id,
+        kind: i.kind,
+        by: i.author,
+        on: i.target,
+        until: i.until,
+      })),
   };
 }
 

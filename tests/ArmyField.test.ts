@@ -414,6 +414,41 @@ describe("living army", () => {
     expect(packed.values[i]).toBe(255);
   });
 
+  test("what is told step by step adds up to the whole picture", () => {
+    const screen = new Map<string, number>();
+    const apply = (d: Omit<ReturnType<typeof field.delta>, "left">) => {
+      for (let i = 0; i < d.cells.length; i++) {
+        const key = `${d.owners[i]}:${d.cells[i]}`;
+        if (d.values[i] === 0) screen.delete(key);
+        else screen.set(key, d.values[i]);
+      }
+    };
+    const whole = () => {
+      (field as unknown as { sent: Map<number, unknown> }).sent.clear();
+      screen.clear();
+      apply(field.delta());
+      return [...screen].sort();
+    };
+    whole();
+    // It marches, attacks, loses land and moves on.
+    parkAt(me, 28, 28);
+    game.addExecution(new ArmyExecution(me, game.ref(100, 100), 100_000));
+    game.addExecution(
+      new AttackExecution(20_000, me, enemy.id(), null, true, null),
+    );
+    let told = 0;
+    for (let i = 0; i < 150; i++) {
+      const updates = game.executeNextTick()[GameUpdateType.ArmyField];
+      updates.forEach(apply);
+      if (updates.length === 0) continue;
+      told += updates[0].cells.length;
+      apply(field.delta());
+      const kept = [...screen].sort();
+      expect(kept).toEqual(whole());
+    }
+    expect(told).toBeGreaterThan(100);
+  });
+
   test("at home, terrain slows the army but never makes it crawl", () => {
     expect(homeMarchCost(1)).toBe(1);
     // Mountains (3.5) and highlands (1.6) still slow it down...

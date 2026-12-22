@@ -10,6 +10,7 @@
 
 import { withRamps } from "../effects/ramp";
 import { type Aurora, auroras } from "../sky/Auroras";
+import { type CalledSky, CalledWeather } from "../sky/Called";
 import type { Calendar } from "../sky/Climate";
 import {
   BOLT_H,
@@ -113,6 +114,8 @@ export class SkyPass {
   private readonly auroraData = new Float32Array(MOST_AURORAS * AURORA_FLOATS);
 
   private readonly weather: Weather;
+  private readonly called = new CalledWeather();
+  private wasCalled = false;
   private showers: Shower[] = [];
   private clouds: Cloud[] = [];
   private curtains: Aurora[] = [];
@@ -219,6 +222,11 @@ export class SkyPass {
     return vao;
   }
 
+  /** That weather passes over this place, whatever the season (tiles). */
+  call(kind: CalledSky, x: number, y: number): void {
+    this.called.call(kind, x, y, performance.now() / 1000);
+  }
+
   setLevel(level: EffectLevel): void {
     this.level = level;
     this.worked = -Infinity;
@@ -235,17 +243,25 @@ export class SkyPass {
     light: Daylight,
   ): void {
     this.view = view;
-    this.shown = SHOWN[this.level].falls;
+    const { falls, passes } = SHOWN[this.level];
+    const now = performance.now() / 1000;
+    const called = this.called.any(now);
+    this.shown = falls || called;
     if (!this.shown) return;
     const late = second - this.worked;
-    if (late < 0 || late >= EVERY) {
+    if (late < 0 || late >= EVERY || called !== this.wasCalled || called) {
       this.worked = second;
-      this.showers = this.weather.at(second, calendar);
-      const passes = SHOWN[this.level].passes;
+      this.wasCalled = called;
+      this.showers = falls ? this.weather.at(second, calendar) : [];
       this.clouds = passes ? this.weather.clouds(second) : [];
       this.curtains = passes
         ? auroras(second, calendar, light, this.mapW, this.mapH)
         : [];
+      if (called) {
+        this.showers.push(...this.called.showers(now));
+        this.curtains.unshift(...this.called.auroras(now));
+        this.curtains.splice(MOST_AURORAS);
+      }
       this.upload(light);
     }
     // After a pause or a leap in time, the flashes missed are let go.
