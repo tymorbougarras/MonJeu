@@ -119,6 +119,8 @@ export class RisingPass {
       gl.uniform1ui(u("uOther"), s.visual.other);
       gl.uniform1f(u("uSpread"), spread);
       gl.uniform1f(u("uLeft"), left);
+      const over = s.visual.endedTick !== null && now >= s.to;
+      gl.uniform1f(u("uAfter"), over ? now - s.to : -1);
       gl.uniform1f(u("uStrength"), STRENGTH[isClose(s, this.me) ? 0 : 1]);
       this.quad.draw(u, area);
     }
