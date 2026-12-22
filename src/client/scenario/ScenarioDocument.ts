@@ -673,6 +673,9 @@ function checkStructure(doc: ScenarioDocument, s: ScenarioStructure): void {
   if (s.type === UnitType.Port && !isShore(doc, s.tile)) {
     throw new Error(`a port needs a shore tile, ${s.tile} is not`);
   }
+  if (s.type === UnitType.MilitaryBridge) {
+    throw new Error("a bridge joins two banks, it has no single tile");
+  }
   if (doc.config.disabledUnits?.includes(s.type)) {
     throw new Error(`${s.type} is disabled in this scenario`);
   }

@@ -1,0 +1,207 @@
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
+import {
+  Difficulty,
+  PlayerInfo,
+  PlayerType,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
+import { BRIDGE_BUILD_TICKS } from "@sovnation/engine-lib/game/BridgeRules";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
+import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
+import { ConstructionExecution } from "@sovnation/engine/execution/ConstructionExecution";
+import { NationBridges } from "@sovnation/engine/execution/nation/NationBridges";
+import { NationEmp } from "@sovnation/engine/execution/nation/NationEmp";
+import { PlayerExecution } from "@sovnation/engine/execution/PlayerExecution";
+import { armyField } from "@sovnation/engine/game/ArmyField";
+import { Attack, Game, Player, Unit } from "@sovnation/engine/game/Game";
+import { riverGame } from "./util/RiverMap";
+import { UseRealAttackLogic } from "./util/TestConfig";
+import { executeTicks } from "./util/utils";
+
+/**
+ * SovNation: how nations use military bridges. `nation` holds the west bank
+ * of a river 6 tiles wide, `foe` the east one.
+ */
+const AT = 100;
+const EAST = AT + 6;
+const LEVELS = [
+  Difficulty.Easy,
+  Difficulty.Medium,
+  Difficulty.Hard,
+  Difficulty.Impossible,
+];
+
+let game: Game;
+let nation: Player;
+let foe: Player;
+/** What every roll of the dice answers. */
+let lucky: boolean;
+
+const at = (x: number, y = 48) => game.ref(x, y);
+const shoresOf = (p: Player) =>
+  [...p.borderTiles()].filter((t) => game.isShore(t));
+const mine = () => nation.units(UnitType.MilitaryBridge);
+
+function mind(emp: NationEmp | null = null): NationBridges {
+  const random = new PseudoRandom(7);
+  vi.spyOn(random, "chance").mockImplementation(() => lucky);
+  return new NationBridges(random, game, nation, null, emp);
+}
+
+const throwTo = (target: Player, bridges = mind()) =>
+  bridges.throwTo(target, () => ({
+    ours: shoresOf(nation),
+    theirs: shoresOf(target),
+  }));
+
+async function start(difficulty: Difficulty, foeType = PlayerType.Human) {
+  lucky = true;
+  game = await riverGame(
+    { river: 6 },
+    [
+      new PlayerInfo("nation", PlayerType.Nation, null, "nation_id"),
+      new PlayerInfo("foe", foeType, null, "foe_id"),
+    ],
+    { ConfigClass: UseRealAttackLogic, config: { difficulty } },
+  );
+  nation = game.player("nation_id");
+  foe = game.player("foe_id");
+  for (let y = 0; y < game.height(); y++) {
+    for (let x = 0; x < game.width(); x++) {
+      if (game.isLand(at(x, y))) (x < AT ? nation : foe).conquer(at(x, y));
+    }
+  }
+  nation.setSpawnTile(at(30));
+  foe.setSpawnTile(at(170));
+  game.addExecution(
+    new ArmyFieldExecution(),
+    new PlayerExecution(nation),
+    new PlayerExecution(foe),
+  );
+  nation.setTroops(150_000);
+  foe.setTroops(100_000);
+  nation.addGold(3_000_000n);
+  foe.addGold(3_000_000n);
+  executeTicks(game, 100);
+}
+
+function build(by: Player, click: TileRef): Unit {
+  game.addExecution(
+    new ConstructionExecution(by, UnitType.MilitaryBridge, click),
+  );
+  executeTicks(game, BRIDGE_BUILD_TICKS + 5);
+  return by.units(UnitType.MilitaryBridge)[0];
+}
+
+describe.each(LEVELS)("a nation of level %s", (difficulty) => {
+  test("throws a bridge to the country it attacks across a river", async () => {
+    await start(difficulty);
+    const bridges = mind();
+    expect(throwTo(foe, bridges)).toBe(true);
+    executeTicks(game, 3);
+    expect(mine()).toHaveLength(1);
+    expect(game.owner(mine()[0].targetTile()!)).toBe(foe);
+    // It waits for that one rather than send boats, or a second one.
+    expect(throwTo(foe, bridges)).toBe(true);
+    executeTicks(game, 3);
+    expect(mine()).toHaveLength(1);
+    expect(bridges.justOpenedTo()).toEqual([]);
+    executeTicks(game, BRIDGE_BUILD_TICKS);
+    expect(bridges.justOpenedTo()).toEqual([foe]);
+    game.addExecution(new AttackExecution(20_000, nation, foe.id()));
+    executeTicks(game, 3);
+    expect(bridges.justOpenedTo()).toEqual([]);
+  });
+
+  test("sends boats when it can't pay, or against a tribe", async () => {
+    await start(difficulty);
+    nation.removeGold(nation.gold());
+    expect(throwTo(foe)).toBe(false);
+    await start(difficulty, PlayerType.Bot);
+    expect(throwTo(foe)).toBe(false);
+  });
+
+  test("a coast under batteries calls for one, unless it is careless", async () => {
+    await start(difficulty);
+    lucky = false;
+    expect(throwTo(foe)).toBe(false);
+    for (const y of [10, 48, 86]) {
+      game.addExecution(
+        new ConstructionExecution(
+          foe,
+          UnitType.CoastalBattery,
+          at(EAST + 1, y),
+        ),
+      );
+    }
+    executeTicks(game, 200);
+    expect(throwTo(foe)).toBe(difficulty !== Difficulty.Easy);
+  });
+
+  test("closes with an EMP missile the bridge it is attacked over", async () => {
+    await start(difficulty);
+    const emp = new NationEmp(new PseudoRandom(1), game, nation, null);
+    const close = vi.spyOn(emp, "closeBridge").mockReturnValue(true);
+    const bridge = build(foe, at(AT + 5));
+    const bridges = mind(emp);
+    bridges.defend();
+    expect(close).not.toHaveBeenCalled();
+    game.addExecution(new AttackExecution(50_000, foe, nation.id()));
+    executeTicks(game, 3);
+    bridges.defend();
+    expect(close).toHaveBeenCalledWith(bridge);
+  });
+
+  test("pulls down its bridge before a stronger enemy takes it, unless it is careless", async () => {
+    await start(difficulty);
+    const bridge = build(nation, at(AT));
+    // Nothing is pulled down in a game's first moments.
+    while (!nation.canDeleteUnit()) executeTicks(game, 10);
+    const look = () => {
+      mind().defend();
+      executeTicks(game, 2);
+      return bridge.isMarkedForDeletion();
+    };
+    game.wars().hostile(foe, nation, game.ticks());
+    nation.setTroops(150_000);
+    foe.setTroops(100_000);
+    expect(look()).toBe(false);
+    foe.setTroops(400_000);
+    // Not while it still attacks over it.
+    const attacks = vi
+      .spyOn(nation, "outgoingAttacks")
+      .mockReturnValue([{ target: () => foe } as unknown as Attack]);
+    mind().defend();
+    attacks.mockRestore();
+    executeTicks(game, 2);
+    expect(bridge.isMarkedForDeletion()).toBe(false);
+    expect(look()).toBe(difficulty !== Difficulty.Easy);
+  });
+});
+
+test("the harder ones cross where the fewest troops wait", async () => {
+  await start(Difficulty.Impossible);
+  const field = armyField(game)!;
+  // All of the foe's army stands by the middle of the river.
+  vi.spyOn(field, "restNear").mockImplementation((_p, tile) =>
+    Math.max(0, 1000 - Math.abs(game.y(tile) - 48) * 10),
+  );
+  expect(throwTo(foe)).toBe(true);
+  executeTicks(game, 3);
+  expect(Math.abs(game.y(mine()[0].tile()) - 48)).toBeGreaterThan(20);
+});
+
+test("an EMP missile of theirs really closes a bridge", async () => {
+  await start(Difficulty.Impossible);
+  game.addExecution(
+    new ConstructionExecution(nation, UnitType.MissileSilo, at(60)),
+  );
+  executeTicks(game, 200);
+  nation.addGold(5_000_000n);
+  const bridge = build(foe, at(AT + 5));
+  const emp = new NationEmp(new PseudoRandom(1), game, nation, null);
+  expect(emp.closeBridge(bridge)).toBe(true);
+  for (let i = 0; i < 300 && !bridge.isDisabled(); i++) game.executeNextTick();
+  expect(bridge.isDisabled()).toBe(true);
+});

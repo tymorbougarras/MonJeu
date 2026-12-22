@@ -5,6 +5,7 @@ import { nearestSharedBorderTile } from "@sovnation/engine-lib/game/Front";
 import { worldEventArmySpeed } from "@sovnation/engine-lib/game/WorldEvents";
 import { CellDistances, HeldCells } from "./ArmyCells";
 import { ArmyPull, type PullState } from "./ArmyPull";
+import { bridges } from "./Bridges";
 import type { Game, Player } from "./Game";
 import { worldEvents } from "./WorldEventState";
 
@@ -371,29 +372,47 @@ export class ArmyField {
   private onOwnerChange(tile: TileRef, prev: number, next: number): void {
     if (!this.landBuilt) return;
     const cell = this.cellOf(tile);
-    if (prev !== 0) {
-      const f = this.players.get(prev);
-      if (f !== undefined) {
-        const n = (f.land.get(cell) ?? 0) - 1;
-        if (n <= 0) {
-          f.land.delete(cell);
-          f.held.delete(this.cellX(cell), this.cellY(cell));
-          f.cellVersion++;
-          f.lossVersion++;
-        } else f.land.set(cell, n);
-      }
-    }
-    if (next !== 0) {
-      const p = this.mg.playerBySmallID(next);
-      if (!p.isPlayer()) return;
-      const f = this.field(p as Player);
-      const n = (f.land.get(cell) ?? 0) + 1;
-      if (n === 1) {
-        f.held.add(this.cellX(cell), this.cellY(cell));
-        f.cellVersion++;
-        f.gained.push(cell);
-      }
+    if (prev !== 0) this.loseLand(prev, cell);
+    if (next !== 0) this.gainLand(next, cell);
+  }
+
+  private loseLand(owner: number, cell: number): void {
+    const f = this.players.get(owner);
+    if (f === undefined) return;
+    const n = (f.land.get(cell) ?? 0) - 1;
+    if (n > 0) {
       f.land.set(cell, n);
+      return;
+    }
+    f.land.delete(cell);
+    f.held.delete(this.cellX(cell), this.cellY(cell));
+    f.cellVersion++;
+    f.lossVersion++;
+  }
+
+  private gainLand(owner: number, cell: number): void {
+    const p = this.mg.playerBySmallID(owner);
+    if (!p.isPlayer()) return;
+    const f = this.field(p as Player);
+    const n = (f.land.get(cell) ?? 0) + 1;
+    if (n === 1) {
+      f.held.add(this.cellX(cell), this.cellY(cell));
+      f.cellVersion++;
+      f.gained.push(cell);
+    }
+    f.land.set(cell, n);
+  }
+
+  /**
+   * A bridge whose two banks one player holds: its deck counts as land of
+   * theirs (one tile a cell), so the army walks over it. Closed or broken,
+   * those on it fall back as from any lost land (FALLBACK_LOSS).
+   */
+  changeDeck(cells: readonly number[], prev: number, next: number): void {
+    if (!this.landBuilt) return;
+    for (const cell of cells) {
+      if (prev !== 0) this.loseLand(prev, cell);
+      if (next !== 0) this.gainLand(next, cell);
     }
   }
 
@@ -416,6 +435,9 @@ export class ArmyField {
       for (const c of f.land.keys()) f.held.add(this.cellX(c), this.cellY(c));
     }
     this.landBuilt = true;
+    for (const { cells, holder } of bridges(this.mg).decks()) {
+      this.changeDeck(cells, 0, holder);
+    }
   }
 
   ensureLand(): void {
@@ -1619,6 +1641,17 @@ export class ArmyField {
       if (before === 0) cells.push(c);
       facing[c] = seen;
     });
+    // An open bridge is a border like any other.
+    for (const { near, far } of bridges(this.mg).open()) {
+      const mine = map.ownerID(near) === me ? near : far;
+      if (map.ownerID(mine) !== me) continue;
+      const o = map.ownerID(mine === near ? far : near);
+      if (o === me) continue;
+      const c = this.cellOf(mine);
+      if (facing[c] === 0) cells.push(c);
+      facing[c] |=
+        o === 0 ? Facing.Wild : isFriend(o) ? Facing.Ally : Facing.Enemy;
+    }
     cells.sort((a, b) => a - b);
     const enemy: number[] = [];
     const wild: number[] = [];
@@ -1781,6 +1814,12 @@ export class ArmyField {
             n = map.ref(x, y);
           }
           if (seen.has(n) || !map.isLand(n)) continue;
+          if (map.ownerID(n) === id) return true;
+          seen.add(n);
+          next.push(n);
+        }
+        for (const n of map.crossings(t)) {
+          if (seen.has(n)) continue;
           if (map.ownerID(n) === id) return true;
           seen.add(n);
           next.push(n);

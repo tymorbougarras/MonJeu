@@ -1076,6 +1076,15 @@ export class GameView implements GameLike {
   terrainVersion(): number {
     return this._map.terrainVersion();
   }
+  crossings(ref: TileRef): readonly TileRef[] {
+    return this._map.crossings(ref);
+  }
+  setCrossings(links: ReadonlyMap<TileRef, readonly TileRef[]>): void {
+    this._map.setCrossings(links);
+  }
+  crossingVersion(): number {
+    return this._map.crossingVersion();
+  }
   /** Map layers defined in the map's info.json, if any. */
   layers(): import("@sovnation/engine-api/game/MapFiles").MapLayer[] {
     return this._mapData.layers ?? [];

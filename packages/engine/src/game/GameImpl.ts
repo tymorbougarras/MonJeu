@@ -1648,6 +1648,15 @@ export class GameImpl implements Game {
   terrainVersion(): number {
     return this._map.terrainVersion();
   }
+  crossings(ref: TileRef): readonly TileRef[] {
+    return this._map.crossings(ref);
+  }
+  setCrossings(links: ReadonlyMap<TileRef, readonly TileRef[]>): void {
+    this._map.setCrossings(links);
+  }
+  crossingVersion(): number {
+    return this._map.crossingVersion();
+  }
   isValidCoord(x: number, y: number): boolean {
     return this._map.isValidCoord(x, y);
   }
