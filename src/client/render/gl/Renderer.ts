@@ -45,7 +45,9 @@ import type {
   UnitState,
   VictoryFx,
 } from "../types";
+import { UT_AIRCRAFT_CARRIER, UT_WARSHIP } from "../types";
 import { Camera } from "./Camera";
+import { iceOpens } from "./effects/EffectsDirector";
 import type { SceneName } from "./effects/scenes";
 import type { GlobePose } from "./globe/GlobeMotion";
 import { type Area, InfluenceBoard } from "./influence/InfluenceBoard";
@@ -1360,6 +1362,22 @@ export class GPURenderer {
   setPolarClimate(polar: boolean): void {
     this.polar = polar;
     if (polar) this.frost ??= frostTexture(this.gl, this.mapW, this.mapH);
+  }
+
+  /** Some of the sea's ice was broken: by a bomb or a ship at `tile`. */
+  breakIce(cells: Iterable<number>, tile: number, by: string): void {
+    const ship = by === UT_AIRCRAFT_CARRIER || by === UT_WARSHIP;
+    const x = (tile % this.mapW) + 0.5;
+    const y = Math.floor(tile / this.mapW) + 0.5;
+    const hole = ship ? null : { x, y, ...iceOpens(by) };
+    const { brokenIce } = this.terrainPass;
+    const reach = brokenIce.add(cells, hole, performance.now());
+    this.effects.iceBroken(by, tile, reach);
+  }
+
+  /** All the ice that is broken now. */
+  setBrokenIce(cells: ReadonlySet<number>): void {
+    this.terrainPass.brokenIce.set(cells);
   }
 
   /** What time of the year it is, for all that changes with it. */

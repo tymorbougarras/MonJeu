@@ -30,6 +30,8 @@ export enum Ramp {
   Earth = 10,
   /** A gold coin that spins as it goes. */
   Coin = 11,
+  /** Slabs of sea ice (11 is a coin). */
+  Floe = 12,
 }
 
 export interface Particle {

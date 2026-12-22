@@ -151,6 +151,11 @@ export class EffectsPass {
     this.director.deaths(dead);
   }
 
+  /** The ice was broken there, `reach` tiles around (`by`: a unit's type). */
+  iceBroken(by: string, tile: number, reach: number): void {
+    this.director.iceBroken(by, tile, reach);
+  }
+
   applyGold(events: readonly BonusEvent[]): void {
     this.director.gold(events);
   }
