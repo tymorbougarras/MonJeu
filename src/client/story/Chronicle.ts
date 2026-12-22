@@ -196,11 +196,37 @@ const ChronicleSchema = z.object({
   open: z.array(OpenBattleSchema).max(500),
   /** All the soldiers and ships lost in the game, by country. */
   dead: z.array(z.tuple([id, count, count])).max(1000),
+  /** How many there were of each kind, the forgotten ones too. */
+  tally: z
+    .array(z.tuple([z.string().max(20), count]))
+    .max(30)
+    .optional(),
 });
 
 /** Told apart from what is only known at the end. */
 export interface Chronicle extends z.infer<typeof ChronicleSchema> {
   land: LandLog;
+}
+
+/** What is counted: the kinds of moments, but for these. */
+export type Counted = Exclude<Moment["k"], "gap" | "win"> | "named" | "boat";
+
+/** "named" for a battle that got a name, "boat" for a troop ship. */
+export function countedAs(m: Moment): Counted | null {
+  if (m.k === "gap" || m.k === "win") return null;
+  return m.k === "ship" && m.what === "transport" ? "boat" : m.k;
+}
+
+/** How many times that happened in the game. */
+export function countOf(c: Chronicle, what: Counted): number {
+  const told = c.tally?.find(([kind]) => kind === what)?.[1] ?? 0;
+  // A chronicle from before they were counted still has most of them.
+  const kept = c.moments.filter((m) =>
+    what === "named"
+      ? m.k === "battle" && m.named !== null
+      : countedAs(m) === what,
+  ).length;
+  return Math.max(told, kept);
 }
 
 const VERSION = 1;

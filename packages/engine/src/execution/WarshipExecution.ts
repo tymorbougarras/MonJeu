@@ -51,11 +51,16 @@ import {
   sameSide,
   underCarrierCover,
 } from "./utils/NavalCombat";
-import { launchTile, shipSeed } from "./utils/NavalFormation";
+import {
+  keepStationAfloat,
+  launchTile,
+  shipSeed,
+} from "./utils/NavalFormation";
 import {
   berthAt,
   firstWaterClearOf,
   isNarrowWater,
+  riverBeat,
   roadsteadOff,
   steadiestCourse,
 } from "./utils/Seamanship";
@@ -157,6 +162,8 @@ const ARRIVED_DIST = 10;
 const GUNS_STEP = 4;
 /** A leg cut shorter than this is not worth sailing. */
 const MIN_CUT_LEG = 12;
+/** On a river, a ship takes at least this long from one leg to the next. */
+const RIVER_WATCH = 60;
 /** How far out of a coastal battery's reach a ship keeps. */
 const GUNS_MARGIN = 4;
 /** On a routine course it runs no guns that would leave it less than this. */
@@ -1531,7 +1538,12 @@ export class WarshipExecution implements Execution {
   }
 
   private handleManualPatrolOverride(): void {
+    const sent = this.warship.warshipState().patrolTile;
+    const moved = keepStationAfloat(this.mg, this.warship);
     const patrolTile = this.warship.warshipState().patrolTile;
+    if (moved && sent === this.lastObservedPatrolTile) {
+      this.lastObservedPatrolTile = patrolTile;
+    }
     if (
       this.lastObservedPatrolTile !== undefined &&
       patrolTile !== this.lastObservedPatrolTile
@@ -2156,12 +2168,13 @@ export class WarshipExecution implements Execution {
         this.stayOnThisSide();
         return this.warship.targetTile();
       }
+      if (isNarrowWater(this.mg, patrolTile)) {
+        return this.riverLeg(patrolTile, behind);
+      }
       const next = this.circuitTile(patrolTile, behind);
       if (next !== null) return next;
     }
-    const first = this.randomTile(
-      patrolTile !== undefined && isNarrowWater(this.mg, patrolTile),
-    );
+    const first = this.randomTile();
     if (first === undefined || patrolTile === undefined) return first;
     const here = this.warship.tile();
     const component = this.mg.getWaterComponent(here);
@@ -2190,6 +2203,50 @@ export class WarshipExecution implements Execution {
     const next = steadiestCourse(this.mg, here, behind, choices);
     // Keep clear of sister ships, so a squadron spreads over its zone.
     return choices[0] === first && this.crowded(next) ? first : next;
+  }
+
+  /**
+   * A river has no way round: the ship goes up to one end of its beat, then
+   * down to the other. Between two guns that leave it no room, it lies still.
+   */
+  private riverLeg(
+    station: TileRef,
+    behind: TileRef | null,
+  ): TileRef | undefined {
+    const mg = this.mg;
+    const owner = this.warship.owner();
+    const here = this.warship.tile();
+    const { length, ends } = riverBeat(mg, {
+      from: here,
+      behind,
+      station,
+      reach: Math.floor(mg.config().warshipPatrolRange() / 2),
+      isOpen: (tile) => this.isSailable(tile),
+      danger: (tile) =>
+        !underCoastalGuns(mg, owner, tile, GUNS_MARGIN)
+          ? 0
+          : underCoastalGuns(mg, owner, tile)
+            ? 2
+            : 1,
+    });
+    if (ends.length === 0) {
+      const isThere = mg.manhattanDist(here, station) <= ARRIVED_DIST;
+      if (!isThere || !mg.isWater(here)) return station;
+      this.lieUntil = mg.ticks() + RIVER_WATCH;
+      return undefined;
+    }
+    // A short beat is kept at the pace of a guard, with a halt at each end.
+    const rested = mg.ticks() === this.lieUntil;
+    if (length < RIVER_WATCH && !rested) {
+      this.lieUntil = mg.ticks() + RIVER_WATCH - length;
+      return undefined;
+    }
+    // Keep clear of sister ships, so a squadron spreads along the river.
+    let next = this.random.randElement(ends);
+    for (let i = 0; i < 4 && this.crowded(next); i++) {
+      next = this.random.randElement(ends);
+    }
+    return next;
   }
 
   private canSailTo(tile: TileRef): boolean {
