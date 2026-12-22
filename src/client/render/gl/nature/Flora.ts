@@ -135,8 +135,12 @@ const EDGE = 0.04;
 const AT_EDGE = 0.6;
 const ALONE = 0.55;
 
-/** Seconds between two looks at a chunk in view where war was, or fire is. */
+/** Seconds between two looks at a chunk in view where war was, or fire is; and
+ *  the part of that when flames are about to reach it. */
 const LOOK = 4;
+const SOON = 0.12;
+/** Frames in which every quiet chunk in view is looked at once. */
+const TURNS = 24;
 /** Seconds after the last shot before anything grows again, and what it takes
  *  a plant to be grown. */
 const TRUCE = 150;
@@ -240,6 +244,7 @@ export class Flora {
   }
   private scars: Uint8Array | null = null;
   private swept = 0;
+  private round = 0;
 
   /** Something was built or taken down there (atlas pixels). */
   changed({ x, y, w, h }: Rect): void {
@@ -262,21 +267,28 @@ export class Flora {
   }
 
   /** Works out what is in view (tiles), then the rest of the world, until
-   *  `until` (performance.now()); the chunks that are not the same any more. */
+   *  `until` (performance.now()), or `rest` milliseconds of it when that is
+   *  less; the chunks that are not the same any more. */
   work(
     view: { minX: number; minY: number; maxX: number; maxY: number },
     until: number,
+    rest = Infinity,
   ): number[] {
     const out: number[] = [];
     const x0 = this.column(view.minX);
     const x1 = this.column(view.maxX);
     const y1 = this.row(view.maxY + 3);
     const { ravages } = this.soil;
+    // Where nothing ever happened, war is looked for by turns.
+    this.round = (this.round + 1) % TURNS;
     for (let j = this.row(view.minY); j <= y1; j++) {
       for (let i = x0; i <= x1; i++) {
         const key = j * this.wide + i;
         if (this.state[key] === DONE) {
           if (this.due[key] > this.clock) continue;
+          if (this.due[key] <= 0 && until < Infinity) {
+            if ((i * 3 + j) % TURNS !== this.round) continue;
+          }
           const [x, y] = [i * CHUNK_W, j * CHUNK_H];
           if (
             this.due[key] <= 0 &&
@@ -289,8 +301,9 @@ export class Flora {
         if (performance.now() > until) return out;
       }
     }
+    const end = Math.min(until, performance.now() + rest);
     for (; this.turn < this.state.length; this.turn++) {
-      if (performance.now() > until) return out;
+      if (performance.now() > end) return out;
       if (this.state[this.turn] !== NONE) continue;
       const i = this.turn % this.wide;
       if (this.fill(i, (this.turn - i) / this.wide)) out.push(this.turn);
@@ -360,7 +373,7 @@ export class Flora {
     }
     this.due[key] =
       this.next < Infinity
-        ? clock + LOOK * (0.7 + 0.6 * dice(key, 6))
+        ? clock + this.next * LOOK * (0.7 + 0.6 * dice(key, 6))
         : calm
           ? 0
           : clock + LOOK * 3;
@@ -370,7 +383,8 @@ export class Flora {
     }
     return !same;
   }
-  /** Under Infinity when a plant of the chunk will not stay as it is. */
+  /** Under Infinity when a plant of the chunk will not stay as it is; under 1
+   *  when that is soon. */
   private next = Infinity;
   private filling = 0;
 
@@ -415,7 +429,7 @@ export class Flora {
     const rest = ravages.rest(px, py);
     const heals = TRUCE + (harm - from) * HEALS;
     if (rest < heals) {
-      this.next = 1;
+      this.next = Math.min(this.next, 1);
       return this.broken(it, at, rest);
     }
     return this.growing(it, rest - heals) ?? this.whole(it);
@@ -447,11 +461,11 @@ export class Flora {
     const t = since * (1.25 - 0.5 * luck);
     if (HERBS.has(it.plant.name)) {
       if (t > 90) return null;
-      this.next = 1;
+      this.next = Math.min(this.next, 1);
       return t < 45 ? 0 : pictureOf(plant("sprout"), Years.Grown, luck) + 1;
     }
     if (t > 560) return null;
-    this.next = 1;
+    this.next = Math.min(this.next, 1);
     if (t < 40) return 0;
     if (t < 110) {
       const first: PlantName = luck < 0.5 ? "sprout" : "pioneers";
@@ -464,9 +478,10 @@ export class Flora {
   /** What fire and blasts leave; null when it was spared, or has healed. */
   private burnt(it: Chosen, { at, hard, thrown }: Burn, wide: 0 | 1) {
     const { luck, years } = it;
-    const t = this.clock - at - luck * 7;
+    // A blast takes them all at once, a fire one after the other.
+    const t = this.clock - at - luck * (thrown >= 0 ? 1.2 : 7);
     if (t < 0) {
-      this.next = 1;
+      this.next = Math.min(this.next, SOON);
       return null;
     }
     const spared = (luck * 7.31) % 1;
@@ -475,15 +490,16 @@ export class Flora {
       pictureOf(plant(name), age, by) + 1;
     if (HERBS.has(it.plant.name)) {
       if (t > 150) return this.growing(it, (t - 150) * 0.6);
-      this.next = 1;
+      this.next = Math.min(this.next, 1);
       return hard > 1.2 || luck < 0.5 ? 0 : show("burntstump");
     }
     // Once the ash is cold, everything begins again.
     const cold = 420 + 160 * luck;
     if (t > cold) return this.growing(it, (t - cold) * 0.75);
-    this.next = 1;
+    this.next = Math.min(this.next, 1);
     if (hard > 1.2) return luck < 0.45 ? 0 : show("burntstump");
     if (t < 20 + 16 * luck) {
+      this.next = Math.min(this.next, 0.5);
       this.hot[this.filling] = 1;
       return show("burning", wide === 1 ? Years.Grown : Math.min(2, years));
     }

@@ -100,7 +100,7 @@ import {
 import { GameImpl } from "./GameImpl";
 import { diffPlayerUpdate, packAttackTroopDeltas } from "./GameUpdateUtils";
 import { isCutOff } from "./influence/Embargo";
-import { levyUnderArms } from "./influence/Mobilization";
+import { levyGaveAway, levyUnderArms } from "./influence/Mobilization";
 import {
   bumpTraversalGeneration,
   tileTraversalScratch,
@@ -1344,6 +1344,7 @@ export class PlayerImpl implements Player {
     const removed = this.removeTroops(troops);
     if (removed === 0) return false;
     recipient.addTroops(removed);
+    levyGaveAway(this.mg, this, removed);
 
     this.sentDonations.push(new Donation(recipient, this.mg.ticks()));
     this.mg.addUpdate({

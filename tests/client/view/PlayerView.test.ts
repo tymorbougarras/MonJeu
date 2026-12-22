@@ -12,7 +12,7 @@ import {
   PlayerType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { UserSettings } from "../../../src/client/UserSettings";
 import { PlayerView } from "../../../src/client/view/PlayerView";
 import {
@@ -54,6 +54,26 @@ describe("PlayerView accessors", () => {
     expect(p.numTilesOwned()).toBe(42);
     expect(p.gold()).toBe(999n);
     expect(p.troops()).toBe(250);
+  });
+
+  it("shows others a purse that empties little by little, me mine", () => {
+    const influence = { on: [], safe: [], own: [], uses: [], veil: 0 };
+    const seen = (gold: bigint, veil: number, mine = false) => {
+      const game = makeGameView();
+      const p = makePlayerView({
+        game,
+        data: { gold, influence: { ...influence, veil } },
+      });
+      vi.spyOn(game, "myPlayer").mockReturnValue(mine ? p : null);
+      return p.shownGold();
+    };
+    expect(seen(100_000n, 0)).toBe(100_000n);
+    // 175K just left for an embargo.
+    expect(seen(100_000n, 175_000)).toBe(275_000n);
+    expect(seen(100_000n, 175_000, true)).toBe(100_000n);
+    // A bounty came back, and part of it was spent at once.
+    expect(seen(400_000n, -300_000)).toBe(100_000n);
+    expect(seen(200_000n, -300_000)).toBe(0n);
   });
 
   it("isPlayer() is always true", () => {

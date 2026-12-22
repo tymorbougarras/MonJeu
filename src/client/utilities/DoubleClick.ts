@@ -26,8 +26,11 @@ export function clickAt(event: Event): ClickAt {
 
 // Whether this click is the second of a double click that began with first.
 export function isSecondClick(first: ClickAt | null, event: Event): boolean {
-  if (first === null) return false;
-  const next = clickAt(event);
+  return first !== null && isDouble(first, clickAt(event));
+}
+
+/** The same for clicks already told where and when. */
+export function isDouble(first: ClickAt, next: ClickAt): boolean {
   const dx = next.x - first.x;
   const dy = next.y - first.y;
   return (

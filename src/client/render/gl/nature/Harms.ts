@@ -69,7 +69,7 @@ export class Harms {
       const turn = Math.atan2(-dy, dx) / (Math.PI * 2);
       this.hit(key, {
         // The fire takes a while to get there.
-        at: at + (1 - near) * Math.min(9, radius * 0.35),
+        at: at + (1 - near) * Math.min(5, radius * 0.14),
         hard: near > 0.62 ? 1.3 : near > 0.12 ? 1 : 0.6,
         thrown: near > 0.3 ? Math.round((turn + 1) * 8) % 8 : -1,
       });

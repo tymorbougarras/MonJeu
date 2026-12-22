@@ -12,6 +12,8 @@ import {
 import {
   BOUNTY_MIN,
   hasWorkingOilWell,
+  MERCENARY_HIRE_PER_1000,
+  MERCENARY_PAY_PER_1000,
   poweredBuildings,
 } from "@sovnation/engine-lib/game/InfluenceRules";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
@@ -21,6 +23,7 @@ import type { Game, Player } from "../../game/Game";
 import {
   aimInfluence,
   influencesOnPerson,
+  stopInfluence,
 } from "../../game/influence/Influence";
 import { ArmyExecution } from "../ArmyExecution";
 import { InfluenceExecution } from "../InfluenceExecution";
@@ -104,6 +107,10 @@ const BOUNTY_PURSE = 0.4;
 const BOUNTY_INCOME = 1.5;
 const BOUNTY_LEAST = 150_000;
 const BOUNTY_MOST = 2_500_000;
+/** What a fight of a minute costs, in times the price of hiring them. */
+const CONTRACT = 1 + (60 * MERCENARY_PAY_PER_1000) / MERCENARY_HIRE_PER_1000;
+/** It sends them away while it can still pay this many seconds. */
+const LAST_PAYS = 5;
 /** Grey armies at work when nations stop hiring: the others are for people. */
 const COMPANIES_AT_WORK = 5;
 /** What was done to it is looked at for this long (ticks): once or twice. */
@@ -129,6 +136,7 @@ export class NationInfluence {
 
   /** Before it thinks of attacking: what it does about an invasion. */
   defend(): void {
+    this.dismiss();
     this.answer();
     if (!this.random.chance(this.tuning.defends)) return;
     if (!this.callUp()) this.rise();
@@ -181,6 +189,18 @@ export class NationInfluence {
     if (price === null || !this.affords(price, keep)) return false;
     this.give(order, target);
     return true;
+  }
+
+  /** Sends its mercenaries away before they eat into what it saves. */
+  private dismiss(): void {
+    const { game, player } = this;
+    for (const i of game.influences().running()) {
+      if (i.kind !== "mercenaries" || i.author !== player.smallID()) continue;
+      if (this.purse() < i.perSecond * LAST_PAYS) {
+        stopInfluence(game, player, i.id);
+        return;
+      }
+    }
   }
 
   // ------------------------------------------------------------- at home
@@ -280,6 +300,10 @@ export class NationInfluence {
       // A bounty is a share of the purse to begin with.
       if (price === null) return;
       if (order.kind !== "bounty" && !this.affords(price)) return;
+      // They are paid by the second: hired for nothing if they leave at once.
+      if (order.kind === "mercenaries" && price * CONTRACT > this.purse()) {
+        return;
+      }
       wishes.push({ order, weight });
     };
     const strong = foe.troops() > player.troops() * 1.3 ? 1 : 0;

@@ -656,12 +656,12 @@ def snag(p, a, v):
     k = (0.6, 1)[a - 1]
     h = (9 + (v % 3) * 1.5) * k
     p.cast(2.2 * k, -0.4, 2.4 * k, 0.9)
-    p.trunk(0, 0, h, "char", lean=(v % 3 - 1) * 0.8)
+    p.trunk(0, 0, h, "burnt", lean=(v % 3 - 1) * 0.8)
     for i in range(3 + v % 2):
         y = h * (0.42 + i * 0.16)
         side = -1 if (i + v) % 2 else 1
         n = (3.6 - i * 0.7) * k
-        p.line(0, y, side * n, y + n * 0.7, "char", 0.5, 0.85 if side < 0 else 0.6)
+        p.line(0, y, side * n, y + n * 0.7, "burnt", 0.5, 0.85 if side < 0 else 0.6)
     p.dot(0, 1, "ash", 0.5)
 
 
@@ -686,8 +686,8 @@ def burntstump(p, a, v):
     for i in range(6):
         p.dot(p.rng.integers(-4, 5), p.rng.integers(-1, 2), "ash", 0.3 + p.rng.random() * 0.5)
     for y in range(2 + v % 2):
-        p.dot(0, y, "char", 0.7)
-        p.dot(1, y, "char", 0.3)
+        p.dot(0, y, "burnt", 0.7)
+        p.dot(1, y, "burnt", 0.3)
 
 
 @flora("broken", ages=(2,), grown=4)
