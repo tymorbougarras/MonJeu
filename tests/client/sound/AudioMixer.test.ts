@@ -557,6 +557,57 @@ describe("cues still loading", () => {
   });
 });
 
+describe("the last scene of a game", () => {
+  const howl = (name: string) =>
+    howlInstances.find((h) => h.src.includes(name));
+
+  it("has the stage: the field draws far back and no alarm rings", () => {
+    build({ effects: 1, alerts: 1 });
+    play("build/city");
+    const before = volumeOf("build/city")!;
+    play("state/victory-scene", { from: 0 });
+    expect(volumeOf("build/city")).toBeCloseTo(before * 0.22);
+    play("alert/attacked");
+    expect(howl("alert/attacked")).toBeUndefined();
+    // Not even a bomb gives the field its voice back.
+    play("war/hydrogen-hit");
+    play("build/farm");
+    expect(volumeOf("build/farm")).toBeLessThan(0.25);
+    clock += 7_000;
+    play("alert/attacked");
+    expect(howl("alert/attacked").play).toHaveBeenCalledTimes(1);
+  });
+
+  it("dies away when it is skipped, and gives the stage back", () => {
+    build({ effects: 1, alerts: 1 });
+    play("state/victory");
+    play("state/victory-scene", { from: 0 });
+    clock += 1_500;
+    mixer.stop("state/victory-scene");
+    const scene = howl("state/victory-scene");
+    expect(scene.fade).toHaveBeenCalledWith(1, 0, 280, expect.any(Number));
+    expect(scene.stop).not.toHaveBeenCalled();
+    scene._fire("fade", scene.play.mock.results[0].value);
+    expect(scene.stop).toHaveBeenCalledTimes(1);
+    expect(howl("state/victory.").fade).not.toHaveBeenCalled();
+    play("alert/attacked");
+    expect(howl("alert/attacked").play).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays silent when it is skipped before its file is there", () => {
+    build({ effects: 1 });
+    mixer.preload("state/defeat-scene");
+    const [scene] = howlInstances;
+    scene._state = "loading";
+    play("state/defeat-scene", { from: 0 });
+    clock += 1_300;
+    mixer.stop("state/defeat-scene");
+    scene._state = "loaded";
+    scene._fire("load", -1);
+    expect(scene.play).not.toHaveBeenCalled();
+  });
+});
+
 describe("memory", () => {
   it("lets go of what hasn't been heard for longest", () => {
     build({ effects: 1 });

@@ -16,6 +16,8 @@ flat in float vState;         // Plan.ts: State
 flat in float vShow;
 flat in float vDay;
 flat in float vRaise;
+flat in float vSnow;
+flat in float vTurned;
 out vec4 fragColor;
 
 vec3 owned(float row) {
@@ -35,6 +37,15 @@ vec4 paint(vec2 at, vec3 land, vec3 edge) {
   // A breath of the country's own colour over everything it builds.
   vec3 c = m == M_MAIN ? land : m == M_SIDE ? edge : mix(stuff.rgb, land, 0.1);
   float glow = 0.0;
+  bool leaves = m == M_LEAF || m == M_LEAF2;
+  if (leaves && vTurned > 0.5) {
+    float l = dot(c, vec3(0.3, 0.55, 0.15)) * 1.7;
+    c = l * mix(vec3(1.3, 0.62, 0.26), vec3(1.3, 0.98, 0.36), fract(vSeed * 0.27));
+  }
+  // Snow on what looks up: roofs and crowns, lit or not.
+  if (vSnow > 0.0 && (leaves || m == M_ROOF || m == M_ROOF2 || m == M_FLAT || m == M_BARN || m == M_GRASS)) {
+    c = mix(c, vec3(0.92, 0.96, 1.0), vSnow * (leaves ? 0.55 : 0.78));
+  }
   if (m == M_WINDOW) {
     // Lights come on one by one as it gets dark.
     float h = fract(sin(dot(floor(at), vec2(12.9898, 78.233)) + vSeed) * 43758.5453);

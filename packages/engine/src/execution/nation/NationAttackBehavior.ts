@@ -76,9 +76,11 @@ const IDLE_SPAWN_WATCH_SECONDS = 30;
 const MAX_PILE_ON_ATTACKERS = 2;
 
 /**
- * How long after a person signs a peace the nation they signed it with still
- * counts among those at war with them: otherwise it would only make room for
- * a stronger one, and small wars would protect them better than peace.
+ * A peace must not turn on a person. For this long after they sign one, the
+ * nation they signed it with still counts among those at war with them:
+ * otherwise it would only make room for a stronger one, and small wars would
+ * protect them better than peace. And for this long after two nations make
+ * peace, neither starts a war on a person with the army it freed.
  */
 const PEACE_RESPITE_TICKS = 2 * 600;
 
@@ -1524,22 +1526,35 @@ export class NationAttackBehavior extends AiAttackBehavior {
     if (stance.inGrace(other)) return false;
     return (
       stance.atWarWith(other) ||
-      this.nationsAtWarWith(other) < stance.packSize(other)
+      (!this.justMadePeace() &&
+        this.nationsAtWarWith(other) < stance.packSize(other))
     );
+  }
+
+  private justMadePeace(): boolean {
+    return this.game
+      .wars()
+      .peacesOf(this.player)
+      .some((id) =>
+        this.signedLately(this.player, this.game.playerBySmallID(id) as Player),
+      );
+  }
+
+  private signedLately(a: Player, b: Player): boolean {
+    const since = this.game.wars().peaceSince(a, b);
+    return since !== null && this.game.ticks() - since < PEACE_RESPITE_TICKS;
   }
 
   /** Other nations attacking `human`, gathering a column to, or that just made peace with them. */
   private nationsAtWarWith(human: Player): number {
     const field = armyField(this.game);
-    const wars = this.game.wars();
-    const now = this.game.ticks();
     let count = 0;
     for (const p of this.game.players()) {
       if (p === this.player || p.type() !== PlayerType.Nation) continue;
       if (
         p.outgoingAttacks().some((a) => a.target() === human) ||
         (field?.gathering(p, human.smallID()) ?? false) ||
-        now - (wars.peaceSince(p, human) ?? -Infinity) < PEACE_RESPITE_TICKS
+        this.signedLately(p, human)
       ) {
         count++;
       }

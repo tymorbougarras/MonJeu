@@ -103,11 +103,16 @@ export class Beds {
     this.back.set(category, share);
     this.follow(category);
     if (this.returning !== null) clearTimeout(this.returning);
-    this.returning = setTimeout(() => {
-      this.returning = null;
-      this.back.clear();
-      this.follow(category);
-    }, ms);
+    this.returning = setTimeout(() => this.comeBack(), ms);
+  }
+
+  /** Every bed goes back to its own level. */
+  comeBack(): void {
+    if (this.returning !== null) clearTimeout(this.returning);
+    this.returning = null;
+    const lowered = [...this.back.keys()];
+    this.back.clear();
+    for (const category of lowered) this.follow(category);
   }
 
   dispose(): void {

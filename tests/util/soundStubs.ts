@@ -18,15 +18,18 @@ export function stubEar(
 export function listenIn(): {
   cues: string[];
   preloaded: string[];
+  stopped: string[];
   beds: Map<string, { level: number; pan: number }>;
   stop(): void;
 } {
   const cues: string[] = [];
   const preloaded: string[] = [];
+  const stopped: string[] = [];
   const beds = new Map<string, { level: number; pan: number }>();
   setCuePlayer({
     play: (cue) => cues.push(cue),
     preload: (cue) => preloaded.push(cue),
+    stop: (cue) => stopped.push(cue),
   });
   setBedPlayer({
     set: (bed, level, pan = 0) => beds.set(bed, { level, pan }),
@@ -34,6 +37,7 @@ export function listenIn(): {
   return {
     cues,
     preloaded,
+    stopped,
     beds,
     stop: () => {
       setCuePlayer(null);

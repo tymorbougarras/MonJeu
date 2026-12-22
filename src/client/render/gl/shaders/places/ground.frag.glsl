@@ -8,6 +8,8 @@ uniform usampler2D uTerrain;  // bit 7: land
 uniform sampler2D uPaints;    // materials across, styles down
 uniform float uNow;
 
+#include_season
+
 in vec2 vAt;
 flat in vec4 vRect;
 flat in int vKind;
@@ -26,6 +28,9 @@ const int DOWN = 2;
 const int UP = 3;
 const int RUNWAY = 4;
 const int PIER = 5;
+const int FIELDS = 6;
+const int WHEAT = 7;
+const int ROWS = 8;
 const int FOREST = 9;
 const int RUBBLE = 10;
 const int RUNWAY_UP = 11;
@@ -225,9 +230,18 @@ vec4 forest(vec2 px, float blur) {
   vec2 q = px / 5.5 - heart;
   float light = 0.5 - q.x * 0.55 - q.y * 0.65;
   vec3 c = paint(kind < 0.6 ? M_LEAF2 : M_LEAF);
+  float north = northOf(at.y / float(PX));
+  if (dice(n.xy + 71.0) < turningAt(north) * 0.85) {
+    float l = dot(c, vec3(0.3, 0.55, 0.15)) * 1.7;
+    c = l * (kind < 0.45 ? vec3(1.25, 0.72, 0.28) : kind < 0.75 ? vec3(1.3, 0.98, 0.34) : vec3(1.12, 0.46, 0.3));
+  }
+  // Snow on the crowns, the dark of the wood under it.
+  c = mix(c, vec3(0.9, 0.95, 1.0), snowAt(north) * (light > 0.4 ? 0.62 : 0.3));
   // Half seen through: whose land it is must still show.
   c *= light > 0.72 ? 1.2 : light > 0.4 ? 1.0 : 0.7;
   vec3 all = mix(paint(M_LEAF2), paint(M_LEAF), 0.45) * 0.95;
+  all = mix(all, vec3(0.74, 0.5, 0.24), turningAt(north) * 0.6);
+  all = mix(all, vec3(0.8, 0.87, 0.93), snowAt(north) * 0.5);
   return vec4(mix(c, all, far * 0.8), mix(gap ? 0.0 : 0.66, 0.54, far));
 }
 
@@ -312,9 +326,9 @@ vec4 field(vec2 px, float blur) {
   }
   vec3 c;
   float a = 0.55;
-  if (vKind == 7) {
+  if (vKind == WHEAT) {
     c = mix(paint(M_CROP), paint(M_HAY), step(0.55, kind)) * (0.94 + 0.1 * furrow);
-  } else if (vKind == 8) {
+  } else if (vKind == ROWS) {
     // Bushes in rows on bare earth.
     float bush = blur > 0.8 ? 0.7 : step(1.5, mod(floor(across), 4.0)) * step(0.25, dice(floor(px)));
     c = mix(paint(M_SOIL), paint(kind < 0.5 ? M_LEAF : M_LEAF2), bush);
@@ -358,5 +372,8 @@ void main() {
   else if (vKind == POND) c = pond(px);
   else if (vKind == BLOOM) c = flowers(px, blur);
   else c = field(px, blur);
+  if (vKind == FIELDS || vKind == WHEAT || vKind == ROWS || vKind == BLOOM || vKind == YARD) {
+    c.rgb = mix(c.rgb, vec3(0.88, 0.93, 0.98), 0.72 * snowAt(northOf(px.y / float(PX))));
+  }
   fragColor = vec4(c.rgb, c.a * vOpen);
 }

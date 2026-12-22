@@ -15,6 +15,7 @@ import type { DangerKind } from "../../../src/client/hud/danger/DangerArt";
 import { DangerEvent } from "../../../src/client/hud/danger/DangerWatch";
 import type { Heard } from "../../../src/client/sound/Ear";
 import { PlaySoundEffectEvent } from "../../../src/client/sound/Sounds";
+import { VICTORY } from "../../../src/client/sovnation/FinaleTimes";
 import { SendDeleteUnitIntentEvent } from "../../../src/client/Transport";
 import { listenIn, stubEar } from "../../util/soundStubs";
 
@@ -171,6 +172,10 @@ describe("SoundEffectController", () => {
     isCatchingUp: () => catchingUp,
     inSpawnPhase: () => spawning,
     elapsedGameSeconds: () => seconds,
+    gameOver: () => false,
+    numLandTiles: () => 1000,
+    numTilesWithFallout: () => 0,
+    config: () => ({ percentageTilesOwnedToWin: () => 25 }),
     playerViews: () => [
       ME,
       ...land.others.map((n) => ({ numTilesOwned: () => n })),
@@ -832,13 +837,78 @@ describe("SoundEffectController", () => {
       expect(at(1)).toEqual(["state/great-power"]);
     });
 
-    it("ends a victory with fireworks, for fifteen seconds", () => {
+    it("ends a victory with fireworks, once its scene is over", () => {
       step([], { [GameUpdateType.Win]: [{}] });
+      while (tick < VICTORY.opens * 10) step();
+      expect(drain()).toEqual([]);
       for (let i = 0; i < 300; i++) step();
       const rockets = drain();
       expect(new Set(rockets)).toEqual(new Set(["world/fireworks"]));
-      expect(rockets.length).toBeGreaterThan(12);
-      expect(rockets.length).toBeLessThan(20);
+      expect(rockets.length).toBeGreaterThan(7);
+      expect(rockets.length).toBeLessThan(12);
+    });
+
+    it("lets a wonder greet who holds it, in the voice of its place", () => {
+      const carthage = 4;
+      const wonder = (owner: number, before: number, held: boolean) => {
+        step([], {
+          [GameUpdateType.Wonder]: [
+            { wonder: carthage, tile: 100, owner, before, since: tick, held },
+          ],
+        });
+        return drain();
+      };
+      // Where things stand when the game starts, or starts again.
+      expect(wonder(2, 2, true)).toEqual([]);
+      expect(wonder(1, 2, false)).toEqual([]);
+      expect(wonder(2, 2, true)).toEqual([]);
+      for (let i = 0; i < 30; i++) step();
+      expect(wonder(1, 2, false)).toEqual(["wonder/taken"]);
+      expect(wonder(1, 1, true)).toEqual(["wonder/carthage"]);
+      expect(wonder(2, 1, false)).toEqual(["wonder/lost"]);
+      for (let i = 0; i < 30; i++) step();
+      // Between others, only where I look.
+      expect(wonder(2, 2, true)).toEqual(["wonder/carthage"]);
+      far.add(100);
+      expect(wonder(3, 2, false)).toEqual([]);
+      expect(wonder(3, 3, true)).toEqual([]);
+      expect(wonder(1, 3, false)).toEqual(["wonder/taken"]);
+    });
+
+    it("lets two wonders greet me one after the other", () => {
+      // The one between them is somebody else's, out of view.
+      const both = (held: boolean) =>
+        step([], {
+          [GameUpdateType.Wonder]: [
+            { wonder: 0, tile: 100, owner: 1, before: 1, since: 0, held },
+            { wonder: 9, tile: 900, owner: 2, before: 2, since: 0, held },
+            { wonder: 1, tile: 100, owner: 1, before: 1, since: 0, held },
+          ],
+        });
+      far.add(900);
+      both(false);
+      for (let i = 0; i < 30; i++) step();
+      both(true);
+      expect(drain()).toEqual(["wonder/eiffel"]);
+      for (let i = 0; i < 20; i++) step();
+      expect(drain()).toEqual([]);
+      for (let i = 0; i < 5; i++) step();
+      expect(drain()).toEqual(["wonder/colosseum"]);
+    });
+
+    it("has the music of the end ready before it is needed", () => {
+      const at = (me: number, other: number) => {
+        desk.preloaded.length = 0;
+        land = { me, others: [other] };
+        for (let i = 0; i < 20; i++) step();
+        return desk.preloaded;
+      };
+      seconds = 600;
+      expect(at(100, 80)).toEqual([]);
+      expect(at(220, 80)).toEqual(["state/victory", "state/victory-scene"]);
+      expect(at(180, 220)).toEqual(["state/defeat", "state/defeat-scene"]);
+      expect(at(100, 120)).toEqual([]);
+      expect(at(40, 120)).toEqual(["state/defeat", "state/defeat-scene"]);
     });
   });
 });

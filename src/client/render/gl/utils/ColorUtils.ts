@@ -83,7 +83,7 @@ const MOUNTAIN_BASE = hexToRgb(renderDefaults.terrain.mountainColor)!;
 
 /**
  * The terrain texture's alpha carries the tile's kind and height for the
- * terrain shader (waves, foam, relief shading); the shader always draws
+ * terrain shaders (paint.frag.glsl and terrain.frag.glsl), which draw
  * opaque. 255 impassable, 128+magnitude land, 160 beach, 64 shore water,
  * 32+depth deep water.
  */
