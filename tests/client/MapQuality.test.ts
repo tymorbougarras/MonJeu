@@ -53,4 +53,12 @@ describe("MapQualityControl", () => {
     setMapQualityChoice("auto");
     expect(control.current).toBe("high");
   });
+
+  it("says whether it can still lighten the map", () => {
+    expect(control.canLighten(now)).toBe(true);
+    crawl(12);
+    expect(control.canLighten(now)).toBe(false);
+    setMapQualityChoice("high");
+    expect(control.canLighten(now)).toBe(false);
+  });
 });

@@ -99,6 +99,10 @@ export class GameRightSidebar extends LitElement implements Controller {
       this.updateParentOffset();
     });
 
+    this.eventBus.on(ShowReplayPanelEvent, (e) => {
+      this._isReplayVisible = e.visible;
+    });
+
     this.eventBus.on(LeaderboardVisibleEvent, (e) => {
       this.leaderboardOpen = e.visible;
     });
@@ -238,9 +242,8 @@ export class GameRightSidebar extends LitElement implements Controller {
   };
 
   private toggleReplayPanel(): void {
-    this._isReplayVisible = !this._isReplayVisible;
     this.eventBus.emit(
-      new ShowReplayPanelEvent(this._isReplayVisible, this._isSinglePlayer),
+      new ShowReplayPanelEvent(!this._isReplayVisible, this._isSinglePlayer),
     );
   }
 
@@ -435,6 +438,7 @@ export class GameRightSidebar extends LitElement implements Controller {
           class=${`w-fit flex flex-row items-center gap-2 sm:gap-3 py-2 px-2 sm:px-3 hud-panel rounded-bl-lg transition-transform duration-160 ease-out motion-reduce:transition-none transform text-white ${shouldFlashSidebar ? "game-end-timer-sidebar-flash" : ""} ${
             this._isVisible ? "translate-x-0" : "translate-x-full"
           }`}
+          ?data-crowded=${this.isLobbyCreator && this.isPrivateLobby}
           @contextmenu=${(e: Event) => e.preventDefault()}
         >
           <!-- In-game time -->

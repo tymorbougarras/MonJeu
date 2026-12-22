@@ -518,7 +518,9 @@ export class Config {
     if (this.isRandomSpawn()) {
       return 150;
     }
-    return 200;
+    // SovNation: the clock starts before the slowest PC has the map on
+    // screen, so 30 seconds rather than 20.
+    return 300;
   }
 
   maxTroops(player: PlayerLike): number {

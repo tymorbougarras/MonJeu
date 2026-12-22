@@ -18,6 +18,11 @@ import {
   generateSingleplayerGameID,
 } from "@sovnation/shared/SharedUtil";
 import { countryOfFlag } from "@sovnation/shared/SovCountry";
+import {
+  SOLO_FINALE_MINUTE,
+  SOLO_STARTING_GOLD,
+  SOLO_WIN_THRESHOLD_TENTHS,
+} from "@sovnation/shared/SovRules";
 import { PlayerCosmetics } from "@sovnation/shared/WireSchemas";
 import { html, nothing, TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
@@ -74,10 +79,6 @@ import type { ScenarioSelection } from "./scenario/ScenarioPickerPanel";
 import { playerNameOfNation } from "./sovnation/NationNames";
 import "./scenario/ScenarioPickerPanel";
 import { isSoloOnlyBuild } from "./sovnation/SoloOnly";
-import {
-  SOLO_FINALE_MINUTE,
-  SOLO_WIN_THRESHOLD_TENTHS,
-} from "./sovnation/SoloRules";
 import {
   SOV_DEFAULT_MAP,
   SOV_MAPS,
@@ -164,14 +165,6 @@ const TUTORIAL_DISABLED_UNITS: UnitType[] = [
   UnitType.HydrogenBomb,
   UnitType.MIRV,
 ];
-
-/**
- * The player opens a solo game with the price of a first building, so the
- * first minute holds a choice (a city, a farm, a port, or saving for a
- * resource) instead of two minutes of waiting for the treasury to fill.
- * The nations get it too, but on Easy (EngineConfig.startingGoldFor).
- */
-const SOLO_STARTING_GOLD = 125_000;
 
 const DEFAULT_OPTIONS = {
   selectedMap: SOV_DEFAULT_MAP,

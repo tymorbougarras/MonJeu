@@ -230,7 +230,7 @@ try {
     // from each client's GameView (see run-openfront skill notes).
     const splitOf = (p) =>
       p.evaluate(() => {
-        const g = document.querySelector("build-menu")?.game;
+        const g = document.querySelector("control-panel")?.game;
         if (!g) return null;
         try {
           const humans = g.players().filter((pl) => pl.type() === "HUMAN");

@@ -26,11 +26,22 @@ import type {
 } from "../../snapshot/SnapshotContext";
 import { ConstructionExecution } from "../ConstructionExecution";
 import { UpgradeStructureExecution } from "../UpgradeStructureExecution";
-import { isMirvWorthSavingFor } from "./NationMIRVBehavior";
+import {
+  isMirvWorthSavingFor,
+  mirvPatience,
+  mirvSaveUpTarget,
+} from "./NationMIRVBehavior";
+import { wantedResourceSite } from "./NationResources";
+import {
+  NationSavings,
+  NationSavingsSchema,
+  RUNAWAY_NUKE_FUND_SHARE,
+} from "./NationSavings";
 import { NationStructurePlacement } from "./NationStructurePlacement";
 import {
   hasHighStartingGold,
   isSaveUpWithinReach,
+  isWorthSavingFor,
   type NukeFund,
   randTerritoryTileArray,
   runawayLeaderToNuke,
@@ -126,18 +137,10 @@ const CITY_PERCEIVED_COST_INCREASE_PER_OWNED = 1;
 
 /** Cities owned before saving up for nukes inflates structure costs, keyed by difficulty */
 const CITIES_BEFORE_SAVING: Record<Difficulty, number> = {
-  [Difficulty.Easy]: 0,
+  [Difficulty.Easy]: 3,
   [Difficulty.Medium]: 3,
   [Difficulty.Hard]: 4,
   [Difficulty.Impossible]: 5,
-};
-
-/** Share of income set aside for nukes at a runaway leader, up to a hydrogen bomb's price, keyed by difficulty */
-const RUNAWAY_NUKE_FUND_SHARE: Record<Difficulty, number> = {
-  [Difficulty.Easy]: 0,
-  [Difficulty.Medium]: 0.1,
-  [Difficulty.Hard]: 0.2,
-  [Difficulty.Impossible]: 0.3,
 };
 
 /** Scales the perceived cost increase of cities, ports and factories while saving up, keyed by difficulty */
@@ -192,6 +195,10 @@ const MAX_MISSILE_SILOS = 3;
 
 /** One more missile silo level per this much starting nuke reserve */
 const NUKE_RESERVE_PER_EXTRA_SILO = 25_000_000n;
+
+/** Bombs a nation saves up for, by the size of its income (see saveUpGoal) */
+const SAVE_UP_HYDROGEN_BOMBS: readonly bigint[] = [5n, 3n, 1n];
+const SAVE_UP_ATOM_BOMBS: readonly bigint[] = [20n, 3n, 1n];
 
 /** Percent of a high starting gold that structures leave for nukes, keyed by difficulty */
 const NUKE_RESERVE_PERCENT: Record<Difficulty, bigint> = {
@@ -313,10 +320,13 @@ export class NationStructureBehavior implements NukeFund {
   private builtCrowdedMapFirstStructure = false;
   private _hasHighStartingGold: boolean | null = null;
   private _postSaveUpStartTick: number | null = null;
-  private mirvWorthSavingMemo: { tick: number; worth: boolean } | null = null;
-  private _nukeFund: Gold = 0n;
-  // Gold earned as of the last fund update
-  private nukeFundEarned: Gold | null = null;
+  private mirvPlanMemo: {
+    tick: number;
+    worth: boolean;
+    patience: number;
+  } | null = null;
+  /** What the nation saves up for: whoever spends its gold asks it. */
+  savings: NationSavings;
 
   constructor(
     private random: PseudoRandom,
@@ -324,11 +334,12 @@ export class NationStructureBehavior implements NukeFund {
     private player: Player,
   ) {
     this.placement = new NationStructurePlacement(random, game, player);
+    this.savings = new NationSavings(random, game, player);
   }
 
   /**
    * The placement only caches what doHandleStructures reads in its own tick.
-   * mirvWorthSavingMemo only holds for the tick it was computed in.
+   * mirvPlanMemo only holds for the tick it was computed in.
    */
   snapshot(w: SnapshotWriter): Versioned {
     return w.versioned(NationStructureBehaviorSnapshot, {
@@ -337,8 +348,7 @@ export class NationStructureBehavior implements NukeFund {
       builtCrowdedMapFirstStructure: this.builtCrowdedMapFirstStructure,
       hasHighStartingGold: this._hasHighStartingGold,
       postSaveUpStartTick: this._postSaveUpStartTick,
-      nukeFund: this._nukeFund,
-      nukeFundEarned: this.nukeFundEarned,
+      savings: this.savings.state(),
     });
   }
 
@@ -354,18 +364,18 @@ export class NationStructureBehavior implements NukeFund {
     this.game = r.game;
     this.player = player;
     this.placement = new NationStructurePlacement(random, r.game, player);
-    this.mirvWorthSavingMemo = null;
+    this.mirvPlanMemo = null;
     this.lastStructureTick = s.lastStructureTick;
     this.placementsCount = s.placementsCount;
     this.builtCrowdedMapFirstStructure = s.builtCrowdedMapFirstStructure;
     this._hasHighStartingGold = s.hasHighStartingGold;
     this._postSaveUpStartTick = s.postSaveUpStartTick;
-    this._nukeFund = s.nukeFund;
-    this.nukeFundEarned = s.nukeFundEarned;
+    this.savings = new NationSavings(random, r.game, player);
+    this.savings.restore(s.savings);
   }
 
   handleStructures(): boolean {
-    this.updateNukeFund();
+    this.savings.update(this.leaderBombPrice(), this.nukesSoon());
 
     // Defense posts are handled outside the normal pacing/counter system:
     // they don't increment placementsCount or lastStructureTick, and they
@@ -401,14 +411,15 @@ export class NationStructureBehavior implements NukeFund {
   /**
    * Tries to place one defense post behind an active attack front, including
    * landed boat attacks, far enough back to be finished before the attack arrives.
-   * Not called on Easy. Medium: 50% chance per call, 1 post total, fixed distance.
+   * Easy: 1 chance in 5 per call; Medium: 1 in 2; both 1 post total, fixed distance.
    * Hard/Impossible: ceil(ratio / 0.4) posts total, further back against stronger attacks.
    * Does not touch placementsCount or lastStructureTick.
    */
   private tryBuildDefensePost(): boolean {
     const { difficulty } = this.game.config().gameConfig();
-    if (difficulty === Difficulty.Easy) return false;
-    if (difficulty === Difficulty.Medium && !this.random.chance(2))
+    const single =
+      difficulty === Difficulty.Easy || difficulty === Difficulty.Medium;
+    if (single && !this.random.chance(difficulty === Difficulty.Easy ? 5 : 2))
       return false;
 
     const player = this.player;
@@ -423,17 +434,16 @@ export class NationStructureBehavior implements NukeFund {
     if (ratio < UNDER_ATTACK_THREAT_RATIO) return false;
 
     let allowed: number;
-    if (difficulty === Difficulty.Medium) {
+    if (single) {
       allowed = 1;
     } else {
       allowed = Math.ceil(ratio / DEFENSE_POST_RATIO_PER_POST);
     }
 
     const range = this.game.config().defensePostRange();
-    const scaledRatio =
-      difficulty === Difficulty.Medium
-        ? 0
-        : Math.min(ratio, DEFENSE_POST_FRONT_RATIO_CAP);
+    const scaledRatio = single
+      ? 0
+      : Math.min(ratio, DEFENSE_POST_FRONT_RATIO_CAP);
     const minDist =
       range *
       (DEFENSE_POST_FRONT_MIN_DIST +
@@ -679,7 +689,8 @@ export class NationStructureBehavior implements NukeFund {
   private isInPostSaveUpBlockedPhase(): boolean {
     if (
       this.game.config().isUnitDisabled(UnitType.MissileSilo) ||
-      !this.nukesSoon()
+      !this.nukesSoon() ||
+      !this.savings.maySaveForBombs()
     ) {
       return false;
     }
@@ -778,6 +789,11 @@ export class NationStructureBehavior implements NukeFund {
       return true;
     }
 
+    // A resource site pays its price back in minutes: the gold waits for it
+    if (this.isSavingForResourceSite()) {
+      return false;
+    }
+
     // Build order for non-city structures (priority order)
     const buildOrder: UnitType[] = [
       UnitType.Port,
@@ -807,6 +823,12 @@ export class NationStructureBehavior implements NukeFund {
     }
 
     return false;
+  }
+
+  /** Whether a resource site on our land is worth more than what we'd buy now (NationModernBehavior buys it). */
+  private isSavingForResourceSite(): boolean {
+    const site = wantedResourceSite(this.game, this.player);
+    return site !== null && this.savings.budget(site.type) < site.cost;
   }
 
   /** Whether the structure type is enabled and of use to us: ports need a coast, silos and SAMs need nukes. */
@@ -972,19 +994,15 @@ export class NationStructureBehavior implements NukeFund {
 
     // SovNation: nukes wait for the endgame (minute 30): saving for them
     // before then only kept nations from building anything at all.
-    if (!this.nukesSoon()) {
+    if (!this.nukesSoon() || !this.savings.maySaveForBombs()) {
       return realCost;
     }
 
-    const saveUpTarget = this.getSaveUpTarget();
+    const goal = this.saveUpGoal();
     if (
-      saveUpTarget === 0n ||
-      this.spendableGold() >= saveUpTarget ||
-      !isSaveUpWithinReach(
-        this.game,
-        this.player,
-        saveUpTarget + this.nukeReserve(),
-      )
+      goal.price === 0n ||
+      this.spendableGold() >= goal.price ||
+      !goal.withinReach
     ) {
       return realCost;
     }
@@ -1031,43 +1049,88 @@ export class NationStructureBehavior implements NukeFund {
     );
   }
 
-  /**
-   * Determines the gold target we want to save up for based on which nukes are enabled.
-   * Returns 0 if no saving is needed.
-   */
+  /** The gold we want to save up for, based on which nukes are enabled and what our income can pay for. */
   private getSaveUpTarget(): Gold {
-    const config = this.game.config();
+    return this.saveUpGoal().price;
+  }
+
+  private saveUpGoal(): { price: Gold; withinReach: boolean } {
+    const { game, player } = this;
+    const config = game.config();
+    const reserve = this.nukeReserve();
+    const byGoldAndIncome = (price: Gold) => ({
+      price,
+      withinReach: isSaveUpWithinReach(game, player, price + reserve),
+    });
 
     // Just save up for SAMs if missile silos are disabled
     if (config.isUnitDisabled(UnitType.MissileSilo)) {
-      return this.cost(UnitType.SAMLauncher);
+      return byGoldAndIncome(this.cost(UnitType.SAMLauncher));
     }
 
     // Save up a limited amount in team games, synced with NationNukeBehavior
     // Saving up for a MIRV is not relevant
-    if (this.game.config().gameConfig().gameMode === GameMode.Team) {
-      return this.cost(UnitType.HydrogenBomb);
+    if (config.gameConfig().gameMode === GameMode.Team) {
+      return byGoldAndIncome(this.cost(UnitType.HydrogenBomb));
     }
 
-    const mirvEnabled = !config.isUnitDisabled(UnitType.MIRV);
-    const hydroEnabled = !config.isUnitDisabled(UnitType.HydrogenBomb);
-    const atomEnabled = !config.isUnitDisabled(UnitType.AtomBomb);
-
-    // Not for a MIRV that SAMs would shoot down
-    if (mirvEnabled && this.isMirvWorthSavingFor()) {
-      // Save up for MIRV + Hydrogen Bomb
-      return this.cost(UnitType.MIRV) + this.cost(UnitType.HydrogenBomb);
-    }
-    if (hydroEnabled) {
-      // Save up for 5 hydrogen bombs
-      return this.cost(UnitType.HydrogenBomb) * 5n;
-    }
-    if (atomEnabled) {
-      // Save up for 20 atom bombs
-      return this.cost(UnitType.AtomBomb) * 20n;
-    }
+    const goals = this.nukeStockpiles();
     // No nukes enabled, just save up for SAMs
-    return this.cost(UnitType.SAMLauncher);
+    if (goals.length === 0) {
+      return byGoldAndIncome(this.cost(UnitType.SAMLauncher));
+    }
+
+    // The biggest stockpile our income alone pays for in good time: a country
+    // of the middle of the table saves up for an atom bomb, a great one for
+    // more. Not by the gold we have: each goal met would call for the next.
+    const silo = this.missingSiloCost();
+    const goal = goals.find(({ price, patience }) =>
+      isWorthSavingFor(game, player, price + silo + reserve, patience),
+    );
+    return goal === undefined
+      ? byGoldAndIncome(goals[0].price)
+      : { price: goal.price + silo, withinReach: true };
+  }
+
+  /** Nuke stockpiles worth saving up for, the biggest first. */
+  private nukeStockpiles(): { price: Gold; patience: number }[] {
+    const config = this.game.config();
+    const goals: { price: Gold; patience: number }[] = [];
+    // Not for a MIRV that SAMs would shoot down
+    if (!config.isUnitDisabled(UnitType.MIRV)) {
+      const { worth, patience } = this.mirvPlan();
+      if (worth) {
+        const price = mirvSaveUpTarget(this.game, this.player);
+        goals.push({ price, patience });
+      }
+    }
+    if (!config.isUnitDisabled(UnitType.HydrogenBomb)) {
+      const price = this.cost(UnitType.HydrogenBomb);
+      for (const n of SAVE_UP_HYDROGEN_BOMBS) {
+        goals.push({ price: price * n, patience: 1 });
+      }
+    }
+    if (!config.isUnitDisabled(UnitType.AtomBomb)) {
+      const price = this.cost(UnitType.AtomBomb);
+      for (const n of SAVE_UP_ATOM_BOMBS) {
+        goals.push({ price: price * n, patience: 1 });
+      }
+    }
+    return goals.sort((a, b) =>
+      a.price > b.price ? -1 : a.price < b.price ? 1 : 0,
+    );
+  }
+
+  /** The price of a first missile silo while our cities call for one, 0 once it stands. */
+  private missingSiloCost(): Gold {
+    return this.player.unitsOwned(UnitType.MissileSilo) === 0 &&
+      this.shouldBuildStructure(
+        UnitType.MissileSilo,
+        this.cityCount(),
+        this.placement.hasCoastalTiles(),
+      )
+      ? this.cost(UnitType.MissileSilo)
+      : 0n;
   }
 
   private startingNukeReserve(): Gold {
@@ -1125,37 +1188,17 @@ export class NationStructureBehavior implements NukeFund {
     return this.player.gold() - kept;
   }
 
-  /** Gold set aside for nukes at the runaway leader. */
+  /** Gold set aside for what the nation saves up for. */
   nukeFund(): Gold {
-    const gold = this.player.gold();
-    return this._nukeFund > gold ? gold : this._nukeFund;
+    return this.savings.nukeFund();
   }
 
   spendNukeFund(cost: Gold): void {
-    this._nukeFund = cost >= this._nukeFund ? 0n : this._nukeFund - cost;
-  }
-
-  /** While there's a runaway leader to nuke, sets a share of the income since the last call aside for it. */
-  private updateNukeFund(): void {
-    const earned = this.player.goldEarned();
-    const income =
-      this.nukeFundEarned === null ? 0n : earned - this.nukeFundEarned;
-    this.nukeFundEarned = earned;
-    const cap = this.nukeFundCap();
-    if (cap === 0n) {
-      this._nukeFund = 0n;
-      return;
-    }
-    const share =
-      RUNAWAY_NUKE_FUND_SHARE[this.game.config().gameConfig().difficulty];
-    let fund = this._nukeFund + BigInt(Math.floor(Number(income) * share));
-    if (fund > cap) fund = cap;
-    const gold = this.player.gold();
-    this._nukeFund = fund > gold ? gold : fund;
+    this.savings.spendNukeFund(cost);
   }
 
   /** A hydrogen bomb's price once our first cities and a missile silo stand and a runaway leader is far enough ahead to nuke; else 0. */
-  private nukeFundCap(): Gold {
+  private leaderBombPrice(): Gold {
     const config = this.game.config();
     const { difficulty } = config.gameConfig();
     if (
@@ -1170,15 +1213,17 @@ export class NationStructureBehavior implements NukeFund {
     return this.cost(UnitType.HydrogenBomb);
   }
 
-  private isMirvWorthSavingFor(): boolean {
+  private mirvPlan(): { worth: boolean; patience: number } {
     const tick = this.game.ticks();
-    if (this.mirvWorthSavingMemo?.tick !== tick) {
-      this.mirvWorthSavingMemo = {
+    if (this.mirvPlanMemo?.tick !== tick) {
+      const worth = isMirvWorthSavingFor(this.game, this.player);
+      this.mirvPlanMemo = {
         tick,
-        worth: isMirvWorthSavingFor(this.game, this.player),
+        worth,
+        patience: worth ? mirvPatience(this.game, this.player) : 1,
       };
     }
-    return this.mirvWorthSavingMemo.worth;
+    return this.mirvPlanMemo;
   }
 
   /** Upgrades the best of the given structures; false if none can be upgraded. */
@@ -1493,18 +1538,27 @@ export class NationStructureBehavior implements NukeFund {
 
 export const NationStructureBehaviorSnapshot = snapshotType({
   name: "NationStructureBehavior",
-  version: 2,
+  version: 3,
   schema: z.object({
     lastStructureTick: zInt().nullable(),
     placementsCount: zInt(),
     builtCrowdedMapFirstStructure: z.boolean(),
     hasHighStartingGold: z.boolean().nullable(),
     postSaveUpStartTick: zInt().nullable(),
-    nukeFund: z.bigint(),
-    nukeFundEarned: z.bigint().nullable(),
+    savings: NationSavingsSchema,
   }),
   migrations: {
     // v1 nations set nothing aside for a runaway leader
     1: (d) => ({ ...d, nukeFund: 0n, nukeFundEarned: null }),
+    // v2 nations saved up for the runaway leader's bombs only
+    2: ({ nukeFund, nukeFundEarned, ...d }) => ({
+      ...d,
+      savings: {
+        goalType: null,
+        goalSince: 0,
+        fund: nukeFund,
+        earned: nukeFundEarned,
+      },
+    }),
   },
 });

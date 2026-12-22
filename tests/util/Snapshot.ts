@@ -176,7 +176,7 @@ const DERIVED_FIELDS = new Set<string>([
   "_sharedWaterComponents",
   "reachableStationsCache",
   // NationStructureBehavior: only read in the tick it was computed in
-  "mirvWorthSavingMemo",
+  "mirvPlanMemo",
   // AiAttackBehavior: only read in the tick it was written in
   "sentThisTick",
 ]);

@@ -21,6 +21,7 @@ import {
   COLORS,
   MenuElementParams,
   rootMenuElement,
+  Slot,
 } from "./RadialMenuElements";
 
 import {
@@ -28,6 +29,7 @@ import {
   ContextMenuEvent,
   DoDonateGoldEvent,
   DoDonateTroopsEvent,
+  ShowBuildMenuEvent,
 } from "../../InputHandler";
 
 export class MainRadialMenu implements Controller {
@@ -96,51 +98,13 @@ export class MainRadialMenu implements Controller {
       this.menuRequest = null;
       this.pendingDonations.clear();
     });
-    this.eventBus.on(ContextMenuEvent, (event) => {
-      const request = {};
-      this.menuRequest = request;
-      this.pendingDonations.clear();
-      // Not on the globe: the curved map doesn't match the click.
-      if ((this.transformHandler.globeAmount?.() ?? 0) > 0.15) return;
-      const worldCoords = this.transformHandler.screenToWorldCoordinates(
-        event.x,
-        event.y,
-      );
-      if (!this.game.isValidCoord(worldCoords.x, worldCoords.y)) {
-        return;
-      }
-      const clickedTile = this.game.ref(worldCoords.x, worldCoords.y);
-      this.clickedTile = clickedTile;
-
-      // Spectators (replay, dead, pre-spawn): skip the action radial and open
-      // the read-only PlayerPanel directly when right-clicking on a player.
-      if (this.game.isSpectator()) {
-        if (this.game.owner(clickedTile).isPlayer()) {
-          this.playerPanel.show(emptyPlayerActions(), clickedTile);
-        }
-        return;
-      }
-
-      const myPlayer = this.game.myPlayer();
-      if (myPlayer === null) return;
-      myPlayer
-        .actions(clickedTile)
-        .then((actions) => {
-          // A tap or click elsewhere can close the menu while this query is in
-          // flight. Its late result must not reopen the menu over eg. a build preview.
-          if (this.menuRequest !== request) return;
-          void this.updatePlayerActions(
-            myPlayer,
-            actions,
-            clickedTile,
-            event.x,
-            event.y,
-          );
-        })
-        .catch((error) => {
-          console.warn("Failed to load radial menu actions:", error);
-        });
-    });
+    this.eventBus.on(ContextMenuEvent, (event) =>
+      this.openAt(event.x, event.y),
+    );
+    // Straight to what can be built or launched there.
+    this.eventBus.on(ShowBuildMenuEvent, (event) =>
+      this.openAt(event.x, event.y, [Slot.Build, Slot.Attack]),
+    );
     this.eventBus.on(DoDonateTroopsEvent, (e) =>
       this.donateAt(e.x, e.y, (myPlayer, recipient, actions) => {
         if (!actions.interaction?.canDonateTroops) return;
@@ -156,6 +120,45 @@ export class MainRadialMenu implements Controller {
         this.playerPanel.openSendGoldModal(actions, tile, recipient, false);
       }),
     );
+  }
+
+  /** Opens the wheel, on the ring of the first of `rings` it has there. */
+  private openAt(x: number, y: number, rings: readonly string[] = []) {
+    const request = {};
+    this.menuRequest = request;
+    this.pendingDonations.clear();
+    // Not on the globe: the curved map doesn't match the click.
+    if ((this.transformHandler.globeAmount?.() ?? 0) > 0.15) return;
+    const worldCoords = this.transformHandler.screenToWorldCoordinates(x, y);
+    if (!this.game.isValidCoord(worldCoords.x, worldCoords.y)) {
+      return;
+    }
+    const clickedTile = this.game.ref(worldCoords.x, worldCoords.y);
+    this.clickedTile = clickedTile;
+
+    // Spectators (replay, dead, pre-spawn): skip the action radial and open
+    // the read-only PlayerPanel directly when right-clicking on a player.
+    if (this.game.isSpectator()) {
+      if (this.game.owner(clickedTile).isPlayer()) {
+        this.playerPanel.show(emptyPlayerActions(), clickedTile);
+      }
+      return;
+    }
+
+    const myPlayer = this.game.myPlayer();
+    if (myPlayer === null) return;
+    myPlayer
+      .actions(clickedTile)
+      .then((actions) => {
+        // A tap or click elsewhere can close the menu while this query is in
+        // flight. Its late result must not reopen the menu over eg. a build preview.
+        if (this.menuRequest !== request) return;
+        void this.updatePlayerActions(myPlayer, actions, clickedTile, x, y);
+        rings.some((id) => this.radialMenu.openSubMenu(id));
+      })
+      .catch((error) => {
+        console.warn("Failed to load radial menu actions:", error);
+      });
   }
 
   // The donate keybinds do what the radial menu's donate buttons do, which it
@@ -273,10 +276,6 @@ export class MainRadialMenu implements Controller {
     this.pendingDonations.clear();
     if (this.radialMenu.isMenuVisible()) {
       this.radialMenu.hideRadialMenu();
-    }
-
-    if (this.buildMenu.isVisible) {
-      this.buildMenu.hideMenu();
     }
 
     if (this.emojiTable.isVisible) {

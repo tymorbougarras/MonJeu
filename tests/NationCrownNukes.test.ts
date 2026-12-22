@@ -26,8 +26,12 @@ type Widths = {
  * "far" doesn't. Each column is half a percent of the map. The game clock
  * reads 8 minutes past the spawn phase, when leads start to count.
  */
-async function setupStripes(difficulty: Difficulty, widths: Widths) {
-  const game = await setup("big_plains", { difficulty }, [
+async function setupStripes(
+  difficulty: Difficulty,
+  widths: Widths,
+  winThresholdTenths?: number,
+) {
+  const game = await setup("big_plains", { difficulty, winThresholdTenths }, [
     new PlayerInfo("leader", PlayerType.Human, null, "leader_id"),
     new PlayerInfo("near", PlayerType.Nation, null, "near_id"),
     new PlayerInfo("runnerUp", PlayerType.Human, null, "runner_up_id"),
@@ -148,20 +152,49 @@ describe("Nations nuking the crown in FFA", () => {
   );
 
   it.each([
-    Difficulty.Easy,
-    Difficulty.Medium,
-    Difficulty.Hard,
-    Difficulty.Impossible,
+    [Difficulty.Easy, 110, false],
+    [Difficulty.Easy, 134, true],
+    [Difficulty.Medium, 110, true],
+    [Difficulty.Hard, 110, true],
+    [Difficulty.Impossible, 110, true],
   ])(
-    "%s: every nation nukes a leader holding over half the map",
-    async (difficulty) => {
+    "%s: every nation nukes a leader holding %i half percents of the map: %s",
+    async (difficulty, width, nukes) => {
       const { game, leader, far } = await setupStripes(difficulty, {
-        leader: 110,
-        near: 30,
-        runnerUp: 30,
-        far: 30,
+        leader: width,
+        near: 22,
+        runnerUp: 22,
+        far: 22,
+        unowned: 200 - 66 - width,
       });
-      expect(nukeTarget(game, far)).toBe(leader);
+      expect(nukeTarget(game, far) === leader).toBe(nukes);
+    },
+  );
+
+  // SovNation is won with a quarter of the land: 16% is as close to the win
+  // as half the land is when it takes 80%
+  it.each([
+    [Difficulty.Easy, 34, false],
+    [Difficulty.Easy, 42, true],
+    [Difficulty.Medium, 34, true],
+    [Difficulty.Hard, 34, true],
+    [Difficulty.Impossible, 34, true],
+    [Difficulty.Medium, 28, false],
+  ])(
+    "%s, a win at 25%%: nukes a leader holding %i half percents of the map: %s",
+    async (difficulty, width, nukes) => {
+      const { game, leader, far } = await setupStripes(
+        difficulty,
+        {
+          leader: width,
+          near: width - 6,
+          runnerUp: width - 6,
+          far: width - 6,
+          unowned: 200 - 4 * width + 18,
+        },
+        250,
+      );
+      expect(nukeTarget(game, far) === leader).toBe(nukes);
     },
   );
 });

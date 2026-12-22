@@ -363,7 +363,7 @@ describe("GameImpl", () => {
   });
 
   test("applySingleplayerConfig removes SpawnTimerExecution", () => {
-    const timer = new SpawnTimerExecution();
+    const timer = new SpawnTimerExecution("game_id");
     game.addExecution(timer);
     expect(game.executions().includes(timer)).toBe(true);
 

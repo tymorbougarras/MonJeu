@@ -48,6 +48,8 @@ export class BomberExecution implements Execution {
   private bomber: Unit | null = null;
   private flight = new Flight(0, 0);
   private phase: "parked" | "out" | "back" = "parked";
+  /** Its load, one tick in the air: what the screen shows of the impact. */
+  private load: Unit | null = null;
 
   constructor(
     private owner_: Player,
@@ -73,6 +75,13 @@ export class BomberExecution implements Execution {
   }
 
   tick(ticks: number): void {
+    if (this.load !== null) {
+      if (this.load.isActive()) {
+        this.load.setReachedTarget();
+        this.load.delete(false);
+      }
+      this.load = null;
+    }
     const bomber = this.bomber;
     if (bomber === null || !bomber.isActive()) {
       this.active = false;
@@ -146,6 +155,7 @@ export class BomberExecution implements Execution {
       strikeTargets(mg, victim, dst, BOMB_SPREAD, false).find(
         (b) => b.tile() === dst,
       ) ?? null;
+    this.load = by.buildUnit(UnitType.CruiseMissile, dst, { targetTile: dst });
     bombImpact(mg, by, dst, building, toll);
     resentStrike(victim, by);
     const params = {
@@ -219,6 +229,7 @@ export class BomberExecution implements Execution {
       x: this.flight.x,
       y: this.flight.y,
       phase: this.phase,
+      load: this.load === null ? null : w.unit(this.load),
     });
   }
 
@@ -230,6 +241,7 @@ export class BomberExecution implements Execution {
     this.bomber = s.bomber === null ? null : r.unit(s.bomber);
     this.flight = new Flight(s.x, s.y);
     this.phase = s.phase;
+    this.load = s.load === null ? null : r.unit(s.load);
   }
 }
 
@@ -243,6 +255,7 @@ const BomberStateSchema = z.object({
   x: zFinite(),
   y: zFinite(),
   phase: z.enum(["parked", "out", "back"]),
+  load: zRef().nullable(),
 });
 type BomberState = z.infer<typeof BomberStateSchema>;
 

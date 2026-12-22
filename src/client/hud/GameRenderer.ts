@@ -95,15 +95,6 @@ export function createRenderer(
   emojiTable.game = game;
   emojiTable.initEventBus(eventBus);
 
-  const buildMenu = document.querySelector("build-menu") as BuildMenu;
-  if (!buildMenu || !(buildMenu instanceof BuildMenu)) {
-    console.error("BuildMenu element not found in the DOM");
-  }
-  buildMenu.game = game;
-  buildMenu.eventBus = eventBus;
-  buildMenu.uiState = uiState;
-  buildMenu.transformHandler = transformHandler;
-
   const gameLeftSidebar = document.querySelector(
     "game-left-sidebar",
   ) as GameLeftSidebar;
@@ -426,13 +417,12 @@ export function createRenderer(
     frontsPanel,
     cheatPanel,
     chatDisplay,
-    buildMenu,
     new MainRadialMenu(
       eventBus,
       game,
       transformHandler,
       emojiTable as EmojiTable,
-      buildMenu,
+      new BuildMenu(game, uiState),
       uiState,
       playerPanel,
     ),
@@ -470,7 +460,6 @@ export function createRenderer(
     frontsPanel,
     cheatPanel,
     chatDisplay,
-    buildMenu,
     spawnTimer,
     immunityTimer,
     gameLeftSidebar,

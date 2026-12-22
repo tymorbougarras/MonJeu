@@ -35,20 +35,46 @@ const SAVE_UP_HORIZON_MINUTES: Record<Difficulty, number> = {
   [Difficulty.Impossible]: 6,
 };
 
-/** Whether `target` gold is close enough to save up for, given the nation's current income. */
+/** Whether `target` gold is close enough to save up for, given the nation's current income; `patience` stretches the wait. */
 export function isSaveUpWithinReach(
   game: Game,
   player: Player,
   target: Gold,
+  patience = 1,
+): boolean {
+  const missing = target - player.gold();
+  return missing <= 0n || isWorthSavingFor(game, player, missing, patience);
+}
+
+/** Whether the nation's income pays for `price` within the time it is ready to save for something. */
+export function isWorthSavingFor(
+  game: Game,
+  player: Player,
+  price: Gold,
+  patience = 1,
 ): boolean {
   const horizon =
-    SAVE_UP_HORIZON_MINUTES[game.config().gameConfig().difficulty];
-  const missing = Number(target - player.gold());
-  if (horizon === Infinity || missing <= 0) return true;
+    SAVE_UP_HORIZON_MINUTES[game.config().gameConfig().difficulty] * patience;
+  return Number(price) <= incomePerMinute(game, player) * horizon;
+}
+
+/** What the player earns a minute, roughly. */
+export function incomePerMinute(game: Game, player: Player): number {
   // Income grows about linearly over a game, so the current rate is about twice the average
   const minutes = Math.max(1, game.ticks() / 600);
-  const incomePerMinute = (2 * Number(player.goldEarned())) / minutes;
-  return missing <= incomePerMinute * horizon;
+  return (2 * Number(player.goldEarned())) / minutes;
+}
+
+/** OpenFront's win bar, which the nations' endgame shares of the land were set against. */
+const REFERENCE_WIN_PERCENT = 80;
+
+/**
+ * How low this game's win bar is next to OpenFront's: SovNation is won with
+ * a quarter of the land, so being close to a win, or running away with the
+ * game, takes that much less land too. Before overtime lowers the bar.
+ */
+export function winBarScale(game: Game): number {
+  return game.config().percentageTilesOwnedToWin(0) / REFERENCE_WIN_PERCENT;
 }
 
 type Box = { min: Cell; max: Cell };
@@ -211,7 +237,7 @@ export function findRunawayLeader(game: Game): Player | null {
   return ranked[0].numTilesOwned() >= median * factor ? ranked[0] : null;
 }
 
-/** Lead in share of the land without fallout over a runaway leader's neighbors from which they nuke it; twice that for everyone else, keyed by difficulty */
+/** Lead in share of the land without fallout over a runaway leader's neighbors from which they nuke it; twice that for everyone else, keyed by difficulty. Scaled to the win bar. */
 const RUNAWAY_NUKE_LEAD: Record<Difficulty, number | null> = {
   [Difficulty.Easy]: null, // Never notices a runaway leader
   [Difficulty.Medium]: 0.3,
@@ -221,8 +247,10 @@ const RUNAWAY_NUKE_LEAD: Record<Difficulty, number | null> = {
 
 /** The runaway leader, if it isn't us or a friend and is far enough ahead of us to nuke. */
 export function runawayLeaderToNuke(game: Game, player: Player): Player | null {
-  const lead = RUNAWAY_NUKE_LEAD[game.config().gameConfig().difficulty];
-  if (lead === null) return null;
+  const difficultyLead =
+    RUNAWAY_NUKE_LEAD[game.config().gameConfig().difficulty];
+  if (difficultyLead === null) return null;
+  const lead = difficultyLead * winBarScale(game);
   const leader = findRunawayLeader(game);
   if (leader === null || leader === player || player.isFriendly(leader)) {
     return null;
@@ -236,7 +264,7 @@ export function runawayLeaderToNuke(game: Game, player: Player): Player | null {
     : null;
 }
 
-/** Gold a nation keeps for nukes at the runaway leader. */
+/** Gold a nation keeps for what it saves up for, nukes at the runaway leader first (NationSavings). */
 export interface NukeFund {
   nukeFund(): Gold;
   spendNukeFund(cost: Gold): void;

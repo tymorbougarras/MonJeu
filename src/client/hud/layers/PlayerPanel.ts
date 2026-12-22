@@ -985,6 +985,20 @@ export class PlayerPanel extends LitElement implements Controller {
     `;
   }
 
+  /**
+   * Nations and tribes never sign an alliance: only two people can, so the
+   * list says nothing on their cards, nor in a game with one person.
+   */
+  private canHaveAllies(other: PlayerView): boolean {
+    if (other.allies().length > 0) return true;
+    return (
+      other.type() === PlayerType.Human &&
+      this.g
+        .playerViews()
+        .some((p) => p !== other && p.type() === PlayerType.Human)
+    );
+  }
+
   private renderAlliances(other: PlayerView) {
     const allies = other.allies();
 
@@ -1044,7 +1058,7 @@ export class PlayerPanel extends LitElement implements Controller {
             ${
               alliesSorted.length === 0
                 ? html`<li class="text-zinc-400 text-[14px] px-1">
-                    ${translateText("common.none")}
+                    ${translateText("player_panel.no_alliances")}
                   </li>`
                 : alliesSorted.map((p) => {
                     const remainingSeconds = remainingSecondsFor(p);
@@ -1111,12 +1125,17 @@ export class PlayerPanel extends LitElement implements Controller {
     return html`
       <div class="flex flex-col gap-2.5">
         <div class="grid auto-cols-fr grid-flow-col gap-1">
-          ${actionButton({
-            onClick: (e: MouseEvent) => this.handleChat(e, my, other),
-            icon: "chat",
-            title: translateText("player_panel.chat"),
-            label: translateText("player_panel.chat"),
-          })}
+          ${
+            // Only another person reads a chat message.
+            other !== my && other.type() === PlayerType.Human
+              ? actionButton({
+                  onClick: (e: MouseEvent) => this.handleChat(e, my, other),
+                  icon: "chat",
+                  title: translateText("player_panel.chat"),
+                  label: translateText("player_panel.chat"),
+                })
+              : ""
+          }
           ${
             canSendEmoji
               ? actionButton({
@@ -1379,10 +1398,13 @@ export class PlayerPanel extends LitElement implements Controller {
               <!-- Stats: betrayals / trading -->
               ${this.renderStats(other, viewer)}
 
-              <ui-divider color="bg-white/10"></ui-divider>
-
               <!-- Alliances list -->
-              ${this.renderAlliances(other)}
+              ${
+                this.canHaveAllies(other)
+                  ? html`<ui-divider color="bg-white/10"></ui-divider>
+                      ${this.renderAlliances(other)}`
+                  : ""
+              }
 
               <!-- Alliance time remaining -->
               ${this.renderAllianceExpiry()}

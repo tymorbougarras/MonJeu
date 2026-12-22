@@ -13,6 +13,7 @@ import { CloseRadialMenuEvent } from "../../src/client/hud/layers/RadialMenu";
 import {
   CloseViewEvent,
   ContextMenuEvent,
+  ShowBuildMenuEvent,
 } from "../../src/client/InputHandler";
 
 function deferred<T>() {
@@ -55,11 +56,35 @@ function makeMenu(nextActions: () => Promise<PlayerActions>) {
     setParams: vi.fn(),
     showRadialMenu: vi.fn(),
     refresh: vi.fn(),
+    openSubMenu: vi.fn((id: string) => id === "attack"),
   };
   (menu as any).radialMenu = radialMenu;
   menu.init();
   return { eventBus, radialMenu };
 }
+
+describe("MainRadialMenu build key", () => {
+  test("the build key and a click open the wheel on what can be built there", async () => {
+    const { eventBus, radialMenu } = makeMenu(async () => playerActions);
+
+    eventBus.emit(new ShowBuildMenuEvent(100, 120));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(radialMenu.showRadialMenu).toHaveBeenCalledWith(100, 120);
+    // Nothing to build on someone else's land: the missiles instead.
+    expect(radialMenu.openSubMenu.mock.calls).toEqual([["build"], ["attack"]]);
+  });
+
+  test("a plain opening stays on the first ring", async () => {
+    const { eventBus, radialMenu } = makeMenu(async () => playerActions);
+
+    eventBus.emit(new ContextMenuEvent(100, 120));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(radialMenu.showRadialMenu).toHaveBeenCalledWith(100, 120);
+    expect(radialMenu.openSubMenu).not.toHaveBeenCalled();
+  });
+});
 
 describe("MainRadialMenu pending actions", () => {
   test("does not reopen by itself after slow-loading myPlayer.actions when eg. a quick-build selection closed it", async () => {

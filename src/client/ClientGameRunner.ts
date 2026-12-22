@@ -114,6 +114,11 @@ import { audioMixer, initAudioMixer } from "./sound/AudioMixer";
 import { SoundManager } from "./sound/SoundManager";
 import { keepAwayFromNeighbours } from "./sovnation/HumanColour";
 import { PcTest } from "./sovnation/PcTest";
+import {
+  copyToReturnTo,
+  forgetCopy,
+  ReturnPoint,
+} from "./sovnation/ReturnPoint";
 import { SoloGuard } from "./sovnation/SoloGuard";
 import { tabAttention } from "./TabAttention";
 import { reportGameError } from "./Telemetry";
@@ -948,13 +953,31 @@ async function createClientGame(
   // Kick off the font-atlas fetch so it overlaps with worker init; the
   // render passes need it parsed before createWebGLView runs.
   const atlasDataLoad = preloadAtlasData();
-  const worker = new WorkerClient(
-    lobbyConfig.gameStartInfo,
+  const gameStartInfo = lobbyConfig.gameStartInfo;
+  // Everyone's colours, now that the players are known.
+  themeProvider.setRoster(gameStartInfo.players);
+  // Coming back to a game with friends: from this browser's copy of it.
+  let copy =
+    lobbyConfig.gameRecord === undefined && scenarioSnapshot === undefined
+      ? await copyToReturnTo(gameStartInfo)
+      : undefined;
+  let worker = new WorkerClient(
+    gameStartInfo,
     clientID,
-    lobbyConfig.snapshot ?? scenarioSnapshot,
+    copy ?? lobbyConfig.snapshot ?? scenarioSnapshot,
   );
   try {
-    await worker.initialize();
+    try {
+      await worker.initialize();
+    } catch (e) {
+      if (copy === undefined || isStopped?.()) throw e;
+      console.warn("the copy of the game can't be used, replaying it all", e);
+      copy = undefined;
+      void forgetCopy();
+      worker.cleanup();
+      worker = new WorkerClient(gameStartInfo, clientID);
+      await worker.initialize();
+    }
     if (isStopped?.()) {
       void atlasDataLoad.catch(() => {});
       worker.cleanup();
@@ -1139,6 +1162,7 @@ async function createClientGame(
     metrics.gpuMB = () => graphicsMonitor.gpuMB();
     const health = new GameHealth();
     const mapQuality = new MapQualityControl(view);
+    health.lightening = (nowMs) => mapQuality.canLighten(nowMs);
     const pcTest =
       lobbyConfig.pcTest === true
         ? new PcTest({
@@ -1231,6 +1255,7 @@ async function createClientGame(
         glCanvas,
         () => transport.acceptsIntents(),
       ),
+      copy === undefined ? 0 : worker.turnsPlayed(),
     );
   } catch (err) {
     soundManager.dispose();
@@ -1244,7 +1269,6 @@ export class ClientGameRunner {
   private hasStarted = false;
   private isStopped = false;
 
-  private turnsSeen = 0;
   // True from a (re)join request until the server's start message answers it.
   // Live turns that land in that window arrive ahead of turnsSeen and are
   // dropped; the start message replays them, so dropping them is expected.
@@ -1265,6 +1289,8 @@ export class ClientGameRunner {
 
   // SovNation: saves a solo game as it goes, and pauses it in a hidden tab.
   private soloGuard: SoloGuard | null = null;
+  // SovNation: the way back into a game with friends after an F5.
+  private returnPoint: ReturnPoint | null = null;
 
   // SovNation: once, right after you spawn, your colour moves away from
   // your neighbours' (sovnation/HumanColour.ts).
@@ -1332,6 +1358,8 @@ export class ClientGameRunner {
     private metrics: GameMetrics | null = null,
     private health: GameHealth = new GameHealth(),
     private crowdControl: CrowdControlController | null = null,
+    /** The turns the engine already has: those of this browser's copy. */
+    private turnsSeen = 0,
   ) {
     this.lastMessageTime = Date.now();
   }
@@ -1414,6 +1442,9 @@ export class ClientGameRunner {
       );
       this.soloGuard.start();
     }
+    if (!this.transport.isLocal && !config.isReplay()) {
+      this.returnPoint = new ReturnPoint(this.gameView, this.lobby.gameID);
+    }
 
     this.renderer.initialize();
     this.input.initialize();
@@ -1448,6 +1479,7 @@ export class ClientGameRunner {
       this.webglBuilder?.update(this.gameView);
       this.renderer.tick();
       this.soloGuard?.update();
+      this.returnPoint?.update();
       this.updateTabAttention();
       if (gu.tickExecutionDuration !== undefined) {
         this.metrics?.recordTickExecution(gu.tickExecutionDuration);
@@ -1525,6 +1557,7 @@ export class ClientGameRunner {
         }
       }
       if (message.type === "desync") {
+        void this.returnPoint?.forget();
         if (this.lobby.gameStartInfo === undefined) {
           throw new Error("missing gameStartInfo");
         }
@@ -1601,8 +1634,8 @@ export class ClientGameRunner {
     };
     this.transport.updateCallback(onconnect, onmessage);
     console.log("sending join game");
-    // Rejoin game from the start so we don't miss any turns.
-    void this.transport.rejoinGame(0);
+    // Rejoin game from the first turn we don't have, so we don't miss any.
+    void this.transport.rejoinGame(this.turnsSeen);
   }
 
   // Flash the tab while the player still has to pick a spawn and has switched
@@ -1653,6 +1686,8 @@ export class ClientGameRunner {
     document.removeEventListener("visibilitychange", this.updateHealth);
     this.soloGuard?.stop();
     this.soloGuard = null;
+    this.returnPoint?.stop();
+    this.returnPoint = null;
     this.healthIndicators?.remove();
     this.healthIndicators = null;
     this.health.reset(performance.now());

@@ -322,7 +322,7 @@ export class UserSettingModal extends BaseModal {
       .map(([, v]) => v);
 
     if (values.includes(value) && value !== "Null") {
-      const displayKey = formatKeyForDisplay(key || value);
+      const displayKey = formatKeyForDisplay(value);
       window.dispatchEvent(
         new CustomEvent("show-message", {
           detail: {
@@ -867,10 +867,16 @@ export class UserSettingModal extends BaseModal {
                 label: translateText("user_setting.tab_keybinds"),
               },
             ]),
-        {
-          key: "crowd_control",
-          label: translateText("user_setting.tab_crowd_control"),
-        },
+        // Viewers of a live stream act on online games: nothing to set when
+        // the build only plays solo.
+        ...(isSoloOnlyBuild()
+          ? []
+          : [
+              {
+                key: "crowd_control",
+                label: translateText("user_setting.tab_crowd_control"),
+              },
+            ]),
       ],
     };
   }

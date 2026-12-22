@@ -36,7 +36,7 @@ import {
   type TickTruth,
 } from "../util/RecordGame";
 
-const SPAWN_TURNS = 200; // Config.numSpawnPhaseTurns for a public game
+const SPAWN_TURNS = 300; // Config.numSpawnPhaseTurns for a public game
 
 /** Process with truth capture; tiles are sampled (the map is 1M tiles). */
 async function processWithTruth(

@@ -1235,7 +1235,11 @@ describe("mobile UnitDisplay layout", () => {
       expect(await tick()).toBe(1);
       expect(await tick()).toBe(0);
 
+      // The bar under each icon fills by steps of a twentieth of the price.
+      me.gold = 1100n;
+      expect(await tick()).toBe(0);
       me.gold = 1500n;
+      expect(await tick()).toBe(1);
       expect(await tick()).toBe(0);
       me.gold = 6000n;
       expect(await tick()).toBe(1);

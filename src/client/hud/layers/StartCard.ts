@@ -18,7 +18,7 @@ import {
 } from "../StartPlaces";
 
 /**
- * SovNation: the first screen of a solo game. "Where to start?" in one
+ * SovNation: the first screen of a solo or private game. "Where to start?" in one
  * click: the country the player chose, or three places from roomy to
  * crowded. Clicking the map still works, and the card says so.
  */
