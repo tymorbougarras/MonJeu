@@ -25,7 +25,7 @@ import type { Shown } from "../influence/InfluenceBoard";
 import { effectPixel } from "../utils/EffectPixel";
 import { GLContextLostError } from "../utils/GlUtils";
 import type { ArmyTintState } from "./ArmyTint";
-import { BlastPass, type LiveBlast } from "./BlastPass";
+import { type Blast, BlastPass, type LiveBlast } from "./BlastPass";
 import { ParticlePass } from "./ParticlePass";
 
 /** How much of it a PC is asked for (the map's quality). */
@@ -52,6 +52,8 @@ export interface EffectsHost {
   flash: EffectOutput["flash"];
   scorch: EffectOutput["scorch"];
   wreck: EffectOutput["wreck"];
+  /** Something blew up, or is about to. */
+  struck(blast: Blast): void;
   /** smallID of a tile's owner as the map shows it. */
   ownerAt(x: number, y: number): number;
 }
@@ -84,7 +86,10 @@ export class EffectsPass {
     this.director = new EffectsDirector(
       {
         emit: (p) => this.particles?.emit(p),
-        add: (b) => this.blasts?.add(b),
+        add: (b) => {
+          this.blasts?.add(b);
+          host.struck(b);
+        },
         courseOf: host.courseOf,
         flash: host.flash,
         scorch: host.scorch,

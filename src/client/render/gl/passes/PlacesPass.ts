@@ -26,6 +26,7 @@ import {
   SINKS,
 } from "../places/PlaceMap";
 import {
+  type Claims,
   Ground,
   Held,
   type Land,
@@ -338,6 +339,11 @@ export class PlacesPass {
       }
     }
     if (changed) this.map.update(sites);
+  }
+
+  /** Who holds which ground: for those who look for some that is free. */
+  get claims(): Claims {
+    return this.map.claims;
   }
 
   /** The ground of all that people have built in that rectangle: buildings,

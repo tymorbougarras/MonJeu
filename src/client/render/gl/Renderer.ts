@@ -55,6 +55,7 @@ import { GLUnavailableError, initGL } from "./initGL";
 import type { ArmyTintState } from "./passes/ArmyTint";
 import { ArmyTintPass } from "./passes/ArmyTintPass";
 import { BarPass } from "./passes/BarPass";
+import { BeastsPass } from "./passes/BeastsPass";
 import { BorderComputePass } from "./passes/BorderComputePass";
 import { BorderStampPass } from "./passes/BorderStampPass";
 import { BountyPass } from "./passes/BountyPass";
@@ -104,6 +105,7 @@ import { WonderPass } from "./passes/WonderPass";
 import { WorldEventPass } from "./passes/WorldEventPass";
 import { type MapTitle, WorldTextPass } from "./passes/WorldTextPass";
 import { type Zone, ZonePass } from "./passes/ZonePass";
+import type { Land } from "./places/Plan";
 import { styleMap } from "./places/Styles";
 import type { RenderSettings } from "./RenderSettings";
 import type { SkyInView, Strike } from "./sky/Weather";
@@ -215,6 +217,7 @@ export class GPURenderer {
   private coastalWallPass: CoastalWallPass;
   private gunWatersPass: GunWatersPass;
   private placesPass: PlacesPass;
+  private beastsPass: BeastsPass;
   private bridgePass: BridgePass;
   /** Terrain as it stands: whether a tile is land. */
   private readonly terrain: Uint8Array;
@@ -529,6 +532,13 @@ export class GPURenderer {
     );
     this.gunWatersPass = new GunWatersPass(gl);
     const styleAt = styleMap(mapW, mapH);
+    const land: Land = {
+      ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
+      isLand: (x, y) => this.isLand(x, y),
+      taken: (x, y) => this.railroadPass.railAt(x, y),
+      styleAt,
+      heightAt: (x, y) => this.terrain[y * mapW + x] & MAGNITUDE_MASK,
+    };
     this.placesPass = new PlacesPass(
       gl,
       this.res.tileTex,
@@ -536,14 +546,10 @@ export class GPURenderer {
       this.terrainBytesTex,
       mapW,
       mapH,
-      {
-        ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
-        isLand: (x, y) => this.isLand(x, y),
-        taken: (x, y) => this.railroadPass.railAt(x, y),
-        styleAt,
-        heightAt: (x, y) => this.terrain[y * mapW + x] & MAGNITUDE_MASK,
-      },
+      land,
     );
+    const { claims } = this.placesPass;
+    this.beastsPass = new BeastsPass(gl, mapW, mapH, land, claims);
     this.bridgePass = new BridgePass(
       gl,
       this.paletteTex,
@@ -808,6 +814,7 @@ export class GPURenderer {
       flash: (x, y, r, s, d) => this.pointLightPass.flash(x, y, r, s, d),
       scorch: (x, y, r, q, s) => this.territoryPass.scorch(x, y, r, q, s),
       wreck: (w) => this.unitPass.addWreck(w),
+      struck: (b) => this.beastsPass.struck(b),
       courseOf: (id) => this.unitPass.courseOf(id),
       ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
     });
@@ -1166,6 +1173,11 @@ export class GPURenderer {
       this.effects.tick(units, gameTick);
       this.bridgePass.update(units, gameTick);
       this.tracesPass.tick(gameTick, this.effects.director.stretches);
+      this.beastsPass.tick(
+        gameTick,
+        this.effects.director.stretches,
+        this.tracesPass.torn(),
+      );
       this.countriesPass.tick(
         gameTick,
         this.globeNames.players.values(),
@@ -1275,6 +1287,7 @@ export class GPURenderer {
     this.tracesPass.setLevel(level);
     this.countriesPass.setLevel(level);
     this.placesPass.setLevel(level);
+    this.beastsPass.setLevel(level, prefersReducedMotion());
     this.terrainPass.setLively(level !== "least");
   }
 
@@ -1854,6 +1867,7 @@ export class GPURenderer {
     this.skyPass.hide();
     // At both ends of the change, the sheet melts into the flat map.
     if (pose.sheet < 1) this.renderFlat();
+    else this.beastsPass.hide();
     if (pose.sheet > 0) this.renderGlobe(pose);
   }
 
@@ -1861,10 +1875,17 @@ export class GPURenderer {
     const cam = this.camera.getMatrix();
     const cw = this.canvas.width;
     const ch = this.canvas.height;
-    if (this.altView) this.placesPass.hide();
-    else {
+    if (this.altView) {
+      this.placesPass.hide();
+      this.beastsPass.hide();
+    } else {
       const view = this.camera.getWorldBounds(0, this.effectBounds);
       this.placesPass.prepare(view, this.screenZoom());
+      this.beastsPass.prepare(
+        view,
+        this.screenZoom(),
+        this.nightCompositePass.daylight(this.isLightCompositingActive()),
+      );
     }
     const compositingActive =
       this.isLightCompositingActive() &&
@@ -2109,6 +2130,8 @@ export class GPURenderer {
       this.gunWatersPass.draw(cam, css, css * displayDpr(), this.gameSeconds());
       this.coastalWallPass.draw(cam);
     }
+    // Under the trees, the armies and the names.
+    this.beastsPass.draw(cam);
     this.placesPass.drawStanding(
       cam,
       this.nightCompositePass.daylight(this.isLightCompositingActive()),
@@ -2341,6 +2364,7 @@ export class GPURenderer {
     this.coastalWallPass.dispose();
     this.gunWatersPass.dispose();
     this.placesPass.dispose();
+    this.beastsPass.dispose();
     this.bridgePass.dispose();
     this.armyTintPass.dispose();
     this.globePass?.dispose();
