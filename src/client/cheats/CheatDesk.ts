@@ -19,6 +19,7 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import type { ClientID, GameStartInfo } from "@sovnation/engine-api/Schemas";
 import type { EventBus } from "@sovnation/shared/EventBus";
 import { takeGameSave } from "../GameSave";
 import { ReplaySpeedChangeEvent, StepTurnsEvent } from "../InputHandler";
@@ -49,6 +50,9 @@ export interface CheatPlace {
   view: MapRenderer;
   /** The automatic save this game writes. */
   autosaveID: string;
+  /** What another engine needs to play this game on. */
+  start: GameStartInfo;
+  clientID: ClientID;
 }
 
 export type NoteTone = "good" | "bad" | "info";
@@ -419,6 +423,7 @@ export class CheatDesk {
         paused: this.paused,
         tab: null,
         autosaveID: this.place.autosaveID,
+        eyes: this.eyes.list(),
         ...arrival,
       });
     } catch (err) {

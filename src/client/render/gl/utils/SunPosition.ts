@@ -62,6 +62,14 @@ function wrap(a: number): number {
   );
 }
 
+/** The hour it is in Greenwich for as long as the solo test panel holds the
+ *  sun still, whatever the player's mode; null when it doesn't. */
+let heldHour: number | null = null;
+
+export function holdSun(hour: number | null): void {
+  heldHour = hour;
+}
+
 /**
  * The sun for a mode. `elapsedSeconds` is the time since the game started
  * (drives "cycle", which begins at local morning over Europe).
@@ -71,6 +79,13 @@ export function sunFor(
   now: Date,
   elapsedSeconds: number,
 ): SunState {
+  if (heldHour !== null) {
+    return {
+      mode: "sun",
+      longitude: wrap(-(heldHour - 12) * 15 * DEG),
+      declination: SUMMER_DECLINATION,
+    };
+  }
   switch (mode) {
     case "day":
       return { mode: "off" };

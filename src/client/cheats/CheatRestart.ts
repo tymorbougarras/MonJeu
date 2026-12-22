@@ -26,6 +26,8 @@ export interface CheatArrival {
   tab: string | null;
   /** The automatic save the game goes on writing. */
   autosaveID: string | null;
+  /** What of "see everything" was on (CheatEyes). */
+  eyes?: string[];
 }
 
 /** Also read by the inline script of index.html, which draws the curtain. */

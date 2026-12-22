@@ -60,6 +60,7 @@ import {
   HUD_BUTTON_QUIET,
   hudModalHeader,
 } from "./hud/HudModal";
+import type { CheatGame } from "./hud/layers/CheatPanel";
 import { GameHealthIndicators } from "./hud/layers/GameHealthIndicators";
 import { goldRateTracker } from "./hud/layers/lib/GoldRateTracker";
 import { OnboardingOverlay } from "./hud/layers/OnboardingOverlay";
@@ -682,6 +683,28 @@ export function joinLobby(
   };
 }
 
+/** What the solo test panel needs of a game it can work on, else undefined. */
+function cheatGame(
+  lobby: LobbyConfig,
+  clientID: ClientID | undefined,
+): CheatGame | undefined {
+  const start = lobby.gameStartInfo;
+  if (
+    start?.config.gameType !== GameType.Singleplayer ||
+    clientID === undefined ||
+    lobby.gameRecord !== undefined ||
+    lobby.pcTest === true
+  ) {
+    return undefined;
+  }
+  return {
+    start,
+    clientID,
+    autosaveID: lobby.autosaveID ?? lobby.gameID,
+    arrival: lobby.cheatArrival,
+  };
+}
+
 // Build the WebGL view + its glCanvas. Must run before createRenderer so the
 // controllers can be wired directly to the view.
 function createWebGLView(
@@ -1157,6 +1180,7 @@ async function createClientGame(
       view,
       mapLayerController,
       lobbyConfig.gameStartInfo.visibleAt,
+      cheatGame(lobbyConfig, clientID),
     );
 
     const metrics = new GameMetrics(lobbyConfig.gameID, clientID);
@@ -1313,6 +1337,8 @@ export class ClientGameRunner {
   private hasGoneToPlayer = false;
   private goToMyCountryOnce(): void {
     if (this.hasGoneToPlayer || this.gameView.inSpawnPhase()) return;
+    // The test panel puts the view back where it was (CheatPanel.arrive).
+    if (this.lobby.cheatArrival?.camera) return;
     const me = this.gameView.myPlayer();
     if (!me?.nameLocation() || !this.userSettings.goToPlayer()) return;
     this.hasGoneToPlayer = true;

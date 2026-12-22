@@ -36,7 +36,7 @@ import { AlertFrame } from "./layers/AlertFrame";
 import { AttacksDisplay } from "./layers/AttacksDisplay";
 import { ChatDisplay } from "./layers/ChatDisplay";
 import { ChatModal } from "./layers/ChatModal";
-import { CheatPanel } from "./layers/CheatPanel";
+import { type CheatGame, CheatPanel } from "./layers/CheatPanel";
 import { ControlPanel } from "./layers/ControlPanel";
 import { EmojiTable } from "./layers/EmojiTable";
 import { EventsDisplay } from "./layers/EventsDisplay";
@@ -75,6 +75,7 @@ export function createRenderer(
   view: MapRenderer,
   mapLayerController?: MapLayerController,
   visibleAt?: number,
+  cheatGame?: CheatGame,
 ): GameRenderer {
   const transformHandler = new TransformHandler(game, eventBus, inputEl);
   const ear = new Ear(transformHandler, game);
@@ -204,6 +205,10 @@ export function createRenderer(
   }
   cheatPanel.eventBus = eventBus;
   cheatPanel.game = game;
+  cheatPanel.transformHandler = transformHandler;
+  cheatPanel.uiState = uiState;
+  cheatPanel.view = view;
+  cheatPanel.cheatGame = cheatGame ?? null;
 
   const chatDisplay = document.querySelector("chat-display") as ChatDisplay;
   if (!(chatDisplay instanceof ChatDisplay)) {
