@@ -321,6 +321,18 @@ export interface MemorialVisual {
   fresh: boolean;
 }
 
+/** The ship the player asks about, with what it sank (HullMarksPass). */
+export interface FamousShip {
+  unit: number;
+  unitType: string;
+  /** Ships of war, and troop ships. */
+  sunk: number;
+  boats: number;
+  /** As the map writes it; null for one that has none yet. */
+  name: string | null;
+  mine: boolean;
+}
+
 /** A wonder of the world as the map draws it (Landmarks.ts, WonderPass). */
 export interface WonderVisual {
   /** Number in WONDERS (engine-lib/game/Wonders.ts). */

@@ -1,17 +1,16 @@
 import { EventBus } from "@sovnation/shared/EventBus";
-import {
-  BattleNameController,
-  onTheMap,
-} from "../../../src/client/controllers/BattleNameController";
+import { BattleNameController } from "../../../src/client/controllers/BattleNameController";
 import type { MapTitle } from "../../../src/client/render/gl/passes/WorldTextPass";
 import type { MemorialVisual } from "../../../src/client/render/types";
 import type { Battle } from "../../../src/client/story/BattleWatch";
+import type { BattleMoment } from "../../../src/client/story/Chronicle";
 import type { Chronicler } from "../../../src/client/story/Chronicler";
 import { keepChronicler } from "../../../src/client/story/Recorder";
 import {
   BattleNamedEvent,
   BattleRememberedEvent,
 } from "../../../src/client/story/StoryEvents";
+import { onTheMap } from "../../../src/client/story/Words";
 import type { TransformHandler } from "../../../src/client/TransformHandler";
 import type { GameView } from "../../../src/client/view/GameView";
 
@@ -62,7 +61,7 @@ function scene() {
     );
   const over = (x: number, y: number, isAtSea = false) => {
     stones.push({ x, y, sea: isAtSea });
-    bus.emit(new BattleRememberedEvent(x, y, true));
+    bus.emit(new BattleRememberedEvent({ x, y } as BattleMoment, true));
   };
   return { names, buildings, stones, titles, told, controller, name, over };
 }

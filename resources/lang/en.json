@@ -822,7 +822,8 @@
       "country": "Buildings and country",
       "endings": "Last scene of a game",
       "front": "Fronts",
-      "sea": "At sea"
+      "sea": "At sea",
+      "story": "Story of the game"
     },
     "show": {
       "alert_airborne": "Paradrop",
@@ -901,6 +902,15 @@
       "shot_down": "Shot down",
       "silo_launch": "Silo launch",
       "silo_launch_big": "Big silo launch",
+      "story_battle": "Your battle gets a name",
+      "story_battle_others": "Battle between others",
+      "story_ship": "A ship earns a name",
+      "story_ship_lost": "Famous ship lost",
+      "story_ship_sunk": "Famous ship sunk",
+      "story_stone": "Memorial stone",
+      "story_wonder_lost": "Wonder lost",
+      "story_wonder_pays": "Wonder pays",
+      "story_wonder_won": "Wonder taken",
       "strike": "Cruise missile",
       "submarine_lost": "Submarine lost",
       "surfaces": "Submarine surfaces",
@@ -913,6 +923,7 @@
     "show_ambiences_lead": "A click plays that place alone, wherever the camera is. Click again to stop.",
     "show_endings_lead": "A click plays the last scene with its music, with your country. The game goes on afterwards.",
     "show_lead": "Choose one, then click anywhere on the map: it plays there with its sound, and the game stays as it is.",
+    "show_story_lead": "Click: it plays at once in the middle of the screen. It is made up, nothing of the game changes.",
     "soldiers": "{troops} soldiers",
     "speed_button": "Show the performance",
     "speed_lead": "Pictures per second, and the time the game takes to calculate.",
@@ -1987,6 +1998,9 @@
     "attack_reinforcements_coming": "{troops} troops attack now, {coming} more are marching to this front.",
     "attack_request": "{name} requests you attack {target}",
     "attack_troops_marching": "{troops} troops are marching to this front and will attack as they arrive.",
+    "battle_named": "{battle}: a great battle against {name}.",
+    "battle_over": "{battle} is over. Troops lost: {mine} of yours, {theirs} of theirs.",
+    "battle_over_at_sea": "{battle} is over. Ships lost: {mine} of yours, {theirs} of theirs.",
     "betrayal_debuff_ends": "{time} seconds left until betrayal debuff ends",
     "betrayal_description": "You broke your alliance with {name}, making you a TRAITOR ({malusPercent}% defense debuff for {durationText})",
     "betrayed_you": "{name} broke their alliance with you",
@@ -2082,6 +2096,9 @@
     "sent_emoji_all": "Sent everyone: {emoji}",
     "sent_gold_to_player": "Sent {gold} gold to {name}",
     "sent_troops_to_player": "Sent {troops} troops to {name}",
+    "ship_lost": "{ship} went down: your {unit} had sunk {count, plural, one {# ship} other {# ships}}.",
+    "ship_named": "After {count, plural, one {# ship} other {# ships}} sunk, your {unit} has earned a name: {ship}.",
+    "ship_sunk": "You sank {ship}: this {unit} {of} had sunk {count, plural, one {# ship} other {# ships}}.",
     "ships_freed": "The ice is melting: your ships are free to sail again.",
     "ships_icebound": "{count, plural, one {The ice has caught one of your ships.} other {The ice has caught # of your ships.}} A carrier, a warship or a bomb can open the way before the thaw.",
     "time_to_answer": "{seconds, plural, one {# second} other {# seconds}} to answer",
@@ -2092,7 +2109,12 @@
     "unit_destroyed": "Your {unit} was destroyed",
     "unit_voluntarily_deleted": "Unit voluntarily deleted",
     "wants_to_renew_alliance": "{name} wants to renew your alliance",
-    "warship_driven_back": "Your warship was driven back by a coastal battery: it is under repair and waits for your orders at its port."
+    "warship_driven_back": "Your warship was driven back by a coastal battery: it is under repair and waits for your orders at its port.",
+    "wonder_lost": "Wonder lost: {wonder}.",
+    "wonder_lost_to": "Wonder lost: {wonder}, taken by {name}.",
+    "wonder_pays": "{wonder} pays: your wonders bring you +{gold} gold.",
+    "wonder_won": "Wonder taken: {wonder}. Keep it {time}: +{gold} gold.",
+    "wonder_won_more": "Wonder taken: {wonder}. Only {most} wonders bring gold: this one at least keeps it from the others."
   },
   "featured_stream": {
     "expand": "Expand",
@@ -5051,8 +5073,10 @@
     "ally": "Ally",
     "at_peace": "Peace",
     "at_war": "At war",
+    "boats_sunk": "{count, plural, one {# troop boat sunk} other {# troop boats sunk}}",
     "health": "Health",
     "off": "{unit} out of service for {seconds} s",
+    "sunk": "{count, plural, one {# ship sunk} other {# ships sunk}}",
     "troops": "Troops",
     "you": "Yours"
   },
@@ -5526,6 +5550,27 @@
     "you_won": "You Won!",
     "your_team": "Your team won!",
     "youtube_tutorial": "Need some help?"
+  },
+  "wonder": {
+    "free": "+{gold} gold for whoever keeps it {time}",
+    "name": {
+      "basil": "Saint Basil's Cathedral",
+      "carthage": "Port of Carthage",
+      "chichen": "Chichén Itzá",
+      "christ": "Christ the Redeemer",
+      "colosseum": "Colosseum",
+      "djenne": "Great Mosque of Djenné",
+      "eiffel": "Eiffel Tower",
+      "fuji": "Mount Fuji",
+      "liberty": "Statue of Liberty",
+      "pyramids": "Pyramids of Giza",
+      "sydney": "Sydney Opera House",
+      "taj": "Taj Mahal",
+      "wall": "Great Wall of China"
+    },
+    "nobody": "Nobody holds it",
+    "pays": "+{gold} gold ({most} wonders at most)",
+    "soon": "+{gold} gold in {time}"
   },
   "world_event": {
     "coup": {

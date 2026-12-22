@@ -1,6 +1,8 @@
 import type { GameEvent } from "@sovnation/shared/EventBus";
+import type { OfIconName } from "../components/OfIcon";
+import type { EventParam } from "../hud/layers/EventText";
 import type { Battle } from "./BattleWatch";
-import type { Hero } from "./Chronicle";
+import type { BattleMoment, Hero } from "./Chronicle";
 import type { Place } from "./Places";
 
 /**
@@ -23,8 +25,7 @@ export class BattleNamedEvent implements GameEvent {
 /** A named battle is over: a stone stays where it was fought. */
 export class BattleRememberedEvent implements GameEvent {
   constructor(
-    readonly x: number,
-    readonly y: number,
+    readonly battle: Readonly<BattleMoment>,
     readonly mine: boolean,
   ) {}
 }
@@ -55,5 +56,46 @@ export class FamousShipLostEvent implements GameEvent {
     readonly mine: boolean,
     /** The player sank it. */
     readonly byMe: boolean,
+  ) {}
+}
+
+/** A wonder of the world has another master, or none. */
+export class WonderTakenEvent implements GameEvent {
+  constructor(
+    /** Number in WONDERS. */
+    readonly wonder: number,
+    readonly tile: number,
+    /** Small ids, 0 for nobody. */
+    readonly from: number,
+    readonly to: number,
+  ) {}
+}
+
+/** Its land was kept long enough: a wonder begins to pay its master. */
+export class WonderPaysEvent implements GameEvent {
+  constructor(
+    readonly wonder: number,
+    readonly tile: number,
+    readonly owner: number,
+  ) {}
+}
+
+/** A line of the news for the player (EventsDisplay). */
+export class NewsEvent implements GameEvent {
+  constructor(
+    readonly news: {
+      /** Of the translation. */
+      key: string;
+      params: Record<string, EventParam>;
+      /** The params that stand out. */
+      strong: readonly string[];
+      icon: OfIconName;
+      /** Where a click on it goes. */
+      tile?: number;
+      /** Good to know, no more. */
+      minor?: boolean;
+      /** It says all there is to say about the loss of this unit. */
+      insteadOfLoss?: number;
+    },
   ) {}
 }

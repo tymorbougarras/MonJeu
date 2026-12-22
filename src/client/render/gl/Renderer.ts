@@ -26,6 +26,7 @@ import type {
   DeadUnitFx,
   EliminationFx,
   GhostPreviewData,
+  FamousShip,
   MemorialVisual,
   WonderVisual,
   WorldEventVisual,
@@ -63,6 +64,7 @@ import { FalloutLightPass } from "./passes/FalloutLightPass";
 import { FxPass } from "./passes/fx-pass";
 import { GlobePass, type GlobeScene } from "./passes/GlobePass";
 import { type GunLayer, GunWatersPass } from "./passes/GunWatersPass";
+import { HullMarksPass, placeOf } from "./passes/HullMarksPass";
 import { LightmapPass } from "./passes/LightmapPass";
 import { MapLayerPass } from "./passes/MapLayerPass";
 import { ALTITUDE, type EarthPictures } from "./passes/MapPaint";
@@ -97,6 +99,7 @@ import { type Zone, ZonePass } from "./passes/ZonePass";
 import { styleMap } from "./places/Styles";
 import type { RenderSettings } from "./RenderSettings";
 import type { SkyInView, Strike } from "./sky/Weather";
+import { drawnSize } from "./units/UnitLooks";
 import { AffiliationPalette } from "./utils/Affiliation";
 import {
   EFFECT_PALETTE_BLOCKS,
@@ -218,6 +221,8 @@ export class GPURenderer {
   private crosshairPass: CrosshairPass;
   private railroadPass: RailroadPass;
   private barPass: BarPass;
+  private hullMarksPass: HullMarksPass;
+  private famousShip: FamousShip | null = null;
   private worldTextPass: WorldTextPass;
   private selectionBoxPass: SelectionBoxPass;
   private moveIndicatorPass: MoveIndicatorPass;
@@ -753,6 +758,9 @@ export class GPURenderer {
     );
     this.worldTextPass = new WorldTextPass(gl, this.settings, config);
     this.worldTextPass.setMapWidth(this.mapW);
+    this.hullMarksPass = new HullMarksPass(gl, (id) =>
+      this.unitPass.courseNow(id),
+    );
     this.selectionBoxPass = new SelectionBoxPass(gl);
     this.moveIndicatorPass = new MoveIndicatorPass(gl, this.settings);
     this.nukeTrajectoryPass = new NukeTrajectoryPass(gl, this.settings);
@@ -1338,6 +1346,34 @@ export class GPURenderer {
   /** The stones of the named battles. */
   setMemorials(stones: readonly MemorialVisual[]): void {
     this.placesPass.setMemorials(stones);
+  }
+
+  /** The ship pointed at or selected: its marks, and its name if it has one. */
+  setFamousShip(ship: FamousShip | null): void {
+    this.famousShip = ship;
+    this.hullMarksPass.show(ship);
+  }
+
+  /** The name goes with the ship, under it. */
+  private placeShipName(css: number): void {
+    const ship = this.famousShip;
+    const course = ship?.name ? this.unitPass.courseNow(ship.unit) : undefined;
+    if (ship === null || course === undefined) {
+      this.worldTextPass.setShipName(null);
+      return;
+    }
+    const { x, y, way } = placeOf(course, this.unitPass.along());
+    const { length, width } = drawnSize(ship.unitType, css);
+    const down =
+      (Math.abs(Math.sin(way)) * length + Math.abs(Math.cos(way)) * width) / 2;
+    this.worldTextPass.setShipName({
+      x: x - 0.5,
+      y: y - 0.5,
+      lift: down * css + 13,
+      great: ship.name!,
+      px: 14,
+      color: ship.mine ? [0.98, 0.84, 0.52] : [1, 1, 1],
+    });
   }
 
   showTitle(title: MapTitle): void {
@@ -1974,6 +2010,7 @@ export class GPURenderer {
     // Small-player glow draws after structures so buildings can't hide it.
     this.smallPlayerGlowPass.draw(cam);
     if (pe.bar) this.barPass.draw(cam, zoom, this.unitPass.along());
+    this.hullMarksPass.draw(cam, zoom, this.unitPass.along());
     this.updateSelectionBox();
     this.selectionBoxPass.draw(cam, this.frameTick);
     this.moveIndicatorPass.draw(cam, zoom);
@@ -2002,6 +2039,7 @@ export class GPURenderer {
     // World text (attack-troop labels, popups, ghost cost) draws on top of
     // player names so attack callouts aren't hidden behind a centered name.
     const textBounds = this.camera.getWorldBounds(100, this.textBoundsScratch);
+    this.placeShipName(zoom / displayDpr());
     this.worldTextPass.tick(zoom, textBounds);
     this.worldTextPass.draw(cam, zoom);
 
@@ -2178,6 +2216,7 @@ export class GPURenderer {
     this.nukeTrajectoryPass.dispose();
     this.nukeTelegraphPass.dispose();
     this.barPass.dispose();
+    this.hullMarksPass.dispose();
     disposeGPUResources(this.gl, this.res);
     this.gl.deleteTexture(this.paletteTex);
     this.gl.deleteTexture(this.effectTex);
