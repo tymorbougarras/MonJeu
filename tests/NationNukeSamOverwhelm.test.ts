@@ -406,7 +406,9 @@ describe("NationNukeBehavior - maybeDestroyEnemySam", () => {
       sendNukes(game, nation, {
         nukeFund: () => fund,
         keptFromBombs: () => fund,
+        savesForBomb: () => false,
         spendNukeFund: () => {},
+        spend: () => {},
       });
 
       expect(nation.units(UnitType.AtomBomb)).toHaveLength(0);

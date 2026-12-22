@@ -165,7 +165,7 @@ export class BlastPass {
   ): void {
     if (this.live.length === 0) return;
     const now = this.nowS();
-    this.live = this.live.filter((b) => now - b.born < b.life);
+    this.forget(now);
     const shown = this.live.filter(
       (b) => now >= b.born && LAYER[b.kind] < 0 === low,
     );
@@ -207,7 +207,13 @@ export class BlastPass {
 
   /** Every blast on the map now, to be shown elsewhere too. */
   get burning(): readonly LiveBlast[] {
+    this.forget(this.nowS());
     return this.live;
+  }
+
+  /** Those that are over make room. */
+  private forget(now: number): void {
+    this.live = this.live.filter((b) => now - b.born < b.life);
   }
 
   /** Live blasts (for tests). */

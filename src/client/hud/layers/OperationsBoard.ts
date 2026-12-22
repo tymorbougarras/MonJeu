@@ -583,6 +583,9 @@ export class OperationsBoard extends LitElement implements Controller {
       0,
       Math.ceil((landing.until - this.game.ticks()) / 10),
     );
+    // The boats take a moment to touch land once their time is up.
+    const step =
+      landing.phase === "boats" && seconds === 0 ? "ashore" : landing.phase;
     return html`<button
       type="button"
       class="ops-landing hud-panel"
@@ -598,9 +601,7 @@ export class OperationsBoard extends LitElement implements Controller {
             : translateText("strikes.landing.at", { name })
         }</b
       >
-      <span
-        >${translateText(`strikes.landing.${landing.phase}`, { seconds })}</span
-      >
+      <span>${translateText(`strikes.landing.${step}`, { seconds })}</span>
     </button>`;
   }
 }

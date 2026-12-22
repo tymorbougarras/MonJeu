@@ -136,11 +136,12 @@ export function wants(game: Game, player: Player, type: FleetUnit): boolean {
   ) {
     return false;
   }
-  return (
-    !plan.biggestOnly ||
-    isGreatPower(game, player) ||
-    isAmongBiggest(game, player)
-  );
+  return !plan.biggestOnly || isMajorNation(game, player);
+}
+
+/** A great power, or one of the few biggest nations. */
+export function isMajorNation(game: Game, player: Player): boolean {
+  return isGreatPower(game, player) || isAmongBiggest(game, player);
 }
 
 /** How many nations count as the biggest: the great powers may all be gone by then. */

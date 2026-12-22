@@ -124,6 +124,7 @@ function makeOverlay(
   overlay.eventBus = { on: vi.fn() } as never;
   overlay.transform = {
     screenToWorldCoordinates: () => ({ x: 5, y: 5 }),
+    onGlobe: () => false,
   } as never;
   overlay.init();
   overlay.game = {

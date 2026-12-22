@@ -18,10 +18,11 @@ import {
   type EffectView,
 } from "../effects/EffectsDirector";
 import { FrontKnowledge } from "../effects/FrontKnowledge";
+import type { Stretch } from "../effects/FrontLines";
 import { effectPixel } from "../utils/EffectPixel";
 import { GLContextLostError } from "../utils/GlUtils";
 import type { ArmyTintState } from "./ArmyTint";
-import { BlastPass } from "./BlastPass";
+import { BlastPass, type LiveBlast } from "./BlastPass";
 import { ParticlePass } from "./ParticlePass";
 
 /** How much of it a PC is asked for (the map's quality). */
@@ -58,6 +59,8 @@ export class EffectsPass {
   private allowed = ALLOWED.full;
   private readonly start = performance.now();
   private readonly known: FrontKnowledge;
+  /** Seconds since the renderer started: small numbers, exact on the GPU. */
+  private readonly now = () => (performance.now() - this.start) / 1000;
 
   constructor(
     gl: WebGL2RenderingContext,
@@ -66,12 +69,10 @@ export class EffectsPass {
     host: EffectsHost,
   ) {
     this.known = new FrontKnowledge(host.ownerAt);
-    // Seconds since the renderer started: small numbers, exact on the GPU.
-    const now = () => (performance.now() - this.start) / 1000;
     // A driver that refuses a shader costs the effects, never the game.
     try {
-      this.particles = new ParticlePass(gl, ALLOWED.full.particles, now);
-      this.blasts = new BlastPass(gl, ALLOWED.full.blasts, now);
+      this.particles = new ParticlePass(gl, ALLOWED.full.particles, this.now);
+      this.blasts = new BlastPass(gl, ALLOWED.full.blasts, this.now);
     } catch (e) {
       if (e instanceof GLContextLostError) throw e;
       console.error(e);
@@ -137,6 +138,24 @@ export class EffectsPass {
       this.director.countryFell(e.x, e.y, e.size, e.smallID);
     }
     for (const v of victories) this.director.celebrate(v.smallID);
+  }
+
+  /** What is watched while the map itself isn't drawn (the globe). */
+  watch(view: EffectView, zoom: number): void {
+    this.director.setView(view, zoom);
+  }
+
+  /** The fronts and the explosions under way, for the globe. */
+  seenFromSpace(): {
+    fronts: Iterable<Stretch>;
+    blasts: readonly LiveBlast[];
+    blastNow: number;
+  } {
+    return {
+      fronts: this.director.stretches,
+      blasts: this.blasts?.burning ?? [],
+      blastNow: this.now(),
+    };
   }
 
   /** What lies on the water, under the ships. */

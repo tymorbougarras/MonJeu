@@ -183,6 +183,13 @@ Public Domain
 
 1683 borders approximated from modern provinces.
 
+## Globe
+
+### Heights
+
+`resources/images/globe/altitude.webp`: the world's heights, from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles) on AWS, resampled by `scripts/sovnation/globe_altitude.py`.  
+Made from SRTM and GMTED2010 (U.S. Geological Survey) and ETOPO1 (NOAA), Public Domain (U.S. Government work).
+
 ## FFA Rating
 
 ### OFstats
