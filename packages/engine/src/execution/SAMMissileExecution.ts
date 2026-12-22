@@ -29,12 +29,17 @@ const INTERCEPTED_UNIT_TRANSLATION_KEYS: Partial<Record<UnitType, string>> = {
   [UnitType.MIRVWarhead]: "unit_type.mirv",
   [UnitType.TransportPlane]: "unit_type.transport_plane",
   [UnitType.Bomber]: "unit_type.bomber",
+  [UnitType.EmpMissile]: "unit_type.emp_missile",
 };
 
-/** Planes come down with a word to their owner (see air/SamCover.ts). */
+/**
+ * Planes and EMP missiles come down with a word to their owner (see
+ * air/SamCover.ts and strike/EmpMissileExecution.ts).
+ */
 const SHOT_DOWN_MESSAGES: Partial<Record<UnitType, string>> = {
   [UnitType.TransportPlane]: "events_display.transport_plane_shot_down",
   [UnitType.Bomber]: "events_display.bomber_shot_down",
+  [UnitType.EmpMissile]: "events_display.emp_missile_shot_down",
 };
 
 export class SAMMissileExecution implements Execution {
@@ -74,6 +79,7 @@ export class SAMMissileExecution implements Execution {
       UnitType.MIRVWarhead,
       UnitType.TransportPlane,
       UnitType.Bomber,
+      UnitType.EmpMissile,
     ];
     if (
       !this.target.isActive() ||

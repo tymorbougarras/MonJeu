@@ -7,6 +7,7 @@
  * - beside it, what letting go will do, that share and the troops it makes,
  *   and over a country the troops facing them, in green or red.
  * Both answer the very press of the key, and leave when it is let go.
+ * The army is heard marching all the way (sound/MarchSound.ts).
  *
  * H shows a banner ("the whole army to the borders") and lights my army
  * for a moment, so the order is seen to take effect.
@@ -23,7 +24,9 @@ import {
 } from "../InputHandler";
 import { Platform } from "../Platform";
 import { MapRenderer } from "../render/gl";
-import { chargeHum, landingThud } from "../sound/ChargeHum";
+import { playCue } from "../sound/CuePlayer";
+import type { Ear } from "../sound/Ear";
+import { MarchSound } from "../sound/MarchSound";
 import { SendArmyIntentEvent } from "../Transport";
 import { UIState } from "../UIState";
 import { UserSettings } from "../UserSettings";
@@ -64,7 +67,15 @@ interface Gauge {
 
 const SVG = "http://www.w3.org/2000/svg";
 
+/** An army on the map, for the ear: a crowd, my own. */
+const ARMY = { size: 30, least: 0.7 };
+
 export class ArmyOrdersController implements Controller {
+  private readonly march = new MarchSound();
+  /** The last army let go runs into somebody's line. */
+  private charge = false;
+  /** Where it was let go. */
+  private goal = 0;
   private gauge: Gauge | null = null;
   private holding = false;
   private mouse: { x: number; y: number } | null = null;
@@ -87,6 +98,7 @@ export class ArmyOrdersController implements Controller {
     private readonly eventBus: EventBus,
     private readonly view: MapRenderer,
     private readonly uiState: UIState,
+    private readonly ear: Ear,
   ) {}
 
   init() {
@@ -111,8 +123,25 @@ export class ArmyOrdersController implements Controller {
       this.game.updatesSinceLastTick()?.[GameUpdateType.ArmyPull] ?? [];
     for (const u of pulls) {
       if (u.owner !== myID || myID === 0) continue;
-      if (u.landed.length > 0) landingThud(this.landedShare(u.landed));
-      if (u.sent !== null) this.explain(u.sent);
+      if (u.sent !== null) {
+        this.explain(u.sent);
+        this.charge = u.sent.strike > 0 && !u.sent.boat;
+        this.goal = u.sent.tile;
+        if (u.sent.strike > 0) playCue("order/attack");
+        else if (u.sent.strike === 0) playCue("order/expand");
+      }
+      if (u.landed.length > 0) {
+        this.march.arrive(
+          this.landedShare(u.landed),
+          this.charge,
+          this.ear.at(u.landed[0], ARMY),
+        );
+      } else if (u.done) this.march.stop();
+      else if (!this.holding && u.flow.length > 0) {
+        // Let go, they are heard where they go, for as long as it is in view.
+        const near = this.ear.at(this.goal, ARMY)?.gain ?? 0;
+        this.march.walk(this.toShare, true, near);
+      }
       const h = u.held;
       if (h === null || this.holding) this.orphan = 0;
       else if (++this.orphan > ORPHAN_TICKS) {
@@ -123,7 +152,7 @@ export class ArmyOrdersController implements Controller {
       this.toTroops = h.troops;
       this.toShare = h.total > 0 ? Math.min(1, h.troops / h.total) : 0;
       this.say(h);
-      chargeHum(this.toShare);
+      this.march.walk(this.toShare, u.flow.length > 0);
     }
   }
 
@@ -167,7 +196,7 @@ export class ArmyOrdersController implements Controller {
     queueMicrotask(() => {
       if (this.holding && this.uiState.armyHold !== true) this.end(true);
     });
-    chargeHum(0);
+    this.march.start();
     if (this.raf === null) {
       this.lastFrame = performance.now();
       this.raf = requestAnimationFrame((t) => this.frame(t));
@@ -177,7 +206,8 @@ export class ArmyOrdersController implements Controller {
   private end(cancelled: boolean) {
     if (!this.holding) return;
     this.holding = false;
-    chargeHum(null);
+    // Let go, they march on until they are there (tick).
+    if (cancelled) this.march.stop();
     const g = this.gauge;
     if (g === null) return;
     g.root.classList.remove("sag-on");
@@ -364,7 +394,7 @@ export class ArmyOrdersController implements Controller {
     if (this.bannerTimer !== null) clearTimeout(this.bannerTimer);
     if (this.glowTimer !== null) clearTimeout(this.glowTimer);
     if (this.leaving !== null) clearTimeout(this.leaving);
-    chargeHum(null);
+    this.march.stop();
     this.holding = false;
     this.banner?.remove();
     this.banner = null;

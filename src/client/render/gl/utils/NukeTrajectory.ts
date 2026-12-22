@@ -38,6 +38,8 @@ function clamp(v: number, lo: number, hi: number): number {
  *
  * The curve bows perpendicular to the src→dst line. `directionUp` controls
  * which side (in Y) the arc bows toward (upstream convention: true = -Y).
+ * `arcShare` flattens the flight: this share of the distance high, no least
+ * height.
  */
 export function computeNukeControlPoints(
   srcX: number,
@@ -46,6 +48,7 @@ export function computeNukeControlPoints(
   dstY: number,
   mapH: number,
   directionUp: boolean,
+  arcShare?: number,
 ): {
   p0x: number;
   p0y: number;
@@ -59,7 +62,10 @@ export function computeNukeControlPoints(
   const dx = dstX - srcX;
   const dy = dstY - srcY;
   const dist = Math.sqrt(dx * dx + dy * dy);
-  const maxHeight = Math.max(dist / 3, PARABOLA_MIN_HEIGHT);
+  const maxHeight =
+    arcShare !== undefined
+      ? dist * arcShare
+      : Math.max(dist / 3, PARABOLA_MIN_HEIGHT);
   const hm = directionUp ? -1 : 1;
 
   return {
@@ -366,6 +372,7 @@ export function buildNukeTrajectory(
   mapH: number,
   directionUp: boolean,
   sams: readonly SAMInfo[],
+  arcShare?: number,
 ): NukeTrajectoryData {
   const cpRender = computeNukeControlPoints(
     srcX,
@@ -374,6 +381,7 @@ export function buildNukeTrajectory(
     dstY,
     mapH,
     directionUp,
+    arcShare,
   );
 
   const targetX = Math.round(dstX);

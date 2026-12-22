@@ -15,6 +15,9 @@ import { ArmyFieldSnapshot } from "../execution/ArmyFieldExecution";
 import { AttackExecutionSnapshot } from "../execution/AttackExecution";
 import { BoatRetreatExecutionSnapshot } from "../execution/BoatRetreatExecution";
 import { BorderGarrisonSnapshot } from "../execution/BorderGarrisonExecution";
+import { CheatDirectorSnapshot } from "../execution/cheat/CheatDirectorExecution";
+import { CheatOrderSnapshot } from "../execution/cheat/CheatOrderExecution";
+import { CheatStrikeSnapshot } from "../execution/cheat/CheatStrikeExecution";
 import { CheatExecutionSnapshot } from "../execution/CheatExecution";
 import { CityExecutionSnapshot } from "../execution/CityExecution";
 import { CoastalBatterySnapshot } from "../execution/CoastalBatteryExecution";
@@ -38,6 +41,8 @@ import { NationExecutionSnapshot } from "../execution/NationExecution";
 import { NoOpExecutionSnapshot } from "../execution/NoOpExecution";
 import { NukeExecutionSnapshot } from "../execution/NukeExecution";
 import { PauseExecutionSnapshot } from "../execution/PauseExecution";
+import { PeaceOfferSnapshot } from "../execution/peace/PeaceOfferExecution";
+import { PeaceReplySnapshot } from "../execution/peace/PeaceReplyExecution";
 import { PlayerExecutionSnapshot } from "../execution/PlayerExecution";
 import { PortExecutionSnapshot } from "../execution/PortExecution";
 import { QuickChatExecutionSnapshot } from "../execution/QuickChatExecution";
@@ -51,6 +56,7 @@ import { SpawnExecutionSnapshot } from "../execution/SpawnExecution";
 import { SpawnTimerExecutionSnapshot } from "../execution/SpawnTimerExecution";
 import { AirAssaultSnapshot } from "../execution/strike/AirAssaultExecution";
 import { CoastalStrikeSnapshot } from "../execution/strike/CoastalStrikeExecution";
+import { EmpMissileSnapshot } from "../execution/strike/EmpMissileExecution";
 import { LandingSnapshot } from "../execution/strike/LandingExecution";
 import { SaturationSnapshot } from "../execution/strike/SaturationExecution";
 import { SubmarineSnapshot } from "../execution/SubmarineExecution";
@@ -87,6 +93,7 @@ export const EXECUTION_SNAPSHOT_TYPES = [
   BomberSnapshot,
   BombRunSnapshot,
   CoastalStrikeSnapshot,
+  EmpMissileSnapshot,
   LandingSnapshot,
   AirAssaultSnapshot,
   SaturationSnapshot,
@@ -94,6 +101,9 @@ export const EXECUTION_SNAPSHOT_TYPES = [
   ArmyFieldSnapshot,
   BorderGarrisonSnapshot,
   CheatExecutionSnapshot,
+  CheatDirectorSnapshot,
+  CheatOrderSnapshot,
+  CheatStrikeSnapshot,
   CargoPlaneSnapshot,
   FarmExecutionSnapshot,
   FighterJetSnapshot,
@@ -120,6 +130,8 @@ export const EXECUTION_SNAPSHOT_TYPES = [
   NoOpExecutionSnapshot,
   NukeExecutionSnapshot,
   PauseExecutionSnapshot,
+  PeaceOfferSnapshot,
+  PeaceReplySnapshot,
   PlayerExecutionSnapshot,
   PortExecutionSnapshot,
   QuickChatExecutionSnapshot,

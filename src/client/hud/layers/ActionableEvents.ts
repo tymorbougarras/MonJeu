@@ -5,6 +5,7 @@ import {
   AllianceRequestUpdate,
   BrokeAllianceUpdate,
   GameUpdateType,
+  PeaceUpdate,
 } from "@sovnation/engine-api/game/GameUpdates";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { html, LitElement } from "lit";
@@ -20,6 +21,7 @@ import {
   SendAllianceExtensionIntentEvent,
   SendAllianceRejectIntentEvent,
   SendAllianceRequestIntentEvent,
+  SendPeaceReplyIntentEvent,
 } from "../../Transport";
 import { UIState } from "../../UIState";
 import {
@@ -32,6 +34,7 @@ import { renderDuration, translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
 import { requestTicksLeft, ticksToSeconds } from "../GameTicks";
 import { keepPressKeysFromGame, pressWithoutFocus } from "../HudKeys";
+import { peaceReason } from "../PeaceText";
 import { timeLeftLine } from "../TimeLeftLine";
 import { TINT } from "../Tint";
 
@@ -229,6 +232,7 @@ export class ActionableEvents extends LitElement implements Controller {
       GameUpdateType.AllianceRequestReply,
       this.onAllianceRequestReplyEvent.bind(this),
     ],
+    [GameUpdateType.Peace, this.onPeaceEvent.bind(this)],
     [GameUpdateType.BrokeAlliance, this.onBrokeAllianceEvent.bind(this)],
     [
       GameUpdateType.AllianceExtension,
@@ -397,6 +401,7 @@ export class ActionableEvents extends LitElement implements Controller {
 
       const other = this.game.player(alliance.other) as PlayerView;
 
+      this.eventBus.emit(new PlaySoundEffectEvent("state/alliance-ending"));
       this.addEvent({
         description: translateText("events_display.about_to_expire", {
           name: other.displayName(),
@@ -453,7 +458,7 @@ export class ActionableEvents extends LitElement implements Controller {
     ) as PlayerView;
 
     if (!requestor.isAlliedWith(recipient)) {
-      this.eventBus.emit(new PlaySoundEffectEvent("alliance-suggested"));
+      this.eventBus.emit(new PlaySoundEffectEvent("state/alliance-asked"));
     }
     this.addEvent({
       description: translateText("events_display.request_alliance", {
@@ -470,7 +475,9 @@ export class ActionableEvents extends LitElement implements Controller {
           kind: "accept",
           text: translateText("events_display.accept_alliance"),
           action: () => {
-            this.eventBus.emit(new PlaySoundEffectEvent("alliance-accepted"));
+            this.eventBus.emit(
+              new PlaySoundEffectEvent("state/alliance-signed"),
+            );
             this.eventBus.emit(
               new SendAllianceRequestIntentEvent(recipient, requestor),
             );
@@ -480,7 +487,9 @@ export class ActionableEvents extends LitElement implements Controller {
           kind: "reject",
           text: translateText("events_display.reject_alliance"),
           action: () => {
-            this.eventBus.emit(new PlaySoundEffectEvent("alliance-declined"));
+            this.eventBus.emit(
+              new PlaySoundEffectEvent("state/alliance-refused"),
+            );
             this.eventBus.emit(new SendAllianceRejectIntentEvent(requestor));
           },
         },
@@ -516,6 +525,64 @@ export class ActionableEvents extends LitElement implements Controller {
       this.events = remaining;
       this.requestUpdate();
     }
+  }
+
+  /** SovNation: a country at war with me offers to stop. */
+  private onPeaceEvent(update: PeaceUpdate) {
+    const myPlayer = this.game.myPlayer();
+    if (!myPlayer || update.to !== myPlayer.smallID()) return;
+    if (update.event !== "offer") {
+      // Answered (by the wheel, say) or run out: nothing left to ask.
+      this.events = this.events.filter(
+        (event) =>
+          !isOpen(event) ||
+          event.type !== MessageType.PEACE ||
+          event.requestorID !== update.from,
+      );
+      this.requestUpdate();
+      return;
+    }
+    const other = this.game.playerBySmallID(update.from) as PlayerView;
+    this.eventBus.emit(new PlaySoundEffectEvent("state/peace-asked"));
+    this.addEvent({
+      description:
+        update.reason === undefined
+          ? translateText("events_display.peace_request", {
+              name: other.displayName(),
+            })
+          : translateText("events_display.peace_request_because", {
+              name: other.displayName(),
+              reason: peaceReason(update.reason),
+            }),
+      buttons: [
+        {
+          kind: "focus",
+          text: translateText("events_display.focus"),
+          action: () => this.eventBus.emit(new GoToPlayerEvent(other)),
+          preventClose: true,
+        },
+        {
+          kind: "accept",
+          text: translateText("events_display.accept_peace"),
+          action: () =>
+            this.eventBus.emit(new SendPeaceReplyIntentEvent(other, true)),
+        },
+        {
+          kind: "reject",
+          text: translateText("events_display.reject_peace"),
+          action: () => {
+            this.eventBus.emit(new PlaySoundEffectEvent("state/peace-refused"));
+            this.eventBus.emit(new SendPeaceReplyIntentEvent(other, false));
+          },
+        },
+      ],
+      type: MessageType.PEACE,
+      createdAt: this.game.ticks(),
+      priority: 0,
+      duration: update.until - this.game.ticks(),
+      focusID: update.from,
+      requestorID: update.from,
+    });
   }
 
   onBrokeAllianceEvent(update: BrokeAllianceUpdate) {
@@ -645,7 +712,13 @@ export class ActionableEvents extends LitElement implements Controller {
                           class="${MARK} ${answer ? answer.mark : "text-yellow-400"}"
                         >
                           <of-icon
-                            name=${renewal ? "hourglass" : "alliance"}
+                            name=${
+                              renewal
+                                ? "hourglass"
+                                : event.type === MessageType.PEACE
+                                  ? "peace"
+                                  : "alliance"
+                            }
                             size=${ICON_SIZE}
                           ></of-icon>
                         </span>

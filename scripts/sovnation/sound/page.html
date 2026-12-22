@@ -1,0 +1,643 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Les sons de SovNation</title>
+    <meta
+      name="claude:search"
+      content="Page d'écoute du sound design d'un jeu de stratégie : une minute et demie de partie en son, puis chaque son rangé par famille (musique, alertes, constructions, bombes, événements, boutons), à comparer avec l'ancien. On peut marquer les sons à revoir et copier la liste. Banque de sons, soundboard, avant et après."
+    />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@600&family=Figtree:wght@400;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: light-dark(#fbf7fa, #1a0a12);
+        --ink: light-dark(#2b0a18, #f6e9f0);
+        --soft: light-dark(#6f4557, #c9a4b6);
+        --line: light-dark(#e7d6df, #3d1c2b);
+        --wine: light-dark(#7a1238, #5f0f2d);
+        --mauve: light-dark(#8d3f86, #d492cd);
+        --gold: #e8c987;
+      }
+      :root[data-theme="light"] {
+        color-scheme: light;
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+        min-width: 0;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          16px/1.5 Figtree,
+          system-ui,
+          sans-serif;
+        overflow-x: clip;
+        padding-bottom: 76px;
+      }
+      h1,
+      h2 {
+        font-family: "Josefin Sans", Futura, sans-serif;
+        font-weight: 600;
+        line-height: 1.05;
+        margin: 0;
+        text-wrap: balance;
+      }
+      h1 {
+        font-size: clamp(34px, 6vw, 54px);
+      }
+      h2 {
+        font-size: clamp(26px, 3.6vw, 36px);
+      }
+      p {
+        margin: 0;
+        max-width: 66ch;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        background: none;
+        border: 0;
+        cursor: pointer;
+        min-height: 44px;
+        padding: 0 12px;
+        border-radius: 10px;
+      }
+      :focus-visible {
+        outline: 3px solid var(--mauve);
+        outline-offset: 2px;
+      }
+      .band {
+        padding-block: clamp(28px, 4vw, 56px);
+        padding-inline: max(5vw, 16px);
+      }
+      .in {
+        max-width: 1240px;
+        margin: auto;
+      }
+      #top {
+        background: var(--wine);
+        color: #fff;
+      }
+      #top :focus-visible {
+        outline-color: var(--gold);
+      }
+      #top p {
+        margin-top: 14px;
+        color: #f3dce6;
+      }
+      #play {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        margin: 24px 0 20px;
+        padding: 0 22px;
+        min-height: 54px;
+        background: var(--gold);
+        color: #3a0719;
+        font-weight: 600;
+        border-radius: 999px;
+      }
+      #play svg {
+        width: 18px;
+        height: 18px;
+        fill: currentColor;
+      }
+      #wave {
+        position: relative;
+        display: flex;
+        align-items: center;
+        height: clamp(120px, 19vw, 210px);
+        gap: 1px;
+        cursor: pointer;
+        touch-action: pan-y;
+      }
+      #wave i {
+        flex: 1;
+        background: #d79bb6;
+        border-radius: 1px;
+      }
+      #wave i.on {
+        background: var(--gold);
+      }
+      #chap {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 6px;
+        margin-top: 12px;
+      }
+      #chap button {
+        border: 1px solid #b0597b;
+        border-radius: 999px;
+        font-size: 15px;
+      }
+      #chap button.on {
+        background: #fff;
+        color: #5a0d2a;
+        border-color: #fff;
+      }
+      nav {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: var(--bg);
+        border-bottom: 1px solid var(--line);
+      }
+      nav div {
+        display: flex;
+        overflow-x: auto;
+        padding-inline: max(5vw, 16px);
+        gap: 2px;
+      }
+      nav a {
+        flex: none;
+        color: inherit;
+        text-decoration: none;
+        padding: 13px 12px;
+        font-size: 15px;
+      }
+      nav a:hover {
+        color: var(--mauve);
+      }
+      html {
+        scroll-padding-top: 64px;
+      }
+      section {
+        border-top: 1px solid var(--line);
+      }
+      section:first-of-type {
+        border: 0;
+      }
+      section p.i {
+        margin: 10px 0 22px;
+        color: var(--soft);
+      }
+      .list {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr));
+        column-gap: 40px;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 112px 1fr auto;
+        gap: 2px 14px;
+        align-items: center;
+        padding: 9px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .row b {
+        font-weight: 600;
+        display: block;
+        line-height: 1.3;
+      }
+      .row span {
+        color: var(--soft);
+        font-size: 15px;
+        line-height: 1.35;
+        display: block;
+      }
+      .new {
+        display: flex;
+        align-items: center;
+        gap: 1.5px;
+        height: 48px;
+        padding: 0 8px;
+        background: light-dark(#f1e3ec, #33131f);
+      }
+      .new i {
+        flex: 1;
+        background: var(--mauve);
+        border-radius: 1px;
+      }
+      .new i.on {
+        background: var(--ink);
+      }
+      .new:hover {
+        background: light-dark(#e8d2e0, #451a2b);
+      }
+      .act {
+        display: flex;
+      }
+      .old,
+      .flag {
+        font-size: 14px;
+        padding: 0 9px;
+        color: var(--soft);
+        min-width: 44px;
+      }
+      .old:hover,
+      .flag:hover {
+        color: var(--ink);
+      }
+      .old {
+        text-decoration: underline;
+        text-underline-offset: 4px;
+      }
+      .old.on {
+        color: var(--mauve);
+        font-weight: 600;
+      }
+      .flag svg {
+        width: 19px;
+        height: 19px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.8;
+        vertical-align: middle;
+      }
+      .flag[aria-pressed="true"] {
+        color: var(--mauve);
+      }
+      .flag[aria-pressed="true"] svg {
+        fill: currentColor;
+      }
+      #bar {
+        position: fixed;
+        inset: auto 0 0;
+        z-index: 3;
+        display: flex;
+        gap: 8px 18px;
+        align-items: center;
+        padding: 10px max(5vw, 16px);
+        background: var(--wine);
+        color: #fff;
+      }
+      #bar label {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 15px;
+      }
+      #bar input {
+        width: clamp(80px, 16vw, 170px);
+        height: 44px;
+        accent-color: var(--gold);
+      }
+      #bar output {
+        margin-left: auto;
+        font-size: 15px;
+      }
+      #copy {
+        background: #fff;
+        color: #5a0d2a;
+        font-weight: 600;
+      }
+      #copy[hidden] {
+        display: none;
+      }
+      @media (max-width: 480px) {
+        .row {
+          grid-template-columns: 92px 1fr auto;
+        }
+        .act {
+          flex-direction: column;
+        }
+        .old,
+        .flag {
+          min-height: 34px;
+        }
+        #bar output {
+          font-size: 14px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header id="top" class="band">
+      <div class="in">
+        <h1>Les sons de SovNation</h1>
+        <p>
+          Tout se passe dans la salle des cartes d'un chef d'État, feutrée et
+          sobre. Ce qu'on touche est en bois, en papier ou en verre ; ce que vit
+          le pays est joué par un petit orchestre ; la guerre s'entend d'en
+          haut. Les derniers sons ajoutés viennent en premier.
+        </p>
+        <button id="play" type="button">
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M3 1.5v13l11-6.5z" /></svg
+          ><span>Écouter une partie en 1 min 35</span>
+        </button>
+        <div
+          id="wave"
+          role="slider"
+          tabindex="0"
+          aria-label="Position dans l'extrait"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+        ></div>
+        <div id="chap"></div>
+        <p>
+          C'est un montage aux volumes réels du jeu, pas une partie enregistrée.
+        </p>
+      </div>
+    </header>
+    <nav aria-label="Familles"><div id="nav"></div></nav>
+    <main id="main"></main>
+    <div id="bar">
+      <label for="vol"
+        >Volume
+        <input id="vol" type="range" min="0" max="100" value="100" /></label
+      ><output id="msg">Un drapeau marque un son à revoir</output
+      ><button id="copy" type="button" hidden>Copier la liste</button>
+    </div>
+    <script>
+      {
+        const D = /*DATA*/ null;
+        const $ = (s, e = document) => e.querySelector(s),
+          esc = (t) =>
+            t.replace(
+              /[&<>"]/g,
+              (c) =>
+                ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+            );
+        const bars = (p) =>
+          p.map((v) => `<i style="height:${Math.max(4, v)}%"></i>`).join("");
+        const store = {
+          get() {
+            try {
+              return new Set(
+                JSON.parse(localStorage.getItem("sov-sons") || "[]"),
+              );
+            } catch {
+              return new Set();
+            }
+          },
+          set(s) {
+            try {
+              localStorage.setItem("sov-sons", JSON.stringify([...s]));
+            } catch {}
+          },
+        };
+        const marked = store.get(),
+          all = [];
+        $("#wave").innerHTML = bars(D.demo.p);
+        $("#chap").innerHTML = D.demo.c
+          .map(
+            ([t, n]) =>
+              `<button type="button" data-t="${t}">${esc(n)}</button>`,
+          )
+          .join("");
+        $("#nav").innerHTML = D.fam
+          .map((f, i) => `<a href="#f${i}">${esc(f.n)}</a>`)
+          .join("");
+        $("#main").innerHTML = D.fam
+          .map(
+            (f, i) =>
+              `<section id="f${i}" class="band"><div class="in"><h2>${esc(f.n)}</h2><p class="i">${esc(f.i)}</p><div class="list">${f.s
+                .map((s) => {
+                  const k = all.push({ ...s, b: f.b, c: f.c, fam: f.n }) - 1;
+                  return `<div class="row" data-k="${k}"><button type="button" class="new" aria-label="Écouter : ${esc(s.l)}">${bars(s.p)}</button><div><b>${esc(s.l)}</b>${s.d ? `<span>${esc(s.d)}</span>` : ""}</div><div class="act">${s.o ? `<button type="button" class="old" aria-label="Écouter l'ancien son : ${esc(s.l)}">Avant</button>` : ""}<button type="button" class="flag" aria-pressed="${marked.has(s.f[0])}" aria-label="À revoir : ${esc(s.l)}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 18V3h10l-2.5 3.5L15 10H5"/></svg></button></div></div>`;
+                })
+                .join("")}</div></div></section>`,
+          )
+          .join("");
+        const turn = {},
+          banks = {},
+          decoded = {};
+        let now = null,
+          raf = 0,
+          ctx = null,
+          asked = 0;
+        const vol = () => ($("#vol").value / 100) ** 2;
+        function stop() {
+          asked++;
+          if (!now) return;
+          const n = now;
+          now = null;
+          cancelAnimationFrame(raf);
+          n.halt();
+          n.end();
+        }
+        function run(me, paint) {
+          now = me;
+          const step = () => {
+            if (now !== me) return;
+            paint(...me.at());
+            raf = requestAnimationFrame(step);
+          };
+          step();
+        }
+        function stream(src, gain, paint, end, at = 0) {
+          stop();
+          const a = new Audio(src);
+          a.volume = Math.min(1, gain * vol());
+          const me = {
+            a,
+            end,
+            halt() {
+              a.pause();
+            },
+            level() {
+              a.volume = Math.min(1, gain * vol());
+            },
+            at: () => [a.currentTime, a.duration || 1],
+          };
+          a.addEventListener("ended", () => {
+            if (now === me) stop();
+          });
+          a.addEventListener("error", () => {
+            if (now === me) {
+              $("#msg").textContent = "Ce son ne se charge pas";
+              stop();
+            }
+          });
+          if (at)
+            a.addEventListener(
+              "loadedmetadata",
+              () => {
+                a.currentTime = at;
+              },
+              { once: true },
+            );
+          a.play().catch(() => {});
+          run(me, paint);
+          return me;
+        }
+        async function sample(file, key, gain, paint, end) {
+          stop();
+          const mine = asked;
+          ctx ??= new AudioContext();
+          ctx.resume();
+          try {
+            if (!decoded[key]) {
+              if (!banks[file])
+                $("#msg").textContent = "Chargement de la famille…";
+              const bank = await (banks[file] ??= fetch(file).then((r) => {
+                if (!r.ok) throw r.status;
+                return r.json();
+              }));
+              decoded[key] = await ctx.decodeAudioData(
+                Uint8Array.from(atob(bank[key]), (c) => c.charCodeAt(0)).buffer,
+              );
+              count();
+            }
+          } catch {
+            delete banks[file];
+            $("#msg").textContent = "Ce son ne se charge pas";
+            end();
+            return;
+          }
+          if (mine !== asked) {
+            end();
+            return;
+          }
+          const s = ctx.createBufferSource(),
+            g = ctx.createGain(),
+            t0 = ctx.currentTime;
+          s.buffer = decoded[key];
+          g.gain.value = gain * vol();
+          s.connect(g).connect(ctx.destination);
+          s.start();
+          const me = {
+            end,
+            halt() {
+              s.onended = null;
+              g.gain.setTargetAtTime(0, ctx.currentTime, 0.015);
+              s.stop(ctx.currentTime + 0.08);
+            },
+            level() {
+              g.gain.value = gain * vol();
+            },
+            at: () => [ctx.currentTime - t0, s.buffer.duration],
+          };
+          s.onended = () => {
+            if (now === me) stop();
+          };
+          run(me, paint);
+          return me;
+        }
+        const fill = (box, x) => {
+          const b = box.children,
+            n = Math.ceil(x * b.length);
+          for (let i = 0; i < b.length; i++) b[i].classList.toggle("on", i < n);
+        };
+        const wave = $("#wave");
+        function tour(at = 0) {
+          if (now && now.tour) {
+            now.a.currentTime = at;
+            if (now.a.paused) now.a.play();
+            return;
+          }
+          now && stop();
+          const me = stream(
+            "partie.mp3",
+            1,
+            (t, d) => {
+              fill(wave, t / D.demo.t);
+              wave.setAttribute(
+                "aria-valuenow",
+                Math.round((100 * t) / D.demo.t),
+              );
+              let k = 0;
+              D.demo.c.forEach((c, i) => {
+                if (t >= c[0] - 0.05) k = i;
+              });
+              [...$("#chap").children].forEach((b, i) =>
+                b.classList.toggle("on", i === k),
+              );
+            },
+            () => {
+              fill(wave, 0);
+              $("#play span").textContent = "Écouter une partie en 1 min 35";
+              [...$("#chap").children].forEach((b) => b.classList.remove("on"));
+            },
+            at,
+          );
+          me.tour = true;
+          $("#play span").textContent = "Arrêter";
+        }
+        $("#play").onclick = () => (now && now.tour ? stop() : tour());
+        $("#chap").onclick = (e) => {
+          const b = e.target.closest("button");
+          if (b) tour(+b.dataset.t);
+        };
+        wave.onclick = (e) => {
+          const r = wave.getBoundingClientRect();
+          tour(((e.clientX - r.left) / r.width) * D.demo.t);
+        };
+        wave.onkeydown = (e) => {
+          const d = { ArrowRight: 5, ArrowLeft: -5 }[e.key];
+          if (d) {
+            e.preventDefault();
+            tour(Math.max(0, (now && now.tour ? now.a.currentTime : 0) + d));
+          }
+        };
+        $("#main").onclick = (e) => {
+          const b = e.target.closest("button");
+          if (!b) return;
+          const row = b.closest(".row"),
+            k = +row.dataset.k,
+            s = all[k],
+            g = D.level[s.c] || 1;
+          if (b.className.startsWith("flag")) {
+            const id = s.f[0];
+            marked.has(id) ? marked.delete(id) : marked.add(id);
+            b.setAttribute("aria-pressed", marked.has(id));
+            store.set(marked);
+            count();
+            return;
+          }
+          const old = b.classList.contains("old"),
+            id = k + (old ? "o" : "n");
+          if (now && now.id === id && (old || s.t > 4)) {
+            stop();
+            return;
+          }
+          if (!old) turn[k] = ((turn[k] ?? -1) + 1) % s.f.length;
+          const key = old ? s.o : s.f[turn[k]],
+            paint = old ? () => {} : (t, d) => fill(b, t / d),
+            end = old ? () => b.classList.remove("on") : () => fill(b, 0);
+          const go = s.b
+            ? sample(s.b, key, g, paint, end)
+            : stream(key.split("/").pop() + ".mp3", g, paint, end);
+          if (old) b.classList.add("on");
+          Promise.resolve(go).then((me) => {
+            if (me) me.id = id;
+          });
+        };
+        $("#vol").oninput = () => {
+          if (now) now.level();
+        };
+        function count() {
+          const n = marked.size;
+          $("#copy").hidden = !n;
+          $("#msg").textContent = n
+            ? `${n} son${n > 1 ? "s" : ""} à revoir`
+            : "Un drapeau marque un son à revoir";
+        }
+        $("#copy").onclick = async () => {
+          const t =
+            "Sons à revoir :\n" +
+            all
+              .filter((s) => marked.has(s.f[0]))
+              .map((s) => `- ${s.fam} : ${s.l}`)
+              .join("\n");
+          try {
+            await navigator.clipboard.writeText(t);
+            $("#msg").textContent = "Liste copiée";
+          } catch {
+            const a = document.createElement("textarea");
+            a.value = t;
+            document.body.append(a);
+            a.select();
+            document.execCommand("copy");
+            a.remove();
+            $("#msg").textContent = "Liste copiée";
+          }
+        };
+        count();
+      }
+    </script>
+  </body>
+</html>

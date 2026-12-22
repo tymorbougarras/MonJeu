@@ -1,6 +1,7 @@
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { renderNumber } from "@sovnation/engine-lib/Format";
 import { DEFENSE_POST_LOSS_MULT } from "@sovnation/engine-lib/game/Balance";
+import { EMP_OFF_TICKS, EMP_RANGE } from "@sovnation/engine-lib/game/EmpRules";
 import {
   inArea,
   isResourceType,
@@ -9,9 +10,9 @@ import {
   type ResourceType,
 } from "@sovnation/engine-lib/game/Resources";
 import { BOMBER_RANGE } from "@sovnation/engine-lib/game/StrikeRules";
-import { translateText } from "../Utils";
+import { renderDuration, translateText } from "../Utils";
 import type { GameView, PlayerView } from "../view";
-import { siloWait } from "./Refusal";
+import { siloWait, truceSecondsLeft } from "./Refusal";
 
 /**
  * SovNation: what one more of a unit brings, in a line with its number
@@ -58,6 +59,15 @@ export function buildFact(
         return translateText("build_fact.silo_wait", { seconds: wait });
       }
       return say({ radius: config.nukeMagnitudes(type).outer });
+    }
+    case UnitType.EmpMissile: {
+      const truce = truceSecondsLeft(game);
+      if (truce > 0) {
+        return translateText("build_fact.emp_truce", {
+          time: renderDuration(truce),
+        });
+      }
+      return say({ seconds: EMP_OFF_TICKS / 10, range: EMP_RANGE });
     }
     default:
       return say();

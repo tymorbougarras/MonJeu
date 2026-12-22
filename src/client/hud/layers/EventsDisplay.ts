@@ -9,6 +9,7 @@ import {
   DonateEventUpdate,
   EmojiUpdate,
   GameUpdateType,
+  PeaceUpdate,
   TargetPlayerUpdate,
   UnitIncomingUpdate,
   WorldEventUpdate,
@@ -48,7 +49,7 @@ import {
   hitsFromText,
   type StrikeHits,
 } from "@sovnation/engine-lib/game/StrikeRules";
-import { PlaySoundEffectEvent } from "../../sound/Sounds";
+import { PlaySoundEffectEvent, type SoundEffect } from "../../sound/Sounds";
 import { UIState } from "../../UIState";
 import {
   getMessageTypeClasses,
@@ -58,6 +59,7 @@ import {
 } from "../../Utils";
 import { requestTicksLeft, ticksToSeconds } from "../GameTicks";
 import { keepPressKeysFromGame, pressWithoutFocus } from "../HudKeys";
+import { peaceReason } from "../PeaceText";
 import { timeLeftLine } from "../TimeLeftLine";
 import { TINT } from "../Tint";
 import { EventParam, eventText, EventTextPart } from "./EventText";
@@ -96,6 +98,10 @@ interface GameEvent {
    * request: the tick it was made. The row then lives as long as it does.
    */
   requestedAt?: number;
+  /** Set on a warning of an attack: who comes. A peace with them ends it. */
+  threatFrom?: number;
+  /** Set on the line of my own offer of peace: its answer replaces it. */
+  peaceOffer?: boolean;
   /**
    * The line read out when the event arrived. Kept apart from the
    * description, so a missile line's new count is not read out again when
@@ -182,6 +188,7 @@ const TIER_1_TYPES: ReadonlySet<MessageType> = new Set([
   MessageType.DONATION_RECEIVED,
   MessageType.WORLD_EVENT,
   MessageType.UNDER_ATTACK,
+  MessageType.PEACE,
 ]);
 
 const isImportant = (event: GameEvent): boolean =>
@@ -208,6 +215,20 @@ function sentence(
   const parts = eventText(key, params, strong, emoji);
   return { description: parts.map((part) => part.text).join(""), parts };
 }
+
+/** Messages that say someone is coming for me. */
+const COMING_FOR_ME: ReadonlySet<MessageType> = new Set([
+  MessageType.UNDER_ATTACK,
+  MessageType.NAVAL_INVASION_INBOUND,
+]);
+
+const PEACE_SOUNDS: Partial<Record<PeaceUpdate["event"], SoundEffect>> = {
+  offer: "state/peace-sent",
+  signed: "state/peace-signed",
+  refused: "state/peace-refused",
+  expired: "state/peace-expired",
+  over: "state/peace-over",
+};
 
 // The icon of each message type. A Record, so a new type does not build
 // until it has one.
@@ -236,6 +257,7 @@ const EVENT_ICONS: Record<MessageType, OfIconName> = {
   [MessageType.RENEW_ALLIANCE]: "alliance",
   [MessageType.WORLD_EVENT]: "warning",
   [MessageType.UNDER_ATTACK]: "sword",
+  [MessageType.PEACE]: "peace",
 };
 
 // Good news about gold or troops: important, but not a warning, so it reads
@@ -474,6 +496,7 @@ export class EventsDisplay extends LitElement implements Controller {
       GameUpdateType.AllianceRequestReply,
       this.onAllianceRequestReplyEvent.bind(this),
     ],
+    [GameUpdateType.Peace, this.onPeaceEvent.bind(this)],
     [GameUpdateType.BrokeAlliance, this.onBrokeAllianceEvent.bind(this)],
     [GameUpdateType.TargetPlayer, this.onTargetPlayerEvent.bind(this)],
     [GameUpdateType.Emoji, this.onEmojiMessageEvent.bind(this)],
@@ -949,8 +972,6 @@ export class EventsDisplay extends LitElement implements Controller {
   ): Record<string, string | number> {
     let params = event.params ?? {};
     if (
-      (event.message === "events_display.missile_intercepted" ||
-        event.message === "events_display.unit_destroyed") &&
       typeof params.unit === "string" &&
       params.unit.startsWith("unit_type.")
     ) {
@@ -1061,9 +1082,15 @@ export class EventsDisplay extends LitElement implements Controller {
       highlight: true,
       type: event.messageType,
       unsafeDescription: true,
+      icon: event.message.startsWith("events_display.emp_missile_")
+        ? "emp-missile"
+        : undefined,
       unitView: unitView,
       focusID: event.focusPlayerID,
       focusTile: event.focusTile,
+      threatFrom: COMING_FOR_ME.has(event.messageType)
+        ? event.focusPlayerID
+        : undefined,
     });
   }
 
@@ -1119,7 +1146,7 @@ export class EventsDisplay extends LitElement implements Controller {
       focusID: otherPlayerSmallID,
     });
     if (!sent) {
-      this.eventBus.emit(new PlaySoundEffectEvent("message"));
+      this.eventBus.emit(new PlaySoundEffectEvent("state/message"));
     }
   }
 
@@ -1195,9 +1222,61 @@ export class EventsDisplay extends LitElement implements Controller {
     });
     this.eventBus.emit(
       new PlaySoundEffectEvent(
-        update.accepted ? "alliance-accepted" : "alliance-declined",
+        update.accepted ? "state/alliance-signed" : "state/alliance-refused",
       ),
     );
+  }
+
+  /**
+   * SovNation: what became of an offer of peace. Mine keeps one line, from
+   * the offer to its answer; the ones I get are cards (ActionableEvents).
+   */
+  onPeaceEvent(update: PeaceUpdate) {
+    const me = this.game.myPlayer()?.smallID();
+    if (me !== update.from && me !== update.to) return;
+    const mine = me === update.from;
+    // I know what I answered, and an offer I let pass needs no line.
+    const silent =
+      !mine &&
+      (update.event === "offer" ||
+        update.event === "refused" ||
+        update.event === "expired");
+    if (silent) return;
+    const otherID = mine ? update.to : update.from;
+    const signed = update.event === "signed";
+    this.events = this.events.filter(
+      (event) =>
+        !(event.peaceOffer && event.focusID === otherID) &&
+        !(signed && event.threatFrom === otherID),
+    );
+    const other = this.game.playerBySmallID(otherID) as PlayerView;
+    const reason =
+      update.event === "refused" && update.reason !== undefined
+        ? peaceReason(update.reason)
+        : null;
+    this.addEvent({
+      ...sentence(
+        `events_display.peace_${update.event}${reason === null ? "" : "_because"}`,
+        {
+          name: other.displayName(),
+          // The tick it took to get here is no second lost: "4min".
+          time: renderDuration(
+            Math.ceil(
+              ticksToSeconds(Math.max(0, update.until - this.game.ticks())),
+            ),
+          ),
+          reason: reason ?? "",
+        },
+        ["name", "time"],
+      ),
+      type: MessageType.PEACE,
+      highlight: true,
+      createdAt: this.game.ticks(),
+      focusID: otherID,
+      peaceOffer: update.event === "offer",
+    });
+    const sound = PEACE_SOUNDS[update.event];
+    if (sound) this.eventBus.emit(new PlaySoundEffectEvent(sound));
   }
 
   onBrokeAllianceEvent(update: BrokeAllianceUpdate) {
@@ -1210,7 +1289,7 @@ export class EventsDisplay extends LitElement implements Controller {
     if (betrayed.isDisconnected()) return; // Do not send the message if betraying a disconnected player
 
     if (!betrayed.isTraitor() && traitor === myPlayer) {
-      this.eventBus.emit(new PlaySoundEffectEvent("alliance-broken"));
+      this.eventBus.emit(new PlaySoundEffectEvent("state/betrayed"));
       const malusPercent = Math.round(
         (1 - this.game.config().traitorDefenseDebuff()) * 100,
       );
@@ -1241,7 +1320,6 @@ export class EventsDisplay extends LitElement implements Controller {
         focusID: update.betrayedID,
       });
     } else if (betrayed === myPlayer) {
-      this.eventBus.emit(new PlaySoundEffectEvent("alliance-broken"));
       this.addEvent({
         ...sentence(
           "events_display.betrayed_you",
@@ -1532,9 +1610,11 @@ export class EventsDisplay extends LitElement implements Controller {
         highlight: true,
         type: MessageType.UNDER_ATTACK,
         unsafeDescription: false,
+        threatFrom: attack.attackerID,
         goTo: () => void this.goToAttack(attacker, attack.id),
       });
-      this.eventBus.emit(new PlaySoundEffectEvent("message"));
+      // The serious ones light the edge of the screen and have their alarm.
+      this.eventBus.emit(new PlaySoundEffectEvent("alert/skirmish"));
     }
     this.seenAttacks = current;
   }

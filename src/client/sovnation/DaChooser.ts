@@ -106,6 +106,7 @@ export class SovDaChooser extends LitElement {
               <button
                 type="button"
                 data-da=${da}
+                data-sound="confirm"
                 class="da-panel da-chooser-card ${
                   (savedDa() ?? "") === da ? "is-current" : ""
                 }"

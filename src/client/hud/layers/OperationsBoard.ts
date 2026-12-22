@@ -12,6 +12,7 @@ import type { OfIconName } from "../../components/OfIcon";
 import { Controller } from "../../Controller";
 import { PickOperationEvent, ToggleOperationsEvent } from "../../InputHandler";
 import { Platform } from "../../Platform";
+import { playCue } from "../../sound/CuePlayer";
 import {
   ArmedOrder,
   armedOrder,
@@ -27,6 +28,7 @@ import { renderPercent, showToast, translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
 import { BuildBarChangedEvent, FLEET_KIND_TYPES } from "../BuildCategories";
 import { buyAction, defendCoast, lookAt, OrderContext } from "../MapOrders";
+import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
 import { refusalText } from "../Refusal";
 import {
   BoardOrder,
@@ -107,6 +109,13 @@ export class OperationsBoard extends LitElement implements Controller {
   init() {
     this.eventBus.on(BuildBarChangedEvent, () => this.requestUpdate());
     this.eventBus.on(ToggleOperationsEvent, () => this.toggle());
+    foldForOthers(this.eventBus, "operations", () => {
+      // An order being aimed is not a panel: it stays.
+      if (this.uiState.operationsOpen !== true) return;
+      ghostLeave(this.querySelector(".ops-board"));
+      this.uiState.operationsOpen = false;
+      this.changed();
+    });
     this.eventBus.on(PickOperationEvent, (e) => {
       const order = ORDERS[e.digit - 1];
       if (order !== undefined) this.pick(order);
@@ -178,10 +187,12 @@ export class OperationsBoard extends LitElement implements Controller {
       this.close();
       return;
     }
+    this.eventBus.emit(new PanelOpenedEvent("operations"));
     armOrder(ui, null);
     ui.ghostStructure = null;
     ui.buildCategory = null;
     ui.operationsOpen = true;
+    playCue("ui/open");
     this.askBombPrice(me);
     this.changed();
   }
@@ -189,6 +200,7 @@ export class OperationsBoard extends LitElement implements Controller {
   /** Folds the board and puts down any armed order. */
   private close() {
     ghostLeave(this.querySelector(".ops-board, .ops-aim"));
+    if (this.uiState.operationsOpen === true) playCue("ui/close");
     armOrder(this.uiState, null);
     this.uiState.operationsOpen = false;
     this.changed();
@@ -224,6 +236,7 @@ export class OperationsBoard extends LitElement implements Controller {
       }
     }
     armOrder(this.uiState, order);
+    playCue("order/aim");
     if (order === "fleet") {
       const kind = (this.uiState.fleetOrder ?? DEFAULT_FLEET_ORDER).kind;
       if (this.ships(me, kind) === 0) this.setFleet({ kind: "all" });

@@ -56,6 +56,7 @@ const clientForksTests = [
   "tests/client/TransportTurnstileFallback.test.ts",
   "tests/client/UsernameBareClaim.test.ts",
   "tests/client/UsernameClaimPrefill.test.ts",
+  "tests/client/cheats/CheatRestart.test.ts",
   "tests/client/graphics/layers/WinModal.test.ts",
   "tests/client/poki/PokiSDK.test.ts",
 ];

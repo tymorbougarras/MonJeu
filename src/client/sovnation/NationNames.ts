@@ -114,3 +114,8 @@ export function nationOfFlag(
     own.find((n) => n.name === countryName(flag, "en", "")) ?? own[0] ?? null
   );
 }
+
+/** Whether the Earth has a nation of this English name flying this flag. */
+export function isNation(name: string, flag: string): boolean {
+  return manifest.nations.some((n) => n.name === name && n.flag === flag);
+}

@@ -1,0 +1,1136 @@
+/* SovNation: the right-click wheel (hud/layers/RadialMenu.ts), in the three
+ * art directions, look and motion.
+ *
+ * The script gives: each item its place (--x, --y), its rank (--i) and a
+ * tilt; the wheel its item --size and the --reach of the ring; the angle of
+ * the item aimed at (--needle) and the line back to a click near an edge
+ * (--tie). is-opening, is-leaving, is-picked and is-refused are the moments.
+ * Items move with `translate`, `rotate` and `scale`, never the layout.
+ */
+
+/* ----------------------------------------------------------------- tones */
+
+.sov-wheel {
+  --w-war: #f2352a;
+  --w-peace: #1b9e49;
+  --w-build: #e07a00;
+  --w-sea: #0a84ff;
+  --w-air: #5e5ce6;
+  --w-gold: #b88700;
+  --w-info: #55657f;
+  --w-on: #ffffff;
+}
+:root[data-da="dossier"] .sov-wheel {
+  --w-war: #9b1c24;
+  --w-peace: #3f5f22;
+  --w-build: #8a4b0c;
+  --w-sea: #1f4c66;
+  --w-air: #4d3a6e;
+  --w-gold: #7a5512;
+  --w-info: #5a4426;
+  --w-on: #f8e9d3;
+}
+:root[data-da="crise"] .sov-wheel {
+  --w-war: #ff5a6e;
+  --w-peace: #43dfae;
+  --w-build: #ffb547;
+  --w-sea: #5bb8ff;
+  --w-air: #b79bff;
+  --w-gold: #f2c64e;
+  --w-info: #a9b6c9;
+  --w-on: #0a0e16;
+}
+.sov-wheel [data-tone="war"],
+.sov-wheel[data-aim="war"] {
+  --tone: var(--w-war);
+}
+.sov-wheel [data-tone="peace"],
+.sov-wheel[data-aim="peace"] {
+  --tone: var(--w-peace);
+}
+.sov-wheel [data-tone="build"],
+.sov-wheel[data-aim="build"] {
+  --tone: var(--w-build);
+}
+.sov-wheel [data-tone="sea"],
+.sov-wheel[data-aim="sea"] {
+  --tone: var(--w-sea);
+}
+.sov-wheel [data-tone="air"],
+.sov-wheel[data-aim="air"] {
+  --tone: var(--w-air);
+}
+.sov-wheel [data-tone="gold"],
+.sov-wheel[data-aim="gold"] {
+  --tone: var(--w-gold);
+}
+.sov-wheel [data-tone="info"],
+.sov-wheel[data-aim="info"] {
+  --tone: var(--w-info);
+}
+
+/* ---------------------------------------------------------------- layout */
+
+.radial-menu-container {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* The forces of a lit front, by the cursor: the wheel says it all by itself. */
+.radial-menu-container[style*="block"] ~ .sov-front-odds {
+  visibility: hidden;
+}
+/* On its way out, the map underneath is already in charge. */
+.radial-menu-container:has(> .sov-wheel.is-leaving) {
+  pointer-events: none;
+}
+.sov-wheel {
+  --tone: var(--w-info);
+  --core: 92px;
+  position: absolute;
+  width: 0;
+  height: 0;
+  color: var(--da-ink);
+  font-family: var(--da-font);
+}
+.sov-wheel button {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: var(--da-cursor-pointer, pointer);
+}
+.sov-wheel-item,
+.sov-wheel-centre {
+  position: absolute;
+  left: calc(var(--box) / -2);
+  top: calc(var(--box) / -2);
+  width: var(--box);
+  height: var(--box);
+  -webkit-tap-highlight-color: transparent;
+}
+.sov-wheel-item {
+  --box: var(--size);
+  translate: var(--x) var(--y);
+}
+.sov-wheel-centre {
+  --box: var(--core);
+  z-index: 2;
+}
+.sov-wheel-item:hover {
+  z-index: 3;
+}
+.sov-wheel button.is-off {
+  cursor: var(--da-cursor, default);
+}
+.sov-wheel-face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.sov-wheel-face > * {
+  position: relative;
+}
+/* Every drawing is a stencil, painted in the colour of what it is on. */
+.sov-wheel-icon {
+  width: 27px;
+  height: 27px;
+  flex: none;
+  background: currentcolor;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+}
+.sov-wheel-centre .sov-wheel-icon {
+  width: 32px;
+  height: 32px;
+}
+.sov-wheel-label {
+  max-width: calc(100% - 6px);
+  font-size: 11.5px;
+  line-height: 1.05;
+  font-weight: 700;
+  text-align: center;
+  text-wrap: balance;
+}
+.sov-wheel-centre .sov-wheel-label {
+  font-size: 13px;
+}
+.sov-wheel-note {
+  font-family: var(--da-font-num);
+  font-size: 10.5px;
+  line-height: 1;
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0.74;
+}
+.sov-wheel-note[hidden] {
+  display: none;
+}
+/* Long names of buildings and weapons take two lines. */
+.sov-wheel.is-dense .sov-wheel-icon,
+.sov-wheel[data-level="1"] .sov-wheel-item .sov-wheel-icon {
+  width: 23px;
+  height: 23px;
+}
+.sov-wheel[data-level="1"] .sov-wheel-item .sov-wheel-label {
+  font-size: 10px;
+  letter-spacing: 0;
+}
+.sov-wheel[data-level="1"] {
+  --core: 72px;
+}
+
+/* A padlock on what is still missing something. */
+.sov-wheel-item.is-locked::after {
+  content: "";
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  width: 15px;
+  height: 15px;
+  background: var(--da-sub);
+  -webkit-mask: var(--w-lock) center / contain no-repeat;
+  mask: var(--w-lock) center / contain no-repeat;
+  --w-lock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M208 80h-32V56a48 48 0 0 0-96 0v24H48a16 16 0 0 0-16 16v112a16 16 0 0 0 16 16h160a16 16 0 0 0 16-16V96a16 16 0 0 0-16-16ZM96 56a32 32 0 0 1 64 0v24H96Z'/%3E%3C/svg%3E");
+}
+
+/* What runs out, drawn as an arc around the item. */
+.sov-wheel .has-left::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  z-index: 1;
+  border-radius: var(--round, 50%);
+  background: conic-gradient(
+    var(--tone) calc(var(--left) * 360deg),
+    rgb(var(--da-ink-rgb) / 0.16) 0
+  );
+  -webkit-mask: radial-gradient(
+    closest-side,
+    transparent calc(100% - 4.5px),
+    #000 calc(100% - 4px)
+  );
+  mask: radial-gradient(
+    closest-side,
+    transparent calc(100% - 4.5px),
+    #000 calc(100% - 4px)
+  );
+  pointer-events: none;
+}
+
+/* ------------------------------------------------- dial, needle and tie */
+
+.sov-wheel-dial {
+  position: absolute;
+  left: calc(var(--reach) * -1);
+  top: calc(var(--reach) * -1);
+  width: calc(var(--reach) * 2);
+  height: calc(var(--reach) * 2);
+  pointer-events: none;
+}
+.sov-wheel-dial > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: visible;
+}
+.sov-wheel-dial circle,
+.sov-wheel-dial path {
+  fill: none;
+  stroke: none;
+  vector-effect: non-scaling-stroke;
+}
+.sov-wheel-sweep {
+  display: none;
+}
+.sov-wheel-needle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(var(--reach) - var(--size) / 2);
+  height: 0;
+  transform-origin: 0 50%;
+  rotate: var(--needle, 0deg);
+  opacity: 0;
+  pointer-events: none;
+}
+.sov-wheel.is-aiming .sov-wheel-needle {
+  opacity: 1;
+}
+.sov-wheel-leash {
+  display: none;
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--tie);
+  height: 0;
+  border-top: 2px dashed var(--da-ink);
+  transform-origin: 0 50%;
+  rotate: var(--tie-angle);
+  pointer-events: none;
+}
+.sov-wheel-leash::after {
+  content: "";
+  position: absolute;
+  right: -7px;
+  top: -8px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2.5px solid var(--da-ink);
+  background: var(--da-acc);
+}
+.sov-wheel.is-tied .sov-wheel-leash {
+  display: block;
+}
+
+/* ------------------------------------------------------ head and caption */
+
+.sov-wheel-head,
+.sov-wheel-caption {
+  position: absolute;
+  left: 0;
+  width: max-content;
+  max-width: 280px;
+  translate: -50% 0;
+  box-sizing: border-box;
+  background: var(--da-surface-solid);
+  background-size: var(--da-surface-size);
+  box-shadow: var(--da-surface-shadow);
+  border-radius: var(--da-radius-md);
+}
+.sov-wheel-head {
+  bottom: calc(var(--reach) + 10px);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 14px 6px 8px;
+  pointer-events: none;
+}
+.sov-wheel-flag {
+  width: auto;
+  height: 22px;
+  max-width: 36px;
+  flex: none;
+}
+.sov-wheel-swatch {
+  width: 14px;
+  height: 26px;
+  border-radius: 4px;
+  flex: none;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.25);
+}
+.sov-wheel-who {
+  display: grid;
+  min-width: 0;
+}
+.sov-wheel-who b {
+  font-family: var(--da-font-title);
+  font-weight: var(--da-title-weight);
+  letter-spacing: var(--da-title-tracking);
+  font-size: 15px;
+  line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sov-wheel-who small {
+  font-size: 11.5px;
+  line-height: 1.25;
+  font-weight: 600;
+  color: var(--tone);
+}
+.sov-wheel-caption {
+  top: calc(var(--reach) + 10px);
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  padding: 8px 16px 9px;
+  text-align: center;
+  text-wrap: balance;
+}
+.sov-wheel-caption b {
+  font-size: 13px;
+  line-height: 1.2;
+  font-weight: 700;
+}
+.sov-wheel-caption span {
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--da-sub);
+}
+.sov-wheel-caption.is-refusal span {
+  color: var(--da-bad);
+  font-weight: 600;
+}
+.sov-wheel .sov-wheel-fix {
+  margin-top: 5px;
+  padding: 5px 14px;
+  border-radius: var(--da-radius-ctl);
+  background: var(--da-pri-bg);
+  color: var(--da-pri-ink);
+  box-shadow: var(--da-pri-shadow);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* ================================================================ ATLAS */
+/* One big lens of glass, bubbles that spring out of the middle, and a drop
+   of light that slides along the ring to the one aimed at. */
+
+.sov-wheel-disc {
+  background: radial-gradient(
+    circle,
+    rgb(236 243 252 / 0.9) 0 34%,
+    rgb(226 236 249 / 0.74) 66%,
+    rgb(240 246 253 / 0.86) 96%
+  );
+  -webkit-backdrop-filter: var(--da-hud-fx);
+  backdrop-filter: var(--da-hud-fx);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.7),
+    inset 0 2px 1px rgb(255 255 255 / 0.95),
+    inset 0 -10px 26px rgb(120 160 220 / 0.22),
+    0 18px 44px rgb(0 25 70 / 0.3);
+}
+.sov-wheel-face {
+  border-radius: 50%;
+  background: radial-gradient(
+    120% 120% at 32% 8%,
+    #fff,
+    rgb(255 255 255 / 0.92) 46%,
+    rgb(231 240 252 / 0.92)
+  );
+  box-shadow:
+    inset 0 1.5px 0 #fff,
+    inset 0 -6px 12px rgb(120 160 220 / 0.18),
+    0 5px 14px rgb(0 25 70 / 0.2);
+  transition:
+    color 160ms linear,
+    box-shadow 220ms linear;
+}
+/* The colour wells up from the side of the middle. */
+.sov-wheel-face::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--tone) 72%, #fff),
+    var(--tone)
+  );
+  translate: calc(var(--x, 0px) * -0.75) calc(var(--y, 0px) * -0.75);
+  opacity: 0;
+  transition:
+    translate 260ms var(--da-ease),
+    opacity 120ms linear;
+}
+.sov-wheel-item,
+.sov-wheel-centre {
+  transition: scale 340ms var(--da-spring);
+}
+.sov-wheel-icon {
+  color: var(--tone);
+  transition: color 120ms linear;
+}
+.sov-wheel button:not(.is-off):hover .sov-wheel-face::before,
+.sov-wheel-centre:not(.is-off) .sov-wheel-face::before {
+  translate: 0 0;
+  opacity: 1;
+}
+.sov-wheel button:not(.is-off):hover .sov-wheel-face,
+.sov-wheel-centre:not(.is-off) .sov-wheel-face {
+  color: var(--w-on);
+}
+.sov-wheel button:not(.is-off):hover .sov-wheel-icon,
+.sov-wheel-centre:not(.is-off) .sov-wheel-icon {
+  color: var(--w-on);
+}
+.sov-wheel button:not(.is-off):hover {
+  scale: 1.12;
+}
+.sov-wheel button:not(.is-off):active {
+  scale: 0.96;
+  transition-duration: 90ms;
+}
+.sov-wheel button.is-off .sov-wheel-face {
+  background: rgb(244 248 253 / 0.72);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9);
+  color: var(--da-sub);
+}
+.sov-wheel button.is-off .sov-wheel-icon {
+  color: color-mix(in srgb, var(--tone) 30%, #9aa7ba);
+}
+.sov-wheel .is-urgent .sov-wheel-face {
+  box-shadow:
+    inset 0 1.5px 0 #fff,
+    0 0 0 3px var(--tone),
+    0 6px 18px color-mix(in srgb, var(--tone) 50%, transparent);
+  animation: sov-wheel-call 1.1s ease-in-out infinite alternate;
+}
+.sov-wheel-needle::after {
+  content: "";
+  position: absolute;
+  right: calc(var(--size) * -0.62);
+  top: calc(var(--size) * -0.62);
+  width: calc(var(--size) * 1.24);
+  height: calc(var(--size) * 1.24);
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--tone) 42%, transparent),
+    transparent
+  );
+}
+.sov-wheel-needle {
+  transition:
+    rotate 380ms var(--da-spring),
+    opacity 160ms linear;
+}
+.sov-wheel-head {
+  border-radius: 999px;
+}
+.sov-wheel-flag {
+  border-radius: 5px;
+}
+
+@keyframes sov-wheel-call {
+  to {
+    scale: 1.06;
+  }
+}
+@keyframes sov-wheel-bubble {
+  0% {
+    translate: 0 0;
+    scale: 0.2;
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+}
+@keyframes sov-wheel-core {
+  0% {
+    scale: 0.3;
+    opacity: 0;
+  }
+}
+@keyframes sov-wheel-lens {
+  0% {
+    scale: 0.34;
+    opacity: 0;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+@keyframes sov-wheel-line {
+  0% {
+    opacity: 0;
+    transform: translateY(var(--from));
+  }
+}
+@keyframes sov-wheel-no {
+  20%,
+  60% {
+    transform: translateX(-5px);
+  }
+  40%,
+  80% {
+    transform: translateX(5px);
+  }
+}
+@keyframes sov-wheel-yes {
+  40% {
+    scale: 1.24;
+  }
+}
+
+/* Only from the first frame to the last: hover takes over after. */
+.sov-wheel-item {
+  animation: sov-wheel-bubble 440ms var(--da-spring) backwards;
+  animation-delay: calc(var(--i) * 16ms);
+}
+.sov-wheel.is-opening .sov-wheel-centre {
+  animation: sov-wheel-core 380ms var(--da-spring) backwards;
+}
+.sov-wheel.is-opening .sov-wheel-dial {
+  animation: sov-wheel-lens 440ms var(--da-spring) backwards;
+}
+.sov-wheel.is-opening .sov-wheel-head {
+  --from: 14px;
+  animation: sov-wheel-line 300ms 90ms var(--da-ease) backwards;
+}
+.sov-wheel.is-opening .sov-wheel-caption {
+  --from: -14px;
+  animation: sov-wheel-line 300ms 130ms var(--da-ease) backwards;
+}
+.sov-wheel button.is-refused .sov-wheel-face {
+  animation: sov-wheel-no 300ms linear;
+}
+.sov-wheel button.is-taken {
+  animation: sov-wheel-yes 260ms var(--da-ease);
+}
+
+/* Leaving: everything falls back to the middle, but the one picked. */
+.sov-wheel.is-leaving .sov-wheel-item:not(.is-picked) {
+  translate: calc(var(--x) * 0.25) calc(var(--y) * 0.25);
+  scale: 0.4;
+  opacity: 0;
+  transition:
+    translate 170ms var(--da-ease),
+    scale 170ms var(--da-ease),
+    opacity 120ms linear;
+}
+.sov-wheel.is-leaving .sov-wheel-dial {
+  scale: 0.5;
+  opacity: 0;
+  transition:
+    scale 180ms var(--da-ease),
+    opacity 140ms linear;
+}
+.sov-wheel.is-leaving .sov-wheel-centre:not(.is-picked) {
+  scale: 0.4;
+  opacity: 0;
+  transition:
+    scale 170ms var(--da-ease),
+    opacity 120ms linear;
+}
+.sov-wheel.is-leaving .is-picked {
+  scale: 1.4;
+  opacity: 0;
+  transition:
+    scale 190ms var(--da-ease),
+    opacity 190ms ease-in;
+}
+.sov-wheel.is-leaving .sov-wheel-head,
+.sov-wheel.is-leaving .sov-wheel-caption,
+.sov-wheel.is-leaving .sov-wheel-leash {
+  opacity: 0;
+  transition: opacity 110ms linear;
+}
+
+/* ============================================================== DOSSIER */
+/* An old chart's compass on a parchment disc, paper labels dealt around a
+   wax seal, and a red thread pulled to the one aimed at. */
+
+:root[data-da="dossier"] .sov-wheel-disc {
+  background: var(--da-surface);
+  background-size: var(--da-surface-size);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow:
+    inset 0 0 0 1px rgb(90 55 15 / 0.5),
+    inset 0 0 38px rgb(110 64 14 / 0.5),
+    0 10px 26px rgb(35 18 0 / 0.5);
+}
+:root[data-da="dossier"] .sov-wheel-dial .is-rim {
+  stroke: rgb(70 42 12 / 0.6);
+  stroke-width: 1.4px;
+}
+:root[data-da="dossier"] .sov-wheel-dial .is-ticks {
+  stroke: rgb(70 42 12 / 0.55);
+  stroke-width: 6px;
+  stroke-dasharray: 0.5 4.5;
+}
+:root[data-da="dossier"] .sov-wheel-dial .is-marks {
+  stroke: rgb(70 42 12 / 0.75);
+  stroke-width: 11px;
+  stroke-dasharray: 1 44;
+  stroke-dashoffset: 0.5;
+}
+:root[data-da="dossier"] .sov-wheel-dial .is-orbit {
+  stroke: rgb(70 42 12 / 0.4);
+  stroke-width: 1px;
+  stroke-dasharray: 2 2.5;
+}
+:root[data-da="dossier"] .sov-wheel-face {
+  border-radius: 3px;
+  background: var(--da-card);
+  background-size: var(--da-card-size);
+  box-shadow:
+    inset 0 0 0 1.4px rgb(70 42 12 / 0.75),
+    inset 0 0 0 4px #ecdcb4,
+    inset 0 0 0 4.9px rgb(70 42 12 / 0.35),
+    0 3px 7px rgb(35 18 0 / 0.42);
+}
+:root[data-da="dossier"] .sov-wheel-item {
+  rotate: var(--tilt);
+  transition:
+    scale 200ms var(--da-spring),
+    rotate 200ms var(--da-spring);
+}
+:root[data-da="dossier"] .sov-wheel-label {
+  font-family: var(--da-font-label);
+  font-size: 11px;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+}
+:root[data-da="dossier"] .sov-wheel-centre .sov-wheel-label {
+  font-size: 12px;
+}
+:root[data-da="dossier"]
+  .sov-wheel[data-level="1"]
+  .sov-wheel-item
+  .sov-wheel-label {
+  font-size: 10px;
+  line-height: 0.95;
+}
+:root[data-da="dossier"] .sov-wheel-item .sov-wheel-face::before {
+  display: none;
+}
+:root[data-da="dossier"] .sov-wheel-item:not(.is-off):hover {
+  scale: 1.13;
+  rotate: 0deg;
+}
+:root[data-da="dossier"] .sov-wheel-item:not(.is-off):hover .sov-wheel-face {
+  color: var(--tone);
+  box-shadow:
+    inset 0 0 0 1.4px var(--tone),
+    inset 0 0 0 4px #f6e9c8,
+    inset 0 0 0 5.4px var(--tone),
+    0 9px 16px rgb(35 18 0 / 0.5);
+}
+:root[data-da="dossier"] .sov-wheel-item:not(.is-off):hover .sov-wheel-icon {
+  color: var(--tone);
+}
+/* The pin that holds the label once the thread reaches it. */
+:root[data-da="dossier"] .sov-wheel-item:not(.is-off):not(.is-locked)::after {
+  content: "";
+  position: absolute;
+  left: calc(50% - 5px);
+  top: -5px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #f0a7a0, #b32230 45%, #6d1426);
+  box-shadow: 0 3px 4px rgb(35 18 0 / 0.5);
+  scale: 0;
+  transition: scale 160ms 40ms var(--da-spring);
+}
+:root[data-da="dossier"] .sov-wheel-item:not(.is-off):hover::after {
+  scale: 1;
+}
+/* The seal: wax never sets in a perfect circle. */
+:root[data-da="dossier"] .sov-wheel-centre .sov-wheel-face {
+  border-radius: 47% 53% 51% 49% / 52% 47% 53% 48%;
+  background: radial-gradient(
+    circle at 36% 28%,
+    color-mix(in srgb, var(--tone) 70%, #fff),
+    var(--tone) 58%,
+    color-mix(in srgb, var(--tone) 70%, #000)
+  );
+  box-shadow:
+    inset 0 0 0 5px color-mix(in srgb, var(--tone) 82%, #000),
+    inset 0 0 0 7px color-mix(in srgb, var(--tone) 70%, #fff),
+    inset 0 4px 10px rgb(255 240 220 / 0.3),
+    0 5px 12px rgb(35 18 0 / 0.5);
+  color: var(--w-on);
+}
+:root[data-da="dossier"] .sov-wheel-centre .sov-wheel-face::before {
+  display: none;
+}
+:root[data-da="dossier"] .sov-wheel-centre .sov-wheel-icon {
+  color: var(--w-on);
+}
+:root[data-da="dossier"] .sov-wheel-centre:not(.is-off):hover {
+  scale: 1.07;
+  rotate: -3deg;
+}
+:root[data-da="dossier"] .sov-wheel-centre {
+  transition:
+    scale 200ms var(--da-spring),
+    rotate 200ms var(--da-spring);
+}
+:root[data-da="dossier"] .sov-wheel-centre.is-off {
+  --tone: #8d7a5c;
+}
+:root[data-da="dossier"] .sov-wheel-centre.is-off.has-left {
+  --tone: var(--w-peace);
+}
+:root[data-da="dossier"] .sov-wheel-item.is-off .sov-wheel-face {
+  background: linear-gradient(170deg, #dcc894, #cfb67c);
+  box-shadow: inset 0 0 0 1.2px rgb(70 42 12 / 0.4);
+  color: rgb(70 45 16 / 0.72);
+}
+:root[data-da="dossier"] .sov-wheel-item.is-off .sov-wheel-icon {
+  color: rgb(70 45 16 / 0.5);
+}
+:root[data-da="dossier"] .sov-wheel .is-urgent .sov-wheel-face {
+  box-shadow:
+    inset 0 0 0 2.4px var(--tone),
+    0 4px 9px rgb(35 18 0 / 0.45);
+}
+/* The red thread. */
+:root[data-da="dossier"] .sov-wheel-needle {
+  height: 2.4px;
+  top: -1.2px;
+  background: repeating-linear-gradient(115deg, #b32230 0 3px, #7a1420 3px 5px);
+  box-shadow: 0 2px 2px rgb(35 18 0 / 0.35);
+  transition:
+    rotate 260ms var(--da-spring),
+    opacity 120ms linear;
+}
+:root[data-da="dossier"] .sov-wheel-needle::after {
+  display: none;
+}
+:root[data-da="dossier"] .sov-wheel-head,
+:root[data-da="dossier"] .sov-wheel-caption {
+  background: var(--da-card);
+  background-size: var(--da-card-size);
+  border-radius: 4px;
+}
+:root[data-da="dossier"] .sov-wheel-head {
+  rotate: -0.8deg;
+}
+:root[data-da="dossier"] .sov-wheel-caption span {
+  font-family: var(--da-font-note);
+}
+:root[data-da="dossier"] .sov-wheel-flag {
+  border-radius: 1px;
+  box-shadow: 0 0 0 1px rgb(70 42 12 / 0.5);
+}
+
+@keyframes sov-wheel-deal {
+  0% {
+    translate: 0 0;
+    rotate: -38deg;
+    scale: 0.7;
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  80% {
+    rotate: calc(var(--tilt) * -1.6);
+  }
+}
+@keyframes sov-wheel-seal {
+  0% {
+    scale: 2.1;
+    rotate: -16deg;
+    opacity: 0;
+  }
+  55% {
+    scale: 0.93;
+    opacity: 1;
+  }
+}
+@keyframes sov-wheel-unroll {
+  0% {
+    rotate: -46deg;
+    scale: 0.72;
+    opacity: 0;
+  }
+}
+:root[data-da="dossier"] .sov-wheel-item {
+  animation: sov-wheel-deal 340ms var(--da-ease) backwards;
+  animation-delay: calc(70ms + var(--i) * 24ms);
+}
+:root[data-da="dossier"] .sov-wheel.is-opening .sov-wheel-centre {
+  animation: sov-wheel-seal 300ms var(--da-ease) backwards;
+}
+:root[data-da="dossier"] .sov-wheel.is-opening .sov-wheel-dial {
+  animation: sov-wheel-unroll 420ms var(--da-ease) backwards;
+}
+/* The one picked is stamped flat before it goes. */
+:root[data-da="dossier"] .sov-wheel.is-leaving .is-picked {
+  scale: 0.9;
+  rotate: -5deg;
+  opacity: 0;
+  transition:
+    scale 90ms ease-in,
+    rotate 90ms ease-in,
+    opacity 190ms ease-in 40ms;
+}
+:root[data-da="dossier"] .sov-wheel.is-leaving .sov-wheel-item:not(.is-picked) {
+  translate: calc(var(--x) * 1.12) calc(var(--y) * 1.12);
+  rotate: calc(var(--tilt) * 6);
+  scale: 0.92;
+}
+
+/* ================================================================ CRISE */
+/* A targeting screen: a reticle that locks on the spot, smoked keys that
+   light up in turn, one sweep of the radar, a beam to the key aimed at. */
+
+:root[data-da="crise"] .sov-wheel {
+  --round: 50%;
+}
+:root[data-da="crise"] .sov-wheel-disc {
+  background: radial-gradient(
+    circle,
+    rgb(8 12 19 / 0.9) 0 40%,
+    rgb(9 13 20 / 0.72) 78%,
+    rgb(9 13 20 / 0.5)
+  );
+  -webkit-backdrop-filter: var(--da-hud-fx);
+  backdrop-filter: var(--da-hud-fx);
+  box-shadow: 0 0 42px rgb(0 0 0 / 0.5);
+}
+:root[data-da="crise"] .sov-wheel-dial .is-rim {
+  stroke: rgb(255 181 71 / 0.75);
+  stroke-width: 1.2px;
+}
+:root[data-da="crise"] .sov-wheel-dial .is-ticks {
+  stroke: rgb(170 210 255 / 0.4);
+  stroke-width: 5px;
+  stroke-dasharray: 0.35 2.65;
+}
+:root[data-da="crise"] .sov-wheel-dial .is-marks {
+  stroke: var(--da-acc);
+  stroke-width: 9px;
+  stroke-dasharray: 0.9 89.1;
+  stroke-dashoffset: 0.45;
+}
+:root[data-da="crise"] .sov-wheel-dial .is-orbit {
+  stroke: rgb(170 210 255 / 0.3);
+  stroke-width: 1px;
+  stroke-dasharray: 14 6 3 7;
+  animation: sov-wheel-orbit 24s linear infinite;
+}
+:root[data-da="crise"] .sov-wheel-dial .is-cross {
+  stroke: rgb(255 181 71 / 0.6);
+  stroke-width: 1px;
+}
+:root[data-da="crise"] .sov-wheel-sweep {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0 78%,
+    rgb(255 181 71 / 0.34) 99.6%,
+    transparent 0
+  );
+  opacity: 0;
+}
+:root[data-da="crise"] .sov-wheel.is-opening .sov-wheel-sweep {
+  display: block;
+  animation: sov-wheel-radar 760ms linear;
+}
+:root[data-da="crise"] .sov-wheel-face {
+  border-radius: 8px;
+  background: linear-gradient(180deg, #172030, #0c1119);
+  box-shadow: inset 0 0 0 1px rgb(170 210 255 / 0.2);
+  transition: box-shadow 90ms linear;
+}
+:root[data-da="crise"] .sov-wheel-item .sov-wheel-face {
+  /* A line of the item's colour along the top, like a lit key. */
+  background:
+    linear-gradient(var(--tone), var(--tone)) 50% 0 / 34% 2px no-repeat,
+    linear-gradient(180deg, #172030, #0c1119);
+}
+:root[data-da="crise"] .sov-wheel-face::before {
+  display: none;
+}
+:root[data-da="crise"] .sov-wheel-label {
+  font-family: var(--da-font-label);
+  font-size: 9.6px;
+  letter-spacing: 0;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+:root[data-da="crise"] .sov-wheel-centre .sov-wheel-label {
+  font-size: 11px;
+}
+:root[data-da="crise"]
+  .sov-wheel[data-level="1"]
+  .sov-wheel-item
+  .sov-wheel-label {
+  font-size: 9px;
+}
+:root[data-da="crise"] .sov-wheel-item,
+:root[data-da="crise"] .sov-wheel-centre {
+  transition: scale 120ms var(--da-ease);
+}
+:root[data-da="crise"] .sov-wheel button:not(.is-off):hover {
+  scale: 1.06;
+}
+/* Corner brackets close on the key aimed at. */
+:root[data-da="crise"] .sov-wheel-item:not(.is-locked)::after,
+:root[data-da="crise"] .sov-wheel-centre::after {
+  content: "";
+  position: absolute;
+  inset: -12px;
+  opacity: 0;
+  background:
+    linear-gradient(var(--tone), var(--tone)) 0 0 / 12px 2px,
+    linear-gradient(var(--tone), var(--tone)) 0 0 / 2px 12px,
+    linear-gradient(var(--tone), var(--tone)) 100% 0 / 12px 2px,
+    linear-gradient(var(--tone), var(--tone)) 100% 0 / 2px 12px,
+    linear-gradient(var(--tone), var(--tone)) 0 100% / 12px 2px,
+    linear-gradient(var(--tone), var(--tone)) 0 100% / 2px 12px,
+    linear-gradient(var(--tone), var(--tone)) 100% 100% / 12px 2px,
+    linear-gradient(var(--tone), var(--tone)) 100% 100% / 2px 12px;
+  background-repeat: no-repeat;
+  pointer-events: none;
+  transition:
+    inset 140ms var(--da-ease),
+    opacity 90ms linear;
+}
+:root[data-da="crise"] .sov-wheel-item:not(.is-off):hover::after,
+:root[data-da="crise"] .sov-wheel-centre:not(.is-off):hover::after {
+  inset: -4px;
+  opacity: 1;
+}
+:root[data-da="crise"] .sov-wheel button:not(.is-off):hover .sov-wheel-face {
+  color: #fff;
+  box-shadow:
+    inset 0 0 0 1px var(--tone),
+    inset 0 0 22px color-mix(in srgb, var(--tone) 34%, transparent),
+    0 0 18px color-mix(in srgb, var(--tone) 30%, transparent);
+}
+:root[data-da="crise"] .sov-wheel button:not(.is-off):hover .sov-wheel-icon {
+  color: var(--tone);
+}
+:root[data-da="crise"] .sov-wheel-centre .sov-wheel-face,
+:root[data-da="crise"] .sov-wheel-centre:not(.is-off):hover .sov-wheel-face {
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--tone) 34%, #0c1119),
+    #0c1119 72%
+  );
+  box-shadow:
+    inset 0 0 0 2px var(--tone),
+    inset 0 0 0 6px #0c1119,
+    inset 0 0 0 7px color-mix(in srgb, var(--tone) 45%, transparent),
+    0 0 22px color-mix(in srgb, var(--tone) 34%, transparent);
+  color: #fff;
+}
+:root[data-da="crise"] .sov-wheel-centre:not(.is-off) .sov-wheel-icon {
+  color: var(--tone);
+}
+:root[data-da="crise"] .sov-wheel button.is-off .sov-wheel-face {
+  color: var(--da-sub);
+  background: rgb(14 19 28 / 0.88);
+  box-shadow: inset 0 0 0 1px rgb(170 210 255 / 0.12);
+}
+:root[data-da="crise"] .sov-wheel button.is-off .sov-wheel-icon {
+  color: rgb(142 157 178 / 0.6);
+}
+:root[data-da="crise"] .sov-wheel .is-urgent .sov-wheel-face {
+  box-shadow:
+    inset 0 0 0 2px var(--tone),
+    0 0 20px color-mix(in srgb, var(--tone) 45%, transparent);
+  animation: sov-wheel-blink 620ms steps(2, jump-none) infinite alternate;
+}
+:root[data-da="crise"] .sov-wheel-needle {
+  height: 2px;
+  top: -1px;
+  background: linear-gradient(90deg, transparent 38%, var(--tone));
+  box-shadow: 0 0 10px var(--tone);
+  transition:
+    rotate 150ms var(--da-ease),
+    opacity 60ms linear;
+}
+:root[data-da="crise"] .sov-wheel-needle::after {
+  display: none;
+}
+:root[data-da="crise"] .sov-wheel-head,
+:root[data-da="crise"] .sov-wheel-caption {
+  border-radius: 6px;
+  background: var(--da-brackets), linear-gradient(180deg, #111723, #0a0e16);
+}
+:root[data-da="crise"] .sov-wheel-who small,
+:root[data-da="crise"] .sov-wheel-caption span {
+  font-family: var(--da-font-note);
+  font-size: 11px;
+}
+:root[data-da="crise"] .sov-wheel-flag {
+  border-radius: 2px;
+}
+
+@keyframes sov-wheel-orbit {
+  to {
+    stroke-dashoffset: -360;
+  }
+}
+@keyframes sov-wheel-radar {
+  0% {
+    rotate: 0deg;
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    rotate: 360deg;
+    opacity: 0;
+  }
+}
+@keyframes sov-wheel-lock {
+  0% {
+    scale: 1.7;
+    rotate: 45deg;
+    opacity: 0;
+  }
+}
+@keyframes sov-wheel-light {
+  0% {
+    opacity: 0;
+    scale: 1.18;
+    clip-path: inset(50% 0);
+  }
+  45% {
+    opacity: 1;
+    clip-path: inset(0);
+  }
+  60% {
+    opacity: 0.35;
+  }
+  100% {
+    clip-path: inset(-20px);
+  }
+}
+@keyframes sov-wheel-blink {
+  to {
+    opacity: 0.55;
+  }
+}
+:root[data-da="crise"] .sov-wheel-item {
+  animation: sov-wheel-light 230ms linear backwards;
+  animation-delay: calc(60ms + var(--i) * 34ms);
+}
+:root[data-da="crise"] .sov-wheel.is-opening .sov-wheel-dial {
+  animation: sov-wheel-lock 260ms var(--da-ease) backwards;
+}
+:root[data-da="crise"] .sov-wheel.is-opening .sov-wheel-centre {
+  animation: sov-wheel-light 180ms linear backwards;
+}
+:root[data-da="crise"] .sov-wheel.is-leaving .sov-wheel-item:not(.is-picked) {
+  translate: var(--x) var(--y);
+  scale: 1;
+  opacity: 0;
+  transition: opacity 90ms steps(3);
+}
+:root[data-da="crise"] .sov-wheel.is-leaving .sov-wheel-dial {
+  scale: 1.25;
+}
+:root[data-da="crise"] .sov-wheel.is-leaving .is-picked {
+  scale: 1.1;
+  opacity: 0;
+  transition: opacity 190ms steps(5, jump-start);
+}
+
+/* ================================================================ quiet */
+
+.sov-wheel.is-still,
+.sov-wheel.is-still *,
+.sov-wheel.is-still *::before,
+.sov-wheel.is-still *::after {
+  animation: none !important;
+  transition: none !important;
+}

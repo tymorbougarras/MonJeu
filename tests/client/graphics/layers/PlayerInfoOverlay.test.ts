@@ -155,6 +155,7 @@ describe("PlayerInfoOverlay", () => {
       type: () => UnitType.Warship,
       tile: () => 42,
       owner: () => hovered,
+      secondsOff: () => 0,
     };
     const view = (onGlobe: boolean) =>
       ({

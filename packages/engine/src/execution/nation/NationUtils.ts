@@ -256,7 +256,7 @@ export function runawayLeaderToNuke(game: Game, player: Player): Player | null {
   if (difficultyLead === null) return null;
   const lead = difficultyLead * winBarScale(game);
   const leader = findRunawayLeader(game);
-  if (leader === null || leader === player || player.isFriendly(leader)) {
+  if (leader === null || leader === player || player.isPeacefulWith(leader)) {
     return null;
   }
   const land = game.numLandTiles() - game.numTilesWithFallout();

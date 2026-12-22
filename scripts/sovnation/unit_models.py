@@ -25,6 +25,7 @@ MATERIALS = (
     ("flame", 2.0),  # an engine's fire
     ("prop", 1.4),  # a turning propeller
     ("wood", 1.1),
+    ("spark", 2.4),  # electricity, never steady
 )
 _NAMES = [name for name, _ in MATERIALS]
 INK = _NAMES.index("ink")
@@ -374,6 +375,21 @@ def cruise_missile(m: Model) -> None:
     m.put(m.box(-0.3, 0, 0.5, 0.03), 0.16, "cream")
 
 
+def emp_missile(m: Model) -> None:
+    """The one that switches a building off: a heavy head wound in live coils
+    on a thin steel body, a tail like an arrow's."""
+    m.put(m.box(-0.8, 0, 0.26, 0.1), 0.04, "flame")
+    m.put(m.wings([(-0.34, 0.04), (-0.6, 0.38), (-0.76, 0.38), (-0.64, 0.04)]), 0.08, "side")
+    m.put(m.wings([(0.02, 0.05), (-0.08, 0.26), (-0.18, 0.26), (-0.16, 0.05)]), 0.08, "side")
+    m.tube(-0.12, 0, 1.12, 0.09, "steel", nose=0.2, tail=0.3, lift=0.04)
+    m.put(m.box(-0.36, 0, 0.16, 0.18), 0.15, "main")
+    # Its head: broad, blunt, in the owner's colour, three coils round it.
+    m.tube(0.52, 0, 0.72, 0.17, "main", nose=1.5, tail=0.7, lift=0.05)
+    for x, w in ((0.3, 0.3), (0.47, 0.36), (0.64, 0.3)):
+        m.put(m.box(x, 0, 0.06, w), 0.24, "spark")
+    m.put(m.disc(0.8, 0, 0.05), 0.22, "spark")
+
+
 def sam_missile(m: Model) -> None:
     """Interceptor: a needle and its fins."""
     m.put(m.box(-0.74, 0, 0.36, 0.13), 0.04, "flame")
@@ -498,6 +514,7 @@ MODELS = (
     ("hydrogen", hydrogen_bomb, None),
     ("mirv", mirv, None),
     ("cruise", cruise_missile, None),
+    ("emp", emp_missile, None),
     ("sam", sam_missile, None),
     ("shell", shell, None),
     ("warhead", mirv_warhead, None),

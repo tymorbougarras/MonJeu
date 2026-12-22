@@ -53,6 +53,7 @@ import {
   FROZEN_ATTACK_LOSS_MULT,
   FROZEN_ATTACK_SPEED_MULT,
 } from "@sovnation/engine-lib/game/Climate";
+import { EMP_PRICE, EMP_PRICE_STEP } from "@sovnation/engine-lib/game/EmpRules";
 import {
   RESOURCES,
   resourceIncome,
@@ -194,10 +195,6 @@ export class EngineConfig extends Config {
 
   teamLandShareWinThresholdTenths(): number {
     return 7;
-  }
-
-  setDifficulty(difficulty: Difficulty): void {
-    this._gameConfig = { ...this._gameConfig, difficulty };
   }
 
   setGameType(gameType: GameType): void {
@@ -548,6 +545,15 @@ export class EngineConfig extends Config {
             ),
           UnitType.Bomber,
         );
+      case UnitType.EmpMissile:
+        // Each one fired in the last minute makes the next dearer.
+        return (game: Game, player: Player, extraUnits: number = 0) =>
+          player.type() === PlayerType.Human && this.hasInfiniteGoldFor(player)
+            ? 0n
+            : BigInt(
+                EMP_PRICE +
+                  (player.empShotsLately() + extraUnits) * EMP_PRICE_STEP,
+              );
       case UnitType.TransportShip:
       case UnitType.Shell:
       case UnitType.SAMMissile:

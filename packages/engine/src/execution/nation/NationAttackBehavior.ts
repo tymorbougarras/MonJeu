@@ -39,6 +39,7 @@ import { AiAttackBehavior, BoatRoute } from "../utils/AiAttackBehavior";
 import { planBotAttacks, walledInBots } from "./BotAnnexation";
 import { isGreatPower } from "./GreatPowers";
 import { NationEmojiBehavior } from "./NationEmojiBehavior";
+import type { Assault } from "./NationEmp";
 import { NationStance, preyBoldness } from "./NationStance";
 import {
   borderBoundingBox,
@@ -73,6 +74,13 @@ const IDLE_SPAWN_WATCH_SECONDS = 30;
 
 /** Players already pressing a target that keep us from joining a crown, victim or rich-target attack on it */
 const MAX_PILE_ON_ATTACKERS = 2;
+
+/**
+ * How long after a person signs a peace the nation they signed it with still
+ * counts among those at war with them: otherwise it would only make room for
+ * a stronger one, and small wars would protect them better than peace.
+ */
+const PEACE_RESPITE_TICKS = 2 * 600;
 
 /** Tiles deep a neighbour's army is counted along a shared border (the defence window, DEFENSE_RADIUS cells) */
 const FRONT_DEPTH = 16;
@@ -135,10 +143,14 @@ export class NationAttackBehavior extends AiAttackBehavior {
   private followedLandings: Attack[] = [];
   // Only set during a maybeAttack call: our land neighbors
   private landNeighbors: Set<Player> | null = null;
+  /** During a decision: the neighbours a peace holds it back from for now. */
+  private heldBack: Player[] = [];
   // Only set during a maybeAttack call: our shared borders, by neighbor
   private borders: Map<Player, Contact> | null = null;
   // The land a war we are starting expects to take (for NationStance's lessons)
   private plannedTiles = 0;
+  // Only set during a maybeAttack call: the attack on a country it ordered
+  private assault: Assault | null = null;
 
   constructor(
     random: PseudoRandom,
@@ -174,25 +186,33 @@ export class NationAttackBehavior extends AiAttackBehavior {
     this.warshipBehavior = warshipBehavior;
     // Only set during a maybeAttack call, so always null between ticks.
     this.landNeighbors = null;
+    this.heldBack = [];
     this.borders = null;
     this.plannedTiles = 0;
+    this.assault = null;
     this.botAttackTroopsSent = s.botAttackTroopsSent;
     this.followedLandings = s.followedLandings.map((i) => r.attack(i));
   }
 
-  maybeAttack() {
+  /** Attacks if it wants to; returns the attack on a country it ordered, if any. */
+  maybeAttack(): Assault | null {
     const routes = new Map<Player, BoatRoute | null>();
     this.boatRoutes = routes;
+    this.assault = null;
     let landFront = false;
     try {
       this.chooseAttack();
       landFront = this.hasLandFront();
     } finally {
       this.landNeighbors = null;
+      this.heldBack = [];
       this.borders = null;
       this.boatRoutes = null;
     }
     this.clearBlockedLane(routes, landFront);
+    const assault = this.assault;
+    this.assault = null;
+    return assault;
   }
 
   // Called every tick. Hard & Impossible boats are beachheads: the moment one lands
@@ -252,7 +272,10 @@ export class NationAttackBehavior extends AiAttackBehavior {
       (a, b) => a.troops() - b.troops(),
     );
     const borderingEnemies = borderingPlayers.filter(
-      (o) => this.player?.isFriendly(o) === false,
+      (o) => this.player?.isPeacefulWith(o) === false,
+    );
+    this.heldBack = borderingPlayers.filter(
+      (o) => this.player.isPeacefulWith(o) && !this.player.isFriendly(o),
     );
 
     // Attack TerraNullius but not nuked territory (direct border or across a river)
@@ -264,7 +287,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     }
 
     const holdBoats = this.holdsBoatsUnderAttack();
-    if (borderingEnemies.length === 0) {
+    if (borderingEnemies.length + this.heldBack.length === 0) {
       if (!holdBoats && this.random.chance(5)) {
         this.attackWithRandomBoat();
       }
@@ -431,7 +454,8 @@ export class NationAttackBehavior extends AiAttackBehavior {
         matchesCriteria = !owner.isPlayer() || owner.type() === PlayerType.Bot;
       } else {
         // Normal targeting: return unowned tiles or tiles owned by non-friendly players
-        matchesCriteria = !owner.isPlayer() || !owner.isFriendly(this.player);
+        matchesCriteria =
+          !owner.isPlayer() || !owner.isPeacefulWith(this.player);
       }
       if (!matchesCriteria) {
         continue;
@@ -516,7 +540,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     if (
       difficulty !== Difficulty.Easy &&
       !this.stance.tired() &&
-      !borderingEnemies.some(
+      ![...borderingEnemies, ...this.heldBack].some(
         (e) => e.type() !== PlayerType.Bot && this.bordersByLand(e),
       )
     ) {
@@ -540,7 +564,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     const traits = stance.traits();
     const dials = stance.dials();
 
-    let candidates = borderingEnemies.filter(
+    let candidates = [...borderingEnemies, ...this.heldBack].filter(
       (e) => e.type() !== PlayerType.Bot,
     );
     const landFront = candidates.some((e) => this.bordersByLand(e));
@@ -605,6 +629,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
           ((1 + 0.25 * grudge + 0.25 * fear) * (1 + hunt) * boldness);
       if (
         target.type() === PlayerType.Human &&
+        !this.heldBack.includes(target) &&
         score > eyedScore &&
         score >= appetite / 2
       ) {
@@ -623,7 +648,15 @@ export class NationAttackBehavior extends AiAttackBehavior {
     stance.eye(eyed);
 
     scored.sort((a, b) => b.score - a.score);
+    let waits = false;
     for (const { target, troops, tiles } of scored.slice(0, 3)) {
+      // The war it would rather have is on hold: it waits, and does not take
+      // it out on a person instead, who would pay for everyone's peaces.
+      if (this.heldBack.includes(target)) {
+        waits = true;
+        continue;
+      }
+      if (waits && target.type() === PlayerType.Human) continue;
       if (
         difficulty !== Difficulty.Easy &&
         !this.bordersByLand(target) &&
@@ -892,7 +925,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       for (const relation of this.player.allRelationsSorted()) {
         if (relation.relation !== Relation.Hostile) continue;
         const other = relation.player;
-        if (this.player.isFriendly(other)) continue;
+        if (this.player.isPeacefulWith(other)) continue;
         if (this.isFFA() && other.troops() > this.player.troops() * 3) continue;
         if (difficulty !== Difficulty.Easy && !this.canReach(other)) continue;
         return this.sendAttack(other);
@@ -971,7 +1004,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
         (n) =>
           n.isPlayer() &&
           n.type() === PlayerType.Bot &&
-          !this.player.isFriendly(n) &&
+          !this.player.isPeacefulWith(n) &&
           n.units().some((u) => Structures.has(u.type())),
       );
   }
@@ -1055,7 +1088,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
   /** Attacks a player our nuke just hit, while its troops are down. Skips the trigger ratio. */
   strike(target: Player): boolean {
     if (
-      this.player.isFriendly(target) ||
+      this.player.isPeacefulWith(target) ||
       !this.player.sharesBorderWith(target)
     ) {
       return false;
@@ -1154,7 +1187,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       .filter(
         (n): n is Player =>
           n.isPlayer() &&
-          this.player.isFriendly(n) === false &&
+          this.player.isPeacefulWith(n) === false &&
           n.type() === PlayerType.Bot,
       );
   }
@@ -1176,7 +1209,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     for (const p of this.game.players()) {
       if (
         p.type() !== PlayerType.Bot ||
-        this.player.isFriendly(p) ||
+        this.player.isPeacefulWith(p) ||
         boarded.has(p)
       ) {
         continue;
@@ -1347,7 +1380,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       if (
         p === this.player ||
         p.type() === PlayerType.Bot ||
-        this.player.isFriendly(p) ||
+        this.player.isPeacefulWith(p) ||
         p.gold() < minTargetGold ||
         p.troops() > maxTroops ||
         p.numTilesOwned() > maxTiles ||
@@ -1393,7 +1426,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
 
     const filteredPlayers = this.game.players().filter((p) => {
       if (p === this.player) return false;
-      if (this.player.isFriendly(p)) return false;
+      if (this.player.isPeacefulWith(p)) return false;
       // In FFA, don't spam boats into players with more troops
       return !this.isFFA() || p.troops() < this.player.troops();
     });
@@ -1495,15 +1528,18 @@ export class NationAttackBehavior extends AiAttackBehavior {
     );
   }
 
-  /** Other nations attacking `human`, or gathering a column to. */
+  /** Other nations attacking `human`, gathering a column to, or that just made peace with them. */
   private nationsAtWarWith(human: Player): number {
     const field = armyField(this.game);
+    const wars = this.game.wars();
+    const now = this.game.ticks();
     let count = 0;
     for (const p of this.game.players()) {
       if (p === this.player || p.type() !== PlayerType.Nation) continue;
       if (
         p.outgoingAttacks().some((a) => a.target() === human) ||
-        (field?.gathering(p, human.smallID()) ?? false)
+        (field?.gathering(p, human.smallID()) ?? false) ||
+        now - (wars.peaceSince(p, human) ?? -Infinity) < PEACE_RESPITE_TICKS
       ) {
         count++;
       }
@@ -1567,6 +1603,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
   // rapport de force: keeps home what the biggest threat on our other borders
   // holds there (plus a little of the others'), scaled by the difficulty's
   // and temperament's caution; more if that neighbour is the feared conqueror.
+  // One at peace counts too: its army is still there when the peace ends.
   private neighborTroopCap(ignore?: Player): number {
     if (this.game.config().gameConfig().gameMode === GameMode.Team)
       return Infinity;
@@ -1666,6 +1703,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     if (target.isPlayer()) {
       this.emojiBehavior.maybeSendAttackEmoji(target);
       this.stance.noteWar(target, troops, this.plannedTiles);
+      this.assault = { target, troops };
     }
 
     // Only count troops that will actually be sent, post-cap.
@@ -1764,7 +1802,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
         target === this.player ||
         target.type() === PlayerType.Bot ||
         target.numTilesOwned() >= INSTANT_CONQUEST_TILES ||
-        this.player.isFriendly(target) ||
+        this.player.isPeacefulWith(target) ||
         // Expanding into free land, or attacking us, which our attack would only cancel out
         target
           .outgoingAttacks()
@@ -1966,7 +2004,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
         (p) =>
           p !== this.player &&
           p.type() !== PlayerType.Bot &&
-          !this.player.isFriendly(p) &&
+          !this.player.isPeacefulWith(p) &&
           !borderingEnemies.includes(p) &&
           (!this.isFFA() || p.troops() < this.player.troops()) &&
           boxGap(ours, p.largestClusterBoundingBox) <= range,

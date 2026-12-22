@@ -90,6 +90,7 @@ const playerView = (p: Player): Player =>
         .units(UnitType.MissileSilo)
         .reduce((n, s) => n + s.level() - s.missileTimerQueue().length, 0),
     isFriendly: (o: Player) => p.isFriendly(o),
+    peaceUntil: () => 0,
   });
 const gameView = (): GameView =>
   asView(game, {

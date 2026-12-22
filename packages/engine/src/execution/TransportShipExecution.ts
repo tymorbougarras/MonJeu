@@ -158,7 +158,9 @@ export class TransportShipExecution implements Execution {
         mg.displayMessage(
           this.attacker.isFriendly(other)
             ? "events_display.boat_target_friendly"
-            : "events_display.boat_target_protected",
+            : mg.wars().atPeace(this.attacker, other)
+              ? "events_display.boat_target_peace"
+              : "events_display.boat_target_protected",
           MessageType.ATTACK_FAILED,
           this.attacker.id(),
           undefined,
@@ -579,7 +581,9 @@ export class TransportShipExecution implements Execution {
       this.mg.displayMessage(
         this.attacker.isFriendly(holder)
           ? "events_display.boat_land_allied"
-          : "events_display.boat_land_taken",
+          : this.mg.wars().atPeace(this.attacker, holder)
+            ? "events_display.boat_land_peace"
+            : "events_display.boat_land_taken",
         MessageType.ATTACK_CANCELLED,
         this.attacker.id(),
         undefined,

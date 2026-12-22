@@ -20,6 +20,7 @@ import {
   zTile,
 } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
+import { nukeHits } from "../game/CancelNukes";
 import { Execution, Game, isUnit, Player, Unit } from "../game/Game";
 import { UniversalPathFinding } from "../pathfinding/PathFinder";
 import { ParabolaUniversalPathFinder } from "../pathfinding/PathFinder.Parabola";
@@ -207,6 +208,35 @@ export class NukeExecution implements Execution {
     }
   }
 
+  /**
+   * SovNation: a peace can't be broken, so no nuke leaves that would do real
+   * harm to a country it holds with (the rule that breaks an alliance).
+   */
+  private wouldBreakPeace(): boolean {
+    if (this.freeLaunch || this.nukeType === UnitType.MIRVWarhead) return false;
+    for (const id of this.mg.wars().peacesOf(this.player)) {
+      const other = this.mg.playerBySmallID(id) as Player;
+      if (!other.isAlive()) continue;
+      if (!nukeHits(this.mg, other, this.nukeType, this.dst)) continue;
+      this.mg.addUpdate({
+        type: GameUpdateType.NukeLaunchBlocked,
+        playerID: this.player.smallID(),
+        tile: this.dst,
+      });
+      this.mg.displayMessage(
+        "events_display.peace_spares",
+        MessageType.PEACE,
+        this.player.id(),
+        undefined,
+        { name: other.displayName() },
+        undefined,
+        other.id(),
+      );
+      return true;
+    }
+    return false;
+  }
+
   private checkBetrayalBeforeLaunch(): Set<number> | null | false {
     if (
       this.allowBetrayal ||
@@ -249,6 +279,10 @@ export class NukeExecution implements Execution {
         : this.player.canBuild(this.nukeType, this.dst);
       if (spawn === false) {
         console.warn(`cannot build Nuke`);
+        this.active = false;
+        return;
+      }
+      if (this.wouldBreakPeace()) {
         this.active = false;
         return;
       }
@@ -458,6 +492,13 @@ export class NukeExecution implements Execution {
     const tilesPerPlayers = new Map<Player, number>();
     for (const tile of toDestroy) {
       const owner = mg.owner(tile);
+      // The test panel's invincibility: this land shrugs it off.
+      if (
+        owner.isPlayer() &&
+        config.cheatApplies("invincible", owner as Player)
+      ) {
+        continue;
+      }
       if (owner.isPlayer()) {
         owner.relinquish(tile);
         tilesPerPlayers.set(owner, (tilesPerPlayers.get(owner) ?? 0) + 1);
@@ -529,10 +570,12 @@ export class NukeExecution implements Execution {
         type === UnitType.HydrogenBomb ||
         type === UnitType.MIRVWarhead ||
         type === UnitType.MIRV ||
+        type === UnitType.EmpMissile ||
         type === UnitType.SAMMissile
       ) {
         continue;
       }
+      if (config.cheatApplies("invincible", unit.owner())) continue;
       if (mg.euclideanDistSquared(dst, unit.tile()) < outer2) {
         // treatAFKFriendly matches warship targeting: a disconnected
         // teammate's or ally's units are still not kills.

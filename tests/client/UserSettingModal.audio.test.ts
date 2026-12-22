@@ -184,23 +184,18 @@ describe("user-setting audio tab", () => {
     expect(new UserSettings().audioVolume("music")).toBeCloseTo(0.4);
   });
 
-  it("ticks once per drag through the mixer, rate-limited", async () => {
+  it("leaves the ratchet of a drag to the desk (sound/DeskSounds.ts)", async () => {
     const cues: SoundEffect[] = [];
-    setCuePlayer((name) => cues.push(name));
+    setCuePlayer({ play: (name) => cues.push(name), preload: () => {} });
     const el = await mountAudioTab();
-
     slide(el, "effects", 30);
-    expect(cues).toEqual(["slider"]);
-
-    // Same drag, well inside the 150 ms window: no second tick.
-    slide(el, "effects", 31);
-    expect(cues).toEqual(["slider"]);
+    expect(cues).toEqual([]);
   });
 
   it("does not tick when a value is set programmatically", async () => {
     const cues: SoundEffect[] = [];
     new UserSettings().setAudioVolume("music", 0.8);
-    setCuePlayer((name) => cues.push(name));
+    setCuePlayer({ play: (name) => cues.push(name), preload: () => {} });
     // Mounting seeds every slider's .value; only a user drag may tick.
     const el = await mountAudioTab();
     await el.updateComplete;
@@ -377,10 +372,9 @@ describe("user-setting audio tab", () => {
           value: number;
         }
       ).value;
-    expect(sliderValue("music")).toBe(50);
-    expect(sliderValue("effects")).toBe(70);
-    // Web, and nothing stored any more, so master is silent.
-    expect(sliderValue("master")).toBe(0);
+    expect(sliderValue("music")).toBe(70);
+    expect(sliderValue("effects")).toBe(80);
+    expect(sliderValue("master")).toBe(90);
     expect(checkbox(el, "audio-mute-on-blur-toggle").checked).toBe(false);
   });
 
@@ -413,7 +407,9 @@ describe("user-setting audio tab", () => {
     (el.querySelector("#audio-reset") as HTMLButtonElement).click();
     await el.updateComplete;
 
-    expect(track().style.getPropertyValue("--fill")).toBe("50%");
+    expect(parseFloat(track().style.getPropertyValue("--fill"))).toBeCloseTo(
+      70,
+    );
   });
 
   it("renders the same tab on the in-game instance", async () => {

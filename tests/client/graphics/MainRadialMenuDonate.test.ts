@@ -1,20 +1,5 @@
-import { vi } from "vitest";
-
-vi.mock("../../../src/client/hud/layers/BuildMenu", () => ({
-  BuildMenu: class {},
-  flattenedBuildTable: [],
-}));
-vi.mock("../../../src/client/hud/layers/ChatIntegration", () => ({
-  ChatIntegration: class {},
-}));
-vi.mock("../../../src/client/Utils", () => ({
-  translateText: (key: string) => key,
-}));
-vi.mock("@sovnation/engine-lib/Format", () => ({
-  renderNumber: (num: number) => num.toString(),
-}));
-
 import { EventBus } from "@sovnation/shared/EventBus";
+import { vi } from "vitest";
 import { MainRadialMenu } from "../../../src/client/hud/layers/MainRadialMenu";
 import {
   CloseViewEvent,
@@ -66,8 +51,6 @@ function setup({
     bus,
     game as any,
     transformHandler as any,
-    {} as any,
-    {} as any,
     { attackRatio: 0.25 } as any,
     playerPanel as any,
   );

@@ -22,7 +22,7 @@ import {
   STRUCTURES_EFFECT_BLOCK,
 } from "../utils/ColorUtils";
 import { createProgram, shaderSrc } from "../utils/GlUtils";
-import { Ring, ringOf } from "./StructureRings";
+import { hasOutage, Ring, ringOf } from "./StructureRings";
 import {
   ATLAS_COLS,
   atlasColumns,
@@ -277,8 +277,11 @@ export class StructurePass {
 
   /** Which building each place in the buffer holds. */
   private ids: number[] = [];
+  /** Places where an EMP missile struck, dark or already coming back. */
+  private readonly outages = new Map<number, { dark: boolean }>();
 
   updateStructures(units: Map<number, UnitState>, tick = 0): void {
+    this.outages.clear();
     // The least important first, so that nothing hides a city.
     const starts = new Uint32Array(ATLAS_COLS + 1);
     for (const unit of units.values()) {
@@ -302,7 +305,7 @@ export class StructurePass {
 
       this.instanceBuf.float32[off + 0] = x;
       this.instanceBuf.float32[off + 1] = y;
-      this.dress(unit, off, tick);
+      this.dress(unit, slot, tick);
       this.instanceBuf.float32[off + 4] = atlasIdx;
       this.instanceBuf.float32[off + 6] = unit.level;
     }
@@ -322,23 +325,31 @@ export class StructurePass {
     let switched = false;
     for (let slot = 0; slot < this.instanceCount; slot++) {
       const off = slot * FLOATS_PER_INSTANCE;
-      const was = d[off + 3];
-      const idle = was === Ring.None && d[off + 5] < 2;
+      const dark = this.outages.get(slot)?.dark;
+      const idle =
+        d[off + 3] === Ring.None && d[off + 5] < 2 && dark === undefined;
       if (idle && (slot + tick) % LOOKS_EVERY !== 0) continue;
       const unit = units.get(this.ids[slot]);
-      if (unit === undefined || !this.dress(unit, off, tick)) continue;
-      from = Math.min(from, slot);
-      to = slot;
-      const out = Math.floor(d[off + 3]) === Ring.Outage;
-      if (out !== (Math.floor(was) === Ring.Outage)) switched = true;
+      if (unit === undefined) continue;
+      if (this.dress(unit, slot, tick)) {
+        from = Math.min(from, slot);
+        to = slot;
+      }
+      if ((this.outages.get(slot)?.dark ?? false) !== (dark ?? false)) {
+        switched = true;
+      }
     }
     this.send(from, to);
     return switched;
   }
 
   /** Writes what of a building changes by itself; false when nothing did. */
-  private dress(unit: UnitState, off: number, tick: number): boolean {
+  private dress(unit: UnitState, slot: number, tick: number): boolean {
     const d = this.instanceBuf.float32;
+    const off = slot * FLOATS_PER_INSTANCE;
+    if (hasOutage(unit, tick)) {
+      this.outages.set(slot, { dark: tick < (unit.disabledEnd ?? 0) });
+    } else this.outages.delete(slot);
     const [owner, ring, mark] = [d[off + 2], d[off + 3], d[off + 5]];
     // SovNation: a captured structure keeps its old owner's colour while
     // it converts, with a gold ring filling as it does (2 + progress in

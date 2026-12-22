@@ -1,4 +1,6 @@
 build/
+# The sounds of what gets built.
+!resources/sounds/sov/build/
 node_modules
 .worktrees/
 out/

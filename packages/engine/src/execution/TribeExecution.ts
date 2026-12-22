@@ -55,6 +55,7 @@ export class TribeExecution implements Execution {
 
   tick(ticks: number) {
     if (ticks % this.attackRate !== this.attackTick) return;
+    if (this.mg.config().isCheatFrozen(this.tribe)) return;
 
     if (!this.tribe.isAlive()) {
       //removeOnDeath is called from tribe's PlayerExecution

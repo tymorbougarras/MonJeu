@@ -68,6 +68,7 @@ export const PACKED_UNIT_TYPES: readonly UnitType[] = [
   UnitType.LumberCamp, // 34
   UnitType.Bomber, // 35
   UnitType.CruiseMissile, // 36
+  UnitType.EmpMissile, // 37
 ] as const;
 
 const UNIT_TYPE_TO_INT = new Map<UnitType, number>(
@@ -117,16 +118,18 @@ export const intToTrainType = (val: number): TrainType | undefined => {
   }
 };
 
-// Packed A: ownerID (12 bits), lastOwnerID (12 bits), unitType (7 bits)
+// Packed A: ownerID (12 bits), lastOwnerID (12 bits), unitType (7 bits),
+// whether an EMP missile is what put it out of service (1 bit)
 export const packA = (
   ownerID: number,
   lastOwnerID: number | undefined,
   unitType: UnitType,
+  offByEmp = false,
 ): number => {
   const oID = ownerID & 0xfff;
   const lID = lastOwnerID !== undefined ? lastOwnerID & 0xfff : 0xfff;
   const uType = unitTypeToInt(unitType) & 0x7f;
-  return oID | (lID << 12) | (uType << 24);
+  return oID | (lID << 12) | (uType << 24) | (offByEmp ? 1 << 31 : 0);
 };
 
 export const unpackAOwnerID = (packed: number): number => packed & 0xfff;
@@ -136,6 +139,8 @@ export const unpackALastOwnerID = (packed: number): number | undefined => {
 };
 export const unpackAUnitType = (packed: number): UnitType =>
   intToUnitType((packed >>> 24) & 0x7f);
+export const unpackAOffByEmp = (packed: number): boolean =>
+  (packed & (1 << 31)) !== 0;
 
 // Packed B: level (8 bits), warshipState (2 bits), flags (many bits)
 export const packB = (update: UnitUpdate): number => {
@@ -279,10 +284,13 @@ export class PackedUnitUpdateDecoder {
   get level(): number {
     return this.buffer[this.offset + OFFSET_LEVEL];
   }
-  get conversion(): { start: number; end: number } | undefined {
+  get conversion(): UnitUpdate["conversion"] {
     const end = this.buffer[this.offset + OFFSET_CONVERSION_END];
     if (Number.isNaN(end)) return undefined;
-    return { start: this.buffer[this.offset + OFFSET_CONVERSION_START], end };
+    const start = this.buffer[this.offset + OFFSET_CONVERSION_START];
+    return unpackAOffByEmp(this.buffer[this.offset + OFFSET_PACKED_A])
+      ? { start, end, emp: true }
+      : { start, end };
   }
   get isActive(): boolean {
     return unpackBIsActive(this.buffer[this.offset + OFFSET_PACKED_B]);
@@ -519,6 +527,7 @@ export function packUnitUpdates(units: UnitUpdate[]): {
       update.ownerID,
       update.lastOwnerID,
       update.unitType,
+      update.conversion?.emp,
     );
     packedUnitUpdates[offset + OFFSET_PACKED_B] = packB(update);
     packedUnitUpdates[offset + OFFSET_LEVEL] = update.level;
