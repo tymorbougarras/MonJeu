@@ -160,7 +160,7 @@ export class Wild {
   }
 
   /** A tile changed hands. */
-  taken(x: number, y: number, now: number): void {
+  taken(x: number, y: number, now: () => number): void {
     const key = Math.floor(y / GLADE) * this.wide + Math.floor(x / GLADE);
     if (this.hearts[key] !== y * this.mapW + x) return;
     if (this.at.land.ownerAt(x, y) === 0) {
@@ -172,7 +172,7 @@ export class Wild {
       return;
     }
     if (this.since[key] === -1) this.since[key] = 0;
-    this.conquered(key, now);
+    this.conquered(key, now());
   }
 
   /** Tracks were laid or taken up in these rows of tiles. */
@@ -230,7 +230,7 @@ export class Wild {
     view: { minX: number; minY: number; maxX: number; maxY: number },
     now: number,
     until: number,
-  ): void {
+  ): boolean {
     const cell = (v: number, end: number) =>
       Math.min(end - 1, Math.max(0, Math.floor(v / GLADE)));
     const x0 = cell(view.minX, this.wide);
@@ -244,9 +244,10 @@ export class Wild {
         this.tend(g, now);
         g.due = now + LOOK * (0.7 + 0.6 * dice(key, 6));
         g.seen = now;
-        if (performance.now() > until) return;
+        if (performance.now() > until) return true;
       }
     }
+    return false;
   }
 
   private found(key: number): Glade {

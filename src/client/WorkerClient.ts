@@ -240,7 +240,8 @@ export class WorkerClient {
       const messageId = generateID();
       this.messageHandlers.set(messageId, (message) => {
         if (message.type !== "run_turns_result") return;
-        if (message.error === undefined) resolve(message.gameUpdates.length > 0);
+        if (message.error === undefined)
+          resolve(message.gameUpdates.length > 0);
         else reject(new Error(message.error.errMsg));
       });
       this.worker!.postMessage({

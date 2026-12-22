@@ -118,6 +118,29 @@ describe("the places on the map", () => {
     expect(plan().length).toBeGreaterThan(20);
   });
 
+  it("are planned as soon as the view comes to them, and not before", () => {
+    const game = new Game();
+    const west = { minX: 0, minY: 0, maxX: 40, maxY: 100 };
+    const east = { minX: 80, minY: 0, maxX: 120, maxY: 100 };
+    const near = (x: number) =>
+      game.things().filter((t) => Math.abs(t.x / PX - x) < 15).length;
+    const sites = [site(1, { x: 20 }), site(2, { x: 100 })];
+    game.map.update(new Map(sites.map((s) => [s.id, s])));
+    game.map.work(west, 1, Infinity);
+    expect(near(20)).toBeGreaterThan(0);
+    expect(near(100)).toBe(0);
+    game.map.work(east, 1, Infinity);
+    expect(near(100)).toBeGreaterThan(0);
+  });
+
+  it("appear at once in a view that stays still", () => {
+    const game = new Game();
+    game.shows(site(1));
+    const alone = game.things().length;
+    game.shows(site(1), site(2, { type: "Airport", x: 90 }));
+    expect(game.things().length).toBeGreaterThan(alone);
+  });
+
   it("make a city of the size of its level", () => {
     const sizes = [1, 3, 8].map((level) => {
       const game = new Game();

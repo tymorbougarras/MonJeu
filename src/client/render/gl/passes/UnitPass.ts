@@ -198,6 +198,8 @@ const SHIPS: ReadonlySet<string> = new Set([
 ]);
 /** CSS pixels a tile under which ships leave no wake. */
 const WAKE_ZOOM = 1.1;
+/** Ticks between two sweeps of what is known of units that are gone. */
+const FORGETS_EVERY = 50;
 
 /** A unit that is further than this from its last tile didn't travel. */
 const LEAP = 60;
@@ -294,7 +296,7 @@ export class UnitPass {
   private atlasTex: WebGLTexture;
   /** Unit id → smoothed heading (radians, y down), kept while it is stopped
    *  so it does not snap back. */
-  private headings = new Map<number, number>();
+  private readonly headings = new Map<number, number>();
 
   /** Render frame counter received from renderer — drives the blinking */
   private frameTick = 0;
@@ -513,12 +515,11 @@ export class UnitPass {
     }
     this.groundCount = 0;
     this.missileCount = 0;
-    const headings = new Map<number, number>();
     const wakes: Wake[] = [];
+    const zoom = this.zoom / displayDpr();
 
     for (const unit of units.values()) {
       if (!unit.isActive || unit.waitTicks > 0) continue;
-      if (!this.shown(unit)) continue;
 
       let atlasIdx = this.typeToAtlasCol.get(unit.unitType);
 
@@ -535,17 +536,13 @@ export class UnitPass {
         }
       }
 
-      if (atlasIdx === undefined) continue;
+      if (atlasIdx === undefined || !this.shown(unit)) continue;
 
       // Eased, so that tile-by-tile steps turn into smooth turns.
-      const heading = smoothHeading(
-        this.headings.get(unit.id),
-        unit.lastPos,
-        unit.pos,
-        this.mapW,
-      );
-      headings.set(unit.id, heading);
-      if (SHIPS.has(unit.unitType)) this.wake(unit, heading, wakes);
+      const was = this.headings.get(unit.id);
+      const heading = smoothHeading(was, unit.lastPos, unit.pos, this.mapW);
+      if (heading !== was) this.headings.set(unit.id, heading);
+      if (SHIPS.has(unit.unitType)) this.wake(unit, heading, zoom, wakes);
       const missile = MISSILE_TYPES.has(unit.unitType);
       const flags = this.flagsOf(unit, gameTick);
       const turn = headingByte(heading);
@@ -556,7 +553,11 @@ export class UnitPass {
         this.emit(missile, back, atlasIdx, flags, turn);
       }
     }
-    this.headings = headings;
+    if (gameTick % FORGETS_EVERY === 0) {
+      for (const id of this.headings.keys()) {
+        if (!units.has(id)) this.headings.delete(id);
+      }
+    }
     this.wakePower.turn();
     this.wakes.set(wakes);
 
@@ -583,10 +584,22 @@ export class UnitPass {
     }
   }
 
-  /** Tells what this ship leaves on the water, if anything shows of it. */
-  private wake(unit: UnitState, heading: number, into: Wake[]): void {
+  /** Which way a unit is drawn, when it is. */
+  headingOf(unitID: number): number | undefined {
+    return this.headings.get(unitID);
+  }
+
+  /**
+   * Tells what this ship leaves on the water, if anything shows of it.
+   * `zoom`: pixels of the page a tile.
+   */
+  private wake(
+    unit: UnitState,
+    heading: number,
+    zoom: number,
+    into: Wake[],
+  ): void {
     const power = this.wakePower.of(unit.id, unit.lastPos !== unit.pos);
-    const zoom = this.zoom / displayDpr();
     if (power < 0.05 || zoom < WAKE_ZOOM) return;
     // Under water, or behind a medal seen from afar.
     if (unit.unitType === UT_SUBMARINE && !unit.targetable) return;
@@ -617,9 +630,7 @@ export class UnitPass {
     switch (unit.unitType) {
       // Submerged, only its owner and allies see it.
       case UT_SUBMARINE:
-        return (
-          unit.targetable || this.seeAll || this.isFriendly(unit.ownerID)
-        );
+        return unit.targetable || this.seeAll || this.isFriendly(unit.ownerID);
       // In its hangar.
       case UT_BOMBER:
         return unit.targetable;

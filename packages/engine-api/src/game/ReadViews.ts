@@ -28,7 +28,7 @@ export interface PlayerLike {
   troops(): number;
   gold(): Gold;
   units(type: UnitType): readonly UnitLike[];
-  /** The continents it has land on, one bit each (engine-lib/game/Continents). */
+  /** The continents and seas it has land on, one bit each (engine-lib Continents). */
   continents(): number;
 }
 

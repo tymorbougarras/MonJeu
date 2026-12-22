@@ -245,7 +245,7 @@
     "resources": "Resources"
   },
   "build_fact": {
-    "aircraft_carrier": "The way to other continents, with 5 fighters",
+    "aircraft_carrier": "The way across the oceans, with 5 fighters",
     "airport": "Cargo planes, bombers and troop planes",
     "atom_bomb": "Razes everything within {radius} tiles",
     "bomber": "Breaks a building, up to {range} tiles away",
@@ -282,8 +282,8 @@
   "build_menu": {
     "back": "Back",
     "desc": {
-      "aircraft_carrier": "Rules the sea, and the only way to another continent: your boats and planes land there only close to it. Its 5 fighters sink warships and capture enemy cargo planes. It repairs your ships around it and holds 3 bombers. At half its hull it stops working and goes home for repairs. It can't see submarines: give it an escort.",
-      "airlift": "Fly a share of your troops from your nearest airport or carrier to the place you click. On another continent, a carrier must be close to that place.",
+      "aircraft_carrier": "Rules the sea, and the only way across an ocean: on a continent that shares no sea with you, your boats and planes land only close to it. Its 5 fighters sink warships and capture enemy cargo planes. It repairs your ships around it and holds 3 bombers. At half its hull it stops working and goes home for repairs. It can't see submarines: give it an escort.",
+      "airlift": "Fly a share of your troops from your nearest airport or carrier to the place you click. Across an ocean, a carrier must be close to that place.",
       "airport": "Its cargo planes trade with every other airport, enemies included; only an enemy carrier's fighters can stop them. It holds 2 bombers per level and flies your troops where you click.",
       "atom_bomb": "Opens a hole in a border, a fleet or a city. Attack right behind it.",
       "bomber": "Takes off from an airport or a carrier, bombs the building you click and comes home to rearm for 45 seconds. The building loses a level, those next to it stop working for a while. SAM launchers and fighters shoot it down: send several at once.",
@@ -662,7 +662,7 @@
     "hour_let_go": "Back to the game's own time",
     "launch": "Launch",
     "lawless": "No rules",
-    "lawless_hint": "Build anywhere, reach another continent without a carrier.",
+    "lawless_hint": "Build anywhere, cross an ocean without a carrier.",
     "less": "Less",
     "let_go": "Let go of it",
     "level": "Level {level}",
@@ -2011,7 +2011,7 @@
     "mirv_inbound_alarm_count": "{name} - {count, plural, other {# MIRVS}} INBOUND",
     "missile_intercepted": "Your SAM intercepted {unit}",
     "naval_invasion_inbound": "Naval invasion incoming from {name} ({troops})",
-    "needs_carrier": "Another continent: send an aircraft carrier near that coast first.",
+    "needs_carrier": "Another continent, across an ocean: send an aircraft carrier near that coast first.",
     "no_boats_available": "No boats available, max {max}",
     "no_bomber_ready": "No bomber ready in range of that place.",
     "other_players_count": "{count, plural, one {# other} other {# others}}",
@@ -2388,7 +2388,7 @@
     "action_reset_gfx": "Reset graphics",
     "army": {
       "attack": "A click on a country attacks it with the share set by the slider at the bottom. The troops closest to the click go first; clicking again brings more from nearby.",
-      "boat": "For land across the sea, click on it: boats leave from the nearest coast. {key} does the same at the cursor. Another continent takes a carrier.",
+      "boat": "For land across the sea, click on it: boats leave from the nearest coast. {key} does the same at the cursor. Crossing an ocean to another continent takes a carrier.",
       "defend": "Land is held by the troops standing on it. Attacking costs more than defending, and a defense post makes it far worse for the attacker.",
       "g": "Hold {key}: your troops gather at the cursor, more and more of them. Then aim at a spot and let go: they march there, and attack if it is an enemy's. Esc calls them off.",
       "h": "{key} sends everybody back to the borders.",
@@ -2461,7 +2461,7 @@
     },
     "sea": {
       "blockade": "{ships} warships off an enemy port close it: its trade ships stay at the quay, and half of their gold goes to you. Break such a fleet, or trade by plane.",
-      "continent": "Nobody lands on another continent, by boat or by plane, nor sends bombers there, without a carrier close to that coast. A sea within your own continent is open to all.",
+      "continent": "A sea is open to all: from one of its shores, boats and planes reach every coast and island around it, such as Sardinia from Tunis. An ocean is not: on a continent that shares no sea with you, nobody lands or sends bombers without a carrier close to that coast.",
       "move": "Click a ship, then the sea, to move it. {key} selects all your warships.",
       "orders": "The Operations panel ({key}) gives orders to the whole fleet, and starts everything below.",
       "title": "The sea",
@@ -3993,8 +3993,8 @@
     "gold": "Not enough gold: {missing} short.",
     "impassable": "Nobody can cross this land.",
     "mirv_target": "Aim at a country's land.",
-    "needs_carrier": "Another continent: bring an aircraft carrier near that coast first.",
-    "needs_carrier_none": "Another continent: only an aircraft carrier can take you there.",
+    "needs_carrier": "Another continent, across an ocean: bring an aircraft carrier near that coast first.",
+    "needs_carrier_none": "Another continent, across an ocean: only an aircraft carrier can take you there.",
     "needs_coast": "Place it on your coast.",
     "no_boat": "No boat can land there from your coast.",
     "no_port": "Build a port first.",

@@ -68,11 +68,21 @@ export class MapChunks {
     const next = new Uint8Array((c1 - c0 + 1) * across);
     const y0 = Math.max(0, (c0 << BITS) - margin);
     const y1 = Math.min(mapH - 1, ((c1 + 1) << BITS) - 1 + margin);
+    // Nearly all of it is empty: gone over four bytes at a time.
+    const at = 4 / state.BYTES_PER_ELEMENT;
+    const words =
+      mapW % at === 0 && state.byteOffset % 4 === 0
+        ? new Uint32Array(state.buffer, state.byteOffset, (mapW * mapH) / at)
+        : null;
     for (let y = y0; y <= y1; y++) {
       const row = y * mapW;
       const cyFrom = Math.max(c0, Math.max(0, y - margin) >> BITS);
       const cyTo = Math.min(c1, (y + margin) >> BITS);
       for (let x = 0; x < mapW; x++) {
+        if (words !== null && x % at === 0 && words[(row + x) / at] === 0) {
+          x += at - 1;
+          continue;
+        }
         if (state[row + x] === 0) continue;
         const cxTo = Math.min(mapW - 1, x + margin) >> BITS;
         for (let cy = cyFrom; cy <= cyTo; cy++) {

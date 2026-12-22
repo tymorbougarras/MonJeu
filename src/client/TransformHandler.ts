@@ -133,8 +133,14 @@ export class TransformHandler {
   worldToCanvasCoordinates(cell: Cell): { x: number; y: number } {
     if (this.onGlobe()) {
       const at = this.globe!.locate(cell.x, cell.y, performance.now());
-      // The far side of the world is nowhere on screen.
-      return at?.front ? { x: at.x, y: at.y } : { x: -1e5, y: -1e5 };
+      if (at === null) return { x: -1e5, y: -1e5 };
+      if (at.front) return { x: at.x, y: at.y };
+      // The far side of the world is nowhere on screen, but still that way.
+      const { width, height } = this.boundingRect();
+      const dx = at.x - width / 2;
+      const dy = at.y - height / 2;
+      const away = 1e5 / Math.max(1, Math.hypot(dx, dy));
+      return { x: (dx || 1) * away, y: dy * away };
     }
     // Step 1: Convert from Cell coordinates to game coordinates
     // (reverse of Math.floor operation - we'll use the exact values)

@@ -269,6 +269,22 @@ describe("the camera and the globe", () => {
     expect(handler.screenToWorldCoordinates(20, 20).x).toBe(-1);
   });
 
+  it("puts the far side off screen, on the side to turn to", () => {
+    const handler = camera();
+    handler.lookAt(2060, 1030, FIT * 0.92);
+    handler.onZoom(wheel(100));
+    wait(handler, ENTER_MS + 50);
+    const at = (x: number) =>
+      handler.worldToScreenCoordinates({ x, y: 700 } as never);
+    // Home (x 2120) is in front; both of these are behind the edge.
+    const quarter = MAP.w / 4;
+    expect(at(2120 + quarter * 1.5).x).toBeGreaterThan(VIEW.w * 10);
+    expect(at(2120 - quarter * 1.5).x).toBeLessThan(-VIEW.w * 10);
+    // Right behind, straight away from us: off screen all the same.
+    const behind = at((2120 + quarter * 2) % MAP.w);
+    expect(Math.hypot(behind.x, behind.y)).toBeGreaterThan(VIEW.w * 10);
+  });
+
   it("dives onto the country clicked, and the flat map is there", () => {
     const handler = camera();
     handler.lookAt(2060, 1030, FIT * 0.92);

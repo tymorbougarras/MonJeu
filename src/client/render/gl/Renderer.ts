@@ -700,6 +700,7 @@ export class GPURenderer {
       flash: (x, y, r, s, d) => this.pointLightPass.flash(x, y, r, s, d),
       scorch: (x, y, r, q, s) => this.territoryPass.scorch(x, y, r, q, s),
       wreck: (w) => this.unitPass.addWreck(w),
+      headingOf: (id) => this.unitPass.headingOf(id),
       ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
     });
     this.barPass = new BarPass(gl, header, this.settings, config);
@@ -1054,12 +1055,8 @@ export class GPURenderer {
       this.globePass?.tick(units);
     }
     this.samRadiusPass.setTick(gameTick);
-    // The rings round the tokens move with the game; nothing else tells that
-    // an outage is over.
-    if (this.structurePass.ringsMove) {
-      const outage = this.structurePass.outage;
-      this.structurePass.updateStructures(this.lastStructures, gameTick);
-      if (outage) this.placesPass.update(this.lastStructures, gameTick);
+    if (this.structurePass.turnRings(units, gameTick)) {
+      this.placesPass.update(units, gameTick);
     }
     this.barPass.updateBars(units);
     this.pointLightPass.updateLights(units, gameTick);

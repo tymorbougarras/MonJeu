@@ -75,6 +75,12 @@ export interface LiveBlast extends Blast {
   seed: number;
 }
 
+interface Layer {
+  vao: WebGLVertexArrayObject;
+  buf: WebGLBuffer;
+  count: number;
+}
+
 const FLOATS = 12;
 const STRIDE = FLOATS * 4;
 const NO_TINT = [1, 1, 1] as const;
@@ -85,9 +91,12 @@ export class BlastPass {
   private uNow: WebGLUniformLocation | null;
   private uPixel: WebGLUniformLocation | null;
   private uDetail: WebGLUniformLocation | null;
-  private vao: WebGLVertexArrayObject;
-  private buf: WebGLBuffer;
   private quad: WebGLBuffer;
+  /** What lies on the water, and all the rest. */
+  private readonly low: Layer;
+  private readonly high: Layer;
+  /** The buffers hold the blasts that show until then. */
+  private staleAt = -Infinity;
   private readonly data: Float32Array;
   private live: LiveBlast[] = [];
   private limit: number;
@@ -105,8 +114,6 @@ export class BlastPass {
     this.uNow = gl.getUniformLocation(this.program, "uNow");
     this.uPixel = gl.getUniformLocation(this.program, "uPixel");
     this.uDetail = gl.getUniformLocation(this.program, "uDetail");
-    this.vao = gl.createVertexArray()!;
-    gl.bindVertexArray(this.vao);
     this.quad = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
     gl.bufferData(
@@ -114,10 +121,19 @@ export class BlastPass {
       new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]),
       gl.STATIC_DRAW,
     );
+    this.low = this.layer();
+    this.high = this.layer();
+  }
+
+  private layer(): Layer {
+    const { gl } = this;
+    const vao = gl.createVertexArray()!;
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    this.buf = gl.createBuffer()!;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+    const buf = gl.createBuffer()!;
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, this.data.byteLength, gl.DYNAMIC_DRAW);
     for (let i = 0; i < 3; i++) {
       gl.enableVertexAttribArray(1 + i);
@@ -125,6 +141,7 @@ export class BlastPass {
       gl.vertexAttribDivisor(1 + i, 1);
     }
     gl.bindVertexArray(null);
+    return { vao, buf, count: 0 };
   }
 
   /** At most this many at once (the map's quality). */
@@ -146,11 +163,13 @@ export class BlastPass {
       born: this.nowS() + (blast.delay ?? 0),
       seed: this.seeds,
     });
+    this.staleAt = -Infinity;
   }
 
   /** What was announced won't come: its signs are taken away. */
   cancel(tag: number): void {
     this.live = this.live.filter((b) => b.tag !== tag);
+    this.staleAt = -Infinity;
   }
 
   /**
@@ -165,14 +184,43 @@ export class BlastPass {
   ): void {
     if (this.live.length === 0) return;
     const now = this.nowS();
+    if (now >= this.staleAt) this.send(now);
+    const { vao, count } = low ? this.low : this.high;
+    if (count === 0) return;
+    const gl = this.gl;
+    gl.useProgram(this.program);
+    gl.uniformMatrix3fv(this.uCamera, false, cameraMatrix);
+    gl.uniform1f(this.uNow, now);
+    gl.uniform1f(this.uPixel, effectPixel(zoom));
+    gl.uniform1f(this.uDetail, detail ? 1 : 0);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.bindVertexArray(vao);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+    gl.bindVertexArray(null);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  }
+
+  /** The shader plays them: they are sent when one comes or goes only. */
+  private send(now: number): void {
     this.forget(now);
-    const shown = this.live.filter(
-      (b) => now >= b.born && LAYER[b.kind] < 0 === low,
-    );
-    const n = shown.length;
-    if (n === 0) return;
+    this.staleAt = Infinity;
+    const shown: LiveBlast[] = [];
+    for (const b of this.live) {
+      const begun = now >= b.born;
+      if (begun) shown.push(b);
+      this.staleAt = Math.min(this.staleAt, begun ? b.born + b.life : b.born);
+    }
     // What lies on the ground first, then what stands, the nearest in front.
     shown.sort((a, b) => LAYER[a.kind] - LAYER[b.kind] || a.y - b.y);
+    const first = shown.findIndex((b) => LAYER[b.kind] >= 0);
+    const lows = first < 0 ? shown.length : first;
+    this.fill(this.low, shown.slice(0, lows));
+    this.fill(this.high, shown.slice(lows));
+  }
+
+  private fill(layer: Layer, shown: readonly LiveBlast[]): void {
+    layer.count = shown.length;
+    if (shown.length === 0) return;
     let o = 0;
     const d = this.data;
     for (const b of shown) {
@@ -191,18 +239,8 @@ export class BlastPass {
       d[o++] = b.pace ?? 1;
     }
     const gl = this.gl;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+    gl.bindBuffer(gl.ARRAY_BUFFER, layer.buf);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, d, 0, o);
-    gl.useProgram(this.program);
-    gl.uniformMatrix3fv(this.uCamera, false, cameraMatrix);
-    gl.uniform1f(this.uNow, now);
-    gl.uniform1f(this.uPixel, effectPixel(zoom));
-    gl.uniform1f(this.uDetail, detail ? 1 : 0);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.bindVertexArray(this.vao);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
-    gl.bindVertexArray(null);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   }
 
   /** Every blast on the map now, to be shown elsewhere too. */
@@ -223,14 +261,17 @@ export class BlastPass {
 
   clear(): void {
     this.live = [];
+    this.staleAt = -Infinity;
   }
 
   dispose(): void {
     const gl = this.gl;
     gl.deleteProgram(this.program);
-    gl.deleteBuffer(this.buf);
     gl.deleteBuffer(this.quad);
-    gl.deleteVertexArray(this.vao);
+    for (const { vao, buf } of [this.low, this.high]) {
+      gl.deleteBuffer(buf);
+      gl.deleteVertexArray(vao);
+    }
   }
 }
 

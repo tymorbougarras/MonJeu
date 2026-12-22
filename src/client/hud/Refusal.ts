@@ -221,7 +221,7 @@ export function buildRefusal(
 }
 
 /**
- * Another continent, out of my carriers' reach: no boat or plane lands there
+ * Across an ocean, out of my carriers' reach: no boat or plane lands there
  * (the engine's rule, Continents.ts).
  */
 export function continentRefusal(

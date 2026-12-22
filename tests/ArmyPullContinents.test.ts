@@ -16,9 +16,9 @@ import { setup } from "./util/Setup";
 import { executeTicks } from "./util/utils";
 
 /**
- * SovNation key G over another continent, on the real map: as any boat, the
- * troops only sail there under an aircraft carrier. Me in Tunisia, "them" in
- * Sicily.
+ * SovNation key G across an ocean, on the real map: as any boat, the troops
+ * only sail there under an aircraft carrier. Me in West Africa, "them" in
+ * Brazil; then me in Tunisia, them in Sardinia, across a sea.
  */
 const WORLD = "../../../resources/maps/world4000";
 let game: Game;
@@ -34,6 +34,11 @@ function land(p: Player, x: number, y: number, r: number) {
   }
 }
 
+const FREETOWN: [number, number] = [1790, 950];
+const RECIFE: [number, number] = [1515, 1140];
+const SARDINIA: [number, number] = [2028, 590];
+const TUNIS: [number, number] = [2030, 650];
+
 const boats = () => me.unitCount(UnitType.TransportShip);
 
 /** Runs `n` ticks; what the client is told of my G. */
@@ -48,26 +53,28 @@ function run(n: number): ArmyPullUpdate[] {
 const hold = (tile: number, step: "grab" | "aim" | "drop") =>
   game.addExecution(new ArmyExecution(me, tile, 0, step));
 
-describe("key G over another continent", () => {
-  beforeEach(async () => {
+describe("key G across an ocean", () => {
+  /** Me around `home`, them around `abroad`. */
+  async function start(home: [number, number], abroad: [number, number]) {
     game = await setup(WORLD, { gameMap: GameMapType.World4000 }, [
       new PlayerInfo("me", PlayerType.Human, null, "me_id"),
       new PlayerInfo("them", PlayerType.Human, null, "them_id"),
     ]);
     me = game.player("me_id");
     them = game.player("them_id");
-    land(me, 2030, 650, 14);
-    me.setSpawnTile(game.ref(2030, 650));
-    land(them, 2086, 614, 9);
-    them.setSpawnTile(game.ref(2086, 614));
+    land(me, ...home, 14);
+    me.setSpawnTile(game.ref(...home));
+    land(them, ...abroad, 9);
+    them.setSpawnTile(game.ref(...abroad));
     me.addTroops(1_000_000);
     them.addTroops(1_000_000);
     game.addExecution(new ArmyFieldExecution());
     executeTicks(game, 20);
-  });
+  }
 
-  test("no carrier: the player is told, and no boat leaves", () => {
-    const there = game.ref(2086, 614);
+  test("no carrier: the player is told, and no boat leaves", async () => {
+    await start(FREETOWN, RECIFE);
+    const there = game.ref(...RECIFE);
     hold(me.spawnTile()!, "grab");
     run(30);
     hold(there, "aim");
@@ -88,11 +95,12 @@ describe("key G over another continent", () => {
     expect(armyField(game)!.field(me).total()).toBeCloseTo(me.troops(), 0);
   });
 
-  test("under a carrier: they sail", () => {
-    const at = game.ref(2070, 640);
+  test("under a carrier: they sail", async () => {
+    await start(FREETOWN, RECIFE);
+    const at = game.ref(1560, 1160);
     expect(game.isWater(at)).toBe(true);
     me.buildUnit(UnitType.AircraftCarrier, at, { patrolTile: at });
-    const there = game.ref(2086, 614);
+    const there = game.ref(...RECIFE);
     hold(me.spawnTile()!, "grab");
     run(30);
     hold(there, "aim");
@@ -106,5 +114,17 @@ describe("key G over another continent", () => {
       sailed = boats() > 0;
     }
     expect(sailed).toBe(true);
+  });
+
+  test("across a sea: they sail, carrier or not", async () => {
+    await start(TUNIS, SARDINIA);
+    const there = game.ref(...SARDINIA);
+    expect(game.owner(there)).toBe(them);
+    hold(me.spawnTile()!, "grab");
+    run(30);
+    hold(there, "aim");
+    const held = run(3)[2].held!;
+    expect(held.barred).toBe(false);
+    expect(held.boat).toBe(true);
   });
 });
