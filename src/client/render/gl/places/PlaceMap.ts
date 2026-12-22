@@ -139,6 +139,8 @@ export interface Bounds {
 
 export class PlaceMap implements Stage, Wilderness {
   readonly claims = new Claims();
+  /** What grows (nature/Flora.ts); null on a map that is not the Earth. */
+  woods: { wooded(x: number, y: number): boolean } | null = null;
   /** What war has done where: kept when the map is drawn anew. */
   ravages: Ravages;
   private readonly squares = new Map<number, Square>();
@@ -743,6 +745,10 @@ export class PlaceMap implements Stage, Wilderness {
   clear(bundle: Bundle, gone: number): void {
     this.base = gone;
     this.raze(bundle, 0);
+  }
+
+  wooded(x: number, y: number): boolean {
+    return this.woods?.wooded(x, y) ?? false;
   }
 
   townNear(x: number, y: number, owner: number, within: number): boolean {

@@ -17,6 +17,7 @@ import {
   type Shown,
   withInfluence,
 } from "../influence/InfluenceBoard";
+import type { Flora, Soil } from "../nature/Flora";
 import { HEM } from "../places/Estate";
 import { PAINT_ROWS, paintsOf } from "../places/Paints";
 import { PICTURES, PLACE_MATERIALS, PX } from "../places/PlaceAtlas";
@@ -40,7 +41,7 @@ import {
   type Thing,
 } from "../places/Plan";
 import type { Ravages } from "../places/Ravages";
-import { GLADE, WILD_FROM_ZOOM } from "../places/Wild";
+import { WILD_FROM_ZOOM } from "../places/Wild";
 import type { Scar } from "../traces/WarScars";
 import { getPaletteSize } from "../utils/ColorUtils";
 import {
@@ -79,14 +80,7 @@ const MOST = 8;
 const RAILS_EVERY = 5;
 /** What lies over what, on the ground: fields first, squares last. */
 const LAYERS: readonly (readonly Ground[])[] = [
-  [
-    Ground.Fields,
-    Ground.Wheat,
-    Ground.Rows,
-    Ground.Bloom,
-    Ground.Forest,
-    Ground.Pond,
-  ],
+  [Ground.Fields, Ground.Wheat, Ground.Rows, Ground.Bloom, Ground.Pond],
   [Ground.Rubble, Ground.Yard],
   [Ground.Pier, Ground.Down, Ground.Up],
   [Ground.Runway, Ground.RunwayUp, Ground.Plaza],
@@ -183,7 +177,6 @@ export class PlacesPass {
       SINKS,
       LONG_AGO,
       HEM,
-      GLADE,
       CELL,
       BRIGHTEST,
       DIMMEST,
@@ -414,6 +407,25 @@ export class PlacesPass {
         ? least <= zoom
         : spare <= most && Math.max(least, WILD_FROM_ZOOM) * nearer <= zoom,
     );
+  }
+
+  /** All that plants have to make room for (NaturePass). */
+  soil(): Soil {
+    const { map, land } = this;
+    return {
+      land,
+      claims: map.claims,
+      get ravages() {
+        return map.ravages;
+      },
+    };
+  }
+
+  /** What grows, once that is known: it gives way to what is built, and the
+   *  wild leaves the woods alone. */
+  setWoods(woods: Flora): void {
+    this.map.woods = woods;
+    this.map.claims.onChange = (ground) => woods.changed(ground);
   }
 
   /** Something blew up there, felt that far around, tiles. */

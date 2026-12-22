@@ -7,7 +7,7 @@
  * Lengths are atlas pixels, PX to a tile.
  */
 
-import { Dress, Ground, Wood } from "./Plan";
+import { Dress, Ground } from "./Plan";
 import { Lay } from "./Styles";
 
 /** How long people have lived there. */
@@ -52,7 +52,7 @@ export interface Spread {
   w: number;
   h: number;
   of?: string;
-  dress?: Dress | Lay | Wood;
+  dress?: Dress | Lay;
   /** Off the middle. */
   at?: readonly [number, number];
 }
@@ -110,11 +110,6 @@ const homes = (least: number, most: number, of: Names = ["@house"]): Put => ({
   yard: true,
   least: 2.7,
 });
-const wood = (w: number, h: number): Spread => ({ lay: Ground.Forest, w, h });
-/** One of many glades with nothing but trees. */
-const WOODS: Spread = { lay: Ground.Forest, w: 0, h: 0, dress: Wood.Joined };
-/** Whether it is a wood that joins those around it. */
-export const joins = (kind: Kind): boolean => kind.ages[0][1].includes(WOODS);
 const pond = (w: number, h: number): Spread => ({ lay: Ground.Pond, w, h });
 const bloom = (w: number, h: number, dress = Dress.Plain): Spread => ({
   lay: Ground.Bloom,
@@ -137,26 +132,9 @@ const settled = (...pieces: Piece[]) => [[Age.Settled, pieces]] as const;
 
 /** Everywhere. */
 const COMMON = {
-  wood: {
-    where: "land",
-    ages: wild(WOODS, some(["@tree"], 3, 5, 34)),
-  },
-  firwood: {
-    where: "land",
-    ages: wild(WOODS, some(["fir", "fir2", "fir"], 4, 7, 36)),
-  },
-  birchwood: {
-    where: "land",
-    ages: wild(WOODS, some(["birch", "fir"], 4, 7, 36)),
-  },
-  grove: { where: "land", ages: wild(some(["@tree"], 5, 8, 20)) },
   game: {
     where: "land",
     ages: wild(some(["@tree"], 2, 3, 26), herd(["@game"], 3, 5)),
-  },
-  rocks: {
-    where: "hills",
-    ages: wild(one("rocks"), some(["@tree"], 1, 3)),
   },
   /** From a herd to a farm. */
   pasture: {
@@ -371,7 +349,6 @@ const OWN = {
       herd(["horse"], 2, 3),
     ),
   },
-  birches: { where: "land", ages: wild(some(["birch"], 9, 13, 28)) },
   chimneys: {
     where: "land",
     ages: [
@@ -401,7 +378,7 @@ const OWN = {
   icebears: { where: "land", ages: wild(herd(["icebear"], 1, 3)) },
   bears: {
     where: "land",
-    ages: wild(wood(54, 40), herd(["bear"], 1, 2), some(["fir"], 2, 4)),
+    ages: wild(herd(["bear"], 1, 2), some(["fir"], 2, 4)),
   },
   moose: {
     where: "land",
@@ -441,7 +418,6 @@ const OWN = {
     lived: true,
     ages: settled(one("blacktent"), herd(["camel", "goat"], 3, 5)),
   },
-  palms: { where: "plain", ages: settled(some(["palm"], 9, 13, 28)) },
   sphinx: { where: "land", ages: wild(one("sphinx")) },
   // --------------------------------------------------------------- Tunisia
   aqueduct: {
@@ -515,18 +491,16 @@ const OWN = {
   },
   losttemple: {
     where: "land",
-    ages: wild(wood(66, 48), one("losttemple"), some(["@tree"], 2, 4)),
+    ages: wild(one("losttemple"), some(["@tree"], 2, 4)),
   },
   karst: {
     where: "land",
     ages: wild({ put: ["karst"], n: [1, 2], within: 22, least: 2.4 }),
   },
-  bamboo: { where: "land", ages: wild(some(["bamboo"], 5, 8, 22)) },
   shrine: {
     where: "land",
     ages: settled(one("shrine", true), some(["blossom", "@tree"], 3, 4)),
   },
-  blossoms: { where: "land", ages: wild(some(["blossom"], 7, 10, 26)) },
   stilts: {
     where: "coast",
     lived: true,
@@ -549,20 +523,11 @@ const OWN = {
     ),
   },
   ostriches: { where: "land", ages: wild(herd(["ostrich"], 4, 6)) },
-  baobabs: {
-    where: "land",
-    ages: wild({ put: ["baobab"], n: [2, 3], within: 24, least: 2.6 }),
-  },
   kraal: {
     where: "land",
     lived: true,
     ages: settled(one("kraal", true), herd(["ox"], 3, 4)),
   },
-  jungle: {
-    where: "land",
-    ages: wild(WOODS, some(["@tree"], 5, 8, 34)),
-  },
-  uluru: { where: "land", ages: wild(one("reddome")) },
   kangaroos: {
     where: "land",
     ages: wild(herd(["kangaroo"], 4, 6), some(["@tree"], 1, 2)),
@@ -574,7 +539,6 @@ const OWN = {
   },
   moai: { where: "coast", ages: wild(one("moai")) },
   bisons: { where: "plain", ages: wild(herd(["bison"], 7, 10)) },
-  cacti: { where: "land", ages: wild(some(["cactus"], 5, 8, 26)) },
   totems: {
     where: "land",
     lived: true,
@@ -588,14 +552,14 @@ const OWN = {
     where: "land",
     lived: true,
     ages: [
-      [Age.Wild, [wood(66, 48), some(["fir"], 2, 4)]],
-      [Age.Settled, [wood(56, 42), one("logs"), homes(1, 1, ["cabin"])]],
+      [Age.Wild, [some(["fir"], 2, 4)]],
+      [Age.Settled, [one("logs"), homes(1, 1, ["cabin"])]],
     ],
   },
   stadium: { where: "plain", ages: [[Age.Modern, [one("stadium")]]] },
   pyramid: {
     where: "land",
-    ages: wild(wood(66, 50), one("junglepyramid"), some(["@tree"], 2, 4)),
+    ages: wild(one("junglepyramid"), some(["@tree"], 2, 4)),
   },
   llamas: { where: "land", ages: wild(herd(["llama"], 5, 7)) },
   flamingos: {
@@ -628,11 +592,8 @@ export const KINDS: Readonly<Record<KindName, Kind>> = { ...COMMON, ...OWN };
 
 /** What any part of the world may draw; a name may come more than once. */
 export const SHARED: readonly KindName[] = [
-  "grove",
-  "grove",
   "game",
   "game",
-  "rocks",
   "pasture",
   "pasture",
   "hamlet",
@@ -669,9 +630,6 @@ export interface Deck {
   boat: KindName;
   /** How much of the land has something on it, 0..1. */
   life: number;
-  /** What its woods are, and how much of the land they cover; none in deserts. */
-  woods: KindName | null;
-  wooded: number;
 }
 
 /** By the name of the style (Styles.ts). */
@@ -682,9 +640,7 @@ export const DECKS: Readonly<Record<string, Deck>> = {
     beast: ["ewe", "cow"],
     game: ["deer"],
     boat: "sailboat",
-    life: 0.6,
-    woods: "wood",
-    wooded: 0.3,
+    life: 0.53,
   },
   french: {
     own: ["flowers", "flowers", "vines", "vines", "mills"],
@@ -692,9 +648,7 @@ export const DECKS: Readonly<Record<string, Deck>> = {
     beast: ["cow"],
     game: ["deer"],
     boat: "sailboat",
-    life: 0.62,
-    woods: "wood",
-    wooded: 0.32,
+    life: 0.55,
   },
   dutch: {
     own: ["tulips", "tulips", "mills"],
@@ -702,9 +656,7 @@ export const DECKS: Readonly<Record<string, Deck>> = {
     beast: ["cow"],
     game: ["deer"],
     boat: "sailboat",
-    life: 0.62,
-    woods: "wood",
-    wooded: 0.24,
+    life: 0.55,
   },
   central: {
     own: ["haystacks", "flowers", "loggers"],
@@ -712,9 +664,7 @@ export const DECKS: Readonly<Record<string, Deck>> = {
     beast: ["cow", "horse"],
     game: ["deer"],
     boat: "sailboat",
-    life: 0.6,
-    woods: "wood",
-    wooded: 0.38,
+    life: 0.53,
   },
   alpine: {
     own: ["alp", "alp", "peak", "meadow"],
@@ -722,9 +672,7 @@ export const DECKS: Readonly<Record<string, Deck>> = {
     beast: ["cow", "goat"],
     game: ["deer", "goat"],
     boat: "sailboat",
-    life: 0.62,
-    woods: "firwood",
-    wooded: 0.36,
+    life: 0.55,
   },
   iberian: {
     own: ["olives", "olives", "vines", "mills"],
@@ -732,9 +680,7 @@ export const DECKS: Readonly<Record<string, Deck>> = {
     beast: ["ox", "ewe"],
     game: ["horse"],
     boat: "sailboat",
-    life: 0.55,
-    woods: "wood",
-    wooded: 0.25,
+    life: 0.48,
   },
   italian: {
     own: ["cypresses", "cypresses", "vines", "flowers"],
@@ -742,9 +688,7 @@ export const DECKS: Readonly<Record<string, Deck>> = {
     beast: ["ox", "goat"],
     game: ["deer"],
     boat: "sailboat",
-    life: 0.6,
-    woods: "wood",
-    wooded: 0.28,
+    life: 0.53,
   },
   aegean: {
     own: ["olives", "olives", "flock"],
@@ -752,9 +696,7 @@ export const DECKS: Readonly<Record<string, Deck>> = {
     beast: ["goat"],
     game: ["goat"],
     boat: "sailboat",
-    life: 0.55,
-    woods: "wood",
-    wooded: 0.22,
+    life: 0.48,
   },
   ottoman: {
     own: ["chimneys", "flock", "flock", "meadow"],
@@ -762,19 +704,15 @@ export const DECKS: Readonly<Record<string, Deck>> = {
     beast: ["ewe", "goat"],
     game: ["horse"],
     boat: "sailboat",
-    life: 0.55,
-    woods: "wood",
-    wooded: 0.26,
+    life: 0.48,
   },
   slavic: {
-    own: ["birches", "birches", "haystacks", "flowers", "bears"],
+    own: ["haystacks", "flowers", "bears"],
     sights: [],
     beast: ["cow", "horse"],
     game: ["bear", "deer"],
     boat: "sailboat",
-    life: 0.58,
-    woods: "birchwood",
-    wooded: 0.42,
+    life: 0.39,
   },
   nordic: {
     own: ["reindeer", "moose", "racks", "meadow"],
@@ -782,9 +720,7 @@ export const DECKS: Readonly<Record<string, Deck>> = {
     beast: ["ewe", "reindeer"],
     game: ["moose"],
     boat: "sailboat",
-    life: 0.55,
-    woods: "firwood",
-    wooded: 0.44,
+    life: 0.48,
   },
   arctic: {
     own: ["igloos", "icebears", "reindeer", "racks"],
@@ -792,29 +728,23 @@ export const DECKS: Readonly<Record<string, Deck>> = {
     beast: ["reindeer"],
     game: ["icebear", "reindeer"],
     boat: "canoe",
-    life: 0.34,
-    woods: null,
-    wooded: 0,
+    life: 0.3,
   },
   siberian: {
-    own: ["herders", "herders", "birches", "bears", "moose"],
+    own: ["herders", "herders", "bears", "moose"],
     sights: [],
     beast: ["reindeer"],
     game: ["bear", "moose"],
     boat: "sailboat",
-    life: 0.45,
-    woods: "birchwood",
-    wooded: 0.48,
+    life: 0.35,
   },
   maghreb: {
-    own: ["olives", "palms", "tents", "caravan"],
+    own: ["olives", "tents", "caravan"],
     sights: ["ruins"],
     beast: ["goat", "ewe"],
     game: ["goat"],
     boat: "dhow",
-    life: 0.5,
-    woods: "wood",
-    wooded: 0.16,
+    life: 0.38,
   },
   tunisian: {
     own: ["olives", "olives", "potters", "peppers", "flock"],
@@ -822,19 +752,15 @@ export const DECKS: Readonly<Record<string, Deck>> = {
     beast: ["ewe", "goat"],
     game: ["goat"],
     boat: "felucca",
-    life: 0.52,
-    woods: "wood",
-    wooded: 0.14,
+    life: 0.46,
   },
   jerid: {
-    own: ["oasis", "oasis", "palms", "pits", "caravan"],
+    own: ["oasis", "oasis", "pits", "caravan"],
     sights: ["mesa"],
     beast: ["camel", "goat"],
     game: ["camel"],
     boat: "felucca",
-    life: 0.42,
-    woods: null,
-    wooded: 0,
+    life: 0.33,
   },
   saharan: {
     own: ["oasis", "oasis", "caravan", "caravan", "tents"],
@@ -842,19 +768,15 @@ export const DECKS: Readonly<Record<string, Deck>> = {
     beast: ["camel"],
     game: ["camel"],
     boat: "dhow",
-    life: 0.36,
-    woods: null,
-    wooded: 0,
+    life: 0.32,
   },
   nile: {
-    own: ["palms", "palms", "caravan"],
+    own: ["caravan"],
     sights: ["sphinx", "ruins"],
     beast: ["buffalo", "camel"],
     game: ["camel"],
     boat: "dhow",
-    life: 0.42,
-    woods: null,
-    wooded: 0,
+    life: 0.23,
   },
   levant: {
     own: ["olives", "tents", "flock"],
@@ -862,9 +784,7 @@ export const DECKS: Readonly<Record<string, Deck>> = {
     beast: ["goat", "ewe"],
     game: ["goat"],
     boat: "dhow",
-    life: 0.48,
-    woods: "wood",
-    wooded: 0.18,
+    life: 0.42,
   },
   gulf: {
     own: ["oasis", "caravan", "caravan", "tents", "tents"],
@@ -872,9 +792,7 @@ export const DECKS: Readonly<Record<string, Deck>> = {
     beast: ["camel"],
     game: ["camel"],
     boat: "dhow",
-    life: 0.36,
-    woods: null,
-    wooded: 0,
+    life: 0.32,
   },
   persian: {
     own: ["flowers", "caravan", "yurts", "flock"],
@@ -882,9 +800,7 @@ export const DECKS: Readonly<Record<string, Deck>> = {
     beast: ["goat", "ewe"],
     game: ["goat"],
     boat: "dhow",
-    life: 0.45,
-    woods: "wood",
-    wooded: 0.16,
+    life: 0.4,
   },
   steppe: {
     own: ["yurts", "yurts", "horses", "horses", "meadow"],
@@ -892,9 +808,7 @@ export const DECKS: Readonly<Record<string, Deck>> = {
     beast: ["horse", "ewe"],
     game: ["horse", "camel"],
     boat: "sailboat",
-    life: 0.5,
-    woods: "wood",
-    wooded: 0.16,
+    life: 0.44,
   },
   indian: {
     own: ["gopuram", "gopuram", "elephants", "flowers", "paddies"],
@@ -902,19 +816,15 @@ export const DECKS: Readonly<Record<string, Deck>> = {
     beast: ["ox", "buffalo"],
     game: ["elephant", "deer"],
     boat: "dhow",
-    life: 0.6,
-    woods: "wood",
-    wooded: 0.3,
+    life: 0.53,
   },
   dravidian: {
-    own: ["tea", "tea", "gopuram", "elephants", "palms"],
+    own: ["tea", "tea", "gopuram", "elephants"],
     sights: ["losttemple"],
     beast: ["ox", "buffalo"],
     game: ["elephant"],
     boat: "dhow",
-    life: 0.62,
-    woods: "jungle",
-    wooded: 0.36,
+    life: 0.48,
   },
   himalayan: {
     own: ["prayers", "prayers", "yaks", "yaks", "terraces"],
@@ -922,9 +832,7 @@ export const DECKS: Readonly<Record<string, Deck>> = {
     beast: ["yak"],
     game: ["yak", "goat"],
     boat: "canoe",
-    life: 0.5,
-    woods: "firwood",
-    wooded: 0.28,
+    life: 0.44,
   },
   siamese: {
     own: ["paddies", "paddies", "elephants", "stilts"],
@@ -932,29 +840,23 @@ export const DECKS: Readonly<Record<string, Deck>> = {
     beast: ["buffalo"],
     game: ["elephant"],
     boat: "junk",
-    life: 0.64,
-    woods: "jungle",
-    wooded: 0.4,
+    life: 0.56,
   },
   malay: {
-    own: ["terraces", "terraces", "jungle", "stilts"],
+    own: ["terraces", "terraces", "stilts"],
     sights: ["losttemple"],
     beast: ["buffalo"],
     game: ["elephant", "buffalo"],
     boat: "canoe",
-    life: 0.66,
-    woods: "jungle",
-    wooded: 0.5,
+    life: 0.5,
   },
   chinese: {
-    own: ["karst", "karst", "bamboo", "paddies", "tea"],
+    own: ["karst", "karst", "paddies", "tea"],
     sights: ["prayers"],
     beast: ["buffalo", "ox"],
     game: ["deer"],
     boat: "junk",
-    life: 0.62,
-    woods: "wood",
-    wooded: 0.34,
+    life: 0.48,
   },
   korean: {
     own: ["meadow", "meadow", "shrine", "terraces"],
@@ -962,29 +864,23 @@ export const DECKS: Readonly<Record<string, Deck>> = {
     beast: ["ox"],
     game: ["deer"],
     boat: "junk",
-    life: 0.6,
-    woods: "wood",
-    wooded: 0.4,
+    life: 0.53,
   },
   japanese: {
-    own: ["blossoms", "blossoms", "shrine", "bamboo", "tea"],
+    own: ["shrine", "tea"],
     sights: ["shrine"],
     beast: ["ox"],
     game: ["deer"],
     boat: "junk",
-    life: 0.64,
-    woods: "firwood",
-    wooded: 0.42,
+    life: 0.37,
   },
   sahel: {
-    own: ["baobabs", "baobabs", "caravan", "kraal"],
+    own: ["caravan", "kraal"],
     sights: [],
     beast: ["goat", "ox"],
     game: ["ostrich", "giraffe"],
     boat: "canoe",
-    life: 0.46,
-    woods: "wood",
-    wooded: 0.14,
+    life: 0.29,
   },
   savanna: {
     own: ["savanna", "savanna", "waterhole", "kraal", "ostriches"],
@@ -992,19 +888,15 @@ export const DECKS: Readonly<Record<string, Deck>> = {
     beast: ["ox", "goat"],
     game: ["zebra", "giraffe", "elephant"],
     boat: "dhow",
-    life: 0.58,
-    woods: "wood",
-    wooded: 0.22,
+    life: 0.51,
   },
   guinean: {
-    own: ["jungle", "jungle", "baobabs", "palms", "stilts"],
+    own: ["stilts"],
     sights: [],
     beast: ["goat"],
     game: ["elephant", "buffalo"],
     boat: "canoe",
-    life: 0.66,
-    woods: "jungle",
-    wooded: 0.5,
+    life: 0.32,
   },
   cape: {
     own: ["vines", "ostriches", "waterhole", "meadow", "penguins"],
@@ -1012,29 +904,23 @@ export const DECKS: Readonly<Record<string, Deck>> = {
     beast: ["ox", "ewe"],
     game: ["zebra", "ostrich"],
     boat: "sailboat",
-    life: 0.54,
-    woods: "wood",
-    wooded: 0.2,
+    life: 0.48,
   },
   australian: {
     own: ["kangaroos", "kangaroos", "station", "meadow"],
-    sights: ["uluru"],
+    sights: [],
     beast: ["ewe"],
     game: ["kangaroo"],
     boat: "sailboat",
-    life: 0.42,
-    woods: "wood",
-    wooded: 0.2,
+    life: 0.37,
   },
   polynesian: {
-    own: ["stilts", "stilts", "palms", "meadow"],
+    own: ["stilts", "stilts", "meadow"],
     sights: ["moai"],
     beast: ["goat"],
     game: ["goat"],
     boat: "canoe",
-    life: 0.6,
-    woods: "jungle",
-    wooded: 0.36,
+    life: 0.45,
   },
   atlantic: {
     own: ["loggers", "haystacks", "flowers"],
@@ -1042,19 +928,15 @@ export const DECKS: Readonly<Record<string, Deck>> = {
     beast: ["cow", "horse"],
     game: ["deer"],
     boat: "sailboat",
-    life: 0.58,
-    woods: "wood",
-    wooded: 0.4,
+    life: 0.51,
   },
   western: {
-    own: ["mesa", "cacti", "cacti", "bisons", "flowers"],
+    own: ["mesa", "bisons", "flowers"],
     sights: ["mesa", "geyser"],
     beast: ["ox", "horse"],
     game: ["bison", "horse"],
     boat: "sailboat",
-    life: 0.5,
-    woods: "wood",
-    wooded: 0.22,
+    life: 0.34,
   },
   canadian: {
     own: ["totems", "loggers", "loggers", "moose", "bears"],
@@ -1062,29 +944,23 @@ export const DECKS: Readonly<Record<string, Deck>> = {
     beast: ["horse", "cow"],
     game: ["moose", "bear"],
     boat: "canoe",
-    life: 0.55,
-    woods: "firwood",
-    wooded: 0.48,
+    life: 0.48,
   },
   mexican: {
-    own: ["cacti", "cacti", "flowers"],
+    own: ["flowers"],
     sights: ["pyramid", "mesa"],
     beast: ["ox", "goat"],
     game: ["horse"],
     boat: "sailboat",
-    life: 0.52,
-    woods: "wood",
-    wooded: 0.26,
+    life: 0.28,
   },
   caribbean: {
-    own: ["palms", "palms", "flamingos", "coffee", "stilts"],
+    own: ["flamingos", "coffee", "stilts"],
     sights: [],
     beast: ["goat"],
     game: ["flamingo"],
     boat: "sailboat",
-    life: 0.62,
-    woods: "jungle",
-    wooded: 0.36,
+    life: 0.42,
   },
   andean: {
     own: ["llamas", "llamas", "terraces", "peak", "meadow"],
@@ -1092,38 +968,30 @@ export const DECKS: Readonly<Record<string, Deck>> = {
     beast: ["llama"],
     game: ["llama"],
     boat: "canoe",
-    life: 0.5,
-    woods: "wood",
-    wooded: 0.24,
+    life: 0.44,
   },
   amazonian: {
-    own: ["jungle", "jungle", "flamingos"],
+    own: ["flamingos"],
     sights: ["pyramid"],
     beast: ["ox"],
     game: ["deer"],
     boat: "canoe",
-    life: 0.72,
-    woods: "jungle",
-    wooded: 0.62,
+    life: 0.39,
   },
   brazilian: {
-    own: ["blossoms", "coffee", "coffee", "cattle", "jungle"],
+    own: ["coffee", "coffee", "cattle"],
     sights: ["stadium"],
     beast: ["ox"],
     game: ["deer"],
     boat: "sailboat",
-    life: 0.6,
-    woods: "jungle",
-    wooded: 0.4,
+    life: 0.41,
   },
   platine: {
-    own: ["cattle", "cattle", "horses", "blossoms", "penguins"],
+    own: ["cattle", "cattle", "horses", "penguins"],
     sights: ["stadium"],
     beast: ["ox", "horse"],
     game: ["horse", "llama"],
     boat: "sailboat",
-    life: 0.52,
-    woods: "wood",
-    wooded: 0.22,
+    life: 0.41,
   },
 };

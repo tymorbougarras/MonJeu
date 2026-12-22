@@ -137,11 +137,10 @@ export const enum Ground {
   /** Runways go from corner to corner, like streets. */
   Runway = 4,
   Pier = 5,
-  /** Fields: a patchwork, one crop, rows of bushes; the crowns of a wood. */
+  /** Fields: a patchwork, one crop, rows of bushes. */
   Fields = 6,
   Wheat = 7,
   Rows = 8,
-  Forest = 9,
   Rubble = 10,
   RunwayUp = 11,
   /** A pond with a rim of sand. */
@@ -161,21 +160,13 @@ export const enum Dress {
   Ruts = 3,
 }
 
-/** How far a wood goes. */
-export const enum Wood {
-  /** As far as its patch. */
-  Alone = 0,
-  /** Over its whole glade, up to the woods of the next ones. */
-  Joined = 1,
-}
-
 export interface Patch extends Rect {
   kind: Ground;
   material: number;
   /** Pixels across, for streets. */
   wide: number;
-  /** For fields, how they are cut (Lay), for woods how far they go. */
-  dress: Dress | Lay | Wood;
+  /** For fields, how they are cut (Lay). */
+  dress: Dress | Lay;
   /** The only country it shows on, 0 all of them. */
   only: number;
   seed: number;
@@ -289,12 +280,15 @@ const ROW = 4096;
 /** Who holds which ground. */
 export class Claims {
   private readonly buckets = new Map<number, Claim[]>();
+  /** Told of every piece of ground taken or given back (nature/Flora.ts). */
+  onChange: ((ground: Rect) => void) | null = null;
 
   get empty(): boolean {
     return this.buckets.size === 0;
   }
 
   add(claim: Claim): void {
+    this.onChange?.(claim);
     this.each(claim, (key) => {
       const list = this.buckets.get(key);
       if (list === undefined) this.buckets.set(key, [claim]);
@@ -303,6 +297,7 @@ export class Claims {
   }
 
   remove(claim: Claim): void {
+    this.onChange?.(claim);
     this.each(claim, (key) => {
       const list = this.buckets.get(key);
       const at = list?.indexOf(claim) ?? -1;
