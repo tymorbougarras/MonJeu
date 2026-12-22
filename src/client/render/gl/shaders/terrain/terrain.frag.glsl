@@ -54,6 +54,9 @@ vec3 landscape(vec3 c, float cold, float north, ivec2 t, float row, bool held) {
   float line = snowLineAt(north);
   if (held) {
     c = (mix(c, vec3(luma(c)), 0.74) * 1.2 - 0.165) * vec3(1.02, 1.0, 0.88);
+    // The shade of the mountains is held back: what is dark on a country's
+    // land is its army.
+    c += max(0.0, 0.31 - luma(c)) * 0.65;
     float veil = smoothstep(line - 0.02, line + 0.13, cold);
     if (veil > 0.0) c = mix(c, vec3(0.62, 0.66, 0.74) + (l - 0.45) * 1.1, veil * 0.9);
   } else if (cold > line) {
