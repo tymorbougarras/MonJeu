@@ -1,0 +1,204 @@
+"""What gets built: a wooden piece set down on the map table, then a second
+of the life of the place it stands for."""
+
+from dsp import *
+from parts import *
+from registry import cue
+
+F = "build"
+SPOT = 0.085  # when the place comes to life, after the piece lands
+
+
+def place(rng, dur, *layers, hz=210, weight=1.0, at="study", wet=0.13):
+    x = bal(dur, (piece(rng, hz, weight), 0, 0.42), *[(l[0], l[1] + SPOT, *l[2:]) for l in layers])
+    return fades(reverb(wide(x, rng, 0.3), at, wet), 0.0005, 0.12)
+
+
+def bell(rng, hz, dur=1.2, t60=1.1):
+    return norm(brass(hz, rng, dur, t60, 0.45))
+
+
+@cue("city", -24, F)
+def city(rng, i):
+    return place(rng, 1.5, (hammer(rng, 690), 0.05, 0.4, -0.25), (hammer(rng, 740), 0.2, 0.32, 0.2), (hammer(rng, 660), 0.37, 0.36, -0.1),
+                 (bell(rng, 698.46), 0.5, 0.3, 0.1), (rumble(rng, 0.9, 260, env([(0, 0), (0.3, 1), (0.9, 0)], 0.9)), 0.1, 0.07))
+
+
+@cue("farm", -25, F)
+def farm(rng, i):
+    dig = lp(crackle(0.22, rng, 160, 300, 1800, None, (0.004, 0.02)), 1700) * env([(0, 0), (0.03, 1), (0.22, 0)], 0.22)
+    cow = mix(0.6, (modal([523, 791, 1180, 1660], [0.3, 0.2, 0.12, 0.08], [1, 0.8, 0.3, 0.12], 0.6, rng), 0, 1))
+    return place(rng, 1.45, (norm(dig), 0.02, 0.4), (norm(dig[::-1].copy()), 0.26, 0.22, 0.2), (rustle(rng, 0.8, 1700, 6200, 8), 0.25, 0.2),
+                 (lp(norm(cow), 2400), 0.55, 0.13, 0.3), (lp(norm(cow), 2200), 0.76, 0.08, 0.3), hz=190)
+
+
+@cue("port", -24, F)
+def port(rng, i):
+    b = bell(rng, 1174.66, 0.9, 0.8)
+    return place(rng, 1.6, (lapping(rng, 1.4, 1.7), 0.02, 0.42), (creak(rng, 0.4, 260), 0.16, 0.16, -0.3), (b, 0.45, 0.2, 0.25), (b, 0.66, 0.15, 0.25), hz=180)
+
+
+@cue("factory", -24, F)
+def factory(rng, i):
+    return place(rng, 1.5, (clank(rng, 310, 0.5, 0.25, 0.4), 0.06, 0.42, -0.2), (steam(rng, 0.35, 1300, 4200), 0.22, 0.14, 0.25), (clank(rng, 280, 0.5, 0.25, 0.4), 0.42, 0.4, -0.2),
+                 (steam(rng, 0.4, 1300, 4200), 0.58, 0.13, 0.25), (clank(rng, 340, 0.4, 0.2, 0.3), 0.78, 0.26, -0.2), hz=175)
+
+
+@cue("airport", -24, F)
+def airport(rng, i):
+    ding = lambda h: glass(h, rng, 0.9, 0.7, 0.25, 0.006)
+    return place(rng, 1.9, (norm(ding(880)), 0.1, 0.3), (norm(ding(698.46)), 0.33, 0.32), (st(far(jet(rng, 1.6, 0.5, 700), 0.35)), 0.2, 0.34), hz=230)
+
+
+@cue("post", -24, F)
+def post(rng, i):
+    sand = lp(rms1(white(0.16, rng)), 900) * perc(0.16, 0.008, 0.14)
+    return place(rng, 1.1, (norm(sand), 0.03, 0.4, -0.2), (norm(sand), 0.17, 0.42, 0.2), (norm(sand), 0.32, 0.38), (clank(rng, 520, 0.35, 0.16, 0.2), 0.52, 0.3), hz=165, weight=1.2)
+
+
+@cue("sam", -24, F)
+def sam(rng, i):
+    ping = glass(1396.91, rng, 0.7, 0.55, 0.15, 0.006)
+    return place(rng, 1.4, (servo(rng, 0.42, 150, 290), 0.05, 0.2, -0.15), (clank(rng, 430, 0.4, 0.2, 0.4), 0.46, 0.42), (norm(ping), 0.66, 0.16, 0.2), hz=185)
+
+
+@cue("silo", -23, F)
+def silo(rng, i):
+    slab = rumble(rng, 0.75, 170, env([(0, 0), (0.12, 1), (0.62, 0.9), (0.75, 0)], 0.75), 14) + 0.25 * norm(creak(rng, 0.75, 120, 1.05))
+    return place(rng, 1.8, (norm(slab), 0.05, 0.5), (clank(rng, 150, 0.9, 0.6, 1.0), 0.72, 0.6), (steam(rng, 0.5, 900, 3200), 0.8, 0.09), hz=140, weight=1.4, at="hall", wet=0.12)
+
+
+@cue("battery", -24, F)
+def battery(rng, i):
+    return place(rng, 1.5, (servo(rng, 0.4, 95, 150), 0.04, 0.24), (clank(rng, 200, 0.7, 0.4, 0.8), 0.42, 0.5), (clank(rng, 360, 0.3, 0.15, 0.2), 0.62, 0.3), (lapping(rng, 1.2, 1.6), 0.25, 0.26), hz=160, weight=1.2)
+
+
+@cue("station", -24, F)
+def station(rng, i):
+    w = harmonics(ramp([(0, 560), (0.07, 587), (0.42, 587), (0.5, 560)], 0.5), [1, 0.4, 0.2], 0.5) + 0.8 * harmonics(698.46, [1, 0.35, 0.15], 0.5)
+    w = lp(norm(w), 2400) * env([(0, 0), (0.05, 1), (0.36, 0.8), (0.5, 0)], 0.5, 1.4) + 0.12 * steam(rng, 0.5, 1500, 4800)
+    chuff = lambda: bp(white(0.13, rng), 220, 1500) * perc(0.13, 0.015, 0.12)
+    return place(rng, 1.7, (w, 0.05, 0.22), *[(norm(chuff()), 0.62 + 0.2 * k - 0.012 * k * k, 0.26 - 0.04 * k, 0.1 * k) for k in range(4)], hz=200)
+
+
+@cue("warship", -23, F)
+def warship(rng, i):
+    return place(rng, 2.3, (creak(rng, 0.5, 170, 1.2), 0.03, 0.18), (splash(rng, 1.3, 0.7), 0.28, 0.5), (ship_horn(rng, 146.83, 0.85), 0.72, 0.34, 0.15), hz=170, weight=1.2, at="hall", wet=0.12)
+
+
+@cue("carrier", -21.5, F)
+def carrier(rng, i):
+    return place(rng, 3.4, (creak(rng, 0.8, 110, 1.15), 0.03, 0.22), (rumble(rng, 1.1, 150, env([(0, 0), (0.3, 1), (1.1, 0)], 1.1), 11), 0.05, 0.4), (splash(rng, 2.0, 1.0), 0.5, 0.6),
+                 (ship_horn(rng, 98.0, 1.6), 1.15, 0.5), (ship_horn(rng, 146.83, 1.5), 1.2, 0.16, 0.2), hz=140, weight=1.6, at="hall", wet=0.16)
+
+
+@cue("submarine", -23, F)
+def submarine(rng, i):
+    ping = sine(880, 1.4) * perc(1.4, 0.012, 1.2) + 0.25 * sine(1760, 1.4) * perc(1.4, 0.012, 0.5)
+    b = bubbles(0.9, rng, 85, 170, 800) * env([(0, 0), (0.12, 1), (0.9, 0)], 0.9, 1.6)
+    return place(rng, 2.6, (norm(b), 0.05, 0.42), (rumble(rng, 0.9, 240, env([(0, 0), (0.2, 1), (0.9, 0)], 0.9)), 0.05, 0.25), (norm(ping), 0.95, 0.2), hz=150, at="hall", wet=0.35)
+
+
+@cue("bomber", -23, F)
+def bomber(rng, i):
+    sp = ramp([(0, 9), (0.45, 22), (1.1, 52), (1.7, 56)], 1.7)
+    p = propeller(rng, 1.7, speed=sp) * env([(0, 0.2), (0.6, 0.8), (1.1, 1), (1.7, 0)], 1.7, 1.2)
+    return place(rng, 1.95, (clank(rng, 480, 0.3, 0.14, 0.2), 0.02, 0.24), (p, 0.1, 0.55), (rustle(rng, 0.9, 500, 2200, 5), 0.8, 0.1), hz=190)
+
+
+# ------------------------------------------------------- sites of resources
+
+
+@cue("oil", -24, F)
+def oil(rng, i):
+    glug = bubbles(0.5, rng, 40, 130, 420) * env([(0, 0), (0.08, 1), (0.5, 0)], 0.5)
+    return place(rng, 1.7, (creak(rng, 0.42, 190, 1.3), 0.03, 0.26, -0.15), (norm(glug), 0.34, 0.4), (creak(rng, 0.42, 240, 0.8), 0.68, 0.22, -0.15), (norm(glug[::-1].copy()), 0.95, 0.26), hz=170)
+
+
+@cue("gas", -25, F)
+def gas(rng, i):
+    pipe = modal([233, 466, 702, 940], [0.6, 0.4, 0.25, 0.15], [1, 0.5, 0.35, 0.15], 0.8, rng)
+    return place(rng, 1.5, (norm(pipe), 0.05, 0.34), (steam(rng, 0.8, 900, 4400), 0.22, 0.24), (clank(rng, 560, 0.3, 0.12, 0.15), 0.92, 0.18), hz=200)
+
+
+@cue("gold", -24, F)
+def gold(rng, i):
+    pick = lambda h: mix(0.35, (norm(metal(h, rng, 0.35, 0.18, 0.5)), 0, 0.4), (norm(crackle(0.16, rng, 120, 400, 2400)), 0.01, 0.3), (thump(150, 0.08, rng), 0, 0.4))
+    return place(rng, 1.6, (pick(980), 0.05, 0.45, -0.2), (pick(1040), 0.35, 0.45, 0.15), (coin(rng, 2093), 0.66, 0.34), (coin(rng, 2637), 0.74, 0.26, 0.15), (coin(rng, 2349), 0.84, 0.18, -0.1), hz=190)
+
+
+@cue("grain", -25, F)
+def grain(rng, i):
+    cut = lambda: whoosh(rng, 0.3, 900, 4200, 0.55, 0.8)
+    return place(rng, 1.4, (cut(), 0.04, 0.24, -0.3), (cut(), 0.42, 0.24, 0.3), (rustle(rng, 0.9, 2200, 7000, 12), 0.2, 0.2), hz=205)
+
+
+@cue("uranium", -24, F)
+def uranium(rng, i):
+    hum = lp(harmonics(73.42, [1, 0.7, 0.5, 0.4, 0.3, 0.2], 1.4), 520) * env([(0, 0), (0.3, 1), (1.4, 0)], 1.4, 1)
+    tick = np.zeros(n_of(1.3))
+    for at in np.sort(rng.random(17)) * 1.15:
+        c = click(0.006, 900, 3800, rng, 0.004)
+        j = int(at * SR)
+        tick[j : j + len(c)] += c
+    return place(rng, 1.7, (norm(hum), 0.05, 0.4), (norm(tick), 0.15, 0.22, 0.2), (clank(rng, 240, 0.6, 0.35, 0.6), 0.06, 0.3), hz=160)
+
+
+@cue("plantation", -25, F)
+def plantation(rng, i):
+    return place(rng, 1.5, (rustle(rng, 0.45, 1100, 5200, 14), 0.03, 0.26, -0.25), (wood(430, rng, 0.2, 0.5, 0.07), 0.3, 0.36), (rustle(rng, 0.6, 1100, 5200, 14), 0.42, 0.22, 0.25),
+                 (bird(rng, 2500), 0.72, 0.1, 0.35), (bird(rng, 2800), 0.92, 0.08, 0.35), hz=200)
+
+
+@cue("fishery", -25, F)
+def fishery(rng, i):
+    return place(rng, 1.7, (splash(rng, 0.8, 0.25), 0.05, 0.4), (creak(rng, 0.35, 330), 0.35, 0.1, -0.2), (gull(rng, 1350), 0.62, 0.1, 0.4), (gull(rng, 1450), 0.95, 0.075, 0.45), (lapping(rng, 1.4, 1.6), 0.15, 0.25), hz=185)
+
+
+@cue("rare-earth", -24, F)
+def rare_earth(rng, i):
+    drill = lp(harmonics(ramp([(0, 62), (0.2, 96), (0.6, 92)], 0.6), [1, 0.7, 0.6, 0.5, 0.4, 0.3], 0.6), 1500) + 0.35 * rms1(bp(white(0.6, rng), 500, 2600)) * 0.5
+    x = norm(drill) * env([(0, 0), (0.08, 1), (0.5, 0.9), (0.6, 0)], 0.6, 1)
+    g = [glass(h, rng, 0.8, 0.55, 0.4) for h in (1760, 2349, 2093)]
+    return place(rng, 1.65, (x, 0.04, 0.26), (g[0], 0.62, 0.2, -0.2), (g[1], 0.71, 0.15, 0.1), (g[2], 0.82, 0.12, 0.25), hz=180)
+
+
+@cue("lumber", -24, F)
+def lumber(rng, i):
+    axe = lambda: mix(0.3, (wood(360, rng, 0.25, 0.7, 0.1), 0, 0.7), (norm(crackle(0.12, rng, 130, 600, 3000)), 0, 0.2), (thump(120, 0.1, rng), 0, 0.5))
+    return place(rng, 1.7, (axe(), 0.05, 0.5, -0.15), (axe(), 0.33, 0.5, -0.15), (creak(rng, 0.45, 280, 0.7), 0.58, 0.2), (rustle(rng, 0.6, 1200, 5200, 16), 0.85, 0.25, 0.2), (thump(75, 0.3, rng), 1.05, 0.5, 0.2), hz=195)
+
+
+# ------------------------------------------------- what happens to a place
+
+
+@cue("upgrade", -23, F)
+def upgrade(rng, i):
+    notes = [(293.66 * 2, 0.0), (349.23 * 2, 0.085), (440.0 * 2, 0.17)]
+    return place(rng, 1.3, (hammer(rng, 760), 0.02, 0.32), *[(norm(glass(h, rng, 0.8, 0.55, 0.3, 0.003)), 0.08 + t, 0.3, -0.15 + 0.15 * k) for k, (h, t) in enumerate(notes)], hz=230)
+
+
+@cue("sell", -25, F)
+def sell(rng, i):
+    f = norm(crackle(0.55, rng, 110, 260, 1700, ([0, 0.5], [1, 0.1]), (0.006, 0.04)))
+    return reverb(bal(1.1, (piece(rng, 170, 0.6), 0, 0.5), (f, 0.04, 0.4), (coin(rng, 2093), 0.42, 0.3), (coin(rng, 1760), 0.52, 0.22)), "study", 0.12)
+
+
+@cue("captured", -23, F)
+def captured(rng, i):
+    """A place taken from someone: our flag goes up on it."""
+    return place(rng, 1.3, (flag(rng, 0.7, 4), 0.05, 0.34), (norm(glass(440 * 2, rng, 0.7, 0.5, 0.2, 0.006)), 0.12, 0.2), (norm(glass(587.33 * 2, rng, 0.8, 0.6, 0.2, 0.006)), 0.25, 0.2), hz=220)
+
+
+@cue("lost", -22, F)
+def lost(rng, i):
+    """A place of ours taken: the same flag comes down."""
+    lowg = lambda h: lp(harmonics(h, [1, 0.5, 0.3, 0.2], 0.6), 1300) * perc(0.6, 0.012, 0.5)
+    return place(rng, 1.4, (flag(rng, 0.6, 3), 0.02, 0.28), (norm(lowg(293.66)), 0.1, 0.3), (norm(lowg(220)), 0.28, 0.36), hz=150, weight=1.3)
+
+
+@cue("destroyed", -20, F)
+def destroyed(rng, i):
+    c = crackle(1.6, rng, 120, 220, 2400, ([0, 0.08, 1.4], [0.3, 1, 0.03]), (0.008, 0.06))
+    x = bal(1.8, (blast(rng, 1.4, 0.3, 0.2, 58), 0, 0.7), (norm(c), 0.08, 0.4), (clank(rng, 230, 0.8, 0.5, 0.4), 0.24, 0.2, 0.2), (rumble(rng, 1.3, 180, env([(0, 0), (0.15, 1), (1.3, 0)], 1.3)), 0.1, 0.4))
+    return reverb(wide(x, rng, 0.4), "field", 0.12)
