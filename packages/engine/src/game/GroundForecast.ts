@@ -77,9 +77,10 @@ function hardshipsOf(mg: Game, input: AttackLogicInput): Hardship[] {
     });
   }
   const ground = input.ground ?? Ground.Firm;
-  if (ground !== Ground.Firm) {
+  const what = GROUND_NAMES[ground];
+  if (what !== undefined) {
     const { loss, slow } = GROUND_RULES[ground];
-    out.push({ what: GROUND_NAMES[ground] ?? "snow", loss, slow });
+    out.push({ what, loss, slow });
   }
   if (input.falloutRatio !== null) {
     const times = config.falloutDefenseModifier(input.falloutRatio);

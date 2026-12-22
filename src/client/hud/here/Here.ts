@@ -36,6 +36,17 @@ export function tell(look: Look, wonder: () => Sheet | null): Told | null {
   const { game, me, tile, scale, wide } = look;
   const owner = game.owner(tile);
   const country = owner.isPlayer() ? (owner as PlayerView) : null;
+  // The replay viewer knows its units and its countries, and no more.
+  if (game.nearbyUnits === undefined) {
+    const subject = moverAt(look);
+    return subject === null && country === null
+      ? null
+      : {
+          ...{ subject, country, asks: false },
+          lines: subject?.lines ?? [],
+          more: subject?.more ?? [],
+        };
+  }
   if (scale > 0) {
     const thing = moverAt(look) ?? buildingAt(look) ?? wonder();
     if (thing !== null) {

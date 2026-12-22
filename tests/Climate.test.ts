@@ -77,7 +77,7 @@ describe("terrain in combat", () => {
   test("an army feels mud most of all, and never stands still", async () => {
     const { setup } = await import("./util/Setup");
     const { fieldMarchCost, MAX_GROUND_COST } =
-      await import("@sovnation/engine/game/ArmyField");
+      await import("@sovnation/engine-lib/game/Climate");
     const game = await setup("plains");
     const cost = (ground: Ground) =>
       fieldMarchCost(game.map(), game.ref(5, 5), ground);

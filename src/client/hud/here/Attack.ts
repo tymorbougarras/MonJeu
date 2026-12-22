@@ -95,6 +95,9 @@ export function attackHere(look: Look): AttackHere | null {
   if (game.inSpawnPhase() || !game.isLand(tile)) return null;
   const owner = game.owner(tile);
   if (owner === me) return null;
+  // Under water, in a sandstorm or on fire: the ground says it, and nobody
+  // gets through on foot.
+  const closed = CLOSED.has(game.seasonEventAt(tile)?.kind ?? "");
   const said = forecasts.of(tile);
   // Why a click there does nothing, and what no border nor boat changes.
   const no = attackRefusal(game, me, tile);
@@ -104,6 +107,7 @@ export function attackHere(look: Look): AttackHere | null {
       return { line: refused, more: [], asks: !HARD.has(no.key) };
     }
   }
+  if (closed) return null;
   if (said === null) {
     return {
       line: line("sword", "attack.wait", {}, { tone: "quiet" }),
@@ -157,6 +161,14 @@ function price(held: boolean, loss: number, kill: number): Line {
 /** "2,3", "1", "12". */
 const short = (n: number): string =>
   renderDecimal(n, n < 9.95 && Math.abs(n - Math.round(n)) >= 0.05 ? 1 : 0);
+
+/** What closes land to attacks on foot (engine-lib/game/ClosedGround.ts). */
+const CLOSED: ReadonlySet<string> = new Set([
+  "monsoon",
+  "flood",
+  "sandstorm",
+  "forest_fire",
+]);
 
 /** Those no border nor boat changes. */
 const HARD: ReadonlySet<string> = new Set([

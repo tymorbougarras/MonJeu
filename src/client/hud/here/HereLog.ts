@@ -1,9 +1,11 @@
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import type { PlayerID } from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import { YEAR_TICKS } from "@sovnation/engine-lib/game/Seasons";
 import {
-  GameUpdateType,
-  type WorldEventUpdate,
-} from "@sovnation/engine-api/game/GameUpdates";
+  type ActiveWorldEvent,
+  WORLD_EVENTS,
+} from "@sovnation/engine-lib/game/WorldEvents";
 import type { GameView } from "../../view";
 
 /** Ticks of one page of the book, and how many pages are kept. */
@@ -27,18 +29,22 @@ export interface Earned {
 /**
  * What the card writes down as the game goes, because nothing else keeps it:
  * the gold that ships, planes and trains paid at each building in the last
- * minutes, and the world events under way. A look at two short lists a tick.
+ * minutes, and what ruined the harvests of the year. A look at two short lists
+ * a tick.
  */
 export class HereLog {
   private readonly paid = new Map<TileRef, Entry>();
-  private readonly going = new Map<number, WorldEventUpdate>();
-  private since: number | null = null;
+  private readonly blights = new Map<number, ActiveWorldEvent>();
+  /** The tick it began to write at. */
+  since: number | null = null;
 
   constructor(private readonly game: GameView) {}
 
   /** Once a tick, after the view has it. */
   tick(): void {
     const { game } = this;
+    // The replay viewer has neither, and hands each update out only once.
+    if (game.worldEvents === undefined) return;
     const now = game.ticks();
     this.since ??= now;
     const updates = game.updatesSinceLastTick();
@@ -55,12 +61,18 @@ export class HereLog {
       turnTo(entry, page);
       entry.gold[page % PAGES] += gold;
     }
-    for (const event of updates[GameUpdateType.WorldEvent] ?? []) {
-      this.going.set(event.id, event);
+    for (const event of game.worldEvents.all()) {
+      if (WORLD_EVENTS[event.kind].ruinsHarvest !== true) continue;
+      if (now >= event.startAt) this.blights.set(event.id, event);
     }
-    for (const [id, { endAt }] of this.going) {
-      if (now >= endAt) this.going.delete(id);
+    for (const [id, { startAt }] of this.blights) {
+      if (now - startAt > YEAR_TICKS) this.blights.delete(id);
     }
+  }
+
+  /** The droughts, floods and fires of the last twelve months. */
+  ruins(): Iterable<ActiveWorldEvent> {
+    return this.blights.values();
   }
 
   /**
@@ -79,19 +91,6 @@ export class HereLog {
     if (entry?.who !== who) return { gold: 0, minutes };
     turnTo(entry, page);
     return { gold: entry.gold.reduce((a, b) => a + b, 0), minutes };
-  }
-
-  /** The world events that rage at `tile` now. */
-  eventsAt(tile: TileRef): WorldEventUpdate[] {
-    const { game } = this;
-    const now = game.ticks();
-    return [...this.going.values()].filter(
-      ({ startAt, endAt, radius, tile: middle }) =>
-        now >= startAt &&
-        now < endAt &&
-        radius > 0 &&
-        game.euclideanDistSquared(middle, tile) <= radius * radius,
-    );
   }
 }
 

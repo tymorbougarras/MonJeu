@@ -4933,7 +4933,9 @@
       "on_foot": "Les armées la traversent là où c'est étroit",
       "break": "Une bombe ou un navire de guerre la brise",
       "broken": "Glace brisée : les navires passent",
-      "ice_soon": "L'eau gèle dans"
+      "ice_soon": "L'eau gèle dans",
+      "dry": "Fleuve à sec",
+      "dry_ways": "On le traverse à pied, aucun navire ne passe"
     },
     "attack": {
       "wait": "Attaque : …",
@@ -4994,7 +4996,10 @@
     },
     "farm": {
       "all": "Fermes du pays : recrues +{percent}",
-      "less": "Chaque niveau de plus aide un peu moins"
+      "less": "Chaque niveau de plus aide un peu moins",
+      "harvest": "Moisson : +{gold} d'or",
+      "next": "Prochaine moisson",
+      "ruined": "Récolte perdue cette année"
     },
     "post": {
       "losses": "Pertes ennemies ×{times} à {range} cases",
@@ -5100,22 +5105,24 @@
       "sea_storm": "Tempête",
       "hurricane": "Ouragan",
       "heatwave": "Canicule",
-      "drought": "Sécheresse",
-      "flood": "Inondations",
+      "drought": "Sécheresse : les fleuves se vident",
+      "flood": "Crue : seul un débarquement passe",
       "great_cold": "Grand froid",
       "earthquake": "Séisme",
       "volcano": "Cendres volcaniques",
-      "forest_fire": "Feux de forêt",
+      "forest_fire": "Feu de forêt : aucune attaque à pied",
       "resource_boom": "Boom des gisements",
       "market_crash": "Krach boursier",
       "epidemic": "Épidémie",
       "port_strike": "Grève des ports",
       "tsunami": "Tsunami",
-      "sandstorm": "Tempête de sable",
-      "sea_ice": "Mer prise par les glaces",
+      "sandstorm": "Tempête de sable : aucune attaque à pied",
+      "sea_ice": "Vague de froid",
       "coup": "Coup d'État",
       "new_deposit": "Nouveau gisement",
-      "locusts": "Nuée de criquets"
+      "locusts": "Nuée de criquets",
+      "monsoon": "Mousson : seul un débarquement passe",
+      "dry_river": "Vidé par la sécheresse"
     },
     "does": {
       "gold": "{n} d'or en moins",
@@ -5128,7 +5135,8 @@
       "ports": "ports fermés",
       "ships": "navires abîmés",
       "merchants": "marchands en danger",
-      "boats": "soldats en mer perdus"
+      "boats": "soldats en mer perdus",
+      "harvest": "récolte perdue si elle pousse encore"
     },
     "sky": {
       "rain": "Il pleut",

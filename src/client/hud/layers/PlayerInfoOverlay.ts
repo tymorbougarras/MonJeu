@@ -438,6 +438,8 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
 
   /** The point of the map last looked at (tiles). */
   private at = { x: 0, y: 0 };
+  /** ...and the tick it was looked at. */
+  private lookedAt = 0;
 
   public maybeShow(x: number, y: number) {
     this.at = this.transform.screenToWorldCoordinatesFloat(x, y);
@@ -457,6 +459,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
 
   private show() {
     const { game, at, transform } = this;
+    this.lookedAt = game.ticks();
     const [tx, ty] = [Math.floor(at.x), Math.floor(at.y)];
     if (!game.isValidCoord(tx, ty)) return this.hide();
     const tile = game.ref(tx, ty);
@@ -575,7 +578,8 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
       this.hide();
       return;
     }
-    if (this.game.ticks() % LOOK_AGAIN === 0 && !this.pointerOnPanel) {
+    const age = Math.abs(this.game.ticks() - this.lookedAt);
+    if (age >= LOOK_AGAIN && !this.pointerOnPanel) {
       this.lookAgain();
       this.askForecast();
       return;

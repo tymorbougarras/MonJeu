@@ -5,6 +5,9 @@
  * depends on GameView and InputHandler, which the viewer doesn't have.
  */
 
+import { Cell } from "@sovnation/engine-api/game/GameTypes";
+import type { TransformHandler } from "../TransformHandler";
+
 /** The easing of goTo(), and its limit in tiles a step. */
 const CAMERA_MAX_SPEED = 15;
 const CAMERA_SMOOTHING = 0.03;
@@ -153,4 +156,29 @@ function midpoint(
 
 function clamp(zoom: number): number {
   return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom));
+}
+
+/**
+ * What the HUD asks of the game's TransformHandler, answered by the camera of
+ * a screen that has none: the replay viewer, the scenario editor.
+ */
+export function cameraTransform(
+  canvas: HTMLCanvasElement,
+  camera: ReplayCamera,
+): TransformHandler {
+  const at = (sx: number, sy: number) => {
+    const { left, top, width, height } = canvas.getBoundingClientRect();
+    return camera.worldAt(sx - left, sy - top, width, height);
+  };
+  return {
+    screenToWorldCoordinatesFloat: at,
+    screenToWorldCoordinates: (sx: number, sy: number) => {
+      const { x, y } = at(sx, sy);
+      return new Cell(Math.floor(x), Math.floor(y));
+    },
+    get scale() {
+      return camera.zoom;
+    },
+    onGlobe: () => false,
+  } as unknown as TransformHandler;
 }

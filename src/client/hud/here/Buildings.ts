@@ -26,16 +26,14 @@ import {
 } from "@sovnation/engine-lib/game/Resources";
 import { spawnImmunityBlocksAttack } from "@sovnation/engine-lib/game/SpawnImmunity";
 import { BOMBERS_PER_AIRPORT_LEVEL } from "@sovnation/engine-lib/game/StrikeRules";
-import {
-  WORLD_EVENTS,
-  type WorldEventKind,
-} from "@sovnation/engine-lib/game/WorldEvents";
+import { WORLD_EVENTS } from "@sovnation/engine-lib/game/WorldEvents";
 import type { OfIconName } from "../../components/OfIcon";
 import { renderDecimal, renderPercent } from "../../Utils";
 import type { GameView, PlayerView, UnitView } from "../../view";
 import { BUILD_CATEGORIES, unitTypeName } from "../BuildCategories";
 import { roundNumber } from "../BuildFacts";
 import { beingBuilt, iceAround } from "../Refusal";
+import { harvestLine } from "./Harvest";
 import {
   farFrom,
   isOurs,
@@ -46,6 +44,7 @@ import {
   type Sheet,
 } from "./Look";
 import { based } from "./Movers";
+import { eventsAt } from "./Weather";
 import { whereIs } from "./Where";
 
 /** The silhouette of each building, as in the build bar. */
@@ -264,17 +263,13 @@ function tell(unit: UnitView, look: Look): { now: Line[]; more: Line[] } {
       };
     case UnitType.Farm: {
       const more = config.farmRegenMultiplier(owner) - 1;
-      return {
-        now:
-          works && more > 0
-            ? [
-                line("troops", "farm.all", {
-                  percent: renderPercent(more * 100, 0),
-                }),
-              ]
-            : [],
-        more: [line("info", "farm.less")],
-      };
+      const harvest = works ? harvestLine(unit, look) : null;
+      const now = harvest === null ? [] : [harvest];
+      if (works && more > 0) {
+        const percent = renderPercent(more * 100, 0);
+        now.push(line("troops", "farm.all", { percent }));
+      }
+      return { now, more: [line("info", "farm.less")] };
     }
     case UnitType.DefensePost:
       return {
@@ -386,7 +381,7 @@ function troopsOfCity(game: GameView, city: UnitView): number | null {
 
 /** Why no ship leaves a port, or null. */
 function portShut(port: UnitView, look: Look): Line | null {
-  const { game, log } = look;
+  const { game } = look;
   const owner = port.owner();
   const at = port.tile();
   const embargo = owner.influenceOf?.("embargo") ?? null;
@@ -401,8 +396,8 @@ function portShut(port: UnitView, look: Look): Line | null {
       },
     );
   }
-  for (const { kind, endAt } of log?.eventsAt(at) ?? []) {
-    if (WORLD_EVENTS[kind as WorldEventKind].closesPorts !== true) continue;
+  for (const { kind, endAt } of eventsAt(game, at)) {
+    if (WORLD_EVENTS[kind].closesPorts !== true) continue;
     return line(
       "lock",
       "port.closed",
@@ -422,7 +417,7 @@ function portShut(port: UnitView, look: Look): Line | null {
     : line("warship", "port.blockade", {}, { tone: "bad", who: by });
 }
 
-function airportShut(airport: UnitView, { game, log }: Look): Line | null {
+function airportShut(airport: UnitView, { game }: Look): Line | null {
   const embargo = airport.owner().influenceOf?.("embargo") ?? null;
   if (embargo !== null) {
     return line(
@@ -435,8 +430,8 @@ function airportShut(airport: UnitView, { game, log }: Look): Line | null {
       },
     );
   }
-  for (const { kind, endAt } of log?.eventsAt(airport.tile()) ?? []) {
-    if (WORLD_EVENTS[kind as WorldEventKind].groundsAir !== true) continue;
+  for (const { kind, endAt } of eventsAt(game, airport.tile())) {
+    if (WORLD_EVENTS[kind].groundsAir !== true) continue;
     return line(
       "cloud",
       "airport.grounded",

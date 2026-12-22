@@ -1,10 +1,14 @@
+import type { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
+  type ActiveWorldEvent,
+  inWorldEvent,
   WORLD_EVENTS,
   type WorldEventInfo,
-  type WorldEventKind,
+  WorldEventKind,
 } from "@sovnation/engine-lib/game/WorldEvents";
 import type { OfIconName } from "../../components/OfIcon";
 import { renderDecimal, renderPercent } from "../../Utils";
+import type { GameView } from "../../view";
 import { line, say, type Line, type Look } from "./Look";
 
 const ICONS: Readonly<Record<string, OfIconName>> = {
@@ -13,6 +17,7 @@ const ICONS: Readonly<Record<string, OfIconName>> = {
   hurricane: "hurricane",
   heatwave: "heat",
   drought: "drought",
+  dry_river: "drought",
   flood: "flood",
   great_cold: "cold",
   earthquake: "quake",
@@ -29,60 +34,87 @@ const ICONS: Readonly<Record<string, OfIconName>> = {
   locusts: "beetle",
 };
 
+/**
+ * The events that rage at a tile now, and matter there: a drought is told on
+ * land, and on the rivers it has emptied; a cold wave where the water froze.
+ */
+export function eventsAt(game: GameView, tile: TileRef): ActiveWorldEvent[] {
+  const map = game as unknown as GameMap;
+  const now = game.ticks();
+  const land = game.isLand(tile);
+  return game.worldEvents.all().filter((event) => {
+    // One that hits everyone has no place.
+    if (event.radius === 0) return false;
+    const { surface, water } = WORLD_EVENTS[event.kind];
+    if (water === "dry" && !land && !game.isDryRiver(tile)) return false;
+    if (water === "ice" && (land || !game.isSolidIce(tile))) return false;
+    if (surface === "land" && water !== "dry" && !land) return false;
+    if (event.kind === WorldEventKind.Pirates && land) return false;
+    return inWorldEvent(map, event, tile, now);
+  });
+}
+
+/** Seconds until that tick. */
+const until = (game: GameView, tick: number): number =>
+  Math.max(1, Math.ceil((tick - game.ticks()) / 10));
+
 /** The disasters and the windfalls that reach this spot, and what they do. */
-export function eventLines({ game, log, tile }: Look): {
+export function eventLines({ game, tile }: Look): {
   lines: Line[];
   more: Line[];
 } {
   const lines: Line[] = [];
   const more: Line[] = [];
-  for (const { kind, endAt } of log?.eventsAt(tile) ?? []) {
-    const info = WORLD_EVENTS[kind as WorldEventKind];
-    if (info === undefined) continue;
-    const icon = ICONS[info.key] ?? "warning";
-    const left = Math.max(1, Math.ceil((endAt - game.ticks()) / 10));
+  const land = game.isLand(tile);
+  const season = game.seasonEventAt(tile);
+  if (season?.kind === "monsoon") {
+    const left = until(game, season.until);
+    lines.push(line("flood", "event.monsoon", {}, { tone: "bad", left }));
+  }
+  for (const { kind, endAt } of eventsAt(game, tile)) {
+    const info = WORLD_EVENTS[kind];
+    const key = info.water === "dry" && !land ? "dry_river" : info.key;
+    const tone = info.positive === true ? "good" : "bad";
+    const left = until(game, endAt);
     lines.push(
-      line(
-        icon,
-        `event.${info.key}`,
-        {},
-        {
-          tone: info.positive === true ? "good" : "bad",
-          left,
-        },
-      ),
+      line(ICONS[key] ?? "warning", `event.${key}`, {}, { tone, left }),
     );
-    const does = effectsOf(info);
+    if (key === "dry_river") lines.push(line("army", "sea.dry_ways"));
+    const does = effectsOf(info, land);
     if (does.length > 0) more.push({ icon: "info", text: does.join(", ") });
   }
   return { lines, more };
 }
 
-/** What an event does, from its own figures, in a few words each. */
-export function effectsOf(info: WorldEventInfo): string[] {
+/** What an event does there, from its own figures, in a few words each. */
+export function effectsOf(info: WorldEventInfo, land: boolean): string[] {
   const does: string[] = [];
   const percent = (share: number) => renderPercent(Math.round(share * 100));
   const { incomeLoss = 0, regenLoss, troopLoss, armySpeed } = info;
-  if (incomeLoss > 0) does.push(say("does.gold", { n: percent(incomeLoss) }));
-  if (incomeLoss < 0) {
-    does.push(say("does.more_gold", { n: percent(-incomeLoss) }));
+  if (land) {
+    if (incomeLoss > 0) does.push(say("does.gold", { n: percent(incomeLoss) }));
+    if (incomeLoss < 0) {
+      does.push(say("does.more_gold", { n: percent(-incomeLoss) }));
+    }
+    if (info.resourceBoost !== undefined) {
+      does.push(
+        say("does.sites", { times: renderDecimal(info.resourceBoost, 1) }),
+      );
+    }
+    if (info.ruinsHarvest === true) does.push(say("does.harvest"));
+    if (regenLoss !== undefined) {
+      does.push(say("does.recruits", { n: percent(regenLoss) }));
+    }
+    if (troopLoss !== undefined) {
+      does.push(say("does.soldiers", { n: percent(troopLoss) }));
+    }
+    if (armySpeed !== undefined) {
+      does.push(say("does.march", { times: renderDecimal(1 / armySpeed, 1) }));
+    }
+    if (info.groundsAir === true) does.push(say("does.planes"));
+    if (info.closesPorts === true) does.push(say("does.ports"));
+    return does;
   }
-  if (info.resourceBoost !== undefined) {
-    does.push(
-      say("does.sites", { times: renderDecimal(info.resourceBoost, 1) }),
-    );
-  }
-  if (regenLoss !== undefined) {
-    does.push(say("does.recruits", { n: percent(regenLoss) }));
-  }
-  if (troopLoss !== undefined) {
-    does.push(say("does.soldiers", { n: percent(troopLoss) }));
-  }
-  if (armySpeed !== undefined) {
-    does.push(say("does.march", { times: renderDecimal(1 / armySpeed, 1) }));
-  }
-  if (info.groundsAir === true) does.push(say("does.planes"));
-  if (info.closesPorts === true) does.push(say("does.ports"));
   if (info.shipDamage !== undefined) does.push(say("does.ships"));
   if (info.tradeShipLossOdds !== undefined) does.push(say("does.merchants"));
   if (info.transportLoss !== undefined) does.push(say("does.boats"));

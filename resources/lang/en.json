@@ -2828,6 +2828,7 @@
     "does": {
       "boats": "soldiers at sea lost",
       "gold": "{n} less gold",
+      "harvest": "harvest lost if still growing",
       "march": "armies {times}× slower",
       "merchants": "merchants at risk",
       "more_gold": "{n} more gold",
@@ -2849,22 +2850,24 @@
     },
     "event": {
       "coup": "Coup",
-      "drought": "Drought",
+      "drought": "Drought: rivers run dry",
+      "dry_river": "Emptied by the drought",
       "earthquake": "Earthquake",
       "epidemic": "Epidemic",
-      "flood": "Floods",
-      "forest_fire": "Forest fires",
+      "flood": "Flood: only a landing gets through",
+      "forest_fire": "Forest fire: no attack on foot",
       "great_cold": "Great cold",
       "heatwave": "Heatwave",
       "hurricane": "Hurricane",
       "locusts": "Locust swarm",
       "market_crash": "Market crash",
+      "monsoon": "Monsoon: only a landing gets through",
       "new_deposit": "New deposit",
       "pirates": "Pirates",
       "port_strike": "Port strike",
       "resource_boom": "Resource boom",
-      "sandstorm": "Sandstorm",
-      "sea_ice": "Sea caught in the ice",
+      "sandstorm": "Sandstorm: no attack on foot",
+      "sea_ice": "Cold wave",
       "sea_storm": "Storm at sea",
       "tsunami": "Tsunami",
       "volcano": "Volcanic ash"
@@ -2875,7 +2878,10 @@
     },
     "farm": {
       "all": "The country's farms: recruits +{percent}",
-      "less": "Each new level helps a little less"
+      "harvest": "Harvest: +{gold} gold",
+      "less": "Each new level helps a little less",
+      "next": "Next harvest",
+      "ruined": "Harvest lost this year"
     },
     "fighter": {
       "does": "Attacks ships and planes within {range} tiles",
@@ -2963,6 +2969,8 @@
     "sea": {
       "break": "A bomb or a warship breaks it",
       "broken": "Broken ice: ships get through",
+      "dry": "Dry river",
+      "dry_ways": "Cross it on foot, no ship gets through",
       "ice": "Ice: no ship gets through",
       "ice_soon": "The water freezes in",
       "inland": "Lake or river",
