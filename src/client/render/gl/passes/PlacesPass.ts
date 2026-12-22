@@ -19,6 +19,7 @@ import {
   withInfluence,
 } from "../influence/InfluenceBoard";
 import { HEM } from "../places/Estate";
+import { inDepth } from "../places/order";
 import { PAINT_ROWS, paintsOf } from "../places/Paints";
 import { PICTURES, PLACE_MATERIALS, PX } from "../places/PlaceAtlas";
 import {
@@ -92,18 +93,15 @@ const LAYERS: readonly (readonly Ground[])[] = [
   [Ground.Runway, Ground.RunwayUp, Ground.Plaza],
 ];
 const layerOf = new Map(LAYERS.flatMap((l, i) => l.map((k) => [k, i])));
-const byLayer = (a: Patch, b: Patch) =>
-  layerOf.get(a.kind)! - layerOf.get(b.kind)!;
-const depth = ({ y, behind }: Thing) => y - (behind ?? 0);
-const byDepth = (a: Thing, b: Thing) => depth(a) - depth(b) || a.x - b.x;
 
-/** What shows of a square of the map, in the order it is drawn. */
+/** What shows of a square of the map. */
 interface Sorted {
   readonly version: number;
   /** What was asked for: how near, how much. */
   readonly asked: string;
   readonly spans: readonly Span[];
-  readonly patches: readonly Patch[];
+  /** By layer, the lowest first. */
+  readonly layers: readonly (readonly Patch[])[];
   readonly things: readonly Thing[];
 }
 
@@ -484,9 +482,10 @@ export class PlacesPass {
       this.sorted(s, asked, shown),
     );
     this.roads.send(squares.flatMap((s) => s.spans));
-    // Each square is in order already: only their lists are left to merge.
-    const patches = squares.flatMap((s) => s.patches).sort(byLayer);
-    const things = squares.flatMap((s) => s.things).sort(byDepth);
+    const patches = LAYERS.flatMap((_, i) =>
+      squares.flatMap((s) => s.layers[i]),
+    );
+    const things = inDepth(squares.map((s) => s.things));
     // Over all the rest: it is what the player looks at.
     if (ghost !== null) things.push(ghost);
     this.groundCount = patches.length;
@@ -536,7 +535,7 @@ export class PlacesPass {
 
   private readonly sortedSquares = new WeakMap<Square, Sorted>();
 
-  /** What shows of a square, in order; most don't change between two sends. */
+  /** What shows of a square; most don't change between two sends. */
   private sorted(
     square: Square,
     asked: string,
@@ -545,12 +544,16 @@ export class PlacesPass {
     const { version } = square;
     const was = this.sortedSquares.get(square);
     if (was?.version === version && was.asked === asked) return was;
+    const layers: Patch[][] = LAYERS.map(() => []);
+    for (const p of square.patches) {
+      if (shown(p)) layers[layerOf.get(p.kind)!].push(p);
+    }
     const sorted = {
       version,
       asked,
       spans: square.spans.filter(shown),
-      patches: square.patches.filter(shown).sort(byLayer),
-      things: square.things.filter(shown).sort(byDepth),
+      layers,
+      things: square.things.filter(shown),
     };
     this.sortedSquares.set(square, sorted);
     return sorted;
