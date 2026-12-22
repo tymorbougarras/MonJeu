@@ -3,6 +3,7 @@ import { Controller } from "../Controller";
 import { AmbienceController } from "../controllers/AmbienceController";
 import { ArmyOrdersController } from "../controllers/ArmyOrdersController";
 import { AttackingTroopsController } from "../controllers/AttackingTroopsController";
+import { BridgeSoundController } from "../controllers/BridgeSoundController";
 import { BuildPreviewController } from "../controllers/BuildPreviewController";
 import { BurningGroundController } from "../controllers/BurningGroundController";
 import { CarrierTagsController } from "../controllers/CarrierTagsController";
@@ -440,6 +441,7 @@ export function createRenderer(
     new OrderSoundController(game, eventBus, ear),
     new FrontSoundController(game, eventBus, ear),
     new BurningGroundController(game, eventBus, ear),
+    new BridgeSoundController(game, eventBus, ear),
     new AmbienceController(game, ear),
     new GlobeSoundController(eventBus, transformHandler),
     ...(mapLayerController ? [mapLayerController] : []),

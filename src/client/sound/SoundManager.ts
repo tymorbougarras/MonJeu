@@ -21,6 +21,15 @@ const REST_MS: Record<MusicMood, number> = { calm: 40_000, war: 12_000 };
 const MOOD_FADE_MS = 5_000;
 const MOOD_REST_MS = 1_500;
 
+/** The end of the game has its own music: the piece makes way for it, and the
+ *  next one waits until it is over and the player has had time to read. */
+const ENDINGS: ReadonlySet<SoundEffect> = new Set<SoundEffect>([
+  "state/victory",
+  "state/defeat",
+]);
+const END_FADE_MS = 500;
+const END_REST_MS = 25_000;
+
 /**
  * The audio a running game owns: its music. Cue playback, the beds, channel
  * volumes and the concurrency budgets all live in AudioMixer, which outlives
@@ -46,6 +55,8 @@ export class SoundManager {
   private playing: MusicMood = "calm";
   /** The rest between two pieces, or a fade towards another mood. */
   private pause: ReturnType<typeof setTimeout> | null = null;
+  /** No piece starts before this, whatever happens. */
+  private quietUntil = -Infinity;
   private onPlaySoundEffect: (e: PlaySoundEffectEvent) => void;
   private onMood: (e: SetMusicMoodEvent) => void;
   private stopFollowingVolume: () => void;
@@ -56,7 +67,10 @@ export class SoundManager {
   ) {
     this.buildBackgroundMusic();
 
-    this.onPlaySoundEffect = (e) => this.mixer.play(e.effect, e.options);
+    this.onPlaySoundEffect = (e) => {
+      if (ENDINGS.has(e.effect)) this.makeWay();
+      this.mixer.play(e.effect, e.options);
+    };
     this.onMood = (e) => this.setMood(e.mood);
     eventBus.on(PlaySoundEffectEvent, this.onPlaySoundEffect);
     eventBus.on(SetMusicMoodEvent, this.onMood);
@@ -163,24 +177,40 @@ export class SoundManager {
     if (old === null || this.playing === mood) return;
     // Resting already: what follows will fit. War doesn't wait its turn.
     if (this.pause !== null) {
-      if (mood === "war") this.waitThenStart(MOOD_REST_MS);
+      if (mood === "war") {
+        const quiet = this.quietUntil - performance.now();
+        this.waitThenStart(Math.max(MOOD_REST_MS, quiet));
+      }
       return;
     }
     if (!this.musicStarted) {
       this.replaceMusic(old);
       return;
     }
+    this.leave(old, MOOD_FADE_MS, MOOD_REST_MS);
+  }
+
+  /** The game is won, or lost: silence, but for its own music. */
+  private makeWay(): void {
+    this.quietUntil = performance.now() + END_REST_MS;
+    const old = this.backgroundMusic;
+    if (old === null || !this.wantsMusic) return;
+    if (this.musicStarted) this.leave(old, END_FADE_MS, END_REST_MS);
+    else this.waitThenStart(END_REST_MS);
+  }
+
+  /** The piece fades away, and after a rest another one follows. */
+  private leave(old: Howl, fadeMs: number, restMs: number): void {
     this.mixer.unregister(old);
-    const from = this.mixer.volumeFor("music");
+    // Its level now: it may be leaving already.
+    const from = Number(old.volume());
     // Howler never finishes a fade from a level to itself: time it instead.
-    if (from > 0) {
-      this.safely("fade music", () => old.fade(from, 0, MOOD_FADE_MS));
-    }
+    if (from > 0) this.safely("fade music", () => old.fade(from, 0, fadeMs));
     this.cancelPause();
     this.pause = setTimeout(() => {
       this.pause = null;
-      this.nextPiece(old, MOOD_REST_MS);
-    }, MOOD_FADE_MS);
+      this.nextPiece(old, restMs);
+    }, fadeMs);
   }
 
   dispose(): void {

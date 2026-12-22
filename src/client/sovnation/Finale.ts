@@ -5,6 +5,7 @@
  * screen; so does anyone who asked for less motion.
  */
 
+import { playCue, stopCue } from "../sound/CuePlayer";
 import { prefersReducedMotion } from "../utilities/ReducedMotion";
 import {
   CREST,
@@ -64,6 +65,11 @@ export async function playFinale(scene: FinaleScene): Promise<void> {
   root.append(canvas, words(scene));
   document.body.append(root);
   document.body.classList.add(ON);
+  // The music starts now: the picture and its sounds keep to its clock, even
+  // if the flag comes late.
+  const start = performance.now();
+  const cue = `state/${scene.kind}-scene` as const;
+  playCue(cue, { from: 0 });
 
   const painter = new FinalePainter(
     ctx,
@@ -74,7 +80,6 @@ export async function playFinale(scene: FinaleScene): Promise<void> {
     await flagPixels(scene.flag),
   );
   const times = scene.kind === "victory" ? VICTORY : DEFEAT;
-  const start = performance.now();
   let raf = 0;
   let last = -Infinity;
   const frame = (now: number) => {
@@ -96,7 +101,10 @@ export async function playFinale(scene: FinaleScene): Promise<void> {
       // The click that skips the scene is no order on the map.
       e.stopImmediatePropagation();
       const held = e instanceof KeyboardEvent && e.repeat;
-      if (!held && performance.now() - start > DEAF_MS) over();
+      if (held || performance.now() - start <= DEAF_MS) return;
+      // What is no longer seen is no longer heard; the music plays on.
+      stopCue(cue);
+      over();
     };
     const timer = setTimeout(over, times.opens * 1000);
     window.addEventListener("pointerdown", skip, true);

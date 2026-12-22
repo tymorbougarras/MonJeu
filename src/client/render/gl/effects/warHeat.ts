@@ -29,6 +29,12 @@ export const GRADE_FROM: Readonly<Record<Grade, number>> = {
   [Grade.Furnace]: 0.78,
 };
 
+/** How fast what is seen and heard follows that heat, a tick: a blow has to
+ *  last some seconds before the ground burns, and the fire dies down sooner
+ *  than it caught. */
+export const WARMS = 0.05;
+export const COOLS = 0.12;
+
 /** Whose war it is. */
 export const enum Concern {
   /** The player is one of the two. */

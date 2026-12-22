@@ -28,6 +28,10 @@ import { CoastalBatteryExecution } from "./CoastalBatteryExecution";
 import { DefensePostExecution } from "./DefensePostExecution";
 import { FactoryExecution } from "./FactoryExecution";
 import { FarmExecution } from "./FarmExecution";
+import {
+  MilitaryBridgeExecution,
+  throwBridge,
+} from "./MilitaryBridgeExecution";
 import { MirvExecution } from "./MIRVExecution";
 import { MissileSiloExecution } from "./MissileSiloExecution";
 import { NukeExecution } from "./NukeExecution";
@@ -64,6 +68,8 @@ export function structureExecution(structure: Unit): Execution {
       return new FarmExecution(structure);
     case UnitType.CoastalBattery:
       return new CoastalBatteryExecution(structure);
+    case UnitType.MilitaryBridge:
+      return new MilitaryBridgeExecution(structure);
     case UnitType.OilWell:
     case UnitType.GoldMine:
     case UnitType.UraniumMine:
@@ -151,11 +157,10 @@ export class ConstructionExecution implements Execution {
         this.active = false;
         return;
       }
-      this.structure = this.player.buildUnit(
-        this.constructionType,
-        spawnTile,
-        {},
-      );
+      this.structure =
+        this.constructionType === UnitType.MilitaryBridge
+          ? throwBridge(this.mg, this.player, this.tile)
+          : this.player.buildUnit(this.constructionType, spawnTile, {});
       const duration = this.isInstant() ? 0 : (info.constructionDuration ?? 0);
       if (duration > 0) {
         this.structure.setUnderConstruction(true);
@@ -321,6 +326,7 @@ export class ConstructionExecution implements Execution {
       case UnitType.GasField:
       case UnitType.GrainFields:
       case UnitType.LumberCamp:
+      case UnitType.MilitaryBridge:
         this.mg.addExecution(structureExecution(this.structure!));
         break;
       default:
@@ -351,6 +357,7 @@ export class ConstructionExecution implements Execution {
       case UnitType.GasField:
       case UnitType.GrainFields:
       case UnitType.LumberCamp:
+      case UnitType.MilitaryBridge:
         return true;
       default:
         return false;

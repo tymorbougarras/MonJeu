@@ -10,6 +10,7 @@ import {
   type DisplayMessageUpdate,
   GameUpdateType,
 } from "@sovnation/engine-api/game/GameUpdates";
+import { WONDERS } from "@sovnation/engine-lib/game/Wonders";
 import {
   WORLD_EVENTS,
   WorldEventKind,
@@ -22,6 +23,7 @@ import { DangerEvent } from "../hud/danger/DangerWatch";
 import { preloadCue } from "../sound/CuePlayer";
 import type { Ear, Source } from "../sound/Ear";
 import { PlaySoundEffectEvent, SoundEffect } from "../sound/Sounds";
+import { VICTORY } from "../sovnation/FinaleTimes";
 import { SendDeleteUnitIntentEvent } from "../Transport";
 import { GameView, PlayerView, UnitView } from "../view";
 
@@ -45,6 +47,7 @@ const BUILT: Partial<Record<UnitType, SoundEffect>> = {
   [UnitType.Fishery]: "build/fishery",
   [UnitType.RareEarthMine]: "build/rare-earth",
   [UnitType.LumberCamp]: "build/lumber",
+  [UnitType.MilitaryBridge]: "bridge/laid",
   [UnitType.Warship]: "build/warship",
   [UnitType.AircraftCarrier]: "build/carrier",
   [UnitType.Submarine]: "build/submarine",
@@ -125,6 +128,10 @@ export const SIZE: Partial<Record<SoundEffect, number>> = {
   "war/omen-mirv": 90,
   "war/mirv-lance": 16,
   "war/mirv-end": 120,
+  "bridge/open": 14,
+  "bridge/shut": 12,
+  "bridge/reopen": 12,
+  "bridge/broken": 14,
 };
 
 /**
@@ -235,9 +242,15 @@ const EVERY = {
   bonus: 40,
   salvo: 3,
   power: 3,
+  bridge: 6,
   thunder: 15,
   embargo: 300,
+  greeting: 22,
 } as const;
+
+/** Ticks after a great bomb before a bridge it breaks goes in the water: its
+ *  timbers would be lost in the blast. */
+const SINKS_AFTER = 9;
 
 /** Within this many tiles of where it was going, it had arrived. */
 const ARRIVED = 4;
@@ -274,6 +287,7 @@ const key = (message: string) => message.replace("events_display.", "");
 
 /** News of the engine that has a sound of its own, by its key. */
 const NEWS: Readonly<Record<string, SoundEffect>> = {
+  bridge_toward_you: "alert/bridge",
   bridgehead_lost: "alert/bad-news",
   carrier_out_of_service: "alert/bad-news",
   trade_ship_captured: "alert/bad-news",
@@ -319,22 +333,44 @@ const WORLD: Record<WorldEventKind, SoundEffect> = {
   [WorldEventKind.Locusts]: "world/locusts",
 };
 
+/** What each wonder greets its new owner with, by number in WONDERS. */
+const GREETINGS = WONDERS.map(
+  ({ key }) => `wonder/${key}` as Extract<SoundEffect, `wonder/${string}`>,
+);
+/** How big one is on the map, in tiles, for whom it isn't. */
+const WONDER_SIZE = 12;
+/** Ticks after the first word on the wonders before a change is news. */
+const TOLD_TICKS = 12;
+
 /** Places among the countries worth a fanfare the first time, and how often
  *  mine is looked at, in ticks. */
 const RANKS = [10, 5, 3, 1];
 const RANK_EVERY = 20;
+/** The end is near when somebody has this share of the land it takes to win,
+ *  or when this is all I have left of the most I ever had. */
+const NEAR_WIN = 0.85;
+const NEAR_FALL = 0.25;
 /** Everyone starts level: no rank means anything before this. */
 const RANK_FROM_S = 90;
 
-/** The fireworks of a victory, in ticks (SHOW_TICKS in EffectsDirector), and
- *  the ticks between two that are heard. */
-const SHOW_TICKS = 150;
+/** The fireworks of a victory over the map, in ticks: from the moment the last
+ *  scene is over (it has its own) to their end, as in EffectsDirector. And the
+ *  ticks between two that are heard. */
+const SHOW_TICKS = VICTORY.ends * 10;
+const SHOW_FROM = VICTORY.opens * 10;
 const ROCKET_EVERY = 9;
 
 function hull(unit: UnitView): number {
   if (!unit.hasHealth()) return 0;
   const share = unit.health() / unit.maxHealth();
   return share >= 1 ? 5 : Math.ceil(share * 4);
+}
+
+/** Switched off by an EMP missile; a bridge is shut by a strike too. */
+function isOff(unit: UnitView): boolean {
+  return unit.type() === UnitType.MilitaryBridge
+    ? unit.isConverting()
+    : unit.isDisabled();
 }
 
 /** What was last known of a unit, to hear it change. */
@@ -364,6 +400,8 @@ export class SoundEffectController implements Controller {
   private razed = false;
   /** Buildings an EMP missile has switched off. */
   private readonly dark = new Set<number>();
+  /** A bridge that breaks, and when it is heard. */
+  private wreck: { tile: TileRef; mine: boolean; tick: number } | null = null;
   /** What I have just had pulled down: no ruin, only rubble. */
   private readonly sold = new Set<number>();
   private readonly last = new Map<keyof typeof EVERY, number>();
@@ -383,6 +421,15 @@ export class SoundEffectController implements Controller {
   private spawning = false;
   /** Best rank already celebrated. */
   private rank = Infinity;
+  private mostLand = 0;
+  /** By number in WONDERS: whether it pays its owner. */
+  private readonly held = new Map<number, boolean>();
+  private toldAt = 0;
+  private readonly greetings: {
+    cue: SoundEffect;
+    tile: TileRef;
+    source: Source;
+  }[] = [];
   private show = 0;
 
   constructor(
@@ -425,6 +472,7 @@ export class SoundEffectController implements Controller {
     this.endOfRaid();
     this.news(updates);
     this.climb();
+    this.wonders(updates);
     this.fireworks(updates);
     this.primed = true;
     this.spawning = this.game.inSpawnPhase();
@@ -438,9 +486,13 @@ export class SoundEffectController implements Controller {
     if (this.game.elapsedGameSeconds() < RANK_FROM_S) return;
     const land = me.numTilesOwned();
     let rank = 1;
+    let most = land;
     for (const p of this.game.playerViews()) {
-      if (p !== me && p.numTilesOwned() > land) rank++;
+      if (p === me || p.numTilesOwned() <= land) continue;
+      rank++;
+      most = Math.max(most, p.numTilesOwned());
     }
+    this.theEnd(land, most);
     const step = Math.min(...RANKS.filter((r) => rank <= r));
     // Where the game (or a save) starts is no feat.
     if (this.rank === Infinity) this.rank = Math.min(step, 100);
@@ -449,10 +501,64 @@ export class SoundEffectController implements Controller {
     this.emit("state/great-power");
   }
 
+  /**
+   * A wonder of the world changes hands, or greets who kept its land long
+   * enough. Mine are heard wherever I look; the others' only in view.
+   */
+  private wonders(updates: GameUpdates): void {
+    const news = { least: 0.75, always: 0.55 };
+    for (const u of updates[GameUpdateType.Wonder] ?? []) {
+      const was = this.held.get(u.wonder);
+      this.held.set(u.wonder, u.held);
+      // The first word on each only says where things stand, and a game saved
+      // before there were wonders says it twice.
+      if (was === undefined) this.toldAt = this.game.ticks();
+      const me = this.me?.smallID();
+      if (this.game.ticks() - this.toldAt <= TOLD_TICKS) continue;
+      if (me === undefined) continue;
+      const mine = u.owner === me;
+      if (u.owner !== u.before) {
+        if (mine) this.heard("wonder/taken", u.tile, news);
+        else if (u.before === me && was) {
+          this.heard("wonder/lost", u.tile, news);
+        }
+      } else if (u.held && !was) {
+        const source = mine ? news : { size: WONDER_SIZE };
+        if (this.ear.at(u.tile, source) === null) continue;
+        const cue = GREETINGS[u.wonder];
+        this.greetings.push({ cue, tile: u.tile, source });
+      }
+    }
+    // Two of them don't sing over each other.
+    if (this.greetings.length === 0 || !this.due("greeting")) return;
+    const { cue, tile, source } = this.greetings.shift()!;
+    this.heard(cue, tile, source);
+  }
+
+  /** The music of the end is on time only if its files are there before. */
+  private theEnd(land: number, most: number): void {
+    this.mostLand = Math.max(this.mostLand, land);
+    const { game } = this;
+    if (game.gameOver()) return;
+    const all = game.numLandTiles() - game.numTilesWithFallout();
+    const needed = game
+      .config()
+      .percentageTilesOwnedToWin(game.elapsedGameSeconds());
+    const won = (most / all) * 100 >= needed * NEAR_WIN;
+    if (won && most === land) {
+      preloadCue("state/victory");
+      preloadCue("state/victory-scene");
+    } else if (won || land < this.mostLand * NEAR_FALL) {
+      preloadCue("state/defeat");
+      preloadCue("state/defeat-scene");
+    }
+  }
+
   private fireworks(updates: GameUpdates): void {
     if ((updates[GameUpdateType.Win] ?? []).length > 0) this.show = SHOW_TICKS;
     if (this.show === 0) return;
     this.show--;
+    if (this.show > SHOW_TICKS - SHOW_FROM) return;
     if (this.show % ROCKET_EVERY !== 0) return;
     this.emit("world/fireworks", {
       gain: 0.35 + 0.4 * Math.random(),
@@ -493,9 +599,10 @@ export class SoundEffectController implements Controller {
       building: unit.isUnderConstruction() && !unit.isConverting(),
     };
     this.known.set(id, now);
-    if (unit.isDisabled() && !this.dark.has(id)) {
+    if (isOff(unit) && !this.dark.has(id)) {
       this.dark.add(id);
-      if (this.due("power")) {
+      if (type === UnitType.MilitaryBridge) this.bridge("bridge/shut", unit);
+      else if (this.due("power")) {
         this.heard("build/off", unit.tile(), {
           least: this.isMine(unit) ? 0.4 : 0,
         });
@@ -603,6 +710,11 @@ export class SoundEffectController implements Controller {
       }
       return;
     }
+    // Both banks hear the last plank fall in place.
+    if (now.type === UnitType.MilitaryBridge) {
+      if (was.building && !now.building) this.bridge("bridge/open", unit);
+      return;
+    }
     // A city only takes two seconds.
     if (mine && was.building && !now.building && this.due("done")) {
       const town = now.type === UnitType.City;
@@ -670,6 +782,12 @@ export class SoundEffectController implements Controller {
       this.heard("build/sell", tile, { least: 0.7, always: ANSWER });
       return;
     }
+    if (type === UnitType.MilitaryBridge) {
+      if (this.wreck === null || (mine && !this.wreck.mine)) {
+        this.wreck = { tile, mine, tick: this.game.ticks() };
+      }
+      return;
+    }
     if (PLACES.has(type)) {
       if (this.ruin === null || (mine && !this.ruin.mine)) {
         this.ruin = { tile, mine };
@@ -729,21 +847,45 @@ export class SoundEffectController implements Controller {
 
   /** A building falls: with a great bomb, the bomb is what is heard. */
   private falls(): void {
-    const { ruin, razed } = this;
+    const { ruin, razed, wreck } = this;
     this.ruin = null;
     this.razed = false;
+    const tick = this.game.ticks();
+    if (wreck !== null) {
+      if (razed) wreck.tick = tick + SINKS_AFTER;
+      if (tick >= wreck.tick) {
+        this.wreck = null;
+        const least = wreck.mine ? 0.6 : 0;
+        this.heard("bridge/broken", wreck.tile, { least });
+      }
+    }
     if (ruin === null || razed || !this.due("ruin")) return;
     this.heard("build/destroyed", ruin.tile, { least: ruin.mine ? 0.5 : 0 });
     // What stood around it goes down for five seconds: once for a whole town.
     if (this.due("rubble")) this.heard("build/rubble", ruin.tile);
   }
 
+  /** What a bridge does, for whoever holds one of its banks and whoever
+   *  looks: the way opens or shuts for both. */
+  private bridge(cue: SoundEffect, unit: UnitView): void {
+    const to = unit.targetTile();
+    const mine =
+      this.isMine(unit) ||
+      (this.me !== null && to !== undefined && this.game.owner(to) === this.me);
+    if (!mine && !this.due("bridge")) return;
+    this.heard(cue, unit.tile(), { least: mine ? 0.6 : 0 });
+  }
+
   /** No update comes when a building's current does: it is looked at. */
   private lights(): void {
     for (const id of this.dark) {
       const unit = this.game.unit(id);
-      if (unit?.isActive() && unit.isDisabled()) continue;
+      if (unit?.isActive() && isOff(unit)) continue;
       this.dark.delete(id);
+      if (unit?.isActive() && unit.type() === UnitType.MilitaryBridge) {
+        this.bridge("bridge/reopen", unit);
+        continue;
+      }
       // Taken or struck meanwhile, it still doesn't work.
       if (!unit?.isActive() || unit.isConverting() || !this.due("power")) {
         continue;

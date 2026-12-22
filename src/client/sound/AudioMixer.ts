@@ -21,6 +21,7 @@ import {
   cueFiles,
   CueOptions,
   cueRest,
+  cueStage,
   cueUnder,
   cueWears,
   cueWeight,
@@ -131,6 +132,8 @@ const HABIT = { s: 12, times: 4 };
 const DUCKED = 0.4;
 const DUCK_MS = 2_600;
 const DUCK_FADE_MS = 180;
+/** Under the last scene of a game, for as long as it lasts. */
+const STAGED = 0.22;
 /** From this loud on, a great moment silences the others. */
 const DUCKS_FROM = 0.5;
 
@@ -171,8 +174,11 @@ const PREVIEW_CUE: Record<Exclude<CueCategory, "ambience">, SoundEffect> = {
 
 // Evicting with a hard stop clicks. Duck out over a few frames instead.
 const EVICT_FADE_MS = 60;
+/** Stopped because what it went with is over: heard to go, not cut. */
+const STOP_FADE_MS = 280;
 
 interface ActiveSound {
+  name: SoundEffect;
   howl: Howl;
   id: number;
   category: CueCategory;
@@ -211,8 +217,13 @@ export class AudioMixer {
   private lastPlayed = new Map<SoundEffect, number>();
   /** How often a small sound has just been heard, and since when. */
   private readonly habits = new Map<SoundEffect, { n: number; at: number }>();
-  /** Until when the small sounds of the field stay back. */
+  /** Until when the small sounds of the field stay back, and how far. */
   private duckedUntil = -Infinity;
+  private ducked = DUCKED;
+  /** Until when the stage belongs to the last scene of the game. */
+  private stagedUntil = -Infinity;
+  /** When a cue was last stopped, for one whose file still comes. */
+  private readonly stopped = new Map<SoundEffect, number>();
   private active: ActiveSound[] = [];
   private disposers: (() => void)[] = [];
   private changeListeners = new Set<(category: PlayableCategory) => void>();
@@ -460,6 +471,7 @@ export class AudioMixer {
     const since = (cue: SoundEffect) =>
       now - (this.lastPlayed.get(cue) ?? -Infinity);
     if (since(name) < rest || (under && since(under) < rest)) return;
+    if (now < this.stagedUntil && categoryOf(name) === "alerts") return;
     this.lastPlayed.set(name, now);
     this.safely(`play sound ${name}`, () => {
       const howl = this.load(this.nextTake(name));
@@ -471,7 +483,7 @@ export class AudioMixer {
       const patience = cueWeight(name) === 2 ? LATE_MAJOR_MS : LATE_MS;
       howl.once("load", () => {
         const late = performance.now() - now;
-        if (late > patience) return;
+        if (late > patience || (this.stopped.get(name) ?? -1) >= now) return;
         // What has to end with something doesn't wait: it skips more.
         const from =
           options.from === undefined ? undefined : options.from + late / 1000;
@@ -491,8 +503,18 @@ export class AudioMixer {
       asked *
       this.share(category, weight) *
       (cueWears(name) ? this.habit(name) : 1);
-    if (category === "effects" && weight === 2 && asked >= DUCKS_FROM) {
-      this.drawBack();
+    const stage = cueStage(name);
+    if (stage > 0) {
+      this.stagedUntil = performance.now() + stage;
+      this.drawBack(STAGED, stage);
+      this.beds.drawBack("ambience", STAGED, stage);
+    } else if (
+      category === "effects" &&
+      weight === 2 &&
+      asked >= DUCKS_FROM &&
+      performance.now() >= this.stagedUntil
+    ) {
+      this.drawBack(DUCKED, DUCK_MS);
     }
     const id = howl.play();
     howl.volume(this.volumeFor(category) * gain, id);
@@ -506,8 +528,21 @@ export class AudioMixer {
       clear?.();
       this.forget(id);
     };
-    this.active.push({ howl, id, category, weight, gain, done });
+    this.active.push({ name, howl, id, category, weight, gain, done });
     this.releaseOnce(howl, id, done);
+  }
+
+  /** Lets a cue die away at once: what it went with is over. */
+  stop(name: SoundEffect): void {
+    this.stopped.set(name, performance.now());
+    this.safely(`stop sound ${name}`, () => {
+      for (const s of this.active.filter((a) => a.name === name)) {
+        this.letGo(s, STOP_FADE_MS);
+      }
+      if (cueStage(name) === 0) return;
+      this.stagedUntil = this.duckedUntil = -Infinity;
+      this.beds.comeBack();
+    });
   }
 
   /** What a newcomer gets of its level among all those already playing. */
@@ -515,7 +550,7 @@ export class AudioMixer {
     if (category === "interface" || weight === 2) return 1;
     const others = this.active.filter((s) => s.category === category).length;
     const back = category === "effects" && performance.now() < this.duckedUntil;
-    return (back ? DUCKED : 1) / Math.sqrt(1 + others / CROWD);
+    return (back ? this.ducked : 1) / Math.sqrt(1 + others / CROWD);
   }
 
   /** What is left of a small sound heard again and again. */
@@ -529,14 +564,15 @@ export class AudioMixer {
   }
 
   /** The field holds its breath for a great moment. */
-  private drawBack(): void {
-    this.duckedUntil = performance.now() + DUCK_MS;
-    this.beds.drawBack("effects", DUCKED, DUCK_MS);
+  private drawBack(share: number, ms: number): void {
+    this.duckedUntil = performance.now() + ms;
+    this.ducked = share;
+    this.beds.drawBack("effects", share, ms);
     const channel = this.volumeFor("effects");
     for (const s of this.active) {
       if (s.category !== "effects" || s.weight === 2) continue;
       const from = channel * s.gain;
-      s.gain *= DUCKED;
+      s.gain *= share;
       // Howler never finishes a fade from a level to itself.
       if (from > 0) {
         s.howl.fade(from, channel * s.gain, DUCK_FADE_MS, s.id);
@@ -608,22 +644,27 @@ export class AudioMixer {
     let least = inCategory[0];
     for (const s of inCategory) if (s.weight < least.weight) least = s;
     if (least.weight > weight) return false;
+    this.letGo(least, EVICT_FADE_MS);
+    return true;
+  }
+
+  private letGo(sound: ActiveSound, ms: number): void {
+    const { howl, id } = sound;
     // Fade from the current level rather than reading it back: Howler's
     // single-argument volume() is a getter only when the value happens to
     // match a sound id, so volume(id) is ambiguous by design.
-    const from = this.volumeFor(category) * least.gain;
+    const from = this.volumeFor(sound.category) * sound.gain;
     if (from === 0) {
       // fade(0, 0, ...) never completes in Howler -- its done check needs
       // from !== to -- so the stop scheduled on "fade" would never run,
       // leaving the cue playing outside its budget with Howler's interval
       // and the listener leaked. A silent channel has nothing to fade.
-      least.howl.stop(least.id);
+      howl.stop(id);
     } else {
-      least.howl.fade(from, 0, EVICT_FADE_MS, least.id);
-      least.howl.once("fade", () => least.howl.stop(least.id), least.id);
+      howl.fade(from, 0, ms, id);
+      howl.once("fade", () => howl.stop(id), id);
     }
-    this.forget(least.id);
-    return true;
+    this.forget(id);
   }
 
   /**
@@ -651,7 +692,7 @@ export class AudioMixer {
         this.forget(id);
         resolve();
       };
-      this.active.push({ howl, id, category, weight: 1, gain: 1, done });
+      this.active.push({ name, howl, id, category, weight: 1, gain: 1, done });
       this.releaseOnce(howl, id, done);
     });
   }

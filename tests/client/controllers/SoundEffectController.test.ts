@@ -1,5 +1,6 @@
 import {
   AllPlayers,
+  MessageType,
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
@@ -15,6 +16,7 @@ import type { DangerKind } from "../../../src/client/hud/danger/DangerArt";
 import { DangerEvent } from "../../../src/client/hud/danger/DangerWatch";
 import type { Heard } from "../../../src/client/sound/Ear";
 import { PlaySoundEffectEvent } from "../../../src/client/sound/Sounds";
+import { VICTORY } from "../../../src/client/sovnation/FinaleTimes";
 import { SendDeleteUnitIntentEvent } from "../../../src/client/Transport";
 import { listenIn, stubEar } from "../../util/soundStubs";
 
@@ -171,6 +173,10 @@ describe("SoundEffectController", () => {
     isCatchingUp: () => catchingUp,
     inSpawnPhase: () => spawning,
     elapsedGameSeconds: () => seconds,
+    gameOver: () => false,
+    numLandTiles: () => 1000,
+    numTilesWithFallout: () => 0,
+    config: () => ({ percentageTilesOwnedToWin: () => 25 }),
     playerViews: () => [
       ME,
       ...land.others.map((n) => ({ numTilesOwned: () => n })),
@@ -250,6 +256,7 @@ describe("SoundEffectController", () => {
         [UnitType.Fishery, "build/fishery"],
         [UnitType.RareEarthMine, "build/rare-earth"],
         [UnitType.LumberCamp, "build/lumber"],
+        [UnitType.MilitaryBridge, "bridge/laid"],
         [UnitType.Warship, "build/warship"],
         [UnitType.AircraftCarrier, "build/carrier"],
         [UnitType.Submarine, "build/submarine"],
@@ -565,6 +572,77 @@ describe("SoundEffectController", () => {
     });
   });
 
+  describe("a military bridge", () => {
+    /** From my bank (100) to theirs (110). */
+    const bridge = (more: Partial<Fake> = {}) => {
+      owners.set(100, ME).set(110, FOE);
+      return old(UnitType.MilitaryBridge, { target: 110, ...more });
+    };
+
+    it("opens for both banks, whoever built it", () => {
+      for (const owner of [ME, FOE]) {
+        const b = bridge({ owner, building: true });
+        b.building = false;
+        step([b]);
+        expect(drain()).toEqual(["bridge/open"]);
+        for (let i = 0; i < 10; i++) step();
+      }
+    });
+
+    it("shuts and reopens, by an EMP missile or by a strike", () => {
+      for (const end of ["offUntil", "busyUntil"] as const) {
+        const b = bridge();
+        b[end] = tick + 12;
+        step([b]);
+        expect(drain()).toEqual(["bridge/shut"]);
+        for (let i = 0; i < 10; i++) step();
+        expect(drain()).toEqual([]);
+        step();
+        expect(drain()).toEqual(["bridge/reopen"]);
+        step([b]);
+        expect(drain()).toEqual([]);
+      }
+    });
+
+    it("breaks at once, but after the blast of a great bomb", () => {
+      gone(bridge());
+      expect(drain()).toEqual(["bridge/broken"]);
+
+      const b = bridge();
+      const bomb = old(UnitType.AtomBomb, { target: 105, owner: FOE });
+      Object.assign(b, { active: false });
+      Object.assign(bomb, { active: false, reached: true });
+      step([b, bomb]);
+      expect(drain()).toEqual(["war/atom-hit"]);
+      for (let i = 0; i < 8; i++) step();
+      expect(drain()).toEqual([]);
+      step();
+      expect(drain()).toEqual(["bridge/broken"]);
+      for (let i = 0; i < 20; i++) step();
+      expect(drain()).toEqual([]);
+    });
+
+    it("changes hands as any building does", () => {
+      const b = bridge();
+      b.owner = FOE;
+      step([b]);
+      expect(drain()).toEqual(["build/lost"]);
+    });
+
+    it("sounds the alarm of whom it is thrown at", () => {
+      step([], {
+        [GameUpdateType.DisplayEvent]: [
+          {
+            playerID: 1,
+            message: "events_display.bridge_toward_you",
+            messageType: MessageType.UNDER_ATTACK,
+          },
+        ],
+      });
+      expect(drain()).toEqual(["alert/bridge"]);
+    });
+  });
+
   describe("an EMP missile", () => {
     /** The missile lands on `there`, which goes out for `ticks`. */
     const hits = (there: Fake, ticks: number, owner: object = FOE) => {
@@ -832,13 +910,78 @@ describe("SoundEffectController", () => {
       expect(at(1)).toEqual(["state/great-power"]);
     });
 
-    it("ends a victory with fireworks, for fifteen seconds", () => {
+    it("ends a victory with fireworks, once its scene is over", () => {
       step([], { [GameUpdateType.Win]: [{}] });
+      while (tick < VICTORY.opens * 10) step();
+      expect(drain()).toEqual([]);
       for (let i = 0; i < 300; i++) step();
       const rockets = drain();
       expect(new Set(rockets)).toEqual(new Set(["world/fireworks"]));
-      expect(rockets.length).toBeGreaterThan(12);
-      expect(rockets.length).toBeLessThan(20);
+      expect(rockets.length).toBeGreaterThan(7);
+      expect(rockets.length).toBeLessThan(12);
+    });
+
+    it("lets a wonder greet who holds it, in the voice of its place", () => {
+      const carthage = 4;
+      const wonder = (owner: number, before: number, held: boolean) => {
+        step([], {
+          [GameUpdateType.Wonder]: [
+            { wonder: carthage, tile: 100, owner, before, since: tick, held },
+          ],
+        });
+        return drain();
+      };
+      // Where things stand when the game starts, or starts again.
+      expect(wonder(2, 2, true)).toEqual([]);
+      expect(wonder(1, 2, false)).toEqual([]);
+      expect(wonder(2, 2, true)).toEqual([]);
+      for (let i = 0; i < 30; i++) step();
+      expect(wonder(1, 2, false)).toEqual(["wonder/taken"]);
+      expect(wonder(1, 1, true)).toEqual(["wonder/carthage"]);
+      expect(wonder(2, 1, false)).toEqual(["wonder/lost"]);
+      for (let i = 0; i < 30; i++) step();
+      // Between others, only where I look.
+      expect(wonder(2, 2, true)).toEqual(["wonder/carthage"]);
+      far.add(100);
+      expect(wonder(3, 2, false)).toEqual([]);
+      expect(wonder(3, 3, true)).toEqual([]);
+      expect(wonder(1, 3, false)).toEqual(["wonder/taken"]);
+    });
+
+    it("lets two wonders greet me one after the other", () => {
+      // The one between them is somebody else's, out of view.
+      const both = (held: boolean) =>
+        step([], {
+          [GameUpdateType.Wonder]: [
+            { wonder: 0, tile: 100, owner: 1, before: 1, since: 0, held },
+            { wonder: 9, tile: 900, owner: 2, before: 2, since: 0, held },
+            { wonder: 1, tile: 100, owner: 1, before: 1, since: 0, held },
+          ],
+        });
+      far.add(900);
+      both(false);
+      for (let i = 0; i < 30; i++) step();
+      both(true);
+      expect(drain()).toEqual(["wonder/eiffel"]);
+      for (let i = 0; i < 20; i++) step();
+      expect(drain()).toEqual([]);
+      for (let i = 0; i < 5; i++) step();
+      expect(drain()).toEqual(["wonder/colosseum"]);
+    });
+
+    it("has the music of the end ready before it is needed", () => {
+      const at = (me: number, other: number) => {
+        desk.preloaded.length = 0;
+        land = { me, others: [other] };
+        for (let i = 0; i < 20; i++) step();
+        return desk.preloaded;
+      };
+      seconds = 600;
+      expect(at(100, 80)).toEqual([]);
+      expect(at(220, 80)).toEqual(["state/victory", "state/victory-scene"]);
+      expect(at(180, 220)).toEqual(["state/defeat", "state/defeat-scene"]);
+      expect(at(100, 120)).toEqual([]);
+      expect(at(40, 120)).toEqual(["state/defeat", "state/defeat-scene"]);
     });
   });
 });

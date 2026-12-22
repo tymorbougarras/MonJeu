@@ -116,6 +116,13 @@ export function isHeld(
 ): boolean {
   const piece = new Set(tiles);
   const map = game.map();
+  const mine = owner.smallID();
+  // A bridge joins it to the rest of the country.
+  for (const tile of tiles) {
+    for (const far of map.crossings(tile)) {
+      if (map.ownerID(far) === mine && !piece.has(far)) return true;
+    }
+  }
   const nbuf: TileRef[] = [0, 0, 0, 0];
   for (const attack of owner.outgoingAttacks()) {
     const front = attack.borderTiles();

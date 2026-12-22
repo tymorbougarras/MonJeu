@@ -12,7 +12,15 @@
  * No WebGL, no drawing: battle.ts has the looks.
  */
 
-import { Concern, concernOf, Grade, gradeShown, warHeat } from "./warHeat";
+import {
+  Concern,
+  concernOf,
+  COOLS,
+  Grade,
+  gradeShown,
+  warHeat,
+  WARMS,
+} from "./warHeat";
 
 /** Side of a stretch of front, tiles: the living army's own cells. */
 export const CELL = 8;
@@ -87,10 +95,6 @@ const FORGETS = 0.86;
  *  there, or one does but the line may just be holding. */
 const OVER = 14;
 const HELD = 160;
-/** How fast the heat follows what happens: a blow has to last some seconds
- *  before the ground burns, and the fire dies down sooner than it caught. */
-const WARMS = 0.05;
-const COOLS = 0.12;
 /** A front that nobody looks at is judged once in so many ticks, and changes
  *  by as much as in all of them. */
 const UNSEEN_EVERY = 4;

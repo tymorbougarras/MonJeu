@@ -13,7 +13,10 @@ export const FRONT_WILD_HALF_WIDTH = 10;
 /** The most shared-border tiles one front takes in at once. */
 export const FRONT_MAX_TILES = 300;
 
-/** An `owner` tile with a passable `target` land tile next to it. */
+/**
+ * An `owner` tile with a passable `target` land tile next to it, or at the
+ * other end of a military bridge.
+ */
 export function isSharedBorder(
   map: GameMap,
   owner: number,
@@ -29,7 +32,7 @@ export function isSharedBorder(
       return true;
     }
   }
-  return false;
+  return map.crossings(tile).some((far) => map.ownerID(far) === target);
 }
 
 /** The shared-border tile nearest to `front` within FRONT_SEARCH_RADIUS. */

@@ -220,6 +220,7 @@ const UNIT_NAMES: Record<UnitPick, string> = {
   [UnitType.Airport]: "unit_type.airport",
   [UnitType.Farm]: "unit_type.farm",
   [UnitType.CoastalBattery]: "unit_type.coastal_battery",
+  [UnitType.MilitaryBridge]: "unit_type.military_bridge",
   [UnitType.OilWell]: "unit_type.oil_well",
   [UnitType.GoldMine]: "unit_type.gold_mine",
   [UnitType.UraniumMine]: "unit_type.uranium_mine",
@@ -2379,7 +2380,10 @@ export class ScenarioEditor extends LitElement {
   private unitTypes(doc: ScenarioDocument): UnitPick[] {
     const disabled = doc.config.disabledUnits ?? [];
     const types: UnitPick[] = [...Structures.types, UnitType.Warship];
-    return types.filter((t) => !disabled.includes(t));
+    // A bridge joins two banks: the tool places what stands on one tile.
+    return types.filter(
+      (t) => t !== UnitType.MilitaryBridge && !disabled.includes(t),
+    );
   }
 
   /** The picked type, or the first allowed one if the picked one is not. */

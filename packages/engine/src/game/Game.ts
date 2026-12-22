@@ -179,6 +179,10 @@ export interface UnitParamsMap {
   [UnitType.GasField]: Record<string, never>;
   [UnitType.GrainFields]: Record<string, never>;
   [UnitType.LumberCamp]: Record<string, never>;
+  /** targetTile: the bank across; the bridge itself stands on its own. */
+  [UnitType.MilitaryBridge]: {
+    targetTile: TileRef;
+  };
 }
 
 // Type helper to get params type for a specific unit type

@@ -15,6 +15,19 @@ export function seasonAt(gameSeconds: number): number {
   return (FROM + gameSeconds / YEAR) % 1;
 }
 
+/** 0 in summer, 1 in the middle of the winter at that latitude: the same sum
+ *  as in season.glsl. */
+export function winterAt(year: number, lat: number): number {
+  const north = 0.5 + 0.5 * Math.cos(year * 2 * Math.PI);
+  return lat > 0 ? north : 1 - north;
+}
+
+/** Whether snow lies on the plains there (season.glsl's snowAt()). */
+export function isSnowy(year: number, lat: number): boolean {
+  const line = 0.88 + (0.52 - 0.88) * winterAt(year, lat);
+  return (Math.abs(lat) - 26) / 52 > line + 0.025;
+}
+
 /** What the shaders need to know of it (season.glsl). */
 export interface Seasons {
   /** seasonAt() */

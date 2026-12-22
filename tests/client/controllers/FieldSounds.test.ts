@@ -3,11 +3,14 @@ import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { EventBus, type GameEvent } from "@sovnation/shared/EventBus";
 import { BurningGroundController } from "../../../src/client/controllers/BurningGroundController";
 import {
-  attackHeat,
   FrontSoundController,
   frontMix,
 } from "../../../src/client/controllers/FrontSoundController";
 import { OrderSoundController } from "../../../src/client/controllers/OrderSoundController";
+import {
+  Grade,
+  GRADE_FROM,
+} from "../../../src/client/render/gl/effects/warHeat";
 import type { Heard } from "../../../src/client/sound/Ear";
 import {
   PlaySoundEffectEvent,
@@ -37,6 +40,8 @@ describe("FrontSoundController", () => {
   let tick: number;
   let forts: boolean;
   let outgoing: object[];
+  let incoming: object[];
+  let myTroops: number;
   let foeTroops: number;
   let controller: FrontSoundController;
   const level = (bed: string) => heard.beds.get(bed)?.level ?? 0;
@@ -50,10 +55,21 @@ describe("FrontSoundController", () => {
     isPlayer: () => true,
     isAlive: () => true,
     smallID: () => 1,
-    troops: () => 1000,
+    troops: () => myTroops,
     outgoingAttacks: () => outgoing,
-    incomingAttacks: () => [],
+    incomingAttacks: () => incoming,
   };
+  const foe: any = {
+    isPlayer: () => true,
+    troops: () => foeTroops,
+    outgoingAttacks: () => incoming,
+  };
+  const blow = (from: number, to: number, troops: number) => ({
+    attackerID: from,
+    targetID: to,
+    troops,
+    retreating: false,
+  });
 
   beforeEach(() => {
     heard = listenIn();
@@ -65,10 +81,10 @@ describe("FrontSoundController", () => {
     taken = Array.from({ length: 20 }, (_, i) => i * 8);
     tick = 0;
     forts = false;
+    myTroops = 1000;
     foeTroops = 5000;
-    outgoing = [
-      { targetID: 2, attackerID: 1, troops: 1000, retreating: false },
-    ];
+    outgoing = [blow(1, 2, 1000)];
+    incoming = [];
     controller = new FrontSoundController(
       {
         myPlayer: () => me,
@@ -79,10 +95,8 @@ describe("FrontSoundController", () => {
         x: (t: number) => t % 1000,
         y: (t: number) => Math.floor(t / 1000),
         width: () => 1000,
-        playerBySmallID: () => ({
-          isPlayer: () => true,
-          troops: () => foeTroops,
-        }),
+        playerBySmallID: () => foe,
+        playerViews: () => [me, foe],
         nearbyUnits: () =>
           forts
             ? [
@@ -121,32 +135,49 @@ describe("FrontSoundController", () => {
     expect(frontMix(1)).toEqual([0, 0, 0, 1]);
   });
 
-  it("knows a walk from a battle by who stands in the way", () => {
-    const walk = attackHeat(5000, 5000, 0, false);
-    const fight = attackHeat(5000, 5000, 20000, false);
-    expect(walk).toBeLessThan(0.2);
-    expect(fight).toBeGreaterThan(0.6);
-    expect(attackHeat(5000, 5000, 20000, true)).toBeGreaterThan(fight);
+  it("changes grade at the very heat the map does", () => {
+    for (const g of [Grade.Skirmish, Grade.Battle, Grade.Furnace] as const) {
+      const mix = frontMix(GRADE_FROM[g]);
+      expect(mix[g]).toBeCloseTo(mix[g - 1]);
+      expect(frontMix(GRADE_FROM[g] + 0.01)[g]).toBeGreaterThan(mix[g]);
+      expect(frontMix(GRADE_FROM[g] + 0.1)[g]).toBe(1);
+    }
   });
 
-  it("hears boots in an empty country and a furnace against a great one", () => {
+  it("hears boots in an empty country and a furnace when two crowds clash", () => {
     foeTroops = 0;
     run(60);
     expect(level("war/front-advance")).toBeGreaterThan(0.3);
     expect(level("war/front-battle")).toBe(0);
     foeTroops = 50000;
-    outgoing = [
-      { targetID: 2, attackerID: 1, troops: 9000, retreating: false },
-    ];
-    run(60);
-    expect(level("war/front-furnace")).toBeGreaterThan(
-      level("war/front-advance"),
-    );
+    outgoing = [blow(1, 2, 9000)];
+    incoming = [blow(2, 1, 9000)];
+    run(100);
+    expect(level("war/front-furnace")).toBeGreaterThan(0.8);
+    expect(level("war/front-battle")).toBeLessThan(0.3);
     expect(heard.beds.get("war/front-furnace")!.pan).toBeCloseTo(0.4, 1);
   });
 
+  it("makes no battle of a small blow back between two great armies", () => {
+    myTroops = 50000;
+    foeTroops = 60000;
+    incoming = [blow(2, 1, 800)];
+    run(200);
+    expect(level("war/front-battle")).toBe(0);
+    expect(level("war/front-furnace")).toBe(0);
+    expect(level("war/front-advance")).toBeGreaterThan(0.2);
+  });
+
+  it("catches fire over some seconds, not at the first shot", () => {
+    outgoing = [blow(1, 2, 9000)];
+    incoming = [blow(2, 1, 9000)];
+    run(5);
+    expect(level("war/front-furnace")).toBe(0);
+    run(100);
+    expect(level("war/front-furnace")).toBeGreaterThan(0.5);
+  });
+
   it("is a rush where the line gives way fast", () => {
-    foeTroops = 700;
     run(60);
     expect(level("war/front-breakthrough")).toBeLessThan(0.05);
     taken = Array.from({ length: 64 }, (_, i) => (i % 8) + 1000 * (i >> 3));
