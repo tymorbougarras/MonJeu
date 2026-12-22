@@ -167,7 +167,8 @@ describe("aiming", () => {
     expect(asked[0]).toMatchObject({ target: "them", gold: 1_000_000 });
     expect(said).toMatchObject({
       refusal: null,
-      detail: { params: { gold: "1.00M", percent: 20 } },
+      // What the go-betweens leave of it.
+      detail: { params: { gold: "900K", percent: 20 } },
     });
   });
 

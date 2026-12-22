@@ -214,7 +214,9 @@ export class SovRanking extends LitElement implements Controller {
         this.go(r);
       }}
     >
-      <span class="sov-rank-n da-num">${r.rank}</span>
+      ${
+        hunts ? nothing : html`<span class="sov-rank-n da-num">${r.rank}</span>`
+      }
       ${
         r.flag
           ? html`<img class="sov-rank-flag" src=${r.flag} alt="" />`
