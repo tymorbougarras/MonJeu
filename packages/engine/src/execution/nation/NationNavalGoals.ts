@@ -85,16 +85,21 @@ export const FLEET_UNITS: readonly FleetUnit[] = [
 /**
  * The ships and planes a nation would save up for right now: only those it
  * still wants, has a use for, and could pay for in about ten minutes of
- * income. NationSavings draws one of them, by weight.
+ * income. NationSavings draws one of them, by weight, and sticks to the one it
+ * `held` even when a war costs it some of that income.
  */
-export function navalGoals(game: Game, player: Player): SavingGoal[] {
+export function navalGoals(
+  game: Game,
+  player: Player,
+  held: UnitType | null = null,
+): SavingGoal[] {
   const goals: SavingGoal[] = [];
   let income: number | null = null;
   for (const type of FLEET_UNITS) {
     if (!wants(game, player, type)) continue;
     const price: Gold = game.unitInfo(type).cost(game, player);
     income ??= incomePerMinute(game, player);
-    if (Number(price) > income * REACH_MINUTES) continue;
+    if (type !== held && Number(price) > income * REACH_MINUTES) continue;
     goals.push({ type, price, weight: WEIGHTS[type] });
   }
   return goals;
