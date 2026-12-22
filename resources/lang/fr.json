@@ -3924,6 +3924,7 @@
       "ranking_land": "terres",
       "send_attack": "Envoyer à l'attaque",
       "traitor_for": "Traître · {time}",
+      "build_hint_bridge": "Cliquez sur l'eau, entre votre côte et la terre d'en face.",
       "build_hint_nuclear": "Le silo se pose chez vous ; les bombes se tirent sur l'ennemi.",
       "build_hint_sea": "Cliquez en mer, près d'un de vos ports."
     },
