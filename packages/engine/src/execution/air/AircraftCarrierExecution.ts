@@ -31,6 +31,7 @@ import {
   Unit,
   UnitParams,
 } from "../../game/Game";
+import { isGrounded } from "../../game/influence/Embargo";
 import { WaterPathFinder } from "../../pathfinding/PathFinder";
 import { PathStatus } from "../../pathfinding/types";
 import { execSnapshotType } from "../../snapshot/ExecutionSnapshot";
@@ -198,10 +199,15 @@ export class AircraftCarrierExecution implements Execution {
         this.orderedHull = carrier.health() / carrier.maxHealth();
       }
     }
+    // SovNation: an embargo and no oil: it lies off its nearest port, or
+    // where it is, until it is over (checkThreat then lets it go again).
+    const grounded = isGrounded(this.mg, carrier.owner());
     if (ticks % THREAT_CHECK_INTERVAL === 0) {
-      this.checkThreat(carrier, ticks);
+      if (grounded) this.refuge ??= this.nearestRoadstead(carrier);
+      else this.checkThreat(carrier, ticks);
       this.warnCoasts(carrier);
     }
+    if (grounded && this.refuge === null) return;
 
     // Hit and sailing home, it gives all its engines have.
     const fleeing = this.refuge !== null && !isCarrierInService(carrier);

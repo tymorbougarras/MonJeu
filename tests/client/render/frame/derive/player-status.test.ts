@@ -54,6 +54,7 @@ function ps(overrides: Partial<PlayerState> = {}): PlayerState {
     outgoingEmojis: [],
     landing: null,
     diplomacy: null,
+    influence: null,
     ...overrides,
   };
 }

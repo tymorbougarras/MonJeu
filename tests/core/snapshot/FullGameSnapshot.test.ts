@@ -238,6 +238,9 @@ describe.each(VARIANTS)("full game snapshots: %s", (_, overrides) => {
         // EmpMissile.test.ts and MilitaryBridge.test.ts cover them.
         "EmpMissile",
         "MilitaryBridge",
+        // Influence orders act in init; tests/influence covers them.
+        "Influence",
+        "StopInfluence",
         // Answers to peace act in init; BasicExecutions.test.ts covers them.
         "PeaceOffer",
         "PeaceReply",

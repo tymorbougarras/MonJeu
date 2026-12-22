@@ -13,6 +13,7 @@ import {
   PlayerProfile,
 } from "../game/GameTypes";
 import { ErrorUpdate, GameUpdateViewData } from "../game/GameUpdates";
+import type { InfluenceAim, InfluenceOrder } from "../game/Influences";
 import { MapFiles } from "../game/MapFiles";
 import { SnapshotHeader } from "../game/SnapshotHeader";
 import { ClientID, GameStartInfo, Turn } from "../Schemas";
@@ -45,6 +46,8 @@ export type WorkerMessageType =
   | "transport_ship_spawn_result"
   | "army_front"
   | "army_front_result"
+  | "influence_aims"
+  | "influence_aims_result"
   | "snapshot"
   | "snapshot_result"
   | "read_snapshot_header"
@@ -255,6 +258,19 @@ export interface ArmyFrontResultMessage extends BaseWorkerMessage {
   theirs: number;
 }
 
+/** SovNation: what each of these Influence orders would do, and cost, now. */
+export interface InfluenceAimsMessage extends BaseWorkerMessage {
+  type: "influence_aims";
+  playerID: PlayerID;
+  orders: InfluenceOrder[];
+}
+
+export interface InfluenceAimsResultMessage extends BaseWorkerMessage {
+  type: "influence_aims_result";
+  /** One for each order asked about. */
+  aims: InfluenceAim[];
+}
+
 export interface SnapshotMessage extends BaseWorkerMessage {
   type: "snapshot";
   gitCommit?: string;
@@ -354,6 +370,7 @@ export type MainThreadMessage =
   | AttackClusteredPositionsMessage
   | TransportShipSpawnMessage
   | ArmyFrontMessage
+  | InfluenceAimsMessage
   | SnapshotMessage
   | ReadSnapshotHeaderMessage
   | ExtractSnapshotMessage
@@ -378,6 +395,7 @@ export type WorkerMessage =
   | AttackClusteredPositionsResultMessage
   | TransportShipSpawnResultMessage
   | ArmyFrontResultMessage
+  | InfluenceAimsResultMessage
   | SnapshotResultMessage
   | ReadSnapshotHeaderResultMessage
   | ExtractSnapshotResultMessage

@@ -22,6 +22,12 @@ import {
   AttackUpdate,
   PlayerUpdate,
 } from "@sovnation/engine-api/game/GameUpdates";
+import {
+  type InfluenceKind,
+  type InfluenceView,
+  isMercenary,
+  type PlayerInfluence,
+} from "@sovnation/engine-api/game/Influences";
 import { PlayerLike } from "@sovnation/engine-api/game/ReadViews";
 import { ClientID } from "@sovnation/engine-api/Schemas";
 import { ALL_SHORES } from "@sovnation/engine-lib/game/Continents";
@@ -636,6 +642,30 @@ export class PlayerView implements PlayerLike {
   /** SovNation: known for people only, the engine sends no nation's. */
   diplomacy(): Diplomacy | null {
     return this.state.diplomacy ?? null;
+  }
+
+  /** SovNation: all that Influence does to it, and that this person orders. */
+  influence(): PlayerInfluence | null {
+    return this.state.influence ?? null;
+  }
+
+  /** The one of this kind under way on it, or null. */
+  influenceOf(kind: InfluenceKind): InfluenceView | null {
+    return this.state.influence?.on.find((i) => i.kind === kind) ?? null;
+  }
+
+  levied(): number | null {
+    return this.influenceOf("mobilization")?.troops ?? null;
+  }
+
+  /** The gold on its head, 0 when nobody put any. */
+  bounty(): number {
+    return this.influenceOf("bounty")?.pot ?? 0;
+  }
+
+  /** The grey armies hired by the day: in no list of countries. */
+  isMercenary(): boolean {
+    return isMercenary(this.id());
   }
 
   isAtWarWith(other: PlayerView): boolean {

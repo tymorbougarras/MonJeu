@@ -21,6 +21,7 @@ import {
   UnitType,
   WarshipState,
 } from "./GameTypes";
+import type { InfluenceKind, PlayerInfluence } from "./Influences";
 
 export interface GameUpdateViewData {
   tick: number;
@@ -137,6 +138,7 @@ export enum GameUpdateType {
   Cheat,
   Kill,
   Losses,
+  Influence,
 }
 
 export type GameUpdate =
@@ -171,7 +173,8 @@ export type GameUpdate =
   | WonderUpdate
   | CheatUpdate
   | KillUpdate
-  | LossesUpdate;
+  | LossesUpdate
+  | InfluenceUpdate;
 
 /**
  * SovNation: something happened between two countries about peace. Sent only
@@ -347,6 +350,29 @@ export interface PlayerUpdate {
   landing?: LandingStatus | null;
   /** SovNation: a person's wars, peaces and offers of peace to answer. */
   diplomacy?: Diplomacy;
+  /** SovNation: what Influence does to it, null when nothing. */
+  influence?: PlayerInfluence | null;
+}
+
+/**
+ * SovNation: an influence began on a country, or is over. What it is and how
+ * far it went is in the country's PlayerUpdate; this is the news of it. It
+ * never says who ordered it.
+ */
+export interface InfluenceUpdate {
+  type: GameUpdateType.Influence;
+  /**
+   * "raised": more gold was put on the same head. "broken": someone put an
+   * end to it before its time. "running": already under way in a game that
+   * was resumed.
+   */
+  event: "began" | "raised" | "running" | "ended" | "broken";
+  id: number;
+  kind: InfluenceKind;
+  /** Small id of the country it is on. */
+  target: number;
+  /** Guerrilla: the land they rise on, then the land that went back. */
+  tiles?: TileRef[];
 }
 
 export interface AllianceView {

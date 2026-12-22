@@ -8,6 +8,7 @@ import {
 import { findClosestBy } from "@sovnation/engine-lib/Util";
 import { z } from "zod";
 import { Execution, Game, Player, Unit } from "../../game/Game";
+import { isCutOff } from "../../game/influence/Embargo";
 import { execSnapshotType } from "../../snapshot/ExecutionSnapshot";
 import type {
   ExecRecord,
@@ -37,6 +38,8 @@ export class CargoPlaneExecution implements Execution {
   private flight = new Flight(0, 0);
   private distance = 0;
   private captured = false;
+  /** Flying home: an embargo closed the airport it was going to. */
+  private recalled = false;
 
   constructor(
     private owner_: Player,
@@ -84,11 +87,34 @@ export class CargoPlaneExecution implements Execution {
   }
 
   private canStillTrade(plane: Unit): boolean {
-    return (
-      this.dst.isActive() &&
-      this.dst.owner() !== plane.owner() &&
-      plane.owner().canTrade(this.dst.owner())
-    );
+    if (this.recalled) return this.dst.isActive() || this.turnBack(plane);
+    const [from, to] = [plane.owner(), this.dst.owner()];
+    if (!this.dst.isActive() || to === from) return false;
+    if (from.canTrade(to)) return true;
+    return isCutOff(this.mg, from) || isCutOff(this.mg, to)
+      ? this.turnBack(plane)
+      : false;
+  }
+
+  /** Back to an airport of its own with its cargo; false without one. */
+  private turnBack(plane: Unit): boolean {
+    const home = this.isHome(this.src)
+      ? this.src
+      : findClosestBy(
+          this.owner_.units(UnitType.Airport),
+          (b) => this.mg.euclideanDistSquared(b.tile(), plane.tile()),
+          (b) => this.isHome(b),
+        );
+    if (home === null) return false;
+    this.recalled = true;
+    this.dst = home;
+    plane.setTargetUnit(home);
+    plane.touch();
+    return true;
+  }
+
+  private isHome(airport: Unit): boolean {
+    return airport.isActive() && airport.owner() === this.owner_;
   }
 
   /** Heads for an air base of whoever took the plane; false without one. */
@@ -114,6 +140,7 @@ export class CargoPlaneExecution implements Execution {
       this.payCaptor(plane.owner());
       return;
     }
+    if (this.recalled) return;
     const from = plane.owner();
     const to = this.dst.owner();
     const fromGold = this.goldFor(from);
@@ -169,6 +196,7 @@ export class CargoPlaneExecution implements Execution {
               y: this.flight.y,
               distance: this.distance,
               captured: this.captured,
+              recalled: this.recalled,
             },
     });
   }
@@ -179,6 +207,7 @@ export class CargoPlaneExecution implements Execution {
     this.src = r.unit(s.src);
     this.dst = r.unit(s.dst);
     this.captured = s.init?.captured ?? false;
+    this.recalled = s.init?.recalled ?? false;
     if (s.init !== null) {
       this.mg = r.game;
       this.plane = s.init.plane === null ? null : r.unit(s.init.plane);
@@ -200,6 +229,8 @@ const CargoPlaneStateSchema = z.object({
       y: zFinite(),
       distance: zFinite(),
       captured: z.boolean(),
+      /** Absent in saves from before Influence. */
+      recalled: z.boolean().optional(),
     })
     .nullable(),
 });

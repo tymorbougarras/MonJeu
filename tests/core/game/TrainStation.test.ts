@@ -48,6 +48,7 @@ describe("TrainStation", () => {
     player = {
       addGold: vi.fn(),
       addTrainGold: vi.fn(),
+      levied: vi.fn().mockReturnValue(null),
       id: 1,
       canTrade: vi.fn().mockReturnValue(true),
       isAlliedWith: vi.fn().mockReturnValue(false),
@@ -61,6 +62,7 @@ describe("TrainStation", () => {
       tile: vi.fn().mockReturnValue({ x: 0, y: 0 }),
       type: vi.fn(),
       isActive: vi.fn().mockReturnValue(true),
+      isDisabled: vi.fn().mockReturnValue(false),
     } as any;
 
     trainExecution = {
@@ -78,6 +80,17 @@ describe("TrainStation", () => {
     station.onTrainStop(trainExecution);
 
     expect(unit.owner().addGold).toHaveBeenCalledWith(1000n, unit.tile());
+  });
+
+  it("sells nothing without power, or while its people are called up", () => {
+    unit.type.mockReturnValue(UnitType.City);
+    const station = new TrainStation(game, unit);
+    unit.isDisabled.mockReturnValue(true);
+    station.onTrainStop(trainExecution);
+    unit.isDisabled.mockReturnValue(false);
+    player.levied.mockReturnValue(1000);
+    station.onTrainStop(trainExecution);
+    expect(player.addGold).not.toHaveBeenCalled();
   });
 
   it("handles allied trade", () => {
@@ -98,6 +111,7 @@ describe("TrainStation", () => {
     const stationOwner = {
       addGold: vi.fn(),
       addTrainGold: vi.fn(),
+      levied: vi.fn().mockReturnValue(null),
       id: 1,
       canTrade: vi.fn().mockReturnValue(true),
       isAlliedWith: vi.fn().mockReturnValue(false),
@@ -106,6 +120,7 @@ describe("TrainStation", () => {
     const trainOwner = {
       addGold: vi.fn(),
       addTrainGold: vi.fn(),
+      levied: vi.fn().mockReturnValue(null),
       id: 2,
       canTrade: vi.fn().mockReturnValue(true),
       isAlliedWith: vi.fn().mockReturnValue(false),

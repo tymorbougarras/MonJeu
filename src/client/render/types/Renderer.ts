@@ -3,6 +3,10 @@ import type {
   Diplomacy,
   LandingStatus,
 } from "@sovnation/engine-api/game/GameTypes";
+import type {
+  InfluenceKind,
+  PlayerInfluence,
+} from "@sovnation/engine-api/game/Influences";
 
 /** TrainType enum — numeric values matching UnitState.trainType. */
 export enum TrainType {
@@ -91,6 +95,8 @@ export interface PlayerState {
   landing: LandingStatus | null;
   /** A person's wars, peaces and offers of peace (null for others). */
   diplomacy: Diplomacy | null;
+  /** What Influence does to it (null: nothing). */
+  influence: PlayerInfluence | null;
   hasSpawned: boolean;
   /** TileRef the player picked as their spawn (undefined if not yet spawned). */
   spawnTile?: number;
@@ -304,13 +310,7 @@ export interface WorldEventVisual {
   endedAt: number | null;
 }
 
-export type InfluenceKind =
-  | "mercenaries"
-  | "embargo"
-  | "guerrilla"
-  | "mobilization"
-  | "bounty"
-  | "cyberattack";
+export type { InfluenceKind };
 
 /**
  * A SovNation influence under way, as the map draws it (InfluencePass,

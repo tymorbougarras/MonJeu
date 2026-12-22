@@ -53,6 +53,7 @@ import { AbstractGraph } from "../pathfinding/algorithms/AbstractGraph";
 import { PathFinder } from "../pathfinding/types";
 import type { ExecRecord, SnapshotWriter } from "../snapshot/SnapshotContext";
 import type { ConquestLedger } from "./ConquestLedger";
+import type { InfluenceBook } from "./influence/InfluenceBook";
 import { RailNetwork } from "./RailNetwork";
 import { Stats } from "./Stats";
 import type { WarLedger } from "./WarLedger";
@@ -833,6 +834,8 @@ export interface Game extends GameLike {
   conquests(): ConquestLedger;
   /** SovNation: who is at war with whom, and who made peace. */
   wars(): WarLedger;
+  /** SovNation: what is done in the shadows, and by whom. */
+  influences(): InfluenceBook;
   conquerPlayer(conqueror: Player, conquered: Player): void;
   miniWaterHPA(): PathFinder<number> | null;
   miniWaterGraph(): AbstractGraph | null;

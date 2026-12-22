@@ -17,6 +17,7 @@ import {
 } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Execution, Game, Player, Unit } from "../../game/Game";
+import { isGrounded } from "../../game/influence/Embargo";
 import { execSnapshotType } from "../../snapshot/ExecutionSnapshot";
 import type {
   ExecRecord,
@@ -106,6 +107,11 @@ export class BomberExecution implements Execution {
       bomber.reloadMissile();
     }
     if (bomber.targetTile() === undefined) return;
+    // SovNation: no fuel (an embargo): it stays on the ground.
+    if (isGrounded(this.mg, bomber.owner())) {
+      bomber.setTargetTile(undefined);
+      return;
+    }
     this.phase = "out";
     this.flight = Flight.from(this.mg, home);
     bomber.launch();
@@ -117,6 +123,7 @@ export class BomberExecution implements Execution {
     if (
       this.phase === "out" &&
       (target === undefined ||
+        isGrounded(this.mg, bomber.owner()) ||
         strikeTarget(this.mg, bomber.owner(), target) === null)
     ) {
       // Nothing to bomb any more: a friend now, or our own land.

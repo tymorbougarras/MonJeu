@@ -32,6 +32,10 @@ import {
   GameUpdateViewData,
   UnitUpdate,
 } from "@sovnation/engine-api/game/GameUpdates";
+import type {
+  InfluenceAim,
+  InfluenceOrder,
+} from "@sovnation/engine-api/game/Influences";
 import {
   MapFiles,
   MapManifest,
@@ -68,6 +72,7 @@ import { armyField, LOCAL_RADIUS } from "./game/ArmyField";
 import { Game, Player } from "./game/Game";
 import { createGame } from "./game/GameImpl";
 import { humanDisconnects, humanStatsSnapshot } from "./game/HumanStats";
+import { aimInfluence } from "./game/influence/Influence";
 import { placeName, placeSpawnName } from "./game/NameBoxCalculator";
 import { createNationsForGame } from "./game/NationCreation";
 import {
@@ -754,6 +759,15 @@ export class GameRunner {
       }
     }
     return { mine, theirs };
+  }
+
+  /** SovNation: what each Influence order would do, and cost, now. */
+  public influenceAims(
+    playerID: PlayerID,
+    orders: readonly InfluenceOrder[],
+  ): InfluenceAim[] {
+    const player = this.game.player(playerID);
+    return orders.map((order) => aimInfluence(this.game, player, order));
   }
 }
 
