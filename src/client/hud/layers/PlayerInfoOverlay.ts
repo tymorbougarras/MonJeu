@@ -13,7 +13,8 @@ import { AllianceView } from "@sovnation/engine-api/game/GameUpdates";
 import { UnitLike } from "@sovnation/engine-api/game/ReadViews";
 import { isPermanentAlliance } from "@sovnation/engine-lib/configuration/Config";
 import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
-import { isFrozenTile } from "@sovnation/engine-lib/game/Climate";
+import { GROUND_RULES } from "@sovnation/engine-lib/game/Climate";
+import { Ground, ticksUntilChange } from "@sovnation/engine-lib/game/Seasons";
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import {
   EventBus,
@@ -430,24 +431,38 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   }
 
   /**
-   * SovNation: what makes the hovered land hard going (mountains, frozen
-   * ground), as a translation key, or null on easy land.
+   * SovNation: what makes the hovered spot hard going (mountains, snow, mud,
+   * ice), as the text under `terrain_note`, or null on easy land. `seconds`
+   * is how long the season keeps it so.
    */
-  private terrainNote: string | null = null;
+  private terrainNote: { key: string; seconds: number | null } | null = null;
 
-  private terrainNoteAt(tile: TileRef): string | null {
-    if (!this.game.isLand(tile)) return null;
-    const frozen = isFrozenTile(
-      this.game as unknown as GameMap,
-      tile,
-      this.game.config().resourceRegions(),
-    );
+  private terrainNoteAt(tile: TileRef): PlayerInfoOverlay["terrainNote"] {
+    const map = this.game as unknown as GameMap;
+    const config = this.game.config();
+    const ticks = this.game.ticks();
+    const ground = config.groundAt(map, tile, ticks);
+    const left = () => {
+      if (!config.seasons()) return null;
+      const t = ticksUntilChange(map, tile, ticks, config.seasonShift());
+      return t === null ? null : Math.ceil(t / 10);
+    };
+    if (!this.game.isLand(tile)) {
+      return ground === Ground.Snow ? { key: "ice", seconds: left() } : null;
+    }
     const type = this.game.terrainType(tile);
-    if (frozen && type === TerrainType.Mountain)
-      return "terrain_note.frozen_mountains";
-    if (frozen) return "terrain_note.frozen";
-    if (type === TerrainType.Mountain) return "terrain_note.mountains";
-    if (type === TerrainType.Highland) return "terrain_note.highland";
+    const mountain = type === TerrainType.Mountain;
+    switch (ground) {
+      case Ground.Polar:
+        return { key: mountain ? "frozen_mountains" : "frozen", seconds: null };
+      case Ground.Snow:
+        return { key: mountain ? "snow_mountains" : "snow", seconds: left() };
+      case Ground.Mud:
+        return { key: "mud", seconds: left() };
+    }
+    if (mountain) return { key: "mountains", seconds: null };
+    if (type === TerrainType.Highland)
+      return { key: "highland", seconds: null };
     return null;
   }
 
@@ -518,6 +533,9 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
 
       if (units.length > 0) {
         this.unit = units[0];
+        this.setVisible(true);
+      } else if (this.terrainNote !== null) {
+        // The ice: who it stops and who it carries.
         this.setVisible(true);
       }
     } else if (this.terrainNote !== null) {
@@ -636,7 +654,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   private targetKey(): string | null {
     if (this.unit !== null) return `u${this.unit.id()}`;
     if (this.player !== null) return `p${this.player.smallID()}`;
-    if (this.terrainNote !== null) return `t${this.terrainNote}`;
+    if (this.terrainNote !== null) return `t${this.terrainNote.key}`;
     return null;
   }
 
@@ -1755,12 +1773,36 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   /** The hovered land's hardship, in one line under the panel's content. */
   private renderTerrainNote() {
     if (this.terrainNote === null || this.unit !== null) return "";
+    const { key, seconds } = this.terrainNote;
+    const ground =
+      GROUND_RULES[
+        key === "mud"
+          ? Ground.Mud
+          : key.startsWith("frozen")
+            ? Ground.Polar
+            : Ground.Snow
+      ];
     return html`<div
       data-terrain-note
       class="flex items-center gap-2 px-3 py-1.5 text-sm text-sky-200 border-t border-white/10"
     >
       <of-icon name="warning" size="14"></of-icon>
-      <span>${translateText(this.terrainNote)}</span>
+      <span
+        >${translateText(`terrain_note.${key}`, {
+          loss: renderPercent(Math.round((ground.loss - 1) * 100)),
+          slow: ground.slow.toLocaleString(
+            document.documentElement.lang || undefined,
+          ),
+        })}${
+          seconds === null
+            ? ""
+            : html` <span class="whitespace-nowrap opacity-70"
+                >${translateText("terrain_note.left", {
+                  time: renderDuration(seconds),
+                })}</span
+              >`
+        }</span
+      >
     </div>`;
   }
 

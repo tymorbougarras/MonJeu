@@ -4960,10 +4960,15 @@
     "yellow": "Yellow"
   },
   "terrain_note": {
-    "frozen": "Frozen land: marches 2.5× slower, attacks slower and bloodier. Planes fly over it.",
-    "frozen_mountains": "Frozen mountains: the hardest ground there is. Go by plane.",
+    "frozen": "Ice cap: attacks go {slow} times slower and lose {loss} more soldiers. Planes fly over it.",
+    "frozen_mountains": "Mountains under the ice cap: the hardest ground there is. Go by plane.",
     "highland": "Highlands: armies march slower and attacks cost more here.",
-    "mountains": "Mountains: very slow and bloody to cross. Planes fly over them."
+    "ice": "Ice: no ship passes, but armies can walk across where the water is narrow.",
+    "left": "For {time} more.",
+    "mountains": "Mountains: very slow and bloody to cross. Planes fly over them.",
+    "mud": "Mud: attacks go {slow} times slower, and armies drag their feet.",
+    "snow": "Snow: attacks go {slow} times slower and lose {loss} more soldiers.",
+    "snow_mountains": "Snowy mountains: attacks go {slow} times slower than usual here and lose {loss} more soldiers."
   },
   "territory_patterns": {
     "pattern": {

@@ -1,7 +1,8 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
-import { marchCost } from "@sovnation/engine-lib/game/Climate";
+import { GROUND_RULES, marchCost } from "@sovnation/engine-lib/game/Climate";
 import { nearestSharedBorderTile } from "@sovnation/engine-lib/game/Front";
+import type { Ground } from "@sovnation/engine-lib/game/Seasons";
 import { worldEventArmySpeed } from "@sovnation/engine-lib/game/WorldEvents";
 import { CellDistances, HeldCells } from "./ArmyCells";
 import { ArmyPull, type PullState } from "./ArmyPull";
@@ -11,7 +12,7 @@ import { worldEvents } from "./WorldEventState";
 
 /**
  * How many plains cells one cell of land is worth to a march over our own
- * land, from the terrain's full cost (Climate's marchCost).
+ * land, from the relief's full cost (Climate's marchCost).
  */
 export function homeMarchCost(terrainCost: number): number {
   return Math.min(MAX_MARCH_COST, 1 + (terrainCost - 1) * TERRAIN_MARCH_SHARE);
@@ -20,9 +21,12 @@ export function homeMarchCost(terrainCost: number): number {
 export function fieldMarchCost(
   map: ReturnType<Game["map"]>,
   tile: TileRef,
-  polar: boolean,
+  ground: Ground,
 ): number {
-  return homeMarchCost(marchCost(map, tile, polar));
+  return Math.min(
+    MAX_GROUND_COST,
+    homeMarchCost(marchCost(map, tile)) * GROUND_RULES[ground].march,
+  );
 }
 
 /**
@@ -56,11 +60,13 @@ export const FIELD_STEP = 5;
 export const MARCH_CELLS = 0.625;
 /**
  * Over its own land the army feels only this share of the terrain's slowness
- * (Climate's marchCost), and never more than MAX_MARCH_COST: frozen
- * mountains (8.75x) made it crawl, as if stuck. Attacks keep the full cost.
+ * (Climate's marchCost), and never more than MAX_MARCH_COST: at full cost it
+ * crawled over mountains, as if stuck. Attacks keep the full cost.
  */
 export const TERRAIN_MARCH_SHARE = 0.4;
 export const MAX_MARCH_COST = 2.2;
+/** The most mud or snow makes of it: an army never looks stuck. */
+export const MAX_GROUND_COST = 3;
 /** An AI's reinforcements march this many times faster (one cell a step). */
 export const FORCED_MARCH = 1.6;
 /** Cells (Chebyshev) around a click whose mass leaves at once to attack. */
@@ -1934,7 +1940,7 @@ export class ArmyField {
 
   private march(p: Player, f: PlayerField): void {
     const map = this.mg.map();
-    const polar = this.mg.config().polarClimate();
+    const config = this.mg.config();
     const events = worldEvents(this.mg);
     const tick = this.mg.ticks();
     const done: FieldOrder[] = [];
@@ -2007,7 +2013,8 @@ export class ArmyField {
           continue;
         }
         const centre = this.cellCentre(n);
-        let speed = o.speed / fieldMarchCost(map, centre, polar);
+        const ground = config.groundAt(map, centre, tick);
+        let speed = o.speed / fieldMarchCost(map, centre, ground);
         if (events.length > 0) {
           speed *= worldEventArmySpeed(map, events, centre, tick);
         }

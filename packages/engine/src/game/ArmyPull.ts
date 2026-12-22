@@ -562,7 +562,7 @@ export class ArmyPull {
   ): number {
     const af = this.af;
     const map = this.mg.map();
-    const polar = this.mg.config().polarClimate();
+    const config = this.mg.config();
     const events = worldEvents(this.mg);
     const tick = this.mg.ticks();
     const dist = o.dist!;
@@ -590,7 +590,7 @@ export class ArmyPull {
       let n = pool.has(c) ? -1 : this.towards(c, dist, aim);
       while (n >= 0 && left > 0) {
         const at = af.cellCentre(n);
-        let cost = fieldMarchCost(map, at, polar);
+        let cost = fieldMarchCost(map, at, config.groundAt(map, at, tick));
         if (events.length > 0) {
           cost /= Math.max(0.1, worldEventArmySpeed(map, events, at, tick));
         }
