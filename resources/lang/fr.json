@@ -2267,7 +2267,7 @@
     "solo": "Solo",
     "store": "Boutique",
     "terms_of_service": "Conditions d'utilisation",
-    "title": "SovNation (ALPHA)",
+    "title": "SovNation (ALPHA) · Jeu de stratégie solo",
     "tutorial": "Tutoriel",
     "user_avatar_alt": "Avatar de {username}",
     "wiki": "Wiki",
@@ -2439,12 +2439,17 @@
     "world": "Monde"
   },
   "map_component": {
+    "by_author": "Auteur de la carte : {author}",
     "error": "Erreur",
     "favorite": "Ajouter aux favoris",
     "favorites_empty": "Cliquez sur l'étoile de n'importe quelle carte pour l'ajouter aux favoris",
+    "info": "Informations sur la carte",
     "no_results": "Aucune carte trouvée",
     "search_maps": "Rechercher de carte...",
     "search_results": "Résultats de la recherche",
+    "stat_land": "{percent} % de terres",
+    "stat_nations": "{count, plural, one {# nation} other {# nations}}",
+    "stat_players": "~{count} joueurs",
     "unfavorite": "Retirer des favoris"
   },
   "map_layers": {
@@ -3592,10 +3597,6 @@
     "display_ui_scale_label": "Taille de l'interface utilisateur",
     "display_ui_scale_option": "{scale, number, percent}",
     "display_unnamed": "Affichage {index}",
-    "easter_bug_count_desc": "Combien de bugs vous acceptez (0-1000, émotionnellement)",
-    "easter_bug_count_label": "Nombre de bugs",
-    "easter_writing_speed_desc": "Ajuster la vitesse à laquelle vous prétendez coder (x1–x100)",
-    "easter_writing_speed_label": "Multiplicateur de vitesse d'écriture",
     "emoji_menu": "Menu des émojis",
     "emoji_menu_desc": "Ouvre le menu des émojis à envoyer au joueur en dessous de votre curseur.",
     "emoji_menu_modifier": "Menu de modifications des émojis",
@@ -3900,6 +3901,7 @@
     "day_night_real": "Temps réel",
     "day_night_real_desc": "Le soleil là où il est vraiment en ce moment.",
     "join_game": "Rejoindre une partie",
+    "leave_saved": "Quitter la partie ? Elle est sauvegardée : vous pourrez la reprendre depuis l'accueil.",
     "map_earth": "Terre",
     "map_earth_desc": "La Terre entière en haute définition, avec ses îles, ses détroits et ses fleuves. Carte de Patrick Plays Badly.",
     "multiplayer": "Entre amis",
@@ -3967,7 +3969,7 @@
       "nav_style": "Style"
     },
     "home": {
-      "tagline_atlas": "Conquérez la Terre, une province à la fois. Seul contre {n} nations, ou entre amis.",
+      "tagline_atlas": "Conquérez la Terre, une province à la fois. Seul contre {n} nations.",
       "tagline_dossier": "Dossier n° 001 : la conquête de la Terre, une province à la fois.",
       "tagline_crise": "Conquérez la Terre, une province à la fois. Lisez la carte, choisissez vos fronts, frappez au bon moment.",
       "chip_nations": "{n} nations",

@@ -14,6 +14,7 @@ import { gamePortal } from "../../GamePortal";
 import { showInGameAlert, showInGameConfirm } from "../../InGameModal";
 import "../../components/OfIcon";
 import { TogglePauseIntentEvent } from "../../InputHandler";
+import { leaveQuestionKey, saveBeforeLeaving } from "../../LeaveWarning";
 import { PauseGameIntentEvent, SendWinnerEvent } from "../../Transport";
 import { shareGame } from "../../utilities/ShareGame";
 import { exitGame, showToast, translateText } from "../../Utils";
@@ -297,9 +298,10 @@ export class GameRightSidebar extends LitElement implements Controller {
     const isAlive = this.game.myPlayer()?.isAlive();
     if (isAlive) {
       const isConfirmed = await showInGameConfirm(
-        translateText("help_modal.exit_confirmation"),
+        translateText(leaveQuestionKey()),
       );
       if (!isConfirmed) return;
+      await saveBeforeLeaving();
     }
     await gamePortal.requestMidgameAd();
     await gamePortal.gameplayStop();

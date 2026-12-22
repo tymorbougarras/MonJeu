@@ -16,6 +16,7 @@ import {
   AlternateViewEvent,
   ToggleRenderDebugGuiEvent,
 } from "../../InputHandler";
+import { saveBeforeLeaving } from "../../LeaveWarning";
 import { localSavedGames } from "../../LocalSavedGames";
 import { type SavedGameError, uploadSavedGame } from "../../SavedGamesApi";
 import { lastUserMeResponse } from "../../UserMeBroadcast";
@@ -342,7 +343,8 @@ export class SettingsModal extends LitElement implements Controller {
     `;
   }
 
-  private onExitButtonClick() {
+  private async onExitButtonClick() {
+    await saveBeforeLeaving();
     // redirect to the home page
     exitGame();
   }

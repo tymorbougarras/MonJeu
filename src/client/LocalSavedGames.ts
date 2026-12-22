@@ -21,6 +21,9 @@ export const MAX_LOCAL_SAVES = 20;
 /** The automatic saves kept: the last games played, the older ones go. */
 export const MAX_AUTO_SAVES = 3;
 
+/** On window, once a save was deleted or renamed: the homepage offers one. */
+export const LOCAL_SAVES_CHANGED_EVENT = "local-saves-changed";
+
 /** Storage backend (IndexedDB in the browser). */
 export interface LocalSaveBackend {
   get(id: string): Promise<Uint8Array | undefined>;
@@ -146,6 +149,7 @@ export class LocalSavedGames {
       // automatic save pushes it out.
       const renamed = { ...save, name: name.slice(0, 64), auto: false };
       await backend.putInfo(renamed);
+      window.dispatchEvent(new Event(LOCAL_SAVES_CHANGED_EVENT));
       return renamed;
     } catch (err) {
       console.warn("Failed to rename a game saved in this browser", err);
@@ -156,6 +160,7 @@ export class LocalSavedGames {
   async remove(id: string): Promise<true | SavedGameError> {
     try {
       await (await this.backend()).remove(id);
+      window.dispatchEvent(new Event(LOCAL_SAVES_CHANGED_EVENT));
       return true;
     } catch (err) {
       console.warn("Failed to delete a game saved in this browser", err);

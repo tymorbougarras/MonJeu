@@ -3126,7 +3126,7 @@
     "solo": "Solo",
     "store": "Store",
     "terms_of_service": "Terms of Service",
-    "title": "SovNation (ALPHA)",
+    "title": "SovNation (ALPHA) · Solo strategy game",
     "tutorial": "Tutorial",
     "user_avatar_alt": "{username}'s avatar",
     "wiki": "Wiki"
@@ -4628,7 +4628,7 @@
       "learn": "Learn by playing",
       "resume": "Resume your game",
       "resume_line": "{time} played · saved {date}",
-      "tagline_atlas": "Conquer the Earth, one province at a time. Alone against {n} nations, or with friends.",
+      "tagline_atlas": "Conquer the Earth, one province at a time. Alone against {n} nations.",
       "tagline_crise": "Conquer the Earth, one province at a time. Read the map, pick your fronts, strike at the right moment.",
       "tagline_dossier": "File no. 001: the conquest of the Earth, one province at a time."
     },
@@ -4649,6 +4649,7 @@
       "send_attack": "Send to attack",
       "traitor_for": "Traitor · {time}"
     },
+    "leave_saved": "Exit the game? It is saved: you can resume it from the home page.",
     "map_earth": "Earth",
     "map_earth_desc": "The whole Earth in high detail, with its islands, straits and rivers. Map by Patrick Plays Badly.",
     "my_color": "My color",
@@ -5394,10 +5395,6 @@
     "donate_gold_desc": "Open the gold donation menu for the ally or teammate whose tile is under your cursor.",
     "donate_troops": "Donate Troops",
     "donate_troops_desc": "Send your attack ratio's share of troops to the ally or teammate whose tile is under your cursor.",
-    "easter_bug_count_desc": "How many bugs you're okay with (0–1000, emotionally).",
-    "easter_bug_count_label": "Bug Count",
-    "easter_writing_speed_desc": "Adjust how fast you pretend to code (x1–x100).",
-    "easter_writing_speed_label": "Writing Speed Multiplier",
     "emoji_menu": "Emoji Menu",
     "emoji_menu_desc": "Open the emoji menu for the player whose tile is under your cursor.",
     "emoji_menu_modifier": "Emoji Menu Modifier",

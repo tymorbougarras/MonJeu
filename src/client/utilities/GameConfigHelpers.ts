@@ -92,6 +92,20 @@ export function parseBoundedFloatFromInput(
   return value;
 }
 
+/**
+ * The value a ticked card goes by after an entry: an empty or out-of-range
+ * one leaves `last` in force, and the field shows it again.
+ */
+export function keepLastValid(
+  input: HTMLInputElement,
+  value: number | undefined,
+  last: number,
+): number {
+  if (value !== undefined) return value;
+  input.value = String(last);
+  return last;
+}
+
 export function getBotsForCompactMap(
   bots: number,
   compactMapEnabled: boolean,
