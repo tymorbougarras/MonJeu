@@ -366,19 +366,24 @@ export class NationStrikeBehavior {
         readyBombers(this.game, [b], b.targetUnit()?.tile() ?? b.tile(), baseOf)
           .length > 0,
     );
-    if (ready.length === 0) return;
-    const goal = this.bestTarget(
-      t,
-      ready[0].tile(),
-      BOMBER_RANGE,
-      BOMB_SPREAD,
-      (tile) =>
-        canLandOn(this.game, this.player, tile) &&
-        // One launcher stops one plane, then reloads.
-        (!t.careful || this.launchersOver(tile) < ready.length),
-    );
-    if (goal === null) return;
-    this.game.addExecution(new BombRunExecution(this.player, goal));
+    // Around each of its bases: the first may have no enemy in reach.
+    for (const from of new Set(ready.map((b) => b.tile()))) {
+      const goal = this.bestTarget(
+        t,
+        from,
+        BOMBER_RANGE,
+        BOMB_SPREAD,
+        (tile) =>
+          canLandOn(this.game, this.player, tile) &&
+          // One launcher stops one plane, then reloads.
+          (!t.careful ||
+            this.launchersOver(tile) <
+              readyBombers(this.game, ready, tile, baseOf).length),
+      );
+      if (goal === null) continue;
+      this.game.addExecution(new BombRunExecution(this.player, goal));
+      return;
+    }
   }
 
   private salvo(t: StrikeTuning): void {
@@ -606,7 +611,13 @@ export class NationStrikeBehavior {
     const support = this.supportFor(t, goal);
     this.game.addExecution(
       used.length > 1
-        ? new AirAssaultExecution(this.player, goal, troops, support)
+        ? new AirAssaultExecution(
+            this.player,
+            goal,
+            troops,
+            support,
+            t.assaultPlanes,
+          )
         : new AirliftExecution(this.player, goal, troops),
     );
   }

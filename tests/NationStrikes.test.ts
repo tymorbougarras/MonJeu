@@ -178,6 +178,30 @@ describe.each(ALL)("nations on %s", (difficulty) => {
     expect(hit).toBe(true);
   });
 
+  test("bomb from the base that has an enemy in reach", () => {
+    // The oldest bomber stands in the south of Africa, 500 tiles from the war.
+    land(nation, 2230, 1100, 6);
+    for (const [x, y] of [
+      [2230, 1100],
+      [2040, 648],
+    ]) {
+      const base = landOf(nation, x, y);
+      nation.buildUnit(UnitType.Airport, base, {});
+      game.addExecution(new BomberExecution(nation, base));
+      executeTicks(game, 2);
+    }
+    them.buildUnit(UnitType.City, landOf(them, 2090, 612), {});
+    ship(UnitType.AircraftCarrier, 2060, 636);
+    const keepFighting = war();
+    const flown = play(() => {
+      keepFighting();
+      return nation
+        .units(UnitType.Bomber)
+        .some((b) => b.targetTile() !== undefined);
+    });
+    expect(flown).toBe(true);
+  });
+
   test("fire their submarines' missiles at its coast", () => {
     ship(UnitType.Submarine, 2075, 632);
     them.buildUnit(UnitType.City, landOf(them, 2086, 614), {});
@@ -236,6 +260,29 @@ describe.each(ALL)("nations on %s", (difficulty) => {
     expect(play(() => nation.units(UnitType.TransportPlane).length > 0)).toBe(
       true,
     );
+  });
+
+  test("send more planes at once the better they play", () => {
+    for (const x of [2024, 2032, 2040, 2048]) {
+      nation.buildUnit(UnitType.Airport, landOf(nation, x, 648), {});
+    }
+    them.buildUnit(UnitType.City, landOf(them, 2090, 612), {});
+    executeTicks(game, 2);
+    const behavior = new NationStrikeBehavior(
+      new PseudoRandom(11),
+      game,
+      nation,
+      null,
+      () => true,
+    );
+    // Only one assault runs at a time: the others are refused.
+    for (let i = 0; i < 40; i++) behavior["airlift"](STRIKE_TUNING[difficulty]);
+    const planes = new Set<Unit>();
+    for (let tick = 0; tick < 300; tick++) {
+      executeTicks(game, 1);
+      nation.units(UnitType.TransportPlane).forEach((p) => planes.add(p));
+    }
+    expect(planes.size).toBe([2, 2, 3, 4][ALL.indexOf(difficulty)]);
   });
 
   test("close a port of an enemy at war with them", () => {
