@@ -322,8 +322,63 @@ test.each([
   },
 );
 
+test.each([Difficulty.Hard, Difficulty.Impossible])(
+  "on %s a nation's home fleet closes no port of a neighbour it isn't at war with",
+  async (difficulty) => {
+    // A coast on the left, and an island 57 tiles away with its only port.
+    const closed: number[] = [];
+    for (let seed = 0; seed < 12; seed++) {
+      const width = 240;
+      const height = 400;
+      const grid: string[] = [];
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const island = x >= 77 && x < 87 && y >= 195 && y < 205;
+          grid.push(x < 20 || island ? L : W);
+        }
+      }
+      const game = createGame(
+        { width, height, grid },
+        { difficulty, instantBuild: true },
+      );
+      game.endSpawnPhase();
+      for (const id of ["nation", "island"]) {
+        game.addPlayer(new PlayerInfo(id, PlayerType.Nation, null, id));
+      }
+      const nation = game.player("nation");
+      const island = game.player("island");
+      nation.conquer(game.ref(19, 200));
+      island.conquer(game.ref(77, 200));
+      nation.buildUnit(UnitType.Port, game.ref(19, 200), {});
+      const port = island.buildUnit(UnitType.Port, game.ref(77, 200), {});
+      vi.spyOn(nation, "goldEarned").mockReturnValue(1_000_000_000n);
+      nation.addGold(100_000_000n);
+      const random = new PseudoRandom(seed);
+      vi.spyOn(random, "chance").mockReturnValue(true);
+      const warships = new NationWarshipBehavior(
+        random,
+        game,
+        nation,
+        new NationEmojiBehavior(random, game, nation),
+      );
+      for (let i = 0; i < 12; i++) {
+        warships.maybeSpawnWarship();
+        executeTicks(game, 2);
+      }
+      expect(nation.units(UnitType.Warship).length).toBeGreaterThan(1);
+      // They leave the quay for their station.
+      executeTicks(game, 200);
+      if (portBlockader(game, port) !== null) closed.push(seed);
+    }
+    expect(closed).toEqual([]);
+  },
+);
+
 test("only with half of its ports closed does it spend its savings on them", async () => {
-  const { game, nation, port, price, play } = await closedPort(Difficulty.Hard);
+  const { game, nation, navy, port, price, play } = await closedPort(
+    Difficulty.Hard,
+  );
+  game.wars().hostile(navy, nation, game.ticks());
   // Two more ports, out of their reach.
   const others = [150, 170].map((dy) => {
     const y = 260 + dy;
@@ -337,5 +392,14 @@ test("only with half of its ports closed does it spend its savings on them", asy
   nation.addGold(saved);
   expect(play(saved)).toBe(0);
   others[0].delete(false);
+  expect(play(saved)).toBe(3);
+});
+
+test("a fleet that only lies off its port doesn't cost a nation its savings", async () => {
+  const { nation, price, play } = await closedPort(Difficulty.Hard);
+  const saved = price(3);
+  nation.addGold(saved);
+  expect(play(saved)).toBe(0);
+  nation.addGold(price(3));
   expect(play(saved)).toBe(3);
 });

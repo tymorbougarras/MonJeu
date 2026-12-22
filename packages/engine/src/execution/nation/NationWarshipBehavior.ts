@@ -7,7 +7,10 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { CARRIER_AIR_ZONE } from "@sovnation/engine-lib/game/Balance";
-import { BLOCKADE_RANGE } from "@sovnation/engine-lib/game/Blockade";
+import {
+  BLOCKADE_RANGE,
+  BLOCKADE_SHIPS,
+} from "@sovnation/engine-lib/game/Blockade";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
   readVersioned,
@@ -145,6 +148,7 @@ export class NationWarshipBehavior {
     }
     const odds = ships.length === 0 ? FIRST_SHIP_ODDS : NEXT_SHIP_ODDS;
     if (!this.random.chance(odds)) return false;
+    const { difficulty } = this.game.config().gameConfig();
     // Beside the ships it has: apart, they are sunk one by one.
     const station = this.homeStation(ships, ports);
     // The water around a port may be a lake it doesn't open on: look again.
@@ -160,12 +164,38 @@ export class NationWarshipBehavior {
       ) {
         continue;
       }
+      // Its fleet would close a neighbour's port without a war: the ship that
+      // makes it big enough stays away, and the first one, where the others
+      // will gather, if there is other water.
+      const closes =
+        ships.length === 0
+          ? WANTED_FLEET[difficulty] >= BLOCKADE_SHIPS &&
+            attempt < STATION_TRIES - 1
+          : ships.length >= BLOCKADE_SHIPS - 1;
+      if (closes && this.isOffNeutralPort(targetTile)) continue;
       this.game.addExecution(
         new ConstructionExecution(this.player, UnitType.Warship, targetTile),
       );
       return true;
     }
     return false;
+  }
+
+  /** Whether enough of its ships on `tile` close a port of a country it isn't at war with. */
+  private isOffNeutralPort(tile: TileRef): boolean {
+    return this.game.anyUnitNearby(
+      tile,
+      BLOCKADE_RANGE,
+      [UnitType.Port],
+      (port) => {
+        const owner = port.owner();
+        return (
+          owner !== this.player &&
+          this.player.canAttackPlayer(owner, true) &&
+          !this.game.wars().atWar(this.player, owner)
+        );
+      },
+    );
   }
 
   /** Whether it keeps up a fleet bigger than the `count` ships it has: only the rich do. */
@@ -462,8 +492,11 @@ export class NationWarshipBehavior {
       this.sendSquad(
         target,
         this.hostileWarshipsNear(target) + more,
-        // With half of its ports closed, what it saves up for can wait.
-        closed.length * 2 >= ports.length
+        // With half of its ports closed by an enemy, what it saves up for can
+        // wait. A fleet that only lies there is no reason to give it up.
+        closed.length * 2 >= ports.length &&
+          enemy !== null &&
+          this.game.wars().atWar(this.player, enemy)
           ? this.player.gold()
           : this.spareGold(),
       );
