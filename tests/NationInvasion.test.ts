@@ -30,7 +30,7 @@ describe("A second wave over the sea", () => {
     type: PlayerType = PlayerType.Nation,
   ) {
     const width = 160;
-    const height = 64;
+    const height = 160;
     const grid: string[] = [];
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
@@ -125,6 +125,16 @@ describe("A second wave over the sea", () => {
     expect(sent).toBeLessThanOrEqual(100);
     expect(atRest()).toBeCloseTo(before - sent);
   });
+
+  it.each([Difficulty.Hard, Difficulty.Impossible])(
+    "%s: an attack on its beach doesn't hold up the wars of the army at home",
+    (difficulty) => {
+      const { enemy, nation, behavior } = setupBeach(difficulty);
+      enemy.createAttack(nation, 5_000, null, new Set());
+      expect(nation.incomingAttacks()).toHaveLength(1);
+      expect(behavior["retaliate"]()).toBe(false);
+    },
+  );
 
   it("an attack counts only the troops that can walk to it", () => {
     const { game, nation, enemy, behavior, orders } = setupBeach(

@@ -252,7 +252,8 @@ export abstract class AiAttackBehavior {
     target: Player | TerraNullius,
     sendTroops = (reserveTroops: number) => this.homeTroops() - reserveTroops,
     opponent?: Player,
-    muster: TileRef | null = null,
+    /** Where the army gathers for it. */
+    muster?: TileRef,
   ): boolean {
     const troops = this.calculateAttackTroops(target, sendTroops, opponent);
     if (troops === null) {
@@ -268,7 +269,7 @@ export abstract class AiAttackBehavior {
         true,
         null,
         true,
-        muster,
+        muster ?? null,
       ),
       troops,
     );
