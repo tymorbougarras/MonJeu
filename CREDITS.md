@@ -204,9 +204,9 @@ Their instruments (harp, horns, strings, timpani…) are played from [FluidR3 GM
 
 ## Icons
 
-### [Phosphor Icons](https://phosphoricons.com)
+### SovNation
 
-Interface icons in `resources/images/ui/`, from [Phosphor Icons](https://github.com/phosphor-icons/core) (MIT, © 2023 Phosphor Icons; licence text in `resources/images/ui/LICENSE.txt`), adapted by `scripts/sovnation/icons_ui.py`.
+The icons of the interface (`resources/images/ui/`) and those of the units, buildings, resources and attacks (`resources/images/sov/`) were drawn for SovNation by `scripts/sovnation/icons_ui.py` and `scripts/sovnation/icons_game.py`.
 
 ### [The Noun Project](https://thenounproject.com/)
 

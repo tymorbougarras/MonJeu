@@ -8,6 +8,7 @@ import type { Config } from "@sovnation/engine-lib/configuration/Config";
 import type { UnitState } from "../../types";
 import {
   UT_AIRPORT,
+  UT_CITY,
   UT_MISSILE_SILO,
   UT_PORT,
   UT_SAM_LAUNCHER,
@@ -21,19 +22,21 @@ export const enum Ring {
   Outage = 2,
   Reloading = 3,
   Demolition = 4,
-  /** Off with its whole country: dark, and nothing more to say about it. */
+  /** Off with all the others of its country: dark, nothing more to say. */
   PowerCut = 5,
   /** A port or an airport nothing may leave: barred. */
   Closed = 6,
 }
 
-/** What a whole country is under, as its tokens tell it. */
+/** What a whole country is under, as its tokens tell it; they add up. */
 export const enum Under {
   Nothing = 0,
   /** No power anywhere (cyberattack). */
   NoPower = 1,
   /** Its trade is stopped (embargo). */
   Embargo = 2,
+  /** Its towns are dark (mobilization). */
+  Levy = 4,
 }
 
 const NEARLY = 0.999;
@@ -75,7 +78,10 @@ export function ringOf(
     if (ready < 1) return lit(Ring.Reloading, ready);
   }
   const trades = u.unitType === UT_PORT || u.unitType === UT_AIRPORT;
-  if (trades && under === Under.Embargo) return Ring.Closed;
+  if (trades && (under & Under.Embargo) !== 0) return Ring.Closed;
+  if (u.unitType === UT_CITY && (under & Under.Levy) !== 0) {
+    return Ring.PowerCut;
+  }
   return Ring.None;
 }
 

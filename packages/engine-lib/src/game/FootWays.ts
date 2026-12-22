@@ -1,7 +1,6 @@
 import type { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import { BRIDGE_SPAN } from "./BridgeRules";
 import { shoresOf } from "./Continents";
-import { climateCell, climateOf, NO_FROST } from "./Seasons";
 
 // SovNation: where armies walk over water. A river or a narrow sea that is
 // frozen, or that a drought emptied, joins its two banks as a military bridge
@@ -247,13 +246,7 @@ export class FootWays {
     if (map.isImpassable(near) || map.isImpassable(far)) return;
     // From one continent to another it takes a carrier (Continents.ts).
     if ((shoresOf(map, near) & shoresOf(map, far)) === 0) return;
-    const climate = climateOf(map);
-    let freezes = true;
-    let river = true;
-    for (let t = near + step; t < far; t += step) {
-      freezes &&= climate.frost[climateCell(climate, map, t)] !== NO_FROST;
-      river &&= !map.isOcean(t);
-    }
-    if (freezes || river) ways.push([near, far]);
+    // Frost or drought may come anywhere (WorldEvents.ts).
+    ways.push([near, far]);
   }
 }

@@ -673,6 +673,8 @@ export interface PlayerInteraction {
   canTarget: boolean;
   canDonateGold: boolean;
   canDonateTroops: boolean;
+  /** SovNation: ticks before I can give to them again, 0 when I can. */
+  donationWait?: Tick;
   canEmbargo: boolean;
   allianceInfo?: AllianceInfo;
   /** SovNation: absent with a tribe, an ally or a teammate. */

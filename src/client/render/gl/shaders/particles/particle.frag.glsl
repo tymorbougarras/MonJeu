@@ -65,6 +65,19 @@ void main() {
     c = iceStep(t * 0.85);
     glow = 0.7;
     a = fract(vSeed * 5.0 + t * 9.0) < 0.25 ? 0.35 : 1.0;
+  } else if (vRamp > 12.5) {
+    // A soldier: a pale helmet over a shade of their country, darker than the
+    // ground, or lighter where the ground is dark (a dark country, the night).
+    // Some hold a torch.
+    bool torch = vSeed > 0.495;
+    float day = clamp((vSeed - (torch ? 0.5 : 0.0)) / 0.49, 0.0, 1.0);
+    // The land shows through its country's colour, which it lightens.
+    vec3 ground = mix(vColor, vec3(0.55), 0.4) * mix(0.55, 1.0, day);
+    bool dark = dot(ground, vec3(0.299, 0.587, 0.114)) < 0.33;
+    if (vIn.y >= 0.36) c = dark ? mix(ground, vec3(1.0, 0.95, 0.86), 0.36) : vColor * 0.38;
+    else if (torch) c = vec3(1.0, 0.76, 0.34);
+    else c = mix(vColor, vec3(1.0, 0.97, 0.9), dark ? 0.72 : 0.5) * mix(0.8, 1.0, day);
+    if (torch && vIn.y < 0.36) glow = 0.5;
   } else if (vRamp > 11.5) {
     // A slab of ice: it turns over and catches the light, and shines no more.
     c = vec3(0.86, 0.93, 0.98) * (fract(vSeed * 3.0 + t * 2.5) < 0.6 ? 1.0 : 0.74);

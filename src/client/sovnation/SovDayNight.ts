@@ -2,12 +2,15 @@ import { LitElement, html } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import "../components/OfIcon";
 import type { OfIconName } from "../components/OfIcon";
+import { leaveNightPreset } from "../GraphicsPresets";
+import { mapWithoutLights, onMapQualityChoice } from "../MapQuality";
 import {
   DAY_NIGHT_MODES,
   type DayNightMode,
   loadDayNightMode,
   saveDayNightMode,
 } from "../render/gl/utils/SunPosition";
+import { UserSettings } from "../UserSettings";
 import { translateText } from "../Utils";
 
 const ICON: Record<DayNightMode, OfIconName> = {
@@ -24,13 +27,31 @@ const ICON: Record<DayNightMode, OfIconName> = {
 @customElement("sov-day-night")
 export class SovDayNight extends LitElement {
   @state() private mode: DayNightMode = loadDayNightMode();
+  private stopListening: (() => void) | null = null;
 
   createRenderRoot() {
     return this;
   }
 
+  // The Night preset changes the mode too.
+  private readonly onMode = (e: Event) => {
+    this.mode = (e as CustomEvent<DayNightMode>).detail;
+  };
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    window.addEventListener("sov-day-night", this.onMode);
+    this.stopListening = onMapQualityChoice(() => this.requestUpdate());
+  }
+
+  disconnectedCallback(): void {
+    window.removeEventListener("sov-day-night", this.onMode);
+    this.stopListening?.();
+    super.disconnectedCallback();
+  }
+
   private pick(mode: DayNightMode) {
-    this.mode = mode;
+    if (mode !== "night") leaveNightPreset(new UserSettings());
     saveDayNightMode(mode);
   }
 
@@ -42,7 +63,11 @@ export class SovDayNight extends LitElement {
             >${translateText("sovnation.day_night")}</span
           >
           <span class="sn-daynight-desc"
-            >${translateText(`sovnation.day_night_${this.mode}_desc`)}</span
+            >${translateText(
+              mapWithoutLights()
+                ? "sovnation.day_night_no_lights"
+                : `sovnation.day_night_${this.mode}_desc`,
+            )}</span
           >
         </div>
         <div class="sn-daynight-keys" role="radiogroup">

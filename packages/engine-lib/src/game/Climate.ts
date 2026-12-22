@@ -82,7 +82,7 @@ export interface GroundRule {
 }
 
 /**
- * Mud holds armies back, snow makes attacks bloody, and the land where it
+ * Water to the knees slows everyone. Mud holds armies back, snow makes attacks bloody, and the land where it
  * never melts does both: planes are the way over it.
  */
 export const GROUND_RULES: Readonly<Record<Ground, GroundRule>> = {
@@ -90,4 +90,6 @@ export const GROUND_RULES: Readonly<Record<Ground, GroundRule>> = {
   [Ground.Mud]: { march: 1.8, loss: 1, slow: 1.6 },
   [Ground.Snow]: { march: 1.4, loss: 1.4, slow: 1.6 },
   [Ground.Polar]: { march: 1.6, loss: 1.6, slow: 2.4 },
+  // Nobody attacks there on foot (ClosedGround.ts); this is for a landing.
+  [Ground.Flood]: { march: 2.2, loss: 1, slow: 1.6 },
 };

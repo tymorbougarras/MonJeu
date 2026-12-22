@@ -87,6 +87,22 @@ describe("GunZones", () => {
     ]);
   });
 
+  it("defends more coast at each level, no wider", () => {
+    const zones = new GunZones(game);
+    const strong = { ...battery(1, foe, 200), level: () => 3 };
+    const [one] = zones.of([battery(2, foe, 200)]);
+    const [three] = zones.of([strong as unknown as UnitView]);
+    for (const [zone, reach] of [
+      [one, 40],
+      [three, 56],
+    ] as const) {
+      expect(zone.strip.ringAt(200 + reach, 99)).toBe(1);
+      expect(zone.strip.ringAt(200 + reach + 6, 99)).toBe(0);
+      expect(zone.strip.ringAt(200, 95)).toBe(5);
+      expect(zone.strip.ringAt(200, 94)).toBe(0);
+    }
+  });
+
   it("keeps a strip until its coast or the land changes", () => {
     const zones = new GunZones(game);
     const guns = [battery(1, foe)];
