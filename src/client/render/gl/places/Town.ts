@@ -94,6 +94,8 @@ export class Town implements Place {
   constructor(
     private site: Site,
     private readonly stage: Stage,
+    /** Holds the square its heart stands on. */
+    private readonly ground: Bundle,
   ) {
     this.styleId = stage.land.styleAt(site.x, site.y);
     this.style = STYLES[this.styleId];
@@ -218,7 +220,7 @@ export class Town implements Place {
     const had = this.heart;
     if (had !== null && had.standing) this.stage.raze(had, 0);
     const { x, y, core } = this.spot;
-    const b = bundleOf(site.id);
+    const b = bundleOf(site.id, true);
     b.things.push(this.thing(picture(name), x, y, seed & 255, LEAST.heart));
     b.patches.push({
       ...core,
@@ -233,7 +235,6 @@ export class Town implements Place {
       born: 0,
       gone: 0,
     });
-    b.claims.push({ ...core, held: Held.Core, bundle: b });
     this.stage.raise(b, had === null ? 0 : 0.35);
     this.heart = b;
     this.pictureOfHeart = name;
@@ -333,7 +334,7 @@ export class Town implements Place {
     if (!solid(land, mid, 0, true)) return "shut";
     let joins = false;
     for (const c of [...claims.hits(end), ...claims.hits(mid)]) {
-      if (c.bundle === this.heart && tip.steps === 0) continue;
+      if (c.bundle === this.ground && tip.steps === 0) continue;
       if (tip.from.includes(c.bundle)) continue;
       if (c.held !== Held.Street) return "shut";
       joins = true;

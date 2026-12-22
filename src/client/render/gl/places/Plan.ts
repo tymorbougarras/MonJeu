@@ -122,6 +122,8 @@ export interface Rect {
 /** Things that come and go together: a house, its yard and its tree. */
 export interface Bundle {
   site: number;
+  /** The building itself, not something that belongs to it. */
+  main: boolean;
   things: Thing[];
   patches: Patch[];
   claims: Claim[];
@@ -129,7 +131,7 @@ export interface Bundle {
 }
 
 export const enum Held {
-  /** The ground of a building of the game. */
+  /** The ground of a building of the game, held from the day it is there. */
   Core = 0,
   /** What it needs around it. */
   Part = 1,
@@ -235,8 +237,8 @@ export interface Rank {
   pride: boolean;
 }
 
-export function bundleOf(site: number): Bundle {
-  return { site, things: [], patches: [], claims: [], standing: false };
+export function bundleOf(site: number, main = false): Bundle {
+  return { site, main, things: [], patches: [], claims: [], standing: false };
 }
 
 /** All of it dry land; `owner`'s, if one is given; clear of rails or not. */
