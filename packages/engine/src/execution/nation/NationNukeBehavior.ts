@@ -1106,10 +1106,18 @@ export class NationNukeBehavior {
     );
   }
 
-  /** Hard & Impossible in FFA: whether they're holding gold back for a MIRV their income will soon reach. */
+  /**
+   * Hard & Impossible in FFA: whether they're holding gold back for a MIRV their income will soon
+   * reach. Not while they save up for a ship or a hydrogen bomb: no MIRV would come of it.
+   */
   private isSavingForMirv(): boolean {
     return (
-      this.forgetsNukePrices() && !this.paysRealNukePrice() && this.isMirvNear()
+      this.forgetsNukePrices() &&
+      !this.paysRealNukePrice() &&
+      (this.nukeFund === null ||
+        this.nukeFund.savesForBomb(UnitType.MIRV) ||
+        this.player.gold() >= this.cost(UnitType.MIRV)) &&
+      this.isMirvNear()
     );
   }
 

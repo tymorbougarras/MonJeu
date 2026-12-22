@@ -544,7 +544,7 @@ describe("Nation nuke saving", () => {
       game.executeNextTick();
       return nation.units(UnitType.AtomBomb, UnitType.HydrogenBomb);
     };
-    return { game, nation, human, launch };
+    return { game, nation, human, nukeBehavior, launch };
   }
 
   it.each([Difficulty.Hard, Difficulty.Impossible])(
@@ -559,6 +559,30 @@ describe("Nation nuke saving", () => {
       game.addExecution(new AttackExecution(100_000, human, nation.id()));
       game.executeNextTick();
       expect(launch().map((u) => u.type())).toEqual([UnitType.HydrogenBomb]);
+    },
+  );
+
+  it.each([
+    [Difficulty.Hard, UnitType.MIRV, 0n, false],
+    [Difficulty.Hard, UnitType.Submarine, 0n, true],
+    [Difficulty.Hard, UnitType.HydrogenBomb, 0n, true],
+    [Difficulty.Impossible, UnitType.MIRV, 0n, false],
+    [Difficulty.Impossible, UnitType.Submarine, 0n, true],
+    // The gold of a MIRV is there already
+    [Difficulty.Impossible, UnitType.Submarine, 6_000_000n, false],
+  ])(
+    "%s, a MIRV within reach but saving up for a %s, with 10M and %i more: strikes: %s",
+    async (difficulty, goalType, more, strikes) => {
+      const { game, nation, nukeBehavior, launch } =
+        await setupSaving(difficulty);
+      vi.spyOn(game, "numLandTiles").mockReturnValue(100_000);
+      nation.removeGold(nation.gold() - 10_000_000n - more);
+      const savings = new NationSavings(new PseudoRandom(1), game, nation);
+      savings.restore({ goalType, goalSince: 0, fund: 0n, earned: null });
+      nukeBehavior["nukeFund"] = savings;
+      expect(launch().map((u) => u.type())).toEqual(
+        strikes ? [UnitType.HydrogenBomb] : [],
+      );
     },
   );
 

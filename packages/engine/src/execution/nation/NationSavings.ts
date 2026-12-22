@@ -207,7 +207,7 @@ export class NationSavings implements NukeFund {
   }
 
   /** Whether it saves up for a bomb of this very type, for anyone it likes. */
-  savesForBomb(type: NukeType): boolean {
+  savesForBomb(type: NukeType | UnitType.MIRV): boolean {
     return type === this.goalType && !this.forLeader;
   }
 
