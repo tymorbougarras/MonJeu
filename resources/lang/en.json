@@ -197,7 +197,6 @@
     "title": "Account Settings"
   },
   "airlift": {
-    "capacity": "A plane carries up to {cap} troops per airport level, or {carrier} from a carrier, as far as {range} tiles.",
     "sent": "Plane on its way with {troops} troops.",
     "sent_full": "Plane on its way with {troops} troops, all it can carry."
   },
@@ -279,7 +278,6 @@
     }
   },
   "build_menu": {
-    "airlift_armed": "Click where the troops should land. Esc to cancel.",
     "back": "Back",
     "desc": {
       "aircraft_carrier": "Rules the sea, and the only way to another continent: your boats and planes land there only close to it. Its 5 fighters sink warships and capture enemy cargo planes. It repairs your ships around it and holds 3 bombers. At half its hull it stops working and goes home for repairs. It can't see submarines: give it an escort.",
@@ -1470,7 +1468,7 @@
     "idle_prey": "You have stopped taking land: the nations now see you as prey. Attack, or hold your borders.",
     "ignore": "Ignore",
     "landing_beach_lost": "The beach is lost: no more reinforcements.",
-    "landing_called_off": "Landing called off: your carrier or your target is no longer there.",
+    "landing_called_off": "Landing called off: your carrier is out of action or your target is gone.",
     "landing_guns_lost": "Carrier planes silence {count, plural, one {# of your guns} other {# of your guns}} on the coast for {seconds} s.",
     "landing_guns_silenced": "Your planes silence {count, plural, one {# gun} other {# guns}} on that coast for {seconds} s.",
     "landing_incoming": "{name} is landing on your coast in {seconds} s. Hitting the carrier stops it.",
@@ -1575,9 +1573,7 @@
   },
   "fleet_order": {
     "all": "All",
-    "armed": "Click on the sea to send them. Esc cancels.",
     "carriers": "Carriers",
-    "pick_then_click": "Pick the ships and the share, click the tile, then the sea.",
     "submarines": "Subs",
     "warships": "Warships"
   },
@@ -2880,23 +2876,16 @@
     "won_title": "You won!"
   },
   "operations": {
-    "airlift_locked": "Needs an airport or an aircraft carrier.",
-    "armed_airlift": "Click where the planes should land, within {range} tiles of an airport or a carrier. Esc cancels.",
-    "armed_fleet": "Click the sea where the ships should go. Esc cancels.",
-    "armed_march2": "Press and hold on the map: your troops gather there. Drag to the spot you want and let go. Esc cancels.",
     "armies_hint": "Troops on the march (G, H, reinforcements)",
     "board_hint": "Pick an order, then click on the map.",
     "chain": "Chain them",
     "chain_how": "What is hit stops for 45 s. A landing or an airborne assault can leave with a salvo and bombers: tick them when you aim.",
     "find_me": "Find my country",
     "find_me_hint": "Back to my country",
-    "fleet_locked": "You have no ships to send.",
     "group_attack": "Attack",
     "group_move": "Move and defend",
     "hold_borders": "Back to the borders",
-    "how_airlift": "Click here, then click where the planes land. Up to {cap} troops per airport level, {range} tiles away.",
     "how_borders": "The whole army goes back to the borders.",
-    "how_fleet": "Click here, pick your ships, then click the sea.",
     "how_march": "Hold G: your troops gather at the cursor. Aim, then let go.",
     "how_operations": "Landings, missiles, bombers, planes and fleet.",
     "march": "Move the army",
@@ -4288,7 +4277,6 @@
       "repair": "Carrier under repair",
       "salvo": "{count, plural, one {# submarine ready} other {# submarines ready}}",
       "ships": "{count, plural, one {# ship} other {# ships}}",
-      "threat": "Threat: {name}",
       "two_missiles": "Needs 2 silos",
       "under_way": "Already under way"
     },

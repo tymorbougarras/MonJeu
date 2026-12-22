@@ -261,7 +261,7 @@ export class NationNukeBehavior {
 
     // Only the runaway leader gets the gold set aside for it
     const gold = this.player.gold();
-    const othersGold = gold - (this.nukeFund?.nukeFund() ?? 0n);
+    const othersGold = gold - (this.nukeFund?.keptFromBombs() ?? 0n);
     const budget = (target: Player) => (target === leader ? gold : othersGold);
     const nukeTypes = this.nukeTypesToTry(othersGold);
     const leaderNukeTypes = leader === null ? [] : this.nukeTypesToTry(gold);
