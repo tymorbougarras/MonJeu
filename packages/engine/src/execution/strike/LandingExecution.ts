@@ -414,7 +414,10 @@ export class LandingExecution implements Execution {
         p === target
           ? "events_display.landing_guns_lost"
           : "events_display.landing_guns_silenced",
-        MessageType.NAVAL_INVASION_INBOUND,
+        // A danger to the one it lands on, a success to the attacker.
+        p === target
+          ? MessageType.NAVAL_INVASION_INBOUND
+          : MessageType.CAPTURED_ENEMY_UNIT,
         p.id(),
         undefined,
         { count: guns, seconds: LANDING_SILENCE_TICKS / 10 },
