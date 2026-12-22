@@ -4274,6 +4274,7 @@
     "ally": "Ce pays est votre allié.",
     "ai_no_messages": "L'IA dirige ce pays : elle ne lit pas les messages.",
     "ai_not_a_player": "Possible seulement avec un autre joueur : l'IA dirige ce pays.",
+    "target_alone": "Cibler un pays demande l'aide d'autres joueurs : il n'y en a pas ici.",
     "no_troops": "Vous n'avez plus de troupes à envoyer.",
     "out_of_reach": "Hors de portée : vous n'avez pas de frontière avec ces terres.",
     "no_boat": "Aucun bateau ne peut y débarquer depuis votre côte.",

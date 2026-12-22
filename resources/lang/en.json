@@ -4052,6 +4052,7 @@
     "strike_nobody": "Nobody lives here: aim at a country.",
     "strike_on_sea": "Aim at land.",
     "strike_protected": "This country can't be attacked yet.",
+    "target_alone": "Targeting a country asks other players for help: there are none here.",
     "too_close": "Too close to another building.",
     "truce": "Truce: no country can be attacked for another {time}. Take the free land."
   },

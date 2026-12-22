@@ -357,6 +357,23 @@ describe("player panel: chat and alliances are for people", () => {
     expect(actions(me)).not.toContain("player_panel.chat");
   });
 
+  it("offers Target only when other people play, greyed while it recharges", () => {
+    const nation = allied(player(null, PlayerType.Nation));
+    const target = (canTarget: boolean, ...others: PlayerView[]) => {
+      const { panel, me } = withPlayers(nation, ...others);
+      Object.assign(me, { isFriendly: () => false });
+      panel.renderModeration = () => "";
+      panel.actions = { interaction: { canTarget } };
+      return flatten(panel.renderActions(me, nation)).match(
+        /\{[^{}]*"label":"player_panel\.target"[^{}]*\}/,
+      )?.[0];
+    };
+    expect(target(true)).toBeUndefined();
+    const friend = allied(player("friend"));
+    expect(target(true, friend)).toContain('"disabled":false');
+    expect(target(false, friend)).toContain('"disabled":true');
+  });
+
   it("lists alliances only where two people can sign one", () => {
     const nation = allied(player(null, PlayerType.Nation));
     const solo = withPlayers(nation);

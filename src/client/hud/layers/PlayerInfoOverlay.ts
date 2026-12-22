@@ -64,6 +64,7 @@ import {
   getPlayerIcons,
   IMAGE_ICON_KIND,
 } from "../PlayerIcons";
+import { hasOtherPeople } from "../Refusal";
 import { ShowPlayerChatEvent } from "./ChatModal";
 import "./RelationSmiley";
 import "../../components/OfIcon";
@@ -579,7 +580,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
           player,
           requestAlliance: can?.canSendAllianceRequest ?? false,
           breakAlliance: can?.canBreakAlliance ?? false,
-          target: can?.canTarget ?? false,
+          target: (can?.canTarget ?? false) && hasOtherPeople(this.game),
           boat: actions.buildableUnits.some(
             (u) => u.type === UnitType.TransportShip && u.canBuild !== false,
           ),

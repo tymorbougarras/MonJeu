@@ -104,6 +104,8 @@ function makeRunner(overrides: {
   actions?: Record<string, unknown>;
   boatDistSquared?: number;
   onGlobe?: boolean;
+  /** Who else plays: another person by default. */
+  others?: unknown[];
 }) {
   const eventBus = new EventBus();
   const myPlayer = {
@@ -124,6 +126,7 @@ function makeRunner(overrides: {
     isLand: () => true,
     hasOwner: () => overrides.hasOwner ?? false,
     owner: () => ({ id: () => "enemy1" }),
+    playerViews: () => overrides.others ?? [{ type: () => PlayerType.Human }],
     playerByClientID: vi.fn(overrides.playerByClientID ?? (() => myPlayer)),
     euclideanDistSquared: () => overrides.boatDistSquared ?? 0,
   };
@@ -355,6 +358,27 @@ describe("player actions from keybinds and panel buttons", () => {
     await flushPromises();
 
     expect(targets).toHaveLength(0);
+  });
+
+  it("says that targeting is of no use when nobody else plays", async () => {
+    const { eventBus, myPlayer } = setup({
+      actions: { interaction: { canTarget: true } },
+      others: [{ type: () => PlayerType.Nation }],
+    });
+    const targets: SendTargetPlayerIntentEvent[] = [];
+    eventBus.on(SendTargetPlayerIntentEvent, (e) => targets.push(e));
+
+    eventBus.emit(new DoTargetPlayerEvent(PANEL_TILE));
+    await flushPromises();
+
+    expect(myPlayer.actions).not.toHaveBeenCalled();
+    expect(targets).toHaveLength(0);
+    expect(showToast).toHaveBeenCalledExactlyOnceWith(
+      "refusal.target_alone",
+      "red",
+      expect.anything(),
+      undefined,
+    );
   });
 
   it("requests an alliance with the panel's player", async () => {

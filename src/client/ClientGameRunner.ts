@@ -67,7 +67,12 @@ import { goldRateTracker } from "./hud/layers/lib/GoldRateTracker";
 import { OnboardingOverlay } from "./hud/layers/OnboardingOverlay";
 import { UnitDisplay } from "./hud/layers/UnitDisplay";
 import { OrderContext, placeOrder, refusalAction } from "./hud/MapOrders";
-import { attackRefusal, Refusal, showRefusal } from "./hud/Refusal";
+import {
+  attackRefusal,
+  hasOtherPeople,
+  Refusal,
+  showRefusal,
+} from "./hud/Refusal";
 import { showInGameAlert } from "./InGameModal";
 import {
   ArmyHoldEvent,
@@ -2208,6 +2213,10 @@ export class ClientGameRunner {
     if (!tileOwner.isPlayer()) return;
     if (e.playerID !== undefined && tileOwner.id() !== e.playerID) return;
     const target = tileOwner as PlayerView;
+    if (!hasOtherPeople(this.gameView)) {
+      showRefusal({ key: "target_alone" });
+      return;
+    }
 
     this.myPlayer
       .actions(tile)

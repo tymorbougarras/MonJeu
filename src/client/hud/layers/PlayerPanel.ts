@@ -64,6 +64,7 @@ import { GameView, PlayerView } from "../../view";
 import { ticksToSeconds } from "../GameTicks";
 import { HUD_ICON_BUTTON } from "../HudModal";
 import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
+import { hasOtherPeople } from "../Refusal";
 import { ChatModal, ShowPlayerChatEvent } from "./ChatModal";
 import "./PlayerModerationModal";
 import "./PlayerReportModal";
@@ -1131,14 +1132,29 @@ export class PlayerPanel extends LitElement implements Controller {
         : this.actions?.interaction?.canSendEmoji;
     const canBreakAlliance = this.actions?.interaction?.canBreakAlliance;
     const canTarget = this.actions?.interaction?.canTarget;
+    // Only other people help against a target. A target named less than 15 s
+    // ago greys the button rather than take it away from every card.
+    const showTarget =
+      canTarget !== undefined &&
+      other !== my &&
+      !my.isFriendly(other) &&
+      hasOtherPeople(this.g);
     const canEmbargo = this.actions?.interaction?.canEmbargo;
+    const canChat = other !== my && other.type() === PlayerType.Human;
+    // Alone against the AI, there may be nothing to say or give.
+    const talks =
+      canChat ||
+      canSendEmoji === true ||
+      showTarget ||
+      canDonateTroops === true ||
+      canDonateGold === true;
 
     return html`
       <div class="flex flex-col gap-2.5">
-        <div class="grid auto-cols-fr grid-flow-col gap-1">
+        <div class="grid auto-cols-fr grid-flow-col gap-1" ?hidden=${!talks}>
           ${
             // Only another person reads a chat message.
-            other !== my && other.type() === PlayerType.Human
+            canChat
               ? actionButton({
                   onClick: (e: MouseEvent) => this.handleChat(e, my, other),
                   icon: "chat",
@@ -1160,13 +1176,18 @@ export class PlayerPanel extends LitElement implements Controller {
               : ""
           }
           ${
-            canTarget
+            showTarget
               ? actionButton({
                   onClick: (e: MouseEvent) => this.handleTargetClick(e, other),
-                  icon: "target",
-                  title: translateText("player_panel.target"),
+                  icon: canTarget ? "target" : "hourglass",
+                  title: canTarget
+                    ? translateText("player_panel.target")
+                    : translateText("player_panel.cooldown", {
+                        action: translateText("player_panel.target"),
+                      }),
                   label: translateText("player_panel.target"),
                   type: "normal",
+                  disabled: !canTarget,
                 })
               : ""
           }
@@ -1195,7 +1216,7 @@ export class PlayerPanel extends LitElement implements Controller {
               : ""
           }
         </div>
-        <ui-divider color="bg-white/10"></ui-divider>
+        ${talks ? html`<ui-divider color="bg-white/10"></ui-divider>` : ""}
         ${
           other === my
             ? html``
