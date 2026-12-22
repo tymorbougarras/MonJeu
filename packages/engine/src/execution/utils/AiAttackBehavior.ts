@@ -6,6 +6,7 @@ import {
   TerraNullius,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { landingRule } from "@sovnation/engine-lib/game/Continents";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
   readVersioned,
@@ -392,7 +393,9 @@ export abstract class AiAttackBehavior {
       return null;
     }
     const ours = this.shoreTiles(this.player);
-    const theirs = this.shoreTiles(target);
+    // SovNation: on another continent, only the coast our carriers cover.
+    const mayLand = landingRule(this.game, this.player);
+    const theirs = this.shoreTiles(target).filter(mayLand);
     const closest = closestTwoTiles(this.game, ours, theirs);
     if (closest === null) return null;
     const warships = this.hostileWarships();

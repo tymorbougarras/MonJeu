@@ -34,6 +34,10 @@ import {
 import { ReadonlyTileSet } from "@sovnation/engine-api/game/ReadViews";
 import { ClientID } from "@sovnation/engine-api/Schemas";
 import { isFarmland } from "@sovnation/engine-lib/game/Climate";
+import {
+  ALL_CONTINENTS,
+  continentsUnder,
+} from "@sovnation/engine-lib/game/Continents";
 import { andFN, manhattanDistFN } from "@sovnation/engine-lib/game/GameMapImpl";
 import {
   RESOURCES,
@@ -233,6 +237,7 @@ export class PlayerImpl implements Player {
 
   largestClusterBoundingBox: { min: Cell; max: Cell } | null;
   bridgeheads: Bridgehead[] = [];
+  private continentsMemo: { version: number; bits: number } | null = null;
 
   /**
    * Build a PlayerUpdate for the worker→main wire.
@@ -430,11 +435,26 @@ export class PlayerImpl implements Player {
       lastDeleteUnitTick: this.lastDeleteUnitTick,
       isLobbyCreator: this.isLobbyCreator(),
       playable: this._playable,
+      // Only a person's client reads it, to explain and draw the rule.
+      continents:
+        this.type() === PlayerType.Human ? this.continents() : undefined,
     };
   }
 
   smallID(): number {
     return this._smallID;
+  }
+
+  /** Every piece of its land has a border, so its borders say it all. */
+  continents(): number {
+    if (!this.mg.config().continents()) return ALL_CONTINENTS;
+    if (this.continentsMemo?.version !== this._tileChangeVersion) {
+      this.continentsMemo = {
+        version: this._tileChangeVersion,
+        bits: continentsUnder(this.mg, this._borderTiles),
+      };
+    }
+    return this.continentsMemo.bits;
   }
 
   name(): string {
@@ -2255,6 +2275,7 @@ export class PlayerImpl implements Player {
       : (box as null);
     this.numUnitsConstructed = Object.fromEntries(s.numUnitsConstructed);
     this.nearbyMemo = null;
+    this.continentsMemo = null;
   }
 }
 

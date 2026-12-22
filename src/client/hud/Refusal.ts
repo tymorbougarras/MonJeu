@@ -12,6 +12,7 @@ import {
   nearestAirBaseOf,
 } from "@sovnation/engine-lib/game/Airlift";
 import { isFarmland } from "@sovnation/engine-lib/game/Climate";
+import { canLandOn } from "@sovnation/engine-lib/game/Continents";
 import { isResourceType } from "@sovnation/engine-lib/game/Resources";
 import { spawnImmunityBlocksAttack } from "@sovnation/engine-lib/game/SpawnImmunity";
 import { renderDuration, showToast, translateText } from "../Utils";
@@ -122,6 +123,24 @@ export function buildRefusal(
   return { key: "too_close" };
 }
 
+/**
+ * Another continent, out of my carriers' reach: no boat or plane lands there
+ * (the engine's rule, Continents.ts).
+ */
+export function continentRefusal(
+  game: GameView,
+  me: PlayerView,
+  tile: TileRef,
+): Refusal | null {
+  if (canLandOn(game, me, tile)) return null;
+  return {
+    key:
+      me.units(UnitType.AircraftCarrier).length > 0
+        ? "needs_carrier"
+        : "needs_carrier_none",
+  };
+}
+
 /** Why a click on `tile` sends no attack, or null when there's nothing to say. */
 export function attackRefusal(
   game: GameView,
@@ -138,7 +157,7 @@ export function attackRefusal(
     if (waiting !== null) return waiting;
   }
   if (me.troops() < 10) return { key: "no_troops" };
-  return { key: "out_of_reach" };
+  return continentRefusal(game, me, tile) ?? { key: "out_of_reach" };
 }
 
 /** An airlift about to leave, or why none can. */
@@ -169,6 +188,10 @@ export function planAirlift(
   const base = nearestAirBaseOf(game, bases, tile);
   if (base === null) {
     return { key: "airlift_far", params: { range: AIRLIFT_RANGE } };
+  }
+  if (owner !== me) {
+    const sea = continentRefusal(game, me, tile);
+    if (sea !== null) return sea;
   }
   // Fewer than one troop as the player counts them.
   if (Math.min(troops, me.troops()) < 10) return { key: "no_troops" };

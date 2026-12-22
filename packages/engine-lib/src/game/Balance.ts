@@ -167,6 +167,12 @@ export const SUBMARINE_RELOAD_SECONDS = 180;
 
 /** A carrier's hull (was 3000; a warship has 1000). */
 export const CARRIER_MAX_HEALTH = 6000;
+/**
+ * Below this share of its hull a carrier is out of service: its air zone
+ * closes (no landing under it, no plane caught, no airlift) and it goes home
+ * for repairs. It takes much more to sink it.
+ */
+export const CARRIER_SERVICE_HEALTH = 0.5;
 /** Fighters a carrier keeps in the air (was 2; airports no longer have any). */
 export const CARRIER_FIGHTERS = 5;
 /**

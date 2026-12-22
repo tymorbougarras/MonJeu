@@ -22,6 +22,7 @@ import {
 } from "@sovnation/engine-api/game/GameUpdates";
 import { PlayerLike } from "@sovnation/engine-api/game/ReadViews";
 import { ClientID } from "@sovnation/engine-api/Schemas";
+import { ALL_CONTINENTS } from "@sovnation/engine-lib/game/Continents";
 import { PatternDecoder } from "@sovnation/shared/PatternDecoder";
 import { createRandomName } from "@sovnation/shared/SharedUtil";
 import { PlayerCosmetics } from "@sovnation/shared/WireSchemas";
@@ -619,6 +620,10 @@ export class PlayerView implements PlayerLike {
   }
   betrayals(): number {
     return this.state.betrayals;
+  }
+  /** Known for people only: the engine sends no nation's. */
+  continents(): number {
+    return this.state.continents ?? ALL_CONTINENTS;
   }
   outgoingEmojis(): EmojiMessage[] {
     return this.state.outgoingEmojis;

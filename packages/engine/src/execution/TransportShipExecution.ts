@@ -7,6 +7,7 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import { renderTroops } from "@sovnation/engine-lib/Format";
 import { COASTAL_WALL_LANDING_LOSS } from "@sovnation/engine-lib/game/CoastalBattery";
+import { canLandOn } from "@sovnation/engine-lib/game/Continents";
 import { MotionPlanRecord } from "@sovnation/engine-lib/game/MotionPlans";
 import {
   zFinite,
@@ -182,6 +183,17 @@ export class TransportShipExecution implements Execution {
       if (src === this.dst) src = false;
     } else {
       src = this.attacker.canBuild(UnitType.TransportShip, this.dst);
+    }
+
+    if (src === false && !transfer && !this.mayLand(this.dst)) {
+      // Not a mistake: another continent takes a carrier.
+      mg.displayMessage(
+        "events_display.needs_carrier",
+        MessageType.ATTACK_FAILED,
+        this.attacker.id(),
+      );
+      this.active = false;
+      return;
     }
 
     if (src === false) {
@@ -471,20 +483,33 @@ export class TransportShipExecution implements Execution {
    * SovNation: whether the coast is no longer the one the boat sailed for:
    * another country took it on the way, or its owner became a friend. A
    * landing there took one tile, even under the truce, then had nobody to
-   * fight: a beach of one tile stayed stuck on that coast.
+   * fight: a beach of one tile stayed stuck on that coast. On another
+   * continent, it is also off once no carrier covers that coast any more.
    */
   private landingIsOff(dst: TileRef): boolean {
+    if (!this.mayLand(dst)) return true;
     const holder = this.mg.owner(dst);
     if (!holder.isPlayer()) return false;
     return holder !== this.target || !this.attacker.canAttackPlayer(holder);
   }
 
+  private mayLand(dst: TileRef): boolean {
+    return canLandOn(this.mg, this.attacker, dst);
+  }
+
   private turnBack(dst: TileRef): void {
-    const holder = this.mg.owner(dst) as Player;
+    const holder = this.mg.owner(dst);
     this.turnedBack = true;
     this.retreatDst = null;
     this.boat.updateTransportShipState({ isRetreating: true });
-    if (this.attacker.type() === PlayerType.Human) {
+    if (this.attacker.type() !== PlayerType.Human) return;
+    if (!this.mayLand(dst)) {
+      this.mg.displayMessage(
+        "events_display.boat_carrier_gone",
+        MessageType.ATTACK_CANCELLED,
+        this.attacker.id(),
+      );
+    } else if (holder.isPlayer()) {
       this.mg.displayMessage(
         this.attacker.isFriendly(holder)
           ? "events_display.boat_land_allied"

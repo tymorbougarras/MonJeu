@@ -298,6 +298,8 @@ export interface PlayerUpdate {
   isLobbyCreator?: boolean;
   /** Scenario nations: a human may be assigned this one. */
   playable?: boolean;
+  /** SovNation: the continents a person has land on (engine-lib Continents). */
+  continents?: number;
 }
 
 export interface AllianceView {

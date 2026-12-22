@@ -994,7 +994,10 @@
     "feared_conqueror": "Vous avez pris tant de terres que les nations vous redoutent : celles que vous menacez peuvent s'unir contre vous.",
     "idle_prey": "Vous ne prenez plus de terres : les nations vous voient maintenant comme une proie. Attaquez, ou tenez vos frontières.",
     "airlift_grounded": "Cendres volcaniques : votre avion ne peut pas voler là-bas pour l'instant.",
-    "airlift_returned": "Votre avion n'a pas pu atterrir : {troops} troupes sont de retour."
+    "airlift_returned": "Votre avion n'a pas pu atterrir : {troops} troupes sont de retour.",
+    "needs_carrier": "Autre continent : envoyez d'abord un porte-avions près de cette côte.",
+    "boat_carrier_gone": "Aucun de vos porte-avions ne couvre plus cette côte : votre bateau rentre.",
+    "airlift_carrier_gone": "Aucun de vos porte-avions ne couvre plus cet endroit : {troops} troupes sont de retour."
   },
   "featured_stream": {
     "expand": "Agrandir",
@@ -3536,7 +3539,9 @@
     "bomb_hits_you": "Cette bombe toucherait vos propres terres : {tiles} cases, {buildings} bâtiments.",
     "airlift_far": "Trop loin : vos avions volent à {range} cases au plus d'un aéroport ou d'un porte-avions.",
     "airlift_no_base": "Construisez d'abord un aéroport ou un porte-avions.",
-    "globe": "Zoomez d'abord : d'aussi loin, un clic ne peut pas viser."
+    "globe": "Zoomez d'abord : d'aussi loin, un clic ne peut pas viser.",
+    "needs_carrier": "Autre continent : amenez d'abord un porte-avions près de cette côte.",
+    "needs_carrier_none": "Autre continent : seul un porte-avions peut vous y emmener."
   },
   "build_fact": {
     "city": "+{troops} soldats au maximum",

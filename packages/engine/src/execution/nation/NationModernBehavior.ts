@@ -6,6 +6,7 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { coastalBatteryRange } from "@sovnation/engine-lib/game/CoastalBattery";
+import { canLandOn } from "@sovnation/engine-lib/game/Continents";
 import {
   RESOURCE_TYPES,
   RESOURCES,
@@ -305,6 +306,7 @@ export class NationModernBehavior {
       if (!owner.isPlayer() || owner === this.player) continue;
       if (!this.player.canAttackPlayer(owner)) continue;
       if (owner.troops() > this.player.troops() * 0.5) continue;
+      if (!canLandOn(this.game, this.player, tile)) continue;
       const from = nearestAirBase(this.game, this.player, tile);
       if (from === null) return;
       // Planes don't fly through volcanic ash.

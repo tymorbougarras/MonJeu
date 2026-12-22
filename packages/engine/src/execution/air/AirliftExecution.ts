@@ -1,6 +1,7 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { MessageType, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { renderTroops } from "@sovnation/engine-lib/Format";
+import { canLandOn } from "@sovnation/engine-lib/game/Continents";
 import { worldEventFlagAt } from "@sovnation/engine-lib/game/WorldEvents";
 import {
   zFinite,
@@ -61,6 +62,15 @@ export class AirliftExecution implements Execution {
       (this.owner_.isFriendly(target as Player) ||
         !this.owner_.canAttackPlayer(target as Player))
     ) {
+      this.active = false;
+      return;
+    }
+    if (target !== this.owner_ && !canLandOn(mg, this.owner_, this.dst)) {
+      mg.displayMessage(
+        "events_display.needs_carrier",
+        MessageType.ATTACK_FAILED,
+        this.owner_.id(),
+      );
       this.active = false;
       return;
     }
@@ -127,32 +137,20 @@ export class AirliftExecution implements Execution {
       returnTroopsAt(this.mg, owner, this.dst, troops, true);
       return;
     }
-    // The drop zone can vanish mid-flight (a water nuke): fly home.
-    if (!this.mg.isLand(this.dst) || this.mg.isImpassable(this.dst)) {
-      owner.addTroops(troops);
-      this.mg.displayMessage(
-        "events_display.airlift_returned",
-        MessageType.ATTACK_CANCELLED,
-        owner.id(),
-        undefined,
-        { troops: renderTroops(troops) },
-      );
+    // The drop zone can vanish mid-flight (a water nuke), or its country
+    // become an ally: fly home.
+    if (
+      !this.mg.isLand(this.dst) ||
+      this.mg.isImpassable(this.dst) ||
+      (target.isPlayer() &&
+        (owner.isFriendly(target as Player) ||
+          !owner.canAttackPlayer(target as Player)))
+    ) {
+      this.flyHome(owner, troops, "events_display.airlift_returned");
       return;
     }
-    if (
-      target.isPlayer() &&
-      (owner.isFriendly(target as Player) ||
-        !owner.canAttackPlayer(target as Player))
-    ) {
-      // Became an ally mid-flight: the troops go home.
-      owner.addTroops(troops);
-      this.mg.displayMessage(
-        "events_display.airlift_returned",
-        MessageType.ATTACK_CANCELLED,
-        owner.id(),
-        undefined,
-        { troops: renderTroops(troops) },
-      );
+    if (!canLandOn(this.mg, owner, this.dst)) {
+      this.flyHome(owner, troops, "events_display.airlift_carrier_gone");
       return;
     }
     // The drop zone: the paratroopers seize the land around the drop point
@@ -189,6 +187,17 @@ export class AirliftExecution implements Execution {
       ) ?? this.dst;
     this.mg.addExecution(
       new AttackExecution(troops - hold, owner, target.id(), edge, false),
+    );
+  }
+
+  private flyHome(owner: Player, troops: number, why: string): void {
+    owner.addTroops(troops);
+    this.mg.displayMessage(
+      why,
+      MessageType.ATTACK_CANCELLED,
+      owner.id(),
+      undefined,
+      { troops: renderTroops(troops) },
     );
   }
 
