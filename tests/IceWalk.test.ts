@@ -7,6 +7,7 @@ import {
 import {
   GameUpdateType,
   type GameUpdateViewData,
+  type IceCrossingUpdate,
 } from "@sovnation/engine-api/game/GameUpdates";
 import { shoresOf } from "@sovnation/engine-lib/game/Continents";
 import { FOOT_SPAN } from "@sovnation/engine-lib/game/FootWays";
@@ -279,6 +280,53 @@ describe("attacks", () => {
     expect(words).toContain("1:events_display.ice_gave_way");
     // Those who defend lose nobody to it.
     expect(words).not.toContain("2:events_display.ice_gave_way");
+  });
+
+  /** What the screens are told of the attacks on the ice, tick by tick. */
+  const crossings = (ticks: number) => {
+    const all: IceCrossingUpdate[] = [];
+    for (let i = 0; i < ticks; i++) {
+      all.push(...game.executeNextTick()[GameUpdateType.IceCrossing]);
+    }
+    return all;
+  };
+
+  test("are shown from bank to bank for as long as they cross", async () => {
+    settle(me, FINLAND);
+    settle(them, ESTONIA);
+    expect(crossings(3)).toEqual([]);
+    attack(20_000);
+    const seen = crossings(45);
+    const [first] = seen;
+    expect(first.open).toBe(true);
+    expect(first.owner).toBe(me.smallID());
+    expect(first.attack).toBe(me.outgoingAttacks()[0].id());
+    expect(game.owner(first.from)).toBe(me);
+    expect(game.crossings(first.from)).toContain(first.to);
+    // Then its troops, every two seconds, and nothing else.
+    expect(seen.length).toBeGreaterThan(1);
+    expect(seen.length).toBeLessThan(5);
+    expect(seen[seen.length - 1].troops).toBeLessThan(first.troops);
+    expect(seen.every((u) => u.open && u.from === first.from)).toBe(true);
+    // A game resumed goes on with it.
+    game = await resumed(game);
+    me = game.player("me_id");
+    me.outgoingAttacks()[0].orderRetreat();
+    me.outgoingAttacks()[0].executeRetreat();
+    expect(crossings(3)).toMatchObject([
+      { open: false, broke: false, from: first.from, to: first.to },
+    ]);
+  });
+
+  test("are shown falling into the water when the ice breaks", () => {
+    settle(me, FINLAND);
+    settle(them, ESTONIA);
+    attack(20_000);
+    const [first] = crossings(4);
+    bang(middle([first.from, first.to]), 80);
+    expect(crossings(3)).toMatchObject([
+      { open: false, broke: true, attack: first.attack },
+    ]);
   });
 });
 

@@ -34,6 +34,7 @@ import { closestTwoTiles } from "../Util";
 import { NationAttackBehavior } from "./NationAttackBehavior";
 import { EMOJI_NUKE, NationEmojiBehavior } from "./NationEmojiBehavior";
 import type { NationEmp } from "./NationEmp";
+import type { NationInfluence } from "./NationInfluence";
 import {
   isMirvWorthSavingFor,
   mirvPatience,
@@ -241,8 +242,11 @@ export class NationNukeBehavior {
     }));
   }
 
-  /** `emp`: opens the way for its bombs, when it can. */
-  maybeSendNuke(emp: NationEmp | null = null) {
+  /** `emp`, `influence`: open the way for its bombs, when they can. */
+  maybeSendNuke(
+    emp: NationEmp | null = null,
+    influence: NationInfluence | null = null,
+  ) {
     const silos = this.player.units(UnitType.MissileSilo);
     const config = this.game.config();
     if (
@@ -319,7 +323,9 @@ export class NationNukeBehavior {
     ) {
       // Two small missiles do for a while what a salvo does for good, at a
       // fraction of the price: the bomb leaves next time.
-      if (emp?.openSky(salvoTarget, this.cost(UnitType.AtomBomb))) return;
+      const bomb = this.cost(UnitType.AtomBomb);
+      if (emp?.openSky(salvoTarget, bomb)) return;
+      if (influence?.blackOut(salvoTarget, bomb)) return;
       this.maybeDestroyEnemySam(
         salvoTarget,
         incoming,
