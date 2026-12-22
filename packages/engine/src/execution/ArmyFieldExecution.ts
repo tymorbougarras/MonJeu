@@ -120,7 +120,8 @@ export class ArmyFieldExecution implements Execution {
       const f = field.fieldBySmallID(id);
       if (!p.isPlayer() || f === undefined) continue;
       const d: FieldDelta = { owners: [], cells: [], values: [] };
-      field.deltaOf(p as Player, d);
+      const left: number[] = [];
+      field.deltaOf(p as Player, d, left);
       const held = field.pull.held(f);
       mg.addUpdate({
         type: GameUpdateType.ArmyPull,
@@ -129,6 +130,8 @@ export class ArmyFieldExecution implements Execution {
         cells: d.cells,
         values: d.values,
         flow: field.pull.flowOf(p as Player, f),
+        left,
+        called: field.pull.takeCalled(id),
         held: held === null ? null : field.pull.heldState(p as Player, held),
         sent: field.pull.takeSent(id),
         landed: field.pull.takeLanded(id),
