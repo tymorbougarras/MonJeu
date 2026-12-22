@@ -10,7 +10,10 @@ import { AircraftCarrierExecution } from "@sovnation/engine/execution/air/Aircra
 import { BomberExecution } from "@sovnation/engine/execution/air/BomberExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { navalGoals } from "@sovnation/engine/execution/nation/NationNavalGoals";
-import { NationStrikeBehavior } from "@sovnation/engine/execution/nation/NationStrikeBehavior";
+import {
+  NationStrikeBehavior,
+  STRIKE_TUNING,
+} from "@sovnation/engine/execution/nation/NationStrikeBehavior";
 import { portBlockader } from "@sovnation/engine/execution/PortBlockade";
 import { SubmarineExecution } from "@sovnation/engine/execution/SubmarineExecution";
 import { WarshipExecution } from "@sovnation/engine/execution/WarshipExecution";
@@ -231,3 +234,57 @@ test("on Easy, only the biggest nations save up for carriers and submarines", as
   players.mockReturnValue([nation, ...new Array<Player>(5).fill(bigger)]);
   expect(navalGoals(game, nation)).toEqual([]);
 });
+
+test.each([
+  [Difficulty.Easy, 1],
+  [Difficulty.Medium, 2],
+  [Difficulty.Hard, 4],
+  [Difficulty.Impossible, 6],
+])(
+  "on %s a person is struck by %i nations at once at most",
+  async (difficulty, most) => {
+    const nations = Array.from(
+      { length: 7 },
+      (_, i) => new PlayerInfo(`n${i}`, PlayerType.Nation, null, `n${i}_id`),
+    );
+    game = await setup(
+      WORLD,
+      { gameMap: GameMapType.World4000, instantBuild: true, difficulty },
+      [
+        new PlayerInfo("nation", PlayerType.Nation, null, "nation_id"),
+        new PlayerInfo("them", PlayerType.Human, null, "them_id"),
+        ...nations,
+      ],
+    );
+    nation = game.player("nation_id");
+    them = game.player("them_id");
+    land(nation, 2040, 648, 20);
+    land(them, 2086, 614, 16);
+    const goal = landOf(them, 2086, 614);
+    const behavior = new NationStrikeBehavior(
+      new PseudoRandom(11),
+      game,
+      nation,
+      null,
+      () => true,
+    );
+    nation.addTroops(3_000_000);
+    const isPrey = () =>
+      behavior["isPrey"](STRIKE_TUNING[difficulty], them) as boolean;
+    let strikers = 0;
+    for (const { id } of nations) {
+      expect(isPrey()).toBe(strikers < most);
+      const p = game.player(id);
+      p.conquer(landOf(nation, 2040, 648));
+      // On its way from anywhere, as long as it aims at them.
+      p.buildUnit(UnitType.CruiseMissile, landOf(nation, 2040, 648), {
+        targetTile: goal,
+      });
+      strikers++;
+    }
+    // Between nations there is no such limit.
+    expect(behavior["struckEnough"](STRIKE_TUNING[difficulty], nation)).toBe(
+      false,
+    );
+  },
+);

@@ -1,6 +1,7 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   Difficulty,
+  GameMode,
   PlayerType,
   Structures,
   UnitType,
@@ -82,9 +83,11 @@ interface StrikeTuning {
   preyTroops: number;
   /** Air bases of one assault; a single one makes it a plain airlift. */
   assaultPlanes: number;
+  /** Most nations that strike one person from the sea or the air at once. */
+  strikersOnPerson: number;
 }
 
-const TUNING: Record<Difficulty, StrikeTuning> = {
+export const STRIKE_TUNING: Record<Difficulty, StrikeTuning> = {
   [Difficulty.Easy]: {
     bombOdds: 10,
     salvoOdds: 10,
@@ -98,6 +101,7 @@ const TUNING: Record<Difficulty, StrikeTuning> = {
     airShare: 0.05,
     preyTroops: 0.5,
     assaultPlanes: 1,
+    strikersOnPerson: 1,
   },
   [Difficulty.Medium]: {
     bombOdds: 5,
@@ -112,6 +116,7 @@ const TUNING: Record<Difficulty, StrikeTuning> = {
     airShare: 0.08,
     preyTroops: 0.6,
     assaultPlanes: 2,
+    strikersOnPerson: 2,
   },
   [Difficulty.Hard]: {
     bombOdds: 3,
@@ -126,6 +131,7 @@ const TUNING: Record<Difficulty, StrikeTuning> = {
     airShare: 0.1,
     preyTroops: 0.8,
     assaultPlanes: 3,
+    strikersOnPerson: 4,
   },
   [Difficulty.Impossible]: {
     bombOdds: 2,
@@ -140,6 +146,7 @@ const TUNING: Record<Difficulty, StrikeTuning> = {
     airShare: 0.12,
     preyTroops: 1,
     assaultPlanes: 4,
+    strikersOnPerson: 6,
   },
 };
 
@@ -175,7 +182,7 @@ export class NationStrikeBehavior {
   /** Called on the nation's attack ticks. */
   act(): void {
     this.buy();
-    const t = TUNING[this.game.config().gameConfig().difficulty];
+    const t = STRIKE_TUNING[this.game.config().gameConfig().difficulty];
     const player = this.player;
     const airBase =
       player.unitCount(UnitType.Airport) > 0 ||
@@ -205,6 +212,7 @@ export class NationStrikeBehavior {
   /** Buys what it saved up for, or what it can pay for twice over. */
   private buy(): void {
     const goal = this.savings?.goal() ?? null;
+    if (goal !== null && this.savings!.waitsFor(goal)) return;
     for (const type of FLEET_UNITS) {
       if (type !== goal && !this.random.chance(10)) continue;
       const cost = this.game.unitInfo(type).cost(this.game, this.player);
@@ -400,6 +408,7 @@ export class NationStrikeBehavior {
   ): TileRef | null {
     const buildings: Unit[] = [];
     for (const enemy of this.enemies()) {
+      if (this.struckEnough(t, enemy)) continue;
       for (const u of enemy.units(Structures.types)) {
         if (
           u.isActive() &&
@@ -537,7 +546,7 @@ export class NationStrikeBehavior {
       if (!owner.isPlayer() || owner === this.player) continue;
       let prey = known.get(owner);
       if (prey === undefined) {
-        prey = this.isPrey(owner, t.preyTroops);
+        prey = this.isPrey(t, owner);
         known.set(owner, prey);
       }
       if (!prey || !canLandOn(this.game, this.player, tile)) continue;
@@ -569,7 +578,7 @@ export class NationStrikeBehavior {
       const owner = unit.owner();
       let prey = known.get(owner);
       if (prey === undefined) {
-        prey = this.isPrey(owner, t.preyTroops);
+        prey = this.isPrey(t, owner);
         known.set(owner, prey);
       }
       if (
@@ -591,13 +600,46 @@ export class NationStrikeBehavior {
   }
 
   /** Whether it may, and dares to, throw troops at `other`. */
-  private isPrey(other: Player, mostTroops: number): boolean {
+  private isPrey(t: StrikeTuning, other: Player): boolean {
     return (
       this.player.canAttackPlayer(other) &&
       !this.player.isFriendly(other) &&
-      other.troops() <= this.player.troops() * mostTroops &&
-      this.mayAttack(other)
+      other.troops() <= this.player.troops() * t.preyTroops &&
+      this.mayAttack(other) &&
+      !this.struckEnough(t, other)
     );
+  }
+
+  /**
+   * On their own, a person can't answer a dozen planes, landings and salvos
+   * that all come in the same minute: past a few nations, the next one waits.
+   */
+  private struckEnough(t: StrikeTuning, target: Player): boolean {
+    if (
+      target.type() !== PlayerType.Human ||
+      this.game.config().gameConfig().gameMode === GameMode.Team
+    ) {
+      return false;
+    }
+    const aimsAtThem = (tile: TileRef | undefined) =>
+      tile !== undefined && this.game.owner(tile) === target;
+    let strikers = 0;
+    for (const other of this.game.players()) {
+      if (other === this.player || other === target) continue;
+      if (
+        aimsAtThem(other.landing?.tile) ||
+        other
+          .units(
+            UnitType.Bomber,
+            UnitType.CruiseMissile,
+            UnitType.TransportPlane,
+          )
+          .some((u) => aimsAtThem(u.targetTile()))
+      ) {
+        strikers++;
+      }
+    }
+    return strikers >= t.strikersOnPerson;
   }
 
   private supportFor(t: StrikeTuning, goal: TileRef): StrikeSupport {
@@ -661,7 +703,7 @@ export class NationStrikeBehavior {
     const width = this.game.width();
     const scored: { target: Player; coast: TileRef; score: number }[] = [];
     for (const target of this.game.players()) {
-      if (target === this.player || !this.isPrey(target, t.preyTroops)) {
+      if (target === this.player || !this.isPrey(t, target)) {
         continue;
       }
       // By land it needs no fleet.
