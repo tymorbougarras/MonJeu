@@ -48,9 +48,10 @@ export const CRICKETS: Readonly<Record<Landscape, number>> = {
 
 /** Degrees from the equator under which there are no seasons. */
 const TROPIC = 24;
-/** Past this many degrees from the equator the birds leave for the winter,
- *  while it is this deep; the cicadas only sing in the warm half of the year. */
-const WINTERS_FROM = 35;
+/** Past this many degrees from the equator (the Mediterranean stays mild) the
+ *  birds leave for the winter, while it is this deep; the cicadas only sing in
+ *  the warm half of the year. */
+const WINTERS_FROM = 42;
 const DEEP_WINTER = 0.75;
 const CICADAS_UNTIL = 0.4;
 

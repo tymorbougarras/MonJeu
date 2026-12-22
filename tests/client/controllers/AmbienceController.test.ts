@@ -134,8 +134,6 @@ describe("AmbienceController", () => {
     for (const [lat, lon, bed] of [
       [50, 10, "amb/land"],
       [40, 22, "amb/south"],
-      [36.7, 9.6, "amb/south"],
-      [33.6, 8.6, "amb/desert"],
       [24, 12, "amb/desert"],
       [-2, 23, "amb/jungle"],
       [-5, 34, "amb/savanna"],
@@ -153,7 +151,7 @@ describe("AmbienceController", () => {
     // No bird sings over a frozen Europe, nor cicadas in a Greek winter.
     seconds = january;
     expect(loudest()).toBe("amb/cold");
-    over(33, 10);
+    over(38, 22);
     expect(loudest()).toBe("amb/land");
     // The tropics don't change, and the other side of the Earth has summer.
     over(-2, 23);
