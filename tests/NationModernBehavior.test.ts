@@ -425,7 +425,7 @@ describe("NationModernBehavior", () => {
     expect(levels()).toEqual([1]);
     boatBeside(44);
     act(40);
-    expect(levels()).toEqual([2]);
+    expect(levels()[0]).toBe(2);
     nation.units(UnitType.CoastalBattery)[0].decreaseLevel();
     nation.removeGold(nation.gold() - 2_000_000n);
     savings.restore({
@@ -435,12 +435,12 @@ describe("NationModernBehavior", () => {
       earned: null,
     });
     act(40);
-    expect(levels()).toEqual([1]);
+    expect(levels()[0]).toBe(1);
   });
 
   test("a battery answers a boat coming to its shore or a warship close to a port, not what sails by", () => {
-    const guarded = (threat: () => void) => {
-      const { act, levels } = twoPorts(Difficulty.Medium);
+    const guarded = (threat: () => void, difficulty = Difficulty.Medium) => {
+      const { act, levels } = twoPorts(difficulty);
       threat();
       act(40);
       return levels().length > 0;
@@ -449,6 +449,42 @@ describe("NationModernBehavior", () => {
     expect(guarded(() => warship(40, 20))).toBe(true);
     expect(guarded(() => boat(game.ref(130, 60)))).toBe(false);
     expect(guarded(() => boat(game.ref(29, 40)))).toBe(true);
+    // The better players don't wait for them to be there.
+    expect(guarded(() => warship(55, 20), Difficulty.Hard)).toBe(true);
+    expect(guarded(() => warship(95, 20), Difficulty.Hard)).toBe(false);
+    const farBoat = () => boat(game.ref(29, 80), 125, 80);
+    expect(guarded(farBoat)).toBe(false);
+    expect(guarded(farBoat, Difficulty.Impossible)).toBe(true);
+  });
+
+  test.each([
+    [Difficulty.Medium, UnitType.City],
+    [Difficulty.Hard, UnitType.CoastalBattery],
+    [Difficulty.Impossible, UnitType.CoastalBattery],
+  ])("%s, a warship off its port, first buys a %s", (difficulty, first) => {
+    twoPorts(difficulty);
+    const structures = new NationStructureBehavior(
+      new PseudoRandom(7),
+      game,
+      nation,
+    );
+    structures["placementsCount"] = 1;
+    const price = game.unitInfo(UnitType.CoastalBattery).cost(game, nation);
+    nation.removeGold(nation.gold() - price + 10_000n);
+    const add = vi.spyOn(game, "addExecution");
+    const ordered = () => {
+      add.mockClear();
+      structures["doHandleStructures"]();
+      return add.mock.calls.map(
+        ([e]) => (e as ConstructionExecution)["constructionType"],
+      );
+    };
+    warship(55, 20);
+    const waits = first === UnitType.CoastalBattery;
+    // Not quite enough for a battery, but enough for a city.
+    expect(ordered()).toEqual(waits ? [] : [first]);
+    nation.addGold(10_000n);
+    if (waits) expect(ordered()).toEqual([first]);
   });
 
   test.each([

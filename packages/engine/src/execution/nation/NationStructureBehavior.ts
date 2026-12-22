@@ -32,6 +32,7 @@ import {
   mirvPatience,
   mirvSaveUpTarget,
 } from "./NationMIRVBehavior";
+import { NationModernBehavior } from "./NationModernBehavior";
 import { isMajorNation } from "./NationNavalGoals";
 import type { NukeType } from "./NationNukePlanning";
 import { wantedResourceSite } from "./NationResources";
@@ -819,6 +820,15 @@ export class NationStructureBehavior implements NukeFund {
     if (this.maybeBuildProactiveDefensePost()) {
       return true;
     }
+
+    // A port the enemy's ships come for: its battery first, on Hard & Impossible
+    const guarded = new NationModernBehavior(
+      this.random,
+      this.game,
+      this.player,
+      this.savings,
+    ).guardPorts();
+    if (guarded !== null) return guarded;
 
     // A resource site pays its price back in minutes: the gold waits for it,
     // and buys it before anything else (not on Easy: NationModernBehavior)

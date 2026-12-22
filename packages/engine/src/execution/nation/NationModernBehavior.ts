@@ -17,6 +17,7 @@ import { ConstructionExecution } from "../ConstructionExecution";
 import { UpgradeStructureExecution } from "../UpgradeStructureExecution";
 import { resourceOffers, wantedResourceSite } from "./NationResources";
 import type { NationSavings } from "./NationSavings";
+import { incomePerMinute } from "./NationUtils";
 
 /**
  * How nations use SovNation's additions on land: armies, coastal batteries
@@ -40,6 +41,7 @@ interface Tuning {
   spreadOdds: number; // 1 in N quiet act ticks: spread on the borders (H)
   massOdds: number; // 1 in N quiet act ticks: mass on a weak neighbour (0 = never)
   batteryOdds: number; // 1 in N attack ticks: a coastal battery where enemy ships roam
+  foresees: boolean; // a port gets its battery before the enemy is there
   batteryLevel: number; // highest level it raises a battery to (each adds little)
   defendOdds: number; // 1 in N attack ticks under attack: bring mass to the front
   defendShare: number; // share of the mass such an order moves
@@ -53,6 +55,7 @@ const TUNING: Record<Difficulty, Tuning> = {
     spreadOdds: 10,
     massOdds: 0,
     batteryOdds: 12,
+    foresees: false,
     batteryLevel: 1,
     defendOdds: 4,
     defendShare: 0.1,
@@ -64,6 +67,7 @@ const TUNING: Record<Difficulty, Tuning> = {
     spreadOdds: 6,
     massOdds: 6,
     batteryOdds: 4,
+    foresees: false,
     batteryLevel: 1,
     defendOdds: 1,
     defendShare: 0.15,
@@ -75,6 +79,7 @@ const TUNING: Record<Difficulty, Tuning> = {
     spreadOdds: 6,
     massOdds: 4,
     batteryOdds: 4,
+    foresees: true,
     batteryLevel: 2,
     defendOdds: 1,
     defendShare: 0.25,
@@ -86,6 +91,7 @@ const TUNING: Record<Difficulty, Tuning> = {
     spreadOdds: 6,
     massOdds: 3,
     batteryOdds: 4,
+    foresees: true,
     batteryLevel: 2,
     defendOdds: 1,
     defendShare: 0.35,
@@ -102,8 +108,14 @@ const LEAST_MARCH = 500;
 
 /** How close to a port a boat that comes to our shore calls for a battery (tiles). */
 const BOAT_THREAT_RANGE = 60;
+/** The same for those who foresee: a battery takes longer to build than those tiles to cross. */
+const BOAT_FORESEEN_RANGE = 150;
 /** Same for a warship or a carrier, which the guns only stop along the coast. */
 const WARSHIP_THREAT_RANGE = 15;
+/** The same for those who foresee: one that roams there today comes closer tomorrow. */
+const WARSHIP_FORESEEN_RANGE = 60;
+/** They keep their gold for a battery that this many minutes of income pay for. */
+const BATTERY_WAIT_MINUTES = 1;
 
 /** Where a land attack fights, as well as can be told. */
 function placeOf(attack: Attack): TileRef | null {
@@ -347,51 +359,95 @@ export class NationModernBehavior {
    */
   private maybeBuildBattery(t: Tuning): void {
     if (this.game.config().isUnitDisabled(UnitType.CoastalBattery)) return;
-    const cost: Gold = this.game
-      .unitInfo(UnitType.CoastalBattery)
-      .cost(this.game, this.player);
-    if (this.budget(UnitType.CoastalBattery) < cost) return;
+    if (this.budget(UnitType.CoastalBattery) < this.batteryPrice()) return;
+    if (this.barePorts(t).some((port) => this.orderBattery(port))) return;
     const batteries = this.player.units(UnitType.CoastalBattery);
-    let toRaise: Unit | null = null;
-    for (const port of this.player.units(UnitType.Port)) {
-      if (!port.isActive() || port.isUnderConstruction()) continue;
-      const guard = batteries.find(
-        (b) =>
-          this.game.euclideanDistSquared(b.tile(), port.tile()) <=
-          coastalBatteryRange(b.level()) ** 2,
-      );
-      if (guard !== undefined) {
-        if (
-          toRaise === null &&
+    const toRaise = this.player
+      .units(UnitType.Port)
+      .map((port) => this.guardOf(port, batteries))
+      .find(
+        (guard) =>
+          guard !== undefined &&
           guard.level() < t.batteryLevel &&
           this.player.canUpgradeUnit(guard) &&
-          this.landsJustBeyond(guard, batteries)
-        ) {
-          toRaise = guard;
-        }
-        continue;
-      }
-      if (!this.isThreatened(port)) continue;
-      // Structures keep their distance: look along the coast nearby.
-      for (let attempt = 0; attempt < 20; attempt++) {
-        const x = this.game.x(port.tile()) + this.random.nextInt(-12, 12);
-        const y = this.game.y(port.tile()) + this.random.nextInt(-12, 12);
-        if (!this.game.isValidCoord(x, y)) continue;
-        const tile = this.game.ref(x, y);
-        if (this.game.owner(tile) !== this.player) continue;
-        if (this.player.canBuild(UnitType.CoastalBattery, tile) === false) {
-          continue;
-        }
-        this.game.addExecution(
-          new ConstructionExecution(this.player, UnitType.CoastalBattery, tile),
-        );
-        return;
-      }
-    }
-    if (toRaise === null) return;
+          this.landsJustBeyond(guard, batteries),
+      );
+    if (toRaise === undefined) return;
     this.game.addExecution(
       new UpgradeStructureExecution(this.player, toRaise.id()),
     );
+  }
+
+  /**
+   * Before the other buildings (NationStructureBehavior), for those who
+   * foresee: the battery of a threatened port, true once ordered, false while
+   * its gold comes together, null when nothing calls for one. Left to what
+   * the buildings spare, its price never came together.
+   */
+  guardPorts(): boolean | null {
+    const t = this.tuning();
+    if (
+      !t.foresees ||
+      this.game.config().isUnitDisabled(UnitType.CoastalBattery)
+    ) {
+      return null;
+    }
+    const missing = this.batteryPrice() - this.budget(UnitType.CoastalBattery);
+    const soon = incomePerMinute(this.game, this.player) * BATTERY_WAIT_MINUTES;
+    if (Number(missing) > soon) return null;
+    const ports = this.barePorts(t);
+    if (ports.length === 0) return null;
+    if (missing > 0n) return false;
+    return ports.some((port) => this.orderBattery(port)) ? true : null;
+  }
+
+  private batteryPrice(): Gold {
+    return this.game
+      .unitInfo(UnitType.CoastalBattery)
+      .cost(this.game, this.player);
+  }
+
+  /** The battery whose wall covers `port`. */
+  private guardOf(port: Unit, batteries: readonly Unit[]): Unit | undefined {
+    return batteries.find(
+      (b) =>
+        this.game.euclideanDistSquared(b.tile(), port.tile()) <=
+        coastalBatteryRange(b.level()) ** 2,
+    );
+  }
+
+  /** Its threatened ports without a battery. */
+  private barePorts(t: Tuning): Unit[] {
+    const batteries = this.player.units(UnitType.CoastalBattery);
+    return this.player
+      .units(UnitType.Port)
+      .filter(
+        (port) =>
+          port.isActive() &&
+          !port.isUnderConstruction() &&
+          this.guardOf(port, batteries) === undefined &&
+          this.isThreatened(port, t.foresees),
+      );
+  }
+
+  /** A battery on the coast beside `port`, or false for want of a place. */
+  private orderBattery(port: Unit): boolean {
+    // Structures keep their distance: look along the coast nearby.
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const x = this.game.x(port.tile()) + this.random.nextInt(-12, 12);
+      const y = this.game.y(port.tile()) + this.random.nextInt(-12, 12);
+      if (!this.game.isValidCoord(x, y)) continue;
+      const tile = this.game.ref(x, y);
+      if (this.game.owner(tile) !== this.player) continue;
+      if (this.player.canBuild(UnitType.CoastalBattery, tile) === false) {
+        continue;
+      }
+      this.game.addExecution(
+        new ConstructionExecution(this.player, UnitType.CoastalBattery, tile),
+      );
+      return true;
+    }
+    return false;
   }
 
   /**
@@ -430,13 +486,14 @@ export class NationModernBehavior {
   /**
    * Whether an enemy boat near `port` is coming to our shore, or a warship or
    * a carrier is close to it. The guns only reach the water along the coast:
-   * ships that sail by farther out are none of a battery's business.
+   * ships that sail by farther out are none of a battery's business, but
+   * those who play best see them come (`foresees`).
    */
-  private isThreatened(port: Unit): boolean {
+  private isThreatened(port: Unit, foresees: boolean): boolean {
     return (
       this.game.anyUnitNearby(
         port.tile(),
-        BOAT_THREAT_RANGE,
+        foresees ? BOAT_FORESEEN_RANGE : BOAT_THREAT_RANGE,
         [UnitType.TransportShip],
         (u) => {
           const landing = u.targetTile();
@@ -449,7 +506,7 @@ export class NationModernBehavior {
       ) ||
       this.game.anyUnitNearby(
         port.tile(),
-        WARSHIP_THREAT_RANGE,
+        foresees ? WARSHIP_FORESEEN_RANGE : WARSHIP_THREAT_RANGE,
         [UnitType.Warship, UnitType.AircraftCarrier],
         (u) => this.isEnemy(u),
       )
