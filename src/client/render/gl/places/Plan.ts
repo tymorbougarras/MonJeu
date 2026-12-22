@@ -9,6 +9,7 @@
  */
 
 import { PX, type Picture } from "./PlaceAtlas";
+import type { Lay } from "./Styles";
 
 /** A building of the game, as the plan needs it. */
 export interface Site {
@@ -40,6 +41,9 @@ export const enum State {
   Well = 0,
   /** Switched off: grey, dark, still. */
   Off = 1,
+  /** Not built yet, only shown where it would be: allowed there, or not. */
+  Planned = 2,
+  Refused = 3,
 }
 
 /** One picture standing on the map. */
@@ -69,6 +73,7 @@ export const enum Ground {
   Down = 2,
   /** ...and from the bottom left one to the top right. */
   Up = 3,
+  /** Runways go from corner to corner, like streets. */
   Runway = 4,
   Pier = 5,
   /** Fields: a patchwork, one crop, rows of bushes; the crowns of a wood. */
@@ -77,6 +82,7 @@ export const enum Ground {
   Rows = 8,
   Forest = 9,
   Rubble = 10,
+  RunwayUp = 11,
 }
 
 /** How a street is dressed. */
@@ -95,7 +101,8 @@ export interface Patch extends Rect {
   material: number;
   /** Pixels across, for streets. */
   wide: number;
-  dress: Dress;
+  /** For fields, how they are cut (Lay). */
+  dress: Dress | Lay;
   /** The only country it shows on, 0 all of them. */
   only: number;
   seed: number;

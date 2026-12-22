@@ -224,6 +224,9 @@ export function buildTree(s: RenderSettings, d: RenderSettings): DebugNode[] {
         3,
         0.05,
       ),
+      slider(s.structure, "pinScale", d.structure, 0.2, 1, 0.02),
+      slider(s.structure, "pinFromZoom", d.structure, 1, 10, 0.5),
+      slider(s.structure, "pinAtZoom", d.structure, 1, 12, 0.5),
       slider(
         s.structure,
         "highlightOutlineWidth",
@@ -300,13 +303,10 @@ export function buildTree(s: RenderSettings, d: RenderSettings): DebugNode[] {
     ]),
 
     folder("Bar", [
-      slider(s.bar, "healthBarW", d.bar, 3, 30, 1, "Health Width"),
-      slider(s.bar, "healthBarH", d.bar, 1, 10, 1, "Health Height"),
-      slider(s.bar, "healthBarOffsetY", d.bar, -20, 0, 1, "Health Offset Y"),
-      slider(s.bar, "progressBarW", d.bar, 3, 30, 1, "Progress Width"),
-      slider(s.bar, "progressBarH", d.bar, 1, 10, 1, "Progress Height"),
-      slider(s.bar, "progressBarOffsetY", d.bar, 0, 20, 1, "Progress Offset Y"),
-      slider(s.bar, "borderWidth", d.bar, 0, 3, 0.5, "Border Width"),
+      slider(s.bar, "healthBarW", d.bar, 1, 30, 0.5, "Health Width"),
+      slider(s.bar, "healthBarH", d.bar, 0.2, 5, 0.1, "Health Height"),
+      slider(s.bar, "healthBarOffsetY", d.bar, -20, 0, 0.2, "Health Offset Y"),
+      slider(s.bar, "borderWidth", d.bar, 0, 1, 0.02, "Border Width"),
       slider(s.bar, "threshold1", d.bar, 0, 1, 0.05, "Red→Orange"),
       slider(s.bar, "threshold2", d.bar, 0, 1, 0.05, "Orange→Yellow"),
       slider(s.bar, "threshold3", d.bar, 0, 1, 0.05, "Yellow→Green"),

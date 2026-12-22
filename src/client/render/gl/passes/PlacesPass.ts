@@ -9,10 +9,23 @@
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import type { UnitState } from "../../types";
 import { STRUCTURE_TYPES } from "../../types";
+import { HEM } from "../places/Estate";
 import { paintsOf } from "../places/Paints";
 import { PICTURES, PLACE_MATERIALS, PX } from "../places/PlaceAtlas";
-import { type Bounds, LONG_AGO, PlaceMap, SINKS } from "../places/PlaceMap";
-import { Ground, type Land, type Patch, type Site } from "../places/Plan";
+import {
+  type Bounds,
+  LONG_AGO,
+  PlaceMap,
+  type Planned,
+  SINKS,
+} from "../places/PlaceMap";
+import {
+  Ground,
+  type Land,
+  type Patch,
+  type Site,
+  type Thing,
+} from "../places/Plan";
 import { STYLES } from "../places/Styles";
 import { getPaletteSize } from "../utils/ColorUtils";
 import { createProgram, createTexture2D, shaderSrc } from "../utils/GlUtils";
@@ -35,7 +48,7 @@ const LAYERS: readonly (readonly Ground[])[] = [
   [Ground.Fields, Ground.Wheat, Ground.Rows, Ground.Forest],
   [Ground.Rubble, Ground.Yard],
   [Ground.Pier, Ground.Down, Ground.Up],
-  [Ground.Runway, Ground.Plaza],
+  [Ground.Runway, Ground.RunwayUp, Ground.Plaza],
 ];
 const layerOf = new Map(LAYERS.flatMap((l, i) => l.map((k) => [k, i])));
 
@@ -64,6 +77,8 @@ export class PlacesPass {
   private atlasReady = false;
   private groundCount = 0;
   private standingCount = 0;
+  /** The building that follows the cursor. */
+  private ghost: Thing | null = null;
   /** What the buffers hold: the squares in view and their versions. */
   private held = "";
   private zoom = 1;
@@ -84,6 +99,7 @@ export class PlacesPass {
       FRAMES_A_SECOND,
       SINKS,
       LONG_AGO,
+      HEM,
       PALETTE_SIZE: getPaletteSize(),
       ...Object.fromEntries(
         PLACE_MATERIALS.map((name, i) => [`M_${name.toUpperCase()}`, i]),
@@ -217,6 +233,11 @@ export class PlacesPass {
     this.map.taken(x, y);
   }
 
+  /** Shows the building being placed where it would stand, or none. */
+  setGhost(planned: Planned | null): void {
+    this.ghost = planned && this.map.planned(planned);
+  }
+
   /** Draws nothing until the next prepare(). */
   hide(): void {
     this.groundCount = this.standingCount = 0;
@@ -242,7 +263,9 @@ export class PlacesPass {
     // Small things are not even sent while the map is too far off for them.
     const near = NEAR.findIndex((z) => zoom < z);
     const from = near < 0 ? Infinity : NEAR[near];
-    const held = `${near}|${squares.map(([k, s]) => `${k}:${s.version}`).join()}`;
+    const { ghost } = this;
+    const planned = ghost && `${ghost.picture.index},${ghost.x},${ghost.y}`;
+    const held = `${near}|${planned}|${ghost?.state}|${squares.map(([k, s]) => `${k}:${s.version}`).join()}`;
     if (held === this.held) return;
     this.held = held;
     const shown = ({ least }: { least: number }) => least * 0.85 < from;
@@ -250,6 +273,8 @@ export class PlacesPass {
     const things = squares.flatMap(([, s]) => s.things.filter(shown));
     patches.sort((a, b) => layerOf.get(a.kind)! - layerOf.get(b.kind)!);
     things.sort((a, b) => a.y - b.y || a.x - b.x);
+    // Over all the rest: it is what the player looks at.
+    if (ghost !== null) things.push(ghost);
     this.groundCount = patches.length;
     this.standingCount = things.length;
     const need = Math.max(patches.length, things.length) * FLOATS;

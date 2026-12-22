@@ -69,9 +69,9 @@ export const UNIT_LOOKS = {
   [UT_SHELL]: look(0.5, 4, 0.5),
   [UT_MIRV_WARHEAD]: look(0.36, 6, 1.5),
   [UT_ARMY]: look(1, 16, 0.08),
-  TrainEngine: look(0.8, 7, 0.06),
-  TrainCarriage: look(0.8, 7, 0.06),
-  TrainCarriageLoaded: look(0.8, 7, 0.06),
+  TrainEngine: look(0.42, 6, 0.08),
+  TrainCarriage: look(0.42, 6, 0.08),
+  TrainCarriageLoaded: look(0.42, 6, 0.08),
 } as const satisfies Record<string, Look>;
 
 /** Tiles a unit of size 1 measures. */

@@ -1,22 +1,16 @@
 /**
- * BarPass — instanced health/progress bars and warship veterancy pips.
+ * BarPass — what is left of a damaged ship, as a thin line over it, and its
+ * rank, as gold pips under that line. Two draw calls (they share one program
+ * and one instance buffer). What buildings count is on their tokens
+ * (StructureRings.ts).
  *
- * Three draw calls per frame (all share one program + instance buffer):
- *   1. Health bars (11x3 tiles, above warships)
- *   2. Progress bars (14x3 tiles, below structures — construction + missile readiness)
- *   3. Veterancy pips (solid gold rank bars stacked at a warship's bottom-right)
- *
- * Data flow:
- *   UnitState.health / .missileTimerQueue / .constructionStartTick → CPU progress
- *   → instance VBO (x, y, progress) → GPU colored rectangle
- *   UnitState.veterancy → one instance per level (x, y, slot) → solid gold rect
+ * Both are discreet: a few tiles wide, but always a few pixels thick.
  */
 
-import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import type { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import type { Config } from "@sovnation/engine-lib/configuration/Config";
 import { maxHealthWithVeterancy } from "@sovnation/engine-lib/game/Veterancy";
 import type { RendererConfig, UnitState } from "../../types";
-import { UT_MISSILE_SILO, UT_SAM_LAUNCHER } from "../../types";
 import type { RenderSettings } from "../RenderSettings";
 import { createProgram } from "../utils/GlUtils";
 
@@ -74,8 +68,6 @@ export class BarPass {
 
   private healthData: Float32Array;
   private healthCount = 0;
-  private progressData: Float32Array;
-  private progressCount = 0;
   private veterancyData: Float32Array;
   private veterancyCount = 0;
 
@@ -108,7 +100,6 @@ export class BarPass {
 
     // --- Instance data buffers (CPU-side) ---
     this.healthData = new Float32Array(this.maxBars * FLOATS_PER_INSTANCE);
-    this.progressData = new Float32Array(this.maxBars * FLOATS_PER_INSTANCE);
     this.veterancyData = new Float32Array(this.maxBars * FLOATS_PER_INSTANCE);
 
     // --- VAO: unit quad + instanced data ---
@@ -142,16 +133,10 @@ export class BarPass {
   }
 
   /** Rebuild bar instance data from current unit state. */
-  updateBars(
-    mobileUnits: Map<number, UnitState>,
-    structures: Map<number, UnitState>,
-    gameTick: number,
-  ): void {
+  updateBars(mobileUnits: Map<number, UnitState>): void {
     this.healthCount = 0;
-    this.progressCount = 0;
     this.veterancyCount = 0;
-
-    // --- Health bars + veterancy pips (warships, carriers, submarines) ---
+    // Only ships carry health among mobile units.
     for (const unit of mobileUnits.values()) {
       if (unit.health === null || unit.health <= 0) continue;
       const left = healthLeft(unit, this.config);
@@ -160,23 +145,11 @@ export class BarPass {
         this.pushVeterancy(unit);
       }
     }
-
-    // --- Progress bars (structures) ---
-    for (const unit of structures.values()) {
-      if (!unit.isActive) continue;
-      const progress = this.computeStructureProgress(unit, gameTick);
-      if (progress !== null) this.pushProgress(unit, progress);
-    }
   }
 
   /** Render bars. Call once per frame after FX, before names. */
-  draw(cameraMat: Float32Array): void {
-    if (
-      this.healthCount === 0 &&
-      this.progressCount === 0 &&
-      this.veterancyCount === 0
-    )
-      return;
+  draw(cameraMat: Float32Array, zoom: number): void {
+    if (this.healthCount === 0 && this.veterancyCount === 0) return;
 
     const gl = this.gl;
     const b = this.settings.bar;
@@ -184,7 +157,11 @@ export class BarPass {
     gl.useProgram(this.program);
     gl.uniformMatrix3fv(this.uCamera, false, cameraMat);
     gl.uniform1f(this.uSolid, 0); // health/progress bars use the colored path
-    gl.uniform1f(this.uBorderWidth, b.borderWidth);
+    // Tiles, but never less than what can be seen.
+    const barW = Math.max(b.healthBarW, 22 / zoom);
+    const barH = Math.max(b.healthBarH, 4 / zoom);
+    const barY = b.healthBarOffsetY - 8 / zoom;
+    gl.uniform1f(this.uBorderWidth, Math.max(b.borderWidth, 1 / zoom));
     gl.uniform3f(this.uThresholds, b.threshold1, b.threshold2, b.threshold3);
     gl.uniform3f(this.uColorRed, b.colorRedR, b.colorRedG, b.colorRedB);
     gl.uniform3f(
@@ -204,8 +181,8 @@ export class BarPass {
 
     // Health bars
     if (this.healthCount > 0) {
-      gl.uniform2f(this.uBarSize, b.healthBarW, b.healthBarH);
-      gl.uniform2f(this.uBarOffset, -b.healthBarW / 2, b.healthBarOffsetY);
+      gl.uniform2f(this.uBarSize, barW, barH);
+      gl.uniform2f(this.uBarOffset, -barW / 2, barY - barH);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.instanceBuf);
       gl.bufferSubData(
         gl.ARRAY_BUFFER,
@@ -215,30 +192,14 @@ export class BarPass {
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.healthCount);
     }
 
-    // Progress bars
-    if (this.progressCount > 0) {
-      gl.uniform2f(this.uBarSize, b.progressBarW, b.progressBarH);
-      gl.uniform2f(this.uBarOffset, -b.progressBarW / 2, b.progressBarOffsetY);
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.instanceBuf);
-      gl.bufferSubData(
-        gl.ARRAY_BUFFER,
-        0,
-        this.progressData.subarray(0, this.progressCount * FLOATS_PER_INSTANCE),
-      );
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.progressCount);
-    }
-
-    // Veterancy pips (solid gold rank bars, bottom-right of warship sprites)
+    // Rank pips, in a row under the line
     if (this.veterancyCount > 0) {
       gl.uniform1f(this.uSolid, 1);
       gl.uniform3f(this.uSolidColor, b.veterancyR, b.veterancyG, b.veterancyB);
-      gl.uniform1f(this.uPipStride, b.veterancyPipH + b.veterancyPipGap);
-      gl.uniform2f(this.uBarSize, b.veterancyPipW, b.veterancyPipH);
-      gl.uniform2f(
-        this.uBarOffset,
-        b.veterancyPipOffsetX,
-        b.veterancyPipOffsetY,
-      );
+      const pip = Math.max(b.veterancyPipSize, 3 / zoom);
+      gl.uniform1f(this.uPipStride, pip * 1.6);
+      gl.uniform2f(this.uBarSize, pip, pip);
+      gl.uniform2f(this.uBarOffset, -barW / 2, barY + pip * 0.5);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.instanceBuf);
       gl.bufferSubData(
         gl.ARRAY_BUFFER,
@@ -271,7 +232,7 @@ export class BarPass {
     this.healthCount++;
   }
 
-  /** Emit one gold pip instance per veterancy level, stacked by slot index. */
+  /** Emit one gold pip instance per veterancy level, side by side. */
   private pushVeterancy(unit: UnitState): void {
     const x = unit.pos % this.mapW;
     const y = (unit.pos - x) / this.mapW;
@@ -280,72 +241,8 @@ export class BarPass {
       const off = this.veterancyCount * FLOATS_PER_INSTANCE;
       this.veterancyData[off] = x;
       this.veterancyData[off + 1] = y;
-      this.veterancyData[off + 2] = slot; // vertical stack slot, read by the shader
+      this.veterancyData[off + 2] = slot; // its place in the row, read by the shader
       this.veterancyCount++;
     }
-  }
-
-  private pushProgress(unit: UnitState, progress: number): void {
-    if (this.progressCount >= this.maxBars) return;
-    const off = this.progressCount * FLOATS_PER_INSTANCE;
-    const x = unit.pos % this.mapW;
-    this.progressData[off] = x;
-    this.progressData[off + 1] = (unit.pos - x) / this.mapW;
-    this.progressData[off + 2] = progress;
-    this.progressCount++;
-  }
-
-  private computeStructureProgress(
-    unit: UnitState,
-    gameTick: number,
-  ): number | null {
-    // Deletion progress (reverse countdown — takes priority over other bars)
-    if (unit.markedForDeletion !== false) {
-      const remaining = unit.markedForDeletion - gameTick;
-      return Math.max(
-        0,
-        Math.min(1, remaining / this.config.deletionMarkDuration()),
-      );
-    }
-
-    // Construction progress
-    if (unit.underConstruction && unit.constructionStartTick !== null) {
-      const duration =
-        this.config.unitInfo(unit.unitType as UnitType).constructionDuration ??
-        50;
-      const elapsed = gameTick - unit.constructionStartTick;
-      return Math.min(1, Math.max(0, elapsed / duration));
-    }
-
-    // Missile readiness (Silo / SAM)
-    if (
-      unit.unitType === UT_MISSILE_SILO ||
-      unit.unitType === UT_SAM_LAUNCHER
-    ) {
-      const readiness = this.missileReadiness(unit, gameTick);
-      if (readiness < 1) return readiness;
-    }
-
-    return null;
-  }
-
-  private missileReadiness(unit: UnitState, gameTick: number): number {
-    const maxMissiles = unit.level;
-    const reloading = unit.missileTimerQueue.length;
-    if (reloading === 0) return 1;
-
-    const ready = maxMissiles - reloading;
-
-    const cooldown =
-      unit.unitType === UT_SAM_LAUNCHER
-        ? this.config.SAMCooldown()
-        : this.config.SiloCooldown();
-
-    let readiness = ready / maxMissiles;
-    for (const timer of unit.missileTimerQueue) {
-      const progress = gameTick - timer;
-      readiness += progress / cooldown / maxMissiles;
-    }
-    return Math.max(0, Math.min(1, readiness));
   }
 }

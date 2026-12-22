@@ -28,7 +28,7 @@ flat out vec4 vCell;       // x0 y0 x1 y1 of its frame
 flat out float vOwner;
 flat out float vSeed;
 flat out float vStyle;
-flat out float vOff;       // 1 switched off
+flat out float vState;     // Plan.ts: State
 flat out float vShow;
 flat out float vDay;       // 1 day, 0 night
 flat out float vRaise;     // rows of the picture still under the ground
@@ -57,9 +57,9 @@ void main() {
 
   int looks = int(aPlace.w + 0.5);
   vStyle = float(looks & 63);
-  vOff = float(looks >> 6);
+  vState = float(looks >> 6);
   // What is switched off stands still.
-  float clock = vOff > 0.5 ? 0.0 : floor(uNow * float(FRAMES_A_SECOND));
+  float clock = vState == 1.0 ? 0.0 : floor(uNow * float(FRAMES_A_SECOND));
   float frame = mod(clock + aLife.x, more.z);
   vCell = vec4(cell.x + frame * cell.z, cell.y, cell.x + (frame + 1.0) * cell.z, cell.y + cell.w);
   vAt = vCell.xy + aPos * cell.zw;

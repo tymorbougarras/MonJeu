@@ -661,6 +661,7 @@ export class GPURenderer {
       this.paletteTex,
       this.effectTex,
       this.settings,
+      config,
     );
     this.structureLevelPass = new StructureLevelPass(gl, header, this.settings);
     this.unitPass = new UnitPass(
@@ -1034,11 +1035,14 @@ export class GPURenderer {
       this.effects.tick(units);
     }
     this.samRadiusPass.setTick(gameTick);
-    // Converting structures' rings move with the game.
-    if (this.structurePass.hasConverting) {
+    // The rings round the tokens move with the game; nothing else tells that
+    // an outage is over.
+    if (this.structurePass.ringsMove) {
+      const outage = this.structurePass.outage;
       this.structurePass.updateStructures(this.lastStructures, gameTick);
+      if (outage) this.placesPass.update(this.lastStructures, gameTick);
     }
-    this.barPass.updateBars(units, this.lastStructures, gameTick);
+    this.barPass.updateBars(units);
     this.pointLightPass.updateLights(units);
     this.heatManager.decayHeat();
   }
@@ -1225,6 +1229,18 @@ export class GPURenderer {
 
   updateGhostPreview(data: GhostPreviewData | null): void {
     this.structurePass.updateGhostPreview(data);
+    // One that is only upgraded stands there already.
+    this.placesPass.setGhost(
+      data === null || data.canUpgrade
+        ? null
+        : {
+            type: data.ghostType,
+            x: data.tileX,
+            y: data.tileY,
+            owner: data.ownerID,
+            allowed: data.canBuild,
+          },
+    );
     this.placing = data !== null;
     this.syncMapDetail();
     this.railroadPass.updateGhostPreview(data);
@@ -1715,7 +1731,7 @@ export class GPURenderer {
     if (pe.structure) this.structureLevelPass.draw(cam, zoom);
     // Small-player glow draws after structures so buildings can't hide it.
     this.smallPlayerGlowPass.draw(cam);
-    if (pe.bar) this.barPass.draw(cam);
+    if (pe.bar) this.barPass.draw(cam, zoom);
     this.updateSelectionBox();
     this.selectionBoxPass.draw(cam, this.frameTick);
     this.moveIndicatorPass.draw(cam, zoom);

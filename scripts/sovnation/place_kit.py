@@ -265,7 +265,8 @@ class Plot:
     def picture(self, ink="ink"):
         """Cropped arrays (material, light) and the place of the plot's middle
         south edge in them."""
-        mat, lit = self.mat.copy(), self.lit.copy()
+        # An empty line all round: outlines may leave the plot.
+        mat, lit = np.pad(self.mat, 1), np.pad(self.lit, 1)
         solid = (mat > 0) & ~np.isin(mat, [M[name] for name in SOFT])
         if ink:
             # No black line round things: each edge is the darkest shade of
@@ -281,13 +282,14 @@ class Plot:
                 line[free], pale[free] = beside[free], l
             edge = line > 0
             mat[edge], lit[edge] = line[edge], pale[edge]
-        shade = self.shade & (mat == 0)
+        shade = np.pad(self.shade, 1) & (mat == 0)
         mat[shade] = M["shadow"]
         lit[shade] = 0.5
         rows, cols = np.nonzero(mat)
         r0, r1, c0, c1 = rows.min(), rows.max() + 1, cols.min(), cols.max() + 1
         lit = np.round(np.clip(lit, 0, 1) * (SHADES - 1)) / (SHADES - 1)
-        foot = (self.pad + self.w / 2 - c0, self.pad + self.h + self.d - r0)
+        pad = self.pad + 1
+        foot = (pad + self.w / 2 - c0, pad + self.h + self.d - r0)
         return mat[r0:r1, c0:c1], lit[r0:r1, c0:c1], foot
 
 
