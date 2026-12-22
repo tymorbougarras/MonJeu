@@ -308,6 +308,33 @@ describe("BuildPreviewController confirm with the pointer off the map", () => {
     expect(preview.multiplier).toBe(1);
   });
 
+  test.each([
+    ["what the gold buys", false, 100n, 4],
+    ["all of it when there is gold for it", false, 1000n, 10],
+    ["one, held", true, 1000n, 1],
+  ])(
+    "the price shown is the one of what is sent: %s",
+    (_name, held, gold, amount) => {
+      const { controller, emitted } = makeController(3, 4);
+      const c = controller as any;
+      const player = c.game.myPlayer();
+      c.game.myPlayer = () => ({ ...player, gold: () => gold });
+      c.uiState.preventStacking = held;
+      c.uiState.upgradeMultiplier = 10;
+      // 10, then 20, 30 more... : 100 for four of them.
+      const upgradeCosts = Array.from({ length: 50 }, (_, i) =>
+        BigInt(5 * (i + 1) * (i + 2)),
+      );
+      Object.assign(c.ghostUnit.buildableUnit, { cost: 10n, upgradeCosts });
+      const preview = c.buildGhostPreviewData(43, "none");
+      expect(preview.multiplier).toBe(amount);
+      expect(preview.cost).toBe(5 * amount * (amount + 1));
+      expect(preview.canAfford).toBe(true);
+      c.requestConfirmStructure(new MouseUpEvent(0, 0));
+      expect((emitted[0] as BuildUnitIntentEvent).amount).toBe(amount);
+    },
+  );
+
   test("a pending confirmation on an invalid held tile keeps the tool", async () => {
     const { controller, emitted } = makeController(3, 4);
     const c = controller as any;

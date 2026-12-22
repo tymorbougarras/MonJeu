@@ -4123,6 +4123,19 @@ describe("GhostStructure Hotkeys tapping/Scrolling", () => {
     expect(inputHandler["uiState"].upgradeMultiplier).toBe(1);
   });
 
+  test("wheel scroll stops at what the gold allows", () => {
+    uiState.ghostStructure = UnitType.City;
+    inputHandler.setBulkLimit(() => 2);
+    inputHandler["activeKeys"].add(
+      inputHandler["keybinds"].buildScrollModifier,
+    );
+
+    for (let i = 0; i < 5; i++) {
+      mockCanvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
+    }
+    expect(inputHandler["uiState"].upgradeMultiplier).toBe(2);
+  });
+
   test("wheel scroll doesn't exceed MAX_UPGRADE_AMOUNT", () => {
     uiState.ghostStructure = UnitType.City;
     uiState.upgradeMultiplier = MAX_UPGRADE_AMOUNT;

@@ -12,6 +12,7 @@ import {
   BuildableUnit,
   bulkCost,
   Cell,
+  maxBulkAmount,
   PlayerBuildableUnitType,
   Structures,
   UnitType,
@@ -41,6 +42,7 @@ import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
 import { isBulkBuyable } from "../hud/BuildCategories";
 import { buildRefusal, showRefusal } from "../hud/Refusal";
+import { airBases, freeHangars } from "../hud/Strikes";
 import {
   ConfirmGhostStructureEvent,
   MouseMoveEvent,
@@ -1359,18 +1361,37 @@ export class BuildPreviewController implements Controller {
     return { placementTile, snapToPlacement: placementTile !== tileRef };
   }
 
+  /**
+   * How many of `u` a click orders, which is what the label prices: the
+   * quantity picked, as far as the gold, the loaded missiles and the hangars
+   * go. One in a held placement, which puts down one new structure.
+   */
+  private orderAmount(
+    u: BuildableUnit,
+    preventStacking = this.uiState.preventStacking,
+  ): number {
+    const asked = this.uiState.upgradeMultiplier || 1;
+    // SovNation: ships and new structures can be bought several at once too.
+    const bulk =
+      u.canUpgrade !== false || (isBulkBuyable(u.type) && !preventStacking);
+    if (asked === 1 || !bulk) return 1;
+    const me = this.game.myPlayer();
+    if (me === null) return asked;
+    let most = maxBulkAmount(u, me.gold());
+    if (u.type === UnitType.AtomBomb) {
+      most = Math.min(most, me.readyMissileCount());
+    } else if (u.type === UnitType.Bomber) {
+      most = Math.min(most, freeHangars(me, airBases(me)));
+    }
+    return Math.max(1, Math.min(asked, most));
+  }
+
   private resolveGhostAffordability(
     myPlayer: ReturnType<GameView["myPlayer"]>,
     u: BuildableUnit,
   ): { cost: number; multiplier: number; canAfford: boolean } {
     const isNuke = u.type === UnitType.AtomBomb;
-    // SovNation: ships and new structures can be bought several at once
-    // too, except in a held placement, which puts down one new structure.
-    const multiplier =
-      u.canUpgrade !== false ||
-      (isBulkBuyable(u.type) && !this.uiState.preventStacking)
-        ? (this.uiState.upgradeMultiplier ?? 1)
-        : 1;
+    const multiplier = this.orderAmount(u);
     const cost = bulkCost(u, multiplier);
     // Spectators and dead players only preview: nothing is affordable.
     if (!myPlayer?.isAlive()) {
@@ -1785,7 +1806,7 @@ export class BuildPreviewController implements Controller {
         new SendUpgradeStructureIntentEvent(
           unit.canUpgrade,
           unit.type,
-          this.uiState.upgradeMultiplier || 1,
+          this.orderAmount(unit, preventStacking),
         ),
       );
       if (endsPlacement || !this.keepsTool(unit.type)) {
@@ -1823,7 +1844,7 @@ export class BuildPreviewController implements Controller {
           unit.emp?.target ?? targetTile,
           rocketDirectionUp,
           isBulkBuyable(unitType)
-            ? this.uiState.upgradeMultiplier || 1
+            ? this.orderAmount(unit, preventStacking)
             : undefined,
           resolvedAllowBetrayal,
         ),

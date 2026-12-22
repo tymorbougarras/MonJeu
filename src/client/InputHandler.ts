@@ -1886,11 +1886,12 @@ export class InputHandler {
           }
           break;
         case "increase":
-          this.uiState.upgradeMultiplier = currentMultiplier + 1;
-          // clamp mouse wheel users to max
-          if (this.uiState.upgradeMultiplier > MAX_UPGRADE_AMOUNT) {
-            this.uiState.upgradeMultiplier = MAX_UPGRADE_AMOUNT;
-          }
+          // clamp mouse wheel users to max, and to what the gold allows
+          this.uiState.upgradeMultiplier = Math.min(
+            currentMultiplier + 1,
+            MAX_UPGRADE_AMOUNT,
+            Math.max(1, this.bulkLimit(ghostStructure)),
+          );
           break;
         case "decrease":
           // decrease only if above 1, we do not clear ghosts with scrollDown
@@ -2101,7 +2102,7 @@ export class InputHandler {
   }
 
   /** Most of a unit the gold buys at once, given by the build bar. */
-  private bulkLimit: (type: UnitType) => number = () => 1;
+  private bulkLimit: (type: UnitType) => number = () => MAX_UPGRADE_AMOUNT;
 
   setBulkLimit(limit: (type: UnitType) => number): void {
     this.bulkLimit = limit;
