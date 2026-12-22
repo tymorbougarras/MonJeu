@@ -1,0 +1,131 @@
+/**
+ * EffectsPass — everything that sparks, burns, sinks or shines on the map:
+ * the director decides, the particles and the blasts draw. Two draw calls at
+ * most, and none when nothing happens.
+ */
+
+import type {
+  BonusEvent,
+  DeadUnitFx,
+  EliminationFx,
+  UnitState,
+  VictoryFx,
+} from "../../types";
+import { EffectsDirector, type EffectView } from "../effects/EffectsDirector";
+import { GLContextLostError } from "../utils/GlUtils";
+import { BlastPass } from "./BlastPass";
+import { ParticlePass } from "./ParticlePass";
+
+/** How much of it a PC is asked for (the map's quality). */
+export type EffectLevel = "full" | "light" | "least";
+
+interface Allowance {
+  particles: number;
+  blasts: number;
+  /** Share of the particles a recipe asks for. */
+  density: number;
+  /** Mushroom clouds, dust behind the waves. */
+  detail: boolean;
+}
+
+const ALLOWED: Record<EffectLevel, Allowance> = {
+  full: { particles: 6000, blasts: 220, density: 1, detail: true },
+  light: { particles: 2400, blasts: 90, density: 0.5, detail: true },
+  least: { particles: 700, blasts: 30, density: 0.18, detail: false },
+};
+
+/** An effect's pixel is at least this wide on screen, CSS pixels. */
+const MIN_PIXEL = 2.4;
+
+/** Side of one drawn pixel, tiles: half a tile, doubled until it shows. */
+export function effectPixel(zoom: number): number {
+  let pixel = 0.5;
+  while (pixel * zoom < MIN_PIXEL && pixel < 64) pixel *= 2;
+  return pixel;
+}
+
+export class EffectsPass {
+  readonly director: EffectsDirector;
+  private particles: ParticlePass | null = null;
+  private blasts: BlastPass | null = null;
+  private allowed = ALLOWED.full;
+  private readonly start = performance.now();
+
+  constructor(
+    gl: WebGL2RenderingContext,
+    mapW: number,
+    paletteData: Float32Array,
+    onFlash: (x: number, y: number, radius: number, life: number) => void,
+  ) {
+    // Seconds since the renderer started: small numbers, exact on the GPU.
+    const now = () => (performance.now() - this.start) / 1000;
+    // A driver that refuses a shader costs the effects, never the game.
+    try {
+      this.particles = new ParticlePass(gl, ALLOWED.full.particles, now);
+      this.blasts = new BlastPass(gl, ALLOWED.full.blasts, now);
+    } catch (e) {
+      if (e instanceof GLContextLostError) throw e;
+      console.error(e);
+    }
+    this.director = new EffectsDirector(
+      {
+        emit: (p) => this.particles?.emit(p),
+        add: (b) => this.blasts?.add(b),
+        flash: onFlash,
+      },
+      mapW,
+      (id) => [
+        paletteData[id * 4],
+        paletteData[id * 4 + 1],
+        paletteData[id * 4 + 2],
+      ],
+    );
+  }
+
+  setLevel(level: EffectLevel): void {
+    this.allowed = ALLOWED[level];
+    this.particles?.setLimit(this.allowed.particles);
+    this.blasts?.setLimit(this.allowed.blasts);
+    this.director.setAllowance(this.allowed.density, this.allowed.detail);
+  }
+
+  /** One tile changed hands. */
+  tileTaken(x: number, y: number, from: number, to: number): void {
+    this.director.tileTaken(x, y, from, to);
+  }
+
+  tick(units: ReadonlyMap<number, UnitState>): void {
+    this.director.tick(units);
+  }
+
+  applyDeadUnits(dead: readonly DeadUnitFx[]): void {
+    this.director.deaths(dead);
+  }
+
+  applyGold(events: readonly BonusEvent[]): void {
+    this.director.gold(events);
+  }
+
+  applyGreatMoments(
+    eliminations: readonly EliminationFx[],
+    victories: readonly VictoryFx[],
+  ): void {
+    for (const e of eliminations) {
+      this.director.countryFell(e.x, e.y, e.size, e.smallID);
+    }
+    for (const v of victories) this.director.celebrate(v.smallID);
+  }
+
+  /** `view`: what is on screen, tiles. `zoom`: screen pixels a tile. */
+  draw(cameraMatrix: Float32Array, view: EffectView, zoom: number): void {
+    this.director.setView(view, zoom);
+    const pixel = effectPixel(zoom);
+    this.blasts?.draw(cameraMatrix, pixel, this.allowed.detail);
+    this.particles?.draw(cameraMatrix, pixel);
+  }
+
+  dispose(): void {
+    this.particles?.dispose();
+    this.blasts?.dispose();
+  }
+}

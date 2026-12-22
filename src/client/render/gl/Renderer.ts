@@ -11,6 +11,10 @@
 
 import type { MapLayer } from "@sovnation/engine-api/game/MapFiles";
 import type { Config } from "@sovnation/engine-lib/configuration/Config";
+import {
+  onReducedMotionChange,
+  prefersReducedMotion,
+} from "../../utilities/ReducedMotion";
 import { translateText } from "../../Utils";
 import type { SpiralRibbon } from "../frame/SpiralTrails";
 import type {
@@ -18,6 +22,7 @@ import type {
   BonusEvent,
   ConquestFx,
   DeadUnitFx,
+  EliminationFx,
   GhostPreviewData,
   WorldEventVisual,
   RegionMask,
@@ -31,6 +36,7 @@ import type {
   RendererConfig,
   TerrainRect,
   UnitState,
+  VictoryFx,
 } from "../types";
 import { Camera } from "./Camera";
 import { GLUnavailableError, initGL } from "./initGL";
@@ -44,10 +50,10 @@ import { CoastalWallPass } from "./passes/CoastalWallPass";
 import { CoordinateGridPass } from "./passes/CoordinateGridPass";
 import { CrosshairPass } from "./passes/CrosshairPass";
 import { DefenseCoveragePass } from "./passes/DefenseCoveragePass";
+import { type EffectLevel, EffectsPass } from "./passes/EffectsPass";
 import { FalloutBloomPass } from "./passes/FalloutBloomPass";
 import { FalloutLightPass } from "./passes/FalloutLightPass";
 import { FxPass } from "./passes/fx-pass";
-import { Fx3DPass } from "./passes/Fx3DPass";
 import { GlobePass } from "./passes/GlobePass";
 import { LightmapPass } from "./passes/LightmapPass";
 import { MapLayerPass } from "./passes/MapLayerPass";
@@ -170,8 +176,7 @@ export class GPURenderer {
   private builtLandPass: BuiltLandPass;
   private armyTintPass: ArmyTintPass;
   private globePass: GlobePass;
-  private fx3dPass: Fx3DPass;
-  private msPerTick: number;
+  private effects: EffectsPass;
   private samRadiusPass: SAMRadiusPass;
   private crosshairPass: CrosshairPass;
   private railroadPass: RailroadPass;
@@ -249,6 +254,11 @@ export class GPURenderer {
   private readonly selectionBoxEntries: import("./passes/SelectionBoxPass").SelectionEntry[] =
     [];
   private readonly textBoundsScratch = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  private readonly effectBounds = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  private effectLevel: EffectLevel = "full";
+  private readonly offReducedMotion = onReducedMotionChange(() =>
+    this.setEffects(this.effectLevel),
+  );
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -498,6 +508,7 @@ export class GPURenderer {
     this.territoryPass.setBorderPatchConsumer((x, y, prevOwner, newOwner) => {
       this.borderPass.patchTile(x, y, prevOwner, newOwner);
       this.defenseCoveragePass.markTileDirty(x, y);
+      this.effects.tileTaken(x, y, prevOwner, newOwner);
     });
     // Territory fill darkens on interior tiles defended by a same-owner post;
     // borderTex lets the fill skip border tiles (those get the checkerboard).
@@ -644,10 +655,10 @@ export class GPURenderer {
       this.settings,
       config,
     );
-    this.fxPass = new FxPass(gl, header, this.settings, config);
-    this.fx3dPass = new Fx3DPass(gl, mapW);
-    this.msPerTick =
-      typeof config.msPerTick === "function" ? config.msPerTick() : 100;
+    this.fxPass = new FxPass(gl, header, this.settings);
+    this.effects = new EffectsPass(gl, mapW, this.paletteData, (x, y, r, s) =>
+      this.pointLightPass.flash(x, y, r, s),
+    );
     this.barPass = new BarPass(gl, header, this.settings, config);
     this.worldTextPass = new WorldTextPass(gl, this.settings, config);
     this.worldTextPass.setMapWidth(this.mapW);
@@ -990,7 +1001,10 @@ export class GPURenderer {
     this.frameTick++;
     this.unitPass.setFrameTick(this.frameTick);
     this.unitPass.updateUnits(units, gameTick);
-    this.fx3dPass.updateUnits(units);
+    if (gameTick !== this.effectsTick) {
+      this.effectsTick = gameTick;
+      this.effects.tick(units);
+    }
     this.samRadiusPass.setTick(gameTick);
     // Converting structures' rings move with the game.
     if (this.structurePass.hasConverting) {
@@ -1058,12 +1072,25 @@ export class GPURenderer {
   applyDeadUnits(deadUnits: DeadUnitFx[]): void {
     if (deadUnits.length > 0) {
       this.fxPass.applyDeadUnits(deadUnits);
-      this.fx3dPass.applyDeadUnits(deadUnits, this.msPerTick);
+      this.effects.applyDeadUnits(deadUnits);
     }
   }
 
   applyRailroadDust(tileRefs: number[]): void {
-    if (tileRefs.length > 0) this.fxPass.applyRailroadDust(tileRefs);
+    this.effects.director.railsLaid(tileRefs);
+  }
+
+  applyGreatMoments(
+    eliminations: readonly EliminationFx[],
+    victories: readonly VictoryFx[],
+  ): void {
+    this.effects.applyGreatMoments(eliminations, victories);
+  }
+
+  /** How many sparks, how much smoke (the map's quality). */
+  setEffects(level: EffectLevel): void {
+    this.effectLevel = level;
+    this.effects.setLevel(prefersReducedMotion() ? "least" : level);
   }
 
   /**
@@ -1099,7 +1126,6 @@ export class GPURenderer {
 
   applyConquestEvents(events: ConquestFx[]): void {
     if (events.length > 0) {
-      this.fxPass.applyConquestEvents(events);
       this.worldTextPass.applyConquestEvents(events);
     }
   }
@@ -1117,7 +1143,9 @@ export class GPURenderer {
       this.localPlayerID > 0
         ? events.filter((e) => e.smallID === this.localPlayerID)
         : events;
-    if (filtered.length > 0) this.worldTextPass.applyBonusEvents(filtered);
+    if (filtered.length === 0) return;
+    this.worldTextPass.applyBonusEvents(filtered);
+    this.effects.applyGold(filtered);
   }
 
   triggerBlockedFlash(tileX: number, tileY: number): void {
@@ -1540,6 +1568,8 @@ export class GPURenderer {
   // The cycle runs on game time, so it stops when the game is paused: ten
   // ticks a second, smoothed between ticks (at most one tick ahead).
   private sunTick = 0;
+  /** The last tick the effects lived through (a frame can repeat one). */
+  private effectsTick = -1;
   private sunTickAt = performance.now();
   private gameSeconds(): number {
     const since = Math.min(1, (performance.now() - this.sunTickAt) / 100);
@@ -1636,7 +1666,10 @@ export class GPURenderer {
     if (pe.fx) {
       this.fxPass.tick();
       this.fxPass.draw(cam, zoom);
-      if (!this.altView) this.fx3dPass.draw(cam);
+      if (!this.altView) {
+        const view = this.camera.getWorldBounds(0, this.effectBounds);
+        this.effects.draw(cam, view, zoom);
+      }
     }
 
     // Grid shows on either trigger; names hide only under alt-view (space
@@ -1763,7 +1796,8 @@ export class GPURenderer {
     this.builtLandPass.dispose();
     this.armyTintPass.dispose();
     this.globePass.dispose();
-    this.fx3dPass.dispose();
+    this.offReducedMotion();
+    this.effects.dispose();
     this.samRadiusPass.dispose();
     this.crosshairPass.dispose();
     this.structurePass.dispose();

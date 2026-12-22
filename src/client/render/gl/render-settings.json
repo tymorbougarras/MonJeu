@@ -244,18 +244,9 @@
     "attackRingScreenPx": 33,
     "nukeShockwaveDurationMs": 1500,
     "nukeShockwaveRadiusFactor": 1.5,
-    "samShockwaveDurationMs": 800,
-    "samShockwaveRadius": 40,
-    "debrisLifetimeMs": 6000,
-    "debrisFadeIn": 0.1,
-    "debrisFadeOut": 0.8,
-    "conquestLifetimeMs": 2500,
-    "conquestFadeIn": 0.1,
-    "conquestFadeOut": 0.6,
     "nukeRadiusAtom": 70,
     "nukeRadiusHydro": 160,
-    "nukeRadiusMirv": 70,
-    "debrisDensity": 1
+    "nukeRadiusMirv": 70
   },
   "nukeTrajectory": {
     "lineWidth": 2.5,

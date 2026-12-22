@@ -241,12 +241,7 @@ export class CosmeticPreviewRenderer {
     this.trailPass.setLiveRef(this.liveTrailData);
 
     this.spiralPass = new SpiralRibbonPass(this.gl, this.settings);
-    this.fxPass = new FxPass(
-      this.gl,
-      rendererHeader,
-      this.settings,
-      mockConfig,
-    );
+    this.fxPass = new FxPass(this.gl, rendererHeader, this.settings);
 
     this.ticker = new PreviewAnimationTicker({ mode: "SKIN" });
 

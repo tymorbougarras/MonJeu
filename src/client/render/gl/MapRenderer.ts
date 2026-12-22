@@ -20,6 +20,7 @@ import type {
   BonusEvent,
   ConquestFx,
   DeadUnitFx,
+  EliminationFx,
   GhostPreviewData,
   WorldEventVisual,
   RegionMask,
@@ -33,8 +34,10 @@ import type {
   RendererConfig,
   TerrainRect,
   UnitState,
+  VictoryFx,
 } from "../types";
 import { ArmyTintState } from "./passes/ArmyTint";
+import type { EffectLevel } from "./passes/EffectsPass";
 import type { SpawnCenter } from "./passes/SpawnOverlayPass";
 import type { AttackTroopLabel } from "./passes/WorldTextPass";
 import { type GpuInfo, GPURenderer } from "./Renderer";
@@ -67,6 +70,8 @@ export interface MapDrawQuality {
   readonly scale: number;
   /** Day, night and the fallout's glow. */
   readonly lights: boolean;
+  /** Sparks, smoke, clouds: how many. */
+  readonly effects: EffectLevel;
 }
 
 export class MapRenderer {
@@ -90,7 +95,11 @@ export class MapRenderer {
   /** Called on every context loss, restore and failed restore. */
   onContextEvent: ((event: GLContextEvent) => void) | null = null;
 
-  private quality: MapDrawQuality = { scale: 1, lights: true };
+  private quality: MapDrawQuality = {
+    scale: 1,
+    lights: true,
+    effects: "full",
+  };
   private lossCount = 0;
   private lostAt = 0;
   private rendererStartedAt = 0;
@@ -163,6 +172,7 @@ export class MapRenderer {
   private applyQuality(): void {
     setRenderScale(this.quality.scale);
     this.renderer?.setLights(this.quality.lights);
+    this.renderer?.setEffects(this.quality.effects);
     const rect = this.canvas.getBoundingClientRect();
     if (rect.width > 0) this.renderer?.resize(rect.width, rect.height);
   }
@@ -394,6 +404,12 @@ export class MapRenderer {
   }
   setAttackTroopLabels(labels: AttackTroopLabel[]): void {
     this.renderer?.setAttackTroopLabels(labels);
+  }
+  applyGreatMoments(
+    eliminations: readonly EliminationFx[],
+    victories: readonly VictoryFx[],
+  ): void {
+    this.renderer?.applyGreatMoments(eliminations, victories);
   }
   applyBonusEvents(events: BonusEvent[]): void {
     this.renderer?.applyBonusEvents(events);

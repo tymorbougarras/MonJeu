@@ -191,6 +191,7 @@ function createGlStub() {
     updateStructures: noop("updateStructures"),
     applyDeadUnits: noop("applyDeadUnits"),
     applyConquestEvents: noop("applyConquestEvents"),
+    applyGreatMoments: noop("applyGreatMoments"),
     applyBonusEvents: noop("applyBonusEvents"),
     updateAttackRings: noop("updateAttackRings"),
     updateNukeTelegraphs: noop("updateNukeTelegraphs"),

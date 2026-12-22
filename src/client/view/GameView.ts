@@ -23,7 +23,7 @@ import {
   ReadonlyTileSet,
   UnitPredicate,
 } from "@sovnation/engine-api/game/ReadViews";
-import { ClientID, GameID } from "@sovnation/engine-api/Schemas";
+import { ClientID, GameID, type Winner } from "@sovnation/engine-api/Schemas";
 import { Config } from "@sovnation/engine-lib/configuration/Config";
 import { unpackMotionPlans } from "@sovnation/engine-lib/game/MotionPlans";
 import {
@@ -41,11 +41,16 @@ import { extractAttackRings } from "../render/frame/derive/AttackRings";
 import { extractNukeTelegraphs } from "../render/frame/derive/NukeTelegraphs";
 import { computePlayerStatus } from "../render/frame/derive/PlayerStatus";
 import { buildRelationMatrix } from "../render/frame/derive/RelationMatrix";
+import {
+  describeDeath,
+  type LastSeen,
+  sunkByBombs,
+} from "../render/frame/derive/UnitDeaths";
 import { RailroadCache } from "../render/frame/RailroadCache";
 import type { SpiralParams } from "../render/frame/SpiralTrails";
 import { SpiralTrails } from "../render/frame/SpiralTrails";
 import { TrailManager } from "../render/frame/TrailManager";
-import type { FrameData, NameEntry } from "../render/types";
+import type { DeadUnitFx, FrameData, NameEntry } from "../render/types";
 import { STRUCTURE_TYPES, TRAIL_TYPES } from "../render/types";
 import { UserSettings } from "../UserSettings";
 import { resolveTeamClanTag } from "../Utils";
@@ -84,6 +89,8 @@ export class GameView implements GameLike {
     import("../render/types").PlayerState
   >();
   private _unitStates = new Map<number, import("../render/types").UnitState>();
+  /** Players whose last tile went this tick (frame.events.eliminations). */
+  private readonly justFell: PlayerView[] = [];
   /** smallID → team, for the renderer's relation matrix (team games). */
   private _teams = new Map<number, string>();
   private _teamClanTags: Map<Team, string | null> | null = null;
@@ -209,6 +216,8 @@ export class GameView implements GameLike {
         deadUnits: [],
         conquestEvents: [],
         bonusEvents: [],
+        eliminations: [],
+        victories: [],
       },
       changedTiles: null,
       railroadDirty: false,
@@ -353,7 +362,9 @@ export class GameView implements GameLike {
       }
 
       if (existing !== undefined) {
+        const wasAlive = existing.state.isAlive;
         existing.applyUpdate(pu);
+        if (wasAlive && !existing.state.isAlive) this.justFell.push(existing);
         const nextNameData = gu.playerNameViewData?.[pu.id];
         if (nextNameData !== undefined) {
           existing.nameData = nextNameData;
@@ -628,6 +639,8 @@ export class GameView implements GameLike {
     ev.deadUnits.length = 0;
     ev.conquestEvents.length = 0;
     ev.bonusEvents.length = 0;
+    ev.eliminations.length = 0;
+    ev.victories.length = 0;
 
     if (gu.packedUnitUpdates) {
       // Re-unpacking is fine, it's just object creation for dead units, which is fast,
@@ -642,27 +655,32 @@ export class GameView implements GameLike {
           offset,
         );
         if (!decoder.isActive) {
-          ev.deadUnits.push({
-            unitType: decoder.unitType,
-            pos: decoder.pos,
-            reachedTarget: decoder.reachedTarget,
-            ownerSmallID: decoder.ownerID,
-          });
+          this.pushDeadUnit(decoder, decoder.ownerID);
         }
       }
     } else {
       const unitUpdates =
         (gu.updates[GameUpdateType.Unit] as UnitUpdate[]) ?? [];
       for (const u of unitUpdates) {
-        if (u.isActive) continue;
-        ev.deadUnits.push({
-          unitType: u.unitType,
-          pos: u.pos,
-          reachedTarget: u.reachedTarget,
-          ownerSmallID: u.ownerID,
-        });
+        if (!u.isActive) this.pushDeadUnit(u, u.ownerID);
       }
     }
+    sunkByBombs(ev.deadUnits, this._map.width());
+    for (const fallen of this.justFell) {
+      const loc = fallen.nameLocation();
+      // Moving one's start about while choosing it is no defeat.
+      if (loc === undefined || this.inSpawnPhase()) continue;
+      ev.eliminations.push({
+        smallID: fallen.smallID(),
+        x: loc.x,
+        y: loc.y,
+        size: loc.size,
+      });
+    }
+    this.justFell.length = 0;
+    const won = gu.updates[GameUpdateType.Win][0]?.winner;
+    const winner = won === undefined ? undefined : this.winnerOf(won);
+    if (winner !== undefined) ev.victories.push({ smallID: winner.smallID() });
     const myID = this._myPlayer?.id();
     for (const c of gu.updates[GameUpdateType.ConquestEvent] ?? []) {
       if (c.conquerorId !== myID) continue;
@@ -687,6 +705,34 @@ export class GameView implements GameLike {
         troops: b.troops,
       });
     }
+  }
+
+  private pushDeadUnit(
+    u: Pick<UnitUpdate, "unitType" | "pos" | "reachedTarget"> & LastSeen,
+    ownerSmallID: number,
+  ): void {
+    const dead: DeadUnitFx = {
+      unitType: u.unitType,
+      pos: u.pos,
+      reachedTarget: u.reachedTarget,
+      ownerSmallID,
+    };
+    describeDeath(dead, u, this._map.width(), (tile) => this._map.isLand(tile));
+    this._frame.events.deadUnits.push(dead);
+  }
+
+  /** The country the fireworks are for; a team's is its largest. */
+  private winnerOf(winner: NonNullable<Winner>): PlayerView | undefined {
+    const [kind, name] = winner;
+    if (kind === "player") return this.playerByClientID(name) ?? undefined;
+    let best: PlayerView | undefined;
+    for (const p of this._players.values()) {
+      if (kind === "nation" ? p.name() !== name : p.team() !== name) continue;
+      if (best === undefined || p.numTilesOwned() > best.numTilesOwned()) {
+        best = p;
+      }
+    }
+    return best;
   }
 
   /** Public accessor: the renderer reads this and uploads to the GPU. */

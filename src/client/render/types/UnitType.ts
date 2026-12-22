@@ -28,6 +28,8 @@ export const UT_SUBMARINE = "Submarine" as const;
 export const UT_CARGO_PLANE = "Cargo Plane" as const;
 export const UT_FIGHTER_JET = "Fighter Jet" as const;
 export const UT_TRANSPORT_PLANE = "Transport Plane" as const;
+export const UT_BOMBER = "Bomber" as const;
+export const UT_CRUISE_MISSILE = "Cruise Missile" as const;
 export const UT_AIRPORT = "Airport" as const;
 
 // Structures
