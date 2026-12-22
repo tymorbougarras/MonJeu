@@ -88,8 +88,9 @@ export function withSeasons(source: string): string {
   return source.replace("#include_season", seasonSrc);
 }
 
-/** `unit`: a texture unit nothing else uses in that program; `spare`: any
- *  picture, for a map without frost. */
+/** `unit`: a texture unit nothing else uses in that program; `spare`: a
+ *  picture of colours (never of whole numbers, WebGL would draw nothing), for
+ *  a map without frost or whose frost is still to come. */
 export function setSeasons(
   gl: WebGL2RenderingContext,
   uniform: (name: string) => WebGLUniformLocation | null,

@@ -22,6 +22,7 @@ import { PurseController } from "../controllers/PurseController";
 import { ReachController } from "../controllers/ReachController";
 import { SoundEffectController } from "../controllers/SoundEffectController";
 import { StoryNewsController } from "../controllers/StoryNewsController";
+import { StoryShowController } from "../controllers/StoryShowController";
 import { StorySoundController } from "../controllers/StorySoundController";
 import { StrikeAimController } from "../controllers/StrikeAimController";
 import { StructureHighlightController } from "../controllers/StructureHighlightController";
@@ -448,6 +449,7 @@ export function createRenderer(
     new BattleNameController(game, eventBus, transformHandler, view),
     new FamousShipController(game, eventBus, transformHandler, view),
     new StoryNewsController(game, eventBus),
+    new StoryShowController(game, eventBus, view),
     new ReachController(game, eventBus, transformHandler, view, uiState),
     new HullController(game, eventBus, transformHandler, view),
     new LiveStatsController(game, eventBus),
