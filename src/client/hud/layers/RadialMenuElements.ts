@@ -34,6 +34,7 @@ import {
   translateText,
 } from "../../Utils";
 import { GameView, PlayerView, UnitView } from "../../view";
+import { breaksAlliance, ownLandInBlast } from "../Blast";
 import {
   BUILD_CATEGORIES,
   type BuildItem,
@@ -42,6 +43,7 @@ import {
   unitTypeName,
 } from "../BuildCategories";
 import { buildFact } from "../BuildFacts";
+import { withFront } from "../FrontTile";
 import { ticksToSeconds } from "../GameTicks";
 import {
   aimDetail,
@@ -62,12 +64,17 @@ import {
 import { peaceReason } from "../PeaceText";
 import {
   attackRefusal,
+  beingBuilt,
+  boatsOutRefusal,
   buildRefusal,
   continentRefusal,
+  giftRefusal,
   iceRefusal,
   type Refusal,
   refusalText,
+  siteRefusal,
   truceRefusal,
+  upgradeRefusal,
 } from "../Refusal";
 import {
   airBases,
@@ -348,6 +355,10 @@ function homeWheel(p: WheelParams): WheelModel {
 function friendWheel(p: WheelParams, friend: PlayerView): WheelModel {
   const { myPlayer: me, playerActionHandler: handler } = p;
   const may = p.playerActions.interaction;
+  const giftOff = (gift: "gold" | "troops") => {
+    const refusal = giftRefusal(p.game, friend, may, gift);
+    return refusal === null ? {} : { off: refusalText(refusal) };
+  };
   const items: WheelItem[] = [
     {
       id: "gold",
@@ -355,7 +366,7 @@ function friendWheel(p: WheelParams, friend: PlayerView): WheelModel {
       tone: "gold",
       label: text("gold"),
       title: text("gold_title"),
-      ...(may?.canDonateGold ? {} : { off: text("cant_give") }),
+      ...giftOff("gold"),
       run: () =>
         p.playerPanel.openSendGoldModal(p.playerActions, p.tile, friend),
     },
@@ -406,7 +417,7 @@ function friendWheel(p: WheelParams, friend: PlayerView): WheelModel {
       label: text("troops"),
       title: text("troops_title"),
       detail: soldiers(p),
-      ...(may?.canDonateTroops ? {} : { off: text("cant_give") }),
+      ...giftOff("troops"),
       run: () => handler.handleDonateTroops(friend, troops),
     },
     items,
@@ -504,10 +515,12 @@ function attackItem(p: WheelParams, label: string, title: string): WheelItem {
     detail: soldiers(p),
     ...(refusal === null ? {} : refused(p, refusal)),
     run: () =>
-      p.playerActionHandler.handleAttack(
-        p.myPlayer,
-        p.selected?.id() ?? null,
-        p.tile,
+      withFront(p.game, p.myPlayer, p.selected, p.tile, (front) =>
+        p.playerActionHandler.handleAttack(
+          p.myPlayer,
+          p.selected?.id() ?? null,
+          front,
+        ),
       ),
   };
 }
@@ -623,6 +636,7 @@ function boatItem(p: WheelParams): WheelItem {
       p,
       owned ??
         continentRefusal(p.game, p.myPlayer, p.tile) ??
+        boatsOutRefusal(p.myPlayer) ??
         iceRefusal(p.game, p.tile) ?? { key: "no_boat" },
     ),
   };
@@ -839,7 +853,9 @@ function buildItems(
 
 /** Whether this very ground can hold a `type`, whatever it costs. */
 function fits(p: WheelParams, type: UnitType): boolean {
-  if (isResourceType(type)) return buildable(p, type)?.canBuild !== false;
+  if (isResourceType(type)) {
+    return siteRefusal(p.game, p.myPlayer, type, p.tile) === null;
+  }
   if (type === UnitType.Port || type === UnitType.CoastalBattery) {
     return ownCoastNear(p.game, p.myPlayer, p.tile, COAST_BUILD_REACH) !== null;
   }
@@ -884,6 +900,9 @@ function buildItem(p: WheelParams, { type, icon, key }: BuildItem): WheelItem {
           nuke && type !== UnitType.MIRV
             ? p.uiState.rocketDirectionUp
             : undefined,
+          undefined,
+          // An alliance is only broken from the build bar, which warns of it.
+          nuke ? false : undefined,
         ),
       ),
   };
@@ -900,12 +919,35 @@ function buildItem(p: WheelParams, { type, icon, key }: BuildItem): WheelItem {
     };
   }
   if (unit === undefined) return { ...item, off: text("not_now") };
-  if (unit.canBuild !== false) return item;
+  if (unit.canBuild !== false) {
+    return type === UnitType.AtomBomb || type === UnitType.HydrogenBomb
+      ? { ...item, ...blastNote(p, type) }
+      : item;
+  }
   const refusal = buildRefusal(game, me, unit, p.tile);
   return {
     ...item,
     locked: refusal.key.startsWith("no_"),
     ...refused(p, refusal),
+  };
+}
+
+/** What else that bomb would hit: an ally stops it, my own land is told. */
+function blastNote(
+  p: WheelParams,
+  type: UnitType.AtomBomb | UnitType.HydrogenBomb,
+): Partial<WheelItem> {
+  if (breaksAlliance(p.game, p.myPlayer, type, p.tile)) {
+    return refused(p, { key: "ally_in_blast" });
+  }
+  const { outer } = p.game.config().nukeMagnitudes(type);
+  const own = ownLandInBlast(p.game, p.tile, outer);
+  if (own.tiles === 0) return {};
+  return {
+    detail: translateText("refusal.bomb_hits_you", {
+      tiles: renderNumber(own.tiles),
+      buildings: own.buildings,
+    }),
   };
 }
 
@@ -949,32 +991,24 @@ function buildingItems(p: WheelParams, building: UnitView): WheelItem[] {
     isBulkBuyable(type) &&
     !building.isUnderConstruction()
   ) {
-    const may = sale.canUpgrade === building.id();
+    // Asked of the building itself: seen from afar, the click can be too far
+    // from it for the engine to link the two.
     const price = sale.upgradeCosts?.[0] ?? sale.cost;
-    const poor = me.gold() < price;
-    if (may || poor) {
-      items.push({
-        id: "upgrade",
-        icon: uiIconUrl("upgrade"),
-        tone: "build",
-        label: text("upgrade"),
-        note: renderNumber(price),
-        title: text("upgrade_title", { unit, level: building.level() + 1 }),
-        stay: true,
-        ...(may
-          ? {}
-          : {
-              off: refusalText({
-                key: "gold",
-                params: { missing: renderNumber(price - me.gold()) },
-              }),
-            }),
-        run: () =>
-          p.eventBus.emit(
-            new SendUpgradeStructureIntentEvent(building.id(), type),
-          ),
-      });
-    }
+    const refusal = upgradeRefusal(p.game, me, building, price);
+    items.push({
+      id: "upgrade",
+      icon: uiIconUrl("upgrade"),
+      tone: "build",
+      label: text("upgrade"),
+      note: renderNumber(price),
+      title: text("upgrade_title", { unit, level: building.level() + 1 }),
+      stay: true,
+      ...(refusal === null ? {} : { off: refusalText(refusal) }),
+      run: () =>
+        p.eventBus.emit(
+          new SendUpgradeStructureIntentEvent(building.id(), type),
+        ),
+    });
   }
   const wait = Math.ceil(me.deleteUnitCooldown());
   items.push({
@@ -988,7 +1022,7 @@ function buildingItems(p: WheelParams, building: UnitView): WheelItem[] {
         ticksToSeconds(p.game.config().deletionMarkDuration()),
       ),
     }),
-    ...(building.isUnderConstruction()
+    ...(beingBuilt(building)
       ? { off: text("raze_building") }
       : wait > 0
         ? {

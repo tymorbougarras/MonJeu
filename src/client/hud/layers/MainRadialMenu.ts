@@ -1,5 +1,8 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
-import { PlayerActions } from "@sovnation/engine-api/game/GameTypes";
+import {
+  PlayerActions,
+  PlayerType,
+} from "@sovnation/engine-api/game/GameTypes";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../../Controller";
 import {
@@ -13,6 +16,7 @@ import { TransformHandler } from "../../TransformHandler";
 import { UIState } from "../../UIState";
 import { GameView, PlayerView } from "../../view";
 import { influenceDesk } from "../Influence";
+import { giftRefusal, showRefusal } from "../Refusal";
 import { PlayerActionHandler } from "./PlayerActionHandler";
 import { emptyPlayerActions, PlayerPanel } from "./PlayerPanel";
 import { CloseRadialMenuEvent, RadialMenu } from "./RadialMenu";
@@ -83,7 +87,7 @@ export class MainRadialMenu implements Controller {
     );
     this.eventBus.on(DoDonateTroopsEvent, (e) =>
       this.donateAt(e.x, e.y, (myPlayer, recipient, actions) => {
-        if (!actions.interaction?.canDonateTroops) return;
+        if (this.refuseGift(recipient, actions, "troops")) return;
         this.playerActionHandler.handleDonateTroops(
           recipient,
           Math.floor(this.uiState.attackRatio * myPlayer.troops()),
@@ -92,7 +96,7 @@ export class MainRadialMenu implements Controller {
     );
     this.eventBus.on(DoDonateGoldEvent, (e) =>
       this.donateAt(e.x, e.y, (myPlayer, recipient, actions, tile) => {
-        if (!actions.interaction?.canDonateGold) return;
+        if (this.refuseGift(recipient, actions, "gold")) return;
         this.playerPanel.openSendGoldModal(actions, tile, recipient, false);
       }),
     );
@@ -137,6 +141,22 @@ export class MainRadialMenu implements Controller {
       });
   }
 
+  /** Says why a gift would not arrive; false when it would. */
+  private refuseGift(
+    recipient: PlayerView,
+    actions: PlayerActions,
+    gift: "gold" | "troops",
+  ): boolean {
+    const refusal = giftRefusal(
+      this.game,
+      recipient,
+      actions.interaction,
+      gift,
+    );
+    showRefusal(refusal);
+    return refusal !== null;
+  }
+
   // The donate keybinds do what the radial menu's donate buttons do, which it
   // only offers on a connected friendly player.
   private donateAt(
@@ -158,7 +178,12 @@ export class MainRadialMenu implements Controller {
     const owner = this.game.owner(tile);
     if (!owner.isPlayer()) return;
     const recipient = owner as PlayerView;
-    if (!recipient.isFriendly(myPlayer) || recipient.isDisconnected()) return;
+    if (!recipient.isFriendly(myPlayer) || recipient.isDisconnected()) {
+      if (recipient !== myPlayer && recipient.type() !== PlayerType.Human) {
+        showRefusal({ key: "ai_not_a_player" });
+      }
+      return;
+    }
     const request = {};
     this.pendingDonations.add(request);
     myPlayer

@@ -17,6 +17,9 @@ import { GameView } from "../../view";
 
 /** Typed on the keyboard during a solo game, it opens the test panel. */
 export const CHEAT_CODE = "tymortatamort";
+/** From this many letters on, the keys are the code's and not the game's: a T
+ *  then a Y is somebody who sends fewer soldiers, then more. */
+const OWN_FROM = 3;
 /** Opens and closes it once the code has been typed in this browser. */
 const CHEAT_KEY = "Tab";
 const KNOWN_KEY = "sov-cheat-code-known";
@@ -57,8 +60,8 @@ export class CheatPanel extends LitElement implements Controller {
   private arrival: CheatArrival | null = null;
   private progress = 0;
   private swallowed = new Set<string>();
-  // The code's first letter still reaches the game (T lowers the attack
-  // ratio by default): what it changed is undone once the code is complete.
+  // The code's first letters still reach the game (T and Y lower and raise the
+  // attack ratio by default): what they changed is undone once it is complete.
   private ratioDrift = 0;
 
   createRenderRoot() {
@@ -193,7 +196,7 @@ export class CheatPanel extends LitElement implements Controller {
       this.progress = key === CHEAT_CODE[0] ? 1 : 0;
       this.ratioDrift = 0;
     }
-    if (this.progress >= 2) this.swallow(e);
+    if (this.progress >= OWN_FROM) this.swallow(e);
     if (this.progress === CHEAT_CODE.length) {
       this.progress = 0;
       const drift = this.ratioDrift;

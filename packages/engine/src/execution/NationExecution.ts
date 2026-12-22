@@ -460,6 +460,9 @@ export class NationExecution implements Execution {
     const teamGame = this.mg.config().gameConfig().gameMode === GameMode.Team;
 
     others.forEach((other: Player) => {
+      // A signed peace opened the trade again: it decides anew once it is over.
+      if (this.mg.wars().atPeace(player, other)) return;
+
       // In team games on higher difficulties, refuse to trade with anyone
       // not on this nation's team.
       if (

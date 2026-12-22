@@ -2182,8 +2182,13 @@ export class GPURenderer {
     if (pe.railroad) this.railroadPass.draw(cam, zoom);
     // Over the border line, which runs along the same shore tiles.
     if (!this.altView) {
-      const css = this.screenZoom();
-      this.gunWatersPass.draw(cam, css, css * displayDpr(), this.gameSeconds());
+      const tilePx = this.screenZoom();
+      this.gunWatersPass.draw(
+        cam,
+        tilePx / displayDpr(),
+        tilePx,
+        this.gameSeconds(),
+      );
       this.coastalWallPass.draw(cam);
     }
     this.placesPass.drawStanding(

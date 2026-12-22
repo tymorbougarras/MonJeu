@@ -323,6 +323,14 @@ describe("per-channel budgets", () => {
     expect(alert.stop).not.toHaveBeenCalled();
   });
 
+  it("doesn't play at a level that isn't a number", () => {
+    build();
+    play("build/city", { gain: NaN });
+    expect(howlInstances.flatMap((h) => h.play.mock.calls)).toHaveLength(0);
+    play("build/city");
+    expect(volumeOf("build/city")).toBeGreaterThan(0);
+  });
+
   it("fades an evicted cue instead of cutting it", () => {
     build({ effects: 1 });
     for (let i = 0; i < 11; i++) play("build/city");

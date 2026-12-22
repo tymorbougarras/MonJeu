@@ -484,7 +484,10 @@ export class WebGLFrameBuilder {
     const me = gameView.myPlayer();
     if (me === null) return at;
     for (const ship of me.units(...STEERED_SHIPS)) {
-      const to = ship.targetTile();
+      const to =
+        ship.type() === UnitType.TransportShip
+          ? ship.targetTile()
+          : ship.warshipState().patrolTile;
       at.push(gameView.x(ship.tile()), gameView.y(ship.tile()));
       if (to !== undefined) at.push(gameView.x(to), gameView.y(to));
     }

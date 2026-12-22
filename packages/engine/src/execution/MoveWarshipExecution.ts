@@ -36,6 +36,7 @@ export class MoveWarshipExecution implements Execution {
     // group fans out in formation around the spot (the first ship takes the
     // spot itself) instead of piling onto one tile.
     let slot = 0;
+    let elsewhere = false;
     for (const unitId of new Set(this.unitIds)) {
       const warship = warshipMap.get(unitId);
       if (!warship) {
@@ -53,6 +54,7 @@ export class MoveWarshipExecution implements Execution {
         !mg.hasWaterComponent(warship.tile(), newPatrolTileWaterComponent!) &&
         !mg.joinedInSummer(warship.tile(), this.position)
       ) {
+        elsewhere = true;
         continue;
       }
       const patrolTile = formationTile(
@@ -70,6 +72,19 @@ export class MoveWarshipExecution implements Execution {
         "events_display.grounded_fleet",
         MessageType.ATTACK_FAILED,
         this.owner.id(),
+      );
+    }
+    // A lake, a closed sea: nobody leaves, so say why.
+    if (slot === 0 && elsewhere) {
+      mg.displayMessage(
+        "events_display.ships_no_way",
+        MessageType.ATTACK_FAILED,
+        this.owner.id(),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        this.position,
       );
     }
   }
