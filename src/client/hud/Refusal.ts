@@ -231,7 +231,13 @@ export function buildRefusal(
     if (!me.units(UnitType.Port).some((p) => !p.isUnderConstruction())) {
       return allOff(me, UnitType.Port) ?? { key: "no_port" };
     }
-    return { key: game.isLand(tile) ? "ship_on_land" : "ship_far" };
+    if (game.isLand(tile)) return { key: "ship_on_land" };
+    if (game.isSolidIce(tile)) return { key: "sea_frozen" };
+    return {
+      key: me.units(UnitType.Port).every((p) => iceAround(game, p.tile(), 2))
+        ? "port_icebound"
+        : "ship_far",
+    };
   }
   if (game.isLand(tile) && game.owner(tile) !== me) {
     return { key: "not_yours" };
@@ -265,6 +271,31 @@ export function continentRefusal(
     : { key: "needs_carrier_none", buy: UnitType.AircraftCarrier };
 }
 
+/** Whether all the water within `reach` tiles of `tile` is under ice. */
+function iceAround(game: GameView, tile: TileRef, reach: number): boolean {
+  const x0 = game.x(tile);
+  const y0 = game.y(tile);
+  let ice = false;
+  for (let dy = -reach; dy <= reach; dy++) {
+    for (let dx = -reach; dx <= reach; dx++) {
+      if (!game.isValidCoord(x0 + dx, y0 + dy)) continue;
+      const t = game.ref(x0 + dx, y0 + dy);
+      if (!game.isWater(t)) continue;
+      if (!game.isSolidIce(t)) return false;
+      ice = true;
+    }
+  }
+  return ice;
+}
+
+/** A coast this close to `tile` is the one a boat would land on (tiles). */
+const BEACH_REACH = 12;
+
+/** SovNation: the ice off that coast keeps boats away. */
+export function iceRefusal(game: GameView, tile: TileRef): Refusal | null {
+  return iceAround(game, tile, BEACH_REACH) ? { key: "coast_frozen" } : null;
+}
+
 /** Why a click on `tile` sends no attack, or null when there's nothing to say. */
 export function attackRefusal(
   game: GameView,
@@ -282,7 +313,10 @@ export function attackRefusal(
     if (waiting !== null) return waiting;
   }
   if (me.troops() < 10) return { key: "no_troops" };
-  return continentRefusal(game, me, tile) ?? { key: "out_of_reach" };
+  return (
+    continentRefusal(game, me, tile) ??
+    iceRefusal(game, tile) ?? { key: "out_of_reach" }
+  );
 }
 
 /**

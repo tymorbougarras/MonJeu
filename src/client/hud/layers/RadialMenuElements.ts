@@ -64,6 +64,7 @@ import {
   attackRefusal,
   buildRefusal,
   continentRefusal,
+  iceRefusal,
   type Refusal,
   refusalText,
   truceRefusal,
@@ -258,9 +259,16 @@ function seaWheel(p: WheelParams): WheelModel {
     ...bridgeItem(p),
     ...buildItems(p, (type) => ships.includes(type)),
   ];
+  // Bombs fall at sea too: on ships, and on the ice that bars the way.
+  items.push(bombItem(p));
   if (ownCoastNear(game, me, p.tile) !== null) items.push(defendItem(p));
+  const ice = game.isSolidIce(p.tile);
   return {
-    head: { name: text("sea"), state: text("state_sea"), tone: "sea" },
+    head: {
+      name: text("sea"),
+      state: text(ice ? "state_ice" : "state_sea"),
+      tone: "sea",
+    },
     centre: {
       id: "fleet",
       icon: drawing("fleet-order"),
@@ -614,7 +622,8 @@ function boatItem(p: WheelParams): WheelItem {
     ...refused(
       p,
       owned ??
-        continentRefusal(p.game, p.myPlayer, p.tile) ?? { key: "no_boat" },
+        continentRefusal(p.game, p.myPlayer, p.tile) ??
+        iceRefusal(p.game, p.tile) ?? { key: "no_boat" },
     ),
   };
 }
@@ -775,16 +784,22 @@ function bombItem(p: WheelParams): WheelItem {
 }
 
 function bombRing(p: WheelParams): WheelItem[] {
-  const strikes = (["salvo", "bombers", "saturation"] as const).map(
-    (order): WheelItem => ({
-      ...orderItem(p, order),
-      icon: drawing(order === "bombers" ? "bomber" : order),
-      label: text(`order_${order}`),
-    }),
+  // At sea there is nobody for an EMP missile, a MIRV or a saturation.
+  const atSea = !p.game.isLand(p.tile);
+  const orders = (["salvo", "bombers", "saturation"] as const).filter(
+    (order) => !atSea || order !== "saturation",
   );
+  const strikes = orders.map((order): WheelItem => ({
+    ...orderItem(p, order),
+    icon: drawing(order === "bombers" ? "bomber" : order),
+    label: text(`order_${order}`),
+  }));
   return [
-    ...buildItems(p, (type) => type === UnitType.EmpMissile),
-    ...buildItems(p, (type) => NUKES.includes(type)),
+    ...buildItems(p, (type) => !atSea && type === UnitType.EmpMissile),
+    ...buildItems(
+      p,
+      (type) => NUKES.includes(type) && !(atSea && type === UnitType.MIRV),
+    ),
     ...strikes,
   ];
 }

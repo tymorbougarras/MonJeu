@@ -93,6 +93,7 @@ const UPDATE_TYPE_ROUTING: Record<
   Kill: "dropped",
   Losses: "dropped",
   Influence: "misc",
+  IceBroken: "misc",
 };
 
 /**

@@ -47,7 +47,12 @@ export class MoveWarshipExecution implements Execution {
         continue;
       }
       // Do not update the warship's patrolTile if it is in a different Water Component
-      if (!mg.hasWaterComponent(warship.tile(), newPatrolTileWaterComponent!)) {
+      // (SovNation: unless only the ice parts them. It goes as far as it can,
+      // and the rest of the way at the thaw.)
+      if (
+        !mg.hasWaterComponent(warship.tile(), newPatrolTileWaterComponent!) &&
+        !mg.joinedInSummer(warship.tile(), this.position)
+      ) {
         continue;
       }
       const patrolTile = formationTile(

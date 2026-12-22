@@ -31,6 +31,7 @@ import type {
 } from "../../snapshot/SnapshotContext";
 import { Flight } from "../air/AirRules";
 import {
+  iceTargets,
   missileImpact,
   noToll,
   tollParams,
@@ -56,6 +57,7 @@ const MISSILES_PER_BUILDING = 2;
  * fires SALVO_MISSILES missiles. No launcher can shoot them down; sinking the
  * submarines before they fire is the answer, and a coastal battery keeps the
  * buildings around it from being destroyed. See Strike.ts for the damage.
+ * SovNation: aimed at a frozen sea, the salvo breaks the ice.
  */
 export class CoastalStrikeExecution implements Execution {
   private active = true;
@@ -76,7 +78,9 @@ export class CoastalStrikeExecution implements Execution {
   init(mg: Game, ticks: number): void {
     this.mg = mg;
     const victim = strikeTarget(mg, this.attacker, this.dst);
-    if (victim === null || !isCoastal(mg, this.dst)) {
+    // SovNation: on the ice of a frozen sea, it opens a way for ships.
+    const onIce = mg.isValidRef(this.dst) && mg.isSolidIce(this.dst);
+    if (!onIce && (victim === null || !isCoastal(mg, this.dst))) {
       this.active = false;
       return;
     }
@@ -107,6 +111,7 @@ export class CoastalStrikeExecution implements Execution {
     }
     this.victim = victim;
     this.fireAt = ticks + SALVO_NOTICE_TICKS;
+    if (victim === null) return;
     resentStrike(victim, this.attacker);
     mg.wars().hostile(this.attacker, victim, ticks);
     mg.displayMessage(
@@ -154,15 +159,17 @@ export class CoastalStrikeExecution implements Execution {
       );
       return;
     }
-    if (victim === null) return;
+    const count = subs.length * SALVO_MISSILES;
+    const holes =
+      victim === null && !this.mg.isLand(this.dst)
+        ? iceTargets(this.mg, this.dst, count)
+        : null;
+    if (victim === null && holes === null) return;
     this.victim = victim;
-    const targets = strikeTargets(
-      this.mg,
-      victim,
-      this.dst,
-      SALVO_SPREAD,
-      true,
-    );
+    const targets =
+      victim === null
+        ? []
+        : strikeTargets(this.mg, victim, this.dst, SALVO_SPREAD, true);
     const random = new PseudoRandom(ticks * 7919 + this.dst);
     let n = 0;
     for (const sub of subs) {
@@ -171,7 +178,9 @@ export class CoastalStrikeExecution implements Execution {
           n < targets.length * MISSILES_PER_BUILDING
             ? targets[n % targets.length]
             : null;
-        const dst = building?.tile() ?? this.groundNear(victim, random);
+        const dst =
+          building?.tile() ??
+          (victim === null ? holes![n] : this.groundNear(victim, random));
         this.missiles.push({
           unit: attacker.buildUnit(UnitType.CruiseMissile, sub.tile(), {
             targetTile: dst,

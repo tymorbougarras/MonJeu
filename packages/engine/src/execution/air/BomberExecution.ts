@@ -124,7 +124,9 @@ export class BomberExecution implements Execution {
       this.phase === "out" &&
       (target === undefined ||
         isGrounded(this.mg, bomber.owner()) ||
-        strikeTarget(this.mg, bomber.owner(), target) === null)
+        // At sea it goes for the ice, broken or not since.
+        (this.mg.isLand(target) &&
+          strikeTarget(this.mg, bomber.owner(), target) === null))
     ) {
       // Nothing to bomb any more: a friend now, or our own land.
       this.turnHome(bomber);
@@ -161,7 +163,14 @@ export class BomberExecution implements Execution {
     const mg = this.mg;
     const by = bomber.owner();
     const victim = strikeTarget(mg, by, dst);
-    if (victim === null) return;
+    if (victim === null) {
+      if (mg.isLand(dst)) return;
+      this.load = by.buildUnit(UnitType.CruiseMissile, dst, {
+        targetTile: dst,
+      });
+      bombImpact(mg, by, dst, null, noToll());
+      return;
+    }
     const toll = noToll();
     const building =
       strikeTargets(mg, victim, dst, BOMB_SPREAD, false).find(

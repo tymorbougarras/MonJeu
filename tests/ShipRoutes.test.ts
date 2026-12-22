@@ -10,6 +10,7 @@ import { COASTAL_STRIP_WIDTH } from "@sovnation/engine-lib/game/CoastalBattery";
 import { GameMapImpl } from "@sovnation/engine-lib/game/GameMapImpl";
 import { AircraftCarrierExecution } from "@sovnation/engine/execution/air/AircraftCarrierExecution";
 import { Flight } from "@sovnation/engine/execution/air/AirRules";
+import { FighterJetExecution } from "@sovnation/engine/execution/air/FighterJetExecution";
 import { CoastalBatteryExecution } from "@sovnation/engine/execution/CoastalBatteryExecution";
 import { MoveWarshipExecution } from "@sovnation/engine/execution/MoveWarshipExecution";
 import { SubmarineExecution } from "@sovnation/engine/execution/SubmarineExecution";
@@ -464,6 +465,32 @@ describe("submarines and planes", () => {
       flown++;
     }
     expect(flown).toBe(36);
+  });
+
+  test("a fighter that nothing brings down flies on after the flak hits it", async () => {
+    game = await setup("world", { infiniteGold: true, instantBuild: true }, [
+      new PlayerInfo("me", PlayerType.Human, null, "me_id"),
+      new PlayerInfo("them", PlayerType.Nation, null, "them_id"),
+    ]);
+    me = game.player("me_id");
+    them = game.player("them_id");
+    game.config().setCheats({ invincible: "me", noTruce: true });
+    me.conquer(shoreNear(868, 330));
+    them.conquer(shoreNear(884, 262));
+    const c = me.buildUnit(UnitType.AircraftCarrier, at(820, 268), {
+      patrolTile: at(820, 268),
+    });
+    for (let i = 0; i < 6; i++) warship(them, at(845, 258 + 4 * i));
+    const wing = Array.from({ length: 4 }, () => {
+      const exec = new FighterJetExecution(me, c);
+      game.addExecution(exec);
+      return exec;
+    });
+    // Time for each of them to dive on those ships many times over.
+    executeTicks(game, 600);
+    expect(them.units(UnitType.Warship).length).toBeLessThan(6);
+    expect(me.units(UnitType.FighterJet)).toHaveLength(4);
+    expect(wing.every((exec) => exec.isActive())).toBe(true);
   });
 
   test("of several points, a ship takes the one that turns it the least", () => {

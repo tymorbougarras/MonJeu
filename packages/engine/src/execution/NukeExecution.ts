@@ -487,6 +487,8 @@ export class NukeExecution implements Execution {
 
     const magnitude = config.nukeMagnitudes(this.nuke.type());
     const toDestroy = this.tilesToDestroy();
+    // SovNation: the ice breaks over the whole blast, and ships go through.
+    mg.breakIce(this.dst, magnitude.outer, this.nuke.type());
 
     // Retrieve all impacted players and the number of tiles
     const tilesPerPlayers = new Map<Player, number>();

@@ -85,6 +85,8 @@ export function aimedTile(
     return tile;
   }
   if (game.isLand(tile)) return tile;
+  // On a frozen sea, a salvo is for the ice.
+  if (order === "salvo" && game.isSolidIce(tile)) return tile;
   const x0 = game.x(tile);
   const y0 = game.y(tile);
   let best = tile;
@@ -124,7 +126,7 @@ export function readOrder(
       return {
         refusal: null,
         title: { key: "fleet", params: { count } },
-        detail: null,
+        detail: game.isSolidIce(tile) ? { key: "fleet_ice" } : null,
       };
     }
     default:

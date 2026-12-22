@@ -135,6 +135,28 @@ describe("TrainExecution", () => {
     expect(player.trainGold()).toBe(0n);
   });
 
+  it("leaves no train behind when a line on its way is missing", async () => {
+    const game = await setup("plains", { instantBuild: true }, [
+      new PlayerInfo("p1", PlayerType.Human, null, "p1"),
+    ]);
+    const player = game.player("p1")!;
+    [0, 1, 2].forEach((t) => player.conquer(t));
+    const [a, b, c] = [0, 1, 2].map(
+      (t) => new TrainStation(game, player.buildUnit(UnitType.City, t, {})),
+    );
+    const net = game.railNetwork();
+    const ab = new Railroad(a, b, [0, 1] as TileRef[], 1);
+    a.addRailroad(ab);
+    b.addRailroad(ab);
+    vi.spyOn(net, "findStationsPath").mockReturnValue([a, b, c]);
+
+    const exec = new TrainExecution(net, player, a, c, 3);
+    exec.init(game, 0);
+
+    expect(exec.isActive()).toBe(false);
+    expect(player.units(UnitType.Train)).toHaveLength(0);
+  });
+
   it("re-resolves intermediate stations when railroad is split in transit", async () => {
     const game = await setup("plains", { instantBuild: true }, [
       new PlayerInfo("p1", PlayerType.Human, null, "p1"),

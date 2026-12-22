@@ -1498,6 +1498,7 @@
     "betrayal_debuff_ends": "{time} secondes restantes jusqu'à la fin du malus de trahison",
     "betrayal_description": "Vous avez rompu votre alliance avec {name}, ce qui fait de vous un TRAÎTRE (affaiblissement de défense de {malusPercent} % pendant {durationText})",
     "betrayed_you": "{name} a rompu son alliance avec vous",
+    "boat_sea_frozen": "La mer a gelé avant l'arrivée de votre bateau : vos troupes rentrent. Une bombe, un porte-avions ou un navire de guerre ouvre la glace.",
     "bridge_toward_you": "{name} construit un pont militaire vers vous.",
     "conquered_no_gold": "{name} conquis (n'a pas joué, pas d'or reçu)",
     "duration_second": "1 seconde",
@@ -1526,6 +1527,8 @@
     "bridgehead_lost": "Votre zone de parachutage est tombée : encerclée, avec trop peu de troupes pour la tenir.",
     "bridgehead_opened": "Tête de pont prise : elle tient {seconds} secondes. Ensuite, gardez-la avec un poste de défense, une attaque ou beaucoup de troupes.",
     "cargo_plane_captured": "Les chasseurs ennemis ({name}) ont capturé un de vos avions marchands",
+    "ships_freed": "La glace fond : vos navires peuvent repartir.",
+    "ships_icebound": "{count, plural, one {La glace a pris un de vos navires.} other {La glace a pris # de vos navires.}} Un porte-avions, un navire de guerre ou une bombe peut ouvrir la voie avant le dégel.",
     "trade_ship_captured": "Votre navire marchand a été capturé par {name}",
     "unit_destroyed": "Détruit chez vous : {unit}",
     "unit_voluntarily_deleted": "Unité volontairement supprimée",
@@ -3030,6 +3033,7 @@
     "state_calm": "Pas en guerre avec vous",
     "state_free": "Personne n'habite ici",
     "state_home": "Vos terres",
+    "state_ice": "Gelée : une bombe ou un porte-avions l'ouvre",
     "state_peace": "En paix, encore {time}",
     "state_sea": "Vos navires peuvent venir ici",
     "state_team": "Dans votre équipe",
@@ -4297,6 +4301,10 @@
     "bomber": "Bombardier"
   },
   "refusal": {
+    "coast_frozen": "La mer est gelée devant cette côte. Une bombe ou un porte-avions ouvre la voie à vos barges.",
+    "port_icebound": "La glace a fermé vos ports. Une bombe dessus rouvre la voie avant le dégel.",
+    "sea_frozen": "Cette mer est gelée. Envoyez un porte-avions ou un navire de guerre casser la glace, ou bombardez-la.",
+    "strike_open_sea": "Il n'y a rien à toucher en pleine mer. Visez la glace ou un pays.",
     "truce": "Trêve : aucun pays attaquable avant {time}. Prenez les terres libres.",
     "gold": "Or insuffisant : il manque {missing}.",
     "no_silo": "Construisez d'abord un silo à missiles.",
@@ -4529,6 +4537,10 @@
       "two_missiles": "Il faut 2 silos"
     },
     "aim": {
+      "fleet_ice": "Le porte-avions casse la glace, les navires de guerre lentement",
+      "ice_bombers": "{count, plural, one {# bombardier casse} other {# bombardiers cassent}} la glace ici",
+      "ice_detail": "Les navires passent jusqu'au dégel",
+      "ice_salvo": "{count} missiles cassent la glace ici",
       "salvo": "{count} missiles sur {name}",
       "salvo_detail": "{gold} d'or. Tir {seconds} s après la remontée.",
       "bombers": "{count, plural, one {# bombardier} other {# bombardiers}} sur {name}",

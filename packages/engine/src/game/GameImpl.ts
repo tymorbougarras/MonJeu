@@ -115,6 +115,7 @@ import {
   RailNetworkSnapshot,
 } from "./RailNetworkImpl";
 import { Railroad } from "./Railroad";
+import type { ClosedWater } from "./SeaChart";
 import { Stats } from "./Stats";
 import { StatsImpl, StatsSnapshot } from "./StatsImpl";
 import { WarLedger, WarLedgerSnapshot } from "./WarLedger";
@@ -218,6 +219,7 @@ export class GameImpl implements Game {
       this._map,
       this.miniGameMap,
       _config.disableNavMesh(),
+      _config.seasonAt(0),
     );
     this._sharedWaterCache = new SharedWaterCache(this);
     this._influences = new InfluenceBook(this._map);
@@ -645,6 +647,15 @@ export class GameImpl implements Game {
         startTick: this.startTick,
       });
     }
+    const broken = this._waterManager.brokenIce();
+    if (broken.size > 0) {
+      this.addUpdate({
+        type: GameUpdateType.IceBroken,
+        cells: Uint32Array.from(broken),
+        tile: 0,
+        by: null,
+      });
+    }
   }
 
   ticks(): number {
@@ -712,7 +723,10 @@ export class GameImpl implements Game {
       });
     }
     // Flush pending water conversions + throttled graph rebuild
-    const waterChangedTiles = this._waterManager.tick(this._ticks);
+    const waterChangedTiles = this._waterManager.tick(
+      this._ticks,
+      this._config.seasonAt(this._ticks),
+    );
     for (const tile of waterChangedTiles) {
       this.recordTileUpdate(tile);
     }
@@ -1854,6 +1868,54 @@ export class GameImpl implements Game {
   }
   waterGraphVersion(): number {
     return this._waterManager.waterGraphVersion();
+  }
+  seaMap(): GameMap {
+    return this._waterManager.seaMap();
+  }
+  seaMiniMap(): GameMap {
+    return this._waterManager.seaMiniMap();
+  }
+  isClosedWater(tile: TileRef): boolean {
+    return this._waterManager.isClosedWater(tile);
+  }
+  isIcebound(tile: TileRef): boolean {
+    return this._waterManager.isIcebound(tile);
+  }
+  joinedInSummer(a: TileRef, b: TileRef): boolean {
+    return this._waterManager.joinedInSummer(a, b);
+  }
+  closeWater(closed: ClosedWater): void {
+    this._waterManager.closeWater(closed);
+  }
+  breakIce(tile: TileRef, radius: number, by: UnitType): boolean {
+    const cells = this._waterManager.breakIce(tile, radius);
+    if (cells.length === 0) return false;
+    this.addUpdate({
+      type: GameUpdateType.IceBroken,
+      cells: Uint32Array.from(cells),
+      tile,
+      by,
+    });
+    return true;
+  }
+  isSolidIce(tile: TileRef): boolean {
+    return this._waterManager.isSolidIce(tile);
+  }
+  isBrokenIce(tile: TileRef): boolean {
+    return this._waterManager.isBrokenIce(tile);
+  }
+  openWaterBeyondIce(
+    tile: TileRef,
+    reach: number,
+    barred: (tile: TileRef) => boolean,
+  ): TileRef | null {
+    return this._waterManager.openWaterBeyondIce(tile, reach, barred);
+  }
+  summerWaterHPA(): PathFinder<number> | null {
+    return this._waterManager.summerWaterHPA();
+  }
+  summerWaterGraph(): AbstractGraph | null {
+    return this._waterManager.summerWaterGraph();
   }
   getWaterComponent(tile: TileRef): number | null {
     return this._waterManager.getWaterComponent(tile);

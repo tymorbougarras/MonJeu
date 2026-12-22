@@ -111,3 +111,69 @@ effect-badge[size="small"] of-icon {
   --eb-radius: 3px;
   border-radius: 3px;
 }
+
+/* ------------------------------------------------- what I am under myself */
+
+/* Under one's own card, one square each; pointed at, it says what it does. */
+body.in-game .sov-fx-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+  pointer-events: auto;
+}
+body.in-game .sov-fx {
+  position: relative;
+  border-radius: 15px;
+  outline-offset: 2px;
+}
+body.in-game .sov-fx-tip {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 60;
+  display: none;
+  flex-direction: column;
+  gap: 3px;
+  width: 250px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--da-ink);
+  background: var(--da-surface-color);
+  box-shadow: var(--da-surface-shadow);
+  border-radius: var(--da-radius);
+  pointer-events: none;
+}
+body.in-game .sov-fx:is(:hover, :focus-visible) .sov-fx-tip {
+  display: flex;
+  animation: da-fade 120ms var(--da-ease) both;
+}
+body.in-game .sov-fx-tip b {
+  font-size: 13.5px;
+}
+body.in-game .sov-fx-tip small {
+  font-size: 12px;
+  color: var(--da-sub);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------- what another country is under */
+
+body.in-game .sov-fx-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 8px 0 0;
+}
+body.in-game .sov-fx-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--da-sub);
+}
+body.in-game .sov-fx-chip b {
+  font-weight: 700;
+  color: var(--da-ink);
+}

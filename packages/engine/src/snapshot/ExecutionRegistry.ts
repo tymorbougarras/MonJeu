@@ -56,6 +56,7 @@ import { ResourceSiteSnapshot } from "../execution/ResourceSiteExecution";
 import { RetreatExecutionSnapshot } from "../execution/RetreatExecution";
 import { SAMLauncherExecutionSnapshot } from "../execution/SAMLauncherExecution";
 import { SAMMissileExecutionSnapshot } from "../execution/SAMMissileExecution";
+import { SeasonSnapshot } from "../execution/SeasonExecution";
 import { ShellExecutionSnapshot } from "../execution/ShellExecution";
 import { SpawnExecutionSnapshot } from "../execution/SpawnExecution";
 import { SpawnTimerExecutionSnapshot } from "../execution/SpawnTimerExecution";
@@ -93,6 +94,7 @@ export const EXECUTION_SNAPSHOT_TYPES = [
   SubmarineSnapshot,
   CoastalBatterySnapshot,
   WonderSnapshot,
+  SeasonSnapshot,
   MilitaryBridgeSnapshot,
   WorldEventsSnapshot,
   ResourceSiteSnapshot,

@@ -116,9 +116,9 @@ const INFLUENCE_CATEGORY = BUILD_CATEGORIES.findIndex(
 
 /** What the open list says at its foot, by category. */
 const HINTS: Readonly<Record<string, string>> = {
-  nuclear: "_nuclear",
-  forces: "_sea",
-  influence: "_influence",
+  nuclear: "sovnation.hud.build_hint_nuclear",
+  forces: "sovnation.hud.build_hint_sea",
+  influence: "sovnation.hud.build_hint_influence",
 };
 
 /** How often the resources my land holds are looked up again. */
@@ -1200,7 +1200,7 @@ export class UnitDisplay extends LitElement implements Controller {
                 </div>
                 <p class="sov-fly-hint">
                   ${translateText(
-                    `sovnation.hud.build_hint${HINTS[category?.key ?? ""] ?? ""}`,
+                    HINTS[category?.key ?? ""] ?? "sovnation.hud.build_hint",
                   )}
                 </p>
               </section>`
