@@ -86,6 +86,12 @@ export function perceptualGain(position: number): number {
  * is fast enough to catch a cue transient without being so instant that it
  * distorts low frequencies.
  */
+/**
+ * The files keep 8 to 15 dB of headroom, for ten of them at once: this gives
+ * it back, so that the game is as loud as its neighbours on the player's
+ * machine with the sliders where they start, a bomb just under the limiter.
+ */
+const LIFT = 1.8;
 const LIMITER_THRESHOLD_DB = -3;
 const LIMITER_RATIO = 20;
 const LIMITER_ATTACK_S = 0.003;
@@ -211,6 +217,7 @@ export class AudioMixer {
   private disposers: (() => void)[] = [];
   private changeListeners = new Set<(category: PlayableCategory) => void>();
   private limiter: DynamicsCompressorNode | null = null;
+  private lift: GainNode | null = null;
   readonly beds = new Beds(this);
 
   constructor(private readonly userSettings: UserSettings) {
@@ -254,8 +261,8 @@ export class AudioMixer {
    * That gap is acceptable: the music's peaks stay 8 dB under full scale and
    * only one track plays at a time. The summing risk was always the cue layer.
    *
-   * This is not a level control, only for concurrency: the levels are in the
-   * files (scripts/sovnation/sound/registry.py).
+   * The limiter is not a level control, only for concurrency: how loud a sound
+   * is against another is in the files (scripts/sovnation/sound/registry.py).
    */
   private installLimiter(): void {
     // Typed non-nullable by @types/howler, but genuinely absent until the
@@ -272,9 +279,13 @@ export class AudioMixer {
     limiter.attack.setValueAtTime(LIMITER_ATTACK_S, now);
     limiter.release.setValueAtTime(LIMITER_RELEASE_S, now);
     master.disconnect();
-    master.connect(limiter);
+    const lift = ctx.createGain();
+    lift.gain.setValueAtTime(LIFT, now);
+    master.connect(lift);
+    lift.connect(limiter);
     limiter.connect(ctx.destination);
     this.limiter = limiter;
+    this.lift = lift;
   }
 
   /** Puts the graph back the way Howler had it, so a later mixer can splice
@@ -282,6 +293,8 @@ export class AudioMixer {
   private removeLimiter(): void {
     const limiter = this.limiter;
     this.limiter = null;
+    this.lift?.disconnect();
+    this.lift = null;
     if (limiter === null) return;
     const ctx = Howler.ctx as AudioContext | undefined;
     const master = Howler.masterGain as GainNode | undefined;

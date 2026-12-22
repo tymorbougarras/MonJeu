@@ -462,6 +462,15 @@ describe("SoundEffectController", () => {
       expect(drain()).toEqual(["war/sea-launch"]);
     });
 
+    it("opens a MIRV for whoever watches the land it is meant for", () => {
+      far.add(900);
+      gone(old(UnitType.MIRV, { owner: FOE, tile: 900, target: 100 }));
+      expect(drain()).toEqual(["war/mirv-opens"]);
+      far.add(100);
+      gone(old(UnitType.MIRV, { owner: FOE, tile: 900, target: 100 }));
+      expect(drain()).toEqual([]);
+    });
+
     it("opens a MIRV, then its lances, then the end of all of them", () => {
       gone(old(UnitType.MIRV));
       expect(drain()).toEqual(["war/mirv-opens"]);

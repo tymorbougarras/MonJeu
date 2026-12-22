@@ -372,7 +372,7 @@ describe("user-setting audio tab", () => {
           value: number;
         }
       ).value;
-    expect(sliderValue("music")).toBe(55);
+    expect(sliderValue("music")).toBe(70);
     expect(sliderValue("effects")).toBe(80);
     expect(sliderValue("master")).toBe(90);
     expect(checkbox(el, "audio-mute-on-blur-toggle").checked).toBe(false);
@@ -408,7 +408,7 @@ describe("user-setting audio tab", () => {
     await el.updateComplete;
 
     expect(parseFloat(track().style.getPropertyValue("--fill"))).toBeCloseTo(
-      55,
+      70,
     );
   });
 

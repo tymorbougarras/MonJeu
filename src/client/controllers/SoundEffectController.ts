@@ -595,8 +595,15 @@ export class SoundEffectController implements Controller {
     if (bomb !== undefined) {
       // A MIRV doesn't land: it opens.
       if (unit.reachedTarget() || type === UnitType.MIRV) {
-        const onMe = this.me !== null && this.game.owner(tile) === this.me;
-        this.heard(bomb.hit, tile, { least: mine || onMe ? 0.8 : 0 });
+        // ...high above the land it is meant for: whoever watches that land
+        // hears it as well as whoever watches the sky.
+        const to = type === UnitType.MIRV ? unit.targetTile() : undefined;
+        const size = SIZE[bomb.hit];
+        const at =
+          to !== undefined && this.ear.at(tile, { size }) === null ? to : tile;
+        const onMe =
+          this.me !== null && this.game.owner(to ?? tile) === this.me;
+        this.heard(bomb.hit, at, { least: mine || onMe ? 0.8 : 0 });
       } else this.heard("war/intercept", tile, { least: mine ? 0.5 : 0 });
       return;
     }

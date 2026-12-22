@@ -131,7 +131,7 @@ const AUDIO_DEFAULTS: Record<AudioCategory, number> = {
   // How loud one sound is against another is decided in the files
   // (scripts/sovnation/sound/registry.py), so the channels start level. Only
   // what plays all the time, or answers every click, starts lower.
-  music: 0.55,
+  music: 0.7,
   effects: 0.8,
   alerts: 0.8,
   ambience: 0.8,

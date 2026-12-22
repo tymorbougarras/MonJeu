@@ -712,14 +712,20 @@ describe("output limiter", () => {
     };
     const destination = { id: "destination" };
     const masterGain = { connect: vi.fn(), disconnect: vi.fn() };
+    const lift = {
+      gain: audioParam(),
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+    };
     const ctx = {
       currentTime: 0,
       destination,
       createDynamicsCompressor: vi.fn(() => limiter),
+      createGain: vi.fn(() => lift),
     };
     (Howler as any).ctx = ctx;
     (Howler as any).masterGain = masterGain;
-    return { limiter, masterGain, ctx, destination };
+    return { limiter, lift, masterGain, ctx, destination };
   };
 
   afterEach(() => {
@@ -728,13 +734,14 @@ describe("output limiter", () => {
   });
 
   it("sits between Howler's master gain and the speakers", () => {
-    const { limiter, masterGain, destination } = fakeGraph();
+    const { limiter, lift, masterGain, destination } = fakeGraph();
     build();
 
     // Howler wires masterGain straight to the destination; the limiter has to
     // replace that connection rather than hang off the side of it.
     expect(masterGain.disconnect).toHaveBeenCalled();
-    expect(masterGain.connect).toHaveBeenCalledWith(limiter);
+    expect(masterGain.connect).toHaveBeenCalledWith(lift);
+    expect(lift.connect).toHaveBeenCalledWith(limiter);
     expect(limiter.connect).toHaveBeenCalledWith(destination);
   });
 

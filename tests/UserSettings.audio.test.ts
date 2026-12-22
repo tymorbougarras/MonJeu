@@ -111,7 +111,7 @@ describe("legacy volume accessors", () => {
 
   it("read through to their channels, so old callers see the new defaults", () => {
     const s = new UserSettings();
-    expect(s.backgroundMusicVolume()).toBeCloseTo(0.55);
+    expect(s.backgroundMusicVolume()).toBeCloseTo(0.7);
     expect(s.soundEffectsVolume()).toBeCloseTo(0.8);
   });
 
@@ -141,7 +141,7 @@ describe("master volume default", () => {
   it("starts everyone audible, in a browser as anywhere else", () => {
     const s = new UserSettings();
     expect(s.audioVolume("master")).toBeCloseTo(0.9);
-    expect(s.audioVolume("music")).toBeCloseTo(0.55);
+    expect(s.audioVolume("music")).toBeCloseTo(0.7);
     expect(s.audioVolume("effects")).toBeCloseTo(0.8);
     expect(s.audioVolume("alerts")).toBeCloseTo(0.8);
     expect(s.audioVolume("ambience")).toBeCloseTo(0.8);
@@ -223,7 +223,7 @@ describe("resetAudio", () => {
       s.resetAudio();
       s.resetAudio();
     }).not.toThrow();
-    expect(new UserSettings().audioVolume("music")).toBeCloseTo(0.55);
+    expect(new UserSettings().audioVolume("music")).toBeCloseTo(0.7);
   });
 
   it("announces resolved values for a channel and for the blur toggles", () => {
@@ -285,7 +285,7 @@ describe("one-time audio reset", () => {
 
     expect(new UserSettings().resetAudioOnce()).toBe(true);
 
-    expect(new UserSettings().audioVolume("music")).toBeCloseTo(0.55);
+    expect(new UserSettings().audioVolume("music")).toBeCloseTo(0.7);
     expect(localStorage.getItem("settings.backgroundMusicVolume")).toBeNull();
   });
 
