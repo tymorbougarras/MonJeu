@@ -77,6 +77,10 @@ const OVER = 14;
 const HELD = 160;
 /** How fast the heat follows what happens. */
 const WARMS = 0.22;
+/** A front that nobody looks at is judged once in so many ticks, and warms by
+ *  as much as in all of them: 1 - (1 - WARMS)^4. */
+const UNSEEN_EVERY = 4;
+const WARMS_UNSEEN = 0.63;
 /** Both sides this many times denser than usual fight as hard as it gets. */
 const FULL = 3;
 /** What is left of a fight when the attacked country doesn't hit back. */
@@ -189,14 +193,15 @@ export class FrontLines {
     return heat;
   }
 
-  /** Once a tick: who fights how hard, where. */
-  tick(): void {
+  /** Once a tick: who fights how hard, where. `seen`: what is in view. */
+  tick(seen: (x: number, y: number) => boolean = () => true): void {
     this.ticks++;
     const wars = new Map<number, Stretch[]>();
     for (const [key, s] of this.stretches) {
       s.pace *= FORGETS;
       s.back *= FORGETS;
       s.still++;
+      s.hottest = false;
       const attacked = this.fought(s);
       if (s.still > (attacked ? HELD : OVER)) {
         this.stretches.delete(key);
@@ -207,7 +212,10 @@ export class FrontLines {
         this.stretches.delete(key);
         continue;
       }
-      this.judge(s);
+      if (seen(s.x, s.y)) this.judge(s, WARMS);
+      else if ((this.ticks + key) % UNSEEN_EVERY === 0) {
+        this.judge(s, WARMS_UNSEEN);
+      }
       if (s.loser === 0) continue;
       const war =
         Math.min(s.taker, s.loser) * 65536 + Math.max(s.taker, s.loser);
@@ -253,11 +261,10 @@ export class FrontLines {
     return false;
   }
 
-  private judge(s: Stretch): void {
+  private judge(s: Stretch, warms: number): void {
     const { sense } = this;
-    s.hottest = false;
     if (s.loser === 0) {
-      s.heat *= 1 - WARMS;
+      s.heat *= 1 - warms;
       s.kind = FrontKind.Advance;
       s.balance = 1;
       return;
@@ -281,7 +288,7 @@ export class FrontLines {
     want += Math.min(0.2, s.back * 0.12);
     // Holding a line that nobody pushes any more.
     if (s.still > 25) want *= 0.75;
-    s.heat += (Math.min(1, want) - s.heat) * WARMS;
+    s.heat += (Math.min(1, want) - s.heat) * warms;
 
     if (s.heat < 0.16) s.kind = FrontKind.Advance;
     else if (s.heat > 0.72 && (reply || s.back > 0.4)) {

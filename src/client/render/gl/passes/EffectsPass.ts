@@ -45,6 +45,7 @@ const ALLOWED: Record<EffectLevel, Allowance> = {
 
 /** What the effects need from the rest of the renderer. */
 export interface EffectsHost {
+  headingOf: EffectOutput["headingOf"];
   flash: EffectOutput["flash"];
   scorch: EffectOutput["scorch"];
   wreck: EffectOutput["wreck"];
@@ -81,6 +82,7 @@ export class EffectsPass {
       {
         emit: (p) => this.particles?.emit(p),
         add: (b) => this.blasts?.add(b),
+        headingOf: host.headingOf,
         flash: host.flash,
         scorch: host.scorch,
         wreck: host.wreck,

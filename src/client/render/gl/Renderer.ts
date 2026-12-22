@@ -697,6 +697,7 @@ export class GPURenderer {
       flash: (x, y, r, s, d) => this.pointLightPass.flash(x, y, r, s, d),
       scorch: (x, y, r, q, s) => this.territoryPass.scorch(x, y, r, q, s),
       wreck: (w) => this.unitPass.addWreck(w),
+      headingOf: (id) => this.unitPass.headingOf(id),
       ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
     });
     this.barPass = new BarPass(gl, header, this.settings, config);

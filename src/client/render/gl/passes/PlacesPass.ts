@@ -52,6 +52,8 @@ const RESEND = 0.15;
 const BUDGET = 2;
 const SHARE = 0.05;
 const MOST = 8;
+/** Ticks between two looks at what new rails run through. */
+const RAILS_EVERY = 5;
 /** What lies over what, on the ground: fields first, squares last. */
 const LAYERS: readonly (readonly Ground[])[] = [
   [
@@ -86,6 +88,10 @@ const SCENERY: Record<EffectLevel, Scenery> = {
   least: { spare: 0, nearer: Infinity, cars: Infinity, cables: Infinity },
 };
 
+function isSite(u: UnitState): boolean {
+  return u.isActive && STRUCTURE_TYPES.has(u.unitType);
+}
+
 export class PlacesPass {
   private readonly map: PlaceMap;
   private readonly start = performance.now();
@@ -106,6 +112,12 @@ export class PlacesPass {
   private readonly table: WebGLTexture;
   private readonly paints: WebGLTexture;
   private readonly roads: RoadLayer;
+  /** The buildings the plan knows about. */
+  private readonly sites = new Map<number, Site>();
+  private told = false;
+  /** Rows of tiles where rails changed since the plan was told. */
+  private railsFrom = Infinity;
+  private railsTo = -1;
   private atlasReady = false;
   private groundCount = 0;
   private standingCount = 0;
@@ -255,31 +267,64 @@ export class PlacesPass {
 
   /** The game's buildings as they stand at this tick. */
   update(units: ReadonlyMap<number, UnitState>, tick: number): void {
-    const sites = new Map<number, Site>();
+    const { sites } = this;
+    // Told at almost every tick late in the game; a site rarely changed.
+    let changed = !this.told;
+    this.told = true;
+    let n = 0;
     for (const u of units.values()) {
-      if (!u.isActive || !STRUCTURE_TYPES.has(u.unitType)) continue;
+      if (!isSite(u)) continue;
+      n++;
+      const was = sites.get(u.id);
+      const off = (u.disabledEnd ?? 0) > tick;
       const x = u.pos % this.mapW;
+      const y = (u.pos - x) / this.mapW;
+      if (
+        was?.level === u.level &&
+        was.owner === u.ownerID &&
+        was.rising === u.underConstruction &&
+        was.off === off &&
+        was.x === x &&
+        was.y === y
+      ) {
+        continue;
+      }
+      changed = true;
       sites.set(u.id, {
         id: u.id,
         type: u.unitType,
         level: u.level,
         x,
-        y: (u.pos - x) / this.mapW,
+        y,
         owner: u.ownerID,
         rising: u.underConstruction,
-        off: (u.disabledEnd ?? 0) > tick,
+        off,
       });
     }
-    this.map.update(sites);
+    if (n !== sites.size) {
+      changed = true;
+      for (const id of sites.keys()) {
+        const u = units.get(id);
+        if (u === undefined || !isSite(u)) sites.delete(id);
+      }
+    }
+    if (changed) this.map.update(sites);
   }
 
   tick(tick: number): void {
     this.map.tick(tick);
+    if (tick % RAILS_EVERY !== 0 || this.railsTo < this.railsFrom) return;
+    this.map.railsLaid(this.railsFrom, this.railsTo);
+    this.railsFrom = Infinity;
+    this.railsTo = -1;
   }
 
   /** Tracks were laid or taken up in these rows. */
   railsLaid(from = 0, to = this.mapH - 1): void {
-    this.map.railsLaid(from, to);
+    // A line grows for a second: looked at a few times on the way, not at
+    // each of its steps.
+    this.railsFrom = Math.min(this.railsFrom, from);
+    this.railsTo = Math.max(this.railsTo, to);
   }
 
   tileTaken(x: number, y: number): void {
