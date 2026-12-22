@@ -1,0 +1,235 @@
+import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { WorldEventKind } from "@sovnation/engine-lib/game/WorldEvents";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CheatDesk } from "../../../src/client/cheats/CheatDesk";
+import {
+  type CheatTool,
+  CheatTools,
+} from "../../../src/client/cheats/CheatTools";
+import { BuildBarChangedEvent } from "../../../src/client/hud/BuildCategories";
+import { MouseMoveEvent } from "../../../src/client/InputHandler";
+import { COAST, makePlace, type Place } from "./cheatPlace";
+
+let place: Place;
+let desk: CheatDesk;
+let tools: CheatTools;
+let map: HTMLElement;
+
+beforeEach(() => {
+  place = makePlace();
+  desk = new CheatDesk(place);
+  tools = new CheatTools(desk);
+  map = document.createElement("div");
+  map.id = "game-input-overlay";
+  document.body.append(map);
+  document.elementFromPoint = () => map;
+});
+afterEach(() => {
+  tools.dispose();
+  desk.dispose();
+});
+
+const click = (x: number, y: number) => place.ui.mapTool!.click(x, y);
+const at = (x: number, y: number) => desk.game.ref(x, y);
+const last = () => place.sent.slice(-1)[0];
+const tag = () => document.querySelector<HTMLElement>(".sov-cheat-tag");
+
+/** jsdom has no PointerEvent of its own everywhere. */
+function pointer(type: string, x: number, y: number): MouseEvent {
+  const e = new MouseEvent(type, {
+    clientX: x,
+    clientY: y,
+    button: 0,
+    bubbles: true,
+    cancelable: true,
+  });
+  Object.defineProperty(e, "pointerId", { value: 1 });
+  map.dispatchEvent(e);
+  return e;
+}
+
+describe("a tool in hand", () => {
+  it("takes the map's clicks until it is put down", () => {
+    expect(place.ui.mapTool ?? null).toBeNull();
+    tools.arm({ kind: "event", event: WorldEventKind.Earthquake });
+    expect(place.ui.mapTool).not.toBeNull();
+    place.ui.mapTool!.drop();
+    expect(tools.current).toBeNull();
+    expect(place.ui.mapTool).toBeNull();
+    expect(document.body.classList.contains("sov-cheat-aim")).toBe(false);
+  });
+
+  it("puts the game's own down, and gives way to it", () => {
+    place.ui.ghostStructure = UnitType.City;
+    tools.arm({ kind: "revive" });
+    expect(place.ui.ghostStructure).toBeNull();
+    place.ui.ghostStructure = UnitType.Port;
+    place.eventBus.emit(new BuildBarChangedEvent());
+    expect(tools.current).toBeNull();
+  });
+
+  it("does nothing outside the map", () => {
+    tools.arm({ kind: "paint", player: "me", radius: 3, whole: true });
+    click(-5, 10);
+    expect(place.sent).toEqual([]);
+  });
+});
+
+describe("setting something down", () => {
+  const warships: CheatTool = {
+    kind: "place",
+    player: "france",
+    unit: UnitType.Warship,
+    level: 1,
+    count: 4,
+  };
+
+  it("orders it for the country chosen, where the click was", () => {
+    tools.arm(warships);
+    click(50, 20);
+    expect(last()).toEqual({
+      do: "place",
+      player: "france",
+      unit: UnitType.Warship,
+      tile: at(50, 20),
+      level: 1,
+      count: 4,
+    });
+    // It stays in hand for the next one.
+    expect(tools.current).toEqual(warships);
+  });
+
+  it("says beforehand where it can't be", () => {
+    tools.arm(warships);
+    place.eventBus.emit(new MouseMoveEvent(5, 5));
+    desk.tick();
+    expect(tag()!.dataset.kind).toBe("bad");
+    // The coast is close enough: the engine takes the nearest water.
+    place.eventBus.emit(new MouseMoveEvent(COAST - 4, 5));
+    desk.tick();
+    expect(tag()!.dataset.kind).toBe("good");
+    expect(tag()!.textContent).toContain("France");
+  });
+});
+
+describe("the brush", () => {
+  const brush: CheatTool = {
+    kind: "paint",
+    player: "france",
+    radius: 3,
+    whole: false,
+  };
+
+  it("paints all along the stroke, and the map does not move", () => {
+    tools.arm(brush);
+    vi.spyOn(performance, "now").mockReturnValue(1e6);
+    const down = pointer("pointerdown", 5, 10);
+    expect(down.defaultPrevented).toBe(true);
+    vi.mocked(performance.now).mockReturnValue(1e6 + 200);
+    pointer("pointermove", 20, 10);
+    pointer("pointerup", 20, 10);
+    const tiles = place.sent.map((o) => (o.do === "paint" ? o.tile : -1));
+    expect(tiles[0]).toBe(at(5, 10));
+    expect(tiles.slice(-1)[0]).toBe(at(20, 10));
+    // No gap wider than the brush.
+    tiles.slice(1).forEach((t, i) => {
+      expect(desk.game.x(t) - desk.game.x(tiles[i])).toBeLessThanOrEqual(3);
+    });
+    vi.restoreAllMocks();
+  });
+
+  it("leaves a press alone once it is put down", () => {
+    tools.arm(brush);
+    tools.drop();
+    expect(pointer("pointerdown", 5, 10).defaultPrevented).toBe(false);
+    expect(place.sent).toEqual([]);
+  });
+
+  it("gives a whole country away in one click", () => {
+    tools.arm({ ...brush, whole: true });
+    click(5, 10);
+    expect(last()).toEqual({
+      do: "paint",
+      player: "france",
+      tile: at(5, 10),
+      radius: 3,
+      whole: true,
+    });
+  });
+});
+
+describe("changing what is there", () => {
+  it("acts on what stands nearest the click", () => {
+    tools.arm({ kind: "edit", edit: "destroy", player: null });
+    click(12, 13);
+    expect(last()).toEqual({ do: "edit", unit: 1, edit: "destroy" });
+  });
+
+  it("gives it to another country", () => {
+    tools.arm({ kind: "edit", edit: "own", player: "japan" });
+    click(50, 11);
+    expect(last()).toEqual({
+      do: "edit",
+      unit: 2,
+      edit: "own",
+      player: "japan",
+    });
+  });
+
+  it("only picks it up when inspecting", () => {
+    tools.arm({ kind: "edit", edit: "inspect", player: null });
+    click(10, 12);
+    expect(place.sent).toEqual([]);
+    expect(tools.picked()!.id()).toBe(1);
+    tools.letGo();
+    expect(tools.picked()).toBeNull();
+  });
+
+  it("says so where there is nothing", () => {
+    tools.arm({ kind: "edit", edit: "destroy", player: null });
+    click(30, 55);
+    expect(place.sent).toEqual([]);
+    expect(desk.note!.tone).toBe("bad");
+  });
+});
+
+describe("telling a nation where to strike", () => {
+  const order: CheatTool = {
+    kind: "attack",
+    player: "france",
+    attack: "attack",
+    share: 0.5,
+    count: 1,
+  };
+
+  it("sends the order, the truce lifted first", () => {
+    tools.arm(order);
+    click(5, 10);
+    expect(place.sent.map((o) => o.do)).toEqual(["rules", "attack"]);
+    expect(last()).toEqual({
+      do: "attack",
+      player: "france",
+      attack: "attack",
+      tile: at(5, 10),
+      share: 0.5,
+      count: 1,
+    });
+  });
+
+  it("shows that it can't be at home", () => {
+    tools.arm(order);
+    place.eventBus.emit(new MouseMoveEvent(30, 10));
+    desk.tick();
+    expect(tag()!.dataset.kind).toBe("bad");
+  });
+});
+
+it("picks the country clicked, once", () => {
+  const taken: string[] = [];
+  tools.arm({ kind: "pick", take: (p) => taken.push(p.id()) });
+  click(50, 10); // The sea is nobody's.
+  expect(tools.current).not.toBeNull();
+  click(30, 10);
+  expect(taken).toEqual(["france"]);
+  expect(tools.current).toBeNull();
+});

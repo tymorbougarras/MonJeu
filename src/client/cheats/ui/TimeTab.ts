@@ -8,12 +8,12 @@ import type { Journey } from "../TimeTravel";
 import { CheatTab } from "./CheatTab";
 import { action, choices, empty, group, sheet, slider } from "./parts";
 
-const PACES: readonly [ReplaySpeedMultiplier, string][] = [
-  [ReplaySpeedMultiplier.tenth, "×0,1"],
-  [ReplaySpeedMultiplier.quarter, "×0,25"],
-  [ReplaySpeedMultiplier.slow, "×0,5"],
-  [ReplaySpeedMultiplier.normal, "×1"],
-  [ReplaySpeedMultiplier.fast, "×2"],
+const PACES: readonly [ReplaySpeedMultiplier, times: number][] = [
+  [ReplaySpeedMultiplier.tenth, 0.1],
+  [ReplaySpeedMultiplier.quarter, 0.25],
+  [ReplaySpeedMultiplier.slow, 0.5],
+  [ReplaySpeedMultiplier.normal, 1],
+  [ReplaySpeedMultiplier.fast, 2],
 ];
 /** The minutes one click away. */
 const JUMPS = [10, 20, 30, 50] as const;
@@ -50,7 +50,10 @@ export class TimeTab extends CheatTab {
       html`${choices<number>(
           translateText("cheat_panel.group.pace"),
           [
-            ...PACES.map(([value, text]) => ({ value: value as number, text })),
+            ...PACES.map(([value, times]) => ({
+              value: value as number,
+              text: `×${times.toLocaleString(document.documentElement.lang || "en")}`,
+            })),
             {
               value: ReplaySpeedMultiplier.fastest as number,
               text: translateText("cheat_panel.time.fastest"),

@@ -1,101 +1,304 @@
 import { GameType } from "@sovnation/engine-api/game/GameTypes";
-import { EventBus } from "@sovnation/shared/EventBus";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import type { GameConfig } from "@sovnation/engine-api/Schemas";
+import en from "../../resources/lang/en.json";
+import fr from "../../resources/lang/fr.json";
+import type { CheatArrival } from "../../src/client/cheats/CheatRestart";
+import { cheatStore } from "../../src/client/cheats/CheatStore";
+import type { CheatConsole } from "../../src/client/cheats/ui/CheatConsole";
+import { TABS } from "../../src/client/cheats/ui/Picks";
 import { CHEAT_CODE, CheatPanel } from "../../src/client/hud/layers/CheatPanel";
-import { AttackRatioEvent } from "../../src/client/InputHandler";
-import { SendCheatIntentEvent } from "../../src/client/Transport";
+import {
+  AttackRatioEvent,
+  ReplaySpeedChangeEvent,
+} from "../../src/client/InputHandler";
+import { PauseGameIntentEvent } from "../../src/client/Transport";
+import { makePlace, type Place } from "./cheats/cheatPlace";
 
-/** SovNation's solo cheat code: typed in game, it opens the cheat panel. */
-function makePanel(gameType: GameType) {
-  const eventBus = new EventBus();
-  const applySoloCheat = vi.fn();
-  const panel = document.createElement("cheat-panel") as CheatPanel;
-  panel.eventBus = eventBus;
-  panel.game = {
-    config: () => ({ gameConfig: () => ({ gameType }), applySoloCheat }),
-  } as any;
+/** SovNation's solo test panel: its door, then the panel behind it. */
+let place: Place;
+let panel: CheatPanel;
+let cleanup: () => void;
+
+function makePanel(some: Partial<GameConfig> = {}, arrival?: CheatArrival) {
+  place = makePlace(some);
+  panel = document.createElement("cheat-panel") as CheatPanel;
+  panel.eventBus = place.eventBus;
+  panel.game = place.game;
+  panel.transformHandler = place.camera;
+  panel.uiState = place.ui;
+  panel.view = place.view;
+  const { start, clientID, autosaveID } = place;
+  panel.cheatGame = { start, clientID, autosaveID, arrival };
   document.body.appendChild(panel);
-  const cleanup = panel.init() as () => void;
-  return { panel, eventBus, applySoloCheat, cleanup };
+  cleanup = panel.init() as () => void;
 }
 
-function type(text: string): KeyboardEvent[] {
-  const events: KeyboardEvent[] = [];
-  for (const ch of text) {
-    const down = new KeyboardEvent("keydown", {
-      key: ch,
-      code: `Key${ch.toUpperCase()}`,
+/** { a: { b: "c" } } as { "a.b": "c" }, the way the game keeps its texts. */
+function flat(texts: object, under = ""): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(texts).flatMap(([key, value]) =>
+      typeof value === "string"
+        ? [[under + key, value]]
+        : Object.entries(flat(value as object, `${under}${key}.`)),
+    ),
+  );
+}
+
+function speak(texts: object, lang: string): void {
+  const translations = flat(texts);
+  const selector = document.createElement("lang-selector");
+  Object.assign(selector, {
+    translations,
+    defaultTranslations: translations,
+    currentLang: lang,
+  });
+  document.body.appendChild(selector);
+}
+
+function press(key: string, more: KeyboardEventInit = {}): KeyboardEvent {
+  const code = key.length === 1 ? `Key${key.toUpperCase()}` : key;
+  const init = { key, code, cancelable: true, bubbles: true, ...more };
+  const down = new KeyboardEvent("keydown", init);
+  window.dispatchEvent(down);
+  window.dispatchEvent(new KeyboardEvent("keyup", init));
+  return down;
+}
+const type = (text: string) => [...text].map((ch) => press(ch));
+
+/** The panel loads the first time: waits for it. */
+async function opened(): Promise<CheatConsole> {
+  const at = () => panel.querySelector<CheatConsole>("cheat-console");
+  await vi.waitFor(() => expect(at()?.isOpen).toBe(true));
+  await at()!.updateComplete;
+  return at()!;
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+  vi.spyOn(cheatStore, "markers").mockResolvedValue([]);
+});
+afterEach(() => {
+  cleanup();
+  document.body.innerHTML = "";
+  vi.restoreAllMocks();
+});
+
+describe("the door", () => {
+  test("typing the code in a solo game opens the panel", async () => {
+    makePanel();
+    type(CHEAT_CODE);
+    const el = await opened();
+    expect(el.querySelectorAll("[role=tab]")).toHaveLength(TABS.length);
+  });
+
+  test("the code does nothing in a game with friends", async () => {
+    makePanel({ gameType: GameType.Private });
+    const events = type(CHEAT_CODE);
+    expect(events.some((e) => e.defaultPrevented)).toBe(false);
+    localStorage.setItem("sov-cheat-code-known", "1");
+    expect(press("Tab").defaultPrevented).toBe(false);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(panel.childElementCount).toBe(0);
+  });
+
+  test("nothing of it is in a game until it is asked for", async () => {
+    makePanel();
+    place.next();
+    panel.tick();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(panel.childElementCount).toBe(0);
+    // Tab stays the browser's for who never typed the code.
+    expect(press("Tab").defaultPrevented).toBe(false);
+    expect(place.sent).toEqual([]);
+  });
+
+  test("from its second letter on, the code stops reaching the hotkeys", () => {
+    makePanel();
+    const events = type(CHEAT_CODE);
+    expect(events[0].defaultPrevented).toBe(false);
+    expect(events.slice(1).every((e) => e.defaultPrevented)).toBe(true);
+    // A typo starts over: nothing swallowed.
+    expect(type("tx").some((e) => e.defaultPrevented)).toBe(false);
+  });
+
+  test("what the first letter's hotkey changed is undone", () => {
+    makePanel();
+    const ratios: number[] = [];
+    place.eventBus.on(AttackRatioEvent, (e) => ratios.push(e.attackRatio));
+    type("t");
+    place.eventBus.emit(new AttackRatioEvent(-10)); // T lowers the ratio
+    type(CHEAT_CODE.slice(1));
+    expect(ratios).toEqual([-10, 10]);
+  });
+
+  test("Tab closes and opens it once the code is known", async () => {
+    makePanel();
+    type(CHEAT_CODE);
+    const el = await opened();
+    expect(press("Tab").defaultPrevented).toBe(true);
+    await vi.waitFor(() => expect(el.isOpen).toBe(false));
+    press("Tab");
+    await vi.waitFor(() => expect(el.isOpen).toBe(true));
+    // Not while writing, nor inside a sheet of the game.
+    const field = document.createElement("input");
+    document.body.append(field);
+    const e = new KeyboardEvent("keydown", {
+      key: "Tab",
+      bubbles: true,
       cancelable: true,
     });
-    window.dispatchEvent(down);
-    events.push(down);
-    window.dispatchEvent(
-      new KeyboardEvent("keyup", {
-        key: ch,
-        code: `Key${ch.toUpperCase()}`,
-        cancelable: true,
-      }),
+    field.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(false);
+  });
+
+  test("a game resumed with switches on says so", async () => {
+    makePanel({ cheats: { gold: "me", ready: "me" } });
+    await vi.waitFor(() =>
+      expect(panel.querySelector(".ct-handle b")?.textContent).toBe("2"),
     );
-  }
-  return events;
-}
+  });
 
-afterEach(() => {
-  document.body.innerHTML = "";
+  test("the end of the game takes it all away", async () => {
+    makePanel();
+    type(CHEAT_CODE);
+    await opened();
+    cleanup();
+    expect(panel.childElementCount).toBe(0);
+    expect(document.body.className).toBe("");
+    type(CHEAT_CODE);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(panel.childElementCount).toBe(0);
+  });
 });
 
-test("typing the code in a solo game opens the panel", async () => {
-  const { panel, cleanup } = makePanel(GameType.Singleplayer);
-  type(CHEAT_CODE);
-  await panel.updateComplete;
-  expect(panel.querySelectorAll("button[data-cheat]")).toHaveLength(4);
-  cleanup();
+describe("a game that goes on from another one", () => {
+  const ARRIVAL: CheatArrival = {
+    curtain: "…",
+    welcome: "Te revoilà.",
+    speed: 5,
+    paused: false,
+    camera: { x: 12, y: 30, scale: 2 },
+    tab: "time",
+    autosaveID: "auto",
+    eyes: ["submarines"],
+  };
+
+  test("puts the player back where they were", async () => {
+    makePanel({}, ARRIVAL);
+    const heard: unknown[] = [];
+    place.eventBus.on(ReplaySpeedChangeEvent, (e) =>
+      heard.push(e.replaySpeedMultiplier),
+    );
+    place.eventBus.on(PauseGameIntentEvent, (e) => heard.push(e.paused));
+    panel.tick();
+    expect(place.camera.lookAt).toHaveBeenCalledWith(12, 30, 2);
+    expect(heard).toEqual([5, false]);
+    const el = await opened();
+    expect(el.querySelector("cheat-tab-time")).not.toBeNull();
+    expect(el.querySelector(".ct-note-line")!.textContent).toContain(
+      "Te revoilà.",
+    );
+    expect(place.view.setSeeAll).toHaveBeenCalledWith(true);
+    // Once only.
+    panel.tick();
+    expect(place.camera.lookAt).toHaveBeenCalledOnce();
+  });
+
+  test("looks at the player's country when the place is new", () => {
+    makePanel({}, { ...ARRIVAL, camera: null });
+    panel.tick();
+    expect(place.camera.lookAt).toHaveBeenCalledWith(
+      ...[10, 10, expect.any(Number)],
+    );
+  });
 });
 
-test("the code does nothing in a game with friends", async () => {
-  const { panel, cleanup } = makePanel(GameType.Private);
-  type(CHEAT_CODE);
-  await panel.updateComplete;
-  expect(panel.querySelector("button[data-cheat]")).toBeNull();
-  cleanup();
-});
+describe("the panel", () => {
+  const tab = async (el: CheatConsole, name: string) => {
+    el.querySelector<HTMLElement>(`[role=tab][data-tab=${name}]`)!.click();
+    await el.updateComplete;
+    const body = el.querySelector(`cheat-tab-${name}`) as CheatConsole;
+    if (body !== null) await body.updateComplete;
+    return body;
+  };
 
-test("from its second letter on, the code stops reaching the hotkeys", () => {
-  const { cleanup } = makePanel(GameType.Singleplayer);
-  const events = type(CHEAT_CODE);
-  expect(events[0].defaultPrevented).toBe(false);
-  expect(events.slice(1).every((e) => e.defaultPrevented)).toBe(true);
-  // A typo starts over: nothing swallowed.
-  expect(type("tx").some((e) => e.defaultPrevented)).toBe(false);
-  cleanup();
-});
+  test.each([
+    ["en", en],
+    ["fr", fr],
+  ])("every tab speaks %s, without a word missing", async (lang, texts) => {
+    makePanel();
+    speak(texts, lang);
+    type(CHEAT_CODE);
+    const el = await opened();
+    for (const name of TABS) {
+      if (name !== "me") await tab(el, name);
+      // What a nation thinks comes from the engine, a moment later.
+      if (name === "nations") {
+        await vi.waitFor(() =>
+          expect(el.querySelector(".ct-mind")).not.toBeNull(),
+        );
+      }
+      const { innerHTML } = el;
+      expect(innerHTML.length).toBeGreaterThan(1500);
+      expect(innerHTML).not.toMatch(/cheat_panel\.|undefined|NaN|\{\w+\}/);
+    }
+  });
 
-test("what the first letter's hotkey changed is undone", () => {
-  const { eventBus, cleanup } = makePanel(GameType.Singleplayer);
-  const ratios: number[] = [];
-  eventBus.on(AttackRatioEvent, (e) => ratios.push(e.attackRatio));
-  type("t");
-  eventBus.emit(new AttackRatioEvent(-10)); // T lowers the attack ratio
-  type(CHEAT_CODE.slice(1));
-  expect(ratios).toEqual([-10, 10]);
-  cleanup();
-});
+  test("a switch reaches the engine, shows, and goes with one click", async () => {
+    makePanel();
+    type(CHEAT_CODE);
+    const el = await opened();
+    el.querySelector<HTMLElement>('[data-cheat="unlock"]')!.click();
+    await el.updateComplete;
+    expect(place.sent.slice(-1)[0]).toEqual({
+      do: "rules",
+      rules: { unlock: "me" },
+    });
+    expect(place.game.config().cheats()).toEqual({ unlock: "me" });
+    el.querySelector<HTMLElement>('.ct-chip[data-on="unlock"]')!.click();
+    await el.updateComplete;
+    expect(place.sent.slice(-1)[0]).toEqual({ do: "rules", rules: {} });
+    expect(el.querySelector(".ct-chip")).toBeNull();
+  });
 
-test("a cheat button applies the cheat and sends it to the engine", async () => {
-  const { panel, eventBus, applySoloCheat, cleanup } = makePanel(
-    GameType.Singleplayer,
-  );
-  const sent: string[] = [];
-  eventBus.on(SendCheatIntentEvent, (e) => sent.push(e.cheat));
-  type(CHEAT_CODE);
-  await panel.updateComplete;
-  panel.querySelector<HTMLButtonElement>('button[data-cheat="gold"]')!.click();
-  panel
-    .querySelector<HTMLButtonElement>('button[data-cheat="unlock"]')!
-    .click();
-  expect(sent).toEqual(["gold", "unlock"]);
-  expect(applySoloCheat.mock.calls.map((c) => c[0])).toEqual([
-    "gold",
-    "unlock",
-  ]);
-  cleanup();
+  test("a second click on a tab folds the window", async () => {
+    makePanel();
+    type(CHEAT_CODE);
+    const el = await opened();
+    await tab(el, "me");
+    expect(el.querySelector(".ct-window")).toBeNull();
+    await tab(el, "map");
+    expect(el.querySelector(".ct-window cheat-tab-map")).not.toBeNull();
+  });
+
+  test("hides the whole interface until a key is pressed", async () => {
+    makePanel();
+    type(CHEAT_CODE);
+    const el = await opened();
+    el.setBare(true);
+    expect(document.body.classList.contains("sov-bare")).toBe(true);
+    expect(press("x").defaultPrevented).toBe(false);
+    expect(press("Escape").defaultPrevented).toBe(true);
+    expect(document.body.classList.contains("sov-bare")).toBe(false);
+    expect(el.isOpen).toBe(true);
+  });
+
+  test("says what the engine answered", async () => {
+    makePanel();
+    type(CHEAT_CODE);
+    const el = await opened();
+    el.querySelector<HTMLElement>('[data-cheat="instant"]')!.click();
+    place.next((gu) => {
+      gu.updates[GameUpdateType.Cheat] = [
+        { type: GameUpdateType.Cheat, order: "rules", refusal: null },
+      ];
+    });
+    panel.tick();
+    await el.updateComplete;
+    expect(el.querySelector(".ct-note-line")!.getAttribute("data-tone")).toBe(
+      "good",
+    );
+  });
 });

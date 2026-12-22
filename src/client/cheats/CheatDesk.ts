@@ -29,10 +29,7 @@ import type { MapRenderer } from "../render/gl";
 import { playCue } from "../sound/CuePlayer";
 import { nationOfFlag } from "../sovnation/NationNames";
 import type { TransformHandler } from "../TransformHandler";
-import {
-  PauseGameIntentEvent,
-  SendCheatOrderEvent,
-} from "../Transport";
+import { PauseGameIntentEvent, SendCheatOrderEvent } from "../Transport";
 import type { UIState } from "../UIState";
 import {
   defaultReplaySpeedMultiplier,
