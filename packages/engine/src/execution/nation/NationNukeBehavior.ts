@@ -326,15 +326,19 @@ export class NationNukeBehavior {
       const bomb = this.cost(UnitType.AtomBomb);
       if (emp?.openSky(salvoTarget, bomb)) return;
       if (influence?.blackOut(salvoTarget, bomb)) return;
+      const atLeader = salvoTarget === leader;
+      const forLeader = (type: NukeType) =>
+        atLeader && (this.nukeFund?.keptFromBombs(type, true) ?? 0n) === 0n;
+      // No spot was worth the hydrogen bomb it could pay for: its gold opens the way
+      const instead =
+        forLeader(UnitType.HydrogenBomb) &&
+        leaderNukeTypes.includes(UnitType.HydrogenBomb);
       this.maybeDestroyEnemySam(
         salvoTarget,
         incoming,
-        // No spot was worth the hydrogen bomb it could pay for: its gold opens the way
-        salvoTarget === leader &&
-          leaderNukeTypes.includes(UnitType.HydrogenBomb)
-          ? gold
-          : budget(salvoTarget === leader)(UnitType.AtomBomb),
-        salvoTarget === leader,
+        instead ? gold : budget(atLeader)(UnitType.AtomBomb),
+        // What it sets aside for a ship or a MIRV stays whole
+        instead || forLeader(UnitType.AtomBomb),
       );
     }
   }

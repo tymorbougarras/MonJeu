@@ -19,6 +19,7 @@ import { NationEmp } from "@sovnation/engine/execution/nation/NationEmp";
 import { NationInfluence } from "@sovnation/engine/execution/nation/NationInfluence";
 import { NationNukeBehavior } from "@sovnation/engine/execution/nation/NationNukeBehavior";
 import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
+import * as NationUtils from "@sovnation/engine/execution/nation/NationUtils";
 import { NukeFund } from "@sovnation/engine/execution/nation/NationUtils";
 import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
 import { NationExecution } from "@sovnation/engine/execution/NationExecution";
@@ -430,6 +431,7 @@ describe("NationNukeBehavior - maybeDestroyEnemySam", () => {
     difficulty: Difficulty,
     sams: [number, number][],
     silos: { level: number; reloading: number }[],
+    nukeFund: NukeFund | null = null,
   ) {
     const game = await setup(
       "big_plains",
@@ -465,7 +467,7 @@ describe("NationNukeBehavior - maybeDestroyEnemySam", () => {
     const openSky = vi.spyOn(emp, "openSky");
     const spy = vi.spyOn(game, "addExecution").mockImplementation(() => {});
     for (let seed = 1; seed <= 60; seed++) {
-      nukeBehavior(game, nation, null, seed).maybeSendNuke(emp);
+      nukeBehavior(game, nation, nukeFund, seed).maybeSendNuke(emp);
     }
     const orders = spy.mock.calls.flat();
     return {
@@ -493,6 +495,34 @@ describe("NationNukeBehavior - maybeDestroyEnemySam", () => {
       expect(answer.upgrades).toBe(0);
       expect(answer.bombs.length > 0).toBe(salvo);
       expect(answer.opened).toBe(opened);
+    },
+  );
+
+  it.each([
+    ["it", 0n, true],
+    ["a ship", 2_000_000n, false],
+  ])(
+    "a salvo at the runaway leader is charged to the gold set aside for %s",
+    async (_, kept, charged) => {
+      const leads = vi
+        .spyOn(NationUtils, "runawayLeaderToNuke")
+        .mockImplementation((game) => game.player("human_id"));
+      const spendNukeFund = vi.fn();
+      const answer = await answerTo(
+        Difficulty.Hard,
+        [[150, 150]],
+        [0, 1].map(() => ({ level: 1, reloading: 0 })),
+        {
+          nukeFund: () => 2_000_000n,
+          keptFromBombs: () => kept,
+          savesForBomb: () => false,
+          spendNukeFund,
+          spend: () => {},
+        },
+      );
+      leads.mockRestore();
+      expect(answer.bombs.length).toBeGreaterThan(0);
+      expect(spendNukeFund.mock.calls.length > 0).toBe(charged);
     },
   );
 
