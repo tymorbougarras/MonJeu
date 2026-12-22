@@ -1326,8 +1326,8 @@ export class ClientGameRunner {
   // Once the game is on, the view goes to the player's country. After a tick
   // rather than on a turn: a resumed game opens paused, with no turn to come.
   private hasGoneToPlayer = false;
-  private goToMyCountryOnce(): void {
-    if (this.hasGoneToPlayer || this.gameView.inSpawnPhase()) return;
+  private goToMyCountryOnce(placed = !this.gameView.inSpawnPhase()): void {
+    if (this.hasGoneToPlayer || !placed) return;
     // The test panel puts the view back where it was (CheatPanel.arrive).
     if (this.lobby.cheatArrival?.camera) return;
     const me = this.gameView.myPlayer();
@@ -1553,7 +1553,8 @@ export class ClientGameRunner {
               return;
             }
 
-            this.eventBus.emit(new GoToPlayerEvent(myPlayer, 10));
+            // The game chose the place: no need to wait for the others.
+            this.goToMyCountryOnce(true);
           };
 
           goToPlayer();
