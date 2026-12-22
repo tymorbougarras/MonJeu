@@ -10,6 +10,7 @@ import {
   type DisplayMessageUpdate,
   GameUpdateType,
 } from "@sovnation/engine-api/game/GameUpdates";
+import { WONDERS } from "@sovnation/engine-lib/game/Wonders";
 import {
   WORLD_EVENTS,
   WorldEventKind,
@@ -320,6 +321,13 @@ const WORLD: Record<WorldEventKind, SoundEffect> = {
   [WorldEventKind.Locusts]: "world/locusts",
 };
 
+/** What each wonder greets its new owner with, by number in WONDERS. */
+const GREETINGS = WONDERS.map(
+  ({ key }) => `wonder/${key}` as Extract<SoundEffect, `wonder/${string}`>,
+);
+/** How big one is on the map, in tiles, for whom it isn't. */
+const WONDER_SIZE = 12;
+
 /** Places among the countries worth a fanfare the first time, and how often
  *  mine is looked at, in ticks. */
 const RANKS = [10, 5, 3, 1];
@@ -391,6 +399,8 @@ export class SoundEffectController implements Controller {
   /** Best rank already celebrated. */
   private rank = Infinity;
   private mostLand = 0;
+  /** By number in WONDERS: whether it pays its owner. */
+  private readonly held = new Map<number, boolean>();
   private show = 0;
 
   constructor(
@@ -433,6 +443,7 @@ export class SoundEffectController implements Controller {
     this.endOfRaid();
     this.news(updates);
     this.climb();
+    this.wonders(updates);
     this.fireworks(updates);
     this.primed = true;
     this.spawning = this.game.inSpawnPhase();
@@ -459,6 +470,31 @@ export class SoundEffectController implements Controller {
     if (step >= this.rank) return;
     this.rank = step;
     this.emit("state/great-power");
+  }
+
+  /**
+   * A wonder of the world changes hands, or greets who kept its land long
+   * enough. Mine are heard wherever I look; the others' only in view.
+   */
+  private wonders(updates: GameUpdates): void {
+    for (const u of updates[GameUpdateType.Wonder] ?? []) {
+      const was = this.held.get(u.wonder);
+      this.held.set(u.wonder, u.held);
+      // The first word on each only says where things stand.
+      const me = this.me?.smallID();
+      if (was === undefined || me === undefined) continue;
+      const mine = u.owner === me;
+      const news = { least: 0.75, always: 0.55 };
+      if (u.owner !== u.before) {
+        if (mine) this.heard("wonder/taken", u.tile, news);
+        else if (u.before === me && was) {
+          this.heard("wonder/lost", u.tile, news);
+        }
+      } else if (u.held && !was) {
+        const heard = mine ? news : { size: WONDER_SIZE };
+        this.heard(GREETINGS[u.wonder], u.tile, heard);
+      }
+    }
   }
 
   /** The music of the end is on time only if its files are there before. */

@@ -97,6 +97,23 @@ LATEST = [
 
 # (family, what ties it together, channel, [(files, name, what is heard, old one)])
 FAMILIES = [
+    ("Merveilles du monde", "Treize lieux célèbres. Chacun salue son nouveau propriétaire avec la même phrase qui monte, dite par l'instrument de son pays.", S, [
+        ("wonder/eiffel", "Tour Eiffel", "Un accordéon.", None),
+        ("wonder/colosseum", "Colisée", "Trompette et trombone.", None),
+        ("wonder/basil", "Saint-Basile", "Des cloches et un chœur grave.", None),
+        ("wonder/pyramids", "Pyramides", "Une flûte et un tambour.", None),
+        ("wonder/carthage", "Carthage", "Un luth et une petite percussion.", None),
+        ("wonder/djenne", "Djenné", "Un piano à pouces, une harpe et un djembé.", None),
+        ("wonder/taj", "Taj Mahal", "Un sitar.", None),
+        ("wonder/wall", "Grande Muraille", "Une cithare et un gong lointain.", None),
+        ("wonder/fuji", "Mont Fuji", "Une flûte de bambou et un koto.", None),
+        ("wonder/sydney", "Opéra de Sydney", "Un chœur qui s'ouvre.", None),
+        ("wonder/liberty", "Statue de la Liberté", "Des cors, et un paquebot au loin.", None),
+        ("wonder/chichen", "Chichén Itzá", "Un ocarina et du bois.", None),
+        ("wonder/christ", "Christ Rédempteur", "Une guitare, un chœur doux.", None),
+        ("wonder/taken", "Tu prends sa terre", "Le drapeau, et la phrase qui attend sa fin : il faut tenir deux minutes.", None),
+        ("wonder/lost", "Tu la perds", "La même phrase, qui redescend.", None),
+    ]),
     ("Musique", "Six morceaux dans la même tonalité, bâtis sur le même motif de trois notes. Avant, les quatre fichiers de musique étaient vides.", MU, [
         ("music/menu", "Menu", "Une harpe seule, puis violoncelle, cor et cordes : la pièce s'éclaire.", None),
         ("music/borders", "Partie calme : frontières", "Trois temps, clarinette et harpe.", None),

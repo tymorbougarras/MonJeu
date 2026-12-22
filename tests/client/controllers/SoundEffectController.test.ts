@@ -848,6 +848,29 @@ describe("SoundEffectController", () => {
       expect(rockets.length).toBeLessThan(12);
     });
 
+    it("lets a wonder greet who holds it, in the voice of its place", () => {
+      const carthage = 4;
+      const wonder = (owner: number, before: number, held: boolean) => {
+        step([], {
+          [GameUpdateType.Wonder]: [
+            { wonder: carthage, tile: 100, owner, before, since: tick, held },
+          ],
+        });
+        return drain();
+      };
+      // Where things stand when the game starts, or starts again.
+      expect(wonder(2, 2, true)).toEqual([]);
+      expect(wonder(1, 2, false)).toEqual(["wonder/taken"]);
+      expect(wonder(1, 1, true)).toEqual(["wonder/carthage"]);
+      expect(wonder(2, 1, false)).toEqual(["wonder/lost"]);
+      // Between others, only where I look.
+      expect(wonder(2, 2, true)).toEqual(["wonder/carthage"]);
+      far.add(100);
+      expect(wonder(3, 2, false)).toEqual([]);
+      expect(wonder(3, 3, true)).toEqual([]);
+      expect(wonder(1, 3, false)).toEqual(["wonder/taken"]);
+    });
+
     it("has the music of the end ready before it is needed", () => {
       const at = (me: number, other: number) => {
         desk.preloaded.length = 0;
