@@ -247,6 +247,9 @@ export class PointLightPass {
     gl.bindVertexArray(null);
   }
 
+  /** How bright a country's buildings are by night (Fortunes.ts). */
+  brightness?: (x: number, y: number, owner: number) => number;
+
   /** The units of the tick that begins. */
   updateLights(units: ReadonlyMap<number, UnitState>, tick: number): void {
     this.units = units;
@@ -280,6 +283,8 @@ export class PointLightPass {
         if (dark(unit.ownerID, x, y, town)) continue;
       }
       const course = stands ? undefined : this.moving.courseNow(unit.id);
+      const lit =
+        course === undefined ? (this.brightness?.(x, y, unit.ownerID) ?? 1) : 1;
       const off = count * FLOATS_PER_LIGHT;
       const pOff = unit.ownerID * 4;
       this.lightData[off + 0] = course?.x ?? x;
@@ -290,9 +295,11 @@ export class PointLightPass {
       this.lightData[off + 2] =
         typeIdx + Math.min(0.9, (Math.max(1, unit.level) - 1) * LEVEL_REACH);
       const own = this.paletteData;
-      this.lightData[off + 3] = cfg.r + (own[pOff] - cfg.r) * COUNTRY_SHARE;
-      this.lightData[off + 4] = cfg.g + (own[pOff + 1] - cfg.g) * COUNTRY_SHARE;
-      this.lightData[off + 5] = cfg.b + (own[pOff + 2] - cfg.b) * COUNTRY_SHARE;
+      const tint = (lamp: number, country: number) =>
+        (lamp + (country - lamp) * COUNTRY_SHARE) * lit;
+      this.lightData[off + 3] = tint(cfg.r, own[pOff]);
+      this.lightData[off + 4] = tint(cfg.g, own[pOff + 1]);
+      this.lightData[off + 5] = tint(cfg.b, own[pOff + 2]);
       count++;
     }
 

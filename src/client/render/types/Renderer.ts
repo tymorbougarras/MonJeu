@@ -280,6 +280,15 @@ export interface RegionMask {
   data: Uint8Array;
 }
 
+/** SovNation: a military bridge a click would build, from bank to bank. */
+export interface BridgePlan {
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  allowed: boolean;
+}
+
 /** A SovNation coastal battery as the map draws it (CoastalWallPass). */
 export interface CoastalBatteryVisual {
   id: number;
@@ -355,6 +364,18 @@ export interface MemorialVisual {
   y: number;
   /** Set down just now: it rises. Those of a save were always there. */
   fresh: boolean;
+}
+
+/** The ship the player asks about, with what it sank (HullMarksPass). */
+export interface FamousShip {
+  unit: number;
+  unitType: string;
+  /** Ships of war, and troop ships. */
+  sunk: number;
+  boats: number;
+  /** As the map writes it; null for one that has none yet. */
+  name: string | null;
+  mine: boolean;
 }
 
 /** A wonder of the world as the map draws it (Landmarks.ts, WonderPass). */

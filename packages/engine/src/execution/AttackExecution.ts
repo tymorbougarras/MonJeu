@@ -10,6 +10,7 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import { isMercenary } from "@sovnation/engine-api/game/Influences";
 import { renderTroops } from "@sovnation/engine-lib/Format";
 import {
   frontSegment,
@@ -61,6 +62,9 @@ export const INSTANT_CONQUEST_TILES = 100;
  * still reinforce it rather than open a new front. */
 const FRONT_MERGE_DISTANCE = 12;
 
+/** How often the troops of an attack that crosses the ice are told (2 s). */
+const CROSSING_NEWS_TICKS = 20;
+
 export class AttackExecution implements Execution {
   private active: boolean = true;
   private toConquer = new FlatBinaryHeap();
@@ -83,6 +87,8 @@ export class AttackExecution implements Execution {
   private nbuf2: TileRef[] = [0, 0, 0, 0];
   /** The last tile taken: survivors stand there when the attack ends. */
   private lastTile: TileRef | null = null;
+  /** The banks it goes over the ice between, for the screens to show. */
+  private crossing: readonly [from: TileRef, to: TileRef] | null = null;
 
   constructor(
     private startTroops: number | null = null,
@@ -93,6 +99,11 @@ export class AttackExecution implements Execution {
     private frontTile: TileRef | null = null,
     /** SovNation: what the local mass lacks comes as reinforcements. */
     private pullReinforcements: boolean = true,
+    /**
+     * An AI's attack along the whole border: where its army gathers. Its
+     * border may also touch a beach overseas, where no army walks.
+     */
+    private musterTile: TileRef | null = null,
   ) {}
 
   public targetID(): PlayerID | null {
@@ -181,7 +192,7 @@ export class AttackExecution implements Execution {
       const front =
         this.sourceTile !== null
           ? null
-          : (sharedStart ?? this.nearestOwnBorderTile());
+          : (sharedStart ?? this.musterPoint() ?? this.nearestOwnBorderTile());
       if (field !== null && front !== null) {
         const targetPlayer = this.target.isPlayer()
           ? (this.target as Player)
@@ -447,16 +458,15 @@ export class AttackExecution implements Execution {
   }
 
   /**
-   * Whether `other` fights on the same front as this attack: both along the
-   * whole border, or both single-front attacks whose fronts touch (the new
-   * front tile lies near the other attack's current front line).
-   */
-  /**
    * Whether an attack the target is making on us meets this one, so the two
    * cancel out. A landing from the sea meets nothing, and two fronts far
    * apart on the border don't meet either: each goes its own way.
+   * Mercenaries have no country behind them: whoever strikes meets them all.
    */
   private clashesWith(other: Attack): boolean {
+    if (isMercenary(this._owner.id()) || isMercenary(other.attacker().id())) {
+      return true;
+    }
     if (this.attack?.sourceTile() !== null || other.sourceTile() !== null) {
       return false;
     }
@@ -467,6 +477,11 @@ export class AttackExecution implements Execution {
     return this.sameFront(other);
   }
 
+  /**
+   * Whether `other` fights on the same front as this attack: both along the
+   * whole border, or both single-front attacks whose fronts touch (the new
+   * front tile lies near the other attack's current front line).
+   */
   private sameFront(other: Attack): boolean {
     const mine = this.attack?.frontTile() ?? null;
     const theirs = other.frontTile();
@@ -509,6 +524,17 @@ export class AttackExecution implements Execution {
     for (const t of segment) this.addNeighbors(t);
   }
 
+  /** The shared border nearest where this attack is to gather, if it was told where. */
+  private musterPoint(): TileRef | null {
+    if (this.musterTile === null) return null;
+    return nearestSharedBorderTile(
+      this.map,
+      this.ownerSmallID,
+      this.targetSmallID,
+      this.musterTile,
+    );
+  }
+
   /**
    * The own border tile next to the target nearest the target's land (for
    * an attack along the whole border): where its troops are taken from.
@@ -524,7 +550,7 @@ export class AttackExecution implements Execution {
           return t;
         }
       }
-      for (const far of this.map.crossings(t)) {
+      for (const far of this.map.frontsAcross(t)) {
         if (this.map.ownerID(far) === this.targetSmallID) return t;
       }
     }
@@ -586,6 +612,54 @@ export class AttackExecution implements Execution {
   }
 
   tick(ticks: number) {
+    this.fight();
+    if (this.crossing !== null) this.followCrossing(ticks);
+  }
+
+  /** It takes its first land beyond the ice: shown until it no longer goes
+   *  that way. */
+  private showCrossing(from: TileRef, to: TileRef): void {
+    if (this.crossing !== null) return;
+    if (this.mg.footWays()?.across(from).includes(to) !== true) return;
+    this.crossing = [from, to];
+    this.tellCrossing(true);
+  }
+
+  private followCrossing(ticks: number): void {
+    const [from, to] = this.crossing!;
+    const open =
+      this.active &&
+      this.attack!.isActive() &&
+      this.map.crossings(from).includes(to);
+    if (open && ticks % CROSSING_NEWS_TICKS !== 0) return;
+    this.tellCrossing(open);
+    if (!open) this.crossing = null;
+  }
+
+  private tellCrossing(open: boolean): void {
+    const [from, to] = this.crossing!;
+    const attack = this.attack!;
+    let broke = false;
+    if (!open) {
+      const step = this.map.y(from) === this.map.y(to) ? 1 : this.map.width();
+      const last = Math.max(from, to);
+      for (let t = Math.min(from, to) + step; t < last; t += step) {
+        broke ||= this.mg.isBrokenIce(t);
+      }
+    }
+    this.mg.addUpdate({
+      type: GameUpdateType.IceCrossing,
+      attack: attack.id(),
+      owner: this.ownerSmallID,
+      from,
+      to,
+      troops: Math.floor(attack.troops()),
+      open,
+      broke,
+    });
+  }
+
+  private fight() {
     if (this.attack === null) {
       throw new Error("Attack not initialized");
     }
@@ -670,9 +744,12 @@ export class AttackExecution implements Execution {
         }
       }
       // Over a bridge: the other bank is a neighbor for as long as it is open.
-      onBorder ||= this.map
-        .crossings(tileToConquer)
-        .some((near) => this.map.ownerID(near) === this.ownerSmallID);
+      const over = onBorder
+        ? undefined
+        : this.map
+            .frontsAcross(tileToConquer)
+            .find((near) => this.map.ownerID(near) === this.ownerSmallID);
+      onBorder ||= over !== undefined;
       if (this.map.ownerID(tileToConquer) !== this.targetSmallID || !onBorder) {
         continue;
       }
@@ -709,6 +786,7 @@ export class AttackExecution implements Execution {
         }
       }
       this._owner.conquer(tileToConquer);
+      if (over !== undefined) this.showCrossing(over, tileToConquer);
       this.lastTile = tileToConquer;
       this.handleDeadDefender();
     }
@@ -775,6 +853,7 @@ export class AttackExecution implements Execution {
               isTraitor: defender.isTraitor(),
               isDisconnectedTeammate:
                 defender.isDisconnected() && this._owner.isOnSameTeam(defender),
+              hired: isMercenary(defender.id()),
             },
       defenderHasDefensePost,
       ground: this.mg.config().groundAt(this.map, tile, this.mg.ticks()),
@@ -801,7 +880,8 @@ export class AttackExecution implements Execution {
 
     const numNeighbors = this.map.neighbors4(tile, this.nbuf);
     for (let i = 0; i < numNeighbors; i++) this.queueTile(this.nbuf[i]);
-    // A bridge from here: the attack walks over it.
+    // A bridge from here: the attack walks over it. `tile` may still be the
+    // target's, about to be taken.
     for (const far of this.map.crossings(tile)) this.queueTile(far);
   }
 
@@ -913,6 +993,8 @@ export class AttackExecution implements Execution {
       frontTile: this.frontTile,
       pullReinforcements: this.pullReinforcements,
       lastTile: this.lastTile,
+      musterTile: this.musterTile,
+      crossing: this.crossing === null ? null : [...this.crossing],
     });
   }
 
@@ -956,6 +1038,8 @@ export class AttackExecution implements Execution {
     this.frontTile = s.frontTile ?? null;
     this.pullReinforcements = s.pullReinforcements ?? true;
     this.lastTile = s.lastTile ?? null;
+    this.musterTile = s.musterTile ?? null;
+    this.crossing = s.crossing ?? null;
   }
 }
 
@@ -985,6 +1069,10 @@ const AttackExecutionStateSchema = z.object({
   // Optional: snapshots from before the living army have neither.
   pullReinforcements: z.boolean().optional(),
   lastTile: zTile().nullable().optional(),
+  // Optional: snapshots from before attacks chose where to gather have none.
+  musterTile: zTile().nullable().optional(),
+  // Optional: snapshots from before armies walked over the ice have none.
+  crossing: z.tuple([zTile(), zTile()]).nullable().optional(),
 });
 type AttackExecutionState = z.infer<typeof AttackExecutionStateSchema>;
 

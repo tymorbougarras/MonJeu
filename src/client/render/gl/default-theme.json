@@ -1,14 +1,14 @@
 {
   "teamColors": {
     "Red": "#b84a4a",
-    "Blue": "#4a6fa5",
-    "Teal": "#3a9a9e",
+    "Blue": "#6a66d4",
+    "Teal": "#9ad6b4",
     "Purple": "#8a5ab0",
     "Yellow": "#c9a447",
     "Orange": "#cf7f3e",
     "Green": "#5a9a5a",
     "Bot": "#8f8478",
-    "Humans": "#4a6fa5",
+    "Humans": "#6a66d4",
     "Nations": "#b84a4a"
   },
   "humanColors": [

@@ -122,6 +122,11 @@ Sea Wolf/Le Loup de mer
 
 const FRENCH = new Map(ANYONE);
 
+/** "tn", from the address of a player's flag; null without one. */
+export function flagCode(url: string | undefined): string | null {
+  return /flags\/([^/]+)\.svg$/.exec(url ?? "")?.[1] ?? null;
+}
+
 /** A name nobody has yet, always the same for the same ship. */
 export function shipName(
   flag: string | null,

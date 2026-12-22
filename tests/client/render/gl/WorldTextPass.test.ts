@@ -18,6 +18,7 @@ function createWorldTextPass() {
   pass.attackTroopLabels = [];
   pass.ghostCostLabel = null;
   pass.titles = [];
+  pass.shipName = null;
   pass.timeFn = () => 0;
   pass.settings = {
     ghostCost: {

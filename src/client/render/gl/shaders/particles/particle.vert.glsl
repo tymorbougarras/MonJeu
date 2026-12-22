@@ -44,7 +44,7 @@ void main() {
   vFace = 1.0;
   vCorner = 0.0;
   vec2 size = vec2(side);
-  if (aBody.w > 11.5) {
+  if (aBody.w > 12.5) {
     // A soldier: twice as tall as wide.
     size.x = max(1.0, floor(side / uPixel * 0.5 + 0.5)) * uPixel;
   } else if (aBody.w > 10.5) {

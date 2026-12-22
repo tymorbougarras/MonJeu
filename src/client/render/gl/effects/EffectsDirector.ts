@@ -68,6 +68,7 @@ import {
   type Stretch,
 } from "./FrontLines";
 import { InfluenceEffects } from "./InfluenceEffects";
+import { iceShatters, shouldersIce, WARSHIP_STEP } from "./iceBreaks";
 import {
   BEACHED,
   beachLanding,
@@ -96,6 +97,7 @@ import {
   takeOff,
   touchDown,
   type Way,
+  TICK,
 } from "./movements";
 import {
   atomBomb,
@@ -185,11 +187,19 @@ const BURNS: Readonly<Record<string, readonly [number, number]>> = {
   [UT_ATOM_BOMB]: [0.45, 1.1],
   [UT_HYDROGEN_BOMB]: [0.7, 2],
 };
+/** When a hole in the ice starts to open, and how long it takes, seconds: the
+ *  pace of the blast that makes it. */
+export function iceOpens(by: string): { quiet: number; spread: number } {
+  const [quiet, spread] = BURNS[by] ?? [0, 0.3];
+  return { quiet, spread };
+}
 /** A MIRV's shadow stays until its warheads reach the ground. */
 const MIRV_SHADOW = 3;
 const MIRV_REACH = 95;
 const TICKS_A_SECOND = 10;
 
+/** Particles a tick for whoever has a show of their own (brush). */
+const BRUSH = 60;
 /** Squares of front drawn a tick at most, the hottest first, and the
  *  particles they share. */
 const STRETCHES_PER_TICK = 40;
@@ -318,6 +328,10 @@ function within(v: EffectView, x: number, y: number, margin: number): boolean {
   );
 }
 
+/** Ticks a ship goes on pushing ice after it broke some: it is drawn a little
+ *  behind where it is. */
+const PUSHES_ON = 9;
+
 export class EffectsDirector {
   private view: EffectView = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
   /** The view of the last tick: what was in it is known. */
@@ -333,6 +347,8 @@ export class EffectsDirector {
   private raid: Raid | null = null;
   /** Bombs announced and still in the air. */
   private readonly coming = new Set<number>();
+  /** Where a ship has just broken the ice, and when. */
+  private readonly cuts = new Map<number, number>();
   private shows: Show[] = [];
   /** When and where the last planes dropped their men. */
   private drops: { tick: number; x: number; y: number }[] = [];
@@ -386,6 +402,15 @@ export class EffectsDirector {
   /** Every stretch of front, for those who show them another way. */
   get stretches(): Iterable<Stretch> {
     return this.fronts.stretches.values();
+  }
+
+  /** What to draw with at (x, y) for whoever has a show of their own there:
+   *  null out of view or from too far. A war of others gets less of it. */
+  brush(x: number, y: number, concern: Concern): Kitchen | null {
+    const near = this.nearness();
+    if (near === 0 || !this.sees(x, y)) return null;
+    const share = this.shareOf(concern);
+    return this.kitchenOf(BRUSH * this.kitchen.density * share, near);
   }
 
   private sees(x: number, y: number, margin = IN_VIEW): boolean {
@@ -583,6 +608,20 @@ export class EffectsDirector {
         d.unitType === UT_TRANSPORT_PLANE ? BEACON : (reach ?? 6) * 2.5;
       if (this.sees(x, y, wide)) this.death(d, x, y, reach, smallCatch);
     }
+  }
+
+  /** The ice was broken: by a bomb that fell on (x, y), or by the ship on
+   *  that tile. */
+  iceBroken(by: string, tile: number, reach: number): void {
+    if (by === UT_AIRCRAFT_CARRIER || by === UT_WARSHIP) {
+      this.cuts.set(tile, this.ticks);
+      return;
+    }
+    const x = (tile % this.mapW) + 0.5;
+    const y = Math.floor(tile / this.mapW) + 0.5;
+    if (!this.sees(x, y, reach)) return;
+    const { quiet, spread } = iceOpens(by);
+    iceShatters(this.kitchen, x, y, reach, quiet, spread);
   }
 
   private death(
@@ -816,6 +855,9 @@ export class EffectsDirector {
     }
     // Forget those that are gone.
     if (this.ticks % 50 === 0) {
+      for (const [tile, tick] of this.cuts) {
+        if (this.ticks - tick > PUSHES_ON) this.cuts.delete(tile);
+      }
       for (const [id, m] of this.movers) {
         if (m.tick !== this.ticks) this.movers.delete(id);
       }
@@ -1111,6 +1153,11 @@ export class EffectsDirector {
     }
     const spell = SPRAY_EVERY[type];
     if (spell !== undefined) {
+      if (this.cutsIce(u)) {
+        const slow = type === UT_WARSHIP;
+        shouldersIce(k, way, length, width, slow ? WARSHIP_STEP : TICK);
+        return;
+      }
       if ((this.ticks + u.id) % spell === 0) {
         bowSpray(k, way, length, width, type === UT_TRADE_SHIP ? 0.5 : 1);
       }
@@ -1148,6 +1195,13 @@ export class EffectsDirector {
       small ? 0.5 : big ? 1.7 : 1,
       type !== UT_MIRV_WARHEAD,
     );
+  }
+
+  /** Whether this ship has just broken ice on its way. */
+  private cutsIce(u: UnitState): boolean {
+    if (this.cuts.size === 0) return false;
+    const at = this.cuts.get(u.pos) ?? this.cuts.get(u.lastPos);
+    return at !== undefined && this.ticks - at <= PUSHES_ON;
   }
 
   private structure(u: UnitState, close: boolean): void {
@@ -1350,6 +1404,7 @@ export class EffectsDirector {
     this.built.clear();
     this.movers.clear();
     this.coming.clear();
+    this.cuts.clear();
     this.raid = null;
     this.primed = false;
     this.shows = [];

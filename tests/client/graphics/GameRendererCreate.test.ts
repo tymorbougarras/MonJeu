@@ -313,6 +313,8 @@ describe("createRenderer", () => {
     const busB = new EventBus();
     const offASpy = vi.spyOn(busA, "off");
     const offBSpy = vi.spyOn(busB, "off");
+    // My alliance requests, and the news of the story.
+    const heard = 2;
     const eventsDisposeSpy = vi.spyOn(eventsDisplay, "dispose");
     const attacksDisposeSpy = vi.spyOn(attacksDisplay, "dispose");
 
@@ -346,7 +348,7 @@ describe("createRenderer", () => {
     // Runner B takes ownership of the reused singleton elements
     eventsDisplay.eventBus = busB;
     rendererB.initialize();
-    expect(offASpy).toHaveBeenCalledTimes(1);
+    expect(offASpy).toHaveBeenCalledTimes(heard);
 
     // Stale Runner A disposal must not dispose Runner B's layers
     rendererA.dispose();
@@ -358,6 +360,6 @@ describe("createRenderer", () => {
     rendererB.dispose();
     expect(eventsDisposeSpy).toHaveBeenCalledTimes(1);
     expect(attacksDisposeSpy).toHaveBeenCalledTimes(1);
-    expect(offBSpy).toHaveBeenCalledTimes(1);
+    expect(offBSpy).toHaveBeenCalledTimes(heard);
   });
 });

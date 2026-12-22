@@ -116,6 +116,15 @@ export class SeaChart {
     return (this.closed[cell] & (ICE | COLD)) !== 0 && !this.broken.has(cell);
   }
 
+  /** Whether an army may walk there: on unbroken ice, or on a dry bed. */
+  bearsArmy(tile: TileRef): boolean {
+    if ((this.mapTerrain[tile] & LAND) !== 0) return false;
+    const cell = this.cellOf(tile);
+    const bits = this.closed[cell];
+    if ((bits & DRY) !== 0) return true;
+    return (bits & (ICE | COLD)) !== 0 && !this.broken.has(cell);
+  }
+
   /** Whether the ice on the water at `tile` is broken. */
   isBrokenIce(tile: TileRef): boolean {
     return (
@@ -231,7 +240,13 @@ export class SeaChart {
 
   private touch(changed: ReadonlySet<TileRef>): void {
     if (changed.size === 0) return;
-    this.map.touchWater();
+    const w = this.mini.width();
+    const where: TileRef[] = [];
+    for (const cell of changed) {
+      const cx = cell % w;
+      where.push(((cell - cx) / w) * 2 * this.map.width() + cx * 2);
+    }
+    this.map.touchWater(where);
     this.mini.touchWater();
   }
 

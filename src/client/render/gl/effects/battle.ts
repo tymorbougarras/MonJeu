@@ -46,7 +46,12 @@ function along(k: Kitchen, c: Clash, wide: number): [number, number] {
 }
 
 /** Rifle fire across the line: from the taker, or back from the other side. */
-function volley(k: Kitchen, c: Clash, shots: number, wide: number): void {
+export function volley(
+  k: Kitchen,
+  c: Clash,
+  shots: number,
+  wide: number,
+): void {
   const [x, y] = along(k, c, wide);
   const reply = k.random() > c.balance;
   const way = c.way + (reply ? Math.PI : 0) + between(k, -0.3, 0.3);

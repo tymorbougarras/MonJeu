@@ -26,10 +26,12 @@ import type {
   DeadUnitFx,
   EliminationFx,
   GhostPreviewData,
+  FamousShip,
   MemorialVisual,
   WonderVisual,
   InfluenceVisual,
   WorldEventVisual,
+  BridgePlan,
   RegionMask,
   CoastalBatteryVisual,
   NameEntry,
@@ -53,6 +55,7 @@ import type { AttackTroopLabel, MapTitle } from "./passes/WorldTextPass";
 import type { Zone } from "./passes/ZonePass";
 import { type GpuInfo, GPURenderer } from "./Renderer";
 import type { RenderSettings } from "./RenderSettings";
+import type { CalledSky } from "./sky/Called";
 import type { SkyInView, Strike } from "./sky/Weather";
 import { setRenderScale } from "./utils/Dpr";
 
@@ -481,6 +484,11 @@ export class MapRenderer {
     this.renderer?.setFrontHover(mask);
   }
 
+  /** SovNation: the military bridge a click would build. */
+  setBridgePlan(plan: BridgePlan | null): void {
+    this.renderer?.setBridgePlan(plan);
+  }
+
   /** SovNation: how far what is asked about reaches, and an armed order. */
   setZones(
     layer: "reach" | "aim" | "eyes" | "tool",
@@ -500,6 +508,11 @@ export class MapRenderer {
   /** SovNation: one effect of the game, on demand (the test panel's gallery). */
   playScene(name: SceneName, x: number, y: number, owner: number): void {
     this.renderer?.playScene(name, x, y, owner);
+  }
+
+  /** SovNation: weather on demand over that place (the same gallery). */
+  callSky(kind: CalledSky, x: number, y: number): void {
+    this.renderer?.callSky(kind, x, y);
   }
 
   /**
@@ -575,6 +588,11 @@ export class MapRenderer {
   /** SovNation: the name of a battle over its place, for a moment. */
   showTitle(title: MapTitle): void {
     this.renderer?.showTitle(title);
+  }
+
+  /** SovNation: the name and the marks of the ship asked about, or none. */
+  setFamousShip(ship: FamousShip | null): void {
+    this.renderer?.setFamousShip(ship);
   }
 
   /** SovNation: the wonders of the world, with who has each. */
@@ -788,6 +806,16 @@ export class MapRenderer {
   }
 
   /** The ship under the pointer: its health and its rank show. */
+  /** SovNation: a bomb or a ship broke the ice there (IceBrokenUpdate). */
+  breakIce(cells: Iterable<number>, tile: number, by: string): void {
+    this.renderer?.breakIce(cells, tile, by);
+  }
+
+  /** SovNation: all the ice that is broken now. */
+  setBrokenIce(cells: ReadonlySet<number>): void {
+    this.renderer?.setBrokenIce(cells);
+  }
+
   setPointedShip(id: number | null): void {
     this.renderer?.setPointedShip(id);
   }
