@@ -103,6 +103,7 @@ export const SIZE: Partial<Record<SoundEffect, number>> = {
   "war/strike-hit": 12,
   "war/emp-launch": 4,
   "war/emp-hit": 8,
+  "war/emp-stopped": 10,
   "war/omen-emp": 8,
   "war/omen-strike": 12,
   "war/bomb-stick": 14,
@@ -658,7 +659,11 @@ export class SoundEffectController implements Controller {
         const least = small ? (mine ? 0.5 : 0) : mine || onMe ? 0.8 : 0;
         this.heard(bomb.hit, at, { least });
         if (bomb.razes === true) this.razed = true;
-      } else this.heard("war/intercept", tile, { least: mine ? 0.5 : 0 });
+      } else {
+        const stopped =
+          type === UnitType.EmpMissile ? "war/emp-stopped" : "war/intercept";
+        this.heard(stopped, tile, { least: mine ? 0.5 : 0 });
+      }
       return;
     }
     if (this.sold.has(unit.id())) {

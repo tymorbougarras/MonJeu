@@ -1,4 +1,4 @@
-import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { TerrainType, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { AmbienceController } from "../../../src/client/controllers/AmbienceController";
 import type { Ear } from "../../../src/client/sound/Ear";
 import type { GameView } from "../../../src/client/view";
@@ -11,6 +11,12 @@ describe("AmbienceController", () => {
   /** Everything west of this is sea. */
   let coast: number;
   let nearby: object[];
+  /** 0–1 on the globe; null on the flat map. */
+  let space: number | null;
+  /** What is in view, in tiles: the middle of Europe if not said. */
+  let left: number;
+  let top: number;
+  let terrain: TerrainType;
 
   const structure = (type: UnitType, distance: number, building = false) => ({
     unit: {
@@ -38,10 +44,15 @@ describe("AmbienceController", () => {
     zoom = 12;
     coast = 0;
     nearby = [];
+    space = null;
+    left = 490;
+    top = 88;
+    terrain = TerrainType.Plains;
     const game = {
       isValidCoord: (x: number, y: number) => x >= 0 && y >= 0,
       ref: (x: number, y: number) => y * 1000 + x,
-      isWater: (t: number) => t % 1000 < coast,
+      isWater: (t: number) => t % 1000 < left + coast,
+      terrainType: () => terrain,
       nearbyUnits: () => nearby,
       ticks: () => 0,
       width: () => 1000,
@@ -49,7 +60,8 @@ describe("AmbienceController", () => {
     } as unknown as GameView;
     const ear = {
       scale: () => zoom,
-      view: () => ({ left: 0, top: 0, right: 100, bottom: 60 }),
+      space: () => space,
+      view: () => ({ left, top, right: left + 40, bottom: top + 24 }),
       at: () => ({ gain: 1, pan: 0.3 }),
     } as unknown as Ear;
     controller = new AmbienceController(game, ear);
@@ -78,9 +90,9 @@ describe("AmbienceController", () => {
   });
 
   it("hears the sea where there is sea, on its side", () => {
-    coast = 101;
+    coast = 41;
     expect(look()).toEqual({ "amb/sea": 1 });
-    coast = 50;
+    coast = 20;
     const both = look();
     expect(both["amb/sea"]).toBeGreaterThan(0.5);
     expect(both["amb/land"]).toBeGreaterThan(0.5);
@@ -91,6 +103,55 @@ describe("AmbienceController", () => {
     expect(look()).toEqual({ "amb/land": 1 });
     sun("night");
     expect(look()).toEqual({ "amb/night": 1 });
+  });
+
+  /** Tiles of a map of 1000 by 500 as wide as the Earth. */
+  const over = (lat: number, lon: number) => {
+    left = Math.round(((lon + 169.6) / 362.7) * 1000) - 20;
+    top = Math.round(((90.3 - lat) / 175.5) * 500) - 12;
+  };
+
+  it("sounds like the part of the world it looks at", () => {
+    const loudest = () =>
+      Object.entries(look()).sort((a, b) => b[1] - a[1])[0][0];
+    for (const [lat, lon, bed] of [
+      [50, 10, "amb/land"],
+      [40, 22, "amb/south"],
+      [24, 12, "amb/desert"],
+      [-2, 23, "amb/jungle"],
+      [-5, 34, "amb/savanna"],
+      [75, 100, "amb/cold"],
+    ] as const) {
+      over(lat, lon);
+      expect(loudest()).toBe(bed);
+    }
+  });
+
+  it("has only wind over the mountains, by night too", () => {
+    terrain = TerrainType.Mountain;
+    expect(look()).toEqual({ "amb/cold": 1 });
+    sun("night");
+    expect(look()).toEqual({ "amb/cold": 1 });
+  });
+
+  it("melts two countries into each other, no more", () => {
+    // From the Sahara to the forest, across the savanna.
+    over(8, 20);
+    const beds = Object.values(look());
+    expect(beds.length).toBeLessThanOrEqual(2);
+    const power = beds.reduce((sum, level) => sum + level ** 2, 0);
+    expect(power).toBeCloseTo(1);
+  });
+
+  it("leaves the wind for the hush of space", () => {
+    zoom = 1;
+    space = 0.25;
+    expect(look()).toEqual({ "amb/sky": 0.75, "amb/space": 0.25 });
+    space = 1;
+    expect(look()).toEqual({ "amb/space": 1 });
+    space = null;
+    zoom = 12;
+    expect(look()).toEqual({ "amb/land": 1 });
   });
 
   it("brings the place under the eye out of the landscape", () => {

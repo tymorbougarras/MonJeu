@@ -629,12 +629,12 @@ describe("SoundEffectController", () => {
       expect(drain()).toEqual(["war/emp-hit"]);
     });
 
-    it("is stopped like any other, and says nothing of what it did", () => {
+    it("is stopped with a sound of its own, and says nothing of what it did", () => {
       const m = appears(UnitType.EmpMissile, { owner: FOE, target: 300 });
       drain();
       m.active = false;
       step([m]);
-      expect(drain()).toEqual(["war/intercept"]);
+      expect(drain()).toEqual(["war/emp-stopped"]);
     });
 
     it("is news when it hits me out of view, and not in view", () => {

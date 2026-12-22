@@ -1,4 +1,5 @@
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
+import { Cell } from "@sovnation/engine-api/game/GameTypes";
 import type { TransformHandler } from "../TransformHandler";
 import type { GameView } from "../view";
 
@@ -40,6 +41,10 @@ const FAR_LEVEL = 0.5;
  *  heard; from that big on it is plain. */
 const UNSEEN = 3;
 const PLAIN = 24;
+/** From space even a hydrogen bomb is low thunder: its level, and how much
+ *  the void muffles it. */
+const SPACE_LEVEL = 0.6;
+const SPACE_FAR = 0.35;
 /** Tiles covered by what doesn't say. */
 const USUAL_SIZE = 6;
 /** Width of World 4000, in tiles. */
@@ -60,6 +65,9 @@ export function span(zoom: number, from: number, to: number): number {
  *
  * Only what shakes the world carries past the edge of the screen: a hydrogen
  * bomb is thunder two countries away, and nothing at all beyond an ocean.
+ *
+ * On the globe there is nothing else to hear: no ship and no town shows from
+ * space, and what falls on the far side of the Earth is silent.
  */
 export class Ear {
   constructor(
@@ -79,6 +87,11 @@ export class Ear {
     );
   }
 
+  /** How much of space is round the globe, 0–1; null on the flat map. */
+  space(): number | null {
+    return this.transform.globePose()?.space ?? null;
+  }
+
   /** The map in view, in tiles. */
   view(): { left: number; top: number; right: number; bottom: number } {
     const [from, to] = this.transform.screenBoundingRect();
@@ -91,6 +104,8 @@ export class Ear {
   }
 
   atPoint(x: number, y: number, source: Source = {}): Heard | null {
+    const globe = this.transform.globePose();
+    if (globe !== null) return this.fromSpace(x, y, globe.flat.zoom, source);
     const { size = USUAL_SIZE, least = 0, carries = 0, always = 0 } = source;
     const { left, top, right, bottom } = this.view();
     const u = ((x - left) / Math.max(1, right - left)) * 2 - 1;
@@ -114,5 +129,25 @@ export class Ear {
     // As long as some of it shows, it is here.
     if (shows > 0 || reach === 0) return { gain, pan };
     return { gain, pan, far: away };
+  }
+
+  private fromSpace(
+    x: number,
+    y: number,
+    zoom: number,
+    { size = USUAL_SIZE, carries = 0, always = 0 }: Source,
+  ): Heard | null {
+    const { width } = this.transform.boundingRect();
+    // The far side is far out of the screen.
+    const across =
+      this.transform.worldToCanvasCoordinates(new Cell(x, y)).x / width;
+    const shows = carries > 0 && across >= 0 && across <= 1;
+    const gain = Math.max(
+      always,
+      shows ? SPACE_LEVEL * span(size * zoom, UNSEEN, PLAIN) : 0,
+    );
+    if (gain < FAINT) return null;
+    const pan = shows ? (across * 2 - 1) * WIDEST : 0;
+    return always > 0 ? { gain, pan } : { gain, pan, far: SPACE_FAR };
   }
 }

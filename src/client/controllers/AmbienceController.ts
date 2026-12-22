@@ -8,6 +8,7 @@ import {
 } from "../render/gl/utils/SunPosition";
 import { setBed } from "../sound/CuePlayer";
 import { span, type Ear } from "../sound/Ear";
+import { CRICKETS, landscapes, type Landscape } from "../sound/Landscapes";
 import type { BedName } from "../sound/Sounds";
 import { GameView } from "../view";
 
@@ -47,8 +48,10 @@ const REACH = 0.9;
 /** And never from further than this, in tiles. */
 const REACH_TILES = 60;
 
-/** Points looked at across and down the screen to tell sea from land. */
+/** Points looked at across and down the screen to tell sea from land, and one
+ *  part of the world from another: the two widest of them are heard. */
 const LOOK = 7;
+const COUNTRIES = 2;
 
 /** Milliseconds between two looks. Its own clock, not the game's ticks: the
  *  camera still moves while the game is paused. */
@@ -59,8 +62,10 @@ const DUSK = 0.02;
 const DARK = -0.15;
 
 /**
- * The world under the map: wind when it is seen whole, then sea or land, then
- * the place the player leans over (sound/Beds.ts does the melting).
+ * The world under the map: a hush from space, wind when it is seen whole, then
+ * the sea and the country in view, by the part of the world it is in
+ * (sound/Landscapes.ts), then the place the player leans over (sound/Beds.ts
+ * does the melting).
  *
  * It costs a few lookups, five times a second.
  */
@@ -69,11 +74,14 @@ export class AmbienceController implements Controller {
   private clock: ReturnType<typeof setInterval> | null = null;
   /** Beds this has turned up, to turn down what is gone. */
   private up = new Set<Place>();
+  private readonly landAt: (x: number, y: number) => Landscape;
 
   constructor(
     private readonly game: GameView,
     private readonly ear: Ear,
-  ) {}
+  ) {
+    this.landAt = landscapes(game);
+  }
 
   init(): void {
     window.addEventListener("sov-day-night", this.onDayNight);
@@ -93,6 +101,13 @@ export class AmbienceController implements Controller {
 
   private look(): void {
     const want = new Map<Place, { level: number; pan: number }>();
+    const space = this.ear.space();
+    if (space !== null) {
+      want.set("amb/sky", { level: 1 - space, pan: 0 });
+      want.set("amb/space", { level: space, pan: 0 });
+      this.bring(want);
+      return;
+    }
     const zoom = this.ear.scale();
     const low = span(zoom, SKY.from, SKY.to);
     if (low < 1) want.set("amb/sky", { level: 1 - low, pan: 0 });
@@ -119,6 +134,7 @@ export class AmbienceController implements Controller {
     const { left, top, right, bottom } = this.ear.view();
     let sea = 0;
     let land = 0;
+    const lands = new Map<Landscape, number>();
     let seaSide = 0;
     for (let i = 0; i < LOOK; i++) {
       for (let j = 0; j < LOOK; j++) {
@@ -129,7 +145,11 @@ export class AmbienceController implements Controller {
         if (this.game.isWater(this.game.ref(x, y))) {
           sea++;
           seaSide += u * 2 - 1;
-        } else land++;
+        } else {
+          land++;
+          const here = this.landAt(x, y);
+          lands.set(here, (lands.get(here) ?? 0) + 1);
+        }
       }
     }
     const all = sea + land;
@@ -143,12 +163,21 @@ export class AmbienceController implements Controller {
     }
     if (land === 0) return;
     const dark = this.darkness((left + right) / 2, (top + bottom) / 2);
+    const widest = [...lands].sort((a, b) => b[1] - a[1]).slice(0, COUNTRIES);
+    const heard = widest.reduce((sum, [, n]) => sum + n, 0);
     const ground = level * Math.sqrt(land / all);
-    if (dark < 1) {
-      want.set("amb/land", { level: ground * Math.sqrt(1 - dark), pan: 0 });
+    let night = 0;
+    for (const [bed, n] of widest) {
+      const share = n / heard;
+      const asleep = dark * CRICKETS[bed];
+      night += share * asleep;
+      if (asleep < 1) {
+        const awake = ground * Math.sqrt(share * (1 - asleep));
+        want.set(bed, { level: awake, pan: 0 });
+      }
     }
-    if (dark > 0) {
-      want.set("amb/night", { level: ground * Math.sqrt(dark), pan: 0 });
+    if (night > 0) {
+      want.set("amb/night", { level: ground * Math.sqrt(night), pan: 0 });
     }
   }
 

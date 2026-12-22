@@ -61,10 +61,10 @@ export class Beds {
   /** Brings a bed to `level` (0–1, under its channel's). */
   set(name: BedName, level: number, pan = 0): void {
     if (this.disposed) return;
-    const wanted = Math.max(0, Math.min(1, level));
+    const wanted = level < SILENT ? 0 : Math.min(1, level);
     let s = this.states.get(name);
     if (s === undefined) {
-      if (wanted < SILENT) return;
+      if (wanted === 0) return;
       s = {
         level: 0,
         pan: 0,
@@ -83,7 +83,7 @@ export class Beds {
     if (
       Math.abs(wanted - s.level) < 0.004 &&
       Math.abs(pan - s.pan) < 0.02 &&
-      (s.running !== null || wanted < SILENT)
+      (s.running !== null || wanted === 0)
     ) {
       return;
     }

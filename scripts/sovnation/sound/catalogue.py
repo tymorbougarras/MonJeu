@@ -46,6 +46,11 @@ def _wheel():
 
 # What came after the first page was approved: first on it.
 LATEST = [
+    ("Nouveau : le globe et les paysages", "La carte quitte la table et devient un globe de bureau, en laiton et en papier. Et chaque partie du monde a son paysage.", E, [
+        ("globe/rise", "Monter vers le globe", "La grande feuille se courbe, ses deux bords se soudent, la boule tourne cran par cran et s'arrête sur ton pays.", None),
+        ("globe/dive", "Plonger vers un pays", "Quelques crans, la traversée des nuages, la carte se repose sur la table.", None),
+        ("globe/notch-1 globe/notch-2 globe/notch-3", "Tourner le globe à la main", "Un cran de laiton, tout petit.", None),
+    ]),
     ("Nouveau : la fin des grands navires", "Chaque son dure ce que dure la scène à l'écran, et frappe aux mêmes instants.", E, [
         ("war/carrier-lost", "Porte-avions coulé", "Quatorze secondes : le premier coup, la coque qui retombe, les soutes, la mer qui se referme sur un chœur grave, les chaudières sous l'eau.", None),
         ("war/warship-lost-1 war/warship-lost-2", "Navire de guerre coulé", "Sept secondes : l'explosion, la coque qui se couche, l'eau.", None),
@@ -200,6 +205,7 @@ FAMILIES = [
         ("war/omen-emp", "Missile IEM : l'annonce", "Un courant très fin qui monte.", None),
         ("war/emp-launch-1 war/emp-launch-2", "Départ d'un Missile IEM", "Un ressort qui lâche, un petit souffle qui s'éloigne.", None),
         ("war/emp-hit-1 war/emp-hit-2", "Missile IEM : l'impact", "Un coup sourd, la terre qui retombe, puis l'étincelle et le courant.", None),
+        ("war/emp-stopped-1 war/emp-stopped-2", "Missile IEM abattu en vol", "Un petit coup sec en l'air, et sa charge qui se perd.", None),
         ("war/omen-strike", "Missile qui arrive", "Un sifflement court.", None),
         ("war/sam-launch-1 war/sam-launch-2", "Tir antiaérien", "La fusée part.", "sam-shoot"),
         ("war/intercept-1 war/intercept-2", "Bombe interceptée", "Une bouffée sèche là-haut, du métal, le soulagement.", "sam-hit"),
@@ -248,10 +254,16 @@ FAMILIES = [
         ("world/fireworks-1 world/fireworks-2", "Feu d'artifice", "Une fête vue de loin.", None),
     ]),
     ("Lieux", "Très bas dans le jeu, quand on s'approche de la carte. Montés ici de 12 décibels pour pouvoir les juger.", AM, [
+        ("amb/space", "Depuis l'espace, autour du globe", "Plus de vent : un accord qui respire, des éclats de verre.", None),
         ("amb/sky", "Vue de très haut", "De l'air, et un accord presque muet.", None),
         ("amb/sea", "Mer", "La houle, une mouette de temps en temps.", None),
         ("amb/land", "Campagne", "Le vent, des oiseaux.", None),
-        ("amb/night", "Nuit", "Des grillons.", None),
+        ("amb/south", "Campagne du Sud", "La pierre chaude, des cigales pas trop près.", None),
+        ("amb/savanna", "Savane et steppe", "Les hautes herbes sèches, une tourterelle.", None),
+        ("amb/jungle", "Forêt tropicale", "Les insectes, des gouttes, des oiseaux qui se répondent.", None),
+        ("amb/desert", "Désert", "Le vent et le sable qu'il porte.", None),
+        ("amb/cold", "Neige et montagne", "Un vent coupant qui siffle au loin.", None),
+        ("amb/night", "Nuit", "Des grillons, sauf dans la neige.", None),
         ("amb/city", "Ville", "La rumeur, des voitures, des voix sans mots.", "city"),
         ("amb/factory", "Usine", "Une machine qui bat.", "factory"),
         ("amb/port", "Port", "Clapotis, amarres, une cloche.", None),

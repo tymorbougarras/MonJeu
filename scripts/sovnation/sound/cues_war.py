@@ -261,6 +261,19 @@ def emp_hit(rng, i):
     return reverb(x, "field", 0.15)
 
 
+@cue("emp-stopped", -21.5, F, variants=2)
+def emp_stopped(rng, i):
+    """Caught in the air: a small dry bang, and its charge spills out for
+    nothing."""
+    d = 1.3
+    p = 1 + 0.06 * i
+    arc = crackle(0.75, rng, 130, 900, 4200, ([0, 0.2, 0.75], [1, 0.4, 0.02]), (0.003, 0.014))
+    f = ramp([(0, 330 * p), (0.6, 140)], 0.6, True)
+    hum = harmonics(f, [1, 0.7, 0.5, 0.3, 0.2], 0.6) * (0.7 + 0.3 * np.sin(2 * np.pi * 31 * T(0.6))) * perc(0.6, 0.01, 0.55)
+    x = bal(d, (blast(rng, 0.8, 0.08, 0.35, 104 * p, 420, 0.5), 0, 1.0), (norm(arc), 0.06, 0.34), (lp(norm(hum), 1500), 0.05, 0.4), (glass(1244.5 * p, rng, 0.7, 0.35, 0.2), 0.06, 0.1))
+    return reverb(wide(x, rng, 0.5), "field", 0.16)
+
+
 # --------------------------------------------------------------- the sea
 
 
