@@ -87,8 +87,16 @@ export class MapTab extends CheatTab {
     `;
   }
 
-  /** The other tool comes to hand at once, if one was in it. */
+  /**
+   * The other tool comes to hand at once, if one was in it. "Edit" always
+   * starts by looking: its card asks for a click on the map, which would be
+   * an attack with an empty hand and a loss with the last tool used.
+   */
   private goWay(way: MapWay): void {
+    if (way === "edit") {
+      this.choose({ way, edit: "inspect" }, true);
+      return;
+    }
     this.pick({ way });
     if (this.tools.current === null) return;
     if (way === "fill") this.tools.drop();
@@ -312,7 +320,13 @@ export class MapTab extends CheatTab {
       ${group(
         translateText("cheat_panel.group.picked"),
         unit === null
-          ? empty(translateText("cheat_panel.nothing_picked"))
+          ? empty(
+              translateText(
+                armed
+                  ? "cheat_panel.nothing_picked"
+                  : "cheat_panel.pick_a_tool",
+              ),
+            )
           : this.unitCard(unit),
       )}
     `;

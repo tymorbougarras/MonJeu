@@ -612,6 +612,7 @@
       "war": "Guerre",
       "war_done": "{a} et {b} sont en guerre."
     },
+    "pick_a_tool": "Choisissez ci-dessus ce que fait le clic, puis cliquez sur la carte.",
     "pick_on_map": "Le montrer sur la carte",
     "place_unit": "Poser : {unit}",
     "play_as": "Prendre la place d'un autre pays",

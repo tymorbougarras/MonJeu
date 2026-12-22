@@ -700,6 +700,7 @@
       "war": "War",
       "war_done": "{a} and {b} are at war."
     },
+    "pick_a_tool": "Choose above what a click does, then click on the map.",
     "pick_on_map": "Pick it on the map",
     "place_unit": "Place: {unit}",
     "play_as": "Take another country's place",

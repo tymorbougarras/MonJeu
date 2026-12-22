@@ -273,6 +273,34 @@ describe("the panel", () => {
     expect(el.querySelector(".ct-window cheat-tab-map")).not.toBeNull();
   });
 
+  test('"edit" starts by looking, whatever was done there before', async () => {
+    makePanel();
+    speak(en, "en");
+    type(CHEAT_CODE);
+    const el = await opened();
+    const map = await tab(el, "map");
+    const press = async (selector: string) => {
+      map.querySelector<HTMLElement>(selector)!.click();
+      await map.updateComplete;
+    };
+    const edit = "[role=radio]:nth-child(3)";
+    const armed = () =>
+      map.querySelector<HTMLElement>("[data-tile][aria-pressed=true]")?.dataset
+        .tile;
+    const card = () => map.querySelector(".ct-empty")!.textContent;
+    await press(edit);
+    expect(armed()).toBe("inspect");
+    expect(card()).toContain(en.cheat_panel.nothing_picked);
+    await press("[data-tile=destroy]");
+    await press("[data-tile=destroy]");
+    expect(armed()).toBeUndefined();
+    // Nothing in hand: a click on the map would be the game's own.
+    expect(card()).toContain(en.cheat_panel.pick_a_tool);
+    await press("[role=radio]:nth-child(1)");
+    await press(edit);
+    expect(armed()).toBe("inspect");
+  });
+
   test("hides the whole interface until a key is pressed", async () => {
     makePanel();
     type(CHEAT_CODE);
