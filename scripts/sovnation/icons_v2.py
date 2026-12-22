@@ -112,6 +112,33 @@ def parachute(cx, top, w):
     )
 
 
+def rocket(cx, top, h, w, fin):
+    """A slim missile pointing up: pointed nose and two swept fins."""
+    b = top + h
+    side = w / 2
+    fins = "".join(
+        poly(
+            [
+                (cx + k * (side - 0.5), b - 14),
+                (cx + k * (side + fin), b - 5),
+                (cx + k * (side + fin), b + 1),
+                (cx + k * (side - 0.5), b - 4),
+            ]
+        )
+        for k in (-1, 1)
+    )
+    return (
+        path(
+            f"M{cx} {top} C{cx + w * 0.55:.1f} {top + w * 0.7:.1f} "
+            f"{cx + side} {top + w * 1.3:.1f} {cx + side} {top + w * 1.5} "
+            f"V{b - 3} H{cx - side} V{top + w * 1.5} "
+            f"C{cx - side} {top + w * 1.3:.1f} {cx - w * 0.55:.1f} {top + w * 0.7:.1f} "
+            f"{cx} {top} Z"
+        )
+        + fins
+    )
+
+
 def missile(cx, top, h, w, fill=W):
     """A missile pointing up: nose, body and two fins."""
     return (
@@ -257,6 +284,13 @@ ICONS: dict[str, str] = {
         + rr(22.8, 26, 2.4, 14, 1, K)
     ),
     # ---- nuclear -------------------------------------------------------------
+    # A slim missile and the lightning it carries.
+    "emp-missile": (
+        rocket(13, 3, 42, 12, 6)
+        + poly([
+            (42.3, 4), (27, 26), (37.2, 26), (32.1, 44.8), (47.6, 19.3), (40.6, 19.3), (47.4, 4),
+        ])
+    ),
     "missile-silo": (
         missile(24, 2, 30, 8)
         + rr(5, 33, 38, 12, 3) + rr(18, 33, 12, 5, 1, K)

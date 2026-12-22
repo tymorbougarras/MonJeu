@@ -4,6 +4,7 @@ import {
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { renderTroops } from "@sovnation/engine-lib/Format";
 import {
   EMP_ARC_SHARE,
   EMP_CITY_FACTOR,
@@ -223,11 +224,14 @@ export class EmpMissileExecution implements Execution {
 
   private report(target: Unit, victim: Player): void {
     const { mg, player } = this;
-    const params = { unit: target.type(), seconds: EMP_OFF_TICKS / 10 };
+    const params = {
+      unit: `unit_type.${target.type().toLowerCase().replace(/ /g, "_")}`,
+      seconds: EMP_OFF_TICKS / 10,
+    };
     if (player.type() === PlayerType.Human) {
       mg.displayMessage(
         "events_display.emp_missile_landed",
-        MessageType.UNIT_DESTROYED,
+        MessageType.CAPTURED_ENEMY_UNIT,
         player.id(),
         undefined,
         { ...params, name: victim.displayName() },
@@ -244,7 +248,11 @@ export class EmpMissileExecution implements Execution {
         MessageType.UNIT_DESTROYED,
         victim.id(),
         undefined,
-        { ...params, name: player.displayName(), troops: this.stranded },
+        {
+          ...params,
+          name: player.displayName(),
+          troops: renderTroops(this.stranded),
+        },
         undefined,
         player.id(),
         target.tile(),

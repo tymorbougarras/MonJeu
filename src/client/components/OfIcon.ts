@@ -100,6 +100,7 @@ export const OF_ICONS = {
   "sam-launcher": { file: "sov/sam-launcher.svg" },
   warship: { file: "sov/warship.svg" },
   boat: { file: "sov/boat.svg" },
+  "emp-missile": { file: "sov/emp-missile.svg" },
   "atom-bomb": { file: "sov/atom-bomb.svg" },
   "hydrogen-bomb": { file: "sov/hydrogen-bomb.svg" },
   mirv: { file: "sov/mirv.svg" },

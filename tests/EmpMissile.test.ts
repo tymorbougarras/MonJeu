@@ -192,7 +192,7 @@ describe("what it does", () => {
     const [missile] = inFlight();
     const path = missile.trajectory();
     expect(path[0]).toBe(base.tile());
-    expect(path.at(-1)).toBe(far.tile());
+    expect(path[path.length - 1]).toBe(far.tile());
     expect(path.length).toBeLessThan(60);
     expect(Math.min(...path.map((t) => game.y(t)))).toBeGreaterThan(80);
     land();
