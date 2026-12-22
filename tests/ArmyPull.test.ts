@@ -117,8 +117,9 @@ describe("key G: absorption", () => {
     const half = carried(held()) / field.field(me).total();
     expect(half).toBeGreaterThan(0.48);
     expect(half).toBeLessThan(0.54);
-    // They do come: most of them already stand around the cursor.
-    expect(near(70, 70, 2)).toBeGreaterThan(total * 0.35);
+    // They do come: most of them already stand around the cursor, the last
+    // ones called are on their way.
+    expect(near(70, 70, 2)).toBeGreaterThan(total * 0.3);
     // Below a full charge the borders keep a thin guard.
     run(35);
     const f = field.field(me);
@@ -129,6 +130,25 @@ describe("key G: absorption", () => {
     run(60);
     expect(carried(held())).toBeGreaterThan(f.total() * 0.97);
     expect(f.total()).toBeCloseTo(me.troops(), 0);
+  });
+
+  test("they march: a walk one can watch, and no crawl", () => {
+    const f = field.field(me);
+    const total = f.total();
+    f.orders = [];
+    f.rest.clear();
+    f.rest.set(cellAt(30, 30), total);
+    order(30, 30, "grab");
+    run(50);
+    order(110, 110, "aim");
+    // 80 tiles away: on the road after a second and a half, there in four.
+    run(15);
+    const share = carried(held());
+    const home = f.total() - share;
+    expect(near(30, 30, 2)).toBeLessThan(home + share * 0.05);
+    expect(near(110, 110, 2)).toBeLessThan(share * 0.05);
+    run(25);
+    expect(near(110, 110, 3)).toBeGreaterThan(share * 0.95);
   });
 
   test("the troops nearest the cursor answer first", () => {

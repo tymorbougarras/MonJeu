@@ -79,8 +79,8 @@ export const GUARD_KEEP = 0.1;
  * faster, so the tail catches up and the whole lands as one, slowing down as
  * it arrives.
  */
-export const ABSORB_PACE = 0.26;
-export const DROP_PACE = 0.4;
+export const ABSORB_PACE = 0.14;
+export const DROP_PACE = 0.17;
 /** The absorbed army covers the ground this many times denser than average. */
 export const POOL_DENSITY = 3;
 /** How far, each tick, the troops under the cursor even out. */
@@ -90,7 +90,7 @@ export const STRIKE_GATHERED = 0.85;
 /** Cells on each side of the front the attackers gather on. */
 const STRIKE_HALF_WIDTH = 2;
 /** After this long (ticks) a drop ends with whoever has arrived. */
-export const DROP_PATIENCE = 200;
+export const DROP_PATIENCE = 400;
 
 export function chargeShare(ticks: number): number {
   const s = ticks / TICKS_PER_SECOND;
@@ -679,9 +679,9 @@ export class ArmyPull {
   }
 
   /**
-   * Where the troops on the move head, for the client's running pixels:
-   * [cell, dx, dy, density] each, dx and dy in hundredths of the longer
-   * side, density 64 for the country's average.
+   * Where the troops on the move head, for the companies the client draws:
+   * [cell, dx, dy, density] each, (dx, dy) as long as they walk fast
+   * (thousandths of a cell a tick), density 64 for the country's average.
    */
   flowOf(p: Player, f: PlayerField): number[] {
     const af = this.af;
@@ -690,6 +690,7 @@ export class ArmyPull {
     for (const o of f.orders) {
       if (o.pull === null) continue;
       const aim = af.cellOf(o.pull.front >= 0 ? o.pull.front : o.target);
+      const pace = o.pull.phase === PullPhase.Absorb ? ABSORB_PACE : DROP_PACE;
       for (const [c, n] of o.next) {
         const land = f.land.get(c);
         const m = o.carried.get(c) ?? 0;
@@ -702,11 +703,14 @@ export class ArmyPull {
           dx = af.cellX(n) - af.cellX(c);
           dy = af.cellY(n) - af.cellY(c);
         }
+        // A step to a neighbour takes as long in a slant, so the longer
+        // side is what counts.
+        const v = 1000 * pace * Math.sqrt(Math.max(1, o.dist?.get(c) ?? 1));
         const long = Math.max(1, Math.abs(dx), Math.abs(dy));
         out.push(
           c,
-          Math.round((dx * 100) / long),
-          Math.round((dy * 100) / long),
+          Math.round((dx * v) / long),
+          Math.round((dy * v) / long),
           Math.min(255, Math.round((64 * m) / land / Math.max(1e-9, average))),
         );
       }

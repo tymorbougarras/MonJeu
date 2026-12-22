@@ -481,8 +481,9 @@ export interface ArmyPullUpdate {
   cells: number[];
   values: number[];
   /**
-   * Where the troops on the move head: [cell, dx, dy, density] each (dx, dy
-   * in hundredths of the longer side, density 64 for the country's average).
+   * Where the troops on the move head: [cell, dx, dy, density] each ((dx,
+   * dy) their way in a tick on plains, in thousandths of a cell; density 64
+   * for the country's average).
    */
   flow: number[];
   /** The army G holds now; null once let go (or lost). */

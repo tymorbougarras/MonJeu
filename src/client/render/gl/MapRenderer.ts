@@ -551,7 +551,7 @@ export class MapRenderer {
   }
 
   /** SovNation key G: a tick of the troops it moves (ArmyPullUpdate). */
-  applyArmyPull(u: ArmyPullUpdate): void {
+  applyArmyPull(u: ArmyPullUpdate, ownerAt: (tile: number) => number): void {
     const army = this.army();
     const now = performance.now();
     army.applyPull(u.tick, u.owner, u.cells, u.values, u.flow, u.done, now);
@@ -559,7 +559,13 @@ export class MapRenderer {
     if (u.owner === this.armyFocus.mine) {
       const h = u.held;
       const t = h?.at ?? 0;
-      army.setPool((t % w) + 0.5, Math.floor(t / w) + 0.5, h?.wide ?? 0);
+      army.setPool(
+        (t % w) + 0.5,
+        Math.floor(t / w) + 0.5,
+        h?.wide ?? 0,
+        h === null ? null : h.troops / Math.max(1, h.total),
+        (x, y) => this.ownedBy(u.owner, x, y, ownerAt),
+      );
     }
     for (let i = 0; i + 1 < u.landed.length; i += 2) {
       const t = u.landed[i];
@@ -570,6 +576,17 @@ export class MapRenderer {
         now,
       );
     }
+  }
+
+  private ownedBy(
+    owner: number,
+    x: number,
+    y: number,
+    ownerAt: (tile: number) => number,
+  ): boolean {
+    const w = this.header.mapWidth;
+    if (x < 0 || y < 0 || x >= w || y >= this.header.mapHeight) return false;
+    return ownerAt(Math.floor(y) * w + Math.floor(x)) === owner;
   }
 
   private army(): ArmyTintState {

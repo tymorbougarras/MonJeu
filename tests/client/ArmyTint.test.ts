@@ -92,28 +92,31 @@ describe("ArmyTintState", () => {
       expect(s.takeDirty()).toBeNull();
     });
 
-    test("the current swells, then dies down once nobody runs", () => {
+    test("companies walk where the troops do, and leave once nobody does", () => {
       const s = new ArmyTintState(64, 64, 8);
       s.setFocus(3, false, 0);
       s.onTick(5, 500);
-      pull(s, 5, [], [], [9, 100, 0, 64]);
-      const strength = () => s.flowTexels()[9 * 4 + 2];
-      const first = strength();
-      expect(first).toBeGreaterThan(0);
-      expect(s.flowTexels()[9 * 4]).toBe(255);
-      s.onTick(6, 600);
-      pull(s, 6, [], [], [9, 100, 0, 64]);
-      expect(strength()).toBeGreaterThan(first);
-      expect(s.flowing()).toBe(true);
-      for (let t = 7; t < 25; t++) s.onTick(t, t * 100);
-      expect(strength()).toBe(0);
-      expect(s.flowing()).toBe(false);
+      pull(s, 5, [], [], [9, 300, 0, 64]);
+      expect(s.marching()).toBe(true);
+      s.walk(500, 4, 1);
+      for (let t = 6; t < 12; t++) {
+        s.onTick(t, t * 100);
+        pull(s, t, [], [], [9, 300, 0, 64]);
+        s.walk(t * 100, 4, 1);
+      }
+      expect(s.march.count).toBeGreaterThan(0);
+      for (let t = 12; t < 60; t++) {
+        s.onTick(t, t * 100);
+        s.walk(t * 100, 4, 1);
+      }
+      expect(s.march.count).toBe(0);
+      expect(s.marching()).toBe(false);
     });
 
     test("the pool opens under the cursor, follows it, and closes", () => {
       const s = new ArmyTintState(64, 64, 8);
       s.setPool(20, 20, 10);
-      expect(s.flowing()).toBe(true);
+      expect(s.marching()).toBe(true);
       s.pool(1000);
       let [x, y, r, strength] = s.pool(1100);
       expect([x, y]).toEqual([20, 20]);
@@ -126,10 +129,10 @@ describe("ArmyTintState", () => {
       s.setPool(0, 0, 0);
       for (let t = 1200; t < 2200; t += 50) [x, y, r, strength] = s.pool(t);
       expect(strength).toBe(0);
-      expect(s.flowing()).toBe(false);
+      expect(s.marching()).toBe(false);
     });
 
-    test("a landing sends out one ring, that fades", () => {
+    test("a landing raises one ring of dust, that fades", () => {
       const s = new ArmyTintState(64, 64, 8);
       s.addImpact(30, 30, 5000, 1000);
       const [x, y, r, light] = s.rings(1100, 0);
