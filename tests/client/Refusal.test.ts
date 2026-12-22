@@ -13,7 +13,7 @@ import { planAirlift } from "../../src/client/hud/Refusal";
 import type { GameView, PlayerView } from "../../src/client/view";
 import { setup } from "../util/Setup";
 
-/** The real engine objects satisfy every read planAirlift makes. */
+/** The real engine objects, with the one read of the client's own view. */
 describe("planAirlift", () => {
   let game: Game;
   let me: Player;
@@ -21,7 +21,10 @@ describe("planAirlift", () => {
   const plan = (x: number, y: number, troops: number) =>
     planAirlift(
       game as unknown as GameView,
-      me as unknown as PlayerView,
+      Object.assign(me, {
+        peaceUntil: (other: PlayerView) =>
+          game.wars().peaceUntil(me, other as unknown as Player),
+      }) as unknown as PlayerView,
       game.ref(x, y),
       troops,
     );
@@ -68,6 +71,15 @@ describe("planAirlift", () => {
     vi.spyOn(me, "isFriendly").mockImplementation((p) => p === them);
     expect(plan(110, 20, 50_000)).toEqual({ key: "ally" });
     expect(airport.isActive()).toBe(true);
+  });
+
+  test("it refuses the land of a country at peace, and says for how long", () => {
+    me.buildUnit(UnitType.Airport, game.ref(20, 20), {});
+    game.wars().sign(me, them, game.ticks(), game.ticks() + 1230);
+    expect(plan(110, 20, 50_000)).toEqual({
+      key: "at_peace",
+      params: { time: "2:03" },
+    });
   });
 
   test("it refuses a country's land during the truce, not free land", () => {

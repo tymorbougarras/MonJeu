@@ -113,6 +113,7 @@ describe("Why an order was refused", () => {
       units: () => [],
       isFriendly: () => false,
       isPlayer: () => true,
+      peaceUntil: () => 0,
       continents: () => ALL_CONTINENTS,
       ...over,
     }) as unknown as PlayerView;
