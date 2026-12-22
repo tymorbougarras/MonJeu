@@ -472,6 +472,13 @@ export class NationNukeBehavior {
 
   private waitsForHydrogenBomb(budget: Gold): boolean {
     const config = this.game.config();
+    // Set aside for a ship or a MIRV, most of its income pays for no bomb: it would wait for ever
+    const elsewhere = [true, false].every(
+      (atLeader) =>
+        (this.nukeFund?.keptFromBombs(UnitType.HydrogenBomb, atLeader) ?? 0n) >
+        0n,
+    );
+    if (elsewhere) return false;
     if (
       config.gameConfig().gameMode === GameMode.Team ||
       config.isUnitDisabled(UnitType.HydrogenBomb) ||

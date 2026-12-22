@@ -513,6 +513,26 @@ describe("Nation nuke saving", () => {
     expect(types(UnitType.AtomBomb)).toEqual([UnitType.AtomBomb]);
   });
 
+  it("rich, it waits for a hydrogen bomb only when its gold goes to one", async () => {
+    // 3M left of the 40M earned in the first minute
+    const { game, nation, nukeBehavior } = await setupFront(Difficulty.Hard);
+    vi.spyOn(game, "ticks").mockReturnValue(1200);
+    nation.removeGold(nation.gold() - 3_000_000n);
+    const savings = new NationSavings(new PseudoRandom(1), game, nation);
+    nukeBehavior["nukeFund"] = savings;
+    const types = (goalType: UnitType | null, fund: bigint) => {
+      savings.restore({ goalType, goalSince: 0, fund, earned: null });
+      return nukeBehavior["nukeTypesToTry"](
+        (type) => nation.gold() - savings.keptFromBombs(type),
+      );
+    };
+    expect(types(UnitType.HydrogenBomb, 1_000_000n)).toEqual([]);
+    expect(types(null, 0n)).toEqual([]);
+    expect(types(UnitType.AircraftCarrier, 1_000_000n)).toEqual([
+      UnitType.AtomBomb,
+    ]);
+  });
+
   it("Hard: a launch raises the next atom bomb's price even with a MIRV out of reach", async () => {
     // 1.5M earned is 3M a minute, which takes over 5 minutes to make 21M
     const { game, human, nukeBehavior } = await setupFront(Difficulty.Hard, {
