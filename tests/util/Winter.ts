@@ -66,6 +66,7 @@ async function loadEarth() {
 export async function setupSeasons(
   humans: PlayerInfo[],
   minute = SUMMER,
+  difficulty = Difficulty.Medium,
 ): Promise<Game> {
   console.debug = () => {};
   const { gameMap, miniGameMap } = await loadEarth();
@@ -75,7 +76,7 @@ export async function setupSeasons(
       gameMapSize: GameMapSize.Compact,
       gameMode: GameMode.FFA,
       gameType: GameType.Singleplayer,
-      difficulty: Difficulty.Medium,
+      difficulty,
       nations: "disabled",
       donateGold: false,
       donateTroops: false,
