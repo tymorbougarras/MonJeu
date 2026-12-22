@@ -51,6 +51,8 @@ export const OF_ICONS = {
   shield: { ui: "shield" },
   nation: { ui: "nation" },
   tribe: { ui: "tribe" },
+  trash: { ui: "trash" },
+  upgrade: { ui: "upgrade" },
   swap: { ui: "swap" },
   sword: { ui: "sword" },
   explosion: { ui: "fire" },

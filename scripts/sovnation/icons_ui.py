@@ -84,7 +84,9 @@ ICONS = {
     "team": "users",
     "trade-ship": "boat",
     "traitor": "heart-break",
+    "trash": "trash",
     "tribe": "tent",
+    "upgrade": "arrow-fat-lines-up",
     "warning": "warning",
 }
 

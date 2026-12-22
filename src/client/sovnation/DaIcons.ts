@@ -86,7 +86,9 @@ export const UI_ICONS = [
   "trade",
   "trade-ship",
   "traitor",
+  "trash",
   "tribe",
+  "upgrade",
   "warning",
 ] as const;
 
