@@ -132,7 +132,10 @@ describe("why no EMP missile leaves", () => {
       buildRefusal(
         game as unknown as GameView,
         {
-          units: () => [{ ...seen, secondsOff: () => secondsOff }],
+          units: (type: UnitType) =>
+            type === UnitType.MissileSilo
+              ? [{ ...seen, secondsOff: () => secondsOff }]
+              : [],
         } as unknown as PlayerView,
         unit,
         tile,

@@ -4252,6 +4252,7 @@
   },
   "refusal": {
     "truce": "Trêve : aucun pays attaquable avant {time}. Prenez les terres libres.",
+    "locked": "{unit} : à partir de {time} de jeu.",
     "gold": "Or insuffisant : il manque {missing}.",
     "no_silo": "Construisez d'abord un silo à missiles.",
     "silo_reload": "Le silo recharge : prêt dans {seconds} s.",

@@ -13,6 +13,7 @@ import {
   isAirBase,
   nearestAirBaseOf,
 } from "@sovnation/engine-lib/game/Airlift";
+import { ENDGAME_UNITS } from "@sovnation/engine-lib/game/Balance";
 import { BRIDGE_SPAN } from "@sovnation/engine-lib/game/BridgeRules";
 import { isFarmland } from "@sovnation/engine-lib/game/Climate";
 import { canLandOn } from "@sovnation/engine-lib/game/Continents";
@@ -89,6 +90,21 @@ export function peaceRefusal(
   return left > 0
     ? { key: "at_peace", params: { time: renderClock(left) } }
     : null;
+}
+
+/** A `type` that opens later in the game, and when. */
+export function lockedRefusal(
+  game: GameView,
+  me: PlayerView,
+  type: UnitType,
+): Refusal | null {
+  if (!ENDGAME_UNITS.has(type)) return null;
+  const opens = game.config().endgameOpensAtSeconds(me, type);
+  if (game.elapsedGameSeconds() >= opens) return null;
+  return {
+    key: "locked",
+    params: { unit: unitTypeName(type), time: renderClock(opens) },
+  };
 }
 
 /** Seconds until one of my silos can fire again, or null with none built. */
@@ -189,6 +205,8 @@ export function buildRefusal(
 ): Refusal {
   const type = unit.type;
   // Its own reason first: more gold would not help.
+  const locked = lockedRefusal(game, me, type);
+  if (locked !== null) return locked;
   if (type === UnitType.EmpMissile && unit.emp?.block !== null) {
     return truceRefusal(game) ?? empRefusal(game, me, unit);
   }

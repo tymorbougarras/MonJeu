@@ -4029,6 +4029,7 @@
     "fleet_on_land": "Ships stay at sea: click on the water.",
     "gold": "Not enough gold: {missing} short.",
     "impassable": "Nobody can cross this land.",
+    "locked": "{unit}: from {time} of play.",
     "mirv_target": "Aim at a country's land.",
     "needs_carrier": "Another continent, across an ocean: bring an aircraft carrier near that coast first.",
     "needs_carrier_none": "Another continent, across an ocean: only an aircraft carrier can take you there.",

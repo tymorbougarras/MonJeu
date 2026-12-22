@@ -130,6 +130,7 @@ describe("Why an order was refused", () => {
         spawnImmunityDuration: () => 900,
         SiloCooldown: () => 300,
         nukeMagnitudes: () => ({ inner: 20, outer: 36 }),
+        endgameOpensAtSeconds: () => 300,
       }),
       ...over,
     }) as unknown as GameView;
@@ -163,6 +164,21 @@ describe("Why an order was refused", () => {
     });
     // A second level still holds a bomb
     expect(siloWait(game(), me({ units: () => [silo([900], 2)] }))).toBe(0);
+  });
+
+  it("a unit of the end of the game: when it opens, whatever the gold", () => {
+    const early = game({}, 299);
+    const poor = me({ gold: () => 10n });
+    for (const type of [UnitType.Airport, UnitType.MIRV, UnitType.Submarine]) {
+      expect(buildRefusal(early, poor, unit(type), 5)).toMatchObject({
+        key: "locked",
+        params: { time: "5:00" },
+      });
+    }
+    expect(buildRefusal(early, poor, unit(UnitType.City), 5).key).toBe("gold");
+    expect(buildRefusal(game(), poor, unit(UnitType.Airport), 5).key).toBe(
+      "gold",
+    );
   });
 
   it("the gold, a coast, land that is not mine", () => {
