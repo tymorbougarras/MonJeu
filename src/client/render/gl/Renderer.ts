@@ -61,6 +61,7 @@ import { BountyPass } from "./passes/BountyPass";
 import { BridgePass } from "./passes/BridgePass";
 import { CoastalWallPass } from "./passes/CoastalWallPass";
 import { CoordinateGridPass } from "./passes/CoordinateGridPass";
+import { CountriesPass } from "./passes/CountriesPass";
 import { CrosshairPass } from "./passes/CrosshairPass";
 import { DefenseCoveragePass } from "./passes/DefenseCoveragePass";
 import { type EffectLevel, EffectsPass } from "./passes/EffectsPass";
@@ -96,6 +97,7 @@ import { StructureLevelPass } from "./passes/StructureLevelPass";
 import { StructurePass } from "./passes/StructurePass";
 import { TerrainPass } from "./passes/TerrainPass";
 import { TerritoryPass } from "./passes/TerritoryPass";
+import { TracesPass } from "./passes/TracesPass";
 import { TrailPass } from "./passes/TrailPass";
 import { UnitPass } from "./passes/UnitPass";
 import { WonderPass } from "./passes/WonderPass";
@@ -206,6 +208,8 @@ export class GPURenderer {
   private bountyPass: BountyPass;
   private wonderPass: WonderPass;
   private skyPass: SkyPass;
+  private tracesPass: TracesPass;
+  private countriesPass: CountriesPass;
   private regionHighlightPass: RegionHighlightPass;
   private frontHoverPass: RegionHighlightPass;
   private coastalWallPass: CoastalWallPass;
@@ -737,6 +741,24 @@ export class GPURenderer {
     this.wonderPass = new WonderPass(gl, this.paletteTex);
     this.wonderPass.setShine(!prefersReducedMotion());
     this.skyPass = new SkyPass(gl, mapW, mapH);
+    this.tracesPass = new TracesPass(
+      gl,
+      mapW,
+      mapH,
+      this.res.borderTex,
+      (x, y) => this.territoryPass.ownerAt(x, y),
+      (x, y, side) => this.placesPass.builtIn(x, y, side, side),
+    );
+    this.countriesPass = new CountriesPass(
+      gl,
+      mapW,
+      mapH,
+      (x, y) => this.territoryPass.ownerAt(x, y),
+      (x, y, w, h) => this.placesPass.builtIn(x, y, w, h).length > 0,
+    );
+    this.placesPass.setLamps(this.countriesPass.lamps);
+    this.pointLightPass.brightness = (x, y, owner) =>
+      this.countriesPass.brightness(x, y, owner);
     this.regionHighlightPass = new RegionHighlightPass(gl);
     this.frontHoverPass = new RegionHighlightPass(gl);
 
@@ -1143,6 +1165,13 @@ export class GPURenderer {
       this.effectsTick = gameTick;
       this.effects.tick(units, gameTick);
       this.bridgePass.update(units, gameTick);
+      this.tracesPass.tick(gameTick, this.effects.director.stretches);
+      this.countriesPass.tick(
+        gameTick,
+        this.globeNames.players.values(),
+        this.tracesPass.torn(),
+        units,
+      );
       this.placesPass.tick(gameTick);
       this.globePass?.tick(units);
     }
@@ -1243,6 +1272,8 @@ export class GPURenderer {
     const moving = prefersReducedMotion() ? "least" : level;
     this.effects.setLevel(moving);
     this.skyPass.setLevel(moving);
+    this.tracesPass.setLevel(level);
+    this.countriesPass.setLevel(level);
     this.placesPass.setLevel(level);
     this.terrainPass.setLively(level !== "least");
   }
@@ -2051,6 +2082,15 @@ export class GPURenderer {
     this.regionHighlightPass.draw(cam);
     if (!this.altView) this.frontHoverPass.draw(cam);
     if (this.settings.passEnabled.borderStamp) this.borderStampPass.draw(cam);
+    // What long wars leave on the ground, and on the border itself.
+    if (this.skinZoom === null && !this.altView) {
+      this.tracesPass.draw(
+        cam,
+        this.screenZoom(),
+        this.effectsTick,
+        this.nightCompositePass.daylight(this.isLightCompositingActive()),
+      );
+    }
     if (!this.altView) {
       const now = this.gameSeconds();
       this.bountyPass.draw(cam, this.screenZoom(), this.inView(), now);
@@ -2075,6 +2115,14 @@ export class GPURenderer {
       this.gameSeconds(),
       this.influences,
     );
+    if (this.skinZoom === null && !this.altView) {
+      this.countriesPass.draw(
+        cam,
+        this.screenZoom(),
+        this.gameSeconds(),
+        this.nightCompositePass.daylight(this.isLightCompositingActive()),
+      );
+    }
     this.skyPass.drawFall(cam, zoom);
     this.zonePass.draw(cam, this.screenZoom());
     if (!this.altView) {
@@ -2286,6 +2334,8 @@ export class GPURenderer {
     this.influences.dispose();
     this.wonderPass.dispose();
     this.skyPass.dispose();
+    this.tracesPass.dispose();
+    this.countriesPass.dispose();
     this.regionHighlightPass.dispose();
     this.frontHoverPass.dispose();
     this.coastalWallPass.dispose();

@@ -9,6 +9,8 @@
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import type { MemorialVisual, UnitState, WonderVisual } from "../../types";
 import { STRUCTURE_TYPES } from "../../types";
+import { BRIGHTEST, DIMMEST } from "../countries/Fortunes";
+import { CELL } from "../effects/FrontLines";
 import {
   type InfluenceBoard,
   withInfluence,
@@ -25,9 +27,11 @@ import {
 } from "../places/PlaceMap";
 import {
   Ground,
+  Held,
   type Land,
   type Patch,
   ROAM,
+  type Rect,
   type Site,
   Spare,
   type Thing,
@@ -96,6 +100,13 @@ interface Scenery {
   cars: number;
   cables: number;
 }
+/** Fortunes.lights as a texture (CountriesPass). */
+export interface LampsTexture {
+  readonly texture: WebGLTexture;
+  readonly wide: number;
+  readonly rows: number;
+}
+
 const SCENERY: Record<EffectLevel, Scenery> = {
   full: { spare: Spare.Early, nearer: 1, cars: 2.7, cables: 2.5 },
   light: { spare: Spare.Late, nearer: 1.5, cars: 4.2, cables: 3.5 },
@@ -167,6 +178,9 @@ export class PlacesPass {
       LONG_AGO,
       HEM,
       GLADE,
+      CELL,
+      BRIGHTEST,
+      DIMMEST,
       PALETTE_SIZE: getPaletteSize(),
       ...Object.fromEntries(
         PLACE_MATERIALS.map((name, i) => [`M_${name.toUpperCase()}`, i]),
@@ -324,6 +338,16 @@ export class PlacesPass {
       }
     }
     if (changed) this.map.update(sites);
+  }
+
+  /** The ground of all that people have built in that rectangle: buildings,
+   *  streets and roads. In tiles. */
+  builtIn(x: number, y: number, w: number, h: number): Rect[] {
+    const all = { x: x * PX, y: y * PX, w: w * PX, h: h * PX };
+    return this.map.claims
+      .hits(all)
+      .filter((c) => c.held <= Held.House)
+      .map((c) => ({ x: c.x / PX, y: c.y / PX, w: c.w / PX, h: c.h / PX }));
   }
 
   /** The wonders of the world, with who has each. */
@@ -522,6 +546,12 @@ export class PlacesPass {
     }
   }
 
+  /** How bright the windows are: by square of the map, then by country. */
+  private lamps: LampsTexture | null = null;
+  setLamps(lamps: LampsTexture): void {
+    this.lamps = lamps;
+  }
+
   private drawThings(
     camera: Float32Array,
     { sun, ambient, night }: Daylight,
@@ -549,12 +579,18 @@ export class PlacesPass {
       ["uPalette", this.paletteTex],
       ["uPaints", this.paints],
     ];
+    // None: any texture of the same kind will do.
+    gl.activeTexture(gl.TEXTURE6);
+    gl.bindTexture(gl.TEXTURE_2D, this.lamps?.texture ?? this.paints);
+    gl.uniform1i(u("uLamps"), 6);
+    gl.uniform2i(u("uLampsAt"), this.lamps?.wide ?? 0, this.lamps?.rows ?? 0);
     textures.forEach(([name, tex], i) => {
       gl.activeTexture(gl.TEXTURE0 + i);
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.uniform1i(u(name), i);
     });
-    influences.use(u, textures.length, game);
+    // 5 is the frost, 6 the lamps.
+    influences.use(u, 7, game);
     gl.bindVertexArray(this.standingVao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.standingCount);
     gl.bindVertexArray(null);
