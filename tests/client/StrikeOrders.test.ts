@@ -433,6 +433,29 @@ describe("what an order needs", () => {
     expect(status("salvo").state).toBe("poor");
   });
 
+  test("a saturation waits for its second missile, not for the first", () => {
+    const at = near(...TUNIS, (t) => game.owner(t) === me);
+    const silo = me.buildUnit(UnitType.MissileSilo, at, {});
+    silo.increaseLevel();
+    game.addExecution(new MissileSiloExecution(silo));
+    const cooldown = game.config().SiloCooldown();
+    executeTicks(game, cooldown + 10);
+    const seconds = () => status("saturation").note.params?.seconds;
+
+    // One missile fired, the other still loaded.
+    silo.launch();
+    executeTicks(game, 100);
+    expect(status("saturation").state).toBe("wait");
+    expect(seconds()).toBe(Math.ceil((cooldown - 100) / 10));
+    // Both fired, one after the other: the last one decides.
+    silo.launch();
+    expect(seconds()).toBe(Math.ceil(cooldown / 10));
+    executeTicks(game, cooldown - 50);
+    expect(seconds()).toBe(5);
+    executeTicks(game, 51);
+    expect(status("saturation").state).toBe("ready");
+  });
+
   test("what I own but is stopped is waited for, not bought again", () => {
     arm();
     const [airport] = me.units(UnitType.Airport);
@@ -450,6 +473,21 @@ describe("what an order needs", () => {
     // The bomber is on the ground there, not in flight.
     expect(status("bombers")).toMatchObject(off("airport"));
     expect(status("assault").buy).toBeUndefined();
+  });
+
+  test("bombers on their way back are flying: they rearm once down", () => {
+    arm();
+    const [bomber] = me.units(UnitType.Bomber);
+    const base = bomber.tile();
+    const flying = { state: "wait", note: { key: "flying" } };
+    bomber.launch();
+    bomber.move(game.ref(2060, 625));
+    expect(status("bombers")).toMatchObject(flying);
+    bomber.move(base);
+    expect(status("bombers")).toMatchObject({
+      state: "wait",
+      note: { key: "reload", params: { seconds: 45 } },
+    });
   });
 
   test("a building going up is waited for too", () => {

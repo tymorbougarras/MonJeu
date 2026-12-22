@@ -58,6 +58,8 @@ const BombSchema = z.object({
   on: z.array(id).max(200),
   /** The other places it hit, x then y: the warheads of a MIRV. */
   more: z.array(at).max(120).optional(),
+  /** How many there were, those too. */
+  warheads: z.number().int().min(1).optional(),
 });
 
 const CitySchema = z.object({

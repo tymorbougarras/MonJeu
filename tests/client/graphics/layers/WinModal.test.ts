@@ -202,6 +202,7 @@ describe("WinModal Requeue", () => {
 describe("WinModal Play Again", () => {
   const stubGame = (rankedType?: RankedType) =>
     ({
+      gameID: () => "abcd1234",
       config: () => ({
         gameConfig: () => ({ rankedType, gameType: GameType.Public }),
         isReplay: () => false,
@@ -215,6 +216,7 @@ describe("WinModal Play Again", () => {
   async function shownWith(rankedType?: RankedType): Promise<WinModal> {
     const modal = document.createElement("win-modal") as WinModal;
     modal.game = stubGame(rankedType);
+    modal.eventBus = new EventBus();
     document.body.appendChild(modal);
     await modal.show();
     await modal.updateComplete;

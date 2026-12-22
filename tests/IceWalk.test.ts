@@ -17,7 +17,7 @@ import { SeasonExecution } from "@sovnation/engine/execution/SeasonExecution";
 import { armyField } from "@sovnation/engine/game/ArmyField";
 import { Execution, Game, Player } from "@sovnation/engine/game/Game";
 import { iceDecks } from "@sovnation/engine/game/IceDecks";
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { SeaIce } from "../src/client/view/SeaIce";
 import { executeTicks } from "./util/utils";
 import {
@@ -379,6 +379,51 @@ describe("one's own army", () => {
     expect(f.rest.has(cell)).toBe(false);
     expect(before - me.troops()).toBeGreaterThan(9_900);
   });
+
+  test.each(["its own ice", "ice elsewhere"])(
+    "after a crater the ways have other numbers: %s breaks",
+    (which) => {
+      vi.spyOn(game.config(), "waterNukes").mockReturnValue(true);
+      executeTicks(game, 2);
+      const field = armyField(game)!;
+      const { deck, cell } = gulfOfMine();
+      const ways = game.footWays()!;
+      const mine = ways.banks(deck);
+      settle(me, FINLAND, 6);
+      executeTicks(game, 12);
+      // Land blown into the sea far away, at the bank of a way before it.
+      const at = Array.from({ length: deck }, (_, i) => ways.banks(i)[0]).find(
+        (t) => game.manhattanDist(t, mine[0]) > 200 && game.y(t) > 60,
+      )!;
+      for (let dy = -4; dy <= 4; dy++) {
+        for (let dx = -4; dx <= 4; dx++) {
+          const t = game.ref(game.x(at) + dx, game.y(at) + dy);
+          if (game.isLand(t)) game.queueWaterConversion(t);
+        }
+      }
+      while (game.footWays() === ways) game.executeNextTick();
+      const now = game.footWays()!;
+      expect(now.banks(deck)).not.toEqual(mine);
+      const f = field.field(me);
+      field.setRest(f, cell, 10_000);
+      me.setTroops(Math.ceil(f.total()));
+      const before = me.troops();
+      const broken = which === "its own ice" ? mine : now.banks(deck);
+      game.breakIce(middle([...broken]), 2, UnitType.AircraftCarrier);
+      if (which === "its own ice") {
+        expect(before - me.troops()).toBeGreaterThan(9_900);
+        expect(f.land.has(cell)).toBe(false);
+      } else {
+        expect(me.troops()).toBe(before);
+        expect(f.rest.get(cell)).toBe(10_000);
+        expect(f.land.has(cell)).toBe(true);
+      }
+      // What is left of it holds.
+      const left = me.troops();
+      executeTicks(game, 12);
+      expect(me.troops()).toBeGreaterThanOrEqual(left);
+    },
+  );
 
   test("falls back to the shore at the thaw", () => {
     executeTicks(game, 2);

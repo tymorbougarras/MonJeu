@@ -1,3 +1,4 @@
+import "../components/OfIcon";
 import type { UserMeResponse } from "@sovnation/shared/ApiSchemas";
 import { html, type TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
@@ -493,16 +494,7 @@ export class ScenarioBrowserModal extends BaseModal {
         class="${size} rounded-md bg-white/5 border border-white/10 flex items-center justify-center text-white/30"
         data-thumbnail-placeholder
       >
-        <svg
-          class="w-8 h-8"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.5"
-          aria-hidden="true"
-        >
-          <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14" />
-        </svg>
+        <of-icon name="map" class="w-8 h-8"></of-icon>
       </div>`;
     }
     return html`<img

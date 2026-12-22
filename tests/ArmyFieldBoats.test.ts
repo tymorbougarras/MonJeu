@@ -4,6 +4,7 @@ import {
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { ArmyExecution } from "@sovnation/engine/execution/ArmyExecution";
 import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
 import { TransportShipExecution } from "@sovnation/engine/execution/TransportShipExecution";
@@ -153,7 +154,13 @@ describe("living army boats", () => {
     expect(field.restNear(me, src, LOCAL_RADIUS)).toBeLessThan(1);
     const before = transports(me).length;
     game.addExecution(new TransportShipExecution(me, dst, 20_000));
-    run(2);
+    const said = [1, 2].flatMap(() =>
+      (game.executeNextTick()[GameUpdateType.DisplayEvent] ?? []).map(
+        (e) => e.message,
+      ),
+    );
+    // The order was heard, though no boat shows yet.
+    expect(said).toContain("events_display.boat_troops_marching");
     // No boat full of troops out of nowhere: a column sets off for the coast.
     expect(transports(me)).toHaveLength(before);
     const march = f.orders.filter((o) => o.embark >= 0);
