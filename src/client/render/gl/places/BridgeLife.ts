@@ -78,13 +78,25 @@ interface Stream {
   want: "none" | "go" | "home";
   /** As much as it is told to have. */
   full: number;
+  /** They hold their bank, they don't go over: done, they step back. */
+  holds: boolean;
+  /** How fast they go until they meet someone, pixels a second. */
+  pace: number;
+  /** How far they have walked in all, for the grains to walk with them. */
+  gone: number;
 }
 
-/** Atlas pixels a second: troops that cross, and that run back. */
+/** Atlas pixels a second: troops that cross, that charge until they meet
+ *  someone, and that run back. */
 const MARCH = 34;
+const CHARGE = 72;
 const FLEE = 52;
-/** The line between two that fight moves so fast at most. */
+/** The line between two that fight moves so fast at most, and once those on
+ *  one side have lost their bank. */
 const PUSH = 13;
+const ROUT = 34;
+/** It sways so far while neither gives way, pixels. */
+const SWAY = 3;
 /** Between two rows of grains, and the columns they walk in. */
 const ROW = 4.5;
 const COLUMNS = [-4, 0, 4] as const;
@@ -93,6 +105,14 @@ const PATROL = 0.35;
 const QUIET = 0.65;
 /** Ticks after land last changed hands near by that its war is still there. */
 const LIVELY = 60;
+/** Ticks an attack that has just begun is taken to come over the bridge, and
+ *  since land last changed hands elsewhere, when that is likely. */
+const FRESH = 25;
+const ELSEWHERE = 100;
+/** Ticks those who hold a bank fight on once it has fallen. */
+const STUBBORN = 20;
+/** Share of the troops at home that weighs in on a bridge. */
+const AT_HAND = 0.3;
 /** My army walks over when its shade shifts so much from one bank to the
  *  other in a tick: from a few to a crowd. */
 const TRICKLE = 3;
@@ -127,6 +147,11 @@ export class BridgeLife {
   private one = 0;
   private other = 0;
   private livelyAt = -Infinity;
+  private elsewhereAt = -Infinity;
+  private freshAt = -Infinity;
+  private fought = false;
+  /** When each bank was last taken from whoever came from there. */
+  private readonly fellAt = [-Infinity, -Infinity];
   private shade: readonly [number, number] | null = null;
   private shadeOf = 0;
   private walk = 0;
@@ -155,21 +180,33 @@ export class BridgeLife {
     this.room = bridgeRoom(dx, dy);
     this.data = new Uint8Array(this.room.w * this.room.h * 2);
     const none = () =>
-      ({ who: 0, head: 0, tail: 0, crowd: 0, want: "none", full: 0 }) as Stream;
+      ({
+        who: 0,
+        head: 0,
+        tail: 0,
+        crowd: 0,
+        want: "none",
+        full: 0,
+        holds: false,
+        pace: MARCH,
+        gone: 0,
+      }) as Stream;
     this.out = none();
     this.back = none();
   }
 
   // ------------------------------------------------------------ what is told
 
-  /** Land changed hands near by, between these two. */
-  landTaken(tick: number, a: number, b: number): void {
+  /** Land changed hands between these two, near by or somewhere else. */
+  landTaken(tick: number, a: number, b: number, near = true): void {
     const ours =
       (a === this.one && b === this.other) ||
       (a === this.other && b === this.one) ||
       (a === this.near && b === this.far) ||
       (a === this.far && b === this.near);
-    if (ours) this.livelyAt = tick;
+    if (!ours) return;
+    if (near) this.livelyAt = tick;
+    else this.elsewhereAt = tick;
   }
 
   tell(facts: BridgeFacts, now: number, sense: BridgeSense): void {
@@ -181,6 +218,12 @@ export class BridgeLife {
       if (was.shut !== null && facts.shut === null) this.freeAt = now;
     }
     const { near, far } = facts;
+    if (this.near === this.one && near === this.other) {
+      this.fellAt[0] = facts.tick;
+    }
+    if (this.far === this.other && far === this.one) {
+      this.fellAt[1] = facts.tick;
+    }
     this.near = near;
     this.far = far;
     if (near !== far && near !== 0) {
@@ -248,14 +291,26 @@ export class BridgeLife {
 
   private orders(facts: BridgeFacts, sense: BridgeSense): void {
     const { out, back, one, other } = this;
-    out.want = "none";
-    back.want = "none";
+    this.settle();
+    const sent = sense.attack(one, other);
+    const reply = sense.attack(other, one);
+    const fights = one !== 0 && sent + reply > 0;
+    if (fights && !this.fought) this.freshAt = facts.tick;
+    this.fought = fights;
     if (facts.building !== null || facts.shut !== null || this.barred) return;
     if (this.endAt !== Infinity) return;
-    const there = facts.tick - this.livelyAt < LIVELY;
+    const { tick } = facts;
+    const there =
+      tick - this.livelyAt < LIVELY ||
+      (tick - this.freshAt < FRESH && tick - this.elsewhereAt > ELSEWHERE);
     if (there && one !== 0) {
       this.send(out, one, other, sense);
       if (other !== 0) this.send(back, other, one, sense);
+      if (out.want === "go") this.hold(back, other, 1, tick, sense);
+      if (back.want === "go") this.hold(out, one, 0, tick, sense);
+    }
+    for (const s of [out, back]) {
+      if (s.want === "none" && s.holds) s.want = "home";
     }
     if (out.want === "none" && back.want === "none") {
       this.stroll(facts, sense);
@@ -263,25 +318,57 @@ export class BridgeLife {
       this.walk = 0;
       this.shade = null;
     }
-    const share = sense.attack(one, other);
-    const reply = sense.attack(other, one);
-    this.balance = share + reply > 0 ? share / (share + reply) : 0.5;
+    if (sent + reply === 0) this.balance = 0.5;
+    else if (sent > 0 && reply > 0) this.balance = sent / (sent + reply);
+    else if (sent > 0) {
+      this.balance = sent / (sent + AT_HAND * sense.home(other) + 1);
+    } else this.balance = 1 - reply / (reply + AT_HAND * sense.home(one) + 1);
   }
 
-  /** Share of the troops at odds that come from its own bank. */
+  /** How the two at odds weigh, 1: all with those from its own bank. */
   balance = 0.5;
   /** A war of others: fewer of them are seen. */
   quiet = false;
+
+  private settle(): void {
+    this.out.want = "none";
+    this.back.want = "none";
+  }
 
   private send(s: Stream, by: number, foe: number, sense: BridgeSense): void {
     const sent = sense.attack(by, foe);
     if (sent > 0) {
       s.want = "go";
+      s.holds = false;
+      s.pace = CHARGE;
       s.who = by;
       const all = Math.max(1, sent + sense.home(by));
-      const much = PATROL + (1 - PATROL) * Math.sqrt(sent / all);
-      s.full = this.quiet ? much * QUIET : much;
+      s.full = this.much(Math.sqrt(sent / all));
     } else if (sense.retreats(by, foe) && s.who === by) s.want = "home";
+  }
+
+  /** Those of the bank the others come for go out to meet them, as many as
+   *  their army is dark there. */
+  private hold(
+    s: Stream,
+    by: number,
+    bank: 0 | 1,
+    tick: number,
+    sense: BridgeSense,
+  ): void {
+    if (s.want === "go" || by === 0) return;
+    const theirs = (bank === 0 ? this.near : this.far) === by;
+    if (!theirs && !(s.holds && tick - this.fellAt[bank] < STUBBORN)) return;
+    s.want = "go";
+    s.pace = CHARGE * 0.8;
+    s.who = by;
+    if (theirs) s.full = this.much(Math.sqrt(sense.army(by)[bank] / 255));
+    s.holds = true;
+  }
+
+  private much(share: number): number {
+    const much = PATROL + (1 - PATROL) * Math.min(1, share);
+    return this.quiet ? much * QUIET : much;
   }
 
   /** Both banks are theirs: their own army goes over, as its shade does. */
@@ -303,6 +390,8 @@ export class BridgeLife {
     if (much < TRICKLE) return;
     const s = this.walk > 0 ? this.out : this.back;
     s.want = "go";
+    s.holds = false;
+    s.pace = MARCH;
     s.who = near;
     s.full = PATROL + (1 - PATROL) * Math.min(1, much / CROWD);
   }
@@ -310,55 +399,60 @@ export class BridgeLife {
   // ----------------------------------------------------------------- moving
 
   /** Moves everyone on by `dt` seconds of the game. */
-  private move(dt: number, planks: number): void {
+  private move(dt: number, planks: number, game: number): void {
     const { long } = this.room;
     const way = long + 2 * RAMP;
     const { out, back } = this;
     const open = planks >= PLANKS ? way : RAMP + (planks / PLANKS) * long;
-    const both =
-      out.head > out.tail && back.head > back.tail
-        ? out.want === "go" && back.want === "go"
-        : false;
-    if (
-      both ||
-      (this.line !== null && out.want === "go" && back.want === "go")
-    ) {
-      const goal = this.goal() * way;
-      this.line ??= Math.min(out.head, way - back.head * 0.5);
-      const step = PUSH * dt;
+    const met =
+      out.head > 0 && back.head > 0 && out.head + back.head >= way - ROW;
+    if (met && out.want !== "home" && back.want !== "home") {
+      const [goal, pace] = this.goal(way, game);
+      this.line ??= Math.min(out.head, way);
+      const step = pace * dt;
       this.line += Math.max(-step, Math.min(step, goal - this.line));
     } else this.line = null;
-    this.walkOn(out, dt, Math.min(open, this.line ?? way));
-    this.walkOn(back, dt, this.line === null ? way : way - this.line);
+    // Whoever chases those who run back stays behind them.
+    const room = (s: Stream) => way - (s.want === "home" ? s.head : 0);
+    this.walkOn(out, dt, Math.min(open, this.line ?? room(back)));
+    this.walkOn(back, dt, this.line === null ? room(out) : way - this.line);
   }
 
-  /** Where the line would settle, 0..1: whoever holds both banks has pushed
-   *  the other off the bridge. */
-  private goal(): number {
+  /** Where the line would settle, pixels, and how fast it may go there:
+   *  whoever has lost their bank is thrown off the bridge. */
+  private goal(way: number, game: number): readonly [number, number] {
     const { balance, near, far, one, other } = this;
-    if (near === one && far === one) return 0.6 + 0.32 * balance;
-    if (near === other && far === other) return 0.08 + 0.32 * balance;
-    return 0.15 + 0.7 * balance;
+    if (near === one && far === one) return [way + ROW, ROUT];
+    if (near === other && far === other) return [-ROW, ROUT];
+    const sway = Math.sin(game * 2.1) + Math.sin(game * 3.7 + 1);
+    return [way * (0.12 + 0.76 * balance) + SWAY * sway, PUSH];
   }
 
   private walkOn(s: Stream, dt: number, end: number): void {
     const ease = Math.min(1, dt * 2.5);
     if (s.want === "go") {
-      s.crowd += (s.full - s.crowd) * ease;
+      s.crowd += (s.full - s.crowd) * (s.head === 0 ? 1 : ease);
+      // Those behind go as fast as there is room in front of them.
+      const pace =
+        this.line !== null ? MARCH / 2 : s.head < end ? s.pace : MARCH;
+      s.gone += pace * dt;
       // Those who follow the last ones close up with them.
       s.tail = Math.max(0, s.tail - MARCH * dt);
-      s.head = s.head > end ? end : Math.min(end, s.head + MARCH * dt);
-      return;
-    }
-    if (s.want === "home") s.head -= FLEE * dt;
-    else {
+      s.head = Math.min(end, s.head + s.pace * dt);
+      if (end > 0) return;
+    } else if (s.want === "home") {
+      s.head -= FLEE * dt;
+      s.gone -= FLEE * dt;
+    } else {
       s.head = Math.min(end, s.head + MARCH * dt);
       s.tail += MARCH * dt;
+      s.gone += MARCH * dt;
     }
     if (s.tail < s.head) return;
     s.head = 0;
     s.tail = 0;
     s.crowd = 0;
+    s.holds = false;
   }
 
   /** What of each stream is seen, along the bridge. */
@@ -374,6 +468,11 @@ export class BridgeLife {
   front(): number | null {
     if (this.line !== null) return this.line - RAMP;
     const { long } = this.room;
+    const { out, back } = this;
+    if (out.head > 0 && back.head > 0) {
+      const apart = long + 2 * RAMP - out.head - back.head;
+      if (apart < 2 * ROW) return out.head - RAMP;
+    }
     // Those who land meet whoever still holds the bank.
     if (this.out.want === "go" && this.far === this.other && this.far !== 0) {
       return this.out.head > long ? long : null;
@@ -470,7 +569,7 @@ export class BridgeLife {
     const dt = this.lastStep < 0 ? 0 : (step - this.lastStep) / STEPS;
     this.lastStep = step;
     // Out of view for a while: whoever was on their way has arrived.
-    if (dt > 0) this.move(Math.min(dt, 5), this.seen.look.planks);
+    if (dt > 0) this.move(Math.min(dt, 5), this.seen.look.planks, game);
   }
 
   /**
@@ -478,7 +577,7 @@ export class BridgeLife {
    * light on it, a pair a pixel. Null when it looks as it did the last time.
    */
   picture(): Uint8Array | null {
-    const { now, game, look } = this.seen;
+    const { now, look } = this.seen;
     const standing = this.facts?.building === null && this.endAt === Infinity;
     const barriers = standing ? this.barriers(now) : ([0, 0] as const);
     const dark = this.facts?.shut !== null;
@@ -499,8 +598,8 @@ export class BridgeLife {
       this.data[i * 2 + 1] = lit[i] * 255;
     }
     if (crowded) {
-      this.grains(this.out, game, look);
-      this.grains(this.back, game, look);
+      this.grains(this.out, look);
+      this.grains(this.back, look);
     }
     if (standing) {
       this.barrier(GATE, barriers[0]);
@@ -539,14 +638,12 @@ export class BridgeLife {
     this.data[i * 2 + 1] = light * 255;
   }
 
-  private grains(s: Stream, game: number, look: BridgeLook): void {
+  private grains(s: Stream, look: BridgeLook): void {
     if (s.head <= s.tail) return;
     const { long, ux, uy, foot } = this.room;
     const ours = s === this.out;
-    const flees = s.want === "home";
-    const gone = game * (flees ? -FLEE : MARCH);
-    const first = Math.floor(gone / ROW);
-    const shift = gone - first * ROW;
+    const first = Math.floor(s.gone / ROW);
+    const shift = s.gone - first * ROW;
     const m = OWN + (ours ? ONE : OTHER) * 4 + 1;
     const cut = look.broken === 0 ? 0 : look.broken === 3 ? long * 0.17 + 3 : 3;
     for (let k = Math.floor(s.tail / ROW) - 1; k * ROW <= s.head; k++) {

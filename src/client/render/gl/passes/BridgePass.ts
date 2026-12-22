@@ -136,9 +136,10 @@ export class BridgePass {
   /** One tile changed hands. */
   tileTaken(x: number, y: number, from: number, to: number): void {
     for (const b of this.bridges.values()) {
-      if (Math.abs(b.x + b.dx / 2 - x) > NEARBY) continue;
-      if (Math.abs(b.y + b.dy / 2 - y) > NEARBY) continue;
-      b.life.landTaken(this.tick, from, to);
+      const near =
+        Math.abs(b.x + b.dx / 2 - x) <= NEARBY &&
+        Math.abs(b.y + b.dy / 2 - y) <= NEARBY;
+      b.life.landTaken(this.tick, from, to, near);
     }
   }
 
