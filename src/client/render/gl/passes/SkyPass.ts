@@ -10,6 +10,7 @@
 
 import { withRamps } from "../effects/ramp";
 import { type Aurora, auroras } from "../sky/Auroras";
+import type { Calendar } from "../sky/Climate";
 import {
   BOLT_H,
   BOLT_W,
@@ -227,18 +228,23 @@ export class SkyPass {
    * Works the sky out for this frame. `second`: of the game. Call it before
    * drawShade() and drawFall(), or hide() when neither is to come.
    */
-  prepare(view: View, second: number, light: Daylight): void {
+  prepare(
+    view: View,
+    second: number,
+    calendar: Calendar,
+    light: Daylight,
+  ): void {
     this.view = view;
     this.shown = SHOWN[this.level].falls;
     if (!this.shown) return;
     const late = second - this.worked;
     if (late < 0 || late >= EVERY) {
       this.worked = second;
-      this.showers = this.weather.at(second);
+      this.showers = this.weather.at(second, calendar);
       const passes = SHOWN[this.level].passes;
       this.clouds = passes ? this.weather.clouds(second) : [];
       this.curtains = passes
-        ? auroras(second, light, this.mapW, this.mapH)
+        ? auroras(second, calendar, light, this.mapW, this.mapH)
         : [];
       this.upload(light);
     }

@@ -4,9 +4,10 @@
  * Weather.ts.
  */
 
+import { winterAt } from "@sovnation/engine-lib/game/Seasons";
 import { Dice, dice } from "../places/Dice";
-import { seasonAt, winterAt } from "../utils/Season";
 import { type Daylight, lightAt } from "../utils/SunPosition";
+import { type Calendar, yearOf } from "./Climate";
 
 export interface Aurora {
   /** Middle, tiles. */
@@ -33,14 +34,15 @@ const WINTER = 0.55;
 
 export function auroras(
   second: number,
+  calendar: Calendar,
   light: Daylight,
   mapW: number,
   mapH: number,
 ): Aurora[] {
   const all: Aurora[] = [];
-  const year = seasonAt(second);
+  const year = yearOf(second, calendar);
   OVALS.forEach(({ lat, berths }, o) => {
-    const winter = winterAt(year, lat);
+    const winter = winterAt(year, lat > 0);
     if (winter <= WINTER) return;
     for (let i = 0; i < berths; i++) {
       const pace = LASTS + REST;

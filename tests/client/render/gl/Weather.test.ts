@@ -1,9 +1,11 @@
+import { YEAR_TICKS } from "@sovnation/engine-lib/game/Seasons";
 import { describe, expect, it } from "vitest";
 import { auroras } from "../../../../src/client/render/gl/sky/Auroras";
 import {
-  snows,
+  Cold,
   thunder,
   wetness,
+  yearOf,
 } from "../../../../src/client/render/gl/sky/Climate";
 import {
   cloudShapes,
@@ -17,14 +19,15 @@ import {
   skyInView,
   Weather,
 } from "../../../../src/client/render/gl/sky/Weather";
-import { YEAR } from "../../../../src/client/render/gl/utils/Season";
 
 const W = 4120;
 const H = 2060;
 const JANUARY = 0;
 const JULY = 0.54;
 /** Seconds of the game at which its first year ends: a January. */
+const YEAR = YEAR_TICKS / 10;
 const NEW_YEAR = YEAR * 0.69;
+const CALENDAR = { seasons: true, shift: 0 };
 const latOf = (y: number) => 90.3 - (y / H) * 175.5;
 
 describe("the climate", () => {
@@ -38,12 +41,33 @@ describe("the climate", () => {
     expect(wetness(37, 10, JANUARY)).toBeGreaterThan(wetness(37, 10, JULY) * 3);
   });
 
-  it("snows in the winter of each half, never near the equator", () => {
-    expect(snows(60, JANUARY)).toBe(true);
-    expect(snows(60, JULY)).toBe(false);
-    expect(snows(-55, JULY)).toBe(true);
-    expect(snows(5, JANUARY)).toBe(false);
-    expect(snows(5, JULY)).toBe(false);
+  it("snows where the engine's winter is, never near the equator", () => {
+    const cold = new Cold(W, H);
+    const at = (lat: number, lon: number, second: number) =>
+      cold.snows(
+        ((lon + 169.6) / 362.7) * W,
+        ((90.3 - lat) / 175.5) * H,
+        second,
+        CALENDAR,
+      );
+    const july = NEW_YEAR + YEAR / 2;
+    expect(at(60, 90, NEW_YEAR)).toBe(true);
+    expect(at(60, 90, july)).toBe(false);
+    expect(at(5, 20, NEW_YEAR)).toBe(false);
+    expect(at(5, 20, july)).toBe(false);
+    // Off the map there is no climate.
+    expect(cold.snows(-40, 100, NEW_YEAR, CALENDAR)).toBe(false);
+  });
+
+  it("follows the calendar of the test panel, and stops without seasons", () => {
+    const cold = new Cold(W, H);
+    const siberia = [((90 + 169.6) / 362.7) * W, (30.3 / 175.5) * H] as const;
+    const winter = { seasons: true, shift: NEW_YEAR * 10 };
+    expect(cold.snows(...siberia, 0, CALENDAR)).toBe(false);
+    expect(cold.snows(...siberia, 0, winter)).toBe(true);
+    const off = { seasons: false, shift: 0 };
+    expect(cold.snows(...siberia, NEW_YEAR, off)).toBe(false);
+    expect(yearOf(0, off)).toBe(yearOf(NEW_YEAR, off));
   });
 
   it("thunders in summer more than in winter", () => {
@@ -55,14 +79,16 @@ describe("the weather", () => {
   const weather = new Weather(W, H);
 
   it("is the same for everyone at the same second", () => {
-    expect(weather.at(1234)).toEqual(new Weather(W, H).at(1234));
+    expect(weather.at(1234, CALENDAR)).toEqual(
+      new Weather(W, H).at(1234, CALENDAR),
+    );
     expect(weather.clouds(77)).toEqual(new Weather(W, H).clouds(77));
   });
 
   it("gathers, drifts and thins out, and never jumps", () => {
     let before = new Map<number, Shower>();
     for (let t = 300; t < 900; t++) {
-      const now = new Map(weather.at(t).map((s) => [s.key, s]));
+      const now = new Map(weather.at(t, CALENDAR).map((s) => [s.key, s]));
       for (const [key, s] of now) {
         const last = before.get(key);
         if (last === undefined) {
@@ -82,19 +108,23 @@ describe("the weather", () => {
 
   it("always leaves most of the Earth clear, but never all of it", () => {
     for (let t = 0; t < 7200; t += 60) {
-      const showers = weather.at(t);
+      const showers = weather.at(t, CALENDAR);
       expect(showers.length).toBeGreaterThan(3);
       const covered = showers.reduce((sum, s) => sum + 4 * s.wide * s.tall, 0);
       expect(covered / (W * H)).toBeLessThan(0.07);
     }
   });
 
-  it("snows only where it is winter", () => {
+  it("has snow in the winters, far from the equator", () => {
+    let flurries = 0;
     for (let t = 0; t < 7200; t += 30) {
-      for (const s of weather.at(t)) {
-        if (s.kind === "snow") expect(Math.abs(latOf(s.y))).toBeGreaterThan(35);
+      for (const s of weather.at(t, CALENDAR)) {
+        if (s.kind !== "snow") continue;
+        flurries++;
+        expect(Math.abs(latOf(s.y))).toBeGreaterThan(35);
       }
     }
+    expect(flurries).toBeGreaterThan(50);
   });
 
   it("strikes each flash once however the frames fall, and rarely", () => {
@@ -193,7 +223,8 @@ describe("auroras", () => {
   const bright = { sun: { mode: "off" }, ambient: 1, night: 0.42 } as const;
   const seen = (from: number, to: number) => {
     const all = [];
-    for (let t = from; t < to; t += 5) all.push(...auroras(t, dark, W, H));
+    for (let t = from; t < to; t += 5)
+      all.push(...auroras(t, CALENDAR, dark, W, H));
     return all;
   };
 
@@ -211,7 +242,7 @@ describe("auroras", () => {
 
   it("are for the night only", () => {
     for (let t = 0; t < 2400; t += 10) {
-      expect(auroras(t, bright, W, H)).toEqual([]);
+      expect(auroras(t, CALENDAR, bright, W, H)).toEqual([]);
     }
   });
 });

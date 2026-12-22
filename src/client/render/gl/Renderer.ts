@@ -1676,6 +1676,7 @@ export class GPURenderer {
       this.skyPass.prepare(
         this.camera.getWorldBounds(0, this.effectBounds),
         this.gameSeconds(),
+        { seasons: this.config.seasons(), shift: this.config.seasonShift() },
         this.nightCompositePass.daylight(this.isLightCompositingActive()),
       );
     }
@@ -1731,7 +1732,12 @@ export class GPURenderer {
       style: currentDa(),
       sun: this.inSpawnPhase
         ? { mode: "off" }
-        : sunFor(this.dayNightMode, new Date(), this.gameSeconds()),
+        : sunFor(
+            this.dayNightMode,
+            new Date(),
+            this.gameSeconds(),
+            this.seasons().year,
+          ),
       flatNight: this.lights,
       level: prefersReducedMotion() ? "least" : this.effectLevel,
       home,
@@ -1762,7 +1768,12 @@ export class GPURenderer {
     this.nightCompositePass.setSun(
       this.inSpawnPhase
         ? { mode: "off" }
-        : sunFor(this.dayNightMode, new Date(), this.gameSeconds()),
+        : sunFor(
+            this.dayNightMode,
+            new Date(),
+            this.gameSeconds(),
+            this.seasons().year,
+          ),
     );
     return (
       this.settings.lighting.enabled || this.nightCompositePass.isSunActive()

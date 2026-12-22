@@ -8,6 +8,7 @@ import {
 const W = 4120;
 const H = 2060;
 const DAY = { sun: { mode: "off" }, ambient: 1, night: 0.42 } as const;
+const CALENDAR = { seasons: true, shift: 0 };
 const camera = new Float32Array(9);
 
 /** A context that draws nothing and counts what it is asked. */
@@ -30,7 +31,7 @@ function overAStorm() {
   const weather = new Weather(W, H);
   for (let second = 600; ; second++) {
     const storm = weather
-      .at(second)
+      .at(second, CALENDAR)
       .find((s) => s.kind === "storm" && s.strength === 1);
     if (storm === undefined) continue;
     const view = {
@@ -59,7 +60,7 @@ describe("SkyPass", () => {
   });
 
   it("draws the storm in view and tells the ear of it", () => {
-    pass.prepare(view, second, DAY);
+    pass.prepare(view, second, CALENDAR, DAY);
     draw();
     expect(drawn()).toBeGreaterThanOrEqual(2);
     expect(pass.inView()?.storm).toBeGreaterThan(0.05);
@@ -68,7 +69,7 @@ describe("SkyPass", () => {
   it("draws nothing under a clear sky", () => {
     vi.spyOn(Weather.prototype, "at").mockReturnValueOnce([]);
     vi.spyOn(Weather.prototype, "clouds").mockReturnValueOnce([]);
-    pass.prepare(view, second, DAY);
+    pass.prepare(view, second, CALENDAR, DAY);
     draw();
     expect(drawn()).toBe(0);
     expect(pass.inView()).toEqual({ rain: 0, snow: 0, storm: 0, lean: 0 });
@@ -76,11 +77,11 @@ describe("SkyPass", () => {
 
   it("has no sky at all with reduced motion, on a small PC or hidden", () => {
     pass.setLevel("least");
-    pass.prepare(view, second, DAY);
+    pass.prepare(view, second, CALENDAR, DAY);
     draw();
     expect(pass.inView()).toBeNull();
     pass.setLevel("full");
-    pass.prepare(view, second, DAY);
+    pass.prepare(view, second, CALENDAR, DAY);
     pass.hide();
     draw();
     expect(pass.inView()).toBeNull();
@@ -90,11 +91,12 @@ describe("SkyPass", () => {
   it("tells of each flash as it draws it, and of none it missed", () => {
     const told: Strike[] = [];
     pass.onStrike = (strike) => told.push(strike);
-    for (let t = second; t < second + 30; t += 0.1) pass.prepare(view, t, DAY);
+    for (let t = second; t < second + 30; t += 0.1)
+      pass.prepare(view, t, CALENDAR, DAY);
     expect(told.length).toBeGreaterThan(0);
     const heard = told.length;
     // Paused, then half a minute later: the flashes in between are lost.
-    for (let i = 0; i < 20; i++) pass.prepare(view, second + 30, DAY);
+    for (let i = 0; i < 20; i++) pass.prepare(view, second + 30, CALENDAR, DAY);
     expect(told.length).toBe(heard);
   });
 

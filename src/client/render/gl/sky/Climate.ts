@@ -5,7 +5,26 @@
  * game reads it.
  */
 
-import { winterAt } from "../utils/Season";
+import {
+  type Climate,
+  climateOf,
+  seasonAt,
+  winterAt,
+  yearAt,
+} from "@sovnation/engine-lib/game/Seasons";
+import { seasonsAt } from "../utils/Season";
+
+/** The game's own calendar: whether it has seasons at all, and how far the
+ *  test panel moved them, ticks. */
+export interface Calendar {
+  readonly seasons: boolean;
+  readonly shift: number;
+}
+
+/** The year at this second of the game: 0 in January, 1 at its end. */
+export function yearOf(second: number, { seasons, shift }: Calendar): number {
+  return seasons ? yearAt(second * 10, shift) : seasonsAt(null).year;
+}
 
 export type Sky = "rain" | "snow" | "storm";
 
@@ -79,26 +98,50 @@ export function wetness(lat: number, lon: number, year: number): number {
   let wet =
     0.05 +
     0.8 * bell(lat - rainBelt(year), 10) +
-    0.6 * bell(away - 52, 13) * (0.75 + 0.35 * winterAt(year, lat));
+    0.6 * bell(away - 52, 13) * (0.75 + 0.35 * winterAt(year, lat > 0));
   for (const r of WET) {
     if (during(year, r.from, r.to)) wet += r.more * within(r, lat, lon);
   }
   for (const r of DRY) wet *= 1 - 0.96 * within(r, lat, lon);
   // Summers without a cloud around the Mediterranean.
   const south = within({ lat: 37, lon: 15, tall: 6, wide: 24 }, lat, lon);
-  wet *= 1 - 0.8 * south * (1 - winterAt(year, lat));
+  wet *= 1 - 0.8 * south * (1 - winterAt(year, lat > 0));
   return Math.min(1, wet);
 }
 
-/** Whether what falls there is snow: a little before it lies (season.glsl). */
-export function snows(lat: number, year: number): boolean {
-  const line = 0.88 + (0.52 - 0.88) * winterAt(year, lat);
-  return (Math.abs(lat) - 26) / 52 > line - 0.08;
+/** Snow falls a little before it lies and a little beyond, in frost. */
+const FLURRIES = 14;
+
+/** Where what falls is snow: the engine's own cold (Seasons.ts). */
+export class Cold {
+  private readonly climate: Climate;
+
+  constructor(
+    private readonly mapW: number,
+    private readonly mapH: number,
+  ) {
+    this.climate = climateOf({ width: () => mapW, height: () => mapH });
+  }
+
+  /** Whether it snows at that tile then, rather than rains. */
+  snows(x: number, y: number, second: number, calendar: Calendar): boolean {
+    const { width, height, frost, equator } = this.climate;
+    const across = Math.floor((x / this.mapW) * width);
+    const down = Math.floor((y / this.mapH) * height);
+    if (across < 0 || across >= width || down < 0 || down >= height) {
+      return false;
+    }
+    const half = down < equator ? 0 : 1;
+    const level = calendar.seasons
+      ? seasonAt(Math.max(0, second * 10), calendar.shift).snow[half]
+      : seasonsAt(null).snow[half];
+    return frost[down * width + across] <= level + FLURRIES;
+  }
 }
 
 /** 0..1: how often the rain there is a thunderstorm. */
 export function thunder(lat: number, year: number): number {
-  const summer = 1 - winterAt(year, lat);
+  const summer = 1 - winterAt(year, lat > 0);
   return (
     0.08 +
     0.5 * bell(lat - rainBelt(year), 14) +

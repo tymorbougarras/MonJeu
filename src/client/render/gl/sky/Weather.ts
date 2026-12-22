@@ -10,8 +10,14 @@
  */
 
 import { Dice, dice } from "../places/Dice";
-import { seasonAt } from "../utils/Season";
-import { type Sky, snows, thunder, wetness } from "./Climate";
+import {
+  type Calendar,
+  Cold,
+  type Sky,
+  thunder,
+  wetness,
+  yearOf,
+} from "./Climate";
 import { BANDS, SHAPES } from "./CloudShapes";
 
 export interface Shower {
@@ -74,22 +80,26 @@ function windAt(lat: number): number {
 }
 
 export class Weather {
+  private readonly cold: Cold;
+
   constructor(
     private readonly mapW: number,
     private readonly mapH: number,
-  ) {}
+  ) {
+    this.cold = new Cold(mapW, mapH);
+  }
 
   /** The showers over the world at that second of the game. */
-  at(second: number): Shower[] {
+  at(second: number, calendar: Calendar): Shower[] {
     const all: Shower[] = [];
     for (let i = 0; i < BERTHS; i++) {
-      const s = this.berth(i, second);
+      const s = this.berth(i, second, calendar);
       if (s !== null) all.push(s);
     }
     return all;
   }
 
-  private berth(i: number, second: number): Shower | null {
+  private berth(i: number, second: number, calendar: Calendar): Shower | null {
     // Each berth has its own pace, so that they never change together.
     const pace = LASTS[1] + 8 + dice(i, 1, 900) * 30;
     const since = second + dice(i, 2, 900) * pace;
@@ -99,7 +109,7 @@ export class Weather {
     const lasts = LASTS[0] + d.next() * (LASTS[1] - LASTS[0]);
     if (age >= lasts) return null;
     const born = second - age;
-    const year = seasonAt(Math.max(0, born));
+    const year = yearOf(born, calendar);
     for (let look = 0; look < LOOKS; look++) {
       const u = d.next();
       // Degrees of latitude are not worth the same land: fewer near the poles.
@@ -111,7 +121,13 @@ export class Weather {
       const form = d.next();
       const lon = lonOf(u);
       if (luck > wetness(lat, lon, year)) continue;
-      const kind: Sky = snows(lat, year)
+      const snows = this.cold.snows(
+        u * this.mapW,
+        v * this.mapH,
+        born,
+        calendar,
+      );
+      const kind: Sky = snows
         ? "snow"
         : loud < thunder(lat, year)
           ? "storm"

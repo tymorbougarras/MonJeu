@@ -1,6 +1,5 @@
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { describe, expect, it } from "vitest";
-import { YEAR } from "../../../../src/client/render/gl/utils/Season";
 import {
   cycleDeclination,
   isFullDay,
@@ -77,9 +76,8 @@ describe("isFullDay", () => {
 });
 
 describe("the sun of the game's own year", () => {
-  /** Seconds of the game, at the first June and at the first January. */
-  const JUNE = YEAR * 0.16;
-  const JANUARY = YEAR * 0.69;
+  const JUNE = 0.47;
+  const JANUARY = 0;
 
   it("is high in the north in June, a little in the south in winter", () => {
     expect(cycleDeclination(JUNE)).toBeCloseTo(SUMMER_DECLINATION, 2);
@@ -89,10 +87,10 @@ describe("the sun of the game's own year", () => {
 
   it("gives the far north its nights in winter, and none in summer", () => {
     const north = (90.3 - 66) / 175.5;
-    const darkest = (from: number) => {
+    const darkest = (year: number) => {
       let least = 1;
       for (let s = 0; s < 480; s += 5) {
-        const sun = sunFor("cycle", new Date(), from + s);
+        const sun = sunFor("cycle", new Date(), s, year);
         least = Math.min(
           least,
           lightAt({ sun, ambient: 1, night: 0.42 }, 0.5, north),
@@ -100,8 +98,8 @@ describe("the sun of the game's own year", () => {
       }
       return least;
     };
-    expect(darkest(JANUARY - 240)).toBe(0);
-    expect(darkest(JUNE - 100)).toBeGreaterThan(0.7);
+    expect(darkest(JANUARY)).toBe(0);
+    expect(darkest(JUNE)).toBeGreaterThan(0.7);
   });
 });
 

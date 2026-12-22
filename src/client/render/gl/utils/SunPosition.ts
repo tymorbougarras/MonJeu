@@ -11,7 +11,7 @@
  * - "night": the whole map at night, city lights on.
  */
 
-import { seasonAt } from "./Season";
+import { yearAt } from "@sovnation/engine-lib/game/Seasons";
 
 export type DayNightMode = "cycle" | "real" | "day" | "night";
 
@@ -73,8 +73,8 @@ export function solarDeclination(date: Date): number {
  * December only a little south of the equator: the far north gets its long
  * winter nights, but most of the land keeps a good light all year round.
  */
-export function cycleDeclination(gameSeconds: number): number {
-  const june = Math.cos((seasonAt(gameSeconds) - 0.47) * 2 * Math.PI);
+export function cycleDeclination(year: number): number {
+  const june = Math.cos((year - 0.47) * 2 * Math.PI);
   return (8.44 + 15 * june) * DEG;
 }
 
@@ -108,12 +108,14 @@ export function isSunHeld(): boolean {
 
 /**
  * The sun for a mode. `elapsedSeconds` is the time since the game started
- * (drives "cycle", which begins at local morning over Europe).
+ * (drives "cycle", which begins at local morning over Europe), `year` the
+ * time of the game's year when it isn't the one of that second.
  */
 export function sunFor(
   mode: DayNightMode,
   now: Date,
   elapsedSeconds: number,
+  year = yearAt(elapsedSeconds * 10),
 ): SunState {
   if (heldHour !== null) {
     return {
@@ -140,7 +142,7 @@ export function sunFor(
         longitude: wrap(
           -20 * DEG - (2 * Math.PI * elapsedSeconds) / CYCLE_SECONDS,
         ),
-        declination: cycleDeclination(elapsedSeconds),
+        declination: cycleDeclination(year),
       };
   }
 }
