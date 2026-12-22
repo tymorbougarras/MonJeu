@@ -350,7 +350,7 @@ export function seasonAt(ticks: number, shift = 0): Season {
   return (first ? FIRST_SPRING : SEASONS)[step];
 }
 
-/** What the season makes of a piece of land. */
+/** What the season makes of a piece of land, or of the ice over water. */
 export enum Ground {
   Firm,
   Mud,
@@ -360,7 +360,9 @@ export enum Ground {
 }
 
 export function groundAt(map: GameMap, tile: TileRef, season: Season): Ground {
-  if (!map.isLand(tile)) return Ground.Firm;
+  if (!map.isLand(tile)) {
+    return isIce(map, tile, season) ? Ground.Snow : Ground.Firm;
+  }
   const climate = climateOf(map);
   const frost = climate.frost[climateCell(climate, map, tile)];
   if (frost === NO_FROST) return Ground.Firm;
@@ -376,4 +378,23 @@ export function isIce(map: GameMap, tile: TileRef, season: Season): boolean {
   const climate = climateOf(map);
   const half = map.y(tile) >> 1 < climate.equator ? 0 : 1;
   return climate.frost[climateCell(climate, map, tile)] <= season.ice[half];
+}
+
+/**
+ * Ticks until the season makes something else of `tile` (melts its snow,
+ * freezes its water...), null when nothing ever changes there.
+ */
+export function ticksUntilChange(
+  map: GameMap,
+  tile: TileRef,
+  ticks: number,
+  shift = 0,
+): number | null {
+  const now = groundAt(map, tile, seasonAt(ticks, shift));
+  const toStep = SEASON_STEP - (yearTickAt(ticks, shift) % SEASON_STEP);
+  for (let k = 0; k <= STEPS; k++) {
+    const left = toStep + k * SEASON_STEP;
+    if (groundAt(map, tile, seasonAt(ticks + left, shift)) !== now) return left;
+  }
+  return null;
 }

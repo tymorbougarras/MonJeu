@@ -1,4 +1,5 @@
 import { CheatPower, CheatRules } from "@sovnation/engine-api/Cheats";
+import type { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   Difficulty,
   GameType,
@@ -28,8 +29,9 @@ import {
   endgameOpensAtSeconds,
 } from "../game/Balance";
 import { BRIDGE_BUILD_TICKS } from "../game/BridgeRules";
-import { hasPolarClimate } from "../game/Climate";
+import { hasPolarClimate, isFrozenTile } from "../game/Climate";
 import { DoomsdayClockSpeed } from "../game/DoomsdayClock";
+import { Ground, groundAt, type Season, seasonAt } from "../game/Seasons";
 import { assertNever } from "../Util";
 
 export interface NukeMagnitude {
@@ -573,6 +575,31 @@ export class Config {
   /** SovNation: the thirteen wonders stand on the Earth map only. */
   wonders(): boolean {
     return hasPolarClimate(this._gameConfig.gameMap);
+  }
+  /** SovNation: the seasons change the rules, on the Earth map unless the
+   *  host turned them off (Seasons.ts). */
+  seasons(): boolean {
+    return (
+      this._gameConfig.seasons !== false &&
+      hasPolarClimate(this._gameConfig.gameMap)
+    );
+  }
+  /** How far the test panel moved the calendar, ticks. */
+  seasonShift(): number {
+    return this.cheats()?.seasonShift ?? 0;
+  }
+  /** The season at that tick, null in a game without any. */
+  seasonAt(ticks: Tick): Season | null {
+    return this.seasons() ? seasonAt(ticks, this.seasonShift()) : null;
+  }
+  /** What an army walks on at `tile`: mud, snow... Without seasons, the land
+   *  beyond the polar circles is frozen all year. */
+  groundAt(map: GameMap, tile: TileRef, ticks: Tick): Ground {
+    const season = this.seasonAt(ticks);
+    if (season !== null) return groundAt(map, tile, season);
+    return isFrozenTile(map, tile, this.polarClimate())
+      ? Ground.Polar
+      : Ground.Firm;
   }
   /** SovNation: world events, on the Earth map unless the host turned them off. */
   worldEvents(): boolean {

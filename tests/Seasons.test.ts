@@ -9,6 +9,7 @@ import {
   NO_FROST,
   SEASON_STEP,
   seasonAt,
+  ticksUntilChange,
   winterAt,
   yearAt,
   YEAR_TICKS,
@@ -194,10 +195,24 @@ describe("the ground", () => {
     expect(ALWAYS_SNOW).toBeGreaterThan(0);
   });
 
-  test("water has no ground, and a map of another size the same climate", () => {
-    expect(groundAt(sea, at(37.6, 55.7), seasonAt(13 * MIN))).toBe(Ground.Firm);
+  test("open water is no ground, ice walks like snow", () => {
+    expect(groundAt(sea, at(26, 59.8), seasonAt(4 * MIN))).toBe(Ground.Firm);
+    expect(groundAt(sea, at(26, 59.8), seasonAt(13 * MIN))).toBe(Ground.Snow);
+  });
+
+  test("a map of another size has the same climate", () => {
     const small = earth(true, 412, 206);
     const t = lonLatToTile(small, 90, 60);
     expect(groundAt(small, t, seasonAt(13.8 * MIN))).toBe(Ground.Snow);
+  });
+
+  test("tells when it changes", () => {
+    const moscow = at(37.6, 55.7);
+    const now = 13.8 * MIN;
+    const left = ticksUntilChange(land, moscow, now)!;
+    expect(groundAt(land, moscow, seasonAt(now + left - 1))).toBe(Ground.Snow);
+    expect(groundAt(land, moscow, seasonAt(now + left))).toBe(Ground.Mud);
+    expect(ticksUntilChange(land, at(31, 30), now)).toBeNull();
+    expect(ticksUntilChange(land, at(-41, 75), now)).toBeNull();
   });
 });
