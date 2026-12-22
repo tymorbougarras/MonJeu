@@ -67,7 +67,7 @@ void main() {
   a += h * 97.0;
   float link = floor(a);
   float g = fract(h * 7.3 + link * (0.7549 + h));
-  float full = zone * (gust * 1.3 + (fast ? 0.0 : 0.62)) + eddy * 0.6 - g * 0.9;
+  float full = zone * (gust * 1.3 + (fast ? 0.0 : 0.46)) + eddy * 0.5 - g;
   if (full <= 0.0) return;
 
   // Where in it: `u` from tail to head, `away` from its middle.
@@ -96,10 +96,10 @@ void main() {
   else if (away > 0.0 && wide > 0.9 && solid > 0.6 && dither < 0.5) ink = 2.0;
   else if (grain * 1.6 + 0.25 - abs(away) * 0.13 > dither) ink = 1.5;
   else return;
-  vec4 c = vec4(WHITE, 0.75);
+  vec4 c = vec4(WHITE, 0.68);
   if (ink > 1.8) c = vec4(SHADE, 0.22);
   else if (ink > 1.2) c = vec4(PALE, 0.5);
-  else if (ink > 0.62) c = vec4(COLD, 0.65);
-  else if (ink > 0.38) c = vec4(PALE, 0.7);
+  else if (ink > 0.62) c = vec4(COLD, 0.55);
+  else if (ink > 0.38) c = vec4(PALE, 0.6);
   fragColor = vec4(lit(c.rgb), c.a);
 }
