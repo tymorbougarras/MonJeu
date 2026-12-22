@@ -10,7 +10,9 @@ import {
 import type { OfIconName } from "../../components/OfIcon";
 import { renderDecimal, renderPercent } from "../../Utils";
 import type { GameView } from "../../view";
+import type { SeasonEvent } from "../../view/SeasonEvents";
 import { line, say, type Line, type Look } from "./Look";
+import { isRiver } from "./Where";
 
 const ICONS: Readonly<Record<string, OfIconName>> = {
   pirates: "skull",
@@ -63,6 +65,26 @@ const isField = (game: GameView, tile: TileRef): boolean =>
 const until = (game: GameView, tick: number): number =>
   Math.max(1, Math.ceil((tick - game.ticks()) / 10));
 
+/** What has a river out of its bed: told of its banks, not of its water. */
+function highWater(game: GameView, tile: TileRef): SeasonEvent | null {
+  if (!isRiver(game, tile)) return null;
+  const [x, y] = [game.x(tile), game.y(tile)];
+  for (const [dx, dy] of BANKS) {
+    if (!game.isValidCoord(x + dx, y + dy)) continue;
+    const event = game.seasonEventAt(game.ref(x + dx, y + dy));
+    if (event?.kind === "flood" || event?.kind === "monsoon") return event;
+  }
+  return null;
+}
+
+/** From the middle of a river, one to three tiles wide, to its banks. */
+const BANKS = [
+  [-2, 0],
+  [2, 0],
+  [0, -2],
+  [0, 2],
+] as const;
+
 /** The disasters and the windfalls that reach this spot, and what they do. */
 export function eventLines({ game, tile }: Look): {
   lines: Line[];
@@ -71,10 +93,11 @@ export function eventLines({ game, tile }: Look): {
   const lines: Line[] = [];
   const more: Line[] = [];
   const land = game.isLand(tile);
-  const season = game.seasonEventAt(tile);
-  if (season?.kind === "monsoon") {
-    const left = until(game, season.until);
-    lines.push(line("flood", "event.monsoon", {}, { tone: "bad", left }));
+  const rains = land ? game.seasonEventAt(tile) : highWater(game, tile);
+  if (rains !== null && (!land || rains.kind === "monsoon")) {
+    const key = land ? "event.monsoon" : "sea.high";
+    const left = until(game, rains.until);
+    lines.push(line("flood", key, {}, { tone: "bad", left }));
   }
   for (const { kind, endAt } of eventsAt(game, tile)) {
     const info = WORLD_EVENTS[kind];

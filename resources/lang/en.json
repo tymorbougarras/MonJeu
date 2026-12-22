@@ -3062,6 +3062,7 @@
       "broken": "Broken ice: ships get through",
       "dry": "Dry river",
       "dry_ways": "Cross it on foot, no ship gets through",
+      "high": "In flood: its banks are under water",
       "ice": "Ice: no ship gets through",
       "ice_soon": "The water freezes in",
       "inland": "Lake or river",

@@ -5192,6 +5192,7 @@
       "sea": "Mer",
       "inland": "Lac ou fleuve",
       "river": "Fleuve",
+      "high": "En crue : ses rives sont sous l'eau",
       "lake": "Lac",
       "ice": "Glace : aucun navire ne passe",
       "on_foot": "Les armées la traversent là où c'est étroit",
