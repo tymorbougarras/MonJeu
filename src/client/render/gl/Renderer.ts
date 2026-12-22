@@ -83,6 +83,7 @@ import { StructureLevelPass } from "./passes/StructureLevelPass";
 import { StructurePass } from "./passes/StructurePass";
 import { TerrainPass } from "./passes/TerrainPass";
 import { TerritoryPass } from "./passes/TerritoryPass";
+import { TracesPass } from "./passes/TracesPass";
 import { TrailPass } from "./passes/TrailPass";
 import { UnitPass } from "./passes/UnitPass";
 import { WonderPass } from "./passes/WonderPass";
@@ -188,6 +189,7 @@ export class GPURenderer {
   private worldEventPass: WorldEventPass;
   private wonderPass: WonderPass;
   private skyPass: SkyPass;
+  private tracesPass: TracesPass;
   private regionHighlightPass: RegionHighlightPass;
   private frontHoverPass: RegionHighlightPass;
   private coastalWallPass: CoastalWallPass;
@@ -676,6 +678,13 @@ export class GPURenderer {
     this.wonderPass = new WonderPass(gl, this.paletteTex);
     this.wonderPass.setShine(!prefersReducedMotion());
     this.skyPass = new SkyPass(gl, mapW, mapH);
+    this.tracesPass = new TracesPass(
+      gl,
+      mapW,
+      mapH,
+      this.res.borderTex,
+      (x, y) => this.territoryPass.ownerAt(x, y),
+    );
     this.regionHighlightPass = new RegionHighlightPass(gl);
     this.frontHoverPass = new RegionHighlightPass(gl);
 
@@ -1075,6 +1084,7 @@ export class GPURenderer {
     if (gameTick !== this.effectsTick) {
       this.effectsTick = gameTick;
       this.effects.tick(units, gameTick);
+      this.tracesPass.tick(gameTick, this.effects.director.stretches);
       this.placesPass.tick(gameTick);
       this.globePass?.tick(units);
     }
@@ -1173,6 +1183,7 @@ export class GPURenderer {
     const moving = prefersReducedMotion() ? "least" : level;
     this.effects.setLevel(moving);
     this.skyPass.setLevel(moving);
+    this.tracesPass.setLevel(level);
     this.placesPass.setLevel(level);
     this.terrainPass.setLively(level !== "least");
   }
@@ -1863,6 +1874,15 @@ export class GPURenderer {
     this.regionHighlightPass.draw(cam);
     if (!this.altView) this.frontHoverPass.draw(cam);
     if (this.settings.passEnabled.borderStamp) this.borderStampPass.draw(cam);
+    // What long wars leave on the ground, and on the border itself.
+    if (this.skinZoom === null && !this.altView) {
+      this.tracesPass.draw(
+        cam,
+        this.screenZoom(),
+        this.effectsTick,
+        this.nightCompositePass.daylight(this.isLightCompositingActive()),
+      );
+    }
   }
 
   private renderOverlays(cam: Float32Array, zoom: number): void {
@@ -2078,6 +2098,7 @@ export class GPURenderer {
     this.worldEventPass.dispose();
     this.wonderPass.dispose();
     this.skyPass.dispose();
+    this.tracesPass.dispose();
     this.regionHighlightPass.dispose();
     this.frontHoverPass.dispose();
     this.coastalWallPass.dispose();
