@@ -109,6 +109,8 @@ FAMILIES = [
         ("state/game-start", "Début de partie", "Le motif, laissé ouvert.", "game-start"),
         ("state/victory", "Victoire", "Le motif enfin complet, tout l'orchestre, sans fanfare.", "victory"),
         ("state/defeat", "Défaite", "Le motif redescend et la lumière s'éteint.", "defeat"),
+        ("state/victory-scene", "Victoire : la scène", "Sous la musique : le drapeau hissé, les lauriers, chaque fusée à son instant et de son côté, les confettis.", None),
+        ("state/defeat-scene", "Défaite : la scène", "Sous la musique : le noir qui se rapproche, le drapeau qu'on descend, la dernière lumière qu'on souffle.", None),
         ("state/nation-falls", "Un pays est conquis", "Le motif, court, cors et tambour.", "conquered"),
         ("state/person-falls", "Le pays d'un ami tombe", "Le motif entier, plus grave.", "conquered"),
         ("state/great-power", "Rang ou objectif atteint", "Harpe et cor qui montent.", None),

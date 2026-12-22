@@ -152,6 +152,18 @@ describe("Beds", () => {
     expect(level(0)).toBeCloseTo(0.8 * 0.5);
   });
 
+  it("comes back at once when the moment is cut short", async () => {
+    beds.set("war/front-battle", 0.8);
+    beds.set("amb/sea", 0.8);
+    await settle();
+    beds.drawBack("effects", 0.2, 6_000);
+    beds.drawBack("ambience", 0.2, 6_000);
+    expect(level(1)).toBeCloseTo(0.8 * 0.2 * 0.5);
+    beds.comeBack();
+    expect(level(0)).toBeCloseTo(0.8 * 0.5);
+    expect(level(1)).toBeCloseTo(0.8 * 0.5);
+  });
+
   it("waits a minute before asking again for a file that failed", async () => {
     const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
     fetched.mockResolvedValue({ ok: false, status: 404 });

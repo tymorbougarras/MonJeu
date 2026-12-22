@@ -134,6 +134,8 @@ describe("AmbienceController", () => {
     for (const [lat, lon, bed] of [
       [50, 10, "amb/land"],
       [40, 22, "amb/south"],
+      [36.7, 9.6, "amb/south"],
+      [33.6, 8.6, "amb/desert"],
       [24, 12, "amb/desert"],
       [-2, 23, "amb/jungle"],
       [-5, 34, "amb/savanna"],

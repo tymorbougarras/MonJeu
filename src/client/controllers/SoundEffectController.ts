@@ -22,6 +22,7 @@ import { DangerEvent } from "../hud/danger/DangerWatch";
 import { preloadCue } from "../sound/CuePlayer";
 import type { Ear, Source } from "../sound/Ear";
 import { PlaySoundEffectEvent, SoundEffect } from "../sound/Sounds";
+import { VICTORY } from "../sovnation/FinaleTimes";
 import { SendDeleteUnitIntentEvent } from "../Transport";
 import { GameView, PlayerView, UnitView } from "../view";
 
@@ -323,12 +324,18 @@ const WORLD: Record<WorldEventKind, SoundEffect> = {
  *  mine is looked at, in ticks. */
 const RANKS = [10, 5, 3, 1];
 const RANK_EVERY = 20;
+/** The end is near when somebody has this share of the land it takes to win,
+ *  or when this is all I have left of the most I ever had. */
+const NEAR_WIN = 0.85;
+const NEAR_FALL = 0.25;
 /** Everyone starts level: no rank means anything before this. */
 const RANK_FROM_S = 90;
 
-/** The fireworks of a victory, in ticks (SHOW_TICKS in EffectsDirector), and
- *  the ticks between two that are heard. */
-const SHOW_TICKS = 150;
+/** The fireworks of a victory over the map, in ticks: from the moment the last
+ *  scene is over (it has its own) to their end, as in EffectsDirector. And the
+ *  ticks between two that are heard. */
+const SHOW_TICKS = VICTORY.ends * 10;
+const SHOW_FROM = VICTORY.opens * 10;
 const ROCKET_EVERY = 9;
 
 function hull(unit: UnitView): number {
@@ -383,6 +390,7 @@ export class SoundEffectController implements Controller {
   private spawning = false;
   /** Best rank already celebrated. */
   private rank = Infinity;
+  private mostLand = 0;
   private show = 0;
 
   constructor(
@@ -438,9 +446,13 @@ export class SoundEffectController implements Controller {
     if (this.game.elapsedGameSeconds() < RANK_FROM_S) return;
     const land = me.numTilesOwned();
     let rank = 1;
+    let most = land;
     for (const p of this.game.playerViews()) {
-      if (p !== me && p.numTilesOwned() > land) rank++;
+      if (p === me || p.numTilesOwned() <= land) continue;
+      rank++;
+      most = Math.max(most, p.numTilesOwned());
     }
+    this.theEnd(land, most);
     const step = Math.min(...RANKS.filter((r) => rank <= r));
     // Where the game (or a save) starts is no feat.
     if (this.rank === Infinity) this.rank = Math.min(step, 100);
@@ -449,10 +461,30 @@ export class SoundEffectController implements Controller {
     this.emit("state/great-power");
   }
 
+  /** The music of the end is on time only if its files are there before. */
+  private theEnd(land: number, most: number): void {
+    this.mostLand = Math.max(this.mostLand, land);
+    const { game } = this;
+    if (game.gameOver()) return;
+    const all = game.numLandTiles() - game.numTilesWithFallout();
+    const needed = game
+      .config()
+      .percentageTilesOwnedToWin(game.elapsedGameSeconds());
+    const won = (most / all) * 100 >= needed * NEAR_WIN;
+    if (won && most === land) {
+      preloadCue("state/victory");
+      preloadCue("state/victory-scene");
+    } else if (won || land < this.mostLand * NEAR_FALL) {
+      preloadCue("state/defeat");
+      preloadCue("state/defeat-scene");
+    }
+  }
+
   private fireworks(updates: GameUpdates): void {
     if ((updates[GameUpdateType.Win] ?? []).length > 0) this.show = SHOW_TICKS;
     if (this.show === 0) return;
     this.show--;
+    if (this.show > SHOW_TICKS - SHOW_FROM) return;
     if (this.show % ROCKET_EVERY !== 0) return;
     this.emit("world/fireworks", {
       gain: 0.35 + 0.4 * Math.random(),

@@ -1,6 +1,7 @@
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { GameEvent } from "@sovnation/shared/EventBus";
 import { currentDa } from "../sovnation/Da";
+import { DEFEAT, VICTORY } from "../sovnation/FinaleTimes";
 import { AudioCategory } from "../UserSettings";
 
 /**
@@ -40,6 +41,9 @@ interface Cue {
   every?: number;
   /** Not worth hearing for that long after this one either. */
   under?: string;
+  /** For that many seconds the stage is its own: the field and its places
+   *  draw far back, and no alarm rings. */
+  stage?: number;
 }
 
 const desk: Cue = { channel: "interface" };
@@ -78,6 +82,8 @@ const CUES = {
   "state/game-start": major,
   "state/victory": major,
   "state/defeat": major,
+  "state/victory-scene": { ...major, stage: VICTORY.opens },
+  "state/defeat-scene": { ...major, stage: DEFEAT.opens },
   "state/nation-falls": major,
   "state/person-falls": major,
   "state/great-power": field,
@@ -299,6 +305,11 @@ export function cueUnder(name: SoundEffect): SoundEffect | undefined {
 
 export function cueWears(name: SoundEffect): boolean {
   return (CUES[name] as Cue).wears === true;
+}
+
+/** Milliseconds this cue has the stage for itself, 0 for nearly all. */
+export function cueStage(name: SoundEffect): number {
+  return ((CUES[name] as Cue).stage ?? 0) * 1000;
 }
 
 export function cueWeight(name: SoundEffect): number {

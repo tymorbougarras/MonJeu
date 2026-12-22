@@ -12,6 +12,7 @@ import type { BedName, CueCategory, CueOptions, SoundEffect } from "./Sounds";
 export interface CuePlayer {
   play(name: SoundEffect, options?: CueOptions): void;
   preload(name: SoundEffect): void;
+  stop(name: SoundEffect): void;
 }
 
 let player: CuePlayer | null = null;
@@ -40,6 +41,11 @@ export function playCue(name: SoundEffect, options?: CueOptions): void {
 /** Has a cue ready for a moment that is coming (a bomb in the air). */
 export function preloadCue(name: SoundEffect): void {
   player?.preload(name);
+}
+
+/** Lets a cue die away at once: what it went with is over. */
+export function stopCue(name: SoundEffect): void {
+  player?.stop(name);
 }
 
 /** The sounds that last (sound/Beds.ts). */

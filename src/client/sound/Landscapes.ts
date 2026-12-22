@@ -20,7 +20,7 @@ export type Landscape = Extract<
 const BY_REGION: Partial<Record<Landscape, readonly string[]>> = {
   "amb/south": [
     ...["iberian", "italian", "aegean", "ottoman", "maghreb", "levant"],
-    ...["cape", "mexican", "platine"],
+    ...["tunisian", "cape", "mexican", "platine"],
   ],
   "amb/savanna": [
     ...["sahel", "savanna", "indian", "steppe", "brazilian", "andean"],
@@ -29,7 +29,7 @@ const BY_REGION: Partial<Record<Landscape, readonly string[]>> = {
     ...["dravidian", "siamese", "malay", "guinean", "polynesian"],
     ...["caribbean", "amazonian"],
   ],
-  "amb/desert": ["saharan", "nile", "gulf", "persian", "australian"],
+  "amb/desert": ["saharan", "jerid", "nile", "gulf", "persian", "australian"],
   "amb/cold": ["arctic", "siberian", "himalayan"],
 };
 

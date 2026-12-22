@@ -15,6 +15,7 @@ import type { DangerKind } from "../../../src/client/hud/danger/DangerArt";
 import { DangerEvent } from "../../../src/client/hud/danger/DangerWatch";
 import type { Heard } from "../../../src/client/sound/Ear";
 import { PlaySoundEffectEvent } from "../../../src/client/sound/Sounds";
+import { VICTORY } from "../../../src/client/sovnation/FinaleTimes";
 import { SendDeleteUnitIntentEvent } from "../../../src/client/Transport";
 import { listenIn, stubEar } from "../../util/soundStubs";
 
@@ -171,6 +172,10 @@ describe("SoundEffectController", () => {
     isCatchingUp: () => catchingUp,
     inSpawnPhase: () => spawning,
     elapsedGameSeconds: () => seconds,
+    gameOver: () => false,
+    numLandTiles: () => 1000,
+    numTilesWithFallout: () => 0,
+    config: () => ({ percentageTilesOwnedToWin: () => 25 }),
     playerViews: () => [
       ME,
       ...land.others.map((n) => ({ numTilesOwned: () => n })),
@@ -832,13 +837,30 @@ describe("SoundEffectController", () => {
       expect(at(1)).toEqual(["state/great-power"]);
     });
 
-    it("ends a victory with fireworks, for fifteen seconds", () => {
+    it("ends a victory with fireworks, once its scene is over", () => {
       step([], { [GameUpdateType.Win]: [{}] });
+      while (tick < VICTORY.opens * 10) step();
+      expect(drain()).toEqual([]);
       for (let i = 0; i < 300; i++) step();
       const rockets = drain();
       expect(new Set(rockets)).toEqual(new Set(["world/fireworks"]));
-      expect(rockets.length).toBeGreaterThan(12);
-      expect(rockets.length).toBeLessThan(20);
+      expect(rockets.length).toBeGreaterThan(7);
+      expect(rockets.length).toBeLessThan(12);
+    });
+
+    it("has the music of the end ready before it is needed", () => {
+      const at = (me: number, other: number) => {
+        desk.preloaded.length = 0;
+        land = { me, others: [other] };
+        for (let i = 0; i < 20; i++) step();
+        return desk.preloaded;
+      };
+      seconds = 600;
+      expect(at(100, 80)).toEqual([]);
+      expect(at(220, 80)).toEqual(["state/victory", "state/victory-scene"]);
+      expect(at(180, 220)).toEqual(["state/defeat", "state/defeat-scene"]);
+      expect(at(100, 120)).toEqual([]);
+      expect(at(40, 120)).toEqual(["state/defeat", "state/defeat-scene"]);
     });
   });
 });
