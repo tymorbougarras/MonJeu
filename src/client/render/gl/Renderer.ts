@@ -11,6 +11,7 @@
 
 import type { MapLayer } from "@sovnation/engine-api/game/MapFiles";
 import type { Config } from "@sovnation/engine-lib/configuration/Config";
+import { currentDa } from "../../sovnation/Da";
 import {
   onReducedMotionChange,
   prefersReducedMotion,
@@ -39,6 +40,7 @@ import type {
   VictoryFx,
 } from "../types";
 import { Camera } from "./Camera";
+import type { GlobePose } from "./globe/GlobeMotion";
 import { GLUnavailableError, initGL } from "./initGL";
 import type { ArmyTintState } from "./passes/ArmyTint";
 import { ArmyTintPass } from "./passes/ArmyTintPass";
@@ -53,7 +55,7 @@ import { type EffectLevel, EffectsPass } from "./passes/EffectsPass";
 import { FalloutBloomPass } from "./passes/FalloutBloomPass";
 import { FalloutLightPass } from "./passes/FalloutLightPass";
 import { FxPass } from "./passes/fx-pass";
-import { GlobePass } from "./passes/GlobePass";
+import { GlobePass, type GlobeScene } from "./passes/GlobePass";
 import { LightmapPass } from "./passes/LightmapPass";
 import { MapLayerPass } from "./passes/MapLayerPass";
 import { MoveIndicatorPass } from "./passes/MoveIndicatorPass";
@@ -92,7 +94,6 @@ import {
   MAX_TRAIL_COLORS,
 } from "./utils/ColorUtils";
 import { renderDpr, renderScale } from "./utils/Dpr";
-import { globeAmount, globePitch } from "./utils/Globe";
 import {
   createTexture2D,
   toScreen,
@@ -183,7 +184,16 @@ export class GPURenderer {
   /** Terrain as it stands: whether a tile is land. */
   private readonly terrain: Uint8Array;
   private armyTintPass: ArmyTintPass;
-  private globePass: GlobePass;
+  /** Built when first asked for: only one map is a whole Earth. */
+  private globePass: GlobePass | null = null;
+  private globePose: GlobePose | null = null;
+  /** The map as last given to the names, for the globe's own. */
+  private readonly globeNames = {
+    names: new Map() as ReadonlyMap<string, NameEntry>,
+    players: new Map() as ReadonlyMap<number, PlayerState>,
+    statics: new Map<string, PlayerStatic>(),
+    mine: 0,
+  };
   private effects: EffectsPass;
   private samRadiusPass: SAMRadiusPass;
   private zonePass: ZonePass;
@@ -487,7 +497,6 @@ export class GPURenderer {
       },
     );
     this.armyTintPass = new ArmyTintPass(gl, this.res.tileTex, mapW, mapH);
-    this.globePass = new GlobePass(gl, mapW, mapH);
 
     // --- Defense coverage (needs tileTex) — per-tile "defended by same-owner
     // post" flag, stamped one instanced circle per post. Replaces the old
@@ -750,6 +759,7 @@ export class GPURenderer {
 
     for (const p of header.players) {
       if (p.team !== null) this.playerTeams.set(p.smallID, p.team);
+      this.globeNames.statics.set(p.id, p);
     }
     // Team mode = any player has a team. Drives skin tint behavior:
     // FFA shows raw skin colors; teams multiply skin by team primary color.
@@ -889,6 +899,7 @@ export class GPURenderer {
     this.namePass.addPlayers(players, this.paletteData);
     for (const p of players) {
       if (p.team !== null) this.playerTeams.set(p.smallID, p.team);
+      this.globeNames.statics.set(p.id, p);
     }
     // Renderer was constructed with players: [] (real list arrives via this
     // method), so team mode must be re-evaluated whenever new players arrive
@@ -1037,6 +1048,7 @@ export class GPURenderer {
       this.effectsTick = gameTick;
       this.effects.tick(units);
       this.placesPass.tick(gameTick);
+      this.globePass?.tick(units);
     }
     this.samRadiusPass.setTick(gameTick);
     // The rings round the tokens move with the game; nothing else tells that
@@ -1059,6 +1071,8 @@ export class GPURenderer {
   ): void {
     this.namePass.updateNames(names, players, snap, statusData);
     this.effects.setPlayers(players);
+    this.globeNames.names = names;
+    this.globeNames.players = players;
 
     // Extract local player's allies + teammates for SAM radius coloring
     if (this.localPlayerID > 0) {
@@ -1344,6 +1358,7 @@ export class GPURenderer {
   setLocalPlayerID(id: number): void {
     if (id === this.localPlayerID) return;
     this.localPlayerID = id;
+    this.globeNames.mine = id;
     this.samRadiusPass.setLocalPlayer(id);
     this.structurePass.setLocalPlayer(id);
     this.affiliationPalette.setLocalPlayer(id);
@@ -1513,20 +1528,44 @@ export class GPURenderer {
    * with the quality's scale, so passes get this, never `camera.zoom`.
    */
   private screenZoom(): number {
-    return this.camera.zoom / renderScale();
+    return this.skinZoom ?? this.camera.zoom / renderScale();
+  }
+  /** The zoom to draw at while the map goes on the globe, not on screen. */
+  private skinZoom: number | null = null;
+
+  /**
+   * Shaders and textures for the globe, ahead of time so that the map never
+   * stops as it starts to curl. For the map of the whole Earth only.
+   */
+  prepareGlobe(): void {
+    this.globePass ??= new GlobePass(
+      this.gl,
+      this.mapW,
+      this.mapH,
+      () => this.terrainBytesTex,
+    );
+  }
+
+  /** The globe to show, in canvas pixels; null for the flat map alone. */
+  setGlobe(pose: GlobePose | null): void {
+    this.globePose = pose;
   }
 
   private renderFrame(): void {
-    const cam = this.camera.getMatrix();
-    const zoom = this.camera.zoom;
-    const cw = this.canvas.width;
-    const ch = this.canvas.height;
-    const morph = globeAmount(zoom, cw, ch, this.mapW, this.mapH);
-    if (morph > 0.001) {
-      this.placesPass.hide();
-      this.renderGlobe(cam, cw, ch, morph);
+    const pose = this.globePose;
+    if (pose === null) {
+      this.renderFlat();
       return;
     }
+    // At both ends of the change, the sheet melts into the flat map.
+    if (pose.sheet < 1) this.renderFlat();
+    if (pose.sheet > 0) this.renderGlobe(pose);
+  }
+
+  private renderFlat(): void {
+    const cam = this.camera.getMatrix();
+    const cw = this.canvas.width;
+    const ch = this.canvas.height;
     if (this.altView) this.placesPass.hide();
     else {
       const view = this.camera.getWorldBounds(0, this.effectBounds);
@@ -1542,6 +1581,7 @@ export class GPURenderer {
         this.drawBaseLayer(cam),
       );
       const lightTex = this.lightmapPass.draw(cam, cw, ch, this.frameTick);
+      this.globePass?.lightsLost();
       toScreen(this.gl, cw, ch, () =>
         this.nightCompositePass.draw(
           sceneTex,
@@ -1558,65 +1598,53 @@ export class GPURenderer {
     this.renderOverlays(cam, this.screenZoom());
   }
 
-  /**
-   * SovNation globe: the whole flat map (with its borders, names and
-   * structures) drawn into the globe's texture, then wrapped on the ball.
-   */
-  private renderGlobe(
-    cam: Float32Array,
-    cw: number,
-    ch: number,
-    morph: number,
-  ): void {
-    const gl = this.gl;
-    const whole = GlobePass.wholeMapMatrix(this.mapW, this.mapH);
-    const t = this.globePass.target;
-    // Same day/night as the flat map, so the switch doesn't pop.
-    if (this.isLightCompositingActive()) {
-      const scene = this.globePass.sceneTarget;
-      const sceneTex = toTarget(gl, scene, () => this.drawBaseLayer(whole));
-      const lightTex = this.lightmapPass.draw(whole, t.w, t.h, this.frameTick);
-      this.nightCompositePass.setSmoothTerminator(true);
-      toTarget(gl, t, () =>
-        this.nightCompositePass.draw(
-          sceneTex,
-          lightTex,
-          whole,
-          this.mapW,
-          this.mapH,
-        ),
-      );
-      this.nightCompositePass.setSmoothTerminator(false);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
-      gl.viewport(0, 0, t.w, t.h);
-      this.renderOverlays(whole, t.w / this.mapW);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    } else {
-      toTarget(gl, t, () => {
-        this.drawBaseLayer(whole);
-        this.renderOverlays(whole, t.w / this.mapW);
-      });
-    }
-    const [bgR, bgG, bgB] = hexToRgb(this.settings.terrain.backgroundColor) ?? [
+  /** SovNation globe: the land and its countries on a ball, seen from space. */
+  private renderGlobe(pose: GlobePose): void {
+    this.prepareGlobe();
+    const globe = this.globePass!;
+    const perCss = renderDpr();
+    const [r, g, b] = hexToRgb(this.settings.terrain.backgroundColor) ?? [
       60, 60, 60,
     ];
-    const frontLon = (this.camera.offsetX / this.mapW - 0.5) * 2 * Math.PI;
-    // Dragging the globe up or down turns it toward a pole, as dragging it
-    // sideways turns it round.
-    const frontLat = globePitch(this.camera.offsetY, this.mapH);
-    toScreen(gl, cw, ch, () =>
-      this.globePass.draw(
-        cam,
-        this.mapW,
-        this.mapH,
-        cw,
-        ch,
-        morph,
-        frontLon,
-        [bgR / 255, bgG / 255, bgB / 255],
-        frontLat,
-      ),
+    // What burns anywhere is seen from up there.
+    this.effects.watch(
+      { minX: 0, minY: 0, maxX: this.mapW, maxY: this.mapH },
+      (pose.scale * 2 * Math.PI) / this.mapW / perCss,
     );
+    const mine = this.globeNames;
+    let home: GlobeScene["home"] = null;
+    for (const at of mine.names.values()) {
+      if (mine.statics.get(at.playerID)?.smallID !== mine.mine) continue;
+      home = mine.mine > 0 ? at : null;
+      break;
+    }
+    const scene: GlobeScene = {
+      pose,
+      viewW: this.canvas.width,
+      viewH: this.canvas.height,
+      perCss,
+      style: currentDa(),
+      sun: this.inSpawnPhase
+        ? { mode: "off" }
+        : sunFor(this.dayNightMode, new Date(), this.gameSeconds()),
+      flatNight: this.lights,
+      level: prefersReducedMotion() ? "least" : this.effectLevel,
+      home,
+      flatBg: [r / 255, g / 255, b / 255],
+      names: mine,
+      war: this.effects.seenFromSpace(),
+    };
+    globe.refresh(scene, {
+      skin: (whole, w) => {
+        this.skinZoom = w / this.mapW;
+        this.drawBaseLayer(whole);
+        this.renderLand(whole);
+        this.skinZoom = null;
+      },
+      lights: (whole, w, h) =>
+        this.lightmapPass.draw(whole, w, h, this.frameTick),
+    });
+    toScreen(this.gl, scene.viewW, scene.viewH, () => globe.draw(scene));
   }
 
   private isLightCompositingActive(): boolean {
@@ -1695,13 +1723,13 @@ export class GPURenderer {
       this.territoryPass.setHeatTex(this.heatManager.getHeatTex());
       this.territoryPass.draw(cam);
     }
-    this.placesPass.drawGround(cam);
+    // From space a town is its lights: its streets are for the map.
+    if (this.skinZoom === null) this.placesPass.drawGround(cam);
   }
 
-  private renderOverlays(cam: Float32Array, zoom: number): void {
+  /** What colours the land itself, up to the borders. */
+  private renderLand(cam: Float32Array): void {
     const gl = this.gl;
-    const pe = this.settings.passEnabled;
-
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
@@ -1714,7 +1742,14 @@ export class GPURenderer {
     }
     this.regionHighlightPass.draw(cam);
     if (!this.altView) this.frontHoverPass.draw(cam);
-    if (pe.borderStamp) this.borderStampPass.draw(cam);
+    if (this.settings.passEnabled.borderStamp) this.borderStampPass.draw(cam);
+  }
+
+  private renderOverlays(cam: Float32Array, zoom: number): void {
+    const gl = this.gl;
+    const pe = this.settings.passEnabled;
+
+    this.renderLand(cam);
     if (pe.railroad) this.railroadPass.draw(cam, zoom);
     // Over the border line, which runs along the same shore tiles.
     if (!this.altView) this.coastalWallPass.draw(cam);
@@ -1881,7 +1916,7 @@ export class GPURenderer {
     this.coastalWallPass.dispose();
     this.placesPass.dispose();
     this.armyTintPass.dispose();
-    this.globePass.dispose();
+    this.globePass?.dispose();
     this.offReducedMotion();
     this.effects.dispose();
     this.samRadiusPass.dispose();

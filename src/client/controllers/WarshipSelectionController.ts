@@ -176,6 +176,8 @@ export class WarshipSelectionController implements Controller {
     clickRef?: TileRef,
     nearbyWarships?: UnitView[],
   ) {
+    // Ships don't show from space: there, a click only goes down to a place.
+    if (this.transformHandler.onGlobe()) return;
     if (clickRef === undefined) {
       const cell = this.transformHandler.screenToWorldCoordinates(
         event.x,
