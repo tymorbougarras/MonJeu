@@ -45,7 +45,12 @@ import type {
   UnitState,
   VictoryFx,
 } from "../types";
-import { UT_AIRCRAFT_CARRIER, UT_WARSHIP } from "../types";
+import {
+  NUKE_MAGNITUDES,
+  UT_AIRCRAFT_CARRIER,
+  UT_CRUISE_MISSILE,
+  UT_WARSHIP,
+} from "../types";
 import { Camera } from "./Camera";
 import { iceOpens } from "./effects/EffectsDirector";
 import type { SceneName } from "./effects/scenes";
@@ -104,6 +109,7 @@ import { WonderPass } from "./passes/WonderPass";
 import { WorldEventPass } from "./passes/WorldEventPass";
 import { type MapTitle, WorldTextPass } from "./passes/WorldTextPass";
 import { type Zone, ZonePass } from "./passes/ZonePass";
+import type { Ravages } from "./places/Ravages";
 import { styleMap } from "./places/Styles";
 import type { RenderSettings } from "./RenderSettings";
 import type { SkyInView, Strike } from "./sky/Weather";
@@ -157,6 +163,9 @@ const SAM_RADIUS_HIGHLIGHT_TYPES = new Set([
   "Atom Bomb",
   "Hydrogen Bomb",
 ]);
+
+/** How far around a cruise missile the houses feel it, tiles. */
+const MISSILE_REACH = 6;
 
 const GRID_VIEW_KEY = "renderer:grid_view_enabled";
 
@@ -603,7 +612,7 @@ export class GPURenderer {
       this.borderPass.patchTile(x, y, prevOwner, newOwner);
       this.defenseCoveragePass.markTileDirty(x, y);
       this.effects.tileTaken(x, y, prevOwner, newOwner);
-      this.placesPass.tileTaken(x, y);
+      this.placesPass.tileTaken(x, y, prevOwner);
       this.bridgePass.tileTaken(x, y, prevOwner, newOwner);
       this.influences.tileTaken(x, y, newOwner);
     });
@@ -1172,7 +1181,7 @@ export class GPURenderer {
         this.tracesPass.torn(),
         units,
       );
-      this.placesPass.tick(gameTick);
+      this.placesPass.tick(gameTick, this.tracesPass.torn());
       this.globePass?.tick(units);
     }
     this.samRadiusPass.setTick(gameTick);
@@ -1245,7 +1254,18 @@ export class GPURenderer {
     if (deadUnits.length > 0) {
       this.fxPass.applyDeadUnits(deadUnits);
       this.effects.applyDeadUnits(deadUnits);
+      for (const d of deadUnits) this.shakes(d);
     }
+  }
+
+  /** The houses around feel a bomb, and a missile a little. */
+  private shakes({ unitType, reachedTarget, pos }: DeadUnitFx): void {
+    if (!reachedTarget) return;
+    const far =
+      NUKE_MAGNITUDES[unitType]?.outer ??
+      (unitType === UT_CRUISE_MISSILE ? MISSILE_REACH : 0);
+    if (far === 0) return;
+    this.placesPass.struck(pos % this.mapW, Math.floor(pos / this.mapW), far);
   }
 
   applyRailroadDust(tileRefs: number[]): void {
@@ -1442,6 +1462,11 @@ export class GPURenderer {
   }
 
   /** The stones of the named battles. */
+  /** What war has done to the houses: it outlives a lost context. */
+  setRavages(ravages: Ravages): void {
+    this.placesPass.setRavages(ravages);
+  }
+
   setMemorials(stones: readonly MemorialVisual[]): void {
     this.placesPass.setMemorials(stones);
   }

@@ -36,7 +36,9 @@ import {
   Spare,
   type Thing,
 } from "../places/Plan";
+import type { Ravages } from "../places/Ravages";
 import { GLADE, WILD_FROM_ZOOM } from "../places/Wild";
+import type { Scar } from "../traces/WarScars";
 import { getPaletteSize } from "../utils/ColorUtils";
 import {
   createProgram,
@@ -359,8 +361,9 @@ export class PlacesPass {
     this.map.setWonders(wonders);
   }
 
-  tick(tick: number): void {
-    this.map.tick(tick);
+  /** Once a tick, with the ground that is fought over (TracesPass). */
+  tick(tick: number, torn: Iterable<Scar>): void {
+    this.map.tick(tick, torn);
     if (tick % RAILS_EVERY !== 0 || this.railsTo < this.railsFrom) return;
     this.map.railsLaid(this.railsFrom, this.railsTo);
     this.railsFrom = Infinity;
@@ -380,8 +383,18 @@ export class PlacesPass {
     return this.paints;
   }
 
-  tileTaken(x: number, y: number): void {
-    this.map.taken(x, y);
+  tileTaken(x: number, y: number, from: number): void {
+    this.map.taken(x, y, from);
+  }
+
+  /** Something blew up there, felt that far around, tiles. */
+  struck(x: number, y: number, far: number): void {
+    this.map.ravages.struck(x, y, far);
+  }
+
+  /** What war has done so far: it outlives the pass. */
+  setRavages(ravages: Ravages): void {
+    this.map.ravages = ravages;
   }
 
   /** Shows the building being placed where it would stand, or none. */

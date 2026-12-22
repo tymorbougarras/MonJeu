@@ -7,7 +7,8 @@
  * The map is cut in glades, one scene to each at most. What a glade draws from
  * the decks of its region (Decks.ts) never changes; how far it has grown
  * depends on how long its land has been held. Whoever builds takes the ground
- * (Held.Wild), and war burns what people lived in.
+ * (Held.Wild), and war burns what people worked on, and breaks their houses
+ * (Ravages.ts).
  */
 
 import {
@@ -30,7 +31,7 @@ import {
 import { Dice, dice, smooth } from "./Dice";
 import { HEM } from "./Estate";
 import { material } from "./Paints";
-import { type Picture, PX, picture } from "./PlaceAtlas";
+import { brokenOf, type Picture, PX, picture } from "./PlaceAtlas";
 import {
   type Bundle,
   bundleOf,
@@ -111,9 +112,13 @@ export interface Wilderness {
   /** At these seconds of the clock. */
   put(bundle: Bundle, born: number): void;
   clear(bundle: Bundle, gone: number): void;
+  /** What war and peace have made of its houses by now. */
+  weather(bundle: Bundle): void;
   /** A town of `owner`'s within so many tiles. */
   townNear(x: number, y: number, owner: number, within: number): boolean;
 }
+
+const isHouse = (p: Picture): boolean => brokenOf(p).length > 0;
 
 /** 0..1: how likely trees are there. */
 const woodedAt = (x: number, y: number): number =>
@@ -189,10 +194,14 @@ export class Wild {
     }
   }
 
-  /** War went over it: some of what people lived in burns. */
+  /**
+   * War went over it: some of what people worked on burns. Their houses are
+   * not so easily gone, they break one by one (Ravages.ts).
+   */
   private conquered(key: number, now: number): void {
     const g = this.glades.get(key);
     if (g?.bundle?.standing !== true || g.kind?.lived !== true) return;
+    if (g.bundle.things.some((t) => isHouse(t.whole ?? t.picture))) return;
     if (dice(key, Math.floor(this.clock)) > BURNT) return;
     const embers = bundleOf(NOBODY);
     for (const t of g.bundle.things) {
@@ -371,6 +380,11 @@ export class Wild {
       g.fallow = now + (burnt ? FALLOW : CROWDED);
       g.bundle = null;
       g.stage = -1;
+    }
+    if (g.bundle !== null) {
+      this.at.weather(g.bundle);
+      // Nobody builds on before all of it is whole again.
+      if (g.bundle.harmed) return;
     }
     if (now < g.fallow) return;
     const age = this.ageOf(g);

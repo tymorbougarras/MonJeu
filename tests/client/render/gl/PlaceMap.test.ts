@@ -3,13 +3,15 @@ import {
   EMP_RELIGHT,
   EMP_SPARK,
 } from "src/client/render/gl/effects/empTimes";
-import { PICTURES, PX } from "src/client/render/gl/places/PlaceAtlas";
+import { brokenOf, PICTURES, PX } from "src/client/render/gl/places/PlaceAtlas";
 import { PlaceMap } from "src/client/render/gl/places/PlaceMap";
 import {
   CORE_H,
   CORE_W,
+  Ground,
   type Land,
   overlap,
+  type Patch,
   type Site,
   solid,
   State,
@@ -106,6 +108,203 @@ function clashes(things: Thing[]): string[] {
   });
   return out;
 }
+
+/** What it looks like, and which house it was. */
+const stateOf = (t: Thing) => t.picture.name.split("~")[1] ?? "whole";
+const wholeOf = (t: Thing) => t.picture.name.split("~")[0];
+
+describe("houses in a war", () => {
+  class Front extends Game {
+    clock = 100;
+
+    constructor(level = 6, style = "british") {
+      super();
+      this.world.style = STYLES.findIndex((s) => s.name === style);
+      this.map.tick(this.clock * 10);
+      this.shows(site(1, { level }));
+      this.waits(20);
+    }
+    /** Seconds go by, somebody looking on from close by. */
+    waits(seconds: number, zoom = 3): this {
+      for (let n = 0; n < seconds; n++) {
+        this.clock++;
+        this.time++;
+        this.map.tick(this.clock * 10);
+        // The countryside has its own tests.
+        this.map.work(EVERYWHERE, zoom, Infinity, Infinity);
+      }
+      return this;
+    }
+    /** All of the land changes hands, on the map's side of it. */
+    falls(from = 2): this {
+      for (let y = 30; y < 90; y++) {
+        for (let x = 20; x < 100; x++) this.map.taken(x, y, from);
+      }
+      return this;
+    }
+    houses(): Thing[] {
+      return this.things().filter((t) => brokenOf(t.whole ?? t.picture).length);
+    }
+    states(): Record<string, number> {
+      const out: Record<string, number> = {};
+      for (const t of this.houses()) {
+        out[stateOf(t)] = (out[stateOf(t)] ?? 0) + 1;
+      }
+      return out;
+    }
+    dust(): Patch[] {
+      return [...this.map.inside(EVERYWHERE)]
+        .flatMap(([, s]) => s.patches)
+        .filter((p) => p.kind === Ground.Rubble && p.gone === 0);
+    }
+  }
+  const places = (things: Thing[]) =>
+    things
+      .filter((t) => t.picture.name !== "wisp")
+      .map((t) => `${wholeOf(t)}@${t.x},${t.y}`)
+      .sort();
+
+  it("are broken one by one, on the ground where they stood", () => {
+    const game = new Front();
+    const before = places(game.things());
+    expect(game.states()).toEqual({ whole: game.houses().length });
+    game.falls().waits(5);
+    const once = game.states();
+    expect(once.hurt).toBeGreaterThan(0);
+    expect(once.ruin).toBeUndefined();
+    game.falls().falls().falls().waits(5);
+    const worst = game.states();
+    expect(worst.ruin).toBeGreaterThan(0);
+    expect(worst.hurt).toBeGreaterThan(once.hurt);
+    expect(worst.whole).toBeGreaterThan(game.houses().length * 0.2);
+    expect(places(game.things())).toEqual(before);
+    // One heap of dust under each ruin.
+    expect(game.dust()).toHaveLength(worst.ruin);
+  });
+
+  it("are mended in a long peace, and all as they were", () => {
+    const game = new Front();
+    const before = game.names();
+    game.falls().falls().falls().waits(200);
+    expect(game.states().ruin).toBeGreaterThan(0);
+    let works = 0;
+    for (let n = 0; n < 70; n++) {
+      game.waits(10);
+      works = Math.max(works, game.states().site ?? 0);
+    }
+    expect(works).toBeGreaterThan(0);
+    expect(works).toBeLessThan(game.houses().length / 2);
+    expect(game.names()).toEqual(before);
+    expect(game.dust()).toHaveLength(0);
+  });
+
+  it("never touch what the game itself built", () => {
+    const game = new Front(9);
+    game.shows(
+      site(1, { level: 9 }),
+      site(2, { type: "Factory", x: 90, y: 60 }),
+      site(3, { type: "Port", x: 60, y: 90 }),
+    );
+    game.waits(20);
+    const hearts = () =>
+      game
+        .things()
+        .filter((t) => !brokenOf(t.whole ?? t.picture).length)
+        .filter((t) => t.picture.name !== "wisp")
+        .map((t) => `${t.picture.name}@${t.x},${t.y}`)
+        .sort();
+    const before = hearts();
+    game.falls().falls().falls().waits(5);
+    game.map.ravages.struck(60, 60, 40);
+    game.waits(5);
+    expect(game.states().ruin).toBeGreaterThan(0);
+    expect(hearts()).toEqual(before);
+  });
+
+  it("spare the houses a village is built round", () => {
+    // Of all the regions, the savanna has a heart that is a house itself.
+    const game = new Front(1, "savanna");
+    const heart = () => game.houses().filter((t) => t.y <= 63 * PX + 6);
+    const [huts] = game.houses().filter((t) => t.picture.name === "huts");
+    expect(heart()).toContain(huts);
+    game.falls().falls().falls();
+    game.map.ravages.struck(60, 60, 40);
+    game.waits(5);
+    expect(stateOf(huts)).toBe("whole");
+  });
+
+  it("show the war they went through to who comes later", () => {
+    const game = new Front();
+    const far = { minX: 180, minY: 0, maxX: 190, maxY: 10 };
+    game.falls().falls().falls();
+    // Nobody looks: nothing is worked out.
+    game.map.tick(++game.clock * 10);
+    game.map.work(far, 3, Infinity, Infinity);
+    expect(game.states().ruin).toBeUndefined();
+    game.time += 60;
+    game.map.work(EVERYWHERE, 3, Infinity, Infinity);
+    expect(game.states().ruin).toBeGreaterThan(0);
+    // It is no news: nothing falls down before their eyes.
+    for (const t of game.houses()) expect(t.born).toBeLessThan(game.time - 30);
+    // And what is only built now stands on the same ravages.
+    const later = new Game();
+    later.map.ravages = game.map.ravages;
+    later.map.tick(game.clock * 10);
+    later.shows(site(1, { level: 6 }));
+    expect(later.names()).toEqual(game.names());
+  });
+
+  it("are not looked after from afar", () => {
+    const game = new Front();
+    game.falls().falls().falls().waits(30, 1);
+    expect(game.states().ruin).toBeUndefined();
+    game.waits(2);
+    expect(game.states().ruin).toBeGreaterThan(0);
+  });
+
+  it("smoke here and there while the war is close by", () => {
+    const game = new Front(9);
+    const wisps = () => game.things().filter((t) => t.picture.name === "wisp");
+    game.falls().falls().falls().waits(4);
+    expect(wisps().length).toBeGreaterThan(0);
+    expect(wisps().length).toBeLessThanOrEqual(3);
+    game.waits(3, 2.5);
+    expect(wisps()).toHaveLength(0);
+    game.waits(3);
+    expect(wisps().length).toBeGreaterThan(0);
+    game.waits(20);
+    expect(wisps()).toHaveLength(0);
+  });
+
+  it("stay as ruins where a bomb left nobody, until somebody builds", () => {
+    const game = new Front(9);
+    const before = places(game.houses());
+    for (let y = 40; y < 80; y++) {
+      for (let x = 40; x < 80; x++) game.world.burnt.add(`${x},${y}`);
+    }
+    game.shows();
+    for (let y = 40; y < 80; y++) {
+      for (let x = 40; x < 80; x++) game.map.taken(x, y, 1);
+    }
+    game.waits(60);
+    const left = game.things();
+    expect(left.length).toBeGreaterThan(before.length * 0.4);
+    expect(left.length).toBeLessThan(before.length * 0.9);
+    for (const t of left) expect(t.picture.name).toMatch(/~ruin$/);
+    for (const at of places(left)) expect(before).toContain(at);
+    // The land is taken again, and a new city stands there.
+    game.world.burnt.clear();
+    game.shows(site(2, { level: 6 }));
+    game.waits(6);
+    const both = clashes(game.things());
+    expect(both).toEqual([]);
+    expect(game.states().site).toBeGreaterThan(5);
+    game.waits(120);
+    expect(game.states().whole).toBeGreaterThan(5);
+    game.waits(400);
+    expect(game.states().ruin).toBeUndefined();
+  });
+});
 
 describe("the stones of the named battles", () => {
   const stones = (game: Game) =>
@@ -306,7 +505,9 @@ describe("the places on the map", () => {
     game.map.taken(x, y);
     expect(game.things()).not.toContain(house);
     game.look();
-    expect(game.things().length).toBeLessThan(whole);
+    const ruins = game.things().filter((t) => stateOf(t) === "ruin");
+    expect(ruins.length).toBeLessThanOrEqual(1);
+    expect(game.things().length - ruins.length).toBeLessThan(whole);
     game.world.burnt.clear();
     game.time = 140;
     game.look();
@@ -322,7 +523,13 @@ describe("the places on the map", () => {
     const ruins = left.filter((t) => t.picture.name.startsWith("ruin"));
     expect(ruins).toHaveLength(1);
     expect(ruins[0].gone).toBeGreaterThan(50 + 40);
+    // What is left of its houses stands longer.
     game.time = 200;
+    expect(game.things().length).toBeGreaterThan(3);
+    for (const t of game.things()) expect(t.picture.name).toMatch(/~ruin$/);
+    game.time = 50 + 400;
+    game.map.tick(1);
+    game.time += 5;
     expect(
       [...game.map.inside(EVERYWHERE)].flatMap(([, s]) => s.things),
     ).toEqual([]);

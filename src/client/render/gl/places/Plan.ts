@@ -51,6 +51,16 @@ export const enum State {
   Refused = 3,
 }
 
+/** What war has done to a house (Ravages.ts). */
+export const enum Harm {
+  None = 0,
+  /** Tiles gone from its roof, soot over its windows. */
+  Hurt = 1,
+  Ruin = 2,
+  /** Being put up again, behind scaffolding. */
+  Site = 3,
+}
+
 /** One picture standing on the map. */
 export interface Thing {
   picture: Picture;
@@ -78,6 +88,11 @@ export interface Thing {
   /** Drawn as if it stood this much further back: what is on it shows. */
   behind?: number;
   spare?: Spare;
+  /** A house war has touched: what it is when it is whole, how it is now,
+   *  and the dust it lies in. */
+  whole?: Picture;
+  harm?: Harm;
+  dust?: Patch;
 }
 
 /** What the map does without on a PC that can't keep up. */
@@ -213,6 +228,11 @@ export interface Bundle {
   spans: Span[];
   claims: Claim[];
   standing: boolean;
+  /** The second of the game it was put up, -Infinity before all wars. */
+  since: number;
+  /** A house of it is not whole, and when that was last looked at. */
+  harmed: boolean;
+  looked: number;
 }
 
 export const enum Held {
@@ -344,6 +364,9 @@ export function bundleOf(site: number, main = false): Bundle {
     spans: [],
     claims: [],
     standing: false,
+    since: -Infinity,
+    harmed: false,
+    looked: -Infinity,
   };
 }
 

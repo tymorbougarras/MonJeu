@@ -99,6 +99,8 @@ class Plot:
         self.mat = np.zeros((rows, cols), np.int16)
         self.lit = np.zeros((rows, cols), np.float32)
         self.shade = np.zeros((rows, cols), bool)
+        #: Loose stones round it, no line round them: x, y, material, light.
+        self.strewn = []
         self.x, self.y = np.meshgrid(np.arange(w), np.arange(d))
 
     # ------------------------------------------------------------- pixels
@@ -116,6 +118,16 @@ class Plot:
         col = int(x + z * 0.42) + self.pad
         if 0 <= row < self.mat.shape[0] and 0 <= col < self.mat.shape[1]:
             self.shade[row, col] = True
+
+    # What solids are made of, cell by cell (place_harm.py takes it down).
+
+    def face(self, i, j, z, material: str, lit: float) -> None:
+        """One pixel of the south side of a cell, at its foot."""
+        self.dot(i, j + 1, z + 1, material, lit)
+
+    def top(self, i, j, z, base, material: str, lit: float) -> None:
+        """What the sky sees of a cell that goes from `base` up to `z`."""
+        self.dot(i, j, z, material, lit)
 
     # ------------------------------------------------------------- solids
 
@@ -151,7 +163,7 @@ class Plot:
                 # a slope that is still roof.
                 for z in range(int(round(south)), int(round(t))):
                     if not last:
-                        self.dot(i, j + 1, z + 1, name, float(lit[j, i]))
+                        self.face(i, j, z, name, float(lit[j, i]))
                         continue
                     face, l = wall, FRONT
                     if front is not None:
@@ -160,9 +172,8 @@ class Plot:
                             face, l = got
                         elif got:
                             face = got
-                    # Row of a wall pixel: at the foot of the cell.
-                    self.dot(i, j + 1, z + 1, face, l)
-                self.dot(i, j, t, name, float(lit[j, i]))
+                    self.face(i, j, z, face, l)
+                self.top(i, j, t, base, name, float(lit[j, i]))
         return self
 
     def box(self, x, y, z, w, d, h, roof, wall, *, rim=0.1, front=None, light=0.56, shadow=True):
@@ -296,6 +307,10 @@ class Plot:
                 line[free], pale[free] = beside[free], l
             edge = line > 0
             mat[edge], lit[edge] = line[edge], pale[edge]
+        for x, y, material, light in self.strewn:
+            row, col = y + self.h + self.pad + 1, x + self.pad + 1
+            if mat[row, col] == 0:
+                mat[row, col], lit[row, col] = M[material], light
         shade = np.pad(self.shade, 1) & (mat == 0)
         mat[shade] = M["shadow"]
         lit[shade] = 0.5
