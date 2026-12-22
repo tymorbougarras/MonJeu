@@ -206,10 +206,10 @@
     "you": "You {troops}"
   },
   "army_orders": {
-    "absorb": "Absorption",
     "attack": "Attack {name}",
     "barred": "Needs an aircraft carrier",
     "facing": "against {troops} facing you",
+    "gather": "Gathering",
     "move": "Move there",
     "sail": "Board the boats",
     "spread": "The whole army to the borders · {troops}",
@@ -1847,7 +1847,7 @@
       "attack": "A click on a country attacks it with the share set by the slider at the bottom. The troops closest to the click go first; clicking again brings more from nearby.",
       "boat": "For land across the sea, click on it: boats leave from the nearest coast. {key} does the same at the cursor.",
       "defend": "Land is held by the troops standing on it. Attacking costs more than defending, and a defence post makes it far worse for the attacker.",
-      "g": "Hold {key}: your troops flow to the cursor, more and more of them. Then aim at a spot and let go: they dash there, and attack if it is an enemy's. Esc calls them off.",
+      "g": "Hold {key}: your troops gather at the cursor, more and more of them. Then aim at a spot and let go: they march there, and attack if it is an enemy's. Esc calls them off.",
       "h": "{key} sends everybody back to the borders.",
       "shade": "Your troops are the darker shade on your land: the darker, the more troops. On their own they line your borders.",
       "title": "Your army"
@@ -4323,7 +4323,7 @@
     "reading_pause": "The game is paused while you read.",
     "skip": "Skip",
     "step": {
-      "army_g": "Your army is the dark shade along your borders. Hold G: it gathers at the cursor, more and more of it. Aim at a spot and let go: it dashes there. H sends it back.",
+      "army_g": "Your army is the dark shade along your borders. Hold G: it gathers at the cursor, more and more of it. Aim at a spot and let go: it marches there. H sends it back.",
       "attack_nation": "The truce is over: click on the land of your weakest neighbour to attack it.",
       "attack_ratio": "This slider sets how much of your army each attack sends: move it.",
       "attack_wilderness": "Click on the free land around you to take it, as fast as you can.",
@@ -4522,7 +4522,7 @@
     "graphics_refresh_modifier": "Graphics refresh modifier",
     "graphics_refresh_modifier_desc": "Hold this key and {key} to refresh graphics.",
     "ground_attack": "Gather and send troops (hold)",
-    "ground_attack_desc2": "Hold: your troops flow to the cursor, nearest first, and the longer you hold the more you have. Move the cursor and they follow it. Let go on your land to station them there, on an enemy to attack, on land beyond the sea to sail there. Esc calls them off.",
+    "ground_attack_desc2": "Hold: your troops gather at the cursor, nearest first, and the longer you hold the more you have. Move the cursor and they follow it. Let go on your land to station them there, on an enemy to attack, on land beyond the sea to sail there. Esc calls them off.",
     "halloween_theme_desc": "Show the Halloween look on the home page.",
     "halloween_theme_label": "Halloween Theme",
     "help_messages_desc": "Show contextual tips and warnings during gameplay, such as army limit warnings and general gameplay advice.",

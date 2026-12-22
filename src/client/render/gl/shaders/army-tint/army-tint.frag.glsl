@@ -185,7 +185,7 @@ void main() {
     vec2 c = comets(
       block, flow.xy, fromPool / uBlock, pool > edge ? 1.0 : 0.0, 0.03 + 0.07 * run
     );
-    if (c.y * run > 0.12 + 0.4 * edge) {
+    if (c.y * run > 0.24 + 0.2 * edge) {
       fragColor = vec4(LIGHT, 0.65);
       return;
     }
@@ -193,7 +193,7 @@ void main() {
     // itself is dark all over.
     deep = mix(uMax, 0.56, run);
     g = max(mix(g, 0.6 * g, flow.z * (1.0 - pool)), 0.95 * pool) * uMax / deep;
-    if (c.x * run > 0.1 + 0.4 * edge) {
+    if (c.x * run > 0.18 + 0.2 * edge) {
       g = 1.0;
       dither = 0.5;
     }

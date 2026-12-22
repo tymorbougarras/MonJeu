@@ -172,7 +172,7 @@ export class ArmyPull {
     if (o === null) return false;
     if (tile !== o.target) this.aimAt(p, f, o, tile);
     this.let(o);
-    this.orders.set(p.smallID(), {
+    this.sends.set(p.smallID(), {
       tile,
       strike: o.pull!.strike,
       boat: o.embark >= 0,
@@ -371,11 +371,11 @@ export class ArmyPull {
   private landings = new Map<number, number[]>();
 
   /** What the players' last drops did, until told. */
-  private orders = new Map<number, NonNullable<ArmyPullUpdate["sent"]>>();
+  private sends = new Map<number, NonNullable<ArmyPullUpdate["sent"]>>();
 
   takeSent(id: number): ArmyPullUpdate["sent"] {
-    const s = this.orders.get(id) ?? null;
-    this.orders.delete(id);
+    const s = this.sends.get(id) ?? null;
+    this.sends.delete(id);
     return s;
   }
 
