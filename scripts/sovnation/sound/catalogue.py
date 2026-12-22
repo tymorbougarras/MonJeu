@@ -97,7 +97,7 @@ LATEST = [
 
 # (family, what ties it together, channel, [(files, name, what is heard, old one)])
 FAMILIES = [
-    ("Merveilles du monde", "Treize lieux célèbres. Chacun salue son nouveau propriétaire avec la même phrase qui monte, dite par l'instrument de son pays.", S, [
+    ("Merveilles du monde", "Treize lieux célèbres. Chacun salue son nouveau propriétaire avec la même phrase qui monte, dite par l'instrument de son pays.", E, [
         ("wonder/eiffel", "Tour Eiffel", "Un accordéon.", None),
         ("wonder/colosseum", "Colisée", "Trompette et trombone.", None),
         ("wonder/basil", "Saint-Basile", "Des cloches et un chœur grave.", None),

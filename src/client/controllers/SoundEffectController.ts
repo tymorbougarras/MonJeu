@@ -239,6 +239,7 @@ const EVERY = {
   power: 3,
   thunder: 15,
   embargo: 300,
+  greeting: 22,
 } as const;
 
 /** Within this many tiles of where it was going, it had arrived. */
@@ -327,6 +328,8 @@ const GREETINGS = WONDERS.map(
 );
 /** How big one is on the map, in tiles, for whom it isn't. */
 const WONDER_SIZE = 12;
+/** Ticks after the first word on the wonders before a change is news. */
+const TOLD_TICKS = 12;
 
 /** Places among the countries worth a fanfare the first time, and how often
  *  mine is looked at, in ticks. */
@@ -401,6 +404,12 @@ export class SoundEffectController implements Controller {
   private mostLand = 0;
   /** By number in WONDERS: whether it pays its owner. */
   private readonly held = new Map<number, boolean>();
+  private toldAt = 0;
+  private readonly greetings: {
+    cue: SoundEffect;
+    tile: TileRef;
+    source: Source;
+  }[] = [];
   private show = 0;
 
   constructor(
@@ -477,24 +486,34 @@ export class SoundEffectController implements Controller {
    * enough. Mine are heard wherever I look; the others' only in view.
    */
   private wonders(updates: GameUpdates): void {
+    const news = { least: 0.75, always: 0.55 };
     for (const u of updates[GameUpdateType.Wonder] ?? []) {
       const was = this.held.get(u.wonder);
       this.held.set(u.wonder, u.held);
-      // The first word on each only says where things stand.
+      // The first word on each only says where things stand, and a game saved
+      // before there were wonders says it twice.
+      if (was === undefined) this.toldAt = this.game.ticks();
       const me = this.me?.smallID();
-      if (was === undefined || me === undefined) continue;
+      if (this.game.ticks() - this.toldAt <= TOLD_TICKS) continue;
+      if (me === undefined) continue;
       const mine = u.owner === me;
-      const news = { least: 0.75, always: 0.55 };
       if (u.owner !== u.before) {
         if (mine) this.heard("wonder/taken", u.tile, news);
         else if (u.before === me && was) {
           this.heard("wonder/lost", u.tile, news);
         }
       } else if (u.held && !was) {
-        const heard = mine ? news : { size: WONDER_SIZE };
-        this.heard(GREETINGS[u.wonder], u.tile, heard);
+        this.greetings.push({
+          cue: GREETINGS[u.wonder],
+          tile: u.tile,
+          source: mine ? news : { size: WONDER_SIZE },
+        });
       }
     }
+    // Two of them don't sing over each other.
+    if (this.greetings.length === 0 || !this.due("greeting")) return;
+    const { cue, tile, source } = this.greetings.shift()!;
+    this.heard(cue, tile, source);
   }
 
   /** The music of the end is on time only if its files are there before. */

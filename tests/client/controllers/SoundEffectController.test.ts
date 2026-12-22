@@ -860,15 +860,36 @@ describe("SoundEffectController", () => {
       };
       // Where things stand when the game starts, or starts again.
       expect(wonder(2, 2, true)).toEqual([]);
+      expect(wonder(1, 2, false)).toEqual([]);
+      expect(wonder(2, 2, true)).toEqual([]);
+      for (let i = 0; i < 30; i++) step();
       expect(wonder(1, 2, false)).toEqual(["wonder/taken"]);
       expect(wonder(1, 1, true)).toEqual(["wonder/carthage"]);
       expect(wonder(2, 1, false)).toEqual(["wonder/lost"]);
+      for (let i = 0; i < 30; i++) step();
       // Between others, only where I look.
       expect(wonder(2, 2, true)).toEqual(["wonder/carthage"]);
       far.add(100);
       expect(wonder(3, 2, false)).toEqual([]);
       expect(wonder(3, 3, true)).toEqual([]);
       expect(wonder(1, 3, false)).toEqual(["wonder/taken"]);
+    });
+
+    it("lets two wonders greet me one after the other", () => {
+      const both = (held: boolean) =>
+        step([], {
+          [GameUpdateType.Wonder]: [0, 1].map((wonder) => ({
+            ...{ wonder, tile: 100, owner: 1, before: 1, since: 0, held },
+          })),
+        });
+      both(false);
+      for (let i = 0; i < 30; i++) step();
+      both(true);
+      expect(drain()).toEqual(["wonder/eiffel"]);
+      for (let i = 0; i < 20; i++) step();
+      expect(drain()).toEqual([]);
+      for (let i = 0; i < 5; i++) step();
+      expect(drain()).toEqual(["wonder/colosseum"]);
     });
 
     it("has the music of the end ready before it is needed", () => {
