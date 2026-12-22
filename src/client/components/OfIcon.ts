@@ -167,6 +167,14 @@ export const OF_ICONS = {
   "cat-forces": { file: "sov/cat-forces.svg" },
   "cat-nuclear": { file: "sov/cat-nuclear.svg" },
   "cat-resources": { file: "sov/cat-resources.svg" },
+  "cat-influence": { file: "sov/cat-influence.svg" },
+  // The six influences: the bar, the badges of who is under one.
+  "inf-mercenaries": { file: "sov/inf-mercenaries.svg" },
+  "inf-embargo": { file: "sov/inf-embargo.svg" },
+  "inf-guerrilla": { file: "sov/inf-guerrilla.svg" },
+  "inf-mobilization": { file: "sov/inf-mobilization.svg" },
+  "inf-bounty": { file: "sov/inf-bounty.svg" },
+  "inf-cyberattack": { file: "sov/inf-cyberattack.svg" },
 } as const satisfies Record<string, IconSource>;
 
 export type OfIconName = keyof typeof OF_ICONS;

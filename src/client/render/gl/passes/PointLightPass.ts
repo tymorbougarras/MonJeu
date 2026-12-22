@@ -125,6 +125,9 @@ export interface Moving {
   along(): number;
 }
 
+/** Whether a country's light is out at (x, y). */
+export type Darkness = (country: number, x: number, y: number) => boolean;
+
 export class PointLightPass {
   private gl: WebGL2RenderingContext;
   private settings: RenderSettings;
@@ -164,6 +167,8 @@ export class PointLightPass {
     paletteData: Float32Array,
     settings: RenderSettings,
     private readonly moving: Moving,
+    /** Which countries are without power, null when none is. */
+    private readonly darkness: () => Darkness | null = () => null,
   ) {
     this.gl = gl;
     this.settings = settings;
@@ -237,6 +242,9 @@ export class PointLightPass {
     gl.bindVertexArray(null);
   }
 
+  /** How bright a country's buildings are by night (Fortunes.ts). */
+  brightness?: (x: number, y: number, owner: number) => number;
+
   /** The units of the tick that begins. */
   updateLights(units: ReadonlyMap<number, UnitState>, tick: number): void {
     this.units = units;
@@ -249,6 +257,7 @@ export class PointLightPass {
     const { units, tick } = this;
     this.stale = false;
     let count = 0;
+    const dark = this.darkness();
 
     for (const unit of units.values()) {
       if (!unit.isActive || unit.waitTicks > 0) continue;
@@ -262,9 +271,14 @@ export class PointLightPass {
 
       const x = unit.pos % this.mapW;
       const y = (unit.pos - x) / this.mapW;
-      const course = STRUCTURE_TYPES.has(unit.unitType)
-        ? undefined
-        : this.moving.courseNow(unit.id);
+      const stands = STRUCTURE_TYPES.has(unit.unitType);
+      // No power: neither lamps nor trains. Ships and planes have their own.
+      if (dark !== null && (stands || unit.unitType === UT_TRAIN)) {
+        if (dark(unit.ownerID, x, y)) continue;
+      }
+      const course = stands ? undefined : this.moving.courseNow(unit.id);
+      const lit =
+        course === undefined ? (this.brightness?.(x, y, unit.ownerID) ?? 1) : 1;
       const off = count * FLOATS_PER_LIGHT;
       const pOff = unit.ownerID * 4;
       this.lightData[off + 0] = course?.x ?? x;
@@ -275,9 +289,11 @@ export class PointLightPass {
       this.lightData[off + 2] =
         typeIdx + Math.min(0.9, (Math.max(1, unit.level) - 1) * LEVEL_REACH);
       const own = this.paletteData;
-      this.lightData[off + 3] = cfg.r + (own[pOff] - cfg.r) * COUNTRY_SHARE;
-      this.lightData[off + 4] = cfg.g + (own[pOff + 1] - cfg.g) * COUNTRY_SHARE;
-      this.lightData[off + 5] = cfg.b + (own[pOff + 2] - cfg.b) * COUNTRY_SHARE;
+      const tint = (lamp: number, country: number) =>
+        (lamp + (country - lamp) * COUNTRY_SHARE) * lit;
+      this.lightData[off + 3] = tint(cfg.r, own[pOff]);
+      this.lightData[off + 4] = tint(cfg.g, own[pOff + 1]);
+      this.lightData[off + 5] = tint(cfg.b, own[pOff + 2]);
       count++;
     }
 

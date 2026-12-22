@@ -23,6 +23,7 @@ import { armyField, returnTroopsAt } from "../game/ArmyField";
 import { Execution, Game, Player, Unit } from "../game/Game";
 import {
   bestShoreDeploymentSource,
+  launchShore,
   targetTransportTile,
 } from "../game/TransportShipUtils";
 import { WaterPathFinder } from "../pathfinding/PathFinder";
@@ -230,7 +231,10 @@ export class TransportShipExecution implements Execution {
       return;
     }
 
-    this.src = src;
+    // From the land its troops stand on, not from the last beach they took.
+    this.src = transfer
+      ? src
+      : launchShore(mg, this.attacker, this.dst, src, this.troops, true);
 
     // SovNation living army: a player's troops walk to the coast first,
     // then board (orderEmbark launches this boat again once they are all
@@ -242,9 +246,14 @@ export class TransportShipExecution implements Execution {
       !this.fromField &&
       !this.landing &&
       this.attacker.type() === PlayerType.Human &&
-      field.restNear(this.attacker, src, BOARD_RADIUS) < this.troops * 0.9
+      field.restNear(this.attacker, this.src, BOARD_RADIUS) < this.troops * 0.9
     ) {
-      const sent = field.orderEmbark(this.attacker, src, this.ref, this.troops);
+      const sent = field.orderEmbark(
+        this.attacker,
+        this.src,
+        this.ref,
+        this.troops,
+      );
       if (sent < 1) {
         mg.displayMessage(
           "events_display.boat_no_troops_free",
@@ -256,10 +265,10 @@ export class TransportShipExecution implements Execution {
       return;
     }
     if (field !== null) {
-      const taken = field.take(this.attacker, src, this.troops, Infinity);
+      const taken = field.take(this.attacker, this.src, this.troops, Infinity);
       this.troops = Math.floor(taken);
       if (taken > this.troops) {
-        field.deposit(this.attacker, src, taken - this.troops);
+        field.deposit(this.attacker, this.src, taken - this.troops);
       }
       if (this.troops <= 0) {
         mg.displayMessage(

@@ -22,6 +22,7 @@ import {
   playEnding,
   type SkyShow,
 } from "../Gallery";
+import { playStory, STORIES, type StoryShow } from "../StoryShows";
 import { CheatTab } from "./CheatTab";
 import { action, choices, group, sheet, slider, tiles } from "./parts";
 
@@ -143,6 +144,18 @@ const EVENT_ICONS: Record<string, OfIconName> = {
   locusts: "beetle",
 };
 
+const STORY_ICONS: Record<StoryShow, OfIconName> = {
+  battle: "sword",
+  battle_others: "sword",
+  stone: "place",
+  ship: "medal",
+  ship_lost: "warship",
+  ship_sunk: "warship",
+  wonder_won: "star",
+  wonder_pays: "gold",
+  wonder_lost: "star",
+};
+
 const SHELF_ICONS: Record<string, OfIconName> = {
   bombs: "atom-bomb",
   front: "sword",
@@ -153,9 +166,10 @@ const SHELF_ICONS: Record<string, OfIconName> = {
   alerts: "report",
   ambiences: "terrain",
   endings: "crown",
+  story: "book",
 };
 /** Shelves that play at once, without a click on the map. */
-const AT_ONCE = ["alerts", "ambiences", "endings"];
+const AT_ONCE = ["alerts", "ambiences", "story", "endings"];
 
 /** "The show": every effect, sound and event of the game, on demand. */
 @customElement("cheat-tab-show")
@@ -227,6 +241,16 @@ export class ShowTab extends CheatTab {
           icon: ALERT_ICONS[kind],
           text: translateText(`cheat_panel.show.alert_${kind}`),
           act: () => playAlert(kind, this.desk),
+        })),
+      );
+    }
+    if (shelf === "story") {
+      return tiles(
+        STORIES.map((show) => ({
+          key: show,
+          icon: STORY_ICONS[show],
+          text: translateText(`cheat_panel.show.story_${show}`),
+          act: () => playStory(show, this.desk),
         })),
       );
     }

@@ -99,6 +99,8 @@ import {
 } from "./Game";
 import { GameImpl } from "./GameImpl";
 import { diffPlayerUpdate, packAttackTroopDeltas } from "./GameUpdateUtils";
+import { isCutOff } from "./influence/Embargo";
+import { levyUnderArms } from "./influence/Mobilization";
 import {
   bumpTraversalGeneration,
   tileTraversalScratch,
@@ -470,6 +472,9 @@ export class PlayerImpl implements Player {
       landing: this.type() === PlayerType.Human ? this.landing : undefined,
       diplomacy:
         this.type() === PlayerType.Human ? this.diplomacy() : undefined,
+      influence: this.mg
+        .influences()
+        .shown(this._smallID, this.type() === PlayerType.Human),
     };
   }
 
@@ -502,6 +507,10 @@ export class PlayerImpl implements Player {
   /** Every piece of its land has a border, so its borders say it all. */
   setLanding(landing: LandingStatus | null): void {
     this.landing = landing;
+  }
+
+  levied(): number | null {
+    return levyUnderArms(this.mg, this);
   }
 
   continents(): number {
@@ -1371,7 +1380,9 @@ export class PlayerImpl implements Player {
   canTrade(other: Player): boolean {
     const embargo =
       other.hasEmbargoAgainst(this) || this.hasEmbargoAgainst(other);
-    return !embargo && other.id() !== this.id();
+    if (embargo || other.id() === this.id()) return false;
+    // SovNation: the world stopped trading with one of them (Influence).
+    return !isCutOff(this.mg, this) && !isCutOff(this.mg, other);
   }
 
   getEmbargoes(): Embargo[] {

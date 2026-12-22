@@ -3,6 +3,10 @@ import type {
   Diplomacy,
   LandingStatus,
 } from "@sovnation/engine-api/game/GameTypes";
+import type {
+  InfluenceKind,
+  PlayerInfluence,
+} from "@sovnation/engine-api/game/Influences";
 
 /** TrainType enum — numeric values matching UnitState.trainType. */
 export enum TrainType {
@@ -91,6 +95,8 @@ export interface PlayerState {
   landing: LandingStatus | null;
   /** A person's wars, peaces and offers of peace (null for others). */
   diplomacy: Diplomacy | null;
+  /** What Influence does to it (null: nothing). */
+  influence: PlayerInfluence | null;
   hasSpawned: boolean;
   /** TileRef the player picked as their spawn (undefined if not yet spawned). */
   spawnTile?: number;
@@ -274,6 +280,15 @@ export interface RegionMask {
   data: Uint8Array;
 }
 
+/** SovNation: a military bridge a click would build, from bank to bank. */
+export interface BridgePlan {
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  allowed: boolean;
+}
+
 /** A SovNation coastal battery as the map draws it (CoastalWallPass). */
 export interface CoastalBatteryVisual {
   id: number;
@@ -304,12 +319,63 @@ export interface WorldEventVisual {
   endedAt: number | null;
 }
 
+export type { InfluenceKind };
+
+/**
+ * A SovNation influence under way, as the map draws it (InfluencePass,
+ * effects/InfluenceEffects.ts). Never who pays for it, unless it is the
+ * player: the map must not tell. Ticks are the game's.
+ */
+export interface InfluenceVisual {
+  id: number;
+  kind: InfluenceKind;
+  /** Small id of the country it is done to (guerrilla: of the invader). */
+  target: number;
+  startTick: number;
+  /** When it is due to end... */
+  endTick: number;
+  /** ...and when it did, null as long as it lasts. */
+  endedTick: number | null;
+  /** It ended because somebody stopped it. */
+  broken: boolean;
+  /** Where: the capital a cyberattack starts from, the mercenaries' landing. */
+  tile: number | null;
+  /** The land a guerrilla is after; sent once. */
+  tiles: readonly number[] | null;
+  /**
+   * Guerrilla: small id of the country that gets its land back. Mercenaries:
+   * of their own grey army. 0 otherwise.
+   */
+  other: number;
+  /**
+   * 0..1. Guerrilla: how close the land is to being free. Embargo: 0 when an
+   * oil well keeps the fleet and the planes going.
+   */
+  progress: number;
+  /** What is left of a bounty. */
+  pot: number;
+  /** The player at this screen pays for it. */
+  yours: boolean;
+}
+
 /** The stone of a named battle (Memorials.ts), on the tile it stands on. */
 export interface MemorialVisual {
   x: number;
   y: number;
   /** Set down just now: it rises. Those of a save were always there. */
   fresh: boolean;
+}
+
+/** The ship the player asks about, with what it sank (HullMarksPass). */
+export interface FamousShip {
+  unit: number;
+  unitType: string;
+  /** Ships of war, and troop ships. */
+  sunk: number;
+  boats: number;
+  /** As the map writes it; null for one that has none yet. */
+  name: string | null;
+  mine: boolean;
 }
 
 /** A wonder of the world as the map draws it (Landmarks.ts, WonderPass). */

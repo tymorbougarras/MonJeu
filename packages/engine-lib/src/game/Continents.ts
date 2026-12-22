@@ -3,7 +3,6 @@ import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import type { PlayerLike } from "@sovnation/engine-api/game/ReadViews";
 import { isCarrierInService } from "./Airlift";
 import { CARRIER_AIR_ZONE } from "./Balance";
-import { inArea } from "./Resources";
 
 /**
  * SovNation: the continents and the seas of the Earth map (World 4000), and
@@ -318,13 +317,25 @@ function shoreGrid(): Uint16Array {
 
 /** Calls back with the index of every thumbnail pixel in an outline. */
 function eachPixel(area: Outline, visit: (index: number) => void): void {
-  const xs = area.map((p) => p[0]);
   const ys = area.map((p) => p[1]);
-  const x1 = Math.min(THUMB_W, Math.ceil(Math.max(...xs)));
   const y1 = Math.min(THUMB_H, Math.ceil(Math.max(...ys)));
   for (let y = Math.floor(Math.min(...ys)); y < y1; y++) {
-    for (let x = Math.floor(Math.min(...xs)); x < x1; x++) {
-      if (inArea(area, x + 0.5, y + 0.5)) visit(y * THUMB_W + x);
+    // Row by row, between the sides it crosses: asking every pixel froze the
+    // screen for half a second.
+    const py = y + 0.5;
+    const sides: number[] = [];
+    for (let i = 0, j = area.length - 1; i < area.length; j = i++) {
+      const [xi, yi] = area[i];
+      const [xj, yj] = area[j];
+      if (yi > py === yj > py) continue;
+      sides.push(((xj - xi) * (py - yi)) / (yj - yi) + xi);
+    }
+    sides.sort((a, b) => a - b);
+    for (let k = 0; k + 1 < sides.length; k += 2) {
+      const x1 = Math.min(THUMB_W, Math.ceil(sides[k + 1] - 0.5));
+      for (let x = Math.max(0, Math.ceil(sides[k] - 0.5)); x < x1; x++) {
+        visit(y * THUMB_W + x);
+      }
     }
   }
 }

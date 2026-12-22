@@ -143,6 +143,7 @@ function makeOverlay(
     ticks: () => 0,
     config: () => ({
       groundAt: () => null,
+      wonders: () => false,
       isUnitDisabled: () => true,
       maxTroops: () => 1000,
       isReplay: () => false,

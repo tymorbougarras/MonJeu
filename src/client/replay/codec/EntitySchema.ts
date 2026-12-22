@@ -16,6 +16,14 @@ import type {
   LandingPhase,
   LandingStatus,
 } from "@sovnation/engine-api/game/GameTypes";
+import {
+  INFLUENCE_KINDS,
+  type InfluenceKind,
+  type InfluenceTick,
+  type InfluenceView,
+  type OwnInfluence,
+  type PlayerInfluence,
+} from "@sovnation/engine-api/game/Influences";
 import type {
   AllianceData,
   AttackData,
@@ -304,6 +312,42 @@ const DIPLOMACY = struct<Diplomacy>({
   offers: list(struct<Diplomacy["offers"][number]>({ from: U16, until: U32 })),
 });
 
+const INFLUENCE_KIND: ValueCodec<InfluenceKind> = {
+  write: (w, v) => w.writeU8(INFLUENCE_KINDS.indexOf(v)),
+  read: (r) => INFLUENCE_KINDS[r.readU8()] ?? "bounty",
+  eq: same,
+};
+const INFLUENCE_TICKS = list(
+  struct<InfluenceTick>({ kind: INFLUENCE_KIND, tick: U32 }),
+);
+const INFLUENCE = struct<PlayerInfluence>({
+  on: list(
+    struct<InfluenceView>({
+      id: U32,
+      kind: INFLUENCE_KIND,
+      since: U32,
+      until: U32,
+      tile: maybe(U32, null),
+      other: U16,
+      progress: F64,
+      troops: F64,
+      pot: F64,
+    }),
+  ),
+  safe: INFLUENCE_TICKS,
+  own: list(
+    struct<OwnInfluence>({
+      id: U32,
+      kind: INFLUENCE_KIND,
+      target: U16,
+      until: U32,
+      paid: F64,
+      perSecond: F64,
+    }),
+  ),
+  uses: INFLUENCE_TICKS,
+});
+
 /** A unit type, stored as its index in the file's unit type dictionary. */
 const UNIT_TYPE: ValueCodec<string> = {
   write: (w, v, _prev, ctx) => w.writeU8(ctx.unitTypeIndex(v)),
@@ -418,6 +462,7 @@ export const PLAYER_FIELDS: readonly FieldDef<PlayerFields>[] = [
   field(["continents", maybe(U16, undefined)]),
   field(["landing", maybe(LANDING, null)]),
   field(["diplomacy", maybe(DIPLOMACY, null)]),
+  field(["influence", maybe(INFLUENCE, null)]),
 ];
 
 export const UNIT_FIELDS: readonly FieldDef<UnitFields>[] = [

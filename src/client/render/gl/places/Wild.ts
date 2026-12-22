@@ -630,6 +630,7 @@ export class Wild {
       wild: true,
       roam,
       rare: piece.rare === true,
+      boat: piece.wet === true,
     });
     if (piece.yard) {
       const { yard } = STYLES[g.style];

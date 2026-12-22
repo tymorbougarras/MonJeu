@@ -714,6 +714,8 @@ export enum MessageType {
   UNDER_ATTACK,
   /** SovNation: an offer of peace, its answer, a peace signed or over. */
   PEACE,
+  /** SovNation: something was done to a country in the shadows (Influence). */
+  INFLUENCE,
 }
 
 // Message categories used for filtering events in the EventsDisplay
@@ -753,6 +755,7 @@ export const MESSAGE_TYPE_CATEGORIES: Record<MessageType, MessageCategory> = {
   [MessageType.WORLD_EVENT]: MessageCategory.WORLD,
   [MessageType.UNDER_ATTACK]: MessageCategory.ATTACK,
   [MessageType.PEACE]: MessageCategory.ALLIANCE,
+  [MessageType.INFLUENCE]: MessageCategory.ATTACK,
 } as const;
 
 /**

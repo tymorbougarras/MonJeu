@@ -17,6 +17,7 @@ export const COLUMN_MEANING: Partial<Record<ColumnId, string>> = {
   piracyGoldPerMin: "leaderboard.desc_piracyGoldPerMin",
   trainTradeGoldPerMin: "leaderboard.desc_trainTradeGoldPerMin",
   maxtroops: "leaderboard.desc_maxtroops",
+  bounty: "leaderboard.desc_bounty",
 };
 
 // Look. Opaque at any HUD opacity, since it is read. Above the replay viewer

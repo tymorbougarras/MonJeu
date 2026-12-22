@@ -16,6 +16,8 @@ export const enum Ring {
   Outage = 2,
   Reloading = 3,
   Demolition = 4,
+  /** Off with its whole country: dark, and nothing more to say about it. */
+  PowerCut = 5,
 }
 
 const NEARLY = 0.999;
@@ -24,8 +26,16 @@ const SPARK = Math.round(EMP_SPARK * TICKS_A_SECOND);
 const FLICKERS_OUT = Math.round(EMP_DARK * TICKS_A_SECOND);
 const FLICKERS_BACK = Math.round(EMP_RELIGHT * TICKS_A_SECOND);
 
-/** The kind of ring, plus how much of it is lit (0 to just under 1). */
-export function ringOf(u: UnitState, tick: number, config: Config): number {
+/**
+ * The kind of ring, plus how much of it is lit (0 to just under 1).
+ * `countryOff`: its whole country is without power.
+ */
+export function ringOf(
+  u: UnitState,
+  tick: number,
+  config: Config,
+  countryOff = false,
+): number {
   const lit = (kind: Ring, share: number) =>
     kind + Math.max(0, Math.min(NEARLY, share));
   if (u.markedForDeletion !== false) {
@@ -41,6 +51,7 @@ export function ringOf(u: UnitState, tick: number, config: Config): number {
   const from = u.disabledStart ?? null;
   const until = u.disabledEnd ?? null;
   if (from !== null && until !== null && isOut(tick, from, until)) {
+    if (countryOff) return Ring.PowerCut;
     return lit(Ring.Outage, (until - tick) / Math.max(1, until - from));
   }
   if (u.unitType === UT_MISSILE_SILO || u.unitType === UT_SAM_LAUNCHER) {

@@ -73,6 +73,8 @@ export interface Thing {
   roam?: number;
   /** Seen for a moment, then not for a while. */
   rare?: boolean;
+  /** A boat: put away while its water is frozen. */
+  boat?: boolean;
   /** Drawn as if it stood this much further back: what is on it shows. */
   behind?: number;
   spare?: Spare;

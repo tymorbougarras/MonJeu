@@ -33,6 +33,7 @@ vi.mock("../../src/client/render/gl/Renderer", () => ({
     flushTileDrip() {}
     setPolarClimate() {}
     setWonders() {}
+    setInfluences() {}
     setMemorials() {}
     onLightning() {}
     setSeeAll(on: boolean) {

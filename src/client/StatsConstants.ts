@@ -26,6 +26,7 @@ export const COLUMN_IDS = [
   // Diplomacy.
   "allies",
   "betrayals",
+  "bounty",
 ] as const;
 
 export type ColumnId = (typeof COLUMN_IDS)[number];

@@ -335,6 +335,7 @@ describe("NamePass capacity", () => {
       slotsWaitingForFlag: new Map(),
       slotsWaitingForCrown: new Map(),
       emojiCharToIndex: new Map(),
+      bounties: new Set(),
       maxPlayers: capacity,
       cpuPlayerData: new Float32Array(PLAYER_DATA_COLS * capacity * 4),
       cpuStringData: new Uint8Array(MAX_CHARS * textRows),
