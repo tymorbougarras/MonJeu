@@ -24,6 +24,11 @@ describe("Soil", () => {
   it("finds the squares that thaw, and none when nothing does", () => {
     const s = soil();
     expect(s.between([100, 100], [100, 100])).toEqual([]);
+    // The land is read a few rows at a time.
+    expect(s.chart(climate.height - 1)).toBe(false);
+    expect(s.between([140, 90], [175, 90])).toEqual([]);
+    expect(s.chart(8)).toBe(true);
+    expect(s.chart(8)).toBe(false);
     const found = new Set(s.between([140, 90], [175, 90]));
     expect(found.size).toBeGreaterThan(0);
     // The same as looking at each cell of the north.

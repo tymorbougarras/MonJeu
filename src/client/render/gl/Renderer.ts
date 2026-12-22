@@ -2363,9 +2363,10 @@ export class GPURenderer {
         this.camera.getWorldBounds(0, this.effectBounds),
         seconds,
         this.seasons(),
-        this.config.seasons()
-          ? mudAt(seconds * 10, this.config.seasonShift())
-          : null,
+        () =>
+          this.config.seasons()
+            ? mudAt(seconds * 10, this.config.seasonShift())
+            : null,
         this.nightCompositePass.daylight(this.isLightCompositingActive()),
       );
     }

@@ -37,6 +37,13 @@ import smokeFragSrc from "../shaders/seasons/smoke.frag.glsl?raw";
 import sieveSrc from "../shaders/sky/sieve.glsl?raw";
 
 const FLOATS = 4;
+/** Steps of the light of day: a new one is a new picture to send. */
+const DAY_STEPS = 48;
+/** Cells that something comes over or leaves in one frame, and rows of the map
+ *  read in one: the monsoon covers half a continent, a slow PC has a few
+ *  milliseconds to spare. */
+const EACH_FRAME = 1500;
+const ROWS_EACH_FRAME = 8;
 /** The squares are looked at again this often, seconds. */
 const LOOKS = 1;
 /** Seconds a place is in flames, and until it smokes no more. */
@@ -87,6 +94,8 @@ class Squares {
   private readonly places: WebGLBuffer;
   private readonly vao: WebGLVertexArrayObject;
   private data = new Float32Array(64 * FLOATS);
+  /** What the graphics card was given last. */
+  private sent = new Float32Array(0);
   private count = 0;
 
   constructor(
@@ -123,9 +132,13 @@ class Squares {
       const y = Math.floor(n / across) * SQUARE_TILES;
       this.data[o++] = x;
       this.data[o++] = y;
-      this.data[o++] = light(x + SQUARE_TILES / 2, y + SQUARE_TILES / 2);
+      const day = light(x + SQUARE_TILES / 2, y + SQUARE_TILES / 2);
+      this.data[o++] = Math.round(day * DAY_STEPS) / DAY_STEPS;
       this.data[o++] = kindsOf(n);
     }
+    const { data, sent } = this;
+    if (sent.length === o && sent.every((v, i) => v === data[i])) return;
+    this.sent = data.slice(0, o);
     const { gl } = this;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.places);
     gl.bufferData(gl.ARRAY_BUFFER, this.data, gl.DYNAMIC_DRAW, 0, o);
@@ -160,6 +173,19 @@ class Squares {
   }
 }
 
+/** An area and which of its cells were really laid. */
+interface HeldArea extends LaidArea {
+  readonly held: number[];
+}
+
+/** An area that comes, or that goes from the second `goes` on. */
+interface Job {
+  readonly area: HeldArea;
+  readonly goes: number | null;
+  /** Cells seen to. */
+  done: number;
+}
+
 /** The trees, as those who draw them know them; places in tiles. */
 export interface Woods {
   /** What a fire finds there: 0 bare ground, 1 a thick wood. */
@@ -182,7 +208,10 @@ export class SeasonsPass {
   private readonly climate: Climate;
   private readonly soil: Soil;
   private readonly hasLand: (cx: number, cy: number) => boolean;
-  private areas: ReadonlyMap<string, LaidArea> = new Map();
+  private readonly areas = new Map<string, HeldArea>();
+  private readonly jobs: Job[] = [];
+  /** How many of the areas are over each cell. */
+  private covers: Uint8Array | null = null;
   /** How many embers of each fire have caught, and when all is forgotten. */
   private readonly fires = new Map<
     number,
@@ -192,6 +221,9 @@ export class SeasonsPass {
   private year = -1;
   /** The squares with mud, and the levels they were found for. */
   private muddy: number[] = [];
+  private mud: ByHalf | null = null;
+  /** Whether snow is melting somewhere. */
+  private thaws = false;
   private levels = "";
   private level: EffectLevel = "full";
   private lively = true;
@@ -267,7 +299,7 @@ export class SeasonsPass {
     this.smoking = new Squares(gl, this.quad);
   }
 
-  private picture(width: number, height: number, data: Uint8Array) {
+  private picture(width: number, height: number, data: Uint8Array | null) {
     const { gl } = this;
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     return createTexture2D(gl, {
@@ -298,24 +330,18 @@ export class SeasonsPass {
     fires: readonly Fire[],
     second: number,
   ): void {
-    const { soil } = this;
-    const known = this.areas;
-    this.areas = new Map(areas.map((a) => [a.key, a]));
-    const gone = [...known.values()].filter((a) => !this.areas.has(a.key));
-    if (gone.length > 0) {
-      // A bank may be under two floods at once.
-      const still = new Set(areas.flatMap((a) => a.cells));
-      for (const a of gone) {
-        soil.lift(
-          a.cells.filter((c) => !still.has(c)),
-          second,
-        );
-      }
-    }
+    // What comes goes first in the line: ground under both stays under.
     for (const a of areas) {
-      if (known.has(a.key)) continue;
-      const cells = a.open ? a.cells.filter((c) => !this.wooded(c)) : a.cells;
-      this.lay(a.what, cells, a.since);
+      if (this.areas.has(a.key)) continue;
+      const area = { ...a, held: [] };
+      this.areas.set(a.key, area);
+      this.jobs.push({ area, done: 0, goes: null });
+    }
+    const now = new Set(areas.map((a) => a.key));
+    for (const [key, area] of this.areas) {
+      if (now.has(key)) continue;
+      this.areas.delete(key);
+      this.jobs.push({ area, done: 0, goes: second });
     }
     for (const f of fires) {
       if (this.fires.has(f.id)) continue;
@@ -325,6 +351,37 @@ export class SeasonsPass {
       this.fires.set(f.id, { over: f.until + ASHES, embers, lit: 0 });
     }
     this.looked = -Infinity;
+  }
+
+  /** Some of what is to come or to go, a frame's worth. */
+  private work(): void {
+    const { soil } = this;
+    let left = EACH_FRAME;
+    while (left > 0 && this.jobs.length > 0) {
+      const job = this.jobs[0];
+      const { area, goes } = job;
+      const from = goes === null ? area.cells : area.held;
+      const some = from.slice(job.done, job.done + left);
+      left -= some.length;
+      job.done += some.length;
+      this.covers ??= new Uint8Array(this.climate.width * this.climate.height);
+      const { covers } = this;
+      if (goes === null) {
+        const cells = area.open ? some.filter((c) => !this.wooded(c)) : some;
+        for (const c of cells) {
+          covers[c]++;
+          area.held.push(c);
+        }
+        this.lay(area.what, cells, area.since);
+      } else {
+        // A bank may be under two floods at once.
+        soil.lift(
+          some.filter((c) => --covers[c] === 0),
+          goes,
+        );
+      }
+      if (job.done >= from.length) this.jobs.shift();
+    }
   }
 
   /** The fires go on: what they reach catches, old ashes are let go. */
@@ -374,17 +431,20 @@ export class SeasonsPass {
   }
 
   /** The land itself, under the armies and the borders. `zoom`: screen pixels
-   *  a tile. `mud`: null in a game without seasons. */
+   *  a tile. `mud`: null in a game without seasons; asked for now and then. */
   drawGround(
     camera: Float32Array,
     zoom: number,
     view: Sight,
     second: number,
     seasons: Seasons,
-    mud: ByHalf | null,
+    mud: () => ByHalf | null,
     light: Daylight,
   ): void {
     const { gl, soil, groundAt: at } = this;
+    if (this.jobs.length > 0) this.work();
+    if (soil.cells !== null) soil.settle(second, EACH_FRAME);
+    if (this.thaws && soil.chart(ROWS_EACH_FRAME)) this.levels = "";
     // The test panel moves the calendar in a game that stands still.
     if (
       Math.abs(second - this.looked) >= LOOKS ||
@@ -393,13 +453,13 @@ export class SeasonsPass {
       this.looked = second;
       this.year = seasons.year;
       this.burn(second);
-      soil.settle(second);
-      this.look(second, seasons, mud, light);
+      this.mud = mud();
+      this.look(second, seasons, this.mud, light);
     }
     if (zoom < FROM_ZOOM || !this.changed.inView(view)) return;
     if (soil.changed !== null) this.send();
     this.begin(this.ground, at, camera, zoom, second);
-    const levels = mud ?? NONE;
+    const levels = this.mud ?? NONE;
     gl.uniform2f(at("uMud"), levels[0], levels[1]);
     gl.uniform1f(at("uFine"), zoom >= CRACKS_FROM ? 1 : 0);
     gl.activeTexture(gl.TEXTURE1);
@@ -454,8 +514,12 @@ export class SeasonsPass {
     const { soil } = this;
     // The engine slows armies there, but a PC that can't afford it is told by
     // the words on the screen only.
-    const thaws = mud !== null && seasons.frost !== null;
-    if (!thaws || this.level === "least") {
+    this.thaws =
+      mud !== null &&
+      seasons.frost !== null &&
+      this.level !== "least" &&
+      (mud[0] > seasons.snow[0] || mud[1] > seasons.snow[1]);
+    if (mud === null || !this.thaws) {
       this.muddy = [];
       this.levels = "";
     } else {
@@ -503,10 +567,10 @@ export class SeasonsPass {
     const [left, top, right, bottom] = soil.changed!;
     soil.changed = null;
     if (!this.whole) {
+      // Bare to begin with: only what changed is sent.
       this.whole = true;
       gl.deleteTexture(this.laid);
-      this.laid = this.picture(width, height, cells);
-      return;
+      this.laid = this.picture(width, height, null);
     }
     gl.bindTexture(gl.TEXTURE_2D, this.laid);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);

@@ -24,6 +24,12 @@ const FARM_FAR = 13;
 /** Where thirst shows: this much of what it could, by patches. */
 const THIRST = 0.56;
 
+/** Cells looked at in a tick while the banks are sought: all of the map takes
+ *  six seconds at the start of a game, and no tick is held up by it. */
+const EACH_TICK = 35_000;
+/** Seconds within which what a resumed game finds has been there a while. */
+const AT_FIRST = 8;
+
 /** What of the game it is drawn from. */
 export interface SeasonGame {
   ticks: number;
@@ -52,10 +58,12 @@ export class SeasonPictures {
   private areas = new Map<string, LaidArea>();
   private storms: Storm[] = [];
   private fires: Fire[] = [];
-  /** The banks of each monsoon by rank, its rivers with the first: found once
-   *  one rises. */
-  private banks: number[][][] | null = null;
-  private begun = false;
+  /** The banks of each monsoon by rank, its rivers with the first. */
+  private readonly banks = Array.from({ length: 3 }, () =>
+    Array.from({ length: FLOOD_RANKS + 1 }, (): number[] => []),
+  );
+  private searched = 0;
+  private begun: number | null = null;
 
   constructor(private readonly map: GameMap) {}
 
@@ -63,8 +71,8 @@ export class SeasonPictures {
   next(game: SeasonGame): SeasonPicture | null {
     const now = game.ticks / 10;
     // What a resumed game finds there has been there for a while.
-    const since = this.begun ? now : Math.max(0, now - 10);
-    this.begun = true;
+    this.begun ??= now;
+    const since = now - this.begun < AT_FIRST ? Math.max(0, now - 10) : now;
     let changed = this.syncMonsoon(game.season, since);
     if (game.dryVersion !== this.dryVersion) {
       this.dryVersion = game.dryVersion;
@@ -103,14 +111,16 @@ export class SeasonPictures {
   }
 
   private syncMonsoon(season: Season | null, since: number): boolean {
+    // From the first tick on: craters are no rivers.
+    const found = season !== null && this.findBanks();
     const flood = season?.flood ?? [0, 0, 0];
     const reach = flood.join();
     if (reach === this.flood || (this.flood === "" && !flood.some(Boolean))) {
       this.flood = reach;
       return false;
     }
+    if (season !== null && !found) return false;
     this.flood = reach;
-    this.banks ??= this.findBanks();
     for (const zone of [Monsoon.Asia, Monsoon.Amazon]) {
       for (let rank = 1; rank <= FLOOD_RANKS; rank++) {
         const name = `monsoon-${zone}-${rank}`;
@@ -125,20 +135,22 @@ export class SeasonPictures {
     return true;
   }
 
-  private findBanks(): number[][][] {
+  /** Looks on for the banks; whether all are found. */
+  private findBanks(): boolean {
     const rivers = riversOf(this.map);
-    const banks = Array.from({ length: 3 }, () =>
-      Array.from({ length: FLOOD_RANKS + 1 }, (): number[] => []),
-    );
-    for (let cell = 0; cell < rivers.width * rivers.height; cell++) {
+    const all = rivers.width * rivers.height;
+    if (this.searched >= all) return true;
+    const end = Math.min(all, this.searched + EACH_TICK);
+    for (let cell = this.searched; cell < end; cell++) {
       const rank = rivers.rank(cell);
-      if (rank > 0) banks[rivers.monsoon(cell)][rank].push(cell);
+      if (rank > 0) this.banks[rivers.monsoon(cell)][rank].push(cell);
       // The river is as muddy as its banks.
       else if (rivers.isRiver(cell)) {
-        banks[rivers.monsoonAt(this.tileOf(cell))][1].push(cell);
+        this.banks[rivers.monsoonAt(this.tileOf(cell))][1].push(cell);
       }
     }
-    return banks;
+    this.searched = end;
+    return end >= all;
   }
 
   private tileOf(cell: number): number {

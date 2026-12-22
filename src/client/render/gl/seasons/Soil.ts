@@ -59,10 +59,14 @@ export class Soil {
   changed: [number, number, number, number] | null = null;
   /** Squares that hold something laid, with how many cells of each kind. */
   readonly held = new Map<number, Uint16Array>();
+  /** What came or goes and has not settled yet, the oldest first; fires, that
+   *  last longer, apart. */
   private readonly unsettled = new Set<number>();
-  /** For each square, the frosts of its land: a bit each. Made with the first
-   *  mud. */
+  private readonly alight = new Set<number>();
+  /** For each square, the frosts of its land: a bit each. Made a few rows at
+   *  a time once the first mud is near (chart). */
   private frosts: Uint8Array | null = null;
+  private charted = 0;
 
   constructor(
     private readonly climate: Climate,
@@ -73,10 +77,12 @@ export class Soil {
     this.down = Math.ceil(climate.height / SQUARE);
   }
 
-  /** Squares with land beyond the frost `from` and up to `to`: what thaws. */
+  /** Squares with land beyond the frost `from` and up to `to`: what thaws.
+   *  None as long as the frosts are not charted. */
   between(from: ByHalf, to: ByHalf): number[] {
     if (to[0] <= from[0] && to[1] <= from[1]) return [];
-    const frosts = (this.frosts ??= this.findFrosts());
+    const { frosts } = this;
+    if (frosts === null || this.charted < this.climate.height) return [];
     const { across, down, climate } = this;
     const found: number[] = [];
     for (let row = 0; row < down; row++) {
@@ -104,10 +110,14 @@ export class Soil {
     return false;
   }
 
-  private findFrosts(): Uint8Array {
+  /** Goes on with the frosts of the land, `rows` more; whether that was the
+   *  last of them. */
+  chart(rows: number): boolean {
     const { climate, across, down } = this;
-    const frosts = new Uint8Array(across * down * 32);
-    for (let cy = 0; cy < climate.height; cy++) {
+    if (this.charted >= climate.height) return false;
+    const frosts = (this.frosts ??= new Uint8Array(across * down * 32));
+    const end = Math.min(climate.height, this.charted + rows);
+    for (let cy = this.charted; cy < end; cy++) {
       const row = Math.floor(cy / SQUARE) * across;
       for (let cx = 0; cx < climate.width; cx++) {
         const f = climate.frost[cy * climate.width + cx];
@@ -115,7 +125,8 @@ export class Soil {
         frosts[(row + Math.floor(cx / SQUARE)) * 32 + (f >> 3)] |= 1 << (f & 7);
       }
     }
-    return frosts;
+    this.charted = end;
+    return end >= climate.height;
   }
 
   /** What lies on a cell now. */
@@ -175,7 +186,7 @@ export class Soil {
     const found = new Set<number>();
     if (bytes === null) return found;
     const { width } = this.climate;
-    for (const cell of this.unsettled) {
+    for (const cell of this.alight) {
       if ((bytes[cell * 2] & (KIND | GOING)) !== Laid.Fire) continue;
       const age = (Math.floor(second) - bytes[cell * 2 + 1]) & (CLOCK - 1);
       if (age > within) continue;
@@ -186,31 +197,45 @@ export class Soil {
     return found;
   }
 
-  /** Now and then: what has come stays, what has gone is forgotten. */
-  settle(second: number): void {
-    const bytes = this.cells;
-    if (bytes === null) return;
-    for (const cell of this.unsettled) {
-      const byte = bytes[cell * 2];
-      const age = (Math.floor(second) - bytes[cell * 2 + 1]) & (CLOCK - 1);
-      if (byte & GOING) {
-        if (age <= COMES) continue;
-        bytes[cell * 2] = 0;
-        this.count(cell, byte & KIND, -1);
-      } else {
-        if (age <= LASTS[(byte & KIND) as Laid]) continue;
-        bytes[cell * 2] = byte | SETTLED;
+  /** What has come stays, what has gone is forgotten: `most` cells at a time,
+   *  for half a continent may be under water. */
+  settle(second: number, most = Infinity): void {
+    for (const line of [this.unsettled, this.alight]) {
+      let left = most;
+      for (const cell of line) {
+        // Those that follow came later still.
+        if (left-- <= 0 || !this.settles(cell, second)) break;
+        line.delete(cell);
       }
-      this.unsettled.delete(cell);
-      this.touch(cell);
     }
+  }
+
+  /** Whether nothing about that cell will change by itself any more. */
+  private settles(cell: number, second: number): boolean {
+    const bytes = this.cells!;
+    const byte = bytes[cell * 2];
+    const age = (Math.floor(second) - bytes[cell * 2 + 1]) & (CLOCK - 1);
+    if (byte & GOING) {
+      if (age <= COMES) return false;
+      bytes[cell * 2] = 0;
+      this.count(cell, byte & KIND, -1);
+    } else {
+      if (age <= LASTS[(byte & KIND) as Laid]) return false;
+      bytes[cell * 2] = byte | SETTLED;
+    }
+    this.touch(cell);
+    return true;
   }
 
   private set(cell: number, byte: number, second: number): void {
     const bytes = this.cells!;
     bytes[cell * 2] = byte;
     bytes[cell * 2 + 1] = Math.floor(second) & (CLOCK - 1);
-    this.unsettled.add(cell);
+    // At the end of its line, wherever it was before.
+    this.unsettled.delete(cell);
+    this.alight.delete(cell);
+    if ((byte & KIND) === Laid.Fire) this.alight.add(cell);
+    else this.unsettled.add(cell);
     this.touch(cell);
   }
 

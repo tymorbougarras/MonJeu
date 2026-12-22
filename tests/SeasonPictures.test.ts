@@ -78,7 +78,15 @@ describe("the pictures of the seasons", () => {
     const wet = Array.from({ length: 48 }, (_, i) => 12_000 + i * 250)
       .map((ticks) => ({ ticks, season: seasonAt(ticks) }))
       .filter(({ season }) => season.flood[Monsoon.Asia] === 4)[1];
-    const first = p.next({ ...NOTHING, ...wet })!;
+    // The banks are sought a slice of the map at a time.
+    let first = p.next({ ...NOTHING, ...wet });
+    expect(first).toBeNull();
+    let ticks = 0;
+    while (first === null && ++ticks < 79) {
+      first = p.next({ ...NOTHING, ...wet, ticks: wet.ticks + ticks });
+    }
+    if (first === null) throw new Error("no monsoon");
+    expect(first.areas[0].since).toBeLessThan(wet.ticks / 10);
     const drawn = landOf(first.areas.flatMap((a) => a.cells));
     expect(drawn.size).toBeGreaterThan(5_000);
     let ruled = 0;
