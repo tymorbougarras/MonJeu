@@ -1,4 +1,6 @@
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { SOLO_FINALE_MINUTE } from "@sovnation/shared/SovRules";
+import { render } from "lit";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../../src/client/Cosmetics", () => ({
@@ -87,5 +89,56 @@ describe("SinglePlayerModal start", () => {
       modal.nations = 0;
       expect((await startedConfig(modal)).nations).toBe("disabled");
     });
+  });
+
+  describe("a ticked option with an empty or impossible number", () => {
+    /** The typed text, as the field gives it once the player leaves it. */
+    const entry = (typed: string) => {
+      const target = Object.assign(document.createElement("input"), {
+        value: typed,
+      });
+      return { target } as unknown as Event & { target: HTMLInputElement };
+    };
+
+    it("keeps the gold it showed before, on screen and in the game", async () => {
+      const modal = createModal();
+      modal.handleStartingGoldToggle(true, 5);
+      const gold = entry("2000");
+      modal.handleStartingGoldValueChanges(gold);
+      expect(gold.target.value).toBe("5");
+
+      modal.handleGoldMultiplierToggle(true, 3);
+      const multiplier = entry("");
+      modal.handleGoldMultiplierValueChanges(multiplier);
+      expect(multiplier.target.value).toBe("3");
+
+      const config = await startedConfig(modal);
+      expect(config.startingGold).toBe(5_000_000);
+      expect(config.goldMultiplier).toBe(3);
+    });
+
+    it("keeps the overtime minute, and shows it again", async () => {
+      const modal = createModal();
+      modal.handleOvertimeToggle(true, 40);
+      const minutes = entry("");
+      modal.handleOvertimeMinutesInput(minutes);
+      // Still typing: the field stays empty.
+      expect(minutes.target.value).toBe("");
+      modal.handleOvertimeMinutesChange(minutes);
+      expect(minutes.target.value).toBe("40");
+      expect((await startedConfig(modal)).overtime.startMinutes).toBe(40);
+    });
+  });
+
+  it("ticks overtime back at its own default minute", () => {
+    const container = document.createElement("div");
+    render(createModal().renderBody(), container);
+    const settings = container.querySelector("game-config-settings") as any;
+    const cards = document.createElement("div");
+    render(settings.settings.options.inputCards, cards);
+    const overtime = [...cards.querySelectorAll("toggle-input-card")].find(
+      (card: any) => card.labelKey === "game_settings.overtime",
+    ) as any;
+    expect(overtime.defaultInputValue).toBe(SOLO_FINALE_MINUTE);
   });
 });
