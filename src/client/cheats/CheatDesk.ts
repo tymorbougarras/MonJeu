@@ -31,7 +31,6 @@ import { nationOfFlag } from "../sovnation/NationNames";
 import type { TransformHandler } from "../TransformHandler";
 import {
   PauseGameIntentEvent,
-  SendCheatIntentEvent,
   SendCheatOrderEvent,
 } from "../Transport";
 import type { UIState } from "../UIState";
@@ -373,11 +372,6 @@ export class CheatDesk {
       }),
     );
     this.changed();
-  }
-
-  /** One of the four cheats of the first panel, kept for the test scripts. */
-  legacy(cheat: "gold" | "troops" | "unlock" | "instant"): void {
-    this.place.eventBus.emit(new SendCheatIntentEvent(cheat));
   }
 
   // ------------------------------------------------------------------- time

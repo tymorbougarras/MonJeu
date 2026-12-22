@@ -16,7 +16,6 @@ import {
   Intent,
   Winner,
 } from "@sovnation/engine-api/Schemas";
-import type { SoloCheat } from "@sovnation/engine-lib/configuration/Config";
 import {
   CloseCode,
   CloseReason,
@@ -172,11 +171,6 @@ export class SendGarrisonIntentEvent implements GameEvent {
 /** SovNation: an order of the solo test panel (engine-api/Cheats.ts). */
 export class SendCheatOrderEvent implements GameEvent {
   constructor(public readonly order: CheatOrder) {}
-}
-
-/** SovNation solo cheat code (cheat panel). */
-export class SendCheatIntentEvent implements GameEvent {
-  constructor(public readonly cheat: SoloCheat) {}
 }
 
 export class SendArmyIntentEvent implements GameEvent {
@@ -424,9 +418,6 @@ export class Transport {
     this.subscribe(SendArmyIntentEvent, (e) => this.onSendArmyIntent(e));
     this.subscribe(SendCheatOrderEvent, (e) =>
       this.sendIntent({ type: "cheat_order", order: e.order }),
-    );
-    this.subscribe(SendCheatIntentEvent, (e) =>
-      this.sendIntent({ type: "cheat", cheat: e.cheat }),
     );
     this.subscribe(SendGarrisonIntentEvent, (e) =>
       this.onSendGarrisonIntent(e),

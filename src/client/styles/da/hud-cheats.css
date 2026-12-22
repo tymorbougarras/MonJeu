@@ -1510,6 +1510,14 @@ cheat-panel {
   color: var(--da-acc);
 }
 
+/* A small screen has the clock's bar under the top edge: the panel hangs
+   below it. */
+@media (max-width: 63.99rem) {
+  .ct.is-docked {
+    top: calc(152px + env(safe-area-inset-top));
+  }
+}
+
 /* The right column makes room for the panel against the edge. */
 @media (min-width: 64rem) {
   body.in-game.sov-cheats-docked
