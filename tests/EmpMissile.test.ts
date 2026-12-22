@@ -393,7 +393,7 @@ describe("limits", () => {
     expect(block(farm.tile())).toBe("sheltered");
     const toll = noToll();
     missileImpact(game, me, farm.tile(), farm, toll);
-    expect(toll.hits).toEqual(new Map([[farm.id(), Harm.Stopped]]));
+    expect([...toll.hits]).toEqual([[farm.id(), Harm.Stopped]]);
     executeTicks(game, STRIKE_KNOCKOUT_TICKS + 1);
     // Now the shelter that follows a strike covers it.
     expect(block(farm.tile())).toBe("sheltered");
@@ -450,7 +450,7 @@ describe("limits", () => {
     next.disable(EMP_OFF_TICKS);
     const toll = noToll();
     missileImpact(game, me, farm.tile(), farm, toll);
-    expect([...toll.hits.values()]).not.toContain(Harm.Broken);
+    expect([...toll.hits]).toEqual([[farm.id(), Harm.Stopped]]);
     expect(farm.level()).toBe(2);
     expect(farm.isDisabled()).toBe(false);
     executeTicks(game, EMP_OFF_TICKS + 1);
@@ -458,6 +458,7 @@ describe("limits", () => {
     // Hit again while a strike has stopped it, it loses its level.
     missileImpact(game, me, farm.tile(), farm, toll);
     expect(farm.level()).toBe(1);
+    expect([...toll.hits]).toEqual([[farm.id(), Harm.Broken]]);
     // A bomb beside it stops what was only switched off.
     next.disable(EMP_OFF_TICKS);
     bombImpact(game, me, at(133, 100), null, noToll());

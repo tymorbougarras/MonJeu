@@ -96,9 +96,11 @@ function hitBuilding(
 ): void {
   if (isSheltered(mg, building)) return;
   const owner = building.owner();
-  // Only switched off by an EMP missile: it still has all its levels to lose.
-  const wasStopped = building.isUnderConstruction() && !building.isDisabled();
-  const stopped = !building.isConverting();
+  // Only switched off by an EMP missile: it still has to be stopped, and has
+  // all its levels to lose.
+  const switchedOff = building.isDisabled();
+  const wasStopped = building.isUnderConstruction() && !switchedOff;
+  const stopped = !building.isConverting() || switchedOff;
   building.knockOut(STRIKE_KNOCKOUT_TICKS);
   if (stopped) addHit(toll.hits, building.id(), Harm.Stopped);
   if (!wasStopped && !hard) return;
