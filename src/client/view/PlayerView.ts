@@ -378,6 +378,9 @@ export class PlayerView implements PlayerLike {
   }
 
   units(...types: UnitType[]): UnitView[] {
+    if (types.length === 1) {
+      return [...this.game.unitsOwnedOfType(this.smallID(), types[0])];
+    }
     const owned = this.game.unitsOwnedBy(this.smallID());
     if (types.length === 0) {
       return [...owned];
