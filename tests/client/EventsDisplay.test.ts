@@ -605,6 +605,20 @@ describe("events-display", () => {
       expect(block.scrollTop).toBe(300);
     });
 
+    it("fades its top out only while older rows are hidden above", async () => {
+      attackRequest("asked", 0);
+      await advanceTo(1);
+      const block = importantBlock();
+      expect(block.hasAttribute("data-cut")).toBe(false);
+      layOut(block, 300, 60);
+      resized();
+      expect(block.hasAttribute("data-cut")).toBe(true);
+
+      block.scrollTop = 0;
+      block.dispatchEvent(new Event("scroll"));
+      expect(block.hasAttribute("data-cut")).toBe(false);
+    });
+
     it("stays where the player scrolled it", async () => {
       attackRequest("asked", 0);
       await advanceTo(1);
