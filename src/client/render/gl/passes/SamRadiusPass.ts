@@ -13,6 +13,7 @@
  *   enemy → red    (1, 0, 0)
  */
 
+import { unitsOfType } from "../../frame/UnitStates";
 import type { UnitState } from "../../types";
 import { UT_SAM_LAUNCHER } from "../../types";
 import { DynamicInstanceBuffer } from "../DynamicBuffer";
@@ -351,8 +352,8 @@ export class SAMRadiusPass {
     const w = this.mapW;
     this.dirtyGroups.clear();
 
-    for (const u of structures.values()) {
-      if (u.unitType !== UT_SAM_LAUNCHER || !u.isActive) continue;
+    for (const u of unitsOfType(structures, UT_SAM_LAUNCHER)) {
+      if (!u.isActive) continue;
       const isFriendly =
         u.ownerID === this.localPlayerID || this.allies.has(u.ownerID);
       const bg = this.getSAMBaseGroup(u, isFriendly);
@@ -368,8 +369,8 @@ export class SAMRadiusPass {
     }
     this.hasUpgradingSAM = this.dirtyGroups.size > 0;
 
-    for (const u of structures.values()) {
-      if (u.unitType !== UT_SAM_LAUNCHER || !u.isActive) continue;
+    for (const u of unitsOfType(structures, UT_SAM_LAUNCHER)) {
+      if (!u.isActive) continue;
       const isFriendly =
         u.ownerID === this.localPlayerID || this.allies.has(u.ownerID);
       const bg = this.getSAMBaseGroup(u, isFriendly);

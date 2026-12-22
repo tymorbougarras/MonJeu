@@ -1,5 +1,6 @@
 import type { NukeTelegraphData, UnitState } from "../../types";
 import { NUKE_MAGNITUDES } from "../../types";
+import { moversOf } from "../UnitStates";
 
 // Must match RelationMatrix.ts
 const RELATION_FRIENDLY = 1;
@@ -51,7 +52,7 @@ export function extractNukeTelegraphs(
   currentTick = 0,
 ): NukeTelegraphData[] {
   const telegraphs: NukeTelegraphData[] = [];
-  for (const u of units.values()) {
+  for (const u of moversOf(units)) {
     if (u.targetTile === null || !u.isActive || u.waitTicks > 0) continue;
 
     const plan = motionPlans?.get(u.id);
