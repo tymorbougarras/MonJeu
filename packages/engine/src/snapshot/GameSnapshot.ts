@@ -12,6 +12,7 @@ import {
   GameMapImpl,
   GameMapSnapshot,
 } from "@sovnation/engine-lib/game/GameMapImpl";
+import { riversOf } from "@sovnation/engine-lib/game/Rivers";
 import {
   readVersioned,
   SnapshotError,
@@ -334,6 +335,8 @@ function restoreGameOnMap(bytes: Uint8Array, deps: RestoreDeps): Game {
   const config = deps.config(gameConfig);
 
   const state = readVersioned(GameSnapshot, root.game);
+  // The rivers are those of the map as it was made, craters left out.
+  if (config.seasons()) riversOf(deps.gameMap);
   (deps.gameMap as GameMapImpl).restoreSnapshot(
     readVersioned(GameMapSnapshot, root.map),
   );

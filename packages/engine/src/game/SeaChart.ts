@@ -70,6 +70,7 @@ export class SeaChart {
   private readonly broken = new Set<TileRef>();
   /** Broken since the last openCracks(). */
   private readonly cracks = new Set<TileRef>();
+  private shutVersion = 0;
 
   constructor(full: GameMapImpl, half: GameMapImpl) {
     this.climate = climateOf(full);
@@ -81,6 +82,11 @@ export class SeaChart {
     this.closed = new Uint8Array(this.miniBytes.length);
     this.map = full.withTerrain(this.mapBytes);
     this.mini = half.withTerrain(this.miniBytes);
+  }
+
+  /** Changes with what ships find: see ahead(). */
+  version(): number {
+    return this.shutVersion;
   }
 
   /** How far the ice reaches (Season.ice), [-1, -1] when none was laid yet. */
@@ -207,13 +213,11 @@ export class SeaChart {
    */
   update(levels: ByHalf, others: ClosedWater): Set<TileRef> {
     const changed = new Set<TileRef>();
-    this.freeze(levels, changed);
-    const before = this.others;
-    if (others !== before) {
-      this.swap(COLD, before.cold, others.cold, changed);
-      this.swap(DRY, before.dry, others.dry, changed);
-      this.others = others;
-    }
+    this.eachChange(levels, others, (cell, bit, on) =>
+      this.set(cell, bit, on, changed),
+    );
+    this.levels = levels;
+    this.others = others;
     // Where it has thawed, it freezes again whole next time.
     for (const cell of this.broken) {
       if ((this.closed[cell] & (ICE | COLD)) !== 0) continue;
@@ -225,21 +229,57 @@ export class SeaChart {
     return changed;
   }
 
-  private swap(
-    why: number,
-    before: ReadonlySet<TileRef>,
-    now: ReadonlySet<TileRef>,
-    changed: Set<TileRef>,
-  ): void {
-    if (now === before) return;
-    for (const cell of before) {
-      if (!now.has(cell)) this.set(cell, why, false, changed);
+  /**
+   * The half-size map as update() would leave it, and where ships would find
+   * it changed. Nothing moves yet: it is for whoever works out the routes of
+   * that day ahead of it.
+   */
+  ahead(
+    levels: ByHalf,
+    others: ClosedWater,
+  ): { mini: GameMapImpl; changed: Set<TileRef> } {
+    const next = new Map<TileRef, number>();
+    this.eachChange(levels, others, (cell, bit, on) => {
+      const was = next.get(cell) ?? this.closed[cell];
+      next.set(cell, on ? was | bit : was & ~bit);
+    });
+    const bytes = new Uint8Array(this.miniBytes);
+    const changed = new Set<TileRef>();
+    for (const [cell, bits] of next) {
+      // Where it has thawed, nothing is broken any more: it is open anyway.
+      const shut = isShut(bits);
+      if (shut === isShut(this.closed[cell]) || !this.hasWater(cell)) continue;
+      changed.add(cell);
+      const byte = this.miniTerrain[cell];
+      bytes[cell] = shut && (byte & LAND) === 0 ? CLOSED : byte;
     }
-    for (const cell of now) this.set(cell, why, true, changed);
+    return { mini: this.mini.withTerrain(bytes), changed };
+  }
+
+  /** What closes and what opens, cell by cell, for the ice to reach `levels`
+   *  and `others` to be closed besides. */
+  private eachChange(
+    levels: ByHalf,
+    others: ClosedWater,
+    visit: (cell: TileRef, bit: number, on: boolean) => void,
+  ): void {
+    this.eachFrozen(levels, visit);
+    const swap = (
+      bit: number,
+      before: ReadonlySet<TileRef>,
+      now: ReadonlySet<TileRef>,
+    ) => {
+      if (now === before) return;
+      for (const cell of before) if (!now.has(cell)) visit(cell, bit, false);
+      for (const cell of now) if (!before.has(cell)) visit(cell, bit, true);
+    };
+    swap(COLD, this.others.cold, others.cold);
+    swap(DRY, this.others.dry, others.dry);
   }
 
   private touch(changed: ReadonlySet<TileRef>): void {
     if (changed.size === 0) return;
+    this.shutVersion++;
     const w = this.mini.width();
     const where: TileRef[] = [];
     for (const cell of changed) {
@@ -250,7 +290,10 @@ export class SeaChart {
     this.mini.touchWater();
   }
 
-  private freeze(levels: ByHalf, changed: Set<TileRef>): void {
+  private eachFrozen(
+    levels: ByHalf,
+    visit: (cell: TileRef, bit: number, on: boolean) => void,
+  ): void {
     const { frost, width, equator } = this.climate;
     const w = this.mini.width();
     const h = this.mini.height();
@@ -273,12 +316,11 @@ export class SeaChart {
           if (f <= lo || f > hi) continue;
           const cell = cells + x;
           if (((closed[cell] & ICE) !== 0) !== freezes) {
-            this.set(cell, ICE, freezes, changed);
+            visit(cell, ICE, freezes);
           }
         }
       }
     }
-    this.levels = levels;
   }
 
   private set(
@@ -290,6 +332,7 @@ export class SeaChart {
     const was = this.closed[cell];
     const now = on ? was | bit : was & ~bit;
     this.closed[cell] = now;
+    if (now !== was) this.shutVersion++;
     if (isShut(was) === isShut(now)) return;
     if (!this.write(cell)) return;
     // Closed and opened again in one go, it is as before.
@@ -364,6 +407,7 @@ export class SeaChart {
         miniBytes[cell] = CLOSED;
       }
     }
+    this.shutVersion++;
     this.map.touchWater();
     this.mini.touchWater();
   }
@@ -375,6 +419,7 @@ export class SeaChart {
     for (let cell = 0; cell < this.closed.length; cell++) {
       if (isShut(this.closed[cell])) this.write(cell);
     }
+    this.shutVersion++;
     this.map.touchWater();
     this.mini.touchWater();
   }
