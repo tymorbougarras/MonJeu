@@ -17,7 +17,7 @@ float winterAt(float north) {
 }
 
 // How cold a place has to be (paint.frag.glsl) for snow to lie there now.
-float snowLineAt(float north) { return mix(0.8, 0.51, winterAt(north)); }
+float snowLineAt(float north) { return mix(0.88, 0.52, winterAt(north)); }
 
 // Whether snow lies on the plains there, 0..1.
 float snowAt(float north) {

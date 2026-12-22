@@ -271,7 +271,7 @@ void main() {
     c = mix(vec3(0.27, 0.235, 0.24), vec3(0.6, 0.545, 0.5), floor(ash * 5.0 + dot_) / 5.0);
   }
   if (uEarth > 0.5 && !barred) {
-    cold = (away - 26.0) / 52.0 + high / 7800.0 + (white ? 0.05 : -0.05);
+    cold = (away - 26.0) / 52.0 + high / 6200.0 + (white ? 0.05 : -0.05);
     cold += (cloud(at * 0.03, 17) - 0.5) * 0.05 + (dice(t, 18) - 0.5) * 0.03;
     cold += 0.06 * (wide + fine);
   }
