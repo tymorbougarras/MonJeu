@@ -33,8 +33,8 @@ import {
   UT_TRANSPORT_PLANE,
   UT_WARSHIP,
 } from "../../types";
-import type { Ground } from "../influence/levy";
 import type { Shown } from "../influence/InfluenceBoard";
+import type { Ground } from "../influence/levy";
 import type { Blast } from "../passes/BlastPass";
 import { type Particle, Ramp } from "../passes/ParticlePass";
 import type { Course } from "../units/Courses";
@@ -67,8 +67,8 @@ import {
   type FrontSense,
   type Stretch,
 } from "./FrontLines";
-import { InfluenceEffects } from "./InfluenceEffects";
 import { iceShatters, shouldersIce, WARSHIP_STEP } from "./iceBreaks";
+import { InfluenceEffects } from "./InfluenceEffects";
 import {
   BEACHED,
   beachLanding,
