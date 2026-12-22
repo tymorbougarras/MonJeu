@@ -15,6 +15,8 @@ export interface FilmFacts {
   mapH: number;
   /** Tiles of land there are to hold. */
   land: number;
+  /** For whoever asked for less motion: the camera stays on the world. */
+  still?: boolean;
 }
 
 /** A great moment, on a bar of the music, told in words. */
@@ -197,7 +199,8 @@ export function candidates(
           m.t - lastBomb.t < 150;
         lastBomb = { t: m.t, kind: m.kind };
         if (again) break;
-        const power = { atom: firstBomb ? 3 : 0.6, hydrogen: 4, mirv: 6 }[
+        // The first atom bomb of a game is seen from close.
+        const power = { atom: firstBomb ? 4.2 : 0.6, hydrogen: 4, mirv: 6 }[
           m.kind
         ];
         firstBomb = false;
@@ -320,15 +323,19 @@ export function writeScript(
   });
   // The camera goes to the greatest, never twice in a row, nor right after
   // the opening, that is close already.
-  const home = homeOf(chronicle, facts.me);
+  const home = facts.still === true ? null : homeOf(chronicle, facts.me);
   const early = home === null ? 0 : FILM.first + FILM.bar;
+  // The first atom bomb of a game before any other: from afar it is a dot.
+  const first = chronicle.moments.find((m) => m.k === "bomb");
+  const rank = (s: Star) =>
+    s.weight + (s.moment === first && first?.kind === "atom" ? 9 : 0);
   const byWeight = stars
     .filter((s) => s.at >= early && s.moment.k !== "fall")
     .filter((s) => s.weight >= CLOSE_WEIGHT)
-    .sort((a, b) => b.weight - a.weight);
+    .sort((a, b) => rank(b) - rank(a));
   for (const star of byWeight) {
     const close = stars.filter((s) => s.close);
-    if (close.length === MOST_CLOSE) break;
+    if (close.length === MOST_CLOSE || facts.still === true) break;
     if (close.some((s) => Math.abs(s.at - star.at) < 2 * FILM.bar)) continue;
     star.close = true;
   }

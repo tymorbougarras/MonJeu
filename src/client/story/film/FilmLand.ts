@@ -28,10 +28,16 @@ const CELLS = LAND_COLS * LAND_ROWS;
 const FILL = 0.588;
 const SATURATION = 0.85;
 /** How much of the border's own colour a border cell takes. */
-const EDGE_FAR = 0.5;
-const EDGE_NEAR = 0.8;
+const EDGE_FAR = 0.36;
+const EDGE_NEAR = 0.7;
 /** A river or a lake no wider than this, in cells, is no border. */
 const ACROSS = 3;
+export const rgb = (r: number, g: number, b: number) =>
+  (0xff000000 | (b << 16) | (g << 8) | r) >>> 0;
+
+/** The one line drawn around the player's land, to follow it by eye. */
+const MINE: Rgb = [246, 208, 118];
+export const MINE_PX = rgb(MINE[0], MINE[1], MINE[2]);
 /** Seconds the land that has just been taken glows. */
 export const GLOW = { war: 0.6, peace: 0.3 } as const;
 
@@ -44,9 +50,6 @@ export const SIEVE = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(
 export function whole(d: Uint8ClampedArray): Uint32Array {
   return new Uint32Array(d.buffer, d.byteOffset, d.byteLength >> 2);
 }
-
-export const rgb = (r: number, g: number, b: number) =>
-  (0xff000000 | (b << 16) | (g << 8) | r) >>> 0;
 
 /** `a` of the colour over what is there. */
 export function mixed(under: number, [r, g, b]: Rgb, a: number): number {
@@ -110,6 +113,8 @@ export class FilmLand {
     ground: Ground,
     groundNear: Ground,
     private readonly tones: ReadonlyMap<number, Tones>,
+    /** The player, 0 for none. */
+    private readonly me = 0,
   ) {
     if (ground.width !== COLS || groundNear.width !== COLS * 2) {
       throw new RangeError(`ground of ${ground.width}, ${groundNear.width}`);
@@ -269,15 +274,22 @@ export class FilmLand {
       const east = x < COLS - 1 && this.ends(cell, id, 1);
       const north = cell >= COLS && this.ends(cell, id, -COLS);
       const south = cell < CELLS - COLS && this.ends(cell, id, COLS);
+      const isMine = id === this.me;
       let c = mixed(groundFar[cell], tones.fill, FILL);
-      if (west || east || north || south) c = mixed(c, tones.edge, EDGE_FAR);
+      if (west || east || north || south) {
+        c = isMine ? MINE_PX : mixed(c, tones.edge, EDGE_FAR);
+      }
       far[cell] = c;
       for (let k = 0; k < 4; k++) {
         const i = at + (k & 1) + (k >> 1) * wide;
         const isEdge =
           ((k & 1) === 0 ? west : east) || (k >> 1 === 0 ? north : south);
         const p = mixed(groundNear[i], tones.fill, FILL);
-        near[i] = isEdge ? mixed(p, tones.edge, EDGE_NEAR) : p;
+        near[i] = !isEdge
+          ? p
+          : isMine
+            ? MINE_PX
+            : mixed(p, tones.edge, EDGE_NEAR);
       }
     }
     this.dirty.length = 0;

@@ -541,6 +541,11 @@ export class MapRenderer {
     return this.renderer?.wholeMap(w, h, what) ?? null;
   }
 
+  /** SovNation: no picture of the map while the film of the game covers it. */
+  setResting(on: boolean): void {
+    this.renderer?.setResting(on);
+  }
+
   /** SovNation world events to animate on the map. */
   private polar = false;
   private wonders: readonly WonderVisual[] = [];

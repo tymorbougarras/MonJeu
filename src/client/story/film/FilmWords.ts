@@ -1,5 +1,5 @@
 import { renderClock, renderPercent, translateText } from "../../Utils";
-import type { Chronicle } from "../Chronicle";
+import type { BombKind, Chronicle } from "../Chronicle";
 import { agreement, capital, theCountry } from "../Countries";
 import { battleLines, type Place, type StoryLang } from "../Places";
 import { onTheMap } from "../Words";
@@ -21,6 +21,8 @@ export interface FilmSubject {
   /** The player's rank and part of the land at the end, "12e" and "3 %"; null
    *  for one who has none left. */
   result: { rank: string; land: string } | null;
+  /** The tick the player lost their last land, or null. */
+  fellAt: number | null;
 }
 
 /** "2,1 millions", "223 mille", "840". */
@@ -50,8 +52,16 @@ export function filmWords(of: FilmSubject): FilmWords {
   ).length;
   const end = (): FilmWords["end"] => {
     const name = nameOf(me);
+    const held =
+      of.fellAt === null
+        ? []
+        : [
+            translateText("film.end_held", {
+              name,
+              minutes: Math.max(1, Math.floor(of.secondsAt(of.fellAt) / 60)),
+            }),
+          ];
     const facts = translateText("film.end_facts", {
-      minutes,
       battles,
       bombs: count("bomb"),
       falls: count("fall"),
@@ -64,19 +74,22 @@ export function filmWords(of: FilmSubject): FilmWords {
           ? translateText("film.won_plural", { who })
           : translateText("film.won", { who }),
       );
-      const line =
-        me === 0 || winner === me || of.result === null
-          ? facts
-          : `${translateText("film.end_mine", { name, ...of.result })} · ${facts}`;
-      return { title, line };
+      if (me === 0 || of.result === null) {
+        return { title, lines: [...held, facts] };
+      }
+      const mine =
+        winner === me
+          ? translateText("film.end_won", { land: of.result.land, minutes })
+          : translateText("film.end_mine", { name, ...of.result });
+      return { title, lines: [mine, facts] };
     }
     if (me !== 0 && of.result === null) {
       return {
         title: onTheMap(translateText("film.fell", { name })),
-        line: facts,
+        lines: [...held, facts],
       };
     }
-    return { title: onTheMap(translateText("film.so_far")), line: facts };
+    return { title: onTheMap(translateText("film.so_far")), lines: [facts] };
   };
   return {
     title: onTheMap(translateText("film.title")),
@@ -89,15 +102,31 @@ export function filmWords(of: FilmSubject): FilmWords {
     clock: (tick) => renderClock(of.secondsAt(tick)),
     rank: (rank) => ranked(rank, lang),
     share: (part) => renderPercent(part * 100, part < 0.0095 ? 1 : 0),
-    time: translateText("film.time"),
     game: "SOVNATION",
     site: "jeu.munint.fr",
   };
 }
 
+function bombTitle(kind: BombKind, who: string | null): string {
+  switch (kind) {
+    case "atom":
+      return who === null
+        ? translateText("film.atom_nobody")
+        : translateText("film.atom_on", { who });
+    case "hydrogen":
+      return who === null
+        ? translateText("film.hydrogen_nobody")
+        : translateText("film.hydrogen_on", { who });
+    case "mirv":
+      return who === null
+        ? translateText("film.mirv_nobody")
+        : translateText("film.mirv_on", { who });
+  }
+}
+
 function starWords(
   { moment: m }: Star,
-  { chronicle, lang, nameOf, placeOf }: FilmSubject,
+  { chronicle, lang, nameOf, placeOf, me }: FilmSubject,
 ): FilmWords["stars"][number] {
   const the = (id: number) => theCountry(nameOf(id), lang);
   switch (m.k) {
@@ -126,13 +155,12 @@ function starWords(
     }
     case "bomb": {
       const first = chronicle.moments.find((o) => o.k === "bomb") === m;
-      const on = m.on.find((id) => id !== m.by) ?? 0;
+      const on =
+        m.by !== me && m.on.includes(me)
+          ? me
+          : (m.on.find((id) => id !== m.by) ?? 0);
       const by = translateText("film.bomb_by", { who: the(m.by) });
-      const params = { who: on === 0 ? "" : the(on) };
-      const title =
-        on === 0
-          ? translateText(`film.${m.kind}_nobody`)
-          : translateText(`film.${m.kind}_on`, params);
+      const title = bombTitle(m.kind, on === 0 ? null : the(on));
       return {
         title:
           first && m.kind === "atom" ? translateText("film.first_atom") : title,

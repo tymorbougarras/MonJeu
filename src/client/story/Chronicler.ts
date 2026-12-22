@@ -83,6 +83,9 @@ const BOMB_KINDS: Partial<Record<string, BombMoment["kind"]>> = {
   [UnitType.MIRVWarhead]: "mirv",
 };
 
+/** Ticks: a game shorter than a minute has no story yet. */
+const LEAST_STORY = 600;
+
 /**
  * Keeps the chronicle of the game being played: told of every tick after the
  * view has it, it reads what changed and writes down the great moments. It
@@ -202,6 +205,14 @@ export class Chronicler {
     c.open = this.battles.underWay();
     this.countries();
     return c;
+  }
+
+  /** Whether enough was seen for a film, or for a front page. */
+  get isWorthTelling(): boolean {
+    const { since, until, land } = this.chronicle;
+    return (
+      !this.isLost && until - since >= LEAST_STORY && land.steps.length > 1
+    );
   }
 
   hero(unit: number): Hero | undefined {

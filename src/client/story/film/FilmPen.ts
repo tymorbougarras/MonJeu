@@ -22,7 +22,8 @@ export interface Look {
   alpha?: number;
   /** A dark edge all around, to be read over the map. */
   edge?: boolean;
-  /** The part of it that shows, from its middle out. */
+  /** The part of it that shows: its dots come all over it at once, so that it
+   *  is never half a word. */
   open?: number;
   /** -1: x is its left side; 0: its middle; 1: its right side. */
   from?: -1 | 0 | 1;
@@ -58,6 +59,28 @@ export class FilmPen {
     return mixed(under, color, alpha);
   }
 
+  /** A pixel with its light already in it, 0..1; `a` 0 only adds light. */
+  lay(x: number, y: number, r: number, g: number, b: number, a: number): void {
+    const i = y * W + x;
+    const under = this.px[i];
+    const left = 1 - a;
+    if (under >>> 24 === 0) {
+      const all = Math.min(1, a + Math.max(r, g, b) * left);
+      this.px[i] =
+        (((all * 255) << 24) |
+          (Math.min(255, (b * 255) / all) << 16) |
+          (Math.min(255, (g * 255) / all) << 8) |
+          Math.min(255, (r * 255) / all)) >>>
+        0;
+      return;
+    }
+    this.px[i] = rgb(
+      Math.min(255, r * 255 + (under & 255) * left) | 0,
+      Math.min(255, g * 255 + ((under >> 8) & 255) * left) | 0,
+      Math.min(255, b * 255 + ((under >> 16) & 255) * left) | 0,
+    );
+  }
+
   box(
     x0: number,
     y0: number,
@@ -88,18 +111,12 @@ export class FilmPen {
       Math.round(from < 0 ? x : from > 0 ? x - wide : x - wide / 2) -
       grown * times;
     const top = Math.round(y) - (mask.base + grown) * times;
-    const half = ((m.w * times) / 2) * open;
     if (alpha <= 0 || open <= 0) return wide;
     for (let my = 0, i = 0; my < m.h; my++) {
       for (let mx = 0; mx < m.w; mx++, i++) {
         const on = m.on[i];
         if (on === 0) continue;
-        if (
-          open < 1 &&
-          Math.abs((mx + 0.5) * times - (m.w * times) / 2) > half
-        ) {
-          continue;
-        }
+        if (open < 1 && !FilmPen.sieve(mx, my, open)) continue;
         const c = on === 2 || !edge ? color : INK;
         for (let k = 0; k < times * times; k++) {
           this.dot(

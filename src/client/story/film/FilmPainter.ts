@@ -1,17 +1,20 @@
 import type { FlagPixels } from "../../sovnation/FinalePainter";
+import type { BombMoment } from "../Chronicle";
 import { LAND_COLS, LAND_ROWS, type LandStep } from "../LandLog";
-import { blast, glow, scorch, sparks } from "./FilmFire";
+import { blast } from "./FilmBombs";
+import { glow, scorch, sparks } from "./FilmFire";
 import { FilmHistory, HEIGHTS, SAMPLE_S, type Sample } from "./FilmHistory";
 import {
   FilmLand,
   GLOW,
   type Ground,
+  MINE_PX,
   mixed,
   type Rgb,
   rgb,
   type Tones,
 } from "./FilmLand";
-import { type Face, type Letters } from "./FilmLetters";
+import { type Face, fitted, type Letters, type Mask } from "./FilmLetters";
 import {
   CHAMPAGNE,
   clamp,
@@ -45,15 +48,13 @@ export interface FilmWords {
   /** For each star of the script: its two lines, and those of a battle on
    *  the map. */
   stars: { title: string; line: string; map: [string, string] | null }[];
-  /** Beside the last picture. */
-  end: { title: string; line: string };
+  /** Under the last picture: one line after the other. */
+  end: { title: string; lines: string[] };
   /** "38:12" for a tick. */
   clock: (tick: number) => string;
   /** "12e" and "3 %". */
   rank: (rank: number) => string;
   share: (part: number) => string;
-  /** Under the clock. */
-  time: string;
   game: string;
   site: string;
 }
@@ -76,7 +77,12 @@ const { w: W, h: H, map: MAP } = PICTURE;
 /** Rows over the words that turn from map to ink. */
 const DUSK = 14;
 /** The bar of who has what. */
-const BAR = { x: 16, y: 518, w: W - 32, h: 14 } as const;
+const BAR = { x: 16, y: 497, w: W - 32, h: 27 } as const;
+/** The feet of the two lines of words. */
+const LINES = [454, 482] as const;
+/** The widest a player's name can be. */
+const HERO = 210;
+const FLAG = { w: 54, h: 36, y: 441 } as const;
 const REST: Rgb = [72, 62, 74];
 
 interface View {
@@ -85,6 +91,16 @@ interface View {
   y: number;
   z: number;
 }
+
+interface Box {
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+}
+
+const touch = (a: Box, b: Box) =>
+  a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
 
 export class FilmPainter {
   private readonly pen: FilmPen;
@@ -106,6 +122,7 @@ export class FilmPainter {
       play.ground,
       play.groundNear,
       play.actors,
+      play.me,
     );
     this.history = new FilmHistory(play.steps, play.script.clock, play.me);
   }
@@ -251,12 +268,12 @@ export class FilmPainter {
       for (let i = 0; i + 1 < more.length; i += 2) {
         places.push([more[i] * cells.x, more[i + 1] * cells.y]);
       }
-      const reach = BLAST[b.moment.kind].reach * view.z;
+      const reach = this.reachOf(b.moment);
       for (const [i, [x, y]] of places.entries()) {
         const at = b.at + (i * 0.7) / Math.max(12, places.length);
         const p = on(x, y);
         falls.push({ ...p, at, n: n * 64 + i });
-        scorch(pen, p.x, p.y, reach, t - at, n * 64 + i);
+        scorch(pen, p.x, p.y, reach * view.z, t - at, n * 64 + i);
       }
     }
     for (const [n, b] of battles.entries()) {
@@ -267,9 +284,41 @@ export class FilmPainter {
     }
     for (const f of falls) {
       const b = bombs[f.n >> 6];
-      const { kind } = b.moment;
-      blast(pen, f.x, f.y, kind, BLAST[kind].reach * view.z, t - f.at, f.n);
+      const reach = this.reachOf(b.moment) * view.z;
+      blast(pen, f.x, f.y, b.moment.kind, reach, t - f.at, f.n);
     }
+  }
+
+  /** Cells of the land log a bomb reaches. */
+  private reachOf(bomb: BombMoment): number {
+    const { great, ...of } = BLAST;
+    const isGreat = this.play.script.stars.some(
+      (s) => s.moment === bomb && s.close,
+    );
+    return of[bomb.kind].reach * (isGreat && bomb.kind !== "mirv" ? great : 1);
+  }
+
+  /** Where great clouds stand in the picture, and how much they hide. */
+  private clouds(view: View, t: number): (Box & { hides: number })[] {
+    const found: (Box & { hides: number })[] = [];
+    for (const b of this.play.script.bombs) {
+      const { lasts } = BLAST[b.moment.kind];
+      const age = t - b.at;
+      if (age < -0.2 || age > lasts || b.moment.kind === "mirv") continue;
+      const r = this.reachOf(b.moment) * view.z;
+      if (r < 14) continue;
+      const x = (b.x - view.x) * view.z;
+      const y = (b.y - view.y) * view.z;
+      const up = b.moment.kind === "hydrogen" ? 1.55 : 0.9;
+      found.push({
+        x0: x - r * 0.95,
+        x1: x + r * 0.95,
+        y0: y - r * up,
+        y1: y + r * 0.6,
+        hides: Math.min(soft((age + 0.2) / 0.25), soft((lasts - age) / 0.5)),
+      });
+    }
+    return found;
   }
 
   // ------------------------------------------------------------- the names
@@ -291,6 +340,7 @@ export class FilmPainter {
     const { a, b, k } = now;
     const comes = soft((t - FILM.opens - 0.4) / 0.6);
     const taken = this.titleBoxes(view, t);
+    const clouds = this.clouds(view, t);
     const order = [...a.has.map(([id]) => id)].sort(
       (p, q) => Number(q === play.me) - Number(p === play.me),
     );
@@ -304,8 +354,7 @@ export class FilmPainter {
       const y = (spot.y + (next.y - spot.y) * k - view.y) * view.z;
       const write = this.fits(actor.name, spot, view.z, isMine);
       if (write === null) continue;
-      const { face, mask, times } = write;
-      const [w, h] = [mask.w * times, mask.base * times];
+      const [w, h] = [write.w, write.base];
       const top = y - h / 2;
       const box = {
         x0: x - w / 2 - 4,
@@ -314,22 +363,15 @@ export class FilmPainter {
         y1: top + h + 3,
       };
       if (box.x1 < 0 || box.x0 > W || box.y0 < 2 || box.y1 > MAP - 4) continue;
-      if (
-        taken.some(
-          (o) =>
-            box.x0 < o.x1 && box.x1 > o.x0 && box.y0 < o.y1 && box.y1 > o.y0,
-        )
-      ) {
-        continue;
-      }
+      if (taken.some((o) => touch(o, box))) continue;
       taken.push(box);
-      const fades = b.spots.has(id) ? 1 : 1 - k;
-      pen.text(mask, x, top + h, {
+      let shows = comes * (b.spots.has(id) ? 1 : 1 - k);
+      for (const c of clouds) if (touch(c, box)) shows *= 1 - c.hides;
+      pen.text(write, x, top + h, {
         color: isMine ? CHAMPAGNE : PALE,
-        alpha: comes * fades * (face === "small" ? 0.92 : 1),
+        alpha: shows,
         edge: true,
         from: 0,
-        times,
       });
     }
   }
@@ -341,28 +383,19 @@ export class FilmPainter {
     spot: { room: number[] },
     z: number,
     mine: boolean,
-  ) {
-    const sizes: [Face, number, number][] = [
-      ["great", 1, 18],
-      ["text", 1, 12],
-      ["small", 1, 8],
-    ];
-    for (const [face, times, high] of sizes) {
+  ): Mask | null {
+    for (const [face, high] of [
+      ["great", 18],
+      ["text", 12],
+    ] as const) {
       const mask = this.letters.mask(name, face);
       let i = 0;
       while (i < HEIGHTS.length - 1 && HEIGHTS[i] * z < high + 2) i++;
       const room = spot.room[i] * z * 2;
       // Letters may lean a little over the border.
-      const least = face === "great" ? 1.05 : 0.86;
-      if (room >= mask.w * times * least) return { face, mask, times };
+      if (room >= mask.w * (face === "great" ? 1.05 : 0.86)) return mask;
     }
-    return mine
-      ? {
-          face: "text" as const,
-          mask: this.letters.mask(name, "text"),
-          times: 1,
-        }
-      : null;
+    return mine ? this.letters.mask(name, "text") : null;
   }
 
   // ------------------------------------------------------------ the titles
@@ -387,7 +420,7 @@ export class FilmPainter {
     return {
       x: Math.max(half, Math.min(W - half, px)),
       // Under the place when there is no room over it.
-      y: py - over - 40 < 4 ? py + over + 34 : py - over,
+      y: py - over - 56 < 4 ? py + over + 46 : py - over,
     };
   }
 
@@ -396,21 +429,22 @@ export class FilmPainter {
     if (now === null) return [];
     const great = this.letters.mask(now.map[1], "title");
     const at = this.placeOfTitle(view, now.star.x, now.star.y, great.w);
-    const half = Math.max(great.w, 80) / 2 + 6;
-    return [{ x0: at.x - half, x1: at.x + half, y0: at.y - 46, y1: at.y + 5 }];
+    const small = this.letters.mask(now.map[0], "great");
+    const half = Math.max(great.w, small.w) / 2 + 6;
+    return [{ x0: at.x - half, x1: at.x + half, y0: at.y - 54, y1: at.y + 5 }];
   }
 
-  /** A battle's name over where it is fought, opened from its middle. */
+  /** A battle's name over where it is fought. */
   private titles(view: View, t: number): void {
     const now = this.titleNow(t);
     if (now === null) return;
     const { star, age, map } = now;
-    const small = this.letters.mask(map[0], "text");
+    const small = this.letters.mask(map[0], "great");
     const great = this.letters.mask(map[1], "title");
     const at = this.placeOfTitle(view, star.x, star.y, great.w);
     const leaves = 1 - clamp((age - TITLE.stays) / TITLE.leaves);
     const color = star.mine ? CHAMPAGNE : PALE;
-    this.pen.text(small, at.x, at.y - 31, {
+    this.pen.text(small, at.x, at.y - 32, {
       color: PALE,
       edge: true,
       from: 0,
@@ -452,7 +486,7 @@ export class FilmPainter {
       color: PALE,
       open: soft((t - 0.5) / 0.5),
     });
-    pen.text(letters.mask(play.words.game, "text"), W / 2, cy - 56, {
+    pen.text(letters.mask(play.words.game, "great"), W / 2, cy - 58, {
       ...look,
       color: PALE,
       open: soft((t - 0.05) / 0.4),
@@ -465,8 +499,11 @@ export class FilmPainter {
     const part = (t - FILM.chord) / 0.7;
     if (part <= 0) return;
     const { px } = this.pen;
+    const { far } = this.land;
     for (let y = 0, i = 0; y < MAP; y++) {
       for (let x = 0; x < W; x++, i++) {
+        // The line around the player's land stays.
+        if (far[i] === MINE_PX) continue;
         if (FilmPen.sieve(x, y, part * 1.05)) px[i] = 0;
       }
     }
@@ -520,21 +557,19 @@ export class FilmPainter {
     let x = BAR.x;
     for (const c of play.words.clock(tick)) {
       const wide = c === ":" ? 8 : 17;
-      pen.text(letters.mask(c, "title"), x + wide / 2, 482, {
+      pen.text(letters.mask(c, "title"), x + wide / 2, 469, {
         color: CHAMPAGNE,
         from: 0,
       });
       x += wide;
     }
-    pen.text(letters.mask(play.words.time, "small"), BAR.x, 500, {
-      color: DIM,
-    });
   }
 
-  private flag(id: number, x: number, y: number, w: number, h: number): void {
+  private flag(id: number, x: number): void {
     const actor = this.play.actors.get(id);
     if (actor === undefined) return;
     const { pen } = this;
+    const { w, h, y } = FLAG;
     pen.box(x - 1, y - 1, x + w + 1, y + h + 1, [70, 56, 66]);
     const flag = actor.flag;
     if (flag === null) {
@@ -561,20 +596,32 @@ export class FilmPainter {
     const actor = play.actors.get(me);
     const now = this.sampleAt(t);
     if (actor === undefined || now === null) return;
-    const right = BAR.x + BAR.w;
+    const flagAt = BAR.x + BAR.w - FLAG.w;
+    this.flag(me, flagAt);
+    const name = fitted(letters, actor.name, ["great", "text"], HERO);
+    pen.text(name, flagAt - 12, LINES[0], { color: PALE, from: 1 });
     const place = now.a.has.findIndex(([id]) => id === me);
-    this.flag(me, right - 42, 461, 42, 28);
-    pen.text(letters.mask(actor.name, "text"), right - 54, 473, {
-      color: PALE,
-      from: 1,
-    });
     if (place < 0 || t < FILM.opens) return;
     const cells = this.land.has.get(me) ?? 0;
     const line = `${play.words.rank(place + 1)} · ${play.words.share(cells / play.land)}`;
-    pen.text(letters.mask(line, "text"), right - 54, 491, {
+    pen.text(letters.mask(line, "great"), flagAt - 12, LINES[1], {
       color: CHAMPAGNE,
       from: 1,
     });
+  }
+
+  /** Where the words of a moment stand: between the time and the player. */
+  private room(): { x: number; w: number } {
+    const from = BAR.x + 5 * 17;
+    const actor = this.play.actors.get(this.play.me);
+    let to = BAR.x + BAR.w;
+    if (actor !== undefined) {
+      const { letters } = this;
+      const name = fitted(letters, actor.name, ["great", "text"], HERO);
+      const line = letters.mask("88e · 88 %", "great");
+      to -= FLAG.w + 12 + Math.max(name.w, line.w);
+    }
+    return { x: (from + to) / 2, w: to - from - 36 };
   }
 
   private caption(t: number): void {
@@ -587,18 +634,15 @@ export class FilmPainter {
         clamp(age / CAPTION.fade + 0.2),
         clamp((CAPTION.stays - age) / CAPTION.fade),
       );
-      const color = star.mine ? CHAMPAGNE : PALE;
-      const face = this.letters.mask(title, "great").w > 470 ? "text" : "great";
-      this.pen.text(this.letters.mask(title, face), W / 2, 478, {
-        color,
+      const { x, w } = this.room();
+      const faces: Face[] = ["title", "great", "text"];
+      this.pen.text(fitted(this.letters, title, faces, w), x, LINES[0], {
+        color: star.mine ? CHAMPAGNE : PALE,
         alpha,
         from: 0,
       });
-      this.pen.text(this.letters.mask(line, "text"), W / 2, 501, {
-        color: DIM,
-        alpha,
-        from: 0,
-      });
+      const under = fitted(this.letters, line, ["great", "text"], w);
+      this.pen.text(under, x, LINES[1], { color: DIM, alpha, from: 0 });
     }
   }
 
@@ -631,12 +675,12 @@ export class FilmPainter {
       const actor = play.actors.get(id);
       pen.box(x0, BAR.y, x1, BAR.y + BAR.h, actor?.fill ?? REST);
       // Lit along its top, as everything here.
-      pen.box(x0, BAR.y, x1, BAR.y + 2, PALE, 0.22);
+      pen.box(x0, BAR.y, x1, BAR.y + 3, PALE, 0.22);
       pen.box(x1 - 1, BAR.y, x1, BAR.y + BAR.h, INK, 0.55);
       if (actor === undefined) continue;
-      const name = letters.mask(actor.name, "small");
-      if (name.w + 10 > x1 - x0) continue;
-      pen.text(name, (x0 + x1) / 2, BAR.y + 11, {
+      const name = letters.mask(actor.name, "great");
+      if (name.w + 14 > x1 - x0) continue;
+      pen.text(name, (x0 + x1) / 2, BAR.y + 22, {
         color: PALE,
         edge: true,
         from: 0,
@@ -681,26 +725,44 @@ export class FilmPainter {
     const { words, winner, me } = play;
     const age = t - FILM.chord;
     const who = winner !== 0 ? winner : me;
-    if (play.actors.has(who)) this.flag(who, BAR.x, 454, 60, 40);
-    const x = play.actors.has(who) ? BAR.x + 74 : BAR.x;
-    pen.text(letters.mask(words.end.title, "title"), x, 479, {
-      color: CHAMPAGNE,
-      open: soft(age / 0.4),
-    });
-    pen.text(letters.mask(words.end.line, "text"), x, 501, {
-      color: PALE,
-      alpha: soft((age - 0.35) / 0.5),
-    });
+    let x: number = BAR.x;
+    if (play.actors.has(who)) {
+      this.flag(who, x);
+      x += FLAG.w + 14;
+    }
     const right = BAR.x + BAR.w;
-    pen.text(letters.mask(words.game, "title"), right, 479, {
+    const site = letters.mask(words.site, "great");
+    const game = letters.mask(words.game, "title");
+    pen.text(game, right, LINES[0], {
       color: PALE,
       from: 1,
       alpha: soft((age - 0.6) / 0.5),
     });
-    pen.text(letters.mask(words.site, "small"), right, 499, {
-      color: DIM,
+    pen.text(site, right, LINES[1], {
+      color: CHAMPAGNE,
       from: 1,
       alpha: soft((age - 0.8) / 0.5),
     });
+    const room = right - Math.max(site.w, game.w) - 24 - x;
+    pen.text(
+      fitted(letters, words.end.title, ["title", "great"], room),
+      x,
+      LINES[0],
+      { color: CHAMPAGNE, open: soft(age / 0.4) },
+    );
+    // One line after the other, the last one to the end.
+    const each = (FILM.length - FILM.chord) / words.end.lines.length;
+    const n = Math.min(words.end.lines.length - 1, Math.floor(age / each));
+    const since = age - n * each;
+    const leaves = n < words.end.lines.length - 1 ? (each - since) / 0.25 : 1;
+    pen.text(
+      fitted(letters, words.end.lines[n], ["great", "text"], room),
+      x,
+      LINES[1],
+      {
+        color: PALE,
+        alpha: Math.min(soft((since - 0.25) / 0.35), clamp(leaves)),
+      },
+    );
   }
 }

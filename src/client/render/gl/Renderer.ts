@@ -11,6 +11,7 @@
 
 import type { MapLayer } from "@sovnation/engine-api/game/MapFiles";
 import type { Config } from "@sovnation/engine-lib/configuration/Config";
+import { ALWAYS_SNOW } from "@sovnation/engine-lib/game/Seasons";
 import { currentDa } from "../../sovnation/Da";
 import {
   onReducedMotionChange,
@@ -1745,7 +1746,15 @@ export class GPURenderer {
   // Render — normalized draw order
   // ---------------------------------------------------------------------------
 
+  /** SovNation: the map keeps its last picture while something else covers
+   *  it, and leaves the machine to it (the film of the game). */
+  setResting(on: boolean): void {
+    this.isResting = on;
+  }
+  private isResting = false;
+
   draw(): void {
+    if (this.isResting) return;
     this.uploadTextures();
     this.computeTextures();
     this.renderFrame();
@@ -1795,7 +1804,12 @@ export class GPURenderer {
         this.renderLand(cam);
       } else {
         gl.disable(gl.BLEND);
-        const may = { ...this.seasons(), ...seasonsAt(null) };
+        // May, and no line at the polar circles.
+        const may = {
+          ...this.seasons(),
+          ...seasonsAt(null),
+          forever: ALWAYS_SNOW,
+        };
         this.terrainPass.draw(cam, this.screenZoom(), may, false);
       }
       gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, picture.data);

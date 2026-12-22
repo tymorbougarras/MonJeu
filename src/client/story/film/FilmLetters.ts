@@ -1,7 +1,6 @@
 import displayUrl from "../../fonts/sovnation/SovDisplayL.woff2?url";
 import sansUrl from "../../fonts/sovnation/SovSans.woff2?url";
 import sansLUrl from "../../fonts/sovnation/SovSansL.woff2?url";
-import textUrl from "../../fonts/sovnation/SovText.woff2?url";
 
 /**
  * The film's words, in the game's own pixel letters: each text is written
@@ -19,11 +18,10 @@ export interface Mask {
 
 /** Which letters: their name and their own size. */
 export const FACES = {
-  /** Capitals of 8 rows: what is small. */
-  small: { family: "SovFilmText", url: textUrl, px: 14 },
-  /** Of 12: names and lines. */
+  /** Capitals of 12 rows: names on the map, long lines. No smaller: the video
+   *  is watched on a phone. */
   text: { family: "SovFilmSans", url: sansUrl, px: 16 },
-  /** Of 18: great names. */
+  /** Of 18: great names, lines. */
   great: { family: "SovFilmSansL", url: sansLUrl, px: 24 },
   /** Of 23: titles, tall and narrow. */
   title: { family: "SovFilmDisplay", url: displayUrl, px: 32 },
@@ -91,6 +89,27 @@ export class PageLetters implements Letters {
     for (let i = 0; i < on.length; i++) on[i] = data[i * 4 + 3] > 127 ? 1 : 0;
     return cropped({ w, h, base, on });
   }
+}
+
+/** The largest letters that hold in `room`, cut short if none does. */
+export function fitted(
+  letters: Letters,
+  text: string,
+  faces: readonly Face[],
+  room: number,
+): Mask {
+  for (const face of faces) {
+    const mask = letters.mask(text, face);
+    if (mask.w <= room) return mask;
+  }
+  const last = faces[faces.length - 1];
+  const all = [...text];
+  while (all.length > 1) {
+    all.pop();
+    const mask = letters.mask(`${all.join("").trimEnd()}…`, last);
+    if (mask.w <= room) return mask;
+  }
+  return letters.mask(text, last);
 }
 
 /** Without the empty rows and columns around. */

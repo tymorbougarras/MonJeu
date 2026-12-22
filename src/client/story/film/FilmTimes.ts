@@ -21,16 +21,19 @@ export const FILM = {
 export const PICTURE = {
   w: 960,
   h: 540,
-  /** Rows of the map in it; the words are under. */
-  map: 440,
+  /** Rows of the map in it, down to the seas of the far south; the words are
+   *  under. */
+  map: 420,
   scale: 2,
 } as const;
 
-/** How the fire of a bomb lives, from the flash to the last smoke. */
+/** How far each bomb reaches, in cells of the land log, and how long it is
+ *  seen. A great moment's is drawn larger. */
 export const BLAST = {
-  atom: { reach: 9, lasts: 1.9 },
-  hydrogen: { reach: 24, lasts: 2.7 },
-  mirv: { reach: 7, lasts: 1.6 },
+  atom: { reach: 8, lasts: 2.1 },
+  hydrogen: { reach: 21, lasts: 2.7 },
+  mirv: { reach: 7, lasts: 1.5 },
+  great: 1.5,
 } as const;
 
 /** A battle's name on the map, from its beat. */
