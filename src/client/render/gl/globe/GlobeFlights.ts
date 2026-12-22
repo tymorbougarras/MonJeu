@@ -54,10 +54,9 @@ export class GlobeFlights {
   /** Once a tick. `now`: seconds. */
   tick(units: ReadonlyMap<number, UnitState>, now: number): void {
     for (const u of units.values()) {
+      if (u.targetTile === null || !u.isActive) continue;
       const weight = WEIGHT[u.unitType];
-      if (weight === undefined || !u.isActive || u.targetTile === null) {
-        continue;
-      }
+      if (weight === undefined) continue;
       const x = u.pos % this.mapW;
       const y = Math.floor(u.pos / this.mapW);
       const toX = u.targetTile % this.mapW;

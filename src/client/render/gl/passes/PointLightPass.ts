@@ -239,10 +239,10 @@ export class PointLightPass {
 
     for (const unit of units.values()) {
       if (!unit.isActive || unit.waitTicks > 0) continue;
-      // Switched off by an EMP missile: in the dark until it is over.
-      if ((unit.disabledEnd ?? 0) > tick) continue;
       const typeIdx = this.typeToIdx.get(unit.unitType);
       if (typeIdx === undefined) continue;
+      // Switched off by an EMP missile: in the dark until it is over.
+      if ((unit.disabledEnd ?? 0) > tick) continue;
       const cfg = this.typeConfigs[typeIdx];
       if (!cfg) continue;
       if (count >= MAX_LIGHTS) break;
