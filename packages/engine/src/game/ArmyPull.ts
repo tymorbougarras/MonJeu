@@ -6,10 +6,12 @@ import type { CellDistances } from "./ArmyCells";
 import {
   type ArmyField,
   BANK_BORDER_WEIGHT,
+  BORDER_SNAP,
   CELL,
   ENEMY_BORDER_WEIGHT,
   type FieldOrder,
   fieldMarchCost,
+  LAND_LINK_STEPS,
   MILITIA_SHARE,
   OrderKind,
   type PlayerField,
@@ -77,7 +79,7 @@ export const GUARD_KEEP = 0.1;
 export const ABSORB_PACE = 0.26;
 export const DROP_PACE = 0.4;
 /** The absorbed army covers the ground this many times denser than average. */
-export const POOL_DENSITY = 5;
+export const POOL_DENSITY = 3;
 /** How far, each tick, the troops under the cursor even out. */
 const POOL_RATE = 0.3;
 /** An attack opens once this share of the dropped troops is at the front. */
@@ -205,23 +207,27 @@ export class ArmyPull {
     if (owner === p && f.land.has(tc)) {
       cells = [tc];
     } else {
-      const g = af.moveGoals(p, f, tile);
-      if (g === null) return false;
-      cells = g.cells;
-      spread = g.spread;
-      if (g.sea === true) embark = tile;
-      else {
-        const s = this.strikeAt(p, tile);
-        if (s !== null) {
-          strike = s.target;
-          front = s.front;
-          const fc = af.cellOf(front);
-          cells = [];
-          af.forCellsAround(fc, STRIKE_HALF_WIDTH, (c) => {
-            if (f.land.has(c)) cells.push(c);
-          });
-          spread = true;
-        }
+      const s = this.strikeAt(p, tile);
+      const g =
+        s !== null && this.byLand(p, f, tile, s)
+          ? null
+          : af.moveGoals(p, f, tile);
+      if (g?.sea === true) {
+        cells = g.cells;
+        spread = true;
+        embark = tile;
+      } else if (s !== null) {
+        strike = s.target;
+        front = s.front;
+        cells = [];
+        af.forCellsAround(af.cellOf(front), STRIKE_HALF_WIDTH, (c) => {
+          if (f.land.has(c)) cells.push(c);
+        });
+        spread = true;
+      } else {
+        if (g === null) return false;
+        cells = g.cells;
+        spread = g.spread;
       }
     }
     let dist = af.distances(f, spread ? cells : [tc]);
@@ -246,6 +252,30 @@ export class ArmyPull {
     pull.front = front;
     af.setDistances(f, o, dist);
     return true;
+  }
+
+  /**
+   * Whether `tile` is to be reached from the land front `s` rather than by
+   * boat: yes, however deep it lies and behind however many rivers, unless
+   * our own coast is plainly nearer to it than that front and no walk leads
+   * there (an island, a colony right across the water).
+   */
+  private byLand(
+    p: Player,
+    f: PlayerField,
+    tile: TileRef,
+    s: { target: number; front: TileRef },
+  ): boolean {
+    const af = this.af;
+    const tc = af.cellOf(tile);
+    let coast = Infinity;
+    for (const c of af.borderCells(p).coast) {
+      if (f.land.has(c)) coast = Math.min(coast, af.cheb(c, tc));
+    }
+    const front = af.cheb(af.cellOf(s.front), tc);
+    const near =
+      s.target > 0 ? coast * 1.5 + BORDER_SNAP < front : coast + 1 < front;
+    return !near || af.landLinked(p, tile, LAND_LINK_STEPS, FORD);
   }
 
   /** Whom letting go over `tile` attacks, and from which border tile. */
@@ -309,7 +339,16 @@ export class ArmyPull {
       strike: pull.strike,
       facing: Math.round(this.facing(o)),
       boat: o.embark >= 0,
+      at: o.target,
+      wide: o.spreadGoals ? 0 : Math.round(this.poolRadius(o, p) * 10) / 10,
     };
+  }
+
+  /** How wide (tiles) the troops of `o` pool under the cursor. */
+  private poolRadius(o: FieldOrder, p: Player): number {
+    const density = p.troops() / Math.max(1, p.numTilesOwned());
+    const tiles = sum(o.carried) / Math.max(1e-9, density * POOL_DENSITY);
+    return Math.sqrt(tiles / 3.14);
   }
 
   /** Troops that landed since last asked, per player: [tile, troops] each. */
@@ -389,10 +428,7 @@ export class ArmyPull {
       return out;
     }
     // A round pool under the cursor, as wide as its troops call for.
-    const mass = sum(o.carried);
-    const density = p.troops() / Math.max(1, p.numTilesOwned());
-    const tiles = mass / Math.max(1e-9, density * POOL_DENSITY);
-    const reach = Math.sqrt(tiles / 3.14) / CELL + 0.8;
+    const reach = this.poolRadius(o, p) / CELL + 0.8;
     const c0 = o.goals[0];
     // The cursor inside its cell, so the pool glides with it.
     const map = this.mg.map();
@@ -654,5 +690,7 @@ export class ArmyPull {
   }
 }
 
+/** Water this wide (tiles) doesn't stop a walk: a stream, not a strait. */
+const FORD = 1;
 /** Cells around the front whose defenders count as facing it. */
 export const STRIKE_REACH = 4;

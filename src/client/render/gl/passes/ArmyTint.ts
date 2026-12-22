@@ -52,6 +52,10 @@ export class ArmyTintState {
   private dirtyAll = true;
   private flowDirty: Rect | null = null;
   private impacts: Impact[] = [];
+  /** The pool of troops under the cursor (tiles), eased (see pool()). */
+  private poolNow = { x: 0, y: 0, r: 0, s: 0 };
+  private poolTo = { x: 0, y: 0, r: 0, s: 0 };
+  private poolAt = 0;
 
   private stepTick = -1;
   private stepTicks = 5;
@@ -224,8 +228,12 @@ export class ArmyTintState {
       const long = Math.hypot(flow[i + 1], flow[i + 2]) || 1;
       const x = flow[i + 1] / long;
       const y = flow[i + 2] / long;
-      // A thin column still shows: it is what moves that must be seen.
-      const s = Math.min(1, 0.45 + Math.sqrt(flow[i + 3] / 64) * 0.4);
+      // A thin column still shows: it is what moves that must be seen. Let
+      // go, they all dash.
+      const s =
+        this.poolTo.s === 0
+          ? 1
+          : Math.min(1, 0.45 + Math.sqrt(flow[i + 3] / 64) * 0.4);
       now.add(c);
       const f = this.flow.get(c);
       if (f === undefined) {
@@ -281,12 +289,38 @@ export class ArmyTintState {
     return out;
   }
 
-  /** Whether any pixel runs or any ring spreads. */
-  flowing(): boolean {
-    return this.flow.size > 0;
+  /** Where the troops G holds gather: middle and radius, in tiles. */
+  setPool(x: number, y: number, radius: number): void {
+    const p = this.poolTo;
+    if (radius > 0) {
+      // From nothing, it opens on the spot.
+      if (this.poolNow.s < 0.02) Object.assign(this.poolNow, { x, y, r: 0 });
+      Object.assign(p, { x, y, r: radius, s: 1 });
+    } else p.s = 0;
   }
 
-  flowTexels(): Uint8Array | null {
+  /** The pool as shown now: x, y, radius (tiles), strength (0: none). */
+  pool(nowMs: number): [number, number, number, number] {
+    const n = this.poolNow;
+    const to = this.poolTo;
+    const dt = Math.min(200, Math.max(0, nowMs - this.poolAt));
+    this.poolAt = nowMs;
+    const near = 1 - Math.exp(-dt / POOL_MS);
+    n.x += (to.x - n.x) * near;
+    n.y += (to.y - n.y) * near;
+    n.r += (to.r - n.r) * near;
+    n.s += (to.s - n.s) * near;
+    if (to.s === 0 && n.s < 0.02) n.s = 0;
+    return [n.x, n.y, Math.max(1, n.r), n.s];
+  }
+
+  /** Whether any pixel runs. */
+  flowing(): boolean {
+    return this.flow.size > 0 || this.poolTo.s > 0 || this.poolNow.s > 0;
+  }
+
+  flowTexels(): Uint8Array {
+    this.flowData ??= new Uint8Array(this.cw * this.ch * 4).fill(128);
     return this.flowData;
   }
 
@@ -419,6 +453,8 @@ function grow(r: Rect | null, c: number, cw: number): Rect {
 /** How much of the way the current goes each tick, swelling and dying. */
 const FLOW_IN = 0.5;
 const FLOW_OUT = 0.6;
+/** Time constant (ms) of the pool following the cursor and growing. */
+const POOL_MS = 110;
 /** A landing's ring: how long it runs (ms), and how many at once. */
 const IMPACT_MS = 650;
 export const IMPACT_MAX = 4;

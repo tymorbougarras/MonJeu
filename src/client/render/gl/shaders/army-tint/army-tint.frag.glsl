@@ -28,6 +28,8 @@ uniform sampler2D uFlow;  // RGBA8 per cell: direction (128 = none), amount
 uniform int uFlowing;     // whether anything runs
 uniform float uClock;     // blocks run so far
 uniform float uBlock;     // side of a running pixel, in tiles
+uniform float uBright;    // bright comets for each dark one
+uniform vec4 uPool; // the pool under the cursor: x, y, radius (tiles), strength
 uniform vec4 uRings[RINGS]; // x, y, radius (tiles), strength
 uniform int uRingCount;
 
@@ -65,26 +67,43 @@ float hash(ivec2 p, int k) {
   return float((h ^ (h >> 16u)) & 0xffffu) / 65535.0;
 }
 
-// How far (blocks) a streak runs before a new one takes over, and how long
-// it is.
-const float RUN = 14.0;
-const int STREAK = 4;
+// How far (blocks) a comet runs before a new one takes over, and how long
+// its tail is.
+const float RUN = 18.0;
+const int TAIL = 7;
 
-// Noise 0..1 dragged along `dir`: streaks of blocks that run that way. Two
-// of them take turns, so none ever stops or jumps back.
-float stream(vec2 block, vec2 dir) {
-  float sum = 0.0;
+// Where what is on this block now was `back` blocks ago: upstream along
+// `dir`, or round the pool under the cursor and from further out.
+ivec2 upstream(vec2 block, vec2 dir, vec2 fromPool, float swirl, float back) {
+  vec2 line = block + 0.5 - dir * back;
+  if (swirl <= 0.0) return ivec2(floor(line));
+  float r = max(3.0, length(fromPool));
+  float a = -back / r;
+  vec2 turned = mat2(cos(a), sin(a), -sin(a), cos(a)) * fromPool;
+  vec2 round_ = block + 0.5 - fromPool + turned * (1.0 + 0.35 * back / r);
+  return ivec2(floor(round_));
+}
+
+// Comets of blocks running that way: how strong this block is (x: a dark
+// one, y: a bright one). Two sets take turns, so none stops or jumps back.
+vec2 comets(vec2 block, vec2 dir, vec2 fromPool, float swirl, float many) {
+  vec2 best = vec2(0.0);
   for (int i = 0; i < 2; i++) {
     float t = uClock / RUN + 0.5 * float(i);
     float ph = fract(t);
     int cycle = int(floor(t)) * 2 + i;
-    float n = 0.0;
-    for (int k = 0; k < STREAK; k++) {
-      n += hash(ivec2(floor(block + 0.5 - dir * (ph * RUN - float(k)))), cycle);
+    float w = min(1.0, 2.0 * (1.0 - abs(2.0 * ph - 1.0)));
+    for (int k = 0; k < TAIL; k++) {
+      float h = hash(
+        upstream(block, dir, fromPool, swirl, ph * RUN - float(k)),
+        cycle
+      );
+      float s = w * (1.0 - float(k) / float(TAIL));
+      if (h < many) best.x = max(best.x, s);
+      else if (h > 1.0 - many * uBright) best.y = max(best.y, s);
     }
-    sum += (1.0 - abs(2.0 * ph - 1.0)) * n / float(STREAK);
   }
-  return sum;
+  return best;
 }
 
 // The light of the rings running out over pixel `t` (0..1).
@@ -142,36 +161,49 @@ void main() {
   float d = mix(mix(v00, v10, f.x), mix(v01, v11, f.x), f.y);
   bool mine = uMine != 0u && owner == uMine;
   vec3 flow = vec3(0.0);
+  float pool = 0.0;
+  vec2 fromPool = (block + 0.5) * uBlock - uPool.xy;
   if (mine && uFlowing == 1) {
     vec3 s = texture(uFlow, (vec2(t) + 0.5) / uCell / vec2(textureSize(uFlow, 0))).rgb;
     vec2 dir = s.rg * 2.0 - 1.0;
     float len = length(dir);
     if (len > 0.05) flow = vec3(dir / len, s.b);
+    if (uPool.w > 0.0) {
+      pool = uPool.w * (1.0 - smoothstep(0.7, 1.1, length(fromPool) / uPool.z));
+    }
   }
-  if (d <= 0.004 && flow.z < 0.02) discard;
+  if (d <= 0.004 && flow.z < 0.02 && pool < 0.02) discard;
 
   // Contrast: a country spread thin stays light, a packed army reads dark;
   // then 5 dithered steps.
   float g = smoothstep(mine ? 0.02 : 0.04, 0.7, d);
   float dither = bayer4(t);
-  if (flow.z >= 0.02) {
-    float n = stream(block, flow.xy);
-    float streak = smoothstep(0.5, 0.66, n) * flow.z;
-    // A few bright pixels ride the current.
-    if (n > 0.74 && flow.z > 0.3) {
-      fragColor = vec4(LIGHT, 0.5 * flow.z);
+  float deep = uMax;
+  float run = max(flow.z, pool);
+  if (run >= 0.02) {
+    float edge = bayer4(ivec2(block));
+    vec2 c = comets(
+      block, flow.xy, fromPool / uBlock, pool > edge ? 1.0 : 0.0, 0.03 + 0.07 * run
+    );
+    if (c.y * run > 0.12 + 0.4 * edge) {
+      fragColor = vec4(LIGHT, 0.65);
       return;
     }
-    // Dark streaks on ground a little lighter, whatever the mass there.
-    g = mix(g, g * 0.55, flow.z) + streak * 0.85;
-    dither = mix(dither, 0.5, flow.z);
+    // Dark comets, on ground a little lighter than the mass there; the pool
+    // itself is dark all over.
+    deep = mix(uMax, 0.56, run);
+    g = max(mix(g, 0.6 * g, flow.z * (1.0 - pool)), 0.95 * pool) * uMax / deep;
+    if (c.x * run > 0.1 + 0.4 * edge) {
+      g = 1.0;
+      dither = 0.5;
+    }
   }
   float q = min(1.25, floor(g * 4.0 + dither) / 4.0);
   if (q <= 0.0) discard;
   if (mine) {
     // Champagne light over my army while G is held, dark otherwise.
     vec3 lit = vec3(0.95, 0.86, 0.62);
-    fragColor = vec4(lit * uFocus, uMax * q * (1.0 + 0.4 * uFocus));
+    fragColor = vec4(lit * uFocus, deep * q * (1.0 + 0.4 * uFocus));
     return;
   }
   fragColor = vec4(0.0, 0.0, 0.0, uMax * q * (0.8 - 0.5 * uFocus));

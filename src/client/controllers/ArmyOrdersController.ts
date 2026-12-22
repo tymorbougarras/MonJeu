@@ -37,10 +37,11 @@ const EASE_MS = 90;
 /** How long the gauge takes to leave (ms), as in hud-army.css. */
 const LEAVE_MS = 220;
 /**
- * Attackers per defender facing them from which a blow is called a good one
- * (see tests/ArmyPullOdds.test.ts).
+ * Attackers per defender facing them from which a blow is called a good one:
+ * as many as they are, as on a front hovered (FrontHoverController). An
+ * attack always takes some land; below that it is spent on the first line.
  */
-export const GOOD_ODDS = 1;
+const GOOD_ODDS = 1;
 
 /** What the gauge shows, eased toward what the engine last said. */
 interface Gauge {

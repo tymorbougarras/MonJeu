@@ -1,3 +1,4 @@
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { PlayerInfo, PlayerType } from "@sovnation/engine-api/game/GameTypes";
 import {
   type ArmyPullUpdate,
@@ -164,14 +165,14 @@ describe("key G: absorption", () => {
     order(100, 90, "drop");
     run(1);
     expect(held()).toBeNull();
-    expect(near(100, 90, 2)).toBeLessThan(share * 0.5);
+    expect(near(100, 90, 1)).toBeLessThan(share * 0.5);
     // 7 cells: there in a couple of seconds.
     run(25);
     const f = field.field(me);
     expect(f.orders.some((o) => o.kind === OrderKind.Pull)).toBe(false);
-    expect(near(100, 90, 2)).toBeGreaterThan(share * 0.95);
+    expect(near(100, 90, 3)).toBeGreaterThan(share * 0.95);
     run(500);
-    expect(near(100, 90, 2)).toBeGreaterThan(share * 0.95);
+    expect(near(100, 90, 3)).toBeGreaterThan(share * 0.95);
     game.addExecution(new BorderGarrisonExecution(me, me.troops()));
     run(1000);
     expect(near(100, 90, 1)).toBeLessThan(share * 0.05);
@@ -330,6 +331,98 @@ describe("key G: absorption", () => {
     expect(o.carried.get(cellAt(70, 70))!).toBeGreaterThan(
       o.carried.get(cellAt(70 + CELL, 70))!,
     );
+  });
+});
+
+/**
+ * By land or by sea: at the strait of Gibraltar on the world test map, me on
+ * Spain's tip, the enemy on all the land behind and right across the water.
+ */
+describe("key G: what letting go over somebody else's land does", () => {
+  let world: Game;
+  let tip: TileRef;
+  let across: TileRef;
+  let deep: TileRef;
+
+  /** Land tiles within `radius` steps over land of `start`, nearest first. */
+  const around = (start: TileRef, radius: number): TileRef[] => {
+    const seen = new Map<TileRef, number>([[start, 0]]);
+    const out = [start];
+    for (let i = 0; i < out.length; i++) {
+      const d = seen.get(out[i])!;
+      if (d >= radius) continue;
+      for (const n of world.neighbors(out[i])) {
+        if (!world.isLand(n) || seen.has(n)) continue;
+        seen.set(n, d + 1);
+        out.push(n);
+      }
+    }
+    return out;
+  };
+
+  beforeAll(async () => {
+    world = await setup(
+      "world",
+      { infiniteGold: true, instantBuild: true },
+      [
+        new PlayerInfo("me", PlayerType.Human, null, "me_id"),
+        new PlayerInfo("enemy", PlayerType.Human, null, "enemy_id"),
+      ],
+      undefined,
+      UseRealAttackLogic,
+    );
+    const p = world.player("me_id");
+    const other = world.player("enemy_id");
+    let found: TileRef | null = null;
+    for (let x = 895; x < 910 && found === null; x++) {
+      for (let y = 280; y < 292 && found === null; y++) {
+        const wet = (n: number) => !world.isLand(world.ref(x, y + n));
+        if (!wet(0) && wet(1) && wet(2) && !wet(3)) found = world.ref(x, y);
+      }
+    }
+    expect(found).not.toBeNull();
+    tip = found!;
+    across = world.ref(world.x(tip), world.y(tip) + 3);
+    const spain = around(tip, 140);
+    expect(spain.includes(across)).toBe(false);
+    const mine = new Set(around(tip, 40));
+    for (const t of mine) p.conquer(t);
+    for (const t of spain) if (!mine.has(t)) other.conquer(t);
+    for (const t of around(across, 30)) other.conquer(t);
+    p.setSpawnTile(tip);
+    other.setSpawnTile(across);
+    // Further than the walk that proves two lands touch.
+    deep = spain[spain.length - 1];
+    p.addTroops(100_000);
+    other.addTroops(20_000);
+    world.addExecution(new ArmyFieldExecution());
+    for (let i = 0; i < 20; i++) world.executeNextTick();
+  });
+
+  const aimed = (tile: TileRef): FieldOrder => {
+    const p = world.player("me_id");
+    world.addExecution(new ArmyExecution(p, tip, 0, "grab"));
+    for (let i = 0; i < 10; i++) world.executeNextTick();
+    world.addExecution(new ArmyExecution(p, tile, 0, "aim"));
+    world.executeNextTick();
+    world.executeNextTick();
+    const af = armyField(world)!;
+    const o = af.pull.held(af.field(p))!;
+    world.addExecution(new ArmyExecution(p, tile, 0, "cancel"));
+    world.executeNextTick();
+    return o;
+  };
+
+  test("deep in a neighbour's country: the land front nearest to it", () => {
+    const o = aimed(deep);
+    expect(o.pull!.strike).toBe(world.player("enemy_id").smallID());
+    expect(o.embark).toBe(-1);
+  });
+
+  test("the same country's land right across the water: boats", () => {
+    const o = aimed(across);
+    expect(o.pull!.strike).toBe(-1);
+    expect(o.embark).toBe(across);
   });
 });
 

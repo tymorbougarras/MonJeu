@@ -1759,7 +1759,7 @@ export class ArmyField {
   }
 
   /** Whether `p` holds land within `steps` steps over land from `tile`. */
-  private landLinked(p: Player, tile: TileRef, steps: number): boolean {
+  landLinked(p: Player, tile: TileRef, steps: number, ford = 0): boolean {
     const map = this.mg.map();
     const id = p.smallID();
     const seen = new Set<TileRef>([tile]);
@@ -1770,7 +1770,16 @@ export class ArmyField {
       for (const t of layer) {
         const k = map.neighbors4(t, buf);
         for (let i = 0; i < k; i++) {
-          const n = buf[i];
+          let n = buf[i];
+          // Straight across a stream at most `ford` tiles wide.
+          const dx = map.x(n) - map.x(t);
+          const dy = map.y(n) - map.y(t);
+          for (let w = 0; w < ford && !map.isLand(n); w++) {
+            const x = map.x(n) + dx;
+            const y = map.y(n) + dy;
+            if (!map.isValidCoord(x, y)) break;
+            n = map.ref(x, y);
+          }
           if (seen.has(n) || !map.isLand(n)) continue;
           if (map.ownerID(n) === id) return true;
           seen.add(n);

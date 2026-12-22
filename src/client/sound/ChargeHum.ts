@@ -7,12 +7,12 @@
 import { audioControls } from "./CuePlayer";
 
 /** The hum's note (Hz) with nobody absorbed, and what a full army adds. */
-const HUM_HZ = 48;
-const HUM_RISE_HZ = 42;
+const HUM_HZ = 82;
+const HUM_RISE_HZ = 82;
 /** How open the sound is (low-pass, Hz), empty and full. */
-const HUM_DARK_HZ = 130;
-const HUM_OPEN_HZ = 520;
-const HUM_LOUD = 0.16;
+const HUM_DARK_HZ = 210;
+const HUM_OPEN_HZ = 760;
+const HUM_LOUD = 0.11;
 const THUD_LOUD = 0.34;
 /** Seconds the hum takes to follow the charge, and to die down. */
 const FOLLOW_S = 0.12;
@@ -104,8 +104,8 @@ export function landingThud(share: number): void {
     const s = Math.max(0, Math.min(1, share));
     const o = ctx.createOscillator();
     o.type = "sine";
-    o.frequency.setValueAtTime(130 - 40 * s, now);
-    o.frequency.exponentialRampToValueAtTime(38, now + 0.16);
+    o.frequency.setValueAtTime(190 - 50 * s, now);
+    o.frequency.exponentialRampToValueAtTime(55, now + 0.16);
     const out = ctx.createGain();
     out.gain.setValueAtTime(0.0001, now);
     out.gain.linearRampToValueAtTime(

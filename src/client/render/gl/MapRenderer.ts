@@ -556,6 +556,11 @@ export class MapRenderer {
     const now = performance.now();
     army.applyPull(u.tick, u.owner, u.cells, u.values, u.flow, u.done, now);
     const w = this.header.mapWidth;
+    if (u.owner === this.armyFocus.mine) {
+      const h = u.held;
+      const t = h?.at ?? 0;
+      army.setPool((t % w) + 0.5, Math.floor(t / w) + 0.5, h?.wide ?? 0);
+    }
     for (let i = 0; i + 1 < u.landed.length; i += 2) {
       const t = u.landed[i];
       army.addImpact(

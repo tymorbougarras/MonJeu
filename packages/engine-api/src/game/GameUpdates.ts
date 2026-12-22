@@ -493,6 +493,10 @@ export interface ArmyPullUpdate {
     facing: number;
     /** Whether letting go sends boats. */
     boat: boolean;
+    /** The pool they make under the cursor: its middle, and its radius in
+     *  tiles (0: they line up along a front or a coast instead). */
+    at: TileRef;
+    wide: number;
   } | null;
   /** Troops just arrived where they were let go: [tile, troops] each. */
   landed: number[];

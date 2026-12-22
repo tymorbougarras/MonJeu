@@ -49,6 +49,8 @@ export class ArmyTintPass {
   private uFlowing: WebGLUniformLocation | null;
   private uClock: WebGLUniformLocation | null;
   private uBlock: WebGLUniformLocation | null;
+  private uPool: WebGLUniformLocation | null;
+  private uBright: WebGLUniformLocation | null;
   private uRings: WebGLUniformLocation | null;
   private uRingCount: WebGLUniformLocation | null;
   /** The tint's clock at the last frame, and the blocks run up to then. */
@@ -78,6 +80,8 @@ export class ArmyTintPass {
     this.uAlpha = gl.getUniformLocation(this.program, "uAlpha");
     this.uCell = gl.getUniformLocation(this.program, "uCell");
     this.uMax = gl.getUniformLocation(this.program, "uMax");
+    this.uPool = gl.getUniformLocation(this.program, "uPool");
+    this.uBright = gl.getUniformLocation(this.program, "uBright");
     this.uMine = gl.getUniformLocation(this.program, "uMine");
     this.uFocus = gl.getUniformLocation(this.program, "uFocus");
     this.uMineAlpha = gl.getUniformLocation(this.program, "uMineAlpha");
@@ -138,7 +142,7 @@ export class ArmyTintPass {
   private uploadFlow(): void {
     const s = this.state!;
     const data = s.flowTexels();
-    if (data === null || s.flowVersion === this.flowUploaded) return;
+    if (s.flowVersion === this.flowUploaded) return;
     const gl = this.gl;
     const d = s.takeFlowDirty();
     if (this.flowTex === null) {
@@ -220,6 +224,8 @@ export class ArmyTintPass {
     if (this.run > RUN_WRAP) this.run -= RUN_WRAP;
     this.clock = clock;
     gl.uniform1f(this.uClock, this.run);
+    gl.uniform4fv(this.uPool, s.pool(nowMs));
+    gl.uniform1f(this.uBright, +((globalThis as any).__gstyle ?? 0.2));
     const rings = s.rings(nowMs, RING_PX / Math.max(0.01, zoom));
     gl.uniform1i(this.uRingCount, rings.length / 4);
     if (rings.length > 0) {
