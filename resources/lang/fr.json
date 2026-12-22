@@ -1609,6 +1609,7 @@
     "boat_shelled": "La batterie côtière de {name} a touché votre bateau : {troops} soldats perdus.",
     "boat_target_friendly": "{name} est votre allié : vos troupes attendent sur la côte.",
     "boat_target_protected": "{name} est encore protégé par la trêve : vos troupes attendent sur la côte.",
+    "boat_troops_marching": "{troops} soldats marchent vers la côte. Leur bateau part dès qu'ils y sont tous.",
     "hydrogen_bomb_inbound_count": "{name} : {count, plural, one {# bombe à hydrogène} other {# bombes à hydrogène}} en approche",
     "log_label": "Événements de la partie",
     "mirv_inbound_alarm": "{name} : MIRV EN APPROCHE",

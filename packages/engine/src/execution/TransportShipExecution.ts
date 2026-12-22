@@ -261,6 +261,16 @@ export class TransportShipExecution implements Execution {
           MessageType.ATTACK_FAILED,
           this.attacker.id(),
         );
+      } else {
+        // The boat may leave half a minute from now: until then nothing else
+        // says that the order was heard.
+        mg.displayMessage(
+          "events_display.boat_troops_marching",
+          MessageType.ATTACK_REQUEST,
+          this.attacker.id(),
+          undefined,
+          { troops: renderTroops(sent) },
+        );
       }
       this.active = false;
       return;

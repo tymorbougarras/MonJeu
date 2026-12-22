@@ -2064,6 +2064,7 @@
     "boat_target_friendly": "{name} is your ally: your troops wait on the coast.",
     "boat_target_peace": "You are at peace with {name}: your troops wait on the coast.",
     "boat_target_protected": "{name} is still under start protection: your troops wait on the coast.",
+    "boat_troops_marching": "{troops} troops are marching to the coast. Their boat sails once they are all there.",
     "bomb_report": "Bombs on {name}: {razed, plural, =0 {} one {# building razed, } other {# buildings razed, }}{broken, plural, =0 {} one {# building damaged, } other {# buildings damaged, }}{stopped, plural, =0 {} one {# building stopped, } other {# buildings stopped, }}{soldiers, plural, =0 {no soldiers lost} one {{troops} soldier lost} other {{troops} soldiers lost}}.",
     "bomb_report_none": "Bombs on {name}: nothing was hit.",
     "bomb_suffered": "Bombed by {name}: {razed, plural, =0 {} one {# building razed, } other {# buildings razed, }}{broken, plural, =0 {} one {# building damaged, } other {# buildings damaged, }}{stopped, plural, =0 {} one {# building stopped, } other {# buildings stopped, }}{soldiers, plural, =0 {no soldiers lost} one {{troops} soldier lost} other {{troops} soldiers lost}}.",
