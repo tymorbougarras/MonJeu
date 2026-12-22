@@ -659,6 +659,7 @@ export function coastThreat(
       !boat.isActive() ||
       tile === undefined ||
       owner === me ||
+      me.isFriendly(owner) ||
       game.ownerID(tile) !== mine ||
       boat.troops() <= most
     ) {

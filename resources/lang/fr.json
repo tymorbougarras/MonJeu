@@ -1017,7 +1017,7 @@
     "bomber_no_base": "Un de vos bombardiers est perdu : plus aucun aéroport ni porte-avions pour le recevoir.",
     "landing_no_coast": "Aucun bateau ne peut atteindre cet endroit : cliquez plus près de la côte.",
     "landing_no_carrier": "Un débarquement demande un porte-avions libre et en service sur cette mer.",
-    "landing_called_off": "Débarquement annulé : votre porte-avions ou votre cible n'est plus là.",
+    "landing_called_off": "Débarquement annulé : votre porte-avions est hors de combat ou la cible n'est plus là.",
     "landing_incoming": "{name} débarque sur votre côte dans {seconds} s. Toucher son porte-avions l'arrête.",
     "landing_guns_silenced": "Vos avions font taire {count, plural, one {# canon} other {# canons}} sur cette côte pendant {seconds} s.",
     "landing_guns_lost": "Des avions de porte-avions font taire {count, plural, one {# de vos canons} other {# de vos canons}} sur la côte pendant {seconds} s.",
@@ -3790,7 +3790,7 @@
     },
     "aim": {
       "salvo": "{count} missiles sur {name}",
-      "salvo_detail": "{gold} d'or. Tir {seconds} s après être remontés.",
+      "salvo_detail": "{gold} d'or. Tir {seconds} s après la remontée.",
       "bombers": "{count, plural, one {# bombardier} other {# bombardiers}} sur {name}",
       "bombers_detail": "Sur place dans {seconds} s",
       "saturation": "{count} bombes A sur {name}",

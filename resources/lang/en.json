@@ -1465,7 +1465,7 @@
     "idle_prey": "You have stopped taking land: the nations now see you as prey. Attack, or hold your borders.",
     "ignore": "Ignore",
     "landing_beach_lost": "The beach is lost: no more reinforcements.",
-    "landing_called_off": "Landing called off: your carrier or your target is no longer there.",
+    "landing_called_off": "Landing called off: your carrier is out of action or your target is gone.",
     "landing_guns_lost": "Carrier planes silence {count, plural, one {# of your guns} other {# of your guns}} on the coast for {seconds} s.",
     "landing_guns_silenced": "Your planes silence {count, plural, one {# gun} other {# guns}} on that coast for {seconds} s.",
     "landing_incoming": "{name} is landing on your coast in {seconds} s. Hitting the carrier stops it.",
