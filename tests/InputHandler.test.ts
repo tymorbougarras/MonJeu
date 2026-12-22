@@ -3060,10 +3060,40 @@ describe("InputHandler teardown (OPE-411)", () => {
     );
     try {
       handler.initialize();
+      window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyW" }));
       expect(vi.getTimerCount()).toBe(1);
 
       handler.destroy();
       expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      handler.destroy();
+      vi.useRealTimers();
+    }
+  });
+
+  it("only wakes up to pan while a key is held", () => {
+    vi.useFakeTimers();
+    const bus = new EventBus();
+    const handler = makeHandler(document.createElement("canvas"), bus);
+    try {
+      handler.initialize();
+      expect(vi.getTimerCount()).toBe(0);
+
+      const emit = vi.spyOn(bus, "emit");
+      const drags = () =>
+        emit.mock.calls.filter((c: unknown[]) => c[0] instanceof DragEvent);
+      window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyW" }));
+      vi.advanceTimersByTime(20);
+      expect(drags().length).toBeGreaterThan(0);
+
+      window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyW" }));
+      vi.advanceTimersByTime(20);
+      expect(vi.getTimerCount()).toBe(0);
+
+      emit.mockClear();
+      window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyW" }));
+      vi.advanceTimersByTime(20);
+      expect(drags().length).toBeGreaterThan(0);
     } finally {
       handler.destroy();
       vi.useRealTimers();
@@ -3080,7 +3110,9 @@ describe("InputHandler teardown (OPE-411)", () => {
     handler["onUnitSelection"] = onUnitSelection;
     try {
       handler.initialize();
+      window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyW" }));
       handler.initialize();
+      window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyW" }));
       expect(vi.getTimerCount()).toBe(1);
 
       bus.emit(

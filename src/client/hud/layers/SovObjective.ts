@@ -9,7 +9,7 @@ import { LitElement, html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import "../../components/OfIcon";
 import { Controller } from "../../Controller";
-import { renderPercent, translateText } from "../../Utils";
+import { renderDecimal, renderPercent, translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
 import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
 
@@ -175,10 +175,7 @@ export class SovObjective extends LitElement implements Controller {
   }
 
   private pct(v: number): string {
-    return v.toLocaleString(document.documentElement.lang || "en", {
-      minimumFractionDigits: v < 10 ? 1 : 0,
-      maximumFractionDigits: v < 10 ? 1 : 0,
-    });
+    return renderDecimal(v, v < 10 ? 1 : 0);
   }
 
   private toggle() {

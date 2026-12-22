@@ -453,6 +453,9 @@ export class InputHandler {
   private touchPlacementDragState: "idle" | "candidate" | "active" = "idle";
   private readonly LONG_PRESS_MS = 800;
 
+  /** Moves the camera while the keys for it are held. */
+  private pan: () => void = () => {};
+  /** Runs `pan` as long as a key is held. */
   private moveInterval: NodeJS.Timeout | null = null;
   /** Aborts every window/canvas listener added in
    * `initializePointerAndKeyboardEvents()`. */
@@ -808,10 +811,7 @@ export class InputHandler {
     // removed. Production only initializes once, but this keeps that from
     // being load-bearing.
     this.listenerAbort?.abort();
-    if (this.moveInterval !== null) {
-      clearInterval(this.moveInterval);
-      this.moveInterval = null;
-    }
+    this.stopPanning();
     this.resetPointerState();
     this.listenerAbort = new AbortController();
     const { signal } = this.listenerAbort;
@@ -908,7 +908,12 @@ export class InputHandler {
     );
     this.pointers.clear();
 
-    this.moveInterval = setInterval(() => {
+    this.pan = () => {
+      // Nothing held: no use in waking up hundreds of times a second.
+      if (this.activeKeys.size === 0) {
+        this.stopPanning();
+        return;
+      }
       let deltaX = 0;
       let deltaY = 0;
 
@@ -964,7 +969,7 @@ export class InputHandler {
       ) {
         this.eventBus.emit(new ZoomEvent(cx, cy, -this.ZOOM_SPEED));
       }
-    }, 1);
+    };
 
     window.addEventListener(
       "keydown",
@@ -1139,6 +1144,7 @@ export class InputHandler {
             ].includes(e.code))
         ) {
           this.activeKeys.add(e.code);
+          this.moveInterval ??= setInterval(this.pan, 1);
         }
 
         // warship box selection mode.
@@ -2203,11 +2209,13 @@ export class InputHandler {
     return false;
   }
 
+  private stopPanning(): void {
+    if (this.moveInterval !== null) clearInterval(this.moveInterval);
+    this.moveInterval = null;
+  }
+
   destroy() {
-    if (this.moveInterval !== null) {
-      clearInterval(this.moveInterval);
-      this.moveInterval = null;
-    }
+    this.stopPanning();
     globalThis.removeEventListener(
       `${USER_SETTINGS_CHANGED_EVENT}:${KEYBINDS_KEY}`,
       this.onKeybindsChanged,

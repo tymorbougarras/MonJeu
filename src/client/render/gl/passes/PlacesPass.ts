@@ -57,7 +57,7 @@ export const PLACES_FROM_ZOOM = 1.1;
 const FLOATS = 8;
 const FRAMES_A_SECOND = 5;
 /** While places are being laid out, what is in view is sent this often, s. */
-const RESEND = 0.15;
+const RESEND = 0.3;
 /** Milliseconds of planning a frame, or this share of a slow one. */
 const BUDGET = 2;
 const SHARE = 0.05;

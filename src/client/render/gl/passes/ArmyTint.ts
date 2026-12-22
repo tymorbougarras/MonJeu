@@ -51,6 +51,9 @@ export class ArmyTintState {
   private dirty: Rect | null = null;
   /** Every cell is to be sent again. */
   private dirtyAll = true;
+  /** Cells whose darkness was set since the last field step: only there can
+   *  the two darknesses differ. */
+  private set: number[] = [];
   private impacts: Impact[] = [];
   /** What G does with my troops, null once they are let loose. */
   private to: Gathering | null = null;
@@ -102,10 +105,13 @@ export class ArmyTintState {
         );
       }
     }
+    const before = this.set;
+    this.set = [];
     this.prevA.set(this.nextA);
     this.prevB.set(this.nextB);
     for (let i = 0; i < kept.length; i += 2) {
       const c = kept[i];
+      this.set.push(c);
       if (this.ownerA[c] === this.mine) this.prevA[c] = kept[i + 1];
       else if (this.ownerB[c] === this.mine) this.prevB[c] = kept[i + 1];
     }
@@ -125,7 +131,8 @@ export class ArmyTintState {
           : Math.round(r.from + (r.to - r.from) * k),
       );
     }
-    for (let c = 0; c < this.ownerA.length; c++) this.texel(c);
+    for (const c of before) this.texel(c);
+    for (const c of this.set) this.texel(c);
     this.dirtyAll = true;
     this.stepTick = tick;
     this.stepTicks = Math.max(1, stepTicks);
@@ -152,6 +159,7 @@ export class ArmyTintState {
   /** Sets what `o` has in cell `c`, in its slot or a free one. */
   private put(c: number, o: number, v: number): void {
     if (c < 0 || c >= this.ownerA.length) return;
+    this.set.push(c);
     if (this.ownerA[c] === o) {
       this.nextA[c] = v;
     } else if (this.ownerB[c] === o) {
