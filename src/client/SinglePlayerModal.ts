@@ -28,7 +28,11 @@ import { html, nothing, TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { showToast, translateText } from "../client/Utils";
 import { responseHasLinkedIdentity } from "./AccountIdentity";
-import { liftCurtain, takeCheatArrival } from "./cheats/CheatRestart";
+import {
+  liftCurtain,
+  liftCurtainInTheEnd,
+  takeCheatArrival,
+} from "./cheats/CheatRestart";
 import { BaseModal } from "./components/BaseModal";
 import "./components/baseComponents/Button";
 import "./components/baseComponents/Modal";
@@ -1692,6 +1696,7 @@ export class SinglePlayerModal extends BaseModal {
 
   /** The solo test panel goes on from another state (cheats/CheatRestart.ts). */
   startCheatRestart(): Promise<void> {
+    liftCurtainInTheEnd();
     return this.startFromSnapshot("the test panel's game", async () => {
       const { snapshot, arrival } = await takeCheatArrival();
       return {

@@ -201,12 +201,16 @@ export class TimeTravel {
       return;
     }
     const time = renderClock(marker.seconds);
-    await this.desk.restart(snapshot, {
-      curtain: translateText("cheat_panel.curtain.back", { time }),
-      welcome: translateText("cheat_panel.time.back", { time }),
-      camera: marker.camera,
-      tab: "time",
-    });
+    await this.desk.restart(
+      snapshot,
+      {
+        curtain: translateText("cheat_panel.curtain.back", { time }),
+        welcome: translateText("cheat_panel.time.back", { time }),
+        camera: marker.camera,
+        tab: "time",
+      },
+      marker.picture,
+    );
   }
 
   async rename(marker: CheatMarker, name: string): Promise<void> {

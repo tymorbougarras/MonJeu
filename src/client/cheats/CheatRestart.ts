@@ -30,22 +30,35 @@ export interface CheatArrival {
   eyes?: string[];
 }
 
-/** Also read by the inline script of index.html, which draws the curtain. */
+/** Both also read by the inline script of index.html: the curtain. */
 export const CHEAT_ARRIVAL_KEY = "sov-cheat-arrival";
-/** On <html>, holds the curtain's words while it is down. */
+/** The picture on it. */
+const SCENE_KEY = "sov-cheat-scene";
+/** On <html>, holds the curtain's words while it is there. */
 const CURTAIN_ATTRIBUTE = "data-cheat-curtain";
-/** The game under the curtain has this long to show (ms): the fade. */
-const CURTAIN_LIFT_MS = 420;
+/** On <html>, the curtain on its way in or out. */
+const CURTAIN_UP = "sov-curtain-up";
+/** How long it takes (ms), as in index.html. */
+const CURTAIN_MS = 520;
+/** A game that never shows doesn't keep the page hidden. */
+const CURTAIN_AT_MOST_MS = 60_000;
 
-/** Leaves this game for `snapshot`, uncompressed. The page loads again. */
+/**
+ * Leaves this game for `snapshot`, uncompressed. The page loads again behind
+ * a curtain, with `scene` on it: a picture of the map (a data URL).
+ */
 export async function restartFrom(
   snapshot: Uint8Array,
   arrival: CheatArrival,
+  scene: string | null,
 ): Promise<void> {
-  lowerCurtain(arrival.curtain);
+  lowerCurtain(arrival.curtain, scene);
+  const down = new Promise((done) => setTimeout(done, CURTAIN_MS));
   try {
     await cheatStore.keepNext(snapshot);
     sessionStorage.setItem(CHEAT_ARRIVAL_KEY, JSON.stringify(arrival));
+    keepScene(scene);
+    await down;
   } catch (err) {
     liftCurtain();
     throw err;
@@ -80,16 +93,41 @@ export async function takeCheatArrival(): Promise<{
   return { snapshot, arrival: JSON.parse(text) as CheatArrival };
 }
 
-export function lowerCurtain(words: string): void {
-  document.documentElement.setAttribute(CURTAIN_ATTRIBUTE, words);
+/** The page does without it: a full storage only costs the picture. */
+function keepScene(scene: string | null): void {
+  try {
+    sessionStorage.removeItem(SCENE_KEY);
+    if (scene !== null) sessionStorage.setItem(SCENE_KEY, scene);
+  } catch (err) {
+    console.warn("The curtain's picture could not be kept", err);
+  }
+}
+
+function lowerCurtain(words: string, scene: string | null): void {
+  const root = document.documentElement;
+  if (scene !== null) {
+    root.style.setProperty("--curtain-scene", `url(${scene})`);
+  }
+  root.classList.add(CURTAIN_UP);
+  root.setAttribute(CURTAIN_ATTRIBUTE, words);
+  // Seen up once, so that it comes down rather than appears.
+  void getComputedStyle(root, "::before").opacity;
+  root.classList.remove(CURTAIN_UP);
+}
+
+/** For the page that loads behind it: whatever happens, it lifts. */
+export function liftCurtainInTheEnd(): void {
+  setTimeout(liftCurtain, CURTAIN_AT_MOST_MS);
 }
 
 export function liftCurtain(): void {
   const root = document.documentElement;
   if (!root.hasAttribute(CURTAIN_ATTRIBUTE)) return;
-  root.classList.add("sov-curtain-lift");
+  root.classList.add(CURTAIN_UP);
   setTimeout(() => {
     root.removeAttribute(CURTAIN_ATTRIBUTE);
-    root.classList.remove("sov-curtain-lift");
-  }, CURTAIN_LIFT_MS);
+    root.classList.remove(CURTAIN_UP);
+    root.style.removeProperty("--curtain-scene");
+    sessionStorage.removeItem(SCENE_KEY);
+  }, CURTAIN_MS);
 }

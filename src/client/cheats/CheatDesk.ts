@@ -42,6 +42,9 @@ import type { GameView, PlayerView, UnitView } from "../view";
 import { CheatEyes } from "./CheatEyes";
 import { type CheatArrival, restartFrom } from "./CheatRestart";
 
+/** The map on the curtain is out of focus: it needn't be large (pixels). */
+const SCENE_WIDTH = 640;
+
 /** What the panel works on: the running game and its screen. */
 export interface CheatPlace {
   game: GameView;
@@ -424,15 +427,22 @@ export class CheatDesk {
     return (await takeGameSave(this.game)).snapshot;
   }
 
+  private async sceneNow(): Promise<string | null> {
+    const picture = await this.place.view.takePicture(SCENE_WIDTH);
+    return picture?.toDataURL("image/jpeg", 0.75) ?? null;
+  }
+
   /** Goes on from `snapshot`: the page loads again behind a curtain. */
   async restart(
     snapshot: Uint8Array,
     arrival: Pick<CheatArrival, "curtain" | "welcome"> & Partial<CheatArrival>,
+    /** What the curtain shows: the place gone to, else the map as it is. */
+    scene: string | null = null,
   ): Promise<void> {
     if (this.leaving) return;
     this.leaving = true;
     try {
-      await restartFrom(snapshot, {
+      const next: CheatArrival = {
         camera: this.cameraNow(),
         speed: this.speed,
         paused: this.paused,
@@ -440,7 +450,8 @@ export class CheatDesk {
         autosaveID: this.place.autosaveID,
         eyes: this.eyes.list(),
         ...arrival,
-      });
+      };
+      await restartFrom(snapshot, next, scene ?? (await this.sceneNow()));
     } catch (err) {
       console.error("The test panel could not restart the game", err);
       this.leaving = false;
