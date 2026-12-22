@@ -171,7 +171,7 @@ export function avoidTollZones(
   // The memo also knows the routes that cross no zone, which most do.
   const st = stateFor(game);
   const key = routeKey(path, owner);
-  const water = game.map().waterVersionIn(minX, minY, maxX, maxY);
+  const water = game.seaMap().waterVersionIn(minX, minY, maxX, maxY);
   const known = st.memo.get(key);
   if (
     known !== undefined &&

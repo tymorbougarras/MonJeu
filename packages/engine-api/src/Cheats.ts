@@ -221,6 +221,11 @@ export const CheatOrderSchema = zb.discriminatedUnion("do", [
     /** InfluenceView.id. */
     influence: zb.uint(),
   }),
+  z.object({
+    do: z.literal("event_end"),
+    /** ActiveWorldEvent.id. */
+    event: zb.uint(),
+  }),
 ]);
 export type CheatOrder = z.infer<typeof CheatOrderSchema>;
 

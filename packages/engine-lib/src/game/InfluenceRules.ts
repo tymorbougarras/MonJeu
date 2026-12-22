@@ -164,7 +164,7 @@ export const MERCENARY_SHARE = 0.35;
 export const MERCENARY_MIN = 60_000;
 export const MERCENARY_MAX = 2_000_000;
 /** Gold to hire a thousand, then what they take each second they fight. */
-const MERCENARY_HIRE_PER_1000 = 900;
+export const MERCENARY_HIRE_PER_1000 = 900;
 export const MERCENARY_PAY_PER_1000 = 12;
 /** War is their trade: what a tile costs them, in men and in time. */
 export const MERCENARY_LOSS_MULT = 0.6;

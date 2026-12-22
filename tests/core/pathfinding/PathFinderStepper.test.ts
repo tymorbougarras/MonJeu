@@ -166,6 +166,37 @@ describe("PathFinderStepper", () => {
     });
   });
 
+  describe("setOut", () => {
+    it("gives the route that next() then follows, whatever is asked later", () => {
+      const pathMap = new Map<string, number[]>([["1->4", [1, 2, 3, 4]]]);
+      const stepper = new PathFinderStepper(createMockFinder(pathMap));
+
+      expect(stepper.setOut(1, 4)).toEqual([1, 2, 3, 4]);
+      pathMap.set("1->4", [1, 9, 4]);
+
+      expect(stepper.next(1, 4)).toEqual({ status: PathStatus.NEXT, node: 2 });
+      expect(stepper.next(2, 4)).toEqual({ status: PathStatus.NEXT, node: 3 });
+      expect(stepper.next(3, 4)).toEqual({ status: PathStatus.NEXT, node: 4 });
+    });
+
+    it("begins at the start, even when the route found does not", () => {
+      const pathMap = new Map<string, number[]>([["1->4", [2, 3, 4]]]);
+      const stepper = new PathFinderStepper(createMockFinder(pathMap));
+
+      expect(stepper.setOut(1, 4)).toEqual([1, 2, 3, 4]);
+      expect(stepper.next(1, 4)).toEqual({ status: PathStatus.NEXT, node: 2 });
+    });
+
+    it("gives null without a route, and next() looks for one again", () => {
+      const pathMap = new Map<string, number[]>();
+      const stepper = new PathFinderStepper(createMockFinder(pathMap));
+
+      expect(stepper.setOut(1, 4)).toBeNull();
+      pathMap.set("1->4", [1, 4]);
+      expect(stepper.next(1, 4)).toEqual({ status: PathStatus.NEXT, node: 4 });
+    });
+  });
+
   describe("custom equals", () => {
     it("uses custom equals function for position comparison", () => {
       type Pos = { x: number; y: number };

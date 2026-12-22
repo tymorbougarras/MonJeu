@@ -1,5 +1,15 @@
 import type { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import { cosTurn, exp } from "../DetMath";
+import {
+  CLIMATE_CELL,
+  earthY,
+  latOfEarthY,
+  lonOfEarthX,
+  noise,
+} from "./ClimateCells";
+import { FLOOD_RANKS, Monsoon, riversOf } from "./Rivers";
+
+export { CLIMATE_CELL };
 
 /**
  * SovNation seasons: the one place that knows what time of the year it is,
@@ -89,7 +99,7 @@ const CLIMATES: readonly (readonly [number, number, number, number])[] = [
   // Denmark, the Baltic, its gulfs, the White Sea.
   [10, 56, 4, 0],
   [18, 56, 2.5, 2],
-  [18, 61, 2, 2.5],
+  [19, 61.5, 2.5, 5],
   [22, 65, 3, 7],
   [27, 60, 3, 6.5],
   [23.5, 57.5, 2, 6.5],
@@ -148,9 +158,6 @@ const CLIMATES: readonly (readonly [number, number, number, number])[] = [
   [-73, 42, 3, 18],
 ];
 
-/** Tiles of a cell of the climate, along each side: a tile of the half-size
- *  map that ships find their routes on. */
-export const CLIMATE_CELL = 2;
 /** Cells between two points where the climate is worked out in full. */
 const GRID = 8;
 /** The edges of the ice and of the snow wander by this many degrees... */
@@ -169,17 +176,23 @@ export interface Climate {
 }
 
 const climates = new Map<number, Climate>();
+/** The last one asked for: a game asks for the same thousands of times. */
+let lastKey = -1;
+let lastClimate: Climate | undefined;
 
 /** The climate of the Earth on a map of that size. */
 export function climateOf(map: { width(): number; height(): number }): Climate {
   const w = map.width();
   const h = map.height();
   const key = w * 65_536 + h;
+  if (key === lastKey) return lastClimate!;
   let climate = climates.get(key);
   if (climate === undefined) {
     climate = makeClimate(w, h);
     climates.set(key, climate);
   }
+  lastKey = key;
+  lastClimate = climate;
   return climate;
 }
 
@@ -187,11 +200,9 @@ function makeClimate(mapW: number, mapH: number): Climate {
   const width = Math.ceil(mapW / CLIMATE_CELL);
   const height = Math.ceil(mapH / CLIMATE_CELL);
   const frost = new Uint8Array(width * height).fill(NO_FROST);
-  // The Earth map's own projection (WorldEvents.lonLatToTile).
-  const lonOf = (cx: number) =>
-    ((cx * CLIMATE_CELL * 1030) / mapW + 44) / 2.86 - 180;
-  const latOf = (cy: number) => (266 - (cy * CLIMATE_CELL * 515) / mapH) / 2.99;
-  const equator = Math.round((266 * mapH) / 515 / CLIMATE_CELL);
+  const lonOf = (cx: number) => lonOfEarthX(cx / width);
+  const latOf = (cy: number) => latOfEarthY(cy / height);
+  const equator = Math.round(earthY(0) * height);
 
   const gw = Math.floor(width / GRID) + 2;
   let above = new Float64Array(gw);
@@ -259,14 +270,6 @@ function makeClimate(mapW: number, mapH: number): Climate {
   return { width, height, frost, equator };
 }
 
-/** A bump of -1..1 for each spot, the same on every machine. */
-function noise(x: number, y: number): number {
-  let h = Math.imul(x, 0x27d4eb2d) ^ Math.imul(y, 0x165667b1);
-  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
-  h ^= h >>> 12;
-  return (h & 0xffff) / 32_767.5 - 1;
-}
-
 /** The cell of the climate `tile` lies in. */
 export function climateCell(
   climate: Climate,
@@ -299,6 +302,33 @@ export interface Season {
   /** Land of that frost, and that no snow covers, is mud: the snow went less
    *  than a month ago, or comes within a month. */
   readonly mud: ByHalf;
+  /** By Monsoon: the banks of its rivers up to that rank (Rivers.ts) are
+   *  under water. */
+  readonly flood: readonly [none: number, asia: number, amazon: number];
+}
+
+/**
+ * The months the rains last (0 for January), up to the first one without. The
+ * rivers rise over the first weeks, then the water goes down.
+ */
+const MONSOON_MONTHS: Readonly<
+  Record<Monsoon.Asia | Monsoon.Amazon, readonly [from: number, to: number]>
+> = {
+  // June to September.
+  [Monsoon.Asia]: [5, 9],
+  // March to June.
+  [Monsoon.Amazon]: [2, 6],
+};
+/** Steps of the season it takes the water to rise by one rank. */
+const RISE_STEPS = 2;
+
+function floodAt(monsoon: Monsoon.Asia | Monsoon.Amazon, step: number): number {
+  const [from, to] = MONSOON_MONTHS[monsoon];
+  const first = (from * STEPS) / 12;
+  const last = (to * STEPS) / 12;
+  if (step < first || step >= last) return 0;
+  const risen = Math.floor((step - first) / RISE_STEPS) + 1;
+  return Math.min(FLOOD_RANKS, risen, last - step);
 }
 
 /** Ticks the ground stays soft before the snow and after it: a month. */
@@ -329,6 +359,7 @@ const SEASONS: readonly Season[] = Array.from({ length: STEPS }, (_, step) => {
     ice: [n.ice, s.ice],
     snow: [n.snow, s.snow],
     mud: [n.mud, s.mud],
+    flood: [0, floodAt(Monsoon.Asia, step), floodAt(Monsoon.Amazon, step)],
   };
 });
 
@@ -336,18 +367,27 @@ const SEASONS: readonly Season[] = Array.from({ length: STEPS }, (_, step) => {
  * The spring a game begins in: the north has thawed already, so that nobody
  * takes their first steps in the snow or in the mud. The ice is there.
  */
-const FIRST_SPRING: readonly Season[] = SEASONS.map((s) => ({
+const MILD_SPRING: readonly Season[] = SEASONS.map((s) => ({
   ...s,
   snow: [ALWAYS_SNOW, s.snow[1]],
   mud: [ALWAYS_SNOW, s.mud[1]],
 }));
 
+/** Nor does any monsoon drown a country in the year it is founded. */
+const dry = (s: Season): Season => ({ ...s, flood: [0, 0, 0] });
+const FIRST_SPRING = MILD_SPRING.map(dry);
+const FIRST_YEAR = SEASONS.map(dry);
+
 /** The season at this tick of a game. */
 export function seasonAt(ticks: number, shift = 0): Season {
-  const first =
-    ticks + shift >= 0 && ticks + shift < YEAR_TICKS / 2 - YEAR_START_TICK;
+  const day = ticks + shift + YEAR_START_TICK;
   const step = Math.floor(yearTickAt(ticks, shift) / SEASON_STEP);
-  return (first ? FIRST_SPRING : SEASONS)[step];
+  const spring = day >= YEAR_START_TICK && day < YEAR_TICKS / 2;
+  // Whoever turns the calendar by hand asks for that very season.
+  if (shift !== 0 || day < YEAR_START_TICK || day >= YEAR_TICKS) {
+    return (spring ? MILD_SPRING : SEASONS)[step];
+  }
+  return (spring ? FIRST_SPRING : FIRST_YEAR)[step];
 }
 
 /** What the season makes of a piece of land, or of the ice over water. */
@@ -357,12 +397,15 @@ export enum Ground {
   Snow,
   /** Snow that never melts. */
   Polar,
+  /** River banks under water. */
+  Flood,
 }
 
 export function groundAt(map: GameMap, tile: TileRef, season: Season): Ground {
   if (!map.isLand(tile)) {
     return isIce(map, tile, season) ? Ground.Snow : Ground.Firm;
   }
+  if (isFlooded(map, tile, season)) return Ground.Flood;
   const climate = climateOf(map);
   const frost = climate.frost[climateCell(climate, map, tile)];
   if (frost === NO_FROST) return Ground.Firm;
@@ -370,6 +413,20 @@ export function groundAt(map: GameMap, tile: TileRef, season: Season): Ground {
   if (frost <= ALWAYS_SNOW) return Ground.Polar;
   if (frost <= season.snow[half]) return Ground.Snow;
   return frost <= season.mud[half] ? Ground.Mud : Ground.Firm;
+}
+
+/** Whether the rains of the season hold the land at `tile` under water. */
+export function isFlooded(
+  map: GameMap,
+  tile: TileRef,
+  season: Season,
+): boolean {
+  const { flood } = season;
+  if (flood[Monsoon.Asia] + flood[Monsoon.Amazon] === 0) return false;
+  const rivers = riversOf(map);
+  const cell = rivers.cellOf(tile);
+  const rank = rivers.rank(cell);
+  return rank !== 0 && rank <= flood[rivers.monsoon(cell)] && map.isLand(tile);
 }
 
 /** Whether the water at `tile` is ice: no ship goes there, an army may. */

@@ -225,7 +225,7 @@ export const COLUMN_DEFS: readonly ColumnDef[] = [
     // Late in a long game a player, and sooner a team, holds over 100M.
     widest: () => ["888.8M"],
     // Gold is a bigint, but game values remain safely below Number.MAX_SAFE_INTEGER.
-    value: (player) => Number(player.gold()),
+    value: (player) => Number(player.shownGold()),
     cell: (row) => renderNumber(row.value),
   }),
   defineColumn({
