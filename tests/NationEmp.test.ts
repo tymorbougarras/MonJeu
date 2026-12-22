@@ -119,6 +119,29 @@ describe.each(ALL)("nations on %s", (difficulty) => {
     expect(empsInFlightAt(game, them)).toBeLessThanOrEqual(most);
     expect(empsInFlightAt(game, them)).toBeGreaterThan(0);
   });
+
+  test("two of them don't join their missiles at one building of a person", async () => {
+    await start(difficulty, PlayerType.Human);
+    const city = build(them, UnitType.City, 170, 100);
+    for (const y of [40, 70, 130, 160]) build(them, UnitType.Farm, 175, y);
+    game.addPlayer(new PlayerInfo("third", PlayerType.Nation, null, "third"));
+    const third = game.player("third");
+    third.conquer(at(110, 100));
+    third.addGold(10_000_000n);
+    build(third, UnitType.City, 110, 100);
+    const most = EMP_TUNING[difficulty].atPerson;
+    // Both decide on the same tick, when neither missile is in the air yet.
+    const order = (p: Player) =>
+      game.addExecution(new EmpMissileExecution(p, city.tile(), most));
+    order(nation);
+    order(third);
+    // The second one of a volley still leaves.
+    order(nation);
+    executeTicks(game, 3);
+    const flying = (p: Player) => p.units(UnitType.EmpMissile).length;
+    expect(flying(nation)).toBe(2);
+    expect(flying(third)).toBe(most > 1 ? 1 : 0);
+  });
 });
 
 describe.each([Difficulty.Easy, Difficulty.Medium])("on %s", (difficulty) => {
@@ -163,7 +186,7 @@ describe.each([Difficulty.Medium, Difficulty.Hard, Difficulty.Impossible])(
       const stopped = () =>
         isTrajectoryInterceptableBySam(game, nation, silo, target);
       expect(stopped()).toBe(true);
-      expect(emp().openSkyOver(target, 1_000_000n)).toBe(true);
+      expect(emp().openSkyOver(target, 1_000_000n)).toBeGreaterThan(0);
       executeTicks(game, 40);
       expect(sam.isDisabled()).toBe(true);
       expect(stopped()).toBe(false);
@@ -172,16 +195,47 @@ describe.each([Difficulty.Medium, Difficulty.Hard, Difficulty.Impossible])(
       expect(stopped()).toBe(true);
     });
 
+    // It takes two past a launcher: counted one by one, a person's never fell on Medium.
+    test("blind a person's launcher too, no more of them at once than the difficulty allows", async () => {
+      await start(difficulty, PlayerType.Human);
+      const sam = build(them, UnitType.SAMLauncher, 115, 60);
+      const other = build(them, UnitType.SAMLauncher, 115, 140);
+      // Enough buildings for two of them to be switched off at once.
+      for (const y of [20, 40, 80, 100, 120, 180]) {
+        build(them, UnitType.Farm, 180, y);
+      }
+      expect(emp().openSkyOver(sam.tile(), 0n)).toBeGreaterThan(0);
+      executeTicks(game, 2);
+      expect(nation.units(UnitType.EmpMissile)).toHaveLength(2);
+      expect(empsInFlightAt(game, them)).toBe(1);
+      const more = EMP_TUNING[difficulty].atPerson > 1;
+      expect(emp().openSkyOver(other.tile(), 0n) > 0).toBe(more);
+      executeTicks(game, 40);
+      expect([sam, other].map((s) => s.isDisabled())).toEqual([true, more]);
+    });
+
+    test("find the one launcher within reach behind many that are not", async () => {
+      await start(difficulty);
+      for (const y of [10, 30, 100, 170, 190]) {
+        build(them, UnitType.SAMLauncher, 195, y);
+      }
+      expect(emp().openSky(them, 0n)).toBe(false);
+      const near = build(them, UnitType.SAMLauncher, 115, 100);
+      expect(emp().openSky(them, 0n)).toBe(true);
+      executeTicks(game, 40);
+      expect(near.isDisabled()).toBe(true);
+    });
+
     test("start no war with a third country whose launcher is in the way", async () => {
       await start(difficulty);
       build(them, UnitType.SAMLauncher, 115, 100);
-      expect(emp().openSkyOver(at(95, 100), 0n)).toBe(false);
+      expect(emp().openSkyOver(at(95, 100), 0n)).toBe(0);
     });
 
     test("keep the gold of the bomb itself", async () => {
       await start(difficulty);
       build(them, UnitType.SAMLauncher, 115, 100);
-      expect(emp().openSkyOver(at(120, 100), nation.gold())).toBe(false);
+      expect(emp().openSkyOver(at(120, 100), nation.gold())).toBe(0);
     });
   },
 );

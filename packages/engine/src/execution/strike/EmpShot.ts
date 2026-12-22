@@ -115,11 +115,26 @@ function isAtLimit(mg: Game, victim: Player, target: Unit): boolean {
   return off.size >= Math.max(1, Math.floor(buildings.length * EMP_MAX_SHARE));
 }
 
-/** Missiles on their way to `victim`. */
-export function empsInFlightAt(mg: Game, victim: Player): number {
-  return mg
-    .units(UnitType.EmpMissile)
-    .filter((m) => m.isActive() && m.targetUnit()?.owner() === victim).length;
+/**
+ * Buildings of `victim` missiles are on their way to: a volley at one of them
+ * counts once, however many it takes to get past what guards it. The volley
+ * of `own.by` at `own.at` is left out, unless another country aims there too.
+ */
+export function empsInFlightAt(
+  mg: Game,
+  victim: Player,
+  own?: { at: Unit; by: Player },
+): number {
+  const aimedAt = new Set<Unit>();
+  let shared = false;
+  for (const missile of mg.units(UnitType.EmpMissile)) {
+    const target = missile.targetUnit();
+    if (!missile.isActive() || target?.owner() !== victim) continue;
+    aimedAt.add(target);
+    if (target === own?.at && missile.owner() !== own.by) shared = true;
+  }
+  if (own !== undefined && !shared) aimedAt.delete(own.at);
+  return aimedAt.size;
 }
 
 /** Tick from which `launcher` can fire: the one place its reload is read. */
