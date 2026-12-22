@@ -724,6 +724,11 @@ export class MapRenderer {
     this.armyTint?.onTick(tick, performance.now());
   }
 
+  /** The ship under the pointer: its health and its rank show. */
+  setPointedShip(id: number | null): void {
+    this.renderer?.setPointedShip(id);
+  }
+
   setSelectedUnits(unitIds: readonly number[]): void {
     this.renderer?.setSelectedUnits(unitIds);
   }

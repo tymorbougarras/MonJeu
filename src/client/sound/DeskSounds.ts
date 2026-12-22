@@ -61,14 +61,14 @@ let touchedAt = -Infinity;
 let tickedAt = -Infinity;
 
 /** What a click on `path` (innermost first) lands on, across shadow roots. */
-function pressed(path: readonly EventTarget[]): Element | null {
+export function pressed(path: readonly EventTarget[]): Element | null {
   for (const node of path) {
     if (node instanceof Element && node.matches(PRESSABLE)) return node;
   }
   return null;
 }
 
-function isOff(el: Element): boolean {
+export function isOff(el: Element): boolean {
   return el.matches(":disabled, [aria-disabled=true]");
 }
 

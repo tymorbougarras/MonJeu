@@ -31,7 +31,9 @@ flat out float vFlags;
 flat out float vHash;    // its heading, 0..1: shifts the blinking from one to the next
 flat out float vGlow;    // strength of the halo, 0 for most
 flat out float vGone;    // a wreck: 0..1, how far gone it is
-flat out vec2 vAxis;     // a wreck: the way its hull points
+flat out vec2 vAxis;     // the way its hull points
+flat out float vWear;    // how hurt it is, 0..3 (units/Wear.ts)
+flat out float vScars;   // 0..3, which set of scars it wears
 
 void main() {
   float col = aInstFlags.x;
@@ -39,7 +41,9 @@ void main() {
   vec4 look = uLook[c];
   vAtlasCol = col;
   vOwnerID = aInstPos.z;
-  vFlags = aInstFlags.y;
+  vFlags = mod(aInstFlags.y, 16.0);
+  vWear = mod(floor(aInstFlags.y / 16.0), 4.0);
+  vScars = floor(aInstFlags.y / 64.0);
   vHash = aInstFlags.z / 256.0;
 
   // Units move once a tick: glide from one place to the next (Courses.ts).
@@ -58,6 +62,7 @@ void main() {
   float turn = way / 256.0 * 6.2831853;
   vAxis = vec2(cos(turn), sin(turn));
   bool medal = !wreck && look.w > 0.0 && uUnitSize < float(MEDAL_BELOW_PX) * css;
+  if (medal) vWear = 0.0;
   float size = medal
     ? look.w * float(MEDAL_PX) * css * mix(0.65, 1.0, smoothstep(0.4, 0.9, 1.0 / css))
     : max(uUnitSize * look.x, look.y * css);
