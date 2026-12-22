@@ -32,7 +32,7 @@ import type { InfluenceOf } from "./InfluenceBook";
 /** How often they are counted and paid (ticks). */
 const PAY_TICKS = 10;
 /** Tiles around the landing they seize at once, and who stays there. */
-const LANDING_RADIUS = 6;
+const LANDING_RADIUS = 8;
 const LANDING_HOLD = 0.15;
 /** Under this share of them left they are beaten. */
 const BEATEN_SHARE = 0.06;

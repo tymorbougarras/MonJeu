@@ -10,6 +10,7 @@
 
 import { withRamps } from "../effects/ramp";
 import { type Aurora, auroras } from "../sky/Auroras";
+import { type CalledSky, CalledWeather } from "../sky/Called";
 import type { Calendar } from "../sky/Climate";
 import {
   BOLT_H,
@@ -124,6 +125,8 @@ export class SkyPass {
   private readonly auroraData = new Float32Array(MOST_AURORAS * AURORA_FLOATS);
 
   private readonly weather: Weather;
+  private readonly called = new CalledWeather();
+  private wasCalled = false;
   private showers: Shower[] = [];
   private clouds: Cloud[] = [];
   private curtains: Aurora[] = [];
@@ -232,6 +235,11 @@ export class SkyPass {
     return vao;
   }
 
+  /** That weather passes over this place, whatever the season (tiles). */
+  call(kind: CalledSky, x: number, y: number): void {
+    this.called.call(kind, x, y, performance.now() / 1000);
+  }
+
   setLevel(level: EffectLevel): void {
     this.level = level;
     this.worked = -Infinity;
@@ -249,17 +257,25 @@ export class SkyPass {
   ): void {
     this.view = view;
     this.calendar = calendar;
-    this.shown = SHOWN[this.level].falls;
+    const { falls, passes } = SHOWN[this.level];
+    const now = performance.now() / 1000;
+    const called = this.called.any(now);
+    this.shown = falls || called;
     if (!this.shown) return;
     const late = second - this.worked;
-    if (late < 0 || late >= EVERY) {
+    if (late < 0 || late >= EVERY || called !== this.wasCalled || called) {
       this.worked = second;
-      this.showers = this.weather.at(second, calendar);
-      const passes = SHOWN[this.level].passes;
+      this.wasCalled = called;
+      this.showers = falls ? this.weather.at(second, calendar) : [];
       this.clouds = passes ? this.weather.clouds(second) : [];
       this.curtains = passes
         ? auroras(second, calendar, light, this.mapW, this.mapH)
         : [];
+      if (called) {
+        this.showers.push(...this.called.showers(now));
+        this.curtains.unshift(...this.called.auroras(now));
+        this.curtains.splice(MOST_AURORAS);
+      }
       this.upload(light);
     }
     // After a pause or a leap in time, the flashes missed are let go.
@@ -425,6 +441,10 @@ export class SkyPass {
     if (over === null) {
       return { falls: "none", how: 0, cloud, aurora, left: null };
     }
+    // Weather called up by hand (Called.ts) is not in the forecast.
+    if (over.key < 0) {
+      return { falls: over.kind, how: over.how, cloud, aurora, left: null };
+    }
     let left = STEP;
     while (left < AHEAD) {
       const then = this.weather.at(this.worked + left, this.calendar);
@@ -436,10 +456,11 @@ export class SkyPass {
 
   /** The thickest of the showers over a tile. */
   private fallsAt(showers: readonly Shower[], x: number, y: number) {
-    let best: { kind: Shower["kind"]; how: number } | null = null;
+    let best: { key: number; kind: Shower["kind"]; how: number } | null = null;
     for (const s of showers) {
       const how = thicknessAt(this.outlines, s, x, y);
-      if (how > Math.max(FALLS, best?.how ?? 0)) best = { kind: s.kind, how };
+      if (how > Math.max(FALLS, best?.how ?? 0))
+        best = { key: s.key, kind: s.kind, how };
     }
     return best;
   }

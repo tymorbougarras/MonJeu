@@ -140,6 +140,7 @@ export enum GameUpdateType {
   Losses,
   Influence,
   IceBroken,
+  IceCrossing,
 }
 
 export type GameUpdate =
@@ -176,7 +177,8 @@ export type GameUpdate =
   | KillUpdate
   | LossesUpdate
   | InfluenceUpdate
-  | IceBrokenUpdate;
+  | IceBrokenUpdate
+  | IceCrossingUpdate;
 
 /**
  * SovNation: something happened between two countries about peace. Sent only
@@ -527,6 +529,26 @@ export interface IceBrokenUpdate {
   tile: TileRef;
   /** What broke it; null in a game resumed. */
   by: UnitType | null;
+}
+
+/**
+ * SovNation: an attack goes over the water on foot, over the ice or over the
+ * bed of a dry river. Sent when it first sets foot on the other bank, every
+ * two seconds with the troops it has left, and once more when it no longer
+ * does. Not kept: a game resumed says nothing of it until the next time.
+ */
+export interface IceCrossingUpdate {
+  type: GameUpdateType.IceCrossing;
+  attack: string;
+  /** Small id of the attacker. */
+  owner: number;
+  /** The two banks, on the same row or in the same column. */
+  from: TileRef;
+  to: TileRef;
+  troops: number;
+  open: boolean;
+  /** Over because the ice broke under it. */
+  broke: boolean;
 }
 
 /**

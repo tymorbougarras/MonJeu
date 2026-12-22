@@ -207,6 +207,12 @@ export class PlayerImpl implements Player {
   /** Bumped on every change that can alter a per-type answer over _units: add, remove, ownership
    *  transfer, level-up, construction toggle (see UnitImpl). Keys the memos below. */
   public _myUnitsVersion = 0;
+  /**
+   * Whether a structure may stand on land that is not its owner's: it lost
+   * land, or won or built a structure. Not saved: a restored game looks once
+   * more, and finds nothing.
+   */
+  public _mayBeUnsettled = true;
   private unitsByType = new Map<UnitType, Unit[]>();
   private unitsByTypeVersion = -1;
   private myUnitCountMemo = new Map<
@@ -681,9 +687,61 @@ export class PlayerImpl implements Player {
     this._empShots.push(now);
   }
 
+  /** Whom the land next to its own belongs to (0: water or no one), as last
+   *  looked at in full, and what the map was like then. */
+  private touching: {
+    territory: number;
+    water: number;
+    crossing: number;
+    owners: Set<number> | null;
+  } | null = null;
+
   sharesBorderWith(other: Player | TerraNullius): boolean {
-    const map = this.mg.map();
     const otherID = other.smallID();
+    const map = this.mg.map();
+    const territory = this.mg.territoryVersion();
+    const water = map.waterVersion();
+    const crossing = map.crossingVersion();
+    const last = this.touching;
+    if (
+      last === null ||
+      last.territory !== territory ||
+      last.water !== water ||
+      last.crossing !== crossing
+    ) {
+      // Asked once, it stops at the first tile that answers. Asked again of
+      // someone else with the map unchanged, as nations do of everyone in
+      // turn, a look at the whole border answers for all.
+      this.touching = { territory, water, crossing, owners: null };
+      return this.touches(otherID);
+    }
+    last.owners ??= this.ownersTouched();
+    return last.owners.has(otherID);
+  }
+
+  private ownersTouched(): Set<number> {
+    const map = this.mg.map();
+    const owners = new Set<number>();
+    // Neighbors come in long runs of the same.
+    let before = -1;
+    const visit = (tile: TileRef) => {
+      const owner = map.ownerID(tile);
+      if (owner === before) return;
+      before = owner;
+      owners.add(owner);
+    };
+    const nbuf = NEIGHBOR_SCRATCH;
+    this._borderTiles.forEach((border) => {
+      const n = map.neighbors4(border, nbuf);
+      for (let i = 0; i < n; i++) visit(nbuf[i]);
+      const over = map.frontsAcross(border);
+      for (let i = 0; i < over.length; i++) visit(over[i]);
+    });
+    return owners;
+  }
+
+  private touches(otherID: number): boolean {
+    const map = this.mg.map();
     const nbuf = NEIGHBOR_SCRATCH;
     for (const border of this._borderTiles) {
       const n = map.neighbors4(border, nbuf);
@@ -1588,6 +1646,7 @@ export class PlayerImpl implements Player {
     );
     this._units.push(b);
     this._myUnitsVersion++;
+    if (Structures.has(type)) this._mayBeUnsettled = true;
     if (!free && ACTS_OF_WAR.has(type)) this.noteActOfWar(b);
     this.recordUnitConstructed(type);
     this.removeGold(cost);
@@ -2120,6 +2179,12 @@ export class PlayerImpl implements Player {
     return this._tileChangeVersion;
   }
 
+  takeUnsettled(): boolean {
+    const unsettled = this._mayBeUnsettled;
+    this._mayBeUnsettled = false;
+    return unsettled;
+  }
+
   lastTileChange(): Tick {
     return this._lastTileChange;
   }
@@ -2353,6 +2418,7 @@ export class PlayerImpl implements Player {
     this._team = s.team;
     this._lastTileChange = s.lastTileChange;
     this._tileChangeVersion = s.tileChangeVersion;
+    this._mayBeUnsettled = true;
     this._pseudo_random = r.random(s.random);
     this._gold = s.gold;
     this._troops = s.troops;
@@ -2421,6 +2487,7 @@ export class PlayerImpl implements Player {
       : (box as null);
     this.numUnitsConstructed = Object.fromEntries(s.numUnitsConstructed);
     this.nearbyMemo = null;
+    this.touching = null;
     this.continentsMemo = null;
   }
 }

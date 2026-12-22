@@ -86,6 +86,7 @@ import { RailroadPass } from "./passes/RailroadPass";
 import { RangeCirclePass } from "./passes/RangeCirclePass";
 import { RegionHighlightPass } from "./passes/RegionHighlightPass";
 import { SAMRadiusPass } from "./passes/SamRadiusPass";
+import { SealPass } from "./passes/SealPass";
 import { mudAt, SeasonsPass } from "./passes/SeasonsPass";
 import { SelectionBoxPass } from "./passes/SelectionBoxPass";
 import { SkinAtlasArray } from "./passes/SkinAtlasArray";
@@ -109,6 +110,7 @@ import { styleMap } from "./places/Styles";
 import type { RenderSettings } from "./RenderSettings";
 import type { Laid } from "./seasons/Soil";
 import { treesOf } from "./seasons/Woods";
+import type { CalledSky } from "./sky/Called";
 import type { SkyAt, SkyInView, Strike } from "./sky/Weather";
 import type { Trace } from "./traces/WarScars";
 import { drawnSize } from "./units/UnitLooks";
@@ -210,6 +212,7 @@ export class GPURenderer {
   private influences: InfluenceBoard;
   private influencePass: InfluencePass;
   private bountyPass: BountyPass;
+  private sealPass: SealPass;
   private wonderPass: WonderPass;
   private skyPass: SkyPass;
   private tracesPass: TracesPass;
@@ -633,6 +636,14 @@ export class GPURenderer {
     );
     this.influencePass.setCalm(prefersReducedMotion());
     this.bountyPass.setCalm(prefersReducedMotion());
+    this.sealPass = new SealPass(
+      gl,
+      this.terrainBytesTex,
+      mapW,
+      { isLand: (x, y) => this.isLand(x, y) },
+      this.influences,
+    );
+    this.sealPass.setCalm(prefersReducedMotion());
 
     // --- Spawn overlay (needs tileTex) ---
     this.spawnOverlayPass = new SpawnOverlayPass(
@@ -792,8 +803,8 @@ export class GPURenderer {
       this.settings,
       config,
     );
-    this.structurePass.setPower((country, tick) =>
-      this.influences.isOff(country, tick / 10),
+    this.structurePass.setUnder((country, tick) =>
+      this.influences.under(country, tick / 10),
     );
     this.structureLevelPass = new StructureLevelPass(
       gl,
@@ -1187,6 +1198,7 @@ export class GPURenderer {
         units,
       );
       this.placesPass.tick(gameTick);
+      this.sealPass.tick(units, gameTick);
       this.globePass?.tick(units);
     }
     this.samRadiusPass.setTick(gameTick);
@@ -1278,10 +1290,16 @@ export class GPURenderer {
     this.effects.director.perform(name, x, y, owner);
   }
 
+  /** The weather of the gallery, passing over that place (tiles). */
+  callSky(kind: CalledSky, x: number, y: number): void {
+    this.skyPass.call(kind, x, y);
+  }
+
   /** How many sparks, how much countryside (the map's quality). */
   setEffects(level: EffectLevel): void {
     this.effectLevel = level;
     this.influencePass.setCalm(prefersReducedMotion());
+    this.sealPass.setCalm(prefersReducedMotion());
     this.bountyPass.setCalm(prefersReducedMotion());
     const moving = prefersReducedMotion() ? "least" : level;
     this.effects.setLevel(moving);
@@ -1447,7 +1465,10 @@ export class GPURenderer {
   /** The influences under way, and those that have just ended. */
   setInfluences(influences: readonly InfluenceVisual[]): void {
     this.influences.set(influences);
-    this.effects.setInfluences(this.influences.all);
+    this.effects.setInfluences(this.influences.all, {
+      isLand: (x, y) => this.isLand(x, y),
+    });
+    this.placesPass.setInfluences(this.influences.all);
     this.namePass.setBounties(
       new Set(
         influences
@@ -1621,6 +1642,7 @@ export class GPURenderer {
     this.effects.setLocalPlayer(id);
     this.influencePass.setLocalPlayer(id);
     this.bountyPass.setLocalPlayer(id);
+    this.sealPass.setLocalPlayer(id);
     this.railroadPass.setLocalPlayer(id);
   }
 
@@ -2141,6 +2163,7 @@ export class GPURenderer {
     if (!this.altView) {
       const now = this.gameSeconds();
       this.bountyPass.draw(cam, this.screenZoom(), this.inView(), now);
+      this.sealPass.draw(cam, this.screenZoom(), this.inView(), now);
     }
   }
 
@@ -2386,6 +2409,7 @@ export class GPURenderer {
     this.worldEventPass.dispose();
     this.influencePass.dispose();
     this.bountyPass.dispose();
+    this.sealPass.dispose();
     this.influences.dispose();
     this.wonderPass.dispose();
     this.skyPass.dispose();

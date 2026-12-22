@@ -88,6 +88,8 @@ export interface AttackLogicInput {
     isTraitor: boolean;
     /** Defender is disconnected and on the attacker's team. */
     isDisconnectedTeammate: boolean;
+    /** SovNation: mercenaries (game/influence), who fight like a nation. */
+    hired?: boolean;
   } | null;
   /** A defense post owned by the defender is in range of the tile. */
   defenderHasDefensePost: boolean;
@@ -760,7 +762,8 @@ export class EngineConfig extends Config {
     if (
       (attacker.type === PlayerType.Human ||
         attacker.type === PlayerType.Nation) &&
-      defender.type === PlayerType.Bot
+      defender.type === PlayerType.Bot &&
+      defender.hired !== true
     ) {
       mag *= BOT_DEFENDER_LOSS_MULT;
     }
@@ -795,7 +798,8 @@ export class EngineConfig extends Config {
     // slower; a tribe (bot) falls as fast as in OpenFront, and the
     // onboarding tutorial keeps the pace it was tuned for.
     const pvp =
-      defender.type !== PlayerType.Bot && !(this._gameConfig.tutorial ?? false);
+      (defender.type !== PlayerType.Bot || defender.hired === true) &&
+      !(this._gameConfig.tutorial ?? false);
     const lossFactor =
       (pvp ? DEFENDER_ADVANTAGE : 1) *
       (elite ? POWER_LOSS_MULT[this._gameConfig.difficulty] : 1);

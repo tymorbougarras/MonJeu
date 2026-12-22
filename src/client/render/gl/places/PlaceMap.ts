@@ -8,8 +8,10 @@
 
 import type { MemorialVisual, WonderVisual } from "../../types";
 import { EMP_DARK, EMP_RELIGHT, EMP_SPARK } from "../effects/empTimes";
+import type { Shown } from "../influence/InfluenceBoard";
 import { dice } from "./Dice";
 import { Estate } from "./Estate";
+import { Influences } from "./Influences";
 import { Landmarks } from "./Landmarks";
 import { Memorials } from "./Memorials";
 import { material } from "./Paints";
@@ -122,6 +124,7 @@ export class PlaceMap implements Stage, Wilderness {
   private readonly lines: PowerLines;
   private readonly landmarks: Landmarks;
   private readonly memorials: Memorials;
+  private readonly influences: Influences;
   /** The cities, by square. */
   private readonly towns = new Map<number, Site[]>();
   private flips: Flip[] = [];
@@ -153,6 +156,7 @@ export class PlaceMap implements Stage, Wilderness {
     this.lines = new PowerLines(this, LONG_AGO);
     this.landmarks = new Landmarks(this, LONG_AGO);
     this.memorials = new Memorials(this, this.now, LONG_AGO);
+    this.influences = new Influences(this, this.now, LONG_AGO);
   }
 
   // --------------------------------------------------------------- the game
@@ -259,8 +263,18 @@ export class PlaceMap implements Stage, Wilderness {
     this.memorials.update(stones);
   }
 
+  /** The influences under way, and those that have just ended. */
+  setInfluences(list: readonly Shown[]): void {
+    this.influences.update(list);
+  }
+
+  sites(): Iterable<{ site: Site; place: Place | null }> {
+    return this.known.values();
+  }
+
   /** Ten a second. */
   tick(tick: number): void {
+    this.influences.tick(tick / 10);
     this.wild.tick(tick / 10);
     this.roads.tick(tick / 10);
     this.lines.tick(tick / 10);

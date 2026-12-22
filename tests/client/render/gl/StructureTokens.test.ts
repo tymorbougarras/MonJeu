@@ -1,5 +1,9 @@
 import type { Config } from "@sovnation/engine-lib/configuration/Config";
-import { Ring, ringOf } from "src/client/render/gl/passes/StructureRings";
+import {
+  Ring,
+  ringOf,
+  Under,
+} from "src/client/render/gl/passes/StructureRings";
 import {
   ATLAS_COLS,
   atlasColumns,
@@ -75,8 +79,16 @@ describe("the ring round a token", () => {
 
   it("is not on each building of a country that is off as a whole", () => {
     const u = building({ disabledStart: TICK - 100, disabledEnd: TICK + 200 });
-    expect(ringOf(u, TICK, config, true)).toBe(Ring.PowerCut);
-    expect(ringOf(building(), TICK, config, true)).toBe(Ring.None);
+    expect(ringOf(u, TICK, config, Under.NoPower)).toBe(Ring.PowerCut);
+    expect(ringOf(building(), TICK, config, Under.NoPower)).toBe(Ring.None);
+  });
+
+  it("bars the ports and airports of a country under embargo, no other", () => {
+    const code = (unitType: string) =>
+      ringOf(building({ unitType }), TICK, config, Under.Embargo);
+    expect(code("Port")).toBe(Ring.Closed);
+    expect(code("Airport")).toBe(Ring.Closed);
+    expect(code("City")).toBe(Ring.None);
   });
 
   it("flickers as the power goes and as it comes back", () => {

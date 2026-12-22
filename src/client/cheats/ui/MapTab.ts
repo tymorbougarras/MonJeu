@@ -54,6 +54,7 @@ const CROWD_ICONS: Record<CheatCrowd, OfIconName> = {
   ships: "warship",
   wars: "sword",
   bombs: "atom-bomb",
+  influences: "cat-influence",
 };
 
 /** "The map": what a click there does. */
