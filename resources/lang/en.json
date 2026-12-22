@@ -238,7 +238,7 @@
     "title": "Your account is banned"
   },
   "build_category": {
-    "defense": "Defence",
+    "defense": "Defense",
     "economy": "Economy",
     "forces": "Forces",
     "nuclear": "Nuclear",
@@ -1323,7 +1323,7 @@
     "desc_easy": "To learn: nations leave you alone for a good while and never come at you together.",
     "desc_hard": "As strong as you, and ready to come at you two at a time.",
     "desc_impossible": "Bigger armies than yours, together, from the end of the truce.",
-    "desc_medium": "The real game: a neighbour strikes as soon as your border looks weak.",
+    "desc_medium": "The real game: a neighbor strikes as soon as your border looks weak.",
     "difficulty": "Nation difficulty",
     "easy": "Easy",
     "hard": "Hard",
@@ -1848,7 +1848,7 @@
     "army": {
       "attack": "A click on a country attacks it with the share set by the slider at the bottom. The troops closest to the click go first; clicking again brings more from nearby.",
       "boat": "For land across the sea, click on it: boats leave from the nearest coast. {key} does the same at the cursor. Another continent takes a carrier.",
-      "defend": "Land is held by the troops standing on it. Attacking costs more than defending, and a defence post makes it far worse for the attacker.",
+      "defend": "Land is held by the troops standing on it. Attacking costs more than defending, and a defense post makes it far worse for the attacker.",
       "g": "Hold {key}: your troops gather at the cursor, more and more of them. Then aim at a spot and let go: they march there, and attack if it is an enemy's. Esc calls them off.",
       "h": "{key} sends everybody back to the borders.",
       "shade": "Your troops are the darker shade on your land: the darker, the more troops. On their own they line your borders.",
@@ -1927,7 +1927,7 @@
       "attack": "Attack the weakest one, and keep enough troops for the others. A bare border invites everybody.",
       "build": "As soon as you have the gold, build a city, then a factory next to it, or a port if you have a coast.",
       "land": "Click on the free land around you, again and again. Nobody can attack for {truce} seconds: it is the moment to take as much as you can.",
-      "look": "Hover over your neighbours: the card in the bottom left corner gives their strength and their mood.",
+      "look": "Hover over your neighbors: the card in the bottom left corner gives their strength and their mood.",
       "spawn": "Choose where to start. The card at the bottom offers roomy places: far from everyone, you grow in peace.",
       "title": "Your first five minutes"
     },
@@ -3589,7 +3589,7 @@
     "flag": "Flag",
     "gold": "Starting gold",
     "height": "Height",
-    "heightmap_hint": "A PNG in the map generator's colours: blue sets the elevation, black is impassable, transparent is water. The scenario takes the image's size, each side cut to a multiple of 4, from {min} to {max}.",
+    "heightmap_hint": "A PNG in the map generator's colors: blue sets the elevation, black is impassable, transparent is water. The scenario takes the image's size, each side cut to a multiple of 4, from {min} to {max}.",
     "impassable": "Impassable",
     "import_file": "Import a scenario file",
     "import_file_failed": "Couldn't read that file as a scenario.",
@@ -3744,7 +3744,7 @@
     "title": "Made for a computer"
   },
   "sovnation": {
-    "auto_colors": "Automatic colours",
+    "auto_colors": "Automatic colors",
     "based_on": "Based on OpenFront (AGPL v3)",
     "create_game": "Create a game",
     "da": {
@@ -3771,7 +3771,7 @@
     "day_night_night_desc": "Always night, city lights on.",
     "day_night_real": "Real time",
     "day_night_real_desc": "The sun where it really is right now.",
-    "flag_colors": "Flag colours",
+    "flag_colors": "Flag colors",
     "home": {
       "chip_goal": "Hold 25%",
       "chip_length": "45–60 min",
@@ -3805,7 +3805,7 @@
     },
     "map_earth": "Earth",
     "map_earth_desc": "The whole Earth in high detail, with its islands, straits and rivers. Map by Patrick Plays Badly.",
-    "my_color": "My colour",
+    "my_color": "My color",
     "nav_help": "Help",
     "nav_settings": "Settings",
     "no_country": "No country",
@@ -3869,9 +3869,9 @@
   },
   "start_card": {
     "balanced": "North Africa",
-    "balanced_why": "Medium: some neighbours",
+    "balanced_why": "Medium: some neighbors",
     "crowded": "Europe",
-    "crowded_why": "Hard: neighbours everywhere",
+    "crowded_why": "Hard: neighbors everywhere",
     "home": "Start: {country}",
     "or_click": "Or click any free land on the map.",
     "roomy": "South America",
@@ -4333,18 +4333,18 @@
     "skip": "Skip",
     "step": {
       "army_g": "Your army is the dark shade along your borders. Hold G: it gathers at the cursor, more and more of it. Aim at a spot and let go: it marches there. H sends it back.",
-      "attack_nation": "The truce is over: click on the land of your weakest neighbour to attack it.",
+      "attack_nation": "The truce is over: click on the land of your weakest neighbor to attack it.",
       "attack_ratio": "This slider sets how much of your army each attack sends: move it.",
       "attack_wilderness": "Click on the free land around you to take it, as fast as you can.",
       "buy_city": "Press {key}, then click on your land: a city adds {troops} troops to your limit.",
-      "buy_defense_post": "Press {key} and place a defence post on a threatened border: attackers lose 3.5 times more troops there.",
+      "buy_defense_post": "Press {key} and place a defense post on a threatened border: attackers lose 3.5 times more troops there.",
       "buy_factory": "Press {key} and place a factory next to a city: its trains bring in gold.",
       "earn_gold": "Next building: {unit}. You need {cost}, your gold is at the top left. Meanwhile, take land.",
       "goal": "The goal is up here: hold that share of the land to win. It drops at the end of the game, so watch the leader.",
       "read_nations": "Hover over the marked country: the card in the bottom left corner says how strong it is and whether it fears you.",
       "spawn": "Click on free land to found your country.",
       "spawn_wait": "Spot picked! You can still move it until the timer runs out — the game starts then.",
-      "truce_wait": "The truce holds for another {time}: keep taking free land, then you will attack your weakest neighbour."
+      "truce_wait": "The truce holds for another {time}: keep taking free land, then you will attack your weakest neighbor."
     },
     "step_counter": "{current} of {total}",
     "title": "Guide"
@@ -4808,11 +4808,11 @@
     "support_openfront": "Support SovNation!",
     "territory_pattern": "Purchase a territory skin to go ad-free!",
     "tip_army": "Nations attack where your border is weakest. When one masses troops on your border, bring your army there with G, or press H to guard every border.",
-    "tip_city": "You had no city left. Each one raises your troop ceiling: without cities your neighbours outgrow you.",
+    "tip_city": "You had no city left. Each one raises your troop ceiling: without cities your neighbors outgrow you.",
     "tip_gold": "You had {gold} gold unspent. Cities raise your troop ceiling and farms speed up recruitment: spend as soon as you can afford one.",
     "tip_leader": "The leader ran away with it. Open the goal at the top now and then, and strike the biggest country before it is out of reach.",
-    "tip_moods": "Hover over your neighbours: their card tells which nation is eyeing you or wants revenge. Keep your army on that border.",
-    "tip_truce": "You fell right after the truce. During it, take all the free land you can and let your troops fill up: nations strike the weakest neighbour first.",
+    "tip_moods": "Hover over your neighbors: their card tells which nation is eyeing you or wants revenge. Keep your army on that border.",
+    "tip_truce": "You fell right after the truce. During it, take all the free land you can and let your troops fill up: nations strike the weakest neighbor first.",
     "you_won": "You Won!",
     "your_team": "Your team won!",
     "youtube_tutorial": "Need some help?"
