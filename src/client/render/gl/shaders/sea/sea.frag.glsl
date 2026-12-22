@@ -1,0 +1,69 @@
+#version 300 es
+precision highp float;
+
+// What lives and lies in the seas, seen through the water: the deeper, the more
+// of the sea itself goes over it.
+
+in vec2 vAt;
+flat in vec4 vCell;
+flat in vec2 vShadow;
+flat in float vShow;
+flat in float vDry;
+flat in float vRealm;
+flat in float vHurt;
+flat in float vLuck;
+
+uniform sampler2D uAtlas;   // R: material * 4, G: light, B: how deep
+uniform sampler2D uPaints;  // colours: a material to the right, a realm down
+uniform float uGrain;       // atlas pixels to a pixel of the screen
+uniform float uShade;       // how dark a shadow is, 0 without any
+
+out vec4 outColor;
+
+float dice(vec2 p) {
+  return fract(sin(dot(p, vec2(12.9898, 78.233)) + vLuck * 37.0) * 43758.5453);
+}
+
+vec4 cellAt(vec2 at) {
+  if (any(lessThan(at, vec2(0.0))) || any(greaterThanEqual(at, vCell.zw))) return vec4(0.0);
+  return texelFetch(uAtlas, ivec2(vCell.xy + floor(at)), 0);
+}
+
+// Colour and how much of it, premultiplied.
+vec4 look(vec2 at) {
+  vec4 c = cellAt(at);
+  int m = int(c.r * 63.75 + 0.5);
+  if (m == 0) return vec4(0.0);
+  vec3 paint = texelFetch(uPaints, ivec2(m, int(vRealm)), 0).rgb;
+  float light = c.g;
+  float there = 1.0 - c.b * (1.0 - vDry);
+  if (vHurt > 0.0) {
+    float d = dice(floor(at * 0.5)) * 0.6 + dice(floor(at)) * 0.4;
+    if (m <= M_TIP) {
+      // White first, then overgrown and grey.
+      if (d < vHurt) paint = mix(paint, vec3(0.86, 0.85, 0.79), 0.88);
+      if (d < vHurt - 1.0) paint = vec3(0.45, 0.44, 0.35);
+    } else if (m >= M_WEED && m <= M_BLOOM && d < vHurt) {
+      return vec4(0.0);
+    }
+  }
+  vec3 lit = light <= 0.5 ? paint * mix(vec3(0.42, 0.38, 0.55), vec3(1.0), light * 2.0)
+                          : mix(paint, vec3(1.0), (light - 0.5) * 0.9);
+  return vec4(lit * there, there);
+}
+
+void main() {
+  vec4 c;
+  if (uGrain > 0.55) {
+    float r = uGrain * 0.25;
+    c = (look(vAt + vec2(-r, -r)) + look(vAt + vec2(r, -r)) + look(vAt + vec2(-r, r)) + look(vAt + r)) * 0.25;
+  } else {
+    c = look(vAt);
+  }
+  if (uShade > 0.0 && c.a < 0.98 && vShadow.x + vShadow.y > 0.0) {
+    float s = cellAt(vAt - vShadow).r > 0.0 ? uShade * (1.0 - c.a) : 0.0;
+    c += vec4(vec3(0.07, 0.14, 0.22) * s, s);
+  }
+  if (c.a < 0.01) discard;
+  outColor = vec4(c.rgb / c.a, c.a * vShow);
+}

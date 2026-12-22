@@ -87,6 +87,7 @@ import { RangeCirclePass } from "./passes/RangeCirclePass";
 import { RegionHighlightPass } from "./passes/RegionHighlightPass";
 import { SAMRadiusPass } from "./passes/SamRadiusPass";
 import { SealPass } from "./passes/SealPass";
+import { SeaPass } from "./passes/SeaPass";
 import { SelectionBoxPass } from "./passes/SelectionBoxPass";
 import { SkinAtlasArray } from "./passes/SkinAtlasArray";
 import { SkyPass } from "./passes/SkyPass";
@@ -219,6 +220,8 @@ export class GPURenderer {
   private gunWatersPass: GunWatersPass;
   private placesPass: PlacesPass;
   private bridgePass: BridgePass;
+  /** What lives and lies in the seas. */
+  private readonly seaPass: SeaPass;
   /** Terrain as it stands: whether a tile is land. */
   private readonly terrain: Uint8Array;
   private armyTintPass: ArmyTintPass;
@@ -532,6 +535,12 @@ export class GPURenderer {
     );
     this.gunWatersPass = new GunWatersPass(gl);
     const styleAt = styleMap(mapW, mapH);
+    this.seaPass = new SeaPass(
+      gl,
+      mapW,
+      mapH,
+      (x, y) => this.terrain[y * mapW + x],
+    );
     this.placesPass = new PlacesPass(
       gl,
       this.res.tileTex,
@@ -1293,6 +1302,7 @@ export class GPURenderer {
     this.tracesPass.setLevel(level);
     this.countriesPass.setLevel(level);
     this.placesPass.setLevel(level);
+    this.seaPass.setLevel(level, prefersReducedMotion());
     this.terrainPass.setLively(level !== "least");
   }
 
@@ -1887,6 +1897,7 @@ export class GPURenderer {
     else {
       const view = this.camera.getWorldBounds(0, this.effectBounds);
       this.placesPass.prepare(view, this.screenZoom());
+      this.seaPass.prepare(view, this.screenZoom());
     }
     const compositingActive =
       this.isLightCompositingActive() &&
@@ -2062,6 +2073,10 @@ export class GPURenderer {
       if (this.altView && layerPass.placement === 0) continue;
       layerPass.draw(cam);
     }
+    if (this.skinZoom === null && !this.altView) {
+      this.seaPass.setSeasons(seasons);
+      this.seaPass.draw(cam, this.screenZoom(), renderScale());
+    }
     if (pe.territory) {
       this.territoryPass.setHeatTex(this.heatManager.getHeatTex());
       this.territoryPass.draw(cam);
@@ -2227,6 +2242,7 @@ export class GPURenderer {
     if (!this.terrainBytesTex) return;
     const gl = this.gl;
     const earth = earthOf(layers, images);
+    this.seaPass.setEarth(earth?.sea ?? null);
     this.terrainPass.paint.setEarth(earth);
 
     for (const layer of layers) {
@@ -2365,6 +2381,7 @@ export class GPURenderer {
     this.coastalWallPass.dispose();
     this.gunWatersPass.dispose();
     this.placesPass.dispose();
+    this.seaPass.dispose();
     this.bridgePass.dispose();
     this.armyTintPass.dispose();
     this.globePass?.dispose();

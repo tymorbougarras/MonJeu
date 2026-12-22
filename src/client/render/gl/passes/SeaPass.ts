@@ -1,0 +1,362 @@
+/**
+ * SeaPass — what lives and lies in the seas, the lakes and the rivers, from
+ * its plan (sea/SeaPlan.ts): reefs, meadows, fish, whales, nets, wrecks. One
+ * draw call over the painted sea, under everything players own; the vertex
+ * shader moves it all. Nothing is planned, sent or drawn out of view, nor at
+ * all from so far away that a fish is less than a pixel.
+ */
+
+import { assetUrl } from "@sovnation/shared/AssetUrls";
+import { PX } from "../places/PlaceAtlas";
+import type { Bounds } from "../places/PlaceMap";
+import {
+  SEA_MATERIALS,
+  SEA_PICTURES,
+  seaPaints,
+  type SeaPicture,
+} from "../sea/SeaAtlas";
+import { REALMS } from "../sea/SeaColors";
+import {
+  LEAP,
+  SEA_CELL,
+  SEA_FROM_ZOOM,
+  SeaPlan,
+  type SeaThing,
+  Way,
+} from "../sea/SeaPlan";
+import {
+  createProgram,
+  createTexture2D,
+  shaderSrc,
+  uniformsOf,
+} from "../utils/GlUtils";
+import {
+  NO_SEASONS,
+  type Seasons,
+  setSeasons,
+  withSeasons,
+} from "../utils/Season";
+import type { EffectLevel } from "./EffectsPass";
+
+import seaFragSrc from "../shaders/sea/sea.frag.glsl?raw";
+import seaVertSrc from "../shaders/sea/sea.vert.glsl?raw";
+
+const FLOATS = 16;
+/** While squares are being worked out, what is in view is sent this often, s. */
+const RESEND = 0.25;
+/** Milliseconds of planning a frame. */
+const BUDGET = 1.2;
+/** What is a little too far to be seen is sent already. */
+const AHEAD = 1.2;
+
+/** Pictures that do not hang by their middle: how far down the water is, and
+ *  how far ahead of the beast's middle they belong, tiles. */
+const HOLDS: Readonly<Record<string, readonly [number, number]>> = {
+  spout: [28, 1.9],
+  fluke: [20, -2.2],
+};
+
+/** What is drawn by the map's quality: how much nearer than at full quality
+ *  one has to be, and how dark a shadow is. */
+const QUALITY: Record<EffectLevel, { nearer: number; shade: number }> = {
+  full: { nearer: 1, shade: 0.3 },
+  light: { nearer: 1.5, shade: 0 },
+  least: { nearer: Infinity, shade: 0 },
+};
+
+/** What may stay when nothing moves. */
+const STILL: ReadonlySet<Way> = new Set([Way.Still, Way.Aged, Way.OnIce]);
+
+export class SeaPass {
+  readonly plan: SeaPlan;
+  readonly ready: Promise<void>;
+  private readonly start = performance.now();
+  private readonly program: WebGLProgram;
+  private readonly uniform: (name: string) => WebGLUniformLocation | null;
+  private readonly vao: WebGLVertexArrayObject;
+  private readonly quad: WebGLBuffer;
+  private readonly buf: WebGLBuffer;
+  private readonly atlas: WebGLTexture;
+  private readonly table: WebGLTexture;
+  private readonly paints: WebGLTexture;
+  private atlasReady = false;
+  private count = 0;
+  private data = new Float32Array(512 * FLOATS);
+  private quality = QUALITY.full;
+  private calm = false;
+  private seasons = NO_SEASONS;
+  /** What the buffer holds: which squares, seen from how near. */
+  private seen = "";
+  private whole = false;
+  private sentAt = -1;
+  /** Only the Earth has seas with a life of their own. */
+  private earth = false;
+
+  constructor(
+    private readonly gl: WebGL2RenderingContext,
+    private readonly mapW: number,
+    private readonly mapH: number,
+    terrainAt: (x: number, y: number) => number,
+  ) {
+    this.plan = new SeaPlan(mapW, mapH, terrainAt);
+    const defines = {
+      PX,
+      LEAP,
+      WAY_STILL: Way.Still,
+      WAY_LEAPS: Way.Leaps,
+      WAY_DIVES: Way.Dives,
+      WAY_MARKS: Way.Marks,
+      WAY_FOLLOWS: Way.Follows,
+      WAY_FLIES: Way.Flies,
+      WAY_AGED: Way.Aged,
+      WAY_SPREADS: Way.Spreads,
+      WAY_ONICE: Way.OnIce,
+      ...Object.fromEntries(
+        SEA_MATERIALS.map((name, i) => [`M_${name.toUpperCase()}`, i]),
+      ),
+    };
+    this.program = createProgram(
+      gl,
+      shaderSrc(withSeasons(seaVertSrc), defines),
+      shaderSrc(seaFragSrc, defines),
+      "SeaPass",
+    );
+    this.uniform = uniformsOf(gl, this.program);
+
+    this.vao = gl.createVertexArray()!;
+    gl.bindVertexArray(this.vao);
+    this.quad = gl.createBuffer()!;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      new Float32Array([0, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1]),
+      gl.STATIC_DRAW,
+    );
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    this.buf = gl.createBuffer()!;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+    for (let i = 0; i < 4; i++) {
+      gl.enableVertexAttribArray(1 + i);
+      gl.vertexAttribPointer(1 + i, 4, gl.FLOAT, false, FLOATS * 4, i * 16);
+      gl.vertexAttribDivisor(1 + i, 1);
+    }
+    gl.bindVertexArray(null);
+
+    const table = new Float32Array(SEA_PICTURES.length * 12);
+    for (const p of SEA_PICTURES) table.set(rowOf(p), p.index * 12);
+    this.table = createTexture2D(gl, {
+      width: 3,
+      height: SEA_PICTURES.length,
+      internalFormat: gl.RGBA32F,
+      format: gl.RGBA,
+      type: gl.FLOAT,
+      data: table,
+    });
+    this.paints = createTexture2D(gl, {
+      width: SEA_MATERIALS.length,
+      height: REALMS.length,
+      internalFormat: gl.RGBA8,
+      format: gl.RGBA,
+      type: gl.UNSIGNED_BYTE,
+      data: seaPaints(REALMS.length),
+    });
+    this.atlas = createTexture2D(gl, {
+      width: 1,
+      height: 1,
+      internalFormat: gl.RGBA8,
+      format: gl.RGBA,
+      type: gl.UNSIGNED_BYTE,
+      data: new Uint8Array(4),
+    });
+    this.ready = this.loadAtlas();
+  }
+
+  private async loadAtlas(): Promise<void> {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.src = assetUrl("atlases/sea-atlas.png");
+    await img.decode();
+    const gl = this.gl;
+    // Numbers, not colours: nobody may touch them on the way.
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.atlas);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    gl.pixelStorei(
+      gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,
+      gl.BROWSER_DEFAULT_WEBGL,
+    );
+    this.atlasReady = true;
+  }
+
+  private now(): number {
+    return (performance.now() - this.start) / 1000;
+  }
+
+  /** The picture of the Earth's sea floor, or null on another world. */
+  setEarth(sea: ImageBitmap | null): void {
+    this.earth = sea !== null;
+    this.seen = "";
+    if (sea === null) return;
+    // Half a tile a pixel is far more than it takes.
+    const w = Math.min(sea.width, 1030);
+    const h = Math.round((w * sea.height) / sea.width);
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const c = canvas.getContext("2d", { willReadFrequently: true });
+    if (c === null) return;
+    c.drawImage(sea, 0, 0, w, h);
+    const rgba = c.getImageData(0, 0, w, h).data;
+    const lum = new Uint8Array(w * h);
+    for (let i = 0; i < lum.length; i++) {
+      lum[i] =
+        rgba[i * 4] * 0.3 + rgba[i * 4 + 1] * 0.5 + rgba[i * 4 + 2] * 0.2;
+    }
+    this.plan.setFloor(lum, w, h);
+  }
+
+  /** `calm`: nothing may move, for who asked their system for that. */
+  setLevel(level: EffectLevel, calm = false): void {
+    if (this.quality === QUALITY[level] && this.calm === calm) return;
+    this.quality = QUALITY[level];
+    this.calm = calm;
+    this.seen = "";
+  }
+
+  setSeasons(seasons: Seasons): void {
+    this.seasons = seasons;
+  }
+
+  /** Whether there may be anything to see from there. */
+  private near(zoom: number): boolean {
+    return (
+      this.earth &&
+      this.atlasReady &&
+      zoom >= SEA_FROM_ZOOM * this.quality.nearer
+    );
+  }
+
+  /** Works out and sends what is in view; `zoom` in screen pixels a tile. */
+  prepare(view: Bounds, zoom: number): void {
+    if (!this.near(zoom)) return;
+    const x0 = Math.max(0, Math.floor(view.minX / SEA_CELL) - 1);
+    const y0 = Math.max(0, Math.floor(view.minY / SEA_CELL) - 1);
+    const x1 = Math.min(
+      Math.ceil(this.mapW / SEA_CELL) - 1,
+      Math.floor(view.maxX / SEA_CELL) + 1,
+    );
+    const y1 = Math.min(
+      Math.ceil(this.mapH / SEA_CELL) - 1,
+      Math.floor(view.maxY / SEA_CELL) + 1,
+    );
+    const step = Math.ceil(Math.log(zoom) / Math.log(AHEAD));
+    const seen = `${x0},${y0},${x1},${y1},${step}`;
+    if (seen === this.seen && this.whole) return;
+    const now = this.now();
+    const until = performance.now() + BUDGET;
+    let whole = true;
+    const things: SeaThing[] = [];
+    const from = AHEAD ** step / this.quality.nearer;
+    for (let cy = y0; cy <= y1; cy++) {
+      for (let cx = x0; cx <= x1; cx++) {
+        let cell = this.plan.known(cx, cy);
+        if (cell === undefined) {
+          if (performance.now() > until) {
+            whole = false;
+            continue;
+          }
+          cell = this.plan.at(cx, cy);
+        }
+        for (const t of cell.things) {
+          if (t.near > from || (this.calm && !STILL.has(t.way))) continue;
+          things.push(t);
+        }
+      }
+    }
+    if (seen === this.seen && !whole && now < this.sentAt + RESEND) return;
+    this.seen = seen;
+    this.whole = whole;
+    this.sentAt = now;
+    this.send(things);
+  }
+
+  private send(things: readonly SeaThing[]): void {
+    const { gl } = this;
+    if (this.data.length < things.length * FLOATS) {
+      this.data = new Float32Array(things.length * 2 * FLOATS);
+    }
+    const { data } = this;
+    let i = 0;
+    for (const t of things) {
+      data[i++] = t.x;
+      data[i++] = t.y;
+      data[i++] = t.picture.index + 512 * t.realm;
+      data[i++] = t.near * this.quality.nearer;
+      data[i++] = t.rx;
+      data[i++] = t.ry;
+      data[i++] = t.pace;
+      data[i++] = t.phase;
+      data[i++] = t.side;
+      data[i++] = t.luck;
+      data[i++] = t.every;
+      data[i++] = t.start;
+      data[i++] = t.way;
+      data[i++] = 0;
+      data[i++] = 0;
+      data[i++] = 0;
+    }
+    this.count = things.length;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+    gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, i), gl.DYNAMIC_DRAW);
+  }
+
+  /** `zoom`: screen pixels a tile; `dpr`: pixels of the canvas to one. */
+  draw(camera: Float32Array, zoom: number, dpr: number): void {
+    if (this.count === 0 || !this.near(zoom)) return;
+    const { gl, uniform } = this;
+    gl.useProgram(this.program);
+    gl.uniformMatrix3fv(uniform("uCamera"), false, camera);
+    gl.uniform1f(uniform("uNow"), this.calm ? 0 : this.now());
+    gl.uniform1f(uniform("uZoom"), zoom);
+    gl.uniform2f(uniform("uMapSize"), this.mapW, this.mapH);
+    gl.uniform1f(uniform("uGrain"), PX / (zoom * dpr));
+    gl.uniform1f(uniform("uShade"), this.quality.shade);
+    [this.atlas, this.paints, this.table].forEach((tex, i) => {
+      gl.activeTexture(gl.TEXTURE0 + i);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+    });
+    gl.uniform1i(uniform("uAtlas"), 0);
+    gl.uniform1i(uniform("uPaints"), 1);
+    gl.uniform1i(uniform("uTable"), 2);
+    setSeasons(gl, uniform, this.seasons, 3, this.atlas);
+    gl.bindVertexArray(this.vao);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.count);
+    gl.bindVertexArray(null);
+  }
+
+  /** For the lab: how much there is. */
+  stats(): { count: number; whole: boolean } {
+    return { count: this.count, whole: this.whole };
+  }
+
+  dispose(): void {
+    const { gl } = this;
+    gl.deleteProgram(this.program);
+    gl.deleteVertexArray(this.vao);
+    gl.deleteBuffer(this.quad);
+    gl.deleteBuffer(this.buf);
+    for (const t of [this.atlas, this.table, this.paints]) gl.deleteTexture(t);
+  }
+}
+
+/** Three texels: x y w h, frames rate turns, shadow anchor ahead. */
+function rowOf(p: SeaPicture): number[] {
+  const [down, ahead] = HOLDS[p.name] ?? [Math.floor(p.h / 2), 0];
+  return [
+    ...[p.x, p.y, p.w, p.h],
+    ...[p.frames, p.rate, p.turns, 0],
+    ...[p.shadow[0], p.shadow[1], down, ahead],
+  ];
+}

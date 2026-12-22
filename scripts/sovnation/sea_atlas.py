@@ -18,6 +18,7 @@ Run: python3 scripts/sovnation/sea_atlas.py
 
 import json
 import sys
+from multiprocessing import Pool
 from pathlib import Path
 
 import numpy as np
@@ -32,17 +33,23 @@ OUT = Path(__file__).resolve().parents[2] / "resources/atlases"
 WIDE = 1024
 
 
-def main() -> None:
-    pics = []
-    for name, model, count, rate in BEDS:
+def drawn(i: int):
+    """All the pictures of one of them."""
+    if i < len(BEDS):
+        name, model, count, rate = BEDS[i]
         sheets = [model(f) for f in range(count)]
-        pics.append((name, np.concatenate([s.cells() for s in sheets], 1), sheets[0].w, sheets[0].h, count, rate, 1, (0, 0)))
-    for name, model, count, rate, turns, shadow in LIFE:
-        # A frame is a column of headings.
-        shots = [np.concatenate([s.cells() for s in model(f)], 0) for f in range(count)]
-        n = HEADINGS if turns else 1
-        cells = np.concatenate(shots, 1)
-        pics.append((name, cells, cells.shape[1] // count, cells.shape[0] // n, count, rate, n, shadow))
+        cells = np.concatenate([s.cells() for s in sheets], 1)
+        return name, cells, sheets[0].w, sheets[0].h, count, rate, 1, (0, 0)
+    name, model, count, rate, turns, shadow = LIFE[i - len(BEDS)]
+    # A frame is a column of headings.
+    cells = np.concatenate([np.concatenate([s.cells() for s in model(f)], 0) for f in range(count)], 1)
+    n = HEADINGS if turns else 1
+    return name, cells, cells.shape[1] // count, cells.shape[0] // n, count, rate, n, shadow
+
+
+def main() -> None:
+    with Pool() as pool:
+        pics = pool.map(drawn, range(len(BEDS) + len(LIFE)), chunksize=2)
     # Columns of headings are tall: shelves, the tallest first.
     order = sorted(range(len(pics)), key=lambda i: (-pics[i][1].shape[0], -pics[i][1].shape[1]))
     shelves, at, tall = [], {}, 0

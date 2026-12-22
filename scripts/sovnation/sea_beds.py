@@ -23,11 +23,14 @@ def dome(s, x, y, r, high=None, squash=0.86):
 
 def cast(s, mask, reach=2):
     """Its shade on the bottom, down-right."""
+    if mask.sum() < 16:
+        return
     for k in range(1, reach + 1):
+        # Fainter as it gets away.
         there = np.roll(np.roll(mask, k, 0), k, 1) & ~mask
         there[:k], there[:, :k] = False, False
         free = np.isin(s.mat, [0, *(M[g] for g in GROUND)])
-        s.fill(there & free, "hole", 0.5, 0.55)
+        s.fill(there & free, "hole", 0.5, 0.56 + 0.06 * k)
 
 
 def brain(s, x, y, r, material, seed=1, deep=0.26):
@@ -36,7 +39,7 @@ def brain(s, x, y, r, material, seed=1, deep=0.26):
     n = noise(seed)
     wind = n(s.x * 0.42, s.y * 0.42) * 5 + n(s.x * 0.2 + 9, s.y * 0.2) * 7
     groove = np.abs((wind % 1) - 0.5) < 0.17
-    s.lump(mask, z, material, deep, 0.8, 0.56)
+    s.lump(mask, z, material, deep, 0.62, 0.56)
     s.lit[mask & groove] -= 0.14
 
 
@@ -178,51 +181,148 @@ GROWTH = {
     "brain": (("brain", 6), ("tubes", 2), ("fan", 3), ("stag", 2), ("bush", 1)),
     "soft": (("bush", 6), ("fan", 3), ("tubes", 2), ("anemone", 2), ("table", 1)),
 }
-W, H = 44, 36
 
 
-def reef(seed, growth, crowd=26, wide=1.0):
-    """A piece of reef: rock, sand in its hollows, and what grows on it, the
-    small first so that the large stand out."""
+def spine(shape, w, h, dice):
+    """The line a reef follows, thick and thin: a heap, a ribbon either way, or
+    a crescent. Points and how wide it is there."""
+    n = 11
+    if shape == "heap":
+        line = [(w / 2 + dice.uniform(-0.17, 0.17) * w, h / 2 + dice.uniform(-0.15, 0.15) * h) for _ in range(5)]
+        return [(x, y, dice.uniform(0.13, 0.26) * h) for x, y in line]
+    if shape == "crescent":
+        turn, open_ = dice.random() * TAU, dice.uniform(3, 4)
+        line = [(w / 2 + math.cos(turn + (i / n - 0.5) * open_) * w * 0.29, h / 2 + math.sin(turn + (i / n - 0.5) * open_) * h * 0.27) for i in range(n + 1)]
+    else:
+        lean = 1 if shape == "down" else -1
+        bow, twist = dice.uniform(-6, 6), dice.uniform(2, 4)
+        line = [
+            (w * (0.17 + 0.66 * i / n), h / 2 + lean * h * 0.25 * (2 * i / n - 1) + bow * math.sin(i / n * math.pi) + twist * math.sin(i * 1.3))
+            for i in range(n + 1)
+        ]
+    # Broken up: here and there it all but stops.
+    return [(x, y, h * (0.05 if dice.random() < 0.2 else dice.uniform(0.09, 0.19))) for x, y in line]
+
+
+SHAPES = (("heap", 46, 38), ("down", 66, 50), ("crescent", 62, 50), ("up", 64, 48))
+
+
+def reef(seed, growth, shape="heap", w=46, h=38, crowd=1.0):
+    """A piece of reef: a ragged flat of dead rock and sand along its line, that
+    sinks into the water all round, and what grows there: the small first so
+    that the large stand out. One or two kinds of coral have most of it, as they
+    do."""
 
     def model(_):
         dice = random.Random(seed)
-        s = Sheet(W, H)
-        patch(s, seed, W / 2, H / 2, W * 0.46 * wide, H * 0.45 * wide, "sand", 0.62, 0.55)
-        for k in range(int(5 * wide) + 2):
-            boulder(s, W / 2 + dice.uniform(-1, 1) * W * 0.26 * wide, H / 2 + dice.uniform(-1, 1) * H * 0.25 * wide, dice.uniform(4, 7.5), "limestone", seed + k, 0.46)
-        names = [n for n, much in GROWTH[growth] for _ in range(much)]
-        spots = []
-        for _ in range(900):
-            if len(spots) >= crowd * wide:
-                break
-            a, d = dice.random() * TAU, math.sqrt(dice.random())
-            x, y = W / 2 + math.cos(a) * d * W * 0.37 * wide, H / 2 + math.sin(a) * d * H * 0.36 * wide
-            r = dice.choice((2.2, 2.8, 2.8, 3.4, 4.2, 5.4)) * (1.1 - 0.35 * d)
-            if all(math.hypot(x - px, (y - py) * 1.15) > (r + pr) * 0.66 for px, py, pr, _ in spots):
-                spots.append((x, y, r, dice.choice(names)))
+        s = Sheet(w, h)
+        line = spine(shape, w, h, dice)
+        n, fine, wide = noise(seed), noise(seed + 7), noise(seed + 9)
+        away = np.min([np.hypot(s.x - x, (s.y - y) * 1.12) / r for x, y, r in line], 0)
+        away += (wide(s.x * 0.08, s.y * 0.08) - 0.5) * 1.3 + (n(s.x * 0.21, s.y * 0.21) - 0.5) * 0.9 + (fine(s.x * 0.7, s.y * 0.7) - 0.5) * 0.4
+        # Never against the edge of its picture.
+        hem = np.minimum(np.minimum(s.x, w - s.x), np.minimum(s.y, h - s.y) * 1.2)
+        away += np.clip(6 - hem, 0, None) * 0.3
+        sand = 0.5 + (fine(s.x * 0.4, s.y * 0.4) - 0.5) * 0.3
+        for far, deep in ((2.1, 0.88), (1.75, 0.8), (1.42, 0.7)):
+            s.fill(away < far, "sand", sand, deep)
+        flat = away < 1.12
+        z = 1.8 * np.sqrt(np.clip(1.25 - np.clip(away, 0, 1.12), 0, None)) + fine(s.x * 0.5, s.y * 0.5) * 1.2
+        s.fill(np.roll(np.roll(flat, 1, 0), 1, 1) & ~flat, "hole", 0.5, 0.7)
+        s.lump(flat, z, "limestone", 0.5 + 0.2 * np.clip(away, 0, 1), 0.5, 0.4)
+        s.fill(flat & (n(s.x * 0.24 + 30, s.y * 0.24) > 0.55), "weed2", 0.36, 0.62)
+        s.fill(flat & (n(s.x * 0.2 + 60, s.y * 0.2) > 0.68), "sand", sand, 0.56)
+        names = [k for k, much in GROWTH[growth] for _ in range(much)]
         paints = ["coral1", "coral2", "coral3", "coral4", "coral5"]
-        for k, (x, y, r, name) in enumerate(sorted(spots, key=lambda p: p[2])):
-            c = paints[(k * 3 + dice.randrange(2)) % 5]
-            q = seed * 31 + k
-            if name == "brain":
-                brain(s, x, y, r, c, q)
+        dice.shuffle(paints)
+        shares = [paints[0]] * 10 + [paints[1]] * 5 + [paints[2]] * 2 + paints[3:4]
+        spots = []
+        for _ in range(2400):
+            if len(spots) >= crowd * flat.sum() / 15:
+                break
+            x, y = dice.uniform(4, w - 4), dice.uniform(4, h - 4)
+            far = away[int(y), int(x)]
+            if far > 1.2 or dice.random() < far * 0.55:
+                continue
+            r = dice.choice((1.4, 1.6, 1.9, 2.2, 2.6, 3.2, 4.2)) * (1.12 - 0.4 * far)
+            if all(math.hypot(x - px, (y - py) * 1.15) > (r + pr) * 0.84 for px, py, pr in spots):
+                spots.append((x, y, r))
+        for k, (x, y, r) in enumerate(sorted(spots, key=lambda p: p[2])):
+            # Neighbours are of a kind.
+            zone = float(wide(x * 0.11 + 40, y * 0.11))
+            c = paints[int(np.clip((zone - 0.18) / 0.64, 0, 0.99) * 4)] if dice.random() < 0.8 else dice.choice(shares)
+            q, name = seed * 31 + k, dice.choice(names)
+            deep = dice.uniform(0.2, 0.34) + 0.2 * max(0, away[int(y), int(x)])
+            if r < 1.8:
+                bush(s, x, y, r, c, q, deep)
+            elif name == "brain":
+                brain(s, x, y, r, c, q, deep)
             elif name == "table":
-                table(s, x, y, r * 1.12, c, q)
+                table(s, x, y, r * 1.12, c, q, deep)
             elif name == "stag":
-                staghorn(s, x, y, r * 1.15, c, q)
+                staghorn(s, x, y, r * 1.2, c, q, deep)
             elif name == "bush":
-                bush(s, x, y, r, c, q)
+                bush(s, x, y, r, c, q, deep)
             elif name == "tubes":
-                tubes(s, x, y, 3 + dice.randrange(3), c, q)
+                tubes(s, x, y, 3 + dice.randrange(3), c, q, deep)
             elif name == "fan":
-                fan(s, x, y, r * 1.3, c, dice.uniform(-2.6, -0.5))
+                fan(s, x, y, r * 1.3, c, dice.uniform(-2.6, -0.5), deep)
             else:
-                anemone(s, x, y, min(3.6, r), c, q)
-        if dice.random() < 0.5:
-            clam(s, W / 2 + dice.uniform(-10, 10), H / 2 + dice.uniform(-8, 8))
-        if dice.random() < 0.7:
-            star(s, W / 2 + dice.uniform(-15, 15), H / 2 + dice.uniform(-11, 11), 2.4, "coral1", dice.random())
+                anemone(s, x, y, min(3.4, r), c, q, deep)
+        for _ in range(dice.randrange(3)):
+            x, y, _r = dice.choice(line)
+            clam(s, x + dice.uniform(-5, 5), y + dice.uniform(-5, 5), 0.34)
+        x, y, r = dice.choice(line)
+        star(s, x + dice.uniform(-6, 6), y + r * 1.3, 2.2, "coral1", dice.random(), 0.45)
+        return s
+
+    return model
+
+
+def atoll(seed, w=92, h=74):
+    """A ring of reef around its lagoon, drawn out and broken by the passes, and
+    the first low islets of sand with their few palms."""
+
+    def model(_):
+        dice = random.Random(seed)
+        s = Sheet(w, h)
+        n, fine, wide = noise(seed), noise(seed + 7), noise(seed + 9)
+        a = np.arctan2((s.y - h / 2) / (h * 0.36), (s.x - w / 2) / (w * 0.36))
+        shape = 0.8 + sum(m * np.cos(k * a + dice.random() * TAU) for k, m in ((1, 0.06), (2, 0.1), (3, 0.12), (4, 0.06), (7, 0.035)))
+        r = np.hypot((s.x - w / 2) / (w * 0.4), (s.y - h / 2) / (h * 0.4)) / shape
+        torn = (n(s.x * 0.17, s.y * 0.17) - 0.5) * 0.24 + (fine(s.x * 0.7, s.y * 0.7) - 0.5) * 0.12
+        r += np.clip(9 - np.minimum(np.minimum(s.x, w - s.x), np.minimum(s.y, h - s.y)), 0, None) * 0.05
+        light = 0.52 + (fine(s.x * 0.4, s.y * 0.4) - 0.5) * 0.3
+        s.fill(r + torn < 1.24, "sand", light, 0.88)
+        s.fill((r + torn < 0.92) & (n(s.x * 0.11 + 9, s.y * 0.11) > 0.44), "sand", light, 0.8)
+        s.fill((r + torn < 1.1) & (r + torn > 0.74), "sand", light, 0.68)
+        # Thick here, thin or missing there.
+        thick = 0.13 * np.clip(2.1 * n(np.cos(a) * 2.2 + 5, np.sin(a) * 2.2 + 5) - 0.42, 0, 1)
+        off = np.abs(r - 0.97 + torn * 0.7)
+        crest = off < thick
+        s.fill(np.roll(np.roll(crest, 1, 0), 1, 1) & ~crest, "hole", 0.5, 0.68)
+        z = 1.6 * np.sqrt(np.clip(1 - (off / np.maximum(thick, 0.01)) ** 2, 0, None)) + fine(s.x * 0.5, s.y * 0.5) * 1.2
+        s.lump(crest, z, "limestone", 0.5, 0.5, 0.42)
+        s.fill(crest & (n(s.x * 0.24 + 30, s.y * 0.24) > 0.55), "weed2", 0.38, 0.6)
+        around = np.argwhere(crest)
+        for k in range(int(len(around) / 13)):
+            y, x = around[dice.randrange(len(around))]
+            zone = float(wide(x * 0.1 + 40, y * 0.1))
+            c = ("coral1", "coral2", "coral3", "coral4")[int(np.clip((zone - 0.18) / 0.64, 0, 0.99) * 4)]
+            (bush, brain, table, staghorn)[k % 4](s, x + 0.5, y + 0.5, dice.choice((1.5, 1.8, 2.2, 2.9)), c, seed + k, dice.uniform(0.24, 0.42))
+        # Surf on the outer side, where the swell comes from.
+        out = (r + torn * 0.7 > 1.0 + thick) & (r + torn * 0.7 < 1.05 + thick) & (thick > 0.05) & (fine(s.x * 0.5 + 50, s.y * 0.5) > 0.56)
+        s.fill(out & (np.cos(a + 2) > -0.3), "foam", 0.6, 0.5)
+        spots = [p for p in around if thick[p[0], p[1]] > 0.09]
+        for k in range(min(3, len(spots))):
+            y, x = spots[dice.randrange(len(spots))]
+            t = a[y, x]
+            long, broad = dice.uniform(3, 6), dice.uniform(1.6, 2.4)
+            u = (s.x - x) * -math.sin(t) + (s.y - y) * math.cos(t)
+            v = (s.x - x) * math.cos(t) + (s.y - y) * math.sin(t)
+            isle = np.hypot(u / long, v / broad) + torn * 2
+            s.fill(isle < 0.96, "sand", np.clip(0.66 - 0.05 * (v + u * 0.3), 0.3, 0.9), 0.06)
+            s.fill(isle < 0.5, "leaf", np.clip(0.3 + 0.6 * fine(s.x * 0.8, s.y * 0.8), 0, 1), 0.0)
         return s
 
     return model
@@ -234,12 +334,13 @@ def bommie(seed):
     def model(_):
         s = Sheet(22, 19)
         dice = random.Random(seed)
-        patch(s, seed, 11, 10, 9.5, 7.5, "sand", 0.64, 0.4)
-        boulder(s, 11, 10, 6.6, "limestone", seed, 0.44)
+        patch(s, seed, 11, 10, 9.5, 7.5, "sand", 0.76, 0.4)
+        boulder(s, 11, 10, 6.6, "limestone", seed, 0.52)
         big = dice.choice((brain, table, bush))
-        big(s, 10, 9, 4.8, dice.choice(("coral1", "coral2", "coral4")), seed)
-        staghorn(s, 15.5, 12.4, 3.0, "coral3", seed)
-        tubes(s, 5.6, 12.6, 2, "coral5", seed)
+        c = dice.choice(("coral1", "coral2", "coral4"))
+        big(s, 10, 9, 4.6, c, seed, 0.38)
+        staghorn(s, 15.5, 12.4, 3.0, c, seed, 0.42)
+        tubes(s, 5.6, 12.6, 2, "coral5", seed, 0.42)
         return s
 
     return model
@@ -268,7 +369,7 @@ def meadow(seed, w=40, h=32, gaps=0.42):
         for x, y, tall, luck in sorted(roots, key=lambda p: p[1]):
             lean = 0.5 + 0.55 * math.sin(f / 4 * TAU + x * 0.16 + y * 0.06) + 0.2 * swell
             for i in range(int(3 + 2 * tall)):
-                s.dot(x + lean * i * i * 0.12, y - i, "weed" if luck < 0.72 else "weed2", 0.3 + 0.11 * i + 0.16 * (luck - 0.5), 0.5 - 0.04 * i)
+                s.dot(x + lean * i * i * 0.12, y - i, "weed" if luck < 0.72 else "weed2", 0.32 + 0.1 * i + 0.16 * (luck - 0.5), 0.56 - 0.04 * i)
         return s
 
     return model
@@ -312,8 +413,8 @@ def gulfweed(seed, w=34, h=15):
         breathe = math.sin(f / 2 * math.pi) * 0.5
         d = np.hypot((s.x - w / 2) / (w * 0.5), (s.y - h / 2 - np.sin(s.x * 0.3 + seed + breathe) * 1.2) / (h * 0.42))
         mask = d + (n(s.x * 0.2, s.y * 0.34) - 0.5) * 1.1 + (fine(s.x * 0.9 + breathe, s.y * 0.9) - 0.5) * 0.7 < 0.66
-        s.fill(mask, "gulfweed", 0.28 + fine(s.x * 0.7 + 8, s.y * 0.7) * 0.55, 0.12)
-        s.fill(mask & (fine(s.x * 1.3 + 30, s.y * 1.3) > 0.8), "gulfweed", 0.95, 0.05)
+        s.fill(mask, "gulfweed", 0.24 + fine(s.x * 0.7 + 8, s.y * 0.7) * 0.45, 0.3)
+        s.fill(mask & (fine(s.x * 1.3 + 30, s.y * 1.3) > 0.8), "gulfweed", 0.8, 0.15)
         return s
 
     return model
@@ -412,25 +513,29 @@ def hyacinth(seed, w=34, h=18):
 # ----------------------------------------------------------- rock and ice
 
 
-def skerry(seed, w=26, h=20, count=4):
-    """Rocks awash, their collar of foam that comes and goes."""
+def skerry(seed, w=34, h=24, count=7):
+    """Low rocks awash, scattered, with weed on them; the swell breaks on their
+    outer side and leaves."""
 
     def model(f):
         s = Sheet(w, h)
         dice = random.Random(seed)
-        n = noise(seed)
-        rocks = np.zeros((h, w), bool)
+        n, fine = noise(seed), noise(seed + 3)
+        far = np.full((h, w), 9.0)
         for k in range(count):
-            x, y, r = dice.uniform(7, w - 7), dice.uniform(6, h - 6), dice.uniform(2.4, 4.4)
-            rocks |= boulder(s, x, y, r, "rock", seed + k, 0.0, 0.8, 0.5)
-        s.fill((s.mat == M["hole"]), "hole", 0.5, 0.6)
-        near = rocks.copy()
-        for k in (1, 2):
-            near |= np.roll(rocks, k, 0) | np.roll(rocks, -k, 0) | np.roll(rocks, k, 1) | np.roll(rocks, -k, 1)
-        collar = near & ~rocks
-        beat = (0.34, 0.5, 0.62, 0.5)[f % 4]
-        s.fill(collar & (n(s.x * 0.5 + f * 0.7, s.y * 0.5) > beat), "foam", 0.66, 0.05)
-        s.fill(rocks & (s.lit > 0.62) & (n(s.x * 0.6, s.y * 0.6) > 0.55), "sand2", 0.6, 0.0)
+            x, y, r = w / 2 + dice.gauss(0, w * 0.18), h / 2 + dice.gauss(0, h * 0.17), dice.choice((1.3, 1.8, 2.6, 3.6))
+            far = np.minimum(far, np.hypot(s.x - x, (s.y - y) * 1.3) / r)
+        far += (n(s.x * 0.4, s.y * 0.4) - 0.5) * 0.9 + (fine(s.x, s.y) - 0.5) * 0.3
+        s.fill(far < 1.9, "rock", 0.3, 0.8)
+        s.fill(far < 1.4, "rock", 0.3, 0.62)
+        rocks = far < 1.0
+        z = 1.3 * np.sqrt(np.clip(1 - np.clip(far, 0, 1), 0, None)) + fine(s.x * 0.6, s.y * 0.6) * 1.5
+        s.lump(rocks, z, "rock", 0.12, 0.7, 0.44)
+        s.fill(rocks & (far > 0.62) & (n(s.x * 0.5 + 20, s.y * 0.5) > 0.5), "weed", 0.4, 0.2)
+        # Up, over, and back down.
+        reach = (1.1, 1.35, 1.55, 1.4)[f % 4]
+        surf = ~rocks & (far < reach) & (np.roll(far, 2, 1) > far) & (fine(s.x * 0.7 + f * 2.1, s.y * 0.7) > 0.5)
+        s.fill(surf, "foam", 0.56, 0.3 + 0.1 * (f % 4))
         return s
 
     return model
@@ -806,21 +911,24 @@ def drift(kind, seed=1):
 
 # name, model, pictures of its movement, a second.
 BEDS = [
-    *((f"reef-mixed{k}", reef(100 + k * 7, "mixed"), 1, 0) for k in range(3)),
-    *((f"reef-stag{k}", reef(200 + k * 7, "stag"), 1, 0) for k in range(2)),
-    *((f"reef-table{k}", reef(300 + k * 7, "table"), 1, 0) for k in range(2)),
-    *((f"reef-brain{k}", reef(400 + k * 7, "brain"), 1, 0) for k in range(2)),
-    *((f"reef-soft{k}", reef(500 + k * 7, "soft"), 1, 0) for k in range(2)),
-    *((f"reef-small{k}", reef(600 + k * 7, "mixed", 24, 0.62), 1, 0) for k in range(2)),
+    *(
+        (f"reef-{growth}{k}", reef(100 + 100 * g + k * 7, growth, *shape), 1, 0)
+        for g, growth in enumerate(GROWTH)
+        for k, shape in enumerate(SHAPES)
+    ),
+    *((f"reef-small{k}", reef(600 + k * 7, "mixed", "heap", 30, 25), 1, 0) for k in range(3)),
+    *((f"atoll{k}", atoll(650 + k * 7, *size), 1, 0) for k, size in enumerate(((94, 72), (66, 88), (112, 62), (72, 58)))),
     *((f"bommie{k}", bommie(700 + k * 5), 1, 0) for k in range(3)),
     *((f"meadow{k}", meadow(800 + k * 3), 4, 2) for k in range(3)),
     *((f"kelp{k}", kelp(900 + k * 3), 4, 2) for k in range(3)),
     *((f"gulfweed{k}", gulfweed(950 + k * 3), 2, 1) for k in range(3)),
     *((f"lily{k}", lilies(1000 + k * 3), 2, 1) for k in range(3)),
+    *((f"lilybit{k}", lilies(1010 + k * 3, 15, 11, 5, 1), 2, 1) for k in range(3)),
+    *((f"lilytiny{k}", lilies(1016 + k * 3, 10, 7, 2 + k, k % 2), 2, 1) for k in range(3)),
     ("giantlily", lilies(1020, 40, 28, 12, 2, True), 1, 0),
     ("lotus", lotus(1030), 2, 1),
     *((f"hyacinth{k}", hyacinth(1040 + k * 3), 1, 0) for k in range(2)),
-    *((f"skerry{k}", skerry(1100 + k * 3, count=3 + k), 4, 3) for k in range(3)),
+    *((f"skerry{k}", skerry(1100 + k * 3, count=6 + k * 2), 4, 3) for k in range(3)),
     ("rapids", rapids(1150), 4, 6),
     ("breathinghole", breathing_hole(1160), 1, 0),
     ("pot1", pot("float1"), 4, 2),
