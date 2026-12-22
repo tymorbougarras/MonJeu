@@ -3365,6 +3365,7 @@
       "why_afraid": "Votre frontière est trop forte pour qu'elle vous attaque.",
       "why_tired": "Elle sort d'une guerre : pas de nouvelle attaque avant un moment.",
       "why_calm": "Elle ne vous vise pas pour l'instant.",
+      "why_peace": "Vous êtes en paix : elle ne peut pas vous attaquer.",
       "temper_power": "Grande puissance"
     }
   },
