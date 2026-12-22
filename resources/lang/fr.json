@@ -826,7 +826,7 @@
       "go_back": "Revenir à ce moment",
       "jump_failed": "Le saut n'a pas marché : votre partie continue comme avant.",
       "landing": "Arrivée…",
-      "left": "Encore {time} environ. Vous pouvez jouer en attendant.",
+      "left": "Encore {time} environ. Votre partie attend, en pause.",
       "mark": "Poser un marqueur ici",
       "mark_failed": "Le marqueur n'a pas pu être gardé.",
       "marked": "Marqueur posé à {time}.",

@@ -912,7 +912,7 @@
       "go_back": "Go back to this moment",
       "jump_failed": "The jump did not work: your game goes on as it was.",
       "landing": "Arriving…",
-      "left": "About {time} left. You can keep playing meanwhile.",
+      "left": "About {time} left. Your game waits, on pause.",
       "mark": "Put a marker here",
       "mark_failed": "The marker could not be kept.",
       "marked": "Marker put at {time}.",
