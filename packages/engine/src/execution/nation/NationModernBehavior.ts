@@ -25,6 +25,7 @@ import { BorderGarrisonExecution } from "../BorderGarrisonExecution";
 import { ConstructionExecution } from "../ConstructionExecution";
 import { UpgradeStructureExecution } from "../UpgradeStructureExecution";
 import { wantedResourceSite } from "./NationResources";
+import type { NationSavings } from "./NationSavings";
 
 /**
  * How nations use SovNation's additions: armies, airlifts, aircraft
@@ -126,10 +127,17 @@ export class NationModernBehavior {
     private random: PseudoRandom,
     private game: Game,
     private player: Player,
+    /** What the nation saves up for; without it, all its gold is for sale. */
+    private savings: NationSavings | null = null,
   ) {}
 
   private tuning(): Tuning {
     return TUNING[this.game.config().gameConfig().difficulty];
+  }
+
+  /** The gold it may spend on `type`, what it saves up for aside. */
+  private budget(type: UnitType): Gold {
+    return this.savings?.budget(type) ?? this.player.gold();
   }
 
   /** Called on the nation's attack ticks. */
@@ -394,7 +402,7 @@ export class NationModernBehavior {
       const cost: Gold = this.game
         .unitInfo(UnitType.CoastalBattery)
         .cost(this.game, this.player);
-      if (this.player.gold() < cost) return;
+      if (this.budget(UnitType.CoastalBattery) < cost) return;
       // Structures keep their distance: look along the coast nearby.
       for (let attempt = 0; attempt < 20; attempt++) {
         const x = this.game.x(port.tile()) + this.random.nextInt(-12, 12);
@@ -416,7 +424,7 @@ export class NationModernBehavior {
   /** Open the resource site it wants on its land, once it has the gold. */
   private maybeBuildResource(): void {
     const site = wantedResourceSite(this.game, this.player);
-    if (site === null || this.player.gold() < site.cost) return;
+    if (site === null || this.budget(site.type) < site.cost) return;
     this.game.addExecution(
       new ConstructionExecution(this.player, site.type, site.tile),
     );

@@ -32,6 +32,11 @@ import {
   mirvSaveUpTarget,
 } from "./NationMIRVBehavior";
 import { wantedResourceSite } from "./NationResources";
+import {
+  NationSavings,
+  NationSavingsSchema,
+  RUNAWAY_NUKE_FUND_SHARE,
+} from "./NationSavings";
 import { NationStructurePlacement } from "./NationStructurePlacement";
 import {
   hasHighStartingGold,
@@ -133,14 +138,6 @@ const CITIES_BEFORE_SAVING: Record<Difficulty, number> = {
   [Difficulty.Medium]: 3,
   [Difficulty.Hard]: 4,
   [Difficulty.Impossible]: 5,
-};
-
-/** Share of income set aside for nukes at a runaway leader, up to a hydrogen bomb's price, keyed by difficulty */
-const RUNAWAY_NUKE_FUND_SHARE: Record<Difficulty, number> = {
-  [Difficulty.Easy]: 0,
-  [Difficulty.Medium]: 0.1,
-  [Difficulty.Hard]: 0.2,
-  [Difficulty.Impossible]: 0.3,
 };
 
 /** Scales the perceived cost increase of cities, ports and factories while saving up, keyed by difficulty */
@@ -325,9 +322,8 @@ export class NationStructureBehavior implements NukeFund {
     worth: boolean;
     patience: number;
   } | null = null;
-  private _nukeFund: Gold = 0n;
-  // Gold earned as of the last fund update
-  private nukeFundEarned: Gold | null = null;
+  /** What the nation saves up for: whoever spends its gold asks it. */
+  savings: NationSavings;
 
   constructor(
     private random: PseudoRandom,
@@ -335,6 +331,7 @@ export class NationStructureBehavior implements NukeFund {
     private player: Player,
   ) {
     this.placement = new NationStructurePlacement(random, game, player);
+    this.savings = new NationSavings(random, game, player);
   }
 
   /**
@@ -348,8 +345,7 @@ export class NationStructureBehavior implements NukeFund {
       builtCrowdedMapFirstStructure: this.builtCrowdedMapFirstStructure,
       hasHighStartingGold: this._hasHighStartingGold,
       postSaveUpStartTick: this._postSaveUpStartTick,
-      nukeFund: this._nukeFund,
-      nukeFundEarned: this.nukeFundEarned,
+      savings: this.savings.state(),
     });
   }
 
@@ -371,12 +367,12 @@ export class NationStructureBehavior implements NukeFund {
     this.builtCrowdedMapFirstStructure = s.builtCrowdedMapFirstStructure;
     this._hasHighStartingGold = s.hasHighStartingGold;
     this._postSaveUpStartTick = s.postSaveUpStartTick;
-    this._nukeFund = s.nukeFund;
-    this.nukeFundEarned = s.nukeFundEarned;
+    this.savings = new NationSavings(random, r.game, player);
+    this.savings.restore(s.savings);
   }
 
   handleStructures(): boolean {
-    this.updateNukeFund();
+    this.savings.update(this.leaderBombPrice(), this.nukesSoon());
 
     // Defense posts are handled outside the normal pacing/counter system:
     // they don't increment placementsCount or lastStructureTick, and they
@@ -690,7 +686,8 @@ export class NationStructureBehavior implements NukeFund {
   private isInPostSaveUpBlockedPhase(): boolean {
     if (
       this.game.config().isUnitDisabled(UnitType.MissileSilo) ||
-      !this.nukesSoon()
+      !this.nukesSoon() ||
+      !this.savings.maySaveForBombs()
     ) {
       return false;
     }
@@ -828,7 +825,7 @@ export class NationStructureBehavior implements NukeFund {
   /** Whether a resource site on our land is worth more than what we'd buy now (NationModernBehavior buys it). */
   private isSavingForResourceSite(): boolean {
     const site = wantedResourceSite(this.game, this.player);
-    return site !== null && this.player.gold() < site.cost;
+    return site !== null && this.savings.budget(site.type) < site.cost;
   }
 
   /** Whether the structure type is enabled and of use to us: ports need a coast, silos and SAMs need nukes. */
@@ -994,7 +991,7 @@ export class NationStructureBehavior implements NukeFund {
 
     // SovNation: nukes wait for the endgame (minute 30): saving for them
     // before then only kept nations from building anything at all.
-    if (!this.nukesSoon()) {
+    if (!this.nukesSoon() || !this.savings.maySaveForBombs()) {
       return realCost;
     }
 
@@ -1188,37 +1185,17 @@ export class NationStructureBehavior implements NukeFund {
     return this.player.gold() - kept;
   }
 
-  /** Gold set aside for nukes at the runaway leader. */
+  /** Gold set aside for what the nation saves up for. */
   nukeFund(): Gold {
-    const gold = this.player.gold();
-    return this._nukeFund > gold ? gold : this._nukeFund;
+    return this.savings.nukeFund();
   }
 
   spendNukeFund(cost: Gold): void {
-    this._nukeFund = cost >= this._nukeFund ? 0n : this._nukeFund - cost;
-  }
-
-  /** While there's a runaway leader to nuke, sets a share of the income since the last call aside for it. */
-  private updateNukeFund(): void {
-    const earned = this.player.goldEarned();
-    const income =
-      this.nukeFundEarned === null ? 0n : earned - this.nukeFundEarned;
-    this.nukeFundEarned = earned;
-    const cap = this.nukeFundCap();
-    if (cap === 0n) {
-      this._nukeFund = 0n;
-      return;
-    }
-    const share =
-      RUNAWAY_NUKE_FUND_SHARE[this.game.config().gameConfig().difficulty];
-    let fund = this._nukeFund + BigInt(Math.floor(Number(income) * share));
-    if (fund > cap) fund = cap;
-    const gold = this.player.gold();
-    this._nukeFund = fund > gold ? gold : fund;
+    this.savings.spendNukeFund(cost);
   }
 
   /** A hydrogen bomb's price once our first cities and a missile silo stand and a runaway leader is far enough ahead to nuke; else 0. */
-  private nukeFundCap(): Gold {
+  private leaderBombPrice(): Gold {
     const config = this.game.config();
     const { difficulty } = config.gameConfig();
     if (
@@ -1558,18 +1535,27 @@ export class NationStructureBehavior implements NukeFund {
 
 export const NationStructureBehaviorSnapshot = snapshotType({
   name: "NationStructureBehavior",
-  version: 2,
+  version: 3,
   schema: z.object({
     lastStructureTick: zInt().nullable(),
     placementsCount: zInt(),
     builtCrowdedMapFirstStructure: z.boolean(),
     hasHighStartingGold: z.boolean().nullable(),
     postSaveUpStartTick: zInt().nullable(),
-    nukeFund: z.bigint(),
-    nukeFundEarned: z.bigint().nullable(),
+    savings: NationSavingsSchema,
   }),
   migrations: {
     // v1 nations set nothing aside for a runaway leader
     1: (d) => ({ ...d, nukeFund: 0n, nukeFundEarned: null }),
+    // v2 nations saved up for the runaway leader's bombs only
+    2: ({ nukeFund, nukeFundEarned, ...d }) => ({
+      ...d,
+      savings: {
+        goalType: null,
+        goalSince: 0,
+        fund: nukeFund,
+        earned: nukeFundEarned,
+      },
+    }),
   },
 });

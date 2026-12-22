@@ -271,7 +271,12 @@ export class NationExecution implements Execution {
     this.warshipBehavior.counterWarshipInfestation();
     this.warshipBehavior.answerCarriers();
     this.nukeBehavior.maybeSendNuke();
-    new NationModernBehavior(this.random, this.mg, this.player).act();
+    new NationModernBehavior(
+      this.random,
+      this.mg,
+      this.player,
+      this.structureBehavior.savings,
+    ).act();
   }
 
   /** SovNation: what makes a great power one (GreatPowers.ts). */
