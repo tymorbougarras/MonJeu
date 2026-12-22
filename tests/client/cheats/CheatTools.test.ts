@@ -1,4 +1,5 @@
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { WorldEventKind } from "@sovnation/engine-lib/game/WorldEvents";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CheatDesk } from "../../../src/client/cheats/CheatDesk";
@@ -8,6 +9,7 @@ import {
 } from "../../../src/client/cheats/CheatTools";
 import { BuildBarChangedEvent } from "../../../src/client/hud/BuildCategories";
 import { MouseMoveEvent } from "../../../src/client/InputHandler";
+import { makeUnitUpdate } from "../../util/viewStubs";
 import { COAST, makePlace, type Place } from "./cheatPlace";
 
 let place: Place;
@@ -183,6 +185,32 @@ describe("changing what is there", () => {
     expect(tools.picked()!.id()).toBe(1);
     tools.letGo();
     expect(tools.picked()).toBeNull();
+  });
+
+  it("reaches what is switched off or still being built", () => {
+    place.next((gu) => {
+      gu.updates[GameUpdateType.Unit] = [
+        makeUnitUpdate({
+          id: 1,
+          ownerID: 1,
+          pos: at(10, 12),
+          unitType: UnitType.MissileSilo,
+          conversion: { start: 0, end: 500, emp: true },
+        }),
+        makeUnitUpdate({
+          id: 7,
+          ownerID: 1,
+          pos: at(20, 40),
+          unitType: UnitType.City,
+          underConstruction: true,
+        }),
+      ];
+    });
+    tools.arm({ kind: "edit", edit: "switch_on", player: null });
+    click(10, 12);
+    expect(last()).toEqual({ do: "edit", unit: 1, edit: "switch_on" });
+    click(20, 40);
+    expect(last()).toEqual({ do: "edit", unit: 7, edit: "switch_on" });
   });
 
   it("says so where there is nothing", () => {

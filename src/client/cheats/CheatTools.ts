@@ -392,7 +392,8 @@ export class CheatTools {
     const { game, place } = this.desk;
     const reach = Math.max(2, PICK_PX / place.camera.scale);
     const near = game
-      .nearbyUnits(tile, reach, EDITABLE)
+      // Those being built or switched off too: they are there to be changed.
+      .nearbyUnits(tile, reach, EDITABLE, undefined, true)
       .filter(
         ({ unit }) => Structures.has(unit.type()) || this.desk.sees(unit),
       );

@@ -239,7 +239,7 @@ export class CheatOrderExecution implements Execution {
     if (!this.mg.unitInfo(unit).upgradable) return null;
     return (
       this.mg
-        .nearbyUnits(tile, SPACING - 1, [unit])
+        .nearbyUnits(tile, SPACING - 1, [unit], undefined, true)
         .find(({ unit: u }) => u.owner() === p)?.unit ?? null
     );
   }

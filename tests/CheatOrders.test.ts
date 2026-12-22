@@ -437,6 +437,16 @@ describe("the test panel's orders", () => {
       order({ do: "edit", unit: city.id(), edit: e });
     edit("switch_off");
     expect(city.isDisabled()).toBe(true);
+    // Clicked again with the same building in hand: it grows all the same.
+    order({
+      do: "place",
+      player: "ann",
+      unit: UnitType.City,
+      tile: at(45, 30),
+      level: 2,
+      count: 1,
+    });
+    expect(city.level()).toBe(3);
     edit("switch_on");
     expect(city.isDisabled()).toBe(false);
     const bomber = ann.buildUnit(
