@@ -3,6 +3,7 @@ vi.mock("lit", () => ({
     strings,
     values,
   }),
+  nothing: null,
   LitElement: class extends EventTarget {
     requestUpdate() {}
   },
@@ -110,6 +111,7 @@ function player(
     clientID: () => clientID,
     isMercenary: () => false,
     isAlive: () => true,
+    bounty: () => 0,
     isOnSameTeam: () => false,
     cosmetics: { flag: "/flags/gb.svg" },
   } as unknown as PlayerView;
@@ -358,6 +360,66 @@ describe("player panel: chat and alliances are for people", () => {
     expect(actions(friend)).toContain("player_panel.chat");
     expect(actions(nation)).not.toContain("player_panel.chat");
     expect(actions(me)).not.toContain("player_panel.chat");
+  });
+
+  it("offers Target only when other people play, greyed while it recharges", () => {
+    const nation = allied(player(null, PlayerType.Nation));
+    const target = (canTarget: boolean, ...others: PlayerView[]) => {
+      const { panel, me } = withPlayers(nation, ...others);
+      Object.assign(me, { isFriendly: () => false });
+      panel.renderModeration = () => "";
+      panel.actions = { interaction: { canTarget } };
+      return flatten(panel.renderActions(me, nation)).match(
+        /\{[^{}]*"label":"player_panel\.target"[^{}]*\}/,
+      )?.[0];
+    };
+    expect(target(true)).toBeUndefined();
+    const friend = allied(player("friend"));
+    expect(target(true, friend)).toContain('"disabled":false');
+    expect(target(false, friend)).toContain('"disabled":true');
+  });
+
+  it("keeps trade and betrayals off your own card", () => {
+    const nation = allied(player(null, PlayerType.Nation));
+    const { panel, me } = withPlayers(nation);
+    allied(me);
+    for (const p of [me, nation]) {
+      Object.assign(p, {
+        isPlayer: () => true,
+        gold: () => 0n,
+        troops: () => 0,
+        betrayals: () => 0,
+        isTraitor: () => false,
+        hasEmbargo: () => false,
+      });
+    }
+    const shown = (whose: PlayerView) => {
+      Object.assign(panel.g, { isSpectator: () => false, owner: () => whose });
+      panel.renderIdentityRow = () => "";
+      panel.renderCosmeticsRow = () => "";
+      panel.renderRocketDirectionToggle = () => "";
+      panel.renderActions = () => "";
+      panel.isVisible = true;
+      panel.tile = 1;
+      return flatten(panel.render());
+    };
+    expect(shown(nation)).toContain("player_panel.trading");
+    expect(shown(me)).not.toMatch(/player_panel\.(trading|betrayals)/);
+  });
+
+  it("says who stopped the trade", () => {
+    const trade = (mine: boolean, theirs: boolean) => {
+      const nation = Object.assign(player(null, PlayerType.Nation), {
+        betrayals: () => 0,
+        hasEmbargo: () => mine || theirs,
+        hasEmbargoAgainst: () => theirs,
+      });
+      const { panel, me } = withPlayers(nation);
+      return flatten(panel.renderStats(nation, me));
+    };
+    expect(trade(false, false)).toContain("player_panel.active");
+    expect(trade(true, false)).toContain("player_panel.stopped_by_you");
+    expect(trade(false, true)).toMatch(/player_panel\.stopped(?!_)/);
   });
 
   it("lists alliances only where two people can sign one", () => {

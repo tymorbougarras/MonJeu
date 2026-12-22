@@ -68,7 +68,6 @@ export class ImmunityTimer extends LitElement implements Controller {
     this.style.top = showTeamOwnershipBar ? "7px" : "0px";
 
     const immunityDuration = this.game.config().spawnImmunityDuration();
-    const spawnPhaseTurns = this.game.config().numSpawnPhaseTurns();
 
     if (
       !this.game.config().hasExtendedSpawnImmunity() ||
@@ -76,17 +75,13 @@ export class ImmunityTimer extends LitElement implements Controller {
     ) {
       this.setInactive();
     } else {
-      const immunityEnd = spawnPhaseTurns + immunityDuration;
-      const ticks = this.game.ticks();
+      // From the real start: a solo game starts when the player has chosen.
+      const elapsedTicks = this.game.ticksSinceStart();
 
-      if (ticks >= immunityEnd || ticks < spawnPhaseTurns) {
+      if (elapsedTicks >= immunityDuration) {
         this.setInactive();
       } else {
-        const elapsedTicks = Math.max(0, ticks - spawnPhaseTurns);
-        this.progressRatio = Math.min(
-          1,
-          Math.max(0, elapsedTicks / immunityDuration),
-        );
+        this.progressRatio = elapsedTicks / immunityDuration;
         this.isActive = true;
         this.requestUpdate();
       }

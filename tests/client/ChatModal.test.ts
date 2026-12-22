@@ -1,7 +1,9 @@
+import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import en from "../../resources/lang/en.json";
 import { ChatModal } from "../../src/client/hud/layers/ChatModal";
+import { ShowChatMenuEvent } from "../../src/client/InputHandler";
 import { SendQuickChatEvent } from "../../src/client/Transport";
 import type { PlayerView } from "../../src/client/view";
 import { makeGameView, makePlayerView } from "../util/viewStubs";
@@ -31,6 +33,7 @@ vi.mock("../../src/client/Utils", async (importOriginal) => {
 
 describe("ChatModal", () => {
   let modal: ChatModal;
+  let bus: EventBus;
   let sent: SendQuickChatEvent[];
   let me: PlayerView;
   let bob: PlayerView;
@@ -86,10 +89,10 @@ describe("ChatModal", () => {
     modal = new ChatModal();
     modal.g = makeGameView();
     vi.spyOn(modal.g, "players").mockReturnValue(players);
-    const eventBus = new EventBus();
+    bus = new EventBus();
     sent = [];
-    eventBus.on(SendQuickChatEvent, (e) => sent.push(e));
-    modal.initEventBus(eventBus);
+    bus.on(SendQuickChatEvent, (e) => sent.push(e));
+    modal.initEventBus(bus);
     document.body.append(modal);
     modal.open(me, bob);
     await modal.updateComplete;
@@ -134,6 +137,35 @@ describe("ChatModal", () => {
     input.dispatchEvent(new Event("input"));
     await modal.updateComplete;
   };
+
+  it("opens on R over a person, and says a nation reads no message", async () => {
+    modal.close();
+    vi.spyOn(modal.g, "myPlayer").mockReturnValue(me);
+    vi.spyOn(modal.g, "isValidCoord").mockReturnValue(true);
+    vi.spyOn(modal.g, "ref").mockReturnValue(1);
+    vi.spyOn(me, "isAlive").mockReturnValue(true);
+    const owner = vi.spyOn(modal.g, "owner").mockReturnValue(bob);
+    modal.transformHandler = {
+      screenToWorldCoordinates: () => ({ x: 1, y: 1 }),
+    } as never;
+    const said: string[] = [];
+    const listen = (e: Event) => said.push((e as CustomEvent).detail.message);
+    window.addEventListener("show-message", listen);
+
+    vi.spyOn(bob, "type").mockReturnValue(PlayerType.Nation);
+    bus.emit(new ShowChatMenuEvent(5, 5));
+    await modal.updateComplete;
+    expect(modal.querySelector("section")).toBeNull();
+    expect(said).toEqual([en.refusal.ai_no_messages]);
+
+    vi.spyOn(bob, "type").mockReturnValue(PlayerType.Human);
+    bus.emit(new ShowChatMenuEvent(5, 5));
+    await modal.updateComplete;
+    expect(modal.querySelector("section")).not.toBeNull();
+    expect(said).toHaveLength(1);
+    expect(owner).toHaveBeenCalled();
+    window.removeEventListener("show-message", listen);
+  });
 
   it("shows the core phrases of every category at once", () => {
     expect(headings()).toEqual([

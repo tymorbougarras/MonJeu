@@ -1,5 +1,6 @@
 import {
   Difficulty,
+  Nation,
   PlayerType,
   Relation,
   UnitType,
@@ -22,6 +23,7 @@ import {
   weighPeace,
 } from "@sovnation/engine/execution/nation/NationPeace";
 import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
+import { NationExecution } from "@sovnation/engine/execution/NationExecution";
 import { NukeExecution } from "@sovnation/engine/execution/NukeExecution";
 import { PeaceOfferExecution } from "@sovnation/engine/execution/peace/PeaceOfferExecution";
 import { PeaceReplyExecution } from "@sovnation/engine/execution/peace/PeaceReplyExecution";
@@ -526,6 +528,55 @@ describe("What a nation makes of a peace", () => {
     expect(told).toHaveBeenCalledWith(
       expect.objectContaining({ event: "refused", reason: "stronger" }),
     );
+  });
+
+  it.each([Difficulty.Medium, Difficulty.Impossible])(
+    "a nation trades again as soon as it has signed, until the peace is over (%s)",
+    async (difficulty) => {
+      const [n, h] = await duel(60, 60, 20_000, 20_000, difficulty);
+      const mind = new NationExecution(
+        "game1234",
+        new Nation(undefined, playerInfo("n", NATION)),
+      );
+      mind.init(game);
+      const decide = () =>
+        (
+          mind as unknown as { handleEmbargoesToHostileNations(): void }
+        ).handleEmbargoesToHostileNations();
+      n.updateRelation(h, -100);
+      decide();
+      expect(n.hasManualEmbargoAgainst(h)).toBe(true);
+
+      game.wars().hostile(h, n, game.ticks());
+      offer(n, h);
+      run(2);
+      reply(n, h, true);
+      run(2);
+      expect(game.wars().atPeace(n, h)).toBe(true);
+      expect(n.canTrade(h)).toBe(true);
+
+      // Hated again while the peace holds: it keeps to what it signed.
+      n.updateRelation(h, -100);
+      decide();
+      expect(n.canTrade(h)).toBe(true);
+      run(PEACE_TICKS + 10);
+      expect(game.wars().atPeace(n, h)).toBe(false);
+      n.updateRelation(h, -100);
+      decide();
+      expect(n.canTrade(h)).toBe(false);
+    },
+  );
+
+  it("leaves the embargo a person chose in place", async () => {
+    const [n, h] = await duel(60, 60, 20_000, 20_000);
+    h.addEmbargo(n, false);
+    game.wars().hostile(h, n, game.ticks());
+    offer(n, h);
+    run(2);
+    reply(n, h, true);
+    run(2);
+    expect(game.wars().atPeace(n, h)).toBe(true);
+    expect(h.hasEmbargoAgainst(n)).toBe(true);
   });
 
   it("two nations fight on longer than one facing a person", async () => {

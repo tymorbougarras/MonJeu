@@ -55,6 +55,14 @@ export function captureConversionTicks(level: number): number {
   );
 }
 
+/** The ships whose loss is told to their owner. */
+const SUNK_SHIP_NAMES: Partial<Record<UnitType, string>> = {
+  [UnitType.TransportShip]: "unit_type.boat",
+  [UnitType.Warship]: "unit_type.warship",
+  [UnitType.AircraftCarrier]: "unit_type.aircraft_carrier",
+  [UnitType.Submarine]: "unit_type.submarine",
+};
+
 export class UnitImpl implements Unit {
   private _active = true;
   private _targetTile: TileRef | undefined;
@@ -505,26 +513,18 @@ export class UnitImpl implements Unit {
   }
 
   private displayMessageOnDeleted(): void {
-    // Only warships and transport ships are worth notifying about; everything
-    // else is either visible on the map or too low-stakes to surface.
-    if (
-      this._type !== UnitType.Warship &&
-      this._type !== UnitType.TransportShip
-    ) {
-      return;
-    }
+    // Only the ships sent out (warships, carriers, submarines, boats) are
+    // worth notifying about; everything else is either visible on the map or
+    // too low-stakes to surface.
+    const unit = SUNK_SHIP_NAMES[this._type];
+    if (unit === undefined) return;
 
     this.mg.displayMessage(
       "events_display.unit_destroyed",
       MessageType.UNIT_DESTROYED,
       this.owner().id(),
       undefined,
-      {
-        unit:
-          this._type === UnitType.TransportShip
-            ? "unit_type.boat"
-            : "unit_type.warship",
-      },
+      { unit },
       this.id(),
     );
   }
