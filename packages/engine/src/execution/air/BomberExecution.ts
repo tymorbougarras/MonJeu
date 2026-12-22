@@ -123,7 +123,7 @@ export class BomberExecution implements Execution {
       this.turnHome(bomber);
     }
     const dst = this.phase === "out" ? target! : bomber.targetUnit()!.tile();
-    const arrived = this.flight.stepToward(
+    const arrived = this.flight.bankToward(
       this.mg.x(dst),
       this.mg.y(dst),
       BOMBER_SPEED,
@@ -230,6 +230,8 @@ export class BomberExecution implements Execution {
       bomber: this.bomber === null ? null : w.unit(this.bomber),
       x: this.flight.x,
       y: this.flight.y,
+      hx: this.flight.hx,
+      hy: this.flight.hy,
       phase: this.phase,
       load: this.load === null ? null : w.unit(this.load),
     });
@@ -242,7 +244,7 @@ export class BomberExecution implements Execution {
     this.near = s.near;
     this.gift = s.gift ?? false;
     this.bomber = s.bomber === null ? null : r.unit(s.bomber);
-    this.flight = new Flight(s.x, s.y);
+    this.flight = new Flight(s.x, s.y, s.hx ?? 0, s.hy ?? 0);
     this.phase = s.phase;
     this.load = s.load === null ? null : r.unit(s.load);
   }
@@ -258,6 +260,9 @@ const BomberStateSchema = z.object({
   bomber: zRef().nullable(),
   x: zFinite(),
   y: zFinite(),
+  // Absent in snapshots from before planes banked.
+  hx: zFinite().optional(),
+  hy: zFinite().optional(),
   phase: z.enum(["parked", "out", "back"]),
   load: zRef().nullable(),
 });

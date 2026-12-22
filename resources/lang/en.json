@@ -2056,7 +2056,8 @@
     "under_attack": "{name} is attacking you with {troops} troops",
     "unit_destroyed": "Your {unit} was destroyed",
     "unit_voluntarily_deleted": "Unit voluntarily deleted",
-    "wants_to_renew_alliance": "{name} wants to renew your alliance"
+    "wants_to_renew_alliance": "{name} wants to renew your alliance",
+    "warship_driven_back": "Your warship was driven back by a coastal battery: it is under repair and waits for your orders at its port."
   },
   "featured_stream": {
     "expand": "Expand",

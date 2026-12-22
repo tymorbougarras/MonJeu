@@ -1533,6 +1533,7 @@
     "airlift_carrier_gone": "Aucun de vos porte-avions ne couvre plus cet endroit : {troops} troupes sont de retour.",
     "carrier_out_of_service": "Votre porte-avions est gravement touché : sa zone est fermée le temps des réparations.",
     "carrier_back_in_service": "Votre porte-avions est réparé : sa zone est de nouveau ouverte.",
+    "warship_driven_back": "Votre navire de guerre a été repoussé par une batterie côtière : il se répare et attend vos ordres au port.",
     "enemy_carrier_near": "{name} a un porte-avions devant vos côtes : des troupes peuvent débarquer.",
     "salvo_incoming": "{name} : ses sous-marins font surface devant vos côtes. Missiles dans {seconds} s, coulez-les avant le tir.",
     "salvo_no_submarine": "Aucun sous-marin chargé à portée de cette côte.",

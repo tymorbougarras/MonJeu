@@ -218,7 +218,7 @@ export const FIGHTER_BOMB_DAMAGE = 500;
  */
 export const FIGHTER_SUBMARINE_DAMAGE = 16;
 /** Ticks a fighter needs to rearm after a strike on a ship (3 s). */
-export const FIGHTER_REARM_TICKS = 30;
+export const FIGHTER_REARM_TICKS = 34;
 /**
  * Chance, in percent, that a warship's anti-aircraft guns down a fighter
  * diving on it, plus this much per other warship of its side within

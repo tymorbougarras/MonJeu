@@ -145,6 +145,30 @@ function inWatersOf(
   return false;
 }
 
+/** Whether a battery at war with `player` reaches `tile`, give or take `margin`. */
+export function underCoastalGuns(
+  game: Game,
+  player: Player,
+  tile: TileRef,
+  margin = 0,
+): boolean {
+  const x = game.x(tile);
+  const y = game.y(tile);
+  for (const zone of tollWaters(game).zones) {
+    const dx = x - zone.x;
+    const dy = y - zone.y;
+    const reach = zone.r + margin;
+    if (
+      dx * dx + dy * dy <= reach * reach &&
+      zone.owner !== player &&
+      zone.owner.canAttackPlayer(player, true)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Called on every unit move: charges the toll when a ship has just entered
  * the waters a foreign battery owner watches.
