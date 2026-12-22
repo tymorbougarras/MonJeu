@@ -17,6 +17,7 @@ from catalogue import AM, FAMILIES, MU, SCENES, UI
 from dsp import SR, n_of
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+SPOT = "/*DATA*/ null"  # where page.html takes its data
 NEW = os.path.normpath(os.path.join(HERE, "../../../resources/sounds/sov"))
 WAV = os.environ.get("SOV_WAV", "/tmp/snd/wav")
 # Each channel against the effects, at the game's default sliders.
@@ -156,8 +157,9 @@ def main(old, out):
         data.append(fam)
     x, peak, chapters = demo(out + "/partie.mp3")
     d = dict(fam=data, demo=dict(t=round(len(x) / SR, 1), p=peaks(x, 180), c=chapters), level={k: round(10 ** (v / 20), 3) for k, v in LEVEL.items() if k != AM})
-    html = open(os.path.join(HERE, "page.html")).read().replace("/*DATA*/null", json.dumps(d, ensure_ascii=False, separators=(",", ":")))
-    open(out + "/index.html", "w").write(html)
+    html = open(os.path.join(HERE, "page.html")).read()
+    assert SPOT in html
+    open(out + "/index.html", "w").write(html.replace(SPOT, json.dumps(d, ensure_ascii=False, separators=(",", ":"))))
     for f in sorted(os.listdir(out)):
         print(f, os.path.getsize(f"{out}/{f}") // 1024, "KB")
     print("demo peak", round(20 * np.log10(peak), 1))
