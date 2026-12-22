@@ -110,6 +110,7 @@ import {
   canBuildTransportShip,
 } from "./TransportShipUtils";
 import { UnitImpl } from "./UnitImpl";
+import { noteGift } from "./WonderState";
 
 /** SovNation: units that, sent at a country, make war on it. */
 const ACTS_OF_WAR: ReadonlySet<UnitType> = new Set([
@@ -1301,6 +1302,7 @@ export class PlayerImpl implements Player {
     // the only chance to record how broke they were when the gold landed.
     const recipientGoldBefore = recipient.gold();
     recipient.addGold(removed);
+    if (this.mg.config().wonders()) noteGift(this.mg, recipient, removed);
     this.mg
       .stats()
       .goldDonationReceived(recipient, removed, recipientGoldBefore);

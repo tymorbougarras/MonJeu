@@ -87,6 +87,7 @@ const UPDATE_TYPE_ROUTING: Record<
   ArmyField: "misc",
   ArmyPull: "misc",
   Peace: "misc",
+  Wonder: "misc",
 };
 
 /**
