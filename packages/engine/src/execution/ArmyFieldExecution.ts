@@ -77,7 +77,10 @@ export class ArmyFieldExecution implements Execution {
     // FIELD_STEP ticks.
     const phase = ticks % FIELD_STEP;
     this.field.stepPhase(phase);
-    const part = this.field.delta(phase);
+    // The troops a G moves walk every tick, and are told every tick.
+    const pulls = this.field.stepPulls();
+    this.tellPulls(ticks, pulls);
+    const part = this.field.delta(phase, pulls);
     const d = this.gathered;
     for (let i = 0; i < part.cells.length; i++) {
       d.owners.push(part.owners[i]);
@@ -94,7 +97,6 @@ export class ArmyFieldExecution implements Execution {
     if (d.cells.length === 0 && marching.length === 0 && !this.hadMarching) {
       return;
     }
-    const armies = this.field.armies();
     this.hadMarching = marching.length > 0;
     this.mg.addUpdate({
       type: GameUpdateType.ArmyField,
@@ -104,7 +106,37 @@ export class ArmyFieldExecution implements Execution {
       cells: d.cells,
       values: d.values,
       marching,
-      armies,
+    });
+  }
+
+  /** Whose troops a G moved at the last tick (to tell the end once). */
+  private pulled: number[] = [];
+
+  private tellPulls(tick: number, pulls: number[]): void {
+    const field = this.field!;
+    const mg = this.mg!;
+    for (const id of new Set([...pulls, ...this.pulled])) {
+      const p = mg.playerBySmallID(id);
+      const f = field.fieldBySmallID(id);
+      if (!p.isPlayer() || f === undefined) continue;
+      const d: FieldDelta = { owners: [], cells: [], values: [] };
+      field.deltaOf(p as Player, d);
+      const held = field.pull.held(f);
+      mg.addUpdate({
+        type: GameUpdateType.ArmyPull,
+        tick,
+        owner: id,
+        cells: d.cells,
+        values: d.values,
+        flow: field.pull.flowOf(p as Player, f),
+        held: held === null ? null : field.pull.heldState(p as Player, held),
+        landed: field.pull.takeLanded(id),
+        done: !field.pull.active(f),
+      });
+    }
+    this.pulled = pulls.filter((id) => {
+      const f = field.fieldBySmallID(id);
+      return f !== undefined && field.pull.active(f);
     });
   }
 
@@ -129,6 +161,7 @@ export class ArmyFieldExecution implements Execution {
   restoreSnapshot(s: ArmyFieldExecState, r: SnapshotReader): void {
     // Not stored: the restored field sends every cell anew anyway.
     this.gathered = { owners: [], cells: [], values: [] };
+    this.pulled = [];
     if (s.initialized) {
       this.mg = r.game;
       this.field = armyField(r.game) ?? new ArmyField(r.game);
@@ -156,7 +189,16 @@ const OrderSchema = z.object({
   prog: z.array(z.number()).optional(),
   embark: zInt().optional(),
   landed: z.number().optional(),
-  hold: z.boolean().optional(),
+  pull: z
+    .object({
+      phase: zInt(),
+      ticks: zInt(),
+      dropped: zInt(),
+      strike: zInt(),
+      front: zInt(),
+      stale: z.boolean().optional(),
+    })
+    .optional(),
 });
 
 const ArmyFieldExecStateSchema = z.object({

@@ -1285,7 +1285,7 @@
       "shade": "Vos soldats sont la teinte plus foncée sur vos terres : plus c'est foncé, plus il y en a. D'eux-mêmes, ils bordent vos frontières.",
       "attack": "Un clic sur un pays l'attaque avec la part réglée par le curseur du bas. Les soldats les plus proches du clic partent d'abord ; recliquer en fait venir d'autres.",
       "defend": "Une terre est tenue par les soldats qui s'y trouvent. Attaquer coûte plus cher que défendre, et un poste de défense coûte bien plus encore à l'attaquant.",
-      "g": "Maintenez {key} sur une partie de votre armée, déplacez la souris et relâchez : cette partie s'y rend et y reste.",
+      "g": "Maintenez {key} : vos soldats affluent vers le curseur, toujours plus nombreux. Visez ensuite un endroit et relâchez : ils y foncent, et attaquent s'il est à l'ennemi. Échap annule.",
       "h": "{key} renvoie tout le monde sur les frontières.",
       "boat": "Pour une terre au-delà de la mer, cliquez dessus : des bateaux partent de la côte la plus proche. {key} fait de même sous le curseur."
     },
@@ -1326,7 +1326,7 @@
       "drag": "Glisser",
       "attack": "Attaquer, prendre une terre libre ou choisir un navire",
       "menu": "Ouvrir le menu de ce que vous visez",
-      "g": "Déplacer une partie de l'armée",
+      "g": "Maintenir : rassembler des troupes, viser, relâcher",
       "h": "Renvoyer l'armée sur les frontières",
       "b": "Débarquer par bateau sous le curseur",
       "ratio": "Moins ou plus de soldats par attaque",
@@ -2691,7 +2691,7 @@
       "read_nations": "Survolez le pays marqué : la fiche en bas à gauche dit sa force et s'il vous craint.",
       "spawn": "Cliquez sur une terre libre pour y fonder votre pays.",
       "spawn_wait": "Emplacement choisi ! Vous pouvez encore vous déplacer jusqu’à la fin du compte à rebours — la partie commencera à ce moment-là.",
-      "army_g": "Votre armée est la teinte sombre le long de vos frontières. Maintenez G dessus, déplacez la souris et relâchez : elle s'y rend. H la ramène.",
+      "army_g": "Votre armée est la teinte sombre le long de vos frontières. Maintenez G : elle se rassemble au curseur, de plus en plus nombreuse. Visez un endroit et relâchez : elle y fonce. H la ramène.",
       "truce_wait": "La trêve dure encore {time} : continuez à prendre des terres, puis vous attaquerez votre voisin le plus faible.",
       "attack_nation": "La trêve est finie : cliquez sur les terres de votre voisin le plus faible pour l'attaquer.",
       "goal": "Le but est affiché ici : tenez cette part des terres pour gagner. Surveillez surtout le pays en tête."
@@ -2831,7 +2831,7 @@
     "graphics_preset_label": "Préréglage graphique",
     "graphics_refresh_modifier": "Actualisation des graphismes",
     "graphics_refresh_modifier_desc": "Maintenez cette touche ainsi que {key} enfoncées pour actualiser les graphismes",
-    "ground_attack": "Envoyer l'armée",
+    "ground_attack": "Rassembler et envoyer des troupes (maintenir)",
     "ground_attack_desc": "Fait marcher la part de votre armée choisie (ratio d'attaque) vers le curseur. Chez vous, elle s'installe et défend la zone ; à une frontière, elle attaque uniquement de ce côté.",
     "halloween_theme_desc": "Affiche le thème Halloween sur la page d'accueil.",
     "halloween_theme_label": "Thème Halloween",
@@ -2947,7 +2947,7 @@
     "donate_gold_desc": "Ouvre le menu de don d'or pour l'allié ou le coéquipier dont la tuile est sous votre curseur.",
     "donate_troops": "Donner des troupes",
     "donate_troops_desc": "Envoie la part de troupes réglée par le curseur d'attaque à l'allié ou au coéquipier dont la tuile est sous votre curseur.",
-    "ground_attack_desc2": "Maintenir : toute votre armée, les troupes les plus proches d'abord, marche vers le curseur et le suit. Relâchez pour la poster là. Sur la mer, elle se rassemble sur votre côte la plus proche ; sur une terre au-delà de la mer, elle y embarque.",
+    "ground_attack_desc2": "Maintenir : vos troupes affluent vers le curseur, les plus proches d'abord, et plus vous maintenez, plus il y en a. Déplacez le curseur : elles le suivent. Relâchez chez vous pour les poster là, sur un ennemi pour attaquer, sur une terre au-delà de la mer pour y embarquer. Échap annule.",
     "hud_scale_auto": "Automatique",
     "hud_scale_desc": "Agrandit ou réduit les panneaux du jeu, le classement et les menus. Automatique les agrandit sur les grands écrans. Ils ne dépassent jamais ce que l'écran peut contenir.",
     "hud_scale_label": "Taille de l'interface",
@@ -3213,10 +3213,14 @@
     "you": "Vous {troops}"
   },
   "army_orders": {
-    "minutes": "{m} min {s}",
-    "seconds": "{s} s",
+    "absorb": "Absorption",
+    "attack": "Attaquer {name}",
+    "facing": "contre {troops} en face",
+    "move": "Déplacer ici",
+    "sail": "Embarquer",
     "spread": "Toute l'armée aux frontières · {troops}",
-    "spread_defend": "Toute l'armée aux frontières · {troops} · et contre {count} attaque(s) en cours"
+    "spread_defend": "Toute l'armée aux frontières · {troops} · et contre {count} attaque(s) en cours",
+    "take": "Prendre cette terre libre"
   },
   "build_category": {
     "defense": "Défense",
@@ -3297,7 +3301,7 @@
     "airlift_locked": "Nécessite un aéroport ou un porte-avions.",
     "armed_airlift": "Cliquez là où les avions doivent atterrir, à {range} cases au plus d'un aéroport ou d'un porte-avions. Échap annule.",
     "armed_fleet": "Cliquez sur la mer là où les navires doivent aller. Échap annule.",
-    "armed_march2": "Cliquez là où l'armée doit aller : vos terres, une frontière ou la mer. Échap annule.",
+    "armed_march2": "Maintenez le clic sur la carte : vos troupes s'y rassemblent. Glissez jusqu'à l'endroit voulu et relâchez. Échap annule.",
     "armies_hint": "Troupes en marche (G, H, renforts)",
     "find_me": "Trouver mon pays",
     "find_me_hint": "Revenir à mon pays",
@@ -3306,7 +3310,7 @@
     "march": "Déplacer l'armée",
     "pool_hint2": "Troupes au repos : elles défendent là où elles se trouvent. Les nouvelles troupes suivent votre dernier ordre.",
     "title": "Opérations",
-    "how_march": "Maintenez G sur votre armée : elle suit le curseur.",
+    "how_march": "Maintenez G : vos troupes se rassemblent au curseur. Visez, puis relâchez.",
     "how_airlift": "Cliquez ici, puis là où les avions atterrissent. Jusqu'à {cap} troupes par niveau d'aéroport, à {range} cases au plus.",
     "how_fleet": "Cliquez ici, choisissez vos navires, puis cliquez en mer.",
     "how_borders": "Toute l'armée revient aux frontières."

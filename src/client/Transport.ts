@@ -9,6 +9,7 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import {
   AllPlayersStats,
+  type ArmyHold,
   ClientID,
   CrowdControlGameEffect,
   Intent,
@@ -146,14 +147,8 @@ export class SendArmyIntentEvent implements GameEvent {
   constructor(
     public readonly troops: number,
     public readonly tile: number,
-    /** G held: the army already marching to the last G turns there. */
-    public readonly follow = false,
-    /** Whether to mark the target on the map (not while following). */
-    public readonly mark = true,
-    /** G pressed over the army: only its patch within this many tiles goes. */
-    public readonly grab = 0,
-    /** G let go: the part grabbed settles where it now goes. */
-    public readonly release = false,
+    /** Key G's step: pressed, cursor moved, let go, or called off. */
+    public readonly hold: ArmyHold,
   ) {}
 }
 
@@ -1020,9 +1015,7 @@ export class Transport {
       type: "army",
       troops: event.troops,
       tile: event.tile,
-      ...(event.follow ? { follow: true } : {}),
-      ...(event.grab > 0 ? { grab: Math.round(event.grab) } : {}),
-      ...(event.release ? { release: true } : {}),
+      hold: event.hold,
     });
   }
 

@@ -11,7 +11,10 @@
  * touch MapRenderer — they never import GPURenderer or Camera.
  */
 
-import { ARMY_FIELD_CELL } from "@sovnation/engine-api/game/GameUpdates";
+import {
+  ARMY_FIELD_CELL,
+  type ArmyPullUpdate,
+} from "@sovnation/engine-api/game/GameUpdates";
 import type { MapLayer } from "@sovnation/engine-api/game/MapFiles";
 import type { Config } from "@sovnation/engine-lib/configuration/Config";
 import type { SpiralRibbon } from "../frame/SpiralTrails";
@@ -544,6 +547,27 @@ export class MapRenderer {
     cells: readonly number[],
     values: readonly number[],
   ): void {
+    this.army().applyStep(tick, stepTicks, owners, cells, values);
+  }
+
+  /** SovNation key G: a tick of the troops it moves (ArmyPullUpdate). */
+  applyArmyPull(u: ArmyPullUpdate): void {
+    const army = this.army();
+    const now = performance.now();
+    army.applyPull(u.tick, u.owner, u.cells, u.values, u.flow, u.done, now);
+    const w = this.header.mapWidth;
+    for (let i = 0; i + 1 < u.landed.length; i += 2) {
+      const t = u.landed[i];
+      army.addImpact(
+        (t % w) + 0.5,
+        Math.floor(t / w) + 0.5,
+        u.landed[i + 1],
+        now,
+      );
+    }
+  }
+
+  private army(): ArmyTintState {
     if (this.armyTint === null) {
       this.armyTint = new ArmyTintState(
         this.header.mapWidth,
@@ -562,7 +586,7 @@ export class MapRenderer {
           this.armyTint;
       }
     }
-    this.armyTint.applyStep(tick, stepTicks, owners, cells, values);
+    return this.armyTint;
   }
 
   /** SovNation living army: a game tick arrived (the tint's clock). */

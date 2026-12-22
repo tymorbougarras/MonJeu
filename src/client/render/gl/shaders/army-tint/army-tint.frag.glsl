@@ -9,8 +9,12 @@ precision highp usampler2D;
 // dither turns the darkness into a few steps of darker pixels, more of them
 // where the mass is denser. Black at most uMax opaque over the colour: the
 // country's own hue, at most that much darker, never black. Other
-// countries' armies read a little lighter than mine; while G is held
+// countries' armies read a little lighter than mine; for a moment after H
 // (uFocus), mine glows champagne and the others fade.
+//
+// Troops that key G moves run: their dark pixels stream along uFlow toward
+// the cursor, with a few bright ones among them, and a ring of light runs
+// out from where they land (uRings).
 
 uniform usampler2D uTiles; // R16UI, owner in the low bits
 uniform usampler2D uField; // RGBA16UI: ownerA, prevA<<8|nextA, ownerB, prevB<<8|nextB
@@ -18,7 +22,14 @@ uniform float uAlpha;
 uniform float uCell;
 uniform float uMax;
 uniform uint uMine;   // my smallID (0: none)
-uniform float uFocus; // 0..1: G held, my army lights up
+uniform float uFocus; // 0..1: after H, my army lights up
+uniform float uMineAlpha; // uAlpha for my own cells (G moves them faster)
+uniform sampler2D uFlow;  // RGBA8 per cell: direction (128 = none), amount
+uniform int uFlowing;     // whether anything runs
+uniform float uClock;     // blocks run so far
+uniform float uBlock;     // side of a running pixel, in tiles
+uniform vec4 uRings[RINGS]; // x, y, radius (tiles), strength
+uniform int uRingCount;
 
 in vec2 vTile;
 out vec4 fragColor;
@@ -45,8 +56,50 @@ float cellValue(ivec2 c, uint owner) {
   else return ownsCell(c, owner) ? 0.0 : -1.0;
   float prev = float(pn >> 8u) / 255.0;
   float next = float(pn & 255u) / 255.0;
-  return mix(prev, next, uAlpha);
+  return mix(prev, next, owner == uMine ? uMineAlpha : uAlpha);
 }
+
+float hash(ivec2 p, int k) {
+  uint h = uint(p.x) * 374761393u + uint(p.y) * 668265263u + uint(k) * 2246822519u;
+  h = (h ^ (h >> 13u)) * 1274126177u;
+  return float((h ^ (h >> 16u)) & 0xffffu) / 65535.0;
+}
+
+// How far (blocks) a streak runs before a new one takes over, and how long
+// it is.
+const float RUN = 14.0;
+const int STREAK = 4;
+
+// Noise 0..1 dragged along `dir`: streaks of blocks that run that way. Two
+// of them take turns, so none ever stops or jumps back.
+float stream(vec2 block, vec2 dir) {
+  float sum = 0.0;
+  for (int i = 0; i < 2; i++) {
+    float t = uClock / RUN + 0.5 * float(i);
+    float ph = fract(t);
+    int cycle = int(floor(t)) * 2 + i;
+    float n = 0.0;
+    for (int k = 0; k < STREAK; k++) {
+      n += hash(ivec2(floor(block + 0.5 - dir * (ph * RUN - float(k)))), cycle);
+    }
+    sum += (1.0 - abs(2.0 * ph - 1.0)) * n / float(STREAK);
+  }
+  return sum;
+}
+
+// The light of the rings running out over pixel `t` (0..1).
+float ringLight(vec2 t) {
+  float light = 0.0;
+  for (int i = 0; i < uRingCount; i++) {
+    vec4 r = uRings[i];
+    float d = abs(distance(t, r.xy) - r.z);
+    float w = max(1.5 * uBlock, r.z * 0.16);
+    light = max(light, r.w * (1.0 - smoothstep(0.0, w, d)));
+  }
+  return light;
+}
+
+const vec3 LIGHT = vec3(1.0, 0.93, 0.74); // champagne
 
 float bayer4(ivec2 p) {
   int x = p.x & 3;
@@ -61,6 +114,15 @@ void main() {
   if (t.x < 0 || t.y < 0 || t.x >= size.x || t.y >= size.y) discard;
   uint owner = texelFetch(uTiles, t, 0).r & OWNER;
   if (owner == 0u) discard;
+
+  vec2 block = floor(vec2(t) / uBlock);
+  if (uRingCount > 0) {
+    float light = ringLight((block + 0.5) * uBlock);
+    if (light > bayer4(ivec2(block))) {
+      fragColor = vec4(LIGHT, 0.55);
+      return;
+    }
+  }
 
   // Bilinear over the four nearest cell centres; a cell where this owner
   // has nothing (another country, the sea) borrows this pixel's own cell,
@@ -78,13 +140,33 @@ void main() {
   v01 = v01 < 0.0 ? own : v01;
   v11 = v11 < 0.0 ? own : v11;
   float d = mix(mix(v00, v10, f.x), mix(v01, v11, f.x), f.y);
-  if (d <= 0.004) discard;
+  bool mine = uMine != 0u && owner == uMine;
+  vec3 flow = vec3(0.0);
+  if (mine && uFlowing == 1) {
+    vec3 s = texture(uFlow, (vec2(t) + 0.5) / uCell / vec2(textureSize(uFlow, 0))).rgb;
+    vec2 dir = s.rg * 2.0 - 1.0;
+    float len = length(dir);
+    if (len > 0.05) flow = vec3(dir / len, s.b);
+  }
+  if (d <= 0.004 && flow.z < 0.02) discard;
 
   // Contrast: a country spread thin stays light, a packed army reads dark;
   // then 5 dithered steps.
-  bool mine = uMine != 0u && owner == uMine;
   float g = smoothstep(mine ? 0.02 : 0.04, 0.7, d);
-  float q = floor(g * 4.0 + bayer4(t)) / 4.0;
+  float dither = bayer4(t);
+  if (flow.z >= 0.02) {
+    float n = stream(block, flow.xy);
+    float streak = smoothstep(0.5, 0.66, n) * flow.z;
+    // A few bright pixels ride the current.
+    if (n > 0.74 && flow.z > 0.3) {
+      fragColor = vec4(LIGHT, 0.5 * flow.z);
+      return;
+    }
+    // Dark streaks on ground a little lighter, whatever the mass there.
+    g = mix(g, g * 0.55, flow.z) + streak * 0.85;
+    dither = mix(dither, 0.5, flow.z);
+  }
+  float q = min(1.25, floor(g * 4.0 + dither) / 4.0);
   if (q <= 0.0) discard;
   if (mine) {
     // Champagne light over my army while G is held, dark otherwise.

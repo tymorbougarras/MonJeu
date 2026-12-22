@@ -127,6 +127,7 @@ export enum GameUpdateType {
   NukeLaunchBlocked,
   WorldEvent,
   ArmyField,
+  ArmyPull,
 }
 
 export type GameUpdate =
@@ -155,7 +156,8 @@ export type GameUpdate =
   | DonateEventUpdate
   | NukeLaunchBlockedUpdate
   | WorldEventUpdate
-  | ArmyFieldUpdate;
+  | ArmyFieldUpdate
+  | ArmyPullUpdate;
 
 export interface BonusEventUpdate {
   type: GameUpdateType.BonusEvent;
@@ -458,13 +460,44 @@ export interface ArmyFieldUpdate {
    * any (the others have none). The rest of a player's troops are at rest.
    */
   marching: number[];
+}
+
+/**
+ * SovNation key G: the troops one player's G holds, or has just let go, sent
+ * every tick while they move (ArmyField comes every FIELD_STEP ticks only,
+ * and leaves that player out meanwhile).
+ */
+export interface ArmyPullUpdate {
+  type: GameUpdateType.ArmyPull;
+  tick: number;
+  /** The player's smallID. */
+  owner: number;
+  /** Its army's darkness (0..255) in the cells where it changed. */
+  cells: number[];
+  values: number[];
   /**
-   * Humans' armies on the march after a G, 9 numbers each: [ownerSmallID,
-   * targetTile, troops, centreX, centreY, etaTicks, reach, orderId, held]
-   * (centre and reach, the block's half-size, in tiles; held 1 while G
-   * still holds it).
+   * Where the troops on the move head: [cell, dx, dy, density] each (dx, dy
+   * in hundredths of the longer side, density 64 for the country's average).
    */
-  armies: number[];
+  flow: number[];
+  /** The army G holds now; null once let go (or lost). */
+  held: {
+    /** Troops absorbed, and all the army there was to absorb from. */
+    troops: number;
+    total: number;
+    /** 0: absorbing; 1: aiming. */
+    phase: number;
+    /** Whom letting go attacks: smallID, 0 free land, -1 nobody. */
+    strike: number;
+    /** Defenders facing that front (-1: nobody to face). */
+    facing: number;
+    /** Whether letting go sends boats. */
+    boat: boolean;
+  } | null;
+  /** Troops just arrived where they were let go: [tile, troops] each. */
+  landed: number[];
+  /** Nothing of it moves any more: the last update of this gesture. */
+  done: boolean;
 }
 
 /** Side of a troop field cell, in tiles. */

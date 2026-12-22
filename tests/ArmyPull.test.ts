@@ -1,0 +1,337 @@
+import { PlayerInfo, PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import {
+  type ArmyPullUpdate,
+  GameUpdateType,
+} from "@sovnation/engine-api/game/GameUpdates";
+import { ArmyExecution } from "@sovnation/engine/execution/ArmyExecution";
+import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
+import { BorderGarrisonExecution } from "@sovnation/engine/execution/BorderGarrisonExecution";
+import {
+  ArmyField,
+  armyField,
+  CELL,
+  FieldOrder,
+  OrderKind,
+} from "@sovnation/engine/game/ArmyField";
+import {
+  chargeShare,
+  GUARD_KEEP,
+  PullPhase,
+} from "@sovnation/engine/game/ArmyPull";
+import { Game, Player } from "@sovnation/engine/game/Game";
+import { setup } from "./util/Setup";
+import { UseRealAttackLogic } from "./util/TestConfig";
+
+/**
+ * SovNation key G (ArmyPull) on big plains (200×200, all land): "me" holds
+ * x,y ∈ [20,120), "enemy" the strip x ∈ [120,160), the rest is free land.
+ */
+let game: Game;
+let me: Player;
+let enemy: Player;
+let field: ArmyField;
+
+function rect(p: Player, x0: number, y0: number, x1: number, y1: number) {
+  for (let x = x0; x < x1; x++) {
+    for (let y = y0; y < y1; y++) p.conquer(game.ref(x, y));
+  }
+}
+
+function run(ticks: number) {
+  for (let i = 0; i < ticks; i++) game.executeNextTick();
+}
+
+const cellAt = (x: number, y: number) => field.cellOf(game.ref(x, y));
+
+function near(x: number, y: number, r: number): number {
+  const f = field.field(me);
+  const c0 = cellAt(x, y);
+  let s = 0;
+  const add = (c: number, v: number) => {
+    if (
+      Math.abs(field.cellX(c) - field.cellX(c0)) <= r &&
+      Math.abs(field.cellY(c) - field.cellY(c0)) <= r
+    ) {
+      s += v;
+    }
+  };
+  for (const [c, v] of f.rest) add(c, v);
+  for (const o of f.orders) for (const [c, v] of o.carried) add(c, v);
+  return s;
+}
+
+const held = (): FieldOrder | null => field.pull.held(field.field(me));
+const carried = (o: FieldOrder | null) =>
+  o === null ? 0 : [...o.carried.values()].reduce((a, b) => a + b, 0);
+const order = (
+  x: number,
+  y: number,
+  hold: "grab" | "aim" | "drop" | "cancel",
+) => game.addExecution(new ArmyExecution(me, game.ref(x, y), 0, hold));
+const attacking = () =>
+  me.outgoingAttacks().reduce((s, a) => s + a.troops(), 0);
+
+beforeEach(async () => {
+  game = await setup(
+    "big_plains",
+    { infiniteGold: true, instantBuild: true },
+    [
+      new PlayerInfo("me", PlayerType.Human, null, "me_id"),
+      new PlayerInfo("enemy", PlayerType.Human, null, "enemy_id"),
+    ],
+    undefined,
+    UseRealAttackLogic,
+  );
+  me = game.player("me_id");
+  enemy = game.player("enemy_id");
+  rect(me, 20, 20, 120, 120);
+  me.setSpawnTile(game.ref(28, 28));
+  rect(enemy, 120, 20, 160, 120);
+  enemy.setSpawnTile(game.ref(150, 70));
+  enemy.addTroops(50_000);
+  me.addTroops(100_000);
+  game.addExecution(new ArmyFieldExecution());
+  run(20); // past the spawn immunity, field built
+  field = armyField(game)!;
+});
+
+describe("key G: absorption", () => {
+  test("the charge: 10 % after a second, half after 5, all after 12", () => {
+    expect(chargeShare(0)).toBeGreaterThan(0);
+    expect(chargeShare(10)).toBeCloseTo(0.1, 5);
+    expect(chargeShare(50)).toBeCloseTo(0.5, 5);
+    expect(chargeShare(120)).toBeCloseTo(1, 5);
+    expect(chargeShare(500)).toBe(1);
+  });
+
+  test("the longer G is held, the more troops come, the nearest first", () => {
+    order(70, 70, "grab");
+    run(11);
+    const total = field.field(me).total();
+    expect(carried(held()) / total).toBeCloseTo(0.1, 1);
+    run(40);
+    const half = carried(held()) / field.field(me).total();
+    expect(half).toBeGreaterThan(0.48);
+    expect(half).toBeLessThan(0.54);
+    // They do come: most of them already stand around the cursor.
+    expect(near(70, 70, 2)).toBeGreaterThan(total * 0.35);
+    // Below a full charge the borders keep a thin guard.
+    run(35);
+    const f = field.field(me);
+    let left = 0;
+    for (const v of f.rest.values()) left += v;
+    expect(left).toBeGreaterThan(f.total() * GUARD_KEEP);
+    // A full charge takes everyone.
+    run(60);
+    expect(carried(held())).toBeGreaterThan(f.total() * 0.97);
+    expect(f.total()).toBeCloseTo(me.troops(), 0);
+  });
+
+  test("the troops nearest the cursor answer first", () => {
+    const f = field.field(me);
+    const total = f.total();
+    f.orders = [];
+    f.rest.clear();
+    f.rest.set(cellAt(40, 40), total / 2);
+    f.rest.set(cellAt(110, 110), total / 2);
+    order(44, 44, "grab");
+    run(30);
+    expect(near(110, 110, 0)).toBeGreaterThan(total * 0.49);
+    expect(carried(held())).toBeGreaterThan(total * 0.25);
+  });
+
+  test("the cursor moves away: the share is set, and those absorbed follow", () => {
+    order(40, 40, "grab");
+    run(50);
+    order(100, 90, "aim");
+    run(1);
+    const share = carried(held());
+    expect(held()!.pull!.phase).toBe(PullPhase.Aim);
+    run(60);
+    expect(carried(held())).toBeCloseTo(share, 0);
+    expect(near(100, 90, 2)).toBeGreaterThan(share * 0.99);
+    // Held, they stay in hand.
+    expect(field.field(me).stay.size).toBe(0);
+  });
+
+  test("let go, they run to the spot and stay there until H", () => {
+    order(40, 40, "grab");
+    run(50);
+    const share = carried(held());
+    order(100, 90, "aim");
+    run(1);
+    // Let go at once: they are still on their way.
+    order(100, 90, "drop");
+    run(1);
+    expect(held()).toBeNull();
+    expect(near(100, 90, 2)).toBeLessThan(share * 0.5);
+    // 7 cells: there in a couple of seconds.
+    run(25);
+    const f = field.field(me);
+    expect(f.orders.some((o) => o.kind === OrderKind.Pull)).toBe(false);
+    expect(near(100, 90, 2)).toBeGreaterThan(share * 0.95);
+    run(500);
+    expect(near(100, 90, 2)).toBeGreaterThan(share * 0.95);
+    game.addExecution(new BorderGarrisonExecution(me, me.troops()));
+    run(1000);
+    expect(near(100, 90, 1)).toBeLessThan(share * 0.05);
+  });
+
+  test("let go over a country, exactly those troops attack it", () => {
+    order(70, 70, "grab");
+    run(40);
+    order(140, 70, "aim");
+    run(1);
+    const share = carried(held());
+    expect(held()!.pull!.strike).toBe(enemy.smallID());
+    // Held over it, they mass at the front and don't attack yet.
+    run(60);
+    expect(attacking()).toBe(0);
+    expect(near(117, 70, 2)).toBeGreaterThan(share * 0.95);
+    const before = me.troops();
+    order(140, 70, "drop");
+    let peak = 0;
+    for (let i = 0; i < 10 && peak === 0; i++) {
+      run(1);
+      peak = attacking();
+    }
+    expect(peak).toBeGreaterThan(share * 0.9);
+    expect(peak).toBeLessThanOrEqual(share * 1.01);
+    expect(me.troops()).toBeLessThan(before - share * 0.85);
+    // Nobody else follows them.
+    expect(
+      field.field(me).orders.some((o) => o.kind === OrderKind.Reinforce),
+    ).toBe(false);
+  });
+
+  test("let go over free land, they take it", () => {
+    order(70, 100, "grab");
+    run(20);
+    order(70, 140, "drop");
+    run(30);
+    expect(me.outgoingAttacks().length).toBe(1);
+    expect(me.outgoingAttacks()[0].target().isPlayer()).toBe(false);
+  });
+
+  test("over an ally nobody attacks: they stay at the border", () => {
+    me.createAllianceRequest(enemy)?.accept();
+    expect(me.isFriendly(enemy)).toBe(true);
+    order(100, 70, "grab");
+    run(20);
+    order(140, 70, "aim");
+    run(1);
+    expect(held()!.pull!.strike).toBe(-1);
+    order(140, 70, "drop");
+    run(60);
+    expect(attacking()).toBe(0);
+    expect(field.field(me).total()).toBeCloseTo(me.troops(), 0);
+  });
+
+  test("Esc: they go back to the borders", () => {
+    order(70, 70, "grab");
+    run(50);
+    order(70, 70, "cancel");
+    run(1);
+    const f = field.field(me);
+    expect(held()).toBeNull();
+    expect(f.stay.size).toBe(0);
+    run(1000);
+    expect(near(70, 70, 2)).toBeLessThan(me.troops() * 0.02);
+    expect(f.total()).toBeCloseTo(me.troops(), 0);
+  });
+
+  test("H cancels G, and a late aim or drop moves nobody", () => {
+    order(70, 70, "grab");
+    run(50);
+    game.addExecution(new BorderGarrisonExecution(me, me.troops()));
+    run(1);
+    expect(held()).toBeNull();
+    order(60, 60, "aim");
+    order(60, 60, "drop");
+    run(1500);
+    expect(near(60, 60, 2)).toBeLessThan(me.troops() * 0.01);
+  });
+
+  test("a player who leaves with G held lets go", () => {
+    order(70, 70, "grab");
+    run(30);
+    me.markDisconnected(true);
+    run(40);
+    expect(field.field(me).orders.some((o) => o.kind === OrderKind.Pull)).toBe(
+      false,
+    );
+  });
+
+  test("land lost under the troops: nobody is lost track of", () => {
+    order(100, 70, "grab");
+    run(60);
+    rect(enemy, 90, 50, 120, 90);
+    run(FIELD_STEPS);
+    expect(field.field(me).total()).toBeCloseTo(me.troops(), 0);
+    order(100, 70, "drop");
+    run(250);
+    expect(field.field(me).total()).toBeCloseTo(me.troops(), 0);
+    expect(field.field(me).orders.some((o) => o.kind === OrderKind.Pull)).toBe(
+      false,
+    );
+  });
+
+  test("the client is told every tick, and once when it is over", () => {
+    order(70, 70, "grab");
+    const seen: ArmyPullUpdate[] = [];
+    const tick = () => {
+      const u = game.executeNextTick()[GameUpdateType.ArmyPull];
+      seen.push(...u);
+    };
+    for (let i = 0; i < 20; i++) tick();
+    expect(seen.length).toBeGreaterThanOrEqual(19);
+    const last = seen[seen.length - 1];
+    expect(last.owner).toBe(me.smallID());
+    expect(last.held!.phase).toBe(0);
+    expect(last.held!.troops / last.held!.total).toBeGreaterThan(0.15);
+    expect(last.flow.length % 4).toBe(0);
+    expect(last.flow.length).toBeGreaterThan(0);
+    expect(last.cells.length).toBeGreaterThan(0);
+    // Over the enemy: who it would attack, and what stands there.
+    order(140, 70, "aim");
+    tick();
+    tick();
+    expect(seen[seen.length - 1].held!.strike).toBe(enemy.smallID());
+    expect(seen[seen.length - 1].held!.facing).toBeGreaterThan(0);
+    order(100, 70, "aim");
+    tick();
+    order(100, 70, "drop");
+    seen.length = 0;
+    for (let i = 0; i < 60; i++) tick();
+    const landed = seen.flatMap((u) => u.landed);
+    expect(landed[0]).toBe(game.ref(100, 70));
+    expect(landed[1]).toBeGreaterThan(0);
+    expect(seen.filter((u) => u.done)).toHaveLength(1);
+    expect(seen[seen.length - 1].done).toBe(true);
+    expect(seen[seen.length - 1].flow).toHaveLength(0);
+  });
+
+  test("the arrived troops make a pool that grows with them", () => {
+    const width = () => {
+      let r = 0;
+      for (const c of held()!.carried.keys()) {
+        if (held()!.next.has(c)) continue;
+        r = Math.max(r, Math.abs(field.cellX(c) - field.cellX(cellAt(70, 70))));
+      }
+      return r * CELL;
+    };
+    order(70, 70, "grab");
+    run(15);
+    const small = width();
+    run(120);
+    expect(width()).toBeGreaterThan(small);
+    // Densest in the middle.
+    const o = held()!;
+    expect(o.carried.get(cellAt(70, 70))!).toBeGreaterThan(
+      o.carried.get(cellAt(70 + CELL, 70))!,
+    );
+  });
+});
+
+/** A field step of every player. */
+const FIELD_STEPS = 10;

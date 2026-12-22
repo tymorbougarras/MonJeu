@@ -103,9 +103,7 @@ export class Executor {
           player,
           intent.tile,
           intent.troops,
-          intent.follow ?? false,
-          intent.grab ?? 0,
-          intent.release ?? false,
+          intent.hold ?? null,
         );
       case "garrison":
         return new BorderGarrisonExecution(player, intent.troops);

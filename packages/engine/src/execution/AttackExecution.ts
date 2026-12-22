@@ -202,13 +202,16 @@ export class AttackExecution implements Execution {
           this.lastTile = front;
           // The rest of the group G brought to this front follows the
           // attack and feeds it (no need to send it again).
-          const following = field.followAttack(
-            this._owner,
-            front,
-            this.targetSmallID,
-            ATTACK_FOLLOW_RADIUS,
-            this.startTroops < 1,
-          );
+          // Troops let go over the enemy (G) attack as they are, no more.
+          const following = this.pullReinforcements
+            ? field.followAttack(
+                this._owner,
+                front,
+                this.targetSmallID,
+                ATTACK_FOLLOW_RADIUS,
+                this.startTroops < 1,
+              )
+            : 0;
           // What the click asked for and this front lacks marches in from
           // the nearest troops and joins the attack (the first to arrive
           // open it when nobody stood here): one click commits the share

@@ -5,7 +5,7 @@ import {
   USER_SETTINGS_CHANGED_EVENT,
   UserSettings,
 } from "../UserSettings";
-import { setAudioControls, setCuePlayer } from "./CuePlayer";
+import { setAudioControls, setCuePlayer, type SynthBus } from "./CuePlayer";
 import {
   AmbienceTrack,
   categoryOf,
@@ -289,6 +289,18 @@ export class AudioMixer {
       Howler.volume(perceptualGain(this.volumes.get("master") ?? 0)),
     );
     for (const category of PLAYABLE) this.applyTo(category);
+  }
+
+  /**
+   * Where a sound made on the spot plugs in, with its channel's level. Null
+   * when it wouldn't be heard, or before the page may make sound.
+   */
+  synth(category: CueCategory): SynthBus | null {
+    const ctx = Howler.ctx as AudioContext | undefined;
+    const master = Howler.masterGain as GainNode | undefined;
+    const gain = this.isAudible(category) ? this.volumeFor(category) : 0;
+    if (!ctx || !master || gain === 0 || ctx.state !== "running") return null;
+    return { ctx, out: master, gain };
   }
 
   /**
