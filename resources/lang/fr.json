@@ -4273,6 +4273,8 @@
     "farm_plain": "Une ferme ne pousse qu'en plaine.",
     "too_close": "Trop près d'un autre bâtiment.",
     "impassable": "Personne ne peut traverser ces terres.",
+    "start_sea": "On ne démarre pas en mer : choisissez une terre libre.",
+    "start_taken": "Ces terres sont déjà prises : choisissez une terre libre.",
     "ally": "Ce pays est votre allié.",
     "no_troops": "Vous n'avez plus de troupes à envoyer.",
     "out_of_reach": "Hors de portée : vous n'avez pas de frontière avec ces terres.",

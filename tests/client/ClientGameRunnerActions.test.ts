@@ -205,6 +205,25 @@ describe("left click", () => {
     expect(spawns[0].tile).toBe(TILE);
   });
 
+  it("says why nobody can start at sea or on a country's land", () => {
+    const { eventBus, gameView, myPlayer } = makeRunner({
+      inSpawnPhase: true,
+      hasOwner: true,
+    });
+    eventBus.emit(new MouseUpEvent(CLICK.x, CLICK.y));
+    gameView.isLand = () => false;
+    eventBus.emit(new MouseUpEvent(CLICK.x, CLICK.y));
+    expect(toasts).toEqual(["refusal.start_taken", "refusal.start_sea"]);
+
+    // A click on the place already chosen asks for nothing.
+    gameView.isLand = () => true;
+    const mine = { ...myPlayer, id: () => "me", isPlayer: () => true };
+    gameView.owner = () => mine;
+    gameView.playerByClientID.mockReturnValue(mine);
+    eventBus.emit(new MouseUpEvent(CLICK.x, CLICK.y));
+    expect(toasts).toHaveLength(2);
+  });
+
   it("lazily resolves myPlayer by clientID and emits an attack intent", async () => {
     const { eventBus, gameView } = makeRunner({
       hasOwner: true,

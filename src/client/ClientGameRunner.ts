@@ -1772,6 +1772,7 @@ export class ClientGameRunner {
       return;
     }
     if (this.gameView.inSpawnPhase()) {
+      this.refuseStart(tile);
       return;
     }
     if (this.myPlayer === null) {
@@ -1831,6 +1832,19 @@ export class ClientGameRunner {
       .catch((error) => {
         console.warn("Failed to check boat attack actions:", error);
       });
+  }
+
+  /** Choosing a start: why nobody settles at `tile`. */
+  private refuseStart(tile: TileRef): void {
+    const config = this.gameView.config();
+    if (!this.clientID || config.isReplay() || config.isRandomSpawn()) return;
+    if (!this.gameView.isLand(tile)) {
+      showRefusal({ key: "start_sea" });
+      return;
+    }
+    const owner = this.gameView.owner(tile);
+    const me = this.gameView.playerByClientID(this.clientID);
+    if (owner.isPlayer() && owner !== me) showRefusal({ key: "start_taken" });
   }
 
   private autoUpgradeEvent(event: AutoUpgradeEvent) {

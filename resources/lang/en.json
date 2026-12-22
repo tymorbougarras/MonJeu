@@ -4052,6 +4052,8 @@
     "ship_far": "Your ports don't reach this water: click on the open sea near one of them.",
     "ship_on_land": "Click on the sea to launch the ship.",
     "silo_reload": "The silo is reloading: ready in {seconds} s.",
+    "start_sea": "Nobody starts at sea: pick a free piece of land.",
+    "start_taken": "This land is taken: pick a free piece of land.",
     "strike_nobody": "Nobody lives here: aim at a country.",
     "strike_on_sea": "Aim at land.",
     "strike_protected": "This country can't be attacked yet.",
