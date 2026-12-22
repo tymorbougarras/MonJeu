@@ -4,7 +4,7 @@ import { GROUND_RULES, marchCost } from "@sovnation/engine-lib/game/Climate";
 import { nearestSharedBorderTile } from "@sovnation/engine-lib/game/Front";
 import type { Ground } from "@sovnation/engine-lib/game/Seasons";
 import { worldEventArmySpeed } from "@sovnation/engine-lib/game/WorldEvents";
-import { CellDistances, HeldCells } from "./ArmyCells";
+import { CellDistances, CellLandmasses, HeldCells } from "./ArmyCells";
 import { ArmyPull, type PullState } from "./ArmyPull";
 import { bridges } from "./Bridges";
 import type { Game, Player } from "./Game";
@@ -57,6 +57,15 @@ export interface Landmasses {
 export const CELL = 8;
 /** CELL as a power of two. */
 const CELL_BITS = 3;
+/** The arrays of GameMapImpl, and what their bits say. */
+interface MapArrays {
+  readonly terrain: Uint8Array;
+  readonly state: Uint16Array;
+}
+const LAND_BIT = 0x80;
+/** Land of the greatest magnitude. */
+const IMPASSABLE_BITS = 0x9f;
+const OWNER_BITS = 0xfff;
 /** Ticks between two steps of the field (movement, regrowth, losses). */
 export const FIELD_STEP = 5;
 /**
@@ -245,7 +254,7 @@ export class PlayerField {
   /** Those that are a border only across a river (BANK_BORDER_WEIGHT). */
   postureBank = new Set<number>();
   /** Not stored: the landmass of each cell, as of `landmassVersion`. */
-  landmasses: Map<number, number> | null = null;
+  landmasses: CellLandmasses | null = null;
   landmassVersion = -1;
   constructor(readonly smallID: number) {}
 
@@ -1188,7 +1197,7 @@ export class ArmyField {
   /** A front's cells split by landmass, its troops shared by their land. */
   private byLandmass(
     f: PlayerField,
-    comp: ReadonlyMap<number, number>,
+    comp: CellLandmasses,
     cells: number[],
     troops: number,
   ): { k: number; cells: number[]; troops: number }[] {
@@ -1216,7 +1225,7 @@ export class ArmyField {
    */
   private borderParts(
     border: number[],
-    comp: ReadonlyMap<number, number>,
+    comp: CellLandmasses,
     factor: ReadonlyMap<number, number>,
   ): Map<number, number[][]> {
     const out = new Map<number, number[][]>();
@@ -1344,39 +1353,13 @@ export class ArmyField {
    * The player's land cut into landmasses (cells joined to a neighbouring
    * cell of its land, as the mass walks): landmass id per cell.
    */
-  private components(f: PlayerField): ReadonlyMap<number, number> {
+  private components(f: PlayerField): CellLandmasses {
     // The same for as long as the player holds the same cells.
-    if (f.landmasses !== null && f.landmassVersion === f.cellVersion) {
-      return f.landmasses;
+    if (f.landmasses === null || f.landmassVersion !== f.cellVersion) {
+      f.landmasses = new CellLandmasses(f.held, this.cw);
+      f.landmassVersion = f.cellVersion;
     }
-    const comp = new Map<number, number>();
-    f.landmasses = comp;
-    f.landmassVersion = f.cellVersion;
-    const cells = [...f.land.keys()].sort((a, b) => a - b);
-    let next = 0;
-    const queue: number[] = [];
-    for (const c0 of cells) {
-      if (comp.has(c0)) continue;
-      const k = next++;
-      comp.set(c0, k);
-      queue.length = 0;
-      queue.push(c0);
-      for (let qi = 0; qi < queue.length; qi++) {
-        const c = queue[qi];
-        const cx = this.cellX(c);
-        const cy = this.cellY(c);
-        for (let i = 0; i < 8; i++) {
-          const x = cx + NX[i];
-          const y = cy + NY[i];
-          if (x < 0 || y < 0 || x >= this.cw || y >= this.ch) continue;
-          const n = y * this.cw + x;
-          if (comp.has(n) || !f.land.has(n)) continue;
-          comp.set(n, k);
-          queue.push(n);
-        }
-      }
-    }
-    return comp;
+    return f.landmasses;
   }
 
   /**
@@ -1672,9 +1655,15 @@ export class ArmyField {
   } {
     const me = p.smallID();
     const map = this.mg.map();
-    const facing = (this.facing ??= new Uint8Array(this.cw * this.ch));
+    // Direct access to the terrain and the owners, same precedent as
+    // ConnectedComponents: every tile of every border is looked at here, with
+    // its neighbours, and this was the dearest thing an army asked.
+    const { terrain, state } = map as unknown as MapArrays;
+    const width = map.width();
+    const lastRow = (map.height() - 1) * width;
+    const { cw } = this;
+    const facing = (this.facing ??= new Uint8Array(cw * this.ch));
     const cells: number[] = [];
-    const nb: TileRef[] = [0, 0, 0, 0];
     // A border faces few neighbours: each is looked up once.
     const friendly = new Map<number, boolean>();
     const isFriend = (o: number): boolean => {
@@ -1686,26 +1675,35 @@ export class ArmyField {
       }
       return friend;
     };
-    p.borderTiles().forEach((t) => {
-      const n = map.neighbors4(t, nb);
-      const c = this.cellOf(t);
+    for (const t of p.borderTiles().toArray()) {
+      const x = t % width;
+      const c = (((t - x) / width) >> CELL_BITS) * cw + (x >> CELL_BITS);
       const before = facing[c];
       let seen = before;
-      for (let i = 0; i < n; i++) {
-        const u = nb[i];
-        const o = map.ownerID(u);
+      for (let side = 0; side < 4; side++) {
+        let step = 0;
+        if (side === 0) {
+          if (t >= width) step = -width;
+        } else if (side === 1) {
+          if (t < lastRow) step = width;
+        } else if (side === 2) {
+          if (x !== 0) step = -1;
+        } else if (x !== width - 1) step = 1;
+        if (step === 0) continue;
+        const o = state[t + step] & OWNER_BITS;
         if (o === me) continue;
-        if (map.isWater(u)) {
+        const byte = terrain[t + step];
+        if ((byte & LAND_BIT) === 0) {
           seen |= Facing.Coast;
           // One tile of the cell facing another bank is enough.
           if ((seen & Facing.Bank) !== 0) continue;
-          const across = this.acrossWater(t, u, me);
+          const across = this.acrossWater(t, t + step, me);
           if (across === 0 || (across > 0 && !isFriend(across))) {
             seen |= Facing.Bank;
           }
           continue;
         }
-        if (map.isImpassable(u)) continue;
+        if ((byte & IMPASSABLE_BITS) === IMPASSABLE_BITS) continue;
         if (o === 0) seen |= Facing.Wild;
         else if (isFriend(o)) seen |= Facing.Ally;
         else seen |= Facing.Enemy;
@@ -1713,10 +1711,10 @@ export class ArmyField {
       // Over a bridge or the ice, there is another border.
       const over = map.frontsAcross(t);
       if (over.length > 0) seen |= this.facingAcross(over, me, isFriend);
-      if (seen === before) return;
+      if (seen === before) continue;
       if (before === 0) cells.push(c);
       facing[c] = seen;
-    });
+    }
     cells.sort((a, b) => a - b);
     const enemy: number[] = [];
     const wild: number[] = [];
@@ -1743,23 +1741,26 @@ export class ArmyField {
    */
   private acrossWater(t: TileRef, u: TileRef, me: number): number {
     const map = this.mg.map();
+    const { terrain, state } = map as unknown as MapArrays;
+    const width = map.width();
     const step = u - t;
+    const ux = u % width;
     // How far the map goes on that way.
-    const room =
-      step === 1
-        ? map.width() - 1 - map.x(u)
-        : step === -1
-          ? map.x(u)
-          : step > 0
-            ? map.height() - 1 - map.y(u)
-            : map.y(u);
+    let room: number;
+    if (step === 1) room = width - 1 - ux;
+    else if (step === -1) room = ux;
+    else {
+      const uy = (u - ux) / width;
+      room = step > 0 ? map.height() - 1 - uy : uy;
+    }
     const reach = Math.min(BANK_REACH, room);
     let r = u;
     for (let i = 0; i < reach; i++) {
       r += step;
-      if (map.isWater(r)) continue;
-      if (map.isImpassable(r)) return -1;
-      const o = map.ownerID(r);
+      const byte = terrain[r];
+      if ((byte & LAND_BIT) === 0) continue;
+      if ((byte & IMPASSABLE_BITS) === IMPASSABLE_BITS) return -1;
+      const o = state[r] & OWNER_BITS;
       return o === me ? -1 : o;
     }
     return -1;
@@ -1903,6 +1904,21 @@ export class ArmyField {
   }
 
   /**
+   * The players whose smallID falls in `phase` (mod FIELD_STEP). They are
+   * numbered from 1 in the order of allPlayers(): the others, hundreds in a
+   * long game and most of them dead, aren't even looked at.
+   */
+  private inPhase(phase: number): Player[] {
+    const all = this.mg.allPlayers();
+    const out: Player[] = [];
+    for (let id = phase === 0 ? FIELD_STEP : phase; id <= all.length;) {
+      out.push(all[id - 1]);
+      id += FIELD_STEP;
+    }
+    return out;
+  }
+
+  /**
    * Steps the players whose smallID falls in `phase` (mod FIELD_STEP). The
    * game steps one phase per tick, so each player still steps every
    * FIELD_STEP ticks and the work is spread over the ticks instead of
@@ -1911,8 +1927,7 @@ export class ArmyField {
   stepPhase(phase: number): void {
     this.ensureLand();
     if (phase === 0) this.stepCount++;
-    for (const p of this.mg.allPlayers()) {
-      if (p.smallID() % FIELD_STEP !== phase) continue;
+    for (const p of this.inPhase(phase)) {
       const f = this.players.get(p.smallID());
       if (!p.isAlive() || p.numTilesOwned() === 0) {
         if (f !== undefined && (f.rest.size > 0 || f.orders.length > 0)) {
@@ -2002,6 +2017,7 @@ export class ArmyField {
     const config = this.mg.config();
     const events = worldEvents(this.mg);
     const tick = this.mg.ticks();
+    const groundAt = config.groundOn(map, tick);
     const done: FieldOrder[] = [];
     for (const o of f.orders) {
       // G's troops walk every tick (ArmyPull).
@@ -2072,7 +2088,7 @@ export class ArmyField {
           continue;
         }
         const centre = this.cellCentre(n);
-        const ground = config.groundAt(map, centre, tick);
+        const ground = groundAt(centre);
         let speed = o.speed / fieldMarchCost(map, centre, ground);
         if (events.length > 0) {
           speed *= worldEventArmySpeed(map, events, centre, tick);
@@ -2439,12 +2455,11 @@ export class ArmyField {
    */
   delta(phase = -1, but: readonly number[] = []): FieldDelta {
     const out: FieldDelta = { owners: [], cells: [], values: [] };
-    for (const p of this.mg.allPlayers()) {
-      const id = p.smallID();
-      // Only the players stepped in `phase` (all of them without one),
-      // `but` those whose changes are sent every tick (G held).
-      if (phase >= 0 && id % FIELD_STEP !== phase) continue;
-      if (but.includes(id)) continue;
+    // Only the players stepped in `phase` (all of them without one),
+    // `but` those whose changes are sent every tick (G held).
+    const players = phase < 0 ? this.mg.allPlayers() : this.inPhase(phase);
+    for (const p of players) {
+      if (but.includes(p.smallID())) continue;
       this.deltaOf(p, out);
     }
     return out;

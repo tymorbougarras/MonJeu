@@ -1,5 +1,9 @@
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
-import { CellDistances, HeldCells } from "@sovnation/engine/game/ArmyCells";
+import {
+  CellDistances,
+  CellLandmasses,
+  HeldCells,
+} from "@sovnation/engine/game/ArmyCells";
 import { describe, expect, test } from "vitest";
 
 /** A small map of army cells, its edges included. */
@@ -104,6 +108,34 @@ describe("army cells", () => {
         dist.extend(held, gained);
         expectSame(dist, reference(land, reached));
       }
+    }
+  });
+
+  test("landmasses, numbered in the order of their first cell", () => {
+    const random = new PseudoRandom(13);
+    for (let round = 0; round < 30; round++) {
+      const held = new HeldCells();
+      const land = new Set<number>();
+      const count = random.nextInt(1, 500);
+      for (let i = 0; i < count; i++) {
+        const c = random.nextInt(0, ACROSS * DOWN);
+        held.add(c % ACROSS, Math.floor(c / ACROSS));
+        land.add(c);
+      }
+      const masses = new CellLandmasses(held, ACROSS);
+      const want = new Map<number, number>();
+      let next = 0;
+      for (const c of [...land].sort((a, b) => a - b)) {
+        if (want.has(c)) continue;
+        for (const joined of reference(land, [c]).keys())
+          want.set(joined, next);
+        next++;
+      }
+      const wrong: number[] = [];
+      for (let c = 0; c < ACROSS * DOWN; c++) {
+        if (masses.get(c) !== want.get(c)) wrong.push(c);
+      }
+      expect(wrong).toEqual([]);
     }
   });
 

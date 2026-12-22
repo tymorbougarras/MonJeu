@@ -90,6 +90,65 @@ function growQueue(needed: number): void {
   queue = new Int32Array(Math.max(needed, queue.length * 2));
 }
 
+/** From a cell of a grid `w` wide to the 8 around it. */
+function aroundCell(w: number): number[] {
+  return [-w - 1, -w, -w + 1, -1, 1, w - 1, w, w + 1];
+}
+
+/**
+ * The landmasses of a player, cells joined to a neighbouring cell of its land
+ * (8 ways): which one each cell belongs to, numbered from 0 in the order of
+ * their first cell, row by row.
+ */
+export class CellLandmasses {
+  private readonly x0: number;
+  private readonly y0: number;
+  private readonly w: number;
+  private readonly h: number;
+  /** The number of each cell's landmass plus one; 0 where it holds none. */
+  private readonly numbers: Uint16Array;
+
+  /** @param across how many cells wide the map is */
+  constructor(
+    land: HeldCells,
+    private readonly across: number,
+  ) {
+    const { held, w } = land;
+    this.x0 = land.x0;
+    this.y0 = land.y0;
+    this.w = w;
+    this.h = land.h;
+    const numbers = (this.numbers = new Uint16Array(held.length));
+    growQueue(held.length);
+    const q = queue;
+    const around = aroundCell(w);
+    let number = 0;
+    for (let start = 0; start < held.length; start++) {
+      if (held[start] === 0 || numbers[start] !== 0) continue;
+      numbers[start] = ++number;
+      q[0] = start;
+      let n = 1;
+      for (let k = 0; k < n; k++) {
+        for (let side = 0; side < 8; side++) {
+          const j = q[k] + around[side];
+          if (held[j] === 0 || numbers[j] !== 0) continue;
+          numbers[j] = number;
+          q[n++] = j;
+        }
+      }
+    }
+  }
+
+  /** The number of the landmass of `cell`, undefined where it holds none. */
+  get(cell: number): number | undefined {
+    const gx = (cell % this.across) - this.x0;
+    const gy = Math.floor(cell / this.across) - this.y0;
+    if (gx < 0 || gy < 0 || gx >= this.w || gy >= this.h) return undefined;
+    const number = this.numbers[gy * this.w + gx];
+    return number === 0 ? undefined : number - 1;
+  }
+}
+
 /**
  * How many steps each cell of a player lies from a set of goals, walking
  * from cell to neighbouring cell (8 ways) over the player's own.
@@ -146,15 +205,15 @@ export class CellDistances {
       steps[i] = 1;
       q[n++] = i;
     }
+    const around = aroundCell(w);
     for (let k = 0; k < n; k++) {
       const i = q[k];
       const d = steps[i] + 1;
-      for (let row = i - w; row <= i + w; row += w) {
-        for (let j = row - 1; j <= row + 1; j++) {
-          if (held[j] === 0 || steps[j] !== 0) continue;
-          steps[j] = d;
-          q[n++] = j;
-        }
+      for (let side = 0; side < 8; side++) {
+        const j = i + around[side];
+        if (held[j] === 0 || steps[j] !== 0) continue;
+        steps[j] = d;
+        q[n++] = j;
       }
     }
     return out;
