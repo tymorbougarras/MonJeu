@@ -151,6 +151,7 @@ export class SubmarineExecution implements Execution {
     const firedRecently =
       (lastLaunch !== undefined &&
         ticks - lastLaunch < SUBMARINE_REVEAL_TICKS) ||
+      ticks - sub.empFiredAt() < SUBMARINE_REVEAL_TICKS ||
       ticks < this.revealedUntil;
     if (firedRecently) {
       sub.setTargetable(true);

@@ -230,6 +230,8 @@ describe.each(VARIANTS)("full game snapshots: %s", (_, overrides) => {
         "Landing",
         "AirAssault",
         "Saturation",
+        // EmpMissile.test.ts covers them.
+        "EmpMissile",
         // Answers to peace act in init; BasicExecutions.test.ts covers them.
         "PeaceOffer",
         "PeaceReply",

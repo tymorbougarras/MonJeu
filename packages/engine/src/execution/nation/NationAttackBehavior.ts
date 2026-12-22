@@ -134,6 +134,8 @@ export class NationAttackBehavior extends AiAttackBehavior {
   private followedLandings: Attack[] = [];
   // Only set during a maybeAttack call: our land neighbors
   private landNeighbors: Set<Player> | null = null;
+  /** During a decision: the neighbours a peace holds it back from for now. */
+  private heldBack: Player[] = [];
   // Only set during a maybeAttack call: our shared borders, by neighbor
   private borders: Map<Player, Contact> | null = null;
   // The land a war we are starting expects to take (for NationStance's lessons)
@@ -173,6 +175,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     this.warshipBehavior = warshipBehavior;
     // Only set during a maybeAttack call, so always null between ticks.
     this.landNeighbors = null;
+    this.heldBack = [];
     this.borders = null;
     this.plannedTiles = 0;
     this.botAttackTroopsSent = s.botAttackTroopsSent;
@@ -188,6 +191,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       landFront = this.hasLandFront();
     } finally {
       this.landNeighbors = null;
+      this.heldBack = [];
       this.borders = null;
       this.boatRoutes = null;
     }
@@ -253,6 +257,9 @@ export class NationAttackBehavior extends AiAttackBehavior {
     const borderingEnemies = borderingPlayers.filter(
       (o) => this.player?.isPeacefulWith(o) === false,
     );
+    this.heldBack = borderingPlayers.filter(
+      (o) => this.player.isPeacefulWith(o) && !this.player.isFriendly(o),
+    );
 
     // Attack TerraNullius but not nuked territory (direct border or across a river)
     const hasNonNukedTerraNullius =
@@ -263,7 +270,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     }
 
     const holdBoats = this.holdsBoatsUnderAttack();
-    if (borderingEnemies.length === 0) {
+    if (borderingEnemies.length + this.heldBack.length === 0) {
       if (!holdBoats && this.random.chance(5)) {
         this.attackWithRandomBoat();
       }
@@ -516,7 +523,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     if (
       difficulty !== Difficulty.Easy &&
       !this.stance.tired() &&
-      !borderingEnemies.some(
+      ![...borderingEnemies, ...this.heldBack].some(
         (e) => e.type() !== PlayerType.Bot && this.bordersByLand(e),
       )
     ) {
@@ -540,7 +547,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     const traits = stance.traits();
     const dials = stance.dials();
 
-    let candidates = borderingEnemies.filter(
+    let candidates = [...borderingEnemies, ...this.heldBack].filter(
       (e) => e.type() !== PlayerType.Bot,
     );
     const landFront = candidates.some((e) => this.bordersByLand(e));
@@ -605,6 +612,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
           ((1 + 0.25 * grudge + 0.25 * fear) * (1 + hunt) * boldness);
       if (
         target.type() === PlayerType.Human &&
+        !this.heldBack.includes(target) &&
         score > eyedScore &&
         score >= appetite / 2
       ) {
@@ -623,7 +631,15 @@ export class NationAttackBehavior extends AiAttackBehavior {
     stance.eye(eyed);
 
     scored.sort((a, b) => b.score - a.score);
+    let waits = false;
     for (const { target, troops, tiles } of scored.slice(0, 3)) {
+      // The war it would rather have is on hold: it waits, and does not take
+      // it out on a person instead, who would pay for everyone's peaces.
+      if (this.heldBack.includes(target)) {
+        waits = true;
+        continue;
+      }
+      if (waits && target.type() === PlayerType.Human) continue;
       if (
         difficulty !== Difficulty.Easy &&
         !this.bordersByLand(target) &&
@@ -1200,7 +1216,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
 
   private hasLandFront(): boolean {
     for (const neighbor of this.landNeighbors ?? []) {
-      if (!this.player.isPeacefulWith(neighbor)) return true;
+      if (!this.player.isFriendly(neighbor)) return true;
     }
     return false;
   }
@@ -1567,6 +1583,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
   // rapport de force: keeps home what the biggest threat on our other borders
   // holds there (plus a little of the others'), scaled by the difficulty's
   // and temperament's caution; more if that neighbour is the feared conqueror.
+  // One at peace counts too: its army is still there when the peace ends.
   private neighborTroopCap(ignore?: Player): number {
     if (this.game.config().gameConfig().gameMode === GameMode.Team)
       return Infinity;
@@ -1577,7 +1594,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       if (
         !n.isPlayer() ||
         n === ignore ||
-        this.player.isPeacefulWith(n) ||
+        this.player.isFriendly(n) ||
         n.type() === PlayerType.Bot
       ) {
         continue;

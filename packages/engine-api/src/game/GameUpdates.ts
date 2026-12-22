@@ -244,8 +244,11 @@ export interface UnitUpdate {
   targetTile?: TileRef; // Only for nukes
   health?: number;
   underConstruction?: boolean;
-  /** SovNation: a captured structure converting to its new owner (ticks). */
-  conversion?: { start: number; end: number };
+  /**
+   * SovNation: a structure out of service for a while (ticks): captured and
+   * converting to its new owner, struck, or switched off by an EMP missile.
+   */
+  conversion?: { start: number; end: number; emp?: boolean };
   missileTimerQueue: number[];
   level: number;
   hasTrainStation: boolean;
