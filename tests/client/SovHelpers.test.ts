@@ -20,6 +20,7 @@ import {
   nationOfFlag,
   playerNameOfNation,
 } from "../../src/client/sovnation/NationNames";
+import { COUNTRIES } from "../../src/client/sovnation/SovCountryPicker";
 import type { GameView, PlayerView } from "../../src/client/view";
 
 /** SovNation's small client rules, away from the elements that use them. */
@@ -47,6 +48,12 @@ describe("A player goes by the country they play as", () => {
   it("finds the country itself, not a region with the same flag", () => {
     expect(nationOfFlag("us")?.name).toBe("United States");
     expect(nationOfFlag("zz")).toBeNull();
+  });
+
+  it("offers each country once", () => {
+    const codes = COUNTRIES.map((c) => c.code);
+    expect(new Set(codes).size).toBe(codes.length);
+    expect(COUNTRIES.find((c) => c.code === "us")?.name).toBe("United States");
   });
 
   it("only a name nobody typed is replaced", () => {

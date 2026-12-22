@@ -65,3 +65,27 @@ test("a freshly built structure does not convert", () => {
   const city = a.buildUnit(UnitType.City, game.ref(12, 12), {});
   expect(city.isConverting()).toBe(false);
 });
+
+test("a captured structure stopped by a hit much later is no capture again", () => {
+  const city = a.buildUnit(UnitType.City, game.ref(15, 15), {});
+  b.conquer(game.ref(15, 15));
+  executeTicks(game, captureConversionTicks(city.level()) + 2);
+  expect(city.toUpdate().lastOwnerID).toBe(a.smallID());
+  city.knockOut(300);
+  // Drawn in its owner's colours, as any building out of service.
+  expect(city.toUpdate().lastOwnerID).toBeUndefined();
+  a.conquer(game.ref(15, 15));
+  executeTicks(game, 1);
+  // Its first owner takes it back as anyone would.
+  expect(city.owner()).toBe(a);
+  expect(city.isConverting()).toBe(true);
+  expect(city.toUpdate().lastOwnerID).toBe(b.smallID());
+});
+
+test("a hit during the conversion doesn't hide the capture", () => {
+  const city = a.buildUnit(UnitType.City, game.ref(15, 15), {});
+  b.conquer(game.ref(15, 15));
+  executeTicks(game, 2);
+  city.knockOut(10_000);
+  expect(city.toUpdate().lastOwnerID).toBe(a.smallID());
+});
