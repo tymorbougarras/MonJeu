@@ -92,44 +92,56 @@ describe("ArmyTintState", () => {
       expect(s.takeDirty()).toBeNull();
     });
 
-    test("companies walk where the troops do, and leave once nobody does", () => {
+    test("soldiers gather while G holds them, and leave once it is over", () => {
       const s = new ArmyTintState(64, 64, 8);
       s.setFocus(3, false, 0);
-      s.onTick(5, 500);
-      pull(s, 5, [], [], [9, 300, 0, 64]);
+      s.gather({
+        x: 40,
+        y: 40,
+        over: null,
+        share: 0.5,
+        land: 4000,
+        called: [9, 100],
+        mine: () => true,
+      });
       expect(s.marching()).toBe(true);
-      s.walk(500, 4, 1);
-      for (let t = 6; t < 12; t++) {
+      for (let t = 5; t < 12; t++) {
         s.onTick(t, t * 100);
         pull(s, t, [], [], [9, 300, 0, 64]);
-        s.walk(t * 100, 4, 1);
+        s.walk(t * 100, 4);
       }
       expect(s.march.count).toBeGreaterThan(0);
+      s.gather(null);
       for (let t = 12; t < 60; t++) {
         s.onTick(t, t * 100);
-        s.walk(t * 100, 4, 1);
+        s.walk(t * 100, 4);
       }
       expect(s.march.count).toBe(0);
       expect(s.marching()).toBe(false);
     });
 
-    test("the pool opens under the cursor, follows it, and closes", () => {
+    test("where they leave, only those who stay darken the ground", () => {
       const s = new ArmyTintState(64, 64, 8);
-      s.setPool(20, 20, 10);
-      expect(s.marching()).toBe(true);
-      s.pool(1000);
-      let [x, y, r, strength] = s.pool(1100);
-      expect([x, y]).toEqual([20, 20]);
-      expect(r).toBeGreaterThan(5);
-      expect(strength).toBeGreaterThan(0.5);
-      s.setPool(40, 20, 12);
-      [x, y, r] = s.pool(1150);
-      expect(x).toBeGreaterThan(20);
-      expect(x).toBeLessThan(40);
-      s.setPool(0, 0, 0);
-      for (let t = 1200; t < 2200; t += 50) [x, y, r, strength] = s.pool(t);
-      expect(strength).toBe(0);
-      expect(s.marching()).toBe(false);
+      s.setFocus(3, false, 0);
+      s.onTick(10, 1000);
+      s.applyStep(10, 5, [3, 3], [9, 10], [200, 90]);
+      const told = (t: number, left: number[], cells = [], values = []) => {
+        s.onTick(t, t * 100);
+        s.applyPull(t, 3, cells, values, [], false, t * 100, left);
+      };
+      told(15, [9, 40]);
+      told(16, [9, 40]);
+      expect(s.darkness(9, 3, 1)).toBe(40);
+      expect(s.darkness(10, 3, 1)).toBe(90);
+      // G's troops are let go there: their shade comes back little by little.
+      told(17, [10, 90]);
+      expect(s.darkness(9, 3, 1)).toBe(40);
+      s.applyStep(20, 5, [3], [9], [180]);
+      const half = s.darkness(9, 3, 1);
+      expect(half).toBeGreaterThan(50);
+      expect(half).toBeLessThan(100);
+      for (let t = 25; t < 70; t += 5) s.applyStep(t, 5, [], [], []);
+      expect(s.darkness(9, 3, 1)).toBe(180);
     });
 
     test("a landing raises one ring of dust, that fades", () => {

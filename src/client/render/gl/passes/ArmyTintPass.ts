@@ -8,7 +8,6 @@
 import { renderDpr, renderScale } from "../utils/Dpr";
 import { createProgram, createTexture2D, shaderSrc } from "../utils/GlUtils";
 import { TILE_DEFINES } from "../utils/TileCodec";
-import { FILES, PITCH, RANKS, SOLDIERS } from "./ArmyMarch";
 import { ARMY_TINT_MAX, ArmyTintState, IMPACT_MAX, Rect } from "./ArmyTint";
 
 import marchFragSrc from "../shaders/army-tint/army-march.frag.glsl?raw";
@@ -24,6 +23,12 @@ const RING_PX = 36;
 function wholeOf(s: ArmyTintState): Rect {
   return { x0: 0, y0: 0, x1: s.cw - 1, y1: s.ch - 1 };
 }
+
+/** How much more colour than its country a soldier has, and how deep. */
+const SOLDIER_RICH = 1.25;
+const SOLDIER_DEEP = 0.4;
+/** How light a country is at least for darker soldiers to be seen on it. */
+const SOLDIER_NIGHT = 0.22;
 
 export class ArmyTintPass {
   private program: WebGLProgram;
@@ -43,23 +48,23 @@ export class ArmyTintPass {
   private uFocus: WebGLUniformLocation | null;
   private uMineAlpha: WebGLUniformLocation | null;
   private uBlock: WebGLUniformLocation | null;
-  private uPool: WebGLUniformLocation | null;
   private uRings: WebGLUniformLocation | null;
   private uRingCount: WebGLUniformLocation | null;
-  /** The companies of soldiers on the march (ArmyMarch), over the tint. */
+  /** The soldiers of a G (ArmyMarch), over the tint. */
   private march: WebGLProgram;
   private marchVao: WebGLVertexArrayObject;
   private marchBuf: WebGLBuffer;
   private mCamera: WebGLUniformLocation | null;
   private mMan: WebGLUniformLocation | null;
-  private mManPx: WebGLUniformLocation | null;
   private mMine: WebGLUniformLocation | null;
   private mTiles: WebGLUniformLocation | null;
+  private mPalette: WebGLUniformLocation | null;
   private readonly ringData = new Float32Array(IMPACT_MAX * 4);
 
   constructor(
     private gl: WebGL2RenderingContext,
     private tileTex: WebGLTexture,
+    private paletteTex: WebGLTexture,
     private mapW: number,
     private mapH: number,
   ) {
@@ -79,7 +84,6 @@ export class ArmyTintPass {
     this.uAlpha = gl.getUniformLocation(this.program, "uAlpha");
     this.uCell = gl.getUniformLocation(this.program, "uCell");
     this.uMax = gl.getUniformLocation(this.program, "uMax");
-    this.uPool = gl.getUniformLocation(this.program, "uPool");
     this.uMine = gl.getUniformLocation(this.program, "uMine");
     this.uFocus = gl.getUniformLocation(this.program, "uFocus");
     this.uMineAlpha = gl.getUniformLocation(this.program, "uMineAlpha");
@@ -100,27 +104,31 @@ export class ArmyTintPass {
 
     this.march = createProgram(
       gl,
-      shaderSrc(marchVertSrc, { FILES, RANKS, PITCH }),
-      shaderSrc(marchFragSrc, { OWNER_MASK: TILE_DEFINES.OWNER_MASK }),
+      marchVertSrc,
+      shaderSrc(marchFragSrc, {
+        OWNER_MASK: TILE_DEFINES.OWNER_MASK,
+        RICH: SOLDIER_RICH,
+        DEEP: SOLDIER_DEEP,
+        NIGHT: SOLDIER_NIGHT,
+      }),
       "ArmyMarch",
     );
     this.mCamera = gl.getUniformLocation(this.march, "uCamera");
     this.mMan = gl.getUniformLocation(this.march, "uMan");
-    this.mManPx = gl.getUniformLocation(this.march, "uManPx");
     this.mMine = gl.getUniformLocation(this.march, "uMine");
     this.mTiles = gl.getUniformLocation(this.march, "uTiles");
+    this.mPalette = gl.getUniformLocation(this.march, "uPalette");
     this.marchVao = gl.createVertexArray()!;
     gl.bindVertexArray(this.marchVao);
     this.marchBuf = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.marchBuf);
-    for (const [at, size, from] of [
-      [0, 4, 0],
-      [1, 2, 16],
-    ]) {
-      gl.enableVertexAttribArray(at);
-      gl.vertexAttribPointer(at, size, gl.FLOAT, false, 24, from);
-      gl.vertexAttribDivisor(at, 1);
-    }
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 20, 0);
+    gl.vertexAttribDivisor(0, 1);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 20, 16);
+    gl.vertexAttribDivisor(1, 1);
+
     gl.bindVertexArray(null);
   }
 
@@ -201,8 +209,8 @@ export class ArmyTintPass {
     gl.uniform1f(this.uFocus, s.focus(nowMs));
     gl.uniform1f(this.uMineAlpha, s.mineAlpha(nowMs));
     const marching = s.marching();
-    if (marching) s.walk(nowMs, zoom, renderDpr() / renderScale());
-    gl.uniform4fv(this.uPool, s.pool(nowMs));
+    const css = (zoom * renderScale()) / renderDpr();
+    if (marching) s.walk(nowMs, css);
     gl.uniform1f(
       this.uBlock,
       Math.max(1, Math.ceil(BLOCK_PX / Math.max(0.01, zoom))),
@@ -225,29 +233,32 @@ export class ArmyTintPass {
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
     gl.activeTexture(gl.TEXTURE0);
-    if (marching) this.drawMarch(cameraMatrix, zoom);
+    if (marching) this.drawMarch(cameraMatrix);
     gl.bindVertexArray(null);
   }
 
-  private drawMarch(cameraMatrix: Float32Array, zoom: number): void {
+  private drawMarch(cameraMatrix: Float32Array): void {
     const { march, mine } = this.state!;
-    if (march.count === 0) return;
+    if (march.seen === 0) return;
     const gl = this.gl;
     gl.useProgram(this.march);
     gl.uniformMatrix3fv(this.mCamera, false, cameraMatrix);
     gl.uniform1f(this.mMan, march.man);
-    gl.uniform1f(this.mManPx, march.man * zoom);
     gl.uniform1ui(this.mMine, mine);
     gl.uniform1i(this.mTiles, 0);
+    gl.uniform1i(this.mPalette, 1);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.paletteTex);
+    gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tileTex);
     gl.bindVertexArray(this.marchVao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.marchBuf);
     gl.bufferData(
       gl.ARRAY_BUFFER,
-      march.data.subarray(0, march.count * 6),
+      march.data.subarray(0, march.seen * 5),
       gl.STREAM_DRAW,
     );
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6 * SOLDIERS, march.count);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 18, march.seen);
   }
 
   dispose(): void {

@@ -2,14 +2,17 @@
 precision highp float;
 precision highp usampler2D;
 
-// A soldier: the country's colour, much darker, with a lighter head when he
-// is big enough on screen to have one. Only ever on my own land.
+// A soldier wears its country's own colour, much deeper: never black, and
+// the same over the army at rest or over somebody else's land. Its dust is
+// that colour too, thinner. Only on my own land, but for those striking over
+// the border.
 uniform usampler2D uTiles; // R16UI, owner in the low bits
+uniform sampler2D uPalette; // RGBA32F, each country's colours
 uniform uint uMine;
-uniform float uManPx; // his side, in screen px
 
-in vec2 vTile;
-in vec2 vIn;
+flat in vec2 vTile;
+flat in float vShade;
+flat in float vDust;
 out vec4 fragColor;
 
 const uint OWNER = uint(OWNER_MASK);
@@ -18,10 +21,16 @@ void main() {
   ivec2 t = ivec2(floor(vTile));
   ivec2 size = textureSize(uTiles, 0);
   if (t.x < 0 || t.y < 0 || t.x >= size.x || t.y >= size.y) discard;
-  if ((texelFetch(uTiles, t, 0).r & OWNER) != uMine) discard;
-  if (uManPx >= 4.0 && vIn.y < 0.34) {
-    fragColor = vec4(1.0, 0.95, 0.85, 0.42);
-    return;
-  }
-  fragColor = vec4(0.0, 0.0, 0.0, 0.62);
+  uint owner = texelFetch(uTiles, t, 0).r & OWNER;
+  if (owner != uMine && (vShade > 0.0 || owner == 0u)) discard;
+  vec3 c = texelFetch(uPalette, ivec2(int(uMine), 0), 0).rgb;
+  // Darker alone would look grey: a richer colour stays the country's.
+  float light = dot(c, vec3(0.299, 0.587, 0.114));
+  c = max(vec3(0.0), mix(vec3(light), c, RICH));
+  // On a dark country they would go unseen: there they are the lighter ones.
+  bool night = light < NIGHT;
+  vec3 man = night ? c * 1.7 + 0.1 : c * DEEP;
+  fragColor = vDust > 0.0
+    ? vec4(mix(man, c, 0.3), 0.5 * vDust)
+    : vec4(man * abs(vShade), 0.92);
 }

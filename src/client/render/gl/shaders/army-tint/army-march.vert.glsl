@@ -1,17 +1,17 @@
 #version 300 es
 precision highp float;
 
-// SovNation key G: one company of soldiers (ArmyMarch.ts) an instance, six
-// vertices a man. Each man stands on a grid of his own size, so he stays a
-// clean square whichever way the company walks.
-layout(location = 0) in vec4 aPlace; // x, y, facing x, facing y
-layout(location = 1) in vec2 aStep; // men there (0..1), tiles walked
+// SovNation key G: a soldier (ArmyMarch.ts) an instance, a square on the
+// map's own grid of pixels, with the dust it raises: two more behind it.
+layout(location = 0) in vec4 aSoldier; // x, y (tiles), way (pixels a tick)
+layout(location = 1) in float aShade; // under 0: strikes over the border
 
 uniform mat3 uCamera;
-uniform float uMan; // side of a man, in tiles
+uniform float uMan; // side of a soldier, in tiles
 
-out vec2 vTile;
-out vec2 vIn;
+flat out vec2 vTile;
+flat out float vShade;
+flat out float vDust;
 
 const vec2 CORNER[6] = vec2[6](
   vec2(0.0, 0.0), vec2(1.0, 0.0), vec2(0.0, 1.0),
@@ -19,26 +19,18 @@ const vec2 CORNER[6] = vec2[6](
 );
 
 void main() {
-  int man = gl_VertexID / 6;
+  // The dust first, the soldiers over it.
+  int behind = 2 - gl_VertexID / 6;
+  float pace = length(aSoldier.zw);
+  vec2 way = pace > 0.0 ? aSoldier.zw / pace : vec2(0.0);
+  vec2 at = aSoldier.xy / uMan - way * float(behind) * 1.3;
+  at = floor(at) * uMan;
+  vTile = at + 0.5 * uMan;
+  vShade = aShade;
+  vDust = behind == 0 ? 0.0 : clamp(pace * 1.5, 0.0, 1.0) / float(behind);
   vec2 corner = CORNER[gl_VertexID % 6];
-  int file = man % FILES;
-  int rank = man / FILES;
-  if (float(man) >= aStep.x * float(FILES * RANKS) - 0.01) {
-    gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
-    return;
-  }
-  vec2 ahead = aPlace.zw;
-  vec2 side = vec2(-ahead.y, ahead.x);
-  // In step: the two files put a foot forward in turn.
-  float beat = floor(aStep.y / (uMan * 2.0)) + float(file);
-  float foot = mod(beat, 2.0) * 0.5;
-  vec2 at =
-    aPlace.xy +
-    side * (float(file) - 0.5 * float(FILES - 1)) * float(PITCH) * uMan +
-    ahead * (0.5 * float(RANKS - 1) - float(rank) + foot * 0.5) * float(PITCH) * uMan;
-  vec2 snapped = (floor(at / uMan) + corner) * uMan;
-  vTile = (floor(at / uMan) + 0.5) * uMan;
-  vIn = corner;
-  vec3 clip = uCamera * vec3(snapped, 1.0);
+  // None where it stands.
+  if (behind > 0 && vDust < 0.1) corner = vec2(0.0);
+  vec3 clip = uCamera * vec3(at + corner * uMan, 1.0);
   gl_Position = vec4(clip.xy, 0.0, 1.0);
 }

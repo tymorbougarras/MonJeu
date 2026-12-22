@@ -1,42 +1,52 @@
 /**
- * ArmyMarch — SovNation key G, client side: the companies of soldiers seen
- * walking to the cursor, forming up in ranks around it, and leaving together
- * for the spot G is let go over. The engine only knows how many troops stand
- * in each cell (ArmyField); these few files of men walk where it says they
- * walk, at the pace it says, so that a mass on the move reads as an army.
+ * ArmyMarch — SovNation key G, client side: the army on the move, as a crowd.
+ * The engine only knows how many troops stand in each cell (ArmyField); here
+ * they are seen: dark pixels, one a soldier, that leave their place, fall in
+ * behind each other into columns, and pack together at the cursor, so that
+ * the crowd there grows with every one that arrives. They leave where the
+ * engine calls troops, walk its ways at its pace, and there are always as
+ * many as the share of the army on the move calls for.
  *
  * Everything is in tiles and in game ticks: a paused game stands still.
  */
 
-/** Files and ranks of a company. */
-export const FILES = 2;
-export const RANKS = 4;
-export const SOLDIERS = FILES * RANKS;
-
-/** A soldier is this wide (tiles), and never under MAN_PX (CSS px). */
-const MAN_TILES = 0.5;
-const MAN_PX = 3;
-/** From one soldier to the next, in soldiers. */
-export const PITCH = 2;
-/** From one company in the ranks to the next, in soldiers. */
-const SLOT_X = FILES * PITCH + 2;
-const SLOT_Y = RANKS * PITCH + 2;
-
-/** Most companies walking, and standing in ranks, at once. */
-const MARCH_MAX = 220;
-const RANKS_MAX = 64;
-/** Screen (CSS px²) of land with troops on the move for each company on it. */
-const PX_PER_COMPANY = 550;
-/** Ticks a company takes to fall in, one man after the other, and out. */
-const FALL_IN = 4;
-const FALL_OUT = 9;
-/** Ticks without a way to go before it falls out, G held or let go. */
-const WAIT_HELD = 300;
-const WAIT_LOOSE = 12;
-/** Tiles a tick they walk to their place in the ranks, at least. */
-const DRESS_PACE = 0.9;
-/** How much of their overlap two companies give up each tick. */
-const ELBOW = 0.4;
+/** Side of a soldier: whole tiles, like the map's, never under this (CSS px). */
+const MAN_PX = 1.9;
+/** Soldiers for each pixel of my land when the whole army moves, and at most. */
+const CROWD = 0.16;
+export const CROWD_MAX = 2000;
+const CROWD_MIN = 80;
+const FEW = 0.75;
+/**
+ * Tiles a tick, per square root of the cells left to walk: the engine's own
+ * law (ArmyPull's paces), where it doesn't tell.
+ */
+const PACE = 1.4;
+const PACE_MIN = 0.45;
+/** Tiles a tick once the attack is launched: they run at the front. */
+const CHARGE_PACE = 2;
+/** Ticks they press on it, some less, before the army there takes over. */
+const CHARGE = 20;
+const CHARGE_MORE = 50;
+/** On my own land they melt into the army sooner. */
+const REST = 0.5;
+/** How often the first ones strike over the border, and how far (pixels). */
+const STRIKE = 0.35;
+const STRIKE_FAR = 2;
+/** Places nobody takes in a packed crowd: it is made of people. */
+const GAPS = 0.2;
+/** Among how many free places an arriving soldier picks the nearest. */
+const CHOICE = 28;
+/** Columns: how far ahead (pixels) and how wide (rad) one looks for tracks. */
+const LOOK = 5;
+const LOOK_WIDE = 0.6;
+/** How far (rad) it leaves its way for them, and how long (ticks) they last. */
+const FOLLOW = 0.75;
+const TRACK_LIFE = 16;
+/** How long (ticks) the way of the last troops through a cell is good. */
+const WAY_LIFE = 40;
+/** Side of the grid of tracks, in pixels: it wraps around. */
+const TRACKS = 256;
 
 /** Troops on the move in a cell: heading (unit), tiles a tick, strength. */
 export interface March {
@@ -46,55 +56,88 @@ export interface March {
   s: number;
 }
 
-/** Where the companies form up, in tiles, and how full it gets. */
-export interface Ranks {
+/** What G does with the troops: all in tiles. */
+export interface Gathering {
+  /** Where they gather: under the cursor, or at the front or coast nearest. */
   x: number;
   y: number;
-  /** The share (0..1) of the army G holds; 0: they form up nowhere. */
+  /** The spot they would attack from there. */
+  over: { x: number; y: number } | null;
+  /** The share (0..1) of the army on the move. */
   share: number;
-  /** Whether a company may stand there: my own land. */
+  /** How much land I have. */
+  land: number;
+  /** Troops that just left their place: [cell, troops] each. */
+  called: readonly number[];
+  /** Whether that spot is on my land. */
   mine(x: number, y: number): boolean;
 }
 
-interface Company {
+interface Soldier {
   x: number;
   y: number;
-  /** Which way it faces. */
   hx: number;
   hy: number;
-  /** How many of its men are there (0..1), and whether they fall out. */
-  men: number;
-  out: boolean;
-  /** Its place in the ranks, -1 on the road. */
+  /** Its place in the crowd, -1 on the road. */
   slot: number;
-  /** Ticks it has had nowhere to go. */
-  idle: number;
-  /** Tiles walked: the step. */
-  walked: number;
-  /** Tiles a tick it walked on its last road. */
+  /** The side (1, -1) it passes a gulf on. */
+  side: number;
+  /** Tiles a tick now, and how it differs from the others. */
   pace: number;
-  /** Someone stands right ahead: it waits behind. */
-  waits: boolean;
-  /** A little faster or slower than the others. */
   gait: number;
+  /** A little lighter or darker than the others: a crowd, not a blot. */
+  tone: number;
+  /** How far (pixels) it strikes over the border now. */
+  strike: number;
+  /** Ticks since it was let loose, and after how many it is gone. */
+  loose: number;
+  gone: number;
 }
 
-/** Places in the ranks, from the middle out, in soldiers. */
+/** Scatters 0..1 over a grid. */
+function hash(x: number, y: number): number {
+  let h = Math.imul(x, 374761393) + Math.imul(y, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/**
+ * Places in the crowd, in soldiers, from the middle out: packed there, and
+ * looser and looser towards a ragged edge.
+ */
 const SLOTS: readonly (readonly [number, number])[] = (() => {
-  const out: [number, number][] = [];
-  for (let j = -9; j <= 9; j++) {
-    for (let i = -14; i <= 14; i++) out.push([i * SLOT_X, j * SLOT_Y]);
+  const out: [number, number, number][] = [];
+  const half = Math.ceil(Math.sqrt(CROWD_MAX * 4)) >> 1;
+  for (let j = -half; j <= half; j++) {
+    for (let i = -half; i <= half; i++) {
+      const far = Math.hypot(i, j);
+      if (far > half || hash(i + 97, j + 31) < GAPS) continue;
+      out.push([i, j, far * (0.75 + 0.65 * hash(i, j))]);
+    }
   }
-  const far = ([x, y]: [number, number]) => x * x + y * y;
-  return out.sort((a, b) => far(a) - far(b) || a[1] - b[1] || a[0] - b[0]);
+  return out.sort((a, b) => a[2] - b[2]).map(([i, j]) => [i, j]);
 })();
 
 export class ArmyMarch {
-  private companies: Company[] = [];
-  private owed = 0;
-  private side = MAN_TILES;
-  /** x, y, facing x, facing y, men, tiles walked: per company. */
-  readonly data = new Float32Array((MARCH_MAX + RANKS_MAX) * 6);
+  private crowd: Soldier[] = [];
+  /** How many are on each pixel. */
+  private on = new Map<number, number>();
+  private block = 1;
+  private free = new Set<number>();
+  /** Where they rush once let loose: a heading. */
+  private charge: { x: number; y: number } | null = null;
+  /** How far out the crowd goes (tiles). */
+  private reach = 0;
+  /** The last way known through each cell, for those behind the others. */
+  private ways = new Map<number, { x: number; y: number; at: number }>();
+  private mine: Gathering["mine"] = () => true;
+  /** Tracks left on the ground, and when: they fade. */
+  private tracks = new Float32Array(TRACKS * TRACKS);
+  private trackAt = new Float32Array(TRACKS * TRACKS);
+  private now = 0;
+  /** x, y, heading x, y (as long as it walks fast), shade: per soldier. */
+  readonly data = new Float32Array(CROWD_MAX * 5);
+  private drawn = 0;
 
   constructor(
     private readonly cw: number,
@@ -103,232 +146,400 @@ export class ArmyMarch {
   ) {}
 
   get count(): number {
-    return this.companies.length;
+    return this.crowd.length;
+  }
+
+  /** How many of `data` to draw. */
+  get seen(): number {
+    return this.drawn;
   }
 
   /** Side of a soldier, in tiles, at the last zoom. */
   get man(): number {
-    return this.side;
+    return this.block;
   }
 
   /**
    * Walks everyone on by `ticks`. `roads`: the cells with troops on the move;
-   * `ranks`: where those G holds gather; `held`: whether G is held; `zoom`:
-   * screen px in a tile; `dpr`: screen px in a CSS one.
+   * `to`: what G does with them, null once they are let loose (the attack is
+   * launched, or G is over); `zoom`: CSS px in a tile.
    */
   advance(
     ticks: number,
     roads: ReadonlyMap<number, March>,
-    ranks: Ranks,
-    held: boolean,
+    to: Gathering | null,
     zoom: number,
-    dpr = 1,
   ): void {
-    // Whole screen pixels, so that every man is the same size.
-    this.side =
-      Math.max(Math.round(MAN_PX * dpr), Math.round(MAN_TILES * zoom)) / zoom;
-    if (ticks <= 0) return;
-    if (roads.size === 0 && this.companies.length === 0) return;
-    this.lay(ranks);
-    for (const c of this.companies) {
-      if (c.slot >= 0 && !this.free.delete(c.slot)) c.slot = -1;
+    this.block = Math.max(1, Math.ceil(MAN_PX / zoom - 0.01));
+    if (ticks > 0 && (to !== null || this.crowd.length > 0)) {
+      this.now += ticks;
+      this.learn(roads, to);
+      this.lay(to);
+      for (const s of this.crowd) {
+        if (s.slot >= 0 && !this.free.delete(s.slot)) s.slot = -1;
+      }
+      for (const s of this.crowd) this.walk(s, ticks, to);
+      this.crowd = this.crowd.filter((s) => s.loose < s.gone);
+      if (to !== null) this.muster(ticks, roads, to);
     }
-    for (const c of this.companies) this.walk(c, ticks, roads, ranks, held);
-    this.companies = this.companies.filter((c) => !c.out || c.men > 0);
-    this.spread(ticks);
-    this.muster(ticks, roads, zoom / dpr);
-    this.fill();
+    this.show();
   }
 
-  /** The places in the ranks nobody has yet, from the middle out. */
-  private free = new Set<number>();
-  /** How far out they go (tiles). */
-  private reach = 0;
-
-  private lay(ranks: Ranks): void {
-    this.free.clear();
-    this.reach = 0;
-    if (!(ranks.share > 0)) return;
-    const wanted = Math.ceil(RANKS_MAX * Math.min(1, ranks.share));
-    for (let n = 0; n < SLOTS.length && this.free.size < wanted; n++) {
-      const x = SLOTS[n][0] * this.side;
-      const y = SLOTS[n][1] * this.side;
-      if (!ranks.mine(ranks.x + x, ranks.y + y)) continue;
-      this.free.add(n);
-      this.reach = Math.hypot(x, y);
+  private crowdOn(): void {
+    this.on.clear();
+    for (const s of this.crowd) {
+      const at = this.spot(s.x, s.y);
+      this.on.set(at, (this.on.get(at) ?? 0) + 1);
     }
   }
 
-  private walk(
-    c: Company,
-    ticks: number,
-    roads: ReadonlyMap<number, March>,
-    ranks: Ranks,
-    held: boolean,
-  ): void {
-    c.men = c.out
-      ? Math.max(0, c.men - ticks / FALL_OUT)
-      : Math.min(1, c.men + ticks / FALL_IN);
-    const road = roads.get(this.cellAt(c.x, c.y));
-    const off = Math.hypot(ranks.x - c.x, ranks.y - c.y);
-    const near = this.reach + this.side * SLOT_Y;
-    if (c.slot < 0 && ranks.share > 0 && !c.out && off < near) {
-      // The ranks are full: it melts into them.
-      c.out = this.free.size === 0;
-      for (const n of this.free) {
-        this.free.delete(n);
-        c.slot = n;
-        break;
-      }
+  /** One pixel each, darker where several are. */
+  private show(): void {
+    this.crowdOn();
+    let i = 0;
+    for (const s of this.crowd) {
+      const at = this.spot(s.x, s.y);
+      const n = this.on.get(at) ?? 0;
+      if (n <= 0) continue;
+      // Drawn: nobody else on that pixel is.
+      this.on.set(at, -n);
+      const v = s.pace / this.block;
+      this.data[i++] = s.x + s.hx * s.strike * this.block;
+      this.data[i++] = s.y + s.hy * s.strike * this.block;
+      this.data[i++] = s.hx * v;
+      this.data[i++] = s.hy * v;
+      this.data[i++] = (n > 1 ? 0.85 : 1) * s.tone * (s.strike > 0 ? -1 : 1);
     }
-    if (c.slot >= 0) {
-      const [sx, sy] = SLOTS[c.slot];
-      const dx = ranks.x + sx * this.side - c.x;
-      const dy = ranks.y + sy * this.side - c.y;
-      const d = Math.hypot(dx, dy);
-      if (d > near * 2 && road !== undefined) {
-        // The cursor went far: they take the road there.
-        c.slot = -1;
-      } else {
-        const v = Math.max(DRESS_PACE, d * 0.12) * ticks;
-        if (d > this.side) {
-          this.turn(c, dx / d, dy / d, ticks);
-          this.step(c, dx / d, dy / d, Math.min(d, v));
-        } else {
-          this.turn(c, 0, -1, ticks);
-        }
-        c.idle = 0;
-        return;
-      }
-    }
-    if (road !== undefined && road.s > 0.05) {
-      this.turn(c, road.x, road.y, ticks);
-      c.pace = road.v * c.gait;
-      if (!c.waits) this.step(c, c.hx, c.hy, c.pace * ticks);
-      c.idle = 0;
+    this.drawn = i / 5;
+  }
+
+  /** How many soldiers show the troops on the move. */
+  private wanted(to: Gathering): number {
+    const all = (to.land / (this.block * this.block)) * CROWD;
+    const army = Math.min(CROWD_MAX, Math.max(CROWD_MIN, all));
+    // More of them at first, or a small share would go unseen.
+    return Math.ceil(army * Math.min(1, Math.max(0, to.share)) ** FEW);
+  }
+
+  private learn(roads: ReadonlyMap<number, March>, to: Gathering | null): void {
+    if (to === null) {
+      this.crowdOn();
+      this.ways.clear();
       return;
     }
-    c.idle += ticks;
-    // Let go, the last ones follow the others through.
-    if (!held) this.step(c, c.hx, c.hy, c.pace * ticks);
-    if (c.idle > (held ? WAIT_HELD : WAIT_LOOSE)) c.out = true;
+    this.mine = to.mine;
+    this.charge = null;
+    if (to.over !== null) {
+      const x = to.over.x - to.x;
+      const y = to.over.y - to.y;
+      const long = Math.max(1e-6, Math.hypot(x, y));
+      this.charge = { x: x / long, y: y / long };
+    }
+    for (const [c, m] of roads) {
+      if (m.s > 0.05) this.ways.set(c, { x: m.x, y: m.y, at: this.now });
+    }
+  }
+
+  /** The way from (x, y), between those of the cells around, into `out`. */
+  private way(x: number, y: number, to: Gathering, out: number[]): void {
+    const cx = x / this.cell - 0.5;
+    const cy = y / this.cell - 0.5;
+    const x0 = Math.floor(cx);
+    const y0 = Math.floor(cy);
+    let hx = 0;
+    let hy = 0;
+    for (let k = 0; k < 4; k++) {
+      const i = x0 + (k & 1);
+      const j = y0 + (k >> 1);
+      const w = this.ways.get(j * this.cw + i);
+      if (w === undefined || this.now - w.at > WAY_LIFE) continue;
+      const near = (1 - Math.abs(cx - i)) * (1 - Math.abs(cy - j));
+      hx += w.x * near;
+      hy += w.y * near;
+    }
+    let long = Math.hypot(hx, hy);
+    if (long < 0.05) {
+      hx = to.x - x;
+      hy = to.y - y;
+      long = Math.max(1e-6, Math.hypot(hx, hy));
+    }
+    out[0] = hx / long;
+    out[1] = hy / long;
+  }
+
+  /** The free places in the crowd, from the middle out. */
+  private lay(to: Gathering | null): void {
+    this.free.clear();
+    this.reach = 0;
+    if (to === null) return;
+    const wanted = this.wanted(to);
+    for (let n = 0; n < SLOTS.length && this.free.size < wanted; n++) {
+      const x = SLOTS[n][0] * this.block;
+      const y = SLOTS[n][1] * this.block;
+      if (!to.mine(to.x + x, to.y + y)) continue;
+      this.free.add(n);
+      this.reach = Math.max(this.reach, Math.hypot(x, y));
+    }
+  }
+
+  private heading = [0, 0];
+
+  private walk(s: Soldier, ticks: number, to: Gathering | null): void {
+    if (to === null) {
+      this.rush(s, ticks);
+      return;
+    }
+    const off = Math.hypot(to.x - s.x, to.y - s.y);
+    if (s.slot < 0 && off < this.reach + this.block * 6) this.pick(s, to);
+    if (s.slot >= 0 && this.toPlace(s, to, ticks)) return;
+    const v =
+      Math.max(PACE_MIN, PACE * Math.sqrt(Math.max(1, off / this.cell))) *
+      s.gait;
+    s.pace += (v - s.pace) * Math.min(1, 0.3 * ticks);
+    this.way(s.x, s.y, to, this.heading);
+    this.fallIn(s, off, this.heading);
+    // At the water's edge they turn at once, not in a wide bend.
+    const now = this.skirt(s, to, this.heading) ? 1 : 0.4 * ticks;
+    this.turn(s, this.heading[0], this.heading[1], now);
+    const far = Math.min(off, s.pace * ticks);
+    s.x += s.hx * far;
+    s.y += s.hy * far;
+    this.tread(s, ticks);
   }
 
   /**
-   * Companies on the road don't walk over one another: they make room, and
-   * stop behind those that got where they were going.
+   * Let loose. On my own land they melt into the army at rest where they
+   * are. Else they run at the front and press on it: they go no further than
+   * the border does, one behind the other.
    */
-  private spread(ticks: number): void {
-    const all = this.companies;
-    const room = this.side * SLOT_X * 1.25;
-    const k = Math.min(0.5, ELBOW * ticks);
-    const stood = all.map((c) => c.waits || c.idle > 0);
-    for (const c of all) c.waits = false;
-    for (let i = 0; i < all.length; i++) {
-      const a = all[i];
-      if (a.slot >= 0) continue;
-      for (let j = 0; j < i; j++) {
-        const b = all[j];
-        if (b.slot >= 0) continue;
-        const dx = a.x - b.x;
-        const dy = a.y - b.y;
-        if (Math.abs(dx) >= room || Math.abs(dy) >= room) continue;
-        const d = Math.hypot(dx, dy);
-        if (d >= room) continue;
-        // (dx, dy) goes from b to a.
-        if (stood[i] && dx * b.hx + dy * b.hy > d * 0.5) b.waits = true;
-        if (stood[j] && dx * a.hx + dy * a.hy < d * -0.5) a.waits = true;
-        // On the very same spot: side by side.
-        const x = d > 0.01 ? dx / d : -a.hy;
-        const y = d > 0.01 ? dy / d : a.hx;
-        const push = ((room - d) / 2) * k;
-        a.x += x * push;
-        a.y += y * push;
-        b.x -= x * push;
-        b.y -= y * push;
-      }
-    }
-  }
-
-  private turn(c: Company, x: number, y: number, ticks: number): void {
-    const k = Math.min(1, 0.35 * ticks);
-    const hx = c.hx + (x - c.hx) * k;
-    const hy = c.hy + (y - c.hy) * k;
-    const long = Math.hypot(hx, hy);
-    if (long < 0.05) {
-      // Right about turn.
-      c.hx = x;
-      c.hy = y;
+  private rush(s: Soldier, ticks: number): void {
+    if (this.charge === null) {
+      s.pace = 0;
+      s.loose += ticks / REST;
       return;
     }
-    c.hx = hx / long;
-    c.hy = hy / long;
+    s.loose += ticks;
+    s.strike = 0;
+    s.hx = this.charge.x;
+    s.hy = this.charge.y;
+    s.pace = CHARGE_PACE * s.gait;
+    let left = s.pace * ticks;
+    while (left > 0) {
+      const far = Math.min(left, this.block);
+      left -= far;
+      if (this.press(s, far)) continue;
+      s.pace = 0;
+      return;
+    }
   }
 
-  private step(c: Company, x: number, y: number, far: number): void {
-    c.x += x * far;
-    c.y += y * far;
-    c.walked += far;
+  /** A step forward, straight on or slanting. False: there is no room. */
+  private press(s: Soldier, far: number): boolean {
+    const was = this.spot(s.x, s.y);
+    for (const slant of [0, s.side, -s.side]) {
+      const x = s.x + (s.hx - s.hy * slant) * far;
+      const y = s.y + (s.hy + s.hx * slant) * far;
+      if (!this.mine(x, y)) {
+        // At the border: they strike over it now and then.
+        if (slant === 0 && this.random() < STRIKE) {
+          s.strike = 1 + Math.floor(this.random() * STRIKE_FAR);
+        }
+        continue;
+      }
+      const at = this.spot(x, y);
+      if (at !== was) {
+        if (this.on.get(at) || this.gap(x, y)) continue;
+        this.on.set(was, (this.on.get(was) ?? 1) - 1);
+        this.on.set(at, 1);
+      }
+      s.x = x;
+      s.y = y;
+      return true;
+    }
+    return false;
   }
 
-  private cellAt(x: number, y: number): number {
-    return Math.floor(y / this.cell) * this.cw + Math.floor(x / this.cell);
+  /** Turns `h` along the coast or the border it would run out of. */
+  private skirt(s: Soldier, to: Gathering, h: number[]): boolean {
+    const [x, y] = h;
+    // A river doesn't stop them.
+    const open = (dx: number, dy: number) =>
+      to.mine(s.x + dx * 3, s.y + dy * 3) ||
+      to.mine(s.x + dx * 6, s.y + dy * 6);
+    if (open(x, y)) return false;
+    for (let k = 0; k < 10; k++) {
+      // All of the side it already took first, or it would dither there.
+      const side = k < 5 ? s.side : -s.side;
+      const a = side * ((k % 5) + 1) * 0.5;
+      const cos = Math.cos(a);
+      const sin = Math.sin(a);
+      const dx = x * cos - y * sin;
+      const dy = x * sin + y * cos;
+      if (!open(dx, dy)) continue;
+      s.side = side;
+      h[0] = dx;
+      h[1] = dy;
+      return true;
+    }
+    return false;
   }
 
-  /** New companies fall in where troops set off, denser ones first. */
+  /** Bends `h` towards the tracks of those who went before. */
+  private fallIn(s: Soldier, off: number, h: number[]): void {
+    const near = Math.min(1, (off - this.reach) / (this.block * 16));
+    if (!(near > 0)) return;
+    const far = LOOK * this.block;
+    const c = Math.cos(LOOK_WIDE) * far;
+    const d = Math.sin(LOOK_WIDE) * far;
+    const [x, y] = h;
+    const left = this.trackOn(s.x + x * c + y * d, s.y + y * c - x * d);
+    const right = this.trackOn(s.x + x * c - y * d, s.y + y * c + x * d);
+    const front = this.trackOn(s.x + x * far, s.y + y * far);
+    const a = (near * FOLLOW * (right - left)) / (left + right + front + 0.6);
+    const cos = Math.cos(a);
+    const sin = Math.sin(a);
+    h[0] = x * cos - y * sin;
+    h[1] = x * sin + y * cos;
+  }
+
+  private trackIndex(x: number, y: number): number {
+    const i = Math.floor(x / this.block) & (TRACKS - 1);
+    const j = Math.floor(y / this.block) & (TRACKS - 1);
+    return j * TRACKS + i;
+  }
+
+  private trackOn(x: number, y: number): number {
+    const i = this.trackIndex(x, y);
+    const age = this.now - this.trackAt[i];
+    return age < TRACK_LIFE ? this.tracks[i] * (1 - age / TRACK_LIFE) : 0;
+  }
+
+  private tread(s: Soldier, ticks: number): void {
+    const i = this.trackIndex(s.x, s.y);
+    this.tracks[i] = Math.min(4, this.trackOn(s.x, s.y) + ticks);
+    this.trackAt[i] = this.now;
+  }
+
+  /** Takes the free place nearest to it, among those farthest in. */
+  private pick(s: Soldier, to: Gathering): void {
+    let best = -1;
+    let bestD = Infinity;
+    let seen = 0;
+    for (const n of this.free) {
+      const dx = to.x + SLOTS[n][0] * this.block - s.x;
+      const dy = to.y + SLOTS[n][1] * this.block - s.y;
+      const d = dx * dx + dy * dy;
+      if (d < bestD) {
+        bestD = d;
+        best = n;
+      }
+      if (++seen >= CHOICE) break;
+    }
+    if (best < 0) return;
+    this.free.delete(best);
+    s.slot = best;
+  }
+
+  /** Walks to its place in the crowd. False: it has to take the road there. */
+  private toPlace(s: Soldier, to: Gathering, ticks: number): boolean {
+    const x = to.x + SLOTS[s.slot][0] * this.block;
+    const y = to.y + SLOTS[s.slot][1] * this.block;
+    const d = Math.hypot(x - s.x, y - s.y);
+    if (d > this.reach * 2 + 24) {
+      this.free.add(s.slot);
+      s.slot = -1;
+      return false;
+    }
+    if (d < 1e-3) {
+      s.x = x;
+      s.y = y;
+      s.pace = 0;
+      return true;
+    }
+    s.pace = Math.max(PACE_MIN, PACE * Math.sqrt(d / this.cell)) * s.gait;
+    s.hx = (x - s.x) / d;
+    s.hy = (y - s.y) / d;
+    const far = s.pace * ticks;
+    s.x = far < d ? s.x + s.hx * far : x;
+    s.y = far < d ? s.y + s.hy * far : y;
+    return true;
+  }
+
+  private turn(s: Soldier, x: number, y: number, by: number): void {
+    const k = Math.min(1, by);
+    const hx = s.hx + (x - s.hx) * k;
+    const hy = s.hy + (y - s.hy) * k;
+    const long = Math.hypot(hx, hy);
+    // Right about turn: at once.
+    s.hx = long < 0.05 ? x : hx / long;
+    s.hy = long < 0.05 ? y : hy / long;
+  }
+
+  private gap(x: number, y: number): boolean {
+    const i = Math.floor(x / this.block);
+    return hash(i, Math.floor(y / this.block)) < GAPS;
+  }
+
+  private spot(x: number, y: number): number {
+    return Math.floor(y / this.block) * 65536 + Math.floor(x / this.block);
+  }
+
+  /** More of them leave their place, where the engine calls troops. */
   private muster(
     ticks: number,
     roads: ReadonlyMap<number, March>,
-    zoom: number,
+    to: Gathering,
   ): void {
+    const missing = this.wanted(to) - this.crowd.length;
+    if (missing <= 0) return;
+    const n = Math.min(
+      CROWD_MAX - this.crowd.length,
+      Math.ceil(missing * Math.min(1, 0.5 * ticks)),
+    );
+    const from: [cell: number, weight: number][] = [];
+    for (let i = 0; i + 1 < to.called.length; i += 2) {
+      from.push([to.called[i], to.called[i + 1]]);
+    }
+    if (from.length === 0) for (const [c, m] of roads) from.push([c, m.s]);
     let weight = 0;
-    for (const m of roads.values()) weight += m.s;
+    for (const x of from) weight += x[1];
     if (!(weight > 0)) {
-      this.owed = 0;
+      // They stand right there already.
+      for (let i = 0; i < n; i++) this.enlist(to.x, to.y, to);
       return;
     }
-    const px = weight * this.cell * this.cell * zoom * zoom;
-    const wanted = Math.min(MARCH_MAX, Math.max(3, px / PX_PER_COMPANY));
-    let walking = 0;
-    for (const c of this.companies) if (c.slot < 0 && !c.out) walking++;
-    this.owed = Math.min(
-      12,
-      this.owed + Math.max(0, wanted - walking) * Math.min(1, 0.3 * ticks),
-    );
-    while (this.owed >= 1 && this.count < MARCH_MAX + RANKS_MAX) {
-      this.owed--;
-      let at = this.random() * weight;
-      for (const [cell, m] of roads) {
-        at -= m.s;
-        if (at > 0) continue;
-        this.companies.push({
-          x: ((cell % this.cw) + this.random()) * this.cell,
-          y: (Math.floor(cell / this.cw) + this.random()) * this.cell,
-          hx: m.x,
-          hy: m.y,
-          men: 0,
-          out: false,
-          slot: -1,
-          idle: 0,
-          walked: this.random() * 4,
-          pace: 0,
-          waits: false,
-          gait: 0.85 + 0.3 * this.random(),
-        });
-        break;
+    // Spread over the cells by weight, in one go.
+    const each = weight / n;
+    let next = this.random() * each;
+    let sum = 0;
+    for (const [cell, w] of from) {
+      sum += w;
+      for (; next < sum; next += each) {
+        this.enlist(
+          ((cell % this.cw) + this.random()) * this.cell,
+          (Math.floor(cell / this.cw) + this.random()) * this.cell,
+          to,
+        );
       }
     }
   }
 
-  private fill(): void {
-    let i = 0;
-    for (const c of this.companies) {
-      this.data[i++] = c.x;
-      this.data[i++] = c.y;
-      this.data[i++] = c.hx;
-      this.data[i++] = c.hy;
-      this.data[i++] = c.men;
-      this.data[i++] = c.walked;
-    }
+  private enlist(x: number, y: number, to: Gathering): void {
+    if (this.crowd.length >= CROWD_MAX) return;
+    this.way(x, y, to, this.heading);
+    this.crowd.push({
+      x,
+      y,
+      hx: this.heading[0],
+      hy: this.heading[1],
+      slot: -1,
+      side: this.random() < 0.5 ? 1 : -1,
+      pace: 0,
+      gait: 0.85 + 0.3 * this.random(),
+      tone: 0.82 + 0.4 * this.random(),
+      strike: 0,
+      loose: 0,
+      gone: CHARGE + CHARGE_MORE * this.random(),
+    });
   }
 }

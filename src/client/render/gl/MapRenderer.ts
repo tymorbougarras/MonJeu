@@ -557,30 +557,45 @@ export class MapRenderer {
   }
 
   /** SovNation key G: a tick of the troops it moves (ArmyPullUpdate). */
-  applyArmyPull(u: ArmyPullUpdate, ownerAt: (tile: number) => number): void {
+  applyArmyPull(
+    u: ArmyPullUpdate,
+    ownerAt: (tile: number) => number,
+    landOf: (owner: number) => number,
+  ): void {
     const army = this.army();
     const now = performance.now();
-    army.applyPull(u.tick, u.owner, u.cells, u.values, u.flow, u.done, now);
+    army.applyPull(
+      u.tick,
+      u.owner,
+      u.cells,
+      u.values,
+      u.flow,
+      u.done,
+      now,
+      u.left,
+    );
     const w = this.header.mapWidth;
+    const x = (t: number) => (t % w) + 0.5;
+    const y = (t: number) => Math.floor(t / w) + 0.5;
     if (u.owner === this.armyFocus.mine) {
       const h = u.held;
-      const t = h?.at ?? 0;
-      army.setPool(
-        (t % w) + 0.5,
-        Math.floor(t / w) + 0.5,
-        h?.wide ?? 0,
-        h === null ? null : h.troops / Math.max(1, h.total),
-        (x, y) => this.ownedBy(u.owner, x, y, ownerAt),
-      );
+      if (h !== null) {
+        army.gather({
+          x: x(h.muster),
+          y: y(h.muster),
+          over: h.strike >= 0 && !h.boat ? { x: x(h.at), y: y(h.at) } : null,
+          share: h.troops / Math.max(1, h.total),
+          land: landOf(u.owner),
+          called: u.called,
+          mine: (a, b) => this.ownedBy(u.owner, a, b, ownerAt),
+        });
+      } else if (u.done || u.landed.length > 0) {
+        // Until then those let go keep on as they were told last.
+        army.gather(null);
+      }
     }
     for (let i = 0; i + 1 < u.landed.length; i += 2) {
-      const t = u.landed[i];
-      army.addImpact(
-        (t % w) + 0.5,
-        Math.floor(t / w) + 0.5,
-        u.landed[i + 1],
-        now,
-      );
+      army.addImpact(x(u.landed[i]), y(u.landed[i]), u.landed[i + 1], now);
     }
   }
 

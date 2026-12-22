@@ -12,9 +12,8 @@ precision highp usampler2D;
 // countries' armies read a little lighter than mine; for a moment after H
 // (uFocus), mine glows champagne and the others fade.
 //
-// Where the troops key G holds gather (uPool) the shade stays light enough
-// for their ranks to be seen on it (army-march), and a little dust rises
-// around the spot they get to (uRings).
+// The troops key G moves are drawn over it as soldiers (army-march); dust
+// rises where they land (uRings).
 
 uniform usampler2D uTiles; // R16UI, owner in the low bits
 uniform usampler2D uField; // RGBA16UI: ownerA, prevA<<8|nextA, ownerB, prevB<<8|nextB
@@ -25,7 +24,6 @@ uniform uint uMine;   // my smallID (0: none)
 uniform float uFocus; // 0..1: after H, my army lights up
 uniform float uMineAlpha; // uAlpha for my own cells (G moves them faster)
 uniform float uBlock; // side of a pixel of dust, in tiles
-uniform vec4 uPool; // their ranks: x, y, radius (tiles), strength
 uniform vec4 uRings[RINGS]; // x, y, radius (tiles), strength
 uniform int uRingCount;
 
@@ -116,10 +114,6 @@ void main() {
   // Contrast: a country spread thin stays light, a packed army reads dark;
   // then 5 dithered steps.
   float g = smoothstep(mine ? 0.02 : 0.04, 0.7, d);
-  if (mine && uPool.w > 0.0) {
-    float in_ = 1.0 - smoothstep(0.8, 1.3, distance(vec2(t) + 0.5, uPool.xy) / uPool.z);
-    g = mix(g, min(g, 0.5), uPool.w * in_);
-  }
   float dither = bayer4(t);
   float q = min(1.25, floor(g * 4.0 + dither) / 4.0);
   if (q <= 0.0) discard;

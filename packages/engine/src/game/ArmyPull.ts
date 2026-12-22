@@ -22,7 +22,8 @@ import { worldEvents } from "./WorldEventState";
 
 /**
  * SovNation key G, "absorption": while G is held, the troops flow to the
- * cursor, nearest first, a growing share of the army (chargeShare). Once the
+ * cursor from all over the country, those nearby first of all, a growing
+ * share of the army (chargeShare). Once the
  * cursor moves away the share is set, and what was absorbed follows it. Let
  * go, it dashes to the spot: on own land it stays there (until H), over a
  * country or free land next to ours it attacks with exactly those troops,
@@ -83,6 +84,8 @@ export const ABSORB_PACE = 0.14;
 export const DROP_PACE = 0.17;
 /** The absorbed army covers the ground this many times denser than average. */
 export const POOL_DENSITY = 3;
+/** Cells from the cursor at which a quarter as many troops answer G. */
+const CALL_REACH = 6;
 /** How far, each tick, the troops under the cursor even out. */
 const POOL_RATE = 0.3;
 /** An attack opens once this share of the dropped troops is at the front. */
@@ -101,6 +104,12 @@ export function chargeShare(ticks: number): number {
     return v0 + ((v1 - v0) * (s - t0)) / (t1 - t0);
   }
   return 1;
+}
+
+/** How well G is heard `d` cells away. */
+function heard(d: number): number {
+  const k = CALL_REACH / (CALL_REACH + d);
+  return k * k;
 }
 
 /** Sum of a mass map. */
@@ -357,6 +366,7 @@ export class ArmyPull {
       barred: pull.barred,
       at: o.target,
       wide: o.spreadGoals ? 0 : Math.round(this.poolRadius(o, p) * 10) / 10,
+      muster: pull.front >= 0 ? pull.front : this.poolTile(o),
     };
   }
 
@@ -402,7 +412,10 @@ export class ArmyPull {
     return (c) => (border.has(c) ? (total * GUARD_KEEP * weight(c)) / all : 0);
   }
 
-  /** Takes in what the charge calls for now, nearest troops first. */
+  /**
+   * Takes in what the charge calls for now: from the whole country at once,
+   * so it is seen to gather, but far more from nearby (CALL_REACH).
+   */
   private absorb(f: PlayerField, o: FieldOrder): void {
     const dist = o.dist!;
     const share = chargeShare(o.pull!.ticks);
@@ -410,32 +423,54 @@ export class ArmyPull {
     let need = share * total - sum(o.carried);
     if (!(need > 1e-6)) return;
     const keep = share > 1 - GUARD_KEEP ? () => 0 : this.guardKeep(f, total);
-    // By distance, so the call reaches farther and farther.
-    const rings: number[][] = [];
+    const near: [cell: number, troops: number, d: number][] = [];
+    let weight = 0;
     for (const [c, m] of f.rest) {
-      if (!(m > keep(c))) continue;
-      const d = dist.get(c);
+      const n = m - keep(c);
+      const d = n > 0 ? dist.get(c) : undefined;
       if (d === undefined) continue;
-      (rings[d] ??= []).push(c);
+      near.push([c, n, d]);
+      weight += n * heard(d);
     }
-    for (const ring of rings) {
-      if (ring === undefined) continue;
-      let there = 0;
-      for (const c of ring) there += f.rest.get(c)! - keep(c);
-      // The last ring gives evenly all along.
-      const k = Math.min(1, need / there);
-      for (const c of ring) {
-        const m = f.rest.get(c)!;
-        const t = (m - keep(c)) * k;
-        this.af.setRest(f, c, m - t);
-        const had = o.carried.get(c) ?? 0;
-        const q = o.prog.get(c) ?? 0;
-        o.carried.set(c, had + t);
-        if (q > 0) o.prog.set(c, (q * had) / (had + t));
-      }
-      need -= there * k;
+    const take = (c: number, n: number) => {
+      this.af.setRest(f, c, f.rest.get(c)! - n);
+      const had = o.carried.get(c) ?? 0;
+      const q = o.prog.get(c) ?? 0;
+      o.carried.set(c, had + n);
+      if (q > 0) o.prog.set(c, (q * had) / (had + n));
+      called.set(c, (called.get(c) ?? 0) + n);
+      need -= n;
+    };
+    const called = this.calledOf(f.smallID);
+    const each = need / weight;
+    for (const x of near) {
+      const n = x[1] * Math.min(1, each * heard(x[2]));
+      take(x[0], n);
+      x[1] -= n;
+    }
+    // Those nearby have no more to give: the next nearest do.
+    near.sort((a, b) => a[2] - b[2] || a[0] - b[0]);
+    for (const [c, n] of near) {
       if (!(need > 1e-6)) return;
+      if (n > 0) take(c, Math.min(n, need));
     }
+  }
+
+  /** Troops G called since last asked, by the cell they stood in. */
+  private called = new Map<number, Map<number, number>>();
+
+  private calledOf(id: number): Map<number, number> {
+    let m = this.called.get(id);
+    if (m === undefined) this.called.set(id, (m = new Map()));
+    return m;
+  }
+
+  /** [cell, troops] each. */
+  takeCalled(id: number): number[] {
+    const out: number[] = [];
+    for (const [c, n] of this.called.get(id) ?? []) out.push(c, Math.round(n));
+    this.called.delete(id);
+    return out;
   }
 
   /** The cells the arrived troops cover, and each one's share. */
