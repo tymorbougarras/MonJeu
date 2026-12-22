@@ -346,6 +346,9 @@ export const GameConfigSchema = z.compile(
     instantBuild: z.boolean(),
     // SovNation world events (pirates, hurricanes…). On unless false.
     worldEvents: z.boolean().optional(),
+    // SovNation seasons (ice, snow, mud, harvests and what comes with them),
+    // on the Earth map. On unless false.
+    seasons: z.boolean().optional(),
     disableNavMesh: z.boolean().optional(),
     disableAlliances: z.boolean().nullable().optional(),
     disableClanTags: z.boolean().optional(),

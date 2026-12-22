@@ -24,6 +24,8 @@ interface Row {
 
 const FOLDED = 3;
 const OPEN = 10;
+/** The interface may have changed size meanwhile, ms. */
+const MEASURES_EVERY = 3000;
 
 /**
  * SovNation: the ranking, bottom right on wide screens (lg+). Folded, the
@@ -42,8 +44,22 @@ export class SovRanking extends LitElement implements Controller {
   @state() private open = false;
   @state() private visible = false;
 
+  /** What was measured, and when. */
+  private measured = "";
+  private measuredAt = 0;
+
   /** Its height, so the notification column above stops short of it. */
   updated() {
+    // Measuring makes the browser lay the page out on the spot: not at each
+    // new share of the land, only when a row comes or goes, or in a while.
+    const { visible, open, rows, me } = this;
+    const shape = `${visible}${open}${rows.length}${me !== null}`;
+    const now = performance.now();
+    if (shape === this.measured && now - this.measuredAt < MEASURES_EVERY) {
+      return;
+    }
+    this.measured = shape;
+    this.measuredAt = now;
     const zoom = this.currentCSSZoom ?? 1;
     const root = document.documentElement.style;
     root.setProperty(

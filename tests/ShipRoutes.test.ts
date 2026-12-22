@@ -6,7 +6,8 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { CARRIER_MAX_HEALTH } from "@sovnation/engine-lib/game/Balance";
-import { coastalBatteryRange } from "@sovnation/engine-lib/game/CoastalBattery";
+import { COASTAL_STRIP_WIDTH } from "@sovnation/engine-lib/game/CoastalBattery";
+import { GameMapImpl } from "@sovnation/engine-lib/game/GameMapImpl";
 import { AircraftCarrierExecution } from "@sovnation/engine/execution/air/AircraftCarrierExecution";
 import { Flight } from "@sovnation/engine/execution/air/AirRules";
 import { CoastalBatteryExecution } from "@sovnation/engine/execution/CoastalBatteryExecution";
@@ -18,8 +19,11 @@ import {
   steadiestCourse,
 } from "@sovnation/engine/execution/utils/Seamanship";
 import { WarshipExecution } from "@sovnation/engine/execution/WarshipExecution";
+import { underCoastalGuns } from "@sovnation/engine/game/CoastalToll";
 import { Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { PathFinding } from "@sovnation/engine/pathfinding/PathFinder";
+import { OpenWaterTransformer } from "@sovnation/engine/pathfinding/transformers/OpenWaterTransformer";
+import { holdCoast } from "./util/Coast";
 import { setup } from "./util/Setup";
 import { roundTrip } from "./util/Snapshot";
 import { executeTicks } from "./util/utils";
@@ -149,6 +153,31 @@ describe("routes over water", () => {
       const x = game.x(tile) - 620;
       const y = game.y(tile) - 300;
       expect(Math.abs(y - (x * 70) / 180)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  test("where a river is broken, it goes from pond to pond", () => {
+    // Two seas 40 tiles apart, and between them a string of ponds that the
+    // half-size map takes for a river.
+    const width = 80;
+    const rows = Array.from({ length: 20 }, (_, y) =>
+      Array.from({ length: width }, (_, x) => {
+        if (x < 20 || x >= 60) return "~";
+        return y === 11 && x % 9 !== 0 ? "~" : ".";
+      }).join(""),
+    );
+    const terrain = Uint8Array.from(rows.join(""), (c) =>
+      c === "~" ? 5 : 0x80,
+    );
+    const map = new GameMapImpl(width, rows.length, terrain, 0);
+    const straight = Array.from({ length: 61 }, (_, i) => map.ref(10 + i, 10));
+    const pf = new OpenWaterTransformer({ findPath: () => straight }, map);
+    const route = pf.findPath(straight[0], straight[60])!;
+    const ashore = route.filter((t) => map.isLand(t));
+    // Only the banks between two ponds: x 27, 36, 45 and 54.
+    expect(ashore.map((t) => map.x(t))).toEqual([27, 36, 45, 54]);
+    for (let i = 1; i < route.length; i++) {
+      expect(map.manhattanDist(route[i - 1], route[i])).toBe(1);
     }
   });
 
@@ -297,19 +326,26 @@ describe("in port", () => {
   });
 });
 
+/** `them` hold the coast of Portugal, with a battery that defends it. */
+function armTheCoast() {
+  const gun = shoreNear(882, 270);
+  holdCoast(game, them, gun);
+  const battery = them.buildUnit(UnitType.CoastalBattery, gun, {});
+  game.addExecution(new CoastalBatteryExecution(battery));
+  game.executeNextTick();
+}
+
+const clearOfGuns = (tile: TileRef) => !underCoastalGuns(game, me, tile);
+
 describe("under a coastal battery's guns", () => {
   test("driven back once, a ship guards its port instead of going back for ever", () => {
     // Past the start, when retreats are allowed.
     executeTicks(game, 60);
-    const gun = shoreNear(884, 270);
-    them.conquer(gun);
-    const battery = them.buildUnit(UnitType.CoastalBattery, gun, {});
-    game.addExecution(new CoastalBatteryExecution(battery));
-    const range = coastalBatteryRange(battery.level());
+    armTheCoast();
     // Beyond its guns, far down the coast of Africa.
     const port = me.buildUnit(UnitType.Port, shoreNear(868, 330), {});
-    const post = at(game.x(gun) - range + 4, game.y(gun));
-    expect(game.isWater(post)).toBe(true);
+    const post = at(879, 270);
+    expect(clearOfGuns(post)).toBe(false);
     const w = warship(me, post);
     let told = 0;
     let trips = 0;
@@ -333,29 +369,12 @@ describe("under a coastal battery's guns", () => {
 });
 
 describe("ports and merchants under a coastal battery's guns", () => {
-  let gun: TileRef;
-  let range: number;
-
-  /** `them` build a battery near Lisbon. */
-  function armTheCoast() {
-    them.conquer(gun);
-    const battery = them.buildUnit(UnitType.CoastalBattery, gun, {});
-    game.addExecution(new CoastalBatteryExecution(battery));
-    range = coastalBatteryRange(battery.level());
-  }
-
-  const clearOfGuns = (tile: TileRef) =>
-    game.euclideanDistSquared(tile, gun) > range * range;
-
-  beforeEach(() => {
-    executeTicks(game, 60);
-    gun = shoreNear(884, 270);
-  });
+  beforeEach(() => executeTicks(game, 60));
 
   test("a ship mending in a port leaves it for another when guns come to reach it", () => {
-    me.buildUnit(UnitType.Port, shoreNear(872, 304), {});
+    me.buildUnit(UnitType.Port, shoreNear(885, 283), {});
     const south = me.buildUnit(UnitType.Port, shoreNear(868, 330), {});
-    const w = warship(me, at(850, 300));
+    const w = warship(me, at(860, 290));
     executeTicks(game, 1);
     w.modifyHealth(-400);
     expect(
@@ -387,17 +406,18 @@ describe("ports and merchants under a coastal battery's guns", () => {
     armTheCoast();
     me.buildUnit(UnitType.Port, shoreNear(868, 330), {});
     const theirs = them.buildUnit(UnitType.Port, shoreNear(884, 262), {});
-    const w = warship(me, at(game.x(gun) - range - 12, game.y(gun)));
+    const edge = 882 - COASTAL_STRIP_WIDTH;
+    const w = warship(me, at(edge - 12, 270));
     const merchant = (x: number) =>
-      them.buildUnit(UnitType.TradeShip, at(x, game.y(gun)), {
+      them.buildUnit(UnitType.TradeShip, at(x, 270), {
         targetUnit: theirs,
         lastSetSafeFromPirates: 0,
       });
-    const sheltered = merchant(game.x(gun) - range + 20);
+    const sheltered = merchant(edge + 3);
     executeTicks(game, 100);
     expect(sheltered.owner()).toBe(them);
     expect(w.health()).toBe(w.maxHealth());
-    const atSea = merchant(game.x(gun) - range - 40);
+    const atSea = merchant(edge - 40);
     executeTicks(game, 100);
     expect(atSea.owner()).toBe(me);
   });

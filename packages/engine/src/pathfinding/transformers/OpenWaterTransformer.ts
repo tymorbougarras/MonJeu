@@ -1,5 +1,6 @@
 import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import { AStarWaterBounded } from "../algorithms/AStar.WaterBounded";
+import { MinHeap } from "../algorithms/PriorityQueue";
 import { PathFinder } from "../types";
 
 const LAND_BIT = 0x80;
@@ -9,6 +10,8 @@ const MAGNITUDE_MASK = 0x1f;
 const LINK_MAX_AREA = 128 * 128;
 /** How far around a gap a link may go: close by first, then wider. */
 const LINK_MARGINS = [6, 30] as const;
+/** Tiles of water a ship would rather sail than cross one of land. */
+const LAND_COST = 20;
 /** Out at sea, a straight leg keeps this far from the shore. */
 const CLEARANCE = 2;
 /** ...but not this close to where it starts and ends (ports, beaches). */
@@ -28,7 +31,8 @@ const REACHES = [1024, 512, 256, 128, 64, 32, 16] as const;
  * back up, they ran over the land beside every river and strait and straight
  * through small islands, and crossed the open sea in steps of two tiles.
  *
- * - mend: each stretch over land is replaced by the water beside it;
+ * - mend: each stretch over land is replaced by the water beside it, and by
+ *   the ponds along the way where a river is broken into pieces;
  * - straighten: legs are pulled tight, one tile at a time, keeping clear of
  *   the shore out at sea.
  *
@@ -85,8 +89,8 @@ export class OpenWaterTransformer implements PathFinder<TileRef> {
         out.push(tile);
       } else {
         const link = this.link(here, tile);
-        // Two waters that never meet: over the land between them, as planned.
-        const over = link ?? path.slice(from, i + 1);
+        // Two waters that never meet: over the land between them.
+        const over = link ?? this.ford(here, tile) ?? path.slice(from, i + 1);
         for (let k = 1; k < over.length; k++) out.push(over[k]);
       }
       from = i;
@@ -111,6 +115,57 @@ export class OpenWaterTransformer implements PathFinder<TileRef> {
       if (link !== null) return link;
     }
     return null;
+  }
+
+  /**
+   * A way between two waters that never meet, over as little land as can be:
+   * from pond to pond, where the half-size map saw one river. Null when they
+   * are too far apart to look.
+   */
+  private ford(a: TileRef, b: TileRef): TileRef[] | null {
+    const w = this.width;
+    const margin = LINK_MARGINS[0];
+    const ax = a % w;
+    const ay = (a - ax) / w;
+    const bx = b % w;
+    const by = (b - bx) / w;
+    const minX = Math.max(0, Math.min(ax, bx) - margin);
+    const minY = Math.max(0, Math.min(ay, by) - margin);
+    const across = Math.min(w - 1, Math.max(ax, bx) + margin) - minX + 1;
+    const down =
+      Math.min(this.height - 1, Math.max(ay, by) + margin) - minY + 1;
+    if (across * down > LINK_MAX_AREA) return null;
+    const goal = (by - minY) * across + (bx - minX);
+    const start = (ay - minY) * across + (ax - minX);
+    const cost = new Int32Array(across * down).fill(0x7fffffff);
+    const cameFrom = new Int32Array(across * down).fill(-1);
+    const queue = new MinHeap(across * down * 4);
+    cost[start] = 0;
+    queue.push(start, 0);
+    while (!queue.isEmpty()) {
+      const at = queue.pop();
+      if (at === goal) break;
+      const x = at % across;
+      const y = (at - x) / across;
+      for (let side = 0; side < 4; side++) {
+        const nx = side === 0 ? x - 1 : side === 1 ? x + 1 : x;
+        const ny = side === 2 ? y - 1 : side === 3 ? y + 1 : y;
+        if (nx < 0 || ny < 0 || nx >= across || ny >= down) continue;
+        const next = ny * across + nx;
+        const water = this.isWater((ny + minY) * w + nx + minX);
+        const total = cost[at] + (water ? 1 : LAND_COST);
+        if (total >= cost[next]) continue;
+        cost[next] = total;
+        cameFrom[next] = at;
+        queue.push(next, total);
+      }
+    }
+    const out: TileRef[] = [];
+    for (let at = goal; at !== -1; at = cameFrom[at]) {
+      const x = at % across;
+      out.push(((at - x) / across + minY) * w + x + minX);
+    }
+    return out.reverse();
   }
 
   /** The same route with its legs pulled tight. */

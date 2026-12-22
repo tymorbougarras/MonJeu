@@ -17,6 +17,7 @@ import { ReachController } from "../controllers/ReachController";
 import { SoundEffectController } from "../controllers/SoundEffectController";
 import { StrikeAimController } from "../controllers/StrikeAimController";
 import { StructureHighlightController } from "../controllers/StructureHighlightController";
+import { ThunderController } from "../controllers/ThunderController";
 import { ViewModeController } from "../controllers/ViewModeController";
 import { WarshipSelectionController } from "../controllers/WarshipSelectionController";
 import { GameStartingModal } from "../GameStartingModal";
@@ -440,7 +441,8 @@ export function createRenderer(
     new FrontSoundController(game, eventBus, ear),
     new BurningGroundController(game, eventBus, ear),
     new BridgeSoundController(game, eventBus, ear),
-    new AmbienceController(game, ear),
+    new AmbienceController(game, ear, view),
+    new ThunderController(view, ear),
     new GlobeSoundController(eventBus, transformHandler),
     ...(mapLayerController ? [mapLayerController] : []),
     eventsDisplay,

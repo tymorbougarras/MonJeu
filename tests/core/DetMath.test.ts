@@ -1,4 +1,11 @@
-import { atan2, exp, log, pow, pow2 } from "@sovnation/engine-lib/DetMath";
+import {
+  atan2,
+  cosTurn,
+  exp,
+  log,
+  pow,
+  pow2,
+} from "@sovnation/engine-lib/DetMath";
 import { describe, expect, it } from "vitest";
 
 function relErr(a: number, b: number): number {
@@ -6,6 +13,17 @@ function relErr(a: number, b: number): number {
 }
 
 describe("DetMath", () => {
+  it("cosTurn matches Math.cos to 1e-9, at any turn", () => {
+    for (let t = -3; t <= 3; t += 0.0037) {
+      expect(Math.abs(cosTurn(t) - Math.cos(2 * Math.PI * t))).toBeLessThan(
+        1e-9,
+      );
+    }
+    expect(cosTurn(0)).toBe(1);
+    expect(cosTurn(0.5)).toBe(-1);
+    expect(cosTurn(7)).toBe(1);
+  });
+
   it("pow2 is exact for integer exponents", () => {
     for (let n = -1022; n <= 1023; n++) {
       expect(pow2(n)).toBe(2 ** n);

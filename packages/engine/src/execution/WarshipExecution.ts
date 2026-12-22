@@ -134,16 +134,17 @@ const ORDER_HULL_MARGIN = 0.2;
 const ORDER_HULL_FLOOR = 0.3;
 /** It has reached the spot it was sent to within this distance. */
 const ARRIVED_DIST = 10;
-/** Points looked at along a patrol leg, for the guns of a coast. */
-const GUNS_SAMPLES = 5;
-/** ...and along the route it takes, every this many tiles. */
+/**
+ * The guns of a coast are looked for this often along a leg of its patrol and
+ * along the route it takes: closer than their strip is wide.
+ */
 const GUNS_STEP = 4;
 /** A leg cut shorter than this is not worth sailing. */
 const MIN_CUT_LEG = 12;
 /** How far out of a coastal battery's reach a ship keeps. */
 const GUNS_MARGIN = 4;
 /** Shells follow a ship this far out of a coastal battery's zone. */
-const SHELL_CHASE = 20;
+const SHELL_CHASE = 10;
 
 type Mode = "patrol" | "regroup" | "contact" | "escort" | "carrierRepair";
 
@@ -671,13 +672,12 @@ export class WarshipExecution implements Execution {
   }
 
   /**
-   * SovNation tolls: on a routine course (patrol, back to port) an AI's
-   * warship skirts foreign coastal batteries when the detour is short. A
-   * player's ships, and every chase, go straight.
+   * On a routine course (an order, a patrol, back to port) a warship keeps
+   * clear of foreign coastal batteries when the detour is short. A chase goes
+   * straight.
    */
   private tollAvoider(): Player | null {
-    const owner = this.warship.owner();
-    return owner.type() === PlayerType.Human ? null : owner;
+    return this.warship.owner();
   }
 
   /** One step along the water path to `dst`. */
@@ -1660,10 +1660,11 @@ export class WarshipExecution implements Execution {
     const y = mg.y(this.warship.tile());
     const dx = mg.x(tile) - x;
     const dy = mg.y(tile) - y;
-    for (let i = 1; i <= GUNS_SAMPLES; i++) {
+    const looks = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / GUNS_STEP);
+    for (let i = 1; i <= looks; i++) {
       const on = mg.ref(
-        x + Math.round((dx * i) / GUNS_SAMPLES),
-        y + Math.round((dy * i) / GUNS_SAMPLES),
+        x + Math.round((dx * i) / looks),
+        y + Math.round((dy * i) / looks),
       );
       if (underCoastalGuns(mg, owner, on)) return true;
     }
@@ -1683,6 +1684,12 @@ export class WarshipExecution implements Execution {
     }
     const here = this.warship.tile();
     const to = this.warship.targetTile()!;
+    // Far from its station, with nothing but a guarded strait between them:
+    // it runs the guns once rather than wait outside for ever.
+    const reach = mg.config().warshipPatrolRange() / 2;
+    if (to === station && mg.euclideanDistSquared(here, to) > reach ** 2) {
+      return true;
+    }
     const route = this.pathfinder.pathForTraversal(here, to);
     let clear = !underCoastalGuns(mg, owner, here);
     for (let i = 0; i < route.length; i += GUNS_STEP) {
