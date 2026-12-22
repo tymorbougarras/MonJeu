@@ -428,7 +428,7 @@ export class NationWarshipBehavior {
       default:
         assertNever(difficulty);
     }
-    this.sendSquad(target, wanted);
+    this.sendSquad(target, wanted, this.spareGold());
   }
 
   /**
@@ -441,10 +441,11 @@ export class NationWarshipBehavior {
     const { difficulty } = this.game.config().gameConfig();
     const odds = BREAK_BLOCKADE_ODDS[difficulty];
     if (odds === null) return;
-    for (const port of this.player.units(UnitType.Port)) {
+    const ports = this.player.units(UnitType.Port);
+    const closed = ports.filter((p) => portBlockader(this.game, p) !== null);
+    if (closed.length === 0 || !this.random.chance(odds)) return;
+    for (const port of closed) {
       const enemy = portBlockader(this.game, port);
-      if (enemy === null) continue;
-      if (!this.random.chance(odds)) return;
       const nearest = this.game
         .nearbyUnits(port.tile(), BLOCKADE_RANGE, UnitType.Warship)
         .filter(({ unit }) => unit.owner() === enemy)
@@ -458,13 +459,20 @@ export class NationWarshipBehavior {
       }
       const target = nearest.unit.tile();
       const more = difficulty === Difficulty.Impossible ? 1 : 0;
-      this.sendSquad(target, this.hostileWarshipsNear(target) + more);
+      this.sendSquad(
+        target,
+        this.hostileWarshipsNear(target) + more,
+        // With half of its ports closed, what it saves up for can wait.
+        closed.length * 2 >= ports.length
+          ? this.player.gold()
+          : this.spareGold(),
+      );
       return;
     }
   }
 
-  /** `wanted` warships at `target`, ours there included, or none at all. */
-  private sendSquad(target: TileRef, wanted: number): void {
+  /** `wanted` warships at `target`, ours there included, for `gold` at most, or none at all. */
+  private sendSquad(target: TileRef, wanted: number, gold: Gold): void {
     const covering = this.warshipsCovering(target);
     const component = this.game.getWaterComponent(target);
     // Ships with enemies around their patrol tile are busy; pulling them away would thrash
@@ -495,7 +503,7 @@ export class NationWarshipBehavior {
       for (let i = 0; i < builds; i++) {
         total += this.cost(UnitType.Warship, i);
       }
-      if (this.spareGold() < total) return;
+      if (gold < total) return;
       if (this.player.canBuild(UnitType.Warship, target) === false) return;
     }
     for (const w of recruits) {

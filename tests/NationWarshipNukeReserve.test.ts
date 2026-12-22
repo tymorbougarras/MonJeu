@@ -255,6 +255,54 @@ test.each([
   },
 );
 
+/** A nation on the coast of Portugal, whose port three ships of `navy` close. */
+async function closedPort(difficulty: Difficulty) {
+  const game = await setup("world", { instantBuild: true, difficulty }, [
+    new PlayerInfo("nation", PlayerType.Nation, null, "n_id"),
+    new PlayerInfo("navy", PlayerType.Human, null, "navy_id"),
+  ]);
+  const nation = game.player("n_id");
+  const navy = game.player("navy_id");
+  let x = 870;
+  while (!game.isShore(game.ref(x, 260)) || game.isWater(game.ref(x, 260))) x++;
+  nation.conquer(game.ref(x, 260));
+  navy.conquer(game.ref(x + 40, 260));
+  const port = nation.buildUnit(UnitType.Port, game.ref(x, 260), {});
+  for (const dy of [0, 4, 8]) {
+    const tile = game.ref(x - 50, 260 + dy);
+    navy.buildUnit(UnitType.Warship, tile, { patrolTile: tile });
+  }
+  executeTicks(game, 1);
+  expect(portBlockader(game, port)).toBe(navy);
+  const price = (count: number) =>
+    Array.from({ length: count }, (_, i) =>
+      game.unitInfo(UnitType.Warship).cost(game, nation, i),
+    ).reduce((sum, p) => sum + p, 0n);
+  /** Its ships after twenty decisions, with `saved` set aside. */
+  const play = (saved: bigint) => {
+    const random = new PseudoRandom(3);
+    const warships = new NationWarshipBehavior(
+      random,
+      game,
+      nation,
+      new NationEmojiBehavior(random, game, nation),
+      {
+        nukeFund: () => saved,
+        keptFromBombs: () => saved,
+        savesForBomb: () => false,
+        spendNukeFund: () => {},
+        spend: () => {},
+      },
+    );
+    for (let i = 0; i < 20; i++) {
+      warships.breakBlockade();
+      executeTicks(game, 2);
+    }
+    return nation.units(UnitType.Warship).length;
+  };
+  return { game, nation, navy, port, price, play };
+}
+
 test.each([
   [Difficulty.Easy, 0],
   [Difficulty.Medium, 3],
@@ -263,49 +311,31 @@ test.each([
 ])(
   "on %s a nation sends %i ships at once against the three that close its port",
   async (difficulty, sent) => {
-    const game = await setup("world", { instantBuild: true, difficulty }, [
-      new PlayerInfo("nation", PlayerType.Nation, null, "n_id"),
-      new PlayerInfo("navy", PlayerType.Human, null, "navy_id"),
-    ]);
-    const nation = game.player("n_id");
-    const navy = game.player("navy_id");
-    // The coast of Portugal.
-    let x = 870;
-    while (!game.isShore(game.ref(x, 260)) || game.isWater(game.ref(x, 260)))
-      x++;
-    nation.conquer(game.ref(x, 260));
-    navy.conquer(game.ref(x + 40, 260));
-    const port = nation.buildUnit(UnitType.Port, game.ref(x, 260), {});
-    for (const dy of [0, 4, 8]) {
-      const tile = game.ref(x - 50, 260 + dy);
-      navy.buildUnit(UnitType.Warship, tile, { patrolTile: tile });
-    }
-    executeTicks(game, 1);
-    expect(portBlockader(game, port)).toBe(navy);
-
-    const random = new PseudoRandom(3);
-    const warships = new NationWarshipBehavior(
-      random,
-      game,
-      nation,
-      new NationEmojiBehavior(random, game, nation),
-    );
-    const play = () => {
-      for (let i = 0; i < 20; i++) {
-        warships.breakBlockade();
-        executeTicks(game, 2);
-      }
-      return nation.units(UnitType.Warship);
-    };
-    const price = (count: number) =>
-      Array.from({ length: count }, (_, i) =>
-        game.unitInfo(UnitType.Warship).cost(game, nation, i),
-      ).reduce((sum, p) => sum + p, 0n);
+    const { game, nation, navy, port, price, play } =
+      await closedPort(difficulty);
     // Not enough for as many as they are: one by one, they would be sunk.
     nation.addGold(price(2));
-    expect(play()).toHaveLength(0);
+    expect(play(0n)).toBe(0);
     nation.addGold(price(sent));
-    expect(play()).toHaveLength(sent);
+    expect(play(0n)).toBe(sent);
     expect(portBlockader(game, port)).toBe(sent === 0 ? navy : null);
   },
 );
+
+test("only with half of its ports closed does it spend its savings on them", async () => {
+  const { game, nation, port, price, play } = await closedPort(Difficulty.Hard);
+  // Two more ports, out of their reach.
+  const others = [150, 170].map((dy) => {
+    const y = 260 + dy;
+    let x = game.x(port.tile());
+    while (!game.isShore(game.ref(x, y)) || game.isWater(game.ref(x, y))) x++;
+    nation.conquer(game.ref(x, y));
+    return nation.buildUnit(UnitType.Port, game.ref(x, y), {});
+  });
+  const saved = price(3);
+  nation.removeGold(nation.gold());
+  nation.addGold(saved);
+  expect(play(saved)).toBe(0);
+  others[0].delete(false);
+  expect(play(saved)).toBe(3);
+});
