@@ -47,6 +47,10 @@ const MAX_PACK_FLEET = 13;
 const PACK_BAND = 40;
 /** A submarine of ours this close to the carrier is already after it. */
 const SUB_ON_IT_RANGE = 90;
+/** 1 in N decisions it orders its first warship, once it has the port and the gold. */
+const FIRST_SHIP_ODDS = 50;
+/** Spots it looks at for a new warship before it leaves it for later. */
+const STATION_TRIES = 5;
 /** Lone warships pull back this far past an enemy carrier's air zone. */
 const AIR_ZONE_MARGIN = 20;
 
@@ -106,24 +110,25 @@ export class NationWarshipBehavior {
     if (this.game.config().isUnitDisabled(UnitType.Warship)) {
       return false;
     }
-    if (!this.random.chance(50)) {
-      return false;
-    }
     const ports = this.player.units(UnitType.Port);
     const ships = this.player.units(UnitType.Warship);
     if (
-      ports.length > 0 &&
-      ships.length === 0 &&
-      this.spareGold() > this.cost(UnitType.Warship)
+      ports.length === 0 ||
+      ships.length > 0 ||
+      this.spareGold() <= this.cost(UnitType.Warship)
     ) {
+      return false;
+    }
+    if (!this.random.chance(FIRST_SHIP_ODDS)) return false;
+    // The water around a port may be a lake it doesn't open on: look again.
+    for (let attempt = 0; attempt < STATION_TRIES; attempt++) {
       const port = this.random.randElement(ports);
       const targetTile = this.warshipSpawnTile(port.tile(), 250);
-      if (targetTile === null) {
-        return false;
-      }
-      const canBuild = this.player.canBuild(UnitType.Warship, targetTile);
-      if (canBuild === false) {
-        return false;
+      if (
+        targetTile === null ||
+        this.player.canBuild(UnitType.Warship, targetTile) === false
+      ) {
+        continue;
       }
       this.game.addExecution(
         new ConstructionExecution(this.player, UnitType.Warship, targetTile),

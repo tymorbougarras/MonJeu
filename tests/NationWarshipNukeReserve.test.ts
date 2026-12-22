@@ -161,3 +161,36 @@ describe("Nation warships keep gold for nukes", () => {
     expect(ordered()).toBeGreaterThan(0);
   });
 });
+
+test("a nation finds water for its first warship beside a lake its port doesn't open on", () => {
+  // Land on the left with a lake in it, open sea on the right.
+  const width = 300;
+  const height = 200;
+  const grid: string[] = [];
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const lake = x >= 15 && x < 115 && y >= 10 && y < 190;
+      grid.push(x < 175 && !lake ? L : W);
+    }
+  }
+  const game = createGame({ width, height, grid }, {});
+  game.endSpawnPhase();
+  game.addPlayer(new PlayerInfo("nation", PlayerType.Nation, null, "n_id"));
+  const nation = game.player("n_id");
+  nation.conquer(game.ref(174, 100));
+  nation.buildUnit(UnitType.Port, game.ref(174, 100), {});
+  nation.addGold(10_000_000n);
+  const orders = Array.from({ length: 30 }, (_, seed) => {
+    const random = new PseudoRandom(seed);
+    vi.spyOn(random, "chance").mockReturnValue(true);
+    const emoji = new NationEmojiBehavior(random, game, nation);
+    return new NationWarshipBehavior(
+      random,
+      game,
+      nation,
+      emoji,
+    ).maybeSpawnWarship();
+  });
+  // Two looks in five fall in the lake: one in a hundred does so five times running.
+  expect(orders.filter((ordered) => ordered).length).toBeGreaterThan(26);
+});
