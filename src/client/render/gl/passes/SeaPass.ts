@@ -7,6 +7,7 @@
  */
 
 import { assetUrl } from "@sovnation/shared/AssetUrls";
+import { unitsOfType } from "../../frame/UnitStates";
 import { type DeadUnitFx, type UnitState, UT_PORT } from "../../types";
 import { PX } from "../places/PlaceAtlas";
 import type { Bounds } from "../places/PlaceMap";
@@ -262,9 +263,7 @@ export class SeaPass {
     this.structures = null;
     this.portsAt = now;
     const at: number[] = [];
-    for (const u of units.values()) {
-      if (u.unitType === UT_PORT && u.isActive) at.push(u.pos);
-    }
+    for (const u of unitsOfType(units, UT_PORT)) if (u.isActive) at.push(u.pos);
     const ports = at.sort((a, b) => a - b).join();
     if (ports === this.ports) return;
     this.ports = ports;
@@ -314,54 +313,69 @@ export class SeaPass {
   /** Works out and sends what is in view; `zoom` in screen pixels a tile. */
   prepare(view: Bounds, zoom: number): void {
     if (!this.near(zoom)) return;
-    const x0 = Math.max(0, Math.floor(view.minX / SEA_CELL) - 1);
-    const y0 = Math.max(0, Math.floor(view.minY / SEA_CELL) - 1);
-    const x1 = Math.min(
-      Math.ceil(this.mapW / SEA_CELL) - 1,
-      Math.floor(view.maxX / SEA_CELL) + 1,
-    );
-    const y1 = Math.min(
-      Math.ceil(this.mapH / SEA_CELL) - 1,
-      Math.floor(view.maxY / SEA_CELL) + 1,
-    );
+    const squares = this.squaresIn(view);
     const step = Math.ceil(Math.log(zoom) / Math.log(AHEAD));
     const date = Math.floor(this.seasons.year * DATES) / DATES;
     const time = this.now();
     const now = performance.now() / 1000;
     this.openPorts(now);
     const war = this.war.state(view, time);
-    const seen = `${x0},${y0},${x1},${y1},${step},${date},${war}`;
+    const seen = `${squares.join()},${step},${date},${war}`;
     if (seen === this.seen && this.whole) return;
-    const until = performance.now() + BUDGET;
-    let whole = true;
-    const things: SeaThing[] = [];
-    const from = AHEAD ** step;
-    this.lookAround(view);
-    const add = (t: SeaThing) => {
-      if (this.shows(t, from)) things.push(t);
-    };
-    // Wrecks lie under all that lives, oil and planks float over it.
-    const left = this.war.things(time);
-    for (const t of left) if (t.way === Way.Sinks) add(t);
-    for (let cy = y0; cy <= y1; cy++) {
-      for (let cx = x0; cx <= x1; cx++) {
-        let cell = this.plan.known(cx, cy);
-        if (cell === undefined) {
-          if (performance.now() > until) {
-            whole = false;
-            continue;
-          }
-          cell = this.plan.at(cx, cy);
-        }
-        cell.things.forEach(add);
-      }
-    }
-    for (const t of left) if (t.way !== Way.Sinks) add(t);
+    const whole = this.planned(squares);
     if (seen === this.seen && !whole && now < this.sentAt + RESEND) return;
     this.seen = seen;
     this.whole = whole;
     this.sentAt = now;
-    this.send(things, time);
+    this.lookAround(view);
+    this.send(this.gather(squares, AHEAD ** step, time), time);
+  }
+
+  /** From the first column and row to the last, one more all around. */
+  private squaresIn({ minX, minY, maxX, maxY }: Bounds): Squares {
+    const last = (size: number, max: number) =>
+      Math.min(Math.ceil(size / SEA_CELL) - 1, Math.floor(max / SEA_CELL) + 1);
+    return [
+      Math.max(0, Math.floor(minX / SEA_CELL) - 1),
+      Math.max(0, Math.floor(minY / SEA_CELL) - 1),
+      last(this.mapW, maxX),
+      last(this.mapH, maxY),
+    ];
+  }
+
+  /** Works out some of those that are not yet, a few each frame; whether all
+   *  of them are. */
+  private planned([x0, y0, x1, y1]: Squares): boolean {
+    const until = performance.now() + BUDGET;
+    for (let cy = y0; cy <= y1; cy++) {
+      for (let cx = x0; cx <= x1; cx++) {
+        if (this.plan.known(cx, cy) !== undefined) continue;
+        if (performance.now() > until) return false;
+        this.plan.at(cx, cy);
+      }
+    }
+    return true;
+  }
+
+  private gather(
+    [x0, y0, x1, y1]: Squares,
+    zoom: number,
+    time: number,
+  ): SeaThing[] {
+    const things: SeaThing[] = [];
+    const add = (t: SeaThing) => {
+      if (this.shows(t, zoom)) things.push(t);
+    };
+    // Wrecks lie under all that lives, oil and planks float over it.
+    const left = this.war.things(time);
+    left.filter((t) => t.way === Way.Sinks).forEach(add);
+    for (let cy = y0; cy <= y1; cy++) {
+      for (let cx = x0; cx <= x1; cx++) {
+        this.plan.known(cx, cy)?.things.forEach(add);
+      }
+    }
+    left.filter((t) => t.way !== Way.Sinks).forEach(add);
+    return things;
   }
 
   private send(things: readonly SeaThing[], time: number): void {
@@ -465,6 +479,8 @@ export class SeaPass {
     for (const t of [this.atlas, this.table, this.paints]) gl.deleteTexture(t);
   }
 }
+
+type Squares = readonly [number, number, number, number];
 
 interface Fairway {
   x: number;
