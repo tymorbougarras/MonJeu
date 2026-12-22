@@ -42,7 +42,7 @@ import { isGreatPower } from "./GreatPowers";
 import type { NationBridges } from "./NationBridges";
 import { NationEmojiBehavior } from "./NationEmojiBehavior";
 import type { Assault } from "./NationEmp";
-import { NationStance, preyBoldness } from "./NationStance";
+import { NationStance, preyBoldness, sailsAt } from "./NationStance";
 import {
   borderBoundingBox,
   findJuiciestTarget,
@@ -160,8 +160,8 @@ export class NationAttackBehavior extends AiAttackBehavior {
   private borders: Map<Player, Contact> | null = null;
   // Only set during a maybeAttack call: our landmasses, once asked for
   private landmasses: Landmasses | null = null;
-  // The land a war we are starting expects to take (for NationStance's lessons)
-  private plannedTiles = 0;
+  // The land a war we are starting expects to take with so many troops (for NationStance's lessons)
+  private planned: { tiles: number; troops: number } | null = null;
   // Only set during a maybeAttack call: the attack on a country it ordered
   private assault: Assault | null = null;
   // Only set during a maybeAttack call: how it throws bridges
@@ -204,7 +204,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     this.heldBack = [];
     this.borders = null;
     this.landmasses = null;
-    this.plannedTiles = 0;
+    this.planned = null;
     this.assault = null;
     this.bridges = null;
     this.botAttackTroopsSent = s.botAttackTroopsSent;
@@ -736,7 +736,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
   }
 
   private startWar(target: Player, troops: number, tiles: number): boolean {
-    this.plannedTiles = tiles;
+    this.planned = { tiles, troops };
     try {
       if (
         this.player.sharesBorderWith(target) &&
@@ -746,7 +746,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       }
       return this.sendBoatAttack(target);
     } finally {
-      this.plannedTiles = 0;
+      this.planned = null;
     }
   }
 
@@ -1583,6 +1583,8 @@ export class NationAttackBehavior extends AiAttackBehavior {
     ) {
       return true;
     }
+    // The opening truce: refused by the engine, it would only pass for a lost war
+    if (other.isImmune()) return false;
     const stance = this.stance;
     // Whoever attacks us is always answered
     if (stance.attackedBy(other)) return true;
@@ -1614,7 +1616,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     return since !== null && this.game.ticks() - since < PEACE_RESPITE_TICKS;
   }
 
-  /** Other nations attacking `human`, gathering a column to, or that just made peace with them. */
+  /** Other nations attacking `human`, sailing or gathering a column to, or that just made peace with them. */
   private nationsAtWarWith(human: Player): number {
     const field = armyField(this.game);
     let count = 0;
@@ -1623,6 +1625,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       if (
         p.outgoingAttacks().some((a) => a.target() === human) ||
         (field?.gathering(p, human.smallID()) ?? false) ||
+        sailsAt(this.game, p, human) ||
         this.signedLately(p, human)
       ) {
         count++;
@@ -1786,9 +1789,13 @@ export class NationAttackBehavior extends AiAttackBehavior {
 
     if (target.isPlayer()) {
       this.emojiBehavior.maybeSendAttackEmoji(target);
-      this.stance.noteWar(target, troops, this.plannedTiles);
-      // A beachhead that pushes on comes between two decisions: it opens nothing.
-      if (this.boatRoutes !== null) this.assault = { target, troops };
+      // Its column is on its way already: the same blow, counted when it set off
+      const field = armyField(this.game);
+      if (!(field?.gathering(this.player, target.smallID()) ?? false)) {
+        this.stance.noteWar(target, troops, this.plannedLand(troops));
+        // A beachhead that pushes on comes between two decisions: it opens nothing.
+        if (this.boatRoutes !== null) this.assault = { target, troops };
+      }
     }
 
     // Only count troops that will actually be sent, post-cap.
@@ -1797,6 +1804,12 @@ export class NationAttackBehavior extends AiAttackBehavior {
     }
 
     return troops;
+  }
+
+  // The share of the land the war should bring that falls to `troops`: one boat takes its part
+  private plannedLand(troops: number): number {
+    if (this.planned === null) return 0;
+    return this.planned.tiles * Math.min(1, troops / this.planned.troops);
   }
 
   // A beachhead boat is cheap enough to risk past a warship, one at a time; one that carries
