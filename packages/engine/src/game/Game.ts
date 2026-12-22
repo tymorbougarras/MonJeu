@@ -369,6 +369,14 @@ export interface Unit extends UnitLike {
   empGuardReadyAt(): number;
   setEmpGuardReadyAt(tick: number): void;
 
+  // SovNation: coastal batteries (execution/CoastalBatteryExecution.ts)
+  /** Tick a battery last fired at this ship, -Infinity if none ever did. */
+  coastalShellAt(): number;
+  noteCoastalShell(): void;
+  /** Tick this ship last sailed in waters `owner`'s batteries watch. */
+  lastInWatersOf(owner: Player): number;
+  noteInWatersOf(owner: Player): void;
+
   // Troops
   setTroops(troops: number): void;
   troops(): number;
@@ -590,6 +598,8 @@ export interface Player extends PlayerLike {
   // Donation
   canDonateGold(recipient: Player): boolean;
   canDonateTroops(recipient: Player): boolean;
+  /** Ticks before another gift to `recipient`, 0 when none is needed. */
+  donationWait(recipient: Player): Tick;
   donateTroops(recipient: Player, troops: number): boolean;
   donateGold(recipient: Player, gold: Gold): boolean;
   canDeleteUnit(): boolean;

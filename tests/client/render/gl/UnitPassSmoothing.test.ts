@@ -109,6 +109,7 @@ function play(
     settings: createRenderSettings(),
     wakePower: new WakePower(),
     wakes: { set: wakes },
+    guests: [],
   };
   Object.assign(pass, inner);
   for (let t = 0; t < ticks; t++) {

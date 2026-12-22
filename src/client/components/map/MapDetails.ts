@@ -3,6 +3,7 @@ import { MapManifest } from "@sovnation/engine-api/game/MapManifest";
 import { mapPlayerCounts } from "@sovnation/shared/MapPlayerCounts";
 import { html, LitElement, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
+import { isSoloOnlyBuild } from "../../sovnation/SoloOnly";
 import { translateText } from "../../Utils";
 
 export interface MapStats {
@@ -51,11 +52,15 @@ export function renderMapDetails(map: MapInfo, stats?: MapStats) {
               percent: stats.landPercent,
             })}
           </span>
-          <span>
-            ${translateText("map_component.stat_players", {
-              count: stats.players,
-            })}
-          </span>
+          ${
+            isSoloOnlyBuild()
+              ? nothing
+              : html`<span>
+                  ${translateText("map_component.stat_players", {
+                    count: stats.players,
+                  })}
+                </span>`
+          }
         </div>`
       : nothing
   }

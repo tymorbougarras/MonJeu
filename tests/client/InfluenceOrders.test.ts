@@ -123,6 +123,7 @@ beforeEach(async () => {
       return p.isPlayer() ? viewOf(p as Player) : p;
     },
     playerViews: () => w.players.map(viewOf),
+    armyViews: () => w.players.map(viewOf),
     updatesSinceLastTick: () => null,
     worker: {
       influenceAims: async (id: string, orders: InfluenceOrder[]) => {
@@ -167,7 +168,8 @@ describe("aiming", () => {
     expect(asked[0]).toMatchObject({ target: "them", gold: 1_000_000 });
     expect(said).toMatchObject({
       refusal: null,
-      detail: { params: { gold: "1.00M", percent: 20 } },
+      // What the go-betweens leave of it.
+      detail: { params: { gold: "900K", percent: 20 } },
     });
   });
 
@@ -302,6 +304,20 @@ describe("what the map draws", () => {
     game.updatesSinceLastTick = () => news("ended", on[0].id) as never;
     expect(frames.next(game)![0].endedTick).toBe(w.game.ticks());
     game.updatesSinceLastTick = () => null;
+  });
+
+  test("a guerrilla against hired soldiers, who are no country", () => {
+    const frames = new InfluenceFrames();
+    const rises = { id: 9, kind: "guerrilla", since: 5, until: 605, tile: 7 };
+    const on = [{ ...rises, other: 1, progress: 0, pot: 0 }];
+    const army = { smallID: () => 44, influence: () => shown };
+    const shown = { on, own: [] };
+    game.armyViews = () => [army as unknown as PlayerView];
+    const news = { type: GameUpdateType.Influence, event: "began", id: 9 };
+    game.updatesSinceLastTick = () =>
+      ({ [GameUpdateType.Influence]: [{ ...news, tiles: [7, 8] }] }) as never;
+    const drawn = { kind: "guerrilla", target: 44, tiles: [7, 8] };
+    expect(frames.next(game)).toMatchObject([drawn]);
   });
 
   test("someone else's never says it is theirs", () => {

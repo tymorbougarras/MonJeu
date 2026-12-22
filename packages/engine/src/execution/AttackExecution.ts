@@ -842,6 +842,7 @@ export class AttackExecution implements Execution {
         type: this._owner.type(),
         numTiles: this._owner.numTilesOwned(),
         elite: isGreatPower(this.mg, this._owner),
+        hired: isMercenary(this._owner.id()),
       },
       defender:
         defender === null

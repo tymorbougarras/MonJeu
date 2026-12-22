@@ -65,7 +65,7 @@ const PLAIN: Readonly<Record<string, Rgb8>> = {
   mud: [214, 158, 104],
   // The influences.
   bordeaux: [132, 40, 62],
-  canvas: [158, 156, 150],
+  canvas: [206, 188, 142],
   slate: [104, 108, 118],
 };
 /** These let a little through. */

@@ -79,6 +79,11 @@ class ModalRouter {
     this.registry.set(name, entry);
   }
 
+  /** The address no longer opens this modal: its hash is dropped silently. */
+  unregister(name: string): void {
+    this.registry.delete(name);
+  }
+
   /** Let a registered modal be opened by a path link as well as the hash. */
   registerPath(name: string, parse: PathRouteParser): void {
     this.pathRoutes.set(name, parse);

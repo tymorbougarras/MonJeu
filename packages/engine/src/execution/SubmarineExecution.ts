@@ -221,7 +221,13 @@ export class SubmarineExecution implements Execution {
     if (station === undefined) return;
     const dst = winterStation(this.mg, sub.tile(), station);
     if (dst === sub.tile()) return;
-    const result = this.pathfinder.next(sub.tile(), dst);
+    // Unseen or not, it keeps clear of the guns of foreign coasts.
+    const result = this.pathfinder.next(
+      sub.tile(),
+      dst,
+      undefined,
+      sub.owner(),
+    );
     if (result.status === PathStatus.NEXT) {
       sub.move(result.node);
     } else if (result.status === PathStatus.NOT_FOUND) {

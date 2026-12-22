@@ -1,4 +1,7 @@
+import type { LitElement } from "lit";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import "../../src/client/components/GraphicsAdvancedSettings";
+import "../../src/client/components/GraphicsPresetTools";
 import { LangSelector } from "../../src/client/LangSelector";
 
 // applyTranslation/changeLanguage are private; drive them through a cast, the
@@ -43,6 +46,21 @@ describe("LangSelector applyTranslation", () => {
     expect(warn).toHaveBeenCalledWith("Translation key not found: test.bogus");
     expect(document.title).toBe("OpenFront");
   });
+});
+
+describe("LangSelector and the open settings", () => {
+  it.each(["graphics-advanced-settings", "graphics-preset-tools"])(
+    "redraws %s in the new language",
+    async (tag) => {
+      const el = document.createElement(tag) as LitElement;
+      document.body.append(el);
+      await el.updateComplete;
+      const redraw = vi.spyOn(el, "requestUpdate");
+      const selector = makeSelector({ "main.title": "SovNation" });
+      (selector as unknown as { applyTranslation(): void }).applyTranslation();
+      expect(redraw).toHaveBeenCalled();
+    },
+  );
 });
 
 describe("LangSelector translateText", () => {

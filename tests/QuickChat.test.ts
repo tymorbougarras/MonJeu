@@ -50,6 +50,14 @@ describe("QuickChat cooldown", () => {
     expect(player1.canSendQuickChat(player2)).toBe(false);
   });
 
+  test("the console names who wrote to whom", () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    sendQuickChat(player1, player2);
+    const line = log.mock.calls.flat().find((l) => /QuickChat/.test(String(l)));
+    expect(line).toBe("[QuickChat] player1 → player2: greet,hello");
+    log.mockRestore();
+  });
+
   test("second quick chat within cooldown is blocked", () => {
     sendQuickChat(player1, player2);
     expect(player1.canSendQuickChat(player2)).toBe(false);
