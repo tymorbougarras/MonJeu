@@ -33,6 +33,7 @@ import {
   translateText,
 } from "../../Utils";
 import { GameView, PlayerView, UnitView } from "../../view";
+import { breaksAlliance, ownLandInBlast } from "../Blast";
 import {
   BUILD_CATEGORIES,
   type BuildItem,
@@ -772,6 +773,9 @@ function buildItem(p: WheelParams, { type, icon, key }: BuildItem): WheelItem {
           nuke && type !== UnitType.MIRV
             ? p.uiState.rocketDirectionUp
             : undefined,
+          undefined,
+          // An alliance is only broken from the build bar, which warns of it.
+          nuke ? false : undefined,
         ),
       ),
   };
@@ -788,12 +792,35 @@ function buildItem(p: WheelParams, { type, icon, key }: BuildItem): WheelItem {
     };
   }
   if (unit === undefined) return { ...item, off: text("not_now") };
-  if (unit.canBuild !== false) return item;
+  if (unit.canBuild !== false) {
+    return type === UnitType.AtomBomb || type === UnitType.HydrogenBomb
+      ? { ...item, ...blastNote(p, type) }
+      : item;
+  }
   const refusal = buildRefusal(game, me, unit, p.tile);
   return {
     ...item,
     locked: refusal.key.startsWith("no_"),
     ...refused(p, refusal),
+  };
+}
+
+/** What else that bomb would hit: an ally stops it, my own land is told. */
+function blastNote(
+  p: WheelParams,
+  type: UnitType.AtomBomb | UnitType.HydrogenBomb,
+): Partial<WheelItem> {
+  if (breaksAlliance(p.game, p.myPlayer, type, p.tile)) {
+    return refused(p, { key: "ally_in_blast" });
+  }
+  const { outer } = p.game.config().nukeMagnitudes(type);
+  const own = ownLandInBlast(p.game, p.tile, outer);
+  if (own.tiles === 0) return {};
+  return {
+    detail: translateText("refusal.bomb_hits_you", {
+      tiles: renderNumber(own.tiles),
+      buildings: own.buildings,
+    }),
   };
 }
 

@@ -113,6 +113,7 @@ const gameView = (): GameView =>
     },
     units: (...types: UnitType[]) =>
       types.flatMap((type) => game.units(type)).map(unitView),
+    myPlayer: () => playerView(me),
     elapsedGameSeconds: () => elapsed,
     inSpawnPhase: () => spawning,
   }) as unknown as GameView;
@@ -407,6 +408,30 @@ describe("on a country", () => {
     for (const i of ring) expect(i.off, i.id).toBeDefined();
     expect(ring.filter((i) => i.locked).length).toBeGreaterThan(3);
     expect(pick(ring, "build_Atom Bomb").note).toBeDefined();
+  });
+
+  test("a bomb near my land says so; near an ally's, it waits for the build bar", () => {
+    me.addGold(100_000_000n);
+    me.buildUnit(UnitType.MissileSilo, of(me, TUNIS), {});
+    executeTicks(game, 2);
+    const close = near(
+      TUNIS,
+      (t) =>
+        game.owner(t) === foe &&
+        game.neighbors(t).some((n) => game.owner(n) === me),
+    );
+    const bomb = (tile: TileRef) =>
+      pick(pick(wheel(tile), "bomb").ring!(), "build_Atom Bomb");
+    expect(bomb(close).off).toBeUndefined();
+    expect(bomb(close).detail).toBe("refusal.bomb_hits_you");
+    bomb(close).run!();
+    expect(sent[0]).toMatchObject({ tile: close, allowBetrayal: false });
+
+    them.buildUnit(UnitType.City, close, {});
+    expect(bomb(close).off).toBeUndefined();
+    me.createAllianceRequest(them)!.accept();
+    executeTicks(game, 1);
+    expect(bomb(close).off).toBe("refusal.ally_in_blast");
   });
 
   test("the EMP missile comes first, and names the building it goes for", () => {

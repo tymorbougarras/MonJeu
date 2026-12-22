@@ -1,7 +1,7 @@
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { ALL_SHORES } from "@sovnation/engine-lib/game/Continents";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ownLandInBlast } from "../../src/client/controllers/BuildPreviewController";
+import { ownLandInBlast } from "../../src/client/hud/Blast";
 import { buildFact } from "../../src/client/hud/BuildFacts";
 import {
   attackRefusal,

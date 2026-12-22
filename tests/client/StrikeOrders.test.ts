@@ -28,7 +28,7 @@ import type {
 import type { PlayerImpl } from "@sovnation/engine/game/PlayerImpl";
 import type { UnitImpl } from "@sovnation/engine/game/UnitImpl";
 import { EventBus } from "@sovnation/shared/EventBus";
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import {
   aimedTile,
   ClickOrder,
@@ -104,6 +104,7 @@ const gameView = (): GameView =>
     },
     units: (...types: UnitType[]) =>
       types.flatMap((type) => game.units(type)).map(unitView),
+    myPlayer: () => playerView(me),
     elapsedGameSeconds: () => 3600,
   }) as unknown as GameView;
 
@@ -162,6 +163,7 @@ beforeEach(async () => {
     [
       new PlayerInfo("me", PlayerType.Human, null, "me_id"),
       new PlayerInfo("them", PlayerType.Human, null, "them_id"),
+      new PlayerInfo("ally", PlayerType.Human, null, "ally_id"),
     ],
   );
   me = game.player("me_id");
@@ -278,6 +280,30 @@ describe("the tag warns of a strike that hits no building", () => {
     executeTicks(game, STRIKE_SHELTER_TICKS);
     expect(warning(kind)).toBeNull();
   });
+});
+
+test("a saturation warns of my own land in the blast, and spares an ally", () => {
+  arm();
+  const spot = near(2078, 616, (t) => game.owner(t) === them);
+  const read = () => readOrder(context(), "saturation", spot);
+  expect(read()).toMatchObject({ refusal: null, warning: null });
+
+  vi.spyOn(game.config(), "nukeMagnitudes").mockReturnValue({
+    inner: 60,
+    outer: 60,
+  });
+  expect(read()).toMatchObject({
+    refusal: null,
+    warning: { key: "own_land" },
+  });
+
+  const ally = game.player("ally_id");
+  land(ally, 2004, 644, 4);
+  ally.buildUnit(UnitType.City, spot, {});
+  expect(read().refusal).toBeNull();
+  me.createAllianceRequest(ally)!.accept();
+  executeTicks(game, 1);
+  expect(read().refusal?.key).toBe("ally_in_blast");
 });
 
 describe("a click", () => {

@@ -40,6 +40,7 @@ import {
 } from "@sovnation/engine-lib/game/Resources";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
+import { ownLandInBlast } from "../hud/Blast";
 import { isBulkBuyable } from "../hud/BuildCategories";
 import { buildRefusal, showRefusal } from "../hud/Refusal";
 import { airBases, freeHangars } from "../hud/Strikes";
@@ -74,37 +75,6 @@ import { translateText } from "../Utils";
 import { GameView, type PlayerView } from "../view";
 import { AIM_WARNING_EVENT } from "./AimWarning";
 import { bridgeableWater, bridgePreview, mayBridgeTo } from "./BridgePreview";
-
-/**
- * My own land and buildings within `radius` tiles of `target`. Wide blasts
- * are sampled (one tile in nine), so moving the cursor stays cheap.
- */
-export function ownLandInBlast(
-  game: GameView,
-  target: TileRef,
-  radius: number,
-): { tiles: number; buildings: number } {
-  const me = game.myPlayer();
-  if (me === null) return { tiles: 0, buildings: 0 };
-  const mine = me.smallID();
-  const step = radius > 40 ? 3 : 1;
-  const cx = game.x(target);
-  const cy = game.y(target);
-  const r2 = radius * radius;
-  let tiles = 0;
-  for (let dy = -radius; dy <= radius; dy += step) {
-    for (let dx = -radius; dx <= radius; dx += step) {
-      if (dx * dx + dy * dy > r2) continue;
-      if (!game.isValidCoord(cx + dx, cy + dy)) continue;
-      if (game.ownerID(game.ref(cx + dx, cy + dy)) === mine) tiles++;
-    }
-  }
-  if (tiles === 0) return { tiles: 0, buildings: 0 };
-  const buildings = me
-    .units(...Structures.types)
-    .filter((u) => game.euclideanDistSquared(u.tile(), target) <= r2).length;
-  return { tiles: tiles * step * step, buildings };
-}
 
 /** True for nuke types (AtomBomb, HydrogenBomb) and EMP missiles: ghost is preserved after placement so user can place multiple or keep selection (Enter/key confirm). */
 export function shouldPreserveGhostAfterBuild(unitType: UnitType): boolean {
