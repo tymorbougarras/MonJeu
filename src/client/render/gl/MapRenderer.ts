@@ -39,6 +39,7 @@ import type {
   UnitState,
   VictoryFx,
 } from "../types";
+import type { SceneName } from "./effects/scenes";
 import { ArmyTintState } from "./passes/ArmyTint";
 import type { EffectLevel } from "./passes/EffectsPass";
 import type { SpawnCenter } from "./passes/SpawnOverlayPass";
@@ -460,7 +461,10 @@ export class MapRenderer {
   }
 
   /** SovNation: the carriers' air zones, and the reach of an armed order. */
-  setZones(layer: "carriers" | "aim" | "eyes", zones: readonly Zone[]): void {
+  setZones(
+    layer: "carriers" | "aim" | "eyes" | "tool",
+    zones: readonly Zone[],
+  ): void {
     this.renderer?.setZones(layer, zones);
   }
 
@@ -470,6 +474,11 @@ export class MapRenderer {
   setSeeAll(on: boolean): void {
     this.seeAll = on;
     this.renderer?.setSeeAll(on);
+  }
+
+  /** SovNation: one effect of the game, on demand (the test panel's gallery). */
+  playScene(name: SceneName, x: number, y: number, owner: number): void {
+    this.renderer?.playScene(name, x, y, owner);
   }
 
   /**

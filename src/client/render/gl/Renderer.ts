@@ -39,6 +39,7 @@ import type {
   VictoryFx,
 } from "../types";
 import { Camera } from "./Camera";
+import type { SceneName } from "./effects/scenes";
 import { GLUnavailableError, initGL } from "./initGL";
 import type { ArmyTintState } from "./passes/ArmyTint";
 import { ArmyTintPass } from "./passes/ArmyTintPass";
@@ -1114,6 +1115,11 @@ export class GPURenderer {
     victories: readonly VictoryFx[],
   ): void {
     this.effects.applyGreatMoments(eliminations, victories);
+  }
+
+  /** One effect on demand (the solo test panel's gallery). */
+  playScene(name: SceneName, x: number, y: number, owner: number): void {
+    this.effects.director.perform(name, x, y, owner);
   }
 
   /** How many sparks, how much smoke (the map's quality). */

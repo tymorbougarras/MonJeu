@@ -78,7 +78,7 @@ const PLACES: ReadonlySet<UnitType> = new Set(
  * too small to be made out isn't heard, and a great blast still is when only
  * its rim shows (sound/Ear.ts). A building or a ship is about USUAL_SIZE.
  */
-const SIZE: Partial<Record<SoundEffect, number>> = {
+export const SIZE: Partial<Record<SoundEffect, number>> = {
   "war/shell": 3,
   "war/shell-hit": 3,
   "war/battery-shell": 4,
@@ -117,7 +117,7 @@ const SIZE: Partial<Record<SoundEffect, number>> = {
  * muffled with the distance, up to this many tiles of World 4000 (some 10 km
  * each). Everything else is only heard where it is seen.
  */
-const CARRIES: Partial<Record<SoundEffect, number>> = {
+export const CARRIES: Partial<Record<SoundEffect, number>> = {
   "war/atom-hit": 450,
   "war/hydrogen-hit": 900,
   "war/mirv-opens": 1_100,

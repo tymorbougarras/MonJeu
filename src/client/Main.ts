@@ -56,6 +56,7 @@ import {
   runBootInterrupt,
   steamGrantStringsReady,
 } from "./BootInterrupts";
+import { type CheatArrival, hasCheatArrival } from "./cheats/CheatRestart";
 import type { JoinLobbyResult } from "./ClientGameRunner";
 import {
   broadcastFreshUserMe,
@@ -69,7 +70,6 @@ import {
   consumeCreatorCodePath,
   resumePendingCreatorCode,
 } from "./CreatorCode";
-import { type CheatArrival, hasCheatArrival } from "./cheats/CheatRestart";
 import { crowdControl } from "./crowdcontrol/CrowdControlService";
 import { desktopPresence, type PresencePayload } from "./DesktopPresence";
 import { subscribeDesktopSessionRecovery } from "./DesktopSessionRecovery";

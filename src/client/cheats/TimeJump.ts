@@ -115,9 +115,7 @@ export class TimeJump {
       // The player's own switches again, a tick or two before they arrive.
       await this.guard(engine.runQuietly(turns(3, this.rules)));
       if (this.called()) return null;
-      const snapshot = await this.guard(
-        engine.snapshot(ClientEnv.gitCommit()),
-      );
+      const snapshot = await this.guard(engine.snapshot(ClientEnv.gitCommit()));
       return this.called()
         ? null
         : {

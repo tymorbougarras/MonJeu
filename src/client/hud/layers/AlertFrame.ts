@@ -68,7 +68,8 @@ export class AlertFrame extends LitElement implements Controller {
     this.stop();
   }
 
-  private raise(threat: Threat) {
+  /** Shows one, whatever the game says (also the solo test panel's gallery). */
+  raise(threat: Threat) {
     const [dx, dy] = this.toward(threat);
     const { innerWidth: w, innerHeight: h } = window;
     const wide = Math.max(Math.abs(dx), (Math.abs(dy) * w) / h);

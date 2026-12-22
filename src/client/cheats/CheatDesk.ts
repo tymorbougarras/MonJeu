@@ -16,6 +16,7 @@ import {
   type Difficulty,
   type PlayerID,
   PlayerType,
+  UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import type { EventBus } from "@sovnation/shared/EventBus";
@@ -35,7 +36,8 @@ import {
   ReplaySpeedMultiplier,
 } from "../utilities/ReplaySpeedMultiplier";
 import { translateText } from "../Utils";
-import type { GameView, PlayerView } from "../view";
+import type { GameView, PlayerView, UnitView } from "../view";
+import { CheatEyes } from "./CheatEyes";
 import { type CheatArrival, restartFrom } from "./CheatRestart";
 
 /** What the panel works on: the running game and its screen. */
@@ -92,6 +94,7 @@ export class CheatDesk {
   }
 
   dispose(): void {
+    this.eyes.dispose();
     this.place.eventBus.off(ReplaySpeedChangeEvent, this.onSpeed);
     this.watchers.clear();
     this.tickers.clear();
@@ -146,6 +149,24 @@ export class CheatDesk {
   say(text: string, tone: NoteTone = "info"): void {
     this.noted = { text, tone, key: ++this.notes };
     this.changed();
+  }
+
+  // ------------------------------------------------------------------- eyes
+
+  readonly eyes = new CheatEyes(this);
+
+  /** Whether that unit shows on the map now (UnitPass has the same rule). */
+  sees(unit: UnitView): boolean {
+    if (unit.targetable()) return true;
+    if (unit.type() === UnitType.Bomber) return false;
+    if (unit.type() !== UnitType.Submarine) return true;
+    const me = this.me();
+    return (
+      this.eyes.has("submarines") ||
+      me === null ||
+      unit.owner() === me ||
+      me.isFriendly(unit.owner())
+    );
   }
 
   // ---------------------------------------------------------------- orders
@@ -429,7 +450,11 @@ export class CheatDesk {
     const me = this.me();
     if (me === null || this.leaving) return;
     const refusal = await this.order(
-      { do: "revive", player: me.id(), ...(tile === undefined ? {} : { tile }) },
+      {
+        do: "revive",
+        player: me.id(),
+        ...(tile === undefined ? {} : { tile }),
+      },
       null,
     );
     if (refusal !== null) return;
