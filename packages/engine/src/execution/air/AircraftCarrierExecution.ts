@@ -46,7 +46,7 @@ import type {
   SnapshotWriter,
 } from "../../snapshot/SnapshotContext";
 import { sameSide } from "../utils/NavalCombat";
-import { launchTile } from "../utils/NavalFormation";
+import { keepStationAfloat, launchTile } from "../utils/NavalFormation";
 import { roadsteadOff } from "../utils/Seamanship";
 import { breakTheWay, CARRIER_ICE_RADIUS, cutOffByIce } from "../utils/Winter";
 import {
@@ -192,7 +192,10 @@ export class AircraftCarrierExecution implements Execution {
       this.lastFighterLaunch,
     );
 
+    const sent = carrier.warshipState().patrolTile ?? null;
+    const moved = keepStationAfloat(this.mg, carrier);
     const station = carrier.warshipState().patrolTile ?? null;
+    if (moved && sent === this.lastStation) this.lastStation = station;
     if (station !== this.lastStation) {
       // A new order from its owner: obey it first.
       this.lastStation = station;

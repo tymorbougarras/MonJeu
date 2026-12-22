@@ -76,6 +76,21 @@ function warship(p: Player, tile: TileRef): Unit {
   return w;
 }
 
+/** Digs a river three tiles wide through the Sahara, its bank at `bank`. */
+function dig(from: number, to: number, bank: (x: number) => number) {
+  const river: TileRef[] = [];
+  for (let x = from; x < to; x++) {
+    for (let k = 0; k < 3; k++) river.push(at(x, bank(x) + k));
+  }
+  expect(river.every((t) => game.isLand(t))).toBe(true);
+  game.setTerrain(
+    river,
+    river.map(() => 5),
+  );
+  game.endTerrainEdit();
+  executeTicks(game, 30);
+}
+
 /** The route followed for `ticks`, one tile each time it moves. */
 function sail(unit: Unit, ticks: number, done = () => false): TileRef[] {
   const wake = [unit.tile()];
@@ -317,17 +332,7 @@ describe("warships hold their course", () => {
   test("on a winding river it goes from one end of its beat to the other", () => {
     // It bends every ten tiles: no straight way to anywhere.
     const bank = (x: number) => 380 + 2 * Math.abs(((x - 900) % 20) - 10);
-    const river: TileRef[] = [];
-    for (let x = 945; x < 995; x++) {
-      for (let k = 0; k < 3; k++) river.push(at(x, bank(x) + k));
-    }
-    expect(river.every((t) => game.isLand(t))).toBe(true);
-    game.setTerrain(
-      river,
-      river.map(() => 5),
-    );
-    game.endTerrainEdit();
-    executeTicks(game, 30);
+    dig(945, 995, bank);
     const station = at(970, bank(970) + 1);
     expect(isNarrowWater(game, station)).toBe(true);
     const w = warship(me, station);
@@ -348,6 +353,50 @@ describe("warships hold their course", () => {
     }
     expect(wake.length).toBeGreaterThan(1000);
     expect(turns).toBeLessThan(12);
+  });
+
+  test("a river guarded on both sides leaves it a beat, kept without haste", () => {
+    dig(945, 995, () => 390);
+    const guns = [955, 985].map((x) => {
+      const bank = at(x, 388);
+      them.conquer(bank);
+      holdCoast(game, them, bank, 6);
+      const b = them.buildUnit(UnitType.CoastalBattery, bank, {});
+      game.addExecution(new CoastalBatteryExecution(b));
+      return b;
+    });
+    executeTicks(game, 3);
+    const w = warship(me, at(970, 391));
+    const hull = w.health();
+    const wake = sail(w, 1200);
+    expect(guns.every((b) => b.isActive())).toBe(true);
+    expect(wake.some((t) => underCoastalGuns(game, me, t))).toBe(false);
+    expect(w.health()).toBe(hull);
+    // It sails most of the time, with a halt at each end.
+    expect(wake.length).toBeGreaterThan(600);
+    expect(wake.length).toBeLessThan(1100);
+  });
+
+  test("sent to a bank, or saved there, it lies in the water beside it", () => {
+    const bank = shoreNear(884, 262);
+    const w = warship(me, at(860, 262));
+    game.addExecution(new MoveWarshipExecution(me, [w.id()], bank));
+    sail(w, 80);
+    const station = w.warshipState().patrolTile!;
+    expect(game.isWater(station)).toBe(true);
+    expect(nearby(station, bank, 6)).toBe(true);
+    // As a save from before had it.
+    const old = warship(me, at(860, 270));
+    old.updateWarshipState({ patrolTile: bank });
+    const under = new SubmarineExecution(
+      me.buildUnit(UnitType.Submarine, at(860, 275), { patrolTile: bank }),
+    );
+    game.addExecution(under);
+    for (const t of sail(old, 200)) expect(game.isWater(t)).toBe(true);
+    for (const s of [old, ...me.units(UnitType.Submarine)]) {
+      expect(game.isWater(s.warshipState().patrolTile!)).toBe(true);
+      expect(game.isWater(s.tile())).toBe(true);
+    }
   });
 
   test("its patrol goes on the same after a save", async () => {
