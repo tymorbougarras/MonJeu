@@ -1,5 +1,6 @@
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { EventBus } from "@sovnation/shared/EventBus";
+import { colord } from "colord";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchCosmetics } from "../../../../src/client/Cosmetics";
 import "../../../../src/client/hud/layers/WinModal";
@@ -44,7 +45,18 @@ vi.mock("../../../../src/client/GamePortal", () => ({
   },
 }));
 
+// The last scene of a game, over the map before the end screen: off, but for
+// the test about it.
+vi.mock("../../../../src/client/sovnation/Finale", () => ({
+  finalePlays: vi.fn(() => false),
+  playFinale: vi.fn(async () => {}),
+}));
+
 import { gamePortal } from "../../../../src/client/GamePortal";
+import {
+  finalePlays,
+  playFinale,
+} from "../../../../src/client/sovnation/Finale";
 import {
   getTranslatedPlayerTeamLabel,
   translateText,
@@ -82,7 +94,10 @@ function makeGame(opts: {
     playerViews: () => [],
     updatesSinceLastTick: () => ({ [GameUpdateType.Win]: [winUpdate] }),
     playerByClientID: () => opts.winnerPlayer,
-    config: () => ({ gameConfig: () => ({ rankedType: undefined }) }),
+    config: () => ({
+      gameConfig: () => ({ rankedType: undefined }),
+      isReplay: () => false,
+    }),
   } as unknown as GameView;
 }
 
@@ -187,6 +202,33 @@ describe("WinModal tick win handling", () => {
 
     expect(gamePortal.happytime).toHaveBeenCalled();
     expect(translateText).toHaveBeenCalledWith("win_modal.kingdom_won");
+    await vi.waitFor(() => expect(modal!.isVisible).toBe(true));
+  });
+
+  it("waits for the last scene before the end screen", async () => {
+    vi.mocked(finalePlays).mockReturnValueOnce(true);
+    let ends = () => {};
+    vi.mocked(playFinale).mockReturnValueOnce(
+      new Promise<void>((resolve) => (ends = resolve)),
+    );
+    const game = makeGame({ winner: ["team", "Blue"], myTeam: "Blue" });
+    const me = {
+      ...game.myPlayer(),
+      displayName: () => "Me",
+      cosmetics: {},
+      territoryColor: () => colord("#c81428"),
+      borderColor: () => colord("#ffffff"),
+    };
+    setup({ ...game, myPlayer: () => me } as unknown as GameView);
+    modal!.tick();
+
+    await vi.waitFor(() =>
+      expect(playFinale).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "victory", country: "Me" }),
+      ),
+    );
+    expect(modal!.isVisible).toBe(false);
+    ends();
     await vi.waitFor(() => expect(modal!.isVisible).toBe(true));
   });
 
