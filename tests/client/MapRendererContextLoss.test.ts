@@ -35,6 +35,7 @@ vi.mock("../../src/client/render/gl/Renderer", () => ({
     setWonders() {}
     setInfluences() {}
     setMemorials() {}
+    setRavages() {}
     onLightning() {}
     setSeeAll(on: boolean) {
       stub.seeAll.push(on);

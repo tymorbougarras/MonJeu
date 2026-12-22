@@ -135,9 +135,9 @@ import {
   ReturnPoint,
 } from "./sovnation/ReturnPoint";
 import { SoloGuard } from "./sovnation/SoloGuard";
-import { chronicleIn } from "./story/ChronicleBytes";
+import { chronicleIn, ravagesIn } from "./story/ChronicleBytes";
 import { Chronicler } from "./story/Chronicler";
-import { chroniclerOf, keepChronicler } from "./story/Recorder";
+import { chroniclerOf, keepChronicler, keepRavages } from "./story/Recorder";
 import { tabAttention } from "./TabAttention";
 import { reportGameError } from "./Telemetry";
 import {
@@ -1081,6 +1081,12 @@ async function createClientGame(
       config,
       resolveRenderSettings(),
     );
+    // What war had done to the houses when the game was saved.
+    const begun = copy ?? lobbyConfig.snapshot;
+    const ravages = begun ? ravagesIn(begun) : null;
+    if (ravages !== null) view.ravages.read(ravages);
+    keepRavages(gameView, view.ravages);
+
     const graphicsMonitor = new GraphicsMonitor(view, {
       gameID: lobbyConfig.gameID,
       map: String(lobbyConfig.gameStartInfo.config.gameMap),

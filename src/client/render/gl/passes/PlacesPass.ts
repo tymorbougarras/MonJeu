@@ -17,6 +17,7 @@ import {
   type Shown,
   withInfluence,
 } from "../influence/InfluenceBoard";
+import type { Flora, Soil } from "../nature/Flora";
 import { HEM } from "../places/Estate";
 import { PAINT_ROWS, paintsOf } from "../places/Paints";
 import { PICTURES, PLACE_MATERIALS, PX } from "../places/PlaceAtlas";
@@ -28,6 +29,7 @@ import {
   SINKS,
 } from "../places/PlaceMap";
 import {
+  type Claims,
   Ground,
   Held,
   type Land,
@@ -36,9 +38,12 @@ import {
   type Rect,
   type Site,
   Spare,
+  type Standing,
   type Thing,
 } from "../places/Plan";
-import { GLADE, WILD_FROM_ZOOM } from "../places/Wild";
+import type { Ravages } from "../places/Ravages";
+import { WILD_FROM_ZOOM } from "../places/Wild";
+import type { Scar } from "../traces/WarScars";
 import { getPaletteSize } from "../utils/ColorUtils";
 import {
   createProgram,
@@ -76,14 +81,7 @@ const MOST = 8;
 const RAILS_EVERY = 5;
 /** What lies over what, on the ground: fields first, squares last. */
 const LAYERS: readonly (readonly Ground[])[] = [
-  [
-    Ground.Fields,
-    Ground.Wheat,
-    Ground.Rows,
-    Ground.Bloom,
-    Ground.Forest,
-    Ground.Pond,
-  ],
+  [Ground.Fields, Ground.Wheat, Ground.Rows, Ground.Bloom, Ground.Pond],
   [Ground.Rubble, Ground.Yard],
   [Ground.Pier, Ground.Down, Ground.Up],
   [Ground.Runway, Ground.RunwayUp, Ground.Plaza],
@@ -182,7 +180,6 @@ export class PlacesPass {
       SINKS,
       LONG_AGO,
       HEM,
-      GLADE,
       CELL,
       BRIGHTEST,
       DIMMEST,
@@ -367,6 +364,11 @@ export class PlacesPass {
     if (changed) this.map.update(sites);
   }
 
+  /** Who holds which ground: for those who look for some that is free. */
+  get claims(): Claims {
+    return this.map.claims;
+  }
+
   /** The ground of all that people have built in that rectangle: buildings,
    *  streets and roads. In tiles. */
   builtIn(x: number, y: number, w: number, h: number): Rect[] {
@@ -392,8 +394,9 @@ export class PlacesPass {
     this.map.setWonders(wonders);
   }
 
-  tick(tick: number): void {
-    this.map.tick(tick);
+  /** Once a tick, with the ground that is fought over (TracesPass). */
+  tick(tick: number, torn: Iterable<Scar>): void {
+    this.map.tick(tick, torn);
     if (tick % RAILS_EVERY !== 0 || this.railsTo < this.railsFrom) return;
     this.map.railsLaid(this.railsFrom, this.railsTo);
     this.railsFrom = Infinity;
@@ -413,8 +416,49 @@ export class PlacesPass {
     return this.paints;
   }
 
-  tileTaken(x: number, y: number): void {
-    this.map.taken(x, y);
+  tileTaken(x: number, y: number, from: number): void {
+    this.map.taken(x, y, from);
+  }
+
+  /** What stands at that point of the map (tiles, and parts of them), of all
+   *  that this map quality shows at that zoom. */
+  standingAt(x: number, y: number, zoom: number): Standing | null {
+    const { spare: most, nearer } = this.scenery;
+    if (zoom < PLACES_FROM_ZOOM) return null;
+    return this.map.standingAt(x, y, ({ least, spare }) =>
+      spare === undefined
+        ? least <= zoom
+        : spare <= most && Math.max(least, WILD_FROM_ZOOM) * nearer <= zoom,
+    );
+  }
+
+  /** All that plants have to make room for (NaturePass). */
+  soil(): Soil {
+    const { map, land } = this;
+    return {
+      land,
+      claims: map.claims,
+      get ravages() {
+        return map.ravages;
+      },
+    };
+  }
+
+  /** What grows, once that is known: it gives way to what is built, and the
+   *  wild leaves the woods alone. */
+  setWoods(woods: Flora): void {
+    this.map.woods = woods;
+    this.map.claims.onChange = (ground) => woods.changed(ground);
+  }
+
+  /** Something blew up there, felt that far around, tiles. */
+  struck(x: number, y: number, far: number): void {
+    this.map.ravages.struck(x, y, far);
+  }
+
+  /** What war has done so far: it outlives the pass. */
+  setRavages(ravages: Ravages): void {
+    this.map.ravages = ravages;
   }
 
   /** Shows the building being placed where it would stand, or none. */
