@@ -2393,7 +2393,8 @@ export class ClientGameRunner {
   /** Says why the click on `tile` attacks nobody, and what would help. */
   private refuseAttack(tile: TileRef, otherwise?: Refusal): void {
     const me = this.myPlayer;
-    if (me === null) return;
+    // Watching after my fall, I order nothing: a click asks for nothing.
+    if (me === null || !me.isAlive()) return;
     const refusal = attackRefusal(this.gameView, me, tile);
     const shown =
       otherwise !== undefined &&

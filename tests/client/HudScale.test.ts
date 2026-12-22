@@ -242,6 +242,32 @@ describe("applyHudScale", () => {
     expect(settings.hudScale()).toBe(2);
   });
 
+  it("gives an enlarged HUD the layout of the window it leaves it", () => {
+    const rooms = () =>
+      [...document.documentElement.classList]
+        .filter((c) => c.startsWith("hud-lt"))
+        .sort();
+    resize(1440, 900);
+    const settings = new UserSettings();
+    applyHudScale(settings);
+    expect(rooms()).toEqual(["hud-lt1570"]);
+    settings.setHudScale(1.1);
+    applyHudScale(settings);
+    // 1309 pixels of its own: as a window of that width at its size.
+    expect(rooms()).toEqual([
+      "hud-lt1361",
+      "hud-lt1401",
+      "hud-lt1420",
+      "hud-lt1570",
+    ]);
+    resize(1309, 900);
+    settings.setHudScale(1);
+    applyHudScale(settings);
+    expect(rooms()).toHaveLength(4);
+    resize(1920, 1080);
+    expect(rooms()).toEqual([]);
+  });
+
   it("keeps a chosen size below 1 on a phone", () => {
     resize(390, 844);
     const settings = new UserSettings();
