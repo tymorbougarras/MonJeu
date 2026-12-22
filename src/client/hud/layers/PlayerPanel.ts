@@ -632,9 +632,14 @@ export class PlayerPanel extends LitElement implements Controller {
   ) {
     const canReport = this.canReport(my, other);
     // The host of a publicly listed game cannot kick (server-enforced), so
-    // don't offer the panel; admins keep it for moderation.
+    // don't offer the panel; admins keep it for moderation. Only another
+    // person can be kicked, never a nation.
     const canModerate =
-      (my.isLobbyCreator() || isAdmin) && (!this.gameListed || isAdmin);
+      other !== my &&
+      other.type() === PlayerType.Human &&
+      !!other.clientID() &&
+      (my.isLobbyCreator() || isAdmin) &&
+      (!this.gameListed || isAdmin);
     if (!canReport && !canModerate) return html``;
     const reported = this.reportedClientIDs.has(other.clientID() ?? "");
     const reportTitle = reported

@@ -117,6 +117,18 @@ const NUKE_PRICE_MEMORY_TICKS = 3000;
 /** Teams: atom bombs' worth of nukes flying at a player's land from which we'd rather nuke another enemy. */
 const TEAM_NUKE_SATURATION = 3;
 
+/**
+ * FFA: atom bombs' worth of nukes flying at a player from which we keep ours for later, unless it is
+ * hitting us. Every nation sees a leader near the win at the same moment: without this they all fire
+ * within seconds, and nothing can answer that.
+ */
+const FFA_NUKES_AT_ONCE: Record<Difficulty, number> = {
+  [Difficulty.Easy]: 1,
+  [Difficulty.Medium]: 3,
+  [Difficulty.Hard]: 6,
+  [Difficulty.Impossible]: 10,
+};
+
 /** Teams: players we look for a nuke spot on before giving up for this round. */
 const MAX_TEAM_NUKE_TARGETS = 3;
 
@@ -250,7 +262,7 @@ export class NationNukeBehavior {
     for (const [i, target] of targets.entries()) {
       // Saving up for a MIRV holds nukes back, but not from those two
       const held = saving && !exempt.includes(target);
-      if (!this.mayNuke(target, held)) {
+      if (!this.mayNuke(target, held) || this.isSaturated(target, incoming)) {
         // Without either to fall back on, a first pick we may not nuke ends the round
         if (i === 0 && exempt.length === 0) return;
         continue;
@@ -287,6 +299,14 @@ export class NationNukeBehavior {
       // While saving up for a MIRV, Hard & Impossible only nuke back at players hitting them
       (!held || this.isHittingUs(target))
     );
+  }
+
+  /** FFA: whether enough nukes are flying at target for ours to wait; never for one hitting us. */
+  private isSaturated(target: Player, incoming: IncomingNuke[]): boolean {
+    const { difficulty, gameMode } = this.game.config().gameConfig();
+    if (gameMode === GameMode.Team || this.isHittingUs(target)) return false;
+    const load = incomingNukeLoads(this.game, incoming).get(target) ?? 0;
+    return load >= FFA_NUKES_AT_ONCE[difficulty];
   }
 
   /** Launches our best nuke at the best spot on target and returns its type; null if no spot is worth any of nukeTypes. */

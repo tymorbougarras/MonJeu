@@ -1968,7 +1968,7 @@ export class UserSettingModal extends BaseModal {
       ${notificationScaleSetting(this.userSettings)}
       <!-- 🎨 Graphics preset -->
       <div
-        class="flex flex-col w-full p-4 bg-white/5 border border-white/10 rounded-xl hover:bg-white/10 transition-all gap-3"
+        class="graphics-preset-card flex flex-col w-full p-4 bg-white/5 border border-white/10 rounded-xl hover:bg-white/10 transition-all gap-3"
       >
         <div class="flex flex-col min-w-0">
           <div class="text-white font-bold text-base block mb-1">

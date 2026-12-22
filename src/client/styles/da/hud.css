@@ -1714,8 +1714,8 @@ body.in-game .sov-fly {
   position: relative;
   isolation: isolate;
   width: 340px;
-  /* Down to over the hover card's corner. */
-  max-height: calc(100vh / var(--hud-zoom, 1) - 330px);
+  /* Down to the command bar: the hover card under it makes way (below). */
+  max-height: calc(100vh / var(--hud-zoom, 1) - 222px);
   display: flex;
   flex-direction: column;
   padding: 14px 12px 12px;
@@ -1923,9 +1923,9 @@ body.in-game .sov-fly-list .unit-display-name {
   font-weight: var(--da-num-weight);
   color: var(--da-ink);
   pointer-events: none;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* A long name takes a second line: cut, it said nothing ("Puits de pé…"). */
+  line-height: 1.2;
+  white-space: normal;
 }
 body.in-game .sov-fly-list .unit-display-desc {
   position: relative;
