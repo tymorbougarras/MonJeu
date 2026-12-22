@@ -42,6 +42,7 @@ import { CoastalStrikeExecution } from "../strike/CoastalStrikeExecution";
 import { LandingExecution } from "../strike/LandingExecution";
 import { isSheltered } from "../strike/Strike";
 import { StrikeSupport } from "../strike/SupportFire";
+import { SUBMARINE_DETECTION_RANGE } from "../SubmarineExecution";
 import { nearestWater } from "../utils/NavalFormation";
 import type { NationEmp } from "./NationEmp";
 import { FLEET_UNITS, FleetUnit, wants } from "./NationNavalGoals";
@@ -95,7 +96,7 @@ interface StrikeTuning {
 export const STRIKE_TUNING: Record<Difficulty, StrikeTuning> = {
   [Difficulty.Easy]: {
     bombOdds: 10,
-    salvoOdds: 5,
+    salvoOdds: 4,
     landingOdds: 10,
     airliftOdds: 30,
     blockadeOdds: 30,
@@ -110,7 +111,7 @@ export const STRIKE_TUNING: Record<Difficulty, StrikeTuning> = {
   },
   [Difficulty.Medium]: {
     bombOdds: 5,
-    salvoOdds: 5,
+    salvoOdds: 3,
     landingOdds: 8,
     airliftOdds: 14,
     blockadeOdds: 12,
@@ -125,7 +126,7 @@ export const STRIKE_TUNING: Record<Difficulty, StrikeTuning> = {
   },
   [Difficulty.Hard]: {
     bombOdds: 3,
-    salvoOdds: 3,
+    salvoOdds: 2,
     landingOdds: 5,
     airliftOdds: 10,
     blockadeOdds: 6,
@@ -140,7 +141,7 @@ export const STRIKE_TUNING: Record<Difficulty, StrikeTuning> = {
   },
   [Difficulty.Impossible]: {
     bombOdds: 2,
-    salvoOdds: 2,
+    salvoOdds: 1,
     landingOdds: 3,
     airliftOdds: 7,
     blockadeOdds: 4,
@@ -182,6 +183,10 @@ const CARELESS_LOOKS = 5;
 const BUSY_AT_HOME = 0.35;
 /** A submarine waits this far from the coast it is to strike (tiles). */
 const SUBMARINE_STATION = 70;
+/** Its submarines go on striking this long (ticks) into a war whose fighting has paused. */
+const SUBMARINE_WAR_TICKS = 3000;
+/** A salvo is paid out of its savings too once it has this many times its price. */
+const SALVO_SPARE = 3n;
 /** Buildings a bomb or a missile is best spent on. */
 const PRIME_TARGETS: ReadonlySet<UnitType> = new Set([
   UnitType.MissileSilo,
@@ -321,6 +326,24 @@ export class NationStrikeBehavior {
     );
   }
 
+  /**
+   * Those its submarines are at war with. An attack is over in seconds, less
+   * than they take to get there, so a pause in the fighting doesn't call them
+   * off: the war itself does, a minute after the last blow. It counts from its
+   * start, or their own missiles would keep it going for ever.
+   */
+  private navalEnemies(): Player[] {
+    const wars = this.game.wars();
+    const now = this.game.ticks();
+    const enemies = new Set(this.enemies());
+    for (const p of this.game.players()) {
+      const war = wars.between(this.player, p);
+      if (war === null || now - war.since > SUBMARINE_WAR_TICKS) continue;
+      if (this.player.canAttackPlayer(p)) enemies.add(p);
+    }
+    return [...enemies];
+  }
+
   /** Too pressed at home to send troops away. */
   private busyAtHome(): boolean {
     let incoming = 0;
@@ -355,6 +378,7 @@ export class NationStrikeBehavior {
 
   private salvo(t: StrikeTuning): void {
     const subs = this.player.units(UnitType.Submarine);
+    const enemies = this.navalEnemies();
     const price = this.game.config().salvoPrice(this.player);
     for (const sub of subs) {
       if (sub.isInCooldown()) continue;
@@ -364,11 +388,16 @@ export class NationStrikeBehavior {
         SALVO_RANGE - 5,
         SALVO_SPREAD,
         (tile) => isCoastal(this.game, tile),
+        enemies,
       );
       if (goal === null) continue;
       const count = readySubmarines(this.game, subs, goal).length;
+      const gold = this.player.gold();
+      // Rich enough, it dips into its savings: the submarine cost far more.
       const budget =
-        this.savings?.budget(UnitType.CruiseMissile) ?? this.player.gold();
+        gold >= price * SALVO_SPARE
+          ? gold
+          : (this.savings?.budget(UnitType.CruiseMissile) ?? gold);
       const paid = price === 0n ? count : Number(budget / price);
       if (paid < 1) return;
       this.game.addExecution(
@@ -376,33 +405,46 @@ export class NationStrikeBehavior {
       );
       return;
     }
-    this.moveSubmarines(subs.filter((s) => !s.isInCooldown()));
+    this.moveSubmarines(
+      t,
+      subs.filter((s) => !s.isInCooldown()),
+      enemies,
+    );
   }
 
   /** Out of reach of any enemy coast: sails to the nearest one at war with it. */
-  private moveSubmarines(subs: Unit[]): void {
+  private moveSubmarines(
+    t: StrikeTuning,
+    subs: Unit[],
+    enemies: Player[],
+  ): void {
     const sub = subs[0];
     if (sub === undefined) return;
     const sea = this.game.getWaterComponent(sub.tile());
     if (sea === null) return;
     let best: TileRef | null = null;
+    let goal: TileRef | null = null;
     let bestD = Infinity;
-    for (const enemy of this.enemies()) {
+    for (const enemy of enemies) {
       for (const u of enemy.units(Structures.types)) {
         const d = this.game.euclideanDistSquared(u.tile(), sub.tile());
         if (d >= bestD || !isCoastal(this.game, u.tile())) continue;
-        const near = this.offshore(u.tile(), sea);
+        // Nothing to hit there for a while.
+        if (isSheltered(this.game, u)) continue;
+        const near = this.offshore(t, u.tile(), sea, sub.tile());
         if (near === null) continue;
         best = near;
+        goal = u.tile();
         bestD = d;
       }
     }
-    if (best === null) return;
+    if (best === null || goal === null) return;
     // Already on its way there.
     const station = sub.warshipState().patrolTile;
     if (
       station !== undefined &&
-      this.game.euclideanDistSquared(station, best) <= SUBMARINE_STATION ** 2
+      station !== sub.tile() &&
+      this.game.euclideanDistSquared(station, goal) <= (SALVO_RANGE - 5) ** 2
     ) {
       return;
     }
@@ -415,10 +457,20 @@ export class NationStrikeBehavior {
     );
   }
 
-  /** Water of `sea` within a submarine's reach of `tile`, off the coast itself. */
-  private offshore(tile: TileRef, sea: number): TileRef | null {
+  /**
+   * Water of `sea` within a submarine's reach of `tile`, off the coast itself:
+   * the nearest to `from`, away from the warships that hunt it if it is careful.
+   */
+  private offshore(
+    t: StrikeTuning,
+    tile: TileRef,
+    sea: number,
+    from: TileRef,
+  ): TileRef | null {
     const x = this.game.x(tile);
     const y = this.game.y(tile);
+    let best: TileRef | null = null;
+    let bestD = Infinity;
     for (const [dx, dy] of COMPASS) {
       const at = nearestWater(
         this.game,
@@ -427,9 +479,23 @@ export class NationStrikeBehavior {
         sea,
         6,
       );
-      if (at !== null) return at;
+      if (at === null) continue;
+      const d = this.game.euclideanDistSquared(at, from);
+      if (d >= bestD || (t.careful && this.hunted(at))) continue;
+      best = at;
+      bestD = d;
     }
-    return nearestWater(this.game, x, y, sea, 30);
+    return best ?? nearestWater(this.game, x, y, sea, 30);
+  }
+
+  /** Whether a hostile warship would soon have a submarine there on its sonar. */
+  private hunted(tile: TileRef): boolean {
+    return this.game.anyUnitNearby(
+      tile,
+      SUBMARINE_DETECTION_RANGE * 2,
+      [UnitType.Warship],
+      (w) => w.owner().canAttackPlayer(this.player, true),
+    );
   }
 
   /**
@@ -442,9 +508,10 @@ export class NationStrikeBehavior {
     range: number,
     spread: number,
     ok: (tile: TileRef) => boolean,
+    enemies = this.enemies(),
   ): TileRef | null {
     const buildings: Unit[] = [];
-    for (const enemy of this.enemies()) {
+    for (const enemy of enemies) {
       if (this.struckEnough(t, enemy)) continue;
       for (const u of enemy.units(Structures.types)) {
         if (

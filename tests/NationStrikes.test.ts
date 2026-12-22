@@ -185,6 +185,23 @@ describe.each(ALL)("nations on %s", (difficulty) => {
     expect(fired).toBe(true);
   });
 
+  test("send their submarines to a war whose fighting has paused", () => {
+    const sub = ship(UnitType.Submarine, 2210, 670);
+    them.buildUnit(UnitType.City, landOf(them, 2086, 614), {});
+    executeTicks(game, 2);
+    game.addExecution(new AttackExecution(20_000, them, nation.id()));
+    executeTicks(game, 2);
+    for (const a of them.outgoingAttacks()) a.orderRetreat();
+    executeTicks(game, 60);
+    expect(nation.incomingAttacks()).toEqual([]);
+    expect(
+      game.euclideanDistSquared(sub.tile(), landOf(them, 2086, 614)),
+    ).toBeGreaterThan(120 * 120);
+    expect(play(() => nation.units(UnitType.CruiseMissile).length > 0)).toBe(
+      true,
+    );
+  });
+
   test("land across the sea under their carrier", () => {
     ship(UnitType.AircraftCarrier, 2060, 636);
     expect(play(() => nation.landing !== null)).toBe(true);
