@@ -40,6 +40,10 @@ export enum BlastKind {
   Slick = 12,
   /** Wide, pale ripples round a place: a sign for those who look from afar. */
   Beacon = 13,
+  /** Something heavy and cold hits the ground: earth, dust, a crater. */
+  Earth = 14,
+  /** Lightning running over the ground from one point. */
+  Arc = 15,
 }
 
 export interface Blast {
@@ -65,7 +69,8 @@ export interface Blast {
   tag?: number;
 }
 
-interface Live extends Blast {
+export interface LiveBlast extends Blast {
+  /** Seconds on the effects' clock (`nowS`); it may still be to come. */
   born: number;
   seed: number;
 }
@@ -84,7 +89,7 @@ export class BlastPass {
   private buf: WebGLBuffer;
   private quad: WebGLBuffer;
   private readonly data: Float32Array;
-  private live: Live[] = [];
+  private live: LiveBlast[] = [];
   private limit: number;
   private seeds = 0;
 
@@ -200,6 +205,11 @@ export class BlastPass {
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   }
 
+  /** Every blast on the map now, to be shown elsewhere too. */
+  get burning(): readonly LiveBlast[] {
+    return this.live;
+  }
+
   /** Live blasts (for tests). */
   get count(): number {
     return this.live.length;
@@ -228,6 +238,8 @@ const LAYER: Record<BlastKind, number> = {
   [BlastKind.Molten]: 0,
   [BlastKind.Ground]: 1,
   [BlastKind.Nova]: 1,
+  [BlastKind.Earth]: 3,
+  [BlastKind.Arc]: 4,
   [BlastKind.Splash]: 3,
   [BlastKind.Burst]: 3,
   [BlastKind.Canopy]: 4,

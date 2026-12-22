@@ -25,6 +25,7 @@ MATERIALS = (
     ("flame", 2.0),  # an engine's fire
     ("prop", 1.4),  # a turning propeller
     ("wood", 1.1),
+    ("spark", 2.4),  # electricity, never steady
 )
 _NAMES = [name for name, _ in MATERIALS]
 INK = _NAMES.index("ink")
@@ -374,6 +375,21 @@ def cruise_missile(m: Model) -> None:
     m.put(m.box(-0.3, 0, 0.5, 0.03), 0.16, "cream")
 
 
+def emp_missile(m: Model) -> None:
+    """The one that switches a building off: a heavy head wound in live coils
+    on a thin steel body, a tail like an arrow's."""
+    m.put(m.box(-0.8, 0, 0.26, 0.1), 0.04, "flame")
+    m.put(m.wings([(-0.34, 0.04), (-0.6, 0.38), (-0.76, 0.38), (-0.64, 0.04)]), 0.08, "side")
+    m.put(m.wings([(0.02, 0.05), (-0.08, 0.26), (-0.18, 0.26), (-0.16, 0.05)]), 0.08, "side")
+    m.tube(-0.12, 0, 1.12, 0.09, "steel", nose=0.2, tail=0.3, lift=0.04)
+    m.put(m.box(-0.36, 0, 0.16, 0.18), 0.15, "main")
+    # Its head: broad, blunt, in the owner's colour, three coils round it.
+    m.tube(0.52, 0, 0.72, 0.17, "main", nose=1.5, tail=0.7, lift=0.05)
+    for x, w in ((0.3, 0.3), (0.47, 0.36), (0.64, 0.3)):
+        m.put(m.box(x, 0, 0.06, w), 0.24, "spark")
+    m.put(m.disc(0.8, 0, 0.05), 0.22, "spark")
+
+
 def sam_missile(m: Model) -> None:
     """Interceptor: a needle and its fins."""
     m.put(m.box(-0.74, 0, 0.36, 0.13), 0.04, "flame")
@@ -408,35 +424,40 @@ def army(m: Model) -> None:
     m.put(m.box(0.66, 0, 0.07, 0.62), 0.145, "cream")
 
 
+# Cars run two tiles apart: as long as that, and barely wider than the track.
+
+
 def _wagon(m: Model, body: str) -> None:
-    m.put(m.box(0, 0, 0.98, 0.4), 0.08, "ink")
-    m.put(m.box(0, 0, 0.9, 0.36), 0.14, body)
+    m.put(m.box(0, 0, 0.78, 0.09), 0.04, "ink")  # the couplings
+    m.put(m.box(0, 0, 0.66, 0.36), 0.1, body)
 
 
 def train_engine(m: Model) -> None:
-    """Steam locomotive: boiler, chimney, cab."""
-    m.put(m.box(0.02, 0, 1.0, 0.4), 0.08, "ink")
-    m.put(m.poly([(0.46, -0.2), (0.62, 0), (0.46, 0.2)]), 0.08, "side")
-    m.tube(0.12, 0, 0.72, 0.15, "main", nose=0.4, tail=0, lift=0.06)
-    m.put(m.box(-0.34, 0, 0.3, 0.42), 0.24, "side")
-    m.put(m.box(-0.34, 0, 0.2, 0.26), 0.26, "main")
-    m.put(m.disc(0.34, 0, 0.075), 0.3, "ink")
-    m.put(m.box(0.1, 0, 0.05, 0.3), 0.215, "cream")
-    m.put(m.disc(0.52, 0, 0.05), 0.16, "lamp")
+    """Locomotive: a long nose with its lamp, a chimney, a cab."""
+    m.put(m.box(-0.1, 0, 0.94, 0.09), 0.04, "ink")
+    m.put(m.poly([(0.36, -0.18), (0.56, 0), (0.36, 0.18)]), 0.08, "cream")
+    m.put(m.box(-0.02, 0, 0.78, 0.38), 0.09, "side")
+    m.tube(0.1, 0, 0.62, 0.15, "main", nose=0.5, tail=0, lift=0.08)
+    m.put(m.box(-0.29, 0, 0.26, 0.4), 0.24, "side")
+    m.put(m.box(-0.29, 0, 0.16, 0.24), 0.26, "main")
+    m.put(m.disc(0.27, 0, 0.07), 0.3, "ink")
+    m.put(m.box(0.06, 0, 0.05, 0.3), 0.24, "cream")
+    m.put(m.disc(0.44, 0, 0.05), 0.2, "lamp")
 
 
 def train_carriage(m: Model) -> None:
+    """A coach: a pale roof between two rows of windows."""
     _wagon(m, "side")
-    m.put(m.box(0, 0, 0.8, 0.14), 0.17, "main")
-    for x in (-0.26, 0.0, 0.26):
-        m.put(m.box(x, 0, 0.06, 0.32), 0.175, "side")
+    m.put(m.box(0, 0, 0.58, 0.2), 0.16, "main")
+    for x in (-0.17, 0, 0.17):  # its vents: a stripe would be all one sees from afar
+        m.put(m.box(x, 0, 0.05, 0.05), 0.18, "cream")
 
 
 def train_carriage_loaded(m: Model) -> None:
+    """An open truck and its load."""
     _wagon(m, "deck")
-    for i, x in enumerate((-0.28, 0.0, 0.28)):
-        m.put(m.box(x, 0, 0.22, 0.29), 0.2 + 0.03 * (i % 2), "wood" if i % 2 else "main")
-        m.put(m.box(x, 0, 0.22, 0.05), 0.24, "cream")
+    for x, load in ((-0.19, "main"), (0.0, "wood"), (0.19, "cream")):
+        m.put(m.box(x, 0, 0.17, 0.26), 0.2, load)
 
 
 # ----------------------------------------- what stands on a medal, from afar
@@ -493,6 +514,7 @@ MODELS = (
     ("hydrogen", hydrogen_bomb, None),
     ("mirv", mirv, None),
     ("cruise", cruise_missile, None),
+    ("emp", emp_missile, None),
     ("sam", sam_missile, None),
     ("shell", shell, None),
     ("warhead", mirv_warhead, None),

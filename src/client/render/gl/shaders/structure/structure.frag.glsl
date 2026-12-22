@@ -30,11 +30,13 @@ uniform float uLocalPlayerID;
 in vec2  vLocalPos;
 in vec2  vAtlasUV;
 flat in float vOwnerID;
-flat in float vUnderConstruction;
+flat in float vState;             // a kind of ring + how much of it is lit
+                                  //   (StructureRings.ts)
 flat in float vMarkedForDeletion;
 flat in float vZoom;
 flat in float vAtlasIdx;
-flat in float vShapeScale;
+flat in float vSize;
+flat in float vPinned;
 
 out vec4 fragColor;
 
@@ -103,6 +105,11 @@ bool structuresEffectColor(int owner, out vec3 color) {
 
 #define PI 3.14159265
 
+const int BUILDING = 1;
+const int OUTAGE = 2;
+const int RELOADING = 3;
+const int DEMOLITION = 4;
+
 // Signed distance to regular polygon edge.
 // R = circumradius (center-to-vertex), n = sides, rot = rotation in radians.
 // Returns negative inside, positive outside.
@@ -113,41 +120,76 @@ float sdPolygon(vec2 p, float R, float n, float rot) {
   return length(p) * cos(a) - R * cos(an);
 }
 
-// Per-structure-type shape SDF.
+float sdBox(vec2 p, vec2 b) {
+  vec2 d = abs(p) - b;
+  return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+}
+
+// A silhouette of its own for each kind of building, told apart when it is
+// ten pixels wide and no icon shows. y grows downward.
 // Atlas indices: 0=City, 1=Port, 2=Factory, 3=DefensePost, 4=SAM, 5=Silo,
 // 6=Airport, 7=Farm, 8=Coastal battery, 9..17=resource sites.
 float shapeSDF(vec2 p, float R) {
-  if (vAtlasIdx > 8.5)
-    return sdPolygon(p, R * 1.05, 4.0, PI * 0.25); // Resource site → diamond
-  if (vAtlasIdx > 7.5)
-    return sdPolygon(p, R, 6.0, 0.0);          // Coastal battery → hexagon (pointy)
-  if (vAtlasIdx > 6.5)
-    return sdPolygon(p, R, 5.0, -PI * 0.5);    // Farm → pentagon (vertex down)
-  if (vAtlasIdx > 5.5)
-    return sdPolygon(p, R, 7.0, PI * 0.5);     // Airport → heptagon
-  if (vAtlasIdx < 0.5)
-    return length(p) - R;                     // City → circle
-  if (vAtlasIdx < 1.5)
-    return sdPolygon(p, R, 5.0, PI * 0.5);    // Port → pentagon (vertex up)
-  if (vAtlasIdx < 2.5)
-    return sdPolygon(p, R, 6.0, PI / 6.0);    // Factory → hexagon (flat top)
-  if (vAtlasIdx < 3.5)
-    return sdPolygon(p, R, 8.0, 0.0);         // Defense Post → octagon (flat top)
-  if (vAtlasIdx < 4.5)
-    return sdPolygon(p, R, 4.0, 0.0);         // SAM Launcher → square (flat sides)
-  return sdPolygon(p, R, 3.0, PI * 0.5);      // Missile Silo → triangle (vertex up)
+  int kind = int(vAtlasIdx + 0.5);
+  if (kind == 0) return length(p) - R;                 // City: a full disc
+  if (kind == 1) {                                     // Port: a hull
+    vec2 q = vec2(p.x, p.y + R * 0.12);
+    float hull = q.y < 0.0 ? sdBox(q + vec2(0.0, R * 0.32), vec2(R * 0.98, R * 0.32))
+                           : length(q) - R * 0.98;
+    return hull;
+  }
+  if (kind == 2) {                                     // Factory: a cog
+    float teeth = smoothstep(-0.35, 0.35, cos(atan(p.y, p.x) * 8.0));
+    return length(p) - R * mix(0.82, 1.02, teeth);
+  }
+  if (kind == 3) {                                     // Defense post: a shield
+    vec2 q = vec2(abs(p.x), p.y + R * 0.1);
+    return q.y < 0.0 ? sdBox(q + vec2(0.0, R * 0.38), vec2(R * 0.84, R * 0.4))
+                     : length(q + vec2(R * 0.3, 0.0)) - R * 1.14;
+  }
+  if (kind == 4)                                       // SAM: a square, corners cut
+    return max(sdBox(p, vec2(R * 0.88)), (abs(p.x) + abs(p.y)) * 0.7071 - R * 1.02);
+  if (kind == 5)                                       // Silo: a warning triangle
+    return max(sdPolygon(p - vec2(0.0, R * 0.2), R * 1.3, 3.0, -PI * 0.5), length(p) - R * 1.03);
+  if (kind == 6)                                       // Airport: a wide pill
+    return sdBox(p, vec2(R * 0.5, 0.0)) - R * 0.68;
+  if (kind == 7) {                                     // Farm: a barn
+    float walls = sdBox(p - vec2(0.0, R * 0.3), vec2(R * 0.82, R * 0.56));
+    float roof = max(dot(vec2(abs(p.x), -p.y), vec2(0.5736, 0.8192)) - R * 0.78, p.y);
+    return min(walls, roof);
+  }
+  if (kind == 8)                                       // Coastal battery: a dome
+    return max(length(p - vec2(0.0, R * 0.36)) - R * 1.0, p.y - R * 0.6);
+  return sdPolygon(p, R, 4.0, 0.0);                    // Resource site: a diamond
+}
+
+// The icon of each trade has its own light: the colour of what it makes.
+vec3 tradeTint() {
+  int kind = int(vAtlasIdx + 0.5);
+  if (kind == 0) return vec3(1.0, 0.97, 0.88);
+  if (kind == 1) return vec3(0.72, 0.87, 1.0);
+  if (kind == 2) return vec3(1.0, 0.79, 0.6);
+  if (kind == 3) return vec3(0.9, 0.93, 0.72);
+  if (kind == 4) return vec3(0.8, 0.93, 0.62);
+  if (kind == 5) return vec3(1.0, 0.68, 0.62);
+  if (kind == 6) return vec3(0.8, 0.95, 1.0);
+  if (kind == 7) return vec3(1.0, 0.88, 0.5);
+  if (kind == 8) return vec3(0.9, 0.93, 0.72);
+  return vec3(1.0, 0.92, 0.72);
 }
 
 void main() {
+  int ring = int(vState);
   float dist = length(vLocalPos);
   float radius = 0.45;
-  float borderWidth = 0.06 / vShapeScale;
+  // Never less than a pixel and a half, never thicker than on a full token.
+  float borderWidth = clamp(1.5 / vSize, 0.05, 0.12);
 
   float sdf = shapeSDF(vLocalPos, radius);
   float fw = fwidth(dist);
 
   // When highlight is active, expand the region to include the outer outline band.
-  float highlightOutlineW = uHighlightMask != 0 ? uHighlightOutlineW / vShapeScale : 0.0;
+  float highlightOutlineW = uHighlightMask != 0 ? max(uHighlightOutlineW, 2.5 / vSize) : 0.0;
   float outerAlpha = 1.0 - smoothstep(-fw, fw, sdf - highlightOutlineW);
 
   // SovNation 3D: each structure is a thick token standing on the map. Its
@@ -168,11 +210,11 @@ void main() {
   vec4 fillColor;
   vec4 borderColor;
 
-  if (uAltView != 0 && vUnderConstruction < 0.5) {
+  if (uAltView != 0 && ring != BUILDING) {
     vec3 ac = texelFetch(uAffiliation, ivec2(int(vOwnerID), 1), 0).rgb;
     fillColor = vec4(darken(ac, uFillDarken), 1.0);
     borderColor = vec4(darken(ac, uBorderDarken), 1.0);
-  } else if (vUnderConstruction > 0.5) {
+  } else if (ring == BUILDING) {
     fillColor = vec4(198.0/255.0, 198.0/255.0, 198.0/255.0, 1.0);
     borderColor = vec4(127.0/255.0, 127.0/255.0, 127.0/255.0, 1.0);
   } else {
@@ -196,7 +238,7 @@ void main() {
   // buyers should see what they paid for. The border keeps the player color
   // so ownership stays readable. Skipped for alt view and construction gray.
   bool effectActive = false;
-  if (uAltView == 0 && vUnderConstruction < 0.5) {
+  if (uAltView == 0 && ring != BUILDING && ring != OUTAGE) {
     int effOwner = int(vOwnerID + 0.5);
     if ((effOwner == int(uHoverOwner + 0.5) ||
          effOwner == int(uLocalPlayerID)) && effOwner > 0) {
@@ -206,6 +248,13 @@ void main() {
         effectActive = true;
       }
     }
+  }
+
+  bool off = ring == OUTAGE;
+  if (ring != BUILDING) fillColor.rgb *= 1.0 - 0.42 * vPinned;
+  if (off) {
+    // Switched off: no colour left but a trace of its owner's.
+    fillColor.rgb = mix(vec3(dot(fillColor.rgb, vec3(0.299, 0.587, 0.114))), fillColor.rgb, 0.25) * 0.55;
   }
 
   vec4 bgColor = mix(borderColor, fillColor, borderMask);
@@ -243,8 +292,9 @@ void main() {
   // smooth luminance fade so the glyph cross-fades instead of snapping;
   // without the effect this is the classic hard threshold, pixel-identical
   // to having no cosmetic equipped.
-  vec3 glyphColor = uIconColor;
-  if (uIconDarken > 0.0) {
+  vec3 glyphColor = uIconColor * tradeTint();
+  if (off) glyphColor = vec3(0.62, 0.62, 0.7);
+  else if (uIconDarken > 0.0) {
     float fillLum = dot(fillColor.rgb, vec3(0.299, 0.587, 0.114));
     if (effectActive) {
       float t = smoothstep(0.25, 0.45, fillLum); // 0 = dark fill → light glyph
@@ -254,6 +304,8 @@ void main() {
         fillLum < 0.25 ? uIconColor : darken(fillColor.rgb, uIconDarken);
     }
   }
+  // On something as small as a pin, only light on dark can be read.
+  if (!off) glyphColor = mix(glyphColor, tradeTint(), vPinned);
   vec3 finalRGB = mix(bgColor.rgb, glyphColor, iconAlpha);
 
   // SovNation: a captured structure converting: a gold ring sweeps round
@@ -270,6 +322,19 @@ void main() {
     finalRGB = mix(finalRGB, ringColor, onRing * 0.95);
     // Shape dimmed a little: not yours to use yet.
     finalRGB *= 1.0 - 0.18 * (1.0 - onRing);
+  }
+
+  // What it counts: a ring along its edge that fills or runs out, clockwise
+  // from the top.
+  if (ring != 0) {
+    vec3 color = ring == BUILDING ? vec3(1.0, 0.8, 0.26)
+               : ring == OUTAGE ? vec3(0.62, 0.9, 1.0)
+               : ring == RELOADING ? vec3(1.0, 0.56, 0.32) : vec3(1.0, 0.3, 0.28);
+    float ringW = max(radius * 0.1, fw * 1.4);
+    float onRing = 1.0 - smoothstep(ringW - fw, ringW + fw, abs(sdf + ringW * 1.3));
+    float a = atan(vLocalPos.x, -vLocalPos.y) / 6.2831853;
+    float lit = step(a < 0.0 ? a + 1.0 : a, fract(vState));
+    finalRGB = mix(finalRGB, mix(vec3(0.16, 0.13, 0.22), color, lit), onRing * 0.95);
   }
 
   // Red X overlay for units marked for deletion

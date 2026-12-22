@@ -5,19 +5,14 @@ layout(location = 0) in vec2 aPos;
 
 // Per-instance: worldX, worldY, cursorX, charCode
 layout(location = 1) in vec4 aInst;
-layout(location = 2) in vec2 aInst1; // atlasIdx, ownerID
+layout(location = 2) in vec4 aInst1; // atlasIdx, ownerID, level, width of the number
 
 uniform sampler2D uGlyphMetrics;  // CHAR_RANGE x 2, RGBA32F
 
 uniform mat3  uCamera;
-uniform float uZoom;
 uniform float uShownOwner; // only this country's levels (0 = everyone's)
 
-// Structure icon sizing (mirrors structure.vert.glsl)
-uniform float uIconSize;
-uniform float uDotsThreshold;
-uniform float uScaleFactor;
-uniform float uIconGrowZoom;
+//#token
 
 // Text sizing
 uniform float uFontSize;
@@ -31,25 +26,12 @@ flat out float vAlive;
 flat out float vAtlasIdx;
 
 void main() {
-  float worldX  = aInst.x;
-  float worldY  = aInst.y;
   float cursorX = aInst.z;
   int charCode  = int(aInst.w);
 
-  // Same icon scale logic as structure.vert.glsl
-  float iconScale;
-  if (uZoom <= uDotsThreshold) {
-    iconScale = 0.0;  // hidden in dots mode
-  } else if (uZoom >= uIconGrowZoom) {
-    // World-anchored: grow with the map past this zoom, matching the icons.
-    iconScale = uZoom / uIconGrowZoom;
-  } else {
-    iconScale = min(1.0, uZoom / uScaleFactor);
-  }
-
   // Cull when invisible
   bool otherOwner = uShownOwner > 0.5 && abs(aInst1.y - uShownOwner) > 0.5;
-  if (iconScale <= 0.0 || charCode == 0 || otherOwner) {
+  if (uZoom <= uDotsThreshold || charCode == 0 || otherOwner) {
     gl_Position = vec4(0.0);
     vUV = vec2(0.0);
     vAlive = 0.0;
@@ -58,10 +40,12 @@ void main() {
   vAlive = 1.0;
   vAtlasIdx = aInst1.x;
 
-  float halfIconSize = uIconSize * iconScale * 0.5 / uZoom;
+  float size = tokenSize(int(aInst1.x), aInst1.z);
+  float halfIconSize = size * 0.5 / uZoom;
+  float pinned = tokenPinned();
 
-  // Level text scale: proportional to icon size
-  float levelScale = halfIconSize * uLevelScale / uFontSize;
+  // As large as its token, but always large enough to be read.
+  float levelScale = max(size * 0.5, 13.0) / uZoom * uLevelScale / uFontSize;
 
   // Glyph metrics from data texture
   vec4 m0 = texelFetch(uGlyphMetrics, ivec2(charCode, 0), 0); // xadvance, xoffset, yoffset, width
@@ -82,12 +66,12 @@ void main() {
     return;
   }
 
-  // Position above icon center
-  vec2 center = vec2(worldX + 0.5, worldY + 0.5);
+  // Over the top edge of a token (uLevelOffsetY raises or lowers it), at the
+  // right of a pin, where it hides nothing of the building.
+  vec2 center = aInst.xy + 0.5 + tokenOffset(size);
   float baselineY = -uBase * 0.5;
-  // above icon top edge; uLevelOffsetY raises (or lowers) it proportionally
-  float yOff =
-    -halfIconSize * (1.0 + uLevelOffsetY) - levelScale * uBase * 0.6;
+  vec2 over = vec2(0.0, -halfIconSize * (1.0 + uLevelOffsetY) - levelScale * uBase * 0.6);
+  vec2 beside = vec2(halfIconSize + levelScale * (uFontSize * 0.45 + aInst1.w * 0.5), 0.0);
 
   vec2 glyphOrigin = vec2(
     cursorX + m0.y,  // + xoffset
@@ -96,7 +80,7 @@ void main() {
 
   vec2 glyphSize = vec2(glyphW, glyphH) * levelScale;
 
-  vec2 worldPos = center + vec2(0.0, yOff) + glyphOrigin + aPos * glyphSize;
+  vec2 worldPos = center + mix(over, beside, pinned) + glyphOrigin + aPos * glyphSize;
 
   vec3 clip = uCamera * vec3(worldPos, 1.0);
   gl_Position = vec4(clip.xy, 0.0, 1.0);

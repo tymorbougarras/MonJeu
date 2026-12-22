@@ -45,7 +45,6 @@ import { ArmyTintPass } from "./passes/ArmyTintPass";
 import { BarPass } from "./passes/BarPass";
 import { BorderComputePass } from "./passes/BorderComputePass";
 import { BorderStampPass } from "./passes/BorderStampPass";
-import { BuiltLandPass } from "./passes/BuiltLandPass";
 import { CoastalWallPass } from "./passes/CoastalWallPass";
 import { CoordinateGridPass } from "./passes/CoordinateGridPass";
 import { CrosshairPass } from "./passes/CrosshairPass";
@@ -62,6 +61,7 @@ import { NamePass } from "./passes/name-pass";
 import { NightCompositePass } from "./passes/NightCompositePass";
 import { NukeTelegraphPass } from "./passes/NukeTelegraphPass";
 import { NukeTrajectoryPass } from "./passes/NukeTrajectoryPass";
+import { PlacesPass } from "./passes/PlacesPass";
 import { PointLightPass } from "./passes/PointLightPass";
 import { RailroadPass } from "./passes/RailroadPass";
 import { RangeCirclePass } from "./passes/RangeCirclePass";
@@ -82,6 +82,7 @@ import { UnitPass } from "./passes/UnitPass";
 import { WorldEventPass } from "./passes/WorldEventPass";
 import { WorldTextPass } from "./passes/WorldTextPass";
 import { type Zone, ZonePass } from "./passes/ZonePass";
+import { styleMap } from "./places/Styles";
 import type { RenderSettings } from "./RenderSettings";
 import { AffiliationPalette } from "./utils/Affiliation";
 import {
@@ -110,6 +111,9 @@ import {
   loadDayNightMode,
   sunFor,
 } from "./utils/SunPosition";
+
+/** In a terrain byte (GameMapImpl). */
+const LAND_BIT = 128;
 
 /** Ghost types that trigger SAM radius overlay (matches upstream SAMRadiusLayer). */
 const SAM_RADIUS_GHOST_TYPES = new Set([
@@ -175,7 +179,9 @@ export class GPURenderer {
   private regionHighlightPass: RegionHighlightPass;
   private frontHoverPass: RegionHighlightPass;
   private coastalWallPass: CoastalWallPass;
-  private builtLandPass: BuiltLandPass;
+  private placesPass: PlacesPass;
+  /** Terrain as it stands: whether a tile is land. */
+  private readonly terrain: Uint8Array;
   private armyTintPass: ArmyTintPass;
   private globePass: GlobePass;
   private effects: EffectsPass;
@@ -323,6 +329,7 @@ export class GPURenderer {
     // Bake once and let the array go — nothing below retains map-sized
     // terrain bytes; re-bakes call terrainSource again.
     const terrainBytes = terrainSource();
+    this.terrain = terrainBytes;
     this.terrainPass = new TerrainPass(
       gl,
       terrainSource,
@@ -464,7 +471,19 @@ export class GPURenderer {
       mapW,
       mapH,
     );
-    this.builtLandPass = new BuiltLandPass(gl, this.res.tileTex);
+    this.placesPass = new PlacesPass(
+      gl,
+      this.res.tileTex,
+      this.paletteTex,
+      mapW,
+      mapH,
+      {
+        ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
+        isLand: (x, y) => this.isLand(x, y),
+        taken: (x, y) => this.railroadPass.railAt(x, y),
+        styleAt: styleMap(mapW, mapH),
+      },
+    );
     this.armyTintPass = new ArmyTintPass(gl, this.res.tileTex, mapW, mapH);
     this.globePass = new GlobePass(gl, mapW, mapH);
 
@@ -512,6 +531,7 @@ export class GPURenderer {
       this.borderPass.patchTile(x, y, prevOwner, newOwner);
       this.defenseCoveragePass.markTileDirty(x, y);
       this.effects.tileTaken(x, y, prevOwner, newOwner);
+      this.placesPass.tileTaken(x, y);
     });
     // Territory fill darkens on interior tiles defended by a same-owner post;
     // borderTex lets the fill skip border tiles (those get the checkerboard).
@@ -642,6 +662,7 @@ export class GPURenderer {
       this.paletteTex,
       this.effectTex,
       this.settings,
+      config,
     );
     this.structureLevelPass = new StructureLevelPass(gl, header, this.settings);
     this.unitPass = new UnitPass(
@@ -998,6 +1019,7 @@ export class GPURenderer {
     dirtyRowMax?: number,
   ): void {
     this.railroadPass.uploadRailroadState(data, dirtyRowMin, dirtyRowMax);
+    this.placesPass.railsLaid(dirtyRowMin, dirtyRowMax);
   }
 
   updateUnits(units: Map<number, UnitState>, gameTick: number): void {
@@ -1011,14 +1033,17 @@ export class GPURenderer {
     this.unitPass.updateUnits(units, gameTick);
     if (gameTick !== this.effectsTick) {
       this.effectsTick = gameTick;
-      this.effects.tick(units);
+      this.effects.tick(units, gameTick);
     }
     this.samRadiusPass.setTick(gameTick);
-    // Converting structures' rings move with the game.
-    if (this.structurePass.hasConverting) {
+    // The rings round the tokens move with the game; nothing else tells that
+    // an outage is over.
+    if (this.structurePass.ringsMove) {
+      const outage = this.structurePass.outage;
       this.structurePass.updateStructures(this.lastStructures, gameTick);
+      if (outage) this.placesPass.update(this.lastStructures, gameTick);
     }
-    this.barPass.updateBars(units, this.lastStructures, gameTick);
+    this.barPass.updateBars(units);
     this.pointLightPass.updateLights(units);
     this.heatManager.decayHeat();
   }
@@ -1060,7 +1085,7 @@ export class GPURenderer {
   updateStructures(units: Map<number, UnitState>): void {
     this.lastStructures = units;
     this.structurePass.updateStructures(units, this.sunTick);
-    this.builtLandPass.update(units, this.mapW);
+    this.placesPass.update(units, this.sunTick);
     this.structureLevelPass.updateStructures(units);
     this.samRadiusPass.updateStructures(units);
     this.unitPass.setStructures(units);
@@ -1114,6 +1139,17 @@ export class GPURenderer {
     if (rects.length === 0) return;
     this.terrainPass.applyTerrainRects(rects, bytes);
     this.railroadPass.applyTerrainRects(rects, bytes);
+    let at = 0;
+    for (const r of rects) {
+      for (let y = r.y; y < r.y + r.h; y++, at += r.w) {
+        this.terrain.set(bytes.subarray(at, at + r.w), y * this.mapW + r.x);
+      }
+    }
+  }
+
+  private isLand(x: number, y: number): boolean {
+    if (x < 0 || y < 0 || x >= this.mapW || y >= this.mapH) return false;
+    return (this.terrain[y * this.mapW + x] & LAND_BIT) !== 0;
   }
 
   /**
@@ -1194,6 +1230,18 @@ export class GPURenderer {
 
   updateGhostPreview(data: GhostPreviewData | null): void {
     this.structurePass.updateGhostPreview(data);
+    // One that is only upgraded stands there already.
+    this.placesPass.setGhost(
+      data === null || data.canUpgrade
+        ? null
+        : {
+            type: data.ghostType,
+            x: data.tileX,
+            y: data.tileY,
+            owner: data.ownerID,
+            allowed: data.canBuild,
+          },
+    );
     this.placing = data !== null;
     this.syncMapDetail();
     this.railroadPass.updateGhostPreview(data);
@@ -1471,8 +1519,14 @@ export class GPURenderer {
     const ch = this.canvas.height;
     const morph = globeAmount(zoom, cw, ch, this.mapW, this.mapH);
     if (morph > 0.001) {
+      this.placesPass.hide();
       this.renderGlobe(cam, cw, ch, morph);
       return;
+    }
+    if (this.altView) this.placesPass.hide();
+    else {
+      const view = this.camera.getWorldBounds(0, this.effectBounds);
+      this.placesPass.prepare(view, this.screenZoom());
     }
     const compositingActive =
       this.isLightCompositingActive() &&
@@ -1637,6 +1691,7 @@ export class GPURenderer {
       this.territoryPass.setHeatTex(this.heatManager.getHeatTex());
       this.territoryPass.draw(cam);
     }
+    this.placesPass.drawGround(cam);
   }
 
   private renderOverlays(cam: Float32Array, zoom: number): void {
@@ -1649,7 +1704,6 @@ export class GPURenderer {
     this.spawnOverlayPass.draw(cam);
     // World events tint the land under the borders and units.
     if (!this.altView) this.worldEventPass.draw(cam);
-    if (!this.altView) this.builtLandPass.draw(cam);
     // The living army: a darker shade of each country where its troops are.
     if (!this.altView) {
       this.armyTintPass.draw(cam, this.screenZoom(), performance.now());
@@ -1660,6 +1714,10 @@ export class GPURenderer {
     if (pe.railroad) this.railroadPass.draw(cam, zoom);
     // Over the border line, which runs along the same shore tiles.
     if (!this.altView) this.coastalWallPass.draw(cam);
+    this.placesPass.drawStanding(
+      cam,
+      this.nightCompositePass.daylight(this.isLightCompositingActive()),
+    );
     this.zonePass.draw(cam, this.screenZoom());
     this.unitPass.setZoom(this.screenZoom());
     if (pe.fx && !this.altView) this.effects.drawLow(cam, zoom);
@@ -1674,7 +1732,7 @@ export class GPURenderer {
     if (pe.structure) this.structureLevelPass.draw(cam, zoom);
     // Small-player glow draws after structures so buildings can't hide it.
     this.smallPlayerGlowPass.draw(cam);
-    if (pe.bar) this.barPass.draw(cam);
+    if (pe.bar) this.barPass.draw(cam, zoom);
     this.updateSelectionBox();
     this.selectionBoxPass.draw(cam, this.frameTick);
     this.moveIndicatorPass.draw(cam, zoom);
@@ -1816,7 +1874,7 @@ export class GPURenderer {
     this.regionHighlightPass.dispose();
     this.frontHoverPass.dispose();
     this.coastalWallPass.dispose();
-    this.builtLandPass.dispose();
+    this.placesPass.dispose();
     this.armyTintPass.dispose();
     this.globePass.dispose();
     this.offReducedMotion();

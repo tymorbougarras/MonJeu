@@ -1,12 +1,11 @@
 /**
- * StructurePass — GPU-rendered structures with icon sprites.
+ * StructurePass — the token of each building: a thick piece in its country's
+ * colour, with a silhouette and a size of its own for each kind, and an icon
+ * sampled from a pre-built atlas (generate-sprite-atlases.mjs).
  *
- * Renders a filled circle in player color with a white icon overlay,
- * sampled from a pre-built 6-column sprite atlas (generate-sprite-atlases.mjs).
- *
- * Two LODs based on zoom:
- *   - zoom > 0.5: full icon with circle background
- *   - zoom <= 0.5: smaller dots (no icon detail)
+ * From afar only the silhouettes show, small; then the whole token; up close
+ * it draws back to a pin at the foot of the building, whose picture
+ * (PlacesPass) says the rest.
  *
  * One instanced draw call per frame.
  *
@@ -15,18 +14,6 @@
  */
 
 import type { GhostPreviewData, RendererConfig, UnitState } from "../../types";
-import {
-  UT_CITY,
-  UT_DEFENSE_POST,
-  UT_FACTORY,
-  UT_MISSILE_SILO,
-  UT_PORT,
-  UT_SAM_LAUNCHER,
-  UT_AIRPORT,
-  UT_FARM,
-  UT_COASTAL_BATTERY,
-  RESOURCE_SITE_TYPES,
-} from "../../types";
 import { DynamicInstanceBuffer } from "../DynamicBuffer";
 import type { RenderSettings } from "../RenderSettings";
 import {
@@ -35,7 +22,17 @@ import {
   STRUCTURES_EFFECT_BLOCK,
 } from "../utils/ColorUtils";
 import { createProgram, shaderSrc } from "../utils/GlUtils";
+import { hasOutage, Ring, ringOf } from "./StructureRings";
+import {
+  ATLAS_COLS,
+  atlasColumns,
+  STRUCTURE_ORDER,
+  tokenUniforms,
+  WEIGHTS,
+  withToken,
+} from "./StructureTokens";
 
+import type { Config } from "@sovnation/engine-lib/configuration/Config";
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import structureFragSrc from "../shaders/structure/structure.frag.glsl?raw";
 import structureVertSrc from "../shaders/structure/structure.vert.glsl?raw";
@@ -46,31 +43,9 @@ const iconAtlasUrl = assetUrl("atlases/icon-atlas.png");
 // Constants
 // ---------------------------------------------------------------------------
 
-/**
- * Structure types in atlas column order.
- * Index = atlas column index.
- */
-const STRUCTURE_ORDER = [
-  UT_CITY,
-  UT_PORT,
-  UT_FACTORY,
-  UT_DEFENSE_POST,
-  UT_SAM_LAUNCHER,
-  UT_MISSILE_SILO,
-  UT_AIRPORT,
-  UT_FARM,
-  UT_COASTAL_BATTERY,
-  ...RESOURCE_SITE_TYPES,
-] as const;
-
-const ATLAS_COLS = STRUCTURE_ORDER.length;
-
-// ---------------------------------------------------------------------------
-// Instance data layout
-// ---------------------------------------------------------------------------
-
-// Per-instance: x, y, ownerID, underConstruction, atlasIdx, markedForDeletion
-const FLOATS_PER_INSTANCE = 6;
+// Per-instance: x, y, ownerID, state, atlasIdx, markedForDeletion, level.
+// State: a kind of ring and how much of it is lit (StructureRings.ts).
+const FLOATS_PER_INSTANCE = 7;
 const BYTES_PER_INSTANCE = FLOATS_PER_INSTANCE * 4;
 
 // ---------------------------------------------------------------------------
@@ -85,14 +60,8 @@ export class StructurePass {
 
   private uLocalPlayerID: WebGLUniformLocation;
   private uCamera: WebGLUniformLocation;
-  private uZoom: WebGLUniformLocation;
-  private uIconSize: WebGLUniformLocation;
-  private uDotsThreshold: WebGLUniformLocation;
+  private sendToken: ReturnType<typeof tokenUniforms>;
   private uWorldZoom: WebGLUniformLocation;
-  private uDotScale: WebGLUniformLocation;
-  private uScaleFactor: WebGLUniformLocation;
-  private uIconGrowZoom: WebGLUniformLocation;
-  private uShapeScales: WebGLUniformLocation;
   private uIconFills: WebGLUniformLocation;
   private uGhostAlpha: WebGLUniformLocation;
   private uOutlineColor: WebGLUniformLocation;
@@ -125,8 +94,8 @@ export class StructurePass {
 
   private instanceCount = 0;
 
-  /** unitType string → atlas column index (0–5) */
-  private typeToAtlasCol = new Map<string, number>();
+  /** unitType string → atlas column index */
+  private readonly typeToAtlasCol: ReadonlyMap<string, number>;
   private mapW: number;
 
   /** Build-button hover highlight: bitmask of atlas columns (0 = off). */
@@ -143,6 +112,7 @@ export class StructurePass {
     paletteTex: WebGLTexture,
     effectTex: WebGLTexture,
     settings: RenderSettings,
+    private readonly config: Config,
   ) {
     this.gl = gl;
     this.settings = settings;
@@ -150,20 +120,12 @@ export class StructurePass {
     this.paletteTex = paletteTex;
     this.effectTex = effectTex;
 
-    // Build unitType string → atlas column mapping
-    for (let i = 0; i < header.unitTypes.length; i++) {
-      const col = STRUCTURE_ORDER.indexOf(
-        header.unitTypes[i] as (typeof STRUCTURE_ORDER)[number],
-      );
-      if (col >= 0) {
-        this.typeToAtlasCol.set(header.unitTypes[i], col);
-      }
-    }
+    this.typeToAtlasCol = atlasColumns(header.unitTypes);
 
     // Compile shaders
     this.program = createProgram(
       gl,
-      shaderSrc(structureVertSrc, { ATLAS_COLS }),
+      shaderSrc(withToken(structureVertSrc), { ATLAS_COLS }),
       shaderSrc(structureFragSrc, {
         PALETTE_SIZE: getPaletteSize(),
         ATLAS_COLS,
@@ -177,17 +139,8 @@ export class StructurePass {
       "uLocalPlayerID",
     )!;
     this.uCamera = gl.getUniformLocation(this.program, "uCamera")!;
-    this.uZoom = gl.getUniformLocation(this.program, "uZoom")!;
-    this.uIconSize = gl.getUniformLocation(this.program, "uIconSize")!;
-    this.uDotScale = gl.getUniformLocation(this.program, "uDotScale")!;
+    this.sendToken = tokenUniforms(gl, this.program);
     this.uWorldZoom = gl.getUniformLocation(this.program, "uWorldZoom")!;
-    this.uDotsThreshold = gl.getUniformLocation(
-      this.program,
-      "uDotsThreshold",
-    )!;
-    this.uScaleFactor = gl.getUniformLocation(this.program, "uScaleFactor")!;
-    this.uIconGrowZoom = gl.getUniformLocation(this.program, "uIconGrowZoom")!;
-    this.uShapeScales = gl.getUniformLocation(this.program, "uShapeScales")!;
     this.uIconFills = gl.getUniformLocation(this.program, "uIconFills")!;
     this.uGhostAlpha = gl.getUniformLocation(this.program, "uGhostAlpha")!;
     this.uOutlineColor = gl.getUniformLocation(this.program, "uOutlineColor")!;
@@ -275,15 +228,15 @@ export class StructurePass {
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
-    // Attribute 1: per-instance vec4 (x, y, ownerID, underConstruction)
+    // Attribute 1: per-instance vec4 (x, y, ownerID, state)
     gl.bindBuffer(gl.ARRAY_BUFFER, this.instanceBuf.buffer);
     gl.enableVertexAttribArray(1);
     gl.vertexAttribPointer(1, 4, gl.FLOAT, false, BYTES_PER_INSTANCE, 0);
     gl.vertexAttribDivisor(1, 1);
 
-    // Attribute 2: per-instance vec2 (atlasIdx, markedForDeletion)
+    // Attribute 2: per-instance vec3 (atlasIdx, markedForDeletion, level)
     gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(2, 2, gl.FLOAT, false, BYTES_PER_INSTANCE, 16);
+    gl.vertexAttribPointer(2, 3, gl.FLOAT, false, BYTES_PER_INSTANCE, 16);
     gl.vertexAttribDivisor(2, 1);
 
     gl.bindVertexArray(null);
@@ -320,21 +273,30 @@ export class StructurePass {
     this.hoverOwner = ownerID;
   }
 
-  /** Whether some structure is converting (its ring moves each tick). */
-  hasConverting = false;
+  /** Whether some token's ring moves each tick. */
+  ringsMove = false;
+  /** Whether some building is switched off. */
+  outage = false;
 
   updateStructures(units: Map<number, UnitState>, tick = 0): void {
-    let count = 0;
-    this.hasConverting = false;
+    this.ringsMove = this.outage = false;
+
+    // The least important first, so that nothing hides a city.
+    const starts = new Uint32Array(ATLAS_COLS + 1);
+    for (const unit of units.values()) {
+      const col = this.typeToAtlasCol.get(unit.unitType);
+      if (unit.isActive && col !== undefined) starts[WEIGHTS[col] + 1]++;
+    }
+    for (let i = 0; i < ATLAS_COLS; i++) starts[i + 1] += starts[i];
+    const count = starts[ATLAS_COLS];
+    this.instanceBuf.ensureCapacity(count);
 
     for (const unit of units.values()) {
       if (!unit.isActive) continue;
       const atlasIdx = this.typeToAtlasCol.get(unit.unitType);
       if (atlasIdx === undefined) continue;
 
-      this.instanceBuf.ensureCapacity(count + 1);
-
-      const off = count * FLOATS_PER_INSTANCE;
+      const off = starts[WEIGHTS[atlasIdx]]++ * FLOATS_PER_INSTANCE;
       const x = unit.pos % this.mapW;
       const y = (unit.pos - x) / this.mapW;
 
@@ -347,23 +309,21 @@ export class StructurePass {
       const end = unit.conversionEnd ?? null;
       const converting =
         start !== null && end !== null && end > start && tick < end;
-      // Switched off by an EMP missile: grey like a site, until it is back.
-      const dark = (unit.disabledEnd ?? 0) > tick;
-      if (converting || dark) this.hasConverting = true;
+      const ring = ringOf(unit, tick, this.config);
+      if (converting || ring !== Ring.None) this.ringsMove = true;
+      if (hasOutage(unit, tick)) this.ringsMove = this.outage = true;
       this.instanceBuf.float32[off + 2] =
         converting && unit.lastOwnerID !== null
           ? unit.lastOwnerID
           : unit.ownerID;
-      this.instanceBuf.float32[off + 3] =
-        unit.underConstruction || dark ? 1 : 0;
+      this.instanceBuf.float32[off + 3] = ring;
       this.instanceBuf.float32[off + 4] = atlasIdx;
       this.instanceBuf.float32[off + 5] = converting
         ? 2 + Math.min(0.999, Math.max(0, (tick - start) / (end - start)))
         : unit.markedForDeletion !== false
           ? 1
           : 0;
-
-      count++;
+      this.instanceBuf.float32[off + 6] = unit.level;
     }
 
     this.instanceCount = count;
@@ -415,9 +375,7 @@ export class StructurePass {
     const ss = this.settings.structure;
     gl.uniformMatrix3fv(this.uCamera, false, cameraMatrix);
     gl.uniform1f(this.uLocalPlayerID, this.localPlayerID);
-    gl.uniform1f(this.uZoom, zoom);
-    gl.uniform1f(this.uIconSize, ss.iconSize);
-    gl.uniform1f(this.uDotsThreshold, ss.dotsZoomThreshold);
+    this.sendToken(ss, zoom);
     // Every building while aiming or picking a type, for a spectator, and
     // for whoever turned the dots off.
     const all =
@@ -426,19 +384,9 @@ export class StructurePass {
       this.localPlayerID === 0 ||
       ss.dotsZoomThreshold === 0;
     gl.uniform1f(this.uWorldZoom, all ? 0 : ss.worldZoom);
-    gl.uniform1f(this.uDotScale, ss.dotScale);
-    gl.uniform1f(this.uScaleFactor, ss.iconScaleFactorZoomedOut);
-    gl.uniform1f(this.uIconGrowZoom, ss.iconGrowZoom);
-
-    // Build per-structure uniform arrays from settings, ordered by atlas column
-    const scales = new Float32Array(ATLAS_COLS);
-    const fills = new Float32Array(ATLAS_COLS);
-    for (let i = 0; i < STRUCTURE_ORDER.length; i++) {
-      const cfg = ss.shapes[STRUCTURE_ORDER[i]];
-      scales[i] = cfg?.scale ?? 1.0;
-      fills[i] = cfg?.iconFill ?? 0.6;
-    }
-    gl.uniform1fv(this.uShapeScales, scales);
+    const fills = STRUCTURE_ORDER.map(
+      (type) => (ss.shapes[type] ?? ss.shapes.Resource).iconFill,
+    );
     gl.uniform1fv(this.uIconFills, fills);
 
     gl.uniform1i(
@@ -488,7 +436,7 @@ export class StructurePass {
       // Temporarily rebind instance attrs to ghost buffer
       gl.bindBuffer(gl.ARRAY_BUFFER, this.ghostInstanceBuf);
       gl.vertexAttribPointer(1, 4, gl.FLOAT, false, BYTES_PER_INSTANCE, 0);
-      gl.vertexAttribPointer(2, 2, gl.FLOAT, false, BYTES_PER_INSTANCE, 16);
+      gl.vertexAttribPointer(2, 3, gl.FLOAT, false, BYTES_PER_INSTANCE, 16);
 
       // -- Green highlight on existing structure being upgraded --
       if (g.canUpgrade && g.upgradeTargetTile !== null) {
@@ -500,6 +448,7 @@ export class StructurePass {
         this.ghostBuf[3] = 0;
         this.ghostBuf[4] = atlasIdx;
         this.ghostBuf[5] = 0;
+        this.ghostBuf[6] = 1;
         gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.ghostBuf);
 
         gl.uniform1f(this.uGhostAlpha, 0.6);
@@ -514,6 +463,7 @@ export class StructurePass {
       this.ghostBuf[3] = 0;
       this.ghostBuf[4] = atlasIdx;
       this.ghostBuf[5] = 0;
+      this.ghostBuf[6] = 1;
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.ghostBuf);
 
       gl.uniform1f(this.uGhostAlpha, 0.5);
@@ -529,7 +479,7 @@ export class StructurePass {
       // Restore instance attrs to main buffer
       gl.bindBuffer(gl.ARRAY_BUFFER, this.instanceBuf.buffer);
       gl.vertexAttribPointer(1, 4, gl.FLOAT, false, BYTES_PER_INSTANCE, 0);
-      gl.vertexAttribPointer(2, 2, gl.FLOAT, false, BYTES_PER_INSTANCE, 16);
+      gl.vertexAttribPointer(2, 3, gl.FLOAT, false, BYTES_PER_INSTANCE, 16);
     }
   }
 

@@ -1,0 +1,107 @@
+import type { Config } from "@sovnation/engine-lib/configuration/Config";
+import { Ring, ringOf } from "src/client/render/gl/passes/StructureRings";
+import {
+  ATLAS_COLS,
+  atlasColumns,
+  STRUCTURE_ORDER,
+  WEIGHTS,
+} from "src/client/render/gl/passes/StructureTokens";
+import settings from "src/client/render/gl/render-settings.json";
+import { STRUCTURE_TYPES, type UnitState } from "src/client/render/types";
+import { describe, expect, it } from "vitest";
+
+const TICK = 1000;
+const config = {
+  unitInfo: () => ({ constructionDuration: 100 }),
+  deletionMarkDuration: () => 100,
+  SAMCooldown: () => 100,
+  SiloCooldown: () => 200,
+} as unknown as Config;
+
+function building(of: Partial<UnitState> = {}): UnitState {
+  return {
+    unitType: "City",
+    level: 1,
+    markedForDeletion: false,
+    underConstruction: false,
+    constructionStartTick: null,
+    missileTimerQueue: [],
+    ...of,
+  } as UnitState;
+}
+
+const ring = (of: Partial<UnitState>) => {
+  const code = ringOf(building(of), TICK, config);
+  return [Math.floor(code), Number((code % 1).toFixed(2))];
+};
+
+describe("the tokens", () => {
+  it("have a column, a rank and a size for every structure", () => {
+    expect(new Set(STRUCTURE_ORDER)).toEqual(STRUCTURE_TYPES);
+    expect([...WEIGHTS].sort((a, b) => a - b)).toEqual(
+      Array.from({ length: ATLAS_COLS }, (_, i) => i),
+    );
+    expect(atlasColumns(["City", "Warship"])).toEqual(new Map([["City", 0]]));
+  });
+
+  it("make what matters most the greatest", () => {
+    const size = (type: keyof typeof settings.structure.shapes) =>
+      settings.structure.shapes[type].scale;
+    expect(size("City")).toBeGreaterThan(size("Port"));
+    expect(size("Airport")).toBeGreaterThan(size("Farm"));
+    expect(size("Port")).toBeGreaterThan(size("Defense Post"));
+  });
+});
+
+describe("the ring round a token", () => {
+  it("is not there when nothing is going on", () => {
+    expect(ring({})).toEqual([Ring.None, 0]);
+  });
+
+  it("fills while a building goes up", () => {
+    const at = { underConstruction: true, constructionStartTick: TICK - 25 };
+    expect(ring(at)).toEqual([Ring.Building, 0.25]);
+    // Late by a tick or two: still a building site, not something else.
+    expect(ring({ ...at, constructionStartTick: TICK - 130 })[0]).toBe(
+      Ring.Building,
+    );
+  });
+
+  it("runs out with an outage, and goes at its end by itself", () => {
+    const at = { disabledStart: TICK - 100, disabledEnd: TICK + 200 };
+    expect(ring(at)).toEqual([Ring.Outage, 0.67]);
+    expect(ring({ ...at, disabledEnd: TICK - 10 })).toEqual([Ring.None, 0]);
+  });
+
+  it("flickers as the power goes and as it comes back", () => {
+    const seen = (disabledStart: number, disabledEnd: number, from: number) =>
+      Array.from({ length: 6 }, (_, i) => {
+        const u = building({ disabledStart, disabledEnd });
+        return Math.floor(ringOf(u, from + i, config)) === Ring.Outage;
+      });
+    // Nothing before the spark.
+    expect(seen(TICK, TICK + 300, TICK).slice(0, 2)).toEqual([false, false]);
+    for (const flicker of [
+      seen(TICK, TICK + 300, TICK + 4),
+      seen(TICK - 300, TICK, TICK),
+    ]) {
+      expect(new Set(flicker)).toEqual(new Set([true, false]));
+    }
+    expect(seen(TICK, TICK + 300, TICK + 20)).not.toContain(false);
+  });
+
+  it("counts the missiles that are ready", () => {
+    const silo = { unitType: "Missile Silo", level: 2 };
+    expect(ring(silo)).toEqual([Ring.None, 0]);
+    expect(ring({ ...silo, missileTimerQueue: [TICK - 100] })).toEqual([
+      Ring.Reloading,
+      0.75,
+    ]);
+  });
+
+  it("runs out before a demolition, whatever else goes on", () => {
+    expect(
+      ring({ markedForDeletion: TICK + 40, underConstruction: true }),
+    ).toEqual([Ring.Demolition, 0.4]);
+  });
+});

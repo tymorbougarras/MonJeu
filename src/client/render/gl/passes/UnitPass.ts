@@ -338,11 +338,6 @@ export class UnitPass {
         this.typeToAtlasCol.set(header.unitTypes[i], col);
       }
     }
-    // It wears the cruise missile's picture.
-    this.typeToAtlasCol.set(
-      UT_EMP_MISSILE,
-      UNIT_ORDER.indexOf(UT_CRUISE_MISSILE),
-    );
 
     // Compile shaders
     this.program = createProgram(
