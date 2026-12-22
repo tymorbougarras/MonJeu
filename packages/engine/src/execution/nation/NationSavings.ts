@@ -44,6 +44,8 @@ export const RUNAWAY_NUKE_FUND_SHARE: Record<Difficulty, number> = {
 /** The goal that stands for bombs in general, saved up for by NationStructureBehavior. */
 const BOMBS = UnitType.AtomBomb;
 const BOMBS_WEIGHT = 2;
+/** Same while a runaway leader is there to bomb and a hydrogen bomb is out of reach. */
+const LEADER_BOMBS_WEIGHT = 4;
 /** Odds of saving up for a hydrogen bomb, next to the ships and planes, keyed by difficulty. */
 const HYDROGEN_WEIGHT: Record<Difficulty, number> = {
   [Difficulty.Easy]: 1,
@@ -53,7 +55,7 @@ const HYDROGEN_WEIGHT: Record<Difficulty, number> = {
 };
 /** Only nations that earn a hydrogen bomb in this many minutes save up for one. */
 const HYDROGEN_REACH_MINUTES = 6;
-/** Same for one at the leader; the others go on with atom bombs. */
+/** Same for one at the leader; the others go on with atom bombs, between their other goals. */
 const LEADER_HYDROGEN_REACH_MINUTES = 4;
 /**
  * Odds of saving up for a MIRV, next to the ships and planes, keyed by
@@ -127,10 +129,11 @@ const HEAVY_ATTACK_RATIO: Record<Difficulty, number> = {
 };
 
 /**
- * What a nation saves up for. It has ONE goal at a time: the bombs for a
- * runaway leader before anything else, then its first SAM launcher and its
- * first missile silo once the endgame is near, else one drawn among the ships
- * and planes it wants (NationNavalGoals) and more bombs. While a goal holds, a share of the
+ * What a nation saves up for. It has ONE goal at a time: the hydrogen bomb for
+ * a runaway leader before anything else, if it earns enough, then its first SAM
+ * launcher and its first missile silo once the endgame is near, else one drawn
+ * among the ships and planes it wants (NationNavalGoals) and more bombs, atom
+ * bombs for that leader above all. While a goal holds, a share of the
  * income goes to it, and whoever spends the nation's gold asks budget() how
  * much of it is theirs: without that, a rich nation's fleet takes it all.
  */
@@ -275,13 +278,22 @@ export class NationSavings implements NukeFund {
 
     let price = leaderBomb;
     let share = RUNAWAY_NUKE_FUND_SHARE[difficulty];
-    // A MIRV well under way is kept: it hurts a leader more than any bomb.
-    this.forLeader = leaderBomb > 0n && !this.keepsMirvGoal();
+    // A MIRV well under way is kept: it hurts a leader more than any bomb. The
+    // poorer nations have atom bombs among their goals instead: they saved all
+    // game long for a hydrogen bomb that never came, and for nothing else.
+    this.forLeader =
+      leaderBomb > 0n &&
+      this.priceWithinReach(
+        UnitType.HydrogenBomb,
+        LEADER_HYDROGEN_REACH_MINUTES,
+      ) > 0n &&
+      !this.keepsMirvGoal() &&
+      !this.keepsStartedGoal(bombsSoon);
     if (this.forLeader) {
       this.goalType = UnitType.HydrogenBomb;
       this.goalSince = this.game.ticks();
     } else {
-      price = this.pickGoal(bombsSoon);
+      price = this.pickGoal(bombsSoon, leaderBomb > 0n);
       share = SAVING_SHARE[difficulty];
     }
     if (price === 0n) {
@@ -363,8 +375,23 @@ export class NationSavings implements NukeFund {
     return this.game.unitInfo(type).cost(this.game, this.player);
   }
 
-  /** Keeps the goal it has while it stands, else draws one. Returns its price, 0 for none. */
-  private pickGoal(bombsSoon: boolean): Gold {
+  /** Whether its ship, its plane or its first SAM launcher is paid for enough to come before the leader. */
+  private keepsStartedGoal(bombsSoon: boolean): boolean {
+    const { game, player, goalType: type } = this;
+    if (type === null || this.fund * KEPT_GOAL_FUND < this.price(type)) {
+      return false;
+    }
+    return type === UnitType.SAMLauncher
+      ? bombsSoon && this.firstShield() !== null
+      : navalGoals(game, player, type).some((g) => g.type === type);
+  }
+
+  /**
+   * Keeps the goal it has while it stands, else draws one. Returns its price, 0 for none.
+   *
+   * @param leader whether there is a runaway leader to bomb
+   */
+  private pickGoal(bombsSoon: boolean, leader: boolean): Gold {
     const now = this.game.ticks();
     const goals = navalGoals(this.game, this.player, this.goalType);
     const shield = bombsSoon ? this.firstShield() : null;
@@ -387,13 +414,14 @@ export class NationSavings implements NukeFund {
     if (hydrogen !== null) goals.push(hydrogen);
     const mirv = armed ? this.mirv() : null;
     if (mirv !== null) goals.push(mirv);
-    if (goals.length === 0) {
+    if (goals.length === 0 && !(armed && leader)) {
       this.goalType = null;
       return 0n;
     }
     if (armed) {
       const price = this.price(BOMBS);
-      goals.push({ type: BOMBS, price, weight: BOMBS_WEIGHT });
+      const weight = leader ? LEADER_BOMBS_WEIGHT : BOMBS_WEIGHT;
+      goals.push({ type: BOMBS, price, weight });
     }
     const held = goals.find((g) => g.type === this.goalType);
     if (

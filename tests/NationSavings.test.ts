@@ -364,6 +364,77 @@ describe("What nations save up for", () => {
     expect(savings.budget(UnitType.AircraftCarrier)).toBe(800_000n);
   });
 
+  // At a few hundred thousand a minute, the leader's 6M took the whole game.
+  it.each([
+    [Difficulty.Medium, 1_400_000n, false],
+    [Difficulty.Medium, 1_600_000n, true],
+    [Difficulty.Hard, 400_000n, false],
+    [Difficulty.Impossible, 400_000n, false],
+    [Difficulty.Impossible, 1_600_000n, true],
+  ])(
+    "%s, earning %i a minute, saves for a hydrogen bomb at the leader and nothing else: %s",
+    async (difficulty, rate, hydrogen) => {
+      const { game, nation, savings } = await start(difficulty, [carrier]);
+      // The one it saves for on its own account, for anyone.
+      vi.spyOn(
+        savings as unknown as { hydrogenBomb: () => null },
+        "hydrogenBomb",
+      ).mockReturnValue(null);
+      nation.buildUnit(UnitType.MissileSilo, game.ref(20, 20), {});
+      const ticks = vi.spyOn(game, "ticks");
+      const earned = vi.spyOn(nation, "goldEarned");
+      const seen = new Set<UnitType | null>();
+      for (let now = 6000; now <= 30 * 6000; now += 6000) {
+        ticks.mockReturnValue(now);
+        earned.mockReturnValue((rate * BigInt(now)) / 1200n);
+        savings.update(6_000_000n, true);
+        seen.add(savings.goal());
+      }
+      expect(seen).toEqual(
+        new Set(
+          hydrogen
+            ? [UnitType.HydrogenBomb]
+            : [UnitType.AtomBomb, UnitType.AircraftCarrier],
+        ),
+      );
+      // Atom bombs at the leader have the fund to themselves meanwhile.
+      if (savings.goal() !== UnitType.AtomBomb) return;
+      expect(savings.keptFromBombs(UnitType.AtomBomb, true)).toBe(0n);
+    },
+  );
+
+  it("saves for atom bombs at the leader even when it wants nothing else", async () => {
+    const { game, nation, savings } = await start(Difficulty.Medium, []);
+    nation.buildUnit(UnitType.MissileSilo, game.ref(20, 20), {});
+    savings.update(0n, true);
+    expect(savings.goal()).toBeNull();
+    savings.update(6_000_000n, true);
+    expect(savings.goal()).toBe(UnitType.AtomBomb);
+  });
+
+  it.each([UnitType.AircraftCarrier, UnitType.SAMLauncher] as const)(
+    "a runaway leader doesn't make it drop a %s it has begun to pay for",
+    async (goalType) => {
+      const { game, nation, savings } = await start(Difficulty.Hard, [carrier]);
+      for (let i = 0; i < 5; i++) {
+        nation.buildUnit(UnitType.City, game.ref(10, 5 + 11 * i), {});
+      }
+      nation.buildUnit(UnitType.MissileSilo, game.ref(30, 20), {});
+      const enemy = game.player("enemy_id");
+      enemy.conquer(game.ref(80, 80));
+      enemy.buildUnit(UnitType.MissileSilo, game.ref(80, 80), {});
+      nation.addGold(20_000_000n);
+      const price = game.unitInfo(goalType).cost(game, nation);
+      const goalAfter = (fund: bigint) => {
+        savings.restore({ goalType, goalSince: 0, fund, earned: null });
+        savings.update(6_000_000n, true);
+        return savings.goal();
+      };
+      expect(goalAfter(price / 7n)).toBe(UnitType.HydrogenBomb);
+      expect(goalAfter(price / 5n)).toBe(goalType);
+    },
+  );
+
   it("spends everything under a heavy attack, and sets nothing more aside", async () => {
     const { nation, savings } = await start(Difficulty.Medium, [carrier]);
     nation.addGold(1_000_000n);
