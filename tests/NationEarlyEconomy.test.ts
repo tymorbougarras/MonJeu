@@ -833,4 +833,43 @@ describe("SovNation structures", () => {
       expect(built()).toContain(UnitType.Airport);
     },
   );
+
+  // Six cities want a launcher at every level but Easy, nine there
+  it.each([
+    [Difficulty.Easy, 9],
+    [Difficulty.Medium, 6],
+    [Difficulty.Hard, 6],
+    [Difficulty.Impossible, 6],
+  ])(
+    "%s builds SAM launchers five minutes before the first bombs, or once a rival has a silo",
+    (difficulty, count) => {
+      const sams = (minute: number, rivalSilo = false) => {
+        const { game, nation, behavior, built } = setupCoast(
+          { difficulty, gameMode: GameMode.FFA },
+          { size: 200 },
+        );
+        (game.config() as TestConfig).setEndgameMinute(30);
+        for (let i = 0; i < count; i++) {
+          nation.buildUnit(UnitType.City, game.ref(5, 10 + 20 * i), {});
+        }
+        if (rivalSilo) {
+          game
+            .player("other_id")
+            .buildUnit(UnitType.MissileSilo, game.ref(180, 50), {});
+        }
+        nation.addGold(100_000_000n);
+        game.endSpawnPhase();
+        vi.spyOn(game, "elapsedGameSeconds").mockReturnValue(minute * 60);
+        for (let i = 0; i < 40; i++) {
+          behavior.handleStructures();
+          game.executeNextTick();
+          game.executeNextTick();
+        }
+        return built().filter((type) => type === UnitType.SAMLauncher).length;
+      };
+      expect(sams(15)).toBe(0);
+      expect(sams(26)).toBeGreaterThan(0);
+      expect(sams(15, true)).toBeGreaterThan(0);
+    },
+  );
 });

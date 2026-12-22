@@ -846,7 +846,8 @@ export class NationStructureBehavior implements NukeFund {
       }
 
       if (
-        this.shouldBuildStructure(structureType, cityCount, hasCoastalTiles)
+        this.shouldBuildStructure(structureType, cityCount, hasCoastalTiles) &&
+        (structureType !== UnitType.SAMLauncher || this.bombsThreaten())
       ) {
         if (this.maybeSpawnStructure(structureType)) {
           return true;
@@ -1088,6 +1089,18 @@ export class NationStructureBehavior implements NukeFund {
     return (
       this.game.elapsedGameSeconds() + NUKE_SAVE_LEAD_SECONDS >=
       this.game.config().endgameOpensAtSeconds(this.player)
+    );
+  }
+
+  /**
+   * Whether others have bombs, or soon will. Long before that, a SAM launcher
+   * only takes the gold of a city or two.
+   */
+  private bombsThreaten(): boolean {
+    const { game } = this;
+    return (
+      game.elapsedGameSeconds() + NUKE_SAVE_LEAD_SECONDS >=
+        game.config().endgameMinute() * 60 || this.enemyOwnsMissileSilo()
     );
   }
 
