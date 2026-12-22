@@ -175,7 +175,14 @@ export const CheatOrderSchema = zb.discriminatedUnion("do", [
     do: z.literal("difficulty"),
     difficulty: z.enum(Difficulty),
   }),
-  z.object({ do: z.literal("play_as"), player: PlayerRef }),
+  z.object({
+    do: z.literal("play_as"),
+    player: PlayerRef,
+    /** The nation the country left behind goes back to being, if it was one. */
+    leaves: z
+      .object({ name: z.string().max(64), flag: z.string().max(64) })
+      .optional(),
+  }),
   z.object({
     do: z.literal("revive"),
     player: PlayerRef,
@@ -212,6 +219,7 @@ export const CHEAT_REFUSALS = [
   "no_coast",
   "no_port",
   "no_event",
+  "running",
   "dead",
   "same",
   "spawning",

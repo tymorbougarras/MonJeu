@@ -70,6 +70,11 @@ export function holdSun(hour: number | null): void {
   heldHour = hour;
 }
 
+/** Its light then shows even on a map drawn without it, to save the PC. */
+export function isSunHeld(): boolean {
+  return heldHour !== null;
+}
+
 /**
  * The sun for a mode. `elapsedSeconds` is the time since the game started
  * (drives "cycle", which begins at local morning over Europe).

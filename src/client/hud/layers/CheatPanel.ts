@@ -20,6 +20,8 @@ export const CHEAT_CODE = "tymortatamort";
 /** Opens and closes it once the code has been typed in this browser. */
 const CHEAT_KEY = "Tab";
 const KNOWN_KEY = "sov-cheat-code-known";
+/** How close, in pixels a tile, a country is looked at on arriving in it. */
+const HOME_SCALE = { min: 0.5, max: 2.6 };
 
 /** What the panel needs of the game, beyond the game itself. */
 export interface CheatGame {
@@ -140,7 +142,7 @@ export class CheatPanel extends LitElement implements Controller {
     const { camera, speed, paused } = arrival;
     if (camera !== null) {
       this.transformHandler.lookAt(camera.x, camera.y, camera.scale);
-    }
+    } else this.lookAtHome();
     this.eventBus.emit(new ReplaySpeedChangeEvent(speed));
     // A resumed game opens paused (LocalServer).
     if (!paused) this.eventBus.emit(new PauseGameIntentEvent(false));
@@ -149,6 +151,17 @@ export class CheatPanel extends LitElement implements Controller {
       // Two frames: the map under the curtain is drawn.
       requestAnimationFrame(() => requestAnimationFrame(liftCurtain));
     });
+  }
+
+  /** A country the player has never seen: all of it, and what is around. */
+  private lookAtHome(): void {
+    const me = this.game.myPlayer();
+    const at = me?.nameLocation();
+    if (!me || at === undefined) return;
+    const across = 2 * Math.sqrt(me.numTilesOwned());
+    const room = Math.min(window.innerWidth, window.innerHeight);
+    const scale = Math.max(HOME_SCALE.min, room / Math.max(1, across));
+    this.transformHandler.lookAt(at.x, at.y, Math.min(HOME_SCALE.max, scale));
   }
 
   // -------------------------------------------------------------- keyboard

@@ -109,6 +109,7 @@ import {
 import { HeatManager } from "./utils/HeatManager";
 import {
   type DayNightMode,
+  isSunHeld,
   loadDayNightMode,
   sunFor,
 } from "./utils/SunPosition";
@@ -1624,7 +1625,7 @@ export class GPURenderer {
   }
 
   private isLightCompositingActive(): boolean {
-    if (!this.lights) {
+    if (!this.lights && !isSunHeld()) {
       this.nightCompositePass.setSun({ mode: "off" });
       return false;
     }

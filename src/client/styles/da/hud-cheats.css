@@ -271,24 +271,18 @@ cheat-panel {
 }
 
 /* What is on, and the way back to a normal game. */
+/* The chips run round the button: long names still make few lines. */
 .ct-on {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  display: flow-root;
   flex: none;
-  padding: 0 14px 10px 16px;
-}
-.ct-on > div {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  gap: 5px;
-  min-width: 0;
+  padding: 0 14px 5px 16px;
 }
 .ct-chip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  margin: 0 5px 5px 0;
+  vertical-align: top;
   height: 24px;
   padding: 0 7px 0 10px;
   font-size: 11.5px;
@@ -308,6 +302,8 @@ cheat-panel {
   height: 10px !important;
 }
 .ct-reset {
+  float: right;
+  margin: 0 0 5px 8px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1520,12 +1516,34 @@ cheat-panel {
     :is(#sov-feed, fronts-panel, sov-ranking, replay-panel) {
     right: calc(14px + var(--sov-cheats-w, 0px) + env(safe-area-inset-right));
   }
+  body.in-game.sov-cheats-docked
+    :is(tutorial-panel:not(.hidden), attacks-display) {
+    right: calc(28px + var(--sov-rank-w, 260px) + var(--sov-cheats-w, 0px));
+  }
 }
 
 /* The banner under the top row keeps to the middle of what is left. */
 body.in-game.sov-cheats-docked heads-up-message .sov-banner {
   right: var(--sov-cheats-w, 0px);
   max-width: min(60vw, 34rem);
+}
+body.in-game.sov-cheats-docked:has(
+    #sov-feed :is([data-event-row], [data-event-card])
+  )
+  heads-up-message
+  .sov-banner {
+  left: 118px;
+  right: calc(var(--sov-cheats-w, 0px) + 362px);
+}
+/* Moved that way, it would lie over the warning of a slow PC. */
+body.in-game.sov-cheats-docked:has(heads-up-message .sov-banner)
+  game-health-indicators {
+  margin-top: 66px;
+}
+
+/* So does the end of the game: the panel stays in reach beside it. */
+body.in-game.sov-cheats-docked win-modal > div {
+  right: var(--sov-cheats-w, 0px);
 }
 
 /* The whole interface out of sight, for a picture or a film: what is left is

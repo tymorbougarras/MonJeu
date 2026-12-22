@@ -592,7 +592,7 @@
     "nobody": "personne",
     "nobody_land": "Personne (terre libre)",
     "nothing_picked": "Cliquez sur un bâtiment, un bateau ou un avion de la carte.",
-    "now_playing": "Vous jouez maintenant {name}.",
+    "now_playing": "Vous jouez maintenant : {name}.",
     "number_word": "Nombre",
     "orders_armed": "Cliquez sur la cible : {name} frappe aussitôt.",
     "orders_lead": "Choisissez un ordre, puis cliquez sur la cible. {name} reçoit ce qu'il faut pour l'exécuter.",
@@ -642,13 +642,13 @@
       "kept": "Préréglage gardé. Il est là dans toutes les parties.",
       "name_it": "Nom de ce préréglage",
       "navy": {
-        "done": "Votre flotte est en mer, face à {name}.",
+        "done": "Votre flotte est en mer. En face : {name}.",
         "hint": "Deux flottes face à face près de vos côtes, tout gratuit et prêt tout de suite.",
         "name": "Tester la marine"
       },
       "own_done": "Préréglage « {name} » appliqué.",
       "peace": {
-        "done": "{name} est en guerre avec vous et propose la paix.",
+        "done": "En guerre avec vous : {name}, qui propose la paix.",
         "hint": "La nation la plus proche vous déclare la guerre, puis propose la paix.",
         "name": "Tester la paix"
       }
@@ -674,6 +674,7 @@
       "no_unit": "Rien à modifier ici.",
       "no_way": "Aucun chemin n'y mène.",
       "own_land": "C'est sa propre terre.",
+      "running": "Cet événement est déjà en cours.",
       "same": "C'est le même pays : choisissez-en un autre.",
       "shielded": "La cible est protégée par une triche.",
       "spawning": "Il faut d'abord que la partie commence.",

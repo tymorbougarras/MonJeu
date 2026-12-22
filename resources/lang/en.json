@@ -728,7 +728,7 @@
       "kept": "Preset kept. It is there in every game.",
       "name_it": "Name of this preset",
       "navy": {
-        "done": "Your fleet is at sea, facing {name}.",
+        "done": "Your fleet is at sea. Facing it: {name}.",
         "hint": "Two fleets face to face near your coast, everything free and ready at once.",
         "name": "Test the navy"
       },
@@ -760,6 +760,7 @@
       "no_unit": "Nothing to change here.",
       "no_way": "No way leads there.",
       "own_land": "This is its own land.",
+      "running": "This event is already under way.",
       "same": "It is the same country: choose another one.",
       "shielded": "The target can't be attacked: a cheat protects it.",
       "spawning": "The game has to begin first.",

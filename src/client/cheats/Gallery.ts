@@ -2,8 +2,13 @@ import { CARRIES, SIZE } from "../controllers/SoundEffectController";
 import type { DangerKind } from "../hud/danger/DangerArt";
 import type { AlertFrame } from "../hud/layers/AlertFrame";
 import type { SceneName } from "../render/gl/effects/scenes";
+import { setBed } from "../sound/CuePlayer";
 import { Ear } from "../sound/Ear";
-import { PlaySoundEffectEvent, type SoundEffect } from "../sound/Sounds";
+import {
+  type BedName,
+  PlaySoundEffectEvent,
+  type SoundEffect,
+} from "../sound/Sounds";
 import type { CheatDesk } from "./CheatDesk";
 
 export type AlertShow = `alert_${DangerKind}`;
@@ -12,7 +17,7 @@ export type Show = SceneName | AlertShow;
 
 /**
  * The gallery, shelf by shelf, each effect with the sound the game gives it
- * (null: the game leaves that one silent, or it belongs to something else).
+ * (null for the fronts, whose sound lasts: BED_OF).
  */
 export const GALLERY: readonly {
   key: string;
@@ -109,6 +114,34 @@ const SOUND_OF: ReadonlyMap<Show, SoundEffect | null> = new Map(
 /** Heard at least this much where the player has just clicked. */
 const LEAST = 0.6;
 
+/**
+ * What is played over and over for a while, since one of it is next to
+ * nothing: a front shows a little of itself at each tick of the game.
+ */
+const REPEATS: Partial<Record<Show, { every: number; times: number }>> = {
+  ...Object.fromEntries(
+    GALLERY.find((g) => g.key === "front")!.shows.map(([show]) => [
+      show,
+      { every: 100, times: 70 },
+    ]),
+  ),
+  firework: { every: 380, times: 7 },
+  dogfight: { every: 450, times: 5 },
+};
+
+/** The sound of a front, which lasts as long as it does. */
+const BED_OF: Partial<Record<Show, BedName>> = {
+  front_advance: "war/front-advance",
+  front_skirmish: "war/front-skirmish",
+  front_battle: "war/front-battle",
+  front_breakthrough: "war/front-breakthrough",
+  front_furnace: "war/front-furnace",
+  front_siege: "war/front-siege",
+};
+
+/** Ends the one that is still being repeated. */
+let hush: (() => void) | null = null;
+
 /** Plays `show` at that point of the screen. Nothing of the game changes. */
 export function playShow(
   show: Show,
@@ -120,15 +153,34 @@ export function playShow(
   const { camera, view, eventBus } = desk.place;
   const at = camera.screenToWorldCoordinatesFloat(x, y);
   const owner = desk.me()?.smallID() ?? 0;
-  view.playScene(show as SceneName, at.x, at.y, owner);
   const cue = SOUND_OF.get(show) ?? null;
-  if (cue === null) return;
-  const heard = new Ear(camera, desk.game).atPoint(at.x, at.y, {
-    size: SIZE[cue],
-    carries: CARRIES[cue],
-    least: LEAST,
-  });
-  if (heard !== null) eventBus.emit(new PlaySoundEffectEvent(cue, heard));
+  const ear = new Ear(camera, desk.game);
+  const once = () => {
+    view.playScene(show as SceneName, at.x, at.y, owner);
+    if (cue === null) return;
+    const heard = ear.atPoint(at.x, at.y, {
+      size: SIZE[cue],
+      carries: CARRIES[cue],
+      least: LEAST,
+    });
+    if (heard !== null) eventBus.emit(new PlaySoundEffectEvent(cue, heard));
+  };
+  hush?.();
+  once();
+  const again = REPEATS[show];
+  if (again === undefined) return;
+  const bed = BED_OF[show];
+  if (bed !== undefined) setBed(bed, LEAST);
+  let left = again.times - 1;
+  const beat = setInterval(() => {
+    once();
+    if (--left <= 0) hush?.();
+  }, again.every);
+  hush = () => {
+    clearInterval(beat);
+    if (bed !== undefined) setBed(bed, 0);
+    hush = null;
+  };
 }
 
 /** The danger signal around the screen, as if the biggest rival were behind

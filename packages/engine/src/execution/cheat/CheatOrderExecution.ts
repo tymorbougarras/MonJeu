@@ -11,6 +11,7 @@ import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   GameType,
   PlayerID,
+  PlayerInfo,
   PlayerType,
   Structures,
   TerraNullius,
@@ -21,6 +22,7 @@ import { GameID } from "@sovnation/engine-api/Schemas";
 import { WorldEventKind } from "@sovnation/engine-lib/game/WorldEvents";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { zPlayerRef } from "@sovnation/engine-lib/snapshot/SnapshotType";
+import { simpleHash } from "@sovnation/engine-lib/Util";
 import { z } from "zod";
 import type { Execution, Game, Player, Unit } from "../../game/Game";
 import { answerPeace, offerPeace } from "../../game/Peace";
@@ -149,7 +151,7 @@ export class CheatOrderExecution implements Execution {
         mg.applySingleplayerConfig(o.difficulty);
         return null;
       case "play_as":
-        return this.withPlayer(o.player, (p) => this.playAs(p));
+        return this.withPlayer(o.player, (p) => this.playAs(p, o.leaves));
       case "revive":
         return this.withPlayer(o.player, (p) => this.revive(p, o.tile));
       case "end":
@@ -471,7 +473,10 @@ export class CheatOrderExecution implements Execution {
   }
 
   /** The person moves into another country; a nation's mind takes theirs. */
-  private playAs(p: Player): CheatRefusal | null {
+  private playAs(
+    p: Player,
+    leaves: { name: string; flag: string } | undefined,
+  ): CheatRefusal | null {
     const mg = this.mg;
     const me = this.player;
     if (p === me) return "same";
@@ -480,6 +485,22 @@ export class CheatOrderExecution implements Execution {
     if (clientID === null) return "no_player";
     const pilot = nationExecution(mg, me);
     if (pilot !== null) mg.removeExecution(pilot);
+    const was = me.info();
+    if (leaves !== undefined && was.nationFlag === null) {
+      me.setPlayerInfo(
+        new PlayerInfo(
+          leaves.name,
+          was.playerType,
+          was.clientID,
+          was.id,
+          was.isLobbyCreator,
+          null,
+          was.friends,
+          was.teamIndex,
+          leaves.flag,
+        ),
+      );
+    }
     mg.convertHumanToNation(me, this.gameID);
     mg.takeoverPlayer(p, clientID);
     mg.queueViewResync();
@@ -532,11 +553,20 @@ export class CheatOrderExecution implements Execution {
     if (mg.inSpawnPhase()) return "spawning";
     if (WorldEventKind[kind] === undefined) return "no_event";
     if (tile !== undefined && !mg.isValidRef(tile)) return "bad_tile";
-    for (const e of mg.executions()) {
-      if (!(e instanceof WorldEventsExecution)) continue;
-      return e.force(kind, mg.ticks(), tile) ? null : "same";
-    }
-    return "no_event";
+    // They strike the Earth's own places.
+    if (!mg.config().resourceRegions()) return "no_event";
+    const running = mg
+      .executions()
+      .find(
+        (e): e is WorldEventsExecution => e instanceof WorldEventsExecution,
+      );
+    const events =
+      running ??
+      // Solo games have none, and would start this one at the next tick.
+      WorldEventsExecution.onDemand(mg, simpleHash(this.gameID) ^ mg.ticks());
+    const refusal = events.force(kind, mg.ticks(), tile);
+    if (refusal === null && running === undefined) mg.addExecution(events);
+    return refusal;
   }
 
   /** Fills the world, to see what a busy one costs. */

@@ -144,7 +144,10 @@ export class ShowTab extends CheatTab {
             title: translateText(`cheat_panel.shelf.${key}`),
           })),
           shelf,
-          (s) => this.pick({ shelf: s }),
+          (s) => {
+            if (current?.kind === "show") this.tools.drop();
+            this.pick({ shelf: s });
+          },
           "is-icons",
         )}
         <h4 class="ct-shelf">${translateText(`cheat_panel.shelf.${shelf}`)}</h4>

@@ -383,20 +383,6 @@ export class CheatConsole extends LitElement {
 
   private chips(active: ReturnType<CheatDesk["active"]>): TemplateResult {
     return html`<div class="ct-on">
-      <div>
-        ${active.map(
-          (a) =>
-            html`<button
-              type="button"
-              class="ct-chip"
-              data-on=${a.id}
-              title=${translateText("cheat_panel.switch_off")}
-              @click=${a.off}
-            >
-              ${a.text}<of-icon name="close" .size=${8}></of-icon>
-            </button>`,
-        )}
-      </div>
       <button
         type="button"
         class="ct-reset"
@@ -409,6 +395,18 @@ export class CheatConsole extends LitElement {
         <of-icon name="replay" .size=${11}></of-icon>
         ${translateText("cheat_panel.reset")}
       </button>
+      ${active.map(
+        (a) =>
+          html`<button
+            type="button"
+            class="ct-chip"
+            data-on=${a.id}
+            title=${translateText("cheat_panel.switch_off")}
+            @click=${a.off}
+          >
+            ${a.text}<of-icon name="close" .size=${8}></of-icon>
+          </button>`,
+      )}
     </div>`;
   }
 

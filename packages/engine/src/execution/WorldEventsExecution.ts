@@ -51,7 +51,8 @@ const COUP_MIN_TILES = 200;
 
 /**
  * Draws the world events and applies their effects (see WorldEvents.ts).
- * One per game, on the Earth map, unless the host turned events off.
+ * One per game, on the Earth map, unless the host turned events off: the solo
+ * test panel then starts one that draws nothing by itself (onDemand).
  */
 export class WorldEventsExecution implements Execution {
   private active = true;
@@ -65,9 +66,19 @@ export class WorldEventsExecution implements Execution {
     this.random = new PseudoRandom(seed ^ 0x5eed);
   }
 
+  /** One that only knows the events it is asked for, ready at once. */
+  static onDemand(mg: Game, seed: number): WorldEventsExecution {
+    const e = new WorldEventsExecution(seed);
+    e.mg = mg;
+    return e;
+  }
+
   init(mg: Game, _ticks: number): void {
     this.mg = mg;
-    if (!mg.config().worldEvents()) this.active = false;
+    // Turned off, there is still what was asked for to see through.
+    if (!mg.config().worldEvents() && worldEvents(mg).length === 0) {
+      this.active = false;
+    }
   }
 
   tick(ticks: number): void {
@@ -88,7 +99,7 @@ export class WorldEventsExecution implements Execution {
         this.rage(e);
       }
     }
-    if (ticks >= this.nextAt) {
+    if (ticks >= this.nextAt && mg.config().worldEvents()) {
       this.nextAt =
         ticks +
         10 *
@@ -108,34 +119,23 @@ export class WorldEventsExecution implements Execution {
 
   /**
    * The test panel's event: `kind` now, around `tile` when one is given. No
-   * warning is skipped: what is seen is what a game shows. False when no
-   * place fits, or the same is already on.
+   * warning is skipped: what is seen is what a game shows. Says why not:
+   * the same is already on, or no place fits.
    */
-  force(kind: WorldEventKind, ticks: number, tile?: TileRef): boolean {
+  force(
+    kind: WorldEventKind,
+    ticks: number,
+    tile?: TileRef,
+  ): "running" | "no_event" | null {
     const mg = this.mg;
-    if (mg === null) return false;
+    if (mg === null) return "no_event";
     const events = worldEvents(mg);
-    if (events.some((e) => e.kind === kind)) return false;
-    const e = this.place(kind, ticks);
-    if (e === null) return false;
-    if (tile !== undefined && WORLD_EVENTS[kind].radius > 0) {
-      // Named after the known region nearest the spot chosen.
-      if (kind !== WorldEventKind.ResourceBoom) {
-        let best = Infinity;
-        WORLD_EVENTS[kind].regions.forEach((r, i) => {
-          const at = lonLatToTile(mg, r.lon, r.lat);
-          const d = mg.euclideanDistSquared(at, tile);
-          if (d < best) {
-            best = d;
-            e.region = i;
-          }
-        });
-      }
-      e.tile = tile;
-    }
+    if (events.some((e) => e.kind === kind)) return "running";
+    const e = this.place(kind, ticks, tile);
+    if (e === null) return "no_event";
     events.push(e);
     this.announce(e, WorldEventPhase.Warning);
-    return true;
+    return null;
   }
 
   /** Draws the next event, or null when no place fits. */
@@ -161,8 +161,15 @@ export class WorldEventsExecution implements Execution {
     return this.place(kind, ticks);
   }
 
-  /** Picks the region and centre of an event of `kind`, or null. */
-  place(kind: WorldEventKind, ticks: number): ActiveWorldEvent | null {
+  /**
+   * Picks the region and centre of an event of `kind`, or null. Around `at`,
+   * it is named after the known region nearest to it.
+   */
+  place(
+    kind: WorldEventKind,
+    ticks: number,
+    at?: TileRef,
+  ): ActiveWorldEvent | null {
     const mg = this.mg!;
     const info = WORLD_EVENTS[kind];
     const startAt = ticks + WORLD_EVENT_WARNING_TICKS;
@@ -184,7 +191,18 @@ export class WorldEventsExecution implements Execution {
       const [x0, y0, x1, y1] = resourceRegionTiles(mg, regions[region]);
       const tile = mg.ref(Math.floor((x0 + x1) / 2), Math.floor((y0 + y1) / 2));
       const radius = Math.ceil(Math.max(x1 - x0, y1 - y0) / 2);
-      return make(RESOURCE_TYPES.indexOf(type) * 16 + region, tile, radius);
+      return make(
+        RESOURCE_TYPES.indexOf(type) * 16 + region,
+        at ?? tile,
+        radius,
+      );
+    }
+    if (at !== undefined) {
+      const far = info.regions.map((r) =>
+        mg.euclideanDistSquared(lonLatToTile(mg, r.lon, r.lat), at),
+      );
+      const nearest = far.indexOf(Math.min(...far));
+      return make(nearest, at, scaledRadius(mg, info.radius));
     }
     const region = this.random.nextInt(0, info.regions.length);
     const tile = this.centre(info, region);

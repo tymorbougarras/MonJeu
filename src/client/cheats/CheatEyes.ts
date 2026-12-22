@@ -12,7 +12,6 @@ import {
 import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
 import type { Zone, ZoneCircle } from "../render/gl/passes/ZonePass";
 import { translateText } from "../Utils";
-import type { UnitView } from "../view";
 import type { CheatDesk } from "./CheatDesk";
 import { reloadSeconds, unitReach } from "./UnitReach";
 
@@ -36,6 +35,8 @@ const ARMED: readonly UnitType[] = [
 ];
 /** Most labels at once: beyond that nobody reads them. */
 const MOST_LABELS = 90;
+/** Room a unit's label takes, in screen pixels. */
+const LABEL = { width: 44, height: 17 };
 /** Only every so many ticks: nothing here is urgent. */
 const LOOK_EVERY = 3;
 /** Under this scale (pixels a tile) the unit labels are noise. */
@@ -176,8 +177,23 @@ export class CheatEyes {
   }
 
   private tagWeapons(seen: Set<string>): void {
-    const { game } = this.desk;
+    const { game, place } = this.desk;
     const box = this.box();
+    /** Where labels stand already, in screen pixels: no two on one spot. */
+    const taken: { x: number; y: number }[] = [];
+    const free = (x: number, y: number, below: number): number => {
+      const at = place.camera.worldToScreenCoordinates(new Cell(x, y));
+      const spot = { x: at.x, y: at.y + below };
+      for (let i = 0; i < taken.length; i++) {
+        const t = taken[i];
+        if (Math.abs(t.x - spot.x) >= LABEL.width) continue;
+        if (Math.abs(t.y - spot.y) >= LABEL.height) continue;
+        spot.y = t.y + LABEL.height;
+        i = -1;
+      }
+      taken.push(spot);
+      return spot.y - at.y;
+    };
     for (const type of ARMED) {
       for (const unit of game.units(type)) {
         if (seen.size >= MOST_LABELS) return;
@@ -193,7 +209,7 @@ export class CheatEyes {
             ? translateText("cheat_panel.eyes.ready")
             : translateText("cheat_panel.eyes.wait", { seconds: wait });
         const kind = wait === 0 ? "ready" : "wait";
-        this.put(seen, `u${unit.id()}`, kind, text, x, y, under(unit));
+        this.put(seen, `u${unit.id()}`, kind, text, x, y, free(x, y, 14));
       }
     }
   }
@@ -242,11 +258,6 @@ export class CheatEyes {
     }
     this.frame = requestAnimationFrame(this.follow);
   };
-}
-
-function under(unit: UnitView): number {
-  // Two bombers of one airport, one over the other.
-  return unit.type() === UnitType.Bomber ? 22 + (unit.id() % 3) * 14 : 14;
 }
 
 function inside(

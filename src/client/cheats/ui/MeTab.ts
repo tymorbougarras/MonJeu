@@ -40,10 +40,12 @@ export class MeTab extends CheatTab {
 
   render() {
     const me = this.desk.me();
+    // A country that has fallen first needs a way back.
+    const fallen = me !== null && !me.isAlive();
     return html`
-      ${this.presets()} ${this.powers()}
-      ${me === null ? nothing : this.amounts(me)} ${this.freedoms()}
-      ${me === null ? nothing : this.country(me)}
+      ${fallen ? this.country(me) : nothing} ${this.presets()} ${this.powers()}
+      ${me === null || fallen ? nothing : this.amounts(me)} ${this.freedoms()}
+      ${me === null || fallen ? nothing : this.country(me)}
     `;
   }
 
@@ -268,61 +270,60 @@ export class MeTab extends CheatTab {
     const { desk, tools, picks } = this;
     const target = desk.player(picks.country);
     const other = target === me ? null : target;
+    const another = html`<div class="ct-block">
+      <div class="ct-row-words">
+        <b>${translateText("cheat_panel.play_as")}</b>
+        <span>${translateText("cheat_panel.play_as_hint")}</span>
+      </div>
+      <cheat-country
+        .desk=${desk}
+        .tools=${tools}
+        .label=${translateText("cheat_panel.play_as")}
+        .value=${other?.id() ?? null}
+        .except=${me.id()}
+        .take=${(id: string | null) => this.pick({ country: id })}
+      ></cheat-country>
+      ${action(
+        other === null
+          ? translateText("cheat_panel.play_as_button")
+          : translateText("cheat_panel.play_as_name", {
+              name: other.displayName(),
+            }),
+        () => other !== null && void desk.playAs(other),
+        { icon: "swap-country", kind: "main", disabled: other === null },
+      )}
+    </div>`;
+    const back = html`<div class="ct-block">
+      <div class="ct-row-words">
+        <b>${translateText("cheat_panel.revive")}</b>
+        <span>
+          ${translateText(
+            me.isAlive()
+              ? "cheat_panel.revive_alive_hint"
+              : "cheat_panel.revive_hint",
+          )}
+        </span>
+      </div>
+      <div class="ct-actions">
+        ${
+          me.isAlive()
+            ? nothing
+            : action(
+                translateText("cheat_panel.revive_home"),
+                () => void desk.revive(),
+                { icon: "heart", kind: "main" },
+              )
+        }
+        ${action(
+          translateText("cheat_panel.revive_there"),
+          () => tools.arm({ kind: "revive" }),
+          { icon: "place", on: tools.current?.kind === "revive" },
+        )}
+      </div>
+    </div>`;
     return group(
       translateText("cheat_panel.group.country"),
-      sheet([
-        html`<div class="ct-block">
-          <div class="ct-row-words">
-            <b>${translateText("cheat_panel.play_as")}</b>
-            <span>${translateText("cheat_panel.play_as_hint")}</span>
-          </div>
-          <cheat-country
-            .desk=${desk}
-            .tools=${tools}
-            .label=${translateText("cheat_panel.play_as")}
-            .value=${other?.id() ?? null}
-            .except=${me.id()}
-            .take=${(id: string | null) => this.pick({ country: id })}
-          ></cheat-country>
-          ${action(
-            other === null
-              ? translateText("cheat_panel.play_as_button")
-              : translateText("cheat_panel.play_as_name", {
-                  name: other.displayName(),
-                }),
-            () => other !== null && void desk.playAs(other),
-            { icon: "swap-country", kind: "main", disabled: other === null },
-          )}
-        </div>`,
-        html`<div class="ct-block">
-          <div class="ct-row-words">
-            <b>${translateText("cheat_panel.revive")}</b>
-            <span>
-              ${translateText(
-                me.isAlive()
-                  ? "cheat_panel.revive_alive_hint"
-                  : "cheat_panel.revive_hint",
-              )}
-            </span>
-          </div>
-          <div class="ct-actions">
-            ${
-              me.isAlive()
-                ? nothing
-                : action(
-                    translateText("cheat_panel.revive_home"),
-                    () => void desk.revive(),
-                    { icon: "heart", kind: "main" },
-                  )
-            }
-            ${action(
-              translateText("cheat_panel.revive_there"),
-              () => tools.arm({ kind: "revive" }),
-              { icon: "place", on: tools.current?.kind === "revive" },
-            )}
-          </div>
-        </div>`,
-      ]),
+      sheet(me.isAlive() ? [another, back] : [back, another]),
     );
   }
 }

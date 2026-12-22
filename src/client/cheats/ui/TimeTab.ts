@@ -3,7 +3,8 @@ import { customElement, state } from "lit/decorators.js";
 import { ReplaySpeedMultiplier } from "../../utilities/ReplaySpeedMultiplier";
 import { renderClock, renderDuration, translateText } from "../../Utils";
 import { type CheatMarker, MAX_MARKERS } from "../CheatStore";
-import { type Journey, READY_GAMES } from "../TimeTravel";
+import { READY_GAMES } from "../ReadyGames";
+import type { Journey } from "../TimeTravel";
 import { CheatTab } from "./CheatTab";
 import { action, choices, empty, group, sheet, slider } from "./parts";
 

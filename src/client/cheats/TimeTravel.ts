@@ -12,16 +12,8 @@ import { canBeSaved } from "../GameSave";
 import { renderClock, translateText } from "../Utils";
 import type { CheatDesk } from "./CheatDesk";
 import { type CheatMarker, cheatStore } from "./CheatStore";
+import type { ReadyGame } from "./ReadyGames";
 import { type JumpPilot, type JumpProgress, TimeJump } from "./TimeJump";
-
-/** Games ready to play, shipped with the site, by minute of play. */
-export const READY_GAMES = [
-  { key: "early", minute: 5, file: "ready-games/early.snap.gz" },
-  { key: "middle", minute: 20, file: "ready-games/middle.snap.gz" },
-  { key: "late", minute: 35, file: "ready-games/late.snap.gz" },
-  { key: "final", minute: 50, file: "ready-games/final.snap.gz" },
-] as const;
-export type ReadyGame = (typeof READY_GAMES)[number];
 
 const PICTURE_WIDTH = 320;
 

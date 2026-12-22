@@ -22,10 +22,12 @@ import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import type { ClientID, GameStartInfo } from "@sovnation/engine-api/Schemas";
 import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
 import type { EventBus } from "@sovnation/shared/EventBus";
+import { countryOfFlag } from "@sovnation/shared/SovCountry";
 import { takeGameSave } from "../GameSave";
 import { ReplaySpeedChangeEvent, StepTurnsEvent } from "../InputHandler";
 import type { MapRenderer } from "../render/gl";
 import { playCue } from "../sound/CuePlayer";
+import { nationOfFlag } from "../sovnation/NationNames";
 import type { TransformHandler } from "../TransformHandler";
 import {
   PauseGameIntentEvent,
@@ -218,7 +220,7 @@ export class CheatDesk {
   }
 
   /** Under the truce that opens a game, an order to attack would do nothing. */
-  private endTruce(): void {
+  endTruce(): void {
     if (!this.game.isSpawnImmunityActive()) return;
     this.setRules({ ...this.rules, noTruce: true });
   }
@@ -464,9 +466,11 @@ export class CheatDesk {
     if (this.leaving) return;
     const name = p.displayName();
     const wasPaused = this.paused;
-    if ((await this.order({ do: "play_as", player: p.id() }, null)) !== null) {
-      return;
-    }
+    const refusal = await this.order(
+      { do: "play_as", player: p.id(), leaves: this.ownNation() },
+      null,
+    );
+    if (refusal !== null) return;
     await this.restart(await this.snapshot(), {
       curtain: translateText("cheat_panel.curtain.play_as", { name }),
       welcome: translateText("cheat_panel.now_playing", { name }),
@@ -474,6 +478,19 @@ export class CheatDesk {
       paused: wasPaused,
       tab: "me",
     });
+  }
+
+  /** The nation the person's flag stands for, when no other country is it. */
+  private ownNation(): { name: string; flag: string } | undefined {
+    const { game } = this.place;
+    const me = this.me();
+    const flag = countryOfFlag(me?.cosmetics.flag);
+    if (flag === undefined) return undefined;
+    const nation = nationOfFlag(flag);
+    const taken = game
+      .playerViews()
+      .some((p) => p !== me && countryOfFlag(p.cosmetics.flag) === flag);
+    return nation === null || taken ? undefined : { name: nation.name, flag };
   }
 
   /** Brings the person's country back, at `tile` or where it began. */

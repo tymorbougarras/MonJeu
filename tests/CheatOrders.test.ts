@@ -6,6 +6,7 @@ import {
 import {
   Difficulty,
   GameType,
+  PlayerInfo,
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
@@ -13,8 +14,13 @@ import {
   CheatUpdate,
   GameUpdateType,
 } from "@sovnation/engine-api/game/GameUpdates";
+import { GameMapType } from "@sovnation/engine-api/game/Maps.gen";
 import { AllPlayersStats, GameConfig } from "@sovnation/engine-api/Schemas";
 import { CHEAT_FULL_TROOPS } from "@sovnation/engine-lib/configuration/Config";
+import {
+  WORLD_EVENT_FIRST_SECONDS,
+  WorldEventKind,
+} from "@sovnation/engine-lib/game/WorldEvents";
 import { EngineConfig } from "@sovnation/engine/configuration/EngineConfig";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import {
@@ -27,7 +33,9 @@ import { CheatOrderExecution } from "@sovnation/engine/execution/cheat/CheatOrde
 import { NukeExecution } from "@sovnation/engine/execution/NukeExecution";
 import { PlayerExecution } from "@sovnation/engine/execution/PlayerExecution";
 import { WinCheckExecution } from "@sovnation/engine/execution/WinCheckExecution";
+import { WorldEventsExecution } from "@sovnation/engine/execution/WorldEventsExecution";
 import { Game, Player } from "@sovnation/engine/game/Game";
+import { worldEvents } from "@sovnation/engine/game/WorldEventState";
 import { playerInfo, setup } from "./util/Setup";
 import { expectSnapshotRoundTrip } from "./util/Snapshot";
 
@@ -452,6 +460,31 @@ describe("the test panel's orders", () => {
     expect(bob.type()).toBe(PlayerType.Nation);
   });
 
+  test("the country I leave goes back to being the nation it stands for", () => {
+    game.takeoverPlayer(me, "client01");
+    const leaves = { name: "Tunisia", flag: "tn" };
+    expect(order({ do: "play_as", player: "bob", leaves })).toBe(null);
+    expect(me.name()).toBe("Tunisia");
+    expect(me.info().nationFlag).toBe("tn");
+    // The second one was a nation already: it keeps its own name.
+    bob.setPlayerInfo(
+      new PlayerInfo(
+        "Chad",
+        PlayerType.Human,
+        "client01",
+        "bob",
+        false,
+        null,
+        [],
+        null,
+        "td",
+      ),
+    );
+    expect(order({ do: "play_as", player: "ann", leaves }, bob)).toBe(null);
+    expect(bob.name()).toBe("Chad");
+    expect(bob.info().nationFlag).toBe("td");
+  });
+
   test("a loss on order, then back to life where I choose", () => {
     expect(order({ do: "end", how: "lose" })).toBe(null);
     run(2);
@@ -464,6 +497,32 @@ describe("the test panel's orders", () => {
     expect(game.owner(at(150, 150))).toBe(me);
     expect(me.troops()).toBeGreaterThan(100_000);
     expect(me.gold()).toBeGreaterThan(1_000_000n);
+  });
+
+  test("a world event where I choose, in a game that has none", async () => {
+    await world({ gameMap: GameMapType.World4000, worldEvents: false });
+    const kind = WorldEventKind.Heatwave;
+    expect(order({ do: "event", kind, tile: at(40, 40) })).toBe(null);
+    expect(worldEvents(game)).toHaveLength(1);
+    expect(worldEvents(game)[0].tile).toBe(at(40, 40));
+    expect(order({ do: "event", kind })).toBe("running");
+    // It goes through its whole life, and nothing else comes after it.
+    const { endAt } = worldEvents(game)[0];
+    while (game.ticks() <= endAt + 1) game.executeNextTick();
+    expect(worldEvents(game)).toHaveLength(0);
+    run(WORLD_EVENT_FIRST_SECONDS * 10);
+    expect(worldEvents(game)).toHaveLength(0);
+    // The next one asked for finds the first one's place.
+    expect(order({ do: "event", kind, tile: at(50, 50) })).toBe(null);
+    expect(
+      game.executions().filter((e) => e instanceof WorldEventsExecution),
+    ).toHaveLength(1);
+  });
+
+  test("no world event but on the Earth", () => {
+    expect(order({ do: "event", kind: WorldEventKind.Heatwave })).toBe(
+      "no_event",
+    );
   });
 
   test("a win on order", () => {

@@ -10,6 +10,7 @@ import { currentDa } from "../sovnation/Da";
 import { renderClock, translateText } from "../Utils";
 import { readSnapshotHeader } from "../WorkerClient";
 import type { CheatDesk } from "./CheatDesk";
+import type { CheatArrival } from "./CheatRestart";
 import { readZip, writeZip, type ZipFile } from "./Zip";
 
 /** Names inside the file. */
@@ -116,33 +117,55 @@ export function download({ name, file }: Report): void {
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
+export interface ReportedGame {
+  snapshot: Uint8Array;
+  /** Where the map was looked at, when the file says. */
+  camera: CheatArrival["camera"];
+}
+
 /** The game in a report, or in a save taken out of one. Throws without one. */
-export async function readReport(file: Blob): Promise<Uint8Array> {
+export async function readReport(file: Blob): Promise<ReportedGame> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const zipped = bytes[0] === 0x50 && bytes[1] === 0x4b;
-  const game = zipped
-    ? (await readZip(bytes)).find((f) => f.name.endsWith(GAME))?.bytes
-    : bytes;
+  const files = zipped ? await readZip(bytes) : [];
+  // At the top of the file, or in a folder it was put in since.
+  const named = (name: string) =>
+    files.find((f) => f.name.endsWith(name))?.bytes;
+  const game = zipped ? named(GAME) : bytes;
   if (game === undefined) throw new Error("no game in this file");
   const snapshot = await gunzip(game);
   // Throws on what is no save, before the page leaves for it.
   await readSnapshotHeader(snapshot);
-  return snapshot;
+  return { snapshot, camera: cameraIn(named(FACTS)) };
+}
+
+function cameraIn(facts: Uint8Array | undefined): CheatArrival["camera"] {
+  if (facts === undefined) return null;
+  try {
+    const { camera } = JSON.parse(new TextDecoder().decode(facts)) as {
+      camera?: Record<string, unknown>;
+    };
+    const [x, y, scale] = [camera?.x, camera?.y, camera?.scale].map(Number);
+    return [x, y, scale].every(Number.isFinite) ? { x, y, scale } : null;
+  } catch {
+    // Written by hand since: the game alone will do.
+    return null;
+  }
 }
 
 export async function openReport(file: Blob, desk: CheatDesk): Promise<void> {
-  let snapshot: Uint8Array;
+  let game: ReportedGame;
   try {
-    snapshot = await readReport(file);
+    game = await readReport(file);
   } catch (err) {
     console.warn("This file holds no game", err);
     desk.say(translateText("cheat_panel.report.unreadable"), "bad");
     return;
   }
-  await desk.restart(snapshot, {
+  await desk.restart(game.snapshot, {
     curtain: translateText("cheat_panel.curtain.report"),
     welcome: translateText("cheat_panel.report.opened"),
-    camera: null,
+    camera: game.camera,
     paused: true,
     tab: "tools",
     autosaveID: null,

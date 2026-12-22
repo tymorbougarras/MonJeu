@@ -64,6 +64,7 @@ export async function runPreset(
     }
     case "bombs":
       desk.setRules({ ...FREE_HANDS, ...capsOf(desk) });
+      desk.endTruce();
       if (home === null) break;
       await desk.order(
         {
