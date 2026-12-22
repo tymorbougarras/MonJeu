@@ -407,6 +407,34 @@ def memorial(f=0):
     return p
 
 
+def battlestone(f=0):
+    """The stone of a named battle (Memorials.ts): a low, wide slab on two
+    steps, one wreath hung in the middle of its face, a flame at its foot."""
+    p = Plot(15, 8, 13)
+    p.box(0, 1, 0, 15, 7, 1, "rock", "rock", light=0.62)
+    p.box(2, 2, 1, 11, 4, 1, "concrete", "rock", light=0.6)
+
+    def face(x, z):
+        dx, dz = x - 7, z - 5
+        far = abs(dx) + abs(dz)
+        if max(abs(dx), abs(dz)) == 2 and far < 4:
+            if (dx, dz) == (0, -2):
+                return "red", 0.55
+            return "leaf2", 0.72 if dx < dz else 0.42
+        # The light runs down its west edge.
+        return "concrete", 0.74 if x == 3 else 0.3 if x == 11 else 0.54
+
+    # A flat gable: the middle stands a little higher.
+    off = abs(p.x - 7)
+    slab = (off <= 4) & (p.y >= 2) & (p.y <= 3)
+    top = 8 + (off <= 3) * 1 + (off <= 1) * 1
+    p.solid(slab, top, 2, "concrete", "concrete", light=0.86, front=face)
+    for x, lit in ((6, 0.5), (7, 0.3), (8, 0.2)):
+        p.dot(x, 6, 1, "copper", lit)
+    p.dot(7, 6, 2, "fire", 0.72 + 0.2 * (f % 2))
+    return p
+
+
 def wreck(f=0):
     """A burnt-out tank, its gun hanging."""
     p = Plot(13, 8, 9)
@@ -942,4 +970,6 @@ WILD = [
     ("iceberg2", iceberg(2), 1),
     ("beach", beach, 1),
     ("stilts", stilt_huts, 1),
+    # The named battles.
+    ("battlestone", battlestone, 2),
 ]

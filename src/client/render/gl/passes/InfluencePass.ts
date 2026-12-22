@@ -5,6 +5,7 @@
  */
 
 import { withRamps } from "../effects/ramp";
+import { AreaQuad, meets } from "../influence/AreaQuad";
 import {
   type Area,
   type InfluenceBoard,
@@ -22,8 +23,7 @@ import landVertSrc from "../shaders/influence/land.vert.glsl?raw";
 export class InfluencePass {
   private readonly land: WebGLProgram;
   private readonly uniforms: (name: string) => WebGLUniformLocation | null;
-  private readonly vao: WebGLVertexArrayObject;
-  private readonly quad: WebGLBuffer;
+  private readonly quad: AreaQuad;
   private calm = false;
   private me = 0;
 
@@ -41,18 +41,7 @@ export class InfluencePass {
       "InfluencePass.land",
     );
     this.uniforms = uniformsOf(gl, this.land);
-    this.vao = gl.createVertexArray()!;
-    this.quad = gl.createBuffer()!;
-    gl.bindVertexArray(this.vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
-    gl.bufferData(
-      gl.ARRAY_BUFFER,
-      new Float32Array([0, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1]),
-      gl.STATIC_DRAW,
-    );
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    gl.bindVertexArray(null);
+    this.quad = new AreaQuad(gl);
   }
 
   /** Without a flicker ("Réduire les animations"). */
@@ -93,26 +82,15 @@ export class InfluencePass {
     gl.bindTexture(gl.TEXTURE_2D, this.tileTex);
     gl.uniform1i(u("uTiles"), 0);
     this.board.use(u, 1, now);
-    gl.bindVertexArray(this.vao);
     for (const { visual, area } of cut) {
       gl.uniform1ui(u("uTarget"), visual.target);
       gl.uniform1f(u("uConcern"), isConcern(visual, this.me) ? 1 : 0);
-      gl.uniform4f(u("uArea"), area.minX, area.minY, area.maxX, area.maxY);
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      this.quad.draw(u, area);
     }
-    gl.bindVertexArray(null);
   }
 
   dispose(): void {
-    const { gl } = this;
-    gl.deleteProgram(this.land);
-    gl.deleteVertexArray(this.vao);
-    gl.deleteBuffer(this.quad);
+    this.gl.deleteProgram(this.land);
+    this.quad.dispose();
   }
-}
-
-function meets(a: Area, b: Area): boolean {
-  return (
-    a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY
-  );
 }

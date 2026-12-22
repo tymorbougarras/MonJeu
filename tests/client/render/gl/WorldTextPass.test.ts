@@ -10,13 +10,14 @@ function createWorldTextPass() {
     visW: new Float32Array(CHAR_RANGE).fill(10),
   };
   pass.kernTable = new Int8Array(CHAR_RANGE * CHAR_RANGE);
-  pass.charCodes = new Uint8Array(64);
+  pass.charCodes = new Uint16Array(64);
   pass.cursors = new Float32Array(64);
   pass.maxInstances = 256;
   pass.instanceData = new Float32Array(256 * 10);
   pass.active = [];
   pass.attackTroopLabels = [];
   pass.ghostCostLabel = null;
+  pass.titles = [];
   pass.timeFn = () => 0;
   pass.settings = {
     ghostCost: {
@@ -127,5 +128,65 @@ describe("WorldTextPass bounds culling", () => {
 
     // Only "+10" (3 characters)
     expect(pass.instanceCount).toBe(3);
+  });
+});
+
+describe("the name of a battle", () => {
+  const title = {
+    x: 50,
+    y: 60,
+    lift: -52,
+    small: "BATAILLE DE",
+    great: "ŒUF",
+    px: 26,
+    color: [1, 0.8, 0.5] as const,
+    seconds: 5,
+    calm: false,
+  };
+  const everywhere = { minX: 0, minY: 0, maxX: 100, maxY: 100 };
+
+  function named(of: Partial<typeof title> = {}) {
+    window.devicePixelRatio = 1;
+    const pass = createWorldTextPass();
+    let now = 0;
+    pass.timeFn = () => now;
+    pass.now = () => now;
+    pass.showTitle({ ...title, ...of });
+    const at = (ms: number, zoom = 1) => {
+      now = ms;
+      pass.tick(zoom, everywhere);
+      return pass.instanceCount as number;
+    };
+    return { pass, at };
+  }
+
+  it("comes line by line, stays, and goes for good", () => {
+    const { pass, at } = named();
+    expect(at(100)).toBe(0);
+    expect(at(2000)).toBe(title.small.length + title.great.length);
+    expect(at(6100)).toBeGreaterThan(0);
+    expect(at(6300)).toBe(0);
+    expect(pass.titles).toHaveLength(0);
+  });
+
+  it("knows the letters past the first two hundred and fifty-six", () => {
+    const { pass, at } = named({ small: "" });
+    at(2000);
+    expect(pass.instanceData[3]).toBe("Œ".charCodeAt(0));
+  });
+
+  it("is as tall on the screen from near and from far", () => {
+    const { pass, at } = named({ small: "" });
+    at(2000, 1);
+    const [near, up] = [pass.instanceData[8], 60 - pass.instanceData[1]];
+    at(2000, 4);
+    expect(pass.instanceData[8]).toBeCloseTo(near / 4);
+    expect(60 - pass.instanceData[1]).toBeCloseTo(up / 4);
+  });
+
+  it("makes place for the next one", () => {
+    const { pass, at } = named();
+    pass.showTitle({ ...title, great: "KIEV", small: "" });
+    expect(at(2000)).toBe(4);
   });
 });

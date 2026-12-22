@@ -406,6 +406,7 @@ export class EffectsDirector {
     if (from === to || to === 0) return;
     this.fronts.taken(x, y, from, to);
     if (!this.sees(x, y, 0)) return;
+    this.influences.landTaken(x, y, from, to);
     // The land itself lights up: the least there is to an advance.
     const k = this.kitchen;
     const fought = from !== 0;

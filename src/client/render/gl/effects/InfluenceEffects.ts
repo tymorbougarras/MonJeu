@@ -6,9 +6,16 @@
 
 import type { UnitState } from "../../types";
 import { STRUCTURE_TYPES } from "../../types";
-import { CUT_WAVE, isConcern, type Shown } from "../influence/InfluenceBoard";
+import {
+  CUT_WAVE,
+  isClose,
+  isConcern,
+  type Shown,
+} from "../influence/InfluenceBoard";
 import {
   gridFalls,
+  landPays,
+  purseOpens,
   townRelights,
   transformerBlows,
   wireJumps,
@@ -22,6 +29,13 @@ const LISTED_EVERY = 10;
 const MOST_AT_ONCE = 26;
 /** Share of all that when it is done to somebody else. */
 const OTHERS = 0.33;
+
+/** Ticks between two pays, and pieces of land that pay in one, at most: the
+ *  player's, the others'. A few coins that can be told apart, not a fire. */
+const PAID_EVERY = 3;
+const PAID_AT_ONCE = [3, 1] as const;
+/** Land remembered between two ticks. */
+const PAID_KEPT = 60;
 
 interface Place {
   x: number;
@@ -39,6 +53,10 @@ export class InfluenceEffects {
   private list: readonly Shown[] = [];
   private readonly started = new Set<number>();
   private readonly ended = new Set<number>();
+  /** Prices on heads, by whose head it is. */
+  private bounties = new Map<number, Shown>();
+  /** Land taken from them since the last tick: where, from whom, by whom. */
+  private paid: (Place & { from: number; to: number })[] = [];
   /** The buildings of the countries that are under something. */
   private places = new Map<number, Place[]>();
   private listedAt = -Infinity;
@@ -49,6 +67,11 @@ export class InfluenceEffects {
   /** `first`: they were under way before the map was watched. */
   set(list: readonly Shown[]): void {
     this.list = list;
+    this.bounties = new Map(
+      list
+        .filter(({ visual: v }) => v.kind === "bounty" && v.endedTick === null)
+        .map((s) => [s.visual.target, s]),
+    );
     const alive = new Set(list.map((s) => s.visual.id));
     for (const known of [this.started, this.ended]) {
       for (const id of known) if (!alive.has(id)) known.delete(id);
@@ -66,6 +89,13 @@ export class InfluenceEffects {
     );
   }
 
+  /** A tile in view changed hands. */
+  landTaken(x: number, y: number, from: number, to: number): void {
+    if (this.bounties.size === 0 || !this.bounties.has(from)) return;
+    const land = { x: x + 0.5, y: y + 0.5, from, to };
+    if (this.paid.length < PAID_KEPT) this.paid.push(land);
+  }
+
   tick(
     k: Kitchen,
     units: ReadonlyMap<number, UnitState>,
@@ -81,7 +111,9 @@ export class InfluenceEffects {
       const mine = isConcern(s.visual, this.watch.me());
       const share = mine ? k : { ...k, density: k.density * OTHERS };
       if (s.visual.kind === "cyberattack") this.cut(share, s, mine);
+      else if (s.visual.kind === "bounty") this.priced(share, s);
     }
+    if (gameTick % PAID_EVERY === 0) this.pay(k);
   }
 
   /** True once, when it has just happened. */
@@ -89,6 +121,31 @@ export class InfluenceEffects {
     if (this.seconds < at || done.has(id)) return false;
     done.add(id);
     return this.seconds < at + 0.5;
+  }
+
+  private priced(k: Kitchen, s: Shown): void {
+    if (!this.once(this.started, s.visual.id, s.from)) return;
+    // Far from the player's land, the line of the border says it all.
+    if (!isClose(s, this.watch.me())) return;
+    if (this.watch.sees(s.x, s.y)) purseOpens(k, s.x, s.y);
+  }
+
+  /** Coins out of some of the land that has just been taken. */
+  private pay(k: Kitchen): void {
+    const { paid } = this;
+    if (paid.length === 0) return;
+    const me = this.watch.me();
+    const isMine = (p: { from: number; to: number }) =>
+      me !== 0 && (p.from === me || p.to === me);
+    for (const mine of [true, false]) {
+      const some = paid.filter((p) => isMine(p) === mine);
+      const most = PAID_AT_ONCE[mine ? 0 : 1] * Math.min(1, k.density * 2);
+      for (let n = Math.min(most, some.length); n > 0; n--) {
+        const at = some[Math.floor(k.random() * some.length)];
+        landPays(k, at.x, at.y);
+      }
+    }
+    this.paid = [];
   }
 
   private cut(k: Kitchen, s: Shown, mine: boolean): void {

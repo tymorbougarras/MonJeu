@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   InfluenceBoard,
+  isClose,
   isConcern,
 } from "../../../../src/client/render/gl/influence/InfluenceBoard";
 import type { InfluenceVisual } from "../../../../src/client/render/types";
@@ -31,12 +32,17 @@ function visual(over: Partial<InfluenceVisual> = {}): InfluenceVisual {
   };
 }
 
-function board(list: InfluenceVisual[]) {
+function board(list: InfluenceVisual[], me = 0) {
   const texSubImage2D = vi.fn();
   const gl = new Proxy({ texSubImage2D } as Record<string, unknown>, {
     get: (own, key) => own[key as string] ?? (() => ({})),
   }) as unknown as WebGL2RenderingContext;
-  const b = new InfluenceBoard(gl, { mapW: W, mapH: H, ownerAt });
+  const b = new InfluenceBoard(gl, {
+    mapW: W,
+    mapH: H,
+    ownerAt,
+    me: () => me,
+  });
   b.set(list);
   return { b, texSubImage2D };
 }
@@ -68,6 +74,17 @@ describe("InfluenceBoard", () => {
     expect(b.all[0].area).toMatchObject({ maxX: 96, maxY: 60 });
   });
 
+  it("knows whether the country touches the player's", () => {
+    expect(board([visual()]).b.all[0].near).toBe(false);
+    expect(board([visual()], 3).b.all[0].near).toBe(true);
+    const { b } = board([visual({ target: 5, tile: null })], 7);
+    expect(b.all[0].near).toBe(false);
+    b.tileTaken(82, 30, 5);
+    expect(b.all[0].near).toBe(true);
+    expect(isClose({ visual: visual(), near: false }, 9)).toBe(false);
+    expect(isClose({ visual: visual(), near: true }, 9)).toBe(true);
+  });
+
   it("puts the lights out from the capital outward, for that country only", () => {
     const { b } = board([visual()]);
     expect(b.darkness(5)).toBeNull();
@@ -77,6 +94,17 @@ describe("InfluenceBoard", () => {
     const later = b.darkness(15)!;
     expect(later(7, 41, 21)).toBe(true);
     expect(later(3, 60, 40)).toBe(false);
+  });
+
+  it("knows which countries are off as a whole", () => {
+    const { b } = board([
+      visual(),
+      visual({ id: 2, kind: "bounty", target: 3 }),
+    ]);
+    expect(b.isOff(7, 9)).toBe(false);
+    expect(b.isOff(7, 20)).toBe(true);
+    expect(b.isOff(7, 40)).toBe(false);
+    expect(b.isOff(3, 20)).toBe(false);
   });
 
   it("sends its texture only when something changed", () => {

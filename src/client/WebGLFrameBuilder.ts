@@ -14,6 +14,8 @@ import {
 } from "@sovnation/shared/CosmeticSchemas";
 import { colord } from "colord";
 import { getCachedCosmetics } from "./CosmeticsCache";
+import { GUNS_EVERY, GunZones } from "./GunZones";
+import { GunWaters } from "./render/frame/derive/GunWaters";
 import { buildTerrainRowSpans } from "./render/frame/derive/TerrainRowSpans";
 import { uploadFrameData } from "./render/frame/Upload";
 // Type-only: a value import would pull GPURenderer and its `.glsl?raw` shader
@@ -57,6 +59,13 @@ const SMALL_PLAYER_GLOW_GRACE_SECONDS = 60;
 // The set is a visual aid, not tick-critical, so rescan ~once a second
 // (10 ticks) instead of every tick.
 const SMALL_PLAYER_GLOW_RESCAN_TICKS = 10;
+// The ships a player steers: near them, the water under foreign guns wakes.
+const STEERED_SHIPS = [
+  UnitType.Warship,
+  UnitType.AircraftCarrier,
+  UnitType.Submarine,
+  UnitType.TransportShip,
+];
 
 // Attribute → render-param mappings:
 //   size      = the ring's final WIDTH (diameter) in world tiles when it fades
@@ -191,6 +200,8 @@ export class WebGLFrameBuilder {
     this.lastSpawnTile.clear();
     this.localPlayerSmallID = 0;
     this.skinsInitialized = false;
+    this.batteriesKey = null;
+    this.gunWaters = null;
   }
 
   /**
@@ -292,6 +303,7 @@ export class WebGLFrameBuilder {
     if (influences !== null) this.view.setInfluences(influences);
     this.syncArmyField(gameView);
     this.syncCoastalBatteries(gameView);
+    this.syncGunWaters(gameView);
     this.resolveDeadUnitExplosions(gameView);
     uploadFrameData(this.view, gameView.frameData());
   }
@@ -397,6 +409,7 @@ export class WebGLFrameBuilder {
    */
   private polarSent = false;
   private batteriesKey: string | null = null;
+  private gunWaters: { zones: GunZones; waters: GunWaters } | null = null;
 
   /** SovNation: the walls of the coastal batteries, redrawn when they change. */
   private syncCoastalBatteries(gameView: GameView): void {
@@ -422,6 +435,34 @@ export class WebGLFrameBuilder {
         };
       }),
     );
+  }
+
+  /** SovNation: the strip of water under the guns of each coast. */
+  private syncGunWaters(gameView: GameView): void {
+    this.view.setGunShips(this.courses(gameView));
+    if (this.gunWaters !== null && gameView.ticks() % GUNS_EVERY !== 0) return;
+    this.gunWaters ??= {
+      zones: new GunZones(gameView),
+      waters: new GunWaters(gameView),
+    };
+    const { zones, waters } = this.gunWaters;
+    const changed = waters.set(
+      zones.standing(gameView.units(UnitType.CoastalBattery)),
+    );
+    if (changed.length > 0) this.view.updateGunWaters("guns", changed);
+  }
+
+  /** Where the player's ships are, and where they are sent: x, y, x, y... */
+  private courses(gameView: GameView): number[] {
+    const at: number[] = [];
+    const me = gameView.myPlayer();
+    if (me === null) return at;
+    for (const ship of me.units(...STEERED_SHIPS)) {
+      const to = ship.targetTile();
+      at.push(gameView.x(ship.tile()), gameView.y(ship.tile()));
+      if (to !== undefined) at.push(gameView.x(to), gameView.y(to));
+    }
+    return at;
   }
 
   /** SovNation living army: field steps and the tint's tick clock. */
