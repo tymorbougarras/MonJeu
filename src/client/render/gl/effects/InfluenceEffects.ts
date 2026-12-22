@@ -5,7 +5,8 @@
  */
 
 import type { UnitState } from "../../types";
-import { STRUCTURE_TYPES } from "../../types";
+import { STRUCTURE_TYPES, UT_PORT } from "../../types";
+import { boomAt, type Coast, LAID_IN, TAKEN_UP_IN } from "../influence/boom";
 import {
   CUT_WAVE,
   isClose,
@@ -13,6 +14,7 @@ import {
   type Shown,
 } from "../influence/InfluenceBoard";
 import {
+  drumDrops,
   gridFalls,
   landPays,
   purseOpens,
@@ -34,6 +36,8 @@ const OTHERS = 0.33;
  *  player's, the others'. A few coins that can be told apart, not a fire. */
 const PAID_EVERY = 3;
 const PAID_AT_ONCE = [3, 1] as const;
+/** Ports whose boom is seen going down, at most. */
+const BOOMS_AT_ONCE = 8;
 /** Land remembered between two ticks. */
 const PAID_KEPT = 60;
 
@@ -51,6 +55,7 @@ interface Watch {
 
 export class InfluenceEffects {
   private list: readonly Shown[] = [];
+  private coast: Coast = { isLand: () => true };
   private readonly started = new Set<number>();
   private readonly ended = new Set<number>();
   /** Prices on heads, by whose head it is. */
@@ -65,8 +70,9 @@ export class InfluenceEffects {
   constructor(private readonly watch: Watch) {}
 
   /** `first`: they were under way before the map was watched. */
-  set(list: readonly Shown[]): void {
+  set(list: readonly Shown[], coast: Coast): void {
     this.list = list;
+    this.coast = coast;
     this.bounties = new Map(
       list
         .filter(({ visual: v }) => v.kind === "bounty" && v.endedTick === null)
@@ -112,6 +118,7 @@ export class InfluenceEffects {
       const share = mine ? k : { ...k, density: k.density * OTHERS };
       if (s.visual.kind === "cyberattack") this.cut(share, s, mine);
       else if (s.visual.kind === "bounty") this.priced(share, s);
+      else if (s.visual.kind === "embargo") this.barred(share, s, units);
     }
     if (gameTick % PAID_EVERY === 0) this.pay(k);
   }
@@ -121,6 +128,32 @@ export class InfluenceEffects {
     if (this.seconds < at || done.has(id)) return false;
     done.add(id);
     return this.seconds < at + 0.5;
+  }
+
+  /** Water thrown up where the drums of the booms go down, and come out. */
+  private barred(
+    k: Kitchen,
+    { visual, from, to }: Shown,
+    units: ReadonlyMap<number, UnitState>,
+  ): void {
+    const down = this.once(this.started, visual.id, from);
+    if (!down && !this.once(this.ended, visual.id, to)) return;
+    const ports: Place[] = [];
+    for (const u of units.values()) {
+      if (u.unitType !== UT_PORT || u.ownerID !== visual.target) continue;
+      ports.push(this.placeOf(u));
+    }
+    const lasts = down ? LAID_IN : TAKEN_UP_IN;
+    for (const { x, y } of this.some(k, ports).slice(0, BOOMS_AT_ONCE)) {
+      for (const f of boomAt(this.coast, x, y)) {
+        if (f.drum) drumDrops(k, f.x, f.y, 0.1 + f.late * lasts);
+      }
+    }
+  }
+
+  private placeOf({ pos }: UnitState): Place {
+    const { mapW } = this.watch;
+    return { x: (pos % mapW) + 0.5, y: Math.floor(pos / mapW) + 0.5 };
   }
 
   private priced(k: Kitchen, s: Shown): void {
@@ -187,9 +220,7 @@ export class InfluenceEffects {
     this.places = new Map(this.list.map((s) => [s.visual.target, []]));
     for (const u of units.values()) {
       if (!u.isActive || !STRUCTURE_TYPES.has(u.unitType)) continue;
-      const x = (u.pos % this.watch.mapW) + 0.5;
-      const y = Math.floor(u.pos / this.watch.mapW) + 0.5;
-      this.places.get(u.ownerID)?.push({ x, y });
+      this.places.get(u.ownerID)?.push(this.placeOf(u));
     }
   }
 }

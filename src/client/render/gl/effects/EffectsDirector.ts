@@ -33,6 +33,7 @@ import {
   UT_TRANSPORT_PLANE,
   UT_WARSHIP,
 } from "../../types";
+import type { Coast } from "../influence/boom";
 import type { Shown } from "../influence/InfluenceBoard";
 import type { Blast } from "../passes/BlastPass";
 import { type Particle, Ramp } from "../passes/ParticlePass";
@@ -393,8 +394,8 @@ export class EffectsDirector {
   }
 
   /** What the countries are under from now on. */
-  setInfluences(list: readonly Shown[]): void {
-    this.influences.set(list);
+  setInfluences(list: readonly Shown[], coast: Coast): void {
+    this.influences.set(list, coast);
   }
 
   /** Every stretch of front, for those who show them another way. */
