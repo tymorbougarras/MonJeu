@@ -106,7 +106,7 @@ export class CheatOrderExecution implements Execution {
     const o = this.order;
     switch (o.do) {
       case "rules":
-        this.setRules(o.rules);
+        this.setRules(o.rules, o.reset ?? false);
         return null;
       case "gold":
         return this.withPlayer(o.player, (p) => {
@@ -170,18 +170,14 @@ export class CheatOrderExecution implements Execution {
 
   // ------------------------------------------------------------- switches
 
-  private setRules(rules: CheatRules): void {
+  private setRules(rules: CheatRules, reset: boolean): void {
     const mg = this.mg;
     const on = Object.values(rules).some(
       (v) => v !== undefined && v !== false && !isEmpty(v),
     );
     mg.config().setCheats(on ? rules : undefined);
-    if (on) {
-      CheatDirectorExecution.ensure(mg, this.gameID);
-    } else {
-      // Back to an ordinary game, the old switches of the code included.
-      mg.config().clearSoloCheats();
-    }
+    if (reset) mg.config().clearSoloCheats();
+    if (on) CheatDirectorExecution.ensure(mg, this.gameID);
     // The rules a price, a cap or a build time comes from have changed.
     mg.queueViewResync();
   }

@@ -111,7 +111,12 @@ export type CheatCrowd = (typeof CHEAT_CROWDS)[number];
 export const CHEAT_BRUSH_MAX = 80;
 
 export const CheatOrderSchema = zb.discriminatedUnion("do", [
-  z.object({ do: z.literal("rules"), rules: CheatRulesSchema }),
+  z.object({
+    do: z.literal("rules"),
+    rules: CheatRulesSchema,
+    /** Undoes the switches of the first test panel too (SoloCheat). */
+    reset: z.boolean().optional(),
+  }),
   z.object({
     do: z.literal("gold"),
     player: PlayerRef,

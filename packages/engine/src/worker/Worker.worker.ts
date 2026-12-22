@@ -1,5 +1,6 @@
 import {
   ErrorUpdate,
+  GameUpdateType,
   GameUpdateViewData,
 } from "@sovnation/engine-api/game/GameUpdates";
 import { MapFiles } from "@sovnation/engine-api/game/MapFiles";
@@ -273,7 +274,8 @@ async function onMessage(e: MessageEvent<MainThreadMessage>) {
       let error: ErrorUpdate | undefined;
       tickUpdateSink = (gu) => {
         if ("updates" in gu) {
-          if (message.quiet !== true) gameUpdates.push(gu);
+          const ends = gu.updates[GameUpdateType.Win].length > 0;
+          if (message.quiet !== true || ends) gameUpdates.push(gu);
         } else if ("errMsg" in gu) error = gu;
       };
       try {

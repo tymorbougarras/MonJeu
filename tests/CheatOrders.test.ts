@@ -134,7 +134,7 @@ describe("the test panel's orders", () => {
     expect(
       game.executions().some((e) => e instanceof CheatDirectorExecution),
     ).toBe(true);
-    order({ do: "rules", rules: {} });
+    order({ do: "rules", rules: {}, reset: true });
     run(2);
     const gc = game.config().gameConfig();
     expect(gc.cheats).toBeUndefined();

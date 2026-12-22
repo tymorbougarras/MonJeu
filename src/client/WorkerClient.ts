@@ -228,9 +228,10 @@ export class WorkerClient {
 
   /**
    * Runs `turns` as fast as the engine goes, telling nobody what happens:
-   * the game a jump in time prepares (cheats/TimeJump.ts).
+   * the game a jump in time prepares (cheats/TimeJump.ts). Says whether
+   * someone won meanwhile.
    */
-  runQuietly(turns: Turn[]): Promise<void> {
+  runQuietly(turns: Turn[]): Promise<boolean> {
     return new Promise((resolve, reject) => {
       if (!this.isInitialized) {
         reject(new Error("Worker not initialized"));
@@ -239,7 +240,7 @@ export class WorkerClient {
       const messageId = generateID();
       this.messageHandlers.set(messageId, (message) => {
         if (message.type !== "run_turns_result") return;
-        if (message.error === undefined) resolve();
+        if (message.error === undefined) resolve(message.gameUpdates.length > 0);
         else reject(new Error(message.error.errMsg));
       });
       this.worker!.postMessage({
