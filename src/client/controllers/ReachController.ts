@@ -54,6 +54,13 @@ const PLACED_APART: ReadonlySet<PlayerBuildableUnitType> = new Set([
   UnitType.DefensePost,
 ] as const);
 
+/** What the player sends over water, by hand. */
+const SAILING: ReadonlySet<UnitType> = new Set([
+  UnitType.Warship,
+  UnitType.AircraftCarrier,
+  UnitType.Submarine,
+]);
+
 export class ReachController implements Controller {
   private pointer: { x: number; y: number } | null = null;
   private under: { id: number; since: number } | null = null;
@@ -92,6 +99,7 @@ export class ReachController implements Controller {
     const looked = seen ? new Set(this.lookedAt()) : new Set<UnitView>();
     const planned = seen ? this.planned() : [];
     this.show([...new Set([...looked, ...planned])]);
+    this.view.setGunAim(seen && this.isSending() ? this.pointedAt() : null);
     this.tags.show(
       [...looked].filter((u) => u.type() === UnitType.AircraftCarrier),
     );
@@ -99,6 +107,7 @@ export class ReachController implements Controller {
 
   dispose() {
     this.show([]);
+    this.view.setGunAim(null);
     this.tags.dispose();
   }
 
@@ -124,6 +133,14 @@ export class ReachController implements Controller {
     }
   }
 
+  /** Whether the next click may send a ship somewhere. */
+  private isSending(): boolean {
+    return (
+      this.ui.ghostStructure === UnitType.TransportShip ||
+      this.selected.some((u) => u.isActive() && SAILING.has(u.type()))
+    );
+  }
+
   private standing(...types: UnitType[]): UnitView[] {
     return this.game
       .units(...types)
@@ -144,11 +161,16 @@ export class ReachController implements Controller {
     return now - this.under.since >= STAYS ? unit : null;
   }
 
-  private underPointer(): UnitView | null {
+  private pointedAt(): { x: number; y: number } | null {
     if (this.pointer === null) return null;
     const { x, y } = this.pointer;
     const at = this.transformHandler.screenToWorldCoordinates(x, y);
-    if (!this.game.isValidCoord(at.x, at.y)) return null;
+    return this.game.isValidCoord(at.x, at.y) ? at : null;
+  }
+
+  private underPointer(): UnitView | null {
+    const at = this.pointedAt();
+    if (at === null) return null;
     let best: UnitView | null = null;
     let near = Math.max(
       1.5,

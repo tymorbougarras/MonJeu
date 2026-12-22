@@ -1283,6 +1283,10 @@ export class GPURenderer {
     this.gunWatersPass.setShips(ships);
   }
 
+  setGunAim(at: { x: number; y: number } | null): void {
+    this.gunWatersPass.setAim(at);
+  }
+
   /** SovNation: frozen poles drawn on the Earth map. */
   setPolarClimate(polar: boolean): void {
     this.polar = polar;

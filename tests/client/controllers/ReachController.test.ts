@@ -21,6 +21,7 @@ const WIDE = 1000;
 describe("ReachController", () => {
   let zones: readonly Zone[];
   let squares: readonly GunSquare[];
+  let aim: { x: number; y: number } | null = null;
   let ui: UIState;
   let eventBus: EventBus;
   let controller: ReachController;
@@ -110,6 +111,7 @@ describe("ReachController", () => {
       {
         setZones: (_: string, z: readonly Zone[]) => (zones = z),
         updateGunWaters: (_: string, s: readonly GunSquare[]) => (squares = s),
+        setGunAim: (at: { x: number; y: number } | null) => (aim = at),
       } as never,
       ui,
     );
@@ -148,12 +150,28 @@ describe("ReachController", () => {
     expect(zones).toEqual([]);
   });
 
+  it("tells the coasts where a ship is about to be sent", () => {
+    point(250);
+    controller.tick();
+    expect(aim).toBeNull();
+    const mine = units[1];
+    eventBus.emit(new UnitSelectionEvent(mine as never, true));
+    controller.tick();
+    expect(aim).toEqual({ x: 250, y: 100 });
+    eventBus.emit(new UnitSelectionEvent(mine as never, false));
+    controller.tick();
+    expect(aim).toBeNull();
+    ui.ghostStructure = UnitType.TransportShip;
+    controller.tick();
+    expect(aim).toEqual({ x: 250, y: 100 });
+  });
+
   it("keeps the zone of a selected carrier", () => {
     const mine = units[1] as never;
-    eventBus.emit(new UnitSelectionEvent(mine, true));
+    eventBus.emit(new UnitSelectionEvent(mine as never, true));
     controller.tick();
     expect(circles()).toEqual([400]);
-    eventBus.emit(new UnitSelectionEvent(mine, false));
+    eventBus.emit(new UnitSelectionEvent(mine as never, false));
     controller.tick();
     expect(zones).toEqual([]);
   });
@@ -177,7 +195,9 @@ describe("ReachController", () => {
     expect(zones).toEqual([]);
     const lit = squares.flatMap((s) => [...(s.tiles ?? [])]);
     expect(lit.filter((b) => (b & GUN_RING) === GUN_SHORE)).toHaveLength(81);
-    expect(lit.every((b) => b === 0 || ((b >> GUN_SIDE_SHIFT) & 3) === 1)).toBe(true);
+    expect(lit.every((b) => b === 0 || ((b >> GUN_SIDE_SHIFT) & 3) === 1)).toBe(
+      true,
+    );
     squares = [];
     point(250);
     controller.tick();

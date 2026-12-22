@@ -172,6 +172,7 @@ export class GunWatersPass {
   >;
   /** x, y of each of the player's ships. */
   private ships: readonly number[] = [];
+  private aim: { x: number; y: number } | null = null;
   private readonly shipData = new Float32Array(SHIPS * 2);
 
   constructor(private readonly gl: WebGL2RenderingContext) {
@@ -228,6 +229,11 @@ export class GunWatersPass {
     this.ships = ships;
   }
 
+  /** Where the player is about to send one. */
+  setAim(at: { x: number; y: number } | null): void {
+    this.aim = at;
+  }
+
   /** `zoom` in CSS pixels a tile, `tilePx` in the screen's own, `seconds` of
    *  the game. */
   draw(
@@ -267,13 +273,15 @@ export class GunWatersPass {
     const seen: { x: number; y: number; off: number }[] = [];
     const reachX = 1 + SHIP_REACH * Math.abs(camera[0]);
     const reachY = 1 + SHIP_REACH * Math.abs(camera[4]);
-    for (let i = 0; i < this.ships.length; i += 2) {
-      const x = this.ships[i];
-      const y = this.ships[i + 1];
+    const look = (x: number, y: number) => {
       const cx = Math.abs(camera[0] * x + camera[6]);
       const cy = Math.abs(camera[4] * y + camera[7]);
       if (cx < reachX && cy < reachY)
         seen.push({ x, y, off: Math.max(cx, cy) });
+    };
+    if (this.aim !== null) look(this.aim.x, this.aim.y);
+    for (let i = 0; i < this.ships.length; i += 2) {
+      look(this.ships[i], this.ships[i + 1]);
     }
     if (seen.length > SHIPS) seen.sort((a, b) => a.off - b.off);
     const count = Math.min(SHIPS, seen.length);

@@ -539,6 +539,11 @@ export class MapRenderer {
     this.renderer?.setGunShips(ships);
   }
 
+  /** SovNation: where the player is about to send a ship, which wakes it too. */
+  setGunAim(at: { x: number; y: number } | null): void {
+    this.renderer?.setGunAim(at);
+  }
+
   setPolarClimate(polar: boolean): void {
     this.polar = polar;
     this.renderer?.setPolarClimate(polar);
